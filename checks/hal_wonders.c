@@ -223,6 +223,23 @@ int main(int argc, char **argv)
         close_all();
         CHECK(scr == SC_PLAY, "%s: back to play (scr %d)", kind_file[kd], scr);
         tap(BTN_L);
+        if (!w->nochest) {                                  /* its chest: opened, it says what it gave */
+            int gems = 0, hats = __builtin_popcount(S.hats);
+            for (int i = 0; i < INV_N; i++) if (P.inv[i].n && P.inv[i].id == I_GEM) gems += P.inv[i].n;
+            stand((float)(w->ax + w->kx) + 0.5f, (float)w->ky, (float)(w->az + w->kz) + 1.5f);
+            if (get(w->ax + w->kx, w->ky, w->az + w->kz + 1) != AIR && get(w->ax + w->kx, w->ky, w->az + w->kz + 1) != WATER)
+                stand((float)(w->ax + w->kx) + 1.5f, (float)w->ky, (float)(w->az + w->kz) + 0.5f);
+            toast_clear();
+            aim_at((float)(w->ax + w->kx) + 0.5f, (float)w->ky + 0.5f, (float)(w->az + w->kz) + 0.5f);
+            idle(1);
+            tap(BTN_L);
+            int g2 = 0;
+            for (int i = 0; i < INV_N; i++) if (P.inv[i].n && P.inv[i].id == I_GEM) g2 += P.inv[i].n;
+            CHECK(get(w->ax + w->kx, w->ky, w->az + w->kz) == CHEST_OPEN && g2 > gems, "%s: its chest opened, gems in it (%d -> %d)", kind_file[kd], gems, g2);
+            snprintf(nm, sizeof nm, "1%d-%s-chest", kd, kind_file[kd]); shot(nm);
+            (void)hats;
+            close_all();
+        }
         CHECK(M.lit == (uint16_t)(lit0 + kd + 1), "%s: lit once (lit %u)", kind_file[kd], M.lit);
     }
     CHECK(M.gifts == (1 << NWK) - 1, "all seven gifts");
