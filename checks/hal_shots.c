@@ -198,7 +198,7 @@ int main(int argc, char **argv)
     step(0, 0, 0, 0, 0);
     shot("24-pets-hats");
     tap(BTN_START);
-    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);           /* ALBUM */
+    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);   /* ALBUM */
     idle(2);
     shot("25-album");
     tap(BTN_B);
@@ -225,7 +225,8 @@ int main(int argc, char **argv)
     }
     idle(2);
     tap(BTN_START);
-    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);   /* CAMERA */
+    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    tap(BTN_A);                                         /* CAMERA */
     idle(2);
     shot("38-camera");
     step(BTN_A, 0, 0, 0, 0);
@@ -259,7 +260,7 @@ int main(int argc, char **argv)
     int saved_edits = nedits;
     idle(2);
     tap(BTN_START);
-    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS */
     idle(2);
     shot("42-photo-wall");
@@ -354,7 +355,7 @@ int main(int argc, char **argv)
     start_world(1, -1);
     idle(2);
     tap(BTN_START);
-    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS */
     idle(2);
     shot("45-photo-after-load");
@@ -423,7 +424,7 @@ int main(int argc, char **argv)
     set_block(qx, qy, qz, AIR);
     CHECK("three photos", photos_count() == 3);
     tap(BTN_B); tap(BTN_START);
-    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS: the newest first */
     idle(2);
     CHECK("newest photo shows its log", M.tod == 103 && get(qx, qy, qz) == LOG && get(qx + 1, qy, qz) == STONE);
@@ -447,7 +448,7 @@ int main(int argc, char **argv)
     idle(2);
     CHECK("a full album comes back", photos_count() == MAX_PHOTOS);
     tap(BTN_START);
-    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
     tap(BTN_A);
     idle(2);
     CHECK("newest after the reload", M.tod == (uint32_t)(100 + total));
@@ -465,7 +466,7 @@ int main(int argc, char **argv)
     start_world(2, -1);
     idle(2);
     tap(BTN_START);
-    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
     tap(BTN_A);
     idle(2);
     CHECK("the newest is the last one taken", M.tod == 7003);
@@ -480,7 +481,7 @@ int main(int argc, char **argv)
     M.tod = 7004; tap(BTN_A);
     CHECK("one more into a full album: the oldest goes", photos_count() == MAX_PHOTOS);
     tap(BTN_B); tap(BTN_START);
-    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
     tap(BTN_A);
     idle(2);
     tap(BTN_RIGHT); idle(2);
@@ -502,7 +503,7 @@ int main(int argc, char **argv)
     M.tod = 304; tap(BTN_A);                            /* stone */
     set_block(dqx, dqy, dqz, AIR);
     tap(BTN_B); tap(BTN_START);
-    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
     tap(BTN_A);
     idle(2);
     tap(BTN_LEFT); idle(2);                             /* 303 */
@@ -522,7 +523,7 @@ int main(int argc, char **argv)
     idle(2);
     CHECK("deleted photos stay deleted", photos_count() == 3);
     tap(BTN_START);
-    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
     tap(BTN_A);
     idle(2);
     tap(BTN_LEFT); tap(BTN_LEFT); idle(2);              /* the oldest: 301 */
@@ -548,12 +549,12 @@ int main(int argc, char **argv)
         M.pets[0] = (pet_t){.type = MOB_BOAR, .name = "BISCUIT", .x = P.x - 2, .y = P.y, .z = P.z};
         SES.seeds = 3; SES.saplings = 1; SES.finds = 2; SES.tamed = 0;
         tap(BTN_START);
-        for (int i = 0; i < 3; i++) tap(BTN_DOWN);
+        for (int i = 0; i < 4; i++) tap(BTN_DOWN);
         tap(BTN_A);                                     /* WARDROBE */
         tap(BTN_DOWN); tap(BTN_A);                      /* a hat for Biscuit */
         tap(BTN_B); tap(BTN_B);
         tap(BTN_START);
-        for (int i = 0; i < 7; i++) tap(BTN_DOWN);
+        for (int i = 0; i < 8; i++) tap(BTN_DOWN);
         tap(BTN_A);                                     /* SAVE AND QUIT */
         idle(2);
         shot("49-goodbye-card");
@@ -570,7 +571,7 @@ int main(int argc, char **argv)
         idle(3 * TARGET_FPS);
         shot("51-welcome-pet");
         tap(BTN_START);
-        for (int i = 0; i < 7; i++) tap(BTN_DOWN);
+        for (int i = 0; i < 8; i++) tap(BTN_DOWN);
         tap(BTN_A);
         idle(2);
         shot("52-goodbye-quiet");
@@ -647,7 +648,7 @@ int main(int argc, char **argv)
             for (int i = 0; i < nedits; i++) {
                 const edit_t *e = &edits[i];
                 int d = e->x - wx - 3, f = e->z - wz;
-                left += d >= -8 && d <= 8 && f >= -8 && f <= 8 && e->y >= gy && (e->b > WFLOW || e->y == gy);
+                left += d >= -8 && d <= 8 && f >= -8 && f <= 8 && e->y >= gy && (e->b > WFLOW || (e->y == gy && e->b != GRASS));   /* grass spreading onto dirt is not the water's */
             }
         }
         printf("  dried in %.1f s\n", (double)waited / TARGET_FPS);
@@ -740,7 +741,7 @@ int main(int argc, char **argv)
     M.tod = 202; tap(BTN_A);                            /* photo B: cobble */
     for (int i = 0; i < rn; i++) set_block(rx0 + i % 8, ry + i / 8, rz0, STONE);
     tap(BTN_B); tap(BTN_START);
-    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
     tap(BTN_A);
     idle(2);
     bool b_ok = M.tod == 202;

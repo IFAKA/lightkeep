@@ -1,0 +1,351 @@
+/*
+ * hal_places.c - test host for getting home in the mc game (guide.c): the
+ * PLACES screen, marks with their photos, the arrow and arriving, the way
+ * back (and the loops it cuts out), beds as homes, sleeping, waking up on
+ * the bed after dying with the arrow on the new grave, a bed that is gone,
+ * full lists, saves and older saves. Driven through the real input path
+ * where a player would press buttons; every frame is also checked like the
+ * selftest (dirty-rect LCD == full render).
+ *
+ * usage: ./places [shot dir]   (exit status 1 on a failure; with a dir, PPM screenshots)
+ */
+#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+#include <time.h>
+#include <sys/stat.h>
+#include "hal.h"
+#include "runner.h"
+#include "svc_mem.h"
+#include "../games/mc/mc.h"
+
+static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
+static int frames, mismatches, checks, fails;
+static const char *dir;
+
+uint32_t hal_time_us(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint32_t)(ts.tv_sec * 1000000u + ts.tv_nsec / 1000u);
+}
+
+void hal_present_rect(const uint16_t *fb, rect_t r)
+{
+    for (int y = r.y; y < r.y + r.h; y++)
+        memcpy(&lcd[y * SCREEN_W + r.x], &fb[y * SCREEN_W + r.x], (size_t)r.w * 2);
+}
+
+void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
+
+static void shot(const char *name)
+{
+    if (!dir) return;
+    char path[256];
+    snprintf(path, sizeof path, "%s/%s.ppm", dir, name);
+    FILE *f = fopen(path, "wb");
+    if (!f) { perror(path); return; }
+    fprintf(f, "P6\n%d %d\n255\n", SCREEN_W, SCREEN_H);
+    for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
+        uint16_t c = lcd[i];
+        unsigned char rgb[3] = {(unsigned char)(((c >> 11) & 31) * 255 / 31), (unsigned char)(((c >> 5) & 63) * 255 / 63),
+                                (unsigned char)((c & 31) * 255 / 31)};
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+}
+
+#define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static void step(uint16_t held)
+{
+    input_t in = {0};
+    in.held = held;
+    runner_step(in);
+    game_render_full(ref);
+    frames++;
+    if (memcmp(ref, lcd, sizeof lcd) != 0) { mismatches++; memcpy(lcd, ref, sizeof lcd); }
+}
+
+static void idle(int n) { while (n--) step(0); }
+static void tap(uint16_t b) { step(b); step(0); }
+static void downs(int n) { while (n--) tap(BTN_DOWN); }
+
+static void stand(float x, float y, float z) { P.x = x; P.y = y; P.z = z; P.vx = P.vz = P.vy = 0; P.hop = false; P.fall_top = y; }
+
+/* Half a block a frame (no fall, no stick): the trail sees a point every few blocks. */
+static void walk_to(int x, int z)
+{
+    float fx = P.x, fz = P.z, tx = (float)x + 0.5f, tz = (float)z + 0.5f;
+    float d = fabsf(tx - fx) > fabsf(tz - fz) ? fabsf(tx - fx) : fabsf(tz - fz);
+    int n = (int)d + 1;
+    for (int i = 1; i <= n; i++) {
+        float px = fx + (tx - fx) * (float)i / (float)n, pz = fz + (tz - fz) * (float)i / (float)n;
+        stand(px, (float)colh_at(ffloor(px), ffloor(pz)), pz);
+        idle(2);
+    }
+    idle(16);                                              /* the guide looks a few times a second */
+}
+
+static void aim_at(float x, float y, float z)
+{
+    float dx = x - P.x, dz = z - P.z, dy = y - (P.y + 1.6f + P.bob_y);
+    P.yaw = atan2f(dz, dx);
+    P.pitch = atan2f(dy, sqrtf(dx * dx + dz * dz));
+}
+
+static int hd(int x, int z) { float dx = (float)x + 0.5f - P.x, dz = (float)z + 0.5f - P.z; return (int)sqrtf(dx * dx + dz * dz); }
+
+static void open_places(void) { tap(BTN_START); downs(2); tap(BTN_A); }   /* RESUME, GOALS, PLACES */
+static void close_all(void) { while (scr != SC_PLAY) tap(BTN_B); }
+
+#define CHIP_BG RGB565(30, 30, 50)
+static bool chip_shown(void) { return lcd[(GUIDE_Y + 1) * SCREEN_W + VX + MC_VIEW_W - 6] == CHIP_BG; }
+
+static bool die(void)                                      /* through the real path: hurt, death screen, RESPAWN */
+{
+    P.hurt_t = 0;
+    player_hurt(99, 0, 0);
+    if (scr != SC_DEAD) return false;
+    idle(2);
+    tap(BTN_A);
+    idle(2);
+    return scr == SC_PLAY;
+}
+
+/* A bed placed with L on a stone floor made next to the player (the ground is not flat). */
+static bool bed_here(int *bx, int *by, int *bz)
+{
+    int x = ffloor(P.x) + 1, z = ffloor(P.z), y = ffloor(P.y + 0.1f);
+    set_block(x, y - 1, z, STONE);
+    set_block(x, y, z, AIR);
+    set_block(x, y + 1, z, AIR);
+    idle(1);
+    P.inv[P.sel] = (slot_t){BED, 1, 0};
+    aim_at((float)x + 0.5f, (float)y - 0.02f, (float)z + 0.5f);
+    tap(BTN_L);
+    *bx = x; *by = y; *bz = z;
+    return get(x, y, z) == BED;
+}
+
+static void use_bed(int x, int y, int z) { aim_at((float)x + 0.5f, (float)y + 0.9f, (float)z + 0.5f); tap(BTN_L); }
+
+int main(int argc, char **argv)
+{
+    if (argc > 1) { dir = argv[1]; mkdir(dir, 0755); }
+    runner_init();
+    idle(3);
+    chosen_seed = 4343;
+    start_world(1, MODE_SURVIVAL);
+    S.nights = NIGHTS_NONE;                                /* no Glooms unless a test puts one there */
+    M.tod = MC_DAY_LEN / 4;
+    toast_clear();
+    idle(20);
+    int sx = ffloor(M.sx), sz = ffloor(M.sz), k, gx, gz;
+
+    /* ---------- a new world: only the start; the way back begins here ---------- */
+    CHECK(!guide_on(&k, &gx, &gz) && !chip_shown(), "no arrow at first");
+    CHECK(guide_trail() == 1, "the way back starts where the world was opened (%d points)", guide_trail());
+    CHECK(places_count(SP_BASE) == 0 && places_count(SP_MARK) == 0, "no bases or marks yet");
+
+    /* ---------- pause: PLACES is the third row and the panel fits on the screen ---------- */
+    tap(BTN_START);
+    rect_t r = menu_rect();
+    CHECK(scr == SC_PAUSE && r.y >= 0 && r.y + r.h <= SCREEN_H, "the pause panel fits (y %d, h %d)", r.y, r.h);
+    shot("01-pause");
+    downs(2); tap(BTN_A);
+    CHECK(scr == SC_PLACES, "PLACES opens (scr %d)", scr);
+    shot("02-places-new");
+
+    /* ---------- MARK THIS SPOT: a mark with a photo; the same spot twice is one mark ---------- */
+    int ph = photos_count();
+    tap(BTN_A);
+    CHECK(places_count(SP_MARK) == 1 && photos_count() == ph + 1, "marked, with a photo (marks %d, photos %d)",
+          places_count(SP_MARK), photos_count());
+    shot("03-marked");
+    tap(BTN_A);
+    CHECK(places_count(SP_MARK) == 1 && photos_count() == ph + 1, "the same spot again: still one mark");
+    close_all();
+
+    /* ---------- the way back: points as you walk, the loop cut when you come back ---------- */
+    walk_to(sx + 60, sz);
+    int out = guide_trail();
+    CHECK(out >= 4 && out <= 6, "60 blocks out: %d points", out);
+    walk_to(sx + 2, sz);
+    CHECK(guide_trail() <= 2, "walking back the same way cut the loop out (%d points)", guide_trail());
+
+    /* ---------- the arrow to MARK 1: shown, turns with you, gone on arrival ---------- */
+    walk_to(sx + 50, sz);
+    P.yaw = 0; P.pitch = 0;                                /* facing +x: the mark is behind */
+    open_places();
+    shot("04-places-sorted");
+    downs(3); tap(BTN_A);                                  /* MARK, WAY BACK, START, MARK 1 (same spot: the start first) */
+    shot("05-mark-choices");
+    tap(BTN_A);                                            /* GUIDE ME */
+    CHECK(scr == SC_PLAY && guide_on(&k, &gx, &gz) && k == SP_MARK && hd(gx, gz) > 40, "the arrow points to MARK 1 (kind %d)", k);
+    idle(2);
+    CHECK(chip_shown(), "the arrow's chip is on the screen");
+    shot("06-arrow-behind");
+    P.yaw = PI_F; idle(2);
+    shot("07-arrow-ahead");
+    P.yaw = PI_F / 2; idle(2);
+    shot("08-arrow-left");
+    walk_to(gx, gz);
+    CHECK(!guide_on(&k, &gx, &gz), "arrived: the arrow is off");
+    idle(2);
+    CHECK(!chip_shown(), "and its chip is gone");
+
+    /* ---------- WAY BACK follows the path walked, not a straight line ---------- */
+    idle(16);
+    int t0 = guide_trail();
+    walk_to(sx + 40, sz);
+    walk_to(sx + 40, sz + 40);
+    open_places();
+    downs(1); tap(BTN_A);                                  /* WAY BACK */
+    CHECK(scr == SC_PLAY && guide_on(&k, &gx, &gz) && k == SP_TRAIL, "following the way back");
+    idle(2);
+    shot("09-way-back");
+    bool corner = false;
+    for (int i = 0; i < 40 && guide_on(&k, &gx, &gz); i++) {
+        if (gx >= sx + 32 && gz <= sz + 8) corner = true;
+        walk_to(gx, gz);
+    }
+    CHECK(!guide_on(&k, &gx, &gz) && hd(sx, sz) <= 8, "back where the way began (%d blocks from it, %d points at first)", hd(sx, sz), t0);
+    CHECK(corner, "by the corner walked, not across");
+    CHECK(guide_trail() <= 1, "the way back is used up");
+
+    /* ---------- a bed: L places it, L by day makes it home ---------- */
+    int bx, by, bz, d0 = (int)M.day;
+    CHECK(bed_here(&bx, &by, &bz), "a bed placed with L");
+    use_bed(bx, by, bz);
+    int hx, hy, hz;
+    CHECK(guide_home(&hx, &hy, &hz) && hx == bx && hy == by && hz == bz && places_count(SP_BASE) == 1, "by day: home set");
+    CHECK((int)M.day == d0 && M.tod < (uint32_t)MC_DAY_LEN / 2, "by day: no sleeping");
+    shot("10-bed");
+
+    /* ---------- at night: a Gloom near stops sleep; alone, morning comes ---------- */
+    M.tod = MC_DAY_LEN * 7 / 10;
+    mobs[0] = (mob_t){.type = MOB_GLOOM, .x = P.x + 3, .y = P.y, .z = P.z, .hp = 10};
+    use_bed(bx, by, bz);
+    CHECK((int)M.day == d0 && M.tod >= (uint32_t)MC_DAY_LEN * 7 / 10, "a Gloom near: no sleep (day %u)", M.day);
+    mobs_clear();
+    use_bed(bx, by, bz);
+    CHECK((int)M.day == d0 + 1 && M.tod < (uint32_t)MC_DAY_LEN / 10, "slept: the next morning (day %u, tod %u)", M.day, M.tod);
+    shot("11-morning");
+
+    /* ---------- dying: you wake up on the bed and the arrow points to the grave ---------- */
+    walk_to(bx + 30, bz + 10);
+    P.inv[4] = (slot_t){COBBLE, 9, 0};
+    int g0 = grave_count();
+    CHECK(die(), "died and respawned");
+    CHECK(ffloor(P.x) == bx && ffloor(P.z) == bz && P.y >= (float)by + 1.0f - 1e-3f, "woke up on the bed (%.1f %.1f %.1f)", P.x, P.y, P.z);
+    CHECK(grave_count() == g0 + 1, "a grave was left");
+    const grave_t *gr = &graves[grave_count() - 1];
+    CHECK(guide_on(&k, &gx, &gz) && k == SP_GRAVE && gx == gr->x && gz == gr->z, "the arrow points to the new grave");
+    CHECK(guide_trail() <= 1, "a new way back from the bed");
+    idle(2);
+    shot("12-arrow-to-grave");
+    walk_to(gr->x + 1, gr->z);
+    CHECK(!guide_on(&k, &gx, &gz), "arrived at the grave");
+
+    /* ---------- the home bed broken: its base goes, you wake up at the start ---------- */
+    walk_to(bx - 2, bz);
+    aim_at((float)bx + 0.5f, (float)by + 0.5f, (float)bz + 0.5f);
+    P.inv[P.sel] = (slot_t){0, 0, 0};
+    for (int i = 0; i < 120 && get(bx, by, bz) == BED; i++) step(BTN_R);
+    step(0);
+    CHECK(get(bx, by, bz) == AIR && !guide_home(&hx, &hy, &hz) && places_count(SP_BASE) == 0, "bed broken: no home, no base");
+    CHECK(die() && fabsf(P.x - M.sx) < 0.01f && fabsf(P.z - M.sz) < 0.01f, "woke up at the start");
+
+    /* ---------- a home bed gone some other way: noticed on waking, the start instead ---------- */
+    CHECK(bed_here(&bx, &by, &bz), "another bed");
+    use_bed(bx, by, bz);
+    CHECK(guide_home(&hx, &hy, &hz), "home again");
+    set_block(bx, by, bz, AIR);
+    walk_to(bx + 12, bz);
+    CHECK(die() && fabsf(P.x - M.sx) < 0.01f && fabsf(P.z - M.sz) < 0.01f, "the bed was gone: woke up at the start");
+    CHECK(!guide_home(&hx, &hy, &hz) && places_count(SP_BASE) == 0, "and its base is gone");
+    for (int i = 0; i < grave_count(); i++) set_block(graves[i].x, graves[i].y, graves[i].z, AIR);
+    memset(graves, 0, sizeof graves);                      /* (out of the way of the lists below) */
+    guide_respawned();
+
+    /* ---------- a mark's photo, then REMOVE: asked once, done the second time ---------- */
+    walk_to(sx - 30, sz + 30);
+    open_places();
+    tap(BTN_A);                                            /* MARK 2, here */
+    CHECK(places_count(SP_MARK) == 2, "MARK 2");
+    downs(2); tap(BTN_A);                                  /* the nearest place: MARK 2 */
+    shot("13-mark-photo-choices");
+    downs(1); tap(BTN_A);                                  /* SEE THE PHOTO */
+    CHECK(scr == SC_PHOTOS, "its photo shows (scr %d)", scr);
+    idle(2);
+    shot("14-mark-photo");
+    tap(BTN_B);
+    CHECK(scr == SC_PLACES, "B: back to PLACES");
+    downs(1); tap(BTN_A);                                  /* REMOVE: asks */
+    CHECK(places_count(SP_MARK) == 2, "REMOVE asks first");
+    shot("15-remove-ask");
+    tap(BTN_A);
+    CHECK(places_count(SP_MARK) == 1, "then removes");
+    close_all();
+
+    /* ---------- the photo wall: R points the arrow to where a photo was taken ---------- */
+    walk_to(sx - 30, sz);
+    tap(BTN_START); downs(6); tap(BTN_A);                  /* PHOTOS: the newest (MARK 2's) */
+    CHECK(scr == SC_PHOTOS, "the photo wall");
+    shot("16-photo-wall-guide");
+    tap(BTN_R);
+    CHECK(scr == SC_PLAY && guide_on(&k, &gx, &gz) && k == SP_PHOTO && hd(gx, gz) > 20 && gz - (sz + 30) <= 1 && sz + 30 - gz <= 1,
+          "R: the arrow points to the photo's spot");
+
+    /* ---------- saves keep it all; older saves have none of it ---------- */
+    int nb = places_count(SP_BASE), nm = places_count(SP_MARK), nt = guide_trail();
+    CHECK(save_world(1), "saved");
+    start_world(1, -1);
+    idle(2);
+    int k2, x2, z2;
+    CHECK(places_count(SP_BASE) == nb && places_count(SP_MARK) == nm && guide_trail() == nt, "reloaded: places and the way back");
+    CHECK(guide_on(&k2, &x2, &z2) && k2 == SP_PHOTO && x2 == gx && z2 == gz, "reloaded: the arrow");
+    CHECK(save_world(1), "saved again");
+    svc_len[1] -= guide_size();                            /* as a save from before the places */
+    start_world(1, -1);
+    idle(2);
+    CHECK(places_count(SP_MARK) == 0 && guide_trail() <= 1 && !guide_on(&k2, &x2, &z2), "an older save: only the start");
+
+    /* ---------- full lists: 16 marks, 8 bases ---------- */
+    for (int i = 0; i < 17; i++) {
+        walk_to(ffloor(P.x) + 6, ffloor(P.z));
+        open_places();
+        tap(BTN_A);
+        close_all();
+    }
+    CHECK(places_count(SP_MARK) == 16, "16 marks at most (%d)", places_count(SP_MARK));
+    int b8[8][3], placed = 0;
+    for (int i = 0; i < 9; i++) {
+        walk_to(ffloor(P.x) + 5, ffloor(P.z));
+        int x, y, z;
+        if (!bed_here(&x, &y, &z)) continue;
+        use_bed(x, y, z);
+        if (placed < 8) { b8[placed][0] = x; b8[placed][1] = y; b8[placed][2] = z; }
+        placed++;
+    }
+    CHECK(placed == 9 && places_count(SP_BASE) == 8, "8 bases at most (%d of %d beds)", places_count(SP_BASE), placed);
+    CHECK(guide_home(&hx, &hy, &hz) && hx == b8[7][0] && hz == b8[7][2], "the 9th bed did not take the home");
+    open_places();
+    for (int i = 0; i < 30; i++) tap(BTN_DOWN);           /* the list scrolls */
+    shot("17-places-full");
+    close_all();
+
+    /* ---------- the title: no arrow ---------- */
+    guide_to(SP_START, 0, sx, ffloor(M.sy), sz);
+    walk_to(ffloor(P.x) + 30, ffloor(P.z));
+    CHECK(guide_on(&k, &gx, &gz), "an arrow before quitting");
+    quit_to_title();
+    idle(3);
+    CHECK(!chip_shown(), "no arrow on the title");
+
+    printf("places: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches,
+           fails || mismatches ? "FAIL" : "PASS");
+    return fails || mismatches ? 1 : 0;
+}
