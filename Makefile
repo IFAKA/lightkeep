@@ -139,6 +139,7 @@ test-fp: headless-fp
 	./headless-fp 3000 3 > /dev/null && echo "seed 3 ok"
 
 test-mc: headless-mc headless-mc-night shots doors grave title places names
+	games/mc/lint-ui.sh
 	./headless-mc 3000 1
 	./headless-mc 3000 2 > /dev/null && echo "seed 2 ok"
 	./headless-mc 3000 3 > /dev/null && echo "seed 3 ok"
