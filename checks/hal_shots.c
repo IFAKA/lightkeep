@@ -599,7 +599,11 @@ int main(int argc, char **argv)
                 set_block(wx + k, wy + 1, wz + e, AIR);
             }
         set_block(wx, wy, wz, WATER);
-        idle(120);                                          /* each cell fills a step late now and then */
+        int reach = 0;                                      /* Minecraft: a block every 5 ticks, the 7th in 1.75 s */
+        while (reach < 6 * TARGET_FPS && get(wx + 7, wy, wz) != WATER) { idle(1); reach++; }
+        printf("  7 blocks in %.2f s (Minecraft 1.75 s)\n", (double)reach / TARGET_FPS);
+        CHECK("water spreads at Minecraft's speed, 4 blocks a second", reach >= TARGET_FPS * 3 / 2 && reach <= TARGET_FPS * 2);
+        idle(30);
         bool seven = true;
         for (int k = 1; k <= 7; k++) {
             const edit_t *e = edit_find(wx + k, wy, wz);
@@ -621,7 +625,14 @@ int main(int argc, char **argv)
         shot("54b-water-levels-side");
         P.x = (float)wx - 0.5f; P.y = (float)wy + 1; P.z = (float)wz + 0.5f; P.yaw = 0; P.pitch = -0.5f;   /* on the end wall */
         set_block(wx + 3, wy - 1, wz, AIR);                 /* a hole in the floor */
-        idle(90);
+        int fall0 = 0, fall3 = 0;                           /* Minecraft: falls a block every 5 ticks too */
+        for (int n = 1; n <= 90; n++) {
+            idle(1);
+            if (!fall0 && get(wx + 3, wy - 1, wz) == WATER) fall0 = n;
+            if (!fall3 && get(wx + 3, wy - 4, wz) == WATER) fall3 = n;
+        }
+        printf("  fell 3 blocks in %.2f s (Minecraft 0.75 s)\n", (double)(fall3 - fall0) / TARGET_FPS);
+        CHECK("water falls at Minecraft's speed", fall0 && fall3 && fall3 - fall0 >= TARGET_FPS * 2 / 3 && fall3 - fall0 <= TARGET_FPS * 5 / 6);
         shot("54-water-falls");
         CHECK("it falls through a hole", get(wx + 3, wy - 1, wz) == WATER && get(wx + 3, wy - 2, wz) == WATER);
         CHECK("and stops flowing past it", get(wx + 4, wy, wz) == AIR && get(wx + 7, wy, wz) == AIR);
@@ -652,7 +663,11 @@ int main(int argc, char **argv)
         for (int d = -9; d <= 9; d++)
             for (int e = -9; e <= 9; e++) { set_block(dx0 + d, dy0 - 1, dz0 + e, STONE); set_block(dx0 + d, dy0, dz0 + e, AIR); }
         set_block(dx0, dy0, dz0, WATER);
-        idle(120);
+        int diag = 0;                                       /* open ground: 7 blocks away on a diagonal, also 1.75 s */
+        while (diag < 6 * TARGET_FPS && get(dx0 + 4, dy0, dz0 + 3) != WATER) { idle(1); diag++; }
+        printf("  7 blocks away on open ground in %.2f s (Minecraft 1.75 s)\n", (double)diag / TARGET_FPS);
+        CHECK("on open ground too, no faster on a diagonal", diag >= TARGET_FPS * 3 / 2 && diag <= TARGET_FPS * 2);
+        idle(120 - diag > 0 ? 120 - diag : 0);
         P.x = (float)dx0 + 0.5f; P.y = (float)dy0 + 0.2f; P.z = (float)dz0 - 10.5f; P.yaw = 1.5708f; P.pitch = -0.25f;
         idle(2);
         shot("54c-water-diamond");
@@ -696,6 +711,21 @@ int main(int argc, char **argv)
             P.x = (float)px + 0.5f; P.y = (float)py + 7; P.z = (float)pz - 9.5f; P.yaw = 1.5708f; P.pitch = -0.75f; P.flying = true;
             idle(2);
             shot("54d-water-seeks-holes");
+            P.flying = false;
+            int fy = py + 6;                                /* a waterfall: a source 3 up, over a floor of its own */
+            for (int d = -7; d <= 7; d++)
+                for (int e = -7; e <= 7; e++) {
+                    set_block(px + d, fy - 1, pz + e, STONE);
+                    for (int u = 0; u < 5; u++) set_block(px + d, fy + u, pz + e, AIR);
+                }
+            set_block(px, fy + 3, pz, WATER);
+            idle(150);
+            P.x = (float)px + 0.5f; P.y = (float)fy; P.z = (float)pz - 3.5f; P.yaw = 1.5708f; P.pitch = -0.3f; P.flying = true;
+            idle(2);
+            shot("54e-waterfall");                          /* the water slopes away from where it lands, as Minecraft's */
+            P.x = (float)px + 3.5f; P.y = (float)fy + 2.5f; P.z = (float)pz - 3.5f; P.yaw = 2.3f; P.pitch = -0.5f;
+            idle(2);
+            shot("54f-waterfall-above");
             P.flying = false;
         }
         printf("  water tests: %s\n", fails > f0 ? "FAIL" : "PASS");

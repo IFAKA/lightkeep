@@ -53,6 +53,10 @@ sdl-mc: $(CORE) $(MCG) hal/hal_sdl.c
 shots: $(CORE) $(MCG) hal/hal_shots.c
 	$(CC) $(CFLAGS) $(MC) $(INC) $^ -o $@
 
+# Door rules checked through the real input path (developer test): ./doors exits 1 on a failure.
+doors: $(CORE) $(MCG) hal/hal_doors.c
+	$(CC) $(CFLAGS) $(MC) $(INC) $^ -o $@
+
 # CPU estimate: same game built for the Pico 2's core (Cortex-M33), run under QEMU.
 # brew install qemu arm-none-eabi-gcc     (see hal/hal_qemu.c for what is measured)
 ARMCC   := arm-none-eabi-gcc
@@ -98,16 +102,17 @@ test-fp: headless-fp
 	./headless-fp 3000 2 > /dev/null && echo "seed 2 ok"
 	./headless-fp 3000 3 > /dev/null && echo "seed 3 ok"
 
-test-mc: headless-mc headless-mc-night shots
+test-mc: headless-mc headless-mc-night shots doors
 	./headless-mc 3000 1
 	./headless-mc 3000 2 > /dev/null && echo "seed 2 ok"
 	./headless-mc 3000 3 > /dev/null && echo "seed 3 ok"
 	./headless-mc-night 6000 4 | head -1
 	./headless-mc-night 6000 5 | head -1
 	./shots /tmp/mc-shots | tail -1
+	./doors
 
 clean:
-	rm -f headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf frame.ppm
+	rm -f headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf frame.ppm
 
 # Always rebuild (takes a second) so changing FP=... is never silently ignored.
 .PHONY: all test test-fp test-mc clean cpu cpu-fp cpu-mc cpu-mc-water headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots \
