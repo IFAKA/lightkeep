@@ -382,6 +382,24 @@ int main(int argc, char **argv)
     P.x = (float)gx - 4.5f; P.y = (float)colh_at(gx - 5, gz); P.z = (float)gz + 0.5f; P.yaw = 0; P.pitch = -0.35f;
     idle(3);
     shot("47-tree-shade");
+
+    /* a boar in a pool climbs out onto the bank (it flees the player) */
+    int px0 = ffloor(P.x) + 3, pz0 = ffloor(P.z) + 3, wl = colh_at(px0, pz0) - 1;
+    for (int k = -1; k <= 5; k++)
+        for (int e = -1; e <= 1; e++) {
+            for (int y = wl + 1; y < wl + 4; y++) set_block(px0 + k, y, pz0 + e, AIR);
+            set_block(px0 + k, wl - 1, pz0 + e, STONE);
+            set_block(px0 + k, wl, pz0 + e, k == 5 ? STONE : WATER);   /* bank: one block above the water */
+        }
+    set_block(px0 + 5, wl + 1, pz0, STONE);
+    mobs_clear();
+    mob_t *bm = &mobs[0];
+    memset(bm, 0, sizeof *bm);
+    bm->type = MOB_BOAR; bm->hp = 10; bm->flee = 250;
+    bm->x = (float)px0 + 3.5f; bm->y = (float)wl + 0.6f; bm->z = (float)pz0 + 0.5f;
+    P.x = (float)px0 - 0.5f; P.y = (float)wl + 1; P.z = (float)pz0 + 0.5f; P.yaw = 0; P.pitch = -0.2f;
+    idle(90);
+    printf("  boar out of the water: %s\n", bm->type == MOB_BOAR && bm->x >= (float)px0 + 5 ? "yes" : "NO  <-- FAIL");
     printf("shots: %d frames, mismatches: %d%s\n", frames, mismatches, mismatches ? "  <-- FAIL" : "  (PASS)");
     return mismatches ? 1 : 0;
 }
