@@ -88,6 +88,10 @@ places: $(CORE) $(MCG) hal/hal_places.c
 names: $(CORE) $(MCG) hal/hal_names.c
 	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@
 
+# The wonders and their lights through the real input path: ./wonders [dir] exits 1 on a failure, dir: PPM shots.
+wonders: $(CORE) $(MCG) hal/hal_wonders.c
+	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@ -lm
+
 # The backtest of the wonders: hundreds of seeds through the world generation, against target bands: ./balance [seeds] [-v]
 balance: $(CORE) $(MCG) hal/hal_balance.c
 	$(CC) $(CFLAGS) $(MCD) $(MC) $(INC) $^ -o $@ -lm
@@ -167,7 +171,7 @@ test-fp: headless-fp
 	./headless-fp 3000 2 > /dev/null && echo "seed 2 ok"
 	./headless-fp 3000 3 > /dev/null && echo "seed 3 ok"
 
-test-mc: headless-mc headless-mc-night shots doors grave title places names balance
+test-mc: headless-mc headless-mc-night shots doors grave title places names balance wonders
 	games/mc/lint-ui.sh
 	./balance | tail -1
 	./headless-mc 3000 1
@@ -181,6 +185,7 @@ test-mc: headless-mc headless-mc-night shots doors grave title places names bala
 	./title
 	./places
 	./names | tail -1
+	./wonders
 
 clean:
 	rm -f cores flash headless-mc-flash shots-flash headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf frame.ppm

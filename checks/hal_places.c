@@ -323,7 +323,8 @@ int main(int argc, char **argv)
     tap(BTN_START);
     places_name(SP_MARK, 2, nm, sizeof nm);
     CHECK(scr == SC_PLACES && places_count(SP_MARK) == 2 && !strcmp(nm, "BA"), "typed \"BA\": saved as %s", nm);
-    downs(guide_way_back() ? 2 : 1);                       /* the nearest place: BA */
+    wonder_t nl;
+    downs((guide_way_back() ? 2 : 1) + (wonders_next(&nl) ? 1 : 0));   /* the nearest place: BA (after NEXT LIGHT, once the lights are awake) */
     kbm = true; idle(100);                                 /* "SAVED: BA" gone */
     shot("14-mark-keys");                                  /* the hint with the keyboard's keys */
     kbm = false;
