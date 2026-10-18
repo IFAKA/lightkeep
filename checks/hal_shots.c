@@ -336,7 +336,7 @@ int main(int argc, char **argv)
     idle(2);
     shot("34-new-world");
     tap(BTN_B); tap(BTN_B);
-    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);                  /* SETTINGS (from the title) */
+    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);   /* SETTINGS (from the title, past PHOTOS) */
     tap(BTN_DOWN); tap(BTN_DOWN);
     idle(2);
     shot("35-settings");

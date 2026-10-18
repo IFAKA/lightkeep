@@ -6,7 +6,8 @@
  * shots change through black, that the title films the saved world (near what
  * was built), that STILL holds one picture, that playing on leaves the title
  * camera, and that nothing on the title saves. Every frame is also checked like
- * the selftest (dirty-rect LCD == full render).
+ * the selftest (dirty-rect LCD == full render). Then the title's PHOTOS (a
+ * world's album over the title, deleting there).
  *
  * usage: ./title [shot dir]   (exit status 1 on a failure; with a dir, PPM screenshots)
  */
@@ -205,8 +206,32 @@ int main(int argc, char **argv)
     shot("t20-still");
     S.still_title = 0;
 
-    /* the title's PHOTOS: w own eyes again, where they left */
-    tap(BTN_A); tap(BTN_A);                                /* PLAY, world 1: continue */
+    /* the title's PHOTOS: world 1's album over the title, deleting there, then the title again */
+    tap(BTN_DOWN); tap(BTN_A);                             /* PHOTOS */
+    check(scr == SC_GALLERY, "the title's PHOTOS lists the worlds");
+    shot("t21-gallery");
+    tap(BTN_A);                                            /* world 1 */
+    idle(2);
+    check(scr == SC_PHOTOS && photos_count() == 2 && cur_slot == 1, "world 1's photos, from the title");
+    view_eye(&e0);
+    idle(TARGET_FPS * 2);
+    view_eye(&e1);
+    check(e0.x == e1.x && e0.z == e1.z && e0.yaw == e1.yaw && band_light() > 4, "a photo holds still, not dimmed by the title");
+    shot("t22-gallery-photo");
+    tap(BTN_R);
+    check(scr == SC_PHOTOS, "no one to guide on the title: R does nothing");
+    tap(BTN_SELECT); tap(BTN_SELECT);                      /* delete one */
+    idle(2);
+    check(scr == SC_PHOTOS && photos_count() == 1 && photos_in(1) == 1, "a photo deleted from the title");
+    tap(BTN_B);
+    idle(2);
+    check(scr == SC_GALLERY && !in_world && cur_slot == -1, "back to the list: nothing to save into");
+    tap(BTN_B);
+    check(scr == SC_TITLE && S.last_slot == 1 && nedits == edits_before, "the title again: world 1 behind it, unchanged");
+    film(SHOT_LEN, 0, 0, 0);                               /* filmed again, from the first shot */
+
+    /* play on: the player's own eyes again, where they left */
+    tap(BTN_UP); tap(BTN_A); tap(BTN_A);                   /* PLAY, world 1: continue */
     idle(3);
     eye_t pe;
     view_eye(&pe);
