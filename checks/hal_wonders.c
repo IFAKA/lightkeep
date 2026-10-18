@@ -329,6 +329,46 @@ int main(int argc, char **argv)
     stand(M.sx, M.sy, M.sz);                                /* on the ground for the rest */
     idle(10);
 
+    /* ---------- the year: seasons from the real date ---------- */
+    CHECK(season_now() == SUMMER, "day 9000 (August 2024): summer in the north");
+    uint16_t leaf_summer = TEX(LEAVES)[0][3][3], grass_summer = TEX(GRASS)[1][2][2];
+    int night_summer = night_start();
+    svc_day = 9054;                                         /* 2024-10-15 */
+    idle(16);
+    CHECK(season_now() == AUTUMN && night_start() < night_summer, "October: autumn, the sun sets earlier");
+    CHECK(TEX(LEAVES)[0][3][3] != leaf_summer || TEX(LEAVES)[0][4][4] != leaf_summer, "autumn leaves look different");
+    int k_aut = 0;
+    while (k_aut < nalbum && !(album[k_aut].kind == AL_PLACE && album[k_aut].id == PL_AUTUMN)) k_aut++;
+    CHECK(k_aut < nalbum && album_has(k_aut), "the collection: AUTUMN LEAVES");
+    P.yaw = 0.3f; P.pitch = -0.2f; idle(2);
+    shot("40-autumn");
+    tap(BTN_START); for (int i = 0; i < 5; i++) tap(BTN_DOWN); tap(BTN_A);   /* CAMERA */
+    CHECK(scr == SC_CAMERA, "the camera (scr %d)", scr);
+    int nph = photos_count();
+    tap(BTN_A); idle(5);
+    close_all();
+    CHECK(photos_count() == nph + 1, "an autumn photo");
+    S.seasons = SEASONS_SOUTH;
+    CHECK(season_now() == SPRING, "the south: October is spring");
+    S.seasons = SEASONS_NORTH;
+    svc_day = 9146;                                         /* 2025-01-15: winter */
+    idle(2);
+    shot("41-winter");
+    CHECK(TEX(GRASS)[1][2][2] != grass_summer || TEX(GRASS)[1][3][3] != grass_summer, "winter: snow on the grass");
+    photos_open_newest();
+    idle(2);
+    CHECK(scr == SC_PHOTOS && photo_season() == AUTUMN, "the photo keeps its season (%d)", photo_season());
+    CHECK(TEX(LEAVES)[0][3][3] != leaf_summer || TEX(LEAVES)[0][4][4] != leaf_summer, "and shows its autumn leaves");
+    shot("42-autumn-photo-in-winter");
+    close_all();
+    CHECK(save_world(1), "saved");
+    svc_day = 9236;                                         /* 2025-04-15: spring, the next visit */
+    start_world(1, -1);
+    idle(2);
+    CHECK(M.season == SPRING + 1, "back in spring: the welcome says so (season %d)", M.season - 1);
+    svc_day = 9000;
+    idle(2);
+
     /* ---------- the goodbye card says it ---------- */
     tap(BTN_START);
     tap(BTN_UP); tap(BTN_A);                                /* up from RESUME: the last row, SAVE AND QUIT */
