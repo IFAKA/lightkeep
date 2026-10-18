@@ -257,6 +257,7 @@ int main(int argc, char **argv)
     CHECK(P.inv[3].n == 64 && g->inv[3].n == 36, "the 4 that fit came out (stack %d, left %d)", P.inv[3].n, g->inv[3].n);
     CHECK(items_in(g->inv) == 36 + 1 + 5 + 3 + 1, "nothing else moved or vanished (%d)", items_in(g->inv));
     P.inv[10] = (slot_t){0, 0, 0}; P.inv[0] = (slot_t){0, 0, 0};   /* trashed two stacks, break still held */
+    hotbar_forget(0);                                      /* (trashed in the inventory: slot 0 stays empty, no refill) */
     for (int i = 0; i < 20; i++) step(BTN_R, 0, 0);
     CHECK(g->inv[0].n == 1 && g->inv[8].n == 5, "held break does not open it again (no toast spam)");
     step(0, 0, 0);

@@ -809,6 +809,57 @@ int main(int argc, char **argv)
         CHECK("and after digging some out", nedits == n2 && get(bx + 5, by + 5, bz) == AIR && get(bx + 39, by + 9, bz + 4) == COBBLE);
         printf("  append-only saves: %s\n", fails > f0 ? "FAIL" : "PASS");
     }
+    /* the inventory: craft all, sort the bag (not the hotbar), trash and undo, a full bag
+     * crafts nothing (and loses nothing), a used-up hotbar slot refills from the bag */
+    {
+        int f0 = fails;
+        start_world(2, MODE_SURVIVAL);
+        idle(2);
+        memset(P.inv, 0, sizeof P.inv);
+        for (int i = 0; i < 9; i++) hotbar_forget(i);
+        P.sel = 0;                                      /* the cursor opens on it */
+        P.inv[0] =(slot_t){I_PICK1, 1, (uint16_t)tool_max(I_PICK1)};
+        P.inv[3] = (slot_t){TORCH, 5, 0};
+        P.inv[12] = (slot_t){COBBLE, 40, 0}; P.inv[20] = (slot_t){COBBLE, 30, 0};
+        P.inv[15] = (slot_t){I_SWORD2, 1, (uint16_t)tool_max(I_SWORD2)};
+        P.inv[25] = (slot_t){LOG, 3, 0}; P.inv[30] = (slot_t){I_BREAD, 2, 0};
+        tap(BTN_SELECT);
+        idle(1);
+        shot("55-inventory-recipes");
+        tap(BTN_R);                                     /* planks: craft all */
+        CHECK("craft all: every log made planks", inv_count(LOG) == 0 && inv_count(PLANKS) == 12);
+        tap(BTN_Y);                                     /* to the bag */
+        slot_t hot[9];
+        memcpy(hot, P.inv, sizeof hot);
+        tap(BTN_R);                                     /* sort */
+        shot("56-inventory-sorted");
+        CHECK("sort: the hotbar stays", !memcmp(hot, P.inv, sizeof hot));
+        CHECK("sort: tools, blocks merged, food", P.inv[9].id == I_SWORD2 && P.inv[10].id == COBBLE && P.inv[10].n == 64 &&
+              P.inv[11].id == COBBLE && P.inv[11].n == 6 && P.inv[12].id == I_BREAD && !P.inv[13].n);
+        for (int i = 0; i < 3; i++) tap(BTN_UP);       /* hotbar -> the bag's first slot */
+        tap(BTN_L);
+        shot("57-inventory-trashed");
+        CHECK("trash: the sword is gone", !P.inv[9].n);
+        tap(BTN_L);
+        CHECK("Q again on the empty slot: it is back", P.inv[9].id == I_SWORD2 && P.inv[9].n == 1);
+        slot_t keep[INV_N];
+        memcpy(keep, P.inv, sizeof keep);
+        for (int i = 0; i < INV_N; i++) P.inv[i] = (slot_t){DIRT, 64, 0};
+        P.inv[35] = (slot_t){LOG, 2, 0};
+        tap(BTN_X);                                     /* to the recipes: planks */
+        tap(BTN_A);
+        shot("58-inventory-bag-full");
+        CHECK("a full bag: no craft, the logs stay", inv_count(LOG) == 2 && !inv_count(PLANKS));
+        memcpy(P.inv, keep, sizeof keep);
+        tap(BTN_B);
+        idle(1);
+        CHECK("closed", scr == SC_PLAY);
+        P.inv[20] = (slot_t){TORCH, 9, 0};
+        P.inv[3] = (slot_t){0, 0, 0};                   /* the last torch placed */
+        idle(1);
+        CHECK("used up: the hotbar slot refills from the bag", P.inv[3].id == TORCH && P.inv[3].n == 9 && !P.inv[20].n);
+        printf("  inventory tests: %s\n", fails > f0 ? "FAIL" : "PASS");
+    }
     mismatches += fails;
     printf("screen fingerprint (every frame): %016llx\n", (unsigned long long)lcd_hash);
 #ifdef GAME_STRIPS
