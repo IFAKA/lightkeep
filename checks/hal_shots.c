@@ -371,6 +371,8 @@ int main(int argc, char **argv)
     for (int y = sy; y < colh_at(sx, sz) + 3; y++) set_block(sx, y, sz, AIR);
     for (int k = 1; k <= 6; k++) { set_block(sx + k, sy, sz, AIR); set_block(sx + k, sy + 1, sz, AIR); }
     set_block(sx + 1, sy, sz + 1, AIR); set_block(sx + 1, sy + 1, sz + 1, AIR);
+    set_block(sx + 4, sy + 1, sz, TORCH);
+    printf("  wall torch held: %s\n", get(sx + 4, sy + 1, sz) == TORCH && torch_wall(sx + 4, sy + 1, sz) > 0 ? "yes" : "NO  <-- FAIL");
     P.x = (float)sx + 0.5f; P.y = (float)sy; P.z = (float)sz + 0.5f; P.yaw = 0.35f; P.pitch = 0;
     idle(3);
     shot("46-shaft-tunnel");
