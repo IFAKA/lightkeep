@@ -339,7 +339,7 @@ int main(int argc, char **argv)
     tap(BTN_DOWN); tap(BTN_DOWN);
     idle(2);
     shot("35-settings");
-    tap(BTN_DOWN); tap(BTN_A);                                 /* PARENTS */
+    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);                  /* PARENTS (past TITLE VIEW) */
     tap(BTN_A); tap(BTN_A); tap(BTN_A);                        /* 60 minutes */
     idle(2);
     shot("36-parents");

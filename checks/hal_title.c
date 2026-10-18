@@ -1,0 +1,214 @@
+/*
+ * hal_title.c - test host for the picture behind the mc title menus: the stock
+ * world with no save, then the world played last (a house, a pet, two photos)
+ * after quitting to the title, then STILL, then a deleted world. Checks that
+ * the camera moves slowly and never stands in a block or above the sky, that
+ * shots change through black, that the title films the saved world (near what
+ * was built), that STILL holds one picture, that playing on leaves the title
+ * camera, and that nothing on the title saves. Every frame is also checked like
+ * the selftest (dirty-rect LCD == full render).
+ *
+ * usage: ./title [shot dir]   (exit status 1 on a failure; with a dir, PPM screenshots)
+ */
+#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+#include <time.h>
+#include <sys/stat.h>
+#include "hal.h"
+#include "runner.h"
+#include "svc_mem.h"
+#include "../games/mc/mc.h"
+
+#define SHOT_LEN (16 * TARGET_FPS)         /* as title.c */
+
+static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
+static int frames, mismatches, checks, fails;
+static const char *dir;
+
+uint32_t hal_time_us(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint32_t)(ts.tv_sec * 1000000u + ts.tv_nsec / 1000u);
+}
+
+void hal_present_rect(const uint16_t *fb, rect_t r)
+{
+    for (int y = r.y; y < r.y + r.h; y++)
+        memcpy(&lcd[y * SCREEN_W + r.x], &fb[y * SCREEN_W + r.x], (size_t)r.w * 2);
+}
+
+void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
+
+static void shot(const char *name)
+{
+    if (!dir) return;
+    char path[256];
+    snprintf(path, sizeof path, "%s/%s.ppm", dir, name);
+    FILE *f = fopen(path, "wb");
+    if (!f) { perror(path); return; }
+    fprintf(f, "P6\n%d %d\n255\n", SCREEN_W, SCREEN_H);
+    for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
+        uint16_t c = lcd[i];
+        unsigned char rgb[3] = {(unsigned char)(((c >> 11) & 31) * 255 / 31), (unsigned char)(((c >> 5) & 63) * 255 / 63),
+                                (unsigned char)((c & 31) * 255 / 31)};
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+}
+
+static void check(bool ok, const char *what)
+{
+    checks++;
+    if (!ok) { fails++; printf("FAIL: %s\n", what); }
+}
+
+static void step(uint16_t held)
+{
+    input_t in = {.held = held};
+    runner_step(in);
+    game_render_full(ref);
+    frames++;
+    if (memcmp(ref, lcd, sizeof lcd) != 0) { mismatches++; memcpy(lcd, ref, sizeof lcd); }
+}
+
+static void idle(int n) { while (n--) step(0); }
+static void tap(uint16_t b) { step(b); step(0); }
+
+static float dist2(float ax, float az, float bx, float bz) { return (ax - bx) * (ax - bx) + (az - bz) * (az - bz); }
+
+/* The view rows under the panel (the bottom band): how bright, 0 = black. */
+static int band_light(void)
+{
+    long s = 0;
+    for (int y = SCREEN_H - 40; y < SCREEN_H; y++)
+        for (int x = 0; x < SCREEN_W; x += 4) { uint16_t c = lcd[y * SCREEN_W + x]; s += (c >> 11) + (c >> 5 & 63) / 2 + (c & 31); }
+    return (int)(s / (40 * SCREEN_W / 4));
+}
+
+/* n frames of the title: the camera stays in the open and moves slowly (or jumps at a cut, in black). */
+static int film(int n, const char *name, float *mx, float *mz)
+{
+    eye_t a, b;
+    view_eye(&a);
+    int cuts = 0, bad = 0, fast = 0, dark_cuts = 0;
+    float sx = 0, sz = 0;
+    for (int i = 0; i < n; i++) {
+        int before = band_light();
+        step(0);
+        view_eye(&b);
+        sx += b.x; sz += b.z;
+        if (get(ffloor(b.x), ffloor(b.y), ffloor(b.z)) != AIR || b.y >= WH - 1) bad++;
+        float d2 = dist2(a.x, a.z, b.x, b.z) + (a.y - b.y) * (a.y - b.y);
+        if (d2 > 0.5f * 0.5f) { cuts++; if (before < 2) dark_cuts++; }   /* a cut: the frame before it was black */
+        else if (d2 > 0.04f * 0.04f) fast++;                            /* faster than ~1.2 blocks a second */
+        if (name && i == SHOT_LEN / 2) shot(name);
+        a = b;
+    }
+    char m[96];
+    snprintf(m, sizeof m, "%s: the camera in the open (%d frames not)", name ? name : "title", bad);
+    check(bad == 0, m);
+    snprintf(m, sizeof m, "%s: slow moves (%d fast frames)", name ? name : "title", fast);
+    check(fast == 0, m);
+    snprintf(m, sizeof m, "%s: cuts only through black (%d of %d)", name ? name : "title", dark_cuts, cuts);
+    check(dark_cuts == cuts, m);
+    if (mx) { *mx = sx / (float)n; *mz = sz / (float)n; }
+    return cuts;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc > 1) { dir = argv[1]; mkdir(dir, 0755); }
+    runner_init();
+
+    /* no save yet: the stock world, filmed */
+    check(!in_world, "boots on the title");
+    idle(1);
+    check(band_light() < 2, "the first shot comes up from black");
+    eye_t e0, e1;
+    view_eye(&e0);
+    idle(TARGET_FPS * 4);
+    shot("t01-stock");
+    view_eye(&e1);
+    check(dist2(e0.x, e0.z, e1.x, e1.z) > 0.2f * 0.2f, "the stock title moves");
+    check(band_light() > 4, "the stock title is lit");
+    film(SHOT_LEN + 10, 0, 0, 0);
+
+    /* play a world: a plank house by the spawn, a pet, two photos; quit to the title */
+    tap(BTN_A); tap(BTN_A); tap(BTN_A);                    /* PLAY, world 1: new, survival */
+    idle(5);
+    check(in_world && cur_slot == 1, "world 1 started");
+    float hx = P.x + 8, hz = P.z + 3;
+    int bx = ffloor(hx), bz = ffloor(hz), by = colh_at(bx, bz);
+    for (int dx = -3; dx <= 3; dx++)
+        for (int dz = -3; dz <= 3; dz++)
+            for (int y = 0; y < 5; y++) {
+                bool wall = dx == -3 || dx == 3 || dz == -3 || dz == 3, roof = y == 4;
+                if ((wall || roof) && !(dx == -3 && dz == 0 && y < 2)) set_block(bx + dx, by + y, bz + dz, roof ? COBBLE : PLANKS);
+            }
+    M.pets[0] = (pet_t){.type = MOB_BOAR, .name = "BISCUIT", .x = P.x - 2, .y = P.y, .z = P.z};
+    idle(5);
+    P.yaw = 0.3f;
+    camera_open();
+    idle(2);
+    step(BTN_A);                                           /* a selfie */
+    idle(TARGET_FPS * 3);
+    tap(BTN_SELECT);                                       /* the eyes: at the house */
+    idle(2);
+    step(BTN_A);
+    idle(TARGET_FPS * 3);
+    check(photos_count() == 2, "two photos taken");
+    while (scr != SC_PLAY) tap(BTN_B);
+    float px = P.x, pz = P.z;
+    int edits_before = nedits;
+    quit_to_title();
+    check(!in_world && cur_slot == -1, "back on the title, nothing to save into");
+    check(S.last_slot == 1, "world 1 is the last played");
+
+    /* the title films world 1: every shot is near what was made there */
+    char name[32];
+    for (int k = 0; k < 5; k++) {
+        float mx, mz;
+        snprintf(name, sizeof name, "t%02d-saved-shot%d", 10 + k, k);
+        film(SHOT_LEN, name, &mx, &mz);
+        float dh = dist2(mx, mz, hx, hz), dp = dist2(mx, mz, px, pz);
+        char m[80];
+        snprintf(m, sizeof m, "shot %d is of world 1 (%.0f from the house, %.0f from the player)", k, (double)sqrtf(dh), (double)sqrtf(dp));
+        check(dh < 20 * 20 || dp < 20 * 20, m);
+    }
+    check(nedits == edits_before, "the title changes no blocks");
+
+    /* STILL: one picture */
+    S.still_title = 1;
+    idle(2);
+    view_eye(&e0);
+    idle(TARGET_FPS * 3);
+    view_eye(&e1);
+    check(e0.x == e1.x && e0.y == e1.y && e0.z == e1.z && e0.yaw == e1.yaw, "STILL holds one picture");
+    check(band_light() > 4, "STILL is not black");
+    shot("t20-still");
+    S.still_title = 0;
+
+    /* play on: the player's own eyes again, where they left */
+    tap(BTN_A); tap(BTN_A);                                /* PLAY, world 1: continue */
+    idle(3);
+    eye_t pe;
+    view_eye(&pe);
+    check(in_world && cur_slot == 1, "world 1 continues from the title");
+    check(dist2(pe.x, pe.z, P.x, P.z) < 0.01f && dist2(P.x, P.z, px, pz) < 1.0f, "the view is the player's again, where they left");
+
+    /* the last world deleted: the stock title again */
+    quit_to_title();
+    svc_erase(1); photos_erase(1);
+    quit_to_title();
+    idle(TARGET_FPS * 4);
+    view_eye(&e1);
+    check(!in_world && nedits == 0, "a deleted last world: the stock title");
+    shot("t30-deleted");
+
+    check(mismatches == 0, "dirty-rect LCD == full render");
+    printf("title: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches, fails ? "FAIL" : "PASS");
+    return fails ? 1 : 0;
+}
