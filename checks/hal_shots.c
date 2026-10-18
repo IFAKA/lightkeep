@@ -606,6 +606,12 @@ int main(int argc, char **argv)
             seven = seven && get(wx + k, wy, wz) == WATER && e && e->b == WFLOW + k;
         }
         CHECK("water flows 7 blocks, one level each", seven && get(wx + 8, wy, wz) == AIR);
+        P.x = (float)wx - 0.5f; P.y = (float)wy + 1; P.z = (float)wz + 0.5f; P.yaw = 0; P.pitch = -0.45f;
+        idle(2);
+        shot("54a-water-levels");                           /* each block lower, down to a thin film */
+        P.x = (float)wx + 2.5f; P.y = (float)wy + 1; P.z = (float)wz + 1.5f; P.yaw = -0.6f; P.pitch = -0.6f;
+        idle(2);
+        shot("54b-water-levels-side");
         P.x = (float)wx - 0.5f; P.y = (float)wy + 1; P.z = (float)wz + 0.5f; P.yaw = 0; P.pitch = -0.5f;   /* on the end wall */
         set_block(wx + 3, wy - 1, wz, AIR);                 /* a hole in the floor */
         idle(90);
@@ -630,6 +636,14 @@ int main(int argc, char **argv)
         idle(30);
         const edit_t *mid = edit_find(wx + 2, wy, wz);
         CHECK("between two sources a new source", get(wx + 2, wy, wz) == WATER && mid && mid->b == WATER);
+        int dx0 = wx + 5, dy0 = wy, dz0 = wz + 12;          /* one source on open ground: a sloped diamond */
+        for (int d = -9; d <= 9; d++)
+            for (int e = -9; e <= 9; e++) { set_block(dx0 + d, dy0 - 1, dz0 + e, STONE); set_block(dx0 + d, dy0, dz0 + e, AIR); }
+        set_block(dx0, dy0, dz0, WATER);
+        idle(60);
+        P.x = (float)dx0 + 0.5f; P.y = (float)dy0 + 0.2f; P.z = (float)dz0 - 10.5f; P.yaw = 1.5708f; P.pitch = -0.25f;
+        idle(2);
+        shot("54c-water-diamond");
         printf("  water tests: %s\n", fails > f0 ? "FAIL" : "PASS");
     }
 #ifdef JCAP                                             /* built with a tiny journal (make shots MC=-DJCAP=64): it wraps */
