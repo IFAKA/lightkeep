@@ -25,6 +25,7 @@
 
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
 static int frames, mismatches, checks, fails;
+static eye_t mid;                          /* the camera halfway through the last shot filmed */
 static const char *dir;
 
 uint32_t hal_time_us(void)
@@ -104,7 +105,7 @@ static int film(int n, const char *name, float *mx, float *mz)
         float d2 = dist2(a.x, a.z, b.x, b.z) + (a.y - b.y) * (a.y - b.y);
         if (d2 > 0.5f * 0.5f) { cuts++; if (before < 2) dark_cuts++; }   /* a cut: the frame before it was black */
         else if (d2 > 0.04f * 0.04f) fast++;                            /* faster than ~1.2 blocks a second */
-        if (name && i == SHOT_LEN / 2) shot(name);
+        if (i == SHOT_LEN / 2) { mid = b; if (name) shot(name); }
         a = b;
     }
     char m[96];
@@ -148,6 +149,13 @@ int main(int argc, char **argv)
                 bool wall = dx == -3 || dx == 3 || dz == -3 || dz == 3, roof = y == 4;
                 if ((wall || roof) && !(dx == -3 && dz == 0 && y < 2)) set_block(bx + dx, by + y, bz + dz, roof ? COBBLE : PLANKS);
             }
+    set_block(bx, by, bz, BED);                            /* the home bed, in the house */
+    guide_bed(bx, by, bz);
+    for (int dx = 0; dx < 6; dx++)                         /* and a bigger pile of stone the other way */
+        for (int dz = 0; dz < 6; dz++) {
+            int x = ffloor(P.x) - 14 + dx, z = ffloor(P.z) - 8 + dz, y0 = colh_at(x, z);
+            for (int y = 0; y < 5; y++) set_block(x, y0 + y, z, STONE);
+        }
     M.pets[0] = (pet_t){.type = MOB_BOAR, .name = "BISCUIT", .x = P.x - 2, .y = P.y, .z = P.z};
     idle(5);
     P.yaw = 0.3f;
@@ -177,6 +185,12 @@ int main(int argc, char **argv)
         char m[80];
         snprintf(m, sizeof m, "shot %d is of world 1 (%.0f from the house, %.0f from the player)", k, (double)sqrtf(dh), (double)sqrtf(dp));
         check(dh < 20 * 20 || dp < 20 * 20, m);
+        if (k == 1) {                                      /* the home shot looks at the bed, not the bigger pile */
+            float vx = (float)bx + 0.5f - mid.x, vz = (float)bz + 0.5f - mid.z, vl = sqrtf(vx * vx + vz * vz);
+            float c = (cosf(mid.yaw) * vx + sinf(mid.yaw) * vz) / vl;
+            snprintf(m, sizeof m, "the home shot looks at the home bed (cos %.2f)", (double)c);
+            check(c > 0.98f, m);
+        }
     }
     check(nedits == edits_before, "the title changes no blocks");
 
@@ -191,7 +205,7 @@ int main(int argc, char **argv)
     shot("t20-still");
     S.still_title = 0;
 
-    /* play on: the player's own eyes again, where they left */
+    /* the title's PHOTOS: w own eyes again, where they left */
     tap(BTN_A); tap(BTN_A);                                /* PLAY, world 1: continue */
     idle(3);
     eye_t pe;
