@@ -14,30 +14,40 @@ MC      ?=
 
 all: headless
 
+# Run after linking every game build: over the RAM budget, the binary is deleted and make fails.
+RAM_CHECK = ./$@ --ram-check || { rm -f $@; exit 1; }
+
 headless: $(CORE) $(ISO) hal/hal_headless.c
 	$(CC) $(CFLAGS) $(INC) $^ -o $@
+	$(RAM_CHECK)
 
 # Mac window: brew install sdl2
 sdl: $(CORE) $(ISO) hal/hal_sdl.c
 	$(CC) $(CFLAGS) $(INC) $^ -o $@ $$(sdl2-config --cflags --libs)
+	$(RAM_CHECK)
 
 headless-fp: $(CORE) $(FPG) hal/hal_headless.c
 	$(CC) $(CFLAGS) $(FP) $(INC) $^ -o $@
+	$(RAM_CHECK)
 
 sdl-fp: $(CORE) $(FPG) hal/hal_sdl.c
 	$(CC) $(CFLAGS) $(FP) $(INC) $^ -o $@ $$(sdl2-config --cflags --libs)
+	$(RAM_CHECK)
 
 # The test build also taps START / SELECT now and then, so menus are exercised.
 headless-mc: $(CORE) $(MCG) hal/hal_headless.c
 	$(CC) $(CFLAGS) -DTEST_MENU_BUTTONS $(MC) $(INC) $^ -o $@
+	$(RAM_CHECK)
 
 # Same, with 40-second days starting at dusk: nights, monsters and torches get tested.
 headless-mc-night: $(CORE) $(MCG) hal/hal_headless.c
 	$(CC) $(CFLAGS) -DTEST_MENU_BUTTONS -DMC_DAY_LEN=1200 -DMC_START_TOD=650 $(MC) $(INC) $^ -o $@
+	$(RAM_CHECK)
 
 # Keyboard + mouse mapped onto the two sticks (SDL_STICKS), plus any gamepad.
 sdl-mc: $(CORE) $(MCG) hal/hal_sdl.c
 	$(CC) $(CFLAGS) -DSDL_STICKS $(MC) $(INC) $^ -o $@ $$(sdl2-config --cflags --libs)
+	$(RAM_CHECK)
 
 # Screenshots of a scripted mc session (developer tool): ./shots [dir] writes PPM files.
 shots: $(CORE) $(MCG) hal/hal_shots.c
