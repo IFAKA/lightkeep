@@ -556,7 +556,7 @@ int main(int argc, char **argv)
     no_graves();
     stand((float)Gx + 0.5f, (float)fy, (float)Gz + 0.5f);
     idle(2);
-    for (int y = WH - 1; y > WH - 4; y--)
+    for (int y = WH - 1; y > WH - 9; y--)                  /* 8 layers of the window: more cells than MC_EDIT_CAP */
         for (int x = ox; x < ox + WIN && nedits < MC_EDIT_CAP; x++)
             for (int z = oz; z < oz + WIN && nedits < MC_EDIT_CAP; z++)
                 if (!edit_find(x, y, z)) set_block(x, y, z, AIR);

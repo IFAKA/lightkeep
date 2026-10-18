@@ -11,6 +11,10 @@ MCG     := $(wildcard games/mc/*.c)
 FP      ?=
 # Minecraft-style clone knobs, e.g.  make sdl-mc MC="-DMC_VIEW_W=240 -DMC_VIEW_H=160"
 MC      ?=
+# mc draws in strips: no framebuffer (the LCD keeps the picture), see GAME_STRIPS in include/game.h
+MCD     := -DGAME_STRIPS
+# test builds: every save is read back and compared with the edit table
+MCT     := -DSAVE_VERIFY
 
 all: headless
 
@@ -36,53 +40,53 @@ sdl-fp: $(CORE) $(FPG) hal/hal_sdl.c
 
 # The test build also taps START / SELECT now and then, so menus are exercised.
 headless-mc: $(CORE) $(MCG) hal/hal_headless.c
-	$(CC) $(CFLAGS) -DTEST_MENU_BUTTONS $(MC) $(INC) $^ -o $@
+	$(CC) $(CFLAGS) -DTEST_MENU_BUTTONS $(MCD) $(MCT) $(MC) $(INC) $^ -o $@
 	$(RAM_CHECK)
 
 # Same, with 40-second days starting at dusk: nights, monsters and torches get tested.
 headless-mc-night: $(CORE) $(MCG) hal/hal_headless.c
-	$(CC) $(CFLAGS) -DTEST_MENU_BUTTONS -DMC_DAY_LEN=1200 -DMC_START_TOD=650 $(MC) $(INC) $^ -o $@
+	$(CC) $(CFLAGS) -DTEST_MENU_BUTTONS -DMC_DAY_LEN=1200 -DMC_START_TOD=650 $(MCD) $(MCT) $(MC) $(INC) $^ -o $@
 	$(RAM_CHECK)
 
 # Keyboard + mouse mapped onto the two sticks (SDL_STICKS), plus any gamepad.
 sdl-mc: $(CORE) $(MCG) hal/hal_sdl.c
-	$(CC) $(CFLAGS) -DSDL_STICKS $(MC) $(INC) $^ -o $@ $$(sdl2-config --cflags --libs)
+	$(CC) $(CFLAGS) -DSDL_STICKS $(MCD) $(MC) $(INC) $^ -o $@ $$(sdl2-config --cflags --libs)
 	$(RAM_CHECK)
 
 # Browser build (brew install emscripten): make web-mc, then serve build-web/ (see WEB.md).
 # gnu11 because EM_ASM needs it; saves persist in IndexedDB.
 web-mc: $(CORE) $(MCG) hal/hal_sdl.c
 	mkdir -p build-web
-	emcc -O2 -std=gnu11 -DSDL_STICKS $(MC) $(INC) $^ -o build-web/index.html -sUSE_SDL=2 \
+	emcc -O2 -std=gnu11 -DSDL_STICKS $(MCD) $(MC) $(INC) $^ -o build-web/index.html -sUSE_SDL=2 \
 	  -sALLOW_MEMORY_GROWTH -sEXPORTED_RUNTIME_METHODS=FS -sEXPORTED_FUNCTIONS=_main,_mc_fs_ready -lidbfs.js
 
 # Screenshots of a scripted mc session (developer tool): ./shots [dir] writes PPM files.
 shots: $(CORE) $(MCG) hal/hal_shots.c
-	$(CC) $(CFLAGS) $(MC) $(INC) $^ -o $@
+	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@
 
 # The photo album's grid (developer test): ./grid exits 1 on a failure.
 grid: $(CORE) $(MCG) hal/hal_grid.c
-	$(CC) $(CFLAGS) $(MC) $(INC) $^ -o $@
+	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@
 
 # Door rules checked through the real input path (developer test): ./doors exits 1 on a failure.
 doors: $(CORE) $(MCG) hal/hal_doors.c
-	$(CC) $(CFLAGS) $(MC) $(INC) $^ -o $@
+	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@
 
 # Grave rules checked through the real input path (developer test): ./grave exits 1 on a failure.
 grave: $(CORE) $(MCG) hal/hal_grave.c
-	$(CC) $(CFLAGS) $(MC) $(INC) $^ -o $@
+	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@
 
 # The picture behind the title menus (developer test): ./title [dir] exits 1 on a failure, dir: PPM shots.
 title: $(CORE) $(MCG) hal/hal_title.c
-	$(CC) $(CFLAGS) $(MC) $(INC) $^ -o $@
+	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@
 
 # Getting home (places, the arrow, the way back, beds) through the real input path: ./places [dir] exits 1 on a failure.
 places: $(CORE) $(MCG) hal/hal_places.c
-	$(CC) $(CFLAGS) $(MC) $(INC) $^ -o $@
+	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@
 
 # Names (ideas, the letter entry completing words, a keyboard typing) through the real input path: ./names [dir] exits 1 on a failure.
 names: $(CORE) $(MCG) hal/hal_names.c
-	$(CC) $(CFLAGS) $(MC) $(INC) $^ -o $@
+	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@
 
 # Map pictures of a saved world, to share (reads ./saves, never writes): ./isomap -h
 # One ray per pixel and a 176-column window: pieces up to 160 blocks across.
@@ -103,11 +107,11 @@ qemu-fp.elf: core/gfx.c $(FPG) hal/hal_qemu.c
 
 # Starts straight in a survival world (no title screen) so gameplay frames are measured.
 qemu-mc.elf: core/gfx.c $(MCG) hal/hal_qemu.c
-	$(ARMCC) $(ARMFLAGS) -DMC_AUTOSTART=1 $(MC) $(INC) $^ -o $@ -lgcc
+	$(ARMCC) $(ARMFLAGS) -DMC_AUTOSTART=1 $(MCD) $(MC) $(INC) $^ -o $@ -lgcc
 
 # The cost of flowing water alone, during a flood (see water_bench in hal/hal_qemu.c).
 qemu-mc-water.elf: core/gfx.c $(MCG) hal/hal_qemu.c
-	$(ARMCC) $(ARMFLAGS) -DMC_AUTOSTART=1 -DMC_WATER_BENCH $(MC) $(INC) $^ -o $@ -lgcc
+	$(ARMCC) $(ARMFLAGS) -DMC_AUTOSTART=1 -DMC_WATER_BENCH $(MCD) $(MC) $(INC) $^ -o $@ -lgcc
 
 qemu-iso.elf: core/gfx.c $(ISO) hal/hal_qemu.c
 	$(ARMCC) $(ARMFLAGS) $(INC) $^ -o $@ -lgcc

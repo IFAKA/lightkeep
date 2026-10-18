@@ -284,7 +284,7 @@ int main(int argc, char **argv)
     /* ---------- a full edit table: no half door, nothing used ---------- */
     toast_clear();
     set_block(Dx, fy, Dz - 2, AIR); set_block(Dx, fy + 1, Dz - 2, AIR);   /* the yard spot keeps its edits (drying water drops some) */
-    for (int y = WH - 1; y > WH - 4; y--)
+    for (int y = WH - 1; y > WH - 9; y--)                  /* 8 layers of the window: more cells than MC_EDIT_CAP */
         for (int x = ox; x < ox + WIN && nedits < MC_EDIT_CAP - 1; x++)
             for (int z = oz; z < oz + WIN && nedits < MC_EDIT_CAP - 1; z++)
                 if (!edit_find(x, y, z)) set_block(x, y, z, AIR);

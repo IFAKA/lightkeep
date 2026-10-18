@@ -10,16 +10,19 @@
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <sys/stat.h>
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
+#include "strip_check.h"
 #include "../games/mc/mc.h"
 
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
-static int frames, mismatches;
+static int frames, mismatches, strips_bad;
+static uint64_t lcd_hash = 1469598103934665603ull;   /* every frame's screen folded in: same pictures, same number */
 static const char *dir = "shots";
 
 uint32_t hal_time_us(void)
@@ -60,7 +63,14 @@ static void step(uint16_t held, int8_t lx, int8_t ly, int8_t rx, int8_t ry)
     input_t in = {held, 0, lx, ly, rx, ry, 0, 0};
     runner_step(in);
     game_render_full(ref);                 /* the same check as the selftest */
+    if (frames % 3 == 0) strips_bad += strip_check(ref, (uint32_t)frames);   /* each strip alone: its own rows, the same pixels */
     frames++;
+    {
+        const uint32_t *w = (const uint32_t *)lcd;
+        uint64_t fh = 1469598103934665603ull;
+        for (size_t i = 0; i < sizeof lcd / 4; i++) { lcd_hash = (lcd_hash ^ w[i]) * 1099511628211ull; fh = (fh ^ w[i]) * 1099511628211ull; }
+        if (getenv("SHOTS_TRACE")) fprintf(stderr, "%d %016llx %d\n", frames, (unsigned long long)fh, memcmp(ref, lcd, sizeof lcd) != 0);   /* frame, its hash, wrong */
+    }
     if (memcmp(ref, lcd, sizeof lcd) != 0) { mismatches++; memcpy(lcd, ref, sizeof lcd); }
 }
 
@@ -759,7 +769,43 @@ int main(int argc, char **argv)
     tap(BTN_B); tap(BTN_B);
     printf("  wrapped journal tests: %s\n", fails ? "FAIL" : "PASS");
 #endif
+
+    /* saves write only what changed: a world with 2000 edits saved, one block more, saved again, loaded */
+    {
+        int f0 = fails;
+        start_world(3, MODE_SURVIVAL);
+        idle(2);
+        int bx = ffloor(P.x) - 20, bz = ffloor(P.z) - 2, by = colh_at(bx, bz) + 8;
+        for (int i = 0; i < 2000; i++) set_block(bx + i % 40, by + i / 40 % 10, bz + i / 400, COBBLE);
+        size_t w0 = svc_written;
+        save_world(3);
+        size_t all = svc_written - w0;
+        int n = nedits;
+        set_block(bx, by + 12, bz, STONE);
+        w0 = svc_written;
+        save_world(3);
+        size_t one = svc_written - w0;
+        printf("  a save of %d changed blocks: %zu bytes written; one block more, the next save: %zu bytes\n", n, all, one);
+        printf("  (the old format rewrote all of them every time: %zu bytes)\n", (size_t)(n + 1) * sizeof(edit_t) + one);
+        CHECK("the next save writes only what changed", one < all / 4);
+        start_world(3, -1);
+        idle(2);
+        CHECK("loaded back: the 2000 blocks and the one more", nedits == n + 1 && get(bx, by + 12, bz) == STONE &&
+              get(bx + 39, by + 9, bz + 4) == COBBLE && get(bx + 17, by + 3, bz + 2) == COBBLE);
+        for (int k = 0; k < 40; k++) set_block(bx + k, by + k % 10, bz, AIR);   /* some dug out again: edits go */
+        save_world(3);
+        int n2 = nedits;
+        start_world(3, -1);
+        idle(2);
+        CHECK("and after digging some out", nedits == n2 && get(bx + 5, by + 5, bz) == AIR && get(bx + 39, by + 9, bz + 4) == COBBLE);
+        printf("  append-only saves: %s\n", fails > f0 ? "FAIL" : "PASS");
+    }
     mismatches += fails;
+    printf("screen fingerprint (every frame): %016llx\n", (unsigned long long)lcd_hash);
+#ifdef GAME_STRIPS
+    printf("strips drawn alone (every 3rd frame): %d wrong%s\n", strips_bad, strips_bad ? "  <-- FAIL" : "  (PASS)");
+    mismatches += strips_bad;
+#endif
     printf("shots: %d frames, mismatches: %d%s\n", frames, mismatches, mismatches ? "  <-- FAIL" : "  (PASS)");
     return mismatches ? 1 : 0;
 }
