@@ -61,6 +61,11 @@ doors: $(CORE) $(MCG) hal/hal_doors.c
 grave: $(CORE) $(MCG) hal/hal_grave.c
 	$(CC) $(CFLAGS) $(MC) $(INC) $^ -o $@
 
+# Map pictures of a saved world, to share (reads ./saves, never writes): ./isomap -h
+# One ray per pixel and a 176-column window: pieces up to 160 blocks across.
+isomap: $(CORE) $(MCG) hal/hal_isomap.c
+	$(CC) $(CFLAGS) -DMC_SCALE=1 -DMC_ADAPT=1 -DWIN=176 $(INC) $^ -o $@ -lz
+
 # CPU estimate: same game built for the Pico 2's core (Cortex-M33), run under QEMU.
 # brew install qemu arm-none-eabi-gcc     (see hal/hal_qemu.c for what is measured)
 ARMCC   := arm-none-eabi-gcc

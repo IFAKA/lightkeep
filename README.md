@@ -46,7 +46,8 @@ In the world click the window to capture the mouse. Closing the window saves.
   it follows or waits), an album of 68 things to find (dark outlines until found), hats it unlocks
   for you and your pets (wardrobe), painted blocks mixed from flowers, glass, lamps, bricks.
   A camera that circles you (pause -> Camera: arrows all the way round and up / down, X / Y zoom; Select: through your own eyes, X / Y a
-  telephoto lens up to 3x) and a
+  telephoto lens up to 3x; Select again: the map, a square piece of world around you cut out and seen isometrically,
+  left / right turn it, up / down tilt it, X / Y make it bigger) and a
   photo wall (pause -> Photos): photos are redrawn from a
   ~240-byte recipe and keep showing the world as it was, even after you change it.
   Gentle nights by default. Parents: a daily play-time limit behind a PIN (Settings -> Parents).
@@ -56,6 +57,8 @@ In the world click the window to capture the mouse. Closing the window saves.
   (`./saves/`). Crops planted keep growing on real days you are away.
 - Test: `make test-mc` (menus and nights included, plus the scripted session below). CPU estimate: `make cpu-mc`.
   Screenshots of a scripted session (every screen; each frame also checked like the selftest): `make shots && ./shots`.
+  Map pictures to share, from a saved world (reads `./saves`, never writes): `make isomap && ./isomap -n 64 -p 12 map.png`
+  (up to 160 blocks across; `-photo K` draws the album's map photo K big; `./isomap -h` for the rest).
 
 ## CPU estimate without a board (`make cpu-fp`)
 Needs `brew install qemu arm-none-eabi-gcc`. Builds the game for the Pico 2's CPU core (Cortex-M33),
