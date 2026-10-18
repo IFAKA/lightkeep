@@ -534,6 +534,58 @@ int main(int argc, char **argv)
     CHECK("the last one closes the wall", photos_count() == 0 && scr != SC_PHOTOS && get(dqx, dqy, dqz) == AIR);
     tap(BTN_B);
     printf("  album tests: %s\n", fails ? "FAIL" : "PASS");
+
+    /* the goodbye card, then the welcome back the next day: wheat and a sapling grow while away,
+     * a pet in a hat is glad to see you */
+    {
+        int f0 = fails;
+        start_world(2, MODE_SURVIVAL);
+        idle(2);
+        int cx = ffloor(P.x) + 3, cz = ffloor(P.z) - 1, cy = ffloor(P.y);
+        for (int k = 0; k < 3; k++) { set_block(cx, cy - 1, cz + k, FARMLAND); set_block(cx, cy, cz + k, CROP0); }
+        int sy = colh_at(cx + 3, cz + 1);
+        set_block(cx + 3, sy, cz + 1, SAPLING);
+        M.pets[0] = (pet_t){.type = MOB_BOAR, .name = "BISCUIT", .x = P.x - 2, .y = P.y, .z = P.z};
+        SES.seeds = 3; SES.saplings = 1; SES.finds = 2; SES.tamed = 0;
+        tap(BTN_START);
+        for (int i = 0; i < 3; i++) tap(BTN_DOWN);
+        tap(BTN_A);                                     /* WARDROBE */
+        tap(BTN_DOWN); tap(BTN_A);                      /* a hat for Biscuit */
+        tap(BTN_B); tap(BTN_B);
+        tap(BTN_START);
+        for (int i = 0; i < 7; i++) tap(BTN_DOWN);
+        tap(BTN_A);                                     /* SAVE AND QUIT */
+        idle(2);
+        shot("49-goodbye-card");
+        CHECK("save and quit shows the card", scr == SC_BYE && SES.dressed == 0 && M.pets[0].hat);
+        tap(BTN_A);
+        CHECK("then the title", scr == SC_TITLE);
+        svc_day++;                                      /* the next day */
+        start_world(2, -1);
+        P.yaw = 0; P.pitch = -0.3f;
+        idle(3);
+        shot("50-welcome-back");
+        CHECK("the wheat ripened while away", get(cx, cy, cz) == CROP2 && get(cx, cy, cz + 2) == CROP2);
+        CHECK("the sapling is a tree", get(cx + 3, sy, cz + 1) == LOG);
+        idle(3 * TARGET_FPS);
+        shot("51-welcome-pet");
+        tap(BTN_START);
+        for (int i = 0; i < 7; i++) tap(BTN_DOWN);
+        tap(BTN_A);
+        idle(2);
+        shot("52-goodbye-quiet");
+        tap(BTN_A);
+        start_world(2, -1);                             /* the parents' limit runs out while playing */
+        SES.mined = 14; SES.placed = 6; SES.goals = 1;
+        S.limit_min = 30; S.pin = 0; S.play_day = svc_today(); S.play_secs = 30 * 60 - 2; S.bonus_secs = 0;
+        idle(3 * TARGET_FPS);
+        shot("53-rest-in-world");
+        CHECK("the limit shows the card", scr == SC_REST && in_world);
+        tap(BTN_A);
+        S.limit_min = 0;
+        svc_day--;
+        printf("  goodbye and welcome tests: %s\n", fails > f0 ? "FAIL" : "PASS");
+    }
 #ifdef JCAP                                             /* built with a tiny journal (make shots MC=-DJCAP=64): it wraps */
     start_world(1, MODE_SURVIVAL);
     idle(2);
