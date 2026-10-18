@@ -121,7 +121,7 @@ static int film(int n, const char *name, float *mx, float *mz)
 }
 
 int main(int argc, char **argv)
-{ setvbuf(stdout, NULL, _IOLBF, 0);
+{
     if (argc > 1) { dir = argv[1]; mkdir(dir, 0755); }
     runner_init();
 

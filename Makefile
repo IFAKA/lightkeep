@@ -60,6 +60,10 @@ web-mc: $(CORE) $(MCG) hal/hal_sdl.c
 shots: $(CORE) $(MCG) hal/hal_shots.c
 	$(CC) $(CFLAGS) $(MC) $(INC) $^ -o $@
 
+# The photo album's grid (developer test): ./grid exits 1 on a failure.
+grid: $(CORE) $(MCG) hal/hal_grid.c
+	$(CC) $(CFLAGS) $(MC) $(INC) $^ -o $@
+
 # Door rules checked through the real input path (developer test): ./doors exits 1 on a failure.
 doors: $(CORE) $(MCG) hal/hal_doors.c
 	$(CC) $(CFLAGS) $(MC) $(INC) $^ -o $@

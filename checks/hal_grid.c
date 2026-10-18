@@ -1,0 +1,106 @@
+/*
+ * hal_grid.c - developer test for the photo album's grid: 20 photos, pictures
+ * made one by one behind the grid, the cursor, paging, open and back. Every frame
+ * is also checked like the selftest (dirty-rect LCD == full render).
+ *
+ * usage: ./grid [outdir=shots-grid]   (exit status 1 on a failure)
+ */
+#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include <sys/stat.h>
+#include "hal.h"
+#include "runner.h"
+#include "svc_mem.h"
+#include "../games/mc/mc.h"
+
+static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
+static int frames, mismatches;
+static const char *dir = "shots-grid";
+static int checks, fails;
+#define CHECK(what, ok) do { checks++; if (!(ok)) { fails++; printf("FAIL: %s\n", what); } } while (0)
+
+uint32_t hal_time_us(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint32_t)(ts.tv_sec * 1000000u + ts.tv_nsec / 1000u);
+}
+
+void hal_present_rect(const uint16_t *fb, rect_t r)
+{
+    for (int y = r.y; y < r.y + r.h; y++)
+        memcpy(&lcd[y * SCREEN_W + r.x], &fb[y * SCREEN_W + r.x], (size_t)r.w * 2);
+}
+
+void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
+
+static void shot(const char *name)
+{
+    char path[256];
+    snprintf(path, sizeof path, "%s/%s.ppm", dir, name);
+    FILE *f = fopen(path, "wb");
+    if (!f) { perror(path); return; }
+    fprintf(f, "P6\n%d %d\n255\n", SCREEN_W, SCREEN_H);
+    for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
+        uint16_t c = lcd[i];
+        unsigned char rgb[3] = {(unsigned char)(((c >> 11) & 31) * 255 / 31),
+                                (unsigned char)(((c >> 5) & 63) * 255 / 63),
+                                (unsigned char)((c & 31) * 255 / 31)};
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+    printf("  %s\n", path);
+}
+
+static void step(uint16_t held, int8_t lx, int8_t ly, int8_t rx, int8_t ry)
+{
+    input_t in = {held, 0, lx, ly, rx, ry, 0, 0};
+    runner_step(in);
+    game_render_full(ref);                 /* the same check as the selftest */
+    frames++;
+    if (memcmp(ref, lcd, sizeof lcd) != 0) { mismatches++; memcpy(lcd, ref, sizeof lcd); }
+}
+
+static void idle(int n) { while (n--) step(0, 0, 0, 0, 0); }
+static void tap(uint16_t b) { step(b, 0, 0, 0, 0); step(0, 0, 0, 0, 0); }
+
+int main(int argc, char **argv)
+{
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    if (argc > 1) dir = argv[1];
+    mkdir(dir, 0755);
+    runner_init();
+    idle(5);
+    start_world(2, MODE_SURVIVAL);
+    idle(2);
+    camera_open();
+    for (int i = 0; i < 20; i++) { M.tod = (uint32_t)(1000 + i * 700); tap(BTN_A); idle(4); }
+    CHECK("twenty photos", photos_count() == 20);
+    tap(BTN_B); tap(BTN_B);
+    idle(2);
+    tap(BTN_START);
+    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
+    tap(BTN_A);                                         /* PHOTOS */
+    CHECK("PHOTOS opens", scr == SC_PHOTOS);
+    idle(60);                                           /* a picture per frame or two */
+    shot("g1-grid");
+    CHECK("the grid, not a photo", photo_rect().w == 296);
+    tap(BTN_RIGHT); tap(BTN_DOWN); idle(2);
+    shot("g2-moved");
+    tap(BTN_R); idle(2);
+    shot("g3-page2");
+    tap(BTN_L); idle(2);
+    tap(BTN_A); idle(2);                                /* open the one under the cursor */
+    CHECK("a photo opens", photo_rect().w != 296 && scr == SC_PHOTOS);
+    shot("g4-photo");
+    uint32_t t = M.tod;
+    CHECK("the cursor: 0, right, down (6), page on (19), page back (4): the 16th photo", t == 1000 + 15 * 700);
+    tap(BTN_B); idle(2);
+    CHECK("B: the grid again", photo_rect().w == 296);
+    tap(BTN_B); idle(2);
+    CHECK("B again: out of the album", scr != SC_PHOTOS);
+    printf("grid: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches, fails || mismatches ? "FAIL" : "PASS");
+    return fails || mismatches ? 1 : 0;
+}
