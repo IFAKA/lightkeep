@@ -88,6 +88,10 @@ places: $(CORE) $(MCG) hal/hal_places.c
 names: $(CORE) $(MCG) hal/hal_names.c
 	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@
 
+# The backtest of the wonders: hundreds of seeds through the world generation, against target bands: ./balance [seeds] [-v]
+balance: $(CORE) $(MCG) hal/hal_balance.c
+	$(CC) $(CFLAGS) $(MCD) $(MC) $(INC) $^ -o $@ -lm
+
 # The Pico's way of drawing a frame, on the Mac, two threads for the two cores (developer test): ./cores [frames] [seed]
 # exits 1 on a difference. ./cores --writes lists the variables game_draw writes (shared by the cores).
 cores: $(CORE) $(MCG) hal/hal_cores.c
@@ -163,8 +167,9 @@ test-fp: headless-fp
 	./headless-fp 3000 2 > /dev/null && echo "seed 2 ok"
 	./headless-fp 3000 3 > /dev/null && echo "seed 3 ok"
 
-test-mc: headless-mc headless-mc-night shots doors grave title places names
+test-mc: headless-mc headless-mc-night shots doors grave title places names balance
 	games/mc/lint-ui.sh
+	./balance | tail -1
 	./headless-mc 3000 1
 	./headless-mc 3000 2 > /dev/null && echo "seed 2 ok"
 	./headless-mc 3000 3 > /dev/null && echo "seed 3 ok"
