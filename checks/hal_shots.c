@@ -599,16 +599,23 @@ int main(int argc, char **argv)
                 set_block(wx + k, wy + 1, wz + e, AIR);
             }
         set_block(wx, wy, wz, WATER);
-        idle(60);
+        idle(120);                                          /* each cell fills a step late now and then */
         bool seven = true;
         for (int k = 1; k <= 7; k++) {
             const edit_t *e = edit_find(wx + k, wy, wz);
             seven = seven && get(wx + k, wy, wz) == WATER && e && e->b == WFLOW + k;
         }
         CHECK("water flows 7 blocks, one level each", seven && get(wx + 8, wy, wz) == AIR);
+        P.x = (float)wx + 2.5f; P.y = (float)wy; P.z = (float)wz + 0.5f; P.vx = P.vz = 0;   /* standing in the stream, hands off */
+        idle(45);
+        printf("  carried %.2f blocks in 1.5 s\n", P.x - ((float)wx + 2.5f));
+        CHECK("the current carries the player downstream", P.x > (float)wx + 3.5f && P.z > (float)wz + 0.2f && P.z < (float)wz + 0.8f);
         P.x = (float)wx - 0.5f; P.y = (float)wy + 1; P.z = (float)wz + 0.5f; P.yaw = 0; P.pitch = -0.45f;
         idle(2);
         shot("54a-water-levels");                           /* each block lower, down to a thin film */
+        uint32_t ws = render_water_sig();
+        idle(4);
+        CHECK("moving water keeps the view redrawing", ws && render_water_sig() && render_water_sig() != ws);
         P.x = (float)wx + 2.5f; P.y = (float)wy + 1; P.z = (float)wz + 1.5f; P.yaw = -0.6f; P.pitch = -0.6f;
         idle(2);
         shot("54b-water-levels-side");
@@ -619,16 +626,21 @@ int main(int argc, char **argv)
         CHECK("it falls through a hole", get(wx + 3, wy - 1, wz) == WATER && get(wx + 3, wy - 2, wz) == WATER);
         CHECK("and stops flowing past it", get(wx + 4, wy, wz) == AIR && get(wx + 7, wy, wz) == AIR);
         set_block(wx, wy, wz, STONE);                       /* plug the source */
-        idle(300);
-        bool dry = true;
-        for (int y = colh_at(wx + 3, wz) - 1; y <= wy; y++) dry = dry && get(wx + 3, y, wz) != WATER;
-        CHECK("without a source it dries up", dry && get(wx + 1, wy, wz) == AIR);
-        int left = 0, gy = colh_at(wx + 3, wz);             /* the earlier pool leaks downhill further away */
-        for (int i = 0; i < nedits; i++) {
-            const edit_t *e = &edits[i];
-            int d = e->x - wx - 3, f = e->z - wz;
-            left += d >= -8 && d <= 8 && f >= -8 && f <= 8 && e->y >= gy && (e->b > WFLOW || e->y == gy);
+        bool dry = false;
+        int left = 1, gy = colh_at(wx + 3, wz), waited = 0;  /* what fell runs on downhill, then dries: wait for it */
+        for (; waited < 60 * TARGET_FPS && (!dry || left); waited += 15) {
+            idle(15);
+            dry = true;
+            for (int y = colh_at(wx + 3, wz) - 1; y <= wy; y++) dry = dry && get(wx + 3, y, wz) != WATER;
+            left = 0;                                       /* the earlier pool leaks downhill further away */
+            for (int i = 0; i < nedits; i++) {
+                const edit_t *e = &edits[i];
+                int d = e->x - wx - 3, f = e->z - wz;
+                left += d >= -8 && d <= 8 && f >= -8 && f <= 8 && e->y >= gy && (e->b > WFLOW || e->y == gy);
+            }
         }
+        printf("  dried in %.1f s\n", (double)waited / TARGET_FPS);
+        CHECK("without a source it dries up", dry && get(wx + 1, wy, wz) == AIR);
         CHECK("and gives its edits back", left == 0 && !edit_find(wx + 5, wy, wz));
         set_block(wx + 1, wy, wz, WATER);
         set_block(wx + 3, wy, wz, WATER);
@@ -640,10 +652,52 @@ int main(int argc, char **argv)
         for (int d = -9; d <= 9; d++)
             for (int e = -9; e <= 9; e++) { set_block(dx0 + d, dy0 - 1, dz0 + e, STONE); set_block(dx0 + d, dy0, dz0 + e, AIR); }
         set_block(dx0, dy0, dz0, WATER);
-        idle(60);
+        idle(120);
         P.x = (float)dx0 + 0.5f; P.y = (float)dy0 + 0.2f; P.z = (float)dz0 - 10.5f; P.yaw = 1.5708f; P.pitch = -0.25f;
         idle(2);
         shot("54c-water-diamond");
+        {                                                   /* a source in a hole dug in the grass stays in it */
+            int hx = ffloor(P.x) - 6, hz = ffloor(P.z) - 6, hy = colh_at(hx, hz) - 1;
+            set_block(hx, hy, hz, WATER);
+            idle(150);
+            int out = 0;
+            for (int i = 0; i < nedits; i++)
+                out += edits[i].b > WFLOW && edits[i].x >= hx - 8 && edits[i].x <= hx + 8 && edits[i].z >= hz - 8 &&
+                       edits[i].z <= hz + 8 && edits[i].y >= hy - 1 && edits[i].y <= hy + 1;
+            CHECK("water in a hole stays in it", out == 0 && get(hx, hy, hz) == WATER);
+            int ax = hx + 3;                                /* a source just above another hole pours into it */
+            set_block(ax, hy, hz, AIR);
+            set_block(ax, hy + 1, hz, WATER);
+            idle(150);
+            int spread = 0;
+            for (int d = -4; d <= 4; d++)
+                for (int e = -4; e <= 4; e++) spread += (d || e) && get(ax + d, hy + 1, hz + e) == WATER;
+            CHECK("water just above a hole pours into it, not over the grass", get(ax, hy, hz) == WATER && spread == 0);
+        }
+        {                                                   /* water seeks a drop: a stone floor in the air, two holes */
+            int px = wx + 5, pz = wz - 12, py = wy + 4;
+            for (int d = -12; d <= 12; d++)
+                for (int e = -5; e <= 5; e++) {
+                    set_block(px + d, py - 1, pz + e, STONE);
+                    for (int u = 0; u < 3; u++) set_block(px + d, py + u, pz + e, AIR);
+                }
+            int ax = px - 6, bx = px + 5;                   /* a hole beside one source, three blocks from the other */
+            set_block(ax + 1, py - 1, pz, AIR); set_block(ax + 1, py - 2, pz, STONE);
+            set_block(bx + 3, py - 1, pz, AIR); set_block(bx + 3, py - 2, pz, STONE);
+            set_block(ax, py, pz, WATER);
+            set_block(bx, py, pz, WATER);
+            idle(150);
+            CHECK("water beside a hole runs into it", get(ax + 1, py, pz) == WATER && get(ax + 1, py - 1, pz) == WATER);
+            CHECK("and nowhere else", get(ax - 1, py, pz) == AIR && get(ax, py, pz - 1) == AIR && get(ax, py, pz + 1) == AIR);
+            bool lane = get(bx + 1, py, pz) == WATER && get(bx + 2, py, pz) == WATER && get(bx + 3, py - 1, pz) == WATER;
+            CHECK("water runs straight to a hole 3 blocks away", lane);
+            CHECK("and not the other ways", get(bx - 1, py, pz) == AIR && get(bx, py, pz - 1) == AIR && get(bx, py, pz + 1) == AIR &&
+                                           get(bx + 1, py, pz + 1) == AIR && get(bx + 2, py, pz - 1) == AIR);
+            P.x = (float)px + 0.5f; P.y = (float)py + 7; P.z = (float)pz - 9.5f; P.yaw = 1.5708f; P.pitch = -0.75f; P.flying = true;
+            idle(2);
+            shot("54d-water-seeks-holes");
+            P.flying = false;
+        }
         printf("  water tests: %s\n", fails > f0 ? "FAIL" : "PASS");
     }
 #ifdef JCAP                                             /* built with a tiny journal (make shots MC=-DJCAP=64): it wraps */
