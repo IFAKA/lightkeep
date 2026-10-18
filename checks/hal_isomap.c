@@ -192,10 +192,10 @@ int main(int argc, char **argv)
     eye_t e;
     if (photo) {                                           /* as the wall shows it: its blocks, time, creatures */
         if (photo > photos_count()) { fprintf(stderr, "the album of slot %d has %d photos\n", slot, photos_count()); return 1; }
-        photos_open();
+        photos_open_newest();
         input_t in;
         memset(&in, 0, sizeof in);
-        photo_update(&in, photo - photos_count());         /* from the newest */
+        photo_update(&in, photo - photos_count(), 0);         /* from the newest */
         view_eye(&e);
         if (!e.map) { fprintf(stderr, "photo %d is not a map (take it in the camera's MAP)\n", photo); return 1; }
         if (n) {

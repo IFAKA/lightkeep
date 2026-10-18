@@ -121,7 +121,7 @@ static int film(int n, const char *name, float *mx, float *mz)
 }
 
 int main(int argc, char **argv)
-{
+{ setvbuf(stdout, NULL, _IOLBF, 0);
     if (argc > 1) { dir = argv[1]; mkdir(dir, 0755); }
     runner_init();
 
@@ -215,6 +215,9 @@ int main(int argc, char **argv)
     tap(BTN_A);                                            /* world 1 */
     idle(2);
     check(scr == SC_PHOTOS && photos_count() == 2 && cur_slot == 1, "world 1's photos, from the title");
+    shot("t21b-grid");
+    tap(BTN_A);                                            /* the newest */
+    idle(2);
     view_eye(&e0);
     idle(TARGET_FPS * 2);
     view_eye(&e1);
@@ -225,6 +228,7 @@ int main(int argc, char **argv)
     tap(BTN_SELECT); tap(BTN_SELECT);                      /* delete one */
     idle(2);
     check(scr == SC_PHOTOS && photos_count() == 1 && photos_in(1) == 1, "a photo deleted from the title");
+    tap(BTN_B);                                            /* the grid */
     tap(BTN_B);
     idle(2);
     check(scr == SC_GALLERY && !in_world && cur_slot == -1, "back to the list: nothing to save into");

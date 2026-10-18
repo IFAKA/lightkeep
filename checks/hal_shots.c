@@ -261,7 +261,10 @@ int main(int argc, char **argv)
     idle(2);
     tap(BTN_START);
     for (int i = 0; i < 6; i++) tap(BTN_DOWN);
-    tap(BTN_A);                                         /* PHOTOS */
+    tap(BTN_A);                                         /* PHOTOS: the grid */
+    idle(2);
+    shot("42a-photo-grid");
+    tap(BTN_A);                                         /* the newest */
     idle(2);
     shot("42-photo-wall");
     printf("  photo shows the wall: %s\n", get(wx[0], wy, wz[0]) == PAINT0 && get(wx[3], wy + 3, wz[3]) == AIR ? "yes" : "NO  <-- FAIL");
@@ -357,6 +360,7 @@ int main(int argc, char **argv)
     tap(BTN_START);
     for (int i = 0; i < 6; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS */
+    tap(BTN_A);
     idle(2);
     shot("45-photo-after-load");
     printf("  photo after loading: %s\n", scr == SC_PHOTOS && get(wx[0], wy, wz[0]) == PAINT0 ? "yes" : "NO  <-- FAIL");
@@ -425,7 +429,8 @@ int main(int argc, char **argv)
     CHECK("three photos", photos_count() == 3);
     tap(BTN_B); tap(BTN_START);
     for (int i = 0; i < 6; i++) tap(BTN_DOWN);
-    tap(BTN_A);                                         /* PHOTOS: the newest first */
+    tap(BTN_A);                                         /* PHOTOS */
+    tap(BTN_A);                                         /* the newest first */
     idle(2);
     CHECK("newest photo shows its log", M.tod == 103 && get(qx, qy, qz) == LOG && get(qx + 1, qy, qz) == STONE);
     tap(BTN_LEFT); idle(2);
