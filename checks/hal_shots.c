@@ -362,6 +362,24 @@ int main(int argc, char **argv)
     tap(BTN_B);
     edit_t *we = edit_find(wx[0], wy, wz[0]);
     printf("  live world after loading: %s\n", we && we->b == AIR ? "yes" : "NO  <-- FAIL");
+
+    /* skylight: shade under a tree, a shaft with a tunnel off it, a corner
+     * pocket diagonal to the shaft and a torch on the tunnel wall */
+    while (scr != SC_PLAY) tap(BTN_B);
+    M.tod = MC_DAY_LEN / 4;
+    int sx = ffloor(P.x) + 2, sz = ffloor(P.z), sy = colh_at(sx, sz) - 7;
+    for (int y = sy; y < colh_at(sx, sz) + 3; y++) set_block(sx, y, sz, AIR);
+    for (int k = 1; k <= 6; k++) { set_block(sx + k, sy, sz, AIR); set_block(sx + k, sy + 1, sz, AIR); }
+    set_block(sx + 1, sy, sz + 1, AIR); set_block(sx + 1, sy + 1, sz + 1, AIR);
+    P.x = (float)sx + 0.5f; P.y = (float)sy; P.z = (float)sz + 0.5f; P.yaw = 0.35f; P.pitch = 0;
+    idle(3);
+    shot("46-shaft-tunnel");
+    int gx = sx - 8, gz = sz + 6, gy = colh_at(gx, gz);
+    for (int y = gy; y < gy + 8; y++) for (int d = -2; d <= 2; d++) for (int e = -2; e <= 2; e++) set_block(gx + d, y, gz + e, AIR);
+    grow_tree(gx, gy, gz);
+    P.x = (float)gx - 4.5f; P.y = (float)colh_at(gx - 5, gz); P.z = (float)gz + 0.5f; P.yaw = 0; P.pitch = -0.35f;
+    idle(3);
+    shot("47-tree-shade");
     printf("shots: %d frames, mismatches: %d%s\n", frames, mismatches, mismatches ? "  <-- FAIL" : "  (PASS)");
     return mismatches ? 1 : 0;
 }
