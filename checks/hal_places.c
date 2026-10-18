@@ -130,10 +130,10 @@ static bool bed_here(int *bx, int *by, int *bz)
     aim_at((float)x + 0.5f, (float)y - 0.02f, (float)z + 0.5f);
     tap(BTN_L);
     *bx = x; *by = y; *bz = z;
-    return get(x, y, z) == BED;
+    return is_bed(get(x, y, z));
 }
 
-static void use_bed(int x, int y, int z) { aim_at((float)x + 0.5f, (float)y + 0.9f, (float)z + 0.5f); tap(BTN_L); }
+static void use_bed(int x, int y, int z) { aim_at((float)x + 0.5f, (float)y + 0.4f, (float)z + 0.5f); tap(BTN_L); }   /* the bed is half a block high */
 
 int main(int argc, char **argv)
 {
@@ -238,6 +238,24 @@ int main(int argc, char **argv)
     CHECK((int)M.day == d0 && M.tod < (uint32_t)MC_DAY_LEN / 2, "by day: no sleeping");
     shot("10-bed");
 
+    /* ---------- walking into it: a half block is stepped up, no jump ---------- */
+    set_block(bx - 1, by - 1, bz, STONE); set_block(bx - 1, by, bz, AIR); set_block(bx - 1, by + 1, bz, AIR); set_block(bx - 1, by + 2, bz, AIR);
+    stand((float)bx - 0.4f, (float)by, (float)bz + 0.5f);
+    P.yaw = 0; P.pitch = 0;
+    idle(10);
+    float maxy = P.y;
+    for (int i = 0; i < 20; i++) {
+        input_t in = {0};
+        in.ly = 127;
+        in.kbm = kbm;
+        runner_step(in);
+        game_render_full(ref);
+        frames++;
+        if (P.y > maxy) maxy = P.y;
+        if (P.x > (float)bx + 0.5f) break;                  /* over the bed: stop before the far side */
+    }
+    CHECK(P.x > (float)bx + 0.3f && P.y >= (float)by + 0.5f - 1e-3f && maxy < (float)by + 0.6f, "stepped onto the bed without a jump (%.2f %.2f, highest %.2f)", P.x, P.y, maxy);
+
     /* ---------- at night: a Gloom near stops sleep; alone, morning comes ---------- */
     M.tod = MC_DAY_LEN * 7 / 10;
     mobs[0] = (mob_t){.type = MOB_GLOOM, .x = P.x + 3, .y = P.y, .z = P.z, .hp = 10};
@@ -245,6 +263,7 @@ int main(int argc, char **argv)
     CHECK((int)M.day == d0 && M.tod >= (uint32_t)MC_DAY_LEN * 7 / 10, "a Gloom near: no sleep (day %u)", M.day);
     mobs_clear();
     use_bed(bx, by, bz);
+    idle(70);                                              /* asleep: the screen fades to black and back */
     CHECK((int)M.day == d0 + 1 && M.tod < (uint32_t)MC_DAY_LEN / 10, "slept: the next morning (day %u, tod %u)", M.day, M.tod);
     shot("11-morning");
 
@@ -253,7 +272,7 @@ int main(int argc, char **argv)
     P.inv[4] = (slot_t){COBBLE, 9, 0};
     int g0 = grave_count();
     CHECK(die(), "died and respawned");
-    CHECK(ffloor(P.x) == bx && ffloor(P.z) == bz && P.y >= (float)by + 1.0f - 1e-3f, "woke up on the bed (%.1f %.1f %.1f)", P.x, P.y, P.z);
+    CHECK(ffloor(P.x) == bx && ffloor(P.z) == bz && P.y >= (float)by + 0.5f - 1e-3f && P.y < (float)by + 1.0f, "woke up on the bed (%.1f %.1f %.1f)", P.x, P.y, P.z);
     CHECK(grave_count() == g0 + 1, "a grave was left");
     const grave_t *gr = &graves[grave_count() - 1];
     CHECK(guide_on(&k, &gx, &gz) && k == SP_GRAVE && gx == gr->x && gz == gr->z, "the arrow points to the new grave");
@@ -268,8 +287,8 @@ int main(int argc, char **argv)
     aim_at((float)bx + 0.5f, (float)by + 0.5f, (float)bz + 0.5f);
     P.inv[P.sel] = (slot_t){0, 0, 0};
     for (int i = 0; i < 120; i++) step(BTN_KEY_R);
-    CHECK(get(bx, by, bz) == BED, "in play the R key does nothing (the mouse breaks)");
-    for (int i = 0; i < 120 && get(bx, by, bz) == BED; i++) step(BTN_R);
+    CHECK(is_bed(get(bx, by, bz)), "in play the R key does nothing (the mouse breaks)");
+    for (int i = 0; i < 120 && is_bed(get(bx, by, bz)); i++) step(BTN_R);
     step(0);
     CHECK(get(bx, by, bz) == AIR && !guide_home(&hx, &hy, &hz) && places_count(SP_BASE) == 0, "bed broken: no home, no base");
     CHECK(die() && fabsf(P.x - M.sx) < 0.01f && fabsf(P.z - M.sz) < 0.01f, "woke up at the start");
