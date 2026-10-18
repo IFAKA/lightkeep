@@ -401,6 +401,163 @@ int main(int argc, char **argv)
     P.x = (float)px0 - 0.5f; P.y = (float)wl + 1; P.z = (float)pz0 + 0.5f; P.yaw = 0; P.pitch = -0.2f;
     idle(90);
     printf("  boar out of the water: %s\n", bm->type == MOB_BOAR && bm->x >= (float)px0 + 5 ? "yes" : "NO  <-- FAIL");
+
+    /* the album: one block through three photos, then more photos than it holds, then a reload */
+    while (scr != SC_PLAY) tap(BTN_B);
+    int fails = 0;
+#define CHECK(what, cond) do { bool ok_ = (cond); if (!ok_) fails++; printf("  %s: %s\n", what, ok_ ? "yes" : "NO  <-- FAIL"); } while (0)
+    start_world(2, MODE_SURVIVAL);
+    idle(2);
+    CHECK("new world has no photos", photos_count() == 0);
+    int qx = ffloor(P.x) + 2, qz = ffloor(P.z), qy = colh_at(qx, qz) + 3;
+    set_block(qx, qy, qz, AIR);
+    camera_open();
+    M.tod = 101; tap(BTN_A);                            /* photo 0: air */
+    set_block(qx, qy, qz, COBBLE);
+    set_block(qx + 1, qy, qz, STONE);                   /* and another block, changed only once */
+    M.tod = 102; tap(BTN_A);                            /* photo 1: cobble */
+    set_block(qx, qy, qz, LOG);
+    set_block(qx, qy, qz, COBBLE);
+    set_block(qx, qy, qz, LOG);                         /* three changes in one epoch: one journal entry */
+    M.tod = 103; tap(BTN_A);                            /* photo 2: log */
+    set_block(qx, qy, qz, AIR);
+    CHECK("three photos", photos_count() == 3);
+    tap(BTN_B); tap(BTN_START);
+    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    tap(BTN_A);                                         /* PHOTOS: the newest first */
+    idle(2);
+    CHECK("newest photo shows its log", M.tod == 103 && get(qx, qy, qz) == LOG && get(qx + 1, qy, qz) == STONE);
+    tap(BTN_LEFT); idle(2);
+    CHECK("the one before shows cobble", M.tod == 102 && get(qx, qy, qz) == COBBLE && get(qx + 1, qy, qz) == STONE);
+    tap(BTN_LEFT); idle(2);
+    CHECK("the first shows air", M.tod == 101 && get(qx, qy, qz) == AIR && get(qx + 1, qy, qz) == AIR);
+    tap(BTN_LEFT); idle(2);
+    CHECK("wraps to the newest", M.tod == 103 && get(qx, qy, qz) == LOG);
+    tap(BTN_DOWN); idle(2);
+    CHECK("down 10 wraps too", M.tod == 102);
+    tap(BTN_B);
+    CHECK("live world back after browsing", get(qx, qy, qz) == AIR && get(qx + 1, qy, qz) == STONE);
+    tap(BTN_B);
+
+    int total = MAX_PHOTOS + 11;                        /* the first 11 + these 3 go */
+    camera_open();
+    for (int i = 4; i <= total; i++) { M.tod = (uint32_t)(100 + i); tap(BTN_A); }
+    CHECK("the album is full, not more", photos_count() == MAX_PHOTOS);
+    start_world(2, -1);                                 /* a reload */
+    idle(2);
+    CHECK("a full album comes back", photos_count() == MAX_PHOTOS);
+    tap(BTN_START);
+    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    tap(BTN_A);
+    idle(2);
+    CHECK("newest after the reload", M.tod == (uint32_t)(100 + total));
+    tap(BTN_RIGHT); idle(2);
+    CHECK("oldest is the 12th taken", M.tod == (uint32_t)(100 + total - MAX_PHOTOS + 1));
+    uint32_t t0 = (uint32_t)(100 + total - MAX_PHOTOS + 1);
+    tap(BTN_RIGHT); tap(BTN_RIGHT);                    /* three photos from near the old end go */
+    uint32_t gone = M.tod;
+    for (int i = 0; i < 3; i++) { tap(BTN_SELECT); tap(BTN_SELECT); idle(1); }
+    CHECK("three deleted from a full album", photos_count() == MAX_PHOTOS - 3 && M.tod == gone + 3);
+    tap(BTN_B); tap(BTN_B);
+    camera_open();
+    for (uint32_t t = 7001; t <= 7003; t++) { M.tod = t; tap(BTN_A); }
+    CHECK("the freed places take new photos, nothing old is lost", photos_count() == MAX_PHOTOS);
+    start_world(2, -1);
+    idle(2);
+    tap(BTN_START);
+    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    tap(BTN_A);
+    idle(2);
+    CHECK("the newest is the last one taken", M.tod == 7003);
+    tap(BTN_LEFT); tap(BTN_LEFT); idle(2);
+    CHECK("in the order taken, whatever the place", M.tod == 7001);
+    tap(BTN_LEFT); idle(2);
+    CHECK("and before them, what was newest", M.tod == (uint32_t)(100 + total));
+    tap(BTN_RIGHT); tap(BTN_RIGHT); tap(BTN_RIGHT); tap(BTN_RIGHT); idle(2);
+    CHECK("the oldest is still there", M.tod == t0);
+    tap(BTN_B); tap(BTN_B);
+    camera_open();
+    M.tod = 7004; tap(BTN_A);
+    CHECK("one more into a full album: the oldest goes", photos_count() == MAX_PHOTOS);
+    tap(BTN_B); tap(BTN_START);
+    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    tap(BTN_A);
+    idle(2);
+    tap(BTN_RIGHT); idle(2);
+    CHECK("the oldest is the next one", M.tod == t0 + 1);
+    tap(BTN_B); tap(BTN_B);
+
+    /* deleting: SELECT asks, SELECT again deletes, anything else keeps the photo */
+    start_world(3, MODE_SURVIVAL);
+    idle(2);
+    int dqx = ffloor(P.x) + 2, dqz = ffloor(P.z), dqy = colh_at(dqx, dqz) + 3;
+    set_block(dqx, dqy, dqz, AIR);
+    camera_open();
+    M.tod = 301; tap(BTN_A);                            /* air */
+    set_block(dqx, dqy, dqz, COBBLE);
+    M.tod = 302; tap(BTN_A);                            /* cobble */
+    set_block(dqx, dqy, dqz, LOG);
+    M.tod = 303; tap(BTN_A);                            /* log */
+    set_block(dqx, dqy, dqz, STONE);
+    M.tod = 304; tap(BTN_A);                            /* stone */
+    set_block(dqx, dqy, dqz, AIR);
+    tap(BTN_B); tap(BTN_START);
+    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    tap(BTN_A);
+    idle(2);
+    tap(BTN_LEFT); idle(2);                             /* 303 */
+    tap(BTN_SELECT); idle(2);
+    shot("48-photo-delete-ask");
+    tap(BTN_B); idle(2);                                /* any other key keeps it, and does nothing else */
+    CHECK("asking then B keeps the photo", photos_count() == 4 && scr == SC_PHOTOS && M.tod == 303);
+    tap(BTN_SELECT); tap(BTN_SELECT); idle(2);
+    CHECK("two SELECTs delete it", photos_count() == 3 && scr == SC_PHOTOS);
+    CHECK("the next one shows (the newest, as it was the last but one)", M.tod == 304 && get(dqx, dqy, dqz) == STONE);
+    tap(BTN_LEFT); idle(2);
+    CHECK("browsing skips the deleted", M.tod == 302 && get(dqx, dqy, dqz) == COBBLE);
+    tap(BTN_LEFT); idle(2);
+    CHECK("older blocks still right", M.tod == 301 && get(dqx, dqy, dqz) == AIR);
+    tap(BTN_B); tap(BTN_B);
+    start_world(3, -1);                                 /* a reload remembers */
+    idle(2);
+    CHECK("deleted photos stay deleted", photos_count() == 3);
+    tap(BTN_START);
+    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    tap(BTN_A);
+    idle(2);
+    tap(BTN_LEFT); tap(BTN_LEFT); idle(2);              /* the oldest: 301 */
+    CHECK("after the reload too", M.tod == 301);
+    tap(BTN_SELECT); tap(BTN_SELECT); idle(2);          /* delete the oldest */
+    CHECK("the oldest can go", photos_count() == 2 && M.tod == 302);
+    tap(BTN_SELECT); tap(BTN_SELECT); idle(2);
+    tap(BTN_SELECT); tap(BTN_SELECT); idle(2);
+    CHECK("the last one closes the wall", photos_count() == 0 && scr != SC_PHOTOS && get(dqx, dqy, dqz) == AIR);
+    tap(BTN_B);
+    printf("  album tests: %s\n", fails ? "FAIL" : "PASS");
+#ifdef JCAP                                             /* built with a tiny journal (make shots MC=-DJCAP=64): it wraps */
+    start_world(1, MODE_SURVIVAL);
+    idle(2);
+    int rn = JCAP * 5 / 8, rx0 = ffloor(P.x) + 2, rz0 = ffloor(P.z), ry = colh_at(rx0, rz0) + 4;
+    camera_open();
+    M.tod = 201; tap(BTN_A);                            /* photo A: air */
+    for (int i = 0; i < rn; i++) set_block(rx0 + i % 8, ry + i / 8, rz0, COBBLE);
+    M.tod = 202; tap(BTN_A);                            /* photo B: cobble */
+    for (int i = 0; i < rn; i++) set_block(rx0 + i % 8, ry + i / 8, rz0, STONE);
+    tap(BTN_B); tap(BTN_START);
+    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    tap(BTN_A);
+    idle(2);
+    bool b_ok = M.tod == 202;
+    for (int i = 0; i < rn; i++) b_ok = b_ok && get(rx0 + i % 8, ry + i / 8, rz0) == COBBLE;
+    CHECK("a wrapped journal: the newer photo is whole", b_ok);
+    tap(BTN_LEFT); idle(2);
+    bool a_ok = M.tod == 201;
+    for (int i = rn - JCAP / 4; i < rn; i++) a_ok = a_ok && get(rx0 + i % 8, ry + i / 8, rz0) == AIR;
+    CHECK("the older one lost only the entries that fell off", a_ok);
+    tap(BTN_B); tap(BTN_B);
+    printf("  wrapped journal tests: %s\n", fails ? "FAIL" : "PASS");
+#endif
+    mismatches += fails;
     printf("shots: %d frames, mismatches: %d%s\n", frames, mismatches, mismatches ? "  <-- FAIL" : "  (PASS)");
     return mismatches ? 1 : 0;
 }
