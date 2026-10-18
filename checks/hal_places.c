@@ -58,10 +58,13 @@ static void shot(const char *name)
 
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
+static bool kbm;                           /* as if from the keyboard: hints name its keys */
+
 static void step(uint16_t held)
 {
     input_t in = {0};
     in.held = held;
+    in.kbm = kbm;
     runner_step(in);
     game_render_full(ref);
     frames++;
@@ -158,14 +161,21 @@ int main(int argc, char **argv)
     CHECK(scr == SC_PLACES, "PLACES opens (scr %d)", scr);
     shot("02-places-new");
 
-    /* ---------- MARK THIS SPOT: a mark with a photo; the same spot twice is one mark ---------- */
+    CHECK(!guide_way_back(), "no way back yet: its row is not listed");
+
+    /* ---------- MARK THIS SPOT: names first, the best guess on top; the same spot twice is one mark ---------- */
     int ph = photos_count();
+    char nm[24];
     tap(BTN_A);
-    CHECK(places_count(SP_MARK) == 1 && photos_count() == ph + 1, "marked, with a photo (marks %d, photos %d)",
-          places_count(SP_MARK), photos_count());
-    shot("03-marked");
+    CHECK(scr == SC_PLACES && places_count(SP_MARK) == 0, "MARK THIS SPOT: the names first, nothing saved yet");
+    shot("03-names");
+    tap(BTN_A);                                            /* the guess */
+    places_name(SP_MARK, 1, nm, sizeof nm);
+    CHECK(places_count(SP_MARK) == 1 && photos_count() == ph && nm[0] && strcmp(nm, "MARK 1") != 0,
+          "marked with the guessed name \"%s\", no photo", nm);
+    shot("03b-marked");
     tap(BTN_A);
-    CHECK(places_count(SP_MARK) == 1 && photos_count() == ph + 1, "the same spot again: still one mark");
+    CHECK(places_count(SP_MARK) == 1 && scr == SC_PLACES, "the same spot again: still one mark");
     close_all();
 
     /* ---------- the way back: points as you walk, the loop cut when you come back ---------- */
@@ -180,9 +190,12 @@ int main(int argc, char **argv)
     P.yaw = 0; P.pitch = 0;                                /* facing +x: the mark is behind */
     open_places();
     shot("04-places-sorted");
-    downs(3); tap(BTN_A);                                  /* MARK, WAY BACK, START, MARK 1 (same spot: the start first) */
-    shot("05-mark-choices");
-    tap(BTN_A);                                            /* GUIDE ME */
+    CHECK(guide_way_back(), "50 blocks out: BACK THE WAY I CAME is listed");
+    downs(3);                                              /* MARK, BACK, SPAWN, MARK 1 (same spot: spawn first) */
+    shot("05-mark-selected");
+    tap(BTN_SELECT); tap(BTN_B);                           /* DELETE asked, any key keeps it */
+    CHECK(scr == SC_PLACES && places_count(SP_MARK) == 1, "a key other than SELECT keeps the mark, the list stays");
+    tap(BTN_A);                                            /* A: guide me, no other menu */
     CHECK(scr == SC_PLAY && guide_on(&k, &gx, &gz) && k == SP_MARK && hd(gx, gz) > 40, "the arrow points to MARK 1 (kind %d)", k);
     idle(2);
     CHECK(chip_shown(), "the arrow's chip is on the screen");
@@ -196,13 +209,13 @@ int main(int argc, char **argv)
     idle(2);
     CHECK(!chip_shown(), "and its chip is gone");
 
-    /* ---------- WAY BACK follows the path walked, not a straight line ---------- */
+    /* ---------- BACK THE WAY I CAME follows the path walked, not a straight line ---------- */
     idle(16);
     int t0 = guide_trail();
     walk_to(sx + 40, sz);
     walk_to(sx + 40, sz + 40);
     open_places();
-    downs(1); tap(BTN_A);                                  /* WAY BACK */
+    downs(1); tap(BTN_A);                                  /* BACK THE WAY I CAME */
     CHECK(scr == SC_PLAY && guide_on(&k, &gx, &gz) && k == SP_TRAIL, "following the way back");
     idle(2);
     shot("09-way-back");
@@ -253,6 +266,8 @@ int main(int argc, char **argv)
     walk_to(bx - 2, bz);
     aim_at((float)bx + 0.5f, (float)by + 0.5f, (float)bz + 0.5f);
     P.inv[P.sel] = (slot_t){0, 0, 0};
+    for (int i = 0; i < 120; i++) step(BTN_KEY_R);
+    CHECK(get(bx, by, bz) == BED, "in play the R key does nothing (the mouse breaks)");
     for (int i = 0; i < 120 && get(bx, by, bz) == BED; i++) step(BTN_R);
     step(0);
     CHECK(get(bx, by, bz) == AIR && !guide_home(&hx, &hy, &hz) && places_count(SP_BASE) == 0, "bed broken: no home, no base");
@@ -270,42 +285,55 @@ int main(int argc, char **argv)
     memset(graves, 0, sizeof graves);                      /* (out of the way of the lists below) */
     guide_respawned();
 
-    /* ---------- a mark's photo, then REMOVE: asked once, done the second time ---------- */
+    /* ---------- a name of your own (letter entry), then DELETE: asked once, done the second time ---------- */
     walk_to(sx - 30, sz + 30);
     open_places();
-    tap(BTN_A);                                            /* MARK 2, here */
-    CHECK(places_count(SP_MARK) == 2, "MARK 2");
-    downs(2); tap(BTN_A);                                  /* the nearest place: MARK 2 */
-    shot("13-mark-photo-choices");
-    downs(1); tap(BTN_A);                                  /* SEE THE PHOTO */
-    CHECK(scr == SC_PHOTOS, "its photo shows (scr %d)", scr);
-    idle(2);
-    shot("14-mark-photo");
-    tap(BTN_B);
-    CHECK(scr == SC_PLACES, "B: back to PLACES");
-    downs(1); tap(BTN_A);                                  /* REMOVE: asks */
-    CHECK(places_count(SP_MARK) == 2, "REMOVE asks first");
-    shot("15-remove-ask");
+    tap(BTN_A); downs(1); tap(BTN_A);                      /* MARK THIS SPOT, TYPE A NAME */
+    CHECK(scr == SC_ENTRY, "TYPE A NAME: the letters (scr %d)", scr);
+    tap(BTN_START);                                        /* done with nothing typed */
+    CHECK(scr == SC_PLACES && places_count(SP_MARK) == 1, "nothing typed: back to the names, no mark");
     tap(BTN_A);
-    CHECK(places_count(SP_MARK) == 1, "then removes");
+    tap(BTN_UP); tap(BTN_UP); tap(BTN_A);                  /* B */
+    tap(BTN_UP); tap(BTN_A);                               /* A */
+    shot("13-type-name");
+    tap(BTN_START);
+    places_name(SP_MARK, 2, nm, sizeof nm);
+    CHECK(scr == SC_PLACES && places_count(SP_MARK) == 2 && !strcmp(nm, "BA"), "typed \"BA\": saved as %s", nm);
+    downs(guide_way_back() ? 2 : 1);                       /* the nearest place: BA */
+    kbm = true; idle(100);                                 /* "SAVED: BA" gone */
+    shot("14-mark-keys");                                  /* the hint with the keyboard's keys */
+    kbm = false;
+    tap(BTN_SELECT);                                       /* DELETE: asks */
+    CHECK(places_count(SP_MARK) == 2, "DELETE asks first");
+    shot("15-delete-ask");
+    tap(BTN_SELECT);
+    CHECK(places_count(SP_MARK) == 1, "then deletes");
+    tap(BTN_SELECT); tap(BTN_SELECT);                      /* now on SPAWN (as near as MARK 1, listed first): not deletable */
+    CHECK(scr == SC_PLACES && places_count(SP_MARK) == 1, "SELECT on the spawn does nothing");
     close_all();
 
     /* ---------- the photo wall: R points the arrow to where a photo was taken ---------- */
+    tap(BTN_START); downs(5); tap(BTN_A);                  /* CAMERA */
+    idle(2);
+    tap(BTN_A);                                            /* a photo, here */
+    idle(10);
+    close_all();
+    CHECK(photos_count() == ph + 1, "a photo taken with the camera");
     walk_to(sx - 30, sz);
-    tap(BTN_START); downs(6); tap(BTN_A);                  /* PHOTOS: the newest (MARK 2's) */
+    tap(BTN_START); downs(6); tap(BTN_A);                  /* PHOTOS: the newest */
     CHECK(scr == SC_PHOTOS, "the photo wall");
     shot("16-photo-wall-guide");
-    tap(BTN_R);
+    tap(BTN_KEY_R);                                        /* the keyboard's R */
     CHECK(scr == SC_PLAY && guide_on(&k, &gx, &gz) && k == SP_PHOTO && hd(gx, gz) > 20 && gz - (sz + 30) <= 1 && sz + 30 - gz <= 1,
-          "R: the arrow points to the photo's spot");
+          "the R key: the arrow points to the photo's spot");
 
     /* ---------- saves keep it all; older saves have none of it ---------- */
-    int nb = places_count(SP_BASE), nm = places_count(SP_MARK), nt = guide_trail();
+    int nb = places_count(SP_BASE), nmk = places_count(SP_MARK), nt = guide_trail();
     CHECK(save_world(1), "saved");
     start_world(1, -1);
     idle(2);
     int k2, x2, z2;
-    CHECK(places_count(SP_BASE) == nb && places_count(SP_MARK) == nm && guide_trail() == nt, "reloaded: places and the way back");
+    CHECK(places_count(SP_BASE) == nb && places_count(SP_MARK) == nmk && guide_trail() == nt, "reloaded: places and the way back");
     CHECK(guide_on(&k2, &x2, &z2) && k2 == SP_PHOTO && x2 == gx && z2 == gz, "reloaded: the arrow");
     CHECK(save_world(1), "saved again");
     svc_len[1] -= guide_size();                            /* as a save from before the places */
@@ -317,7 +345,7 @@ int main(int argc, char **argv)
     for (int i = 0; i < 17; i++) {
         walk_to(ffloor(P.x) + 6, ffloor(P.z));
         open_places();
-        tap(BTN_A);
+        tap(BTN_A); tap(BTN_A);                            /* MARK THIS SPOT, the guess */
         close_all();
     }
     CHECK(places_count(SP_MARK) == 16, "16 marks at most (%d)", places_count(SP_MARK));
