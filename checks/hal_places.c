@@ -325,7 +325,7 @@ int main(int argc, char **argv)
     close_all();
     CHECK(photos_count() == ph + 1, "a photo taken with the camera");
     walk_to(sx - 30, sz);
-    tap(BTN_START); downs(6); tap(BTN_A);                  /* PHOTOS: the newest */
+    tap(BTN_START); downs(6); tap(BTN_A); tap(BTN_A);      /* PHOTOS: the grid, then the newest */
     CHECK(scr == SC_PHOTOS, "the photo wall");
     shot("16-photo-wall-guide");
     tap(BTN_KEY_R);                                        /* the keyboard's R */

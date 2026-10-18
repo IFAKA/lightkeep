@@ -55,7 +55,7 @@ static void shot(const char *name)
         fwrite(rgb, 1, 3, f);
     }
     fclose(f);
-    printf("  %s\n", path);
+    printf("  %s (frame %d)\n", path, frames);
 }
 
 static void step(uint16_t held, int8_t lx, int8_t ly, int8_t rx, int8_t ry)
@@ -87,7 +87,7 @@ int main(int argc, char **argv)
     tap(BTN_A);                          /* PLAY */
     idle(2);
     shot("02-slots");
-    tap(BTN_A);                          /* world 1: new */
+    tap(BTN_Y);                          /* Y: a new world (1) */
     idle(2);
     shot("03-mode");
     tap(BTN_A);                          /* survival */
@@ -300,6 +300,7 @@ int main(int argc, char **argv)
     idle(2);
 
     /* a dungeon: find a chest in the RAM window and stand in its room, with a torch */
+    while (scr != SC_PLAY) tap(BTN_B);                  /* (moved by hand: in play, not behind a paused menu) */
     int found = 0;
     for (int z = oz + 4; z < oz + WIN - 4 && !found; z++)
         for (int x = ox + 4; x < ox + WIN - 4 && !found; x++)
@@ -329,7 +330,7 @@ int main(int argc, char **argv)
     tap(BTN_A);
     idle(2);
     shot("29-slots");
-    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);   /* TODAY'S RACE */
+    tap(BTN_DOWN); tap(BTN_A);                                 /* TODAY'S RACE (under world 1) */
     idle(2);
     shot("30-race");
     tap(BTN_DOWN); tap(BTN_A);                                 /* check a friend's time */
@@ -340,8 +341,8 @@ int main(int argc, char **argv)
     idle(2);
     shot("32-race-checked");
     tap(BTN_B);                                                /* back to the slots, on TODAY'S RACE */
-    tap(BTN_UP); tap(BTN_UP); tap(BTN_A);                      /* world 2: new */
-    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);                  /* WORLD CODE */
+    tap(BTN_Y);                                                /* Y: a new world (2) */
+    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);   /* WORLD CODE (past NAME) */
     tap(BTN_UP); tap(BTN_RIGHT); tap(BTN_UP); tap(BTN_UP);
     idle(2);
     shot("33-world-code");
@@ -464,7 +465,8 @@ int main(int argc, char **argv)
     CHECK("a full album comes back", photos_count() == MAX_PHOTOS);
     tap(BTN_START);
     for (int i = 0; i < 6; i++) tap(BTN_DOWN);
-    tap(BTN_A);
+    tap(BTN_A);                                         /* PHOTOS: the grid */
+    tap(BTN_A);                                         /* the newest */
     idle(2);
     CHECK("newest after the reload", M.tod == (uint32_t)(100 + total));
     tap(BTN_RIGHT); idle(2);
@@ -482,7 +484,8 @@ int main(int argc, char **argv)
     idle(2);
     tap(BTN_START);
     for (int i = 0; i < 6; i++) tap(BTN_DOWN);
-    tap(BTN_A);
+    tap(BTN_A);                                         /* PHOTOS: the grid */
+    tap(BTN_A);                                         /* the newest */
     idle(2);
     CHECK("the newest is the last one taken", M.tod == 7003);
     tap(BTN_LEFT); tap(BTN_LEFT); idle(2);
@@ -495,9 +498,11 @@ int main(int argc, char **argv)
     camera_open();
     M.tod = 7004; tap(BTN_A);
     CHECK("one more into a full album: the oldest goes", photos_count() == MAX_PHOTOS);
-    tap(BTN_B); tap(BTN_START);
+    while (scr != SC_PLAY) tap(BTN_B);                  /* (the wall's B goes to the grid first now) */
+    tap(BTN_START);
     for (int i = 0; i < 6; i++) tap(BTN_DOWN);
-    tap(BTN_A);
+    tap(BTN_A);                                         /* PHOTOS: the grid */
+    tap(BTN_A);                                         /* the newest */
     idle(2);
     tap(BTN_RIGHT); idle(2);
     CHECK("the oldest is the next one", M.tod == t0 + 1);
@@ -519,7 +524,8 @@ int main(int argc, char **argv)
     set_block(dqx, dqy, dqz, AIR);
     tap(BTN_B); tap(BTN_START);
     for (int i = 0; i < 6; i++) tap(BTN_DOWN);
-    tap(BTN_A);
+    tap(BTN_A);                                         /* PHOTOS: the grid */
+    tap(BTN_A);                                         /* the newest */
     idle(2);
     tap(BTN_LEFT); idle(2);                             /* 303 */
     tap(BTN_SELECT); idle(2);
@@ -539,7 +545,8 @@ int main(int argc, char **argv)
     CHECK("deleted photos stay deleted", photos_count() == 3);
     tap(BTN_START);
     for (int i = 0; i < 6; i++) tap(BTN_DOWN);
-    tap(BTN_A);
+    tap(BTN_A);                                         /* PHOTOS: the grid */
+    tap(BTN_A);                                         /* the newest */
     idle(2);
     tap(BTN_LEFT); tap(BTN_LEFT); idle(2);              /* the oldest: 301 */
     CHECK("after the reload too", M.tod == 301);
@@ -735,8 +742,8 @@ int main(int argc, char **argv)
                     for (int u = 0; u < 5; u++) set_block(px + d, fy + u, pz + e, AIR);
                 }
             set_block(px, fy + 3, pz, WATER);
-            idle(150);
             P.x = (float)px + 0.5f; P.y = (float)fy; P.z = (float)pz - 3.5f; P.yaw = 1.5708f; P.pitch = -0.3f; P.flying = true;
+            idle(150);                                      /* (watching from there: not standing in the new floor) */
             idle(2);
             shot("54e-waterfall");                          /* the water slopes away from where it lands, as Minecraft's */
             P.x = (float)px + 3.5f; P.y = (float)fy + 2.5f; P.z = (float)pz - 3.5f; P.yaw = 2.3f; P.pitch = -0.5f;
@@ -757,7 +764,8 @@ int main(int argc, char **argv)
     for (int i = 0; i < rn; i++) set_block(rx0 + i % 8, ry + i / 8, rz0, STONE);
     tap(BTN_B); tap(BTN_START);
     for (int i = 0; i < 6; i++) tap(BTN_DOWN);
-    tap(BTN_A);
+    tap(BTN_A);                                         /* PHOTOS: the grid */
+    tap(BTN_A);                                         /* the newest */
     idle(2);
     bool b_ok = M.tod == 202;
     for (int i = 0; i < rn; i++) b_ok = b_ok && get(rx0 + i % 8, ry + i / 8, rz0) == COBBLE;
@@ -776,6 +784,7 @@ int main(int argc, char **argv)
         start_world(3, MODE_SURVIVAL);
         idle(2);
         int bx = ffloor(P.x) - 20, bz = ffloor(P.z) - 2, by = colh_at(bx, bz) + 8;
+        if (by > BUILD_TOP - 14) by = BUILD_TOP - 14;          /* all of it under the top, the extra block too */
         for (int i = 0; i < 2000; i++) set_block(bx + i % 40, by + i / 40 % 10, bz + i / 400, COBBLE);
         size_t w0 = svc_written;
         save_world(3);

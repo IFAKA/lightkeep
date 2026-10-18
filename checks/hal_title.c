@@ -139,7 +139,7 @@ int main(int argc, char **argv)
     film(SHOT_LEN + 10, 0, 0, 0);
 
     /* play a world: a plank house by the spawn, a pet, two photos; quit to the title */
-    tap(BTN_A); tap(BTN_A); tap(BTN_A);                    /* PLAY, world 1: new, survival */
+    tap(BTN_A); tap(BTN_Y); tap(BTN_A);                    /* PLAY, Y: a new world (1), survival */
     idle(5);
     check(in_world && cur_slot == 1, "world 1 started");
     float hx = P.x + 8, hz = P.z + 3;
@@ -254,7 +254,7 @@ int main(int argc, char **argv)
     shot("t30-deleted");
 
     /* creative: no goals or collection in the pause menu (neither counts there); no photos to open */
-    tap(BTN_A); tap(BTN_A); tap(BTN_DOWN); tap(BTN_A);     /* PLAY, NEW WORLD, CREATIVE */
+    tap(BTN_A); tap(BTN_Y); tap(BTN_DOWN); tap(BTN_A);     /* PLAY, Y: a new world, CREATIVE */
     idle(3);
     check(in_world && M.mode == MODE_CREATIVE, "a creative world");
     tap(BTN_START); tap(BTN_DOWN); tap(BTN_A);             /* RESUME, then PLACES (no GOALS) */
