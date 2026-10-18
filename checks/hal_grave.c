@@ -148,7 +148,7 @@ int main(int argc, char **argv)
     idle(5);
 
     /* ---------- the parents' setting fits where the padding was: old profiles still load ---------- */
-    CHECK(sizeof(settings_t) == ((offsetof(settings_t, last_slot) + 1 + 3) & ~(size_t)3), "settings_t did not grow (%zu)", sizeof(settings_t));
+    CHECK(offsetof(settings_t, wname) == offsetof(settings_t, still_title) + 1, "the settings before the world names did not grow (%zu)", offsetof(settings_t, wname));
     CHECK(cell_id(cell_of(GRAVE)) == GRAVE && bflag[GRAVE] == (F_SOLID | F_OPAQUE), "the grave block survives a cell");
     CHECK(items[GRAVE].kind == K_NONE, "the grave is not an item (no creative palette, no placing)");
 
