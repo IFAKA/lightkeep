@@ -7,7 +7,7 @@
  * was built), that STILL holds one picture, that playing on leaves the title
  * camera, and that nothing on the title saves. Every frame is also checked like
  * the selftest (dirty-rect LCD == full render). Then the title's PHOTOS (a
- * world's album over the title, deleting there).
+ * world's album over the title, deleting there) and the creative pause menu.
  *
  * usage: ./title [shot dir]   (exit status 1 on a failure; with a dir, PPM screenshots)
  */
@@ -246,6 +246,20 @@ int main(int argc, char **argv)
     view_eye(&e1);
     check(!in_world && nedits == 0, "a deleted last world: the stock title");
     shot("t30-deleted");
+
+    /* creative: no goals or collection in the pause menu (neither counts there); no photos to open */
+    tap(BTN_A); tap(BTN_A); tap(BTN_DOWN); tap(BTN_A);     /* PLAY, NEW WORLD, CREATIVE */
+    idle(3);
+    check(in_world && M.mode == MODE_CREATIVE, "a creative world");
+    tap(BTN_START); tap(BTN_DOWN); tap(BTN_A);             /* RESUME, then PLACES (no GOALS) */
+    check(scr == SC_PLACES, "creative pause: PLACES right after RESUME");
+    tap(BTN_B); tap(BTN_DOWN); tap(BTN_A);                 /* then WARDROBE (no COLLECTION) */
+    check(scr == SC_WARDROBE, "creative pause: WARDROBE right after PLACES");
+    while (scr != SC_PLAY) tap(BTN_B);
+    quit_to_title();
+    tap(BTN_DOWN); tap(BTN_A); tap(BTN_A);                 /* PHOTOS, the creative world: none */
+    check(scr == SC_GALLERY && !in_world, "a world with no photos does not open");
+    tap(BTN_B);
 
     check(mismatches == 0, "dirty-rect LCD == full render");
     printf("title: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches, fails ? "FAIL" : "PASS");
