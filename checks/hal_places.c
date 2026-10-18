@@ -74,6 +74,7 @@ static void step(uint16_t held)
 static void idle(int n) { while (n--) step(0); }
 static void tap(uint16_t b) { step(b); step(0); }
 static void downs(int n) { while (n--) tap(BTN_DOWN); }
+static void ups(int n) { while (n--) tap(BTN_UP); }
 
 static void stand(float x, float y, float z) { P.x = x; P.y = y; P.z = z; P.vx = P.vz = P.vy = 0; P.hop = false; P.fall_top = y; }
 
@@ -293,8 +294,12 @@ int main(int argc, char **argv)
     tap(BTN_START);                                        /* done with nothing typed */
     CHECK(scr == SC_PLACES && places_count(SP_MARK) == 1, "nothing typed: back to the names, no mark");
     tap(BTN_A);
-    tap(BTN_UP); tap(BTN_UP); tap(BTN_A);                  /* B */
-    tap(BTN_UP); tap(BTN_A);                               /* A */
+    char grey = words_next(' '), word[9];                  /* an empty slot starts at a grey letter */
+    ups((27 + 2 - (grey == ' ' ? 0 : grey - '@')) % 27);   /* rolled up to B */
+    tap(BTN_A);
+    grey = words_complete(E_MARK_NAME, "B", 1, 0, word, NULL) ? word[1] : words_next('B');
+    if (grey == 'A') tap(BTN_A);                           /* A takes the grey letter... */
+    else ups((27 + 1 - (grey - '@')) % 27);                /* ...or it is rolled to A */
     shot("13-type-name");
     tap(BTN_START);
     places_name(SP_MARK, 2, nm, sizeof nm);

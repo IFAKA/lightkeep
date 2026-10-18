@@ -76,6 +76,10 @@ title: $(CORE) $(MCG) hal/hal_title.c
 places: $(CORE) $(MCG) hal/hal_places.c
 	$(CC) $(CFLAGS) $(MC) $(INC) $^ -o $@
 
+# Names (ideas, the letter entry completing words, a keyboard typing) through the real input path: ./names [dir] exits 1 on a failure.
+names: $(CORE) $(MCG) hal/hal_names.c
+	$(CC) $(CFLAGS) $(MC) $(INC) $^ -o $@
+
 # Map pictures of a saved world, to share (reads ./saves, never writes): ./isomap -h
 # One ray per pixel and a 176-column window: pieces up to 160 blocks across.
 isomap: $(CORE) $(MCG) hal/hal_isomap.c
@@ -126,7 +130,7 @@ test-fp: headless-fp
 	./headless-fp 3000 2 > /dev/null && echo "seed 2 ok"
 	./headless-fp 3000 3 > /dev/null && echo "seed 3 ok"
 
-test-mc: headless-mc headless-mc-night shots doors grave title places
+test-mc: headless-mc headless-mc-night shots doors grave title places names
 	./headless-mc 3000 1
 	./headless-mc 3000 2 > /dev/null && echo "seed 2 ok"
 	./headless-mc 3000 3 > /dev/null && echo "seed 3 ok"
@@ -137,10 +141,11 @@ test-mc: headless-mc headless-mc-night shots doors grave title places
 	./grave
 	./title
 	./places
+	./names | tail -1
 
 clean:
-	rm -f headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf frame.ppm
+	rm -f headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf frame.ppm
 
 # Always rebuild (takes a second) so changing FP=... is never silently ignored.
-.PHONY: web-mc all test test-fp test-mc clean cpu cpu-fp cpu-mc cpu-mc-water headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places \
+.PHONY: web-mc all test test-fp test-mc clean cpu cpu-fp cpu-mc cpu-mc-water headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names \
         qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf
