@@ -57,7 +57,7 @@ static void shot(const char *name)
 
 static void step(uint16_t held, int8_t lx, int8_t ly, int8_t rx, int8_t ry)
 {
-    input_t in = {held, 0, lx, ly, rx, ry};
+    input_t in = {held, 0, lx, ly, rx, ry, 0, 0};
     runner_step(in);
     game_render_full(ref);                 /* the same check as the selftest */
     frames++;
