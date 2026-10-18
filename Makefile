@@ -9,7 +9,7 @@ MCG     := $(wildcard games/mc/*.c)
 # First-person knobs, e.g.  make sdl-fp FP="-DFP_VIEW_W=240 -DFP_VIEW_H=160"
 # Faster display link:      make sdl-fp FP="-DSPI_HZ=62500000u"
 FP      ?=
-# Minecraft-style clone knobs, e.g.  make sdl-mc MC="-DMC_VIEW_W=240 -DMC_VIEW_H=160"
+# Block-world game knobs, e.g.  make sdl-mc MC="-DMC_VIEW_W=240 -DMC_VIEW_H=160"
 MC      ?=
 # mc draws in strips: no framebuffer (the LCD keeps the picture), see GAME_STRIPS in include/game.h
 MCD     := -DGAME_STRIPS
@@ -88,6 +88,31 @@ places: $(CORE) $(MCG) hal/hal_places.c
 names: $(CORE) $(MCG) hal/hal_names.c
 	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@
 
+# The Pico's way of drawing a frame, on the Mac, two threads for the two cores (developer test): ./cores [frames] [seed]
+# exits 1 on a difference. ./cores --writes lists the variables game_draw writes (shared by the cores).
+cores: $(CORE) $(MCG) hal/hal_cores.c
+	$(CC) $(CFLAGS) -DTEST_MENU_BUTTONS -DGAME_CORES=2 $(MCD) $(MCT) $(MC) $(INC) $^ -o $@
+
+# The board's save storage (core/flashstore.c) on a simulated NOR flash: ./flash [rounds] [seed] exits 1 on a failure.
+flash: core/flashstore.c hal/hal_flash.c
+	$(CC) $(CFLAGS) $(INC) $^ -o $@
+
+# The game's own tests on that storage instead of the RAM one (saves, albums, photos, journals): same pictures.
+headless-mc-flash: $(CORE) $(MCG) core/flashstore.c hal/hal_headless.c
+	$(CC) $(CFLAGS) -DTEST_MENU_BUTTONS -DSVC_FLASHSIM $(MCD) $(MCT) $(MC) $(INC) $^ -o $@
+
+shots-flash: $(CORE) $(MCG) core/flashstore.c hal/hal_shots.c
+	$(CC) $(CFLAGS) -DSVC_FLASHSIM $(MCD) $(MCT) $(MC) $(INC) $^ -o $@
+
+# Everything the Pico host rests on that can be tested without a board. The firmware itself:
+#   export PICO_SDK_PATH=...; cmake -S pico -B build-pico && cmake --build build-pico   (see PICO.md)
+test-pico: cores flash headless-mc-flash shots-flash
+	./flash
+	./cores 3000 1 | tail -2
+	./cores 3000 2 | tail -1
+	./headless-mc-flash 3000 1 | head -1
+	./shots-flash /tmp/mc-shots-flash | tail -1
+
 # Map pictures of a saved world, to share (reads ./saves, never writes): ./isomap -h
 # One ray per pixel and a 176-column window: pieces up to 160 blocks across.
 isomap: $(CORE) $(MCG) hal/hal_isomap.c
@@ -153,8 +178,8 @@ test-mc: headless-mc headless-mc-night shots doors grave title places names
 	./names | tail -1
 
 clean:
-	rm -f headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf frame.ppm
+	rm -f cores flash headless-mc-flash shots-flash headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf frame.ppm
 
 # Always rebuild (takes a second) so changing FP=... is never silently ignored.
-.PHONY: web-mc all test test-fp test-mc clean cpu cpu-fp cpu-mc cpu-mc-water headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names \
+.PHONY: cores flash headless-mc-flash shots-flash test-pico web-mc all test test-fp test-mc clean cpu cpu-fp cpu-mc cpu-mc-water headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names \
         qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf

@@ -796,7 +796,11 @@ int main(int argc, char **argv)
         size_t one = svc_written - w0;
         printf("  a save of %d changed blocks: %zu bytes written; one block more, the next save: %zu bytes\n", n, all, one);
         printf("  (the old format rewrote all of them every time: %zu bytes)\n", (size_t)(n + 1) * sizeof(edit_t) + one);
+#ifdef SVC_FLASHSIM                                     /* flash writes whole 4 KB sectors: the log's last one and the slot's */
+        CHECK("the next save writes only what changed", one <= 3 * FS_SECTOR);
+#else
         CHECK("the next save writes only what changed", one < all / 4);
+#endif
         start_world(3, -1);
         idle(2);
         CHECK("loaded back: the 2000 blocks and the one more", nedits == n + 1 && get(bx, by + 12, bz) == STONE &&

@@ -23,7 +23,7 @@ Shared game core + demo game + test host for the console platform. See SPEC.md.
   adaptive subsampling (`FP_ADAPT=2`, 0.33% of pixels change by a texel shade).
   Measured in QEMU: 14.8M -> 5.1M instructions per moving frame at full screen.
 
-## Minecraft-style survival game (`games/mc/`, working title "VOXEL HAVEN"), see MINECRAFT.md
+## Block-world survival game (`games/mc/`, working title "BLOCK GAME"), see BLOCKGAME.md
 Play: `make sdl-mc && ./sdl-mc`. Menus: W/S or arrows, Space/Enter = OK, Shift = back.
 In the world click the window to capture the mouse. Closing the window saves.
 
@@ -37,7 +37,7 @@ In the world click the window to capture the mouse. Closing the window saves.
 | Hotbar | wheel or Z / C | bumpers or D-pad left/right |
 | Inventory + crafting | E or Tab | Back / View |
 | Pause (saves) | Esc (also frees the mouse) | Start |
-| Fly (creative) | F | D-pad up |
+| Fly (creative) | double-tap Space | double-tap A |
 
 - Modes: Survival and Creative worlds (3 save slots, optional 6-letter world code to share a world),
   Today's Race (in the world list: same world for everyone today, race to an iron pickaxe, the time
@@ -77,6 +77,6 @@ Overclock estimate: `-DCPU_MHZ=300` (widely reported stable at stock voltage, bu
 ## Layout
 - `include/` the contract (platform.h, game.h, services.h: clock and save storage)
 - `core/` drawing helpers, budget meter, frame runner (portable C, same code goes on the Pico)
-- `games/iso/` demo game, `games/fp/` first-person demake, `games/mc/` Minecraft-style clone
+- `games/iso/` demo game, `games/fp/` first-person demake, `games/mc/` block-world survival game
 - `hal/` hosts: headless test, SDL window (with sound and save files), QEMU estimate, mc screenshots.
-  A Pico host (SPI driver, PWM audio, littlefs) is not written yet.
+  The Pico host is in `pico/` (see PICO.md: parts, wiring, build, benchmark); it compiles but has not run on a board.
