@@ -74,6 +74,16 @@ static void step(uint16_t held)
 }
 
 static void idle(int n) { while (n--) step(0); }
+
+static void step_in(uint16_t held, int8_t ly)            /* a button and the left stick */
+{
+    input_t in = {0};
+    in.held = held; in.ly = ly;
+    runner_step(in);
+    game_render_full(ref);
+    frames++;
+    if (memcmp(ref, lcd, sizeof lcd) != 0) { mismatches++; memcpy(lcd, ref, sizeof lcd); }
+}
 static void tap(uint16_t b) { step(b); step(0); }
 static void close_all(void) { for (int i = 0; i < 12 && scr != SC_PLAY; i++) tap(BTN_B); }
 
@@ -219,6 +229,64 @@ int main(int argc, char **argv)
     int nlit = 0;
     for (int i = 0; i < wonders_pillars(&pl); i++) nlit += pl[i].kind == PIL_LIT || pl[i].kind == PIL_GOLD;
     CHECK(nlit >= NWK - 1, "the lit ones stand in the sky (%d)", nlit);
+
+    /* ---------- the gifts at work ---------- */
+    int owl = -1;
+    for (int p = 0; p < MAX_PETS; p++) if (M.pets[p].type == MOB_OWL) owl = p;
+    CHECK(owl >= 0, "the giant tree's owl is a pet");
+    /* the wings: off a height, jump held: a slow fall, far, a soft landing */
+    stand(M.sx, (float)colh_at(ffloor(M.sx), ffloor(M.sz)) + 24, M.sz);
+    P.yaw = 0; P.pitch = 0;
+    int hp0 = P.hp;
+    float x0 = P.x, fastest = 0;
+    for (int i = 0; i < 90; i++) { step_in(BTN_A, 0); if (-P.vy > fastest) fastest = -P.vy; }
+    CHECK(fastest <= 0.061f, "gliding: falls at most 0.06 a frame (%.3f)", fastest);
+    CHECK(P.x - x0 > 9.0f, "gliding: carried on the way you face (%.1f blocks)", P.x - x0);
+    for (int i = 0; i < 300 && !P.on_ground; i++) step_in(BTN_A, 0);
+    idle(5);
+    CHECK(P.hp == hp0 && P.y < (float)colh_at(ffloor(M.sx), ffloor(M.sz)) + 10, "a soft landing, ground or water (hp %d -> %d, y %.1f)", hp0, P.hp, P.y);
+    shot("22-landed");
+    /* the owl came along, to your shoulder */
+    idle(60);
+    float od = 99;
+    for (int i = 0; i < MAX_MOBS; i++)
+        if (mobs[i].type == MOB_OWL && mobs[i].pet == owl + 1) od = sqrtf((mobs[i].x - P.x) * (mobs[i].x - P.x) + (mobs[i].z - P.z) * (mobs[i].z - P.z));
+    CHECK(od < 3.0f, "the owl flew after you (%.1f blocks away)", od);
+    P.yaw = PI_F / 2 + 0.6f; P.pitch = 0.1f; idle(2);
+    shot("23-owl");
+    /* the swift boots: faster on foot */
+    stand(M.sx, M.sy, M.sz);
+    idle(10);
+    P.yaw = PI_F; x0 = P.x;
+    float z0 = P.z;
+    for (int i = 0; i < 40; i++) step_in(0, 127);
+    float walked = sqrtf((P.x - x0) * (P.x - x0) + (P.z - z0) * (P.z - z0));
+    CHECK(walked > 40 * 0.143f * 1.12f || P.vx * P.vx + P.vz * P.vz > 0.17f * 0.17f, "the swift boots: faster than walking (%.1f blocks in 40 frames)", walked);
+    /* the bubble helmet: breath lasts */
+    stand((float)found[WK_RUIN].x + 0.5f, (float)found[WK_RUIN].y + 1, (float)found[WK_RUIN].z + 2.5f);
+    P.air = 300;
+    for (int i = 0; i < 120; i++) { P.vy = 0; step(0); }
+    CHECK(P.air >= 300 - 31, "the bubble helmet: 4 s under water cost a quarter (air %d)", P.air);
+    /* the gem bell rings in the geode (its gems are near) */
+    stand((float)found[WK_GEODE].x + 1.5f, (float)found[WK_GEODE].y, (float)found[WK_GEODE].z + 0.5f);
+    bell_dist = -1;
+    for (int i = 0; i < 60 && bell_dist < 0; i++) idle(1);
+    CHECK(bell_dist >= 0, "the gem bell rang (%d)", bell_dist);
+    /* a sun stone: a Gloom near it burns */
+    stand(M.sx, M.sy, M.sz);
+    S.nights = NIGHTS_NORMAL;
+    M.tod = MC_DAY_LEN * 3 / 4;
+    int fx0 = ffloor(P.x) + 2, fz0 = ffloor(P.z);
+    set_block(fx0, colh_at(fx0, fz0), fz0, SUNSTONE);
+    mobs[MAX_MOBS - 1] = (mob_t){0};
+    mobs[MAX_MOBS - 1].type = MOB_GLOOM; mobs[MAX_MOBS - 1].hp = 20;
+    mobs[MAX_MOBS - 1].x = P.x + 5; mobs[MAX_MOBS - 1].y = P.y; mobs[MAX_MOBS - 1].z = P.z;
+    idle(40);
+    CHECK(mobs[MAX_MOBS - 1].type != MOB_GLOOM || mobs[MAX_MOBS - 1].hp < 20, "a Gloom near a sun stone burns (hp %d)", mobs[MAX_MOBS - 1].hp);
+    CHECK(sun_near(P.x, P.z, 12), "and Glooms are not made within 12 blocks of it");
+    S.nights = NIGHTS_NONE;
+    M.tod = MC_DAY_LEN / 4;
+    for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM) mobs[i].type = 0;
 
     /* ---------- the LIGHTS tab: A guides to the next; the star chart picks another ---------- */
     guide_off();
