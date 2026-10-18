@@ -45,6 +45,10 @@ In the world click the window to capture the mouse. Closing the window saves.
 - Built for kids 7-12 (parents buy it): pets (feed a boar apples or a bunny seeds twice, name it,
   it follows or waits), an album of 68 things to find (dark outlines until found), hats it unlocks
   for you and your pets (wardrobe), painted blocks mixed from flowers, glass, lamps, bricks.
+  A camera that circles you (pause -> Camera: arrows all the way round and up / down, X / Y zoom; Select: through your own eyes, X / Y a
+  telephoto lens up to 3x) and a
+  photo wall (pause -> Photos): photos are redrawn from a
+  ~240-byte recipe and keep showing the world as it was, even after you change it.
   Gentle nights by default. Parents: a daily play-time limit behind a PIN (Settings -> Parents).
 - Loop: wood -> crafting table -> wood/stone/iron tools -> torches, furnace, farming, boars for food,
   Glooms at night and in the dark, dungeon chests, Sky Gems deep down -> craft and light the Beacon (ending).

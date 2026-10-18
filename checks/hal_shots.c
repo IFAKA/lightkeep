@@ -4,7 +4,7 @@
  * It reaches into the game state directly (night, a torch, mobs in view):
  * this is a test tool, not a game host. Every frame is also checked like the
  * selftest (dirty-rect LCD == full render), which covers screens random
- * input rarely reaches (pets, album, wardrobe, letter entry, parents).
+ * input rarely reaches (pets, album, wardrobe, letter entry, parents, camera, photos).
  *
  * usage: ./shots [outdir=shots]
  */
@@ -212,6 +212,79 @@ int main(int argc, char **argv)
     tap(BTN_B); tap(BTN_B);
     idle(2);
 
+    /* the camera: a selfie with the pets and a wall behind them; then the wall
+     * goes, a pillar comes, night falls, and the photo still shows the day it was taken */
+    S.hat = HAT_TOP;
+    float back = P.yaw;                                 /* the pets are this way */
+    P.yaw += PI_F;
+    int wx[7], wz[7], wy = ffloor(P.y);
+    for (int k = 0; k < 7; k++) {
+        wx[k] = ffloor(P.x + fcos(back) * 7.0f - fsin(back) * (float)(k - 3));
+        wz[k] = ffloor(P.z + fsin(back) * 7.0f + fcos(back) * (float)(k - 3));
+        for (int y = 0; y < 3; y++) set_block(wx[k], wy + y, wz[k], PAINT0 + (k + y) % 12);
+    }
+    idle(2);
+    tap(BTN_START);
+    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);   /* CAMERA */
+    idle(2);
+    shot("38-camera");
+    step(BTN_A, 0, 0, 0, 0);
+    shot("39-camera-flash");
+    idle(4);
+    shot("40-camera-saved");
+    idle(70);
+    for (int i = 0; i < 31; i++) step(BTN_LEFT, 0, 0, 0, 0);
+    shot("41-camera-side");
+    for (int i = 0; i < 32; i++) step(BTN_LEFT, 0, 0, 0, 0);
+    shot("41b-camera-back");
+    for (int i = 0; i < 25; i++) step(BTN_UP, 0, 0, 0, 0);
+    shot("41c-camera-high");
+    for (int i = 0; i < 40; i++) step(BTN_RIGHT, 0, 0, 0, 0);
+    tap(BTN_X); tap(BTN_X); tap(BTN_X); tap(BTN_X);
+    shot("41d-camera-zoomed");
+    tap(BTN_SELECT);                                    /* the eyes: looking away from the wall */
+    idle(2);
+    shot("41e-camera-eyes");
+    for (int i = 0; i < 79; i++) step(BTN_LEFT, 0, 0, 0, 0);   /* turn round to the wall; the player does not */
+    tap(BTN_X); tap(BTN_X);
+    shot("41f-camera-eyes-zoomed");
+    float pyaw = P.yaw;
+    step(BTN_A, 0, 0, 0, 0);
+    idle(4);
+    printf("  eyes photo: %s\n", P.yaw == pyaw && photos_count() == 2 ? "yes" : "NO  <-- FAIL");
+    tap(BTN_B); tap(BTN_B);                             /* the pause menu, then play */
+    for (int k = 0; k < 7; k++) for (int y = 0; y < 3; y++) set_block(wx[k], wy + y, wz[k], AIR);
+    for (int y = 0; y < 4; y++) set_block(wx[3], wy + y, wz[3], COBBLE);
+    M.tod = MC_DAY_LEN * 7 / 10;
+    int saved_edits = nedits;
+    idle(2);
+    tap(BTN_START);
+    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    tap(BTN_A);                                         /* PHOTOS */
+    idle(2);
+    shot("42-photo-wall");
+    printf("  photo shows the wall: %s\n", get(wx[0], wy, wz[0]) == PAINT0 && get(wx[3], wy + 3, wz[3]) == AIR ? "yes" : "NO  <-- FAIL");
+    eye_t pe;
+    view_eye(&pe);
+    printf("  eyes photo shows no player, 2x lens: %s\n", !pe.me && pe.th < 0.36f && pe.th > 0.34f ? "yes" : "NO  <-- FAIL");
+    tap(BTN_LEFT);                                      /* the selfie before it */
+    idle(2);
+    shot("42b-photo-selfie");
+    view_eye(&pe);
+    printf("  selfie shows the player: %s\n", pe.me && pe.th == 0.70f ? "yes" : "NO  <-- FAIL");
+    tap(BTN_A);                                         /* hide the caption */
+    idle(2);
+    shot("43-photo-clean");
+    tap(BTN_B);                                         /* back: the live world again */
+    printf("  live world back: %s\n", get(wx[0], wy, wz[0]) == AIR && get(wx[3], wy + 3, wz[3]) == COBBLE &&
+                                      nedits == saved_edits && sky_S <= 2 ? "yes" : "NO  <-- FAIL");
+    tap(BTN_UP); tap(BTN_A);                            /* CAMERA again: the pillar, at night */
+    idle(2);
+    shot("44-camera-live");
+    tap(BTN_B); tap(BTN_B);
+    M.tod = MC_DAY_LEN / 4;
+    idle(2);
+
     /* a dungeon: find a chest in the RAM window and stand in its room, with a torch */
     int found = 0;
     for (int z = oz + 4; z < oz + WIN - 4 && !found; z++)
@@ -275,6 +348,20 @@ int main(int argc, char **argv)
     menu_open(SC_REST, 0);
     idle(2);
     shot("37-rest");
+
+    /* photos come back with the world: load world 1 and open the wall */
+    S.limit_min = 0;
+    start_world(1, -1);
+    idle(2);
+    tap(BTN_START);
+    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    tap(BTN_A);                                         /* PHOTOS */
+    idle(2);
+    shot("45-photo-after-load");
+    printf("  photo after loading: %s\n", scr == SC_PHOTOS && get(wx[0], wy, wz[0]) == PAINT0 ? "yes" : "NO  <-- FAIL");
+    tap(BTN_B);
+    edit_t *we = edit_find(wx[0], wy, wz[0]);
+    printf("  live world after loading: %s\n", we && we->b == AIR ? "yes" : "NO  <-- FAIL");
     printf("shots: %d frames, mismatches: %d%s\n", frames, mismatches, mismatches ? "  <-- FAIL" : "  (PASS)");
     return mismatches ? 1 : 0;
 }
