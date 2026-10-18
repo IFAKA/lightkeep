@@ -117,7 +117,9 @@ int main(int argc, char **argv)
             CHECK(code_flags(c) == bflag[id], "id %d raw flags", id);
         } else {
             CHECK(cell_light(c) == 0, "paged id %d has no light", id);
-            CHECK(bflag[id] == (F_SOLID | F_OPAQUE) && code_flags(c) == bflag[id], "paged id %d must be plain solid opaque", id);
+            /* solid opaque to the cell map; a light or a glow is seen only by id (shading, the edit table's light sources) */
+            CHECK((bflag[id] & ~(F_LIGHT | F_GLOW)) == (F_SOLID | F_OPAQUE) && code_flags(c) == (F_SOLID | F_OPAQUE),
+                  "paged id %d must be plain solid opaque", id);
         }
     }
 
