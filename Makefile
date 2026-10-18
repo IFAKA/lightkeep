@@ -69,6 +69,10 @@ qemu-fp.elf: core/gfx.c $(FPG) hal/hal_qemu.c
 qemu-mc.elf: core/gfx.c $(MCG) hal/hal_qemu.c
 	$(ARMCC) $(ARMFLAGS) -DMC_AUTOSTART=1 $(MC) $(INC) $^ -o $@ -lgcc
 
+# The cost of flowing water alone, during a flood (see water_bench in hal/hal_qemu.c).
+qemu-mc-water.elf: core/gfx.c $(MCG) hal/hal_qemu.c
+	$(ARMCC) $(ARMFLAGS) -DMC_AUTOSTART=1 -DMC_WATER_BENCH $(MC) $(INC) $^ -o $@ -lgcc
+
 qemu-iso.elf: core/gfx.c $(ISO) hal/hal_qemu.c
 	$(ARMCC) $(ARMFLAGS) $(INC) $^ -o $@ -lgcc
 
@@ -76,6 +80,9 @@ cpu-fp: qemu-fp.elf
 	$(QEMU) $<
 
 cpu-mc: qemu-mc.elf
+	$(QEMU) $<
+
+cpu-mc-water: qemu-mc-water.elf
 	$(QEMU) $<
 
 cpu: qemu-iso.elf
@@ -100,8 +107,8 @@ test-mc: headless-mc headless-mc-night shots
 	./shots /tmp/mc-shots | tail -1
 
 clean:
-	rm -f headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots qemu-fp.elf qemu-mc.elf qemu-iso.elf frame.ppm
+	rm -f headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf frame.ppm
 
 # Always rebuild (takes a second) so changing FP=... is never silently ignored.
-.PHONY: all test test-fp test-mc clean cpu cpu-fp cpu-mc headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots \
-        qemu-fp.elf qemu-mc.elf qemu-iso.elf
+.PHONY: all test test-fp test-mc clean cpu cpu-fp cpu-mc cpu-mc-water headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots \
+        qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf

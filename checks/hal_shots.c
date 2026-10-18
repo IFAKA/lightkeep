@@ -586,6 +586,52 @@ int main(int argc, char **argv)
         svc_day--;
         printf("  goodbye and welcome tests: %s\n", fails > f0 ? "FAIL" : "PASS");
     }
+    /* flowing water: a stone trough in the air, a source at one end */
+    {
+        int f0 = fails;
+        start_world(2, MODE_SURVIVAL);
+        idle(2);
+        int wx = ffloor(P.x) + 3, wz = ffloor(P.z), wy = colh_at(wx, wz) + 8;
+        for (int k = -1; k <= 11; k++)
+            for (int e = -1; e <= 1; e++) {
+                set_block(wx + k, wy - 1, wz + e, STONE);
+                set_block(wx + k, wy, wz + e, e || k < 0 || k > 10 ? STONE : AIR);
+                set_block(wx + k, wy + 1, wz + e, AIR);
+            }
+        set_block(wx, wy, wz, WATER);
+        idle(60);
+        bool seven = true;
+        for (int k = 1; k <= 7; k++) {
+            const edit_t *e = edit_find(wx + k, wy, wz);
+            seven = seven && get(wx + k, wy, wz) == WATER && e && e->b == WFLOW + k;
+        }
+        CHECK("water flows 7 blocks, one level each", seven && get(wx + 8, wy, wz) == AIR);
+        P.x = (float)wx - 0.5f; P.y = (float)wy + 1; P.z = (float)wz + 0.5f; P.yaw = 0; P.pitch = -0.5f;   /* on the end wall */
+        set_block(wx + 3, wy - 1, wz, AIR);                 /* a hole in the floor */
+        idle(90);
+        shot("54-water-falls");
+        CHECK("it falls through a hole", get(wx + 3, wy - 1, wz) == WATER && get(wx + 3, wy - 2, wz) == WATER);
+        CHECK("and stops flowing past it", get(wx + 4, wy, wz) == AIR && get(wx + 7, wy, wz) == AIR);
+        set_block(wx, wy, wz, STONE);                       /* plug the source */
+        idle(300);
+        bool dry = true;
+        for (int y = colh_at(wx + 3, wz) - 1; y <= wy; y++) dry = dry && get(wx + 3, y, wz) != WATER;
+        CHECK("without a source it dries up", dry && get(wx + 1, wy, wz) == AIR);
+        int left = 0, gy = colh_at(wx + 3, wz);             /* the earlier pool leaks downhill further away */
+        for (int i = 0; i < nedits; i++) {
+            const edit_t *e = &edits[i];
+            int d = e->x - wx - 3, f = e->z - wz;
+            left += d >= -8 && d <= 8 && f >= -8 && f <= 8 && e->y >= gy && (e->b > WFLOW || e->y == gy);
+        }
+        CHECK("and gives its edits back", left == 0 && !edit_find(wx + 5, wy, wz));
+        set_block(wx + 1, wy, wz, WATER);
+        set_block(wx + 3, wy, wz, WATER);
+        set_block(wx + 3, wy - 1, wz, STONE);
+        idle(30);
+        const edit_t *mid = edit_find(wx + 2, wy, wz);
+        CHECK("between two sources a new source", get(wx + 2, wy, wz) == WATER && mid && mid->b == WATER);
+        printf("  water tests: %s\n", fails > f0 ? "FAIL" : "PASS");
+    }
 #ifdef JCAP                                             /* built with a tiny journal (make shots MC=-DJCAP=64): it wraps */
     start_world(1, MODE_SURVIVAL);
     idle(2);
