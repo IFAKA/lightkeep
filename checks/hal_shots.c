@@ -1,0 +1,280 @@
+/*
+ * hal_shots.c - developer host for the mc game: plays a scripted session and
+ * writes screenshots (PPM) of each screen, to look at how things render.
+ * It reaches into the game state directly (night, a torch, mobs in view):
+ * this is a test tool, not a game host. Every frame is also checked like the
+ * selftest (dirty-rect LCD == full render), which covers screens random
+ * input rarely reaches (pets, album, wardrobe, letter entry, parents).
+ *
+ * usage: ./shots [outdir=shots]
+ */
+#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include <sys/stat.h>
+#include "hal.h"
+#include "runner.h"
+#include "svc_mem.h"
+#include "../games/mc/mc.h"
+
+static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
+static int frames, mismatches;
+static const char *dir = "shots";
+
+uint32_t hal_time_us(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint32_t)(ts.tv_sec * 1000000u + ts.tv_nsec / 1000u);
+}
+
+void hal_present_rect(const uint16_t *fb, rect_t r)
+{
+    for (int y = r.y; y < r.y + r.h; y++)
+        memcpy(&lcd[y * SCREEN_W + r.x], &fb[y * SCREEN_W + r.x], (size_t)r.w * 2);
+}
+
+void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
+
+static void shot(const char *name)
+{
+    char path[256];
+    snprintf(path, sizeof path, "%s/%s.ppm", dir, name);
+    FILE *f = fopen(path, "wb");
+    if (!f) { perror(path); return; }
+    fprintf(f, "P6\n%d %d\n255\n", SCREEN_W, SCREEN_H);
+    for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
+        uint16_t c = lcd[i];
+        unsigned char rgb[3] = {(unsigned char)(((c >> 11) & 31) * 255 / 31),
+                                (unsigned char)(((c >> 5) & 63) * 255 / 63),
+                                (unsigned char)((c & 31) * 255 / 31)};
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+    printf("  %s\n", path);
+}
+
+static void step(uint16_t held, int8_t lx, int8_t ly, int8_t rx, int8_t ry)
+{
+    input_t in = {held, 0, lx, ly, rx, ry};
+    runner_step(in);
+    game_render_full(ref);                 /* the same check as the selftest */
+    frames++;
+    if (memcmp(ref, lcd, sizeof lcd) != 0) { mismatches++; memcpy(lcd, ref, sizeof lcd); }
+}
+
+static void idle(int n) { while (n--) step(0, 0, 0, 0, 0); }
+static void tap(uint16_t b) { step(b, 0, 0, 0, 0); step(0, 0, 0, 0, 0); }
+
+int main(int argc, char **argv)
+{
+    if (argc > 1) dir = argv[1];
+    mkdir(dir, 0755);
+    runner_init();
+    idle(5);
+    shot("01-title");
+    tap(BTN_A);                          /* PLAY */
+    idle(2);
+    shot("02-slots");
+    tap(BTN_A);                          /* world 1: new */
+    idle(2);
+    shot("03-mode");
+    tap(BTN_A);                          /* survival */
+    idle(10);
+    shot("04-spawn-day");
+
+    /* look at the ground nearby and mine with the hand */
+    for (int i = 0; i < 12; i++) step(0, 0, 0, 0, -80);
+    for (int i = 0; i < 10; i++) step(BTN_R, 0, 0, 0, 0);
+    shot("05-mining-crack");
+    for (int i = 0; i < 30; i++) step(BTN_R, 0, 0, 0, 0);
+    idle(5);
+    shot("06-after-mining");
+
+    /* give some things and open the inventory */
+    inv_add(LOG, 5); inv_add(PLANKS, 12); inv_add(I_STICK, 6); inv_add(COBBLE, 20); inv_add(I_COAL, 4);
+    inv_add(I_PICK2, 1); inv_add(I_SWORD3, 1); inv_add(TORCH, 8); inv_add(I_BREAD, 3); inv_add(I_GEM, 2);
+    inv_add(I_SEEDS, 5); inv_add(SAPLING, 2); inv_add(I_RAW_MEAT, 2);
+    tap(BTN_SELECT);
+    idle(2);
+    shot("07-inventory");
+    tap(BTN_A);                          /* craft planks */
+    idle(2);
+    shot("08-inventory-crafted");
+    tap(BTN_B);
+    menu_open(SC_INV, ST_TABLE);
+    idle(2);
+    shot("09-crafting-table");
+    tap(BTN_B);
+    idle(3);
+
+    /* a torch on the ground ahead, by day and by night, with a gloom */
+    P.pitch = -0.30f;
+    int tx = ffloor(P.x + fcos(P.yaw) * 3.0f), tz = ffloor(P.z + fsin(P.yaw) * 3.0f);
+    int ty = colh_at(tx, tz);
+    set_block(tx, ty, tz, TORCH);
+    idle(3);
+    shot("10-torch-day");
+    M.tod = MC_DAY_LEN * 7 / 10;
+    idle(3);
+    shot("11-torch-night");
+    mobs[0] = (mob_t){.type = MOB_GLOOM, .hp = 20};
+    mobs[0].x = P.x + fcos(P.yaw) * 5.0f + fsin(P.yaw) * 1.5f; mobs[0].z = P.z + fsin(P.yaw) * 5.0f - fcos(P.yaw) * 1.5f;
+    mobs[0].y = (float)colh_at(ffloor(mobs[0].x), ffloor(mobs[0].z));
+    step(0, 0, 0, 0, 0);
+    shot("12-gloom-night");
+    M.tod = MC_DAY_LEN / 4;
+    mobs[0].type = 0;
+    mobs[1] = (mob_t){.type = MOB_BOAR, .hp = 10, .mx = 1};
+    mobs[1].x = P.x + fcos(P.yaw) * 4.0f - fsin(P.yaw) * 1.5f; mobs[1].z = P.z + fsin(P.yaw) * 4.0f + fcos(P.yaw) * 1.5f;
+    mobs[1].y = (float)colh_at(ffloor(mobs[1].x), ffloor(mobs[1].z));
+    step(0, 0, 0, 0, 0);
+    shot("13-boar-day");
+
+    /* hurt and hungry HUD, then pause and goals */
+    P.hp = 7; P.food = 11;
+    idle(2);
+    shot("14-hud-hurt");
+    tap(BTN_START);
+    idle(2);
+    shot("15-pause");
+    tap(BTN_DOWN); tap(BTN_A);           /* GOALS */
+    idle(2);
+    shot("16-goals");
+    tap(BTN_B); tap(BTN_B);
+    idle(2);
+
+    /* turn around */
+    P.pitch = 0.0f;
+    for (int i = 0; i < 60; i++) step(0, 0, 0, 40, 0);
+    shot("17-turned");
+
+    /* building: a little painted house corner with glass, a lamp, flowers, wheat and a sapling, by night */
+    mobs_clear();
+    M.tod = MC_DAY_LEN * 7 / 10;
+    {
+        int bx = ffloor(P.x) + 7, bz = ffloor(P.z) - 3, by = ffloor(P.y);
+        for (int k = 0; k < 5; k++)
+            for (int y = 0; y < 3; y++) {
+                set_block(bx, by + y, bz + k, PAINT0 + (k * 3 + y) % 12);
+                set_block(bx + k, by + y, bz + 5, y == 1 && k == 2 ? GLASS : PAINT0 + 4 + y);
+            }
+        set_block(bx + 1, by + 2, bz + 2, LAMP);
+        for (int k = 0; k < 4; k++) set_block(bx - 1, by, bz + k, FLOWER_R + k);
+        for (int k = 0; k < 4; k++) set_block(bx - 1, by, bz + 4 + k, k < 3 ? CROP0 + k : SAPLING);
+        P.yaw = 0.25f; P.pitch = -0.05f;
+    }
+    idle(3);
+    shot("21-build-night");
+    M.tod = MC_DAY_LEN / 4;
+    idle(2);
+    shot("22-build-day");
+
+    /* pets: tame a bunny with seeds, name it, give it a hat */
+    S.album[0] = 0xFFFFFFFFu; S.album[1] = 0x3FFFFFu;    /* most of the album: hats unlocked */
+    mobs_clear();
+    P.pitch = -0.5f; P.yaw += PI_F;
+    mobs[0] = (mob_t){.type = MOB_BUNNY, .hp = 10, .mx = 1};
+    mobs[0].x = P.x + fcos(P.yaw) * 2.6f - fsin(P.yaw) * 0.9f; mobs[0].z = P.z + fsin(P.yaw) * 2.6f + fcos(P.yaw) * 0.9f;
+    mobs[0].y = (float)colh_at(ffloor(mobs[0].x), ffloor(mobs[0].z));
+    P.inv[P.sel] = (slot_t){I_SEEDS, 5, 0};
+    mob_use(0, I_SEEDS);
+    mob_use(0, I_SEEDS);
+    idle(2);
+    shot("23-name-pet");
+    tap(BTN_START);
+    M.pets[0].hat = HAT_PARTY;
+    mobs[0].love = 30;
+    mobs[1] = (mob_t){.type = MOB_BOAR, .hp = 10, .mx = -1, .pet = 2};
+    M.pets[1] = (pet_t){.type = MOB_BOAR, .hat = HAT_CROWN, .name = "TRUFFLE"};
+    mobs[1].x = P.x + fcos(P.yaw) * 3.2f + fsin(P.yaw) * 0.9f; mobs[1].z = P.z + fsin(P.yaw) * 3.2f - fcos(P.yaw) * 0.9f;
+    mobs[1].y = (float)colh_at(ffloor(mobs[1].x), ffloor(mobs[1].z));
+    M.pets[1].x = mobs[1].x; M.pets[1].y = mobs[1].y; M.pets[1].z = mobs[1].z;
+    M.pets[0].sit = M.pets[1].sit = 1;
+    idle(70);
+    toast_clear();
+    mobs[0].love = 30;
+    step(0, 0, 0, 0, 0);
+    shot("24-pets-hats");
+    tap(BTN_START);
+    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);           /* ALBUM */
+    idle(2);
+    shot("25-album");
+    tap(BTN_B);
+    tap(BTN_DOWN); tap(BTN_A);                          /* WARDROBE */
+    tap(BTN_RIGHT); tap(BTN_RIGHT);
+    idle(2);
+    shot("26-wardrobe");
+    tap(BTN_DOWN);
+    idle(2);
+    shot("27-wardrobe-pet");
+    tap(BTN_B); tap(BTN_B);
+    idle(2);
+
+    /* a dungeon: find a chest in the RAM window and stand in its room, with a torch */
+    int found = 0;
+    for (int z = oz + 4; z < oz + WIN - 4 && !found; z++)
+        for (int x = ox + 4; x < ox + WIN - 4 && !found; x++)
+            for (int y = 2; y < 30; y++)
+                if (get(x, y, z) == CHEST) {
+                    mobs_clear();
+                    P.x = (float)x + 3.5f; P.y = (float)y; P.z = (float)z + 0.5f; P.yaw = PI_F; P.pitch = -0.1f;
+                    set_block(x + 2, y, z + 2, TORCH);
+                    found = 1;
+                    break;
+                }
+    idle(2);
+    if (found) shot("18-dungeon");
+    M.mined = 1234; M.kills = 17; M.day = 9;
+    menu_open(SC_END, 0);
+    idle(2);
+    shot("19-ending");
+    M.mode = MODE_DAILY; M.frames = 30 * 451; M.daily_day = 9000; S.best_frames = 30 * 402; S.best_day = 9000;
+    menu_open(SC_DAILY, 0);
+    idle(2);
+    shot("20-daily-done");
+
+    /* title side: slots, today's race, a world code, settings, parents, rest */
+    quit_to_title();
+    idle(2);
+    shot("28-title");
+    tap(BTN_A);
+    idle(2);
+    shot("29-slots");
+    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);   /* TODAY'S RACE */
+    idle(2);
+    shot("30-race");
+    tap(BTN_DOWN); tap(BTN_A);                                 /* check a friend's time */
+    tap(BTN_DOWN); tap(BTN_RIGHT); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_RIGHT); tap(BTN_RIGHT); tap(BTN_UP);
+    idle(2);
+    shot("31-check-time");
+    tap(BTN_START);
+    idle(2);
+    shot("32-race-checked");
+    tap(BTN_B);                                                /* back to the slots, on TODAY'S RACE */
+    tap(BTN_UP); tap(BTN_UP); tap(BTN_A);                      /* world 2: new */
+    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);                  /* WORLD CODE */
+    tap(BTN_UP); tap(BTN_RIGHT); tap(BTN_UP); tap(BTN_UP);
+    idle(2);
+    shot("33-world-code");
+    tap(BTN_START);
+    idle(2);
+    shot("34-new-world");
+    tap(BTN_B); tap(BTN_B);
+    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);                  /* SETTINGS (from the title) */
+    tap(BTN_DOWN); tap(BTN_DOWN);
+    idle(2);
+    shot("35-settings");
+    tap(BTN_DOWN); tap(BTN_A);                                 /* PARENTS */
+    tap(BTN_A); tap(BTN_A); tap(BTN_A);                        /* 60 minutes */
+    idle(2);
+    shot("36-parents");
+    S.pin = 1235;
+    S.play_secs = S.limit_min * 60u; S.play_day = svc_today();
+    menu_open(SC_REST, 0);
+    idle(2);
+    shot("37-rest");
+    printf("shots: %d frames, mismatches: %d%s\n", frames, mismatches, mismatches ? "  <-- FAIL" : "  (PASS)");
+    return mismatches ? 1 : 0;
+}

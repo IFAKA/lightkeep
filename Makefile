@@ -1,0 +1,97 @@
+CC      ?= cc
+CFLAGS  ?= -O2 -std=c11 -Wall -Wextra
+INC     := -Iinclude -Icore -Ihal
+CORE    := core/gfx.c core/budget.c core/runner.c
+ISO     := games/iso/iso.c
+FPG     := games/fp/fp.c
+MCG     := $(wildcard games/mc/*.c)
+
+# First-person knobs, e.g.  make sdl-fp FP="-DFP_VIEW_W=240 -DFP_VIEW_H=160"
+# Faster display link:      make sdl-fp FP="-DSPI_HZ=62500000u"
+FP      ?=
+# Minecraft-style clone knobs, e.g.  make sdl-mc MC="-DMC_VIEW_W=240 -DMC_VIEW_H=160"
+MC      ?=
+
+all: headless
+
+headless: $(CORE) $(ISO) hal/hal_headless.c
+	$(CC) $(CFLAGS) $(INC) $^ -o $@
+
+# Mac window: brew install sdl2
+sdl: $(CORE) $(ISO) hal/hal_sdl.c
+	$(CC) $(CFLAGS) $(INC) $^ -o $@ $$(sdl2-config --cflags --libs)
+
+headless-fp: $(CORE) $(FPG) hal/hal_headless.c
+	$(CC) $(CFLAGS) $(FP) $(INC) $^ -o $@
+
+sdl-fp: $(CORE) $(FPG) hal/hal_sdl.c
+	$(CC) $(CFLAGS) $(FP) $(INC) $^ -o $@ $$(sdl2-config --cflags --libs)
+
+# The test build also taps START / SELECT now and then, so menus are exercised.
+headless-mc: $(CORE) $(MCG) hal/hal_headless.c
+	$(CC) $(CFLAGS) -DTEST_MENU_BUTTONS $(MC) $(INC) $^ -o $@
+
+# Same, with 40-second days starting at dusk: nights, monsters and torches get tested.
+headless-mc-night: $(CORE) $(MCG) hal/hal_headless.c
+	$(CC) $(CFLAGS) -DTEST_MENU_BUTTONS -DMC_DAY_LEN=1200 -DMC_START_TOD=650 $(MC) $(INC) $^ -o $@
+
+# Keyboard + mouse mapped onto the two sticks (SDL_STICKS), plus any gamepad.
+sdl-mc: $(CORE) $(MCG) hal/hal_sdl.c
+	$(CC) $(CFLAGS) -DSDL_STICKS $(MC) $(INC) $^ -o $@ $$(sdl2-config --cflags --libs)
+
+# Screenshots of a scripted mc session (developer tool): ./shots [dir] writes PPM files.
+shots: $(CORE) $(MCG) hal/hal_shots.c
+	$(CC) $(CFLAGS) $(MC) $(INC) $^ -o $@
+
+# CPU estimate: same game built for the Pico 2's core (Cortex-M33), run under QEMU.
+# brew install qemu arm-none-eabi-gcc     (see hal/hal_qemu.c for what is measured)
+ARMCC   := arm-none-eabi-gcc
+ARMFLAGS := -O2 -std=c11 -Wall -Wextra -mcpu=cortex-m33 -mthumb -mfloat-abi=hard -mfpu=fpv5-sp-d16 \
+            -ffreestanding -fno-tree-loop-distribute-patterns -nostdlib -nostartfiles \
+            -Ihal/qemu/include -T hal/qemu/link.ld
+QEMU    := qemu-system-arm -M mps2-an505 -display none -monitor none -serial none \
+           -semihosting-config enable=on,target=native -icount shift=0 -kernel
+
+qemu-fp.elf: core/gfx.c $(FPG) hal/hal_qemu.c
+	$(ARMCC) $(ARMFLAGS) $(FP) $(INC) $^ -o $@ -lgcc
+
+# Starts straight in a survival world (no title screen) so gameplay frames are measured.
+qemu-mc.elf: core/gfx.c $(MCG) hal/hal_qemu.c
+	$(ARMCC) $(ARMFLAGS) -DMC_AUTOSTART=1 $(MC) $(INC) $^ -o $@ -lgcc
+
+qemu-iso.elf: core/gfx.c $(ISO) hal/hal_qemu.c
+	$(ARMCC) $(ARMFLAGS) $(INC) $^ -o $@ -lgcc
+
+cpu-fp: qemu-fp.elf
+	$(QEMU) $<
+
+cpu-mc: qemu-mc.elf
+	$(QEMU) $<
+
+cpu: qemu-iso.elf
+	$(QEMU) $<
+
+test: headless
+	./headless 3000 1
+	./headless 3000 2 > /dev/null && echo "seed 2 ok"
+	./headless 3000 3 > /dev/null && echo "seed 3 ok"
+
+test-fp: headless-fp
+	./headless-fp 3000 1
+	./headless-fp 3000 2 > /dev/null && echo "seed 2 ok"
+	./headless-fp 3000 3 > /dev/null && echo "seed 3 ok"
+
+test-mc: headless-mc headless-mc-night shots
+	./headless-mc 3000 1
+	./headless-mc 3000 2 > /dev/null && echo "seed 2 ok"
+	./headless-mc 3000 3 > /dev/null && echo "seed 3 ok"
+	./headless-mc-night 6000 4 | head -1
+	./headless-mc-night 6000 5 | head -1
+	./shots /tmp/mc-shots | tail -1
+
+clean:
+	rm -f headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots qemu-fp.elf qemu-mc.elf qemu-iso.elf frame.ppm
+
+# Always rebuild (takes a second) so changing FP=... is never silently ignored.
+.PHONY: all test test-fp test-mc clean cpu cpu-fp cpu-mc headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots \
+        qemu-fp.elf qemu-mc.elf qemu-iso.elf

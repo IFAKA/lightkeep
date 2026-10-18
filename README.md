@@ -1,0 +1,75 @@
+# console-core
+
+Shared game core + demo game + test host for the console platform. See SPEC.md.
+
+## Run it on your Mac (exact steps)
+1. Unzip `console-core.zip`, open Terminal, `cd` into the folder.
+2. Install the compiler tools if you don't have them: `xcode-select --install`
+3. Install SDL2: `brew install sdl2` (needs Homebrew: https://brew.sh)
+4. Test first: `make test` (should print PASS and "seed 2 ok", "seed 3 ok")
+5. Window: `make sdl && ./sdl`
+   - W A S D (or arrows) move the cursor, K raises a block, J lowers it, Esc quits.
+   - On quit it prints the budget report.
+
+## First-person voxel demake (`games/fp/`)
+- Play: `make sdl-fp && ./sdl-fp`. W/S walk, A/D turn, hold Space + W/S to look up/down,
+  left click (or J) break, right click (or K) place, Q change block. Arrows/Z/X/Enter/Backspace also work.
+- Test: `make test-fp`
+- Settings: `make sdl-fp FP="-DFP_VIEW_W=240 -DFP_VIEW_H=160 -DFP_SCALE=2"` (view size, pixel size,
+  `FP_MAX_DIST` view distance, `SPI_HZ` display link speed).
+- Feel the estimated device speed: add `-DSIM_FPS=20` (the window runs at that fps).
+- Renderer optimizations (see the header of `games/fp/fp.c`): fixed-point grid traversal,
+  per-axis bounds checks on a padded world, sky early-out, precomputed textures/fog, and
+  adaptive subsampling (`FP_ADAPT=2`, 0.33% of pixels change by a texel shade).
+  Measured in QEMU: 14.8M -> 5.1M instructions per moving frame at full screen.
+
+## Minecraft-style survival game (`games/mc/`, working title "VOXEL HAVEN"), see MINECRAFT.md
+Play: `make sdl-mc && ./sdl-mc`. Menus: W/S or arrows, Space/Enter = OK, Shift = back.
+In the world click the window to capture the mouse. Closing the window saves.
+
+| Action | Keyboard + mouse | Gamepad |
+|---|---|---|
+| Move / look | W A S D / mouse | left / right stick |
+| Jump, swim up | Space | A |
+| Sneak (won't fall off edges) | Shift | B |
+| Break (hold) / attack | left click | right trigger |
+| Use / place / eat / open | right click | left trigger |
+| Hotbar | wheel or Z / C | bumpers or D-pad left/right |
+| Inventory + crafting | E or Tab | Back / View |
+| Pause (saves) | Esc (also frees the mouse) | Start |
+| Fly (creative) | F | D-pad up |
+
+- Modes: Survival and Creative worlds (3 save slots, optional 6-letter world code to share a world),
+  Today's Race (in the world list: same world for everyone today, race to an iron pickaxe, the time
+  comes with a proof code a friend's console can check).
+- Built for kids 7-12 (parents buy it): pets (feed a boar apples or a bunny seeds twice, name it,
+  it follows or waits), an album of 68 things to find (dark outlines until found), hats it unlocks
+  for you and your pets (wardrobe), painted blocks mixed from flowers, glass, lamps, bricks.
+  Gentle nights by default. Parents: a daily play-time limit behind a PIN (Settings -> Parents).
+- Loop: wood -> crafting table -> wood/stone/iron tools -> torches, furnace, farming, boars for food,
+  Glooms at night and in the dark, dungeon chests, Sky Gems deep down -> craft and light the Beacon (ending).
+- 16 goals guide new players (pause -> Goals shows how to do the next one). Saves at dawn, on pause and on close
+  (`./saves/`). Crops planted keep growing on real days you are away.
+- Test: `make test-mc` (menus and nights included, plus the scripted session below). CPU estimate: `make cpu-mc`.
+  Screenshots of a scripted session (every screen; each frame also checked like the selftest): `make shots && ./shots`.
+
+## CPU estimate without a board (`make cpu-fp`)
+Needs `brew install qemu arm-none-eabi-gcc`. Builds the game for the Pico 2's CPU core (Cortex-M33),
+runs it in QEMU, counts instructions per frame (exact) and converts to ms with an ASSUMED
+1.2-1.8 cycles per instruction. Takes the same `FP="..."` settings. Rough (+-30-50 %); only a board is exact.
+Overclock estimate: `-DCPU_MHZ=300` (widely reported stable at stock voltage, but not guaranteed).
+
+## Status
+- `make test` (headless): built and run, passes.
+- `make sdl` / `make sdl-fp` (window): built and run on macOS with SDL2 2.32.
+- `make cpu-fp` (QEMU): built and run; its ray-march step count matches the Mac build exactly.
+- `make test-mc` / `make cpu-mc`: built and run, pass (0 mismatches on 17 seeds, up to 8000 frames each,
+  and on the 401-frame scripted session).
+- `make sdl-mc`: built and started (title screen). Screens checked through `make shots`; not played by hand by me.
+
+## Layout
+- `include/` the contract (platform.h, game.h, services.h: clock and save storage)
+- `core/` drawing helpers, budget meter, frame runner (portable C, same code goes on the Pico)
+- `games/iso/` demo game, `games/fp/` first-person demake, `games/mc/` Minecraft-style clone
+- `hal/` hosts: headless test, SDL window (with sound and save files), QEMU estimate, mc screenshots.
+  A Pico host (SPI driver, PWM audio, littlefs) is not written yet.
