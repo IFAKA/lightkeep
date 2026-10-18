@@ -842,6 +842,10 @@ int main(int argc, char **argv)
         CHECK("trash: the sword is gone", !P.inv[9].n);
         tap(BTN_L);
         CHECK("Q again on the empty slot: it is back", P.inv[9].id == I_SWORD2 && P.inv[9].n == 1);
+        tap(BTN_Y | BTN_WHEEL);                         /* the wheel does not switch halves */
+        tap(BTN_L);
+        CHECK("after a wheel notch still in the bag (Q trashed)", !P.inv[9].n);
+        tap(BTN_L);
         slot_t keep[INV_N];
         memcpy(keep, P.inv, sizeof keep);
         for (int i = 0; i < INV_N; i++) P.inv[i] = (slot_t){DIRT, 64, 0};
