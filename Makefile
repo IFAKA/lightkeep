@@ -49,6 +49,13 @@ sdl-mc: $(CORE) $(MCG) hal/hal_sdl.c
 	$(CC) $(CFLAGS) -DSDL_STICKS $(MC) $(INC) $^ -o $@ $$(sdl2-config --cflags --libs)
 	$(RAM_CHECK)
 
+# Browser build (brew install emscripten): make web-mc, then serve build-web/ (see WEB.md).
+# gnu11 because EM_ASM needs it; saves persist in IndexedDB.
+web-mc: $(CORE) $(MCG) hal/hal_sdl.c
+	mkdir -p build-web
+	emcc -O2 -std=gnu11 -DSDL_STICKS $(MC) $(INC) $^ -o build-web/index.html -sUSE_SDL=2 \
+	  -sALLOW_MEMORY_GROWTH -sEXPORTED_RUNTIME_METHODS=FS -sEXPORTED_FUNCTIONS=_main,_mc_fs_ready -lidbfs.js
+
 # Screenshots of a scripted mc session (developer tool): ./shots [dir] writes PPM files.
 shots: $(CORE) $(MCG) hal/hal_shots.c
 	$(CC) $(CFLAGS) $(MC) $(INC) $^ -o $@
@@ -125,5 +132,5 @@ clean:
 	rm -f headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf frame.ppm
 
 # Always rebuild (takes a second) so changing FP=... is never silently ignored.
-.PHONY: all test test-fp test-mc clean cpu cpu-fp cpu-mc cpu-mc-water headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave \
+.PHONY: web-mc all test test-fp test-mc clean cpu cpu-fp cpu-mc cpu-mc-water headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave \
         qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf
