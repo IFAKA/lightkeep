@@ -362,6 +362,7 @@ int main(int argc, char **argv)
     tap(BTN_B);
     edit_t *we = edit_find(wx[0], wy, wz[0]);
     printf("  live world after loading: %s\n", we && we->b == AIR ? "yes" : "NO  <-- FAIL");
+    printf("  full air after loading: %s\n", P.air == 300 ? "yes" : "NO  <-- FAIL");
 
     /* skylight: shade under a tree, a shaft with a tunnel off it, a corner
      * pocket diagonal to the shaft and a torch on the tunnel wall */
