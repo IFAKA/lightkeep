@@ -4,7 +4,7 @@
  * 200 ms (the ear's integration time), the music's is integrated (gated, 400 ms blocks).
  *
  *   by category: rewards -16, small rewards (pickups, crafts) and acts -20, UI and creatures -22, alarms -18,
- *                a dig's blows -26 (Minecraft plays them at a quarter of a break), steps -29, ambience -31, cues -24
+ *                a dig's blows -26 (Minecraft plays them at a quarter of a break), steps -34 (under the ambience: felt, not heard), ambience -31, cues -24
  *   in the key:  every pitched voice of a pitched sound, in all five keys, on a note of the scale (5 cents)
  *   clean:       no DC (mean under 1% of the peak), little under 300 Hz (a 28-40 mm speaker's floor),
  *                a 3.5 kHz pulse's aliases 30 dB under its harmonics
@@ -54,13 +54,13 @@ static const char *const sfx_name[NSFX] = {
 /* the spec: each sound's category, so its loudness band */
 enum { REW, ACT, UI, CRE, ALM, STP, AMB, CUE, HIT, SML, NC };   /* hit: a dig's repeated blows; sml: frequent small rewards */
 static const char *const cat_name[NC] = {"reward", "act", "ui", "creature", "alarm", "step", "ambience", "cue", "hit", "small"};
-static const float cat_target[NC] = {-16, -20, -22, -22, -18, -29, -31, -24, -26, -20}, cat_tol[NC] = {2.5f, 3, 3, 3.5f, 3, 3, 4, 3, 3, 2.5f};
+static const float cat_target[NC] = {-16, -20, -22, -22, -18, -34, -31, -24, -26, -20}, cat_tol[NC] = {2.5f, 3, 3, 3.5f, 3, 3, 4, 3, 3, 2.5f};
 static const uint8_t sfx_cat[NSFX] = {
     [SFX_DIG] = HIT, [SFX_BREAK] = ACT, [SFX_PLACE] = ACT, [SFX_STEP] = STP, [SFX_HURT] = ALM, [SFX_MOB_HURT] = CRE,
     [SFX_GROWL] = CRE, [SFX_EAT] = ACT, [SFX_PICKUP] = SML, [SFX_CRAFT] = SML, [SFX_GOAL] = REW, [SFX_CLICK] = UI,
     [SFX_OK] = UI, [SFX_SPLASH] = ACT, [SFX_TOOL_BREAK] = ALM, [SFX_DEATH] = ALM, [SFX_OINK] = CRE, [SFX_SWING] = ACT,
     [SFX_CHEST] = REW, [SFX_ALBUM] = REW, [SFX_LOVE] = REW, [SFX_BOOP] = CRE, [SFX_SQUEAK] = CRE, [SFX_SHUTTER] = UI,
-    [SFX_WADE] = ACT, [SFX_GUSH] = ACT, [SFX_DOOR] = ACT, [SFX_WONDER] = REW, [SFX_LIGHT] = REW, [SFX_WIND] = STP,
+    [SFX_WADE] = ACT, [SFX_GUSH] = ACT, [SFX_DOOR] = ACT, [SFX_WONDER] = REW, [SFX_LIGHT] = REW, [SFX_WIND] = AMB,
     [SFX_BELL] = UI, [SFX_BELL_GEM] = UI, [SFX_HOOT] = CRE,
     [SFX_DIG_STONE] = HIT, [SFX_DIG_WOOD] = HIT, [SFX_DIG_SOFT] = HIT, [SFX_DIG_LEAF] = HIT, [SFX_BREAK_STONE] = ACT,
     [SFX_BREAK_WOOD] = ACT, [SFX_BREAK_SOFT] = ACT, [SFX_BREAK_GLASS] = ACT, [SFX_ORE] = REW, [SFX_ORE_GEM] = REW,

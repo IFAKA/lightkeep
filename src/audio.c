@@ -140,7 +140,7 @@ static void render(voice_t *v, float *out, float *send, int n)
 }
 
 /* What the next voices belong to (set per sound by play()). */
-static struct { float pitch, gain, send; int deg; uint8_t mus, pri, duck, pitched; } cur = {1.0f, 1.0f, 0.0f, 0, 0, 1, 0, 0};
+static struct { float pitch, gain, send; int deg; uint8_t mus, pri, duck, pitched, exact; } cur = {1.0f, 1.0f, 0.0f, 0, 0, 1, 0, 0, 0};   /* exact: no random pitch */
 
 static voice_t *grab(void)                         /* a free sound voice, else the quietest of no higher priority */
 {
@@ -190,13 +190,14 @@ static void vx(int wave, float duty, float f0, float f1, int ms, int vol, int de
 #define TRI(f0, f1, ms, vol, dl) vx(W_TRI, 0.5f, f0, f1, ms, vol, dl, 3)
 #define BND(f0, f1, ms, vol, dl) vx(W_BAND, 0.5f, f0, f1, ms, vol, dl, 3)
 #define GRT(f0, f1, ms, vol, dl) vx(W_GRIT, 0.5f, f0, f1, ms, vol, dl, 1)
+#define SGR(f0, f1, ms, vol, dl) vx(W_GRIT, 0.5f, f0, f1, ms, vol, dl, 6)   /* grit with a soft onset: crumble, not crack */
 
 /* Scale step idx (+ the sound's climb) in octave oct above the key's tonic. */
 static float nt(int idx, int oct) { return midi_hz((float)(key_tonic + 12 * oct + deg_semi(idx + cur.deg))); }
 
 /* ---------- the sounds, by category ----------
  * Loudness targets by category (momentary, K-weighted; ./sound checks them): rewards -16, acts -20, UI and
- * creatures -22, steps -29, the ambience -31; the music's pieces -24. A per-sound trim (dB x 2) lands each
+ * creatures -22, steps -34, the ambience -31; the music's pieces -24. A per-sound trim (dB x 2) lands each
  * recipe on its category; priorities decide who keeps a voice when all ten are busy. */
 enum { C_ALARM, C_REWARD, C_UI, C_ACT, C_CREATURE, C_STEP, C_AMB, C_CUE, NCAT };   /* cue: the music's (dusk, dawn) */
 static const uint8_t cat_pri[NCAT] = {4, 3, 3, 2, 1, 1, 0, 2};
@@ -204,8 +205,8 @@ static const float cat_send[NCAT] = {0.10f, 0.22f, 0.0f, 0.12f, 0.15f, 0.10f, 0.
 enum { F_PITCHED = 1, F_DUCK = 2 };                /* in the key (never varied); ducks the music while it plays */
 typedef struct { uint8_t cat, flags; int8_t trim; } snd_t;
 static const snd_t SND[NSFX] = {
-    [SFX_DIG] = {C_ACT, 0, -16},              [SFX_BREAK] = {C_ACT, 0, -13},            [SFX_PLACE] = {C_ACT, 0, -7},
-    [SFX_STEP] = {C_STEP, 0, -10},            [SFX_HURT] = {C_ALARM, F_PITCHED, -9},   [SFX_MOB_HURT] = {C_CREATURE, 0, -7},
+    [SFX_DIG] = {C_ACT, 0, -16},              [SFX_BREAK] = {C_ACT, 0, -9},            [SFX_PLACE] = {C_ACT, 0, -7},
+    [SFX_STEP] = {C_STEP, 0, -19},            [SFX_HURT] = {C_ALARM, F_PITCHED, -8},   [SFX_MOB_HURT] = {C_CREATURE, 0, -7},
     [SFX_GROWL] = {C_CREATURE, 0, -18},       [SFX_EAT] = {C_ACT, 0, -3},              [SFX_PICKUP] = {C_REWARD, F_PITCHED, 3},
     [SFX_CRAFT] = {C_REWARD, F_PITCHED, -7}, [SFX_GOAL] = {C_REWARD, F_PITCHED | F_DUCK, -18},
     [SFX_CLICK] = {C_UI, F_PITCHED, 6},     [SFX_OK] = {C_UI, F_PITCHED, -8},        [SFX_SPLASH] = {C_ACT, 0, -11},
@@ -218,15 +219,15 @@ static const snd_t SND[NSFX] = {
     [SFX_WIND] = {C_STEP, 0, -18},            [SFX_BELL] = {C_UI, F_PITCHED, -11},      [SFX_BELL_GEM] = {C_UI, F_PITCHED, -17},
     [SFX_HOOT] = {C_CREATURE, F_PITCHED, -14},
     [SFX_DIG_STONE] = {C_ACT, 0, -13},        [SFX_DIG_WOOD] = {C_ACT, 0, -12},         [SFX_DIG_SOFT] = {C_ACT, 0, -11},
-    [SFX_DIG_LEAF] = {C_ACT, 0, -8},         [SFX_BREAK_STONE] = {C_ACT, 0, -9},      [SFX_BREAK_WOOD] = {C_ACT, 0, -9},
-    [SFX_BREAK_SOFT] = {C_ACT, 0, -7},       [SFX_BREAK_GLASS] = {C_ACT, F_PITCHED, -12},
+    [SFX_DIG_LEAF] = {C_ACT, 0, -8},         [SFX_BREAK_STONE] = {C_ACT, 0, -3},      [SFX_BREAK_WOOD] = {C_ACT, 0, -5},
+    [SFX_BREAK_SOFT] = {C_ACT, 0, -6},       [SFX_BREAK_GLASS] = {C_ACT, F_PITCHED, -12},
     [SFX_ORE] = {C_REWARD, F_PITCHED, 5},   [SFX_ORE_GEM] = {C_REWARD, F_PITCHED, -9},
     [SFX_STAR] = {C_REWARD, F_PITCHED | F_DUCK, -5}, [SFX_TRAVEL] = {C_REWARD, F_PITCHED | F_DUCK, -14},
     [SFX_BIRD] = {C_AMB, 0, -21},             [SFX_CRICKET] = {C_AMB, F_PITCHED, -2},  [SFX_LAP] = {C_AMB, 0, -27},
     [SFX_WIND_FAR] = {C_AMB, 0, -27},         [SFX_MOOD] = {C_AMB, F_PITCHED, -36},
     [SFX_BACK] = {C_UI, F_PITCHED, -5},      [SFX_NO] = {C_UI, F_PITCHED, -6},
-    [SFX_STEP_STONE] = {C_STEP, 0, -7},      [SFX_STEP_WOOD] = {C_STEP, 0, -11},       [SFX_STEP_CRUNCH] = {C_STEP, 0, -7},
-    [SFX_STEP_LEAF] = {C_STEP, 0, 0},       [SFX_VANISH] = {C_CREATURE, 0, -10},
+    [SFX_STEP_STONE] = {C_STEP, 0, -12},      [SFX_STEP_WOOD] = {C_STEP, 0, -16},       [SFX_STEP_CRUNCH] = {C_STEP, 0, -15},
+    [SFX_STEP_LEAF] = {C_STEP, 0, -7},       [SFX_VANISH] = {C_CREATURE, 0, -10},
     [SFX_DUSK] = {C_CUE, F_PITCHED, -21},     [SFX_DAWN] = {C_CUE, F_PITCHED, -23},
 };
 
@@ -241,15 +242,15 @@ static void recipe(int id)
     switch (id) {
     /* the hand at work: earth, stone, wood, leaves; all above the little speaker's 300 Hz */
     case SFX_DIG:         BND(1400, 900, 60, 2600, 0); break;
-    case SFX_BREAK:       BND(1800, 600, 300, 3200, 0); P25(420, 260, 120, 1000, 0); break;
+    case SFX_BREAK:       BND(1200, 480, 280, 3000, 0); TRI(440, 230, 130, 1300, 0); break;
     case SFX_PLACE:       BND(1100, 700, 140, 3000, 0); P25(360, 300, 70, 900, 0); break;
     case SFX_DIG_STONE:   BND(950, 520, 45, 2600, 0); GRT(1700, 900, 14, 700, 0); break;   /* a dull knock: no tone, no hiss */
     case SFX_DIG_WOOD:    BND(720, 430, 55, 2600, 0); BND(1300, 950, 20, 900, 0); break;
     case SFX_DIG_SOFT:    BND(760, 520, 60, 3000, 0); break;
     case SFX_DIG_LEAF:    BND(1300, 950, 50, 1800, 0); GRT(2000, 1400, 35, 500, 0); break;
-    case SFX_BREAK_STONE: GRT(3200, 900, 170, 2600, 0); P25(460, 320, 80, 1100, 0); break;
-    case SFX_BREAK_WOOD:  P25(380, 240, 120, 1600, 0); BND(1500, 600, 150, 2600, 0); break;
-    case SFX_BREAK_SOFT:  BND(950, 460, 170, 3400, 0); GRT(2200, 900, 80, 700, 0); break;
+    case SFX_BREAK_STONE: SGR(2000, 650, 200, 1500, 0); BND(900, 420, 220, 2000, 0); TRI(400, 210, 120, 1200, 0); break;
+    case SFX_BREAK_WOOD:  TRI(400, 230, 140, 1250, 0); BND(1150, 520, 160, 2300, 0); break;
+    case SFX_BREAK_SOFT:  BND(850, 420, 190, 3200, 0); SGR(1500, 650, 90, 450, 0); break;
     case SFX_BREAK_GLASS: GRT(8000, 5000, 160, 2000, 0); TRI(nt(FIFTH, 3), nt(FIFTH, 3), 140, 1600, 20); TRI(nt(OCT, 3), nt(OCT, 3), 110, 1300, 60); break;
     case SFX_EAT:         for (int i = 0; i < 3; i++) { GRT(2600, 1700, 70, 1300, i * 110); BND(900, 700, 50, 1200, i * 110); } break;
     case SFX_SPLASH:      GRT(3200, 700, 300, 1900, 0); BND(900, 420, 260, 2400, 0); break;
@@ -260,11 +261,11 @@ static void recipe(int id)
     case SFX_SHUTTER:     GRT(6000, 4000, 25, 2200, 0); GRT(4500, 2600, 45, 2000, 90); break;
     case SFX_WIND:        vx(W_BAND, 0.5f, 700, 950, 260, 1200, 0, 110); break;   /* gliding: air going by */
     /* steps: soft, by what is underfoot */
-    case SFX_STEP:        BND(820, 560, 40, 1500, 0); GRT(2800, 2400, 15, 300, 0); break;
-    case SFX_STEP_STONE:  GRT(3400, 2500, 25, 900, 0); P25(560, 500, 18, 500, 0); break;
-    case SFX_STEP_WOOD:   P25(420, 340, 35, 900, 0); BND(1100, 900, 20, 700, 0); break;
-    case SFX_STEP_CRUNCH: vx(W_GRIT, 0.5f, 2800, 1900, 60, 900, 0, 8); BND(1000, 800, 40, 600, 0); break;
-    case SFX_STEP_LEAF:   GRT(4800, 3400, 45, 700, 0); break;
+    case SFX_STEP:        BND(720, 520, 45, 1500, 0); break;
+    case SFX_STEP_STONE:  SGR(2600, 1900, 28, 700, 0); BND(900, 800, 22, 500, 0); break;
+    case SFX_STEP_WOOD:   TRI(460, 380, 38, 1000, 0); BND(950, 800, 20, 500, 0); break;
+    case SFX_STEP_CRUNCH: vx(W_GRIT, 0.5f, 2000, 1400, 60, 700, 0, 10); BND(900, 700, 40, 600, 0); break;
+    case SFX_STEP_LEAF:   vx(W_GRIT, 0.5f, 3000, 2200, 45, 600, 0, 8); break;
     /* creatures */
     case SFX_MOB_HURT:    P12(500, 270, 160, 2000, 0); BND(700, 500, 80, 1400, 0); break;
     case SFX_GROWL:       P12(240, 180, 600, 1500, 0); P12(244, 183, 600, 1100, 0); vx(W_BAND, 0.5f, 640, 500, 600, 1300, 0, 150); break;
@@ -274,7 +275,7 @@ static void recipe(int id)
     case SFX_BOOP:        P50(nt(FIFTH, 1), nt(OCT, 1), 70, 1200, 0); break;   /* a pet: a rising fourth in the key */
     case SFX_HOOT:        TRI(nt(OCT, 0), nt(OCT, 0) * 0.98f, 200, 3000, 0); TRI(nt(FIFTH, 0), nt(FIFTH, 0) * 0.97f, 340, 3000, 260); break;
     /* alarms: in the key, still not happy */
-    case SFX_HURT:        P25(nt(FIFTH, 1), nt(0, 1), 200, 2400, 0); BND(1000, 600, 60, 1800, 0); break;
+    case SFX_HURT:        P25(nt(FIFTH, 1), nt(0, 1), 200, 2000, 0); BND(1000, 600, 60, 1300, 0); break;
     case SFX_TOOL_BREAK:  GRT(3200, 1600, 240, 1100, 0); P25(nt(THIRD, 1), nt(-2, 1), 220, 1900, 20); break;
     case SFX_DEATH:                                      /* a soft falling phrase that comes to rest on the tonic */
         TRI(nt(FIFTH, 1), nt(FIFTH, 1), 360, 3600, 0); TRI(nt(THIRD, 1), nt(THIRD, 1), 360, 3600, 300);
@@ -692,13 +693,13 @@ static void play(int id, float gain, float far)
     cur.mus = 0; cur.pri = cat_pri[d->cat]; cur.duck = (d->flags & F_DUCK) != 0; cur.pitched = (d->flags & F_PITCHED) != 0;
     cur.gain = gain * level_gain(d->cat == C_CUE ? S.music : S.sound) * db_gain((float)d->trim * 0.5f + SFX_DB);
     cur.send = cat_send[d->cat] + 0.35f * far;
-    if (!cur.pitched) {                                  /* the world never says the same thing twice */
+    if (!cur.pitched && !cur.exact) {                    /* the world never says the same thing twice */
         cur.pitch *= exp2_fast((rndf() - 0.5f) * (3.0f / 12.0f));
         cur.gain *= 0.9f + 0.2f * rndf();
     }
     if (cur.duck) duck_on = 1;
     recipe(id);
-    cur.pitch = 1.0f; cur.deg = 0; cur.duck = 0;
+    cur.pitch = 1.0f; cur.deg = 0; cur.duck = 0; cur.exact = 0;
 }
 
 void sfx(int id) { play(id, 1.0f, 0.0f); }
@@ -745,7 +746,14 @@ void sfx_block(int b, int what, uint32_t r)
         last = (uint8_t)((last + 1 + hash4((int)r, 0, 0, 97) % 3) & 3);
         sfx_pitch(dig[k], var[last]);
     }
-    else if (what == 1) sfx(brk[k]);
+    else if (what == 1) {                                  /* breaks in a row (2 s apart at most) climb the key's scale, up to an octave */
+        static uint32_t last_t;
+        static int run;
+        run = aclock - last_t < AUDIO_HZ * 2 ? (run < 7 ? run + 1 : 7) : 0;
+        last_t = aclock;
+        cur.exact = run > 0;
+        sfx_pitch(brk[k], deg_semi(run) - deg_semi(0));
+    }
     else sfx_pitch(plc[k], -3);
 }
 
