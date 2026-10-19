@@ -327,10 +327,10 @@ int main(int argc, char **argv)
     quit_to_title();
     idle(2);
     shot("28-title");
-    tap(BTN_A);
+    tap(BTN_DOWN); tap(BTN_A);                                 /* PLAY (under CONTINUE) */
     idle(2);
     shot("29-slots");
-    tap(BTN_DOWN); tap(BTN_A);                                 /* TODAY'S RACE (under world 1) */
+    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);                  /* TODAY'S RACE (under world 1 and NEW WORLD) */
     idle(2);
     shot("30-race");
     tap(BTN_DOWN); tap(BTN_A);                                 /* check a friend's time */
@@ -354,7 +354,8 @@ int main(int argc, char **argv)
     tap(BTN_DOWN); tap(BTN_DOWN);
     idle(2);
     shot("35-settings");
-    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);                  /* PARENTS (past TITLE VIEW) */
+    for (int i = 0; i < 4; i++) tap(BTN_DOWN);
+    tap(BTN_A);                                                /* PARENTS (past TITLE VIEW, VIEW MOTION, SEASONS) */
     tap(BTN_A); tap(BTN_A); tap(BTN_A);                        /* 60 minutes */
     idle(2);
     shot("36-parents");
@@ -366,6 +367,7 @@ int main(int argc, char **argv)
 
     /* photos come back with the world: load world 1 and open the wall */
     S.limit_min = 0;
+    chosen_seed = 0;                                   /* the code typed at 33 was never used: NEW WORLD clears it, start_world does not */
     start_world(1, -1);
     idle(2);
     tap(BTN_START);
@@ -696,6 +698,8 @@ int main(int argc, char **argv)
         shot("54c-water-diamond");
         {                                                   /* a source in a hole dug in the grass stays in it */
             int hx = ffloor(P.x) - 6, hz = ffloor(P.z) - 6, hy = colh_at(hx, hz) - 1;
+            for (int dx = -1; dx <= 1; dx++)               /* the hole: ground around and under it, whatever the seed's slope */
+                for (int dz = -1; dz <= 1; dz++) { set_block(hx + dx, hy - 1, hz + dz, DIRT); if (dx || dz) set_block(hx + dx, hy, hz + dz, GRASS); }
             set_block(hx, hy, hz, WATER);
             idle(150);
             int out = 0;
