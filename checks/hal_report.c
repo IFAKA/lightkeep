@@ -72,7 +72,7 @@ static void csv(void)
 {
     printf("seq,date,time,secs,slot,mode,wday,season,end,why,last,last_ago,idle_end");
     for (int a = 0; a < NDA; a++) printf(",%s", act_name[a]);
-    printf(",night,under,mined,placed,finds,goals,kills,photos,lit,asked,tamed,hurts,deaths,lit_all,gifts,album,pets\n");
+    printf(",night,under,mined,placed,finds,goals,kills,photos,lit,asked,tamed,hurts,deaths,lit_all,gifts,album,pets,lead,plans,plans_done\n");
     for (int i = 0; i < nv; i++) {
         const diary_t *r = &V[i];
         char d[16] = "";
@@ -80,8 +80,9 @@ static void csv(void)
         printf("%u,%s,%02u:%02u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u", r->seq, d, r->start % 1440 / 60, r->start % 60, r->secs, r->slot,
                r->mode, r->wday, r->season, r->end, r->why, r->last, r->last_ago, r->idle_end);
         for (int a = 0; a < NDA; a++) printf(",%u", r->act[a]);
-        printf(",%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u\n", r->night, r->under, r->mined, r->placed, r->finds, r->goals,
-               r->kills, r->photos, r->lit, r->asked, r->tamed, r->hurts, r->deaths, r->lit_all, r->gifts, r->album, r->pets);
+        printf(",%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u\n", r->night, r->under, r->mined, r->placed, r->finds, r->goals,
+               r->kills, r->photos, r->lit, r->asked, r->tamed, r->hurts, r->deaths, r->lit_all, r->gifts, r->album, r->pets,
+               r->lead, r->plans, r->plans_done);
     }
 }
 
@@ -170,6 +171,9 @@ int main(int argc, char **argv)
         printf("%s %u\n", why_name[0], why[0]);
     }
     printf("  untouched at end  %u visit%s ended after a minute or more without a button\n", idle_end, idle_end == 1 ? "" : "s");
+    unsigned pl = 0, pd = 0;
+    for (int i = 0; i < nv; i++) { pl += V[i].plans; pd += V[i].plans_done; }
+    printf("  plans             %u made, %u done (the player's own \"next I want to\")\n", pl, pd);
     printf("  in its last min   ");
     bool any = false;
     for (int k = NDV - 1; k > 0; k--) if (just[k]) { printf("%s%s %u", any ? ", " : "", ev_name[k], just[k]); any = true; }
