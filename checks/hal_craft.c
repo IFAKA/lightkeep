@@ -316,6 +316,93 @@ int main(int argc, char **argv)
     tap(BTN_B); idle(2);
     CHECK(scr == SC_PLAY, "back in play (scr %d)", scr);
 
+    /* ---------- sound: no voice starts with a click; the mix has a knee, never the rails ---------- */
+    {
+        static int16_t buf[AUDIO_HZ];
+        static const int ids[] = {SFX_HURT, SFX_CLICK, SFX_DIG_STONE, SFX_BELL, SFX_PICKUP};
+        S.sound = 1;
+        for (size_t i = 0; i < sizeof ids / sizeof ids[0]; i++) {
+            audio_init(); sfx(ids[i]);
+            game_audio(buf, 2048);
+            int first = 0, peak = 0;
+            for (int k = 0; k < 3; k++) if (abs(buf[k]) > first) first = abs(buf[k]);
+            for (int k = 0; k < 2048; k++) if (abs(buf[k]) > peak) peak = abs(buf[k]);
+            CHECK(peak > 200 && first <= peak / 4, "sound %d starts with a ramp, not a click (%d of %d)", ids[i], first, peak);
+        }
+        audio_init(); audio_test_chord(6000);
+        int rails = 0, peak = 0;
+        for (int off = 0; off < AUDIO_HZ / 2; off += 1024) {
+            game_audio(buf, 1024);
+            for (int k = 0; k < 1024; k++) { if (abs(buf[k]) >= 32700) rails++; if (abs(buf[k]) > peak) peak = abs(buf[k]); }
+        }
+        CHECK(rails == 0 && peak > 20000 && peak < 30000, "six voices at 6000 pass the knee and miss the rails (peak %d, %d at the rails)", peak, rails);
+        audio_init();
+    }
+
+    /* ---------- the ambience: birds by day near leaves, crickets at night, the cave's mood; never in a menu ---------- */
+    M.tod = MC_DAY_LEN / 4;
+    stand((float)gx + 0.5f, (float)gy, (float)gz + 0.5f);
+    for (int dy = 1; dy <= 2; dy++) set_block(gx + 2, gy + dy, gz, LEAVES);
+    ambience_reset(); toast_clear();
+    idle(40 * TARGET_FPS);
+    CHECK(ambience_played(AMB_BIRD) >= 1, "birds by day near leaves within 40 s (%d)", ambience_played(AMB_BIRD));
+    CHECK(ambience_played(AMB_CRICKET) == 0, "no crickets by day");
+    for (int dy = 1; dy <= 2; dy++) set_block(gx + 2, gy + dy, gz, AIR);
+    M.tod = (uint32_t)(night_start() + (MC_DAY_LEN - night_start() + MC_DAY_LEN / 25) / 2);
+    ambience_reset(); idle(2); toast_clear();
+    idle(40 * TARGET_FPS);
+    CHECK(ambience_played(AMB_CRICKET) >= 1, "crickets at night under the sky within 40 s (%d)", ambience_played(AMB_CRICKET));
+    CHECK(ambience_played(AMB_BIRD) == 0, "no birds at night");
+    /* a cell in the stone, deep and dark: the mood builds, then the breath */
+    M.tod = MC_DAY_LEN / 4;
+    for (int y = 8; y <= 10; y++) set_block(gx, y, gz, y == 8 ? STONE : AIR);
+    for (int d = -1; d <= 1; d += 2) { set_block(gx + d, 9, gz, STONE); set_block(gx + d, 10, gz, STONE); set_block(gx, 9, gz + d, STONE); set_block(gx, 10, gz + d, STONE); }
+    set_block(gx, 11, gz, STONE);
+    stand((float)gx + 0.5f, 9, (float)gz + 0.5f);
+    ambience_reset(); idle(3);
+    CHECK(light_at(gx, 10, gz) <= 2 && sky_at(gx, 10, gz) != 0, "deep and dark (light %d)", light_at(gx, 10, gz));
+    idle(50 * TARGET_FPS);
+    CHECK(ambience_played(AMB_MOOD) >= 1, "the cave's breath after a minute and a half in the dark (%d, mood %d)", ambience_played(AMB_MOOD), ambience_mood());
+    /* a menu: nothing */
+    tap(BTN_START);
+    ambience_reset();
+    idle(40 * TARGET_FPS);
+    int any = 0;
+    for (int k = 0; k < NAMB; k++) any += ambience_played(k);
+    CHECK(any == 0 && scr == SC_PAUSE, "no ambience in a menu (%d, scr %d)", any, scr);
+    tap(BTN_B); idle(2);
+
+    /* ---------- colour: the roles tell apart by value under simulated deuteranopia (Machado et al. 2009, severity 1) ---------- */
+    {
+        static const tone_t roles[4] = {K_GOOD, K_BAD, K_INFO, K_TITLE};
+        static const char *const names[4] = {"GOOD", "BAD", "INFO", "TITLE"};
+        int l[4];
+        for (int i = 0; i < 4; i++) {
+            uint16_t c = kit_tone_rgb(roles[i]);
+            float r = (float)R8(c), g = (float)G8(c), b = (float)B8(c);
+            float sr = 0.367322f * r + 0.860646f * g - 0.227968f * b;
+            float sg = 0.280085f * r + 0.672501f * g + 0.047413f * b;
+            float sb = -0.011820f * r + 0.042940f * g + 0.968881f * b;
+            if (sr > 255) sr = 255;
+            if (sg > 255) sg = 255;
+            if (sb > 255) sb = 255;
+            l[i] = (int)((sr * 54 + sg * 183 + sb * 18) / 255);
+        }
+        printf("deuteranopia: GOOD %d BAD %d INFO %d TITLE %d\n", l[0], l[1], l[2], l[3]);
+        for (int i = 0; i < 4; i++)
+            for (int j = i + 1; j < 4; j++)
+                CHECK(abs(l[i] - l[j]) >= 20, "%s (%d) and %s (%d) differ in value for a deuteranope", names[i], l[i], names[j], l[j]);
+        /* and keep 4.5:1 on the panel for everyone (WCAG AA) */
+        for (int i = 0; i < 4; i++) {
+            uint16_t c = kit_tone_rgb(roles[i]);
+            float lin[3] = {(float)R8(c) / 255, (float)G8(c) / 255, (float)B8(c) / 255}, Y = 0;
+            static const float w[3] = {0.2126f, 0.7152f, 0.0722f};
+            for (int k = 0; k < 3; k++) { float v = lin[k] <= 0.04045f ? lin[k] / 12.92f : powf((lin[k] + 0.055f) / 1.055f, 2.4f); Y += w[k] * v; }
+            float Yp = 0.2126f * 0.0103f + 0.7152f * 0.0103f + 0.0722f * 0.0185f;   /* the panel (26, 26, 38), linear */
+            CHECK((Y + 0.05f) / (Yp + 0.05f) >= 4.5f, "%s reads on the panel at %.1f:1", names[i], (Y + 0.05f) / (Yp + 0.05f));
+        }
+    }
+
     printf("craft: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches, fails || mismatches ? "FAIL" : "PASS");
     return fails || mismatches ? 1 : 0;
 }
