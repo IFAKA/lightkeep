@@ -260,7 +260,11 @@ int main(int argc, char **argv)
         shot("01-tunnel-noon");
         printf("a dark tunnel at noon: fog colour luminance %d, the far end %d\n", lum(c), far);
         CHECK(lum(c) <= 40, "in a cave the fog is the dark, not the day's sky (luminance %d)", lum(c));
+        printf("the tunnel's echo: space %d (0 open, 1 room, 2 cave), its fog's dark %d of 16\n", mood.space, mood.cave);
+        CHECK(mood.space == 2 && mood.cave == 16, "the cave's echo and its fog together (space %d, dark %d)", mood.space, mood.cave);
         fill(bx - 8, by - 2, bz - 8, bx + 8, by + 10, bz + 48, AIR);
+        idle(20);
+        CHECK(mood.space == 0 && mood.cave == 0, "out under the sky: no echo, no dark (space %d, dark %d)", mood.space, mood.cave);
     }
 
     /* ================= feedback ================= */
@@ -324,6 +328,44 @@ int main(int argc, char **argv)
         step(BTN_A); observe(c, 8, 0); act_end(c);
         back_to_play();
 
+        fill(bx - 3, by, bz - 3, bx + 3, by + 6, bz + 3, AIR);
+        mobs[0] = (mob_t){0};                                               /* a bunny two ahead: its first treat */
+        mobs[0].type = MOB_BUNNY; mobs[0].hp = 10;
+        mobs[0].x = (float)bx + 0.5f; mobs[0].y = (float)by; mobs[0].z = (float)bz + 2.5f;
+        P.inv[3] = (slot_t){I_SEEDS, 4, 0}; P.sel = 3;
+        aim_at(mobs[0].x, (float)by + 0.4f, mobs[0].z); idle(2); toast_clear();
+        c = act("tame");
+        step(BTN_L); observe(c, 8, 0); act_end(c);
+        CHECK(mobs[0].fed == 1, "the bunny took the treat (fed %d)", mobs[0].fed);
+        mobs_clear(); P.sel = 0;
+
+        wonder_t lw; bool have_w = false;                                   /* the nearest old light, lit by hand */
+        for (int r = 0; r <= 6 && !have_w; r++)
+            for (int cz = wonder_cell(bz) - r; cz <= wonder_cell(bz) + r && !have_w; cz++)
+                for (int cx = wonder_cell(bx) - r; cx <= wonder_cell(bx) + r && !have_w; cx++)
+                    if ((abs(cx - wonder_cell(bx)) == r || abs(cz - wonder_cell(bz)) == r) && wonder_in_cell(cx, cz, &lw) && !wonder_lit(&lw)) have_w = true;
+        CHECK(have_w, "an old light near the start");
+        if (have_w) {
+            set_block(bx + 2, by, bz - 2, BEACON);                          /* home: somewhere to travel to */
+            stand((float)lw.x + 0.5f, (float)lw.y, (float)lw.z - 1.5f);
+            fill(lw.x, lw.y, lw.z - 2, lw.x, lw.y + 1, lw.z - 1, AIR);
+            fill(lw.x, lw.y - 1, lw.z - 2, lw.x, lw.y - 1, lw.z - 1, STONE);
+            aim_at((float)lw.x + 0.5f, (float)lw.y + 0.5f, (float)lw.z + 0.5f);
+            idle(20); toast_clear();
+            c = act("light");
+            step(BTN_L); observe(c, 8, 0); act_end(c);
+            CHECK(get(lw.x, lw.y, lw.z) == LIT, "the light is lit");
+            back_to_play();
+            aim_at((float)lw.x + 0.5f, (float)lw.y + 0.5f, (float)lw.z + 0.5f);
+            idle(2);
+            tap(BTN_L); idle(8);                                            /* use the lit light: where to go */
+            CHECK(scr == SC_TRAVEL, "a lit light offers travel (screen %d)", scr);
+            c = act("travel");
+            step(BTN_A); observe(c, 8, 0); act_end(c);
+            for (k = 0; k < 120 && travel_fade(); k++) step(0);
+            back_to_play();
+        }
+
         printf("%-14s %6s %6s %6s %6s\n", "act", "sound", "world", "hud", "words");
         for (int i = 0; i < nacts; i++)
             printf("%-14s %6d %6d %6d %6d\n", acts[i].name, acts[i].sound, acts[i].world, acts[i].hud, acts[i].words);
@@ -350,7 +392,13 @@ int main(int argc, char **argv)
                    nm[t], tw, th, bw, bh, dx, dy, fr, fr == 1 ? "" : "s");
             if (t == 0) continue;                                           /* the player is seen only in photos */
             CHECK(fabsf(dx - 8) <= 1 && fabsf(dy - 8) <= 1, "%s at the world's 8 texels a block (%.1f x %.1f)", nm[t], dx, dy);
-            CHECK(fr >= 3, "%s has a walk (2 frames) and an idle (%d frames)", nm[t], fr);
+            CHECK(fr >= 4, "%s has a walk (2 frames) and an idle, a blink (%d frames)", nm[t], fr);
+            uint8_t lt[3], sh[3];
+            render_creature_tones(t, lt, sh);
+            float lbr = (lt[2] + 1.0f) / (lt[0] + 1.0f), sbr = (sh[2] + 1.0f) / (sh[0] + 1.0f);
+            int lv = (lt[0] * 54 + lt[1] * 183 + lt[2] * 18) / 255, sv = (sh[0] * 54 + sh[1] * 183 + sh[2] * 18) / 255;
+            printf("        its shadow: B/R %.2f (in the light %.2f), value %d (%d)\n", sbr, lbr, sv, lv);
+            CHECK(sbr > lbr && sv < lv, "%s: its shadow cooler (B/R %.2f vs %.2f) and darker (%d vs %d)", nm[t], sbr, lbr, sv, lv);
         }
         /* a gloom at midnight under the open sky, 5 blocks ahead: how much of it can be seen? */
         fill(bx - 4, by, bz - 4, bx + 4, by + 6, bz + 4, AIR);
@@ -437,6 +485,24 @@ int main(int argc, char **argv)
         int cam = scr == SC_CAMERA ? presses : 1 + to_cam + 1;
         printf("camera from play: %d (%s; through the pause menu %d)\n", cam, scr == SC_CAMERA ? "D-pad up" : "the menu", 1 + to_cam + 1);
         CHECK(cam <= 1, "the camera in one press from play (%d)", cam);
+        if (scr == SC_CAMERA) {                                             /* a summer photo, looked at in winter */
+            int took = season_now();
+            idle(10); tap(BTN_A); idle(10);                                /* the shutter */
+            back_to_play();
+            uint32_t keep_day = svc_day;
+            for (int d = 0; d < 366 && season_now() == took; d += 30) svc_day = keep_day + (uint32_t)d;
+            photos_open_newest(); idle(6);                                  /* (the way there is not what is counted here) */
+            int t0, m0, tp, mp, tn, mn;
+            audio_init(); step(0); audio_key(&t0, &m0);                     /* between pieces: the key the game asks for */
+            audio_init(); music_tick(false, photo_season()); audio_key(&tp, &mp);
+            audio_init(); music_tick(false, season_now()); audio_key(&tn, &mn);
+            printf("a photo of season %d on screen in season %d: the music's mode %d (the photo's %d, today's %d)\n",
+                   photo_season(), season_now(), m0, mp, mn);
+            CHECK(photo_season() == took && took != season_now(), "the photo shows another season (%d, now %d)", photo_season(), season_now());
+            CHECK(m0 == mp && mp != mn, "with a photo on screen the music is in its season (mode %d, the photo's %d, today's %d)", m0, mp, mn);
+            svc_day = keep_day;
+            back_to_play();
+        }
         back_to_play();
         int kind, gx, gz;
         if (guide_on(&kind, &gx, &gz)) guide_off();
@@ -466,6 +532,27 @@ int main(int argc, char **argv)
         for (int k = 0; k < 6 && !(in_world && scr == SC_PLAY); k++) press(BTN_A);
         printf("continue from the title: %d\n", presses);
         CHECK(presses <= 1 && in_world, "the last world in one press from the title (%d)", presses);
+
+        memset(P.inv, 0, sizeof P.inv);                                     /* a recipe made before, made again */
+        P.inv[9] = (slot_t){LOG, 8, 0}; P.inv[10] = (slot_t){PLANKS, 16, 0};
+        idle(4);
+        tap(BTN_SELECT); idle(8);
+        int made = 0, tot0[NITEM], tot1[NITEM];
+        for (int r = 0; r < 6 && !made; r++) {
+            tap(BTN_RIGHT); idle(1);
+            memset(tot0, 0, sizeof tot0); for (int i = 0; i < INV_N; i++) tot0[P.inv[i].id] += P.inv[i].n;
+            tap(BTN_A); idle(2);
+            memset(tot1, 0, sizeof tot1); for (int i = 0; i < INV_N; i++) tot1[P.inv[i].id] += P.inv[i].n;
+            for (int id = 1; id < NITEM; id++) if (tot1[id] > tot0[id]) made = id;
+        }
+        back_to_play();
+        presses = 0;
+        memset(tot0, 0, sizeof tot0); for (int i = 0; i < INV_N; i++) tot0[P.inv[i].id] += P.inv[i].n;
+        press(BTN_SELECT); press(BTN_A);
+        memset(tot1, 0, sizeof tot1); for (int i = 0; i < INV_N; i++) tot1[P.inv[i].id] += P.inv[i].n;
+        printf("a recipe made before (item %d), made again: %d presses (the inventory, A)\n", made, presses);
+        CHECK(made && made != PLANKS && tot1[made] > tot0[made] && presses <= 3, "a known recipe in three presses (%d, made %d)", presses, tot1[made] - tot0[made]);
+        back_to_play();
     }
 
     /* ================= motion ================= */
