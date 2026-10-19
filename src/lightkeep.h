@@ -518,7 +518,7 @@ uint32_t fx_sig(void);                     /* bits in the air: the view redraws 
 enum { MOB_GLOOM = 1, MOB_BOAR, MOB_BUNNY, MOB_OWL, NMOB };   /* the owl: only as the giant tree's gift */
 typedef struct {
     uint8_t type, hurt, flee, pet;         /* pet: 1..MAX_PETS = stands for M.pets[pet - 1] */
-    uint8_t wett, shake, pad0, pad1;       /* pets: wet-fur timer (frames), shake-dry timer */
+    uint8_t wett, shake, pad0, pad1;       /* pets: wet-fur timer (frames), shake-dry timer; pad0: a pet soaking, a Gloom on the trail */
     uint8_t fed, love, hat, dying;         /* treats given (taming), hearts timer, hat (not pets: photos), death timer */
     float   x, y, z, vy, mx, mz, kx, kz;   /* position, fall speed, walk and knockback per frame */
     int     hp, cd, think, stuck;
@@ -642,6 +642,7 @@ void sfx(int id);
 void sfx_pitch(int id, int semi);          /* the same sound, semi semitones higher (lower if < 0): unpitched sounds only */
 void sfx_degree(int id, int steps);        /* a pitched sound, steps up the key's scale (runs, the bell's nearness) */
 void sfx_at(int id, float x, float y, float z);   /* from a place: full within 2 blocks, silent from 16 */
+void sfx_at_pitch(int id, int semi, float x, float y, float z);   /* from a place, semi semitones off */
 void sfx_step(int b);                      /* a step on block b */
 void audio_init(void);
 void audio_space(int sp);                  /* the echo's space: 0 open, 1 room, 2 cave */

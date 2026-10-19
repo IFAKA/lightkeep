@@ -724,6 +724,14 @@ void sfx_at(int id, float x, float y, float z)
     play(id, g, 1.0f - g);
 }
 
+/* From a place, semi semitones off (a creature's mood in the same voice). */
+void sfx_at_pitch(int id, int semi, float x, float y, float z)
+{
+    cur.pitch = exp2_fast((float)semi * (1.0f / 12.0f));
+    sfx_at(id, x, y, z);
+    cur.pitch = 1.0f;
+}
+
 /* A block's own sound (dig, break, place) by what it is made of. */
 void sfx_block(int b, int what, uint32_t r)
 {

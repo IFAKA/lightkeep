@@ -475,8 +475,10 @@ void mobs_update(uint32_t frame)
                     player_hurt(S.nights == NIGHTS_GENTLE ? 1 : 3, wx, wz);
                     m->cd = 30;
                 }
-                if (hash4((int)frame, i, 0, 94) % 200 == 0) sfx_at(SFX_GROWL, m->x, m->y + 1.0f, m->z);
-            }
+                /* heard before it is seen: a growl as it takes the trail, then every 2-4 s on it */
+                if (!m->pad0 || hash4((int)frame, i, 0, 94) % 90 == 0) sfx_at(SFX_GROWL, m->x, m->y + 1.0f, m->z);
+                m->pad0 = 1;
+            } else if (d2 > 20.0f * 20.0f) m->pad0 = 0;
             /* sunlight burns, and so does a sun stone's light */
             if (frame % 10 == 0 && ((sky_S >= 6 && sky_at(ffloor(m->x), ffloor(m->y + 1.0f), ffloor(m->z)) == 0) || sun_near(m->x, m->z, 8))) {
                 m->hp--; m->hurt = 4;
@@ -521,6 +523,8 @@ void mobs_update(uint32_t frame)
                 m->mx = walk ? fcos(a) : 0; m->mz = walk ? fsin(a) : 0;
             }
             wx = m->mx; wz = m->mz; sp = m->type == MOB_BUNNY ? 0.03f : 0.035f;
+            if (m->type == MOB_BOAR && !m->dying && hash4((int)frame, i, 2, 96) % 420 == 0)   /* a content grunt now and then, lower than its hurt one */
+                sfx_at_pitch(SFX_OINK, -4, m->x, m->y + 0.5f, m->z);
             if (m->flee) {
                 m->flee--;
                 float inv = isqrt_f(d2 + 0.001f);
