@@ -376,9 +376,11 @@ int main(int argc, char **argv)
     for (int i = 0; i < INV_N; i++) if (P.inv[i].n) after0 += P.inv[i].n;
     int left0 = finds_left();
     CHECK(left0 > 0 && after0 == held0, "two days away: the finds wait to be handed over (%d waiting, %d -> %d)", left0, held0, after0);
-    idle(10 * TARGET_FPS);
+    bool flew = false;
+    for (int f = 0; f < 10 * TARGET_FPS; f++) { idle(1); flew |= fx_sig() != 0; }
     for (int i = 0; i < INV_N; i++) if (P.inv[i].n) after2 += P.inv[i].n;
     CHECK(after2 > held0 && !finds_left(), "the pets ran in and handed them over (%d -> %d)", held0, after2);
+    CHECK(flew, "each find flew from its pet to the player");
     /* again, and an action: the rest at once */
     CHECK(save_world(1), "saved");
     svc_day = 9004;

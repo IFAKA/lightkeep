@@ -986,7 +986,23 @@ static void beams_setup(void)
 
 /* ---------- bits of a broken block: a puff of its own colours, falling ---------- */
 static struct { float x, y, z, vx, vy, vz; uint8_t life; uint16_t c; } fx[NFX];
+static uint8_t fxg[NFX];                                   /* 1: a pet's gift on its way to you (homes in), not a bit of a block */
 static const uint8_t dot_px[1] = {1};
+
+/* A pet hands over an item: its colour in a few bits that hop up and fly to your chest (about 14 frames). */
+void fx_gift(float x, float y, float z, uint16_t c)
+{
+    for (int k = 0; k < NFX; k++) {
+        uint32_t h = hash4((int)(x * 8) + k, (int)(y * 8), (int)(z * 8), 10);
+        float a = (float)(h & 255) * (2 * PI_F / 256);
+        fx[k].x = x + fcos(a) * 0.15f; fx[k].y = y; fx[k].z = z + fsin(a) * 0.15f;
+        fx[k].vx = fcos(a) * 0.03f; fx[k].vz = fsin(a) * 0.03f;
+        fx[k].vy = 0.13f + (float)(h >> 8 & 7) * 0.008f;
+        fx[k].life = 16;
+        fx[k].c = c;
+        fxg[k] = 1;
+    }
+}
 
 void fx_break(int x, int y, int z, int b)
 {
@@ -1000,6 +1016,7 @@ void fx_break(int x, int y, int z, int b)
         fx[k].vy = 0.09f + (float)(h >> 12 & 15) * 0.004f;
         fx[k].life = (uint8_t)(12 + (h >> 16) % 6);
         fx[k].c = TEX(b)[k & 1 ? 1 : 0][2 + k % 4][1 + (k * 3) % 6];
+        fxg[k] = 0;
     }
 }
 
@@ -1008,6 +1025,13 @@ void fx_tick(void)
     for (int k = 0; k < NFX; k++) {
         if (!fx[k].life) continue;
         fx[k].life--;
+        if (fxg[k]) {                                      /* a gift: the hop settles into a flight to your chest */
+            fx[k].x += (P.x - fx[k].x) * 0.16f + fx[k].vx;
+            fx[k].y += (P.y + 1.1f - fx[k].y) * 0.16f + fx[k].vy;
+            fx[k].z += (P.z - fx[k].z) * 0.16f + fx[k].vz;
+            fx[k].vx *= 0.8f; fx[k].vy *= 0.8f; fx[k].vz *= 0.8f;
+            continue;
+        }
         fx[k].vy -= 0.02f;
         float nx = fx[k].x + fx[k].vx, ny = fx[k].y + fx[k].vy, nz = fx[k].z + fx[k].vz;
         if (bflag[get(ffloor(nx), ffloor(ny), ffloor(nz))] & F_SOLID) { fx[k].vx = fx[k].vz = 0; fx[k].vy = 0; continue; }   /* landed */
@@ -1098,7 +1122,7 @@ void cam_setup(void)
     sky_any = sky_on || beam_any;                  /* after both: this frame's flag */
     nvis = 0;
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type) add_sprite(&mobs[i]);
-    if (!eye_over) for (int k = 0; k < NFX; k++) if (fx[k].life) add_dot(fx[k].x, fx[k].y, fx[k].z, 0.11f, fx[k].c);
+    if (!eye_over) for (int k = 0; k < NFX; k++) if (fx[k].life) add_dot(fx[k].x, fx[k].y, fx[k].z, fxg[k] ? 0.15f : 0.11f, fx[k].c);
     if (e.me) {                                    /* the player (type 0 art), facing myaw */
         mob_t me = {0};
         me.x = e.mx; me.y = e.my; me.z = e.mz; me.hat = e.hat;
@@ -1594,7 +1618,7 @@ uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
 
 size_t render_ram(void)
 {
-    return sizeof fx + sizeof beam_c + sizeof beam_top + sizeof tex + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
+    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof tex + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
            sizeof row_bufs + sizeof sky_row;
 }
 

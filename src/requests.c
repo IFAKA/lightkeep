@@ -279,6 +279,7 @@ static struct { uint8_t pet, id, n; } fq[FINDS_N];         /* the finds, in the 
 static loot_t fgot[12];                                    /* what went in, for the toast */
 static uint8_t fn, fi, fng, fby;                           /* queued, handed over, kinds got, pets that gave (bits) */
 static int frt, fgap;                                      /* frames the pet has run; the beat after a hand-over */
+static uint8_t fly;                                        /* frames left of the gift in the air (0: none) */
 
 static void find_give(int k)
 {
@@ -340,6 +341,14 @@ void finds_step(uint16_t pressed)
     if (fi >= fn) return;
     if (pressed & (BTN_A | BTN_B | BTN_X | BTN_Y | BTN_L | BTN_R)) { finds_flush(); return; }
     if (fgap) { fgap--; return; }
+    if (fly) {                                             /* the bits are in the air: it is yours when they get to you */
+        if (--fly) return;
+        sfx(SFX_PICKUP);
+        find_give(fi++);
+        fgap = fi < fn && fq[fi].pet == fq[fi - 1].pet ? TARGET_FPS * 2 / 5 : TARGET_FPS / 2;
+        if (fi >= fn) finds_done();
+        return;
+    }
     int p = fq[fi].pet;
     mob_t *m = NULL;
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type && mobs[i].pet == p + 1 && !mobs[i].dying) m = &mobs[i];
@@ -348,18 +357,21 @@ void finds_step(uint16_t pressed)
         if (dx * dx + dz * dz > 2.6f * 2.6f && ++frt < 6 * TARGET_FPS) { m->flee = 1; return; }   /* on its way, however near it waited (6 s at most) */
         m->love = 60;
         if (fi == 0 || fq[fi - 1].pet != p) sfx(SFX_LOVE);   /* hello, then what it brought */
+        fx_gift(m->x, m->y + 0.6f, m->z, item_color(fq[fi].id));
+        fly = 14;
+    } else {
+        sfx(SFX_PICKUP);
+        find_give(fi++);
+        fgap = fi < fn && fq[fi].pet == p ? TARGET_FPS * 2 / 5 : TARGET_FPS / 2;
+        if (fi >= fn) finds_done();
     }
-    sfx(SFX_PICKUP);
-    find_give(fi++);
     frt = 0;
-    fgap = fi < fn && fq[fi].pet == p ? TARGET_FPS * 2 / 5 : TARGET_FPS / 2;
-    if (fi >= fn) finds_done();
 }
 
-void finds_flush(void) { while (fi < fn) find_give(fi++); if (fn) finds_done(); }
-void finds_forget(void) { fn = fi = fng = fby = 0; }
+void finds_flush(void) { fly = 0; while (fi < fn) find_give(fi++); if (fn) finds_done(); }
+void finds_forget(void) { fn = fi = fng = fby = fly = 0; }
 int  finds_left(void) { return fn - fi; }
-size_t requests_ram(void) { return sizeof fq + sizeof fgot + 4 + sizeof frt + sizeof fgap; }
+size_t requests_ram(void) { return sizeof fq + sizeof fgot + 4 + sizeof frt + sizeof fgap + sizeof fly; }
 bool pet_waits(int p)                                      /* a pet with finds still to come, not its turn yet */
 {
     if (fi >= fn || fq[fi].pet == p) return false;

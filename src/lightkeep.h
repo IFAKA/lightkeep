@@ -489,6 +489,7 @@ extern uint16_t tex[NBLOCK - 1][4][8][8];  /* AIR has none: index it with TEX */
 uint16_t scale565(uint16_t c, int k);
 void render_season(int s);                 /* grass and leaves as in that season (cheap; nothing if unchanged) */
 void fx_break(int x, int y, int z, int b);  /* bits of a broken block fly out */
+void fx_gift(float x, float y, float z, uint16_t c);   /* bits of a gift hop up and fly to the player (c: their colour) */
 void fx_tick(void);                        /* every frame of play */
 uint32_t fx_sig(void);                     /* bits in the air: the view redraws */
 
@@ -572,6 +573,7 @@ int  ui_text_w(const char *s, int sc);
 void ui_arrow(uint16_t *fb, int x, int y, bool up, uint16_t c);
 int  ui_fmt(char *b, int n, const char *f, ...);          /* snprintf for %s %d %u %02u */
 void ui_item(uint16_t *fb, int x, int y, int id);         /* 16x16 icon */
+uint16_t item_color(int id);                              /* the colour of its icon, for bits of it in the air */
 void ui_item_shadow(uint16_t *fb, int x, int y, int id);  /* its dark outline: not found yet */
 void ui_item_dim(uint16_t *fb, int x, int y, int id);     /* at half brightness: can't be made yet */
 int  ui_wrap(uint16_t *fb, int x, int y, int w, const char *s, uint16_t c);   /* lines drawn (fb 0: count) */

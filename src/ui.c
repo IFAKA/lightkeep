@@ -284,6 +284,7 @@ static void item_px(uint16_t *fb, int x, int y, int id, int look, int sc)
 
 #undef LOOK
 void ui_item(uint16_t *fb, int x, int y, int id) { item_px(fb, x, y, id, 0, 2); }
+uint16_t item_color(int id) { int a; uint16_t m, h; item_look(id, &a, &m, &h); return a >= 0 ? m : RGB565(225, 225, 225); }
 void ui_item_shadow(uint16_t *fb, int x, int y, int id) { item_px(fb, x, y, id, 1, 2); }
 void ui_item_dim(uint16_t *fb, int x, int y, int id) { item_px(fb, x, y, id, 2, 2); }
 
