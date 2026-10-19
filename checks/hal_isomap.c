@@ -43,6 +43,7 @@ void hal_present_rect(const uint16_t *fb, rect_t r) { (void)fb; (void)r; }
 void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 
 uint32_t svc_today(void) { return (uint32_t)(time(NULL) / 86400) - 10957u; }
+uint32_t svc_minutes(void) { return (uint32_t)(time(NULL) / 60) - 10957u * 1440u; }
 
 static FILE *load_f, *blob_f[SVC_BLOBS];
 
