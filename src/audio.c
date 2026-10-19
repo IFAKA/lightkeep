@@ -77,7 +77,7 @@ void audio_key(int *tonic, int *mode) { *tonic = key_tonic; *mode = key_mode; }
 #define OCT   5
 
 /* ---------- voices ---------- */
-enum { W_PULSE, W_TRI, W_BAND, W_GRIT };           /* band: smooth noise ring-modulated to a band around f; grit: raw noise at rate f */
+enum { W_PULSE, W_TRI, W_BAND, W_GRIT, W_CRIK };           /* band: smooth noise ring-modulated to a band around f; grit: raw noise at rate f; crik: a sine at f in pulses (nph, ninc) grouped in chirps (r0, r1), dc latching a chirp's gate */
 #define NV   10
 #define NMUS 3                                     /* voices 0-2 are the music's: the melody on 0 and 1 by turns, the bass on 2 */
 #define END_LOG2 (-8.3f)                           /* a voice decays -50 dB over its length, or over 200 ms if shorter */
@@ -123,6 +123,12 @@ static void render(voice_t *v, float *out, float *send, int n)
             v->nph += v->ninc;
             if (v->nph >= 1.0f) { v->nph -= 1.0f; v->r0 = v->r1; v->r1 = noise_val(&v->rng); }
             v->ninc *= v->mul;
+        } else if (v->wave == W_CRIK) {                 /* a field cricket: ~4.7 kHz sine, 4-5 pulses a chirp, 3 chirps a second */
+            float t = ph < 0.5f ? ph : ph - 1.0f, x = v->nph * (1.0f / 0.62f), e = x < 1.0f ? 4.0f * x * (1.0f - x) : 0.0f;
+            s = 8.0f * t * (1.0f - 2.0f * (t < 0.0f ? -t : t)) * e * v->dc;
+            v->nph += v->ninc;
+            if (v->nph >= 1.0f) { v->nph -= 1.0f; v->dc = v->r0 < 0.42f ? 1.0f : 0.0f; }
+            v->r0 += v->r1; if (v->r0 >= 1.0f) v->r0 -= 1.0f;
         } else s = v->r1;
         ph += inc;
         if (ph >= 1.0f) { ph -= 1.0f; if (v->wave == W_GRIT) v->r1 = noise_val(&v->rng); }
@@ -184,6 +190,12 @@ static void vx(int wave, float duty, float f0, float f1, int ms, int vol, int de
 {
     start(grab(), wave, duty, f0, f1, MS(ms), (float)vol, MS(delay_ms), MS(att_ms) > 0 ? MS(att_ms) : 1);
 }
+static void cricket(float f, float pulse_hz, float chirp_hz, float chirp_ph, int vol, int ms, int delay_ms, int att_ms)
+{
+    voice_t *v = grab();
+    start(v, W_CRIK, 0.5f, f, f, MS(ms), (float)vol, MS(delay_ms), MS(att_ms));
+    if (v) { v->nph = 0.0f; v->ninc = pulse_hz / AUDIO_HZ; v->r0 = chirp_ph; v->r1 = chirp_hz / AUDIO_HZ; v->dc = chirp_ph < 0.42f ? 1.0f : 0.0f; }
+}
 #define P50(f0, f1, ms, vol, dl) vx(W_PULSE, 0.5f, f0, f1, ms, vol, dl, 2)
 #define P25(f0, f1, ms, vol, dl) vx(W_PULSE, 0.25f, f0, f1, ms, vol, dl, 2)
 #define P12(f0, f1, ms, vol, dl) vx(W_PULSE, 0.125f, f0, f1, ms, vol, dl, 2)
@@ -223,7 +235,7 @@ static const snd_t SND[NSFX] = {
     [SFX_BREAK_SOFT] = {C_ACT, 0, -6},       [SFX_BREAK_GLASS] = {C_ACT, F_PITCHED, -12},
     [SFX_ORE] = {C_REWARD, F_PITCHED, 5},   [SFX_ORE_GEM] = {C_REWARD, F_PITCHED, -9},
     [SFX_STAR] = {C_REWARD, F_PITCHED | F_DUCK, -5}, [SFX_TRAVEL] = {C_REWARD, F_PITCHED | F_DUCK, -14},
-    [SFX_BIRD] = {C_AMB, 0, -29},             [SFX_CRICKET] = {C_AMB, F_PITCHED, -17},  [SFX_LAP] = {C_AMB, 0, -35},
+    [SFX_BIRD] = {C_AMB, 0, -29},             [SFX_CRICKET] = {C_AMB, 0, -27},  [SFX_LAP] = {C_AMB, 0, -35},
     [SFX_WIND_FAR] = {C_AMB, 0, -35},         [SFX_MOOD] = {C_AMB, F_PITCHED, -44},
     [SFX_BACK] = {C_UI, F_PITCHED, -5},      [SFX_NO] = {C_UI, F_PITCHED, -14},
     [SFX_STEP_STONE] = {C_STEP, 0, -12},      [SFX_STEP_WOOD] = {C_STEP, 0, -16},       [SFX_STEP_CRUNCH] = {C_STEP, 0, -15},
@@ -323,7 +335,9 @@ static void recipe(int id)
         break;
     /* the ambience: soft, now and then */
     case SFX_BIRD:        TRI(2700, 3300, 60, 900, 0); TRI(3300, 2600, 70, 800, 130); TRI(2900, 3400, 50, 700, 300); break;
-    case SFX_CRICKET:     for (int i = 0; i < 3; i++) TRI(nt(0, 4), nt(0, 4), 30, i == 2 ? 380 : 420, i * 70); break;   /* the tonic, four octaves up; soft, it chirps all night */
+    case SFX_CRICKET:                                    /* one field cricket, not tuned to the key: soft chirps swelling in and fading out */
+        cricket(3900, 30, 2.8f, 0.0f, 360, 4000, 0, 2000);
+        break;
     case SFX_LAP:         vx(W_BAND, 0.5f, 620, 380, 340, 1400, 0, 120); vx(W_GRIT, 0.5f, 1600, 900, 200, 250, 60, 60); break;
     case SFX_WIND_FAR:    vx(W_BAND, 0.5f, 450, 760, 900, 1100, 0, 400); vx(W_BAND, 0.5f, 760, 420, 700, 900, 700, 300); break;
     case SFX_MOOD:                                       /* the cave's breath: a low thin tonic sinking a step, air under it */
@@ -811,6 +825,7 @@ void ambience_tick(uint32_t frame)
     if (amb_wait) { amb_wait--; return; }
     uint32_t h = hash4((int)frame, (int)M.day, 7, 911);
     amb_wait = (8 + h % 18) * TARGET_FPS;
+    if (mood.night && open) amb_wait = (3 + h % 5) * TARGET_FPS;   /* a cricket again soon: the night is never quite silent */
     int semi = (int)((h >> 8) % 7) - 3;
     if (!mood.night && open && block_near(LEAVES, px, py, pz, 5, 3)) { amb_n[AMB_BIRD]++; sfx_pitch(SFX_BIRD, semi); }
     else if (mood.night && open) { amb_n[AMB_CRICKET]++; sfx(SFX_CRICKET); }
