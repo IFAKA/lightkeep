@@ -47,7 +47,7 @@ const uint8_t bflag[NBLOCK] = {
     [CROP2] = F_SUB | F_CROSS, [SAPLING] = F_SUB | F_CROSS,
     [BEACON] = F_SOLID | F_LIGHT, [GLASS] = F_SOLID | F_GLASS, [LAMP] = F_SOLID | F_LIGHT,
     [FLOWER_R] = F_SUB | F_CROSS, [FLOWER_Y] = F_SUB | F_CROSS, [FLOWER_B] = F_SUB | F_CROSS,
-    [FLOWER_W] = F_SUB | F_CROSS,
+    [FLOWER_W] = F_SUB | F_CROSS, [BLOOM] = F_SUB | F_CROSS | F_GLOW,
     [BEDROCK] = SO, [COAL_ORE] = SO, [IRON_ORE] = SO, [GEM_ORE] = SO, [TABLE] = SO, [FURNACE] = SO,
     [CHEST] = SO, [CHEST_OPEN] = SO, [MOSSY] = SO, [FARMLAND] = SO, [STONEBRICK] = SO, [BRICKS] = SO,
     [PAINT0] = P4, P4, P4, [GRAVE] = SO, [BED] = SO, [BED_NX] = SO, [BED_Z] = SO, [BED_NZ] = SO,      /* a bed is paged, so plain solid opaque for the cell; half a block high for rays and feet */
@@ -175,7 +175,7 @@ static void add_dungeon(int x, int z, uint8_t *c)
     for (int y = y0; y <= y0 + 4; y++) {
         bool shell = wall || y == y0 || y == y0 + 4;
         if (shell && !(door && (y == y0 + 1 || y == y0 + 2)))
-            c[y] = hash4(x, y, z, 62) % 3 ? cell_of(MOSSY) : COBBLE;
+            c[y] = hash4(x, y, z, 62) % 3 ? cell_of(MOSSY) : cell_of(COBBLE);
         else c[y] = AIR;
     }
     if (dz == 0 && (dx == -2 || (dx == 2 && ((r >> 20) & 1)))) c[y0 + 1] = cell_of(CHEST);
@@ -324,8 +324,11 @@ void edits_rebuild(void)
     for (int i = 0; i < nedits; i++) nwater += wet_edit(edits[i].b);
 }
 
+uint8_t cflag[BM + 1];
+
 void world_reset(uint32_t seed)
 {
+    for (int k = 0; k <= BM; k++) cflag[k] = bflag[cmap[k]];
     wseed = seed;
     nedits = nwater = 0;
     memset(ebucket, 0, sizeof ebucket);

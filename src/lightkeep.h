@@ -103,10 +103,13 @@ enum {
     LIT,                                   /* an old light that was lit: shines, and stands in the sky as a pillar */
     CRYSTAL, SANDSTONE, ICE,               /* what the geodes, desert temples and frost shrines are made of */
     SUNSTONE,                              /* the desert's gift: shines, and no Gloom comes near it */
+    BLOOM,                                 /* a woken land's flower (lands.c): glows; its look is its land's (faces 0..3) */
     NBLOCK
 };
 _Static_assert(NBLOCK <= 64, "blocks are items 0..63");
 static inline bool is_bed(int b) { return b == BED || (b >= BED_NX && b <= BED_NZ); }
+#define BEDPAGE (25 + ((BED - 24) >> 3))       /* the cell code of the beds' page (PAGE0, DIRECT below) */
+_Static_assert((BED - 24) >> 3 == (BED_NZ - 24) >> 3, "the beds share a page");
 #define BM     31
 #define LSH    5
 #define DIRECT 24                          /* first paged id */
@@ -115,13 +118,24 @@ static inline bool is_bed(int b) { return b == BED || (b >= BED_NX && b <= BED_N
 #define NPAINT 12
 _Static_assert(NBLOCK <= DIRECT + (BM + 1 - PAGE0) * 8, "block ids must fit the pages");
 
+/* Every direct code was taken, so BLOOM (see-through: it needs light bits) has COBBLE's
+ * and COBBLE (solid opaque: it needs none) has BLOOM's place in the pages. COBBLE because
+ * a paged block costs the ray march more and cobble is the solid block least seen in the
+ * world as generated (dungeons only; gravel, the first choice, lines every sea floor:
+ * +0.5% a frame). Saves hold ids: the swap is only in RAM. Raw readers of a code
+ * (code_flags, the ray march) map it too. */
+#define XSWAP(id) ((id) == COBBLE ? BLOOM : (id) == BLOOM ? COBBLE : (id))
 static inline int cell_id(int c)
 {
     int k = c & BM;
-    return k < DCODE ? k : k == DCODE ? DOOR : DIRECT + ((k - PAGE0) << 3 | c >> LSH);
+    if (k < DCODE) return k == COBBLE ? BLOOM : k;         /* one compare on each path */
+    if (k == DCODE) return DOOR;
+    int id = DIRECT + ((k - PAGE0) << 3 | c >> LSH);
+    return id == BLOOM ? COBBLE : id;
 }
 static inline uint8_t cell_of(int id)
 {
+    id = XSWAP(id);
     return (uint8_t)(id < DIRECT ? id : id == DOOR ? DCODE : (PAGE0 + ((id - DIRECT) >> 3)) | ((id - DIRECT) & 7) << LSH);
 }
 static inline int cell_light(int c) { return (c & BM) <= DCODE ? c >> LSH : 0; }
@@ -134,7 +148,11 @@ static inline int cell_light(int c) { return (c & BM) <= DCODE ? c >> LSH : 0; }
 #define F_CROSS  32                        /* plants: two see-through pictures crossed in an X */
 #define F_GLOW   64                        /* always drawn fully lit, but lights nothing (crystals, a sleeping light) */
 extern const uint8_t bflag[NBLOCK];
-static inline int code_flags(int c) { int k = c & BM; return bflag[k == DCODE ? DOOR : k]; }   /* of a raw cell */
+extern uint8_t cflag[BM + 1];              /* a raw code's flags (world_reset fills it): paged codes plain solid blocks */
+static const uint8_t cmap[BM + 1] = {      /* a raw code's id where the code alone says it (paged codes: themselves), for cflag */
+    0, 1, 2, 3, BLOOM, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, DOOR, 25, 26, 27, 28, 29, 30, 31};
+_Static_assert(COBBLE == 4 && DCODE == 24, "cmap's swapped and door codes");
+static inline int code_flags(int c) { return cflag[c & BM]; }   /* of a raw cell */
 
 /* ---------- items: blocks are items 0..63, the rest follow ---------- */
 enum {

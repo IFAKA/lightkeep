@@ -457,7 +457,7 @@ static int guess_name(int x, int y, int z)
 {
     for (int v = y + 2; v < WH && v < y + 40; v++) {
         int b = edit_block(get(x, v, z));
-        if (b == AIR || b == WATER || b == TORCH || (b >= CROP0 && b <= SAPLING) || (b >= FLOWER_R && b <= FLOWER_W)) continue;
+        if (b == AIR || b == WATER || b == TORCH || (b >= CROP0 && b <= SAPLING) || (b >= FLOWER_R && b <= FLOWER_W) || b == BLOOM) continue;
         return b == LEAVES || b == LOG ? N_FOREST : built(b) ? N_HOUSE : N_CAVE;
     }
     int water = 0, sand = 0, wood = 0;

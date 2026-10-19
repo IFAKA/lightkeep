@@ -254,6 +254,7 @@ static void item_look(int id, int *a, uint16_t *m, uint16_t *h)
     case FLOWER_Y:      *a = A_FLOWER; *m = RGB565(245, 215, 50); *h = RGB565(70, 150, 50); break;
     case FLOWER_B:      *a = A_FLOWER; *m = RGB565(70, 110, 235); *h = RGB565(70, 150, 50); break;
     case FLOWER_W:      *a = A_FLOWER; *m = RGB565(235, 235, 235); *h = RGB565(70, 150, 50); break;
+    case BLOOM:         *a = A_FLOWER; *m = RGB565(120, 180, 255); *h = RGB565(70, 150, 50); break;
     default:            *a = -1; *m = 0; break;
     }
 }

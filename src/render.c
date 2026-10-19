@@ -54,18 +54,24 @@ static const uint8_t sbox[NBLOCK][4] = {
     [TORCH] = {7, 9, 0, 10}, [CROP0] = {1, 15, 0, 5}, [CROP1] = {1, 15, 0, 9},
     [CROP2] = {1, 15, 0, 13}, [SAPLING] = {2, 14, 0, 16},
     [FLOWER_R] = {3, 13, 0, 13}, [FLOWER_Y] = {3, 13, 0, 13}, [FLOWER_B] = {3, 13, 0, 13}, [FLOWER_W] = {3, 13, 0, 13},
+    [BLOOM] = {2, 14, 0, 15},
     [BED] = {0, 16, 0, 8}, [BED_NX] = {0, 16, 0, 8}, [BED_Z] = {0, 16, 0, 8}, [BED_NZ] = {0, 16, 0, 8},
 };
 
 /* Plant pictures, top row first: '.' see-through, l leaf, s stem, t trunk,
  * w ripe wheat, p petal, c flower centre. */
-static const char *const plant_art[5][8] = {
+static const char *const plant_art[6][8] = {
     {"........", "........", "........", "........", "........", "..l...l.", ".l.l.l..", "..l.l..l"},
     {"........", "........", "........", ".l...l..", "...l...l", ".l.l.l..", "l..l.l.l", ".l.l..l."},
     {"........", ".w...w..", ".w.w.w.w", "w..w.w.w", ".l.l.l.l", "l..l.l.l", ".l.l..l.", ".l.l.l.l"},
     {"..ll....", ".llll.l.", "llllllll", ".llllll.", "..lt.l..", "...t....", "...t....", "...t...."},
     {"........", "..p.p...", ".ppcpp..", "..ppp...", "...s....", "...s.ll.", "..ls....", "...s...."},
+    {"...pp...", "..pccp..", "..pccp.p", "...pp.pc", "...s..p.", "...s.s..", ".l.ss...", "..ls...."},   /* the bloom: taller, two heads */
 };
+/* The bloom's four looks (faces 0..3), petal and centre: the sky (island, tower), the deep (geode,
+ * ruin), the sun (temple, giant tree), the frost (shrine). */
+static const uint8_t bloom_rgb[4][2][3] = {{{225, 235, 255}, {120, 180, 255}}, {{90, 200, 220}, {200, 140, 255}},
+                                           {{255, 170, 60}, {255, 240, 150}}, {{215, 190, 255}, {255, 255, 255}}};
 
 static const uint8_t paint_rgb[NPAINT][3] = {
     {235, 235, 235}, {200, 50, 45}, {235, 130, 40}, {240, 210, 50}, {80, 170, 60}, {70, 190, 210},
@@ -85,7 +91,7 @@ static const uint8_t base_rgb[NBLOCK][3] = {
     [FARMLAND] = {110, 75, 45}, [CROP0] = {80, 160, 50}, [CROP1] = {120, 175, 50},
     [CROP2] = {215, 185, 75}, [SAPLING] = {60, 150, 50}, [STONEBRICK] = {135, 135, 135},
     [BEACON] = {110, 240, 230}, [GLASS] = {205, 230, 240}, [LAMP] = {255, 220, 130},
-    [FLOWER_R] = {70, 150, 50}, [FLOWER_Y] = {70, 150, 50}, [FLOWER_B] = {70, 150, 50}, [FLOWER_W] = {70, 150, 50},
+    [FLOWER_R] = {70, 150, 50}, [FLOWER_Y] = {70, 150, 50}, [FLOWER_B] = {70, 150, 50}, [FLOWER_W] = {70, 150, 50}, [BLOOM] = {70, 150, 50},
     [LIGHT] = {150, 158, 172}, [GOLDLIGHT] = {205, 170, 85}, [LIT] = {215, 240, 255}, [CRYSTAL] = {165, 105, 215},
     [SANDSTONE] = {218, 196, 136}, [ICE] = {160, 205, 240}, [SUNSTONE] = {255, 190, 60},
     [BRICKS] = {165, 80, 60}, [DOOR] = {160, 115, 65}, [GRAVE] = {120, 122, 130}, [BED] = {200, 55, 60}, [BED_NX] = {200, 55, 60}, [BED_Z] = {200, 55, 60}, [BED_NZ] = {200, 55, 60},
@@ -314,7 +320,8 @@ static void tex_init(void)
     for (int b = 1; b < NBLOCK; b++) {                    /* plants: the picture, on face 0 */
         if (!(bflag[b] & F_CROSS)) continue;
         bool fl = b >= FLOWER_R && b <= FLOWER_W;
-        const char *const *art = plant_art[fl ? 4 : b == SAPLING ? 3 : b - CROP0];
+        const char *const *art = plant_art[b == BLOOM ? 5 : fl ? 4 : b == SAPLING ? 3 : b - CROP0];
+        for (int look = 0; look < (b == BLOOM ? 4 : 1); look++)
         for (int v = 0; v < 8; v++)
             for (int u = 0; u < 8; u++) {
                 int ch = art[7 - v][u], n = (int)(thash(u, v, b * 4 + 1) & 31), k = 210 + n;
@@ -323,16 +330,19 @@ static void tex_init(void)
                 if (ch == 's') set_rgb(&r, &g, &bl, 60, 135, 45);
                 if (ch == 't') set_rgb(&r, &g, &bl, 105, 80, 45);
                 if (ch == 'w') set_rgb(&r, &g, &bl, 230, 200, 100);
-                if (ch == 'p') set_rgb(&r, &g, &bl, petal_rgb[b - FLOWER_R][0], petal_rgb[b - FLOWER_R][1],
-                                       petal_rgb[b - FLOWER_R][2]);
-                if (ch == 'c') {
+                if (b == BLOOM && (ch == 'p' || ch == 'c')) {
+                    const uint8_t *pc = bloom_rgb[look][ch == 'c'];
+                    set_rgb(&r, &g, &bl, pc[0], pc[1], pc[2]);
+                } else if (ch == 'p') set_rgb(&r, &g, &bl, petal_rgb[b - FLOWER_R][0], petal_rgb[b - FLOWER_R][1],
+                                              petal_rgb[b - FLOWER_R][2]);
+                else if (ch == 'c') {
                     if (b == FLOWER_Y) set_rgb(&r, &g, &bl, 200, 110, 30);
                     else set_rgb(&r, &g, &bl, 250, 200, 40);
                 }
                 if (ch == 'l' && b != SAPLING && !fl) set_rgb(&r, &g, &bl, base_rgb[b][0], base_rgb[b][1], base_rgb[b][2]);
                 if (ch != '.') cutm[b][v] |= (uint8_t)(1 << u);
                 int R = r * k >> 8, Gc = g * k >> 8, B = bl * k >> 8;
-                TEX(b)[0][v][u] = RGB565(R, Gc, B);
+                TEX(b)[look][v][u] = RGB565(R, Gc, B);
             }
     }
     wseed = keep;
@@ -561,10 +571,10 @@ static inline void march(float ex, float ey, float ez, float dx, float dy, float
         side = r >> 8; t = w.t; iy = w.iy;
         ix = ix0 + sx * ((w.tmx - tmx0) / tdx); iz = iz0 + sz * ((w.tmz - tmz0) / tdz);   /* steps taken on x, z */
         if (b != skip) {
-            if (b == DCODE) b = DOOR;
+            if (b == DCODE) b = DOOR; else if (b == COBBLE) b = BLOOM;   /* the door's and the swapped code's ids (lightkeep.h) */
             int f = bflag[b];                                /* paged codes: plain solid blocks */
             int bed;
-            if (b >= PAGE0 && is_bed(bed = cell_id(c))) {    /* paged, so a full cell to the map: its box is half high */
+            if (b == BEDPAGE && is_bed(bed = cell_id(c))) {  /* paged, so a full cell to the map: its box is half high */
                 if (!sub_hit(bed, ix, iy, iz, ex - (float)ix, ey - (float)iy, ez - (float)iz, dx, dy, dz, &t, &side)) continue;
             } else if ((f & F_CROSS) && see_glass) {
                 if (!cross_hit(b, ex - (float)ix, ey - (float)iy, ez - (float)iz, dx, dy, dz, &t)) continue;

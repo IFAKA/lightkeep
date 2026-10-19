@@ -1040,7 +1040,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         if (M.mode != MODE_CREATIVE) { slot_t *s = held_slot(); if (--s->n == 0) s->id = 0; }
         return;
     }
-    bool plant = place == SAPLING || (place >= FLOWER_R && place <= FLOWER_W);
+    bool plant = place == SAPLING || place == BLOOM || (place >= FLOWER_R && place <= FLOWER_W);
     if ((place == CROP0 || plant || is_bed(place)) && !(bflag[below] & F_SOLID)) return;
     int wall = 0;                                           /* a torch goes on the face aimed at: the floor or that wall */
     if (place == TORCH) {

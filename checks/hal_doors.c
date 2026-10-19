@@ -111,7 +111,7 @@ int main(int argc, char **argv)
     for (int id = 0; id < NBLOCK; id++) {
         uint8_t c = cell_of(id);
         CHECK(cell_id(c) == id, "cell_id(cell_of(%d)) = %d", id, cell_id(c));
-        bool lit = id < DIRECT || id == DOOR;
+        bool lit = (c & BM) <= DCODE;           /* a direct code (COBBLE and BLOOM swap theirs: lightkeep.h) */
         if (lit) {
             CHECK(cell_id(c | 5 << LSH) == id && cell_light(c | 5 << LSH) == 5, "id %d keeps light", id);
             CHECK(code_flags(c) == bflag[id], "id %d raw flags", id);
