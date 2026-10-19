@@ -1,0 +1,487 @@
+/*
+ * hal_whole.c - test host for milestone 8, one game (BLOCKGAME.md "Milestone 8",
+ * "The bands"): the game measured as one whole. Each section prints its numbers
+ * and judges them against its band:
+ *   mood      one light for every reader of "night"; tension and the cave in the picture
+ *   feedback  each act answered by sound and by a picture that moves, not by words alone
+ *   creatures the world's texel size, a walk and an idle, a gloom that reads at night
+ *   water     its colour inside the palette, a surface
+ *   steps     presses for the common tasks, through the real input path
+ *   motion    every screen change moves or fades; none is a cut
+ * Every frame is also checked like the selftest (dirty-rect LCD == full render).
+ *
+ * usage: ./whole [shot dir]   (exit status 1 on a failure; with a dir, PPM screenshots)
+ */
+#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+#include <stdlib.h>
+#include <time.h>
+#include <sys/stat.h>
+#include "hal.h"
+#include "runner.h"
+#include "svc_mem.h"
+#include "../games/mc/mc.h"
+#include "../games/mc/kit.h"
+
+static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H], prevf[SCREEN_W * SCREEN_H];
+static int frames, mismatches, checks, fails, spied;
+static const char *dir;
+
+uint32_t hal_time_us(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint32_t)(ts.tv_sec * 1000000u + ts.tv_nsec / 1000u);
+}
+
+void hal_present_rect(const uint16_t *fb, rect_t r)
+{
+    for (int y = r.y; y < r.y + r.h; y++)
+        memcpy(&lcd[y * SCREEN_W + r.x], &fb[y * SCREEN_W + r.x], (size_t)r.w * 2);
+}
+
+void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
+
+static void spy(int wave, float f0, float f1, int pitched) { (void)wave; (void)f0; (void)f1; (void)pitched; spied++; }
+
+static void shot(const char *name)
+{
+    if (!dir) return;
+    char path[256];
+    snprintf(path, sizeof path, "%s/%s.ppm", dir, name);
+    FILE *f = fopen(path, "wb");
+    if (!f) { perror(path); return; }
+    fprintf(f, "P6\n%d %d\n255\n", SCREEN_W, SCREEN_H);
+    for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
+        uint16_t c = lcd[i];
+        unsigned char rgb[3] = {(unsigned char)(((c >> 11) & 31) * 255 / 31), (unsigned char)(((c >> 5) & 63) * 255 / 63),
+                                (unsigned char)((c & 31) * 255 / 31)};
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+}
+
+#define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static void step(uint16_t held)
+{
+    input_t in = {0};
+    in.held = held;
+    memcpy(prevf, lcd, sizeof lcd);
+    runner_step(in);
+    game_render_full(ref);
+    frames++;
+    if (memcmp(ref, lcd, sizeof lcd) != 0) { mismatches++; memcpy(lcd, ref, sizeof lcd); }
+}
+static void idle(int n) { while (n--) step(0); }
+static void tap(uint16_t b) { step(b); step(0); }
+
+static void stand(float x, float y, float z)
+{
+    P.x = x; P.y = y; P.z = z; P.vx = P.vz = P.vy = 0; P.hop = false; P.fall_top = y; P.flying = false;
+    world_load(P.x, P.z);
+}
+
+/* ---------- colour arithmetic on RGB565 ---------- */
+static int R8(uint16_t c) { return (c >> 11) * 255 / 31; }
+static int G8(uint16_t c) { return ((c >> 5) & 63) * 255 / 63; }
+static int B8(uint16_t c) { return (c & 31) * 255 / 31; }
+static int lum(uint16_t c) { return (R8(c) * 54 + G8(c) * 183 + B8(c) * 18) / 255; }
+static int chroma(int r, int g, int b) { int mx = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b); return mx - mn; }
+
+static void face_mean(int b, int f, int *r, int *g, int *bl)
+{
+    int sr = 0, sg = 0, sb = 0;
+    for (int v = 0; v < 8; v++)
+        for (int u = 0; u < 8; u++) { uint16_t c = TEX(b)[f][v][u]; sr += R8(c); sg += G8(c); sb += B8(c); }
+    *r = sr / 64; *g = sg / 64; *bl = sb / 64;
+}
+
+/* pixels that changed from the frame before, in the world (the view and the hand) or in the HUD (hotbar, hearts) */
+#define HAND_X 264
+static void changed(int *world, int *hud)
+{
+    *world = *hud = 0;
+    for (int y = VY + TOAST_H; y < SCREEN_H; y++)
+        for (int x = 0; x < SCREEN_W; x++) {
+            int i = y * SCREEN_W + x;
+            if (lcd[i] == prevf[i]) continue;
+            if (y < HUD_TOP || x >= HAND_X) (*world)++; else (*hud)++;
+        }
+}
+
+static void fill(int x0, int y0, int z0, int x1, int y1, int z1, int b)
+{
+    for (int x = x0; x <= x1; x++)
+        for (int y = y0; y <= y1; y++)
+            for (int z = z0; z <= z1; z++) set_block(x, y, z, b);
+}
+
+static void aim_at(float x, float y, float z)
+{
+    float dx = x - P.x, dz = z - P.z, dy = y - (P.y + 1.6f + P.bob_y);
+    P.yaw = atan2f(dz, dx);
+    P.pitch = atan2f(dy, sqrtf(dx * dx + dz * dz));
+}
+
+static void back_to_play(void) { for (int k = 0; k < 8 && scr != SC_PLAY; k++) { tap(BTN_B); idle(6); } }
+
+/* ---------- feedback: what answers an act, over the frames after it ---------- */
+typedef struct { const char *name; int sound, world, hud, words; } chan_t;
+static chan_t acts[16];
+static int nacts;
+
+/* frames 1.. of an observation: motion is change that goes on after the act's first frame */
+static void observe(chan_t *c, int n, uint16_t held)
+{
+    for (int i = 0; i < n; i++) {
+        step(held);
+        int w, h;
+        changed(&w, &h);
+        if (i >= 1 && w >= 20) c->world++;
+        if (i >= 1 && h >= 4) c->hud++;
+        char a[48], b[48];
+        if (toast_peek(0, a, b)) c->words = 1;
+    }
+}
+
+static chan_t *act(const char *name) { chan_t *c = &acts[nacts++]; memset(c, 0, sizeof *c); c->name = name; spied = 0; toast_clear(); return c; }
+static void act_end(chan_t *c) { c->sound = spied; }
+
+/* ---------- steps: presses from where a task starts to where it is done ---------- */
+static int presses;
+static void press(uint16_t b) { presses++; tap(b); idle(6); }
+
+/* The fewest presses from the pause menu to the option that opens screen s (lists wrap: down or up). */
+static int pause_path(int s, uint16_t *dirn)
+{
+    for (int k = 0; k < 12; k++)
+        for (int d = 0; d < 2; d++) {
+            uint16_t b = d ? BTN_UP : BTN_DOWN;
+            back_to_play();
+            tap(BTN_START); idle(6);
+            for (int j = 0; j < k; j++) { tap(b); idle(1); }
+            tap(BTN_A); idle(6);
+            if (scr == SC_BYE) {                                /* saved and on the goodbye card, where any key quits: back in */
+                if (s == SC_BYE) { int slot = cur_slot; quit_to_title(); start_world(slot, MODE_SURVIVAL); S.nights = NIGHTS_NONE; idle(10); toast_clear(); if (dirn) *dirn = b; return k; }
+                int slot = cur_slot;
+                quit_to_title(); start_world(slot, MODE_SURVIVAL); S.nights = NIGHTS_NONE; idle(10); toast_clear();
+                continue;
+            }
+            if (scr == s) { back_to_play(); if (dirn) *dirn = b; return k; }
+        }
+    back_to_play();
+    return -1;
+}
+
+/* ---------- motion: the largest one-frame change as a share of a screen change's whole ---------- */
+static uint16_t seq[16][SCREEN_W * SCREEN_H];
+static int cut_share(uint16_t btn, int *moving)
+{
+    memcpy(seq[0], lcd, sizeof lcd);
+    for (int i = 1; i < 16; i++) { step(i == 1 ? btn : 0); memcpy(seq[i], lcd, sizeof lcd); }
+    long long d[16], mx = 0;                                    /* how far (colour distance) from where the change settles */
+    for (int i = 0; i < 16; i++) {
+        d[i] = 0;
+        for (int p = 0; p < SCREEN_W * SCREEN_H; p++) {
+            uint16_t u = seq[i][p], v = seq[15][p];
+            d[i] += abs(R8(u) - R8(v)) + abs(G8(u) - G8(v)) + abs(B8(u) - B8(v));
+        }
+    }
+    if (!d[0]) { *moving = 0; return 0; }
+    *moving = 0;
+    for (int i = 1; i < 16; i++) {
+        long long drop = d[i - 1] - d[i];
+        if (drop > mx) mx = drop;
+        *moving += drop * 20 >= d[0];                           /* frames carrying >= 5% of the way */
+    }
+    return (int)(mx * 100 / d[0]);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc > 1) { dir = argv[1]; mkdir(dir, 0755); }
+    runner_init();
+    audio_spy = spy;
+    idle(3);
+
+    /* ================= mood ================= */
+    printf("--- mood\n");
+    {
+        /* every frame of a day: when do the readers of the light disagree about night? */
+        int n3 = 0, n45 = 0, ndark = 0;
+        uint32_t keep = M.tod;
+        for (uint32_t t = 0; t < MC_DAY_LEN; t++) {
+            M.tod = t; update_sky();
+            n3 += mood.night != (sky_S <= 3);                   /* every reader takes mood.night; the moon is up at light 3 */
+            n45 += sky_S == 4 || sky_S == 5;                    /* birds: day; the sun that burns glooms and brings boars: not yet */
+            ndark += sky_S <= 2;
+        }
+        M.tod = keep; update_sky();
+        printf("seconds a day the readers of night disagree: %.1f (light 3); light 4-5: %.1f; full night %.1f\n",
+               n3 / (double)TARGET_FPS, n45 / (double)TARGET_FPS, ndark / (double)TARGET_FPS);
+        CHECK(n3 == 0, "the readers of night disagree with the moon %.1f s a day", n3 / (double)TARGET_FPS);
+    }
+    chosen_seed = 4242;
+    start_world(1, MODE_SURVIVAL);
+    S.nights = NIGHTS_NONE;
+    toast_clear();
+    int bx = (int)M.sx, bz = (int)M.sz, by = 50;
+    {
+        /* tension at night, in the open: does the picture follow it? (the music does above 6,000) */
+        M.tod = (uint32_t)(night_start() + MC_DAY_LEN / 12);
+        stand((float)bx + 0.5f, (float)by + 4, (float)bz + 0.5f);
+        P.flying = true; P.pitch = 0; P.yaw = 0;
+        idle(4);
+        int t0lo, t0mid, t0hi; uint16_t clo, cmid, chi;
+        render_fog_info(&t0lo, &clo);
+        director_step(3000); idle(40);
+        render_fog_info(&t0mid, &cmid);
+        director_step(10000); idle(40);
+        render_fog_info(&t0hi, &chi);
+        printf("fog start at tension ~0 / ~3,000 / %d: %d / %d / %d\n", director_tension(), t0lo, t0mid, t0hi);
+        CHECK(t0hi < t0lo, "tension high: the fog comes nearer (start %d vs %d)", t0hi, t0lo);
+        CHECK(t0mid == t0lo, "tension under 6,000: the picture as calm (%d vs %d)", t0mid, t0lo);
+        P.flying = false;
+    }
+    {
+        /* a dark tunnel at noon: what colour does its far end fade to? */
+        M.tod = (uint32_t)(night_start() / 2);
+        fill(bx - 8, by - 2, bz - 8, bx + 8, by + 10, bz + 48, STONE);    /* a tunnel in a hill, out of the daylight's reach */
+        fill(bx, by + 1, bz, bx, by + 2, bz + 38, AIR);
+        stand((float)bx + 0.5f, (float)by + 1, (float)bz + 0.5f);
+        P.pitch = 0; P.yaw = PI_F / 2;
+        idle(20);                                                           /* the mood eases in over half a second */
+        int t0; uint16_t c;
+        render_fog_info(&t0, &c);
+        int far = lum(lcd[(VY + MC_VIEW_H / 2 - 6) * SCREEN_W + SCREEN_W / 2]);
+        shot("01-tunnel-noon");
+        printf("a dark tunnel at noon: fog colour luminance %d, the far end %d\n", lum(c), far);
+        CHECK(lum(c) <= 40, "in a cave the fog is the dark, not the day's sky (luminance %d)", lum(c));
+        fill(bx - 8, by - 2, bz - 8, bx + 8, by + 10, bz + 48, AIR);
+    }
+
+    /* ================= feedback ================= */
+    printf("--- feedback (frames of motion after the act's first, of 8; sound: voices started)\n");
+    {
+        M.tod = (uint32_t)(night_start() / 2);
+        fill(bx - 4, by - 1, bz - 4, bx + 4, by - 1, bz + 4, STONE);          /* a stone room, open to the sky */
+        fill(bx - 4, by, bz - 4, bx + 4, by + 6, bz - 4, STONE);
+        fill(bx - 4, by, bz + 4, bx + 4, by + 6, bz + 4, STONE);
+        fill(bx - 4, by, bz - 4, bx - 4, by + 6, bz + 4, STONE);
+        fill(bx + 4, by, bz - 4, bx + 4, by + 6, bz + 4, STONE);
+        fill(bx - 3, by, bz - 3, bx + 3, by + 6, bz + 3, AIR);
+        mobs_clear();
+        stand((float)bx + 0.5f, (float)by, (float)bz + 0.5f);
+        memset(P.inv, 0, sizeof P.inv);
+        P.inv[0] = (slot_t){I_PICK2, 1, 0};
+        P.inv[1] = (slot_t){STONE, 32, 0};
+        P.inv[2] = (slot_t){I_BREAD, 4, 0};
+        P.inv[9] = (slot_t){LOG, 4, 0};
+        P.sel = 0;
+        aim_at((float)bx + 0.5f, (float)by + 1.5f, (float)bz + 4.0f);
+        idle(30); toast_clear(); idle(10);
+        shot("10-room");
+
+        chan_t *c = act("nothing");                                         /* the control: nothing happens */
+        observe(c, 8, 0); act_end(c);
+
+        c = act("dig");
+        observe(c, 8, BTN_R); act_end(c);
+
+        c = act("break+pickup");                                            /* hold until the block goes, then watch */
+        int wx = bx, wy = by + 1, wz = bz + 4, k = 0;
+        while (get(wx, wy, wz) != AIR && k++ < 200) { spied = 0; step(BTN_R); }
+        observe(c, 8, 0); act_end(c);
+
+        P.sel = 1;
+        aim_at((float)bx + 0.5f, (float)by - 0.5f, (float)bz + 2.5f);        /* the floor, two ahead */
+        idle(4);
+        c = act("place");
+        step(BTN_L); observe(c, 8, 0); act_end(c);
+
+        aim_at((float)bx + 0.5f, (float)by + 1.5f, (float)bz + 4.0f);
+        P.sel = 2; P.food = 8; idle(4);
+        c = act("eat");
+        observe(c, 40, BTN_L); act_end(c);
+
+        P.sel = 0; idle(4);
+        c = act("hurt");
+        player_hurt(2, 0, 0); observe(c, 8, 0); act_end(c);
+
+        P.y = (float)by + 2.5f; P.vy = 0; P.fall_top = P.y;               /* a short drop: no damage */
+        c = act("land");
+        for (k = 0; k < 60 && !P.on_ground; k++) step(0);
+        spied = 0;
+        observe(c, 8, 0); act_end(c);
+
+        c = act("goal");
+        goal(G_FURNACE); observe(c, 8, 0); act_end(c);
+
+        tap(BTN_SELECT); idle(8);
+        c = act("craft");                                                   /* the inventory: planks from a log */
+        step(BTN_A); observe(c, 8, 0); act_end(c);
+        back_to_play();
+
+        printf("%-14s %6s %6s %6s %6s\n", "act", "sound", "world", "hud", "words");
+        for (int i = 0; i < nacts; i++)
+            printf("%-14s %6d %6d %6d %6d\n", acts[i].name, acts[i].sound, acts[i].world, acts[i].hud, acts[i].words);
+        CHECK(acts[0].sound == 0 && acts[0].world == 0 && acts[0].hud == 0, "the control is quiet and still");
+        int ok = 0;
+        for (int i = 1; i < nacts; i++) {
+            bool moves = acts[i].world >= 2 || acts[i].hud >= 2;
+            CHECK(acts[i].sound > 0 && moves, "%s: answered by sound (%d) and a picture that moves (world %d, hud %d)",
+                  acts[i].name, acts[i].sound, acts[i].world, acts[i].hud);
+            ok += acts[i].sound > 0 && moves;
+        }
+        printf("acts answered by sound and motion: %d of %d\n", ok, nacts - 1);
+    }
+
+    /* ================= creatures ================= */
+    printf("--- creatures\n");
+    {
+        static const char *nm[NMOB] = {"player", "gloom", "boar", "bunny", "owl"};
+        for (int t = 0; t < NMOB; t++) {
+            int tw, th, fr; float bw, bh;
+            render_creature_info(t, &tw, &th, &bw, &bh, &fr);
+            float dx = tw / bw, dy = th / bh;
+            printf("%-7s %2dx%-2d texels over %.2fx%.2f blocks: %.1f x %.1f texels a block, %d frame%s\n",
+                   nm[t], tw, th, bw, bh, dx, dy, fr, fr == 1 ? "" : "s");
+            if (t == 0) continue;                                           /* the player is seen only in photos */
+            CHECK(fabsf(dx - 8) <= 1 && fabsf(dy - 8) <= 1, "%s at the world's 8 texels a block (%.1f x %.1f)", nm[t], dx, dy);
+            CHECK(fr >= 3, "%s has a walk (2 frames) and an idle (%d frames)", nm[t], fr);
+        }
+        /* a gloom at midnight under the open sky, 5 blocks ahead: how much of it can be seen? */
+        fill(bx - 4, by, bz - 4, bx + 4, by + 6, bz + 4, AIR);
+        M.tod = (uint32_t)(night_start() + (MC_DAY_LEN - night_start()) / 2);
+        stand((float)bx + 0.5f, (float)by, (float)bz + 0.5f);
+        P.pitch = 0; P.yaw = PI_F / 2;
+        mobs_clear();
+        idle(4);
+        static uint16_t without[SCREEN_W * SCREEN_H];
+        step(0);
+        int noise = 0;
+        for (int i = 0; i < SCREEN_W * SCREEN_H; i++) noise += lcd[i] != prevf[i];
+        mobs_clear(); step(0);
+        memcpy(without, lcd, sizeof lcd);
+        mobs[0] = (mob_t){0};
+        mobs[0].type = MOB_GLOOM; mobs[0].hp = 10;
+        mobs[0].x = (float)bx + 0.5f; mobs[0].y = (float)by; mobs[0].z = (float)bz + 5.5f;
+        P.pitch = 0; P.yaw = PI_F / 2;
+        step(0);
+        int seen = 0, diff = 0;
+        for (int i = 0; i < SCREEN_W * SCREEN_H; i++)
+            if (lcd[i] != without[i]) { diff++; seen += lum(lcd[i]) >= 8; }
+        shot("20-gloom-midnight");
+        printf("(a frame to the next without it: %d pixels change)\n", noise);
+        printf("a gloom at midnight, 5 blocks: %d pixels drawn, %d of them seen (luminance >= 8)\n", diff, seen);
+        CHECK(seen >= 40, "a gloom at night reads as a body, not two eyes (%d pixels seen)", seen);
+        mobs_clear();
+    }
+
+    /* ================= water ================= */
+    printf("--- water\n");
+    {
+        int wr, wg, wb, gr, gg, gb;
+        face_mean(WATER, 1, &wr, &wg, &wb);
+        face_mean(GRASS, 1, &gr, &gg, &gb);
+        int lo = 255, hi = 0;
+        static const int mats[] = {GRASS, DIRT, STONE, SAND, PLANKS, LEAVES, LOG};
+        for (size_t i = 0; i < sizeof mats / sizeof mats[0]; i++) {
+            int r, g, b; face_mean(mats[i], mats[i] == LOG ? 0 : 1, &r, &g, &b);
+            int l = (r * 54 + g * 183 + b * 18) / 255;
+            if (l < lo) lo = l; if (l > hi) hi = l;
+        }
+        int wl = (wr * 54 + wg * 183 + wb * 18) / 255;
+        printf("water (%d %d %d): chroma %d (grass %d), value %d (the land's %d-%d)\n", wr, wg, wb, chroma(wr, wg, wb), chroma(gr, gg, gb), wl, lo, hi);
+        CHECK(chroma(wr, wg, wb) <= chroma(gr, gg, gb), "water no more saturated than grass (%d vs %d)", chroma(wr, wg, wb), chroma(gr, gg, gb));
+        CHECK(wl >= lo && wl <= hi, "water's value inside the land's (%d in %d-%d)", wl, lo, hi);
+        /* its surface from above, at noon: a 4 x 4 block pool */
+        M.tod = (uint32_t)(night_start() / 2);
+        fill(bx - 3, by - 2, bz - 3, bx + 3, by - 1, bz + 3, STONE);
+        fill(bx - 2, by - 1, bz - 2, bx + 1, by - 1, bz + 1, WATER);
+        stand((float)bx + 0.5f, (float)by, (float)bz + 3.5f);
+        aim_at((float)bx, (float)by - 1, (float)bz);
+        idle(6);
+        shot("30-pool-noon");
+        int vals[256] = {0}, nv = 0;
+        for (int y = VY + MC_VIEW_H / 2 - 12; y < VY + MC_VIEW_H / 2 + 12; y++)
+            for (int x = SCREEN_W / 2 - 16; x < SCREEN_W / 2 + 16; x++) { int l = lum(lcd[y * SCREEN_W + x]); if (!vals[l]++) nv++; }
+        printf("the pool's surface: %d values in the middle 32 x 24 pixels\n", nv);
+        CHECK(nv >= 3, "the water has a surface, not one flat colour (%d values)", nv);
+    }
+
+    /* ================= steps ================= */
+    printf("--- steps (presses)\n");
+    {
+        back_to_play();
+        int to_cam = pause_path(SC_CAMERA, NULL);
+        presses = 0;
+        press(BTN_UP);
+        int cam = scr == SC_CAMERA ? presses : 1 + to_cam + 1;
+        printf("camera from play: %d (%s; through the pause menu %d)\n", cam, scr == SC_CAMERA ? "D-pad up" : "the menu", 1 + to_cam + 1);
+        CHECK(cam <= 1, "the camera in one press from play (%d)", cam);
+        back_to_play();
+        int kind, gx, gz;
+        if (guide_on(&kind, &gx, &gz)) guide_off();
+        stand((float)bx + 40.5f, (float)by + 4, (float)bz + 0.5f);       /* away from the start */
+        P.flying = true; idle(4);
+        presses = 0;
+        press(BTN_DOWN);
+        bool arrow = guide_on(&kind, &gx, &gz);
+        printf("guided to the next thing from play: %d (%s, kind %d)\n", presses, arrow ? "an arrow" : "no arrow", arrow ? kind : -1);
+        CHECK(presses <= 2 && arrow, "the next thing's guide in two presses (%d)", presses);
+        press(BTN_DOWN);
+        CHECK(!guide_on(&kind, &gx, &gz), "D-pad down again: no arrow");
+        P.flying = false;
+        back_to_play();
+        uint16_t qd;
+        int to_quit = pause_path(SC_BYE, &qd);
+        presses = 0;
+        press(BTN_START);
+        for (int j = 0; j < to_quit; j++) press(qd);
+        press(BTN_A);
+        printf("saved from play: %d presses (START, %d, A); the goodbye card's OK to the title\n", presses, to_quit);
+        CHECK(presses <= 3 && scr == SC_BYE, "saved in three presses (%d)", presses);
+        press(BTN_A);
+        idle(40);
+        printf("after save and quit: %s (screen %d)\n", in_world ? "still in the world" : "out of the world", scr);
+        presses = 0;
+        for (int k = 0; k < 6 && !(in_world && scr == SC_PLAY); k++) press(BTN_A);
+        printf("continue from the title: %d\n", presses);
+        CHECK(presses <= 1 && in_world, "the last world in one press from the title (%d)", presses);
+    }
+
+    /* ================= motion ================= */
+    printf("--- motion (the largest one-frame change, %% of the change; frames moving)\n");
+    {
+        back_to_play();
+        idle(10);
+        struct { const char *name; uint16_t b; } tr[] = {{"open pause", BTN_START}, {"push goals", BTN_A}, {"tab", BTN_R}, {"pop", BTN_B}, {"close", BTN_B}};
+        uint16_t gd;
+        int to_goals = pause_path(SC_GOALS, &gd);
+        idle(10);
+        for (size_t i = 0; i < sizeof tr / sizeof tr[0]; i++) {
+            if (i == 1) for (int j = 0; j < to_goals; j++) { tap(gd); idle(1); }
+            int mv, sh = cut_share(tr[i].b, &mv);
+            printf("%-12s %3d%%  %d frames\n", tr[i].name, sh, mv);
+            CHECK(sh <= 50 && mv >= 3, "%s: moves or fades over 3+ frames (largest frame %d%%, %d frames)", tr[i].name, sh, mv);
+        }
+        uint16_t qd;
+        int to_quit = pause_path(SC_BYE, &qd);
+        tap(BTN_START); idle(6);
+        for (int j = 0; j < to_quit; j++) { tap(qd); idle(1); }
+        tap(BTN_A); idle(6); tap(BTN_A); idle(30);
+        printf("title: %s, screen %d\n", in_world ? "no, in the world" : "yes", scr);
+        tap(BTN_A); idle(8);                                       /* PLAY: the worlds */
+        int mv, sh = cut_share(BTN_A, &mv);                       /* a world: the title to the world */
+        printf("%-12s %3d%%  %d frames\n", "into world", sh, mv);
+        CHECK(sh <= 50 && mv >= 3, "the title to the world: moves or fades over 3+ frames (largest frame %d%%, %d frames)", sh, mv);
+    }
+
+    printf("whole: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches,
+           fails || mismatches ? "FAIL" : "PASS");
+    return fails || mismatches ? 1 : 0;
+}

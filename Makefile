@@ -115,6 +115,11 @@ night: $(CORE) $(MCG) hal/hal_night.c
 craft: $(CORE) $(MCG) hal/hal_craft.c
 	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@ -lm
 
+# One game (milestone 8): one mood for the picture and the sound, each act answered by sound and motion, the creatures
+# at the world's texel size, the water, the presses for common tasks and the motion of every screen change: ./whole [dir].
+whole: $(CORE) $(MCG) hal/hal_whole.c
+	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@ -lm
+
 # The soundtrack (milestone 7): every sound's loudness by category, the key, DC, low end and aliasing, the composer's
 # melodies over 300 pieces, the duck, distance, the cave's echo and the limiter: ./sound [dir] exits 1 on a failure, dir: WAVs.
 sound: $(CORE) $(MCG) hal/hal_sound.c
