@@ -241,8 +241,9 @@ static void tally_report(void)
 
     printf("\nTHE WALK           %u blocks (%.1f a minute in play), deepest %u under, %u s under water\n",
            walked, play ? walked * 60.0 / play : 0.0, deep, wet);
-    printf("FIRST              a screen at %d s, a craft at %d s (medians)\n",
-           med16(TV, nt, offsetof(tally_t, first_menu)), med16(TV, nt, offsetof(tally_t, first_craft)));
+    printf("FIRST              a screen at %d s, a craft at %d s, a light at %d s (medians, 0: never)\n",
+           med16(TV, nt, offsetof(tally_t, first_menu)), med16(TV, nt, offsetof(tally_t, first_craft)),
+           med16(TV, nt, offsetof(tally_t, first_lit)));
 }
 
 int main(int argc, char **argv)

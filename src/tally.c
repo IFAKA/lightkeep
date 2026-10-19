@@ -84,6 +84,7 @@ void tally_mined(int id)  { if (on && idok(id)) add8(&T.mined[id], 1); }
 void tally_placed(int id) { if (on && idok(id)) add8(&T.placed[id], 1); }
 void tally_broke(int id)  { if (on && idok(id)) add8(&T.broke[id], 1); }
 void tally_ev(int e)      { if (on && e >= 0 && e < NTE) add16(&T.ev[e], 1); }
+void tally_lit(void)      { if (on && !T.first_lit) T.first_lit = (uint16_t)(secs + 1); }
 void tally_kill(int type) { if (on && type >= 0 && type < 8) add8(&T.kills[type], 1); }
 void tally_tamed(int type) { if (on && type >= 0 && type < 8) add8(&T.tamed[type], 1); }
 void tally_spent(int id, int n) { if (on && idok(id)) add8(&T.spent[id], n); }

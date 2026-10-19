@@ -1081,7 +1081,8 @@ typedef struct {
     uint16_t wet;                          /* seconds under water */
     uint16_t first_craft;                  /* seconds in when the first thing was crafted, 0 none */
     uint16_t first_menu;                   /* seconds in when a screen first opened, 0 none */
-    uint8_t  spare[1024 - 4 - 4 - 7 * TY_ID - 5 * TY_SCR - 32 - 18 - 2 * NTE - 4 * NHC - 16 - 10];
+    uint16_t first_lit;                    /* seconds in when the first light was lit, 0 none (the diary says 0 lights lit in an hour's play) */
+    uint8_t  spare[1024 - 4 - 4 - 7 * TY_ID - 5 * TY_SCR - 32 - 18 - 2 * NTE - 4 * NHC - 16 - 12];
 } tally_t;
 _Static_assert(sizeof(tally_t) == 1024, "a tally record");
 #define TALLY_N    128                     /* kept (128 KB of flash) */
@@ -1097,6 +1098,7 @@ void tally_got(int id, int n, int left);   /* inv_add: n offered, left did not f
 void tally_spent(int id, int n);           /* used up: into a recipe, eaten */
 void tally_broke(int id);
 void tally_ev(int e);                      /* TE_* */
+void tally_lit(void);                      /* a light was lit (wonder_claim) */
 void tally_hurt(int cause, int hp, bool died);
 void tally_kill(int type);
 void tally_tamed(int type);

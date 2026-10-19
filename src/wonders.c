@@ -527,7 +527,7 @@ int wonder_claim(int x, int y, int z)
     if (!wonder_at(x, z, &w) || w.x != x || w.y != y || w.z != z || wonder_lit(&w)) return -2;
     if (M.mode == MODE_CREATIVE) return -2;
     if (!set_block(x, y, z, LIT)) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return -2; }
-    M.lit++; SES.lit++;
+    M.lit++; SES.lit++; tally_lit();
     if (auto_arrow) { auto_arrow = false; guide_off(); }   /* lit: the arrow the arrival turned on goes with it */
     lands_light(&w);
     M.seen |= (uint8_t)(1 << w.kind);

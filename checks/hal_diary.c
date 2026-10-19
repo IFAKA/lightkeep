@@ -93,6 +93,8 @@ int main(int argc, char **argv)
     CHECK(scr == SC_PLAY, "back in play (%d)", scr);
     P.hurt_t = 0; player_hurt(3, 0, 0, HC_FALL); idle(TARGET_FPS);        /* a fall */
     SES.placed++; idle(TARGET_FPS);                                       /* a block placed (counted like build_at's) */
+    int lit_at = (frames - f0) / TARGET_FPS;
+    tally_lit(); idle(2 * TARGET_FPS); tally_lit();                       /* a light lit (wonder_claim's), then another: the first stands */
     touch_secs(10);                                                       /* still: looking around */
     secs(25);                                                             /* untouched: idle after 20 s */
     tap(BTN_START);
@@ -121,6 +123,8 @@ int main(int argc, char **argv)
     CHECK(mined == r.mined && mined >= 1, "the tally's blocks mined: %d, the diary's %u", mined, r.mined);
     CHECK(t.crafted[PLANKS] == 1 && t.spent[LOG] == 1 && t.got[PLANKS] == 4 && t.ev[TE_CRAFT] == 1 && t.first_craft > 6,
           "a craft: planks %u, log spent %u, got %u, crafts %u, first at %u s", t.crafted[PLANKS], t.spent[LOG], t.got[PLANKS], t.ev[TE_CRAFT], t.first_craft);
+    CHECK(t.first_lit >= lit_at && t.first_lit <= lit_at + 2,
+          "the first light lit at %u s, about %d (the second one did not move it)", t.first_lit, lit_at + 1);
     CHECK(t.scr_open[SC_INV] == 1 && t.scr_open[SC_PAUSE] == 1 && t.scr_press[SC_INV] >= 2 && t.scr_press[SC_PAUSE] >= 2 && t.first_menu > 6,
           "screens: inventory %u (presses %u), pause %u (presses %u), first at %u s", t.scr_open[SC_INV], t.scr_press[SC_INV], t.scr_open[SC_PAUSE], t.scr_press[SC_PAUSE], t.first_menu);
     CHECK(t.scr_secs[SC_PAUSE] >= 3 && t.scr_secs[SC_PLAY] + t.scr_secs[SC_INV] + t.scr_secs[SC_PAUSE] + t.scr_secs[SC_BYE] == r.secs,
