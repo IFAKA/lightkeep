@@ -118,6 +118,38 @@ static void check_struct(const wonder_t *w, bool verbose)
 
 static double dist2(double ax, double az, double bx, double bz) { return sqrt((ax - bx) * (ax - bx) + (az - bz) * (az - bz)); }
 
+/* A stretch of dark driven through the real director (mobs.c), for comparing one kind of dark with
+   another: returns the hits the player takes a minute, and puts the Glooms out on average in *out_mean.
+   find: of 100 spawn tries, those that find a dark spot to stand in -- a night in the open is half (the
+   lit and the sunlit ones fail), a cave by day is nearly all of them. */
+static double dark_stretch(uint32_t *rs, int rate, int hit_s, int kill_s, int find, int minutes, int runs, double *out_mean)
+{
+    #define RNDP() (*rs = *rs * 1103515245u + 12345u, (*rs >> 16) & 0x7FFF)
+    double hits = 0, sum_out = 0;
+    long frames_all = (long)runs * minutes * 60 * 30;
+    for (int n = 0; n < runs; n++) {
+        director_event(2); director_step(0);               /* a death, then its calm runs out: every run starts alike */
+        for (int f = 0; f < 2 * 60 * 30; f++) director_step(0);
+        for (int f = 0; f < 300; f++) director_step(0);
+        director_event(0); director_event(0);              /* tension low-ish going in */
+        int out = 0;
+        for (int f = 0; f < minutes * 60 * 30; f++) {
+            director_step(rate);
+            int cap = director_cap(5);
+            if (f % 40 == 0 && out < cap && (int)(RNDP() % 100) < find) out++;
+            for (int g = 0; g < out; g++) {
+                if (hit_s && RNDP() % (unsigned)(hit_s * 30) == 0) { director_event(1); hits++; }
+                if (RNDP() % (unsigned)(kill_s * 30) == 0) { director_event(0); out--; }
+            }
+            if (out > cap) out = cap;
+            sum_out += out;
+        }
+    }
+    if (out_mean) *out_mean = sum_out / (double)frames_all;
+    return hits / ((double)runs * minutes);
+    #undef RNDP
+}
+
 int main(int argc, char **argv)
 {
     int seeds = argc > 1 && argv[1][0] != '-' ? atoi(argv[1]) : 400;
@@ -288,6 +320,29 @@ int main(int argc, char **argv)
         if (p == 2) { snprintf(b, sizeof b, "%s: waves (to 4 after a lull) a night", who[p]); band(b, peaks / nights, 1, 6); }
         snprintf(b, sizeof b, "%s: longest quiet in a night (s)", who[p]);
         band(b, calm_max / 30, p == 2 ? 0 : 10, p == 2 ? 120 : 200);
+    }
+
+    /* ---------- a dig by day against a night: the same director, a cave's dark instead of a night's ----------
+       director_tick (mobs.c) only stops tension building in daylight *in the open*, so underground at noon
+       paces like midnight, and the walkable caves (9877ceb) took underground air from 3.5% to 10.8%, so far
+       more of the spawn ring's tries find a dark spot to stand in. The playtest's longest visit took 13 hits
+       in 22 minutes with no night at all and 48% of it underground, which is what sent us looking here.
+       The yardstick is the night, not a number picked by hand: a dig should not hit harder than a night does. */
+    printf("a dig by day against a night (model stretches, normal monsters: at most 5)\n");
+    for (int p = 0; p < 2; p++) {                          /* the strong player takes no hits in this model */
+        double night_out = 0, cave_out = 0;
+        uint32_t s1 = 999, s2 = 999;                       /* the same draws for both, so only the dark differs */
+        double night_hits = dark_stretch(&s1, rate[p], hit_s[p], kill_s[p], 50, 6, 200, &night_out);
+        double cave_hits  = dark_stretch(&s2, rate[p], hit_s[p], kill_s[p], 95, 6, 200, &cave_out);
+        char b[64];
+        snprintf(b, sizeof b, "%s: hits a minute, a night in the open", who[p]);
+        band(b, night_hits, 0, 3);
+        snprintf(b, sizeof b, "%s: hits a minute, a cave by day", who[p]);
+        band(b, cave_hits, 0, 3);
+        snprintf(b, sizeof b, "%s: the cave over the night (hits)", who[p]);
+        band(b, night_hits > 0 ? cave_hits / night_hits : 0, 0, 1.2);
+        snprintf(b, sizeof b, "%s: Glooms out in a cave by day", who[p]);
+        band(b, cave_out, 0, 2.6);
     }
 
     /* ---------- falling stars: model nights, the player out under the open sky a third of the dark ----------
