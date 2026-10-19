@@ -318,6 +318,29 @@ int main(int argc, char **argv)
         tap(BTN_A);
     }
 
+    /* ---------- music that fits: the scale of the season by day, minor at night; a welcome in sound ---------- */
+    {
+        const uint8_t *sp = music_scale(SPRING, false), *su = music_scale(SUMMER, false), *au = music_scale(AUTUMN, false),
+                      *wi = music_scale(WINTER, false), *ni = music_scale(SUMMER, true);
+        CHECK(sp[1] == 2 && sp[2] == 4 && sp[4] == 9, "spring: major pentatonic");
+        CHECK(su[2] == 4 && su[4] == 10, "summer: mixolydian");
+        CHECK(au[2] == 3 && au[4] == 9, "autumn: dorian");
+        CHECK(wi[1] == 3 && wi[2] == 5, "winter: minor");
+        CHECK(ni[1] == 3 && ni[4] == 10 && music_scale(SPRING, true) == ni, "night: minor, whatever the season");
+        static int16_t snd[4096];
+        for (int i = 0; i < 8; i++) game_audio(snd, 4096);   /* whatever was ringing, out */
+        int quiet = 0;
+        game_audio(snd, 4096);
+        for (int i = 0; i < 4096; i++) quiet += snd[i] != 0;
+        S.music = 1;
+        music_welcome();
+        int loud = 0;
+        game_audio(snd, 4096);
+        for (int i = 0; i < 4096; i++) loud += snd[i] != 0;
+        CHECK(loud > 1000 && loud > quiet, "the welcome plays (%d samples, before %d)", loud, quiet);
+        for (int i = 0; i < 20; i++) game_audio(snd, 4096);
+    }
+
     printf("night: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches,
            fails || mismatches ? "FAIL" : "PASS");
     return fails || mismatches ? 1 : 0;
