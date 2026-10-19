@@ -10,13 +10,14 @@ make -s album cover
 ffmpeg -loglevel error -y -i "$dir/cover.ppm" "$dir/cover.png"
 rm -f "$dir/cover.ppm"
 n=0
+rm -rf "$dir/wav" "$dir/flac"   # a renamed track would otherwise leave its old file behind
 mkdir -p "$dir/wav" "$dir/flac"
 mv "$dir"/[0-9][0-9]\ *.wav "$dir/wav/"
 for f in "$dir"/wav/*.wav; do
     n=$((n + 1))
     name=$(basename "$f" .wav)
     flac -s -f --best --picture="$dir/cover.png" -T "TITLE=${name#?? }" -T "TRACKNUMBER=$n" -T "TRACKTOTAL=12" \
-        -T "ALBUM=BLOCK GAME: The World (Original Soundtrack)" -T "ARTIST=BLOCK GAME" -T "ALBUMARTIST=BLOCK GAME" \
+        -T "ALBUM=Until Tomorrow (Original Soundtrack)" -T "ARTIST=BLOCK GAME" -T "ALBUMARTIST=BLOCK GAME" \
         -T "GENRE=Soundtrack" -T "DATE=2026" -o "$dir/flac/$name.flac" "$f"
 done
 echo "album.sh: $n tracks in $dir (wav/, flac/, cover.png, tracklist.md)"

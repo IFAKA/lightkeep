@@ -310,18 +310,18 @@ typedef struct {
 } track_t;
 
 static track_t TR[] = {
-    {"Title", K_THEME, false, SPRING, false, SPRING, 0, -18, -9, 101, "the theme, as the title plays it, and its answer", {0}, {0}},
-    {"Spring", K_SONG, false, SPRING, false, SPRING, 0, -18, -9, 202, "C major pentatonic, the year's first light", {0}, {0}},
-    {"Summer", K_SONG, false, SUMMER, false, SUMMER, 0, -18, -10, 303, "mixolydian: the flat seventh, warm and open", {0}, {0}},
-    {"Dusk", K_TURN, false, SUMMER, true, SUMMER, 70, -18, -8, 404, "day turns to night at B; the same tune comes back in A minor", {0}, {0}},
-    {"Night", K_SONG, true, SPRING, true, SPRING, 0, -19, -7, 505, "A minor pentatonic, C major's own notes in the dark", {0}, {0}},
-    {"The Long Night", K_TENSE, true, SPRING, true, SPRING, 0, -20, -6, 606, "the tense night: slower, lower, held over a pedal", {0}, {0}},
-    {"Deep Caves", K_CAVE, true, SPRING, true, SPRING, 56, -21, -4, 707, "no voice, only the bell, far away, over a drone", {0}, {0}},
-    {"Dawn", K_TURN, true, SPRING, false, SPRING, 66, -18, -8, 808, "night turns to day at B: the tune of the dark, now in C", {0}, {0}},
-    {"Autumn", K_SONG, false, AUTUMN, false, AUTUMN, 0, -18, -9, 909, "dorian: a minor third, a bright sixth", {0}, {0}},
-    {"Winter", K_SONG, false, WINTER, false, WINTER, 0, -19, -7, 1010, "C minor pentatonic, the slowest season", {0}, {0}},
-    {"Falling Star", K_SONG, true, SPRING, true, SPRING, 0, -19, -7, 1111, "a night piece for the star that falls", {0}, {0}},
-    {"Home", K_THEME, false, SPRING, false, SPRING, 66, -19, -8, 1212, "the theme again, slower, to close", {0}, {0}},
+    {"Welcome Back", K_THEME, false, SPRING, false, SPRING, 0, -18, -9, 101, "the theme, as the title plays it, and its answer", {0}, {0}},
+    {"Blossom", K_SONG, false, SPRING, false, SPRING, 0, -18, -9, 202, "C major pentatonic, the year's first light", {0}, {0}},
+    {"Long Days", K_SONG, false, SUMMER, false, SUMMER, 0, -18, -10, 303, "mixolydian: the flat seventh, warm and open", {0}, {0}},
+    {"Come Back Here at Night", K_TURN, false, SUMMER, true, SUMMER, 70, -18, -8, 404, "day turns to night at B; the same tune comes back in A minor", {0}, {0}},
+    {"Tonight's Moon", K_SONG, true, SPRING, true, SPRING, 0, -19, -7, 505, "A minor pentatonic, C major's own notes in the dark", {0}, {0}},
+    {"The Glooms Are Out", K_TENSE, true, SPRING, true, SPRING, 0, -20, -6, 606, "the tense night: slower, lower, held over a pedal", {0}, {0}},
+    {"The Gem Bell", K_CAVE, true, SPRING, true, SPRING, 56, -21, -4, 707, "no voice, only the bell, far away, over a drone", {0}, {0}},
+    {"The Lights Wake", K_TURN, true, SPRING, false, SPRING, 66, -18, -8, 808, "night turns to day at B: the tune of the dark, now in C", {0}, {0}},
+    {"This View in Another Season", K_SONG, false, AUTUMN, false, AUTUMN, 0, -18, -9, 909, "dorian: a minor third, a bright sixth", {0}, {0}},
+    {"Frost Shrine", K_SONG, false, WINTER, false, WINTER, 0, -19, -7, 1010, "C minor pentatonic, the slowest season", {0}, {0}},
+    {"Sixty Blocks North-East", K_SONG, true, SPRING, true, SPRING, 0, -19, -7, 1111, "a night piece for the star that falls", {0}, {0}},
+    {"Next Time", K_THEME, false, SPRING, false, SPRING, 66, -19, -8, 1212, "the theme again, slower, to close", {0}, {0}},
 };
 #define NTR ((int)(sizeof TR / sizeof *TR))
 
@@ -633,8 +633,8 @@ int main(int argc, char **argv)
     char path[600];
     snprintf(path, sizeof path, "%s/tracklist.md", dir);
     FILE *md = fopen(path, "w");
-    if (md) fprintf(md, "# BLOCK GAME: The World (original soundtrack)\n\n| # | Title | Length | Key | Tempo | Seeds (A, B) | LUFS | True peak | |\n|---|---|---|---|---|---|---|---|---|\n");
-    printf("%-2s %-15s %6s %5s %6s %6s %6s %6s %6s %6s %6s %5s\n", "#", "track", "len", "bpm", "LUFS", "TP", "rev", "lead", "bass", "pad", "bell", "off");
+    if (md) fprintf(md, "# Until Tomorrow (BLOCK GAME original soundtrack)\n\n| # | Title | Length | Key | Tempo | Seeds (A, B) | LUFS | True peak | |\n|---|---|---|---|---|---|---|---|---|\n");
+    printf("%-2s %-28s %6s %5s %6s %6s %6s %6s %6s %6s %6s %5s\n", "#", "track", "len", "bpm", "LUFS", "TP", "rev", "lead", "bass", "pad", "bell", "off");
     double total = 0;
     uint64_t first_hash = 0;
     for (int t = 0; t < NTR; t++) {
@@ -644,7 +644,7 @@ int main(int argc, char **argv)
         double secs = (double)r.frames / SR;
         total += secs;
         mkey_t ka = mkey(tr->night, tr->kind == K_TENSE, tr->season, tr->bpm), kb = mkey(tr->night2, tr->kind == K_TENSE, tr->season2, tr->bpm);
-        printf("%-2d %-15s %3d:%02d %5.0f %6.1f %6.1f %6.1f %6.1f %6.1f %6.1f %6.1f %5d\n", t + 1, tr->title, (int)secs / 60, (int)secs % 60,
+        printf("%-2d %-28s %3d:%02d %5.0f %6.1f %6.1f %6.1f %6.1f %6.1f %6.1f %6.1f %5d\n", t + 1, tr->title, (int)secs / 60, (int)secs % 60,
                ka.bpm, r.lufs, r.tp, r.dr, r.lead_db, r.bass_db, r.pad_db, r.bell_db, off_key);
         CHECK(off_key == 0, "%s: %d notes off the key", tr->title, off_key);
         CHECK(fabs(r.lufs - tr->lufs) <= 0.5, "%s: %.1f LUFS, target %.0f", tr->title, r.lufs, tr->lufs);

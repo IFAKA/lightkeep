@@ -130,9 +130,9 @@ sound: $(CORE) $(MCG) hal/hal_sound.c
 album: $(CORE) $(MCG) hal/hal_album.c
 	$(CC) $(CFLAGS) $(MCD) $(MC) $(INC) $^ -o $@ -lm
 
-# The album's cover from the game's own art (ALBUM.md): ./cover out.ppm
+# The album's cover, a scene staged in a world and drawn by the game's own renderer (ALBUM.md): ./cover out.ppm
 cover: $(CORE) $(MCG) hal/hal_cover.c
-	$(CC) $(CFLAGS) $(MCD) $(MC) $(INC) $^ -o $@ -lm
+	$(CC) $(CFLAGS) -DMC_EDIT_CAP=65000 -DWIN=176 -DMC_MAX_DIST=64 $(MCD) $(MC) $(INC) $^ -o $@ -lm
 
 # The backtest of the wonders: hundreds of seeds through the world generation, against target bands: ./balance [seeds] [-v]
 balance: $(CORE) $(MCG) hal/hal_balance.c
