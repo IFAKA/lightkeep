@@ -1507,6 +1507,7 @@ static void sky_rows(void)
         int t = sl <= 0 ? 0 : sl >= 0.7f ? 32 : (int)(sl * (32.0f / 0.7f));
         t = t * (64 - t) >> 5;                                  /* ease out: most of the change is low, where it is seen */
         sky_row[j] = blend565(horizon, zenith, t);
+        if (mood.cave) sky_row[j] = blend565(sky_row[j], cam.fogc, mood.cave * 2 * (32 - t) / 32);   /* in a cave, a ray that runs out of distance is dark, not sky: only high rows keep the sky */
     }
 }
 
