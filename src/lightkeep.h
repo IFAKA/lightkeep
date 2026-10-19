@@ -555,7 +555,7 @@ bool mobs_clear_door(float x0, float y0, float z0, float x1, float y1, float z1,
 int  pet_adopt(int type, float x, float y, float z);   /* a new pet (the owl): its number, -1 no room */
 /* The bond: grows with time together, a treat it loves, a photo it asked for, a find handed over;
    it never falls. Each stage shows in what the pet does, said once when it comes; no number is shown. */
-enum { BOND_CLOSE = 24, BOND_TRICK = 64, BOND_GLOW = 112, BOND_REST = 160 };
+enum { BOND_CLOSE = 5, BOND_TRICK = 15, BOND_GLOW = 30, BOND_REST = 60 };   /* minutes together, more or less */
 enum { PA_TRICK, PA_REST, PA_DIG, PA_HEAR };      /* what a pet did on its own (TK_PET) */
 void pet_bond(int p, int n);                      /* pet p grows closer by n */
 void pets_saw_place(int id);                      /* a block was placed: pets near learn a favourite */

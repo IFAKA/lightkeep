@@ -243,10 +243,10 @@ static void use_up_held(void)
 }
 
 /* ---------- the bond ----------
- * Grows with time together (a point a minute following near you), a treat it loves (6), a photo it
- * asked for (12), each find it hands over (3); it never falls, and nothing is lost for being away.
- * No number is shown: each stage is something the pet now does, said once when it comes. Twenty
- * minutes together bring the first, the last a few hours over many visits. The owl rides your shoulder, so it only
+ * Grows with time together (a point a minute following near you), a treat it loves (2), a photo it
+ * asked for (4), each find it hands over (1); it never falls, and nothing is lost for being away.
+ * No number is shown: each stage is something the pet now does, said once when it comes. Five
+ * minutes together bring the first, the last an hour. The owl rides your shoulder, so it only
  * gets the glow. */
 
 static const uint8_t bond_at[4] = {BOND_CLOSE, BOND_TRICK, BOND_GLOW, BOND_REST};
@@ -271,7 +271,8 @@ void pet_bond(int p, int n)
         ui_fmt(a, sizeof a, said[s][0], nm);
         toast(a, said[s][1]);
         sfx(SFX_LOVE);
-        for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].pet == p + 1) mobs[i].love = 60;
+        for (int i = 0; i < MAX_MOBS; i++)                     /* a stage is a moment: hearts, a hop, a boop */
+            if (mobs[i].pet == p + 1) { mobs[i].love = 60; if (mobs[i].vy == 0) mobs[i].vy = 0.2f; sfx_at(SFX_BOOP, mobs[i].x, mobs[i].y + 0.5f, mobs[i].z); }
     }
 }
 
@@ -302,7 +303,7 @@ void mob_use(int i, int held)
         char nm[9];
         pet_name(pt, nm);
         m->love = 40;
-        if (likes(m->type, held)) { use_up_held(); sfx(SFX_LOVE); toast_now(nm, "LOVES IT!"); pet_bond(m->pet - 1, 6); return; }
+        if (likes(m->type, held)) { use_up_held(); sfx(SFX_LOVE); toast_now(nm, "LOVES IT!"); pet_bond(m->pet - 1, 2); return; }
         pt->sit = !pt->sit;
         sfx(SFX_OK);
         toast_now(nm, pt->sit ? "WILL WAIT HERE" : "FOLLOWS YOU");

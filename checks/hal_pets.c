@@ -103,7 +103,15 @@ int main(void)
     M.last_today = svc_today() - 2;
     requests_away(2);
     finds_flush();
-    CHECK(M.pets[p].bond == b0 + 6, "two finds handed over: +6 (%d -> %d)", b0, M.pets[p].bond);
+    CHECK(M.pets[p].bond == b0 + 2, "two finds handed over: +2 (%d -> %d)", b0, M.pets[p].bond);
+    {
+        char a[40], b[40], nm[9], want[40];
+        bool told = false;
+        pet_name(&M.pets[p], nm);
+        snprintf(want, sizeof want, ", %s:", nm);
+        for (int k = 0; k < 6; k++) if (toast_peek(k, a, b) && b[0] == '+' && strstr(a, want) && strlen(a) > strlen(want)) told = true;
+        CHECK(told, "where it found them: \"<WHERE>, %s:\"", nm);
+    }
 
     /* ---------- the first stage: said once, and it follows closer ---------- */
     toast_clear();

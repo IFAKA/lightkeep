@@ -265,7 +265,7 @@ void requests_photo(void)
         sfx(SFX_LOVE);
         r->on = 0;
         M.req_done++; SES.asked++; trail(TK_ASK, 0);
-        pet_bond(r->pet, 12);
+        pet_bond(r->pet, 4);
         break;                                             /* one at a time: each its own moment */
     }
 }
@@ -289,11 +289,24 @@ static void find_give(int k)
     int id = fq[k].id, n = fq[k].n, left = inv_add(id, n);
     if (left == n) return;                                 /* no room: as before, that one is not had */
     fby |= (uint8_t)(1 << fq[k].pet);
-    pet_bond(fq[k].pet, 3);
+    pet_bond(fq[k].pet, 1);
     int j = 0;
     while (j < fng && fgot[j].id != id) j++;
     if (j == fng) { if (fng == 12) return; fgot[j].id = (uint8_t)id; fgot[j].n = 0; fng++; }
     fgot[j].n = (uint8_t)(fgot[j].n + n - left);
+}
+
+/* Where a pet's walk found it: the toast tells a little of its day ("UNDER A TREE, BRAMBLE:"). */
+static const char *find_where(int id)
+{
+    switch (id) {
+    case I_APPLE: return "UNDER A TREE";
+    case SAPLING: return "BY THE WOODS";
+    case I_SEEDS: return "IN TALL GRASS";
+    case I_COAL: case I_IRON: return "IN A ROCKY HOLE";
+    case I_GEM:   return "ON A HIGH LEDGE";
+    default:      return id >= FLOWER_R && id <= FLOWER_W ? "IN A MEADOW" : "ON ITS WALK";
+    }
 }
 
 static void finds_done(void)
@@ -306,7 +319,7 @@ static void finds_done(void)
     int len = 0;
     b[0] = 0;
     for (int k = 0; k < fng && len < 30; k++) len += ui_fmt(b + len, (int)sizeof b - len, "%s+%d %s", len ? " " : "", fgot[k].n, items[fgot[k].id].name);
-    if (finders == 1) { pet_name(&M.pets[first], nm); ui_fmt(a, sizeof a, "%s FOUND YOU:", nm); }
+    if (finders == 1) { pet_name(&M.pets[first], nm); ui_fmt(a, sizeof a, "%s, %s:", find_where(fgot[0].id), nm); }
     else ui_fmt(a, sizeof a, "YOUR PETS FOUND YOU:");
     toast(a, b);
     fng = fby = 0;
