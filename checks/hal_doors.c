@@ -214,6 +214,23 @@ int main(int argc, char **argv)
     step(BTN_L, 0, 0); step(0, 0, 0);
     CHECK(both(Dx, fy, Dz, 5), "closed once the doorway is clear (state %d)", door_state(Dx, fy, Dz));
 
+    /* ---------- closing onto a pet: it steps out, to the player's side, and the door closes ---------- */
+    step(BTN_L, 0, 0); step(0, 0, 0);
+    CHECK(both(Dx, fy, Dz, 5 | DOOR_OPEN), "open again");
+    mobs[0] = (mob_t){.type = MOB_BUNNY, .hp = 10, .pet = 1};
+    mobs[0].x = (float)Dx + 0.1f; mobs[0].y = (float)fy; mobs[0].z = (float)Dz + 0.5f;
+    float b5[4];
+    door_box(5, b5);
+    CHECK(mobs_in_box((float)Dx + b5[0], (float)fy, (float)Dz + b5[2], (float)Dx + b5[1], (float)fy + 2, (float)Dz + b5[3]),
+          "the pet stands where the closed door goes");
+    step(BTN_L, 0, 0); step(0, 0, 0);
+    CHECK(both(Dx, fy, Dz, 5), "closed onto the pet anyway (state %d)", door_state(Dx, fy, Dz));
+    CHECK(!mobs_in_box((float)Dx + b5[0], (float)fy, (float)Dz + b5[2], (float)Dx + b5[1], (float)fy + 2, (float)Dz + b5[3]),
+          "the pet is out of the door");
+    float mid = (float)Dx + (b5[0] + b5[1]) * 0.5f;          /* state 5's slab is thin across x */
+    CHECK((mobs[0].x < mid) == (P.x < mid), "the pet is on the player's side (pet x %.2f, player x %.2f, door %.2f)", mobs[0].x, P.x, mid);
+    mobs_clear();
+
     /* ---------- breaking the upper half: both go, one door comes back ---------- */
     aim_at((float)Dx + 0.05f, (float)fy + 1.5f, (float)Dz + 0.5f);
     for (int i = 0; i < 400 && get(Dx, fy + 1, Dz) == DOOR; i++) step(BTN_R, 0, 0);

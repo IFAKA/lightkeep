@@ -871,14 +871,16 @@ static void scoop(void)
 /* ---------- doors ---------- */
 
 /* Would the door at x, y (lower half), z in state s be in the player or a mob (who would be stuck in it)?
-   Returns 1 the player, 2 a mob, 0 neither. */
+   Returns 1 the player, 2 a mob, 0 neither. A pet in it is moved out of it first (a chase is no time
+   for a pet to hold the door). */
 static int door_in_way(int x, int y, int z, int s)
 {
     float b[4];
     door_box(s, b);
     float x0 = (float)x + b[0], x1 = (float)x + b[1], z0 = (float)z + b[2], z1 = (float)z + b[3];
     if (P.x - PR < x1 && P.x + PR > x0 && P.z - PR < z1 && P.z + PR > z0 && P.y < (float)(y + 2) && P.y + PH > (float)y) return 1;
-    return mobs_in_box(x0, (float)y, z0, x1, (float)(y + 2), z1) ? 2 : 0;
+    if (!mobs_in_box(x0, (float)y, z0, x1, (float)(y + 2), z1)) return 0;
+    return mobs_clear_door(x0, (float)y, z0, x1, (float)(y + 2), z1, P.x, P.z) ? 0 : 2;   /* a pet steps out of the way */
 }
 
 static void door_use(int x, int y, int z)

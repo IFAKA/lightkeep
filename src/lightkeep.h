@@ -536,6 +536,7 @@ void pets_place_near_player(void);
 bool pet_place_ahead(int p, int k);        /* pet p waits 6-8 blocks in front of you, the k-th at its own angle */
 void pets_show(void);                      /* a mob for each pet near the player (the title: nothing moves) */
 bool mobs_in_box(float x0, float y0, float z0, float x1, float y1, float z1);   /* a live mob's body overlaps it */
+bool mobs_clear_door(float x0, float y0, float z0, float x1, float y1, float z1, float px, float pz);   /* pets step out of a closing door */
 int  pet_adopt(int type, float x, float y, float z);   /* a new pet (the owl): its number, -1 no room */
 bool sun_near(float x, float z, int r);           /* a sun stone within r blocks (sideways) */
 void director_event(int what);                    /* the night's pacing: 0 a Gloom defeated, 1 hurt, 2 died */

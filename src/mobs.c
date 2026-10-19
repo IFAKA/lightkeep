@@ -70,6 +70,28 @@ bool mobs_in_box(float x0, float y0, float z0, float x1, float y1, float z1)
     return false;
 }
 
+/* A door closing on pets: each pet in its slab (x0..x1, z0..z1) steps out across it, to the
+   player's side (px, pz) when there is room, else the other. False when anything else is in it
+   or a pet has nowhere to go: then the door stays as it is. */
+bool mobs_clear_door(float x0, float y0, float z0, float x1, float y1, float z1, float px, float pz)
+{
+    bool ax = x1 - x0 < z1 - z0;                           /* the slab is thin across x */
+    for (int i = 0; i < MAX_MOBS; i++) {
+        mob_t *m = &mobs[i];
+        if (!m->type || m->dying) continue;
+        float r = mob_w(m);
+        if (!(m->x - r < x1 && m->x + r > x0 && m->z - r < z1 && m->z + r > z0 && m->y < y1 && m->y + mob_h(m) > y0)) continue;
+        if (!m->pet) return false;
+        float lo = (ax ? x0 : z0) - r - 0.02f, hi = (ax ? x1 : z1) + r + 0.02f;
+        float first = (ax ? px : pz) < (ax ? x0 + x1 : z0 + z1) * 0.5f ? lo : hi, other = first == lo ? hi : lo;
+        float c = !mob_blocked(m, ax ? first : m->x, m->y, ax ? m->z : first) ? first
+                : !mob_blocked(m, ax ? other : m->x, m->y, ax ? m->z : other) ? other : -1e9f;
+        if (c == -1e9f) return false;
+        if (ax) m->x = c; else m->z = c;
+    }
+    return true;
+}
+
 static void mob_walk(mob_t *m, float dx, float dz, bool ground, bool wet)
 {
     if (dx == 0 && dz == 0) return;
