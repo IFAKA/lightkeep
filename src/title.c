@@ -184,11 +184,12 @@ static bool clear_at(const shot_t *s, float a, float el, float d)
     return e && built(e->b);
 }
 
-/* 17 points along the shot (a slope or a flower between 5 got the camera into them) */
+/* 49 points along the shot (a slope or a flower between 5 got the camera into them; a hill holed by
+   caves between 17) */
 static bool path_clear(const shot_t *s, float a, float arc, float el, float d)
 {
-    for (int i = 0; i <= 16; i++)
-        if (!clear_at(s, a + arc * (float)i / 16, el, d * (1.0f - PUSH * (float)i / 16))) return false;
+    for (int i = 0; i <= 48; i++)
+        if (!clear_at(s, a + arc * (float)i / 48, el, d * (1.0f - PUSH * (float)i / 48))) return false;
     return true;
 }
 

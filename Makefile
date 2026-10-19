@@ -136,6 +136,10 @@ album: $(CORE) $(LKG) hal/hal_album.c
 cover: $(CORE) $(LKG) hal/hal_cover.c
 	$(CC) $(CFLAGS) -DLK_EDIT_CAP=65000 -DWIN=176 -DLK_MAX_DIST=64 $(LKD) $(LK) $(INC) $^ -o $@ -lm
 
+# The caves as a player meets them (air, passage width, rooms, systems, open to the sky): ./caves [seeds]
+caves: $(CORE) $(LKG) hal/hal_caves.c
+	$(CC) $(CFLAGS) $(LKD) $(LK) $(INC) $^ -o $@ -lm
+
 # The backtest of the wonders: hundreds of seeds through the world generation, against target bands: ./balance [seeds] [-v]
 balance: $(CORE) $(LKG) hal/hal_balance.c
 	$(CC) $(CFLAGS) $(LKD) $(LK) $(INC) $^ -o $@ -lm
@@ -215,7 +219,7 @@ test-fp: headless-fp
 	./headless-fp 3000 2 > /dev/null && echo "seed 2 ok"
 	./headless-fp 3000 3 > /dev/null && echo "seed 3 ok"
 
-test-lk: headless-lk headless-lk-night shots doors grave title places names balance wonders diary report alloc night craft sound whole
+test-lk: headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary report alloc night craft sound whole
 	games/lightkeep/lint-ui.sh
 	./balance | tail -1
 	./headless-lk 3000 1
@@ -224,6 +228,7 @@ test-lk: headless-lk headless-lk-night shots doors grave title places names bala
 	./headless-lk-night 6000 4 | head -1
 	./headless-lk-night 6000 5 | head -1
 	./shots /tmp/lk-shots | tail -1
+	./caves | tail -2
 	./doors
 	./grave
 	./title

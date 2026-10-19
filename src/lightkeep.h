@@ -443,6 +443,7 @@ float fsin(float x);
 float fcos(float x);
 int  height_at(int x, int z);
 void world_reset(uint32_t seed);           /* new seed, no edits */
+void gen_column(int x, int z, uint8_t *c);   /* a column as generated (cell codes: cell_id them), WH of them */
 void world_spawn(float *x, float *y, float *z);
 void world_load(float px, float pz);       /* fill the RAM window around a point */
 void world_regen(int x0, int z0, int x1, int z1);   /* the window's columns in a box made again (plants only change) */

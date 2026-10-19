@@ -104,13 +104,24 @@ int height_at(int x, int z)
 
 bool desert_at(int x, int z) { return vnoise2(x, z, 8, 15) > 175; }
 
-/* One 3D noise field on an 8-block lattice, evaluated down a whole column:
- * lv[k] is the noise at y = 8k, bilinear in x and z. */
-static void cave_levels(int x, int z, uint32_t salt, int *lv)
+#ifndef CAVE_TSH                           /* the caves' shape: measured with ./caves */
+#define CAVE_TSH   4                       /* tunnels: lattice 16 across */
+#define CAVE_TVS   4                       /* and 16 up: round, walkable */
+#define CAVE_TT    20                      /* how near the middle both fields are: the tunnels' girth, deep down */
+#define CAVE_TTS   10                      /* and at the land's top: a way in, not a sieve */
+#define CAVE_TAPER 8                       /* blocks under the land the girth takes to grow */
+#define CAVE_RSH   4                       /* caverns: lattice 16 across */
+#define CAVE_RVS   3                       /* and 8 up */
+#define CAVE_RT    70                      /* how high their field is: the caverns' share */
+#define CAVE_RDEEP 8                       /* their roofs this far under the land at least */
+#endif
+/* One 3D noise field on a lattice 2^sh blocks across and 2^vs up, evaluated down a whole column:
+ * lv[k] is the noise at y = k << vs, bilinear in x and z. */
+static void cave_levels(int x, int z, uint32_t salt, int sh, int vs, int *lv)
 {
-    int gx = x >> 3, gz = z >> 3;
-    int fx = smooth8((x & 7) << 5), fz = smooth8((z & 7) << 5);
-    for (int k = 0; k <= WH / 8; k++) {
+    int gx = x >> sh, gz = z >> sh, m = (1 << sh) - 1;
+    int fx = smooth8((x & m) << (8 - sh)), fz = smooth8((z & m) << (8 - sh));
+    for (int k = 0; k <= WH >> vs; k++) {
         int a = (int)(hash4(gx, k, gz, salt) & 255), b = (int)(hash4(gx + 1, k, gz, salt) & 255);
         int c = (int)(hash4(gx, k, gz + 1, salt) & 255), d = (int)(hash4(gx + 1, k, gz + 1, salt) & 255);
         int ab = a * 256 + (b - a) * fx, cd = c * 256 + (d - c) * fx;
@@ -118,9 +129,9 @@ static void cave_levels(int x, int z, uint32_t salt, int *lv)
     }
 }
 
-static int lerp_level(const int *lv, int y)
+static int lerp_level(const int *lv, int y, int vs)
 {
-    int k = y >> 3, f = smooth8((y & 7) << 5);
+    int k = y >> vs, f = smooth8((y & ((1 << vs) - 1)) << (8 - vs));
     return lv[k] + ((lv[k + 1] - lv[k]) * f >> 8);
 }
 
@@ -181,7 +192,7 @@ static void add_dungeon(int x, int z, uint8_t *c)
     if (dz == 0 && (dx == -2 || (dx == 2 && ((r >> 20) & 1)))) c[y0 + 1] = cell_of(CHEST);
 }
 
-static void gen_column(int x, int z, uint8_t *c)
+void gen_column(int x, int z, uint8_t *c)
 {
     int h = height_at(x, z);
     bool sandy = desert_at(x, z) || h <= SEA + 1;
@@ -199,15 +210,23 @@ static void gen_column(int x, int z, uint8_t *c)
         else b = h < SEA ? (h < SEA - 4 ? GRAVEL : SAND) : sandy ? SAND : h > 42 ? SNOW : GRASS;
         c[y] = b;
     }
-    /* spaghetti caves: where two noise fields are both near their middle */
+    /* caves: tunnels where two noise fields are both near their middle, and deep down caverns where
+       a third, wider and flatter, is high */
     int cave_top = h <= SEA + 1 ? h - 4 : h;
     if (cave_top > 2) {
-        int l1[WH / 8 + 1], l2[WH / 8 + 1];
-        cave_levels(x, z, 51, l1);
-        cave_levels(x, z, 52, l2);
+        int l1[WH / 8 + 1], l2[WH / 8 + 1], l3[WH / 8 + 1];
+        cave_levels(x, z, 51, CAVE_TSH, CAVE_TVS, l1);
+        cave_levels(x, z, 52, CAVE_TSH, CAVE_TVS, l2);
+        int room_top = cave_top - CAVE_RDEEP;
+        if (room_top > 3) cave_levels(x, z, 53, CAVE_RSH, CAVE_RVS, l3);
         for (int y = 2; y <= cave_top; y++) {
-            int a = lerp_level(l1, y) - 128, b = lerp_level(l2, y) - 128;
-            if (a > -12 && a < 12 && b > -12 && b < 12) c[y] = AIR;
+            int a = lerp_level(l1, y, CAVE_TVS) - 128, b = lerp_level(l2, y, CAVE_TVS) - 128;
+            int tt = y < h - CAVE_TAPER ? CAVE_TT : CAVE_TTS + (CAVE_TT - CAVE_TTS) * (h - y) / CAVE_TAPER;   /* narrower near the land */
+            if (a > -tt && a < tt && b > -tt && b < tt) c[y] = AIR;
+            else if (y >= 3 && y <= room_top) {
+                int edge = (y < 6 ? (6 - y) * 12 : 0) + (room_top - y < 4 ? (4 - (room_top - y)) * 12 : 0);   /* domed: a floor and a roof */
+                if (lerp_level(l3, y, CAVE_RVS) - 128 > CAVE_RT + edge) c[y] = AIR;
+            }
         }
     }
     add_dungeon(x, z, c);
