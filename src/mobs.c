@@ -567,7 +567,9 @@ void mobs_update(uint32_t frame)
             if (d2 < 16.0f * 16.0f && M.mode != MODE_CREATIVE && P.hp > 0) {
                 float inv = isqrt_f(d2 + 0.001f);
                 wx = dx * inv; wz = dz * inv; sp = d2 > 0.8f ? 0.07f : 0;
-                if (d2 < 1.1f && P.y + 1.0f > m->y && P.y < m->y + 1.6f && !m->cd) {
+                if (d2 < 1.1f && P.y + 1.0f > m->y && P.y < m->y + 1.6f && !m->cd
+                    && ray_free(m->x, m->y + 1.0f, m->z, wx, 0, wz, 1.2f) >= 1.0f / isqrt_f(d2 + 0.001f) - 0.2f
+                    && !box_blocked(P.x, m->y, m->z, 0.05f, 1.6f) && !box_blocked(m->x, m->y, P.z, 0.05f, 1.6f)) {   /* not through a wall, nor across a corner */
                     player_hurt(S.nights == NIGHTS_GENTLE ? 1 : 3, wx, wz, HC_GLOOM);
                     m->cd = 30;
                 }
