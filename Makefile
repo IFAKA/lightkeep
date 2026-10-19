@@ -92,6 +92,14 @@ names: $(CORE) $(MCG) hal/hal_names.c
 wonders: $(CORE) $(MCG) hal/hal_wonders.c
 	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@ -lm
 
+# The play diary through the real input path: ./diary [out.bin] exits 1 on a failure; out.bin: its blob, for ./report.
+diary: $(CORE) $(MCG) hal/hal_diary.c
+	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@ -lm
+
+# What the play diary says (saves/blob16.bin, or a file; --hex: the Pico's "blob 16" over USB): ./report [-h]
+report: hal/hal_report.c
+	$(CC) $(CFLAGS) $(INC) $^ -o $@
+
 # The backtest of the wonders: hundreds of seeds through the world generation, against target bands: ./balance [seeds] [-v]
 balance: $(CORE) $(MCG) hal/hal_balance.c
 	$(CC) $(CFLAGS) $(MCD) $(MC) $(INC) $^ -o $@ -lm
@@ -171,7 +179,7 @@ test-fp: headless-fp
 	./headless-fp 3000 2 > /dev/null && echo "seed 2 ok"
 	./headless-fp 3000 3 > /dev/null && echo "seed 3 ok"
 
-test-mc: headless-mc headless-mc-night shots doors grave title places names balance wonders
+test-mc: headless-mc headless-mc-night shots doors grave title places names balance wonders diary report
 	games/mc/lint-ui.sh
 	./balance | tail -1
 	./headless-mc 3000 1
@@ -186,10 +194,12 @@ test-mc: headless-mc headless-mc-night shots doors grave title places names bala
 	./places
 	./names | tail -1
 	./wonders
+	./diary /tmp/mc-diary.bin
+	./report /tmp/mc-diary.bin | head -3
 
 clean:
-	rm -f cores flash headless-mc-flash shots-flash headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf frame.ppm
+	rm -f diary report cores flash headless-mc-flash shots-flash headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf frame.ppm
 
 # Always rebuild (takes a second) so changing FP=... is never silently ignored.
-.PHONY: cores flash headless-mc-flash shots-flash test-pico web-mc all test test-fp test-mc clean cpu cpu-fp cpu-mc cpu-mc-water headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names \
+.PHONY: diary report cores flash headless-mc-flash shots-flash test-pico web-mc all test test-fp test-mc clean cpu cpu-fp cpu-mc cpu-mc-water headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names \
         qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf
