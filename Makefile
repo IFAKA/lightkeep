@@ -115,6 +115,11 @@ night: $(CORE) $(MCG) hal/hal_night.c
 craft: $(CORE) $(MCG) hal/hal_craft.c
 	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@ -lm
 
+# The soundtrack (milestone 7): every sound's loudness by category, the key, DC, low end and aliasing, the composer's
+# melodies over 300 pieces, the duck, distance, the cave's echo and the limiter: ./sound [dir] exits 1 on a failure, dir: WAVs.
+sound: $(CORE) $(MCG) hal/hal_sound.c
+	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@ -lm
+
 # The backtest of the wonders: hundreds of seeds through the world generation, against target bands: ./balance [seeds] [-v]
 balance: $(CORE) $(MCG) hal/hal_balance.c
 	$(CC) $(CFLAGS) $(MCD) $(MC) $(INC) $^ -o $@ -lm
@@ -194,7 +199,7 @@ test-fp: headless-fp
 	./headless-fp 3000 2 > /dev/null && echo "seed 2 ok"
 	./headless-fp 3000 3 > /dev/null && echo "seed 3 ok"
 
-test-mc: headless-mc headless-mc-night shots doors grave title places names balance wonders diary report alloc night craft
+test-mc: headless-mc headless-mc-night shots doors grave title places names balance wonders diary report alloc night craft sound
 	games/mc/lint-ui.sh
 	./balance | tail -1
 	./headless-mc 3000 1
@@ -214,10 +219,11 @@ test-mc: headless-mc headless-mc-night shots doors grave title places names bala
 	./alloc | tail -1
 	./night
 	./craft
+	./sound
 
 clean:
-	rm -f craft night alloc diary report cores flash headless-mc-flash shots-flash headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf frame.ppm
+	rm -f craft sound night alloc diary report cores flash headless-mc-flash shots-flash headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf frame.ppm
 
 # Always rebuild (takes a second) so changing FP=... is never silently ignored.
-.PHONY: craft night alloc diary report cores flash headless-mc-flash shots-flash test-pico web-mc all test test-fp test-mc clean cpu cpu-fp cpu-mc cpu-mc-water headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names \
+.PHONY: craft sound night alloc diary report cores flash headless-mc-flash shots-flash test-pico web-mc all test test-fp test-mc clean cpu cpu-fp cpu-mc cpu-mc-water headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names \
         qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf
