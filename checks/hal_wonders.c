@@ -329,6 +329,53 @@ int main(int argc, char **argv)
     stand(M.sx, M.sy, M.sz);                                /* on the ground for the rest */
     idle(10);
 
+    /* ---------- the pets: an idea each, a photo answers it; finds while away ---------- */
+    CHECK(M.req[owl].on && M.req[owl].tpl == T_SELFIE && M.req[owl].pet == owl, "the owl's first idea: a photo together");
+    stand(M.sx, M.sy, M.sz);
+    P.yaw = 0; P.pitch = 0;
+    idle(60);                                               /* the owl comes to the shoulder */
+    tap(BTN_START); for (int i = 0; i < 5; i++) tap(BTN_DOWN); tap(BTN_A);   /* CAMERA: the selfie */
+    CHECK(scr == SC_CAMERA, "the camera (scr %d)", scr);
+    idle(3);
+    shot("35-selfie-with-owl");
+    tap(BTN_A); idle(3);
+    CHECK(M.req_done == 1 && !M.req[owl].on, "the owl loves the photo together (done %u)", M.req_done);
+    close_all();
+    M.tod = MC_DAY_LEN - 2;
+    idle(4);
+    CHECK(M.req[owl].on && M.req[owl].tpl != T_SELFIE, "the next morning: a new idea (%d)", M.req[owl].tpl);
+    tap(BTN_START); tap(BTN_DOWN); tap(BTN_A); tap(BTN_R);   /* GOALS (it remembers LIGHTS): R, the PETS tab */
+    idle(1);
+    shot("36-pets-tab");
+    close_all();
+    /* "this view in another season": the photo just taken is summer's; now it is autumn, the same spot and way */
+    float pose[5];
+    int ps;
+    CHECK(photo_pose(photos_count() - 1, pose, &ps) && ps == SUMMER, "the newest photo's pose (season %d)", ps);
+    memset(&M.req[owl], 0, sizeof M.req[owl]);
+    M.req[owl].on = 1; M.req[owl].tpl = T_SEASON; M.req[owl].pet = (uint8_t)owl; M.req[owl].season = (uint8_t)ps;
+    memcpy(M.req[owl].pose, pose, sizeof pose);
+    svc_day = 9054;                                         /* autumn */
+    tap(BTN_START); for (int i = 0; i < 5; i++) tap(BTN_DOWN); tap(BTN_A);
+    idle(2);
+    unsigned done0 = M.req_done;
+    tap(BTN_A); idle(3);
+    CHECK(M.req_done == done0 + 1 && !M.req[owl].on, "the same view in autumn: loved (done %u)", M.req_done);
+    close_all();
+    svc_day = 9000;
+    idle(2);
+    /* back after two days: the owl found something */
+    int held0 = 0, after2 = 0;
+    for (int i = 0; i < INV_N; i++) if (P.inv[i].n) held0 += P.inv[i].n;
+    CHECK(save_world(1), "saved");
+    svc_day = 9002;
+    start_world(1, -1);
+    idle(2);
+    for (int i = 0; i < INV_N; i++) if (P.inv[i].n) after2 += P.inv[i].n;
+    CHECK(after2 > held0, "two days away: the pets found things (%d -> %d)", held0, after2);
+    svc_day = 9000;
+    idle(2);
+
     /* ---------- the year: seasons from the real date ---------- */
     CHECK(season_now() == SUMMER, "day 9000 (August 2024): summer in the north");
     uint16_t leaf_summer = TEX(LEAVES)[0][3][3], grass_summer = TEX(GRASS)[1][2][2];
