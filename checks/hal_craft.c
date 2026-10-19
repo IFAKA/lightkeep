@@ -73,6 +73,7 @@ static void step(uint16_t held)
     }
 }
 static void idle(int n) { while (n--) step(0); }
+static void tap(uint16_t b) { step(b); step(0); }
 static void walk(void)                                     /* a frame with the left stick forward */
 {
     input_t in = {0};
@@ -291,6 +292,29 @@ int main(int argc, char **argv)
     CHECK(skin3 == 0, "no hand in the camera's picture (%d)", skin3);
     menu_pop();
     idle(2);
+
+    /* ---------- motion: a toast drops in with ease-out and leaves faster; a panel comes up over 4 frames ---------- */
+    toast_clear(); idle(2);
+    toast("MOTION", "A TOAST");
+    int dys[8], mono = 1, decel = 1;
+    for (int i = 0; i < 8; i++) { step(0); dys[i] = toast_dy(); }
+    for (int i = 1; i < 8; i++) { if (dys[i] < dys[i - 1]) mono = 0; if (i >= 2 && i < 6 && dys[i] - dys[i - 1] > dys[i - 1] - dys[i - 2]) decel = 0; }
+    CHECK(dys[0] < -10 && mono && decel && dys[6] == 0, "the toast drops in, settling (%d %d %d %d %d %d %d)", dys[0], dys[1], dys[2], dys[3], dys[4], dys[5], dys[6]);
+    int out = 0;
+    for (int i = 0; i < 3 * TARGET_FPS; i++) { step(0); if (toast_dy() < 0) out++; }
+    CHECK(out >= 2 && out <= 4, "and leaves in fewer frames than it came (%d)", out);
+    toast_clear(); idle(2);
+    tap(BTN_START);                                        /* the pause menu: its first frame dim, settled by the fourth */
+    int f0 = menu_fade();
+    rect_t mr = menu_rect();
+    int l0 = lum(lcd[(mr.y + 12) * SCREEN_W + mr.x + mr.w / 2]);
+    idle(1); int f1 = menu_fade();
+    idle(3);
+    int l1 = lum(lcd[(mr.y + 12) * SCREEN_W + mr.x + mr.w / 2]);
+    CHECK(f0 < f1 && f1 < 32 && menu_fade() == 32, "the panel comes up over frames (%d, %d, %d)", f0, f1, menu_fade());
+    CHECK(l0 < l1, "its first frame darker than its settled one (%d < %d)", l0, l1);
+    tap(BTN_B); idle(2);
+    CHECK(scr == SC_PLAY, "back in play (scr %d)", scr);
 
     printf("craft: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches, fails || mismatches ? "FAIL" : "PASS");
     return fails || mismatches ? 1 : 0;
