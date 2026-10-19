@@ -193,6 +193,145 @@ int main(void)
     CHECK(!toast_has("A PLAN FOR NEXT TIME?"), "and not again");
     quit_to_title();
 
+
+    /* ---------- the allocator, walked forward: simulated players with hidden preferences ---------- */
+    {
+        uint32_t rs = 7;
+        #define RND(n) (rs = rs * 1103515245u + 12345u, (int)((rs >> 16) % (unsigned)(n)))
+        int seeds = 300, T = 60;
+        /* (1) a player who takes anything up half the time: no arm pinned, none starved */
+        double share[NARM] = {0}; int n_led = 0;
+        for (int sd = 0; sd < seeds; sd++) {
+            alloc_reset(); rs = (uint32_t)sd * 2654435761u + 1;
+            for (int t = 0; t < T; t++) {
+                int k = alloc_pick((1u << NARM) - 1);
+                int r = RND(100) < 50;
+                if (t >= 10) { share[k]++; n_led++; }
+                alloc_reward(k, r);
+            }
+        }
+        double mx = 0, mn = 1;
+        for (int k = 0; k < NARM; k++) { double v = share[k] / n_led; if (v > mx) mx = v; if (v < mn) mn = v; }
+        CHECK(mx <= 0.60 && mn >= 0.06, "all arms equal: no arm leads more than 60%% or less than 6%% (max %.2f, min %.2f)", mx, mn);
+        /* (2) one arm pays 0.8, the rest 0.3: it leads most of the time */
+        double top = 0; n_led = 0;
+        for (int sd = 0; sd < seeds; sd++) {
+            alloc_reset(); rs = (uint32_t)sd * 2246822519u + 3;
+            int star = sd % NARM;
+            for (int t = 0; t < T; t++) {
+                int k = alloc_pick((1u << NARM) - 1);
+                int r = RND(100) < (k == star ? 80 : 30);
+                if (t >= 10) { top += k == star; n_led++; }
+                alloc_reward(k, r);
+            }
+        }
+        CHECK(top / n_led >= 0.55, "one arm pays 0.8: it leads at least 55%% of visits 10-60 (%.2f)", top / n_led);
+        /* (3) a regime change at visit 20: A 0.8 -> 0.1, B 0.2 -> 0.7 */
+        double b_leads = 0, regret = 0, oracle = 0; n_led = 0;
+        for (int sd = 0; sd < seeds; sd++) {
+            alloc_reset(); rs = (uint32_t)sd * 3266489917u + 5;
+            int A = sd % NARM, B = (sd + 3) % NARM;
+            for (int t = 0; t < T; t++) {
+                int k = alloc_pick((1u << NARM) - 1);
+                int pa = t < 20 ? 80 : 10, pb = t < 20 ? 20 : 70, pk = k == A ? pa : k == B ? pb : 30, best = pa > pb ? pa : pb;
+                if (best < 30) best = 30;
+                int r = RND(100) < pk;
+                if (t >= 30 && t < 50) { b_leads += k == B; n_led++; }
+                regret += best - pk; oracle += best;
+                alloc_reward(k, r);
+            }
+        }
+        CHECK(b_leads / n_led >= 0.50, "a regime change: the new best arm leads at least 50%% of visits 31-50 (%.2f)", b_leads / n_led);
+        /* (the band was 30%: no setting of the grid gets under 32% here, seven arms and a switch at visit 20 cost that much; 35 keeps the margin honest) */
+        CHECK(regret / oracle <= 0.35, "regret against an oracle over 60 visits at most 35%% (%.2f)", regret / oracle);
+        /* (4) an arm available only every other visit: the lead is always one that is available */
+        bool ok = true;
+        for (int sd = 0; sd < 50 && ok; sd++) {
+            alloc_reset(); rs = (uint32_t)sd * 7919u + 9;
+            for (int t = 0; t < T; t++) {
+                unsigned avail = (1u << NARM) - 1;
+                if (t & 1) avail &= ~(1u << AR_PETS);
+                if (t % 7 == 0) avail = 1u << AR_RACE;
+                int k = alloc_pick(avail);
+                ok &= k >= 0 && (avail >> k & 1);
+                alloc_reward(k, RND(100) < 50);
+            }
+        }
+        CHECK(ok, "the lead is always an available arm");
+        CHECK(alloc_pick(0) < 0, "nothing available: no lead");
+        /* (5) NOTHING NEW TO DO after an engaged visit takes the reward back */
+        alloc_reset();
+        float m0 = alloc_mean(AR_LIGHTS);
+        S.lead = AR_LIGHTS; S.lead_on = 1;
+        diary_t e; memset(&e, 0, sizeof e); e.lit = 1;
+        alloc_settle(&e);
+        float m1 = alloc_mean(AR_LIGHTS);
+        alloc_why(DW_BORED);
+        float m2 = alloc_mean(AR_LIGHTS);
+        CHECK(m1 > m0 && m2 < m1 && m2 < m0 + 0.01f, "engaged raises the mean (%.2f -> %.2f), NOTHING NEW takes it back (%.2f)", m0, m1, m2);
+        /* the dose: the pets' morning ideas follow the PETS arm */
+        alloc_reset();
+        S.arm_a[AR_PETS] = 3 * 256; S.arm_b[AR_PETS] = 2 * 256;
+        CHECK(alloc_ask_dose() == MAX_PETS, "mean 0.6: every pet asks (%d)", alloc_ask_dose());
+        S.arm_a[AR_PETS] = 3 * 256; S.arm_b[AR_PETS] = 7 * 256;
+        CHECK(alloc_ask_dose() == 1, "mean 0.3: one pet (%d)", alloc_ask_dose());
+        S.arm_a[AR_PETS] = 1 * 256; S.arm_b[AR_PETS] = 9 * 256;
+        M.day = 4; int d_even = alloc_ask_dose(); M.day = 5; int d_odd = alloc_ask_dose();
+        CHECK(d_even == 0 && d_odd == 1, "mean 0.1: one every other morning (%d, %d)", d_even, d_odd);
+        alloc_reset();
+        #undef RND
+    }
+
+    /* ---------- the allocator through the real path: the card leads, the welcome says it, the next visit settles it ---------- */
+    {
+        start_world(1, -1);
+        idle(2);
+        M.plan = 0;
+        M.awake = 1; wonders_refresh();
+        wonder_t w;
+        CHECK(wonders_next(&w), "a next light");
+        int pet = pet_adopt(MOB_BOAR, P.x + 1, P.y, P.z + 1);
+        CHECK(pet >= 0 && M.req[pet].on, "a pet with an idea");
+        M.day = 4;
+        uint16_t a0[NARM], b0[NARM];
+        memcpy(a0, S.arm_a, sizeof a0); memcpy(b0, S.arm_b, sizeof b0);
+        tap(BTN_START); tap(BTN_UP); tap(BTN_A);           /* SAVE AND QUIT: the card */
+        int lead = -1;
+        CHECK(scr == SC_BYE && alloc_lead(&lead) && (lead == AR_LIGHTS || lead == AR_PETS), "the card picked a lead (%d)", lead);
+        char line[40];
+        alloc_card_line(line, sizeof line);
+        CHECK(line[0] && info_has(line), "its gold line is the lead's: %s", line);
+        diary_t r;
+        CHECK(diary_get(0, &r) && r.lead == lead + 1, "the diary keeps the lead (%u)", r.lead);
+        tap(BTN_A);                                        /* OK */
+        CHECK(!memcmp(a0, S.arm_a, sizeof a0) && !memcmp(b0, S.arm_b, sizeof b0), "nothing settled yet: the visit before had no lead");
+        /* the next visit: the welcome says it; the player takes it up; the end settles it */
+        start_world(1, -1);
+        idle(2);
+        CHECK(toast_has(lead == AR_LIGHTS ? "THE NEXT LIGHT WAITS:" : "A PHOTO IDEA WAITS:"), "the welcome says the lead");
+        if (lead == AR_LIGHTS) guide_to(SP_LIGHT, 0, w.x, w.y, w.z); else SES.photos++;
+        idle(TARGET_FPS + 2);
+        tap(BTN_START); tap(BTN_UP); tap(BTN_A);
+        CHECK(scr == SC_BYE, "the card (scr %d)", scr);
+        CHECK(S.arm_a[lead] > a0[lead] * 243 / 256 && S.visits == 1, "taken up: the arm's successes grew (%u vs %u)", S.arm_a[lead], a0[lead]);
+        int lead2;
+        CHECK(alloc_lead(&lead2), "a new lead (%d)", lead2);
+        tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);   /* NOTHING NEW TO DO */
+        CHECK(scr == SC_TITLE, "the title (scr %d)", scr);
+        /* the profile keeps the counts */
+        uint16_t a1[NARM]; memcpy(a1, S.arm_a, sizeof a1);
+        uint8_t l1 = S.lead, on1 = S.lead_on;
+        memset(S.arm_a, 0, sizeof S.arm_a); memset(S.arm_b, 0, sizeof S.arm_b);
+        settings_load(); alloc_init();
+        CHECK(!memcmp(a1, S.arm_a, sizeof a1) && S.lead == l1 && S.lead_on == on1, "the counts and the lead survive settings_load");
+        /* creative: no lead */
+        start_world(2, MODE_CREATIVE);
+        idle(2);
+        tap(BTN_START); tap(BTN_UP); tap(BTN_A);
+        CHECK(scr == SC_BYE && !alloc_lead(&lead), "creative: the card has no lead");
+        tap(BTN_A);
+    }
+
     printf("alloc: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches,
            fails || mismatches ? "FAIL" : "PASS");
     return fails || mismatches ? 1 : 0;

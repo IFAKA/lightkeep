@@ -40,6 +40,19 @@ static void date(uint32_t days, char *b)                 /* days since 2000-01-0
 
 static int pct(unsigned a, unsigned b) { return b ? (int)((a * 100u + b / 2) / b) : 0; }
 
+static unsigned engaged(const diary_t *r)                /* what a visit took up, a bit per arm (as alloc_engaged) */
+{
+    unsigned m = 0;
+    if (r->lit || (r->flags & DF_WENT_LIGHT)) m |= 1u << AR_LIGHTS;
+    if (r->asked || r->photos) m |= 1u << AR_PETS;
+    if (r->flags & (DF_HARVEST | DF_PLANTED)) m |= 1u << AR_GROW;
+    if (r->placed >= 10) m |= 1u << AR_BUILD;
+    if (r->under >= 120 || (r->flags & DF_ORES)) m |= 1u << AR_DEEP;
+    if (r->mode == MODE_DAILY) m |= 1u << AR_RACE;
+    if (r->flags & DF_STAR) m |= 1u << AR_STAR;
+    return m;
+}
+
 static bool load(const char *path, bool hex)
 {
     FILE *f = fopen(path, hex ? "r" : "rb");
@@ -174,6 +187,15 @@ int main(int argc, char **argv)
     unsigned pl = 0, pd = 0;
     for (int i = 0; i < nv; i++) { pl += V[i].plans; pd += V[i].plans_done; }
     printf("  plans             %u made, %u done (the player's own \"next I want to\")\n", pl, pd);
+    /* the allocator: what each visit's card led with, and whether the next visit took it up (alloc.c's rule, kept here
+       so the report stays a standalone tool over the records) */
+    static const char *const arm_name[NARM] = {"LIGHTS", "PETS", "GROW", "BUILD", "DEEP", "RACE", "STAR"};
+    unsigned led[NARM] = {0}, took[NARM] = {0};
+    for (int i = 0; i + 1 < nv; i++)
+        if (V[i].lead && V[i].lead <= NARM) { int k = V[i].lead - 1; led[k]++; took[k] += engaged(&V[i + 1]) >> k & 1; }
+    printf("  led with          ");
+    for (int k = 0; k < NARM; k++) if (led[k]) printf("%s %u (taken up next time %u), ", arm_name[k], led[k], took[k]);
+    printf("\n");
     printf("  in its last min   ");
     bool any = false;
     for (int k = NDV - 1; k > 0; k--) if (just[k]) { printf("%s%s %u", any ? ", " : "", ev_name[k], just[k]); any = true; }
