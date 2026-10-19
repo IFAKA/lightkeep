@@ -1,5 +1,5 @@
 /*
- * hal_craft.c - test host for milestone 6, the craft pass (BLOCKGAME.md "The
+ * hal_craft.c - test host for milestone 6, the craft pass (LIGHTKEEP.md "The
  * bands"): the textures' faces are shaded cooler, not greyer; the materials
  * read in greyscale; the grain is in clusters; the sky is a gradient with a sun
  * by day and the dusk's horizon is warm; night is moonlit blue, not black.

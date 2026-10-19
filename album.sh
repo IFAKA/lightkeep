@@ -17,7 +17,7 @@ for f in "$dir"/wav/*.wav; do
     n=$((n + 1))
     name=$(basename "$f" .wav)
     flac -s -f --best --picture="$dir/cover.png" -T "TITLE=${name#?? }" -T "TRACKNUMBER=$n" -T "TRACKTOTAL=12" \
-        -T "ALBUM=Until Tomorrow (Original Soundtrack)" -T "ARTIST=BLOCK GAME" -T "ALBUMARTIST=BLOCK GAME" \
+        -T "ALBUM=Until Tomorrow (Original Soundtrack)" -T "ARTIST=LIGHTKEEP" -T "ALBUMARTIST=LIGHTKEEP" \
         -T "GENRE=Soundtrack" -T "DATE=2026" -o "$dir/flac/$name.flac" "$f"
 done
 echo "album.sh: $n tracks in $dir (wav/, flac/, cover.png, tracklist.md)"

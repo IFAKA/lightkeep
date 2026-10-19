@@ -86,14 +86,16 @@ int main(int argc, char **argv)
     cam_setup();
     render_rows(fb, 0, SCREEN_H);
 
-    /* the album's name in the logo's block letters, two lines over the sky */
+    /* the game's name, small, over the album's, two lines, in the logo's block letters over the sky */
     uint16_t tone[3];
     kit_logo_tones(tone);
-    const int x_off = (SCREEN_W - SQ) / 2, sc = 4;
+    const int x_off = (SCREEN_W - SQ) / 2, sc = 4, gs = 2;
+    int gw = ui_text_w(GAME_TITLE, gs) + gs * 3 / 4;
+    ui_text_3d(fb, x_off + (SQ - gw) / 2, 10, GAME_TITLE, gs, tone[0], tone[1], tone[2]);
     const char *line[2] = {"UNTIL", "TOMORROW"};
     for (int k = 0; k < 2; k++) {
         int w = ui_text_w(line[k], sc) + sc * 3 / 4;
-        ui_text_3d(fb, x_off + (SQ - w) / 2, 14 + k * 8 * sc, line[k], sc, tone[0], tone[1], tone[2]);
+        ui_text_3d(fb, x_off + (SQ - w) / 2, 26 + k * 8 * sc, line[k], sc, tone[0], tone[1], tone[2]);
     }
 
     FILE *f = fopen(out, "wb");

@@ -23,7 +23,7 @@ Shared game core + demo game + test host for the console platform. See SPEC.md.
   adaptive subsampling (`FP_ADAPT=2`, 0.33% of pixels change by a texel shade).
   Measured in QEMU: 14.8M -> 5.1M instructions per moving frame at full screen.
 
-## Block-world survival game (`games/mc/`, working title "BLOCK GAME"), see BLOCKGAME.md
+## Block-world survival game (`games/mc/`, LIGHTKEEP), see LIGHTKEEP.md
 Play: `make sdl-mc && ./sdl-mc`. Menus: W/S or arrows, Space/Enter = OK, Shift = back.
 In the world click the window to capture the mouse. Closing the window saves.
 

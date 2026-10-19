@@ -1,5 +1,5 @@
 /*
- * hal_whole.c - test host for milestone 8, one game (BLOCKGAME.md "Milestone 8",
+ * hal_whole.c - test host for milestone 8, one game (LIGHTKEEP.md "Milestone 8",
  * "The bands"): the game measured as one whole. Each section prints its numbers
  * and judges them against its band:
  *   mood      one light for every reader of "night"; tension and the cave in the picture

@@ -13,6 +13,8 @@ FP      ?=
 MC      ?=
 # mc draws in strips: no framebuffer (the LCD keeps the picture), see GAME_STRIPS in include/game.h
 MCD     := -DGAME_STRIPS
+# the window's (and the web page's) title: the game's name, as GAME_TITLE in games/mc/mc.h
+MCW     := -DWINDOW_TITLE='"LIGHTKEEP"'
 # test builds: every save is read back and compared with the edit table
 MCT     := -DSAVE_VERIFY
 
@@ -50,14 +52,14 @@ headless-mc-night: $(CORE) $(MCG) hal/hal_headless.c
 
 # Keyboard + mouse mapped onto the two sticks (SDL_STICKS), plus any gamepad.
 sdl-mc: $(CORE) $(MCG) hal/hal_sdl.c
-	$(CC) $(CFLAGS) -DSDL_STICKS $(MCD) $(MC) $(INC) $^ -o $@ $$(sdl2-config --cflags --libs)
+	$(CC) $(CFLAGS) -DSDL_STICKS $(MCD) $(MCW) $(MC) $(INC) $^ -o $@ $$(sdl2-config --cflags --libs)
 	$(RAM_CHECK)
 
 # Browser build (brew install emscripten): make web-mc, then serve build-web/ (see WEB.md).
 # gnu11 because EM_ASM needs it; saves persist in IndexedDB.
 web-mc: $(CORE) $(MCG) hal/hal_sdl.c
 	mkdir -p build-web
-	emcc -O2 -std=gnu11 -DSDL_STICKS $(MCD) $(MC) $(INC) $^ -o build-web/index.html -sUSE_SDL=2 \
+	emcc -O2 -std=gnu11 -DSDL_STICKS $(MCD) $(MCW) $(MC) $(INC) $^ -o build-web/index.html -sUSE_SDL=2 \
 	  -sALLOW_MEMORY_GROWTH -sEXPORTED_RUNTIME_METHODS=FS -sEXPORTED_FUNCTIONS=_main,_mc_fs_ready -lidbfs.js
 
 # Screenshots of a scripted mc session (developer tool): ./shots [dir] writes PPM files.
@@ -111,7 +113,7 @@ night: $(CORE) $(MCG) hal/hal_night.c
 	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@ -lm
 
 # The craft pass (milestone 6): the textures' shading and value, the sky, the night, the hand, the logo, motion, sound,
-# ambience and the colour roles under simulated colour-blindness, against BLOCKGAME.md's bands: ./craft [dir] exits 1 on a failure.
+# ambience and the colour roles under simulated colour-blindness, against LIGHTKEEP.md's bands: ./craft [dir] exits 1 on a failure.
 craft: $(CORE) $(MCG) hal/hal_craft.c
 	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@ -lm
 

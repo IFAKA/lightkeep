@@ -633,7 +633,7 @@ int main(int argc, char **argv)
     char path[600];
     snprintf(path, sizeof path, "%s/tracklist.md", dir);
     FILE *md = fopen(path, "w");
-    if (md) fprintf(md, "# Until Tomorrow (BLOCK GAME original soundtrack)\n\n| # | Title | Length | Key | Tempo | Seeds (A, B) | LUFS | True peak | |\n|---|---|---|---|---|---|---|---|---|\n");
+    if (md) fprintf(md, "# Until Tomorrow (LIGHTKEEP original soundtrack)\n\n| # | Title | Length | Key | Tempo | Seeds (A, B) | LUFS | True peak | |\n|---|---|---|---|---|---|---|---|---|\n");
     printf("%-2s %-28s %6s %5s %6s %6s %6s %6s %6s %6s %6s %5s\n", "#", "track", "len", "bpm", "LUFS", "TP", "rev", "lead", "bass", "pad", "bell", "off");
     double total = 0;
     uint64_t first_hash = 0;
