@@ -15,6 +15,7 @@
  * it less of one (Deci, Koestner & Ryan 1999: expected rewards lower free-choice play,
  * feedback raises it). Prizes are found elsewhere (chests), unasked.
  *
+ * Back the same day, each pet runs in to say hello (hearts, a boop), with nothing to give.
  * Finds: back after real days away, each pet brings what it found meanwhile, one
  * thing a day for up to three days: away longer loses nothing, it only does not
  * add up. A boar finds apples and saplings, a bunny flowers and seeds, the owl
@@ -312,7 +313,14 @@ static void finds_done(void)
 void requests_away(uint32_t days)
 {
     finds_forget();
-    if (!days || M.mode == MODE_CREATIVE) return;
+    if (M.mode == MODE_CREATIVE) return;
+    if (!days) {                                           /* back the same day: nothing found, but each comes to say hello */
+        int shown = 0;
+        for (int p = 0; p < MAX_PETS; p++)
+            if (pet_has(p) && !M.pets[p].sit && pet_place_ahead(p, shown)) { fq[fn].pet = (uint8_t)p; fq[fn].id = 0; fq[fn].n = 0; fn++; shown++; }
+        frt = fgap = 0;
+        return;
+    }
     if (days > 3) days = 3;
     static const uint8_t boar[] = {I_APPLE, I_APPLE, SAPLING, I_SEEDS}, bunny[] = {FLOWER_R, FLOWER_Y, FLOWER_B, FLOWER_W, I_SEEDS},
                          owl[] = {I_COAL, I_COAL, I_IRON, I_IRON};
@@ -358,10 +366,17 @@ void finds_step(uint16_t pressed)
         if (dx * dx + dz * dz > 2.6f * 2.6f && ++frt < 6 * TARGET_FPS) { m->flee = 1; return; }   /* on its way, however near it waited (6 s at most) */
         m->love = 60;
         if (fi == 0 || fq[fi - 1].pet != p) sfx(SFX_LOVE);   /* hello, then what it brought */
+        if (!fq[fi].n) {                                   /* only hello: a hop and a boop */
+            m->vy = 0.2f; sfx_at(SFX_BOOP, m->x, m->y + 0.5f, m->z);
+            fi++; fgap = TARGET_FPS / 2;
+            if (fi >= fn) finds_done();
+            frt = 0;
+            return;
+        }
         fx_gift(m->x, m->y + 0.6f, m->z, item_color(fq[fi].id));
         fly = 14;
     } else {
-        sfx(SFX_PICKUP);
+        if (fq[fi].n) sfx(SFX_PICKUP);
         find_give(fi++);
         fgap = fi < fn && fq[fi].pet == p ? TARGET_FPS * 2 / 5 : TARGET_FPS / 2;
         if (fi >= fn) finds_done();

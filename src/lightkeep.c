@@ -403,7 +403,7 @@ void start_world(int slot, int mode)
         if (today && M.last_today && today > M.last_today) world_grow_away(today - M.last_today, &crops, &trees);
         scr = SC_PLAY;
         welcome_back(crops, trees);
-        if (today && M.last_today && today > M.last_today) requests_away(today - M.last_today);   /* what the pets found */
+        requests_away(today && M.last_today && today > M.last_today ? today - M.last_today : 0);   /* what the pets found, or hello */
         music_welcome();
         return;
     }

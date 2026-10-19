@@ -464,6 +464,15 @@ int main(int argc, char **argv)
     tap(BTN_B);
     for (int i = 0; i < INV_N; i++) if (P.inv[i].n) after1 += P.inv[i].n;
     CHECK(left1 > 0 && !finds_left() && after1 > before1, "an action hands over every find at once (%d waiting, %d -> %d)", left1, before1, after1);
+    /* back the same day: nothing found, but the pets come to say hello (hearts), nothing handed over */
+    CHECK(save_world(1), "saved");
+    start_world(1, -1);
+    idle(2);
+    int hello = finds_left(), inv0 = 0, inv1 = 0, loved = 0;
+    for (int i = 0; i < INV_N; i++) if (P.inv[i].n) inv0 += P.inv[i].n;
+    for (int f = 0; f < 10 * TARGET_FPS && finds_left(); f++) { idle(1); for (int i = 0; i < MAX_MOBS; i++) loved |= mobs[i].pet && mobs[i].love; }
+    for (int i = 0; i < INV_N; i++) if (P.inv[i].n) inv1 += P.inv[i].n;
+    CHECK(hello > 0 && !finds_left() && loved && inv1 == inv0, "the same day: the pets run in to say hello (%d), hearts (%d), nothing handed over (%d -> %d)", hello, loved, inv0, inv1);
     svc_day = 9000;
     idle(2);
 
