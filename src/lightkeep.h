@@ -511,6 +511,7 @@ int  mob_aimed(float reach, float *dist);         /* index or -1 */
 void mob_hit(int i, int dmg, float dx, float dz);
 void mob_use(int i, int held);                    /* feed, tame, sit / follow */
 void pets_place_near_player(void);
+bool pet_place_ahead(int p, int k);        /* pet p waits 6-8 blocks in front of you, the k-th at its own angle */
 void pets_show(void);                      /* a mob for each pet near the player (the title: nothing moves) */
 bool mobs_in_box(float x0, float y0, float z0, float x1, float y1, float z1);   /* a live mob's body overlaps it */
 int  pet_adopt(int type, float x, float y, float z);   /* a new pet (the owl): its number, -1 no room */
@@ -824,7 +825,12 @@ enum { T_SELFIE, T_HAT, T_SUNSET, T_NIGHT, T_FLOWERS, T_SWIM, T_HIGH, T_SNOW, T_
 void requests_dawn(void);                  /* a new day: a new idea for each pet without one */
 void requests_new_pet(int p);              /* a pet just came: its first idea (a photo together) */
 void requests_photo(void);                 /* a photo was just taken: did it show what a pet asked for? */
-void requests_away(uint32_t days);         /* back after days away: what the pets found meanwhile */
+void requests_away(uint32_t days);         /* back after days away: what the pets found meanwhile, to hand over */
+void finds_step(uint16_t pressed);         /* a frame of play: the next pet runs in and hands over its find */
+void finds_flush(void);                    /* every find still to come into the inventory now (an action, a save) */
+void finds_forget(void);                   /* a world opens: none waiting */
+int  finds_left(void);
+bool pet_waits(int p);                     /* pet p has finds to come and it is not its turn: it waits in sight */
 int  requests_open(void);                  /* how many are open */
 void request_text(int i, char *b, int n);  /* "BISCUIT: ME AT SUNSET" (request i of M.req) */
 const char *request_help(int i);           /* how to take it */
@@ -902,6 +908,7 @@ bool plan_tab_update(const input_t *in, int dy);   /* true: close the screen (th
 void plan_tab_draw(uint16_t *fb, rect_t r);
 uint32_t plan_sig(void);
 size_t plan_ram(void);
+size_t requests_ram(void);
 
 /* ---------- the night sky (sky.c): the real date's moon, stars, a star that falls and can be found ---------- */
 void sky_init(void);

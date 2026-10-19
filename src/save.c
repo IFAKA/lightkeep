@@ -125,6 +125,7 @@ static bool write_log(int slot, uint32_t *log, uint32_t *snap, uint32_t *len)
 bool save_world(int slot)
 {
     if (slot < 1 || slot >= SVC_SLOTS) return false;
+    finds_flush();                         /* a pet still on its way: what it brings is saved */
     photos_live();                         /* never save a photo's blocks as the world's */
     photos_write();                        /* the album's journal first: a cut after this loses no old block */
     save_hdr_t h;

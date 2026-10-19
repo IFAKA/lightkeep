@@ -366,15 +366,29 @@ int main(int argc, char **argv)
     close_all();
     svc_day = 9000;
     idle(2);
-    /* back after two days: the owl found something */
-    int held0 = 0, after2 = 0;
+    /* back after two days: the pets wait in front with what they found, then hand it over one by one */
+    int held0 = 0, after0 = 0, after2 = 0;
     for (int i = 0; i < INV_N; i++) if (P.inv[i].n) held0 += P.inv[i].n;
     CHECK(save_world(1), "saved");
     svc_day = 9002;
     start_world(1, -1);
     idle(2);
+    for (int i = 0; i < INV_N; i++) if (P.inv[i].n) after0 += P.inv[i].n;
+    int left0 = finds_left();
+    CHECK(left0 > 0 && after0 == held0, "two days away: the finds wait to be handed over (%d waiting, %d -> %d)", left0, held0, after0);
+    idle(10 * TARGET_FPS);
     for (int i = 0; i < INV_N; i++) if (P.inv[i].n) after2 += P.inv[i].n;
-    CHECK(after2 > held0, "two days away: the pets found things (%d -> %d)", held0, after2);
+    CHECK(after2 > held0 && !finds_left(), "the pets ran in and handed them over (%d -> %d)", held0, after2);
+    /* again, and an action: the rest at once */
+    CHECK(save_world(1), "saved");
+    svc_day = 9004;
+    start_world(1, -1);
+    idle(2);
+    int left1 = finds_left(), before1 = 0, after1 = 0;
+    for (int i = 0; i < INV_N; i++) if (P.inv[i].n) before1 += P.inv[i].n;
+    tap(BTN_B);
+    for (int i = 0; i < INV_N; i++) if (P.inv[i].n) after1 += P.inv[i].n;
+    CHECK(left1 > 0 && !finds_left() && after1 > before1, "an action hands over every find at once (%d waiting, %d -> %d)", left1, before1, after1);
     svc_day = 9000;
     idle(2);
 

@@ -267,41 +267,102 @@ void requests_photo(void)
     }
 }
 
-/* ---------- what they found while you were away ---------- */
+/* ---------- what they found while you were away ----------
+ * Handed over in the world, not only told: the pets with finds wait in front of you, 6-8 blocks
+ * out, and one at a time runs in (the follow's own run; the owl flies), hearts, and each find goes
+ * into the inventory as it arrives, in order. You keep playing: an action (A, B, X, Y, L, R) hands
+ * over the rest at once, and so does a save. A sitting pet, or one with no clear spot in sight,
+ * gives at once. The toast that sums it up comes at the end. */
+
+#define FINDS_N (MAX_PETS * 3)
+static struct { uint8_t pet, id, n; } fq[FINDS_N];         /* the finds, in the order handed over */
+static loot_t fgot[12];                                    /* what went in, for the toast */
+static uint8_t fn, fi, fng, fby;                           /* queued, handed over, kinds got, pets that gave (bits) */
+static int frt, fgap;                                      /* frames the pet has run; the beat after a hand-over */
+
+static void find_give(int k)
+{
+    int id = fq[k].id, n = fq[k].n, left = inv_add(id, n);
+    if (left == n) return;                                 /* no room: as before, that one is not had */
+    fby |= (uint8_t)(1 << fq[k].pet);
+    int j = 0;
+    while (j < fng && fgot[j].id != id) j++;
+    if (j == fng) { if (fng == 12) return; fgot[j].id = (uint8_t)id; fgot[j].n = 0; fng++; }
+    fgot[j].n = (uint8_t)(fgot[j].n + n - left);
+}
+
+static void finds_done(void)
+{
+    fn = fi = 0;
+    if (!fng) return;
+    int finders = 0, first = -1;
+    for (int p = 0; p < MAX_PETS; p++) if (fby >> p & 1) { finders++; if (first < 0) first = p; }
+    char nm[9], a[40], b[40];                              /* one line for all of them: the welcome's budget is four */
+    int len = 0;
+    b[0] = 0;
+    for (int k = 0; k < fng && len < 30; k++) len += ui_fmt(b + len, (int)sizeof b - len, "%s+%d %s", len ? " " : "", fgot[k].n, items[fgot[k].id].name);
+    if (finders == 1) { pet_name(&M.pets[first], nm); ui_fmt(a, sizeof a, "%s FOUND YOU:", nm); }
+    else ui_fmt(a, sizeof a, "YOUR PETS FOUND YOU:");
+    toast(a, b);
+    fng = fby = 0;
+}
 
 void requests_away(uint32_t days)
 {
+    finds_forget();
     if (!days || M.mode == MODE_CREATIVE) return;
     if (days > 3) days = 3;
     static const uint8_t boar[] = {I_APPLE, I_APPLE, SAPLING, I_SEEDS}, bunny[] = {FLOWER_R, FLOWER_Y, FLOWER_B, FLOWER_W, I_SEEDS},
                          owl[] = {I_COAL, I_COAL, I_IRON, I_IRON};
-    loot_t got[12];
-    int ng = 0, finders = 0, first = -1;
+    int shown = 0;
     for (int p = 0; p < MAX_PETS; p++) {
         if (!pet_has(p)) continue;
-        bool found = false;
+        int first = fn;
         for (uint32_t d = 0; d < days; d++) {
             uint32_t h = hash4(p, (int)(M.last_today + d), (int)M.seed, 403);
             int t = M.pets[p].type, id = t == MOB_BOAR ? boar[h % 4] : t == MOB_BUNNY ? bunny[h % 5] : owl[h % 4];
             if (t == MOB_OWL && h % 12 == 0) id = I_GEM;
             if (season_now() == AUTUMN && t == MOB_BOAR && h % 3 == 0) id = I_APPLE;
-            int n = id == I_GEM ? 1 : 1 + (int)((h >> 8) % 2);
-            int left = inv_add(id, n);
-            if (left == n) continue;
-            found = true;
-            int k = 0;
-            while (k < ng && got[k].id != id) k++;
-            if (k == ng) { if (ng == 12) continue; got[ng].id = (uint8_t)id; got[ng].n = 0; ng++; }
-            got[k].n = (uint8_t)(got[k].n + n - left);
+            fq[fn].pet = (uint8_t)p; fq[fn].id = (uint8_t)id; fq[fn].n = (uint8_t)(id == I_GEM ? 1 : 1 + (int)((h >> 8) % 2));
+            fn++;
         }
-        if (found) { finders++; if (first < 0) first = p; }
+        if (!M.pets[p].sit && pet_place_ahead(p, shown)) { shown++; continue; }
+        for (int k = first; k < fn; k++) find_give(k);    /* not to be seen coming: given now */
+        fn = (uint8_t)first;
     }
-    if (!ng) return;
-    char nm[9], a[40], b[40];                              /* one line for all of them: the welcome's budget is four */
-    int len = 0;
-    b[0] = 0;
-    for (int k = 0; k < ng && len < 30; k++) len += ui_fmt(b + len, (int)sizeof b - len, "%s+%d %s", len ? " " : "", got[k].n, items[got[k].id].name);
-    if (finders == 1) { pet_name(&M.pets[first], nm); ui_fmt(a, sizeof a, "%s FOUND YOU:", nm); }
-    else ui_fmt(a, sizeof a, "YOUR PETS FOUND YOU:");
-    toast(a, b);
+    frt = fgap = 0;
+    if (!fn) finds_done();
+}
+
+/* A frame of play: the pet whose turn it is runs in; near you, it hands over. */
+void finds_step(uint16_t pressed)
+{
+    if (fi >= fn) return;
+    if (pressed & (BTN_A | BTN_B | BTN_X | BTN_Y | BTN_L | BTN_R)) { finds_flush(); return; }
+    if (fgap) { fgap--; return; }
+    int p = fq[fi].pet;
+    mob_t *m = NULL;
+    for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type && mobs[i].pet == p + 1 && !mobs[i].dying) m = &mobs[i];
+    if (m) {
+        float dx = P.x - m->x, dz = P.z - m->z;
+        if (dx * dx + dz * dz > 2.6f * 2.6f && ++frt < 6 * TARGET_FPS) { m->flee = 1; return; }   /* on its way, however near it waited (6 s at most) */
+        m->love = 60;
+        if (fi == 0 || fq[fi - 1].pet != p) sfx(SFX_LOVE);   /* hello, then what it brought */
+    }
+    sfx(SFX_PICKUP);
+    find_give(fi++);
+    frt = 0;
+    fgap = fi < fn && fq[fi].pet == p ? TARGET_FPS * 2 / 5 : TARGET_FPS / 2;
+    if (fi >= fn) finds_done();
+}
+
+void finds_flush(void) { while (fi < fn) find_give(fi++); if (fn) finds_done(); }
+void finds_forget(void) { fn = fi = fng = fby = 0; }
+int  finds_left(void) { return fn - fi; }
+size_t requests_ram(void) { return sizeof fq + sizeof fgot + 4 + sizeof frt + sizeof fgap; }
+bool pet_waits(int p)                                      /* a pet with finds still to come, not its turn yet */
+{
+    if (fi >= fn || fq[fi].pet == p) return false;
+    for (int k = fi; k < fn; k++) if (fq[k].pet == p) return true;
+    return false;
 }
