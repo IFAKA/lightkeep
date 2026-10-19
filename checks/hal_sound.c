@@ -179,6 +179,14 @@ static int render_sfx(int id, int max)
     return n;
 }
 
+/* Brightness: the RMS frequency (Hz) from the slope's energy over the signal's, sqrt(E[x'^2] / E[x^2]) * rate / 2pi. */
+static double bright_hz(const int16_t *s, int n)
+{
+    double e = 0, d = 0;
+    for (int i = 1; i < n; i++) { double v = s[i], w = s[i] - s[i - 1]; e += v * v; d += w * w; }
+    return e > 0 ? sqrt(d / e) * AUDIO_HZ / (2 * 3.14159265) : 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : NULL;
@@ -205,6 +213,11 @@ int main(int argc, char **argv)
         CHECK(dc < 1.0, "%s: DC %.2f%% of the peak", sfx_name[id], dc);
         CHECK(peak < 27700, "%s: peak %d alone; the limiter (29200) is for many sounds at once", sfx_name[id], peak);
         CHECK(lo < 30.0, "%s: %.0f%% of its energy under 300 Hz, where a little speaker has none", sfx_name[id], lo);
+        if (c == HIT) {                             /* a dig's blows come five a second for minutes: dull, never a hiss or a tone */
+            double br = bright_hz(buf, n);
+            printf("%-12s brightness %.0f Hz\n", sfx_name[id], br);
+            CHECK(br < 1500, "%s: brightness %.0f Hz; a blow heard for a whole mine is a knock (under 1500)", sfx_name[id], br);
+        }
         if (dir) { snprintf(path, sizeof path, "%s/sfx_%02d_%s.wav", dir, id, sfx_name[id]); wav(path, buf, n + AUDIO_HZ / 10); }
     }
 

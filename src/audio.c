@@ -217,8 +217,8 @@ static const snd_t SND[NSFX] = {
     [SFX_WONDER] = {C_REWARD, F_PITCHED | F_DUCK, -14}, [SFX_LIGHT] = {C_REWARD, F_PITCHED | F_DUCK, -21},
     [SFX_WIND] = {C_STEP, 0, -18},            [SFX_BELL] = {C_UI, F_PITCHED, -11},      [SFX_BELL_GEM] = {C_UI, F_PITCHED, -17},
     [SFX_HOOT] = {C_CREATURE, F_PITCHED, -14},
-    [SFX_DIG_STONE] = {C_ACT, 0, -10},        [SFX_DIG_WOOD] = {C_ACT, 0, -16},         [SFX_DIG_SOFT] = {C_ACT, 0, -11},
-    [SFX_DIG_LEAF] = {C_ACT, 0, -6},         [SFX_BREAK_STONE] = {C_ACT, 0, -9},      [SFX_BREAK_WOOD] = {C_ACT, 0, -9},
+    [SFX_DIG_STONE] = {C_ACT, 0, -13},        [SFX_DIG_WOOD] = {C_ACT, 0, -12},         [SFX_DIG_SOFT] = {C_ACT, 0, -11},
+    [SFX_DIG_LEAF] = {C_ACT, 0, -8},         [SFX_BREAK_STONE] = {C_ACT, 0, -9},      [SFX_BREAK_WOOD] = {C_ACT, 0, -9},
     [SFX_BREAK_SOFT] = {C_ACT, 0, -7},       [SFX_BREAK_GLASS] = {C_ACT, F_PITCHED, -12},
     [SFX_ORE] = {C_REWARD, F_PITCHED, 5},   [SFX_ORE_GEM] = {C_REWARD, F_PITCHED, -9},
     [SFX_STAR] = {C_REWARD, F_PITCHED | F_DUCK, -5}, [SFX_TRAVEL] = {C_REWARD, F_PITCHED | F_DUCK, -14},
@@ -243,10 +243,10 @@ static void recipe(int id)
     case SFX_DIG:         BND(1400, 900, 60, 2600, 0); break;
     case SFX_BREAK:       BND(1800, 600, 300, 3200, 0); P25(420, 260, 120, 1000, 0); break;
     case SFX_PLACE:       BND(1100, 700, 140, 3000, 0); P25(360, 300, 70, 900, 0); break;
-    case SFX_DIG_STONE:   GRT(4200, 2800, 40, 1500, 0); P25(640, 560, 25, 800, 0); break;
-    case SFX_DIG_WOOD:    P25(440, 340, 55, 1500, 0); BND(1200, 900, 30, 1200, 0); break;
+    case SFX_DIG_STONE:   BND(950, 520, 45, 2600, 0); GRT(1700, 900, 14, 700, 0); break;   /* a dull knock: no tone, no hiss */
+    case SFX_DIG_WOOD:    BND(720, 430, 55, 2600, 0); BND(1300, 950, 20, 900, 0); break;
     case SFX_DIG_SOFT:    BND(760, 520, 60, 3000, 0); break;
-    case SFX_DIG_LEAF:    GRT(5200, 3600, 50, 900, 0); BND(2600, 2200, 40, 1000, 0); break;
+    case SFX_DIG_LEAF:    BND(1300, 950, 50, 1800, 0); GRT(2000, 1400, 35, 500, 0); break;
     case SFX_BREAK_STONE: GRT(3200, 900, 170, 2600, 0); P25(460, 320, 80, 1100, 0); break;
     case SFX_BREAK_WOOD:  P25(380, 240, 120, 1600, 0); BND(1500, 600, 150, 2600, 0); break;
     case SFX_BREAK_SOFT:  BND(950, 460, 170, 3400, 0); GRT(2200, 900, 80, 700, 0); break;
@@ -727,12 +727,16 @@ void sfx_at(int id, float x, float y, float z)
 /* A block's own sound (dig, break, place) by what it is made of. */
 void sfx_block(int b, int what, uint32_t r)
 {
-    (void)r;
     int t = block_tool(b), k = b == GLASS || b == ICE ? 3 : t == K_PICK ? 0 : t == K_AXE ? 1 : t == K_SHOVEL ? 2 : 4;
     static const uint8_t dig[5] = {SFX_DIG_STONE, SFX_DIG_WOOD, SFX_DIG_SOFT, SFX_DIG_STONE, SFX_DIG_LEAF},
                          brk[5] = {SFX_BREAK_STONE, SFX_BREAK_WOOD, SFX_BREAK_SOFT, SFX_BREAK_GLASS, SFX_DIG_LEAF},
                          plc[5] = {SFX_DIG_STONE, SFX_DIG_WOOD, SFX_PLACE, SFX_DIG_STONE, SFX_PLACE};
-    if (what == 0) sfx(dig[k]);
+    if (what == 0) {                                       /* a blow, five a second: never the same one twice running */
+        static uint8_t last;
+        static const int8_t var[4] = {-2, -1, 1, 2};
+        last = (uint8_t)((last + 1 + hash4((int)r, 0, 0, 97) % 3) & 3);
+        sfx_pitch(dig[k], var[last]);
+    }
     else if (what == 1) sfx(brk[k]);
     else sfx_pitch(plc[k], -3);
 }
