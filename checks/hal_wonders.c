@@ -250,6 +250,17 @@ int main(int argc, char **argv)
 
     /* ---------- every kind: come upon it, light it ---------- */
     int lit0 = M.lit;
+    guide_off();                                           /* no arrow asked for: the arrivals turn it on */
+    {                                                       /* come upon one, 10 blocks off: told to find its light and use it, the arrow to it */
+        wonder_t *w = &found[WK_TOWER];
+        toast_clear();
+        stand((float)w->x + 0.5f, (float)colh_at(w->x, w->z + 10) + 1, (float)w->z + 10.5f);
+        P.flying = true;
+        idle(16);
+        P.flying = false;
+        CHECK(guide_on(&k, &gx, &gz) && k == SP_LIGHT && gx == w->x && gz == w->z, "come upon a tower: the arrow to its light (kind %d at %d %d, light %d %d)", k, gx, gz, w->x, w->z);
+        guide_off();
+    }
     for (int kd = 0; kd < NWK; kd++) {
         wonder_t *w = &found[kd];
         char nm[48];
@@ -283,6 +294,7 @@ int main(int argc, char **argv)
         if (scr == SC_NAMES) tap(BTN_A);                    /* (the owl: a name) */
         close_all();
         CHECK(scr == SC_PLAY, "%s: back to play (scr %d)", kind_file[kd], scr);
+        CHECK(!guide_on(&k, &gx, &gz), "%s: lit, the arrow the arrival turned on is gone (kind %d)", kind_file[kd], k);
         tap(BTN_L);                                         /* using it again: alone it says so; with another lit, travel's list */
         CHECK(kd == 0 ? scr == SC_PLAY : scr == SC_TRAVEL, "%s: a lit light used again (scr %d)", kind_file[kd], scr);
         close_all();

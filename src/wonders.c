@@ -450,10 +450,13 @@ int wonders_rise(void) { return grow_t * 32 / GROW_T; }   /* 0: risen; 32: not y
 uint32_t wonders_sig(void) { return pil_ver * 64u + (uint32_t)grow_t; }
 bool wonders_next(wonder_t *w) { if (next_on) *w = nextw; return next_on; }
 
+static bool auto_arrow;                    /* the arrow was turned on by an arrival, not asked for */
+
 /* After a new world, a load, the title's world: nothing announced yet, pillars again. */
 void wonders_reset(void)
 {
     told_cx = 0x7FFF;
+    auto_arrow = false;
     grow_t = 0;
     next_on = false;
     wonders_refresh();
@@ -461,8 +464,9 @@ void wonders_reset(void)
 }
 
 /* The arrow follows the next light only when the player asked it to (PLACES or the LIGHTS
-   tab: GUIDE ME); it never turns itself on. The pillar in the sky is the guide: it is in the
-   world, so looking for it is looking at the world (a HUD marker would replace that). */
+   tab: GUIDE ME), or once they are at an unlit wonder (wonders_tick). The pillar in the sky is
+   the guide on the way: it is in the world, so looking for it is looking at the world (a HUD
+   marker would replace that); at the wonder it stands overhead and points at nothing. */
 static void arrow_next(void)
 {
     int kind, x, z;
@@ -507,7 +511,13 @@ void wonders_tick(uint32_t frame)
     if (lit) { ui_fmt(a, sizeof a, "A %s YOU LIT", wonder_name[w.kind]); toast(a, w.gold ? "A GOLDEN ONE!" : ""); return; }
     ui_fmt(a, sizeof a, first ? "A %s!" : "ANOTHER %s!", wonder_name[w.kind]);
     toast(a, w.gold ? "A GOLDEN LIGHT! IT HOLDS MORE" : light_where[w.kind]);
+    toast(w.gold ? "FIND THE GOLDEN LIGHT, USE IT" : "FIND THE OLD LIGHT, USE IT", HINT("PRESS L ON IT: IT LIGHTS UP", "RIGHT CLICK IT: IT LIGHTS UP"));
     sfx(SFX_WONDER);
+    /* here, the pillar has done its work (it stands overhead): the arrow takes over to the light itself,
+       unless the player has it on something else */
+    int gk, gx, gz;
+    if (!guide_on(&gk, &gx, &gz)) { guide_to(SP_LIGHT, 0, w.x, w.y, w.z); auto_arrow = true; }
+    else if (gk == SP_LIGHT) guide_to(SP_LIGHT, 0, w.x, w.y, w.z);
 }
 
 /* Use on an old light: it is lit. Returns the gift it gave (-1 none; -2: not a wonder's light). */
@@ -518,6 +528,7 @@ int wonder_claim(int x, int y, int z)
     if (M.mode == MODE_CREATIVE) return -2;
     if (!set_block(x, y, z, LIT)) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return -2; }
     M.lit++; SES.lit++;
+    if (auto_arrow) { auto_arrow = false; guide_off(); }   /* lit: the arrow the arrival turned on goes with it */
     lands_light(&w);
     M.seen |= (uint8_t)(1 << w.kind);
     album_find(AL_PLACE, PL_ISLAND + w.kind);
