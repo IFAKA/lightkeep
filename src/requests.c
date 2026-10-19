@@ -264,7 +264,7 @@ void requests_photo(void)
         for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].pet == r->pet + 1) mobs[i].love = 60;
         sfx(SFX_LOVE);
         r->on = 0;
-        M.req_done++; SES.asked++;
+        M.req_done++; SES.asked++; trail(TK_ASK, 0);
         break;                                             /* one at a time: each its own moment */
     }
 }

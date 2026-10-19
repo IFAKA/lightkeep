@@ -118,6 +118,7 @@ void album_find(int kind, int id)
     for (int h = 0; h < NHAT; h++) had[h] = hat_unlocked(h);
     S.album[k >> 5] |= 1u << (k & 31);
     SES.finds++;
+    trail(TK_FIND, k);
     settings_save();
     sfx(SFX_ALBUM);
     char b[40];

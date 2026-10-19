@@ -1,0 +1,209 @@
+/*
+ * hal_report_trail.c - ./report --trail: the trail (games/lightkeep/trail.c) read in
+ * order. The last visits as timelines (runs of the same event folded: MINE DIRT x12),
+ * what follows what (and the seconds between), each time the inventory opened (what
+ * was done in it, how long), what a craft led to, how visits end, and the systems
+ * reached per visit. Counts say how much; this says in what order, which is what a
+ * prediction (the recipe likely next, the slot likely wanted) would learn from.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../games/lightkeep/lightkeep.h"
+
+size_t read_blob(const char *path, bool hex, uint8_t *buf, size_t cap);   /* hal_report.c */
+int    pct(unsigned a, unsigned b);
+int    cmp_int(const void *a, const void *b);
+extern const char *const scr_name[], *const hc_name[NHC], *const kind_name[8];
+
+static const char *const tk_name[NTK] = {"-", "VISIT", "END", "mined", "placed", "crafted", "nothing to craft", "lost (bag full)",
+    "ate", "broke", "opened", "back from", "hotbar", "went idle", "hurt by", "died to", "defeated", "tamed", "goal", "find",
+    "photo asked done", "light lit", "arrived at a wonder", "land in bloom", "trip by light", "plan made", "plan done", "slept",
+    "arrow set", "setting changed", "trashed", "sorted the bag"};
+static const char *const end_name[] = {"power", "goodbye card", "time limit", "title", "window closed"};
+
+typedef struct { trail_ev_t e; int n; } run_t;            /* an event and how many times in a row */
+typedef struct { int from, to; uint32_t seq; } visit_t;    /* runs [from, to) */
+
+static trail_ev_t E[TRAIL_CAP];
+static run_t      R[TRAIL_CAP];
+static visit_t    VI[TRAIL_CAP / 2];
+static int        ne, nr, nvi;
+
+static bool has_item(int k) { return k == TK_MINE || k == TK_PLACE || k == TK_CRAFT || k == TK_CRAFT_NONE || k == TK_LOST || k == TK_EAT || k == TK_BROKE || k == TK_TRASH; }
+static bool is_ui(int k) { return k == TK_SCREEN || k == TK_BACK || k == TK_SEL || k == TK_IDLE || k == TK_SETTING || k == TK_SORT || k == TK_TRASH; }
+
+static const char *what(trail_ev_t e, char *b, size_t n)
+{
+    int k = e.kind < NTK ? e.kind : 0, a = e.arg;
+    if (has_item(k)) snprintf(b, n, "%s %s", tk_name[k], a < NITEM ? items[a].name : "?");
+    else if (k == TK_SCREEN || k == TK_BACK) snprintf(b, n, "%s %s", tk_name[k], a <= SC_TRAVEL ? scr_name[a] : "?");
+    else if (k == TK_SEL) snprintf(b, n, "hotbar slot %d", a + 1);
+    else if (k == TK_HURT || k == TK_DIED) snprintf(b, n, "%s %s%s%s", tk_name[k], (a & 0x3f) < NHC ? hc_name[a & 0x3f] : "?",
+                                                     a & TW_UNDER ? ", underground" : "", a & TW_NIGHT ? ", at night" : "");
+    else if (k == TK_KILL || k == TK_TAME) snprintf(b, n, "%s %s", tk_name[k], kind_name[a & 7]);
+    else if (k == TK_END) snprintf(b, n, "END (%s)", a <= DE_CLOSED ? end_name[a] : "?");
+    else if (k == TK_GOAL || k == TK_FIND || k == TK_ARRIVE || k == TK_LAND || k == TK_ARROW || k == TK_PLAN) snprintf(b, n, "%s %d", tk_name[k], a);
+    else snprintf(b, n, "%s", tk_name[k]);
+    return b;
+}
+
+static int median(int *v, int n) { if (!n) return 0; qsort(v, (size_t)n, sizeof *v, cmp_int); return v[n / 2]; }
+
+static int load(const char *path, bool hex)
+{
+    static uint8_t buf[sizeof(trail_hdr_t) + sizeof E];
+    size_t n = read_blob(path, hex, buf, sizeof buf);
+    if (n == (size_t)-1) { perror(path); return -1; }
+    trail_hdr_t h;
+    if (n < sizeof h) return 0;
+    memcpy(&h, buf, sizeof h);
+    if (h.magic != TRAIL_MAGIC || h.cap != TRAIL_CAP) { fprintf(stderr, "%s: not a trail\n", path); return -1; }
+    uint32_t have = h.next < TRAIL_CAP ? h.next : TRAIL_CAP, first = h.next - have;
+    for (uint32_t i = first; i < h.next; i++) {
+        size_t off = sizeof h + (size_t)(i % TRAIL_CAP) * sizeof(trail_ev_t);
+        if (off + sizeof(trail_ev_t) > n) break;
+        memcpy(&E[ne++], buf + off, sizeof(trail_ev_t));
+    }
+    int s = 0;                                              /* (the ring's oldest visit may have lost its mark: skipped) */
+    while (s < ne && E[s].kind != TK_VISIT) s++;
+    for (int i = s; i < ne; i++) {                          /* fold runs; a visit per mark (a mark of the same seq: it went on) */
+        trail_ev_t e = E[i];
+        if (e.kind == TK_VISIT) {
+            if (nvi && VI[nvi - 1].seq == e.t) continue;
+            if (nvi) VI[nvi - 1].to = nr;
+            VI[nvi++] = (visit_t){nr, nr, e.t};
+        }
+        if (nr && e.kind != TK_VISIT && R[nr - 1].e.kind == e.kind && R[nr - 1].e.arg == e.arg && e.kind != TK_CRAFT) { R[nr - 1].n++; continue; }
+        R[nr++] = (run_t){e, 1};
+    }
+    if (nvi) VI[nvi - 1].to = nr;
+    return ne;
+}
+
+int trail_report(const char *path, bool hex)
+{
+    int n = load(path, hex);
+    if (n < 0) return 1;
+    if (!nvi) { printf("TRAIL: no visits yet (%s)\n", path); return 0; }
+    printf("TRAIL: %d events in %d visits (visit %u .. %u)\n", ne, nvi, VI[0].seq, VI[nvi - 1].seq);
+    char b[64];
+
+    /* the last visits, as they went */
+    for (int v = nvi > 3 ? nvi - 3 : 0; v < nvi; v++) {
+        printf("\nVISIT %u\n", VI[v].seq);
+        int shown = 0;
+        for (int i = VI[v].from + 1; i < VI[v].to; i++, shown++) {
+            if (shown == 80) { printf("  ... %d more\n", VI[v].to - i); break; }
+            int t = R[i].e.t;
+            if (R[i].n > 1) printf("  %2d:%02d  %s x%d\n", t / 60, t % 60, what(R[i].e, b, sizeof b), R[i].n);
+            else printf("  %2d:%02d  %s\n", t / 60, t % 60, what(R[i].e, b, sizeof b));
+        }
+    }
+
+    /* what follows what (by kind; the seconds between) */
+    static int cnt[NTK][NTK], gaps[NTK * NTK][64], ng[NTK * NTK];
+    for (int v = 0; v < nvi; v++)
+        for (int i = VI[v].from + 2; i < VI[v].to; i++) {
+            int a = R[i - 1].e.kind, z = R[i].e.kind;
+            if (a >= NTK || z >= NTK) continue;
+            cnt[a][z]++;
+            if (ng[a * NTK + z] < 64) gaps[a * NTK + z][ng[a * NTK + z]++] = R[i].e.t - R[i - 1].e.t;
+        }
+    printf("\nWHAT FOLLOWS WHAT            then                         times  s between (median)\n");
+    for (int shown = 0; shown < 20; shown++) {
+        int ba = 0, bz = 0, bn = 0;
+        for (int a = 0; a < NTK; a++) for (int z = 0; z < NTK; z++) if (cnt[a][z] > bn) { bn = cnt[a][z]; ba = a; bz = z; }
+        if (!bn) break;
+        printf("  %-26s %-28s %5d %6d\n", tk_name[ba], tk_name[bz], bn, median(gaps[ba * NTK + bz], ng[ba * NTK + bz]));
+        cnt[ba][bz] = 0;
+    }
+
+    /* the inventory: each time it opened */
+    static int dur[4096], nd;
+    int opens = 0, with_craft = 0, crafts = 0, none_first = 0, moves = 0;
+    for (int v = 0; v < nvi; v++)
+        for (int i = VI[v].from; i < VI[v].to; i++) {
+            if (R[i].e.kind != TK_SCREEN || R[i].e.arg != SC_INV) continue;
+            opens++;
+            int k = 0, j = i + 1, first = -1;
+            for (; j < VI[v].to && !(R[j].e.kind == TK_BACK && R[j].e.arg == SC_INV) && R[j].e.kind != TK_SCREEN; j++) {
+                if (R[j].e.kind == TK_CRAFT) k++;
+                if (first < 0 && (R[j].e.kind == TK_CRAFT || R[j].e.kind == TK_CRAFT_NONE)) first = R[j].e.kind;
+                if (R[j].e.kind == TK_TRASH || R[j].e.kind == TK_SORT) moves++;
+            }
+            if (k) with_craft++;
+            crafts += k;
+            if (first == TK_CRAFT_NONE) none_first++;
+            if (j < VI[v].to && nd < 4096) dur[nd++] = R[j].e.t - R[i].e.t;
+        }
+    printf("\nTHE INVENTORY      %d opened, %d%% with a craft, %.1f crafts an opening, %d s open (median),\n"
+           "                   %d began with nothing to craft, %d sorts and trashes\n",
+           opens, pct((unsigned)with_craft, (unsigned)opens), opens ? (double)crafts / opens : 0.0, median(dur, nd), none_first, moves);
+
+    /* what a craft led to: the next thing done in play within 2 min */
+    static int nx[NITEM][NTK][2];                           /* [crafted][next kind]: times, same item */
+    static int any[NITEM];
+    for (int v = 0; v < nvi; v++)
+        for (int i = VI[v].from; i < VI[v].to; i++) {
+            if (R[i].e.kind != TK_CRAFT || R[i].e.arg >= NITEM) continue;
+            int it = R[i].e.arg;
+            any[it]++;
+            for (int j = i + 1; j < VI[v].to && R[j].e.t - R[i].e.t <= 120; j++) {
+                int k = R[j].e.kind;
+                if (is_ui(k) || k == TK_CRAFT || k == TK_CRAFT_NONE || k >= NTK) continue;
+                nx[it][k][0]++;
+                if (R[j].e.arg == it) nx[it][k][1]++;
+                break;
+            }
+        }
+    printf("\nAFTER A CRAFT      crafted  then, most often (of those crafts; same item)\n");
+    for (int it = 1; it < NITEM; it++) {
+        if (!any[it]) continue;
+        int bk = 0;
+        for (int k = 1; k < NTK; k++) if (nx[it][k][0] > nx[it][bk][0]) bk = k;
+        if (nx[it][bk][0]) printf("  %-16s %6d  %s %d (%d the same item)\n", items[it].name, any[it], tk_name[bk], nx[it][bk][0], nx[it][bk][1]);
+        else printf("  %-16s %6d  nothing within 2 min\n", items[it].name, any[it]);
+    }
+
+    /* how visits end: the last thing done in play */
+    static int last[NTK];
+    for (int v = 0; v < nvi; v++)
+        for (int i = VI[v].to - 1; i > VI[v].from; i--) {
+            int k = R[i].e.kind;
+            if (k == TK_END || is_ui(k) || k >= NTK) continue;
+            last[k]++;
+            break;
+        }
+    printf("\nTHE LAST THING     ");
+    for (int k = 0; k < NTK; k++) if (last[k]) printf("%s %d   ", tk_name[k], last[k]);
+    printf("\n");
+
+    /* hurts by cause and where: underground or not, day or night */
+    static int hw[NHC][4];
+    int nh = 0;
+    for (int i = 0; i < nr; i++)
+        if ((R[i].e.kind == TK_HURT || R[i].e.kind == TK_DIED) && (R[i].e.arg & 0x3f) < NHC) {
+            hw[R[i].e.arg & 0x3f][(R[i].e.arg & TW_UNDER ? 2 : 0) + (R[i].e.arg & TW_NIGHT ? 1 : 0)] += R[i].n;
+            nh += R[i].n;
+        }
+    printf("\nHURT WHERE         open by day  open at night  under by day  under at night\n");
+    for (int h = 0; h < NHC; h++)
+        if (hw[h][0] + hw[h][1] + hw[h][2] + hw[h][3]) printf("  %-16s %11d %14d %13d %15d\n", hc_name[h], hw[h][0], hw[h][1], hw[h][2], hw[h][3]);
+    if (!nh) printf("  (no hurts)\n");
+
+    /* the systems reached per visit */
+    static const int sys[] = {TK_GOAL, TK_FIND, TK_ASK, TK_LIT, TK_ARRIVE, TK_LAND, TK_ARROW, TK_TRAVEL, TK_PLAN, TK_PLAN_DONE,
+                              TK_EAT, TK_SLEEP, TK_SETTING, TK_DIED, TK_TAME, TK_KILL};
+    printf("\nSYSTEMS            visits reached  times\n");
+    for (unsigned s = 0; s < sizeof sys / sizeof sys[0]; s++) {
+        int vis = 0, times = 0;
+        for (int v = 0; v < nvi; v++) {
+            int t = 0;
+            for (int i = VI[v].from; i < VI[v].to; i++) if (R[i].e.kind == sys[s]) t += R[i].n;
+            vis += t > 0; times += t;
+        }
+        printf("  %-20s %3d of %-3d %6d\n", tk_name[sys[s]], vis, nvi, times);
+    }
+    return 0;
+}

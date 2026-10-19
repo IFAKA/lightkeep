@@ -225,6 +225,7 @@ void settings_load(void)
 
 void settings_save(void)
 {
+    if (scr == SC_SETTINGS || scr == SC_PARENT || scr == SC_WARDROBE) trail(TK_SETTING, scr);   /* a choice, not the game's own saves */
     struct { uint32_t magic; settings_t s; } f = {SET_MAGIC, S};
     if (svc_save_open(0)) { svc_save_write(&f, sizeof f); svc_save_close(); }
 }

@@ -516,6 +516,7 @@ void wonders_tick(uint32_t frame)
     /* here, the pillar has done its work (it stands overhead): the arrow takes over to the light itself,
        unless the player has it on something else */
     int gk, gx, gz;
+    trail(TK_ARRIVE, w.kind);
     if (!guide_on(&gk, &gx, &gz)) { guide_to(SP_LIGHT, 0, w.x, w.y, w.z); auto_arrow = true; }
     else if (gk == SP_LIGHT) guide_to(SP_LIGHT, 0, w.x, w.y, w.z);
 }
@@ -527,7 +528,7 @@ int wonder_claim(int x, int y, int z)
     if (!wonder_at(x, z, &w) || w.x != x || w.y != y || w.z != z || wonder_lit(&w)) return -2;
     if (M.mode == MODE_CREATIVE) return -2;
     if (!set_block(x, y, z, LIT)) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return -2; }
-    M.lit++; SES.lit++; tally_lit();
+    M.lit++; SES.lit++; tally_lit(); trail(TK_LIT, 0);
     if (auto_arrow) { auto_arrow = false; guide_off(); }   /* lit: the arrow the arrival turned on goes with it */
     lands_light(&w);
     M.seen |= (uint8_t)(1 << w.kind);

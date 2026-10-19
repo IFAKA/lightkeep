@@ -38,13 +38,15 @@ static void put(void)
     if (off > svc_blob_size(DIARY_BLOB)) return;           /* (a gap: never, unless the blob was cut) */
     if (svc_blob_write(DIARY_BLOB, off, &R, sizeof R) && svc_blob_sync(DIARY_BLOB) && R.seq > (uint32_t)count_)
         count_ = R.seq < DIARY_N ? (int)R.seq : DIARY_N;
-    tally_put(R.seq);                                       /* the tally beside it (tally.c) */
+    tally_put(R.seq);
+    trail_flush();                                       /* the tally beside it (tally.c) */
 }
 
 void diary_init(void)
 {
     size_t n = svc_blob_size(DIARY_BLOB);
     next_seq = 1; count_ = 0; open_ = false;
+    trail_init();
     memset(&R, 0, sizeof R);
     if (n % sizeof R || n > DIARY_N * sizeof R) { svc_blob_erase(DIARY_BLOB); return; }
     uint32_t top = 0;
@@ -66,6 +68,7 @@ void diary_begin(void)
     idle_f = 0; last_at = 0; prev_hp = -1;
     memset(prev, 0, sizeof prev);
     tally_begin();
+    trail_begin(next_seq, M.mode);
 }
 
 void diary_input(const input_t *in)
@@ -74,7 +77,7 @@ void diary_input(const input_t *in)
                    in->lx > 20 || in->lx < -20 || in->ly > 20 || in->ly < -20 ||
                    in->rx > 20 || in->rx < -20 || in->ry > 20 || in->ry < -20;
     idle_f = touched ? 0 : idle_f + 1;
-    if (open_) tally_frame(in);
+    if (open_) { tally_frame(in); trail_frame(in); }
 }
 
 static uint8_t sat8(unsigned v) { return (uint8_t)(v > 255 ? 255 : v); }
@@ -135,6 +138,7 @@ void diary_tick(void)
     if (P.y + 3 < (float)height_at(ffloor(P.x), ffloor(P.z))) R.under++;
 
     tally_tick();
+    trail_tick();
 
     if (R.secs == 5 || R.secs % 60 == 30) { fill(); put(); }
 }
@@ -144,6 +148,7 @@ void diary_end(int how)
     if (!open_) return;
     open_ = false;
     R.end = (uint8_t)how;
+    trail_end(how);
     fill();
     put();
     alloc_settle(&R);                                       /* the lead of the visit before, settled by this one */
@@ -169,9 +174,11 @@ void diary_resume(void)
     if (open_ || !R.seq || R.end != DE_REST) return;
     R.end = DE_OPEN;
     open_ = true;
+    trail_begin(R.seq, R.mode);
 }
 
 int diary_count(void) { return count_; }
+uint32_t diary_seq(void) { return R.seq ? R.seq : next_seq; }
 
 bool diary_last(diary_t *r)
 {

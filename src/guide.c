@@ -170,6 +170,7 @@ bool guide_to(int kind, int num, int x, int y, int z)
     if (kind != SP_TRAIL && dist_to(x, z) <= ARRIVE && y - feet_y() < 4 && feet_y() - y < 4) return false;
     W.g = (target_t){(int16_t)x, (int16_t)z, (uint8_t)y, (uint8_t)kind, (uint8_t)num, 1};
     if (kind == SP_LIGHT) SES.went_light = 1;
+    trail(TK_ARROW, kind);
     return true;
 }
 

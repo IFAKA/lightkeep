@@ -9,6 +9,9 @@
  *        ./report --tally [file] what the visits did, counted (games/lightkeep/tally.c; default
  *                                saves/blob17.bin, also shown after the diary when it is there)
  *
+ *        ./report --trail [file] what the visits did in order (games/lightkeep/trail.c, hal_report_trail.c;
+ *                                default saves/blob8.bin; --hex before it for the Pico's "blob 8")
+ *
  * Linked with items.c for the items' names; what it reaches for in the game is stubbed below.
  */
 #include <stdio.h>
@@ -17,6 +20,8 @@
 #include <ctype.h>
 #include <stddef.h>
 #include "../games/lightkeep/lightkeep.h"
+
+int trail_report(const char *path, bool hex);   /* hal_report_trail.c */
 
 static diary_t V[DIARY_N];
 static int nv;
@@ -34,6 +39,7 @@ bool wonder_at(int x, int z, wonder_t *w) { (void)x; (void)z; (void)w; return fa
 void tally_crafted(int id) { (void)id; }
 void tally_got(int id, int n, int left) { (void)id; (void)n; (void)left; }
 void tally_spent(int id, int n) { (void)id; (void)n; }
+void trail(int kind, int arg) { (void)kind; (void)arg; }
 
 static const char *const act_name[NDA] = {"move", "dig", "build", "fight", "photo", "menu", "still", "idle"};
 static const char *const end_name[] = {"switched off", "goodbye card", "time limit", "title", "window closed"};
@@ -46,7 +52,7 @@ static int cmp_seq(const void *a, const void *b)
     uint32_t x = ((const diary_t *)a)->seq, y = ((const diary_t *)b)->seq;
     return x < y ? -1 : x > y;
 }
-static int cmp_int(const void *a, const void *b) { int x = *(const int *)a, y = *(const int *)b; return (x > y) - (x < y); }
+int cmp_int(const void *a, const void *b) { int x = *(const int *)a, y = *(const int *)b; return (x > y) - (x < y); }
 
 static void date(uint32_t days, char *b)                 /* days since 2000-01-01 -> YYYY-MM-DD (Hinnant) */
 {
@@ -57,7 +63,7 @@ static void date(uint32_t days, char *b)                 /* days since 2000-01-0
     sprintf(b, "%04d-%02d-%02d", (int)(y + (m <= 2)), m, d);
 }
 
-static int pct(unsigned a, unsigned b) { return b ? (int)((a * 100u + b / 2) / b) : 0; }
+int pct(unsigned a, unsigned b) { return b ? (int)((a * 100u + b / 2) / b) : 0; }
 
 static unsigned engaged(const diary_t *r)                /* what a visit took up, a bit per arm (as alloc_engaged) */
 {
@@ -72,7 +78,7 @@ static unsigned engaged(const diary_t *r)                /* what a visit took up
     return m;
 }
 
-static size_t read_blob(const char *path, bool hex, uint8_t *buf, size_t cap)   /* bytes read, (size_t)-1: no file */
+size_t read_blob(const char *path, bool hex, uint8_t *buf, size_t cap)   /* bytes read, (size_t)-1: no file */
 {
     FILE *f = fopen(path, hex ? "r" : "rb");
     if (!f) return (size_t)-1;
@@ -151,15 +157,15 @@ static void kinds(int from, int to, unsigned out[NDA], unsigned *all)
     for (int i = from; i < to; i++) for (int a = 0; a < NDA; a++) { out[a] += V[i].act[a]; *all += V[i].act[a]; }
 }
 
-static const char *const scr_name[] = {"play", "title", "worlds", "new world", "delete", "settings", "pause", "inventory", "goals",
+const char *const scr_name[] = {"play", "title", "worlds", "new world", "delete", "settings", "pause", "inventory", "goals",
     "dead", "the end", "daily", "race", "album", "wardrobe", "welcome", "parents", "rest", "camera", "photos", "goodbye",
     "places", "gallery", "names", "gift", "travel"};
 static const char *const btn_name[16] = {"up", "down", "left", "right", "A", "B", "START", "SELECT", "X", "Y", "L", "R",
                                          "sneak", "key Q", "key R", "wheel"};
 static const char *const te_name[NTE] = {"crafts", "craft all", "nothing to craft", "bag moves", "sorts", "trashed", "untrashed",
                                          "bag full", "toasts", "hotbar picks", "jumps", "trips by light", "plans", "sleeps"};
-static const char *const hc_name[NHC] = {"other", "Gloom", "falls", "drowning", "hunger"};
-static const char *const kind_name[8] = {"-", "Gloom", "boar", "bunny", "owl", "?", "?", "?"};
+const char *const hc_name[NHC] = {"other", "Gloom", "falls", "drowning", "hunger"};
+const char *const kind_name[8] = {"-", "Gloom", "boar", "bunny", "owl", "?", "?", "?"};
 
 static int med16(const tally_t *t, int n, size_t off)      /* the median of a uint16 field over the visits that have it */
 {
@@ -253,6 +259,7 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--hex")) hex = true;
         else if (!strcmp(argv[i], "--csv")) as_csv = true;
+        else if (!strcmp(argv[i], "--trail")) return trail_report(i + 1 < argc ? argv[i + 1] : "saves/blob8.bin", hex);
         else if (!strcmp(argv[i], "--tally")) { only_tally = true; if (!named) path = "saves/blob17.bin"; }
         else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
             printf("usage: ./report [--hex] [--csv] [--tally] [file]   (default %s, --tally saves/blob17.bin; --hex: the Pico's \"blob 16\" / \"blob 17\" over USB)\n", path);

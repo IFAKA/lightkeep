@@ -99,7 +99,11 @@ diary: $(CORE) $(LKG) hal/hal_diary.c
 	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@ -lm
 
 # What the play diary says (saves/blob16.bin, or a file; --hex: the Pico's "blob 16" over USB): ./report [-h]
-report: hal/hal_report.c games/lightkeep/items.c
+# The trail (what a visit did, in order) through the real input path: ./trail [out.bin], for ./report --trail.
+trail: $(CORE) $(LKG) hal/hal_trail.c
+	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@ -lm
+
+report: hal/hal_report.c hal/hal_report_trail.c games/lightkeep/items.c
 	$(CC) $(CFLAGS) $(INC) $^ -o $@
 
 # The player's plan and the allocator (the driver each visit leads with): a walk-forward model against bands, then
@@ -219,7 +223,7 @@ test-fp: headless-fp
 	./headless-fp 3000 2 > /dev/null && echo "seed 2 ok"
 	./headless-fp 3000 3 > /dev/null && echo "seed 3 ok"
 
-test-lk: headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary report alloc night craft sound whole
+test-lk: headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail report alloc night craft sound whole
 	games/lightkeep/lint-ui.sh
 	./balance | tail -1
 	./headless-lk 3000 1
@@ -236,6 +240,7 @@ test-lk: headless-lk headless-lk-night caves shots doors grave title places name
 	./names | tail -1
 	./wonders
 	./diary /tmp/lk-diary.bin
+	./trail /tmp/lk-trail.bin
 	./report /tmp/lk-diary.bin | head -3
 	./alloc | tail -1
 	./night
@@ -244,7 +249,7 @@ test-lk: headless-lk headless-lk-night caves shots doors grave title places name
 	./whole /tmp/lk-whole | tail -1
 
 clean:
-	rm -f whole craft sound album cover night alloc diary report cores flash headless-lk-flash shots-flash headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots doors grave title places names qemu-fp.elf qemu-lk.elf qemu-lk-water.elf qemu-iso.elf frame.ppm
+	rm -f trail whole craft sound album cover night alloc diary report cores flash headless-lk-flash shots-flash headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots doors grave title places names qemu-fp.elf qemu-lk.elf qemu-lk-water.elf qemu-iso.elf frame.ppm
 
 # Always rebuild (takes a second) so changing FP=... is never silently ignored.
 .PHONY: whole craft sound album cover night alloc diary report cores flash headless-lk-flash shots-flash test-pico web-lk all test test-fp test-lk clean cpu cpu-fp cpu-lk cpu-lk-water headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots doors grave title places names \

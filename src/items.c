@@ -197,6 +197,7 @@ int inv_add(int id, int n)
     int first = bag_first(id) ? 9 : 0;
     for (int k = 0; k < INV_N && n; k++) n = fill_empty((first + k) % INV_N, id, n);
     tally_got(id, n0, n);
+    if (n) trail(TK_LOST, id);
     return n;
 }
 
@@ -316,7 +317,7 @@ void craft(int r)
 {
     for (int k = 0; k < 3; k++) if (recipes[r].in[k][1]) { inv_take(recipes[r].in[k][0], recipes[r].in[k][1]); tally_spent(recipes[r].in[k][0], recipes[r].in[k][1]); }
     inv_add(recipes[r].out, recipes[r].n);
-    tally_crafted(recipes[r].out);
+    tally_crafted(recipes[r].out); trail(TK_CRAFT, recipes[r].out);
 }
 
 /* ---------- chests: loot is a function of the chest's position ----------

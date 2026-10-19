@@ -90,7 +90,7 @@ bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a 
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + diary_ram() + tally_ram() + plan_ram() + requests_ram() + sky_ram() + travel_ram() + alloc_ram() + audio_ram() + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + requests_ram() + sky_ram() + travel_ram() + alloc_ram() + audio_ram() + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
@@ -106,6 +106,7 @@ void goal(int g)
     if (M.mode == MODE_CREATIVE || ((M.goals >> g) & 1)) return;
     M.goals |= 1u << g;
     SES.goals++;
+    trail(TK_GOAL, g);
     sfx(SFX_GOAL);
     if (M.mode == MODE_DAILY) {                            /* the race: each goal's time against today's best run */
         unsigned t = M.frames / TARGET_FPS;
@@ -302,6 +303,7 @@ void player_hurt(int dmg, float kx, float kz, int cause)
     if (M.mode == MODE_CREATIVE || P.hp <= 0 || P.hurt_t) return;
     hearts_hit(P.hp);
     tally_hurt(cause, dmg < P.hp ? dmg : P.hp, dmg >= P.hp);
+    trail(dmg >= P.hp ? TK_DIED : TK_HURT, cause | trail_where());
     P.hp -= dmg;
     director_event(P.hp <= 0 ? 2 : 1);
     P.hurt_t = 10;
@@ -520,7 +522,7 @@ static void wear(void)
     slot_t *s = held_slot();
     if (M.mode == MODE_CREATIVE || !s->n || !tool_max(s->id)) return;
     if (--s->dur == 0) {
-        tally_broke(s->id);
+        tally_broke(s->id); trail(TK_BROKE, s->id);
         toast("YOUR TOOL BROKE", items[s->id].name);
         s->n = 0; s->id = 0;
         sfx(SFX_TOOL_BREAK);
@@ -606,7 +608,7 @@ static void break_block(int x, int y, int z, int b, bool drops)
     fx_break(x, y, z, b);
     M.mined++;
     SES.mined++;
-    tally_mined(b);
+    tally_mined(b); trail(TK_MINE, b);
     drop_unheld(x, y + 1, z);                              /* torches and crops fall with their support */
     drop_unheld(x + 1, y, z); drop_unheld(x - 1, y, z);    /* wall torches too */
     drop_unheld(x, y, z + 1); drop_unheld(x, y, z - 1);
@@ -833,7 +835,7 @@ static void eat(void)
     if (P.food >= 20 && M.mode != MODE_DAILY && P.hp >= 20) { toast("YOU ARE NOT HUNGRY", "FEED A BOAR OR BUNNY?"); return; }
     P.food += items[s->id].food;
     if (P.food > 20) P.food = 20;
-    tally_spent(s->id, 1);
+    tally_spent(s->id, 1); trail(TK_EAT, s->id);
     if (--s->n == 0) s->id = 0;
     sfx(SFX_EAT);
     P.swing_t = 10;                                        /* the hand brings it up */
@@ -976,7 +978,7 @@ static void bed_use(int x, int y, int z)
         if (!was) toast(a, "YOU WILL WAKE UP HERE");
         return;
     }
-    tally_ev(TE_SLEEP);
+    tally_ev(TE_SLEEP); trail(TK_SLEEP, 0);
     sleep_t = SLEEP_FRAMES;                                /* the screen fades; the morning comes at the black */
     ui_fmt(sleep_sub, sizeof sleep_sub, "%s", was ? "YOU SLEPT IN YOUR BED" : a);
     (void)b;
@@ -1053,7 +1055,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         if (!place_door(qx, qy, qz)) return;
         sfx(SFX_PLACE);
         SES.placed++;
-        tally_placed(DOOR);
+        tally_placed(DOOR); trail(TK_PLACE, DOOR);
         if (M.mode != MODE_CREATIVE) { slot_t *s = held_slot(); if (--s->n == 0) s->id = 0; }
         return;
     }
@@ -1078,7 +1080,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
     if (place == CROP0) SES.seeds++;
     else if (place == SAPLING) SES.saplings++;
     else SES.placed++;
-    tally_placed(id);
+    tally_placed(id); trail(TK_PLACE, id);
     if (M.mode != MODE_CREATIVE) { slot_t *s = held_slot(); if (--s->n == 0) s->id = 0; }
     if (place == TORCH) goal(G_TORCH);
     if (place == BEACON) {
@@ -1177,7 +1179,7 @@ static void survival_rules(bool moving)
         P.regen_t = 0; P.hp++;
         if (!peaceful) P.food_t += 300;
     }
-    if (P.food == 0 && ++P.starve_t >= 120) { P.starve_t = 0; if (P.hp > 1) { P.hp--; tally_hurt(HC_STARVE, 1, false); } sfx(SFX_HURT); }
+    if (P.food == 0 && ++P.starve_t >= 120) { P.starve_t = 0; if (P.hp > 1) { P.hp--; tally_hurt(HC_STARVE, 1, false); trail(TK_HURT, HC_STARVE | trail_where()); } sfx(SFX_HURT); }
     /* air */
     if (in_water(EYE)) {
         if (P.air > 0 && (!has_gift(GF_HELMET) || frame % 4 == 0)) P.air--;   /* the bubble helmet: four times as long */

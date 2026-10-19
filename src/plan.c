@@ -151,7 +151,7 @@ static void set_plan(int k, int pet)
     }
     M.plan_x = (int16_t)x; M.plan_y = (uint8_t)(y < 0 ? 0 : y >= WH ? WH - 1 : y); M.plan_z = (int16_t)z;
     M.plans_set++; SES.plans++;
-    tally_ev(TE_PLAN);
+    tally_ev(TE_PLAN); trail(TK_PLAN, M.plan);
     sfx(SFX_OK);
 }
 
@@ -167,7 +167,7 @@ void plan_done(void)
     if (!plan_on()) return;
     plan_text(b, sizeof b);
     M.plan = PK_NONE;
-    M.plans_done++; SES.plans_done++;
+    M.plans_done++; SES.plans_done++; trail(TK_PLAN_DONE, 0);
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type && mobs[i].pet) mobs[i].love = 60;
     sfx(SFX_GOAL);
     toast_now("YOU DID WHAT YOU PLANNED!", b);
