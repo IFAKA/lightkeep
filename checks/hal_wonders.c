@@ -177,13 +177,13 @@ int main(int argc, char **argv)
     idle(3);
     shot("01-pillar");
     int cxp = VX + MC_VIEW_W / 2, beam = 0, beside = 0;     /* rows under the toasts, over the crosshair */
-    for (int y = VY + 50; y < VY + 110; y += 4) beam += lcd[y * SCREEN_W + cxp] != sky_col && lcd[y * SCREEN_W + cxp + 1] != sky_col;
-    for (int y = VY + 50; y < VY + 110; y += 4) beside += lcd[y * SCREEN_W + cxp + 60] != sky_col;
+    for (int y = VY + 50; y < VY + 110; y += 4) beam += lcd[y * SCREEN_W + cxp] != render_sky_at(y) && lcd[y * SCREEN_W + cxp + 1] != render_sky_at(y);
+    for (int y = VY + 50; y < VY + 110; y += 4) beside += lcd[y * SCREEN_W + cxp + 60] != render_sky_at(y);
     CHECK(beam >= 14 && beside <= 2, "a pillar straight ahead in the sky (%d of 15 rows), not beside it (%d)", beam, beside);
     P.yaw += PI_F;
     idle(3);
     beam = 0;
-    for (int y = VY + 50; y < VY + 110; y += 4) beam += lcd[y * SCREEN_W + cxp] != sky_col;
+    for (int y = VY + 50; y < VY + 110; y += 4) beam += lcd[y * SCREEN_W + cxp] != render_sky_at(y);
     CHECK(beam <= 1, "none behind (%d)", beam);
     P.flying = false;
 

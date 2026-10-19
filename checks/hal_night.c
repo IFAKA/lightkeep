@@ -89,7 +89,7 @@ static int sky_marks(int x0, int x1)
 {
     int n = 0;
     for (int y = VY + TOAST_H + 8; y < VY + MC_VIEW_H / 2 - 8; y++)   /* under the toasts, over the crosshair */
-        for (int x = x0; x < x1; x++) n += lcd[y * SCREEN_W + x] != sky_col;
+        for (int x = x0; x < x1; x++) n += lcd[y * SCREEN_W + x] != render_sky_at(y);
     return n;
 }
 
@@ -128,7 +128,7 @@ int main(int argc, char **argv)
     hover(3);
     toast_clear(); idle(2);
     int day_marks = sky_marks(VX + 20, VX + MC_VIEW_W - 20);
-    CHECK(!sky_on && day_marks <= 4, "by day: nothing in the sky (%d marks)", day_marks);
+    CHECK(sky_on && day_marks >= 20 && day_marks <= 400, "by day: the sun, and only the sun (%d marks)", day_marks);
     M.tod = (uint32_t)(night_start() + (MC_DAY_LEN - night_start() + MC_DAY_LEN / 25) / 2);   /* the middle of the night */
     hover(3);
     toast_clear(); idle(2);
