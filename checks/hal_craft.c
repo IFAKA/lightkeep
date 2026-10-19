@@ -18,6 +18,7 @@
 #include "runner.h"
 #include "svc_mem.h"
 #include "../games/mc/mc.h"
+#include "../games/mc/kit.h"
 
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
 static int frames, mismatches, checks, fails;
@@ -131,6 +132,19 @@ int main(int argc, char **argv)
     if (argc > 1) { dir = argv[1]; mkdir(dir, 0755); }
     runner_init();
     idle(3);
+
+    /* ---------- the title: the name in block letters (a lit top, a face, a shaded side) ---------- */
+    shot("00-title");
+    {
+        uint16_t t[3];
+        int n[3] = {0, 0, 0};
+        kit_logo_tones(t);
+        for (int y = 8; y < 48; y++)
+            for (int x = 0; x < SCREEN_W; x++)
+                for (int k = 0; k < 3; k++) n[k] += lcd[y * SCREEN_W + x] == t[k];
+        CHECK(n[0] >= 60 && n[1] >= 300 && n[2] >= 200, "the logo's three tones on the title (%d %d %d)", n[0], n[1], n[2]);
+        CHECK(lum(t[0]) > lum(t[1]) && lum(t[1]) > lum(t[2]) + 60, "lit top, face, shaded side (%d %d %d)", lum(t[0]), lum(t[1]), lum(t[2]));
+    }
 
     /* ---------- the textures: made once at init, the same in every world ---------- */
     static const int cubes[] = {DIRT, STONE, COBBLE, PLANKS, SAND, GRAVEL, STONEBRICK, BRICKS, SANDSTONE, BEDROCK};
