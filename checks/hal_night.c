@@ -341,6 +341,34 @@ int main(int argc, char **argv)
         for (int i = 0; i < 20; i++) game_audio(snd, 4096);
     }
 
+    /* ---------- the welcome: four lines at most, the pets' finds in one, LAST TIME from the diary ---------- */
+    {
+        start_world(1, -1);
+        idle(2);
+        toast_clear();
+        pet_adopt(MOB_BOAR, P.x + 1, P.y, P.z + 1);
+        pet_adopt(MOB_BUNNY, P.x - 1, P.y, P.z - 1);
+        SES.lit++;                                         /* as lighting a light does: the diary notes it */
+        idle(TARGET_FPS + 2);
+        CHECK(save_world(1), "saved");
+        quit_to_title();
+        diary_t r;
+        CHECK(diary_last(&r) && r.last == DV_LIT, "the visit's last thing: a light lit (%d)", r.last);
+        svc_day += 2;
+        start_world(1, -1);
+        idle(1);
+        char a[40], b[40];
+        int nt = 0, finds = 0;
+        for (int k = 0; k < 6; k++)
+            if (toast_peek(k, a, b)) { nt += !starts(a, "COLLECTION"); finds += starts(a, "YOUR PETS FOUND YOU:") || strstr(a, "FOUND YOU:") != 0; }
+        CHECK(nt <= 4, "the welcome's own lines: four at most (%d; a find's own toast does not count)", nt);
+        CHECK(finds == 1, "the pets' finds in one line (%d)", finds);
+        CHECK(toast_has("LAST TIME:") && toast_has("YOU LIT A LIGHT"), "LAST TIME: YOU LIT A LIGHT");
+        CHECK(toast_has("WELCOME BACK!"), "the welcome first");
+        svc_day -= 2;
+        quit_to_title();
+    }
+
     printf("night: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches,
            fails || mismatches ? "FAIL" : "PASS");
     return fails || mismatches ? 1 : 0;
