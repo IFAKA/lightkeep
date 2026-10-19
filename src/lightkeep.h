@@ -282,7 +282,16 @@ extern float      view_widen;              /* the view a little wider while glid
 extern int        bell_dist;               /* the gem bell's last ring: blocks to the ore, -1 none */
 
 /* ---------- world (world.c) ---------- */
-typedef struct { int16_t x, z; uint8_t y, b; uint16_t next; } edit_t;
+/* An edit names its 16x16 chunk (edit_cx/cz[ch], the chunk's corner / 16) and its
+ * column in it (xz: x's low 4 bits high, z's low); read x, z with edit_x, edit_z. */
+typedef struct { uint16_t next; uint8_t b, xz; uint16_t y : 6, ch : 10; } edit_t;
+_Static_assert(sizeof(edit_t) == 6 && WH <= 64, "an edit is 6 bytes: y in 6 bits");
+#define EDIT_CHUNKS 1024                   /* chunks holding edits at once (ch's 10 bits) */
+extern int16_t edit_cx[EDIT_CHUNKS], edit_cz[EDIT_CHUNKS];
+static inline int edit_x(const edit_t *e) { return edit_cx[e->ch] * 16 + (e->xz >> 4); }
+static inline int edit_z(const edit_t *e) { return edit_cz[e->ch] * 16 + (e->xz & 15); }
+bool edit_pack(edit_t *e, int x, int y, int z, int b);   /* fills e (next 0) and holds its chunk; false = no chunk free */
+void edit_chunks_free(void);               /* no edit holds a chunk: before reading a save's edits */
 /* Flowing water is WATER in its cell; its level (1..7 from the source, 8 falling)
  * has no room there, so its edit holds WFLOW + level instead of a block id. */
 #define WFLOW  0xF0

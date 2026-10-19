@@ -47,7 +47,7 @@ bool sun_near(float x, float z, int r)
         sun_ver = world_ver;
         nsun = 0;
         for (int i = 0; i < nedits && nsun < NSUN; i++)
-            if (edits[i].b == SUNSTONE && in_window(edits[i].x, edits[i].z)) { sun_xz[nsun][0] = edits[i].x; sun_xz[nsun][1] = edits[i].z; nsun++; }
+            if (edits[i].b == SUNSTONE && in_window(edit_x(&edits[i]), edit_z(&edits[i]))) { sun_xz[nsun][0] = edit_x(&edits[i]); sun_xz[nsun][1] = edit_z(&edits[i]); nsun++; }
     }
     for (int i = 0; i < nsun; i++) {
         float dx = (float)sun_xz[i][0] + 0.5f - x, dz = (float)sun_xz[i][1] + 0.5f - z;

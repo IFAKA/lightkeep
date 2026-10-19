@@ -428,17 +428,17 @@ void wonders_refresh(void)
     for (int i = 0; i < nedits; i++) {
         const edit_t *e = &edits[i];
         if (e->b != LIT && e->b != BEACON) continue;
-        int d = hd((float)e->x - P.x, (float)e->z - P.z), k;
+        int d = hd((float)edit_x(e) - P.x, (float)edit_z(e) - P.z), k;
         if (d > 1600) continue;
         uint8_t kind = PIL_BEACON;
-        if (e->b == LIT) { wonder_t w; kind = wonder_at(e->x, e->z, &w) && w.gold ? PIL_GOLD : PIL_LIT; }
+        if (e->b == LIT) { wonder_t w; kind = wonder_at(edit_x(e), edit_z(e), &w) && w.gold ? PIL_GOLD : PIL_LIT; }
         if (npil < NPIL) k = npil++;
         else {                                             /* full: in place of the farthest, if nearer */
             k = next_on ? 1 : 0;
             for (int j = k; j < npil; j++) if (far[j] > far[k]) k = j;
             if (d >= far[k]) continue;
         }
-        pil[k] = (pillar_t){e->x, e->z, kind};
+        pil[k] = (pillar_t){edit_x(e), edit_z(e), kind};
         far[k] = d;
     }
     if (next_on && (!was || nextw.cx != ocx || nextw.cz != ocz)) grow_t = GROW_T;

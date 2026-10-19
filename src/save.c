@@ -21,6 +21,7 @@
 #define ELB(s, k) (4 * SVC_SLOTS + 2 * (s) + (k))
 typedef struct { int16_t x, z; uint8_t y, b; } erec_t;    /* an edit on flash */
 typedef struct { uint16_t i; erec_t e; } echg_t;          /* a change: edit i is now e */
+typedef struct { int16_t x, z; uint8_t y, b; uint16_t next; } edit2_t;   /* an edit in a VXH2 slot (the old table, as it was in RAM) */
 _Static_assert(sizeof(erec_t) == 6 && sizeof(echg_t) == 8 && 6 * SVC_SLOTS <= SVC_BLOBS, "the logs' records");
 #define LOG_CAP (192 * 1024)                /* a log never grows past this: a new snapshot first */
 
@@ -57,14 +58,14 @@ static bool read_log(int slot, uint32_t log, uint32_t snap, uint32_t len, edit_t
     for (uint32_t i = 0; i < snap; i += 64) {
         uint32_t k = snap - i < 64 ? snap - i : 64;
         if (!svc_blob_read(b, i * sizeof(erec_t), r, k * sizeof(erec_t))) return false;
-        for (uint32_t j = 0; j < k; j++) t[i + j] = (edit_t){r[j].x, r[j].z, r[j].y, r[j].b, 0};
+        for (uint32_t j = 0; j < k; j++) if (!edit_pack(&t[i + j], r[j].x, r[j].y, r[j].z, r[j].b)) return false;
     }
     echg_t c[64];
     for (size_t off = snap * sizeof(erec_t); off < len; ) {
         size_t k = (len - off) / sizeof(echg_t) < 64 ? (len - off) / sizeof(echg_t) : 64;
         if (!svc_blob_read(b, off, c, k * sizeof(echg_t))) return false;
         for (size_t j = 0; j < k; j++)
-            if (c[j].i < LK_EDIT_CAP) t[c[j].i] = (edit_t){c[j].e.x, c[j].e.z, c[j].e.y, c[j].e.b, 0};
+            if (c[j].i < LK_EDIT_CAP && !edit_pack(&t[c[j].i], c[j].e.x, c[j].e.y, c[j].e.z, c[j].e.b)) return false;
         off += k * sizeof(echg_t);
     }
     return true;
@@ -78,10 +79,11 @@ static void verify(int slot)
     static edit_t t[LK_EDIT_CAP];
     if (!read_log(slot, L.log, L.snap, L.len, t)) { fprintf(stderr, "save verify: the log does not read\n"); abort(); }
     for (int i = 0; i < nedits; i++)
-        if (t[i].x != edits[i].x || t[i].z != edits[i].z || t[i].y != edits[i].y || t[i].b != edits[i].b) {
+        if (edit_x(&t[i]) != edit_x(&edits[i]) || edit_z(&t[i]) != edit_z(&edits[i]) || t[i].y != edits[i].y || t[i].b != edits[i].b) {
             fprintf(stderr, "save verify: edit %d of %d saved wrong (a change not marked?)\n", i, nedits);
             abort();
         }
+    edits_rebuild();                       /* t held the chunks too: count them again */
 }
 #endif
 
@@ -100,7 +102,7 @@ static bool write_log(int slot, uint32_t *log, uint32_t *snap, uint32_t *len)
         erec_t r[64];
         for (int i = 0; i < nedits; i += 64) {
             int k = nedits - i < 64 ? nedits - i : 64;
-            for (int j = 0; j < k; j++) r[j] = (erec_t){edits[i + j].x, edits[i + j].z, edits[i + j].y, edits[i + j].b};
+            for (int j = 0; j < k; j++) r[j] = (erec_t){edit_x(&edits[i + j]), edit_z(&edits[i + j]), edits[i + j].y, edits[i + j].b};
             if (!svc_blob_write(b, (size_t)i * sizeof(erec_t), r, (size_t)k * sizeof(erec_t))) return false;
         }
         *snap = (uint32_t)nedits;
@@ -112,7 +114,7 @@ static bool write_log(int slot, uint32_t *log, uint32_t *snap, uint32_t *len)
     echg_t c[64];
     int k = 0;
     for (int i = 0; i <= nedits; i++) {
-        if (i < nedits && edit_dirty(i)) c[k++] = (echg_t){(uint16_t)i, {edits[i].x, edits[i].z, edits[i].y, edits[i].b}};
+        if (i < nedits && edit_dirty(i)) c[k++] = (echg_t){(uint16_t)i, {edit_x(&edits[i]), edit_z(&edits[i]), edits[i].y, edits[i].b}};
         if (k == 64 || (i == nedits && k)) {
             if (!svc_blob_write(b, *len, c, (size_t)k * sizeof(echg_t))) return false;
             *len += (uint32_t)(k * sizeof(echg_t));
@@ -151,14 +153,26 @@ bool save_world(int slot)
     return true;
 }
 
+/* A VXH2 slot's edits, read in the old layout. */
+static bool read_edits2(uint32_t n)
+{
+    edit2_t r[64];
+    for (uint32_t i = 0; i < n; i += 64) {
+        uint32_t k = n - i < 64 ? n - i : 64;
+        if (!svc_load_read(r, k * sizeof r[0])) return false;
+        for (uint32_t j = 0; j < k; j++) if (!edit_pack(&edits[i + j], r[j].x, r[j].y, r[j].z, r[j].b)) return false;
+    }
+    return true;
+}
+
 /* The header (either kind) and how many bytes of the slot come before the graves; 0 = no world. */
 static size_t read_hdr(int slot, save_hdr_t *h, size_t *n)
 {
     *n = svc_load_open(slot);
     memset(h, 0, sizeof *h);
     if (*n < sizeof h->h || !svc_load_read(&h->h, sizeof h->h) || h->h.nedits > LK_EDIT_CAP) return 0;
-    if (h->h.magic == SAVE_MAGIC2 && h->h.size == sizeof h->h && *n >= sizeof h->h + h->h.nedits * sizeof(edit_t))
-        return sizeof h->h + h->h.nedits * sizeof(edit_t);
+    if (h->h.magic == SAVE_MAGIC2 && h->h.size == sizeof h->h && *n >= sizeof h->h + h->h.nedits * sizeof(edit2_t))
+        return sizeof h->h + h->h.nedits * sizeof(edit2_t);
     if (h->h.magic == SAVE_MAGIC && h->h.size == sizeof *h && *n >= sizeof *h &&
         svc_load_read(&h->log, sizeof *h - sizeof h->h)) return sizeof *h;
     return 0;
@@ -179,8 +193,8 @@ bool load_world(int slot)
     size_t n, at = read_hdr(slot, &hh, &n);
     if (!at) return false;
     save_hdr2_t h = hh.h;
-    if (h.magic == SAVE_MAGIC2 ? !svc_load_read(edits, h.nedits * sizeof edits[0]) :
-        !read_log(slot, hh.log, hh.snap, hh.len, edits)) return false;
+    edit_chunks_free();                    /* the edits about to be read take the chunks */
+    if (h.magic == SAVE_MAGIC2 ? !read_edits2(h.nedits) : !read_log(slot, hh.log, hh.snap, hh.len, edits)) return false;
     memset(graves, 0, sizeof graves);
     if (n >= at + sizeof graves && !svc_load_read(graves, sizeof graves))
         memset(graves, 0, sizeof graves);

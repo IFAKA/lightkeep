@@ -138,26 +138,26 @@ static void add_home(uint32_t tod)
             if (!built(edits[i].b) || k++ % step) continue;
             int n = 0;
             for (int j = 0; j < nedits; j++) {
-                int dx = edits[j].x - edits[i].x, dz = edits[j].z - edits[i].z, dy = edits[j].y - edits[i].y;
+                int dx = edit_x(&edits[j]) - edit_x(&edits[i]), dz = edit_z(&edits[j]) - edit_z(&edits[i]), dy = edits[j].y - edits[i].y;
                 if (dx >= -6 && dx <= 6 && dz >= -6 && dz <= 6 && dy >= -8 && dy <= 8 && built(edits[j].b)) n++;
             }
             if (n > most) { most = n; best = i; }
         }
         if (most < 16) return;
-        cx = edits[best].x; cy = edits[best].y; cz = edits[best].z;
+        cx = edit_x(&edits[best]); cy = edits[best].y; cz = edit_z(&edits[best]);
     }
     float sx = (float)cx + 0.5f, sz = (float)cz + 0.5f;    /* (the bed alone, if nothing was built round it) */
     int n = 1, x0 = cx, x1 = cx, z0 = cz, z1 = cz, y0 = cy;
     for (int j = 0; j < nedits; j++) {
         const edit_t *e = &edits[j];
-        int dx = e->x - cx, dz = e->z - cz, dy = e->y - cy;
+        int dx = edit_x(e) - cx, dz = edit_z(e) - cz, dy = e->y - cy;
         if (dx < -6 || dx > 6 || dz < -6 || dz > 6 || dy < -8 || dy > 8 || !built(e->b)) continue;
-        sx += (float)e->x + 0.5f; sz += (float)e->z + 0.5f; n++;
+        sx += (float)edit_x(e) + 0.5f; sz += (float)edit_z(e) + 0.5f; n++;
         if (e->y < y0) y0 = e->y;
-        if (e->x < x0) x0 = e->x;
-        if (e->x > x1) x1 = e->x;
-        if (e->z < z0) z0 = e->z;
-        if (e->z > z1) z1 = e->z;
+        if (edit_x(e) < x0) x0 = edit_x(e);
+        if (edit_x(e) > x1) x1 = edit_x(e);
+        if (edit_z(e) < z0) z0 = edit_z(e);
+        if (edit_z(e) > z1) z1 = edit_z(e);
     }
     float r = (float)((x1 - x0 > z1 - z0 ? x1 - x0 : z1 - z0) + 1) * 0.5f;
     shot_t *s = add(SH_HOME, sx / (float)n, (float)y0 + 1.2f, sz / (float)n, tod);   /* at the door: the roof goes up behind the panel */

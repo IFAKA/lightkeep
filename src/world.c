@@ -268,6 +268,36 @@ void world_spawn(float *x, float *y, float *z)
 
 static unsigned ebucket_of(int x, int z) { return hash4(x, 0, z, 41) & (EDIT_BUCKETS - 1); }
 
+/* The chunks edits are in: open addressing by the chunk's place; a chunk no edit holds
+ * (ecn 0) keeps its place for the probes after it and is taken again by the next new one. */
+#define CH_NEVER INT16_MIN                 /* edit_cx of a slot never used: a probe stops here */
+int16_t edit_cx[EDIT_CHUNKS], edit_cz[EDIT_CHUNKS];
+static uint16_t ecn[EDIT_CHUNKS];          /* edits in each chunk */
+static bool ech_ready;
+
+void edit_chunks_free(void)
+{
+    if (!ech_ready) { for (int i = 0; i < EDIT_CHUNKS; i++) edit_cx[i] = CH_NEVER; ech_ready = true; }
+    memset(ecn, 0, sizeof ecn);
+}
+
+bool edit_pack(edit_t *e, int x, int y, int z, int b)
+{
+    if (!ech_ready) edit_chunks_free();
+    int cx = (x - (x & 15)) / 16, cz = (z - (z & 15)) / 16, free_ = -1;
+    unsigned h = hash4(cx, 0, cz, 43);
+    for (int n = 0; n < EDIT_CHUNKS; n++) {
+        int i = (int)((h + (unsigned)n) & (EDIT_CHUNKS - 1));
+        if (edit_cx[i] == cx && edit_cz[i] == cz) { free_ = i; break; }
+        if (edit_cx[i] == CH_NEVER) { if (free_ < 0) free_ = i; break; }
+        if (!ecn[i] && free_ < 0) free_ = i;
+    }
+    if (free_ < 0) return false;
+    edit_cx[free_] = (int16_t)cx; edit_cz[free_] = (int16_t)cz; ecn[free_]++;
+    *e = (edit_t){0, (uint8_t)b, (uint8_t)((x & 15) << 4 | (z & 15)), (uint16_t)y, (uint16_t)free_};
+    return true;
+}
+
 static int  nwater;                        /* edits holding water: flowing, or a source */
 static bool wet_edit(int b) { return b == WATER || b > WFLOW; }
 
@@ -281,15 +311,15 @@ static bool edit_set(int x, int y, int z, int b)
     unsigned k = ebucket_of(x, z);
     for (int i = ebucket[k]; i; i = edits[i - 1].next) {
         edit_t *e = &edits[i - 1];
-        if (e->x == x && e->z == z && e->y == y) {
+        if (edit_x(e) == x && edit_z(e) == z && e->y == y) {
             nwater += wet_edit(b) - wet_edit(e->b);
             if (e->b != b) { e->b = (uint8_t)b; edit_changed(e); }
             return true;
         }
     }
-    if (nedits == LK_EDIT_CAP) return false;                    /* edit memory full */
+    if (nedits == LK_EDIT_CAP || !edit_pack(&edits[nedits], x, y, z, b)) return false;   /* edit memory full */
     nwater += wet_edit(b);
-    edits[nedits] = (edit_t){(int16_t)x, (int16_t)z, (uint8_t)y, (uint8_t)b, ebucket[k]};
+    edits[nedits].next = ebucket[k];
     edit_changed(&edits[nedits]);
     ebucket[k] = (uint16_t)++nedits;
     return true;
@@ -298,7 +328,7 @@ static bool edit_set(int x, int y, int z, int b)
 edit_t *edit_find(int x, int y, int z)
 {
     for (int i = ebucket[ebucket_of(x, z)]; i; i = edits[i - 1].next)
-        if (edits[i - 1].x == x && edits[i - 1].z == z && edits[i - 1].y == y) return &edits[i - 1];
+        if (edit_x(&edits[i - 1]) == x && edit_z(&edits[i - 1]) == z && edits[i - 1].y == y) return &edits[i - 1];
     return 0;
 }
 
@@ -307,13 +337,14 @@ static void edit_drop(edit_t *e)
 {
     int i = (int)(e - edits), last = nedits - 1;
     nwater -= wet_edit(e->b);
-    uint16_t *p = &ebucket[ebucket_of(e->x, e->z)];
+    ecn[e->ch]--;
+    uint16_t *p = &ebucket[ebucket_of(edit_x(e), edit_z(e))];
     while (*p != i + 1) p = &edits[*p - 1].next;
     *p = e->next;
     if (i != last) {
         edits[i] = edits[last];
         edit_changed(&edits[i]);
-        p = &ebucket[ebucket_of(edits[i].x, edits[i].z)];
+        p = &ebucket[ebucket_of(edit_x(&edits[i]), edit_z(&edits[i]))];
         while (*p != last + 1) p = &edits[*p - 1].next;
         *p = (uint16_t)(i + 1);
     }
@@ -326,7 +357,7 @@ static void edits_apply(int x, int z, int col)
 {
     bool flow = false;
     for (int i = ebucket[ebucket_of(x, z)]; i; i = edits[i - 1].next)
-        if (edits[i - 1].x == x && edits[i - 1].z == z) {
+        if (edit_x(&edits[i - 1]) == x && edit_z(&edits[i - 1]) == z) {
             vox[col * WH + edits[i - 1].y] = cell_of(edit_block(edits[i - 1].b));
             flow |= edits[i - 1].b > WFLOW;
         }
@@ -337,8 +368,10 @@ static void edits_apply(int x, int z, int col)
 void edits_rebuild(void)
 {
     memset(ebucket, 0, sizeof ebucket);
+    memset(ecn, 0, sizeof ecn);
     for (int i = 0; i < nedits; i++) {
-        unsigned k = ebucket_of(edits[i].x, edits[i].z);
+        ecn[edits[i].ch]++;
+        unsigned k = ebucket_of(edit_x(&edits[i]), edit_z(&edits[i]));
         edits[i].next = ebucket[k];
         ebucket[k] = (uint16_t)(i + 1);
     }
@@ -354,6 +387,7 @@ void world_reset(uint32_t seed)
     wseed = seed;
     nedits = nwater = 0;
     memset(ebucket, 0, sizeof ebucket);
+    edit_chunks_free();
     edits_saved();
     save_forget();
     wq_n = 0;
@@ -366,7 +400,7 @@ static bool light_near(int x0, int z0, int x1, int z1)    /* any source within 7
 {
     for (int i = 0; i < nedits; i++) {
         const edit_t *e = &edits[i];
-        if ((bflag[edit_block(e->b)] & F_LIGHT) && e->x >= x0 - 7 && e->x <= x1 + 7 && e->z >= z0 - 7 && e->z <= z1 + 7)
+        if ((bflag[edit_block(e->b)] & F_LIGHT) && edit_x(e) >= x0 - 7 && edit_x(e) <= x1 + 7 && edit_z(e) >= z0 - 7 && edit_z(e) <= z1 + 7)
             return true;
     }
     return false;
@@ -458,10 +492,10 @@ static void relight(int x0, int y0, int z0, int x1, int y1, int z1)
         }
     for (int i = 0; i < nedits; i++) {
         const edit_t *e = &edits[i];
-        if (!(bflag[edit_block(e->b)] & F_LIGHT) || !in_window(e->x, e->z)) continue;
-        if (e->x < x0 - 7 || e->x > x1 + 7 || e->z < z0 - 7 || e->z > z1 + 7 ||
+        if (!(bflag[edit_block(e->b)] & F_LIGHT) || !in_window(edit_x(e), edit_z(e))) continue;
+        if (edit_x(e) < x0 - 7 || edit_x(e) > x1 + 7 || edit_z(e) < z0 - 7 || edit_z(e) > z1 + 7 ||
             e->y < y0 - 7 || e->y > y1 + 7) continue;
-        flood(e->x, e->y, e->z, x0, y0, z0, x1, y1, z1);
+        flood(edit_x(e), e->y, edit_z(e), x0, y0, z0, x1, y1, z1);
     }
     world_ver++;
 }
@@ -984,8 +1018,8 @@ static void water_tick(uint32_t frame)
     for (int k = 0; k < 64 && nedits && wq_n <= WQ_N / 2; k++) {
         if (sweep_i >= nedits) sweep_i = 0;
         const edit_t *e = &edits[sweep_i++];
-        if (e->b <= WFLOW || !in_window(e->x, e->z)) continue;
-        int x = e->x, y = e->y, z = e->z;
+        if (e->b <= WFLOW || !in_window(edit_x(e), edit_z(e))) continue;
+        int x = edit_x(e), y = e->y, z = edit_z(e);
         wq_push(x, y, z);
         if (get(x, y - 1, z) == AIR) wq_push(x, y - 1, z);
         for (int d = 0; d < 4; d++)
@@ -1030,13 +1064,13 @@ void world_tick(uint32_t frame)
     for (int i = 0; i < n; i++) {
         edit_t *e = &edits[i];
         if (e->b != CROP0 && e->b != CROP1 && e->b != SAPLING) continue;
-        if (!in_window(e->x, e->z)) continue;
-        uint32_t r = hash4(e->x, e->y + (int)frame, e->z, 71);
+        if (!in_window(edit_x(e), edit_z(e))) continue;
+        uint32_t r = hash4(edit_x(e), e->y + (int)frame, edit_z(e), 71);
         static const uint8_t tree_t[4] = {70, 120, 120, 240}, crop_t[4] = {60, 40, 60, 120};   /* by season: s a step */
         int s = season_now();
-        int f = land_stage(e->x, e->z) >= 0 ? 2 : 1;    /* a woken land: twice as fast */
-        if (e->b == SAPLING) { if (r % (tree_t[s] / f) == 0) grow_tree(e->x, e->y, e->z); }
-        else if (r % (crop_t[s] / f) == 0) set_block(e->x, e->y, e->z, e->b + 1);
+        int f = land_stage(edit_x(e), edit_z(e)) >= 0 ? 2 : 1;    /* a woken land: twice as fast */
+        if (e->b == SAPLING) { if (r % (tree_t[s] / f) == 0) grow_tree(edit_x(e), e->y, edit_z(e)); }
+        else if (r % (crop_t[s] / f) == 0) set_block(edit_x(e), e->y, edit_z(e), e->b + 1);
     }
 }
 
@@ -1049,12 +1083,12 @@ void world_grow_away(uint32_t days, int *crops, int *trees)
     for (int i = 0; i < n; i++) {
         edit_t *e = &edits[i];
         if (e->b == CROP0 || e->b == CROP1) {
-            if (in_window(e->x, e->z)) set_block(e->x, e->y, e->z, CROP2);
-            else { photo_note(e->x, e->y, e->z, e->b); e->b = CROP2; edit_changed(e); }
+            if (in_window(edit_x(e), edit_z(e))) set_block(edit_x(e), e->y, edit_z(e), CROP2);
+            else { photo_note(edit_x(e), e->y, edit_z(e), e->b); e->b = CROP2; edit_changed(e); }
             ++*crops;
-        } else if (e->b == SAPLING && in_window(e->x, e->z)) {
-            grow_tree(e->x, e->y, e->z);
-            *trees += get(e->x, e->y, e->z) != SAPLING;
+        } else if (e->b == SAPLING && in_window(edit_x(e), edit_z(e))) {
+            grow_tree(edit_x(e), e->y, edit_z(e));
+            *trees += get(edit_x(e), e->y, edit_z(e)) != SAPLING;
         }
     }
 }
@@ -1066,9 +1100,9 @@ void world_waiting(int *crops, int *saplings)
     for (int i = 0; i < nedits; i++) {
         const edit_t *e = &edits[i];
         if (e->b == CROP0 || e->b == CROP1) ++*crops;
-        else if (e->b == SAPLING && in_window(e->x, e->z) && tree_room(e->x, e->y, e->z)) ++*saplings;
+        else if (e->b == SAPLING && in_window(edit_x(e), edit_z(e)) && tree_room(edit_x(e), e->y, edit_z(e))) ++*saplings;
     }
 }
 
-size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof ctop + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edirty + sizeof lq + sizeof lvis + sizeof hl + sizeof wq + sizeof wcol +
+size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof ctop + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof hl + sizeof wq + sizeof wcol +
                               sizeof wmemo + sizeof wseen + sizeof wwhen; }

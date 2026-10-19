@@ -45,15 +45,15 @@ static void gather(int x, int z)
     for (int i = 0; i < nedits; i++) {
         const edit_t *e = &edits[i];
         if (e->b != LIT && e->b != BEACON) continue;
-        if (hd((float)(e->x - x), (float)(e->z - z)) <= HUB_NEAR) continue;
-        int d = hd((float)e->x + 0.5f - P.x, (float)e->z + 0.5f - P.z), k;
+        if (hd((float)(edit_x(e) - x), (float)(edit_z(e) - z)) <= HUB_NEAR) continue;
+        int d = hd((float)edit_x(e) + 0.5f - P.x, (float)edit_z(e) + 0.5f - P.z), k;
         if (nhubs < NHUB) k = nhubs++;
         else {
             k = 0;
             for (int j = 1; j < nhubs; j++) if (far[j] > far[k]) k = j;
             if (d >= far[k]) continue;
         }
-        hubs[k].x = e->x; hubs[k].z = e->z; hubs[k].y = e->y; hubs[k].beacon = e->b == BEACON;
+        hubs[k].x = edit_x(e); hubs[k].z = edit_z(e); hubs[k].y = e->y; hubs[k].beacon = e->b == BEACON;
         far[k] = d;
     }
     for (int i = 1; i < nhubs; i++) {                      /* nearest first */

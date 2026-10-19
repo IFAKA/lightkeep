@@ -671,7 +671,7 @@ int main(int argc, char **argv)
             left = 0;                                       /* the earlier pool leaks downhill further away */
             for (int i = 0; i < nedits; i++) {
                 const edit_t *e = &edits[i];
-                int d = e->x - wx - 3, f = e->z - wz;
+                int d = edit_x(e) - wx - 3, f = edit_z(e) - wz;
                 left += d >= -8 && d <= 8 && f >= -8 && f <= 8 && e->y >= gy && (e->b > WFLOW || (e->y == gy && e->b != GRASS));   /* grass spreading onto dirt is not the water's */
             }
         }
@@ -704,8 +704,8 @@ int main(int argc, char **argv)
             idle(150);
             int out = 0;
             for (int i = 0; i < nedits; i++)
-                out += edits[i].b > WFLOW && edits[i].x >= hx - 8 && edits[i].x <= hx + 8 && edits[i].z >= hz - 8 &&
-                       edits[i].z <= hz + 8 && edits[i].y >= hy - 1 && edits[i].y <= hy + 1;
+                out += edits[i].b > WFLOW && edit_x(&edits[i]) >= hx - 8 && edit_x(&edits[i]) <= hx + 8 && edit_z(&edits[i]) >= hz - 8 &&
+                       edit_z(&edits[i]) <= hz + 8 && edits[i].y >= hy - 1 && edits[i].y <= hy + 1;
             CHECK("water in a hole stays in it", out == 0 && get(hx, hy, hz) == WATER);
             int ax = hx + 3;                                /* a source just above another hole pours into it */
             set_block(ax, hy, hz, AIR);
