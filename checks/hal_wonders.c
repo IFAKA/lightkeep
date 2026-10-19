@@ -376,6 +376,23 @@ int main(int argc, char **argv)
     svc_day = 9000;
     idle(2);
 
+    /* ---------- game feel: a broken block's bits fly and fall, then are gone ---------- */
+    stand(M.sx, M.sy, M.sz);
+    idle(5);
+    {
+        int bx = ffloor(P.x) + 2, bz = ffloor(P.z), by = colh_at(bx, bz);
+        set_block(bx, by, bz, STONE);
+        P.inv[P.sel] = (slot_t){I_PICK3, 1, 250};
+        aim_at((float)bx + 0.5f, (float)by + 0.5f, (float)bz + 0.5f);
+        int f = 0;
+        while (get(bx, by, bz) == STONE && f++ < 60) step(BTN_R);
+        step(0);
+        CHECK(get(bx, by, bz) != STONE && fx_sig() != 0, "broken: its bits in the air");
+        shot("45-bits");
+        idle(25);
+        CHECK(fx_sig() == 0, "and soon gone");
+    }
+
     /* ---------- the night's director: a death brings a calm, calm nights build ---------- */
     director_event(2);
     CHECK(director_cap(5) == 0 && director_tension() == 0, "after a death: a calm (cap %d)", director_cap(5));
