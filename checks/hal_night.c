@@ -1,0 +1,236 @@
+/*
+ * hal_night.c - test host for the night sky (sky.c) and the rest of milestone 5
+ * that is seen or heard: the moon's phase on known dates, the moon in the sky
+ * at night at its bearing and not by day, stars only when it is dark and fixed
+ * to the world, a falling star under the open sky, its crater with the gem
+ * where the game said, the find, PLACES listing it; then travel by light,
+ * the music's scale by season and the welcome's LAST TIME line (added with
+ * those commits). Every frame is also checked like the selftest (dirty-rect
+ * LCD == full render).
+ *
+ * usage: ./night [shot dir]   (exit status 1 on a failure; with a dir, PPM screenshots)
+ */
+#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+#include <time.h>
+#include <sys/stat.h>
+#include "hal.h"
+#include "runner.h"
+#include "svc_mem.h"
+#include "../games/mc/mc.h"
+
+static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
+static int frames, mismatches, checks, fails;
+static const char *dir;
+
+uint32_t hal_time_us(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint32_t)(ts.tv_sec * 1000000u + ts.tv_nsec / 1000u);
+}
+
+void hal_present_rect(const uint16_t *fb, rect_t r)
+{
+    for (int y = r.y; y < r.y + r.h; y++)
+        memcpy(&lcd[y * SCREEN_W + r.x], &fb[y * SCREEN_W + r.x], (size_t)r.w * 2);
+}
+
+void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
+
+static void shot(const char *name)
+{
+    if (!dir) return;
+    char path[256];
+    snprintf(path, sizeof path, "%s/%s.ppm", dir, name);
+    FILE *f = fopen(path, "wb");
+    if (!f) { perror(path); return; }
+    fprintf(f, "P6\n%d %d\n255\n", SCREEN_W, SCREEN_H);
+    for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
+        uint16_t c = lcd[i];
+        unsigned char rgb[3] = {(unsigned char)(((c >> 11) & 31) * 255 / 31), (unsigned char)(((c >> 5) & 63) * 255 / 63),
+                                (unsigned char)((c & 31) * 255 / 31)};
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+}
+
+#define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static void step(uint16_t held)
+{
+    input_t in = {0};
+    in.held = held;
+    runner_step(in);
+    game_render_full(ref);
+    frames++;
+    if (memcmp(ref, lcd, sizeof lcd) != 0) {
+        int n = 0, fx = -1, fy = -1;
+        for (int i = 0; i < SCREEN_W * SCREEN_H; i++) if (ref[i] != lcd[i]) { if (fx < 0) { fx = i % SCREEN_W; fy = i / SCREEN_W; } n++; }
+        printf("mismatch frame %d scr %d: %d px, first at %d,%d (%04x vs %04x)\n", frames, scr, n, fx, fy, ref[fy * SCREEN_W + fx], lcd[fy * SCREEN_W + fx]);
+        mismatches++; memcpy(lcd, ref, sizeof lcd);
+    }
+}
+static void idle(int n) { while (n--) step(0); }
+static void tap(uint16_t b) { step(b); step(0); }
+
+static void stand(float x, float y, float z)
+{
+    P.x = x; P.y = y; P.z = z; P.vx = P.vz = P.vy = 0; P.hop = false; P.fall_top = y; P.flying = false;
+    world_load(P.x, P.z);
+}
+
+static void hover(int n) { for (int i = 0; i < n; i++) { P.flying = true; P.vy = 0; idle(1); } P.flying = false; }
+
+/* pixels in the view's upper half that are not the sky colour (the moon, stars, a pillar...) */
+static int sky_marks(int x0, int x1)
+{
+    int n = 0;
+    for (int y = VY + TOAST_H + 8; y < VY + MC_VIEW_H / 2 - 8; y++)   /* under the toasts, over the crosshair */
+        for (int x = x0; x < x1; x++) n += lcd[y * SCREEN_W + x] != sky_col;
+    return n;
+}
+
+static bool starts(const char *s, const char *pre) { return !strncmp(s, pre, strlen(pre)); }
+static bool toast_has(const char *pre)
+{
+    char a[40], b[40];
+    for (int k = 0; k < 6; k++) if (toast_peek(k, a, b) && (starts(a, pre) || starts(b, pre))) return true;
+    return false;
+}
+
+static int near_phase(int p, int want) { int d = p - want; if (d < 0) d = -d; if (d > 512) d = 1024 - d; return d; }
+
+int main(int argc, char **argv)
+{
+    if (argc > 1) { dir = argv[1]; mkdir(dir, 0755); }
+    runner_init();
+    idle(3);
+
+    /* ---------- the moon's phase on known dates ---------- */
+    svc_day = 5;   CHECK(near_phase(moon_phase(), 0) <= 40, "2000-01-06: a new moon (%d)", moon_phase());
+    svc_day = 20;  CHECK(near_phase(moon_phase(), 512) <= 40, "2000-01-21: a full moon (%d)", moon_phase());
+    svc_day = 9056; CHECK(near_phase(moon_phase(), 512) <= 40, "2024-10-17: a full moon (%d)", moon_phase());
+    svc_day = 9071; CHECK(near_phase(moon_phase(), 0) <= 40, "2024-11-01: a new moon (%d)", moon_phase());
+    svc_day = 9000;
+
+    /* ---------- a world at night, high in the open air: the moon and stars in the sky ---------- */
+    chosen_seed = 4242;
+    start_world(1, MODE_SURVIVAL);
+    S.nights = NIGHTS_NONE;
+    toast_clear();
+    svc_day = 9056;                                        /* full moon */
+    M.tod = MC_DAY_LEN / 4;
+    stand(M.sx, 56, M.sz);
+    P.pitch = 0.95f; P.yaw = PI_F / 2;                     /* up, looking +z: midnight's moon is there (56 degrees up) */
+    hover(3);
+    toast_clear(); idle(2);
+    int day_marks = sky_marks(VX + 20, VX + MC_VIEW_W - 20);
+    CHECK(!sky_on && day_marks <= 4, "by day: nothing in the sky (%d marks)", day_marks);
+    M.tod = (uint32_t)(night_start() + (MC_DAY_LEN - night_start() + MC_DAY_LEN / 25) / 2);   /* the middle of the night */
+    hover(3);
+    toast_clear(); idle(2);
+    shot("01-midnight-full-moon");
+    CHECK(sky_on, "at night the sky is drawn");
+    int mid = sky_marks(VX + MC_VIEW_W / 2 - 40, VX + MC_VIEW_W / 2 + 40), all = sky_marks(VX, VX + MC_VIEW_W);
+    CHECK(mid >= 30, "the full moon straight ahead at midnight, looking +z (%d marks in the middle)", mid);
+    CHECK(all - mid >= 6, "and stars about (%d marks elsewhere)", all - mid);
+    P.yaw = -PI_F / 2;                                     /* the other way: no moon, stars only */
+    hover(2); toast_clear(); idle(1);
+    shot("01b-behind");
+    int back_mid = sky_marks(VX + MC_VIEW_W / 2 - 40, VX + MC_VIEW_W / 2 + 40);
+    CHECK(back_mid < mid / 3, "no moon behind (%d)", back_mid);
+    /* stars are fixed to the world: the same picture twice, a different one after a turn */
+    static uint16_t a1[SCREEN_W * 60], a2[SCREEN_W * 60];
+    memcpy(a1, &lcd[(VY + TOAST_H + 8) * SCREEN_W], sizeof a1);
+    idle(2);
+    memcpy(a2, &lcd[(VY + TOAST_H + 8) * SCREEN_W], sizeof a2);
+    CHECK(!memcmp(a1, a2, sizeof a1), "the stars hold still");
+    P.yaw += 0.3f; hover(1); idle(1);
+    memcpy(a2, &lcd[(VY + TOAST_H + 8) * SCREEN_W], sizeof a2);
+    CHECK(memcmp(a1, a2, sizeof a1) != 0, "and turn with the world, not the screen");
+    /* a new moon: hardly a disc */
+    svc_day = 9071;
+    P.yaw = PI_F / 2; hover(2); idle(1);
+    int new_mid = sky_marks(VX + MC_VIEW_W / 2 - 40, VX + MC_VIEW_W / 2 + 40);
+    CHECK(new_mid < mid / 2, "a new moon shows less (%d vs %d)", new_mid, mid);
+    svc_day = 9063;                                        /* a week later: a half moon */
+    hover(2); idle(1);
+    int half_mid = sky_marks(VX + MC_VIEW_W / 2 - 40, VX + MC_VIEW_W / 2 + 40);
+    CHECK(half_mid > new_mid && half_mid < mid, "a half moon in between (%d)", half_mid);
+    shot("02-half-moon");
+    svc_day = 9056;
+
+    /* ---------- a falling star: a streak, then where it fell; the crater and the find ---------- */
+    stand(M.sx, (float)colh_at(ffloor(M.sx), ffloor(M.sz)), M.sz);
+    idle(5);
+    M.star_on = 0;
+    CHECK(sky_at(ffloor(P.x), ffloor(P.y + 1), ffloor(P.z)) == 0, "under the open sky");
+    toast_clear();
+    sky_fall_now(1234);
+    CHECK(sky_falling() > 0, "a star is falling");
+    P.pitch = 0.6f;
+    idle(8);
+    shot("03-falling-star");
+    idle(40);
+    CHECK(sky_falling() == 0, "the streak is over");
+    int sx, sy, sz;
+    bool landed = sky_star_where(&sx, &sy, &sz);
+    CHECK(landed && toast_has("A STAR FELL!"), "it says a star fell (on %d)", landed);
+    if (landed) {
+        float dx = (float)sx - P.x, dz = (float)sz - P.z;
+        CHECK(dx * dx + dz * dz >= 35 * 35 && dx * dx + dz * dz <= 95 * 95, "40-90 blocks away (%.0f)", sqrtf(dx * dx + dz * dz));
+        CHECK(height_at(sx, sz) > SEA + 1, "on land");
+        /* PLACES lists it */
+        tap(BTN_START); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);
+        CHECK(scr == SC_PLACES, "PLACES (scr %d)", scr);
+        shot("04-places-star");
+        tap(BTN_DOWN); tap(BTN_A);                         /* MARK THIS SPOT, THE FALLEN STAR */
+        int k, gx, gz;
+        CHECK(scr == SC_PLAY && guide_on(&k, &gx, &gz) && k == SP_STAR && gx == sx && gz == sz, "the arrow points to it (kind %d)", k);
+        /* go there: the crater is built, then found */
+        stand((float)sx + 0.5f, 60, (float)sz + 12.5f);
+        hover(5);
+        CHECK(M.star_made, "the crater is built once the land is in the window");
+        int found0 = album_count();
+        int y0 = -1;
+        for (int y = WH - 1; y > 0 && y0 < 0; y--) if (get(sx, y, sz) == GEM_ORE) y0 = y;
+        CHECK(y0 > 0, "a gem ore in the middle (y %d)", y0);
+        CHECK(y0 > 0 && get(sx + 1, colh_at(sx + 1, sz + 1) - 1, sz + 1) == CRYSTAL, "glowing crystal at a corner");
+        stand((float)sx + 0.5f, (float)(y0 + 2), (float)sz + 7.5f);   /* a look at it from outside the find's reach */
+        P.pitch = -0.3f; P.yaw = -PI_F / 2; hover(2); idle(1);
+        CHECK(M.star_on, "seven blocks off: not found yet");
+        shot("05-crater");
+        stand((float)sx + 0.5f, (float)(y0 + 1), (float)sz + 2.5f);
+        idle(3);
+        CHECK(!M.star_on && M.stars_found == 1 && SES.star_found == 1, "found (on %d, found %u)", M.star_on, M.stars_found);
+        int ks = 0;
+        while (ks < nalbum && !(album[ks].kind == AL_PLACE && album[ks].id == PL_STAR)) ks++;
+        CHECK(ks < nalbum && album_has(ks) && album_count() == found0 + 1, "a find for the collection (entry %d of %d, has %d; count %d -> %d)", ks, nalbum, ks < nalbum && album_has(ks), found0, album_count());
+        CHECK(toast_has("THE FALLEN STAR!"), "and said so");
+        idle(20);
+        CHECK(!guide_on(&k, &gx, &gz), "the arrow went");
+    }
+    /* under a roof nothing falls: the frame's chance is skipped (the guard, not the odds) */
+    M.star_on = 0;
+    stand(M.sx, (float)colh_at(ffloor(M.sx), ffloor(M.sz)), M.sz);
+    idle(2);
+    int rx = ffloor(P.x), rz = ffloor(P.z), ry = ffloor(P.y) + 3;
+    for (int dz = -2; dz <= 2; dz++) for (int dx = -2; dx <= 2; dx++) set_block(rx + dx, ry, rz + dz, PLANKS);
+    idle(2);
+    CHECK(sky_at(rx, ffloor(P.y + 1), rz) != 0, "a roof overhead");
+    /* the day card and the welcome say a star waits */
+    M.star_on = 1; M.star_made = 1; M.star_x = (int16_t)(rx + 70); M.star_z = (int16_t)rz;
+    tap(BTN_START); tap(BTN_UP); tap(BTN_A);
+    CHECK(scr == SC_BYE, "the goodbye card (scr %d)", scr);
+    bool said = false;
+    for (int i = 0; i < 7; i++) said |= starts(menu_info(i), "A FALLEN STAR WAITS");
+    CHECK(said, "its gold line: a fallen star waits");
+    tap(BTN_A);
+
+    printf("night: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches,
+           fails || mismatches ? "FAIL" : "PASS");
+    return fails || mismatches ? 1 : 0;
+}

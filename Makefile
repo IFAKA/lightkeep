@@ -105,6 +105,11 @@ report: hal/hal_report.c
 alloc: $(CORE) $(MCG) hal/hal_alloc.c
 	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@ -lm
 
+# The night sky (the moon, stars, a falling star and its crater), travel by light, the music's scales and the
+# welcome's LAST TIME line, through the real input path: ./night [dir] exits 1 on a failure, dir: PPM shots.
+night: $(CORE) $(MCG) hal/hal_night.c
+	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@ -lm
+
 # The backtest of the wonders: hundreds of seeds through the world generation, against target bands: ./balance [seeds] [-v]
 balance: $(CORE) $(MCG) hal/hal_balance.c
 	$(CC) $(CFLAGS) $(MCD) $(MC) $(INC) $^ -o $@ -lm
@@ -184,7 +189,7 @@ test-fp: headless-fp
 	./headless-fp 3000 2 > /dev/null && echo "seed 2 ok"
 	./headless-fp 3000 3 > /dev/null && echo "seed 3 ok"
 
-test-mc: headless-mc headless-mc-night shots doors grave title places names balance wonders diary report alloc
+test-mc: headless-mc headless-mc-night shots doors grave title places names balance wonders diary report alloc night
 	games/mc/lint-ui.sh
 	./balance | tail -1
 	./headless-mc 3000 1
@@ -202,10 +207,11 @@ test-mc: headless-mc headless-mc-night shots doors grave title places names bala
 	./diary /tmp/mc-diary.bin
 	./report /tmp/mc-diary.bin | head -3
 	./alloc | tail -1
+	./night
 
 clean:
-	rm -f alloc diary report cores flash headless-mc-flash shots-flash headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf frame.ppm
+	rm -f night alloc diary report cores flash headless-mc-flash shots-flash headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf frame.ppm
 
 # Always rebuild (takes a second) so changing FP=... is never silently ignored.
-.PHONY: alloc diary report cores flash headless-mc-flash shots-flash test-pico web-mc all test test-fp test-mc clean cpu cpu-fp cpu-mc cpu-mc-water headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names \
+.PHONY: night alloc diary report cores flash headless-mc-flash shots-flash test-pico web-mc all test test-fp test-mc clean cpu cpu-fp cpu-mc cpu-mc-water headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names \
         qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf

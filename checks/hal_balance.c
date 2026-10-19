@@ -260,6 +260,21 @@ int main(int argc, char **argv)
         band(b, calm_max / 30, p == 2 ? 0 : 10, p == 2 ? 120 : 200);
     }
 
+    /* ---------- falling stars: model nights, the player out under the open sky a third of the dark ----------
+       The dark lasts from the end of sunset to midnight's end (summer: 32% of the day, winter 46%); each dark frame
+       outdoors a star falls with the game's own odds (sky.c), and only when none waits to be found. */
+    printf("falling stars (model nights, outdoors a third of the dark)\n");
+    {
+        int starry = 0, nights = 2000;
+        uint32_t rs2 = 777;
+        for (int n = 0; n < nights; n++) {
+            int dark = MC_DAY_LEN * (n & 1 ? 46 : 32) / 100, out = dark / 3, fell = 0;
+            for (int f = 0; f < out && !fell; f++) { rs2 = rs2 * 1103515245u + 12345u; fell = (rs2 >> 8) % 10000u == 0; }
+            starry += fell;
+        }
+        band("nights with a star (%)", 100.0 * starry / nights, 12.5, 34);   /* one every 3-8 nights */
+    }
+
     printf("\nbalance: %s (%d out of band)\n", fails ? "FAIL" : "PASS", fails);
     return fails ? 1 : 0;
 }
