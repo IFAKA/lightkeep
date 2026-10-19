@@ -6,15 +6,34 @@
  * usage: ./report [file]         the diary's blob (default saves/blob16.bin, the Mac's)
  *        ./report --hex [file]   the Pico's: what "blob 16" printed over USB, saved to a file
  *        ./report --csv [...]    one line per visit instead
+ *        ./report --tally [file] what the visits did, counted (games/lightkeep/tally.c; default
+ *                                saves/blob17.bin, also shown after the diary when it is there)
+ *
+ * Linked with items.c for the items' names; what it reaches for in the game is stubbed below.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <stddef.h>
 #include "../games/lightkeep/lightkeep.h"
 
 static diary_t V[DIARY_N];
 static int nv;
+static tally_t TV[TALLY_N];
+static int nt;
+
+/* items.c's reach into the game: never called by the report */
+meta_t M; player_t P; settings_t S;
+void album_find(int kind, int id) { (void)kind; (void)id; }
+uint32_t hash4(int x, int y, int z, uint32_t salt) { return (uint32_t)(x ^ y ^ z) ^ salt; }
+int  season_now(void) { return SUMMER; }
+void settings_save(void) {}
+void slot_gained(int i) { (void)i; }
+bool wonder_at(int x, int z, wonder_t *w) { (void)x; (void)z; (void)w; return false; }
+void tally_crafted(int id) { (void)id; }
+void tally_got(int id, int n, int left) { (void)id; (void)n; (void)left; }
+void tally_spent(int id, int n) { (void)id; (void)n; }
 
 static const char *const act_name[NDA] = {"move", "dig", "build", "fight", "photo", "menu", "still", "idle"};
 static const char *const end_name[] = {"switched off", "goodbye card", "time limit", "title", "window closed"};
@@ -53,13 +72,12 @@ static unsigned engaged(const diary_t *r)                /* what a visit took up
     return m;
 }
 
-static bool load(const char *path, bool hex)
+static size_t read_blob(const char *path, bool hex, uint8_t *buf, size_t cap)   /* bytes read, (size_t)-1: no file */
 {
     FILE *f = fopen(path, hex ? "r" : "rb");
-    if (!f) { perror(path); return false; }
-    static uint8_t buf[DIARY_N * sizeof(diary_t)];
+    if (!f) return (size_t)-1;
     size_t n = 0;
-    if (!hex) n = fread(buf, 1, sizeof buf, f);
+    if (!hex) n = fread(buf, 1, cap, f);
     else {
         char line[256];
         while (fgets(line, sizeof line, f)) {
@@ -68,10 +86,37 @@ static bool load(const char *path, bool hex)
             bool all = k > 0 && k % 2 == 0;
             for (size_t i = 0; i < k; i++) all &= isxdigit((unsigned char)line[i]) != 0;
             if (!all) continue;                                 /* "blob 16: ...", "end", anything else */
-            for (size_t i = 0; i < k && n < sizeof buf; i += 2) { unsigned v; sscanf(line + i, "%2x", &v); buf[n++] = (uint8_t)v; }
+            for (size_t i = 0; i < k && n < cap; i += 2) { unsigned v; sscanf(line + i, "%2x", &v); buf[n++] = (uint8_t)v; }
         }
     }
     fclose(f);
+    return n;
+}
+
+static int cmp_tseq(const void *a, const void *b)
+{
+    uint32_t x = ((const tally_t *)a)->seq, y = ((const tally_t *)b)->seq;
+    return x < y ? -1 : x > y;
+}
+
+static bool load_tally(const char *path, bool hex)
+{
+    static uint8_t buf[TALLY_N * sizeof(tally_t)];
+    size_t n = read_blob(path, hex, buf, sizeof buf);
+    if (n == (size_t)-1) return false;
+    for (size_t off = 0; off + sizeof(tally_t) <= n; off += sizeof(tally_t)) {
+        memcpy(&TV[nt], buf + off, sizeof(tally_t));
+        if (TV[nt].seq) nt++;
+    }
+    qsort(TV, (size_t)nt, sizeof TV[0], cmp_tseq);
+    return true;
+}
+
+static bool load(const char *path, bool hex)
+{
+    static uint8_t buf[DIARY_N * sizeof(diary_t)];
+    size_t n = read_blob(path, hex, buf, sizeof buf);
+    if (n == (size_t)-1) { perror(path); return false; }
     for (size_t off = 0; off + sizeof(diary_t) <= n; off += sizeof(diary_t)) {
         diary_t r;
         memcpy(&r, buf + off, sizeof r);
@@ -106,17 +151,117 @@ static void kinds(int from, int to, unsigned out[NDA], unsigned *all)
     for (int i = from; i < to; i++) for (int a = 0; a < NDA; a++) { out[a] += V[i].act[a]; *all += V[i].act[a]; }
 }
 
+static const char *const scr_name[] = {"play", "title", "worlds", "new world", "delete", "settings", "pause", "inventory", "goals",
+    "dead", "the end", "daily", "race", "album", "wardrobe", "welcome", "parents", "rest", "camera", "photos", "goodbye",
+    "places", "gallery", "names", "gift", "travel"};
+static const char *const btn_name[16] = {"up", "down", "left", "right", "A", "B", "START", "SELECT", "X", "Y", "L", "R",
+                                         "sneak", "key Q", "key R", "wheel"};
+static const char *const te_name[NTE] = {"crafts", "craft all", "nothing to craft", "bag moves", "sorts", "trashed", "untrashed",
+                                         "bag full", "toasts", "hotbar picks", "jumps", "trips by light", "plans", "sleeps"};
+static const char *const hc_name[NHC] = {"other", "Gloom", "falls", "drowning", "hunger"};
+static const char *const kind_name[8] = {"-", "Gloom", "boar", "bunny", "owl", "?", "?", "?"};
+
+static int med16(const tally_t *t, int n, size_t off)      /* the median of a uint16 field over the visits that have it */
+{
+    static int v[TALLY_N];
+    int k = 0;
+    for (int i = 0; i < n; i++) { uint16_t x; memcpy(&x, (const uint8_t *)&t[i] + off, 2); if (x) v[k++] = x; }
+    if (!k) return 0;
+    qsort(v, (size_t)k, sizeof v[0], cmp_int);
+    return v[k / 2];
+}
+
+static void tally_report(void)
+{
+    if (!nt) { printf("\nTALLY: no visits counted yet\n"); return; }
+    uint32_t sec[TY_SCR] = {0}, prs[TY_SCR] = {0}, opn[TY_SCR] = {0}, btn[16] = {0}, hb[9] = {0}, ev[NTE] = {0}, hp[NHC] = {0};
+    uint32_t it[7][TY_ID] = {{0}}, hu[NHC] = {0}, di[NHC] = {0}, ki[8] = {0}, ta[8] = {0}, walked = 0, wet = 0, deep = 0;
+    for (int i = 0; i < nt; i++) {
+        const tally_t *t = &TV[i];
+        const uint8_t *a[7] = {t->mined, t->placed, t->crafted, t->got, t->lost, t->spent, t->broke};
+        for (int k = 0; k < 7; k++) for (int id = 0; id < TY_ID; id++) it[k][id] += a[k][id];
+        for (int c = 0; c < TY_SCR; c++) { sec[c] += t->scr_secs[c]; prs[c] += t->scr_press[c]; opn[c] += t->scr_open[c]; }
+        for (int b = 0; b < 16; b++) btn[b] += t->btn[b];
+        for (int h = 0; h < 9; h++) hb[h] += t->hb_secs[h];
+        for (int e = 0; e < NTE; e++) ev[e] += t->ev[e];
+        for (int h = 0; h < NHC; h++) { hu[h] += t->hurt_by[h]; di[h] += t->died_by[h]; hp[h] += t->hp_by[h]; }
+        for (int m = 0; m < 8; m++) { ki[m] += t->kills[m]; ta[m] += t->tamed[m]; }
+        walked += t->walked; wet += t->wet;
+        if (t->deepest > deep) deep = t->deepest;
+    }
+    uint32_t all = 0, play = sec[SC_PLAY];
+    for (int c = 0; c < TY_SCR; c++) all += sec[c];
+    printf("\nTALLY: %d visits counted (visit %u .. %u), %.1f min\n", nt, TV[0].seq, TV[nt - 1].seq, all / 60.0);
+
+    printf("\nITEMS              mined placed crafted    got   lost  spent broke\n");
+    int ord[TY_ID], no = 0;
+    for (int id = 1; id < TY_ID && id < NITEM; id++) {
+        uint32_t tot = 0;
+        for (int k = 0; k < 7; k++) tot += it[k][id];
+        if (tot) ord[no++] = id;
+    }
+    for (int i = 1; i < no; i++)                            /* the most handled first */
+        for (int j = i; j > 0; j--) {
+            uint32_t x = 0, y = 0;
+            for (int k = 0; k < 7; k++) { x += it[k][ord[j]]; y += it[k][ord[j - 1]]; }
+            if (x <= y) break;
+            int w = ord[j]; ord[j] = ord[j - 1]; ord[j - 1] = w;
+        }
+    for (int i = 0; i < no; i++) {
+        int id = ord[i];
+        printf("  %-16.16s %5u %6u %7u %6u %6u %6u %5u\n", items[id].name, it[0][id], it[1][id], it[2][id], it[3][id], it[4][id], it[5][id], it[6][id]);
+    }
+    if (!no) printf("  (nothing yet)\n");
+
+    printf("\nSCREENS            opened    min  share  s/open  presses  /open\n");
+    for (int c = 0; c < TY_SCR && c < (int)(sizeof scr_name / sizeof scr_name[0]); c++) {
+        if (!sec[c] && !opn[c]) continue;
+        uint32_t o = c == SC_PLAY ? 0 : opn[c];
+        printf("  %-16s %6u %6.1f %5d%%", scr_name[c], o, sec[c] / 60.0, pct(sec[c], all));
+        if (o) printf(" %7.1f %8u %6.1f\n", (double)sec[c] / o, prs[c], (double)prs[c] / o);
+        else printf("       - %8s      -\n", c == SC_PLAY ? "(below)" : "-");
+    }
+
+    printf("\nBUTTONS IN PLAY    per min\n");
+    for (int b = 0; b < 16; b++) if (btn[b]) printf("  %-16s %7.1f  (%u)\n", btn_name[b], play ? btn[b] * 60.0 / play : 0.0, btn[b]);
+
+    printf("\nHOTBAR             ");
+    for (int h = 0; h < 9; h++) printf("%4d", h + 1);
+    printf("\n  held (%% of play) ");
+    for (int h = 0; h < 9; h++) printf("%3d%%", pct(hb[h], play));
+    printf("\n  picks per min    %.1f\n", play ? ev[TE_SEL] * 60.0 / play : 0.0);
+
+    printf("\nDONE               all  per visit\n");
+    for (int e = 0; e < NTE; e++) if (e != TE_SEL) printf("  %-16s %5u %8.1f\n", te_name[e], ev[e], (double)ev[e] / nt);
+
+    printf("\nHURT               times     hp  deaths\n");
+    for (int h = 0; h < NHC; h++) if (hu[h] || di[h]) printf("  %-16s %5u %6u %7u\n", hc_name[h], hu[h], hp[h], di[h]);
+    printf("\nCREATURES          defeated  tamed\n");
+    for (int m = 1; m < 8; m++) if (ki[m] || ta[m]) printf("  %-16s %8u %6u\n", kind_name[m], ki[m], ta[m]);
+
+    printf("\nTHE WALK           %u blocks (%.1f a minute in play), deepest %u under, %u s under water\n",
+           walked, play ? walked * 60.0 / play : 0.0, deep, wet);
+    printf("FIRST              a screen at %d s, a craft at %d s (medians)\n",
+           med16(TV, nt, offsetof(tally_t, first_menu)), med16(TV, nt, offsetof(tally_t, first_craft)));
+}
+
 int main(int argc, char **argv)
 {
-    bool hex = false, as_csv = false;
+    bool hex = false, as_csv = false, only_tally = false, named = false;
     const char *path = "saves/blob16.bin";
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--hex")) hex = true;
         else if (!strcmp(argv[i], "--csv")) as_csv = true;
+        else if (!strcmp(argv[i], "--tally")) { only_tally = true; if (!named) path = "saves/blob17.bin"; }
         else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
-            printf("usage: ./report [--hex] [--csv] [file]   (default %s; --hex: the Pico's \"blob 16\" over USB)\n", path);
+            printf("usage: ./report [--hex] [--csv] [--tally] [file]   (default %s, --tally saves/blob17.bin; --hex: the Pico's \"blob 16\" / \"blob 17\" over USB)\n", path);
             return 0;
-        } else path = argv[i];
+        } else { path = argv[i]; named = true; }
+    }
+    if (only_tally) {
+        if (!load_tally(path, hex)) { perror(path); return 1; }
+        tally_report();
+        return 0;
     }
     if (!load(path, hex)) return 1;
     if (as_csv) { csv(); return 0; }
@@ -239,5 +384,6 @@ int main(int argc, char **argv)
         }
         printf("(lights, finds, pets: where the newest visit of the week left them)\n");
     }
+    if (!named && !as_csv && load_tally("saves/blob17.bin", false)) tally_report();
     return 0;
 }

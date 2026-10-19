@@ -184,6 +184,7 @@ static int fill_empty(int i, int id, int n)
 int inv_add(int id, int n)
 {
     if (n) album_find(AL_ITEM, id);
+    int n0 = n;
     for (int i = 0; i < INV_N && n && stacks(id); i++) {
         slot_t *s = &P.inv[i];
         if (s->id == id && s->n < 64) {
@@ -195,6 +196,7 @@ int inv_add(int id, int n)
     for (int i = 0; i < 9 && n; i++) if (hb_last[i] == id) n = fill_empty(i, id, n);
     int first = bag_first(id) ? 9 : 0;
     for (int k = 0; k < INV_N && n; k++) n = fill_empty((first + k) % INV_N, id, n);
+    tally_got(id, n0, n);
     return n;
 }
 
@@ -312,8 +314,9 @@ bool can_craft(int r)
 
 void craft(int r)
 {
-    for (int k = 0; k < 3; k++) if (recipes[r].in[k][1]) inv_take(recipes[r].in[k][0], recipes[r].in[k][1]);
+    for (int k = 0; k < 3; k++) if (recipes[r].in[k][1]) { inv_take(recipes[r].in[k][0], recipes[r].in[k][1]); tally_spent(recipes[r].in[k][0], recipes[r].in[k][1]); }
     inv_add(recipes[r].out, recipes[r].n);
+    tally_crafted(recipes[r].out);
 }
 
 /* ---------- chests: loot is a function of the chest's position ----------

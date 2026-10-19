@@ -99,7 +99,7 @@ diary: $(CORE) $(LKG) hal/hal_diary.c
 	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@ -lm
 
 # What the play diary says (saves/blob16.bin, or a file; --hex: the Pico's "blob 16" over USB): ./report [-h]
-report: hal/hal_report.c
+report: hal/hal_report.c games/lightkeep/items.c
 	$(CC) $(CFLAGS) $(INC) $^ -o $@
 
 # The player's plan and the allocator (the driver each visit leads with): a walk-forward model against bands, then

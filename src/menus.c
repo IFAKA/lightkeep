@@ -1067,7 +1067,8 @@ static void craft_some(bool all)
     }
     int r = list[cur], made = 0;
     while (can_craft(r) && inv_room(recipes[r].out) >= recipes[r].n && (all ? made < 64 : !made)) { craft(r); made++; }
-    if (!made) { sfx(SFX_NO); return; }
+    if (!made) { sfx(SFX_NO); tally_ev(TE_CRAFT_NONE); return; }
+    tally_ev(all ? TE_CRAFT_ALL : TE_CRAFT);
     sfx(SFX_CRAFT);
     craft_goals(recipes[r].out);
 }
@@ -1089,6 +1090,7 @@ static void bag_ok(void)
         slot_t t = *s; *s = hand; hand = t;
         hand_from = hand.n ? i : -1;
     }
+    tally_ev(TE_MOVE);
     sfx(SFX_PICKUP);
 }
 
@@ -1097,9 +1099,10 @@ static void bag_trash(void)
 {
     int i = grid_slot(gx, gy);
     slot_t *s = &P.inv[i];
+    if (hand.n || s->n) tally_ev(TE_TRASH);
     if (hand.n) { trashed = hand; hand = (slot_t){0, 0, 0}; hand_from = -1; }
     else if (s->n) { trashed = *s; *s = (slot_t){0, 0, 0}; hotbar_forget(i); }
-    else if (trashed.n) { *s = trashed; trashed = (slot_t){0, 0, 0}; sfx(SFX_PICKUP); return; }
+    else if (trashed.n) { *s = trashed; trashed = (slot_t){0, 0, 0}; tally_ev(TE_UNTRASH); sfx(SFX_PICKUP); return; }
     else return;
     sfx(SFX_TOOL_BREAK);
 }
@@ -1132,7 +1135,7 @@ static void inv_update(const input_t *in, int dx, int dy)
         if (in->pressed & BTN_R) craft_some(true);
     } else {
         if (in->pressed & BTN_A) bag_ok();
-        if (in->pressed & BTN_R) { inv_sort(); sfx(SFX_PICKUP); }
+        if (in->pressed & BTN_R) { inv_sort(); tally_ev(TE_SORT); sfx(SFX_PICKUP); }
         if (in->pressed & BTN_L) bag_trash();
     }
     if (in->pressed & (BTN_B | BTN_START | BTN_SELECT)) { sfx(SFX_BACK); close_menu(); }

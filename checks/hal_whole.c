@@ -313,7 +313,7 @@ int main(int argc, char **argv)
 
         P.sel = 0; idle(4);
         c = act("hurt");
-        player_hurt(2, 0, 0); observe(c, 8, 0); act_end(c);
+        player_hurt(2, 0, 0, HC_OTHER); observe(c, 8, 0); act_end(c);
 
         P.y = (float)by + 2.5f; P.vy = 0; P.fall_top = P.y;               /* a short drop: no damage */
         c = act("land");

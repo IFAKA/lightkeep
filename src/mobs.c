@@ -205,6 +205,7 @@ static void kill(mob_t *m, bool by_player)
         director_event(0);
         album_find(AL_MOB, MOB_GLOOM);
         SES.kills++;
+        tally_kill(MOB_GLOOM);
         if (++M.kills >= 5) goal(G_KILL);
     }
     sfx_at(m->type == MOB_GLOOM ? SFX_VANISH : SFX_OINK, m->x, m->y + 0.5f, m->z);
@@ -272,6 +273,7 @@ void mob_use(int i, int held)
     pet_t *pt = &M.pets[p];
     memset(pt, 0, sizeof *pt);
     pt->type = m->type; pt->x = m->x; pt->y = m->y; pt->z = m->z;
+    tally_tamed(m->type);
     const char *nm = words_at(WL_PET_IDEAS, (int)(hash4(ffloor(m->x), (int)M.frames, ffloor(m->z), 97) % (uint32_t)words_n(WL_PET_IDEAS)));
     for (int k = 0; k < 8 && nm[k]; k++) pt->name[k] = nm[k];
     m->pet = (uint8_t)(p + 1); m->hp = 10; m->hurt = 0;
@@ -290,6 +292,7 @@ int pet_adopt(int type, float x, float y, float z)
     pet_t *pt = &M.pets[p];
     memset(pt, 0, sizeof *pt);
     pt->type = (uint8_t)type; pt->x = x; pt->y = y; pt->z = z;
+    tally_tamed(type);
     const char *nm = words_at(WL_PET_IDEAS, (int)(hash4(ffloor(x), (int)M.frames, ffloor(z), 98) % (uint32_t)words_n(WL_PET_IDEAS)));
     for (int k = 0; k < 8 && nm[k]; k++) pt->name[k] = nm[k];
     SES.tamed = (int8_t)p;
@@ -472,7 +475,7 @@ void mobs_update(uint32_t frame)
                 float inv = isqrt_f(d2 + 0.001f);
                 wx = dx * inv; wz = dz * inv; sp = d2 > 0.8f ? 0.07f : 0;
                 if (d2 < 1.1f && P.y + 1.0f > m->y && P.y < m->y + 1.6f && !m->cd) {
-                    player_hurt(S.nights == NIGHTS_GENTLE ? 1 : 3, wx, wz);
+                    player_hurt(S.nights == NIGHTS_GENTLE ? 1 : 3, wx, wz, HC_GLOOM);
                     m->cd = 30;
                 }
                 /* heard before it is seen: a growl as it takes the trail, then every 2-4 s on it */

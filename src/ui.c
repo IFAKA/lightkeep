@@ -459,6 +459,7 @@ static bool held;                                          /* toast_hold: the qu
 
 void toast(const char *a, const char *b)
 {
+    tally_ev(TE_TOAST);
     if (T.t || held) {                                             /* one is showing: queue (or replace the last) */
         int k = tq_n < 4 ? tq_n++ : 3;
         ui_fmt(TQ[k].a, sizeof TQ[k].a, "%s", a);
@@ -469,7 +470,7 @@ void toast(const char *a, const char *b)
 }
 
 /* Feedback on what you just did: shown now, over whatever is showing; the queue keeps its place. */
-void toast_now(const char *a, const char *b) { if (held) toast(a, b); else toast_show(a, b); }
+void toast_now(const char *a, const char *b) { if (held) toast(a, b); else { tally_ev(TE_TOAST); toast_show(a, b); } }
 
 static void toast_next(void)                               /* the first waiting one, now */
 {

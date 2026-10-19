@@ -131,6 +131,7 @@ void travel_tick(void)
     mobs_clear();
     pets_place_near_player();
     M.travels++; SES.travels++;
+    tally_ev(TE_TRAVEL);
     toast_now("YOU TRAVELLED BY LIGHT", go_name);
 }
 

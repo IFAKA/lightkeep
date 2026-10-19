@@ -38,6 +38,7 @@ static void put(void)
     if (off > svc_blob_size(DIARY_BLOB)) return;           /* (a gap: never, unless the blob was cut) */
     if (svc_blob_write(DIARY_BLOB, off, &R, sizeof R) && svc_blob_sync(DIARY_BLOB) && R.seq > (uint32_t)count_)
         count_ = R.seq < DIARY_N ? (int)R.seq : DIARY_N;
+    tally_put(R.seq);                                       /* the tally beside it (tally.c) */
 }
 
 void diary_init(void)
@@ -64,6 +65,7 @@ void diary_begin(void)
     open_ = true;
     idle_f = 0; last_at = 0; prev_hp = -1;
     memset(prev, 0, sizeof prev);
+    tally_begin();
 }
 
 void diary_input(const input_t *in)
@@ -72,6 +74,7 @@ void diary_input(const input_t *in)
                    in->lx > 20 || in->lx < -20 || in->ly > 20 || in->ly < -20 ||
                    in->rx > 20 || in->rx < -20 || in->ry > 20 || in->ry < -20;
     idle_f = touched ? 0 : idle_f + 1;
+    if (open_) tally_frame(in);
 }
 
 static uint8_t sat8(unsigned v) { return (uint8_t)(v > 255 ? 255 : v); }
@@ -130,6 +133,8 @@ void diary_tick(void)
     R.act[a]++;
     if (mood.night) R.night++;
     if (P.y + 3 < (float)height_at(ffloor(P.x), ffloor(P.z))) R.under++;
+
+    tally_tick();
 
     if (R.secs == 5 || R.secs % 60 == 30) { fill(); put(); }
 }

@@ -85,6 +85,13 @@ int main(int argc, char **argv)
     P.pitch = -1.55f;                                                     /* dig down */
     for (int i = 0; i < 4 * TARGET_FPS; i++) step(BTN_R);
     step(0);
+    P.inv[9] = (slot_t){LOG, 2, 0};                                       /* the tally: planks crafted in the inventory */
+    tap(BTN_SELECT); idle(8);
+    CHECK(scr == SC_INV, "the inventory (%d)", scr);
+    tap(BTN_A); idle(2);
+    tap(BTN_B); idle(4);
+    CHECK(scr == SC_PLAY, "back in play (%d)", scr);
+    P.hurt_t = 0; player_hurt(3, 0, 0, HC_FALL); idle(TARGET_FPS);        /* a fall */
     SES.placed++; idle(TARGET_FPS);                                       /* a block placed (counted like build_at's) */
     touch_secs(10);                                                       /* still: looking around */
     secs(25);                                                             /* untouched: idle after 20 s */
@@ -107,6 +114,20 @@ int main(int argc, char **argv)
     CHECK(r.act[DA_IDLE] >= 4 && r.act[DA_IDLE] <= 6, "untouched past 20 s: IDLE %u", r.act[DA_IDLE]);
     CHECK(r.act[DA_MENU] >= 3, "the pause menu: MENU %u", r.act[DA_MENU]);
     CHECK(r.start == t0 && r.slot == 1 && r.mode == MODE_SURVIVAL && r.wday == 1 && r.ver == 1, "when and where (start %u slot %u mode %u day %u)", r.start, r.slot, r.mode, r.wday);
+    tally_t t;
+    CHECK(tally_get(1, &t) && t.seq == 1 && t.ver == 1, "the tally beside it (seq %u)", t.seq);
+    int mined = 0;
+    for (int i = 0; i < TY_ID; i++) mined += t.mined[i];
+    CHECK(mined == r.mined && mined >= 1, "the tally's blocks mined: %d, the diary's %u", mined, r.mined);
+    CHECK(t.crafted[PLANKS] == 1 && t.spent[LOG] == 1 && t.got[PLANKS] == 4 && t.ev[TE_CRAFT] == 1 && t.first_craft > 6,
+          "a craft: planks %u, log spent %u, got %u, crafts %u, first at %u s", t.crafted[PLANKS], t.spent[LOG], t.got[PLANKS], t.ev[TE_CRAFT], t.first_craft);
+    CHECK(t.scr_open[SC_INV] == 1 && t.scr_open[SC_PAUSE] == 1 && t.scr_press[SC_INV] >= 2 && t.scr_press[SC_PAUSE] >= 2 && t.first_menu > 6,
+          "screens: inventory %u (presses %u), pause %u (presses %u), first at %u s", t.scr_open[SC_INV], t.scr_press[SC_INV], t.scr_open[SC_PAUSE], t.scr_press[SC_PAUSE], t.first_menu);
+    CHECK(t.scr_secs[SC_PAUSE] >= 3 && t.scr_secs[SC_PLAY] + t.scr_secs[SC_INV] + t.scr_secs[SC_PAUSE] + t.scr_secs[SC_BYE] == r.secs,
+          "every second on one screen (play %u, pause %u, of %u)", t.scr_secs[SC_PLAY], t.scr_secs[SC_PAUSE], r.secs);
+    CHECK(t.btn[10] == 0 && t.btn[11] >= 1 && t.btn[7] == 1, "buttons in play: R (dig) %u, SELECT %u", t.btn[11], t.btn[7]);
+    CHECK(t.hurt_by[HC_FALL] == 1 && t.hp_by[HC_FALL] == 3 && !t.died_by[HC_FALL], "a fall: %u, %u hp", t.hurt_by[HC_FALL], t.hp_by[HC_FALL]);
+    CHECK(t.walked >= 5 && t.hb_secs[P.sel] >= 20, "walked %u blocks, the hotbar slot held %u s", t.walked, t.hb_secs[P.sel]);
     CHECK(r.last == DV_PLACED && r.last_ago >= 35, "the last thing: the block placed (%u, %u s before)", r.last, r.last_ago);
     tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN);                         /* NOTHING NEW TO DO */
     tap(BTN_A);
@@ -149,6 +170,7 @@ int main(int argc, char **argv)
     if (argc > 1) {                                                       /* for ./report */
         FILE *f = fopen(argv[1], "wb");
         if (f) { fwrite(svc_blob_mem[DIARY_BLOB], 1, svc_blob_len[DIARY_BLOB], f); fclose(f); }
+        if (argc > 2 && (f = fopen(argv[2], "wb"))) { fwrite(svc_blob_mem[TALLY_BLOB], 1, svc_blob_len[TALLY_BLOB], f); fclose(f); }   /* and the tally's */
     }
 
     /* ---------- the ring: full, the oldest overwritten ---------- */
@@ -169,6 +191,13 @@ int main(int argc, char **argv)
           diary_get(DIARY_N - 1, &r) && r.seq == 2 && !diary_get(DIARY_N, &r), "newest to oldest");
     diary_init();
     CHECK(diary_count() == DIARY_N && diary_get(0, &r) && r.seq == DIARY_N + 1, "after a restart too");
+    CHECK(tally_get(DIARY_N + 1, &t) && svc_blob_size(TALLY_BLOB) <= TALLY_N * sizeof t, "the tally's ring too (%zu B)", svc_blob_size(TALLY_BLOB));
+    svc_blob_erase(TALLY_BLOB);                                           /* a diary older than the tally: empty tallies before */
+    begin(1, -1);
+    secs(6);
+    quit_to_title();
+    CHECK(diary_get(0, &r) && tally_get(r.seq, &t) && svc_blob_size(TALLY_BLOB) == (size_t)((r.seq - 1) % TALLY_N + 1) * sizeof t &&
+          !tally_get(r.seq - 1, &t), "a tally that begins late (seq %u, %zu B)", r.seq, svc_blob_size(TALLY_BLOB));
 
     /* ---------- a blob that does not add up: started again ---------- */
     svc_blob_erase(DIARY_BLOB);
@@ -180,6 +209,7 @@ int main(int argc, char **argv)
     CHECK(on_flash(1, &r), "and keeps the next visit");
 
     CHECK(diary_ram() <= 128, "RAM: %zu B", diary_ram());
+    CHECK(tally_ram() <= 1088, "the tally's RAM: %zu B", tally_ram());
     CHECK(mismatches == 0, "every frame: dirty rects == full render (%d mismatches)", mismatches);
     printf("diary: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches, fails ? "FAIL" : "PASS");
     return fails ? 1 : 0;

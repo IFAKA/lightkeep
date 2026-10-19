@@ -90,7 +90,7 @@ bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a 
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + diary_ram() + plan_ram() + requests_ram() + sky_ram() + travel_ram() + alloc_ram() + audio_ram() + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + diary_ram() + tally_ram() + plan_ram() + requests_ram() + sky_ram() + travel_ram() + alloc_ram() + audio_ram() + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
@@ -297,10 +297,11 @@ static void teleport(float x, float y, float z)
 static void grave_make(void);
 static bool grave_new(int *x, int *y, int *z);
 
-void player_hurt(int dmg, float kx, float kz)
+void player_hurt(int dmg, float kx, float kz, int cause)
 {
     if (M.mode == MODE_CREATIVE || P.hp <= 0 || P.hurt_t) return;
     hearts_hit(P.hp);
+    tally_hurt(cause, dmg < P.hp ? dmg : P.hp, dmg >= P.hp);
     P.hp -= dmg;
     director_event(P.hp <= 0 ? 2 : 1);
     P.hurt_t = 10;
@@ -519,6 +520,7 @@ static void wear(void)
     slot_t *s = held_slot();
     if (M.mode == MODE_CREATIVE || !s->n || !tool_max(s->id)) return;
     if (--s->dur == 0) {
+        tally_broke(s->id);
         toast("YOUR TOOL BROKE", items[s->id].name);
         s->n = 0; s->id = 0;
         sfx(SFX_TOOL_BREAK);
@@ -604,6 +606,7 @@ static void break_block(int x, int y, int z, int b, bool drops)
     fx_break(x, y, z, b);
     M.mined++;
     SES.mined++;
+    tally_mined(b);
     drop_unheld(x, y + 1, z);                              /* torches and crops fall with their support */
     drop_unheld(x + 1, y, z); drop_unheld(x - 1, y, z);    /* wall torches too */
     drop_unheld(x, y, z + 1); drop_unheld(x, y, z - 1);
@@ -830,6 +833,7 @@ static void eat(void)
     if (P.food >= 20 && M.mode != MODE_DAILY && P.hp >= 20) { toast("YOU ARE NOT HUNGRY", "FEED A BOAR OR BUNNY?"); return; }
     P.food += items[s->id].food;
     if (P.food > 20) P.food = 20;
+    tally_spent(s->id, 1);
     if (--s->n == 0) s->id = 0;
     sfx(SFX_EAT);
     P.swing_t = 10;                                        /* the hand brings it up */
@@ -972,6 +976,7 @@ static void bed_use(int x, int y, int z)
         if (!was) toast(a, "YOU WILL WAKE UP HERE");
         return;
     }
+    tally_ev(TE_SLEEP);
     sleep_t = SLEEP_FRAMES;                                /* the screen fades; the morning comes at the black */
     ui_fmt(sleep_sub, sizeof sleep_sub, "%s", was ? "YOU SLEPT IN YOUR BED" : a);
     (void)b;
@@ -1048,6 +1053,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         if (!place_door(qx, qy, qz)) return;
         sfx(SFX_PLACE);
         SES.placed++;
+        tally_placed(DOOR);
         if (M.mode != MODE_CREATIVE) { slot_t *s = held_slot(); if (--s->n == 0) s->id = 0; }
         return;
     }
@@ -1072,6 +1078,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
     if (place == CROP0) SES.seeds++;
     else if (place == SAPLING) SES.saplings++;
     else SES.placed++;
+    tally_placed(id);
     if (M.mode != MODE_CREATIVE) { slot_t *s = held_slot(); if (--s->n == 0) s->id = 0; }
     if (place == TORCH) goal(G_TORCH);
     if (place == BEACON) {
@@ -1170,11 +1177,11 @@ static void survival_rules(bool moving)
         P.regen_t = 0; P.hp++;
         if (!peaceful) P.food_t += 300;
     }
-    if (P.food == 0 && ++P.starve_t >= 120) { P.starve_t = 0; if (P.hp > 1) P.hp--; sfx(SFX_HURT); }
+    if (P.food == 0 && ++P.starve_t >= 120) { P.starve_t = 0; if (P.hp > 1) { P.hp--; tally_hurt(HC_STARVE, 1, false); } sfx(SFX_HURT); }
     /* air */
     if (in_water(EYE)) {
         if (P.air > 0 && (!has_gift(GF_HELMET) || frame % 4 == 0)) P.air--;   /* the bubble helmet: four times as long */
-        else if (++P.drown_t >= 30) { P.drown_t = 0; P.hurt_t = 0; player_hurt(2, 0, 0); }
+        else if (++P.drown_t >= 30) { P.drown_t = 0; P.hurt_t = 0; player_hurt(2, 0, 0, HC_DROWN); }
     } else if (P.air < 300) P.air = P.air + 5 > 300 ? 300 : P.air + 5;
 }
 
@@ -1337,7 +1344,7 @@ static void play_update(const input_t *in)
     /* fall damage: more than 3 blocks, water and flying break the fall */
     if (P.on_ground || water || P.flying) {
         if (!was_ground && P.on_ground && !water && !P.flying && P.fall_top - P.y > 3.5f)
-            player_hurt((int)(P.fall_top - P.y - 3.0f), 0, 0);
+            player_hurt((int)(P.fall_top - P.y - 3.0f), 0, 0, HC_FALL);
         P.fall_top = P.y;
     } else if (P.y > P.fall_top || gliding) P.fall_top = P.y;   /* gliding: a soft landing */
 

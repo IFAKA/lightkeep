@@ -110,7 +110,7 @@ static bool chip_shown(void) { return lcd[(GUIDE_Y + 1) * SCREEN_W + VX + LK_VIE
 static bool die(void)                                      /* through the real path: hurt, death screen, RESPAWN */
 {
     P.hurt_t = 0;
-    player_hurt(99, 0, 0);
+    player_hurt(99, 0, 0, HC_OTHER);
     if (scr != SC_DEAD) return false;
     idle(2);
     tap(BTN_A);

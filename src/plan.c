@@ -151,6 +151,7 @@ static void set_plan(int k, int pet)
     }
     M.plan_x = (int16_t)x; M.plan_y = (uint8_t)(y < 0 ? 0 : y >= WH ? WH - 1 : y); M.plan_z = (int16_t)z;
     M.plans_set++; SES.plans++;
+    tally_ev(TE_PLAN);
     sfx(SFX_OK);
 }
 

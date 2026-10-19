@@ -101,7 +101,7 @@ static bool same_inv(const slot_t *a, const slot_t *b)
     return true;
 }
 
-static void kill(void) { P.hurt_t = 0; player_hurt(100, 0, 0); }
+static void kill(void) { P.hurt_t = 0; player_hurt(100, 0, 0, HC_OTHER); }
 
 /* A kit spread over the hotbar and the bag, with a worn pickaxe in it. */
 static void give_kit(void)
