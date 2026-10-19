@@ -1374,6 +1374,11 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     if (h->b == DOOR) face = h->side == 1 ? 2 : get(h->x, h->y - 1, h->z) == DOOR;   /* its own faces: lower, upper half, edges */
     int lvl = 7;
     if (!(bflag[h->b] & (F_LIGHT | F_GLOW))) lvl = light_at(qx, qy, qz);
+    if (is_bed(get(qx, qy, qz))) {                         /* the lit cell is a bed (solid, so dark): take the brightest air around it; the bed's own faces, and a wall behind it */
+        static const int8_t bn[5][3] = {{0, 1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
+        lvl = 0;
+        for (int i = 0; i < 5; i++) { int l = light_at(qx + bn[i][0], qy + bn[i][1], qz + bn[i][2]); if (l > lvl) lvl = l; }
+    }
     if (map && lvl < sky_S && ((float)qx < cam.lo[0] || (float)qx >= cam.hi[0] || (float)qz < cam.lo[2] || (float)qz >= cam.hi[2]))
         lvl = sky_S;                                       /* a cut side of the map: in the open */
     if (h->b == GRAVE && lvl < 3) lvl = 3;                 /* a grave shows faintly in the dark; it lights nothing */
