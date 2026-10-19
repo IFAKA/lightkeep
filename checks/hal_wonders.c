@@ -222,7 +222,9 @@ int main(int argc, char **argv)
         if (scr == SC_NAMES) tap(BTN_A);                    /* (the owl: a name) */
         close_all();
         CHECK(scr == SC_PLAY, "%s: back to play (scr %d)", kind_file[kd], scr);
-        tap(BTN_L);
+        tap(BTN_L);                                         /* using it again: alone it says so; with another lit, travel's list */
+        CHECK(kd == 0 ? scr == SC_PLAY : scr == SC_TRAVEL, "%s: a lit light used again (scr %d)", kind_file[kd], scr);
+        close_all();
         if (!w->nochest) {                                  /* its chest: opened, it says what it gave */
             int gems = 0, hats = __builtin_popcount(S.hats);
             for (int i = 0; i < INV_N; i++) if (P.inv[i].n && P.inv[i].id == I_GEM) gems += P.inv[i].n;
