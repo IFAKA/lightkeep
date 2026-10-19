@@ -270,7 +270,7 @@ int main(int argc, char **argv)
     int saved_edits = nedits;
     idle(2);
     tap(BTN_START);
-    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS: the grid */
     idle(2);
     shot("42a-photo-grid");
@@ -292,7 +292,7 @@ int main(int argc, char **argv)
     tap(BTN_B);                                         /* back: the live world again */
     printf("  live world back: %s\n", get(wx[0], wy, wz[0]) == AIR && get(wx[3], wy + 3, wz[3]) == COBBLE &&
                                       nedits == saved_edits && sky_S <= 2 ? "yes" : "NO  <-- FAIL");
-    tap(BTN_UP); tap(BTN_A);                            /* CAMERA again: the pillar, at night */
+    tap(BTN_Y);                                         /* Y on the wall: the camera again, the pillar, at night */
     idle(2);
     shot("44-camera-live");
     tap(BTN_B); tap(BTN_B);
@@ -371,7 +371,7 @@ int main(int argc, char **argv)
     start_world(1, -1);
     idle(2);
     tap(BTN_START);
-    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS */
     tap(BTN_A);
     idle(2);
@@ -441,7 +441,7 @@ int main(int argc, char **argv)
     set_block(qx, qy, qz, AIR);
     CHECK("three photos", photos_count() == 3);
     tap(BTN_B); tap(BTN_START);
-    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS */
     tap(BTN_A);                                         /* the newest first */
     idle(2);
@@ -466,7 +466,7 @@ int main(int argc, char **argv)
     idle(2);
     CHECK("a full album comes back", photos_count() == MAX_PHOTOS);
     tap(BTN_START);
-    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS: the grid */
     tap(BTN_A);                                         /* the newest */
     idle(2);
@@ -485,7 +485,7 @@ int main(int argc, char **argv)
     start_world(2, -1);
     idle(2);
     tap(BTN_START);
-    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS: the grid */
     tap(BTN_A);                                         /* the newest */
     idle(2);
@@ -502,7 +502,7 @@ int main(int argc, char **argv)
     CHECK("one more into a full album: the oldest goes", photos_count() == MAX_PHOTOS);
     while (scr != SC_PLAY) tap(BTN_B);                  /* (the wall's B goes to the grid first now) */
     tap(BTN_START);
-    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS: the grid */
     tap(BTN_A);                                         /* the newest */
     idle(2);
@@ -525,7 +525,7 @@ int main(int argc, char **argv)
     M.tod = 304; tap(BTN_A);                            /* stone */
     set_block(dqx, dqy, dqz, AIR);
     tap(BTN_B); tap(BTN_START);
-    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS: the grid */
     tap(BTN_A);                                         /* the newest */
     idle(2);
@@ -546,7 +546,7 @@ int main(int argc, char **argv)
     idle(2);
     CHECK("deleted photos stay deleted", photos_count() == 3);
     tap(BTN_START);
-    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS: the grid */
     tap(BTN_A);                                         /* the newest */
     idle(2);
@@ -578,7 +578,7 @@ int main(int argc, char **argv)
         tap(BTN_DOWN); tap(BTN_A);                      /* a hat for Biscuit */
         tap(BTN_B); tap(BTN_B);
         tap(BTN_START);
-        for (int i = 0; i < 8; i++) tap(BTN_DOWN);
+        for (int i = 0; i < 7; i++) tap(BTN_DOWN);
         tap(BTN_A);                                     /* SAVE AND QUIT */
         idle(2);
         shot("49-goodbye-card");
@@ -595,7 +595,7 @@ int main(int argc, char **argv)
         idle(3 * TARGET_FPS);
         shot("51-welcome-pet");
         tap(BTN_START);
-        for (int i = 0; i < 8; i++) tap(BTN_DOWN);
+        for (int i = 0; i < 7; i++) tap(BTN_DOWN);
         tap(BTN_A);
         idle(2);
         shot("52-goodbye-quiet");
@@ -767,7 +767,7 @@ int main(int argc, char **argv)
     M.tod = 202; tap(BTN_A);                            /* photo B: cobble */
     for (int i = 0; i < rn; i++) set_block(rx0 + i % 8, ry + i / 8, rz0, STONE);
     tap(BTN_B); tap(BTN_START);
-    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS: the grid */
     tap(BTN_A);                                         /* the newest */
     idle(2);

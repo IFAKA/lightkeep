@@ -358,7 +358,7 @@ int main(int argc, char **argv)
     M.req[owl].on = 1; M.req[owl].tpl = T_SEASON; M.req[owl].pet = (uint8_t)owl; M.req[owl].season = (uint8_t)ps;
     memcpy(M.req[owl].pose, pose, sizeof pose);
     svc_day = 9054;                                         /* autumn */
-    tap(BTN_START); for (int i = 0; i < 5; i++) tap(BTN_DOWN); tap(BTN_A);
+    tap(BTN_UP);                                            /* the camera: D-pad up in play */
     idle(2);
     unsigned done0 = M.req_done;
     tap(BTN_A); idle(3);
@@ -416,7 +416,7 @@ int main(int argc, char **argv)
     CHECK(k_aut < nalbum && album_has(k_aut), "the collection: AUTUMN LEAVES");
     P.yaw = 0.3f; P.pitch = -0.2f; idle(2);
     shot("40-autumn");
-    tap(BTN_START); for (int i = 0; i < 5; i++) tap(BTN_DOWN); tap(BTN_A);   /* CAMERA */
+    tap(BTN_UP);                                            /* the camera: D-pad up in play */
     CHECK(scr == SC_CAMERA, "the camera (scr %d)", scr);
     int nph = photos_count();
     tap(BTN_A); idle(5);
