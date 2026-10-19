@@ -9,6 +9,8 @@
  *   systems     6-connected cave spaces: how many of 200+ blocks per 100x100 columns, the
  *               biggest, the share of cave air in spaces of 2000+
  *   open        the share of cave air in a space that reaches the open sky (walk in from the land)
+ *   ores        per 1000 stone under the land: coal, iron, gem; in the 80x80 round the start (where a
+ *               first night is spent): how many of each, how many show on a cave wall, the nearest iron/gem
  *   holes       the share of land columns whose top was cut away (a way in, or a pit to fall in)
  *
  * usage: ./caves [seeds] [out.ppm]   (default 8; with a path, seed 1's slices as a picture; prints each seed and the means; checks the means against the bands)
@@ -44,6 +46,7 @@ int main(int argc, char **argv)
     int seeds = argc > 1 ? atoi(argv[1]) : 8;
     runner_init();
     double s_air = 0, s_wmed = 0, s_w4 = 0, s_room = 0, s_sys = 0, s_big = 0, s_in2k = 0, s_open = 0, s_holes = 0;
+    double ore_rate[3] = {0}, ore_near[3] = {0}, ore_wall[3] = {0}, ore_dist[3] = {0};
     static int widths[R * R * 8];
     for (int s = 1; s <= seeds; s++) {
         world_reset((uint32_t)s * 2654435761u & 0x3FFFFFFFu);
@@ -135,6 +138,27 @@ int main(int argc, char **argv)
                 }
             fclose(f);
         }
+        long stone = 0, on[3] = {0}, near[3] = {0}, wall[3] = {0};
+        int nearest[3] = {9999, 9999, 9999};
+        for (int x = 1; x < R - 1; x++)
+            for (int z = 1; z < R - 1; z++) {
+                if (hgt[x][z] <= SEA + 1) continue;
+                for (int y = 1; y < hgt[x][z]; y++) {
+                    int b = vb[x][z][y], k = b == COAL_ORE ? 0 : b == IRON_ORE ? 1 : b == GEM_ORE ? 2 : -1;
+                    if (b == STONE || k >= 0) stone++;
+                    if (k < 0) continue;
+                    on[k]++;
+                    bool show = air(x + 1, y, z) || air(x - 1, y, z) || air(x, y, z + 1) || air(x, y, z - 1) || air(x, y + 1, z) || air(x, y - 1, z);
+                    int dx = x - R / 2, dz = z - R / 2, d = abs(dx) + abs(dz) + abs(y - hgt[R / 2][R / 2]);
+                    if (abs(dx) <= 40 && abs(dz) <= 40) { near[k]++; wall[k] += show; if (d < nearest[k]) nearest[k] = d; }
+                }
+            }
+        CHECK(near[1] >= 100 && near[0] >= 200, "seed %d: %ld iron, %ld coal round the start (17 iron and 25 coal build and fuel everything: 100 and 200 or more)", s, near[1], near[0]);
+        CHECK(near[2] >= 15, "seed %d: %ld gems round the start (the beacon needs 3: 15 or more)", s, near[2]);
+        CHECK(nearest[1] <= 20 && nearest[2] <= 40, "seed %d: nearest iron %d, gem %d steps (20 and 40 at most)", s, nearest[1], nearest[2]);
+        for (int k = 0; k < 3; k++) { ore_rate[k] += on[k] * 1000.0 / (stone ? stone : 1); ore_near[k] += (double)near[k]; ore_wall[k] += (double)wall[k]; ore_dist[k] += nearest[k]; }
+        printf("seed %2d: ores/1000 stone %.1f %.1f %.1f  round start (coal iron gem) %ld %ld %ld, on a cave wall %ld %ld %ld, nearest iron %d gem %d\n",
+               s, on[0] * 1000.0 / stone, on[1] * 1000.0 / stone, on[2] * 1000.0 / stone, near[0], near[1], near[2], wall[0], wall[1], wall[2], nearest[1], nearest[2]);
         double area = (double)R * R / 10000.0;
         double fa = cair / (double)(under ? under : 1), wmed = nw ? widths[nw / 2] : 0, f4 = nw ? w4 / (double)nw : 0;
         double fr = rooms / (double)(cair ? cair : 1), fi = in2k / (double)(cair ? cair : 1), fo = open / (double)(cair ? cair : 1);
@@ -146,7 +170,11 @@ int main(int argc, char **argv)
     double n = seeds;
     printf("mean:    air %.1f%%  width median %.1f, 4+ %.0f%%  rooms %.1f%%  systems %.1f per 100x100, biggest %.0f, in 2000+ %.0f%%  open %.0f%%  holes %.1f%%\n",
            s_air / n * 100, s_wmed / n, s_w4 / n * 100, s_room / n * 100, s_sys / n, s_big / n, s_in2k / n * 100, s_open / n * 100, s_holes / n);
+    printf("ores:    per 1000 stone %.1f %.1f %.1f  round start %.0f %.0f %.0f, on a cave wall %.0f %.0f %.0f, nearest iron %.0f gem %.0f\n",
+           ore_rate[0] / n, ore_rate[1] / n, ore_rate[2] / n, ore_near[0] / n, ore_near[1] / n, ore_near[2] / n, ore_wall[0] / n, ore_wall[1] / n, ore_wall[2] / n, ore_dist[1] / n, ore_dist[2] / n);
     /* the bands (the old caves, for scale: air 3.5%, width 1, 4+ 7%, rooms 0.4%, in 2000+ 0%, open 31%, holes 3.0%) */
+    CHECK(ore_wall[2] / n >= 5, "%.0f gems on a cave wall round the start (seen, not only dug for: 5 or more)", ore_wall[2] / n);
+    CHECK(ore_rate[0] / n + ore_rate[1] / n + ore_rate[2] / n <= 40, "%.1f ores per 1000 stone (40 at most: stone, not a sieve)", (ore_rate[0] + ore_rate[1] + ore_rate[2]) / n);
     CHECK(s_air / n >= 0.06 && s_air / n <= 0.13, "air %.1f%%: caves to explore, stone left to mine (6-13%%)", s_air / n * 100);
     CHECK(s_wmed / n >= 3.0, "passages %.1f wide (median): walked, not dug (3 or more)", s_wmed / n);
     CHECK(s_w4 / n >= 0.40, "%.0f%% of the floors 4 or more across (40%% or more)", s_w4 / n * 100);
