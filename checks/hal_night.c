@@ -230,6 +230,94 @@ int main(int argc, char **argv)
     CHECK(said, "its gold line: a fallen star waits");
     tap(BTN_A);
 
+
+    /* ---------- travel by light: two lit lights, the list, the fade, the pets along; a beacon is a hub too ---------- */
+    start_world(1, -1);                                    /* back into the world (the card above quit to the title) */
+    idle(2);
+    CHECK(in_world && scr == SC_PLAY, "in the world again (scr %d)", scr);
+    toast_clear();
+    {
+        wonder_t ws[2];
+        int nw = 0, cx0 = wonder_cell(ffloor(M.sx)), cz0 = wonder_cell(ffloor(M.sz));
+        for (int r = 1; r <= 6 && nw < 2; r++)
+            for (int cz = cz0 - r; cz <= cz0 + r && nw < 2; cz++)
+                for (int cx = cx0 - r; cx <= cx0 + r && nw < 2; cx++) {
+                    wonder_t w;
+                    if (!wonder_in_cell(cx, cz, &w) || w.kind == WK_GEODE || w.kind == WK_RUIN) continue;
+                    if (nw && ws[0].cx == cx && ws[0].cz == cz) continue;
+                    ws[nw++] = w;
+                }
+        CHECK(nw == 2, "two wonders above ground near the start (%d)", nw);
+        for (int k = 0; k < nw; k++) { world_load((float)ws[k].x, (float)ws[k].z); }
+        /* light the first; using it alone: the hint */
+        world_load((float)ws[0].x, (float)ws[0].z);
+        CHECK(set_block(ws[0].x, ws[0].y, ws[0].z, LIT), "the first light lit (by the test)");
+        bool stood = false;
+        static const int8_t dd[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}};
+        for (int dy = 0; dy >= -1 && !stood; dy--)
+            for (int k = 0; k < 8 && !stood; k++) {
+                int x = ws[0].x + dd[k][0], y = ws[0].y + dy, z = ws[0].z + dd[k][1], a = get(x, y, z), b = get(x, y + 1, z), u = get(x, y - 1, z);
+                if (!(bflag[a] & F_SOLID) && !(bflag[b] & F_SOLID) && ((bflag[u] & F_SOLID) || u == WATER)) { stand((float)x + 0.5f, (float)y, (float)z + 0.5f); stood = true; }
+            }
+        CHECK(stood, "room to stand by it");
+        M.tod = MC_DAY_LEN / 4;
+        P.inv[P.sel] = (slot_t){0, 0, 0};
+        idle(3);
+        toast_clear();
+        P.yaw = atan2f((float)ws[0].z + 0.5f - P.z, (float)ws[0].x + 0.5f - P.x);
+        P.pitch = atan2f((float)ws[0].y + 0.5f - (P.y + 1.6f + P.bob_y), sqrtf(((float)ws[0].x + 0.5f - P.x) * ((float)ws[0].x + 0.5f - P.x) + ((float)ws[0].z + 0.5f - P.z) * ((float)ws[0].z + 0.5f - P.z)));
+        idle(1);
+        tap(BTN_L);
+        CHECK(scr == SC_PLAY && toast_has("THIS LIGHT IS LIT") && toast_has("LIGHT ANOTHER"), "one lit light: the hint, no list (scr %d)", scr);
+        /* light the second (far away), a pet along, then use the first: the list, A travels */
+        float ax = P.x, ay = P.y, az = P.z, ayaw = P.yaw, apitch = P.pitch;
+        world_load((float)ws[1].x, (float)ws[1].z);
+        CHECK(set_block(ws[1].x, ws[1].y, ws[1].z, LIT), "the second light lit");
+        stand(ax, ay, az);
+        P.yaw = ayaw; P.pitch = apitch;
+        idle(2);
+        int pet = pet_adopt(MOB_BUNNY, P.x + 1, P.y, P.z + 1);
+        CHECK(pet >= 0, "a bunny comes along");
+        idle(3);
+        toast_clear();
+        tap(BTN_L);
+        CHECK(scr == SC_TRAVEL, "the list (scr %d)", scr);
+        CHECK(travel_hubs() == 1, "one other hub (%d)", travel_hubs());
+        CHECK(starts(menu_info(0), "THE LIGHTS YOU LIT ARE JOINED"), "what it is: %s", menu_info(0));
+        shot("06-travel-list");
+        tap(BTN_A);
+        CHECK(scr == SC_PLAY && travel_fade() > 0, "the fade begins (scr %d, fade %d)", scr, travel_fade());
+        idle(TRAVEL_FRAMES / 2 + 2);
+        shot("07-travel-black");
+        idle(TRAVEL_FRAMES);
+        float dx = P.x - ((float)ws[1].x + 0.5f), dz = P.z - ((float)ws[1].z + 0.5f);
+        CHECK(travel_fade() == 0 && dx * dx + dz * dz <= 3 * 3, "beside the other light (%.1f away)", sqrtf(dx * dx + dz * dz));
+        CHECK(SES.travels == 1 && M.travels == 1 && toast_has("YOU TRAVELLED BY LIGHT"), "counted and said");
+        float pd = 99;
+        for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type && mobs[i].pet == pet + 1) pd = sqrtf((mobs[i].x - P.x) * (mobs[i].x - P.x) + (mobs[i].z - P.z) * (mobs[i].z - P.z));
+        CHECK(pd < 6, "the bunny came along (%.1f away)", pd);
+        /* a beacon of the player's: a hub too, listed nearest first */
+        int bx = ffloor(P.x) + 3, bz = ffloor(P.z) + 3, by = colh_at(bx, bz);
+        CHECK(set_block(bx, by, bz, BEACON), "a beacon placed near");
+        P.yaw = atan2f((float)ws[1].z + 0.5f - P.z, (float)ws[1].x + 0.5f - P.x);
+        P.pitch = atan2f((float)ws[1].y + 0.5f - (P.y + 1.6f + P.bob_y), sqrtf(((float)ws[1].x + 0.5f - P.x) * ((float)ws[1].x + 0.5f - P.x) + ((float)ws[1].z + 0.5f - P.z) * ((float)ws[1].z + 0.5f - P.z)));
+        idle(2);
+        toast_clear();
+        tap(BTN_L);
+        char nm[24], wh[24];
+        travel_hub_text(0, nm, wh, sizeof nm);
+        CHECK(scr == SC_TRAVEL && travel_hubs() == 2 && !strcmp(nm, "YOUR BEACON"), "two hubs, the beacon first (scr %d, %d: %s)", scr, travel_hubs(), nm);
+        tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);          /* STAY HERE */
+        CHECK(scr == SC_PLAY && travel_fade() == 0, "STAY HERE: nothing happens (scr %d)", scr);
+        /* the card says it */
+        tap(BTN_START); tap(BTN_UP); tap(BTN_A);
+        CHECK(scr == SC_BYE, "the goodbye card (scr %d)", scr);
+        bool said_t = false;
+        for (int i = 0; i < 7; i++) said_t |= starts(menu_info(i), "YOU TRAVELLED BY LIGHT 1 TIME");
+        CHECK(said_t, "the card: YOU TRAVELLED BY LIGHT 1 TIME");
+        tap(BTN_A);
+    }
+
     printf("night: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches,
            fails || mismatches ? "FAIL" : "PASS");
     return fails || mismatches ? 1 : 0;

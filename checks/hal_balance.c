@@ -123,7 +123,9 @@ int main(int argc, char **argv)
     int seeds = argc > 1 && argv[1][0] != '-' ? atoi(argv[1]) : 400;
     bool verbose = argc > 2 || (argc > 1 && argv[1][0] == '-');
     runner_init();                                         /* the game's own state as a session would have it */
-    static double first[2000], reach[NWK][2000], leg[20000], tour_d[2000], tour_t[2000], legs_n[2000], density[2000];
+    static double first[2000], reach[NWK][2000], leg[20000], tour_d[2000], tour_t[2000], legs_n[2000], density[2000], tour_tt[2000];
+    static double home_cut[2000], far_cut[2000];
+    int same2 = 0;
     int nleg = 0, seen_kind[NWK] = {0}, nw = 0, ngold = 0, all7 = 0, within1k[NWK] = {0};
     for (int s = 1; s <= seeds; s++) {
         world_reset((uint32_t)s * 2654435761u & 0x3FFFFFFFu);
@@ -150,31 +152,51 @@ int main(int argc, char **argv)
         }
         first[s - 1] = best;
         for (int k = 0; k < NWK; k++) { reach[k][s - 1] = kbest[k] > 9e8 ? 1e4 : kbest[k]; within1k[k] += kbest[k] <= 1000; }
-        /* the tour, as the game chooses */
-        uint8_t lit[MAXW] = {0};
-        unsigned gifts = 0;
-        double x = px, z = pz, d_all = 0, t_all = 0;
-        int legs = 0;
-        while (gifts != (1u << NWK) - 1 && legs < 40) {
-            int bi = -1;
-            double bd = 1e9;
-            for (int i = 0; i < n; i++) {
-                if (lit[i]) continue;
-                double d = dist2(list[i].x, list[i].z, x, z), score = d * ((gifts >> list[i].kind & 1) ? 2.0 : 1.0);
-                if (d > SEARCH * wonder_cell_size()) continue;     /* the game looks this far round you */
-                if (score < bd) { bd = score; bi = i; }
+        /* the tour, as the game chooses: on foot, and again with travel by light (a leg may start from any lit light) */
+        double leg2[2][40] = {{0}};
+        for (int travel = 0; travel < 2; travel++) {
+            uint8_t lit[MAXW] = {0};
+            unsigned gifts = 0;
+            double x = px, z = pz, d_all = 0, t_all = 0;
+            int legs = 0;
+            while (gifts != (1u << NWK) - 1 && legs < 40) {
+                int bi = -1;
+                double bd = 1e9;
+                for (int i = 0; i < n; i++) {
+                    if (lit[i]) continue;
+                    double d = dist2(list[i].x, list[i].z, x, z), score = d * ((gifts >> list[i].kind & 1) ? 2.0 : 1.0);
+                    if (d > SEARCH * wonder_cell_size()) continue;     /* the game looks this far round you */
+                    if (score < bd) { bd = score; bi = i; }
+                }
+                if (bi < 0) break;
+                double d = dist2(list[bi].x, list[bi].z, x, z);
+                if (travel)                                            /* from a lit light, if that is nearer */
+                    for (int i = 0; i < n; i++) if (lit[i]) { double e = dist2(list[i].x, list[i].z, list[bi].x, list[bi].z); if (e < d) d = e; }
+                double v = WALK / TORTUOUS * ((gifts >> GF_BOOTS & 1) ? BOOTS : 1) * ((gifts >> GF_WINGS & 1) ? WINGS : 1);
+                t_all += d / v + FIND + claim_secs(&list[bi]);
+                d_all += d;
+                if (!travel && nleg < 20000) leg[nleg++] = d;
+                if (legs < 40) leg2[travel][legs] = d;
+                lit[bi] = 1; gifts |= 1u << list[bi].kind;
+                x = list[bi].x; z = list[bi].z; legs++;
             }
-            if (bi < 0) break;
-            double d = dist2(list[bi].x, list[bi].z, x, z);
-            double v = WALK / TORTUOUS * ((gifts >> GF_BOOTS & 1) ? BOOTS : 1) * ((gifts >> GF_WINGS & 1) ? WINGS : 1);
-            t_all += d / v + FIND + claim_secs(&list[bi]);
-            d_all += d;
-            if (nleg < 20000) leg[nleg++] = d;
-            lit[bi] = 1; gifts |= 1u << list[bi].kind;
-            x = list[bi].x; z = list[bi].z; legs++;
+            if (!travel) { all7 += gifts == (1u << NWK) - 1; tour_d[s - 1] = d_all; tour_t[s - 1] = t_all / 60; legs_n[s - 1] = legs; }
+            else {
+                tour_tt[s - 1] = t_all / 60;
+                /* after the tour: home on foot from the last light, or by light to the hub nearest home; and a later
+                   round trip from home to the farthest lit light, on foot, or by light from that nearest hub */
+                double home = dist2(x, z, px, pz), near_home = 1e9, farthest = 0;
+                for (int i = 0; i < n; i++) if (lit[i]) {
+                    double e = dist2(list[i].x, list[i].z, px, pz);
+                    if (e < near_home) near_home = e;
+                    if (e > farthest) farthest = e;
+                }
+                if (near_home > 9e8) near_home = home;
+                home_cut[s - 1] = home > 0 ? 100.0 * (home - (near_home < home ? near_home : home)) / home : 0;
+                far_cut[s - 1] = farthest > 0 ? 100.0 * (2 * farthest - 2 * near_home) / (2 * farthest) : 0;
+            }
         }
-        all7 += gifts == (1u << NWK) - 1;
-        tour_d[s - 1] = d_all; tour_t[s - 1] = t_all / 60; legs_n[s - 1] = legs;
+        same2 += leg2[0][0] == leg2[1][0] && leg2[0][1] == leg2[1][1];
         if (s <= 60) for (int i = 0; i < n; i++) if (dist2(list[i].x, list[i].z, px, pz) < 700) check_struct(&list[i], verbose);
     }
 
@@ -208,6 +230,14 @@ int main(int argc, char **argv)
     band("tour on foot, median (minutes, model)", pct(tour_t, seeds, 0.5), 12, 30);
     band("tour on foot, 90th percentile (minutes)", pct(tour_t, seeds, 0.9), 0, 45);
     band("wonders per square km", pct(density, seeds, 0.5), 10, 30);
+    printf("travel by light (the gift tour goes nearest-first, so it hardly changes; the way home does)\n");
+    band("seeds whose first two legs are unchanged (%)", 100.0 * same2 / seeds, 100, 100);
+    {
+        double a = pct(tour_t, seeds, 0.5), b = pct(tour_tt, seeds, 0.5);
+        band("the gift tour itself, shortened (%)", a > 0 ? 100.0 * (a - b) / a : 0, 0, 40);
+    }
+    band("the way home after the tour, shortened (%)", pct(home_cut, seeds, 0.5), 25, 95);
+    band("a round trip to the farthest light later, shortened (%)", pct(far_cut, seeds, 0.5), 50, 100);
     printf("structures (the first 60 seeds, built in the window)\n");
     band("broken (light missing, no room, not where it belongs)", bad_struct, 0, 0);
     band("gems in a geode, mean", geodes ? (double)gems_total / geodes : 0, 2.5, 6);
