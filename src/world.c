@@ -1,0 +1,1027 @@
+/*
+ * world.c - the endless world.
+ *
+ * Terrain is a pure function of (x, z) and the seed (value noise, caves, ores,
+ * trees, dungeons), so it never needs storing. Only a WIN x WIN window of
+ * columns around the player is in RAM, stored as a ring: walking one block
+ * generates one new row of WIN columns and overwrites the row left behind.
+ * Player edits go to an edit table that is reapplied when a column is
+ * generated again; that table (plus a small header) is the save file.
+ *
+ * Each cell is one byte (see lightkeep.h): a block code and torch light 0..7, or for
+ * solid opaque blocks a paged block id. Torches, lamps and beacons are always
+ * edits, so light sources are found by scanning the edit table; light is
+ * flooded through non-opaque cells.
+ */
+#include "lightkeep.h"
+
+uint8_t  vox[WIN * WIN * WH];
+uint8_t  colh[WIN * WIN];                  /* per slot: highest opaque block + 1 */
+static uint8_t ctop[WIN * WIN];            /* per slot: highest block that is not air (water counts) + 1: top is their largest */
+uint8_t  colhd[WIN * WIN][SKY_R];          /* lowest colh within 1..SKY_R columns (sky_at) */
+int      ox, oz, rox, roz;                 /* window: first world column and its ring slot */
+int      top;                              /* every y >= top is air in the window */
+uint32_t wseed = 1, world_ver;
+edit_t   edits[LK_EDIT_CAP];
+uint8_t  wcol[(WIN * WIN + 7) / 8];        /* window columns that may hold flowing water */
+int      nedits;
+
+#define WQ_N 256                           /* cells waiting for a water update */
+typedef struct { int16_t x, z; uint8_t y, want; } wcell_t;   /* want: what a step's first pass found (W_...) */
+static wcell_t wq[WQ_N];
+static int     wq_head, wq_n, sweep_i;
+#define WATER_HZ 4                         /* water steps a second: Minecraft moves water a block every 5 ticks */
+static uint32_t wstep, whoosh_step;        /* water steps so far, and the last one with a whoosh */
+uint32_t wanim;                            /* flowing water's texture: one texel on, 7.5 times a second */
+
+#define EDIT_BUCKETS 1024
+static uint16_t ebucket[EDIT_BUCKETS];     /* first edit + 1, 0 = none */
+static uint8_t  edirty[(LK_EDIT_CAP + 7) / 8];   /* edits changed since the last save: the next one appends only these */
+
+#define SO (F_SOLID | F_OPAQUE)
+#define P4 SO, SO, SO, SO
+const uint8_t bflag[NBLOCK] = {
+    [GRASS] = SO, [DIRT] = SO, [STONE] = SO, [COBBLE] = SO, [PLANKS] = SO, [LOG] = SO, [LOG_X] = SO, [LOG_Z] = SO,
+    [LEAVES] = SO, [SAND] = SO, [SNOW] = SO, [GRAVEL] = SO,
+    [TORCH] = F_SUB | F_LIGHT, [CROP0] = F_SUB | F_CROSS, [CROP1] = F_SUB | F_CROSS,
+    [CROP2] = F_SUB | F_CROSS, [SAPLING] = F_SUB | F_CROSS,
+    [BEACON] = F_SOLID | F_LIGHT, [GLASS] = F_SOLID | F_GLASS, [LAMP] = F_SOLID | F_LIGHT,
+    [FLOWER_R] = F_SUB | F_CROSS, [FLOWER_Y] = F_SUB | F_CROSS, [FLOWER_B] = F_SUB | F_CROSS,
+    [FLOWER_W] = F_SUB | F_CROSS,
+    [BEDROCK] = SO, [COAL_ORE] = SO, [IRON_ORE] = SO, [GEM_ORE] = SO, [TABLE] = SO, [FURNACE] = SO,
+    [CHEST] = SO, [CHEST_OPEN] = SO, [MOSSY] = SO, [FARMLAND] = SO, [STONEBRICK] = SO, [BRICKS] = SO,
+    [PAINT0] = P4, P4, P4, [GRAVE] = SO, [BED] = SO, [BED_NX] = SO, [BED_Z] = SO, [BED_NZ] = SO,      /* a bed is paged, so plain solid opaque for the cell; half a block high for rays and feet */
+    [DOOR] = F_SUB,                        /* collides as its slab (box_blocked), not as a cell */
+    [LIGHT] = SO | F_GLOW, [GOLDLIGHT] = SO | F_GLOW, [LIT] = SO | F_LIGHT, [CRYSTAL] = SO | F_GLOW,
+    [SANDSTONE] = SO, [ICE] = SO, [SUNSTONE] = SO | F_LIGHT,   /* paged: lights are opaque, a face takes the light in front */
+};
+
+/* ---------- small math (no libm: the same file builds freestanding) ---------- */
+
+float fsin(float x)
+{
+    while (x > PI_F) x -= 2 * PI_F;
+    while (x < -PI_F) x += 2 * PI_F;
+    if (x > PI_F / 2) x = PI_F - x;
+    else if (x < -PI_F / 2) x = -PI_F - x;
+    float x2 = x * x;
+    return x * (1 - x2 / 6 * (1 - x2 / 20 * (1 - x2 / 42)));
+}
+float fcos(float x) { return fsin(x + PI_F / 2); }
+
+uint32_t hash4(int x, int y, int z, uint32_t salt)
+{
+    uint32_t h = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u + (uint32_t)z * 2246822519u +
+                 (salt + wseed * 7919u) * 3266489917u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return h ^ (h >> 16);
+}
+
+static int smooth8(int f) { return f * f * (768 - 2 * f) >> 16; }   /* smoothstep, 0..256 */
+static int fdiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
+
+/* 2D value noise, lattice 2^sh blocks, result 0..255. */
+static int vnoise2(int x, int z, int sh, uint32_t salt)
+{
+    int gx = x >> sh, gz = z >> sh, m = (1 << sh) - 1;
+    int fx = smooth8((x & m) << (8 - sh)), fz = smooth8((z & m) << (8 - sh));
+    int a = (int)(hash4(gx, 0, gz, salt) & 255), b = (int)(hash4(gx + 1, 0, gz, salt) & 255);
+    int c = (int)(hash4(gx, 0, gz + 1, salt) & 255), d = (int)(hash4(gx + 1, 0, gz + 1, salt) & 255);
+    int ab = a * 256 + (b - a) * fx, cd = c * 256 + (d - c) * fx;
+    return (ab * 256 + (cd - ab) * fz) >> 16;
+}
+
+/* ---------- terrain: a pure function of (x, z) ---------- */
+
+int height_at(int x, int z)
+{
+    int cont = vnoise2(x, z, 7, 11), hills = vnoise2(x, z, 5, 12), det = vnoise2(x, z, 3, 13);
+    int mnt = vnoise2(x, z, 6, 14) - 150;
+    if (mnt < 0) mnt = 0;                                      /* 0..105: mountain ranges */
+    int h = 12 + cont * 14 / 256 + hills * 9 / 256 + det * 3 / 256 + mnt * mnt / 400;
+    return h > BUILD_TOP - 8 ? BUILD_TOP - 8 : h;
+}
+
+bool desert_at(int x, int z) { return vnoise2(x, z, 8, 15) > 175; }
+
+/* One 3D noise field on an 8-block lattice, evaluated down a whole column:
+ * lv[k] is the noise at y = 8k, bilinear in x and z. */
+static void cave_levels(int x, int z, uint32_t salt, int *lv)
+{
+    int gx = x >> 3, gz = z >> 3;
+    int fx = smooth8((x & 7) << 5), fz = smooth8((z & 7) << 5);
+    for (int k = 0; k <= WH / 8; k++) {
+        int a = (int)(hash4(gx, k, gz, salt) & 255), b = (int)(hash4(gx + 1, k, gz, salt) & 255);
+        int c = (int)(hash4(gx, k, gz + 1, salt) & 255), d = (int)(hash4(gx + 1, k, gz + 1, salt) & 255);
+        int ab = a * 256 + (b - a) * fx, cd = c * 256 + (d - c) * fx;
+        lv[k] = (ab * 256 + (cd - ab) * fz) >> 16;
+    }
+}
+
+static int lerp_level(const int *lv, int y)
+{
+    int k = y >> 3, f = smooth8((y & 7) << 5);
+    return lv[k] + ((lv[k + 1] - lv[k]) * f >> 8);
+}
+
+/* Tree candidates: one per 6x6 cell at a hashed spot. Returns trunk height, 0 = none. */
+#define TCELL 6
+static int tree_in_cell(int cx, int cz, int *tx, int *tz, int *ground)
+{
+    uint32_t r = hash4(cx, 0, cz, 21);
+    if (r % 3) return 0;
+    *tx = cx * TCELL + 1 + (int)((r >> 4) % 4);
+    *tz = cz * TCELL + 1 + (int)((r >> 8) % 4);
+    int h = height_at(*tx, *tz);
+    if (h <= SEA + 1 || h > 40 || desert_at(*tx, *tz)) return 0;
+    *ground = h;
+    return 4 + (int)((r >> 12) % 2);
+}
+
+static void put_leaf(uint8_t *c, int y) { if (y < WH && c[y] == AIR) c[y] = LEAVES; }
+
+/* The leaves and trunks that reach column (x, z) from trees up to 2 blocks away. */
+static void add_trees(int x, int z, uint8_t *c)
+{
+    for (int cz = fdiv(z - 2, TCELL); cz <= fdiv(z + 2, TCELL); cz++)
+        for (int cx = fdiv(x - 2, TCELL); cx <= fdiv(x + 2, TCELL); cx++) {
+            int tx, tz, g, n = tree_in_cell(cx, cz, &tx, &tz, &g);
+            int dx = x - tx, dz = z - tz;
+            if (!n || dx < -2 || dx > 2 || dz < -2 || dz > 2) continue;
+            int adx = dx < 0 ? -dx : dx, adz = dz < 0 ? -dz : dz, t = g + n;
+            if (adx < 2 || adz < 2) { put_leaf(c, t - 1); put_leaf(c, t); }      /* 5x5, no corners */
+            if (adx <= 1 && adz <= 1) put_leaf(c, t + 1);                         /* 3x3 */
+            if (adx + adz <= 1) put_leaf(c, t + 2);                               /* plus-shaped cap */
+            if (adx + adz == 0) {
+                for (int y = g + 1; y <= t; y++) c[y] = LOG;
+                c[g] = DIRT;
+            }
+        }
+}
+
+/* Dungeons: at most one per 24x24 cell, a 7x5x7 mossy room with doorways and
+ * one or two loot chests, buried at y 5..14 (some poke out under the sea). */
+#define DCELL 24
+static void add_dungeon(int x, int z, uint8_t *c)
+{
+    int cx = fdiv(x, DCELL), cz = fdiv(z, DCELL);
+    uint32_t r = hash4(cx, 0, cz, 61);
+    if (r % 3) return;
+    int x0 = cx * DCELL + 6 + (int)((r >> 4) % 12), z0 = cz * DCELL + 6 + (int)((r >> 9) % 12);
+    int y0 = 5 + (int)((r >> 14) % 10), dx = x - x0, dz = z - z0;
+    if (dx < -3 || dx > 3 || dz < -3 || dz > 3) return;
+    bool wall = dx == -3 || dx == 3 || dz == -3 || dz == 3;
+    bool door = wall && (dx == 0 || dz == 0);
+    for (int y = y0; y <= y0 + 4; y++) {
+        bool shell = wall || y == y0 || y == y0 + 4;
+        if (shell && !(door && (y == y0 + 1 || y == y0 + 2)))
+            c[y] = hash4(x, y, z, 62) % 3 ? cell_of(MOSSY) : COBBLE;
+        else c[y] = AIR;
+    }
+    if (dz == 0 && (dx == -2 || (dx == 2 && ((r >> 20) & 1)))) c[y0 + 1] = cell_of(CHEST);
+}
+
+static void gen_column(int x, int z, uint8_t *c)
+{
+    int h = height_at(x, z);
+    bool sandy = desert_at(x, z) || h <= SEA + 1;
+    c[0] = cell_of(BEDROCK);
+    for (int y = 1; y < WH; y++) {
+        uint8_t b;
+        if (y > h) b = y <= SEA ? WATER : AIR;
+        else if (y < h - 3) {
+            uint32_t r = hash4(x, y, z, 31);
+            b = STONE;
+            if (y < 48 && (r & 63) == 0) b = cell_of(COAL_ORE);
+            else if (y < 30 && (r & 127) == 1) b = cell_of(IRON_ORE);
+            else if (y < 14 && (r & 511) == 2) b = cell_of(GEM_ORE);
+        } else if (y < h) b = sandy ? SAND : DIRT;
+        else b = h < SEA ? (h < SEA - 4 ? GRAVEL : SAND) : sandy ? SAND : h > 42 ? SNOW : GRASS;
+        c[y] = b;
+    }
+    /* spaghetti caves: where two noise fields are both near their middle */
+    int cave_top = h <= SEA + 1 ? h - 4 : h;
+    if (cave_top > 2) {
+        int l1[WH / 8 + 1], l2[WH / 8 + 1];
+        cave_levels(x, z, 51, l1);
+        cave_levels(x, z, 52, l2);
+        for (int y = 2; y <= cave_top; y++) {
+            int a = lerp_level(l1, y) - 128, b = lerp_level(l2, y) - 128;
+            if (a > -12 && a < 12 && b > -12 && b < 12) c[y] = AIR;
+        }
+    }
+    add_dungeon(x, z, c);
+    if (!sandy) {
+        add_trees(x, z, c);
+        /* flowers on open grass, in patches of one colour with a few strays */
+        if (h > SEA && h + 1 < BUILD_TOP && c[h] == GRASS && c[h + 1] == AIR) {
+            uint32_t r = hash4(x, 1, z, 17);
+            if (r % 13 == 0) c[h + 1] = (uint8_t)(FLOWER_R + ((vnoise2(x, z, 4, 16) >> 6) + ((r >> 8) % 5 == 0)) % 4);
+        }
+    }
+    wonder_column(x, z, h, c);
+}
+
+/* Where a new world starts: the first grassy, tree-friendly land along +x (z = 0). */
+int world_spawn_x(void)
+{
+    static uint32_t for_seed = 0;
+    static int sx;
+    if (for_seed == wseed && sx >= 0) return sx;
+    for (sx = 0; sx < 4000; sx++) {
+        int h = height_at(sx, 0);
+        if (h > SEA + 2 && h <= 36 && !desert_at(sx, 0) && !desert_at(sx + 24, 0)) break;
+    }
+    for_seed = wseed;
+    return sx;
+}
+
+void world_spawn(float *x, float *y, float *z)
+{
+    int sx = world_spawn_x();
+    *x = (float)sx + 0.5f; *z = 0.5f; *y = (float)(height_at(sx, 0) + 1);
+}
+
+/* ---------- edits (what a save file holds) ---------- */
+
+static unsigned ebucket_of(int x, int z) { return hash4(x, 0, z, 41) & (EDIT_BUCKETS - 1); }
+
+static int  nwater;                        /* edits holding water: flowing, or a source */
+static bool wet_edit(int b) { return b == WATER || b > WFLOW; }
+
+/* Every change to an edit goes through here or edit_changed: the next save writes what changed. */
+void edit_changed(const edit_t *e) { int i = (int)(e - edits); edirty[i >> 3] |= (uint8_t)(1u << (i & 7)); }
+bool edit_dirty(int i) { return edirty[i >> 3] >> (i & 7) & 1; }
+void edits_saved(void) { memset(edirty, 0, sizeof edirty); }
+
+static bool edit_set(int x, int y, int z, int b)
+{
+    unsigned k = ebucket_of(x, z);
+    for (int i = ebucket[k]; i; i = edits[i - 1].next) {
+        edit_t *e = &edits[i - 1];
+        if (e->x == x && e->z == z && e->y == y) {
+            nwater += wet_edit(b) - wet_edit(e->b);
+            if (e->b != b) { e->b = (uint8_t)b; edit_changed(e); }
+            return true;
+        }
+    }
+    if (nedits == LK_EDIT_CAP) return false;                    /* edit memory full */
+    nwater += wet_edit(b);
+    edits[nedits] = (edit_t){(int16_t)x, (int16_t)z, (uint8_t)y, (uint8_t)b, ebucket[k]};
+    edit_changed(&edits[nedits]);
+    ebucket[k] = (uint16_t)++nedits;
+    return true;
+}
+
+edit_t *edit_find(int x, int y, int z)
+{
+    for (int i = ebucket[ebucket_of(x, z)]; i; i = edits[i - 1].next)
+        if (edits[i - 1].x == x && edits[i - 1].z == z && edits[i - 1].y == y) return &edits[i - 1];
+    return 0;
+}
+
+/* Forget an edit (the cell is as generated again): the last edit moves into its place. */
+static void edit_drop(edit_t *e)
+{
+    int i = (int)(e - edits), last = nedits - 1;
+    nwater -= wet_edit(e->b);
+    uint16_t *p = &ebucket[ebucket_of(e->x, e->z)];
+    while (*p != i + 1) p = &edits[*p - 1].next;
+    *p = e->next;
+    if (i != last) {
+        edits[i] = edits[last];
+        edit_changed(&edits[i]);
+        p = &ebucket[ebucket_of(edits[i].x, edits[i].z)];
+        while (*p != last + 1) p = &edits[*p - 1].next;
+        *p = (uint16_t)(i + 1);
+    }
+    nedits = last;
+}
+
+static void wcol_set(int col, bool on) { if (on) wcol[col >> 3] |= (uint8_t)(1 << (col & 7)); else wcol[col >> 3] &= (uint8_t)~(1 << (col & 7)); }
+
+static void edits_apply(int x, int z, int col)
+{
+    bool flow = false;
+    for (int i = ebucket[ebucket_of(x, z)]; i; i = edits[i - 1].next)
+        if (edits[i - 1].x == x && edits[i - 1].z == z) {
+            vox[col * WH + edits[i - 1].y] = cell_of(edit_block(edits[i - 1].b));
+            flow |= edits[i - 1].b > WFLOW;
+        }
+    wcol_set(col, flow);
+}
+
+/* The hash chains depend on the seed: rebuild them after loading a save. */
+void edits_rebuild(void)
+{
+    memset(ebucket, 0, sizeof ebucket);
+    for (int i = 0; i < nedits; i++) {
+        unsigned k = ebucket_of(edits[i].x, edits[i].z);
+        edits[i].next = ebucket[k];
+        ebucket[k] = (uint16_t)(i + 1);
+    }
+    nwater = 0;
+    for (int i = 0; i < nedits; i++) nwater += wet_edit(edits[i].b);
+}
+
+void world_reset(uint32_t seed)
+{
+    wseed = seed;
+    nedits = nwater = 0;
+    memset(ebucket, 0, sizeof ebucket);
+    edits_saved();
+    save_forget();
+    wq_n = 0;
+    world_ver++;
+}
+
+/* ---------- torch light ---------- */
+
+static bool light_near(int x0, int z0, int x1, int z1)    /* any source within 7 of the box */
+{
+    for (int i = 0; i < nedits; i++) {
+        const edit_t *e = &edits[i];
+        if ((bflag[edit_block(e->b)] & F_LIGHT) && e->x >= x0 - 7 && e->x <= x1 + 7 && e->z >= z0 - 7 && e->z <= z1 + 7)
+            return true;
+    }
+    return false;
+}
+
+static uint16_t lq[400];                   /* cells within 6 steps: at most 377 */
+static uint8_t  lvis[(15 * 15 * 15 + 7) / 8];
+
+/* Breadth-first flood from one source; writes only inside the box. */
+static void flood(int sx, int sy, int sz, int x0, int y0, int z0, int x1, int y1, int z1)
+{
+    static const int8_t nb[6][3] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+    memset(lvis, 0, sizeof lvis);
+    int n = 0, h = 0, v0 = 7 * 225 + 7 * 15 + 7;
+    lvis[v0 >> 3] |= (uint8_t)(1 << (v0 & 7));
+    lq[n++] = (uint16_t)(7 << 12 | 7 << 8 | 7 << 4 | 7);
+    while (h < n) {
+        unsigned q = lq[h++];
+        int ax = (int)(q >> 12), ay = (int)(q >> 8) & 15, az = (int)(q >> 4) & 15, l = (int)q & 15;
+        int x = sx + ax - 7, y = sy + ay - 7, z = sz + az - 7;
+        if (x >= x0 && x <= x1 && y >= y0 && y <= y1 && z >= z0 && z <= z1) {
+            uint8_t *c = &vox[col_of(x, z) * WH + y];
+            if ((*c & BM) <= DCODE && (*c >> LSH) < l) *c = (uint8_t)((*c & BM) | l << LSH);   /* (a paged light's own cell keeps its page) */
+        }
+        if (l <= 1) continue;
+        for (int k = 0; k < 6; k++) {
+            int bx = ax + nb[k][0], by = ay + nb[k][1], bz = az + nb[k][2];
+            int wx = x + nb[k][0], wy = y + nb[k][1], wz = z + nb[k][2];
+            if (wy < 0 || wy >= WH || !in_window(wx, wz)) continue;
+            int vi = bx * 225 + by * 15 + bz;
+            if (lvis[vi >> 3] & (1 << (vi & 7))) continue;
+            lvis[vi >> 3] |= (uint8_t)(1 << (vi & 7));
+            if (code_flags(vox[col_of(wx, wz) * WH + wy]) & F_OPAQUE) continue;
+            lq[n++] = (uint16_t)(bx << 12 | by << 8 | bz << 4 | (l - 1));
+        }
+    }
+}
+
+uint8_t  hl[HL_N * HL_N * HL_N], hl_on;
+int      hl_x, hl_y, hl_z;
+uint32_t hl_ver;
+
+/* The held light's flood: like flood() but into hl, around the player. */
+void held_light(int lvl, int x, int y, int z)
+{
+    static const int8_t nb[6][3] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+    static int kl, kx, ky, kz;
+    static uint32_t kv;
+    if (lvl > HL_R + 1) lvl = HL_R + 1;
+    if (lvl == kl && (!lvl || (x == kx && y == ky && z == kz && world_ver == kv))) return;   /* nothing changed */
+    kl = lvl; kx = x; ky = y; kz = z; kv = world_ver;
+    hl_ver++;
+    hl_on = 0;
+    if (!lvl || y < 0 || y >= WH || !in_window(x, z) || (bflag[get(x, y, z)] & F_OPAQUE)) return;
+    memset(hl, 0, sizeof hl);
+    hl_on = 1; hl_x = x; hl_y = y; hl_z = z;
+    int n = 0, h = 0;
+    hl[(HL_R * HL_N + HL_R) * HL_N + HL_R] = (uint8_t)lvl;
+    lq[n++] = (uint16_t)(HL_R << 12 | HL_R << 8 | HL_R << 4 | lvl);
+    while (h < n) {
+        unsigned q = lq[h++];
+        int ax = (int)(q >> 12), ay = (int)(q >> 8) & 15, az = (int)(q >> 4) & 15, l = (int)q & 15;
+        if (l <= 1) continue;
+        for (int k = 0; k < 6; k++) {
+            int bx = ax + nb[k][0], by = ay + nb[k][1], bz = az + nb[k][2];
+            if (bx < 0 || bx >= HL_N || by < 0 || by >= HL_N || bz < 0 || bz >= HL_N) continue;
+            int wx = x + bx - HL_R, wy = y + by - HL_R, wz = z + bz - HL_R;
+            uint8_t *c = &hl[(bx * HL_N + by) * HL_N + bz];
+            if (*c || wy < 0 || wy >= WH || !in_window(wx, wz) || (bflag[get(wx, wy, wz)] & F_OPAQUE)) continue;
+            *c = (uint8_t)(l - 1);
+            lq[n++] = (uint16_t)(bx << 12 | by << 8 | bz << 4 | (l - 1));
+        }
+    }
+}
+
+/* Recompute torch light inside a box (world coords, inclusive). */
+static void relight(int x0, int y0, int z0, int x1, int y1, int z1)
+{
+    if (x0 < ox) x0 = ox;
+    if (z0 < oz) z0 = oz;
+    if (x1 > ox + WIN - 1) x1 = ox + WIN - 1;
+    if (z1 > oz + WIN - 1) z1 = oz + WIN - 1;
+    if (y0 < 0) y0 = 0;
+    if (y1 > WH - 1) y1 = WH - 1;
+    for (int z = z0; z <= z1; z++)
+        for (int x = x0; x <= x1; x++) {
+            uint8_t *c = &vox[col_of(x, z) * WH];
+            for (int y = y0; y <= y1; y++) if ((c[y] & BM) <= DCODE) c[y] &= BM;   /* paged: no light bits */
+        }
+    for (int i = 0; i < nedits; i++) {
+        const edit_t *e = &edits[i];
+        if (!(bflag[edit_block(e->b)] & F_LIGHT) || !in_window(e->x, e->z)) continue;
+        if (e->x < x0 - 7 || e->x > x1 + 7 || e->z < z0 - 7 || e->z > z1 + 7 ||
+            e->y < y0 - 7 || e->y > y1 + 7) continue;
+        flood(e->x, e->y, e->z, x0, y0, z0, x1, y1, z1);
+    }
+    world_ver++;
+}
+
+/* ---------- the RAM window (ring of columns) ---------- */
+
+static void update_colh(int col)
+{
+    const uint8_t *c = &vox[col * WH];
+    int y = WH - 1;
+    while (y >= 0 && (c[y] & BM) == AIR) y--;              /* (the highest block of any kind first, then the highest opaque one) */
+    ctop[col] = (uint8_t)(y + 1);
+    while (y >= 0 && !(code_flags(c[y]) & F_OPAQUE)) y--;
+    colh[col] = (uint8_t)(y + 1);
+}
+
+static int near_h(int r, int x, int z)     /* colh (r = 0) or colhd at r; outside the window: covered */
+{
+    if (!in_window(x, z)) return WH;
+    int c = col_of(x, z);
+    return r ? colhd[c][r - 1] : colh[c];
+}
+
+/* The columns in a box (world coords, inclusive, may lie outside the window)
+ * changed height or left the window: update colhd within SKY_R of them. The
+ * columns within r of a column are it and those within r - 1 of its four
+ * neighbours, so each level is built from the one before. */
+static void update_near(int x0, int z0, int x1, int z1)
+{
+    for (int r = 1; r <= SKY_R; r++) {
+        int a0 = x0 - r < ox ? ox : x0 - r, a1 = x1 + r > ox + WIN - 1 ? ox + WIN - 1 : x1 + r;
+        int b0 = z0 - r < oz ? oz : z0 - r, b1 = z1 + r > oz + WIN - 1 ? oz + WIN - 1 : z1 + r;
+        for (int z = b0; z <= b1; z++)
+            for (int x = a0; x <= a1; x++) {
+                int m = near_h(r - 1, x, z), v;
+                if ((v = near_h(r - 1, x + 1, z)) < m) m = v;
+                if ((v = near_h(r - 1, x - 1, z)) < m) m = v;
+                if ((v = near_h(r - 1, x, z + 1)) < m) m = v;
+                if ((v = near_h(r - 1, x, z - 1)) < m) m = v;
+                colhd[col_of(x, z)][r - 1] = (uint8_t)m;
+            }
+    }
+}
+
+static void load_column(int x, int z, int sx, int sz)
+{
+    int col = sz * WIN + sx;
+    gen_column(x, z, &vox[col * WH]);
+    edits_apply(x, z, col);
+    update_colh(col);
+}
+
+static void recompute_top(void)
+{
+    int t = 0;
+    for (int i = 0; i < WIN * WIN; i++) if (ctop[i] > t) t = ctop[i];   /* (a scan of every cell took a third of a frame that streams) */
+    top = t;
+}
+
+/* A new row of columns at x (or z): light from torches near it. */
+static void relight_x(int x) { if (light_near(x, oz, x, oz + WIN - 1)) relight(x - 7, 0, oz, x + 7, WH - 1, oz + WIN - 1); }
+static void relight_z(int z) { if (light_near(ox, z, ox + WIN - 1, z)) relight(ox, 0, z - 7, ox + WIN - 1, WH - 1, z + 7); }
+
+/* The skylight distances beside a row that came or left are for columns at the window's edge, 24 blocks
+ * away, where nothing is drawn or lit: they wait their turn, one rectangle a frame, so the frame that
+ * streams a row does not also do all of them (a third of its cost). */
+#define NEAR_Q 8
+static struct { int x0, z0, x1, z1; } near_q[NEAR_Q];
+static int near_n;
+
+static void near_run(int n)
+{
+    while (n-- > 0 && near_n > 0) {
+        update_near(near_q[0].x0, near_q[0].z0, near_q[0].x1, near_q[0].z1);
+        memmove(&near_q[0], &near_q[1], (size_t)(--near_n) * sizeof near_q[0]);
+        world_ver++;                           /* skylight within SKY_R of it may have changed: what shows it redraws */
+    }
+}
+
+static void near_later(int x0, int z0, int x1, int z1)
+{
+    if (near_n == NEAR_Q) near_run(NEAR_Q);               /* (a fast fall or a teleport: all at once) */
+    near_q[near_n].x0 = x0; near_q[near_n].z0 = z0; near_q[near_n].x1 = x1; near_q[near_n].z1 = z1;
+    near_n++;
+}
+
+/* Keep the window centred on the player: one row of WIN columns per block walked. */
+void world_stream(float px, float pz)
+{
+    int wx = ffloor(px) - WIN / 2, wz = ffloor(pz) - WIN / 2, changed = 0;
+    while (ox < wx) {                          /* drop column x = ox, load x = ox + WIN */
+        for (int k = 0; k < WIN; k++) load_column(ox + WIN, oz + k, rox, (roz + k) % WIN);
+        ox++; rox = (rox + 1) % WIN; changed = 1;
+        relight_x(ox + WIN - 1);
+        near_later(ox + WIN - 1, oz, ox + WIN - 1, oz + WIN - 1);   /* the new row */
+        near_later(ox - 1, oz, ox - 1, oz + WIN - 1);               /* the row that left */
+    }
+    while (ox > wx) {
+        ox--; rox = (rox + WIN - 1) % WIN;
+        for (int k = 0; k < WIN; k++) load_column(ox, oz + k, rox, (roz + k) % WIN);
+        changed = 1;
+        relight_x(ox);
+        near_later(ox, oz, ox, oz + WIN - 1);
+        near_later(ox + WIN, oz, ox + WIN, oz + WIN - 1);
+    }
+    while (oz < wz) {
+        for (int k = 0; k < WIN; k++) load_column(ox + k, oz + WIN, (rox + k) % WIN, roz);
+        oz++; roz = (roz + 1) % WIN; changed = 1;
+        relight_z(oz + WIN - 1);
+        near_later(ox, oz + WIN - 1, ox + WIN - 1, oz + WIN - 1);
+        near_later(ox, oz - 1, ox + WIN - 1, oz - 1);
+    }
+    while (oz > wz) {
+        oz--; roz = (roz + WIN - 1) % WIN;
+        for (int k = 0; k < WIN; k++) load_column(ox + k, oz, (rox + k) % WIN, roz);
+        changed = 1;
+        relight_z(oz);
+        near_later(ox, oz, ox + WIN - 1, oz);
+        near_later(ox, oz + WIN, ox + WIN - 1, oz + WIN);
+    }
+    if (changed) { recompute_top(); world_ver++; }
+    else near_run(1);                          /* not on the frame that loaded a row: that one is heavy enough */
+}
+
+void world_load(float px, float pz)
+{
+    ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0;
+    for (int k = 0; k < WIN; k++)
+        for (int i = 0; i < WIN; i++) load_column(ox + i, oz + k, i, k);
+    update_near(ox, oz, ox + WIN - 1, oz + WIN - 1);
+    near_n = 0;                                            /* (all of it is done) */
+   
+    recompute_top();
+    if (light_near(ox, oz, ox + WIN - 1, oz + WIN - 1)) relight(ox, 0, oz, ox + WIN - 1, WH - 1, oz + WIN - 1);
+    world_ver++;
+}
+
+static void water_wake(int x, int y, int z, int old, int b);
+
+bool set_block(int x, int y, int z, int b)
+{
+    if (y < 0 || y >= WH || !in_window(x, z)) return false;
+    const edit_t *pe = edit_find(x, y, z);
+    int was = pe ? pe->b : 0;
+    if (!edit_set(x, y, z, b)) return false;
+    int col = col_of(x, z), old = cell_id(vox[col * WH + y]);
+    if (old != b) photo_note(x, y, z, door_edit(was) ? was : old);   /* photos near keep the old block (a door its state) */
+    vox[col * WH + y] = cell_of(b);
+    int h = colh[col];
+    update_colh(col);
+   
+    if (colh[col] != h) update_near(x, z, x, z);
+    if (b != AIR && y + 1 > top) top = y + 1;              /* keeps the sky early-out exact */
+    if (((bflag[old] | bflag[b]) & F_LIGHT) || light_near(x, z, x, z))   /* the write cleared its light */
+        relight(x - 7, y - 7, z - 7, x + 7, y + 7, z + 7);
+    world_ver++;
+    water_wake(x, y, z, old, b);
+    return true;
+}
+
+bool set_wall_torch(int x, int y, int z, int wall)
+{
+    if (!set_block(x, y, z, TORCH)) return false;
+    edit_t *e = edit_find(x, y, z);
+    if (e) { e->b = (uint8_t)(WTORCH + wall); edit_changed(e); }
+    return true;
+}
+
+/* Both halves or none: the room for both edits is checked first, so a full
+ * edit table cannot leave half a door. */
+bool set_door(int x, int y, int z, int s)
+{
+    if (y < 1 || y + 1 >= WH || !in_window(x, z)) return false;
+    if (nedits + !edit_find(x, y, z) + !edit_find(x, y + 1, z) > LK_EDIT_CAP) return false;
+    for (int k = 0; k < 2; k++) {
+        set_block(x, y + k, z, DOOR);
+        edit_t *d = edit_find(x, y + k, z);
+        d->b = (uint8_t)(WDOOR + s);
+        edit_changed(d);
+    }
+    return true;
+}
+
+/* A cell back to air, even outside the window (a grave far away). Without
+ * keep_edit the cell was generated air, so its edit goes too: nothing stays. */
+void cell_clear(int x, int y, int z, bool keep_edit)
+{
+    edit_t *e;
+    if (in_window(x, z)) set_block(x, y, z, AIR);
+    else if ((e = edit_find(x, y, z))) { e->b = AIR; edit_changed(e); }
+    if (!keep_edit && (e = edit_find(x, y, z))) edit_drop(e);
+}
+
+/* Open, closed: only the edits change (the cell stays DOOR, light and height map stay). */
+void door_set_state(int x, int y, int z, int s)
+{
+    y = door_low(x, y, z);
+    for (int k = 0; k < 2; k++) {
+        edit_t *e = get(x, y + k, z) == DOOR ? edit_find(x, y + k, z) : 0;
+        if (!e || e->b == WDOOR + s) continue;
+        photo_note(x, y + k, z, e->b);                     /* old photos show it as it was */
+        e->b = (uint8_t)(WDOOR + s);
+        edit_changed(e);
+    }
+    world_ver++;
+}
+
+void door_remove(int x, int y, int z)
+{
+    y = door_low(x, y, z);
+    for (int k = 1; k >= 0; k--)
+        if (get(x, y + k, z) == DOOR) set_block(x, y + k, z, AIR);   /* the cell has an edit: this cannot fail */
+}
+
+/* ---------- things that grow ---------- */
+
+static void put(int x, int y, int z, int b) { if (y < BUILD_TOP && get(x, y, z) == AIR) set_block(x, y, z, b); }
+
+static int tree_top(int x, int y, int z) { return y + 3 + (int)(hash4(x, y, z, 72) % 2); }
+
+static bool tree_room(int x, int y, int z)
+{
+    int t = tree_top(x, y, z);
+    if (t + 2 >= BUILD_TOP) return false;
+    for (int yy = y + 1; yy <= t + 2; yy++) if (get(x, yy, z) != AIR) return false;
+    return true;
+}
+
+void grow_tree(int x, int y, int z)
+{
+    int t = tree_top(x, y, z);
+    if (!tree_room(x, y, z)) return;
+    for (int dz = -2; dz <= 2; dz++)
+        for (int dx = -2; dx <= 2; dx++) {
+            int adx = dx < 0 ? -dx : dx, adz = dz < 0 ? -dz : dz;
+            if (adx < 2 || adz < 2) { put(x + dx, t - 1, z + dz, LEAVES); put(x + dx, t, z + dz, LEAVES); }
+            if (adx <= 1 && adz <= 1) put(x + dx, t + 1, z + dz, LEAVES);
+            if (adx + adz <= 1) put(x + dx, t + 2, z + dz, LEAVES);
+        }
+    for (int yy = y; yy <= t; yy++) set_block(x, yy, z, LOG);
+}
+
+/* ---------- flowing water ----------
+ * Minecraft's rules: a source (level 0: the sea, or a source made here) feeds
+ * level 1 beside it, each step sideways adds one, level 7 is the last; water
+ * with an open cell under it falls (level 8) instead of spreading, and lands
+ * as if it were a source. A cell between two sources with something under it
+ * becomes a source. Water moves one step every 5 ticks (4 cells a second).
+ * Only cells near a change are looked at: a queue of cells to update, filled
+ * by set_block, plus a sweep through the flowing cells (a slice each frame,
+ * all of them in about 2 s) that finishes what a full queue dropped, the
+ * window cut or a load stopped. */
+#define WATER_SPARE 512                    /* edits water leaves for the player */
+#ifndef LK_WATER_EDITS                     /* at most this many edits hold water: a flood stops there */
+#define LK_WATER_EDITS 1024
+#endif
+
+static void wq_push(int x, int y, int z)
+{
+    if (wq_n == WQ_N) return;              /* dropped: the sweep catches it */
+    wq[(wq_head + wq_n++) % WQ_N] = (wcell_t){(int16_t)x, (int16_t)z, (uint8_t)y, 0};
+}
+
+static const int8_t wside[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+
+static int wlevel(int x, int y, int z)     /* of a WATER cell: 0 source, 1..7, 8 falling */
+{
+    const edit_t *e = edit_find(x, y, z);
+    return e && e->b > WFLOW ? e->b - WFLOW : 0;
+}
+
+static bool wet(int x, int y, int z) { int b = get(x, y, z); return b == AIR || b == WATER; }
+
+/* Which way the water in a cell runs, one of 8 ways as a unit vector (0, 0 when still): toward lower
+ * water or open cells beside it, as Minecraft's flow. The current that carries the player. */
+void water_flow(int x, int y, int z, float *fx, float *fz)
+{
+    int h = water_h16(x, y, z), vx = 0, vz = 0;
+    for (int k = 0; k < 4; k++) {
+        int nx = x + wside[k][0], nz = z + wside[k][1], b = get(nx, y, nz);
+        if (b != WATER && b != AIR) continue;
+        int d = h - (b == WATER ? water_h16(nx, y, nz) : 0);
+        vx += d * wside[k][0]; vz += d * wside[k][1];
+    }
+    float r = vx && vz ? 0.7071f : 1.0f;      /* one of 8 ways (no libm here) */
+    *fx = (float)((vx > 0) - (vx < 0)) * r; *fz = (float)((vz > 0) - (vz < 0)) * r;
+}
+
+/* Water that cannot fall spreads sideways: something under it, or a source. */
+static bool water_rests(int x, int y, int z)
+{
+    int b = get(x, y - 1, z);
+    return b != AIR && (b != WATER || wlevel(x, y - 1, z) == 0);
+}
+
+/* Which ways (bits by wside) water spreading from a cell goes, as Minecraft's:
+ * toward the nearest place it can fall (open below), along open cells up to
+ * WSEEK blocks away; all ways when there is none that near. Only new water
+ * follows it: water already there stays, as in Minecraft. Remembered for the
+ * step, as the cells around ask again. */
+#define WSEEK 5                            /* the cell beside, then up to 4 more */
+#define WSPAN (2 * WSEEK + 1)
+#define WSEEKS 32                          /* searches a step at most: the rest wait a step (a big flood's frame stays short) */
+static int wseeks;
+static struct { int16_t x, z; uint8_t y, dirs; uint16_t step; } wmemo[64];   /* this step's answers */
+static uint16_t wseen[WSPAN * WSPAN], wwhen[WSPAN * WSPAN], wstamp;   /* dist << 4 | first ways; this search's when wwhen is wstamp */
+static bool wopen(int x, int y, int z) { int b = get(x, y, z); return b == AIR || (b == WATER && wlevel(x, y, z)); }
+static bool wdrop(int x, int y, int z) { int b = get(x, y, z); return (b == AIR || b == WATER) && !water_rests(x, y, z); }
+/* Any place to fall that near? Most water has none: a quick look before the search. */
+static bool drop_near(int x, int y, int z)
+{
+    for (int dx = -WSEEK; dx <= WSEEK; dx++) {
+        int r = WSEEK - (dx < 0 ? -dx : dx);
+        for (int dz = -r; dz <= r; dz++)
+            if ((dx || dz) && wdrop(x + dx, y, z + dz)) return true;
+    }
+    return false;
+}
+
+/* The search: open cells out from the cell, one distance at a time; the first with a drop wins. */
+static int seek_drop(int x, int y, int z)
+{
+    uint8_t q[WSPAN * WSPAN];
+    int n = 0, dirs = 15;
+    if (++wstamp == 0) { memset(wwhen, 0, sizeof wwhen); wstamp = 1; }
+    wwhen[WSEEK * WSPAN + WSEEK] = wstamp; wseen[WSEEK * WSPAN + WSEEK] = 0;   /* not back through itself */
+    for (int k = 0; k < 4; k++) {
+        int i = (WSEEK + wside[k][0]) * WSPAN + WSEEK + wside[k][1];
+        if (!wopen(x + wside[k][0], y, z + wside[k][1])) continue;
+        wwhen[i] = wstamp; wseen[i] = (uint16_t)(1 << 4 | 1 << k); q[n++] = (uint8_t)i;
+    }
+    for (int lo = 0, d = 1; lo < n; d++) {
+        int hi = n, fall = 0;
+        for (int j = lo; j < hi; j++) {
+            int i = q[j];
+            if (wdrop(x + i / WSPAN - WSEEK, y, z + i % WSPAN - WSEEK)) fall |= wseen[i] & 15;
+        }
+        if (fall) { dirs = fall; break; }
+        if (d == WSEEK) break;
+        for (int j = lo; j < hi; j++) {
+            int i = q[j], dx = i / WSPAN - WSEEK, dz = i % WSPAN - WSEEK;
+            for (int k = 0; k < 4; k++) {
+                int ex = dx + wside[k][0], ez = dz + wside[k][1];
+                if ((ex < 0 ? -ex : ex) + (ez < 0 ? -ez : ez) > WSEEK) continue;
+                int e = (ex + WSEEK) * WSPAN + ez + WSEEK;
+                if (wwhen[e] == wstamp) { if (wseen[e] >> 4 == d + 1) wseen[e] |= wseen[i] & 15; continue; }   /* ties: both ways */
+                if (!wopen(x + ex, y, z + ez)) continue;
+                wwhen[e] = wstamp; wseen[e] = (uint16_t)((d + 1) << 4 | (wseen[i] & 15)); q[n++] = (uint8_t)e;
+            }
+        }
+        lo = hi;
+    }
+    return dirs;
+}
+
+/* -1: no searches left this step (ask again next step). */
+static int water_dirs(int x, int y, int z)
+{
+    unsigned m = ((unsigned)x * 7u + (unsigned)z * 13u + (unsigned)y * 3u) & 63;
+    uint16_t st = (uint16_t)(wstep << 1 | 1);  /* never 0: an answer never set */
+    if (wmemo[m].step == st && wmemo[m].x == x && wmemo[m].z == z && wmemo[m].y == y) return wmemo[m].dirs;
+    if (wseeks >= WSEEKS) return -1;
+    wseeks++;
+    int dirs = drop_near(x, y, z) ? seek_drop(x, y, z) : 15;
+    wmemo[m].x = (int16_t)x; wmemo[m].z = (int16_t)z; wmemo[m].y = (uint8_t)y; wmemo[m].dirs = (uint8_t)dirs; wmemo[m].step = st;
+    return dirs;
+}
+
+/* set_block for water coming or going in an open cell (b AIR or WATER, eb what
+ * its edit holds). Light passes water as it passes air, so the cell keeps its
+ * light and nothing is relit, and the height map does not change. When the
+ * cell is as generated again (dried up, or a source where the sea was) its
+ * edit is dropped, so water does not use up the edit table for good. */
+static void water_set(int x, int y, int z, int b, int eb)
+{
+    edit_t *e = edit_find(x, y, z);
+    bool generated = false;
+    if (eb == AIR || eb == WATER) {
+        uint8_t c[WH];
+        gen_column(x, z, c);
+        generated = cell_id(c[y]) == eb;
+    }
+    if (generated) { if (e) edit_drop(e); }
+    else if (b == WATER && !(e && wet_edit(e->b)) && nwater >= LK_WATER_EDITS) return;
+    else if (e) { nwater += wet_edit(eb) - wet_edit(e->b); e->b = (uint8_t)eb; edit_changed(e); }
+    else if (nedits >= LK_EDIT_CAP - WATER_SPARE || !edit_set(x, y, z, eb)) return;
+    if (eb > WFLOW) wcol_set(col_of(x, z), true);
+    uint8_t *v = &vox[col_of(x, z) * WH + y];
+    int old = cell_id(*v);
+    if (old != b) photo_note(x, y, z, old);
+    *v = (uint8_t)((*v & ~BM) | b);
+    if (b != AIR && y + 1 > top) top = y + 1;
+    if (old != b) {                                        /* water came or went: the column's highest block */
+        int col = col_of(x, z);
+        if (b != AIR) { if (y + 1 > ctop[col]) ctop[col] = (uint8_t)(y + 1); }
+        else if (y + 1 == ctop[col]) update_colh(col);
+       
+    }
+    world_ver++;
+    water_wake(x, y, z, old, b);
+}
+
+#define W_DRY   0xFF                       /* wcell_t.want: dry up (-1) */
+#define W_KEEP  0xFE                       /* stays as it is */
+#define W_LATER 0xFD                       /* no searches left this step: the next one */
+
+/* What a cell becomes: -1 dry, 0 source, 1..7, 8 falling, or W_KEEP / W_LATER.
+ * Changes nothing: a step works out all its cells first, from the world as the
+ * step found it, then changes them, so water moves one block a step, as in
+ * Minecraft (a cell changed earlier in the step does not feed the next). */
+static int water_want(int x, int y, int z)
+{
+    if (y < 1 || y >= BUILD_TOP || !in_window(x - 1, z - 1) || !in_window(x + 1, z + 1)) return W_KEEP;   /* edge: its feed may be outside */
+    int b = get(x, y, z);
+    if (b != AIR && b != WATER) return W_KEEP;
+    int cur = b == AIR ? -1 : wlevel(x, y, z), want = -1;
+    if (cur == 0) return W_KEEP;           /* sources stay */
+    if (get(x, y + 1, z) == WATER) want = 8;
+    else {
+        int best = 8, src = 0;
+        for (int k = 0; k < 4; k++) {
+            int nx = x + wside[k][0], nz = z + wside[k][1];
+            if (get(nx, y, nz) != WATER) continue;
+            int l = wlevel(nx, y, nz);
+            src += l == 0;
+            if (!water_rests(nx, y, nz)) continue;
+            int give = l == 0 || l == 8 ? 1 : l + 1;
+            if (give >= best) continue;
+            if (b == AIR) {
+                int dirs = water_dirs(nx, y, nz);
+                if (dirs < 0) return W_LATER;
+                if (!(dirs & 1 << (k ^ 1))) continue;  /* it runs another way, toward a drop */
+            }
+            best = give;
+        }
+        if (src >= 2 && water_rests(x, y, z)) want = 0;
+        else if (best < 8) want = best;
+    }
+    return want == cur ? W_KEEP : want;
+}
+
+static void water_apply(int x, int y, int z, int want)
+{
+    int b = get(x, y, z);
+    if (b != AIR && b != WATER) return;
+    int cur = b == AIR ? -1 : wlevel(x, y, z);
+    if (cur == 0 || want == cur) return;   /* sources stay; or done already (it was queued twice) */
+    if (b == AIR && (want == 1 || (want == 8 && wlevel(x, y + 1, z) == 0)) && wstep - whoosh_step > 6) {
+        float px = (float)x + 0.5f - P.x, py = (float)y - P.y, pz = (float)z + 0.5f - P.z;
+        if (px * px + py * py + pz * pz < 100) { sfx_at(SFX_GUSH, (float)x + 0.5f, (float)y, (float)z + 0.5f); whoosh_step = wstep; }   /* a sea or a source breaks through */
+    }
+    int eb = want < 0 ? AIR : want ? WFLOW + want : WATER;
+    if (b == WATER && want > 0) {          /* only the level changes: the cell stays WATER */
+        edit_t *w = edit_find(x, y, z);
+        w->b = (uint8_t)eb;
+        edit_changed(w);
+        world_ver++;                       /* it looks lower or higher */
+        wq_push(x, y - 1, z);
+        for (int k = 0; k < 4; k++) wq_push(x + wside[k][0], y, z + wside[k][1]);
+        return;
+    }
+    water_set(x, y, z, want < 0 ? AIR : WATER, eb);
+}
+
+/* A block changed: if water is involved, the cell and its open neighbours need a look. */
+static void water_wake(int x, int y, int z, int old, int b)
+{
+    static const int8_t nb[6][3] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+    bool near = old == WATER || b == WATER;
+    for (int k = 0; k < 6 && !near; k++) near = get(x + nb[k][0], y + nb[k][1], z + nb[k][2]) == WATER;
+    if (!near) return;
+    wq_push(x, y, z);
+    for (int k = 0; k < 6; k++)
+        if (wet(x + nb[k][0], y + nb[k][1], z + nb[k][2])) wq_push(x + nb[k][0], y + nb[k][1], z + nb[k][2]);
+    if (get(x, y + 1, z) == WATER)         /* the water above may rest on it now, or fall */
+        for (int k = 0; k < 4; k++) if (wet(x + wside[k][0], y + 1, z + wside[k][1])) wq_push(x + wside[k][0], y + 1, z + wside[k][1]);
+}
+
+static void water_tick(uint32_t frame)
+{
+    wanim = frame >> 2;
+    if (frame * WATER_HZ % TARGET_FPS < WATER_HZ) {   /* one step: what was queued before it */
+        wstep++;
+        wseeks = 0;
+        int n = wq_n;
+        for (int i = 0; i < n; i++) {
+            wcell_t *c = &wq[(wq_head + i) % WQ_N];
+            int w = water_want(c->x, c->y, c->z);
+            c->want = (uint8_t)(w < 0 ? W_DRY : w);
+        }
+        for (; n > 0; n--) {                   /* then the changes (new cells to look at go after these) */
+            wcell_t c = wq[wq_head];
+            wq_head = (wq_head + 1) % WQ_N; wq_n--;
+            if (c.want == W_LATER) wq_push(c.x, c.y, c.z);
+            else if (c.want != W_KEEP) water_apply(c.x, c.y, c.z, c.want == W_DRY ? -1 : c.want);
+        }
+    }
+    /* the sweep: 64 edits a frame (the whole table in about 2 s), into the queue's free half */
+    for (int k = 0; k < 64 && nedits && wq_n <= WQ_N / 2; k++) {
+        if (sweep_i >= nedits) sweep_i = 0;
+        const edit_t *e = &edits[sweep_i++];
+        if (e->b <= WFLOW || !in_window(e->x, e->z)) continue;
+        int x = e->x, y = e->y, z = e->z;
+        wq_push(x, y, z);
+        if (get(x, y - 1, z) == AIR) wq_push(x, y - 1, z);
+        for (int d = 0; d < 4; d++)
+            if (get(x + wside[d][0], y, z + wside[d][1]) == AIR) wq_push(x + wside[d][0], y, z + wside[d][1]);
+    }
+}
+
+/* Bare dirt on top of a column turns to grass when grass is in the 3x3 columns around it,
+ * from 3 blocks below to 1 above (as in Minecraft). Samples a few columns a second. */
+static bool grass_open(int x, int y, int z)    /* air, a flower or a plant above: not water */
+{
+    int b = get(x, y, z);
+    return b != WATER && !(bflag[b] & F_OPAQUE);
+}
+
+static void grass_tick(uint32_t frame)
+{
+    for (int i = 0; i < 24; i++) {
+        uint32_t r = hash4((int)frame, i, 0, 73);
+        int x = ox + (int)(r % WIN), z = oz + (int)((r >> 8) % WIN);
+        int y = colh_at(x, z) - 1;
+        if (y < 1 || get(x, y, z) != DIRT || !grass_open(x, y + 1, z)) continue;
+        for (int k = 0; k < 9; k++) {
+            int nx = x + k % 3 - 1, nz = z + k / 3 - 1;
+            if (k == 4 || !in_window(nx, nz)) continue;
+            int ny = colh_at(nx, nz) - 1;
+            if (ny >= y - 3 && ny <= y + 1 && get(nx, ny, nz) == GRASS && grass_open(nx, ny + 1, nz)) {
+                set_block(x, y, z, GRASS);
+                break;
+            }
+        }
+    }
+}
+
+/* Once a second: each crop grows a stage in about a minute, saplings in two. */
+void world_tick(uint32_t frame)
+{
+    water_tick(frame);
+    if (frame % TARGET_FPS) return;
+    grass_tick(frame / TARGET_FPS);
+    int n = nedits;
+    for (int i = 0; i < n; i++) {
+        edit_t *e = &edits[i];
+        if (e->b != CROP0 && e->b != CROP1 && e->b != SAPLING) continue;
+        if (!in_window(e->x, e->z)) continue;
+        uint32_t r = hash4(e->x, e->y + (int)frame, e->z, 71);
+        static const uint8_t tree_t[4] = {70, 120, 120, 240}, crop_t[4] = {60, 40, 60, 120};   /* by season: s a step */
+        int s = season_now();
+        if (e->b == SAPLING) { if (r % tree_t[s] == 0) grow_tree(e->x, e->y, e->z); }
+        else if (r % crop_t[s] == 0) set_block(e->x, e->y, e->z, e->b + 1);
+    }
+}
+
+/* Real days passed since the last save: crops ripen, saplings near the player grow. */
+void world_grow_away(uint32_t days, int *crops, int *trees)
+{
+    *crops = *trees = 0;
+    if (!days) return;
+    int n = nedits;
+    for (int i = 0; i < n; i++) {
+        edit_t *e = &edits[i];
+        if (e->b == CROP0 || e->b == CROP1) {
+            if (in_window(e->x, e->z)) set_block(e->x, e->y, e->z, CROP2);
+            else { photo_note(e->x, e->y, e->z, e->b); e->b = CROP2; edit_changed(e); }
+            ++*crops;
+        } else if (e->b == SAPLING && in_window(e->x, e->z)) {
+            grow_tree(e->x, e->y, e->z);
+            *trees += get(e->x, e->y, e->z) != SAPLING;
+        }
+    }
+}
+
+/* What world_grow_away would grow if the player came back another day (only what it surely will). */
+void world_waiting(int *crops, int *saplings)
+{
+    *crops = *saplings = 0;
+    for (int i = 0; i < nedits; i++) {
+        const edit_t *e = &edits[i];
+        if (e->b == CROP0 || e->b == CROP1) ++*crops;
+        else if (e->b == SAPLING && in_window(e->x, e->z) && tree_room(e->x, e->y, e->z)) ++*saplings;
+    }
+}
+
+size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof ctop + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edirty + sizeof lq + sizeof lvis + sizeof hl + sizeof wq + sizeof wcol +
+                              sizeof wmemo + sizeof wseen + sizeof wwhen; }

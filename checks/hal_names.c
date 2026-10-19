@@ -1,5 +1,5 @@
 /*
- * hal_names.c - test host for names in the mc game (words.c, the letter
+ * hal_names.c - test host for names in the LIGHTKEEP game (words.c, the letter
  * entry and the ideas in menus.c): the word lists, a pet's ideas, the grey
  * letter an empty slot starts at, completing a word (R takes it, L shows
  * another, the shown word kept while it fits), erasing, leaving, a world's
@@ -19,7 +19,7 @@
 #include "runner.h"
 #include "game.h"
 #include "svc_mem.h"
-#include "../games/mc/mc.h"
+#include "../games/lightkeep/lightkeep.h"
 
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
 static int frames, mismatches, checks, fails, presses;
@@ -194,7 +194,7 @@ int main(int argc, char **argv)
     chosen_seed = 4343;
     start_world(1, MODE_SURVIVAL);
     S.nights = NIGHTS_NONE;
-    M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN / 4;
     toast_clear();
     idle(20);
     P.pitch = -0.5f;

@@ -1,5 +1,5 @@
 /*
- * hal_grave.c - test host for the mc game's graves: dies in a walled stone yard
+ * hal_grave.c - test host for the LIGHTKEEP game's graves: dies in a walled stone yard
  * and around it (on the ground, in the air, drowned, on a torch, next to a
  * creature, sealed in, behind a wall, at the spawn point, at the world's edge,
  * far away, with a full edit table) and gets things back through the real
@@ -24,7 +24,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/mc/mc.h"
+#include "../games/lightkeep/lightkeep.h"
 
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
 static int frames, mismatches, checks, fails;
@@ -143,7 +143,7 @@ int main(int argc, char **argv)
     start_world(1, MODE_SURVIVAL);
     S.nights = NIGHTS_NONE;                 /* no Glooms around (one is put in by hand) */
     S.keep_items = 0;
-    M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN / 4;
     toast_clear();
     idle(5);
 
@@ -205,8 +205,8 @@ int main(int argc, char **argv)
     idle(1);
     aim_at((float)Gx + 0.5f, (float)fy + 0.5f, (float)Gz + 0.5f);
     idle(2); shot("grave-day");
-    M.tod = MC_DAY_LEN * 7 / 10; idle(2); shot("grave-night");
-    M.tod = MC_DAY_LEN / 4; idle(1);
+    M.tod = LK_DAY_LEN * 7 / 10; idle(2); shot("grave-night");
+    M.tod = LK_DAY_LEN / 4; idle(1);
 
     /* ---------- breaking it: one press, no digging, no wear, all back in its own slots ---------- */
     P.inv[1] = (slot_t){I_PICK1, 1, 20};                   /* picked up on the way: in a slot the kit does not use */
@@ -557,14 +557,14 @@ int main(int argc, char **argv)
     no_graves();
     stand((float)Gx + 0.5f, (float)fy, (float)Gz + 0.5f);
     idle(2);
-    for (int y = WH - 1; y > WH - 9; y--)                  /* 8 layers of the window: more cells than MC_EDIT_CAP */
-        for (int x = ox; x < ox + WIN && nedits < MC_EDIT_CAP; x++)
-            for (int z = oz; z < oz + WIN && nedits < MC_EDIT_CAP; z++)
+    for (int y = WH - 1; y > WH - 9; y--)                  /* 8 layers of the window: more cells than LK_EDIT_CAP */
+        for (int x = ox; x < ox + WIN && nedits < LK_EDIT_CAP; x++)
+            for (int z = oz; z < oz + WIN && nedits < LK_EDIT_CAP; z++)
                 if (!edit_find(x, y, z)) set_block(x, y, z, AIR);
-    CHECK(nedits == MC_EDIT_CAP, "edit table full (%d)", nedits);
+    CHECK(nedits == LK_EDIT_CAP, "edit table full (%d)", nedits);
     give_kit();
     die_at((float)Gx + 0.5f, (float)fy, (float)Gz + 0.5f, false);
-    CHECK(nedits == MC_EDIT_CAP && grave_count() == 1 && newest()->edit && get(newest()->x, newest()->y, newest()->z) == GRAVE,
+    CHECK(nedits == LK_EDIT_CAP && grave_count() == 1 && newest()->edit && get(newest()->x, newest()->y, newest()->z) == GRAVE,
           "full: the grave went into a dug-out cell");
     press(BTN_A);
 

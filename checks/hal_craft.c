@@ -17,8 +17,8 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/mc/mc.h"
-#include "../games/mc/kit.h"
+#include "../games/lightkeep/lightkeep.h"
+#include "../games/lightkeep/kit.h"
 
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
 static int frames, mismatches, checks, fails;
@@ -181,43 +181,43 @@ int main(int argc, char **argv)
     start_world(1, MODE_SURVIVAL);
     S.nights = NIGHTS_NONE;
     toast_clear();
-    M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN / 4;
     stand(M.sx, 56, M.sz);
     P.pitch = 0; P.yaw = -PI_F / 2;                         /* level, looking -z: the sun is behind */
     hover(3); toast_clear(); idle(2);
     shot("01-day-sky");
-    int zen = lum(render_sky_at(VY + 2)), hor = lum(render_sky_at(VY + MC_VIEW_H / 2 - 2));
+    int zen = lum(render_sky_at(VY + 2)), hor = lum(render_sky_at(VY + LK_VIEW_H / 2 - 2));
     CHECK(zen < hor - 20, "by day the zenith (%d) is deeper than the horizon (%d)", zen, hor);
-    uint16_t h = render_sky_at(VY + MC_VIEW_H / 2 - 2);
+    uint16_t h = render_sky_at(VY + LK_VIEW_H / 2 - 2);
     CHECK(B8(h) > R8(h), "the day's horizon is blue (%d %d %d)", R8(h), G8(h), B8(h));
     /* noon: the sun 56 degrees up toward +z */
     M.tod = (uint32_t)(night_start() / 2);
     P.pitch = 0.95f; P.yaw = PI_F / 2;
     hover(3); toast_clear(); idle(2);
     shot("02-noon-sun");
-    int mid = sky_marks(VX + MC_VIEW_W / 2 - 40, VX + MC_VIEW_W / 2 + 40, VY + TOAST_H + 8, VY + MC_VIEW_H / 2 - 8);
-    int all = sky_marks(VX, VX + MC_VIEW_W, VY + TOAST_H + 8, VY + MC_VIEW_H / 2 - 8);
+    int mid = sky_marks(VX + LK_VIEW_W / 2 - 40, VX + LK_VIEW_W / 2 + 40, VY + TOAST_H + 8, VY + LK_VIEW_H / 2 - 8);
+    int all = sky_marks(VX, VX + LK_VIEW_W, VY + TOAST_H + 8, VY + LK_VIEW_H / 2 - 8);
     CHECK(sky_on && mid >= 20 && mid <= 400, "the sun at noon, straight ahead looking +z and up (%d marks)", mid);
     CHECK(all - mid <= 4, "and nothing else in the day sky (%d marks elsewhere)", all - mid);
     uint16_t sun = 0;
-    for (int y = VY + TOAST_H + 8; y < VY + MC_VIEW_H / 2 - 8 && !sun; y++)
-        for (int x = VX + MC_VIEW_W / 2 - 40; x < VX + MC_VIEW_W / 2 + 40; x++)
+    for (int y = VY + TOAST_H + 8; y < VY + LK_VIEW_H / 2 - 8 && !sun; y++)
+        for (int x = VX + LK_VIEW_W / 2 - 40; x < VX + LK_VIEW_W / 2 + 40; x++)
             if (lcd[y * SCREEN_W + x] != render_sky_at(y)) { sun = lcd[y * SCREEN_W + x]; break; }
     CHECK(lum(sun) > lum(render_sky_at(VY + 40)) + 30, "the sun is bright against the sky (%d vs %d)", lum(sun), lum(render_sky_at(VY + 40)));
     /* dusk: the horizon warm under a cooler sky */
-    M.tod = (uint32_t)(night_start() + MC_DAY_LEN / 25 / 2);
+    M.tod = (uint32_t)(night_start() + LK_DAY_LEN / 25 / 2);
     P.pitch = 0;
     hover(3); toast_clear(); idle(2);
     shot("03-dusk");
-    h = render_sky_at(VY + MC_VIEW_H / 2 - 2);
+    h = render_sky_at(VY + LK_VIEW_H / 2 - 2);
     uint16_t z = render_sky_at(VY + 2);
     CHECK(R8(h) > B8(h) + 40, "the dusk horizon is orange (%d %d %d)", R8(h), G8(h), B8(h));
     CHECK(R8(z) - B8(z) < R8(h) - B8(h), "and the zenith cooler than it (%d %d %d)", R8(z), G8(z), B8(z));
     /* night: a deep blue zenith over a lighter horizon */
-    M.tod = (uint32_t)(night_start() + (MC_DAY_LEN - night_start() + MC_DAY_LEN / 25) / 2);
+    M.tod = (uint32_t)(night_start() + (LK_DAY_LEN - night_start() + LK_DAY_LEN / 25) / 2);
     hover(3); toast_clear(); idle(2);
     shot("04-night-sky");
-    zen = lum(render_sky_at(VY + 2)); hor = lum(render_sky_at(VY + MC_VIEW_H / 2 - 2));
+    zen = lum(render_sky_at(VY + 2)); hor = lum(render_sky_at(VY + LK_VIEW_H / 2 - 2));
     CHECK(zen < hor, "at night the zenith (%d) is darker than the horizon (%d)", zen, hor);
     z = render_sky_at(VY + 2);
     CHECK(B8(z) > R8(z) && B8(z) > G8(z), "the night sky is blue (%d %d %d)", R8(z), G8(z), B8(z));
@@ -231,15 +231,15 @@ int main(int argc, char **argv)
     P.pitch = -1.4f;                                       /* straight down */
     hover(1); idle(3);
     shot("05-night-grass");
-    uint16_t gp = lcd[(VY + MC_VIEW_H / 2 + 12) * SCREEN_W + VX + MC_VIEW_W / 2 + 12];
+    uint16_t gp = lcd[(VY + LK_VIEW_H / 2 + 12) * SCREEN_W + VX + LK_VIEW_W / 2 + 12];
     CHECK(B8(gp) > R8(gp) && lum(gp) >= 8 && lum(gp) <= 70, "grass at midnight is blue and seen (%d %d %d)", R8(gp), G8(gp), B8(gp));
-    M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN / 4;
     hover(1); idle(3);
-    uint16_t gd = lcd[(VY + MC_VIEW_H / 2 + 12) * SCREEN_W + VX + MC_VIEW_W / 2 + 12];
+    uint16_t gd = lcd[(VY + LK_VIEW_H / 2 + 12) * SCREEN_W + VX + LK_VIEW_W / 2 + 12];
     CHECK(G8(gd) > R8(gd) && G8(gd) > B8(gd) && lum(gd) > lum(gp) * 2, "and green by day (%d %d %d)", R8(gd), G8(gd), B8(gd));
 
     /* ---------- the hand: the held item or the empty hand, bottom right; it swings; CALM holds it ---------- */
-    M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN / 4;
     stand((float)gx + 0.5f, (float)gy, (float)gz + 0.5f);
     P.pitch = 0; P.yaw = 0;
     for (int i = 0; i < 9; i++) P.inv[i].n = 0;
@@ -248,15 +248,15 @@ int main(int argc, char **argv)
     shot("06-hand");
     const uint16_t skin = RGB565(235, 190, 150);
     int hx0 = SCREEN_W, skin_n = 0;
-    for (int y = VY + MC_VIEW_H - 48; y < VY + MC_VIEW_H; y++)
-        for (int x = VX + MC_VIEW_W - 48; x < VX + MC_VIEW_W; x++)
+    for (int y = VY + LK_VIEW_H - 48; y < VY + LK_VIEW_H; y++)
+        for (int x = VX + LK_VIEW_W - 48; x < VX + LK_VIEW_W; x++)
             if (lcd[y * SCREEN_W + x] == skin) { skin_n++; if (x < hx0) hx0 = x; }
     CHECK(skin_n >= 60, "the empty hand shows bottom right (%d skin pixels)", skin_n);
     P.swing_t = 6; idle(1);                                /* mid-swing: down and in */
     shot("07-hand-swing");
     int hx1 = SCREEN_W, skin_n1 = 0;
-    for (int y = VY + MC_VIEW_H - 48; y < VY + MC_VIEW_H; y++)
-        for (int x = VX + MC_VIEW_W - 48; x < VX + MC_VIEW_W; x++)
+    for (int y = VY + LK_VIEW_H - 48; y < VY + LK_VIEW_H; y++)
+        for (int x = VX + LK_VIEW_W - 48; x < VX + LK_VIEW_W; x++)
             if (lcd[y * SCREEN_W + x] == skin) { skin_n1++; if (x < hx1) hx1 = x; }
     CHECK(hx1 < hx0 - 4, "the swing brings the hand in (%d -> %d)", hx0, hx1);
     idle(8);
@@ -264,8 +264,8 @@ int main(int argc, char **argv)
     idle(2);
     shot("08-hand-log");
     int bark = 0, skin2 = 0;
-    for (int y = VY + MC_VIEW_H - 48; y < VY + MC_VIEW_H; y++)
-        for (int x = VX + MC_VIEW_W - 48; x < VX + MC_VIEW_W; x++) {
+    for (int y = VY + LK_VIEW_H - 48; y < VY + LK_VIEW_H; y++)
+        for (int x = VX + LK_VIEW_W - 48; x < VX + LK_VIEW_W; x++) {
             uint16_t c = lcd[y * SCREEN_W + x];
             if (c == skin) skin2++;
             for (int v = 0; v < 8 && c; v++) for (int u = 0; u < 8; u++) if (TEX(LOG)[0][v][u] == c) { bark++; c = 0; break; }
@@ -287,8 +287,8 @@ int main(int argc, char **argv)
     menu_open(SC_CAMERA, 0);
     idle(3);
     int skin3 = 0;
-    for (int y = VY + MC_VIEW_H - 48; y < VY + MC_VIEW_H; y++)
-        for (int x = VX + MC_VIEW_W - 48; x < VX + MC_VIEW_W; x++) skin3 += lcd[y * SCREEN_W + x] == skin;
+    for (int y = VY + LK_VIEW_H - 48; y < VY + LK_VIEW_H; y++)
+        for (int x = VX + LK_VIEW_W - 48; x < VX + LK_VIEW_W; x++) skin3 += lcd[y * SCREEN_W + x] == skin;
     CHECK(skin3 == 0, "no hand in the camera's picture (%d)", skin3);
     menu_pop();
     idle(2);
@@ -340,7 +340,7 @@ int main(int argc, char **argv)
     }
 
     /* ---------- the ambience: birds by day near leaves, crickets at night, the cave's mood; never in a menu ---------- */
-    M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN / 4;
     stand((float)gx + 0.5f, (float)gy, (float)gz + 0.5f);
     for (int dy = 1; dy <= 2; dy++) set_block(gx + 2, gy + dy, gz, LEAVES);
     ambience_reset(); toast_clear();
@@ -348,13 +348,13 @@ int main(int argc, char **argv)
     CHECK(ambience_played(AMB_BIRD) >= 1, "birds by day near leaves within 40 s (%d)", ambience_played(AMB_BIRD));
     CHECK(ambience_played(AMB_CRICKET) == 0, "no crickets by day");
     for (int dy = 1; dy <= 2; dy++) set_block(gx + 2, gy + dy, gz, AIR);
-    M.tod = (uint32_t)(night_start() + (MC_DAY_LEN - night_start() + MC_DAY_LEN / 25) / 2);
+    M.tod = (uint32_t)(night_start() + (LK_DAY_LEN - night_start() + LK_DAY_LEN / 25) / 2);
     ambience_reset(); idle(2); toast_clear();
     idle(40 * TARGET_FPS);
     CHECK(ambience_played(AMB_CRICKET) >= 1, "crickets at night under the sky within 40 s (%d)", ambience_played(AMB_CRICKET));
     CHECK(ambience_played(AMB_BIRD) == 0, "no birds at night");
     /* a cell in the stone, deep and dark: the mood builds, then the breath */
-    M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN / 4;
     for (int y = 8; y <= 10; y++) set_block(gx, y, gz, y == 8 ? STONE : AIR);
     for (int d = -1; d <= 1; d += 2) { set_block(gx + d, 9, gz, STONE); set_block(gx + d, 10, gz, STONE); set_block(gx, 9, gz + d, STONE); set_block(gx, 10, gz + d, STONE); }
     set_block(gx, 11, gz, STONE);

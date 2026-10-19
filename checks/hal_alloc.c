@@ -16,7 +16,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/mc/mc.h"
+#include "../games/lightkeep/lightkeep.h"
 
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
 static int frames, mismatches, checks, fails;
@@ -92,7 +92,7 @@ int main(void)
     chosen_seed = 4242;
     start_world(1, MODE_SURVIVAL);
     S.nights = NIGHTS_NONE;
-    M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN / 4;
     toast_clear();
     idle(10);
     CHECK(!plan_on(), "a new world: no plan");
@@ -184,11 +184,11 @@ int main(void)
     tap(BTN_A);
     start_world(1, -1);
     toast_clear();
-    M.plan = 0; M.plan_told = 0; M.day = 2; M.tod = MC_DAY_LEN - 3;
+    M.plan = 0; M.plan_told = 0; M.day = 2; M.tod = LK_DAY_LEN - 3;
     idle(5);
     CHECK(M.day == 3 && toast_has("A PLAN FOR NEXT TIME?"), "day 3, no plan: told once where it lives");
     toast_clear();
-    M.tod = MC_DAY_LEN - 3;
+    M.tod = LK_DAY_LEN - 3;
     idle(5);
     CHECK(!toast_has("A PLAN FOR NEXT TIME?"), "and not again");
     quit_to_title();

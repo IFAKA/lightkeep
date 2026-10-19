@@ -1,5 +1,5 @@
 /*
- * hal_shots.c - developer host for the mc game: plays a scripted session and
+ * hal_shots.c - developer host for the LIGHTKEEP game: plays a scripted session and
  * writes screenshots (PPM) of each screen, to look at how things render.
  * It reaches into the game state directly (night, a torch, mobs in view):
  * this is a test tool, not a game host. Every frame is also checked like the
@@ -18,7 +18,7 @@
 #include "runner.h"
 #include "svc_mem.h"
 #include "strip_check.h"
-#include "../games/mc/mc.h"
+#include "../games/lightkeep/lightkeep.h"
 
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
 static int frames, mismatches, strips_bad;
@@ -126,7 +126,7 @@ int main(int argc, char **argv)
     set_block(tx, ty, tz, TORCH);
     idle(3);
     shot("10-torch-day");
-    M.tod = MC_DAY_LEN * 7 / 10;
+    M.tod = LK_DAY_LEN * 7 / 10;
     idle(3);
     shot("11-torch-night");
     mobs[0] = (mob_t){.type = MOB_GLOOM, .hp = 20};
@@ -134,7 +134,7 @@ int main(int argc, char **argv)
     mobs[0].y = (float)colh_at(ffloor(mobs[0].x), ffloor(mobs[0].z));
     step(0, 0, 0, 0, 0);
     shot("12-gloom-night");
-    M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN / 4;
     mobs[0].type = 0;
     mobs[1] = (mob_t){.type = MOB_BOAR, .hp = 10, .mx = 1};
     mobs[1].x = P.x + fcos(P.yaw) * 4.0f - fsin(P.yaw) * 1.5f; mobs[1].z = P.z + fsin(P.yaw) * 4.0f + fcos(P.yaw) * 1.5f;
@@ -162,7 +162,7 @@ int main(int argc, char **argv)
 
     /* building: a little painted house corner with glass, a lamp, flowers, wheat and a sapling, by night */
     mobs_clear();
-    M.tod = MC_DAY_LEN * 7 / 10;
+    M.tod = LK_DAY_LEN * 7 / 10;
     {
         int bx = ffloor(P.x) + 7, bz = ffloor(P.z) - 3, by = ffloor(P.y);
         for (int k = 0; k < 5; k++)
@@ -177,7 +177,7 @@ int main(int argc, char **argv)
     }
     idle(3);
     shot("21-build-night");
-    M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN / 4;
     idle(2);
     shot("22-build-day");
 
@@ -266,7 +266,7 @@ int main(int argc, char **argv)
     tap(BTN_B); tap(BTN_B);                             /* the pause menu, then play */
     for (int k = 0; k < 7; k++) for (int y = 0; y < 3; y++) set_block(wx[k], wy + y, wz[k], AIR);
     for (int y = 0; y < 4; y++) set_block(wx[3], wy + y, wz[3], COBBLE);
-    M.tod = MC_DAY_LEN * 7 / 10;
+    M.tod = LK_DAY_LEN * 7 / 10;
     int saved_edits = nedits;
     idle(2);
     tap(BTN_START);
@@ -296,7 +296,7 @@ int main(int argc, char **argv)
     idle(2);
     shot("44-camera-live");
     tap(BTN_B); tap(BTN_B);
-    M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN / 4;
     idle(2);
 
     /* a dungeon: find a chest in the RAM window and stand in its room, with a torch */
@@ -385,7 +385,7 @@ int main(int argc, char **argv)
     /* skylight: shade under a tree, a shaft with a tunnel off it, a corner
      * pocket diagonal to the shaft and a torch on the tunnel wall */
     while (scr != SC_PLAY) tap(BTN_B);
-    M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN / 4;
     int sx = ffloor(P.x) + 2, sz = ffloor(P.z), sy = colh_at(sx, sz) - 7;
     for (int y = sy; y < colh_at(sx, sz) + 3; y++) set_block(sx, y, sz, AIR);
     for (int k = 1; k <= 6; k++) { set_block(sx + k, sy, sz, AIR); set_block(sx + k, sy + 1, sz, AIR); }
@@ -757,7 +757,7 @@ int main(int argc, char **argv)
         }
         printf("  water tests: %s\n", fails > f0 ? "FAIL" : "PASS");
     }
-#ifdef JCAP                                             /* built with a tiny journal (make shots MC=-DJCAP=64): it wraps */
+#ifdef JCAP                                             /* built with a tiny journal (make shots LK=-DJCAP=64): it wraps */
     start_world(1, MODE_SURVIVAL);
     idle(2);
     int rn = JCAP * 5 / 8, rx0 = ffloor(P.x) + 2, rz0 = ffloor(P.z), ry = colh_at(rx0, rz0) + 4;

@@ -1,0 +1,879 @@
+/*
+ * audio.c - the soundtrack, designed as one thing (milestone 7 in LIGHTKEEP.md):
+ *   one key:        the music's key of the moment; every pitched sound is written in its scale steps and chord
+ *                   tones, so a pickup, a goal or a bell is part of the music, never against it (Mario Galaxy's rule);
+ *   one instrument: ten voices of zero-mean pulses (PolyBLEP edges: no aliasing whine), triangles, band noise
+ *                   and grit, each with a soft attack and an exponential decay (the way struck things fade);
+ *   one mix:        loudness by category, the music ducked under jingles, one echo of the space (open, room,
+ *                   cave) shared by music and world, a DC blocker and a peak limiter;
+ *   one composer:   short pieces with a form (A A' B A''), a theme heard on the title and in the welcome,
+ *                   phrases of rhythm cells, mostly steps, rising then falling, a bass, a tempo by season.
+ * No libm (the Pico's freestanding build has none): exp2 and log2 below are polynomials.
+ * Nothing runs while all is quiet; ~30 instructions per sample per playing voice.
+ */
+#include "lightkeep.h"
+
+/* ---------- maths without libm ---------- */
+typedef union { float f; int32_t i; } fbits;
+
+static float exp2_fast(float x)                    /* 2^x, within 0.2 cents */
+{
+    if (x < -100.0f) return 0.0f;
+    int i = (int)x;
+    if ((float)i > x) i--;
+    float f = x - (float)i;
+    fbits u = { 1.0f + f * (0.6931472f + f * (0.2402265f + f * (0.0555041f + f * (0.0096181f + f * 0.0013334f)))) };
+    u.i += i * (1 << 23);
+    return u.f;
+}
+
+static float log2_fast(float x)                    /* x > 0 */
+{
+    fbits u = { x };
+    int e = ((u.i >> 23) & 255) - 127;
+    u.i = (u.i & 0x007FFFFF) | 0x3F800000;
+    float t = (u.f - 1.0f) / (u.f + 1.0f), t2 = t * t;
+    return (float)e + 2.8853901f * t * (1.0f + t2 * (0.3333333f + t2 * (0.2f + t2 * 0.1428571f)));
+}
+
+static float midi_hz(float m) { return 440.0f * exp2_fast((m - 69.0f) * (1.0f / 12.0f)); }
+static float db_gain(float d) { return exp2_fast(d * 0.1660964f); }
+
+static uint32_t arng = 0x9E3779B9u;                /* the sound's own dice (never the game's) */
+static uint32_t rnd32(void) { arng ^= arng << 13; arng ^= arng >> 17; arng ^= arng << 5; return arng; }
+static float rndf(void) { return (float)(rnd32() >> 8) * (1.0f / 16777216.0f); }
+
+/* ---------- the key of the moment ----------
+ * By day C, pentatonic in the season's mode (spring major, summer mixolydian, autumn dorian, winter minor);
+ * at night A minor (C major's relative: the same five notes, so dusk changes the mood, not the notes).
+ * It changes only between pieces; sounds take it as it is when they play. */
+enum { K_MAJ, K_MIXO, K_DOR, K_MIN };
+static const uint8_t SCALE[4][5] = {{0, 2, 4, 7, 9}, {0, 2, 4, 7, 10}, {0, 2, 3, 7, 9}, {0, 3, 5, 7, 10}};
+static uint8_t key_mode = K_MAJ, key_tonic = 60;   /* MIDI: C4 by day, A3 at night */
+static uint8_t m_season;                           /* the season shown (a photo of another season: its mode) */
+
+const uint8_t *music_scale(int season, bool night)
+{
+    if (night) return SCALE[K_MIN];
+    return SCALE[season == SPRING ? K_MAJ : season == SUMMER ? K_MIXO : season == AUTUMN ? K_DOR : K_MIN];
+}
+
+static void key_for(bool night)
+{
+    key_mode = night ? K_MIN : (uint8_t)(music_scale(m_season, false) - SCALE[0]) / 5;
+    key_tonic = night ? 57 : 60;
+}
+
+static int deg_semi(int idx)                       /* semitones above the tonic of scale step idx (any integer) */
+{
+    int o = idx >= 0 ? idx / 5 : -((4 - idx) / 5);
+    return SCALE[key_mode][idx - o * 5] + 12 * o;
+}
+
+void audio_key(int *tonic, int *mode) { *tonic = key_tonic; *mode = key_mode; }
+
+#define THIRD (key_mode == K_MIN ? 1 : 2)          /* chord tones as scale steps: the third, the fifth, the octave */
+#define FIFTH 3
+#define OCT   5
+
+/* ---------- voices ---------- */
+enum { W_PULSE, W_TRI, W_BAND, W_GRIT };           /* band: smooth noise ring-modulated to a band around f; grit: raw noise at rate f */
+#define NV   10
+#define NMUS 3                                     /* voices 0-2 are the music's: the melody on 0 and 1 by turns, the bass on 2 */
+#define END_LOG2 (-8.3f)                           /* a voice decays -50 dB over its length, or over 200 ms if shorter */
+#define REL 88                                     /* and its last 4 ms ramp to silence (a short one ends with body, no click) */
+
+typedef struct {
+    float ph, inc, mul;                            /* phase 0..1, its step per sample, the slide's ratio per sample */
+    float nph, ninc, r0, r1;                       /* band noise: its own phase and the two values it moves between */
+    float amp, k, att_inv;                         /* level, its decay per sample, 1 / attack */
+    float duty, dc, send;                          /* a pulse's duty and mean (taken off); the echo send */
+    int32_t n, delay, att, att_n;                  /* samples left, to wait, of attack left, of attack */
+    uint32_t rng;
+    uint8_t wave, mus, pri, duck;
+} voice_t;
+
+static voice_t V[NV];
+void (*audio_spy)(int wave, float f0, float f1, int pitched);   /* tests: every voice as it starts (pitched: 1 a note, 2 the music) */
+
+static inline float blep(float t, float dt)        /* PolyBLEP (Valimaki & Huovilainen 2007): an edge without aliasing */
+{
+    if (t < dt) { t /= dt; return t + t - t * t - 1.0f; }
+    if (t > 1.0f - dt) { t = (t - 1.0f) / dt; return t * t + t + t + 1.0f; }
+    return 0.0f;
+}
+
+static inline float noise_val(uint32_t *r) { *r ^= *r << 13; *r ^= *r >> 17; *r ^= *r << 5; return (float)(int32_t)*r * (1.0f / 2147483648.0f); }
+
+static void render(voice_t *v, float *out, float *send, int n)
+{
+    int i = 0;
+    if (v->delay) { i = v->delay < n ? v->delay : n; v->delay -= i; }
+    float ph = v->ph, inc = v->inc, amp = v->amp;
+    for (; i < n && v->n; i++) {
+        float s;
+        if (v->wave == W_PULSE) {
+            float u = ph - v->duty;
+            if (u < 0.0f) u += 1.0f;
+            s = (ph < v->duty ? 1.0f : -1.0f) + blep(ph, inc) - blep(u, inc) - v->dc;
+        } else if (v->wave == W_TRI) s = 4.0f * (ph < 0.5f ? 0.5f - ph : ph - 0.5f) - 1.0f;
+        else if (v->wave == W_BAND) {
+            float c = 4.0f * (ph < 0.5f ? 0.5f - ph : ph - 0.5f) - 1.0f;
+            s = (v->r0 + (v->r1 - v->r0) * v->nph) * c * 1.7f;
+            v->nph += v->ninc;
+            if (v->nph >= 1.0f) { v->nph -= 1.0f; v->r0 = v->r1; v->r1 = noise_val(&v->rng); }
+            v->ninc *= v->mul;
+        } else s = v->r1;
+        ph += inc;
+        if (ph >= 1.0f) { ph -= 1.0f; if (v->wave == W_GRIT) v->r1 = noise_val(&v->rng); }
+        inc *= v->mul;
+        float a = amp;
+        if (v->att) { float x = (float)(v->att_n - v->att) * v->att_inv; a *= x * (2.0f - x); v->att--; }
+        else amp *= v->k;
+        if (v->n < REL) a *= (float)v->n * (1.0f / REL);
+        s *= a;
+        out[i] += s;
+        send[i] += s * v->send;
+        v->n--;
+    }
+    v->ph = ph; v->inc = inc; v->amp = amp;
+}
+
+/* What the next voices belong to (set per sound by play()). */
+static struct { float pitch, gain, send; int deg; uint8_t mus, pri, duck, pitched; } cur = {1.0f, 1.0f, 0.0f, 0, 0, 1, 0, 0};
+
+static voice_t *grab(void)                         /* a free sound voice, else the quietest of no higher priority */
+{
+    int k = -1;
+    for (int i = NMUS; i < NV; i++) {
+        voice_t *v = &V[i];
+        if (!v->n) return v;
+        if (v->pri > cur.pri) continue;
+        if (k < 0 || v->pri < V[k].pri || (v->pri == V[k].pri && v->amp < V[k].amp)) k = i;
+    }
+    return k < 0 ? NULL : &V[k];
+}
+
+static void start(voice_t *v, int wave, float duty, float f0, float f1, int n, float vol, int delay, int att)
+{
+    if (!v || n < 1) return;
+    if (audio_spy) audio_spy(wave, f0 * cur.pitch, f1 * cur.pitch, cur.pitched | cur.mus << 1);
+    float i0 = f0 * cur.pitch * (1.0f / AUDIO_HZ), i1 = f1 * cur.pitch * (1.0f / AUDIO_HZ);
+    if (i0 > 0.45f) i0 = 0.45f;
+    if (i1 > 0.45f) i1 = 0.45f;
+    if (i0 < 1e-4f) i0 = 1e-4f;
+    if (i1 < 1e-4f) i1 = 1e-4f;
+    if (att < 1) att = 1;
+    if (att > n - 1) att = n > 1 ? n - 1 : 1;
+    v->wave = (uint8_t)wave; v->duty = duty; v->dc = 2.0f * duty - 1.0f;
+    v->ph = wave == W_TRI || wave == W_BAND ? 0.25f : 0.0f;
+    v->inc = i0;
+    v->mul = i0 == i1 ? 1.0f : exp2_fast(log2_fast(i1 / i0) / (float)n);
+    v->ninc = i0 * (wave == W_BAND ? 0.6f : 1.0f); v->nph = 0;
+    v->rng = rnd32() | 1u; v->r0 = 0; v->r1 = noise_val(&v->rng);
+    v->amp = vol * cur.gain;
+    v->att = v->att_n = att; v->att_inv = 1.0f / (float)att;
+    int body = n - att > AUDIO_HZ / 5 ? n - att : AUDIO_HZ / 5;
+    v->k = exp2_fast(END_LOG2 / (float)body);
+    v->send = cur.send; v->mus = cur.mus; v->pri = cur.pri; v->duck = cur.duck;
+    v->n = n; v->delay = delay;
+}
+
+#define MS(ms) ((int)((ms) * (AUDIO_HZ / 1000.0f)))
+static void vx(int wave, float duty, float f0, float f1, int ms, int vol, int delay_ms, float att_ms)
+{
+    start(grab(), wave, duty, f0, f1, MS(ms), (float)vol, MS(delay_ms), MS(att_ms) > 0 ? MS(att_ms) : 1);
+}
+#define P50(f0, f1, ms, vol, dl) vx(W_PULSE, 0.5f, f0, f1, ms, vol, dl, 2)
+#define P25(f0, f1, ms, vol, dl) vx(W_PULSE, 0.25f, f0, f1, ms, vol, dl, 2)
+#define P12(f0, f1, ms, vol, dl) vx(W_PULSE, 0.125f, f0, f1, ms, vol, dl, 2)
+#define TRI(f0, f1, ms, vol, dl) vx(W_TRI, 0.5f, f0, f1, ms, vol, dl, 3)
+#define BND(f0, f1, ms, vol, dl) vx(W_BAND, 0.5f, f0, f1, ms, vol, dl, 3)
+#define GRT(f0, f1, ms, vol, dl) vx(W_GRIT, 0.5f, f0, f1, ms, vol, dl, 1)
+
+/* Scale step idx (+ the sound's climb) in octave oct above the key's tonic. */
+static float nt(int idx, int oct) { return midi_hz((float)(key_tonic + 12 * oct + deg_semi(idx + cur.deg))); }
+
+/* ---------- the sounds, by category ----------
+ * Loudness targets by category (momentary, K-weighted; ./sound checks them): rewards -16, acts -20, UI and
+ * creatures -22, steps -29, the ambience -31; the music's pieces -24. A per-sound trim (dB x 2) lands each
+ * recipe on its category; priorities decide who keeps a voice when all ten are busy. */
+enum { C_ALARM, C_REWARD, C_UI, C_ACT, C_CREATURE, C_STEP, C_AMB, C_CUE, NCAT };   /* cue: the music's (dusk, dawn) */
+static const uint8_t cat_pri[NCAT] = {4, 3, 3, 2, 1, 1, 0, 2};
+static const float cat_send[NCAT] = {0.10f, 0.22f, 0.0f, 0.12f, 0.15f, 0.10f, 0.30f, 0.40f};
+enum { F_PITCHED = 1, F_DUCK = 2 };                /* in the key (never varied); ducks the music while it plays */
+typedef struct { uint8_t cat, flags; int8_t trim; } snd_t;
+static const snd_t SND[NSFX] = {
+    [SFX_DIG] = {C_ACT, 0, -16},              [SFX_BREAK] = {C_ACT, 0, -13},            [SFX_PLACE] = {C_ACT, 0, -7},
+    [SFX_STEP] = {C_STEP, 0, -10},            [SFX_HURT] = {C_ALARM, F_PITCHED, -9},   [SFX_MOB_HURT] = {C_CREATURE, 0, -7},
+    [SFX_GROWL] = {C_CREATURE, 0, -18},       [SFX_EAT] = {C_ACT, 0, -3},              [SFX_PICKUP] = {C_REWARD, F_PITCHED, 3},
+    [SFX_CRAFT] = {C_REWARD, F_PITCHED, -7}, [SFX_GOAL] = {C_REWARD, F_PITCHED | F_DUCK, -18},
+    [SFX_CLICK] = {C_UI, F_PITCHED, 6},     [SFX_OK] = {C_UI, F_PITCHED, -8},        [SFX_SPLASH] = {C_ACT, 0, -11},
+    [SFX_TOOL_BREAK] = {C_ALARM, F_PITCHED, -4}, [SFX_DEATH] = {C_ALARM, F_PITCHED | F_DUCK, -19},
+    [SFX_OINK] = {C_CREATURE, 0, -10},        [SFX_SWING] = {C_ACT, 0, -1},            [SFX_CHEST] = {C_REWARD, F_PITCHED, -4},
+    [SFX_ALBUM] = {C_REWARD, F_PITCHED | F_DUCK, -14}, [SFX_LOVE] = {C_REWARD, F_PITCHED, -6},
+    [SFX_BOOP] = {C_CREATURE, F_PITCHED, -5}, [SFX_SQUEAK] = {C_CREATURE, 0, -7},     [SFX_SHUTTER] = {C_UI, 0, -13},
+    [SFX_WADE] = {C_ACT, 0, 5},             [SFX_GUSH] = {C_ACT, 0, -16},             [SFX_DOOR] = {C_ACT, 0, -5},
+    [SFX_WONDER] = {C_REWARD, F_PITCHED | F_DUCK, -14}, [SFX_LIGHT] = {C_REWARD, F_PITCHED | F_DUCK, -21},
+    [SFX_WIND] = {C_STEP, 0, -18},            [SFX_BELL] = {C_UI, F_PITCHED, -11},      [SFX_BELL_GEM] = {C_UI, F_PITCHED, -17},
+    [SFX_HOOT] = {C_CREATURE, F_PITCHED, -14},
+    [SFX_DIG_STONE] = {C_ACT, 0, -10},        [SFX_DIG_WOOD] = {C_ACT, 0, -16},         [SFX_DIG_SOFT] = {C_ACT, 0, -11},
+    [SFX_DIG_LEAF] = {C_ACT, 0, -6},         [SFX_BREAK_STONE] = {C_ACT, 0, -9},      [SFX_BREAK_WOOD] = {C_ACT, 0, -9},
+    [SFX_BREAK_SOFT] = {C_ACT, 0, -7},       [SFX_BREAK_GLASS] = {C_ACT, F_PITCHED, -12},
+    [SFX_ORE] = {C_REWARD, F_PITCHED, 5},   [SFX_ORE_GEM] = {C_REWARD, F_PITCHED, -9},
+    [SFX_STAR] = {C_REWARD, F_PITCHED | F_DUCK, -5}, [SFX_TRAVEL] = {C_REWARD, F_PITCHED | F_DUCK, -14},
+    [SFX_BIRD] = {C_AMB, 0, -21},             [SFX_CRICKET] = {C_AMB, F_PITCHED, -2},  [SFX_LAP] = {C_AMB, 0, -27},
+    [SFX_WIND_FAR] = {C_AMB, 0, -27},         [SFX_MOOD] = {C_AMB, F_PITCHED, -36},
+    [SFX_BACK] = {C_UI, F_PITCHED, -5},      [SFX_NO] = {C_UI, F_PITCHED, -6},
+    [SFX_STEP_STONE] = {C_STEP, 0, -7},      [SFX_STEP_WOOD] = {C_STEP, 0, -11},       [SFX_STEP_CRUNCH] = {C_STEP, 0, -7},
+    [SFX_STEP_LEAF] = {C_STEP, 0, 0},       [SFX_VANISH] = {C_CREATURE, 0, -10},
+    [SFX_DUSK] = {C_CUE, F_PITCHED, -21},     [SFX_DAWN] = {C_CUE, F_PITCHED, -23},
+};
+
+/* The settings' levels: 0 OFF, 1 HIGH (what ON was, so old saves keep it), 2 LOW, 3 MID. */
+#define SFX_DB 20.0f                               /* the recipes' volumes are relative; this lands them, the trims tune each */
+static float level_gain(uint8_t s) { return s == 1 ? 1.0f : s == 2 ? 0.25f : s == 3 ? 0.5f : 0.0f; }
+uint8_t audio_level_next(uint8_t s) { return s == 0 ? 2 : s == 2 ? 3 : s == 3 ? 1 : 0; }
+const char *audio_level_name(uint8_t s) { return s == 0 ? "OFF" : s == 1 ? "HIGH" : s == 2 ? "LOW" : "MID"; }
+
+static void recipe(int id)
+{
+    switch (id) {
+    /* the hand at work: earth, stone, wood, leaves; all above the little speaker's 300 Hz */
+    case SFX_DIG:         BND(1400, 900, 60, 2600, 0); break;
+    case SFX_BREAK:       BND(1800, 600, 300, 3200, 0); P25(420, 260, 120, 1000, 0); break;
+    case SFX_PLACE:       BND(1100, 700, 140, 3000, 0); P25(360, 300, 70, 900, 0); break;
+    case SFX_DIG_STONE:   GRT(4200, 2800, 40, 1500, 0); P25(640, 560, 25, 800, 0); break;
+    case SFX_DIG_WOOD:    P25(440, 340, 55, 1500, 0); BND(1200, 900, 30, 1200, 0); break;
+    case SFX_DIG_SOFT:    BND(760, 520, 60, 3000, 0); break;
+    case SFX_DIG_LEAF:    GRT(5200, 3600, 50, 900, 0); BND(2600, 2200, 40, 1000, 0); break;
+    case SFX_BREAK_STONE: GRT(3200, 900, 170, 2600, 0); P25(460, 320, 80, 1100, 0); break;
+    case SFX_BREAK_WOOD:  P25(380, 240, 120, 1600, 0); BND(1500, 600, 150, 2600, 0); break;
+    case SFX_BREAK_SOFT:  BND(950, 460, 170, 3400, 0); GRT(2200, 900, 80, 700, 0); break;
+    case SFX_BREAK_GLASS: GRT(8000, 5000, 160, 2000, 0); TRI(nt(FIFTH, 3), nt(FIFTH, 3), 140, 1600, 20); TRI(nt(OCT, 3), nt(OCT, 3), 110, 1300, 60); break;
+    case SFX_EAT:         for (int i = 0; i < 3; i++) { GRT(2600, 1700, 70, 1300, i * 110); BND(900, 700, 50, 1200, i * 110); } break;
+    case SFX_SPLASH:      GRT(3200, 700, 300, 1900, 0); BND(900, 420, 260, 2400, 0); break;
+    case SFX_WADE:        GRT(2200, 800, 200, 900, 0); BND(800, 500, 160, 1200, 0); break;
+    case SFX_GUSH:        vx(W_BAND, 0.5f, 600, 1400, 350, 2400, 0, 200); vx(W_GRIT, 0.5f, 1800, 800, 700, 1100, 250, 100); break;
+    case SFX_SWING:       vx(W_BAND, 0.5f, 2600, 1600, 70, 1600, 0, 25); break;
+    case SFX_DOOR:        P25(400, 280, 90, 1400, 0); BND(900, 520, 60, 2200, 70); break;
+    case SFX_SHUTTER:     GRT(6000, 4000, 25, 2200, 0); GRT(4500, 2600, 45, 2000, 90); break;
+    case SFX_WIND:        vx(W_BAND, 0.5f, 700, 950, 260, 1200, 0, 110); break;   /* gliding: air going by */
+    /* steps: soft, by what is underfoot */
+    case SFX_STEP:        BND(820, 560, 40, 1500, 0); GRT(2800, 2400, 15, 300, 0); break;
+    case SFX_STEP_STONE:  GRT(3400, 2500, 25, 900, 0); P25(560, 500, 18, 500, 0); break;
+    case SFX_STEP_WOOD:   P25(420, 340, 35, 900, 0); BND(1100, 900, 20, 700, 0); break;
+    case SFX_STEP_CRUNCH: vx(W_GRIT, 0.5f, 2800, 1900, 60, 900, 0, 8); BND(1000, 800, 40, 600, 0); break;
+    case SFX_STEP_LEAF:   GRT(4800, 3400, 45, 700, 0); break;
+    /* creatures */
+    case SFX_MOB_HURT:    P12(500, 270, 160, 2000, 0); BND(700, 500, 80, 1400, 0); break;
+    case SFX_GROWL:       P12(240, 180, 600, 1500, 0); P12(244, 183, 600, 1100, 0); vx(W_BAND, 0.5f, 640, 500, 600, 1300, 0, 150); break;
+    case SFX_OINK:        P25(430, 300, 110, 1600, 0); P25(390, 280, 110, 1300, 130); break;
+    case SFX_SQUEAK:      P25(1500, 2200, 70, 1100, 0); P25(1800, 2400, 60, 900, 90); break;
+    case SFX_VANISH:      P12(620, 300, 300, 1400, 0); vx(W_GRIT, 0.5f, 3000, 800, 320, 900, 0, 30); break;
+    case SFX_BOOP:        P50(nt(FIFTH, 1), nt(OCT, 1), 70, 1200, 0); break;   /* a pet: a rising fourth in the key */
+    case SFX_HOOT:        TRI(nt(OCT, 0), nt(OCT, 0) * 0.98f, 200, 3000, 0); TRI(nt(FIFTH, 0), nt(FIFTH, 0) * 0.97f, 340, 3000, 260); break;
+    /* alarms: in the key, still not happy */
+    case SFX_HURT:        P25(nt(FIFTH, 1), nt(0, 1), 200, 2400, 0); BND(1000, 600, 60, 1800, 0); break;
+    case SFX_TOOL_BREAK:  GRT(3200, 1600, 240, 1100, 0); P25(nt(THIRD, 1), nt(-2, 1), 220, 1900, 20); break;
+    case SFX_DEATH:                                      /* a soft falling phrase that comes to rest on the tonic */
+        TRI(nt(FIFTH, 1), nt(FIFTH, 1), 360, 3600, 0); TRI(nt(THIRD, 1), nt(THIRD, 1), 360, 3600, 300);
+        TRI(nt(1, 1), nt(1, 1), 360, 3400, 600); TRI(nt(0, 1), nt(0, 1), 1200, 3400, 900);
+        TRI(nt(0, 0), nt(0, 0), 1400, 1800, 900);
+        break;
+    /* the interface: ticks and small intervals in the key */
+    case SFX_CLICK:       P50(nt(0, 2), nt(0, 2), 14, 900, 0); break;
+    case SFX_OK:          P25(nt(FIFTH, 1), nt(FIFTH, 1), 40, 1100, 0); P25(nt(OCT, 1), nt(OCT, 1), 70, 1100, 40); break;
+    case SFX_BACK:        P25(nt(FIFTH, 1), nt(FIFTH, 1), 35, 1000, 0); P25(nt(0, 1), nt(0, 1), 60, 1000, 35); break;
+    case SFX_NO:          P12(nt(0, 1), nt(0, 1), 50, 1300, 0); P12(nt(0, 1), nt(0, 1), 70, 1300, 110); break;
+    case SFX_BELL:        TRI(nt(0, 2), nt(0, 2), 280, 2400, 0); TRI(nt(OCT, 2), nt(OCT, 2), 160, 700, 0); break;   /* iron near: climbs as it nears */
+    case SFX_BELL_GEM:    TRI(nt(0, 2), nt(0, 2), 220, 2400, 0); TRI(nt(OCT, 2), nt(OCT, 2), 320, 2000, 90); break;
+    /* rewards: chord tones, arpeggios; the music steps aside for the long ones */
+    case SFX_PICKUP:      P25(nt(0, 1), nt(2, 1), 60, 1100, 0); break;   /* a run climbs the scale */
+    case SFX_CRAFT:       P25(nt(0, 1), nt(0, 1), 60, 1300, 0); P25(nt(FIFTH, 1), nt(FIFTH, 1), 120, 1300, 60); BND(1200, 900, 40, 1000, 0); break;
+    case SFX_CHEST:       BND(380, 560, 120, 1800, 0); TRI(nt(THIRD, 1), nt(THIRD, 1), 220, 2600, 120); TRI(nt(OCT, 1), nt(OCT, 1), 300, 2400, 200); break;
+    case SFX_ORE:         TRI(nt(FIFTH, 2), nt(OCT, 2), 160, 2000, 60); break;   /* an ore: a glint */
+    case SFX_ORE_GEM:     TRI(nt(FIFTH, 2), nt(FIFTH, 2), 90, 2400, 60); TRI(nt(OCT, 2), nt(OCT, 2), 90, 2400, 140); TRI(nt(OCT + THIRD, 2), nt(OCT + THIRD, 2), 260, 2200, 220); break;
+    case SFX_LOVE:        TRI(nt(THIRD, 1), nt(FIFTH, 1), 160, 3200, 0); TRI(nt(FIFTH, 1), nt(OCT, 1), 240, 3200, 150); break;
+    case SFX_GOAL:
+        TRI(nt(0, 1), nt(0, 1), 260, 4400, 0); TRI(nt(THIRD, 1), nt(THIRD, 1), 260, 4400, 120);
+        TRI(nt(FIFTH, 1), nt(FIFTH, 1), 260, 4400, 240); TRI(nt(OCT, 1), nt(OCT, 1), 700, 4400, 360);
+        TRI(nt(0, 0), nt(0, 0), 900, 2200, 360);
+        break;
+    case SFX_ALBUM:
+        TRI(nt(0, 2), nt(0, 2), 160, 3400, 0); TRI(nt(THIRD, 2), nt(THIRD, 2), 160, 3400, 80);
+        TRI(nt(FIFTH, 2), nt(FIFTH, 2), 160, 3400, 160); TRI(nt(OCT, 2), nt(OCT, 2), 450, 3000, 240);
+        break;
+    case SFX_WONDER:                                     /* a wonder in sight: an open call in fifths */
+        TRI(nt(0, 1), nt(0, 1), 300, 3800, 0); TRI(nt(FIFTH, 1), nt(FIFTH, 1), 300, 3800, 160);
+        TRI(nt(OCT, 1), nt(OCT, 1), 340, 3800, 320); TRI(nt(OCT + FIFTH, 1), nt(OCT + FIFTH, 1), 900, 3200, 480);
+        break;
+    case SFX_LIGHT:                                      /* an old light lit: the tonic chord rings, a shimmer climbs over it */
+        TRI(nt(0, 1), nt(0, 1), 1100, 3800, 0); TRI(nt(THIRD, 1), nt(THIRD, 1), 1100, 3400, 60);
+        TRI(nt(FIFTH, 1), nt(FIFTH, 1), 1100, 3400, 120); TRI(nt(OCT, 1), nt(OCT + FIFTH, 1), 800, 2600, 300);
+        P25(nt(0, 0), nt(0, 0), 700, 1000, 0); vx(W_GRIT, 0.5f, 6000, 9000, 500, 600, 200, 150);
+        break;
+    case SFX_TRAVEL:                                     /* travel by light: a rising shimmer, then the chord as you arrive */
+        vx(W_GRIT, 0.5f, 3000, 9000, 900, 700, 0, 500); TRI(nt(0, 1), nt(OCT, 1), 900, 1800, 0);
+        TRI(nt(0, 1), nt(0, 1), 700, 2800, 1000); TRI(nt(FIFTH, 1), nt(FIFTH, 1), 700, 2400, 1060); TRI(nt(OCT, 1), nt(OCT, 1), 800, 2200, 1120);
+        break;
+    case SFX_STAR:                                       /* a star falls: a gliss down two octaves to the tonic, a far shimmer */
+        TRI(nt(0, 3), nt(0, 1), 900, 1800, 0); vx(W_GRIT, 0.5f, 7000, 3000, 500, 400, 100, 100);
+        break;
+    /* the ambience: soft, now and then */
+    case SFX_BIRD:        TRI(2700, 3300, 60, 900, 0); TRI(3300, 2600, 70, 800, 130); TRI(2900, 3400, 50, 700, 300); break;
+    case SFX_CRICKET:     for (int i = 0; i < 3; i++) P12(nt(0, 4), nt(0, 4), 30, i == 2 ? 380 : 420, i * 70); break;   /* the tonic, four octaves up */
+    case SFX_LAP:         vx(W_BAND, 0.5f, 620, 380, 340, 1400, 0, 120); vx(W_GRIT, 0.5f, 1600, 900, 200, 250, 60, 60); break;
+    case SFX_WIND_FAR:    vx(W_BAND, 0.5f, 450, 760, 900, 1100, 0, 400); vx(W_BAND, 0.5f, 760, 420, 700, 900, 700, 300); break;
+    case SFX_MOOD:                                       /* the cave's breath: a low thin tonic sinking a step, air under it */
+        vx(W_PULSE, 0.125f, nt(0, 1), nt(-1, 1), 1800, 1100, 0, 500); vx(W_BAND, 0.5f, 700, 420, 1300, 900, 200, 450);
+        break;
+    /* the light turns: three soft notes in the new key, falling at dusk, rising at dawn */
+    case SFX_DUSK:        TRI(nt(OCT, 1), nt(OCT, 1), 900, 2200, 0); TRI(nt(FIFTH, 1), nt(FIFTH, 1), 900, 2200, 500); TRI(nt(THIRD, 1), nt(THIRD, 1), 1600, 2000, 1000); break;
+    case SFX_DAWN:        TRI(nt(0, 1), nt(0, 1), 900, 2200, 0); TRI(nt(THIRD, 1), nt(THIRD, 1), 900, 2200, 400); TRI(nt(FIFTH, 1), nt(FIFTH, 1), 1600, 2200, 800); break;
+    }
+}
+
+/* ---------- the mix ---------- */
+static uint8_t duck_on;
+static float duck_g = 1.0f;                        /* the music's gain: -9 dB under a jingle, back in about 0.6 s */
+static float dc_x1, dc_y1, lim_env;
+static uint32_t aclock;                            /* samples made since boot: the sequencer's clock */
+
+/* the echo of the space: one line at a quarter of the rate, dark in the feedback, shared by music and world */
+#define EL 1024
+enum { SP_OPEN, SP_ROOM, SP_CAVE };
+static int16_t eb[EL];
+static uint16_t ew, e_len = 937, e_len_to = 937;
+static uint8_t e_ph, e_slow;
+static float e_acc, e_prev, e_cur, e_lp, e_fb = 0.22f, e_fb_to = 0.22f, e_wet = 0.8f, e_wet_to = 0.8f;
+static int32_t e_tail;
+static const uint16_t space_len[3] = {937, 330, 800};   /* 170, 60 and 145 ms */
+static const float space_fb[3] = {0.22f, 0.30f, 0.60f}, space_wet[3] = {0.8f, 1.0f, 1.7f};   /* a cave rings, and long */
+static uint8_t space;
+
+void audio_space(int sp)
+{
+    if (sp < 0 || sp > 2) return;
+    space = (uint8_t)sp;
+    e_len_to = space_len[sp]; e_fb_to = space_fb[sp]; e_wet_to = space_wet[sp];
+    if (!e_tail) { e_len = e_len_to; e_fb = e_fb_to; e_wet = e_wet_to; }    /* quiet: change at once */
+}
+
+static float echo(float in)
+{
+    e_acc += in * e_wet;
+    if (++e_ph == 4) {
+        e_ph = 0;
+        float d = (float)eb[(uint16_t)(ew - e_len) & (EL - 1)];
+        e_lp += (d - e_lp) * 0.55f;
+        float w = e_acc * 0.25f + e_lp * e_fb;
+        eb[ew] = (int16_t)(w > 32767.0f ? 32767.0f : w < -32767.0f ? -32767.0f : w);
+        ew = (uint16_t)((ew + 1) & (EL - 1));
+        e_acc = 0;
+        e_prev = e_cur; e_cur = d;
+        if (++e_slow >= 128) {                           /* the space changes slowly while it rings (no warble) */
+            e_slow = 0;
+            if (e_len < e_len_to) e_len++; else if (e_len > e_len_to) e_len--;
+        }
+        e_fb += (e_fb_to - e_fb) * 0.002f;
+        e_wet += (e_wet_to - e_wet) * 0.002f;
+    }
+    return e_prev + (e_cur - e_prev) * (float)e_ph * 0.25f;
+}
+
+/* ---------- the composer ----------
+ * A piece is a form of two-bar phrases in 4/4: A (a question: ends on the second or the fifth), A' (its answer:
+ * the same first bar, ending on the tonic), B (a contrast: higher, ending on the fifth), and A'' to close;
+ * a quarter of them open with the theme instead (T B T'). Rhythms come from handwritten one-bar cells (eighths;
+ * the last of a phrase long). Pitches move mostly by step (Huron: 2 semitones on average in folk melody),
+ * rise in a phrase's first half and fall in its second, and turn back after a leap. A bass under each bar.
+ * Tempo by season (spring 76, summer 84, autumn 72, winter 66), night 63, a tense night 56. */
+typedef struct { int8_t idx; uint8_t dur; } note_t;
+typedef struct { uint8_t at, n1, n; } phr_t;
+#define MAXN 48
+#define MAXB 24
+static note_t mel[MAXN], bass[MAXB];
+static phr_t PH[6];
+static uint8_t nmel, nbass, nphr, imel, ibass, p_voice;
+static uint16_t pos_mel, pos_bass;
+static uint32_t p_t0, p_end, next_piece = 20u * AUDIO_HZ, mrng = 12345u;
+static float p_eighth, p_vol;
+static int8_t p_tonic, lo, hi, last_move;
+static bool p_on, p_night, p_cut, was_title;
+
+static int mr(int n) { mrng = mrng * 1103515245u + 12345u; return (int)((mrng >> 16) % (uint32_t)n); }
+static float mf(void) { return (float)mr(10000) * 0.0001f; }
+
+static const int8_t THEME_IDX[7] = {2, 3, 4, 3, 2, 1, 0};   /* the theme: E G A G | E D C by day */
+static const uint8_t THEME_DUR[7] = {2, 2, 3, 1, 2, 2, 4};
+static const uint8_t CELL_GO[8][6] = {{2, 2, 2, 2}, {3, 1, 2, 2}, {2, 1, 1, 2, 2}, {4, 2, 2}, {2, 2, 3, 1}, {1, 1, 2, 2, 2}, {3, 1, 3, 1}, {2, 4, 2}};
+static const uint8_t CELL_END[6][5] = {{2, 2, 4}, {3, 1, 4}, {2, 6}, {1, 1, 2, 4}, {4, 4}, {2, 1, 1, 4}};
+static const uint8_t CELL_SLOW[4][6] = {{4, 4}, {6, 2}, {4, 2, 2}, {8}};
+static const uint8_t CELL_SLOW_END[3][5] = {{8}, {2, 6}, {4, 4}};
+enum { F_ASK, F_ANS, F_B, F_B2 };
+static const int8_t BASS_ROOT[4][4] = {{0, 0, 3, 3}, {0, 0, 3, 0}, {4, 4, 3, 3}, {4, 4, 1, 3}};   /* per half bar */
+
+static int next_pitch(int prev, int j, int m, int target)
+{
+    int left = m - 1 - j;
+    if (left == 0) return target;
+    if (left == 1) {                                     /* the cadence: approach the goal by step */
+        int p = target + (prev > target ? 1 : prev < target ? -1 : (mr(2) ? 1 : -1));
+        if (last_move >= 3 && p >= prev) p = target - 1;     /* after a leap the approach turns back */
+        if (last_move <= -3 && p <= prev) p = target + 1;
+        return p > hi ? target - 1 : p < lo ? target + 1 : p;
+    }
+    int reach = 2 * left - 1;                            /* from here the goal by steps of at most 2, the last by step */
+    if (last_move >= 3 || last_move <= -3) {             /* after a leap, a step back */
+        int p = prev + (last_move > 0 ? -1 : 1);
+        if (p - target <= reach && target - p <= reach) return p;
+    }
+    float up = j * 2 < m ? 0.65f : 0.35f;                /* the arch */
+    if (prev >= hi - 1) up -= 0.3f;
+    if (prev <= lo + 1) up += 0.3f;                      /* regression to the middle */
+    float r = mf();
+    int size = r < 0.12f ? 0 : r < 0.72f ? 1 : r < 0.94f ? 2 : 3 + mr(2);
+    int p = prev + (mf() < up ? size : -size);
+    if (p > hi || p < lo) p = 2 * prev - p;
+    if (size >= 3) {                                     /* a leap only with room to step back and still arrive */
+        int back = p + (p > prev ? -1 : 1);
+        if (left < 3 || back - target > reach - 2 || target - back > reach - 2) p = prev + (p > prev ? 2 : -2);
+        if (p > hi || p < lo) p = 2 * prev - p;
+    }
+    if (p > target + reach) p = target + reach;
+    if (p < target - reach) p = target - reach;
+    return p;
+}
+
+/* A phrase into mel[]: bar 1 from cell g or copied from phrase src, bar 2 from cell e (NULL: copy all of src). */
+static void build(int src, const uint8_t *g, const uint8_t *e, int start, int target)
+{
+    phr_t *ph = &PH[nphr++];
+    uint8_t d[12];
+    int m = 0, n1;
+    ph->at = nmel;
+    if (src >= 0 && !e) {
+        for (int i = 0; i < PH[src].n; i++) mel[nmel++] = mel[PH[src].at + i];
+        ph->n1 = PH[src].n1; ph->n = PH[src].n;
+        return;
+    }
+    if (src >= 0) { n1 = PH[src].n1; for (int i = 0; i < n1; i++) d[m++] = mel[PH[src].at + i].dur; }
+    else { for (int i = 0; i < 6 && g[i]; i++) d[m++] = g[i]; n1 = m; }
+    for (int i = 0; i < 5 && e[i]; i++) d[m++] = e[i];
+    ph->n1 = (uint8_t)n1; ph->n = (uint8_t)m;
+    int fixed = src >= 0 ? mel[PH[src].at + n1 - 1].idx : start, t0 = target;
+    for (int k = -5; k <= 5; k += 10)                    /* the goal in the nearer octave (a tonic is a tonic) */
+        if (t0 + k >= lo && t0 + k <= hi && (t0 + k - fixed) * (t0 + k - fixed) < (target - fixed) * (target - fixed)) target = t0 + k;
+    for (int need = ((fixed > target ? fixed - target : target - fixed) + 2) / 2; src >= 0 && m - n1 < need && m < 12;) {
+        int j = n1;                                      /* too few notes to arrive by step: split the longest new one */
+        for (int i = n1; i < m - 1; i++) if (d[i] > d[j]) j = i;
+        if (d[j] < 2) break;
+        for (int i = m; i > j; i--) d[i] = d[i - 1];
+        d[j + 1] = d[j] / 2; d[j] -= d[j + 1]; m++;
+    }
+    ph->n = (uint8_t)m;
+    if (src < 0) {                                       /* a new phrase starts within reach of its goal by steps */
+        int reach = 2 * (m - 1) - 1;
+        if (start > target + reach) start = target + reach;
+        if (start < target - reach) start = target - reach;
+    }
+    int prev = start;
+    last_move = 0;
+    for (int j = 0; j < m; j++) {
+        int p = src >= 0 && j < n1 ? mel[PH[src].at + j].idx : j == 0 ? start : next_pitch(prev, j, m, target);
+        if (j) last_move = (int8_t)(p - prev);
+        mel[nmel++] = (note_t){(int8_t)p, d[j]};
+        prev = p;
+    }
+}
+
+static void build_theme(void)
+{
+    phr_t *ph = &PH[nphr++];
+    ph->at = nmel; ph->n1 = 4; ph->n = 7;
+    for (int i = 0; i < 7; i++) mel[nmel++] = (note_t){THEME_IDX[i], THEME_DUR[i]};
+}
+
+static void bass_for(int kind)
+{
+    for (int h = 0; h < 4; h++) {
+        int8_t r = BASS_ROOT[kind][h];
+        if (h && nbass && bass[nbass - 1].idx == r) bass[nbass - 1].dur += 4;
+        else if (nbass < MAXB) bass[nbass++] = (note_t){r, 4};
+    }
+}
+
+static uint32_t piece_len(void)                    /* in samples, to the end of the last ring */
+{
+    int e = 0;
+    for (int i = 0; i < nmel; i++) e += mel[i].dur;
+    return (uint32_t)((float)e * p_eighth) + (uint32_t)(1.6f * AUDIO_HZ);
+}
+
+static void compose(bool night, bool tense, bool theme_only)
+{
+    nmel = nbass = nphr = imel = ibass = 0;
+    pos_mel = pos_bass = 0;
+    key_for(night);
+    p_night = night; p_cut = false;
+    p_tonic = (int8_t)(key_tonic + 12);                  /* the melody: from C5 by day, A4 at night */
+    static const uint8_t bpm_season[4] = {76, 84, 72, 66};
+    int bpm = tense ? 56 : night ? 63 : bpm_season[m_season & 3];
+    p_eighth = (float)AUDIO_HZ * 60.0f / (float)(bpm * 2);
+    p_vol = tense ? 7900.0f : 9300.0f;
+    lo = (int8_t)(tense ? -3 : -2); hi = (int8_t)(tense ? 3 : 7);
+    int form = theme_only ? 0 : tense ? 2 + mr(2) : mr(100) < 25 ? 1 : 2 + mr(2);
+    const uint8_t (*go)[6] = tense ? CELL_SLOW : CELL_GO, (*end)[5] = tense ? CELL_SLOW_END : CELL_END;
+    int ngo = tense ? 4 : 8, nend = tense ? 3 : 6;
+    if (form <= 1) {
+        build_theme(); bass_for(F_ANS);
+        if (form == 1) {
+            build(-1, go[mr(ngo)], end[mr(nend)], 3 + mr(3), 3); bass_for(F_B);
+            build(0, NULL, NULL, 0, 0); bass_for(F_ANS);
+        }
+    } else {
+        static const int8_t starts[3] = {0, 2, 4};
+        int ga = mr(ngo), gb = (ga + 1 + mr(ngo - 1)) % ngo, ea = mr(nend);
+        build(-1, go[ga], end[ea], tense ? mr(2) * 2 - 1 : starts[mr(3)], mr(2) ? 1 : 3); bass_for(F_ASK);
+        build(0, NULL, end[mr(nend)], 0, 0); bass_for(F_ANS);
+        build(-1, go[gb], end[mr(nend)], tense ? 1 + mr(2) : 3 + mr(3), form == 3 ? 4 : 3); bass_for(F_B);
+        if (form == 3) { build(2, NULL, end[mr(nend)], 0, 3); bass_for(F_B2); }
+        if (mr(2)) build(1, NULL, NULL, 0, 0);           /* A'': the answer again, or a new second bar to the tonic */
+        else build(0, NULL, end[mr(nend)], 0, 0);
+        bass_for(F_ANS);
+    }
+    mel[nmel - 1].dur += 4;                              /* the last note held */
+    bass[nbass - 1].dur += 4;
+    p_voice = 0;
+    p_on = true;
+}
+
+static void music_fade(void)                       /* the music's voices out in 20 ms, the piece over */
+{
+    for (int i = 0; i < NMUS; i++) {
+        voice_t *v = &V[i];
+        if (!v->n) continue;
+        if (v->delay) { v->n = 0; continue; }
+        if (v->att) { float x = (float)(v->att_n - v->att) * v->att_inv; v->amp *= x * (2.0f - x); v->att = 0; }
+        if (v->n > 441) v->n = 441;
+        v->k = 0.98135f;
+    }
+    p_on = false; nmel = nbass = 0;
+}
+
+static void start_piece(uint32_t at, bool night, bool tense, bool theme_only)
+{
+    music_fade();
+    compose(night, tense, theme_only);
+    p_t0 = at;
+    p_end = at + piece_len();
+}
+
+static int32_t until_event(void)
+{
+    if (!p_on) return INT32_MAX;
+    int32_t a = imel < nmel ? (int32_t)(p_t0 + (uint32_t)((float)pos_mel * p_eighth) - aclock) : INT32_MAX;
+    int32_t b = ibass < nbass ? (int32_t)(p_t0 + (uint32_t)((float)pos_bass * p_eighth) - aclock) : INT32_MAX;
+    return a < b ? a : b;
+}
+
+static void music_voice(voice_t *v, int wave, float duty, float hz, int n, float vol, int att)
+{
+    cur.pitch = 1.0f; cur.gain = level_gain(S.music); cur.send = 0.4f; cur.mus = 1; cur.pri = 5; cur.duck = 0; cur.pitched = 1;
+    start(v, wave, duty, hz, hz, n, vol, 0, att);
+    cur.mus = 0;
+}
+
+static void fire_events(void)
+{
+    while (p_on && imel < nmel && (int32_t)(p_t0 + (uint32_t)((float)pos_mel * p_eighth) - aclock) <= 0) {
+        note_t *nn = &mel[imel];
+        float ring = (float)nn->dur * p_eighth * 1.6f;
+        if (ring < 0.6f * AUDIO_HZ) ring = 0.6f * AUDIO_HZ;
+        if (imel + 2 < nmel) {                           /* gone before its voice plays again */
+            float gap = (float)(nn->dur + mel[imel + 1].dur) * p_eighth - 0.01f * AUDIO_HZ;
+            if (ring > gap) ring = gap;
+        } else if (imel + 1 == nmel) ring = (float)nn->dur * p_eighth + 1.2f * AUDIO_HZ;
+        float vol = p_vol * (0.94f + 0.12f * mf());
+        if (pos_mel % 8 == 0) vol *= 1.12f;              /* the downbeat leans */
+        if (imel + 1 == nmel) vol *= 0.92f;              /* the last note settles */
+        music_voice(&V[p_voice], W_TRI, 0.5f, midi_hz((float)(p_tonic + deg_semi(nn->idx))), (int)ring, vol, MS(5));
+        p_voice ^= 1;
+        pos_mel += nn->dur; imel++;
+    }
+    while (p_on && ibass < nbass && (int32_t)(p_t0 + (uint32_t)((float)pos_bass * p_eighth) - aclock) <= 0) {
+        note_t *nb = &bass[ibass];
+        float ring = (float)nb->dur * p_eighth - 0.01f * AUDIO_HZ;
+        if (ibass + 1 == nbass) ring += 1.0f * AUDIO_HZ;
+        music_voice(&V[2], W_TRI, 0.5f, midi_hz((float)(p_tonic - 12 + deg_semi(nb->idx))), (int)ring, p_vol * 0.45f, MS(20));
+        pos_bass += nb->dur; ibass++;
+    }
+}
+
+/* Ends the piece at the end of the phrase playing (the light changed). */
+static void cut_at_phrase(void)
+{
+    int k = 0;
+    while (k < nphr - 1 && PH[k].at + PH[k].n <= (imel ? imel - 1 : 0)) k++;
+    if (k == nphr - 1) { p_cut = true; return; }
+    nmel = (uint8_t)(PH[k].at + PH[k].n);
+    mel[nmel - 1].dur += 4;
+    int end = 16 * (k + 1), at = 0;
+    for (int i = 0; i < nbass; i++) {
+        if (at + bass[i].dur >= end) { bass[i].dur = (uint8_t)(end - at + 4); nbass = (uint8_t)(i + 1); break; }
+        at += bass[i].dur;
+    }
+    if (ibass > nbass) ibass = nbass;
+    nphr = (uint8_t)(k + 1);
+    p_end = p_t0 + piece_len();
+    p_cut = true;
+}
+
+static uint8_t cue_wait, light_was = 2;            /* a dusk or dawn cue waiting for the piece to end; the last light seen */
+
+void music_tick(bool night, int season)
+{
+    m_season = (uint8_t)season;
+    if (!S.music) { if (p_on) music_fade(); light_was = 2; cue_wait = 0; return; }
+    if (in_world && light_was != 2 && night != light_was) cue_wait = night ? SFX_DUSK : SFX_DAWN;
+    light_was = in_world ? night : 2;
+    bool title = !in_world && scr == SC_TITLE;
+    if (title && !was_title) start_piece(aclock + AUDIO_HZ * 3 / 2, false, false, true);   /* the title has its theme */
+    was_title = title;
+    if (p_on) {
+        if (night != p_night && !p_cut) cut_at_phrase();
+        if (imel >= nmel && ibass >= nbass && (int32_t)(aclock - p_end) >= 0) {
+            p_on = false;
+            bool tense = night && in_world && director_tension() > 6000;
+            next_piece = aclock + (uint32_t)((40 + mr(81)) * (tense ? 2 : 1)) * AUDIO_HZ;
+        }
+        return;
+    }
+    key_for(night);                                      /* between pieces the key follows the moment */
+    if (cue_wait) {
+        sfx(cue_wait); cue_wait = 0;
+        if ((int32_t)(next_piece - aclock) < 6 * AUDIO_HZ) next_piece = aclock + 6u * AUDIO_HZ;
+    }
+    if ((int32_t)(aclock - next_piece) < 0) return;
+    start_piece(aclock + AUDIO_PER_FRAME, night, night && in_world && director_tension() > 6000, false);
+}
+
+/* A world opened again: the theme (the welcome, in sound); a piece a while after. */
+void music_welcome(void)
+{
+    if (!S.music) return;
+    start_piece(aclock, p_night, false, true);
+}
+
+int music_notes(int8_t *idx, uint8_t *dur, uint8_t *first, int max, int *tonic)   /* the piece composed (tests) */
+{
+    int n = nmel < max ? nmel : max;
+    for (int i = 0; i < n; i++) { idx[i] = mel[i].idx; dur[i] = mel[i].dur; first[i] = 0; }
+    for (int k = 0; k < nphr; k++) if (PH[k].at < n) first[PH[k].at] = 1;
+    *tonic = p_tonic;
+    return n;
+}
+
+int music_test_piece(bool night, bool tense, uint32_t seed)   /* compose one now (tests); its length in samples */
+{
+    mrng = seed;
+    start_piece(aclock, night, tense, false);
+    return (int)(p_end - aclock);
+}
+
+bool music_playing(void) { return p_on; }
+
+/* ---------- sounds ---------- */
+static void play(int id, float gain, float far)
+{
+    if (id < 0 || id >= NSFX || !(SND[id].cat == C_CUE ? S.music : S.sound)) { cur.pitch = 1.0f; cur.deg = 0; return; }
+    const snd_t *d = &SND[id];
+    cur.mus = 0; cur.pri = cat_pri[d->cat]; cur.duck = (d->flags & F_DUCK) != 0; cur.pitched = (d->flags & F_PITCHED) != 0;
+    cur.gain = gain * level_gain(d->cat == C_CUE ? S.music : S.sound) * db_gain((float)d->trim * 0.5f + SFX_DB);
+    cur.send = cat_send[d->cat] + 0.35f * far;
+    if (!cur.pitched) {                                  /* the world never says the same thing twice */
+        cur.pitch *= exp2_fast((rndf() - 0.5f) * (3.0f / 12.0f));
+        cur.gain *= 0.9f + 0.2f * rndf();
+    }
+    if (cur.duck) duck_on = 1;
+    recipe(id);
+    cur.pitch = 1.0f; cur.deg = 0; cur.duck = 0;
+}
+
+void sfx(int id) { play(id, 1.0f, 0.0f); }
+
+void sfx_pitch(int id, int semi)
+{
+    cur.pitch = exp2_fast((float)semi * (1.0f / 12.0f));
+    play(id, 1.0f, 0.0f);
+}
+
+void sfx_degree(int id, int steps) { cur.deg = steps; play(id, 1.0f, 0.0f); }
+
+/* A sound from a place: full within 2 blocks, silent from 16 (Minecraft's linear fall-off), more echo when far. */
+void sfx_at(int id, float x, float y, float z)
+{
+    float dx = x - P.x, dy = y - (P.y + 1.0f), dz = z - P.z, d2 = dx * dx + dy * dy + dz * dz;
+    fbits u = { d2 };
+    u.i = 0x1FBD1DF5 + (u.i >> 1);                      /* sqrt: a first guess from the bits, two Newton steps */
+    float d = d2 > 0.0f ? u.f : 0.0f;
+    if (d > 0.0f) { d = 0.5f * (d + d2 / d); d = 0.5f * (d + d2 / d); }
+    if (d >= 16.0f) return;
+    float g = d <= 2.0f ? 1.0f : (16.0f - d) * (1.0f / 14.0f);
+    play(id, g, 1.0f - g);
+}
+
+/* A block's own sound (dig, break, place) by what it is made of. */
+void sfx_block(int b, int what, uint32_t r)
+{
+    (void)r;
+    int t = block_tool(b), k = b == GLASS || b == ICE ? 3 : t == K_PICK ? 0 : t == K_AXE ? 1 : t == K_SHOVEL ? 2 : 4;
+    static const uint8_t dig[5] = {SFX_DIG_STONE, SFX_DIG_WOOD, SFX_DIG_SOFT, SFX_DIG_STONE, SFX_DIG_LEAF},
+                         brk[5] = {SFX_BREAK_STONE, SFX_BREAK_WOOD, SFX_BREAK_SOFT, SFX_BREAK_GLASS, SFX_DIG_LEAF},
+                         plc[5] = {SFX_DIG_STONE, SFX_DIG_WOOD, SFX_PLACE, SFX_DIG_STONE, SFX_PLACE};
+    if (what == 0) sfx(dig[k]);
+    else if (what == 1) sfx(brk[k]);
+    else sfx_pitch(plc[k], -3);
+}
+
+/* A step by what is underfoot; never the same one twice running. */
+void sfx_step(int b)
+{
+    static uint8_t last;
+    static const float var[4] = {-1.2f, -0.4f, 0.4f, 1.2f};
+    int t = block_tool(b);
+    int id = b == SAND || b == SNOW || b == GRAVEL ? SFX_STEP_CRUNCH : b == LEAVES ? SFX_STEP_LEAF :
+             t == K_PICK ? SFX_STEP_STONE : t == K_AXE ? SFX_STEP_WOOD : SFX_STEP;
+    last = (uint8_t)((last + 1 + rnd32() % 3) & 3);
+    cur.pitch = exp2_fast(var[last] * (1.0f / 12.0f));
+    if (!S.sound) { cur.pitch = 1.0f; return; }
+    const snd_t *d = &SND[id];
+    cur.mus = 0; cur.pri = cat_pri[d->cat]; cur.duck = 0; cur.pitched = 0;
+    cur.gain = level_gain(S.sound) * db_gain((float)d->trim * 0.5f + SFX_DB) * (0.92f + 0.12f * (float)(last & 1));
+    cur.send = cat_send[d->cat];
+    recipe(id);
+    cur.pitch = 1.0f;
+}
+
+void audio_init(void)
+{
+    memset(V, 0, sizeof V);
+    memset(eb, 0, sizeof eb);
+    e_acc = e_prev = e_cur = e_lp = 0; e_tail = 0; e_ph = 0;
+    dc_x1 = dc_y1 = lim_env = 0; duck_g = 1.0f; duck_on = 0;
+    p_on = false; nmel = nbass = 0; was_title = false;
+    next_piece = aclock + 20u * AUDIO_HZ;
+}
+
+/* ---------- the ambience ----------
+ * The world's own sounds, soft and now and then (every 8-25 s one of: birds by day near leaves, crickets at
+ * night under the open sky, water lapping near water, wind on high open ground), and the cave's mood,
+ * Minecraft's rule: it builds while the player is deep and in the dark, falls in the open, and when it
+ * is full a low breath plays and it starts over (about a minute and a half in the dark). Never in a menu
+ * or on the title. It also tells the echo what space the player is in. */
+static uint32_t amb_wait = 6 * TARGET_FPS, amb_mood;
+static uint16_t amb_n[NAMB];
+#define MOOD_FULL (90 * TARGET_FPS)
+
+static bool block_near(int b, int px, int py, int pz, int r, int ry)
+{
+    for (int dy = -ry; dy <= ry; dy++)
+        for (int dz = -r; dz <= r; dz++)
+            for (int dx = -r; dx <= r; dx++)
+                if (get(px + dx, py + dy, pz + dz) == b) return true;
+    return false;
+}
+
+void ambience_tick(uint32_t frame)
+{
+    if (!in_world || scr != SC_PLAY) return;
+    int px = ffloor(P.x), py = ffloor(P.y + 1.0f), pz = ffloor(P.z);
+    bool open = mood.space == SP_OPEN;
+    if (frame % 8 == 0) audio_space(mood.space);
+    if (!S.sound) return;
+    if (mood.space == SP_CAVE && light_at(px, py, pz) <= 2) { if (amb_mood < MOOD_FULL) amb_mood += 2; }
+    else if (amb_mood) amb_mood--;
+    if (amb_mood >= MOOD_FULL) { amb_mood = 0; amb_n[AMB_MOOD]++; sfx(SFX_MOOD); return; }
+    if (amb_wait) { amb_wait--; return; }
+    uint32_t h = hash4((int)frame, (int)M.day, 7, 911);
+    amb_wait = (8 + h % 18) * TARGET_FPS;
+    int semi = (int)((h >> 8) % 7) - 3;
+    if (!mood.night && open && block_near(LEAVES, px, py, pz, 5, 3)) { amb_n[AMB_BIRD]++; sfx_pitch(SFX_BIRD, semi); }
+    else if (mood.night && open) { amb_n[AMB_CRICKET]++; sfx(SFX_CRICKET); }
+    else if (block_near(WATER, px, py - 1, pz, 3, 1)) { amb_n[AMB_LAP]++; sfx(SFX_LAP); }
+    else if (open && P.y >= SEA + 20) { amb_n[AMB_WIND]++; sfx(SFX_WIND_FAR); }
+}
+
+int  ambience_played(int kind) { return kind >= 0 && kind < NAMB ? amb_n[kind] : 0; }
+void ambience_reset(void) { amb_wait = 6 * TARGET_FPS; amb_mood = 0; memset(amb_n, 0, sizeof amb_n); }
+int  ambience_mood(void) { return (int)amb_mood; }
+
+#define CH 64
+static float b_mus[CH], b_sfx[CH], b_send[CH];
+
+size_t audio_ram(void)
+{
+    return sizeof V + sizeof cur + sizeof eb + sizeof b_mus + sizeof b_sfx + sizeof b_send + sizeof mel + sizeof bass + sizeof PH +
+           sizeof amb_wait + sizeof amb_mood + sizeof amb_n + 136;   /* the mix's, the echo's and the composer's scalars */
+}
+
+void audio_test_chord(int vol)                     /* six triangles at once, straight to the mix (tests: the limiter) */
+{
+    static const float f[6] = {262, 330, 392, 523, 659, 784};
+    cur.gain = 1.0f; cur.send = 0.0f; cur.pri = 4; cur.pitched = 0;
+    for (int k = 0; k < 6; k++) start(&V[NMUS + k], W_TRI, 0.5f, f[k], f[k], AUDIO_HZ * 2 / 5, (float)vol, 0, MS(2));
+}
+
+void audio_test_tone(int wave, float duty, float hz, int ms, int vol)   /* one raw voice (tests: aliasing, DC) */
+{
+    cur.gain = 1.0f; cur.send = 0.0f; cur.pri = 4; cur.pitched = 0;
+    start(&V[NMUS], wave == 0 ? W_PULSE : wave == 1 ? W_TRI : wave == 2 ? W_BAND : W_GRIT, duty, hz, hz, MS(ms), (float)vol, 0, MS(2));
+}
+
+static void chunk(int16_t *out, int n)
+{
+    bool any = false;
+    for (int k = 0; k < NV; k++) if (V[k].n) { any = true; break; }
+    if (!any && e_tail <= 0) {
+        memset(out, 0, (size_t)n * sizeof *out);
+        dc_x1 = dc_y1 = lim_env = 0;
+        return;
+    }
+    e_tail = any ? 3 * AUDIO_HZ : e_tail - n;
+    memset(b_mus, 0, sizeof b_mus); memset(b_sfx, 0, sizeof b_sfx); memset(b_send, 0, sizeof b_send);
+    bool duck = false;
+    for (int k = 0; k < NV; k++) {
+        voice_t *v = &V[k];
+        if (!v->n) continue;
+        duck |= v->duck;
+        float send = v->send;
+        if (v->mus) v->send *= duck_g;                   /* the music's echo ducks with it */
+        render(v, v->mus ? b_mus : b_sfx, b_send, n);
+        v->send = send;
+    }
+    duck_on = 0;
+    float dt = duck ? 0.3548f : 1.0f, dc = duck ? 0.0045f : 0.00023f;
+    for (int i = 0; i < n; i++) {
+        duck_g += (dt - duck_g) * dc;
+        float x = b_mus[i] * duck_g + b_sfx[i] + echo(b_send[i]);
+        float y = x - dc_x1 + 0.99145f * dc_y1;          /* DC out (30 Hz) */
+        dc_x1 = x; dc_y1 = y;
+        float a = y < 0 ? -y : y;                        /* a peak limiter: instant attack, 80 ms release */
+        lim_env = a > lim_env ? a : lim_env * 0.99943f;
+        if (lim_env > 29200.0f) y *= 29200.0f / lim_env;
+        out[i] = (int16_t)(y > 32767.0f ? 32767 : y < -32768.0f ? -32768 : (int)y);
+    }
+}
+
+void game_audio(int16_t *out, int n)
+{
+    while (n > 0) {
+        int32_t e = until_event();
+        if (e <= 0) { fire_events(); e = until_event(); if (e <= 0) e = 1; }
+        int m = n < CH ? n : CH;
+        if (e < m) m = (int)e;
+        chunk(out, m);
+        out += m; n -= m; aclock += (uint32_t)m;
+    }
+}

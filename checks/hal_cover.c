@@ -18,7 +18,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/mc/mc.h"
+#include "../games/lightkeep/lightkeep.h"
 
 #define SQ  SCREEN_H     /* the square: the view's middle */
 #define UP  17           /* each pixel this many in the file (4080: distributors want 3000 or more) */
@@ -70,7 +70,7 @@ int main(int argc, char **argv)
     }
 
     /* the hour: just after sunset, the moon up over the horizon, the bright stars out */
-    int rise = MC_DAY_LEN / 25;
+    int rise = LK_DAY_LEN / 25;
     M.tod = (uint32_t)(night_start() + rise * 85 / 100);
     update_sky();
 

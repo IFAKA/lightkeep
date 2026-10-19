@@ -23,8 +23,8 @@ Shared game core + demo game + test host for the console platform. See SPEC.md.
   adaptive subsampling (`FP_ADAPT=2`, 0.33% of pixels change by a texel shade).
   Measured in QEMU: 14.8M -> 5.1M instructions per moving frame at full screen.
 
-## Block-world survival game (`games/mc/`, LIGHTKEEP), see LIGHTKEEP.md
-Play: `make sdl-mc && ./sdl-mc`. Menus: W/S or arrows, Space/Enter = OK, Shift = back.
+## Block-world survival game (`games/lightkeep/`, LIGHTKEEP), see LIGHTKEEP.md
+Play: `make sdl-lk && ./sdl-lk`. Menus: W/S or arrows, Space/Enter = OK, Shift = back.
 In the world click the window to capture the mouse. Closing the window saves.
 
 | Action | Keyboard + mouse | Gamepad |
@@ -55,7 +55,7 @@ In the world click the window to capture the mouse. Closing the window saves.
   Glooms at night and in the dark, dungeon chests, Sky Gems deep down -> craft and light the Beacon (ending).
 - 16 goals guide new players (pause -> Goals shows how to do the next one). Saves at dawn, on pause and on close
   (`./saves/`). Crops planted keep growing on real days you are away.
-- Test: `make test-mc` (menus and nights included, plus the scripted session below). CPU estimate: `make cpu-mc`.
+- Test: `make test-lk` (menus and nights included, plus the scripted session below). CPU estimate: `make cpu-lk`.
   Screenshots of a scripted session (every screen; each frame also checked like the selftest): `make shots && ./shots`.
   Map pictures to share, from a saved world (reads `./saves`, never writes): `make isomap && ./isomap -n 64 -p 12 map.png`
   (up to 160 blocks across; `-photo K` draws the album's map photo K big; `./isomap -h` for the rest).
@@ -70,13 +70,13 @@ Overclock estimate: `-DCPU_MHZ=300` (widely reported stable at stock voltage, bu
 - `make test` (headless): built and run, passes.
 - `make sdl` / `make sdl-fp` (window): built and run on macOS with SDL2 2.32.
 - `make cpu-fp` (QEMU): built and run; its ray-march step count matches the Mac build exactly.
-- `make test-mc` / `make cpu-mc`: built and run, pass (0 mismatches on 17 seeds, up to 8000 frames each,
+- `make test-lk` / `make cpu-lk`: built and run, pass (0 mismatches on 17 seeds, up to 8000 frames each,
   and on the 401-frame scripted session).
-- `make sdl-mc`: built and started (title screen). Screens checked through `make shots`; not played by hand by me.
+- `make sdl-lk`: built and started (title screen). Screens checked through `make shots`; not played by hand by me.
 
 ## Layout
 - `include/` the contract (platform.h, game.h, services.h: clock and save storage)
 - `core/` drawing helpers, budget meter, frame runner (portable C, same code goes on the Pico)
-- `games/iso/` demo game, `games/fp/` first-person demake, `games/mc/` block-world survival game
-- `hal/` hosts: headless test, SDL window (with sound and save files), QEMU estimate, mc screenshots.
+- `games/iso/` demo game, `games/fp/` first-person demake, `games/lightkeep/` block-world survival game
+- `hal/` hosts: headless test, SDL window (with sound and save files), QEMU estimate, LIGHTKEEP screenshots.
   The Pico host is in `pico/` (see PICO.md: parts, wiring, build, benchmark); it compiles but has not run on a board.

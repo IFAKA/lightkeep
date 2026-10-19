@@ -1,5 +1,5 @@
 /*
- * hal_title.c - test host for the picture behind the mc title menus: the stock
+ * hal_title.c - test host for the picture behind the LIGHTKEEP title menus: the stock
  * world with no save, then the world played last (a house, a pet, two photos)
  * after quitting to the title, then STILL, then a deleted world. Checks that
  * the camera moves slowly and never stands in a block or above the sky, that
@@ -20,7 +20,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/mc/mc.h"
+#include "../games/lightkeep/lightkeep.h"
 
 #define SHOT_LEN (16 * TARGET_FPS)         /* as title.c */
 

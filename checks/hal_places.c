@@ -1,5 +1,5 @@
 /*
- * hal_places.c - test host for getting home in the mc game (guide.c): the
+ * hal_places.c - test host for getting home in the LIGHTKEEP game (guide.c): the
  * PLACES screen, marks with their photos, the arrow and arriving, the way
  * back (and the loops it cuts out), beds as homes, sleeping, waking up on
  * the bed after dying with the arrow on the new grave, a bed that is gone,
@@ -18,7 +18,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/mc/mc.h"
+#include "../games/lightkeep/lightkeep.h"
 
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
 static int frames, mismatches, checks, fails;
@@ -105,7 +105,7 @@ static void open_places(void) { tap(BTN_START); downs(2); tap(BTN_A); }   /* RES
 static void close_all(void) { while (scr != SC_PLAY) tap(BTN_B); }
 
 #define CHIP_BG RGB565(30, 30, 50)
-static bool chip_shown(void) { return lcd[(GUIDE_Y + 1) * SCREEN_W + VX + MC_VIEW_W - 6] == CHIP_BG; }
+static bool chip_shown(void) { return lcd[(GUIDE_Y + 1) * SCREEN_W + VX + LK_VIEW_W - 6] == CHIP_BG; }
 
 static bool die(void)                                      /* through the real path: hurt, death screen, RESPAWN */
 {
@@ -143,7 +143,7 @@ int main(int argc, char **argv)
     chosen_seed = 4343;
     start_world(1, MODE_SURVIVAL);
     S.nights = NIGHTS_NONE;                                /* no Glooms unless a test puts one there */
-    M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN / 4;
     toast_clear();
     idle(20);
     int sx = ffloor(M.sx), sz = ffloor(M.sz), k, gx, gz;
@@ -235,7 +235,7 @@ int main(int argc, char **argv)
     use_bed(bx, by, bz);
     int hx, hy, hz;
     CHECK(guide_home(&hx, &hy, &hz) && hx == bx && hy == by && hz == bz && places_count(SP_BASE) == 1, "by day: home set");
-    CHECK((int)M.day == d0 && M.tod < (uint32_t)MC_DAY_LEN / 2, "by day: no sleeping");
+    CHECK((int)M.day == d0 && M.tod < (uint32_t)LK_DAY_LEN / 2, "by day: no sleeping");
     shot("10-bed");
 
     /* ---------- walking into it: a half block is stepped up, no jump ---------- */
@@ -257,14 +257,14 @@ int main(int argc, char **argv)
     CHECK(P.x > (float)bx + 0.3f && P.y >= (float)by + 0.5f - 1e-3f && maxy < (float)by + 0.6f, "stepped onto the bed without a jump (%.2f %.2f, highest %.2f)", P.x, P.y, maxy);
 
     /* ---------- at night: a Gloom near stops sleep; alone, morning comes ---------- */
-    M.tod = MC_DAY_LEN * 7 / 10;
+    M.tod = LK_DAY_LEN * 7 / 10;
     mobs[0] = (mob_t){.type = MOB_GLOOM, .x = P.x + 3, .y = P.y, .z = P.z, .hp = 10};
     use_bed(bx, by, bz);
-    CHECK((int)M.day == d0 && M.tod >= (uint32_t)MC_DAY_LEN * 7 / 10, "a Gloom near: no sleep (day %u)", M.day);
+    CHECK((int)M.day == d0 && M.tod >= (uint32_t)LK_DAY_LEN * 7 / 10, "a Gloom near: no sleep (day %u)", M.day);
     mobs_clear();
     use_bed(bx, by, bz);
     idle(70);                                              /* asleep: the screen fades to black and back */
-    CHECK((int)M.day == d0 + 1 && M.tod < (uint32_t)MC_DAY_LEN / 10, "slept: the next morning (day %u, tod %u)", M.day, M.tod);
+    CHECK((int)M.day == d0 + 1 && M.tod < (uint32_t)LK_DAY_LEN / 10, "slept: the next morning (day %u, tod %u)", M.day, M.tod);
     shot("11-morning");
 
     /* ---------- dying: you wake up on the bed and the arrow points to the grave ---------- */

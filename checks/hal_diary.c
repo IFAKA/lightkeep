@@ -15,7 +15,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/mc/mc.h"
+#include "../games/lightkeep/lightkeep.h"
 
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
 static int frames, mismatches, checks, fails;
@@ -64,7 +64,7 @@ static void begin(int slot, int mode)
 {
     start_world(slot, mode);
     S.nights = NIGHTS_NONE;
-    M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN / 4;
     toast_clear();
 }
 

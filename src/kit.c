@@ -1,0 +1,231 @@
+/*
+ * kit.c - the component library: every screen is made of these (see kit.h and
+ * UI.md). The only place besides ui.c that knows a colour or a pixel.
+ */
+#define KIT_IMPL
+#include "kit.h"
+
+#define C_TEXT   RGB565(255, 255, 255)
+#define C_MUTED  RGB565(175, 175, 185)            /* 4.8:1 on SEL, 8:1 on PANEL */
+#define C_TITLE  RGB565(255, 220, 110)
+#define C_GOOD   RGB565(140, 230, 120)            /* good, bad, info and title are apart in value, not only in hue: */
+#define C_BAD    RGB565(245, 100, 90)             /* under simulated deuteranopia (Machado 2009) their luminances are */
+#define C_INFO   RGB565(120, 175, 255)            /* ~199, ~140, ~164 and ~223 of 255 (./craft checks 20 apart) */
+#define C_DIM    RGB565(110, 110, 125)
+#define C_GHOST  RGB565(125, 130, 160)
+#define C_SHOUT  RGB565(255, 235, 140)
+#define C_PANEL  RGB565(26, 26, 38)
+#define C_EDGE   RGB565(90, 90, 120)
+#define C_SEL    RGB565(60, 60, 95)
+#define C_DARK   RGB565(18, 18, 26)
+
+static uint16_t tone(tone_t t)
+{
+    switch (t) {
+    case K_MUTED: return C_MUTED;
+    case K_TITLE: return C_TITLE;
+    case K_GOOD:  return C_GOOD;
+    case K_BAD:   return C_BAD;
+    case K_INFO:  return C_INFO;
+    case K_DIM:   return C_DIM;
+    case K_GHOST: return C_GHOST;
+    case K_SHOUT: return C_SHOUT;
+    default:      return C_TEXT;
+    }
+}
+
+uint16_t kit_tone_rgb(tone_t t) { return tone(t); }
+
+/* ---------- text ---------- */
+
+void kit_text_sc(uint16_t *fb, int x, int y, const char *s, tone_t t, int scale) { ui_text(fb, x, y, s, tone(t), scale); }
+void kit_text(uint16_t *fb, int x, int y, const char *s, tone_t t) { ui_text(fb, x, y, s, tone(t), 2); }
+void kit_text_cs(uint16_t *fb, int x, int w, int y, const char *s, tone_t t, int scale)
+{
+    ui_text(fb, x + (w - ui_text_w(s, scale)) / 2, y, s, tone(t), scale);
+}
+void kit_text_c(uint16_t *fb, rect_t r, int y, const char *s, tone_t t) { kit_text_cs(fb, r.x, r.w, y, s, t, 2); }
+void kit_text_r(uint16_t *fb, int right, int y, const char *s, tone_t t) { ui_text(fb, right - ui_text_w(s, 2), y, s, tone(t), 2); }
+int  kit_width(const char *s) { return ui_text_w(s, 2); }
+int  kit_paragraph(uint16_t *fb, int x, int y, int w, const char *s, tone_t t) { return ui_wrap(fb, x, y, w, s, tone(t)); }
+
+/* The logo: the name set in block letters at 4x, the game's own look (a lit top, a face, a shaded side),
+   three tones of the K_SHOUT role. */
+#define C_LOGO_TOP  RGB565(255, 250, 215)
+#define C_LOGO_SIDE RGB565(140, 100, 40)
+void kit_logo(uint16_t *fb, int x, int w, int y, const char *s)
+{
+    int sc = 4, tw = ui_text_w(s, sc) + sc * 3 / 4;
+    ui_text_3d(fb, x + (w - tw) / 2, y, s, sc, C_LOGO_TOP, C_SHOUT, C_LOGO_SIDE);
+}
+void kit_logo_tones(uint16_t t[3]) { t[0] = C_LOGO_TOP; t[1] = C_SHOUT; t[2] = C_LOGO_SIDE; }
+
+/* ---------- containers ---------- */
+
+/* A frame with its fill inset 2 px. */
+static void box(uint16_t *fb, rect_t r, uint16_t edge, uint16_t fill)
+{
+    ui_fill(fb, r.x, r.y, r.w, r.h, edge);
+    ui_fill(fb, r.x + 2, r.y + 2, r.w - 4, r.h - 4, fill);
+}
+
+void kit_panel(uint16_t *fb, rect_t r) { box(fb, r, C_EDGE, C_PANEL); }
+
+void kit_tile(uint16_t *fb, rect_t r, tile_t s)
+{
+    switch (s) {
+    case KT_ON:    box(fb, r, C_TEXT, C_SEL); break;
+    case KT_READY: box(fb, r, C_GOOD, RGB565(28, 28, 32)); break;
+    case KT_COLD:  box(fb, r, C_PANEL, RGB565(20, 20, 26)); break;
+    default:       box(fb, r, C_EDGE, C_DARK); break;
+    }
+}
+
+void kit_row(uint16_t *fb, int x, int y, int w, int h) { ui_fill(fb, x, y, w, h, C_SEL); }
+void kit_blank(uint16_t *fb, int x, int y, int w, int h) { ui_fill(fb, x, y, w, h, RGB565(34, 34, 48)); }
+void kit_stage(uint16_t *fb, rect_t r) { ui_fill(fb, r.x, r.y, r.w, r.h, RGB565(40, 40, 58)); }
+void kit_bar(uint16_t *fb, rect_t r) { ui_fill(fb, r.x, r.y, r.w, r.h, C_PANEL); }
+void kit_flash(uint16_t *fb, rect_t r) { ui_fill(fb, r.x, r.y, r.w, r.h, C_TEXT); }
+void kit_letterbox(uint16_t *fb) { ui_fill(fb, 0, 0, SCREEN_W, SCREEN_H, RGB565(24, 24, 30)); }
+
+/* A landscape from a seed: sky, a hill, grass; dark when there is nothing to show. */
+void kit_landscape(uint16_t *fb, rect_t r, uint32_t seed, bool empty)
+{
+    uint32_t h = seed * 2654435761u;
+    uint16_t sky = RGB565(110 + (h & 31), 150 + (h >> 5 & 31), 225), hill = RGB565(70 + (h >> 10 & 31), 120 + (h >> 15 & 63), 70),
+             grass = RGB565(60 + (h >> 21 & 31), 150 + (h >> 26 & 31), 60);
+    ui_fill(fb, r.x, r.y, r.w, r.h, sky);
+    ui_fill(fb, r.x + 12 + (int)(h >> 3 & 31), r.y + 34 - (int)(h >> 8 & 7), 36, 36, hill);
+    ui_fill(fb, r.x, r.y + 52, r.w, 18, grass);
+    if (empty) ui_fill(fb, r.x, r.y, r.w, r.h, RGB565(30, 30, 40));
+}
+
+void kit_badge(uint16_t *fb, rect_t r, const char *s, tone_t t, int scale)
+{
+    int w = ui_text_w(s, scale), h = 9 * scale;
+    ui_fill(fb, r.x + r.w - w - 6, r.y + r.h - h, w + 6, h, C_DARK);
+    ui_text(fb, r.x + r.w - w - 3, r.y + r.h - h + 2 * scale, s, tone(t), scale);
+}
+
+/* ---------- headers, footers, scrolling ---------- */
+
+void kit_title(uint16_t *fb, rect_t r, const char *title, const char *status, tone_t status_tone)
+{
+    ui_text(fb, r.x + 8, r.y + 6, title, C_TITLE, 2);
+    if (!status) return;
+    int sw = ui_text_w(status, 2);
+    if (r.x + 8 + ui_text_w(title, 2) + 12 < r.x + r.w - 8 - sw)
+        ui_text(fb, r.x + r.w - 8 - sw, r.y + 6, status, tone(status_tone), 2);
+}
+
+void kit_tabs(uint16_t *fb, rect_t r, const char *const *labels, int n, int on)
+{
+    int w = 0;
+    for (int i = 0; i < n; i++) w += ui_text_w(labels[i], 2);
+    int gap = n > 1 ? (r.w - 16 - w) / (n - 1) : 0, x = r.x + 8;
+    if (gap > 24) { gap = 24; x = r.x + (r.w - w - gap * (n - 1)) / 2; }
+    for (int i = 0; i < n; i++) {
+        int tw = ui_text_w(labels[i], 2);
+        ui_text(fb, x, r.y + 5, labels[i], i == on ? C_TITLE : C_MUTED, 2);
+        if (i == on) ui_fill(fb, x, r.y + 18, tw, 2, C_TITLE);
+        x += tw + gap;
+    }
+    ui_fill(fb, r.x + 4, r.y + 21, r.w - 8, 1, C_EDGE);
+}
+
+void kit_footer(uint16_t *fb, rect_t r, int y, const char *act, bool act_ok, const char *go)
+{
+    ui_text(fb, r.x + 8, y, act, act_ok ? C_MUTED : C_DIM, 2);
+    if (go) ui_text(fb, r.x + 8, y + 13, go, C_TITLE, 2);
+}
+
+void kit_scrollbar(uint16_t *fb, int x, int y, int h, int top, int vis, int total)
+{
+    ui_fill(fb, x, y, 3, h, RGB565(50, 50, 66));
+    ui_fill(fb, x, y + h * top / total, 3, h * vis / total, C_MUTED);
+}
+
+void kit_more(uint16_t *fb, int x, int y, bool up, tone_t t) { ui_arrow(fb, x, y, up, tone(t)); }
+
+/* ---------- things ---------- */
+
+void kit_item(uint16_t *fb, int x, int y, int id, look_t look)
+{
+    if (look == KI_DIM) ui_item_dim(fb, x, y, id);
+    else if (look == KI_SHADOW) ui_item_shadow(fb, x, y, id);
+    else ui_item(fb, x, y, id);
+}
+
+void kit_slot(uint16_t *fb, int x, int y, const slot_t *s, bool hi) { ui_slot(fb, x, y, s, hi); }
+void kit_slot_pop(uint16_t *fb, int x, int y, const slot_t *s, bool hi, int lift) { ui_slot_lift(fb, x, y, s, hi, lift); }
+
+void kit_count(uint16_t *fb, int x, int y, int n)
+{
+    char b[8];
+    ui_fmt(b, sizeof b, "%d", n);
+    ui_text(fb, x + 20 - ui_text_w(b, 2), y + 8, b, C_TEXT, 2);
+}
+
+int kit_chip(uint16_t *fb, int x, int y, int id, const char *s, tone_t t)
+{
+    if (fb) {
+        ui_item(fb, x, y, id);
+        ui_text(fb, x + 18, y + 4, s, tone(t), 2);
+    }
+    return 18 + ui_text_w(s, 2);
+}
+
+static uint16_t art_col(char c)
+{
+    switch (c) {
+    case 'r': return RGB565(200, 60, 50);
+    case 'w': return RGB565(240, 230, 210);
+    case 'd': return RGB565(120, 80, 40);
+    case 'p': return RGB565(190, 190, 195);
+    case 'f': return RGB565(235, 70, 60);
+    case 's': return RGB565(255, 215, 70);
+    case 'g': return RGB565(140, 142, 150);
+    case 'm': return RGB565(80, 150, 60);
+    case 'k': return RGB565(70, 70, 80);
+    default:  return RGB565(80, 140, 230);
+    }
+}
+
+void kit_pixmap(uint16_t *fb, int x, int y, const char *const rows[8])
+{
+    for (int v = 0; v < 8; v++)
+        for (int u = 0; u < 8; u++)
+            if (rows[v][u] != '.') ui_fill(fb, x + u * 2, y + v * 2, 2, 2, art_col(rows[v][u]));
+}
+
+/* The arrow, in 2 px pixels: drawn straight up, a little right and half right;
+ * the 16 ways are those turned and mirrored (pixel art doesn't rotate
+ * cleanly). Bit 8 = the left column. */
+#define ARROW_N 9
+static const uint16_t arrow_art[3][ARROW_N] = {
+    {0x010, 0x038, 0x07c, 0x0fe, 0x1ff, 0x038, 0x038, 0x038, 0x038},
+    {0x008, 0x01c, 0x03e, 0x07f, 0x0f8, 0x038, 0x038, 0x070, 0x070},
+    {0x03f, 0x01f, 0x00f, 0x01f, 0x03b, 0x071, 0x0e0, 0x1c0, 0x080},
+};
+
+void kit_compass(uint16_t *fb, int x, int y, int way, tone_t tn)
+{
+    const int n = ARROW_N - 1;
+    const uint16_t *art = arrow_art[way % 4 == 3 ? 1 : way % 4];
+    uint16_t c = tone(tn);
+    for (int pass = 0; pass < 2; pass++)
+        for (int j = 0; j <= n; j++)
+            for (int i = 0; i <= n; i++) {
+                int u = i, v = j, t;
+                for (int q = 0; q < way / 4; q++) { t = u; u = v; v = n - t; }   /* undo the quarter turns */
+                if (way % 4 == 3) { t = u; u = n - v; v = n - t; }               /* mirrored: up <-> right */
+                if (art[v] >> (n - u) & 1)
+                    ui_fill(fb, x + i * 2 + (pass ? 0 : 1), y + j * 2 + (pass ? 0 : 1), 2, 2, pass ? c : RGB565(20, 20, 24));
+            }
+}
+
+void kit_label(uint16_t *fb, int x, int y, int w, int h)
+{
+    ui_fill(fb, x, y, w, h - 2, RGB565(30, 30, 50));
+    ui_fill(fb, x, y + h - 4, w, 2, RGB565(240, 200, 60));
+}

@@ -1,0 +1,1008 @@
+/*
+ * lightkeep.h - shared declarations of the block-world game (the files in games/lightkeep).
+ * lightkeep.c has the overview of the game and of the files.
+ */
+#ifndef LK_H
+#define LK_H
+
+#include <stdbool.h>
+#include <string.h>
+#include "game.h"
+#include "gfx.h"
+#include "services.h"
+
+#define GAME_TITLE "LIGHTKEEP"             /* the product name (LIGHTKEEP.md, The name) */
+
+/* Drawing on two cores (GAME_CORES, see game.h): what game_draw writes is kept once per core. */
+#ifdef GAME_CORES
+#define NCORES GAME_CORES
+#define CORE   game_core()
+#else
+#define NCORES 1
+#define CORE   0
+#endif
+
+/* ---------- build-time knobs ---------- */
+#ifndef LK_VIEW_W
+#define LK_VIEW_W   320
+#endif
+#ifndef LK_VIEW_H
+#define LK_VIEW_H   240
+#endif
+#ifndef LK_SCALE
+#define LK_SCALE    2
+#endif
+#ifndef LK_MAX_DIST
+#define LK_MAX_DIST 20
+#endif
+#ifndef LK_ADAPT
+#define LK_ADAPT    2
+#endif
+#ifndef LK_DAY_LEN                         /* frames of one day + night: 12 minutes */
+#define LK_DAY_LEN  (12 * 60 * TARGET_FPS)
+#endif
+#ifndef LK_START_TOD                       /* time of day a new world starts at */
+#define LK_START_TOD (LK_DAY_LEN / 15)
+#endif
+#ifndef LK_AUTOSTART                       /* 1: skip the title, start survival (CPU estimate) */
+#define LK_AUTOSTART 0
+#endif
+#ifndef LK_MOUSE_SENS                      /* look: radians per mouse pixel (~0.2 deg) */
+#define LK_MOUSE_SENS 0.0035f
+#endif
+#ifndef LK_EDIT_CAP                        /* player edits kept (8 B each, in RAM); saves append the changed ones */
+#define LK_EDIT_CAP 16384
+#endif
+_Static_assert(LK_EDIT_CAP < 65536, "edit indices are 16-bit (hash chains, the save's change records)");
+
+#define RW     (LK_VIEW_W / LK_SCALE)      /* ray grid */
+#define RH     (LK_VIEW_H / LK_SCALE)
+#define VX     ((SCREEN_W - LK_VIEW_W) / 2)
+#define VY     ((SCREEN_H - LK_VIEW_H) / 2)
+
+#ifndef WIN                                /* columns kept in RAM per axis (the map tool keeps more) */
+#define WIN    48
+#endif
+#define WH     64                          /* world height */
+#define BUILD_TOP (WH - 6)                 /* highest placeable y + 1: the eye stays below WH */
+#define SEA    21
+#define BORDER_XZ 30000
+
+#if LK_MAX_DIST + 4 > WIN / 2
+#error "LK_MAX_DIST must stay inside the RAM window (WIN / 2 - 4)"
+#endif
+
+#define XS     WH                          /* storage: ring of columns, [slot z][slot x][y] */
+#define ZS     (WIN * WH)
+#define FX     16
+#define ONE    (1 << FX)
+#define TCAP   (1 << 24)
+#define PI_F   3.14159265f
+
+/* ---------- blocks ----------
+ * A cell is one byte. Its low 5 bits are a code: codes 0..23 are block ids
+ * 0..23 and code 24 (DCODE) is the door (id DOOR); their top 3 bits hold torch
+ * light 0..7. Solid opaque blocks never need light (a face takes the light of
+ * the cell in front of it), so codes 25..31 use the top 3 bits as a page:
+ * id = 24 + (code - 25) * 8 + top bits (DOOR's own place in the pages is never
+ * used). That gives up to 81 block ids in one byte. Only cells are coded, in
+ * RAM: saves hold ids. Ids 25..31 must stay plain solid opaque blocks: raw code
+ * lookups (code_flags) rely on it. */
+enum {
+    AIR, GRASS, DIRT, STONE, COBBLE, PLANKS, LOG, LEAVES, SAND, WATER, SNOW, GRAVEL,
+    TORCH, CROP0, CROP1, CROP2, SAPLING, BEACON, GLASS, LAMP, FLOWER_R, FLOWER_Y, FLOWER_B, FLOWER_W,
+    BEDROCK, COAL_ORE, IRON_ORE, GEM_ORE, TABLE, FURNACE, CHEST, CHEST_OPEN,     /* solid opaque only */
+    MOSSY, FARMLAND, STONEBRICK, BRICKS,
+    PAINT0, PAINT11 = PAINT0 + 11,         /* painted blocks, 12 colours */
+    DOOR,                                  /* light passes: cell code DCODE (see doors below) */
+    LOG_X, LOG_Z,                          /* a log lying along x or z (placed against that face); a LOG stands */
+    GRAVE,                                 /* what you carried when you died (see the grave below); never an item */
+    BED,                                   /* sleep: your home (see getting home below) and the night skipped; its head (the pillow) is at +x */
+    BED_NX, BED_Z, BED_NZ,                 /* the same bed with its head at -x, +z, -z (placed with the head away from you) */
+    LIGHT, GOLDLIGHT,                      /* a wonder's old light, asleep (a golden one: richer); use it to light it */
+    LIT,                                   /* an old light that was lit: shines, and stands in the sky as a pillar */
+    CRYSTAL, SANDSTONE, ICE,               /* what the geodes, desert temples and frost shrines are made of */
+    SUNSTONE,                              /* the desert's gift: shines, and no Gloom comes near it */
+    NBLOCK
+};
+_Static_assert(NBLOCK <= 64, "blocks are items 0..63");
+static inline bool is_bed(int b) { return b == BED || (b >= BED_NX && b <= BED_NZ); }
+#define BM     31
+#define LSH    5
+#define DIRECT 24                          /* first paged id */
+#define DCODE  24                          /* the door's cell code */
+#define PAGE0  25                          /* first page code */
+#define NPAINT 12
+_Static_assert(NBLOCK <= DIRECT + (BM + 1 - PAGE0) * 8, "block ids must fit the pages");
+
+static inline int cell_id(int c)
+{
+    int k = c & BM;
+    return k < DCODE ? k : k == DCODE ? DOOR : DIRECT + ((k - PAGE0) << 3 | c >> LSH);
+}
+static inline uint8_t cell_of(int id)
+{
+    return (uint8_t)(id < DIRECT ? id : id == DOOR ? DCODE : (PAGE0 + ((id - DIRECT) >> 3)) | ((id - DIRECT) & 7) << LSH);
+}
+static inline int cell_light(int c) { return (c & BM) <= DCODE ? c >> LSH : 0; }
+
+#define F_SOLID  1                         /* collides */
+#define F_OPAQUE 2                         /* stops light (and skylight: the height map) */
+#define F_SUB    4                         /* drawn as a smaller box inside its cell */
+#define F_LIGHT  8                         /* emits light 7 and is always fully lit */
+#define F_GLASS  16                        /* rays see through all but the frame */
+#define F_CROSS  32                        /* plants: two see-through pictures crossed in an X */
+#define F_GLOW   64                        /* always drawn fully lit, but lights nothing (crystals, a sleeping light) */
+extern const uint8_t bflag[NBLOCK];
+static inline int code_flags(int c) { int k = c & BM; return bflag[k == DCODE ? DOOR : k]; }   /* of a raw cell */
+
+/* ---------- items: blocks are items 0..63, the rest follow ---------- */
+enum {
+    I_STICK = 64, I_COAL, I_IRON, I_GEM, I_RAW_MEAT, I_COOKED_MEAT, I_APPLE, I_SEEDS, I_WHEAT,
+    I_BREAD, I_PICK1, I_PICK2, I_PICK3, I_AXE1, I_AXE2, I_AXE3, I_SHOVEL1, I_SHOVEL2,
+    I_SHOVEL3, I_SWORD1, I_SWORD2, I_SWORD3, I_HOE, I_BUCKET, I_WATER_BUCKET, NITEM
+};
+enum { K_NONE, K_BLOCK, K_MAT, K_FOOD, K_PICK, K_AXE, K_SHOVEL, K_SWORD, K_HOE };
+
+typedef struct { const char *name; uint8_t kind, tier, food; } item_t;
+extern const item_t items[NITEM];
+
+typedef struct { uint8_t id, n; uint16_t dur; } slot_t;
+#define INV_N  36                          /* 0..8: hotbar */
+
+/* ---------- game state shared between files ---------- */
+enum { MODE_SURVIVAL, MODE_CREATIVE, MODE_DAILY };
+
+/* A tame creature. It lives in the save; while it is near, a mob stands for it. */
+typedef struct {
+    uint8_t type, hat, sit, pad;           /* type 0 = none */
+    char    name[8];                       /* not 0-terminated when 8 long */
+    float   x, y, z;
+} pet_t;
+#define MAX_PETS 4                         /* three you tame, and room for the owl of a giant tree */
+
+/* A photo a pet asks for (requests.c): open until a photo shows it, never lost. season and pose:
+   the photo a "this view in another season" request means (its season, its camera x y z yaw pitch). */
+typedef struct { uint8_t on, tpl, pet, season; float pose[5]; } request_t;
+
+/* ---------- wonders: kinds, and the gift each one's light gives (wonders.c) ---------- */
+enum { WK_ISLAND, WK_GEODE, WK_RUIN, WK_TREE, WK_TEMPLE, WK_SPIRE, WK_TOWER, NWK };
+enum { GF_WINGS = WK_ISLAND, GF_BELL = WK_GEODE, GF_HELMET = WK_RUIN, GF_OWL = WK_TREE,
+       GF_SUN = WK_TEMPLE, GF_BOOTS = WK_SPIRE, GF_CHART = WK_TOWER };
+
+typedef struct {                           /* everything a save holds besides the edits */
+    uint32_t seed, tod, day, goals, frames, last_today, mined, kills, daily_day;
+    uint8_t  mode, season, pad[2];         /* season: 1 + the one this world was last played in (its welcome says a new one) */
+    float    sx, sy, sz;                   /* spawn point */
+    pet_t    pets[MAX_PETS];
+    uint8_t  gifts, awake, seen, tgt_on;   /* gifts: bit per kind; awake: the lights show in the sky; seen: kinds come upon */
+    int16_t  tgt_cx, tgt_cz;               /* the light the star chart chose (tgt_on), else the nearest is the next */
+    uint16_t lit, golden;                  /* lights lit in this world, golden ones among them */
+    uint32_t goals2;                       /* (spare goal bits) */
+    request_t req[MAX_PETS];               /* one open request per pet */
+    uint16_t req_done, req_day;            /* requests done; the day the last one came (one new idea a morning) */
+    uint8_t  plan, plan_pet, plan_y, plan_told;   /* the player's plan (plan.c): its kind (0 none), pet, spot; told: the hint was given */
+    int16_t  plan_x, plan_z;
+    char     plan_own[8];                  /* MY OWN WORDS, space padded */
+    uint16_t plans_set, plans_done;
+    uint8_t  star_on, star_made;           /* a fallen star waits to be found (sky.c); its crater is built */
+    int16_t  star_x, star_z;
+    uint16_t stars_found;
+    uint16_t travels;                      /* trips by light (travel.c) */
+} meta_t;
+static inline bool has_gift(int g);
+
+typedef struct {
+    float x, y, z, vy, yaw, pitch, fall_top;
+    float vx, vz, bob, bob_y;               /* walking velocity; step phase and the camera's dip from it */
+    bool  on_ground, flying, hop;           /* hop: an auto-jump is under way */
+    int   hp, food, air, sel;
+    int   food_t, regen_t, starve_t, drown_t, hurt_t, swing_t, act_t, step_t, eat_t;
+    slot_t inv[INV_N];
+} player_t;
+
+/* The allocator's arms (alloc.c): the drivers a visit can lead with. */
+enum { AR_LIGHTS, AR_PETS, AR_GROW, AR_BUILD, AR_DEEP, AR_RACE, AR_STAR, NARM };
+
+/* The player profile (slot 0): shared by all worlds. */
+#define ALBUM_WORDS 3
+enum { NIGHTS_GENTLE, NIGHTS_NORMAL, NIGHTS_NONE };
+typedef struct {
+    uint8_t  music, sound, nights, hat;    /* hat: the player's own (wardrobe) */
+    uint32_t best_day, best_frames;        /* today's race */
+    uint32_t album[ALBUM_WORDS];           /* discovered album entries */
+    uint16_t pin, limit_min;               /* parents: PIN (0 = none), daily minutes (0 = no limit) */
+    uint32_t play_day, play_secs, bonus_secs;
+    uint8_t  last_slot;                    /* the world played last: first in the list */
+    uint8_t  keep_items;                   /* parents: 1 = keep all on death, 0 = a grave (was padding: older files read 0) */
+    uint8_t  still_title;                  /* 1 = the title's picture holds still (was padding too) */
+    char     wname[SVC_SLOTS][8];          /* each world's name, space padded (all 0: "WORLD n"); older files end before it */
+    uint32_t hats;                         /* hats earned (a bit each: gifts, golden lights, photo requests) */
+    uint16_t split[16];                    /* today's race: the best run's time at each goal, seconds + 1 (0: none) */
+    uint8_t  seasons;                      /* SEASONS_NORTH, _SOUTH (the calendar's, turned half a year), _OFF (always summer) */
+    uint8_t  lead, lead_on;                /* the allocator (alloc.c): the arm the last card led with, if any */
+    uint16_t arm_a[NARM], arm_b[NARM];     /* each arm's discounted successes and failures, in 1/256 */
+    uint16_t visits;                       /* visits settled */
+    uint8_t  motion;                       /* VIEW MOTION: 0 full (the step's bob and sway), 1 calm (none: easier on some eyes) */
+} settings_t;
+enum { SEASONS_NORTH, SEASONS_SOUTH, SEASONS_OFF };
+enum { SPRING, SUMMER, AUTUMN, WINTER };
+int  season_now(void);                     /* from the real date (lightkeep.c) */
+int  night_start(void);                    /* the frame of the day the sun goes down: earlier in winter */
+extern const char *const season_name[4];
+
+extern meta_t     M;
+extern player_t   P;
+extern settings_t S;
+static inline bool has_gift(int g) { return (M.gifts >> g) & 1; }
+
+/* What happened since the world was opened (RAM only): the card shown when you stop. */
+typedef struct {
+    uint16_t finds, goals, mined, placed, seeds, saplings, kills, photos, lit, asked;   /* asked: requests done */
+    int8_t   tamed, dressed;               /* the newest pet tamed / given a hat this time, -1 none */
+    uint16_t split[16];                    /* the race: this run's time at each goal, seconds + 1 */
+    uint8_t  plans, plans_done;            /* plans made and finished this visit (plan.c) */
+    uint8_t  star_found;                   /* a fallen star found this visit (sky.c) */
+    uint8_t  travels;                      /* trips by light this visit (travel.c) */
+    uint8_t  harvest, ores, went_light;    /* wheat harvested, ore mined, the arrow set to a light (the allocator's signals) */
+} session_t;
+extern session_t SES;
+extern int        sky_S;                   /* daylight 1 (night) .. 7 (day) */
+/* One mood (milestone 8): what the picture and the sound both read. night: the moon is up (light 3 and under), set
+ * with the sky; space: the echo's (0 open, 1 room, 2 cave); cave, tense: 0..16, eased in, for the fog. */
+typedef struct { bool night; uint8_t space, cave, tense; } mood_t;
+extern mood_t     mood;
+void mood_tick(void);                      /* once a frame: the space and the tension, eased */
+extern uint16_t   sky_col;
+extern int        crack_stage;             /* 0 = not mining */
+extern int        tgt_x, tgt_y, tgt_z;     /* aimed block (crack + outline), y < 0 = none */
+extern bool       in_world;                /* false: the title world behind the title menus */
+extern uint32_t   chosen_seed;             /* world code for the next new world, 0 = random */
+extern float      view_widen;              /* the view a little wider while gliding (lightkeep.c) */
+extern int        bell_dist;               /* the gem bell's last ring: blocks to the ore, -1 none */
+
+/* ---------- world (world.c) ---------- */
+typedef struct { int16_t x, z; uint8_t y, b; uint16_t next; } edit_t;
+/* Flowing water is WATER in its cell; its level (1..7 from the source, 8 falling)
+ * has no room there, so its edit holds WFLOW + level instead of a block id. */
+#define WFLOW  0xF0
+#define WTORCH 0xE0                        /* a torch edit on a wall holds WTORCH + 1..4 (see torch_wall) */
+#define WDOOR  0xC0                        /* a door edit holds WDOOR + its state 0..15 (see doors) */
+static inline bool door_edit(int b) { return (b & 0xF0) == WDOOR; }
+static inline int edit_block(int b) { return b > WFLOW ? WATER : b > WTORCH && b <= WTORCH + 4 ? TORCH : door_edit(b) ? DOOR : b; }
+edit_t *edit_find(int x, int y, int z);
+
+extern uint8_t  vox[WIN * WIN * WH];
+#define SKY_R  6                           /* skylight reaches this far sideways (blocks) */
+extern uint8_t  colh[WIN * WIN], colhd[WIN * WIN][SKY_R];
+extern int      ox, oz, rox, roz, top;
+extern uint32_t wseed, world_ver;
+extern edit_t   edits[LK_EDIT_CAP];
+extern int      nedits;
+
+static inline int slot_x(int x) { int s = x - ox + rox; return s >= WIN ? s - WIN : s; }
+static inline int slot_z(int z) { int s = z - oz + roz; return s >= WIN ? s - WIN : s; }
+static inline int col_of(int x, int z) { return slot_z(z) * WIN + slot_x(x); }
+static inline bool in_window(int x, int z) { return (unsigned)(x - ox) < WIN && (unsigned)(z - oz) < WIN; }
+
+static inline int get(int x, int y, int z)
+{
+    if (y < 0) return BEDROCK;
+    if (y >= WH) return AIR;
+    if (!in_window(x, z)) return BEDROCK;
+    return cell_id(vox[col_of(x, z) * WH + y]);
+}
+
+/* What holds a torch up: 0 the block below, 1..4 the wall at +x, -x, +z, -z,
+ * -1 nothing (it falls). A wall torch remembers its wall in its edit; older
+ * ones are worked out from the neighbours. */
+static inline int torch_wall(int x, int y, int z)
+{
+    static const int8_t d[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    const edit_t *e = edit_find(x, y, z);
+    if (e && e->b > WTORCH && e->b <= WTORCH + 4) {
+        int k = e->b - WTORCH - 1;
+        return bflag[get(x + d[k][0], y, z + d[k][1])] & F_SOLID ? k + 1 : -1;
+    }
+    if (bflag[get(x, y - 1, z)] & F_SOLID) return 0;
+    for (int k = 0; k < 4; k++) if (bflag[get(x + d[k][0], y, z + d[k][1])] & F_SOLID) return k + 1;
+    return -1;
+}
+
+static inline int colh_at(int x, int z) { return in_window(x, z) ? colh[col_of(x, z)] : WH; }
+
+/* Skylight of a cell: how many blocks away the open sky is, 0 (open sky
+ * above) .. SKY_R, SKY_R + 1 = none (inside). colhd[c][r - 1] is the lowest
+ * colh of the columns within r blocks (|dx| + |dz| <= r), so light fades one
+ * level per block in every direction, corners included. The path may also go
+ * up through open cells first (a tunnel floor is lit from the layer above it),
+ * else light would jump from lit to black one block down. Rough (it ignores
+ * walls sideways), but caves get dark and tunnel mouths, pits and the shade
+ * under trees do not go black. */
+static inline int sky_side(int c, int y)    /* sideways only */
+{
+    if (y >= colh[c]) return 0;
+    const uint8_t *d = colhd[c];
+    int r = 0;
+    while (r < SKY_R && y < d[r]) r++;
+    return r + 1;
+}
+
+static inline int sky_at(int x, int y, int z)
+{
+    if (!in_window(x, z)) return 0;
+    int c = col_of(x, z), best = sky_side(c, y);
+    const uint8_t *v = &vox[c * WH];
+    for (int k = 1; k < best && y + k < WH && !(code_flags(v[y + k]) & F_OPAQUE); k++) {
+        int s = sky_side(c, y + k) + k;
+        if (s < best) best = s;
+    }
+    return best;
+}
+
+/* Light in the hand (a torch, lamp or beacon): a small flood from the player's
+ * cell into its own grid, not the world's cells, redone when the player's cell,
+ * the world or the held item changes. It goes around corners like a placed torch. */
+#define HL_R 6                                     /* reach: a held light is at most HL_R + 1 (7, as placed) */
+#define HL_N (2 * HL_R + 1)
+extern uint8_t  hl[HL_N * HL_N * HL_N], hl_on;
+extern int      hl_x, hl_y, hl_z;                  /* the grid's centre */
+extern uint32_t hl_ver;                            /* changes when the grid does */
+void held_light(int lvl, int x, int y, int z);     /* lvl 0: none */
+
+static inline int held_at(int x, int y, int z)
+{
+    unsigned a = (unsigned)(x - hl_x + HL_R), b = (unsigned)(y - hl_y + HL_R), c = (unsigned)(z - hl_z + HL_R);
+    return hl_on && a < HL_N && b < HL_N && c < HL_N ? hl[(a * HL_N + b) * HL_N + c] : 0;
+}
+
+/* Light level 0..7 of an air cell: the brighter of torches (placed or held) and the sky. */
+static inline int light_at(int x, int y, int z)
+{
+    if (y < 0 || y >= WH || !in_window(x, z)) return 0;
+    int s = sky_at(x, y, z), t = cell_light(vox[col_of(x, z) * WH + y]), l = s > SKY_R ? 0 : sky_S - s;
+    int h = held_at(x, y, z);
+    if (h > t) t = h;
+    return t > l ? t : l < 0 ? 0 : l;
+}
+
+static inline int ffloor(float f) { int i = (int)f; return (f < (float)i) ? i - 1 : i; }
+
+/* ---------- doors ----------
+ * A door is two DOOR cells, one on the other, placed and removed together; the
+ * lower one stands on a solid block, so which half a cell is comes from the
+ * cell below it. Both edits hold the same WDOOR + state: bits 0-1 the side of
+ * the cell the closed door stands on (+x, -x, +z, -z, as torch walls), bit 2
+ * the hinge (0: the lower of the two sides across, 1: the higher), bit 3 open.
+ * An open door stands on its hinge side. Either way it is a slab DOOR_T thick
+ * along that side: what rays hit and what stops the player and mobs (a door is
+ * not F_SOLID, so nothing stands, grows or hangs on it). */
+#define DOOR_T  0.1875f
+#define DOOR_OPEN 8
+static inline int door_state(int x, int y, int z)
+{
+    const edit_t *e = edit_find(x, y, z);
+    return e && door_edit(e->b) ? e->b & 15 : 0;
+}
+static inline int door_low(int x, int y, int z) { return get(x, y - 1, z) == DOOR ? y - 1 : y; }   /* the lower half's y */
+static inline int door_side(int s) { return s & DOOR_OPEN ? ((s & 3) < 2 ? 2 : 0) + (s >> 2 & 1) : s & 3; }
+static inline void door_box(int s, float b[4])            /* its slab in the cell: x0, x1, z0, z1 */
+{
+    int d = door_side(s);
+    b[0] = b[2] = 0; b[1] = b[3] = 1;
+    if (d == 0) b[0] = 1 - DOOR_T; else if (d == 1) b[1] = DOOR_T; else if (d == 2) b[2] = 1 - DOOR_T; else b[3] = DOOR_T;
+}
+/* Does the box x0..x1, z0..z1 (in the door cell's units) overlap the slab? Touching is not overlapping. */
+static inline bool door_hits(int s, float x0, float z0, float x1, float z1)
+{
+    float b[4];
+    door_box(s, b);
+    return x0 < b[1] && x1 > b[0] && z0 < b[3] && z1 > b[2];
+}
+
+/* Would a body (feet at x, y, z; half width r, height h) be inside a solid block or a door? */
+static inline bool box_blocked(float x, float y, float z, float r, float h)
+{
+    for (int yy = ffloor(y); yy <= ffloor(y + h); yy++)
+        for (int c = 0; c < 4; c++) {
+            int cx = ffloor(x + (c & 1 ? r : -r)), cz = ffloor(z + (c & 2 ? r : -r)), b = get(cx, yy, cz);
+            if (is_bed(b)) {                                        /* half a block high */
+                if (y < (float)yy + 0.5f) return true;
+                continue;
+            }
+            if (bflag[b] & F_SOLID) return true;
+            if (b == DOOR && door_hits(door_state(cx, yy, cz), x - r - (float)cx, z - r - (float)cz,
+                                       x + r - (float)cx, z + r - (float)cz)) return true;
+        }
+    return false;
+}
+
+uint32_t hash4(int x, int y, int z, uint32_t salt);
+bool desert_at(int x, int z);
+float fsin(float x);
+float fcos(float x);
+int  height_at(int x, int z);
+void world_reset(uint32_t seed);           /* new seed, no edits */
+void world_spawn(float *x, float *y, float *z);
+void world_load(float px, float pz);       /* fill the RAM window around a point */
+void world_stream(float px, float pz);     /* keep it centred, one row per block walked */
+bool set_block(int x, int y, int z, int b);
+bool set_wall_torch(int x, int y, int z, int wall);   /* a torch on the wall 1..4 (torch_wall) */
+bool set_door(int x, int y, int z, int s);         /* both halves, lower at y; false: nothing changed */
+void cell_clear(int x, int y, int z, bool keep_edit);   /* back to air, in the window or not; !keep_edit: its edit goes too */
+void door_set_state(int x, int y, int z, int s);   /* a door's new state, both halves (y: either) */
+void door_remove(int x, int y, int z);             /* both halves to air (y: either) */
+edit_t *edit_find(int x, int y, int z);    /* the edit of a cell, 0 = none */
+void edits_rebuild(void);                  /* after loading the edit array */
+void edit_changed(const edit_t *e);        /* an edit was added or changed in place: the next save writes it */
+bool edit_dirty(int i);                    /* changed since the last save */
+void edits_saved(void);                    /* the save has every change */
+void grow_tree(int x, int y, int z);
+void world_tick(uint32_t frame);           /* crops, saplings and flowing water */
+void water_flow(int x, int y, int z, float *fx, float *fz);   /* which way the water in a cell runs (unit, 0 = still) */
+void world_grow_away(uint32_t days, int *crops, int *trees);   /* catch up after real days away */
+void world_waiting(int *crops, int *saplings);   /* growing now: crops anywhere, saplings in the window */
+size_t world_ram(void);
+
+/* How high the water in a WATER cell stands, in 1/16: flowing water drops 2/16
+ * a level (level 1 14/16 .. level 7 2/16), sources and falling water are full.
+ * wcol marks the window columns that may hold flowing water, so the sea and
+ * lakes (no edits) cost one bit test. */
+extern uint8_t wcol[(WIN * WIN + 7) / 8];
+static inline int water_h16_col(int col, int x, int y, int z)
+{
+    if (!(wcol[col >> 3] >> (col & 7) & 1)) return 16;
+    const edit_t *e = edit_find(x, y, z);
+    int l = e && e->b > WFLOW ? e->b - WFLOW : 0;
+    return l && l < 8 ? 16 - 2 * l : 16;
+}
+static inline int water_h16(int x, int y, int z) { return in_window(x, z) ? water_h16_col(col_of(x, z), x, y, z) : 16; }
+static inline int water_level(int x, int y, int z)   /* of a WATER cell: 0 source, 1..7, 8 falling */
+{
+    if (!in_window(x, z)) return 0;
+    int col = col_of(x, z);
+    if (!(wcol[col >> 3] >> (col & 7) & 1)) return 0;
+    const edit_t *e = edit_find(x, y, z);
+    return e && e->b > WFLOW ? e->b - WFLOW : 0;
+}
+extern uint32_t wanim;                     /* flowing water's texture offset, in texels (game time) */
+
+/* ---------- rendering (render.c) ---------- */
+typedef struct { int b, x, y, z, side, t, wh, flow; } hit_t;   /* wh: water height in 1/16 (16: full); flow: see render.c */
+void render_init(void);
+uint16_t render_sky_at(int y);             /* the sky's colour on screen row y, as drawn (a gradient by elevation) */
+void render_fog_info(int *t0, uint16_t *c);   /* tests: where the view's fog starts (ray depth) and its colour */
+void render_creature_tones(int type, uint8_t lit[3], uint8_t shade[3]);   /* tests: its body's colour in the light and in shadow */
+void render_creature_info(int type, int *tw, int *th, float *bw, float *bh, int *frames);   /* tests: texels, blocks, frames */                    /* textures and sprites */
+void cam_setup(void);
+void render_rows(uint16_t *fb, int y0, int y1);   /* screen rows of the 3D view */
+void render_frame(bool whole);             /* a frame starts drawing (whole: all of the view) */
+void view_fade(uint16_t *fb, int y0, int y1, int k);   /* those rows toward black: k of 30 is how much is left (0 = black) */
+void view_hurt(uint16_t *fb, int y0, int y1, int k);   /* a hit: those rows' edges toward red, k of 32 at the rim */
+void pick(float reach, hit_t *h);                 /* the block under the crosshair */
+void pick_wet(float reach, hit_t *h);             /* the same, but water counts as a block */
+float ray_free(float x, float y, float z, float dx, float dy, float dz, float maxd);   /* blocks to the first solid */
+size_t render_ram(void);
+uint32_t render_water_sig(void);           /* moving water in view: changes as it moves, else 0 */
+extern uint16_t tex[NBLOCK - 1][4][8][8];  /* AIR has none: index it with TEX */
+#define TEX(b) tex[(b) - 1]
+uint16_t scale565(uint16_t c, int k);
+void render_season(int s);                 /* grass and leaves as in that season (cheap; nothing if unchanged) */
+void fx_break(int x, int y, int z, int b);  /* bits of a broken block fly out */
+void fx_tick(void);                        /* every frame of play */
+uint32_t fx_sig(void);                     /* bits in the air: the view redraws */
+
+/* ---------- mobs (mobs.c) ---------- */
+enum { MOB_GLOOM = 1, MOB_BOAR, MOB_BUNNY, MOB_OWL, NMOB };   /* the owl: only as the giant tree's gift */
+typedef struct {
+    uint8_t type, hurt, flee, pet;         /* pet: 1..MAX_PETS = stands for M.pets[pet - 1] */
+    uint8_t wett, shake, pad0, pad1;       /* pets: wet-fur timer (frames), shake-dry timer */
+    uint8_t fed, love, hat, dying;         /* treats given (taming), hearts timer, hat (not pets: photos), death timer */
+    float   x, y, z, vy, mx, mz, kx, kz;   /* position, fall speed, walk and knockback per frame */
+    int     hp, cd, think, stuck;
+} mob_t;
+#define MAX_MOBS 8
+#define DIE_T    18                        /* frames from a kill to gone: a red squash, then a puff */
+#define PUFF_T   6                         /* the last frames of those: the puff */
+extern mob_t mobs[MAX_MOBS];
+void mobs_clear(void);
+void mobs_update(uint32_t frame);
+int  mob_aimed(float reach, float *dist);         /* index or -1 */
+void mob_hit(int i, int dmg, float dx, float dz);
+void mob_use(int i, int held);                    /* feed, tame, sit / follow */
+void pets_place_near_player(void);
+void pets_show(void);                      /* a mob for each pet near the player (the title: nothing moves) */
+bool mobs_in_box(float x0, float y0, float z0, float x1, float y1, float z1);   /* a live mob's body overlaps it */
+int  pet_adopt(int type, float x, float y, float z);   /* a new pet (the owl): its number, -1 no room */
+bool sun_near(float x, float z, int r);           /* a sun stone within r blocks (sideways) */
+void director_event(int what);                    /* the night's pacing: 0 a Gloom defeated, 1 hurt, 2 died */
+int  director_cap(int most);                      /* Glooms that may be out now, of the setting's most */
+int  director_tension(void);                      /* 0..10000 */
+void director_step(int rate);                     /* one frame of it (the backtest drives it too) */
+const char *mob_name(int type);
+void pet_name(const pet_t *p, char *out);         /* 0-terminated, up to 8 letters */
+size_t mobs_ram(void);
+
+/* ---------- hats (render.c draws them on pets and in the wardrobe) ---------- */
+enum { HAT_NONE, HAT_CAP, HAT_FLOWERS, HAT_PARTY, HAT_BOW, HAT_TOP, HAT_CROWN,
+       HAT_BUBBLE, HAT_FROST, HAT_GOLD,                   /* gifts of the lights: the sunken ruin, the frost shrine, a golden light */
+       HAT_BEANIE, HAT_CHEF, HAT_PIRATE, HAT_SUNHAT, HAT_VIKING, HAT_LEAF, HAT_WIZARD, HAT_HALO,   /* photo requests, in this order */
+       NHAT };
+#define HAT_REQ0 HAT_BEANIE
+extern const char *const hat_name[NHAT];
+bool hat_unlocked(int h);
+int  hat_need(int h);
+void draw_creature(uint16_t *fb, int x, int y, int sc, int type, int hat, bool shadow);   /* type 0 = the player */
+
+/* ---------- items and crafting (items.c) ---------- */
+typedef struct { uint8_t out, n, station, in[3][2]; } recipe_t;
+extern const recipe_t recipes[];
+extern const int nrecipes;
+enum { ST_HAND, ST_TABLE, ST_FURNACE };
+int  inv_add(int id, int n);                      /* returns how many did not fit */
+int  inv_put(slot_t *inv, slot_t *s);             /* a slot as it is (tools keep their wear) into inv; returns what stays in s */
+int  inv_count(int id);
+int  inv_room(int id);                           /* how many more of id fit */
+void inv_take(int id, int n);
+void inv_sort(void);                             /* the bag (not the hotbar): merged and in order */
+void hotbar_tick(void);                          /* each play frame: a used-up hotbar slot refills from the bag */
+void hotbar_forget(int i);                       /* hotbar slot i was emptied by hand: leave it empty */
+bool recipe_known(int r);
+bool can_craft(int r);
+void craft(int r);
+int  tool_max(int id);
+int  break_frames(int b, int held, bool *drops);
+int  block_tool(int b);                           /* the tool kind that digs it fastest (K_PICK, K_AXE, K_SHOVEL, K_NONE) */
+int  block_drop(int b, uint32_t r, int *n);
+typedef struct { uint8_t id, n; } loot_t;
+#define LOOT_N 10
+int  chest_loot(int x, int y, int z, loot_t *out, int *hat, bool *jackpot);   /* what it gave: how many kinds */
+int  weapon_damage(int held);
+
+/* ---------- interface (ui.c) ---------- */
+void ui_init(void);
+void ui_set_clip(rect_t r);
+rect_t ui_get_clip(void);
+bool ui_visible(int x, int y, int w, int h);              /* inside the clip at all? */
+void ui_fill(uint16_t *fb, int x, int y, int w, int h, uint16_t c);
+void ui_text(uint16_t *fb, int x, int y, const char *s, uint16_t c, int sc);
+void ui_text_3d(uint16_t *fb, int x, int y, const char *s, int sc, uint16_t top, uint16_t face, uint16_t side);   /* block letters */
+int  ui_text_w(const char *s, int sc);
+void ui_arrow(uint16_t *fb, int x, int y, bool up, uint16_t c);
+int  ui_fmt(char *b, int n, const char *f, ...);          /* snprintf for %s %d %u %02u */
+void ui_item(uint16_t *fb, int x, int y, int id);         /* 16x16 icon */
+void ui_item_shadow(uint16_t *fb, int x, int y, int id);  /* its dark outline: not found yet */
+void ui_item_dim(uint16_t *fb, int x, int y, int id);     /* at half brightness: can't be made yet */
+int  ui_wrap(uint16_t *fb, int x, int y, int w, const char *s, uint16_t c);   /* lines drawn (fb 0: count) */
+void ui_slot(uint16_t *fb, int x, int y, const slot_t *s, bool hi);
+void ui_slot_lift(uint16_t *fb, int x, int y, const slot_t *s, bool hi, int lift);
+
+void ui_overlays(uint16_t *fb);                           /* crosshair, HUD, toast */
+void toast(const char *a, const char *b);
+void toast_now(const char *a, const char *b);            /* skips the queue: feedback on a tap */
+void toast_tick(void);
+void toast_clear(void);
+
+void toast_hold(bool on);                  /* true: toasts wait (a screen that must stand alone) */
+uint32_t toast_sig(void);
+int      toast_dy(void);                   /* the toast's offset while it drops in or leaves (motion) */
+void     ui_dim(uint16_t *fb, rect_t r, int k);   /* a rectangle at brightness k / 32 */
+int      menu_fade(void);                  /* a panel's entrance: its brightness this frame, 0..32 (32: settled) */
+bool toast_peek(int k, char *a, char *b);                 /* the toast showing (0) or the k-th waiting (40 chars each) */
+void slot_gained(int i);                                  /* inventory slot i got more: flash it on the hotbar, pop it */
+#define POP_F 6
+int slot_pop(int i);                                      /* how far slot i's contents stand up this frame (0: still) */
+void hearts_hit(int from);                                /* about to lose hearts from this hp: they blink */
+uint32_t gain_sig(void);
+uint32_t hand_sig(void);                   /* the hand's place and what it holds (the HUD redraws when it changes) */
+size_t ui_ram(void);
+#define HUD_TOP  (VY + LK_VIEW_H - 64)
+#define TOAST_H  40
+#define LINE     18                        /* a text line in menus: 10 px letters + gap */
+
+/* ---------- sound (audio.c) ---------- */
+enum {
+    SFX_DIG, SFX_BREAK, SFX_PLACE, SFX_STEP, SFX_HURT, SFX_MOB_HURT, SFX_GROWL, SFX_EAT,
+    SFX_PICKUP, SFX_CRAFT, SFX_GOAL, SFX_CLICK, SFX_OK, SFX_SPLASH, SFX_TOOL_BREAK, SFX_DEATH,
+    SFX_OINK, SFX_SWING, SFX_CHEST, SFX_ALBUM, SFX_LOVE, SFX_BOOP, SFX_SQUEAK, SFX_SHUTTER, SFX_WADE, SFX_GUSH, SFX_DOOR,
+    SFX_WONDER, SFX_LIGHT, SFX_WIND, SFX_BELL, SFX_BELL_GEM, SFX_HOOT,
+    SFX_DIG_STONE, SFX_DIG_WOOD, SFX_DIG_SOFT, SFX_DIG_LEAF, SFX_BREAK_STONE, SFX_BREAK_WOOD, SFX_BREAK_SOFT, SFX_BREAK_GLASS,
+    SFX_ORE, SFX_ORE_GEM, SFX_STAR, SFX_TRAVEL,
+    SFX_BIRD, SFX_CRICKET, SFX_LAP, SFX_WIND_FAR, SFX_MOOD,   /* the ambience (ambience_tick) */
+    SFX_BACK, SFX_NO, SFX_STEP_STONE, SFX_STEP_WOOD, SFX_STEP_CRUNCH, SFX_STEP_LEAF, SFX_VANISH, SFX_DUSK, SFX_DAWN,
+    NSFX
+};
+void sfx_block(int b, int what, uint32_t r);   /* a block's own sound: what 0 dig, 1 break, 2 place; r: a little variety */
+void sfx(int id);
+void sfx_pitch(int id, int semi);          /* the same sound, semi semitones higher (lower if < 0): unpitched sounds only */
+void sfx_degree(int id, int steps);        /* a pitched sound, steps up the key's scale (runs, the bell's nearness) */
+void sfx_at(int id, float x, float y, float z);   /* from a place: full within 2 blocks, silent from 16 */
+void sfx_step(int b);                      /* a step on block b */
+void audio_init(void);
+void audio_space(int sp);                  /* the echo's space: 0 open, 1 room, 2 cave */
+void audio_key(int *tonic, int *mode);     /* the key of the moment: MIDI tonic, mode (0 major, 1 mixolydian, 2 dorian, 3 minor) */
+uint8_t audio_level_next(uint8_t s);       /* the settings' MUSIC / SOUND levels: OFF, LOW, MID, HIGH */
+const char *audio_level_name(uint8_t s);
+void music_tick(bool night, int season);   /* season: the one shown */
+int  music_notes(int8_t *idx, uint8_t *dur, uint8_t *first, int max, int *tonic);   /* tests: the piece composed (first: a phrase starts) */
+int  music_test_piece(bool night, bool tense, uint32_t seed);
+bool music_playing(void);
+void audio_test_tone(int wave, float duty, float hz, int ms, int vol);
+extern void (*audio_spy)(int wave, float f0, float f1, int pitched);
+const uint8_t *music_scale(int season, bool night);   /* the five steps of the moment's pentatonic */
+void music_welcome(void);                  /* a world opened again: three rising notes */
+enum { AMB_BIRD, AMB_CRICKET, AMB_LAP, AMB_WIND, AMB_MOOD, NAMB };
+void ambience_tick(uint32_t frame);        /* the world's own sounds now and then: birds, crickets, water, wind, the cave's mood */
+int  ambience_played(int kind);            /* how many times (tests) */
+void ambience_reset(void);
+int  ambience_mood(void);
+void audio_test_chord(int vol);            /* six voices at once (tests) */
+size_t audio_ram(void);
+
+/* ---------- saves (save.c) ---------- */
+bool save_world(int slot);
+void save_erase(int slot);                 /* a world deleted: its slot and its edit logs */
+void save_forget(void);                    /* a new world in RAM: no log yet */
+bool load_world(int slot);
+bool slot_info(int slot, meta_t *m);
+void settings_load(void);
+void settings_save(void);
+
+/* ---------- screens (menus.c) ---------- */
+enum { SC_PLAY, SC_TITLE, SC_SLOTS, SC_MODE, SC_DELETE, SC_SETTINGS, SC_PAUSE, SC_INV, SC_GOALS,
+       SC_DEAD, SC_END, SC_DAILY, SC_RACE, SC_ALBUM, SC_WARDROBE, SC_ENTRY, SC_PARENT, SC_REST,
+       SC_CAMERA, SC_PHOTOS, SC_BYE, SC_PLACES, SC_GALLERY, SC_NAMES, SC_GIFT, SC_TRAVEL };
+enum { E_WORLD_CODE, E_PET_NAME, E_PIN_UNLOCK, E_PIN_NEW, E_CHECK, E_PIN_BONUS, E_MARK_NAME, E_WORLD_NAME, E_PLAN_NAME };
+extern int scr;
+extern bool ui_kbm;                        /* the keyboard / mouse was used last: hints name their keys */
+#define HINT(pad, kb) (ui_kbm ? (kb) : (pad))
+void menu_open(int s, int arg);            /* a new menu (forgets where it came from) */
+void menu_push(int s, int arg);            /* a menu on top: B comes back */
+void menu_pop(void);                       /* back to the screen below */
+bool menu_shows_view(void);                /* camera and photos: the view is the screen */
+void entry_open(int kind, int arg);        /* letter / digit entry (codes, names, PIN) */
+void names_open(int kind, int arg);        /* a pet's (E_PET_NAME, the pet) or the new world's name: ideas, then TYPE A NAME */
+void menu_update(const input_t *in);
+void menu_render(uint16_t *fb);            /* the opaque panel of the current screen (or of one closing) */
+rect_t menu_panel(void);                   /* where that panel is this frame: a closing one folds to its middle */
+void menu_tick(void);                      /* once a frame: the motion of panels closing and tabs */
+void menu_backdrop(uint16_t *fb);          /* title text over the view (title screens) */
+bool menu_in_game(void);                   /* the HUD shows under this screen */
+rect_t menu_rect(void);
+uint32_t menu_sig(void);
+const char *menu_info(int k);              /* a list screen's info line k, as last built (tests) */
+size_t menus_ram(void);
+
+/* ---------- names (words.c): ideas, and what the letter entry completes ---------- */
+enum { WL_PET_IDEAS, WL_PETS, WL_PLACES, WL_WORLDS, NWL };
+int  words_n(int list);
+const char *words_at(int list, int i);     /* up to 8 letters, 0-terminated */
+/* The alt-th word (by rank) longer than pre[0..n) that starts with it, for a name entry kind
+   (E_PET_NAME, E_MARK_NAME, E_WORLD_NAME): copied to out (9), returns its length, 0 = none.
+   *count (if given): how many there are. */
+int  words_complete(int kind, const char *pre, int n, int alt, char *out, int *count);
+int  words_rank(int kind, const char *pre, int n, const char *w);   /* w's alt among those, -1 = not one */
+char words_next(char prev);                /* the likeliest letter after prev (anything else: the first letter) */
+
+/* ---------- game flow and player (lightkeep.c) ---------- */
+extern int cur_slot;                       /* world slot being played, -1 = not saved */
+void start_world(int slot, int mode);      /* slot 1..3 (load or new), -1 = daily / unsaved */
+void quit_to_title(void);
+void title_photos(int slot, bool grid);               /* the title's PHOTOS: this world's photo wall, the world loaded behind it */
+void title_back(void);                     /* ... and leaving it: the title's own world again */
+void respawn(void);
+void update_sky(void);                     /* sky colour and daylight from M.tod */
+void player_hurt(int dmg, float kx, float kz);
+void craft_goals(int id);
+void play_clock_tick(void);                /* parents' daily time limit */
+bool play_time_up(void);
+bool mob_blinks(const mob_t *m);          /* the idle: standing still, it blinks now */
+uint32_t mobs_sig(void);
+uint32_t name_sig(void);
+
+/* ---------- graves (lightkeep.c) ----------
+ * Dying in survival (unless the parents chose KEEP ITEMS) puts everything you
+ * carry in a GRAVE block where you fell: the nearest free cell you can get to
+ * through open space from there (drowned: from the top of the water; in the
+ * air: from the ground), never the spawn point. Breaking or using it gives it
+ * all back, each thing to the slot it was in when that slot is free, tools
+ * with their wear; what does not fit stays until there is room. Up to
+ * MAX_GRAVES at once, oldest first: one more moves the oldest one's things
+ * into the new grave. Nothing is ever lost. A grave never keeps an edit: gone,
+ * its cell is as before. They are saved after the edits (older saves have none). */
+typedef struct { int16_t x, z; uint8_t y, on, edit, pad; slot_t inv[INV_N]; } grave_t;   /* edit: the cell had one before */
+#define MAX_GRAVES 3
+extern grave_t graves[MAX_GRAVES];         /* oldest first, the used ones packed at the front */
+int  grave_count(void);
+const char *death_line(int i);             /* the death screen's lines 0..2 ("" = none) */
+bool grave_where(char *a, char *b, int n); /* the nearest grave: "YOUR GRAVE: 18 BLOCKS", "AHEAD, LEFT, 9 DOWN" */
+
+/* ---------- wonders (wonders.c) ----------
+ * One try per WCELL x WCELL cell of the world; kinds and the gifts their lights
+ * give are listed with the world state above. ax, az: the middle of it; x, y, z
+ * its old light (lx, ly, lz from the middle); kx, ky, kz its chest. lvl: the
+ * level the kind is built from (the island's grass, the geode's middle, the
+ * treehouse floor, the tower's top; the ground for the rest), base: the ground. */
+typedef struct {
+    int16_t  ax, az, x, z, cx, cz;
+    uint8_t  y, kind, gold, base, lvl, nochest;
+    int8_t   lx, lz, kx, kz;
+    uint8_t  ly, ky;
+    uint32_t r;
+} wonder_t;
+bool wonder_in_cell(int cx, int cz, wonder_t *w);  /* the cell's wonder, if it has one */
+bool wonder_at(int x, int z, wonder_t *w);         /* the wonder of the cell this column is in */
+int  wonder_cell(int v);                           /* the cell a world x or z is in */
+int  wonder_cell_size(void);
+void wonder_column(int x, int z, int h, uint8_t *c);   /* gen_column's last step */
+int  world_spawn_x(void);                          /* where world_spawn puts a new world's start, along x (z = 0) */
+size_t wonders_ram(void);
+/* The lights at play: the next one, the pillars in the sky, coming upon one, lighting it. */
+enum { PIL_NEXT, PIL_LIT, PIL_GOLD, PIL_BEACON };
+typedef struct { int16_t x, z; uint8_t kind; } pillar_t;
+extern const char *const wonder_name[NWK], *const wonder_hint[NWK], *const gift_name[NWK], *const gift_how[NWK][2];
+extern const uint8_t wonder_icon[NWK];
+bool wonder_lit(const wonder_t *w);
+int  wonder_dist(const wonder_t *w);               /* blocks from the player to its light */
+int  wonders_near(wonder_t *out, int max);         /* unlit ones near, the next first */
+void wonders_refresh(void);                        /* the next light and the pillars again */
+void wonders_reset(void);                          /* a world was put in (new, loaded, the title's) */
+void wonders_wake(void);                           /* the first morning: the lights show */
+void wonders_tick(uint32_t frame);                 /* every frame of play */
+int  wonder_claim(int x, int y, int z);            /* use on an old light: the gift (-1 none, -2 not a wonder's) */
+void wonders_choose(const wonder_t *w);            /* the star chart: this one next */
+bool wonders_next(wonder_t *w);
+void wonders_next_text(char *b, int n);            /* "SKY ISLAND: 230 AHEAD, LEFT" */
+int  wonders_pillars(const pillar_t **p);
+int  wonders_rise(void);                           /* the next pillar rising: 32 not yet .. 0 up */
+uint32_t wonders_sig(void);
+
+/* ---------- goals (lightkeep.c) ---------- */
+enum {
+    G_LOG, G_TABLE, G_PICK1, G_STONE, G_PICK2, G_TORCH, G_NIGHT, G_FOOD, G_FURNACE, G_IRON,
+    G_PICK3, G_FARM, G_KILL, G_CHEST, G_GEM, G_BEACON, NGOAL
+};
+extern const char *const goal_name[NGOAL];
+extern const char *const goal_hint[NGOAL];
+void goal(int g);
+_Static_assert(NGOAL <= 16, "the race keeps a split per goal");
+int  next_goal(void);
+
+/* ---------- album and codes (album.c) ---------- */
+enum { AL_ITEM, AL_MOB, AL_PLACE };
+enum { PL_DUNGEON, PL_DEEP, PL_PEAK, PL_DESERT, PL_SEA, PL_PET, PL_BEACON, PL_SPRING, PL_SUMMER, PL_AUTUMN, PL_WINTER, PL_STAR,
+       PL_ISLAND, PL_GEODE, PL_RUIN, PL_TREE, PL_TEMPLE, PL_SPIRE, PL_TOWER, NPLACE };   /* the wonders in WK_ order */
+typedef struct { uint8_t kind, id; } album_t;
+extern const album_t album[];
+extern const int nalbum;
+int  album_count(void);
+bool album_has(int k);
+void album_find(int kind, int id);         /* discovered: toast, sound, hat unlocks */
+const char *album_name(int k);
+const char *album_hint(int k);
+void album_icon(uint16_t *fb, int x, int y, int k, bool found);
+void places_check(void);                   /* a few times a second while playing */
+void code_text(uint32_t v, int nchar, char *out);   /* 5 bits per letter */
+bool code_parse(const char *s, int nchar, uint32_t *v);
+extern const char code_chars[33];
+uint32_t race_code(uint32_t day, uint32_t secs);    /* 20-bit proof of a race time */
+#define RACE_GRACE 2                                /* days after the race a friend's console still accepts its code */
+
+/* ---------- the camera and the photo wall (photo.c) ---------- */
+typedef struct {
+    float   x, y, z, yaw, pitch;           /* the eye */
+    bool    me;                            /* the player is in the picture: */
+    float   mx, my, mz, myaw;              /* standing here, facing this way */
+    uint8_t hat;                           /* wearing this */
+    float   th;                            /* the lens: tan of half the view's width (the map: half its width in blocks) */
+    bool    map;                           /* the map view: all rays one way (isometric), only the cells in box */
+    int16_t box[6];                        /* x0, y0, z0, x1, y1, z1 (x1, y1, z1 left out) */
+} eye_t;
+#ifndef MAX_PHOTOS                         /* per world, on flash (140 B each); the oldest goes when it is full */
+#define MAX_PHOTOS 999
+#endif
+void view_eye(eye_t *e);                   /* the player's eyes, the camera, or a photo's */
+void map_eye(eye_t *e, float cx, float cz, int half, float yaw, float el);   /* the map view of the cells around cx, cz */
+extern const eye_t *eye_over;              /* set (the map tool): the view instead of view_eye's */
+void camera_open(void);                    /* the camera: selfie, eyes or map (pause menu) */
+void photos_open(void);                    /* the album: a grid of its photos (pause menu) */
+void photos_open_newest(void);             /* the photo wall, on the newest */
+void photo_update(const input_t *in, int dx, int dy);
+void photo_render(uint16_t *fb);
+bool photo_grab_begin(void);               /* a frame starts: grab its view for a photo's small pictures? (it redraws all of it) */
+void photo_grab_rows(const uint16_t *fb, int y0, int y1);   /* view rows y0..y1 are drawn (top to bottom) */
+void photo_grab_end(void);                 /* the frame is out: the pictures are complete */
+rect_t photo_rect(void);
+uint32_t photo_sig(void);
+int  photos_count(void);
+int  photo_season(void);                   /* the season of the photo on screen, -1 none */
+bool photo_pose(int k, float pose[5], int *season);   /* the k-th photo's camera and season (false: none, or a map) */
+
+/* ---------- what the pets ask for, and bring (requests.c) ---------- */
+enum { T_SELFIE, T_HAT, T_SUNSET, T_NIGHT, T_FLOWERS, T_SWIM, T_HIGH, T_SNOW, T_DESERT, T_CAVE, T_WONDER,
+       T_FRIENDS, T_WILD, T_GLOOM, T_HOME, T_PILLAR, T_MAP, T_SKY, T_SEASON, NT };   /* the ideas, easy ones first */
+void requests_dawn(void);                  /* a new day: a new idea for each pet without one */
+void requests_new_pet(int p);              /* a pet just came: its first idea (a photo together) */
+void requests_photo(void);                 /* a photo was just taken: did it show what a pet asked for? */
+void requests_away(uint32_t days);         /* back after days away: what the pets found meanwhile */
+int  requests_open(void);                  /* how many are open */
+void request_text(int i, char *b, int n);  /* "BISCUIT: ME AT SUNSET" (request i of M.req) */
+const char *request_help(int i);           /* how to take it */
+bool request_spot(int i, int *x, int *y, int *z);   /* a "same view" request: where its photo was taken */
+bool photo_thumb(int slot, uint16_t *fb, int x, int y);   /* draw a world's newest photo, 86 x 70; false = none */
+void photos_leave(void);                   /* close the photo wall (the title's: its world again) */
+bool photo_has_thumb(int slot);
+int  photos_in(int slot);                  /* a saved world's photos, read from flash (none loaded) */
+void photo_note(int x, int y, int z, int old);      /* a block is about to change */
+void photos_live(void);                    /* the live world back, if a photo is showing */
+void photos_clear(void);                   /* forget the album in RAM (not on flash) */
+void photos_erase(int slot);               /* the world in this slot is gone: so are its photos */
+bool photos_write(void);                   /* before a save commits: the album's newest journal entries */
+void photos_read(void);                    /* a world was loaded: open its album */
+size_t photos_ram(void);
+bool photo_title(int k, eye_t *e, uint32_t *tod);   /* the k-th newest photo but maps (album loaded): its eye and time */
+
+/* ---------- the picture behind the title menus (title.c) ---------- */
+void title_begin(bool saved);              /* the title world is in (saved: the last one played): plan its shots */
+void title_tick(void);                     /* every frame while the title is up */
+bool title_eye(eye_t *e);                  /* the title's camera; false: not on the title */
+void title_dim(uint16_t *fb, int y0, int y1);   /* the fade through black between shots */
+size_t title_ram(void);
+
+/* ---------- getting home (guide.c) ----------
+ * Places: the start, a base for every bed slept in, marks the player saves
+ * (with a photo when the world is saved), the graves. One arrow at the top
+ * right points to the one chosen and counts the blocks; there it clears.
+ * The way back: a trail of points 16 blocks apart (loops cut out) that the
+ * arrow follows back to where it began. Saved after the graves. */
+enum { SP_BASE, SP_MARK, SP_START, SP_GRAVE, SP_TRAIL, SP_PHOTO, SP_LIGHT, SP_PLAN, SP_STAR, NSP };
+const char *guide_look(int x, int y, int z);   /* what a spot looks like: "THE LAKE", "THE HOUSE", "MY SPOT" */
+int  guide_bed(int x, int y, int z);       /* a bed slept in: its base (new if need be) is home; its number, 0 = no room */
+void guide_bed_gone(int x, int y, int z);  /* a bed broken: its base goes */
+bool guide_home(int *x, int *y, int *z);   /* the home bed, if any */
+void guide_home_lost(void);                /* the home bed was not there: its base goes */
+bool guide_to(int kind, int num, int x, int y, int z);   /* the arrow points there; false: already there */
+void guide_off(void);                      /* no arrow */
+void guide_next(void);                     /* D-pad down: the arrow to the next thing (plan, star, light, home, start), or off */
+const char *way_word(int x, int z);        /* which way it is from where the player faces: "AHEAD, LEFT" ("" = right here) */
+void guide_respawned(void);                /* a new trail starts here */
+void guide_clear(void);                    /* a new world: only the start */
+void guide_tick(void);                     /* a few times a second while playing */
+void guide_hud(uint16_t *fb);              /* the arrow (in the band below the toasts) */
+uint32_t guide_sig(void);
+#define GUIDE_Y  (VY + TOAST_H + 4)        /* the arrow's band */
+#define GUIDE_H  26
+bool guide_save(void);                     /* inside save_world's open file */
+void guide_load(bool there);               /* inside load_world's; older saves: false */
+size_t guide_size(void);
+void places_open(void);                    /* the PLACES screen (pause menu) */
+void places_update(const input_t *in, int dx, int dy);
+void places_render(uint16_t *fb);
+rect_t places_rect(void);
+uint32_t places_sig(void);
+int  places_count(int kind);               /* bases or marks kept */
+void places_name(int kind, int num, char *b, int n);   /* as listed: BASE 2, CAVE, CAVE 2 (marks by num) */
+void guide_mark_named(const char *nm8);    /* the letter entry's name for the pending mark (8, space padded) */
+bool guide_on(int *kind, int *x, int *z);  /* what the arrow points to */
+int  guide_trail(void);                    /* points on the way back */
+bool guide_way_back(void);                 /* far enough out: PLACES lists BACK THE WAY I CAME */
+size_t guide_ram(void);
+
+/* ---------- the player's plan (plan.c): "next I want to...", one at a time, with its spot ---------- */
+enum { PK_NONE, PK_BUILD, PK_DIG, PK_NIGHT, PK_FARM, PK_LIGHT, PK_PHOTO, PK_GEM, PK_HOME, PK_EXPLORE, PK_OWN, NPK };   /* the ideas, in the order offered */
+bool plan_on(void);
+void plan_text(char *b, int n);            /* "BUILD AT THE LAKE" (40) */
+void plan_where(char *b, int n);           /* "120 BLOCKS AHEAD, LEFT", or how to do it (40) */
+bool plan_spot(int *x, int *y, int *z);    /* where it is, if it has a spot */
+void plan_own_words(const char *w8);       /* the letter entry's words (8, space padded) */
+void plan_done(void);                      /* the player's word: hearts, a chime, no prize */
+void plan_clear(void);
+void plan_tab_open(void);                  /* the PLAN tab of the GOALS screen */
+bool plan_tab_update(const input_t *in, int dy);   /* true: close the screen (the arrow was set) */
+void plan_tab_draw(uint16_t *fb, rect_t r);
+uint32_t plan_sig(void);
+size_t plan_ram(void);
+
+/* ---------- the night sky (sky.c): the real date's moon, stars, a star that falls and can be found ---------- */
+void sky_init(void);
+int  moon_phase(void);                     /* 0..1023 round the month: 0 new, 512 full */
+void sky_tick(uint32_t frame);             /* every frame of play */
+void sky_reset(void);                      /* a world was put in: no streak under way */
+int  sky_falling(void);                    /* frames of a falling star left, 0 none */
+void sky_fall_now(uint32_t frame);         /* a star falls now (tests) */
+bool sky_star_where(int *x, int *y, int *z);   /* a fallen star waiting to be found */
+void sky_star_text(char *b, int n);        /* "60 BLOCKS AHEAD, LEFT" (40) */
+uint32_t sky_sig(void);                    /* what the view depends on */
+void sky_setup(const float f[3], const float r[3], const float u[3], float th, float tv, uint16_t skyc, bool map, bool under);
+size_t sky_ram(void);
+uint16_t blend565_(uint16_t c, uint16_t sc, int f);   /* c toward sc by f of 32 (render.c) */
+extern bool     sky_on;
+extern uint8_t  sky_mj0[RW], sky_mj1[RW], sky_mg0[RW], sky_mg1[RW], sky_sj[RW][3], sky_sn[RW], sky_ci[RW];   /* sky_ci: the column holds the moon or a star */
+extern uint16_t sky_moon_c, sky_star_c[2];
+static inline uint16_t sky_px(int i, int j, uint16_t col)   /* a ray that met the sky at (i, j): compares only, no call in the hot loop */
+{
+    if (!sky_ci[i]) return col;                            /* most columns: one byte */
+    if (j >= sky_mj0[i] && j <= sky_mj1[i]) {              /* the disc: lit outside its band, or inside it when the band is the lit part */
+        int g0 = sky_mg0[i];
+        bool in_band = j >= (g0 & 127) && j <= sky_mg1[i];
+        if (in_band == (g0 >> 7)) return sky_moon_c;
+    }
+    const uint8_t *sj = sky_sj[i];                         /* unused rows are 255: no loop */
+    if ((sj[0] & 127) == j) return sky_star_c[sj[0] >> 7];
+    if ((sj[1] & 127) == j) return sky_star_c[sj[1] >> 7];
+    if ((sj[2] & 127) == j) return sky_star_c[sj[2] >> 7];
+    return col;
+}
+
+/* ---------- travel by light (travel.c): between the lights the player lit and their beacons ---------- */
+#define TRAVEL_FRAMES 60                   /* the fade: 1 s to black, 1 s back (as sleeping) */
+void travel_open(int x, int y, int z);     /* use on a lit light or a beacon: the list, or why none yet */
+int  travel_hubs(void);                    /* hubs listed */
+void travel_hub_text(int k, char *name, char *where, int n);   /* "GIANT TREE", "420 AHEAD, LEFT" */
+void travel_go(int k);                     /* the one chosen: the fade begins */
+void travel_tick(void);                    /* a frame of the fade; lands the player at its black */
+int  travel_fade(void);                    /* frames of the fade left, 0 none */
+size_t travel_ram(void);
+
+/* ---------- the play diary (diary.c) ----------
+ * One record per visit to a world: when, how long, the seconds spent on each
+ * kind of play, what got done, how it ended and (asked on the goodbye card) why.
+ * The newest DIARY_N stay on flash, in the blob slot 0's edits would use (the
+ * profile has none). Read with ./report; what the game learns from it is for later. */
+enum { DA_MOVE, DA_DIG, DA_BUILD, DA_FIGHT, DA_PHOTO, DA_MENU, DA_STILL, DA_IDLE, NDA };   /* a second of play */
+enum { DE_OPEN, DE_QUIT, DE_REST, DE_TITLE, DE_CLOSED };   /* how it ended (OPEN on flash: the power went) */
+enum { DW_NONE, DW_LATE, DW_DONE, DW_BORED, DW_HARD, NDW };   /* why, by the player: none, late, did what I wanted, nothing new, too hard */
+enum { DV_NONE, DV_MINED, DV_PLACED, DV_KILL, DV_PHOTO, DV_FIND, DV_GOAL, DV_TAMED, DV_ASKED, DV_LIT, DV_HURT, DV_DIED, NDV };
+typedef struct {
+    uint32_t seq;                          /* 1, 2, ...: the newest is the highest; 0 = empty */
+    uint32_t start;                        /* svc_minutes() when it began (0: no clock) */
+    uint16_t secs;                         /* seconds in the world */
+    uint16_t act[NDA];                     /* seconds of each kind */
+    uint16_t night, under;                 /* seconds after dark, underground (of secs) */
+    uint16_t mined, placed, lit_all;       /* lit_all: the world's lights lit by the end */
+    uint16_t wday;                         /* the world's day when it began */
+    uint16_t last_ago;                     /* seconds from the last thing that happened (last) to the end */
+    uint8_t  finds, goals, kills, photos, lit, asked, tamed, hurts, deaths;
+    uint8_t  slot, mode, season, end, why, last, gifts, album, pets;
+    uint8_t  idle_end;                     /* seconds untouched at the end (255: more) */
+    uint8_t  ver;
+    uint8_t  lead;                         /* the driver the goodbye card led with last time (alloc.c), 0 none */
+    uint8_t  plans, plans_done;            /* plans made and finished this visit */
+    uint8_t  flags;                        /* DF_*: what the counters cannot say */
+} diary_t;
+enum { DF_WENT_LIGHT = 1, DF_HARVEST = 2, DF_ORES = 4, DF_STAR = 8, DF_PLANTED = 16 };
+_Static_assert(sizeof(diary_t) == 64, "a diary record");
+#define DIARY_N    256                     /* records kept (16 KB of flash) */
+#define DIARY_BLOB (4 * SVC_SLOTS)         /* slot 0's first edit log (save.c's ELB(0, 0)) */
+void   diary_init(void);                   /* at start: find the newest record */
+void   diary_begin(void);                  /* a world was opened: a new visit */
+void   diary_input(const input_t *in);     /* every frame: was anything touched */
+void   diary_tick(void);                   /* once a second in a world */
+void   diary_end(int how);                 /* the visit is over (DE_*): written */
+void   diary_why(int why);                 /* the goodbye card's answer (DW_*), after diary_end */
+void   diary_resume(void);                 /* the parents gave more time: the visit goes on */
+int    diary_count(void);                  /* records on flash */
+bool   diary_get(int back, diary_t *r);    /* 0: the newest (the open one too), 1: the one before... */
+bool   diary_last(diary_t *r);             /* the newest visit that is over (not the one open now) */
+void   diary_lead(int lead);               /* the card led with this (1 + the arm): kept with the visit just over */
+size_t diary_ram(void);
+
+/* ---------- the allocator (alloc.c): which driver a visit leads with ---------- */
+void  alloc_init(void);                    /* after settings_load */
+void  alloc_reset(void);                   /* the priors */
+int   alloc_pick(unsigned avail);          /* the arm to lead with among those available (a bit each), -1 none */
+void  alloc_reward(int k, int r);          /* the arm led with paid (1) or not (0): every arm fades, that one learns */
+float alloc_mean(int k);
+void  alloc_tune(float c, int gamma256);   /* the backtest's grid; the game's own values are alloc.c's */
+unsigned alloc_engaged(const diary_t *r);  /* what a visit took up, a bit per arm */
+void  alloc_choose(int crops, int saplings);   /* the card opens: pick the lead among the arms with something to offer */
+bool  alloc_lead(int *arm);                /* the lead, if any */
+void  alloc_card_line(char *b, int n);     /* the card's gold line for it (40), "" none */
+bool  alloc_welcome(void);                 /* the welcome's line for it; false: nothing to add */
+void  alloc_settle(const diary_t *r);      /* a visit is over: settle the lead of the visit before */
+void  alloc_why(int why);                  /* the card's answer: NOTHING NEW / TOO HARD takes the reward back */
+int   alloc_ask_dose(void);                /* pets that may get a new idea this morning */
+const char *alloc_arm_name(int k);
+size_t alloc_ram(void);
+
+#endif /* LK_H */

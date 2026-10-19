@@ -22,8 +22,8 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/mc/mc.h"
-#include "../games/mc/kit.h"
+#include "../games/lightkeep/lightkeep.h"
+#include "../games/lightkeep/kit.h"
 
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H], prevf[SCREEN_W * SCREEN_H];
 static int frames, mismatches, checks, fails, spied;
@@ -213,7 +213,7 @@ int main(int argc, char **argv)
         /* every frame of a day: when do the readers of the light disagree about night? */
         int n3 = 0, n45 = 0, ndark = 0;
         uint32_t keep = M.tod;
-        for (uint32_t t = 0; t < MC_DAY_LEN; t++) {
+        for (uint32_t t = 0; t < LK_DAY_LEN; t++) {
             M.tod = t; update_sky();
             n3 += mood.night != (sky_S <= 3);                   /* every reader takes mood.night; the moon is up at light 3 */
             n45 += sky_S == 4 || sky_S == 5;                    /* birds: day; the sun that burns glooms and brings boars: not yet */
@@ -231,7 +231,7 @@ int main(int argc, char **argv)
     int bx = (int)M.sx, bz = (int)M.sz, by = 50;
     {
         /* tension at night, in the open: does the picture follow it? (the music does above 6,000) */
-        M.tod = (uint32_t)(night_start() + MC_DAY_LEN / 12);
+        M.tod = (uint32_t)(night_start() + LK_DAY_LEN / 12);
         stand((float)bx + 0.5f, (float)by + 4, (float)bz + 0.5f);
         P.flying = true; P.pitch = 0; P.yaw = 0;
         idle(4);
@@ -256,7 +256,7 @@ int main(int argc, char **argv)
         idle(20);                                                           /* the mood eases in over half a second */
         int t0; uint16_t c;
         render_fog_info(&t0, &c);
-        int far = lum(lcd[(VY + MC_VIEW_H / 2 - 6) * SCREEN_W + SCREEN_W / 2]);
+        int far = lum(lcd[(VY + LK_VIEW_H / 2 - 6) * SCREEN_W + SCREEN_W / 2]);
         shot("01-tunnel-noon");
         printf("a dark tunnel at noon: fog colour luminance %d, the far end %d\n", lum(c), far);
         CHECK(lum(c) <= 40, "in a cave the fog is the dark, not the day's sky (luminance %d)", lum(c));
@@ -402,7 +402,7 @@ int main(int argc, char **argv)
         }
         /* a gloom at midnight under the open sky, 5 blocks ahead: how much of it can be seen? */
         fill(bx - 4, by, bz - 4, bx + 4, by + 6, bz + 4, AIR);
-        M.tod = (uint32_t)(night_start() + (MC_DAY_LEN - night_start()) / 2);
+        M.tod = (uint32_t)(night_start() + (LK_DAY_LEN - night_start()) / 2);
         stand((float)bx + 0.5f, (float)by, (float)bz + 0.5f);
         P.pitch = 0; P.yaw = PI_F / 2;
         mobs_clear();
@@ -427,7 +427,7 @@ int main(int argc, char **argv)
         CHECK(seen >= 40, "a gloom at night reads as a body, not two eyes (%d pixels seen)", seen);
         mobs_clear();
         /* the four by day, side by side three blocks ahead (a picture to look at, not a check) */
-        M.tod = MC_DAY_LEN / 2 + MC_DAY_LEN / 8;
+        M.tod = LK_DAY_LEN / 2 + LK_DAY_LEN / 8;
         static const int line[4] = {MOB_GLOOM, MOB_BOAR, MOB_BUNNY, MOB_OWL};
         P.pitch = -0.15f; idle(1);
         for (int k = 0; k < 4; k++) {
@@ -469,7 +469,7 @@ int main(int argc, char **argv)
         idle(6);
         shot("30-pool-noon");
         int vals[256] = {0}, nv = 0;
-        for (int y = VY + MC_VIEW_H / 2 - 12; y < VY + MC_VIEW_H / 2 + 12; y++)
+        for (int y = VY + LK_VIEW_H / 2 - 12; y < VY + LK_VIEW_H / 2 + 12; y++)
             for (int x = SCREEN_W / 2 - 16; x < SCREEN_W / 2 + 16; x++) { int l = lum(lcd[y * SCREEN_W + x]); if (!vals[l]++) nv++; }
         printf("the pool's surface: %d values in the middle 32 x 24 pixels\n", nv);
         CHECK(nv >= 3, "the water has a surface, not one flat colour (%d values)", nv);

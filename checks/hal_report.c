@@ -1,5 +1,5 @@
 /*
- * hal_report.c - what the play diary says (games/mc/diary.c): how often the player
+ * hal_report.c - what the play diary says (games/lightkeep/diary.c): how often the player
  * comes back, how long a visit is, how it ends and why, where the time goes, and
  * how all of it moves week by week (a driver that decays shows here first).
  *
@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
-#include "../games/mc/mc.h"
+#include "../games/lightkeep/lightkeep.h"
 
 static diary_t V[DIARY_N];
 static int nv;

@@ -19,12 +19,12 @@
 #include <time.h>
 #include <zlib.h>
 #include "hal.h"
-#include "../games/mc/mc.h"
+#include "../games/lightkeep/lightkeep.h"
 
 #define MAX_N  160                         /* blocks across: the window is WIN, and depths stay under TCAP */
 #define MARGIN 8                           /* pixels around the piece */
 
-#if MC_SCALE != 1 || MC_VIEW_W != SCREEN_W || MC_VIEW_H != SCREEN_H || WIN < MAX_N + 16
+#if LK_SCALE != 1 || LK_VIEW_W != SCREEN_W || LK_VIEW_H != SCREEN_H || WIN < MAX_N + 16
 #error "build isomap with the Makefile: one ray per pixel, the whole screen, a big window"
 #endif
 
@@ -212,8 +212,8 @@ int main(int argc, char **argv)
         e.me = true; e.mx = P.x; e.my = P.y; e.mz = P.z; e.hat = S.hat; e.myaw = P.yaw;
         pets_place_near_player();
     }
-    if (when && strcmp(when, "saved")) { M.tod = !strcmp(when, "day") ? MC_DAY_LEN / 4 : MC_DAY_LEN * 7 / 10; update_sky(); }
-    else if (!when && !photo) { M.tod = MC_DAY_LEN / 4; update_sky(); }
+    if (when && strcmp(when, "saved")) { M.tod = !strcmp(when, "day") ? LK_DAY_LEN / 4 : LK_DAY_LEN * 7 / 10; update_sky(); }
+    else if (!when && !photo) { M.tod = LK_DAY_LEN / 4; update_sky(); }
 
     /* The piece's corners on the picture's plane (b right, a up, from its middle): the picture's size. */
     float cy = fcos(e.yaw), sy = fsin(e.yaw), se = fsin(-e.pitch), ce = fcos(-e.pitch);

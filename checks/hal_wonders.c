@@ -18,7 +18,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/mc/mc.h"
+#include "../games/lightkeep/lightkeep.h"
 
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
 static int frames, mismatches, checks, fails;
@@ -144,7 +144,7 @@ int main(int argc, char **argv)
     chosen_seed = seed;
     start_world(1, MODE_SURVIVAL);
     S.nights = NIGHTS_NONE;
-    M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN / 4;
     toast_clear();
     idle(10);
 
@@ -154,7 +154,7 @@ int main(int argc, char **argv)
     CHECK(!M.awake && wonders_pillars(&pl) == 0 && !guide_on(&k, &gx, &gz), "day 1: the lights sleep (awake %d)", M.awake);
 
     /* ---------- the first morning: they wake, a pillar rises, the arrow points ---------- */
-    M.tod = MC_DAY_LEN - 3;
+    M.tod = LK_DAY_LEN - 3;
     idle(4);
     CHECK(M.day == 2 && M.awake, "morning of day 2: the lights are awake (day %u)", M.day);
     wonder_t nx;
@@ -165,7 +165,7 @@ int main(int argc, char **argv)
     CHECK(wonders_rise() == 0, "risen after a second and a half");
 
     /* ---------- the pillar in the sky: at its bearing, over the sky colour ---------- */
-    M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN / 4;
     stand(M.sx, (float)(colh_at(ffloor(M.sx), ffloor(M.sz))), M.sz);
     for (int i = 0; i < 30; i++) {                          /* up in the open air: nothing in front of the sky */
         P.y = 52; P.vy = 0; P.flying = true;
@@ -176,7 +176,7 @@ int main(int argc, char **argv)
     toast_clear();
     idle(3);
     shot("01-pillar");
-    int cxp = VX + MC_VIEW_W / 2, beam = 0, beside = 0;     /* rows under the toasts, over the crosshair */
+    int cxp = VX + LK_VIEW_W / 2, beam = 0, beside = 0;     /* rows under the toasts, over the crosshair */
     for (int y = VY + 50; y < VY + 110; y += 4) beam += lcd[y * SCREEN_W + cxp] != render_sky_at(y) && lcd[y * SCREEN_W + cxp + 1] != render_sky_at(y);
     for (int y = VY + 50; y < VY + 110; y += 4) beside += lcd[y * SCREEN_W + cxp + 60] != render_sky_at(y);
     CHECK(beam >= 14 && beside <= 2, "a pillar straight ahead in the sky (%d of 15 rows), not beside it (%d)", beam, beside);
@@ -294,7 +294,7 @@ int main(int argc, char **argv)
     /* a sun stone: a Gloom near it burns */
     stand(M.sx, M.sy, M.sz);
     S.nights = NIGHTS_NORMAL;
-    M.tod = MC_DAY_LEN * 3 / 4;
+    M.tod = LK_DAY_LEN * 3 / 4;
     int fx0 = ffloor(P.x) + 2, fz0 = ffloor(P.z);
     set_block(fx0, colh_at(fx0, fz0), fz0, SUNSTONE);
     mobs[MAX_MOBS - 1] = (mob_t){0};
@@ -304,7 +304,7 @@ int main(int argc, char **argv)
     CHECK(mobs[MAX_MOBS - 1].type != MOB_GLOOM || mobs[MAX_MOBS - 1].hp < 20, "a Gloom near a sun stone burns (hp %d)", mobs[MAX_MOBS - 1].hp);
     CHECK(sun_near(P.x, P.z, 12), "and Glooms are not made within 12 blocks of it");
     S.nights = NIGHTS_NONE;
-    M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN / 4;
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM) mobs[i].type = 0;
 
     /* ---------- the LIGHTS tab: A guides to the next; the star chart picks another ---------- */
@@ -343,7 +343,7 @@ int main(int argc, char **argv)
     tap(BTN_A); idle(3);
     CHECK(M.req_done == 1 && !M.req[owl].on, "the owl loves the photo together (done %u)", M.req_done);
     close_all();
-    M.tod = MC_DAY_LEN - 2;
+    M.tod = LK_DAY_LEN - 2;
     idle(4);
     CHECK(M.req[owl].on && M.req[owl].tpl != T_SELFIE, "the next morning: a new idea (%d)", M.req[owl].tpl);
     tap(BTN_START); tap(BTN_DOWN); tap(BTN_A); tap(BTN_R);   /* GOALS (it remembers LIGHTS): R, the PETS tab */

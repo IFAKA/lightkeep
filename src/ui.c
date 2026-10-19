@@ -1,0 +1,610 @@
+/*
+ * ui.c - 2D drawing on top of the view: a 3x5 pixel font, item icons, slots,
+ * the HUD (crosshair, hearts, food, air, hotbar) and toasts. Everything is
+ * clipped to a rectangle so that redrawing one band of the screen gives
+ * exactly the pixels a full redraw would.
+ */
+#include <stdarg.h>
+#include "lightkeep.h"
+
+static rect_t clips[NCORES] = {{0, 0, SCREEN_W, SCREEN_H}
+#if NCORES > 1
+                               , {0, 0, SCREEN_W, SCREEN_H}
+#endif
+};
+#if NCORES > 2
+#error "ui.c: clips[] has two initialisers"
+#endif
+#define clip clips[CORE]
+
+void ui_set_clip(rect_t r) { clip = r; }
+rect_t ui_get_clip(void) { return clip; }
+
+/* Could anything at x, y, w x h show? (Drawing a strip: most of the screen is outside it.) */
+bool ui_visible(int x, int y, int w, int h)
+{
+    const rect_t c = clip;
+    return x < c.x + c.w && x + w > c.x && y < c.y + c.h && y + h > c.y;
+}
+
+void ui_fill(uint16_t *fb, int x, int y, int w, int h, uint16_t c)
+{
+    const rect_t cl = clip;
+    int x0 = x > cl.x ? x : cl.x, y0 = y > cl.y ? y : cl.y;
+    int x1 = x + w < cl.x + cl.w ? x + w : cl.x + cl.w;
+    int y1 = y + h < cl.y + cl.h ? y + h : cl.y + cl.h;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > SCREEN_W) x1 = SCREEN_W;
+    if (y1 > SCREEN_H) y1 = SCREEN_H;
+    for (int j = y0; j < y1; j++)
+        for (int i = x0; i < x1; i++) fb[j * SCREEN_W + i] = c;
+    if (x1 > x0 && y1 > y0) g_gfx.px += (uint32_t)((x1 - x0) * (y1 - y0));
+}
+
+/* ---------- font: 3x5 glyphs, proportional ---------- */
+
+/* One string per glyph from ' ' to '_': five rows, '#' = ink. The glyph is
+ * as wide as its rows; the advance is that plus one column. Drawn for this
+ * game. Most glyphs are 3 wide; M V W (5) and N O Q (4) are wider so that
+ * no two letters or digits differ by a pixel or two (O / 0, S / 5, B / 8,
+ * Z / 2, N / H, M / W, U / V). At scale 2 a letter is 10 px tall: about 1.5 mm on the 2.4"
+ * screen, Microsoft's recommended handheld text size (12 px at 720p on a
+ * handheld, read from 12 inches) converted to this screen. */
+static const char *const glyphs[] = {
+    "...|...|...|...|...",                                                           /* space */
+    "#|#|#|.|#", "#.#|#.#|...|...|...", "#.#|###|#.#|###|#.#", ".##|##.|.#.|.##|##.",
+    "#.#|..#|.#.|#..|#.#", ".#.|#.#|.##|#.#|.##", "#|#|.|.|.", ".#|#.|#.|#.|.#", "#.|.#|.#|.#|#.",
+    "...|#.#|.#.|#.#|...", "...|.#.|###|.#.|...", "..|..|..|.#|#.", "...|...|###|...|...",
+    ".|.|.|.|#", "..#|..#|.#.|#..|#..",
+    ".#.|#.#|#.#|#.#|.#.", ".#.|##.|.#.|.#.|###", ".#.|#.#|..#|.#.|###", "##.|..#|.#.|..#|##.",
+    "#.#|#.#|###|..#|..#", "###|#..|##.|..#|##.", ".##|#..|##.|#.#|.#.", "###|..#|.#.|.#.|.#.",
+    ".#.|#.#|.#.|#.#|.#.", ".#.|#.#|.##|..#|##.",
+    ".|#|.|#|.", "..|.#|..|.#|#.", "..#|.#.|#..|.#.|..#", "...|###|...|###|...", "#..|.#.|..#|.#.|#..",
+    "##.|..#|.#.|...|.#.", ".#.|#.#|###|#..|.##",
+    ".#.|#.#|###|#.#|#.#", "##.|#.#|##.|#.#|##.", ".##|#..|#..|#..|.##", "##.|#.#|#.#|#.#|##.",
+    "###|#..|##.|#..|###", "###|#..|##.|#..|#..", ".##|#..|#.#|#.#|.##", "#.#|#.#|###|#.#|#.#",
+    "###|.#.|.#.|.#.|###", "..#|..#|..#|#.#|.#.", "#.#|#.#|##.|#.#|#.#", "#..|#..|#..|#..|###",
+    "#...#|##.##|#.#.#|#...#|#...#", "#..#|##.#|#.##|#..#|#..#", ".##.|#..#|#..#|#..#|.##.",
+    "##.|#.#|##.|#..|#..", ".##.|#..#|#..#|#.#.|.#.#", "##.|#.#|##.|#.#|#.#", ".##|#..|.#.|..#|##.",
+    "###|.#.|.#.|.#.|.#.", "#.#|#.#|#.#|#.#|###", "#...#|#...#|.#.#.|.#.#.|..#..", "#...#|#...#|#.#.#|##.##|#...#",
+    "#.#|#.#|.#.|#.#|#.#", "#.#|#.#|.#.|.#.|.#.", "###|..#|.#.|#..|###",
+    "##|#.|#.|#.|##", "#..|#..|.#.|..#|..#", "##|.#|.#|.#|##", ".#.|#.#|...|...|...", "...|...|...|...|###",
+};
+#define NGLYPH ((int)(sizeof glyphs / sizeof glyphs[0]))
+static uint8_t font[NGLYPH][6];            /* 5 rows of bits (bit 0 = left), then the width */
+
+void ui_init(void)
+{
+    for (int g = 0; g < NGLYPH; g++) {
+        int row = 0, col = 0, w = 0;
+        memset(font[g], 0, 6);
+        for (const char *p = glyphs[g]; *p; p++) {
+            if (*p == '|') { row++; col = 0; continue; }
+            if (*p == '#') font[g][row] |= (uint8_t)(1u << col);
+            if (++col > w) w = col;
+        }
+        font[g][5] = (uint8_t)w;
+    }
+}
+
+static int glyph_of(int ch)
+{
+    if (ch >= 'a' && ch <= 'z') ch -= 32;
+    ch -= ' ';
+    return ch < 0 || ch >= NGLYPH ? -1 : ch;
+}
+
+int ui_text_w(const char *s, int sc)
+{
+    int w = 0;
+    for (; *s; s++) { int g = glyph_of(*s); if (g >= 0) w += (font[g][5] + 1) * sc; }
+    return w ? w - sc : 0;
+}
+
+/* snprintf for %s %d %u, with an optional 0-padded width (%02u). The bare-metal
+ * build has no libc. */
+int ui_fmt(char *b, int n, const char *f, ...)
+{
+    va_list ap;
+    va_start(ap, f);
+    int k = 0;
+    for (; *f && k < n - 1; f++) {
+        if (*f != '%') { b[k++] = *f; continue; }
+        f++;
+        int w = 0;
+        if (*f == '0') f++;
+        while (*f >= '0' && *f <= '9') w = w * 10 + *f++ - '0';
+        if (*f == 's') {
+            const char *a = va_arg(ap, const char *);
+            while (*a && k < n - 1) b[k++] = *a++;
+            continue;
+        }
+        long v = *f == 'd' ? (long)va_arg(ap, int) : (long)va_arg(ap, unsigned);
+        char t[12];
+        int m = 0;
+        bool neg = v < 0;
+        unsigned long u = neg ? (unsigned long)-v : (unsigned long)v;
+        do { t[m++] = (char)('0' + u % 10); u /= 10; } while (u);
+        while (m < w) t[m++] = '0';
+        if (neg && k < n - 1) b[k++] = '-';
+        while (m && k < n - 1) b[k++] = t[--m];
+    }
+    b[k] = 0;
+    va_end(ap);
+    return k;
+}
+
+/* Layouts reserve a 7-row line (the old 5x7 font); centre the 5 rows in it. */
+static void text_raw(uint16_t *fb, int x, int y, const char *s, uint16_t c, int sc)
+{
+    y += sc;
+    if (y >= clip.y + clip.h || y + 5 * sc <= clip.y) return;
+    for (; *s; s++) {
+        int g = glyph_of(*s);
+        if (g < 0) continue;
+        for (int r = 0; r < 5; r++)
+            for (int k = 0, m = font[g][r]; m; k++, m >>= 1)
+                if (m & 1) ui_fill(fb, x + k * sc, y + r * sc, sc, sc, c);
+        x += (font[g][5] + 1) * sc;
+    }
+}
+
+/* Block letters (the title's logo): each ink pixel of the font a small cube, extruded down and to the
+ * right by sc * 3 / 4 in the side's tone, its face in the face's, a lit edge along the top and the left. */
+void ui_text_3d(uint16_t *fb, int x, int y, const char *s, int sc, uint16_t top, uint16_t face, uint16_t side)
+{
+    int d = sc * 3 / 4;
+    y += sc;
+    if (y >= clip.y + clip.h || y + 5 * sc + d <= clip.y) return;
+    for (int pass = 0; pass < 2; pass++) {
+        int xx = x;
+        for (const char *p = s; *p; p++) {
+            int g = glyph_of(*p);
+            if (g < 0) continue;
+            for (int r = 0; r < 5; r++)
+                for (int k = 0, m = font[g][r]; m; k++, m >>= 1) {
+                    if (!(m & 1)) continue;
+                    int px = xx + k * sc, py = y + r * sc;
+                    if (pass == 0) { for (int e = 1; e <= d; e++) ui_fill(fb, px + e, py + e, sc, sc, side); continue; }
+                    ui_fill(fb, px, py, sc, sc, face);
+                    ui_fill(fb, px, py, sc, 1, top);
+                    ui_fill(fb, px, py, 1, sc, top);
+                }
+            xx += (font[g][5] + 1) * sc;
+        }
+    }
+}
+
+/* Text with a dark shadow so it reads on any background. */
+void ui_text(uint16_t *fb, int x, int y, const char *s, uint16_t c, int sc)
+{
+    text_raw(fb, x + 1, y + 1, s, RGB565(20, 20, 24), sc);
+    text_raw(fb, x, y, s, c, sc);
+}
+
+/* A scroll or "change" mark: a 5x3 chevron drawn at scale 2 (10x6 px), with
+ * the text shadow. Letters make lopsided arrows (a small ^, a tall V). */
+void ui_arrow(uint16_t *fb, int x, int y, bool up, uint16_t c)
+{
+    static const uint8_t rows[3] = {0x04, 0x0a, 0x11};        /* ..#..  .#.#.  #...# */
+    for (int pass = 0; pass < 2; pass++) {
+        int o = pass ? 0 : 1;
+        for (int r = 0; r < 3; r++)
+            for (int k = 0; k < 5; k++)
+                if (rows[up ? r : 2 - r] >> k & 1)
+                    ui_fill(fb, x + o + k * 2, y + o + r * 2, 2, 2, pass ? c : RGB565(20, 20, 24));
+    }
+}
+
+/* ---------- item icons ---------- */
+
+enum { A_PICK, A_AXE, A_SHOVEL, A_SWORD, A_HOE, A_STICK, A_LUMP, A_INGOT, A_GEM, A_MEAT, A_APPLE,
+       A_SEEDS, A_WHEAT, A_BREAD, A_TORCH, A_SAPLING, A_FLOWER, A_BUCKET, A_DOOR, NART };
+static const char *const art[NART][8] = {
+    {".mmmmmm.", "m..hh..m", "...hh...", "...hh...", "...hh...", "...hh...", "...hh...", "........"},
+    {".mmm....", "mmmmhh..", "mmm.hh..", ".m..hh..", "....hh..", "....hh..", "....hh..", "........"},
+    {"...mm...", "..mmmm..", "..mmmm..", "...mm...", "...hh...", "...hh...", "...hh...", "........"},
+    {"...mm...", "...mm...", "...mm...", "...mm...", "...mm...", ".hhhhhh.", "...hh...", "...hh..."},
+    {".mmmhh..", "....hh..", "....hh..", "....hh..", "....hh..", "....hh..", "....hh..", "........"},
+    {"......h.", ".....h..", "....h...", "...h....", "..h.....", ".h......", "........", "........"},
+    {"........", "..mmm...", ".mmmmm..", ".mmmmmm.", "..mmmmm.", "...mmm..", "........", "........"},
+    {"........", "........", "...mmmmm", "..mmmmm.", ".mmmmm..", "mmmmm...", "........", "........"},
+    {"...mm...", "..mmmm..", ".mmwmmm.", "mmmmmmmm", ".mmmmmm.", "..mmmm..", "...mm...", "........"},
+    {"........", "..mmmm..", ".mmmmmm.", ".mmmmmm.", "..mmmmw.", "......ww", "........", "........"},
+    {"....h...", "...h....", ".mmmmmm.", "mmwmmmmm", "mmmmmmmm", "mmmmmmmm", ".mmmmmm.", "..mm.mm."},
+    {"........", ".m...m..", "...m...m", ".m..m...", "...m..m.", ".m...m..", "........", "........"},
+    {".m.m.m..", ".m.m.m..", "mmmmmm..", ".hmhmh..", "..hhh...", "..hhh...", "..hhh...", "........"},
+    {"........", "........", "..mmmm..", ".mmmmmmm", "mmmmmmmm", "mmmmmmm.", "........", "........"},
+    {"...mm...", "...mm...", "...hh...", "...hh...", "...hh...", "...hh...", "...hh...", "........"},
+    {"..mmm...", ".mmmmm..", ".mmmmm..", "..mhm...", "...h....", "...h....", "...h....", "........"},
+    {"..m.m...", ".mmwmm..", "..mmm...", "...h....", "...h.hh.", "...hh...", "...h....", "...h...."},
+    {"........", ".h....h.", "h......h", "mmmmmmmm", ".mmmmmm.", ".mmmmmm.", "..mmmm..", "........"},
+    {".hhhhhh.", ".hwwwwh.", ".hwwwwh.", ".hmmmmh.", ".hmhhmh.", ".hmmmmh.", ".hmhhmh.", ".hhhhhh."},
+};
+
+static void item_look(int id, int *a, uint16_t *m, uint16_t *h)
+{
+    static const uint16_t tier_c[4] = {0, RGB565(165, 125, 70), RGB565(140, 140, 140), RGB565(225, 225, 232)};
+    *h = RGB565(115, 80, 40);
+    const item_t *it = &items[id];
+    if (it->kind >= K_PICK) {
+        *a = it->kind == K_PICK ? A_PICK : it->kind == K_AXE ? A_AXE : it->kind == K_SHOVEL ? A_SHOVEL :
+             it->kind == K_SWORD ? A_SWORD : A_HOE;
+        *m = tier_c[it->tier];
+        return;
+    }
+    switch (id) {
+    case I_STICK:       *a = A_STICK; *m = *h; break;
+    case I_COAL:        *a = A_LUMP;  *m = RGB565(45, 45, 50); break;
+    case I_IRON:        *a = A_INGOT; *m = RGB565(220, 220, 228); break;
+    case I_GEM:         *a = A_GEM;   *m = RGB565(90, 230, 220); break;
+    case I_RAW_MEAT:    *a = A_MEAT;  *m = RGB565(220, 95, 95); break;
+    case I_COOKED_MEAT: *a = A_MEAT;  *m = RGB565(150, 85, 45); break;
+    case I_APPLE:       *a = A_APPLE; *m = RGB565(210, 40, 40); break;
+    case I_SEEDS:       *a = A_SEEDS; *m = RGB565(120, 175, 60); break;
+    case I_WHEAT:       *a = A_WHEAT; *m = RGB565(225, 195, 90); *h = RGB565(170, 140, 60); break;
+    case I_BREAD:       *a = A_BREAD; *m = RGB565(195, 145, 75); break;
+    case I_BUCKET:      *a = A_BUCKET; *m = RGB565(200, 200, 208); *h = RGB565(140, 140, 150); break;
+    case I_WATER_BUCKET: *a = A_BUCKET; *m = RGB565(60, 110, 225); *h = RGB565(140, 140, 150); break;
+    case TORCH:         *a = A_TORCH; *m = RGB565(255, 200, 70); break;
+    case DOOR:          *a = A_DOOR; *m = RGB565(175, 130, 75); *h = RGB565(105, 70, 35); break;
+    case SAPLING:       *a = A_SAPLING; *m = RGB565(60, 150, 50); break;
+    case FLOWER_R:      *a = A_FLOWER; *m = RGB565(220, 45, 50); *h = RGB565(70, 150, 50); break;
+    case FLOWER_Y:      *a = A_FLOWER; *m = RGB565(245, 215, 50); *h = RGB565(70, 150, 50); break;
+    case FLOWER_B:      *a = A_FLOWER; *m = RGB565(70, 110, 235); *h = RGB565(70, 150, 50); break;
+    case FLOWER_W:      *a = A_FLOWER; *m = RGB565(235, 235, 235); *h = RGB565(70, 150, 50); break;
+    default:            *a = -1; *m = 0; break;
+    }
+}
+
+#define SHADOW RGB565(55, 55, 66)
+
+/* look: 0 as it is, 1 its dark outline, 2 at half brightness; sc pixels per texel (2: the 16 x 16 icon) */
+static void item_px(uint16_t *fb, int x, int y, int id, int look, int sc)
+{
+#define LOOK(c) (look == 1 ? SHADOW : look == 2 ? (uint16_t)(((c) >> 1) & 0x7BEF) : (c))
+    int a;
+    uint16_t m, h;
+    if (!id || !ui_visible(x, y, 8 * sc, 8 * sc)) return;
+    item_look(id, &a, &m, &h);
+    if (a < 0) {                                           /* a block: its side or top face */
+        int f = (id == GRASS || id == LOG || id == FURNACE || id == CHEST || id == TABLE) ? 0 : 1;
+        for (int v = 0; v < 8; v++)
+            for (int u = 0; u < 8; u++) ui_fill(fb, x + u * sc, y + v * sc, sc, sc, LOOK(TEX(id)[f][7 - v][u]));
+        return;
+    }
+    for (int v = 0; v < 8; v++)
+        for (int u = 0; u < 8; u++) {
+            char c = art[a][v][u];
+            if (c == '.') continue;
+            ui_fill(fb, x + u * sc, y + v * sc, sc, sc, LOOK(c == 'm' ? m : c == 'h' ? h : RGB565(245, 245, 240)));
+        }
+}
+
+#undef LOOK
+void ui_item(uint16_t *fb, int x, int y, int id) { item_px(fb, x, y, id, 0, 2); }
+void ui_item_shadow(uint16_t *fb, int x, int y, int id) { item_px(fb, x, y, id, 1, 2); }
+void ui_item_dim(uint16_t *fb, int x, int y, int id) { item_px(fb, x, y, id, 2, 2); }
+
+/* ---------- the hand ----------
+ * The held item (or the empty hand) at the view's bottom right, 6 px a texel (three times the icon):
+ * it sways and bobs with the step, follows the eye's dips with a little lag, and swings on use (down
+ * and in over swing_t's 10 frames). What every first-person game has, so the body is felt and not a
+ * hovering eye. SETTINGS > VIEW MOTION: CALM holds it still but for the swing. */
+#define HAND_S  6
+#define HAND_W  (8 * HAND_S)
+#define HAND_X  (VX + LK_VIEW_W - HAND_W + 2)
+#define HAND_Y  (VY + LK_VIEW_H - HAND_W + 4)
+static const char *const hand_art[8] = {                 /* the fist top left, the sleeve running to the corner; S, C: their shade */
+    "........", "........", "..ss....", ".ssSs...", ".sSSScc.", "..ccCCc.", "...cCCCC", "....CCCC",
+};
+
+static void hand_offset(int *dx, int *dy)
+{
+    float sw = P.swing_t ? fsin((float)(10 - P.swing_t) * (PI_F / 10))      /* one swing: a hit, a block placed */
+             : crack_stage ? 0.5f + 0.5f * fsin((float)(M.frames & 15) * (PI_F / 8)) : 0;   /* digging: swing after swing */
+    *dx = (int)(-10.0f * sw);
+    *dy = (int)(14.0f * sw);
+    if (S.motion) return;
+    float s = fsin(P.bob);
+    *dx += (int)(2.5f * s);
+    *dy += (int)(3.0f * (s < 0 ? -s : s)) - (int)(P.bob_y * 40.0f);
+}
+
+uint32_t hand_sig(void)
+{
+    int dx, dy;
+    hand_offset(&dx, &dy);
+    return ((uint32_t)(dx + 64) * 128 + (uint32_t)(dy + 64)) * 256 + (uint32_t)(P.inv[P.sel].n ? P.inv[P.sel].id : 0) + 1;
+}
+
+static void hand_draw(uint16_t *fb)
+{
+    int dx, dy;
+    hand_offset(&dx, &dy);
+    int x = HAND_X + dx, y = HAND_Y + dy, id = P.inv[P.sel].n ? P.inv[P.sel].id : 0;
+    if (!ui_visible(x, y, HAND_W, HAND_W)) return;
+    if (id) { item_px(fb, x, y, id, 0, HAND_S); return; }
+    for (int v = 0; v < 8; v++)
+        for (int u = 0; u < 8; u++) {
+            char c = hand_art[v][u];
+            if (c == '.') continue;
+            ui_fill(fb, x + u * HAND_S, y + v * HAND_S, HAND_S, HAND_S,
+                    c == 's' ? RGB565(235, 190, 150) : c == 'S' ? RGB565(205, 155, 120) : c == 'c' ? RGB565(60, 160, 220) : RGB565(45, 125, 185));
+        }
+}
+
+/* Text in a column w pixels wide, broken between words; one line per LINE.
+ * With fb == 0 only counts the lines. */
+int ui_wrap(uint16_t *fb, int x, int y, int w, const char *s, uint16_t c)
+{
+    char line[48];
+    int lines = 0;
+    while (*s) {
+        while (*s == ' ') s++;
+        int n = 0, cut = 0;                                /* longest prefix that fits, at a space */
+        while (s[n] && n < 47) {
+            line[n] = s[n];
+            line[n + 1] = 0;
+            if (ui_text_w(line, 2) > w) break;
+            n++;
+            if (!s[n] || s[n] == ' ') cut = n;
+        }
+        if (!cut) cut = n ? n : 1;                         /* one long word: break it */
+        for (int i = 0; i < cut; i++) line[i] = s[i];
+        line[cut] = 0;
+        if (fb) ui_text(fb, x, y + lines * LINE, line, c, 2);
+        lines++;
+        s += cut;
+    }
+    return lines;
+}
+
+/* A 22x22 slot: frame, icon, count, durability bar. */
+void ui_slot(uint16_t *fb, int x, int y, const slot_t *s, bool hi) { ui_slot_lift(fb, x, y, s, hi, 0); }
+
+/* A slot whose contents stand lift pixels up out of their frame (a pop: a slot that just got more). */
+void ui_slot_lift(uint16_t *fb, int x, int y, const slot_t *s, bool hi, int lift)
+{
+    ui_fill(fb, x, y, 22, 22, hi ? RGB565(255, 255, 255) : RGB565(95, 95, 100));
+    ui_fill(fb, x + 2, y + 2, 18, 18, RGB565(28, 28, 32));
+    if (!s->n) return;
+    y -= lift;
+    ui_item(fb, x + 3, y + 3, s->id);
+    int mx = tool_max(s->id);
+    if (mx && s->dur < mx) {
+        int w = 14 * s->dur / mx;
+        ui_fill(fb, x + 4, y + 18, 14, 2, RGB565(20, 20, 20));
+        ui_fill(fb, x + 4, y + 18, w, 1, s->dur * 3 > mx ? RGB565(60, 220, 60) : RGB565(230, 60, 40));
+    }
+    if (s->n > 1) {
+        char b[4];
+        ui_fmt(b, sizeof b, "%d", s->n);
+        ui_text(fb, x + 20 - ui_text_w(b, 2), y + 8, b, RGB565(255, 255, 255), 2);
+    }
+}
+
+/* ---------- HUD ---------- */
+
+#define HB_S   22
+#define HB_W   (9 * HB_S + 2)
+#define HB_X   (VX + (LK_VIEW_W - HB_W) / 2)
+#define HB_Y   (VY + LK_VIEW_H - HB_S - 5)
+
+static const char *const heart_art[8] = {
+    ".##...##.", "#rr#.#rr#", "#rrrrrrr#", "#rrrrrrr#", ".#rrrrr#.", "..#rrr#..", "...#r#...", "....#....",
+};
+static const char *const food_art[8] = {
+    "....##...", "...#rr#..", "..#rrrr#.", "..#rrrr#.", "...#rr#..", "..##ww#..", ".#w#.....", "..#......",
+};
+static const char *const bubble_art[8] = {
+    "..###....", ".#rrr#...", "#rwrrr#..", "#rrrrr#..", "#rrrrr#..", ".#rrr#...", "..###....", ".........",
+};
+
+/* One icon; fill: 2 full, 1 half (left), 0 empty. What was filled before (was) but no
+ * longer is shows in lost instead of empty. */
+static void hud_icon_lost(uint16_t *fb, int x, int y, const char *const *a, uint16_t full, int fill, int was, uint16_t lost)
+{
+    if (!ui_visible(x, y, 9, 8)) return;
+    for (int v = 0; v < 8; v++)
+        for (int u = 0; u < 9; u++) {
+            char c = a[v][u];
+            if (c == '.') continue;
+            uint16_t col = RGB565(15, 15, 18);
+            if (c == 'r') col = fill == 2 || (fill == 1 && u < 4) ? full : was == 2 || (was == 1 && u < 4) ? lost : RGB565(60, 40, 40);
+            if (c == 'w') col = fill ? RGB565(240, 240, 235) : RGB565(60, 60, 60);
+            ui_fill(fb, x + u, y + v, 1, 1, col);
+        }
+}
+
+static void hud_icon(uint16_t *fb, int x, int y, const char *const *a, uint16_t full, int fill)
+{
+    hud_icon_lost(fb, x, y, a, full, fill, 0, 0);
+}
+
+static struct { char a[40], b[40]; int t; uint32_t n; } T;
+static struct { char a[40], b[40]; } TQ[4];                /* toasts waiting their turn */
+static int tq_n;
+static int name_t, name_sel = -1, name_id = -1;            /* the held item's name, shortly */
+static uint8_t gain_t[9];                                  /* hotbar slots that just got more: frames of gold left */
+static int hit_from;                                       /* hp before the last hit (blinks while P.hurt_t) */
+
+void hearts_hit(int from) { hit_from = from; }
+
+#define GAIN_T (TARGET_FPS / 2)
+static int8_t bag_slot = -1;                               /* the last slot of all that got more, and its frames since */
+static uint8_t bag_age = POP_F;
+void slot_gained(int i) { if (i < 9) gain_t[i] = GAIN_T; bag_slot = (int8_t)i; bag_age = 0; }
+
+/* The pop of a slot that got more: up fast, settling back (pixels, frames since). */
+static int pop_lift(int age) { static const uint8_t k[POP_F] = {1, 3, 4, 3, 2, 1}; return age >= 0 && age < POP_F ? k[age] : 0; }
+int slot_pop(int i)
+{
+    if (i < 9 && gain_t[i]) return pop_lift(GAIN_T - gain_t[i]);
+    return i == bag_slot ? pop_lift(bag_age) : 0;
+}
+
+static void toast_show(const char *a, const char *b)
+{
+    ui_fmt(T.a, sizeof T.a, "%s", a);
+    ui_fmt(T.b, sizeof T.b, "%s", b ? b : "");
+    T.t = 3 * TARGET_FPS;
+    T.n++;
+}
+
+static bool held;                                          /* toast_hold: the queue waits, nothing shows */
+
+void toast(const char *a, const char *b)
+{
+    if (T.t || held) {                                             /* one is showing: queue (or replace the last) */
+        int k = tq_n < 4 ? tq_n++ : 3;
+        ui_fmt(TQ[k].a, sizeof TQ[k].a, "%s", a);
+        ui_fmt(TQ[k].b, sizeof TQ[k].b, "%s", b ? b : "");
+        return;
+    }
+    toast_show(a, b);
+}
+
+/* Feedback on what you just did: shown now, over whatever is showing; the queue keeps its place. */
+void toast_now(const char *a, const char *b) { if (held) toast(a, b); else toast_show(a, b); }
+
+static void toast_next(void)                               /* the first waiting one, now */
+{
+    ui_fmt(T.a, sizeof T.a, "%s", TQ[0].a);
+    ui_fmt(T.b, sizeof T.b, "%s", TQ[0].b);
+    for (int k = 1; k < tq_n; k++) TQ[k - 1] = TQ[k];
+    tq_n--;
+    T.t = 3 * TARGET_FPS;
+    T.n++;
+}
+
+/* A screen that must stand alone (the ending): the one showing goes back to the head of the queue, the
+ * rest wait behind it, and they come in turn once it is released. */
+void toast_hold(bool on)
+{
+    if (on == held) return;
+    held = on;
+    if (on && T.t) {
+        int n = tq_n < 4 ? tq_n : 3;
+        for (int k = n; k > 0; k--) TQ[k] = TQ[k - 1];
+        ui_fmt(TQ[0].a, sizeof TQ[0].a, "%s", T.a);
+        ui_fmt(TQ[0].b, sizeof TQ[0].b, "%s", T.b);
+        tq_n = n + 1;
+        T.t = 0;
+    }
+    if (!on && !T.t && tq_n) toast_next();
+}
+
+void toast_clear(void) { T.t = 0; tq_n = 0; memset(gain_t, 0, sizeof gain_t); bag_age = POP_F; }
+
+void toast_tick(void)
+{
+    if (T.t && --T.t == 0 && tq_n) toast_next();
+    int id = P.inv[P.sel].n ? P.inv[P.sel].id : 0;
+    if (P.sel != name_sel || id != name_id) { name_sel = P.sel; name_id = id; name_t = id ? 2 * TARGET_FPS : 0; }
+    else if (name_t) name_t--;
+    for (int i = 0; i < 9; i++) if (gain_t[i]) gain_t[i]--;
+    if (bag_age < POP_F) bag_age++;
+}
+
+/* The toast's motion: it drops in from above over TOAST_IN frames (ease-out: fast, then settling) and
+ * leaves upward over TOAST_OUT (ease-in: the exit quicker than the entrance), the band's rule. */
+#define TOAST_IN  6
+#define TOAST_OUT 3
+int toast_dy(void)                                         /* pixels above its place this frame (<= 0) */
+{
+    if (!T.t) return 0;
+    int age = 3 * TARGET_FPS - T.t;
+    if (age < TOAST_IN) { int r = TOAST_IN - age; return -(TOAST_H * r * r) / (TOAST_IN * TOAST_IN); }
+    if (T.t <= TOAST_OUT) { int r = TOAST_OUT - T.t + 1; return -(TOAST_H * r * r) / ((TOAST_OUT + 1) * (TOAST_OUT + 1)); }
+    return 0;
+}
+
+uint32_t toast_sig(void) { return T.t ? (T.n * 2 + 1) * 64u + (uint32_t)(-toast_dy()) : 0; }
+
+/* The toast showing (k = 0) or the k-th waiting; false: none (tests read what the game says). */
+bool toast_peek(int k, char *a, char *b)
+{
+    if (k == 0) { if (!T.t) return false; ui_fmt(a, 40, "%s", T.a); ui_fmt(b, 40, "%s", T.b); return true; }
+    if (k < 1 || k > tq_n) return false;
+    ui_fmt(a, 40, "%s", TQ[k - 1].a); ui_fmt(b, 40, "%s", TQ[k - 1].b);
+    return true;
+}
+uint32_t name_sig(void) { return name_t ? (uint32_t)(name_sel * 64 + name_id + 1) : 0; }
+uint32_t gain_sig(void) { uint32_t h = 0; for (int i = 0; i < 9; i++) h = h * 8 + (gain_t[i] != 0) + (uint32_t)slot_pop(i) * 2; return h; }
+
+void ui_overlays(uint16_t *fb)
+{
+    int cx = VX + LK_VIEW_W / 2, cy = VY + LK_VIEW_H / 2;
+    ui_fill(fb, cx - 4, cy, 9, 1, RGB565(255, 255, 255));
+    ui_fill(fb, cx, cy - 4, 1, 9, RGB565(255, 255, 255));
+    hand_draw(fb);
+
+    /* hotbar (each group skipped whole when the strip being drawn misses it) */
+    ui_fill(fb, HB_X, HB_Y, HB_W, HB_S + 2, RGB565(40, 40, 44));
+    for (int i = 0; i < 9 && ui_visible(HB_X, HB_Y, HB_W, HB_S + 2); i++) {
+        int x = HB_X + 1 + i * HB_S, y = HB_Y + 1;
+        ui_slot_lift(fb, x, y, &P.inv[i], i == P.sel, slot_pop(i));
+        if (gain_t[i] && P.inv[i].n) {                     /* just got more: a gold frame, a gold count */
+            uint16_t c = RGB565(255, 200, 40);
+            ui_fill(fb, x, y, 22, 2, c); ui_fill(fb, x, y + 20, 22, 2, c);
+            ui_fill(fb, x, y, 2, 22, c); ui_fill(fb, x + 20, y, 2, 22, c);
+            if (P.inv[i].n > 1) {
+                char b[4];
+                ui_fmt(b, sizeof b, "%d", P.inv[i].n);
+                ui_text(fb, x + 20 - ui_text_w(b, 2), y + 8 - slot_pop(i), b, c, 2);
+            }
+        }
+    }
+
+    if (M.mode != MODE_CREATIVE && ui_visible(HB_X, HB_Y - 21, HB_W, 20)) {   /* hearts, food, air */
+        int shake = P.hurt_t > 5 && !S.motion ? (P.hurt_t & 1 ? -1 : 1) : 0;   /* a hit: the hearts jolt, the lost ones blink */
+        uint16_t lost = (P.hurt_t + 1) & 2 ? RGB565(255, 255, 255) : RGB565(60, 40, 40);
+        for (int i = 0; i < 10; i++) {
+            int hp = P.hp - i * 2, fd = P.food - i * 2, was = P.hurt_t ? hit_from - i * 2 : 0;
+            hud_icon_lost(fb, HB_X + 1 + i * 9, HB_Y - 10 + shake, heart_art, RGB565(220, 30, 30), hp >= 2 ? 2 : hp == 1,
+                          was >= 2 ? 2 : was == 1, lost);
+            hud_icon(fb, HB_X + HB_W - 10 - i * 9, HB_Y - 10, food_art, RGB565(190, 120, 60), fd >= 2 ? 2 : fd == 1);
+        }
+        if (P.air < 300)
+            for (int i = 0; i < 10; i++)
+                if (P.air > i * 30) hud_icon(fb, HB_X + HB_W - 10 - i * 9, HB_Y - 20, bubble_art, RGB565(80, 150, 255), 2);
+    }
+    if (M.mode == MODE_DAILY) {                            /* the race clock, left of the hotbar */
+        char b[8];
+        unsigned t = M.frames / TARGET_FPS;
+        ui_fmt(b, sizeof b, "%02u:%02u", t / 60 % 100, t % 60);
+        ui_fill(fb, VX + 3, HB_Y + 2, ui_text_w(b, 2) + 8, 20, RGB565(30, 30, 50));
+        ui_text(fb, VX + 7, HB_Y + 5, b, RGB565(255, 255, 255), 2);
+    }
+    if (name_t) {
+        const char *nm = items[name_id].name;
+        ui_text(fb, VX + (LK_VIEW_W - ui_text_w(nm, 2)) / 2, HUD_TOP + 2, nm, RGB565(255, 255, 255), 2);
+    }
+
+    if (ui_visible(VX, GUIDE_Y, LK_VIEW_W, GUIDE_H)) guide_hud(fb);   /* below the toasts, top right */
+
+    /* top band: toasts */
+    if (T.t && ui_visible(VX, VY, LK_VIEW_W, TOAST_H)) {
+        int w = ui_text_w(T.a, 2), w2 = ui_text_w(T.b, 2);
+        if (w2 > w) w = w2;
+        int x = VX + (LK_VIEW_W - w) / 2 - 6, y = VY + 2 + toast_dy();
+        ui_fill(fb, x, y, w + 12, TOAST_H - 4, RGB565(30, 30, 50));
+        ui_fill(fb, x, y + TOAST_H - 6, w + 12, 2, RGB565(240, 200, 60));
+        ui_text(fb, x + 6, y + 3, T.a, RGB565(255, 230, 120), 2);
+        ui_text(fb, x + 6, y + 19, T.b, RGB565(230, 230, 230), 2);
+    }
+
+}
+
+/* Every pixel of r at brightness k / 32 (a panel's entrance). */
+void ui_dim(uint16_t *fb, rect_t r, int k)
+{
+    for (int y = r.y; y < r.y + r.h; y++) {
+        uint16_t *row = fb + y * SCREEN_W;
+        for (int x = r.x; x < r.x + r.w; x++) row[x] = scale565(row[x], k);
+    }
+}
+
+size_t ui_ram(void) { return sizeof font + sizeof T + sizeof TQ + sizeof clips + sizeof gain_t + sizeof bag_slot + sizeof bag_age; }

@@ -1,0 +1,563 @@
+/*
+ * mobs.c - creatures. Glooms (hostile) appear where it is dark (light level
+ * 0-1: night outside, caves, unlit rooms) and walk at the player; sunlight
+ * burns them. Boars and Bunnies (passive) appear on grass in daylight and
+ * wander; boars flee when hit and drop meat, bunnies just hop away.
+ *
+ * Pets: two treats a boar likes (apple, wheat) or a bunny likes (seeds,
+ * flowers) make it a pet. A pet gets a name and a hat, follows the player or
+ * waits (use it to switch), cannot be hurt and is never lost: it lives in the
+ * world's save (M.pets), and a mob stands for it while it is near. At most
+ * MAX_MOBS mobs are near the player; far wild ones despawn.
+ *
+ * A killed mob does not vanish at once: for DIE_T frames it stays red, still
+ * slides with the blow and falls, squashes flat, then goes up in a puff.
+ */
+#include "lightkeep.h"
+
+mob_t mobs[MAX_MOBS];
+
+#define MAX_PASSIVE 3
+
+void mobs_clear(void) { memset(mobs, 0, sizeof mobs); }
+
+const char *mob_name(int type) { return type == MOB_GLOOM ? "GLOOM" : type == MOB_BOAR ? "BOAR" : type == MOB_OWL ? "OWL" : "BUNNY"; }
+
+void pet_name(const pet_t *p, char *out)
+{
+    int n = 0;
+    while (n < 8 && p->name[n]) { out[n] = p->name[n]; n++; }
+    while (n > 0 && out[n - 1] == ' ') n--;
+    out[n] = 0;
+    if (!n) ui_fmt(out, 9, "%s", mob_name(p->type));
+}
+
+static float mob_w(const mob_t *m) { return m->type == MOB_GLOOM ? 0.3f : m->type == MOB_BOAR ? 0.4f : 0.25f; }   /* half width */
+static float mob_h(const mob_t *m) { return m->type == MOB_GLOOM ? 1.8f : m->type == MOB_BOAR ? 0.8f : m->type == MOB_OWL ? 0.6f : 0.55f; }
+
+/* ---------- sun stones: where they are (the edit table), looked up again when the world changes ---------- */
+#define NSUN 16
+static int16_t sun_xz[NSUN][2];
+static int nsun;
+static uint32_t sun_ver = ~0u;
+
+bool sun_near(float x, float z, int r)
+{
+    if (sun_ver != world_ver) {
+        sun_ver = world_ver;
+        nsun = 0;
+        for (int i = 0; i < nedits && nsun < NSUN; i++)
+            if (edits[i].b == SUNSTONE && in_window(edits[i].x, edits[i].z)) { sun_xz[nsun][0] = edits[i].x; sun_xz[nsun][1] = edits[i].z; nsun++; }
+    }
+    for (int i = 0; i < nsun; i++) {
+        float dx = (float)sun_xz[i][0] + 0.5f - x, dz = (float)sun_xz[i][1] + 0.5f - z;
+        if (dx * dx + dz * dz < (float)(r * r)) return true;
+    }
+    return false;
+}
+
+static bool mob_blocked(const mob_t *m, float x, float y, float z) { return box_blocked(x, y, z, mob_w(m), mob_h(m)); }
+
+/* Is a live mob in this box (a door closing, or one placed)? */
+bool mobs_in_box(float x0, float y0, float z0, float x1, float y1, float z1)
+{
+    for (int i = 0; i < MAX_MOBS; i++) {
+        const mob_t *m = &mobs[i];
+        if (!m->type || m->dying) continue;
+        float r = mob_w(m);
+        if (m->x - r < x1 && m->x + r > x0 && m->z - r < z1 && m->z + r > z0 && m->y < y1 && m->y + mob_h(m) > y0) return true;
+    }
+    return false;
+}
+
+static void mob_walk(mob_t *m, float dx, float dz, bool ground, bool wet)
+{
+    if (dx == 0 && dz == 0) return;
+    if (!mob_blocked(m, m->x + dx, m->y, m->z + dz)) { m->x += dx; m->z += dz; return; }
+    float up = wet ? (float)(ffloor(m->y) + 2) : m->y + 1.0f;  /* swimming: onto a bank a block above the water */
+    if ((ground || wet) && !mob_blocked(m, m->x + dx, up, m->z + dz) && !mob_blocked(m, m->x, up, m->z))
+        m->vy = wet ? 0.38f : 0.3f;                          /* hop up one block */
+}
+
+static float isqrt_f(float a)                                 /* 1/sqrt, two Newton steps */
+{
+    union { float f; uint32_t i; } u = {a};
+    u.i = 0x5f3759dfu - (u.i >> 1);
+    float y = u.f;
+    y = y * (1.5f - 0.5f * a * y * y);
+    return y * (1.5f - 0.5f * a * y * y);
+}
+
+static bool standable(int x, int y, int z)
+{
+    return y > 0 && y + 1 < WH && (bflag[get(x, y - 1, z)] & F_SOLID) &&
+           !(bflag[get(x, y, z)] & F_SOLID) && get(x, y, z) != WATER && get(x, y, z) != DOOR &&
+           !(bflag[get(x, y + 1, z)] & F_SOLID) && get(x, y + 1, z) != DOOR;   /* never in a doorway */
+}
+
+/* ---------- the night's pacing (a director, as Left 4 Dead's, RimWorld's storytellers) ----------
+ * Tension 0..10000 builds (a calm night peaks in ~3 minutes for a weak player, ~1 for a strong one) while nothing happens in the dark (faster when you are strong: full
+ * hearts, a good sword), and drops when something does: a Gloom defeated (a breather), a hit taken
+ * (more), a death (all of it, then a calm). How many Glooms may be out follows it, from one to the
+ * setting's most: nights come in waves with pauses between, not a flat stream, and a player who
+ * keeps losing gets room to breathe. */
+#define TMAX 10000
+static int tension = 3000, calm_t;
+
+void director_event(int what)              /* 0 a Gloom defeated, 1 hurt, 2 died */
+{
+    static const int drop[3] = {600, 1500, TMAX};          /* a win: a breather; a hit: real relief */
+    tension -= drop[what];
+    if (tension < 0) tension = 0;
+    if (what == 2) calm_t = 2 * 60 * TARGET_FPS;           /* two minutes without new ones */
+}
+
+int director_cap(int most)
+{
+    if (calm_t) return 0;
+    int c = 1 + (most - 1) * tension / TMAX;
+    return c < 1 ? 1 : c;
+}
+
+void director_step(int rate)               /* a frame: calm runs out, tension builds at rate (0: daylight) */
+{
+    if (calm_t) calm_t--;
+    tension += rate;
+    if (tension > TMAX) tension = TMAX;
+}
+
+static void director_tick(void)
+{
+    bool day = !mood.night && sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z)) == 0;   /* daylight in the open: nothing builds */
+    int held = P.inv[P.sel].n ? P.inv[P.sel].id : 0, rate = 2;
+    if (P.hp >= 18) rate++;
+    if (items[held].kind == K_SWORD) rate += items[held].tier;
+    director_step(day ? 0 : rate);
+}
+
+int director_tension(void) { return tension; }
+
+static void spawn(uint32_t frame)
+{
+    int nh = 0, np = 0, free_i = -1;
+    for (int i = 0; i < MAX_MOBS; i++) {
+        if (!mobs[i].type) { if (free_i < 0) free_i = i; continue; }
+        if (mobs[i].pet) continue;
+        if (mobs[i].type == MOB_GLOOM) nh++; else np++;
+    }
+    if (free_i < 0) return;
+    uint32_t r = hash4((int)frame, 7, 11, 91);
+    float a = (float)(r & 1023) * (2 * PI_F / 1024), d = 12.0f + (float)((r >> 10) % 9);
+    int x = ffloor(P.x + fcos(a) * d), z = ffloor(P.z + fsin(a) * d);
+    if (!in_window(x, z)) return;
+    bool hostile = (r >> 14) % 3 != 0;
+    mob_t *m = &mobs[free_i];
+    if (hostile) {
+        int cap = director_cap(S.nights == NIGHTS_GENTLE ? 2 : 5);
+        if (M.mode == MODE_CREATIVE || S.nights == NIGHTS_NONE || nh >= cap) return;
+        if (sun_near((float)x + 0.5f, (float)z + 0.5f, 12)) return;   /* a sun stone keeps them away */
+        for (int y = (int)((r >> 16) % (unsigned)(top > 2 ? top : 2)); y > 0; y--)
+            if (standable(x, y, z) && light_at(x, y, z) <= 1) {
+                memset(m, 0, sizeof *m);
+                m->type = MOB_GLOOM; m->hp = 20;
+                m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
+                return;
+            }
+    } else {
+        int y = colh[col_of(x, z)];
+        if (np >= MAX_PASSIVE || sky_S < 6 || get(x, y - 1, z) != GRASS || !standable(x, y, z)) return;
+        memset(m, 0, sizeof *m);
+        m->type = (r >> 24) & 1 ? MOB_BUNNY : MOB_BOAR; m->hp = 10;
+        m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
+    }
+}
+
+static void kill(mob_t *m, bool by_player)
+{
+    if (by_player && m->type == MOB_BOAR) {
+        int n = 1 + (int)(hash4(ffloor(m->x), 0, ffloor(m->z), 93) % 3), got = n - inv_add(I_RAW_MEAT, n);
+        char a[24];
+        ui_fmt(a, sizeof a, "+%d %s", got, items[I_RAW_MEAT].name);
+        toast(got ? a : "INVENTORY FULL", got < n ? "SOME MEAT WAS LOST" : NULL);
+    }
+    if (by_player && m->type == MOB_GLOOM) {
+        director_event(0);
+        album_find(AL_MOB, MOB_GLOOM);
+        SES.kills++;
+        if (++M.kills >= 5) goal(G_KILL);
+    }
+    sfx_at(m->type == MOB_GLOOM ? SFX_VANISH : SFX_OINK, m->x, m->y + 0.5f, m->z);
+    m->dying = DIE_T;
+}
+
+void mob_hit(int i, int dmg, float dx, float dz)
+{
+    mob_t *m = &mobs[i];
+    m->kx = dx * 0.35f; m->kz = dz * 0.35f; m->vy = 0.22f;
+    if (m->pet) { m->kx = m->kz = 0; m->vy = 0.15f; sfx_at(SFX_BOOP, m->x, m->y + 0.5f, m->z); return; }   /* pets: a boop */
+    if (m->type == MOB_BUNNY) { m->flee = 60; m->vy = 0.25f; sfx_at(SFX_SQUEAK, m->x, m->y + 0.5f, m->z); return; }
+    m->hp -= dmg;
+    m->hurt = 8;
+    if (m->type == MOB_BOAR) m->flee = 90;
+    sfx_at(m->type == MOB_GLOOM ? SFX_MOB_HURT : SFX_OINK, m->x, m->y + 0.5f, m->z);
+    if (m->hp <= 0) { m->kx *= 1.6f; m->kz *= 1.6f; kill(m, true); }   /* the last blow sends it further */
+}
+
+/* ---------- pets ---------- */
+
+static bool likes(int type, int id)
+{
+    if (type == MOB_OWL) return id == I_SEEDS || id == I_WHEAT;
+    if (type == MOB_BOAR) return id == I_APPLE || id == I_WHEAT;
+    if (type == MOB_BUNNY) return id == I_SEEDS || (id >= FLOWER_R && id <= FLOWER_W);
+    return false;
+}
+
+static void use_up_held(void)
+{
+    slot_t *s = &P.inv[P.sel];
+    if (M.mode == MODE_CREATIVE) return;
+    if (--s->n == 0) s->id = 0;
+}
+
+void mob_use(int i, int held)
+{
+    mob_t *m = &mobs[i];
+    if (m->type == MOB_GLOOM) return;
+    if (m->pet) {
+        pet_t *pt = &M.pets[m->pet - 1];
+        char nm[9];
+        pet_name(pt, nm);
+        m->love = 40;
+        if (likes(m->type, held)) { use_up_held(); sfx(SFX_LOVE); toast_now(nm, "LOVES IT!"); return; }
+        pt->sit = !pt->sit;
+        sfx(SFX_OK);
+        toast_now(nm, pt->sit ? "WILL WAIT HERE" : "FOLLOWS YOU");
+        return;
+    }
+    if (!likes(m->type, held)) {
+        if (m->type == MOB_BOAR) toast("BOARS LOVE APPLES", "AND WHEAT");
+        else toast("BUNNIES LOVE SEEDS", "AND FLOWERS");
+        return;
+    }
+    use_up_held();
+    m->love = 40; m->flee = 0;
+    sfx(SFX_LOVE);
+    if (++m->fed < 2) { toast("IT LIKES YOU!", "ONE MORE TREAT..."); return; }
+    int p = 0, tame = 0;
+    for (int i = 0; i < MAX_PETS; i++) tame += M.pets[i].type && M.pets[i].type != MOB_OWL;
+    while (p < MAX_PETS && M.pets[p].type) p++;
+    if (p == MAX_PETS || tame >= MAX_PETS - 1) { toast("YOU HAVE 3 PETS", "THAT IS A LOT OF LOVE!"); return; }   /* (a place kept for the owl) */
+    pet_t *pt = &M.pets[p];
+    memset(pt, 0, sizeof *pt);
+    pt->type = m->type; pt->x = m->x; pt->y = m->y; pt->z = m->z;
+    const char *nm = words_at(WL_PET_IDEAS, (int)(hash4(ffloor(m->x), (int)M.frames, ffloor(m->z), 97) % (uint32_t)words_n(WL_PET_IDEAS)));
+    for (int k = 0; k < 8 && nm[k]; k++) pt->name[k] = nm[k];
+    m->pet = (uint8_t)(p + 1); m->hp = 10; m->hurt = 0;
+    SES.tamed = (int8_t)p;
+    album_find(AL_PLACE, PL_PET);
+    requests_new_pet(p);
+    names_open(E_PET_NAME, p);
+}
+
+/* A pet that comes as a gift (the giant tree's owl): placed where it was, named by the player next. */
+int pet_adopt(int type, float x, float y, float z)
+{
+    int p = 0;
+    while (p < MAX_PETS && M.pets[p].type) p++;
+    if (p == MAX_PETS) return -1;
+    pet_t *pt = &M.pets[p];
+    memset(pt, 0, sizeof *pt);
+    pt->type = (uint8_t)type; pt->x = x; pt->y = y; pt->z = z;
+    const char *nm = words_at(WL_PET_IDEAS, (int)(hash4(ffloor(x), (int)M.frames, ffloor(z), 98) % (uint32_t)words_n(WL_PET_IDEAS)));
+    for (int k = 0; k < 8 && nm[k]; k++) pt->name[k] = nm[k];
+    SES.tamed = (int8_t)p;
+    album_find(AL_MOB, type);
+    album_find(AL_PLACE, PL_PET);
+    requests_new_pet(p);
+    return p;
+}
+
+/* A dry spot on solid ground close to the player, behind and to the sides so it is out of the way. */
+static void pet_land(int p, int type, float *ox, float *oy, float *oz)
+{
+    mob_t t = {0};
+    t.type = (uint8_t)type;
+    for (int k = 0; k < 8; k++) {
+        float a = P.yaw + PI_F + (float)((p - 1) * 0.9 + (k & 1 ? 1 : -1) * (k >> 1) * 0.6);
+        t.x = P.x + fcos(a) * 2.5f; t.y = P.y; t.z = P.z + fsin(a) * 2.5f;
+        if (mob_blocked(&t, t.x, t.y, t.z) || !mob_blocked(&t, t.x, t.y - 0.05f, t.z)) continue;
+        if (get(ffloor(t.x), ffloor(t.y + 0.3f), ffloor(t.z)) == WATER) continue;
+        *ox = t.x; *oy = t.y; *oz = t.z;
+        return;
+    }
+    *ox = P.x; *oy = P.y; *oz = P.z;
+}
+
+/* Put following pets next to the player (after a respawn or a long trip). */
+void pets_place_near_player(void)
+{
+    for (int p = 0; p < MAX_PETS; p++) {
+        pet_t *pt = &M.pets[p];
+        if (!pt->type || pt->sit) continue;
+        pet_land(p, pt->type, &pt->x, &pt->y, &pt->z);
+        for (int i = 0; i < MAX_MOBS; i++)
+            if (mobs[i].type && mobs[i].pet == p + 1) { mobs[i].x = pt->x; mobs[i].y = pt->y; mobs[i].z = pt->z; mobs[i].vy = 0; mobs[i].stuck = 0; }
+    }
+}
+
+/* A mob for each pet that is near, none for those that are far. */
+static void pets_sync(void)
+{
+    for (int p = 0; p < MAX_PETS; p++) {
+        pet_t *pt = &M.pets[p];
+        if (!pt->type) continue;
+        int k = -1;
+        for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type && mobs[i].pet == p + 1) k = i;
+        float dx = pt->x - P.x, dz = pt->z - P.z;
+        if (!pt->sit && dx * dx + dz * dz > 14.0f * 14.0f) {     /* left behind: catch up */
+            pets_place_near_player();
+            dx = pt->x - P.x; dz = pt->z - P.z;
+        }
+        bool near = in_window(ffloor(pt->x), ffloor(pt->z)) && dx * dx + dz * dz < 20.0f * 20.0f;
+        if (k >= 0 && !near) { mobs[k].type = 0; continue; }
+        if (k >= 0 || !near) continue;
+        for (int i = 0; i < MAX_MOBS && k < 0; i++) if (!mobs[i].type) k = i;
+        for (int i = 0; i < MAX_MOBS && k < 0; i++) if (!mobs[i].pet) k = i;   /* a wild one makes room */
+        if (k < 0) continue;
+        mob_t *m = &mobs[k];
+        memset(m, 0, sizeof *m);
+        m->type = pt->type; m->pet = (uint8_t)(p + 1); m->hp = 10;
+        m->x = pt->x; m->y = pt->y; m->z = pt->z;
+    }
+}
+
+void pets_show(void) { pets_sync(); }
+
+/* The owl: flies after you to just over your right shoulder (no ground needed), rises over what is in
+   its way, comes straight to you when it falls far behind; perches when it waits (then it walks and
+   falls like the others). At night or under ground it hoots when a Gloom comes within 12 blocks. */
+static bool owl_fly(mob_t *m, uint32_t frame)
+{
+    pet_t *pt = &M.pets[m->pet - 1];
+    if (pt->sit) return false;
+    float tx = P.x - fsin(P.yaw) * 0.8f, tz = P.z + fcos(P.yaw) * 0.8f, ty = P.y + 1.75f;
+    float dx = tx - m->x, dy = ty - m->y, dz = tz - m->z, d2 = dx * dx + dy * dy + dz * dz;
+    float sp = d2 > 64 ? 0.24f : d2 > 4 ? 0.13f : d2 > 0.05f ? 0.05f : 0;
+    if (sp > 0) {
+        float inv = isqrt_f(d2);
+        float nx = m->x + dx * inv * sp, ny = m->y + dy * inv * sp, nz = m->z + dz * inv * sp;
+        if (!mob_blocked(m, nx, ny, nz)) { m->x = nx; m->y = ny; m->z = nz; m->stuck = 0; }
+        else if (!mob_blocked(m, m->x, m->y + 0.15f, m->z)) { m->y += 0.15f; m->stuck++; }   /* up and over */
+        else m->stuck++;
+        m->mx = dx; m->mz = dz;
+    } else { m->mx = fcos(P.yaw); m->mz = fsin(P.yaw); }   /* on your shoulder: looks where you look */
+    if (m->stuck > 60 || d2 > 24.0f * 24.0f) {             /* lost: it finds you */
+        m->x = tx; m->y = ty; m->z = tz; m->stuck = 0;
+        if (mob_blocked(m, m->x, m->y, m->z)) { m->x = P.x; m->y = P.y + 1.0f; m->z = P.z; }
+    }
+    m->vy = 0; m->kx = m->kz = 0;
+    static uint32_t hoot_at;
+    static int hoots;
+    int px = ffloor(P.x), py = ffloor(P.y + 1.0f), pz = ffloor(P.z);
+    if (frame - hoot_at > 15u * TARGET_FPS && (sky_S <= 3 || sky_at(px, py, pz) > 2))
+        for (int i = 0; i < MAX_MOBS; i++) {
+            const mob_t *g = &mobs[i];
+            float gx = g->x - P.x, gy = g->y - P.y, gz = g->z - P.z;
+            if (g->type != MOB_GLOOM || g->dying || gx * gx + gz * gz > 12.0f * 12.0f || gy * gy > 36.0f) continue;
+            sfx_at(SFX_HOOT, g->x, g->y + 1.0f, g->z);
+            m->love = 20;
+            hoot_at = frame;
+            if (hoots++ < 3) { char nm[9]; pet_name(pt, nm); toast_now("HOOT! A GLOOM IS NEAR", nm); }
+            break;
+        }
+    pt->x = m->x; pt->y = m->y; pt->z = m->z;
+    return true;
+}
+
+/* ---------- the update ---------- */
+
+void mobs_update(uint32_t frame)
+{
+    if (M.mode != MODE_CREATIVE) director_tick();
+    if (frame % 40 == 0) spawn(frame);
+    pets_sync();
+    for (int i = 0; i < MAX_MOBS; i++) {
+        mob_t *m = &mobs[i];
+        if (!m->type) continue;
+        float dx = P.x - m->x, dz = P.z - m->z, d2 = dx * dx + dz * dz;
+        if (!m->pet && (d2 > 22.0f * 22.0f || !in_window(ffloor(m->x), ffloor(m->z)))) { m->type = 0; continue; }
+        if (m->dying && --m->dying == 0) { m->type = 0; continue; }
+        if (m->dying && m->dying <= PUFF_T) continue;          /* smoke now: it hangs where the body was */
+        if (m->hurt) m->hurt--;
+        if (m->cd) m->cd--;
+        if (m->love) m->love--;
+        if (m->pet && m->type == MOB_OWL && !m->dying && owl_fly(m, frame)) continue;
+        bool ground = mob_blocked(m, m->x, m->y - 0.05f, m->z);
+        bool wet = get(ffloor(m->x), ffloor(m->y + 0.3f), ffloor(m->z)) == WATER;
+        bool afloat = wet || get(ffloor(m->x), ffloor(m->y - 0.4f), ffloor(m->z)) == WATER;   /* bobbing on the surface counts */
+        if (m->pet) {                                          /* wet fur: a shake to dry off when it leaves the water */
+            if (afloat) { m->wett = 120; m->shake = 0; if (m->pad0 < 255) m->pad0++; }   /* pad0: frames spent soaking */
+            else {
+                if (m->wett == 120) { m->pad1 = m->pad0 >= 45; m->pad0 = 0; }   /* a paddle is not a swim: owes a shake only after a real one */
+                if (m->wett) m->wett--;
+                if (m->shake) { m->shake--; m->wett = m->wett > 3 ? m->wett - 3 : 0; }
+            }
+        }
+        if (!m->pet && m->type != MOB_GLOOM && d2 < 16.0f && frame % 15 == 0) album_find(AL_MOB, m->type);
+
+        /* where to walk */
+        float sp = 0, wx = 0, wz = 0;
+        if (m->dying) {
+            /* no mind left: only the blow and the fall below move it */
+        } else if (m->type == MOB_GLOOM) {
+            if (d2 < 16.0f * 16.0f && M.mode != MODE_CREATIVE && P.hp > 0) {
+                float inv = isqrt_f(d2 + 0.001f);
+                wx = dx * inv; wz = dz * inv; sp = d2 > 0.8f ? 0.07f : 0;
+                if (d2 < 1.1f && P.y + 1.0f > m->y && P.y < m->y + 1.6f && !m->cd) {
+                    player_hurt(S.nights == NIGHTS_GENTLE ? 1 : 3, wx, wz);
+                    m->cd = 30;
+                }
+                if (hash4((int)frame, i, 0, 94) % 200 == 0) sfx_at(SFX_GROWL, m->x, m->y + 1.0f, m->z);
+            }
+            /* sunlight burns, and so does a sun stone's light */
+            if (frame % 10 == 0 && ((sky_S >= 6 && sky_at(ffloor(m->x), ffloor(m->y + 1.0f), ffloor(m->z)) == 0) || sun_near(m->x, m->z, 8))) {
+                m->hp--; m->hurt = 4;
+                if (m->hp <= 0) { kill(m, false); continue; }
+            }
+        } else if (m->pet && !M.pets[m->pet - 1].sit) {
+            /* like a Minecraft wolf: wander near you, start following when you are far, stop when close */
+            bool pwet = get(ffloor(P.x), ffloor(P.y + 0.3f), ffloor(P.z)) == WATER;
+            if (afloat && !pwet) m->flee = 1;                     /* in the water while you are on land: get out, however close */
+            else if (d2 > 5.0f * 5.0f) m->flee = 1; else if (d2 < 2.2f * 2.2f) m->flee = 0;
+            if (m->flee) {
+                float inv = isqrt_f(d2);
+                wx = dx * inv; wz = dz * inv; sp = d2 > 8.0f * 8.0f ? 0.15f : 0.09f;
+            } else {
+                if (m->think-- <= 0) {
+                    uint32_t r = hash4((int)frame, i, 2, 96);
+                    m->think = 50 + (int)(r % 90);
+                    float a = (float)(r >> 8 & 1023) * (2 * PI_F / 1024);
+                    bool walk = (r >> 20) % 3 == 0;
+                    m->mx = walk ? fcos(a) : 0; m->mz = walk ? fsin(a) : 0;
+                }
+                wx = m->mx; wz = m->mz; sp = (wx != 0 || wz != 0) ? 0.03f : 0;
+                if (sp > 0 && !mob_blocked(m, m->x + wx * 0.6f, m->y - 1.1f, m->z + wz * 0.6f)) {   /* an edge or water ahead: do not wander off it */
+                    wx = wz = 0; sp = 0; m->mx = m->mz = 0;
+                }
+            }
+            for (int j = 0; j < MAX_MOBS; j++) {               /* do not stand on one another */
+                const mob_t *o = &mobs[j];
+                if (j == i || !o->type) continue;
+                float ex = m->x - o->x, ez = m->z - o->z, e2 = ex * ex + ez * ez;
+                if (e2 < 1.2f * 1.2f) { float inv = isqrt_f(e2 + 0.001f); m->kx += ex * inv * 0.02f; m->kz += ez * inv * 0.02f; }
+            }
+        } else if (m->pet) {
+            m->mx = dx; m->mz = dz;                            /* sitting: look at the player */
+            m->flee = 0;                                       /* a follow that was cut short must not count as stuck and teleport it to you */
+        } else {
+            if (m->think-- <= 0) {
+                uint32_t r = hash4((int)frame, i, 1, 95);
+                m->think = 40 + (int)(r % 80);
+                float a = (float)(r >> 8 & 1023) * (2 * PI_F / 1024);
+                bool walk = wet || (r >> 20) % 3 != 0;               /* swimming: keep going to a shore */
+                m->mx = walk ? fcos(a) : 0; m->mz = walk ? fsin(a) : 0;
+            }
+            wx = m->mx; wz = m->mz; sp = m->type == MOB_BUNNY ? 0.03f : 0.035f;
+            if (m->flee) {
+                m->flee--;
+                float inv = isqrt_f(d2 + 0.001f);
+                wx = -dx * inv; wz = -dz * inv; sp = 0.11f;
+            }
+        }
+        if (m->pet && m->shake) sp = 0;                        /* stands still while shaking */
+        if (sp > 0) { m->mx = wx; m->mz = wz; }
+        if (m->type == MOB_BUNNY && sp > 0 && ground && m->vy == 0) m->vy = 0.17f;   /* bunnies hop */
+        float ox = m->x, oz = m->z;
+        mob_walk(m, wx * sp + m->kx, 0, ground, wet);
+        mob_walk(m, 0, wz * sp + m->kz, ground, wet);
+        if (m->pet && m->pad1 && !afloat && ground && !m->dying && !m->shake && m->wett && (m->x - ox) * (m->x - ox) + (m->z - oz) * (m->z - oz) < 1e-4f) {
+            m->shake = 30; m->pad1 = 0; sfx_at(SFX_BOOP, m->x, m->y + 0.5f, m->z);         /* out of the water and standing still: shake */
+        }
+        if (m->pet && m->flee) {                               /* following but not getting anywhere, or swimming: bring it to dry land */
+            float mx = m->x - ox, mz = m->z - oz;
+            bool swim_with = afloat && get(ffloor(P.x), ffloor(P.y + 0.3f), ffloor(P.z)) == WATER;   /* swimming together is fine */
+            if (swim_with || (ground && mx * mx + mz * mz > 1e-4f)) m->stuck = 0;   /* only solid footing counts as getting somewhere */
+            else if (++m->stuck > 90) {
+                pet_land(m->pet - 1, m->type, &m->x, &m->y, &m->z);
+                m->vy = 0; m->stuck = 0;
+            }
+        } else if (m->pet) m->stuck = 0;
+        m->kx *= 0.7f; m->kz *= 0.7f;
+        if (m->kx * m->kx + m->kz * m->kz < 1e-4f) m->kx = m->kz = 0;
+
+        /* fall, swim */
+        if (wet) { if (m->vy < 0.08f) { m->vy += 0.02f; if (m->vy > 0.08f) m->vy = 0.08f; } }   /* a hop keeps its speed */
+        else { m->vy -= 0.032f; if (m->vy < -0.8f) m->vy = -0.8f; }
+        if (mob_blocked(m, m->x, m->y + m->vy, m->z)) {
+            if (m->vy < 0) m->y = (float)(ffloor(m->y + m->vy) + 1);
+            m->vy = 0;
+        } else m->y += m->vy;
+        if (m->y < 1) {
+            if (m->pet) { m->y = P.y; m->x = P.x; m->z = P.z; m->vy = 0; }
+            else { m->type = 0; continue; }
+        }
+        if (m->pet) { pet_t *pt = &M.pets[m->pet - 1]; pt->x = m->x; pt->y = m->y; pt->z = m->z; }
+    }
+}
+
+/* The mob under the crosshair within reach: ray against its box. */
+int mob_aimed(float reach, float *dist)
+{
+    float cp = fcos(P.pitch);
+    float o[3] = {P.x, P.y + 1.6f + P.bob_y, P.z}, d[3] = {fcos(P.yaw) * cp, fsin(P.pitch), fsin(P.yaw) * cp};
+    int best = -1;
+    float bt = reach;
+    for (int i = 0; i < MAX_MOBS; i++) {
+        const mob_t *m = &mobs[i];
+        if (!m->type || m->dying) continue;
+        float w = mob_w(m) + 0.1f;
+        float lo[3] = {m->x - w, m->y, m->z - w}, hi[3] = {m->x + w, m->y + mob_h(m), m->z + w};
+        float tn = 0, tf = bt;
+        bool ok = true;
+        for (int a = 0; a < 3 && ok; a++) {
+            if (d[a] == 0) { ok = o[a] >= lo[a] && o[a] <= hi[a]; continue; }
+            float inv = 1.0f / d[a], t0 = (lo[a] - o[a]) * inv, t1 = (hi[a] - o[a]) * inv;
+            if (t0 > t1) { float t = t0; t0 = t1; t1 = t; }
+            if (t0 > tn) tn = t0;
+            if (t1 < tf) tf = t1;
+            ok = tn <= tf;
+        }
+        if (ok && tn < bt) { bt = tn; best = i; }
+    }
+    *dist = bt;
+    return best;
+}
+
+/* What the view depends on: mobs that could be on screen. */
+/* The idle: a creature standing still blinks, for 4 frames in every 96, each on its own beat (by where it stands). */
+bool mob_blinks(const mob_t *m)
+{
+    if (!m->type || m->dying || m->mx != 0 || m->mz != 0) return false;
+    uint32_t beat = (uint32_t)ffloor(m->x * 4.0f) * 29u + (uint32_t)ffloor(m->z * 4.0f) * 13u;
+    return (M.frames + beat) % 96u < 4u;
+}
+
+uint32_t mobs_sig(void)
+{
+    uint32_t h = 2166136261u;
+    for (int i = 0; i < MAX_MOBS; i++) {
+        const mob_t *m = &mobs[i];
+        if (!m->type) continue;
+        float dx = m->x - P.x, dz = m->z - P.z;
+        if (dx * dx + dz * dz > (float)(LK_MAX_DIST + 2) * (LK_MAX_DIST + 2)) continue;
+        uint32_t v[7];
+        memcpy(v, &m->x, 4); memcpy(v + 1, &m->y, 4); memcpy(v + 2, &m->z, 4);
+        memcpy(v + 3, &m->mx, 4); v[4] = (m->hurt ? 1u : 0u) | (uint32_t)m->dying << 1 | (uint32_t)m->shake << 9 | (uint32_t)(m->wett >> 3) << 14 | (uint32_t)mob_blinks(m) << 24; v[5] = m->type;
+        v[6] = (m->pet ? M.pets[m->pet - 1].hat + 1u : 0u) | (m->love ? 64u + (m->love & 8) : 0u);
+        for (int k = 0; k < 7; k++) h = (h ^ v[k]) * 16777619u;
+    }
+    return h;
+}
+
+size_t mobs_ram(void) { return sizeof mobs + sizeof sun_xz + sizeof nsun + sizeof sun_ver + sizeof tension + sizeof calm_t; }

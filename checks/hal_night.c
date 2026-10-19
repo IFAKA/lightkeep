@@ -19,7 +19,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/mc/mc.h"
+#include "../games/lightkeep/lightkeep.h"
 
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
 static int frames, mismatches, checks, fails;
@@ -88,7 +88,7 @@ static void hover(int n) { for (int i = 0; i < n; i++) { P.flying = true; P.vy =
 static int sky_marks(int x0, int x1)
 {
     int n = 0;
-    for (int y = VY + TOAST_H + 8; y < VY + MC_VIEW_H / 2 - 8; y++)   /* under the toasts, over the crosshair */
+    for (int y = VY + TOAST_H + 8; y < VY + LK_VIEW_H / 2 - 8; y++)   /* under the toasts, over the crosshair */
         for (int x = x0; x < x1; x++) n += lcd[y * SCREEN_W + x] != render_sky_at(y);
     return n;
 }
@@ -122,25 +122,25 @@ int main(int argc, char **argv)
     S.nights = NIGHTS_NONE;
     toast_clear();
     svc_day = 9056;                                        /* full moon */
-    M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN / 4;
     stand(M.sx, 56, M.sz);
     P.pitch = 0.95f; P.yaw = PI_F / 2;                     /* up, looking +z: midnight's moon is there (56 degrees up) */
     hover(12);                                             /* (past the world's arrival out of the dark) */
     toast_clear(); idle(2);
-    int day_marks = sky_marks(VX + 20, VX + MC_VIEW_W - 20);
+    int day_marks = sky_marks(VX + 20, VX + LK_VIEW_W - 20);
     CHECK(sky_on && day_marks >= 20 && day_marks <= 400, "by day: the sun, and only the sun (%d marks)", day_marks);
-    M.tod = (uint32_t)(night_start() + (MC_DAY_LEN - night_start() + MC_DAY_LEN / 25) / 2);   /* the middle of the night */
+    M.tod = (uint32_t)(night_start() + (LK_DAY_LEN - night_start() + LK_DAY_LEN / 25) / 2);   /* the middle of the night */
     hover(3);
     toast_clear(); idle(2);
     shot("01-midnight-full-moon");
     CHECK(sky_on, "at night the sky is drawn");
-    int mid = sky_marks(VX + MC_VIEW_W / 2 - 40, VX + MC_VIEW_W / 2 + 40), all = sky_marks(VX, VX + MC_VIEW_W);
+    int mid = sky_marks(VX + LK_VIEW_W / 2 - 40, VX + LK_VIEW_W / 2 + 40), all = sky_marks(VX, VX + LK_VIEW_W);
     CHECK(mid >= 30, "the full moon straight ahead at midnight, looking +z (%d marks in the middle)", mid);
     CHECK(all - mid >= 6, "and stars about (%d marks elsewhere)", all - mid);
     P.yaw = -PI_F / 2;                                     /* the other way: no moon, stars only */
     hover(2); toast_clear(); idle(1);
     shot("01b-behind");
-    int back_mid = sky_marks(VX + MC_VIEW_W / 2 - 40, VX + MC_VIEW_W / 2 + 40);
+    int back_mid = sky_marks(VX + LK_VIEW_W / 2 - 40, VX + LK_VIEW_W / 2 + 40);
     CHECK(back_mid < mid / 3, "no moon behind (%d)", back_mid);
     /* stars are fixed to the world: the same picture twice, a different one after a turn */
     static uint16_t a1[SCREEN_W * 60], a2[SCREEN_W * 60];
@@ -154,11 +154,11 @@ int main(int argc, char **argv)
     /* a new moon: hardly a disc */
     svc_day = 9071;
     P.yaw = PI_F / 2; hover(2); idle(1);
-    int new_mid = sky_marks(VX + MC_VIEW_W / 2 - 40, VX + MC_VIEW_W / 2 + 40);
+    int new_mid = sky_marks(VX + LK_VIEW_W / 2 - 40, VX + LK_VIEW_W / 2 + 40);
     CHECK(new_mid < mid / 2, "a new moon shows less (%d vs %d)", new_mid, mid);
     svc_day = 9063;                                        /* a week later: a half moon */
     hover(2); idle(1);
-    int half_mid = sky_marks(VX + MC_VIEW_W / 2 - 40, VX + MC_VIEW_W / 2 + 40);
+    int half_mid = sky_marks(VX + LK_VIEW_W / 2 - 40, VX + LK_VIEW_W / 2 + 40);
     CHECK(half_mid > new_mid && half_mid < mid, "a half moon in between (%d)", half_mid);
     shot("02-half-moon");
     svc_day = 9056;
@@ -260,7 +260,7 @@ int main(int argc, char **argv)
                 if (!(bflag[a] & F_SOLID) && !(bflag[b] & F_SOLID) && ((bflag[u] & F_SOLID) || u == WATER)) { stand((float)x + 0.5f, (float)y, (float)z + 0.5f); stood = true; }
             }
         CHECK(stood, "room to stand by it");
-        M.tod = MC_DAY_LEN / 4;
+        M.tod = LK_DAY_LEN / 4;
         P.inv[P.sel] = (slot_t){0, 0, 0};
         idle(3);
         toast_clear();

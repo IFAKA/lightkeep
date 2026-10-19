@@ -26,7 +26,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/mc/mc.h"
+#include "../games/lightkeep/lightkeep.h"
 
 uint32_t hal_time_us(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (uint32_t)(ts.tv_sec * 1000000u + ts.tv_nsec / 1000u); }
 void hal_present_rect(const uint16_t *fb, rect_t r) { (void)fb; (void)r; }
@@ -35,7 +35,7 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 static const char *const kind_name[NWK] = {"island", "geode", "ruin", "tree", "temple", "spire", "tower"};
 
 /* ---------- the player model (seconds) ---------- */
-#define WALK      4.3                      /* blocks a second (mc.c: 0.143 a frame) */
+#define WALK      4.3                      /* blocks a second (lightkeep.c: 0.143 a frame) */
 #define TORTUOUS  1.45                     /* paths are this much longer than the straight line: hills, water, trees */
 #define BOOTS     1.3                      /* the swift boots */
 #define WINGS     1.2                      /* the wings, on average over a trip (down from hills and across valleys) */
@@ -298,7 +298,7 @@ int main(int argc, char **argv)
         int starry = 0, nights = 2000;
         uint32_t rs2 = 777;
         for (int n = 0; n < nights; n++) {
-            int dark = MC_DAY_LEN * (n & 1 ? 46 : 32) / 100, out = dark / 3, fell = 0;
+            int dark = LK_DAY_LEN * (n & 1 ? 46 : 32) / 100, out = dark / 3, fell = 0;
             for (int f = 0; f < out && !fell; f++) { rs2 = rs2 * 1103515245u + 12345u; fell = (rs2 >> 8) % 10000u == 0; }
             starry += fell;
         }

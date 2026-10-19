@@ -1,5 +1,5 @@
 /*
- * hal_doors.c - test host for the mc game's doors: builds a walled stone yard,
+ * hal_doors.c - test host for the LIGHTKEEP game's doors: builds a walled stone yard,
  * then places, aims at, walks into, opens, closes, breaks, undermines, pairs,
  * floods, lights, saves and reloads doors through the real input path, and
  * checks the rules that door bugs in other games broke: both halves always
@@ -18,7 +18,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/mc/mc.h"
+#include "../games/lightkeep/lightkeep.h"
 
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
 static int frames, mismatches, checks, fails;
@@ -103,7 +103,7 @@ int main(int argc, char **argv)
     chosen_seed = 4242;
     start_world(1, MODE_SURVIVAL);
     S.nights = NIGHTS_NONE;                 /* no Glooms coming to watch */
-    M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN / 4;
     toast_clear();
     idle(5);
 
@@ -257,8 +257,8 @@ int main(int argc, char **argv)
     CHECK(door_side(5 | DOOR_OPEN) == 3 && door_side(1 | DOOR_OPEN) == 2, "they open apart");
     stand((float)px - 1.5f, (float)fy, (float)pz + 1.0f); P.yaw = 0; P.pitch = 0.05f; idle(2); shot("double-closed");
     door_set_state(Dx, fy, Dz, 5 | DOOR_OPEN); door_set_state(Dx, fy, Dz + 1, 1 | DOOR_OPEN); idle(2); shot("double-open");
-    M.tod = MC_DAY_LEN * 7 / 10; set_block(Dx + 2, fy + 1, Dz, LAMP); idle(2); shot("double-open-night");
-    set_block(Dx + 2, fy + 1, Dz, AIR); M.tod = MC_DAY_LEN / 4;
+    M.tod = LK_DAY_LEN * 7 / 10; set_block(Dx + 2, fy + 1, Dz, LAMP); idle(2); shot("double-open-night");
+    set_block(Dx + 2, fy + 1, Dz, AIR); M.tod = LK_DAY_LEN / 4;
     door_set_state(Dx, fy, Dz, 5); door_set_state(Dx, fy, Dz + 1, 1);
     stand((float)px + 0.5f, (float)fy, (float)pz + 0.5f); idle(2);
 
@@ -286,11 +286,11 @@ int main(int argc, char **argv)
     /* ---------- a full edit table: no half door, nothing used ---------- */
     toast_clear();
     set_block(Dx, fy, Dz - 2, AIR); set_block(Dx, fy + 1, Dz - 2, AIR);   /* the yard spot keeps its edits (drying water drops some) */
-    for (int y = WH - 1; y > WH - 9; y--)                  /* 8 layers of the window: more cells than MC_EDIT_CAP */
-        for (int x = ox; x < ox + WIN && nedits < MC_EDIT_CAP - 1; x++)
-            for (int z = oz; z < oz + WIN && nedits < MC_EDIT_CAP - 1; z++)
+    for (int y = WH - 1; y > WH - 9; y--)                  /* 8 layers of the window: more cells than LK_EDIT_CAP */
+        for (int x = ox; x < ox + WIN && nedits < LK_EDIT_CAP - 1; x++)
+            for (int z = oz; z < oz + WIN && nedits < LK_EDIT_CAP - 1; z++)
                 if (!edit_find(x, y, z)) set_block(x, y, z, AIR);
-    CHECK(nedits == MC_EDIT_CAP - 1, "edit table one short of full (%d)", nedits);
+    CHECK(nedits == LK_EDIT_CAP - 1, "edit table one short of full (%d)", nedits);
     int gx = 0, gy = 0, gz = 0;                            /* open ground nobody changed: a door there needs two new edits */
     for (int x = ox + 2; x < ox + WIN - 2 && !gy; x++)
         for (int z = oz + 2; z < oz + WIN - 2 && !gy; z++) {
@@ -300,7 +300,7 @@ int main(int argc, char **argv)
                 !edit_find(x, y, z) && !edit_find(x, y + 1, z)) { gx = x; gy = y; gz = z; }
         }
     CHECK(gy > 0, "found open ground");
-    CHECK(!set_door(gx, gy, gz, 1) && get(gx, gy, gz) == AIR && get(gx, gy + 1, gz) == AIR && nedits == MC_EDIT_CAP - 1,
+    CHECK(!set_door(gx, gy, gz, 1) && get(gx, gy, gz) == AIR && get(gx, gy + 1, gz) == AIR && nedits == LK_EDIT_CAP - 1,
           "one edit left: no door and no half door");
     /* in the yard every cell has its edit already: a door still goes in, using none */
     stand((float)px + 0.5f, (float)fy, (float)pz + 0.5f);
@@ -311,10 +311,10 @@ int main(int argc, char **argv)
     CHECK(aimed(&bx, &by, &bz) == STONE && bz == Dz - 2 && get(Dx, fy, Dz - 2) == AIR && get(Dx, fy + 1, Dz - 2) == AIR,
           "aiming at an open spot in the yard");
     step(BTN_L, 0, 0); step(0, 0, 0);
-    CHECK(get(Dx, fy, Dz - 2) == DOOR && get(Dx, fy + 1, Dz - 2) == DOOR && doors_held() == n0 - 1 && nedits == MC_EDIT_CAP - 1,
+    CHECK(get(Dx, fy, Dz - 2) == DOOR && get(Dx, fy + 1, Dz - 2) == DOOR && doors_held() == n0 - 1 && nedits == LK_EDIT_CAP - 1,
           "a door where the edits exist, memory full (held %d of %d, edits %d)", doors_held(), n0, nedits);
     set_block(gx, gy, gz, STONE);                          /* the last edit goes */
-    CHECK(nedits == MC_EDIT_CAP && !set_door(gx, gy + 1, gz, 1) && get(gx, gy + 1, gz) == AIR, "full: still no half door");
+    CHECK(nedits == LK_EDIT_CAP && !set_door(gx, gy + 1, gz, 1) && get(gx, gy + 1, gz) == AIR, "full: still no half door");
 
     printf("doors: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches,
            fails || mismatches ? "FAIL" : "PASS");
