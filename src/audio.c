@@ -140,7 +140,7 @@ static void render(voice_t *v, float *out, float *send, int n)
 }
 
 /* What the next voices belong to (set per sound by play()). */
-static struct { float pitch, gain, send; int deg; uint8_t mus, pri, duck, pitched, exact; } cur = {1.0f, 1.0f, 0.0f, 0, 0, 1, 0, 0, 0};   /* exact: no random pitch */
+static struct { float pitch, gain, send; int deg; uint8_t mus, pri, duck, pitched; } cur = {1.0f, 1.0f, 0.0f, 0, 0, 1, 0, 0};
 
 static voice_t *grab(void)                         /* a free sound voice, else the quietest of no higher priority */
 {
@@ -196,8 +196,8 @@ static void vx(int wave, float duty, float f0, float f1, int ms, int vol, int de
 static float nt(int idx, int oct) { return midi_hz((float)(key_tonic + 12 * oct + deg_semi(idx + cur.deg))); }
 
 /* ---------- the sounds, by category ----------
- * Loudness targets by category (momentary, K-weighted; ./sound checks them): rewards -16, acts -20, UI and
- * creatures -22, steps -34, the ambience -31; the music's pieces -24. A per-sound trim (dB x 2) lands each
+ * Loudness targets by category (momentary, K-weighted; ./sound checks them): rewards -16, acts -20,
+ * creatures -22, menus -26, dig blows -30, steps -34, the ambience -35; the music's pieces -24. A per-sound trim (dB x 2) lands each
  * recipe on its category; priorities decide who keeps a voice when all ten are busy. */
 enum { C_ALARM, C_REWARD, C_UI, C_ACT, C_CREATURE, C_STEP, C_AMB, C_CUE, NCAT };   /* cue: the music's (dusk, dawn) */
 static const uint8_t cat_pri[NCAT] = {4, 3, 3, 2, 1, 1, 0, 2};
@@ -205,7 +205,7 @@ static const float cat_send[NCAT] = {0.10f, 0.22f, 0.0f, 0.12f, 0.15f, 0.10f, 0.
 enum { F_PITCHED = 1, F_DUCK = 2 };                /* in the key (never varied); ducks the music while it plays */
 typedef struct { uint8_t cat, flags; int8_t trim; } snd_t;
 static const snd_t SND[NSFX] = {
-    [SFX_DIG] = {C_ACT, 0, -16},              [SFX_BREAK] = {C_ACT, 0, -9},            [SFX_PLACE] = {C_ACT, 0, -7},
+    [SFX_DIG] = {C_ACT, 0, -24},              [SFX_BREAK] = {C_ACT, 0, -9},            [SFX_PLACE] = {C_ACT, 0, -7},
     [SFX_STEP] = {C_STEP, 0, -19},            [SFX_HURT] = {C_ALARM, F_PITCHED, -8},   [SFX_MOB_HURT] = {C_CREATURE, 0, -7},
     [SFX_GROWL] = {C_CREATURE, 0, -18},       [SFX_EAT] = {C_ACT, 0, -3},              [SFX_PICKUP] = {C_REWARD, F_PITCHED, 3},
     [SFX_CRAFT] = {C_REWARD, F_PITCHED, -7}, [SFX_GOAL] = {C_REWARD, F_PITCHED | F_DUCK, -18},
@@ -213,19 +213,19 @@ static const snd_t SND[NSFX] = {
     [SFX_TOOL_BREAK] = {C_ALARM, F_PITCHED, -4}, [SFX_DEATH] = {C_ALARM, F_PITCHED | F_DUCK, -19},
     [SFX_OINK] = {C_CREATURE, 0, -10},        [SFX_SWING] = {C_ACT, 0, -1},            [SFX_CHEST] = {C_REWARD, F_PITCHED, -4},
     [SFX_ALBUM] = {C_REWARD, F_PITCHED | F_DUCK, -14}, [SFX_LOVE] = {C_REWARD, F_PITCHED, -6},
-    [SFX_BOOP] = {C_CREATURE, F_PITCHED, -5}, [SFX_SQUEAK] = {C_CREATURE, 0, -7},     [SFX_SHUTTER] = {C_UI, 0, -13},
+    [SFX_BOOP] = {C_CREATURE, F_PITCHED, -5}, [SFX_SQUEAK] = {C_CREATURE, 0, -7},     [SFX_SHUTTER] = {C_UI, 0, -20},
     [SFX_WADE] = {C_ACT, 0, 5},             [SFX_GUSH] = {C_ACT, 0, -16},             [SFX_DOOR] = {C_ACT, 0, -5},
     [SFX_WONDER] = {C_REWARD, F_PITCHED | F_DUCK, -14}, [SFX_LIGHT] = {C_REWARD, F_PITCHED | F_DUCK, -21},
-    [SFX_WIND] = {C_STEP, 0, -18},            [SFX_BELL] = {C_UI, F_PITCHED, -11},      [SFX_BELL_GEM] = {C_UI, F_PITCHED, -17},
+    [SFX_WIND] = {C_STEP, 0, -30},            [SFX_BELL] = {C_UI, F_PITCHED, -19},      [SFX_BELL_GEM] = {C_UI, F_PITCHED, -25},
     [SFX_HOOT] = {C_CREATURE, F_PITCHED, -14},
-    [SFX_DIG_STONE] = {C_ACT, 0, -13},        [SFX_DIG_WOOD] = {C_ACT, 0, -12},         [SFX_DIG_SOFT] = {C_ACT, 0, -11},
-    [SFX_DIG_LEAF] = {C_ACT, 0, -8},         [SFX_BREAK_STONE] = {C_ACT, 0, -3},      [SFX_BREAK_WOOD] = {C_ACT, 0, -5},
+    [SFX_DIG_STONE] = {C_ACT, 0, -18},        [SFX_DIG_WOOD] = {C_ACT, 0, -20},         [SFX_DIG_SOFT] = {C_ACT, 0, -21},
+    [SFX_DIG_LEAF] = {C_ACT, 0, -17},         [SFX_BREAK_STONE] = {C_ACT, 0, -3},      [SFX_BREAK_WOOD] = {C_ACT, 0, -5},
     [SFX_BREAK_SOFT] = {C_ACT, 0, -6},       [SFX_BREAK_GLASS] = {C_ACT, F_PITCHED, -12},
     [SFX_ORE] = {C_REWARD, F_PITCHED, 5},   [SFX_ORE_GEM] = {C_REWARD, F_PITCHED, -9},
     [SFX_STAR] = {C_REWARD, F_PITCHED | F_DUCK, -5}, [SFX_TRAVEL] = {C_REWARD, F_PITCHED | F_DUCK, -14},
-    [SFX_BIRD] = {C_AMB, 0, -21},             [SFX_CRICKET] = {C_AMB, F_PITCHED, -2},  [SFX_LAP] = {C_AMB, 0, -27},
-    [SFX_WIND_FAR] = {C_AMB, 0, -27},         [SFX_MOOD] = {C_AMB, F_PITCHED, -36},
-    [SFX_BACK] = {C_UI, F_PITCHED, -5},      [SFX_NO] = {C_UI, F_PITCHED, -6},
+    [SFX_BIRD] = {C_AMB, 0, -29},             [SFX_CRICKET] = {C_AMB, F_PITCHED, -17},  [SFX_LAP] = {C_AMB, 0, -35},
+    [SFX_WIND_FAR] = {C_AMB, 0, -35},         [SFX_MOOD] = {C_AMB, F_PITCHED, -44},
+    [SFX_BACK] = {C_UI, F_PITCHED, -5},      [SFX_NO] = {C_UI, F_PITCHED, -14},
     [SFX_STEP_STONE] = {C_STEP, 0, -12},      [SFX_STEP_WOOD] = {C_STEP, 0, -16},       [SFX_STEP_CRUNCH] = {C_STEP, 0, -15},
     [SFX_STEP_LEAF] = {C_STEP, 0, -7},       [SFX_VANISH] = {C_CREATURE, 0, -10},
     [SFX_DUSK] = {C_CUE, F_PITCHED, -21},     [SFX_DAWN] = {C_CUE, F_PITCHED, -23},
@@ -244,10 +244,10 @@ static void recipe(int id)
     case SFX_DIG:         BND(1400, 900, 60, 2600, 0); break;
     case SFX_BREAK:       BND(1200, 480, 280, 3000, 0); TRI(440, 230, 130, 1300, 0); break;
     case SFX_PLACE:       BND(1100, 700, 140, 3000, 0); P25(360, 300, 70, 900, 0); break;
-    case SFX_DIG_STONE:   BND(950, 520, 45, 2600, 0); GRT(1700, 900, 14, 700, 0); break;   /* a dull knock: no tone, no hiss */
+    case SFX_DIG_STONE:   BND(950, 520, 45, 2600, 0); SGR(1700, 900, 16, 500, 0); break;   /* a dull knock: no tone, no hiss */
     case SFX_DIG_WOOD:    BND(720, 430, 55, 2600, 0); BND(1300, 950, 20, 900, 0); break;
     case SFX_DIG_SOFT:    BND(760, 520, 60, 3000, 0); break;
-    case SFX_DIG_LEAF:    BND(1300, 950, 50, 1800, 0); GRT(2000, 1400, 35, 500, 0); break;
+    case SFX_DIG_LEAF:    BND(1300, 950, 50, 1800, 0); SGR(2000, 1400, 35, 400, 0); break;
     case SFX_BREAK_STONE: SGR(2000, 650, 200, 1500, 0); BND(900, 420, 220, 2000, 0); TRI(400, 210, 120, 1200, 0); break;
     case SFX_BREAK_WOOD:  TRI(400, 230, 140, 1250, 0); BND(1150, 520, 160, 2300, 0); break;
     case SFX_BREAK_SOFT:  BND(850, 420, 190, 3200, 0); SGR(1500, 650, 90, 450, 0); break;
@@ -283,9 +283,9 @@ static void recipe(int id)
         TRI(nt(0, 0), nt(0, 0), 1400, 1800, 900);
         break;
     /* the interface: ticks and small intervals in the key */
-    case SFX_CLICK:       P50(nt(0, 2), nt(0, 2), 14, 900, 0); break;
-    case SFX_OK:          P25(nt(FIFTH, 1), nt(FIFTH, 1), 40, 1100, 0); P25(nt(OCT, 1), nt(OCT, 1), 70, 1100, 40); break;
-    case SFX_BACK:        P25(nt(FIFTH, 1), nt(FIFTH, 1), 35, 1000, 0); P25(nt(0, 1), nt(0, 1), 60, 1000, 35); break;
+    case SFX_CLICK:       TRI(nt(0, 2), nt(0, 2), 18, 900, 0); break;   /* a tick, not a buzz: menus hear it most */
+    case SFX_OK:          TRI(nt(FIFTH, 1), nt(FIFTH, 1), 40, 1100, 0); TRI(nt(OCT, 1), nt(OCT, 1), 70, 1100, 40); break;
+    case SFX_BACK:        TRI(nt(FIFTH, 1), nt(FIFTH, 1), 35, 1000, 0); TRI(nt(0, 1), nt(0, 1), 60, 1000, 35); break;
     case SFX_NO:          P12(nt(0, 1), nt(0, 1), 50, 1300, 0); P12(nt(0, 1), nt(0, 1), 70, 1300, 110); break;
     case SFX_BELL:        TRI(nt(0, 2), nt(0, 2), 280, 2400, 0); TRI(nt(OCT, 2), nt(OCT, 2), 160, 700, 0); break;   /* iron near: climbs as it nears */
     case SFX_BELL_GEM:    TRI(nt(0, 2), nt(0, 2), 220, 2400, 0); TRI(nt(OCT, 2), nt(OCT, 2), 320, 2000, 90); break;
@@ -323,7 +323,7 @@ static void recipe(int id)
         break;
     /* the ambience: soft, now and then */
     case SFX_BIRD:        TRI(2700, 3300, 60, 900, 0); TRI(3300, 2600, 70, 800, 130); TRI(2900, 3400, 50, 700, 300); break;
-    case SFX_CRICKET:     for (int i = 0; i < 3; i++) P12(nt(0, 4), nt(0, 4), 30, i == 2 ? 380 : 420, i * 70); break;   /* the tonic, four octaves up */
+    case SFX_CRICKET:     for (int i = 0; i < 3; i++) TRI(nt(0, 4), nt(0, 4), 30, i == 2 ? 380 : 420, i * 70); break;   /* the tonic, four octaves up; soft, it chirps all night */
     case SFX_LAP:         vx(W_BAND, 0.5f, 620, 380, 340, 1400, 0, 120); vx(W_GRIT, 0.5f, 1600, 900, 200, 250, 60, 60); break;
     case SFX_WIND_FAR:    vx(W_BAND, 0.5f, 450, 760, 900, 1100, 0, 400); vx(W_BAND, 0.5f, 760, 420, 700, 900, 700, 300); break;
     case SFX_MOOD:                                       /* the cave's breath: a low thin tonic sinking a step, air under it */
@@ -693,13 +693,13 @@ static void play(int id, float gain, float far)
     cur.mus = 0; cur.pri = cat_pri[d->cat]; cur.duck = (d->flags & F_DUCK) != 0; cur.pitched = (d->flags & F_PITCHED) != 0;
     cur.gain = gain * level_gain(d->cat == C_CUE ? S.music : S.sound) * db_gain((float)d->trim * 0.5f + SFX_DB);
     cur.send = cat_send[d->cat] + 0.35f * far;
-    if (!cur.pitched && !cur.exact) {                    /* the world never says the same thing twice */
+    if (!cur.pitched) {                                  /* the world never says the same thing twice */
         cur.pitch *= exp2_fast((rndf() - 0.5f) * (3.0f / 12.0f));
         cur.gain *= 0.9f + 0.2f * rndf();
     }
     if (cur.duck) duck_on = 1;
     recipe(id);
-    cur.pitch = 1.0f; cur.deg = 0; cur.duck = 0; cur.exact = 0;
+    cur.pitch = 1.0f; cur.deg = 0; cur.duck = 0;
 }
 
 void sfx(int id) { play(id, 1.0f, 0.0f); }
@@ -746,14 +746,7 @@ void sfx_block(int b, int what, uint32_t r)
         last = (uint8_t)((last + 1 + hash4((int)r, 0, 0, 97) % 3) & 3);
         sfx_pitch(dig[k], var[last]);
     }
-    else if (what == 1) {                                  /* breaks in a row (2 s apart at most) climb the key's scale, up to an octave */
-        static uint32_t last_t;
-        static int run;
-        run = aclock - last_t < AUDIO_HZ * 2 ? (run < 7 ? run + 1 : 7) : 0;
-        last_t = aclock;
-        cur.exact = run > 0;
-        sfx_pitch(brk[k], deg_semi(run) - deg_semi(0));
-    }
+    else if (what == 1) sfx(brk[k]);
     else sfx_pitch(plc[k], -3);
 }
 
