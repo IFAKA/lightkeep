@@ -1,0 +1,442 @@
+/*
+ * hal_keeps.c - the paper test of milestone 10's keeps (LIGHTKEEP.md), before any game code:
+ * real sites from the world generation, a model economy, and two players.
+ *
+ * A site is a point with the land within KR blocks around it, sampled on a lattice every LAT
+ * blocks (the same lattice for every site, so overlapping land is counted once, exactly). Per
+ * lattice cell, from gen_column: wood (logs), stone (cave openings below the surface, plus what
+ * any dig gives), ore (coal and iron), farmland (grass, 4x with water within 3) and game (grass,
+ * where the boars walk). Home, at the spawn, is keep 0, with no kind.
+ *
+ * The economy, in hours of model play. A resource's income comes from the keeps' lands,
+ * normalized so a median site gives K per hour: wood, stone, ore and game are labour (gathered
+ * one after the other, with diminishing returns: the square root of the land), crops grow on
+ * their own (linear in farmland). Nights are a third of the time: outside a WATCH's land the
+ * player works at NIGHT_EFF and dies at DEATH_RATE per night hour, each death costing the walk
+ * back for the bag. Founding needs the cost in the bag, the walk to the site from the nearest
+ * keep (keeps are travel hubs), and BUILD_H. Costs rise with the number of keeps (the tier).
+ *
+ * The kinds (LIGHTKEEP.md, milestone 10): WATCH (its land is safe at night), GRANARY (crops 2x in
+ * its land), MINE (ore 2x in its land), ROAD (the next keep within 64 blocks costs 25% less).
+ *
+ * The players see the same numbers the game would show (site numbers, costs, bag, income,
+ * danger), and nothing else:
+ *   planner:   every (site, kind) pair on offer, each followed to 10 keeps by the greedy rule;
+ *              picks the one that ends soonest
+ *   intuitive: greedy, nearest, first-listed: the nearest site, the kind that is founded soonest
+ * Play has noise (each stretch 0.8-1.25x, deaths drawn): the plan is made on expected values.
+ *
+ * usage: ./balance --keeps [seeds=100] [-v] [--fit]: --fit prices the kinds and scales the costs first
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include "../games/lightkeep/lightkeep.h"
+
+enum { R_WOOD, R_STONE, R_ORE, R_CROP, NR };
+enum { KD_WATCH, KD_GRANARY, KD_MINE, KD_ROAD, NKD };
+static const char *const kd_name[NKD] = {"WATCH", "GRANARY", "MINE", "ROAD"};
+
+#define KR        24          /* a keep's land: blocks around it */
+#define LAT       2           /* the lattice the land is sampled on */
+#define NSITE     64          /* sites per world, home first */
+#define MAXCELL   (NSITE * 480)
+#define NOFFER    8           /* sites on offer at each decision */
+#define REACH     200         /* a site is on offer within this of a keep */
+#define GOAL      10          /* keeps to found */
+#define HOURS     15.0        /* within this */
+
+/* the economy (hours) */
+static double K[NR]     = {1.0, 1.0, 1.0, 1.0};               /* income at a median site, per hour */
+static const bool labour[NR] = {true, true, true, false};
+static double COST[NKD][NR] = {                                /* tier 0, in hours of a median site; each resource in two kinds */
+    /* WATCH   */ {0, 0.5, 0.5, 0},
+    /* GRANARY */ {0.5, 0, 0, 0.5},
+    /* MINE    */ {0.5, 0, 0.5, 0},
+    /* ROAD    */ {0, 0.5, 0, 0.5},
+};
+static double PRICE[NKD] = {1, 1, 1, 1};                       /* each kind's cost, all of it */
+static double SCALE     = 1.0;      /* every cost */
+static double BONUS     = 2;        /* what a GRANARY or MINE makes of its land's crops, ore and stone */
+static double HARVEST   = 0.5;      /* hours of hand work per hour of a median site's crops */
+static double TIER      = 0.35;     /* each keep raises the next one's cost by this share of tier 0 */
+static double NIGHT_EFF = 0.6;      /* work at night outside a WATCH, against by day */
+static double DEATH_RATE = 0.5;     /* deaths per night hour of work outside a WATCH */
+static double DEATH_H   = 0.25;     /* the walk back for the bag, and what it held */
+static double BUILD_H   = 0.15;
+static double WALK      = 6000;     /* blocks per hour (100 a minute, laden) */
+static double FLOOR     = 0.3;      /* income with no land for it: the walk to find some */
+
+typedef struct { int16_t x, z; uint8_t r[NR]; uint64_t cover; } cell_t;   /* cover: the sites whose land holds it */
+typedef struct { int x, z, c0, nc; } site_t;
+
+static site_t site[NSITE];
+static cell_t cell[MAXCELL];
+static int nsite, ncell;
+static int offer_order[NSITE];       /* the order sites are found in (exploring), per world */
+static double med[NR];               /* the median site's land, over the prepass */
+
+typedef struct {
+    uint64_t used;                   /* sites founded (home included) */
+    int n;                           /* keeps founded (home not counted) */
+    double t, stock[NR];
+    double land[NR], wland[NR];      /* all of it, and under a WATCH; weighted by the kinds (GRANARY's crops, MINE's ore, stone) */
+    uint64_t roads;                  /* ROAD keeps */
+    int kinds[NKD];
+} state_t;
+
+static uint32_t rs = 1;
+static double frand(void) { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; return (rs >> 8) / 16777216.0; }
+
+/* ---------- sites from the world ---------- */
+static void cell_read(int x, int z, uint8_t *r)
+{
+    uint8_t c[WH];
+    gen_column(x, z, c);
+    int h = height_at(x, z), wood = 0, cave = 0, ore = 0;
+    for (int y = 1; y < WH; y++) {
+        int b = c[y];
+        if (b == LOG || b == LOG_X || b == LOG_Z) wood++;
+        else if (y < h - 3 && b == AIR) cave++;
+        else if (b == cell_of(COAL_ORE) || b == cell_of(IRON_ORE)) ore++;
+    }
+    bool grass = h < WH && c[h] == GRASS;
+    bool wet = height_at(x + 3, z) < SEA || height_at(x - 3, z) < SEA || height_at(x, z + 3) < SEA || height_at(x, z - 3) < SEA;
+    r[R_WOOD] = (uint8_t)(wood > 255 ? 255 : wood);
+    r[R_STONE] = (uint8_t)(h > SEA ? (cave > 40 ? 40 : cave) + 2 : 0);
+    r[R_ORE] = (uint8_t)(ore > 255 ? 255 : ore);
+    r[R_CROP] = (uint8_t)(grass ? wet ? 4 : 1 : 0);          /* dry grass farms too, by the bucket */
+}
+
+static void site_add(int x, int z)
+{
+    x = x / LAT * LAT, z = z / LAT * LAT;
+    site_t *s = &site[nsite];
+    s->x = x, s->z = z, s->c0 = ncell;
+    for (int dz = -KR; dz <= KR; dz += LAT)
+        for (int dx = -KR; dx <= KR; dx += LAT)
+            if (dx * dx + dz * dz <= KR * KR && ncell < MAXCELL) {
+                cell_t *c = &cell[ncell++];
+                c->x = (int16_t)(x + dx), c->z = (int16_t)(z + dz), c->cover = 0;
+                cell_read(x + dx, z + dz, c->r);
+            }
+    s->nc = ncell - s->c0;
+    nsite++;
+}
+
+static void world_sites(uint32_t seed)
+{
+    world_reset(seed);
+    float px, py, pz;
+    world_spawn(&px, &py, &pz);
+    nsite = ncell = 0;
+    rs = seed | 1;
+    site_add((int)px, (int)pz);
+    for (int tries = 0; nsite < NSITE && tries < 4000; tries++) {
+        double a = frand() * 6.2831853, d = 30 + sqrt(frand()) * 330;
+        int x = (int)px + (int)(cos(a) * d), z = (int)pz + (int)(sin(a) * d);
+        if (height_at(x, z) <= SEA) continue;                  /* a keep stands on land */
+        bool close = false;
+        for (int i = 0; i < nsite && !close; i++) close = abs(site[i].x - x) + abs(site[i].z - z) < 16;
+        if (!close) site_add(x, z);
+    }
+    for (int i = 0; i < nsite; i++)
+        for (int c = site[i].c0; c < site[i].c0 + site[i].nc; c++)
+            for (int j = 0; j < nsite; j++) {
+                int dx = cell[c].x - site[j].x, dz = cell[c].z - site[j].z;
+                if (dx * dx + dz * dz <= KR * KR) cell[c].cover |= 1ull << j;
+            }
+    for (int i = 0; i < nsite; i++) offer_order[i] = i;
+    for (int i = nsite - 1; i > 1; i--) { int j = 1 + (int)(frand() * i); int t = offer_order[i]; offer_order[i] = offer_order[j]; offer_order[j] = t; }
+}
+
+/* the land site i would add, given what the keeps already hold (cells in a founded site's land count once) */
+static void site_land(int i, uint64_t used, double *l, double *cells)
+{
+    for (int r = 0; r < NR; r++) l[r] = 0;
+    *cells = 0;
+    for (int c = site[i].c0; c < site[i].c0 + site[i].nc; c++) {
+        if (cell[c].cover & used) continue;
+        for (int r = 0; r < NR; r++) l[r] += cell[c].r[r];
+        *cells += 1;
+    }
+}
+
+/* the site's shown numbers, summed, against the median: "richest" */
+static double site_rich(int i, uint64_t used)
+{
+    double l[NR], cells, s = 0;
+    site_land(i, used, l, &cells);
+    for (int r = 0; r < NR; r++) s += l[r] / med[r];
+    return s;
+}
+
+static double site_dist(int i, uint64_t used)       /* from the nearest keep */
+{
+    double best = 1e9;
+    for (int j = 0; j < nsite; j++)
+        if (used >> j & 1) {
+            double d = hypot(site[i].x - site[j].x, site[i].z - site[j].z);
+            if (d < best) best = d;
+        }
+    return best;
+}
+
+/* ---------- the economy ---------- */
+static void state_home(state_t *s)
+{
+    memset(s, 0, sizeof *s);
+    double l[NR], cells;
+    site_land(0, 0, l, &cells);
+    for (int r = 0; r < NR; r++) s->land[r] = l[r];
+    s->used = 1;
+}
+
+static bool linear;                  /* labour without diminishing returns (experiment) */
+static double income(const state_t *s, int r)
+{
+    double x = s->land[r] / med[r];
+    return K[r] * (labour[r] && !linear ? FLOOR + sqrt(x) : FLOOR + x);
+}
+
+static bool road_near(const state_t *s, int i)      /* a ROAD within 64: this site costs less */
+{
+    for (int j = 0; j < nsite; j++)
+        if (s->roads >> j & 1 && hypot(site[i].x - site[j].x, site[i].z - site[j].z) <= 64) return true;
+    return false;
+}
+
+static void cost_of(const state_t *s, int i, int k, double *c)
+{
+    double m = SCALE * PRICE[k] * (1 + TIER * s->n);
+    if (road_near(s, i)) m *= 0.75;
+    for (int r = 0; r < NR; r++) c[r] = COST[k][r] * m;
+}
+
+/* found keep k at site i: returns the hours it took; noisy play draws deaths and stretches.
+   Labour by day at the land's rate; by night either in a WATCH's land (safe, its land only) or
+   anywhere at NIGHT_EFF with deaths, whichever gathers more. */
+static double found(state_t *s, int i, int k, bool noisy)
+{
+    double c[NR];
+    cost_of(s, i, k, c);
+    double work = 0, unsafe = 0;
+    for (int r = 0; r < NR; r++)
+        if (labour[r] && c[r] > s->stock[r]) {
+            double day = income(s, r), safe = K[r] * sqrt(s->wland[r] / med[r]);
+            double risky = NIGHT_EFF * day / (1 + DEATH_RATE * DEATH_H);
+            double h = (c[r] - s->stock[r]) / (2.0 / 3 * day + 1.0 / 3 * (safe > risky ? safe : risky));
+            work += h;
+            if (safe <= risky) unsafe += h / 3;
+        }
+    double grow = c[R_CROP] > s->stock[R_CROP] ? (c[R_CROP] - s->stock[R_CROP]) / income(s, R_CROP) : 0;
+    work += c[R_CROP] * HARVEST / K[R_CROP];                  /* the crops grow alone, but are planted and cut by hand */
+    double walk = site_dist(i, s->used) / WALK, deaths = unsafe * DEATH_RATE;
+    if (noisy) {
+        work *= 0.8 + 0.45 * frand();
+        double mean = deaths * (0.5 + frand() * 1.5);        /* some nights are worse: the danger number says which */
+        int n = 0;                                            /* Poisson, by inversion */
+        double p = exp(-mean), u = frand(), f = p;
+        while (u > f && n < 20) { n++; p *= mean / n; f += p; }
+        deaths = n;
+    }
+    double h = (work > grow ? work : grow) + walk + BUILD_H + deaths * DEATH_H;
+    for (int r = 0; r < NR; r++) {
+        if (labour[r]) s->stock[r] = s->stock[r] > c[r] ? s->stock[r] - c[r] : 0;
+        else s->stock[r] += income(s, r) * h - c[r];
+    }
+    double l[NR], cells;
+    site_land(i, s->used, l, &cells);
+    if (k == KD_GRANARY) l[R_CROP] *= BONUS;
+    if (k == KD_MINE) l[R_ORE] *= BONUS, l[R_STONE] *= BONUS;
+    for (int r = 0; r < NR; r++) {
+        s->land[r] += l[r];
+        if (k == KD_WATCH) s->wland[r] += l[r];
+    }
+    if (k == KD_ROAD) s->roads |= 1ull << i;
+    s->used |= 1ull << i;
+    s->kinds[k]++;
+    s->n++;
+    s->t += h;
+    return h;
+}
+
+static int offers(const state_t *s, int *out)
+{
+    int n = 0;
+    for (int o = 0; o < nsite && n < NOFFER; o++) {
+        int i = offer_order[o];
+        if (!(s->used >> i & 1) && site_dist(i, s->used) <= REACH) out[n++] = i;
+    }
+    return n;
+}
+
+static double greedy_finish(state_t s)         /* the greedy rule to GOAL keeps: the hours at the end */
+{
+    while (s.n < GOAL) {
+        int of[NOFFER], no = offers(&s, of), bi = -1, bk = 0;
+        double best = 1e18;
+        for (int a = 0; a < no; a++)
+            for (int k = 0; k < NKD; k++) {
+                state_t t = s;
+                double h = found(&t, of[a], k, false);
+                if (h < best) best = h, bi = of[a], bk = k;
+            }
+        if (bi < 0) return 1e9;
+        found(&s, bi, bk, false);
+    }
+    return s.t;
+}
+
+static double value(const state_t *s, int i, int k)   /* the hours to GOAL keeps if this is the next */
+{
+    state_t t = *s;
+    found(&t, i, k, false);
+    return greedy_finish(t);
+}
+
+/* ---------- the bands ---------- */
+static int fails;
+static void band(const char *what, double v, double lo, double hi)
+{
+    bool ok = v >= lo && v <= hi;
+    printf("  %-44s %9.1f   [%g .. %g]%s\n", what, v, lo, hi, ok ? "" : "   <-- OUT OF BAND");
+    if (!ok) fails++;
+}
+static int cmpd(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return x < y ? -1 : x > y; }
+
+static int best_kind[NKD], situations, lose_near, lose_rich, win[2], runs;
+static double per_keep[2][GOAL][1000], total[2][1000], second;
+
+static void play(int seeds, bool verbose)
+{
+    memset(best_kind, 0, sizeof best_kind);
+    situations = lose_near = lose_rich = runs = win[0] = win[1] = 0;
+    second = 0;
+    for (int s = 1; s <= seeds && s <= 1000; s++) {
+        uint32_t seed = (uint32_t)(s + 1000) * 2654435761u & 0x3FFFFFFFu;   /* new seeds: not the prepass's */
+        world_sites(seed);
+        for (int p = 0; p < 2; p++) {
+            state_t st;
+            state_home(&st);
+            rs = seed * 7 + 1;
+            while (st.n < GOAL && st.t < 40) {
+                int of[NOFFER], no = offers(&st, of), bi = -1, bk = 0;
+                if (!no) { st.t = 1e9; break; }
+                if (p == 0) {                                  /* the planner, and the situation it is in */
+                    double best = 1e18, near_v = 1e18, rich_v = 1e18, kv[NKD] = {1e18, 1e18, 1e18, 1e18};
+                    int near_i = of[0], rich_i = of[0];
+                    for (int a = 0; a < no; a++) {
+                        if (site_dist(of[a], st.used) < site_dist(near_i, st.used)) near_i = of[a];
+                        if (site_rich(of[a], st.used) > site_rich(rich_i, st.used)) rich_i = of[a];
+                    }
+                    for (int a = 0; a < no; a++)
+                        for (int k = 0; k < NKD; k++) {
+                            double v = value(&st, of[a], k);
+                            if (v < best) best = v, bi = of[a], bk = k;
+                            if (v < kv[k]) kv[k] = v;
+                            if (of[a] == near_i && v < near_v) near_v = v;
+                            if (of[a] == rich_i && v < rich_v) rich_v = v;
+                        }
+                    situations++;
+                    best_kind[bk]++;
+                    double next = 1e18;                    /* the best other kind, anywhere on offer */
+                    for (int k = 0; k < NKD; k++) if (k != bk && kv[k] < next) next = kv[k];
+                    second += (next - best) * 60;
+                    lose_near += near_v > best * 1.005;
+                    lose_rich += rich_v > best * 1.005;
+                } else {                                       /* intuitive: nearest site, soonest kind, first listed */
+                    bi = of[0];
+                    for (int a = 1; a < no; a++) if (site_dist(of[a], st.used) < site_dist(bi, st.used)) bi = of[a];
+                    double best = 1e18;
+                    for (int k = 0; k < NKD; k++) {
+                        state_t t = st;
+                        double h = found(&t, bi, k, false);
+                        if (h < best) best = h, bk = k;
+                    }
+                }
+                int n = st.n;
+                double h = found(&st, bi, bk, true);
+                per_keep[p][n][s - 1] = h * 60;
+            }
+            total[p][s - 1] = st.t;
+            win[p] += st.n >= GOAL && st.t <= HOURS;
+            if (verbose && s <= 5)
+                printf("  seed %d %-9s %5.1f h  watch %d granary %d mine %d road %d\n", s, p ? "intuitive" : "planner",
+                       st.t, st.kinds[0], st.kinds[1], st.kinds[2], st.kinds[3]);
+        }
+        runs++;
+    }
+
+}
+
+int keeps_model(int seeds, bool verbose, bool fit)
+{
+    if (getenv("BONUS")) BONUS = atof(getenv("BONUS"));
+    if (getenv("LINEAR")) linear = true;
+    if (getenv("TIER")) TIER = atof(getenv("TIER"));
+    if (getenv("DRATE")) DEATH_RATE = atof(getenv("DRATE")), DEATH_H = atof(getenv("DH"));
+    /* the prepass: the median site's land, per resource */
+    {
+        static double v[NR][40 * NSITE];
+        int n = 0;
+        for (int s = 1; s <= 40; s++) {
+            world_sites((uint32_t)s * 2246822519u & 0x3FFFFFFFu);
+            for (int i = 0; i < nsite; i++, n++) {
+                double l[NR], cells;
+                site_land(i, 0, l, &cells);
+                for (int r = 0; r < NR; r++) v[r][n] = l[r];
+            }
+        }
+        for (int r = 0; r < NR; r++) { qsort(v[r], (size_t)n, sizeof(double), cmpd); med[r] = v[r][n / 2] > 0 ? v[r][n / 2] : 1; }
+        if (verbose) printf("median site: wood %.0f stone %.0f ore %.0f farmland %.0f (lattice cells x counts)\n", med[0], med[1], med[2], med[3]);
+    }
+
+    if (fit) {                                            /* price the kinds so none dominates, then scale to the 15 h */
+        for (int it = 0; it < 25; it++) {
+            play(30, false);
+            double g = 1;
+            for (int k = 0; k < NKD; k++) PRICE[k] *= pow((best_kind[k] + 3.0) / (situations / 4.0 + 3.0), 0.12), g *= PRICE[k];
+            for (int k = 0; k < NKD; k++) PRICE[k] /= pow(g, 1.0 / NKD);
+            qsort(total[0], (size_t)runs, sizeof(double), cmpd);
+            qsort(total[1], (size_t)runs, sizeof(double), cmpd);
+            SCALE *= pow(HOURS / ((total[0][runs * 8 / 10] + total[1][runs / 2]) / 2), 0.7);   /* the planner's 80th and the intuitive's median, about the 15 h */
+            printf("  fit %2d: price %.2f %.2f %.2f %.2f, scale %.3f (intuitive median %.1f h)\n", it, PRICE[0], PRICE[1], PRICE[2], PRICE[3], SCALE, total[1][runs / 2]);
+        }
+    }
+    play(seeds, verbose);
+    printf("keeps (model: %d new seeds, %d situations, the planner and the intuitive player)\n", runs, situations);
+    printf("  the planner's kind:");
+    for (int k = 0; k < NKD; k++) printf("  %s %d%%", kd_name[k], 100 * best_kind[k] / situations);
+    printf("\n");
+    double most = 0, least = 100;
+    for (int k = 0; k < NKD; k++) {
+        double v = 100.0 * best_kind[k] / situations;
+        if (v > most) most = v;
+        if (v < least) least = v;
+    }
+    printf("  the second-best kind costs the planner %.0f min to the 10th keep (mean)\n", second / situations);
+    band("most chosen kind (% of situations)", most, 0, 40);
+    band("least chosen kind (% of situations)", least, 10, 100);
+    band("nearest site loses to the planner (%)", 100.0 * lose_near / situations, 30, 100);
+    band("richest site loses to the planner (%)", 100.0 * lose_rich / situations, 30, 100);
+    band("planner: 10 keeps within 15 h (%)", 100.0 * win[0] / runs, 70, 90);
+    band("intuitive: 10 keeps within 15 h (%)", 100.0 * win[1] / runs, 40, 60);
+    for (int p = 0; p < 2; p++) {
+        qsort(total[p], (size_t)runs, sizeof(double), cmpd);
+        printf("  %-9s hours to 10 keeps: median %.1f, 10th %.1f, 90th %.1f\n", p ? "intuitive" : "planner",
+               total[p][runs / 2], total[p][runs / 10], total[p][runs * 9 / 10]);
+    }
+    double lo = 1e9, hi = 0;
+    for (int n = 0; n < GOAL; n++) {
+        double m[2];
+        for (int p = 0; p < 2; p++) { qsort(per_keep[p][n], (size_t)runs, sizeof(double), cmpd); m[p] = per_keep[p][n][runs / 2]; }
+        if (verbose) printf("  keep %2d: planner %.0f min, intuitive %.0f min (medians)\n", n + 1, m[0], m[1]);
+        for (int p = 0; p < 2; p++) { if (m[p] < lo) lo = m[p]; if (m[p] > hi) hi = m[p]; }
+    }
+    band("shortest keep (median minutes)", lo, 30, 90);
+    band("longest keep (median minutes)", hi, 30, 90);
+    printf("\nkeeps: %s (%d out of band)\n", fails ? "FAIL" : "PASS", fails);
+    return fails ? 1 : 0;
+}
