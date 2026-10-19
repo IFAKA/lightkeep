@@ -31,6 +31,7 @@ const album_t album[] = {
     {AL_PLACE, PL_STAR},                       /* a star that fell at night, found where it landed */
     {AL_PLACE, PL_LAND0}, {AL_PLACE, PL_LAND0 + 1}, {AL_PLACE, PL_LAND0 + 2}, {AL_PLACE, PL_LAND0 + 3},   /* lit lands in bloom */
     {AL_PLACE, PL_LAND0 + 4}, {AL_PLACE, PL_LAND0 + 5}, {AL_PLACE, PL_LAND0 + 6},
+    {AL_PLACE, PL_GIFT},                       /* a present that came down by day, opened */
 };
 const int nalbum = (int)(sizeof album / sizeof album[0]);
 
@@ -46,9 +47,9 @@ static const char *const place_hint[PL_ISLAND] = {
     "PLAY IN SPRING", "PLAY IN SUMMER", "PLAY IN AUTUMN", "PLAY IN WINTER", "OUT AT NIGHT, A STAR MAY FALL: GO SEE",
 };
 static const uint8_t place_icon[PL_ISLAND] = {MOSSY, GEM_ORE, SNOW, SAND, WATER, 0, BEACON, LEAVES, GRASS, LEAVES, SNOW, CRYSTAL};
-_Static_assert(PL_LAND0 == PL_ISLAND + NWK && NPLACE == PL_LAND0 + NWK, "the wonders, then their lands, are the last places");
-static const char *place_of(int id) { return id >= PL_LAND0 ? land_name[id - PL_LAND0] : id >= PL_ISLAND ? wonder_name[id - PL_ISLAND] : place_name[id]; }
-static int place_icon_of(int id) { return id >= PL_LAND0 ? BLOOM : id >= PL_ISLAND ? wonder_icon[id - PL_ISLAND] : place_icon[id]; }
+_Static_assert(PL_LAND0 == PL_ISLAND + NWK && PL_GIFT == PL_LAND0 + NWK && NPLACE == PL_GIFT + 1, "the wonders, then their lands, then the present");
+static const char *place_of(int id) { return id == PL_GIFT ? "A PRESENT" : id >= PL_LAND0 ? land_name[id - PL_LAND0] : id >= PL_ISLAND ? wonder_name[id - PL_ISLAND] : place_name[id]; }
+static int place_icon_of(int id) { return id == PL_GIFT ? CHEST : id >= PL_LAND0 ? BLOOM : id >= PL_ISLAND ? wonder_icon[id - PL_ISLAND] : place_icon[id]; }
 
 /* ---------- hats ---------- */
 
@@ -96,7 +97,7 @@ const char *album_name(int k)
 /* What to do to find an entry, shown under a dark outline. */
 const char *album_hint(int k)
 {
-    if (album[k].kind == AL_PLACE) return album[k].id >= PL_LAND0 ? "LIGHT ITS LIGHT, COME BACK TOMORROW" :
+    if (album[k].kind == AL_PLACE) return album[k].id == PL_GIFT ? "BY DAY, A LANTERN BRINGS ONE" : album[k].id >= PL_LAND0 ? "LIGHT ITS LIGHT, COME BACK TOMORROW" :
                                           album[k].id >= PL_ISLAND ? wonder_hint[album[k].id - PL_ISLAND] : place_hint[album[k].id];
     if (album[k].kind == AL_MOB) return album[k].id == MOB_GLOOM ? "DEFEAT ONE AT NIGHT" : album[k].id == MOB_OWL ? "LIGHT A GIANT TREE'S LIGHT" : "GO NEAR ONE ON GRASS";
     int id = album[k].id;

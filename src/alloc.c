@@ -152,7 +152,8 @@ void alloc_choose(int crops, int saplings)
     if (built_n >= 20) avail |= 1u << AR_BUILD;
     if (has_pick2()) avail |= 1u << AR_DEEP;
     if (M.day >= 3) avail |= 1u << AR_RACE;
-    if (M.star_on) avail |= 1u << AR_STAR;
+    int gx, gy, gz;
+    if (M.star_on || sky_gift_where(&gx, &gy, &gz)) avail |= 1u << AR_STAR;   /* a find to go to: a star, or a present by day */
     int k = alloc_pick(avail);
     if (k < 0) return;
     S.lead = (uint8_t)k; S.lead_on = 1;
@@ -187,7 +188,7 @@ bool alloc_welcome(void)
 {
     char a[40], b[40];
     wonder_t w;
-    int p;
+    int p, gx, gy, gz;
     if (!S.lead_on) return false;
     switch (S.lead) {
     case AR_LIGHTS:
@@ -207,9 +208,10 @@ bool alloc_welcome(void)
     case AR_DEEP:  toast("SKY GEMS WAIT DEEP DOWN", "BELOW LEVEL 12, IRON PICKAXE"); return true;
     case AR_RACE:  toast("TODAY'S RACE WAITS", "TITLE > PLAY > TODAY'S RACE"); return true;
     case AR_STAR:
-        if (!M.star_on) return false;
-        sky_star_text(a, sizeof a);
-        toast("A FALLEN STAR WAITS:", a);
+        if (M.star_on) { sky_star_text(a, sizeof a); toast("A FALLEN STAR WAITS:", a); return true; }
+        if (!sky_gift_where(&gx, &gy, &gz)) return false;
+        sky_gift_text(a, sizeof a);
+        toast("A PRESENT WAITS:", a);
         return true;
     default: return false;                                   /* GROW: what grew is the welcome's first line */
     }

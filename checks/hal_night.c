@@ -82,6 +82,13 @@ static void stand(float x, float y, float z)
     world_load(P.x, P.z);
 }
 
+static void aim_at(float x, float y, float z)
+{
+    float dx = x - P.x, dz = z - P.z, dy = y - (P.y + 1.6f + P.bob_y);
+    P.yaw = atan2f(dz, dx);
+    P.pitch = atan2f(dy, sqrtf(dx * dx + dz * dz));
+}
+
 static void hover(int n) { for (int i = 0; i < n; i++) { P.flying = true; P.vy = 0; idle(1); } P.flying = false; }
 
 /* pixels in the view's upper half that are not the sky colour (the moon, stars, a pillar...) */
@@ -372,6 +379,78 @@ int main(int argc, char **argv)
         CHECK(!finds_left() && finds == 1, "then the pets' finds in one line (%d; %d to come)", finds, finds_left());
         svc_day -= 2;
         quit_to_title();
+    }
+
+    /* ---------- a present by day: a lantern comes down, a chest where it landed, found, opened ---------- */
+    start_world(1, -1);
+    idle(2);
+    M.star_on = 0;
+    M.tod = LK_DAY_LEN / 4;
+    stand(M.sx + 10, M.sy + 30, M.sz);                     /* (off the start: a shaft there; the window first, then its ground) */
+    hover(10);
+    stand(M.sx + 10, (float)colh_at(ffloor(M.sx + 10), ffloor(M.sz)), M.sz);
+    idle(5);
+    CHECK(!mood.night, "by day");
+    toast_clear();
+    sky_gift_now(4321);
+    CHECK(sky_falling() > 0, "a lantern is coming down");
+    idle(60);
+    float ld[3];
+    if (sky_fall_dir(ld)) { P.yaw = atan2f(ld[2], ld[0]) + 0.15f; P.pitch = atan2f(ld[1], sqrtf(ld[0] * ld[0] + ld[2] * ld[2])) - 0.1f; }   /* (off the crosshair) */
+    idle(1);
+    int warm = 0;
+    for (int y = VY; y < VY + LK_VIEW_H; y++) for (int x = VX; x < VX + LK_VIEW_W; x++) warm += lcd[y * SCREEN_W + x] == RGB565(255, 196, 96);
+    CHECK(warm >= 4, "the lantern is seen in the sky (%d px)", warm);
+    shot("09-lantern");
+    idle(200);
+    CHECK(sky_falling() == 0, "it is down (%d left)", sky_falling());
+    {
+        int gx, gy, gz, x2, y2, z2;
+        bool down = sky_gift_where(&gx, &gy, &gz);
+        CHECK(down && toast_has("A PRESENT CAME DOWN!"), "it says a present came down (on %d)", down);
+        sky_gift_now(99);
+        CHECK(!sky_falling(), "never two waiting");
+        float dx = (float)gx - P.x, dz = (float)gz - P.z;
+        CHECK(down && dx * dx + dz * dz >= 35 * 35 && dx * dx + dz * dz <= 95 * 95, "40-90 blocks away (%.0f)", sqrtf(dx * dx + dz * dz));
+        CHECK(down && height_at(gx, gz) > SEA + 1, "on land");
+        CHECK(save_world(1), "saved");
+        S.lead_on = 0;
+        start_world(1, -1);
+        idle(2);
+        CHECK(sky_gift_where(&x2, &y2, &z2) && x2 == gx && z2 == gz && toast_has("A PRESENT WAITS:"), "kept by the save, and the welcome says it waits");
+        M.tod = LK_DAY_LEN / 4;
+        tap(BTN_START); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);
+        CHECK(scr == SC_PLACES, "PLACES (scr %d)", scr);
+        shot("10-places-present");
+        tap(BTN_DOWN); tap(BTN_A);                         /* MARK THIS SPOT, A PRESENT */
+        int k, ax, az;
+        CHECK(scr == SC_PLAY && guide_on(&k, &ax, &az) && k == SP_GIFT && ax == gx && az == gz, "the arrow points to it (kind %d)", k);
+        stand((float)gx + 0.5f, 60, (float)gz + 12.5f);
+        hover(5);
+        int cx = -1, cy = -1, cz = -1;
+        CHECK(sky_gift_where(&cx, &cy, &cz) && get(cx, cy, cz) == CHEST, "a chest, once its land is in the window (%d)", get(cx, cy, cz));
+        CHECK(bflag[get(cx, cy - 1, cz)] & F_SOLID && get(cx, cy - 1, cz) != LEAVES, "on the ground, not a treetop (%d)", get(cx, cy - 1, cz));
+        stand((float)cx + 0.5f, (float)colh_at(cx, cz + 7) + 1, (float)cz + 7.5f);   /* above the ground there, looking at it */
+        hover(2);
+        aim_at((float)cx + 0.5f, (float)cy + 0.5f, (float)cz + 0.5f);
+        idle(1);
+        CHECK(sky_gift_where(&x2, &y2, &z2), "seven blocks off: not found yet");
+        shot("11-present");
+        int found0 = album_count(), have0 = 0, have1 = 0;
+        for (int i = 0; i < INV_N; i++) have0 += P.inv[i].n;
+        stand((float)cx + 0.5f, (float)cy, (float)cz + 1.5f);
+        idle(3);
+        CHECK(!sky_gift_where(&x2, &y2, &z2) && sky_gifts_found() == 1 && SES.gift_found == 1 && toast_has("A PRESENT!"), "found, and said so");
+        aim_at((float)cx + 0.5f, (float)cy + 0.5f, (float)cz + 0.5f);
+        idle(1);
+        tap(BTN_L);
+        for (int i = 0; i < INV_N; i++) have1 += P.inv[i].n;
+        int kg = 0;
+        while (kg < nalbum && !(album[kg].kind == AL_PLACE && album[kg].id == PL_GIFT)) kg++;
+        CHECK(get(cx, cy, cz) == CHEST_OPEN && have1 > have0, "opened: what it held (%d -> %d things)", have0, have1);
+        CHECK(kg < nalbum && album_has(kg) && album_count() > found0, "a find for the collection (count %d -> %d)", found0, album_count());
+        idle(20);
+        CHECK(!guide_on(&k, &ax, &az), "the arrow went");
     }
 
     printf("night: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches,

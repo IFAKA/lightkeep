@@ -91,7 +91,7 @@ static void fill(void)
     R.idle_end = sat8(idle_f / TARGET_FPS);
     R.plans = SES.plans; R.plans_done = SES.plans_done;
     R.flags = (uint8_t)((SES.went_light ? DF_WENT_LIGHT : 0) | (SES.harvest ? DF_HARVEST : 0) | (SES.ores ? DF_ORES : 0) |
-                        (SES.star_found ? DF_STAR : 0) | (SES.seeds + SES.saplings ? DF_PLANTED : 0) | (SES.land ? DF_LAND : 0));
+                        (SES.star_found + SES.gift_found ? DF_STAR : 0) | (SES.seeds + SES.saplings ? DF_PLANTED : 0) | (SES.land ? DF_LAND : 0));
 }
 
 static void happened(int what) { if (what >= R.last || last_at != R.secs) { R.last = (uint8_t)what; last_at = R.secs; } }

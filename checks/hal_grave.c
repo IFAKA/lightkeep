@@ -483,7 +483,7 @@ int main(int argc, char **argv)
 
     /* an older save (nothing after the edits) still loads, without graves */
     CHECK(save_world(1), "saved again");
-    svc_len[1] -= sizeof graves + guide_size() + lands_size();
+    svc_len[1] -= sizeof graves + guide_size() + lands_size() + sky_size();
     start_world(1, -1);
     idle(3);
     CHECK(scr == SC_PLAY && in_world && grave_count() == 0 && get(px, fy - 1, pz) == STONE, "an older save loads (no graves in it)");

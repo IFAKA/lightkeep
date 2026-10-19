@@ -338,7 +338,7 @@ static void show_world(void)
 static void welcome_back(int crops, int trees)
 {
     char b[40], c[40] = "", w[40];
-    int n = M.mode == MODE_CREATIVE ? -1 : next_goal(), np = 0, first = -1, lk;
+    int n = M.mode == MODE_CREATIVE ? -1 : next_goal(), np = 0, first = -1, lk, gx, gy, gz;
     bool full;
     for (int p = 0; p < MAX_PETS; p++) if (M.pets[p].type) { np++; if (first < 0) first = p; }
     ui_fmt(b, sizeof b, "WELCOME BACK! DAY %u", M.day);
@@ -370,6 +370,9 @@ static void welcome_back(int crops, int trees)
     } else if (M.star_on) {
         sky_star_text(w, sizeof w);
         toast("A FALLEN STAR WAITS:", w);
+    } else if (sky_gift_where(&gx, &gy, &gz)) {
+        sky_gift_text(w, sizeof w);
+        toast("A PRESENT WAITS:", w);
     } else if (wonders_next(&wn)) {
         ui_fmt(b, sizeof b, "A %s, %d BLOCKS", wonder_name[wn.kind], wonder_dist(&wn));
         toast("THE NEXT LIGHT WAITS:", b);
@@ -414,7 +417,7 @@ void start_world(int slot, int mode)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
-    lands_clear();
+    lands_clear(); sky_clear();
     photos_clear();
     if (cur_slot > 0) photos_erase(cur_slot);              /* a new world has no photos, whatever was in the slot */
     M.seed = seed; M.mode = (uint8_t)mode; M.day = 1; M.tod = LK_START_TOD; M.season = (uint8_t)(season_now() + 1);
@@ -444,14 +447,14 @@ static void load_title_world(void)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
-    lands_clear();
+    lands_clear(); sky_clear();
     cur_slot = S.last_slot;                                /* behind the title: the world played last */
     bool saved = cur_slot > 0 && load_world(cur_slot);
     if (!saved) {                                          /* none (or it was deleted): the stock one */
         memset(&M, 0, sizeof M);
         memset(graves, 0, sizeof graves);
         guide_clear();
-    lands_clear();
+    lands_clear(); sky_clear();
         photos_clear();
         M.tod = LK_DAY_LEN / 4; M.day = 1;
         world_reset(TITLE_SEED);
@@ -472,7 +475,7 @@ void title_photos(int slot, bool grid)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
-    lands_clear();
+    lands_clear(); sky_clear();
     cur_slot = slot;                                       /* the wall reads and deletes this world's photos; nothing else saves */
     if (load_world(slot)) { if (grid) photos_open(); else photos_open_newest(); }
     if (scr != SC_PHOTOS) load_title_world();              /* unreadable: the title as it was */
@@ -568,7 +571,7 @@ static void loot_chest(int x, int y, int z)
               hat ? hat_name[hat] : n ? line[0] : "NOTHING YOUR BAG HAD ROOM FOR");
     for (int i = hat || jackpot ? 0 : 1; i < nl; i++) toast(i == 0 && (hat || jackpot) ? "THE CHEST HELD:" : "AND:", line[i]);
     goal(G_CHEST);
-    album_find(AL_PLACE, at_wonder ? PL_ISLAND + w.kind : PL_DUNGEON);
+    album_find(AL_PLACE, at_wonder ? PL_ISLAND + w.kind : sky_gift_chest(x, y, z) ? PL_GIFT : PL_DUNGEON);
 }
 
 static void drop_unheld(int x, int y, int z)               /* a torch, plant or door with nothing under it */

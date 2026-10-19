@@ -261,6 +261,7 @@ typedef struct {
     uint16_t split[16];                    /* the race: this run's time at each goal, seconds + 1 */
     uint8_t  plans, plans_done;            /* plans made and finished this visit (plan.c) */
     uint8_t  star_found;                   /* a fallen star found this visit (sky.c) */
+    uint8_t  gift_found;                   /* a present found this visit (sky.c) */
     uint8_t  travels;                      /* trips by light this visit (travel.c) */
     uint8_t  harvest, ores, went_light;    /* wheat harvested, ore mined, the arrow set to a light (the allocator's signals) */
     uint8_t  land;                         /* walked in a land in bloom (lands.c; the allocator's GROW) */
@@ -815,7 +816,7 @@ int  next_goal(void);
 enum { AL_ITEM, AL_MOB, AL_PLACE };
 enum { PL_DUNGEON, PL_DEEP, PL_PEAK, PL_DESERT, PL_SEA, PL_PET, PL_BEACON, PL_SPRING, PL_SUMMER, PL_AUTUMN, PL_WINTER, PL_STAR,
        PL_ISLAND, PL_GEODE, PL_RUIN, PL_TREE, PL_TEMPLE, PL_SPIRE, PL_TOWER,   /* the wonders in WK_ order */
-       PL_LAND0, NPLACE = PL_LAND0 + NWK };                                   /* their lands in bloom, in WK_ order */
+       PL_LAND0, PL_GIFT = PL_LAND0 + NWK, NPLACE };                         /* their lands in bloom, in WK_ order; a present */
 typedef struct { uint8_t kind, id; } album_t;
 extern const album_t album[];
 extern const int nalbum;
@@ -904,7 +905,7 @@ size_t title_ram(void);
  * right points to the one chosen and counts the blocks; there it clears.
  * The way back: a trail of points 16 blocks apart (loops cut out) that the
  * arrow follows back to where it began. Saved after the graves. */
-enum { SP_BASE, SP_MARK, SP_START, SP_GRAVE, SP_TRAIL, SP_PHOTO, SP_LIGHT, SP_PLAN, SP_STAR, NSP };
+enum { SP_BASE, SP_MARK, SP_START, SP_GRAVE, SP_TRAIL, SP_PHOTO, SP_LIGHT, SP_PLAN, SP_STAR, SP_GIFT, NSP };
 const char *guide_look(int x, int y, int z);   /* what a spot looks like: "THE LAKE", "THE HOUSE", "MY SPOT" */
 int  guide_bed(int x, int y, int z);       /* a bed slept in: its base (new if need be) is home; its number, 0 = no room */
 void guide_bed_gone(int x, int y, int z);  /* a bed broken: its base goes */
@@ -959,9 +960,22 @@ int  moon_phase(void);                     /* 0..1023 round the month: 0 new, 51
 void sky_tick(uint32_t frame);             /* every frame of play */
 void sky_reset(void);                      /* a world was put in: no streak under way */
 int  sky_falling(void);                    /* frames of a falling star left, 0 none */
+bool sky_fall_dir(float d[3]);             /* where the streak's head is now, as a direction (tests) */
 void sky_fall_now(uint32_t frame);         /* a star falls now (tests) */
 bool sky_star_where(int *x, int *y, int *z);   /* a fallen star waiting to be found */
 void sky_star_text(char *b, int n);        /* "60 BLOCKS AHEAD, LEFT" (40) */
+#ifndef GIFT_ODDS
+#define GIFT_ODDS 54000                    /* a present's chance each frame out under the sky by day: one in about 30 minutes (./balance) */
+#endif
+void sky_gift_now(uint32_t frame);         /* a present comes down now (tests) */
+bool sky_gift_where(int *x, int *y, int *z);   /* a present waiting to be found (its chest, once put down) */
+void sky_gift_text(char *b, int n);        /* "60 BLOCKS AHEAD, LEFT" (40) */
+bool sky_gift_chest(int x, int y, int z);  /* the last found present's chest */
+int  sky_gifts_found(void);
+void sky_clear(void);                      /* a new world: no present */
+bool sky_save(void);                       /* the present: a section after the lands */
+void sky_load(bool there);
+size_t sky_size(void);
 uint32_t sky_sig(void);                    /* what the view depends on */
 void sky_setup(const float f[3], const float r[3], const float u[3], float th, float tv, uint16_t skyc, bool map, bool under);
 size_t sky_ram(void);

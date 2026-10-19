@@ -315,6 +315,7 @@ static int day_card(int k)
     LINE_IF(SES.tamed >= 0 && M.pets[SES.tamed].type, "NEW PET: %s", nm);
     LINE_IF(SES.lit, "YOU LIT %u OLD LIGHT%s", SES.lit, plural(SES.lit));
     LINE_IF(SES.star_found, "YOU FOUND THE FALLEN STAR");
+    LINE_IF(SES.gift_found, "YOU FOUND A PRESENT");
     LINE_IF(SES.travels, "YOU TRAVELLED BY LIGHT %u TIME%s", SES.travels, plural(SES.travels));
     LINE_IF(SES.asked, "%u PHOTO%s YOUR PETS LOVED", SES.asked, plural(SES.asked));
     LINE_IF(SES.finds, "%u NEW FIND%s (%d/%d)", SES.finds, plural(SES.finds), album_count(), nalbum);
@@ -333,12 +334,14 @@ static int day_card(int k)
     if (cur_slot <= 0) return k;                       /* the race world is not kept */
     int g = M.mode == MODE_CREATIVE ? -1 : next_goal(), left = nalbum - album_count();
     wonder_t nw;
+    int gx, gy, gz;
     info_col[k] = K_TITLE;
     char lead[40];
     alloc_card_line(lead, sizeof lead);
     if (plan_on()) { char pt[40]; plan_text(pt, sizeof pt); ui_fmt(info[k++], 40, "NEXT TIME: %s", pt); }   /* the player's own word first */
     else if (lead[0]) ui_fmt(info[k++], 40, "%s", lead);   /* then the driver the allocator leads with */
     else if (M.star_on) ui_fmt(info[k++], 40, "A FALLEN STAR WAITS TO BE FOUND");
+    else if (sky_gift_where(&gx, &gy, &gz)) ui_fmt(info[k++], 40, "A PRESENT WAITS TO BE FOUND");
     else if (wait_crops) ui_fmt(info[k++], 40, "TOMORROW YOUR WHEAT IS RIPE!");
     else if (wait_saplings) ui_fmt(info[k++], 40, wait_saplings > 1 ? "TOMORROW: NEW TREES!" : "TOMORROW: A NEW TREE!");
     else if (requests_open()) { for (int p = 0; p < MAX_PETS; p++) if (M.req[p].on) { request_text(p, info[k++], 40); break; } }

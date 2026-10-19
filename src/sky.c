@@ -17,6 +17,14 @@
  * find for the collection) for as long as it takes: nothing is lost by leaving
  * it, and the next star falls only once this one is found.
  *
+ * A present by day (milestone 9; Animal Crossing's balloon presents): out under
+ * the open sky by day, with no present waiting, now and then a lantern drifts
+ * across the sky with a present and comes down 40-90 blocks away on land, as a
+ * chest (chest_loot: a varied reward, 1 in 16 a jackpot). The same flight, slower
+ * and warm; the game says where, PLACES lists it, the arrow points; found when
+ * near, a find for the collection when opened. Its state is a save section of
+ * its own, after the lands (older saves: none waiting).
+ *
  * Drawing: once a frame (cam_setup) the moon and the stars in view are projected
  * into per-column tables; a ray that meets the sky asks sky_px (lightkeep.h) with two
  * compares. Nothing is drawn by day, under water or in the map view.
@@ -34,6 +42,8 @@
 #define FALL_ODDS    10000                 /* a chance each frame out under the night sky (./balance models it) */
 #endif
 #define FIND_R       6                     /* this near the crater: found */
+#define GIFT_T       240                   /* frames a present's lantern takes to come down */
+#define GIFT_MAGIC   0x31544647u           /* "GFT1" */
 
 static int8_t   star_q[NSTAR][3];          /* the catalogue: unit directions in 1/127 */
 bool            sky_on;                    /* this frame: the tables below are in use */
@@ -47,6 +57,8 @@ static int      fall_t;                    /* frames of the falling star left */
 static float    fall_d0[3], fall_d1[3];    /* where it starts and ends, as directions */
 static int      fall_x, fall_z;            /* where it lands (fall_x == 0x7FFF: in the sea, nothing to find) */
 static uint32_t fall_seed;
+static bool     fall_gift;                 /* the flight is a present's lantern, not a star */
+static struct { uint32_t magic; uint8_t on, made, pad[2]; int16_t x, z, cx, cy, cz; uint16_t found; } PR;   /* the present (saved) */
 
 static float fsqrt_(float v)
 {
@@ -117,27 +129,30 @@ static int day_q(void)
 
 /* ---------- the falling star ---------- */
 
-static void fall_start(uint32_t frame)
+static void fall_start(uint32_t frame, bool gift)
 {
-    uint32_t h = hash4((int)frame, (int)M.day, 3, 907);
-    fall_seed = h;
+    uint32_t h = hash4((int)frame, (int)M.day, gift ? 4 : 3, 907);
     float az1 = (float)(h & 1023) * (2 * PI_F / 1024), az0 = az1 + 0.9f + (float)((h >> 10) & 255) * (0.8f / 256);
     float el0 = 0.9f + (float)((h >> 18) & 63) * (0.5f / 64), el1 = 0.12f;
-    fall_d0[0] = fcos(el0) * fcos(az0); fall_d0[1] = fsin(el0); fall_d0[2] = fcos(el0) * fsin(az0);
-    fall_d1[0] = fcos(el1) * fcos(az1); fall_d1[1] = fsin(el1); fall_d1[2] = fcos(el1) * fsin(az1);
-    fall_t = FALL_T;
     /* where it lands: 40-90 blocks that way, on land */
     static const uint8_t tries[5] = {60, 45, 75, 90, 40};
-    fall_x = 0x7FFF;
+    int lx = 0x7FFF, lz = 0;
     for (int k = 0; k < 5; k++) {
         int x = ffloor(P.x + fcos(az1) * (float)tries[k]), z = ffloor(P.z + fsin(az1) * (float)tries[k]);
         if (x <= -BORDER_XZ + 8 || x >= BORDER_XZ - 8 || z <= -BORDER_XZ + 8 || z >= BORDER_XZ - 8) continue;
         if (height_at(x, z) <= SEA + 1) continue;
-        fall_x = x; fall_z = z;
+        lx = x; lz = z;
         break;
     }
+    if (gift && lx == 0x7FFF) return;                      /* a present only comes down on land */
+    fall_seed = h; fall_gift = gift; fall_x = lx; fall_z = lz;
+    fall_d0[0] = fcos(el0) * fcos(az0); fall_d0[1] = fsin(el0); fall_d0[2] = fcos(el0) * fsin(az0);
+    fall_d1[0] = fcos(el1) * fcos(az1); fall_d1[1] = fsin(el1); fall_d1[2] = fcos(el1) * fsin(az1);
+    fall_t = gift ? GIFT_T : FALL_T;
     sfx(SFX_STAR);
 }
+
+static int fall_len(void) { return fall_gift ? GIFT_T : FALL_T; }
 
 static void fall_land(void)                                 /* the streak is over: say where it fell */
 {
@@ -147,6 +162,31 @@ static void fall_land(void)                                 /* the streak is ove
     float dx = (float)fall_x + 0.5f - P.x, dz = (float)fall_z + 0.5f - P.z, a = dx < 0 ? -dx : dx, c = dz < 0 ? -dz : dz;
     ui_fmt(b, sizeof b, "%d BLOCKS %s", (int)((a > c ? a + c * 0.4f : c + a * 0.4f) + 0.5f), way_word(fall_x, fall_z));
     toast("A STAR FELL!", b);
+}
+
+static void gift_land(void)                                 /* the lantern is down: say where */
+{
+    char b[40];
+    PR.on = 1; PR.made = 0; PR.x = (int16_t)fall_x; PR.z = (int16_t)fall_z;
+    sky_gift_text(b, sizeof b);
+    toast("A PRESENT CAME DOWN!", b);
+}
+
+/* The present's chest, put down once its land is in the window: on the nearest open ground (not a treetop). */
+static void gift_chest(void)
+{
+    int bx = PR.x, bz = PR.z, by = -1;
+    for (int r = 0; r <= 3 && by < 0; r++)
+        for (int dz = -r; dz <= r && by < 0; dz++)
+            for (int dx = -r; dx <= r && by < 0; dx++) {
+                if ((dx > -r && dx < r && dz > -r && dz < r)) continue;   /* this ring only */
+                int x = PR.x + dx, z = PR.z + dz, y = colh_at(x, z), t = get(x, y - 1, z);
+                if (y < 2 || y >= BUILD_TOP - 1 || !(bflag[t] & F_SOLID) || t == LEAVES || get(x, y, z) != AIR) continue;
+                bx = x; by = y; bz = z;
+            }
+    if (by < 0) { bx = PR.x; bz = PR.z; by = colh_at(bx, bz); }
+    if (by >= 1 && by < BUILD_TOP - 1) set_block(bx, by, bz, CHEST);
+    PR.cx = (int16_t)bx; PR.cy = (int16_t)by; PR.cz = (int16_t)bz; PR.made = 1;
 }
 
 /* The crater, built once the land it fell on is in the window: a gem ore, glowing crystal at the corners. */
@@ -172,6 +212,26 @@ bool sky_star_where(int *x, int *y, int *z)                /* a fallen star wait
     return true;
 }
 
+bool sky_gift_where(int *x, int *y, int *z)                /* a present waiting to be found */
+{
+    if (!PR.on) return false;
+    *x = PR.made ? PR.cx : PR.x; *z = PR.made ? PR.cz : PR.z;
+    *y = PR.made ? PR.cy : in_window(*x, *z) ? colh_at(*x, *z) : height_at(*x, *z);
+    return true;
+}
+
+void sky_gift_text(char *b, int n)                          /* "60 BLOCKS AHEAD, LEFT" (40) */
+{
+    int x, y, z;
+    b[0] = 0;
+    if (!sky_gift_where(&x, &y, &z)) return;
+    float dx = (float)x + 0.5f - P.x, dz = (float)z + 0.5f - P.z, a = dx < 0 ? -dx : dx, c = dz < 0 ? -dz : dz;
+    ui_fmt(b, n, "%d BLOCKS %s", (int)((a > c ? a + c * 0.4f : c + a * 0.4f) + 0.5f), way_word(x, z));
+}
+
+bool sky_gift_chest(int x, int y, int z) { return PR.found && x == PR.cx && y == PR.cy && z == PR.cz; }   /* the last present's chest */
+int  sky_gifts_found(void) { return PR.found; }
+
 void sky_star_text(char *b, int n)                          /* "FALLEN STAR: 60 BLOCKS AHEAD, LEFT" (40) */
 {
     b[0] = 0;
@@ -184,8 +244,19 @@ void sky_star_text(char *b, int n)                          /* "FALLEN STAR: 60 
 void sky_tick(uint32_t frame)
 {
     if (fall_t) {
-        if (--fall_t == 0) fall_land();
+        if (--fall_t == 0) { if (fall_gift) gift_land(); else fall_land(); }
         return;
+    }
+    if (PR.on) {
+        if (!PR.made && in_window(PR.x, PR.z)) gift_chest();
+        float dx = (float)PR.cx + 0.5f - P.x, dz = (float)PR.cz + 0.5f - P.z;
+        if (PR.made && dx * dx + dz * dz <= (float)(FIND_R * FIND_R)) {   /* found */
+            PR.on = 0; PR.found++; SES.gift_found++;
+            sfx(SFX_WONDER);
+            toast_now("A PRESENT!", "OPEN THE CHEST");
+            int k, gx, gz;
+            if (guide_on(&k, &gx, &gz) && k == SP_GIFT) guide_off();
+        }
     }
     if (M.star_on) {
         if (!M.star_made && in_window(M.star_x, M.star_z)) crater();
@@ -198,17 +269,29 @@ void sky_tick(uint32_t frame)
             int k, gx, gz;
             if (guide_on(&k, &gx, &gz) && k == SP_STAR) guide_off();
         }
-        return;
     }
-    if (!mood.night || M.mode != MODE_SURVIVAL) return;
-    if (hash4((int)frame, (int)M.day, 5, 909) % FALL_ODDS) return;
+    if (M.mode != MODE_SURVIVAL) return;
+    if (mood.night ? M.star_on || hash4((int)frame, (int)M.day, 5, 909) % FALL_ODDS : PR.on || hash4((int)frame, (int)M.day, 6, 911) % GIFT_ODDS) return;
     if (sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z)) != 0) return;   /* under a roof: no sky to see it in */
-    fall_start(frame);
+    fall_start(frame, !mood.night);
 }
 
 int  sky_falling(void) { return fall_t; }
-void sky_fall_now(uint32_t frame) { if (!fall_t && !M.star_on) fall_start(frame); }
+bool sky_fall_dir(float d[3])                               /* where the streak's head is now, as a direction (tests) */
+{
+    if (!fall_t) return false;
+    float s = (float)(fall_len() - fall_t) / (float)fall_len();
+    for (int k = 0; k < 3; k++) d[k] = fall_d0[k] + (fall_d1[k] - fall_d0[k]) * s;
+    return true;
+}
+void sky_fall_now(uint32_t frame) { if (!fall_t && !M.star_on) fall_start(frame, false); }
+void sky_gift_now(uint32_t frame) { if (!fall_t && !PR.on) fall_start(frame, true); }
 void sky_reset(void) { fall_t = 0; }
+
+void sky_clear(void) { memset(&PR, 0, sizeof PR); }
+bool sky_save(void) { PR.magic = GIFT_MAGIC; return svc_save_write(&PR, sizeof PR); }
+size_t sky_size(void) { return sizeof PR; }
+void sky_load(bool there) { if (!there || !svc_load_read(&PR, sizeof PR) || PR.magic != GIFT_MAGIC) memset(&PR, 0, sizeof PR); }
 
 /* What the view depends on: the streak's frame, the moon's place (to the ray column), the dark. */
 uint32_t sky_sig(void)
@@ -272,6 +355,25 @@ static void disc(float ic, float jc, float rr, float c)
     }
 }
 
+/* A present's lantern: a warm 2 x 2 with the present, dimmer, under it (it has the columns to itself: by day no stars). */
+static void lantern(const float f[3], const float r[3], const float u[3], float th, float tv)
+{
+    float d[3], ic, jc, zc;
+    float s = (float)(GIFT_T - fall_t) / (float)GIFT_T;
+    d[0] = fall_d0[0] + (fall_d1[0] - fall_d0[0]) * s; d[1] = fall_d0[1] + (fall_d1[1] - fall_d0[1]) * s; d[2] = fall_d0[2] + (fall_d1[2] - fall_d0[2]) * s;
+    project(d, f, r, u, th, tv, &ic, &jc, &zc);
+    int i = (int)ic, j = (int)jc;
+    if (zc >= 0.05f && i >= 0 && i + 1 < RW && j >= 0 && j + 2 < RH)
+        for (int c = 0; c < 2; c++) {
+            sky_sj[i + c][0] = (uint8_t)(j | 128); sky_sj[i + c][1] = (uint8_t)((j + 1) | 128);
+            sky_sj[i + c][2] = c ? 255 : (uint8_t)(j + 2);
+            sky_sn[i + c] = (uint8_t)(c ? 2 : 3);
+            sky_ci[i + c] = 1;
+            sky_on = true;
+        }
+    sky_star_c[0] = RGB565(200, 60, 50); sky_star_c[1] = RGB565(255, 196, 96);   /* the present red, the lantern warm */
+}
+
 void sky_setup(const float f[3], const float r[3], const float u[3], float th, float tv, uint16_t skyc, bool map, bool under)
 {
     sky_on = false;
@@ -291,6 +393,7 @@ void sky_setup(const float f[3], const float r[3], const float u[3], float th, f
             disc(ic, jc, rr, -1.0f);
             sky_moon_c = blend565_(skyc, blend565_(RGB565(255, 250, 225), RGB565(255, 165, 60), dl >= 7 ? 0 : (7 - dl) * 10), 28);
         }
+        if (fall_t && fall_gift) lantern(f, r, u, th, tv);
         return;
     }
     /* the moon */
@@ -318,12 +421,13 @@ void sky_setup(const float f[3], const float r[3], const float u[3], float th, f
         sky_star_c[0] = blend565_(skyc, RGB565(200, 210, 235), dl == 1 ? 18 : 10);
         sky_star_c[1] = blend565_(skyc, RGB565(255, 255, 245), dl == 1 ? 30 : 16);
     }
-    /* the falling star: a bright head and two fainter points of tail along its line */
-    if (fall_t) {
+    /* the falling star: a bright head and two fainter points of tail along its line (or a present's lantern) */
+    if (fall_t && fall_gift) lantern(f, r, u, th, tv);
+    else if (fall_t) {
         for (int k = 0; k < 3; k++) {
-            float s = (float)(FALL_T - fall_t) - (float)k * 2.0f;
+            float s = (float)(fall_len() - fall_t) - (float)k * 2.0f;
             if (s < 0) continue;
-            s /= (float)FALL_T;
+            s /= (float)fall_len();
             d[0] = fall_d0[0] + (fall_d1[0] - fall_d0[0]) * s; d[1] = fall_d0[1] + (fall_d1[1] - fall_d0[1]) * s; d[2] = fall_d0[2] + (fall_d1[2] - fall_d0[2]) * s;
             project(d, f, r, u, th, tv, &ic, &jc, &zc);
             if (zc < 0.05f) continue;
@@ -345,5 +449,5 @@ size_t sky_ram(void)
 {
     return sizeof star_q + sizeof sky_on + sizeof sky_mj0 + sizeof sky_mj1 + sizeof sky_mg0 + sizeof sky_mg1 + sizeof sky_sj + sizeof sky_sn + sizeof sky_ci +
            sizeof sky_moon_c + sizeof sky_star_c + 3 * sizeof moon_ic + sizeof fall_t + sizeof fall_d0 + sizeof fall_d1 +
-           sizeof fall_x + sizeof fall_z + sizeof fall_seed;
+           sizeof fall_x + sizeof fall_z + sizeof fall_seed + sizeof fall_gift + sizeof PR;
 }

@@ -87,7 +87,7 @@ static void mark_label(int i, char *b, int n)
 
 static void name_of(int kind, int num, char *b, int n)
 {
-    static const char *const nm[] = {"BASE", "MARK", "WORLD SPAWN", "GRAVE", "BACK THE WAY I CAME", "PHOTO", "NEXT LIGHT", "MY PLAN", "THE FALLEN STAR"};
+    static const char *const nm[] = {"BASE", "MARK", "WORLD SPAWN", "GRAVE", "BACK THE WAY I CAME", "PHOTO", "NEXT LIGHT", "MY PLAN", "THE FALLEN STAR", "A PRESENT"};
     int i;
     wonder_t w;
     if (kind == SP_LIGHT && wonders_next(&w)) ui_fmt(b, n, "%s", wonder_name[w.kind]);
@@ -178,11 +178,12 @@ static void say(const char *s);
    the start), in one press; again: no arrow. */
 void guide_next(void)
 {
-    int kind, x, y, z, n = 0, k[5][5];
+    int kind, x, y, z, n = 0, k[6][5];
     if (guide_on(&kind, &x, &z)) { guide_off(); sfx(SFX_BACK); return; }
     wonder_t w;
     if (plan_on() && plan_spot(&x, &y, &z)) { int c[5] = {SP_PLAN, 0, x, y, z}; memcpy(k[n++], c, sizeof c); }
     if (sky_star_where(&x, &y, &z)) { int c[5] = {SP_STAR, 0, x, y, z}; memcpy(k[n++], c, sizeof c); }
+    if (sky_gift_where(&x, &y, &z)) { int c[5] = {SP_GIFT, 0, x, y, z}; memcpy(k[n++], c, sizeof c); }
     if (wonders_next(&w)) { int c[5] = {SP_LIGHT, 0, w.x, w.y, w.z}; memcpy(k[n++], c, sizeof c); }
     if (W.home) { const spot_t *s = &W.s[W.home - 1]; int c[5] = {SP_BASE, s->num, s->x, s->y, s->z}; memcpy(k[n++], c, sizeof c); }
     { int c[5] = {SP_START, 0, ffloor(M.sx), ffloor(M.sy), ffloor(M.sz)}; memcpy(k[n++], c, sizeof c); }
@@ -270,6 +271,7 @@ void guide_tick(void)
     if (g->kind == SP_GRAVE && !grave_is(g->x, g->y, g->z)) { g->on = 0; return; }
     if (g->kind == SP_PLAN && !plan_on()) { g->on = 0; return; }
     if (g->kind == SP_STAR && !M.star_on) { g->on = 0; return; }
+    { int x, y, z; if (g->kind == SP_GIFT && !sky_gift_where(&x, &y, &z)) { g->on = 0; return; } }
     int dy = g->y - feet_y();
     if (dist_to(g->x, g->z) <= ARRIVE && dy < 4 && dy > -4) arrived();
 }
@@ -286,6 +288,7 @@ static const char *const icon_art[NSP][8] = {
     {"...ss...", "..ssss..", "...ss...", "...ww...", "...ww...", "...ww...", "..gwwg..", ".gggggg."},   /* a light: its pillar */
     {".wwwwww.", ".w....w.", ".w.ss.w.", ".w.ss.w.", ".w....w.", ".w.ss.w.", ".w....w.", ".wwwwww."},   /* the plan: a note */
     {"......w.", ".....w..", "s...w...", ".s.w....", "..ss....", ".ssss...", "..ss....", ".s..s..."},   /* a fallen star */
+    {"..w..w..", "...ww...", "rrrwwrrr", "rrrwwrrr", "wwwwwwww", "rrrwwrrr", "rrrwwrrr", "rrrwwrrr"},   /* a present */
 };
 
 static void icon(uint16_t *fb, int x, int y, int kind) { kit_pixmap(fb, x, y, icon_art[kind]); }
@@ -370,9 +373,9 @@ const char *guide_look(int x, int y, int z) { return look_words[guess_name(x, y,
 
 #define PL_R  ((rect_t){8, 8, 304, 224})
 #define VIS   8                            /* rows shown */
-enum { R_GRAVE0 = 100, R_STOP = 200, R_MARK, R_TRAIL, R_START, R_LIGHT, R_PLAN, R_STAR };   /* rows: 0.. spots, then these */
+enum { R_GRAVE0 = 100, R_STOP = 200, R_MARK, R_TRAIL, R_START, R_LIGHT, R_PLAN, R_STAR, R_GIFT };   /* rows: 0.. spots, then these */
 
-static uint8_t rows[7 + MAX_SPOTS + MAX_GRAVES];            /* stop, mark, the plan, way back, next light, start, then the spots and graves */
+static uint8_t rows[8 + MAX_SPOTS + MAX_GRAVES];            /* stop, mark, the plan, way back, next light, start, then the spots and graves */
 static int nrows, sel, view_top;
 static bool sure;                            /* DELETE was pressed once: again deletes */
 static bool naming;                          /* MARK THIS SPOT: choosing its name */
@@ -404,6 +407,7 @@ static void build_rows(void)
     rows[nrows++] = R_MARK;
     if (plan_spot(&px, &py, &pz)) rows[nrows++] = R_PLAN;
     if (sky_star_where(&px, &py, &pz)) rows[nrows++] = R_STAR;
+    if (sky_gift_where(&px, &py, &pz)) rows[nrows++] = R_GIFT;
     if (trail_ready()) rows[nrows++] = R_TRAIL;
     wonder_t w;
     if (wonders_next(&w)) rows[nrows++] = R_LIGHT;
@@ -546,6 +550,7 @@ static void choose(int row)
     if (row == R_LIGHT && wonders_next(&w)) { follow(SP_LIGHT, 0, w.x, w.y, w.z); return; }
     if (row == R_PLAN && plan_spot(&px, &py, &pz)) { follow(SP_PLAN, 0, px, py, pz); return; }
     if (row == R_STAR && sky_star_where(&px, &py, &pz)) { follow(SP_STAR, 0, px, py, pz); return; }
+    if (row == R_GIFT && sky_gift_where(&px, &py, &pz)) { follow(SP_GIFT, 0, px, py, pz); return; }
     if (place_of(row, &p)) follow(p.kind, p.num, p.x, p.y, p.z);
 }
 
@@ -605,6 +610,7 @@ static const char *help_of(int row)
     if (row == R_LIGHT) return "AN OLD LIGHT: FOLLOW ITS PILLAR";
     if (row == R_PLAN) return "WHAT YOU PLANNED TO DO NEXT";
     if (row == R_STAR) return "A STAR FELL THERE: GO AND SEE";
+    if (row == R_GIFT) return "A PRESENT CAME DOWN THERE";
     if (!place_of(row, &p)) return "";
     switch (p.kind) {
     case SP_BASE:  return W.home == row + 1 ? "YOUR BED: YOU WAKE UP HERE" : "A BED YOU SLEPT IN";
@@ -657,6 +663,11 @@ static void draw_list(uint16_t *fb, rect_t r)
             icon(fb, r.x + 10, y - 2, SP_STAR);
             kit_text(fb, r.x + 32, y, "THE FALLEN STAR", c);
             if (sky_star_where(&px, &py, &pz)) { place_t q = {SP_STAR, 0, px, py, pz}; where_text(&q, t, sizeof t); }
+        } else if (row == R_GIFT) {
+            int px, py, pz;
+            icon(fb, r.x + 10, y - 2, SP_GIFT);
+            kit_text(fb, r.x + 32, y, "A PRESENT", c);
+            if (sky_gift_where(&px, &py, &pz)) { place_t q = {SP_GIFT, 0, px, py, pz}; where_text(&q, t, sizeof t); }
         } else if (place_of(row, &p)) {
             icon(fb, r.x + 10, y - 2, p.kind);
             name_of(p.kind, p.num, nm, sizeof nm);

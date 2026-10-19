@@ -305,6 +305,20 @@ int main(int argc, char **argv)
         band("nights with a star (%)", 100.0 * starry / nights, 12.5, 34);   /* one every 3-8 nights */
     }
 
+    /* ---------- presents by day: each frame by day out under the sky, the game's own odds (sky.c), one waiting at most ---------- */
+    printf("presents (model days: the minutes by day outdoors between one and the next)\n");
+    {
+        double sum = 0;
+        int n = 2000;
+        uint32_t rs3 = 4242;
+        for (int i = 0; i < n; i++) {
+            int f = 0;
+            do { rs3 = rs3 * 1103515245u + 12345u; f++; } while ((rs3 >> 8) % (uint32_t)GIFT_ODDS);
+            sum += f;
+        }
+        band("minutes by day outdoors per present", sum / n / TARGET_FPS / 60, 20, 40);
+    }
+
     printf("\nbalance: %s (%d out of band)\n", fails ? "FAIL" : "PASS", fails);
     return fails ? 1 : 0;
 }
