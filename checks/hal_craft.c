@@ -304,13 +304,13 @@ int main(int argc, char **argv)
     for (int i = 0; i < 3 * TARGET_FPS; i++) { step(0); if (toast_dy() < 0) out++; }
     CHECK(out >= 2 && out <= 4, "and leaves in fewer frames than it came (%d)", out);
     toast_clear(); idle(2);
-    tap(BTN_START);                                        /* the pause menu: its first frame dim, settled by the fourth */
+    tap(BTN_START);                                        /* the pause menu: its first frame dim (its middle: it unfolds from there), settled by the fourth */
     int f0 = menu_fade();
     rect_t mr = menu_rect();
-    int l0 = lum(lcd[(mr.y + 12) * SCREEN_W + mr.x + mr.w / 2]);
+    int l0 = lum(lcd[(mr.y + mr.h / 2) * SCREEN_W + mr.x + mr.w / 2]);
     idle(1); int f1 = menu_fade();
     idle(3);
-    int l1 = lum(lcd[(mr.y + 12) * SCREEN_W + mr.x + mr.w / 2]);
+    int l1 = lum(lcd[(mr.y + mr.h / 2) * SCREEN_W + mr.x + mr.w / 2]);
     CHECK(f0 < f1 && f1 < 32 && menu_fade() == 32, "the panel comes up over frames (%d, %d, %d)", f0, f1, menu_fade());
     CHECK(l0 < l1, "its first frame darker than its settled one (%d < %d)", l0, l1);
     tap(BTN_B); idle(2);

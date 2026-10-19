@@ -125,7 +125,7 @@ int main(int argc, char **argv)
     M.tod = MC_DAY_LEN / 4;
     stand(M.sx, 56, M.sz);
     P.pitch = 0.95f; P.yaw = PI_F / 2;                     /* up, looking +z: midnight's moon is there (56 degrees up) */
-    hover(3);
+    hover(12);                                             /* (past the world's arrival out of the dark) */
     toast_clear(); idle(2);
     int day_marks = sky_marks(VX + 20, VX + MC_VIEW_W - 20);
     CHECK(sky_on && day_marks >= 20 && day_marks <= 400, "by day: the sun, and only the sun (%d marks)", day_marks);
