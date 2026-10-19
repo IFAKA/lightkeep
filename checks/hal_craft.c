@@ -72,6 +72,15 @@ static void step(uint16_t held)
     }
 }
 static void idle(int n) { while (n--) step(0); }
+static void walk(void)                                     /* a frame with the left stick forward */
+{
+    input_t in = {0};
+    in.ly = 127;
+    runner_step(in);
+    game_render_full(ref);
+    frames++;
+    if (memcmp(ref, lcd, sizeof lcd) != 0) { mismatches++; memcpy(lcd, ref, sizeof lcd); }
+}
 
 static void stand(float x, float y, float z)
 {
@@ -213,6 +222,61 @@ int main(int argc, char **argv)
     hover(1); idle(3);
     uint16_t gd = lcd[(VY + MC_VIEW_H / 2 + 12) * SCREEN_W + VX + MC_VIEW_W / 2 + 12];
     CHECK(G8(gd) > R8(gd) && G8(gd) > B8(gd) && lum(gd) > lum(gp) * 2, "and green by day (%d %d %d)", R8(gd), G8(gd), B8(gd));
+
+    /* ---------- the hand: the held item or the empty hand, bottom right; it swings; CALM holds it ---------- */
+    M.tod = MC_DAY_LEN / 4;
+    stand((float)gx + 0.5f, (float)gy, (float)gz + 0.5f);
+    P.pitch = 0; P.yaw = 0;
+    for (int i = 0; i < 9; i++) P.inv[i].n = 0;
+    P.sel = 0; P.swing_t = 0;
+    hover(1); idle(3);
+    shot("06-hand");
+    const uint16_t skin = RGB565(235, 190, 150);
+    int hx0 = SCREEN_W, skin_n = 0;
+    for (int y = VY + MC_VIEW_H - 48; y < VY + MC_VIEW_H; y++)
+        for (int x = VX + MC_VIEW_W - 48; x < VX + MC_VIEW_W; x++)
+            if (lcd[y * SCREEN_W + x] == skin) { skin_n++; if (x < hx0) hx0 = x; }
+    CHECK(skin_n >= 60, "the empty hand shows bottom right (%d skin pixels)", skin_n);
+    P.swing_t = 6; idle(1);                                /* mid-swing: down and in */
+    shot("07-hand-swing");
+    int hx1 = SCREEN_W, skin_n1 = 0;
+    for (int y = VY + MC_VIEW_H - 48; y < VY + MC_VIEW_H; y++)
+        for (int x = VX + MC_VIEW_W - 48; x < VX + MC_VIEW_W; x++)
+            if (lcd[y * SCREEN_W + x] == skin) { skin_n1++; if (x < hx1) hx1 = x; }
+    CHECK(hx1 < hx0 - 4, "the swing brings the hand in (%d -> %d)", hx0, hx1);
+    idle(8);
+    P.inv[0].id = LOG; P.inv[0].n = 3; P.sel = 0;
+    idle(2);
+    shot("08-hand-log");
+    int bark = 0, skin2 = 0;
+    for (int y = VY + MC_VIEW_H - 48; y < VY + MC_VIEW_H; y++)
+        for (int x = VX + MC_VIEW_W - 48; x < VX + MC_VIEW_W; x++) {
+            uint16_t c = lcd[y * SCREEN_W + x];
+            if (c == skin) skin2++;
+            for (int v = 0; v < 8 && c; v++) for (int u = 0; u < 8; u++) if (TEX(LOG)[0][v][u] == c) { bark++; c = 0; break; }
+        }
+    CHECK(bark >= 400 && skin2 < 10, "a held log shows instead of the hand (%d bark pixels, %d skin)", bark, skin2);
+    /* the step: the hand sways with it, and VIEW MOTION: CALM holds it */
+    uint32_t sig0 = hand_sig();
+    int moved = 0;
+    for (int i = 0; i < 16; i++) { walk(); moved += hand_sig() != sig0; sig0 = hand_sig(); }
+    CHECK(moved >= 4, "walking, the hand sways (%d changes in 16 frames)", moved);
+    S.motion = 1;
+    idle(2);
+    sig0 = hand_sig(); moved = 0;
+    for (int i = 0; i < 16; i++) { walk(); moved += hand_sig() != sig0; sig0 = hand_sig(); }
+    CHECK(moved == 0, "VIEW MOTION: CALM holds the hand still (%d changes)", moved);
+    CHECK(P.bob_y > -0.01f, "and the eye level (bob %.3f)", P.bob_y);
+    S.motion = 0;
+    /* the camera: no hand in a picture */
+    menu_open(SC_CAMERA, 0);
+    idle(3);
+    int skin3 = 0;
+    for (int y = VY + MC_VIEW_H - 48; y < VY + MC_VIEW_H; y++)
+        for (int x = VX + MC_VIEW_W - 48; x < VX + MC_VIEW_W; x++) skin3 += lcd[y * SCREEN_W + x] == skin;
+    CHECK(skin3 == 0, "no hand in the camera's picture (%d)", skin3);
+    menu_pop();
+    idle(2);
 
     printf("craft: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches, fails || mismatches ? "FAIL" : "PASS");
     return fails || mismatches ? 1 : 0;
