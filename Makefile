@@ -125,6 +125,11 @@ whole: $(CORE) $(MCG) hal/hal_whole.c
 sound: $(CORE) $(MCG) hal/hal_sound.c
 	$(CC) $(CFLAGS) $(MCD) $(MCT) $(MC) $(INC) $^ -o $@ -lm
 
+# The soundtrack as an album to listen to (ALBUM.md): the game's composer, arranged into 12 tracks and rendered
+# at 44.1 kHz stereo with its loudness, peak and key bands: ./album [dir] (default soundtrack/), exits 1 on a failure.
+album: $(CORE) $(MCG) hal/hal_album.c
+	$(CC) $(CFLAGS) $(MCD) $(MC) $(INC) $^ -o $@ -lm
+
 # The backtest of the wonders: hundreds of seeds through the world generation, against target bands: ./balance [seeds] [-v]
 balance: $(CORE) $(MCG) hal/hal_balance.c
 	$(CC) $(CFLAGS) $(MCD) $(MC) $(INC) $^ -o $@ -lm
@@ -228,8 +233,8 @@ test-mc: headless-mc headless-mc-night shots doors grave title places names bala
 	./whole /tmp/mc-whole | tail -1
 
 clean:
-	rm -f whole craft sound night alloc diary report cores flash headless-mc-flash shots-flash headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf frame.ppm
+	rm -f whole craft sound album night alloc diary report cores flash headless-mc-flash shots-flash headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf frame.ppm
 
 # Always rebuild (takes a second) so changing FP=... is never silently ignored.
-.PHONY: whole craft sound night alloc diary report cores flash headless-mc-flash shots-flash test-pico web-mc all test test-fp test-mc clean cpu cpu-fp cpu-mc cpu-mc-water headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names \
+.PHONY: whole craft sound album night alloc diary report cores flash headless-mc-flash shots-flash test-pico web-mc all test test-fp test-mc clean cpu cpu-fp cpu-mc cpu-mc-water headless sdl headless-fp sdl-fp headless-mc headless-mc-night sdl-mc shots doors grave title places names \
         qemu-fp.elf qemu-mc.elf qemu-mc-water.elf qemu-iso.elf
