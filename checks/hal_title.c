@@ -208,7 +208,7 @@ int main(int argc, char **argv)
 
     /* the title's PHOTOS: world 1's album over the title, deleting there, then the title again */
     svc_blob_erase(2);                                     /* world 1's preview: as a world photographed before previews */
-    tap(BTN_DOWN); tap(BTN_A);                             /* PHOTOS */
+    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);              /* (CONTINUE, PLAY,) PHOTOS */
     idle(6);
     check(scr == SC_GALLERY && photo_has_thumb(1), "the title's PHOTOS lists the worlds, and makes the missing preview itself");
     shot("t21-gallery");
@@ -263,7 +263,7 @@ int main(int argc, char **argv)
     check(scr == SC_WARDROBE, "creative pause: WARDROBE right after PLACES");
     while (scr != SC_PLAY) tap(BTN_B);
     quit_to_title();
-    tap(BTN_DOWN); tap(BTN_A); tap(BTN_A);                 /* PHOTOS, the creative world: none */
+    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A); tap(BTN_A);  /* (CONTINUE, PLAY,) PHOTOS, the creative world: none */
     check(scr == SC_GALLERY && !in_world, "a world with no photos does not open");
     tap(BTN_B);
 
