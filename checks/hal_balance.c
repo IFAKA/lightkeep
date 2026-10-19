@@ -211,6 +211,55 @@ int main(int argc, char **argv)
     printf("structures (the first 60 seeds, built in the window)\n");
     band("broken (light missing, no room, not where it belongs)", bad_struct, 0, 0);
     band("gems in a geode, mean", geodes ? (double)gems_total / geodes : 0, 2.5, 6);
+    /* ---------- the night's pacing: the director, driven through nights by three kinds of player ----------
+       A model night (6 minutes of 30 fps): a Gloom is made every 40 frames if fewer than the cap are out
+       (half the tries find a dark spot); each one out hits a weak player every ~25 s, an average one every
+       ~40 s; a strong player defeats one every ~10 s, an average one every ~25 s, a weak one every ~60 s. */
+    printf("the night's pacing (model nights, normal monsters: at most 5)\n");
+    static const char *const who[3] = {"weak", "average", "strong"};
+    static const int rate[3] = {2, 3, 6}, hit_s[3] = {25, 40, 0}, kill_s[3] = {60, 25, 10};
+    uint32_t rs = 12345;
+    #define RND() (rs = rs * 1103515245u + 12345u, (rs >> 16) & 0x7FFF)
+    for (int p = 0; p < 3; p++) {
+        double sum_out = 0, peaks = 0, calm_max = 0, top3 = 0, top5 = 0;
+        int nights = 200;
+        for (int n = 0; n < nights; n++) {
+            director_event(2); director_step(0);           /* (reset: a death, then the calm runs out below) */
+            for (int f = 0; f < 2 * 60 * 30; f++) director_step(0);
+            for (int f = 0; f < 300; f++) director_step(0);
+            director_event(0); director_event(0);          /* tension low-ish at dusk */
+            int out = 0, calm = 0, prev_cap = 0, top = 0;
+            for (int f = 0; f < 6 * 60 * 30; f++) {
+                director_step(rate[p]);
+                int cap = director_cap(5);
+                if (f % 40 == 0 && out < cap && RND() % 2) out++;
+                for (int g = 0; g < out; g++) {
+                    if (hit_s[p] && RND() % (unsigned)(hit_s[p] * 30) == 0) director_event(1);
+                    if (RND() % (unsigned)(kill_s[p] * 30) == 0) { director_event(0); out--; }
+                }
+                if (out > cap) out = cap;                      /* (more than the cap wander off) */
+                calm = out ? 0 : calm + 1;
+                if (calm > calm_max) calm_max = calm;
+                if (cap >= 4 && prev_cap <= 2) { peaks++; prev_cap = cap; }   /* a wave: up to 4 after a lull (2 or less) */
+                else if (cap <= 2) prev_cap = cap;
+                sum_out += out;
+                if (cap > top) top = cap;
+            }
+            top3 += top >= 3; top5 += top >= 5;
+        }
+        double frames_all = (double)nights * 6 * 60 * 30;
+        char b[64];
+        snprintf(b, sizeof b, "%s: Glooms out on average", who[p]);
+        band(b, sum_out / frames_all, p == 0 ? 0.3 : p == 1 ? 0.8 : 1.5, p == 0 ? 1.6 : p == 1 ? 2.6 : 4.0);
+        snprintf(b, sizeof b, "%s: nights that build to 3+ (%%)", who[p]);
+        band(b, 100 * top3 / nights, p == 0 ? 0 : p == 1 ? 60 : 90, p == 0 ? 50 : 100);
+        snprintf(b, sizeof b, "%s: nights with the full 5 (%%)", who[p]);
+        band(b, 100 * top5 / nights, 0, p == 2 ? 100 : p == 1 ? 40 : 5);
+        if (p == 2) { snprintf(b, sizeof b, "%s: waves (to 4 after a lull) a night", who[p]); band(b, peaks / nights, 1, 6); }
+        snprintf(b, sizeof b, "%s: longest quiet in a night (s)", who[p]);
+        band(b, calm_max / 30, p == 2 ? 0 : 10, p == 2 ? 120 : 200);
+    }
+
     printf("\nbalance: %s (%d out of band)\n", fails ? "FAIL" : "PASS", fails);
     return fails ? 1 : 0;
 }

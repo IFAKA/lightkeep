@@ -376,6 +376,14 @@ int main(int argc, char **argv)
     svc_day = 9000;
     idle(2);
 
+    /* ---------- the night's director: a death brings a calm, calm nights build ---------- */
+    director_event(2);
+    CHECK(director_cap(5) == 0 && director_tension() == 0, "after a death: a calm (cap %d)", director_cap(5));
+    for (int i = 0; i < 2 * 60 * 30; i++) director_step(0);
+    CHECK(director_cap(5) == 1, "the calm over: one at a time (cap %d)", director_cap(5));
+    for (int i = 0; i < 60 * 30; i++) director_step(6);
+    CHECK(director_cap(5) == 5, "a strong player's quiet night builds to the full five (cap %d)", director_cap(5));
+
     /* ---------- the year: seasons from the real date ---------- */
     CHECK(season_now() == SUMMER, "day 9000 (August 2024): summer in the north");
     uint16_t leaf_summer = TEX(LEAVES)[0][3][3], grass_summer = TEX(GRASS)[1][2][2];
