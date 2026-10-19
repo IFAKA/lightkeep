@@ -242,6 +242,57 @@ static void use_up_held(void)
     if (--s->n == 0) s->id = 0;
 }
 
+/* ---------- the bond ----------
+ * Grows with time together (a point a minute following near you), a treat it loves (6), a photo it
+ * asked for (12), each find it hands over (3); it never falls, and nothing is lost for being away.
+ * No number is shown: each stage is something the pet now does, said once when it comes. Twenty
+ * minutes together bring the first, the last a few hours over many visits. The owl rides your shoulder, so it only
+ * gets the glow. */
+
+static const uint8_t bond_at[4] = {BOND_CLOSE, BOND_TRICK, BOND_GLOW, BOND_REST};
+
+static bool walks(int type) { return type != MOB_OWL; }
+
+void pet_bond(int p, int n)
+{
+    if (p < 0 || p >= MAX_PETS || !M.pets[p].type || n <= 0) return;
+    pet_t *pt = &M.pets[p];
+    int was = pt->bond, now = was + n > 255 ? 255 : was + n;
+    pt->bond = (uint8_t)now;
+    static const char *const said[4][2] = {
+        {"%s STAYS CLOSER NOW", "IT KNOWS YOU WELL"}, {"%s LEARNED A TRICK!", "STAND STILL NEAR IT"},
+        {"%s GLOWS IN THE DARK", "BRAVE BY YOUR SIDE AT NIGHT"}, {"%s HAS A FAVOURITE BLOCK", "IT RESTS BY WHAT YOU BUILD MOST"}};
+    for (int s = 0; s < 4; s++) {
+        if (was >= bond_at[s] || now < bond_at[s]) continue;
+        trail(TK_BOND, p | s << 2);
+        if (!walks(pt->type) && s != 2) continue;      /* nothing new to see on the owl but the glow */
+        char nm[9], a[40];
+        pet_name(pt, nm);
+        ui_fmt(a, sizeof a, said[s][0], nm);
+        toast(a, said[s][1]);
+        sfx(SFX_LOVE);
+        for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].pet == p + 1) mobs[i].love = 60;
+    }
+}
+
+/* What you build near a pet becomes its favourite: a vote with a short memory (Boyer-Moore's
+   majority, sureness 0..3), so the block built most near it wins and one odd block does not. */
+void pets_saw_place(int id)
+{
+    if (id <= AIR || id >= 64 || id == CROP0 || id == SAPLING) return;   /* (those grow into something else) */
+    for (int i = 0; i < MAX_MOBS; i++) {
+        const mob_t *m = &mobs[i];
+        float dx = m->x - P.x, dz = m->z - P.z;
+        if (!m->pet || m->dying || !walks(m->type) || dx * dx + dz * dz > 8.0f * 8.0f) continue;
+        uint8_t *f = &M.fav[m->pet - 1];
+        int fid = *f & 63, sure = *f >> 6;
+        if (!sure) { fid = id; sure = 1; }
+        else if (fid == id) { if (sure < 3) sure++; }
+        else sure--;
+        *f = (uint8_t)(fid | sure << 6);
+    }
+}
+
 void mob_use(int i, int held)
 {
     mob_t *m = &mobs[i];
@@ -251,7 +302,7 @@ void mob_use(int i, int held)
         char nm[9];
         pet_name(pt, nm);
         m->love = 40;
-        if (likes(m->type, held)) { use_up_held(); sfx(SFX_LOVE); toast_now(nm, "LOVES IT!"); return; }
+        if (likes(m->type, held)) { use_up_held(); sfx(SFX_LOVE); toast_now(nm, "LOVES IT!"); pet_bond(m->pet - 1, 6); return; }
         pt->sit = !pt->sit;
         sfx(SFX_OK);
         toast_now(nm, pt->sit ? "WILL WAIT HERE" : "FOLLOWS YOU");
@@ -276,7 +327,8 @@ void mob_use(int i, int held)
     tally_tamed(m->type); trail(TK_TAME, m->type);
     const char *nm = words_at(WL_PET_IDEAS, (int)(hash4(ffloor(m->x), (int)M.frames, ffloor(m->z), 97) % (uint32_t)words_n(WL_PET_IDEAS)));
     for (int k = 0; k < 8 && nm[k]; k++) pt->name[k] = nm[k];
-    m->pet = (uint8_t)(p + 1); m->hp = 10; m->hurt = 0;
+    m->pet = (uint8_t)(p + 1); m->hp = 10; m->hurt = 0; m->fed = 0;
+    M.fav[p] = 0;
     SES.tamed = (int8_t)p;
     album_find(AL_PLACE, PL_PET);
     requests_new_pet(p);
@@ -292,6 +344,7 @@ int pet_adopt(int type, float x, float y, float z)
     pet_t *pt = &M.pets[p];
     memset(pt, 0, sizeof *pt);
     pt->type = (uint8_t)type; pt->x = x; pt->y = y; pt->z = z;
+    M.fav[p] = 0;
     tally_tamed(type); trail(TK_TAME, type);
     const char *nm = words_at(WL_PET_IDEAS, (int)(hash4(ffloor(x), (int)M.frames, ffloor(z), 98) % (uint32_t)words_n(WL_PET_IDEAS)));
     for (int k = 0; k < 8 && nm[k]; k++) pt->name[k] = nm[k];
@@ -437,11 +490,50 @@ static bool owl_fly(mob_t *m, uint32_t frame)
 
 /* ---------- the update ---------- */
 
+/* You standing still: a close pet's trick (every 7 s after 4), a closer one's rest by its favourite
+   block (after 8), on the ground beside the nearest one within 6 blocks of you. */
+static uint32_t still;                                     /* frames you have not moved */
+static uint8_t  tricked;                                   /* pets whose trick the trail has this time still */
+static uint8_t  trick_t[MAX_PETS], rest[MAX_PETS];        /* rest: 1 a spot, 2 none near */
+static uint16_t rest_t[MAX_PETS];                          /* frames walking to it */
+static int16_t  rest_x[MAX_PETS], rest_y[MAX_PETS], rest_z[MAX_PETS];
+
+static bool rest_find(int p)
+{
+    if (M.fav[p] >> 6 < 2) return false;                  /* not sure yet */
+    int id = M.fav[p] & 63, px = ffloor(P.x), py = ffloor(P.y), pz = ffloor(P.z), best = 1 << 30;
+    static const int8_t n4[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    for (int y = py - 2; y <= py + 2; y++)
+        for (int z = pz - 6; z <= pz + 6; z++)
+            for (int x = px - 6; x <= px + 6; x++) {
+                if (get(x, y, z) != id) continue;
+                for (int k = 0; k < 4; k++)
+                    for (int fy = y - 1; fy <= y + 1; fy++) {
+                        int nx = x + n4[k][0], nz = z + n4[k][1], d = (nx - px) * (nx - px) + (nz - pz) * (nz - pz) + (fy - py) * (fy - py);
+                        if (d >= best || d < 2 || get(nx, fy, nz) != AIR || get(nx, fy + 1, nz) != AIR || !(bflag[get(nx, fy - 1, nz)] & F_SOLID)) continue;
+                        best = d; rest_x[p] = (int16_t)nx; rest_y[p] = (int16_t)fy; rest_z[p] = (int16_t)nz;
+                    }
+            }
+    if (best == 1 << 30) { rest[p] = 2; return false; }  /* none near: not looked for again until you move */
+    rest[p] = 1; rest_t[p] = 0;
+    return true;
+}
+
 void mobs_update(uint32_t frame)
 {
     if (M.mode != MODE_CREATIVE) director_tick();
     if (frame % 40 == 0) spawn(frame);
     pets_sync();
+    static float lx, lz;                                       /* you, standing still: a pet's trick, a rest */
+    if ((P.x - lx) * (P.x - lx) + (P.z - lz) * (P.z - lz) > 1e-4f || P.hp <= 0) { still = 0; tricked = 0; } else still++;
+    lx = P.x; lz = P.z;
+    bool dark = sky_S <= 3 || sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z)) > 2;   /* night, or under ground */
+    if (frame % (60u * TARGET_FPS) == 0)                       /* a minute together */
+        for (int i = 0; i < MAX_MOBS; i++) {
+            const mob_t *m = &mobs[i];
+            float dx = m->x - P.x, dz = m->z - P.z;
+            if (m->pet && !m->dying && !M.pets[m->pet - 1].sit && dx * dx + dz * dz < 8.0f * 8.0f) pet_bond(m->pet - 1, 1);
+        }
     for (int i = 0; i < MAX_MOBS; i++) {
         mob_t *m = &mobs[i];
         if (!m->type) continue;
@@ -489,12 +581,36 @@ void mobs_update(uint32_t frame)
             }
         } else if (m->pet && !M.pets[m->pet - 1].sit) {
             /* like a Minecraft wolf: wander near you, start following when you are far, stop when close */
+            int p = m->pet - 1, bond = M.pets[p].bond;
             bool pwet = get(ffloor(P.x), ffloor(P.y + 0.3f), ffloor(P.z)) == WATER;
+            float far = bond >= BOND_GLOW && dark ? 3.0f : bond >= BOND_CLOSE ? 4.0f : 5.0f, near = bond >= BOND_CLOSE ? 1.6f : 2.2f;
             if (afloat && !pwet) m->flee = 1;                     /* in the water while you are on land: get out, however close */
-            else if (d2 > 5.0f * 5.0f) m->flee = 1; else if (d2 < 2.2f * 2.2f) m->flee = 0;
+            else if (d2 > far * far) m->flee = 1; else if (d2 < near * near) m->flee = 0;
+            if (m->flee || !still) { m->fed = 0; rest[p] = 0; trick_t[p] = 0; }   /* off again */
             if (m->flee) {
                 float inv = isqrt_f(d2);
                 wx = dx * inv; wz = dz * inv; sp = d2 > 8.0f * 8.0f ? 0.15f : 0.09f;
+            } else if (bond >= BOND_REST && walks(m->type) && still >= 8 * TARGET_FPS && rest[p] != 2 && (rest[p] == 1 || rest_find(p))) {
+                float rx = rest_x[p] + 0.5f - m->x, rz = rest_z[p] + 0.5f - m->z, r2 = rx * rx + rz * rz;
+                if (!m->fed && r2 > 0.5f * 0.5f && rest_t[p] < 5 * TARGET_FPS) {   /* walks over to it (5 s at most) ... */
+                    float inv = isqrt_f(r2);
+                    wx = rx * inv; wz = rz * inv; sp = 0.05f;
+                    rest_t[p]++;
+                } else if (!m->fed) {                          /* ... and lies down by it, facing you */
+                    m->fed = 1; trail(TK_PET, p | PA_REST << 2);
+                }
+                if (m->fed) { m->mx = dx; m->mz = dz; }
+            } else if (bond >= BOND_TRICK && still >= 4 * TARGET_FPS && d2 < 4.0f * 4.0f && (trick_t[p] || (ground && (still + (uint32_t)i * 53u) % (7u * TARGET_FPS) == 0))) {
+                if (!trick_t[p]) {                             /* the trick: a spin in a high hop */
+                    trick_t[p] = 24; m->vy = 0.22f;
+                    if (!(tricked >> p & 1)) { tricked |= (uint8_t)(1 << p); trail(TK_PET, p | PA_TRICK << 2); }
+                    sfx_at(SFX_BOOP, m->x, m->y + 0.5f, m->z);
+                }
+                trick_t[p]--;
+                if (trick_t[p] > 16) { m->mx = -dz; m->mz = dx; }        /* one side, */
+                else if (trick_t[p] > 8) { m->mx = dz; m->mz = -dx; }    /* the other, */
+                else { m->mx = dx; m->mz = dz; }                         /* and you */
+                if (!trick_t[p]) m->love = 20;
             } else {
                 if (m->think-- <= 0) {
                     uint32_t r = hash4((int)frame, i, 2, 96);
@@ -619,7 +735,8 @@ uint32_t mobs_sig(void)
         uint32_t v[7];
         memcpy(v, &m->x, 4); memcpy(v + 1, &m->y, 4); memcpy(v + 2, &m->z, 4);
         memcpy(v + 3, &m->mx, 4); v[4] = (m->hurt ? 1u : 0u) | (uint32_t)m->dying << 1 | (uint32_t)m->shake << 9 | (uint32_t)(m->wett >> 3) << 14 | (uint32_t)mob_blinks(m) << 24; v[5] = m->type;
-        v[6] = (m->pet ? M.pets[m->pet - 1].hat + 1u : 0u) | (m->love ? 64u + (m->love & 8) : 0u);
+        v[6] = (m->pet ? M.pets[m->pet - 1].hat + 1u : 0u) | (m->love ? 64u + (m->love & 8) : 0u)
+             | (m->pet && M.pets[m->pet - 1].bond >= BOND_GLOW ? 128u : 0u) | (m->pet && m->fed ? 256u : 0u);
         for (int k = 0; k < 7; k++) h = (h ^ v[k]) * 16777619u;
     }
     return h;

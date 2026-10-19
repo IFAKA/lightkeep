@@ -943,7 +943,7 @@ static void add_sprite(const mob_t *m)
         h *= 1.0f - 0.75f * k; w *= 1.0f + 0.35f * k;
     }
     int rows = a->h;
-    if (m->pet && M.pets[m->pet - 1].sit) {                  /* a pet that waits sits: legs tucked under, body on the ground */
+    if (m->pet && (M.pets[m->pet - 1].sit || m->fed)) {      /* a pet that waits, or rests, sits: legs tucked under, body on the ground */
         rows -= creature_legs[m->type]; h *= (float)rows / (float)a->h;
     }
     float cx = m->x - cam.ex, cy = m->y - cam.ey, cz = m->z - cam.ez;
@@ -975,7 +975,10 @@ static void add_sprite(const mob_t *m)
     float side = m->mx * cam.rx + m->mz * cam.rz;
     v.flip = m->type == 0 ? profile && side < 0 : m->type != MOB_GLOOM && side < 0;
     int lvl = light_at(ffloor(m->x), ffloor(m->y + 0.5f), ffloor(m->z)), fog = fog_of(v.t);
+    bool glow = m->pet && M.pets[m->pet - 1].bond >= BOND_GLOW && lvl < 4;   /* a close pet glows faintly in the dark */
+    if (glow) lvl = 4;
     set_pal(&v, a, lvl, fog, m->hurt != 0 || m->dying, m->type == MOB_GLOOM ? 2 : -1);   /* glowing eyes ignore the dark */
+    if (glow) for (int i = 1; i <= 6; i++) v.pal[i] = blend565(v.pal[i], RGB565(255, 214, 140), 3);   /* warm, like lamplight */
     if (m->dying && m->dying <= PUFF_T) { add_puff(&v, m->dying, lvl, fog); return; }
     if (m->wett) {                                            /* wet fur is darker and bluer, drying over time */
         int k = 2 + m->wett * 4 / 120;

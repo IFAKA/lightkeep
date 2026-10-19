@@ -173,7 +173,7 @@ enum { MODE_SURVIVAL, MODE_CREATIVE, MODE_DAILY };
 
 /* A tame creature. It lives in the save; while it is near, a mob stands for it. */
 typedef struct {
-    uint8_t type, hat, sit, pad;           /* type 0 = none */
+    uint8_t type, hat, sit, bond;          /* type 0 = none; bond: time together, only grows (BOND_*) */
     char    name[8];                       /* not 0-terminated when 8 long */
     float   x, y, z;
 } pet_t;
@@ -196,7 +196,7 @@ typedef struct {                           /* everything a save holds besides th
     uint8_t  gifts, awake, seen, tgt_on;   /* gifts: bit per kind; awake: the lights show in the sky; seen: kinds come upon */
     int16_t  tgt_cx, tgt_cz;               /* the light the star chart chose (tgt_on), else the nearest is the next */
     uint16_t lit, golden;                  /* lights lit in this world, golden ones among them */
-    uint32_t goals2;                       /* (spare goal bits) */
+    uint8_t  fav[MAX_PETS];                /* each pet's favourite block (what you build near it): id | sureness << 6 */
     request_t req[MAX_PETS];               /* one open request per pet */
     uint16_t req_done, req_day;            /* requests done; the day the last one came (one new idea a morning) */
     uint8_t  plan, plan_pet, plan_y, plan_told;   /* the player's plan (plan.c): its kind (0 none), pet, spot; told: the hint was given */
@@ -534,7 +534,7 @@ enum { MOB_GLOOM = 1, MOB_BOAR, MOB_BUNNY, MOB_OWL, NMOB };   /* the owl: only a
 typedef struct {
     uint8_t type, hurt, flee, pet;         /* pet: 1..MAX_PETS = stands for M.pets[pet - 1] */
     uint8_t wett, shake, pad0, pad1;       /* pets: wet-fur timer (frames), shake-dry timer; pad0: a pet soaking, a Gloom on the trail */
-    uint8_t fed, love, hat, dying;         /* treats given (taming), hearts timer, hat (not pets: photos), death timer */
+    uint8_t fed, love, hat, dying;         /* treats given (taming; a pet: lying by its favourite block), hearts timer, hat (not pets: photos), death timer */
     float   x, y, z, vy, mx, mz, kx, kz;   /* position, fall speed, walk and knockback per frame */
     int     hp, cd, think, stuck;
 } mob_t;
@@ -553,6 +553,13 @@ void pets_show(void);                      /* a mob for each pet near the player
 bool mobs_in_box(float x0, float y0, float z0, float x1, float y1, float z1);   /* a live mob's body overlaps it */
 bool mobs_clear_door(float x0, float y0, float z0, float x1, float y1, float z1, float px, float pz);   /* pets step out of a closing door */
 int  pet_adopt(int type, float x, float y, float z);   /* a new pet (the owl): its number, -1 no room */
+/* The bond: grows with time together, a treat it loves, a photo it asked for, a find handed over;
+   it never falls. Each stage shows in what the pet does, said once when it comes; no number is shown. */
+enum { BOND_CLOSE = 24, BOND_TRICK = 64, BOND_GLOW = 112, BOND_REST = 160 };
+enum { PA_TRICK, PA_REST, PA_DIG, PA_HEAR };      /* what a pet did on its own (TK_PET) */
+void pet_bond(int p, int n);                      /* pet p grows closer by n */
+void pets_saw_place(int id);                      /* a block was placed: pets near learn a favourite */
+_Static_assert(MAX_PETS == 4, "meta_t: fav[] took a uint32_t's place");
 bool sun_near(float x, float z, int r);           /* a sun stone within r blocks (sideways) */
 void director_event(int what);                    /* the night's pacing: 0 a Gloom defeated, 1 hurt, 2 died */
 int  director_cap(int most);                      /* Glooms that may be out now, of the setting's most */
@@ -1031,7 +1038,7 @@ size_t travel_ram(void);
 enum { TK_NONE, TK_VISIT, TK_END, TK_MINE, TK_PLACE, TK_CRAFT, TK_CRAFT_NONE, TK_LOST, TK_EAT, TK_BROKE,
        TK_SCREEN, TK_BACK, TK_SEL, TK_IDLE, TK_HURT, TK_DIED, TK_KILL, TK_TAME, TK_GOAL, TK_FIND, TK_ASK,
        TK_LIT, TK_ARRIVE, TK_LAND, TK_TRAVEL, TK_PLAN, TK_PLAN_DONE, TK_SLEEP, TK_ARROW, TK_SETTING,
-       TK_TRASH, TK_SORT, NTK };
+       TK_TRASH, TK_SORT, TK_BOND, TK_PET, NTK };   /* BOND: arg pet | stage << 2; PET: arg pet | PA_* << 2 */
 typedef struct { uint16_t t; uint8_t kind, arg; } trail_ev_t;   /* t: seconds into the visit (VISIT: the seq) */
 typedef struct { uint32_t magic, next, cap, pad; } trail_hdr_t; /* next: events written ever */
 #define TRAIL_CAP   32768                  /* events kept (128 KB of flash) */

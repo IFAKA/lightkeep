@@ -265,6 +265,7 @@ void requests_photo(void)
         sfx(SFX_LOVE);
         r->on = 0;
         M.req_done++; SES.asked++; trail(TK_ASK, 0);
+        pet_bond(r->pet, 12);
         break;                                             /* one at a time: each its own moment */
     }
 }
@@ -288,6 +289,7 @@ static void find_give(int k)
     int id = fq[k].id, n = fq[k].n, left = inv_add(id, n);
     if (left == n) return;                                 /* no room: as before, that one is not had */
     fby |= (uint8_t)(1 << fq[k].pet);
+    pet_bond(fq[k].pet, 3);
     int j = 0;
     while (j < fng && fgot[j].id != id) j++;
     if (j == fng) { if (fng == 12) return; fgot[j].id = (uint8_t)id; fgot[j].n = 0; fng++; }

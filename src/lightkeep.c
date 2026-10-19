@@ -1081,6 +1081,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
     else if (place == SAPLING) SES.saplings++;
     else SES.placed++;
     tally_placed(id); trail(TK_PLACE, id);
+    pets_saw_place(place);
     if (M.mode != MODE_CREATIVE) { slot_t *s = held_slot(); if (--s->n == 0) s->id = 0; }
     if (place == TORCH) goal(G_TORCH);
     if (place == BEACON) {
