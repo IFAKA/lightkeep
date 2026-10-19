@@ -109,8 +109,9 @@ void requests_dawn(void)
         ask(p, false);
         if (!M.req[p].on || told++) continue;
         pet_name(&M.pets[p], nm);
-        ui_fmt(b, sizeof b, "%s HAS AN IDEA!", nm);
+        ui_fmt(b, sizeof b, "%s WANTS A PHOTO:", nm);     /* a wish, not a mission: said as one, and where to see them all */
         toast(b, text[M.req[p].tpl]);
+        toast(HINT("D-PAD UP: THE CAMERA", "F: THE CAMERA"), "ALL ASKS: PAUSE > GOALS > PETS");
     }
 }
 
