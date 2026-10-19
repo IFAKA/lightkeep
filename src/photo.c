@@ -68,7 +68,8 @@ typedef struct { uint8_t type, hat, love, hurt; float x, y, z, mx, mz; } pmob_t;
 typedef struct {
     float    x, y, z, yaw, pitch;          /* the camera */
     float    px, py, pz;                   /* the player */
-    uint32_t tod, day;                     /* (on flash day's top byte is 1 + the season: a photo keeps its own) */
+    uint32_t tod, day;                     /* (on flash day's top byte is 1 + the season: a photo keeps its own; tod's top half the real day) */
+    uint16_t rday;                         /* the real day it was taken (0: no clock, or an older photo) */
     uint8_t  hat, eyes;                    /* the player's hat; bit 0: from the eyes, bits 1-3: the lens */
     int8_t   season;
     int16_t  pyaw;                         /* the player's facing, 1/10000 radian */
@@ -89,6 +90,7 @@ typedef struct { uint32_t magic, cap, next, used; uint8_t near[NEAR_BITS / 8]; }
 typedef struct { uint32_t magic, cap, total; } jhdr_t;                                     /* entries ever appended */
 typedef struct { uint32_t e; int16_t x, z; uint8_t y, b; uint16_t pad; } jent_t;          /* block (x, y, z) was b while photos 0 .. e-1 existed */
 
+_Static_assert(LK_DAY_LEN <= 0x10000, "a photo's tod keeps its real day in its top half");
 _Static_assert(sizeof(prec_t) == 144 && sizeof(jent_t) == 12 && MAX_PHOTOS < 65536, "the album's records are fixed size");
 
 static phdr_t  hd;                         /* the album's header, as on flash */
@@ -391,7 +393,7 @@ static void pack(const photo_t *p, uint32_t serial, prec_t *r)
     r->serial = serial;
     r->x = p->x; r->y = p->y; r->z = p->z; r->yaw = p->yaw; r->pitch = p->pitch;
     r->px = p->px; r->py = p->py; r->pz = p->pz;
-    r->tod = p->tod; r->day = (p->day & 0xFFFFFFu) | (uint32_t)(p->season + 1) << 24; r->hat = p->hat; r->eyes = p->eyes; r->pyaw = p->pyaw;
+    r->tod = (p->tod & 0xFFFFu) | (uint32_t)p->rday << 16; r->day = (p->day & 0xFFFFFFu) | (uint32_t)(p->season + 1) << 24; r->hat = p->hat; r->eyes = p->eyes; r->pyaw = p->pyaw;
     for (int i = 0; i < MAX_MOBS; i++) {
         const pmob_t *q = &p->mob[i];
         smob_t *m = &r->mob[i];
@@ -414,7 +416,7 @@ static void unpack(const prec_t *r, photo_t *p)   /* (the number is r->serial) *
     memset(p, 0, sizeof *p);
     p->x = r->x; p->y = r->y; p->z = r->z; p->yaw = r->yaw; p->pitch = r->pitch;
     p->px = r->px; p->py = r->py; p->pz = r->pz;
-    p->tod = r->tod; p->day = r->day & 0xFFFFFFu; p->season = (int8_t)((r->day >> 24) - 1); p->hat = r->hat; p->eyes = r->eyes & ~DELETED; p->pyaw = r->pyaw;
+    p->tod = r->tod & 0xFFFFu; p->rday = (uint16_t)(r->tod >> 16); p->day = r->day & 0xFFFFFFu; p->season = (int8_t)((r->day >> 24) - 1); p->hat = r->hat; p->eyes = r->eyes & ~DELETED; p->pyaw = r->pyaw;
     if (p->season < 0 || p->season > WINTER) p->season = SUMMER;
     for (int i = 0; i < MAX_MOBS; i++) {
         const smob_t *m = &r->mob[i];
@@ -583,7 +585,7 @@ static void snap(photo_t *p, uint8_t eyes)                 /* what view_eye sees
     p->x = e.x; p->y = e.y; p->z = e.z; p->yaw = e.yaw; p->pitch = e.pitch;
     p->px = P.x; p->py = P.y; p->pz = P.z; p->hat = S.hat; p->pyaw = yaw16(P.yaw);
     p->eyes = eyes;
-    p->tod = M.tod; p->day = M.day; p->season = (int8_t)season_now();
+    p->tod = M.tod; p->rday = (uint16_t)svc_today(); p->day = M.day; p->season = (int8_t)season_now();
     int n = 0;
     for (int i = 0; i < MAX_MOBS; i++) {
         const mob_t *m = &mobs[i];
@@ -624,6 +626,7 @@ static bool show(int k)
     apply_old(serial);
     M.tod = p.tod;
     update_sky();
+    lands_asof(true, p.rday, p.day);                       /* its lands as they were that day */
     world_load(p.x, p.z);
     mobs_clear();
     for (int i = 0; i < MAX_MOBS; i++) {
@@ -668,6 +671,7 @@ void photos_live(void)
     shown = -1;
     M.tod = live_tod;
     update_sky();
+    lands_asof(false, 0, 0);
     world_load(P.x, P.z);
     memcpy(mobs, live_mobs, sizeof mobs);
 }

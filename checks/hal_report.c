@@ -45,7 +45,7 @@ static unsigned engaged(const diary_t *r)                /* what a visit took up
     unsigned m = 0;
     if (r->lit || (r->flags & DF_WENT_LIGHT)) m |= 1u << AR_LIGHTS;
     if (r->asked || r->photos) m |= 1u << AR_PETS;
-    if (r->flags & (DF_HARVEST | DF_PLANTED)) m |= 1u << AR_GROW;
+    if (r->flags & (DF_HARVEST | DF_PLANTED | DF_LAND)) m |= 1u << AR_GROW;
     if (r->placed >= 10) m |= 1u << AR_BUILD;
     if (r->under >= 120 || (r->flags & DF_ORES)) m |= 1u << AR_DEEP;
     if (r->mode == MODE_DAILY) m |= 1u << AR_RACE;

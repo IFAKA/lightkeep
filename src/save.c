@@ -137,7 +137,7 @@ bool save_world(int slot)
     memcpy(h.h.inv, P.inv, sizeof h.h.inv);
     if (!write_log(slot, &h.log, &h.snap, &h.len)) return false;
     if (!svc_save_open(slot)) return false;
-    if (!svc_save_write(&h, sizeof h) || !svc_save_write(graves, sizeof graves) || !guide_save()) {
+    if (!svc_save_write(&h, sizeof h) || !svc_save_write(graves, sizeof graves) || !guide_save() || !lands_save()) {
         svc_save_close();
         return false;
     }
@@ -190,6 +190,7 @@ bool load_world(int slot)
         if (g.on == 1 && g.y < WH) graves[k++] = g;
     }
     guide_load(n >= at + sizeof graves + guide_size());    /* older saves: only the start */
+    lands_load(n >= at + sizeof graves + guide_size() + lands_size());
     M = h.m;
     world_reset(M.seed);                   /* clears the edit count, not the array just read */
     nedits = (int)h.nedits;

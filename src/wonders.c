@@ -308,10 +308,9 @@ static void tower(const wonder_t *w, int x, int z, int h, int dx, int dz, uint8_
 }
 
 /* gen_column's last step: the wonder of the column's cell, if this column is part of it. */
-void wonder_column(int x, int z, int h, uint8_t *c)
+void wonder_column(const wonder_t *pw, int x, int z, int h, uint8_t *c)
 {
-    wonder_t w;
-    if (!wonder_at(x, z, &w)) return;
+    wonder_t w = *pw;
     int dx = x - w.ax, dz = z - w.az;
     if (cheb(dx, dz) > 8) return;
     switch (w.kind) {
@@ -519,6 +518,7 @@ int wonder_claim(int x, int y, int z)
     if (M.mode == MODE_CREATIVE) return -2;
     if (!set_block(x, y, z, LIT)) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return -2; }
     M.lit++; SES.lit++;
+    lands_light(&w);
     M.seen |= (uint8_t)(1 << w.kind);
     album_find(AL_PLACE, PL_ISLAND + w.kind);
     if (w.gold) {                                         /* golden: richer, and the first one a crown of gold */

@@ -120,6 +120,67 @@ static bool stand_by(const wonder_t *w)
 
 static const char *const kind_file[NWK] = {"island", "geode", "ruin", "tree", "temple", "spire", "tower"};
 
+static int blooms_r(const wonder_t *w, int r, int *bad, int *grass);
+/* A land's blooms in the window (bad: not on grass, or beyond its reach), and its open grass. */
+static int blooms_in(const wonder_t *w, int *bad, int *grass)
+{
+    return blooms_r(w, 30, bad, grass);
+}
+
+static int blooms_r(const wonder_t *w, int r, int *bad, int *grass)
+{
+    int n = 0;
+    *bad = *grass = 0;
+    for (int z = w->z - r; z <= w->z + r; z++)
+        for (int x = w->x - r; x <= w->x + r; x++) {
+            if (!in_window(x, z)) continue;
+            int dx = x - w->x, dz = z - w->z, y = colh_at(x, z);
+            bool in = dx * dx + dz * dz <= 24 * 24;
+            if (in && get(x, y - 1, z) == GRASS && (get(x, y, z) == AIR || get(x, y, z) == BLOOM)) ++*grass;
+            for (int yy = 1; yy < WH - 1; yy++)
+                if (get(x, yy, z) == BLOOM) { n++; if (get(x, yy - 1, z) != GRASS || !in) ++*bad; }
+        }
+    return n;
+}
+
+/* Crops on these cells, from seeds: the mean frames to ripe (cap: not all were). */
+static double ripen(const int (*c)[3], int n, int cap, int rounds)
+{
+    double sum = 0;
+    for (int k = 0; k < rounds; k++) {
+        int at[128] = {0}, left = n;
+        for (int i = 0; i < n; i++) set_block(c[i][0], c[i][1], c[i][2], CROP0);
+        for (int f = 1; f <= cap && left; f++) {
+            step(0);
+            if (f % 10) continue;
+            for (int i = 0; i < n; i++) if (!at[i] && get(c[i][0], c[i][1], c[i][2]) == CROP2) { at[i] = f; left--; }
+        }
+        for (int i = 0; i < n; i++) { sum += at[i] ? at[i] : cap; set_block(c[i][0], c[i][1], c[i][2], AIR); }
+    }
+    return sum / n / rounds;
+}
+
+/* Bunnies and boars about, on average, over n frames of daylight standing still (pets not counted). */
+static double passives(int n)
+{
+    for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type && !mobs[i].pet) mobs[i].type = 0;
+    double sum = 0;
+    for (int f = 0; f < n; f++) {
+        M.tod = LK_DAY_LEN / 4;
+        step(0);
+        for (int i = 0; i < MAX_MOBS; i++) sum += mobs[i].type && !mobs[i].pet && mobs[i].type != MOB_GLOOM;
+    }
+    return sum / n;
+}
+
+static bool starts(const char *s, const char *pre) { return !strncmp(s, pre, strlen(pre)); }
+static bool toast_has(const char *pre)
+{
+    char a[40], b[40];
+    for (int k = 0; k < 6; k++) if (toast_peek(k, a, b) && (starts(a, pre) || starts(b, pre))) return true;
+    return false;
+}
+
 int main(int argc, char **argv)
 {
     if (argc > 1) { dir = argv[1]; mkdir(dir, 0755); }
@@ -393,6 +454,104 @@ int main(int argc, char **argv)
     CHECK(left1 > 0 && !finds_left() && after1 > before1, "an action hands over every find at once (%d waiting, %d -> %d)", left1, before1, after1);
     svc_day = 9000;
     idle(2);
+
+    /* ---------- a lit light wakes its land: blooms day by day, fertile ground, creatures come ---------- */
+    {
+        int best = 0, bestg = -1, bad, g;
+        for (int kd = 0; kd < NWK; kd++) {                  /* the land with the most open grass */
+            stand((float)found[kd].x + 0.5f, (float)found[kd].y + 1, (float)found[kd].z + 0.5f);
+            blooms_in(&found[kd], &bad, &g);
+            if (g > bestg) { bestg = g; best = kd; }
+        }
+        const wonder_t *w = &found[best];
+        float sx = (float)w->x + 0.5f, sz = (float)w->z + 0.5f;
+        stand(sx, (float)colh_at(w->x, w->z), sz);
+        idle(TARGET_FPS + 2);
+        int n0 = blooms_in(w, &bad, &g);
+        CHECK(land_stage(w->x, w->z) == 0 && n0 == 0, "%s's land: no bloom on the day of lighting (%d, stage %d)", kind_file[best], n0, land_stage(w->x, w->z));
+        svc_day = 9001; idle(TARGET_FPS + 2);
+        int n1 = blooms_in(w, &bad, &g), n1in = blooms_r(w, 16, &bad, &g);
+        blooms_in(w, &bad, &g);
+        CHECK(n1 > 0 && !bad, "the next day: the first blooms (%d of %d grass, %d astray)", n1, g, bad);
+        int gk;
+        { int ng = lands_growing(&gk); CHECK(SES.land && ng >= 1 && gk == best, "walking in it: GROW taken up; it grows, the nearest is this one: the card can say so (%d growing)", ng); }
+        M.tod = LK_DAY_LEN / 4;
+        tap(BTN_UP); idle(2); tap(BTN_A); idle(5); close_all();   /* a photo on the first day of blooms */
+        CHECK(save_world(1), "saved");
+        svc_day = 9003;
+        start_world(1, -1);
+        idle(TARGET_FPS + 2);
+        char wl[40];
+        ui_fmt(wl, sizeof wl, "NEW BLOOMS AT THE %s!", wonder_name[best]);
+        CHECK(toast_has(wl), "back two days later, the welcome says: %s", wl);
+        int n3 = blooms_in(w, &bad, &g);
+        svc_day = 9007; idle(TARGET_FPS + 2);
+        int n7 = blooms_in(w, &bad, &g);
+        CHECK(!lands_growing(&gk), "full: no more to promise");
+        CHECK(n1 < n3 && n3 < n7, "more each day (%d, %d, %d)", n1, n3, n7);
+        CHECK(!bad && n7 * 64 >= g * 10 * 6 / 10 && n7 * 64 <= g * 10 * 14 / 10, "full by day 7, about 10 in 64 of its grass, only there (%d of %d, %d astray)", n7, g, bad);
+        CHECK(lands_look(w->x, w->z) == (best == WK_ISLAND || best == WK_TOWER ? 0 : best <= WK_RUIN ? 1 : best == WK_SPIRE ? 3 : 2),
+              "the bloom's look is its land's (%d)", lands_look(w->x, w->z));
+        int ag = 0, nb = -1;
+        for (int k = 0; k <= 2; k++) ag += album_has(k + nalbum - NWK) && album[k + nalbum - NWK].id == PL_LAND0 + best;
+        for (int k = 0; k < nalbum; k++) if (album[k].kind == AL_PLACE && album[k].id == PL_LAND0 + best) nb = k;
+        CHECK(nb >= 0 && album_has(nb), "the collection: %s", land_name[best]);
+        (void)ag;
+        svc_day = 9030; idle(TARGET_FPS + 2);
+        CHECK(blooms_in(w, &bad, &g) == n7 && land_stage(w->x, w->z) == 7, "and stays full");
+        int bx = 0, by = 0, bz = 0, cx = 0, cy = 0, cz = 0, nf = 0;   /* one picked, one with its grass dug */
+        for (int z = w->z - 20; z <= w->z + 20 && nf < 2; z++)
+            for (int x = w->x - 20; x <= w->x + 20 && nf < 2; x++) {
+                int y = colh_at(x, z);
+                if (get(x, y, z) != BLOOM) continue;
+                if (!nf) { bx = x; by = y; bz = z; } else { cx = x; cy = y; cz = z; }
+                nf++;
+            }
+        stand((float)bx + 0.5f, (float)by, (float)bz - 3.5f);   /* on the ground, looking across it */
+        P.yaw = 1.5708f; P.pitch = -0.25f; M.tod = LK_DAY_LEN / 4; toast_clear(); idle(2);
+        shot("46-land-in-bloom");
+        stand(sx, (float)colh_at(w->x, w->z), sz);
+        set_block(bx, by, bz, AIR);
+        set_block(cx, cy - 1, cz, DIRT);
+        CHECK(save_world(1), "saved");
+        start_world(1, -1);
+        idle(TARGET_FPS + 2);
+        int nr = blooms_in(w, &bad, &g);
+        CHECK(nf == 2 && get(bx, by, bz) == AIR && get(cx, cy, cz) != BLOOM && nr == n7 - 2, "after a reload: a picked one stays picked, none on a dug column (%d of %d)", nr, n7);
+        photos_open_newest();
+        idle(2);
+        int np = blooms_r(w, 16, &bad, &g);                 /* (the camera's window is not quite the player's: the middle of it) */
+        CHECK(scr == SC_PHOTOS && np == n1in, "the photo of the first day shows that day's blooms (%d, then %d)", np, n1in);
+        close_all();
+        CHECK(blooms_in(w, &bad, &g) == nr, "back from the photos: today's again");
+        CHECK(save_world(1), "saved");
+        svc_len[1] -= lands_size();                          /* a save from before the lands */
+        svc_day = 9001;
+        start_world(1, -1);
+        idle(TARGET_FPS + 2);
+        CHECK(blooms_in(w, &bad, &g) == nr, "an older save: its lands are full (%d)", blooms_in(w, &bad, &g));
+        svc_day = 9000;
+
+        /* fertile and lively: the same cells and the same spot, lit and not */
+        int cells[128][3], nc = 0;
+        for (int z = w->z - 16; z <= w->z + 16 && nc < 128; z += 2)
+            for (int x = w->x - 16; x <= w->x + 16 && nc < 128; x += 1) {
+                int y = colh_at(x, z);
+                if (y < WH - 1 && (get(x, y, z) == AIR || get(x, y, z) == BLOOM) && get(x, y + 1, z) == AIR && solid(x, y - 1, z)) {
+                    cells[nc][0] = x; cells[nc][1] = y; cells[nc][2] = z; nc++;
+                }
+            }
+        int lb = get(w->x, w->y, w->z);
+        double tin = ripen((const int (*)[3])cells, nc, 9000, 3), pin = passives(6000);
+        set_block(w->x, w->y, w->z, w->gold ? GOLDLIGHT : LIGHT);   /* not lit, for a moment */
+        CHECK(land_stage(w->x, w->z) < 0, "unlit: not a land");
+        double tout = ripen((const int (*)[3])cells, nc, 9000, 3), pout = passives(6000);
+        set_block(w->x, w->y, w->z, lb);
+        CHECK(nc >= 48 && tin >= 0.45 * tout && tin <= 0.55 * tout, "crops in a land ripen in 45-55%% of the time (%.0f vs %.0f frames, %d crops)", tin, tout, nc);
+        printf("lands: %s, %d grass; blooms by day 1/3/7: %d/%d/%d; crops ripe in %.0f%% of the time; bunnies and boars %.2f vs %.2f\n",
+               kind_file[best], g, n1, n3, n7, 100 * tin / tout, pin, pout);
+        CHECK(pin >= 1.5 * pout && pout > 0, "bunnies and boars: at least 1.5x as many in a land (%.2f vs %.2f)", pin, pout);
+    }
 
     /* ---------- game feel: a broken block's bits fly and fall, then are gone ---------- */
     stand(M.sx, M.sy, M.sz);

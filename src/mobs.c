@@ -150,26 +150,25 @@ static void spawn(uint32_t frame)
     float a = (float)(r & 1023) * (2 * PI_F / 1024), d = 12.0f + (float)((r >> 10) % 9);
     int x = ffloor(P.x + fcos(a) * d), z = ffloor(P.z + fsin(a) * d);
     if (!in_window(x, z)) return;
-    bool hostile = (r >> 14) % 3 != 0;
+    bool hostile = (r >> 14) % 3 != 0, land = land_stage(x, z) >= 0;
     mob_t *m = &mobs[free_i];
     if (hostile) {
         int cap = director_cap(S.nights == NIGHTS_GENTLE ? 2 : 5);
-        if (M.mode == MODE_CREATIVE || S.nights == NIGHTS_NONE || nh >= cap) return;
-        if (sun_near((float)x + 0.5f, (float)z + 0.5f, 12)) return;   /* a sun stone keeps them away */
-        for (int y = (int)((r >> 16) % (unsigned)(top > 2 ? top : 2)); y > 0; y--)
-            if (standable(x, y, z) && light_at(x, y, z) <= 1) {
-                memset(m, 0, sizeof *m);
-                m->type = MOB_GLOOM; m->hp = 20;
-                m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
-                return;
-            }
-    } else {
-        int y = colh[col_of(x, z)];
-        if (np >= MAX_PASSIVE || sky_S < 6 || get(x, y - 1, z) != GRASS || !standable(x, y, z)) return;
-        memset(m, 0, sizeof *m);
-        m->type = (r >> 24) & 1 ? MOB_BUNNY : MOB_BOAR; m->hp = 10;
-        m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
+        if (M.mode != MODE_CREATIVE && S.nights != NIGHTS_NONE && nh < cap && !sun_near((float)x + 0.5f, (float)z + 0.5f, 12))   /* a sun stone keeps them away */
+            for (int y = (int)((r >> 16) % (unsigned)(top > 2 ? top : 2)); y > 0; y--)
+                if (standable(x, y, z) && light_at(x, y, z) <= 1) {
+                    memset(m, 0, sizeof *m);
+                    m->type = MOB_GLOOM; m->hp = 20;
+                    m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
+                    return;
+                }
+        if (!land || !((r >> 26) & 1)) return;             /* a woken land: no Gloom here, a second chance for a bunny or boar */
     }
+    int y = colh[col_of(x, z)];
+    if (np >= MAX_PASSIVE + (land ? 2 : 0) || sky_S < 6 || get(x, y - 1, z) != GRASS || !standable(x, y, z)) return;
+    memset(m, 0, sizeof *m);
+    m->type = (r >> 24) & 1 ? MOB_BUNNY : MOB_BOAR; m->hp = 10;
+    m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
 }
 
 static void kill(mob_t *m, bool by_player)

@@ -263,6 +263,7 @@ typedef struct {
     uint8_t  star_found;                   /* a fallen star found this visit (sky.c) */
     uint8_t  travels;                      /* trips by light this visit (travel.c) */
     uint8_t  harvest, ores, went_light;    /* wheat harvested, ore mined, the arrow set to a light (the allocator's signals) */
+    uint8_t  land;                         /* walked in a land in bloom (lands.c; the allocator's GROW) */
 } session_t;
 extern session_t SES;
 extern int        sky_S;                   /* daylight 1 (night) .. 7 (day) */
@@ -443,6 +444,7 @@ int  height_at(int x, int z);
 void world_reset(uint32_t seed);           /* new seed, no edits */
 void world_spawn(float *x, float *y, float *z);
 void world_load(float px, float pz);       /* fill the RAM window around a point */
+void world_regen(int x0, int z0, int x1, int z1);   /* the window's columns in a box made again (plants only change) */
 void world_stream(float px, float pz);     /* keep it centred, one row per block walked */
 bool set_block(int x, int y, int z, int b);
 bool set_wall_torch(int x, int y, int z, int wall);   /* a torch on the wall 1..4 (torch_wall) */
@@ -755,7 +757,7 @@ bool wonder_in_cell(int cx, int cz, wonder_t *w);  /* the cell's wonder, if it h
 bool wonder_at(int x, int z, wonder_t *w);         /* the wonder of the cell this column is in */
 int  wonder_cell(int v);                           /* the cell a world x or z is in */
 int  wonder_cell_size(void);
-void wonder_column(int x, int z, int h, uint8_t *c);   /* gen_column's last step */
+void wonder_column(const wonder_t *w, int x, int z, int h, uint8_t *c);   /* gen_column's last steps, for the column's cell's wonder */
 int  world_spawn_x(void);                          /* where world_spawn puts a new world's start, along x (z = 0) */
 size_t wonders_ram(void);
 /* The lights at play: the next one, the pillars in the sky, coming upon one, lighting it. */
@@ -778,6 +780,26 @@ int  wonders_pillars(const pillar_t **p);
 int  wonders_rise(void);                           /* the next pillar rising: 32 not yet .. 0 up */
 uint32_t wonders_sig(void);
 
+/* ---------- the lands (lands.c) ----------
+ * A lit light wakes the grass round it: blooms come up over 7 days, crops and saplings grow twice as
+ * fast, bunnies and boars come. Stage: 0 lit today .. 7 full; -1 not a land. */
+extern const char *const land_name[NWK];
+int  land_stage(int x, int z);
+int  land_kind(int x, int z);                      /* the kind of the wonder whose land this is; -1 none */
+int  lands_look(int x, int z);                     /* the bloom's look here (its texture face, 0..3) */
+void lands_column(const wonder_t *w, int x, int z, int h, uint8_t *c);
+void lands_light(const wonder_t *w);               /* its light was just lit */
+void lands_tick(uint32_t frame);                   /* every frame of play: a new day's blooms */
+void lands_find(void);                             /* the album: walking in a land in bloom */
+int  lands_growing(int *kind);                     /* lands with more blooms tomorrow; the nearest one's kind */
+int  lands_bloomed(uint32_t since, int *kind, bool *full);   /* lands that bloomed more since that real day */
+void lands_asof(bool on, uint32_t rday, uint32_t gday);   /* a photo's days (on), or now */
+void lands_clear(void);
+bool lands_save(void);
+void lands_load(bool there);
+size_t lands_size(void);
+size_t lands_ram(void);
+
 /* ---------- goals (lightkeep.c) ---------- */
 enum {
     G_LOG, G_TABLE, G_PICK1, G_STONE, G_PICK2, G_TORCH, G_NIGHT, G_FOOD, G_FURNACE, G_IRON,
@@ -792,7 +814,8 @@ int  next_goal(void);
 /* ---------- album and codes (album.c) ---------- */
 enum { AL_ITEM, AL_MOB, AL_PLACE };
 enum { PL_DUNGEON, PL_DEEP, PL_PEAK, PL_DESERT, PL_SEA, PL_PET, PL_BEACON, PL_SPRING, PL_SUMMER, PL_AUTUMN, PL_WINTER, PL_STAR,
-       PL_ISLAND, PL_GEODE, PL_RUIN, PL_TREE, PL_TEMPLE, PL_SPIRE, PL_TOWER, NPLACE };   /* the wonders in WK_ order */
+       PL_ISLAND, PL_GEODE, PL_RUIN, PL_TREE, PL_TEMPLE, PL_SPIRE, PL_TOWER,   /* the wonders in WK_ order */
+       PL_LAND0, NPLACE = PL_LAND0 + NWK };                                   /* their lands in bloom, in WK_ order */
 typedef struct { uint8_t kind, id; } album_t;
 extern const album_t album[];
 extern const int nalbum;
@@ -997,7 +1020,7 @@ typedef struct {
     uint8_t  plans, plans_done;            /* plans made and finished this visit */
     uint8_t  flags;                        /* DF_*: what the counters cannot say */
 } diary_t;
-enum { DF_WENT_LIGHT = 1, DF_HARVEST = 2, DF_ORES = 4, DF_STAR = 8, DF_PLANTED = 16 };
+enum { DF_WENT_LIGHT = 1, DF_HARVEST = 2, DF_ORES = 4, DF_STAR = 8, DF_PLANTED = 16, DF_LAND = 32 };
 _Static_assert(sizeof(diary_t) == 64, "a diary record");
 #define DIARY_N    256                     /* records kept (16 KB of flash) */
 #define DIARY_BLOB (4 * SVC_SLOTS)         /* slot 0's first edit log (save.c's ELB(0, 0)) */

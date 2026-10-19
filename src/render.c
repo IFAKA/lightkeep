@@ -660,6 +660,8 @@ static struct {
     int fog_t0;                            /* depth where the fog starts */
     bool map;                              /* the map view: ex, ey, ez the middle of the picture's plane */
     float lo[3], hi[3], inv[3];            /* its box, and 1 / the rays' direction */
+    int bloom_x, bloom_z;                  /* where the window's second wonder cells start */
+    uint8_t bloom[4];                      /* a bloom's look in each of them (lands.c; a call in shade costs 0.25% a frame) */
 } cam;
 const eye_t *eye_over;
 static bool wflow_seen;                    /* this frame: some window column holds flowing water */
@@ -1107,6 +1109,11 @@ void cam_setup(void)
         cam.inv[0] = cam.fx != 0 ? 1.0f / cam.fx : 0; cam.inv[1] = cam.fy != 0 ? 1.0f / cam.fy : 0; cam.inv[2] = cam.fz != 0 ? 1.0f / cam.fz : 0;
     }
     cam.bx = (float)(ffloor(e.x) - 32); cam.bz = (float)(ffloor(e.z) - 32);   /* keeps u, v small */
+    {                                              /* the window spans 2 x 2 wonder cells at most */
+        int cs = wonder_cell_size(), cx = wonder_cell(ox), cz = wonder_cell(oz);
+        cam.bloom_x = (cx + 1) * cs; cam.bloom_z = (cz + 1) * cs;
+        for (int k = 0; k < 4; k++) cam.bloom[k] = (uint8_t)lands_look((cx + (k & 1)) * cs, (cz + (k >> 1)) * cs);
+    }
     int ey_ = ffloor(cam.ey);
     wflow_seen = false;
     for (size_t i = 0; i < sizeof wcol; i++) wflow_seen |= wcol[i] != 0;
@@ -1304,7 +1311,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     if (h->side == 0)      { u = hz; v = hy; face = 0; plane = h->x; if (!sub) qx -= dx < 0 ? -1 : 1; }
     else if (h->side == 1) { u = hx; v = hz; face = dy < 0 ? 1 : 2; plane = (h->y * 16 + h->wh) | (h->wh < 16 ? ((h->x & 1) | (h->z & 1) << 1) << 11 : 0);   /* sloped: each cell its own */ if (!sub) qy -= dy < 0 ? -1 : 1; }
     else if (h->side == 2) { u = hx; v = hy; face = 3; plane = h->z; if (!sub) qz -= dz < 0 ? -1 : 1; }
-    else                   { u = hx; v = hy; face = 0; plane = h->x; }       /* a plant picture */
+    else                   { u = hx; v = hy; face = h->b == BLOOM ? cam.bloom[(h->x >= cam.bloom_x) | (h->z >= cam.bloom_z) << 1] : 0; plane = h->x; }   /* a plant picture (a bloom: its land's look) */
     if (h->b == DOOR) face = h->side == 1 ? 2 : get(h->x, h->y - 1, h->z) == DOOR;   /* its own faces: lower, upper half, edges */
     int lvl = 7;
     if (!(bflag[h->b] & (F_LIGHT | F_GLOW))) lvl = light_at(qx, qy, qz);

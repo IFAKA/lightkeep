@@ -37,6 +37,7 @@ static const char *const arm_name[NARM] = {"LIGHTS", "PETS", "GROW", "BUILD", "D
 static int settled_arm = -1, settled_r;    /* the last settle: the card's answer may move it */
 static int built_n;                        /* blocks the player built in this world, counted at the card */
 static int card_crops, card_saplings;      /* what waits to grow, as the card was opened */
+static int card_land = -1;                 /* the nearest land with more blooms tomorrow (its kind) */
 
 const char *alloc_arm_name(int k) { return k >= 0 && k < NARM ? arm_name[k] : "?"; }
 
@@ -126,7 +127,7 @@ unsigned alloc_engaged(const diary_t *r)
     unsigned m = 0;
     if (r->lit || (r->flags & DF_WENT_LIGHT)) m |= 1u << AR_LIGHTS;
     if (r->asked || r->photos) m |= 1u << AR_PETS;
-    if (r->flags & (DF_HARVEST | DF_PLANTED)) m |= 1u << AR_GROW;
+    if (r->flags & (DF_HARVEST | DF_PLANTED | DF_LAND)) m |= 1u << AR_GROW;
     if (r->placed >= 10) m |= 1u << AR_BUILD;
     if (r->under >= 120 || (r->flags & DF_ORES)) m |= 1u << AR_DEEP;
     if (r->mode == MODE_DAILY) m |= 1u << AR_RACE;
@@ -146,7 +147,8 @@ void alloc_choose(int crops, int saplings)
     for (int i = 0; i < nedits; i++) built_n += built(edits[i].b);
     if (M.awake && wonders_next(&w)) avail |= 1u << AR_LIGHTS;
     if (first_request() >= 0) avail |= 1u << AR_PETS;
-    if (crops || saplings) avail |= 1u << AR_GROW;
+    int growing = lands_growing(&card_land);
+    if (crops || saplings || growing) avail |= 1u << AR_GROW;   /* a lit land growing: something growing too */
     if (built_n >= 20) avail |= 1u << AR_BUILD;
     if (has_pick2()) avail |= 1u << AR_DEEP;
     if (M.day >= 3) avail |= 1u << AR_RACE;
@@ -169,7 +171,10 @@ void alloc_card_line(char *b, int n)
     switch (S.lead) {
     case AR_LIGHTS: if (wonders_next(&w)) ui_fmt(b, n, "THE NEXT LIGHT: A %s", wonder_name[w.kind]); break;
     case AR_PETS:   if ((p = first_request()) >= 0) request_text(p, b, n); break;
-    case AR_GROW:   ui_fmt(b, n, card_crops ? "TOMORROW YOUR WHEAT IS RIPE!" : card_saplings > 1 ? "TOMORROW: NEW TREES!" : "TOMORROW: A NEW TREE!"); break;
+    case AR_GROW:
+        if (!card_crops && !card_saplings && card_land >= 0) ui_fmt(b, n, "MORE BLOOMS TOMORROW: %s", wonder_name[card_land]);
+        else ui_fmt(b, n, card_crops ? "TOMORROW YOUR WHEAT IS RIPE!" : card_saplings > 1 ? "TOMORROW: NEW TREES!" : "TOMORROW: A NEW TREE!");
+        break;
     case AR_BUILD:  ui_fmt(b, n, "YOUR BUILD WAITS: %d BLOCKS SO FAR", built_n); break;
     case AR_DEEP:   ui_fmt(b, n, "SKY GEMS WAIT DEEP DOWN"); break;
     case AR_RACE:   ui_fmt(b, n, "TRY TODAY'S RACE: A NEW WORLD A DAY"); break;

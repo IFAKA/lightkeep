@@ -219,7 +219,10 @@ static void gen_column(int x, int z, uint8_t *c)
             if (r % 13 == 0) c[h + 1] = (uint8_t)(FLOWER_R + ((vnoise2(x, z, 4, 16) >> 6) + ((r >> 8) % 5 == 0)) % 4);
         }
     }
-    wonder_column(x, z, h, c);
+    wonder_t w;
+    if (!wonder_at(x, z, &w)) return;
+    wonder_column(&w, x, z, h, c);
+    lands_column(&w, x, z, h, c);
 }
 
 /* Where a new world starts: the first grassy, tree-friendly land along +x (z = 0). */
@@ -562,6 +565,27 @@ void world_stream(float px, float pz)
     }
     if (changed) { recompute_top(); world_ver++; }
     else near_run(1);                          /* not on the frame that loaded a row: that one is heavy enough */
+}
+
+/* The window's columns in a box (world coords, inclusive) made again (a land's new day). Plants only:
+ * no column's opaque top changes, so the sky distances stand. */
+void world_regen(int x0, int z0, int x1, int z1)
+{
+    if (x0 < ox) x0 = ox;
+    if (z0 < oz) z0 = oz;
+    if (x1 > ox + WIN - 1) x1 = ox + WIN - 1;
+    if (z1 > oz + WIN - 1) z1 = oz + WIN - 1;
+    if (x0 > x1 || z0 > z1) return;
+    for (int z = z0; z <= z1; z++)
+        for (int x = x0; x <= x1; x++) {
+            int col = col_of(x, z);
+            gen_column(x, z, &vox[col * WH]);
+            edits_apply(x, z, col);
+            update_colh(col);
+        }
+    recompute_top();
+    if (light_near(x0, z0, x1, z1)) relight(x0 - 7, 0, z0 - 7, x1 + 7, WH - 1, z1 + 7);
+    world_ver++;
 }
 
 void world_load(float px, float pz)
@@ -991,8 +1015,9 @@ void world_tick(uint32_t frame)
         uint32_t r = hash4(e->x, e->y + (int)frame, e->z, 71);
         static const uint8_t tree_t[4] = {70, 120, 120, 240}, crop_t[4] = {60, 40, 60, 120};   /* by season: s a step */
         int s = season_now();
-        if (e->b == SAPLING) { if (r % tree_t[s] == 0) grow_tree(e->x, e->y, e->z); }
-        else if (r % crop_t[s] == 0) set_block(e->x, e->y, e->z, e->b + 1);
+        int f = land_stage(e->x, e->z) >= 0 ? 2 : 1;    /* a woken land: twice as fast */
+        if (e->b == SAPLING) { if (r % (tree_t[s] / f) == 0) grow_tree(e->x, e->y, e->z); }
+        else if (r % (crop_t[s] / f) == 0) set_block(e->x, e->y, e->z, e->b + 1);
     }
 }
 

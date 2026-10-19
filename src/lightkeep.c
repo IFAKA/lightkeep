@@ -90,7 +90,7 @@ bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a 
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + diary_ram() + plan_ram() + requests_ram() + sky_ram() + travel_ram() + alloc_ram() + audio_ram() + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + diary_ram() + plan_ram() + requests_ram() + sky_ram() + travel_ram() + alloc_ram() + audio_ram() + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
@@ -338,12 +338,14 @@ static void show_world(void)
 static void welcome_back(int crops, int trees)
 {
     char b[40], c[40] = "", w[40];
-    int n = M.mode == MODE_CREATIVE ? -1 : next_goal(), np = 0, first = -1;
+    int n = M.mode == MODE_CREATIVE ? -1 : next_goal(), np = 0, first = -1, lk;
+    bool full;
     for (int p = 0; p < MAX_PETS; p++) if (M.pets[p].type) { np++; if (first < 0) first = p; }
     ui_fmt(b, sizeof b, "WELCOME BACK! DAY %u", M.day);
     if (crops && trees) ui_fmt(c, sizeof c, trees > 1 ? "YOUR WHEAT AND TREES GREW!" : "YOUR WHEAT AND SAPLING GREW!");
     else if (crops) ui_fmt(c, sizeof c, "YOUR WHEAT IS RIPE!");
     else if (trees) ui_fmt(c, sizeof c, trees > 1 ? "YOUR SAPLINGS ARE TREES!" : "YOUR SAPLING IS A TREE!");
+    else if (lands_bloomed(M.last_today, &lk, &full)) ui_fmt(c, sizeof c, full ? "FULL BLOOM AT THE %s!" : "NEW BLOOMS AT THE %s!", wonder_name[lk]);
     else if (np) {
         char nm[9];
         pet_name(&M.pets[first], nm);
@@ -412,6 +414,7 @@ void start_world(int slot, int mode)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
+    lands_clear();
     photos_clear();
     if (cur_slot > 0) photos_erase(cur_slot);              /* a new world has no photos, whatever was in the slot */
     M.seed = seed; M.mode = (uint8_t)mode; M.day = 1; M.tod = LK_START_TOD; M.season = (uint8_t)(season_now() + 1);
@@ -441,12 +444,14 @@ static void load_title_world(void)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
+    lands_clear();
     cur_slot = S.last_slot;                                /* behind the title: the world played last */
     bool saved = cur_slot > 0 && load_world(cur_slot);
     if (!saved) {                                          /* none (or it was deleted): the stock one */
         memset(&M, 0, sizeof M);
         memset(graves, 0, sizeof graves);
         guide_clear();
+    lands_clear();
         photos_clear();
         M.tod = LK_DAY_LEN / 4; M.day = 1;
         world_reset(TITLE_SEED);
@@ -467,6 +472,7 @@ void title_photos(int slot, bool grid)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
+    lands_clear();
     cur_slot = slot;                                       /* the wall reads and deletes this world's photos; nothing else saves */
     if (load_world(slot)) { if (grid) photos_open(); else photos_open_newest(); }
     if (scr != SC_PHOTOS) load_title_world();              /* unreadable: the title as it was */
@@ -1402,6 +1408,8 @@ static void play_update(const input_t *in)
     world_tick(frame);
     if (frame % 15 == 0) { places_check(); guide_tick(); }
     wonders_tick(frame);
+    lands_tick(frame);
+    if (frame % 15 == 7) lands_find();
     sky_tick(frame);
     gem_bell();
     fx_tick();

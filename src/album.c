@@ -29,24 +29,26 @@ const album_t album[] = {
     {AL_PLACE, PL_SPIRE}, {AL_PLACE, PL_TOWER}, IT(CRYSTAL), IT(SANDSTONE), IT(ICE), IT(SUNSTONE), {AL_MOB, MOB_OWL},
     {AL_PLACE, PL_SPRING}, {AL_PLACE, PL_SUMMER}, {AL_PLACE, PL_AUTUMN}, {AL_PLACE, PL_WINTER},   /* a year of play */
     {AL_PLACE, PL_STAR},                       /* a star that fell at night, found where it landed */
+    {AL_PLACE, PL_LAND0}, {AL_PLACE, PL_LAND0 + 1}, {AL_PLACE, PL_LAND0 + 2}, {AL_PLACE, PL_LAND0 + 3},   /* lit lands in bloom */
+    {AL_PLACE, PL_LAND0 + 4}, {AL_PLACE, PL_LAND0 + 5}, {AL_PLACE, PL_LAND0 + 6},
 };
 const int nalbum = (int)(sizeof album / sizeof album[0]);
 
 _Static_assert(sizeof album / sizeof album[0] <= ALBUM_WORDS * 32, "album bits");
 
-static const char *const place_name[NPLACE - NWK] = {
+static const char *const place_name[PL_ISLAND] = {
     "A DUNGEON", "THE DEEP CAVES", "A MOUNTAIN TOP", "THE DESERT", "THE DEEP SEA", "A PET FRIEND",
     "THE BEACON'S LIGHT", "SPRING BLOSSOMS", "A SUMMER DAY", "AUTUMN LEAVES", "THE FIRST SNOW", "A FALLEN STAR",
 };
-static const char *const place_hint[NPLACE - NWK] = {
+static const char *const place_hint[PL_ISLAND] = {
     "LOOT A DUNGEON CHEST", "GO DOWN BELOW LEVEL 12", "STAND ON SNOW", "WALK ON DESERT SAND",
     "SWIM IN DEEP WATER", "FEED A BOAR OR A BUNNY", "LIGHT THE BEACON",
     "PLAY IN SPRING", "PLAY IN SUMMER", "PLAY IN AUTUMN", "PLAY IN WINTER", "OUT AT NIGHT, A STAR MAY FALL: GO SEE",
 };
-static const uint8_t place_icon[NPLACE - NWK] = {MOSSY, GEM_ORE, SNOW, SAND, WATER, 0, BEACON, LEAVES, GRASS, LEAVES, SNOW, CRYSTAL};
-_Static_assert(PL_ISLAND == NPLACE - NWK, "the wonders are the last places");
-static const char *place_of(int id) { return id >= PL_ISLAND ? wonder_name[id - PL_ISLAND] : place_name[id]; }
-static int place_icon_of(int id) { return id >= PL_ISLAND ? wonder_icon[id - PL_ISLAND] : place_icon[id]; }
+static const uint8_t place_icon[PL_ISLAND] = {MOSSY, GEM_ORE, SNOW, SAND, WATER, 0, BEACON, LEAVES, GRASS, LEAVES, SNOW, CRYSTAL};
+_Static_assert(PL_LAND0 == PL_ISLAND + NWK && NPLACE == PL_LAND0 + NWK, "the wonders, then their lands, are the last places");
+static const char *place_of(int id) { return id >= PL_LAND0 ? land_name[id - PL_LAND0] : id >= PL_ISLAND ? wonder_name[id - PL_ISLAND] : place_name[id]; }
+static int place_icon_of(int id) { return id >= PL_LAND0 ? BLOOM : id >= PL_ISLAND ? wonder_icon[id - PL_ISLAND] : place_icon[id]; }
 
 /* ---------- hats ---------- */
 
@@ -94,7 +96,8 @@ const char *album_name(int k)
 /* What to do to find an entry, shown under a dark outline. */
 const char *album_hint(int k)
 {
-    if (album[k].kind == AL_PLACE) return album[k].id >= PL_ISLAND ? wonder_hint[album[k].id - PL_ISLAND] : place_hint[album[k].id];
+    if (album[k].kind == AL_PLACE) return album[k].id >= PL_LAND0 ? "LIGHT ITS LIGHT, COME BACK TOMORROW" :
+                                          album[k].id >= PL_ISLAND ? wonder_hint[album[k].id - PL_ISLAND] : place_hint[album[k].id];
     if (album[k].kind == AL_MOB) return album[k].id == MOB_GLOOM ? "DEFEAT ONE AT NIGHT" : album[k].id == MOB_OWL ? "LIGHT A GIANT TREE'S LIGHT" : "GO NEAR ONE ON GRASS";
     int id = album[k].id;
     for (int r = 0; r < nrecipes; r++)
