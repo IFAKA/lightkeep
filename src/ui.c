@@ -272,7 +272,7 @@ static void item_px(uint16_t *fb, int x, int y, int id, int look, int sc)
     if (a < 0) {                                           /* a block: its side or top face */
         int f = (id == GRASS || id == LOG || id == FURNACE || id == CHEST || id == TABLE) ? 0 : 1;
         for (int v = 0; v < 8; v++)
-            for (int u = 0; u < 8; u++) ui_fill(fb, x + u * sc, y + v * sc, sc, sc, LOOK(TEX(id)[f][7 - v][u]));
+            for (int u = 0; u < 8; u++) ui_fill(fb, x + u * sc, y + v * sc, sc, sc, LOOK(TEXC(id, f, 7 - v, u)));
         return;
     }
     for (int v = 0; v < 8; v++)

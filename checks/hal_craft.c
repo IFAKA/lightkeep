@@ -101,7 +101,7 @@ static void face_mean(int b, int f, int *r, int *g, int *bl)
 {
     int sr = 0, sg = 0, sb = 0;
     for (int v = 0; v < 8; v++)
-        for (int u = 0; u < 8; u++) { uint16_t c = TEX(b)[f][v][u]; sr += R8(c); sg += G8(c); sb += B8(c); }
+        for (int u = 0; u < 8; u++) { uint16_t c = TEXC(b, f, v, u); sr += R8(c); sg += G8(c); sb += B8(c); }
     *r = sr / 64; *g = sg / 64; *bl = sb / 64;
 }
 static int face_lum(int b, int f) { int r, g, bl; face_mean(b, f, &r, &g, &bl); return (r * 54 + g * 183 + bl * 18) / 255; }
@@ -112,8 +112,8 @@ static int lone_texels(int b, int f)
     int n = 0;
     for (int v = 0; v < 8; v++)
         for (int u = 0; u < 8; u++) {
-            int l = lum(TEX(b)[f][v][u]), lone = 1;
-            int nb[4] = {lum(TEX(b)[f][v][(u + 1) & 7]), lum(TEX(b)[f][v][(u + 7) & 7]), lum(TEX(b)[f][(v + 1) & 7][u]), lum(TEX(b)[f][(v + 7) & 7][u])};
+            int l = lum(TEXC(b, f, v, u)), lone = 1;
+            int nb[4] = {lum(TEXC(b, f, v, (u + 1) & 7)), lum(TEXC(b, f, v, (u + 7) & 7)), lum(TEXC(b, f, (v + 1) & 7, u)), lum(TEXC(b, f, (v + 7) & 7, u))};
             for (int k = 0; k < 4; k++) if (abs(nb[k] - l) <= 24) lone = 0;
             n += lone;
         }
@@ -268,7 +268,7 @@ int main(int argc, char **argv)
         for (int x = VX + LK_VIEW_W - 48; x < VX + LK_VIEW_W; x++) {
             uint16_t c = lcd[y * SCREEN_W + x];
             if (c == skin) skin2++;
-            for (int v = 0; v < 8 && c; v++) for (int u = 0; u < 8; u++) if (TEX(LOG)[0][v][u] == c) { bark++; c = 0; break; }
+            for (int v = 0; v < 8 && c; v++) for (int u = 0; u < 8; u++) if (TEXC(LOG, 0, v, u) == c) { bark++; c = 0; break; }
         }
     CHECK(bark >= 400 && skin2 < 10, "a held log shows instead of the hand (%d bark pixels, %d skin)", bark, skin2);
     /* the step: the hand sways with it, and VIEW MOTION: CALM holds it */

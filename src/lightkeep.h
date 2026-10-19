@@ -515,8 +515,13 @@ void pick_wet(float reach, hit_t *h);             /* the same, but water counts 
 float ray_free(float x, float y, float z, float dx, float dy, float dz, float maxd);   /* blocks to the first solid */
 size_t render_ram(void);
 uint32_t render_water_sig(void);           /* moving water in view: changes as it moves, else 0 */
-extern uint16_t tex[NBLOCK - 1][4][8][8];  /* AIR has none: index it with TEX */
-#define TEX(b) tex[(b) - 1]
+/* Block textures: a palette per block (AIR has none), its texels 1-byte indices into it.
+ * Read with TEXC, write with tex_set. TEX_PAL: 1,946 colours at most over the seasons (measured), and room. */
+#define TEX_PAL 2560
+extern uint8_t  tex[NBLOCK - 1][4][8][8];
+extern uint16_t tex_pal[TEX_PAL], tex_off[NBLOCK - 1];
+#define TEXC(b, f, v, u) tex_pal[tex_off[(b) - 1] + tex[(b) - 1][f][v][u]]
+void tex_set(int b, int f, int v, int u, uint16_t c);
 uint16_t scale565(uint16_t c, int k);
 void render_season(int s);                 /* grass and leaves as in that season (cheap; nothing if unchanged) */
 void fx_break(int x, int y, int z, int b);  /* bits of a broken block fly out */

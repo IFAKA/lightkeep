@@ -601,12 +601,12 @@ int main(int argc, char **argv)
 
     /* ---------- the year: seasons from the real date ---------- */
     CHECK(season_now() == SUMMER, "day 9000 (August 2024): summer in the north");
-    uint16_t leaf_summer = TEX(LEAVES)[0][3][3], grass_summer = TEX(GRASS)[1][2][2];
+    uint16_t leaf_summer = TEXC(LEAVES, 0, 3, 3), grass_summer = TEXC(GRASS, 1, 2, 2);
     int night_summer = night_start();
     svc_day = 9054;                                         /* 2024-10-15 */
     idle(16);
     CHECK(season_now() == AUTUMN && night_start() < night_summer, "October: autumn, the sun sets earlier");
-    CHECK(TEX(LEAVES)[0][3][3] != leaf_summer || TEX(LEAVES)[0][4][4] != leaf_summer, "autumn leaves look different");
+    CHECK(TEXC(LEAVES, 0, 3, 3) != leaf_summer || TEXC(LEAVES, 0, 4, 4) != leaf_summer, "autumn leaves look different");
     int k_aut = 0;
     while (k_aut < nalbum && !(album[k_aut].kind == AL_PLACE && album[k_aut].id == PL_AUTUMN)) k_aut++;
     CHECK(k_aut < nalbum && album_has(k_aut), "the collection: AUTUMN LEAVES");
@@ -624,11 +624,11 @@ int main(int argc, char **argv)
     svc_day = 9146;                                         /* 2025-01-15: winter */
     idle(2);
     shot("41-winter");
-    CHECK(TEX(GRASS)[1][2][2] != grass_summer || TEX(GRASS)[1][3][3] != grass_summer, "winter: snow on the grass");
+    CHECK(TEXC(GRASS, 1, 2, 2) != grass_summer || TEXC(GRASS, 1, 3, 3) != grass_summer, "winter: snow on the grass");
     photos_open_newest();
     idle(2);
     CHECK(scr == SC_PHOTOS && photo_season() == AUTUMN, "the photo keeps its season (%d)", photo_season());
-    CHECK(TEX(LEAVES)[0][3][3] != leaf_summer || TEX(LEAVES)[0][4][4] != leaf_summer, "and shows its autumn leaves");
+    CHECK(TEXC(LEAVES, 0, 3, 3) != leaf_summer || TEXC(LEAVES, 0, 4, 4) != leaf_summer, "and shows its autumn leaves");
     shot("42-autumn-photo-in-winter");
     close_all();
     CHECK(save_world(1), "saved");

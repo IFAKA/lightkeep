@@ -95,7 +95,7 @@ static void face_mean(int b, int f, int *r, int *g, int *bl)
 {
     int sr = 0, sg = 0, sb = 0;
     for (int v = 0; v < 8; v++)
-        for (int u = 0; u < 8; u++) { uint16_t c = TEX(b)[f][v][u]; sr += R8(c); sg += G8(c); sb += B8(c); }
+        for (int u = 0; u < 8; u++) { uint16_t c = TEXC(b, f, v, u); sr += R8(c); sg += G8(c); sb += B8(c); }
     *r = sr / 64; *g = sg / 64; *bl = sb / 64;
 }
 

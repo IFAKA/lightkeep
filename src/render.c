@@ -35,7 +35,63 @@
 
 #define DEEP   RGB565(24, 52, 96)          /* fog colour under water (the water, deeper) */
 
-uint16_t tex[NBLOCK - 1][4][8][8];         /* TEX(block)[face: x, top, bottom, z][v from the bottom][u] */
+uint8_t  tex[NBLOCK - 1][4][8][8];         /* [block - 1][face: x, top, bottom, z][v from the bottom][u]: an index into the block's palette */
+uint16_t tex_pal[TEX_PAL];                 /* the blocks' palettes, each a run from tex_off (a block has 256 texels: 256 colours at most) */
+uint16_t tex_off[NBLOCK - 1];
+static uint16_t tex_n[NBLOCK - 1], tex_end;   /* colours in each palette; the pool used up to tex_end */
+
+/* Keep only the colours block b's texels use (texel `keep`, being rewritten, counts as unused). */
+static void tex_trim(int b, int keep)
+{
+    uint8_t *t = &tex[b][0][0][0], map[256];
+    uint16_t *p = &tex_pal[tex_off[b]];
+    uint8_t used[32] = {0};
+    for (int i = 0; i < 256; i++) if (i != keep) used[t[i] >> 3] |= (uint8_t)(1 << (t[i] & 7));
+    int n = 0;
+    for (int c = 0; c < tex_n[b]; c++) if (used[c >> 3] >> (c & 7) & 1) { map[c] = (uint8_t)n; p[n++] = p[c]; }
+    for (int i = 0; i < 256; i++) t[i] = i == keep ? 0 : map[t[i]];
+    tex_n[b] = (uint16_t)n;
+}
+
+/* Every palette trimmed and packed to the front of the pool, in their order. */
+static void tex_compact(void)
+{
+    uint16_t at = 0;
+    uint8_t moved[NBLOCK - 1] = {0};
+    for (int done = 0; done < NBLOCK - 1; done++) {
+        int b = -1;
+        for (int k = 0; k < NBLOCK - 1; k++)              /* the lowest palette not moved yet */
+            if (!moved[k] && (b < 0 || tex_off[k] < tex_off[b])) b = k;
+        tex_trim(b, -1);
+        memmove(&tex_pal[at], &tex_pal[tex_off[b]], tex_n[b] * sizeof tex_pal[0]);
+        tex_off[b] = at;
+        at = (uint16_t)(at + tex_n[b]);
+        moved[b] = 1;
+    }
+    tex_end = at;
+}
+
+void tex_set(int blk, int f, int v, int u, uint16_t c)
+{
+    int b = blk - 1, i = (f * 8 + v) * 8 + u;
+    uint8_t *t = &tex[b][0][0][0];
+    uint16_t *p = &tex_pal[tex_off[b]];
+    for (int k = 0; k < tex_n[b]; k++) if (p[k] == c) { t[i] = (uint8_t)k; return; }
+    if (tex_n[b] == 256) tex_trim(b, i);                   /* every colour taken: drop those no texel uses */
+    int end = tex_off[b] + tex_n[b] == tex_end;
+    if (tex_end + (end ? 1 : tex_n[b] + 1) > TEX_PAL) {     /* the pool full: pack it */
+        tex_compact();
+        end = tex_off[b] + tex_n[b] == tex_end;
+        if (tex_end + (end ? 1 : tex_n[b] + 1) > TEX_PAL) return;   /* never with TEX_PAL's margin: the texel keeps its colour */
+    }
+    if (!end) {                                            /* a palette grows at the pool's end only */
+        memmove(&tex_pal[tex_end], &tex_pal[tex_off[b]], tex_n[b] * sizeof tex_pal[0]);
+        tex_off[b] = tex_end;
+        tex_end = (uint16_t)(tex_end + tex_n[b]);
+    }
+    tex_pal[tex_end++] = c;
+    t[i] = (uint8_t)tex_n[b]++;
+}
 static uint8_t crackm[8][8];               /* crack stage at which a texel cracks, 1..5 */
 static uint8_t cutm[NBLOCK][8];            /* plants: bit u of row v set where the picture is solid */
 static const uint8_t lk[8] = {5, 7, 10, 13, 17, 21, 26, 32};   /* light level -> brightness / 32: even steps, no cliff at 0 */
@@ -136,7 +192,7 @@ static void put_tex(int b, int f, int v, int u, int r, int g, int bl, int k)
         else if (u == 7 || v == 0) k = k * 238 >> 8;       /* -7%: the shadow is what reads */
     }
     int R = r * fk[0] * k >> 16, G_ = g * fk[1] * k >> 16, B = bl * fk[2] * k >> 16;
-    TEX(b)[f][v][u] = RGB565(R > 255 ? 255 : R, G_ > 255 ? 255 : G_, B > 255 ? 255 : B);
+    tex_set(b, f, v, u, RGB565(R > 255 ? 255 : R, G_ > 255 ? 255 : G_, B > 255 ? 255 : B));
 }
 
 static void tex_init(void)
@@ -304,19 +360,19 @@ static void tex_init(void)
      * the bark is turned a quarter where its stripes must run along u. */
     for (int v = 0; v < 8; v++)
         for (int u = 0; u < 8; u++) {
-            for (int f = 1; f < 4; f++) TEX(LOG_X)[f][v][u] = TEX(LOG)[0][u][v];
-            TEX(LOG_Z)[0][v][u] = TEX(LOG)[0][u][v];
-            TEX(LOG_Z)[1][v][u] = TEX(LOG)[0][v][u];
-            TEX(LOG_Z)[2][v][u] = TEX(LOG)[0][v][u];
+            for (int f = 1; f < 4; f++) tex_set(LOG_X, f, v, u, TEXC(LOG, 0, u, v));
+            tex_set(LOG_Z, 0, v, u, TEXC(LOG, 0, u, v));
+            tex_set(LOG_Z, 1, v, u, TEXC(LOG, 0, v, u));
+            tex_set(LOG_Z, 2, v, u, TEXC(LOG, 0, v, u));
+            tex_set(LOG_X, 0, v, u, TEXC(LOG, 1, v, u));
+            tex_set(LOG_Z, 3, v, u, TEXC(LOG, 1, v, u));
         }
-    memcpy(TEX(LOG_X)[0], TEX(LOG)[1], sizeof tex[0][0]);
-    memcpy(TEX(LOG_Z)[3], TEX(LOG)[1], sizeof tex[0][0]);
-    for (int b = BED_NX; b <= BED_NZ; b++) {              /* the bed turned: only its top has a head */
-        memcpy(TEX(b), TEX(BED), sizeof tex[0]);
-        for (int v = 0; v < 8; v++)
-            for (int u = 0; u < 8; u++)
-                TEX(b)[1][v][u] = b == BED_NX ? TEX(BED)[1][v][7 - u] : b == BED_Z ? TEX(BED)[1][u][v] : TEX(BED)[1][u][7 - v];
-    }
+    for (int b = BED_NX; b <= BED_NZ; b++)                /* the bed turned: only its top has a head */
+        for (int f = 0; f < 4; f++)
+            for (int v = 0; v < 8; v++)
+                for (int u = 0; u < 8; u++)
+                    tex_set(b, f, v, u, f != 1 ? TEXC(BED, f, v, u) : b == BED_NX ? TEXC(BED, 1, v, 7 - u) :
+                                        b == BED_Z ? TEXC(BED, 1, u, v) : TEXC(BED, 1, u, 7 - v));
     for (int b = 1; b < NBLOCK; b++) {                    /* plants: the picture, on face 0 */
         if (!(bflag[b] & F_CROSS)) continue;
         bool fl = b >= FLOWER_R && b <= FLOWER_W;
@@ -342,7 +398,7 @@ static void tex_init(void)
                 if (ch == 'l' && b != SAPLING && !fl) set_rgb(&r, &g, &bl, base_rgb[b][0], base_rgb[b][1], base_rgb[b][2]);
                 if (ch != '.') cutm[b][v] |= (uint8_t)(1 << u);
                 int R = r * k >> 8, Gc = g * k >> 8, B = bl * k >> 8;
-                TEX(b)[look][v][u] = RGB565(R, Gc, B);
+                tex_set(b, look, v, u, RGB565(R, Gc, B));
             }
     }
     wseed = keep;
@@ -1027,7 +1083,7 @@ void fx_break(int x, int y, int z, int b)
         fx[k].vz = fsin(a) * (0.04f + (float)(h >> 8 & 15) * 0.003f);
         fx[k].vy = 0.09f + (float)(h >> 12 & 15) * 0.004f;
         fx[k].life = (uint8_t)(12 + (h >> 16) % 6);
-        fx[k].c = TEX(b)[k & 1 ? 1 : 0][2 + k % 4][1 + (k * 3) % 6];
+        fx[k].c = TEXC(b, k & 1 ? 1 : 0, 2 + k % 4, 1 + (k * 3) % 6);
         fxg[k] = 0;
     }
 }
@@ -1370,7 +1426,7 @@ static inline uint16_t outline_of(uint16_t c)
 static inline __attribute__((always_inline)) uint16_t color(int b, int face, int k, int tg, int u, int v, int t)
 {
     int tu = (u >> FX) & 7, tv = (v >> FX) & 7;
-    uint16_t c = TEX(b)[face][tv][tu];
+    uint16_t c = TEXC(b, face, tv, tu);
     bool line = false;
     if (tg) {
         int fu = (u >> (FX - 2)) & 31, fv = (v >> (FX - 2)) & 31;   /* 1/32 of a block */
@@ -1636,7 +1692,7 @@ uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
 
 size_t render_ram(void)
 {
-    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof tex + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
+    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
            sizeof row_bufs + sizeof sky_row;
 }
 
