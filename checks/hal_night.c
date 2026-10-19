@@ -328,7 +328,7 @@ int main(int argc, char **argv)
         CHECK(wi[1] == 3 && wi[2] == 5, "winter: minor");
         CHECK(ni[1] == 3 && ni[4] == 10 && music_scale(SPRING, true) == ni, "night: minor, whatever the season");
         static int16_t snd[4096];
-        for (int i = 0; i < 8; i++) game_audio(snd, 4096);   /* whatever was ringing, out */
+        for (int i = 0; i < 24; i++) game_audio(snd, 4096);  /* whatever was ringing, out (the echo can ring 3 s) */
         int quiet = 0;
         game_audio(snd, 4096);
         for (int i = 0; i < 4096; i++) quiet += snd[i] != 0;

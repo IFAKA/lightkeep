@@ -316,7 +316,7 @@ int main(int argc, char **argv)
     tap(BTN_B); idle(2);
     CHECK(scr == SC_PLAY, "back in play (scr %d)", scr);
 
-    /* ---------- sound: no voice starts with a click; the mix has a knee, never the rails ---------- */
+    /* ---------- sound: no voice starts with a click; the mix has a limiter, never the rails ---------- */
     {
         static int16_t buf[AUDIO_HZ];
         static const int ids[] = {SFX_HURT, SFX_CLICK, SFX_DIG_STONE, SFX_BELL, SFX_PICKUP};
@@ -329,13 +329,13 @@ int main(int argc, char **argv)
             for (int k = 0; k < 2048; k++) if (abs(buf[k]) > peak) peak = abs(buf[k]);
             CHECK(peak > 200 && first <= peak / 4, "sound %d starts with a ramp, not a click (%d of %d)", ids[i], first, peak);
         }
-        audio_init(); audio_test_chord(6000);
+        audio_init(); audio_test_chord(12000);
         int rails = 0, peak = 0;
         for (int off = 0; off < AUDIO_HZ / 2; off += 1024) {
             game_audio(buf, 1024);
             for (int k = 0; k < 1024; k++) { if (abs(buf[k]) >= 32700) rails++; if (abs(buf[k]) > peak) peak = abs(buf[k]); }
         }
-        CHECK(rails == 0 && peak > 20000 && peak < 30000, "six voices at 6000 pass the knee and miss the rails (peak %d, %d at the rails)", peak, rails);
+        CHECK(rails == 0 && peak > 25000 && peak <= 29300, "six voices at 12000 meet the limiter, never the rails (peak %d, %d at the rails)", peak, rails);
         audio_init();
     }
 
