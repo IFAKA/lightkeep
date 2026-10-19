@@ -5,19 +5,29 @@
  * A site is a point with the land within KR blocks around it, sampled on a lattice every LAT
  * blocks (the same lattice for every site, so overlapping land is counted once, exactly). Per
  * lattice cell, from gen_column: wood (logs), stone (cave openings below the surface, plus what
- * any dig gives), ore (coal and iron), farmland (grass, 4x with water within 3) and game (grass,
- * where the boars walk). Home, at the spawn, is keep 0, with no kind.
+ * any dig gives), ore (coal and iron) and farmland (grass, 4x with water within 3). Home, at the spawn, is keep 0, with no kind.
  *
- * The economy, in hours of model play. A resource's income comes from the keeps' lands,
- * normalized so a median site gives K per hour: wood, stone, ore and game are labour (gathered
- * one after the other, with diminishing returns: the square root of the land), crops grow on
- * their own (linear in farmland). Nights are a third of the time: outside a WATCH's land the
- * player works at NIGHT_EFF and dies at DEATH_RATE per night hour, each death costing the walk
- * back for the bag. Founding needs the cost in the bag, the walk to the site from the nearest
- * keep (keeps are travel hubs), and BUILD_H. Costs rise with the number of keeps (the tier).
+ * The economy, in hours of model play. Each keep's land yields to it (linear in the land, so a
+ * median site gives K per hour): wood, stone and ore by the player's work, gathered one after the
+ * other; crops grow on their own but are planted and cut by hand (HARVEST). Nights are a third of
+ * the time: the player works in a WATCH's land (safe) or anywhere at NIGHT_EFF, dying at
+ * DEATH_RATE per night hour, each death costing DEATH_H. Founding needs the cost, the walk to the
+ * site from the nearest keep (keeps are travel hubs), and BUILD_H. Costs rise with the tier.
  *
- * The kinds (LIGHTKEEP.md, milestone 10): WATCH (its land is safe at night), GRANARY (crops 2x in
- * its land), MINE (ore 2x in its land), ROAD (the next keep within 64 blocks costs 25% less).
+ * The kinds (LIGHTKEEP.md, milestone 10): WATCH (the keeps within 96 blocks are safe at night;
+ * costs stone, ore), GRANARY (crops 2x in its land, planted and cut by the keep; wood, crops), MINE (ore and stone 2x in its land; wood, ore),
+ * ROAD (every later keep within 64 blocks costs 25% less; stone, crops).
+ *
+ * What the first versions taught (2026-10-20): with the player's work alone (diminishing returns,
+ * the square root of the land) the best kind was nearly the same everywhere (one kind best in
+ * 90% of situations, flipping to another with a 25% price change): the choice had a dominant
+ * answer. With each land yielding to its keep, the site decides which kind pays. Then, priced so
+ * each kind is picked a quarter of the time, WATCH and GRANARY were still picked as often with
+ * their effects off (for their cost mix, not their effect): a WATCH lighting only its own land
+ * lost to working anywhere at night, and crops doubling did not matter while the hand work was
+ * the bottleneck. Hence a WATCH lights 96 blocks, and a GRANARY plants and cuts its own crops.
+ * Still out of band: the skill gap is wider than 80/50 (about 89/37), and the two players'
+ * keeps cannot both stay within 30-90 minutes (see LIGHTKEEP.md, milestone 10).
  *
  * The players see the same numbers the game would show (site numbers, costs, bag, income,
  * danger), and nothing else:
@@ -56,14 +66,15 @@ static double COST[NKD][NR] = {                                /* tier 0, in hou
     /* MINE    */ {0.5, 0, 0.5, 0},
     /* ROAD    */ {0, 0.5, 0, 0.5},
 };
-static double PRICE[NKD] = {1, 1, 1, 1};                       /* each kind's cost, all of it */
-static double SCALE     = 1.0;      /* every cost */
+static double PRICE[NKD] = {1.08, 1.12, 1.04, 0.80};          /* each kind's cost, all of it (./balance --keeps --fit) */
+static double SCALE     = 3.54;     /* every cost (--fit: the planner's 80th percentile and the intuitive's median about 15 h) */
 static double BONUS     = 2;        /* what a GRANARY or MINE makes of its land's crops, ore and stone */
+static double WATCH_R   = 96;       /* a WATCH's light: the keeps within it are safe at night */
 static double HARVEST   = 0.5;      /* hours of hand work per hour of a median site's crops */
-static double TIER      = 0.35;     /* each keep raises the next one's cost by this share of tier 0 */
+static double TIER      = 0.4;      /* the tier's power: costs rise as (keeps + 1)^TIER */
 static double NIGHT_EFF = 0.6;      /* work at night outside a WATCH, against by day */
-static double DEATH_RATE = 0.5;     /* deaths per night hour of work outside a WATCH */
-static double DEATH_H   = 0.25;     /* the walk back for the bag, and what it held */
+static double DEATH_RATE = 0.06;    /* deaths per night hour of work outside a WATCH: rare, */
+static double DEATH_H   = 2.0;      /* and heavy: the trek back for the bag, and the night it costs */
 static double BUILD_H   = 0.15;
 static double WALK      = 6000;     /* blocks per hour (100 a minute, laden) */
 static double FLOOR     = 0.3;      /* income with no land for it: the walk to find some */
@@ -81,7 +92,11 @@ typedef struct {
     uint64_t used;                   /* sites founded (home included) */
     int n;                           /* keeps founded (home not counted) */
     double t, stock[NR];
-    double land[NR], wland[NR];      /* all of it, and under a WATCH; weighted by the kinds (GRANARY's crops, MINE's ore, stone) */
+    double land[NR];                 /* weighted by the kinds (GRANARY's crops, MINE's ore, stone) */
+    double gcrop;                    /* of it, the crops in a GRANARY's land (planted and cut by the keep) */
+    int nk;                          /* keeps in kl, home first */
+    int8_t ksite[GOAL + 1], kkind[GOAL + 1];
+    float kl[GOAL + 1][NR];          /* each keep's land */
     uint64_t roads;                  /* ROAD keeps */
     int kinds[NKD];
 } state_t;
@@ -189,16 +204,18 @@ static void state_home(state_t *s)
     memset(s, 0, sizeof *s);
     double l[NR], cells;
     site_land(0, 0, l, &cells);
-    for (int r = 0; r < NR; r++) s->land[r] = l[r];
+    for (int r = 0; r < NR; r++) s->land[r] = l[r], s->kl[0][r] = (float)l[r];
+    s->kkind[0] = -1, s->nk = 1;
     s->used = 1;
 }
 
-static bool linear;                  /* labour without diminishing returns (experiment) */
 static double income(const state_t *s, int r)
 {
     double x = s->land[r] / med[r];
-    return K[r] * (labour[r] && !linear ? FLOOR + sqrt(x) : FLOOR + x);
+    return K[r] * (FLOOR + x);
 }
+
+static int dead = -1;                /* a kind whose effect is off (the test that each effect is why it is chosen) */
 
 static bool road_near(const state_t *s, int i)      /* a ROAD within 64: this site costs less */
 {
@@ -209,29 +226,37 @@ static bool road_near(const state_t *s, int i)      /* a ROAD within 64: this si
 
 static void cost_of(const state_t *s, int i, int k, double *c)
 {
-    double m = SCALE * PRICE[k] * (1 + TIER * s->n);
+    double m = SCALE * PRICE[k] * pow(1 + s->n, TIER);       /* the tier: (keeps + 1)^TIER */
     if (road_near(s, i)) m *= 0.75;
     for (int r = 0; r < NR; r++) c[r] = COST[k][r] * m;
 }
 
 /* found keep k at site i: returns the hours it took; noisy play draws deaths and stretches.
-   Labour by day at the land's rate; by night either in a WATCH's land (safe, its land only) or
+   Labour by day at the land's rate; by night either in the lands a WATCH lights (safe) or
    anywhere at NIGHT_EFF with deaths, whichever gathers more. */
 static double found(state_t *s, int i, int k, bool noisy)
 {
     double c[NR];
     cost_of(s, i, k, c);
-    double work = 0, unsafe = 0;
+    double work = 0, unsafe = 0, wl[NR] = {0};
+    for (int a = 0; a < s->nk; a++)                           /* the lands in a WATCH's light */
+        for (int b = 0; b < s->nk; b++)
+            if (s->kkind[b] == KD_WATCH && dead != KD_WATCH &&
+                hypot(site[s->ksite[a]].x - site[s->ksite[b]].x, site[s->ksite[a]].z - site[s->ksite[b]].z) <= WATCH_R) {
+                for (int r = 0; r < NR; r++) wl[r] += s->kl[a][r];
+                break;
+            }
     for (int r = 0; r < NR; r++)
         if (labour[r] && c[r] > s->stock[r]) {
-            double day = income(s, r), safe = K[r] * sqrt(s->wland[r] / med[r]);
+            double day = income(s, r), safe = K[r] * wl[r] / med[r];
             double risky = NIGHT_EFF * day / (1 + DEATH_RATE * DEATH_H);
             double h = (c[r] - s->stock[r]) / (2.0 / 3 * day + 1.0 / 3 * (safe > risky ? safe : risky));
             work += h;
             if (safe <= risky) unsafe += h / 3;
         }
     double grow = c[R_CROP] > s->stock[R_CROP] ? (c[R_CROP] - s->stock[R_CROP]) / income(s, R_CROP) : 0;
-    work += c[R_CROP] * HARVEST / K[R_CROP];                  /* the crops grow alone, but are planted and cut by hand */
+    double by_hand = s->land[R_CROP] > 0 ? 1 - s->gcrop / s->land[R_CROP] : 1;
+    work += c[R_CROP] * HARVEST * by_hand / K[R_CROP];        /* the crops grow alone, but are planted and cut by hand, but in a GRANARY's land */
     double walk = site_dist(i, s->used) / WALK, deaths = unsafe * DEATH_RATE;
     if (noisy) {
         work *= 0.8 + 0.45 * frand();
@@ -248,13 +273,14 @@ static double found(state_t *s, int i, int k, bool noisy)
     }
     double l[NR], cells;
     site_land(i, s->used, l, &cells);
-    if (k == KD_GRANARY) l[R_CROP] *= BONUS;
-    if (k == KD_MINE) l[R_ORE] *= BONUS, l[R_STONE] *= BONUS;
-    for (int r = 0; r < NR; r++) {
-        s->land[r] += l[r];
-        if (k == KD_WATCH) s->wland[r] += l[r];
-    }
-    if (k == KD_ROAD) s->roads |= 1ull << i;
+    if (k == KD_GRANARY && k != dead) l[R_CROP] *= BONUS;
+    if (k == KD_MINE && k != dead) l[R_ORE] *= BONUS, l[R_STONE] *= BONUS;
+    for (int r = 0; r < NR; r++) s->land[r] += l[r];
+    if (k == KD_GRANARY && k != dead) s->gcrop += l[R_CROP];
+    s->ksite[s->nk] = (int8_t)i, s->kkind[s->nk] = (int8_t)k;
+    for (int r = 0; r < NR; r++) s->kl[s->nk][r] = (float)l[r];
+    s->nk++;
+    if (k == KD_ROAD && k != dead) s->roads |= 1ull << i;
     s->used |= 1ull << i;
     s->kinds[k]++;
     s->n++;
@@ -373,10 +399,6 @@ static void play(int seeds, bool verbose)
 
 int keeps_model(int seeds, bool verbose, bool fit)
 {
-    if (getenv("BONUS")) BONUS = atof(getenv("BONUS"));
-    if (getenv("LINEAR")) linear = true;
-    if (getenv("TIER")) TIER = atof(getenv("TIER"));
-    if (getenv("DRATE")) DEATH_RATE = atof(getenv("DRATE")), DEATH_H = atof(getenv("DH"));
     /* the prepass: the median site's land, per resource */
     {
         static double v[NR][40 * NSITE];
@@ -405,6 +427,13 @@ int keeps_model(int seeds, bool verbose, bool fit)
             printf("  fit %2d: price %.2f %.2f %.2f %.2f, scale %.3f (intuitive median %.1f h)\n", it, PRICE[0], PRICE[1], PRICE[2], PRICE[3], SCALE, total[1][runs / 2]);
         }
     }
+    double alone[NKD];                                    /* each kind's share with its effect off, at the same price */
+    for (int k = 0; k < NKD; k++) {
+        dead = k;
+        play(seeds / 2, false);
+        alone[k] = 100.0 * best_kind[k] / situations;
+    }
+    dead = -1;
     play(seeds, verbose);
     printf("keeps (model: %d new seeds, %d situations, the planner and the intuitive player)\n", runs, situations);
     printf("  the planner's kind:");
@@ -417,6 +446,11 @@ int keeps_model(int seeds, bool verbose, bool fit)
         if (v < least) least = v;
     }
     printf("  the second-best kind costs the planner %.0f min to the 10th keep (mean)\n", second / situations);
+    for (int k = 0; k < NKD; k++) {
+        char b[64];
+        snprintf(b, sizeof b, "%s's effect: its share without it (%% of with)", kd_name[k]);
+        band(b, 100 * alone[k] / (100.0 * best_kind[k] / situations), 0, 67);
+    }
     band("most chosen kind (% of situations)", most, 0, 40);
     band("least chosen kind (% of situations)", least, 10, 100);
     band("nearest site loses to the planner (%)", 100.0 * lose_near / situations, 30, 100);
