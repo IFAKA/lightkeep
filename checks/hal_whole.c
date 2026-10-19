@@ -378,6 +378,21 @@ int main(int argc, char **argv)
         printf("a gloom at midnight, 5 blocks: %d pixels drawn, %d of them seen (luminance >= 8)\n", diff, seen);
         CHECK(seen >= 40, "a gloom at night reads as a body, not two eyes (%d pixels seen)", seen);
         mobs_clear();
+        /* the four by day, side by side three blocks ahead (a picture to look at, not a check) */
+        M.tod = MC_DAY_LEN / 2 + MC_DAY_LEN / 8;
+        static const int line[4] = {MOB_GLOOM, MOB_BOAR, MOB_BUNNY, MOB_OWL};
+        P.pitch = -0.15f; idle(1);
+        for (int k = 0; k < 4; k++) {
+            mobs[k] = (mob_t){0};
+            mobs[k].type = (uint8_t)line[k]; mobs[k].hp = 10;
+            mobs[k].x = (float)bx - 1.7f + 1.2f * (float)k; mobs[k].y = (float)by; mobs[k].z = (float)bz + 3.5f;
+        }
+        static uint16_t keep[SCREEN_W * SCREEN_H];
+        memcpy(keep, lcd, sizeof lcd);
+        game_render_full(lcd);                                             /* now, before they wander */
+        shot("21-creatures-day");
+        memcpy(lcd, keep, sizeof lcd);
+        mobs_clear();
     }
 
     /* ================= water ================= */
