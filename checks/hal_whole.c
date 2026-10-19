@@ -44,7 +44,7 @@ void hal_present_rect(const uint16_t *fb, rect_t r)
 
 void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 
-static void spy(int wave, float f0, float f1, int pitched) { (void)wave; (void)f0; (void)f1; (void)pitched; spied++; }
+static void spy(int wave, float f0, float f1, int pitched) { (void)wave; (void)f0; (void)f1; spied += !(pitched & 2); }   /* the music answers nothing */
 
 static void shot(const char *name)
 {
@@ -313,8 +313,7 @@ int main(int argc, char **argv)
 
         P.y = (float)by + 2.5f; P.vy = 0; P.fall_top = P.y;               /* a short drop: no damage */
         c = act("land");
-        for (k = 0; k < 60 && !P.on_ground; k++) step(0);
-        spied = 0;
+        for (k = 0; k < 60 && !P.on_ground; k++) step(0);       /* (the fall is silent: what sounds is the landing's frame) */
         observe(c, 8, 0); act_end(c);
 
         c = act("goal");
