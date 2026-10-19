@@ -448,6 +448,22 @@ int main(int argc, char **argv)
     shot("30-bye");
     tap(BTN_A);
 
+    /* ---------- today's race: splits against today's best run ---------- */
+    start_world(-1, MODE_DAILY);
+    idle(60);
+    goal(G_LOG);
+    unsigned first = SES.split[G_LOG];
+    CHECK(first >= 2, "the race: a split at GET WOOD (%u)", first);
+    goal(G_PICK3);                                          /* (the finish) */
+    CHECK(scr == SC_DAILY && S.split[G_LOG] == first, "the best run's splits kept");
+    tap(BTN_A);
+    start_world(-1, MODE_DAILY);
+    idle(10);
+    goal(G_LOG);
+    CHECK(SES.split[G_LOG] < S.split[G_LOG], "a faster run: ahead of the best at GET WOOD (%u vs %u)", SES.split[G_LOG], S.split[G_LOG]);
+    idle(2);
+    shot("50-race-split");
+
     printf("wonders: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches,
            fails || mismatches ? "FAIL" : "PASS");
     return fails || mismatches ? 1 : 0;
