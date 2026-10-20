@@ -436,7 +436,7 @@ void start_world(int slot, int mode)
     if (cur_slot > 0) save_world(cur_slot);
     if (mode == MODE_CREATIVE) toast("CREATIVE MODE", "UP / F: FLY  E: BLOCKS");
     else if (mode == MODE_DAILY) toast("TODAY'S RACE: GO!", "GET AN IRON PICKAXE");
-    else toast("DAY 1 - FIRST GOAL:", goal_name[G_LOG]);
+    else toast("DAY 1: YOUR CALLS FROM HERE", "BEACONS FOUND KEEPS, VAULTS LIE DEEP");   /* the player knows block games: no first goal */
 }
 
 static void load_title_world(void)
