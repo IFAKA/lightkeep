@@ -574,6 +574,15 @@ void ui_overlays(uint16_t *fb)
             for (int i = 0; i < 10; i++)
                 if (P.air > i * 30) hud_icon(fb, HB_X + HB_W - 10 - i * 9, HB_Y - 20, bubble_art, RGB565(80, 150, 255), 2);
     }
+    int out, cap = director_danger(&out);
+    if ((cap || out) && M.mode != MODE_DAILY && ui_visible(VX + 3, HB_Y - 6, 54, 30)) {   /* the danger number, left of the hotbar */
+        char b[8];
+        ui_fmt(b, sizeof b, "%d/%d", out, cap);
+        uint16_t c = out >= cap ? RGB565(255, 90, 80) : RGB565(255, 255, 255);
+        ui_fill(fb, VX + 3, HB_Y - 6, 54, 30, RGB565(30, 30, 50));
+        ui_text(fb, VX + 30 - ui_text_w("GLOOMS", 1) / 2, HB_Y - 3, "GLOOMS", RGB565(200, 200, 220), 1);
+        ui_text(fb, VX + 30 - ui_text_w(b, 2) / 2, HB_Y + 7, b, c, 2);
+    }
     if (M.mode == MODE_DAILY) {                            /* the race clock, left of the hotbar */
         char b[8];
         unsigned t = M.frames / TARGET_FPS;

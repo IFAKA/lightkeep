@@ -564,6 +564,7 @@ bool sun_near(float x, float z, int r);           /* a sun stone within r blocks
 void director_event(int what);                    /* the night's pacing: 0 a Gloom defeated, 1 hurt, 2 died */
 int  director_cap(int most);                      /* Glooms that may be out now, of the setting's most */
 int  director_tension(void);                      /* 0..10000 */
+int  director_danger(int *out);                    /* Glooms the night may send now (0: none can), *out: out now */
 void director_step(int rate);                     /* one frame of it (the backtest drives it too) */
 const char *mob_name(int type);
 void pet_name(const pet_t *p, char *out);         /* 0-terminated, up to 8 letters */
@@ -1082,7 +1083,9 @@ typedef struct {
     uint8_t  plans, plans_done;            /* plans made and finished this visit */
     uint8_t  flags;                        /* DF_*: what the counters cannot say */
 } diary_t;
-enum { DF_WENT_LIGHT = 1, DF_HARVEST = 2, DF_ORES = 4, DF_STAR = 8, DF_PLANTED = 16, DF_LAND = 32 };
+enum { DF_WENT_LIGHT = 1, DF_HARVEST = 2, DF_ORES = 4, DF_STAR = 8, DF_PLANTED = 16, DF_LAND = 32,
+       DF_MINE = 64, DF_UNFAIR = 128 };   /* the second goodbye question: struggled because of my choices / unfair or random */
+enum { DS_NONE, DS_MINE, DS_UNFAIR };     /* its rows */
 _Static_assert(sizeof(diary_t) == 64, "a diary record");
 #define DIARY_N    256                     /* records kept (16 KB of flash) */
 #define DIARY_BLOB (4 * SVC_SLOTS)         /* slot 0's first edit log (save.c's ELB(0, 0)) */
@@ -1092,6 +1095,8 @@ void   diary_input(const input_t *in);     /* every frame: was anything touched 
 void   diary_tick(void);                   /* once a second in a world */
 void   diary_end(int how);                 /* the visit is over (DE_*): written */
 void   diary_why(int why);                 /* the goodbye card's answer (DW_*), after diary_end */
+bool   diary_struggled(void);              /* the visit just over had a hit, a death or TOO HARD: ask whose fault */
+void   diary_struggle(int ds);             /* the second answer (DS_*) */
 void   diary_resume(void);                 /* the parents gave more time: the visit goes on */
 int    diary_count(void);                  /* records on flash */
 bool   diary_get(int back, diary_t *r);    /* 0: the newest (the open one too), 1: the one before... */

@@ -114,18 +114,10 @@ void album_find(int kind, int id)
     int k = 0;
     while (k < nalbum && !(album[k].kind == kind && album[k].id == id)) k++;
     if (k == nalbum || album_has(k)) return;
-    bool had[NHAT];
-    for (int h = 0; h < NHAT; h++) had[h] = hat_unlocked(h);
-    S.album[k >> 5] |= 1u << (k & 31);
+    S.album[k >> 5] |= 1u << (k & 31);                    /* kept and measured, not announced: the lists are muted */
     SES.finds++;
     trail(TK_FIND, k);
     settings_save();
-    sfx(SFX_ALBUM);
-    char b[40];
-    ui_fmt(b, sizeof b, "COLLECTION %d/%d: NEW!", album_count(), nalbum);
-    toast(b, album_name(k));
-    for (int h = 0; h < NHAT; h++)
-        if (!had[h] && hat_unlocked(h)) toast("NEW HAT UNLOCKED!", hat_name[h]);
 }
 
 void album_icon(uint16_t *fb, int x, int y, int k, bool found)

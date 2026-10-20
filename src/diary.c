@@ -162,6 +162,15 @@ void diary_why(int why)
     alloc_why(why);
 }
 
+bool diary_struggled(void) { return !open_ && R.seq && (R.hurts || R.deaths || R.why == DW_HARD); }
+
+void diary_struggle(int ds)
+{
+    if (open_ || !R.seq || ds <= DS_NONE) return;
+    R.flags |= ds == DS_MINE ? DF_MINE : DF_UNFAIR;
+    put();
+}
+
 void diary_lead(int lead)
 {
     if (open_ || !R.seq) return;

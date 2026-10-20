@@ -107,8 +107,8 @@ void goal(int g)
     M.goals |= 1u << g;
     SES.goals++;
     trail(TK_GOAL, g);
-    sfx(SFX_GOAL);
-    if (M.mode == MODE_DAILY) {                            /* the race: each goal's time against today's best run */
+    if (M.mode == MODE_DAILY) {                            /* (the lists are muted: only the race announces a goal) */
+        sfx(SFX_GOAL);                            /* the race: each goal's time against today's best run */
         unsigned t = M.frames / TARGET_FPS;
         char b[40];
         SES.split[g] = (uint16_t)(t + 1);
@@ -119,8 +119,7 @@ void goal(int g)
             else ui_fmt(b, sizeof b, "%02u:%02u  JUST AS YOUR BEST", t / 60, t % 60);
         } else ui_fmt(b, sizeof b, "%02u:%02u", t / 60, t % 60);
         toast(goal_name[g], b);
-    } else toast("GOAL DONE!", goal_name[g]);
-    if (next_goal() < 0) toast("ALL GOALS DONE!", "YOU ARE A LEGEND");
+    }
     if (M.mode == MODE_DAILY && g == G_PICK3) {
         if (S.best_day != M.daily_day || M.frames < S.best_frames) {
             S.best_day = M.daily_day; S.best_frames = M.frames;
@@ -341,7 +340,7 @@ static void show_world(void)
 static void welcome_back(int crops, int trees)
 {
     char b[40], c[40] = "", w[40];
-    int n = M.mode == MODE_CREATIVE ? -1 : next_goal(), np = 0, first = -1, lk, gx, gy, gz;
+    int np = 0, first = -1, lk, gx, gy, gz;
     bool full;
     for (int p = 0; p < MAX_PETS; p++) if (M.pets[p].type) { np++; if (first < 0) first = p; }
     ui_fmt(b, sizeof b, "WELCOME BACK! DAY %u", M.day);
@@ -354,7 +353,6 @@ static void welcome_back(int crops, int trees)
         pet_name(&M.pets[first], nm);
         ui_fmt(c, sizeof c, np > 1 ? "%s AND FRIENDS ARE HAPPY TO SEE YOU" : "%s IS HAPPY TO SEE YOU!", nm);
     }
-    else if (n >= 0) ui_fmt(c, sizeof c, "%s", goal_name[n]);
     toast(b, c);
     int sn = season_now();
     if (M.season && M.season != sn + 1) {                  /* a new season since the last visit */
@@ -1180,7 +1178,7 @@ static void survival_rules(bool moving)
         P.regen_t = 0; P.hp++;
         if (!peaceful) P.food_t += 300;
     }
-    if (P.food == 0 && ++P.starve_t >= 120) { P.starve_t = 0; if (P.hp > 1) { P.hp--; tally_hurt(HC_STARVE, 1, false); trail(TK_HURT, HC_STARVE | trail_where()); } sfx(SFX_HURT); }
+    /* (an empty stomach only stops healing: no loss from a clock) */
     /* air */
     if (in_water(EYE)) {
         if (P.air > 0 && (!has_gift(GF_HELMET) || frame % 4 == 0)) P.air--;   /* the bubble helmet: four times as long */
@@ -1521,10 +1519,11 @@ static void make_vsig(vsig_t *v)
 static uint32_t hud_sig(void)
 {
     uint32_t h = 2166136261u;
-    uint32_t v[10] = {(uint32_t)P.hp, (uint32_t)P.food, (uint32_t)(P.air < 300 ? (P.air + 29) / 30 : 11), (uint32_t)P.sel, name_sig(), M.mode,
+    int out, cap = director_danger(&out);
+    uint32_t v[11] = {(uint32_t)(cap * 16 + out) /* the danger number */, (uint32_t)P.hp, (uint32_t)P.food, (uint32_t)(P.air < 300 ? (P.air + 29) / 30 : 11), (uint32_t)P.sel, name_sig(), M.mode,
                       M.mode == MODE_DAILY ? M.frames / TARGET_FPS : 0 /* the race clock */, gain_sig(),
                       (uint32_t)P.hurt_t, hand_sig()};
-    for (int i = 0; i < 10; i++) h = (h ^ v[i]) * 16777619u;
+    for (int i = 0; i < 11; i++) h = (h ^ v[i]) * 16777619u;
     const uint8_t *p = (const uint8_t *)P.inv;
     for (size_t i = 0; i < 9 * sizeof(slot_t); i++) h = (h ^ p[i]) * 16777619u;
     return h;

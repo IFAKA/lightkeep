@@ -372,12 +372,17 @@ int main(int argc, char **argv)
         CHECK(acts[0].sound == 0 && acts[0].world == 0 && acts[0].hud == 0, "the control is quiet and still");
         int ok = 0;
         for (int i = 1; i < nacts; i++) {
+            if (!strcmp(acts[i].name, "goal")) {             /* KEEPER: the lists are muted, a goal is kept but not announced */
+                CHECK(acts[i].sound == 0 && acts[i].words == 0 && (M.goals >> G_FURNACE & 1), "goal: kept, quiet (sound %d, words %d)",
+                      acts[i].sound, acts[i].words);
+                continue;
+            }
             bool moves = acts[i].world >= 2 || acts[i].hud >= 2;
             CHECK(acts[i].sound > 0 && moves, "%s: answered by sound (%d) and a picture that moves (world %d, hud %d)",
                   acts[i].name, acts[i].sound, acts[i].world, acts[i].hud);
             ok += acts[i].sound > 0 && moves;
         }
-        printf("acts answered by sound and motion: %d of %d\n", ok, nacts - 1);
+        printf("acts answered by sound and motion: %d of %d\n", ok, nacts - 2);
     }
 
     /* ================= creatures ================= */

@@ -148,16 +148,29 @@ void director_step(int rate)               /* a frame: calm runs out, tension bu
     if (tension > TMAX) tension = TMAX;
 }
 
+static bool dark;                          /* last frame: tension was building where the player stands */
+
 static void director_tick(void)
 {
     bool day = !mood.night && sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z)) == 0;   /* daylight in the open: nothing builds */
     int held = P.inv[P.sel].n ? P.inv[P.sel].id : 0, rate = 2;
     if (P.hp >= 18) rate++;
     if (items[held].kind == K_SWORD) rate += items[held].tier;
+    dark = !day;
     director_step(day ? 0 : rate);
 }
 
 int director_tension(void) { return tension; }
+
+/* The HUD's danger number: Glooms out now and how many the night may send (the director's own cap);
+   0 where none can come. Shown, not hidden: a loss should trace back to a choice the player saw. */
+int director_danger(int *out)
+{
+    *out = 0;
+    if (!dark || M.mode == MODE_CREATIVE || S.nights == NIGHTS_NONE) return 0;
+    for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM && !mobs[i].pet && !mobs[i].dying) (*out)++;
+    return calm_t ? 0 : director_cap(S.nights == NIGHTS_GENTLE ? 2 : 5);
+}
 
 static void spawn(uint32_t frame)
 {

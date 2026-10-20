@@ -314,12 +314,17 @@ int main(int argc, char **argv)
     /* the visits */
     int *len = malloc((size_t)nv * sizeof *len), longest = 0;
     unsigned ends[5] = {0}, why[NDW] = {0}, idle_end = 0, hour[4] = {0}, just[NDV] = {0}, card = 0;
+    unsigned asked = 0, mine = 0, unfair = 0;           /* the second question: asked after a hit, a death or TOO HARD */
     for (int i = 0; i < nv; i++) {
         const diary_t *r = &V[i];
         len[i] = r->secs;
         if (r->secs > longest) longest = r->secs;
         if (r->end < 5) ends[r->end]++;
-        if (r->end == DE_QUIT) { card++; if (r->why < NDW) why[r->why]++; }
+        if (r->end == DE_QUIT) {
+            card++;
+            if (r->why < NDW) why[r->why]++;
+            if (r->why && (r->hurts || r->deaths || r->why == DW_HARD)) { asked++; mine += !!(r->flags & DF_MINE); unfair += !!(r->flags & DF_UNFAIR); }
+        }
         idle_end += r->idle_end >= 60;
         if (r->start) { int h = (int)(r->start % 1440 / 60); hour[h < 12 ? 0 : h < 17 ? 1 : h < 21 ? 2 : 3]++; }
         if (r->last && r->last < NDV && r->last_ago <= 60) just[r->last]++;
@@ -335,6 +340,9 @@ int main(int argc, char **argv)
         printf("  why (the card)    ");
         for (int w = 1; w < NDW; w++) printf("%s %u, ", why_name[w], why[w]);
         printf("%s %u\n", why_name[0], why[0]);
+        printf("  nothing new       %.0f%% of the cards (the player's band: under 10%%)\n", 100.0 * why[DW_BORED] / card);
+        if (asked) printf("  struggled from    my choices %u, unfair or random %u, no answer %u (of %u asked: an answer, and a hit, a death or too hard)\n",
+                          mine, unfair, asked - mine - unfair, asked);
     }
     printf("  untouched at end  %u visit%s ended after a minute or more without a button\n", idle_end, idle_end == 1 ? "" : "s");
     unsigned pl = 0, pd = 0;

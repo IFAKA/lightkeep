@@ -18,6 +18,7 @@
 
 int scr = SC_TITLE;
 static int cur, scroll, area, gx, gy, station, del_slot;
+static bool bye_q2;                                       /* the goodbye card's second question is up */
 static struct { int8_t scr, cur; } stack[8];
 static int nst;
 static slot_t hand;                        /* the stack carried by the inventory cursor */
@@ -139,6 +140,7 @@ static void enter(int s, int arg)
         if (goal_tab == TAB_GOALS && M.mode != MODE_CREATIVE && next_goal() < 0) goal_tab = TAB_PLAN;
         if (goal_tab == TAB_PLAN) plan_tab_open();
     }
+    if (s == SC_BYE) bye_q2 = false;
     if (s == SC_BYE || s == SC_REST) { world_waiting(&wait_crops, &wait_saplings); toast_clear(); alloc_choose(wait_crops, wait_saplings); }
     if (s == SC_INV) {
         station = arg; area = 0; gx = P.sel; gy = 3;
@@ -322,7 +324,6 @@ static int day_card(int k)
     int d = SES.dressed;
     if (d >= 0 && M.pets[d].type) pet_name(&M.pets[d], nm);
     LINE_IF(d >= 0 && M.pets[d].type && M.pets[d].hat, "%s WORE THE %s", nm, hat_name[M.pets[d].hat]);
-    LINE_IF(SES.goals, "%u GOAL%s DONE", SES.goals, plural(SES.goals));
     LINE_IF(SES.seeds, "YOU PLANTED %u SEED%s", SES.seeds, plural(SES.seeds));
     LINE_IF(SES.saplings, "YOU PLANTED %u SAPLING%s", SES.saplings, plural(SES.saplings));
     LINE_IF(SES.photos, "%u PHOTO%s TAKEN", SES.photos, plural(SES.photos));
@@ -332,7 +333,6 @@ static int day_card(int k)
     LINE_IF(k == k0, "A QUIET VISIT TO YOUR WORLD");
     #undef LINE_IF
     if (cur_slot <= 0) return k;                       /* the race world is not kept */
-    int g = M.mode == MODE_CREATIVE ? -1 : next_goal(), left = nalbum - album_count();
     wonder_t nw;
     int gx, gy, gz;
     info_col[k] = K_TITLE;
@@ -346,8 +346,6 @@ static int day_card(int k)
     else if (wait_saplings) ui_fmt(info[k++], 40, wait_saplings > 1 ? "TOMORROW: NEW TREES!" : "TOMORROW: A NEW TREE!");
     else if (requests_open()) { for (int p = 0; p < MAX_PETS; p++) if (M.req[p].on) { request_text(p, info[k++], 40); break; } }
     else if (wonders_next(&nw)) ui_fmt(info[k++], 40, "THE NEXT LIGHT: A %s", wonder_name[nw.kind]);
-    else if (g >= 0) ui_fmt(info[k++], 40, "NEXT: %s", goal_name[g]);
-    else if (M.mode != MODE_CREATIVE && left) ui_fmt(info[k++], 40, "%d FIND%s LEFT TO DISCOVER", left, plural((unsigned)left));
     else ui_fmt(info[k++], 40, "YOUR WORLD WILL BE WAITING");
     return k;
 }
@@ -549,6 +547,15 @@ static int build_options(const char **title)
         break;
     }
     case SC_BYE:
+        if (bye_q2) {                                  /* a visit with a hit, a death or TOO HARD: whose fault, by the player */
+            *title = "STRUGGLED BECAUSE OF:";
+            ui_fmt(opt[n++], 32, "OK");                /* then the answers, in DS_ order */
+            ui_fmt(opt[n++], 32, "MY CHOICES");
+            ui_fmt(opt[n++], 32, "UNFAIR OR RANDOM");
+            ui_fmt(info[0], 40, "WHAT HURT YOU TODAY?");
+            ui_fmt(info[1], 40, "(OR JUST OK)");
+            break;
+        }
         *title = "TODAY IN YOUR WORLD";
         ui_fmt(opt[n++], 32, "OK");                    /* then the answers, in DW_ order: the diary keeps the one picked */
         ui_fmt(opt[n++], 32, "IT'S LATE");
@@ -690,7 +697,12 @@ static void list_select(int i)
         if (i < travel_hubs() && i < LIST_N - 1) { close_menu(); travel_go(i); }
         else close_menu();
         break;
-    case SC_BYE: diary_why(i); quit_to_title(); break;   /* row i is the answer: 0 OK (none), then DW_LATE.. */
+    case SC_BYE:                                       /* row i is the answer: 0 OK (none), then DW_LATE.. (DS_ on the second) */
+        if (bye_q2) { diary_struggle(i); quit_to_title(); break; }
+        diary_why(i);
+        if (i && diary_struggled()) {                  /* (OK is a quick goodbye: no second card) */ bye_q2 = true; cur = scroll = 0; open_t = MENU_IN; }
+        else quit_to_title();
+        break;
     case SC_DAILY: quit_to_title(); break;
     case SC_REST:
         if (i == 0) { if (in_world) quit_to_title(); else menu_open(SC_TITLE, 0); }
