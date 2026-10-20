@@ -538,15 +538,23 @@ bool toast_peek(int k, char *a, char *b)
 uint32_t name_sig(void) { return name_t ? (uint32_t)(name_sel * 64 + name_id + 1) : 0; }
 uint32_t gain_sig(void) { uint32_t h = 0; for (int i = 0; i < 9; i++) h = h * 8 + (gain_t[i] != 0) + (uint32_t)slot_pop(i) * 2; return h; }
 
+/* The charge bar's filled width under the cross, 1..8; 0: full (no bar). The view's signature holds it. */
+int charge_bar(void)
+{
+    int need = weapon_charge(P.inv[P.sel].n ? P.inv[P.sel].id : 0);
+    return P.atk_t < need && M.mode != MODE_CREATIVE ? 1 + 8 * P.atk_t / need : 0;
+}
+
+
 void ui_overlays(uint16_t *fb)
 {
     int cx = VX + LK_VIEW_W / 2, cy = VY + LK_VIEW_H / 2;
     ui_fill(fb, cx - 4, cy, 9, 1, RGB565(255, 255, 255));
     ui_fill(fb, cx, cy - 4, 1, 9, RGB565(255, 255, 255));
-    int need = weapon_charge(P.inv[P.sel].n ? P.inv[P.sel].id : 0);   /* the attack's charge: a bar under the cross */
-    if (P.atk_t < need && M.mode != MODE_CREATIVE) {
+    int bar = charge_bar();                                 /* the attack's charge: a bar under the cross */
+    if (bar) {
         ui_fill(fb, cx - 4, cy + 7, 9, 2, RGB565(40, 40, 44));
-        ui_fill(fb, cx - 4, cy + 7, 1 + 8 * P.atk_t / need, 2, RGB565(200, 200, 200));
+        ui_fill(fb, cx - 4, cy + 7, bar, 2, RGB565(200, 200, 200));
     }
     hand_draw(fb);
 

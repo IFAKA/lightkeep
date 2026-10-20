@@ -1307,7 +1307,7 @@ void game_update(const input_t *in)
 typedef struct {
     float x, y, z, yaw, pitch, th;
     uint32_t ver, mobs, held;
-    int sky_S, crack, tx, ty, tz, hurt, sleep, mood;
+    int sky_S, crack, tx, ty, tz, hurt, sleep, mood, charge;
     uint32_t water;                        /* moving water in view: its texture step */
     uint32_t beams;                        /* the pillars in the sky */
     uint32_t fx;                           /* bits of broken blocks in the air */
@@ -1331,6 +1331,7 @@ static void make_vsig(vsig_t *v)
     v->mood = mood.cave | mood.tense << 8;
     v->tx = tgt_x; v->ty = tgt_y; v->tz = tgt_z; v->skyc = sky_col;
     v->hurt = scr == SC_PLAY ? P.hurt_t : 0;
+    v->charge = charge_bar();                                /* the bar under the cross fills in the view */
     v->sleep = (sleep_t ? sleep_t : travel_fade()) | arrive_t << 16;
     v->water = render_water_sig();
     v->beams = wonders_sig();

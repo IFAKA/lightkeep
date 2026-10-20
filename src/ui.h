@@ -31,6 +31,7 @@ void toast_clear(void);
 
 void toast_hold(bool on);                  /* true: toasts wait (a screen that must stand alone) */
 uint32_t toast_sig(void);
+int      charge_bar(void);                 /* the attack charge bar's width, 0: none */
 int      toast_dy(void);                   /* the toast's offset while it drops in or leaves (motion) */
 void     ui_dim(uint16_t *fb, rect_t r, int k);   /* a rectangle at brightness k / 32 */
 int      menu_fade(void);                  /* a panel's entrance: its brightness this frame, 0..32 (32: settled) */

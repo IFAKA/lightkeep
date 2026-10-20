@@ -333,6 +333,15 @@ int main(int argc, char **argv)
     set_block(gx, gy, gz, STONE);                          /* the last edit goes */
     CHECK(nedits == LK_EDIT_CAP && !set_door(gx, gy + 1, gz, 1) && get(gx, gy + 1, gz) == AIR, "full: still no half door");
 
+    /* the attack's charge bar fills under the cross while nothing else moves (it was drawn, then never redrawn) */
+    idle(30);
+    int m0 = mismatches, bar0;
+    step(BTN_RIGHT, 0, 0);                                 /* a new hand starts its charge over */
+    bar0 = charge_bar();
+    idle(40);
+    CHECK(bar0 > 0 && charge_bar() == 0 && mismatches == m0,
+          "the charge bar fills and goes, every frame redrawn (bar %d then %d, %d mismatches)", bar0, charge_bar(), mismatches - m0);
+
     printf("doors: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches,
            fails || mismatches ? "FAIL" : "PASS");
     return fails || mismatches ? 1 : 0;
