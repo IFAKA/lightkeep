@@ -341,6 +341,17 @@ int main(int argc, char **argv)
     idle(40);
     CHECK(bar0 > 0 && charge_bar() == 0 && mismatches == m0,
           "the charge bar fills and goes, every frame redrawn (bar %d then %d, %d mismatches)", bar0, charge_bar(), mismatches - m0);
+    /* a swing at nothing is a miss you can see: the hand swings and the charge starts over */
+    P.pitch = 1.5f;                                        /* straight up, at the sky */
+    idle(1);
+    int ax, ay, az;
+    CHECK(aimed(&ax, &ay, &az) == AIR, "aiming at nothing (at %d)", aimed(&ax, &ay, &az));
+    m0 = mismatches;
+    step(BTN_R, 0, 0);
+    bar0 = charge_bar();
+    CHECK(bar0 > 0 && P.swing_t > 0, "a miss: the bar starts over (%d) and the hand swings (%d)", bar0, P.swing_t);
+    idle(40);
+    CHECK(charge_bar() == 0 && mismatches == m0, "after the miss the bar fills and goes (%d mismatches)", mismatches - m0);
 
     printf("doors: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches,
            fails || mismatches ? "FAIL" : "PASS");

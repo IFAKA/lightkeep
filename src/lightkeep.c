@@ -1223,7 +1223,10 @@ static void play_update(const input_t *in)
                     }
                 }
             }
-        } else if (pressed & BTN_R) sfx(SFX_SWING);
+        } else if (pressed & BTN_R) {                       /* a miss: the hand swings and the charge starts over, so the bar shows it */
+            sfx(SFX_SWING); tally_miss();
+            P.swing_t = 10; P.atk_t = 0;
+        }
     } else { mine_y = -1; mine_prog = 0; grave_hit = false; }
     crack_stage = new_crack;
 

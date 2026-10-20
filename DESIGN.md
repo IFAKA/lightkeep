@@ -45,7 +45,7 @@ KEEPER also means: no hunger damage, the night's danger as a HUD number, and a d
 player fell, marked in PLACES.
 
 Fights: an attack charges (a bar under the cross); one too soon does less (damage x 0.2 + 0.8 c²), and holding
-the button swings at full charge. Sword 0.6 s for 5 / 7 / 10 (wood, stone, iron), axe 1 s for 7 / 10 / 14,
+the button swings at full charge. A swing at nothing is a miss and starts the charge over too, so the bar shows it. Sword 0.6 s for 5 / 7 / 10 (wood, stone, iron), axe 1 s for 7 / 10 / 14,
 pickaxe 0.8 s, hand 0.27 s for 1 (items.c). Each sword tier saves a hit on a Gloom (20 hp: 4, 3, 2 hits).
 Iron is the top tier on purpose: past it the night gets harder for a strong player (the director builds faster
 with full hearts and a better sword) and the sieges climb to KING (80 hp), so what grows next is lights, towns
