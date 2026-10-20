@@ -345,7 +345,6 @@ void mob_use(int i, int held)
     M.fav[p] = 0;
     SES.tamed = (int8_t)p;
     album_find(AL_PLACE, PL_PET);
-    requests_new_pet(p);
     names_open(E_PET_NAME, p);
 }
 
@@ -365,7 +364,6 @@ int pet_adopt(int type, float x, float y, float z)
     SES.tamed = (int8_t)p;
     album_find(AL_MOB, type);
     album_find(AL_PLACE, PL_PET);
-    requests_new_pet(p);
     return p;
 }
 

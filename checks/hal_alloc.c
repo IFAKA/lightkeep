@@ -79,7 +79,7 @@ static bool toast_has(const char *pre)                    /* the toast showing o
     return false;
 }
 
-static void goals_open(void) { tap(BTN_START); tap(BTN_DOWN); tap(BTN_A); }   /* pause: RESUME, GOALS */
+static void goals_open(void) { tap(BTN_START); tap(BTN_DOWN); tap(BTN_A); }   /* pause: RESUME, PLAN */
 static void places_open_(void) { tap(BTN_START); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A); }
 
 int main(void)
@@ -88,7 +88,7 @@ int main(void)
     idle(3);
     char t[40], w[40];
 
-    /* ---------- a world; the GOALS screen opens on GOALS, L is the PLAN tab, A takes the first idea ---------- */
+    /* ---------- a world; PLAN opens on the plan tab (KEEPER: no goal list), A takes the first idea ---------- */
     chosen_seed = 4242;
     start_world(1, MODE_SURVIVAL);
     S.nights = NIGHTS_NONE;
@@ -97,8 +97,7 @@ int main(void)
     idle(10);
     CHECK(!plan_on(), "a new world: no plan");
     goals_open();
-    CHECK(scr == SC_GOALS, "GOALS opens (scr %d)", scr);
-    tap(BTN_L);                                            /* the PLAN tab */
+    CHECK(scr == SC_GOALS, "PLAN opens (scr %d)", scr);
     tap(BTN_A);                                            /* BUILD HERE */
     CHECK(plan_on() && M.plan == PK_BUILD, "the first idea: BUILD HERE (plan %d)", M.plan);
     int px, py, pz;
@@ -291,13 +290,13 @@ int main(void)
         wonder_t w;
         CHECK(wonders_next(&w), "a next light");
         int pet = pet_adopt(MOB_BOAR, P.x + 1, P.y, P.z + 1);
-        CHECK(pet >= 0 && M.req[pet].on, "a pet with an idea");
+        CHECK(pet >= 0 && !M.req[pet].on, "a pet, with no idea (KEEPER: requests are cut)");
         M.day = 4;
         uint16_t a0[NARM], b0[NARM];
         memcpy(a0, S.arm_a, sizeof a0); memcpy(b0, S.arm_b, sizeof b0);
         tap(BTN_START); tap(BTN_UP); tap(BTN_A);           /* SAVE AND QUIT: the card */
         int lead = -1;
-        CHECK(scr == SC_BYE && alloc_lead(&lead) && (lead == AR_LIGHTS || lead == AR_PETS), "the card picked a lead (%d)", lead);
+        CHECK(scr == SC_BYE && alloc_lead(&lead) && lead == AR_LIGHTS, "the card picked the lights (%d)", lead);
         char line[40];
         alloc_card_line(line, sizeof line);
         CHECK(line[0] && info_has(line), "its gold line is the lead's: %s", line);

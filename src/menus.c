@@ -38,7 +38,7 @@ static char race_msg[32];                  /* the answer of "check a friend's ti
 static int wait_crops, wait_saplings;      /* growing in the world when the goodbye card opened */
 static int gift_k;                         /* SC_GIFT: which gift */
 enum { TAB_PLAN, TAB_GOALS, TAB_LIGHTS, TAB_PETS, NTAB };   /* the GOALS screen's tabs */
-static int goal_tab = TAB_GOALS;           /* the screen remembers its tab; PLAN once every goal is done */
+static int goal_tab = TAB_PLAN;           /* the screen remembers its tab; PLAN once every goal is done */
 static int ngifts(void) { int n = 0; for (int k = 0; k < NWK; k++) n += has_gift(k); return n; }
 
 static struct {                            /* letter entry */
@@ -137,7 +137,7 @@ static void enter(int s, int arg)
     if (s == SC_RACE) race_msg[0] = 0;
     if (s == SC_GIFT) gift_k = arg;
     if (s == SC_GOALS) {                                   /* every goal done: the player's plan is the first thing */
-        if (goal_tab == TAB_GOALS && M.mode != MODE_CREATIVE && next_goal() < 0) goal_tab = TAB_PLAN;
+        if (goal_tab != TAB_LIGHTS) goal_tab = TAB_PLAN;   /* KEEPER: the goal list and the pets' tab are cut */
         if (goal_tab == TAB_PLAN) plan_tab_open();
     }
     if (s == SC_BYE) bye_q2 = false;
@@ -362,7 +362,6 @@ static int build_options(const char **title)
         if (title_cont()) { char w[9]; world_label(shown[0], w); ui_fmt(opt[n++], 32, "CONTINUE: %s", w); }
         ui_fmt(opt[n++], 32, "PLAY");
         ui_fmt(opt[n++], 32, "PHOTOS");
-        ui_fmt(opt[n++], 32, "COLLECTION  %d/%d", album_count(), nalbum);
         ui_fmt(opt[n++], 32, "SETTINGS");
         if (S.limit_min) {
             uint32_t lim = S.limit_min * 60u + S.bonus_secs, used = S.play_day == svc_today() ? S.play_secs : 0;
@@ -378,7 +377,6 @@ static int build_options(const char **title)
             ui_fmt(opt[n++], 32, "%s", w);
         }
         if (new_row()) ui_fmt(opt[n++], 32, "NEW WORLD");      /* a row, not only Y: with no world yet the cursor starts on it */
-        ui_fmt(opt[n++], 32, "TODAY'S RACE");
         ui_fmt(opt[n++], 32, "BACK");
         if (cur < nshown) ui_fmt(info[0], 40, "DAY %u %s", slot_m[shown[cur]].day, slot_m[shown[cur]].mode == MODE_CREATIVE ? "CREATIVE" : "SURVIVAL");
         else if (cur == nshown && new_row()) ui_fmt(info[0], 40, "YOUR OWN WORLD, KEPT");
@@ -457,10 +455,8 @@ static int build_options(const char **title)
     case SC_PAUSE:
         *title = "PAUSED";
         pause_act[n] = PA_RESUME; ui_fmt(opt[n++], 32, "RESUME");
-        if (M.mode != MODE_CREATIVE) { pause_act[n] = PA_GOALS; ui_fmt(opt[n++], 32, "GOALS"); }   /* creative counts neither */
+        if (M.mode != MODE_CREATIVE) { pause_act[n] = PA_GOALS; ui_fmt(opt[n++], 32, "PLAN"); }   /* the plan and the lights (no lists) */
         pause_act[n] = PA_PLACES; ui_fmt(opt[n++], 32, "PLACES");
-        if (M.mode != MODE_CREATIVE) { pause_act[n] = PA_ALBUM; ui_fmt(opt[n++], 32, "COLLECTION"); }
-        pause_act[n] = PA_WARDROBE; ui_fmt(opt[n++], 32, "WARDROBE");
         if (cur_slot > 0) {                /* photos live in the world's save */
             pause_act[n] = PA_PHOTOS;      /* one row for the camera and the photos: none yet opens the camera */
             if (photos_count()) ui_fmt(opt[n++], 32, "PHOTOS  %d", photos_count());
@@ -617,14 +613,12 @@ static void list_select(int i)
         }
         if (i == 0) { if (play_time_up()) menu_open(SC_REST, 0); else menu_push(SC_SLOTS, 0); }
         if (i == 1) menu_push(SC_GALLERY, 0);
-        if (i == 2) menu_push(SC_ALBUM, 0);
-        if (i == 3) menu_push(SC_SETTINGS, 0);
+        if (i == 2) menu_push(SC_SETTINGS, 0);
         break;
     case SC_SLOTS:
         if (i < nshown) start_world(shown[i], -1);
         if (i == nshown && new_row()) new_world();
-        if (i == nshown + new_row()) menu_push(SC_RACE, 0);
-        if (i == nshown + new_row() + 1) menu_pop();
+        if (i == nshown + new_row()) menu_pop();
         break;
     case SC_RACE:
         if (i == 0) start_world(-1, MODE_DAILY);
@@ -1419,7 +1413,7 @@ static void goals_update(const input_t *in, int dy)
 {
     if (in->pressed & (BTN_L | BTN_R)) {
         tab_from = goal_tab; tab_dir = in->pressed & BTN_R ? 1 : -1; tab_t = TAB_WIPE;
-        goal_tab = (goal_tab + (in->pressed & BTN_R ? 1 : NTAB - 1)) % NTAB;
+        goal_tab = goal_tab == TAB_PLAN ? TAB_LIGHTS : TAB_PLAN;   /* two tabs: the plan, the lights */
         lt_sel = lt_top = 0;
         if (goal_tab == TAB_PLAN) plan_tab_open();
         sfx(SFX_CLICK);

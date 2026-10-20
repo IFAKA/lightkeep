@@ -404,7 +404,6 @@ void start_world(int slot, int mode)
         if (today && M.last_today && today > M.last_today) world_grow_away(today - M.last_today, &crops, &trees);
         scr = SC_PLAY;
         welcome_back(crops, trees);
-        requests_away(today && M.last_today && today > M.last_today ? today - M.last_today : 0);   /* what the pets found, or hello */
         music_welcome();
         return;
     }
@@ -991,7 +990,6 @@ static void sleep_tick(void)
     M.day++;
     if (M.day == 2) goal(G_NIGHT);
     wonders_wake();
-    requests_dawn();
     update_sky();
     ui_fmt(b, sizeof b, "GOOD MORNING! DAY %u", M.day);
     toast_now(b, sleep_sub);
@@ -1434,10 +1432,9 @@ static void play_update(const input_t *in)
         M.tod = 0; M.day++;
         if (M.day == 2 && P.hp > 0) goal(G_NIGHT);
         wonders_wake();
-        requests_dawn();
         if (M.day >= 3 && !M.plan_told && !plan_on() && M.mode == MODE_SURVIVAL) {   /* once: where the plan lives */
             M.plan_told = 1;
-            toast("A PLAN FOR NEXT TIME?", "PAUSE > GOALS > PLAN");
+            toast("A PLAN FOR NEXT TIME?", "PAUSE > PLAN");
         }
         if (cur_slot > 0 && save_world(cur_slot)) {
             char b[24];

@@ -234,7 +234,7 @@ int main(int argc, char **argv)
     CHECK(scr == SC_BYE, "the goodbye card (scr %d)", scr);
     bool said = false;
     for (int i = 0; i < 7; i++) said |= starts(menu_info(i), "A FALLEN STAR WAITS");
-    CHECK(said, "its gold line: a fallen star waits");
+    CHECK(!said, "no gold line for the star (KEEPER: the STAR lead is cut)");
     tap(BTN_A);
 
 
@@ -369,14 +369,14 @@ int main(int argc, char **argv)
         for (int k = 0; k < 6; k++)
             if (toast_peek(k, a, b)) { nt += !starts(a, "COLLECTION"); finds += b[0] == '+'; }   /* (a find's toast: "+2 APPLE ...") */
         CHECK(nt <= 4, "the welcome's own lines: four at most (%d; a find's own toast does not count)", nt);
-        CHECK(finds == 0 && finds_left() > 0, "the pets' finds: handed over in the world, not told in the welcome (%d to come)", finds_left());
+        CHECK(finds == 0 && finds_left() == 0, "no pets' finds while away (KEEPER: a daily reward, cut; %d to come)", finds_left());
         CHECK(toast_has("LAST TIME:") && toast_has("YOU LIT A LIGHT"), "LAST TIME: YOU LIT A LIGHT");
         CHECK(toast_has("WELCOME BACK!"), "the welcome first");
         for (int f = 0; f < 12 * TARGET_FPS && finds_left(); f++) idle(1);
 
         finds = 0;
         for (int k = 0; k < 6; k++) if (toast_peek(k, a, b)) finds += b[0] == '+';
-        CHECK(!finds_left() && finds == 1, "then the pets' finds in one line (%d; %d to come)", finds, finds_left());
+        CHECK(!finds_left() && finds == 0, "and none later (%d; %d to come)", finds, finds_left());
         svc_day -= 2;
         quit_to_title();
     }

@@ -177,27 +177,35 @@ static int pause_path(int s, uint16_t *dirn)
 }
 
 /* ---------- motion: the largest one-frame change as a share of a screen change's whole ---------- */
-static uint16_t seq[16][SCREEN_W * SCREEN_H];
+#define NSEQ 48                                                  /* long enough for the title-to-world glide to settle */
+static uint16_t seq[NSEQ][SCREEN_W * SCREEN_H];
 static int cut_share(uint16_t btn, int *moving)
 {
     memcpy(seq[0], lcd, sizeof lcd);
-    for (int i = 1; i < 16; i++) { step(i == 1 ? btn : 0); memcpy(seq[i], lcd, sizeof lcd); }
-    long long d[16], mx = 0;                                    /* how far (colour distance) from where the change settles */
-    for (int i = 0; i < 16; i++) {
-        d[i] = 0;
+    for (int i = 1; i < NSEQ; i++) { step(i == 1 ? btn : 0); memcpy(seq[i], lcd, sizeof lcd); }
+    long long d[NSEQ], f[NSEQ], mx = 0, fsum = 0, fmx = 0;
+    for (int i = 0; i < NSEQ; i++) {                            /* d: how far (colour distance) from where the change settles; f: from the frame before */
+        d[i] = f[i] = 0;
         for (int p = 0; p < SCREEN_W * SCREEN_H; p++) {
-            uint16_t u = seq[i][p], v = seq[15][p];
+            uint16_t u = seq[i][p], v = seq[NSEQ - 1][p], w = seq[i ? i - 1 : 0][p];
             d[i] += abs(R8(u) - R8(v)) + abs(G8(u) - G8(v)) + abs(B8(u) - B8(v));
+            f[i] += abs(R8(u) - R8(w)) + abs(G8(u) - G8(w)) + abs(B8(u) - B8(w));
         }
+        fsum += f[i];
+        if (f[i] > fmx) fmx = f[i];
     }
-    if (!d[0]) { *moving = 0; return 0; }
     *moving = 0;
-    for (int i = 1; i < 16; i++) {
+    if (!d[0] && !fsum) return 0;
+    int mv1 = 0, mv2 = 0;
+    for (int i = 1; i < NSEQ; i++) {
         long long drop = d[i - 1] - d[i];
         if (drop > mx) mx = drop;
-        *moving += drop * 20 >= d[0];                           /* frames carrying >= 5% of the way */
+        mv1 += d[0] && drop * 20 >= d[0];                       /* frames carrying >= 5% of the way */
+        mv2 += f[i] * 20 >= fsum;                               /* or of the path (a glide that comes back home) */
     }
-    return (int)(mx * 100 / d[0]);
+    int s1 = d[0] ? (int)(mx * 100 / d[0]) : 100, s2 = fsum ? (int)(fmx * 100 / fsum) : 100;
+    *moving = s1 <= s2 ? mv1 : mv2;                             /* a hard cut is large both ways */
+    return s1 <= s2 ? s1 : s2;
 }
 
 int main(int argc, char **argv)

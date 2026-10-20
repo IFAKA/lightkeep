@@ -253,14 +253,14 @@ int main(int argc, char **argv)
     check(!in_world && nedits == 0, "a deleted last world: the stock title");
     shot("t30-deleted");
 
-    /* creative: no goals or collection in the pause menu (neither counts there); no photos to open */
+    /* creative: no plan in the pause menu (it counts nothing there); no photos to open */
     tap(BTN_A); tap(BTN_Y); tap(BTN_DOWN); tap(BTN_A);     /* PLAY, Y: a new world, CREATIVE */
     idle(3);
     check(in_world && M.mode == MODE_CREATIVE, "a creative world");
-    tap(BTN_START); tap(BTN_DOWN); tap(BTN_A);             /* RESUME, then PLACES (no GOALS) */
+    tap(BTN_START); tap(BTN_DOWN); tap(BTN_A);             /* RESUME, then PLACES (no PLAN) */
     check(scr == SC_PLACES, "creative pause: PLACES right after RESUME");
-    tap(BTN_B); tap(BTN_DOWN); tap(BTN_A);                 /* then WARDROBE (no COLLECTION) */
-    check(scr == SC_WARDROBE, "creative pause: WARDROBE right after PLACES");
+    tap(BTN_B); tap(BTN_DOWN); tap(BTN_A);                 /* then CAMERA (KEEPER: no wardrobe) */
+    check(scr == SC_CAMERA, "creative pause: CAMERA right after PLACES");
     while (scr != SC_PLAY) tap(BTN_B);
     quit_to_title();
     tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A); tap(BTN_A);  /* (CONTINUE, PLAY,) PHOTOS, the creative world: none */

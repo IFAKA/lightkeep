@@ -271,9 +271,9 @@ void sky_tick(uint32_t frame)
         }
     }
     if (M.mode != MODE_SURVIVAL) return;
-    if (mood.night ? M.star_on || hash4((int)frame, (int)M.day, 5, 909) % FALL_ODDS : PR.on || hash4((int)frame, (int)M.day, 6, 911) % GIFT_ODDS) return;
+    if (!mood.night || M.star_on || hash4((int)frame, (int)M.day, 5, 909) % FALL_ODDS) return;   /* (KEEPER: no present by day, a daily reward) */
     if (sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z)) != 0) return;   /* under a roof: no sky to see it in */
-    fall_start(frame, !mood.night);
+    fall_start(frame, false);
 }
 
 int  sky_falling(void) { return fall_t; }

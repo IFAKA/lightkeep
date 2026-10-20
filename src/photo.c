@@ -607,7 +607,6 @@ static void take_photo(void)
     thumb_due = true; thumb_serial = hd.next - 1; thumb_gave_up = false;
     sfx(SFX_SHUTTER);
     SES.photos++;
-    requests_photo();                                      /* a pet asked for one like it? */
     save_world(cur_slot);
 }
 
@@ -835,9 +834,8 @@ void photo_update(const input_t *in, int dx, int dy)
         if (C.saved) C.saved--;
         if (C.failed) C.failed--;
         if (in->pressed & BTN_SELECT) {                    /* the selfie -> the eyes -> the map -> the free view */
-            if (C.eyes) { C.eyes = false; C.map = true; C.mx = P.x; C.mz = P.z; }
-            else if (C.map) {                              /* it starts in front of the player, looking back */
-                C.map = false; C.ghost = true; C.zoom = 0;
+            if (C.eyes) {                                  /* (KEEPER: the isometric map is cut) */
+                C.eyes = false; C.ghost = true; C.zoom = 0;
                 C.fx = P.x + fcos(P.yaw) * 3.0f; C.fz = P.z + fsin(P.yaw) * 3.0f; C.fy = P.y + CHEST + 0.3f;
                 C.yaw = P.yaw + PI_F; if (C.yaw > PI_F) C.yaw -= 2 * PI_F;
                 C.pitch = -0.1f;

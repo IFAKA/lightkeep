@@ -149,7 +149,7 @@ int main(int argc, char **argv)
     tap(BTN_START);
     idle(2);
     shot("15-pause");
-    tap(BTN_DOWN); tap(BTN_A);           /* GOALS */
+    tap(BTN_DOWN); tap(BTN_A);           /* PLAN */
     idle(2);
     shot("16-goals");
     tap(BTN_B); tap(BTN_B);
@@ -207,20 +207,7 @@ int main(int argc, char **argv)
     mobs[0].love = 30;
     step(0, 0, 0, 0, 0);
     shot("24-pets-hats");
-    tap(BTN_START);
-    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);   /* ALBUM */
-    idle(2);
-    shot("25-album");
-    tap(BTN_B);
-    tap(BTN_DOWN); tap(BTN_A);                          /* WARDROBE */
-    tap(BTN_RIGHT); tap(BTN_RIGHT);
-    idle(2);
-    shot("26-wardrobe");
-    tap(BTN_DOWN);
-    idle(2);
-    shot("27-wardrobe-pet");
-    tap(BTN_B); tap(BTN_B);
-    idle(2);
+    /* (KEEPER: the collection and the wardrobe are cut from the menus) */
 
     /* the camera: a selfie with the pets and a wall behind them; then the wall
      * goes, a pillar comes, night falls, and the photo still shows the day it was taken */
@@ -235,7 +222,7 @@ int main(int argc, char **argv)
     }
     idle(2);
     tap(BTN_START);
-    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* CAMERA */
     idle(2);
     shot("38-camera");
@@ -270,7 +257,7 @@ int main(int argc, char **argv)
     int saved_edits = nedits;
     idle(2);
     tap(BTN_START);
-    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS: the grid */
     idle(2);
     shot("42a-photo-grid");
@@ -323,24 +310,13 @@ int main(int argc, char **argv)
     idle(2);
     shot("20-daily-done");
 
-    /* title side: slots, today's race, a world code, settings, parents, rest */
+    /* title side: slots, a world code, settings, parents, rest (KEEPER: today's race is cut) */
     quit_to_title();
     idle(2);
     shot("28-title");
     tap(BTN_DOWN); tap(BTN_A);                                 /* PLAY (under CONTINUE) */
     idle(2);
     shot("29-slots");
-    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);                  /* TODAY'S RACE (under world 1 and NEW WORLD) */
-    idle(2);
-    shot("30-race");
-    tap(BTN_DOWN); tap(BTN_A);                                 /* check a friend's time */
-    tap(BTN_DOWN); tap(BTN_RIGHT); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_RIGHT); tap(BTN_RIGHT); tap(BTN_UP);
-    idle(2);
-    shot("31-check-time");
-    tap(BTN_START);
-    idle(2);
-    shot("32-race-checked");
-    tap(BTN_B);                                                /* back to the slots, on TODAY'S RACE */
     tap(BTN_Y);                                                /* Y: a new world (2) */
     tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);   /* WORLD CODE (past NAME) */
     tap(BTN_UP); tap(BTN_RIGHT); tap(BTN_UP); tap(BTN_UP);
@@ -350,7 +326,7 @@ int main(int argc, char **argv)
     idle(2);
     shot("34-new-world");
     tap(BTN_B); tap(BTN_B);
-    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);   /* SETTINGS (from the title, past PHOTOS) */
+    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);                  /* SETTINGS (from the title, past PHOTOS) */
     tap(BTN_DOWN); tap(BTN_DOWN);
     idle(2);
     shot("35-settings");
@@ -371,7 +347,7 @@ int main(int argc, char **argv)
     start_world(1, -1);
     idle(2);
     tap(BTN_START);
-    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS */
     tap(BTN_A);
     idle(2);
@@ -441,7 +417,7 @@ int main(int argc, char **argv)
     set_block(qx, qy, qz, AIR);
     CHECK("three photos", photos_count() == 3);
     tap(BTN_B); tap(BTN_START);
-    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS */
     tap(BTN_A);                                         /* the newest first */
     idle(2);
@@ -466,7 +442,7 @@ int main(int argc, char **argv)
     idle(2);
     CHECK("a full album comes back", photos_count() == MAX_PHOTOS);
     tap(BTN_START);
-    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS: the grid */
     tap(BTN_A);                                         /* the newest */
     idle(2);
@@ -485,7 +461,7 @@ int main(int argc, char **argv)
     start_world(2, -1);
     idle(2);
     tap(BTN_START);
-    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS: the grid */
     tap(BTN_A);                                         /* the newest */
     idle(2);
@@ -502,7 +478,7 @@ int main(int argc, char **argv)
     CHECK("one more into a full album: the oldest goes", photos_count() == MAX_PHOTOS);
     while (scr != SC_PLAY) tap(BTN_B);                  /* (the wall's B goes to the grid first now) */
     tap(BTN_START);
-    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS: the grid */
     tap(BTN_A);                                         /* the newest */
     idle(2);
@@ -525,7 +501,7 @@ int main(int argc, char **argv)
     M.tod = 304; tap(BTN_A);                            /* stone */
     set_block(dqx, dqy, dqz, AIR);
     tap(BTN_B); tap(BTN_START);
-    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS: the grid */
     tap(BTN_A);                                         /* the newest */
     idle(2);
@@ -546,7 +522,7 @@ int main(int argc, char **argv)
     idle(2);
     CHECK("deleted photos stay deleted", photos_count() == 3);
     tap(BTN_START);
-    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS: the grid */
     tap(BTN_A);                                         /* the newest */
     idle(2);
@@ -573,16 +549,11 @@ int main(int argc, char **argv)
         M.pets[0] = (pet_t){.type = MOB_BOAR, .name = "BISCUIT", .x = P.x - 2, .y = P.y, .z = P.z};
         SES.seeds = 3; SES.saplings = 1; SES.finds = 2; SES.tamed = 0;
         tap(BTN_START);
-        for (int i = 0; i < 4; i++) tap(BTN_DOWN);
-        tap(BTN_A);                                     /* WARDROBE */
-        tap(BTN_DOWN); tap(BTN_A);                      /* a hat for Biscuit */
-        tap(BTN_B); tap(BTN_B);
-        tap(BTN_START);
-        for (int i = 0; i < 7; i++) tap(BTN_DOWN);
+        for (int i = 0; i < 5; i++) tap(BTN_DOWN);
         tap(BTN_A);                                     /* SAVE AND QUIT */
         idle(2);
         shot("49-goodbye-card");
-        CHECK("save and quit shows the card", scr == SC_BYE && SES.dressed == 0 && M.pets[0].hat);
+        CHECK("save and quit shows the card", scr == SC_BYE);
         tap(BTN_A);
         CHECK("then the title", scr == SC_TITLE);
         svc_day++;                                      /* the next day */
@@ -595,7 +566,7 @@ int main(int argc, char **argv)
         idle(3 * TARGET_FPS);
         shot("51-welcome-pet");
         tap(BTN_START);
-        for (int i = 0; i < 7; i++) tap(BTN_DOWN);
+        for (int i = 0; i < 5; i++) tap(BTN_DOWN);
         tap(BTN_A);
         idle(2);
         shot("52-goodbye-quiet");
@@ -767,7 +738,7 @@ int main(int argc, char **argv)
     M.tod = 202; tap(BTN_A);                            /* photo B: cobble */
     for (int i = 0; i < rn; i++) set_block(rx0 + i % 8, ry + i / 8, rz0, STONE);
     tap(BTN_B); tap(BTN_START);
-    for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS: the grid */
     tap(BTN_A);                                         /* the newest */
     idle(2);

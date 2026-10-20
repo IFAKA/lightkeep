@@ -382,8 +382,8 @@ int main(int argc, char **argv)
 
     /* ---------- the LIGHTS tab: A guides to the next; the star chart picks another ---------- */
     guide_off();
-    tap(BTN_START); tap(BTN_DOWN); tap(BTN_A);              /* RESUME, GOALS */
-    CHECK(scr == SC_GOALS, "GOALS opens (scr %d)", scr);
+    tap(BTN_START); tap(BTN_DOWN); tap(BTN_A);              /* RESUME, PLAN */
+    CHECK(scr == SC_GOALS, "PLAN opens (scr %d)", scr);
     tap(BTN_R);
     idle(1);
     shot("20-lights-tab");
@@ -404,75 +404,31 @@ int main(int argc, char **argv)
     stand(M.sx, M.sy, M.sz);                                /* on the ground for the rest */
     idle(10);
 
-    /* ---------- the pets: an idea each, a photo answers it; finds while away ---------- */
-    CHECK(M.req[owl].on && M.req[owl].tpl == T_SELFIE && M.req[owl].pet == owl, "the owl's first idea: a photo together");
+    /* ---------- the pets: no ideas, no finds while away (KEEPER: requests and away gifts are cut) ---------- */
+    CHECK(!M.req[owl].on, "the owl has no idea to ask");
     stand(M.sx, M.sy, M.sz);
     P.yaw = 0; P.pitch = 0;
     idle(60);                                               /* the owl comes to the shoulder */
-    tap(BTN_START); for (int i = 0; i < 5; i++) tap(BTN_DOWN); tap(BTN_A);   /* CAMERA: the selfie */
+    tap(BTN_START); for (int i = 0; i < 3; i++) tap(BTN_DOWN); tap(BTN_A);   /* RESUME, PLAN, PLACES, CAMERA: the selfie */
     CHECK(scr == SC_CAMERA, "the camera (scr %d)", scr);
     idle(3);
     shot("35-selfie-with-owl");
     tap(BTN_A); idle(3);
-    CHECK(M.req_done == 1 && !M.req[owl].on, "the owl loves the photo together (done %u)", M.req_done);
+    CHECK(M.req_done == 0, "a photo is only a photo (done %u)", M.req_done);
     close_all();
-    M.tod = LK_DAY_LEN - 2;
-    idle(4);
-    CHECK(M.req[owl].on && M.req[owl].tpl != T_SELFIE, "the next morning: a new idea (%d)", M.req[owl].tpl);
-    tap(BTN_START); tap(BTN_DOWN); tap(BTN_A); tap(BTN_R);   /* GOALS (it remembers LIGHTS): R, the PETS tab */
-    idle(1);
-    shot("36-pets-tab");
+    tap(BTN_START); tap(BTN_DOWN); tap(BTN_A); tap(BTN_R);   /* PLAN (it remembers LIGHTS): R, back to the plan */
+    CHECK(scr == SC_GOALS, "two tabs: R from the lights goes back to the plan");
     close_all();
-    /* "this view in another season": the photo just taken is summer's; now it is autumn, the same spot and way */
-    float pose[5];
-    int ps;
-    CHECK(photo_pose(photos_count() - 1, pose, &ps) && ps == SUMMER, "the newest photo's pose (season %d)", ps);
-    memset(&M.req[owl], 0, sizeof M.req[owl]);
-    M.req[owl].on = 1; M.req[owl].tpl = T_SEASON; M.req[owl].pet = (uint8_t)owl; M.req[owl].season = (uint8_t)ps;
-    memcpy(M.req[owl].pose, pose, sizeof pose);
-    svc_day = 9054;                                         /* autumn */
-    tap(BTN_UP);                                            /* the camera: D-pad up in play */
-    idle(2);
-    unsigned done0 = M.req_done;
-    tap(BTN_A); idle(3);
-    CHECK(M.req_done == done0 + 1 && !M.req[owl].on, "the same view in autumn: loved (done %u)", M.req_done);
-    close_all();
-    svc_day = 9000;
-    idle(2);
-    /* back after two days: the pets wait in front with what they found, then hand it over one by one */
-    int held0 = 0, after0 = 0, after2 = 0;
-    for (int i = 0; i < INV_N; i++) if (P.inv[i].n) held0 += P.inv[i].n;
-    CHECK(save_world(1), "saved");
-    svc_day = 9002;
-    start_world(1, -1);
-    idle(2);
-    for (int i = 0; i < INV_N; i++) if (P.inv[i].n) after0 += P.inv[i].n;
-    int left0 = finds_left();
-    CHECK(left0 > 0 && after0 == held0, "two days away: the finds wait to be handed over (%d waiting, %d -> %d)", left0, held0, after0);
-    bool flew = false;
-    for (int f = 0; f < 10 * TARGET_FPS; f++) { idle(1); flew |= fx_sig() != 0; }
-    for (int i = 0; i < INV_N; i++) if (P.inv[i].n) after2 += P.inv[i].n;
-    CHECK(after2 > held0 && !finds_left(), "the pets ran in and handed them over (%d -> %d)", held0, after2);
-    CHECK(flew, "each find flew from its pet to the player");
-    /* again, and an action: the rest at once */
-    CHECK(save_world(1), "saved");
-    svc_day = 9004;
-    start_world(1, -1);
-    idle(2);
-    int left1 = finds_left(), before1 = 0, after1 = 0;
-    for (int i = 0; i < INV_N; i++) if (P.inv[i].n) before1 += P.inv[i].n;
-    tap(BTN_B);
-    for (int i = 0; i < INV_N; i++) if (P.inv[i].n) after1 += P.inv[i].n;
-    CHECK(left1 > 0 && !finds_left() && after1 > before1, "an action hands over every find at once (%d waiting, %d -> %d)", left1, before1, after1);
-    /* back the same day: nothing found, but the pets come to say hello (hearts), nothing handed over */
-    CHECK(save_world(1), "saved");
-    start_world(1, -1);
-    idle(2);
-    int hello = finds_left(), inv0 = 0, inv1 = 0, loved = 0;
-    for (int i = 0; i < INV_N; i++) if (P.inv[i].n) inv0 += P.inv[i].n;
-    for (int f = 0; f < 10 * TARGET_FPS && finds_left(); f++) { idle(1); for (int i = 0; i < MAX_MOBS; i++) loved |= mobs[i].pet && mobs[i].love; }
-    for (int i = 0; i < INV_N; i++) if (P.inv[i].n) inv1 += P.inv[i].n;
-    CHECK(hello > 0 && !finds_left() && loved && inv1 == inv0, "the same day: the pets run in to say hello (%d), hearts (%d), nothing handed over (%d -> %d)", hello, loved, inv0, inv1);
+    {
+        int held0 = 0, after0 = 0;
+        for (int i = 0; i < INV_N; i++) if (P.inv[i].n) held0 += P.inv[i].n;
+        CHECK(save_world(1), "saved");
+        svc_day = 9002;
+        start_world(1, -1);
+        for (int f = 0; f < 10 * TARGET_FPS; f++) idle(1);
+        for (int i = 0; i < INV_N; i++) if (P.inv[i].n) after0 += P.inv[i].n;
+        CHECK(!finds_left() && after0 == held0, "two days away: nothing handed over (%d -> %d)", held0, after0);
+    }
     svc_day = 9000;
     idle(2);
 

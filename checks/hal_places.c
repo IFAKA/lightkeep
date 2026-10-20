@@ -101,7 +101,7 @@ static void aim_at(float x, float y, float z)
 
 static int hd(int x, int z) { float dx = (float)x + 0.5f - P.x, dz = (float)z + 0.5f - P.z; return (int)sqrtf(dx * dx + dz * dz); }
 
-static void open_places(void) { tap(BTN_START); downs(2); tap(BTN_A); }   /* RESUME, GOALS, PLACES */
+static void open_places(void) { tap(BTN_START); downs(2); tap(BTN_A); }   /* RESUME, PLAN, PLACES */
 static void close_all(void) { while (scr != SC_PLAY) tap(BTN_B); }
 
 #define CHIP_BG RGB565(30, 30, 50)
@@ -345,7 +345,7 @@ int main(int argc, char **argv)
     close_all();
     CHECK(photos_count() == ph + 1, "a photo taken with the camera");
     walk_to(sx - 30, sz);
-    tap(BTN_START); downs(5); tap(BTN_A); tap(BTN_A);      /* PHOTOS: the grid, then the newest */
+    tap(BTN_START); downs(3); tap(BTN_A); tap(BTN_A);      /* PHOTOS: the grid, then the newest (KEEPER: no collection or wardrobe rows) */
     CHECK(scr == SC_PHOTOS, "the photo wall");
     shot("16-photo-wall-guide");
     tap(BTN_KEY_R);                                        /* the keyboard's R */

@@ -146,14 +146,12 @@ void alloc_choose(int crops, int saplings)
     built_n = 0;
     for (int i = 0; i < nedits; i++) built_n += built(edits[i].b);
     if (M.awake && wonders_next(&w)) avail |= 1u << AR_LIGHTS;
-    if (first_request() >= 0) avail |= 1u << AR_PETS;
+    /* (KEEPER: no PETS, RACE or STAR arms: engagement levers, not decisions) */
     int growing = lands_growing(&card_land);
     if (crops || saplings || growing) avail |= 1u << AR_GROW;   /* a lit land growing: something growing too */
     if (built_n >= 20) avail |= 1u << AR_BUILD;
     if (has_pick2()) avail |= 1u << AR_DEEP;
-    if (M.day >= 3) avail |= 1u << AR_RACE;
-    int gx, gy, gz;
-    if (M.star_on || sky_gift_where(&gx, &gy, &gz)) avail |= 1u << AR_STAR;   /* a find to go to: a star, or a present by day */
+
     int k = alloc_pick(avail);
     if (k < 0) return;
     S.lead = (uint8_t)k; S.lead_on = 1;
