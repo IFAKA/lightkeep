@@ -152,12 +152,14 @@ static double dark_stretch(uint32_t *rs, int rate, int hit_s, int kill_s, int fi
 
 int keeps_model(int seeds, bool verbose, bool fit);   /* hal_keeps.c: milestone 10's keeps, on paper */
 int vaults_model(int n, bool verbose);                /* hal_vaults.c: the vaults' doors, on paper */
+int works_model(int seeds, bool v);                   /* hal_works.c: milestone 12's layers */
 int ruins_model(int n);                               /* hal_frontier.c: the ruins' ways in and traps */
 int siege_model(int n);                               /* hal_frontier.c: the sieges, fought or passed */
 
 int main(int argc, char **argv)
 {
     if (argc > 1 && !strcmp(argv[1], "--ruins")) return ruins_model(argc > 2 ? atoi(argv[2]) : 2000);
+    if (argc > 1 && !strcmp(argv[1], "--works")) return works_model(argc > 2 && argv[2][0] != '-' ? atoi(argv[2]) : 60, argc > 2 && !strcmp(argv[argc - 1], "-v"));
     if (argc > 1 && !strcmp(argv[1], "--siege")) return siege_model(argc > 2 ? atoi(argv[2]) : 4000);
     if (argc > 1 && !strcmp(argv[1], "--vaults"))
         return vaults_model(argc > 2 && argv[2][0] != '-' ? atoi(argv[2]) : 2000, argc > 2 && !strcmp(argv[argc - 1], "-v"));

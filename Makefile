@@ -159,7 +159,7 @@ caves: $(CORE) $(LKG) hal/hal_caves.c
 	$(CC) $(CFLAGS) $(LKD) $(LK) $(INC) $^ -o $@ -lm
 
 # The backtest of the wonders: hundreds of seeds through the world generation, against target bands: ./balance [seeds] [-v]
-balance: $(CORE) $(LKG) hal/hal_balance.c hal/hal_keeps.c hal/hal_vaults.c hal/hal_frontier.c
+balance: $(CORE) $(LKG) hal/hal_balance.c hal/hal_keeps.c hal/hal_vaults.c hal/hal_frontier.c hal/hal_works.c
 	$(CC) $(CFLAGS) $(LKD) $(LK) $(INC) $^ -o $@ -lm
 
 # The Pico's way of drawing a frame, on the Mac, two threads for the two cores (developer test): ./cores [frames] [seed]
