@@ -15,7 +15,7 @@
  *     them: the light where it should be, with room to stand at it, the gems of
  *     a geode, a ruin under water, an island in the air, a geode under ground.
  *
- * usage: ./balance [seeds=400] [-v]; ./balance --keeps [seeds] [-v] (hal_keeps.c)
+ * usage: ./balance [seeds=400] [-v]; ./balance --keeps [seeds] [-v] (hal_keeps.c); ./balance --vaults [trips] (hal_vaults.c)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -151,9 +151,12 @@ static double dark_stretch(uint32_t *rs, int rate, int hit_s, int kill_s, int fi
 }
 
 int keeps_model(int seeds, bool verbose, bool fit);   /* hal_keeps.c: milestone 10's keeps, on paper */
+int vaults_model(int n, bool verbose);                /* hal_vaults.c: the vaults' doors, on paper */
 
 int main(int argc, char **argv)
 {
+    if (argc > 1 && !strcmp(argv[1], "--vaults"))
+        return vaults_model(argc > 2 && argv[2][0] != '-' ? atoi(argv[2]) : 2000, argc > 2 && !strcmp(argv[argc - 1], "-v"));
     if (argc > 1 && !strcmp(argv[1], "--keeps")) {
         runner_init();
         bool v = false, fit = false;
