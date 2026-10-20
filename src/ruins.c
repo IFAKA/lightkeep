@@ -7,7 +7,7 @@
  *              hearts and a climb out; there are no stairs: pillar up or dig, as in Minecraft).
  *   the GATE   a straight way, its price in iron shown: pay it at the gate (use it) and walk through.
  * The chamber's chest may be trapped, its damage shown: open it and take the hit, or open it with a
- * pickaxe in hand and pay the uses shown. The ruin's shell (walls, floor, roof, the gate) holds against
+ * pickaxe in hand, safe, and the trap breaks the richer half (what a trapped chest holds over a plain one). The ruin's shell (walls, floor, roof, the gate) holds against
  * picks and the pit takes no blocks, so the fork can't be dug or bridged around: its three ways are the
  * call (a fall into the pit is dug out of through its side, under the floor). Every number is on the HUD in the ruin and at its door;
  * nothing respawns or expires (kills and the trap are kept in the save), and walking past costs nothing.
@@ -49,14 +49,14 @@ bool ruin_in_cell(int cx, int cz, ruin_t *r)
     if (r->y0 <= SEA + 1 || r->y0 > BUILD_TOP - 8) return false;
     wonder_t wd;
     if (wonder_at(mx, mz, &wd) && (mx - wd.ax) * (mx - wd.ax) + (mz - wd.az) * (mz - wd.az) < 40 * 40) return false;   /* clear of a wonder and its land */
-    r->depth = (uint8_t)(6 + (h >> 13) % 6);               /* the pit: a fall of 6..11, 3..8 damage */
+    r->depth = (uint8_t)(8 + (h >> 13) % 7);               /* the pit: a fall of 8..14, 5..11 damage */
     r->prow = (uint8_t)(7 + ((h >> 16) & 1));
     r->gap = (uint8_t)(1 + ((h >> 17) & 1));               /* one-block gaps (two pillars) or two (one) */
-    r->trap = (h >> 18) % 3 != 0 ? (uint8_t)(4 + (h >> 20) % 5) : 0;   /* two in three trapped: 4..8 damage */
-    r->uses = (uint8_t)(15 + (h >> 23) % 4 * 5);           /* or 15..30 of a pickaxe's uses */
-    int n = 1 + (int)((h >> 26) % 3) + hub_dist((float)mx, (float)mz) / 160;
+    r->trap = (h >> 18) % 3 != 0 ? (uint8_t)(8 + hash4(cx, 2, cz, 67) % 9) : 0;   /* two in three trapped: 8..16 damage */
+    int n = 1 + (int)((h >> 26) % 4) + hub_dist((float)mx, (float)mz) / 160;
     r->glooms = (uint8_t)(n > 6 ? 6 : n);
-    r->price = (uint8_t)(3 + hash4(cx, 1, cz, 67) % 4);    /* the gate: 3..6 iron (the chest holds 3..10) */
+    r->price = (uint8_t)(1 + hash4(cx, 1, cz, 67) % 3);    /* the gate: 1..3 iron (the chest holds 3..10) */
+    /* these numbers are ./balance --ruins's: each way and each answer at the trap a real call */
     return true;
 }
 
@@ -177,25 +177,25 @@ bool ruin_chest(int x, int y, int z, loot_t *out, int *n)
         out[(*n)++] = (loot_t){I_COAL, (uint8_t)(2 + (h >> 4) % 3)};
         return true;
     }
-    int iron = 3 + (int)(h % 5) + (r.trap ? 3 : 0), gems = (int)((h >> 4) % 2) + (r.trap ? 1 : 0);
+    int i = rec_i(&r, false), rich = r.trap && !(i >= 0 && RR.r[i].sprung == 2);   /* disarmed: the richer half broke */
+    int iron = 3 + (int)(h % 5) + (rich ? 3 : 0), gems = (int)((h >> 4) % 2) + rich;
     out[(*n)++] = (loot_t){I_IRON, (uint8_t)iron};
     if (gems) out[(*n)++] = (loot_t){I_GEM, (uint8_t)gems};
     out[(*n)++] = (loot_t){I_COAL, (uint8_t)(2 + (h >> 8) % 3)};
     return true;
 }
 
-int ruin_touch(int x, int y, int z, bool pick)
+void ruin_touch(int x, int y, int z, bool pick)
 {
     ruin_t r;
     int lx, lz;
-    if (M.mode == MODE_CREATIVE || !ruin_at(x, z, &r) || !ruin_local(&r, x, z, &lx, &lz) || y != r.y0 + 1) return 0;
-    if (ruin_part(&r, lx, lz) != RP_CHEST || ruin_sprung(&r)) return 0;
-    RR.r[rec_i(&r, true)].sprung = 1;
-    if (pick) { toast_now("TRAP DISARMED", "YOUR PICKAXE PAID FOR IT"); tally_ruin(TR_DISARMED); return r.uses; }
+    if (M.mode == MODE_CREATIVE || !ruin_at(x, z, &r) || !ruin_local(&r, x, z, &lx, &lz) || y != r.y0 + 1) return;
+    if (ruin_part(&r, lx, lz) != RP_CHEST || ruin_sprung(&r)) return;
+    RR.r[rec_i(&r, true)].sprung = (uint8_t)(pick ? 2 : 1);
+    if (pick) { toast_now("TRAP DISARMED", "ITS RICHER HALF BROKE"); tally_ruin(TR_DISARMED); return; }
     toast_now("THE TRAP WENT OFF", NULL);
     tally_ruin(TR_TRAPPED);
     player_hurt(r.trap, 0, 0, HC_OTHER);
-    return 0;
 }
 
 static bool open_floor(int x, int y, int z) { return get(x, y, z) == AIR && get(x, y + 1, z) == AIR && (bflag[get(x, y - 1, z)] & F_SOLID); }
@@ -329,7 +329,7 @@ bool ruin_hud(char l[3][48], int *col)
     else ui_fmt(l[1], 48, "PIT: %d JUMPS OVER %d. GATE: %d IRON", 4 - cur.gap, cur.gap, cur.price);
     ruin_world(&cur, 13, 5, &x, &z);
     if (get(x, cur.y0 + 1, z) != CHEST) ui_fmt(l[2], 48, "CHEST: TAKEN");
-    else if (!ruin_sprung(&cur)) ui_fmt(l[2], 48, "CHEST TRAP %d DAMAGE, OR %d PICKAXE USES", cur.trap, cur.uses);
+    else if (!ruin_sprung(&cur)) ui_fmt(l[2], 48, "CHEST TRAP %d DAMAGE, OR PICK: -3 IRON -1 GEM", cur.trap);
     else {
         loot_t lo[3];
         int n, len;

@@ -159,7 +159,7 @@ caves: $(CORE) $(LKG) hal/hal_caves.c
 	$(CC) $(CFLAGS) $(LKD) $(LK) $(INC) $^ -o $@ -lm
 
 # The backtest of the wonders: hundreds of seeds through the world generation, against target bands: ./balance [seeds] [-v]
-balance: $(CORE) $(LKG) hal/hal_balance.c hal/hal_keeps.c hal/hal_vaults.c
+balance: $(CORE) $(LKG) hal/hal_balance.c hal/hal_keeps.c hal/hal_vaults.c hal/hal_frontier.c
 	$(CC) $(CFLAGS) $(LKD) $(LK) $(INC) $^ -o $@ -lm
 
 # The Pico's way of drawing a frame, on the Mac, two threads for the two cores (developer test): ./cores [frames] [seed]
@@ -240,6 +240,8 @@ test-fp: headless-fp
 test-lk: headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail report alloc night craft sound whole pets vaults keeps ruins
 	games/lightkeep/lint-ui.sh
 	./balance | tail -1
+	./balance --ruins | tail -1 | grep PASS
+	./balance --siege | tail -1 | grep PASS
 	./headless-lk 3000 1
 	./headless-lk 3000 2 > /dev/null && echo "seed 2 ok"
 	./headless-lk 3000 3 > /dev/null && echo "seed 3 ok"

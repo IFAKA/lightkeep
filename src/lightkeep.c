@@ -526,16 +526,11 @@ static void wear(void)
     }
 }
 
-/* A ruin's trapped chest, opened or hit: the trap goes off, or the pickaxe in hand pays its uses. */
+/* A ruin's trapped chest, opened or hit: the trap goes off, or the pickaxe in hand disarms it. */
 static void ruin_trap(int x, int y, int z)
 {
     slot_t *s = held_slot();
-    bool pick = s->n && items[s->id].kind == K_PICK;
-    int uses = ruin_touch(x, y, z, pick);
-    if (!uses) return;
-    if (s->dur > uses) { s->dur = (uint16_t)(s->dur - uses); return; }
-    s->dur = 1;
-    wear();                                /* the last of it */
+    ruin_touch(x, y, z, s->n && items[s->id].kind == K_PICK);
 }
 
 /* Things picked up one after another climb the key's scale a step each (a run of them sounds like one). */

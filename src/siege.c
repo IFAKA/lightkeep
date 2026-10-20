@@ -20,7 +20,7 @@
 const siege_kind_t siege_kinds[NSIEGE] = {
     /* name      hp  speed dmg count (x the base) */
     {"GLOOM",    20, 10, 1, 2, 2},
-    {"HULK",     40,  7, 1, 1, 2},
+    {"HULK",     40,  7, 1, 2, 2},
     {"DART",     10, 15, 1, 2, 2},
     {"SWARM",    10, 10, 1, 4, 2},
     {"BRUTE",    20, 10, 2, 2, 2},
