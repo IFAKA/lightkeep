@@ -17,7 +17,7 @@ bool  alloc_lead(int *arm);                /* the lead, if any */
 void  alloc_card_line(char *b, int n);     /* the card's gold line for it (40), "" none */
 bool  alloc_welcome(void);                 /* the welcome's line for it; false: nothing to add */
 void  alloc_settle(const diary_t *r);      /* a visit is over: settle the lead of the visit before */
-void  alloc_why(int why);                  /* the card's answer: NOTHING NEW / TOO HARD takes the reward back */
+void  alloc_why(int why);                  /* the card's answer: NOTHING NEW / TOO HARD / DIDN'T KNOW takes the reward back */
 int   alloc_ask_dose(void);                /* pets that may get a new idea this morning */
 const char *alloc_arm_name(int k);
 size_t alloc_ram(void);

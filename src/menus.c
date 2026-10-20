@@ -552,11 +552,8 @@ static int build_options(const char **title)
         ui_fmt(opt[n++], 32, "I DID WHAT I WANTED");
         ui_fmt(opt[n++], 32, "NOTHING NEW TO DO");
         ui_fmt(opt[n++], 32, "IT WAS TOO HARD");
-        {
-            int k = day_card(0);
-            ui_fmt(info[k++], 40, "WORLD SAVED. SEE YOU!");
-            ui_fmt(info[k], 40, "ANY REASON? (OR JUST OK)");
-        }
+        ui_fmt(opt[n++], 32, "I DIDN'T KNOW WHAT TO DO");   /* lost is not bored: the game failed to show the way */
+        ui_fmt(info[day_card(0)], 40, "SAVED. ANY REASON? (OR JUST OK)");   /* one line, so six answers fit */
         break;
     default: *title = ""; break;
     }

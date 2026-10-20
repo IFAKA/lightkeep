@@ -268,6 +268,11 @@ int main(void)
         alloc_why(DW_BORED);
         float m2 = alloc_mean(AR_LIGHTS);
         CHECK(m1 > m0 && m2 < m1 && m2 < m0 + 0.01f, "engaged raises the mean (%.2f -> %.2f), NOTHING NEW takes it back (%.2f)", m0, m1, m2);
+        alloc_reset();
+        S.lead = AR_LIGHTS; S.lead_on = 1;
+        alloc_settle(&e);
+        alloc_why(DW_LOST);
+        CHECK(alloc_mean(AR_LIGHTS) < m0 + 0.01f, "I DIDN'T KNOW WHAT TO DO takes it back too (%.2f)", alloc_mean(AR_LIGHTS));
         /* the dose: the pets' morning ideas follow the PETS arm */
         alloc_reset();
         S.arm_a[AR_PETS] = 3 * 256; S.arm_b[AR_PETS] = 2 * 256;

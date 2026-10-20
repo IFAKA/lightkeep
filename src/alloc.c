@@ -16,7 +16,7 @@
  * if the player took that driver up (a light lit or the arrow followed; a
  * pet's photo or any photo; a harvest or planting; blocks placed; time under
  * ground or ore; a race run; the star found) and the visit did not end on
- * NOTHING NEW TO DO or IT WAS TOO HARD; else 0. Visit length never enters it:
+ * NOTHING NEW TO DO, IT WAS TOO HARD or I DIDN'T KNOW WHAT TO DO; else 0. Visit length never enters it:
  * the reward is endorsement, not time (the Regret test on the allocator).
  * The pets' morning ideas take their dose from the PETS arm's mean.
  *
@@ -225,10 +225,10 @@ void alloc_settle(const diary_t *r)
     S.lead_on = 0;
 }
 
-/* The card's answer: NOTHING NEW TO DO or IT WAS TOO HARD takes the reward back. */
+/* The card's answer: NOTHING NEW TO DO, IT WAS TOO HARD or I DIDN'T KNOW WHAT TO DO takes the reward back. */
 void alloc_why(int why)
 {
-    if (settled_arm < 0 || !settled_r || (why != DW_BORED && why != DW_HARD)) return;
+    if (settled_arm < 0 || !settled_r || (why != DW_BORED && why != DW_HARD && why != DW_LOST)) return;
     int k = settled_arm;
     if (S.arm_a[k] >= UNIT) S.arm_a[k] = (uint16_t)(S.arm_a[k] - UNIT);
     S.arm_b[k] = (uint16_t)(S.arm_b[k] + UNIT);

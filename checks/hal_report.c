@@ -46,7 +46,7 @@ bool ruin_chest(int x, int y, int z, loot_t *out, int *n) { (void)x; (void)y; (v
 
 static const char *const act_name[NDA] = {"move", "dig", "build", "fight", "photo", "menu", "still", "idle"};
 static const char *const end_name[] = {"switched off", "goodbye card", "time limit", "title", "window closed"};
-static const char *const why_name[NDW] = {"no answer", "it's late", "did what I wanted", "nothing new", "too hard"};
+static const char *const why_name[NDW] = {"no answer", "it's late", "did what I wanted", "nothing new", "too hard", "didn't know what to do"};
 static const char *const ev_name[NDV] = {"nothing", "mined", "placed", "Gloom defeated", "photo", "find", "goal", "pet tamed",
                                          "pet's photo", "light lit", "hurt", "died"};
 
@@ -368,6 +368,7 @@ int main(int argc, char **argv)
         for (int w = 1; w < NDW; w++) printf("%s %u, ", why_name[w], why[w]);
         printf("%s %u\n", why_name[0], why[0]);
         printf("  nothing new       %.0f%% of the cards (the player's band: under 10%%)\n", 100.0 * why[DW_BORED] / card);
+        printf("  didn't know       %.0f%% of the cards (the game did not show the way)\n", 100.0 * why[DW_LOST] / card);
         if (asked) printf("  struggled from    my choices %u, unfair or random %u, no answer %u (of %u asked: an answer, and a hit, a death or too hard)\n",
                           mine, unfair, asked - mine - unfair, asked);
     }

@@ -11,7 +11,7 @@
  * profile has none). Read with build/report; what the game learns from it is for later. */
 enum { DA_MOVE, DA_DIG, DA_BUILD, DA_FIGHT, DA_PHOTO, DA_MENU, DA_STILL, DA_IDLE, NDA };   /* a second of play */
 enum { DE_OPEN, DE_QUIT, DE_REST, DE_TITLE, DE_CLOSED };   /* how it ended (OPEN on flash: the power went) */
-enum { DW_NONE, DW_LATE, DW_DONE, DW_BORED, DW_HARD, NDW };   /* why, by the player: none, late, did what I wanted, nothing new, too hard */
+enum { DW_NONE, DW_LATE, DW_DONE, DW_BORED, DW_HARD, DW_LOST, NDW };   /* why, by the player: none, late, did what I wanted, nothing new, too hard, did not know what to do */
 enum { DV_NONE, DV_MINED, DV_PLACED, DV_KILL, DV_PHOTO, DV_FIND, DV_GOAL, DV_TAMED, DV_ASKED, DV_LIT, DV_HURT, DV_DIED, NDV };
 typedef struct {
     uint32_t seq;                          /* 1, 2, ...: the newest is the highest; 0 = empty */
