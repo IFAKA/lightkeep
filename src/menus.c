@@ -37,7 +37,8 @@ static int list[64], nlist;                /* recipes (or creative items) shown 
 static char race_msg[32];                  /* the answer of "check a friend's time" */
 static int wait_crops, wait_saplings;      /* growing in the world when the goodbye card opened */
 static int gift_k;                         /* SC_GIFT: which gift */
-enum { TAB_PLAN, TAB_GOALS, TAB_LIGHTS, TAB_PETS, NTAB };   /* the GOALS screen's tabs */
+enum { TAB_PLAN, TAB_KEEPS, TAB_LIGHTS, TAB_GOALS, TAB_PETS, NTAB };   /* the GOALS screen's tabs (KEEPER: the last two cut) */
+#define NTAB_SHOWN 3
 static int goal_tab = TAB_PLAN;           /* the screen remembers its tab; PLAN once every goal is done */
 static int ngifts(void) { int n = 0; for (int k = 0; k < NWK; k++) n += has_gift(k); return n; }
 
@@ -137,7 +138,7 @@ static void enter(int s, int arg)
     if (s == SC_RACE) race_msg[0] = 0;
     if (s == SC_GIFT) gift_k = arg;
     if (s == SC_GOALS) {                                   /* every goal done: the player's plan is the first thing */
-        if (goal_tab != TAB_LIGHTS) goal_tab = TAB_PLAN;   /* KEEPER: the goal list and the pets' tab are cut */
+        if (goal_tab >= NTAB_SHOWN) goal_tab = TAB_PLAN;   /* KEEPER: the goal list and the pets' tab are cut */
         if (goal_tab == TAB_PLAN) plan_tab_open();
     }
     if (s == SC_BYE) bye_q2 = false;
@@ -1307,9 +1308,10 @@ static void goals_tabs(uint16_t *fb, rect_t r)
     for (int g = 0; g < NGOAL; g++) done += (M.goals >> g) & 1;
     ui_fmt(a, sizeof a, "GOALS %d/%d", done, NGOAL);
     ui_fmt(b, sizeof b, "LIGHTS %d/%d", ngifts(), NWK);
-    ui_fmt(c, sizeof c, "PETS %d", requests_open());
-    const char *labels[NTAB] = {plan_on() ? "PLAN *" : "PLAN", a, b, c};
-    kit_tabs(fb, r, labels, NTAB, goal_tab);
+    ui_fmt(c, sizeof c, "KEEPS %d", keeps_n());
+    const char *labels[NTAB_SHOWN] = {plan_on() ? "PLAN *" : "PLAN", c, b};   /* (a: the goal list's, cut) */
+    (void)a;
+    kit_tabs(fb, r, labels, NTAB_SHOWN, goal_tab);
 }
 
 static void draw_goal_list(uint16_t *fb, rect_t r)
@@ -1391,18 +1393,135 @@ static void draw_pets(uint16_t *fb, rect_t r)
     kit_text_c(fb, r, r.y + 160, t, K_TITLE);
 }
 
+/* KEEPS: each keep, the selected one's day and store, and what the next keep costs here, by kind. */
+static int kp_sel;
+static float fdist(int x, int z) { float a = (float)x + 0.5f - P.x, b = (float)z + 0.5f - P.z; return (a < 0 ? -a : a) + (b < 0 ? -b : b); }
+static int keep_slot(int i) { for (int s = 0; s < MAX_KEEPS; s++) if (keep_get(s) && !i--) return s; return -1; }
+
+static void res_line(char *t, int n, const char *head, const uint16_t v[NKR])
+{
+    ui_fmt(t, (size_t)n, "%s", head);
+    for (int q = 0; q < NKR; q++)
+        if (v[q]) { int len = (int)strlen(t); ui_fmt(t + len, (size_t)(n - len), " %d %s", v[q], keep_res_name[q]); }
+}
+
+static void draw_keeps(uint16_t *fb, rect_t r)
+{
+    char t[80];
+    int n = keeps_n();
+    if (kp_sel >= n) kp_sel = n ? n - 1 : 0;
+    int top = kp_sel > 4 ? kp_sel - 4 : 0;
+    for (int k = 0; k < 5 && top + k < n; k++) {
+        const keep_t *kp = keep_get(keep_slot(top + k));
+        int y = r.y + 28 + k * 17;
+        bool on = top + k == kp_sel;
+        if (on) kit_row(fb, r.x + 6, y - 3, r.w - 12, 16);
+        ui_fmt(t, sizeof t, "%d %s", top + k + 1, keep_kind_name[kp->kind]);
+        kit_text(fb, r.x + 10, y, t, on ? K_TEXT : K_MUTED);
+        ui_fmt(t, sizeof t, "%d %s", (int)(fdist(kp->x, kp->z)), way_word(kp->x, kp->z));
+        kit_text_r(fb, r.x + r.w - 10, y, t, on ? K_TEXT : K_MUTED);
+    }
+    if (!n) {
+        kit_text_c(fb, r, r.y + 40, "NO KEEPS YET", K_TEXT);
+        kit_text_cs(fb, r.x, r.w, r.y + 62, "HOLD A BEACON TO SEE A SITE'S NUMBERS, PLACE IT TO FOUND A KEEP", K_INFO, 1);
+        kit_text_cs(fb, r.x, r.w, r.y + 74, "A BEACON: 3 GEM 5 IRON 1 TORCH AT A TABLE", K_MUTED, 1);
+    } else {
+        const keep_t *kp = keep_get(keep_slot(kp_sel));
+        uint16_t y[NKR];
+        keep_yield(kp->kind, kp->site, y);
+        res_line(t, sizeof t, "A DAY:", y);
+        kit_text_sc(fb, r.x + 10, r.y + 116, t, K_INFO, 1);
+        res_line(t, sizeof t, "IN ITS STORE:", kp->store);
+        if (!strchr(t + 12, ' ')) ui_fmt(t, sizeof t, "IN ITS STORE: NOTHING YET (IT FILLS AT DAWN)");
+        kit_text_sc(fb, r.x + 10, r.y + 126, t, K_TEXT, 1);
+        ui_fmt(t, sizeof t, "%s", keep_kind_does[kp->kind]);
+        kit_text_sc(fb, r.x + 10, r.y + 136, t, K_MUTED, 1);
+    }
+    ui_fmt(t, sizeof t, "KEEP %d HERE COSTS (X%d):", n + 1, n + 1);
+    kit_text_sc(fb, r.x + 10, r.y + 150, t, K_TITLE, 1);
+    for (int k = 0; k < NKD; k++) {
+        uint16_t c[NKR];
+        keep_cost(k, ffloor(P.x), ffloor(P.z), c);
+        res_line(t, sizeof t, keep_kind_name[k], c);
+        kit_text_sc(fb, r.x + 14 + (k & 1) * 146, r.y + 160 + (k >> 1) * 10, t, keep_afford(k, ffloor(P.x), ffloor(P.z)) ? K_GOOD : K_MUTED, 1);
+    }
+    uint16_t h[NKR];
+    for (int q = 0; q < NKR; q++) { int v = keep_have(q); h[q] = (uint16_t)(v > 9999 ? 9999 : v); }
+    res_line(t, sizeof t, "YOU HAVE (BAG AND STORES):", h);
+    kit_text_sc(fb, r.x + 10, r.y + 184, t, K_INFO, 1);
+}
+
+/* FOUND A KEEP (a BEACON placed under the sky, or pressed before it was founded): the land's day,
+   then the four kinds, each with what it would make here, its effect and its cost against what you have. */
+static int kf_x, kf_y, kf_z, kf_sel;
+static uint16_t kf_site[NKR];
+static int kf_shared;
+void keep_spot(int x, int y, int z) { kf_x = x; kf_y = y; kf_z = z; kf_sel = 0; keep_site(x, z, kf_site, &kf_shared); }
+
+static void draw_keep_found(uint16_t *fb)
+{
+    rect_t r = GOALS_R;
+    char t[80];
+    kit_panel(fb, r);
+    ui_fmt(t, sizeof t, "FOUND KEEP %d", keeps_n() + 1);
+    kit_text_c(fb, r, r.y + 8, t, K_TITLE);
+    res_line(t, sizeof t, "THIS LAND A DAY:", kf_site);
+    if (!strchr(t + 15, ' ')) ui_fmt(t, sizeof t, "THIS LAND A DAY: NOTHING");
+    kit_text_cs(fb, r.x, r.w, r.y + 26, t, K_INFO, 1);
+    ui_fmt(t, sizeof t, "HELD BY YOUR OTHER KEEPS: %d%%   NIGHTS HERE: +%d GLOOMS", kf_shared, keep_danger_add((float)kf_x, (float)kf_z));
+    kit_text_cs(fb, r.x, r.w, r.y + 36, t, kf_shared >= 50 ? K_BAD : K_MUTED, 1);
+    for (int k = 0; k < NKD; k++) {
+        int y = r.y + 52 + k * 34;
+        bool on = k == kf_sel, ok = keep_afford(k, kf_x, kf_z);
+        if (on) kit_row(fb, r.x + 6, y - 3, r.w - 12, 33);
+        kit_text(fb, r.x + 10, y, keep_kind_name[k], on ? K_TEXT : K_MUTED);
+        uint16_t c[NKR], yv[NKR];
+        keep_cost(k, kf_x, kf_z, c);
+        res_line(t, sizeof t, "", c);
+        kit_text_r(fb, r.x + r.w - 10, y, t + 1, ok ? K_GOOD : K_BAD);
+        keep_yield(k, kf_site, yv);
+        kit_text_sc(fb, r.x + 10, y + 13, keep_kind_does[k], on ? K_INFO : K_MUTED, 1);
+        res_line(t, sizeof t, "A DAY:", yv);
+        kit_text_sc(fb, r.x + 10, y + 22, t, on ? K_TEXT : K_MUTED, 1);
+    }
+    uint16_t h[NKR];
+    for (int q = 0; q < NKR; q++) { int v = keep_have(q); h[q] = (uint16_t)(v > 9999 ? 9999 : v); }
+    res_line(t, sizeof t, "YOU HAVE (BAG AND STORES):", h);
+    kit_text_cs(fb, r.x, r.w, r.y + 190, t, K_INFO, 1);
+    kit_text_c(fb, r, r.y + r.h - 22, keep_afford(kf_sel, kf_x, kf_z) ? HINT("A: FOUND IT   B: LATER", "SPACE: FOUND IT   ESC: LATER")
+                                                                        : HINT("NOT ENOUGH YET   B: LATER", "NOT ENOUGH YET   ESC: LATER"), K_MUTED);
+}
+
+static void keep_found_update(const input_t *in, int dy)
+{
+    kf_sel = (kf_sel + dy + NKD) % NKD;
+    if (dy) return;
+    if (in->pressed & BTN_A) {
+        if (!keep_found(kf_x, kf_y, kf_z, kf_sel)) { sfx(SFX_NO); return; }
+        char a[32];
+        ui_fmt(a, sizeof a, "KEEP %d: A %s", keeps_n(), keep_kind_name[kf_sel]);
+        sfx(SFX_OK);
+        close_menu();
+        toast_now(a, "ITS LAND YIELDS INTO IT AT DAWN");
+        return;
+    }
+    if (in->pressed & (BTN_B | BTN_START)) { sfx(SFX_BACK); close_menu(); toast_now("THE BEACON WAITS", "PRESS A ON IT TO FOUND THE KEEP"); }
+}
+
 static void draw_goals(uint16_t *fb)
 {
     rect_t r = GOALS_R;
     kit_panel(fb, r);
     goals_tabs(fb, r);
     if (goal_tab == TAB_PLAN) plan_tab_draw(fb, r);
+    else if (goal_tab == TAB_KEEPS) draw_keeps(fb, r);
     else if (goal_tab == TAB_GOALS) draw_goal_list(fb, r);
     else if (goal_tab == TAB_LIGHTS) draw_lights(fb, r);
     else draw_pets(fb, r);
     int sx, sy, sz;
     const char *h = goal_tab == TAB_PLAN ? HINT("A: CHOOSE   L/R: TABS   B: BACK", "SPACE: CHOOSE  Q/R: TABS  ESC") :
                     goal_tab == TAB_LIGHTS ? HINT("A: GUIDE ME   L/R: TABS   B: BACK", "SPACE: GUIDE ME  Q/R: TABS  ESC") :
+                    goal_tab == TAB_KEEPS ? HINT("UP/DOWN: KEEPS  L/R: TABS  B: BACK", "ARROWS: KEEPS  Q/R: TABS  ESC") :
                     goal_tab == TAB_PETS && rq_n ? (request_spot(rq_rows[rq_sel], &sx, &sy, &sz) ? HINT("A: GUIDE ME THERE  L/R: TABS", "SPACE: GUIDE ME  Q/R: TABS") :
                                                     HINT("A: CAMERA   L/R: TABS   B: BACK", "SPACE: CAMERA  Q/R: TABS  ESC")) :
                                              HINT("L/R: TABS   B: BACK", "Q/R: TABS   ESC: BACK");
@@ -1413,7 +1532,7 @@ static void goals_update(const input_t *in, int dy)
 {
     if (in->pressed & (BTN_L | BTN_R)) {
         tab_from = goal_tab; tab_dir = in->pressed & BTN_R ? 1 : -1; tab_t = TAB_WIPE;
-        goal_tab = goal_tab == TAB_PLAN ? TAB_LIGHTS : TAB_PLAN;   /* two tabs: the plan, the lights */
+        goal_tab = (goal_tab + (in->pressed & BTN_R ? 1 : NTAB_SHOWN - 1)) % NTAB_SHOWN;   /* the plan, the keeps, the lights */
         lt_sel = lt_top = 0;
         if (goal_tab == TAB_PLAN) plan_tab_open();
         sfx(SFX_CLICK);
@@ -1421,6 +1540,12 @@ static void goals_update(const input_t *in, int dy)
     if (goal_tab == TAB_PLAN) {
         if (plan_tab_update(in, dy)) { menu_open(SC_PLAY, 0); return; }
         if (!dy && (in->pressed & (BTN_B | BTN_START))) { sfx(SFX_BACK); menu_pop(); }
+        return;
+    }
+    if (goal_tab == TAB_KEEPS) {
+        int n = keeps_n();
+        if (n) kp_sel = (kp_sel + dy + n) % n;
+        if (in->pressed & (BTN_A | BTN_B | BTN_START)) { sfx(SFX_BACK); menu_pop(); }
         return;
     }
     if (goal_tab == TAB_GOALS) {
@@ -1606,7 +1731,7 @@ static void draw_wardrobe(uint16_t *fb)
 rect_t menu_rect(void)
 {
     if (scr == SC_INV) return (rect_t){INV_X, INV_Y, INV_W, INV_H};
-    if (scr == SC_GOALS) return GOALS_R;
+    if (scr == SC_GOALS || scr == SC_KEEP) return GOALS_R;
     if (scr == SC_ALBUM) return ALBUM_R;
     if (scr == SC_ENTRY) return ENTRY_R;
     if (scr == SC_NAMES) return NP_R;
@@ -1632,6 +1757,7 @@ void menu_update(const input_t *in)
     if (scr == SC_ALBUM) { album_update(in, dx, dy); return; }
     if (scr == SC_PLACES) { places_update(in, dx, dy); return; }
     if (scr == SC_GOALS) { goals_update(in, dy); return; }
+    if (scr == SC_KEEP) { keep_found_update(in, dy); return; }
     const char *t;
     int n = build_options(&t);
     cur += dy;
@@ -1684,6 +1810,7 @@ static void render_panel(uint16_t *fb)
 {
     if (scr == SC_INV) { draw_inv(fb); return; }
     if (scr == SC_GOALS) { draw_goals(fb); return; }
+    if (scr == SC_KEEP) { draw_keep_found(fb); return; }
     if (scr == SC_ALBUM) { draw_album(fb); return; }
     if (scr == SC_ENTRY) { draw_entry(fb); return; }
     if (scr == SC_NAMES) { draw_names(fb); return; }
@@ -1739,6 +1866,10 @@ uint32_t menu_sig(void)
     h = fnv(h, M.req, sizeof M.req);
     h = fnv(h, &M.req_done, sizeof M.req_done);
     h = fnv(h, &rq_sel, sizeof rq_sel);
+    h = fnv(h, &kf_sel, sizeof kf_sel);
+    h = fnv(h, &kf_x, sizeof kf_x);
+    h = fnv(h, &kp_sel, sizeof kp_sel);
+    h = (h ^ (uint32_t)keeps_n()) * 16777619u;
     h = fnv(h, &lt_n, sizeof lt_n);
     for (int i = 0; i < lt_nnear; i++) h = fnv(h, &lt_near[i].cx, 4);
     h = fnv(h, M.pets, sizeof M.pets);

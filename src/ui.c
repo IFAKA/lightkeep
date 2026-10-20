@@ -102,7 +102,7 @@ int ui_text_w(const char *s, int sc)
     return w ? w - sc : 0;
 }
 
-/* snprintf for %s %d %u, with an optional 0-padded width (%02u). The bare-metal
+/* snprintf for %s %d %u %%, with an optional 0-padded width (%02u). The bare-metal
  * build has no libc. */
 int ui_fmt(char *b, int n, const char *f, ...)
 {
@@ -112,6 +112,7 @@ int ui_fmt(char *b, int n, const char *f, ...)
     for (; *f && k < n - 1; f++) {
         if (*f != '%') { b[k++] = *f; continue; }
         f++;
+        if (*f == '%') { b[k++] = '%'; continue; }
         int w = 0;
         if (*f == '0') f++;
         while (*f >= '0' && *f <= '9') w = w * 10 + *f++ - '0';
@@ -583,9 +584,9 @@ void ui_overlays(uint16_t *fb)
         ui_text(fb, VX + 30 - ui_text_w("GLOOMS", 1) / 2, HB_Y - 3, "GLOOMS", RGB565(200, 200, 220), 1);
         ui_text(fb, VX + 30 - ui_text_w(b, 2) / 2, HB_Y + 7, b, c, 2);
     }
-    char vl[3][32];
+    char vl[3][48];
     int vc;
-    if (vault_hud(vl, &vc)) {                              /* a vault's door: the room's Glooms, the torches' calm, the chest */
+    if (vault_hud(vl, &vc) || keep_hud(vl, &vc)) {         /* (or a BEACON in hand: the site here, before placing it) */                              /* a vault's door: the room's Glooms, the torches' calm, the chest */
         int w = 0;
         for (int i = 0; i < 3; i++) if (ui_text_w(vl[i], 1) > w) w = ui_text_w(vl[i], 1);
         int x = VX + (LK_VIEW_W - w) / 2 - 5, y = VAULT_Y;

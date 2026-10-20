@@ -19,7 +19,7 @@ extern const char *const scr_name[], *const hc_name[NHC], *const kind_name[8];
 static const char *const tk_name[NTK] = {"-", "VISIT", "END", "mined", "placed", "crafted", "nothing to craft", "lost (bag full)",
     "ate", "broke", "opened", "back from", "hotbar", "went idle", "hurt by", "died to", "defeated", "tamed", "goal", "find",
     "photo asked done", "light lit", "arrived at a wonder", "land in bloom", "trip by light", "plan made", "plan done", "slept",
-    "arrow set", "setting changed", "trashed", "sorted the bag", "pet grew closer", "pet did"};
+    "arrow set", "setting changed", "trashed", "sorted the bag", "pet grew closer", "pet did", "founded a keep"};
 static const char *const end_name[] = {"power", "goodbye card", "time limit", "title", "window closed"};
 
 typedef struct { trail_ev_t e; int n; } run_t;            /* an event and how many times in a row */

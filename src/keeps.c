@@ -1,0 +1,261 @@
+/*
+ * keeps.c - the hours layer (milestone 10, KEEPER): keeps, the player's founded BEACONs.
+ *
+ * A keep is a BEACON founded by paying its cost at it (no new block id). Its decisions are where
+ * (the site: what the land within KEEP_LAND blocks yields a day, and how much of it other keeps
+ * already hold: overlapping land yields once), what (four kinds, each with its own effect and cost
+ * mix, each resource in two kinds' costs) and when (the tier: keep n costs n times the first).
+ * Every number is on a screen when the decision is made: holding a BEACON shows the site where the
+ * player stands, placing one opens the founding screen, and PLAN's KEEPS tab lists them all.
+ *
+ * Each keep's land yields into its store at dawn (in play, not by the real clock: no reward for being
+ * away). Founding pays from the bag first, then from the keeps' stores; pressing A on a keep's beacon
+ * takes its store into the bag. Nothing decays: keeps never dim, lands never shrink, no upkeep.
+ *
+ * Effects (LIGHTKEEP.md): WATCH, no Glooms within WATCH_R; GRANARY, its land's crops 2x; MINE, its
+ * land's ore and stone 2x; ROAD, every later keep within ROAD_R costs a quarter less. Keeps are travel
+ * hubs (their beacons are), and the night's danger and a vault's count rise with the distance from the
+ * nearest hub (spawn, a lit light or a keep). Prices and the tier are ./balance --keeps' fit.
+ */
+#include "lightkeep.h"
+
+#define LAT      4                         /* the land is sampled on this lattice */
+#define WATCH_R  96
+#define ROAD_R   64
+#define HUB_MAX  320
+
+const char *const keep_kind_name[NKD] = {"WATCH", "GRANARY", "MINE", "ROAD"};
+const char *const keep_kind_does[NKD] = {
+    "NO GLOOMS WITHIN 96 BLOCKS", "ITS LAND'S CROPS 2X", "ITS LAND'S ORE AND STONE 2X", "LATER KEEPS NEAR IT COST 25% LESS",
+};
+const uint8_t keep_res_item[NKR] = {LOG, COBBLE, I_IRON, I_WHEAT};
+const char *const keep_res_name[NKR] = {"LOG", "COBBLE", "IRON", "WHEAT"};
+
+/* the economy: a median site's land yields DAY_MED a day; an hour of its income (5 days) is the cost unit */
+static const uint16_t DAY_MED[NKR] = {4, 12, 2, 4};
+static const uint16_t RATE[NKR] = {85, 27, 44, 47};   /* per 1000 of the land's raw count (fitted to DAY_MED) */
+static const uint8_t  USES[NKD][NKR] = {{0, 1, 1, 0}, {1, 0, 0, 1}, {1, 0, 1, 0}, {0, 1, 0, 1}};
+static const uint16_t PRICE[NKD] = {108, 112, 104, 80};   /* hundredths of a tier's cost */
+#define COST_H  79                         /* hundredths of an hour: half of each mix at the fitted scale (0.5 x 1.575) */
+
+static struct {
+    uint32_t magic;
+    keep_t   k[MAX_KEEPS];
+} KP;
+#define KEEPS_MAGIC 0x4B455031u            /* "KEP1" */
+
+static int hud_cx = 1 << 30, hud_cz;       /* the site the HUD shows: cached by lattice cell */
+static uint16_t hud_site[NKR];
+static int hud_shared, hud_on;
+
+static int hdist(float dx, float dz)
+{
+    float a = dx < 0 ? -dx : dx, c = dz < 0 ? -dz : dz;
+    return (int)((a > c ? a + c * 0.4f : c + a * 0.4f) + 0.5f);
+}
+
+int keeps_n(void) { int n = 0; for (int i = 0; i < MAX_KEEPS; i++) n += KP.k[i].on; return n; }
+const keep_t *keep_get(int i) { return i >= 0 && i < MAX_KEEPS && KP.k[i].on ? &KP.k[i] : NULL; }
+
+int keep_at(int x, int y, int z)
+{
+    for (int i = 0; i < MAX_KEEPS; i++) if (KP.k[i].on && KP.k[i].x == x && KP.k[i].y == y && KP.k[i].z == z) return i;
+    return -1;
+}
+
+/* Blocks from the nearest hub: spawn, a light the player lit, or a keep. */
+int hub_dist(float x, float z)
+{
+    int d = hdist(x - M.sx, z - M.sz);
+    int wc = wonder_cell(ffloor(x)), wz = wonder_cell(ffloor(z));
+    wonder_t w;
+    for (int a = -1; a <= 1; a++)
+        for (int b = -1; b <= 1; b++)
+            if (wonder_in_cell(wc + a, wz + b, &w) && wonder_lit(&w)) {
+                int e = hdist(x - (float)w.x, z - (float)w.z);
+                if (e < d) d = e;
+            }
+    for (int i = 0; i < MAX_KEEPS; i++)
+        if (KP.k[i].on) { int e = hdist(x - (float)KP.k[i].x, z - (float)KP.k[i].z); if (e < d) d = e; }
+    return d > HUB_MAX ? HUB_MAX : d;
+}
+
+bool keep_watched(float x, float z)
+{
+    for (int i = 0; i < MAX_KEEPS; i++)
+        if (KP.k[i].on && KP.k[i].kind == KD_WATCH && hdist(x - (float)KP.k[i].x, z - (float)KP.k[i].z) <= WATCH_R) return true;
+    return false;
+}
+
+int keep_danger_add(float x, float z) { return hub_dist(x, z) / 96; }   /* 0..3 more Glooms a night may send, farther out */
+
+static bool held(int x, int z)             /* land a founded keep already holds */
+{
+    for (int i = 0; i < MAX_KEEPS; i++)
+        if (KP.k[i].on) {
+            int dx = x - KP.k[i].x, dz = z - KP.k[i].z;
+            if (dx * dx + dz * dz <= KEEP_LAND * KEEP_LAND) return true;
+        }
+    return false;
+}
+
+/* A site's land, as generated: trees (trunks and crowns), cave openings (stone), coal and iron, and farmland (grass, 4x by
+   water), sampled every LAT blocks within KEEP_LAND; land a keep already holds counts for nothing. */
+void keep_site(int x, int z, uint16_t site[NKR], int *shared)
+{
+    uint32_t raw[NKR] = {0};
+    int n = 0, sh = 0;
+    uint8_t c[WH];
+    x = x / LAT * LAT, z = z / LAT * LAT;
+    for (int dz = -KEEP_LAND; dz <= KEEP_LAND; dz += LAT)
+        for (int dx = -KEEP_LAND; dx <= KEEP_LAND; dx += LAT) {
+            if (dx * dx + dz * dz > KEEP_LAND * KEEP_LAND) continue;
+            n++;
+            int sx = x + dx, sz = z + dz;
+            if (held(sx, sz)) { sh++; continue; }
+            gen_column(sx, sz, c);
+            int h = height_at(sx, sz), wood = 0, cave = 0, ore = 0;
+            for (int y = 1; y < WH; y++) {
+                int b = c[y];
+                if (b == cell_of(LOG) || b == cell_of(LOG_X) || b == cell_of(LOG_Z)) wood += 4;   /* a trunk, */
+                else if (b == cell_of(LEAVES)) wood++;                                          /* its crown: the tree */
+                else if (y < h - 3 && b == cell_of(AIR)) cave++;
+                else if (b == cell_of(COAL_ORE) || b == cell_of(IRON_ORE)) ore++;
+            }
+            bool grass = h < WH && c[h] == cell_of(GRASS);
+            bool wet = height_at(sx + 3, sz) < SEA || height_at(sx - 3, sz) < SEA || height_at(sx, sz + 3) < SEA || height_at(sx, sz - 3) < SEA;
+            raw[KR_WOOD] += (uint32_t)wood;
+            raw[KR_STONE] += h > SEA ? (uint32_t)(cave > 40 ? 40 : cave) + 2 : 0;
+            raw[KR_ORE] += (uint32_t)ore;
+            raw[KR_CROP] += grass ? wet ? 4 : 1 : 0;
+        }
+    for (int r = 0; r < NKR; r++) { uint32_t v = (raw[r] * RATE[r] + 500) / 1000; site[r] = (uint16_t)(v > 999 ? 999 : v); }
+    if (shared) *shared = n ? (sh * 100 + n / 2) / n : 0;
+}
+
+void keep_yield(int kind, const uint16_t site[NKR], uint16_t out[NKR])
+{
+    for (int r = 0; r < NKR; r++) {
+        int m = (kind == KD_GRANARY && r == KR_CROP) || (kind == KD_MINE && (r == KR_ORE || r == KR_STONE)) ? 2 : 1;
+        out[r] = (uint16_t)(site[r] * m);
+    }
+}
+
+static bool road_near(int x, int z)
+{
+    for (int i = 0; i < MAX_KEEPS; i++)
+        if (KP.k[i].on && KP.k[i].kind == KD_ROAD && hdist((float)(x - KP.k[i].x), (float)(z - KP.k[i].z)) <= ROAD_R) return true;
+    return false;
+}
+
+/* The next keep's cost at x, z: (keeps + 1) x a tier-0 cost, its kind's price, a quarter off by a ROAD. */
+void keep_cost(int kind, int x, int z, uint16_t out[NKR])
+{
+    int tier = keeps_n() + 1, off = road_near(x, z) ? 75 : 100;
+    for (int r = 0; r < NKR; r++) {
+        uint32_t unit = DAY_MED[r] * 5u;                    /* an hour of a median site */
+        out[r] = USES[kind][r] ? (uint16_t)((unit * COST_H * PRICE[kind] * (uint32_t)tier * (uint32_t)off + 500000) / 1000000) : 0;
+    }
+}
+
+int keep_have(int r)
+{
+    int n = inv_count(keep_res_item[r]);
+    for (int i = 0; i < MAX_KEEPS; i++) if (KP.k[i].on) n += KP.k[i].store[r];
+    return n;
+}
+
+bool keep_afford(int kind, int x, int z)
+{
+    uint16_t c[NKR];
+    keep_cost(kind, x, z, c);
+    for (int r = 0; r < NKR; r++) if (keep_have(r) < c[r]) return false;
+    return true;
+}
+
+bool keep_found(int x, int y, int z, int kind)
+{
+    if (get(x, y, z) != BEACON || keep_at(x, y, z) >= 0 || !keep_afford(kind, x, z)) return false;
+    int slot = -1;
+    for (int i = 0; i < MAX_KEEPS; i++) if (!KP.k[i].on) { slot = i; break; }
+    if (slot < 0) return false;
+    uint16_t c[NKR];
+    keep_cost(kind, x, z, c);
+    for (int r = 0; r < NKR; r++) {                        /* the bag first, then the stores */
+        int need = c[r], b = inv_count(keep_res_item[r]);
+        int t = need < b ? need : b;
+        if (t) inv_take(keep_res_item[r], t);
+        need -= t;
+        for (int i = 0; i < MAX_KEEPS && need; i++)
+            if (KP.k[i].on) { int s = KP.k[i].store[r] < need ? KP.k[i].store[r] : need; KP.k[i].store[r] -= (uint16_t)s; need -= s; }
+    }
+    keep_t *k = &KP.k[slot];
+    memset(k, 0, sizeof *k);
+    keep_site(x, z, k->site, NULL);                        /* its land: what no other keep holds now */
+    k->x = (int16_t)x; k->z = (int16_t)z; k->y = (uint8_t)y; k->kind = (uint8_t)kind; k->on = 1;
+    hud_cx = 1 << 30;
+    trail(TK_KEEP, kind);
+    return true;
+}
+
+void keep_take(int i)
+{
+    keep_t *k = &KP.k[i];
+    char a[40], b[40];
+    int got = 0;
+    b[0] = 0;
+    for (int r = 0; r < NKR; r++) {
+        if (!k->store[r]) continue;
+        int g = k->store[r] - inv_add(keep_res_item[r], k->store[r]);
+        k->store[r] -= (uint16_t)g;
+        got += g;
+        if (g) { int len = (int)strlen(b); ui_fmt(b + len, sizeof b - (size_t)len, "%s%d %s", len ? " " : "", g, keep_res_name[r]); }
+    }
+    ui_fmt(a, sizeof a, "YOUR %s KEEP", keep_kind_name[k->kind]);
+    if (got) toast(a, b);
+    else toast(a, inv_room(LOG) || inv_room(COBBLE) ? "ITS STORE FILLS AT DAWN" : "YOUR BAG IS FULL");
+}
+
+void keeps_dawn(void)
+{
+    for (int i = 0; i < MAX_KEEPS; i++) {
+        if (!KP.k[i].on) continue;
+        uint16_t y[NKR];
+        keep_yield(KP.k[i].kind, KP.k[i].site, y);
+        for (int r = 0; r < NKR; r++) { int v = KP.k[i].store[r] + y[r]; KP.k[i].store[r] = (uint16_t)(v > 9999 ? 9999 : v); }
+    }
+}
+
+/* Holding a BEACON in survival: the site where the player stands, before placing it. */
+bool keep_hud(char l[3][48], int *col)
+{
+    hud_on = 0;
+    if (M.mode == MODE_CREATIVE || !P.inv[P.sel].n || P.inv[P.sel].id != BEACON) return false;
+    int cx = ffloor(P.x) / LAT, cz = ffloor(P.z) / LAT;
+    if (cx != hud_cx || cz != hud_cz) { hud_cx = cx; hud_cz = cz; keep_site(ffloor(P.x), ffloor(P.z), hud_site, &hud_shared); }
+    hud_on = 1;
+    ui_fmt(l[0], 48, "A DAY HERE: %d LOG %d COBBLE %d IRON %d WHEAT", hud_site[0], hud_site[1], hud_site[2], hud_site[3]);
+    ui_fmt(l[1], 48, "HELD BY YOUR KEEPS: %d%%   NIGHT: +%d GLOOMS", hud_shared, keep_danger_add(P.x, P.z));
+    ui_fmt(l[2], 48, "PLACE IT TO FOUND KEEP %d (COSTS X%d)", keeps_n() + 1, keeps_n() + 1);
+    *col = hud_shared >= 50;
+    return true;
+}
+
+uint32_t keep_sig(void)
+{
+    if (!hud_on) return 0;
+    uint32_t h = 2166136261u;
+    int v[7] = {hud_site[0], hud_site[1], hud_site[2], hud_site[3], hud_shared, keeps_n(), keep_danger_add(P.x, P.z)};
+    for (int i = 0; i < 7; i++) h = (h ^ (uint32_t)v[i]) * 16777619u;
+    return h | 1u;
+}
+
+void keeps_clear(void) { memset(&KP, 0, sizeof KP); hud_cx = 1 << 30; hud_on = 0; }
+bool keeps_save(void) { KP.magic = KEEPS_MAGIC; return svc_save_write(&KP, sizeof KP); }
+size_t keeps_size(void) { return sizeof KP; }
+void keeps_load(bool there)
+{
+    if (!there || !svc_load_read(&KP, sizeof KP) || KP.magic != KEEPS_MAGIC) memset(&KP, 0, sizeof KP);
+    hud_cx = 1 << 30; hud_on = 0;
+}
+size_t keeps_ram(void) { return sizeof KP + sizeof hud_site + 4 * sizeof(int); }

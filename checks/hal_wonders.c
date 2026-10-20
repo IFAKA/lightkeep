@@ -384,7 +384,7 @@ int main(int argc, char **argv)
     guide_off();
     tap(BTN_START); tap(BTN_DOWN); tap(BTN_A);              /* RESUME, PLAN */
     CHECK(scr == SC_GOALS, "PLAN opens (scr %d)", scr);
-    tap(BTN_R);
+    tap(BTN_L);                                             /* PLAN, KEEPS, LIGHTS: L wraps to LIGHTS */
     idle(1);
     shot("20-lights-tab");
     wonder_t before;
@@ -502,7 +502,7 @@ int main(int argc, char **argv)
         close_all();
         CHECK(blooms_in(w, &bad, &g) == nr, "back from the photos: today's again");
         CHECK(save_world(1), "saved");
-        svc_len[1] -= lands_size() + sky_size() + vaults_size(); /* a save from before the lands */
+        svc_len[1] -= lands_size() + sky_size() + vaults_size() + keeps_size(); /* a save from before the lands */
         svc_day = 9001;
         start_world(1, -1);
         idle(TARGET_FPS + 2);

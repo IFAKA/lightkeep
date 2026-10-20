@@ -148,6 +148,9 @@ void director_step(int rate)               /* a frame: calm runs out, tension bu
     if (tension > TMAX) tension = TMAX;
 }
 
+/* The most a night may send: more the farther the player is from a hub (spawn, a lit light, a keep). */
+static int night_most(void) { return (S.nights == NIGHTS_GENTLE ? 2 : 5) + keep_danger_add(P.x, P.z); }
+
 static bool dark;                          /* last frame: tension was building where the player stands */
 
 static void director_tick(void)
@@ -169,7 +172,8 @@ int director_danger(int *out)
     *out = 0;
     if (!dark || M.mode == MODE_CREATIVE || S.nights == NIGHTS_NONE) return 0;
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM && !mobs[i].pet && !mobs[i].dying) (*out)++;
-    return calm_t ? 0 : director_cap(S.nights == NIGHTS_GENTLE ? 2 : 5);
+    if (keep_watched(P.x, P.z)) return 0;                  /* a WATCH's light: none come */
+    return calm_t ? 0 : director_cap(night_most());
 }
 
 static void spawn(uint32_t frame)
@@ -188,8 +192,9 @@ static void spawn(uint32_t frame)
     bool hostile = (r >> 14) % 3 != 0, land = land_stage(x, z) >= 0;
     mob_t *m = &mobs[free_i];
     if (hostile) {
-        int cap = director_cap(S.nights == NIGHTS_GENTLE ? 2 : 5);
-        if (M.mode != MODE_CREATIVE && S.nights != NIGHTS_NONE && nh < cap && !sun_near((float)x + 0.5f, (float)z + 0.5f, 12))   /* a sun stone keeps them away */
+        int cap = director_cap(night_most());
+        if (M.mode != MODE_CREATIVE && S.nights != NIGHTS_NONE && nh < cap && !sun_near((float)x + 0.5f, (float)z + 0.5f, 12) &&   /* a sun stone keeps them away, */
+            !keep_watched((float)x, (float)z))                                                                                       /* and a WATCH's light */
             for (int y = (int)((r >> 16) % (unsigned)(top > 2 ? top : 2)); y > 0; y--)
                 if (standable(x, y, z) && light_at(x, y, z) <= 1 && vault_room_in(x, y, z) < 0) {   /* a vault's rooms hold only their own */
                     memset(m, 0, sizeof *m);

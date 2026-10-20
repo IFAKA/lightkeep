@@ -47,8 +47,8 @@
 #include <math.h>
 #include "../games/lightkeep/lightkeep.h"
 
-enum { R_WOOD, R_STONE, R_ORE, R_CROP, NR };
-enum { KD_WATCH, KD_GRANARY, KD_MINE, KD_ROAD, NKD };
+enum { R_WOOD, R_STONE, R_ORE, R_CROP, NR };   /* (the same as lightkeep.h's KR_ and KD_: the game's keeps.c) */
+
 static const char *const kd_name[NKD] = {"WATCH", "GRANARY", "MINE", "ROAD"};
 
 #define KR        24          /* a keep's land: blocks around it */

@@ -559,7 +559,7 @@ bool vault_chest(int x, int y, int z, vault_t *v, int *k);  /* a vault's chest b
 void vault_touch(int x, int y, int z);    /* the player hit or opened a block: a vault's chest wakes its room */
 void vault_tick(uint32_t frame);          /* in play: rooms wake, the Glooms out match what is left */
 void vault_killed(int tag);               /* a vault Gloom died (its mob's tag) */
-bool vault_hud(char l[3][32], int *col);  /* the door's lines when near one; col: 1 Glooms wait, 0 clear */
+bool vault_hud(char l[3][48], int *col);  /* the door's lines when near one; col: 1 Glooms wait, 0 clear */
 uint32_t vault_sig(void);
 void vaults_clear(void);
 bool vaults_save(void);
@@ -567,6 +567,36 @@ size_t vaults_size(void);
 void vaults_load(bool there);
 size_t vaults_ram(void);
 int  vault_kills(int cx, int cz, int k);  /* tests: kills kept for a room */
+
+/* ---------- keeps (keeps.c: the hours layer, KEEPER): founded BEACONs, their lands and kinds ---------- */
+enum { KR_WOOD, KR_STONE, KR_ORE, KR_CROP, NKR };
+enum { KD_WATCH, KD_GRANARY, KD_MINE, KD_ROAD, NKD };
+#define MAX_KEEPS 16
+#define KEEP_LAND 24                       /* a keep's land: blocks around its beacon */
+typedef struct { int16_t x, z; uint8_t y, kind, on, pad; uint16_t site[NKR], store[NKR]; } keep_t;   /* site: its land's yield a day, no kind */
+extern const char *const keep_kind_name[NKD], *const keep_kind_does[NKD], *const keep_res_name[NKR];
+extern const uint8_t keep_res_item[NKR];
+int  keeps_n(void);
+const keep_t *keep_get(int i);             /* NULL: no keep in slot i (0..MAX_KEEPS-1) */
+int  keep_at(int x, int y, int z);         /* the keep founded at this beacon, or -1 */
+void keep_site(int x, int z, uint16_t site[NKR], int *shared);   /* a site's yield a day; shared: % of its land other keeps hold */
+void keep_yield(int kind, const uint16_t site[NKR], uint16_t out[NKR]);   /* with its kind's effect */
+void keep_cost(int kind, int x, int z, uint16_t out[NKR]);       /* the next keep's, there */
+int  keep_have(int r);                     /* in the bag and the keeps' stores */
+bool keep_afford(int kind, int x, int z);
+bool keep_found(int x, int y, int z, int kind);   /* pays: the bag first, then the stores */
+void keep_take(int i);                     /* its store into the bag */
+void keeps_dawn(void);                     /* each land yields into its keep */
+int  hub_dist(float x, float z);           /* blocks from spawn, a lit light or a keep (to 320) */
+bool keep_watched(float x, float z);       /* within a WATCH's light: no Glooms */
+int  keep_danger_add(float x, float z);    /* more Glooms a night may send, farther from a hub */
+bool keep_hud(char l[3][48], int *col);    /* holding a BEACON: the site here */
+uint32_t keep_sig(void);
+void keeps_clear(void);
+bool keeps_save(void);
+size_t keeps_size(void);
+void keeps_load(bool there);
+size_t keeps_ram(void);
 
 /* ---------- mobs (mobs.c) ---------- */
 enum { MOB_GLOOM = 1, MOB_BOAR, MOB_BUNNY, MOB_OWL, NMOB };   /* the owl: only as the giant tree's gift */
@@ -741,9 +771,10 @@ void settings_save(void);
 /* ---------- screens (menus.c) ---------- */
 enum { SC_PLAY, SC_TITLE, SC_SLOTS, SC_MODE, SC_DELETE, SC_SETTINGS, SC_PAUSE, SC_INV, SC_GOALS,
        SC_DEAD, SC_END, SC_DAILY, SC_RACE, SC_ALBUM, SC_WARDROBE, SC_ENTRY, SC_PARENT, SC_REST,
-       SC_CAMERA, SC_PHOTOS, SC_BYE, SC_PLACES, SC_GALLERY, SC_NAMES, SC_GIFT, SC_TRAVEL };
+       SC_CAMERA, SC_PHOTOS, SC_BYE, SC_PLACES, SC_GALLERY, SC_NAMES, SC_GIFT, SC_TRAVEL, SC_KEEP };
 enum { E_WORLD_CODE, E_PET_NAME, E_PIN_UNLOCK, E_PIN_NEW, E_CHECK, E_PIN_BONUS, E_MARK_NAME, E_WORLD_NAME, E_PLAN_NAME };
 extern int scr;
+void keep_spot(int x, int y, int z);       /* SC_KEEP: the beacon it founds */
 extern bool ui_kbm;                        /* the keyboard / mouse was used last: hints name their keys */
 #define HINT(pad, kb) (ui_kbm ? (kb) : (pad))
 void menu_open(int s, int arg);            /* a new menu (forgets where it came from) */
@@ -1080,7 +1111,7 @@ size_t travel_ram(void);
 enum { TK_NONE, TK_VISIT, TK_END, TK_MINE, TK_PLACE, TK_CRAFT, TK_CRAFT_NONE, TK_LOST, TK_EAT, TK_BROKE,
        TK_SCREEN, TK_BACK, TK_SEL, TK_IDLE, TK_HURT, TK_DIED, TK_KILL, TK_TAME, TK_GOAL, TK_FIND, TK_ASK,
        TK_LIT, TK_ARRIVE, TK_LAND, TK_TRAVEL, TK_PLAN, TK_PLAN_DONE, TK_SLEEP, TK_ARROW, TK_SETTING,
-       TK_TRASH, TK_SORT, TK_BOND, TK_PET, NTK };   /* BOND: arg pet | stage << 2; PET: arg pet | PA_* << 2 */
+       TK_TRASH, TK_SORT, TK_BOND, TK_PET, TK_KEEP, NTK };   /* BOND: arg pet | stage << 2; PET: arg pet | PA_* << 2 */
 typedef struct { uint16_t t; uint8_t kind, arg; } trail_ev_t;   /* t: seconds into the visit (VISIT: the seq) */
 typedef struct { uint32_t magic, next, cap, pad; } trail_hdr_t; /* next: events written ever */
 #define TRAIL_CAP   32768                  /* events kept (128 KB of flash) */

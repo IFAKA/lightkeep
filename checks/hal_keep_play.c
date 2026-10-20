@@ -1,0 +1,275 @@
+/*
+ * hal_keep_play.c - keeps through the real path (keeps.c): the site's numbers show while a BEACON is
+ * held; placing one opens FOUND KEEP; founding pays the shown cost (the bag first, then the stores)
+ * and is refused without it; the tier rises with each keep; a WATCH keeps Glooms away in its light;
+ * the night's danger rises with the distance from a hub; land a keep holds is shared, not counted
+ * twice; a GRANARY doubles its land's crops; a ROAD takes a quarter off the next keep near it; each
+ * land yields into its keep at dawn and A on the beacon takes it; keeps survive a save; creative
+ * shows nothing. It also prints the median site (the calibration of keeps.c's RATE against DAY_MED).
+ * Every frame is checked like the selftest (dirty-rect LCD == full render).
+ *
+ * usage: ./keeps   (exit status 1 on a failure)
+ */
+#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <time.h>
+#include "hal.h"
+#include "runner.h"
+#include "svc_mem.h"
+#include "../games/lightkeep/lightkeep.h"
+
+static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
+static int frames, mismatches, checks, fails;
+
+uint32_t hal_time_us(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint32_t)(ts.tv_sec * 1000000u + ts.tv_nsec / 1000u);
+}
+
+void hal_present_rect(const uint16_t *fb, rect_t r)
+{
+    for (int y = r.y; y < r.y + r.h; y++)
+        memcpy(&lcd[y * SCREEN_W + r.x], &fb[y * SCREEN_W + r.x], (size_t)r.w * 2);
+}
+
+void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
+
+#define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static void step(uint16_t held)
+{
+    input_t in = {0};
+    in.held = held;
+    runner_step(in);
+    game_render_full(ref);
+    frames++;
+    if (memcmp(ref, lcd, sizeof lcd) != 0) {
+        mismatches++;
+        int x0 = SCREEN_W, y0 = SCREEN_H, x1 = -1, y1 = -1;
+        for (int i = 0; i < SCREEN_W * SCREEN_H; i++) if (ref[i] != lcd[i]) { int x = i % SCREEN_W, y = i / SCREEN_W; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        printf("mismatch at frame %d: %d,%d..%d,%d (screen %d)\n", frames, x0, y0, x1, y1, scr);
+        memcpy(lcd, ref, sizeof lcd);
+    }
+}
+static void idle(int n) { while (n--) step(0); }
+static void tap(uint16_t b) { step(b); step(0); idle(2); }
+
+static void stand(float x, float y, float z) { P.x = x; P.y = y; P.z = z; P.vx = P.vz = P.vy = 0; P.hop = false; P.fall_top = y; }
+static int ground(int x, int z) { return colh_at(x, z); }
+static void go(int x, int z) { stand((float)x + 0.5f, (float)ground(x, z), (float)z + 0.5f); world_load(P.x, P.z); idle(7); stand((float)x + 0.5f, (float)ground(x, z), (float)z + 0.5f); idle(2); }
+static void aim_at(float x, float y, float z)
+{
+    float dx = x - P.x, dz = z - P.z, dy = y - (P.y + 1.6f + P.bob_y);
+    P.yaw = atan2f(dz, dx);
+    P.pitch = atan2f(dy, sqrtf(dx * dx + dz * dz));
+}
+static void hold(int id) { P.inv[0].id = (uint8_t)id; P.inv[0].n = 1; P.sel = 0; }
+static void shot(const char *name)                         /* KEEPS_SHOTS=dir: the screen, as a PPM */
+{
+    const char *d = getenv("KEEPS_SHOTS");
+    if (!d) return;
+    char p[256];
+    snprintf(p, sizeof p, "%s/%s.ppm", d, name);
+    FILE *f = fopen(p, "wb");
+    if (!f) return;
+    fprintf(f, "P6\n%d %d\n255\n", SCREEN_W, SCREEN_H);
+    for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
+        uint16_t c = lcd[i];
+        unsigned char rgb[3] = {(unsigned char)((c >> 11) << 3), (unsigned char)(((c >> 5) & 63) << 2), (unsigned char)((c & 31) << 3)};
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+}
+static int cmp(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
+
+/* Places a BEACON on the ground two blocks east of where the player stands: the real use path. */
+static bool place_beacon(int *bx, int *by, int *bz)
+{
+    int x = ffloor(P.x) + 2, z = ffloor(P.z), y = ground(x, z);
+    for (int dy = 0; dy < 4; dy++) set_block(x, y + dy, z, AIR);   /* (open sky above it) */
+    hold(BEACON);
+    idle(2);
+    aim_at((float)x + 0.5f, (float)y - 0.02f, (float)z + 0.5f);
+    tap(BTN_L);
+    *bx = x; *by = y; *bz = z;
+    return get(x, y, z) == BEACON;
+}
+static void press_on(int x, int y, int z) { aim_at((float)x + 0.5f, (float)y + 0.5f, (float)z + 0.5f); tap(BTN_L); }
+static void back_to_play(void) { for (int i = 0; i < 6 && scr != SC_PLAY; i++) tap(BTN_B); }
+static void stock(int n) { for (int r = 0; r < NKR; r++) inv_add(keep_res_item[r], n); }
+
+int main(void)
+{
+    runner_init();
+    idle(3);
+    chosen_seed = 5151;
+    start_world(1, MODE_SURVIVAL);
+    S.nights = NIGHTS_NORMAL;
+    idle(3);
+
+    /* ---------- the calibration: the median site, against keeps.c's DAY_MED {4, 12, 2, 4} ---------- */
+    static const int day_med[NKR] = {4, 12, 2, 4};
+    int v[NKR][201];
+    uint32_t h = 12345;
+    for (int i = 0; i < 201; i++) {
+        h = h * 1103515245u + 12345u; int x = (int)(h >> 8) % 2000 - 1000;
+        h = h * 1103515245u + 12345u; int z = (int)(h >> 8) % 2000 - 1000;
+        uint16_t s[NKR];
+        keep_site(x, z, s, NULL);
+        for (int r = 0; r < NKR; r++) v[r][i] = s[r];
+    }
+    printf("median site a day:");
+    for (int r = 0; r < NKR; r++) {
+        qsort(v[r], 201, sizeof(int), cmp);
+        printf(" %d %s (%d-%d)", v[r][100], keep_res_name[r], v[r][50], v[r][150]);
+        CHECK(v[r][100] * 2 >= day_med[r] && v[r][100] <= day_med[r] * 2, "the median %s is near DAY_MED (%d, want %d)", keep_res_name[r], v[r][100], day_med[r]);
+        CHECK(r == KR_ORE || v[r][150] > v[r][50], "sites differ in %s (the quartiles %d, %d)", keep_res_name[r], v[r][50], v[r][150]);   /* (ore is in every column: it barely varies) */
+    }
+    printf("\n");
+
+    /* ---------- holding a BEACON: the site here ---------- */
+    int sx = ffloor(M.sx), sz = ffloor(M.sz);
+    go(sx, sz);
+    for (int i = 0; i < INV_N; i++) P.inv[i].id = 0, P.inv[i].n = 0;
+    hold(BEACON);
+    idle(4);
+    char l[3][48];
+    int col;
+    uint16_t here[NKR];
+    int sh;
+    CHECK(keep_hud(l, &col), "holding a BEACON shows the site");
+    keep_site(ffloor(P.x), ffloor(P.z), here, &sh);
+    char want[48];
+    snprintf(want, sizeof want, "A DAY HERE: %d LOG %d COBBLE %d IRON %d WHEAT", here[0], here[1], here[2], here[3]);
+    CHECK(!strcmp(l[0], want), "its numbers: %s", l[0]);
+    CHECK(sh == 0 && strstr(l[1], "HELD BY YOUR KEEPS: 0%"), "no keep holds it yet: %s", l[1]);
+    printf("site: %s / %s / %s\n", l[0], l[1], l[2]);
+    shot("keeps-1-site");
+    P.sel = 1; idle(3);
+    CHECK(!keep_hud(l, &col), "nothing shows with another item in hand");
+
+    /* ---------- placing it opens FOUND KEEP; nothing in the bag: refused ---------- */
+    int bx, by, bz;
+    CHECK(place_beacon(&bx, &by, &bz), "the beacon is placed");
+    CHECK(scr == SC_KEEP, "placing it opens FOUND KEEP (screen %d)", scr);
+    idle(10); shot("keeps-2-found-poor");
+    tap(BTN_A);
+    CHECK(scr == SC_KEEP && keeps_n() == 0, "not enough: nothing founded");
+    tap(BTN_B);
+    CHECK(scr == SC_PLAY && get(bx, by, bz) == BEACON && keep_at(bx, by, bz) < 0, "B: later; the beacon waits, not founded");
+
+    /* ---------- with the cost: A on the beacon, WATCH, founded; the cost paid exactly ---------- */
+    stock(400);
+    uint16_t c1[NKR];
+    keep_cost(KD_WATCH, bx, bz, c1);
+    int before[NKR];
+    for (int r = 0; r < NKR; r++) before[r] = inv_count(keep_res_item[r]);
+    press_on(bx, by, bz);
+    CHECK(scr == SC_KEEP, "A on a beacon not founded: FOUND KEEP (screen %d)", scr);
+    idle(10); shot("keeps-3-found");
+    tap(BTN_A);
+    CHECK(scr == SC_PLAY && keeps_n() == 1 && keep_at(bx, by, bz) >= 0, "the WATCH is founded");
+    const keep_t *k1 = keep_get(keep_at(bx, by, bz));
+    CHECK(k1 && k1->kind == KD_WATCH, "it is a WATCH");
+    for (int r = 0; r < NKR; r++)
+        CHECK(before[r] - inv_count(keep_res_item[r]) == c1[r], "paid the shown %s (%d, shown %d)", keep_res_name[r], before[r] - inv_count(keep_res_item[r]), c1[r]);
+    CHECK(c1[KR_STONE] && c1[KR_ORE] && !c1[KR_WOOD] && !c1[KR_CROP], "a WATCH costs stone and ore");
+
+    /* the tier: the next costs twice the first */
+    uint16_t c2[NKR];
+    keep_cost(KD_WATCH, bx + 200, bz, c2);
+    CHECK(abs(c2[KR_STONE] - 2 * c1[KR_STONE]) <= 1 && abs(c2[KR_ORE] - 2 * c1[KR_ORE]) <= 1, "keep 2 costs 2x (%d, %d after %d, %d)", c2[KR_STONE], c2[KR_ORE], c1[KR_STONE], c1[KR_ORE]);
+
+    /* ---------- a WATCH's light: no Glooms; farther out, the danger number rises ---------- */
+    CHECK(keep_watched((float)bx + 90, (float)bz) && !keep_watched((float)bx + 110, (float)bz), "a WATCH lights 96 blocks");
+    CHECK(keep_danger_add((float)bx, (float)bz) == 0 && keep_danger_add((float)bx + 300, (float)bz) >= 3, "the night's danger rises with the distance (+%d at 300)", keep_danger_add((float)bx + 300, (float)bz));
+    M.tod = LK_DAY_LEN * 3 / 4;
+    int gl = 0, out = 0;
+    for (int t = 0; t < 1500; t++) {
+        step(0);
+        for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM && !mobs[i].pet) gl++;
+    }
+    CHECK(gl == 0 && director_danger(&out) == 0, "a night in the WATCH's light: no Gloom came (%d), the HUD's cap is 0", gl);
+
+    /* ---------- dawn: the land yields into it; A on its beacon takes it ---------- */
+    uint16_t y1[NKR];
+    keep_yield(KD_WATCH, k1->site, y1);
+    M.tod = LK_DAY_LEN - 2;
+    idle(4);
+    for (int r = 0; r < NKR; r++) CHECK(k1->store[r] == y1[r], "dawn: its %s store is a day of its land (%d, want %d)", keep_res_name[r], k1->store[r], y1[r]);
+    hold(BEACON);                                          /* (over whatever slot 0 held: counted after) */
+    for (int r = 0; r < NKR; r++) before[r] = inv_count(keep_res_item[r]);
+    press_on(bx, by, bz);
+    for (int r = 0; r < NKR; r++) CHECK(inv_count(keep_res_item[r]) - before[r] == y1[r] && k1->store[r] == 0, "A on it: its %s into the bag (%d of %d, %d left)", keep_res_name[r], inv_count(keep_res_item[r]) - before[r], y1[r], k1->store[r]);
+    back_to_play();
+
+    /* ---------- a second keep next to it: the land it holds is shared, not counted twice ---------- */
+    go(bx + 12, bz);
+    uint16_t s2[NKR];
+    int sh2;
+    keep_site(ffloor(P.x) + 2, ffloor(P.z), s2, &sh2);
+    CHECK(sh2 >= 30, "next to the WATCH: %d%% of the land is held", sh2);
+    int b2x, b2y, b2z;
+    CHECK(place_beacon(&b2x, &b2y, &b2z) && scr == SC_KEEP, "a second beacon: FOUND KEEP");
+    tap(BTN_DOWN);                                         /* GRANARY */
+    tap(BTN_A);
+    int k2i = keep_at(b2x, b2y, b2z);
+    const keep_t *k2 = keep_get(k2i);
+    CHECK(keeps_n() == 2 && k2 && k2->kind == KD_GRANARY, "keep 2: a GRANARY");
+    uint16_t y2[NKR];
+    if (k2) {
+        keep_yield(KD_GRANARY, k2->site, y2);
+        CHECK(y2[KR_CROP] == 2 * k2->site[KR_CROP] && y2[KR_WOOD] == k2->site[KR_WOOD], "a GRANARY doubles its crops only (%d of %d)", y2[KR_CROP], k2->site[KR_CROP]);
+        CHECK(k2->site[KR_STONE] <= s2[KR_STONE] + 1, "its land is what the WATCH does not hold");
+    }
+
+    /* ---------- a ROAD: the next keep near it a quarter off ---------- */
+    go(bx + 150, bz);
+    int b3x, b3y, b3z;
+    CHECK(place_beacon(&b3x, &b3y, &b3z) && scr == SC_KEEP, "a third beacon");
+    tap(BTN_UP);                                           /* (up from WATCH: ROAD, the last) */
+    tap(BTN_A);
+    CHECK(keeps_n() == 3 && keep_get(keep_at(b3x, b3y, b3z)) && keep_get(keep_at(b3x, b3y, b3z))->kind == KD_ROAD, "keep 3: a ROAD");
+    uint16_t near[NKR], far[NKR];
+    keep_cost(KD_MINE, b3x + 40, b3z, near);
+    keep_cost(KD_MINE, b3x + 400, b3z + 400, far);
+    CHECK(abs(near[KR_WOOD] * 4 - far[KR_WOOD] * 3) <= 4 && near[KR_WOOD] < far[KR_WOOD], "near the ROAD a MINE costs 25%% less (%d, far %d)", near[KR_WOOD], far[KR_WOOD]);
+
+    /* ---------- the KEEPS tab: PAUSE > PLAN, R ---------- */
+    back_to_play();
+    tap(BTN_START);
+    CHECK(scr == SC_PAUSE, "pause");
+    tap(BTN_DOWN); tap(BTN_A);
+    CHECK(scr == SC_GOALS, "PLAN opens");
+    tap(BTN_R);
+    idle(12); shot("keeps-4-tab");
+    tap(BTN_DOWN);
+    tap(BTN_B);
+    CHECK(scr == SC_PAUSE, "back from KEEPS");
+    back_to_play();
+    tap(BTN_B);
+
+    /* ---------- saved and loaded ---------- */
+    int store_before = k1->store[KR_STONE];
+    CHECK(save_world(1), "saved");
+    start_world(1, -1);
+    idle(4);
+    CHECK(keeps_n() == 3, "after a reload: 3 keeps (%d)", keeps_n());
+    int a = keep_at(bx, by, bz);
+    CHECK(a >= 0 && keep_get(a)->kind == KD_WATCH && keep_get(a)->store[KR_STONE] == store_before, "the WATCH and its store kept");
+
+    /* ---------- creative: nothing ---------- */
+    start_world(2, MODE_CREATIVE);
+    idle(3);
+    hold(BEACON);
+    idle(3);
+    CHECK(!keep_hud(l, &col) && keeps_n() == 0, "creative: no site panel, no keeps");
+
+    printf("keeps: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches, fails || mismatches ? "FAIL" : "PASS");
+    return fails || mismatches;
+}

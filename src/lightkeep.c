@@ -90,7 +90,7 @@ bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a 
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + requests_ram() + sky_ram() + vaults_ram() + travel_ram() + alloc_ram() + audio_ram() + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + requests_ram() + sky_ram() + vaults_ram() + keeps_ram() + travel_ram() + alloc_ram() + audio_ram() + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
@@ -417,7 +417,7 @@ void start_world(int slot, int mode)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
-    lands_clear(); sky_clear(); vaults_clear();
+    lands_clear(); sky_clear(); vaults_clear(); keeps_clear();
     photos_clear();
     if (cur_slot > 0) photos_erase(cur_slot);              /* a new world has no photos, whatever was in the slot */
     M.seed = seed; M.mode = (uint8_t)mode; M.day = 1; M.tod = LK_START_TOD; M.season = (uint8_t)(season_now() + 1);
@@ -447,14 +447,14 @@ static void load_title_world(void)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
-    lands_clear(); sky_clear(); vaults_clear();
+    lands_clear(); sky_clear(); vaults_clear(); keeps_clear();
     cur_slot = S.last_slot;                                /* behind the title: the world played last */
     bool saved = cur_slot > 0 && load_world(cur_slot);
     if (!saved) {                                          /* none (or it was deleted): the stock one */
         memset(&M, 0, sizeof M);
         memset(graves, 0, sizeof graves);
         guide_clear();
-    lands_clear(); sky_clear(); vaults_clear();
+    lands_clear(); sky_clear(); vaults_clear(); keeps_clear();
         photos_clear();
         M.tod = LK_DAY_LEN / 4; M.day = 1;
         world_reset(TITLE_SEED);
@@ -475,7 +475,7 @@ void title_photos(int slot, bool grid)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
-    lands_clear(); sky_clear(); vaults_clear();
+    lands_clear(); sky_clear(); vaults_clear(); keeps_clear();
     cur_slot = slot;                                       /* the wall reads and deletes this world's photos; nothing else saves */
     if (load_world(slot)) { if (grid) photos_open(); else photos_open_newest(); }
     if (scr != SC_PHOTOS) load_title_world();              /* unreadable: the title as it was */
@@ -989,7 +989,7 @@ static void sleep_tick(void)
     M.tod = LK_DAY_LEN / 25;
     M.day++;
     if (M.day == 2) goal(G_NIGHT);
-    wonders_wake();
+    wonders_wake(); keeps_dawn();
     update_sky();
     ui_fmt(b, sizeof b, "GOOD MORNING! DAY %u", M.day);
     toast_now(b, sleep_sub);
@@ -1016,6 +1016,12 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         if (h->b == GRAVE) { door_press = true; grave_open(h->x, h->y, h->z); return; }
         if (is_bed(h->b)) { door_press = true; bed_use(h->x, h->y, h->z); return; }
         if (h->b == LIGHT || h->b == GOLDLIGHT) { if (!door_press) light_use(h->x, h->y, h->z); return; }
+        if (h->b == BEACON && M.mode != MODE_CREATIVE) {   /* a keep: its store, then travel; a beacon not founded: found it */
+            door_press = true;
+            int k = keep_at(h->x, h->y, h->z);
+            if (k < 0) { menu_open(SC_KEEP, 0); keep_spot(h->x, h->y, h->z); return; }
+            keep_take(k);
+        }
         if (h->b == LIT || h->b == BEACON) { door_press = true; travel_open(h->x, h->y, h->z); return; }   /* travel by light */
     }
     if (items[id].kind == K_FOOD && M.mode != MODE_CREATIVE) { eat(); return; }
@@ -1086,7 +1092,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         if (sky_at(qx, qy + 1, qz) == 0) {
             goal(G_BEACON);
             album_find(AL_PLACE, PL_BEACON);
-            if (M.mode != MODE_CREATIVE) menu_open(SC_END, 0);
+            if (M.mode != MODE_CREATIVE) { menu_open(SC_KEEP, 0); keep_spot(qx, qy, qz); }   /* KEEPER: no end; found a keep */
         }
         else toast("THE BEACON NEEDS OPEN SKY", "PLACE IT OUTSIDE");
     }
@@ -1432,7 +1438,7 @@ static void play_update(const input_t *in)
     if (++M.tod >= LK_DAY_LEN) {
         M.tod = 0; M.day++;
         if (M.day == 2 && P.hp > 0) goal(G_NIGHT);
-        wonders_wake();
+        wonders_wake(); keeps_dawn();
         if (M.day >= 3 && !M.plan_told && !plan_on() && M.mode == MODE_SURVIVAL) {   /* once: where the plan lives */
             M.plan_told = 1;
             toast("A PLAN FOR NEXT TIME?", "PAUSE > PLAN");
@@ -1530,7 +1536,7 @@ static uint32_t hud_sig(void)
 static void remember(void)
 {
     make_vsig(&shown_v);
-    shown_hud = hud_sig(); shown_vault = vault_sig(); shown_toast = toast_sig(); shown_menu = menu_sig(); shown_guide = guide_sig(); shown_scr = scr;
+    shown_hud = hud_sig(); shown_vault = vault_sig() ^ keep_sig(); shown_toast = toast_sig(); shown_menu = menu_sig(); shown_guide = guide_sig(); shown_scr = scr;
     shown_rect = menu_panel();
 }
 
@@ -1627,7 +1633,7 @@ void game_plan(dirty_t *dirty)
     else {
         whole = false;
         if (hud_sig() != shown_hud) dirty->r[dirty->n++] = (rect_t){VX, HUD_TOP, LK_VIEW_W, VY + LK_VIEW_H - HUD_TOP};
-        if (vault_sig() != shown_vault) dirty->r[dirty->n++] = (rect_t){VX, VAULT_Y, LK_VIEW_W, VAULT_H};
+        if ((vault_sig() ^ keep_sig()) != shown_vault) dirty->r[dirty->n++] = (rect_t){VX, VAULT_Y, LK_VIEW_W, VAULT_H};
         if (toast_sig() != shown_toast) dirty->r[dirty->n++] = (rect_t){VX, VY, LK_VIEW_W, TOAST_H + 4};
         if (guide_sig() != shown_guide) dirty->r[dirty->n++] = (rect_t){VX, GUIDE_Y, LK_VIEW_W, GUIDE_H};
         if (!rect_empty(mr) && menu_sig() != shown_menu) dirty->r[dirty->n++] = mr;

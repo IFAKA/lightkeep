@@ -51,24 +51,10 @@ static float exp_neg(float l)              /* e^-l for l in 0..16: (1 - l/64)^64
 }
 
 /* Blocks from the nearest hub: spawn, or a light the player lit. */
-static int hub_dist(const vault_t *v)
-{
-    float x = (float)(v->x0 + 9), z = (float)(v->z0 + 6);
-    int d = hdist(x - M.sx, z - M.sz);
-    int wc = wonder_cell(v->x0), wz = wonder_cell(v->z0);
-    wonder_t w;
-    for (int a = -1; a <= 1; a++)
-        for (int b = -1; b <= 1; b++)
-            if (wonder_in_cell(wc + a, wz + b, &w) && wonder_lit(&w)) {
-                int e = hdist(x - (float)w.x, z - (float)w.z);
-                if (e < d) d = e;
-            }
-    return d > HUB_MAX ? HUB_MAX : d;
-}
 
 int vault_count(const vault_t *v, int k)
 {
-    float l = 0.6f + 1.2f * (float)k + 0.4f * (float)(k * k) + (float)hub_dist(v) / 160.0f;
+    float l = 0.6f + 1.2f * (float)k + 0.4f * (float)(k * k) + (float)hub_dist((float)(v->x0 + 9), (float)(v->z0 + 6)) / 160.0f;
     float u = unit(hash4(v->cx, k, v->cz, 70)), p = exp_neg(l), f = p;   /* the inverse CDF: one draw, more as l grows */
     int n = 0;
     while (u > f && n < 20) { n++; p *= l / (float)n; f += p; }
@@ -241,22 +227,22 @@ void vault_tick(uint32_t f)
     hud_chest = b == CHEST;
 }
 
-bool vault_hud(char l[3][32], int *col)
+bool vault_hud(char l[3][48], int *col)
 {
     if (hud_room < 0 || !cur_on) return false;
-    if (hud_left) ui_fmt(l[0], 32, "ROOM %d OF %d: %d GLOOM%s", hud_room + 1, cur.n, hud_left, hud_left == 1 ? "" : "S");
-    else ui_fmt(l[0], 32, "ROOM %d OF %d: CLEAR", hud_room + 1, cur.n);
-    if (hud_max) ui_fmt(l[1], 32, "TORCHES IN IT CALM %d OF %d", hud_calm, hud_max);
-    else ui_fmt(l[1], 32, "TOO FEW FOR TORCHES TO CALM");
-    if (!hud_chest) ui_fmt(l[2], 32, "CHEST: TAKEN");
+    if (hud_left) ui_fmt(l[0], 48, "ROOM %d OF %d: %d GLOOM%s", hud_room + 1, cur.n, hud_left, hud_left == 1 ? "" : "S");
+    else ui_fmt(l[0], 48, "ROOM %d OF %d: CLEAR", hud_room + 1, cur.n);
+    if (hud_max) ui_fmt(l[1], 48, "TORCHES IN IT CALM %d OF %d", hud_calm, hud_max);
+    else ui_fmt(l[1], 48, "TOO FEW FOR TORCHES TO CALM");
+    if (!hud_chest) ui_fmt(l[2], 48, "CHEST: TAKEN");
     else {
         loot_t lo[3];
         bool rare;
         int n = vault_loot(&cur, hud_room, lo, &rare), len;
-        ui_fmt(l[2], 32, rare ? "RARE CHEST:" : "CHEST:");
+        ui_fmt(l[2], 48, rare ? "RARE CHEST:" : "CHEST:");
         for (int i = 0; i < n; i++) {
             len = (int)strlen(l[2]);
-            ui_fmt(l[2] + len, 32 - len, " %d %s", lo[i].n, lo[i].id == I_IRON ? "IRON" : lo[i].id == I_GEM ? "GEM" : "COAL");
+            ui_fmt(l[2] + len, 48 - len, " %d %s", lo[i].n, lo[i].id == I_IRON ? "IRON" : lo[i].id == I_GEM ? "GEM" : "COAL");
         }
     }
     *col = hud_left > 0;
