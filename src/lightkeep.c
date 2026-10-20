@@ -833,6 +833,7 @@ static void eat(void)
     P.food += items[s->id].food;
     if (P.food > 20) P.food = 20;
     tally_spent(s->id, 1); trail(TK_EAT, s->id);
+    if (vault_room_in(ffloor(P.x), ffloor(P.y), ffloor(P.z)) >= 0) tally_vault(TV_MEAL);
     if (--s->n == 0) s->id = 0;
     sfx(SFX_EAT);
     P.swing_t = 10;                                        /* the hand brings it up */
@@ -1087,6 +1088,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
     pets_saw_place(place);
     if (M.mode != MODE_CREATIVE) { slot_t *s = held_slot(); if (--s->n == 0) s->id = 0; }
     if (place == TORCH) goal(G_TORCH);
+    if (place == TORCH && vault_room_in(qx, qy, qz) >= 0) tally_vault(TV_TORCH);
     if (place == BEACON) {
         wonders_refresh();                                  /* its own pillar */
         if (sky_at(qx, qy + 1, qz) == 0) {

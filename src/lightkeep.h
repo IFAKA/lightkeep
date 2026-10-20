@@ -1187,6 +1187,7 @@ size_t diary_ram(void);
 enum { HC_OTHER, HC_GLOOM, HC_FALL, HC_DROWN, HC_STARVE, NHC };   /* what hurt */
 enum { TE_CRAFT, TE_CRAFT_ALL, TE_CRAFT_NONE, TE_MOVE, TE_SORT, TE_TRASH, TE_UNTRASH, TE_FULL,
        TE_TOAST, TE_SEL, TE_JUMP, TE_TRAVEL, TE_PLAN, TE_SLEEP, NTE };   /* things done, counted */
+enum { TV_TRIP, TV_ROOM, TV_CLEAR, TV_TORCH, TV_MEAL, TV_DIED, NTV };   /* in vaults (milestone 11: the kit the player really brings) */
 typedef struct {
     uint32_t seq;                          /* the diary record's: 0 = empty */
     uint8_t  ver, pad_[3];
@@ -1205,7 +1206,9 @@ typedef struct {
     uint16_t first_craft;                  /* seconds in when the first thing was crafted, 0 none */
     uint16_t first_menu;                   /* seconds in when a screen first opened, 0 none */
     uint16_t first_lit;                    /* seconds in when the first light was lit, 0 none (the diary says 0 lights lit in an hour's play) */
-    uint8_t  spare[1024 - 4 - 4 - 7 * TY_ID - 5 * TY_SCR - 32 - 18 - 2 * NTE - 4 * NHC - 16 - 12];
+    uint8_t  vault[NTV];                   /* TV_*: trips, rooms woken, cleared, torches lit and meals eaten inside, deaths inside */
+    uint8_t  kit_t[8], kit_f[8];           /* at each trip's start, torches and food carried: 0 1 2 3 4 5-6 7-9 10+ */
+    uint8_t  spare[1024 - 4 - 4 - 7 * TY_ID - 5 * TY_SCR - 32 - 18 - 2 * NTE - 4 * NHC - 16 - 12 - NTV - 16];
 } tally_t;
 _Static_assert(sizeof(tally_t) == 1024, "a tally record");
 #define TALLY_N    128                     /* kept (128 KB of flash) */
@@ -1225,7 +1228,9 @@ void tally_lit(void);                      /* a light was lit (wonder_claim) */
 void tally_hurt(int cause, int hp, bool died);
 void tally_kill(int type);
 void tally_tamed(int type);
+void tally_vault(int e);                   /* TV_*; TV_TRIP also counts the kit carried */
 bool tally_get(uint32_t seq, tally_t *t);  /* the record kept beside diary record seq */
+const tally_t *tally_now(void);            /* tests: this visit's record so far */
 size_t tally_ram(void);
 
 /* ---------- the allocator (alloc.c): which driver a visit leads with ---------- */

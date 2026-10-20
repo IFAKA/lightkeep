@@ -132,11 +132,14 @@ int vault_room_in(int x, int y, int z)
 }
 
 static int woke = -1;                      /* the room awake in cur (-1 none) */
+static bool tripped;                       /* this trip into cur is counted (the tally) */
 
 static void wake(int k)
 {
     if (woke == k) return;
     woke = k;
+    if (!tripped) { tripped = true; tally_vault(TV_TRIP); }
+    tally_vault(TV_ROOM);
     int left, calm, cm;
     vault_state(&cur, k, &left, &calm, &cm);
     if (left) sfx_at(SFX_GROWL, (float)cur.rx[k] + 3.5f, (float)cur.y0 + 2, (float)cur.rz[k] + 3.5f);
@@ -147,7 +150,7 @@ void vault_touch(int x, int y, int z)
     vault_t v;
     int k;
     if (M.mode == MODE_CREATIVE || !vault_chest(x, y, z, &v, &k)) return;
-    if (!cur_on || cur.cx != v.cx || cur.cz != v.cz) { cur = v; cur_on = true; woke = -1; }
+    if (!cur_on || cur.cx != v.cx || cur.cz != v.cz) { cur = v; cur_on = true; woke = -1; tripped = false; }
     wake(k);
 }
 
@@ -187,6 +190,9 @@ void vault_killed(int tag)
     if (!cur_on || k < 0 || k >= cur.n) return;
     vrec_t *r = rec(&cur, true);
     if (r->killed[k] < 255) r->killed[k]++;
+    int left, calm, cm;
+    vault_state(&cur, k, &left, &calm, &cm);
+    if (!left) tally_vault(TV_CLEAR);
 }
 
 void vault_tick(uint32_t f)
@@ -198,7 +204,7 @@ void vault_tick(uint32_t f)
     if (!at || !cur_on || cur.cx != v.cx || cur.cz != v.cz) {
         if (cur_on)                                        /* another vault (or none): its Glooms are ordinary now */
             for (int i = 0; i < MAX_MOBS; i++) mobs[i].room = 0;
-        cur_on = at; woke = -1;
+        cur_on = at; woke = -1; tripped = false;
         if (at) cur = v;
     }
     hud_room = -1;

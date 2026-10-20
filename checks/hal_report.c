@@ -184,6 +184,7 @@ static void tally_report(void)
     if (!nt) { printf("\nTALLY: no visits counted yet\n"); return; }
     uint32_t sec[TY_SCR] = {0}, prs[TY_SCR] = {0}, opn[TY_SCR] = {0}, btn[16] = {0}, hb[9] = {0}, ev[NTE] = {0}, hp[NHC] = {0};
     uint32_t it[7][TY_ID] = {{0}}, hu[NHC] = {0}, di[NHC] = {0}, ki[8] = {0}, ta[8] = {0}, walked = 0, wet = 0, deep = 0;
+    uint32_t va[NTV] = {0}, kt[8] = {0}, kf[8] = {0};
     for (int i = 0; i < nt; i++) {
         const tally_t *t = &TV[i];
         const uint8_t *a[7] = {t->mined, t->placed, t->crafted, t->got, t->lost, t->spent, t->broke};
@@ -194,6 +195,8 @@ static void tally_report(void)
         for (int e = 0; e < NTE; e++) ev[e] += t->ev[e];
         for (int h = 0; h < NHC; h++) { hu[h] += t->hurt_by[h]; di[h] += t->died_by[h]; hp[h] += t->hp_by[h]; }
         for (int m = 0; m < 8; m++) { ki[m] += t->kills[m]; ta[m] += t->tamed[m]; }
+        for (int e = 0; e < NTV; e++) va[e] += t->vault[e];
+        for (int b = 0; b < 8; b++) { kt[b] += t->kit_t[b]; kf[b] += t->kit_f[b]; }
         walked += t->walked; wet += t->wet;
         if (t->deepest > deep) deep = t->deepest;
     }
@@ -246,6 +249,20 @@ static void tally_report(void)
     for (int h = 0; h < NHC; h++) if (hu[h] || di[h]) printf("  %-16s %5u %6u %7u\n", hc_name[h], hu[h], hp[h], di[h]);
     printf("\nCREATURES          defeated  tamed\n");
     for (int m = 1; m < 8; m++) if (ki[m] || ta[m]) printf("  %-16s %8u %6u\n", kind_name[m], ki[m], ta[m]);
+
+    printf("\nVAULTS             %u trips, %u rooms woken, %u cleared; inside: %u torches lit, %u meals, %u deaths\n",
+           va[TV_TRIP], va[TV_ROOM], va[TV_CLEAR], va[TV_TORCH], va[TV_MEAL], va[TV_DIED]);
+    if (va[TV_TRIP]) {                                     /* milestone 11: a kit of 6 at the door, or none? the player's habit decides */
+        static const char *const bin[8] = {"0", "1", "2", "3", "4", "5-6", "7-9", "10+"};
+        printf("  kit at the start  ");
+        for (int b = 0; b < 8; b++) printf("%5s", bin[b]);
+        printf("\n  torches carried  ");
+        for (int b = 0; b < 8; b++) printf("%4d%%", pct(kt[b], va[TV_TRIP]));
+        printf("\n  food carried     ");
+        for (int b = 0; b < 8; b++) printf("%4d%%", pct(kf[b], va[TV_TRIP]));
+        printf("\n  used a trip      %.1f torches, %.1f meals (a kit of 6 would bind above 6)\n",
+               (double)va[TV_TORCH] / va[TV_TRIP], (double)va[TV_MEAL] / va[TV_TRIP]);
+    }
 
     printf("\nTHE WALK           %u blocks (%.1f a minute in play), deepest %u under, %u s under water\n",
            walked, play ? walked * 60.0 / play : 0.0, deep, wet);
