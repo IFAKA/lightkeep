@@ -7,7 +7,7 @@
  * guides there, the star chart picks another. Every frame is also checked like
  * the selftest (dirty-rect LCD == full render).
  *
- * usage: ./wonders [shot dir]   (exit status 1 on a failure; with a dir, PPM screenshots)
+ * usage: build/wonders [shot dir]   (exit status 1 on a failure; with a dir, PPM screenshots)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -72,6 +72,10 @@ static void step(uint16_t held)
         mismatches++; memcpy(lcd, ref, sizeof lcd);
     }
 }
+
+/* A frame of simulation only, for the long timing loops below (ripen, passives): no reference render. The next
+ * step() still compares the whole screen with a full render, so a wrong dirty rect is still caught there. */
+static void sim(void) { input_t in = {0}; runner_step(in); }
 
 static void idle(int n) { while (n--) step(0); }
 
@@ -151,7 +155,7 @@ static double ripen(const int (*c)[3], int n, int cap, int rounds)
         int at[128] = {0}, left = n;
         for (int i = 0; i < n; i++) set_block(c[i][0], c[i][1], c[i][2], CROP0);
         for (int f = 1; f <= cap && left; f++) {
-            step(0);
+            sim();
             if (f % 10) continue;
             for (int i = 0; i < n; i++) if (!at[i] && get(c[i][0], c[i][1], c[i][2]) == CROP2) { at[i] = f; left--; }
         }
@@ -167,7 +171,7 @@ static double passives(int n)
     double sum = 0;
     for (int f = 0; f < n; f++) {
         M.tod = LK_DAY_LEN / 4;
-        step(0);
+        sim();
         for (int i = 0; i < MAX_MOBS; i++) sum += mobs[i].type && !mobs[i].pet && mobs[i].type != MOB_GLOOM;
     }
     return sum / n;
