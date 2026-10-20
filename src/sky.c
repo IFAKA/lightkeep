@@ -39,7 +39,7 @@
 #endif
 #define FALL_T       40                    /* frames a falling star takes */
 #ifndef FALL_ODDS
-#define FALL_ODDS    10000                 /* a chance each frame out under the night sky (./balance models it) */
+#define FALL_ODDS    10000                 /* a chance each frame out under the night sky (build/balance models it) */
 #endif
 #define FIND_R       6                     /* this near the crater: found */
 #define GIFT_T       240                   /* frames a present's lantern takes to come down */

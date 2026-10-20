@@ -1,5 +1,5 @@
 /*
- * hal_report_trail.c - ./report --trail: the trail (games/lightkeep/trail.c) read in
+ * hal_report_trail.c - build/report --trail: the trail (games/lightkeep/trail.c) read in
  * order. The last visits as timelines (runs of the same event folded: MINE DIRT x12),
  * what follows what (and the seconds between), each time the inventory opened (what
  * was done in it, how long), what a craft led to, how visits end, and the systems

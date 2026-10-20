@@ -9,7 +9,7 @@
  * along the picture's plane (the map view has no perspective, so they join
  * exactly), and written as one PNG (zlib).
  *
- * usage: ./isomap [-s slot] [-n blocks] [-r turns] [-e degrees] [-p pixels]
+ * usage: build/isomap [-s slot] [-n blocks] [-r turns] [-e degrees] [-p pixels]
  *                 [-t day|night|saved] [-photo k] [-d savedir] [out.png]
  */
 #define _POSIX_C_SOURCE 200809L
@@ -139,7 +139,7 @@ static bool write_png(const char *path, const uint8_t *rgb, int w, int h)
 static void usage(void)
 {
     fprintf(stderr,
-            "usage: ./isomap [options] [out.png]      (default out: map.png)\n"
+            "usage: build/isomap [options] [out.png]      (default out: map.png)\n"
             "  -s N        world slot 1..%d (default: the last one played)\n"
             "  -n N        blocks across, 8..%d (default 64; a photo: its own size)\n"
             "  -r N        quarter turns, 0..3 (default 0: from the corner behind the player)\n"

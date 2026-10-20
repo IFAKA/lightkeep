@@ -9,7 +9,7 @@
  * the selftest (dirty-rect LCD == full render). Then the title's PHOTOS (a
  * world's album over the title, deleting there) and the creative pause menu.
  *
- * usage: ./title [shot dir]   (exit status 1 on a failure; with a dir, PPM screenshots)
+ * usage: build/title [shot dir]   (exit status 1 on a failure; with a dir, PPM screenshots)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>

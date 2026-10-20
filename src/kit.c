@@ -10,7 +10,7 @@
 #define C_TITLE  RGB565(255, 220, 110)
 #define C_GOOD   RGB565(140, 230, 120)            /* good, bad, info and title are apart in value, not only in hue: */
 #define C_BAD    RGB565(245, 100, 90)             /* under simulated deuteranopia (Machado 2009) their luminances are */
-#define C_INFO   RGB565(120, 175, 255)            /* ~199, ~140, ~164 and ~223 of 255 (./craft checks 20 apart) */
+#define C_INFO   RGB565(120, 175, 255)            /* ~199, ~140, ~164 and ~223 of 255 (build/craft checks 20 apart) */
 #define C_DIM    RGB565(110, 110, 125)
 #define C_GHOST  RGB565(125, 130, 160)
 #define C_SHOUT  RGB565(255, 235, 140)

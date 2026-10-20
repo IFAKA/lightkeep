@@ -1,6 +1,6 @@
 /*
  * trail.c - what a visit did, in order: the tally (tally.c) counts, this keeps the
- * sequence, so ./report can say what follows what (the inventory opened, then what;
+ * sequence, so build/report can say what follows what (the inventory opened, then what;
  * a craft, then where) and how long between, which counts cannot.
  *
  * Each event is 4 bytes: the second of the visit, the kind (TK_*), an argument (an

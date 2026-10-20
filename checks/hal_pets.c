@@ -5,7 +5,7 @@
  * its favourite block, learned from what you build near it. Every frame is also checked like the
  * selftest (dirty-rect LCD == full render).
  *
- * usage: ./pets   (exit status 1 on a failure)
+ * usage: build/pets   (exit status 1 on a failure)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>

@@ -15,7 +15,7 @@
  *     them: the light where it should be, with room to stand at it, the gems of
  *     a geode, a ruin under water, an island in the air, a geode under ground.
  *
- * usage: ./balance [seeds=400] [-v]; ./balance --keeps [seeds] [-v] (hal_keeps.c); ./balance --vaults [trips] (hal_vaults.c)
+ * usage: build/balance [seeds=400] [-v]; build/balance --keeps [seeds] [-v] (hal_keeps.c); build/balance --vaults [trips] (hal_vaults.c)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>

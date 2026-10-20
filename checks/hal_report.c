@@ -3,13 +3,13 @@
  * comes back, how long a visit is, how it ends and why, where the time goes, and
  * how all of it moves week by week (a driver that decays shows here first).
  *
- * usage: ./report [file]         the diary's blob (default saves/blob16.bin, the Mac's)
- *        ./report --hex [file]   the Pico's: what "blob 16" printed over USB, saved to a file
- *        ./report --csv [...]    one line per visit instead
- *        ./report --tally [file] what the visits did, counted (games/lightkeep/tally.c; default
+ * usage: build/report [file]         the diary's blob (default saves/blob16.bin, the Mac's)
+ *        build/report --hex [file]   the Pico's: what "blob 16" printed over USB, saved to a file
+ *        build/report --csv [...]    one line per visit instead
+ *        build/report --tally [file] what the visits did, counted (games/lightkeep/tally.c; default
  *                                saves/blob17.bin, also shown after the diary when it is there)
  *
- *        ./report --trail [file] what the visits did in order (games/lightkeep/trail.c, hal_report_trail.c;
+ *        build/report --trail [file] what the visits did in order (games/lightkeep/trail.c, hal_report_trail.c;
  *                                default saves/blob8.bin; --hex before it for the Pico's "blob 8")
  *
  * Linked with items.c for the items' names; what it reaches for in the game is stubbed below.
@@ -289,7 +289,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--trail")) return trail_report(i + 1 < argc ? argv[i + 1] : "saves/blob8.bin", hex);
         else if (!strcmp(argv[i], "--tally")) { only_tally = true; if (!named) path = "saves/blob17.bin"; }
         else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
-            printf("usage: ./report [--hex] [--csv] [--tally] [file]   (default %s, --tally saves/blob17.bin; --hex: the Pico's \"blob 16\" / \"blob 17\" over USB)\n", path);
+            printf("usage: build/report [--hex] [--csv] [--tally] [file]   (default %s, --tally saves/blob17.bin; --hex: the Pico's \"blob 16\" / \"blob 17\" over USB)\n", path);
             return 0;
         } else { path = argv[i]; named = true; }
     }

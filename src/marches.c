@@ -1,7 +1,7 @@
 /*
- * marches.c - the forever layers (milestone 12, LIGHTKEEP.md): works, marches, roads, charters, records.
+ * marches.c - the forever layers (milestone 12, HISTORY.md): works, marches, roads, charters, records.
  * Capability compounds, stats don't: each layer does a solved chore of the one below for good and opens
- * a new kind of problem. ./balance --works (hal_works.c) fitted every number here before this code.
+ * a new kind of problem. build/balance --works (hal_works.c) fitted every number here before this code.
  *
  * Works.    Any keep can gather (as before) or make TORCHES (wood + ore) or LANTERNS (wood + 2 stone +
  *           2 ore) at its land's rate. Products are the network's (no item). Works never draw the home

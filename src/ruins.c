@@ -56,7 +56,7 @@ bool ruin_in_cell(int cx, int cz, ruin_t *r)
     int n = 1 + (int)((h >> 26) % 4) + hub_dist((float)mx, (float)mz) / 160;
     r->glooms = (uint8_t)(n > 6 ? 6 : n);
     r->price = (uint8_t)(1 + hash4(cx, 1, cz, 67) % 3);    /* the gate: 1..3 iron (the chest holds 3..10) */
-    /* these numbers are ./balance --ruins's: each way and each answer at the trap a real call */
+    /* these numbers are build/balance --ruins's: each way and each answer at the trap a real call */
     return true;
 }
 

@@ -11,7 +11,7 @@
 #include "gfx.h"
 #include "services.h"
 
-#define GAME_TITLE "LIGHTKEEP"             /* the product name (LIGHTKEEP.md, The name) */
+#define GAME_TITLE "LIGHTKEEP"             /* the product name (HISTORY.md, The name) */
 
 /* Drawing on two cores (GAME_CORES, see game.h): what game_draw writes is kept once per core. */
 #ifdef GAME_CORES
@@ -1181,7 +1181,7 @@ void sky_fall_now(uint32_t frame);         /* a star falls now (tests) */
 bool sky_star_where(int *x, int *y, int *z);   /* a fallen star waiting to be found */
 void sky_star_text(char *b, int n);        /* "60 BLOCKS AHEAD, LEFT" (40) */
 #ifndef GIFT_ODDS
-#define GIFT_ODDS 54000                    /* a present's chance each frame out under the sky by day: one in about 30 minutes (./balance) */
+#define GIFT_ODDS 54000                    /* a present's chance each frame out under the sky by day: one in about 30 minutes (build/balance) */
 #endif
 void sky_gift_now(uint32_t frame);         /* a present comes down now (tests) */
 bool sky_gift_where(int *x, int *y, int *z);   /* a present waiting to be found (its chest, once put down) */
@@ -1226,7 +1226,7 @@ size_t travel_ram(void);
 
 /* ---------- the trail (trail.c): what a visit did, in order ----------
  * Every event of play as 4 bytes (second, kind, arg) in one ring on flash, a VISIT
- * mark (the diary's seq) first: what follows what, how long between. ./report --trail. */
+ * mark (the diary's seq) first: what follows what, how long between. build/report --trail. */
 enum { TK_NONE, TK_VISIT, TK_END, TK_MINE, TK_PLACE, TK_CRAFT, TK_CRAFT_NONE, TK_LOST, TK_EAT, TK_BROKE,
        TK_SCREEN, TK_BACK, TK_SEL, TK_IDLE, TK_HURT, TK_DIED, TK_KILL, TK_TAME, TK_GOAL, TK_FIND, TK_ASK,
        TK_LIT, TK_ARRIVE, TK_LAND, TK_TRAVEL, TK_PLAN, TK_PLAN_DONE, TK_SLEEP, TK_ARROW, TK_SETTING,
@@ -1252,7 +1252,7 @@ size_t trail_ram(void);
  * One record per visit to a world: when, how long, the seconds spent on each
  * kind of play, what got done, how it ended and (asked on the goodbye card) why.
  * The newest DIARY_N stay on flash, in the blob slot 0's edits would use (the
- * profile has none). Read with ./report; what the game learns from it is for later. */
+ * profile has none). Read with build/report; what the game learns from it is for later. */
 enum { DA_MOVE, DA_DIG, DA_BUILD, DA_FIGHT, DA_PHOTO, DA_MENU, DA_STILL, DA_IDLE, NDA };   /* a second of play */
 enum { DE_OPEN, DE_QUIT, DE_REST, DE_TITLE, DE_CLOSED };   /* how it ended (OPEN on flash: the power went) */
 enum { DW_NONE, DW_LATE, DW_DONE, DW_BORED, DW_HARD, NDW };   /* why, by the player: none, late, did what I wanted, nothing new, too hard */
@@ -1300,7 +1300,7 @@ size_t diary_ram(void);
  * Beside each diary record, one of these with the same seq: per item what was mined,
  * placed, crafted, got, lost to a full bag, used up and broken; per screen how often it
  * opened, its seconds and its presses; the buttons pressed in play, the hotbar, hurts and
- * deaths by cause, Gloom and pets by kind, the walk. Read with ./report --tally. */
+ * deaths by cause, Gloom and pets by kind, the walk. Read with build/report --tally. */
 #define TY_ID  96                          /* item ids kept (NITEM fits) */
 #define TY_SCR 32                          /* screens kept (SC_* fit) */
 enum { HC_OTHER, HC_GLOOM, HC_FALL, HC_DROWN, HC_STARVE, NHC };   /* what hurt */

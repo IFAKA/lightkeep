@@ -19,7 +19,7 @@
  *   mobs.c    Glooms, Boars, Bunnies, pets
  *   wonders.c the seven kinds of wonder, their old lights, the pillars in the sky, the gifts
  *   requests.c the pets' photo ideas (checked from a photo's recipe) and what they find while you are away
- *   diary.c   the play diary: a record of each visit on flash, for ./report
+ *   diary.c   the play diary: a record of each visit on flash, for build/report
  *   plan.c    the player's own plan ("next I want to..."), kept with its spot, said back at the goodbye and the welcome
  *   sky.c     the night sky of the real date: the moon's phase, stars, a star that falls and can be found
  *   travel.c  travel by light: between the lights the player lit and their beacons

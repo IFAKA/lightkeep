@@ -5,7 +5,7 @@
  * eaten), broken (tools). Per screen: opened, seconds, presses. The buttons in play,
  * the hotbar slot held each second, hurts and deaths by cause, Gloom defeated and pets
  * tamed by kind, the blocks walked, the deepest dig, the time under water, and when
- * the first screen opened and the first thing was crafted. ./report --tally reads it.
+ * the first screen opened and the first thing was crafted. build/report --tally reads it.
  *
  * One record of 1 KB per visit, TALLY_N kept, the oldest overwritten; it carries the
  * diary record's seq and is written right after it (5 s in, each minute, at the end),

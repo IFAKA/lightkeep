@@ -3,7 +3,7 @@
  * made one by one behind the grid, the cursor, paging, open and back. Every frame
  * is also checked like the selftest (dirty-rect LCD == full render).
  *
- * usage: ./grid [outdir=shots-grid]   (exit status 1 on a failure)
+ * usage: build/grid [outdir=shots-grid]   (exit status 1 on a failure)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>

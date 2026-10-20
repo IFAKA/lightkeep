@@ -7,9 +7,9 @@
  * Each list is in rank order: the names people give most come first, so
  * they complete first. All of it is constant (flash on the board, no RAM).
  * The lists are picked by hand: a completion can only be a whole word from
- * here, so nothing rude can ever be offered. ./names checks the lists.
+ * here, so nothing rude can ever be offered. build/names checks the lists.
  *
- * Prior art (see LIGHTKEEP.md): Pokemon's preset names, AAC word completion,
+ * Prior art (see HISTORY.md): Pokemon's preset names, AAC word completion,
  * and letter prediction in scanning keyboards (Sibyletter, Huffman scanning):
  * an empty slot starts at the likeliest letter instead of A, but the letters
  * stay in A-Z order (moving letters around costs more than it saves).
@@ -134,7 +134,7 @@ int words_rank(int kind, const char *pre, int n, const char *w)
 }
 
 /* The likeliest letter after each letter (index 0: the first letter), counted over
-   every list above: an empty slot starts there. ./names recounts it from the lists. */
+   every list above: an empty slot starts there. build/names recounts it from the lists. */
 static const char next_letter[28] = "SRAAIRFEANUEEADNEUATENAIYLE";
 
 char words_next(char prev)

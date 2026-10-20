@@ -26,7 +26,7 @@
 #include "lightkeep.h"
 
 #define UNIT    256                        /* one observation */
-static int   GAMMA = 243;                  /* of 256: the discount a visit (./alloc tunes and reports; the game uses this) */
+static int   GAMMA = 243;                  /* of 256: the discount a visit (build/alloc tunes and reports; the game uses this) */
 static float EXPLORE = 0.15f;              /* c in mean + c sqrt(ln N / n): the backtest's grid (c 0.5 explored too much: a dominant arm led 45%) */
 void alloc_tune(float c, int gamma256) { EXPLORE = c; GAMMA = gamma256; }   /* (the backtest's grid) */
 #define N_MIN   0.05f                      /* a faded count never divides by less */

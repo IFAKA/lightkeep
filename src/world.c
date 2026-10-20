@@ -104,7 +104,7 @@ int height_at(int x, int z)
 
 bool desert_at(int x, int z) { return vnoise2(x, z, 8, 15) > 175; }
 
-#ifndef CAVE_TSH                           /* the caves' shape: measured with ./caves */
+#ifndef CAVE_TSH                           /* the caves' shape: measured with build/caves */
 #define CAVE_TSH   4                       /* tunnels: lattice 16 across */
 #define CAVE_TVS   4                       /* and 16 up: round, walkable */
 #define CAVE_TT    20                      /* how near the middle both fields are: the tunnels' girth, deep down */

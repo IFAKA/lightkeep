@@ -6,7 +6,7 @@
  * selftest (dirty-rect LCD == full render), which covers screens random
  * input rarely reaches (pets, album, wardrobe, letter entry, parents, camera, photos).
  *
- * usage: ./shots [outdir=shots]
+ * usage: build/shots [outdir=shots]
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>

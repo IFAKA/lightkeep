@@ -10,7 +10,7 @@
  * last of the dusk is on the horizon; a second torch lights the way down. The end of a day in the game: Until
  * Tomorrow. The sky, the moon, the stars, the fog and the light are the game's, at the hour it is set to.
  *
- * usage: ./cover out.ppm   (the view's middle 240 x 240, each pixel 17 x 17: 4080 x 4080)
+ * usage: build/cover out.ppm   (the view's middle 240 x 240, each pixel 17 x 17: 4080 x 4080)
  */
 #include <stdio.h>
 #include <string.h>

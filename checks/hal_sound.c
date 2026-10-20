@@ -13,7 +13,7 @@
  *   the world:   quieter with distance and silent from 16 blocks; the cave's echo rings, then true silence;
  *                ten big sounds at once meet the limiter, never the rails; steps never the same twice running
  *
- * usage: ./sound [dir]   (with a dir: also writes every sound and a few pieces as WAV files)
+ * usage: build/sound [dir]   (with a dir: also writes every sound and a few pieces as WAV files)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>

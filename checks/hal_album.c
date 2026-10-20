@@ -14,7 +14,7 @@
  *              target; true peak under -1 dBTP (4x oversampled); no DC; the end under -60 dBFS; the melody
  *              the loudest part; tracks of 2-5 minutes, an album of 35-45; the same bytes when rendered twice
  *
- * usage: ./album [dir]   (default soundtrack/: NN Title.wav and tracklist.md)
+ * usage: build/album [dir]   (default soundtrack/: NN Title.wav and tracklist.md)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -667,7 +667,7 @@ int main(int argc, char **argv)
     CHECK(again.hash == first_hash, "track 1 rendered twice is not the same bytes");
     printf("album: %d:%02d over %d tracks\n", (int)total / 60, (int)total % 60, NTR);
     CHECK(total >= 35 * 60 && total <= 45 * 60, "the album is %.1f minutes", total / 60);
-    if (md) { fprintf(md, "\nTotal %d:%02d. Rendered by `./album` from the game's composer: every melody is the game's; the harmony, the bell and the form are the arranger's.\n", (int)total / 60, (int)total % 60); fclose(md); }
+    if (md) { fprintf(md, "\nTotal %d:%02d. Rendered by `build/album` from the game's composer: every melody is the game's; the harmony, the bell and the form are the arranger's.\n", (int)total / 60, (int)total % 60); fclose(md); }
     printf(fails ? "album: %d FAILED\n" : "album: all bands pass\n", fails);
     return fails ? 1 : 0;
 }

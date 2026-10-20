@@ -1,4 +1,4 @@
-/* lands.c: a lit light wakes its land (milestone 9, LIGHTKEEP.md).
+/* lands.c: a lit light wakes its land (milestone 9, HISTORY.md).
  *
  * The grass within LR blocks of a lit wonder's light, in the wonder's own cell,
  * is its land. Over the days after lighting, blooms come up on it, more each

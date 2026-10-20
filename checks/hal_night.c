@@ -8,7 +8,7 @@
  * those commits). Every frame is also checked like the selftest (dirty-rect
  * LCD == full render).
  *
- * usage: ./night [shot dir]   (exit status 1 on a failure; with a dir, PPM screenshots)
+ * usage: build/night [shot dir]   (exit status 1 on a failure; with a dir, PPM screenshots)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>

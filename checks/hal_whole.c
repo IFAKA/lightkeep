@@ -1,5 +1,5 @@
 /*
- * hal_whole.c - test host for milestone 8, one game (LIGHTKEEP.md "Milestone 8",
+ * hal_whole.c - test host for milestone 8, one game (HISTORY.md "Milestone 8",
  * "The bands"): the game measured as one whole. Each section prints its numbers
  * and judges them against its band:
  *   mood      one light for every reader of "night"; tension and the cave in the picture
@@ -10,7 +10,7 @@
  *   motion    every screen change moves or fades; none is a cut
  * Every frame is also checked like the selftest (dirty-rect LCD == full render).
  *
- * usage: ./whole [shot dir]   (exit status 1 on a failure; with a dir, PPM screenshots)
+ * usage: build/whole [shot dir]   (exit status 1 on a failure; with a dir, PPM screenshots)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>

@@ -1,5 +1,5 @@
 /*
- * audio.c - the soundtrack, designed as one thing (milestone 7 in LIGHTKEEP.md):
+ * audio.c - the soundtrack, designed as one thing (milestone 7 in HISTORY.md):
  *   one key:        the music's key of the moment; every pitched sound is written in its scale steps and chord
  *                   tones, so a pickup, a goal or a bell is part of the music, never against it (Mario Galaxy's rule);
  *   one instrument: ten voices of zero-mean pulses (PolyBLEP edges: no aliasing whine), triangles, band noise
@@ -208,7 +208,7 @@ static void cricket(float f, float pulse_hz, float chirp_hz, float chirp_ph, int
 static float nt(int idx, int oct) { return midi_hz((float)(key_tonic + 12 * oct + deg_semi(idx + cur.deg))); }
 
 /* ---------- the sounds, by category ----------
- * Loudness targets by category (momentary, K-weighted; ./sound checks them): rewards -16, acts -20,
+ * Loudness targets by category (momentary, K-weighted; build/sound checks them): rewards -16, acts -20,
  * creatures -22, menus -26, dig blows -30, steps -34, the ambience -35; the music's pieces -24. A per-sound trim (dB x 2) lands each
  * recipe on its category; priorities decide who keeps a voice when all ten are busy. */
 enum { C_ALARM, C_REWARD, C_UI, C_ACT, C_CREATURE, C_STEP, C_AMB, C_CUE, NCAT };   /* cue: the music's (dusk, dawn) */

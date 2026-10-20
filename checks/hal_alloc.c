@@ -6,7 +6,7 @@
  * bands, then visits through the real path. Every frame is also checked like
  * the selftest (dirty-rect LCD == full render).
  *
- * usage: ./alloc   (exit status 1 on a failure)
+ * usage: build/alloc   (exit status 1 on a failure)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>

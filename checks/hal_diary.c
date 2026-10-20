@@ -6,7 +6,7 @@
  * once it is full, a blob that does not add up. Every frame is also checked like
  * the selftest (dirty-rect LCD == full render).
  *
- * usage: ./diary [out.bin]   (exit status 1 on a failure; out.bin: the diary's blob, for ./report)
+ * usage: build/diary [out.bin]   (exit status 1 on a failure; out.bin: the diary's blob, for build/report)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -175,7 +175,7 @@ int main(int argc, char **argv)
     secs(6);
     quit_to_title();
     CHECK(on_flash(5, &r) && r.end == DE_TITLE && r.mode == MODE_DAILY && r.slot == 0, "the race (end %d mode %d slot %d)", r.end, r.mode, r.slot);
-    if (argc > 1) {                                                       /* for ./report */
+    if (argc > 1) {                                                       /* for build/report */
         FILE *f = fopen(argv[1], "wb");
         if (f) { fwrite(svc_blob_mem[DIARY_BLOB], 1, svc_blob_len[DIARY_BLOB], f); fclose(f); }
         if (argc > 2 && (f = fopen(argv[2], "wb"))) { fwrite(svc_blob_mem[TALLY_BLOB], 1, svc_blob_len[TALLY_BLOB], f); fclose(f); }   /* and the tally's */

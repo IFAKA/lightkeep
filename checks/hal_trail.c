@@ -5,7 +5,7 @@
  * end), the seconds only going up, the next visit after a restart, the ring across
  * its end, a header that does not add up. Every frame is checked like the selftest.
  *
- * usage: ./trail [out.bin]   (exit status 1 on a failure; out.bin: the trail's blob, for ./report --trail)
+ * usage: build/trail [out.bin]   (exit status 1 on a failure; out.bin: the trail's blob, for build/report --trail)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>

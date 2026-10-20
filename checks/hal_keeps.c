@@ -1,5 +1,5 @@
 /*
- * hal_keeps.c - the paper test of milestone 10's keeps (LIGHTKEEP.md), before any game code:
+ * hal_keeps.c - the paper test of milestone 10's keeps (HISTORY.md), before any game code:
  * real sites from the world generation, a model economy, and two players.
  *
  * A site is a point with the land within KR blocks around it, sampled on a lattice every LAT
@@ -14,7 +14,7 @@
  * DEATH_RATE per night hour, each death costing DEATH_H. Founding needs the cost, the walk to the
  * site from the nearest keep (keeps are travel hubs), and BUILD_H. Costs rise with the tier.
  *
- * The kinds (LIGHTKEEP.md, milestone 10): WATCH (the keeps within 96 blocks are safe at night;
+ * The kinds (HISTORY.md, milestone 10): WATCH (the keeps within 96 blocks are safe at night;
  * costs stone, ore), GRANARY (crops 2x in its land, planted and cut by the keep; wood, crops), MINE (ore and stone 2x in its land; wood, ore),
  * ROAD (every later keep within 64 blocks costs 25% less; stone, crops).
  *
@@ -39,7 +39,7 @@
  *   intuitive: greedy, nearest, first-listed: the nearest site, the kind that is founded soonest
  * Play has noise (each stretch 0.8-1.25x, deaths drawn): the plan is made on expected values.
  *
- * usage: ./balance --keeps [seeds=100] [-v] [--fit]: --fit prices the kinds and scales the costs first
+ * usage: build/balance --keeps [seeds=100] [-v] [--fit]: --fit prices the kinds and scales the costs first
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -69,7 +69,7 @@ static double COST[NKD][NR] = {                                /* tier 0, in hou
     /* MINE    */ {0.5, 0, 0.5, 0},
     /* ROAD    */ {0, 0.5, 0, 0.5},
 };
-static double PRICE[NKD] = {1.11, 1.12, 1.07, 0.75};          /* each kind's cost, all of it (./balance --keeps --fit) */
+static double PRICE[NKD] = {1.11, 1.12, 1.07, 0.75};          /* each kind's cost, all of it (build/balance --keeps --fit) */
 static double SCALE     = 1.575;     /* every cost (--fit: the planner's 80th percentile and the intuitive's median about 15 h) */
 static double BONUS     = 2;        /* what a GRANARY or MINE makes of its land's crops, ore and stone */
 static double WATCH_R   = 96;       /* a WATCH's light: the keeps within it are safe at night */

@@ -8,7 +8,7 @@
  * (dirty-rect LCD == full render). Prints what a name costs in presses on a
  * pad, before (rolling from A every slot) and now.
  *
- * usage: ./names [shot dir]   (exit status 1 on a failure; with a dir, PPM screenshots)
+ * usage: build/names [shot dir]   (exit status 1 on a failure; with a dir, PPM screenshots)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>

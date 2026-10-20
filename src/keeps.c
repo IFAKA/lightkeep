@@ -12,10 +12,10 @@
  * away). Founding pays from the bag first, then from the keeps' stores; pressing A on a keep's beacon
  * takes its store into the bag. Nothing decays: keeps never dim, lands never shrink, no upkeep.
  *
- * Effects (LIGHTKEEP.md): WATCH, no Glooms within WATCH_R; GRANARY, its land's crops 2x; MINE, its
+ * Effects (HISTORY.md): WATCH, no Glooms within WATCH_R; GRANARY, its land's crops 2x; MINE, its
  * land's ore and stone 2x; ROAD, every later keep within ROAD_R costs a quarter less. Keeps are travel
  * hubs (their beacons are), and the night's danger and a vault's count rise with the distance from the
- * nearest hub (spawn, a lit light or a keep). Prices and the tier are ./balance --keeps' fit.
+ * nearest hub (spawn, a lit light or a keep). Prices and the tier are build/balance --keeps' fit.
  *
  * Milestone 12 (marches.c): any keep can be set to its works (TORCHES or LANTERNS) from the KEEPS tab
  * instead of gathering. Past the home ring a BEACON claims or founds in a march: those keeps (slots

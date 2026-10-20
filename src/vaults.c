@@ -8,7 +8,7 @@
  * or touches its chest; its Glooms come all at once, or as fast as there is room for them. Nothing
  * respawns: each kill is kept in the save, so a bag dropped in a room is guarded by the ones left.
  *
- * The numbers are ./balance --vaults' fitted curve: a room's count is Poisson(0.6 + 1.2 d + 0.4 d^2
+ * The numbers are build/balance --vaults' fitted curve: a room's count is Poisson(0.6 + 1.2 d + 0.4 d^2
  * + distance / 160), its chest 0.8 (d + 1) x (3..9) minutes, the last room's 2.5x. Distance is from the
  * nearest hub (spawn or a light the player lit), so lighting lights near a vault lowers its count.
  */

@@ -1,5 +1,5 @@
 /*
- * hal_works.c - the paper test of milestone 12's layers (LIGHTKEEP.md), before any game code: does
+ * hal_works.c - the paper test of milestone 12's layers (HISTORY.md), before any game code: does
  * the game stay a stream of real decisions for a player who rushes, for hundreds of hours, without
  * costs that inflate and without abundance that makes every answer affordable?
  *
@@ -23,7 +23,7 @@
  * With nothing affordable the player takes a vault or ruin trip (a quarter hour, ore by hand):
  * there is no waiting, by construction; the bands check what the decisions are like.
  *
- * usage: ./balance --works [seeds=60] [-v]
+ * usage: build/balance --works [seeds=60] [-v]
  */
 #include <stdio.h>
 #include <stdlib.h>

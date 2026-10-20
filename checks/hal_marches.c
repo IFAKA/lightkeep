@@ -1,5 +1,5 @@
 /*
- * hal_marches.c - the forever layers through the real path (marches.c, LIGHTKEEP.md milestone 12): a keep
+ * hal_marches.c - the forever layers through the real path (marches.c, HISTORY.md milestone 12): a keep
  * set to its works from the KEEPS tab makes TORCHES or LANTERNS at dawn at its rate, paying the network,
  * and never below what an open charter asks; walking into ring 1 deals its march (two rules), ring 2 is
  * locked until a claim; a BEACON there opens the claim, refused without lanterns, paid with them; its
@@ -9,7 +9,7 @@
  * mastered march settles the oldest (its store to the network, its place not dealt again); all of it
  * survives a save that fits the 3,840-byte slot. Every frame is checked (dirty-rect LCD == full render).
  *
- * usage: ./marches   (exit status 1 on a failure)
+ * usage: build/marches   (exit status 1 on a failure)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>

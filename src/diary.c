@@ -1,6 +1,6 @@
 /*
  * diary.c - the play diary: what each visit to a world was, kept on flash for
- * ./report, so the design is judged on how the game is played, not on models.
+ * build/report, so the design is judged on how the game is played, not on models.
  *
  * A visit is from opening a world to leaving it. Each second in it counts as one
  * kind of play, the first that fits: IDLE (nothing touched for 20 s), PHOTO (the

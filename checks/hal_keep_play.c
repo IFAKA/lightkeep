@@ -8,7 +8,7 @@
  * shows nothing. It also prints the median site (the calibration of keeps.c's RATE against DAY_MED).
  * Every frame is checked like the selftest (dirty-rect LCD == full render).
  *
- * usage: ./keeps   (exit status 1 on a failure)
+ * usage: build/keeps   (exit status 1 on a failure)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>

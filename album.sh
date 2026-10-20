@@ -1,12 +1,12 @@
 #!/bin/sh
-# album.sh - the soundtrack album, start to end (ALBUM.md): renders the 12 tracks with their bands (./album),
-# the cover drawn from the game's own art (./cover), and tagged FLACs with the cover in them.
+# album.sh - the soundtrack album, start to end (ALBUM.md): renders the 12 tracks with their bands (build/album),
+# the cover drawn from the game's own art (build/cover), and tagged FLACs with the cover in them.
 # usage: ./album.sh [dir]   (default soundtrack/; needs ffmpeg and flac)
 set -e
 dir=${1:-soundtrack}
 make -s album cover
-./album "$dir"
-./cover "$dir/cover.ppm" > /dev/null
+build/album "$dir"
+build/cover "$dir/cover.ppm" > /dev/null
 ffmpeg -loglevel error -y -i "$dir/cover.ppm" "$dir/cover.png"
 rm -f "$dir/cover.ppm"
 n=0

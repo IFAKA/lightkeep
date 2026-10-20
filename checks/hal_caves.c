@@ -13,7 +13,7 @@
  *               first night is spent): how many of each, how many show on a cave wall, the nearest iron/gem
  *   holes       the share of land columns whose top was cut away (a way in, or a pit to fall in)
  *
- * usage: ./caves [seeds] [out.ppm]   (default 8; with a path, seed 1's slices as a picture; prints each seed and the means; checks the means against the bands)
+ * usage: build/caves [seeds] [out.ppm]   (default 8; with a path, seed 1's slices as a picture; prints each seed and the means; checks the means against the bands)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>

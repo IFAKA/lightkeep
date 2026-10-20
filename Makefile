@@ -18,42 +18,151 @@ LKW     := -DWINDOW_TITLE='"LIGHTKEEP"'
 # test builds: every save is read back and compared with the edit table
 LKT     := -DSAVE_VERIFY
 
+# Every binary goes to build/ (git-ignored); run them from the repo root, e.g. build/whole.
+# Each source is compiled once per flag set (a variant, below) into build/obj/<variant>/, with its header
+# dependencies, so after an edit only what changed is rebuilt, and every build runs on all cores.
+B       := build
+O       := $(B)/obj
+NPROC   := $(shell sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
+SDLC    := $(shell sdl2-config --cflags 2>/dev/null)
+SDLL    := $(shell sdl2-config --libs 2>/dev/null)
+
+# A change of compiler or knobs (CC, CFLAGS, LK, FP) rebuilds everything: every object depends on this stamp.
+STAMP   := $(O)/flags
+FINGER  := $(CC) $(CFLAGS) | $(LK) | $(FP)
+$(shell mkdir -p $(O); echo '$(FINGER)' | cmp -s - $(STAMP) || echo '$(FINGER)' > $(STAMP))
+
+# The variants: a name and its flags.
+V_plain :=
+V_sdl   := $(SDLC)
+V_fp    := $(FP)
+V_fpsdl := $(FP) $(SDLC)
+V_t     := $(LKD) $(LKT) $(LK)
+# the test build also taps START / SELECT now and then, so menus are exercised
+V_tm    := -DTEST_MENU_BUTTONS $(V_t)
+# same, with 40-second days starting at dusk: nights, monsters and torches get tested
+V_tn    := -DTEST_MENU_BUTTONS -DLK_DAY_LEN=1200 -DLK_START_TOD=650 $(V_t)
+V_p     := $(LKD) $(LK)
+V_cover := -DLK_EDIT_CAP=65000 -DWIN=176 -DLK_MAX_DIST=64 $(LKD) $(LK)
+V_cores := -DTEST_MENU_BUTTONS -DGAME_CORES=2 $(V_t)
+V_tmf   := -DTEST_MENU_BUTTONS -DSVC_FLASHSIM $(V_t)
+V_tf    := -DSVC_FLASHSIM $(V_t)
+# keyboard + mouse mapped onto the two sticks (SDL_STICKS), plus any gamepad
+V_lksdl := -DSDL_STICKS $(LKD) $(LKW) $(LK) $(SDLC)
+# one ray per pixel and a 176-column window: map pieces up to 160 blocks across
+V_map   := -DLK_SCALE=1 -DLK_ADAPT=1 -DWIN=176
+VARIANTS := plain sdl fp fpsdl t tm tn p cover cores tmf tf lksdl map
+
+define VARIANT
+$(O)/$(1)/%.o: %.c $(STAMP)
+	@mkdir -p $$(@D)
+	$$(CC) $$(CFLAGS) $$(V_$(1)) $$(INC) -MMD -MP -c $$< -o $$@
+endef
+$(foreach v,$(VARIANTS),$(eval $(call VARIANT,$(v))))
+-include $(shell find $(O) -name '*.d' 2>/dev/null)
+
+# objects of sources $(2) in variant $(1)
+o = $(patsubst %.c,$(O)/$(1)/%.o,$(2))
+
+# A tool: $(call TOOL,name,variant,sources,extra libs)
+define TOOL
+$(B)/$(1): $(call o,$(2),$(3))
+	$$(CC) $$^ -o $$@ -lm $(4)
+endef
+# A game build: the same, then over the RAM budget the binary is deleted and make fails.
+define GAME
+$(B)/$(1): $(call o,$(2),$(3))
+	$$(CC) $$^ -o $$@ -lm $(4)
+	$$@ --ram-check || { rm -f $$@; exit 1; }
+endef
+tool = $(eval $(call TOOL,$(1),$(2),$(3),$(4)))
+game = $(eval $(call GAME,$(1),$(2),$(3),$(4)))
+LKT_ = $(CORE) $(LKG)
+
+# ---------- the games (Mac window: brew install sdl2) ----------
+$(call game,headless,plain,$(CORE) $(ISO) hal/hal_headless.c)
+$(call game,sdl,sdl,$(CORE) $(ISO) hal/hal_sdl.c,$(SDLL))
+$(call game,headless-fp,fp,$(CORE) $(FPG) hal/hal_headless.c)
+$(call game,sdl-fp,fpsdl,$(CORE) $(FPG) hal/hal_sdl.c,$(SDLL))
+$(call game,headless-lk,tm,$(LKT_) hal/hal_headless.c)
+$(call game,headless-lk-night,tn,$(LKT_) hal/hal_headless.c)
+$(call game,sdl-lk,lksdl,$(LKT_) hal/hal_sdl.c,$(SDLL))
+
+# ---------- LIGHTKEEP's checks, each through the real input path; each exits 1 on a failure ----------
+# build/shots [dir]: PPM screenshots of a scripted session (every screen)
+$(call tool,shots,t,$(LKT_) hal/hal_shots.c)
+# build/grid: the photo album's grid
+$(call tool,grid,t,$(LKT_) hal/hal_grid.c)
+# build/doors, build/grave: door and grave rules
+$(call tool,doors,t,$(LKT_) hal/hal_doors.c)
+$(call tool,grave,t,$(LKT_) hal/hal_grave.c)
+# build/title [dir]: the picture behind the title menus
+$(call tool,title,t,$(LKT_) hal/hal_title.c)
+# build/places [dir]: getting home (places, the arrow, the way back, beds)
+$(call tool,places,t,$(LKT_) hal/hal_places.c)
+# build/names [dir]: names (ideas, the letter entry completing words, a keyboard typing)
+$(call tool,names,t,$(LKT_) hal/hal_names.c)
+# build/wonders [dir]: the wonders and their lights
+$(call tool,wonders,t,$(LKT_) hal/hal_wonders.c)
+# build/diary [out.bin]: the play diary; out.bin is its blob, for build/report
+$(call tool,diary,t,$(LKT_) hal/hal_diary.c)
+# build/trail [out.bin]: the trail (what a visit did, in order), for build/report --trail
+$(call tool,trail,t,$(LKT_) hal/hal_trail.c)
+# build/report [-h]: what the play diary says (saves/blob16.bin, or a file; --hex: the Pico's "blob 16" over USB)
+$(call tool,report,plain,hal/hal_report.c hal/hal_report_trail.c games/lightkeep/items.c)
+# build/alloc: the player's plan and the allocator, a walk-forward model against bands, then visits
+$(call tool,alloc,t,$(LKT_) hal/hal_alloc.c)
+# build/night [dir]: the night sky, travel by light, the music's scales, the welcome's LAST TIME line
+$(call tool,night,t,$(LKT_) hal/hal_night.c)
+# build/craft [dir]: the craft pass (milestone 6) against HISTORY.md's bands
+$(call tool,craft,t,$(LKT_) hal/hal_craft.c)
+# build/whole [dir]: one game (milestone 8): mood, feedback, creatures, water, presses, motion
+$(call tool,whole,t,$(LKT_) hal/hal_whole.c)
+# build/pets: the pets' bond (mobs.c)
+$(call tool,pets,t,$(LKT_) hal/hal_pets.c)
+# build/vaults, build/keeps: the minutes and hours layers (vaults.c, keeps.c)
+$(call tool,vaults,t,$(LKT_) hal/hal_vault_play.c)
+$(call tool,keeps,t,$(LKT_) hal/hal_keep_play.c)
+# build/marches: the forever layers (marches.c): works, the deal, claims, roads, charters, settling, the save
+$(call tool,marches,t,$(LKT_) hal/hal_marches.c)
+# build/ruins: the frontier's ruins (ruins.c): the fork, the pit, the room, the trap
+$(call tool,ruins,t,$(LKT_) hal/hal_ruins.c)
+# build/sound [dir]: the soundtrack's loudness, key, DC, low end, aliasing, melodies, duck, echo, limiter
+$(call tool,sound,t,$(LKT_) hal/hal_sound.c)
+# build/caves [seeds]: the caves as a player meets them
+$(call tool,caves,p,$(LKT_) hal/hal_caves.c)
+# build/balance [seeds] [-v] [--ruins|--siege|--works]: hundreds of seeds through world generation, against bands
+$(call tool,balance,p,$(LKT_) hal/hal_balance.c hal/hal_keeps.c hal/hal_vaults.c hal/hal_frontier.c hal/hal_works.c)
+
+# ---------- the album (ALBUM.md) ----------
+# build/album [dir]: the soundtrack as 12 tracks at 44.1 kHz with its bands (default soundtrack/)
+$(call tool,album,p,$(LKT_) hal/hal_album.c)
+# build/cover out.ppm: the album's cover, drawn by the game's own renderer
+$(call tool,cover,cover,$(LKT_) hal/hal_cover.c)
+
+# ---------- the Pico host, without a board (PICO.md) ----------
+# build/cores [frames] [seed]: the Pico's frame on two threads, exits 1 on a difference; --writes lists shared writes
+$(call tool,cores,cores,$(LKT_) hal/hal_cores.c)
+# build/flash [rounds] [seed]: the board's save storage (core/flashstore.c) on a simulated NOR flash
+$(call tool,flash,plain,core/flashstore.c hal/hal_flash.c)
+# the game's own tests on that storage instead of the RAM one (saves, albums, photos, journals): same pictures
+$(call tool,headless-lk-flash,tmf,$(LKT_) core/flashstore.c hal/hal_headless.c)
+$(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
+
+# build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
+$(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
+
+BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title places \
+        names wonders diary trail report alloc night craft whole pets vaults keeps marches ruins sound caves balance \
+        album cover cores flash headless-lk-flash shots-flash isomap
+LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail \
+        report alloc night craft sound whole pets vaults keeps marches ruins
+
 all: headless
 
-# Run after linking every game build: over the RAM budget, the binary is deleted and make fails.
-RAM_CHECK = ./$@ --ram-check || { rm -f $@; exit 1; }
-
-headless: $(CORE) $(ISO) hal/hal_headless.c
-	$(CC) $(CFLAGS) $(INC) $^ -o $@
-	$(RAM_CHECK)
-
-# Mac window: brew install sdl2
-sdl: $(CORE) $(ISO) hal/hal_sdl.c
-	$(CC) $(CFLAGS) $(INC) $^ -o $@ $$(sdl2-config --cflags --libs)
-	$(RAM_CHECK)
-
-headless-fp: $(CORE) $(FPG) hal/hal_headless.c
-	$(CC) $(CFLAGS) $(FP) $(INC) $^ -o $@
-	$(RAM_CHECK)
-
-sdl-fp: $(CORE) $(FPG) hal/hal_sdl.c
-	$(CC) $(CFLAGS) $(FP) $(INC) $^ -o $@ $$(sdl2-config --cflags --libs)
-	$(RAM_CHECK)
-
-# The test build also taps START / SELECT now and then, so menus are exercised.
-headless-lk: $(CORE) $(LKG) hal/hal_headless.c
-	$(CC) $(CFLAGS) -DTEST_MENU_BUTTONS $(LKD) $(LKT) $(LK) $(INC) $^ -o $@
-	$(RAM_CHECK)
-
-# Same, with 40-second days starting at dusk: nights, monsters and torches get tested.
-headless-lk-night: $(CORE) $(LKG) hal/hal_headless.c
-	$(CC) $(CFLAGS) -DTEST_MENU_BUTTONS -DLK_DAY_LEN=1200 -DLK_START_TOD=650 $(LKD) $(LKT) $(LK) $(INC) $^ -o $@
-	$(RAM_CHECK)
-
-# Keyboard + mouse mapped onto the two sticks (SDL_STICKS), plus any gamepad.
-sdl-lk: $(CORE) $(LKG) hal/hal_sdl.c
-	$(CC) $(CFLAGS) -DSDL_STICKS $(LKD) $(LKW) $(LK) $(INC) $^ -o $@ $$(sdl2-config --cflags --libs)
-	$(RAM_CHECK)
+# make NAME builds build/NAME on every core (make 3.81 cannot turn on -j from inside a Makefile).
+$(BINS):
+	@$(MAKE) -s -j$(NPROC) $(B)/$@
 
 # Browser build (brew install emscripten): make web-lk, then serve build-web/ (see WEB.md).
 # gnu11 because EM_ASM needs it; saves persist in IndexedDB.
@@ -62,139 +171,15 @@ web-lk: $(CORE) $(LKG) hal/hal_sdl.c
 	emcc -O2 -std=gnu11 -DSDL_STICKS $(LKD) $(LKW) $(LK) $(INC) $^ -o build-web/index.html -sUSE_SDL=2 \
 	  -sALLOW_MEMORY_GROWTH -sEXPORTED_RUNTIME_METHODS=FS -sEXPORTED_FUNCTIONS=_main,_lk_fs_ready -lidbfs.js
 
-# Screenshots of a scripted LIGHTKEEP session (developer tool): ./shots [dir] writes PPM files.
-shots: $(CORE) $(LKG) hal/hal_shots.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@
-
-# The photo album's grid (developer test): ./grid exits 1 on a failure.
-grid: $(CORE) $(LKG) hal/hal_grid.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@
-
-# Door rules checked through the real input path (developer test): ./doors exits 1 on a failure.
-doors: $(CORE) $(LKG) hal/hal_doors.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@
-
-# Grave rules checked through the real input path (developer test): ./grave exits 1 on a failure.
-grave: $(CORE) $(LKG) hal/hal_grave.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@
-
-# The picture behind the title menus (developer test): ./title [dir] exits 1 on a failure, dir: PPM shots.
-title: $(CORE) $(LKG) hal/hal_title.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@
-
-# Getting home (places, the arrow, the way back, beds) through the real input path: ./places [dir] exits 1 on a failure.
-places: $(CORE) $(LKG) hal/hal_places.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@
-
-# Names (ideas, the letter entry completing words, a keyboard typing) through the real input path: ./names [dir] exits 1 on a failure.
-names: $(CORE) $(LKG) hal/hal_names.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@
-
-# The wonders and their lights through the real input path: ./wonders [dir] exits 1 on a failure, dir: PPM shots.
-wonders: $(CORE) $(LKG) hal/hal_wonders.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@ -lm
-
-# The play diary through the real input path: ./diary [out.bin] exits 1 on a failure; out.bin: its blob, for ./report.
-diary: $(CORE) $(LKG) hal/hal_diary.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@ -lm
-
-# What the play diary says (saves/blob16.bin, or a file; --hex: the Pico's "blob 16" over USB): ./report [-h]
-# The trail (what a visit did, in order) through the real input path: ./trail [out.bin], for ./report --trail.
-trail: $(CORE) $(LKG) hal/hal_trail.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@ -lm
-
-report: hal/hal_report.c hal/hal_report_trail.c games/lightkeep/items.c
-	$(CC) $(CFLAGS) $(INC) $^ -o $@
-
-# The player's plan and the allocator (the driver each visit leads with): a walk-forward model against bands, then
-# visits through the real input path: ./alloc exits 1 on a failure.
-alloc: $(CORE) $(LKG) hal/hal_alloc.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@ -lm
-
-# The night sky (the moon, stars, a falling star and its crater), travel by light, the music's scales and the
-# welcome's LAST TIME line, through the real input path: ./night [dir] exits 1 on a failure, dir: PPM shots.
-night: $(CORE) $(LKG) hal/hal_night.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@ -lm
-
-# The craft pass (milestone 6): the textures' shading and value, the sky, the night, the hand, the logo, motion, sound,
-# ambience and the colour roles under simulated colour-blindness, against LIGHTKEEP.md's bands: ./craft [dir] exits 1 on a failure.
-craft: $(CORE) $(LKG) hal/hal_craft.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@ -lm
-
-# One game (milestone 8): one mood for the picture and the sound, each act answered by sound and motion, the creatures
-# at the world's texel size, the water, the presses for common tasks and the motion of every screen change: ./whole [dir].
-whole: $(CORE) $(LKG) hal/hal_whole.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@ -lm
-
-# The pets' bond (mobs.c): how it grows, each stage said once and seen in what the pet does: ./pets exits 1 on a failure.
-vaults: $(CORE) $(LKG) hal/hal_vault_play.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@ -lm
-
-keeps: $(CORE) $(LKG) hal/hal_keep_play.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@ -lm
-
-# The forever layers (marches.c): works, the deal, claims, roads, charters, settling, the save: ./marches exits 1 on a failure.
-marches: $(CORE) $(LKG) hal/hal_marches.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@ -lm
-
-# The frontier's ruins (ruins.c): the fork, the pit's jumps and fall, the room, the trap or a pickaxe: ./ruins exits 1 on a failure.
-ruins: $(CORE) $(LKG) hal/hal_ruins.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@ -lm
-
-pets: $(CORE) $(LKG) hal/hal_pets.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@ -lm
-
-# The soundtrack (milestone 7): every sound's loudness by category, the key, DC, low end and aliasing, the composer's
-# melodies over 300 pieces, the duck, distance, the cave's echo and the limiter: ./sound [dir] exits 1 on a failure, dir: WAVs.
-sound: $(CORE) $(LKG) hal/hal_sound.c
-	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@ -lm
-
-# The soundtrack as an album to listen to (ALBUM.md): the game's composer, arranged into 12 tracks and rendered
-# at 44.1 kHz stereo with its loudness, peak and key bands: ./album [dir] (default soundtrack/), exits 1 on a failure.
-album: $(CORE) $(LKG) hal/hal_album.c
-	$(CC) $(CFLAGS) $(LKD) $(LK) $(INC) $^ -o $@ -lm
-
-# The album's cover, a scene staged in a world and drawn by the game's own renderer (ALBUM.md): ./cover out.ppm
-cover: $(CORE) $(LKG) hal/hal_cover.c
-	$(CC) $(CFLAGS) -DLK_EDIT_CAP=65000 -DWIN=176 -DLK_MAX_DIST=64 $(LKD) $(LK) $(INC) $^ -o $@ -lm
-
-# The caves as a player meets them (air, passage width, rooms, systems, open to the sky): ./caves [seeds]
-caves: $(CORE) $(LKG) hal/hal_caves.c
-	$(CC) $(CFLAGS) $(LKD) $(LK) $(INC) $^ -o $@ -lm
-
-# The backtest of the wonders: hundreds of seeds through the world generation, against target bands: ./balance [seeds] [-v]
-balance: $(CORE) $(LKG) hal/hal_balance.c hal/hal_keeps.c hal/hal_vaults.c hal/hal_frontier.c hal/hal_works.c
-	$(CC) $(CFLAGS) $(LKD) $(LK) $(INC) $^ -o $@ -lm
-
-# The Pico's way of drawing a frame, on the Mac, two threads for the two cores (developer test): ./cores [frames] [seed]
-# exits 1 on a difference. ./cores --writes lists the variables game_draw writes (shared by the cores).
-cores: $(CORE) $(LKG) hal/hal_cores.c
-	$(CC) $(CFLAGS) -DTEST_MENU_BUTTONS -DGAME_CORES=2 $(LKD) $(LKT) $(LK) $(INC) $^ -o $@
-
-# The board's save storage (core/flashstore.c) on a simulated NOR flash: ./flash [rounds] [seed] exits 1 on a failure.
-flash: core/flashstore.c hal/hal_flash.c
-	$(CC) $(CFLAGS) $(INC) $^ -o $@
-
-# The game's own tests on that storage instead of the RAM one (saves, albums, photos, journals): same pictures.
-headless-lk-flash: $(CORE) $(LKG) core/flashstore.c hal/hal_headless.c
-	$(CC) $(CFLAGS) -DTEST_MENU_BUTTONS -DSVC_FLASHSIM $(LKD) $(LKT) $(LK) $(INC) $^ -o $@
-
-shots-flash: $(CORE) $(LKG) core/flashstore.c hal/hal_shots.c
-	$(CC) $(CFLAGS) -DSVC_FLASHSIM $(LKD) $(LKT) $(LK) $(INC) $^ -o $@
-
 # Everything the Pico host rests on that can be tested without a board. The firmware itself:
 #   export PICO_SDK_PATH=...; cmake -S pico -B build-pico && cmake --build build-pico   (see PICO.md)
-test-pico: cores flash headless-lk-flash shots-flash
-	./flash
-	./cores 3000 1 | tail -2
-	./cores 3000 2 | tail -1
-	./headless-lk-flash 3000 1 | head -1
-	./shots-flash /tmp/lk-shots-flash | tail -1
-
-# Map pictures of a saved world, to share (reads ./saves, never writes): ./isomap -h
-# One ray per pixel and a 176-column window: pieces up to 160 blocks across.
-isomap: $(CORE) $(LKG) hal/hal_isomap.c
-	$(CC) $(CFLAGS) -DLK_SCALE=1 -DLK_ADAPT=1 -DWIN=176 $(INC) $^ -o $@ -lz
+test-pico:
+	@$(MAKE) -s -j$(NPROC) $(B)/cores $(B)/flash $(B)/headless-lk-flash $(B)/shots-flash
+	build/flash
+	build/cores 3000 1 | tail -2
+	build/cores 3000 2 | tail -1
+	build/headless-lk-flash 3000 1 | head -1
+	build/shots-flash $(B)/out/shots-flash | tail -1
 
 # CPU estimate: same game built for the Pico 2's core (Cortex-M33), run under QEMU.
 # brew install qemu arm-none-eabi-gcc     (see hal/hal_qemu.c for what is measured)
@@ -205,77 +190,50 @@ ARMFLAGS := -O2 -std=c11 -Wall -Wextra -mcpu=cortex-m33 -mthumb -mfloat-abi=hard
 QEMU    := qemu-system-arm -M mps2-an505 -display none -monitor none -serial none \
            -semihosting-config enable=on,target=native -icount shift=0 -kernel
 
-qemu-fp.elf: core/gfx.c $(FPG) hal/hal_qemu.c
+$(B)/qemu-fp.elf: core/gfx.c $(FPG) hal/hal_qemu.c
 	$(ARMCC) $(ARMFLAGS) $(FP) $(INC) $^ -o $@ -lgcc
 
 # Starts straight in a survival world (no title screen) so gameplay frames are measured.
-qemu-lk.elf: core/gfx.c $(LKG) hal/hal_qemu.c
+$(B)/qemu-lk.elf: core/gfx.c $(LKG) hal/hal_qemu.c
 	$(ARMCC) $(ARMFLAGS) -DLK_AUTOSTART=1 $(LKD) $(LK) $(INC) $^ -o $@ -lgcc
 
 # The cost of flowing water alone, during a flood (see water_bench in hal/hal_qemu.c).
-qemu-lk-water.elf: core/gfx.c $(LKG) hal/hal_qemu.c
+$(B)/qemu-lk-water.elf: core/gfx.c $(LKG) hal/hal_qemu.c
 	$(ARMCC) $(ARMFLAGS) -DLK_AUTOSTART=1 -DLK_WATER_BENCH $(LKD) $(LK) $(INC) $^ -o $@ -lgcc
 
-qemu-iso.elf: core/gfx.c $(ISO) hal/hal_qemu.c
+$(B)/qemu-iso.elf: core/gfx.c $(ISO) hal/hal_qemu.c
 	$(ARMCC) $(ARMFLAGS) $(INC) $^ -o $@ -lgcc
 
-cpu-fp: qemu-fp.elf
+cpu-fp: $(B)/qemu-fp.elf
 	$(QEMU) $<
 
-cpu-lk: qemu-lk.elf
+cpu-lk: $(B)/qemu-lk.elf
 	$(QEMU) $<
 
-cpu-lk-water: qemu-lk-water.elf
+cpu-lk-water: $(B)/qemu-lk-water.elf
 	$(QEMU) $<
 
-cpu: qemu-iso.elf
+cpu: $(B)/qemu-iso.elf
 	$(QEMU) $<
 
 test: headless
-	./headless 3000 1
-	./headless 3000 2 > /dev/null && echo "seed 2 ok"
-	./headless 3000 3 > /dev/null && echo "seed 3 ok"
+	build/headless 3000 1
+	build/headless 3000 2 > /dev/null && echo "seed 2 ok"
+	build/headless 3000 3 > /dev/null && echo "seed 3 ok"
 
 test-fp: headless-fp
-	./headless-fp 3000 1
-	./headless-fp 3000 2 > /dev/null && echo "seed 2 ok"
-	./headless-fp 3000 3 > /dev/null && echo "seed 3 ok"
+	build/headless-fp 3000 1
+	build/headless-fp 3000 2 > /dev/null && echo "seed 2 ok"
+	build/headless-fp 3000 3 > /dev/null && echo "seed 3 ok"
 
-test-lk: headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail report alloc night craft sound whole pets vaults keeps ruins marches
-	games/lightkeep/lint-ui.sh
-	./balance | tail -1
-	./balance --ruins | tail -1 | grep PASS
-	./balance --siege | tail -1 | grep PASS
-	./headless-lk 3000 1
-	./headless-lk 3000 2 > /dev/null && echo "seed 2 ok"
-	./headless-lk 3000 3 > /dev/null && echo "seed 3 ok"
-	./headless-lk-night 6000 4 | head -1
-	./headless-lk-night 6000 5 | head -1
-	./shots /tmp/lk-shots | tail -1
-	./caves | tail -2
-	./doors
-	./grave
-	./title
-	./places
-	./names | tail -1
-	./wonders
-	./diary /tmp/lk-diary.bin
-	./trail /tmp/lk-trail.bin
-	./report /tmp/lk-diary.bin | head -3
-	./alloc | tail -1
-	./night
-	./craft
-	./sound
-	./whole /tmp/lk-whole | tail -1
-	./pets
-	./vaults
-	./keeps
-	./ruins
-	./marches
+# Every LIGHTKEEP check, built on all cores, then run in parallel by checks.sh (one line each; logs in build/log/).
+test-lk:
+	@$(MAKE) -s -j$(NPROC) $(addprefix $(B)/,$(LK_CHECKS))
+	@./checks.sh
 
 clean:
-	rm -f vaults keeps ruins marches trail whole pets craft sound album cover night alloc diary report cores flash headless-lk-flash shots-flash headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots doors grave title places names qemu-fp.elf qemu-lk.elf qemu-lk-water.elf qemu-iso.elf frame.ppm
+	rm -rf build frame.ppm
 
-# Always rebuild (takes a second) so changing FP=... is never silently ignored.
-.PHONY: vaults keeps ruins marches whole pets craft sound album cover night alloc diary report cores flash headless-lk-flash shots-flash test-pico web-lk all test test-fp test-lk clean cpu cpu-fp cpu-lk cpu-lk-water headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots doors grave title places names \
-        qemu-fp.elf qemu-lk.elf qemu-lk-water.elf qemu-iso.elf
+# The ARM builds take their flags from the command line, so they always rebuild.
+.PHONY: all $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk cpu-lk-water \
+        $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-iso.elf
