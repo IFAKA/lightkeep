@@ -226,7 +226,8 @@ static void kill(mob_t *m, bool by_player)
         tally_kill(MOB_GLOOM); trail(TK_KILL, MOB_GLOOM);
         if (++M.kills >= 5) goal(G_KILL);
     }
-    if (m->room) { vault_killed(m->room); m->room = 0; }   /* nothing respawns: the vault keeps the count */
+    if (m->room) { vault_killed(m->room); m->room = 0; }
+    if (m->pad3) { if (by_player) siege_killed(); m->pad3 = 0; }   /* nothing respawns: the vault keeps the count */
     sfx_at(m->type == MOB_GLOOM ? SFX_VANISH : SFX_OINK, m->x, m->y + 0.5f, m->z);
     m->dying = DIE_T;
 }
@@ -541,6 +542,7 @@ void mobs_update(uint32_t frame)
 {
     if (M.mode != MODE_CREATIVE) director_tick();
     vault_tick(frame);
+    siege_tick(frame);
     if (frame % 40 == 0) spawn(frame);
     pets_sync();
     static float lx, lz;                                       /* you, standing still: a pet's trick, a rest */
@@ -584,11 +586,12 @@ void mobs_update(uint32_t frame)
         } else if (m->type == MOB_GLOOM) {
             if (d2 < 16.0f * 16.0f && M.mode != MODE_CREATIVE && P.hp > 0) {
                 float inv = isqrt_f(d2 + 0.001f);
-                wx = dx * inv; wz = dz * inv; sp = d2 > 0.8f ? 0.07f : 0;
+                const siege_kind_t *sk = m->pad2 ? &siege_kinds[m->pad2 - 1] : NULL;   /* a siege's kind: its own speed and hit */
+                wx = dx * inv; wz = dz * inv; sp = d2 > 0.8f ? 0.007f * (float)(sk ? sk->speed : 10) : 0;
                 if (d2 < 1.1f && P.y + 1.0f > m->y && P.y < m->y + 1.6f && !m->cd
                     && ray_free(m->x, m->y + 1.0f, m->z, wx, 0, wz, 1.2f) >= 1.0f / isqrt_f(d2 + 0.001f) - 0.2f
                     && !box_blocked(P.x, m->y, m->z, 0.05f, 1.6f) && !box_blocked(m->x, m->y, P.z, 0.05f, 1.6f)) {   /* not through a wall, nor across a corner */
-                    player_hurt(S.nights == NIGHTS_GENTLE ? 1 : 3, wx, wz, HC_GLOOM);
+                    player_hurt((S.nights == NIGHTS_GENTLE ? 1 : 3) * (sk ? sk->dmg : 1), wx, wz, HC_GLOOM);
                     m->cd = 30;
                 }
                 /* heard before it is seen: a growl as it takes the trail, then every 2-4 s on it */

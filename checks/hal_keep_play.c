@@ -263,6 +263,72 @@ int main(void)
     int a = keep_at(bx, by, bz);
     CHECK(a >= 0 && keep_get(a)->kind == KD_WATCH && keep_get(a)->store[KR_STONE] == store_before, "the WATCH and its store kept");
 
+    /* ---------- the storyteller: a siege a night, its kind from a cycle of eight ---------- */
+    {
+        int r3 = keep_at(b3x, b3y, b3z), sk, skind, sn;
+        siege_dawn();
+        CHECK(siege_on(&sk, &skind, &sn) && sk == r3 && sn >= 1, "dawn: a siege announced at the ROAD, the keep outside the WATCH (%d, keep %d)", sn, sk);
+        int nx = siege_next(0);
+        CHECK(nx != skind, "the next kind shown differs from tonight's");
+        uint16_t st0[NKR], y3[NKR];
+        memcpy(st0, keep_get(r3)->store, sizeof st0);
+        keep_yield(keep_get(r3)->kind, keep_get(r3)->site, y3);
+        M.tod = LK_DAY_LEN / 3;                            /* midday */
+        update_sky();
+        go(b3x + 3, b3z);
+        P.inv[0] = (slot_t){0, 0, 0};
+        CHECK(siege_hud(l, &col) && strstr(l[0], "SIEGE TONIGHT") && strstr(l[0], siege_kinds[skind].name), "by the keep, the day before: %s", l[0]);
+        printf("siege: %s / %s / %s\n", l[0], l[1], l[2]);
+        int out = 0;
+        for (int i = 0; i < MAX_MOBS; i++) out += mobs[i].pad3;
+        CHECK(out == 0, "nothing comes by day");
+        M.tod = (uint32_t)(night_start() + (LK_DAY_LEN - night_start()) / 2);
+        update_sky();
+        idle(60);
+        int seen = 0, safety = 0;
+        while (siege_left() && safety++ < 4000) {
+            for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM && mobs[i].pad3 && !mobs[i].dying) {
+                seen |= mobs[i].pad2 == skind + 1 && mobs[i].hp == siege_kinds[skind].hp;
+                mob_hit(i, 200, 0, 0);
+            }
+            P.hp = 20; P.hurt_t = 0;
+            idle(1);
+        }
+        CHECK(seen, "at night by the keep, its Glooms come: the announced kind, its own hp");
+        CHECK(!siege_left() && !siege_on(&sk, &skind, &sn), "all beaten (%d frames)", safety);
+        CHECK(keep_get(r3)->store[KR_WOOD] == st0[KR_WOOD] + 3 * y3[KR_WOOD] && keep_get(r3)->store[KR_CROP] == st0[KR_CROP] + 3 * y3[KR_CROP],
+              "beaten: three days of its yield in its store (wood %d -> %d, a day %d)", st0[KR_WOOD], keep_get(r3)->store[KR_WOOD], y3[KR_WOOD]);
+        bool kinds[NSIEGE] = {false};
+        kinds[skind] = true;
+        siege_dawn();
+        CHECK(siege_on(&sk, &skind, &sn) && skind == nx, "the next dawn: the kind shown as next comes");
+        int distinct = 2;
+        kinds[skind] = true;
+        for (int d = 0; d < 6; d++) { siege_dawn(); if (siege_on(&sk, &skind, &sn) && !kinds[skind]) { kinds[skind] = true; distinct++; } }
+        CHECK(distinct == NSIEGE, "a round: eight sieges, eight kinds (%d)", distinct);
+        int before = skind;
+        CHECK(save_world(1), "saved");
+        start_world(1, -1);
+        idle(4);
+        CHECK(siege_on(&sk, &skind, &sn) && skind == before, "a reload keeps tonight's siege");
+        siege_dawn();
+        CHECK(siege_on(&sk, &skind, &sn) && siege_left_in_round() == NSIEGE - 1, "after eight: a new round (%d left)", siege_left_in_round());
+        /* torches by the keep calm one each, at most half */
+        int t = 0;
+        for (int dz = -3; dz <= 3 && t < 12; dz += 2) for (int dx = -3; dx <= 3 && t < 12; dx += 2) {
+            int x = b3x + dx, z = b3z + dz, y = ground(x, z);
+            if (get(x, y, z) == AIR && (bflag[get(x, y - 1, z)] & F_SOLID)) { set_block(x, y, z, TORCH); t++; }
+        }
+        go(b3x + 3, b3z);
+        P.inv[0] = (slot_t){0, 0, 0};
+        idle(2);
+        int want = t < sn / 2 ? t : sn / 2;
+        CHECK(siege_hud(l, &col) && siege_left() == sn, "the HUD by day");
+        char w[40];
+        snprintf(w, sizeof w, "CALM %d OF %d", want, sn / 2);
+        CHECK(strstr(l[1], w) != NULL, "%d torches by the keep: %s (want %s)", t, l[1], w);
+    }
+
     /* ---------- creative: nothing ---------- */
     start_world(2, MODE_CREATIVE);
     idle(3);

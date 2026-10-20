@@ -573,6 +573,25 @@ size_t vaults_kit_size(void);
 void vaults_kit_load(bool there);
 int  vault_kills(int cx, int cz, int k);  /* tests: kills kept for a room */
 
+/* ---------- the storyteller (siege.c): a siege a night at a keep, its kind from a cycle of eight ---------- */
+#define NSIEGE 8
+typedef struct { const char *name; int hp, speed, dmg, mul, div; } siege_kind_t;   /* speed in tenths; count = mul x base / div */
+extern const siege_kind_t siege_kinds[NSIEGE];
+void siege_dawn(void);                    /* the last siege passes; tonight's is announced */
+void siege_tick(uint32_t frame);          /* at the besieged keep at night: its Glooms come */
+void siege_killed(void);                  /* the player killed one of them */
+int  siege_left(void);                    /* still to beat (after kills and the torches' calm) */
+int  siege_next(int k);                   /* the kind k after tonight's */
+int  siege_left_in_round(void);
+bool siege_on(int *keep, int *kind, int *n);   /* tonight's, not yet beaten */
+bool siege_hud(char l[3][48], int *col);  /* near the besieged keep */
+uint32_t siege_sig(void);
+void siege_clear(void);
+bool siege_save(void);
+size_t siege_size(void);
+void siege_load(bool there);
+size_t siege_ram(void);
+
 /* ---------- keeps (keeps.c: the hours layer, KEEPER): founded BEACONs, their lands and kinds ---------- */
 enum { KR_WOOD, KR_STONE, KR_ORE, KR_CROP, NKR };
 enum { KD_WATCH, KD_GRANARY, KD_MINE, KD_ROAD, NKD };
@@ -592,6 +611,7 @@ bool keep_afford(int kind, int x, int z);
 bool keep_found(int x, int y, int z, int kind);   /* pays: the bag first, then the stores */
 void keep_take(int i);                     /* its store into the bag */
 void keeps_dawn(void);                     /* each land yields into its keep */
+void keep_add_days(int i, int days);       /* days of keep i's yield into its store (a siege beaten) */
 int  hub_dist(float x, float z);           /* blocks from spawn, a lit light or a keep (to 320) */
 bool keep_watched(float x, float z);       /* within a WATCH's light: no Glooms */
 int  keep_danger_add(float x, float z);    /* more Glooms a night may send, farther from a hub */
@@ -609,7 +629,7 @@ typedef struct {
     uint8_t type, hurt, flee, pet;         /* pet: 1..MAX_PETS = stands for M.pets[pet - 1] */
     uint8_t wett, shake, pad0, pad1;       /* pets: wet-fur timer (frames), shake-dry timer; pad0: a pet soaking, a Gloom on the trail */
     uint8_t fed, love, hat, dying;         /* treats given (taming; a pet: lying by its favourite block), hearts timer, hat (not pets: photos), death timer */
-    uint8_t room, pad2, pad3, pad4;        /* a vault's Gloom: 1 + its room (vaults.c), 0 not */
+    uint8_t room, pad2, pad3, pad4;        /* a vault's Gloom: 1 + its room (vaults.c), 0 not; pad2: 1 + a siege kind; pad3: in tonight's siege */
     float   x, y, z, vy, mx, mz, kx, kz;   /* position, fall speed, walk and knockback per frame */
     int     hp, cd, think, stuck;
 } mob_t;

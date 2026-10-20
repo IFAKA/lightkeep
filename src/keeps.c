@@ -226,6 +226,14 @@ void keeps_dawn(void)
     }
 }
 
+void keep_add_days(int i, int days)
+{
+    if (i < 0 || i >= MAX_KEEPS || !KP.k[i].on) return;
+    uint16_t y[NKR];
+    keep_yield(KP.k[i].kind, KP.k[i].site, y);
+    for (int r = 0; r < NKR; r++) { int v = KP.k[i].store[r] + y[r] * days; KP.k[i].store[r] = (uint16_t)(v > 9999 ? 9999 : v); }
+}
+
 /* Holding a BEACON in survival: the site where the player stands, before placing it. */
 bool keep_hud(char l[3][48], int *col)
 {
