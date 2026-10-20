@@ -7,12 +7,12 @@ Shared game core + demo game + test host for the console platform. See SPEC.md.
 2. Install the compiler tools if you don't have them: `xcode-select --install`
 3. Install SDL2: `brew install sdl2` (needs Homebrew: https://brew.sh)
 4. Test first: `make test` (should print PASS and "seed 2 ok", "seed 3 ok")
-5. Window: `make sdl && ./sdl`
+5. Window: `make sdl && build/sdl`
    - W A S D (or arrows) move the cursor, K raises a block, J lowers it, Esc quits.
    - On quit it prints the budget report.
 
 ## First-person voxel demake (`games/fp/`)
-- Play: `make sdl-fp && ./sdl-fp`. W/S walk, A/D turn, hold Space + W/S to look up/down,
+- Play: `make sdl-fp && build/sdl-fp`. W/S walk, A/D turn, hold Space + W/S to look up/down,
   left click (or J) break, right click (or K) place, Q change block. Arrows/Z/X/Enter/Backspace also work.
 - Test: `make test-fp`
 - Settings: `make sdl-fp FP="-DFP_VIEW_W=240 -DFP_VIEW_H=160 -DFP_SCALE=2"` (view size, pixel size,
@@ -23,8 +23,8 @@ Shared game core + demo game + test host for the console platform. See SPEC.md.
   adaptive subsampling (`FP_ADAPT=2`, 0.33% of pixels change by a texel shade).
   Measured in QEMU: 14.8M -> 5.1M instructions per moving frame at full screen.
 
-## Block-world survival game (`games/lightkeep/`, LIGHTKEEP), see LIGHTKEEP.md
-Play: `make sdl-lk && ./sdl-lk`. Menus: W/S or arrows, Space/Enter = OK, Shift = back.
+## Block-world survival game (`games/lightkeep/`, LIGHTKEEP), see HISTORY.md
+Play: `make sdl-lk && build/sdl-lk`. Menus: W/S or arrows, Space/Enter = OK, Shift = back.
 In the world click the window to capture the mouse. Closing the window saves.
 
 | Action | Keyboard + mouse | Gamepad |
@@ -56,9 +56,9 @@ In the world click the window to capture the mouse. Closing the window saves.
 - 16 goals guide new players (pause -> Goals shows how to do the next one). Saves at dawn, on pause and on close
   (`./saves/`). Crops planted keep growing on real days you are away.
 - Test: `make test-lk` (menus and nights included, plus the scripted session below). CPU estimate: `make cpu-lk`.
-  Screenshots of a scripted session (every screen; each frame also checked like the selftest): `make shots && ./shots`.
-  Map pictures to share, from a saved world (reads `./saves`, never writes): `make isomap && ./isomap -n 64 -p 12 map.png`
-  (up to 160 blocks across; `-photo K` draws the album's map photo K big; `./isomap -h` for the rest).
+  Screenshots of a scripted session (every screen; each frame also checked like the selftest): `make shots && build/shots`.
+  Map pictures to share, from a saved world (reads `./saves`, never writes): `make isomap && build/isomap -n 64 -p 12 map.png`
+  (up to 160 blocks across; `-photo K` draws the album's map photo K big; `build/isomap -h` for the rest).
 
 ## CPU estimate without a board (`make cpu-fp`)
 Needs `brew install qemu arm-none-eabi-gcc`. Builds the game for the Pico 2's CPU core (Cortex-M33),
@@ -75,6 +75,7 @@ Overclock estimate: `-DCPU_MHZ=300` (widely reported stable at stock voltage, bu
 - `make sdl-lk`: built and started (title screen). Screens checked through `make shots`; not played by hand by me.
 
 ## Layout
+  HISTORY.md (why, by milestone). Every binary goes to `build/`; `make test-lk` runs the checks in parallel and caches passes.
 - `include/` the contract (platform.h, game.h, services.h: clock and save storage)
 - `core/` drawing helpers, budget meter, frame runner (portable C, same code goes on the Pico)
 - `games/iso/` demo game, `games/fp/` first-person demake, `games/lightkeep/` block-world survival game

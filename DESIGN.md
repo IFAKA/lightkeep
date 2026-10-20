@@ -1,0 +1,72 @@
+# LIGHTKEEP: the game as it is now
+
+The current state, in one page. Why each piece is the way it is, with the research, models and bands.
+When the game changes, change this file in the same commit.
+
+## What it is
+A block-world game for a Raspberry Pi Pico 2 console (320x240, 30 fps, 400 KB RAM, 8 buttons + 2 sticks),
+simulated on the Mac (`make sdl-lk`, `make web-lk`). Own code, art and names. The name: HISTORY.md, The name.
+
+**The player it is tuned for** (milestone 10, the player): a try-hard who has played block games since 2012 and
+Clash Royale for ten years. Fun is real decisions, where skill beats luck and beats stats, and progress means
+building abstractions (a layer that does a solved chore for good) rather than bigger numbers. No endgame.
+
+**The yardstick** (HISTORY.md, "What the best game means"): a player's lifetime return, judged like a
+portfolio. Each driver of fun decays with exposure. The allocator (alloc.c) picks the one each visit leads
+with, and the diary, tally and trail measure what play actually does.
+
+## The rules every piece must pass (KEEPER, milestone 10)
+1. No dominant answer: a choice whose best option wins over 60% of model situations is redesigned.
+2. Skill compounds: a planning policy reaches goals about 80% of the time, a gut policy about 50%.
+3. Every setback is preventable with what is shown; threats are announced with numbers.
+4. The game keeps the books: every number a decision needs is on screen when it is made.
+5. Generated content only generates choices.
+6. No streaks, timers or penalties for being away; nothing decays or needs upkeep.
+Each piece's numbers come from a model in `hal/` (bands checked by `build/balance` and the drivers), then real play.
+
+## The layers, from seconds to forever
+| Scale | Piece | Files |
+|---|---|---|
+| seconds | Mine, place, craft (wood, stone, iron tools, torches, furnace, farming); Glooms in the dark; water; caves | world.c, items.c, mobs.c, render.c, lightkeep.c |
+| minutes | **Vaults**: a dungeon's rooms, their Glooms and chest shown at the door; a kit of 6 torches and meals a vault a day | vaults.c |
+| minutes | **Ruins** (the frontier, about every 51 blocks): fork to one chest by a guarded room, a pit of timed jumps or an iron gate; a trapped chest (take the hit or disarm with a pickaxe) | ruins.c |
+| hours | **Keeps**: founded BEACONs; site numbers, four kinds (WATCH, GRANARY, MINE, ROAD), a cost tier that rises with each keep | keeps.c |
+| nights | **The storyteller**: a siege a night at the fullest store outside a WATCH's light; eight kinds in a cycle, the next two shown; not fought, nothing lost | siege.c |
+| forever | **Marches** (milestone 12): past the home ring, land dealt from a deck of 8 rules (ASH, FEN, DEEP, BARE, RICH, WILD, DARK, FLOOD), claimed with lanterns; **works** (a keep makes TORCHES or LANTERNS); **roads** carry stores home; **charters** master a march and halve that rule's penalty everywhere; **records** per kind of land; after 8 live marches the oldest settles into a daily gift | marches.c |
+| days away | **Wonders**: 7 kinds with old lights; lit, each gives a gift and wakes its land (lands.c: grass blooms, crops ripen in half the time); travel by light between lit lights and beacons | wonders.c, lands.c, travel.c |
+| always | The night sky of the real date (moon phase, stars, a falling star to find); one soundtrack in one key | sky.c, audio.c |
+
+Around them: pets (a bond that grows; they ask for things and bring finds: mobs.c, requests.c), the collection
+and hats (album.c), the camera and photo wall (photo.c), places and the way home (guide.c), the player's own
+plan, said back at goodbye and welcome (plan.c), the title's moving picture (title.c), name ideas (words.c),
+saves (save.c).
+
+KEEPER also means: no hunger damage, the night's danger as a HUD number, and a death drops the bag where the
+player fell, marked in PLACES.
+
+## Screens
+All UI goes through the component library (kit.h, games/lightkeep/UI.md). Screens are in menus*.c. PLAN
+(the pause menu's main screen) has tabs: PLAN (the player's goal), KEEPS (keeps and marches, works, charters,
+the bottleneck line), LIGHTS. Every menu action has a button; menus never need the mouse.
+
+## Measured
+- **diary.c**: what each visit was. **tally.c**: what with, counted. **trail.c**: in what order (`TK_*`).
+  `build/report` reads them (`--tally`, `--trail`; `--hex` for the Pico's USB dump). Every new feature gets a hook.
+- **alloc.c**: which driver a visit leads with, tuned on a model of players; real play decides.
+
+## Budgets (now)
+| | Used | Limit | Checked by |
+|---|---|---|---|
+| RAM | 374,005 B | 409,600 B | every game build (`--ram-check`) |
+| World save slot | 3,500 B | 3,840 B (one flash sector) | save.c, `build/marches` |
+| Block edits per world | | 16,384 (128 KB) | |
+| Frame | see `make cpu-lk` (QEMU estimate); never run on a board | 33.3 ms | |
+
+## Open
+- **Never run on a board**: the Pico host compiles (pico/, PICO.md) but no real numbers yet.
+- **The skill band**: gut 50.9 against planner 216 in the marches model, a skill share of 0.24.
+- **Real play only**: whether a march's rules feel new or like a reskin; the allocator's judge; balance and pacing.
+- Tally counters for marches (only the trail has them now).
+- An artist's hand on the art; a trademark check on the name; button remapping; text size on the real screen.
+- Two players (local, Pico 2 W): later.
+- The card game (games/cards/) follows the current game; rebuild it when the game changes.
