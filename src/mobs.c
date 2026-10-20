@@ -545,6 +545,7 @@ void mobs_update(uint32_t frame)
     vault_tick(frame);
     siege_tick(frame);
     ruin_tick(frame);
+    marches_tick(frame);
     if (frame % 40 == 0) spawn(frame);
     pets_sync();
     static float lx, lz;                                       /* you, standing still: a pet's trick, a rest */

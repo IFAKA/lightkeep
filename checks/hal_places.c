@@ -361,7 +361,7 @@ int main(int argc, char **argv)
     CHECK(places_count(SP_BASE) == nb && places_count(SP_MARK) == nmk && guide_trail() == nt, "reloaded: places and the way back");
     CHECK(guide_on(&k2, &x2, &z2) && k2 == SP_PHOTO && x2 == gx && z2 == gz, "reloaded: the arrow");
     CHECK(save_world(1), "saved again");
-    svc_len[1] -= guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size() + vaults_kit_size() + siege_size() + ruins_size();   /* as a save from before the places (and all after) */
+    svc_len[1] -= guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size() + vaults_kit_size() + siege_size() + ruins_size() + marches_size();   /* as a save from before the places (and all after) */
     start_world(1, -1);
     idle(2);
     CHECK(places_count(SP_MARK) == 0 && guide_trail() <= 1 && !guide_on(&k2, &x2, &z2), "an older save: only the start");

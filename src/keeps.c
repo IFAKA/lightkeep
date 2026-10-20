@@ -16,6 +16,11 @@
  * land's ore and stone 2x; ROAD, every later keep within ROAD_R costs a quarter less. Keeps are travel
  * hubs (their beacons are), and the night's danger and a vault's count rise with the distance from the
  * nearest hub (spawn, a lit light or a keep). Prices and the tier are ./balance --keeps' fit.
+ *
+ * Milestone 12 (marches.c): any keep can be set to its works (TORCHES or LANTERNS) from the KEEPS tab
+ * instead of gathering. Past the home ring a BEACON claims or founds in a march: those keeps (slots
+ * MAX_KEEPS..KEEPS_ALL) live in marches.c, on their march's tier and store; this file sees them through
+ * K(). What you have is the bag, the home stores and the network (what the roads carried home).
  */
 #include "lightkeep.h"
 
@@ -54,12 +59,14 @@ static int hdist(float dx, float dz)
     return (int)((a > c ? a + c * 0.4f : c + a * 0.4f) + 0.5f);
 }
 
+static keep_t *K(int i) { return i < MAX_KEEPS ? &KP.k[i] : march_keep(i - MAX_KEEPS); }   /* home, then the live marches' */
+
 int keeps_n(void) { int n = 0; for (int i = 0; i < MAX_KEEPS; i++) n += KP.k[i].on; return n; }
-const keep_t *keep_get(int i) { return i >= 0 && i < MAX_KEEPS && KP.k[i].on ? &KP.k[i] : NULL; }
+const keep_t *keep_get(int i) { return i >= 0 && i < KEEPS_ALL && K(i)->on ? K(i) : NULL; }
 
 int keep_at(int x, int y, int z)
 {
-    for (int i = 0; i < MAX_KEEPS; i++) if (KP.k[i].on && KP.k[i].x == x && KP.k[i].y == y && KP.k[i].z == z) return i;
+    for (int i = 0; i < KEEPS_ALL; i++) { const keep_t *k = K(i); if (k->on && k->x == x && k->y == y && k->z == z) return i; }
     return -1;
 }
 
@@ -75,25 +82,28 @@ int hub_dist(float x, float z)
                 int e = hdist(x - (float)w.x, z - (float)w.z);
                 if (e < d) d = e;
             }
-    for (int i = 0; i < MAX_KEEPS; i++)
-        if (KP.k[i].on) { int e = hdist(x - (float)KP.k[i].x, z - (float)KP.k[i].z); if (e < d) d = e; }
+    for (int i = 0; i < KEEPS_ALL; i++)
+        if (K(i)->on) { int e = hdist(x - (float)K(i)->x, z - (float)K(i)->z); if (e < d) d = e; }
+    int e;
+    if (march_settled_near(x, z, &e) && e < d) d = e;
     return d > HUB_MAX ? HUB_MAX : d;
 }
 
 bool keep_watched(float x, float z)
 {
-    for (int i = 0; i < MAX_KEEPS; i++)
-        if (KP.k[i].on && KP.k[i].kind == KD_WATCH && hdist(x - (float)KP.k[i].x, z - (float)KP.k[i].z) <= WATCH_R) return true;
+    for (int i = 0; i < KEEPS_ALL; i++)
+        if (K(i)->on && K(i)->kind == KD_WATCH && hdist(x - (float)K(i)->x, z - (float)K(i)->z) <= WATCH_R) return true;
     return false;
 }
 
-int keep_danger_add(float x, float z) { return hub_dist(x, z) / 96; }   /* 0..3 more Glooms a night may send, farther out */
+/* 0..3 more Glooms a night may send, farther out; in a claimed march without a WATCH, its ring more (marches.c) */
+int keep_danger_add(float x, float z) { return hub_dist(x, z) / 96 + march_night_add(x, z); }
 
 static bool held(int x, int z)             /* land a founded keep already holds */
 {
-    for (int i = 0; i < MAX_KEEPS; i++)
-        if (KP.k[i].on) {
-            int dx = x - KP.k[i].x, dz = z - KP.k[i].z;
+    for (int i = 0; i < KEEPS_ALL; i++)
+        if (K(i)->on) {
+            int dx = x - K(i)->x, dz = z - K(i)->z;
             if (dx * dx + dz * dz <= KEEP_LAND * KEEP_LAND) return true;
         }
     return false;
@@ -148,47 +158,50 @@ static bool road_near(int x, int z)
     return false;
 }
 
-/* The next keep's cost at x, z: (keeps + 1) x a tier-0 cost, its kind's price, a quarter off by a ROAD. */
+/* The next keep's cost at x, z: (keeps + 1) x a tier-0 cost, its kind's price, a quarter off by a ROAD.
+   In a claimed march: the march's own tier, a quarter off (its first keep is a ROAD), WILD half again. */
 void keep_cost(int kind, int x, int z, uint16_t out[NKR])
 {
-    int tier = keeps_n() + 1, off = road_near(x, z) ? 75 : 100;
+    int tier = keeps_n() + 1, off = road_near(x, z) ? 75 : 100, mt, mul = march_keep_cost_mul(x, z, &mt);
+    if (mul) tier = mt, off = 75 * mul / 100;
     for (int r = 0; r < NKR; r++) {
         uint32_t unit = DAY_MED[r] * 5u;                    /* an hour of a median site */
         out[r] = USES[kind][r] ? (uint16_t)((unit * COST_H * PRICE[kind] * (uint32_t)tier * (uint32_t)off + 500000) / 1000000) : 0;
     }
 }
 
-int keep_have(int r)
+int keep_stores(int r) { int n = 0; for (int i = 0; i < MAX_KEEPS; i++) if (KP.k[i].on) n += KP.k[i].store[r]; return n; }
+int keep_have(int r) { return inv_count(keep_res_item[r]) + keep_stores(r) + net_raw(r); }
+int keep_have_at(int r, int x, int z) { int m = march_keep_have(r, x, z); return m < 0 ? keep_have(r) : inv_count(keep_res_item[r]) + m; }
+
+int keep_draw(int r, int n, bool bag)
 {
-    int n = inv_count(keep_res_item[r]);
-    for (int i = 0; i < MAX_KEEPS; i++) if (KP.k[i].on) n += KP.k[i].store[r];
-    return n;
+    int got = 0;
+    if (bag) { int b = inv_count(keep_res_item[r]), t = n < b ? n : b; if (t) inv_take(keep_res_item[r], t); got = t; }
+    for (int i = 0; i < MAX_KEEPS && got < n; i++)
+        if (KP.k[i].on) { int s = KP.k[i].store[r] < n - got ? KP.k[i].store[r] : n - got; KP.k[i].store[r] -= (uint16_t)s; got += s; }
+    return got;
 }
 
 bool keep_afford(int kind, int x, int z)
 {
     uint16_t c[NKR];
     keep_cost(kind, x, z, c);
-    for (int r = 0; r < NKR; r++) if (keep_have(r) < c[r]) return false;
+    for (int r = 0; r < NKR; r++) if (keep_have_at(r, x, z) < c[r]) return false;
     return true;
 }
 
 bool keep_found(int x, int y, int z, int kind)
 {
+    int ring, sector, ms = march_at(x, z, &ring, &sector);
+    if (ms != MS_HOME) { hud_cx = 1 << 30; return march_found(x, y, z, kind); }
     if (get(x, y, z) != BEACON || keep_at(x, y, z) >= 0 || !keep_afford(kind, x, z)) return false;
     int slot = -1;
     for (int i = 0; i < MAX_KEEPS; i++) if (!KP.k[i].on) { slot = i; break; }
     if (slot < 0) return false;
     uint16_t c[NKR];
     keep_cost(kind, x, z, c);
-    for (int r = 0; r < NKR; r++) {                        /* the bag first, then the stores */
-        int need = c[r], b = inv_count(keep_res_item[r]);
-        int t = need < b ? need : b;
-        if (t) inv_take(keep_res_item[r], t);
-        need -= t;
-        for (int i = 0; i < MAX_KEEPS && need; i++)
-            if (KP.k[i].on) { int s = KP.k[i].store[r] < need ? KP.k[i].store[r] : need; KP.k[i].store[r] -= (uint16_t)s; need -= s; }
-    }
+    for (int r = 0; r < NKR; r++) net_add_raw(r, -(c[r] - keep_draw(r, c[r], true)));   /* the bag, the stores, then the network */
     keep_t *k = &KP.k[slot];
     memset(k, 0, sizeof *k);
     keep_site(x, z, k->site, NULL);                        /* its land: what no other keep holds now */
@@ -200,14 +213,15 @@ bool keep_found(int x, int y, int z, int kind)
 
 void keep_take(int i)
 {
-    keep_t *k = &KP.k[i];
+    keep_t *k = K(i);
+    uint16_t *st = i < MAX_KEEPS ? k->store : march_store_of(i - MAX_KEEPS);
     char a[40], b[40];
     int got = 0;
     b[0] = 0;
     for (int r = 0; r < NKR; r++) {
-        if (!k->store[r]) continue;
-        int g = k->store[r] - inv_add(keep_res_item[r], k->store[r]);
-        k->store[r] -= (uint16_t)g;
+        if (!st[r]) continue;
+        int g = st[r] - inv_add(keep_res_item[r], st[r]);
+        st[r] -= (uint16_t)g;
         got += g;
         if (g) { int len = (int)strlen(b); ui_fmt(b + len, sizeof b - (size_t)len, "%s%d %s", len ? " " : "", g, keep_res_name[r]); }
     }
@@ -216,14 +230,38 @@ void keep_take(int i)
     else toast(a, inv_room(LOG) || inv_room(COBBLE) ? "ITS STORE FILLS AT DAWN" : "YOUR BAG IS FULL");
 }
 
+void keep_set_work(int i, int work)
+{
+    keep_t *k = K(i);
+    if (!k->on || work < 0 || work >= NKW || k->work == work) return;
+    if (i < MAX_KEEPS) { k->work = (uint8_t)work; *works_prog(i) = 0; }
+    else march_keep_work(i - MAX_KEEPS, work);
+    trail(TK_WORK, work);
+}
+
+int keep_land_yield(int i, uint16_t out[NKR])
+{
+    const keep_t *k = keep_get(i);
+    if (!k) { memset(out, 0, sizeof(uint16_t) * NKR); return 0; }
+    if (i < MAX_KEEPS) { keep_yield(k->kind, k->site, out); return 1; }
+    int ring, sector;
+    uint16_t mul[NKR], s[NKR];
+    march_at(k->x, k->z, &ring, &sector);
+    march_land(march_rules(k->x, k->z), ring, mul);
+    for (int r = 0; r < NKR; r++) { uint32_t v = (uint32_t)k->site[r] * mul[r] / 100; s[r] = (uint16_t)(v > 9999 ? 9999 : v); }
+    keep_yield(k->kind, s, out);
+    return 1;
+}
+
 void keeps_dawn(void)
 {
     for (int i = 0; i < MAX_KEEPS; i++) {
-        if (!KP.k[i].on) continue;
+        if (!KP.k[i].on || KP.k[i].work) continue;         /* a keep at its works makes, it does not gather */
         uint16_t y[NKR];
         keep_yield(KP.k[i].kind, KP.k[i].site, y);
         for (int r = 0; r < NKR; r++) { int v = KP.k[i].store[r] + y[r]; KP.k[i].store[r] = (uint16_t)(v > 9999 ? 9999 : v); }
     }
+    marches_dawn();
 }
 
 void keep_add_days(int i, int days)
@@ -239,6 +277,8 @@ bool keep_hud(char l[3][48], int *col)
 {
     hud_on = 0;
     if (M.mode == MODE_CREATIVE || !P.inv[P.sel].n || P.inv[P.sel].id != BEACON) return false;
+    int ring, sector;
+    if (march_at(ffloor(P.x), ffloor(P.z), &ring, &sector) != MS_HOME) return false;   /* (a march's HUD instead) */
     int cx = ffloor(P.x) / LAT, cz = ffloor(P.z) / LAT;
     if (cx != hud_cx || cz != hud_cz) { hud_cx = cx; hud_cz = cz; keep_site(ffloor(P.x), ffloor(P.z), hud_site, &hud_shared); }
     hud_on = 1;
@@ -266,4 +306,4 @@ void keeps_load(bool there)
     if (!there || !svc_load_read(&KP, sizeof KP) || KP.magic != KEEPS_MAGIC) memset(&KP, 0, sizeof KP);
     hud_cx = 1 << 30; hud_on = 0;
 }
-size_t keeps_ram(void) { return sizeof KP + sizeof hud_site + 4 * sizeof(int); }
+size_t keeps_ram(void) { return sizeof KP + sizeof hud_site + 4 * sizeof(int); }   /* (the march keeps: marches_ram) */
