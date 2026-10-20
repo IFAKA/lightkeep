@@ -592,6 +592,35 @@ size_t siege_size(void);
 void siege_load(bool there);
 size_t siege_ram(void);
 
+/* ---------- the frontier (ruins.c): a ruin on the land, a fork to its chest (the room, the pit), a trap ---------- */
+typedef struct {
+    int16_t cx, cz;                        /* its cell (DCELL) */
+    int     x0, z0, y0;                    /* the footprint's corner; y0: the floor */
+    uint8_t rot, depth, prow, gap, trap, uses, glooms;   /* trap: its damage, 0 none; uses: a pickaxe's to disarm it */
+    uint32_t h;
+} ruin_t;
+enum { RP_HALL, RP_WALL, RP_DOOR, RP_ROOM, RP_SMALL, RP_PIT, RP_PILLAR, RP_CHEST };
+bool ruin_in_cell(int cx, int cz, ruin_t *r);
+bool ruin_at(int x, int z, ruin_t *r);
+void ruin_world(const ruin_t *r, int lx, int lz, int *x, int *z);   /* local to the world */
+bool ruin_local(const ruin_t *r, int x, int z, int *lx, int *lz);  /* the world to local: in its footprint */
+int  ruin_part(const ruin_t *r, int lx, int lz);                   /* an RP_ */
+void ruin_column(int x, int z, uint8_t *c);                        /* world.c: built into a column */
+int  ruin_in(int x, int y, int z);                                 /* the part at a block, -1: not in a ruin */
+int  ruin_left(const ruin_t *r);                                   /* its room's Glooms still to beat */
+bool ruin_sprung(const ruin_t *r);                                 /* its trap gone (or none) */
+bool ruin_chest(int x, int y, int z, loot_t *out, int *n);         /* a ruin's chest: its loot */
+int  ruin_touch(int x, int y, int z, bool pick);   /* opened or hit: the trap goes off (0) or a pickaxe pays (its uses) */
+void ruin_tick(uint32_t frame);
+void ruin_killed(void);
+bool ruin_hud(char l[3][48], int *col);
+uint32_t ruin_sig(void);
+void ruins_clear(void);
+bool ruins_save(void);
+size_t ruins_size(void);
+void ruins_load(bool there);
+size_t ruins_ram(void);
+
 /* ---------- keeps (keeps.c: the hours layer, KEEPER): founded BEACONs, their lands and kinds ---------- */
 enum { KR_WOOD, KR_STONE, KR_ORE, KR_CROP, NKR };
 enum { KD_WATCH, KD_GRANARY, KD_MINE, KD_ROAD, NKD };
@@ -629,7 +658,7 @@ typedef struct {
     uint8_t type, hurt, flee, pet;         /* pet: 1..MAX_PETS = stands for M.pets[pet - 1] */
     uint8_t wett, shake, pad0, pad1;       /* pets: wet-fur timer (frames), shake-dry timer; pad0: a pet soaking, a Gloom on the trail */
     uint8_t fed, love, hat, dying;         /* treats given (taming; a pet: lying by its favourite block), hearts timer, hat (not pets: photos), death timer */
-    uint8_t room, pad2, pad3, pad4;        /* a vault's Gloom: 1 + its room (vaults.c), 0 not; pad2: 1 + a siege kind; pad3: in tonight's siege */
+    uint8_t room, pad2, pad3, pad4;        /* a vault's Gloom: 1 + its room (vaults.c), 0 not; pad2: 1 + a siege kind; pad3: in tonight's siege; pad4: a ruin's room's */
     float   x, y, z, vy, mx, mz, kx, kz;   /* position, fall speed, walk and knockback per frame */
     int     hp, cd, think, stuck;
 } mob_t;

@@ -356,6 +356,12 @@ int chest_loot(int x, int y, int z, loot_t *out, int *hat, bool *jackpot)
         for (int i = 0; i < n; i++) take(vl[i].id, vl[i].n);
         return nlo;
     }
+    loot_t rl[3];
+    int rn;
+    if (!wonder && ruin_chest(x, y, z, rl, &rn)) {         /* a ruin's: what its HUD showed */
+        for (int i = 0; i < rn; i++) take(rl[i].id, rl[i].n);
+        return nlo;
+    }
     if (!wonder) {
         take(I_COAL, 2 + (int)(r % 5));
         take(I_IRON, 1 + (int)((r >> 4) % 3));

@@ -42,6 +42,7 @@ void tally_spent(int id, int n) { (void)id; (void)n; }
 void trail(int kind, int arg) { (void)kind; (void)arg; }
 bool vault_chest(int x, int y, int z, vault_t *v, int *k) { (void)x; (void)y; (void)z; (void)v; (void)k; return false; }
 int  vault_loot(const vault_t *v, int k, loot_t *out, bool *rare) { (void)v; (void)k; (void)out; (void)rare; return 0; }
+bool ruin_chest(int x, int y, int z, loot_t *out, int *n) { (void)x; (void)y; (void)z; (void)out; (void)n; return false; }
 
 static const char *const act_name[NDA] = {"move", "dig", "build", "fight", "photo", "menu", "still", "idle"};
 static const char *const end_name[] = {"switched off", "goodbye card", "time limit", "title", "window closed"};

@@ -90,7 +90,7 @@ bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a 
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + requests_ram() + sky_ram() + vaults_ram() + keeps_ram() + siege_ram() + travel_ram() + alloc_ram() + audio_ram() + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + requests_ram() + sky_ram() + vaults_ram() + keeps_ram() + siege_ram() + ruins_ram() + travel_ram() + alloc_ram() + audio_ram() + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
@@ -417,7 +417,7 @@ void start_world(int slot, int mode)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
-    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); siege_clear();
+    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); siege_clear(); ruins_clear();
     photos_clear();
     if (cur_slot > 0) photos_erase(cur_slot);              /* a new world has no photos, whatever was in the slot */
     M.seed = seed; M.mode = (uint8_t)mode; M.day = 1; M.tod = LK_START_TOD; M.season = (uint8_t)(season_now() + 1);
@@ -447,14 +447,14 @@ static void load_title_world(void)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
-    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); siege_clear();
+    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); siege_clear(); ruins_clear();
     cur_slot = S.last_slot;                                /* behind the title: the world played last */
     bool saved = cur_slot > 0 && load_world(cur_slot);
     if (!saved) {                                          /* none (or it was deleted): the stock one */
         memset(&M, 0, sizeof M);
         memset(graves, 0, sizeof graves);
         guide_clear();
-    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); siege_clear();
+    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); siege_clear(); ruins_clear();
         photos_clear();
         M.tod = LK_DAY_LEN / 4; M.day = 1;
         world_reset(TITLE_SEED);
@@ -475,7 +475,7 @@ void title_photos(int slot, bool grid)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
-    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); siege_clear();
+    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); siege_clear(); ruins_clear();
     cur_slot = slot;                                       /* the wall reads and deletes this world's photos; nothing else saves */
     if (load_world(slot)) { if (grid) photos_open(); else photos_open_newest(); }
     if (scr != SC_PHOTOS) load_title_world();              /* unreadable: the title as it was */
@@ -524,6 +524,18 @@ static void wear(void)
         s->n = 0; s->id = 0;
         sfx(SFX_TOOL_BREAK);
     }
+}
+
+/* A ruin's trapped chest, opened or hit: the trap goes off, or the pickaxe in hand pays its uses. */
+static void ruin_trap(int x, int y, int z)
+{
+    slot_t *s = held_slot();
+    bool pick = s->n && items[s->id].kind == K_PICK;
+    int uses = ruin_touch(x, y, z, pick);
+    if (!uses) return;
+    if (s->dur > uses) { s->dur = (uint16_t)(s->dur - uses); return; }
+    s->dur = 1;
+    wear();                                /* the last of it */
 }
 
 /* Things picked up one after another climb the key's scale a step each (a run of them sounds like one). */
@@ -611,7 +623,7 @@ static void break_block(int x, int y, int z, int b, bool drops)
     drop_unheld(x, y, z + 1); drop_unheld(x, y, z - 1);
     if (M.mode == MODE_CREATIVE) return;
     if (drops) give_drop(b, x, y, z);
-    if (b == CHEST) { vault_touch(x, y, z); loot_chest(x, y, z); }   /* broken unopened: the loot still comes out */
+    if (b == CHEST) { vault_touch(x, y, z); ruin_trap(x, y, z); loot_chest(x, y, z); }   /* broken unopened: the loot still comes out */
     wear();
     if (b == LOG || b == LOG_X || b == LOG_Z) goal(G_LOG);
     if ((b == STONE || b == COBBLE) && drops) goal(G_STONE);
@@ -1010,6 +1022,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
             for (int i = 0; i < INV_N; i++) free += !P.inv[i].n;
             if (free < 4) { door_press = true; toast_now("YOUR BAG IS NEARLY FULL", "MAKE ROOM, THEN OPEN IT"); return; }   /* nothing lost */
             vault_touch(h->x, h->y, h->z);                 /* a vault's chest wakes its room */
+            ruin_trap(h->x, h->y, h->z);                   /* a ruin's may be trapped */
             if (set_block(h->x, h->y, h->z, CHEST_OPEN)) loot_chest(h->x, h->y, h->z);
             return;
         }
@@ -1540,7 +1553,7 @@ static uint32_t hud_sig(void)
 static void remember(void)
 {
     make_vsig(&shown_v);
-    shown_hud = hud_sig(); shown_vault = vault_sig() ^ keep_sig() ^ siege_sig(); shown_toast = toast_sig(); shown_menu = menu_sig(); shown_guide = guide_sig(); shown_scr = scr;
+    shown_hud = hud_sig(); shown_vault = vault_sig() ^ keep_sig() ^ siege_sig() ^ ruin_sig(); shown_toast = toast_sig(); shown_menu = menu_sig(); shown_guide = guide_sig(); shown_scr = scr;
     shown_rect = menu_panel();
 }
 
@@ -1637,7 +1650,7 @@ void game_plan(dirty_t *dirty)
     else {
         whole = false;
         if (hud_sig() != shown_hud) dirty->r[dirty->n++] = (rect_t){VX, HUD_TOP, LK_VIEW_W, VY + LK_VIEW_H - HUD_TOP};
-        if ((vault_sig() ^ keep_sig() ^ siege_sig()) != shown_vault) dirty->r[dirty->n++] = (rect_t){VX, VAULT_Y, LK_VIEW_W, VAULT_H};
+        if ((vault_sig() ^ keep_sig() ^ siege_sig() ^ ruin_sig()) != shown_vault) dirty->r[dirty->n++] = (rect_t){VX, VAULT_Y, LK_VIEW_W, VAULT_H};
         if (toast_sig() != shown_toast) dirty->r[dirty->n++] = (rect_t){VX, VY, LK_VIEW_W, TOAST_H + 4};
         if (guide_sig() != shown_guide) dirty->r[dirty->n++] = (rect_t){VX, GUIDE_Y, LK_VIEW_W, GUIDE_H};
         if (!rect_empty(mr) && menu_sig() != shown_menu) dirty->r[dirty->n++] = mr;

@@ -277,6 +277,7 @@ void gen_column(int x, int z, uint8_t *c)
             if (r % 13 == 0) c[h + 1] = (uint8_t)(FLOWER_R + ((vnoise2(x, z, 4, 16) >> 6) + ((r >> 8) % 5 == 0)) % 4);
         }
     }
+    ruin_column(x, z, c);
     wonder_t w;
     if (!wonder_at(x, z, &w)) return;
     wonder_column(&w, x, z, h, c);

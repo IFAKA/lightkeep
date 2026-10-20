@@ -586,7 +586,7 @@ void ui_overlays(uint16_t *fb)
     }
     char vl[3][48];
     int vc;
-    if (vault_hud(vl, &vc) || siege_hud(vl, &vc) || keep_hud(vl, &vc)) {         /* (or a BEACON in hand: the site here, before placing it) */                              /* a vault's door: the room's Glooms, the torches' calm, the chest */
+    if (vault_hud(vl, &vc) || ruin_hud(vl, &vc) || siege_hud(vl, &vc) || keep_hud(vl, &vc)) {         /* (or a BEACON in hand: the site here, before placing it) */                              /* a vault's door: the room's Glooms, the torches' calm, the chest */
         int w = 0;
         for (int i = 0; i < 3; i++) if (ui_text_w(vl[i], 1) > w) w = ui_text_w(vl[i], 1);
         int x = VX + (LK_VIEW_W - w) / 2 - 5, y = VAULT_Y;
