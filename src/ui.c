@@ -543,6 +543,11 @@ void ui_overlays(uint16_t *fb)
     int cx = VX + LK_VIEW_W / 2, cy = VY + LK_VIEW_H / 2;
     ui_fill(fb, cx - 4, cy, 9, 1, RGB565(255, 255, 255));
     ui_fill(fb, cx, cy - 4, 1, 9, RGB565(255, 255, 255));
+    int need = weapon_charge(P.inv[P.sel].n ? P.inv[P.sel].id : 0);   /* the attack's charge: a bar under the cross */
+    if (P.atk_t < need && M.mode != MODE_CREATIVE) {
+        ui_fill(fb, cx - 4, cy + 7, 9, 2, RGB565(40, 40, 44));
+        ui_fill(fb, cx - 4, cy + 7, 1 + 8 * P.atk_t / need, 2, RGB565(200, 200, 200));
+    }
     hand_draw(fb);
 
     /* hotbar (each group skipped whole when the strip being drawn misses it) */

@@ -97,13 +97,32 @@ int tool_max(int id)
     return items[id].kind < K_PICK ? 0 : t == 1 ? 60 : t == 2 ? 132 : 250;
 }
 
+/* A hit's damage at full charge and the frames to charge it (Minecraft's attack speed: a swing too soon
+   does less, damage x (0.2 + 0.8 c^2)). Each sword tier saves a hit on a 20-hp Gloom (hand 20, wood 4,
+   stone 3, iron 2): every upgrade is felt. An axe hits harder and slower: fewer swings, each a longer wait. */
 int weapon_damage(int held)
 {
     const item_t *it = &items[held];
-    if (it->kind == K_SWORD) return 3 + it->tier;
-    if (it->kind == K_AXE) return 2 + it->tier;
+    static const uint8_t sword[4] = {1, 5, 7, 10}, axe[4] = {1, 7, 10, 14};
+    if (it->kind == K_SWORD) return sword[it->tier & 3];
+    if (it->kind == K_AXE) return axe[it->tier & 3];
     if (it->kind == K_PICK) return 1 + it->tier;
     return 1;
+}
+
+int weapon_charge(int held)
+{
+    int k = items[held].kind;
+    return k == K_SWORD ? 18 : k == K_AXE ? 30 : k >= K_PICK ? 24 : 8;   /* 0.6 s, 1 s, 0.8 s, a fist 0.27 s */
+}
+
+int hit_damage(int held, int since)
+{
+    int need = weapon_charge(held), d = weapon_damage(held);
+    if (since >= need) return d;
+    float c = (float)since / (float)need;
+    int r = (int)((float)d * (0.2f + 0.8f * c * c) + 0.5f);
+    return r < 1 ? 1 : r;
 }
 
 /* ---------- recipes ---------- */

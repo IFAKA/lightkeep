@@ -44,6 +44,13 @@ saves (save.c).
 KEEPER also means: no hunger damage, the night's danger as a HUD number, and a death drops the bag where the
 player fell, marked in PLACES.
 
+Fights: an attack charges (a bar under the cross); one too soon does less (damage x 0.2 + 0.8 c²), and holding
+the button swings at full charge. Sword 0.6 s for 5 / 7 / 10 (wood, stone, iron), axe 1 s for 7 / 10 / 14,
+pickaxe 0.8 s, hand 0.27 s for 1 (items.c). Each sword tier saves a hit on a Gloom (20 hp: 4, 3, 2 hits).
+Iron is the top tier on purpose: past it the night gets harder for a strong player (the director builds faster
+with full hearts and a better sword) and the sieges climb to KING (80 hp), so what grows next is lights, towns
+and regions, not the sword.
+
 ## Words on screen
 The code keeps its old names; the screen says the plain word. One word means one thing, and `lint-ui.sh`
 fails the build if an old word is on screen (words.c's name ideas may use any word).

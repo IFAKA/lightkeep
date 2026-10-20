@@ -1045,6 +1045,12 @@ static void play_update(const input_t *in)
     if (travel_fade()) { travel_tick(); return; }           /* travelling by light: the fade */
 
     float lx = stick(in->lx), ly = stick(in->ly), rx = stick(in->rx), ry = stick(in->ry);
+    float m2 = lx * lx + ly * ly;                            /* a diagonal (W+D, a stick's corner) walks no faster than straight */
+    if (m2 > 1) {                                            /* m2 <= 2: 1/sqrt by three Newton steps from 0.7 */
+        float r = 0.7f;
+        for (int i = 0; i < 3; i++) r *= 1.5f - 0.5f * m2 * r * r;
+        lx *= r; ly *= r;
+    }
     P.yaw += rx * 0.10f + (float)in->mx * LK_MOUSE_SENS;     /* full stick: ~170 deg/s */
     if (P.yaw > PI_F) P.yaw -= 2 * PI_F;
     if (P.yaw < -PI_F) P.yaw += 2 * PI_F;
@@ -1054,8 +1060,8 @@ static void play_update(const input_t *in)
 
     if ((pressed & BTN_UP) && cur_slot > 0) { camera_open(); sfx(SFX_OK); return; }   /* D-pad up: the camera, one press */
     if ((pressed & BTN_DOWN) && !vault_kit_next()) guide_next();                     /* D-pad down: the arrow to the next thing */
-    if (pressed & (BTN_Y | BTN_RIGHT)) P.sel = (P.sel + 1) % 9;
-    if (pressed & (BTN_X | BTN_LEFT))  P.sel = (P.sel + 8) % 9;
+    if (pressed & (BTN_Y | BTN_RIGHT)) P.sel = (P.sel + 1) % 9, P.atk_t = 0;   /* a new hand starts its charge over */
+    if (pressed & (BTN_X | BTN_LEFT))  P.sel = (P.sel + 8) % 9, P.atk_t = 0;
     if ((pressed & BTN_A) && M.mode == MODE_CREATIVE) {         /* double-tap jump toggles flight, as in Minecraft */
         static uint32_t last_jump = 0;
         if (last_jump && frame - last_jump <= 10) { P.flying = !P.flying; P.vy = 0; last_jump = 0; }
@@ -1180,13 +1186,16 @@ static void play_update(const input_t *in)
     /* break / attack */
     if (P.swing_t) P.swing_t--;
     if (P.act_t) P.act_t--;
+    if (P.atk_t < 255) P.atk_t++;
     int new_crack = 0;
     if (held & BTN_R) {
-        if (amob >= 0) {
-            if (!P.swing_t) {
-                mob_hit(mob, weapon_damage(held_id()), dx, dz);
+        if (amob >= 0) {                                   /* a press swings now; held, it waits for full charge */
+            if ((pressed & BTN_R) || P.atk_t >= weapon_charge(held_id())) {
+                bool full = P.atk_t >= weapon_charge(held_id());
+                mob_hit(mob, hit_damage(held_id(), P.atk_t), dx, dz);
                 if (items[held_id()].kind >= K_PICK) wear();
-                P.swing_t = 10;
+                tally_swing(full);
+                P.swing_t = 10; P.atk_t = 0;
             }
             mine_y = -1; mine_prog = 0;
         } else if (h.b == GRAVE) {                             /* no digging: it opens at once, no tool wears */

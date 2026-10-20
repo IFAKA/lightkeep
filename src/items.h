@@ -26,6 +26,8 @@ int  block_tool(int b);                           /* the tool kind that digs it 
 int  block_drop(int b, uint32_t r, int *n);
 #define LOOT_N 10
 int  chest_loot(int x, int y, int z, loot_t *out, int *hat, bool *jackpot);   /* what it gave: how many kinds */
-int  weapon_damage(int held);
+int  weapon_damage(int held);                  /* at full charge */
+int  weapon_charge(int held);                  /* frames to full charge */
+int  hit_damage(int held, int since);          /* a swing since frames after the last */
 
 #endif /* LK_ITEMS_H */

@@ -39,7 +39,9 @@ typedef struct {
     uint8_t  kit_t[8], kit_f[8];           /* at each trip's start, torches and food carried: 0 1 2 3 4 5-6 7-9 10+ */
     uint8_t  ruin[NTR];                    /* TR_* */
     uint8_t  siege[NTS];                   /* TS_* */
-    uint8_t  spare[1024 - 4 - 4 - 7 * TY_ID - 5 * TY_SCR - 32 - 18 - 2 * NTE - 4 * NHC - 16 - 12 - NTV - 16 - NTR - NTS];
+    uint8_t  pad2_;
+    uint16_t swings[2];                    /* attacks on a creature: at full charge, too soon (0 in older records) */
+    uint8_t  spare[1024 - 4 - 4 - 7 * TY_ID - 5 * TY_SCR - 32 - 18 - 2 * NTE - 4 * NHC - 16 - 12 - NTV - 16 - NTR - NTS - 5];
 } tally_t;
 _Static_assert(sizeof(tally_t) == 1024, "a tally record");
 #define TALLY_N    128                     /* kept (128 KB of flash) */
@@ -58,6 +60,7 @@ void tally_ev(int e);                      /* TE_* */
 void tally_lit(void);                      /* a light was lit (wonder_claim) */
 void tally_hurt(int cause, int hp, bool died);
 void tally_kill(int type);
+void tally_swing(bool full);               /* an attack on a creature, at full charge or not */
 void tally_tamed(int type);
 void tally_vault(int e);                   /* TV_*; TV_TRIP also counts the kit carried */
 void tally_ruin(int e);                    /* TR_* */

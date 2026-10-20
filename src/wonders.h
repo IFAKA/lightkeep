@@ -37,6 +37,7 @@ typedef struct {
     bool  on_ground, flying, hop;           /* hop: an auto-jump is under way */
     int   hp, food, air, sel;
     int   food_t, regen_t, starve_t, drown_t, hurt_t, swing_t, act_t, step_t, eat_t;
+    int   atk_t;                            /* frames since the last attack (its charge) */
     slot_t inv[INV_N];
 } player_t;
 
