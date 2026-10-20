@@ -830,6 +830,7 @@ static void eat(void)
 {
     slot_t *s = held_slot();
     if (P.food >= 20 && M.mode != MODE_DAILY && P.hp >= 20) { toast("YOU ARE NOT HUNGRY", "FEED A BOAR OR BUNNY?"); return; }
+    if (vault_room_in(ffloor(P.x), ffloor(P.y), ffloor(P.z)) >= 0 && !vault_kit_take(1)) return;
     P.food += items[s->id].food;
     if (P.food > 20) P.food = 20;
     tally_spent(s->id, 1); trail(TK_EAT, s->id);
@@ -1078,6 +1079,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         vox[col * WH + qy] = (uint8_t)keep;
         if (trap) return;
     }
+    if (place == TORCH && vault_room_in(qx, qy, qz) >= 0 && !vault_kit_take(0)) return;
     if (!(wall ? set_wall_torch(qx, qy, qz, wall) : set_block(qx, qy, qz, place))) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return; }
     sfx_block(place, 2, hash4(qx, qy, qz, 6));
     P.swing_t = 10;                                        /* the hand swings as it places */
@@ -1248,7 +1250,7 @@ static void play_update(const input_t *in)
     if (P.pitch < -1.45f) P.pitch = -1.45f;
 
     if ((pressed & BTN_UP) && cur_slot > 0) { camera_open(); sfx(SFX_OK); return; }   /* D-pad up: the camera, one press */
-    if (pressed & BTN_DOWN) guide_next();                      /* D-pad down: the arrow to the next thing */
+    if ((pressed & BTN_DOWN) && !vault_kit_next()) guide_next();                     /* D-pad down: the arrow to the next thing */
     if (pressed & (BTN_Y | BTN_RIGHT)) P.sel = (P.sel + 1) % 9;
     if (pressed & (BTN_X | BTN_LEFT))  P.sel = (P.sel + 8) % 9;
     if ((pressed & BTN_A) && M.mode == MODE_CREATIVE) {         /* double-tap jump toggles flight, as in Minecraft */

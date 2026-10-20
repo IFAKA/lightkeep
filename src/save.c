@@ -139,7 +139,7 @@ bool save_world(int slot)
     memcpy(h.h.inv, P.inv, sizeof h.h.inv);
     if (!write_log(slot, &h.log, &h.snap, &h.len)) return false;
     if (!svc_save_open(slot)) return false;
-    if (!svc_save_write(&h, sizeof h) || !svc_save_write(graves, sizeof graves) || !guide_save() || !lands_save() || !sky_save() || !vaults_save() || !keeps_save()) {
+    if (!svc_save_write(&h, sizeof h) || !svc_save_write(graves, sizeof graves) || !guide_save() || !lands_save() || !sky_save() || !vaults_save() || !keeps_save() || !vaults_kit_save()) {
         svc_save_close();
         return false;
     }
@@ -208,6 +208,7 @@ bool load_world(int slot)
     sky_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size());
     vaults_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size());
     keeps_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size());
+    vaults_kit_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size() + vaults_kit_size());
     M = h.m;
     world_reset(M.seed);                   /* clears the edit count, not the array just read */
     nedits = (int)h.nedits;

@@ -29,6 +29,18 @@ static struct {
 } VR;
 #define VAULTS_MAGIC 0x564C5431u           /* "VLT1" */
 
+/* The kit (milestone 11, gap K: skill over stock): KIT torches and meals a vault a day, split at its door
+ * (DOWN cycles the split, the last one is the default) and committed by the first room woken or the first
+ * one used. Past it, a torch or a meal in its rooms is refused, so a chest by the door restocks nothing.
+ * Leaving shows the trade (what came out for what it took); emptying a vault with fewer is the record. */
+#define KIT 6
+static struct {
+    uint32_t magic;
+    struct { uint16_t day; uint8_t t, f, ut, uf, on, pad; } k[MAX_VAULTS];   /* by VR.r's index */
+    uint8_t last_t, best, pad[2];          /* the last split's torches; fewest used to empty a vault, + 1 (0 none) */
+} VK;
+#define KIT_MAGIC 0x564B4954u              /* "VKIT" */
+
 static vault_t cur;                        /* the vault the player is in or at (cur_on) */
 static bool cur_on;
 static int  hud_room = -1, hud_left, hud_calm, hud_max, hud_chest;   /* what the HUD shows */
@@ -72,6 +84,7 @@ static vrec_t *rec(const vault_t *v, bool make)
         if (d > bd) { bd = d; best = i; }
     }
     memset(&VR.r[best], 0, sizeof VR.r[best]);
+    memset(&VK.k[best], 0, sizeof VK.k[best]);
     VR.r[best].on = 1; VR.r[best].cx = v->cx; VR.r[best].cz = v->cz;
     return &VR.r[best];
 }
@@ -134,11 +147,84 @@ int vault_room_in(int x, int y, int z)
 static int woke = -1;                      /* the room awake in cur (-1 none) */
 static bool tripped;                       /* this trip into cur is counted (the tally) */
 
+static int door_t = -1;                   /* the split picked at the door, not yet committed (-1: the last) */
+static int trip_ut, trip_uf;               /* the kit used when this trip began */
+static uint8_t trip_chests;                /* the chests there when it began */
+
+static int kit_i(void) { return (int)(rec(&cur, true) - VR.r); }
+static int kit_find(void) { const vrec_t *r = rec(&cur, false); return r ? (int)(r - VR.r) : -1; }   /* looking makes no record */
+static bool kit_today(void) { int i = kit_find(); return i >= 0 && VK.k[i].on && VK.k[i].day == (uint16_t)M.day; }
+static int kit_split(void) { return door_t >= 0 ? door_t : VK.last_t; }
+
+static void trip_begin(void)               /* the first room woken or the first kit item used: the kit is set */
+{
+    if (tripped) return;
+    tripped = true;
+    tally_vault(TV_TRIP);
+    int i = kit_i();
+    if (!kit_today()) {
+        VK.k[i].on = 1; VK.k[i].day = (uint16_t)M.day;
+        VK.k[i].t = (uint8_t)kit_split(); VK.k[i].f = (uint8_t)(KIT - VK.k[i].t); VK.k[i].ut = VK.k[i].uf = 0;
+        VK.last_t = VK.k[i].t;
+    }
+    door_t = -1;
+    trip_ut = VK.k[i].ut; trip_uf = VK.k[i].uf;
+    trip_chests = 0;
+    for (int k = 0; k < cur.n; k++) if (get(cur.kx[k], cur.y0 + 1, cur.kz[k]) == CHEST) trip_chests |= (uint8_t)(1u << k);
+}
+
+bool vault_kit_next(void)
+{
+    if (!cur_on || hud_room < 0 || tripped || kit_today()) return false;
+    door_t = (kit_split() + 1) % (KIT + 1);
+    sfx(SFX_OK);
+    return true;
+}
+
+bool vault_kit_take(int meal)
+{
+    if (!cur_on || M.mode == MODE_CREATIVE) return true;
+    trip_begin();
+    int i = kit_i();
+    uint8_t *u = meal ? &VK.k[i].uf : &VK.k[i].ut, n = meal ? VK.k[i].f : VK.k[i].t;
+    if (*u >= n) {
+        toast_now(meal ? "KIT: NO MEALS LEFT" : "KIT: NO TORCHES LEFT", "6 A VAULT A DAY, SPLIT AT ITS DOOR");
+        sfx(SFX_NO);
+        return false;
+    }
+    (*u)++;
+    return true;
+}
+
+static void trip_end(void)                 /* the player left cur: the trade, and the record if it is empty */
+{
+    int i = kit_i(), ut = VK.k[i].ut - trip_ut, uf = VK.k[i].uf - trip_uf, iron = 0, gems = 0, left_all = 0;
+    for (int k = 0; k < cur.n; k++) {
+        int left, calm, cm;
+        vault_state(&cur, k, &left, &calm, &cm);
+        left_all += left;
+        if (!(trip_chests >> k & 1) || get(cur.kx[k], cur.y0 + 1, cur.kz[k]) == CHEST) continue;
+        loot_t lo[3];
+        bool rare;
+        int n = vault_loot(&cur, k, lo, &rare);
+        for (int j = 0; j < n; j++) { if (lo[j].id == I_IRON) iron += lo[j].n; if (lo[j].id == I_GEM) gems += lo[j].n; }
+    }
+    char a[48], b[48];
+    ui_fmt(a, sizeof a, "%s %d IRON %d GEM%s", left_all ? "VAULT:" : "VAULT EMPTIED:", iron, gems, gems == 1 ? "" : "S");
+    ui_fmt(b, sizeof b, "FOR %d TORCH%s %d MEAL%s", ut, ut == 1 ? "" : "ES", uf, uf == 1 ? "" : "S");
+    if (!left_all) {                       /* the record: the whole day's kit used on it */
+        int used = VK.k[i].ut + VK.k[i].uf, len = (int)strlen(b);
+        if (!VK.best || used + 1 < VK.best) { VK.best = (uint8_t)(used + 1); ui_fmt(b + len, (int)sizeof b - len, ", A NEW BEST"); }
+        else ui_fmt(b + len, (int)sizeof b - len, ", BEST %d", VK.best - 1);
+    }
+    if (iron || gems || ut || uf || !left_all) toast(a, b);
+}
+
 static void wake(int k)
 {
     if (woke == k) return;
     woke = k;
-    if (!tripped) { tripped = true; tally_vault(TV_TRIP); }
+    trip_begin();
     tally_vault(TV_ROOM);
     int left, calm, cm;
     vault_state(&cur, k, &left, &calm, &cm);
@@ -150,7 +236,7 @@ void vault_touch(int x, int y, int z)
     vault_t v;
     int k;
     if (M.mode == MODE_CREATIVE || !vault_chest(x, y, z, &v, &k)) return;
-    if (!cur_on || cur.cx != v.cx || cur.cz != v.cz) { cur = v; cur_on = true; woke = -1; tripped = false; }
+    if (!cur_on || cur.cx != v.cx || cur.cz != v.cz) { if (cur_on && tripped) trip_end(); cur = v; cur_on = true; woke = -1; tripped = false; door_t = -1; }
     wake(k);
 }
 
@@ -202,9 +288,11 @@ void vault_tick(uint32_t f)
     vault_t v;
     bool at = M.mode != MODE_CREATIVE && vault_at(px, pz, &v) && py >= v.y0 - 3 && py <= v.y0 + 6;
     if (!at || !cur_on || cur.cx != v.cx || cur.cz != v.cz) {
-        if (cur_on)                                        /* another vault (or none): its Glooms are ordinary now */
+        if (cur_on) {                                      /* another vault (or none): its Glooms are ordinary now */
             for (int i = 0; i < MAX_MOBS; i++) mobs[i].room = 0;
-        cur_on = at; woke = -1; tripped = false;
+            if (tripped) trip_end();
+        }
+        cur_on = at; woke = -1; tripped = false; door_t = -1;
         if (at) cur = v;
     }
     hud_room = -1;
@@ -238,8 +326,11 @@ bool vault_hud(char l[3][48], int *col)
     if (hud_room < 0 || !cur_on) return false;
     if (hud_left) ui_fmt(l[0], 48, "ROOM %d OF %d: %d GLOOM%s", hud_room + 1, cur.n, hud_left, hud_left == 1 ? "" : "S");
     else ui_fmt(l[0], 48, "ROOM %d OF %d: CLEAR", hud_room + 1, cur.n);
-    if (hud_max) ui_fmt(l[1], 48, "TORCHES IN IT CALM %d OF %d", hud_calm, hud_max);
-    else ui_fmt(l[1], 48, "TOO FEW FOR TORCHES TO CALM");
+    if (hud_max) ui_fmt(l[1], 48, "TORCHES CALM %d OF %d,", hud_calm, hud_max);
+    else ui_fmt(l[1], 48, "TOO FEW TO CALM,");
+    int i = kit_find(), len = (int)strlen(l[1]);
+    if (i >= 0 && (tripped || kit_today())) ui_fmt(l[1] + len, 48 - len, " KIT LEFT %d TORCH %d MEAL", VK.k[i].t - VK.k[i].ut, VK.k[i].f - VK.k[i].uf);
+    else ui_fmt(l[1] + len, 48 - len, " KIT %d TORCH %d MEAL (DOWN)", kit_split(), KIT - kit_split());
     if (!hud_chest) ui_fmt(l[2], 48, "CHEST: TAKEN");
     else {
         loot_t lo[3];
@@ -260,15 +351,24 @@ uint32_t vault_sig(void)
     if (hud_room < 0 || !cur_on) return 0;
     hud_s = (uint32_t)(hud_room + 1) | (uint32_t)hud_left << 4 | (uint32_t)hud_calm << 10 | (uint32_t)hud_max << 15 |
             (uint32_t)hud_chest << 20 | (uint32_t)cur.n << 21;
+    int i = kit_find();
+    if (i >= 0) hud_s ^= (uint32_t)VK.k[i].ut << 27 ^ (uint32_t)VK.k[i].uf << 29;
+    hud_s ^= (uint32_t)(kit_split() + 1) << 24 ^ (uint32_t)tripped << 31;
     return hud_s * 2654435761u + 1u;
 }
 
-void vaults_clear(void) { memset(&VR, 0, sizeof VR); cur_on = false; woke = -1; hud_room = -1; }
+void vaults_clear(void) { memset(&VR, 0, sizeof VR); memset(&VK, 0, sizeof VK); VK.last_t = KIT / 2; cur_on = false; woke = -1; hud_room = -1; door_t = -1; }
+bool vaults_kit_save(void) { VK.magic = KIT_MAGIC; return svc_save_write(&VK, sizeof VK); }
+size_t vaults_kit_size(void) { return sizeof VK; }
+void vaults_kit_load(bool there)
+{
+    if (!there || !svc_load_read(&VK, sizeof VK) || VK.magic != KIT_MAGIC || VK.last_t > KIT) { memset(&VK, 0, sizeof VK); VK.last_t = KIT / 2; }
+}
 bool vaults_save(void) { VR.magic = VAULTS_MAGIC; return svc_save_write(&VR, sizeof VR); }
 size_t vaults_size(void) { return sizeof VR; }
 void vaults_load(bool there)
 {
     if (!there || !svc_load_read(&VR, sizeof VR) || VR.magic != VAULTS_MAGIC) memset(&VR, 0, sizeof VR);
-    cur_on = false; woke = -1; hud_room = -1;
+    cur_on = false; woke = -1; hud_room = -1; door_t = -1;
 }
-size_t vaults_ram(void) { return sizeof VR + sizeof cur + sizeof cur_on + sizeof woke + 6 * sizeof(int) + sizeof hud_s; }
+size_t vaults_ram(void) { return sizeof VR + sizeof VK + 4 * sizeof(int) + sizeof cur + sizeof cur_on + sizeof woke + 6 * sizeof(int) + sizeof hud_s; }

@@ -566,6 +566,11 @@ bool vaults_save(void);
 size_t vaults_size(void);
 void vaults_load(bool there);
 size_t vaults_ram(void);
+bool vault_kit_next(void);                /* DOWN at a door, before the day's kit is set: the next split; false: not at one */
+bool vault_kit_take(int meal);            /* a torch (0) or a meal (1) used in a vault room: false, refused (the kit is spent) */
+bool vaults_kit_save(void);
+size_t vaults_kit_size(void);
+void vaults_kit_load(bool there);
 int  vault_kills(int cx, int cz, int k);  /* tests: kills kept for a room */
 
 /* ---------- keeps (keeps.c: the hours layer, KEEPER): founded BEACONs, their lands and kinds ---------- */
