@@ -110,9 +110,13 @@ void tally_hurt(int cause, int hp, bool died)
     add16(&T.hp_by[cause], hp);
     if (died) add8(&T.died_by[cause], 1);
     if (died && vault_room_in(ffloor(P.x), ffloor(P.y), ffloor(P.z)) >= 0) tally_vault(TV_DIED);
+    if (died && ruin_in(ffloor(P.x), ffloor(P.y), ffloor(P.z)) >= 0) tally_ruin(TR_DIED);
 }
 
 const tally_t *tally_now(void) { return &T; }
+
+void tally_ruin(int e) { if (on && e >= 0 && e < NTR) add8(&T.ruin[e], 1); }
+void tally_siege(int e) { if (on && e >= 0 && e < NTS) add8(&T.siege[e], 1); }
 
 static int kit_bin(int n) { return n <= 4 ? n : n <= 6 ? 5 : n <= 9 ? 6 : 7; }
 

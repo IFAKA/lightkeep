@@ -5,14 +5,18 @@
  *   the ROOM   a guarded room, its Glooms counted at the door (and a small chest of its own): fight;
  *   the PIT    a pit crossed on one-block pillars, its fall shown in damage: jump (a fall costs the
  *              hearts and a climb out; there are no stairs: pillar up or dig, as in Minecraft).
+ *   the GATE   a straight way, its price in iron shown: pay it at the gate (use it) and walk through.
  * The chamber's chest may be trapped, its damage shown: open it and take the hit, or open it with a
- * pickaxe in hand and pay the uses shown. Every number is on the HUD in the ruin and at its door;
+ * pickaxe in hand and pay the uses shown. The ruin's shell (walls, floor, roof, the gate) holds against
+ * picks and the pit takes no blocks, so the fork can't be dug or bridged around: its three ways are the
+ * call (a fall into the pit is dug out of through its side, under the floor). Every number is on the HUD in the ruin and at its door;
  * nothing respawns or expires (kills and the trap are kept in the save), and walking past costs nothing.
  *
  * The layout, local (lx 0..14 along the hall to the chamber, lz 0..10), reflected and turned by the hash:
- *   x = 0, 4, 10, 14 and z = 0, 10 are walls (z = 5 between the room and the pit); the way in is (0, 5);
- *   the hall lx 1..3; the room lx 5..9, lz 1..4, doors (4, 2) and (10, 2); the pit lx 5..9, lz 6..9,
- *   doors (4, prow) and (10, prow); the chamber lx 11..13, its chest at (13, 5); the room's chest (7, 1).
+ *   x = 0, 4, 10, 14 and z = 0, 10 are walls (and z = 4, 6 for lx 5..9); the way in is (0, 5);
+ *   the hall lx 1..3; the room lx 5..9, lz 1..3, doors (4, 2) and (10, 2); the corridor lx 5..9, lz 5, its
+ *   gate (4, 5) and door (10, 5); the pit lx 5..9, lz 7..9, doors (4, prow) and (10, prow); the chamber
+ *   lx 11..13, its chest at (13, 5); the room's chest (7, 1).
  */
 #include "lightkeep.h"
 
@@ -52,6 +56,7 @@ bool ruin_in_cell(int cx, int cz, ruin_t *r)
     r->uses = (uint8_t)(15 + (h >> 23) % 4 * 5);           /* or 15..30 of a pickaxe's uses */
     int n = 1 + (int)((h >> 26) % 3) + hub_dist((float)mx, (float)mz) / 160;
     r->glooms = (uint8_t)(n > 6 ? 6 : n);
+    r->price = (uint8_t)(3 + hash4(cx, 1, cz, 67) % 4);    /* the gate: 3..6 iron (the chest holds 3..10) */
     return true;
 }
 
@@ -84,11 +89,13 @@ bool ruin_local(const ruin_t *r, int x, int z, int *lx, int *lz)
 int ruin_part(const ruin_t *r, int lx, int lz)
 {
     if (lx == 0 && lz == 5) return RP_DOOR;
+    if (lx == 4 && lz == 5) return RP_GATE;
     if (lx == 4 && (lz == 2 || lz == r->prow)) return RP_DOOR;
-    if (lx == 10 && (lz == 2 || lz == r->prow)) return RP_DOOR;
+    if (lx == 10 && (lz == 2 || lz == 5 || lz == r->prow)) return RP_DOOR;
     if (lx == 0 || lx == 4 || lx == 10 || lx == 14 || lz == 0 || lz == 10) return RP_WALL;
-    if (lx >= 5 && lx <= 9 && lz == 5) return RP_WALL;
-    if (lx >= 5 && lx <= 9 && lz < 5) return lx == 7 && lz == 1 ? RP_SMALL : RP_ROOM;
+    if (lx >= 5 && lx <= 9 && (lz == 4 || lz == 6)) return RP_WALL;
+    if (lx >= 5 && lx <= 9 && lz == 5) return RP_CORR;
+    if (lx >= 5 && lx <= 9 && lz < 4) return lx == 7 && lz == 1 ? RP_SMALL : RP_ROOM;
     if (lx >= 5 && lx <= 9) {
         bool pillar = lz == r->prow && (r->gap == 1 ? (lx == 6 || lx == 8) : lx == 7);
         return pillar ? RP_PILLAR : RP_PIT;
@@ -109,7 +116,7 @@ void ruin_column(int x, int z, uint8_t *c)
     uint8_t wall = hash4(x, y0, z, 64) % 4 ? cell_of(STONEBRICK) : cell_of(MOSSY);
     c[y0] = cell_of(STONEBRICK);
     c[y0 + 5] = wall;                      /* four high inside, doors to the roof: room for a jump's head */
-    for (int y = y0 + 1; y <= y0 + 4; y++) c[y] = p == RP_WALL ? wall : cell_of(AIR);
+    for (int y = y0 + 1; y <= y0 + 4; y++) c[y] = p == RP_WALL || p == RP_GATE ? wall : cell_of(AIR);
     if (p == RP_PIT) for (int y = y0 - r.depth + 1; y <= y0; y++) c[y] = cell_of(AIR);
     if (p == RP_PIT || p == RP_PILLAR) c[y0 - r.depth] = cell_of(STONE);
     if (p == RP_PILLAR) for (int y = y0 - r.depth + 1; y <= y0; y++) c[y] = cell_of(STONEBRICK);
@@ -119,7 +126,8 @@ void ruin_column(int x, int z, uint8_t *c)
 /* ---------- in play ---------- */
 
 static ruin_t cur;
-static bool cur_on, woke;
+static bool cur_on, woke, fell, reached;
+static int via;                            /* the way this visit took: 0 none yet, 1 + TR_ROOMWAY.. */
 static int hud_on;
 static uint32_t hud_h;
 
@@ -183,8 +191,9 @@ int ruin_touch(int x, int y, int z, bool pick)
     if (M.mode == MODE_CREATIVE || !ruin_at(x, z, &r) || !ruin_local(&r, x, z, &lx, &lz) || y != r.y0 + 1) return 0;
     if (ruin_part(&r, lx, lz) != RP_CHEST || ruin_sprung(&r)) return 0;
     RR.r[rec_i(&r, true)].sprung = 1;
-    if (pick) { toast_now("TRAP DISARMED", "YOUR PICKAXE PAID FOR IT"); return r.uses; }
+    if (pick) { toast_now("TRAP DISARMED", "YOUR PICKAXE PAID FOR IT"); tally_ruin(TR_DISARMED); return r.uses; }
     toast_now("THE TRAP WENT OFF", NULL);
+    tally_ruin(TR_TRAPPED);
     player_hurt(r.trap, 0, 0, HC_OTHER);
     return 0;
 }
@@ -197,7 +206,7 @@ static void spawn_one(uint32_t f)
     for (int i = 0; i < MAX_MOBS; i++) if (!mobs[i].type) { free_i = i; break; }
     if (free_i < 0) return;
     int bx = 0, bz = 0, bd = -1;
-    for (int j = 0; j < 20; j++) {         /* the free spot farthest from the player */
+    for (int j = 0; j < 15; j++) {         /* the free spot farthest from the player */
         int x, z;
         ruin_world(&cur, 5 + j % 5, 1 + j / 5, &x, &z);
         if (!open_floor(x, cur.y0 + 1, z)) continue;
@@ -226,15 +235,23 @@ void ruin_tick(uint32_t f)
     }
     if (!near || !cur_on || cur.cx != r.cx || cur.cz != r.cz) {
         if (cur_on) for (int i = 0; i < MAX_MOBS; i++) mobs[i].pad4 = 0;   /* left: its Glooms are ordinary now */
-        cur_on = near; woke = false;
-        if (near) cur = r;
+        cur_on = near; woke = fell = reached = false; via = 0;
+        if (near) { cur = r; tally_ruin(TR_SEEN); }
     }
     hud_on = cur_on;
     if (!cur_on || P.hp <= 0) return;
-    if (lx >= 0 && ruin_part(&cur, lx, lz) == RP_ROOM && py >= cur.y0 && py <= cur.y0 + 3 && !woke) {
+    int part = lx >= 0 ? ruin_part(&cur, lx, lz) : -1;
+    if (part == RP_ROOM && py >= cur.y0 && py <= cur.y0 + 3 && !woke) {
         woke = true;
-        if (ruin_left(&cur)) sfx_at(SFX_GROWL, P.x, P.y + 1, P.z);
+        if (ruin_left(&cur)) { sfx_at(SFX_GROWL, P.x, P.y + 1, P.z); tally_ruin(TR_WOKE); }
     }
+    if (!reached) {                        /* which way it went: the last part of a way before the chamber */
+        if (part == RP_ROOM) via = 1 + TR_BY_ROOM;
+        else if ((part == RP_PIT || part == RP_PILLAR) && py > cur.y0) via = 1 + TR_BY_PIT;
+        else if (part == RP_CORR) via = 1 + TR_BY_GATE;
+        if (lx >= 11 && lx <= 13 && py > cur.y0 && py <= cur.y0 + 4) { reached = true; if (via) tally_ruin(via - 1); }
+    }
+    if (part == RP_PIT && P.y < (float)cur.y0 - 0.5f && !fell) { fell = true; tally_ruin(TR_FELL); }
     if (woke) {
         int out = 0;
         for (int i = 0; i < MAX_MOBS; i++) out += mobs[i].type == MOB_GLOOM && mobs[i].pad4 && !mobs[i].dying;
@@ -242,11 +259,59 @@ void ruin_tick(uint32_t f)
     }
 }
 
+/* The shell holds: a ruin's walls, floor, roof and closed gate can't be dug (its ways are the call). */
+bool ruin_holds(int x, int y, int z)
+{
+    ruin_t r;
+    int lx, lz;
+    if (M.mode == MODE_CREATIVE || !ruin_at(x, z, &r) || !ruin_local(&r, x, z, &lx, &lz) || y < r.y0 || y > r.y0 + 5) return false;
+    int p = ruin_part(&r, lx, lz);
+    if (y == r.y0 + 5 || p == RP_WALL || p == RP_GATE) return true;
+    return y == r.y0 && p != RP_PIT;
+}
+
+/* The pit takes no blocks: its jumps are the way (bridged, it would be the hall). */
+bool ruin_no_place(int x, int y, int z)
+{
+    ruin_t r;
+    int lx, lz;
+    if (M.mode == MODE_CREATIVE || !ruin_at(x, z, &r) || !ruin_local(&r, x, z, &lx, &lz)) return false;
+    if (ruin_part(&r, lx, lz) != RP_PIT || y <= r.y0 - r.depth || y > r.y0 + 4) return false;
+    toast_now("THE PIT TAKES NO BLOCKS", "OUT: DIG THROUGH ITS SIDE");
+    return true;
+}
+
+/* The gate, used: its price in iron paid, it opens (for good: the world keeps the edit). */
+bool ruin_gate_use(int x, int y, int z)
+{
+    ruin_t r;
+    int lx, lz;
+    if (M.mode == MODE_CREATIVE || !ruin_at(x, z, &r) || !ruin_local(&r, x, z, &lx, &lz) || ruin_part(&r, lx, lz) != RP_GATE
+        || y <= r.y0 || y > r.y0 + 4) return false;
+    char a[40], b[40];
+    int have = inv_count(I_IRON);
+    if (have < r.price) {
+        ui_fmt(a, sizeof a, "THE GATE: %d IRON", r.price);
+        ui_fmt(b, sizeof b, "YOU HAVE %d", have);
+        toast_now(a, b);
+        return true;
+    }
+    inv_take(I_IRON, r.price);
+    tally_spent(I_IRON, r.price);
+    for (int yy = r.y0 + 1; yy <= r.y0 + 4; yy++) set_block(x, yy, z, AIR);
+    ui_fmt(a, sizeof a, "THE GATE OPENS: %d IRON", r.price);
+    toast_now(a, NULL);
+    sfx(SFX_OK);
+    tally_ruin(TR_PAID);
+    return true;
+}
+
 void ruin_killed(void)
 {
     if (!cur_on) return;
     int i = rec_i(&cur, true);
     if (RR.r[i].killed < 255) RR.r[i].killed++;
+    if (!ruin_left(&cur)) tally_ruin(TR_CLEARED);
 }
 
 bool ruin_hud(char l[3][48], int *col)
@@ -258,7 +323,10 @@ bool ruin_hud(char l[3][48], int *col)
     if (left) ui_fmt(room, sizeof room, "%d GLOOM%s", left, left == 1 ? "" : "S");
     else ui_fmt(room, sizeof room, "CLEAR");
     ui_fmt(l[0], 48, "RUIN: ROOM %s, OR PIT FALL %d", room, cur.depth - 3);
-    ui_fmt(l[1], 48, "PIT: %d JUMPS OVER %d", 4 - cur.gap, cur.gap);
+    int gx, gz;
+    ruin_world(&cur, 4, 5, &gx, &gz);
+    if (get(gx, cur.y0 + 1, gz) == AIR) ui_fmt(l[1], 48, "PIT: %d JUMPS OVER %d. GATE: OPEN", 4 - cur.gap, cur.gap);
+    else ui_fmt(l[1], 48, "PIT: %d JUMPS OVER %d. GATE: %d IRON", 4 - cur.gap, cur.gap, cur.price);
     ruin_world(&cur, 13, 5, &x, &z);
     if (get(x, cur.y0 + 1, z) != CHEST) ui_fmt(l[2], 48, "CHEST: TAKEN");
     else if (!ruin_sprung(&cur)) ui_fmt(l[2], 48, "CHEST TRAP %d DAMAGE, OR %d PICKAXE USES", cur.trap, cur.uses);
@@ -270,19 +338,20 @@ bool ruin_hud(char l[3][48], int *col)
         for (int i = 0; i < n; i++) { len = (int)strlen(l[2]); ui_fmt(l[2] + len, 48 - len, " %d %s", lo[i].n, lo[i].id == I_IRON ? "IRON" : lo[i].id == I_GEM ? "GEM" : "COAL"); }
     }
     *col = left > 0 || !ruin_sprung(&cur);
-    hud_h = ((uint32_t)left | (uint32_t)ruin_sprung(&cur) << 4 | (uint32_t)(get(x, cur.y0 + 1, z) == CHEST) << 5) ^ ((uint32_t)cur.cx << 6) ^ ((uint32_t)cur.cz << 18);
+    hud_h = (uint32_t)(get(gx, cur.y0 + 1, gz) == AIR) << 30;
+    hud_h ^= ((uint32_t)left | (uint32_t)ruin_sprung(&cur) << 4 | (uint32_t)(get(x, cur.y0 + 1, z) == CHEST) << 5) ^ ((uint32_t)cur.cx << 6) ^ ((uint32_t)cur.cz << 18);
     hud_h = hud_h * 2654435761u + 1u;
     return true;
 }
 
 uint32_t ruin_sig(void) { char l[3][48]; int c; return ruin_hud(l, &c) ? hud_h : 0; }
 
-void ruins_clear(void) { memset(&RR, 0, sizeof RR); cur_on = woke = false; hud_on = 0; }
+void ruins_clear(void) { memset(&RR, 0, sizeof RR); cur_on = woke = fell = reached = false; via = 0; hud_on = 0; }
 bool ruins_save(void) { RR.magic = RUINS_MAGIC; return svc_save_write(&RR, sizeof RR); }
 size_t ruins_size(void) { return sizeof RR; }
 void ruins_load(bool there)
 {
     if (!there || !svc_load_read(&RR, sizeof RR) || RR.magic != RUINS_MAGIC) memset(&RR, 0, sizeof RR);
-    cur_on = woke = false; hud_on = 0;
+    cur_on = woke = fell = reached = false; via = 0; hud_on = 0;
 }
-size_t ruins_ram(void) { return sizeof RR + sizeof cur + sizeof cur_on + sizeof woke + sizeof hud_on + sizeof hud_h; }
+size_t ruins_ram(void) { return sizeof RR + sizeof cur + sizeof cur_on + sizeof woke + sizeof fell + sizeof reached + sizeof via + sizeof hud_on + sizeof hud_h; }

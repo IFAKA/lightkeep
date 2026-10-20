@@ -88,7 +88,7 @@ int siege_left(void)
 void siege_dawn(void)
 {
     if (M.mode == MODE_CREATIVE || S.nights == NIGHTS_NONE) { SG.on = 0; return; }
-    if (SG.on && !SG.beaten) toast("THE SIEGE PASSED", "NOTHING LOST");
+    if (SG.on && !SG.beaten) { toast("THE SIEGE PASSED", "NOTHING LOST"); tally_siege(TS_PASSED); }
     SG.on = 0; here = false; calm_n = 0;
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].pad3) mobs[i].pad3 = 0;
     int t = target();
@@ -105,6 +105,7 @@ void siege_dawn(void)
     if (SG.pos < NSIEGE) ui_fmt(b, sizeof b, "BEAT IT: +%d DAYS' YIELD. NEXT: %s", SIEGE_PAY, siege_kinds[siege_next(0)].name);
     else ui_fmt(b, sizeof b, "BEAT IT: +%d DAYS' YIELD. LAST OF THE 8", SIEGE_PAY);
     toast(a, b);
+    tally_siege(TS_SET);
 }
 
 static bool open_at(int x, int y, int z) { return get(x, y, z) == AIR && get(x, y + 1, z) == AIR && (bflag[get(x, y - 1, z)] & F_SOLID); }
@@ -141,6 +142,7 @@ void siege_tick(uint32_t f)
         calm_n = torches_by(k);
         if (calm_n > SG.n / 2) calm_n = SG.n / 2;
         sfx_at(SFX_GROWL, (float)k->x, (float)k->y + 1, (float)k->z);
+        tally_siege(TS_CAME);
     }
     if (!at && here)                       /* gone: its Glooms are ordinary ones now */
         for (int i = 0; i < MAX_MOBS; i++) mobs[i].pad3 = 0;
@@ -158,6 +160,7 @@ void siege_killed(void)
     if (siege_left()) return;
     SG.beaten = 1;
     keep_add_days(SG.keep, SIEGE_PAY);
+    tally_siege(TS_BEATEN);
     char a[48];
     ui_fmt(a, sizeof a, "SIEGE BEATEN: +%d DAYS IN ITS STORE", SIEGE_PAY);
     toast_now(a, NULL);

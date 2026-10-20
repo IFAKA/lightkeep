@@ -185,7 +185,7 @@ static void tally_report(void)
     if (!nt) { printf("\nTALLY: no visits counted yet\n"); return; }
     uint32_t sec[TY_SCR] = {0}, prs[TY_SCR] = {0}, opn[TY_SCR] = {0}, btn[16] = {0}, hb[9] = {0}, ev[NTE] = {0}, hp[NHC] = {0};
     uint32_t it[7][TY_ID] = {{0}}, hu[NHC] = {0}, di[NHC] = {0}, ki[8] = {0}, ta[8] = {0}, walked = 0, wet = 0, deep = 0;
-    uint32_t va[NTV] = {0}, kt[8] = {0}, kf[8] = {0};
+    uint32_t va[NTV] = {0}, kt[8] = {0}, kf[8] = {0}, ru[NTR] = {0}, sg[NTS] = {0};
     for (int i = 0; i < nt; i++) {
         const tally_t *t = &TV[i];
         const uint8_t *a[7] = {t->mined, t->placed, t->crafted, t->got, t->lost, t->spent, t->broke};
@@ -197,6 +197,8 @@ static void tally_report(void)
         for (int h = 0; h < NHC; h++) { hu[h] += t->hurt_by[h]; di[h] += t->died_by[h]; hp[h] += t->hp_by[h]; }
         for (int m = 0; m < 8; m++) { ki[m] += t->kills[m]; ta[m] += t->tamed[m]; }
         for (int e = 0; e < NTV; e++) va[e] += t->vault[e];
+        for (int e = 0; e < NTR; e++) ru[e] += t->ruin[e];
+        for (int e = 0; e < NTS; e++) sg[e] += t->siege[e];
         for (int b = 0; b < 8; b++) { kt[b] += t->kit_t[b]; kf[b] += t->kit_f[b]; }
         walked += t->walked; wet += t->wet;
         if (t->deepest > deep) deep = t->deepest;
@@ -250,6 +252,11 @@ static void tally_report(void)
     for (int h = 0; h < NHC; h++) if (hu[h] || di[h]) printf("  %-16s %5u %6u %7u\n", hc_name[h], hu[h], hp[h], di[h]);
     printf("\nCREATURES          defeated  tamed\n");
     for (int m = 1; m < 8; m++) if (ki[m] || ta[m]) printf("  %-16s %8u %6u\n", kind_name[m], ki[m], ta[m]);
+
+    printf("\nRUINS              %u visits; to the chest by the room %u, the pit %u, the gate %u; %u rooms woken, %u cleared\n",
+           ru[TR_SEEN], ru[TR_BY_ROOM], ru[TR_BY_PIT], ru[TR_BY_GATE], ru[TR_WOKE], ru[TR_CLEARED]);
+    printf("  %u falls, %u gates paid, traps %u taken %u disarmed, %u deaths\n", ru[TR_FELL], ru[TR_PAID], ru[TR_TRAPPED], ru[TR_DISARMED], ru[TR_DIED]);
+    printf("SIEGES             %u announced, %u met, %u beaten, %u passed\n", sg[TS_SET], sg[TS_CAME], sg[TS_BEATEN], sg[TS_PASSED]);
 
     printf("\nVAULTS             %u trips, %u rooms woken, %u cleared; inside: %u torches lit, %u meals, %u deaths\n",
            va[TV_TRIP], va[TV_ROOM], va[TV_CLEAR], va[TV_TORCH], va[TV_MEAL], va[TV_DIED]);

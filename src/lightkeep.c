@@ -1014,6 +1014,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
 {
     if (door_press) return;
     int id = held_id();
+    if (ruin_gate_use(h->x, h->y, h->z)) { door_press = true; return; }   /* a ruin's gate: pay and open, or its price */
     if (!(sneak && id)) {                                   /* sneak with something in hand: skip the block, like Minecraft */
         if (h->b == TABLE) { menu_open(SC_INV, ST_TABLE); sfx(SFX_OK); return; }
         if (h->b == FURNACE) { menu_open(SC_INV, ST_FURNACE); sfx(SFX_OK); return; }
@@ -1092,6 +1093,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         vox[col * WH + qy] = (uint8_t)keep;
         if (trap) return;
     }
+    if (ruin_no_place(qx, qy, qz)) return;
     if (place == TORCH && vault_room_in(qx, qy, qz) >= 0 && !vault_kit_take(0)) return;
     if (!(wall ? set_wall_torch(qx, qy, qz, wall) : set_block(qx, qy, qz, place))) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return; }
     sfx_block(place, 2, hash4(qx, qy, qz, 6));
@@ -1402,6 +1404,9 @@ static void play_update(const input_t *in)
         } else if (h.b == GRAVE) {                             /* no digging: it opens at once, no tool wears */
             if (!grave_hit) grave_open(h.x, h.y, h.z);
             grave_hit = true;
+            mine_y = -1; mine_prog = 0;
+        } else if (h.b && ruin_holds(h.x, h.y, h.z)) {        /* a ruin's shell: its ways in are the call */
+            if (pressed & BTN_R) toast_now("RUIN STONE HOLDS", "ITS WAYS: THE ROOM, THE PIT, THE GATE");
             mine_y = -1; mine_prog = 0;
         } else if (h.b) {
             if (M.mode == MODE_CREATIVE) {

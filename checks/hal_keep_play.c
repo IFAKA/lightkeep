@@ -266,6 +266,7 @@ int main(void)
     /* ---------- the storyteller: a siege a night, its kind from a cycle of eight ---------- */
     {
         int r3 = keep_at(b3x, b3y, b3z), sk, skind, sn;
+        tally_begin();                                     /* the tally counts the sieges from here */
         siege_dawn();
         CHECK(siege_on(&sk, &skind, &sn) && sk == r3 && sn >= 1, "dawn: a siege announced at the ROAD, the keep outside the WATCH (%d, keep %d)", sn, sk);
         int nx = siege_next(0);
@@ -298,6 +299,9 @@ int main(void)
         CHECK(!siege_left() && !siege_on(&sk, &skind, &sn), "all beaten (%d frames)", safety);
         CHECK(keep_get(r3)->store[KR_WOOD] == st0[KR_WOOD] + 3 * y3[KR_WOOD] && keep_get(r3)->store[KR_CROP] == st0[KR_CROP] + 3 * y3[KR_CROP],
               "beaten: three days of its yield in its store (wood %d -> %d, a day %d)", st0[KR_WOOD], keep_get(r3)->store[KR_WOOD], y3[KR_WOOD]);
+        const tally_t *ty = tally_now();
+        CHECK(ty->siege[TS_SET] == 1 && ty->siege[TS_CAME] == 1 && ty->siege[TS_BEATEN] == 1 && !ty->siege[TS_PASSED],
+              "the tally: announced, met, beaten (%d %d %d %d)", ty->siege[TS_SET], ty->siege[TS_CAME], ty->siege[TS_BEATEN], ty->siege[TS_PASSED]);
         bool kinds[NSIEGE] = {false};
         kinds[skind] = true;
         siege_dawn();
@@ -306,6 +310,8 @@ int main(void)
         kinds[skind] = true;
         for (int d = 0; d < 6; d++) { siege_dawn(); if (siege_on(&sk, &skind, &sn) && !kinds[skind]) { kinds[skind] = true; distinct++; } }
         CHECK(distinct == NSIEGE, "a round: eight sieges, eight kinds (%d)", distinct);
+        CHECK(tally_now()->siege[TS_PASSED] == 6 && tally_now()->siege[TS_SET] == 8, "the tally: the unfought ones passed (%d of %d)",
+              tally_now()->siege[TS_PASSED], tally_now()->siege[TS_SET]);
         int before = skind;
         CHECK(save_world(1), "saved");
         start_world(1, -1);

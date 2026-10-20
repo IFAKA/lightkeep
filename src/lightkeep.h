@@ -596,10 +596,10 @@ size_t siege_ram(void);
 typedef struct {
     int16_t cx, cz;                        /* its cell (DCELL) */
     int     x0, z0, y0;                    /* the footprint's corner; y0: the floor */
-    uint8_t rot, depth, prow, gap, trap, uses, glooms;   /* trap: its damage, 0 none; uses: a pickaxe's to disarm it */
+    uint8_t rot, depth, prow, gap, trap, uses, glooms, price;   /* trap: its damage, 0 none; uses: a pickaxe's to disarm it; price: the gate's iron */
     uint32_t h;
 } ruin_t;
-enum { RP_HALL, RP_WALL, RP_DOOR, RP_ROOM, RP_SMALL, RP_PIT, RP_PILLAR, RP_CHEST };
+enum { RP_HALL, RP_WALL, RP_DOOR, RP_ROOM, RP_SMALL, RP_PIT, RP_PILLAR, RP_CHEST, RP_CORR, RP_GATE };
 bool ruin_in_cell(int cx, int cz, ruin_t *r);
 bool ruin_at(int x, int z, ruin_t *r);
 void ruin_world(const ruin_t *r, int lx, int lz, int *x, int *z);   /* local to the world */
@@ -613,6 +613,9 @@ bool ruin_chest(int x, int y, int z, loot_t *out, int *n);         /* a ruin's c
 int  ruin_touch(int x, int y, int z, bool pick);   /* opened or hit: the trap goes off (0) or a pickaxe pays (its uses) */
 void ruin_tick(uint32_t frame);
 void ruin_killed(void);
+bool ruin_holds(int x, int y, int z);      /* its shell: no digging (survival) */
+bool ruin_no_place(int x, int y, int z);   /* the pit: no blocks (toasts why) */
+bool ruin_gate_use(int x, int y, int z);   /* the gate used: paid and opened, or its price told */
 bool ruin_hud(char l[3][48], int *col);
 uint32_t ruin_sig(void);
 void ruins_clear(void);
@@ -1241,6 +1244,8 @@ size_t diary_ram(void);
 enum { HC_OTHER, HC_GLOOM, HC_FALL, HC_DROWN, HC_STARVE, NHC };   /* what hurt */
 enum { TE_CRAFT, TE_CRAFT_ALL, TE_CRAFT_NONE, TE_MOVE, TE_SORT, TE_TRASH, TE_UNTRASH, TE_FULL,
        TE_TOAST, TE_SEL, TE_JUMP, TE_TRAVEL, TE_PLAN, TE_SLEEP, NTE };   /* things done, counted */
+enum { TR_SEEN, TR_WOKE, TR_CLEARED, TR_BY_ROOM, TR_BY_PIT, TR_BY_GATE, TR_FELL, TR_PAID, TR_TRAPPED, TR_DISARMED, TR_DIED, NTR };   /* in ruins: visits, rooms woken and cleared, the way to the chest, falls, gates paid, traps taken or disarmed, deaths */
+enum { TS_SET, TS_CAME, TS_BEATEN, TS_PASSED, NTS };   /* sieges: announced, met at the keep, beaten, passed */
 enum { TV_TRIP, TV_ROOM, TV_CLEAR, TV_TORCH, TV_MEAL, TV_DIED, NTV };   /* in vaults (milestone 11: the kit the player really brings) */
 typedef struct {
     uint32_t seq;                          /* the diary record's: 0 = empty */
@@ -1262,7 +1267,9 @@ typedef struct {
     uint16_t first_lit;                    /* seconds in when the first light was lit, 0 none (the diary says 0 lights lit in an hour's play) */
     uint8_t  vault[NTV];                   /* TV_*: trips, rooms woken, cleared, torches lit and meals eaten inside, deaths inside */
     uint8_t  kit_t[8], kit_f[8];           /* at each trip's start, torches and food carried: 0 1 2 3 4 5-6 7-9 10+ */
-    uint8_t  spare[1024 - 4 - 4 - 7 * TY_ID - 5 * TY_SCR - 32 - 18 - 2 * NTE - 4 * NHC - 16 - 12 - NTV - 16];
+    uint8_t  ruin[NTR];                    /* TR_* */
+    uint8_t  siege[NTS];                   /* TS_* */
+    uint8_t  spare[1024 - 4 - 4 - 7 * TY_ID - 5 * TY_SCR - 32 - 18 - 2 * NTE - 4 * NHC - 16 - 12 - NTV - 16 - NTR - NTS];
 } tally_t;
 _Static_assert(sizeof(tally_t) == 1024, "a tally record");
 #define TALLY_N    128                     /* kept (128 KB of flash) */
@@ -1283,6 +1290,8 @@ void tally_hurt(int cause, int hp, bool died);
 void tally_kill(int type);
 void tally_tamed(int type);
 void tally_vault(int e);                   /* TV_*; TV_TRIP also counts the kit carried */
+void tally_ruin(int e);                    /* TR_* */
+void tally_siege(int e);                   /* TS_* */
 bool tally_get(uint32_t seq, tally_t *t);  /* the record kept beside diary record seq */
 const tally_t *tally_now(void);            /* tests: this visit's record so far */
 size_t tally_ram(void);
