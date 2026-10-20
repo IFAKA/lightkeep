@@ -172,24 +172,63 @@ static void add_trees(int x, int z, uint8_t *c)
 
 /* Dungeons: at most one per 24x24 cell, a 7x5x7 mossy room with doorways and
  * one or two loot chests, buried at y 5..14 (some poke out under the sea). */
-#define DCELL 24
-static void add_dungeon(int x, int z, uint8_t *c)
+/* A vault: 2-5 rooms of 7x7 in a chain (walls shared), one cell in three, deep down. Rooms snake
+   through a 3x2 grid, mirrored by the hash; the way in is room 0's outer door, and each room has one
+   door into the next and a chest in the corner far from the door in (out of reach from outside it). */
+bool vault_in_cell(int cx, int cz, vault_t *v)
 {
-    int cx = fdiv(x, DCELL), cz = fdiv(z, DCELL);
+    static const int8_t sgx[VROOMS] = {0, 1, 2, 2, 1}, sgz[VROOMS] = {0, 0, 0, 1, 1};
     uint32_t r = hash4(cx, 0, cz, 61);
-    if (r % 3) return;
-    int x0 = cx * DCELL + 6 + (int)((r >> 4) % 12), z0 = cz * DCELL + 6 + (int)((r >> 9) % 12);
-    int y0 = 5 + (int)((r >> 14) % 10), dx = x - x0, dz = z - z0;
-    if (dx < -3 || dx > 3 || dz < -3 || dz > 3) return;
-    bool wall = dx == -3 || dx == 3 || dz == -3 || dz == 3;
-    bool door = wall && (dx == 0 || dz == 0);
+    if (r % 3) return false;
+    v->cx = (int16_t)cx; v->cz = (int16_t)cz; v->h = r;
+    v->n = (int8_t)(2 + (int)((r >> 20) % 4));
+    v->x0 = cx * DCELL + 1 + (int)((r >> 4) % 4); v->z0 = cz * DCELL + 1 + (int)((r >> 9) % 8);
+    v->y0 = 5 + (int)((r >> 14) % 10);
+    bool mx = (r >> 24) & 1, mz = (r >> 25) & 1;
+    for (int k = 0; k < v->n; k++) {
+        int gx = mx ? 2 - sgx[k] : sgx[k], gz = mz ? 1 - sgz[k] : sgz[k];
+        v->rx[k] = (int16_t)(v->x0 + 6 * gx); v->rz[k] = (int16_t)(v->z0 + 6 * gz);
+    }
+    for (int k = 0; k < v->n; k++) {                       /* the door into room k: from room k-1, or (k 0) away from room 1 */
+        int dx = k ? v->rx[k] - v->rx[k - 1] : v->rx[0] - v->rx[1], dz = k ? v->rz[k] - v->rz[k - 1] : v->rz[0] - v->rz[1];
+        dx = dx > 0 ? 1 : dx < 0 ? -1 : 0; dz = dz > 0 ? 1 : dz < 0 ? -1 : 0;
+        if (k == 0) { dx = -dx; dz = -dz; }                /* room 0's door faces out, away from room 1 */
+        v->dx[k] = (int16_t)(v->rx[k] + 3 - 3 * dx); v->dz[k] = (int16_t)(v->rz[k] + 3 - 3 * dz);
+        v->kx[k] = (int16_t)(v->rx[k] + 3 + 2 * dx + (dx ? 0 : 2)); v->kz[k] = (int16_t)(v->rz[k] + 3 + 2 * dz + (dz ? 0 : 2));
+    }
+    return true;
+}
+
+bool vault_at(int x, int z, vault_t *v) { return vault_in_cell(fdiv(x, DCELL), fdiv(z, DCELL), v); }
+
+/* Which room's footprint (walls included) holds the column: -1 none; *wall, *door as they are. */
+int vault_room_col(const vault_t *v, int x, int z, bool *wall, bool *door)
+{
+    int in = -1;
+    *wall = *door = false;
+    for (int k = 0; k < v->n; k++) {
+        int lx = x - v->rx[k], lz = z - v->rz[k];
+        if (lx < 0 || lx > 6 || lz < 0 || lz > 6) continue;
+        if (lx == 0 || lx == 6 || lz == 0 || lz == 6) *wall = true;
+        if (x == v->dx[k] && z == v->dz[k]) *door = true;
+        if (in < 0 || (lx > 0 && lx < 6 && lz > 0 && lz < 6)) in = k;
+    }
+    return in;
+}
+
+static void add_vault(int x, int z, uint8_t *c)
+{
+    vault_t v;
+    bool wall, door;
+    if (!vault_at(x, z, &v) || vault_room_col(&v, x, z, &wall, &door) < 0) return;
+    int y0 = v.y0;
     for (int y = y0; y <= y0 + 4; y++) {
         bool shell = wall || y == y0 || y == y0 + 4;
         if (shell && !(door && (y == y0 + 1 || y == y0 + 2)))
             c[y] = hash4(x, y, z, 62) % 3 ? cell_of(MOSSY) : cell_of(COBBLE);
         else c[y] = AIR;
     }
-    if (dz == 0 && (dx == -2 || (dx == 2 && ((r >> 20) & 1)))) c[y0 + 1] = cell_of(CHEST);
+    for (int k = 0; k < v.n; k++) if (x == v.kx[k] && z == v.kz[k]) c[y0 + 1] = cell_of(CHEST);
 }
 
 void gen_column(int x, int z, uint8_t *c)
@@ -229,7 +268,7 @@ void gen_column(int x, int z, uint8_t *c)
             }
         }
     }
-    add_dungeon(x, z, c);
+    add_vault(x, z, c);
     if (!sandy) {
         add_trees(x, z, c);
         /* flowers on open grass, in patches of one colour with a few strays */

@@ -529,12 +529,52 @@ void fx_gift(float x, float y, float z, uint16_t c);   /* bits of a gift hop up 
 void fx_tick(void);                        /* every frame of play */
 uint32_t fx_sig(void);                     /* bits in the air: the view redraws */
 
+/* ---------- vaults (world.c makes them, vaults.c runs them) ----------
+ * A vault is 2-5 rooms in a chain, deep down. At each door the HUD shows the room's Glooms and its
+ * chest; each torch lit inside calms one (at most half the room); the Glooms wake when the player
+ * steps in or touches the chest, and nothing respawns: kills are kept in the save. A bag dropped in a
+ * room is guarded by the Glooms left alive there. Danger rises with depth and with distance from
+ * spawn and the lights lit (the hubs). */
+typedef struct { uint8_t id, n; } loot_t;
+#define DCELL      24                      /* one vault cell in three */
+#define VROOMS     5
+#define MAX_VAULTS 16                      /* vaults with kills kept in a save (the farthest forgotten first) */
+typedef struct {
+    int16_t cx, cz;                        /* its cell */
+    int8_t  n;                             /* rooms */
+    int     x0, z0, y0;                    /* the grid's corner; y0: the floor */
+    int16_t rx[VROOMS], rz[VROOMS];        /* each room's corner (walls at +0 and +6) */
+    int16_t dx[VROOMS], dz[VROOMS];        /* the door into each room (room 0: the way in) */
+    int16_t kx[VROOMS], kz[VROOMS];        /* each room's chest, on the floor + 1 */
+    uint32_t h;
+} vault_t;
+bool vault_in_cell(int cx, int cz, vault_t *v);
+bool vault_at(int x, int z, vault_t *v);
+int  vault_room_col(const vault_t *v, int x, int z, bool *wall, bool *door);   /* the room whose footprint holds it, -1 none */
+int  vault_room_in(int x, int y, int z);  /* the room at a block (walls and doors too), -1: no vault room there */
+int  vault_count(const vault_t *v, int k);                  /* Glooms room k holds before any kill */
+void vault_state(const vault_t *v, int k, int *left, int *calm, int *calm_max);   /* left to wake (after kills and calm) */
+int  vault_loot(const vault_t *v, int k, loot_t *out, bool *rare);              /* what room k's chest holds */
+bool vault_chest(int x, int y, int z, vault_t *v, int *k);  /* a vault's chest block: which */
+void vault_touch(int x, int y, int z);    /* the player hit or opened a block: a vault's chest wakes its room */
+void vault_tick(uint32_t frame);          /* in play: rooms wake, the Glooms out match what is left */
+void vault_killed(int tag);               /* a vault Gloom died (its mob's tag) */
+bool vault_hud(char l[3][32], int *col);  /* the door's lines when near one; col: 1 Glooms wait, 0 clear */
+uint32_t vault_sig(void);
+void vaults_clear(void);
+bool vaults_save(void);
+size_t vaults_size(void);
+void vaults_load(bool there);
+size_t vaults_ram(void);
+int  vault_kills(int cx, int cz, int k);  /* tests: kills kept for a room */
+
 /* ---------- mobs (mobs.c) ---------- */
 enum { MOB_GLOOM = 1, MOB_BOAR, MOB_BUNNY, MOB_OWL, NMOB };   /* the owl: only as the giant tree's gift */
 typedef struct {
     uint8_t type, hurt, flee, pet;         /* pet: 1..MAX_PETS = stands for M.pets[pet - 1] */
     uint8_t wett, shake, pad0, pad1;       /* pets: wet-fur timer (frames), shake-dry timer; pad0: a pet soaking, a Gloom on the trail */
     uint8_t fed, love, hat, dying;         /* treats given (taming; a pet: lying by its favourite block), hearts timer, hat (not pets: photos), death timer */
+    uint8_t room, pad2, pad3, pad4;        /* a vault's Gloom: 1 + its room (vaults.c), 0 not */
     float   x, y, z, vy, mx, mz, kx, kz;   /* position, fall speed, walk and knockback per frame */
     int     hp, cd, think, stuck;
 } mob_t;
@@ -601,7 +641,6 @@ int  tool_max(int id);
 int  break_frames(int b, int held, bool *drops);
 int  block_tool(int b);                           /* the tool kind that digs it fastest (K_PICK, K_AXE, K_SHOVEL, K_NONE) */
 int  block_drop(int b, uint32_t r, int *n);
-typedef struct { uint8_t id, n; } loot_t;
 #define LOOT_N 10
 int  chest_loot(int x, int y, int z, loot_t *out, int *hat, bool *jackpot);   /* what it gave: how many kinds */
 int  weapon_damage(int held);
@@ -646,6 +685,8 @@ uint32_t hand_sig(void);                   /* the hand's place and what it holds
 size_t ui_ram(void);
 #define HUD_TOP  (VY + LK_VIEW_H - 64)
 #define TOAST_H  40
+#define VAULT_Y  (HUD_TOP - 35)            /* a vault's door panel, above the hearts */
+#define VAULT_H  32
 #define LINE     18                        /* a text line in menus: 10 px letters + gap */
 
 /* ---------- sound (audio.c) ---------- */

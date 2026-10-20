@@ -191,7 +191,7 @@ static void spawn(uint32_t frame)
         int cap = director_cap(S.nights == NIGHTS_GENTLE ? 2 : 5);
         if (M.mode != MODE_CREATIVE && S.nights != NIGHTS_NONE && nh < cap && !sun_near((float)x + 0.5f, (float)z + 0.5f, 12))   /* a sun stone keeps them away */
             for (int y = (int)((r >> 16) % (unsigned)(top > 2 ? top : 2)); y > 0; y--)
-                if (standable(x, y, z) && light_at(x, y, z) <= 1) {
+                if (standable(x, y, z) && light_at(x, y, z) <= 1 && vault_room_in(x, y, z) < 0) {   /* a vault's rooms hold only their own */
                     memset(m, 0, sizeof *m);
                     m->type = MOB_GLOOM; m->hp = 20;
                     m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
@@ -221,6 +221,7 @@ static void kill(mob_t *m, bool by_player)
         tally_kill(MOB_GLOOM); trail(TK_KILL, MOB_GLOOM);
         if (++M.kills >= 5) goal(G_KILL);
     }
+    if (m->room) { vault_killed(m->room); m->room = 0; }   /* nothing respawns: the vault keeps the count */
     sfx_at(m->type == MOB_GLOOM ? SFX_VANISH : SFX_OINK, m->x, m->y + 0.5f, m->z);
     m->dying = DIE_T;
 }
@@ -534,6 +535,7 @@ static bool rest_find(int p)
 void mobs_update(uint32_t frame)
 {
     if (M.mode != MODE_CREATIVE) director_tick();
+    vault_tick(frame);
     if (frame % 40 == 0) spawn(frame);
     pets_sync();
     static float lx, lz;                                       /* you, standing still: a pet's trick, a rest */

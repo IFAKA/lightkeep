@@ -583,6 +583,20 @@ void ui_overlays(uint16_t *fb)
         ui_text(fb, VX + 30 - ui_text_w("GLOOMS", 1) / 2, HB_Y - 3, "GLOOMS", RGB565(200, 200, 220), 1);
         ui_text(fb, VX + 30 - ui_text_w(b, 2) / 2, HB_Y + 7, b, c, 2);
     }
+    char vl[3][32];
+    int vc;
+    if (vault_hud(vl, &vc)) {                              /* a vault's door: the room's Glooms, the torches' calm, the chest */
+        int w = 0;
+        for (int i = 0; i < 3; i++) if (ui_text_w(vl[i], 1) > w) w = ui_text_w(vl[i], 1);
+        int x = VX + (LK_VIEW_W - w) / 2 - 5, y = VAULT_Y;
+        if (ui_visible(x, y, w + 10, VAULT_H)) {
+            ui_fill(fb, x, y, w + 10, VAULT_H, RGB565(30, 30, 50));
+            ui_fill(fb, x, y, 2, VAULT_H, vc ? RGB565(255, 90, 80) : RGB565(120, 220, 140));
+            ui_text(fb, x + 5, y + 2, vl[0], vc ? RGB565(255, 200, 190) : RGB565(200, 255, 210), 1);
+            ui_text(fb, x + 5, y + 12, vl[1], RGB565(200, 200, 220), 1);
+            ui_text(fb, x + 5, y + 22, vl[2], RGB565(255, 230, 120), 1);
+        }
+    }
     if (M.mode == MODE_DAILY) {                            /* the race clock, left of the hotbar */
         char b[8];
         unsigned t = M.frames / TARGET_FPS;

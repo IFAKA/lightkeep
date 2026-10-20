@@ -348,6 +348,14 @@ int chest_loot(int x, int y, int z, loot_t *out, int *hat, bool *jackpot)
     wonder_t w;
     lo = out; nlo = 0; *hat = 0; *jackpot = false;
     bool wonder = wonder_at(x, z, &w) && !w.nochest && x == w.ax + w.kx && y == w.ky && z == w.az + w.kz;
+    vault_t v;
+    int k;
+    if (!wonder && vault_chest(x, y, z, &v, &k)) {         /* a vault's chest: what its door showed */
+        loot_t vl[3];
+        int n = vault_loot(&v, k, vl, jackpot);
+        for (int i = 0; i < n; i++) take(vl[i].id, vl[i].n);
+        return nlo;
+    }
     if (!wonder) {
         take(I_COAL, 2 + (int)(r % 5));
         take(I_IRON, 1 + (int)((r >> 4) % 3));

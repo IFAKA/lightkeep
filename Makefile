@@ -127,6 +127,9 @@ whole: $(CORE) $(LKG) hal/hal_whole.c
 	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@ -lm
 
 # The pets' bond (mobs.c): how it grows, each stage said once and seen in what the pet does: ./pets exits 1 on a failure.
+vaults: $(CORE) $(LKG) hal/hal_vault_play.c
+	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@ -lm
+
 pets: $(CORE) $(LKG) hal/hal_pets.c
 	$(CC) $(CFLAGS) $(LKD) $(LKT) $(LK) $(INC) $^ -o $@ -lm
 
@@ -227,7 +230,7 @@ test-fp: headless-fp
 	./headless-fp 3000 2 > /dev/null && echo "seed 2 ok"
 	./headless-fp 3000 3 > /dev/null && echo "seed 3 ok"
 
-test-lk: headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail report alloc night craft sound whole pets
+test-lk: headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail report alloc night craft sound whole pets vaults
 	games/lightkeep/lint-ui.sh
 	./balance | tail -1
 	./headless-lk 3000 1
@@ -252,10 +255,11 @@ test-lk: headless-lk headless-lk-night caves shots doors grave title places name
 	./sound
 	./whole /tmp/lk-whole | tail -1
 	./pets
+	./vaults
 
 clean:
-	rm -f trail whole pets craft sound album cover night alloc diary report cores flash headless-lk-flash shots-flash headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots doors grave title places names qemu-fp.elf qemu-lk.elf qemu-lk-water.elf qemu-iso.elf frame.ppm
+	rm -f vaults trail whole pets craft sound album cover night alloc diary report cores flash headless-lk-flash shots-flash headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots doors grave title places names qemu-fp.elf qemu-lk.elf qemu-lk-water.elf qemu-iso.elf frame.ppm
 
 # Always rebuild (takes a second) so changing FP=... is never silently ignored.
-.PHONY: whole pets craft sound album cover night alloc diary report cores flash headless-lk-flash shots-flash test-pico web-lk all test test-fp test-lk clean cpu cpu-fp cpu-lk cpu-lk-water headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots doors grave title places names \
+.PHONY: vaults whole pets craft sound album cover night alloc diary report cores flash headless-lk-flash shots-flash test-pico web-lk all test test-fp test-lk clean cpu cpu-fp cpu-lk cpu-lk-water headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots doors grave title places names \
         qemu-fp.elf qemu-lk.elf qemu-lk-water.elf qemu-iso.elf
