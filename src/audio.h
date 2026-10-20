@@ -1,0 +1,47 @@
+/*
+ * audio.h - what audio.c offers the other files. Included by lightkeep.h: include that, not this.
+ */
+#ifndef LK_AUDIO_H
+#define LK_AUDIO_H
+
+/* ---------- sound (audio.c) ---------- */
+enum {
+    SFX_DIG, SFX_BREAK, SFX_PLACE, SFX_STEP, SFX_HURT, SFX_MOB_HURT, SFX_GROWL, SFX_EAT,
+    SFX_PICKUP, SFX_CRAFT, SFX_GOAL, SFX_CLICK, SFX_OK, SFX_SPLASH, SFX_TOOL_BREAK, SFX_DEATH,
+    SFX_OINK, SFX_SWING, SFX_CHEST, SFX_ALBUM, SFX_LOVE, SFX_BOOP, SFX_SQUEAK, SFX_SHUTTER, SFX_WADE, SFX_GUSH, SFX_DOOR,
+    SFX_WONDER, SFX_LIGHT, SFX_WIND, SFX_BELL, SFX_BELL_GEM, SFX_HOOT,
+    SFX_DIG_STONE, SFX_DIG_WOOD, SFX_DIG_SOFT, SFX_DIG_LEAF, SFX_BREAK_STONE, SFX_BREAK_WOOD, SFX_BREAK_SOFT, SFX_BREAK_GLASS,
+    SFX_ORE, SFX_ORE_GEM, SFX_STAR, SFX_TRAVEL,
+    SFX_BIRD, SFX_CRICKET, SFX_LAP, SFX_WIND_FAR, SFX_MOOD,   /* the ambience (ambience_tick) */
+    SFX_BACK, SFX_NO, SFX_STEP_STONE, SFX_STEP_WOOD, SFX_STEP_CRUNCH, SFX_STEP_LEAF, SFX_VANISH, SFX_DUSK, SFX_DAWN,
+    NSFX
+};
+void sfx_block(int b, int what, uint32_t r);   /* a block's own sound: what 0 dig, 1 break, 2 place; r: a little variety */
+void sfx(int id);
+void sfx_pitch(int id, int semi);          /* the same sound, semi semitones higher (lower if < 0): unpitched sounds only */
+void sfx_degree(int id, int steps);        /* a pitched sound, steps up the key's scale (runs, the bell's nearness) */
+void sfx_at(int id, float x, float y, float z);   /* from a place: full within 2 blocks, silent from 16 */
+void sfx_at_pitch(int id, int semi, float x, float y, float z);   /* from a place, semi semitones off */
+void sfx_step(int b);                      /* a step on block b */
+void audio_init(void);
+void audio_space(int sp);                  /* the echo's space: 0 open, 1 room, 2 cave */
+void audio_key(int *tonic, int *mode);     /* the key of the moment: MIDI tonic, mode (0 major, 1 mixolydian, 2 dorian, 3 minor) */
+uint8_t audio_level_next(uint8_t s);       /* the settings' MUSIC / SOUND levels: OFF, LOW, MID, HIGH */
+const char *audio_level_name(uint8_t s);
+void music_tick(bool night, int season);   /* season: the one shown */
+int  music_notes(int8_t *idx, uint8_t *dur, uint8_t *first, int max, int *tonic);   /* tests: the piece composed (first: a phrase starts) */
+int  music_test_piece(bool night, bool tense, uint32_t seed);
+bool music_playing(void);
+void audio_test_tone(int wave, float duty, float hz, int ms, int vol);
+extern void (*audio_spy)(int wave, float f0, float f1, int pitched);
+const uint8_t *music_scale(int season, bool night);   /* the five steps of the moment's pentatonic */
+void music_welcome(void);                  /* a world opened again: three rising notes */
+enum { AMB_BIRD, AMB_CRICKET, AMB_LAP, AMB_WIND, AMB_MOOD, NAMB };
+void ambience_tick(uint32_t frame);        /* the world's own sounds now and then: birds, crickets, water, wind, the cave's mood */
+int  ambience_played(int kind);            /* how many times (tests) */
+void ambience_reset(void);
+int  ambience_mood(void);
+void audio_test_chord(int vol);            /* six voices at once (tests) */
+size_t audio_ram(void);
+
+#endif /* LK_AUDIO_H */

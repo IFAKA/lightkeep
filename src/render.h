@@ -1,0 +1,49 @@
+/*
+ * render.h - what render.c offers the other files. Included by lightkeep.h: include that, not this.
+ */
+#ifndef LK_RENDER_H
+#define LK_RENDER_H
+
+/* ---------- rendering (render.c) ---------- */
+typedef struct { int b, x, y, z, side, t, wh, flow; } hit_t;   /* wh: water height in 1/16 (16: full); flow: see render.c */
+void render_init(void);
+uint16_t render_sky_at(int y);             /* the sky's colour on screen row y, as drawn (a gradient by elevation) */
+void render_fog_info(int *t0, uint16_t *c);   /* tests: where the view's fog starts (ray depth) and its colour */
+void render_creature_tones(int type, uint8_t lit[3], uint8_t shade[3]);   /* tests: its body's colour in the light and in shadow */
+void render_creature_info(int type, int *tw, int *th, float *bw, float *bh, int *frames);   /* tests: texels, blocks, frames */                    /* textures and sprites */
+void cam_setup(void);
+void render_rows(uint16_t *fb, int y0, int y1);   /* screen rows of the 3D view */
+void render_frame(bool whole);             /* a frame starts drawing (whole: all of the view) */
+void view_fade(uint16_t *fb, int y0, int y1, int k);   /* those rows toward black: k of 30 is how much is left (0 = black) */
+void view_hurt(uint16_t *fb, int y0, int y1, int k);   /* a hit: those rows' edges toward red, k of 32 at the rim */
+void pick(float reach, hit_t *h);                 /* the block under the crosshair */
+void pick_wet(float reach, hit_t *h);             /* the same, but water counts as a block */
+float ray_free(float x, float y, float z, float dx, float dy, float dz, float maxd);   /* blocks to the first solid */
+size_t render_ram(void);
+uint32_t render_water_sig(void);           /* moving water in view: changes as it moves, else 0 */
+/* Block textures: a palette per block (AIR has none), its texels 1-byte indices into it.
+ * Read with TEXC, write with tex_set. TEX_PAL: 1,946 colours at most over the seasons (measured), and room. */
+#define TEX_PAL 2560
+extern uint8_t  tex[NBLOCK - 1][4][8][8];
+extern uint16_t tex_pal[TEX_PAL], tex_off[NBLOCK - 1];
+#define TEXC(b, f, v, u) tex_pal[tex_off[(b) - 1] + tex[(b) - 1][f][v][u]]
+void tex_set(int b, int f, int v, int u, uint16_t c);
+uint16_t scale565(uint16_t c, int k);
+void render_season(int s);                 /* grass and leaves as in that season (cheap; nothing if unchanged) */
+void fx_break(int x, int y, int z, int b);  /* bits of a broken block fly out */
+void fx_gift(float x, float y, float z, uint16_t c);   /* bits of a gift hop up and fly to the player (c: their colour) */
+void fx_tick(void);                        /* every frame of play */
+uint32_t fx_sig(void);                     /* bits in the air: the view redraws */
+
+/* ---------- hats (render.c draws them on pets and in the wardrobe) ---------- */
+enum { HAT_NONE, HAT_CAP, HAT_FLOWERS, HAT_PARTY, HAT_BOW, HAT_TOP, HAT_CROWN,
+       HAT_BUBBLE, HAT_FROST, HAT_GOLD,                   /* gifts of the lights: the sunken ruin, the frost shrine, a golden light */
+       HAT_BEANIE, HAT_CHEF, HAT_PIRATE, HAT_SUNHAT, HAT_VIKING, HAT_LEAF, HAT_WIZARD, HAT_HALO,   /* photo requests, in this order */
+       NHAT };
+#define HAT_REQ0 HAT_BEANIE
+extern const char *const hat_name[NHAT];
+bool hat_unlocked(int h);
+int  hat_need(int h);
+void draw_creature(uint16_t *fb, int x, int y, int sc, int type, int hat, bool shadow);   /* type 0 = the player */
+
+#endif /* LK_RENDER_H */

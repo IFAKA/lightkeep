@@ -4,7 +4,7 @@
  */
 #define KIT_SCREEN                          /* RGB and raw drawing are off limits here: see UI.md */
 #include "kit.h"
-#include "menus.h"
+#include "menus_int.h"
 
 /* ---------- letter entry ---------- */
 

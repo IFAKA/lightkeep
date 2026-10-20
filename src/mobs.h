@@ -1,0 +1,49 @@
+/*
+ * mobs.h - what mobs.c offers the other files. Included by lightkeep.h: include that, not this.
+ */
+#ifndef LK_MOBS_H
+#define LK_MOBS_H
+
+/* ---------- mobs (mobs.c) ---------- */
+enum { MOB_GLOOM = 1, MOB_BOAR, MOB_BUNNY, MOB_OWL, NMOB };   /* the owl: only as the giant tree's gift */
+typedef struct {
+    uint8_t type, hurt, flee, pet;         /* pet: 1..MAX_PETS = stands for M.pets[pet - 1] */
+    uint8_t wett, shake, pad0, pad1;       /* pets: wet-fur timer (frames), shake-dry timer; pad0: a pet soaking, a Gloom on the trail */
+    uint8_t fed, love, hat, dying;         /* treats given (taming; a pet: lying by its favourite block), hearts timer, hat (not pets: photos), death timer */
+    uint8_t room, pad2, pad3, pad4;        /* a vault's Gloom: 1 + its room (vaults.c), 0 not; pad2: 1 + a siege kind; pad3: in tonight's siege; pad4: a ruin's room's */
+    float   x, y, z, vy, mx, mz, kx, kz;   /* position, fall speed, walk and knockback per frame */
+    int     hp, cd, think, stuck;
+} mob_t;
+#define MAX_MOBS 8
+#define DIE_T    18                        /* frames from a kill to gone: a red squash, then a puff */
+#define PUFF_T   6                         /* the last frames of those: the puff */
+extern mob_t mobs[MAX_MOBS];
+void mobs_clear(void);
+void mobs_update(uint32_t frame);
+int  mob_aimed(float reach, float *dist);         /* index or -1 */
+void mob_hit(int i, int dmg, float dx, float dz);
+void mob_use(int i, int held);                    /* feed, tame, sit / follow */
+void pets_place_near_player(void);
+bool pet_place_ahead(int p, int k);        /* pet p waits 6-8 blocks in front of you, the k-th at its own angle */
+void pets_show(void);                      /* a mob for each pet near the player (the title: nothing moves) */
+bool mobs_in_box(float x0, float y0, float z0, float x1, float y1, float z1);   /* a live mob's body overlaps it */
+bool mobs_clear_door(float x0, float y0, float z0, float x1, float y1, float z1, float px, float pz);   /* pets step out of a closing door */
+int  pet_adopt(int type, float x, float y, float z);   /* a new pet (the owl): its number, -1 no room */
+/* The bond: grows with time together, a treat it loves, a photo it asked for, a find handed over;
+   it never falls. Each stage shows in what the pet does, said once when it comes; no number is shown. */
+enum { BOND_CLOSE = 5, BOND_TRICK = 15, BOND_GLOW = 30, BOND_REST = 60 };   /* minutes together, more or less */
+enum { PA_TRICK, PA_REST, PA_DIG, PA_HEAR };      /* what a pet did on its own (TK_PET) */
+void pet_bond(int p, int n);                      /* pet p grows closer by n */
+void pets_saw_place(int id);                      /* a block was placed: pets near learn a favourite */
+_Static_assert(MAX_PETS == 4, "meta_t: fav[] took a uint32_t's place");
+bool sun_near(float x, float z, int r);           /* a sun stone within r blocks (sideways) */
+void director_event(int what);                    /* the night's pacing: 0 a Gloom defeated, 1 hurt, 2 died */
+int  director_cap(int most);                      /* Glooms that may be out now, of the setting's most */
+int  director_tension(void);                      /* 0..10000 */
+int  director_danger(int *out);                    /* Glooms the night may send now (0: none can), *out: out now */
+void director_step(int rate);                     /* one frame of it (the backtest drives it too) */
+const char *mob_name(int type);
+void pet_name(const pet_t *p, char *out);         /* 0-terminated, up to 8 letters */
+size_t mobs_ram(void);
+
+#endif /* LK_MOBS_H */

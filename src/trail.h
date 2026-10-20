@@ -1,0 +1,31 @@
+/*
+ * trail.h - what trail.c offers the other files. Included by lightkeep.h: include that, not this.
+ */
+#ifndef LK_TRAIL_H
+#define LK_TRAIL_H
+
+/* ---------- the trail (trail.c): what a visit did, in order ----------
+ * Every event of play as 4 bytes (second, kind, arg) in one ring on flash, a VISIT
+ * mark (the diary's seq) first: what follows what, how long between. build/report --trail. */
+enum { TK_NONE, TK_VISIT, TK_END, TK_MINE, TK_PLACE, TK_CRAFT, TK_CRAFT_NONE, TK_LOST, TK_EAT, TK_BROKE,
+       TK_SCREEN, TK_BACK, TK_SEL, TK_IDLE, TK_HURT, TK_DIED, TK_KILL, TK_TAME, TK_GOAL, TK_FIND, TK_ASK,
+       TK_LIT, TK_ARRIVE, TK_LAND, TK_TRAVEL, TK_PLAN, TK_PLAN_DONE, TK_SLEEP, TK_ARROW, TK_SETTING,
+       TK_TRASH, TK_SORT, TK_BOND, TK_PET, TK_KEEP, TK_WORK, TK_CLAIM, TK_MASTER, NTK };   /* BOND: arg pet | stage << 2; PET: arg pet | PA_* << 2; WORK: arg KW_*; CLAIM, MASTER: arg the ring */
+typedef struct { uint16_t t; uint8_t kind, arg; } trail_ev_t;   /* t: seconds into the visit (VISIT: the seq) */
+typedef struct { uint32_t magic, next, cap, pad; } trail_hdr_t; /* next: events written ever */
+#define TRAIL_CAP   32768                  /* events kept (128 KB of flash) */
+#define TRAIL_BLOB  (2 * SVC_SLOTS)        /* slot 0's photos (photo.c's PHB(0)): the race takes none */
+#define TRAIL_MAGIC 0x31525254u            /* "TRR1" */
+void trail_init(void);                     /* at start: where the ring is */
+void trail_begin(uint32_t seq, int mode);  /* a visit: its mark */
+void trail_frame(const input_t *in);       /* every frame in a visit: screens, the hotbar, going idle */
+void trail_tick(void);                     /* once a second */
+void trail(int kind, int arg);             /* an event (TK_*) */
+#define TW_UNDER 0x80                      /* HURT, DIED: the cause | where it happened */
+#define TW_NIGHT 0x40
+int  trail_where(void);                    /* TW_*: underground (as the diary counts it), after dark */
+void trail_flush(void);                    /* to flash (with the diary's writes) */
+void trail_end(int how);                   /* DE_* */
+size_t trail_ram(void);
+
+#endif /* LK_TRAIL_H */

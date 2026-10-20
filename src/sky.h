@@ -1,0 +1,51 @@
+/*
+ * sky.h - what sky.c offers the other files. Included by lightkeep.h: include that, not this.
+ */
+#ifndef LK_SKY_H
+#define LK_SKY_H
+
+/* ---------- the night sky (sky.c): the real date's moon, stars, a star that falls and can be found ---------- */
+void sky_init(void);
+int  moon_phase(void);                     /* 0..1023 round the month: 0 new, 512 full */
+void sky_tick(uint32_t frame);             /* every frame of play */
+void sky_reset(void);                      /* a world was put in: no streak under way */
+int  sky_falling(void);                    /* frames of a falling star left, 0 none */
+bool sky_fall_dir(float d[3]);             /* where the streak's head is now, as a direction (tests) */
+void sky_fall_now(uint32_t frame);         /* a star falls now (tests) */
+bool sky_star_where(int *x, int *y, int *z);   /* a fallen star waiting to be found */
+void sky_star_text(char *b, int n);        /* "60 BLOCKS AHEAD, LEFT" (40) */
+#ifndef GIFT_ODDS
+#define GIFT_ODDS 54000                    /* a present's chance each frame out under the sky by day: one in about 30 minutes (build/balance) */
+#endif
+void sky_gift_now(uint32_t frame);         /* a present comes down now (tests) */
+bool sky_gift_where(int *x, int *y, int *z);   /* a present waiting to be found (its chest, once put down) */
+void sky_gift_text(char *b, int n);        /* "60 BLOCKS AHEAD, LEFT" (40) */
+bool sky_gift_chest(int x, int y, int z);  /* the last found present's chest */
+int  sky_gifts_found(void);
+void sky_clear(void);                      /* a new world: no present */
+bool sky_save(void);                       /* the present: a section after the lands */
+void sky_load(bool there);
+size_t sky_size(void);
+uint32_t sky_sig(void);                    /* what the view depends on */
+void sky_setup(const float f[3], const float r[3], const float u[3], float th, float tv, uint16_t skyc, bool map, bool under);
+size_t sky_ram(void);
+uint16_t blend565_(uint16_t c, uint16_t sc, int f);   /* c toward sc by f of 32 (render.c) */
+extern bool     sky_on;
+extern uint8_t  sky_mj0[RW], sky_mj1[RW], sky_mg0[RW], sky_mg1[RW], sky_sj[RW][3], sky_sn[RW], sky_ci[RW];   /* sky_ci: the column holds the moon or a star */
+extern uint16_t sky_moon_c, sky_star_c[2];
+static inline uint16_t sky_px(int i, int j, uint16_t col)   /* a ray that met the sky at (i, j): compares only, no call in the hot loop */
+{
+    if (!sky_ci[i]) return col;                            /* most columns: one byte */
+    if (j >= sky_mj0[i] && j <= sky_mj1[i]) {              /* the disc: lit outside its band, or inside it when the band is the lit part */
+        int g0 = sky_mg0[i];
+        bool in_band = j >= (g0 & 127) && j <= sky_mg1[i];
+        if (in_band == (g0 >> 7)) return sky_moon_c;
+    }
+    const uint8_t *sj = sky_sj[i];                         /* unused rows are 255: no loop */
+    if ((sj[0] & 127) == j) return sky_star_c[sj[0] >> 7];
+    if ((sj[1] & 127) == j) return sky_star_c[sj[1] >> 7];
+    if ((sj[2] & 127) == j) return sky_star_c[sj[2] >> 7];
+    return col;
+}
+
+#endif /* LK_SKY_H */

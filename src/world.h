@@ -1,0 +1,224 @@
+/*
+ * world.h - what world.c offers the other files. Included by lightkeep.h: include that, not this.
+ */
+#ifndef LK_WORLD_H
+#define LK_WORLD_H
+
+/* ---------- world (world.c) ---------- */
+/* An edit names its 16x16 chunk (edit_cx/cz[ch], the chunk's corner / 16) and its
+ * column in it (xz: x's low 4 bits high, z's low); read x, z with edit_x, edit_z. */
+typedef struct { uint16_t next; uint8_t b, xz; uint16_t y : 6, ch : 10; } edit_t;
+_Static_assert(sizeof(edit_t) == 6 && WH <= 64, "an edit is 6 bytes: y in 6 bits");
+#define EDIT_CHUNKS 1024                   /* chunks holding edits at once (ch's 10 bits) */
+extern int16_t edit_cx[EDIT_CHUNKS], edit_cz[EDIT_CHUNKS];
+static inline int edit_x(const edit_t *e) { return edit_cx[e->ch] * 16 + (e->xz >> 4); }
+static inline int edit_z(const edit_t *e) { return edit_cz[e->ch] * 16 + (e->xz & 15); }
+bool edit_pack(edit_t *e, int x, int y, int z, int b);   /* fills e (next 0) and holds its chunk; false = no chunk free */
+void edit_chunks_free(void);               /* no edit holds a chunk: before reading a save's edits */
+/* Flowing water is WATER in its cell; its level (1..7 from the source, 8 falling)
+ * has no room there, so its edit holds WFLOW + level instead of a block id. */
+#define WFLOW  0xF0
+#define WTORCH 0xE0                        /* a torch edit on a wall holds WTORCH + 1..4 (see torch_wall) */
+#define WDOOR  0xC0                        /* a door edit holds WDOOR + its state 0..15 (see doors) */
+static inline bool door_edit(int b) { return (b & 0xF0) == WDOOR; }
+static inline int edit_block(int b) { return b > WFLOW ? WATER : b > WTORCH && b <= WTORCH + 4 ? TORCH : door_edit(b) ? DOOR : b; }
+edit_t *edit_find(int x, int y, int z);
+
+extern uint8_t  vox[WIN * WIN * WH];
+#define SKY_R  6                           /* skylight reaches this far sideways (blocks) */
+extern uint8_t  colh[WIN * WIN], colhd[WIN * WIN][SKY_R];
+extern int      ox, oz, rox, roz, top;
+extern uint32_t wseed, world_ver;
+extern edit_t   edits[LK_EDIT_CAP];
+extern int      nedits;
+
+static inline int slot_x(int x) { int s = x - ox + rox; return s >= WIN ? s - WIN : s; }
+static inline int slot_z(int z) { int s = z - oz + roz; return s >= WIN ? s - WIN : s; }
+static inline int col_of(int x, int z) { return slot_z(z) * WIN + slot_x(x); }
+static inline bool in_window(int x, int z) { return (unsigned)(x - ox) < WIN && (unsigned)(z - oz) < WIN; }
+
+static inline int get(int x, int y, int z)
+{
+    if (y < 0) return BEDROCK;
+    if (y >= WH) return AIR;
+    if (!in_window(x, z)) return BEDROCK;
+    return cell_id(vox[col_of(x, z) * WH + y]);
+}
+
+/* What holds a torch up: 0 the block below, 1..4 the wall at +x, -x, +z, -z,
+ * -1 nothing (it falls). A wall torch remembers its wall in its edit; older
+ * ones are worked out from the neighbours. */
+static inline int torch_wall(int x, int y, int z)
+{
+    static const int8_t d[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    const edit_t *e = edit_find(x, y, z);
+    if (e && e->b > WTORCH && e->b <= WTORCH + 4) {
+        int k = e->b - WTORCH - 1;
+        return bflag[get(x + d[k][0], y, z + d[k][1])] & F_SOLID ? k + 1 : -1;
+    }
+    if (bflag[get(x, y - 1, z)] & F_SOLID) return 0;
+    for (int k = 0; k < 4; k++) if (bflag[get(x + d[k][0], y, z + d[k][1])] & F_SOLID) return k + 1;
+    return -1;
+}
+
+static inline int colh_at(int x, int z) { return in_window(x, z) ? colh[col_of(x, z)] : WH; }
+
+/* Skylight of a cell: how many blocks away the open sky is, 0 (open sky
+ * above) .. SKY_R, SKY_R + 1 = none (inside). colhd[c][r - 1] is the lowest
+ * colh of the columns within r blocks (|dx| + |dz| <= r), so light fades one
+ * level per block in every direction, corners included. The path may also go
+ * up through open cells first (a tunnel floor is lit from the layer above it),
+ * else light would jump from lit to black one block down. Rough (it ignores
+ * walls sideways), but caves get dark and tunnel mouths, pits and the shade
+ * under trees do not go black. */
+static inline int sky_side(int c, int y)    /* sideways only */
+{
+    if (y >= colh[c]) return 0;
+    const uint8_t *d = colhd[c];
+    int r = 0;
+    while (r < SKY_R && y < d[r]) r++;
+    return r + 1;
+}
+
+static inline int sky_at(int x, int y, int z)
+{
+    if (!in_window(x, z)) return 0;
+    int c = col_of(x, z), best = sky_side(c, y);
+    const uint8_t *v = &vox[c * WH];
+    for (int k = 1; k < best && y + k < WH && !(code_flags(v[y + k]) & F_OPAQUE); k++) {
+        int s = sky_side(c, y + k) + k;
+        if (s < best) best = s;
+    }
+    return best;
+}
+
+/* Light in the hand (a torch, lamp or beacon): a small flood from the player's
+ * cell into its own grid, not the world's cells, redone when the player's cell,
+ * the world or the held item changes. It goes around corners like a placed torch. */
+#define HL_R 6                                     /* reach: a held light is at most HL_R + 1 (7, as placed) */
+#define HL_N (2 * HL_R + 1)
+extern uint8_t  hl[HL_N * HL_N * HL_N], hl_on;
+extern int      hl_x, hl_y, hl_z;                  /* the grid's centre */
+extern uint32_t hl_ver;                            /* changes when the grid does */
+void held_light(int lvl, int x, int y, int z);     /* lvl 0: none */
+
+static inline int held_at(int x, int y, int z)
+{
+    unsigned a = (unsigned)(x - hl_x + HL_R), b = (unsigned)(y - hl_y + HL_R), c = (unsigned)(z - hl_z + HL_R);
+    return hl_on && a < HL_N && b < HL_N && c < HL_N ? hl[(a * HL_N + b) * HL_N + c] : 0;
+}
+
+/* Light level 0..7 of an air cell: the brighter of torches (placed or held) and the sky. */
+static inline int light_at(int x, int y, int z)
+{
+    if (y < 0 || y >= WH || !in_window(x, z)) return 0;
+    int s = sky_at(x, y, z), t = cell_light(vox[col_of(x, z) * WH + y]), l = s > SKY_R ? 0 : sky_S - s;
+    int h = held_at(x, y, z);
+    if (h > t) t = h;
+    return t > l ? t : l < 0 ? 0 : l;
+}
+
+static inline int ffloor(float f) { int i = (int)f; return (f < (float)i) ? i - 1 : i; }
+
+/* ---------- doors ----------
+ * A door is two DOOR cells, one on the other, placed and removed together; the
+ * lower one stands on a solid block, so which half a cell is comes from the
+ * cell below it. Both edits hold the same WDOOR + state: bits 0-1 the side of
+ * the cell the closed door stands on (+x, -x, +z, -z, as torch walls), bit 2
+ * the hinge (0: the lower of the two sides across, 1: the higher), bit 3 open.
+ * An open door stands on its hinge side. Either way it is a slab DOOR_T thick
+ * along that side: what rays hit and what stops the player and mobs (a door is
+ * not F_SOLID, so nothing stands, grows or hangs on it). */
+#define DOOR_T  0.1875f
+#define DOOR_OPEN 8
+static inline int door_state(int x, int y, int z)
+{
+    const edit_t *e = edit_find(x, y, z);
+    return e && door_edit(e->b) ? e->b & 15 : 0;
+}
+static inline int door_low(int x, int y, int z) { return get(x, y - 1, z) == DOOR ? y - 1 : y; }   /* the lower half's y */
+static inline int door_side(int s) { return s & DOOR_OPEN ? ((s & 3) < 2 ? 2 : 0) + (s >> 2 & 1) : s & 3; }
+static inline void door_box(int s, float b[4])            /* its slab in the cell: x0, x1, z0, z1 */
+{
+    int d = door_side(s);
+    b[0] = b[2] = 0; b[1] = b[3] = 1;
+    if (d == 0) b[0] = 1 - DOOR_T; else if (d == 1) b[1] = DOOR_T; else if (d == 2) b[2] = 1 - DOOR_T; else b[3] = DOOR_T;
+}
+/* Does the box x0..x1, z0..z1 (in the door cell's units) overlap the slab? Touching is not overlapping. */
+static inline bool door_hits(int s, float x0, float z0, float x1, float z1)
+{
+    float b[4];
+    door_box(s, b);
+    return x0 < b[1] && x1 > b[0] && z0 < b[3] && z1 > b[2];
+}
+
+/* Would a body (feet at x, y, z; half width r, height h) be inside a solid block or a door? */
+static inline bool box_blocked(float x, float y, float z, float r, float h)
+{
+    for (int yy = ffloor(y); yy <= ffloor(y + h); yy++)
+        for (int c = 0; c < 4; c++) {
+            int cx = ffloor(x + (c & 1 ? r : -r)), cz = ffloor(z + (c & 2 ? r : -r)), b = get(cx, yy, cz);
+            if (is_bed(b)) {                                        /* half a block high */
+                if (y < (float)yy + 0.5f) return true;
+                continue;
+            }
+            if (bflag[b] & F_SOLID) return true;
+            if (b == DOOR && door_hits(door_state(cx, yy, cz), x - r - (float)cx, z - r - (float)cz,
+                                       x + r - (float)cx, z + r - (float)cz)) return true;
+        }
+    return false;
+}
+
+uint32_t hash4(int x, int y, int z, uint32_t salt);
+bool desert_at(int x, int z);
+float fsin(float x);
+float fcos(float x);
+int  height_at(int x, int z);
+void world_reset(uint32_t seed);           /* new seed, no edits */
+void gen_column(int x, int z, uint8_t *c);   /* a column as generated (cell codes: cell_id them), WH of them */
+void world_spawn(float *x, float *y, float *z);
+void world_load(float px, float pz);       /* fill the RAM window around a point */
+void world_regen(int x0, int z0, int x1, int z1);   /* the window's columns in a box made again (plants only change) */
+void world_stream(float px, float pz);     /* keep it centred, one row per block walked */
+bool set_block(int x, int y, int z, int b);
+bool set_wall_torch(int x, int y, int z, int wall);   /* a torch on the wall 1..4 (torch_wall) */
+bool set_door(int x, int y, int z, int s);         /* both halves, lower at y; false: nothing changed */
+void cell_clear(int x, int y, int z, bool keep_edit);   /* back to air, in the window or not; !keep_edit: its edit goes too */
+void door_set_state(int x, int y, int z, int s);   /* a door's new state, both halves (y: either) */
+void door_remove(int x, int y, int z);             /* both halves to air (y: either) */
+edit_t *edit_find(int x, int y, int z);    /* the edit of a cell, 0 = none */
+void edits_rebuild(void);                  /* after loading the edit array */
+void edit_changed(const edit_t *e);        /* an edit was added or changed in place: the next save writes it */
+bool edit_dirty(int i);                    /* changed since the last save */
+void edits_saved(void);                    /* the save has every change */
+void grow_tree(int x, int y, int z);
+void world_tick(uint32_t frame);           /* crops, saplings and flowing water */
+void water_flow(int x, int y, int z, float *fx, float *fz);   /* which way the water in a cell runs (unit, 0 = still) */
+void world_grow_away(uint32_t days, int *crops, int *trees);   /* catch up after real days away */
+void world_waiting(int *crops, int *saplings);   /* growing now: crops anywhere, saplings in the window */
+size_t world_ram(void);
+
+/* How high the water in a WATER cell stands, in 1/16: flowing water drops 2/16
+ * a level (level 1 14/16 .. level 7 2/16), sources and falling water are full.
+ * wcol marks the window columns that may hold flowing water, so the sea and
+ * lakes (no edits) cost one bit test. */
+extern uint8_t wcol[(WIN * WIN + 7) / 8];
+static inline int water_h16_col(int col, int x, int y, int z)
+{
+    if (!(wcol[col >> 3] >> (col & 7) & 1)) return 16;
+    const edit_t *e = edit_find(x, y, z);
+    int l = e && e->b > WFLOW ? e->b - WFLOW : 0;
+    return l && l < 8 ? 16 - 2 * l : 16;
+}
+static inline int water_h16(int x, int y, int z) { return in_window(x, z) ? water_h16_col(col_of(x, z), x, y, z) : 16; }
+static inline int water_level(int x, int y, int z)   /* of a WATER cell: 0 source, 1..7, 8 falling */
+{
+    if (!in_window(x, z)) return 0;
+    int col = col_of(x, z);
+    if (!(wcol[col >> 3] >> (col & 7) & 1)) return 0;
+    const edit_t *e = edit_find(x, y, z);
+    return e && e->b > WFLOW ? e->b - WFLOW : 0;
+}
+extern uint32_t wanim;                     /* flowing water's texture offset, in texels (game time) */
+
+#endif /* LK_WORLD_H */
