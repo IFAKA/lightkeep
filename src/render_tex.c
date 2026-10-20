@@ -1,0 +1,387 @@
+/*
+ * render_tex.c - the blocks' textures, made at start from a few colours each (no image files): every block's
+ * 8x8 faces and palettes, cracks, plant cut-outs, and grass and leaves for each season. render.c samples them.
+ */
+#include "lightkeep.h"
+#include "render_int.h"
+
+uint16_t tex_n[NBLOCK - 1], tex_end;   /* colours in each palette; the pool used up to tex_end */
+
+/* Keep only the colours block b's texels use (texel `keep`, being rewritten, counts as unused). */
+static void tex_trim(int b, int keep)
+{
+    uint8_t *t = &tex[b][0][0][0], map[256];
+    uint16_t *p = &tex_pal[tex_off[b]];
+    uint8_t used[32] = {0};
+    for (int i = 0; i < 256; i++) if (i != keep) used[t[i] >> 3] |= (uint8_t)(1 << (t[i] & 7));
+    int n = 0;
+    for (int c = 0; c < tex_n[b]; c++) if (used[c >> 3] >> (c & 7) & 1) { map[c] = (uint8_t)n; p[n++] = p[c]; }
+    for (int i = 0; i < 256; i++) t[i] = i == keep ? 0 : map[t[i]];
+    tex_n[b] = (uint16_t)n;
+}
+
+/* Every palette trimmed and packed to the front of the pool, in their order. */
+static void tex_compact(void)
+{
+    uint16_t at = 0;
+    uint8_t moved[NBLOCK - 1] = {0};
+    for (int done = 0; done < NBLOCK - 1; done++) {
+        int b = -1;
+        for (int k = 0; k < NBLOCK - 1; k++)              /* the lowest palette not moved yet */
+            if (!moved[k] && (b < 0 || tex_off[k] < tex_off[b])) b = k;
+        tex_trim(b, -1);
+        memmove(&tex_pal[at], &tex_pal[tex_off[b]], tex_n[b] * sizeof tex_pal[0]);
+        tex_off[b] = at;
+        at = (uint16_t)(at + tex_n[b]);
+        moved[b] = 1;
+    }
+    tex_end = at;
+}
+
+void tex_set(int blk, int f, int v, int u, uint16_t c)
+{
+    int b = blk - 1, i = (f * 8 + v) * 8 + u;
+    uint8_t *t = &tex[b][0][0][0];
+    uint16_t *p = &tex_pal[tex_off[b]];
+    for (int k = 0; k < tex_n[b]; k++) if (p[k] == c) { t[i] = (uint8_t)k; return; }
+    if (tex_n[b] == 256) tex_trim(b, i);                   /* every colour taken: drop those no texel uses */
+    int end = tex_off[b] + tex_n[b] == tex_end;
+    if (tex_end + (end ? 1 : tex_n[b] + 1) > TEX_PAL) {     /* the pool full: pack it */
+        tex_compact();
+        end = tex_off[b] + tex_n[b] == tex_end;
+        if (tex_end + (end ? 1 : tex_n[b] + 1) > TEX_PAL) return;   /* never with TEX_PAL's margin: the texel keeps its colour */
+    }
+    if (!end) {                                            /* a palette grows at the pool's end only */
+        memmove(&tex_pal[tex_end], &tex_pal[tex_off[b]], tex_n[b] * sizeof tex_pal[0]);
+        tex_off[b] = tex_end;
+        tex_end = (uint16_t)(tex_end + tex_n[b]);
+    }
+    tex_pal[tex_end++] = c;
+    t[i] = (uint8_t)tex_n[b]++;
+}
+uint8_t crackm[8][8];               /* crack stage at which a texel cracks, 1..5 */
+uint8_t cutm[NBLOCK][8];            /* plants: bit u of row v set where the picture is solid */
+
+/* Plant pictures, top row first: '.' see-through, l leaf, s stem, t trunk,
+ * w ripe wheat, p petal, c flower centre. */
+static const char *const plant_art[6][8] = {
+    {"........", "........", "........", "........", "........", "..l...l.", ".l.l.l..", "..l.l..l"},
+    {"........", "........", "........", ".l...l..", "...l...l", ".l.l.l..", "l..l.l.l", ".l.l..l."},
+    {"........", ".w...w..", ".w.w.w.w", "w..w.w.w", ".l.l.l.l", "l..l.l.l", ".l.l..l.", ".l.l.l.l"},
+    {"..ll....", ".llll.l.", "llllllll", ".llllll.", "..lt.l..", "...t....", "...t....", "...t...."},
+    {"........", "..p.p...", ".ppcpp..", "..ppp...", "...s....", "...s.ll.", "..ls....", "...s...."},
+    {"...pp...", "..pccp..", "..pccp.p", "...pp.pc", "...s..p.", "...s.s..", ".l.ss...", "..ls...."},   /* the bloom: taller, two heads */
+};
+/* The bloom's four looks (faces 0..3), petal and centre: the sky (island, tower), the deep (geode,
+ * ruin), the sun (temple, giant tree), the frost (shrine). */
+static const uint8_t bloom_rgb[4][2][3] = {{{225, 235, 255}, {120, 180, 255}}, {{90, 200, 220}, {200, 140, 255}},
+                                           {{255, 170, 60}, {255, 240, 150}}, {{215, 190, 255}, {255, 255, 255}}};
+
+static const uint8_t paint_rgb[NPAINT][3] = {
+    {235, 235, 235}, {200, 50, 45}, {235, 130, 40}, {240, 210, 50}, {80, 170, 60}, {70, 190, 210},
+    {50, 80, 200}, {140, 70, 190}, {240, 140, 180}, {120, 80, 45}, {120, 120, 125}, {40, 40, 45},
+};
+static const uint8_t petal_rgb[4][3] = {{220, 45, 50}, {245, 215, 50}, {70, 110, 235}, {245, 245, 245}};
+
+static const uint8_t base_rgb[NBLOCK][3] = {
+    [GRASS] = {142, 102, 68}, [DIRT] = {142, 102, 68}, [STONE] = {125, 125, 125},
+    [COBBLE] = {110, 110, 110}, [PLANKS] = {187, 149, 88}, [LOG] = {105, 80, 45},
+    [LOG_X] = {105, 80, 45}, [LOG_Z] = {105, 80, 45},
+    [LEAVES] = {55, 125, 45}, [SAND] = {215, 200, 145}, [WATER] = {42, 80, 152},   /* on the palette: no more saturated than grass, its value between log and leaves (milestone 8) */
+    [SNOW] = {235, 240, 245}, [GRAVEL] = {130, 122, 118}, [BEDROCK] = {60, 60, 60},
+    [COAL_ORE] = {125, 125, 125}, [IRON_ORE] = {125, 125, 125}, [GEM_ORE] = {125, 125, 125},
+    [TABLE] = {187, 149, 88}, [FURNACE] = {115, 115, 115}, [TORCH] = {120, 85, 40},
+    [CHEST] = {165, 115, 50}, [CHEST_OPEN] = {140, 95, 40}, [MOSSY] = {110, 110, 110},
+    [FARMLAND] = {110, 75, 45}, [CROP0] = {80, 160, 50}, [CROP1] = {120, 175, 50},
+    [CROP2] = {215, 185, 75}, [SAPLING] = {60, 150, 50}, [STONEBRICK] = {135, 135, 135},
+    [BEACON] = {110, 240, 230}, [GLASS] = {205, 230, 240}, [LAMP] = {255, 220, 130},
+    [FLOWER_R] = {70, 150, 50}, [FLOWER_Y] = {70, 150, 50}, [FLOWER_B] = {70, 150, 50}, [FLOWER_W] = {70, 150, 50}, [BLOOM] = {70, 150, 50},
+    [LIGHT] = {150, 158, 172}, [GOLDLIGHT] = {205, 170, 85}, [LIT] = {215, 240, 255}, [CRYSTAL] = {165, 105, 215},
+    [SANDSTONE] = {218, 196, 136}, [ICE] = {160, 205, 240}, [SUNSTONE] = {255, 190, 60},
+    [BRICKS] = {165, 80, 60}, [DOOR] = {160, 115, 65}, [GRAVE] = {120, 122, 130}, [BED] = {200, 55, 60}, [BED_NX] = {200, 55, 60}, [BED_Z] = {200, 55, 60}, [BED_NZ] = {200, 55, 60},
+};
+
+static uint32_t thash(int u, int v, int k) { return hash4(u, v, k, 3) ; }
+
+static void set_rgb(int *r, int *g, int *b, int R, int G_, int B) { *r = R; *g = G_; *b = B; }
+
+/* Pixel art's rules, applied once, when the textures are made (nothing per frame):
+ * a shadow is cooler, not greyer (the sides and the bottom lose more red than
+ * blue), light is a little warm (the top); a face has a rim (its top-left texels
+ * lighter, its bottom-right darker: a wall of stone reads as blocks, not as a
+ * stone-coloured plane); the grain comes in clusters (a texel's noise is mostly
+ * its neighbours') so nothing speckles with lone texels. */
+static const uint16_t face_rgbk[4][3] = {{205, 210, 225}, {256, 252, 244}, {118, 123, 154}, {164, 169, 195}};   /* x side, top, bottom, z side */
+
+static bool rimmed(int b)                                  /* plain cubes: not the ones with edges of their own */
+{
+    switch (b) {
+    case GRASS: case DIRT: case STONE: case COBBLE: case PLANKS: case LOG: case SAND: case SNOW: case GRAVEL:
+    case BEDROCK: case COAL_ORE: case IRON_ORE: case GEM_ORE: case MOSSY: case FARMLAND: case STONEBRICK:
+    case SANDSTONE: case ICE: case BRICKS: case TABLE: case FURNACE: case GRAVE:
+        return true;
+    default:
+        return b >= PAINT0 && b <= PAINT11;
+    }
+}
+
+static int grain(int u, int v, int key)                    /* 0..31: half a texel's own hash, half its four neighbours' */
+{
+    int c = 4 * (int)(thash(u, v, key) & 31) + (int)(thash((u + 7) & 7, v, key) & 31) + (int)(thash((u + 1) & 7, v, key) & 31) +
+            (int)(thash(u, (v + 7) & 7, key) & 31) + (int)(thash(u, (v + 1) & 7, key) & 31);
+    return c >> 3;
+}
+
+static void put_tex(int b, int f, int v, int u, int r, int g, int bl, int k)
+{
+    const uint16_t *fk = face_rgbk[b == DOOR ? (f == 2 ? 3 : 0) : f];   /* a door's halves match */
+    if (rimmed(b)) {
+        if (u == 0 || v == 7) k = k * 266 >> 8;            /* +4%: a light's edge is slight */
+        else if (u == 7 || v == 0) k = k * 238 >> 8;       /* -7%: the shadow is what reads */
+    }
+    int R = r * fk[0] * k >> 16, G_ = g * fk[1] * k >> 16, B = bl * fk[2] * k >> 16;
+    tex_set(b, f, v, u, RGB565(R > 255 ? 255 : R, G_ > 255 ? 255 : G_, B > 255 ? 255 : B));
+}
+
+void tex_init(void)
+{
+    uint32_t keep = wseed;
+    wseed = 1;                                             /* textures do not depend on the world */
+    for (int v = 0; v < 8; v++)
+        for (int u = 0; u < 8; u++) crackm[v][u] = (uint8_t)(1 + thash(u, v, 999) % 5);
+    for (int b = 1; b < NBLOCK; b++)
+        for (int f = 0; f < 4; f++)
+            for (int v = 0; v < 8; v++)
+                for (int u = 0; u < 8; u++) {
+                    const uint8_t *base = b >= PAINT0 && b <= PAINT11 ? paint_rgb[b - PAINT0] : base_rgb[b];
+                    int r = base[0], g = base[1], bl = base[2];
+                    int n = (int)(thash(u, v, b * 4 + f) & 31);   /* a texel's own hash: specks, holes, ore */
+                    int ns = grain(u, v, b * 4 + f);              /* its grain, in clusters */
+                    int k = 224 + ns;
+                    bool side = f == 0 || f == 3, cap = f == 1 || f == 2, edge = u == 0 || u == 7 || v == 0 || v == 7;
+                    switch (b) {
+                    case GRASS:
+                        if (f == 1 || (side && v >= 6)) set_rgb(&r, &g, &bl, 105, 183, 67);
+                        break;
+                    case COBBLE: case FURNACE: case MOSSY:
+                        k = 176 + n * 2 + ((u + v * 3) % 4 == 0 ? -40 : 0);
+                        if (b == MOSSY && n < 12) set_rgb(&r, &g, &bl, 80, 125, 60);
+                        if (b == FURNACE && side && u >= 2 && u <= 5 && v >= 1 && v <= 3) {
+                            set_rgb(&r, &g, &bl, 45, 35, 35); k = 256;
+                            if (v == 1) set_rgb(&r, &g, &bl, 200, 110, 40);
+                        }
+                        break;
+                    case PLANKS: k = (v % 4 == 3) ? 180 : 230 + ns / 2; break;
+                    case TABLE:
+                        k = (v % 4 == 3) ? 180 : 230 + ns / 2;
+                        if (f == 1 && (u % 4 == 0 || v % 4 == 0)) { set_rgb(&r, &g, &bl, 95, 65, 35); k = 256; }
+                        if (side && v >= 2 && v <= 4 && (u == 2 || u == 5)) set_rgb(&r, &g, &bl, 90, 90, 95);
+                        break;
+                    case LOG:
+                        if (side) k = (u % 3 == 0) ? 190 : 235 + ns / 2;
+                        else { int du = u * 2 - 7, dv = v * 2 - 7; set_rgb(&r, &g, &bl, 170, 135, 80); k = (du * du + dv * dv) / 12 % 2 ? 210 : 245; }
+                        break;
+                    case LEAVES: k = n < 6 ? 150 : 210 + n; break;
+                    case COAL_ORE: if (n < 7) set_rgb(&r, &g, &bl, 35, 35, 35); break;
+                    case IRON_ORE: if (n < 7) set_rgb(&r, &g, &bl, 210, 170, 130); break;
+                    case GEM_ORE: if (n < 6) { set_rgb(&r, &g, &bl, 90, 230, 220); k = 256; } break;
+                    case BEDROCK: k = 120 + ns * 4; break;
+                    case SNOW: if (side && v < 6) set_rgb(&r, &g, &bl, 142, 102, 68); break;
+                    case TORCH:
+                        if (v == 4 || f == 1) set_rgb(&r, &g, &bl, 255, 170, 40);
+                        if (v >= 5 || f == 1) set_rgb(&r, &g, &bl, 255, 235, 130);
+                        k = 256;
+                        break;
+                    case CHEST: case CHEST_OPEN:
+                        if (edge || (side && v == 5)) { set_rgb(&r, &g, &bl, 90, 60, 25); k = 240; }
+                        if (side && v == 5 && (u == 3 || u == 4) && b == CHEST) { set_rgb(&r, &g, &bl, 210, 210, 210); k = 256; }
+                        if (b == CHEST_OPEN && f == 1 && !edge) { set_rgb(&r, &g, &bl, 35, 25, 15); k = 256; }
+                        break;
+                    case FARMLAND:
+                        if (f == 1) k = v % 2 ? 200 + n : 150 + n;
+                        else set_rgb(&r, &g, &bl, 142, 102, 68);
+                        break;
+                    case CROP0: case CROP1: case CROP2:
+                        k = u % 2 ? 190 + n : 240 + n / 2;
+                        if (b == CROP2 && v >= 4 && u % 2 == 0) set_rgb(&r, &g, &bl, 235, 210, 110);
+                        break;
+                    case SAPLING:
+                        k = n < 8 ? 160 : 220 + n;
+                        if (side && v < 3 && (u == 3 || u == 4)) set_rgb(&r, &g, &bl, 105, 80, 45);
+                        break;
+                    case STONEBRICK:
+                        if (v % 4 == 3 || (u + (v / 4) * 4) % 8 == 0) k = 170;
+                        else k = 230 + ns / 2;
+                        break;
+                    case GLASS:                            /* only the frame is seen in the world */
+                        k = edge ? 256 : 200 + n / 2;
+                        if (!edge) set_rgb(&r, &g, &bl, 150, 200, 230);
+                        if (!edge && u == v + 1) set_rgb(&r, &g, &bl, 245, 250, 255);
+                        break;
+                    case LAMP:
+                        k = 256;
+                        if (edge) set_rgb(&r, &g, &bl, 95, 85, 70);
+                        else if ((u + v) % 3 == 0) set_rgb(&r, &g, &bl, 255, 245, 200);
+                        break;
+                    case FLOWER_R: case FLOWER_Y: case FLOWER_B: case FLOWER_W: {
+                        const uint8_t *pc = petal_rgb[b - FLOWER_R];
+                        if (f == 1 || v >= 5) { set_rgb(&r, &g, &bl, pc[0], pc[1], pc[2]); k = 220 + n; }
+                        if (f == 1 && (u == 3 || u == 4) && (v == 3 || v == 4)) set_rgb(&r, &g, &bl, 250, 200, 40);
+                        break;
+                    }
+                    case BRICKS:
+                        if (v % 4 == 3 || (u + (v / 4) * 4) % 8 == 0) set_rgb(&r, &g, &bl, 190, 185, 175);
+                        k = 225 + ns;
+                        break;
+                    case DOOR: {                           /* faces (see shade): 0 the lower half, 1 the upper, 2 the edges */
+                        bool up = f == 1;
+                        k = u % 3 == 1 ? 205 + n / 2 : 232 + n / 2;          /* upright boards */
+                        if (f == 2) break;
+                        if (u == 0 || u == 7 || (up ? v == 7 : v == 0)) k = 175;   /* the frame */
+                        else if (!up && (u == 2 || u == 5) && v >= 2 && v <= 5) k = 190;   /* a panel */
+                        else if (up && u >= 2 && u <= 5 && v >= 2 && v <= 5) {   /* a window */
+                            set_rgb(&r, &g, &bl, 150, 200, 230); k = 225 + n / 2;
+                            if (u == v) set_rgb(&r, &g, &bl, 235, 245, 255);
+                        }
+                        break;
+                    }
+                    case GRAVE:                            /* a headstone: a pale cross on the sides, moss on top */
+                        k = 200 + n;
+                        if (side && v == 0) k = 160 + n;
+                        if (side && (((u == 3 || u == 4) && v >= 2 && v <= 6) || (v == 5 && u >= 2 && u <= 5))) {
+                            set_rgb(&r, &g, &bl, 225, 225, 215); k = 256;
+                        }
+                        if (f == 1 && n < 9) set_rgb(&r, &g, &bl, 85, 130, 65);
+                        if (f == 1 && edge) k = 170;
+                        break;
+                    case BED:                              /* a red blanket, a white pillow at the +x end, a wooden frame */
+                        k = 220 + n / 2;
+                        if (f == 2 || (side && v <= 1)) { set_rgb(&r, &g, &bl, 150, 105, 55); k = (v == 0 || f == 2) ? 190 : 230 + n / 2; }
+                        else if (f == 1 && v >= 1 && v <= 6 && u >= 5 && u <= 6) { set_rgb(&r, &g, &bl, 235, 235, 228); k = 250; }
+                        else if (side && v == 3) k = 250;               /* the box is 8 high: rows 0..3 of the sides */
+                        else if (f == 1 && edge) k = 185;
+                        break;
+                    case LIGHT: case GOLDLIGHT: case LIT: {   /* an old light: a carved stone, a rune glowing in its middle */
+                        int du = u * 2 - 7, dv = v * 2 - 7, d = du * du + dv * dv;
+                        k = edge ? 170 : 225 + n / 2;
+                        if (d <= 10 || ((u == 3 || u == 4) && v >= 1 && v <= 6) || ((v == 3 || v == 4) && u >= 1 && u <= 6)) {
+                            if (b == LIGHT) set_rgb(&r, &g, &bl, 110, 225, 255);
+                            else if (b == GOLDLIGHT) set_rgb(&r, &g, &bl, 255, 235, 140);
+                            else set_rgb(&r, &g, &bl, 255, 255, 255);
+                            k = 256;
+                        }
+                        break;
+                    }
+                    case CRYSTAL:                          /* facets: light streaks running across */
+                        k = (u + v) % 4 == 0 ? 256 : (u + 2 * v) % 5 == 0 ? 175 : 205 + n;
+                        if ((u + v) % 4 == 0) set_rgb(&r, &g, &bl, 230, 195, 255);
+                        break;
+                    case SANDSTONE:                        /* bands on the sides, smooth on top */
+                        k = side ? (v % 3 == 0 ? 200 : 236 + ns / 3) : 232 + ns / 3;
+                        break;
+                    case ICE:                              /* pale, with white cracks */
+                        k = 230 + n / 2;
+                        if (u == (v * 3) % 8 || (u + v) == 9) set_rgb(&r, &g, &bl, 235, 248, 255);
+                        break;
+                    case SUNSTONE: {                       /* a small sun: a bright core, rays to the edge */
+                        int du = u * 2 - 7, dv = v * 2 - 7, d = du * du + dv * dv;
+                        k = 256;
+                        if (d <= 18) set_rgb(&r, &g, &bl, 255, 245, 170);
+                        else if (u == v || u == 7 - v) set_rgb(&r, &g, &bl, 255, 220, 110);
+                        else if (edge) set_rgb(&r, &g, &bl, 200, 120, 40);
+                        break;
+                    }
+                    case BEACON:
+                        k = 256;
+                        if (edge) set_rgb(&r, &g, &bl, 230, 250, 255);
+                        else if ((u == 3 || u == 4) && (v == 3 || v == 4)) set_rgb(&r, &g, &bl, 255, 255, 255);
+                        break;
+                    default:
+                        if (b >= PAINT0 && b <= PAINT11) k = edge ? 200 : 236 + ns / 2;
+                        break;
+                    }
+                    (void)cap;
+                    put_tex(b, f, v, u, r, g, bl, k);
+                }
+    /* a log lying down: the bark runs along it and the rings show on its two ends.
+     * shade() maps u to z on the x face (0) and to x on the top, bottom and z faces;
+     * the bark is turned a quarter where its stripes must run along u. */
+    for (int v = 0; v < 8; v++)
+        for (int u = 0; u < 8; u++) {
+            for (int f = 1; f < 4; f++) tex_set(LOG_X, f, v, u, TEXC(LOG, 0, u, v));
+            tex_set(LOG_Z, 0, v, u, TEXC(LOG, 0, u, v));
+            tex_set(LOG_Z, 1, v, u, TEXC(LOG, 0, v, u));
+            tex_set(LOG_Z, 2, v, u, TEXC(LOG, 0, v, u));
+            tex_set(LOG_X, 0, v, u, TEXC(LOG, 1, v, u));
+            tex_set(LOG_Z, 3, v, u, TEXC(LOG, 1, v, u));
+        }
+    for (int b = BED_NX; b <= BED_NZ; b++)                /* the bed turned: only its top has a head */
+        for (int f = 0; f < 4; f++)
+            for (int v = 0; v < 8; v++)
+                for (int u = 0; u < 8; u++)
+                    tex_set(b, f, v, u, f != 1 ? TEXC(BED, f, v, u) : b == BED_NX ? TEXC(BED, 1, v, 7 - u) :
+                                        b == BED_Z ? TEXC(BED, 1, u, v) : TEXC(BED, 1, u, 7 - v));
+    for (int b = 1; b < NBLOCK; b++) {                    /* plants: the picture, on face 0 */
+        if (!(bflag[b] & F_CROSS)) continue;
+        bool fl = b >= FLOWER_R && b <= FLOWER_W;
+        const char *const *art = plant_art[b == BLOOM ? 5 : fl ? 4 : b == SAPLING ? 3 : b - CROP0];
+        for (int look = 0; look < (b == BLOOM ? 4 : 1); look++)
+        for (int v = 0; v < 8; v++)
+            for (int u = 0; u < 8; u++) {
+                int ch = art[7 - v][u], n = (int)(thash(u, v, b * 4 + 1) & 31), k = 210 + n;
+                int r = base_rgb[b][0], g = base_rgb[b][1], bl = base_rgb[b][2];   /* '.': the base, so */
+                if (ch == 'l') set_rgb(&r, &g, &bl, 90, 170, 60);   /* a rounded edge looks right */
+                if (ch == 's') set_rgb(&r, &g, &bl, 60, 135, 45);
+                if (ch == 't') set_rgb(&r, &g, &bl, 105, 80, 45);
+                if (ch == 'w') set_rgb(&r, &g, &bl, 230, 200, 100);
+                if (b == BLOOM && (ch == 'p' || ch == 'c')) {
+                    const uint8_t *pc = bloom_rgb[look][ch == 'c'];
+                    set_rgb(&r, &g, &bl, pc[0], pc[1], pc[2]);
+                } else if (ch == 'p') set_rgb(&r, &g, &bl, petal_rgb[b - FLOWER_R][0], petal_rgb[b - FLOWER_R][1],
+                                              petal_rgb[b - FLOWER_R][2]);
+                else if (ch == 'c') {
+                    if (b == FLOWER_Y) set_rgb(&r, &g, &bl, 200, 110, 30);
+                    else set_rgb(&r, &g, &bl, 250, 200, 40);
+                }
+                if (ch == 'l' && b != SAPLING && !fl) set_rgb(&r, &g, &bl, base_rgb[b][0], base_rgb[b][1], base_rgb[b][2]);
+                if (ch != '.') cutm[b][v] |= (uint8_t)(1 << u);
+                int R = r * k >> 8, Gc = g * k >> 8, B = bl * k >> 8;
+                tex_set(b, look, v, u, RGB565(R, Gc, B));
+            }
+    }
+    wseed = keep;
+}
+
+/* Grass and leaves as the season has them: spring fresh with blossom, summer as made above,
+   autumn yellowing grass and orange, red and gold leaves, winter snow on the grass and frost
+   on dark leaves. Redone only when the season shown changes (a photo shows its own). */
+static int tex_season = SUMMER;
+
+void render_season(int s)
+{
+    if (s == tex_season) return;
+    tex_season = s;
+    static const uint8_t grass[4][3] = {{110, 185, 70}, {105, 183, 67}, {160, 155, 65}, {105, 183, 67}};
+    static const uint8_t fall[3][3] = {{215, 120, 40}, {190, 65, 40}, {220, 180, 60}};
+    uint32_t keep = wseed;
+    wseed = 1;
+    for (int f = 0; f < 4; f++)
+        for (int v = 0; v < 8; v++)
+            for (int u = 0; u < 8; u++) {
+                bool side = f == 0 || f == 3;
+                int n = (int)(thash(u, v, GRASS * 4 + f) & 31), k = 224 + grain(u, v, GRASS * 4 + f), r = 125, g = 90, b = 60;
+                if (f == 1 || (side && v >= 6)) {
+                    r = grass[s][0]; g = grass[s][1]; b = grass[s][2];
+                    if (s == AUTUMN && n < 6) { r = 180; g = 120; b = 45; }
+                    if (s == WINTER && (f == 1 ? n % 4 != 0 : v == 7)) { r = 235; g = 240; b = 245; k = 236 + n / 2; }
+                }
+                put_tex(GRASS, f, v, u, r, g, b, k);
+                n = (int)(thash(u, v, LEAVES * 4 + f) & 31); k = n < 6 ? 150 : 210 + n;
+                r = 55; g = 125; b = 45;
+                if (s == SPRING) { r = 75; g = 150; b = 55; if (thash(u, v, 771 + f) % 6 == 0) { r = 240; g = 165; b = 200; k = 240; } }
+                if (s == AUTUMN) { const uint8_t *c = fall[thash(u, v, 777 + f) % 3]; r = c[0]; g = c[1]; b = c[2]; }
+                if (s == WINTER) { r = 50; g = 100; b = 55; if (n % 5 == 0) { r = 225; g = 235; b = 245; k = 240; } }
+                put_tex(LEAVES, f, v, u, r, g, b, k);
+            }
+    wseed = keep;
+}
