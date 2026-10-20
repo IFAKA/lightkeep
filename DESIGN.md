@@ -44,6 +44,11 @@ saves (save.c).
 KEEPER also means: no hunger damage, the night's danger as a HUD number, and a death drops the bag where the
 player fell, marked in PLACES.
 
+Food: hunger takes 2 points a minute in play and only stops healing (under 16). Wild food (apples from leaves,
+a boar's meat) comes at odds x 2^((30 - stock) / 6), 4x to 1/16x, the stock being the stomach and the food
+carried: it settles near a day's hunger (30; 10 .. 45 from half to 4x the effort, build/food). Farms keep
+their yield.
+
 Fights: an attack charges (a bar under the cross); one too soon does less (damage x 0.2 + 0.8 c²), and holding
 the button swings at full charge. A swing at nothing is a miss and starts the charge over too, so the bar shows it. Sword 0.6 s for 5 / 7 / 10 (wood, stone, iron), axe 1 s for 7 / 10 / 14,
 pickaxe 0.8 s, hand 0.27 s for 1 (items.c). Each sword tier saves a hit on a Gloom (20 hp: 4, 3, 2 hits).

@@ -24,6 +24,11 @@ int  tool_max(int id);
 int  break_frames(int b, int held, bool *drops);
 int  block_tool(int b);                           /* the tool kind that digs it fastest (K_PICK, K_AXE, K_SHOVEL, K_NONE) */
 int  block_drop(int b, uint32_t r, int *n);
+#define FOOD_TARGET 30                                /* wild_food_k: the stock it steers to (a day of hunger), */
+#define FOOD_HALF   6                                 /* and the points over it that halve the odds */
+int  food_stock(void);                                /* the stomach and the food carried, in points */
+int  wild_food_k(int stock);                          /* wild food's odds, in 256ths (16 .. 1024) */
+int  wild_meat(uint32_t r);                           /* a boar's meat, r random */
 #define LOOT_N 10
 int  chest_loot(int x, int y, int z, loot_t *out, int *hat, bool *jackpot);   /* what it gave: how many kinds */
 int  weapon_damage(int held);                  /* at full charge */

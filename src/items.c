@@ -86,9 +86,42 @@ int break_frames(int b, int held, bool *drops)
 int block_drop(int b, uint32_t r, int *n)
 {
     *n = 1;
-    if (b == LEAVES) return r % 12 == 0 ? SAPLING : r % (season_now() == AUTUMN ? 5 : 20) == 1 ? I_APPLE : AIR;   /* autumn: apples */
+    if (b == LEAVES) {                                     /* an apple in 20 (autumn: in 5), times wild_food_k */
+        if (r % 12 == 0) return SAPLING;
+        uint32_t u = (r >> 8) & 0xFFFF, den = season_now() == AUTUMN ? 5 : 20;
+        return u * den * 256 < 65536u * (uint32_t)wild_food_k(food_stock()) ? I_APPLE : AIR;
+    }
     if (b == GRASS && r % 6 == 0) return I_SEEDS;           /* sometimes seeds instead of dirt */
     return binfo[b].drop;
+}
+
+/* Food on hand, in points: the stomach and every food carried (raw meat at what it gives raw). */
+int food_stock(void)
+{
+    int f = P.food;
+    for (int id = 1; id < NITEM; id++) if (items[id].kind == K_FOOD) f += inv_count(id) * items[id].food;
+    return f;
+}
+
+/* Wild food's odds (apples from leaves, a boar's meat), in 256ths: 2^((30 - stock) / 6), from 4x down to 1/16x.
+ * Hunger takes 2 points a minute in play, about 30 a day: the stock settles where supply x k = demand, at
+ * 30 + 6 log2(supply / demand), so foraging twice as hard buys 6 points more, not twice the food; from half the
+ * demand to 4x it, the stock stays in 10 .. 45, 8x at 48 (build/food). Farms are left alone: a farm is a plan, its yield sure. */
+int wild_food_k(int stock)
+{
+    static const uint16_t frac[FOOD_HALF] = {256, 287, 323, 362, 406, 456};   /* 256 x 2^(i/6) */
+    int e = FOOD_TARGET - stock;
+    if (e >= 2 * FOOD_HALF) return 1024;
+    if (e <= -4 * FOOD_HALF) return 16;
+    int w = e >= 0 ? e / FOOD_HALF : -((-e + FOOD_HALF - 1) / FOOD_HALF), i = e - w * FOOD_HALF;
+    return w >= 0 ? frac[i] << w : frac[i] >> -w;
+}
+
+/* A boar's meat: 1 to 3, times wild_food_k (rounded at random by r's high bits; 0 when the stock is high). */
+int wild_meat(uint32_t r)
+{
+    int n = 1 + (int)(r % 3);
+    return (n * wild_food_k(food_stock()) + (int)((r >> 8) & 255)) >> 8;
 }
 
 int tool_max(int id)

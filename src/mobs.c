@@ -214,10 +214,12 @@ static void spawn(uint32_t frame)
 static void kill(mob_t *m, bool by_player)
 {
     if (by_player && m->type == MOB_BOAR) {
-        int n = 1 + (int)(hash4(ffloor(m->x), 0, ffloor(m->z), 93) % 3), got = n - inv_add(I_RAW_MEAT, n);
+        int n = wild_meat(hash4(ffloor(m->x), 0, ffloor(m->z), 93)), got = n ? n - inv_add(I_RAW_MEAT, n) : 0;
         char a[24];
         ui_fmt(a, sizeof a, "+%d %s", got, items[I_RAW_MEAT].name);
-        toast(got ? a : "INVENTORY FULL", got < n ? "SOME MEAT WAS LOST" : NULL);
+        if (!n) toast("NO MEAT ON THIS ONE", "YOU CARRY PLENTY OF FOOD");   /* the stock is high: the wild gives less */
+        else toast(got ? a : "INVENTORY FULL", got < n ? "SOME MEAT WAS LOST" : NULL);
+        tally_wild(n > 0);
     }
     if (by_player && m->type == MOB_GLOOM) {
         director_event(0);

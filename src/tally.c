@@ -67,6 +67,10 @@ void tally_tick(void)
     int under = height_at(ffloor(P.x), ffloor(P.z)) - ffloor(P.y);
     if (under > T.deepest) T.deepest = (uint16_t)under;
     if (P.air < 300) add16(&T.wet, 1);
+    if (scr == SC_PLAY && M.mode != MODE_CREATIVE && T.scr_secs[SC_PLAY] % 60 == 0) {   /* the food stock, once a minute */
+        int f = food_stock();
+        add8(&T.food_s[f < 40 ? f / 10 : f <= 45 ? 4 : f < 60 ? 5 : f < 80 ? 6 : 7], 1);
+    }
 }
 
 void tally_put(uint32_t seq)
@@ -88,6 +92,7 @@ void tally_lit(void)      { if (on && !T.first_lit) T.first_lit = (uint16_t)(sec
 void tally_kill(int type) { if (on && type >= 0 && type < 8) add8(&T.kills[type], 1); }
 void tally_swing(bool full) { if (on) add16(&T.swings[full ? 0 : 1], 1); }
 void tally_miss(void) { if (on) add16(&T.swings[2], 1); }
+void tally_wild(bool meat) { if (on) add8(&T.wild[meat ? 0 : 1], 1); }
 void tally_tamed(int type) { if (on && type >= 0 && type < 8) add8(&T.tamed[type], 1); }
 void tally_spent(int id, int n) { if (on && idok(id)) add8(&T.spent[id], n); }
 

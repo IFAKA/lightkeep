@@ -41,7 +41,9 @@ typedef struct {
     uint8_t  siege[NTS];                   /* TS_* */
     uint8_t  pad2_;
     uint16_t swings[3];                    /* attacks on a creature: at full charge, too soon; swings that missed (0 in older records) */
-    uint8_t  spare[1024 - 4 - 4 - 7 * TY_ID - 5 * TY_SCR - 32 - 18 - 2 * NTE - 4 * NHC - 16 - 12 - NTV - 16 - NTR - NTS - 7];
+    uint8_t  food_s[8];                    /* each minute in play, the food stock (food_stock): 0-9 10-19 20-29 30-39 40-45 46-59 60-79 80+ */
+    uint8_t  wild[2];                      /* boars killed that gave meat, that gave none (the stock was high) */
+    uint8_t  spare[1024 - 4 - 4 - 7 * TY_ID - 5 * TY_SCR - 32 - 18 - 2 * NTE - 4 * NHC - 16 - 12 - NTV - 16 - NTR - NTS - 7 - 10];
 } tally_t;
 _Static_assert(sizeof(tally_t) == 1024, "a tally record");
 #define TALLY_N    128                     /* kept (128 KB of flash) */
@@ -57,7 +59,8 @@ void tally_got(int id, int n, int left);   /* inv_add: n offered, left did not f
 void tally_spent(int id, int n);           /* used up: into a recipe, eaten */
 void tally_broke(int id);
 void tally_ev(int e);                      /* TE_* */
-void tally_lit(void);                      /* a light was lit (wonder_claim) */
+void tally_lit(void);
+void tally_wild(bool meat);                /* a boar killed: it gave meat, or none (wild_food_k) */                      /* a light was lit (wonder_claim) */
 void tally_hurt(int cause, int hp, bool died);
 void tally_kill(int type);
 void tally_swing(bool full);               /* an attack on a creature, at full charge or not */

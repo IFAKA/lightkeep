@@ -185,7 +185,7 @@ static void tally_report(void)
     if (!nt) { printf("\nTALLY: no visits counted yet\n"); return; }
     uint32_t sec[TY_SCR] = {0}, prs[TY_SCR] = {0}, opn[TY_SCR] = {0}, btn[16] = {0}, hb[9] = {0}, ev[NTE] = {0}, hp[NHC] = {0};
     uint32_t it[7][TY_ID] = {{0}}, hu[NHC] = {0}, di[NHC] = {0}, ki[8] = {0}, ta[8] = {0}, walked = 0, wet = 0, deep = 0;
-    uint32_t va[NTV] = {0}, kt[8] = {0}, kf[8] = {0}, ru[NTR] = {0}, sg[NTS] = {0}, sw[3] = {0};
+    uint32_t va[NTV] = {0}, kt[8] = {0}, kf[8] = {0}, ru[NTR] = {0}, sg[NTS] = {0}, sw[3] = {0}, fs[8] = {0}, wi[2] = {0};
     for (int i = 0; i < nt; i++) {
         const tally_t *t = &TV[i];
         const uint8_t *a[7] = {t->mined, t->placed, t->crafted, t->got, t->lost, t->spent, t->broke};
@@ -200,7 +200,8 @@ static void tally_report(void)
         for (int e = 0; e < NTR; e++) ru[e] += t->ruin[e];
         for (int e = 0; e < NTS; e++) sg[e] += t->siege[e];
         sw[0] += t->swings[0]; sw[1] += t->swings[1]; sw[2] += t->swings[2];
-        for (int b = 0; b < 8; b++) { kt[b] += t->kit_t[b]; kf[b] += t->kit_f[b]; }
+        for (int b = 0; b < 8; b++) { kt[b] += t->kit_t[b]; kf[b] += t->kit_f[b]; fs[b] += t->food_s[b]; }
+        wi[0] += t->wild[0]; wi[1] += t->wild[1];
         walked += t->walked; wet += t->wet;
         if (t->deepest > deep) deep = t->deepest;
     }
@@ -272,6 +273,18 @@ static void tally_report(void)
         for (int b = 0; b < 8; b++) printf("%4d%%", pct(kf[b], va[TV_TRIP]));
         printf("\n  used a trip      %.1f torches, %.1f meals (a kit of 6 would bind above 6)\n",
                (double)va[TV_TORCH] / va[TV_TRIP], (double)va[TV_MEAL] / va[TV_TRIP]);
+    }
+
+    uint32_t fm = 0;
+    for (int b = 0; b < 8; b++) fm += fs[b];
+    if (fm) {                                              /* wild_food_k steers the stock to 30; the band is 10 .. 45 (build/food) */
+        static const char *const bin[8] = {"0-9", "10-19", "20-29", "30-39", "40-45", "46-59", "60-79", "80+"};
+        printf("\nFOOD ON HAND       ");
+        for (int b = 0; b < 8; b++) printf("%6s", bin[b]);
+        printf("\n  minutes          ");
+        for (int b = 0; b < 8; b++) printf("%5d%%", pct(fs[b], fm));
+        printf("\n  in the band      %d%% of %u minutes (10 .. 45); boars: %u gave meat, %u none\n",
+               pct(fs[1] + fs[2] + fs[3] + fs[4], fm), fm, wi[0], wi[1]);
     }
 
     printf("\nTHE WALK           %u blocks (%.1f a minute in play), deepest %u under, %u s under water\n",
