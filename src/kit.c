@@ -46,6 +46,7 @@ void kit_text_cs(uint16_t *fb, int x, int w, int y, const char *s, tone_t t, int
 }
 void kit_text_c(uint16_t *fb, rect_t r, int y, const char *s, tone_t t) { kit_text_cs(fb, r.x, r.w, y, s, t, 2); }
 void kit_text_r(uint16_t *fb, int right, int y, const char *s, tone_t t) { ui_text(fb, right - ui_text_w(s, 2), y, s, tone(t), 2); }
+void kit_text_rs(uint16_t *fb, int right, int y, const char *s, tone_t t, int scale) { ui_text(fb, right - ui_text_w(s, scale), y, s, tone(t), scale); }
 int  kit_width(const char *s) { return ui_text_w(s, 2); }
 int  kit_paragraph(uint16_t *fb, int x, int y, int w, const char *s, tone_t t) { return ui_wrap(fb, x, y, w, s, tone(t)); }
 

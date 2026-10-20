@@ -35,6 +35,7 @@ void kit_text_sc(uint16_t *fb, int x, int y, const char *s, tone_t t, int scale)
 void kit_text_c(uint16_t *fb, rect_t r, int y, const char *s, tone_t t);                      /* centred in r */
 void kit_text_cs(uint16_t *fb, int x, int w, int y, const char *s, tone_t t, int scale);      /* centred in x .. x + w */
 void kit_text_r(uint16_t *fb, int right, int y, const char *s, tone_t t);                     /* ending at right */
+void kit_text_rs(uint16_t *fb, int right, int y, const char *s, tone_t t, int scale);        /* ending at right, at a scale */
 int  kit_width(const char *s);                                                                /* of kit_text */
 int  kit_paragraph(uint16_t *fb, int x, int y, int w, const char *s, tone_t t);               /* wrapped; lines (fb 0: only count) */
 
