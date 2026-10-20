@@ -64,7 +64,7 @@ static const double RMUL[NRULE][4] = {
 static const double KMIX[NK][4] = {{0, 1, 1, 0}, {1, 0, 0, 1}, {1, 0, 1, 0}, {0, 1, 0, 1}};   /* the cost each kind leans on */
 
 typedef struct { double land[4]; int region, kind, work; } keep_t;   /* work: 0 gather, T or L */
-typedef struct { int set, ring, claimed, nk, roads, watch, mastered; double charter[NRES]; } march_t;
+typedef struct { int set, ring, claimed, nk, roads, watch, mastered, nth; double charter[NRES]; } march_t;
 typedef struct {
     double t, pool[1 + NMARCH][NRES];   /* region 0 is the home network */
     keep_t k[KMAX]; int nk, nhome;
@@ -79,6 +79,11 @@ typedef struct {
 static uint32_t rs = 1;
 static double frand(void) { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; return (rs >> 8) / 16777216.0; }
 static double lognorm(void) { double u = frand() + 1e-9, v = frand(); return exp(0.5 * sqrt(-2 * log(u)) * cos(6.2831853 * v)); }
+
+#ifndef LIVE
+#define LIVE 8               /* mastered marches kept live (keeps added, re-tasked); older ones are settled: as they are, for good */
+#endif
+#define SETTLED(s, m) ((m)->mastered && (m)->nth <= (s)->charters - LIVE)
 
 static double rule_mul(const st_t *s, int rule, int r)
 {
@@ -129,7 +134,7 @@ static int options(st_t *s, opt_t *o)
             p->op = OP_CLAIM; p->a = i; p->region = 0;
             p->cost[L] = (CLAIM_L + 2 * m->ring) * ((m->set >> RICH & 1) ? 2 : 1);
             if (afford(s, 0, p->cost)) n++;
-        } else if (m->nk < MARCH_MAX) {
+        } else if (m->nk < MARCH_MAX && !SETTLED(s, m)) {
             double land[4]; land_for(s, i + 1, land);
             for (int k = 0; k < NK; k++) {
                 opt_t *p = &o[n]; memset(p, 0, sizeof *p);
@@ -165,7 +170,7 @@ static int options(st_t *s, opt_t *o)
         for (int j = 0; j < 4; j++) {
             int best = -1; double bv = 0;
             for (int i = 1; i < s->nk; i++) {
-                if (used[i] || (s->k[i].work != 0) != pass) continue;
+                if (used[i] || (s->k[i].work != 0) != pass || (s->k[i].region && SETTLED(s, &s->m[s->k[i].region - 1]))) continue;
                 double lv = s->k[i].land[W] + s->k[i].land[S] + s->k[i].land[O] + s->k[i].land[C];
                 if (best < 0 || (pass ? lv < bv : lv > bv)) best = i, bv = lv;
             }
@@ -289,7 +294,7 @@ static void apply(st_t *s, const opt_t *p)
         flow(s, FOUND_H);
         break; }
     case OP_CHARTER: {
-        march_t *m = &s->m[p->a]; m->mastered = 1; s->charters++;
+        march_t *m = &s->m[p->a]; m->mastered = 1; m->nth = ++s->charters;
         for (int u = 0; u < NRULE; u++) s->master[u] += m->set >> u & 1;
         flow(s, FOUND_H);
         break; }
