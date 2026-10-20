@@ -1,5 +1,5 @@
 CC      ?= cc
-CFLAGS  ?= -O2 -std=c11 -Wall -Wextra
+CFLAGS  ?= -O2 -std=c11 -Wall -Wextra -fno-common
 INC     := -Iinclude -Icore -Ihal
 CORE    := core/gfx.c core/budget.c core/runner.c
 ISO     := games/iso/iso.c
