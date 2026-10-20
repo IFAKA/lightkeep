@@ -44,6 +44,23 @@ saves (save.c).
 KEEPER also means: no hunger damage, the night's danger as a HUD number, and a death drops the bag where the
 player fell, marked in PLACES.
 
+## Words on screen
+The code keeps its old names; the screen says the plain word. One word means one thing, and `lint-ui.sh`
+fails the build if an old word is on screen (words.c's name ideas may use any word).
+
+| Code (files, types) | On screen |
+|---|---|
+| keep, found a keep, `keep_kind_name` WATCH / GRANARY / MINE / ROAD | TOWN, BUILD a town, GUARD / FARM / MINE / ROAD |
+| march, ring, claim, charter, settled | REGION, CIRCLE, TAKE, MASTER (TO MASTER: the cost), FINISHED |
+| march rule FEN; the others (ASH DEEP BARE RICH WILD DARK FLOOD) | SWAMP; the same, always with REGION |
+| works (a keep's job), store | YOUR TOWNS MAKE, A: SET JOB; STORED, STORAGE |
+| siege | RAID |
+| vault, its kit | DUNGEON, TAKE / LEFT (6 A DAY FOR EACH DUNGEON) |
+| wonder's light (as a place), pillar | WONDER (LIGHT THE NEXT WONDER, WONDERS tab), BEAM; the block itself is still OLD LIGHT |
+| travel by light | FAST TRAVEL |
+| CRYSTAL GEODE, FROST SHRINE; lands' bloom | CRYSTAL ROCK, ICE PALACE; A TREE OF FLOWERS, NEW FLOWERS AT |
+| iron ingot, smelt, spawn, respawn, loot | IRON BAR, MELT, THE START, WAKE UP, OPEN |
+
 ## Screens
 All UI goes through the component library (kit.h, games/lightkeep/UI.md). Screens are in menus*.c. PLAN
 (the pause menu's main screen) has tabs: PLAN (the player's goal), KEEPS (keeps and marches, works, charters,

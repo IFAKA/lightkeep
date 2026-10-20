@@ -29,9 +29,9 @@
 #define ROAD_R   64
 #define HUB_MAX  320
 
-const char *const keep_kind_name[NKD] = {"WATCH", "GRANARY", "MINE", "ROAD"};
+const char *const keep_kind_name[NKD] = {"GUARD", "FARM", "MINE", "ROAD"};
 const char *const keep_kind_does[NKD] = {
-    "NO GLOOMS WITHIN 96 BLOCKS", "ITS LAND'S CROPS 2X", "ITS LAND'S ORE AND STONE 2X", "LATER KEEPS NEAR IT COST 25% LESS",
+    "NO GLOOMS WITHIN 96 BLOCKS", "ITS LAND'S CROPS 2X", "ITS LAND'S ORE AND STONE 2X", "LATER TOWNS NEAR IT COST 25% LESS",
 };
 const uint8_t keep_res_item[NKR] = {LOG, COBBLE, I_IRON, I_WHEAT};
 const char *const keep_res_name[NKR] = {"LOG", "COBBLE", "IRON", "WHEAT"};
@@ -225,9 +225,9 @@ void keep_take(int i)
         got += g;
         if (g) { int len = (int)strlen(b); ui_fmt(b + len, sizeof b - (size_t)len, "%s%d %s", len ? " " : "", g, keep_res_name[r]); }
     }
-    ui_fmt(a, sizeof a, "YOUR %s KEEP", keep_kind_name[k->kind]);
+    ui_fmt(a, sizeof a, "YOUR %s TOWN", keep_kind_name[k->kind]);
     if (got) toast(a, b);
-    else toast(a, inv_room(LOG) || inv_room(COBBLE) ? "ITS STORE FILLS AT DAWN" : "YOUR BAG IS FULL");
+    else toast(a, inv_room(LOG) || inv_room(COBBLE) ? "ITS STORAGE FILLS AT DAWN" : "YOUR BAG IS FULL");
 }
 
 void keep_set_work(int i, int work)
@@ -283,8 +283,8 @@ bool keep_hud(char l[3][48], int *col)
     if (cx != hud_cx || cz != hud_cz) { hud_cx = cx; hud_cz = cz; keep_site(ffloor(P.x), ffloor(P.z), hud_site, &hud_shared); }
     hud_on = 1;
     ui_fmt(l[0], 48, "A DAY HERE: %d LOG %d COBBLE %d IRON %d WHEAT", hud_site[0], hud_site[1], hud_site[2], hud_site[3]);
-    ui_fmt(l[1], 48, "HELD BY YOUR KEEPS: %d%%   NIGHT: +%d GLOOMS", hud_shared, keep_danger_add(P.x, P.z));
-    ui_fmt(l[2], 48, "PLACE IT TO FOUND KEEP %d (COSTS X%d)", keeps_n() + 1, keeps_n() + 1);
+    ui_fmt(l[1], 48, "HELD BY YOUR TOWNS: %d%%   NIGHT: +%d GLOOMS", hud_shared, keep_danger_add(P.x, P.z));
+    ui_fmt(l[2], 48, "PLACE IT TO BUILD TOWN %d (COSTS X%d)", keeps_n() + 1, keeps_n() + 1);
     *col = hud_shared >= 50;
     return true;
 }

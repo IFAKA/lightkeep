@@ -36,10 +36,10 @@
 #define CARRY     60                       /* hundredths of a median site's hour a ROAD carries a day */
 #define WORK_K    3                        /* works: hundredths a day = WORK_K x (the land's sum, % of median) / 40 */
 
-const char *const march_rule_name[NMRULE] = {"ASH", "FEN", "DEEP", "BARE", "RICH", "WILD", "DARK", "FLOOD"};
+const char *const march_rule_name[NMRULE] = {"ASH", "SWAMP", "DEEP", "BARE", "RICH", "WILD", "DARK", "FLOOD"};
 const char *const march_rule_does[NMRULE] = {
     "ORE X2, NO CROPS", "WOOD X2, STONE HALF", "STONE X2, ORE X1.5, WOOD HALF", "NO WOOD, STONE X1.5",
-    "ALL X1.5, THE CLAIM X2", "CROPS X2, KEEPS COST X1.5", "ORE X2.5, THE REST X0.8, NIGHTS X2", "CROPS X3, STONE HALF"};
+    "ALL X1.5, TAKING IT X2", "CROPS X2, TOWNS COST X1.5", "ORE X2.5, THE REST X0.8, NIGHTS X2", "CROPS X3, STONE HALF"};
 const char *const prod_name[NPROD] = {"TORCH", "LANTERN"};
 static const uint16_t RMUL[NMRULE][NKR] = {
     {100, 100, 200, 0}, {200, 50, 100, 100}, {50, 200, 150, 100}, {0, 150, 100, 100},
@@ -424,12 +424,12 @@ int works_wait(char *what, int n)
             for (int i = 0; i < NSEEN; i++)
                 if (MR.seen[i].ring) {
                     int c = (2 + 2 * MR.seen[i].ring) * (MR.seen[i].set >> MR_RICH & 1 ? 2 : 1);
-                    if (!need || c < need) { need = c; ui_fmt(t, sizeof t, "A CLAIM (%d LANTERNS)", c); }
+                    if (!need || c < need) { need = c; ui_fmt(t, sizeof t, "TAKING ONE (%d LANTERNS)", c); }
                 }
         for (int i = 0; i < NLIVE; i++)
             if (MR.live[i].ring && !MR.live[i].mastered && (MR.live[i].charter & 1) == p) {
                 int c = charter_amount(&MR.live[i], NKR + p);
-                if (!need || c < need) { need = c; ui_fmt(t, sizeof t, "A CHARTER (%d %sS)", c, prod_name[p]); }
+                if (!need || c < need) { need = c; ui_fmt(t, sizeof t, "MASTERING ONE (%d %s)", c, p ? "LANTERNS" : "TORCHES"); }
             }
         if (!need) continue;
         int have = MR.net[NKR + p], rate = 0, d;
@@ -437,7 +437,7 @@ int works_wait(char *what, int n)
         if (have >= need) d = 0;
         else if (!rate) d = -1;
         else d = ((need - have) * 100 + rate - 1) / rate;
-        if (best == -2 || (d >= 0 && (best < 0 || d < best)) ) { best = d; ui_fmt(what, (size_t)n, "%s", t); if (d < 0) ui_fmt(what, (size_t)n, "%s: NO KEEP MAKES %sS", t, prod_name[p]); }
+        if (best == -2 || (d >= 0 && (best < 0 || d < best)) ) { best = d; ui_fmt(what, (size_t)n, "%s", t); if (d < 0) ui_fmt(what, (size_t)n, "%s: NO TOWN MAKES %s", t, p ? "LANTERNS" : "TORCHES"); }
     }
     return best == -2 ? -3 : best;
 }
@@ -554,7 +554,7 @@ bool march_deliver(int i)
     char a[48], b[48];
     march_title(l->set, a, sizeof a);
     ui_fmt(a + strlen(a), sizeof a - strlen(a), " MASTERED IN %d DAY%s", days, days == 1 ? "" : "S");
-    if (was < 0) ui_fmt(b, sizeof b, "ITS RULES' PENALTIES HALVE, EVERYWHERE");
+    if (was < 0) ui_fmt(b, sizeof b, "EVERYWHERE, ITS BAD RULE HURTS HALF");
     else if (days < was) ui_fmt(b, sizeof b, "A NEW RECORD (WAS %d)", was);
     else ui_fmt(b, sizeof b, "YOUR RECORD FOR THIS LAND: %d", was);
     toast(a, b);
@@ -645,8 +645,8 @@ bool march_hud(char l[3][48], int *col)
     uint16_t mul[NKR];
     *col = 0;
     if (s == MS_LOCKED) {
-        ui_fmt(l[0], 48, "RING %d: LAND NOT YET KNOWN", ring);
-        ui_fmt(l[1], 48, "CLAIM A MARCH IN RING %d TO OPEN IT", ring - 1);
+        ui_fmt(l[0], 48, "CIRCLE %d: LAND NOT YET KNOWN", ring);
+        ui_fmt(l[1], 48, "TAKE A REGION IN CIRCLE %d TO OPEN IT", ring - 1);
         ui_fmt(l[2], 48, "NIGHTS HERE: +%d GLOOMS", keep_danger_add(P.x, P.z));
         *col = 1;
         return true;
@@ -655,19 +655,19 @@ bool march_hud(char l[3][48], int *col)
     march_land(set, ring, mul);
     mul_line(l[1], 48, mul);
     if (s == MS_OPEN || s == MS_FRONT) {
-        ui_fmt(l[0], 48, "%s MARCH, RING %d", t, ring);
+        ui_fmt(l[0], 48, "%s REGION, CIRCLE %d", t, ring);
         int c = march_claim_cost(x, z), have = MR.net[NKR + NP_LANTERN];
-        if (s == MS_FRONT) ui_fmt(l[2], 48, "MASTER AN OPEN MARCH FIRST (%d OPEN)", MARCH_FRONT), *col = 1;
-        else ui_fmt(l[2], 48, "CLAIM: %d LANTERNS (YOU HAVE %d)", c, have), *col = have < c;
+        if (s == MS_FRONT) ui_fmt(l[2], 48, "MASTER AN OPEN REGION FIRST (%d OPEN)", MARCH_FRONT), *col = 1;
+        else ui_fmt(l[2], 48, "TAKE IT: %d LANTERNS (YOU HAVE %d)", c, have), *col = have < c;
     } else if (s == MS_SETTLED) {
-        ui_fmt(l[0], 48, "YOUR SETTLED %s MARCH", t);
-        ui_fmt(l[2], 48, "IT SENDS WHAT IT MAKES TO YOUR KEEPS");
+        ui_fmt(l[0], 48, "YOUR FINISHED %s REGION", t);
+        ui_fmt(l[2], 48, "IT SENDS WHAT IT MAKES TO YOUR TOWNS");
     } else {
         const live_t *lv = &MR.live[live_find(ring, sector)];
-        ui_fmt(l[0], 48, "YOUR %s MARCH%s", t, lv->mastered ? ", MASTERED" : "");
+        ui_fmt(l[0], 48, "YOUR %s REGION%s", t, lv->mastered ? ", MASTERED" : "");
         int n = march_night_add(P.x, P.z);
-        if (n) ui_fmt(l[2], 48, "KEEPS %d/4   NIGHTS: +%d GLOOMS (NO WATCH)", lv->nk, n), *col = 1;
-        else ui_fmt(l[2], 48, "KEEPS %d/4   ITS STORE: %d LOG %d IRON", lv->nk, lv->store[KR_WOOD], lv->store[KR_ORE]);
+        if (n) ui_fmt(l[2], 48, "TOWNS %d/4   NIGHTS: +%d GLOOMS (NO GUARD)", lv->nk, n), *col = 1;
+        else ui_fmt(l[2], 48, "TOWNS %d/4   STORED: %d LOG %d IRON", lv->nk, lv->store[KR_WOOD], lv->store[KR_ORE]);
     }
     return true;
 }

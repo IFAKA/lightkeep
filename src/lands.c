@@ -29,8 +29,8 @@ static bool     synced;                    /* grow_sig is theirs (a world just p
 /* The bloom's four looks (render.c's bloom_rgb), by the wonder's kind: island and tower sky, geode and ruin
  * deep, tree and temple sun, the frost shrine frost. */
 static const uint8_t look_of[NWK] = {0, 1, 1, 2, 2, 3, 0};
-const char *const land_name[NWK] = {"A BLOOMING ISLAND", "A BLOOMING GEODE", "A BLOOMING RUIN", "A BLOOMING TREE",
-                                    "A BLOOMING TEMPLE", "A BLOOMING SHRINE", "A BLOOMING TOWER"};
+const char *const land_name[NWK] = {"AN ISLAND OF FLOWERS", "A ROCK OF FLOWERS", "A RUIN OF FLOWERS", "A TREE OF FLOWERS",
+                                    "A TEMPLE OF FLOWERS", "A PALACE OF FLOWERS", "A TOWER OF FLOWERS"};
 
 static uint32_t rnow(void) { return asof_on ? asof_r : svc_today(); }
 static uint32_t gnow(void) { return asof_on ? asof_g : M.day; }

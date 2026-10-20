@@ -87,7 +87,7 @@ static void mark_label(int i, char *b, int n)
 
 static void name_of(int kind, int num, char *b, int n)
 {
-    static const char *const nm[] = {"BASE", "MARK", "WORLD SPAWN", "GRAVE", "BACK THE WAY I CAME", "PHOTO", "NEXT LIGHT", "MY PLAN", "THE FALLEN STAR", "A PRESENT"};
+    static const char *const nm[] = {"BASE", "MARK", "WORLD START", "GRAVE", "BACK THE WAY I CAME", "PHOTO", "NEXT WONDER", "MY PLAN", "THE FALLEN STAR", "A PRESENT"};
     int i;
     wonder_t w;
     if (kind == SP_LIGHT && wonders_next(&w)) ui_fmt(b, n, "%s", wonder_name[w.kind]);
@@ -147,7 +147,7 @@ void guide_bed_gone(int x, int y, int z)
 {
     int i = spot_find(SP_BASE, x, y, z);
     if (i < 0) return;
-    if (W.home == i + 1) toast("YOUR HOME BED IS GONE", "YOU WILL WAKE UP AT SPAWN");
+    if (W.home == i + 1) toast("YOUR HOME BED IS GONE", "YOU WILL WAKE UP AT THE START");
     spot_remove(i);
 }
 
@@ -608,7 +608,7 @@ static const char *help_of(int row)
     if (row == R_STOP) return "HIDE THE ARROW";
     if (row == R_MARK) return "SAVE THIS SPOT TO FIND IT AGAIN";
     if (row == R_TRAIL) return "YOUR PATH BACK TO WHERE YOU BEGAN";
-    if (row == R_LIGHT) return "AN OLD LIGHT: FOLLOW ITS PILLAR";
+    if (row == R_LIGHT) return "A WONDER: FOLLOW ITS BEAM";
     if (row == R_PLAN) return "WHAT YOU PLANNED TO DO NEXT";
     if (row == R_STAR) return "A STAR FELL THERE: GO AND SEE";
     if (row == R_GIFT) return "A PRESENT CAME DOWN THERE";

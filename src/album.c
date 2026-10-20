@@ -42,7 +42,7 @@ static const char *const place_name[PL_ISLAND] = {
     "THE BEACON'S LIGHT", "SPRING BLOSSOMS", "A SUMMER DAY", "AUTUMN LEAVES", "THE FIRST SNOW", "A FALLEN STAR",
 };
 static const char *const place_hint[PL_ISLAND] = {
-    "LOOT A DUNGEON CHEST", "GO DOWN BELOW LEVEL 12", "STAND ON SNOW", "WALK ON DESERT SAND",
+    "OPEN A DUNGEON CHEST", "GO DOWN BELOW LEVEL 12", "STAND ON SNOW", "WALK ON DESERT SAND",
     "SWIM IN DEEP WATER", "FEED A BOAR OR A BUNNY", "LIGHT THE BEACON",
     "PLAY IN SPRING", "PLAY IN SUMMER", "PLAY IN AUTUMN", "PLAY IN WINTER", "OUT AT NIGHT, A STAR MAY FALL: GO SEE",
 };
@@ -97,9 +97,9 @@ const char *album_name(int k)
 /* What to do to find an entry, shown under a dark outline. */
 const char *album_hint(int k)
 {
-    if (album[k].kind == AL_PLACE) return album[k].id == PL_GIFT ? "BY DAY, A LANTERN BRINGS ONE" : album[k].id >= PL_LAND0 ? "LIGHT ITS LIGHT, COME BACK TOMORROW" :
+    if (album[k].kind == AL_PLACE) return album[k].id == PL_GIFT ? "BY DAY, A LANTERN BRINGS ONE" : album[k].id >= PL_LAND0 ? "LIGHT ITS WONDER, COME BACK TOMORROW" :
                                           album[k].id >= PL_ISLAND ? wonder_hint[album[k].id - PL_ISLAND] : place_hint[album[k].id];
-    if (album[k].kind == AL_MOB) return album[k].id == MOB_GLOOM ? "DEFEAT ONE AT NIGHT" : album[k].id == MOB_OWL ? "LIGHT A GIANT TREE'S LIGHT" : "GO NEAR ONE ON GRASS";
+    if (album[k].kind == AL_MOB) return album[k].id == MOB_GLOOM ? "DEFEAT ONE AT NIGHT" : album[k].id == MOB_OWL ? "LIGHT A GIANT TREE" : "GO NEAR ONE ON GRASS";
     int id = album[k].id;
     for (int r = 0; r < nrecipes; r++)
         if (recipes[r].out == id)

@@ -43,8 +43,8 @@ static void goals_tabs(uint16_t *fb, rect_t r)
     int done = 0;
     for (int g = 0; g < NGOAL; g++) done += (M.goals >> g) & 1;
     ui_fmt(a, sizeof a, "GOALS %d/%d", done, NGOAL);
-    ui_fmt(b, sizeof b, "LIGHTS %d/%d", ngifts(), NWK);
-    ui_fmt(c, sizeof c, "KEEPS %d", keeps_n());
+    ui_fmt(b, sizeof b, "WONDERS %d/%d", ngifts(), NWK);
+    ui_fmt(c, sizeof c, "TOWNS %d", keeps_n());
     const char *labels[NTAB_SHOWN] = {plan_on() ? "PLAN *" : "PLAN", c, b};   /* (a: the goal list's, cut) */
     (void)a;
     kit_tabs(fb, r, labels, NTAB_SHOWN, goal_tab);
@@ -65,7 +65,7 @@ static void draw_goal_list(uint16_t *fb, rect_t r)
     if (ng >= 0) {
         kit_text(fb, r.x + 8, r.y + 156, "HOW:", K_TITLE);
         kit_paragraph(fb, r.x + 56, r.y + 156, r.w - 64, goal_hint[ng], K_TEXT);
-    } else kit_text_c(fb, r, r.y + 156, "EVERY GOAL DONE: SEE THE LIGHTS", K_GOOD);
+    } else kit_text_c(fb, r, r.y + 156, "EVERY GOAL DONE: SEE THE WONDERS", K_GOOD);
 }
 
 static void draw_lights(uint16_t *fb, rect_t r)
@@ -86,8 +86,8 @@ static void draw_lights(uint16_t *fb, rect_t r)
             kit_text(fb, r.x + 32, y, t, row == LT_NEXT ? (on ? K_TEXT : K_TITLE) : c);
             ui_fmt(t, sizeof t, "%d %s", wonder_dist(&w), way_word(w.x, w.z));
             kit_text_r(fb, r.x + r.w - 10, y, t, c);
-            if (on) help = row == LT_NEXT ? (w.gold ? "A GOLDEN ONE! ITS PILLAR IS BLUE" : "FOLLOW ITS PILLAR IN THE SKY")
-                                          : (w.gold ? "A GOLDEN ONE: A: MAKE IT THE NEXT" : "A: MAKE THIS THE NEXT LIGHT");
+            if (on) help = row == LT_NEXT ? (w.gold ? "A GOLDEN ONE! ITS BEAM IS BLUE" : "FOLLOW ITS BEAM IN THE SKY")
+                                          : (w.gold ? "A GOLDEN ONE: A: MAKE IT THE NEXT" : "A: MAKE THIS THE NEXT WONDER");
             continue;
         }
         int kd = row - LT_KIND0;
@@ -99,7 +99,7 @@ static void draw_lights(uint16_t *fb, rect_t r)
     }
     if (lt_top > 0) kit_more(fb, r.x + r.w / 2 - 5, r.y + 22, true, K_MUTED);
     if (lt_top + LT_VIS < lt_n) kit_more(fb, r.x + r.w / 2 - 5, r.y + 28 + LT_VIS * 18 - 3, false, K_MUTED);
-    if (!M.awake) help = "THE OLD LIGHTS WAKE AFTER A NIGHT";
+    if (!M.awake) help = "THE WONDERS WAKE AFTER A NIGHT";
     ui_fmt(t, sizeof t, "LIT %u   GOLDEN %u   GIFTS %d/%d", M.lit, M.golden, ngifts(), NWK);
     kit_text_c(fb, r, r.y + 158, t, K_TITLE);
     kit_text_c(fb, r, r.y + 178, help, K_INFO);
@@ -163,7 +163,7 @@ static void draw_keeps(uint16_t *fb, rect_t r)
         if (i < nk) {
             int s = keep_slot(i);
             const keep_t *kp = keep_get(s);
-            ui_fmt(t, sizeof t, "%d %s%s, %s", i + 1, s >= MAX_KEEPS ? "MARCH " : "", keep_kind_name[kp->kind], work_name[kp->work]);
+            ui_fmt(t, sizeof t, "%d %s%s, %s", i + 1, s >= MAX_KEEPS ? "REGION " : "", keep_kind_name[kp->kind], work_name[kp->work]);
             kit_text(fb, r.x + 10, y, t, on ? K_TEXT : K_MUTED);
             ui_fmt(t, sizeof t, "%d %s", (int)(fdist(kp->x, kp->z)), way_word(kp->x, kp->z));
         } else {
@@ -178,8 +178,8 @@ static void draw_keeps(uint16_t *fb, rect_t r)
         kit_text_rs(fb, r.x + r.w - 10, y + 4, t, on ? K_TEXT : K_MUTED, 1);   /* (small: the row's name has the room) */
     }
     if (!n) {
-        kit_text_c(fb, r, r.y + 40, "NO KEEPS YET", K_TEXT);
-        kit_text_cs(fb, r.x, r.w, r.y + 62, "HOLD A BEACON TO SEE A SITE'S NUMBERS, PLACE IT TO FOUND A KEEP", K_INFO, 1);
+        kit_text_c(fb, r, r.y + 40, "NO TOWNS YET", K_TEXT);
+        kit_text_cs(fb, r.x, r.w, r.y + 62, "HOLD A BEACON TO SEE WHAT A TOWN THERE MAKES, PLACE IT TO BUILD ONE", K_INFO, 1);
         kit_text_cs(fb, r.x, r.w, r.y + 74, "A BEACON: 3 GEM 5 IRON 1 TORCH AT A TABLE", K_MUTED, 1);
     } else if (kp_sel < nk) {
         int s = keep_slot(kp_sel);
@@ -197,13 +197,13 @@ static void draw_keeps(uint16_t *fb, rect_t r)
             kit_text_sc(fb, r.x + 10, r.y + 116, t, K_INFO, 1);
         }
         if (s < MAX_KEEPS) {
-            res_line(t, sizeof t, "IN ITS STORE:", kp->store);
-            if (!strchr(t + 12, ' ')) ui_fmt(t, sizeof t, "IN ITS STORE: NOTHING YET (IT FILLS AT DAWN)");
+            res_line(t, sizeof t, "STORED THERE:", kp->store);
+            if (!strchr(t + 12, ' ')) ui_fmt(t, sizeof t, "STORED THERE: NOTHING YET (IT FILLS AT DAWN)");
         } else {
             const uint16_t *ms = march_store_of(s - MAX_KEEPS);
-            res_line(t, sizeof t, "ITS MARCH'S STORE:", ms);
+            res_line(t, sizeof t, "ITS REGION STORES:", ms);
             prod_line(t, sizeof t, ms + NKR);
-            if (!strchr(t + 17, ' ')) ui_fmt(t, sizeof t, "ITS MARCH'S STORE: EMPTY (ITS ROADS CARRY IT HOME)");
+            if (!strchr(t + 17, ' ')) ui_fmt(t, sizeof t, "ITS REGION STORES: NOTHING (ITS ROADS CARRY IT HOME)");
         }
         kit_text_sc(fb, r.x + 10, r.y + 126, t, K_TEXT, 1);
         ui_fmt(t, sizeof t, "%s.  A: %s", keep_kind_does[kp->kind], kp->work == KW_LANTERN ? "GATHER" : kp->work ? "MAKE LANTERNS" : "MAKE TORCHES");
@@ -214,7 +214,7 @@ static void draw_keeps(uint16_t *fb, rect_t r)
         if (st == MS_LIVE) {
             uint16_t raw[NKR], prod[NPROD];
             march_charter(i, raw, prod);
-            res_line(t, sizeof t, "CHARTER:", raw);
+            res_line(t, sizeof t, "TO MASTER:", raw);
             prod_line(t, sizeof t, prod);
             bool ok = true;
             for (int q = 0; q < NKR; q++) ok &= keep_have(q) >= raw[q];
@@ -222,11 +222,11 @@ static void draw_keeps(uint16_t *fb, rect_t r)
             ui_fmt(t + strlen(t), sizeof t - strlen(t), ok ? "  A: PAY IT" : "");
             kit_text_sc(fb, r.x + 10, r.y + 116, t, ok ? K_GOOD : K_TEXT, 1);
             int rec = march_record(set), d = march_days(i);
-            if (rec >= 0) ui_fmt(t, sizeof t, "CLAIMED %d DAY%s AGO.  YOUR BEST FOR THIS LAND: %d", d, d == 1 ? "" : "S", rec);
-            else ui_fmt(t, sizeof t, "CLAIMED %d DAY%s AGO.  A LAND NEW TO YOU", d, d == 1 ? "" : "S");
+            if (rec >= 0) ui_fmt(t, sizeof t, "TAKEN %d DAY%s AGO.  YOUR BEST FOR THIS LAND: %d", d, d == 1 ? "" : "S", rec);
+            else ui_fmt(t, sizeof t, "TAKEN %d DAY%s AGO.  A LAND NEW TO YOU", d, d == 1 ? "" : "S");
             kit_text_sc(fb, r.x + 10, r.y + 136, t, K_MUTED, 1);
         } else {
-            ui_fmt(t, sizeof t, st == MS_FRONT ? "MASTER AN OPEN MARCH, THEN CLAIM: %d LANTERNS" : "CLAIM IT AT A BEACON THERE: %d LANTERNS", march_claim_cost(x, z));
+            ui_fmt(t, sizeof t, st == MS_FRONT ? "MASTER AN OPEN REGION, THEN TAKE IT: %d LANTERNS" : "TAKE IT AT A BEACON THERE: %d LANTERNS", march_claim_cost(x, z));
             kit_text_sc(fb, r.x + 10, r.y + 116, t, st == MS_FRONT ? K_MUTED : K_INFO, 1);
             t[0] = 0;
             for (int q = 0; q < NMRULE; q++)
@@ -235,28 +235,28 @@ static void draw_keeps(uint16_t *fb, rect_t r)
         }
         char v[72];
         march_land_text(set, ring, v, sizeof v);
-        ui_fmt(t, sizeof t, "RING %d %s", ring, v);
+        ui_fmt(t, sizeof t, "CIRCLE %d %s", ring, v);
         kit_text_sc(fb, r.x + 10, r.y + 126, t, K_TEXT, 1);
     }
     int rate[NPROD] = {0};
     for (int s = 0; s < KEEPS_ALL; s++) { const keep_t *kp = keep_get(s); if (kp && kp->work) rate[kp->work - 1] += works_rate(s); }
     char a[16], b[16];
     tenths(a, sizeof a, rate[0]); tenths(b, sizeof b, rate[1]);
-    ui_fmt(t, sizeof t, "THE WORKS MAKE %s TORCHES, %s LANTERNS A DAY", a, b);
+    ui_fmt(t, sizeof t, "YOUR TOWNS MAKE %s TORCHES, %s LANTERNS A DAY", a, b);
     kit_text_sc(fb, r.x + 10, r.y + 150, t, K_TITLE, 1);
     char w[48];
     int d = works_wait(w, sizeof w);
-    if (d == -3) ui_fmt(t, sizeof t, "NEXT: CLAIM A MARCH (PAST %d BLOCKS: WALK IN TO SEE ITS LAND)", 256);
+    if (d == -3) ui_fmt(t, sizeof t, "NEXT: TAKE A REGION (PAST %d BLOCKS: WALK IN TO SEE ITS LAND)", 256);
     else if (d < 0) ui_fmt(t, sizeof t, "NEXT: %s", w);
     else if (d == 0) ui_fmt(t, sizeof t, "NEXT: %s, READY NOW", w);
-    else ui_fmt(t, sizeof t, "NEXT: %s, THE WORKS NEED %d DAY%s", w, d, d == 1 ? "" : "S");
+    else ui_fmt(t, sizeof t, "NEXT: %s, YOUR TOWNS NEED %d DAY%s", w, d, d == 1 ? "" : "S");
     kit_text_sc(fb, r.x + 10, r.y + 160, t, d == -1 ? K_BAD : d == 0 ? K_GOOD : K_INFO, 1);
     uint16_t h[NKR], pr[NPROD];
     for (int q = 0; q < NKR; q++) { int v = keep_have(q); h[q] = (uint16_t)(v > 9999 ? 9999 : v); }
     res_line(t, sizeof t, "YOU HAVE:", h);
     kit_text_sc(fb, r.x + 10, r.y + 172, t, K_INFO, 1);
     for (int q = 0; q < NPROD; q++) pr[q] = (uint16_t)net_have(NKR + q);
-    ui_fmt(t, sizeof t, "AND %d TORCHES, %d LANTERNS.  MARCHES CLAIMED: %d", pr[0], pr[1], marches_claimed());
+    ui_fmt(t, sizeof t, "AND %d TORCHES, %d LANTERNS.  REGIONS TAKEN: %d", pr[0], pr[1], marches_claimed());
     kit_text_sc(fb, r.x + 10, r.y + 182, t, K_INFO, 1);
 }
 
@@ -298,17 +298,17 @@ static void draw_march_claim(uint16_t *fb, rect_t r)
     march_at(kf_x, kf_z, &ring, &sector);
     march_title(set, m, sizeof m);
     if (kf_state == MS_LOCKED) {
-        ui_fmt(t, sizeof t, "RING %d", ring);
+        ui_fmt(t, sizeof t, "CIRCLE %d", ring);
         kit_text_c(fb, r, r.y + 8, t, K_TITLE);
         kit_text_cs(fb, r.x, r.w, r.y + 60, "THIS LAND IS NOT YET KNOWN", K_TEXT, 1);
-        ui_fmt(t, sizeof t, "CLAIM A MARCH IN RING %d TO OPEN RING %d", ring - 1, ring);
+        ui_fmt(t, sizeof t, "TAKE A REGION IN CIRCLE %d TO OPEN CIRCLE %d", ring - 1, ring);
         kit_text_cs(fb, r.x, r.w, r.y + 76, t, K_INFO, 1);
         return;
     }
-    ui_fmt(t, sizeof t, kf_state == MS_OPEN || kf_state == MS_FRONT ? "CLAIM THE %s MARCH" : "THE %s MARCH", m);
+    ui_fmt(t, sizeof t, kf_state == MS_OPEN || kf_state == MS_FRONT ? "TAKE THE %s REGION" : "THE %s REGION", m);
     kit_text_c(fb, r, r.y + 8, t, K_TITLE);
     march_land_text(set, ring, t, sizeof t);
-    ui_fmt(m, sizeof m, "RING %d, ", ring);
+    ui_fmt(m, sizeof m, "CIRCLE %d, ", ring);
     char v[96];
     ui_fmt(v, sizeof v, "%s%s", m, t);
     kit_text_cs(fb, r.x, r.w, r.y + 26, v, K_INFO, 1);
@@ -320,30 +320,30 @@ static void draw_march_claim(uint16_t *fb, rect_t r)
             y += 10;
         }
     if (kf_state == MS_SETTLED || kf_state == MS_FULL) {
-        kit_text_cs(fb, r.x, r.w, r.y + 100, kf_state == MS_FULL ? "IT HOLDS ITS FOUR KEEPS" : "SETTLED: IT SENDS WHAT IT MAKES TO YOUR KEEPS", K_MUTED, 1);
+        kit_text_cs(fb, r.x, r.w, r.y + 100, kf_state == MS_FULL ? "IT HAS ITS FOUR TOWNS" : "FINISHED: IT SENDS WHAT IT MAKES TO YOUR TOWNS", K_MUTED, 1);
         return;
     }
     uint16_t raw[NKR], prod[NPROD], mul[NKR], yv[NKR];
     march_land(set, ring, mul);
     for (int q = 0; q < NKR; q++) yv[q] = (uint16_t)(kf_site[q] * mul[q] / 100);
-    res_line(t, sizeof t, "ITS FIRST KEEP, A ROAD HERE, A DAY:", yv);
+    res_line(t, sizeof t, "ITS FIRST TOWN, A ROAD HERE, A DAY:", yv);
     kit_text_cs(fb, r.x, r.w, r.y + 80, t, K_TEXT, 1);
-    kit_text_cs(fb, r.x, r.w, r.y + 90, "ITS STORE IS ITS OWN: EACH ROAD CARRIES SOME HOME AT DAWN", K_MUTED, 1);
+    kit_text_cs(fb, r.x, r.w, r.y + 90, "IT STORES ITS OWN: EACH ROAD CARRIES SOME HOME AT DAWN", K_MUTED, 1);
     march_charter_at(kf_x, kf_z, raw, prod);
-    res_line(t, sizeof t, "TO MASTER IT, ITS CHARTER:", raw);
+    res_line(t, sizeof t, "TO MASTER IT, BRING:", raw);
     prod_line(t, sizeof t, prod);
     kit_text_cs(fb, r.x, r.w, r.y + 108, t, K_INFO, 1);
-    ui_fmt(t, sizeof t, "NIGHTS HERE WITHOUT A WATCH: +%d GLOOMS", march_night_open(kf_x, kf_z));
+    ui_fmt(t, sizeof t, "NIGHTS HERE WITHOUT A GUARD: +%d GLOOMS", march_night_open(kf_x, kf_z));
     kit_text_cs(fb, r.x, r.w, r.y + 120, t, K_MUTED, 1);
     int rec = march_record(set);
     if (rec >= 0) ui_fmt(t, sizeof t, "YOUR BEST FOR THIS LAND: MASTERED IN %d DAYS", rec);
     else ui_fmt(t, sizeof t, "A KIND OF LAND NEW TO YOU");
     kit_text_cs(fb, r.x, r.w, r.y + 132, t, K_MUTED, 1);
     int c = march_claim_cost(kf_x, kf_z), have = net_have(NKR + NP_LANTERN);
-    if (kf_state == MS_FRONT) ui_fmt(t, sizeof t, "MASTER AN OPEN MARCH FIRST (AT MOST %d WAIT)", MARCH_FRONT);
+    if (kf_state == MS_FRONT) ui_fmt(t, sizeof t, "MASTER AN OPEN REGION FIRST (AT MOST %d WAIT)", MARCH_FRONT);
     else ui_fmt(t, sizeof t, "IT COSTS %d LANTERNS.  YOU HAVE %d", c, have);
     kit_text_cs(fb, r.x, r.w, r.y + 154, t, kf_state == MS_OPEN && have >= c ? K_GOOD : K_BAD, 1);
-    if (kf_state == MS_OPEN && have < c) kit_text_cs(fb, r.x, r.w, r.y + 166, "SET A KEEP TO MAKE LANTERNS: PAUSE, PLAN, KEEPS, A", K_MUTED, 1);
+    if (kf_state == MS_OPEN && have < c) kit_text_cs(fb, r.x, r.w, r.y + 166, "SET A TOWN TO MAKE LANTERNS: PAUSE, PLAN, TOWNS, A", K_MUTED, 1);
 }
 
 void draw_keep_found(uint16_t *fb)
@@ -354,13 +354,13 @@ void draw_keep_found(uint16_t *fb)
     if (kf_state != MS_HOME && kf_state != MS_LIVE) {
         draw_march_claim(fb, r);
         bool ok = kf_state == MS_OPEN && net_have(NKR + NP_LANTERN) >= march_claim_cost(kf_x, kf_z);
-        kit_text_c(fb, r, r.y + r.h - 22, kf_state != MS_OPEN ? HINT("B: BACK", "ESC: BACK") : ok ? HINT("A: CLAIM IT   B: LATER", "SPACE: CLAIM IT   ESC: LATER")
+        kit_text_c(fb, r, r.y + r.h - 22, kf_state != MS_OPEN ? HINT("B: BACK", "ESC: BACK") : ok ? HINT("A: TAKE IT   B: LATER", "SPACE: TAKE IT   ESC: LATER")
                                                                                        : HINT("NOT ENOUGH YET   B: LATER", "NOT ENOUGH YET   ESC: LATER"), K_MUTED);
         return;
     }
     int mt, live = march_keep_cost_mul(kf_x, kf_z, &mt);
-    if (live) ui_fmt(t, sizeof t, "FOUND MARCH KEEP %d OF 4", mt);
-    else ui_fmt(t, sizeof t, "FOUND KEEP %d", keeps_n() + 1);
+    if (live) ui_fmt(t, sizeof t, "BUILD REGION TOWN %d OF 4", mt);
+    else ui_fmt(t, sizeof t, "BUILD TOWN %d", keeps_n() + 1);
     kit_text_c(fb, r, r.y + 8, t, K_TITLE);
     uint16_t land[NKR];
     memcpy(land, kf_site, sizeof land);
@@ -374,7 +374,7 @@ void draw_keep_found(uint16_t *fb)
     res_line(t, sizeof t, "THIS LAND A DAY:", land);
     if (!strchr(t + 15, ' ')) ui_fmt(t, sizeof t, "THIS LAND A DAY: NOTHING");
     kit_text_cs(fb, r.x, r.w, r.y + 26, t, K_INFO, 1);
-    ui_fmt(t, sizeof t, "HELD BY YOUR OTHER KEEPS: %d%%   NIGHTS HERE: +%d GLOOMS", kf_shared, keep_danger_add((float)kf_x, (float)kf_z));
+    ui_fmt(t, sizeof t, "HELD BY YOUR OTHER TOWNS: %d%%   NIGHTS HERE: +%d GLOOMS", kf_shared, keep_danger_add((float)kf_x, (float)kf_z));
     kit_text_cs(fb, r.x, r.w, r.y + 36, t, kf_shared >= 50 ? K_BAD : K_MUTED, 1);
     for (int k = 0; k < NKD; k++) {
         int y = r.y + 52 + k * 34;
@@ -392,9 +392,9 @@ void draw_keep_found(uint16_t *fb)
     }
     uint16_t h[NKR];
     for (int q = 0; q < NKR; q++) { int v = keep_have_at(q, kf_x, kf_z); h[q] = (uint16_t)(v > 9999 ? 9999 : v); }
-    res_line(t, sizeof t, live ? "YOU HAVE (BAG AND THE MARCH'S STORE):" : "YOU HAVE (BAG AND STORES):", h);
+    res_line(t, sizeof t, live ? "YOU HAVE (BAG AND THE REGION'S STORAGE):" : "YOU HAVE (BAG AND STORAGE):", h);
     kit_text_cs(fb, r.x, r.w, r.y + 190, t, K_INFO, 1);
-    kit_text_c(fb, r, r.y + r.h - 22, keep_afford(kf_sel, kf_x, kf_z) ? HINT("A: FOUND IT   B: LATER", "SPACE: FOUND IT   ESC: LATER")
+    kit_text_c(fb, r, r.y + r.h - 22, keep_afford(kf_sel, kf_x, kf_z) ? HINT("A: BUILD IT   B: LATER", "SPACE: BUILD IT   ESC: LATER")
                                                                         : HINT("NOT ENOUGH YET   B: LATER", "NOT ENOUGH YET   ESC: LATER"), K_MUTED);
 }
 
@@ -405,7 +405,7 @@ void keep_found_update(const input_t *in, int dy)
             if (!march_claim(kf_x, kf_y, kf_z)) { sfx(SFX_NO); return; }
             char a[48], m[40];
             march_title(march_rules(kf_x, kf_z), m, sizeof m);
-            ui_fmt(a, sizeof a, "THE %s MARCH IS YOURS", m);
+            ui_fmt(a, sizeof a, "THE %s REGION IS YOURS", m);
             sfx(SFX_OK);
             close_menu();
             toast_now(a, "ITS ROAD CARRIES ITS LAND HOME");
@@ -420,14 +420,14 @@ void keep_found_update(const input_t *in, int dy)
         int mt, live = march_keep_cost_mul(kf_x, kf_z, &mt);
         if (!keep_found(kf_x, kf_y, kf_z, kf_sel)) { sfx(SFX_NO); return; }
         char a[32];
-        if (live) ui_fmt(a, sizeof a, "MARCH KEEP %d: A %s", mt, keep_kind_name[kf_sel]);
-        else ui_fmt(a, sizeof a, "KEEP %d: A %s", keeps_n(), keep_kind_name[kf_sel]);
+        if (live) ui_fmt(a, sizeof a, "REGION TOWN %d: %s", mt, keep_kind_name[kf_sel]);
+        else ui_fmt(a, sizeof a, "TOWN %d: %s", keeps_n(), keep_kind_name[kf_sel]);
         sfx(SFX_OK);
         close_menu();
-        toast_now(a, live ? "ITS LAND YIELDS INTO ITS MARCH AT DAWN" : "ITS LAND YIELDS INTO IT AT DAWN");
+        toast_now(a, live ? "ITS GOODS GO TO THE REGION AT DAWN" : "ITS LAND FILLS ITS STORAGE AT DAWN");
         return;
     }
-    if (in->pressed & (BTN_B | BTN_START)) { sfx(SFX_BACK); close_menu(); toast_now("THE BEACON WAITS", "PRESS A ON IT TO FOUND THE KEEP"); }
+    if (in->pressed & (BTN_B | BTN_START)) { sfx(SFX_BACK); close_menu(); toast_now("THE BEACON WAITS", "PRESS A ON IT TO BUILD THE TOWN"); }
 }
 
 void draw_goals(uint16_t *fb)
@@ -443,7 +443,7 @@ void draw_goals(uint16_t *fb)
     int sx, sy, sz;
     const char *h = goal_tab == TAB_PLAN ? HINT("A: CHOOSE   L/R: TABS   B: BACK", "SPACE: CHOOSE  Q/R: TABS  ESC") :
                     goal_tab == TAB_LIGHTS ? HINT("A: GUIDE ME   L/R: TABS   B: BACK", "SPACE: GUIDE ME  Q/R: TABS  ESC") :
-                    goal_tab == TAB_KEEPS ? HINT("A: WORK OR PAY  L/R: TABS  B: BACK", "SPACE: WORK OR PAY  Q/R: TABS  ESC") :
+                    goal_tab == TAB_KEEPS ? HINT("A: SET JOB OR PAY  L/R: TABS  B: BACK", "SPACE: SET JOB OR PAY  Q/R: TABS  ESC") :
                     goal_tab == TAB_PETS && rq_n ? (request_spot(rq_rows[rq_sel], &sx, &sy, &sz) ? HINT("A: GUIDE ME THERE  L/R: TABS", "SPACE: GUIDE ME  Q/R: TABS") :
                                                     HINT("A: CAMERA   L/R: TABS   B: BACK", "SPACE: CAMERA  Q/R: TABS  ESC")) :
                                              HINT("L/R: TABS   B: BACK", "Q/R: TABS   ESC: BACK");

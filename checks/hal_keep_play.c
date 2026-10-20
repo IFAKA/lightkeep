@@ -147,7 +147,7 @@ int main(void)
     char want[48];
     snprintf(want, sizeof want, "A DAY HERE: %d LOG %d COBBLE %d IRON %d WHEAT", here[0], here[1], here[2], here[3]);
     CHECK(!strcmp(l[0], want), "its numbers: %s", l[0]);
-    CHECK(sh == 0 && strstr(l[1], "HELD BY YOUR KEEPS: 0%"), "no keep holds it yet: %s", l[1]);
+    CHECK(sh == 0 && strstr(l[1], "HELD BY YOUR TOWNS: 0%"), "no keep holds it yet: %s", l[1]);
     printf("site: %s / %s / %s\n", l[0], l[1], l[2]);
     shot("keeps-1-site");
     P.sel = 1; idle(3);
@@ -278,7 +278,7 @@ int main(void)
         update_sky();
         go(b3x + 3, b3z);
         P.inv[0] = (slot_t){0, 0, 0};
-        CHECK(siege_hud(l, &col) && strstr(l[0], "SIEGE TONIGHT") && strstr(l[0], siege_kinds[skind].name), "by the keep, the day before: %s", l[0]);
+        CHECK(siege_hud(l, &col) && strstr(l[0], "RAID TONIGHT") && strstr(l[0], siege_kinds[skind].name), "by the keep, the day before: %s", l[0]);
         printf("siege: %s / %s / %s\n", l[0], l[1], l[2]);
         int out = 0;
         for (int i = 0; i < MAX_MOBS; i++) out += mobs[i].pad3;

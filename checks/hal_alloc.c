@@ -307,7 +307,7 @@ int main(void)
         /* the next visit: the welcome says it; the player takes it up; the end settles it */
         start_world(1, -1);
         idle(2);
-        CHECK(toast_has(lead == AR_LIGHTS ? "THE NEXT LIGHT WAITS:" : "A PHOTO IDEA WAITS:"), "the welcome says the lead");
+        CHECK(toast_has(lead == AR_LIGHTS ? "THE NEXT WONDER WAITS:" : "A PHOTO IDEA WAITS:"), "the welcome says the lead");
         if (lead == AR_LIGHTS) guide_to(SP_LIGHT, 0, w.x, w.y, w.z); else SES.photos++;
         idle(TARGET_FPS + 2);
         tap(BTN_START); tap(BTN_UP); tap(BTN_A);

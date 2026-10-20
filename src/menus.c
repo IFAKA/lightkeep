@@ -309,10 +309,10 @@ static int day_card(int k)
     #define LINE_IF(cond, ...) if ((cond) && k < k0 + 3) { info_col[k] = K_TEXT; ui_fmt(info[k++], 40, __VA_ARGS__); }
     if (SES.tamed >= 0 && M.pets[SES.tamed].type) pet_name(&M.pets[SES.tamed], nm);
     LINE_IF(SES.tamed >= 0 && M.pets[SES.tamed].type, "NEW PET: %s", nm);
-    LINE_IF(SES.lit, "YOU LIT %u OLD LIGHT%s", SES.lit, plural(SES.lit));
+    LINE_IF(SES.lit, "YOU LIT %u WONDER%s", SES.lit, plural(SES.lit));
     LINE_IF(SES.star_found, "YOU FOUND THE FALLEN STAR");
     LINE_IF(SES.gift_found, "YOU FOUND A PRESENT");
-    LINE_IF(SES.travels, "YOU TRAVELLED BY LIGHT %u TIME%s", SES.travels, plural(SES.travels));
+    LINE_IF(SES.travels, "YOU FAST-TRAVELLED %u TIME%s", SES.travels, plural(SES.travels));
     LINE_IF(SES.asked, "%u PHOTO%s YOUR PETS LOVED", SES.asked, plural(SES.asked));
     LINE_IF(SES.finds, "%u NEW FIND%s (%d/%d)", SES.finds, plural(SES.finds), album_count(), nalbum);
     int d = SES.dressed;
@@ -339,7 +339,7 @@ static int day_card(int k)
     else if (wait_crops) ui_fmt(info[k++], 40, "TOMORROW YOUR WHEAT IS RIPE!");
     else if (wait_saplings) ui_fmt(info[k++], 40, wait_saplings > 1 ? "TOMORROW: NEW TREES!" : "TOMORROW: A NEW TREE!");
     else if (requests_open()) { for (int p = 0; p < MAX_PETS; p++) if (M.req[p].on) { request_text(p, info[k++], 40); break; } }
-    else if (wonders_next(&nw)) ui_fmt(info[k++], 40, "THE NEXT LIGHT: A %s", wonder_name[nw.kind]);
+    else if (wonders_next(&nw)) ui_fmt(info[k++], 40, "THE NEXT WONDER: A %s", wonder_name[nw.kind]);
     else ui_fmt(info[k++], 40, "YOUR WORLD WILL BE WAITING");
     return k;
 }
@@ -471,7 +471,7 @@ static int build_options(const char **title)
         break;
     case SC_DEAD:
         *title = "YOU DIED";
-        ui_fmt(opt[n++], 32, "RESPAWN");
+        ui_fmt(opt[n++], 32, "WAKE UP");
         ui_fmt(info[0], 40, "%s", death_line(0));
         ui_fmt(info[1], 40, "%s", death_line(1));
         ui_fmt(info[2], 40, "%s", death_line(2));
@@ -482,18 +482,18 @@ static int build_options(const char **title)
         info_col[0] = K_TEXT;
         ui_fmt(info[0], 40, "YOUR HOME SHINES IN THE SKY");
         ui_fmt(info[1], 40, "DAYS: %u  MINED: %u  GLOOMS: %u", M.day, M.mined, M.kills);
-        ui_fmt(info[2], 40, "OLD LIGHTS LIT: %u  GIFTS: %d/%d", M.lit, ngifts(), NWK);
+        ui_fmt(info[2], 40, "WONDERS LIT: %u  GIFTS: %d/%d", M.lit, ngifts(), NWK);
         info_col[3] = K_INFO;
-        if (ngifts() < NWK) ui_fmt(info[3], 40, "THE OLD LIGHTS HOLD MORE GIFTS");
-        else ui_fmt(info[3], 40, "EVERY GIFT IS YOURS. A LEGEND!");
+        if (ngifts() < NWK) ui_fmt(info[3], 40, "THE WONDERS HOLD MORE GIFTS");
+        else ui_fmt(info[3], 40, "EVERY GIFT IS YOURS. WELL DONE!");
         break;
     case SC_GIFT: {
-        *title = "A GIFT FROM THE LIGHT!";
+        *title = "A GIFT FROM THE WONDER!";
         ui_fmt(opt[n++], 32, "OK");
         info_col[0] = K_TITLE; ui_fmt(info[0], 40, "%s", gift_name[gift_k]);
         info_col[1] = K_TEXT;  ui_fmt(info[1], 40, "%s", gift_how[gift_k][0]);
         info_col[2] = K_TEXT;  ui_fmt(info[2], 40, "%s", gift_how[gift_k][1]);
-        ui_fmt(info[3], 40, "LIGHTS LIT: %u   GIFTS: %d/%d", M.lit, ngifts(), NWK);
+        ui_fmt(info[3], 40, "WONDERS LIT: %u   GIFTS: %d/%d", M.lit, ngifts(), NWK);
         char nx[40];
         wonders_next_text(nx, sizeof nx);
         info_col[4] = K_INFO;
@@ -524,7 +524,7 @@ static int build_options(const char **title)
         break;
     }
     case SC_TRAVEL: {
-        *title = "TRAVEL BY LIGHT";
+        *title = "FAST TRAVEL";
         char nm[24], wh[24];
         int nh = travel_hubs();
         for (int k = 0; k < nh && n < LIST_N - 1; k++) {
@@ -532,7 +532,7 @@ static int build_options(const char **title)
             ui_fmt(opt[n++], 32, "%s  %s", nm, wh);
         }
         ui_fmt(opt[n++], 32, "STAY HERE");
-        ui_fmt(info[0], 40, "THE LIGHTS YOU LIT ARE JOINED");
+        ui_fmt(info[0], 40, "JUMP BETWEEN THE WONDERS YOU LIT");
         ui_fmt(info[1], 40, "YOUR PETS COME ALONG");
         break;
     }

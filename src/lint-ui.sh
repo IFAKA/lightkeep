@@ -16,4 +16,16 @@ if [ $bad = 1 ]; then
     echo "lint-ui: FAIL: UI outside the component library (games/lightkeep/UI.md): add the part to kit.c / kit.h and use it" >&2
     exit 1
 fi
-echo "lint-ui: ok (no UI outside kit.c)"
+# Plain words (DESIGN.md, Words on screen): the old names stay in the code, never on screen.
+# words.c (name ideas) may use any word.
+old='^[0-9]+:"[^"a-z]*\b(KEEPS?|MARCH(ES|.S)?|CHARTERS?|CLAIM(S|ED)?|GRANARY|SIEGES?|VAULTS?|YIELDS?|SITES?|SETTLED|PENALTIES|KIT|FEN|SMELT|INGOTS?|GEODE|SHRINE|PILLARS?|BLOOM(ING|S)?|SPAWN|RESPAWN|LEGEND|LOOT|DISARMED|OLD LIGHTS|WORKS|RINGS? [0-9%])\b[^"a-z]*"$'
+verb='KEEP (IT|YOUR|THEM|ITEMS|PLAYING|A TORCH)|TO KEEP|KEEPS GOING|BELL RINGS|IT RINGS'
+for f in *.c; do
+    case $f in words.c) continue;; esac
+    if grep -noE '"[^"]*"' "$f" | grep -E "$old" | grep -vE "$verb"; then echo "  ($f: an old word on screen)" >&2; bad=1; fi
+done
+if [ $bad = 1 ]; then
+    echo "lint-ui: FAIL: an old word on screen: use the plain word (DESIGN.md, Words on screen)" >&2
+    exit 1
+fi
+echo "lint-ui: ok (no UI outside kit.c, plain words)"

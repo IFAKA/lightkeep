@@ -275,7 +275,7 @@ int main(int argc, char **argv)
         P.pitch = atan2f((float)ws[0].y + 0.5f - (P.y + 1.6f + P.bob_y), sqrtf(((float)ws[0].x + 0.5f - P.x) * ((float)ws[0].x + 0.5f - P.x) + ((float)ws[0].z + 0.5f - P.z) * ((float)ws[0].z + 0.5f - P.z)));
         idle(1);
         tap(BTN_L);
-        CHECK(scr == SC_PLAY && toast_has("THIS LIGHT IS LIT") && toast_has("LIGHT ANOTHER"), "one lit light: the hint, no list (scr %d)", scr);
+        CHECK(scr == SC_PLAY && toast_has("THIS WONDER IS LIT") && toast_has("LIGHT ANOTHER"), "one lit light: the hint, no list (scr %d)", scr);
         /* light the second (far away), a pet along, then use the first: the list, A travels */
         float ax = P.x, ay = P.y, az = P.z, ayaw = P.yaw, apitch = P.pitch;
         world_load((float)ws[1].x, (float)ws[1].z);
@@ -290,7 +290,7 @@ int main(int argc, char **argv)
         tap(BTN_L);
         CHECK(scr == SC_TRAVEL, "the list (scr %d)", scr);
         CHECK(travel_hubs() == 1, "one other hub (%d)", travel_hubs());
-        CHECK(starts(menu_info(0), "THE LIGHTS YOU LIT ARE JOINED"), "what it is: %s", menu_info(0));
+        CHECK(starts(menu_info(0), "JUMP BETWEEN THE WONDERS YOU LIT"), "what it is: %s", menu_info(0));
         shot("06-travel-list");
         tap(BTN_A);
         CHECK(scr == SC_PLAY && travel_fade() > 0, "the fade begins (scr %d, fade %d)", scr, travel_fade());
@@ -299,7 +299,7 @@ int main(int argc, char **argv)
         idle(TRAVEL_FRAMES);
         float dx = P.x - ((float)ws[1].x + 0.5f), dz = P.z - ((float)ws[1].z + 0.5f);
         CHECK(travel_fade() == 0 && dx * dx + dz * dz <= 3 * 3, "beside the other light (%.1f away)", sqrtf(dx * dx + dz * dz));
-        CHECK(SES.travels == 1 && M.travels == 1 && toast_has("YOU TRAVELLED BY LIGHT"), "counted and said");
+        CHECK(SES.travels == 1 && M.travels == 1 && toast_has("YOU FAST-TRAVELLED"), "counted and said");
         float pd = 99;
         for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type && mobs[i].pet == pet + 1) pd = sqrtf((mobs[i].x - P.x) * (mobs[i].x - P.x) + (mobs[i].z - P.z) * (mobs[i].z - P.z));
         CHECK(pd < 6, "the bunny came along (%.1f away)", pd);
@@ -320,8 +320,8 @@ int main(int argc, char **argv)
         tap(BTN_START); tap(BTN_UP); tap(BTN_A);
         CHECK(scr == SC_BYE, "the goodbye card (scr %d)", scr);
         bool said_t = false;
-        for (int i = 0; i < 7; i++) said_t |= starts(menu_info(i), "YOU TRAVELLED BY LIGHT 1 TIME");
-        CHECK(said_t, "the card: YOU TRAVELLED BY LIGHT 1 TIME");
+        for (int i = 0; i < 7; i++) said_t |= starts(menu_info(i), "YOU FAST-TRAVELLED 1 TIME");
+        CHECK(said_t, "the card: YOU FAST-TRAVELLED 1 TIME");
         tap(BTN_A);
     }
 
@@ -370,7 +370,7 @@ int main(int argc, char **argv)
             if (toast_peek(k, a, b)) { nt += !starts(a, "COLLECTION"); finds += b[0] == '+'; }   /* (a find's toast: "+2 APPLE ...") */
         CHECK(nt <= 4, "the welcome's own lines: four at most (%d; a find's own toast does not count)", nt);
         CHECK(finds == 0 && finds_left() == 0, "no pets' finds while away (KEEPER: a daily reward, cut; %d to come)", finds_left());
-        CHECK(toast_has("LAST TIME:") && toast_has("YOU LIT A LIGHT"), "LAST TIME: YOU LIT A LIGHT");
+        CHECK(toast_has("LAST TIME:") && toast_has("YOU LIT A WONDER"), "LAST TIME: YOU LIT A WONDER");
         CHECK(toast_has("WELCOME BACK!"), "the welcome first");
         for (int f = 0; f < 12 * TARGET_FPS && finds_left(); f++) idle(1);
 

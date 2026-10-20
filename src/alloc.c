@@ -168,7 +168,7 @@ void alloc_card_line(char *b, int n)
     b[0] = 0;
     if (!S.lead_on) return;
     switch (S.lead) {
-    case AR_LIGHTS: if (wonders_next(&w)) ui_fmt(b, n, "THE NEXT LIGHT: A %s", wonder_name[w.kind]); break;
+    case AR_LIGHTS: if (wonders_next(&w)) ui_fmt(b, n, "THE NEXT WONDER: A %s", wonder_name[w.kind]); break;
     case AR_PETS:   if ((p = first_request()) >= 0) request_text(p, b, n); break;
     case AR_GROW:
         if (!card_crops && !card_saplings && card_land >= 0) ui_fmt(b, n, "MORE BLOOMS TOMORROW: %s", wonder_name[card_land]);
@@ -192,7 +192,7 @@ bool alloc_welcome(void)
     case AR_LIGHTS:
         if (!wonders_next(&w)) return false;
         ui_fmt(b, sizeof b, "A %s, %d BLOCKS", wonder_name[w.kind], wonder_dist(&w));
-        toast("THE NEXT LIGHT WAITS:", b);
+        toast("THE NEXT WONDER WAITS:", b);
         return true;
     case AR_PETS:
         if ((p = first_request()) < 0) return false;

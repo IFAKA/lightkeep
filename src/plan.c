@@ -18,12 +18,12 @@
 #include "kit.h"
 
 static const char *const idea_text[NPK] = {
-    "", "BUILD HERE", "DIG DOWN HERE", "COME BACK HERE AT NIGHT", "FINISH THE FARM", "LIGHT THE NEXT LIGHT",
+    "", "BUILD HERE", "DIG DOWN HERE", "COME BACK HERE AT NIGHT", "FINISH THE FARM", "LIGHT THE NEXT WONDER",
     "A PHOTO FOR", "FIND A SKY GEM", "MAKE A HOME HERE", "EXPLORE THAT WAY", "MY OWN WORDS",
 };
 static const char *const idea_help[NPK] = {
     "", "THIS SPOT, KEPT FOR NEXT TIME", "A MINE STARTS HERE", "THE ARROW BRINGS YOU BACK AFTER DARK",
-    "PLANT, WATER, HARVEST", "FOLLOW ITS PILLAR IN THE SKY", "WHAT YOUR PET ASKED FOR", "DEEP DOWN, IRON PICKAXE",
+    "PLANT, WATER, HARVEST", "FOLLOW ITS BEAM IN THE SKY", "WHAT YOUR PET ASKED FOR", "DEEP DOWN, IRON PICKAXE",
     "A BED HERE: YOU WAKE UP HERE", "100 BLOCKS THE WAY YOU FACE", "UP TO 8 LETTERS",
 };
 
@@ -66,7 +66,7 @@ void plan_text(char *b, int n)
     case PK_DIG:     ui_fmt(b, n, "DIG DOWN AT %s", w); break;
     case PK_NIGHT:   ui_fmt(b, n, "BE AT %s AT NIGHT", w); break;
     case PK_FARM:    ui_fmt(b, n, "FINISH THE FARM"); break;
-    case PK_LIGHT:   ui_fmt(b, n, "LIGHT THE NEXT LIGHT"); break;
+    case PK_LIGHT:   ui_fmt(b, n, "LIGHT THE NEXT WONDER"); break;
     case PK_PHOTO:
         if (M.plan_pet < MAX_PETS && M.pets[M.plan_pet].type) { pet_name(&M.pets[M.plan_pet], nm); ui_fmt(b, n, "A PHOTO FOR %s", nm); }
         else ui_fmt(b, n, "A PHOTO FOR A PET");

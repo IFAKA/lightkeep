@@ -463,7 +463,7 @@ int main(int argc, char **argv)
         start_world(1, -1);
         idle(TARGET_FPS + 2);
         char wl[40];
-        ui_fmt(wl, sizeof wl, "NEW BLOOMS AT THE %s!", wonder_name[best]);
+        ui_fmt(wl, sizeof wl, "NEW FLOWERS AT THE %s!", wonder_name[best]);
         CHECK(toast_has(wl), "back two days later, the welcome says: %s", wl);
         int n3 = blooms_in(w, &bad, &g);
         svc_day = 9007; idle(TARGET_FPS + 2);

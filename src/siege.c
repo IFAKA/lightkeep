@@ -88,7 +88,7 @@ int siege_left(void)
 void siege_dawn(void)
 {
     if (M.mode == MODE_CREATIVE || S.nights == NIGHTS_NONE) { SG.on = 0; return; }
-    if (SG.on && !SG.beaten) { toast("THE SIEGE PASSED", "NOTHING LOST"); tally_siege(TS_PASSED); }
+    if (SG.on && !SG.beaten) { toast("THE RAID PASSED", "NOTHING LOST"); tally_siege(TS_PASSED); }
     SG.on = 0; here = false; calm_n = 0;
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].pad3) mobs[i].pad3 = 0;
     int t = target();
@@ -102,8 +102,8 @@ void siege_dawn(void)
     char a[48], b[48];
     const keep_t *k = keep_get(t);
     ui_fmt(a, sizeof a, "TONIGHT: %d %s%s AT YOUR %s", SG.n, s->name, SG.n == 1 ? "" : "S", keep_kind_name[k->kind]);
-    if (SG.pos < NSIEGE) ui_fmt(b, sizeof b, "BEAT IT: +%d DAYS' YIELD. NEXT: %s", SIEGE_PAY, siege_kinds[siege_next(0)].name);
-    else ui_fmt(b, sizeof b, "BEAT IT: +%d DAYS' YIELD. LAST OF THE 8", SIEGE_PAY);
+    if (SG.pos < NSIEGE) ui_fmt(b, sizeof b, "BEAT IT: +%d DAYS' WORTH. NEXT: %s", SIEGE_PAY, siege_kinds[siege_next(0)].name);
+    else ui_fmt(b, sizeof b, "BEAT IT: +%d DAYS' WORTH. LAST OF THE 8", SIEGE_PAY);
     toast(a, b);
     tally_siege(TS_SET);
 }
@@ -162,7 +162,7 @@ void siege_killed(void)
     keep_add_days(SG.keep, SIEGE_PAY);
     tally_siege(TS_BEATEN);
     char a[48];
-    ui_fmt(a, sizeof a, "SIEGE BEATEN: +%d DAYS IN ITS STORE", SIEGE_PAY);
+    ui_fmt(a, sizeof a, "RAID BEATEN: +%d DAYS' WORTH STORED", SIEGE_PAY);
     toast_now(a, NULL);
     sfx(SFX_OK);
 }
@@ -181,10 +181,10 @@ bool siege_hud(char l[3][48], int *col)
     if (calm > SG.n / 2) calm = SG.n / 2;
     left = SG.n - SG.killed - calm;
     if (left < 0) left = 0;
-    if (SG.beaten) ui_fmt(l[0], 48, "SIEGE BEATEN");
-    else ui_fmt(l[0], 48, "SIEGE %s: %d %s%s, HP %d SPEED %d%% HIT %d", here ? "NOW" : "TONIGHT", left, s->name, left == 1 ? "" : "S",
+    if (SG.beaten) ui_fmt(l[0], 48, "RAID BEATEN");
+    else ui_fmt(l[0], 48, "RAID %s: %d %s%s, HP %d SPEED %d%% HIT %d", here ? "NOW" : "TONIGHT", left, s->name, left == 1 ? "" : "S",
                 s->hp, s->speed * 10, 3 * s->dmg);
-    ui_fmt(l[1], 48, "TORCHES BY THE KEEP CALM %d OF %d", calm, SG.n / 2);
+    ui_fmt(l[1], 48, "TORCHES BY THE TOWN CALM %d OF %d", calm, SG.n / 2);
     if (SG.pos < NSIEGE) ui_fmt(l[2], 48, "PAYS %d DAYS. NEXT %s, %s (%d LEFT OF 8)", SIEGE_PAY, siege_kinds[siege_next(0)].name,
                                 SG.pos + 1 < NSIEGE ? siege_kinds[siege_next(1)].name : "NEW ROUND", siege_left_in_round());
     else ui_fmt(l[2], 48, "PAYS %d DAYS. A NEW ROUND OF 8 NEXT", SIEGE_PAY);

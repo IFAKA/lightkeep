@@ -331,13 +331,13 @@ void wonder_column(const wonder_t *pw, int x, int z, int h, uint8_t *c)
  * the nearest unlit one, a kind whose gift is not had yet counting as half as
  * far. Looked at every two seconds and when something changes. */
 
-const char *const wonder_name[NWK] = {"SKY ISLAND", "CRYSTAL GEODE", "SUNKEN RUIN", "GIANT TREE", "DESERT TEMPLE",
-                                      "FROST SHRINE", "WATCHTOWER"};
+const char *const wonder_name[NWK] = {"SKY ISLAND", "CRYSTAL ROCK", "SUNKEN RUIN", "GIANT TREE", "DESERT TEMPLE",
+                                      "ICE PALACE", "WATCHTOWER"};
 const char *const wonder_hint[NWK] = {"FLOATS HIGH ABOVE THE LAND", "DEEP DOWN IN THE STONE", "ON THE FLOOR OF THE SEA",
                                       "AMONG THE TREES, VERY TALL", "IN THE SAND OF THE DESERT", "ON THE HIGHEST PEAKS",
                                       "ON THE HILLS"};
 static const char *const light_where[NWK] = {"ITS LIGHT IS ON TOP", "DIG IN: ITS LIGHT IS INSIDE", "ITS LIGHT IS ON THE SEA FLOOR",
-                                             "CLIMB: ITS LIGHT IS UP IN IT", "ITS LIGHT IS IN THE CHAMBER", "ITS LIGHT IS UNDER THE CROWN",
+                                             "CLIMB: ITS LIGHT IS UP IN IT", "ITS LIGHT IS IN THE CHAMBER", "ITS LIGHT IS UNDER THE LEAVES",
                                              "CLIMB: ITS LIGHT IS ON TOP"};
 const char *const gift_name[NWK] = {"WINGS", "THE GEM BELL", "THE BUBBLE HELMET", "AN OWL FRIEND", "SUN STONES",
                                     "SWIFT BOOTS", "THE STAR CHART"};
@@ -482,7 +482,7 @@ void wonders_wake(void)
     M.awake = 1;
     wonders_refresh();
     if (!next_on) return;
-    toast("A LIGHT RISES IN THE SKY!", "LOOK AROUND FOR ITS PILLAR");
+    toast("A BEAM RISES IN THE SKY!", "LOOK AROUND FOR IT");
     sfx(SFX_WONDER);
     arrow_next();
 }

@@ -71,15 +71,15 @@ static int  use_t;
 
 const char *const goal_name[NGOAL] = {
     "GET WOOD", "MAKE A CRAFTING TABLE", "WOODEN PICKAXE", "MINE STONE", "STONE PICKAXE",
-    "LIGHT A TORCH", "SURVIVE THE FIRST NIGHT", "EAT SOMETHING", "BUILD A FURNACE", "SMELT IRON",
-    "IRON PICKAXE", "HARVEST WHEAT", "DEFEAT 5 GLOOMS", "LOOT A DUNGEON CHEST", "FIND A SKY GEM",
+    "LIGHT A TORCH", "SURVIVE THE FIRST NIGHT", "EAT SOMETHING", "BUILD A FURNACE", "MELT IRON",
+    "IRON PICKAXE", "HARVEST WHEAT", "DEFEAT 5 GLOOMS", "OPEN A DUNGEON CHEST", "FIND A SKY GEM",
     "LIGHT THE BEACON",
 };
 const char *const goal_hint[NGOAL] = {
     "HOLD BREAK ON A TREE TRUNK", "E: LOGS->PLANKS->TABLE", "USE THE TABLE: PLANKS+STICKS",
     "DIG DOWN WITH THE PICKAXE", "3 COBBLESTONE + 2 STICKS", "COAL ORE + A STICK = TORCHES",
     "HIDE OR FIGHT UNTIL DAWN", "BOARS, APPLES OR BREAD", "8 COBBLESTONE AT THE TABLE",
-    "IRON ORE + COAL IN A FURNACE", "3 IRON INGOTS + 2 STICKS", "HOE GRASS, PLANT SEEDS, WAIT",
+    "IRON ORE + COAL IN A FURNACE", "3 IRON BARS + 2 STICKS", "HOE GRASS, PLANT SEEDS, WAIT",
     "SWORDS HELP. THEY HATE TORCHES", "DUNGEONS HIDE IN CAVES", "DEEP DOWN, IRON PICKAXE",
     "3 GEMS + 5 IRON + TORCH, OPEN SKY",
 };
@@ -347,7 +347,7 @@ static void welcome_back(int crops, int trees)
     if (crops && trees) ui_fmt(c, sizeof c, trees > 1 ? "YOUR WHEAT AND TREES GREW!" : "YOUR WHEAT AND SAPLING GREW!");
     else if (crops) ui_fmt(c, sizeof c, "YOUR WHEAT IS RIPE!");
     else if (trees) ui_fmt(c, sizeof c, trees > 1 ? "YOUR SAPLINGS ARE TREES!" : "YOUR SAPLING IS A TREE!");
-    else if (lands_bloomed(M.last_today, &lk, &full)) ui_fmt(c, sizeof c, full ? "FULL BLOOM AT THE %s!" : "NEW BLOOMS AT THE %s!", wonder_name[lk]);
+    else if (lands_bloomed(M.last_today, &lk, &full)) ui_fmt(c, sizeof c, full ? "ALL IN FLOWER AT THE %s!" : "NEW FLOWERS AT THE %s!", wonder_name[lk]);
     else if (np) {
         char nm[9];
         pet_name(&M.pets[first], nm);
@@ -376,11 +376,11 @@ static void welcome_back(int crops, int trees)
         toast("A PRESENT WAITS:", w);
     } else if (wonders_next(&wn)) {
         ui_fmt(b, sizeof b, "A %s, %d BLOCKS", wonder_name[wn.kind], wonder_dist(&wn));
-        toast("THE NEXT LIGHT WAITS:", b);
+        toast("THE NEXT WONDER WAITS:", b);
     }
     static const char *const last_words[NDV] = {"", "YOU WERE MINING", "YOU WERE BUILDING", "YOU DEFEATED A GLOOM", "YOU TOOK A PHOTO",
                                                 "YOU FOUND SOMETHING NEW", "YOU REACHED A GOAL", "YOU MADE A FRIEND", "A PET LOVED YOUR PHOTO",
-                                                "YOU LIT A LIGHT", "", ""};
+                                                "YOU LIT A WONDER", "", ""};
     diary_t r;
     if (diary_last(&r) && r.slot == cur_slot && r.mode == M.mode && r.last < NDV && last_words[r.last][0])
         toast("LAST TIME:", last_words[r.last]);           /* what the visit before ended on (its peaks, never its pits) */
@@ -436,7 +436,7 @@ void start_world(int slot, int mode)
     if (cur_slot > 0) save_world(cur_slot);
     if (mode == MODE_CREATIVE) toast("CREATIVE MODE", "UP / F: FLY  E: BLOCKS");
     else if (mode == MODE_DAILY) toast("TODAY'S RACE: GO!", "GET AN IRON PICKAXE");
-    else toast("DAY 1: YOUR CALLS FROM HERE", "BEACONS FOUND KEEPS, VAULTS LIE DEEP");   /* the player knows block games: no first goal */
+    else toast("DAY 1: YOUR CALLS FROM HERE", "BEACONS: TOWNS. DEEP DOWN: DUNGEONS");   /* the player knows block games: no first goal */
 }
 
 static void load_title_world(void)
@@ -499,7 +499,7 @@ void respawn(void)
     bool bed = guide_home(&x, &y, &z);                     /* on the home bed, if it is still there */
     if (bed) {
         teleport((float)x + 0.5f, (float)y + 0.5f, (float)z + 0.5f);   /* on the bed, half a block up */
-        if (!is_bed(get(x, y, z))) { guide_home_lost(); bed = false; toast("YOUR BED WAS GONE", "YOU WOKE UP AT SPAWN"); }
+        if (!is_bed(get(x, y, z))) { guide_home_lost(); bed = false; toast("YOUR BED WAS GONE", "YOU WOKE UP AT THE START"); }
     }
     if (!bed) teleport(M.sx, M.sy, M.sz);
     scr = SC_PLAY;
@@ -567,7 +567,7 @@ static void loot_chest(int x, int y, int z)
     char line[3][40];
     int nl = 0;
     line[0][0] = 0;
-    for (int i = 0; i < n && nl < 3; i++) {                 /* "+3 IRON INGOT  +4 COAL" */
+    for (int i = 0; i < n && nl < 3; i++) {                 /* "+3 IRON BAR  +4 COAL" */
         char one[24];
         ui_fmt(one, sizeof one, "+%d %s", lo[i].n, items[lo[i].id].name);
         int len = (int)strlen(line[nl]);
@@ -941,7 +941,7 @@ static void light_use(int x, int y, int z)
     if (g == -2) { sfx(SFX_NO); return; }
     if (g >= 0) { menu_open(SC_GIFT, g); return; }
     char a[40], b[40];
-    ui_fmt(a, sizeof a, gold ? "A GOLDEN LIGHT! +2 GEMS +4 IRON" : "THE LIGHT IS LIT! %u LIT", M.lit);
+    ui_fmt(a, sizeof a, gold ? "A GOLDEN LIGHT! +2 GEMS +4 IRON" : "THE WONDER IS LIT! %u LIT", M.lit);
     wonders_next_text(b, sizeof b);
     toast_now(a, b[0] ? b : "THE SKY REMEMBERS IT");
 }

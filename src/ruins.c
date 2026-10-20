@@ -192,7 +192,7 @@ void ruin_touch(int x, int y, int z, bool pick)
     if (M.mode == MODE_CREATIVE || !ruin_at(x, z, &r) || !ruin_local(&r, x, z, &lx, &lz) || y != r.y0 + 1) return;
     if (ruin_part(&r, lx, lz) != RP_CHEST || ruin_sprung(&r)) return;
     RR.r[rec_i(&r, true)].sprung = (uint8_t)(pick ? 2 : 1);
-    if (pick) { toast_now("TRAP DISARMED", "ITS RICHER HALF BROKE"); tally_ruin(TR_DISARMED); return; }
+    if (pick) { toast_now("TRAP BROKEN", "HALF THE TREASURE BROKE"); tally_ruin(TR_DISARMED); return; }
     toast_now("THE TRAP WENT OFF", NULL);
     tally_ruin(TR_TRAPPED);
     player_hurt(r.trap, 0, 0, HC_OTHER);

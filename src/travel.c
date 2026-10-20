@@ -34,7 +34,7 @@ static void hub_name(int k, char *b, int n)
     wonder_t w;
     if (hubs[k].beacon) ui_fmt(b, n, "YOUR BEACON");
     else if (wonder_at(hubs[k].x, hubs[k].z, &w)) ui_fmt(b, n, w.gold ? "GOLDEN %s" : "%s", wonder_name[w.kind]);
-    else ui_fmt(b, n, "AN OLD LIGHT");
+    else ui_fmt(b, n, "A WONDER");
 }
 
 /* The hubs other than the one at (x, z), nearest first. */
@@ -72,8 +72,8 @@ void travel_open(int x, int y, int z)
     gather(x, z);
     if (!nhubs) {
         bool beacon = get(x, y, z) == BEACON;
-        toast_now(beacon ? "YOUR BEACON SHINES" : "THIS LIGHT IS LIT",
-                  beacon ? "LIGHT AN OLD LIGHT: THEN TRAVEL BETWEEN THEM" : "LIGHT ANOTHER: THEN TRAVEL BETWEEN THEM");
+        toast_now(beacon ? "YOUR BEACON SHINES" : "THIS WONDER IS LIT",
+                  beacon ? "LIGHT A WONDER: THEN TRAVEL BETWEEN THEM" : "LIGHT ANOTHER: THEN TRAVEL BETWEEN THEM");
         return;
     }
     sfx(SFX_OK);
@@ -132,7 +132,7 @@ void travel_tick(void)
     pets_place_near_player();
     M.travels++; SES.travels++;
     tally_ev(TE_TRAVEL); trail(TK_TRAVEL, 0);
-    toast_now("YOU TRAVELLED BY LIGHT", go_name);
+    toast_now("YOU FAST-TRAVELLED", go_name);
 }
 
 size_t travel_ram(void) { return sizeof hubs + sizeof nhubs + sizeof travel_t + 3 * sizeof go_x + sizeof go_name; }

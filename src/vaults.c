@@ -188,7 +188,7 @@ bool vault_kit_take(int meal)
     int i = kit_i();
     uint8_t *u = meal ? &VK.k[i].uf : &VK.k[i].ut, n = meal ? VK.k[i].f : VK.k[i].t;
     if (*u >= n) {
-        toast_now(meal ? "KIT: NO MEALS LEFT" : "KIT: NO TORCHES LEFT", "6 A VAULT A DAY, SPLIT AT ITS DOOR");
+        toast_now(meal ? "NO MEALS LEFT" : "NO TORCHES LEFT", "6 A DAY FOR EACH DUNGEON");
         sfx(SFX_NO);
         return false;
     }
@@ -210,7 +210,7 @@ static void trip_end(void)                 /* the player left cur: the trade, an
         for (int j = 0; j < n; j++) { if (lo[j].id == I_IRON) iron += lo[j].n; if (lo[j].id == I_GEM) gems += lo[j].n; }
     }
     char a[48], b[48];
-    ui_fmt(a, sizeof a, "%s %d IRON %d GEM%s", left_all ? "VAULT:" : "VAULT EMPTIED:", iron, gems, gems == 1 ? "" : "S");
+    ui_fmt(a, sizeof a, "%s %d IRON %d GEM%s", left_all ? "DUNGEON:" : "DUNGEON EMPTIED:", iron, gems, gems == 1 ? "" : "S");
     ui_fmt(b, sizeof b, "FOR %d TORCH%s %d MEAL%s", ut, ut == 1 ? "" : "ES", uf, uf == 1 ? "" : "S");
     if (!left_all) {                       /* the record: the whole day's kit used on it */
         int used = VK.k[i].ut + VK.k[i].uf, len = (int)strlen(b);
@@ -329,8 +329,8 @@ bool vault_hud(char l[3][48], int *col)
     if (hud_max) ui_fmt(l[1], 48, "TORCHES CALM %d OF %d,", hud_calm, hud_max);
     else ui_fmt(l[1], 48, "TOO FEW TO CALM,");
     int i = kit_find(), len = (int)strlen(l[1]);
-    if (i >= 0 && (tripped || kit_today())) ui_fmt(l[1] + len, 48 - len, " KIT LEFT %d TORCH %d MEAL", VK.k[i].t - VK.k[i].ut, VK.k[i].f - VK.k[i].uf);
-    else ui_fmt(l[1] + len, 48 - len, " KIT %d TORCH %d MEAL (DOWN)", kit_split(), KIT - kit_split());
+    if (i >= 0 && (tripped || kit_today())) ui_fmt(l[1] + len, 48 - len, " LEFT: %d TORCH %d MEAL", VK.k[i].t - VK.k[i].ut, VK.k[i].f - VK.k[i].uf);
+    else ui_fmt(l[1] + len, 48 - len, " TAKE %d TORCH %d MEAL (DOWN)", kit_split(), KIT - kit_split());
     if (!hud_chest) ui_fmt(l[2], 48, "CHEST: TAKEN");
     else {
         loot_t lo[3];
