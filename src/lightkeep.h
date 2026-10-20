@@ -230,7 +230,9 @@ bool mob_blinks(const mob_t *m);          /* the idle: standing still, it blinks
 uint32_t mobs_sig(void);
 uint32_t name_sig(void);
 
-/* ---------- graves (lightkeep.c) ----------
+void drop_unheld(int x, int y, int z);     /* a torch, plant or door with nothing under it falls as an item */
+
+/* ---------- graves (graves.c) ----------
  * Dying in survival (unless the parents chose KEEP ITEMS) puts everything you
  * carry in a GRAVE block where you fell: the nearest free cell you can get to
  * through open space from there (drowned: from the top of the water; in the
@@ -245,6 +247,9 @@ typedef struct { int16_t x, z; uint8_t y, on, edit, pad; slot_t inv[INV_N]; } gr
 extern grave_t graves[MAX_GRAVES];         /* oldest first, the used ones packed at the front */
 int  grave_count(void);
 const char *death_line(int i);             /* the death screen's lines 0..2 ("" = none) */
+void grave_make(void);                     /* the player died: a grave with what they carried */
+bool grave_new(int *x, int *y, int *z);    /* the grave this death made (the newest one) */
+void grave_open(int x, int y, int z);      /* take back what the grave there holds */
 bool grave_where(char *a, char *b, int n); /* the nearest grave: "YOUR GRAVE: 18 BLOCKS", "AHEAD, LEFT, 9 DOWN" */
 
 /* ---------- goals (lightkeep.c) ---------- */
