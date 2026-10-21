@@ -102,6 +102,8 @@ $(call tool,title,t,$(LKT_) hal/hal_title.c)
 $(call tool,places,t,$(LKT_) hal/hal_places.c)
 # build/names [dir]: names (ideas, the letter entry completing words, a keyboard typing)
 $(call tool,names,t,$(LKT_) hal/hal_names.c)
+# build/spring [dir]: a picture of a spring after it has run (hal_spring.c)
+$(call tool,spring,t,$(LKT_) hal/hal_spring.c)
 # build/wonders [dir]: the wonders and their lights
 $(call tool,wonders,t,$(LKT_) hal/hal_wonders.c)
 # build/diary [out.bin]: the play diary; out.bin is its blob, for build/report
