@@ -687,7 +687,7 @@ void climate_tick(uint32_t frame)
     }
     if (frame % TARGET_FPS) return;
     int px = ffloor(P.x), pz = ffloor(P.z);
-    int f = climate_zone(px, pz) | snow_at(px, pz) << 2 | ((climate_season() + 256) >> 6) << 3 | (in_window(px, pz) && col_wet(px, pz) >= 2) << 7;   /* bit 7: on wet ground */
+    int f = climate_zone(px, pz) | snow_at(px, pz) << 2 | ((climate_season() + 256) >> 6) << 3;
     if (f != felt) { if (felt >= 0) trail(TK_ZONE, f); felt = f; }   /* measured: which lands, and seasons, are walked in */
     fog_aim = (uint8_t)climate_fog_at(px, pz);
     int w = wet_now > 96 ? 1 + snow_now : cloud_at(px, pz) >= CL_RAIN ? 3 : 0;   /* (3: under a front's cloud, the rain not yet come) */
