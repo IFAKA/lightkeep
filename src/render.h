@@ -35,6 +35,7 @@ void render_season(int s);                 /* grass and leaves as in that season
 void fx_break(int x, int y, int z, int b);  /* bits of a broken block fly out */
 void fx_gift(float x, float y, float z, uint16_t c);   /* bits of a gift hop up and fly to the player (c: their colour) */
 void fx_egg(int x, int y, int z, int kind, int i);   /* a ripe egg at a nest: one mote in its kind's colour (i: which egg) */
+void fx_body(float x, float y, float z, int drip);   /* your breath (0: a puff rises) or a drip off you (1: falls) */
 void fx_smoke(int x, int y, int z, int wind);   /* a wildfire's smoke rises from a cell, leaning downwind (wind: -1, 0, 1 in x) */
 void fx_glint(int x, int y, int z, int tone);   /* bits of light rise from a cell (0: a trap's, 1: a tame creature's gold) */
 void fx_tick(void);                        /* every frame of play */

@@ -93,7 +93,7 @@ bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a 
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + climate_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + vaults_ram() + keeps_ram() + marches_ram() + siege_ram() + ruins_ram() + travel_ram() + alloc_ram() + audio_ram() + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + climate_ram() + body_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + vaults_ram() + keeps_ram() + marches_ram() + siege_ram() + ruins_ram() + travel_ram() + alloc_ram() + audio_ram() + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
@@ -344,6 +344,7 @@ static void reset_player(void)
 {
     memset(&P, 0, sizeof P);
     P.hp = 20; P.food = 20; P.air = 300;
+    body_reset();
     P.pitch = -0.25f;
     P.on_ground = true;
 }
@@ -1027,12 +1028,13 @@ static void survival_rules(bool moving)
 {
     bool creative = M.mode == MODE_CREATIVE;
     if (P.hurt_t) P.hurt_t--;
+    body_tick(moving, in_water(1.0f) ? 2 : in_water(0.0f));
     if (creative) { P.hp = 20; P.food = 20; P.air = 300; return; }
     /* hunger: faster while moving or mining */
     bool peaceful = S.nights == NIGHTS_NONE;
     int hunger = S.nights == NIGHTS_GENTLE ? 2700 : 1800;      /* gentle: slower hunger */
     if (!peaceful && (P.food_t += moving || mine_prog ? 2 : 1) >= hunger) { P.food_t = 0; if (P.food) P.food--; }
-    if (P.hp < 20 && (P.food >= 16 || peaceful) && ++P.regen_t >= (peaceful ? 40 : 80)) {
+    if (P.hp < 20 && (P.food >= 16 || peaceful) && body_state() == BS_WELL && ++P.regen_t >= (peaceful ? 40 : 80)) {
         P.regen_t = 0; P.hp++;
         if (!peaceful) P.food_t += 300;
     }
@@ -1123,6 +1125,8 @@ static void play_update(const input_t *in)
     else if (sneak) speed *= 0.3f;
     else if (gliding) speed *= 1.9f;                           /* the wings: ~8 blocks/s through the air */
     else if (boots) speed *= 1.3f;                             /* the swift boots: 5.6 blocks/s */
+    if (P.on_ground && !water && !P.flying && snow_at(ffloor(P.x), ffloor(P.z)) && sky_at(ffloor(P.x), ffloor(P.y), ffloor(P.z)) == 0)
+        speed *= 0.8f;                                         /* snow on open ground: a fifth slower, as walking in 20 cm of it */
     float fx = fcos(P.yaw), fz = fsin(P.yaw);
     float tx = (fx * ly - fz * lx) * speed, tz = (fz * ly + fx * lx) * speed;
     if (gliding && ly <= 0 && lx == 0) { tx = fx * speed * 0.6f; tz = fz * speed * 0.6f; }   /* wings carry you on, the way you face */

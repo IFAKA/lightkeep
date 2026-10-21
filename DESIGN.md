@@ -68,6 +68,18 @@ a boar's meat) comes at odds x 2^((30 - stock) / 6), 4x to 1/16x, the stock bein
 carried: it settles near a day's hunger (30; 10 .. 45 from half to 4x the effort, build/food). Farms keep
 their yield.
 
+Body heat (body.c, milestone 16): what you feel sets a heat your body drifts to, half the way in 30 game minutes, as
+Cataclysm: DDA's: the air (the climate with its season, 5 C either side by the hour, under ground the year's mean as a
+cave's), less the wind where it reaches you (3 C, a storm's up to 8), less wet clothes (soaked: 15 C), plus a placed
+light's fire (20 C beside it, none 8 blocks off), the clear sun (3 C), a roof (5 C) and walking (2 C). Felt under 0 C
+you shiver (the hand shakes) and stop healing; under -10 C the cold takes a heart each 16 game minutes (gentle: 32;
+peaceful: never). Rain and water wet you (heavy rain soaks you in 8 minutes; to the waist at once); clothes dry in 2
+hours in still air, 20 minutes by a fire. So: dry at 10 C, fine all night; soaked in the wind at 0 C, a heart lost
+within about an hour; a fire or a roof saves you. The start's land only chills on winter nights; cold land's winter
+nights need a fire or a roof (build/body). Signs: your breath shows in air under 5 C, drips fall across the view
+when wet. Snow on open ground walks a fifth slower. Not saved: a loaded world starts you warm and dry. The trail
+logs each change of the body's state (TK_BODY) and a heart lost to the cold (TK_HURT "cold").
+
 Fights: an attack charges (a bar under the cross); one too soon does less (damage x 0.2 + 0.8 c²), and holding
 the button swings at full charge. A swing at nothing is a miss and starts the charge over too, so the bar shows it. Sword 0.6 s for 5 / 7 / 10 (wood, stone, iron), axe 1 s for 7 / 10 / 14,
 pickaxe 0.8 s, hand 0.27 s for 1 (items.c). Each sword tier saves a hit on a Gloom (20 hp: 4, 3, 2 hits).

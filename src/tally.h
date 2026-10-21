@@ -12,6 +12,7 @@
 #define TY_ID  96                          /* item ids kept (NITEM fits) */
 #define TY_SCR 32                          /* screens kept (SC_* fit) */
 enum { HC_OTHER, HC_GLOOM, HC_FALL, HC_DROWN, HC_STARVE, NHC };   /* what hurt */
+#define HC_COLD NHC                        /* the cold (body.c): in the trail only, the tally's record is full */
 enum { TE_CRAFT, TE_CRAFT_ALL, TE_CRAFT_NONE, TE_MOVE, TE_SORT, TE_TRASH, TE_UNTRASH, TE_FULL,
        TE_TOAST, TE_SEL, TE_JUMP, TE_TRAVEL, TE_PLAN, TE_SLEEP, NTE };   /* things done, counted */
 enum { TR_SEEN, TR_WOKE, TR_CLEARED, TR_BY_ROOM, TR_BY_PIT, TR_BY_GATE, TR_FELL, TR_PAID, TR_TRAPPED, TR_DISARMED, TR_DIED, NTR };   /* in ruins: visits, rooms woken and cleared, the way to the chest, falls, gates paid, traps taken or disarmed, deaths */

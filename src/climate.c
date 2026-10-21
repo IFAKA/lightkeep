@@ -450,7 +450,7 @@ const ck_look_t ck_look[NCK] = {                           /* cover (d - d0) * a
 };
 #define CB_WARM (T_COLD + 70)                              /* a storm's rain: land this warm, in the day's heat */
 
-static int day_heat(void)                                  /* the day's heat: 0 at night, rising to 256 mid-afternoon, 0 at dusk */
+int climate_day_heat(void)
 {
     int t = (int)M.tod, set0 = night_start();
     if (t >= set0) return 0;
@@ -460,7 +460,7 @@ static int day_heat(void)                                  /* the day's heat: 0 
 
 static uint8_t cloud_d(int ax, int az, int dm, int warm, uint8_t *kind)
 {
-    int raw = M.day < 2 ? -4 * CL_EDGE : front_raw(ax, az, dm), heat = day_heat(), t = (int)M.tod, L = LK_DAY_LEN, set0 = night_start();
+    int raw = M.day < 2 ? -4 * CL_EDGE : front_raw(ax, az, dm), heat = climate_day_heat(), t = (int)M.tod, L = LK_DAY_LEN, set0 = night_start();
     int f = (raw + CL_EDGE) * CL_RAIN / CL_EDGE;
     int late = (int)(hash4(ax >> 5, 7, az >> 5, 83) % (L / 12));   /* (a patch's own hour: the sky turns over an hour, not at once) */
     bool dawn = t < L / 25 + L / 12 + late, dusk = t + L / 12 > set0 + late;

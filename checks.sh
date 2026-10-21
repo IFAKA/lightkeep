@@ -45,6 +45,7 @@ vaults   build/vaults
 keeps    build/keeps
 ruins    build/ruins
 climate  build/climate
+body     build/body
 marches  build/marches
 '
 

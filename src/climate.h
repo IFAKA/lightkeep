@@ -63,6 +63,7 @@ int  climate_season(void);                /* -256 deep winter .. 256 high summer
 int  climate_shore(void);                 /* the sea's edge now: 1 over the lowest shore (a wet spring), -1 off the shallowest floor (a dry summer, autumn), 0 */
 int  climate_wetyear(void);               /* -256 a dry year .. 256 a wet one (a 5-year cycle) */
 int  climate_temp_now(int x, int z);       /* the temperature with the season */
+int  climate_day_heat(void);               /* the day's heat: 0 at night, rising to 256 mid-afternoon, 0 at dusk */
 bool snow_at(int x, int z);               /* snow on the ground now */
 int  fire_odds(int x, int z);              /* of 1024: a 64-block patch's chance of a fire a world year */
 int  fire_since(int x, int z);             /* game days since a fire burnt here (in the last 7 world years), -1 none */

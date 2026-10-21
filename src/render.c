@@ -850,7 +850,7 @@ static uint16_t wall_px(int i, int j, uint16_t col, bool sky)
 
 /* ---------- bits of a broken block: a puff of its own colours, falling ---------- */
 static struct { float x, y, z, vx, vy, vz; uint8_t life; uint16_t c; } fx[NFX];
-static uint8_t fxg[NFX];                                   /* 1: a pet's gift on its way to you (homes in); 2: a glint (rises, no fall); 3: smoke (rises, drifts, wide); 0: a bit of a block */
+static uint8_t fxg[NFX];                                   /* 1: a pet's gift on its way to you (homes in); 2: a glint (rises, no fall); 3: smoke (rises, drifts, wide); 4: your breath (drifts out, spreads); 5: a drip off you (falls); 0: a bit of a block */
 static const uint8_t dot_px[1] = {1};
 
 /* ---------- weather: rain and snow over the view while a front is over the player under the sky (climate.c) ---------- */
@@ -904,6 +904,19 @@ void fx_glint(int x, int y, int z, int tone)
 }
 
 /* A wildfire's smoke (climate.c): a puff of a dead mob's greys rises from the cell, leaning downwind, in a free bit only. */
+void fx_body(float x, float y, float z, int drip)
+{
+    for (int k = 0; k < NFX; k++) {
+        if (fx[k].life) continue;
+        fx[k].x = x; fx[k].y = y; fx[k].z = z;
+        fx[k].vx = (x - P.x) * 0.02f; fx[k].vz = (z - P.z) * 0.02f; fx[k].vy = drip ? -0.01f : 0.004f;   /* breath goes out the way you face */
+        fx[k].life = drip ? 12 : 24;
+        fx[k].c = drip ? RGB565(120, 160, 220) : RGB565(225, 230, 238);
+        fxg[k] = (uint8_t)(4 + drip);
+        return;
+    }
+}
+
 void fx_smoke(int x, int y, int z, int wind)
 {
     for (int k = 0; k < NFX; k++) {
@@ -988,6 +1001,7 @@ void fx_tick(void)
         }
         if (fxg[k] == 2) { fx[k].y += fx[k].vy; continue; }   /* a glint rises */
         if (fxg[k] == 3) { fx[k].x += fx[k].vx; fx[k].y += fx[k].vy; continue; }   /* smoke rises and leans */
+        if (fxg[k] >= 4) { fx[k].x += fx[k].vx; fx[k].y += fx[k].vy; fx[k].z += fx[k].vz; fx[k].vy -= fxg[k] == 5 ? 0.006f : 0; continue; }   /* breath drifts out, a drip falls */
         fx[k].vy -= 0.02f;
         float nx = fx[k].x + fx[k].vx, ny = fx[k].y + fx[k].vy, nz = fx[k].z + fx[k].vz;
         if (bflag[get(ffloor(nx), ffloor(ny), ffloor(nz))] & F_SOLID) { fx[k].vx = fx[k].vz = 0; fx[k].vy = 0; continue; }   /* landed */
@@ -1206,7 +1220,7 @@ void cam_setup(void)
     sky_any = sky_on || beam_any || pl_any;        /* after all: this frame's flag */
     nvis = 0;
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type) add_sprite(&mobs[i]);
-    if (!eye_over) for (int k = 0; k < NFX; k++) if (fx[k].life) add_dot(fx[k].x, fx[k].y, fx[k].z, fxg[k] == 3 ? 0.3f + (130 - fx[k].life) * 0.004f : fxg[k] ? 0.15f : 0.11f, fx[k].c);
+    if (!eye_over) for (int k = 0; k < NFX; k++) if (fx[k].life) add_dot(fx[k].x, fx[k].y, fx[k].z, fxg[k] == 3 ? 0.3f + (130 - fx[k].life) * 0.004f : fxg[k] == 4 ? 0.02f + (24 - fx[k].life) * 0.003f : fxg[k] == 5 ? 0.025f : fxg[k] ? 0.15f : 0.11f, fx[k].c);
     if (e.me) {                                    /* the player (type 0 art), facing myaw */
         mob_t me = {0};
         me.x = e.mx; me.y = e.my; me.z = e.mz; me.hat = e.hat;

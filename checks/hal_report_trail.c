@@ -20,7 +20,7 @@ static const char *const tk_name[NTK] = {"-", "VISIT", "END", "mined", "placed",
     "ate", "broke", "opened", "back from", "hotbar", "went idle", "hurt by", "died to", "defeated", "tamed", "goal", "find",
     "photo asked done", "light lit", "arrived at a wonder", "land in bloom", "trip by light", "plan made", "plan done", "slept",
     "arrow set", "setting changed", "trashed", "sorted the bag", "pet grew closer", "pet did", "founded a keep", "set a keep's work", "claimed a march, ring",
-    "mastered a march, ring", "night", "scouted the", "mouth changed:", "took a region, ring", "in a region:", "trap caught", "guarded", "a Gloom stuck, then", "a gate held", "crossed a region edge into ring", "walked into", "the weather turned to", "nature:", "a crop", "the sky:"};
+    "mastered a march, ring", "night", "scouted the", "mouth changed:", "took a region, ring", "in a region:", "trap caught", "guarded", "a Gloom stuck, then", "a gate held", "crossed a region edge into ring", "walked into", "the weather turned to", "nature:", "a crop", "the sky:", "your body:"};
 static const char *const end_name[] = {"power", "goodbye card", "time limit", "title", "window closed"};
 
 typedef struct { trail_ev_t e; int n; } run_t;            /* an event and how many times in a row */
@@ -40,7 +40,7 @@ static const char *what(trail_ev_t e, char *b, size_t n)
     if (has_item(k)) snprintf(b, n, "%s %s", tk_name[k], a < NITEM ? items[a].name : "?");
     else if (k == TK_SCREEN || k == TK_BACK) snprintf(b, n, "%s %s", tk_name[k], a <= SC_TRAVEL ? scr_name[a] : "?");
     else if (k == TK_SEL) snprintf(b, n, "hotbar slot %d", a + 1);
-    else if (k == TK_HURT || k == TK_DIED) snprintf(b, n, "%s %s%s%s", tk_name[k], (a & 0x3f) < NHC ? hc_name[a & 0x3f] : "?",
+    else if (k == TK_HURT || k == TK_DIED) snprintf(b, n, "%s %s%s%s", tk_name[k], (a & 0x3f) < NHC ? hc_name[a & 0x3f] : (a & 0x3f) == HC_COLD ? "cold" : "?",
                                                      a & TW_UNDER ? ", underground" : "", a & TW_NIGHT ? ", at night" : "");
     else if (k == TK_TAME && a & 128) snprintf(b, n, "%s %s", a & 64 ? "climbed out of a trap:" : "tamed a raider:", (const char *const[]){"GLOOM", "HULK", "SWIMMER", "HULK-SWIMMER", "SHADE", "HULK-SHADE", "SWIMMER-SHADE", "ALL THREE"}[a & 7]);
     else if (k == TK_STUCK) snprintf(b, n, "%s %s", tk_name[k], (const char *const[]){"a raider skipped over it", "a raider set on the ground", "a raider walled in, gone", "a Gloom stepped aside", "a Gloom searched a way", "a Gloom found no way"}[a < 6 ? a : 0]);
@@ -48,6 +48,8 @@ static const char *what(trail_ev_t e, char *b, size_t n)
     else if (k == TK_LIFE && (a & 7) == LF_BURN) snprintf(b, n, "%s %s", tk_name[k], (const char *const[]){"walked into a fire's land, black", "walked into a fire's land, in flower", "a fire's smoke in reach, its day", "a fire's smoke in reach, the day after"}[a >> 3 & 3]);
     else if (k == TK_LIFE && (a & 7) == LF_LAND) snprintf(b, n, "%s walked onto %s", tk_name[k], (const char *const[]){"a flooded shore", "a bare sea floor", "a dune", "a coast that moved", "an ice cap", "scree", "a river's valley", "land green from the past days' rain", "land cured by a dry spell", "?"}[(a >> 3 & 15) > 8 ? 9 : a >> 3 & 15]);
     else if (k == TK_SKY) snprintf(b, n, "%s %s", tk_name[k], a < NCK ? (const char *const[]){"clear", "cirrus", "cirrocumulus", "cirrostratus", "altocumulus", "altostratus", "nimbostratus", "stratocumulus", "stratus", "cumulus", "cumulonimbus"}[a] : "?");
+    else if (k == TK_BODY) snprintf(b, n, "%s %s%s%s%s%s", tk_name[k], (const char *const[]){"well", "chilled", "cold", "?"}[a & 3], a & 4 ? ", wet" : "",
+                                     a & 8 ? ", under a roof" : "", a & 16 ? ", by a fire" : "", a & 32 ? ", in the wind" : "");
     else if (k == TK_CROP) snprintf(b, n, "%s %s", tk_name[k], a ? "rotted in soaked ground" : "wilted in a drought");
     else if (k == TK_LIFE && (a & 7) == LF_TENDED) snprintf(b, n, "%s a town's land grown green", tk_name[k]);
     else if (k == TK_LIFE && (a & 7) == LF_AWAY) snprintf(b, n, "%s back after %d world years away", tk_name[k], a >> 3);

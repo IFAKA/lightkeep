@@ -135,6 +135,8 @@ $(call tool,marches,t,$(LKT_) hal/hal_marches.c)
 $(call tool,ruins,t,$(LKT_) hal/hal_ruins.c)
 # build/climate [seeds] [out.ppm]: the climate (climate.c) against a real map: belts, altitude, rain shadow, trees, a zone's edge as a belt (-e: one desert rim, a block a character)
 $(call tool,climate,p,$(LKT_) hal/hal_climate.c)
+# build/body [dir]: your body's heat and wetness (body.c) against the real body's: the model, the year at the start, the game
+$(call tool,body,t,$(LKT_) hal/hal_body.c)
 # build/sound [dir]: the soundtrack's loudness, key, DC, low end, aliasing, melodies, duck, echo, limiter
 $(call tool,sound,t,$(LKT_) hal/hal_sound.c)
 # build/caves [seeds]: the caves as a player meets them
@@ -162,10 +164,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title places \
-        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate sound caves balance \
+        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap
 LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail \
-        report alloc night craft sound whole pets ways food dark vaults keeps marches ruins climate
+        report alloc night craft sound whole pets ways food dark vaults keeps marches ruins climate body
 
 all: headless
 
