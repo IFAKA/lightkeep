@@ -48,6 +48,7 @@
  */
 #include "lightkeep.h"
 #include "kit.h"
+#include <math.h>
 
 #define REACH  5.0f
 #define PR     0.3f                        /* player half-width */
@@ -363,7 +364,7 @@ static void welcome_back(int crops, int trees)
         toast(b, what[sn]);
     }
     M.season = (uint8_t)(sn + 1);
-    wonder_t wn;
+    wonder_t wn; int mt;
     if (plan_on()) {                                       /* the player's own word: what they wanted to do next */
         plan_text(b, sizeof b);
         plan_where(w, sizeof w);
@@ -375,6 +376,9 @@ static void welcome_back(int crops, int trees)
     } else if (sky_gift_where(&gx, &gy, &gz)) {
         sky_gift_text(w, sizeof w);
         toast("A PRESENT WAITS:", w);
+    } else if (march_goal(&gx, &gz, &mt) && !mt) {
+        ui_fmt(b, sizeof b, "%d BLOCKS", (int)sqrtf((gx - P.x) * (gx - P.x) + (gz - P.z) * (gz - P.z)));
+        toast("A NEW REGION WAITS:", b);
     } else if (wonders_next(&wn)) {
         ui_fmt(b, sizeof b, "A %s, %d BLOCKS", wonder_name[wn.kind], wonder_dist(&wn));
         toast("THE NEXT WONDER WAITS:", b);
