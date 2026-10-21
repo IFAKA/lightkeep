@@ -36,6 +36,9 @@ The game is learned from the world, not from text (HISTORY.md, Learned by playin
 - **Hints only when stuck**: a goal's how-to line shows after 10 minutes of play with no goal reached; the arrow to a
   wonder's light only after 3 minutes there unlit. Recipes show by possession: once their result or an ingredient
   is in the bag or the collection.
+- **Nothing lives only in a menu**: the player does not pause to look for features. D-pad down in play is the one
+  guide: its arrow goes to the plan, a star, a present, the next light, an open region (or, short of lanterns inside
+  one, a town to set), home, the start.
 - `lint-ui.sh` refuses an instructing toast (PRESS, USE, DIG, FIND, LOOK...) not marked as an answer or told.
 
 ## The layers, from seconds to forever
