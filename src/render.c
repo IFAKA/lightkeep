@@ -751,7 +751,7 @@ static void walls_setup(void)
         wall_t[i] = (int)(best * ONE);
         wall_id[i] = (uint8_t)id;
         wall_lat[i] = lat;
-        wall_a[i] = (uint8_t)(5.0f + 11.0f * (1.0f - best / WALL_SEE));
+        wall_a[i] = (uint8_t)(4.0f + 18.0f * (1.0f - best / WALL_SEE));
         walls_any = true;
     }
     for (int i = 1; i < RW; i++)
@@ -768,7 +768,8 @@ static uint16_t wall_px(int i, int j, uint16_t col, bool sky)
         float y = cam.ey + s * (wall_c0 - wall_c1 * (float)j);
         line = floorf(y * (1.0f / WALL_GRID)) != floorf((y + s * wall_c1) * (1.0f / WALL_GRID));   /* a line every WALL_GRID blocks up */
     }
-    int a = line ? wall_a[i] : wall_a[i] >> 3;                   /* the fill is a breath */
+    int a = line ? wall_a[i] : (wall_a[i] >> 2) - 1;               /* the fill: none far, a veil at the side; never solid (lines top out at 22 of 32) */
+    if (a < 0) a = 0;
     return a ? blend565(col, wall_col, sky ? a * 2 / 3 : a) : col;     /* over the sky weaker still: the lights' pillars stand there */
 }
 
