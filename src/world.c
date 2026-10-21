@@ -307,6 +307,19 @@ static bool coal_at(int x, int y, int z, uint32_t r)
     return d == 0 || (d == 1 && (r & 7) != 0);
 }
 
+#define DUNE_D    2                         /* game days a dune takes to walk a block */
+#define DUNE_TH   140                       /* the noise over this: sand on the land, */
+#define DUNE_STEP 30                        /* a block more each this much over */
+/* A desert's dunes: sand 0-3 blocks over its land, in ridges across the wind (8 blocks along it, 16 across) that walk
+   downwind a block every DUNE_D game days: a small dune's own length in a world year, as a real one moves 10-30 m a
+   year. None over a column the player built in. */
+static int dune_rise(int x, int z)
+{
+    int n = vnoise2(x - climate_wind(z) * (nature_day() / DUNE_D), z >> 1, 3, 33) - DUNE_TH;
+    return n <= 0 || built_col(x, z) ? 0 : n >= 3 * DUNE_STEP ? 3 : n / DUNE_STEP;
+}
+int dune_at(int x, int z) { return desert_at(x, z) && height_at(x, z) > SEA + 1 ? dune_rise(x, z) : 0; }
+
 void gen_column(int x, int z, uint8_t *c)
 {
     int h = height_at(x, z);
@@ -345,6 +358,12 @@ void gen_column(int x, int z, uint8_t *c)
             }
         }
     }
+    /* the sea's edge (climate.c): a wet year's spring stands it over the lowest shore, a dry year's summer and autumn
+       lay the shallowest sea floor bare */
+    int sh = climate_shore();
+    if (sh > 0 && h == SEA + 1) { c[h] = AIR; c[SEA] = WATER; h = SEA; }
+    else if (sh < 0 && h == SEA - 1) c[SEA] = AIR;
+    else if (sandy && h > SEA + 1 && c[h] == SAND) for (int k = dune_rise(x, z); k > 0; k--) c[h + k] = SAND;
     add_vault(x, z, c);
     if (!sandy) add_trees(x, z, c);
     cover_column(x, z, h, c);                              /* flowers, young trees, bare ground: by season and towns (climate.c) */

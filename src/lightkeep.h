@@ -222,6 +222,7 @@ void title_photos(int slot, bool grid);               /* the title's PHOTOS: thi
 void title_back(void);                     /* ... and leaving it: the title's own world again */
 void respawn(void);
 void update_sky(void);                     /* sky colour and daylight from M.tod */
+void player_unbury(void);                   /* the land made again rose into you: stand on it */
 void player_hurt(int dmg, float kx, float kz, int cause);   /* cause: HC_* */
 void craft_goals(int id);
 void play_clock_tick(void);                /* parents' daily time limit */

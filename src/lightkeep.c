@@ -234,6 +234,7 @@ void update_sky(void)
 /* ---------- physics ---------- */
 
 static bool blocked(float x, float y, float z) { return box_blocked(x, y, z, PR, PH); }
+void player_unbury(void) { for (int k = 0; k < 4 && blocked(P.x, P.y, P.z); k++) P.y = (float)(ffloor(P.y) + 1); }   /* the land grew where you stand (a dune, a tree): up onto it */
 
 static bool in_water(float dy)            /* below the water's surface (flowing water is lower) */
 {

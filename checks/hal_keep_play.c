@@ -577,6 +577,10 @@ int main(void)
         M.day++; idle(TARGET_FPS * 2 + WIN + 4);
         CHECK(st >= TS_YOUNG && !tree_of_cell(cx, cz, &tx, &tz, &st) && get(tx, g + 1, tz) != LOG, "a trunk under a block the player put grows no tree");
         set_block(tx, g + 9, tz, AIR);
+        int top = colh_at(ffloor(P.x), ffloor(P.z));          /* the land made again rose into you (a dune, a trunk): you stand on it */
+        P.y = (float)(top - 2); P.vy = 0;
+        M.day++; idle(TARGET_FPS * 2 + WIN + 4);
+        CHECK(P.y >= (float)top - 0.01f, "the land made again round you: you are on it, not in it (%.1f, top %d)", P.y, top);
     }
 
     /* ---------- creative: nothing ---------- */

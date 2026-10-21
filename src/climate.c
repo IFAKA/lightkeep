@@ -148,6 +148,15 @@ int climate_wetyear(void) { return in_world ? wet_on(M.day) : 0; }
 
 int nature_day(void) { return in_world ? (int)M.day : 0; }
 
+/* The sea's edge by the year: over the lowest shore in a wet year's spring (the rains and the melt), off the shallowest
+   floor in a dry year's summer and autumn. */
+int climate_shore(void)
+{
+    int w = climate_wetyear(), s = season_now();
+    if (!in_world || S.seasons == SEASONS_OFF) return 0;
+    return w > SHORE_TH && s == SPRING ? 1 : w < -SHORE_TH && (s == SUMMER || s == AUTUMN) ? -1 : 0;
+}
+
 int climate_temp_now(int x, int z) { clim_t c = climate_at(x, z); return c.t + c.a * climate_season() / 256; }
 
 bool snow_at(int x, int z) { return climate_temp_now(x, z) < T_COLD; }
@@ -272,7 +281,7 @@ int climate_weather_at(int x, int z)
 }
 
 static uint8_t wet_now, snow_now;
-static int8_t rained, in_burn;                        /* the trail's last weather: 0 clear, 1 rain, 2 snow */           /* the weather where the player is, eased */
+static int8_t rained, in_burn, on_edge;                        /* the trail's last weather: 0 clear, 1 rain, 2 snow */           /* the weather where the player is, eased */
 
 static int16_t hold = -1, hold_snow = -1;         /* a test fixes the weather (-1: free) */
 void climate_hold(int wet, int snow) { hold = (int16_t)wet; hold_snow = (int16_t)snow; if (wet >= 0) wet_now = (uint8_t)wet; if (snow >= 0) snow_now = (uint8_t)snow; }
@@ -304,6 +313,7 @@ void climate_tick(uint32_t frame)
     else if (wet_now > aim) wet_now--;
     if (redo_z >= 0) {
         world_regen(ox, oz + redo_z, ox + WIN - 1, oz + redo_z);   /* one row a frame: a scroll's cost */
+        if (oz + redo_z >= ffloor(P.z) - 1 && oz + redo_z <= ffloor(P.z) + 1) player_unbury();   /* the land rose where you stand: on top of it */
         redo_z = redo_z + 1 >= WIN ? -1 : redo_z + 1;
         return;
     }
@@ -315,6 +325,9 @@ void climate_tick(uint32_t frame)
     if (w != rained) { trail(TK_WEATHER, w | (mood.space != 0) << 2); rained = (int8_t)w; }   /* and the weather met, and where */
     int fs = fire_since(px, pz), burn = fs >= 0 && fs < BURN_BLOOM ? 1 + (fs >= BURN_BARE) : 0;
     if (burn != in_burn) { if (burn) trail(TK_LIFE, LF_BURN | (burn - 1) << 3); in_burn = (int8_t)burn; }   /* and a fire's land met */
+    int h = height_at(px, pz), sh = climate_shore();
+    int edge = (sh > 0 && h == SEA + 1) || (sh < 0 && h == SEA - 1) ? 1 + (sh < 0) : dune_at(px, pz) ? 3 : 0;
+    if (edge != on_edge) { if (edge) trail(TK_LIFE, LF_LAND | (edge - 1) << 3); on_edge = (int8_t)edge; }   /* and the moving land: a flood, a bare floor, a dune */
     uint32_t s = cover_sig();
     if (made_seed != wseed) { made_sig = s; made_seed = wseed; return; }   /* a world just put in: made with this cover */
     if (s == made_sig) return;
@@ -322,4 +335,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + 1; }
+size_t climate_ram(void) { return sizeof cache + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + 1; }

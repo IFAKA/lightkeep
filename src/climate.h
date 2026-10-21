@@ -20,11 +20,13 @@ int  nature_day(void);                     /* the day nature's slow lives count 
 int  tree_share(int x, int z);            /* of 96 tree cells, how many hold a tree here (0: none) */
 int  climate_season(void);                /* -256 deep winter .. 256 high summer in the start's hemisphere; 0: no clock */
 #define ENSO_D 160                          /* game days of a wet and dry year: 5 of the world's years (El Nino: 3 to 7) */
+int  climate_shore(void);                 /* the sea's edge now: 1 over the lowest shore (a wet spring), -1 off the shallowest floor (a dry summer, autumn), 0 */
 int  climate_wetyear(void);               /* -256 a dry year .. 256 a wet one (a 5-year cycle) */
 int  climate_temp_now(int x, int z);       /* the temperature with the season */
 bool snow_at(int x, int z);               /* snow on the ground now */
 int  fire_odds(int x, int z);              /* of 1024: a 64-block patch's chance of a fire a world year */
 int  fire_since(int x, int z);             /* game days since a fire burnt here (in the last 7 world years), -1 none */
+#define SHORE_TH  96                        /* the wet year past this (of 256): the sea's edge moves */
 #define BURN_SNAG 3                         /* days a burnt wood stands dead, then lies fallen as long, then grows again */
 void cover_column(int x, int z, int h, uint8_t *c);   /* gen_column: flowers, young trees, bare ground, by season and towns */
 uint32_t cover_sig(void);

@@ -264,6 +264,53 @@ int main(int argc, char **argv)
         }
     }
     in_world = false; M.day = 0; M.start = 0;
+
+    /* ---------- the moving land: seed 1, dunes on the wind over a year, the sea's edge over five ---------- */
+    in_world = true; M.start = 1 + SPRING;
+    long dcols = 0, dsand0 = 0, dsand1 = 0, dmoved = 0, ddown = 0, dmax = 0, dshape = 0, dshaped = 0, dhas = 0;
+    for (int x = -6000; x <= 6000; x += 23)
+        for (int z = -6000; z <= 6000; z += 29) {
+            int h = height_at(x, z);
+            if (!desert_at(x, z) || h <= SEA + 1) continue;
+            M.day = 1;  int d0 = dune_at(x, z), dw = dune_at(x - climate_wind(z) * (YEAR_D / 2), z);
+            M.day = 1 + YEAR_D; int d1 = dune_at(x, z);
+            dcols++; dhas += d0 > 0; dsand0 += d0; dsand1 += d1; dmoved += d0 != d1; ddown += d1 == dw; if (d1 > dmax) dmax = d1;
+            if (d1 > 0 && dshaped < 400 && (gen_column(x, z, col), col[h] != AIR)) {   /* the column made (not a cave's mouth): sand on the land, as high as the dune */
+                dshaped++;
+                dshape += col[h + d1] == SAND && (h + d1 + 1 >= WH || col[h + d1 + 1] != SAND);
+            }
+        }
+    long sdays[2] = {0, 0}, sright = 0, schecked = 0, sx[2][64], sz[2][64];
+    int sn[2] = {0, 0};
+    for (int x = -3000; x <= 3000 && (sn[0] < 64 || sn[1] < 64); x += 7)   /* the lowest shore, the shallowest floor */
+        for (int z = -3000; z <= 3000; z += 11) {
+            int h = height_at(x, z), k = h == SEA + 1 ? 0 : h == SEA - 1 ? 1 : -1;
+            if (k >= 0 && sn[k] < 64) { sx[k][sn[k]] = x; sz[k][sn[k]] = z; sn[k]++; }
+        }
+    for (int d = 1; d <= ENSO_D; d++) {
+        M.day = (uint16_t)d;
+        int s = climate_shore();
+        sdays[0] += s > 0; sdays[1] += s < 0;
+        for (int k = 0; k < 2; k++)
+            for (int i = 0; i < sn[k]; i += 8) {
+                gen_column((int)sx[k][i], (int)sz[k][i], col);
+                schecked++;
+                if (k == 0) sright += s > 0 ? col[SEA] == WATER && col[SEA + 1] == AIR : col[SEA + 1] == SAND;
+                else sright += s < 0 ? col[SEA] == AIR : col[SEA] == WATER;
+            }
+    }
+    in_world = false; M.day = 0; M.start = 0;
+    printf("the moving land: dunes on %ld%% of a desert's land (at most %ld high), sand %ld then %ld a year on, %ld%% of columns changed, %ld%% as the dunes a year upwind; "
+           "a column made as its dune %ld of %ld; the sea over the lowest shore %ld%% of days, off the shallowest floor %ld%%, the columns as the sea says %ld of %ld\n",
+           dcols ? 100 * dhas / dcols : 0, dmax, dsand0, dsand1, dcols ? 100 * dmoved / dcols : 0, dcols ? 100 * ddown / dcols : 0,
+           dshape, dshaped, 100 * sdays[0] / ENSO_D, 100 * sdays[1] / ENSO_D, sright, schecked);
+    CHECK(dcols >= 500 && dmax == 3 && dhas * 100 >= dcols * 15 && dhas * 100 <= dcols * 50, "dunes on 15-50%% of a desert, up to 3 high (%ld columns)", dcols);
+    CHECK(dsand1 * 100 >= dsand0 * 85 && dsand1 * 100 <= dsand0 * 115, "the sand stays, the dunes move");
+    CHECK(dmoved * 100 >= dcols * 30 && ddown * 100 >= dcols * 90, "a year on: the dunes are where they stood 16 blocks upwind (but at a desert's edge)");
+    CHECK(dshaped >= 50 && dshape * 100 >= dshaped * 95, "the column is made as its dune (but where a ruin or a wonder stands)");
+    CHECK(sn[0] >= 32 && sn[1] >= 32 && sright == schecked, "the shore's columns follow the sea's edge");
+    CHECK(sdays[0] * 100 >= ENSO_D * 5 && sdays[0] * 100 <= ENSO_D * 15, "the sea over the lowest shore 5-15%% of days (a wet year's spring)");
+    CHECK(sdays[1] * 100 >= ENSO_D * 12 && sdays[1] * 100 <= ENSO_D * 28, "off the shallowest floor 12-28%% of days (a dry year's summer and autumn)");
     double fri[4];
     for (int k = 0; k < 4; k++) fri[k] = fires[k] ? (double)fspots[k] * FDAYS / YEAR_D / fires[k] : 9999;
     printf("fire: a spot burns every %.0f world years in the plains, %.0f in a forest, %.0f in the cold, %.0f in a desert; %ld in dry years, %ld in wet; "
