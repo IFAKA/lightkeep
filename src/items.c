@@ -356,7 +356,6 @@ void inv_take(int id, int n)
 }
 
 /* A recipe some gift teaches: known only in a world where its light was lit. */
-bool recipe_known(int r) { return recipes[r].out != SUNSTONE || has_gift(GF_SUN); }
 
 bool can_craft(int r)
 {

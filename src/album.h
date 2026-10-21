@@ -14,6 +14,7 @@ extern const album_t album[];
 extern const int nalbum;
 int  album_count(void);
 bool album_has(int k);
+bool album_item(int id);                   /* item id found (an item not in the collection: false) */
 void album_find(int kind, int id);         /* discovered: toast, sound, hat unlocks */
 const char *album_name(int k);
 const char *album_hint(int k);

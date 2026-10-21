@@ -87,6 +87,7 @@ typedef struct {
     uint8_t  travels;                      /* trips by light this visit (travel.c) */
     uint8_t  harvest, ores, went_light;    /* wheat harvested, ore mined, the arrow set to a light (the allocator's signals) */
     uint8_t  land;                         /* walked in a land in bloom (lands.c; the allocator's GROW) */
+    uint32_t goal_f;                       /* M.frames at the last goal reached, or when the visit began: stuck is 10 minutes past it */
 } session_t;
 extern session_t SES;
 extern int        sky_S;                   /* daylight 1 (night) .. 7 (day) */

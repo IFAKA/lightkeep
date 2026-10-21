@@ -108,6 +108,7 @@ void goal(int g)
     if (M.mode == MODE_CREATIVE || ((M.goals >> g) & 1)) return;
     M.goals |= 1u << g;
     SES.goals++;
+    SES.goal_f = M.frames;
     trail(TK_GOAL, g);
     if (M.mode == MODE_DAILY) {                            /* (the lists are muted: only the race announces a goal) */
         sfx(SFX_GOAL);                            /* the race: each goal's time against today's best run */
@@ -397,6 +398,7 @@ void start_world(int slot, int mode)
     SES.tamed = SES.dressed = -1;
     diary_begin();
     if (mode < 0 && slot > 0 && load_world(slot)) {          /* continue a saved world */
+        SES.goal_f = M.frames;
         show_world();
         uint32_t today = svc_today();
         int crops = 0, trees = 0;

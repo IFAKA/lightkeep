@@ -17,7 +17,7 @@ void inv_take(int id, int n);
 void inv_sort(void);                             /* the bag (not the hotbar): merged and in order */
 void hotbar_tick(void);                          /* each play frame: a used-up hotbar slot refills from the bag */
 void hotbar_forget(int i);                       /* hotbar slot i was emptied by hand: leave it empty */
-bool recipe_known(int r);
+bool recipe_known(int r);                  /* by possession: its result or an ingredient held or found (album.c) */
 bool can_craft(int r);
 void craft(int r);
 int  tool_max(int id);

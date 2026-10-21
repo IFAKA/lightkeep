@@ -9,6 +9,7 @@
 /* ---------- goals screen: GOALS, LIGHTS (and REQUESTS) tabs ---------- */
 
 #define GOAL_ROWS 7
+#define GOAL_STUCK_F (10u * 60 * TARGET_FPS)   /* play with no goal before the next one's how shows (Andersen et al. 2012: help in context, when needed) */
 #define LT_VIS 7
 /* LIGHTS rows: the next light, the star chart's others near, the seven kinds */
 enum { LT_NEXT = 100, LT_KIND0 = 110 };
@@ -60,10 +61,10 @@ static void draw_goal_list(uint16_t *fb, rect_t r)
     if (scroll > 0) kit_more(fb, r.x + r.w - 14, r.y + 29, true, K_MUTED);
     if (scroll + GOAL_ROWS < NGOAL) kit_more(fb, r.x + r.w - 14, r.y + 140, false, K_MUTED);
     int ng = next_goal();
-    if (ng >= 0) {
+    if (ng >= 0 && M.frames - SES.goal_f >= GOAL_STUCK_F) {   /* the how only when stuck: 10 minutes of play with no goal */
         kit_text(fb, r.x + 8, r.y + 156, "HOW:", K_TITLE);
         kit_paragraph(fb, r.x + 56, r.y + 156, r.w - 64, goal_hint[ng], K_TEXT);
-    } else kit_text_c(fb, r, r.y + 156, "EVERY GOAL DONE: SEE THE WONDERS", K_GOOD);
+    } else if (ng < 0) kit_text_c(fb, r, r.y + 156, "EVERY GOAL DONE", K_GOOD);
 }
 
 static void draw_lights(uint16_t *fb, rect_t r)
