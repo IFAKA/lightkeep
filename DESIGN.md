@@ -91,6 +91,11 @@ is one fewer and half as many come out in the open, and the grazers come out to 
 night is darker and sends one more. Cloud hides the moon; a world with no date has no moonlight (build/moon; trail
 TK_WILD marks a full and a new moon's night).
 
+The rainbow (sky.c, milestone 16): when the rain stops where you stand while the sun is low (morning or afternoon,
+under 42 degrees), a rainbow stands for 45 s opposite the sun: an arc of six colours, red outside (40-43 degrees
+round the point opposite the sun), fading in and out. None at noon, after snow or while it rains (build/bow; trail
+TK_SKY marks it).
+
 The food chain (mobs.c, milestone 16): grazers (bunnies, boars) and hunters (owls) go round in Lotka-Volterra's
 wave: 128 days (4 game years, as voles' and hares' 3-4 years), the hunters a quarter behind. Each 128-block land has
 its own place in the wave, worked out from the day, not stored. At the grazers' peak up to two and a half times as

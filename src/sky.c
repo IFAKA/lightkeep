@@ -36,6 +36,10 @@
 #define MOON_R       0.034f                /* the disc's radius, as a direction (about 2 degrees) */
 #define MOON_NEAR    122                   /* 3.5 days of the month, in 1/1024: a full or new moon's nights (a week of each) */
 #define MOON_CLOUD   64                    /* climate_wet() from here: cloud hides the moon */
+#define BOW_T        (45 * TARGET_FPS)     /* frames a rainbow stands after the rain stops by a low sun */
+#define BOW_K0       0.5349f               /* cos^2 of 43 degrees: the red edge (real 42.4; a little wider, to be seen on a small screen) */
+#define BOW_K1       0.5868f               /* cos^2 of 40 degrees: the violet edge (real 40.6) */
+#define BOW_A        12                    /* its strength over the sky, of 32 */
 #ifndef NSTAR
 #define NSTAR        120
 #endif
@@ -60,6 +64,11 @@ static float    fall_d0[3], fall_d1[3];    /* where it starts and ends, as direc
 static int      fall_x, fall_z;            /* where it lands (fall_x == 0x7FFF: in the sea, nothing to find) */
 static uint32_t fall_seed;
 static bool     fall_gift;                 /* the flight is a present's lantern, not a star */
+static uint16_t bow_t;                     /* frames of the rainbow left */
+static bool     bow_rain;                  /* the last frame it rained where you are */
+bool            sky_bow;                   /* this frame the rainbow is drawn: sky_sj[i][0..1] hold its rows (by day no stars) */
+uint8_t         sky_bow_a;                 /* its strength, of 32 */
+const uint16_t  sky_bow_c[6] = {RGB565(230, 60, 50), RGB565(245, 150, 40), RGB565(245, 230, 80), RGB565(80, 205, 90), RGB565(60, 120, 235), RGB565(140, 70, 210)};
 static struct { uint32_t magic; uint8_t on, made, pad[2]; int16_t x, z, cx, cy, cz; uint16_t found; } PR;   /* the present (saved) */
 
 static float fsqrt_(float v)
@@ -138,6 +147,23 @@ static int day_q(void)
     if (sky_S <= 3) return -1;
     return t >= set0 ? 512 : t * 512 / set0;
 }
+
+/* The sun low enough for a rainbow to stand above the land (its arc tops 42 degrees over the point opposite it). */
+static bool sun_low(void)
+{
+    int q = day_q();
+    return q >= 0 && fsin(PI_F * (float)q * (1.0f / 512)) * (PI_F / 3.2f) < 0.733f;
+}
+
+static int bow_a(void)                                      /* the rainbow's strength now: in over 3 s, out over its last third */
+{
+    if (!bow_t || !sun_low() || mood.space) return 0;
+    int in = (int)(BOW_T - bow_t), a = bow_t < BOW_T / 3 ? BOW_A * (int)bow_t * 3 / BOW_T : BOW_A;
+    return in < 3 * TARGET_FPS ? a * in / (3 * TARGET_FPS) : a;
+}
+
+int sky_bow_left(void) { return bow_t; }
+void sky_bow_now(void) { bow_t = BOW_T; }
 
 /* ---------- the falling star ---------- */
 
@@ -259,6 +285,11 @@ void sky_star_text(char *b, int n)                          /* "FALLEN STAR: 60 
 /* Every frame of play (not creative). */
 void sky_tick(uint32_t frame)
 {
+    bool rain = climate_wet() >= SHELTER_RAIN && !climate_snowing();   /* the rainbow (WORLD.md rule 21): the rain stops while the sun is low */
+    if (climate_wet() >= SHELTER_RAIN) bow_t = 0;
+    else if (bow_rain && sky_S > 3 && sun_low()) { bow_t = BOW_T; trail(TK_SKY, SKY_BOW); }
+    else if (bow_t) bow_t--;
+    bow_rain = rain;
     if (fall_t) {
         if (--fall_t == 0) { if (fall_gift) gift_land(); else fall_land(); }
         return;
@@ -302,7 +333,7 @@ bool sky_fall_dir(float d[3])                               /* where the streak'
 }
 void sky_fall_now(uint32_t frame) { if (!fall_t && !M.star_on) fall_start(frame, false); }
 void sky_gift_now(uint32_t frame) { if (!fall_t && !PR.on) fall_start(frame, true); }
-void sky_reset(void) { fall_t = 0; }
+void sky_reset(void) { fall_t = 0; bow_t = 0; bow_rain = false; }
 
 void sky_clear(void) { memset(&PR, 0, sizeof PR); }
 bool sky_save(void) { PR.magic = GIFT_MAGIC; return svc_save_write(&PR, sizeof PR); }
@@ -319,6 +350,7 @@ uint32_t sky_sig(void)
     h ^= (uint32_t)(climate_wet() >> 3) * 40503u;          /* the overcast, in eighths of 256 */
     h ^= (uint32_t)(climate_fog() >> 5) * 2246822519u;    /* a fog, in eighths */
     h ^= clouds_sig();                                     /* the clouds, as they move */
+    h ^= (uint32_t)bow_a() * 0x27d4eb2fu;                  /* a rainbow, as it comes and goes */
     return h;
 }
 
@@ -374,6 +406,36 @@ static void disc(float ic, float jc, float rr, float c)
     }
 }
 
+/* The rainbow: the ring 40-43 degrees round the point A opposite the sun (sunlight turned back by the drops), per ray
+   column its upper arc's rows from the red edge to the violet, solved exactly: a ray D = f + x r + y u meets the ring
+   where (D.A)^2 = k |D|^2 with D.A > 0 (|D|^2 = 1 + x^2 + y^2), a quadratic in y; the higher root is the upper arc. */
+static bool bow_y(float c0, float b, float x, float k, float *y)
+{
+    float qa = b * b - k, qb = 2 * c0 * b, qc = c0 * c0 - k * (1 + x * x), dd = qb * qb - 4 * qa * qc;
+    if (dd < 0 || (qa > -1e-6f && qa < 1e-6f)) return false;
+    float s = fsqrt_(dd), y0 = (-qb + s) / (2 * qa), y1 = (-qb - s) / (2 * qa);
+    bool k0 = c0 + y0 * b > 0, k1 = c0 + y1 * b > 0;
+    if (!k0 && !k1) return false;
+    *y = k0 && k1 ? (y0 > y1 ? y0 : y1) : k0 ? y0 : y1;
+    return true;
+}
+
+static void bow(const float sun[3], const float f[3], const float r[3], const float u[3], float th, float tv)
+{
+    float A[3] = {-sun[0], -sun[1], -sun[2]};
+    float af = A[0] * f[0] + A[1] * f[1] + A[2] * f[2], ar = A[0] * r[0] + A[2] * r[2], b = A[0] * u[0] + A[1] * u[1] + A[2] * u[2];
+    for (int i = 0; i < RW; i++) {
+        float x = th * ((2.0f * (float)i + 1.0f) / RW - 1.0f), c0 = af + x * ar, y0, y1;
+        if (!bow_y(c0, b, x, BOW_K0, &y0) || !bow_y(c0, b, x, BOW_K1, &y1)) continue;
+        int j0 = (int)(((1.0f - y0 / tv) * RH - 1.0f) * 0.5f + 0.5f), j1 = (int)(((1.0f - y1 / tv) * RH - 1.0f) * 0.5f + 0.5f);
+        if (j1 < j0) { int t = j0; j0 = j1; j1 = t; }
+        if (j1 < 0 || j0 >= RH || j1 - j0 > RH / 2) continue;
+        sky_sj[i][0] = (uint8_t)(j0 < 0 ? 0 : j0); sky_sj[i][1] = (uint8_t)(j1 >= RH ? RH - 1 : j1);
+        sky_ci[i] = 1;
+        sky_on = sky_bow = true;
+    }
+}
+
 /* A present's lantern: a warm 2 x 2 with the present, dimmer, under it (it has the columns to itself: by day no stars). */
 static void lantern(const float f[3], const float r[3], const float u[3], float th, float tv)
 {
@@ -405,7 +467,7 @@ static void halo(float ic, float jc, float zc, float th)
 
 void sky_setup(const float f[3], const float r[3], const float u[3], float th, float tv, uint16_t skyc, bool map, bool under)
 {
-    sky_on = false; sky_halo = false;
+    sky_on = false; sky_halo = false; sky_bow = false;
     if (map || under || !in_world) return;
     float d[3], ic, jc, zc;
     int dl = sky_S;                                            /* 1 dark .. 3 dusk; 4.. day: the sun */
@@ -423,6 +485,8 @@ void sky_setup(const float f[3], const float r[3], const float u[3], float th, f
             halo(ic, jc, zc, th);
             sky_moon_c = blend565_(skyc, blend565_(RGB565(255, 250, 225), RGB565(255, 165, 60), dl >= 7 ? 0 : (7 - dl) * 10), 28);
         }
+        sky_bow_a = (uint8_t)bow_a();
+        if (sky_bow_a) bow(d, f, r, u, th, tv);
         if (fall_t && fall_gift) lantern(f, r, u, th, tv);
         return;
     }
@@ -479,6 +543,6 @@ void sky_setup(const float f[3], const float r[3], const float u[3], float th, f
 size_t sky_ram(void)
 {
     return sizeof star_q + sizeof sky_on + sizeof sky_halo + sizeof sky_hi + sizeof sky_hj + sizeof sky_hr + sizeof sky_mj0 + sizeof sky_mj1 + sizeof sky_mg0 + sizeof sky_mg1 + sizeof sky_sj + sizeof sky_sn + sizeof sky_ci +
-           sizeof sky_moon_c + sizeof sky_star_c + 3 * sizeof moon_ic + sizeof fall_t + sizeof fall_d0 + sizeof fall_d1 +
+           sizeof sky_moon_c + sizeof sky_star_c + sizeof bow_t + sizeof bow_rain + sizeof sky_bow + sizeof sky_bow_a + 3 * sizeof moon_ic + sizeof fall_t + sizeof fall_d0 + sizeof fall_d1 +
            sizeof fall_x + sizeof fall_z + sizeof fall_seed + sizeof fall_gift + sizeof PR;
 }

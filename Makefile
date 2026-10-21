@@ -147,6 +147,8 @@ $(call tool,water,t,$(LKT_) hal/hal_water.c)
 $(call tool,air,t,$(LKT_) hal/hal_air.c)
 # build/moon: moonlight (sky.c moon_light): a week of bright and of dark nights a month, a full moon's night a step lighter, Glooms out 30-80% of a new moon's, grazers out by a full moon
 $(call tool,moon,t,$(LKT_) hal/hal_moon.c)
+# build/bow: the rainbow (sky.c): it stands 45 s when the rain stops by a low sun, opposite the sun, high and wide; none at noon, from snow, while it rains
+$(call tool,bow,t,$(LKT_) hal/hal_bow.c)
 # build/soil: the earth (world.c soil food, frozen ground): a field tired by its harvests grows slower and gives less, rests bare or takes ash, pales as it tires; no hoe or seed in frozen ground
 $(call tool,soil,t,$(LKT_) hal/hal_soil.c)
 # build/storm: lightning and thunder (storm.c) against the real storm: thunder 3 s a kilometre late, a bolt only out of a cumulonimbus, the flash by distance, the tallest struck, the ground current, fire in a dry year against a downpour, sand fused
@@ -178,10 +180,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title places \
-        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body wild water air moon soil storm sound caves balance \
+        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body wild water air moon bow soil storm sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap
 LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail \
-        report alloc night craft sound whole pets ways food dark vaults keeps marches ruins climate body wild water air moon soil
+        report alloc night craft sound whole pets ways food dark vaults keeps marches ruins climate body wild water air moon bow soil
 
 all: headless
 

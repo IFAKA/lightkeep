@@ -51,6 +51,7 @@ storm    build/storm
 water    build/water
 air      build/air
 moon     build/moon
+bow      build/bow
 soil     build/soil
 marches  build/marches
 '
