@@ -15,7 +15,7 @@
 #include "lightkeep.h"
 
 #define HUB_MAX  320                       /* blocks: the distance term stops growing here */
-#define IRON_MIN 1                         /* minutes of gathering an iron ingot saves */
+#define IRON_MIN 0.5f                      /* minutes of gathering an iron ingot saves (build/mine: 0.3-0.5 in a tunnel, hal_frontier the same) */
 #define GEM_MIN  10                        /* and a sky gem */
 
 typedef struct {
