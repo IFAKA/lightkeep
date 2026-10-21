@@ -861,6 +861,9 @@ void sfx_at_pitch(int id, int semi, float x, float y, float z)
 }
 
 /* A block's own sound (dig, break, place) by what it is made of. */
+static int sfx_off;                                        /* semitones the next sounds of a block sit off, by what it is made of and the spot's damp */
+void sfx_damp(int semi) { sfx_off = semi; }
+
 void sfx_block(int b, int what, uint32_t r)
 {
     int t = block_tool(b), k = b == GLASS || b == ICE ? 3 : t == K_PICK ? 0 : t == K_AXE ? 1 : t == K_SHOVEL ? 2 : 4;
@@ -871,10 +874,10 @@ void sfx_block(int b, int what, uint32_t r)
         static uint8_t last;
         static const int8_t var[4] = {-2, -1, 1, 2};
         last = (uint8_t)((last + 1 + hash4((int)r, 0, 0, 97) % 3) & 3);
-        sfx_pitch(dig[k], var[last]);
+        sfx_pitch(dig[k], var[last] + sfx_off);
     }
-    else if (what == 1) sfx(brk[k]);
-    else sfx_pitch(plc[k], -3);
+    else if (what == 1) { if (sfx_off) sfx_pitch(brk[k], sfx_off); else sfx(brk[k]); }
+    else sfx_pitch(plc[k], -3 + sfx_off);
 }
 
 /* A step by what is underfoot; never the same one twice running. */
@@ -886,7 +889,7 @@ void sfx_step(int b)
     int id = b == SAND || b == SNOW || b == GRAVEL ? SFX_STEP_CRUNCH : b == LEAVES ? SFX_STEP_LEAF :
              t == K_PICK ? SFX_STEP_STONE : t == K_AXE ? SFX_STEP_WOOD : SFX_STEP;
     last = (uint8_t)((last + 1 + rnd32() % 3) & 3);
-    cur.pitch = exp2_fast(var[last] * (1.0f / 12.0f));
+    cur.pitch = exp2_fast((var[last] + (float)sfx_off) * (1.0f / 12.0f));
     if (!S.sound) { cur.pitch = 1.0f; return; }
     const snd_t *d = &SND[id];
     cur.mus = 0; cur.pri = cat_pri[d->cat]; cur.duck = 0; cur.pitched = 0;
