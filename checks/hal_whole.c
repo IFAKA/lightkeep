@@ -573,8 +573,8 @@ int main(int argc, char **argv)
     printf("--- the land's look\n");
     {
         /* each look's palette against the block's own: the means of a face's texels (green texels for grass and leaves) */
-        int m[6][4][4] = {{{0}}};                              /* row, variant: r, g, b, lum */
-        for (int row = 0; row < 6; row++) {
+        int m[8][4][4] = {{{0}}};                              /* row, variant: r, g, b, lum */
+        for (int row = 0; row < 8; row++) {
             int b = 0;
             while (look_row[b] != row + 1) b++;
             int f = row == 0 || row == 2 ? 1 : 0;              /* grass, dirt: the top; leaves, wood: a side */
@@ -600,6 +600,26 @@ int main(int argc, char **argv)
             CHECK(v[1][0] * v[0][1] >= v[0][0] * v[1][1] * 3 / 2, "%s: dry land's is golden (red to green half again the made one's)", row ? "leaves" : "grass");
             CHECK(v[2][3] * 10 <= v[0][3] * 8 && v[2][2] * v[0][1] > v[0][2] * v[2][1], "%s: the cold's is darker and bluer", row ? "leaves" : "grass");
             CHECK(chroma(v[3][0], v[3][1], v[3][2]) > chroma(v[0][0], v[0][1], v[0][2]) && v[3][0] < v[0][0], "%s: wet land's is a deeper green", row ? "leaves" : "grass");
+        }
+        for (int row = 6; row < 8; row++) {
+            int (*v)[4] = m[row];
+            printf("%s: as made %d,%d,%d  dry %d,%d,%d  cold %d,%d,%d  wet %d,%d,%d\n", row == 6 ? "stone" : "cobble", v[0][0], v[0][1], v[0][2],
+                   v[1][0], v[1][1], v[1][2], v[2][0], v[2][1], v[2][2], v[3][0], v[3][1], v[3][2]);
+            CHECK(v[3][1] > v[3][0] + 6 && v[3][1] > v[0][1] - v[0][0] + v[3][0], "%s: wet land's is mossed (greener than as made)", row == 6 ? "stone" : "cobble");
+            CHECK(v[1][0] > v[1][2] + 12 && v[1][0] - v[1][2] > v[0][0] - v[0][2], "%s: dry land's is warm (tan)", row == 6 ? "stone" : "cobble");
+            CHECK(v[2][2] > v[2][0] && v[2][2] - v[2][0] > v[0][2] - v[0][0], "%s: the cold's is blue-grey", row == 6 ? "stone" : "cobble");
+        }
+        {   /* winter's snow by the climate: a grass top's snow-white texels, as made, dry, cold */
+            render_season(WINTER);
+            int sn[4] = {0};
+            for (int v = 0; v < 4; v++)
+                for (int i = 0; i < 64; i++) {
+                    uint16_t c = tex_pal[look_po[0][v] + tex[GRASS - 1][1][i >> 3][i & 7]];
+                    sn[v] += R8(c) > 190 && G8(c) > 190 && B8(c) >= R8(c);
+                }
+            render_season(season_now());
+            printf("winter grass tops, snow texels of 64: as made %d, dry %d, cold %d, wet %d\n", sn[0], sn[1], sn[2], sn[3]);
+            CHECK(sn[1] == 0 && sn[2] > sn[0] && sn[3] == sn[0], "winter: no snow on dry land, more in the cold");
         }
         CHECK(m[2][1][3] * 10 <= m[2][0][3] * 4, "a fire's bare ground is black with ash (lum under 40%% of the soil's)");
         for (int row = 3; row < 6; row++)

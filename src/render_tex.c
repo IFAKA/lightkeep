@@ -11,21 +11,35 @@ uint16_t tex_n[NBLOCK - 1], tex_end;   /* colours in each palette; the pool used
    its own after the pool's end, so a texel costs the same to draw. Grass and leaves by the climate: tints on the green
    texels only (autumn's, blossom and snow stay), as the real ones (cured gold grass on dry land, dark blue-green
    conifers in the cold, deep green on wet land; Minecraft's biome colour map does the same by warmth and rain); bare
-   ground after a fire black with ash; dead wood bleached silver, or charred black by a fire. */
+   ground after a fire black with ash; dead wood bleached silver, or charred black by a fire. Stone and cobble by the
+   climate too: moss on a third of their grain where the land is wet, sun-warmed tan on dry land, a cold blue-grey with
+   pale lichen in the cold. Winter's snow by the climate: none on a dry land's grass and leaves (too little falls), half
+   the green under it in the cold (a snowbound land), as made elsewhere. */
 static void tex_compact(void);
-uint16_t look_po[6][4];
-const int8_t look_row[NBLOCK] = {[GRASS] = 1, [LEAVES] = 2, [DIRT] = 3, [LOG] = 4, [LOG_X] = 5, [LOG_Z] = 6};
-static const uint8_t look_nv[6] = {4, 4, 2, 3, 3, 3};
+uint16_t look_po[8][4];
+static int look_winter;
+const int8_t look_row[NBLOCK] = {[GRASS] = 1, [LEAVES] = 2, [DIRT] = 3, [LOG] = 4, [LOG_X] = 5, [LOG_Z] = 6, [STONE] = 7, [COBBLE] = 8};
+static const uint8_t look_nv[8] = {4, 4, 2, 3, 3, 3, 4, 4};
 
-static uint16_t look_colour(int row, int v, uint16_t c)
+static uint16_t look_colour(int row, int v, int i, uint16_t c)
 {
     int r = c >> 11 << 3, g = (c >> 5 & 63) << 2, b = (c & 31) << 3, l = (r * 77 + g * 150 + b * 29) >> 8;
     static const uint16_t tint[2][3][3] = {{{410, 235, 243}, {179, 200, 320}, {141, 243, 192}},    /* grass: dry, cold, lush (of 256) */
                                            {{435, 243, 256}, {166, 179, 346}, {154, 269, 205}}};   /* leaves */
-    if (row < 2) {
-        if (g < r + 12 || g < b + 12) return c;            /* not green: autumn's, blossom, snow, the soil */
+    if (row >= 6) {                                        /* stone, cobble */
+        if (v == 3 && i % 3 == 0) { r = l * 70 / 256 + 20; g = l * 120 / 256 + 30; b = l * 50 / 256 + 10; }   /* moss */
+        else if (v == 1) { r = r * 290 >> 8; g = g * 250 >> 8; b = b * 200 >> 8; }    /* sun-warmed tan */
+        else if (v == 2) { if (i % 4 == 0) r = g = b = l * 300 / 256 + 30; else { r = r * 220 >> 8; g = g * 236 >> 8; b = b * 280 >> 8; } }   /* lichen, blue-grey */
+    } else if (row < 2) {
+        if (look_winter && r > 190 && g > 190 && b >= r) {     /* winter's snow */
+            if (v != 1) return c;
+            r = l * 170 / 256; g = l * 150 / 256; b = l * 80 / 256;   /* a dry land's: no snow, cured grass */
+        } else if (g < r + 12 || g < b + 12) return c;     /* not green: autumn's, blossom, the soil */
+        else if (look_winter && v == 2 && i % 2 == 0) { r = 228; g = 236; b = 245; }   /* the cold's: snowbound */
+        else {
         const uint16_t *t = tint[row][v - 1];
         r = r * t[0] >> 8; g = g * t[1] >> 8; b = b * t[2] >> 8;
+        }
     } else if (row == 2 || v == 2) { int k = l * (row == 2 ? 77 : 64) / 256 + 6; r = k + 4; g = k + 2; b = k; }   /* ash, char */
     else { int k = l * 333 / 256 + 20; r = k + 6; g = k + 3; b = k; }   /* bleached */
     return RGB565(r > 255 ? 255 : r, g > 255 ? 255 : g, b > 255 ? 255 : b);
@@ -36,7 +50,7 @@ static void tex_looks(void)
 {
     tex_compact();                                         /* (the pool packed: room for them, about 340 colours) */
     int at = tex_end;
-    for (int row = 0; row < 6; row++) {
+    for (int row = 0; row < 8; row++) {
         int b = 0;
         while (look_row[b] != row + 1) b++;
         int o = tex_off[b - 1], n = tex_n[b - 1];
@@ -44,7 +58,7 @@ static void tex_looks(void)
             look_po[row][v] = (uint16_t)o;
             if (!v || v >= look_nv[row] || at + n > TEX_PAL) continue;   /* (never with TEX_PAL's margin) */
             look_po[row][v] = (uint16_t)at;
-            for (int i = 0; i < n; i++) tex_pal[at + i] = look_colour(row, v, tex_pal[o + i]);
+            for (int i = 0; i < n; i++) tex_pal[at + i] = look_colour(row, v, i, tex_pal[o + i]);
             at += n;
         }
     }
@@ -407,6 +421,7 @@ static int tex_season = SUMMER;
 
 void render_season(int s)
 {
+    look_winter = s == WINTER;
     if (s == tex_season) return;
     tex_season = s;
     static const uint8_t grass[4][3] = {{110, 185, 70}, {105, 183, 67}, {160, 155, 65}, {105, 183, 67}};

@@ -1200,7 +1200,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     s->key = h->b | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12;
     int row = look_row[h->b] - 1;
     if (row < 0) { s->po = tex_off[h->b - 1]; return; }
-    int lk = col_look(h->x, h->z), lv = row < 2 ? lk & 3 : row == 2 ? lk >> 3 & 1 : lk & LOOK_DEAD ? 1 + (lk >> 3 & 1) : 0;
+    int lk = col_look(h->x, h->z), lv = row < 2 || row >= 6 ? lk & 3 : row == 2 ? lk >> 3 & 1 : lk & LOOK_DEAD ? 1 + (lk >> 3 & 1) : 0;
     s->po = look_po[row][lv];
     s->key |= lv << 28;                                     /* (water's flow bits: never a look's block) */
 }
