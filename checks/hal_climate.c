@@ -243,8 +243,10 @@ int main(int argc, char **argv)
     in_world = true;
     long rain[4] = {0}, rn[4] = {0}, spells = 0, spell_h = 0, up = 0, down = 0, bare = 0, cloudy = 0, fair = 0, ahead = 0;
     enum { WG = 64, HOURS = 60 * 24 };
-    static uint8_t was[WG][WG];
-    memset(was, 0, sizeof was);
+    static uint8_t was[WG][WG], wk[WG][WG];
+    static uint16_t seen[WG][WG];                          /* the kinds each place has seen (a bit each) */
+    long kc[NCK] = {0}, pre_k[NCK] = {0}, k_rain = 0, pre1 = 0, pre6 = 0, cu_h[4] = {0}, st_late = 0, cb_cool = 0, turns = 0, tn = 0;
+    memset(was, 0, sizeof was); memset(wk, 0, sizeof wk); memset(seen, 0, sizeof seen);
     for (int hr = 0; hr < HOURS; hr++) {
         M.day = (uint16_t)(1 + hr / 24); M.tod = (uint32_t)((long)LK_DAY_LEN * (hr % 24) / 24);
         for (int i = 0; i < WG; i++)
@@ -254,12 +256,22 @@ int main(int argc, char **argv)
                 int k = climate_zone(x, z), w = climate_weather_at(x, z) > 0;
                 rn[k]++; rain[k] += w;
                 if (w) spell_h++;
-                int cl = cloud_at(x, z);
-                bare += w && cl < CL_RAIN; cloudy += cl > CL_SEEN; fair += !w && cl > CL_SEEN && cl <= CU_MAX;
+                int cl = cloud_at(x, z), ck = cloud_kind(x, z), h = hr % 24;
+                bool vis = cloud_al(ck, cl) >= CL_SHADOW;          /* a cloud that hides the sun */
+                bare += w && cl < CL_RAIN; cloudy += vis; fair += !w && vis && ck >= CK_SC && ck <= CK_CU;
+                kc[ck]++; k_rain += w && ck != CK_NS && ck != CK_CB; seen[i][j] |= (uint16_t)(1 << ck);
+                if (ck == CK_CU) { int q = (int)M.tod * 20 / night_start(); cu_h[q >= 20 ? 2 : q >= 11 && q < 16 ? 0 : q >= 2 && q < 7 ? 1 : 3]++; }   /* (by the day's light: afternoon, morning, night) */
+                st_late += ck == CK_ST && h >= 6;
+                cb_cool += ck == CK_CB && climate_at(x, z).t < 48 + 70 - 20;   /* (climate.c: CB_WARM less its 20 of jitter) */
+                if (hr > 24) { turns += ck != wk[i][j]; tn++; }
+                wk[i][j] = (uint8_t)ck;
                 if (w && !was[i][j]) {                     /* the rain's start: was its cloud over an hour before? */
                     spells++;
                     if (hr > 24) { M.tod = (uint32_t)((long)LK_DAY_LEN * ((hr - 1) % 24) / 24); M.day = (uint16_t)(1 + (hr - 1) / 24);
                                    ahead += cloud_at(x, z) > CL_SEEN;
+                                   int k1 = cloud_kind(x, z); pre1 += k1 == CK_AS || k1 == CK_NS || k1 == CK_CB; pre_k[k1]++;
+                                   M.tod = (uint32_t)((long)LK_DAY_LEN * ((hr - 8) % 24) / 24); M.day = (uint16_t)(1 + (hr - 8) / 24);
+                                   int k6 = cloud_kind(x, z); pre6 += k6 >= CK_CI && k6 <= CK_AS;
                                    M.day = (uint16_t)(1 + hr / 24); M.tod = (uint32_t)((long)LK_DAY_LEN * (hr % 24) / 24); }
                 }
                 was[i][j] = (uint8_t)w;
@@ -570,6 +582,25 @@ int main(int argc, char **argv)
     CHECK(bare == 0, "rain falls only from a front's thick cloud, never from a clear sky");
     CHECK(cloudy * 100 >= all * 25 && cloudy * 100 <= all * 65 && cloudy >= wet_all * 2, "cloud over 25-65%% of the time (real land: about 55-70%%, rain a tenth), twice the rain's or more");
     CHECK(ahead * 10 >= spells * 9, "a front's cloud comes over before its rain (9 in 10 or more, an hour ahead)");
+    {
+        static const char *kn[NCK] = {"clear", "Ci", "Cc", "Cs", "Ac", "As", "Ns", "Sc", "St", "Cu", "Cb"};
+        long kall = 0, rare = 0, wide = 0, places = 0;
+        for (int k = 0; k < NCK; k++) kall += kc[k];
+        printf("cloud kinds:"); for (int k = 0; k < NCK; k++) { printf(" %s %.1f%%", kn[k], 100.0 * kc[k] / kall); rare += kc[k] * 200 < kall; } printf("\n");
+        for (int i = 0; i < WG; i++) for (int j = 0; j < WG; j++) if (seen[i][j]) { places++; wide += __builtin_popcount(seen[i][j]) >= 8; }
+        printf("  rain from other than Ns/Cb %ld; an hour before rain As/Ns/Cb %ld, 8 hours before a high or mid veil %ld of %ld; cumulus afternoon %ld morning %ld night %ld; "
+               "stratus after dawn %ld, Cb in the cold %ld; the kind overhead turns %.1f%% of hours, %ld of %ld places see 8+ kinds\n",
+               k_rain, pre1, pre6, spells, cu_h[0], cu_h[1], cu_h[2], st_late, cb_cool, 100.0 * turns / tn, wide, places);
+        printf("  an hour before rain:"); for (int k = 0; k < NCK; k++) printf(" %s %.0f%%", kn[k], 100.0 * pre_k[k] / spells); printf("\n");
+        CHECK(k_rain == 0, "rain falls only from nimbostratus or a thunderhead (Cb)");
+        CHECK(rare == 0, "every kind of cloud is seen, each 0.5%% of the land's hours or more");
+        CHECK(pre1 * 3 >= spells * 2 && (pre1 + pre_k[CK_CS]) * 10 >= spells * 8,
+              "an hour before rain the sky is altostratus or thicker 2 in 3, a front's veil (Cs) or thicker 8 in 10, as a warm front");
+        CHECK(pre6 * 10 >= spells * 4, "8 hours before rain a high or mid veil (Ci, Cc, Cs, Ac, As) is over 4 in 10 or more: cirrus comes first");
+        CHECK(cu_h[0] * 5 > cu_h[1] * 6 && cu_h[1] > cu_h[2], "cumulus grows with the day's heat: afternoon over morning over night");
+        CHECK(st_late == 0 && cb_cool == 0, "stratus only at dawn, thunderheads only where it is warm");
+        CHECK(turns * 100 >= tn * 3 && wide * 10 >= places * 8, "the sky keeps changing: the kind overhead turns 3%%+ of hours, 8 in 10 places see 8 kinds or more");
+    }
 
     /* ---------- the soil's water: the past days' rain greens the land, a dry spell cures it; the land's usual look kept ---------- */
     {

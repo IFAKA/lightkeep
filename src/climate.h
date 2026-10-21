@@ -43,9 +43,19 @@ int  tree_form(int x, int z);             /* by the place's climate: TF_* */
 #define CL_RAIN 200                         /* a cloud this thick or more: a front's, rain falls from its middle */
 #define CL_SEEN 96                          /* a cloud starts to show at this thickness */
 #define CU_MAX  180                         /* fair weather's cumulus at its thickest: white, under a front's grey */
-typedef struct { int ax0, az0, wind, drift; uint32_t ver; bool any, first; uint8_t m[CLM][CLM]; } clouds_t;   /* [z][x]; air = world - wind * drift in x, + drift / 4 in z */
+/* the kinds of cloud, as the real ones: high (cirrus, cirrocumulus, cirrostratus), middle (altocumulus, altostratus,
+   nimbostratus), low (stratocumulus, stratus, cumulus) and the storm's cumulonimbus */
+enum { CK_CLEAR, CK_CI, CK_CC, CK_CS, CK_AC, CK_AS, CK_NS, CK_SC, CK_ST, CK_CU, CK_CB, NCK };
+typedef struct { int ax0, az0, wind, drift; uint32_t ver; bool any, first; uint8_t m[CLM][CLM], k[CLM][CLM / 2]; } clouds_t;   /* [z][x]; air = world - wind * drift in x, + drift / 4 in z; k: the kinds, two cells a byte (the even one low) */
 extern clouds_t clouds;
 int  cloud_at(int x, int z);              /* the cloud over (x, z) now, exactly: 0 clear .. 255 */
+int  cloud_kind(int x, int z);            /* its kind (CK_*) */
+/* how a kind looks at a thickness d: its cover (0-30 of 32) and its grey (0 white .. 32 a rain cloud's underside) */
+typedef struct { uint8_t d0, ag, amax, e0, mg, mlo, mhi; } ck_look_t;
+extern const ck_look_t ck_look[NCK];
+static inline int cloud_al(int k, int d) { const ck_look_t *l = &ck_look[k]; int a = (d - l->d0) * l->ag >> 6; return a < 0 ? 0 : a > l->amax ? l->amax : a; }
+static inline int cloud_mx(int k, int d) { const ck_look_t *l = &ck_look[k]; int m = (d - l->e0) * l->mg >> 6; return m < l->mlo ? l->mlo : m > l->mhi ? l->mhi : m; }
+#define CL_SHADOW 18                        /* a cloud this covering shades the ground (not a thin high one) */
 uint32_t clouds_sig(void);                /* changes when the clouds seen move */
 int  tree_share(int x, int z);            /* of 96 tree cells, how many hold a tree here (0: none) */
 int  climate_season(void);                /* -256 deep winter .. 256 high summer in the start's hemisphere; 0: no clock */

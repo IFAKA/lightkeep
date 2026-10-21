@@ -33,6 +33,8 @@ uint16_t blend565_(uint16_t c, uint16_t sc, int f);   /* c toward sc by f of 32 
 extern bool     sky_on;
 extern uint8_t  sky_mj0[RW], sky_mj1[RW], sky_mg0[RW], sky_mg1[RW], sky_sj[RW][3], sky_sn[RW], sky_ci[RW];   /* sky_ci: the column holds the moon or a star */
 extern uint16_t sky_moon_c, sky_star_c[2];
+extern bool  sky_halo;                     /* the sun or moon is up: its 22-degree halo's centre and radius on the ray grid */
+extern float sky_hi, sky_hj, sky_hr;
 static inline uint16_t sky_px(int i, int j, uint16_t col)   /* a ray that met the sky at (i, j): compares only, no call in the hot loop */
 {
     if (!sky_ci[i]) return col;                            /* most columns: one byte */

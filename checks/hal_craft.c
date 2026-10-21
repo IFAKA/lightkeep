@@ -192,6 +192,7 @@ int main(int argc, char **argv)
     CHECK(B8(h) > R8(h), "the day's horizon is blue (%d %d %d)", R8(h), G8(h), B8(h));
     /* noon: the sun 56 degrees up toward +z */
     M.tod = (uint32_t)(night_start() / 2);
+    climate_hold(0, 0);                                     /* (a clear sky: the sun's own look, the clouds are build/whole's and build/climate's) */
     P.pitch = 0.95f; P.yaw = PI_F / 2;
     hover(3); toast_clear(); idle(2);
     shot("02-noon-sun");
@@ -204,6 +205,7 @@ int main(int argc, char **argv)
         for (int x = VX + LK_VIEW_W / 2 - 40; x < VX + LK_VIEW_W / 2 + 40; x++)
             if (lcd[y * SCREEN_W + x] != render_sky_at(y)) { sun = lcd[y * SCREEN_W + x]; break; }
     CHECK(lum(sun) > lum(render_sky_at(VY + 40)) + 30, "the sun is bright against the sky (%d vs %d)", lum(sun), lum(render_sky_at(VY + 40)));
+    climate_hold(-1, -1);
     /* dusk: the horizon warm under a cooler sky */
     M.tod = (uint32_t)(night_start() + LK_DAY_LEN / 25 / 2);
     P.pitch = 0;

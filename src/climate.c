@@ -433,14 +433,52 @@ static int16_t hold = -1, hold_snow = -1;         /* a test fixes the weather (-
 #define CL_EDGE 100
 clouds_t clouds = {.ax0 = -(1 << 30)};
 static int16_t cl_hold = -2;                               /* the weather a test held when the map was made */
+static int8_t cl_hour = -1;                                /* and the half hour */
 
-static uint8_t cloud_d(int ax, int az, int dm)
+/* Its kind, as real skies have them, from the same fields, so they change as the weather and the day do:
+ * a front's cloud comes as its rain does (a warm front's sequence): cirrus strands or cirrocumulus grains far ahead (a
+ * day's drift), a cirrostratus veil (a halo round the sun or moon), an altostratus grey sheet, then nimbostratus over
+ * the rain, or a cumulonimbus storm when the rain falls on warm land in the day's heat. Fair weather's cumulus grows
+ * with the day's heat (thin at dawn, most mid-afternoon, few at night), flattens into stratocumulus at evening and in
+ * the cold, and dawn over wet land has low stratus; altocumulus patches come and go on a field of their own. */
+const ck_look_t ck_look[NCK] = {                           /* cover (d - d0) * ag / 64 up to amax; grey (d - e0) * mg / 64 in mlo..mhi */
+    [CK_CLEAR] = {255, 0, 0, 0, 0, 0, 0},
+    [CK_CI] = {0, 10, 12, 0, 0, 0, 0},   [CK_CC] = {0, 10, 14, 0, 0, 0, 0},   [CK_CS] = {0, 10, 12, 0, 0, 2, 2},
+    [CK_AC] = {16, 18, 22, 0, 0, 5, 5},  [CK_AS] = {107, 18, 26, 100, 10, 6, 16}, [CK_NS] = {96, 16, 30, 80, 13, 14, 32},
+    [CK_SC] = {50, 32, 26, 0, 0, 9, 9},  [CK_ST] = {30, 40, 27, 0, 0, 14, 14}, [CK_CU] = {96, 51, 30, 150, 12, 0, 10},
+    [CK_CB] = {96, 16, 30, 60, 16, 18, 32},
+};
+#define CB_WARM (T_COLD + 70)                              /* a storm's rain: land this warm, in the day's heat */
+
+static int day_heat(void)                                  /* the day's heat: 0 at night, rising to 256 mid-afternoon, 0 at dusk */
 {
-    int f = M.day < 2 ? 0 : (front_raw(ax, az, dm) + CL_EDGE) * CL_RAIN / CL_EDGE;
-    int c = (vnoise2(ax, az, 5, 41) - 176 + dm / 2) * 6;
+    int t = (int)M.tod, set0 = night_start();
+    if (t >= set0) return 0;
+    int q = t * 256 / set0;
+    return q < 166 ? q * 256 / 166 : (256 - q) * 256 / 90;
+}
+
+static uint8_t cloud_d(int ax, int az, int dm, int warm, uint8_t *kind)
+{
+    int raw = M.day < 2 ? -4 * CL_EDGE : front_raw(ax, az, dm), heat = day_heat(), t = (int)M.tod, L = LK_DAY_LEN, set0 = night_start();
+    int f = (raw + CL_EDGE) * CL_RAIN / CL_EDGE;
+    int late = (int)(hash4(ax >> 5, 7, az >> 5, 83) % (L / 12));   /* (a patch's own hour: the sky turns over an hour, not at once) */
+    bool dawn = t < L / 25 + L / 12 + late, dusk = t + L / 12 > set0 + late;
+    int c = (vnoise2(ax, az, 5, 41) - 176 + dm / 2) * 6 + (heat - 160) / 2;   /* fair weather's: wet land feeds it, the day's heat lifts it */
+    if (dawn && dm > 0) c += 60;                           /* dawn's low cloud over wet land */
     if (c > CU_MAX) c = CU_MAX;
-    int d = f > c ? f : c;
-    return (uint8_t)(d <= 0 ? 0 : d > 255 ? 255 : d);
+    int a = (vnoise2(ax, az, 6, 53) - 196) * 5;            /* altocumulus: patches on a field of their own */
+    if (a > 150) a = 150;
+    int d, k;
+    if (f > 0 && f >= c && f >= a) {
+        d = f;
+        k = raw > 0 ? (warm + late % 41 - 20 >= CB_WARM && heat >= 128 ? CK_CB : CK_NS) : raw > -CL_EDGE * 2 / 5 ? CK_AS : raw > -CL_EDGE * 7 / 10 ? CK_CS
+          : vnoise2(ax, az, 3, 67) > 150 ? CK_CC : CK_CI;
+    } else if (a > 0 && a > c) { d = a; k = CK_AC; }
+    else if (c > 0) { d = c; k = dawn && dm > 0 ? CK_ST : warm < T_COLD + 30 || dusk || !heat ? CK_SC : CK_CU; }
+    else { d = 0; k = CK_CLEAR; }
+    *kind = (uint8_t)k;
+    return (uint8_t)(d > 255 ? 255 : d);
 }
 
 int cloud_at(int x, int z)                                 /* the cloud over (x, z) now, exactly (0-255) */
@@ -448,7 +486,20 @@ int cloud_at(int x, int z)                                 /* the cloud over (x,
     if (!in_world) return 0;
     if (hold >= 0) return hold ? 230 : 0;                  /* a test's weather: all overcast, or clear */
     int drift = drift_now();
-    return cloud_d(x - climate_wind(z) * drift, z + drift / 4, climate_at(x, z).m - 128);
+    uint8_t k;
+    clim_t c = climate_at(x, z);
+    return cloud_d(x - climate_wind(z) * drift, z + drift / 4, c.m - 128, c.t, &k);
+}
+
+int cloud_kind(int x, int z)
+{
+    if (!in_world) return CK_CLEAR;
+    if (hold >= 0) return hold ? CK_NS : CK_CLEAR;
+    int drift = drift_now();
+    uint8_t k;
+    clim_t c = climate_at(x, z);
+    cloud_d(x - climate_wind(z) * drift, z + drift / 4, c.m - 128, c.t, &k);
+    return k;
 }
 
 static void clouds_step(void)
@@ -457,26 +508,42 @@ static void clouds_step(void)
     int ax = ffloor(P.x) - w * drift, az = ffloor(P.z) + drift / 4;
     int ax0 = (ax >= 0 ? ax / CLC : -((CLC - 1 - ax) / CLC)) * CLC - CLM / 2 * CLC, az0 = (az >= 0 ? az / CLC : -((CLC - 1 - az) / CLC)) * CLC - CLM / 2 * CLC;
     clouds.drift = drift; clouds.wind = w;
-    if (ax0 == clouds.ax0 && az0 == clouds.az0 && hold == cl_hold && (M.day < 2) == clouds.first) return;
-    clouds.ax0 = ax0; clouds.az0 = az0; cl_hold = hold; clouds.first = M.day < 2; clouds.ver++;
-    int8_t dm[CLM / 4][CLM / 4];                           /* the land's wetness under each 4 x 4 cells (it changes over hundreds of blocks) */
+    int hour = (int)(M.tod * 48 / LK_DAY_LEN);             /* (the kinds turn with the day: the map is made again each half hour) */
+    if (ax0 == clouds.ax0 && az0 == clouds.az0 && hold == cl_hold && (M.day < 2) == clouds.first && hour == cl_hour) return;
+    clouds.ax0 = ax0; clouds.az0 = az0; cl_hold = hold; clouds.first = M.day < 2; cl_hour = (int8_t)hour; clouds.ver++;
+    int8_t dm[CLM / 4][CLM / 4];                           /* the land's wetness and warmth under each 4 x 4 cells (they change over hundreds of blocks) */
+    uint8_t tw[CLM / 4][CLM / 4];
     for (int j = 0; j < CLM / 4; j++)
         for (int i = 0; i < CLM / 4; i++) {
-            int m = hold >= 0 ? 0 : climate_at(ax0 + (i * 4 + 2) * CLC + w * drift, az0 + (j * 4 + 2) * CLC - drift / 4).m - 128;
-            dm[j][i] = (int8_t)(m < -127 ? -127 : m > 127 ? 127 : m);
+            clim_t c = climate_at(ax0 + (i * 4 + 2) * CLC + w * drift, az0 + (j * 4 + 2) * CLC - drift / 4);
+            int m = hold >= 0 ? 0 : c.m - 128;
+            dm[j][i] = (int8_t)(m < -127 ? -127 : m > 127 ? 127 : m); tw[j][i] = (uint8_t)c.t;
         }
     clouds.any = 0;
     for (int j = 0; j < CLM; j++)
-        for (int i = 0; i < CLM; i++) {
-            uint8_t d = hold >= 0 ? (hold ? 230 : 0) : cloud_d(ax0 + i * CLC + CLC / 2, az0 + j * CLC + CLC / 2, dm[j / 4][i / 4]);
-            clouds.m[j][i] = d; clouds.any |= d > CL_SEEN;
+        for (int i = 0; i < CLM; i += 2) {
+            uint8_t d[2], k[2];
+            for (int e = 0; e < 2; e++) {
+                if (hold >= 0) { d[e] = hold ? 230 : 0; k[e] = hold ? CK_NS : CK_CLEAR; continue; }
+                int gu = ((i + e) * 2 - 3) * 32, gv = (j * 2 - 3) * 32;   /* (the groups' values eased across the cell, as the exact field: no 4-cell steps) */
+                int g0 = gu < 0 ? 0 : gu >> 8, h0 = gv < 0 ? 0 : gv >> 8;
+                if (g0 > CLM / 4 - 2) g0 = CLM / 4 - 2;
+                if (h0 > CLM / 4 - 2) h0 = CLM / 4 - 2;
+                int fu = gu - g0 * 256, fv = gv - h0 * 256;
+                fu = fu < 0 ? 0 : fu > 256 ? 256 : fu; fv = fv < 0 ? 0 : fv > 256 ? 256 : fv;
+                int m = ((dm[h0][g0] * (256 - fu) + dm[h0][g0 + 1] * fu) * (256 - fv) + (dm[h0 + 1][g0] * (256 - fu) + dm[h0 + 1][g0 + 1] * fu) * fv) >> 16;
+                int t = ((tw[h0][g0] * (256 - fu) + tw[h0][g0 + 1] * fu) * (256 - fv) + (tw[h0 + 1][g0] * (256 - fu) + tw[h0 + 1][g0 + 1] * fu) * fv) >> 16;
+                d[e] = cloud_d(ax0 + (i + e) * CLC + CLC / 2, az0 + j * CLC + CLC / 2, m, t, &k[e]);
+            }
+            for (int e = 0; e < 2; e++) { clouds.m[j][i + e] = d[e]; clouds.any |= cloud_al(k[e], d[e]) > 0; }
+            clouds.k[j][i / 2] = (uint8_t)(k[0] | k[1] << 4);
         }
 }
 
 uint32_t clouds_sig(void) { return clouds.any ? clouds.ver * 2654435761u ^ (uint32_t)clouds.drift * 40503u ^ (uint32_t)clouds.wind * 977u : 0; }   /* they move a block at a time */
 
 static uint8_t wet_now, snow_now, ground_wet;
-static int8_t rained, in_burn, on_edge;                        /* the trail's last weather: 0 clear, 1 rain, 2 snow */           /* the weather where the player is, eased */
+static int8_t rained, in_burn, on_edge, sky_kind;                        /* the trail's last weather: 0 clear, 1 rain, 2 snow */           /* the weather where the player is, eased */
 
 void climate_hold(int wet, int snow) { hold = (int16_t)wet; hold_snow = (int16_t)snow; if (wet >= 0) wet_now = (uint8_t)wet; if (snow >= 0) snow_now = (uint8_t)snow; }
 int  climate_wet(void) { return wet_now; }
@@ -566,6 +633,8 @@ void climate_tick(uint32_t frame)
     if (f != felt) { if (felt >= 0) trail(TK_ZONE, f); felt = f; }   /* measured: which lands, and seasons, are walked in */
     int w = wet_now > 96 ? 1 + snow_now : cloud_at(px, pz) >= CL_RAIN ? 3 : 0;   /* (3: under a front's cloud, the rain not yet come) */
     if (w != rained) { trail(TK_WEATHER, w | (mood.space != 0) << 2); rained = (int8_t)w; }   /* and the weather met, and where */
+    int ck = cloud_kind(px, pz);
+    if (ck != sky_kind) { trail(TK_SKY, ck); sky_kind = (int8_t)ck; }   /* and the kind of cloud overhead */
     int fs = fire_since(px, pz), burn = fs >= 0 && fs < BURN_BLOOM ? 1 + (fs >= BURN_BARE) : 0;
     if (burn != in_burn) { if (burn) trail(TK_LIFE, LF_BURN | (burn - 1) << 3); in_burn = (int8_t)burn; }   /* and a fire's land met */
     int h = coast_at(px, pz), sh = climate_shore();
@@ -582,4 +651,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cl_hold + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + 1; }
+size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cl_hold + sizeof cl_hour + sizeof sky_kind + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + 1; }

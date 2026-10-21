@@ -380,9 +380,19 @@ static void lantern(const float f[3], const float r[3], const float u[3], float 
     sky_star_c[0] = RGB565(200, 60, 50); sky_star_c[1] = RGB565(255, 196, 96);   /* the present red, the lantern warm */
 }
 
+/* The 22-degree halo round the sun or moon a cirrostratus veil makes (its ice prisms bend the light by 22 degrees): its
+   centre and radius on the ray grid (render.c brightens the veil along it). */
+bool  sky_halo;
+float sky_hi, sky_hj, sky_hr;
+static void halo(float ic, float jc, float zc, float th)
+{
+    if (zc < 0.3f) return;
+    sky_halo = true; sky_hi = ic; sky_hj = jc; sky_hr = 0.404f / zc * (RW * 0.5f) / th;
+}
+
 void sky_setup(const float f[3], const float r[3], const float u[3], float th, float tv, uint16_t skyc, bool map, bool under)
 {
-    sky_on = false;
+    sky_on = false; sky_halo = false;
     if (map || under || !in_world) return;
     float d[3], ic, jc, zc;
     int dl = sky_S;                                            /* 1 dark .. 3 dusk; 4.. day: the sun */
@@ -397,6 +407,7 @@ void sky_setup(const float f[3], const float r[3], const float u[3], float th, f
             float rr = MOON_R / zc * (RW * 0.5f) / th;
             if (rr < 1.5f) rr = 1.5f;
             disc(ic, jc, rr, -1.0f);
+            halo(ic, jc, zc, th);
             sky_moon_c = blend565_(skyc, blend565_(RGB565(255, 250, 225), RGB565(255, 165, 60), dl >= 7 ? 0 : (7 - dl) * 10), 28);
         }
         if (fall_t && fall_gift) lantern(f, r, u, th, tv);
@@ -409,6 +420,7 @@ void sky_setup(const float f[3], const float r[3], const float u[3], float th, f
             float rr = MOON_R / zc * (RW * 0.5f) / th;
             if (rr < 1.5f) rr = 1.5f;
             moon_ic = ic; moon_jc = jc; moon_rr = rr;
+            if (moon_phase() > 256 && moon_phase() < 768) halo(ic, jc, zc, th);   /* (a moon past its quarters is bright enough) */
             disc(ic, jc, rr, fcos((float)moon_phase() * (2 * PI_F / 1024)));   /* the terminator */
             int a = dl == 1 ? 32 : dl == 2 ? 22 : 10;         /* paler against a brighter sky */
             sky_moon_c = blend565_(skyc, RGB565(236, 236, 214), a);
@@ -453,7 +465,7 @@ void sky_setup(const float f[3], const float r[3], const float u[3], float th, f
 
 size_t sky_ram(void)
 {
-    return sizeof star_q + sizeof sky_on + sizeof sky_mj0 + sizeof sky_mj1 + sizeof sky_mg0 + sizeof sky_mg1 + sizeof sky_sj + sizeof sky_sn + sizeof sky_ci +
+    return sizeof star_q + sizeof sky_on + sizeof sky_halo + sizeof sky_hi + sizeof sky_hj + sizeof sky_hr + sizeof sky_mj0 + sizeof sky_mj1 + sizeof sky_mg0 + sizeof sky_mg1 + sizeof sky_sj + sizeof sky_sn + sizeof sky_ci +
            sizeof sky_moon_c + sizeof sky_star_c + 3 * sizeof moon_ic + sizeof fall_t + sizeof fall_d0 + sizeof fall_d1 +
            sizeof fall_x + sizeof fall_z + sizeof fall_seed + sizeof fall_gift + sizeof PR;
 }
