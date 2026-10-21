@@ -1468,6 +1468,22 @@ static inline __attribute__((always_inline)) void sample(float ox, float oy, flo
     if (wa >= 32) return;
     samp_t b;
     g.wh = 16; g.flow = 0;
+/* Grass and leaves blend like the water: the looks in the 5x5 columns around, as weights of 32, the as-made look the rest, so
+   a land's edge fades over about 5 blocks (Minecraft's biome colour map is blended over a radius too). Where all five
+   probe columns agree the sample is one plain palette and costs nothing more. */
+static __attribute__((noinline)) void look_mix(int x, int z, int row, int lv, samp_t *s)
+{
+    if (!in_window(x - 2, z - 2) || !in_window(x + 2, z + 2)) return;
+    if ((col_look(x - 2, z - 2) & 3) == lv && (col_look(x + 2, z - 2) & 3) == lv && (col_look(x - 2, z + 2) & 3) == lv &&
+        (col_look(x + 2, z + 2) & 3) == lv) return;
+    int n[4] = {0};
+    for (int dz = -2; dz <= 2; dz++)
+        for (int dx = -2; dx <= 2; dx++) n[col_look(x + dx, z + dz) & 3]++;
+    s->po = look_po[row][0];
+    s->wd = (uint8_t)(n[LOOK_DRY] * 32 / 25); s->wk = (uint8_t)(n[LOOK_COLD] * 32 / 25); s->wu = (uint8_t)(n[LOOK_LUSH] * 32 / 25);
+    s->key ^= (int)((((unsigned)s->wd | (unsigned)s->wk << 6 | (unsigned)s->wu << 12) * 2654435761u >> 16) << 12 & 0xFFFF000u);   /* (the weights in the key: two samples differ where they differ) */
+}
+
     shade(&g, ox + dx * r, oy + dy * r, oz + dz * r, dx, dy, dz, map, &b);
     b.t += (int)(r * ONE);
     s->under = color(b.b, b.po, b.face, b.k, b.tg, b.u, b.v, b.t);
@@ -1504,12 +1520,14 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
 static inline uint16_t tinted(const samp_t *c, int u, int v, int t)
 {
     uint16_t col = color(c->b, c->po, c->face, c->k, c->tg, u, v, t);
-    if (c->b != WATER || !(c->wd | c->wk | c->wu)) return col;
+    if (!(c->wd | c->wk | c->wu)) return col;
+    int lr = c->b == WATER ? 8 : look_row[c->b] - 1;
     int a = c->wd, b = c->wk, w = c->wu, left = 32;      /* a mixture: each step takes its share of what is left */
-    if (a) { col = blend565(col, color(c->b, look_po[8][LOOK_DRY], c->face, c->k, c->tg, u, v, t), a); left -= a; }
-    if (b && left > 0) { col = blend565(col, color(c->b, look_po[8][LOOK_COLD], c->face, c->k, c->tg, u, v, t), b * 32 / left); left -= b; }
-    if (w && left > 0) col = blend565(col, color(c->b, look_po[8][LOOK_LUSH], c->face, c->k, c->tg, u, v, t), w * 32 / left);
+    if (a) { col = blend565(col, color(c->b, look_po[lr][LOOK_DRY], c->face, c->k, c->tg, u, v, t), a); left -= a; }
+    if (b && left > 0) { col = blend565(col, color(c->b, look_po[lr][LOOK_COLD], c->face, c->k, c->tg, u, v, t), b * 32 / left); left -= b; }
+    if (w && left > 0) col = blend565(col, color(c->b, look_po[lr][LOOK_LUSH], c->face, c->k, c->tg, u, v, t), w * 32 / left);
     return col;
+    if (row < 2) look_mix(h->x, h->z, row, lv, s);
 }
 
 static inline __attribute__((always_inline)) uint16_t color_of(const samp_t *s)   /* (a sky sample: sky_row[j], the caller's) */

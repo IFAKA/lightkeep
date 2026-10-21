@@ -858,7 +858,12 @@ static void update_near(int x0, int z0, int x1, int z1)
     }
 }
 
-static void set_look(int col) { int s = (col & 1) << 2; clook[col >> 1] = (uint8_t)((clook[col >> 1] & ~(15 << s)) | gen_look << s); }
+static void set_look(int col)
+{
+    int s = (col & 1) << 2, old = clook[col >> 1] >> s & 15;
+    if (old != gen_look) world_ver++;                      /* (grass and leaves blend the looks round them: the view redraws) */
+    clook[col >> 1] = (uint8_t)((clook[col >> 1] & ~(15 << s)) | gen_look << s);
+}
 
 static void load_column(int x, int z, int sx, int sz)
 {
