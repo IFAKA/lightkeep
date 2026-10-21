@@ -239,6 +239,25 @@ int main(int argc, char **argv)
         M.day = 0; M.aged = 0; in_world = false;
     }
 
+    /* ---------- materials (WORLD.md section 3): every block made of something, the rules consistent ---------- */
+    {
+        int none = 0, flip = 0;
+        for (int b = 1; b < NBLOCK; b++) {
+            none += bmat[b] == MAT_AIR;
+            const mat_t *m = mat_of(b);                     /* a change of state leads to a block that does not change straight back */
+            if (m->hot && mat_of(m->hot)->freeze && mat_of(m->hot)->freeze >= m->melt) flip++;
+            if (m->cold && mat_of(m->cold)->melt && mat_of(m->cold)->melt <= m->freeze) flip++;
+        }
+        printf("materials: %d blocks without one, %d that would flip; burn: grass and crops %d, leaves %d, cloth %d, wood %d\n",
+               none, flip, mat[MAT_PLANT].burn, mat[MAT_LEAF].burn, mat[MAT_CLOTH].burn, mat[MAT_WOOD].burn);
+        CHECK(none == 0, "every block is made of a material");
+        CHECK(flip == 0, "ice melts warmer than water freezes (no flipping at the line)");
+        CHECK(mat[MAT_PLANT].burn < mat[MAT_LEAF].burn && mat[MAT_LEAF].burn < mat[MAT_CLOTH].burn && mat[MAT_CLOTH].burn < mat[MAT_WOOD].burn
+              && !mat[MAT_STONE].burn && !mat[MAT_WATER].burn, "dry plants catch first, then leaves, cloth, wood; stone and water never");
+        CHECK(mat[MAT_SOIL].soak > mat[MAT_SAND].soak && mat[MAT_SAND].soak > mat[MAT_STONE].soak && mat[MAT_LEAF].shelter < 255 && !mat[MAT_PLANT].shelter,
+              "soil holds more water than sand, sand than stone; leaves keep off some rain, a plant none");
+    }
+
     /* ---------- the weather: seed 1, sixty days, every game hour, on a land grid ---------- */
     in_world = true;
     long rain[4] = {0}, rn[4] = {0}, spells = 0, spell_h = 0, up = 0, down = 0, bare = 0, cloudy = 0, fair = 0, ahead = 0;

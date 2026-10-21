@@ -21,7 +21,7 @@
 #define LAPSE     6                         /* temperature lost per block above the sea */
 #define T_DESERT  145                       /* a desert: hotter than this, and drier than M_DESERT */
 #define M_DESERT  110
-#define T_COLD    48                        /* the cold: colder than this */
+#define T_COLD    T_FREEZE                  /* the cold: colder than this (lightkeep.h: water freezes) */
 #define M_WET     160                       /* a forest: wetter than this */
 #define T_GROW    100                       /* the growing season: warmer than this, flowers (about 5 C) */
 #define T_TREES   40                        /* the tree line: colder than this, no tree grows */

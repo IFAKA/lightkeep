@@ -57,6 +57,43 @@ const uint8_t bflag[NBLOCK] = {
     [SANDSTONE] = SO, [ICE] = SO, [SUNSTONE] = SO | F_LIGHT,   /* paged: lights are opaque, a face takes the light in front */
 };
 
+const uint8_t bmat[NBLOCK] = {
+    [AIR] = MAT_AIR, [GRASS] = MAT_SOIL, [DIRT] = MAT_SOIL, [FARMLAND] = MAT_SOIL, [STONE] = MAT_STONE, [COBBLE] = MAT_STONE,
+    [MOSSY] = MAT_STONE, [STONEBRICK] = MAT_STONE, [BRICKS] = MAT_STONE, [BEDROCK] = MAT_STONE, [COAL_ORE] = MAT_STONE,
+    [IRON_ORE] = MAT_STONE, [GEM_ORE] = MAT_STONE, [FURNACE] = MAT_STONE, [GRAVE] = MAT_STONE, [SANDSTONE] = MAT_STONE,
+    [PLANKS] = MAT_WOOD, [LOG] = MAT_WOOD, [LOG_X] = MAT_WOOD, [LOG_Z] = MAT_WOOD, [TABLE] = MAT_WOOD, [CHEST] = MAT_WOOD,
+    [CHEST_OPEN] = MAT_WOOD, [DOOR] = MAT_WOOD, [LEAVES] = MAT_LEAF, [SAND] = MAT_SAND, [GRAVEL] = MAT_GRAVEL,
+    [WATER] = MAT_WATER, [SNOW] = MAT_SNOW, [ICE] = MAT_ICE, [GLASS] = MAT_GLASS, [CRYSTAL] = MAT_GLASS,
+    [CROP0] = MAT_PLANT, [CROP1] = MAT_PLANT, [CROP2] = MAT_PLANT, [SAPLING] = MAT_PLANT, [BLOOM] = MAT_PLANT,
+    [FLOWER_R] = MAT_PLANT, [FLOWER_Y] = MAT_PLANT, [FLOWER_B] = MAT_PLANT, [FLOWER_W] = MAT_PLANT,
+    [TORCH] = MAT_LIGHT, [LAMP] = MAT_LIGHT, [BEACON] = MAT_LIGHT, [LIGHT] = MAT_LIGHT, [GOLDLIGHT] = MAT_LIGHT,
+    [LIT] = MAT_LIGHT, [SUNSTONE] = MAT_LIGHT, [GATE] = MAT_METAL,
+    [BED] = MAT_CLOTH, [BED_NX] = MAT_CLOTH, [BED_Z] = MAT_CLOTH, [BED_NZ] = MAT_CLOTH,
+#define PM(i) [PAINT0 + i] = MAT_WOOD
+    PM(0), PM(1), PM(2), PM(3), PM(4), PM(5), PM(6), PM(7), PM(8), PM(9), PM(10),
+#undef PM
+};
+
+/* burn, fuel, ash, melt/hot, freeze/cold, soak, shelter, conduct (real ignition: dry grass and leaves catch first, wood
+   later, cloth between; wet soil holds the most water, sand little; leaves keep off some rain, a roof all) */
+const mat_t mat[NMAT] = {
+    [MAT_WATER]  = {0,   0,  0,     0, 0,             T_FREEZE - 16, ICE, 255, 0,   160},
+    [MAT_ICE]    = {0,   0,  0,     T_FREEZE + 8, WATER, 0, 0,       0,   255, 40},
+    [MAT_SNOW]   = {0,   0,  0,     T_FREEZE + 8, AIR,   0, 0,       120, 255, 0},
+    [MAT_SOIL]   = {0,   0,  0,     0, 0,             0, 0,          200, 255, 0},
+    [MAT_SAND]   = {0,   0,  0,     0, 0,             0, 0,          60,  255, 0},
+    [MAT_GRAVEL] = {0,   0,  0,     0, 0,             0, 0,          40,  255, 0},
+    [MAT_STONE]  = {0,   0,  0,     0, 0,             0, 0,          10,  255, 0},
+    [MAT_WOOD]   = {150, 30, AIR,   0, 0,             0, 0,          60,  255, 0},
+    [MAT_LEAF]   = {70,  2,  AIR,   0, 0,             0, 0,          40,  150, 0},
+    [MAT_PLANT]  = {60,  1,  AIR,   0, 0,             0, 0,          30,  0,   0},
+    [MAT_GLASS]  = {0,   0,  0,     0, 0,             0, 0,          0,   255, 0},
+    [MAT_METAL]  = {0,   0,  0,     0, 0,             0, 0,          0,   255, 255},
+    [MAT_LIGHT]  = {0,   0,  0,     0, 0,             0, 0,          0,   255, 0},
+    [MAT_CLOTH]  = {110, 10, AIR,   0, 0,             0, 0,          180, 255, 0},
+    [MAT_FLESH]  = {0,   0,  0,     0, 0,             0, 0,          120, 0,   120},
+};
+
 /* ---------- small math (no libm: the same file builds freestanding) ---------- */
 
 float fsin(float x)

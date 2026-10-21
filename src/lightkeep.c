@@ -1133,7 +1133,7 @@ static void play_update(const input_t *in)
         tx += cx * 0.047f; tz += cz * 0.047f;
     }
     /* momentum: ease the velocity toward the stick; less grip in the air, a little less in water */
-    bool ice = P.on_ground && !water && get(ffloor(P.x), ffloor(P.y - 0.05f), ffloor(P.z)) == ICE;
+    bool ice = P.on_ground && !water && bmat[get(ffloor(P.x), ffloor(P.y - 0.05f), ffloor(P.z))] == MAT_ICE;
     float k = P.flying ? 0.3f : water ? 0.138f :        /* water: Minecraft keeps 80% per tick */
               ice ? 0.074f :                            /* ice: Minecraft keeps 0.98 x 0.91 = 89% a tick (93% a frame), pushes as much less: the same pace, slow to start and stop */
               P.on_ground || P.hop ? 0.7f : gliding ? 0.09f : 0.061f;   /* air: Minecraft keeps 91% of its speed per 50 ms tick */

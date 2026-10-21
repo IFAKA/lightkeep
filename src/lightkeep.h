@@ -150,6 +150,25 @@ static inline int cell_light(int c) { return (c & BM) <= DCODE ? c >> LSH : 0; }
 #define F_CROSS  32                        /* plants: two see-through pictures crossed in an X */
 #define F_GLOW   64                        /* always drawn fully lit, but lights nothing (crystals, a sleeping light) */
 extern const uint8_t bflag[NBLOCK];
+/* What a block is made of (WORLD.md section 3): every rule of heat, water, wind, cold and lightning reads the
+   material, not the block, so a new block gets them all by naming its material. Heats are on the climate's scale
+   (climate_temp_now: T_FREEZE about 0 C); a flame's heat is 255. */
+enum { MAT_AIR, MAT_WATER, MAT_ICE, MAT_SNOW, MAT_SOIL, MAT_SAND, MAT_GRAVEL, MAT_STONE, MAT_WOOD, MAT_LEAF,
+       MAT_PLANT, MAT_GLASS, MAT_METAL, MAT_LIGHT, MAT_CLOTH, MAT_FLESH, NMAT };
+typedef struct {
+    uint8_t burn;                          /* the heat that sets it alight (0: never burns); a drought lowers it */
+    uint8_t fuel;                          /* how long it burns, in game minutes */
+    uint8_t ash;                           /* the block it leaves when burnt (AIR: gone) */
+    uint8_t melt, hot;                     /* warmer than melt it turns into hot (0: never) */
+    uint8_t freeze, cold;                  /* colder than freeze it turns into cold (0: never) */
+    uint8_t soak;                          /* how much water it holds (0 none .. 255 a sponge) */
+    uint8_t shelter;                       /* over you, how much rain, wind and sky it keeps off (255: all) */
+    uint8_t conduct;                       /* lightning goes to it and along it (0 .. 255) */
+} mat_t;
+#define T_FREEZE 48                        /* water freezes, snow lies: the climate's cold line (climate.c T_COLD) */
+extern const uint8_t bmat[NBLOCK];
+extern const mat_t mat[NMAT];
+static inline const mat_t *mat_of(int b) { return &mat[bmat[b]]; }
 extern uint8_t cflag[BM + 1];              /* a raw code's flags (world_reset fills it): paged codes plain solid blocks */
 static const uint8_t cmap[BM + 1] = {      /* a raw code's id where the code alone says it (paged codes: themselves), for cflag */
     0, 1, 2, 3, BLOOM, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, DOOR, 25, 26, 27, 28, 29, 30, 31};
