@@ -667,6 +667,29 @@ int main(int argc, char **argv)
         CHECK(dry0 == 0 && snowy == 0 && soaked > 224 && dried == 0, "rain soaks the ground in 10 s and it dries in a minute; snow does not");
         CHECK(lum[1] * 100 <= lum[0] * 85 && lum[1] * 100 >= lum[0] * 65, "soaked ground is darker, as wet soil (65-85%% as bright)");
         idle(2);
+        /* a row that came is made over frames: while it is, nothing within reach of the view (LK_MAX_DIST + 1) differs
+           from the made land; walking, every frame */
+        int diff = 0, walked = 0;
+        P.yaw = 0.0f; P.pitch = 0.0f;
+        for (int f = 0; f < 90; f++) {
+            int ox0 = ox, oz0 = oz;
+            P.x += 0.35f; P.z += 0.2f; P.y = (float)height_at(ffloor(P.x), ffloor(P.z)) + 1;   /* (a brisk diagonal walk) */
+            step(0);
+            walked += ox != ox0 || oz != oz0;
+            uint32_t hsh[2];
+            for (int pass = 0; pass < 2; pass++) {
+                if (pass) world_stream_flush();
+                uint32_t hh = 2166136261u;
+                int px = ffloor(P.x), pz = ffloor(P.z);
+                for (int z = pz - LK_MAX_DIST - 1; z <= pz + LK_MAX_DIST + 1; z++)
+                    for (int x = px - LK_MAX_DIST - 1; x <= px + LK_MAX_DIST + 1; x++)
+                        for (int y = 0; y < WH; y++) hh = (hh ^ get(x, y, z)) * 16777619u;
+                hsh[pass] = hh;
+            }
+            diff += hsh[0] != hsh[1];
+        }
+        printf("streaming: %d rows came walking, %d frames with a column in reach not yet made\n", walked, diff);
+        CHECK(walked >= 3 && diff == 0, "a row made over frames is never within the view's reach");
     }
 
     /* ================= motion ================= */

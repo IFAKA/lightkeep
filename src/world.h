@@ -195,6 +195,7 @@ void world_spawn(float *x, float *y, float *z);
 void world_load(float px, float pz);       /* fill the RAM window around a point */
 void world_regen(int x0, int z0, int x1, int z1);   /* the window's columns in a box made again (plants only change) */
 void world_stream(float px, float pz);     /* keep it centred, one row per block walked */
+void world_stream_flush(void);              /* the rows still being made, made now (a test, a save, a teleport) */
 bool set_block(int x, int y, int z, int b);
 bool set_wall_torch(int x, int y, int z, int wall);   /* a torch on the wall 1..4 (torch_wall) */
 bool set_door(int x, int y, int z, int s);         /* both halves, lower at y; false: nothing changed */

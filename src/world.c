@@ -769,43 +769,82 @@ static void near_later(int x0, int z0, int x1, int z1)
     near_n++;
 }
 
+/* A row that came is made over the next frames, ROW_SLICE columns a frame (time-slicing, as games spread chunk
+ * making over ticks): it is at the window's edge, past LK_MAX_DIST, where nothing is drawn and wild creatures are
+ * gone, and till its columns are made each holds a copy of its inward neighbour (a plausible land for an edge
+ * raider's feet). Its light and sky distances follow when it is done. A jump of more than two rows (a teleport)
+ * makes them all at once. */
+#define ROW_SLICE 12
+#define PEND_Q    4
+static struct { int8_t z, d; int16_t k; int c, lo; } pend[PEND_Q];   /* z: a row of z; d: the inward step; k: columns made */
+static int pend_n;
+
+static void row_done(int i)
+{
+    if (pend[i].z) relight_z(pend[i].c); else relight_x(pend[i].c);
+    if (pend[i].z) near_later(ox, pend[i].c, ox + WIN - 1, pend[i].c); else near_later(pend[i].c, oz, pend[i].c, oz + WIN - 1);
+    memmove(&pend[i], &pend[i + 1], (size_t)(--pend_n - i) * sizeof pend[0]);
+    world_ver++;
+}
+
+static int row_run(int i, int n)                           /* up to n of row i's columns made; the columns left */
+{
+    while (n > 0 && pend[i].k < WIN) {
+        int k = pend[i].k++, x = pend[i].z ? pend[i].lo + k : pend[i].c, z = pend[i].z ? pend[i].c : pend[i].lo + k;
+        if (!in_window(x, z)) continue;                    /* (gone again, or made by a later row) */
+        load_column(x, z, slot_x(x), slot_z(z));
+        n--;
+        world_ver++;                                       /* (the map shows the window's edge) */
+    }
+    if (pend[i].k == WIN) { row_done(i); recompute_top(); }
+    return n;
+}
+
+static void row_came(int zrow, int c, int d)               /* the row at c came (d: towards the window's inside) */
+{
+    if (pend_n == PEND_Q) row_run(0, WIN);
+    int lo = zrow ? ox : oz;
+    for (int k = 0; k < WIN; k++) {
+        int x = zrow ? lo + k : c, z = zrow ? c : lo + k, col = col_of(x, z), from = zrow ? col_of(x, c + d) : col_of(c + d, z);
+        memcpy(&vox[col * WH], &vox[from * WH], WH);
+        gen_look = (uint8_t)col_look(zrow ? x : c + d, zrow ? c + d : z); set_look(col);
+        update_colh(col);
+    }
+    pend[pend_n].z = (int8_t)zrow; pend[pend_n].d = (int8_t)d; pend[pend_n].k = 0; pend[pend_n].c = c; pend[pend_n].lo = lo;
+    pend_n++;
+}
+
 /* Keep the window centred on the player: one row of WIN columns per block walked. */
 void world_stream(float px, float pz)
 {
-    int wx = ffloor(px) - WIN / 2, wz = ffloor(pz) - WIN / 2, changed = 0;
+    int wx = ffloor(px) - WIN / 2, wz = ffloor(pz) - WIN / 2, rows = 0;
     while (ox < wx) {                          /* drop column x = ox, load x = ox + WIN */
-        for (int k = 0; k < WIN; k++) load_column(ox + WIN, oz + k, rox, (roz + k) % WIN);
-        ox++; rox = (rox + 1) % WIN; changed = 1;
-        relight_x(ox + WIN - 1);
-        near_later(ox + WIN - 1, oz, ox + WIN - 1, oz + WIN - 1);   /* the new row */
+        ox++; rox = (rox + 1) % WIN; rows++;
+        row_came(0, ox + WIN - 1, -1);
         near_later(ox - 1, oz, ox - 1, oz + WIN - 1);               /* the row that left */
     }
     while (ox > wx) {
-        ox--; rox = (rox + WIN - 1) % WIN;
-        for (int k = 0; k < WIN; k++) load_column(ox, oz + k, rox, (roz + k) % WIN);
-        changed = 1;
-        relight_x(ox);
-        near_later(ox, oz, ox, oz + WIN - 1);
+        ox--; rox = (rox + WIN - 1) % WIN; rows++;
+        row_came(0, ox, 1);
         near_later(ox + WIN, oz, ox + WIN, oz + WIN - 1);
     }
     while (oz < wz) {
-        for (int k = 0; k < WIN; k++) load_column(ox + k, oz + WIN, (rox + k) % WIN, roz);
-        oz++; roz = (roz + 1) % WIN; changed = 1;
-        relight_z(oz + WIN - 1);
-        near_later(ox, oz + WIN - 1, ox + WIN - 1, oz + WIN - 1);
+        oz++; roz = (roz + 1) % WIN; rows++;
+        row_came(1, oz + WIN - 1, -1);
         near_later(ox, oz - 1, ox + WIN - 1, oz - 1);
     }
     while (oz > wz) {
-        oz--; roz = (roz + WIN - 1) % WIN;
-        for (int k = 0; k < WIN; k++) load_column(ox + k, oz, (rox + k) % WIN, roz);
-        changed = 1;
-        relight_z(oz);
-        near_later(ox, oz, ox + WIN - 1, oz);
+        oz--; roz = (roz + WIN - 1) % WIN; rows++;
+        row_came(1, oz, 1);
         near_later(ox, oz + WIN, ox + WIN - 1, oz + WIN);
     }
-    if (changed) { recompute_top(); world_ver++; }
-    else near_run(1);                          /* not on the frame that loaded a row: that one is heavy enough */
+    if (rows > 2) world_stream_flush();        /* a teleport: all at once */
+    else if (pend_n) { int n = ROW_SLICE; while (pend_n && n > 0) n = row_run(0, n); }
+    else near_run(1);                          /* not on a frame that makes columns: that one is heavy enough */
+    if (rows) { recompute_top(); world_ver++; }
 }
+
+void world_stream_flush(void) { while (pend_n) row_run(0, WIN); }
 
 /* The window's columns in a box (world coords, inclusive) made again (a land's new day). Plants only:
  * no column's opaque top changes, so the sky distances stand. */
@@ -831,7 +870,7 @@ void world_regen(int x0, int z0, int x1, int z1)
 
 void world_load(float px, float pz)
 {
-    ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0;
+    ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; pend_n = 0;
     for (int k = 0; k < WIN; k++)
         for (int i = 0; i < WIN; i++) load_column(ox + i, oz + k, i, k);
     update_near(ox, oz, ox + WIN - 1, oz + WIN - 1);
@@ -1321,5 +1360,5 @@ void world_waiting(int *crops, int *saplings)
     }
 }
 
-size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof ctop + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof hl + sizeof wq + sizeof wcol +
+size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof pend + sizeof pend_n + sizeof ctop + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof hl + sizeof wq + sizeof wcol +
                               sizeof wmemo + sizeof wseen + sizeof wwhen; }
