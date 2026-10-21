@@ -144,6 +144,9 @@ the bottleneck line, a region's HELD n OF 3 NIGHTS), LIGHTS, NIGHTS (the edge, t
 - **Open in the land**: ruins have fallen-roof holes, a mirrored hall in half of them and, in three ruins of ten, one way fallen in (never two): the fork is two ways or three; gems have one sink (the beacon); food, HOE, DOOR, bricks and paints feed no goal; moon phase and pets do not touch the night. PLAN.md 16.2 lists them with fills; none is built.
 - **Never run on a board**: the Pico host compiles (pico/, PICO.md) but no real numbers yet.
 - **The skill band**: gut 50.9 against planner 216 in the marches model, a skill share of 0.24.
+## Blocks follow their place
+A block is its material plus the state of its spot, not one fixed picture. A column's look (grass and leaves: dry, cold, lush) comes from its climate and, in a neutral land, from the spot: lush within 4 blocks of water, cold more than 22 blocks above the sea. Living wood is dark and mossy in wet or cold land; soil is pale dry or dark damp; sand is bright dry, grey cold, dark wet; autumn leaves blaze in a wet land, dull in a dry one, and a cold land's conifers stay green. The sound follows the same state: a block that holds water sounds 2 semitones duller when wet or cold or in rain, 2 sharper when dry, 3 sharper for dead wood. Water's tint counts water columns only. Checks: build/whole (look and autumn bands).
+
 - **Real play only, learned by playing**: whether a new player finds the use mark, recipes, trails, eggs and the
   old pit without the cut text; the time to each first (the trail has it); whether 10 minutes (goals) and 3 minutes
   (a wonder's arrow) are the right stuck timers.
