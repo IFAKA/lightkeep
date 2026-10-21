@@ -213,9 +213,25 @@ int main(void)
     int mk = keep_at(bx, by, bz);
     CHECK(mk >= MAX_KEEPS && keep_get(mk)->kind == KD_ROAD, "its first keep: a ROAD (slot %d)", mk);
     CHECK(keeps_n() == 2, "the home keeps: still 2");
+    {   /* milestone 13: the region's night is its land's (siege.c dark_land, build/dark --lands) */
+        dark_land_t l; int n = 0;
+        CHECK(dark_land_at(bx, bz, &l) == 1 && l.base4 > 0, "a region town's land: ring 1, raiders from its table (%d)", l.base4);
+        for (int s = 0; s < 4; s++) n += dark_r_side(bx, bz, s);
+        CHECK(n == l.base4 && dark_r(bx, bz) == n, "its raiders a night: the table's %d (%d)", l.base4, n);
+        CHECK(!l.deep || dark_mouth(keep_get(mk), 0) == DEF_OPEN, "DEEP: the north nest has no mouth to close");
+        CHECK(l.push10 == (march_rules(bx, bz) >> MR_WILD & 1 ? 6 : 3), "WILD pushes 6 in 10, else 3");
+    }
     go(x2, z2);
     idle(20);
-    CHECK(march_at(x2, z2, &ring, &sector) == MS_OPEN, "a claim in ring 1 opens ring 2");
+    CHECK(march_at(x2, z2, &ring, &sector) != MS_OPEN, "a claim alone does not open ring 2 (milestone 13: taken by held nights)");
+    CHECK(march_held(bx, bz) == 0, "held: 0 of 3");
+    march_night_held(bx, bz); march_night_held(bx, bz);
+    CHECK(march_held(bx, bz) == 2, "two held nights: 2 of 3");
+    march_night_held(bx, bz);
+    CHECK(march_held(bx, bz) == 3, "the third takes it");
+    go(x2, z2 + 1); go(x2, z2);
+    idle(20);
+    CHECK(march_at(x2, z2, &ring, &sector) == MS_OPEN, "a taken region in ring 1 opens ring 2");
 
     /* ---------- the works keep the books: never below an open charter ---------- */
     for (int r = 0; r < NKR; r++) { net_add_raw(r, -60000); net_add_raw(r, works_reserve(r)); }

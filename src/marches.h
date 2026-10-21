@@ -20,6 +20,8 @@ void march_land(int set, int ring, uint16_t mul[NKR]);   /* hundredths: the land
 int  march_claim_cost(int x, int z);       /* lanterns */
 void march_charter_at(int x, int z, uint16_t raw[NKR], uint16_t prod[NPROD]);   /* what it will ask, once claimed */
 int  march_night_open(int x, int z);       /* its nights without a WATCH */
+int  march_held(int x, int z);             /* held nights at a live region's town (3: taken), -1 not live */
+void march_night_held(int x, int z);       /* a held night there; the third takes it and opens the next circle */
 void march_land_text(int set, int ring, char *t, int n);   /* "LAND: WOOD X1 STONE X0.5 ..." */
 bool march_claim(int x, int y, int z);     /* pays the network's lanterns; its first keep, a ROAD, is the beacon */
 bool march_found(int x, int y, int z, int kind);   /* a keep in a claimed march: its tier, paid from the bag then its store */

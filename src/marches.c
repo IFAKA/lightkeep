@@ -48,7 +48,7 @@ static const uint16_t UNIT[NKR] = {20, 60, 10, 20};   /* a median site's hour (5
 const uint16_t works_in[NPROD][NKR] = {{20, 0, 10, 0}, {20, 120, 20, 0}};   /* a unit of wood and ore; wood, 2 stone, 2 ore */
 
 typedef struct { uint8_t ring, sector, set, pad; } seen_t;
-typedef struct { int16_t x, z; uint8_t y, kw, prog, pad; } mk_t;            /* kw: kind | work << 2 */
+typedef struct { int16_t x, z; uint8_t y, kw, prog, pad; } mk_t;            /* kw: kind | work << 2; k[0].pad: held nights (TAKEN at 3) */
 typedef struct {
     uint8_t  ring, sector, set, nk, mastered, charter;                       /* charter: product | lacking raw << 1 */
     uint16_t day0, nth;                                                      /* claimed on; the nth mastered */
@@ -93,7 +93,16 @@ static void place(int x, int z, int *ring, int *sector)
 static int seen_find(int ring, int sector) { for (int i = 0; i < NSEEN; i++) if (MR.seen[i].ring == ring && MR.seen[i].sector == sector) return i; return -1; }
 static int live_find(int ring, int sector) { for (int i = 0; i < NLIVE; i++) if (MR.live[i].ring == ring && MR.live[i].sector == sector) return i; return -1; }
 static bool is_claimed(int ring, int sector) { return ring >= 1 && MR.claimed[ring - 1] >> sector & 1; }
-static bool ring_open(int ring) { return ring == 1 || (ring >= 2 && MR.claimed[ring - 2]); }
+#define TAKE_NIGHTS 3                      /* held nights at a region's town that take it (milestone 13) */
+static bool taken(const live_t *l) { return l->mastered || l->k[0].pad >= TAKE_NIGHTS; }
+/* A circle opens when one region of the circle inside it is taken: held TAKE_NIGHTS nights, mastered or finished. */
+static bool ring_open(int ring)
+{
+    if (ring == 1) return true;
+    if (ring < 2) return false;
+    for (int s = 0; s < 16; s++) if (MR.claimed[ring - 2] >> s & 1) { int l = live_find(ring - 1, s); if (l < 0 || taken(&MR.live[l])) return true; }
+    return false;
+}
 static int open_n(void) { int n = 0; for (int i = 0; i < NLIVE; i++) n += MR.live[i].ring && !MR.live[i].mastered; return n; }
 
 int march_at(int x, int z, int *ring, int *sector)
@@ -273,6 +282,29 @@ int march_night_open(int x, int z)         /* a march's nights without a WATCH, 
     place(x, z, &ring, &sector);
     int n = ring + (set_of(ring, sector) >> MR_DARK & 1 ? ring >> MR.master[MR_DARK] : 0);
     return n > 6 ? 6 : n;
+}
+
+int march_held(int x, int z)
+{
+    int ring, sector;
+    place(x, z, &ring, &sector);
+    int l = ring ? live_find(ring, sector) : -1;
+    return l < 0 ? -1 : taken(&MR.live[l]) ? TAKE_NIGHTS : MR.live[l].k[0].pad;
+}
+
+void march_night_held(int x, int z)
+{
+    int ring, sector;
+    place(x, z, &ring, &sector);
+    int li = ring ? live_find(ring, sector) : -1;
+    if (li < 0 || taken(&MR.live[li])) return;
+    live_t *l = &MR.live[li];
+    if (++l->k[0].pad < TAKE_NIGHTS) return;
+    char a[48];
+    march_title(l->set, a, sizeof a);
+    ui_fmt(a + strlen(a), sizeof a - strlen(a), " TAKEN");
+    toast(a, ring < NRINGS ? "THE NEXT CIRCLE IS OPEN" : "THE LAST CIRCLE IS YOURS");
+    trail(TK_TAKE, ring);
 }
 
 bool march_claim(int x, int y, int z)

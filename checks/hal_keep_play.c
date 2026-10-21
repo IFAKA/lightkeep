@@ -312,7 +312,7 @@ int main(void)
                 if (want[s] == DEF_WALL && p) hulk_wall++;   /* a HULK the wall does not stop: it breaks it */
             }
         }
-        CHECK(r == dark_r(k->x, k->z) && r >= 3, "R raiders a trail (%d)", r);
+        CHECK(r == dark_r_side(k->x, k->z, 3) && r >= 3, "R raiders a trail (%d)", r);
         int keep_i, bites = 0, left = 0, nf = 0, most = 0, same = 0;
         uint16_t st0[NKR]; memcpy(st0, k->store, sizeof st0);
         while (nf++ < 30 * 300) {
