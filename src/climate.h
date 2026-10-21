@@ -18,7 +18,7 @@ bool wet_at(int x, int z);                /* wet, not cold: forest */
 bool cold_at(int x, int z);               /* cold (far from an equator, or high): snow, richer iron */
 int  tree_share(int x, int z);            /* of 96 tree cells, how many hold a tree here (0: none) */
 int  climate_season(void);                /* -256 deep winter .. 256 high summer in the start's hemisphere; 0: no clock */
-#define ENSO_D 1826                         /* days of a wet and dry year (El Nino: 3 to 7 years) */
+#define ENSO_D 160                          /* game days of a wet and dry year: 5 of the world's years (El Nino: 3 to 7) */
 int  climate_wetyear(void);               /* -256 a dry year .. 256 a wet one (a 5-year cycle) */
 int  climate_temp_now(int x, int z);       /* the temperature with the season */
 bool snow_at(int x, int z);               /* snow on the ground now */

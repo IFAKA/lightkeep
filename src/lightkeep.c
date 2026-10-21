@@ -157,12 +157,35 @@ static int month_of(uint32_t d)
     return mp < 10 ? mp + 3 : mp - 9;
 }
 
-int season_now(void)
+int season_of_date(void)                                   /* the real date's: where a new world's year begins */
 {
     uint32_t d = svc_today();
     if (!d || S.seasons == SEASONS_OFF) return SUMMER;    /* no clock, or the setting: always summer */
     int m = month_of(d), s = m >= 3 && m <= 5 ? SPRING : m >= 6 && m <= 8 ? SUMMER : m >= 9 && m <= 11 ? AUTUMN : WINTER;
     return S.seasons == SEASONS_SOUTH ? (s + 2) % 4 : s;
+}
+
+float world_year(void)
+{
+    int s0 = M.start ? M.start - 1 : M.season ? M.season - 1 : SUMMER;
+    uint32_t d = (uint32_t)s0 * SEASON_D + (M.day ? M.day - 1u : 0u);
+    return (float)(d % YEAR_D) + (float)M.tod / (float)LK_DAY_LEN;
+}
+
+int season_now(void) { return S.seasons == SEASONS_OFF ? SUMMER : (int)world_year() / SEASON_D; }
+
+/* A new season: said when its first day comes, after the land has shown it (snow, blossom, fallen apples). */
+static void season_turn(void)
+{
+    int sn = season_now();
+    if (M.season && M.season != sn + 1) {
+        static const char *const what[4] = {"SAPLINGS GROW FAST, TREES BLOSSOM", "LONG DAYS, WHEAT GROWS FAST",
+                                            "APPLES FALL FROM THE TREES", "LONG NIGHTS"};
+        char b[32];
+        ui_fmt(b, sizeof b, "IT IS %s NOW!", season_name[sn]);
+        toast(b, what[sn]);
+    }
+    M.season = (uint8_t)(sn + 1);
 }
 
 /* Sunset: summer days are long, winter nights are (the frame of the day it starts). */
@@ -356,14 +379,7 @@ static void welcome_back(int crops, int trees)
         ui_fmt(c, sizeof c, np > 1 ? "%s AND FRIENDS ARE HAPPY TO SEE YOU" : "%s IS HAPPY TO SEE YOU!", nm);
     }
     toast(b, c);
-    int sn = season_now();
-    if (M.season && M.season != sn + 1) {                  /* a new season since the last visit */
-        static const char *const what[4] = {"SAPLINGS GROW FAST, TREES BLOSSOM", "LONG DAYS, WHEAT GROWS FAST",
-                                            "APPLES FALL FROM THE TREES", "LONG NIGHTS"};
-        ui_fmt(b, sizeof b, "IT IS %s NOW!", season_name[sn]);
-        toast(b, what[sn]);
-    }
-    M.season = (uint8_t)(sn + 1);
+    season_turn();
     wonder_t wn; int mt;
     if (plan_on()) {                                       /* the player's own word: what they wanted to do next */
         plan_text(b, sizeof b);
@@ -425,7 +441,7 @@ void start_world(int slot, int mode)
     lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); marches_clear(); siege_clear(); ruins_clear();
     photos_clear();
     if (cur_slot > 0) photos_erase(cur_slot);              /* a new world has no photos, whatever was in the slot */
-    M.seed = seed; M.mode = (uint8_t)mode; M.day = 1; M.tod = LK_START_TOD; M.season = (uint8_t)(season_now() + 1);
+    M.seed = seed; M.mode = (uint8_t)mode; M.day = 1; M.tod = LK_START_TOD; M.start = (uint8_t)(season_of_date() + 1); M.season = M.start;
     M.daily_day = mode == MODE_DAILY ? today : 0;
     world_reset(seed);
     reset_player();
@@ -809,6 +825,7 @@ static void sleep_tick(void)
     char b[32];
     M.tod = LK_DAY_LEN / 25;
     M.day++;
+    season_turn();
     if (M.day == 2) goal(G_NIGHT);
     wonders_wake(); keeps_dawn(); siege_dawn();
     update_sky();
@@ -1292,6 +1309,7 @@ static void play_update(const input_t *in)
     M.frames++;
     if (++M.tod >= LK_DAY_LEN) {
         M.tod = 0; M.day++;
+        season_turn();
         if (M.day == 2 && P.hp > 0) goal(G_NIGHT);
         wonders_wake(); keeps_dawn(); siege_dawn();
         if (cur_slot > 0 && save_world(cur_slot)) {

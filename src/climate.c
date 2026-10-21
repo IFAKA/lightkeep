@@ -127,7 +127,7 @@ int tree_share(int x, int z)
  * like El Nino's). And by the player: a town's land is tended (more flowers, young trees), a nest's land is
  * bare. Cover is a pure function of the column, the day and the towns, applied when a column is made, never
  * where the player changed the ground (as lands.c's blooms). No clock or seasons off: the year's mean. */
-#define WARMEST   200                       /* day of the year a northern summer peaks (20 July: the sea's lag) */
+#define WARMEST   13                        /* the world day of its year summer peaks: late in summer (8..16), the sea's lag */
 #define ENSO      ENSO_D
 #define TOWN_R    20                        /* a town's tended land */
 #define NEST_R    5                         /* a nest's bare land */
@@ -138,17 +138,14 @@ static int      felt = -1;                  /* the zone, snow and season the pla
 
 int climate_season(void)
 {
-    uint32_t d = svc_today();
-    if (!d || S.seasons == SEASONS_OFF) return 0;
-    float doy = (float)d - 365.2425f * (float)(int)((float)d / 365.2425f);
-    int k = (int)(256 * fcos((doy - WARMEST) * (2 * PI_F / 365.2425f)));
-    return S.seasons == SEASONS_SOUTH ? -k : k;
+    if (S.seasons == SEASONS_OFF || !in_world) return 0;
+    return (int)(256 * fcos((world_year() - WARMEST) * (2 * PI_F / YEAR_D)));
 }
 
 int climate_wetyear(void)
 {
-    uint32_t d = svc_today();
-    return d ? (int)(256 * fsin((float)(d % ENSO) * (2 * PI_F / ENSO))) : 0;
+    if (!in_world) return 0;
+    return (int)(256 * fsin((float)((M.day + (wseed & 255)) % ENSO) * (2 * PI_F / ENSO)));
 }
 
 int climate_temp_now(int x, int z) { clim_t c = climate_at(x, z); return c.t + c.a * climate_season() / 256; }

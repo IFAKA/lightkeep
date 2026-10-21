@@ -11,7 +11,7 @@ enum { GF_WINGS = WK_ISLAND, GF_BELL = WK_GEODE, GF_HELMET = WK_RUIN, GF_OWL = W
 
 typedef struct {                           /* everything a save holds besides the edits */
     uint32_t seed, tod, day, goals, frames, last_today, mined, kills, daily_day;
-    uint8_t  mode, season, pad[2];         /* season: 1 + the one this world was last played in (its welcome says a new one) */
+    uint8_t  mode, season, start, pad;     /* season: 1 + the one last seen (a new one is said); start: 1 + the one the world began in (the real date's), 0 an older save */
     float    sx, sy, sz;                   /* spawn point */
     pet_t    pets[MAX_PETS];
     uint8_t  gifts, awake, seen, tgt_on;   /* gifts: bit per kind; awake: the lights show in the sky; seen: kinds come upon */
@@ -67,7 +67,11 @@ typedef struct {
 } settings_t;
 enum { SEASONS_NORTH, SEASONS_SOUTH, SEASONS_OFF };
 enum { SPRING, SUMMER, AUTUMN, WINTER };
-int  season_now(void);                     /* from the real date (lightkeep.c) */
+#define YEAR_D   32                         /* game days in the world's year (about 6 hours of play) */
+#define SEASON_D (YEAR_D / 4)
+int  season_now(void);                     /* the world's own year: it begins in the real date's season, then runs on game days (lightkeep.c) */
+int  season_of_date(void);                 /* the real date's season (the setting's half of the world) */
+float world_year(void);                   /* the world's day of its year, 0 .. YEAR_D (the hour as a fraction) */
 int  night_start(void);                    /* the frame of the day the sun goes down: earlier in winter */
 extern const char *const season_name[4];
 

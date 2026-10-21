@@ -502,8 +502,8 @@ int main(int argc, char **argv)
             int took = season_now();
             idle(10); tap(BTN_A); idle(10);                                /* the shutter */
             back_to_play();
-            uint32_t keep_day = svc_day;
-            for (int d = 0; d < 366 && season_now() == took; d += 30) svc_day = keep_day + (uint32_t)d;
+            uint32_t keep_day = M.day;
+            for (int d = 0; d < YEAR_D && season_now() == took; d += SEASON_D / 2) M.day = keep_day + (uint32_t)d;   /* game days on */
             photos_open_newest(); idle(6);                                  /* (the way there is not what is counted here) */
             int t0, m0, tp, mp, tn, mn;
             audio_init(); step(0); audio_key(&t0, &m0);                     /* between pieces: the key the game asks for */
@@ -513,7 +513,7 @@ int main(int argc, char **argv)
                    photo_season(), season_now(), m0, mp, mn);
             CHECK(photo_season() == took && took != season_now(), "the photo shows another season (%d, now %d)", photo_season(), season_now());
             CHECK(m0 == mp && mp != mn, "with a photo on screen the music is in its season (mode %d, the photo's %d, today's %d)", m0, mp, mn);
-            svc_day = keep_day;
+            M.day = keep_day;
             back_to_play();
         }
         back_to_play();

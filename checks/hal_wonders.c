@@ -141,7 +141,8 @@ static int blooms_r(const wonder_t *w, int r, int *bad, int *grass)
             if (!in_window(x, z)) continue;
             int dx = x - w->x, dz = z - w->z, y = colh_at(x, z);
             bool in = dx * dx + dz * dz <= 24 * 24;
-            if (in && get(x, y - 1, z) == GRASS && (get(x, y, z) == AIR || get(x, y, z) == BLOOM)) ++*grass;
+            int up = get(x, y, z);                     /* open grass: what a bloom may take (bare, a flower, a young tree) */
+            if (in && get(x, y - 1, z) == GRASS && (up == AIR || up == BLOOM || up == SAPLING || (up >= FLOWER_R && up <= FLOWER_W))) ++*grass;
             for (int yy = 1; yy < WH - 1; yy++)
                 if (get(x, yy, z) == BLOOM) { n++; if (get(x, yy - 1, z) != GRASS || !in) ++*bad; }
         }
@@ -575,13 +576,15 @@ int main(int argc, char **argv)
     for (int i = 0; i < 60 * 30; i++) director_step(6);
     CHECK(director_cap(5) == 5, "a strong player's quiet night builds to the full five (cap %d)", director_cap(5));
 
-    /* ---------- the year: seasons from the real date ---------- */
-    CHECK(season_now() == SUMMER, "day 9000 (August 2024): summer in the north");
+    /* ---------- the year: the world's own, begun in the real date's season, on game days ---------- */
+    CHECK(season_of_date() == SUMMER, "day 9000 (August 2024): summer in the north");
+    M.start = 1 + SUMMER; M.day = 1; idle(2);
+    CHECK(season_now() == SUMMER, "a world begun in August: its year starts in summer");
     uint16_t leaf_summer = TEXC(LEAVES, 0, 3, 3), grass_summer = TEXC(GRASS, 1, 2, 2);
     int night_summer = night_start();
-    svc_day = 9054;                                         /* 2024-10-15 */
+    M.day = 1 + SEASON_D + 2;                               /* a season of game days on */
     idle(16);
-    CHECK(season_now() == AUTUMN && night_start() < night_summer, "October: autumn, the sun sets earlier");
+    CHECK(season_now() == AUTUMN && night_start() < night_summer, "eight game days on: autumn, the sun sets earlier");
     CHECK(TEXC(LEAVES, 0, 3, 3) != leaf_summer || TEXC(LEAVES, 0, 4, 4) != leaf_summer, "autumn leaves look different");
     int k_aut = 0;
     while (k_aut < nalbum && !(album[k_aut].kind == AL_PLACE && album[k_aut].id == PL_AUTUMN)) k_aut++;
@@ -594,10 +597,10 @@ int main(int argc, char **argv)
     tap(BTN_A); idle(5);
     close_all();
     CHECK(photos_count() == nph + 1, "an autumn photo");
-    S.seasons = SEASONS_SOUTH;
-    CHECK(season_now() == SPRING, "the south: October is spring");
-    S.seasons = SEASONS_NORTH;
-    svc_day = 9146;                                         /* 2025-01-15: winter */
+    S.seasons = SEASONS_SOUTH; svc_day = 9054;             /* 2024-10-15 */
+    CHECK(season_of_date() == SPRING, "the south: a world begun in October starts in spring");
+    S.seasons = SEASONS_NORTH; svc_day = 9000;
+    M.day = 1 + 2 * SEASON_D + 2;                           /* winter */
     idle(2);
     shot("41-winter");
     CHECK(TEXC(GRASS, 1, 2, 2) != grass_summer || TEXC(GRASS, 1, 3, 3) != grass_summer, "winter: snow on the grass");
@@ -608,10 +611,10 @@ int main(int argc, char **argv)
     shot("42-autumn-photo-in-winter");
     close_all();
     CHECK(save_world(1), "saved");
-    svc_day = 9236;                                         /* 2025-04-15: spring, the next visit */
+    svc_day = 9236;                                         /* 2025-04-15: spring outside, the next visit */
     start_world(1, -1);
     idle(2);
-    CHECK(M.season == SPRING + 1, "back in spring: the welcome says so (season %d)", M.season - 1);
+    CHECK(season_now() == WINTER && M.season == WINTER + 1, "back in April: the world is where it was left, still winter (season %d)", season_now());
     svc_day = 9000;
     idle(2);
 

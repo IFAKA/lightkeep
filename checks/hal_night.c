@@ -126,6 +126,8 @@ int main(int argc, char **argv)
     /* ---------- a world at night, high in the open air: the moon and stars in the sky ---------- */
     chosen_seed = 4242;
     start_world(1, MODE_SURVIVAL);
+    climate_hold(0, -1);                                   /* a clear sky: the sun, the moon, a quiet night (a front would grey them) */
+    M.start = M.season = 1 + AUTUMN;                       /* an October world: the sky below was measured on its arcs */
     S.nights = NIGHTS_NONE;
     toast_clear();
     svc_day = 9056;                                        /* full moon */
