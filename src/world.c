@@ -486,8 +486,8 @@ void gen_column(int x, int z, uint8_t *c)
     gen_look = (uint8_t)climate_look(x, z, h >= SEA);   /* water's look has no grain: one water, one colour */
     gen_wet = 0;                                       /* how wet the ground is: water within 3 blocks 3, within 6 blocks 2, else a lush land 1 */
     if (h >= SEA) {
-        static const int8_t sd[8][2] = {{3, 0}, {-3, 0}, {0, 3}, {0, -3}, {6, 0}, {-6, 0}, {0, 6}, {0, -6}};
-        for (int k = 0; k < 8 && gen_wet < 3; k++) if (coast_at(x + sd[k][0], z + sd[k][1]) < SEA) gen_wet = (uint8_t)(k < 4 ? 3 : 2);
+        static const int8_t sd[12][2] = {{3, 0}, {-3, 0}, {0, 3}, {0, -3}, {6, 0}, {-6, 0}, {0, 6}, {0, -6}, {4, 4}, {-4, 4}, {4, -4}, {-4, -4}};
+        for (int k = 0; k < 12 && gen_wet < 3; k++) if (coast_at(x + sd[k][0], z + sd[k][1]) < SEA) gen_wet = (uint8_t)(k < 4 ? 3 : 2);   /* (the diagonals too: wet ground spreads every way, not along the axes only) */
         if (!gen_wet && (gen_look & 3) == LOOK_LUSH) gen_wet = 1;
         if (!(gen_look & 3)) gen_look |= (uint8_t)(h > SEA + 22 ? LOOK_COLD : gen_wet >= 2 ? LOOK_LUSH : 0);   /* the spot, not only the region: a shore is lush, a high ridge cold */
     }
