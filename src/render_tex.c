@@ -57,6 +57,12 @@ static uint16_t look_colour(int row, int v, int i, uint16_t c)
         else {
         const uint16_t *t = tint[row][v - 1];
         r = r * t[0] >> 8; g = g * t[1] >> 8; b = b * t[2] >> 8;
+        if (row == 1) {                                    /* the leaf's own grain by its place, not only its colour: a share of the shades change kind */
+            int k = (l * 333 >> 8) + 20;
+            if (v == 1 && i % 3 == 0) { r = k + 70; g = k + 40; b = k - 25; }                         /* dry: curled straw-yellow leaves among the green */
+            else if (v == 2 && i % 4 == 0) { r = l * 90 >> 8; g = (l * 190 >> 8) + 30; b = (l * 170 >> 8) + 30; }   /* cold: pale needle tips */
+            else if (v == 3 && i % 3 == 0) { r = (l * 150 >> 8) + 10; g = (l * 330 >> 8) + 15; b = (l * 90 >> 8); }   /* lush: glossy new leaf */
+        }
         }
     } else if (row == 2 && v >= 2) {                       /* soil: pale and dry, or dark and damp (wet or cold land) */
         static const uint16_t dt[2][3] = {{300, 270, 220}, {165, 170, 160}};
