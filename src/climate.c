@@ -153,7 +153,19 @@ int ice_at(int x, int z)
     return t >= T_ICE ? 0 : t <= T_ICE - 3 * ICE_STEP ? 3 : 1 + (T_ICE - 1 - t) / ICE_STEP;
 }
 
-bool desert_at(int x, int z) { return climate_zone(x, z) == Z_DESERT; }
+/* A zone's edge on the ground is not a line but a belt (the Sahel is hundreds of km of grass thinning into sand, a
+   snow line is patches by hollow and shade): near an edge the warmth and rain are moved by patches 8 blocks across
+   and a grain a column, up to EDGE_J, so the next zone's ground comes in patches, the more the further over the line. */
+#define EDGE_J 24
+static int edge_j(int x, int z) { return (vnoise2(x, z, 3, 91) - 128) / 8 + (int)(hash4(x, 0, z, 92) & 15) - 8; }   /* -24..22 */
+bool desert_at(int x, int z)
+{
+    clim_t c = climate_at(x, z);
+    int dt = c.t - T_DESERT, dm = M_DESERT - c.m;   /* > 0 both: desert by the climate alone */
+    if ((dt > EDGE_J && dm > EDGE_J) || dt < -EDGE_J || dm < -EDGE_J) return dt > 0 && dm > 0;   /* far from the edge */
+    int j = edge_j(x, z);
+    return dt + j > 0 && dm + j > 0;
+}
 bool cold_at(int x, int z) { return climate_zone(x, z) == Z_COLD; }
 bool wet_at(int x, int z) { return climate_zone(x, z) == Z_WET; }
 
@@ -211,7 +223,11 @@ int climate_shore(void)
 
 int climate_temp_now(int x, int z) { clim_t c = climate_at(x, z); return c.t + c.a * climate_season() / 256; }
 
-bool snow_at(int x, int z) { return climate_temp_now(x, z) < T_COLD; }
+bool snow_at(int x, int z)
+{
+    int d = T_COLD - climate_temp_now(x, z);
+    return d > EDGE_J / 2 || (d >= -EDGE_J / 2 && d + edge_j(x, z) / 2 > 0);   /* its line in patches, as the desert's */
+}
 
 /* +1 a town's land (tended), -1 a nest's (bare), 0 neither: both grow over the town's first season, from its beacon
    and from each nest out, ring by ring (a garden's and a trampled ground's season to settle) */
@@ -311,7 +327,7 @@ void cover_column(int x, int z, int h, uint8_t *c)
     uint32_t r = hash4(x, 1, z, 17);
     int colour = FLOWER_R + ((vnoise2(x, z, 4, 16) >> 6) + ((r >> 8) % 5 == 0)) % 4;   /* patches of one colour */
     if (top == SAND) {                                   /* a desert blooms after a wet year's rain, in the warm */
-        if (h > SEA + 1 && me > M_DESERT - 12 && te > T_DESERT && (int)(r % 128) < (me - (M_DESERT - 12)) / 2) c[h + 1] = (uint8_t)colour;
+        if (h > SEA + 1 && climate_wetyear() > 0 && me > M_DESERT - 12 && te > T_DESERT && (int)(r % 128) < (me - (M_DESERT - 12)) / 2) c[h + 1] = (uint8_t)colour;
         return;
     }
     int t = tended(x, z), fs = fire_since(x, z);

@@ -133,7 +133,7 @@ $(call tool,keeps,t,$(LKT_) hal/hal_keep_play.c)
 $(call tool,marches,t,$(LKT_) hal/hal_marches.c)
 # build/ruins: the frontier's ruins (ruins.c): the fork, the pit, the room, the trap
 $(call tool,ruins,t,$(LKT_) hal/hal_ruins.c)
-# build/climate [seeds] [out.ppm]: the climate (climate.c) against a real map: belts, altitude, rain shadow, trees
+# build/climate [seeds] [out.ppm]: the climate (climate.c) against a real map: belts, altitude, rain shadow, trees, a zone's edge as a belt (-e: one desert rim, a block a character)
 $(call tool,climate,p,$(LKT_) hal/hal_climate.c)
 # build/sound [dir]: the soundtrack's loudness, key, DC, low end, aliasing, melodies, duck, echo, limiter
 $(call tool,sound,t,$(LKT_) hal/hal_sound.c)

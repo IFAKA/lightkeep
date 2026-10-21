@@ -336,7 +336,7 @@ static bool scree_at(int x, int z, int h)
     return h - lo >= 2;
 }
 
-int dune_at(int x, int z) { return desert_at(x, z) && height_at(x, z) > SEA + 1 ? dune_rise(x, z) : 0; }
+int dune_at(int x, int z) { return climate_zone(x, z) == Z_DESERT && height_at(x, z) > SEA + 1 ? dune_rise(x, z) : 0; }
 
 /* A coast wears back and builds out: the land within two blocks of the sea stands up to two higher or lower, by a field
    64 blocks across that turns over every COAST_D game days (a beach's swing, a soft shore's retreat: real ones move
@@ -394,14 +394,16 @@ void gen_column(int x, int z, uint8_t *c)
     int sh = climate_shore();
     if (sh > 0 && h == SEA + 1) { c[h] = AIR; c[SEA] = WATER; h = SEA; }
     else if (sh < 0 && h == SEA - 1) c[SEA] = AIR;
-    else if (sandy && h > SEA + 1 && c[h] == SAND) for (int k = dune_rise(x, z); k > 0; k--) c[h + k] = SAND;
+    else if (h > SEA + 1 && (c[h] == SAND || c[h] == GRASS) && climate_zone(x, z) == Z_DESERT && dune_rise(x, z) > 0) {
+        for (int k = dune_rise(x, z); k >= 0; k--) c[h + k] = SAND;   /* dunes in the desert's climate: over its rim's grass too, which shows in their hollows */
+    }
     else if (h > SEA + 1 && c[h] != AIR) {
         int g = cold ? ice_at(x, z) : 0;                   /* the ages (climate.c): an ice cap on the coldest land, */
         if (g && !built_col(x, z)) for (int k = 1; k <= g; k++) c[h + k] = cell_of(ICE);
         else if (h > SEA + SCREE_H && scree_at(x, z, h)) c[h] = GRAVEL;   /* frost-broken scree on steep high faces in a cold age */
     }
     add_vault(x, z, c);
-    if (!sandy) add_trees(x, z, c);
+    add_trees(x, z, c);                                    /* (on a desert's rim too: its last trees stand in the sand) */
     cover_column(x, z, h, c);                              /* flowers, young trees, bare ground: by season and towns (climate.c) */
     ruin_column(x, z, c);
     wonder_t w;

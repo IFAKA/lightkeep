@@ -76,6 +76,19 @@ int main(int argc, char **argv)
             for (int x = sx - 96; x <= sx + 96; x += 8) putchar(height_at(x, z) <= SEA ? '~' : "PDCF"[climate_zone(x, z)]);
         return 0;
     }
+    if (argc > 1 && !strcmp(argv[1], "-e")) {             /* a desert's rim, a block a character: its ground (D sand, . other, ~ sea) */
+        world_reset(1);
+        for (int x = -2048; x < 2048; x++)
+            if (height_at(x, 0) > SEA + 1 && height_at(x + 1, 0) > SEA + 1 && climate_zone(x, 0) != climate_zone(x + 1, 0)
+                && (climate_zone(x, 0) == Z_DESERT || climate_zone(x + 1, 0) == Z_DESERT)) {
+                printf("seed 1, the desert's climate line at x %d (|), z -16..16\n", x);
+                for (int z = -16; z <= 16; z++, putchar('\n'))
+                    for (int i = x - 40; i <= x + 40; i++)
+                        putchar(height_at(i, z) <= SEA + 1 ? '~' : desert_at(i, z) ? 'D' : z == 0 && i == x ? '|' : '.');
+                return 0;
+            }
+        return 1;
+    }
     int seeds = argc > 1 ? atoi(argv[1]) : 12;
     if (seeds < 1) seeds = 12;
     long zn[4] = {0}, land = 0;
@@ -126,6 +139,36 @@ int main(int argc, char **argv)
             got += f;
         }
         reach_ok += got == 4;
+    }
+    /* ---------- a desert's edge on the ground: a belt, not a line (seed 1, rows a block apart along x) ---------- */
+    long near = 0, nearx = 0, far = 0, farx = 0, sand = 0, dzone = 0, cross = 0, flips = 0;
+    {
+        enum { W = 4096 };
+        static int8_t zd[W], gd[W];
+        static int16_t dist[W];
+        world_reset(1);
+        for (int z = -2048; z < 2048; z += 64) {
+            for (int i = 0; i < W; i++) {
+                int x = i - W / 2;
+                bool l = height_at(x, z) > SEA + 1;
+                zd[i] = l ? climate_zone(x, z) == Z_DESERT : -1;
+                gd[i] = l ? desert_at(x, z) : -1;
+            }
+            int last = -9999;   /* the distance to the nearest change of zone, both ways */
+            for (int i = 0; i < W; i++) { if (i && zd[i] >= 0 && zd[i - 1] >= 0 && zd[i] != zd[i - 1]) last = i; dist[i] = (int16_t)(i - last > 999 ? 999 : i - last); }
+            last = 99999;
+            for (int i = W - 1; i >= 0; i--) { if (i < W - 1 && zd[i] >= 0 && zd[i + 1] >= 0 && zd[i] != zd[i + 1]) last = i + 1; if (last - i < dist[i]) dist[i] = (int16_t)(last - i); }
+            for (int i = 0; i < W; i++) {
+                if (zd[i] < 0) continue;
+                sand += gd[i]; dzone += zd[i];
+                if (dist[i] <= 8) { near++; nearx += gd[i] != zd[i]; }
+                if (dist[i] > 40) { far++; farx += gd[i] != zd[i]; }
+                if (i && gd[i - 1] >= 0 && gd[i] != gd[i - 1]) flips++;
+                if (i && zd[i - 1] >= 0 && zd[i] != zd[i - 1]) cross++;
+            }
+        }
+        printf("a desert's edge: %ld zone lines crossed, %ld changes of ground (%.1f a line); within 8 of a line %ld%% the other's ground, past 40 %ld%% (%ld of %ld); sand %ld of %ld desert\n",
+               cross, flips, cross ? (double)flips / cross : 0.0, near ? nearx * 100 / near : 0, far ? farx * 100 / far : 0, farx, far, sand, dzone);
     }
     /* ---------- the year: seed 1, columns made on a grid, by date ---------- */
     world_reset(1);
@@ -466,7 +509,11 @@ int main(int argc, char **argv)
     CHECK(shn > 50 && shm * nsn + 30 * shn * nsn <= nsm * shn, "land past a range is 30+ drier (%ld columns)", shn);
     CHECK(dzc * 100 <= dz * 5, "a desert by the cold is rare (5%% or less)");
     CHECK(tr[3] * trn[0] > tr[0] * trn[3] && tr[1] == 0 && abovetl == 0, "forests hold the most trees, deserts none, none above the tree line");
-    CHECK(reach_ok == seeds, "every zone within 1200 blocks of every start");
+    CHECK(cross > 20 && flips >= cross * 3, "a desert's rim is a belt: 3+ changes of ground for each crossing of its climate's line");
+    CHECK(near && nearx * 100 >= near * 15 && nearx * 100 <= near * 50, "within 8 blocks of a desert's line, 15-50%% of the ground is the other side's");
+    CHECK(farx * 100 <= far, "past 40 blocks from the line, the ground is the zone's (all but 1%%: where the climate changes slowly the belt is wider)");
+    CHECK(dzone && labs(sand - dzone) * 100 <= dzone * 8, "the belt takes as much sand as it gives (within 8%%)");
+    CHECK(reach_ok == seeds,"every zone within 1200 blocks of every start");
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }
