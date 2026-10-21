@@ -42,6 +42,10 @@ int  fire_since(int x, int z);             /* game days since a fire burnt here 
 void cover_column(int x, int z, int h, uint8_t *c);   /* gen_column: flowers, young trees, bare ground, by season and towns */
 uint32_t cover_sig(void);
 int  climate_weather_at(int x, int z);    /* rain or snow there now: 0 none .. 255 heavy (fronts on the wind) */
+typedef struct { int16_t x, z, y; int8_t wind; uint8_t thin; } plume_t;   /* a burn's middle and ground, the wind along x, 1: the day after */
+int  climate_plumes(const plume_t **p);     /* the smoke columns of fires burning within 3 patches (192 blocks): seen from afar */
+uint32_t climate_plume_sig(void);
+void climate_plumes_clear(void);            /* (a world loaded, a test) */
 int  climate_ground_wet(void);              /* the open ground there: wets in rain over seconds, dries over a minute */
 int  climate_wet(void);                     /* where the player is, eased: 0 clear .. 255 */
 void climate_hold(int wet, int snow);       /* a test fixes the weather where the player is, and snow or rain (-1: free again) */

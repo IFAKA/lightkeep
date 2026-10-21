@@ -696,6 +696,70 @@ static void beams_setup(void)
     }
 }
 
+/* ---------- a fire's smoke column (climate.c lists them) ----------
+ * Painted over the sky as the pillars are: a column from the burn's ground rising PL_H blocks, leaning downwind and
+ * spreading as it rises (as a real plume: blown over, widening as it mixes), grey lit by the day, thinner the day
+ * after. Near one (its puffs show it) draws none. */
+#define PL_H 120
+static uint16_t pl_c[RW];
+static uint8_t  pl_top[RW], pl_bot[RW], pl_a[RW];
+static bool     pl_any;
+
+static bool pl_project(float x, float y, float z, float *i, float *j, float *zc)
+{
+    *zc = x * cam.fx + y * cam.fy + z * cam.fz;
+    if (*zc < 1.0f) return false;
+    *i = ((x * cam.rx + z * cam.rz) / *zc / cam.th + 1.0f) * (RW * 0.5f);
+    *j = ((1.0f - (x * cam.ux + y * cam.uy + z * cam.uz) / *zc / cam.tv) * RH - 1.0f) * 0.5f;
+    return true;
+}
+
+static void plumes_setup(void)
+{
+    pl_any = false;
+    if (cam.map || cam.skip == WATER) return;
+    const plume_t *p;
+    int n = climate_plumes(&p);
+    if (!n) return;
+    float near[RW];
+    int8_t own[RW];                                        /* which plume holds a column */
+    memset(pl_c, 0, sizeof pl_c);
+    uint16_t grey = scale565(RGB565(178, 172, 162), lk[sky_S]);
+    for (int k = 0; k < n; k++) {
+        float bx = (float)p[k].x + 0.5f - cam.ex, by = (float)p[k].y + 1.0f - cam.ey, bz = (float)p[k].z + 0.5f - cam.ez;
+        if (bx * bx + bz * bz < 24.0f * 24.0f) continue;
+        int a = p[k].thin ? 9 : 17;
+        enum { S = 14 };
+        float pi[S + 1], pj[S + 1], pw[S + 1], pz[S + 1];
+        bool ok = true;
+        for (int s = 0; s <= S && ok; s++) {               /* the column's middle and half width at S + 1 heights */
+            float h = (float)PL_H * (float)s / S;
+            ok = pl_project(bx + 0.45f * (float)p[k].wind * h, by + h, bz, &pi[s], &pj[s], &pz[s]);
+            if (ok) pw[s] = (1.5f + 0.2f * h) / pz[s] * (RW * 0.5f) / cam.th;
+        }
+        if (!ok) continue;
+        for (int s = 0; s < S; s++) {
+            float j0 = pj[s], j1 = pj[s + 1];
+            int r0 = (int)(j1 < j0 ? j1 : j0), r1 = (int)(j1 < j0 ? j0 : j1) + 1;
+            for (int r = r0 < 0 ? 0 : r0; r <= r1 && r < RH; r++) {
+                float q = j1 == j0 ? 0.0f : ((float)r - j0) / (j1 - j0);
+                if (q < 0.0f) q = 0.0f; else if (q > 1.0f) q = 1.0f;
+                float ic = pi[s] + (pi[s + 1] - pi[s]) * q, hw = pw[s] + (pw[s + 1] - pw[s]) * q;
+                if (hw < 0.5f) hw = 0.5f;
+                int i0 = (int)(ic - hw + 0.5f), i1 = (int)(ic + hw - 0.5f);
+                for (int i = i0 < 0 ? 0 : i0; i <= i1 && i < RW; i++) {
+                    if (pl_c[i] && own[i] != k && near[i] < pz[0]) continue;   /* a nearer one is there */
+                    if (!pl_c[i] || own[i] != k) { pl_top[i] = pl_bot[i] = (uint8_t)r; pl_c[i] = grey ? grey : 1; near[i] = pz[0]; own[i] = (int8_t)k; }
+                    if (r < pl_top[i]) pl_top[i] = (uint8_t)r;
+                    if (r > pl_bot[i]) pl_bot[i] = (uint8_t)r;
+                    pl_a[i] = (uint8_t)a;
+                    pl_any = true;
+                }
+            }
+        }
+    }
+}
+
 /* ---------- the region's walls (marches.c: march_region) ----------
  * The four sides of the region the player stands in, drawn like a chunk border: a faint wall with a grid
  * (a line every WALL_GRID blocks along it and up it), over whatever lies behind the wall. Analytic per ray
@@ -1015,8 +1079,9 @@ void cam_setup(void)
         sky_setup(f, r, u, cam.th, cam.tv, cam.sky, cam.map, cam.skip == WATER);
     }
     beams_setup();
+    plumes_setup();
     walls_setup();
-    sky_any = sky_on || beam_any;                  /* after both: this frame's flag */
+    sky_any = sky_on || beam_any || pl_any;        /* after all: this frame's flag */
     nvis = 0;
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type) add_sprite(&mobs[i]);
     if (!eye_over) for (int k = 0; k < NFX; k++) if (fx[k].life) add_dot(fx[k].x, fx[k].y, fx[k].z, fxg[k] == 3 ? 0.3f + (130 - fx[k].life) * 0.004f : fxg[k] ? 0.15f : 0.11f, fx[k].c);
@@ -1457,7 +1522,7 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
         for (int k = 0; rmask && k < nvis; k++)
             if ((rmask & (1u << k)) && vis[k].ii1 > gi * G && vis[k].ii0 < (gi + 1) * G) cmask |= 1u << k;
         bool mark = sky_any;                                /* this block's columns hold a pillar, the moon or a star? */
-        if (mark && !beam_any) { mark = false; for (int c = 0; c < G; c++) mark |= sky_ci[gi * G + c] != 0; }
+        if (mark && !beam_any && !pl_any) { mark = false; for (int c = 0; c < G; c++) mark |= sky_ci[gi * G + c] != 0; }
         for (int jj = 0; jj < G; jj++)
             for (int ii = 0; ii < G; ii++) {
                 int i = gi * G + ii, j = gj * G + jj, t;
@@ -1487,6 +1552,10 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                 if (mark && t >= TCAP) {                               /* the sky: the moon and stars, then a pillar over them */
                     if (sky_on) col = sky_px(i, j, col);
                     if (beam_any && beam_c[i] && j >= beam_top[i] && j <= beam_bot) col = beam_c[i];
+                    if (pl_any && pl_c[i] && j >= pl_top[i] && j <= pl_bot[i]) {   /* the top quarter thins out, as smoke mixes away */
+                        int t = (j - pl_top[i]) * 4, span = pl_bot[i] - pl_top[i] + 1;
+                        col = blend565(col, pl_c[i], t < span ? pl_a[i] * t / span : pl_a[i]);
+                    }
                 }
                 if (cmask) col = mob_px(i, j, t, col, cmask);
                 if (part) plot_part(fb, i, j, col); else plot(fb, i, j, col);   /* part: a constant */
@@ -1534,7 +1603,7 @@ uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
 
 size_t render_ram(void)
 {
-    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof wall_id + sizeof wall_lat + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof wet_k + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
+    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof wall_id + sizeof wall_lat + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof wet_k + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
            sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow;
 }
 

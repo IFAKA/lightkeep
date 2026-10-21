@@ -1393,7 +1393,7 @@ static void make_vsig(vsig_t *v)
     v->use = aim_use;                                        /* the use mark round the cross */
     v->sleep = (sleep_t ? sleep_t : travel_fade()) | arrive_t << 16;
     v->water = render_water_sig();
-    v->beams = wonders_sig() + march_wall_sig() * 0x10001u;
+    v->beams = wonders_sig() + march_wall_sig() * 0x10001u + climate_plume_sig() * 977u;
     v->fx = fx_sig() ^ weather_sig() * 31u;
     v->season = photo_season() * 8 + season_now() + (climate_ground_wet() >> 5 << 6);   /* (the wet ground darkens in 8 steps) */
     v->sky = sky_sig();

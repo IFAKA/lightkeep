@@ -688,6 +688,37 @@ int main(int argc, char **argv)
             }
             diff += hsh[0] != hsh[1];
         }
+        {   /* a fire's smoke column from afar: stand 100 blocks west of a fire near the start, facing it */
+            int sx0 = (int)P.x, sz0 = (int)P.z, fd = -1, fx0 = 0, fz0 = 0, d0 = M.day;
+            for (int d = 1; d <= 4 * YEAR_D && fd < 0; d++) {
+                M.day = (uint16_t)d;
+                for (int q = 0; q < 25 && fd < 0; q++) {
+                    int x = ((sx0 >> 6) + q % 5 - 2) * 64 + 32, z = ((sz0 >> 6) + q / 5 - 2) * 64 + 32;
+                    if (fire_since(x, z) == 0) { fd = d; fx0 = x; fz0 = z; }
+                }
+            }
+            long px[3] = {0}, mag[3] = {0}; int np[3] = {0}, mid = 0;
+            for (int k = 0; k < 3 && fd > 0; k++) {
+                M.day = (uint16_t)(fd + (k == 2 ? 3 : k));
+                stand((float)fx0 - 100.0f + 0.5f, (float)height_at(fx0 - 100, fz0) + 1, (float)fz0 + 0.5f);
+                P.yaw = 0.0f; P.pitch = 0.4f;                     /* above the trees between */
+                idle(60);
+                const plume_t *pp; np[k] = climate_plumes(&pp);
+                memcpy(prevf, lcd, sizeof lcd);
+                climate_plumes_clear(); game_render_full(ref);
+                long cx = 0;
+                for (int i = 0; i < SCREEN_W * SCREEN_H; i++)
+                    if (prevf[i] != ref[i]) { px[k]++; cx += i % SCREEN_W; mag[k] += abs(R8(prevf[i]) - R8(ref[i])) + abs(G8(prevf[i]) - G8(ref[i])) + abs(B8(prevf[i]) - B8(ref[i])); }
+                if (k == 0) { mid = px[0] ? (int)(cx / px[0]) : 0; memcpy(lcd, prevf, sizeof lcd); shot("plume"); }
+                idle(2);
+            }
+            M.day = (uint16_t)d0; stand((float)sx0 + 0.5f, (float)height_at(sx0, sz0) + 1, (float)sz0 + 0.5f);
+            printf("plume: a fire on day %d, from 100 blocks: %ld sky pixels (mean change %ld) about x %d; the day after %ld (%ld); 3 days on %ld (plumes listed %d, %d, %d)\n",
+                   fd, px[0], px[0] ? mag[0] / px[0] : 0, mid, px[1], px[1] ? mag[1] / px[1] : 0, px[2], np[0], np[1], np[2]);
+            CHECK(fd > 0 && px[0] >= 400 && mid > SCREEN_W / 4 && mid < SCREEN_W * 3 / 4, "a fire's smoke column shows over the sky from 100 blocks, where the fire is");
+            CHECK(px[1] > 0 && mag[1] * px[0] < mag[0] * px[1], "the day after: thinner");
+            CHECK(px[2] == 0 && np[2] == 0, "3 days on: none");
+        }
         printf("streaming: %d rows came walking, %d frames with a column in reach not yet made\n", walked, diff);
         CHECK(walked >= 3 && diff == 0, "a row made over frames is never within the view's reach");
     }

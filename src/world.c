@@ -871,6 +871,7 @@ void world_regen(int x0, int z0, int x1, int z1)
 void world_load(float px, float pz)
 {
     ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; pend_n = 0;
+    climate_plumes_clear();
     for (int k = 0; k < WIN; k++)
         for (int i = 0; i < WIN; i++) load_column(ox + i, oz + k, i, k);
     update_near(ox, oz, ox + WIN - 1, oz + WIN - 1);

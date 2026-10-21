@@ -385,6 +385,38 @@ uint32_t cover_sig(void)
     return h;
 }
 
+/* A fire's smoke column, seen from afar (a real wildfire's plume shows from tens of kilometres, long before its
+   flames): the patches within PL_R of the player's are looked at one a frame, and a burn of today (or, thinner, of
+   yesterday) gives a plume that render.c draws over the sky. */
+#define PL_R 3
+#define PL_N 4
+static plume_t plumes[PL_N];
+static int16_t plume_px[PL_N], plume_pz[PL_N];
+static uint8_t plume_n, plume_scan;
+static uint32_t plume_v;
+int  climate_plumes(const plume_t **p) { *p = plumes; return plume_n; }
+uint32_t climate_plume_sig(void) { return plume_v; }
+void climate_plumes_clear(void) { plume_n = 0; plume_v++; }
+
+static void plume_drop(int k) { plume_n--; memmove(&plumes[k], &plumes[k + 1], (size_t)(plume_n - k) * sizeof plumes[0]); memmove(&plume_px[k], &plume_px[k + 1], (size_t)(plume_n - k) * 2); memmove(&plume_pz[k], &plume_pz[k + 1], (size_t)(plume_n - k) * 2); plume_v++; }
+
+static void plume_step(void)
+{
+    int cx = ffloor(P.x) >> 6, cz = ffloor(P.z) >> 6, w = 2 * PL_R + 1, d = nature_day();
+    for (int k = plume_n - 1; k >= 0; k--)                  /* gone out of reach */
+        if ((unsigned)(plume_px[k] - cx + PL_R) > 2 * PL_R || (unsigned)(plume_pz[k] - cz + PL_R) > 2 * PL_R) plume_drop(k);
+    plume_scan = (uint8_t)((plume_scan + 1) % (w * w));
+    int px = cx + plume_scan % w - PL_R, pz = cz + plume_scan / w - PL_R, k = 0;
+    while (k < plume_n && (plume_px[k] != px || plume_pz[k] != pz)) k++;
+    burn_t b[FIRE_BACK];
+    int n = burns_of(px, pz, b), age = n ? d - b[0].d : 99;
+    if (age > 1 || tended(b[0].cx, b[0].cz) || desert_at(b[0].cx, b[0].cz)) { if (k < plume_n) plume_drop(k); return; }
+    plume_t q = {b[0].cx, b[0].cz, (int16_t)height_at(b[0].cx, b[0].cz), (int8_t)climate_wind(b[0].cz), (uint8_t)age};
+    if (k < plume_n && !memcmp(&plumes[k], &q, sizeof q)) return;
+    if (k == plume_n) { if (plume_n == PL_N) return; plume_n++; trail(TK_LIFE, LF_BURN | (2 + age) << 3); }   /* measured: a smoke came in sight's reach */
+    plumes[k] = q; plume_px[k] = (int16_t)px; plume_pz[k] = (int16_t)pz; plume_v++;
+}
+
 /* A wildfire's smoke, seen before its land is walked: every 6 frames one spot within 40 blocks is tried; land burning
    today sends up a puff (a dead mob's greys) leaning downwind, the day after only one in three. */
 bool climate_smoke(uint32_t frame)
@@ -407,6 +439,7 @@ void climate_tick(uint32_t frame)
         snow_now = hold_snow >= 0 ? (uint8_t)hold_snow : climate_temp_now(px, pz) < T_COLD + 8;
     }
     climate_smoke(frame);
+    if (in_world) plume_step();
     if (wet_now < aim) wet_now++;                          /* it comes on and clears over a few seconds */
     else if (wet_now > aim) wet_now--;
     if (wet_now > 96 && !snow_now) { if (ground_wet < wet_now) ground_wet++; }   /* rain soaks the ground in seconds; it dries over a minute */
@@ -437,4 +470,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + 1; }
+size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + 1; }
