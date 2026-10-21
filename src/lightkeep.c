@@ -1480,7 +1480,7 @@ void game_plan(dirty_t *dirty)
     bool whole = true;
     if (grabbing || scr != shown_scr || memcmp(&mr, &shown_rect, sizeof mr) != 0)   /* screen or panel changed: everything */
         dirty->r[dirty->n++] = FULL;
-    else if ((scr == SC_PLAY || menu_shows_view() || !in_world) && memcmp(&v, &shown_v, sizeof v) != 0)   /* the title's moves */
+    else if (memcmp(&v, &shown_v, sizeof v) != 0)   /* the view moved: in play, the title's, or behind a menu (a Gloom by your body) */
         dirty->r[dirty->n++] = (rect_t){VX, VY, LK_VIEW_W, LK_VIEW_H};   /* the whole view */
     else {
         whole = false;
