@@ -67,6 +67,7 @@ int dark_land_at(int x, int z, dark_land_t *l)
     int ring = 0, sector;
     march_at(x, z, &ring, &sector);
     dark_land(ring ? march_rules(x, z) : 0, l);
+    l->lean |= desert_at(x, z) ? TR_SWIM : cold_at(x, z) ? TR_SHADE : 0;   /* a dry land breeds no swimmers, a cold one no shades, to start (a nest of one trait alone is kind 0..7: kind 0 always stays) */
     return ring;
 }
 
