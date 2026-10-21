@@ -186,6 +186,17 @@ int main(void)
     printf("march: %s / %s / %s\n", l[0], l[1], l[2]);
     idle(4); shot("marches-3-hud");
     CHECK(march_at(x2, z2, &ring, &sector) == MS_LOCKED && ring == 2, "ring 2: locked");
+    {   /* D-pad down's goal: here, nothing (or a town to set when short); from a locked region, this open one */
+        int gx, gz, town, here = net_have(NKR + NP_LANTERN) >= march_claim_cost(mx, mz);
+        bool g = march_goal(&gx, &gz, &town);
+        CHECK(here ? !g : g && town == 1, "in an open region: %s", here ? "nothing to find" : "the nearest town");
+        go(x2, z2);
+        idle(20);
+        g = march_goal(&gx, &gz, &town);
+        CHECK(g && town == 0 && (gx - mx) * (gx - mx) + (gz - mz) * (gz - mz) < 60 * 60, "from a locked region the goal is the open one (%d, %d)", gx, gz);
+        go(mx, mz);
+        idle(20);
+    }
 
     /* ---------- the claim: refused without lanterns, then paid ---------- */
     int cost = march_claim_cost(mx, mz), spent = net_have(NKR + NP_LANTERN);

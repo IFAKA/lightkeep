@@ -21,6 +21,7 @@ int  march_rules(int x, int z);            /* the rules' bits there (0: none dea
 void march_title(int set, char *out, int n);   /* "ASH + FEN" */
 void march_land(int set, int ring, uint16_t mul[NKR]);   /* hundredths: the land's yield there, rules (as mastered) and ring */
 int  march_claim_cost(int x, int z);       /* lanterns */
+bool march_goal(int *x, int *z, int *town);   /* D-pad down: where to go to claim (town 0: the nearest open region; 1: the nearest town, to set its work, when short of lanterns in one) */
 void march_charter_at(int x, int z, uint16_t raw[NKR], uint16_t prod[NPROD]);   /* what it will ask, once claimed */
 int  march_night_open(int x, int z);       /* its nights without a WATCH */
 int  march_held(int x, int z);             /* held nights at a live region's town (3: taken), -1 not live */

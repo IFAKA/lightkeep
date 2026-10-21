@@ -87,11 +87,12 @@ static void mark_label(int i, char *b, int n)
 
 static void name_of(int kind, int num, char *b, int n)
 {
-    static const char *const nm[] = {"BASE", "MARK", "WORLD START", "GRAVE", "BACK THE WAY I CAME", "PHOTO", "NEXT WONDER", "MY PLAN", "THE FALLEN STAR", "A PRESENT"};
+    static const char *const nm[] = {"BASE", "MARK", "WORLD START", "GRAVE", "BACK THE WAY I CAME", "PHOTO", "NEXT WONDER", "MY PLAN", "THE FALLEN STAR", "A PRESENT", "A NEW REGION"};
     int i;
     wonder_t w;
     if (kind == SP_LIGHT && wonders_next(&w)) ui_fmt(b, n, "%s", wonder_name[w.kind]);
     else if (kind == SP_PLAN && plan_on()) plan_text(b, n);
+    else if (kind == SP_REGION && num) ui_fmt(b, n, "A TOWN TO SET FOR LANTERNS");
     else if (kind == SP_MARK && (i = mark_slot(num)) >= 0) mark_label(i, b, n);
     else if (kind == SP_BASE || kind == SP_MARK) ui_fmt(b, n, "%s %d", nm[kind], num);
     else ui_fmt(b, n, "%s", nm[kind]);
@@ -179,12 +180,13 @@ static void say(const char *s);
    the start), in one press; again: no arrow. */
 void guide_next(void)
 {
-    int kind, x, y, z, n = 0, k[6][5];
+    int kind, x, y, z, n = 0, k[8][5];
     if (guide_on(&kind, &x, &z)) { guide_off(); sfx(SFX_BACK); return; }
     wonder_t w;
     if (plan_on() && plan_spot(&x, &y, &z)) { int c[5] = {SP_PLAN, 0, x, y, z}; memcpy(k[n++], c, sizeof c); }
     if (sky_star_where(&x, &y, &z)) { int c[5] = {SP_STAR, 0, x, y, z}; memcpy(k[n++], c, sizeof c); }
     if (sky_gift_where(&x, &y, &z)) { int c[5] = {SP_GIFT, 0, x, y, z}; memcpy(k[n++], c, sizeof c); }
+    { int tw; if (march_goal(&x, &z, &tw)) { int c[5] = {SP_REGION, tw, x, feet_y(), z}; memcpy(k[n++], c, sizeof c); } }
     if (wonders_next(&w)) { int c[5] = {SP_LIGHT, 0, w.x, w.y, w.z}; memcpy(k[n++], c, sizeof c); }
     if (W.home) { const spot_t *s = &W.s[W.home - 1]; int c[5] = {SP_BASE, s->num, s->x, s->y, s->z}; memcpy(k[n++], c, sizeof c); }
     { int c[5] = {SP_START, 0, ffloor(M.sx), ffloor(M.sy), ffloor(M.sz)}; memcpy(k[n++], c, sizeof c); }
@@ -273,6 +275,7 @@ void guide_tick(void)
     if (g->kind == SP_PLAN && !plan_on()) { g->on = 0; return; }
     if (g->kind == SP_STAR && !M.star_on) { g->on = 0; return; }
     { int x, y, z; if (g->kind == SP_GIFT && !sky_gift_where(&x, &y, &z)) { g->on = 0; return; } }
+    if (g->kind == SP_REGION) { if (dist_to(g->x, g->z) <= (g->num ? 6 : 60)) arrived(); return; }   /* the ground there is unknown: no height test */
     int dy = g->y - feet_y();
     if (dist_to(g->x, g->z) <= ARRIVE && dy < 4 && dy > -4) arrived();
 }
@@ -290,6 +293,7 @@ static const char *const icon_art[NSP][8] = {
     {".wwwwww.", ".w....w.", ".w.ss.w.", ".w.ss.w.", ".w....w.", ".w.ss.w.", ".w....w.", ".wwwwww."},   /* the plan: a note */
     {"......w.", ".....w..", "s...w...", ".s.w....", "..ss....", ".ssss...", "..ss....", ".s..s..."},   /* a fallen star */
     {"..w..w..", "...ww...", "rrrwwrrr", "rrrwwrrr", "wwwwwwww", "rrrwwrrr", "rrrwwrrr", "rrrwwrrr"},   /* a present */
+    {"..wwww..", ".w....w.", "w..ss..w", "w.ssss.w", "w..ss..w", ".w....w.", "..wwww..", "........"},   /* a region: its edge round a beacon */
 };
 
 static void icon(uint16_t *fb, int x, int y, int kind) { kit_pixmap(fb, x, y, icon_art[kind]); }

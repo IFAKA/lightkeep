@@ -653,6 +653,32 @@ bool march_region(region_t *g)
     return true;
 }
 
+bool march_goal(int *x, int *z, int *town)
+{
+    if (M.mode == MODE_CREATIVE) return false;
+    int px = (int)floorf(P.x), pz = (int)floorf(P.z), ring, sector, s = march_at(px, pz, &ring, &sector);
+    float best = 1e30f;
+    if (s == MS_OPEN) {                                   /* here: short of lanterns, a town to set; else nothing to find */
+        if (MR.net[NKR + NP_LANTERN] >= march_claim_cost(px, pz)) return false;
+        for (int i = 0; i < MAX_KEEPS; i++) {
+            const keep_t *k = keep_get(i);
+            float d = k ? (k->x - P.x) * (k->x - P.x) + (k->z - P.z) * (k->z - P.z) : 1e30f;
+            if (d < best) best = d, *x = k->x, *z = k->z;
+        }
+        *town = 1;
+        return best < 1e30f;
+    }
+    for (int r = 1; r <= NRINGS; r++)
+        for (int c = 0; c < RING_N; c++) {                /* each region's middle, tested by asking what stands there */
+            float a = (((float)c + 0.5f) / RING_N - 0.31f * (float)r) * 6.2831853f, rad = (float)(HOME_R + r * RING_W) - RING_W / 2;
+            int cx = (int)(M.sx + rad * cosf(a)), cz = (int)(M.sz + rad * sinf(a)), r2, c2;
+            float d = (cx - P.x) * (cx - P.x) + (cz - P.z) * (cz - P.z);
+            if (d < best && march_at(cx, cz, &r2, &c2) == MS_OPEN && r2 == r && c2 == c) best = d, *x = cx, *z = cz;
+        }
+    *town = 0;
+    return best < 1e30f;
+}
+
 uint32_t march_wall_sig(void) { region_t g; return march_region(&g) ? 1u + (uint32_t)g.state : 0; }
 
 /* ---------- walking in: the deal, the HUD ---------- */

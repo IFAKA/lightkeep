@@ -10,7 +10,7 @@
  * right points to the one chosen and counts the blocks; there it clears.
  * The way back: a trail of points 16 blocks apart (loops cut out) that the
  * arrow follows back to where it began. Saved after the graves. */
-enum { SP_BASE, SP_MARK, SP_START, SP_GRAVE, SP_TRAIL, SP_PHOTO, SP_LIGHT, SP_PLAN, SP_STAR, SP_GIFT, NSP };
+enum { SP_BASE, SP_MARK, SP_START, SP_GRAVE, SP_TRAIL, SP_PHOTO, SP_LIGHT, SP_PLAN, SP_STAR, SP_GIFT, SP_REGION, NSP };
 const char *guide_look(int x, int y, int z);   /* what a spot looks like: "THE LAKE", "THE HOUSE", "MY SPOT" */
 int  guide_bed(int x, int y, int z);       /* a bed slept in: its base (new if need be) is home; its number, 0 = no room */
 void guide_bed_gone(int x, int y, int z);  /* a bed broken: its base goes */
