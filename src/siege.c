@@ -107,7 +107,7 @@ int dark_mouth(const keep_t *k, int s)
         int y0 = height_at(x, z) + 1;     /* the first air on the ground as made */
         for (int y = y0 - 1; y <= y0 + 1; y++) if (get(x, y, z) == WATER) wet = true;
         for (int y = y0; y <= y0 + 1; y++) solid += (bflag[get(x, y, z)] & F_SOLID) && (l.defs & DEF_WALL || !edit_find(x, y, z));
-        if (light_at(x, y0, z) >= 6 || light_at(x, y0 + 1, z) >= 6) lit = true;
+        if (light_at(x, y0, z) >= 7 || light_at(x, y0 + 1, z) >= 7) lit = true;   /* a light beside it */
     }
     return wet && (l.defs & DEF_WATER) ? DEF_WATER : solid == 6 ? DEF_WALL : lit && (l.defs & DEF_LIGHT) ? DEF_LIGHT : DEF_OPEN;
 }
@@ -464,7 +464,7 @@ static void traps_dawn(const keep_t *k)
         int kind = N.trap[s] - 1, x, y, z; bool lined = false;
         if (!N.trap[s] || N.trap[s] == TRAP_SPENT) continue;
         for (int i = 0; i < MAX_MOBS; i++) if ((mobs[i].pad3 & DKR_HELD) && (mobs[i].pad3 & 3) == s) mobs[i].type = 0;
-        bool pit = trap_at(k, s, &x, &y, &z, &lined), lit = pit && (light_at(x, y, z) >= 6 || light_at(x, y + 1, z) >= 6);
+        bool pit = trap_at(k, s, &x, &y, &z, &lined), lit = pit && (light_at(x, y, z) >= 7 || light_at(x, y + 1, z) >= 7);
         const char *why = !pit ? "THE TRAP WAS FILLED" : !lit ? "LIGHT A TRAP TO TAME" : (kind & TR_HULK) && !lined ? "A HULK NEEDS A STONE PIT" : NULL;
         char a[48], b[48];
         if (!why && tame_add(N.keep, kind)) {

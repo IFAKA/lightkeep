@@ -1236,7 +1236,7 @@ static void play_update(const input_t *in)
         else if (use_t-- <= 0) { use(&h, dx, dy, dz, held & (BTN_B | BTN_SNEAK)); use_t = 7; }
     } else use_t = 0, bucket_used = door_press = false;
     int hid = held_id();                                       /* a torch in the hand lights the way */
-    held_light(hid < NBLOCK && (bflag[hid] & F_LIGHT) ? HL_R + 1 : 0, ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));
+    held_light(hid < NBLOCK && (bflag[hid] & F_LIGHT), ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));
     if (scr != SC_PLAY) return;                                /* a menu opened */
 
     survival_rules(moving);

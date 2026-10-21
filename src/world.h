@@ -95,17 +95,20 @@ static inline int sky_at(int x, int y, int z)
 /* Light in the hand (a torch, lamp or beacon): a small flood from the player's
  * cell into its own grid, not the world's cells, redone when the player's cell,
  * the world or the held item changes. It goes around corners like a placed torch. */
-#define HL_R 6                                     /* reach: a held light is at most HL_R + 1 (7, as placed) */
-#define HL_N (2 * HL_R + 1)
-extern uint8_t  hl[HL_N * HL_N * HL_N], hl_on;
+#define LIGHT_R 13                                 /* a light's reach: 7 - d / 2 at d steps (Minecraft's torch halved), 7 beside it, 1 at 12 and 13 */
+#define LIGHT_N (2 * LIGHT_R + 1)
+#define HL_R LIGHT_R                               /* a held light reaches as far as a placed one */
+#define HL_N LIGHT_N
+extern uint8_t  hl[(HL_N * HL_N * HL_N + 1) / 2], hl_on;   /* a level per nibble */
 extern int      hl_x, hl_y, hl_z;                  /* the grid's centre */
 extern uint32_t hl_ver;                            /* changes when the grid does */
-void held_light(int lvl, int x, int y, int z);     /* lvl 0: none */
+void held_light(int on, int x, int y, int z);      /* on 0: none */
 
 static inline int held_at(int x, int y, int z)
 {
     unsigned a = (unsigned)(x - hl_x + HL_R), b = (unsigned)(y - hl_y + HL_R), c = (unsigned)(z - hl_z + HL_R);
-    return hl_on && a < HL_N && b < HL_N && c < HL_N ? hl[(a * HL_N + b) * HL_N + c] : 0;
+    unsigned i = (a * HL_N + b) * HL_N + c;
+    return hl_on && a < HL_N && b < HL_N && c < HL_N ? hl[i >> 1] >> (i & 1) * 4 & 15 : 0;
 }
 
 /* Light level 0..7 of an air cell: the brighter of torches (placed or held) and the sky. */

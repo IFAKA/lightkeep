@@ -436,82 +436,86 @@ void world_reset(uint32_t seed)
 
 /* ---------- torch light ---------- */
 
-static bool light_near(int x0, int z0, int x1, int z1)    /* any source within 7 of the box */
+static bool light_near(int x0, int z0, int x1, int z1)    /* any source within LIGHT_R of the box */
 {
     for (int i = 0; i < nedits; i++) {
         const edit_t *e = &edits[i];
-        if ((bflag[edit_block(e->b)] & F_LIGHT) && edit_x(e) >= x0 - 7 && edit_x(e) <= x1 + 7 && edit_z(e) >= z0 - 7 && edit_z(e) <= z1 + 7)
+        if ((bflag[edit_block(e->b)] & F_LIGHT) && edit_x(e) >= x0 - LIGHT_R && edit_x(e) <= x1 + LIGHT_R && edit_z(e) >= z0 - LIGHT_R && edit_z(e) <= z1 + LIGHT_R)
             return true;
     }
     return false;
 }
 
-static uint16_t lq[400];                   /* cells within 6 steps: at most 377 */
-static uint8_t  lvis[(15 * 15 * 15 + 7) / 8];
+/* A light fades a level every two steps (Minecraft's torch, 14 a step, reaches as far); the queue holds a
+ * cell's offset in the box, 5 bits an axis, and goes ring by ring, so a cell's steps are the ring's. */
+static uint16_t lq[3304];                  /* cells within LIGHT_R steps: at most 3303 */
+static uint8_t  lvis[(LIGHT_N * LIGHT_N * LIGHT_N + 7) / 8];
+static inline int light_fade(int d) { return 7 - d / 2; }
+#define LQ(x, y, z) ((uint16_t)((x) << 10 | (y) << 5 | (z)))
 
 /* Breadth-first flood from one source; writes only inside the box. */
 static void flood(int sx, int sy, int sz, int x0, int y0, int z0, int x1, int y1, int z1)
 {
     static const int8_t nb[6][3] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
     memset(lvis, 0, sizeof lvis);
-    int n = 0, h = 0, v0 = 7 * 225 + 7 * 15 + 7;
+    int n = 0, h = 0, ring = 1, d = 0, v0 = (LIGHT_R * LIGHT_N + LIGHT_R) * LIGHT_N + LIGHT_R;
     lvis[v0 >> 3] |= (uint8_t)(1 << (v0 & 7));
-    lq[n++] = (uint16_t)(7 << 12 | 7 << 8 | 7 << 4 | 7);
+    lq[n++] = LQ(LIGHT_R, LIGHT_R, LIGHT_R);
     while (h < n) {
+        if (h == ring) { d++; ring = n; }
         unsigned q = lq[h++];
-        int ax = (int)(q >> 12), ay = (int)(q >> 8) & 15, az = (int)(q >> 4) & 15, l = (int)q & 15;
-        int x = sx + ax - 7, y = sy + ay - 7, z = sz + az - 7;
+        int ax = (int)(q >> 10), ay = (int)(q >> 5) & 31, az = (int)q & 31, l = light_fade(d);
+        int x = sx + ax - LIGHT_R, y = sy + ay - LIGHT_R, z = sz + az - LIGHT_R;
         if (x >= x0 && x <= x1 && y >= y0 && y <= y1 && z >= z0 && z <= z1) {
             uint8_t *c = &vox[col_of(x, z) * WH + y];
             if ((*c & BM) <= DCODE && (*c >> LSH) < l) *c = (uint8_t)((*c & BM) | l << LSH);   /* (a paged light's own cell keeps its page) */
         }
-        if (l <= 1) continue;
+        if (d >= LIGHT_R) continue;
         for (int k = 0; k < 6; k++) {
             int bx = ax + nb[k][0], by = ay + nb[k][1], bz = az + nb[k][2];
             int wx = x + nb[k][0], wy = y + nb[k][1], wz = z + nb[k][2];
             if (wy < 0 || wy >= WH || !in_window(wx, wz)) continue;
-            int vi = bx * 225 + by * 15 + bz;
+            int vi = (bx * LIGHT_N + by) * LIGHT_N + bz;
             if (lvis[vi >> 3] & (1 << (vi & 7))) continue;
             lvis[vi >> 3] |= (uint8_t)(1 << (vi & 7));
             if (code_flags(vox[col_of(wx, wz) * WH + wy]) & F_OPAQUE) continue;
-            lq[n++] = (uint16_t)(bx << 12 | by << 8 | bz << 4 | (l - 1));
+            lq[n++] = LQ(bx, by, bz);
         }
     }
 }
 
-uint8_t  hl[HL_N * HL_N * HL_N], hl_on;
+uint8_t  hl[(HL_N * HL_N * HL_N + 1) / 2], hl_on;
 int      hl_x, hl_y, hl_z;
 uint32_t hl_ver;
 
 /* The held light's flood: like flood() but into hl, around the player. */
-void held_light(int lvl, int x, int y, int z)
+void held_light(int on, int x, int y, int z)
 {
     static const int8_t nb[6][3] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
     static int kl, kx, ky, kz;
     static uint32_t kv;
-    if (lvl > HL_R + 1) lvl = HL_R + 1;
-    if (lvl == kl && (!lvl || (x == kx && y == ky && z == kz && world_ver == kv))) return;   /* nothing changed */
-    kl = lvl; kx = x; ky = y; kz = z; kv = world_ver;
+    on = on != 0;
+    if (on == kl && (!on || (x == kx && y == ky && z == kz && world_ver == kv))) return;   /* nothing changed */
+    kl = on; kx = x; ky = y; kz = z; kv = world_ver;
     hl_ver++;
     hl_on = 0;
-    if (!lvl || y < 0 || y >= WH || !in_window(x, z) || (bflag[get(x, y, z)] & F_OPAQUE)) return;
+    if (!on || y < 0 || y >= WH || !in_window(x, z) || (bflag[get(x, y, z)] & F_OPAQUE)) return;
     memset(hl, 0, sizeof hl);
     hl_on = 1; hl_x = x; hl_y = y; hl_z = z;
-    int n = 0, h = 0;
-    hl[(HL_R * HL_N + HL_R) * HL_N + HL_R] = (uint8_t)lvl;
-    lq[n++] = (uint16_t)(HL_R << 12 | HL_R << 8 | HL_R << 4 | lvl);
+    int n = 0, h = 0, ring = 1, d = 0, i0 = (HL_R * HL_N + HL_R) * HL_N + HL_R;
+    hl[i0 >> 1] |= (uint8_t)(7 << (i0 & 1) * 4);
+    lq[n++] = LQ(HL_R, HL_R, HL_R);
     while (h < n) {
+        if (h == ring) { d++; ring = n; }
         unsigned q = lq[h++];
-        int ax = (int)(q >> 12), ay = (int)(q >> 8) & 15, az = (int)(q >> 4) & 15, l = (int)q & 15;
-        if (l <= 1) continue;
+        int ax = (int)(q >> 10), ay = (int)(q >> 5) & 31, az = (int)q & 31;
+        if (d >= HL_R) continue;
         for (int k = 0; k < 6; k++) {
             int bx = ax + nb[k][0], by = ay + nb[k][1], bz = az + nb[k][2];
-            if (bx < 0 || bx >= HL_N || by < 0 || by >= HL_N || bz < 0 || bz >= HL_N) continue;
-            int wx = x + bx - HL_R, wy = y + by - HL_R, wz = z + bz - HL_R;
-            uint8_t *c = &hl[(bx * HL_N + by) * HL_N + bz];
-            if (*c || wy < 0 || wy >= WH || !in_window(wx, wz) || (bflag[get(wx, wy, wz)] & F_OPAQUE)) continue;
-            *c = (uint8_t)(l - 1);
-            lq[n++] = (uint16_t)(bx << 12 | by << 8 | bz << 4 | (l - 1));
+            int wx = x + bx - HL_R, wy = y + by - HL_R, wz = z + bz - HL_R, i = (bx * HL_N + by) * HL_N + bz;
+            if ((hl[i >> 1] >> (i & 1) * 4 & 15) || wy < 0 || wy >= WH || !in_window(wx, wz) || (bflag[get(wx, wy, wz)] & F_OPAQUE)) continue;
+            hl[i >> 1] |= (uint8_t)(light_fade(d + 1) << (i & 1) * 4);
+            lq[n++] = LQ(bx, by, bz);
         }
     }
 }
@@ -533,8 +537,8 @@ static void relight(int x0, int y0, int z0, int x1, int y1, int z1)
     for (int i = 0; i < nedits; i++) {
         const edit_t *e = &edits[i];
         if (!(bflag[edit_block(e->b)] & F_LIGHT) || !in_window(edit_x(e), edit_z(e))) continue;
-        if (edit_x(e) < x0 - 7 || edit_x(e) > x1 + 7 || edit_z(e) < z0 - 7 || edit_z(e) > z1 + 7 ||
-            e->y < y0 - 7 || e->y > y1 + 7) continue;
+        if (edit_x(e) < x0 - LIGHT_R || edit_x(e) > x1 + LIGHT_R || edit_z(e) < z0 - LIGHT_R || edit_z(e) > z1 + LIGHT_R ||
+            e->y < y0 - LIGHT_R || e->y > y1 + LIGHT_R) continue;
         flood(edit_x(e), e->y, edit_z(e), x0, y0, z0, x1, y1, z1);
     }
     world_ver++;
@@ -596,8 +600,8 @@ static void recompute_top(void)
 }
 
 /* A new row of columns at x (or z): light from torches near it. */
-static void relight_x(int x) { if (light_near(x, oz, x, oz + WIN - 1)) relight(x - 7, 0, oz, x + 7, WH - 1, oz + WIN - 1); }
-static void relight_z(int z) { if (light_near(ox, z, ox + WIN - 1, z)) relight(ox, 0, z - 7, ox + WIN - 1, WH - 1, z + 7); }
+static void relight_x(int x) { if (light_near(x, oz, x, oz + WIN - 1)) relight(x - LIGHT_R, 0, oz, x + LIGHT_R, WH - 1, oz + WIN - 1); }
+static void relight_z(int z) { if (light_near(ox, z, ox + WIN - 1, z)) relight(ox, 0, z - LIGHT_R, ox + WIN - 1, WH - 1, z + LIGHT_R); }
 
 /* The skylight distances beside a row that came or left are for columns at the window's edge, 24 blocks
  * away, where nothing is drawn or lit: they wait their turn, one rectangle a frame, so the frame that
@@ -677,7 +681,7 @@ void world_regen(int x0, int z0, int x1, int z1)
             update_colh(col);
         }
     recompute_top();
-    if (light_near(x0, z0, x1, z1)) relight(x0 - 7, 0, z0 - 7, x1 + 7, WH - 1, z1 + 7);
+    if (light_near(x0, z0, x1, z1)) relight(x0 - LIGHT_R, 0, z0 - LIGHT_R, x1 + LIGHT_R, WH - 1, z1 + LIGHT_R);
     world_ver++;
 }
 
@@ -711,7 +715,7 @@ bool set_block(int x, int y, int z, int b)
     if (colh[col] != h) update_near(x, z, x, z);
     if (b != AIR && y + 1 > top) top = y + 1;              /* keeps the sky early-out exact */
     if (((bflag[old] | bflag[b]) & F_LIGHT) || light_near(x, z, x, z))   /* the write cleared its light */
-        relight(x - 7, y - 7, z - 7, x + 7, y + 7, z + 7);
+        relight(x - LIGHT_R, y - LIGHT_R, z - LIGHT_R, x + LIGHT_R, y + LIGHT_R, z + LIGHT_R);
     world_ver++;
     water_wake(x, y, z, old, b);
     return true;
