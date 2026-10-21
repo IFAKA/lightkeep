@@ -1517,6 +1517,10 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
         const samp_t *A = &top_row[gi], *B = &top_row[gi + 1], *C = &bot_row[gi], *D = &bot_row[gi + 1];
         bool flat = A->key == B->key && A->key == C->key && A->key == D->key &&
                     !(A->key && (bflag[A->b] & F_CROSS));  /* gaps between corners */
+        if (!flat && A->key && A->b == WATER && B->b == WATER && C->b == WATER && D->b == WATER &&
+            A->face == B->face && A->face == C->face && A->face == D->face && !A->tg && !B->tg && !C->tg && !D->tg &&
+            (A->wa < 32 || B->wa < 32 || C->wa < 32 || D->wa < 32))
+            flat = true;                                    /* water's shelf edge (its own flow, light or depth keys differ): blended across, not stepped per pixel */
         bool clear = flat && A->key && A->b == WATER &&     /* clear water in the patch: blend what is under */
                      (A->wa < 32 || B->wa < 32 || C->wa < 32 || D->wa < 32);
         unsigned cmask = 0;
