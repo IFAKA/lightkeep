@@ -287,7 +287,7 @@ static const snd_t SND[NSFX] = {
     [SFX_ORE] = {C_REWARD, F_PITCHED, 5},   [SFX_ORE_GEM] = {C_REWARD, F_PITCHED, -9},
     [SFX_STAR] = {C_REWARD, F_PITCHED | F_DUCK, -5}, [SFX_TRAVEL] = {C_REWARD, F_PITCHED | F_DUCK, -14},
     [SFX_BIRD] = {C_AMB, 0, -33},             [SFX_CRICKET] = {C_AMB, 0, -27},  [SFX_LAP] = {C_AMB, 0, -33},
-    [SFX_WIND_FAR] = {C_AMB, 0, -34},         [SFX_RAIN] = {C_AMB, 0, -33},         [SFX_MOOD] = {C_AMB, F_PITCHED, -44},
+    [SFX_WIND_FAR] = {C_AMB, 0, -34},         [SFX_RAIN] = {C_AMB, 0, -26},         [SFX_MOOD] = {C_AMB, F_PITCHED, -44},
     [SFX_BACK] = {C_UI, F_PITCHED, -5},      [SFX_NO] = {C_UI, F_PITCHED, -14},
     [SFX_STEP_STONE] = {C_STEP, 0, 3},      [SFX_STEP_WOOD] = {C_STEP, 0, -21},       [SFX_STEP_CRUNCH] = {C_STEP, 0, -2},
     [SFX_STEP_LEAF] = {C_STEP, 0, 7},       [SFX_VANISH] = {C_CREATURE, 0, -10},
@@ -905,7 +905,7 @@ void audio_init(void)
  * Minecraft's rule: it builds while the player is deep and in the dark, falls in the open, and when it
  * is full a low breath plays and it starts over (about a minute and a half in the dark). Never in a menu
  * or on the title. It also tells the echo what space the player is in. */
-static uint32_t amb_wait = 6 * TARGET_FPS, amb_mood;
+static uint32_t amb_wait = 6 * TARGET_FPS, amb_mood, rain_wait;
 static uint16_t amb_n[NAMB];
 #define MOOD_FULL (90 * TARGET_FPS)
 
@@ -928,12 +928,17 @@ void ambience_tick(uint32_t frame)
     if (mood.space == SP_CAVE && light_at(px, py, pz) <= 2) { if (amb_mood < MOOD_FULL) amb_mood += 2; }
     else if (amb_mood) amb_mood--;
     if (amb_mood >= MOOD_FULL) { amb_mood = 0; amb_n[AMB_MOOD]++; sfx(SFX_MOOD); return; }
+    if (rain_wait) rain_wait--;
+    else if (climate_wet() > 24 && !climate_snowing() && mood.space != SP_CAVE) {   /* rain is a bed, not a bird: it laps over itself, heavier with the front, dull and far under a roof */
+        int w = climate_wet();
+        rain_wait = 2 * TARGET_FPS; amb_n[AMB_RAIN]++;
+        play(SFX_RAIN, (0.3f + 0.7f * (float)w / 255.0f) * (open ? 1.0f : 0.4f), open ? 0.0f : 1.0f);
+    }
     if (amb_wait) { amb_wait--; return; }
     uint32_t h = hash4((int)frame, (int)M.day, 7, 911);
     amb_wait = (8 + h % 18) * TARGET_FPS;
     if (mood.night && open) amb_wait = (3 + h % 5) * TARGET_FPS;   /* a cricket again soon: the night is never quite silent */
     int semi = (int)((h >> 8) % 7) - 3;
-    if (open && climate_wet() > 96 && !climate_snowing()) { amb_wait = 5 * TARGET_FPS / 2; amb_n[AMB_RAIN]++; sfx(SFX_RAIN); return; }   /* rain, again before it ends */
     if (climate_snowing() && climate_wet() > 96) return;   /* falling snow: the land hushed */
     if (!mood.night && open && block_near(LEAVES, px, py, pz, 5, 3)) { amb_n[AMB_BIRD]++; sfx_pitch(SFX_BIRD, semi); }
     else if (mood.night && open) { amb_n[AMB_CRICKET]++; sfx(SFX_CRICKET); }
@@ -942,7 +947,7 @@ void ambience_tick(uint32_t frame)
 }
 
 int  ambience_played(int kind) { return kind >= 0 && kind < NAMB ? amb_n[kind] : 0; }
-void ambience_reset(void) { amb_wait = 6 * TARGET_FPS; amb_mood = 0; memset(amb_n, 0, sizeof amb_n); }
+void ambience_reset(void) { amb_wait = 6 * TARGET_FPS; amb_mood = 0; rain_wait = 0; memset(amb_n, 0, sizeof amb_n); }
 int  ambience_mood(void) { return (int)amb_mood; }
 
 #define CH 64
@@ -951,7 +956,7 @@ static float b_mus[CH], b_sfx[CH], b_send[CH];
 size_t audio_ram(void)
 {
     return sizeof V + sizeof cur + sizeof eb + sizeof b_mus + sizeof b_sfx + sizeof b_send + sizeof mel + sizeof bass + sizeof PH +
-           sizeof amb_wait + sizeof amb_mood + sizeof amb_n + 136;   /* the mix's, the echo's and the composer's scalars */
+           sizeof amb_wait + sizeof amb_mood + sizeof rain_wait + sizeof amb_n + 136;   /* the mix's, the echo's and the composer's scalars */
 }
 
 void audio_test_chord(int vol)                     /* six triangles at once, straight to the mix (tests: the limiter) */
