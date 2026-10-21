@@ -643,6 +643,8 @@ bool march_region(region_t *g)
     int ring, sector;
     place((int)floorf(P.x), (int)floorf(P.z), &ring, &sector);
     g->sx = M.sx; g->sz = M.sz;
+    int ms = march_at((int)floorf(P.x), (int)floorf(P.z), &ring, &sector);
+    g->state = ms == MS_HOME ? 3 : ms == MS_LOCKED ? 0 : ms == MS_OPEN || ms == MS_FRONT ? 1 : 2;
     if (!ring) { g->r0 = 0; g->r1 = HOME_R; g->wedge = false; g->a0 = g->a1 = 0; return true; }
     g->r0 = (float)(HOME_R + (ring - 1) * RING_W); g->r1 = g->r0 + RING_W;
     g->a0 = ((float)sector / RING_N - 0.31f * (float)ring) * 6.2831853f;
@@ -650,6 +652,8 @@ bool march_region(region_t *g)
     g->wedge = true;
     return true;
 }
+
+uint32_t march_wall_sig(void) { region_t g; return march_region(&g) ? 1u + (uint32_t)g.state : 0; }
 
 /* ---------- walking in: the deal, the HUD ---------- */
 
@@ -698,20 +702,22 @@ bool march_hud(char l[3][48], int *col)
     uint16_t mul[NKR];
     *col = 0;
     if (s == MS_LOCKED) {
-        ui_fmt(l[0], 48, "CIRCLE %d: LAND NOT YET KNOWN", ring);
-        ui_fmt(l[1], 48, "TAKE A REGION IN CIRCLE %d TO OPEN IT", ring - 1);
+        ui_fmt(l[0], 48, "A REGION YOU CANNOT REACH YET");
+        ui_fmt(l[1], 48, "OWN A REGION IN CIRCLE %d FIRST", ring - 1);
         ui_fmt(l[2], 48, "NIGHTS HERE: +%d GLOOMS", keep_danger_add(P.x, P.z));
         *col = 1;
         return true;
     }
     march_title(set, t, sizeof t);
     march_land(set, ring, mul);
-    mul_line(l[1], 48, mul);
+    char y[40];
+    mul_line(y, sizeof y, mul);
+    ui_fmt(l[1], 48, "YIELD: %s", y);
     if (s == MS_OPEN || s == MS_FRONT) {
-        ui_fmt(l[0], 48, "%s REGION, CIRCLE %d", t, ring);
+        ui_fmt(l[0], 48, "NEW REGION: %s, NOT YOURS YET", t);
         int c = march_claim_cost(x, z), have = MR.net[NKR + NP_LANTERN];
         if (s == MS_FRONT) ui_fmt(l[2], 48, "MASTER AN OPEN REGION FIRST (%d OPEN)", MARCH_FRONT), *col = 1;
-        else ui_fmt(l[2], 48, "TAKE IT: %d LANTERNS (YOU HAVE %d)", c, have), *col = have < c;
+        else ui_fmt(l[2], 48, "TAKE IT WITH %d LANTERNS (YOU HAVE %d)", c, have), *col = have < c;
     } else if (s == MS_SETTLED) {
         ui_fmt(l[0], 48, "YOUR FINISHED %s REGION", t);
         ui_fmt(l[2], 48, "IT SENDS WHAT IT MAKES TO YOUR TOWNS");

@@ -699,6 +699,7 @@ static uint8_t wall_v[RW];                 /* 1: a vertical line of the grid run
 static uint8_t wall_id[RW];                /* which side (scratch) */
 static float   wall_lat[RW];               /* where along it (scratch) */
 static bool    walls_any;
+static uint16_t wall_col;                  /* its colour by what the region is to the player */
 static float   wall_c0, wall_c1;           /* a row's slope: dy(j) = wall_c0 - wall_c1 * j */
 
 static void walls_setup(void)
@@ -706,6 +707,8 @@ static void walls_setup(void)
     walls_any = false;
     region_t g;
     if (cam.map || cam.skip == WATER || !march_region(&g)) return;
+    static const uint8_t wc[4][3] = {{150, 165, 185}, {255, 215, 80}, {90, 230, 120}, {190, 225, 255}};   /* out of reach, open to take, yours, home */
+    wall_col = RGB565(wc[g.state][0], wc[g.state][1], wc[g.state][2]);
     memset(wall_t, 0, sizeof wall_t);
     memset(wall_v, 0, sizeof wall_v);
     float wx = cam.ex - g.sx, wz = cam.ez - g.sz;
@@ -765,7 +768,7 @@ static uint16_t wall_px(int i, int j, uint16_t col)
         float y = cam.ey + s * (wall_c0 - wall_c1 * (float)j);
         line = floorf(y * (1.0f / WALL_GRID)) != floorf((y + s * wall_c1) * (1.0f / WALL_GRID));   /* a line every WALL_GRID blocks up */
     }
-    return blend565(col, RGB565(255, 215, 80), line ? wall_a[i] : (wall_a[i] >> 2) + 1);
+    return blend565(col, wall_col, line ? wall_a[i] : (wall_a[i] >> 2) + 1);
 }
 
 /* ---------- bits of a broken block: a puff of its own colours, falling ---------- */

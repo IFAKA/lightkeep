@@ -1362,7 +1362,7 @@ static void make_vsig(vsig_t *v)
     v->use = aim_use;                                        /* the use mark round the cross */
     v->sleep = (sleep_t ? sleep_t : travel_fade()) | arrive_t << 16;
     v->water = render_water_sig();
-    v->beams = wonders_sig();
+    v->beams = wonders_sig() + march_wall_sig() * 0x10001u;
     v->fx = fx_sig();
     v->season = photo_season() * 8 + season_now();
     v->sky = sky_sig();

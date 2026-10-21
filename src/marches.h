@@ -13,7 +13,8 @@ enum { MS_HOME, MS_LOCKED, MS_FRONT, MS_OPEN, MS_LIVE, MS_FULL, MS_SETTLED };   
 #define MARCH_FRONT 2                      /* claimed marches not yet mastered, at most */
 extern const char *const march_rule_name[NMRULE], *const march_rule_does[NMRULE], *const prod_name[NPROD];
 extern const uint16_t works_in[NPROD][NKR];   /* what one product takes */
-typedef struct { float sx, sz, r0, r1, a0, a1; bool wedge; } region_t;   /* the region under the player: rings r0..r1 round (sx, sz), angles a0..a1 (wedge), else the home disc */
+typedef struct { float sx, sz, r0, r1, a0, a1; bool wedge; int state; } region_t;   /* the region under the player: rings r0..r1 round (sx, sz), angles a0..a1 (wedge), else the home disc; state: 0 not reachable, 1 open to take, 2 yours, 3 home */
+uint32_t march_wall_sig(void);           /* what the wall shows besides the camera: its colour */
 bool march_region(region_t *g);            /* false in creative */
 int  march_at(int x, int z, int *ring, int *sector);   /* MS_*; ring 0: the home ring */
 int  march_rules(int x, int z);            /* the rules' bits there (0: none dealt) */
