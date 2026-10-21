@@ -52,6 +52,7 @@ water    build/water
 air      build/air
 moon     build/moon
 bow      build/bow
+eclipse  build/eclipse
 soil     build/soil
 marches  build/marches
 '

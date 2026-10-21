@@ -36,6 +36,8 @@
 #define MOON_R       0.034f                /* the disc's radius, as a direction (about 2 degrees) */
 #define MOON_NEAR    122                   /* 3.5 days of the month, in 1/1024: a full or new moon's nights (a week of each) */
 #define MOON_CLOUD   64                    /* climate_wet() from here: cloud hides the moon */
+#define ECL_SPAN     64                    /* a sun's eclipse: day_q steps (of 512) from noon to its first touch (about 1.5 h) */
+#define ECL_TOTAL    8                     /* and its totality's half (real: up to 3.7 min of a 3 h eclipse; longer, to be seen) */
 #define BOW_T        (45 * TARGET_FPS)     /* frames a rainbow stands after the rain stops by a low sun */
 #define BOW_K0       0.5349f               /* cos^2 of 43 degrees: the red edge (real 42.4; a little wider, to be seen on a small screen) */
 #define BOW_K1       0.5868f               /* cos^2 of 40 degrees: the violet edge (real 40.6) */
@@ -64,6 +66,9 @@ static float    fall_d0[3], fall_d1[3];    /* where it starts and ends, as direc
 static int      fall_x, fall_z;            /* where it lands (fall_x == 0x7FFF: in the sea, nothing to find) */
 static uint32_t fall_seed;
 static bool     fall_gift;                 /* the flight is a present's lantern, not a star */
+static uint32_t ecl_day;                   /* the date the eclipse below was worked out for */
+static int8_t   ecl_kind;                  /* that date's eclipse: 0 none, ECL_MOON tonight's moon, ECL_SUN today's sun */
+static uint8_t  ecl_was;                   /* the last frame's eclipse under way (the trail's once) */
 static uint16_t bow_t;                     /* frames of the rainbow left */
 static bool     bow_rain;                  /* the last frame it rained where you are */
 bool            sky_bow;                   /* this frame the rainbow is drawn: sky_sj[i][0..1] hold its rows (by day no stars) */
@@ -110,9 +115,69 @@ int moon_phase(void)                                        /* 0..1023 round the
 int moon_light(void)
 {
     if (!svc_today()) return 0;
+    if (sky_eclipse() == ECL_MOON && sky_eclipse_now() > 128) return 0;   /* the moon in the Earth's shadow */
     int p = moon_phase(), d = p > 512 ? p - 512 : 512 - p;   /* 0 at full, 512 at new */
     if (d >= 512 - MOON_NEAR) return -1;
     return d < MOON_NEAR && climate_wet() < MOON_CLOUD ? 1 : 0;
+}
+
+/* ---------- eclipses (WORLD.md rule 22): on their real dates ---------- */
+
+static float deg(double a) { a -= 360.0 * (double)(long long)(a / 360.0); return (float)a * (PI_F / 180); }
+
+/* Meeus, Astronomical Algorithms ch. 54: the eclipse at lunation k (whole: a new moon, + 0.5: a full one), from its
+   gamma (the shadow's axis from the Earth's centre, in Earth radii) and u (the umbra's radius). Its day (since
+   2000-01-01, UTC) comes from the mean phase, within a day of the real one (build/sky checks 16 known dates). */
+static int ecl_at(double k, uint32_t *day)
+{
+    double T = k / 1236.85;
+    float F = deg(160.7108 + 390.67050284 * k - 0.0016118 * T * T), M = deg(2.5534 + 29.10535670 * k),
+          Mp = deg(201.5643 + 385.81693528 * k), Om = deg(124.7746 - 1.56375588 * k), E = 1.0f - 0.002516f * (float)T;
+    *day = (uint32_t)(5.59766 + 29.530588861 * k);
+    float sF = fsin(F);
+    if (sF > 0.36f || sF < -0.36f) return 0;                 /* the moon too far from its node */
+    float F1 = F - 0.02665f * (PI_F / 180) * fsin(Om);
+    float P = 0.2070f * E * fsin(M) + 0.0024f * E * fsin(2 * M) - 0.0392f * fsin(Mp) + 0.0116f * fsin(2 * Mp) - 0.0073f * E * fsin(Mp + M) + 0.0067f * E * fsin(Mp - M) + 0.0118f * fsin(2 * F1);
+    float Q = 5.2207f - 0.0048f * E * fcos(M) + 0.0020f * E * fcos(2 * M) - 0.3299f * fcos(Mp) - 0.0060f * E * fcos(Mp + M) + 0.0041f * E * fcos(Mp - M);
+    float W = fcos(F1); if (W < 0) W = -W;
+    float g = (P * fcos(F1) + Q * fsin(F1)) * (1.0f - 0.0048f * W), u = 0.0059f + 0.0046f * E * fcos(M) - 0.0182f * fcos(Mp) + 0.0004f * fcos(2 * Mp) - 0.0005f * fcos(M + Mp);
+    if (g < 0) g = -g;
+    bool full = k - (double)(long long)k != 0;
+    if (full) return g < 0.4678f - u ? ECL_MOON : 0;          /* the whole moon in the Earth's umbra: a total lunar eclipse */
+    if (g >= 0.9972f) return 0;                              /* the moon's shadow's axis misses the Earth */
+    return u < 0.0047f ? ECL_SUN : ECL_RING;                /* its umbra reaches the ground (total; hybrid as total), or falls short: a ring */
+}
+
+int sky_eclipse(void)                                       /* today's eclipse: 0, ECL_MOON (tonight) or ECL_SUN (today) */
+{
+    uint32_t d = svc_today();
+    if (!d) return 0;
+    if (d != ecl_day) {
+        ecl_day = d; ecl_kind = 0;
+        double k0 = (double)(long long)(((double)d - 5.59766) / 29.530588861) - 1;
+        for (int s = 0; s < 6; s++) { uint32_t dd; int e = ecl_at(k0 + 0.5 * s, &dd); if (e && dd == d) ecl_kind = (int8_t)e; }
+    }
+    return ecl_kind;
+}
+
+/* How far the eclipse is now, 0..256 (256: total), by the hour: the moon's round the middle of the night, the sun's
+   round noon. */
+static float night_f(void);
+int sky_eclipse_now(void)
+{
+    int e = sky_eclipse(), t = (int)M.tod, set0 = night_start(), x;
+    if (e >= ECL_SUN) {
+        if (t >= set0) return 0;
+        x = t * 512 / set0 - 256;
+    } else if (e == ECL_MOON) {
+        float f = night_f();
+        if (f < 0) return 0;
+        x = (int)((f - 0.5f) * 512);
+    } else return 0;
+    if (x < 0) x = -x;
+    int top = e == ECL_RING ? 232 : 256;                     /* a ring: the moon too small to cover it all */
+    if (x <= ECL_TOTAL) return top;
+    return x >= ECL_SPAN ? 0 : top * (ECL_SPAN - x) / (ECL_SPAN - ECL_TOTAL);
 }
 
 /* How far the night has come, 0 (sunset) .. 1 (sunrise); -1 by day. */
@@ -290,6 +355,9 @@ void sky_tick(uint32_t frame)
     else if (bow_rain && sky_S > 3 && sun_low()) { bow_t = BOW_T; trail(TK_SKY, SKY_BOW); }
     else if (bow_t) bow_t--;
     bow_rain = rain;
+    int en = sky_eclipse_now() > 0;
+    if (en && !ecl_was && !mood.space) trail(TK_SKY, sky_eclipse() >= ECL_SUN ? SKY_ECL_SUN : SKY_ECL_MOON);
+    ecl_was = (uint8_t)en;
     if (fall_t) {
         if (--fall_t == 0) { if (fall_gift) gift_land(); else fall_land(); }
         return;
@@ -351,6 +419,7 @@ uint32_t sky_sig(void)
     h ^= (uint32_t)(climate_fog() >> 5) * 2246822519u;    /* a fog, in eighths */
     h ^= clouds_sig();                                     /* the clouds, as they move */
     h ^= (uint32_t)bow_a() * 0x27d4eb2fu;                  /* a rainbow, as it comes and goes */
+    h ^= (uint32_t)sky_eclipse_now() * 0x9e3779b1u;        /* an eclipse, as it goes */
     return h;
 }
 
@@ -436,6 +505,16 @@ static void bow(const float sun[3], const float f[3], const float r[3], const fl
     }
 }
 
+/* The sun at an eclipse's height: the moon's black disc in a ring, the corona's pale light (total) or the sun's own
+   rim round a moon too small to cover it (a ring of fire), as twelve bright points. */
+static void eclipsed(float ic, float jc, float rr, bool ring)
+{
+    disc(ic, jc, rr, -1.0f);
+    sky_moon_c = RGB565(4, 4, 10);
+    for (int k = 0; k < 12; k++) { float a = (float)k * (PI_F / 6); add_star((int)(ic + (rr + 1.2f) * fcos(a)), (int)(jc + (rr + 1.2f) * fsin(a)), true); }
+    sky_star_c[1] = ring ? RGB565(255, 200, 90) : RGB565(225, 230, 255);
+}
+
 /* A present's lantern: a warm 2 x 2 with the present, dimmer, under it (it has the columns to itself: by day no stars). */
 static void lantern(const float f[3], const float r[3], const float u[3], float th, float tv)
 {
@@ -481,14 +560,28 @@ void sky_setup(const float f[3], const float r[3], const float u[3], float th, f
         if (zc >= 0.05f) {
             float rr = MOON_R / zc * (RW * 0.5f) / th;
             if (rr < 1.5f) rr = 1.5f;
-            disc(ic, jc, rr, -1.0f);
+            int ec = sky_eclipse() >= ECL_SUN ? sky_eclipse_now() : 0;
+            if (ec >= 232) eclipsed(ic, jc, rr, sky_eclipse() == ECL_RING);
+            else disc(ic, jc, rr, -1.0f + (float)ec * (2.0f / 256));   /* the moon comes over it from one side */
             halo(ic, jc, zc, th);
             sky_moon_c = blend565_(skyc, blend565_(RGB565(255, 250, 225), RGB565(255, 165, 60), dl >= 7 ? 0 : (7 - dl) * 10), 28);
+            if (ec >= 232) sky_moon_c = RGB565(4, 4, 10);   /* the moon's black disc */
         }
         sky_bow_a = (uint8_t)bow_a();
         if (sky_bow_a) bow(d, f, r, u, th, tv);
         if (fall_t && fall_gift) lantern(f, r, u, th, tv);
         return;
+    }
+    int ec = sky_eclipse_now();
+    if (sky_eclipse() >= ECL_SUN && ec) {                      /* the sun's eclipse has made it dark: the sun where it is */
+        arc_dir((float)((int)M.tod * 512 / night_start()) * (1.0f / 512), d);   /* (day_q is -1 in this dark) */
+        project(d, f, r, u, th, tv, &ic, &jc, &zc);
+        if (zc >= 0.05f) {
+            float rr = MOON_R / zc * (RW * 0.5f) / th;
+            if (rr < 1.5f) rr = 1.5f;
+            if (ec >= 232) eclipsed(ic, jc, rr, sky_eclipse() == ECL_RING);
+            else { disc(ic, jc, rr, -1.0f + (float)ec * (2.0f / 256)); sky_moon_c = RGB565(255, 250, 225); }
+        }
     }
     /* the moon */
     if (moon_dir(d)) {
@@ -501,6 +594,8 @@ void sky_setup(const float f[3], const float r[3], const float u[3], float th, f
             disc(ic, jc, rr, fcos((float)moon_phase() * (2 * PI_F / 1024)));   /* the terminator */
             int a = dl == 1 ? 32 : dl == 2 ? 22 : 10;         /* paler against a brighter sky */
             sky_moon_c = blend565_(skyc, RGB565(236, 236, 214), a);
+            if (sky_eclipse() == ECL_MOON && ec)               /* in the Earth's shadow: copper, the sunsets round the Earth on it */
+                sky_moon_c = blend565_(sky_moon_c, blend565_(skyc, RGB565(150, 58, 30), 26), ec >> 3);
         }
     }
     /* the stars, when it is dark */
@@ -543,6 +638,6 @@ void sky_setup(const float f[3], const float r[3], const float u[3], float th, f
 size_t sky_ram(void)
 {
     return sizeof star_q + sizeof sky_on + sizeof sky_halo + sizeof sky_hi + sizeof sky_hj + sizeof sky_hr + sizeof sky_mj0 + sizeof sky_mj1 + sizeof sky_mg0 + sizeof sky_mg1 + sizeof sky_sj + sizeof sky_sn + sizeof sky_ci +
-           sizeof sky_moon_c + sizeof sky_star_c + sizeof bow_t + sizeof bow_rain + sizeof sky_bow + sizeof sky_bow_a + 3 * sizeof moon_ic + sizeof fall_t + sizeof fall_d0 + sizeof fall_d1 +
+           sizeof sky_moon_c + sizeof sky_star_c + sizeof bow_t + sizeof bow_rain + sizeof ecl_day + sizeof ecl_kind + sizeof ecl_was + sizeof sky_bow + sizeof sky_bow_a + 3 * sizeof moon_ic + sizeof fall_t + sizeof fall_d0 + sizeof fall_d1 +
            sizeof fall_x + sizeof fall_z + sizeof fall_seed + sizeof fall_gift + sizeof PR;
 }

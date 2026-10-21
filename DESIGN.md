@@ -96,6 +96,11 @@ under 42 degrees), a rainbow stands for 45 s opposite the sun: an arc of six col
 round the point opposite the sun), fading in and out. None at noon, after snow or while it rains (build/bow; trail
 TK_SKY marks it).
 
+Eclipses (sky.c, milestone 16): on the real dates. On a total solar eclipse's day the moon comes over the sun from an
+hour and a half before noon; at noon it is night for a few minutes, stars out and the sun a black disc in a pale ring,
+and the dark's creatures with it; on an annular one's day the noon is a ring of fire in a dimmed day. On a total
+lunar eclipse's night the moon turns copper round midnight and gives no light (build/eclipse; trail TK_SKY).
+
 The food chain (mobs.c, milestone 16): grazers (bunnies, boars) and hunters (owls) go round in Lotka-Volterra's
 wave: 128 days (4 game years, as voles' and hares' 3-4 years), the hunters a quarter behind. Each 128-block land has
 its own place in the wave, worked out from the day, not stored. At the grazers' peak up to two and a half times as

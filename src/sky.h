@@ -37,6 +37,11 @@ extern uint16_t sky_moon_c, sky_star_c[2];
 extern bool     sky_bow;                   /* by day a rainbow stands: sky_sj[i][0..1] hold its rows, red to violet */
 extern uint8_t  sky_bow_a;
 extern const uint16_t sky_bow_c[6];
+#define ECL_MOON 1
+#define ECL_SUN  2
+#define ECL_RING 3
+int  sky_eclipse(void);                    /* today's eclipse on its real date: 0, ECL_MOON (tonight's), ECL_SUN (today's, total) or ECL_RING (annular) */
+int  sky_eclipse_now(void);                /* how far it is now, 0..256 (total) */
 int  sky_bow_left(void);                   /* frames of a rainbow left (tests) */
 void sky_bow_now(void);                    /* a rainbow now (tests) */
 extern bool  sky_halo;                     /* the sun or moon is up: its 22-degree halo's centre and radius on the ray grid */

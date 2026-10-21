@@ -235,6 +235,10 @@ void update_sky(void)
     else if (t < set0) dl = 16;
     else if (t < set0 + rise) dl = 16 - (t - set0) * 16 / rise;
     else dl = 0;
+    if (sky_eclipse() >= ECL_SUN) {                          /* the sun covered: light falls with the bare part, felt past 3/4 (a ring's past 7/8) */
+        int ec = sky_eclipse_now(), bare = (256 - ec) * (sky_eclipse() == ECL_RING ? 8 : 4);
+        if (bare < 256) dl = dl * bare / 256;
+    }
     sky_S = 1 + (dl * 6 + 8) / 16;
     mood.night = sky_S <= 3;
     int r = 12 + (120 - 12) * dl / 16, g = 16 + (170 - 16) * dl / 16, b = 40 + (240 - 40) * dl / 16;
