@@ -77,7 +77,12 @@ void audio_key(int *tonic, int *mode) { *tonic = key_tonic; *mode = key_mode; }
 #define OCT   5
 
 /* ---------- voices ---------- */
-enum { W_PULSE, W_TRI, W_BAND, W_GRIT, W_CRIK };           /* band: smooth noise ring-modulated to a band around f; grit: raw noise at rate f; crik: a sine at f in pulses (nph, ninc) grouped in chirps (r0, r1), dc latching a chirp's gate */
+enum { W_PULSE, W_TRI, W_SINE, W_BAND, W_GRIT, W_CRIK, W_GRAINS, W_GUST };   /* the first three have a note (tests: wave < 3) */
+/* band: smooth noise ring-modulated to a band around f; grit: raw noise at rate f; crik: a sine at f in pulses (nph, ninc)
+ * grouped in chirps (r0, r1), dc latching a chirp's gate; grains: random hits, each a damped sine at its own pitch
+ * (lo..hi), one every gap samples (+- spread), the gap times grow at each, a hit's level times dec a sample, its pitch
+ * times mul (Cook's PhISEM: gravel, debris, bubbles, a throat's pulses); gust: band noise whose pitch and strength
+ * wander between random targets (lo to hi) every gap samples (Farnell, Designing Sound: wind) */
 #define NV   10
 #define NMUS 3                                     /* voices 0-2 are the music's: the melody on 0 and 1 by turns, the bass on 2 */
 #define END_LOG2 (-8.3f)                           /* a voice decays -50 dB over its length, or over 200 ms if shorter */
@@ -88,6 +93,7 @@ typedef struct {
     float nph, ninc, r0, r1;                       /* band noise: its own phase and the two values it moves between */
     float amp, k, att_inv;                         /* level, its decay per sample, 1 / attack */
     float duty, dc, send;                          /* a pulse's duty and mean (taken off); the echo send */
+    float lo, hi, gap, spread, grow, dec, ge, wait; /* grains and gust (above); ge: a grain's level, a gust's centre step */
     int32_t n, delay, att, att_n;                  /* samples left, to wait, of attack left, of attack */
     uint32_t rng;
     uint8_t wave, mus, pri, duck;
@@ -129,6 +135,28 @@ static void render(voice_t *v, float *out, float *send, int n)
             v->nph += v->ninc;
             if (v->nph >= 1.0f) { v->nph -= 1.0f; v->dc = v->r0 < 0.42f ? 1.0f : 0.0f; }
             v->r0 += v->r1; if (v->r0 >= 1.0f) v->r0 -= 1.0f;
+        } else if (v->wave == W_SINE) {
+            float t = ph < 0.5f ? ph : ph - 1.0f;
+            s = 8.0f * t * (1.0f - 2.0f * (t < 0.0f ? -t : t));
+        } else if (v->wave == W_GRAINS) {
+            if ((v->wait -= 1.0f) <= 0.0f) {
+                inc = v->lo + (v->hi - v->lo) * (0.5f + 0.5f * noise_val(&v->rng)); ph = 0.0f;
+                v->ge = 0.7f + 0.3f * noise_val(&v->rng);
+                v->wait += v->gap * (1.0f + v->spread * noise_val(&v->rng));
+                v->gap *= v->grow;
+            }
+            float t = ph < 0.5f ? ph : ph - 1.0f;
+            s = 8.0f * t * (1.0f - 2.0f * (t < 0.0f ? -t : t)) * v->ge;
+            v->ge *= v->dec;
+        } else if (v->wave == W_GUST) {
+            if ((v->wait -= 1.0f) <= 0.0f) { v->lo = v->hi; v->hi = noise_val(&v->rng); v->wait = v->gap; }
+            float x = 1.0f - v->wait / v->gap, g = v->lo + (v->hi - v->lo) * x * x * (3.0f - 2.0f * x);
+            float c = 4.0f * (ph < 0.5f ? 0.5f - ph : ph - 0.5f) - 1.0f;
+            s = (v->r0 + (v->r1 - v->r0) * v->nph) * c * 1.7f * (0.75f + 0.25f * g);
+            v->nph += v->ninc;
+            if (v->nph >= 1.0f) { v->nph -= 1.0f; v->r0 = v->r1; v->r1 = noise_val(&v->rng); }
+            v->ge *= v->mul;
+            inc = v->ge * (1.0f + 0.3f * g);
         } else s = v->r1;
         ph += inc;
         if (ph >= 1.0f) { ph -= 1.0f; if (v->wave == W_GRIT) v->r1 = noise_val(&v->rng); }
@@ -172,10 +200,10 @@ static void start(voice_t *v, int wave, float duty, float f0, float f1, int n, f
     if (att < 1) att = 1;
     if (att > n - 1) att = n > 1 ? n - 1 : 1;
     v->wave = (uint8_t)wave; v->duty = duty; v->dc = 2.0f * duty - 1.0f;
-    v->ph = wave == W_TRI || wave == W_BAND ? 0.25f : 0.0f;
+    v->ph = wave == W_TRI || wave == W_BAND || wave == W_GUST ? 0.25f : 0.0f;
     v->inc = i0;
     v->mul = i0 == i1 ? 1.0f : exp2_fast(log2_fast(i1 / i0) / (float)n);
-    v->ninc = i0 * (wave == W_BAND ? 0.6f : 1.0f); v->nph = 0;
+    v->ninc = i0 * (wave == W_BAND || wave == W_GUST ? 0.6f : 1.0f); v->nph = 0;
     v->rng = rnd32() | 1u; v->r0 = 0; v->r1 = noise_val(&v->rng);
     v->amp = vol * cur.gain;
     v->att = v->att_n = att; v->att_inv = 1.0f / (float)att;
@@ -196,6 +224,28 @@ static void cricket(float f, float pulse_hz, float chirp_hz, float chirp_ph, int
     start(v, W_CRIK, 0.5f, f, f, MS(ms), (float)vol, MS(delay_ms), MS(att_ms));
     if (v) { v->nph = 0.0f; v->ninc = pulse_hz / AUDIO_HZ; v->r0 = chirp_ph; v->r1 = chirp_hz / AUDIO_HZ; v->dc = chirp_ph < 0.42f ? 1.0f : 0.0f; }
 }
+/* Random hits from lo to hi Hz, one every gap_ms (+- spread of it), the gap times grow at each (under 1: quickening);
+ * a hit dies 40 dB in dec_ms and slides by chirp over that time (a bubble rises: chirp > 1). */
+static void grains(float lo, float hi, float gap_ms, float spread, float grow, float dec_ms, float chirp, int ms, int vol, int delay_ms, int att_ms)
+{
+    voice_t *v = grab();
+    start(v, W_GRAINS, 0.5f, lo, hi, MS(ms), (float)vol, MS(delay_ms), MS(att_ms));
+    if (!v) return;
+    float d = MS(dec_ms) > 1 ? (float)MS(dec_ms) : 1.0f;
+    v->lo = lo * cur.pitch * (1.0f / AUDIO_HZ); v->hi = hi * cur.pitch * (1.0f / AUDIO_HZ);
+    v->gap = (float)MS(gap_ms) / cur.pitch; v->spread = spread; v->grow = grow;
+    v->dec = exp2_fast(-13.3f / d); v->mul = exp2_fast(log2_fast(chirp) / d);
+    v->ge = 0.0f; v->wait = 1.0f;
+}
+/* Wind from f0 to f1 Hz whose pitch (+-30%) and strength wander to a new random state every lfo_ms. */
+static void gust(float f0, float f1, int lfo_ms, int ms, int vol, int delay_ms, int att_ms)
+{
+    voice_t *v = grab();
+    start(v, W_GUST, 0.5f, f0, f1, MS(ms), (float)vol, MS(delay_ms), MS(att_ms));
+    if (!v) return;
+    v->ge = v->inc; v->gap = (float)MS(lfo_ms); v->wait = 1.0f; v->hi = noise_val(&v->rng); v->lo = v->hi;
+}
+#define SIN(f0, f1, ms, vol, dl) vx(W_SINE, 0.5f, f0, f1, ms, vol, dl, 3)
 #define P50(f0, f1, ms, vol, dl) vx(W_PULSE, 0.5f, f0, f1, ms, vol, dl, 2)
 #define P25(f0, f1, ms, vol, dl) vx(W_PULSE, 0.25f, f0, f1, ms, vol, dl, 2)
 #define P12(f0, f1, ms, vol, dl) vx(W_PULSE, 0.125f, f0, f1, ms, vol, dl, 2)
@@ -217,29 +267,29 @@ static const float cat_send[NCAT] = {0.10f, 0.22f, 0.0f, 0.12f, 0.15f, 0.10f, 0.
 enum { F_PITCHED = 1, F_DUCK = 2 };                /* in the key (never varied); ducks the music while it plays */
 typedef struct { uint8_t cat, flags; int8_t trim; } snd_t;
 static const snd_t SND[NSFX] = {
-    [SFX_DIG] = {C_ACT, 0, -24},              [SFX_BREAK] = {C_ACT, 0, -9},            [SFX_PLACE] = {C_ACT, 0, -7},
-    [SFX_STEP] = {C_STEP, 0, -19},            [SFX_HURT] = {C_ALARM, F_PITCHED, -8},   [SFX_MOB_HURT] = {C_CREATURE, 0, -7},
-    [SFX_GROWL] = {C_CREATURE, 0, -18},       [SFX_EAT] = {C_ACT, 0, -3},              [SFX_PICKUP] = {C_REWARD, F_PITCHED, 3},
+    [SFX_DIG] = {C_ACT, 0, -24},              [SFX_BREAK] = {C_ACT, 0, -9},            [SFX_PLACE] = {C_ACT, 0, 5},
+    [SFX_STEP] = {C_STEP, 0, -20},            [SFX_HURT] = {C_ALARM, F_PITCHED, -8},   [SFX_MOB_HURT] = {C_CREATURE, 0, 4},
+    [SFX_GROWL] = {C_CREATURE, 0, -7},       [SFX_EAT] = {C_ACT, 0, 17},              [SFX_PICKUP] = {C_REWARD, F_PITCHED, 3},
     [SFX_CRAFT] = {C_REWARD, F_PITCHED, -7}, [SFX_GOAL] = {C_REWARD, F_PITCHED | F_DUCK, -18},
-    [SFX_CLICK] = {C_UI, F_PITCHED, 6},     [SFX_OK] = {C_UI, F_PITCHED, -8},        [SFX_SPLASH] = {C_ACT, 0, -11},
+    [SFX_CLICK] = {C_UI, F_PITCHED, 6},     [SFX_OK] = {C_UI, F_PITCHED, -8},        [SFX_SPLASH] = {C_ACT, 0, -8},
     [SFX_TOOL_BREAK] = {C_ALARM, F_PITCHED, -4}, [SFX_DEATH] = {C_ALARM, F_PITCHED | F_DUCK, -19},
-    [SFX_OINK] = {C_CREATURE, 0, -10},        [SFX_SWING] = {C_ACT, 0, -1},            [SFX_CHEST] = {C_REWARD, F_PITCHED, -4},
+    [SFX_OINK] = {C_CREATURE, 0, 17},        [SFX_SWING] = {C_ACT, 0, -1},            [SFX_CHEST] = {C_REWARD, F_PITCHED, -4},
     [SFX_ALBUM] = {C_REWARD, F_PITCHED | F_DUCK, -14}, [SFX_LOVE] = {C_REWARD, F_PITCHED, -6},
-    [SFX_BOOP] = {C_CREATURE, F_PITCHED, -5}, [SFX_SQUEAK] = {C_CREATURE, 0, -7},     [SFX_SHUTTER] = {C_UI, 0, -20},
-    [SFX_WADE] = {C_ACT, 0, 5},             [SFX_GUSH] = {C_ACT, 0, -16},             [SFX_DOOR] = {C_ACT, 0, -5},
+    [SFX_BOOP] = {C_CREATURE, F_PITCHED, -5}, [SFX_SQUEAK] = {C_CREATURE, 0, -6},     [SFX_SHUTTER] = {C_UI, 0, -20},
+    [SFX_WADE] = {C_ACT, 0, 12},             [SFX_GUSH] = {C_ACT, 0, -10},             [SFX_DOOR] = {C_ACT, 0, 7},
     [SFX_WONDER] = {C_REWARD, F_PITCHED | F_DUCK, -14}, [SFX_LIGHT] = {C_REWARD, F_PITCHED | F_DUCK, -21},
-    [SFX_WIND] = {C_STEP, 0, -30},            [SFX_BELL] = {C_UI, F_PITCHED, -19},      [SFX_BELL_GEM] = {C_UI, F_PITCHED, -25},
-    [SFX_HOOT] = {C_CREATURE, F_PITCHED, -14},
-    [SFX_DIG_STONE] = {C_ACT, 0, -18},        [SFX_DIG_WOOD] = {C_ACT, 0, -20},         [SFX_DIG_SOFT] = {C_ACT, 0, -21},
-    [SFX_DIG_LEAF] = {C_ACT, 0, -17},         [SFX_BREAK_STONE] = {C_ACT, 0, -3},      [SFX_BREAK_WOOD] = {C_ACT, 0, -5},
-    [SFX_BREAK_SOFT] = {C_ACT, 0, -6},       [SFX_BREAK_GLASS] = {C_ACT, F_PITCHED, -12},
+    [SFX_WIND] = {C_STEP, 0, -24},            [SFX_BELL] = {C_UI, F_PITCHED, -28},      [SFX_BELL_GEM] = {C_UI, F_PITCHED, -32},
+    [SFX_HOOT] = {C_CREATURE, 0, -24},
+    [SFX_DIG_STONE] = {C_ACT, 0, -21},        [SFX_DIG_WOOD] = {C_ACT, 0, -24},         [SFX_DIG_SOFT] = {C_ACT, 0, -24},
+    [SFX_DIG_LEAF] = {C_ACT, 0, -9},         [SFX_BREAK_STONE] = {C_ACT, 0, -4},      [SFX_BREAK_WOOD] = {C_ACT, 0, -2},
+    [SFX_BREAK_SOFT] = {C_ACT, 0, 2},       [SFX_BREAK_GLASS] = {C_ACT, 0, -2},
     [SFX_ORE] = {C_REWARD, F_PITCHED, 5},   [SFX_ORE_GEM] = {C_REWARD, F_PITCHED, -9},
     [SFX_STAR] = {C_REWARD, F_PITCHED | F_DUCK, -5}, [SFX_TRAVEL] = {C_REWARD, F_PITCHED | F_DUCK, -14},
-    [SFX_BIRD] = {C_AMB, 0, -29},             [SFX_CRICKET] = {C_AMB, 0, -27},  [SFX_LAP] = {C_AMB, 0, -35},
-    [SFX_WIND_FAR] = {C_AMB, 0, -35},         [SFX_MOOD] = {C_AMB, F_PITCHED, -44},
+    [SFX_BIRD] = {C_AMB, 0, -33},             [SFX_CRICKET] = {C_AMB, 0, -27},  [SFX_LAP] = {C_AMB, 0, -33},
+    [SFX_WIND_FAR] = {C_AMB, 0, -34},         [SFX_MOOD] = {C_AMB, F_PITCHED, -44},
     [SFX_BACK] = {C_UI, F_PITCHED, -5},      [SFX_NO] = {C_UI, F_PITCHED, -14},
-    [SFX_STEP_STONE] = {C_STEP, 0, -12},      [SFX_STEP_WOOD] = {C_STEP, 0, -16},       [SFX_STEP_CRUNCH] = {C_STEP, 0, -15},
-    [SFX_STEP_LEAF] = {C_STEP, 0, -7},       [SFX_VANISH] = {C_CREATURE, 0, -10},
+    [SFX_STEP_STONE] = {C_STEP, 0, 3},      [SFX_STEP_WOOD] = {C_STEP, 0, -21},       [SFX_STEP_CRUNCH] = {C_STEP, 0, -2},
+    [SFX_STEP_LEAF] = {C_STEP, 0, 7},       [SFX_VANISH] = {C_CREATURE, 0, -10},
     [SFX_DUSK] = {C_CUE, F_PITCHED, -21},     [SFX_DAWN] = {C_CUE, F_PITCHED, -23},
 };
 
@@ -255,37 +305,59 @@ static void recipe(int id)
     /* the hand at work: earth, stone, wood, leaves; all above the little speaker's 300 Hz */
     case SFX_DIG:         BND(1400, 900, 60, 2600, 0); break;
     case SFX_BREAK:       BND(1200, 480, 280, 3000, 0); TRI(440, 230, 130, 1300, 0); break;
-    case SFX_PLACE:       BND(1100, 700, 140, 3000, 0); P25(360, 300, 70, 900, 0); break;
-    case SFX_DIG_STONE:   BND(950, 520, 45, 2600, 0); SGR(1700, 900, 16, 500, 0); break;   /* a dull knock: no tone, no hiss */
-    case SFX_DIG_WOOD:    BND(720, 430, 55, 2600, 0); BND(1300, 950, 20, 900, 0); break;
-    case SFX_DIG_SOFT:    BND(760, 520, 60, 3000, 0); break;
-    case SFX_DIG_LEAF:    BND(1300, 950, 50, 1800, 0); SGR(2000, 1400, 35, 400, 0); break;
-    case SFX_BREAK_STONE: SGR(2000, 650, 200, 1500, 0); BND(900, 420, 220, 2000, 0); TRI(400, 210, 120, 1200, 0); break;
-    case SFX_BREAK_WOOD:  TRI(400, 230, 140, 1250, 0); BND(1150, 520, 160, 2300, 0); break;
-    case SFX_BREAK_SOFT:  BND(850, 420, 190, 3200, 0); SGR(1500, 650, 90, 450, 0); break;
-    case SFX_BREAK_GLASS: GRT(8000, 5000, 160, 2000, 0); TRI(nt(FIFTH, 3), nt(FIFTH, 3), 140, 1600, 20); TRI(nt(OCT, 3), nt(OCT, 3), 110, 1300, 60); break;
-    case SFX_EAT:         for (int i = 0; i < 3; i++) { GRT(2600, 1700, 70, 1300, i * 110); BND(900, 700, 50, 1200, i * 110); } break;
-    case SFX_SPLASH:      GRT(3200, 700, 300, 1900, 0); BND(900, 420, 260, 2400, 0); break;
-    case SFX_WADE:        GRT(2200, 800, 200, 900, 0); BND(800, 500, 160, 1200, 0); break;
-    case SFX_GUSH:        vx(W_BAND, 0.5f, 600, 1400, 350, 2400, 0, 200); vx(W_GRIT, 0.5f, 1800, 800, 700, 1100, 250, 100); break;
-    case SFX_SWING:       vx(W_BAND, 0.5f, 2600, 1600, 70, 1600, 0, 25); break;
-    case SFX_DOOR:        P25(400, 280, 90, 1400, 0); BND(900, 520, 60, 2200, 70); break;
+    case SFX_PLACE:       BND(1100, 700, 160, 1100, 0); SIN(340, 290, 180, 900, 10); break;   /* set down: a thud, its body a sine, no buzz */
+    case SFX_DIG_STONE:   BND(950, 520, 45, 2600, 0); grains(1300, 2400, 7, 0.7f, 1.6f, 1.5f, 1, 50, 900, 3, 1); break;   /* a dull knock, a few chips flying */
+    case SFX_DIG_WOOD:    BND(720, 430, 40, 2000, 0); SIN(430, 415, 70, 1500, 0); SIN(1110, 1080, 35, 600, 0); break;   /* wood rings in its own modes (1 : 2.6): the hollow tok */
+    case SFX_DIG_SOFT:    BND(760, 520, 60, 2800, 0); grains(600, 1500, 5, 0.9f, 1.25f, 3, 1, 90, 1000, 8, 1); break;   /* a thud and soil trickling */
+    case SFX_DIG_LEAF:    BND(1200, 900, 40, 1400, 0); grains(900, 2200, 2.2f, 0.9f, 1.05f, 1.5f, 1, 90, 1300, 0, 6); break;   /* a rustle: many dry touches */
+    case SFX_BREAK_STONE:                                /* a crack, the thud, then rubble falling ever slower */
+        GRT(4000, 2000, 12, 1600, 0); BND(900, 420, 200, 2000, 0); SIN(380, 240, 110, 1300, 0);
+        grains(700, 2400, 7, 0.9f, 1.09f, 4, 0.97f, 420, 1700, 10, 5);
+        break;
+    case SFX_BREAK_WOOD:                                 /* splinters crackle, the wood's modes ring, a thump */
+        grains(1500, 4200, 1.6f, 0.9f, 1.12f, 1, 1, 130, 1200, 0, 1); SIN(360, 340, 150, 1500, 0); SIN(940, 905, 80, 700, 0);
+        BND(1150, 520, 160, 1800, 0);
+        break;
+    case SFX_BREAK_SOFT:  BND(850, 420, 190, 2000, 0); grains(500, 1400, 3, 0.9f, 1.08f, 5, 1, 320, 2500, 20, 10); break;   /* the clod gives, soil runs off */
+    case SFX_BREAK_GLASS:                                /* glass: a bright crack, its own (not the key's) modes, shards tinkling down */
+        GRT(8000, 5000, 40, 1600, 0); SIN(2640, 2640, 260, 700, 0); SIN(4210, 4210, 160, 450, 0);
+        grains(3000, 7500, 28, 0.9f, 1.15f, 60, 1, 750, 1100, 30, 1);
+        break;
+    case SFX_EAT:                                        /* three bites, each its own crunch */
+
+        for (int i = 0; i < 3; i++) grains(1400, 4000, 1, 0.9f, 1.05f, 2.5f, 1, 80, 1500, i * 120 + (int)(rndf() * 30.0f), 4);
+        break;
+    case SFX_SPLASH:                                     /* the slap, then a burst of bubbles, each rising as it rings (van den Doel 2005) */
+        GRT(3200, 700, 140, 1700, 0); BND(900, 420, 220, 2000, 0);
+        grains(500, 2200, 6, 0.9f, 1.06f, 22, 1.35f, 700, 1600, 20, 20); grains(1500, 3500, 4, 0.9f, 1.08f, 10, 1.3f, 380, 900, 10, 10);
+        break;
+    case SFX_WADE:        BND(800, 500, 220, 1100, 0); grains(500, 1600, 30, 0.8f, 1.1f, 25, 1.3f, 320, 1400, 0, 30); break;   /* a swish, a few bubbles */
+    case SFX_GUSH:        gust(600, 1100, 80, 900, 2000, 0, 200); grains(400, 1800, 3, 0.9f, 1, 20, 1.3f, 900, 1200, 100, 150); break;   /* rushing water full of bubbles */
+    case SFX_SWING:       vx(W_BAND, 0.5f, 1300, 2500, 45, 1300, 0, 40); vx(W_BAND, 0.5f, 2500, 1200, 60, 1500, 40, 4); break;   /* a whoosh: the air's pitch rises as the arm nears, falls as it goes */
+    case SFX_DOOR:                                       /* the hinge creaks (stick and slip, quickening), the wood knocks */
+        grains(650, 950, 11, 0.25f, 0.95f, 12, 1, 170, 2400, 0, 20);
+        SIN(390, 360, 110, 700, 170); SIN(800, 770, 50, 400, 170); BND(900, 520, 60, 1000, 170);
+        break;
     case SFX_SHUTTER:     GRT(6000, 4000, 25, 2200, 0); GRT(4500, 2600, 45, 2000, 90); break;
-    case SFX_WIND:        vx(W_BAND, 0.5f, 700, 950, 260, 1200, 0, 110); break;   /* gliding: air going by */
+    case SFX_WIND:        gust(650, 1000, 90, 300, 1200, 0, 110); break;   /* gliding: air going by, never steady */
     /* steps: soft, by what is underfoot */
-    case SFX_STEP:        BND(720, 520, 45, 1500, 0); break;
-    case SFX_STEP_STONE:  SGR(2600, 1900, 28, 700, 0); BND(900, 800, 22, 500, 0); break;
-    case SFX_STEP_WOOD:   TRI(460, 380, 38, 1000, 0); BND(950, 800, 20, 500, 0); break;
-    case SFX_STEP_CRUNCH: vx(W_GRIT, 0.5f, 2000, 1400, 60, 700, 0, 10); BND(900, 700, 40, 600, 0); break;
-    case SFX_STEP_LEAF:   vx(W_GRIT, 0.5f, 3000, 2200, 45, 600, 0, 8); break;
+    case SFX_STEP:        BND(700, 500, 40, 1400, 0); grains(1500, 3500, 3, 0.8f, 1.1f, 2, 1, 60, 450, 8, 10); BND(800, 600, 35, 900, 80); break;   /* heel, grass brushing, toe */
+    case SFX_STEP_STONE:  BND(900, 800, 22, 500, 0); grains(1800, 3200, 5, 0.6f, 1.4f, 1.5f, 1, 25, 650, 0, 1); grains(1900, 3300, 6, 0.6f, 1.4f, 1.5f, 1, 20, 420, 80, 1); break;   /* a hard heel, a lighter toe */
+    case SFX_STEP_WOOD:   SIN(520, 500, 45, 1000, 0); SIN(1370, 1340, 25, 350, 0); SIN(560, 540, 35, 650, 80); break;   /* planks ring (1 : 2.6), heel then toe */
+    case SFX_STEP_CRUNCH: BND(900, 700, 40, 500, 0); grains(1200, 4000, 1.2f, 0.9f, 1.02f, 1.5f, 1, 70, 700, 0, 12); grains(1200, 4000, 1.4f, 0.9f, 1.03f, 1.5f, 1, 60, 500, 80, 10); break;   /* gravel, sand, snow: grains grinding, heel then toe */
+    case SFX_STEP_LEAF:   BND(800, 600, 30, 300, 0); grains(2500, 6000, 2.5f, 0.9f, 1.04f, 1.2f, 1, 140, 600, 0, 8); break;   /* dry leaves: sparse bright crackle */
     /* creatures */
-    case SFX_MOB_HURT:    P12(500, 270, 160, 2000, 0); BND(700, 500, 80, 1400, 0); break;
-    case SFX_GROWL:       P12(240, 180, 600, 1500, 0); P12(244, 183, 600, 1100, 0); vx(W_BAND, 0.5f, 640, 500, 600, 1300, 0, 150); break;
-    case SFX_OINK:        P25(430, 300, 110, 1600, 0); P25(390, 280, 110, 1300, 130); break;
-    case SFX_SQUEAK:      P25(1500, 2200, 70, 1100, 0); P25(1800, 2400, 60, 900, 90); break;
+    case SFX_MOB_HURT:    grains(700, 1300, 5.5f, 0.2f, 1.02f, 10, 0.9f, 180, 1800, 0, 5); BND(700, 500, 80, 1200, 0); break;   /* a Gloom's yelp: the growl's throat, high and short */
+    case SFX_GROWL:                                      /* a throat: uneven pulses at 75 Hz, each rings the mouth at its own pitch (rough), the breath under it */
+        grains(500, 1100, 13.3f, 0.15f, 1.004f, 20, 0.9f, 600, 2200, 0, 150); vx(W_BAND, 0.5f, 640, 500, 600, 1100, 0, 150);
+        break;
+    case SFX_OINK:        grains(450, 900, 8, 0.2f, 1.03f, 16, 0.95f, 120, 1700, 0, 10); grains(420, 850, 8.5f, 0.2f, 1.03f, 16, 0.95f, 110, 1400, 140, 10); break;   /* two nasal grunts: pulses at 125 Hz through the snout */
+    case SFX_SQUEAK:      SIN(1500, 2200, 70, 1100, 0); SIN(1800, 2400, 60, 900, 90); break;   /* a small throat: near-pure */
     case SFX_VANISH:      P12(620, 300, 300, 1400, 0); vx(W_GRIT, 0.5f, 3000, 800, 320, 900, 0, 30); break;
     case SFX_BOOP:        P50(nt(FIFTH, 1), nt(OCT, 1), 70, 1200, 0); break;   /* a pet: a rising fourth in the key */
-    case SFX_HOOT:        TRI(nt(OCT, 0), nt(OCT, 0) * 0.98f, 200, 3000, 0); TRI(nt(FIFTH, 0), nt(FIFTH, 0) * 0.97f, 340, 3000, 260); break;
+    case SFX_HOOT:                                       /* an owl: a soft near-sine about 480 Hz, falling a little, "hoo ... hu-hooo", breath in it */
+        SIN(490, 470, 260, 3000, 0); SIN(500, 490, 90, 2400, 650); SIN(505, 470, 600, 3000, 780); BND(900, 700, 600, 300, 780);
+        break;
     /* alarms: in the key, still not happy */
     case SFX_HURT:        P25(nt(FIFTH, 1), nt(0, 1), 200, 2000, 0); BND(1000, 600, 60, 1300, 0); break;
     case SFX_TOOL_BREAK:  GRT(3200, 1600, 240, 1100, 0); P25(nt(THIRD, 1), nt(-2, 1), 220, 1900, 20); break;
@@ -299,8 +371,14 @@ static void recipe(int id)
     case SFX_OK:          TRI(nt(FIFTH, 1), nt(FIFTH, 1), 40, 1100, 0); TRI(nt(OCT, 1), nt(OCT, 1), 70, 1100, 40); break;
     case SFX_BACK:        TRI(nt(FIFTH, 1), nt(FIFTH, 1), 35, 1000, 0); TRI(nt(0, 1), nt(0, 1), 60, 1000, 35); break;
     case SFX_NO:          P12(nt(0, 1), nt(0, 1), 50, 1300, 0); P12(nt(0, 1), nt(0, 1), 70, 1300, 110); break;
-    case SFX_BELL:        TRI(nt(0, 2), nt(0, 2), 280, 2400, 0); TRI(nt(OCT, 2), nt(OCT, 2), 160, 700, 0); break;   /* iron near: climbs as it nears */
-    case SFX_BELL_GEM:    TRI(nt(0, 2), nt(0, 2), 220, 2400, 0); TRI(nt(OCT, 2), nt(OCT, 2), 320, 2000, 90); break;
+    case SFX_BELL:                                       /* a small bell: sine partials, the high ones die first (hum, prime, third, fifth, nominal) */
+        SIN(nt(0, 1), nt(0, 1), 600, 900, 0); SIN(nt(0, 2), nt(0, 2), 450, 2200, 0); SIN(nt(THIRD, 2), nt(THIRD, 2), 300, 900, 0);
+        SIN(nt(FIFTH, 2), nt(FIFTH, 2), 220, 600, 0); SIN(nt(0, 3), nt(0, 3), 160, 900, 0);
+        break;   /* iron near: climbs as it nears */
+    case SFX_BELL_GEM:                                   /* two small bells, the second an octave up */
+        SIN(nt(0, 1), nt(0, 1), 500, 800, 0); SIN(nt(0, 2), nt(0, 2), 380, 2200, 0); SIN(nt(0, 3), nt(0, 3), 160, 900, 0);
+        SIN(nt(OCT, 2), nt(OCT, 2), 420, 2000, 90); SIN(nt(OCT + THIRD, 2), nt(OCT + THIRD, 2), 260, 800, 90);
+        break;
     /* rewards: chord tones, arpeggios; the music steps aside for the long ones */
     case SFX_PICKUP:      P25(nt(0, 1), nt(2, 1), 60, 1100, 0); break;   /* a run climbs the scale */
     case SFX_CRAFT:       P25(nt(0, 1), nt(0, 1), 60, 1300, 0); P25(nt(FIFTH, 1), nt(FIFTH, 1), 120, 1300, 60); BND(1200, 900, 40, 1000, 0); break;
@@ -334,14 +412,20 @@ static void recipe(int id)
         TRI(nt(0, 3), nt(0, 1), 900, 1800, 0); vx(W_GRIT, 0.5f, 7000, 3000, 500, 400, 100, 100);
         break;
     /* the ambience: soft, now and then */
-    case SFX_BIRD:        TRI(2700, 3300, 60, 900, 0); TRI(3300, 2600, 70, 800, 130); TRI(2900, 3400, 50, 700, 300); break;
+    case SFX_BIRD: {                                     /* a songbird: pure (the syrinx), fast sweeps, then a trill; three songs */
+        int k = (int)(rndf() * 3.0f);
+        if (k == 0) { SIN(2900, 3600, 120, 900, 0); SIN(4200, 2600, 60, 800, 160); grains(3000, 3400, 52, 0.05f, 0.97f, 35, 0.75f, 650, 800, 260, 1); }
+        else if (k == 1) { SIN(4400, 2800, 45, 900, 0); SIN(4400, 2800, 45, 900, 110); SIN(3100, 3900, 160, 800, 230); }
+        else grains(3600, 4200, 40, 0.1f, 0.985f, 28, 0.7f, 900, 900, 0, 1);
+        break;
+    }
     case SFX_CRICKET:                                    /* one field cricket, not tuned to the key: soft chirps swelling in and fading out */
         cricket(3900, 30, 2.8f, 0.0f, 360, 4000, 0, 2000);
         break;
-    case SFX_LAP:         vx(W_BAND, 0.5f, 620, 380, 340, 1400, 0, 120); vx(W_GRIT, 0.5f, 1600, 900, 200, 250, 60, 60); break;
-    case SFX_WIND_FAR:    vx(W_BAND, 0.5f, 450, 760, 900, 1100, 0, 400); vx(W_BAND, 0.5f, 760, 420, 700, 900, 700, 300); break;
+    case SFX_LAP:         vx(W_BAND, 0.5f, 620, 380, 340, 1200, 0, 120); grains(450, 1200, 60, 0.7f, 1.2f, 35, 1.25f, 500, 900, 60, 1); break;   /* a wave on the shore, a few low bubbles */
+    case SFX_WIND_FAR:    gust(450, 700, 400, 1800, 1200, 0, 600); vx(W_SINE, 0.5f, 900, 1050, 1200, 150, 300, 500); break;   /* far wind: slow gusts, a faint whistle through a gap */
     case SFX_MOOD:                                       /* the cave's breath: a low thin tonic sinking a step, air under it */
-        vx(W_PULSE, 0.125f, nt(0, 1), nt(-1, 1), 1800, 1100, 0, 500); vx(W_BAND, 0.5f, 700, 420, 1300, 900, 200, 450);
+        vx(W_PULSE, 0.125f, nt(0, 1), nt(-1, 1), 1800, 1100, 0, 500); vx(W_BAND, 0.5f, 760, 480, 1300, 900, 200, 450);
         break;
     /* the light turns: three soft notes in the new key, falling at dusk, rising at dawn */
     case SFX_DUSK:        TRI(nt(OCT, 1), nt(OCT, 1), 900, 2200, 0); TRI(nt(FIFTH, 1), nt(FIFTH, 1), 900, 2200, 500); TRI(nt(THIRD, 1), nt(THIRD, 1), 1600, 2000, 1000); break;

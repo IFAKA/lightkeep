@@ -8,9 +8,10 @@
 typedef struct {
     int16_t cx, cz;                        /* its cell (DCELL) */
     int     x0, z0, y0;                    /* the footprint's corner; y0: the floor */
-    uint8_t rot, depth, prow, gap, trap, glooms, price;   /* trap: its damage, 0 none; price: the gate's iron */
+    uint8_t rot, depth, prow, gap, trap, glooms, price, open, flip;   /* trap: its damage, 0 none; price: the gate's iron */
     uint32_t h;
 } ruin_t;
+enum { RW_ROOM = 1, RW_PIT = 2, RW_GATE = 4 };   /* the ways standing (ruin_t.open); the rest fell in */
 enum { RP_HALL, RP_WALL, RP_DOOR, RP_ROOM, RP_SMALL, RP_PIT, RP_PILLAR, RP_CHEST, RP_CORR, RP_GATE };
 bool ruin_in_cell(int cx, int cz, ruin_t *r);
 bool ruin_at(int x, int z, ruin_t *r);

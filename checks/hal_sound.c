@@ -152,7 +152,7 @@ static void spy(int wave, float f0, float f1, int pitched)
 {
     if (spy_n < 64) spy_f0[spy_n] = f0;
     spy_n++;
-    if (!pitched || wave >= 2) return;             /* noise has no note */
+    if (!pitched || wave >= 3) return;             /* noise has no note (pulse, triangle and sine have) */
     spy_pitched++;
     if (cents_off(f0) > 5) spy_bad++;
     if (fabsf(f1 / f0 - 1.0f) > 0.06f && cents_off(f1) > 5) spy_bad++;   /* a slide lands on a note; a droop is an inflection */

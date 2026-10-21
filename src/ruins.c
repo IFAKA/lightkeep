@@ -55,6 +55,10 @@ bool ruin_in_cell(int cx, int cz, ruin_t *r)
     r->trap = (h >> 18) % 3 != 0 ? (uint8_t)(8 + hash4(cx, 2, cz, 67) % 9) : 0;   /* two in three trapped: 8..16 damage */
     int n = 1 + (int)((h >> 26) % 4) + hub_dist((float)mx, (float)mz) / 160;
     r->glooms = (uint8_t)(n > 6 ? 6 : n);
+    int fell = (int)(hash4(cx, 3, cz, 67) % 10);   /* one ruin in 10 each has a way fallen in (never two) */
+    r->open = (uint8_t)(fell == 6 ? RW_PIT | RW_GATE : fell == 7 ? RW_ROOM | RW_GATE : fell == 8 ? RW_ROOM | RW_PIT : RW_ROOM | RW_PIT | RW_GATE);
+    r->flip = (uint8_t)(hash4(cx, 4, cz, 67) & 1);
+    if (!(r->open & RW_ROOM)) r->glooms = 0;
     r->price = (uint8_t)(1 + hash4(cx, 1, cz, 67) % 3);    /* the gate: 1..3 iron (the chest holds 3..10) */
     /* these numbers are build/balance --ruins's: each way and each answer at the trap a real call */
     return true;
@@ -65,6 +69,7 @@ bool ruin_at(int x, int z, ruin_t *r) { return ruin_in_cell(fdiv(x, DCELL), fdiv
 void ruin_world(const ruin_t *r, int lx, int lz, int *x, int *z)
 {
     int ux, uz;
+    if (r->flip) lz = RUIN_D - 1 - lz;     /* mirrored across the hall: the ways swap sides */
     switch (r->rot) {
     case 0:  ux = lx; uz = lz; break;
     case 1:  ux = lz; uz = lx; break;
@@ -83,11 +88,17 @@ bool ruin_local(const ruin_t *r, int x, int z, int *lx, int *lz)
     case 2:  *lx = RUIN_W - 1 - ux; *lz = uz; break;
     default: *lx = RUIN_W - 1 - uz; *lz = ux; break;
     }
+    if (r->flip) *lz = RUIN_D - 1 - *lz;
     return *lx >= 0 && *lx < RUIN_W && *lz >= 0 && *lz < RUIN_D;
 }
 
 int ruin_part(const ruin_t *r, int lx, int lz)
 {
+    if (lx >= 4 && lx <= 10) {             /* a way that fell in is solid stone: the others are the fork */
+        if (!(r->open & RW_ROOM) && lz >= 1 && lz <= 3) return RP_WALL;
+        if (!(r->open & RW_GATE) && lz == 5) return RP_WALL;
+        if (!(r->open & RW_PIT) && lz >= 7 && lz <= 9) return RP_WALL;
+    }
     if (lx == 0 && lz == 5) return RP_DOOR;
     if (lx == 4 && lz == 5) return RP_GATE;
     if (lx == 4 && (lz == 2 || lz == r->prow)) return RP_DOOR;
@@ -323,11 +334,17 @@ bool ruin_hud(char l[3][48], int *col)
     char room[24];
     if (left) ui_fmt(room, sizeof room, "%d GLOOM%s", left, left == 1 ? "" : "S");
     else ui_fmt(room, sizeof room, "CLEAR");
-    ui_fmt(l[0], 48, "RUIN: ROOM %s, OR PIT FALL %d", room, cur.depth - 3);
+    if (!(cur.open & RW_ROOM)) ui_fmt(l[0], 48, "RUIN: NO ROOM, PIT FALL %d", cur.depth - 3);
+    else if (!(cur.open & RW_PIT)) ui_fmt(l[0], 48, "RUIN: ROOM %s, NO PIT", room);
+    else ui_fmt(l[0], 48, "RUIN: ROOM %s, OR PIT FALL %d", room, cur.depth - 3);
     int gx, gz;
     ruin_world(&cur, 4, 5, &gx, &gz);
-    if (get(gx, cur.y0 + 1, gz) == AIR) ui_fmt(l[1], 48, "PIT: %d JUMPS OVER %d. GATE: OPEN", 4 - cur.gap, cur.gap);
-    else ui_fmt(l[1], 48, "PIT: %d JUMPS OVER %d. GATE: %d IRON", 4 - cur.gap, cur.gap, cur.price);
+    char pit[24], gate[16];
+    if (cur.open & RW_PIT) ui_fmt(pit, sizeof pit, "PIT: %d JUMPS OVER %d", 4 - cur.gap, cur.gap); else ui_fmt(pit, sizeof pit, "NO PIT");
+    if (!(cur.open & RW_GATE)) ui_fmt(gate, sizeof gate, "NO GATE");
+    else if (get(gx, cur.y0 + 1, gz) == AIR) ui_fmt(gate, sizeof gate, "GATE: OPEN");
+    else ui_fmt(gate, sizeof gate, "GATE: %d IRON", cur.price);
+    ui_fmt(l[1], 48, "%s. %s", pit, gate);
     ruin_world(&cur, 13, 5, &x, &z);
     if (get(x, cur.y0 + 1, z) != CHEST) ui_fmt(l[2], 48, "CHEST: TAKEN");
     else if (!ruin_sprung(&cur)) ui_fmt(l[2], 48, "CHEST TRAP %d DAMAGE, OR PICK: -3 IRON -1 GEM", cur.trap);
