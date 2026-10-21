@@ -684,7 +684,7 @@ static void scoop(void)
     }
     if (!water_is_source(w.x, w.y, w.z)) { toast("ONLY STILL WATER FILLS A BUCKET", "TRY THE SPOT WHERE IT STARTS"); return; }   /* answer */
     if (!set_block(w.x, w.y, w.z, AIR)) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return; }
-    sfx(SFX_WADE);
+    sfx(SFX_SCOOP);
     if (M.mode != MODE_CREATIVE) swap_held(I_WATER_BUCKET);
 }
 
@@ -717,7 +717,7 @@ static void door_use(int x, int y, int z)
         if ((ns & 3) == (s & 3) && (ns >> 2 & 1) != (s >> 2 & 1) && (ns & DOOR_OPEN) != (s & DOOR_OPEN) && !door_in_way(nx, y, nz, (ns & 7) | (s & DOOR_OPEN)))
             door_set_state(nx, y, nz, (ns & 7) | (s & DOOR_OPEN));
     }
-    sfx(SFX_DOOR);
+    sfx(s & DOOR_OPEN ? SFX_DOOR : SFX_DOOR_SHUT);
 }
 
 /* A door goes in two open cells on a solid block, closed on the side toward the player, hinged on the
@@ -865,7 +865,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         if (bucket_used || (old == WATER && water_is_source(qx, qy, qz))) return;
         bucket_used = true;
         if (!set_block(qx, qy, qz, WATER)) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return; }
-        sfx(SFX_GUSH);
+        sfx(SFX_POUR);
         if (M.mode != MODE_CREATIVE) swap_held(I_BUCKET);
         return;
     }

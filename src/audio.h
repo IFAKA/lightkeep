@@ -14,6 +14,7 @@ enum {
     SFX_ORE, SFX_ORE_GEM, SFX_STAR, SFX_TRAVEL,
     SFX_BIRD, SFX_CRICKET, SFX_LAP, SFX_WIND_FAR, SFX_MOOD,   /* the ambience (ambience_tick) */
     SFX_BACK, SFX_NO, SFX_STEP_STONE, SFX_STEP_WOOD, SFX_STEP_CRUNCH, SFX_STEP_LEAF, SFX_VANISH, SFX_DUSK, SFX_DAWN,
+    SFX_DOOR_SHUT, SFX_POUR, SFX_SCOOP,
     NSFX
 };
 void sfx_block(int b, int what, uint32_t r);   /* a block's own sound: what 0 dig, 1 break, 2 place; r: a little variety */

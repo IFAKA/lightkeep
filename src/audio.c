@@ -277,7 +277,7 @@ static const snd_t SND[NSFX] = {
     [SFX_OINK] = {C_CREATURE, 0, 17},        [SFX_SWING] = {C_ACT, 0, -1},            [SFX_CHEST] = {C_REWARD, F_PITCHED, -4},
     [SFX_ALBUM] = {C_REWARD, F_PITCHED | F_DUCK, -14}, [SFX_LOVE] = {C_REWARD, F_PITCHED, -6},
     [SFX_BOOP] = {C_CREATURE, F_PITCHED, -5}, [SFX_SQUEAK] = {C_CREATURE, 0, -6},     [SFX_SHUTTER] = {C_UI, 0, -20},
-    [SFX_WADE] = {C_ACT, 0, 12},             [SFX_GUSH] = {C_ACT, 0, -10},             [SFX_DOOR] = {C_ACT, 0, 7},
+    [SFX_WADE] = {C_ACT, 0, 12},             [SFX_GUSH] = {C_ACT, 0, -10},             [SFX_DOOR] = {C_ACT, 0, 0},
     [SFX_WONDER] = {C_REWARD, F_PITCHED | F_DUCK, -14}, [SFX_LIGHT] = {C_REWARD, F_PITCHED | F_DUCK, -21},
     [SFX_WIND] = {C_STEP, 0, -24},            [SFX_BELL] = {C_UI, F_PITCHED, -28},      [SFX_BELL_GEM] = {C_UI, F_PITCHED, -32},
     [SFX_HOOT] = {C_CREATURE, 0, -30},
@@ -292,6 +292,7 @@ static const snd_t SND[NSFX] = {
     [SFX_STEP_STONE] = {C_STEP, 0, 3},      [SFX_STEP_WOOD] = {C_STEP, 0, -21},       [SFX_STEP_CRUNCH] = {C_STEP, 0, -2},
     [SFX_STEP_LEAF] = {C_STEP, 0, 7},       [SFX_VANISH] = {C_CREATURE, 0, -10},
     [SFX_DUSK] = {C_CUE, F_PITCHED, -21},     [SFX_DAWN] = {C_CUE, F_PITCHED, -23},
+    [SFX_DOOR_SHUT] = {C_ACT, 0, 2}, [SFX_POUR] = {C_ACT, 0, -6}, [SFX_SCOOP] = {C_ACT, 0, 5},
 };
 
 /* The settings' levels: 0 OFF, 1 HIGH (what ON was, so old saves keep it), 2 LOW, 3 MID. */
@@ -335,10 +336,24 @@ static void recipe(int id)
     case SFX_WADE:        BND(800, 500, 220, 1100, 0); grains(500, 1600, 30, 0.8f, 1.1f, 25, 1.3f, 320, 1400, 0, 30); break;   /* a swish, a few bubbles */
     case SFX_GUSH:        gust(600, 1100, 80, 900, 2000, 0, 200); grains(400, 1800, 3, 0.9f, 1, 20, 1.3f, 900, 1200, 100, 150); break;   /* rushing water full of bubbles */
     case SFX_SWING:       vx(W_BAND, 0.5f, 1300, 2500, 45, 1300, 0, 40); vx(W_BAND, 0.5f, 2500, 1200, 60, 1500, 40, 4); break;   /* a whoosh: the air's pitch rises as the arm nears, falls as it goes */
-    case SFX_DOOR:                                       /* the hinge creaks (stick and slip, quickening), the wood knocks */
-        GRT(3500, 2500, 12, 1800, 0);                    /* the latch clicks */
-        grains(650, 950, 11, 0.25f, 0.95f, 12, 1, 150, 1600, 10, 20);
-        SIN(390, 360, 110, 700, 170); SIN(800, 770, 50, 400, 170); BND(900, 520, 60, 1000, 170);
+    case SFX_DOOR:                                       /* opening: the latch clicks, the wood creaks (irregular slips slowing, Farnell) through the body's modes */
+        GRT(3500, 2500, 12, 1800, 0);
+        grains(260, 700, 14, 0.9f, 1.12f, 9, 1, 280, 2200, 15, 10);
+        BND(395, 330, 220, 1500, 15); BND(790, 600, 160, 900, 15); BND(250, 200, 200, 800, 15);
+        break;
+    case SFX_DOOR_SHUT:                                  /* closing: a short creak, the leaf knocks home, the latch drops */
+        grains(260, 700, 12, 0.9f, 1.15f, 9, 1, 110, 900, 0, 8); BND(395, 300, 110, 600, 0);
+        BND(600, 280, 90, 1100, 100); SIN(420, 330, 90, 700, 100);
+        GRT(3000, 2000, 10, 1000, 170);
+        break;
+    case SFX_POUR:                                       /* one big bubble rising, then a stream of small ones (Sounding Liquids) over a rush */
+        SIN(380, 560, 100, 1600, 0);
+        grains(500, 2400, 5, 0.9f, 1.04f, 18, 1.3f, 650, 1500, 40, 30); grains(1200, 3500, 4, 0.9f, 1.05f, 10, 1.3f, 500, 700, 60, 30);
+        gust(700, 1200, 80, 650, 800, 0, 100);
+        break;
+    case SFX_SCOOP:                                      /* bubbles climbing as the bucket fills, then a gulp */
+        grains(400, 1800, 10, 0.8f, 0.97f, 22, 1.35f, 380, 1500, 0, 10);
+        SIN(500, 900, 70, 1300, 320); BND(900, 500, 100, 900, 0);
         break;
     case SFX_SHUTTER:     GRT(6000, 4000, 25, 2200, 0); GRT(4500, 2600, 45, 2000, 90); break;
     case SFX_WIND:        gust(650, 1000, 90, 300, 1200, 0, 110); break;   /* gliding: air going by, never steady */
