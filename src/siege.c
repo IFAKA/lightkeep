@@ -755,20 +755,28 @@ int dark_lines(char l[][48], int max)
     else ui_fmt(l[n++], 48, "TOWN: %d RAIDERS, %s", dark_r(k->x, k->z), dark_guarded(t, &gh, NULL) ? gh ? "WARDS HELD" : "WARDS LOST" : "WARDED");
     int sl = slot_of(k, false);
     for (int s = 0; s < 4 && n < max; s++) {
-        const char *d = dark_def_name[dark_mouth(k, s)], sd[2] = { dark_side_name[s][0], 0 };
+        int dm = dark_mouth(k, s);
+        char d[16], sd[2] = { dark_side_name[s][0], 0 };
+        if (dm & (dm - 1)) {   /* a gate: every defence it counts, joined */
+            d[0] = 0;
+            for (int b = 1; b <= DEF_LIGHT; b <<= 1) if (dm & b) ui_fmt(d + strlen(d), 16 - strlen(d), "%s%s", d[0] ? "+" : "", dark_def_name[b]);
+        } else ui_fmt(d, sizeof d, "%s", dark_def_name[dm]);
         if (SC.keep == t && SC.day == M.day && (SC.sides >> s & 1) && SG.day != M.day) {   /* scouted: tonight's, flowed over lines of 36 */
             uint8_t dr[DK_RMAX]; char w[96]; int c = dark_tonight(k, s, dr), at = 0;
             counts(dr, c, w, sizeof w);
             for (int first = 1; w[at] && n < max; first = 0) {
-                int room = first ? 24 : 34, len = (int)strlen(w + at), cut = len;
+                int room = first ? 24 - ((int)strlen(d) > 5 ? (int)strlen(d) - 5 : 0) : 34, len = (int)strlen(w + at), cut = len;
                 if (len > room) { cut = room; while (cut > 0 && w[at + cut] != ',') cut--; cut = cut ? cut + 1 : room; }   /* after a comma */
                 char piece[40]; memcpy(piece, w + at, (size_t)cut); piece[cut] = 0;
                 if (first) ui_fmt(l[n++], 48, "%s %s RIPE: %s", sd, d, piece); else ui_fmt(l[n++], 48, "  %s", piece);
                 at += cut; while (w[at] == ' ') at++;
             }
-        } else if (sl >= 0) ui_fmt(l[n++], 48, "%s %s SEEN MOST: %s", sd, d, dark_kind_name[top_seen(DS[sl].seen[s])]);
+        } else if (sl >= 0) ui_fmt(l[n++], 48, "%s %s SEEN%s: %s", sd, d, strlen(d) > 5 ? "" : " MOST", dark_kind_name[top_seen(DS[sl].seen[s])]);
         else ui_fmt(l[n++], 48, "%s %s NOT SEEN YET", sd, d);
     }
+    int gates = 0;
+    for (int s = 0; s < 4; s++) gates += mouth_gate(k, s);
+    if (gates > DK_GATES && n < max) ui_fmt(l[n++], 48, "ONLY %d OF %d GATES COUNT: N E S W", DK_GATES, gates);
     const char *card[8];
     int nc = dark_land_card(k->x, k->z, card);
     for (int i = 0; i < nc && n < max; i++) ui_fmt(l[n++], 48, "%s", card[i]);
