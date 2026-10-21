@@ -31,7 +31,7 @@ Each piece's numbers come from a model in `hal/` (bands checked by `build/balanc
 | minutes | **Vaults**: a dungeon's rooms, their Glooms and chest shown at the door; a kit of 6 torches and meals a vault a day | vaults.c |
 | minutes | **Ruins** (the frontier, about every 51 blocks): fork to one chest by a guarded room, a pit of timed jumps or an iron gate; a trapped chest (take the hit or disarm with a pickaxe) | ruins.c |
 | hours | **Keeps**: founded BEACONs; site numbers, four kinds (WATCH, GRANARY, MINE, ROAD), a cost tier that rises with each keep | keeps.c |
-| nights | **The dark breeds** (milestone 13): four nests round each town send raiders down four trails; each trail's mouth is OPEN, WALL, WATER or LIGHT by its blocks; three traits (HULK, SWIMMER, SHADE) each pass one defence and fall to another; what gets through bites a store and breeds at dawn; ripe eggs seen at a nest by day; the book splits bites into luck and choices; a held night (5 bites or fewer) pays 3 days' yield; raid size from distance (R = 3 + rung a trail); in a region, its land changes the night (ASH, BARE, DARK take a defence; FLOOD floods the low mouth; DEEP's raiders rise by the beacon; SWAMP sees only close; WILD goes round more; RICH reads the nests from the beacon) and its raiders come from a fitted table | siege.c |
+| nights | **The dark breeds** (milestone 13): four nests round each town send raiders down four trails; each trail's mouth is OPEN, WALL, WATER or LIGHT by its blocks; three traits (HULK, SWIMMER, SHADE) each pass one defence and fall to another; what gets through bites a store and breeds at dawn; ripe eggs seen at a nest by day; the book splits bites into luck and choices; a held night (5 bites or fewer) pays 3 days' yield; raid size from distance (R = 3 + rung a trail); in a region, its land changes the night (ASH, BARE, DARK take a defence; FLOOD floods the low mouth; DEEP's raiders rise by the beacon; SWAMP sees only close; WILD goes round more; RICH reads the nests from the beacon) and its raiders come from a fitted table; a **trap** (the mouth's middle dug 2 deep) holds the first raider, and lit at dawn it is **tame** (a HULK only in stone): a count in its town that MINES (HULK), CARRIES (SWIMMER, a region's road) or SCOUTS a nest (SHADE), 4 a town | siege.c, tame.c |
 | forever | **Marches** (milestone 12): past the home ring, land dealt from a deck of 8 rules (ASH, FEN, DEEP, BARE, RICH, WILD, DARK, FLOOD), claimed with lanterns, made SAFE by 3 held nights (a safe region opens the next circle); **works** (a keep makes TORCHES or LANTERNS); **roads** carry stores home; **charters** master a march and halve that rule's penalty everywhere; **records** per kind of land; after 8 live marches the oldest settles into a daily gift | marches.c |
 | days away | **Wonders**: 7 kinds with old lights; lit, each gives a gift and wakes its land (lands.c: grass blooms, crops ripen in half the time); travel by light between lit lights and beacons | wonders.c, lands.c, travel.c |
 | always | The night sky of the real date (moon phase, stars, a falling star to find); one soundtrack in one key | sky.c, audio.c |
@@ -66,7 +66,7 @@ fails the build if an old word is on screen (words.c's name ideas may use any wo
 | march, ring, claim, charter, settled; taken (3 held nights) | REGION, CIRCLE, TAKE, MASTER (TO MASTER: the cost), FINISHED; SAFE |
 | march rule FEN; the others (ASH DEEP BARE RICH WILD DARK FLOOD) | SWAMP; the same, always with REGION |
 | works (a keep's job), store | YOUR TOWNS MAKE, A: SET JOB; STORED, STORAGE |
-| siege; the dark's nest, its eggs, a trail and its mouth | RAID; NEST, EGGS (RIPE), TRAIL, MOUTH |
+| siege; the dark's nest, its eggs, a trail and its mouth; a trap, a tame raider and its job | RAID; NEST, EGGS (RIPE), TRAIL, MOUTH; TRAP, TAME, MINES / CARRIES / SCOUTS / RESTS |
 | a mouth's defence; the kinds (trait bits) | OPEN, WALL, WATER, LIGHT; GLOOM, HULK, SWIMMER, SHADE and their mixes (HULK-SHADE) |
 | the book, a held night, the rung | LUCK, YOUR CHOICES, HELD, BITES, EDGE |
 | vault, its kit | DUNGEON, TAKE / LEFT (6 A DAY FOR EACH DUNGEON) |
@@ -78,7 +78,7 @@ fails the build if an old word is on screen (words.c's name ideas may use any wo
 ## Screens
 All UI goes through the component library (kit.h, games/lightkeep/UI.md). Screens are in menus*.c. PLAN
 (the pause menu's main screen) has tabs: PLAN (the player's goal), KEEPS (keeps and marches, works, charters,
-the bottleneck line, a region's HELD n OF 3 NIGHTS), LIGHTS, NIGHTS (the edge, the book, each trail's nest: seen most or ripe tonight, a region's rule card). Every menu action has a button; menus never need the mouse.
+the bottleneck line, a region's HELD n OF 3 NIGHTS), LIGHTS, NIGHTS (the edge, the book, each trail's nest: seen most or ripe tonight, a region's rule card, the town's tame: A: SET JOB, X: NEST). Every menu action has a button; menus never need the mouse.
 
 ## Measured
 - **diary.c**: what each visit was. **tally.c**: what with, counted. **trail.c**: in what order (`TK_*`).
@@ -88,7 +88,7 @@ the bottleneck line, a region's HELD n OF 3 NIGHTS), LIGHTS, NIGHTS (the edge, t
 ## Budgets (now)
 | | Used | Limit | Checked by |
 |---|---|---|---|
-| RAM | 375,423 B | 409,600 B | every game build (`--ram-check`) |
+| RAM | 375,427 B | 409,600 B | every game build (`--ram-check`) |
 | World save slot | 3,780 B | 3,840 B (one flash sector) | save.c, `build/marches` |
 | Block edits per world | | 16,384 (128 KB) | |
 | Frame | see `make cpu-lk` (QEMU estimate); never run on a board | 33.3 ms | |

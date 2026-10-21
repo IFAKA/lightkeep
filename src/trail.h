@@ -10,7 +10,7 @@
 enum { TK_NONE, TK_VISIT, TK_END, TK_MINE, TK_PLACE, TK_CRAFT, TK_CRAFT_NONE, TK_LOST, TK_EAT, TK_BROKE,
        TK_SCREEN, TK_BACK, TK_SEL, TK_IDLE, TK_HURT, TK_DIED, TK_KILL, TK_TAME, TK_GOAL, TK_FIND, TK_ASK,
        TK_LIT, TK_ARRIVE, TK_LAND, TK_TRAVEL, TK_PLAN, TK_PLAN_DONE, TK_SLEEP, TK_ARROW, TK_SETTING,
-       TK_TRASH, TK_SORT, TK_BOND, TK_PET, TK_KEEP, TK_WORK, TK_CLAIM, TK_MASTER, TK_NIGHT, TK_SCOUT, TK_MOUTH, TK_TAKE, TK_RULES, TK_TRAP, NTK };   /* BOND: arg pet | stage << 2; PET: arg pet | PA_* << 2; WORK: arg KW_*; CLAIM, MASTER, TAKE: arg the ring; RULES: a region night's march rule bits; TRAP: side | kind << 2; TAME: 128 | kind (64: climbed out) for a raider */
+       TK_TRASH, TK_SORT, TK_BOND, TK_PET, TK_KEEP, TK_WORK, TK_CLAIM, TK_MASTER, TK_NIGHT, TK_SCOUT, TK_MOUTH, TK_TAKE, TK_RULES, TK_TRAP, NTK };   /* BOND: arg pet | stage << 2; PET: arg pet | PA_* << 2; WORK: arg KW_* (8 | TJ_*: a tame creature's job; 16 | side: a scout's nest); CLAIM, MASTER, TAKE: arg the ring; RULES: a region night's march rule bits; TRAP: side | kind << 2; TAME: 128 | kind (64: climbed out) for a raider */
 typedef struct { uint16_t t; uint8_t kind, arg; } trail_ev_t;   /* t: seconds into the visit (VISIT: the seq) */
 typedef struct { uint32_t magic, next, cap, pad; } trail_hdr_t; /* next: events written ever */
 #define TRAIL_CAP   32768                  /* events kept (128 KB of flash) */

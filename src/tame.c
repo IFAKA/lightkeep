@@ -51,7 +51,7 @@ void tame_next_job(int i)
     }
 }
 
-void tame_next_nest(int i) { M.tame[i][1] = (uint8_t)((M.tame[i][1] & ~0x60) | ((tame_nest(i) + 1) & 3) << 5); }
+void tame_next_nest(int i) { M.tame[i][1] = (uint8_t)((M.tame[i][1] & ~0x60) | ((tame_nest(i) + 1) & 3) << 5); trail(TK_WORK, 16 | tame_nest(i)); }
 
 static int jobs(int town, int job, int *bits)
 {
