@@ -24,6 +24,20 @@ with, and the diary, tally and trail measure what play actually does.
 6. No streaks, timers or penalties for being away; nothing decays or needs upkeep.
 Each piece's numbers come from a model in `hal/` (bands checked by `build/balance` and the drivers), then real play.
 
+## Learned by playing (2026-10-21)
+The game is learned from the world, not from text (HISTORY.md, Learned by playing):
+- **Shown before told**: what can be used shows the **use mark** (four corners round the cross on a table,
+  furnace, chest, door, bed, old light, lit light or beacon); a wonder's sleeping light glints when you are there;
+  each trail is worn in GRAVEL from its nest to 2 short of its mouth; ripe eggs rise from a nest late in the day as
+  motes in their raider's colour, one a raider; the world's first town comes with an old pit (a trap) at its
+  nearest mouth, so its first raider falls in where it is seen.
+- **Told only after a try** (`/* answer */`: a pick too weak says so once the block has crumbled; the unlit trap at
+  dawn) or **for a rule with no body** (`/* told: */`: a region's rule card, the parents' time limit).
+- **Hints only when stuck**: a goal's how-to line shows after 10 minutes of play with no goal reached; the arrow to a
+  wonder's light only after 3 minutes there unlit. Recipes show by possession: once their result or an ingredient
+  is in the bag or the collection.
+- `lint-ui.sh` refuses an instructing toast (PRESS, USE, DIG, FIND, LOOK...) not marked as an answer or told.
+
 ## The layers, from seconds to forever
 | Scale | Piece | Files |
 |---|---|---|
@@ -31,7 +45,7 @@ Each piece's numbers come from a model in `hal/` (bands checked by `build/balanc
 | minutes | **Vaults**: a dungeon's rooms, their Glooms and chest shown at the door; a kit of 6 torches and meals a vault a day; a room's chest stays locked (not opened, not broken) while its Glooms are left, kills and torch calm both count | vaults.c |
 | minutes | **Ruins** (the frontier, about every 51 blocks): fork to one chest by a guarded room, a pit of timed jumps or an iron gate; a trapped chest (take the hit or disarm with a pickaxe) | ruins.c |
 | hours | **Keeps**: founded BEACONs; site numbers, four kinds (WATCH, GRANARY, MINE, ROAD), a cost tier that rises with each keep | keeps.c |
-| nights | **The dark breeds** (milestone 13): four nests round each town send raiders down four trails; each trail's mouth is OPEN, WALL, WATER or LIGHT by its blocks; three traits (HULK, SWIMMER, SHADE) each pass one defence and fall to another; what gets through bites a store and breeds at dawn; ripe eggs seen at a nest by day; the book splits bites into luck and choices; a held night (5 bites or fewer) pays 3 days' yield; raid size from distance (R = 3 + rung a trail); in a region, its land changes the night (ASH, BARE, DARK take a defence; FLOOD floods the low mouth; DEEP's raiders rise by the beacon; SWAMP sees only close; WILD goes round more; RICH reads the nests from the beacon) and its raiders come from a fitted table; a **trap** (the mouth's middle dug 2 deep) holds the first raider, and lit at dawn it is **tame** (a HULK only in stone): a count in its town that MINES (HULK), CARRIES (SWIMMER, a region's road) or SCOUTS a nest (SHADE), 4 a town; any kind WARDS a mouth, and a town with a ward at each of its 4 mouths plays its night while the player is away (held pays a day) | siege.c, tame.c |
+| nights | **The dark breeds** (milestone 13): four nests round each town send raiders down four trails; each trail's mouth is OPEN, WALL, WATER or LIGHT by its blocks; three traits (HULK, SWIMMER, SHADE) each pass one defence and fall to another; what gets through bites a store and breeds at dawn; each trail worn in GRAVEL to its mouth; ripe eggs rise from a nest late in the day as motes in their raider's colour; the book splits bites into luck and choices; a held night (5 bites or fewer) pays 3 days' yield; raid size from distance (R = 3 + rung a trail); in a region, its land changes the night (ASH, BARE, DARK take a defence; FLOOD floods the low mouth; DEEP's raiders rise by the beacon; SWAMP sees only close; WILD goes round more; RICH reads the nests from the beacon) and its raiders come from a fitted table; a **trap** (the mouth's middle dug 2 deep; the first town comes with one at its nearest mouth) holds the first raider, and lit at dawn it is **tame** (a HULK only in stone): a count in its town that MINES (HULK), CARRIES (SWIMMER, a region's road) or SCOUTS a nest (SHADE), 4 a town; any kind WARDS a mouth, and a town with a ward at each of its 4 mouths plays its night while the player is away (held pays a day) | siege.c, tame.c |
 | forever | **Marches** (milestone 12): past the home ring, land dealt from a deck of 8 rules (ASH, FEN, DEEP, BARE, RICH, WILD, DARK, FLOOD), claimed with lanterns, made SAFE by 3 held nights (a safe region opens the next circle); **works** (a keep makes TORCHES or LANTERNS); **roads** carry stores home; **charters** master a march and halve that rule's penalty everywhere; **records** per kind of land; after 8 live marches the oldest settles into a daily gift | marches.c |
 | days away | **Wonders**: 7 kinds with old lights; lit, each gives a gift and wakes its land (lands.c: grass blooms, crops ripen in half the time); travel by light between lit lights and beacons | wonders.c, lands.c, travel.c |
 | always | The night sky of the real date (moon phase, stars, a falling star to find); one soundtrack in one key | sky.c, audio.c |
@@ -96,6 +110,9 @@ the bottleneck line, a region's HELD n OF 3 NIGHTS), LIGHTS, NIGHTS (the edge, t
 ## Open
 - **Never run on a board**: the Pico host compiles (pico/, PICO.md) but no real numbers yet.
 - **The skill band**: gut 50.9 against planner 216 in the marches model, a skill share of 0.24.
+- **Real play only, learned by playing**: whether a new player finds the use mark, recipes, trails, eggs and the
+  old pit without the cut text; the time to each first (the trail has it); whether 10 minutes (goals) and 3 minutes
+  (a wonder's arrow) are the right stuck timers.
 - **Real play only**: whether a march's rules feel new or like a reskin; the allocator's judge; balance and pacing.
 - Tally counters for marches (only the trail has them now).
 - An artist's hand on the art; a trademark check on the name; button remapping; text size on the real screen.
