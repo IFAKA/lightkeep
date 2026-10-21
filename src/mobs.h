@@ -6,11 +6,11 @@
 
 /* ---------- mobs (mobs.c) ---------- */
 enum { MOB_GLOOM = 1, MOB_BOAR, MOB_BUNNY, MOB_OWL, NMOB };   /* the owl: only as the giant tree's gift */
-typedef struct {
+typedef struct mob_s {
     uint8_t type, hurt, flee, pet;         /* pet: 1..MAX_PETS = stands for M.pets[pet - 1] */
-    uint8_t wett, shake, pad0, pad1;       /* pets: wet-fur timer (frames), shake-dry timer; pad0: a pet soaking, a Gloom on the trail */
+    uint8_t wett, shake, pad0, pad1;       /* pets: wet-fur timer (frames), shake-dry timer; pad0: a pet soaking, a Gloom on the trail; a raider: its leg and (pad1) the nearest it came, for stuck */
     uint8_t fed, love, hat, dying;         /* treats given (taming; a pet: lying by its favourite block), hearts timer, hat (not pets: photos), death timer */
-    uint8_t room, pad2, pad3, pad4;        /* a vault's Gloom: 1 + its room (vaults.c), 0 not; pad2: 1 + a siege kind; pad3: in tonight's siege; pad4: a ruin's room's */
+    uint8_t room, pad2, pad3, pad4;        /* a vault's Gloom: 1 + its room (vaults.c), 0 not; pad2: 1 + a raider's kind (trait bits); pad3: a raider's walk (DKR_ON | ..., siege.h); pad4: a ruin's room's */
     float   x, y, z, vy, mx, mz, kx, kz;   /* position, fall speed, walk and knockback per frame */
     int     hp, cd, think, stuck;
 } mob_t;

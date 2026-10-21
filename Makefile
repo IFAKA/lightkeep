@@ -135,7 +135,7 @@ $(call tool,ruins,t,$(LKT_) hal/hal_ruins.c)
 $(call tool,sound,t,$(LKT_) hal/hal_sound.c)
 # build/caves [seeds]: the caves as a player meets them
 $(call tool,caves,p,$(LKT_) hal/hal_caves.c)
-# build/balance [seeds] [-v] [--ruins|--siege|--works]: hundreds of seeds through world generation, against bands
+# build/balance [seeds] [-v] [--ruins|--works]: hundreds of seeds through world generation, against bands
 $(call tool,balance,p,$(LKT_) hal/hal_balance.c hal/hal_keeps.c hal/hal_vaults.c hal/hal_frontier.c hal/hal_works.c)
 
 # ---------- the album (ALBUM.md) ----------

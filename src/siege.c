@@ -1,211 +1,489 @@
 /*
- * siege.c - the storyteller (milestone 11, gap R: an opponent you can read).
+ * siege.c - the dark (milestone 13, PLAN.md section 4): the nights at a town, against a dark that breeds.
  *
- * Each dawn, once a keep stands, the night's siege is announced: which keep, which kind, how many, and
- * the two kinds after it. The kinds come from a cycle of eight (Clash Royale's: each played goes out
- * until all eight have come, then a new order), so the rest of the round can be counted. A siege
- * comes at the keep with the fullest store outside any WATCH's light; a WATCH's keeps are never
- * besieged and never pay one (the trade is the player's). Beaten there, before dawn, it pays three
- * days of that keep's yield into its store. Not fought, it passes: nothing is lost, ever.
+ * Each town has four nests (N, E, S, W, 48-64 blocks out) and a straight trail from each to its BEACON; the
+ * mouth is the 3 blocks where a trail crosses the town's border (DK_TOWN_R out). A mouth's defence is read
+ * from its blocks: water in it WATER, else filled 2 high WALL, else lit to 6 or more LIGHT, else OPEN. At
+ * night, at the town the player is at, R raiders come down each trail (drawn from its nest's mix); at the
+ * mouth each is tested (dark_pass): through, it walks to the store and bites; a HULK in water sinks; the rest
+ * turn back. A HULK through a WALL breaks its top middle block. After the player has changed a mouth, a
+ * raider arriving where the player stands goes, 3 times in 10, round the town to a mouth it passes (the
+ * push). At dawn the nests breed from what got through, the book splits the night into luck and choices,
+ * and a held night (5 bites or fewer) pays 3 days of the town's yield, else 1. Only nights played breed.
  *
- * Torches within SIEGE_CALM blocks of the keep's beacon calm one each, at most half (the vault rule),
- * so a swarm is cheap to calm and a king is not. The kinds differ only in numbers shown on the HUD.
+ * The rules themselves are the pure dark_* functions at the end, shared with build/dark (hal_dark.c).
  */
 #include "lightkeep.h"
+#include <math.h>
 
-#define SIEGE_R    32                      /* blocks from the beacon: the siege comes while the player is this near */
-#define SIEGE_CALM 6
-#define SIEGE_PAY  3                       /* days of the keep's yield */
+#define SIEGE_R    32                      /* blocks from the beacon: the night comes while the player is this near */
+#define DK_SPAWN   18                      /* raiders appear on their trail this far out */
+#define DK_GONE    24                      /* and are gone (home, or turned back) past this */
+#define DK_AT_ONCE 4                       /* raiders out at once */
+#define DK_HELD    5                       /* bites or fewer: a held night */
+#define DK_PUSH    3                       /* in 10 */
 
-const siege_kind_t siege_kinds[NSIEGE] = {
-    /* name      hp  speed dmg count (x the base) */
-    {"GLOOM",    20, 10, 1, 2, 2},
-    {"HULK",     40,  7, 1, 2, 2},
-    {"DART",     10, 15, 1, 2, 2},
-    {"SWARM",    10, 10, 1, 4, 2},
-    {"BRUTE",    20, 10, 2, 2, 2},
-    {"WISP",      5, 13, 1, 6, 2},
-    {"WARDEN",   30,  9, 2, 1, 2},
-    {"KING",     80,  8, 2, 1, 3},
-};
+static const int8_t sdx[4] = { 0, 1, 0, -1 }, sdz[4] = { -1, 0, 1, 0 };
+const char *const dark_side_name[4] = { "NORTH", "EAST", "SOUTH", "WEST" };
+const char *const dark_def_name[8] = { "OPEN", "WALL", "WATER", "", "LIGHT", "", "", "" };
+const char *const dark_kind_name[DK_KINDS] = { "GLOOM", "HULK", "SWIMMER", "HULK-SWIMMER", "SHADE", "HULK-SHADE", "SWIMMER-SHADE", "HULK-SWIMMER-SHADE" };
 
+/* saved: the book's sums (in the old raid record's 24 bytes), and the nests of the 4 towns raided last */
 static struct {
     uint32_t magic;
-    uint8_t  order[NSIEGE], pos, round;    /* the cycle: this round's order, the next to come */
-    uint8_t  on, keep, kind, n;            /* tonight's siege */
-    uint8_t  killed, beaten, pad[2];       /* its kills; sieges beaten in all */
-    uint32_t day;                          /* the day whose night it comes */
+    uint32_t day;                          /* the day whose night was last played (no second raid that night) */
+    uint16_t nights, held;                 /* nights played, held */
+    int16_t  luck10, choices10;            /* the book's sums, in tenths */
+    uint8_t  last_bites, last_r, last_keep, pad;
+    int8_t   last_luck10, last_choices10;
+    uint8_t  pad2[6];
 } SG;
-#define SIEGE_MAGIC 0x53494731u            /* "SIG1" */
+_Static_assert(sizeof SG == 28, "the old raid record's size: the saves after it keep their places");
+#define SIEGE_MAGIC 0x53494732u            /* "SIG2" */
 
-static bool here;                          /* last tick: the player was at the siege */
-static int  calm_n;                        /* its Glooms calmed by torches (counted when it comes) */
+typedef struct { int16_t x, z; uint16_t day; float nest[4][DK_KINDS], seen[4][DK_KINDS]; } dslot_t;
+static dslot_t DS[DK_SLOTS];
+
+/* tonight (RAM): the raid at one town */
+static struct {
+    int8_t   keep, slot, on, changed;
+    uint8_t  r, nq, next, bites, stopped, sank, killed, broke, pushed;
+    uint8_t  kind[4 * DK_RMAX], side[4 * DK_RMAX];
+    uint8_t  dusk[4];
+    float    born[4][DK_KINDS], seen0[4][DK_KINDS];
+    char     msg[48];
+} N;
 static uint32_t hud_h;
 
-static void shuffle(void)                  /* a new round: the eight in a new order (the world's seed, the round) */
+static int hd(float dx, float dz) { return (int)(sqrtf(dx * dx + dz * dz) + 0.5f); }
+
+int dark_rung(int x, int z) { return hd((float)x + 0.5f - M.sx, (float)z + 0.5f - M.sz) / 128; }
+int dark_r(int x, int z) { int r = 3 + dark_rung(x, z); return r > DK_RMAX ? DK_RMAX : r; }
+static float cap_at(int x, int z) { return (float)(24 + 4 * dark_rung(x, z)); }
+
+static void mouth_xz(const keep_t *k, int s, int o, int out, int *x, int *z)   /* o: -1..1 across; out: blocks past the border */
 {
-    for (int i = 0; i < NSIEGE; i++) SG.order[i] = (uint8_t)i;
-    for (int i = NSIEGE - 1; i > 0; i--) {
-        int j = (int)(hash4((int)M.seed, SG.round, i, 97) % (uint32_t)(i + 1));
-        uint8_t t = SG.order[i]; SG.order[i] = SG.order[j]; SG.order[j] = t;
-    }
-    SG.pos = 0;
-    SG.round++;
+    int d = DK_TOWN_R + out;
+    *x = k->x + sdx[s] * d + (sdx[s] ? 0 : o);
+    *z = k->z + sdz[s] * d + (sdz[s] ? 0 : o);
 }
 
-int siege_next(int k) { return SG.order[(SG.pos + k) % NSIEGE]; }   /* (past the round's end: a guess the HUD does not show) */
-int siege_left_in_round(void) { return NSIEGE - SG.pos; }
-
-static int target(void)                    /* the fullest store outside a WATCH's light */
+void dark_nest_xz(const keep_t *k, int s, int *x, int *z)
 {
-    int best = -1, bs = -1;
-    for (int i = 0; i < MAX_KEEPS; i++) {
+    int d = 48 + (int)(hash4(k->x, k->z, s, 61) % 17);
+    *x = k->x + sdx[s] * d; *z = k->z + sdz[s] * d;
+}
+
+/* The mouth's defence, by rule (one per mouth): water, a wall 2 high over the ground as made, light, open. */
+int dark_mouth(const keep_t *k, int s)
+{
+    int solid = 0; bool wet = false, lit = false;
+    for (int o = -1; o <= 1; o++) {
+        int x, z; mouth_xz(k, s, o, 0, &x, &z);
+        int y0 = height_at(x, z) + 1;     /* the first air on the ground as made */
+        for (int y = y0 - 1; y <= y0 + 1; y++) if (get(x, y, z) == WATER) wet = true;
+        for (int y = y0; y <= y0 + 1; y++) solid += (bflag[get(x, y, z)] & F_SOLID) != 0;
+        if (light_at(x, y0, z) >= 6 || light_at(x, y0 + 1, z) >= 6) lit = true;
+    }
+    return wet ? DEF_WATER : solid == 6 ? DEF_WALL : lit ? DEF_LIGHT : DEF_OPEN;
+}
+
+static int slot_of(const keep_t *k, bool make)
+{
+    int old = 0;
+    for (int i = 0; i < DK_SLOTS; i++) {
+        if (DS[i].day && DS[i].x == k->x && DS[i].z == k->z) return i;
+        if (DS[i].day < DS[old].day) old = i;
+    }
+    if (!make) return -1;
+    dslot_t *d = &DS[old];                 /* a town met for the first time (or long ago): even nests */
+    memset(d, 0, sizeof *d);
+    d->x = k->x; d->z = k->z; d->day = (uint16_t)(M.day ? M.day : 1);
+    float c = cap_at(k->x, k->z);
+    for (int s = 0; s < 4; s++) for (int q = 0; q < DK_KINDS; q++) { d->nest[s][q] = c / DK_KINDS; d->seen[s][q] = 1; }
+    return old;
+}
+
+/* Tonight's draw from one nest: the same raiders the ripe eggs show by day and the night sends. */
+int dark_tonight(const keep_t *k, int s, uint8_t *out)
+{
+    int sl = slot_of(k, false), r = dark_r(k->x, k->z);
+    float even[DK_KINDS]; for (int q = 0; q < DK_KINDS; q++) even[q] = 1;
+    uint32_t rng = hash4(k->x ^ (int)M.seed, k->z, (int)M.day, (uint32_t)(70 + s));
+    for (int i = 0; i < r; i++) out[i] = (uint8_t)dark_draw(sl >= 0 ? DS[sl].nest[s] : even, &rng);
+    return r;
+}
+
+static int town_near(float px, float pz, float r)
+{
+    int best = -1; float bd = r * r;
+    for (int i = 0; i < KEEPS_ALL; i++) {
         const keep_t *k = keep_get(i);
-        if (!k || keep_watched((float)k->x, (float)k->z)) continue;
-        int s = 0;
-        for (int r = 0; r < NKR; r++) s += k->store[r];
-        if (s > bs) { bs = s; best = i; }
+        if (!k) continue;
+        float dx = (float)k->x + 0.5f - px, dz = (float)k->z + 0.5f - pz, d = dx * dx + dz * dz;
+        if (d < bd) { bd = d; best = i; }
     }
     return best;
 }
 
-static int torches_by(const keep_t *k)
-{
-    int n = 0;
-    for (int y = k->y - 3; y <= k->y + 3; y++)
-        for (int z = k->z - SIEGE_CALM; z <= k->z + SIEGE_CALM; z++)
-            for (int x = k->x - SIEGE_CALM; x <= k->x + SIEGE_CALM; x++) n += get(x, y, z) == TORCH;
-    return n;
-}
-
-int siege_left(void)
-{
-    if (!SG.on) return 0;
-    int l = SG.n - SG.killed - calm_n;
-    return l > 0 ? l : 0;
-}
-
-void siege_dawn(void)
-{
-    if (M.mode == MODE_CREATIVE || S.nights == NIGHTS_NONE) { SG.on = 0; return; }
-    if (SG.on && !SG.beaten) { toast("THE RAID PASSED", "NOTHING LOST"); tally_siege(TS_PASSED); }
-    SG.on = 0; here = false; calm_n = 0;
-    for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].pad3) mobs[i].pad3 = 0;
-    int t = target();
-    if (t < 0) return;
-    if (SG.pos >= NSIEGE || !SG.round) shuffle();
-    const siege_kind_t *s = &siege_kinds[SG.order[SG.pos]];
-    SG.on = 1; SG.keep = (uint8_t)t; SG.kind = SG.order[SG.pos++]; SG.killed = 0; SG.beaten = 0; SG.day = M.day;
-    int base = 2 + keeps_n() / 2;
-    SG.n = (uint8_t)(s->mul * base / s->div);
-    if (SG.n < 1) SG.n = 1;
-    char a[48], b[48];
-    const keep_t *k = keep_get(t);
-    ui_fmt(a, sizeof a, "TONIGHT: %d %s%s AT YOUR %s", SG.n, s->name, SG.n == 1 ? "" : "S", keep_kind_name[k->kind]);
-    if (SG.pos < NSIEGE) ui_fmt(b, sizeof b, "BEAT IT: +%d DAYS' WORTH. NEXT: %s", SIEGE_PAY, siege_kinds[siege_next(0)].name);
-    else ui_fmt(b, sizeof b, "BEAT IT: +%d DAYS' WORTH. LAST OF THE 8", SIEGE_PAY);
-    toast(a, b);
-    tally_siege(TS_SET);
-}
-
 static bool open_at(int x, int y, int z) { return get(x, y, z) == AIR && get(x, y + 1, z) == AIR && (bflag[get(x, y - 1, z)] & F_SOLID); }
 
-static void spawn_one(const keep_t *k, uint32_t f)
+static void start(int t)
 {
+    const keep_t *k = keep_get(t);
+    memset(&N, 0, sizeof N);
+    N.keep = (int8_t)t; N.slot = (int8_t)slot_of(k, true); N.on = 1;
+    DS[N.slot].day = (uint16_t)M.day;
+    N.r = (uint8_t)dark_r(k->x, k->z);
+    for (int s = 0; s < 4; s++) {
+        uint8_t d[DK_RMAX];
+        dark_tonight(k, s, d);
+        for (int i = 0; i < N.r; i++) { N.kind[N.nq] = d[i]; N.side[N.nq] = (uint8_t)s; N.nq++; }
+        N.dusk[s] = (uint8_t)dark_mouth(k, s);
+    }
+    uint32_t rng = hash4(k->x, k->z, (int)M.day, 77);
+    for (int i = N.nq - 1; i > 0; i--) {
+        int j = (int)(dark_rand(&rng) % (uint32_t)(i + 1));
+        uint8_t a = N.kind[i]; N.kind[i] = N.kind[j]; N.kind[j] = a; a = N.side[i]; N.side[i] = N.side[j]; N.side[j] = a;
+    }
+    memcpy(N.seen0, DS[N.slot].seen, sizeof N.seen0);
+    SG.day = M.day;
+    ui_fmt(N.msg, sizeof N.msg, "THE NIGHT COMES: %d A TRAIL", N.r);
+    sfx_at(SFX_GROWL, (float)k->x, (float)k->y + 1, (float)k->z);
+    tally_siege(TS_CAME);
+    trail(TK_NIGHT, t);
+}
+
+static void spawn_one(const keep_t *k)
+{
+    if (N.next >= N.nq) return;
     int free_i = -1;
     for (int i = 0; i < MAX_MOBS; i++) if (!mobs[i].type) { free_i = i; break; }
     if (free_i < 0) return;
-    for (int t = 0; t < 8; t++) {          /* a ring 10..16 blocks out, on the ground */
-        uint32_t r = hash4((int)f, t, SG.kind, 98);
-        float a = (float)(r & 1023) * (2 * PI_F / 1024), d = 10.0f + (float)((r >> 10) % 7);
-        int x = ffloor((float)k->x + 0.5f + fcos(a) * d), z = ffloor((float)k->z + 0.5f + fsin(a) * d);
-        if (!in_window(x, z)) continue;
-        int y = colh_at(x, z);
-        if (!open_at(x, y, z) || vault_room_in(x, y, z) >= 0) continue;
-        const siege_kind_t *s = &siege_kinds[SG.kind];
-        mob_t *m = &mobs[free_i];
-        memset(m, 0, sizeof *m);
-        m->type = MOB_GLOOM; m->hp = s->hp; m->pad2 = (uint8_t)(SG.kind + 1); m->pad3 = 1;
-        m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
-        return;
+    int s = N.side[N.next], x = 0, z = 0, y = 0;
+    for (int t = 0; t < 16; t++) {         /* the trail's end, or the nearest open ground on it (a tree in the way); else on top */
+        mouth_xz(k, s, t < 15 ? t % 5 - 2 : 0, DK_SPAWN - DK_TOWN_R + (t < 15 ? t / 5 * 2 : 0), &x, &z);
+        if (!in_window(x, z)) return;      /* the trail's end is out of sight: it waits */
+        y = colh_at(x, z);
+        if (open_at(x, y, z)) break;
     }
+    mob_t *m = &mobs[free_i];
+    memset(m, 0, sizeof *m);
+    int kind = N.kind[N.next++];
+    int tr = ((kind & 1) + (kind >> 1 & 1) + (kind >> 2 & 1));
+    m->type = MOB_GLOOM; m->hp = tr <= 1 ? 20 : tr == 2 ? 10 : 5;
+    m->pad2 = (uint8_t)(kind + 1); m->pad3 = (uint8_t)(DKR_ON | s | s << 2);
+    m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
+}
+
+static int out_now(void)
+{
+    int n = 0;
+    for (int i = 0; i < MAX_MOBS; i++) n += mobs[i].type == MOB_GLOOM && mobs[i].pad3 && !mobs[i].dying;
+    return n;
 }
 
 void siege_tick(uint32_t f)
 {
-    if (f % 6 || !SG.on || SG.beaten || M.mode == MODE_CREATIVE) return;
-    const keep_t *k = keep_get(SG.keep);
-    if (!k) { SG.on = 0; return; }
-    float dx = (float)k->x + 0.5f - P.x, dz = (float)k->z + 0.5f - P.z;
-    bool at = mood.night && P.hp > 0 && dx * dx + dz * dz < (float)(SIEGE_R * SIEGE_R);
-    if (at && !here) {                     /* it comes: the torches by the keep count now */
-        calm_n = torches_by(k);
-        if (calm_n > SG.n / 2) calm_n = SG.n / 2;
-        sfx_at(SFX_GROWL, (float)k->x, (float)k->y + 1, (float)k->z);
-        tally_siege(TS_CAME);
+    if (f % 6 || M.mode == MODE_CREATIVE || S.nights == NIGHTS_NONE) return;
+    if (!N.on) {
+        if (!mood.night || M.tod < (uint32_t)night_start() || SG.day == M.day || P.hp <= 0) return;
+        int t = town_near(P.x, P.z, SIEGE_R);
+        if (t >= 0) start(t);
+        return;
     }
-    if (!at && here)                       /* gone: its Glooms are ordinary ones now */
-        for (int i = 0; i < MAX_MOBS; i++) mobs[i].pad3 = 0;
-    here = at;
-    if (!at) return;
-    int out = 0;
-    for (int i = 0; i < MAX_MOBS; i++) out += mobs[i].type == MOB_GLOOM && mobs[i].pad3 && !mobs[i].dying;
-    if (out < siege_left()) spawn_one(k, f);
+    const keep_t *k = keep_get(N.keep);
+    if (!k) { N.on = 0; return; }
+    if (f % 30 == 0 && !N.changed)
+        for (int s = 0; s < 4; s++) if (dark_mouth(k, s) != N.dusk[s]) { N.changed = 1; trail(TK_MOUTH, s); }
+    float dx = (float)k->x + 0.5f - P.x, dz = (float)k->z + 0.5f - P.z;
+    if (P.hp > 0 && dx * dx + dz * dz < (float)(SIEGE_R * SIEGE_R) && out_now() < DK_AT_ONCE && f % 30 == 0) spawn_one(k);
 }
 
-void siege_killed(void)
+static int player_mouth(const keep_t *k)   /* the mouth the player stands at (within 6 blocks), or -1 */
 {
-    if (!SG.on || SG.beaten) return;
-    SG.killed++;
-    if (siege_left()) return;
-    SG.beaten = 1;
-    keep_add_days(SG.keep, SIEGE_PAY);
-    tally_siege(TS_BEATEN);
-    char a[48];
-    ui_fmt(a, sizeof a, "RAID BEATEN: +%d DAYS' WORTH STORED", SIEGE_PAY);
-    toast_now(a, NULL);
-    sfx(SFX_OK);
+    for (int s = 0; s < 4; s++) {
+        int x, z; mouth_xz(k, s, 0, 0, &x, &z);
+        float dx = (float)x + 0.5f - P.x, dz = (float)z + 0.5f - P.z;
+        if (dx * dx + dz * dz < 36.0f) return s;
+    }
+    return -1;
 }
 
-/* Near the besieged keep (all day, and through the night): what comes, what calms it, what it pays. */
+/* A raider's walk (mobs.c asks each frame): where to, and whether it is done. */
+int siege_raider(mob_t *m, float *wx, float *wz, float *sp)
+{
+    const keep_t *k = N.on ? keep_get(N.keep) : NULL;
+    if (!k) { m->pad3 = 0; return DKW_FREE; }
+    int s = m->pad3 & 3, home = m->pad3 >> 2 & 3, ph = m->pad3 >> 4 & 3, kind = m->pad2 - 1;
+    float bx = (float)k->x + 0.5f, bz = (float)k->z + 0.5f, tx, tz;
+    float rx = m->x - bx, rz = m->z - bz, rd = sqrtf(rx * rx + rz * rz);
+    *sp = 0.007f * (kind & TR_HULK ? 7 : 10);
+    if (m->think) {                        /* sinking: a HULK in the water */
+        *sp = 0;
+        if (--m->think == 0) return DKW_DIE;
+        return DKW_WALK;
+    }
+    if (ph == DKP_COME || ph == DKP_ROUND) {
+        if (ph == DKP_ROUND) {             /* round the town, outside its border, to mouth s */
+            float a = atan2f(rz, rx), want = atan2f((float)sdz[s], (float)sdx[s]), da = want - a;
+            while (da > PI_F) da -= 2 * PI_F;
+            while (da < -PI_F) da += 2 * PI_F;
+            if (da < 0.2f && da > -0.2f) { m->pad3 = (uint8_t)((m->pad3 & ~0x30) | DKP_COME << 4); return DKW_WALK; }
+            float na = a + (da > 0 ? 0.5f : -0.5f), rr = DK_TOWN_R + 5.0f;
+            tx = bx + fcos(na) * rr; tz = bz + fsin(na) * rr;
+        } else {
+            int x, z; mouth_xz(k, s, 0, 1, &x, &z);
+            tx = (float)x + 0.5f; tz = (float)z + 0.5f;
+            float ex = tx - m->x, ez = tz - m->z;
+            if (ex * ex + ez * ez < 0.8f * 0.8f) {   /* at the mouth: tested */
+                int def = dark_mouth(k, s);
+                if (s == home && N.changed && player_mouth(k) == s && hash4(ffloor(m->x), (int)M.tod, kind, 78) % 10 < DK_PUSH) {
+                    int alt[4], na = 0;
+                    for (int q = 0; q < 4; q++) if (q != s && dark_pass(kind, dark_mouth(k, q))) alt[na++] = q;
+                    if (na) {
+                        int q = alt[hash4((int)M.tod, kind, s, 79) % (uint32_t)na];
+                        m->pad3 = (uint8_t)(DKR_ON | q | home << 2 | DKP_ROUND << 4);
+                        N.pushed++;
+                        ui_fmt(N.msg, sizeof N.msg, "A %s GOES ROUND TO THE %s", dark_kind_name[kind], dark_side_name[q]);
+                        return DKW_WALK;
+                    }
+                }
+                float *sn = DS[N.slot].seen[s];
+                for (int q = 0; q < DK_KINDS; q++) sn[q] *= 0.97f;
+                sn[kind] += 1;
+                if (dark_pass(kind, def)) {
+                    if (def == DEF_WALL && (kind & TR_HULK)) {   /* it breaks the top middle block: the mouth is open now */
+                        int x0, z0; mouth_xz(k, s, 0, 0, &x0, &z0);
+                        int y0 = height_at(x0, z0) + 1;
+                        set_block(x0, y0 + 1, z0, AIR);
+                        keep_store_add(N.keep, KR_STONE, 1);
+                        N.broke++;
+                        ui_fmt(N.msg, sizeof N.msg, "A HULK BROKE THE %s WALL", dark_side_name[s]);
+                        sfx_at(SFX_GROWL, (float)x0, (float)y0 + 1, (float)z0);
+                    } else ui_fmt(N.msg, sizeof N.msg, "A %s GOT IN BY THE %s", dark_kind_name[kind], dark_side_name[s]);
+                    m->pad3 = (uint8_t)((m->pad3 & ~0x30) | DKP_IN << 4);
+                } else if (def == DEF_WATER && (kind & TR_HULK)) {
+                    m->think = 60; N.stopped++; N.sank++;
+                    ui_fmt(N.msg, sizeof N.msg, "A %s SANK IN THE %s WATER", dark_kind_name[kind], dark_side_name[s]);
+                    sfx_at(SFX_SPLASH, m->x, m->y + 0.5f, m->z);
+                    return DKW_WALK;
+                } else {
+                    N.stopped++;
+                    ui_fmt(N.msg, sizeof N.msg, "A %s TURNED BACK AT THE %s", dark_kind_name[kind], dark_side_name[s]);
+                    m->pad3 = (uint8_t)((m->pad3 & ~0x30) | DKP_GO << 4);
+                }
+                return DKW_WALK;
+            }
+        }
+    } else if (ph == DKP_IN) {             /* to the store (by the beacon), a bite, then home */
+        tx = bx; tz = bz;
+        if (rd < 1.6f) {
+            int r = keep_bite(N.keep, 2);
+            N.bites++;
+            dark_lay(kind, N.born[home], &(uint32_t){ hash4((int)M.tod, kind, N.bites, 80) });
+            ui_fmt(N.msg, sizeof N.msg, "A %s TOOK 2 %s", dark_kind_name[kind], r >= 0 ? keep_res_name[r] : "");
+            m->pad3 = (uint8_t)((m->pad3 & ~0x30) | DKP_GO << 4);
+            return DKW_WALK;
+        }
+    } else {                               /* home: out the way it came */
+        if (rd > DK_GONE) return DKW_GONE;
+        tx = bx + sdx[s] * (DK_GONE + 4.0f); tz = bz + sdz[s] * (DK_GONE + 4.0f);
+    }
+    float ex = tx - m->x, ez = tz - m->z, e = sqrtf(ex * ex + ez * ez) + 1e-4f;
+    *wx = ex / e; *wz = ez / e;
+    int leg = 1 + (m->pad3 & 0x33), q = e * 4 < 254 ? (int)(e * 4) : 254;   /* headway: the nearest it came on this leg, in quarter blocks */
+    if (m->pad0 != leg) { m->pad0 = (uint8_t)leg; m->pad1 = (uint8_t)q; m->stuck = 0; }
+    else if (q + 2 <= m->pad1) { m->pad1 = (uint8_t)q; m->stuck = 0; }   /* half a block nearer: not stuck */
+    return DKW_WALK;
+}
+
+void siege_killed(mob_t *m)                /* the player killed a raider: stopped, no eggs */
+{
+    if (!N.on) return;
+    int ph = m->pad3 >> 4 & 3;
+    if (ph == DKP_COME || ph == DKP_ROUND) { N.stopped++; N.killed++; }
+    tally_siege(TS_BEATEN);
+}
+
+void siege_lost(mob_t *m)                  /* out of the window before its mouth: it comes again later */
+{
+    int ph = m->pad3 >> 4 & 3;
+    if (N.on && (ph == DKP_COME || ph == DKP_ROUND) && N.next > 0 && N.next <= N.nq) {
+        N.next--; N.kind[N.next] = (uint8_t)(m->pad2 - 1); N.side[N.next] = (uint8_t)(m->pad3 >> 2 & 3);
+    }
+    m->pad3 = 0;
+}
+
+void siege_dawn(void)
+{
+    for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].pad3) mobs[i].pad3 = 0;   /* ordinary Glooms now: the sun has them */
+    if (!N.on) return;
+    N.on = 0;
+    dslot_t *d = &DS[N.slot];
+    const keep_t *k = keep_get(N.keep);
+    float c = k ? cap_at(k->x, k->z) : 24;
+    for (int s = 0; s < 4; s++) dark_breed(d->nest[s], N.born[s], c);
+    dark_drift(d->nest);
+    uint8_t tr[4 * DK_RMAX];
+    int n = 0;
+    for (int s = 0; s < 4; s++) for (int i = 0; i < N.nq; i++) if (N.side[i] == s) tr[n++] = (uint8_t)s;
+    uint8_t kd[4 * DK_RMAX]; n = 0;
+    for (int s = 0; s < 4; s++) for (int i = 0; i < N.nq; i++) if (N.side[i] == s) kd[n++] = N.kind[i];
+    static const int defs[3] = { DEF_WALL, DEF_WATER, DEF_LIGHT };
+    float luck, ch;
+    dark_book((const float (*)[DK_KINDS])N.seen0, kd, tr, n, defs, 3, N.bites, &luck, &ch);
+    bool held = N.bites <= DK_HELD;
+    if (k) keep_pay(N.keep, held ? 3 : 1);
+    SG.nights++; SG.held += held;
+    SG.luck10 = (int16_t)(SG.luck10 + (int)(luck * 10)); SG.choices10 = (int16_t)(SG.choices10 + (int)(ch * 10));
+    SG.last_bites = N.bites; SG.last_r = N.r; SG.last_keep = (uint8_t)N.keep;
+    SG.last_luck10 = (int8_t)(luck * 10); SG.last_choices10 = (int8_t)(ch * 10);
+    char a[48], b[48];
+    ui_fmt(a, sizeof a, "%s: %d BITES, +%d DAYS' WORTH", held ? "NIGHT HELD" : "NIGHT LOST", N.bites, held ? 3 : 1);
+    int l10 = (int)(luck * 10), c10 = (int)(ch * 10), la = l10 < 0 ? -l10 : l10, ca = c10 < 0 ? -c10 : c10;
+    ui_fmt(b, sizeof b, "LUCK %s%d.%d  YOUR CHOICES %s%d.%d", l10 < 0 ? "-" : "+", la / 10, la % 10, c10 < 0 ? "-" : "+", ca / 10, ca % 10);
+    toast(a, b);
+    tally_siege(held ? TS_SET : TS_PASSED);
+    trail(TK_NIGHT, 128 | N.bites);
+}
+
+/* The nest the player is at (within 6 blocks), any town's: its town and side. */
+static bool at_nest(int *t, int *side)
+{
+    for (int i = 0; i < KEEPS_ALL; i++) {
+        const keep_t *k = keep_get(i);
+        if (!k) continue;
+        for (int s = 0; s < 4; s++) {
+            int x, z; dark_nest_xz(k, s, &x, &z);
+            float dx = (float)x + 0.5f - P.x, dz = (float)z + 0.5f - P.z;
+            if (dx * dx + dz * dz < 36.0f) { *t = i; *side = s; return true; }
+        }
+    }
+    return false;
+}
+
+bool dark_ripe(void) { int L = night_start(), rise = LK_DAY_LEN / 25; return (int)M.tod >= L - (L - rise) / 3; }
+
+static void counts(const uint8_t *d, int n, char *out, int len)   /* "2 HULK 1 SHADE": the kinds in a draw */
+{
+    int c[DK_KINDS] = { 0 }, at = 0;
+    for (int i = 0; i < n; i++) c[d[i]]++;
+    out[0] = 0;
+    for (int q = 0; q < DK_KINDS && at < len - 1; q++)
+        if (c[q]) at += ui_fmt(out + at, (size_t)(len - at), "%s%d %s", at ? " " : "", c[q], dark_kind_name[q]);
+}
+
+static int top_seen(const float *sn) { int b = 0; for (int q = 1; q < DK_KINDS; q++) if (sn[q] > sn[b]) b = q; return b; }
+
 bool siege_hud(char l[3][48], int *col)
 {
     hud_h = 0;
-    if (!SG.on || M.mode == MODE_CREATIVE) return false;
-    const keep_t *k = keep_get(SG.keep);
+    if (M.mode == MODE_CREATIVE || S.nights == NIGHTS_NONE) return false;
+    int t, s;
+    if (at_nest(&t, &s)) {                 /* scouting: the ripe eggs in the last third of the day */
+        const keep_t *k = keep_get(t);
+        ui_fmt(l[0], 48, "THE %s NEST OF A TOWN", dark_side_name[s]);
+        if (dark_ripe()) {
+            uint8_t d[DK_RMAX]; int n = dark_tonight(k, s, d);
+            ui_fmt(l[1], 48, "RIPE, COMING TONIGHT:");
+            counts(d, n, l[2], 48);
+            if (!(N.on) && SG.day != M.day) { static uint32_t told; uint32_t key = (uint32_t)M.day * 8u + (uint32_t)t * 4u + (uint32_t)s; if (told != key) { told = key; trail(TK_SCOUT, s); tally_siege(TS_SCOUT); } }
+        } else {
+            ui_fmt(l[1], 48, "ITS EGGS RIPEN LATE IN THE DAY");
+            l[2][0] = 0;
+        }
+        *col = 0;
+        hud_h = hash4(t, s, dark_ripe(), 81) ^ (uint32_t)M.day;
+        return true;
+    }
+    t = N.on ? N.keep : town_near(P.x, P.z, SIEGE_R);
+    if (t < 0) return false;
+    const keep_t *k = keep_get(t);
     if (!k) return false;
-    float dx = (float)k->x + 0.5f - P.x, dz = (float)k->z + 0.5f - P.z;
-    if (dx * dx + dz * dz >= (float)(SIEGE_R * SIEGE_R)) return false;
-    const siege_kind_t *s = &siege_kinds[SG.kind];
-    int calm = here ? calm_n : torches_by(k), left;
-    if (calm > SG.n / 2) calm = SG.n / 2;
-    left = SG.n - SG.killed - calm;
-    if (left < 0) left = 0;
-    if (SG.beaten) ui_fmt(l[0], 48, "RAID BEATEN");
-    else ui_fmt(l[0], 48, "RAID %s: %d %s%s, HP %d SPEED %d%% HIT %d", here ? "NOW" : "TONIGHT", left, s->name, left == 1 ? "" : "S",
-                s->hp, s->speed * 10, 3 * s->dmg);
-    ui_fmt(l[1], 48, "TORCHES BY THE TOWN CALM %d OF %d", calm, SG.n / 2);
-    if (SG.pos < NSIEGE) ui_fmt(l[2], 48, "PAYS %d DAYS. NEXT %s, %s (%d LEFT OF 8)", SIEGE_PAY, siege_kinds[siege_next(0)].name,
-                                SG.pos + 1 < NSIEGE ? siege_kinds[siege_next(1)].name : "NEW ROUND", siege_left_in_round());
-    else ui_fmt(l[2], 48, "PAYS %d DAYS. A NEW ROUND OF 8 NEXT", SIEGE_PAY);
-    *col = !SG.beaten;
-    hud_h = (uint32_t)left << 8 ^ (uint32_t)calm << 16 ^ (uint32_t)SG.beaten << 24 ^ (uint32_t)here << 25 ^ SG.kind;
+    int def[4];
+    for (s = 0; s < 4; s++) def[s] = dark_mouth(k, s);
+    if (N.on) {
+        int left[4] = { 0 };
+        for (int i = N.next; i < N.nq; i++) left[N.side[i]]++;
+        for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].pad3 && !mobs[i].dying) left[mobs[i].pad3 & 3]++;
+        ui_fmt(l[0], 48, "N %s %d  E %s %d  S %s %d  W %s %d", dark_def_name[def[0]], left[0], dark_def_name[def[1]], left[1],
+               dark_def_name[def[2]], left[2], dark_def_name[def[3]], left[3]);
+        ui_fmt(l[1], 48, "%s", N.msg);
+        ui_fmt(l[2], 48, "BITES %d. %d OR FEWER: HELD, PAYS 3 DAYS", N.bites, DK_HELD);
+        *col = N.bites > DK_HELD;
+        hud_h = (uint32_t)(left[0] | left[1] << 4 | left[2] << 8 | left[3] << 12) ^ (uint32_t)N.bites << 16 ^ (uint32_t)(def[0] | def[1] << 3 | def[2] << 6 | def[3] << 9) << 20;
+        hud_h ^= hash4(N.msg[2], N.msg[6], N.msg[10], N.next);
+    } else {
+        int sl = slot_of(k, false);
+        ui_fmt(l[0], 48, "TONIGHT %d A TRAIL: N %s E %s S %s W %s", dark_r(k->x, k->z), dark_def_name[def[0]], dark_def_name[def[1]],
+               dark_def_name[def[2]], dark_def_name[def[3]]);
+        if (sl >= 0) ui_fmt(l[1], 48, "SEEN MOST: N %s E %s", dark_kind_name[top_seen(DS[sl].seen[0])], dark_kind_name[top_seen(DS[sl].seen[1])]);
+        else ui_fmt(l[1], 48, "NESTS 48-64 BLOCKS OUT, ON EACH TRAIL");
+        if (sl >= 0) ui_fmt(l[2], 48, "S %s W %s", dark_kind_name[top_seen(DS[sl].seen[2])], dark_kind_name[top_seen(DS[sl].seen[3])]);
+        else ui_fmt(l[2], 48, "THEIR EGGS SHOW TONIGHT'S, LATE IN THE DAY");
+        *col = 0;
+        hud_h = (uint32_t)(def[0] | def[1] << 3 | def[2] << 6 | def[3] << 9) ^ (uint32_t)(sl + 1) << 14 ^ (uint32_t)t << 18;
+    }
     hud_h = hud_h * 2654435761u + 1u;
     return true;
 }
 
 uint32_t siege_sig(void) { char l[3][48]; int c; return siege_hud(l, &c) ? hud_h : 0; }
-bool siege_on(int *keep, int *kind, int *n) { *keep = SG.keep; *kind = SG.kind; *n = SG.n; return SG.on && !SG.beaten; }
 
-void siege_clear(void) { memset(&SG, 0, sizeof SG); here = false; calm_n = 0; hud_h = 0; }
+bool dark_night(int *keep, int *bites, int *left)
+{
+    if (!N.on) return false;
+    *keep = N.keep; *bites = N.bites; *left = N.nq - N.next + out_now();
+    return true;
+}
+const dark_slot_t *dark_slot(int keep)
+{
+    const keep_t *k = keep_get(keep);
+    int s = k ? slot_of(k, false) : -1;
+    return s >= 0 ? (const dark_slot_t *)&DS[s] : NULL;
+}
+void dark_book_sums(int *nights, int *held, float *luck, float *choices)
+{
+    *nights = SG.nights; *held = SG.held; *luck = SG.luck10 / 10.0f; *choices = SG.choices10 / 10.0f;
+}
+
+void siege_clear(void) { memset(&SG, 0, sizeof SG); memset(DS, 0, sizeof DS); memset(&N, 0, sizeof N); hud_h = 0; }
 bool siege_save(void) { SG.magic = SIEGE_MAGIC; return svc_save_write(&SG, sizeof SG); }
 size_t siege_size(void) { return sizeof SG; }
 void siege_load(bool there)
 {
-    if (!there || !svc_load_read(&SG, sizeof SG) || SG.magic != SIEGE_MAGIC || SG.kind >= NSIEGE || SG.pos > NSIEGE) memset(&SG, 0, sizeof SG);
-    here = false; calm_n = 0; hud_h = 0;
+    if (!there || !svc_load_read(&SG, sizeof SG) || SG.magic != SIEGE_MAGIC) memset(&SG, 0, sizeof SG);
+    memset(&N, 0, sizeof N); hud_h = 0;
 }
-size_t siege_ram(void) { return sizeof SG + sizeof here + sizeof calm_n + sizeof hud_h; }
+
+/* The nests (a save's tail): each slot's town, its last night, and the nests and what was seen, in quarters. */
+#define DK_TAIL (DK_SLOTS * (6 + 64))
+size_t dark_size(void) { return DK_TAIL; }
+bool dark_save(void)
+{
+    uint8_t b[DK_TAIL], *p = b;
+    for (int i = 0; i < DK_SLOTS; i++) {
+        memcpy(p, &DS[i].x, 2); memcpy(p + 2, &DS[i].z, 2); memcpy(p + 4, &DS[i].day, 2); p += 6;
+        for (int s = 0; s < 4; s++) for (int q = 0; q < DK_KINDS; q++) {
+            float v = DS[i].nest[s][q] * 4, w = DS[i].seen[s][q] * 4;
+            *p++ = (uint8_t)(v > 255 ? 255 : v + 0.5f); *p++ = (uint8_t)(w > 255 ? 255 : w + 0.5f);
+        }
+    }
+    return svc_save_write(b, sizeof b);
+}
+void dark_load(bool there)
+{
+    uint8_t b[DK_TAIL];
+    memset(DS, 0, sizeof DS);
+    if (!there || !svc_load_read(b, sizeof b)) return;
+    const uint8_t *p = b;
+    for (int i = 0; i < DK_SLOTS; i++) {
+        memcpy(&DS[i].x, p, 2); memcpy(&DS[i].z, p + 2, 2); memcpy(&DS[i].day, p + 4, 2); p += 6;
+        for (int s = 0; s < 4; s++) for (int q = 0; q < DK_KINDS; q++) { DS[i].nest[s][q] = *p++ / 4.0f; DS[i].seen[s][q] = *p++ / 4.0f; }
+    }
+}
+size_t siege_ram(void) { return sizeof SG + sizeof DS + sizeof N + sizeof hud_h; }
 
 /* ---------- the dark's rules (milestone 13, PLAN.md section 4): pure functions, no world ----------
  * A kind is its trait bits; a defence is the bit of the trait that gets past it. Each trait is beaten by one

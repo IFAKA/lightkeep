@@ -192,16 +192,22 @@ int main(void)
     int gl = 0, out = 0;
     for (int t = 0; t < 1500; t++) {
         step(0);
-        for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM && !mobs[i].pet) gl++;
+        for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM && !mobs[i].pet && !mobs[i].pad3) gl++;   /* (a town's own night is the dark's: its raiders count apart) */
     }
     CHECK(gl == 0 && director_danger(&out) == 0, "a night in the WATCH's light: no Gloom came (%d), the HUD's cap is 0", gl);
 
     /* ---------- dawn: the land yields into it; A on its beacon takes it ---------- */
     uint16_t y1[NKR];
     keep_yield(KD_WATCH, k1->site, y1);
+    int dn0, dh0, dn1, dh1; float dl, dc;
+    dark_book_sums(&dn0, &dh0, &dl, &dc);
     M.tod = LK_DAY_LEN - 2;
     idle(4);
-    for (int r = 0; r < NKR; r++) CHECK(k1->store[r] == y1[r], "dawn: its %s store is a day of its land (%d, want %d)", keep_res_name[r], k1->store[r], y1[r]);
+    dark_book_sums(&dn1, &dh1, &dl, &dc);
+    int days = 1 + (dn1 > dn0 ? (dh1 > dh0 ? 3 : 1) : 0);   /* a day of its land, and what the dark's night paid (siege.c) */
+    printf("the first night at the WATCH: %s\n", dn1 > dn0 ? (dh1 > dh0 ? "held" : "lost") : "no dark");
+    for (int r = 0; r < NKR; r++) y1[r] = (uint16_t)(y1[r] * days);
+    for (int r = 0; r < NKR; r++) CHECK(k1->store[r] == y1[r], "dawn: its %s store is a day of its land and the night's pay (%d, want %d)", keep_res_name[r], k1->store[r], y1[r]);
     hold(BEACON);                                          /* (over whatever slot 0 held: counted after) */
     for (int r = 0; r < NKR; r++) before[r] = inv_count(keep_res_item[r]);
     press_on(bx, by, bz);
@@ -263,76 +269,93 @@ int main(void)
     int a = keep_at(bx, by, bz);
     CHECK(a >= 0 && keep_get(a)->kind == KD_WATCH && keep_get(a)->store[KR_STONE] == store_before, "the WATCH and its store kept");
 
-    /* ---------- the storyteller: a siege a night, its kind from a cycle of eight ---------- */
+    /* ---------- the dark: a night at a town (siege.c, PLAN.md section 4) ---------- */
     {
-        int r3 = keep_at(b3x, b3y, b3z), sk, skind, sn;
-        tally_begin();                                     /* the tally counts the sieges from here */
-        siege_dawn();
-        CHECK(siege_on(&sk, &skind, &sn) && sk == r3 && sn >= 1, "dawn: a siege announced at the ROAD, the keep outside the WATCH (%d, keep %d)", sn, sk);
-        int nx = siege_next(0);
-        CHECK(nx != skind, "the next kind shown differs from tonight's");
-        uint16_t st0[NKR], y3[NKR];
-        memcpy(st0, keep_get(r3)->store, sizeof st0);
-        keep_yield(keep_get(r3)->kind, keep_get(r3)->site, y3);
-        M.tod = LK_DAY_LEN / 3;                            /* midday */
+        int r3 = keep_at(b3x, b3y, b3z);
+        const keep_t *k = keep_get(r3);
+        static const int sx[4] = { 0, 1, 0, -1 }, sz[4] = { -1, 0, 1, 0 };
+        tally_begin();
+        M.tod = (uint32_t)(night_start() + 600);           /* dusk: dark, so only torches light a mouth */
         update_sky();
-        go(b3x + 3, b3z);
-        P.inv[0] = (slot_t){0, 0, 0};
-        CHECK(siege_hud(l, &col) && strstr(l[0], "RAID TONIGHT") && strstr(l[0], siege_kinds[skind].name), "by the keep, the day before: %s", l[0]);
-        printf("siege: %s / %s / %s\n", l[0], l[1], l[2]);
-        int out = 0;
-        for (int i = 0; i < MAX_MOBS; i++) out += mobs[i].pad3;
-        CHECK(out == 0, "nothing comes by day");
-        M.tod = (uint32_t)(night_start() + (LK_DAY_LEN - night_start()) / 2);
-        update_sky();
-        idle(60);
-        int seen = 0, safety = 0;
-        while (siege_left() && safety++ < 4000) {
-            for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM && mobs[i].pad3 && !mobs[i].dying) {
-                seen |= mobs[i].pad2 == skind + 1 && mobs[i].hp == siege_kinds[skind].hp;
-                mob_hit(i, 200, 0, 0);
-            }
-            P.hp = 20; P.hurt_t = 0;
-            idle(1);
-        }
-        CHECK(seen, "at night by the keep, its Glooms come: the announced kind, its own hp");
-        CHECK(!siege_left() && !siege_on(&sk, &skind, &sn), "all beaten (%d frames)", safety);
-        CHECK(keep_get(r3)->store[KR_WOOD] == st0[KR_WOOD] + 3 * y3[KR_WOOD] && keep_get(r3)->store[KR_CROP] == st0[KR_CROP] + 3 * y3[KR_CROP],
-              "beaten: three days of its yield in its store (wood %d -> %d, a day %d)", st0[KR_WOOD], keep_get(r3)->store[KR_WOOD], y3[KR_WOOD]);
-        const tally_t *ty = tally_now();
-        CHECK(ty->siege[TS_SET] == 1 && ty->siege[TS_CAME] == 1 && ty->siege[TS_BEATEN] == 1 && !ty->siege[TS_PASSED],
-              "the tally: announced, met, beaten (%d %d %d %d)", ty->siege[TS_SET], ty->siege[TS_CAME], ty->siege[TS_BEATEN], ty->siege[TS_PASSED]);
-        bool kinds[NSIEGE] = {false};
-        kinds[skind] = true;
-        siege_dawn();
-        CHECK(siege_on(&sk, &skind, &sn) && skind == nx, "the next dawn: the kind shown as next comes");
-        int distinct = 2;
-        kinds[skind] = true;
-        for (int d = 0; d < 6; d++) { siege_dawn(); if (siege_on(&sk, &skind, &sn) && !kinds[skind]) { kinds[skind] = true; distinct++; } }
-        CHECK(distinct == NSIEGE, "a round: eight sieges, eight kinds (%d)", distinct);
-        CHECK(tally_now()->siege[TS_PASSED] == 6 && tally_now()->siege[TS_SET] == 8, "the tally: the unfought ones passed (%d of %d)",
-              tally_now()->siege[TS_PASSED], tally_now()->siege[TS_SET]);
-        int before = skind;
-        CHECK(save_world(1), "saved");
-        start_world(1, -1);
-        idle(4);
-        CHECK(siege_on(&sk, &skind, &sn) && skind == before, "a reload keeps tonight's siege");
-        siege_dawn();
-        CHECK(siege_on(&sk, &skind, &sn) && siege_left_in_round() == NSIEGE - 1, "after eight: a new round (%d left)", siege_left_in_round());
-        /* torches by the keep calm one each, at most half */
-        int t = 0;
-        for (int dz = -3; dz <= 3 && t < 12; dz += 2) for (int dx = -3; dx <= 3 && t < 12; dx += 2) {
-            int x = b3x + dx, z = b3z + dz, y = ground(x, z);
-            if (get(x, y, z) == AIR && (bflag[get(x, y - 1, z)] & F_SOLID)) { set_block(x, y, z, TORCH); t++; }
-        }
-        go(b3x + 3, b3z);
+        go(b3x + 2, b3z + 2);
         P.inv[0] = (slot_t){0, 0, 0};
         idle(2);
-        int want = t < sn / 2 ? t : sn / 2;
-        CHECK(siege_hud(l, &col) && siege_left() == sn, "the HUD by day");
-        char w[40];
-        snprintf(w, sizeof w, "CALM %d OF %d", want, sn / 2);
-        CHECK(strstr(l[1], w) != NULL, "%d torches by the keep: %s (want %s)", t, l[1], w);
+        /* each mouth: 3 columns across the trail, DK_TOWN_R out; ground as made, cleared, then each defence built */
+        for (int s = 0; s < 4; s++)
+            for (int o = -1; o <= 1; o++) {
+                int x = k->x + sx[s] * DK_TOWN_R + (sx[s] ? 0 : o), z = k->z + sz[s] * DK_TOWN_R + (sz[s] ? 0 : o), y0 = height_at(x, z) + 1;
+                set_block(x, y0 - 1, z, DIRT);
+                for (int y = y0; y <= y0 + 3; y++) set_block(x, y, z, AIR);
+                for (int u = -3; u <= 3; u++) for (int v = -3; v <= 3; v++) for (int y = y0 - 2; y <= y0 + 3; y++)
+                    if (get(x + u, y, z + v) == WATER) set_block(x + u, y, z + v, STONE);   /* a lake by the trail: dammed */
+            }
+        idle(2);
+        for (int s = 0; s < 4; s++) CHECK(dark_mouth(k, s) == DEF_OPEN, "a cleared mouth is OPEN (%s: %s)", dark_side_name[s], dark_def_name[dark_mouth(k, s)]);
+        int want[4] = { DEF_WALL, DEF_WATER, DEF_LIGHT, DEF_OPEN };
+        for (int s = 0; s < 3; s++)
+            for (int o = -1; o <= 1; o++) {
+                int x = k->x + sx[s] * DK_TOWN_R + (sx[s] ? 0 : o), z = k->z + sz[s] * DK_TOWN_R + (sz[s] ? 0 : o), y0 = height_at(x, z) + 1;
+                if (want[s] == DEF_WALL) { set_block(x, y0, z, STONE); set_block(x, y0 + 1, z, STONE); }
+                if (want[s] == DEF_WATER) set_block(x, y0 - 1, z, WATER);   /* a ditch a block deep: it stays */
+                if (want[s] == DEF_LIGHT && o == 0) set_block(x - sx[s], y0, z - sz[s], TORCH);
+            }
+        idle(2);
+        for (int s = 0; s < 4; s++) CHECK(dark_mouth(k, s) == want[s], "the %s mouth reads %s (%s)", dark_side_name[s], dark_def_name[want[s]], dark_def_name[dark_mouth(k, s)]);
+        /* tonight's raiders: what the nests show is what comes */
+        uint8_t d[4][DK_RMAX]; int r = 0, strict = 0, wall_rest = 0, hulk_wall = 0;
+        for (int s = 0; s < 4; s++) {
+            r = dark_tonight(k, s, d[s]);
+            for (int i = 0; i < r; i++) {
+                bool p = dark_pass(d[s][i], want[s]);
+                strict += p;
+                if (want[s] == DEF_WALL && !p) wall_rest++;
+                if (want[s] == DEF_WALL && p) hulk_wall++;   /* a HULK the wall does not stop: it breaks it */
+            }
+        }
+        CHECK(r == dark_r(k->x, k->z) && r >= 3, "R raiders a trail (%d)", r);
+        int keep_i, bites = 0, left = 0, nf = 0, most = 0, same = 0;
+        uint16_t st0[NKR]; memcpy(st0, k->store, sizeof st0);
+        while (nf++ < 30 * 300) {
+            P.hp = 20; P.hurt_t = 0;
+            idle(1);
+            if (!dark_night(&keep_i, &bites, &left)) { if (nf > 10) break; continue; }
+            if (bites > most) most = bites;
+            if (!left) break;
+        }
+        printf("dark night: R %d, %d through by the rules (+ up to %d after a HULK breaks the wall), %d bites, %d left, %d frames\n",
+               r, strict, hulk_wall ? wall_rest : 0, bites, left, nf);
+        CHECK(keep_i == r3, "the night comes at the town the player is at");
+        CHECK(left == 0, "every raider came to its mouth before dawn (%d left, %d frames)", left, nf);
+        CHECK(bites >= strict && bites <= strict + (hulk_wall ? wall_rest : 0), "bites as the rules say (%d; %d..%d)", bites, strict, strict + (hulk_wall ? wall_rest : 0));
+        if (hulk_wall) CHECK(dark_mouth(k, 0) == DEF_OPEN, "a HULK broke the north wall: it reads OPEN");
+        int nights0, held0, nights, held; float luck, choices;
+        dark_book_sums(&nights0, &held0, &luck, &choices);
+        siege_dawn();
+        dark_book_sums(&nights, &held, &luck, &choices);
+        CHECK(nights == nights0 + 1 && held - held0 == (bites <= 5), "the book: one more night, held if 5 bites or fewer (%d, %d)", nights - nights0, held - held0);
+        CHECK(!dark_night(&keep_i, &bites, &left), "dawn ends it");
+        for (int q = 0; q < 64; q++) { int x = k->x + 14 + q % 8, z = k->z - 14 - q / 8; same += height_at(x, z) + 1 == colh_at(x, z); }
+        CHECK(same >= 40, "a mouth's floor: height_at + 1 is the first air on ground as made (%d of 64; %d, %d)", same, height_at(k->x + 14, k->z - 14), colh_at(k->x + 14, k->z - 14));
+        const dark_slot_t *ds = dark_slot(r3);
+        CHECK(ds != NULL, "the town's nests are kept");
+        float n0 = 0; for (int q = 0; q < DK_KINDS; q++) n0 += ds->nest[0][q];
+        CHECK(n0 > 24 * 0.99f && n0 < 40, "a nest bred and was scaled to its cap (%.1f)", (double)n0);
+        /* scouting: at a nest late in the day, its ripe eggs are tonight's raiders */
+        int nx, nz;
+        dark_nest_xz(k, 1, &nx, &nz);
+        M.tod = (uint32_t)(night_start() - 300);
+        update_sky();
+        go(nx, nz);
+        idle(2);
+        uint8_t t1[DK_RMAX]; int tn = dark_tonight(k, 1, t1);
+        CHECK(siege_hud(l, &col) && strstr(l[1], "RIPE"), "at the east nest late in the day: %s / %s", l[0], l[1]);
+        printf("scouted: %s / %s / %s (%d)\n", l[0], l[1], l[2], tn);
+        CHECK(save_world(1), "saved");
+        float before = ds->nest[1][TR_HULK];
+        start_world(1, -1);
+        idle(4);
+        ds = dark_slot(r3);
+        CHECK(ds && ds->nest[1][TR_HULK] > before - 0.2f && ds->nest[1][TR_HULK] < before + 0.2f, "a reload keeps the nests (%.2f)", (double)before);
     }
 
     /* ---------- creative: nothing ---------- */

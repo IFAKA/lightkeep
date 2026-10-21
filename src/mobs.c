@@ -229,7 +229,7 @@ static void kill(mob_t *m, bool by_player)
         if (++M.kills >= 5) goal(G_KILL);
     }
     if (m->room) { vault_killed(m->room); m->room = 0; }
-    if (m->pad3) { if (by_player) siege_killed(); m->pad3 = 0; }
+    if (m->pad3) { if (by_player) siege_killed(m); m->pad3 = 0; }
     if (m->pad4) { if (by_player) ruin_killed(); m->pad4 = 0; }   /* a ruin's room: its kills kept */   /* nothing respawns: the vault keeps the count */
     sfx_at(m->type == MOB_GLOOM ? SFX_VANISH : SFX_OINK, m->x, m->y + 0.5f, m->z);
     m->dying = DIE_T;
@@ -564,7 +564,8 @@ void mobs_update(uint32_t frame)
         mob_t *m = &mobs[i];
         if (!m->type) continue;
         float dx = P.x - m->x, dz = P.z - m->z, d2 = dx * dx + dz * dz;
-        if (!m->pet && (d2 > 22.0f * 22.0f || !in_window(ffloor(m->x), ffloor(m->z)))) { m->type = 0; continue; }
+        if (m->pad3 && !in_window(ffloor(m->x), ffloor(m->z))) { siege_lost(m); m->type = 0; continue; }   /* a raider: only the window's edge */
+        if (!m->pet && !m->pad3 && (d2 > 22.0f * 22.0f || !in_window(ffloor(m->x), ffloor(m->z)))) { m->type = 0; continue; }
         if (m->dying && --m->dying == 0) { m->type = 0; continue; }
         if (m->dying && m->dying <= PUFF_T) continue;          /* smoke now: it hangs where the body was */
         if (m->hurt) m->hurt--;
@@ -588,15 +589,32 @@ void mobs_update(uint32_t frame)
         float sp = 0, wx = 0, wz = 0;
         if (m->dying) {
             /* no mind left: only the blow and the fall below move it */
+        } else if (m->type == MOB_GLOOM && m->pad3) {             /* a raider: its trail, its mouth, the store (siege.c) */
+            int w = siege_raider(m, &wx, &wz, &sp);
+            if (w == DKW_GONE) { m->type = 0; continue; }
+            if (w == DKW_DIE) { kill(m, false); continue; }
+            if (d2 < 1.1f && P.hp > 0 && !m->cd && P.y + 1.0f > m->y && P.y < m->y + 1.6f
+                && !box_blocked(P.x, m->y, m->z, 0.05f, 1.6f) && !box_blocked(m->x, m->y, P.z, 0.05f, 1.6f)) {   /* in its way: it hits */
+                float inv = isqrt_f(d2 + 0.001f);
+                player_hurt(S.nights == NIGHTS_GENTLE ? 1 : 3, dx * inv, dz * inv, HC_GLOOM);
+                m->cd = 30;
+            }
+            if (sp > 0 && m->stuck++ > 60) {                 /* caught on a tree or a cliff: a block on along its way, over what is there */
+                m->stuck = 0;
+                int up = 1;
+                while (up <= 4 && box_blocked(m->x + wx, m->y + (float)up, m->z + wz, 0.3f, 1.8f)) up++;
+                if (up <= 4) { m->x += wx; m->z += wz; m->y += (float)up; }
+                else if ((m->pad3 >> 4 & 3) == DKP_GO) { m->type = 0; continue; }   /* walled in on its way home: it is gone */
+                else { m->x += wx; m->z += wz; m->y = (float)colh_at(ffloor(m->x), ffloor(m->z)); }
+            }
         } else if (m->type == MOB_GLOOM) {
             if (d2 < 16.0f * 16.0f && M.mode != MODE_CREATIVE && P.hp > 0) {
                 float inv = isqrt_f(d2 + 0.001f);
-                const siege_kind_t *sk = m->pad2 ? &siege_kinds[m->pad2 - 1] : NULL;   /* a siege's kind: its own speed and hit */
-                wx = dx * inv; wz = dz * inv; sp = d2 > 0.8f ? 0.007f * (float)(sk ? sk->speed : 10) : 0;
+                wx = dx * inv; wz = dz * inv; sp = d2 > 0.8f ? 0.07f : 0;
                 if (d2 < 1.1f && P.y + 1.0f > m->y && P.y < m->y + 1.6f && !m->cd
                     && ray_free(m->x, m->y + 1.0f, m->z, wx, 0, wz, 1.2f) >= 1.0f / isqrt_f(d2 + 0.001f) - 0.2f
                     && !box_blocked(P.x, m->y, m->z, 0.05f, 1.6f) && !box_blocked(m->x, m->y, P.z, 0.05f, 1.6f)) {   /* not through a wall, nor across a corner */
-                    player_hurt((S.nights == NIGHTS_GENTLE ? 1 : 3) * (sk ? sk->dmg : 1), wx, wz, HC_GLOOM);
+                    player_hurt(S.nights == NIGHTS_GENTLE ? 1 : 3, wx, wz, HC_GLOOM);
                     m->cd = 30;
                 }
                 /* heard before it is seen: a growl as it takes the trail, then every 2-4 s on it */

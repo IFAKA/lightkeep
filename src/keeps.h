@@ -9,7 +9,7 @@ enum { KR_WOOD, KR_STONE, KR_ORE, KR_CROP, NKR };
 enum { KD_WATCH, KD_GRANARY, KD_MINE, KD_ROAD, NKD };
 #define MAX_KEEPS 16
 #define KEEP_LAND 24                       /* a keep's land: blocks around its beacon */
-typedef struct { int16_t x, z; uint8_t y, kind, on, work; uint16_t site[NKR], store[NKR]; } keep_t;   /* site: its land's yield a day, no kind; work: KW_* */
+typedef struct keep_s { int16_t x, z; uint8_t y, kind, on, work; uint16_t site[NKR], store[NKR]; } keep_t;   /* site: its land's yield a day, no kind; work: KW_* */
 enum { KW_GATHER, KW_TORCH, KW_LANTERN, NKW };
 #define KEEPS_ALL (MAX_KEEPS + MARCH_KEEPS)   /* the home keeps, then the live marches' (keep_get's slots) */
 extern const char *const keep_kind_name[NKD], *const keep_kind_does[NKD], *const keep_res_name[NKR];
@@ -28,6 +28,9 @@ void keep_take(int i);                     /* its store into the bag (a march ke
 void keep_set_work(int i, int work);       /* KW_*: gather, or make torches or lanterns at its land's rate */
 int  keep_land_yield(int i, uint16_t out[NKR]);   /* what keep i's land gives a day as it gathers (a march's rules, its ring) */
 void keeps_dawn(void);                     /* each land yields into its keep */
+int  keep_bite(int i, int n);              /* a raider takes n of its store's fullest kind (siege.c); the kind, -1 none */
+void keep_pay(int i, int days);            /* days of its yield into its store, any town (a held night) */
+void keep_store_add(int i, int r, int n);
 void keep_add_days(int i, int days);       /* days of keep i's yield into its store (a siege beaten) */
 int  hub_dist(float x, float z);           /* blocks from spawn, a lit light or a keep (to 320) */
 bool keep_watched(float x, float z);       /* within a WATCH's light: no Glooms */

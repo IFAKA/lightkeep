@@ -15,7 +15,6 @@ CHECKS='
 lint     games/lightkeep/lint-ui.sh
 balance  build/balance | tail -1
 ruinsbal build/balance --ruins | tail -1 | grep PASS
-siegebal build/balance --siege | tail -1 | grep PASS
 seed1    build/headless-lk 3000 1
 seed2    build/headless-lk 3000 2 > /dev/null && echo "seed 2 ok"
 seed3    build/headless-lk 3000 3 > /dev/null && echo "seed 3 ok"

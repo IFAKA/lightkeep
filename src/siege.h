@@ -4,24 +4,40 @@
 #ifndef LK_SIEGE_H
 #define LK_SIEGE_H
 
-/* ---------- the storyteller (siege.c): a siege a night at a keep, its kind from a cycle of eight ---------- */
-#define NSIEGE 8
-typedef struct { const char *name; int hp, speed, dmg, mul, div; } siege_kind_t;   /* speed in tenths; count = mul x base / div */
-extern const siege_kind_t siege_kinds[NSIEGE];
-void siege_dawn(void);                    /* the last siege passes; tonight's is announced */
-void siege_tick(uint32_t frame);          /* at the besieged keep at night: its Glooms come */
-void siege_killed(void);                  /* the player killed one of them */
-int  siege_left(void);                    /* still to beat (after kills and the torches' calm) */
-int  siege_next(int k);                   /* the kind k after tonight's */
-int  siege_left_in_round(void);
-bool siege_on(int *keep, int *kind, int *n);   /* tonight's, not yet beaten */
-bool siege_hud(char l[3][48], int *col);  /* near the besieged keep */
+/* ---------- the dark at night (siege.c): nests, trails, mouths, raiders, the book ---------- */
+#define DK_TOWN_R 10                      /* the town's border: blocks from its BEACON to each mouth */
+#define DK_RMAX   10                      /* raiders a trail at most */
+#define DK_SLOTS  4                       /* towns whose nests are kept (the last raided) */
+enum { DKR_ON = 0x80 };                   /* mob pad3: DKR_ON | side | home << 2 | phase << 4 */
+enum { DKP_COME, DKP_ROUND, DKP_IN, DKP_GO };
+enum { DKW_WALK, DKW_GONE, DKW_DIE, DKW_FREE };
+typedef struct { int16_t x, z; uint16_t day; float nest[4][8], seen[4][8]; } dark_slot_t;
+extern const char *const dark_side_name[4], *const dark_def_name[8], *const dark_kind_name[8];
+void siege_dawn(void);                    /* the night's book, pay and breeding */
+void siege_tick(uint32_t frame);          /* at a town at night: its raiders come */
+struct mob_s; struct keep_s;
+int  siege_raider(struct mob_s *m, float *wx, float *wz, float *sp);   /* a raider's walk: DKW_* */
+void siege_killed(struct mob_s *m);
+void siege_lost(struct mob_s *m);
+bool siege_hud(char l[3][48], int *col);  /* near a town or at a nest */
 uint32_t siege_sig(void);
 void siege_clear(void);
 bool siege_save(void);
 size_t siege_size(void);
 void siege_load(bool there);
 size_t siege_ram(void);
+size_t dark_size(void);                   /* the nests: a save's tail */
+bool dark_save(void);
+void dark_load(bool there);
+int  dark_rung(int x, int z);             /* a town's rung: blocks from THE START / 128 */
+int  dark_r(int x, int z);                /* raiders a trail there: 3 + rung, at most DK_RMAX */
+int  dark_mouth(const struct keep_s *k, int side);   /* DEF_*: the mouth's defence, read from its blocks */
+void dark_nest_xz(const struct keep_s *k, int side, int *x, int *z);
+int  dark_tonight(const struct keep_s *k, int side, uint8_t *out);   /* tonight's raiders from that nest: the count */
+bool dark_ripe(void);                     /* the last third of the day: ripe eggs show */
+bool dark_night(int *keep, int *bites, int *left);
+const dark_slot_t *dark_slot(int keep);   /* the town's nests, if kept */
+void dark_book_sums(int *nights, int *held, float *luck, float *choices);
 
 /* ---------- the dark's rules (milestone 13): pure, no world; the game and build/dark call the same code ---------- */
 enum { TR_HULK = 1, TR_SWIM = 2, TR_SHADE = 4, DK_KINDS = 8 };       /* a kind is its trait bits */

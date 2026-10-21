@@ -601,9 +601,9 @@ static void add_sprite(const mob_t *m)
     bool glow = m->pet && M.pets[m->pet - 1].bond >= BOND_GLOW && lvl < 4;   /* a close pet glows faintly in the dark */
     if (glow) lvl = 4;
     set_pal(&v, a, lvl, fog, m->hurt != 0 || m->dying, m->type == MOB_GLOOM ? 2 : -1);   /* glowing eyes ignore the dark */
-    if (m->type == MOB_GLOOM && m->pad2 && !m->hurt && !m->dying) {   /* a siege's kind, told by its colour */
-        static const uint16_t kc[NSIEGE] = {RGB565(90, 70, 140), RGB565(150, 60, 40), RGB565(60, 170, 200), RGB565(80, 150, 60),
-                                            RGB565(200, 60, 60), RGB565(220, 220, 255), RGB565(200, 160, 40), RGB565(240, 200, 60)};
+    if (m->type == MOB_GLOOM && m->pad2 && !m->hurt && !m->dying) {   /* a raider's kind, told by its colour: HULK earth, SWIMMER water, SHADE night */
+        static const uint16_t kc[DK_KINDS] = {RGB565(90, 70, 140), RGB565(150, 90, 40), RGB565(50, 140, 210), RGB565(100, 120, 110),
+                                            RGB565(40, 20, 60), RGB565(110, 40, 40), RGB565(30, 50, 110), RGB565(200, 200, 220)};
         for (int i = 1; i <= 6; i++) if (i != 2) v.pal[i] = blend565(v.pal[i], kc[m->pad2 - 1], 3);
     }
     if (glow) for (int i = 1; i <= 6; i++) v.pal[i] = blend565(v.pal[i], RGB565(255, 214, 140), 3);   /* warm, like lamplight */
