@@ -270,7 +270,15 @@ static int out_now(void)
     return n;
 }
 
-/* Each nest in the window gets its bed once: GRAVEL round a MOSSY middle, on ground never dug or built on. */
+static bool wear(int x, int z, int b)       /* natural ground, never dug or built on, becomes b */
+{
+    int h = height_at(x, z), g = get(x, h, z);
+    return (g == GRASS || g == DIRT || g == SAND || g == SNOW) && !edit_find(x, h, z) && set_block(x, h, z, b);
+}
+
+/* What the dark leaves on the land, so it is seen, not told (PLAN.md, learned by playing): each nest in the window
+ * gets its bed (GRAVEL round a MOSSY middle) and its trail is worn in GRAVEL from the nest to 2 blocks short of the
+ * mouth, so where the trail stops is the mouth. Once each, on ground never dug or built on. */
 static void nest_marks(void)
 {
     for (int i = 0; i < KEEPS_ALL; i++) {
@@ -278,19 +286,59 @@ static void nest_marks(void)
         if (!k) continue;
         for (int s = 0; s < 4; s++) {
             int x, z; dark_nest_xz(k, s, &x, &z);
-            if (!in_window(x - 1, z - 1) || !in_window(x + 1, z + 1)) continue;
-            for (int c = 0; c < 9; c++) {
-                int cx = x + c % 3 - 1, cz = z + c / 3 - 1, h = height_at(cx, cz), b = get(cx, h, cz);
-                if ((b == GRASS || b == DIRT || b == SAND || b == SNOW) && !edit_find(cx, h, cz)) set_block(cx, h, cz, c == 4 ? MOSSY : GRAVEL);
+            int d = sdx[s] ? (x - k->x) * sdx[s] : (z - k->z) * sdz[s];   /* the nest, blocks out */
+            for (int t = DK_TOWN_R + 2; t < d - 1; t++) {
+                int tx = k->x + sdx[s] * t, tz = k->z + sdz[s] * t;
+                if (in_window(tx, tz)) wear(tx, tz, GRAVEL);
             }
+            if (!in_window(x - 1, z - 1) || !in_window(x + 1, z + 1)) continue;
+            for (int c = 0; c < 9; c++) wear(x + c % 3 - 1, z + c / 3 - 1, c == 4 ? MOSSY : GRAVEL);
         }
     }
+}
+
+/* Ripe eggs, seen: late in the day each nest near the player sends up one mote a raider it will send tonight, in
+ * the raider's kind colour (the colour its body has at night). The HUD at the nest keeps the count. */
+static void nest_eggs(void)
+{
+    if (N.on || !dark_ripe()) return;
+    for (int i = 0; i < KEEPS_ALL; i++) {
+        const keep_t *k = keep_get(i);
+        if (!k) continue;
+        for (int s = 0; s < 4; s++) {
+            int x, z; dark_nest_xz(k, s, &x, &z);
+            float dx = (float)x + 0.5f - P.x, dz = (float)z + 0.5f - P.z;
+            if (dx * dx + dz * dz > 40.0f * 40.0f) continue;
+            uint8_t d[DK_RMAX]; int n = dark_tonight(k, s, d);
+            for (int e = 0; e < n && e < 8; e++) fx_egg(x, height_at(x, z) + 1, z, d[e], e);
+        }
+    }
+}
+
+/* A town's first meeting with the trap (Mario's World 1-1: the level teaches by where it puts things): the world's
+ * first town comes with its nearest mouth's middle already dug 2 deep, an old pit, so the first night's first
+ * raider falls in where the player sees it; at dawn the answer says what taming needs. */
+void siege_founded(int t)
+{
+    const keep_t *k = keep_get(t);
+    if (!k || keeps_n() != 1 || M.mode == MODE_CREATIVE) return;
+    int best = 0; float bd = 1e9f;
+    for (int s = 0; s < 4; s++) {
+        int x, z; mouth_xz(k, s, 0, 0, &x, &z);
+        float dx = (float)x + 0.5f - P.x, dz = (float)z + 0.5f - P.z;
+        if (dx * dx + dz * dz < bd) { bd = dx * dx + dz * dz; best = s; }
+    }
+    int x, z; mouth_xz(k, best, 0, 0, &x, &z);
+    int y0 = height_at(x, z) + 1;
+    if (get(x, y0, z) != AIR || get(x, y0 - 1, z) == WATER) return;
+    set_block(x, y0 - 1, z, AIR); set_block(x, y0 - 2, z, AIR);
 }
 
 void siege_tick(uint32_t f)
 {
     if (f % 6 || M.mode == MODE_CREATIVE || S.nights == NIGHTS_NONE) return;
     if (f % 60 == 0) nest_marks();
+    if (f % 30 == 0) nest_eggs();
     if (N.on && f % 48 == 0)                                /* a full trap glints, so it is seen across the dark */
         for (int i = 0; i < MAX_MOBS; i++)
             if ((mobs[i].pad3 & DKR_HELD) && mobs[i].type) fx_glint(ffloor(mobs[i].x), ffloor(mobs[i].y) + 1, ffloor(mobs[i].z), 0);
@@ -579,10 +627,7 @@ bool siege_hud(char l[3][48], int *col)
                 if (SC.keep != t || SC.day != M.day) { SC.keep = (int8_t)t; SC.day = (uint16_t)M.day; SC.sides = 0; }
                 if (!(SC.sides >> s & 1)) { SC.sides |= (uint8_t)(1 << s); trail(TK_SCOUT, s); }
             }
-        } else {
-            ui_fmt(l[1], 48, "ITS EGGS RIPEN LATE IN THE DAY");
-            l[2][0] = 0;
-        }
+        } else l[1][0] = l[2][0] = 0;          /* unripe: its eggs do not glow yet (seen, not told) */
         *col = 0;
         hud_h = hash4(t, s, dark_ripe(), 81) ^ (uint32_t)M.day;
         return true;
@@ -610,9 +655,9 @@ bool siege_hud(char l[3][48], int *col)
                dark_def_name[def[2]], dark_def_name[def[3]]);
         if (sl >= 0) ui_fmt(l[1], 48, "SEEN MOST: N %s E %s", dark_kind_name[top_seen(DS[sl].seen[0])], dark_kind_name[top_seen(DS[sl].seen[1])]);
         else if (dark_land_at(k->x, k->z, &(dark_land_t){0})) { march_title(march_rules(k->x, k->z), l[1], 48); ui_fmt(l[1] + strlen(l[1]), 48 - strlen(l[1]), ": SEE NIGHTS"); }
-        else ui_fmt(l[1], 48, "NESTS 48-64 BLOCKS OUT, ON EACH TRAIL");
+        else l[1][0] = 0;                  /* the worn trails lead to the nests */
         if (sl >= 0) ui_fmt(l[2], 48, "S %s W %s", dark_kind_name[top_seen(DS[sl].seen[2])], dark_kind_name[top_seen(DS[sl].seen[3])]);
-        else ui_fmt(l[2], 48, "THEIR EGGS SHOW TONIGHT'S, LATE IN THE DAY");
+        else l[2][0] = 0;
         *col = 0;
         hud_h = (uint32_t)(def[0] | def[1] << 3 | def[2] << 6 | def[3] << 9) ^ (uint32_t)(sl + 1) << 14 ^ (uint32_t)t << 18;
     }

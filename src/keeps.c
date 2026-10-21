@@ -208,6 +208,7 @@ bool keep_found(int x, int y, int z, int kind)
     k->x = (int16_t)x; k->z = (int16_t)z; k->y = (uint8_t)y; k->kind = (uint8_t)kind; k->on = 1;
     hud_cx = 1 << 30;
     trail(TK_KEEP, kind);
+    siege_founded(slot);
     return true;
 }
 

@@ -14,6 +14,7 @@ enum { DKW_WALK, DKW_GONE, DKW_DIE, DKW_FREE };
 typedef struct { int16_t x, z; uint16_t day; float nest[4][8], seen[4][8]; uint8_t dusk[4]; } dark_slot_t;   /* dusk: last dusk's DEF_* + 1 (RAM) */
 extern const char *const dark_side_name[4], *const dark_def_name[8], *const dark_kind_name[8];
 void siege_dawn(void);                    /* the night's book, pay and breeding */
+void siege_founded(int t);                 /* a town was founded: the first one gets its old pit (a trap shown) */
 void siege_tick(uint32_t frame);          /* at a town at night: its raiders come */
 struct mob_s; struct keep_s;
 int  siege_raider(struct mob_s *m, float *wx, float *wz, float *sp);   /* a raider's walk: DKW_* */

@@ -179,6 +179,25 @@ int main(void)
     for (int r = 0; r < NKR; r++)
         CHECK(before[r] - inv_count(keep_res_item[r]) == c1[r], "paid the shown %s (%d, shown %d)", keep_res_name[r], before[r] - inv_count(keep_res_item[r]), c1[r]);
     CHECK(c1[KR_STONE] && c1[KR_ORE] && !c1[KR_WOOD] && !c1[KR_CROP], "a WATCH costs stone and ore");
+    {   /* the first town's nearest mouth comes with an old pit (a trap shown, PLAN.md learned by playing), and each
+         * trail is worn in GRAVEL from its nest to 2 short of the mouth once the dark's tick has run */
+        static const int sx[4] = { 0, 1, 0, -1 }, sz[4] = { -1, 0, 1, 0 };
+        int best = 0; float bd = 1e9f;
+        for (int s = 0; s < 4; s++) {
+            float dx = (float)(k1->x + sx[s] * DK_TOWN_R) + 0.5f - P.x, dz = (float)(k1->z + sz[s] * DK_TOWN_R) + 0.5f - P.z;
+            if (dx * dx + dz * dz < bd) { bd = dx * dx + dz * dz; best = s; }
+        }
+        int mx = k1->x + sx[best] * DK_TOWN_R, mz = k1->z + sz[best] * DK_TOWN_R, h = height_at(mx, mz);
+        CHECK(get(mx, h + 1, mz) != AIR || (get(mx, h, mz) == AIR && get(mx, h - 1, mz) == AIR),
+              "the first town: its nearest (%s) mouth's middle is an old pit, 2 deep", dark_side_name[best]);
+        idle(61);
+        int worn = 0;
+        for (int s = 0; s < 4; s++) for (int t = DK_TOWN_R + 2; t < DK_TOWN_R + 12; t++) {
+            int x = k1->x + sx[s] * t, z = k1->z + sz[s] * t;
+            worn += get(x, height_at(x, z), z) == GRAVEL;
+        }
+        CHECK(worn >= 10, "the trails are worn in GRAVEL toward the mouths (%d of 40 cells)", worn);
+    }
 
     /* the tier: the next costs twice the first */
     uint16_t c2[NKR];
