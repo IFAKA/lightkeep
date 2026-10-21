@@ -585,7 +585,7 @@ int main(int argc, char **argv)
                 for (int h = 1; h <= 72; h += 3) { M.day = (uint16_t)(d - (h + 23) / 24); M.tod = (uint32_t)((long)LK_DAY_LEN * ((24 - h % 24) % 24) / 24); hrs += climate_weather_at(x, z) > 96; }
                 M.day = (uint16_t)d; M.tod = 0;
                 int v = climate_soil(x, z), lk = climate_look(x, z, 1);
-                soil_on = false; int l0 = climate_look(x, z, 1); soil_on = true;
+                soil_hold = 0; int l0 = climate_look(x, z, 1); soil_hold = SOIL_FREE;
                 n++; sum += v; big += v >= 15 || v <= -15; moved += lk != l0; sh[0][l0]++; sh[1][lk]++;
                 if (hrs * 400 >= (us + 60) * 24) { wet++; wet_up += v > 0; }      /* rained 15 points of the hours over its usual */
                 if (hrs == 0 && us >= 40) { dry++; dry_down += v < 0; }          /* none in 3 days where it rains a tenth of the time or more */

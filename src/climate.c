@@ -401,10 +401,11 @@ static int soil_node(int gx, int gz)
     }
     return soil_c[i].v;
 }
-bool soil_on = true;
+int soil_hold = SOIL_FREE;
 int climate_soil(int x, int z)                              /* the soil's wetness against its usual: -SOIL_MAX dry .. SOIL_MAX soaked */
 {
-    if (!in_world || M.day < 3 || !soil_on) return 0;
+    if (soil_hold != SOIL_FREE) return soil_hold;
+    if (!in_world || M.day < 3) return 0;
     int gx = x >= 0 ? x / SOIL_P : -((SOIL_P - 1 - x) / SOIL_P), gz = z >= 0 ? z / SOIL_P : -((SOIL_P - 1 - z) / SOIL_P);
     int fx = x - gx * SOIL_P, fz = z - gz * SOIL_P;
     int top = soil_node(gx, gz) * (SOIL_P - fx) + soil_node(gx + 1, gz) * fx, bot = soil_node(gx, gz + 1) * (SOIL_P - fx) + soil_node(gx + 1, gz + 1) * fx;
@@ -581,4 +582,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cl_hold + sizeof soil_c + sizeof soil_seed + 1; }
+size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cl_hold + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + 1; }

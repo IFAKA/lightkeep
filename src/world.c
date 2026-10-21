@@ -1373,7 +1373,21 @@ static void grass_tick(uint32_t frame)
     }
 }
 
-/* Once a second: each crop grows a stage in about a minute, saplings in two. */
+/* A crop's water, as real crops': the soil's (the past days' rain against the place's usual), but never short within 4
+   blocks of water (irrigated, as Minecraft's farmland); rain on it now. */
+static int crop_water(int x, int y, int z, bool *rain)
+{
+    int so = climate_soil(x, z);
+    *rain = colh_at(x, z) <= y && climate_weather_at(x, z) > 96 && !climate_snowing();
+    if (so < 0)
+        for (int dz = -4; dz <= 4 && so < 0; dz++)
+            for (int dx = -4; dx <= 4; dx++) if (get(x + dx, y - 1, z + dz) == WATER || get(x + dx, y, z + dz) == WATER) { so = 0; break; }
+    return so;
+}
+
+/* Once a second: each crop grows a stage in about a minute, saplings in two; a crop's water changes it (crop_water):
+   short of it (a drought, unwatered) it grows at half pace and in a deep one a young crop wilts back; soaked (rain far
+   over the usual) at half pace and a ripe one rots back; rain on it now, half again as fast. */
 void world_tick(uint32_t frame)
 {
     water_tick(frame);
@@ -1382,14 +1396,20 @@ void world_tick(uint32_t frame)
     int n = nedits;
     for (int i = 0; i < n; i++) {
         edit_t *e = &edits[i];
-        if (e->b != CROP0 && e->b != CROP1 && e->b != SAPLING) continue;
+        if (e->b != CROP0 && e->b != CROP1 && e->b != CROP2 && e->b != SAPLING) continue;
         if (!in_window(edit_x(e), edit_z(e))) continue;
         uint32_t r = hash4(edit_x(e), e->y + (int)frame, edit_z(e), 71);
         static const uint8_t tree_t[4] = {70, 120, 120, 240}, crop_t[4] = {60, 40, 60, 120};   /* by season: s a step */
         int s = season_now();
         int f = land_stage(edit_x(e), edit_z(e)) >= 0 ? 2 : 1;    /* a woken land: twice as fast */
-        if (e->b == SAPLING) { if (r % (tree_t[s] / f) == 0) grow_tree(edit_x(e), e->y, edit_z(e)); }
-        else if (r % (crop_t[s] / f) == 0) set_block(edit_x(e), e->y, edit_z(e), e->b + 1);
+        if (e->b == SAPLING) { if (r % (tree_t[s] / f) == 0) grow_tree(edit_x(e), e->y, edit_z(e)); continue; }
+        bool rain;
+        int x = edit_x(e), z = edit_z(e), so = crop_water(x, e->y, z, &rain), p = crop_t[s] / f;
+        p = so <= -CROP_DRY || so >= CROP_SOAK ? p * 2 : rain ? p * 2 / 3 : p;
+        if (e->b == CROP2) {                                 /* ripe: rots in soaked ground */
+            if (so >= CROP_SOAK && r % CROP_ROT == 0) { set_block(x, e->y, z, CROP1); trail(TK_CROP, 1); }
+        } else if (so <= -CROP_WILT && e->b == CROP1 && r % p == 1) { set_block(x, e->y, z, CROP0); trail(TK_CROP, 0); }   /* a deep drought: wilts back */
+        else if (r % p == 0) set_block(x, e->y, z, e->b + 1);
     }
 }
 

@@ -542,12 +542,38 @@ int main(int argc, char **argv)
                 }
             }
         int lb = get(w->x, w->y, w->z);
+        soil_hold = 0; climate_hold(0, -1);                 /* (the soil and the weather as usual: this is the land's own) */
         double tin = ripen((const int (*)[3])cells, nc, 9000, 8), pin = passives(6000);
         set_block(w->x, w->y, w->z, w->gold ? GOLDLIGHT : LIGHT);   /* not lit, for a moment */
         CHECK(land_stage(w->x, w->z) < 0, "unlit: not a land");
         double tout = ripen((const int (*)[3])cells, nc, 9000, 8), pout = passives(6000);
         set_block(w->x, w->y, w->z, lb);
         CHECK(nc >= 48 && tin >= 0.45 * tout && tin <= 0.55 * tout, "crops in a land ripen in 45-55%% of the time (%.0f vs %.0f frames, %d crops)", tin, tout, nc);
+        /* a crop's water: a drought slows it and wilts it back, water within 4 blocks saves it, soaked ground slows it and rots the ripe */
+        double tw[4];
+        static uint8_t was[128];
+        const int sv[4] = {0, -SOIL_MAX, -SOIL_MAX, SOIL_MAX};
+        int day0 = M.day, tod0 = M.tod;
+        for (int v = 0; v < 4; v++) {
+            soil_hold = sv[v]; M.day = day0; M.tod = tod0;  /* (the same season and hour for each) */
+            if (v == 2) for (int i = 0; i < nc; i++) { was[i] = get(cells[i][0], cells[i][1] - 1, cells[i][2] + 1); set_block(cells[i][0], cells[i][1] - 1, cells[i][2] + 1, WATER); }   /* (irrigated: water beside each, between the rows) */
+            tw[v] = ripen((const int (*)[3])cells, nc, 24000, 1);
+            if (v == 2) for (int i = 0; i < nc; i++) set_block(cells[i][0], cells[i][1] - 1, cells[i][2] + 1, was[i]);
+        }
+        int rot[2] = {0, 0};
+        for (int v = 0; v < 2; v++) {
+            soil_hold = v ? SOIL_MAX : 0; M.day = day0; M.tod = tod0;
+            for (int i = 0; i < nc; i++) set_block(cells[i][0], cells[i][1], cells[i][2], CROP2);
+            for (int f = 0; f < TARGET_FPS * 60; f++) sim();
+            for (int i = 0; i < nc; i++) { rot[v] += get(cells[i][0], cells[i][1], cells[i][2]) != CROP2; set_block(cells[i][0], cells[i][1], cells[i][2], AIR); }
+        }
+        soil_hold = SOIL_FREE; climate_hold(-1, -1);
+        printf("crops' water: ripe in %.0f frames as usual, %.0f in a deep drought, %.0f irrigated in it, %.0f soaked; ripe ones rotted in a minute: %d of %d soaked, %d as usual\n",
+               tw[0], tw[1], tw[2], tw[3], rot[1], nc, rot[0]);
+        CHECK(tw[1] >= 2.2 * tw[0], "a deep drought: half pace and wilting, over twice as long to ripen (%.2f)", tw[1] / tw[0]);
+        CHECK(tw[2] >= 0.85 * tw[0] && tw[2] <= 1.15 * tw[0], "water within 4 blocks: a drought does not touch it (%.2f)", tw[2] / tw[0]);
+        CHECK(tw[3] >= 2.5 * tw[0] && tw[3] <= 4.0 * tw[0], "soaked ground: half pace and the ripe rotting back, 2.5-4x as long (%.2f)", tw[3] / tw[0]);
+        CHECK(rot[0] == 0 && rot[1] * 100 >= nc * 5 && rot[1] * 100 <= nc * 30, "a ripe crop rots in soaked ground (5-30%% a minute; measured 9%%), never in the usual");
         printf("lands: %s, %d grass; blooms by day 1/3/7: %d/%d/%d; crops ripe in %.0f%% of the time; bunnies and boars %.2f vs %.2f\n",
                kind_file[best], g, n1, n3, n7, 100 * tin / tout, pin, pout);
         CHECK(pin >= 1.5 * pout && pout > 0, "bunnies and boars: at least 1.5x as many in a land (%.2f vs %.2f)", pin, pout);

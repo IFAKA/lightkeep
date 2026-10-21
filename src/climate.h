@@ -22,7 +22,12 @@ int  ice_at(int x, int z);                 /* an ice cap here now: 0-3 blocks */
 int  climate_zone(int x, int z);
 #define SOIL_MAX 30                         /* the soil's wetness against its usual, at most (climate_soil) */
 int  climate_soil(int x, int z);           /* the past 3 days' rain against the place's usual: -SOIL_MAX dry .. SOIL_MAX soaked */
-extern bool soil_on;                      /* (a test turns the soil's part of the look off) */
+extern int soil_hold;                      /* (a test fixes the soil: SOIL_FREE to let it be) */
+#define SOIL_FREE  (-128)
+#define CROP_DRY   15                       /* a crop this short of water grows at half pace (world_tick) */
+#define CROP_WILT  25                       /* ... and this short, a young one wilts back a stage now and then */
+#define CROP_SOAK  25                       /* a crop this soaked grows at half pace, a ripe one rots back */
+#define CROP_ROT   240                      /* a ripe crop in soaked ground rots back once in this many seconds */
 int  climate_look(int x, int z, int grain); /* the look its climate gives a column's grass and leaves (LOOK_*); grain 0: a smooth edge (water) */
 int  climate_lat(int z);                   /* 0 on an equator .. 255 at a pole */
 bool climate_smoke(uint32_t frame);       /* a wildfire's smoke near the player (climate_tick's): whether a puff went up */
