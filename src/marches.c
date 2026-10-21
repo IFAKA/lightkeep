@@ -302,7 +302,7 @@ void march_night_held(int x, int z)
     if (++l->k[0].pad < TAKE_NIGHTS) return;
     char a[48];
     march_title(l->set, a, sizeof a);
-    ui_fmt(a + strlen(a), sizeof a - strlen(a), " TAKEN");
+    ui_fmt(a + strlen(a), sizeof a - strlen(a), " IS SAFE");   /* (TAKE on screen is the claim) */
     toast(a, ring < NRINGS ? "THE NEXT CIRCLE IS OPEN" : "THE LAST CIRCLE IS YOURS");
     trail(TK_TAKE, ring);
 }

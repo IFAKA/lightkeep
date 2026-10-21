@@ -220,6 +220,9 @@ int main(void)
         CHECK(n == l.base4 && dark_r(bx, bz) == n, "its raiders a night: the table's %d (%d)", l.base4, n);
         CHECK(!l.deep || dark_mouth(keep_get(mk), 0) == DEF_OPEN, "DEEP: the north nest has no mouth to close");
         CHECK(l.push10 == (march_rules(bx, bz) >> MR_WILD & 1 ? 6 : 3), "WILD pushes 6 in 10, else 3");
+        char nl[16][48]; int nn = dark_lines(nl, 16), card = 0;
+        for (int i = 0; i < nn; i++) { card += !strncmp(nl[i], "DEEP:", 5) || !strncmp(nl[i], "RICH:", 5); if (i == nn - 1) printf("NIGHTS tab, last: %s\n", nl[i]); }
+        CHECK(card == 2, "the NIGHTS tab shows the land's rule card at its town (%d of 2)", card);
     }
     go(x2, z2);
     idle(20);

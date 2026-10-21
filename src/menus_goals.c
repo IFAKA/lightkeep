@@ -203,12 +203,14 @@ static void draw_keeps(uint16_t *fb, rect_t r)
             for (int q = 0; q < NPROD; q++) ok &= net_have(NKR + q) >= prod[q];
             ui_fmt(t + strlen(t), sizeof t - strlen(t), ok ? "  A: PAY IT" : "");
             kit_text_sc(fb, r.x + 10, r.y + 116, t, ok ? K_GOOD : K_TEXT, 1);
-            int rec = march_record(set), d = march_days(i);
-            if (rec >= 0) ui_fmt(t, sizeof t, "TAKEN %d DAY%s AGO.  YOUR BEST FOR THIS LAND: %d", d, d == 1 ? "" : "S", rec);
-            else ui_fmt(t, sizeof t, "TAKEN %d DAY%s AGO.  A LAND NEW TO YOU", d, d == 1 ? "" : "S");
+            int rec = march_record(set), d = march_days(i), h = march_held(x, z), at;
+            at = ui_fmt(t, sizeof t, "TAKEN %d DAY%s AGO.  ", d, d == 1 ? "" : "S");
+            at += h >= 3 ? ui_fmt(t + at, sizeof t - (size_t)at, "SAFE: NEXT CIRCLE OPEN.  ") : ui_fmt(t + at, sizeof t - (size_t)at, "HELD %d OF 3 NIGHTS.  ", h < 0 ? 0 : h);
+            if (rec >= 0) ui_fmt(t + at, sizeof t - (size_t)at, "BEST: %d", rec);
+            else ui_fmt(t + at, sizeof t - (size_t)at, "NEW LAND");
             kit_text_sc(fb, r.x + 10, r.y + 136, t, K_MUTED, 1);
         } else {
-            ui_fmt(t, sizeof t, st == MS_FRONT ? "MASTER AN OPEN REGION, THEN TAKE IT: %d LANTERNS" : "TAKE IT AT A BEACON THERE: %d LANTERNS", march_claim_cost(x, z));
+            ui_fmt(t, sizeof t, st == MS_FRONT ? "HOLD 3 NIGHTS IN A REGION INSIDE, THEN TAKE IT: %d LANTERNS" : "TAKE IT AT A BEACON THERE: %d LANTERNS", march_claim_cost(x, z));
             kit_text_sc(fb, r.x + 10, r.y + 116, t, st == MS_FRONT ? K_MUTED : K_INFO, 1);
             t[0] = 0;
             for (int q = 0; q < NMRULE; q++)

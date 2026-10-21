@@ -35,6 +35,7 @@ void dark_land(int rules, dark_land_t *o);              /* a region's rules (mar
 int  dark_r(int x, int z);                /* raiders a night there, the four trails' sum */
 int  dark_r_side(int x, int z, int s);    /* raiders down trail s: 3 + rung at home; a region's land and ring */
 int  dark_land_at(int x, int z, dark_land_t *l);   /* a town's land; returns its ring (0 home) */
+int  dark_land_card(int x, int z, const char *out[8]);   /* the land's rules as lines for the screen; how many */
 int  dark_mouth(const struct keep_s *k, int side);   /* DEF_*: the mouth's defence, read from its blocks */
 void dark_nest_xz(const struct keep_s *k, int side, int *x, int *z);
 int  dark_tonight(const struct keep_s *k, int side, uint8_t *out);   /* tonight's raiders from that nest: the count */

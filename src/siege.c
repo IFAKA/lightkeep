@@ -111,6 +111,23 @@ int dark_mouth(const keep_t *k, int s)
     return wet && (l.defs & DEF_WATER) ? DEF_WATER : solid == 6 ? DEF_WALL : lit && (l.defs & DEF_LIGHT) ? DEF_LIGHT : DEF_OPEN;
 }
 
+/* The rule card: what a town's land does to its night, a line a rule in play (none at home). */
+int dark_land_card(int x, int z, const char *out[8])
+{
+    dark_land_t l;
+    int n = 0;
+    if (!dark_land_at(x, z, &l)) return 0;
+    if (!(l.defs & DEF_WATER)) out[n++] = "ASH: WATER IS NO DEFENCE HERE";
+    if (!(l.defs & DEF_WALL)) out[n++] = "BARE: YOUR BLOCKS ARE NO WALL HERE";
+    if (!(l.defs & DEF_LIGHT)) out[n++] = "DARK: LIGHT IS NO DEFENCE HERE";
+    if (l.flood) out[n++] = "FLOOD: THE LOW MOUTH FILLS AT DUSK";
+    if (l.deep) out[n++] = "DEEP: NORTH RAIDERS RISE BY THE BEACON";
+    if (l.sight) out[n++] = "SWAMP: RAIDERS SEEN ONLY CLOSE (8)";
+    if (l.push10 > 3) out[n++] = "WILD: 6 IN 10 GO ROUND TO A MOUTH";
+    if (l.rich) out[n++] = "RICH: READ ALL 4 NESTS AT THE BEACON";
+    return n;
+}
+
 /* FLOOD: at dusk the lowest mouth fills with water (rebuilt after, in the dark, if the player wants it so). */
 static void flood_dusk(const keep_t *k)
 {
@@ -513,9 +530,10 @@ bool siege_hud(char l[3][48], int *col)
         hud_h ^= hash4(N.msg[2], N.msg[6], N.msg[10], N.next);
     } else {
         int sl = slot_of(k, false);
-        ui_fmt(l[0], 48, "TONIGHT %d A TRAIL: N %s E %s S %s W %s", dark_r(k->x, k->z), dark_def_name[def[0]], dark_def_name[def[1]],
+        ui_fmt(l[0], 48, "TONIGHT %d: N %s E %s S %s W %s", dark_r(k->x, k->z), dark_def_name[def[0]], dark_def_name[def[1]],
                dark_def_name[def[2]], dark_def_name[def[3]]);
         if (sl >= 0) ui_fmt(l[1], 48, "SEEN MOST: N %s E %s", dark_kind_name[top_seen(DS[sl].seen[0])], dark_kind_name[top_seen(DS[sl].seen[1])]);
+        else if (dark_land_at(k->x, k->z, &(dark_land_t){0})) { march_title(march_rules(k->x, k->z), l[1], 48); ui_fmt(l[1] + strlen(l[1]), 48 - strlen(l[1]), ": SEE NIGHTS"); }
         else ui_fmt(l[1], 48, "NESTS 48-64 BLOCKS OUT, ON EACH TRAIL");
         if (sl >= 0) ui_fmt(l[2], 48, "S %s W %s", dark_kind_name[top_seen(DS[sl].seen[2])], dark_kind_name[top_seen(DS[sl].seen[3])]);
         else ui_fmt(l[2], 48, "THEIR EGGS SHOW TONIGHT'S, LATE IN THE DAY");
@@ -576,7 +594,7 @@ int dark_lines(char l[][48], int max)
     if (t < 0 && SC.day == M.day) t = SC.keep;   /* away from towns: the one scouted today */
     const keep_t *k = t >= 0 ? keep_get(t) : NULL;
     if (!k) { ui_fmt(l[n++], 48, "NO TOWN WITHIN %d BLOCKS", SIEGE_R); return n; }
-    ui_fmt(l[n++], 48, "THIS TOWN: %d OUT, %d A TRAIL", hd((float)k->x + 0.5f - M.sx, (float)k->z + 0.5f - M.sz), dark_r(k->x, k->z));
+    ui_fmt(l[n++], 48, "THIS TOWN: %d OUT, %d RAIDERS A NIGHT", hd((float)k->x + 0.5f - M.sx, (float)k->z + 0.5f - M.sz), dark_r(k->x, k->z));
     int sl = slot_of(k, false);
     for (int s = 0; s < 4 && n < max; s++) {
         const char *d = dark_def_name[dark_mouth(k, s)], sd[2] = { dark_side_name[s][0], 0 };
@@ -593,6 +611,9 @@ int dark_lines(char l[][48], int max)
         } else if (sl >= 0) ui_fmt(l[n++], 48, "%s %s SEEN MOST: %s", sd, d, dark_kind_name[top_seen(DS[sl].seen[s])]);
         else ui_fmt(l[n++], 48, "%s %s NOT SEEN YET", sd, d);
     }
+    const char *card[8];
+    int nc = dark_land_card(k->x, k->z, card);
+    for (int i = 0; i < nc && n < max; i++) ui_fmt(l[n++], 48, "%s", card[i]);
     return n;
 }
 
