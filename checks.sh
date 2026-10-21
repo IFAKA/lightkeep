@@ -65,8 +65,8 @@ echo "$CHECKS" | { while read -r name cmd; do
         if [ -z "$NOCACHE" ] && [ -f "$C/$k" ]; then
             cp "$C/$k" "$L/$name.log"; echo cached > "$L/$name.rc"
         else
-            t0=$(date +%s)
-            env -i PATH="$PATH" HOME="$HOME" sh -c "$cmd" > "$L/$name.log" 2>&1
+            t0=$(date +%s)                                  # pipefail: a check piped to tail fails as itself
+            env -i PATH="$PATH" HOME="$HOME" sh -c "set -o pipefail; $cmd" > "$L/$name.log" 2>&1
             rc=$?
             echo "$rc $(( $(date +%s) - t0 ))s" > "$L/$name.rc"
             [ $rc = 0 ] && cp "$L/$name.log" "$C/$k"
