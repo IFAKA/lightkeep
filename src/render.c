@@ -1515,6 +1515,12 @@ static __attribute__((noinline)) void grass_turn(int x, int z, samp_t *s)
     s->key ^= t << 20;
 }
 
+#ifndef AO_NEAR
+#define AO_NEAR 4.0f                        /* blocks: farther, a block is a few pixels and its corners are lost in them */
+#endif
+#ifndef AO_STEP
+#define AO_STEP 24                         /* a fully shut corner takes 28% of the light */
+#endif
 /* A water sample's colour at texel (u, v) and distance t: its base palette mixed with the zones' by its weights. */
 static inline uint16_t tinted(const samp_t *c, int u, int v, int t);
 
@@ -1550,6 +1556,24 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
         int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
         if (hl > tl) tl = hl;
         if (tl) { int k2 = s->k + lk[tl] * 3 / 4; s->k = k2 > lk[7] ? lk[7] : k2; s->key |= 1 << 29; }   /* a torch fills the shade back in, its own warm light shows */
+    }
+    if (tf < AO_NEAR && s->k >= 13 && !sub && h->side != 3 && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW | F_CROSS))) {   /* ambient occlusion: a face is darker toward a corner where blocks meet (0fps's vertex AO, read here at the sample's own spot, so the grid's blend makes it smooth) */
+        int ua = h->side == 0 ? 2 : 0, va = h->side == 1 ? 2 : 1;       /* the face's two axes (0 x, 1 y, 2 z) */
+        int fu = (int)((u - (float)ffloor(u)) * 256.0f), fv = (int)((v - (float)ffloor(v)) * 256.0f);
+        int sl[3][3];
+        for (int du = -1; du <= 1; du++)
+            for (int dv = -1; dv <= 1; dv++) {
+                if (!du && !dv) continue;
+                sl[du + 1][dv + 1] = (bflag[get(qx + (ua == 0 ? du : 0) + (va == 0 ? dv : 0), qy + (ua == 1 ? du : 0) + (va == 1 ? dv : 0), qz + (ua == 2 ? du : 0) + (va == 2 ? dv : 0))] & F_SOLID) != 0;
+            }
+        int cr[2][2];
+        for (int cu = 0; cu < 2; cu++)
+            for (int cv = 0; cv < 2; cv++) {
+                int s1 = sl[cu * 2][1], s2 = sl[1][cv * 2], c = sl[cu * 2][cv * 2];
+                cr[cu][cv] = s1 && s2 ? 3 : s1 + s2 + c;
+            }
+        int d = (cr[0][0] * (256 - fu) * (256 - fv) + cr[1][0] * fu * (256 - fv) + cr[0][1] * (256 - fu) * fv + cr[1][1] * fu * fv) >> 8;   /* 0..768 */
+        s->k = s->k * (256 - (d * AO_STEP >> 8)) >> 8;
     }
     int row = look_row[h->b] - 1;
     if (row < 0) { s->po = tex_off[h->b - 1]; return; }
