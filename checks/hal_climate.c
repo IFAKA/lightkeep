@@ -390,7 +390,7 @@ int main(int argc, char **argv)
                 dshape += col[h + d1] == SAND && (h + d1 + 1 >= WH || col[h + d1 + 1] != SAND);
             }
         }
-    long sdays[2] = {0, 0}, sright = 0, schecked = 0, sx[2][64], sz[2][64];
+    long sdays[2] = {0, 0}, sholes = 0, sright = 0, schecked = 0, sx[2][64], sz[2][64];
     int sn[2] = {0, 0};
     for (int x = -3000; x <= 3000 && (sn[0] < 64 || sn[1] < 64); x += 7)   /* the lowest shore, the shallowest floor */
         for (int z = -3000; z <= 3000; z += 11) {
@@ -408,7 +408,13 @@ int main(int argc, char **argv)
                 gen_column((int)sx[k][i], (int)sz[k][i], col);
                 schecked++;
                 if (k == 0) sright += s > 0 ? col[SEA] == WATER && col[SEA + 1] == AIR : col[SEA + 1] == SAND;
-                else sright += s < 0 ? col[SEA] == AIR : col[SEA] == WATER;
+                else sright += s < 0 ? col[SEA] == SAND : col[SEA] == WATER;   /* laid bare: a sand flat at the water's level */
+                for (int n = 0; n < 4; n++) {                  /* no water made beside air at its level: water as made is still */
+                    static const int8_t nd[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+                    uint8_t nc[WH];
+                    gen_column((int)sx[k][i] + nd[n][0], (int)sz[k][i] + nd[n][1], nc);
+                    for (int y = 1; y <= SEA; y++) { sholes += col[y] == AIR && nc[y] == WATER; sholes += nc[y] == AIR && col[y] == WATER; }
+                }
             }
     }
     long ccols = 0, cdays = 0, coff = 0, csum = 0, cfar = 0, cturn = 0, cmade = 0, cmadeok = 0;
@@ -483,6 +489,8 @@ int main(int argc, char **argv)
     CHECK(dmoved * 100 >= dcols * 30 && ddown * 100 >= dcols * 90, "a year on: the dunes are where they stood 16 blocks upwind (but at a desert's edge)");
     CHECK(dshaped >= 50 && dshape * 100 >= dshaped * 95, "the column is made as its dune (but where a ruin or a wonder stands)");
     CHECK(sn[0] >= 32 && sn[1] >= 32 && schecked >= 800 && sright == schecked, "the shore's columns follow the sea's edge");
+    printf("the shore: air beside water at its level, as made: %ld\n", sholes);
+    CHECK(sholes == 0, "water as made is still: no air beside it at its level (else it moves when a block wakes it)");
     CHECK(sdays[0] * 100 >= ENSO_D * 5 && sdays[0] * 100 <= ENSO_D * 15, "the sea over the lowest shore 5-15%% of days (a wet year's spring)");
     CHECK(sdays[1] * 100 >= ENSO_D * 12 && sdays[1] * 100 <= ENSO_D * 28, "off the shallowest floor 12-28%% of days (a dry year's summer and autumn)");
     double fri[4];

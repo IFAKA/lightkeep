@@ -414,6 +414,20 @@ int coast_at(int x, int z)
     return h < SEA - 2 ? SEA - 2 : h > SEA + 1 ? SEA + 1 : h;
 }
 
+/* The lowest ground of the 4 columns beside (x, z), as gen_column makes the sea's edge: under SEA, water stands over it. */
+static int side_water(int x, int z)
+{
+    static const int8_t d[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    int lo = SEA + 1, sh = climate_shore();
+    for (int k = 0; k < 4; k++) {
+        int n = coast_at(x + d[k][0], z + d[k][1]);
+        if (sh > 0 && n == SEA + 1) n = SEA - 1;           /* a wet spring's: water at SEA */
+        else if (sh < 0 && n == SEA - 1) n = SEA;          /* a dry year's: a sand flat */
+        if (n + 1 < lo) lo = n + 1;
+    }
+    return lo - 1;
+}
+
 void gen_column(int x, int z, uint8_t *c)
 {
     int h = coast_at(x, z);
@@ -443,21 +457,29 @@ void gen_column(int x, int z, uint8_t *c)
         cave_levels(x, z, 52, CAVE_TSH, CAVE_TVS, l2);
         int room_top = cave_top - CAVE_RDEEP;
         if (room_top > 3) cave_levels(x, z, 53, CAVE_RSH, CAVE_RVS, l3);
+        int wet_below = -1;                                /* the lowest water beside (side_water), when a cave nears the sea's level */
         for (int y = 2; y <= cave_top; y++) {
             int a = lerp_level(l1, y, CAVE_TVS) - 128, b = lerp_level(l2, y, CAVE_TVS) - 128;
             int tt = y < h - CAVE_TAPER ? CAVE_TT : CAVE_TTS + (CAVE_TT - CAVE_TTS) * (h - y) / CAVE_TAPER;   /* narrower near the land */
-            if (a > -tt && a < tt && b > -tt && b < tt) c[y] = AIR;
+            bool hole = false;
+            if (a > -tt && a < tt && b > -tt && b < tt) hole = true;
             else if (y >= 3 && y <= room_top) {
                 int edge = (y < 6 ? (6 - y) * 12 : 0) + (room_top - y < 4 ? (4 - (room_top - y)) * 12 : 0);   /* domed: a floor and a roof */
-                if (lerp_level(l3, y, CAVE_RVS) - 128 > CAVE_RT + edge) c[y] = AIR;
+                hole = lerp_level(l3, y, CAVE_RVS) - 128 > CAVE_RT + edge;
             }
+            if (hole && y <= SEA && y > SEA - 10) {         /* no cave beside a neighbour's water at its level: water as made is still */
+                if (wet_below < 0) wet_below = side_water(x, z);
+                hole = y <= wet_below;
+            }
+            if (hole) c[y] = AIR;
         }
     }
     /* the sea's edge (climate.c): a wet year's spring stands it over the lowest shore, a dry year's summer and autumn
-       lay the shallowest sea floor bare */
+       lay the shallowest sea floor bare: a sand flat at the water's level (an air cell there, beside the deeper sea's
+       water, would be water that moves when a block wakes it) */
     int sh = climate_shore();
     if (sh > 0 && h == SEA + 1) { c[h] = AIR; c[SEA] = WATER; h = SEA; }
-    else if (sh < 0 && h == SEA - 1) c[SEA] = AIR;
+    else if (sh < 0 && h == SEA - 1) c[SEA] = c[h];
     else if (h > SEA + 1 && (c[h] == SAND || c[h] == GRASS) && climate_zone(x, z) == Z_DESERT && dune_rise(x, z) > 0) {
         for (int k = dune_rise(x, z); k >= 0; k--) c[h + k] = SAND;   /* dunes in the desert's climate: over its rim's grass too, which shows in their hollows */
     }
