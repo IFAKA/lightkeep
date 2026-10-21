@@ -180,7 +180,7 @@ static void say(const char *s);
    the start), in one press; again: no arrow. */
 void guide_next(void)
 {
-    int kind, x, y, z, n = 0, k[8][5];
+    int kind, x, y, z, n = 0, k[9][5];
     if (guide_on(&kind, &x, &z)) { guide_off(); sfx(SFX_BACK); return; }
     wonder_t w;
     if (plan_on() && plan_spot(&x, &y, &z)) { int c[5] = {SP_PLAN, 0, x, y, z}; memcpy(k[n++], c, sizeof c); }
@@ -188,6 +188,12 @@ void guide_next(void)
     if (sky_gift_where(&x, &y, &z)) { int c[5] = {SP_GIFT, 0, x, y, z}; memcpy(k[n++], c, sizeof c); }
     { int tw; if (march_goal(&x, &z, &tw)) { int c[5] = {SP_REGION, tw, x, feet_y(), z}; memcpy(k[n++], c, sizeof c); } }
     if (wonders_next(&w)) { int c[5] = {SP_LIGHT, 0, w.x, w.y, w.z}; memcpy(k[n++], c, sizeof c); }
+    {   /* the nearest spot the player marked: PLACES keeps them, the arrow finds them */
+        int best = -1;
+        for (int i = MAX_BASES; i < MAX_SPOTS; i++)
+            if (W.s[i].num && (best < 0 || dist_to(W.s[i].x, W.s[i].z) < dist_to(W.s[best].x, W.s[best].z))) best = i;
+        if (best >= 0) { const spot_t *s = &W.s[best]; int c[5] = {SP_MARK, s->num, s->x, s->y, s->z}; memcpy(k[n++], c, sizeof c); }
+    }
     if (W.home) { const spot_t *s = &W.s[W.home - 1]; int c[5] = {SP_BASE, s->num, s->x, s->y, s->z}; memcpy(k[n++], c, sizeof c); }
     { int c[5] = {SP_START, 0, ffloor(M.sx), ffloor(M.sy), ffloor(M.sz)}; memcpy(k[n++], c, sizeof c); }
     for (int i = 0; i < n; i++) {

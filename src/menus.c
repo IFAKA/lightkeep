@@ -130,6 +130,7 @@ static void enter(int s, int arg)
     if (s == SC_MODE) { char d[9]; ui_fmt(d, sizeof d, "WORLD %d", arg); memset(new_name, ' ', 8); memcpy(new_name, d, strlen(d)); }
     if (s == SC_RACE) race_msg[0] = 0;
     if (s == SC_GIFT) gift_k = arg;
+    if (s == SC_WARDROBE) cur = arg;                       /* from a pet just named: its row */
     if (s == SC_GOALS && arg > 0) towns_focus(arg - 1);    /* a town's beacon: its job */
     else if (s == SC_GOALS) {                              /* every goal done: the player's plan is the first thing */
         if (goal_tab >= NTAB_SHOWN) goal_tab = TAB_PLAN;   /* KEEPER: the goal list and the pets' tab are cut */

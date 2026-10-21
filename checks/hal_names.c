@@ -75,6 +75,10 @@ static void step(uint16_t held, char text)
 static void idle(int n) { while (n--) step(0, 0); }
 static void tap(uint16_t b) { step(b, 0); step(0, 0); presses++; }
 static void downs(int n) { while (n--) tap(BTN_DOWN); }
+/* A named pet opens its wardrobe (a hat for the new friend): leave it before the next name. */
+static void names_open_(int kind, int arg) { for (int i = 0; i < 3 && scr == SC_WARDROBE; i++) tap(BTN_B); names_open(kind, arg); }
+#define names_open names_open_
+#define IN_PLAY (scr == SC_PLAY || scr == SC_WARDROBE)   /* (a named pet's wardrobe is still the world) */
 static void type(const char *s) { for (; *s; s++) { step(0, *s); step(0, 0); } }
 
 static void pet_now(char *nm) { pet_name(&M.pets[0], nm); }
@@ -210,19 +214,19 @@ int main(int argc, char **argv)
     shot("01-pet-ideas");
     tap(BTN_START);
     pet_now(nm);
-    CHECK(scr == SC_PLAY && !strcmp(nm, given), "START: it keeps %s (%s)", given, nm);
+    CHECK(IN_PLAY && !strcmp(nm, given), "START: it keeps %s (%s)", given, nm);
 
     /* ---------- an idea from the list; R shows others ---------- */
     names_open(E_PET_NAME, 0);
     downs(2); tap(BTN_A);                                  /* the first idea */
     pet_now(nm);
-    CHECK(scr == SC_PLAY && in_list(WL_PET_IDEAS, nm) && strcmp(nm, given), "an idea taken: %s", nm);
+    CHECK(IN_PLAY && in_list(WL_PET_IDEAS, nm) && strcmp(nm, given), "an idea taken: %s", nm);
     names_open(E_PET_NAME, 0);
     tap(BTN_R);
     shot("02-pet-new-ideas");
     tap(BTN_A);
     pet_now(nm);
-    CHECK(scr == SC_PLAY && in_list(WL_PET_IDEAS, nm), "R, then A: another idea (%s)", nm);
+    CHECK(IN_PLAY && in_list(WL_PET_IDEAS, nm), "R, then A: another idea (%s)", nm);
 
     /* ---------- TYPE A NAME: the empty slot starts at the likeliest letter (grey); A takes it ---------- */
     names_open(E_PET_NAME, 0);
@@ -232,7 +236,7 @@ int main(int argc, char **argv)
     tap(BTN_A); tap(BTN_START);
     pet_now(nm);
     char one[2] = {words_next(' '), 0};
-    CHECK(scr == SC_PLAY && !strcmp(nm, one), "A took the grey letter: %s (%s)", one, nm);
+    CHECK(IN_PLAY && !strcmp(nm, one), "A took the grey letter: %s (%s)", one, nm);
 
     /* ---------- the grey word: R takes it; L shows another; B erases; SELECT and an empty B leave ---------- */
     names_open(E_PET_NAME, 0);
@@ -246,7 +250,7 @@ int main(int argc, char **argv)
     shot("05-entry-another");
     tap(BTN_R); tap(BTN_START);
     pet_now(nm);
-    CHECK(scr == SC_PLAY && !strcmp(nm, g2), "L, then R: the second B word, %s (%s)", g2, nm);
+    CHECK(IN_PLAY && !strcmp(nm, g2), "L, then R: the second B word, %s (%s)", g2, nm);
 
     names_open(E_PET_NAME, 0);
     downs(1); tap(BTN_A);
@@ -276,7 +280,7 @@ int main(int argc, char **argv)
     CHECK(scr == SC_NAMES, "B with nothing typed: the ideas again (scr %d)", scr);
     tap(BTN_B);
     pet_now(nm);
-    CHECK(scr == SC_PLAY && !strcmp(nm, given), "B on the ideas: the name stays (%s)", nm);
+    CHECK(IN_PLAY && !strcmp(nm, given), "B on the ideas: the name stays (%s)", nm);
 
     /* ---------- what a name costs on a pad ---------- */
     static const char *const tries[] = {"BISCUIT", "MAX", "LUNA", "CHARLIE", "OREO", "SNOWBALL", "PEANUT", "EMMA", "SANTI",
@@ -288,7 +292,7 @@ int main(int argc, char **argv)
         presses = 0;
         spell(E_PET_NAME, tries[i]);
         pet_now(nm);
-        CHECK(scr == SC_PLAY && !strcmp(nm, tries[i]), "spelled on a pad: %s (%s)", tries[i], nm);
+        CHECK(IN_PLAY && !strcmp(nm, tries[i]), "spelled on a pad: %s (%s)", tries[i], nm);
         int listed = in_list(WL_PETS, tries[i]) || in_list(WL_PET_IDEAS, tries[i]);
         printf("  %-9s %2d presses (before: %2d)%s\n", tries[i], presses, old_cost(tries[i]), listed ? "" : "  (in no list)");
         sum_old[listed] += old_cost(tries[i]); sum_new[listed] += presses; ntry[listed]++;
@@ -327,6 +331,8 @@ int main(int argc, char **argv)
     kbm = false;
 
     /* ---------- a mark: its names first; TYPE A NAME completes places ---------- */
+    CHECK(scr == SC_WARDROBE, "a pet named in the world opens its wardrobe (scr %d)", scr);
+    while (scr == SC_WARDROBE) tap(BTN_B);
     tap(BTN_START); downs(2); tap(BTN_A);                  /* PLACES */
     CHECK(scr == SC_PLACES, "PLACES (scr %d)", scr);
     tap(BTN_A); downs(1); tap(BTN_A);                      /* MARK THIS SPOT, TYPE A NAME */
@@ -350,7 +356,7 @@ int main(int argc, char **argv)
     CHECK(S.pin == 4219 + 1, "a PIN typed: 4219 (stored %u)", S.pin);
     entry_open(E_PIN_NEW, 0);
     tap(BTN_SELECT);
-    CHECK(scr == SC_PLAY && S.pin == 4220, "SELECT leaves a PIN as it was");
+    CHECK(IN_PLAY && S.pin == 4220, "SELECT leaves a PIN as it was");
     S.pin = 0;
 
     /* ---------- a new world's name: ideas, AS IT IS, or typed (letters and numbers) ---------- */

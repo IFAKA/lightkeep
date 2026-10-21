@@ -245,6 +245,11 @@ static void names_take(const char *nm8)    /* (8, space padded) and back to wher
         pet_name(&M.pets[NP.arg], nm);
         menu_pop();
         toast("SAY HELLO TO", nm);
+        if (scr == SC_PLAY) {                  /* a new friend, named: its hat, the wardrobe on its row */
+            int row = 1;
+            for (int p = 0; p < NP.arg; p++) row += M.pets[p].type != 0;
+            menu_push(SC_WARDROBE, row);
+        }
     } else if (rename_slot >= 0) {
         memcpy(S.wname[rename_slot], nm8, 8);
         rename_slot = -1;
