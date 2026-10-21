@@ -28,7 +28,7 @@ void keep_take(int i);                     /* its store into the bag (a march ke
 void keep_set_work(int i, int work);       /* KW_*: gather, or make torches or lanterns at its land's rate */
 int  keep_land_yield(int i, uint16_t out[NKR]);   /* what keep i's land gives a day as it gathers (a march's rules, its ring) */
 void keeps_dawn(void);                     /* each land yields into its keep */
-int  keep_bite(int i, int n);              /* a raider takes n of its store's fullest kind (siege.c); the kind, -1 none */
+int  keep_bite(int i, int n);              /* a raider takes n of its store's ore, else its fullest kind (siege.c); the kind, -1 none */
 void keep_pay(int i, int days);            /* days of its yield into its store, any town (a held night) */
 void keep_store_add(int i, int r, int n);
 void keep_add_days(int i, int days);       /* days of keep i's yield into its store (a siege beaten) */

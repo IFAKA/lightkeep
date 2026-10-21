@@ -395,6 +395,17 @@ int main(void)
             int st = k->store[KR_STONE], ore = k->store[KR_ORE];
             keeps_dawn();
             CHECK(k->store[KR_STONE] >= st + 6 && k->store[KR_ORE] >= ore + 1, "a tame HULK mines 6 stone and 1 ore a dawn (%d, %d)", k->store[KR_STONE] - st, k->store[KR_ORE] - ore);
+            {   /* a bite takes iron first (what a gate is made of), else the fullest kind */
+                uint16_t *sto = (uint16_t *)k->store;
+                int oo = sto[KR_ORE], ss = sto[KR_STONE];
+                sto[KR_ORE] = 5; sto[KR_STONE] = 900;
+                int br = keep_bite(r3, 2);
+                CHECK(br == KR_ORE && sto[KR_ORE] == 3 && sto[KR_STONE] == 900, "a bite takes 2 iron first (%d, ore %d)", br, sto[KR_ORE]);
+                sto[KR_ORE] = 0;
+                br = keep_bite(r3, 2);
+                CHECK(br == KR_STONE && sto[KR_STONE] == 898, "with no iron it takes the fullest kind (%d)", br);
+                sto[KR_ORE] = (uint16_t)oo; sto[KR_STONE] = (uint16_t)ss;
+            }
             M.tame[idx[0]][1] = (uint8_t)((M.tame[idx[0]][1] & ~0x7F) | TR_HULK | TR_SHADE | TJ_MINE << 3);
             tame_next_job(idx[0]);
             CHECK(tame_job(idx[0]) == TJ_SCOUT, "a HULK-SHADE: either of its traits' jobs (%s)", tame_job_name[tame_job(idx[0])]);

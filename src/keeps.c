@@ -289,6 +289,7 @@ int keep_bite(int i, int n)
     if (!st) return -1;
     int r = 0;
     for (int q = 1; q < NKR; q++) if (st[q] > st[r]) r = q;
+    if (st[KR_ORE]) r = KR_ORE;            /* the dark takes the iron first: what the gates are made of */
     st[r] = (uint16_t)(st[r] > n ? st[r] - n : 0);
     return r;
 }
