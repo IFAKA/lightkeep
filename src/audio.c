@@ -86,6 +86,7 @@ enum { W_PULSE, W_TRI, W_SINE, W_BAND, W_GRIT, W_CRIK, W_GRAINS, W_GUST };   /* 
 #define NV   10
 #define NMUS 3                                     /* voices 0-2 are the music's: the melody on 0 and 1 by turns, the bass on 2 */
 #define END_LOG2 (-8.3f)                           /* a voice decays -50 dB over its length, or over 200 ms if shorter */
+static float end_log2 = END_LOG2;                  /* a recipe sets it for its held voices (a hoot, a growl), back after */
 #define REL 88                                     /* and its last 4 ms ramp to silence (a short one ends with body, no click) */
 
 typedef struct {
@@ -208,7 +209,7 @@ static void start(voice_t *v, int wave, float duty, float f0, float f1, int n, f
     v->amp = vol * cur.gain;
     v->att = v->att_n = att; v->att_inv = 1.0f / (float)att;
     int body = n - att > AUDIO_HZ / 5 ? n - att : AUDIO_HZ / 5;
-    v->k = exp2_fast(END_LOG2 / (float)body);
+    v->k = exp2_fast(end_log2 / (float)body);
     v->send = cur.send; v->mus = cur.mus; v->pri = cur.pri; v->duck = cur.duck;
     v->n = n; v->delay = delay;
 }
@@ -269,7 +270,7 @@ typedef struct { uint8_t cat, flags; int8_t trim; } snd_t;
 static const snd_t SND[NSFX] = {
     [SFX_DIG] = {C_ACT, 0, -24},              [SFX_BREAK] = {C_ACT, 0, -9},            [SFX_PLACE] = {C_ACT, 0, 5},
     [SFX_STEP] = {C_STEP, 0, -20},            [SFX_HURT] = {C_ALARM, F_PITCHED, -8},   [SFX_MOB_HURT] = {C_CREATURE, 0, 4},
-    [SFX_GROWL] = {C_CREATURE, 0, -7},       [SFX_EAT] = {C_ACT, 0, 17},              [SFX_PICKUP] = {C_REWARD, F_PITCHED, 3},
+    [SFX_GROWL] = {C_CREATURE, 0, -9},       [SFX_EAT] = {C_ACT, 0, 17},              [SFX_PICKUP] = {C_REWARD, F_PITCHED, 3},
     [SFX_CRAFT] = {C_REWARD, F_PITCHED, -7}, [SFX_GOAL] = {C_REWARD, F_PITCHED | F_DUCK, -18},
     [SFX_CLICK] = {C_UI, F_PITCHED, 6},     [SFX_OK] = {C_UI, F_PITCHED, -8},        [SFX_SPLASH] = {C_ACT, 0, -8},
     [SFX_TOOL_BREAK] = {C_ALARM, F_PITCHED, -4}, [SFX_DEATH] = {C_ALARM, F_PITCHED | F_DUCK, -19},
@@ -279,7 +280,7 @@ static const snd_t SND[NSFX] = {
     [SFX_WADE] = {C_ACT, 0, 12},             [SFX_GUSH] = {C_ACT, 0, -10},             [SFX_DOOR] = {C_ACT, 0, 7},
     [SFX_WONDER] = {C_REWARD, F_PITCHED | F_DUCK, -14}, [SFX_LIGHT] = {C_REWARD, F_PITCHED | F_DUCK, -21},
     [SFX_WIND] = {C_STEP, 0, -24},            [SFX_BELL] = {C_UI, F_PITCHED, -28},      [SFX_BELL_GEM] = {C_UI, F_PITCHED, -32},
-    [SFX_HOOT] = {C_CREATURE, 0, -24},
+    [SFX_HOOT] = {C_CREATURE, 0, -30},
     [SFX_DIG_STONE] = {C_ACT, 0, -21},        [SFX_DIG_WOOD] = {C_ACT, 0, -24},         [SFX_DIG_SOFT] = {C_ACT, 0, -24},
     [SFX_DIG_LEAF] = {C_ACT, 0, -9},         [SFX_BREAK_STONE] = {C_ACT, 0, -4},      [SFX_BREAK_WOOD] = {C_ACT, 0, -2},
     [SFX_BREAK_SOFT] = {C_ACT, 0, 2},       [SFX_BREAK_GLASS] = {C_ACT, 0, -2},
@@ -349,14 +350,17 @@ static void recipe(int id)
     /* creatures */
     case SFX_MOB_HURT:    grains(700, 1300, 5.5f, 0.2f, 1.02f, 10, 0.9f, 180, 1800, 0, 5); BND(700, 500, 80, 1200, 0); break;   /* a Gloom's yelp: the growl's throat, high and short */
     case SFX_GROWL:                                      /* a throat: uneven pulses at 75 Hz, each rings the mouth at its own pitch (rough), the breath under it */
+        end_log2 = -2.5f;
         grains(500, 1100, 13.3f, 0.15f, 1.004f, 20, 0.9f, 600, 2200, 0, 150); vx(W_BAND, 0.5f, 640, 500, 600, 1100, 0, 150);
         break;
     case SFX_OINK:        grains(450, 900, 8, 0.2f, 1.03f, 16, 0.95f, 120, 1700, 0, 10); grains(420, 850, 8.5f, 0.2f, 1.03f, 16, 0.95f, 110, 1400, 140, 10); break;   /* two nasal grunts: pulses at 125 Hz through the snout */
     case SFX_SQUEAK:      SIN(1500, 2200, 70, 1100, 0); SIN(1800, 2400, 60, 900, 90); break;   /* a small throat: near-pure */
     case SFX_VANISH:      P12(620, 300, 300, 1400, 0); vx(W_GRIT, 0.5f, 3000, 800, 320, 900, 0, 30); break;
     case SFX_BOOP:        P50(nt(FIFTH, 1), nt(OCT, 1), 70, 1200, 0); break;   /* a pet: a rising fourth in the key */
-    case SFX_HOOT:                                       /* an owl: a soft near-sine about 480 Hz, falling a little, "hoo ... hu-hooo", breath in it */
-        SIN(490, 470, 260, 3000, 0); SIN(500, 490, 90, 2400, 650); SIN(505, 470, 600, 3000, 780); BND(900, 700, 600, 300, 780);
+    case SFX_HOOT:                                       /* an owl: a soft near-sine about 480 Hz, held, falling a little, "hoo ... hu-hooo", breath in it */
+        end_log2 = -3.3f;                                /* held: -20 dB over the note, not a pluck's -50 */
+        vx(W_SINE, 0.5f, 490, 470, 260, 3000, 0, 50); vx(W_SINE, 0.5f, 500, 490, 110, 2400, 650, 30);
+        vx(W_SINE, 0.5f, 505, 470, 650, 3000, 800, 60); BND(900, 700, 600, 300, 800);
         break;
     /* alarms: in the key, still not happy */
     case SFX_HURT:        P25(nt(FIFTH, 1), nt(0, 1), 200, 2000, 0); BND(1000, 600, 60, 1300, 0); break;
@@ -431,6 +435,7 @@ static void recipe(int id)
     case SFX_DUSK:        TRI(nt(OCT, 1), nt(OCT, 1), 900, 2200, 0); TRI(nt(FIFTH, 1), nt(FIFTH, 1), 900, 2200, 500); TRI(nt(THIRD, 1), nt(THIRD, 1), 1600, 2000, 1000); break;
     case SFX_DAWN:        TRI(nt(0, 1), nt(0, 1), 900, 2200, 0); TRI(nt(THIRD, 1), nt(THIRD, 1), 900, 2200, 400); TRI(nt(FIFTH, 1), nt(FIFTH, 1), 1600, 2200, 800); break;
     }
+    end_log2 = END_LOG2;
 }
 
 /* ---------- the mix ---------- */
