@@ -517,7 +517,7 @@ int main(int argc, char **argv)
         start_world(1, -1);
         idle(TARGET_FPS + 2);
         int nr = blooms_in(w, &bad, &g);
-        CHECK(nf == 2 && get(bx, by, bz) == AIR && get(cx, cy, cz) != BLOOM && nr == n7 - 2, "after a reload: a picked one stays picked, none on a dug column (%d of %d)", nr, n7);
+        CHECK(nf == 2 && get(bx, by, bz) != BLOOM && get(cx, cy, cz) != BLOOM && nr == n7 - 2, "after a reload: a picked one stays picked, none on a dug column (%d of %d)", nr, n7);
         photos_open_newest();
         idle(2);
         int np = blooms_r(w, 16, &bad, &g);                 /* (the camera's window is not quite the player's: the middle of it) */

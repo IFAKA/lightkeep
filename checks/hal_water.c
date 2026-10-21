@@ -43,6 +43,13 @@ static int count(int x0, int z0, int r, int y, int block, bool (*want)(int, int)
 }
 
 static bool river_bank(int x, int z) { return (river_cut(x, z) > 0 || river_bed(x, z)) && !desert_at(x, z) && height_at(x, z) == SEA + 1; }
+static int water_near(int x0, int z0)
+{
+    int n = 0;
+    for (int z = z0 - 24; z <= z0 + 24; z++) for (int x = x0 - 24; x <= x0 + 24; x++)
+        for (int y = SEA + 2; y < WH; y++) n += get(x, y, z) == WATER;
+    return n;
+}
 static bool river_shallow(int x, int z) { return (river_cut(x, z) > 0 || river_bed(x, z)) && !desert_at(x, z) && height_at(x, z) == SEA - 1; }
 static bool low(int x, int z) { return height_at(x, z) < SEA; }
 static bool sea_edge(int x, int z) { return !river_cut(x, z) && !river_bed(x, z) && coast_at(x, z) == SEA + 1; }
@@ -131,6 +138,26 @@ int main(void)
     }
     printf("springs in 512x512 blocks (%d of hill land): a wet year %d, a dry year %d\n", n, sp[0], sp[1]);
     CHECK(sp[0] * 4096 >= n && sp[1] == 0, "springs: 1 or more in 64x64 of hill land, none in a dry year (%d, %d)", sp[0], sp[1]);
+
+    /* a generated spring runs down its hill (it has no edit to wake it) and stops: bounded by the water-edit cap */
+    int fx = 0, fz = 0, found = 0, wet = 1, best = -999;
+    for (int d = 1; d <= ENSO_D; d++) { M.day = (uint16_t)d; if (climate_wetyear() > best) { best = climate_wetyear(); wet = d; } }
+    M.day = (uint16_t)wet;
+    int before = 0, after = 0;
+    for (int z = sz - 256; z < sz + 256 && !found; z++) for (int x = sx - 256; x < sx + 256 && !found; x++) {
+        int h = height_at(x, z);
+        if (h <= SEA + 3 || !spring_at(x, z, h, climate_wetyear()) || snow_at(x, z)) continue;
+        world_load((float)x, (float)z);                    /* one with open air beside it (not walled in by a hill or a tree) */
+        for (int y = h + 1; y > SEA + 3 && !found; y--)
+            if (get(x, y, z) == WATER && (get(x + 1, y, z) == AIR || get(x - 1, y, z) == AIR || get(x, y, z + 1) == AIR || get(x, y, z - 1) == AIR)) { fx = x; fz = z; found = 1; }
+    }
+    if (found) {
+        before = water_near(fx, fz);
+        for (uint32_t f = 0; f < 1200; f++) world_tick(f);
+        after = water_near(fx, fz);
+    }
+    printf("a spring at (%d, %d): water within 24 blocks %d, after 20 s %d\n", fx, fz, before, after);
+    CHECK(found && after > before && after < 400, "a spring runs down its hill, and stops (%d, %d)", before, after);
 
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
