@@ -27,6 +27,9 @@
  *          near the player or at the store)   --flood N (N low mouths fill with water at dusk; rebuilt for a reaction)
  *          --deep 1 (the north trail has no mouth: only a fight there)   --trap 1 (stage 3: a pit at the mouth that
  *          leaks most holds the first raider there, then the mouth reads OPEN; prints catches per 100 nights)
+ *          --policy guard (stage 4: a guard at each mouth, no player): --grebuild N (mouths reset from what was seen at
+ *          dusk, 2)  --gacts N (changes a guard makes at its mouth a night, 2)  --gafter 1 (a guard changes only after
+ *          a raider is through, never stopping one)
  *        build/dark --lands       every land and every region's 2 or 3 rules at its table's raiders: one line each,
  *                                 planner 70-92, gut 30-58, 15 apart, full sight 85+, no defence 12 over even (exit 1)
  *        build/dark --fit         prints siege.c's LAND_R4 table (about 50 s)
@@ -40,6 +43,12 @@
  * Stage 3's trap (PLAN.md 9.2): a trap in the mouth that leaks most anyway costs the planner 14 points (84 to 70)
  * and the gut 11 (53 to 42): about a bite, a real price but not the night; it catches each single kind about a
  * quarter of the time. A SHADE scout (the ripe eggs without the trip, --scout 0) lifts the planner to 86.
+ *
+ * Stage 4's guards (PLAN.md 9.3): what a guard may do decides everything. One change a guard that stops the raider
+ * and 4 mouths reset at dusk held 93% at R 6 and 84% at R 9 (the band wants under 80), with one defence 69-85% of
+ * the picks; a guard that changes only after a raider is through held 20% at R 6 (useless); no change at all, 12%.
+ * Two mouths reset at dusk (as the player) and two changes a guard: 98% at R 6, 91% at R 7, 79% at R 8, 66% at R 9,
+ * one defence at most 47%: guards hold what the player has mastered and fall off past it.
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -61,10 +70,10 @@ uint32_t hal_time_us(void)
 void hal_present_rect(const uint16_t *fb, rect_t r) { (void)fb; (void)r; }
 void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 
-enum { P_STATIC, P_GUT, P_READER, P_PLANNER, P_FULL, NPOL };
-static const char *pol_name[NPOL] = { "static", "gut", "reader", "planner", "full" };
+enum { P_STATIC, P_GUT, P_READER, P_PLANNER, P_FULL, P_GUARD, NPOL };
+static const char *pol_name[NPOL] = { "static", "gut", "reader", "planner", "full", "guard" };
 
-typedef struct { int r, acts, scout, good, seeds, nights, cap, hulk, ndefs; int defs[3]; float push; int lean, sight, flood, deep, extra, trap; } cfg_t;
+typedef struct { int r, acts, scout, good, seeds, nights, cap, hulk, ndefs; int defs[3]; float push; int lean, sight, flood, deep, extra, trap, gacts, grebuild, gafter; } cfg_t;
 typedef struct { float bites, held, top, mix[DK_KINDS], luck, choices, caught[DK_KINDS]; } out_t;
 static float caught_[DK_KINDS];
 
@@ -130,18 +139,18 @@ static void night_one(const cfg_t *c, int pol, uint32_t *rng, int *picks, float 
     if (pol == P_PLANNER || pol == P_FULL)
         for (int i = 1; i < nch; i++) for (int j = i; j > 0 && gain[ch[j]] > gain[ch[j - 1]]; j--) { int t = ch[j]; ch[j] = ch[j - 1]; ch[j - 1] = t; }
     int rebuilt = 0;
-    for (int i = 0; i < nch && i < (c->flood ? 4 : 2); i++) { lay_[ch[i]] = want[ch[i]]; rebuilt += ch[i] < c->flood; }
+    for (int i = 0; i < nch && i < (c->flood ? 4 : pol == P_GUARD ? c->grebuild : 2); i++) { lay_[ch[i]] = want[ch[i]]; rebuilt += ch[i] < c->flood; }
     for (int s = 0; s < 4; s++) { picks[lay_[s]]++; cur[s] = lay_[s]; }
     int trap = -1;   /* stage 3: a pit in the middle of the mouth that leaks most anyway; it holds the first to come, then reads OPEN */
     if (c->trap && pol != P_STATIC) { trap = scouted; cur[trap] = DEF_OPEN; }
 
     float born[4][DK_KINDS];
     for (int s = 0; s < 4; s++) for (int k = 0; k < DK_KINDS; k++) born[s][k] = 0;
-    int acts = pol == P_STATIC ? 0 : (pol == P_PLANNER || pol == P_FULL) ? c->acts - c->scout : c->acts;
+    int acts = pol == P_STATIC || pol == P_GUARD ? 0 : (pol == P_PLANNER || pol == P_FULL) ? c->acts - c->scout : c->acts;
     if (c->flood) acts -= rebuilt;
     int pos = pol == P_GUT ? (int)(dark_rand(rng) % 4) : stand(pol, scouted);
     bool spent = false;
-    int bites = 0;
+    int bites = 0, gacts[4] = {c->gacts, c->gacts, c->gacts, c->gacts};   /* guards: one change each, at their own mouth (no push: the player is not there) */
     for (int i = 0; i < n; i++) {
         int s = trail[i], k = kind[i], h = home[i];
         remc[s][k]--;
@@ -165,17 +174,23 @@ static void night_one(const cfg_t *c, int pol, uint32_t *rng, int *picks, float 
             seen[s][k] += 1;
         }
         if (c->deep && s == 0 && !stopped && acts > 0 && s == pos) { acts--; stopped = true; spent = true; }   /* DEEP: only a fight */
-        if (!stopped && acts > 0 && s == pos) {
+        if (!stopped && ((acts > 0 && s == pos) || (pol == P_GUARD && !c->gafter && gacts[s] > 0))) {
             int stops[3], ns = 0;
             for (int d = 0; d < c->ndefs; d++) if (!dark_pass(k, c->defs[d])) stops[ns++] = c->defs[d];
             if (ns) {
                 if (pol == P_GUT) cur[s] = stops[dark_rand(rng) % (uint32_t)ns];
                 else { int b = stops[0]; for (int d = 1; d < ns; d++) if (dark_leak(seen[s], stops[d]) < dark_leak(seen[s], b)) b = stops[d]; cur[s] = b; }
-                acts--; stopped = true; spent = true;
+                if (pol == P_GUARD) gacts[s]--; else { acts--; spent = true; }
+                stopped = true;
             }
         }
         if (!stopped) {
             bites++;
+            if (pol == P_GUARD && c->gafter && gacts[s] > 0) {   /* --gafter 1: a guard changes its mouth only once one is through */
+                int b = -1;
+                for (int d = 0; d < c->ndefs; d++) if (!dark_pass(k, c->defs[d]) && (b < 0 || dark_leak(seen[s], c->defs[d]) < dark_leak(seen[s], b))) b = c->defs[d];
+                if (b >= 0) { cur[s] = b; gacts[s]--; }
+            }
             if (c->hulk && cur[s] == DEF_WALL && (k & TR_HULK)) cur[s] = DEF_OPEN;
             if (pol == P_GUT) pos = s;
             dark_lay(k, born[h], rng);
@@ -257,7 +272,7 @@ static int checks, fails;
 static void defaults(cfg_t *c)
 {
     *c = (cfg_t){ .r = 5, .acts = 5, .scout = 1, .good = 5, .seeds = 60, .nights = 300, .cap = 24, .hulk = 1, .ndefs = 3,
-                  .defs = { DEF_WALL, DEF_WATER, DEF_LIGHT }, .push = 0.3f };
+                  .defs = { DEF_WALL, DEF_WATER, DEF_LIGHT }, .push = 0.3f, .gacts = 2, .grebuild = 2 };
 }
 
 static void unit_checks(void)
@@ -320,6 +335,9 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--flood")) c.flood = atoi(v);
         else if (!strcmp(a, "--deep")) c.deep = atoi(v);
         else if (!strcmp(a, "--trap")) c.trap = atoi(v);
+        else if (!strcmp(a, "--gacts")) c.gacts = atoi(v);
+        else if (!strcmp(a, "--grebuild")) c.grebuild = atoi(v);
+        else if (!strcmp(a, "--gafter")) c.gafter = atoi(v);
         else { fprintf(stderr, "build/dark: unknown flag %s (see the comment at the top of hal/hal_dark.c)\n", a); return 2; }
     }
     if (fit) {   /* each land's raiders a night: the planner nearest 78 with the gut in 30-58; the table siege.c keeps */
@@ -387,6 +405,17 @@ int main(int argc, char **argv)
         d = c; d.scout = 0;
         out_t sc = run(&d, P_PLANNER); line(&d, P_PLANNER, &sc);
         CHECK(sc.held >= 72 && sc.held <= 90, "a SHADE scout (the trip free): planner 72-90%% (%.0f)", sc.held);
+    }
+    {   /* stage 4 (PLAN.md 9.3): a town with a guard at each mouth, raided off-screen at its own R, holds the rungs the
+           player has mastered and falls as the rung climbs: guards do not climb for the player */
+        cfg_t d = c; d.r = 6;
+        out_t g6 = run(&d, P_GUARD); line(&d, P_GUARD, &g6);
+        d.r = 9;
+        out_t g9 = run(&d, P_GUARD); line(&d, P_GUARD, &g9);
+        CHECK(g6.held >= 90, "a guarded town at R 6 holds 90%% or more (%.0f)", g6.held);
+        CHECK(g9.held < 80, "a guarded town at R 9 holds under 80%% (%.0f)", g9.held);
+        CHECK(g6.top < 45 && g9.top < 50, "guards keep no one defence (%.0f, %.0f)", g6.top, g9.top);
+        for (int k = 1; k <= 4; k <<= 1) CHECK(g6.mix[k] >= 12.5f, "guarded: single kind %d keeps its even share (%.1f)", k, g6.mix[k]);
     }
     printf("%d checks, %d failed: %s\n", checks, fails, fails ? "FAIL" : "PASS");
     return fails ? 1 : 0;
