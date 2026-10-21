@@ -442,7 +442,7 @@ int main(void)
         {   /* the NIGHTS tab at a guarded town: its last night away, each guard's mouth */
             go(k->x + 3, k->z);
             char nl[13][48]; int nn = dark_lines(nl, 13 - TAME_TOWN), says = 0, wide = 0;
-            for (int i = 0; i < nn; i++) { says += strstr(nl[i], gheld ? "GUARDS HELD" : "GUARDS LOST") != NULL; if (strlen(nl[i]) > 36) wide++; }   /* (the panel clips past about 40) */
+            for (int i = 0; i < nn; i++) { says += strstr(nl[i], gheld ? "WARDS HELD" : "WARDS LOST") != NULL; if (strlen(nl[i]) > 36) wide++; }   /* (the panel clips past about 40) */
             CHECK(says == 1 && wide == 0, "NIGHTS: the guarded town's last night (%s), every line fits", nn > 4 ? nl[4] : "?");
             tap(BTN_START); tap(BTN_DOWN); tap(BTN_A);
             extern int goal_tab;

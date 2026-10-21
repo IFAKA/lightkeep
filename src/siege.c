@@ -682,8 +682,8 @@ int dark_lines(char l[][48], int max)
     int out = hd((float)k->x + 0.5f - M.sx, (float)k->z + 0.5f - M.sz), g = tame_guards(t), gh = 0, gn = 0;
     for (int s = 0; s < 4; s++) gn += g >> s & 1;
     if (!gn) ui_fmt(l[n++], 48, "THIS TOWN: %d OUT, %d RAIDERS", out, dark_r(k->x, k->z));
-    else if (gn < 4) ui_fmt(l[n++], 48, "TOWN: %d RAIDERS, GUARDS %d OF 4", dark_r(k->x, k->z), gn);   /* 4 hold it while you are away */
-    else ui_fmt(l[n++], 48, "TOWN: %d RAIDERS, %s", dark_r(k->x, k->z), dark_guarded(t, &gh, NULL) ? gh ? "GUARDS HELD" : "GUARDS LOST" : "GUARDED");
+    else if (gn < 4) ui_fmt(l[n++], 48, "TOWN: %d RAIDERS, WARDS %d OF 4", dark_r(k->x, k->z), gn);   /* 4 hold it while you are away */
+    else ui_fmt(l[n++], 48, "TOWN: %d RAIDERS, %s", dark_r(k->x, k->z), dark_guarded(t, &gh, NULL) ? gh ? "WARDS HELD" : "WARDS LOST" : "WARDED");
     int sl = slot_of(k, false);
     for (int s = 0; s < 4 && n < max; s++) {
         const char *d = dark_def_name[dark_mouth(k, s)], sd[2] = { dark_side_name[s][0], 0 };
@@ -884,7 +884,7 @@ static void guards_dawn(void)
         if (GN.bites[q] > worst) worst = GN.bites[q];
     }
     char a[48], b[48];
-    ui_fmt(a, sizeof a, "GUARDS HELD %d OF %d TOWN%s", held, GN.n, GN.n == 1 ? "" : "S");
+    ui_fmt(a, sizeof a, "WARDS HELD %d OF %d TOWN%s", held, GN.n, GN.n == 1 ? "" : "S");
     if (held == GN.n) ui_fmt(b, sizeof b, "EACH HELD TOWN: +1 DAY'S WORTH");
     else ui_fmt(b, sizeof b, "THE WORST: %d BITES (SEE NIGHTS)", worst);
     toast(a, b);

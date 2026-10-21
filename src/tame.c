@@ -14,7 +14,7 @@
 #define TAME_MAGIC 0x314D4154u             /* "TAM1" */
 #define T_ON 0x80
 _Static_assert(sizeof M.tame + sizeof M.tame_magic == (MAX_PETS * 6 + 1) * 4, "the requests' bytes, no more");
-const char *const tame_job_name[NTJ] = { "MINES", "CARRIES", "SCOUTS", "RESTS", "GUARDS" };
+const char *const tame_job_name[NTJ] = { "MINES", "CARRIES", "SCOUTS", "RESTS", "WARDS" };
 #define TOWN(i) (M.tame[i][0] & 63)
 
 void tame_fix(void)
