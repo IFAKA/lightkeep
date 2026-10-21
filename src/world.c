@@ -103,6 +103,8 @@ int height_at(int x, int z)
 }
 
 bool desert_at(int x, int z) { return vnoise2(x, z, 8, 15) > 175; }
+/* A second slow field, the cold: snow on the ground, its iron richer (a desert's thinner), the ruins in frost. */
+bool cold_at(int x, int z) { return !desert_at(x, z) && vnoise2(x, z, 8, 17) > 185; }
 
 #ifndef CAVE_TSH                           /* the caves' shape: measured with build/caves */
 #define CAVE_TSH   4                       /* tunnels: lattice 16 across */
@@ -245,7 +247,8 @@ static bool coal_at(int x, int y, int z, uint32_t r)
 void gen_column(int x, int z, uint8_t *c)
 {
     int h = height_at(x, z);
-    bool sandy = desert_at(x, z) || h <= SEA + 1;
+    bool sandy = desert_at(x, z) || h <= SEA + 1, cold = cold_at(x, z);
+    int iron_m = sandy ? 159 : cold ? 95 : 127;   /* one in 160, 96 or 128 stone cells: the mean stays near one in 128 */
     c[0] = cell_of(BEDROCK);
     for (int y = 1; y < WH; y++) {
         uint8_t b;
@@ -254,10 +257,10 @@ void gen_column(int x, int z, uint8_t *c)
             uint32_t r = hash4(x, y, z, 31);
             b = STONE;
             if (y < 48 && coal_at(x, y, z, r)) b = cell_of(COAL_ORE);
-            else if (y < 30 && (r & 127) == 1) b = cell_of(IRON_ORE);
+            else if (y < 30 && (int)((r >> 7) % (unsigned)(iron_m + 1)) == 1) b = cell_of(IRON_ORE);
             else if (y < 14 && (r & 511) == 2) b = cell_of(GEM_ORE);
         } else if (y < h) b = sandy ? SAND : DIRT;
-        else b = h < SEA ? (h < SEA - 4 ? GRAVEL : SAND) : sandy ? SAND : h > 42 ? SNOW : GRASS;
+        else b = h < SEA ? (h < SEA - 4 ? GRAVEL : SAND) : sandy ? SAND : h > 42 || cold ? SNOW : GRASS;
         c[y] = b;
     }
     /* caves: tunnels where two noise fields are both near their middle, and deep down caverns where

@@ -37,7 +37,7 @@ bool ruin_in_cell(int cx, int cz, ruin_t *r)
     vault_t v;
     if (vault_in_cell(cx, cz, &v)) return false;
     uint32_t h = hash4(cx, 0, cz, 63);
-    if (h % 2) return false;
+    if (h % 4) return false;               /* one cell in four: a find, not a landscape */
     r->cx = (int16_t)cx; r->cz = (int16_t)cz; r->h = h;
     r->rot = (uint8_t)((h >> 3) & 3);
     int w = r->rot & 1 ? RUIN_D : RUIN_W, d = r->rot & 1 ? RUIN_W : RUIN_D;
@@ -113,7 +113,8 @@ void ruin_column(int x, int z, uint8_t *c)
     int y0 = r.y0, h = height_at(x, z), p = ruin_part(&r, lx, lz);
     for (int y = h + 1; y < y0; y++) c[y] = cell_of(COBBLE);                        /* the footing on low ground */
     for (int y = y0 + 6; y <= h + 6 && y < WH; y++) c[y] = cell_of(AIR);           /* cut into a hill, and the trees */
-    uint8_t wall = hash4(x, y0, z, 64) % 4 ? cell_of(STONEBRICK) : cell_of(MOSSY);
+    uint8_t wall = desert_at(x, z) ? cell_of(SANDSTONE) : cold_at(x, z) ? (hash4(x, y0, z, 64) % 3 ? cell_of(STONEBRICK) : cell_of(ICE))
+                 : hash4(x, y0, z, 64) % 4 ? cell_of(STONEBRICK) : cell_of(MOSSY);   /* the biome's stone */
     c[y0] = cell_of(STONEBRICK);
     c[y0 + 5] = wall;                      /* four high inside, doors to the roof: room for a jump's head */
     for (int y = y0 + 1; y <= y0 + 4; y++) c[y] = p == RP_WALL || p == RP_GATE ? wall : cell_of(AIR);
