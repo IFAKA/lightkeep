@@ -213,6 +213,7 @@ typedef struct {
 
 /* ---------- game flow and player (lightkeep.c) ---------- */
 extern int cur_slot;                       /* world slot being played, -1 = not saved */
+extern int aim_use;                        /* the cross rests on a block that does something when used: the use mark */
 void start_world(int slot, int mode);      /* slot 1..3 (load or new), -1 = daily / unsaved */
 void quit_to_title(void);
 void title_photos(int slot, bool grid);               /* the title's PHOTOS: this world's photo wall, the world loaded behind it */

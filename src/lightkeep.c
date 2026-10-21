@@ -59,7 +59,7 @@ meta_t     M;
 player_t   P;
 settings_t S;
 session_t  SES;
-int        sky_S = 7, crack_stage, tgt_x, tgt_y = -1, tgt_z;
+int        sky_S = 7, crack_stage, tgt_x, tgt_y = -1, tgt_z, aim_use;
 uint16_t   sky_col;
 int        cur_slot = -1;
 bool       in_world;
@@ -329,7 +329,7 @@ static void show_world(void)
     mobs_clear();
     pets_place_near_player();
     update_sky();
-    mine_y = tgt_y = -1; crack_stage = 0;
+    mine_y = tgt_y = -1; crack_stage = 0; aim_use = 0;
     wonders_reset();
     sky_reset();
 }
@@ -1184,6 +1184,8 @@ static void play_update(const input_t *in)
     if (mob >= 0 && mdist > bdist) mob = -1;
     int amob = mob >= 0 && mobs[mob].pet ? -1 : mob;           /* a pet in the crosshair never stops you mining */
     if (h.b && amob < 0) { tgt_x = h.x; tgt_y = h.y; tgt_z = h.z; } else tgt_y = -1;
+    aim_use = h.b && amob < 0 && (h.b == TABLE || h.b == FURNACE || h.b == CHEST || h.b == DOOR || is_bed(h.b) ||
+                                  h.b == LIGHT || h.b == GOLDLIGHT || h.b == LIT || (h.b == BEACON && M.mode != MODE_CREATIVE));
 
     /* break / attack */
     if (P.swing_t) P.swing_t--;
@@ -1314,7 +1316,7 @@ void game_update(const input_t *in)
 typedef struct {
     float x, y, z, yaw, pitch, th;
     uint32_t ver, mobs, held;
-    int sky_S, crack, tx, ty, tz, hurt, sleep, mood, charge;
+    int sky_S, crack, tx, ty, tz, hurt, sleep, mood, charge, use;
     uint32_t water;                        /* moving water in view: its texture step */
     uint32_t beams;                        /* the pillars in the sky */
     uint32_t fx;                           /* bits of broken blocks in the air */
@@ -1339,6 +1341,7 @@ static void make_vsig(vsig_t *v)
     v->tx = tgt_x; v->ty = tgt_y; v->tz = tgt_z; v->skyc = sky_col;
     v->hurt = scr == SC_PLAY ? P.hurt_t : 0;
     v->charge = charge_bar();                                /* the bar under the cross fills in the view */
+    v->use = aim_use;                                        /* the use mark round the cross */
     v->sleep = (sleep_t ? sleep_t : travel_fade()) | arrive_t << 16;
     v->water = render_water_sig();
     v->beams = wonders_sig();

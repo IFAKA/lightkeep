@@ -551,6 +551,8 @@ void ui_overlays(uint16_t *fb)
     int cx = VX + LK_VIEW_W / 2, cy = VY + LK_VIEW_H / 2;
     ui_fill(fb, cx - 4, cy, 9, 1, RGB565(255, 255, 255));
     ui_fill(fb, cx, cy - 4, 1, 9, RGB565(255, 255, 255));
+    if (aim_use)                                            /* the use mark: four corners round the cross, on a block that does something */
+        for (int c = 0; c < 4; c++) ui_fill(fb, cx - 6 + (c & 1) * 11, cy - 6 + (c >> 1) * 11, 2, 2, RGB565(255, 255, 255));
     int bar = charge_bar();                                 /* the attack's charge: a bar under the cross */
     if (bar) {
         ui_fill(fb, cx - 4, cy + 7, 9, 2, RGB565(40, 40, 44));
