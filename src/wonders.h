@@ -125,7 +125,7 @@ void wonder_column(const wonder_t *w, int x, int z, int h, uint8_t *c);   /* gen
 int  world_spawn_x(void);                          /* where world_spawn puts a new world's start, along x (z = 0) */
 size_t wonders_ram(void);
 /* The lights at play: the next one, the pillars in the sky, coming upon one, lighting it. */
-enum { PIL_NEXT, PIL_LIT, PIL_GOLD, PIL_BEACON };
+enum { PIL_NEXT, PIL_LIT, PIL_GOLD, PIL_BEACON, PIL_EDGE };   /* PIL_EDGE: a region's border (marches.c) */
 typedef struct { int16_t x, z; uint8_t kind; } pillar_t;
 extern const char *const wonder_name[NWK], *const wonder_hint[NWK], *const gift_name[NWK], *const gift_how[NWK][2];
 extern const uint8_t wonder_icon[NWK];
@@ -142,6 +142,7 @@ void wonders_choose(const wonder_t *w);            /* the star chart: this one n
 bool wonders_next(wonder_t *w);
 void wonders_next_text(char *b, int n);            /* "SKY ISLAND: 230 AHEAD, LEFT" */
 int  wonders_pillars(const pillar_t **p);
+int  march_edges(const pillar_t **p);              /* marches.c: points along the region edges near the player, drawn as faint pillars */
 int  wonders_rise(void);                           /* the next pillar rising: 32 not yet .. 0 up */
 uint32_t wonders_sig(void);
 

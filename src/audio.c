@@ -329,11 +329,11 @@ static void recipe(int id)
 
         for (int i = 0; i < 3; i++) grains(1400, 4000, 1, 0.9f, 1.05f, 2.5f, 1, 80, 1500, i * 120 + (int)(rndf() * 30.0f), 4);
         break;
-    case SFX_SPLASH:                                     /* mostly noise: spray falling from bright to dull; only a few droplets ring (no chirp: a rising ring is a squelch) */
-        GRT(7000, 2500, 260, 1700, 0); BND(5000, 1500, 320, 1800, 0); BND(2500, 900, 260, 1000, 20);
-        grains(3000, 7000, 45, 0.9f, 1.1f, 3, 1, 450, 700, 30, 8);
+    case SFX_SPLASH:                                     /* water gives way: no crack (a hard onset is a solid breaking); a soft plunk, a wash that swells then dies, small drops after */
+        vx(W_SINE, 0.5f, 520, 330, 110, 800, 0, 12); vx(W_BAND, 0.5f, 1800, 1000, 380, 1500, 0, 30); vx(W_BAND, 0.5f, 3500, 1800, 450, 1000, 40, 60);
+        grains(1500, 4500, 24, 0.9f, 1.07f, 6, 1.12f, 500, 600, 90, 20);
         break;
-    case SFX_WADE:        BND(4000, 1800, 240, 1200, 0); BND(2000, 1000, 200, 600, 0); grains(3000, 6500, 60, 0.9f, 1.1f, 3, 1, 260, 500, 20, 10); break;   /* a swish of spray, a droplet or two */
+    case SFX_WADE:        vx(W_BAND, 0.5f, 1600, 1000, 260, 1300, 0, 35); vx(W_BAND, 0.5f, 3000, 1800, 240, 700, 20, 50); grains(1500, 4000, 30, 0.9f, 1.08f, 6, 1.12f, 280, 500, 50, 15); break;   /* water parting: a soft wash, a few drops */
     case SFX_GUSH:        gust(600, 1100, 80, 900, 2000, 0, 200); grains(400, 1800, 3, 0.9f, 1, 20, 1.3f, 900, 1200, 100, 150); break;   /* rushing water full of bubbles */
     case SFX_SWING:       vx(W_BAND, 0.5f, 1300, 2500, 45, 1300, 0, 40); vx(W_BAND, 0.5f, 2500, 1200, 60, 1500, 40, 4); break;   /* a whoosh: the air's pitch rises as the arm nears, falls as it goes */
     case SFX_DOOR:                                       /* opening: the latch clicks, the wood creaks (irregular slips slowing, Farnell) through the body's modes */

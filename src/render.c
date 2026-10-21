@@ -650,7 +650,8 @@ static void beams_setup(void)
     beam_any = false;
     if (cam.map || cam.skip == WATER) return;
     const pillar_t *p;
-    int n = wonders_pillars(&p);
+    const pillar_t *pe;
+    int nw = wonders_pillars(&p), ne = march_edges(&pe), n = nw + ne;
     if (!n) return;
     float near[RW];
     memset(beam_c, 0, sizeof beam_c);
@@ -661,7 +662,8 @@ static void beams_setup(void)
     if (jh < 0) { jh = 0; beam_bot = RH - 1; }                          /* looking up: the pillars fill the sky */
     bool night = mood.night;
     for (int k = 0; k < n; k++) {
-        float dx = (float)p[k].x + 0.5f - cam.ex, dz = (float)p[k].z + 0.5f - cam.ez;
+        const pillar_t *q = k < nw ? &p[k] : &pe[k - nw];
+        float dx = (float)q->x + 0.5f - cam.ex, dz = (float)q->z + 0.5f - cam.ez;
         float zc = dx * cam.fx + dz * cam.fz;
         if (zc < 1.0f || dx * dx + dz * dz < 9.0f) continue;              /* behind, or standing at it */
         float ic = ((dx * cam.rx + dz * cam.rz) / zc / cam.th + 1.0f) * (RW * 0.5f);
@@ -670,9 +672,9 @@ static void beams_setup(void)
         int i0 = (int)(ic - hw + 0.5f), i1 = (int)(ic + hw - 0.5f);
         if (i1 < i0) i1 = i0;
         if (i1 < 0 || i0 >= RW) continue;
-        static const uint8_t rgb[4][3] = {{150, 225, 255}, {255, 205, 90}, {255, 240, 165}, {255, 255, 255}};
-        const uint8_t *c = rgb[p[k].kind];
-        int a = night ? 22 : 14, top = p[k].kind == PIL_NEXT ? (jh + 1) * wonders_rise() / 32 : 0;
+        static const uint8_t rgb[5][3] = {{150, 225, 255}, {255, 205, 90}, {255, 240, 165}, {255, 255, 255}, {200, 160, 255}};
+        const uint8_t *c = rgb[q->kind];
+        int a = q->kind == PIL_EDGE ? (night ? 16 : 10) : night ? 22 : 14, top = q->kind == PIL_NEXT ? (jh + 1) * wonders_rise() / 32 : 0;
         for (int i = i0 < 0 ? 0 : i0; i <= i1 && i < RW; i++) {
             if (beam_c[i] && near[i] <= zc) continue;               /* a nearer one is there */
             bool edge = i1 - i0 >= 2 && (i == i0 || i == i1);
