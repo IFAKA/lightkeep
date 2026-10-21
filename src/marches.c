@@ -710,11 +710,9 @@ bool march_hud(char l[3][48], int *col)
     }
     march_title(set, t, sizeof t);
     march_land(set, ring, mul);
-    char y[40];
-    mul_line(y, sizeof y, mul);
-    ui_fmt(l[1], 48, "YIELD: %s", y);
+    mul_line(l[1], 48, mul);                 /* at most 38 letters: a longer line shrinks the whole panel to 1x */
     if (s == MS_OPEN || s == MS_FRONT) {
-        ui_fmt(l[0], 48, "NEW REGION: %s, NOT YOURS YET", t);
+        ui_fmt(l[0], 48, "NEW %dX%d REGION: %s", (int)((float)(HOME_R + ring * RING_W - RING_W / 2) * (6.2831853f / RING_N) / 10.0f) * 10, RING_W, t);
         int c = march_claim_cost(x, z), have = MR.net[NKR + NP_LANTERN];
         if (s == MS_FRONT) ui_fmt(l[2], 48, "MASTER AN OPEN REGION FIRST (%d OPEN)", MARCH_FRONT), *col = 1;
         else ui_fmt(l[2], 48, "TAKE IT WITH %d LANTERNS (YOU HAVE %d)", c, have), *col = have < c;
