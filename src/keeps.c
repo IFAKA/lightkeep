@@ -61,7 +61,8 @@ static int hdist(float dx, float dz)
 
 static keep_t *K(int i) { return i < MAX_KEEPS ? &KP.k[i] : march_keep(i - MAX_KEEPS); }   /* home, then the live marches' */
 
-int keeps_n(void) { int n = 0; for (int i = 0; i < MAX_KEEPS; i++) n += KP.k[i].on; return n; }
+int keeps_n(void) { int n = 0; for (int i = 0; i < MAX_KEEPS; i++) n += KP.k[i].on != 0; return n; }
+int keep_grown(const keep_t *k) { return k->on > TEND_D ? 0 : TEND_D + 1 - k->on; }
 const keep_t *keep_get(int i) { return i >= 0 && i < KEEPS_ALL && K(i)->on ? K(i) : NULL; }
 
 int keep_at(int x, int y, int z)
@@ -205,7 +206,7 @@ bool keep_found(int x, int y, int z, int kind)
     keep_t *k = &KP.k[slot];
     memset(k, 0, sizeof *k);
     keep_site(x, z, k->site, NULL);                        /* its land: what no other keep holds now */
-    k->x = (int16_t)x; k->z = (int16_t)z; k->y = (uint8_t)y; k->kind = (uint8_t)kind; k->on = 1;
+    k->x = (int16_t)x; k->z = (int16_t)z; k->y = (uint8_t)y; k->kind = (uint8_t)kind; k->on = 1 + TEND_D;   /* (an older save's: 1, grown) */
     hud_cx = 1 << 30;
     trail(TK_KEEP, kind);
     siege_founded(slot);
@@ -257,6 +258,7 @@ int keep_land_yield(int i, uint16_t out[NKR])
 void keeps_dawn(void)
 {
     for (int i = 0; i < MAX_KEEPS; i++) {
+        if (KP.k[i].on > 1 && --KP.k[i].on == 1) trail(TK_LIFE, LF_TENDED);   /* its land grown */
         if (!KP.k[i].on || KP.k[i].work) continue;         /* a keep at its works makes, it does not gather */
         uint16_t y[NKR];
         keep_yield(KP.k[i].kind, KP.k[i].site, y);

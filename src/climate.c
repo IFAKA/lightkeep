@@ -161,6 +161,8 @@ int tree_share(int x, int z)
 #define ENSO      ENSO_D
 #define TOWN_R    20                        /* a town's tended land */
 #define NEST_R    5                         /* a nest's bare land */
+#define TOWN0_R   4                         /* the day it is founded: round its beacon, */
+#define NEST0_R   2                         /* and its nests' first trampled ground */
 
 static uint32_t made_sig, made_seed;        /* the cover the loaded columns were made with, and in which world */
 static int      redo_z = -1;
@@ -191,7 +193,8 @@ int climate_temp_now(int x, int z) { clim_t c = climate_at(x, z); return c.t + c
 
 bool snow_at(int x, int z) { return climate_temp_now(x, z) < T_COLD; }
 
-/* +1 a town's land (tended), -1 a nest's (bare), 0 neither */
+/* +1 a town's land (tended), -1 a nest's (bare), 0 neither: both grow over the town's first season, from its beacon
+   and from each nest out, ring by ring (a garden's and a trampled ground's season to settle) */
 static int tended(int x, int z)
 {
     int t = 0;
@@ -200,12 +203,13 @@ static int tended(int x, int z)
         if (!k) continue;
         int dx = x - k->x, dz = z - k->z;
         if (dx > DK_TOWN_R + NEST_R + 64 || dx < -(DK_TOWN_R + NEST_R + 64) || dz > DK_TOWN_R + NEST_R + 64 || dz < -(DK_TOWN_R + NEST_R + 64)) continue;
+        int g = keep_grown(k), tr = TOWN0_R + (TOWN_R - TOWN0_R) * g / TEND_D, nr = NEST0_R + (NEST_R - NEST0_R) * g / TEND_D;
         for (int s = 0; s < 4; s++) {
             int nx, nz;
             dark_nest_xz(k, s, &nx, &nz);
-            if ((x - nx) * (x - nx) + (z - nz) * (z - nz) <= NEST_R * NEST_R) return -1;
+            if ((x - nx) * (x - nx) + (z - nz) * (z - nz) <= nr * nr) return -1;
         }
-        if (dx * dx + dz * dz <= TOWN_R * TOWN_R) t = 1;
+        if (dx * dx + dz * dz <= tr * tr) t = 1;
     }
     return t;
 }
@@ -325,7 +329,7 @@ uint32_t cover_sig(void)
     for (int i = 0; i < 3; i++) h = (h ^ (uint32_t)v[i]) * 16777619u;
     for (int i = 0; i < KEEPS_ALL; i++) {
         const keep_t *k = keep_get(i);
-        if (k) h = (h ^ (uint32_t)(k->x * 4099 + k->z)) * 16777619u;
+        if (k) h = (h ^ (uint32_t)(k->x * 4099 + k->z + k->on * 7919)) * 16777619u;
     }
     return h;
 }

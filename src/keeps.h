@@ -9,7 +9,9 @@ enum { KR_WOOD, KR_STONE, KR_ORE, KR_CROP, NKR };
 enum { KD_WATCH, KD_GRANARY, KD_MINE, KD_ROAD, NKD };
 #define MAX_KEEPS 16
 #define KEEP_LAND 24                       /* a keep's land: blocks around its beacon */
-typedef struct keep_s { int16_t x, z; uint8_t y, kind, on, work; uint16_t site[NKR], store[NKR]; } keep_t;   /* site: its land's yield a day, no kind; work: KW_* */
+typedef struct keep_s { int16_t x, z; uint8_t y, kind, on, work; uint16_t site[NKR], store[NKR]; } keep_t;   /* site: its land's yield a day, no kind; work: KW_*; on: 1 + days till its land is grown (0: no keep) */
+#define TEND_D SEASON_D                    /* a new town's land grows green (and its nests' land bare) over a season */
+int  keep_grown(const keep_t *k);         /* days its land has grown, 0..TEND_D (TEND_D: all) */
 enum { KW_GATHER, KW_TORCH, KW_LANTERN, NKW };
 #define KEEPS_ALL (MAX_KEEPS + MARCH_KEEPS)   /* the home keeps, then the live marches' (keep_get's slots) */
 extern const char *const keep_kind_name[NKD], *const keep_kind_does[NKD], *const keep_res_name[NKR];
