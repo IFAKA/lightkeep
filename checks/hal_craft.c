@@ -293,6 +293,21 @@ int main(int argc, char **argv)
     menu_pop();
     idle(2);
 
+    /* ---------- the dark's glint: a full trap's pale bits and a tame creature's gold rise from the cell and go out ---------- */
+    {
+        int gx = ffloor(P.x + fcos(P.yaw) * 3), gz = ffloor(P.z + fsin(P.yaw) * 3), gy = ffloor(P.y + 1);
+        int gold0 = 0, gold1 = 0;
+        idle(4);
+        for (int i = 0; i < SCREEN_W * SCREEN_H; i++) { uint16_t c = lcd[i]; gold0 += (c >> 11) >= 26 && ((c >> 5) & 63) >= 40 && ((c >> 5) & 63) <= 56 && (c & 31) <= 12; }
+        fx_glint(gx, gy, gz, 1);
+        uint32_t s0 = fx_sig();
+        idle(4);
+        for (int i = 0; i < SCREEN_W * SCREEN_H; i++) { uint16_t c = lcd[i]; gold1 += (c >> 11) >= 26 && ((c >> 5) & 63) >= 40 && ((c >> 5) & 63) <= 56 && (c & 31) <= 12; }
+        CHECK(s0 && fx_sig() != s0 && gold1 > gold0, "a tame glint: gold bits in view, moving (%d px, was %d)", gold1, gold0);
+        idle(30);
+        CHECK(fx_sig() == 0, "and gone in a second");
+    }
+
     /* ---------- motion: a toast drops in with ease-out and leaves faster; a panel comes up over 4 frames ---------- */
     toast_clear(); idle(2);
     toast("MOTION", "A TOAST");

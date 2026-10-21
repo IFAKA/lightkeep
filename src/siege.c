@@ -283,6 +283,9 @@ void siege_tick(uint32_t f)
 {
     if (f % 6 || M.mode == MODE_CREATIVE || S.nights == NIGHTS_NONE) return;
     if (f % 60 == 0) nest_marks();
+    if (N.on && f % 48 == 0)                                /* a full trap glints, so it is seen across the dark */
+        for (int i = 0; i < MAX_MOBS; i++)
+            if ((mobs[i].pad3 & DKR_HELD) && mobs[i].type) fx_glint(ffloor(mobs[i].x), ffloor(mobs[i].y) + 1, ffloor(mobs[i].z), 0);
     if (!N.on && f % 60 == 0 && dark_ripe() && SG.day != M.day) {   /* tame SHADE scouts read their nests' ripe eggs */
         int t = town_near(P.x, P.z, SIEGE_R), bits;
         if (t < 0 && SC.day == M.day && SC.keep >= 0 && tame_scouts(SC.keep)) t = SC.keep;   /* away from towns: the one read today */
@@ -353,6 +356,7 @@ int siege_raider(mob_t *m, float *wx, float *wz, float *sp)
                     m->x = (float)px + 0.5f; m->z = (float)pz + 0.5f; m->y = (float)py; m->vy = 0;
                     m->pad3 = (uint8_t)((m->pad3 & ~0x30) | DKP_GO << 4 | DKR_HELD);
                     trail(TK_TRAP, s | kind << 2);
+                    fx_glint(px, py + 1, pz, 0);
                     ui_fmt(N.msg, sizeof N.msg, "A %s FELL IN THE %s TRAP", dark_kind_name[kind], dark_side_name[s]);
                     sfx_at(SFX_GROWL, m->x, m->y + 1, m->z);
                     return DKW_WALK;
@@ -459,6 +463,7 @@ static void traps_dawn(const keep_t *k)
             ui_fmt(a, sizeof a, "A %s IS TAME", dark_kind_name[kind]);
             ui_fmt(b, sizeof b, "IT %s FOR THIS TOWN (%d OF %d)", tame_job_name[tame_job(idx[n - 1])], n, TAME_TOWN);
             trail(TK_TAME, 128 | kind);
+            fx_glint(x, y, z, 1);                    /* its gold: the tame mark */
         } else {
             ui_fmt(a, sizeof a, "THE %s CLIMBED OUT", dark_kind_name[kind]);
             ui_fmt(b, sizeof b, "%s", why ? why : "THIS TOWN HAS 4 TAME");

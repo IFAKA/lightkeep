@@ -685,7 +685,7 @@ static void beams_setup(void)
 
 /* ---------- bits of a broken block: a puff of its own colours, falling ---------- */
 static struct { float x, y, z, vx, vy, vz; uint8_t life; uint16_t c; } fx[NFX];
-static uint8_t fxg[NFX];                                   /* 1: a pet's gift on its way to you (homes in), not a bit of a block */
+static uint8_t fxg[NFX];                                   /* 1: a pet's gift on its way to you (homes in); 2: a glint (rises, no fall); 0: a bit of a block */
 static const uint8_t dot_px[1] = {1};
 
 /* A pet hands over an item: its colour in a few bits that hop up and fly to your chest (about 14 frames). */
@@ -700,6 +700,22 @@ void fx_gift(float x, float y, float z, uint16_t c)
         fx[k].life = 16;
         fx[k].c = c;
         fxg[k] = 1;
+    }
+}
+
+/* A glint (the dark's trap and its tame): a few bits of light rise slowly from the cell and go out. tone 0: a trap's
+   pale light; 1: a tame creature's gold. Uses free bits only, so a break's puff is never cut short. */
+void fx_glint(int x, int y, int z, int tone)
+{
+    static const uint16_t c[2] = {RGB565(230, 238, 255), RGB565(255, 204, 64)};   /* a pale blue-white, a gold */
+    for (int k = 0, n = 0; k < NFX && n < 4; k++) {
+        if (fx[k].life) continue;
+        uint32_t h = hash4(x * 5 + k, y, z, 11 + tone);
+        fx[k].x = (float)x + 0.2f + (float)(h & 15) * 0.04f; fx[k].y = (float)y + 0.3f; fx[k].z = (float)z + 0.2f + (float)(h >> 4 & 15) * 0.04f;
+        fx[k].vx = fx[k].vz = 0; fx[k].vy = 0.03f + (float)(h >> 8 & 7) * 0.004f;
+        fx[k].life = (uint8_t)(18 + (h >> 12) % 8);
+        fx[k].c = c[tone & 1];
+        fxg[k] = 2; n++;
     }
 }
 
@@ -724,13 +740,14 @@ void fx_tick(void)
     for (int k = 0; k < NFX; k++) {
         if (!fx[k].life) continue;
         fx[k].life--;
-        if (fxg[k]) {                                      /* a gift: the hop settles into a flight to your chest */
+        if (fxg[k] == 1) {                                      /* a gift: the hop settles into a flight to your chest */
             fx[k].x += (P.x - fx[k].x) * 0.16f + fx[k].vx;
             fx[k].y += (P.y + 1.1f - fx[k].y) * 0.16f + fx[k].vy;
             fx[k].z += (P.z - fx[k].z) * 0.16f + fx[k].vz;
             fx[k].vx *= 0.8f; fx[k].vy *= 0.8f; fx[k].vz *= 0.8f;
             continue;
         }
+        if (fxg[k] == 2) { fx[k].y += fx[k].vy; continue; }   /* a glint rises */
         fx[k].vy -= 0.02f;
         float nx = fx[k].x + fx[k].vx, ny = fx[k].y + fx[k].vy, nz = fx[k].z + fx[k].vz;
         if (bflag[get(ffloor(nx), ffloor(ny), ffloor(nz))] & F_SOLID) { fx[k].vx = fx[k].vz = 0; fx[k].vy = 0; continue; }   /* landed */
