@@ -362,20 +362,75 @@ int tree_form(int x, int z)
  * a day), so weather is seen coming. Snow where it is cold now (by the season). The first day is always clear. */
 #define FRONT_TH  180                       /* the field over this (less the land's wetness): rain */
 
+static int drift_now(void) { return (int)M.day * 1024 + (int)((uint32_t)M.tod * 1024u / LK_DAY_LEN); }   /* blocks the fronts have moved */
+static int front_raw(int ax, int az, int dm) { return vnoise2(ax, az, 7, 29) + (dm > 24 ? 24 : dm) - FRONT_TH; }   /* in the air's frame */
+
 int climate_weather_at(int x, int z)
 {
     if (M.day < 2 || !in_world) return 0;                 /* the first day: clear, for a first look round */
-    int drift = (int)M.day * 1024 + (int)((uint32_t)M.tod * 1024u / LK_DAY_LEN);   /* blocks the fronts have moved */
-    int n = vnoise2(x - climate_wind(z) * drift, z + drift / 4, 7, 29);
+    int drift = drift_now();
     int dm = climate_at(x, z).m - 128;                     /* wet land: fronts form and hold; dry land: they break up */
-    int raw = n + (dm > 24 ? 24 : dm) - FRONT_TH;
+    int raw = front_raw(x - climate_wind(z) * drift, z + drift / 4, dm);
     return raw <= 0 ? 0 : raw * 8 > 255 ? 255 : raw * 8;
 }
+
+static int16_t hold = -1, hold_snow = -1;         /* a test fixes the weather (-1: free) */
+
+/* ---------- clouds: the weather's own field, seen ----------
+ * Rain falls from a front's cloud, as real rain falls from nimbostratus: the cloud is the same field as the rain, there
+ * wherever the field is within CL_EDGE of raining, so a front's cloud is wider than its rain, is seen coming over the
+ * sky before the rain, and no rain falls from a clear sky (density CL_RAIN where it starts to rain, thicker inside).
+ * Fair weather has cumulus, a finer field, more over wet land (evaporation feeds it), never as thick as a front's.
+ * Kept as a map in the air's own frame (it drifts with the wind of the player's latitude), CLM x CLM cells of CLC
+ * blocks round the player, made again when the player's air cell changes (a cell's drift: about 15 s). */
+#define CL_EDGE 100
+clouds_t clouds = {.ax0 = -(1 << 30)};
+static int16_t cl_hold = -2;                               /* the weather a test held when the map was made */
+
+static uint8_t cloud_d(int ax, int az, int dm)
+{
+    int f = M.day < 2 ? 0 : (front_raw(ax, az, dm) + CL_EDGE) * CL_RAIN / CL_EDGE;
+    int c = (vnoise2(ax, az, 5, 41) - 176 + dm / 2) * 6;
+    if (c > CU_MAX) c = CU_MAX;
+    int d = f > c ? f : c;
+    return (uint8_t)(d <= 0 ? 0 : d > 255 ? 255 : d);
+}
+
+int cloud_at(int x, int z)                                 /* the cloud over (x, z) now, exactly (0-255) */
+{
+    if (!in_world) return 0;
+    if (hold >= 0) return hold ? 230 : 0;                  /* a test's weather: all overcast, or clear */
+    int drift = drift_now();
+    return cloud_d(x - climate_wind(z) * drift, z + drift / 4, climate_at(x, z).m - 128);
+}
+
+static void clouds_step(void)
+{
+    int drift = drift_now(), w = climate_wind(ffloor(P.z));
+    int ax = ffloor(P.x) - w * drift, az = ffloor(P.z) + drift / 4;
+    int ax0 = (ax >= 0 ? ax / CLC : -((CLC - 1 - ax) / CLC)) * CLC - CLM / 2 * CLC, az0 = (az >= 0 ? az / CLC : -((CLC - 1 - az) / CLC)) * CLC - CLM / 2 * CLC;
+    clouds.drift = drift; clouds.wind = w;
+    if (ax0 == clouds.ax0 && az0 == clouds.az0 && hold == cl_hold && (M.day < 2) == clouds.first) return;
+    clouds.ax0 = ax0; clouds.az0 = az0; cl_hold = hold; clouds.first = M.day < 2; clouds.ver++;
+    int8_t dm[CLM / 4][CLM / 4];                           /* the land's wetness under each 4 x 4 cells (it changes over hundreds of blocks) */
+    for (int j = 0; j < CLM / 4; j++)
+        for (int i = 0; i < CLM / 4; i++) {
+            int m = hold >= 0 ? 0 : climate_at(ax0 + (i * 4 + 2) * CLC + w * drift, az0 + (j * 4 + 2) * CLC - drift / 4).m - 128;
+            dm[j][i] = (int8_t)(m < -127 ? -127 : m > 127 ? 127 : m);
+        }
+    clouds.any = 0;
+    for (int j = 0; j < CLM; j++)
+        for (int i = 0; i < CLM; i++) {
+            uint8_t d = hold >= 0 ? (hold ? 230 : 0) : cloud_d(ax0 + i * CLC + CLC / 2, az0 + j * CLC + CLC / 2, dm[j / 4][i / 4]);
+            clouds.m[j][i] = d; clouds.any |= d > CL_SEEN;
+        }
+}
+
+uint32_t clouds_sig(void) { return clouds.any ? clouds.ver * 2654435761u ^ (uint32_t)clouds.drift * 40503u ^ (uint32_t)clouds.wind * 977u : 0; }   /* they move a block at a time */
 
 static uint8_t wet_now, snow_now, ground_wet;
 static int8_t rained, in_burn, on_edge;                        /* the trail's last weather: 0 clear, 1 rain, 2 snow */           /* the weather where the player is, eased */
 
-static int16_t hold = -1, hold_snow = -1;         /* a test fixes the weather (-1: free) */
 void climate_hold(int wet, int snow) { hold = (int16_t)wet; hold_snow = (int16_t)snow; if (wet >= 0) wet_now = (uint8_t)wet; if (snow >= 0) snow_now = (uint8_t)snow; }
 int  climate_wet(void) { return wet_now; }
 int  climate_ground_wet(void) { return ground_wet; }
@@ -447,7 +502,7 @@ void climate_tick(uint32_t frame)
         snow_now = hold_snow >= 0 ? (uint8_t)hold_snow : climate_temp_now(px, pz) < T_COLD + 8;
     }
     climate_smoke(frame);
-    if (in_world) plume_step();
+    if (in_world) { plume_step(); clouds_step(); }
     if (wet_now < aim) wet_now++;                          /* it comes on and clears over a few seconds */
     else if (wet_now > aim) wet_now--;
     if (wet_now > 96 && !snow_now) { if (ground_wet < wet_now) ground_wet++; }   /* rain soaks the ground in seconds; it dries over a minute */
@@ -462,7 +517,7 @@ void climate_tick(uint32_t frame)
     int px = ffloor(P.x), pz = ffloor(P.z);
     int f = climate_zone(px, pz) | snow_at(px, pz) << 2 | ((climate_season() + 256) >> 6) << 3;
     if (f != felt) { if (felt >= 0) trail(TK_ZONE, f); felt = f; }   /* measured: which lands, and seasons, are walked in */
-    int w = wet_now > 96 ? 1 + snow_now : 0;
+    int w = wet_now > 96 ? 1 + snow_now : cloud_at(px, pz) >= CL_RAIN ? 3 : 0;   /* (3: under a front's cloud, the rain not yet come) */
     if (w != rained) { trail(TK_WEATHER, w | (mood.space != 0) << 2); rained = (int8_t)w; }   /* and the weather met, and where */
     int fs = fire_since(px, pz), burn = fs >= 0 && fs < BURN_BLOOM ? 1 + (fs >= BURN_BARE) : 0;
     if (burn != in_burn) { if (burn) trail(TK_LIFE, LF_BURN | (burn - 1) << 3); in_burn = (int8_t)burn; }   /* and a fire's land met */
@@ -479,4 +534,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + 1; }
+size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cl_hold + 1; }

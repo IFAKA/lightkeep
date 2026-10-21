@@ -30,6 +30,15 @@ bool cold_at(int x, int z);               /* cold (far from an equator, or high)
 int  nature_day(void);                     /* the day nature's slow lives count by: the world's, 0 out of one (milestone 15) */
 enum { TF_PLAIN, TF_DRY, TF_COLD, TF_WET };   /* a wild tree's form (tree_form) */
 int  tree_form(int x, int z);             /* by the place's climate: TF_* */
+#define CLM 32                              /* the cloud map: CLM x CLM cells of CLC blocks round the player, in the air's frame */
+#define CLC 24
+#define CL_RAIN 200                         /* a cloud this thick or more: a front's, rain falls from its middle */
+#define CL_SEEN 96                          /* a cloud starts to show at this thickness */
+#define CU_MAX  180                         /* fair weather's cumulus at its thickest: white, under a front's grey */
+typedef struct { int ax0, az0, wind, drift; uint32_t ver; bool any, first; uint8_t m[CLM][CLM]; } clouds_t;   /* [z][x]; air = world - wind * drift in x, + drift / 4 in z */
+extern clouds_t clouds;
+int  cloud_at(int x, int z);              /* the cloud over (x, z) now, exactly: 0 clear .. 255 */
+uint32_t clouds_sig(void);                /* changes when the clouds seen move */
 int  tree_share(int x, int z);            /* of 96 tree cells, how many hold a tree here (0: none) */
 int  climate_season(void);                /* -256 deep winter .. 256 high summer in the start's hemisphere; 0: no clock */
 #define ENSO_D 160                          /* game days of a wet and dry year: 5 of the world's years (El Nino: 3 to 7) */

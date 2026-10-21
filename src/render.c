@@ -1036,28 +1036,41 @@ static uint16_t cl_lit, cl_dark;           /* a cloud's sunlit top colour, a rai
 static inline __attribute__((always_inline)) int cl_dens(float cx, float cz)   /* the map, bilinear, at cell coordinates */
 {
     if (!(cx >= 0 && cz >= 0 && cx < CLM - 1 && cz < CLM - 1)) return 0;
-    int ix = (int)cx, iz = (int)cz, fx = (int)((cx - (float)ix) * 256), fz = (int)((cz - (float)iz) * 256);
-    const uint8_t *m = &clouds.m[iz][ix];
+    int qx = (int)(cx * 256), qz = (int)(cz * 256), fx = qx & 255, fz = qz & 255;
+    const uint8_t *m = &clouds.m[qz >> 8][qx >> 8];
     int top = m[0] * (256 - fx) + m[1] * fx, bot = m[CLM] * (256 - fx) + m[CLM + 1] * fx;
     return (top * (256 - fz) + bot * fz) >> 16;
 }
 
-static uint16_t cloud_px(int i, int j, uint16_t col)
+typedef struct { uint32_t gen; int j; bool up; float cx, cz, dx, dz; } cl_row_t;
+static cl_row_t cl_rows[NCORES];   /* a row's ray meets the cloud plane along a line: its start and step per column */
+
+/* the cloud through pixel (i, j), worked out exactly: its cover al (0-30) and its grey mx (0 a fair cloud's white, 32 a rain
+   cloud's underside); the grid's corners take it and the pixels between blend, as the view's own samples do */
+static void cloud_corner(int i, int j, uint8_t *al, uint8_t *mx)
 {
-    float a = cam.tv * (1.0f - (2.0f * (float)j + 1.0f) * (1.0f / RH));
-    float dy = cam.fy + cam.uy * a;
-    if (dy <= 0.01f) return col;
-    float b = cam.th * ((2.0f * (float)i + 1.0f) * (1.0f / RW) - 1.0f), t = (CL_Y - cam.ey) / dy;
-    float cx = (cam.ex + (cam.fx + cam.rx * b + cam.ux * a) * t - cl_ox) * (1.0f / CLC) - 0.5f;
-    float cz = (cam.ez + (cam.fz + cam.rz * b + cam.uz * a) * t - cl_oz) * (1.0f / CLC) - 0.5f;
+    *al = 0; *mx = 0;
+    cl_row_t *w = &cl_rows[CORE];
+    if (w->gen != rgen || w->j != j) {
+        w->gen = rgen; w->j = j;
+        float a = cam.tv * (1.0f - (2.0f * (float)j + 1.0f) * (1.0f / RH));
+        float dy = cam.fy + cam.uy * a;
+        w->up = dy > 0.01f;
+        if (!w->up) return;
+        float t = (CL_Y - cam.ey) / dy * (1.0f / CLC), b0 = cam.th * (1.0f / RW - 1.0f), db = cam.th * (2.0f / RW);
+        w->cx = (cam.ex - cl_ox) * (1.0f / CLC) - 0.5f + (cam.fx + cam.rx * b0 + cam.ux * a) * t; w->dx = cam.rx * db * t;
+        w->cz = (cam.ez - cl_oz) * (1.0f / CLC) - 0.5f + (cam.fz + cam.rz * b0 + cam.uz * a) * t; w->dz = cam.rz * db * t;
+    }
+    if (!w->up) return;
+    float cx = w->cx + w->dx * (float)i, cz = w->cz + w->dz * (float)i;
     int d = cl_dens(cx, cz);
-    if (d <= CL_SEEN) return col;
+    if (d <= CL_SEEN) return;
     float rx = cx - (CLM / 2 - 0.5f), rz = cz - (CLM / 2 - 0.5f), r = (rx < 0 ? -rx : rx) > (rz < 0 ? -rz : rz) ? (rx < 0 ? -rx : rx) : (rz < 0 ? -rz : rz);
-    int al = (d - CL_SEEN) * 32 / 40, fade = (int)((CLM / 2 - 1.5f - r) * 8);   /* a soft edge; far off it thins into the haze */
-    if (al > 30) al = 30;
-    if (fade < 32) al = fade <= 0 ? 0 : al * fade >> 5;
-    uint16_t c = d >= CL_RAIN ? cl_dark : d <= CU_MAX ? cl_lit : blend565(cl_lit, cl_dark, (d - CU_MAX) * 32 / (CL_RAIN - CU_MAX));   /* fair weather's white; a front's greys to its rain */
-    return blend565(col, c, al);
+    int c = (d - CL_SEEN) * 32 / 40, fade = (int)((CLM / 2 - 1.5f - r) * 8);   /* a soft edge; far off it thins into the haze */
+    if (c > 30) c = 30;
+    if (fade < 32) c = fade <= 0 ? 0 : c * fade >> 5;
+    *al = (uint8_t)c;
+    *mx = (uint8_t)(d >= CL_RAIN ? 32 : d <= CU_MAX ? 0 : (d - CU_MAX) * 32 / (CL_RAIN - CU_MAX));   /* fair weather's white; a front's greys to its rain */
 }
 
 void cam_setup(void)
@@ -1594,6 +1607,18 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
         }
         swt[gi] = swb[gi] = (uint8_t)((t + b) >> 4);   /* (weights sum 8; two rows) */
     }
+    _Static_assert((RW / G) % 4 == 0, "clouds: exact every 4th corner, the last one too");
+    uint8_t cat[RW / G + 1], cab[RW / G + 1], cmt[RW / G + 1], cmb[RW / G + 1];   /* the clouds at the corners (top row, bottom row) */
+    if (cl_on) {                                        /* exact at every 4th corner, blended between: a cloud is soft and wide (CLC blocks a cell) */
+        for (int gi = 0; gi <= RW / G; gi += 4) { cloud_corner(gi * G, gj * G, &cat[gi], &cmt[gi]); }
+        for (int gi = 0; gi <= RW / G; gi += 4) { cloud_corner(gi * G, gj * G + G, &cab[gi], &cmb[gi]); }
+        for (int gi = 0; gi < RW / G; gi++)
+            if (gi & 3) {
+                int g0 = gi & ~3, f = gi & 3;
+                cat[gi] = (uint8_t)((cat[g0] * (4 - f) + cat[g0 + 4] * f) >> 2); cmt[gi] = (uint8_t)((cmt[g0] * (4 - f) + cmt[g0 + 4] * f) >> 2);
+                cab[gi] = (uint8_t)((cab[g0] * (4 - f) + cab[g0 + 4] * f) >> 2); cmb[gi] = (uint8_t)((cmb[g0] * (4 - f) + cmb[g0 + 4] * f) >> 2);
+            }
+    }
     for (int gi = 0; gi < RW / G; gi++) {
         const samp_t *A = &top_row[gi], *B = &top_row[gi + 1], *C = &bot_row[gi], *D = &bot_row[gi + 1];
         const int wA = swt[gi], wB = swt[gi + 1], wC = swb[gi], wD = swb[gi + 1];
@@ -1610,6 +1635,7 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
         unsigned cmask = 0;
         for (int k = 0; rmask && k < nvis; k++)
             if ((rmask & (1u << k)) && vis[k].ii1 > gi * G && vis[k].ii0 < (gi + 1) * G) cmask |= 1u << k;
+        bool cl_cell = cl_on && (cat[gi] | cat[gi + 1] | cab[gi] | cab[gi + 1]);   /* a cloud in this block's sky? */
         bool mark = sky_any;                                /* this block's columns hold a pillar, the moon or a star? */
         if (mark && !beam_any && !pl_any) { mark = false; for (int c = 0; c < G; c++) mark |= sky_ci[gi * G + c] != 0; }
         for (int jj = 0; jj < G; jj++)
@@ -1642,9 +1668,16 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                     t = s.t;
                 }
                 if (walls_any && wall_t[i] && t >= wall_t[i]) col = wall_px(i, j, col, t >= TCAP);   /* the wall is in front of what this ray found; a light's pillar paints over it */
-                if ((mark || cl_on) && t >= TCAP) {                    /* the sky: the moon and stars, the clouds over them, then a pillar */
+                if ((mark || cl_cell) && t >= TCAP) {                    /* the sky: the moon and stars, the clouds over them, then a pillar */
                     if (mark && sky_on) col = sky_px(i, j, col);
-                    if (cl_on) col = cloud_px(i, j, col);
+                    if (cl_cell) {
+                        int wa = (G - ii) * (G - jj), wb = ii * (G - jj), wc = (G - ii) * jj, wd = ii * jj;
+                        int al = (cat[gi] * wa + cat[gi + 1] * wb + cab[gi] * wc + cab[gi + 1] * wd) >> (2 * LG2);
+                        if (al) {
+                            int mx = (cmt[gi] * wa + cmt[gi + 1] * wb + cmb[gi] * wc + cmb[gi + 1] * wd) >> (2 * LG2);
+                            col = blend565(col, mx ? blend565(cl_lit, cl_dark, mx) : cl_lit, al);
+                        }
+                    }
                     if (beam_any && beam_c[i] && j >= beam_top[i] && j <= beam_bot) col = beam_c[i];
                     if (pl_any && pl_c[i] && j >= pl_top[i] && j <= pl_bot[i]) {   /* the top quarter thins out, as smoke mixes away */
                         int t = (j - pl_top[i]) * 4, span = pl_bot[i] - pl_top[i] + 1;
@@ -1697,7 +1730,7 @@ uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
 
 size_t render_ram(void)
 {
-    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof wall_id + sizeof wall_lat + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
+    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof wall_id + sizeof wall_lat + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_rows + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
            sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow;
 }
 

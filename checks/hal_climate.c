@@ -241,7 +241,7 @@ int main(int argc, char **argv)
 
     /* ---------- the weather: seed 1, sixty days, every game hour, on a land grid ---------- */
     in_world = true;
-    long rain[4] = {0}, rn[4] = {0}, spells = 0, spell_h = 0, up = 0, down = 0;
+    long rain[4] = {0}, rn[4] = {0}, spells = 0, spell_h = 0, up = 0, down = 0, bare = 0, cloudy = 0, fair = 0, ahead = 0;
     enum { WG = 64, HOURS = 60 * 24 };
     static uint8_t was[WG][WG];
     memset(was, 0, sizeof was);
@@ -254,7 +254,14 @@ int main(int argc, char **argv)
                 int k = climate_zone(x, z), w = climate_weather_at(x, z) > 0;
                 rn[k]++; rain[k] += w;
                 if (w) spell_h++;
-                if (w && !was[i][j]) spells++;
+                int cl = cloud_at(x, z);
+                bare += w && cl < CL_RAIN; cloudy += cl > CL_SEEN; fair += !w && cl > CL_SEEN && cl <= CU_MAX;
+                if (w && !was[i][j]) {                     /* the rain's start: was its cloud over an hour before? */
+                    spells++;
+                    if (hr > 24) { M.tod = (uint32_t)((long)LK_DAY_LEN * ((hr - 1) % 24) / 24); M.day = (uint16_t)(1 + (hr - 1) / 24);
+                                   ahead += cloud_at(x, z) > CL_SEEN;
+                                   M.day = (uint16_t)(1 + hr / 24); M.tod = (uint32_t)((long)LK_DAY_LEN * (hr % 24) / 24); }
+                }
                 was[i][j] = (uint8_t)w;
                 if (w && hr % 24 == 0) {                   /* a front here now: was it upwind or downwind three hours ago? */
                     M.tod = (uint32_t)((long)LK_DAY_LEN * 21 / 24); M.day--;
@@ -558,6 +565,11 @@ int main(int argc, char **argv)
     CHECK(rain[0] * rn[3] < rain[3] * rn[0], "a forest is wetter than the plains");
     CHECK(spell_h >= spells * 2 && spell_h <= spells * 8, "a spell of weather lasts 2-8 game hours");
     CHECK(up > down * 2, "fronts come on the wind: upwind three hours before twice as often as downwind");
+    printf("clouds: over %.0f%% of the land's hours (fair weather's cumulus %.0f%%); rain from a thin cloud %ld; a rain's start with its cloud over an hour before %ld of %ld\n",
+           100.0 * cloudy / all, 100.0 * fair / all, bare, ahead, spells);
+    CHECK(bare == 0, "rain falls only from a front's thick cloud, never from a clear sky");
+    CHECK(cloudy * 100 >= all * 25 && cloudy * 100 <= all * 65 && cloudy >= wet_all * 2, "cloud over 25-65%% of the time (real land: about 55-70%%, rain a tenth), twice the rain's or more");
+    CHECK(ahead * 10 >= spells * 9, "a front's cloud comes over before its rain (9 in 10 or more, an hour ahead)");
     printf("snow (this hemisphere, other): no clock %ld %ld, winter %ld %ld, summer %ld %ld; flowers winter %ld summer %ld; desert blooms wet %ld dry %ld\n",
            snow[0][1], snow[0][0], snow[1][1], snow[1][0], snow[2][1], snow[2][0], flw[0], flw[1], bloom[0], bloom[1]);
     CHECK(snow[1][1] * 10 > snow[0][1] * 13 && snow[2][1] * 10 < snow[0][1] * 8, "this hemisphere: more snow in winter, less in summer than the mean");

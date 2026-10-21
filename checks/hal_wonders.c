@@ -234,6 +234,7 @@ int main(int argc, char **argv)
 
     /* ---------- the pillar in the sky: at its bearing, over the sky colour ---------- */
     M.tod = LK_DAY_LEN / 4;
+    climate_hold(0, -1);                                   /* a clear sky: a cloud is not the pillar */
     stand(M.sx, (float)(colh_at(ffloor(M.sx), ffloor(M.sz))), M.sz);
     for (int i = 0; i < 30; i++) {                          /* up in the open air: nothing in front of the sky */
         P.y = 52; P.vy = 0; P.flying = true;
@@ -253,6 +254,7 @@ int main(int argc, char **argv)
     beam = 0;
     for (int y = VY + 50; y < VY + 110; y += 4) beam += lcd[y * SCREEN_W + cxp] != render_sky_at(y);
     CHECK(beam <= 1, "none behind (%d)", beam);
+    climate_hold(-1, -1);
     P.flying = false;
 
     /* ---------- every kind: come upon it, light it ---------- */

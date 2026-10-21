@@ -674,6 +674,28 @@ int main(int argc, char **argv)
                dry0, snowy, soaked, dried, lum[1] * 100 / (lum[0] ? lum[0] : 1));
         CHECK(dry0 == 0 && snowy == 0 && soaked > 224 && dried == 0, "rain soaks the ground in 10 s and it dries in a minute; snow does not");
         CHECK(lum[1] * 100 <= lum[0] * 85 && lum[1] * 100 >= lum[0] * 65, "soaked ground is darker, as wet soil (65-85%% as bright)");
+        /* rain falls only from a cloud you see: under rain the sky is grey cloud, under none the sky's own colour; a cloud's
+           shadow darkens the sunlit ground below it */
+        {
+            int cut = M.tod; M.tod = LK_DAY_LEN * 2 / 5;                        /* (by day: shadows need the sun) */
+            float kx = P.x, ky = P.y, kz = P.z;
+            for (int x = bx; x < bx + 4000; x += 8) if (height_at(x, bz) > SEA + 1) { stand((float)x + 0.5f, (float)height_at(x, bz) + 1, (float)bz + 0.5f); break; }   /* (on land, not under the sea) */
+            long sky[2] = {0}, gnd[2] = {0}; int cl[2];
+            for (int w = 0; w < 2; w++) {
+                climate_hold(w ? 255 : 0, 0); idle(3); render_wet(0); cl[w] = cloud_at(ffloor(P.x), ffloor(P.z));
+                P.pitch = 0.5f; idle(2); game_render_full(ref);
+                for (int i = 0; i < SCREEN_W * SCREEN_H / 4; i++) sky[w] += chroma(R8(ref[i]), G8(ref[i]), B8(ref[i]));
+                if (w) shot("overcast");
+                P.pitch = -0.6f; idle(2); render_wet(0); game_render_full(ref);
+                for (int i = SCREEN_W * SCREEN_H / 2; i < SCREEN_W * SCREEN_H * 3 / 4; i++) gnd[w] += R8(ref[i]) * 54 + G8(ref[i]) * 183 + B8(ref[i]) * 18;
+            }
+            climate_hold(-1, -1); M.tod = cut; stand(kx, ky, kz); idle(2);
+            printf("clouds: overhead %d clear, %d raining; the sky's colour %ld%% under rain; the ground %ld%% as bright in the cloud's shadow\n",
+                   cl[0], cl[1], sky[1] * 100 / (sky[0] ? sky[0] : 1), gnd[1] * 100 / (gnd[0] ? gnd[0] : 1));
+            CHECK(cl[0] == 0 && cl[1] >= CL_RAIN, "rain has its cloud over it, a clear sky none (%d, %d)", cl[0], cl[1]);
+            CHECK(sky[1] * 2 <= sky[0], "under rain the sky is grey cloud (colour half or less of the clear sky's)");
+            CHECK(gnd[1] * 100 <= gnd[0] * 85 && gnd[1] * 100 >= gnd[0] * 60, "a cloud's shadow on sunlit ground (60-85%% as bright)");
+        }
         idle(2);
         /* a row that came is made over frames: while it is, nothing within reach of the view (LK_MAX_DIST + 1) differs
            from the made land; walking, every frame */
