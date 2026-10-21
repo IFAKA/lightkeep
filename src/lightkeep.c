@@ -240,6 +240,11 @@ void update_sky(void)
     int r = 12 + (120 - 12) * dl / 16, g = 16 + (170 - 16) * dl / 16, b = 40 + (240 - 40) * dl / 16;
     int dusk = dl > 0 && dl < 16 ? 8 - (dl > 8 ? dl - 8 : 8 - dl) : 0;   /* 0..8: orange at sunset */
     r += (235 - r) * dusk / 12; g += (130 - g) * dusk / 12; b += (80 - b) * dusk / 12;
+    if (sky_S == 1) {                                       /* deep night: a full moon lights the land a step, a new one is darker */
+        int ml = moon_light();
+        if (ml > 0) { sky_S = 2; r = 22; g = 30; b = 66; }
+        else if (ml < 0) { r = 7; g = 9; b = 26; }
+    }
     int fl = storm_flash();                                 /* a bolt: the daylight lifts, the sky bleaches */
     if (fl) {
         sky_S += (fl * 5 + 127) / 255;

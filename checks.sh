@@ -50,6 +50,7 @@ wild     build/wild
 storm    build/storm
 water    build/water
 air      build/air
+moon     build/moon
 soil     build/soil
 marches  build/marches
 '

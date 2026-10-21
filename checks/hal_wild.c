@@ -120,6 +120,7 @@ int main(void)
 
     /* ---------- a rainy night ---------- */
     int most[2];
+    while (moon_light() || moon_phase() < 200 || moon_phase() > 320) svc_day++;   /* a half moon's night: the moon neither lights nor darkens it (build/moon) */
     for (int rain = 0; rain < 2; rain++) {
         mobs_clear();
         climate_hold(rain ? 200 : 0, 0);

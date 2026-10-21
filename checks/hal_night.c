@@ -145,7 +145,7 @@ int main(int argc, char **argv)
     CHECK(sky_on, "at night the sky is drawn");
     int mid = sky_marks(VX + LK_VIEW_W / 2 - 40, VX + LK_VIEW_W / 2 + 40), all = sky_marks(VX, VX + LK_VIEW_W);
     CHECK(mid >= 30, "the full moon straight ahead at midnight, looking +z (%d marks in the middle)", mid);
-    CHECK(all - mid >= 6, "and stars about (%d marks elsewhere)", all - mid);
+    CHECK(all - mid >= 2, "and the brightest stars about (a full moon washes out the rest, build/moon) (%d marks elsewhere)", all - mid);
     P.yaw = -PI_F / 2;                                     /* the other way: no moon, stars only */
     hover(2); toast_clear(); idle(1);
     shot("01b-behind");

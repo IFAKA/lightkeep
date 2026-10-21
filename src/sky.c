@@ -34,6 +34,8 @@
 #define SYNODIC      29.530588f
 #define NEWMOON_2000 5.76f                 /* 2000-01-06 18:14 UTC, in days since 2000-01-01 */
 #define MOON_R       0.034f                /* the disc's radius, as a direction (about 2 degrees) */
+#define MOON_NEAR    122                   /* 3.5 days of the month, in 1/1024: a full or new moon's nights (a week of each) */
+#define MOON_CLOUD   64                    /* climate_wet() from here: cloud hides the moon */
 #ifndef NSTAR
 #define NSTAR        120
 #endif
@@ -92,6 +94,16 @@ int moon_phase(void)                                        /* 0..1023 round the
     f -= (float)(int)f;
     if (f < 0) f += 1;
     return (int)(f * 1024) & 1023;
+}
+
+/* The moon's light on the land at night (WORLD.md rule 20): 1 a bright moon (within 3.5 days of full) in a clear sky,
+   -1 a dark one (within 3.5 days of new), 0 between, under cloud, or with no date (the always-full moon is a picture). */
+int moon_light(void)
+{
+    if (!svc_today()) return 0;
+    int p = moon_phase(), d = p > 512 ? p - 512 : 512 - p;   /* 0 at full, 512 at new */
+    if (d >= 512 - MOON_NEAR) return -1;
+    return d < MOON_NEAR && climate_wet() < MOON_CLOUD ? 1 : 0;
 }
 
 /* How far the night has come, 0 (sunset) .. 1 (sunrise); -1 by day. */

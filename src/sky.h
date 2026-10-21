@@ -7,6 +7,7 @@
 /* ---------- the night sky (sky.c): the real date's moon, stars, a star that falls and can be found ---------- */
 void sky_init(void);
 int  moon_phase(void);                     /* 0..1023 round the month: 0 new, 512 full */
+int  moon_light(void);                     /* at night: 1 a bright full moon in a clear sky, -1 a dark new moon, 0 between */
 void sky_tick(uint32_t frame);             /* every frame of play */
 void sky_reset(void);                      /* a world was put in: no streak under way */
 int  sky_falling(void);                    /* frames of a falling star left, 0 none */

@@ -152,10 +152,11 @@ void director_step(int rate)               /* a frame: calm runs out, tension bu
 }
 
 /* The most a night may send: more the farther the player is from a hub (spawn, a lit light, a keep). */
-static int night_most(void) { return (S.nights == NIGHTS_GENTLE ? 2 : 5) + keep_danger_add(P.x, P.z) + (climate_wet() >= SHELTER_RAIN); }   /* a rainy night: no moon or stars, one more */
+static int night_most(void) { return (S.nights == NIGHTS_GENTLE ? 2 : 5) + keep_danger_add(P.x, P.z) + (climate_wet() >= SHELTER_RAIN) - (mood.night ? moon_light() : 0); }   /* a rainy night: no moon or stars, one more; a full moon one fewer, a new moon one more */
 
 static uint8_t wave_log = 255;              /* the grazers' wave last logged (TK_WILD) */
 static bool rain_night;                    /* the last frame was a rainy night (TK_WILD's once a night) */
+static int8_t moon_night;                  /* the last frame's night moon (moon_light; TK_WILD's once a night) */
 static bool dark;                          /* last frame: tension was building where the player stands */
 
 static void director_tick(void)
@@ -232,7 +233,9 @@ static void spawn(uint32_t frame)
     }
     int y = colh[col_of(x, z)], ssn = season_now();
     int g = wild_grazers(x, z), cap = wild_cap(ssn, g, land, climate_wet() >= SHELTER_RAIN);
-    if (np >= cap || sky_S < 6 || get(x, y - 1, z) != GRASS || !standable(x, y, z)) return;
+    bool moonlit = mood.night && moon_light() > 0;        /* fewer Glooms out: the grazers come out by a full moon, half as many */
+    if (moonlit) cap /= 2;
+    if (np >= cap || (sky_S < 6 && !moonlit) || get(x, y - 1, z) != GRASS || !standable(x, y, z)) return;
     memset(m, 0, sizeof *m);
     m->type = (r >> 24) & 1 ? MOB_BUNNY : MOB_BOAR; m->hp = 10;
     m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
@@ -746,6 +749,9 @@ void mobs_update(uint32_t frame)
     int rain = climate_wet();
     if (mood.night && rain >= SHELTER_RAIN && !rain_night && M.mode != MODE_CREATIVE && S.nights != NIGHTS_NONE) trail(TK_WILD, WA_DARK);
     rain_night = mood.night && rain >= SHELTER_RAIN;
+    int ml = mood.night ? moon_light() : 0;
+    if (ml && ml != moon_night && M.mode != MODE_CREATIVE && S.nights != NIGHTS_NONE) trail(TK_WILD, WA_MOON | (ml > 0) << 3);
+    moon_night = (int8_t)ml;
     if (frame % (60u * TARGET_FPS) == 0)                       /* a minute together */
         for (int i = 0; i < MAX_MOBS; i++) {
             const mob_t *m = &mobs[i];
@@ -997,4 +1003,4 @@ uint32_t mobs_sig(void)
     return h;
 }
 
-size_t mobs_ram(void) { return sizeof mobs + sizeof sun_xz + sizeof nsun + sizeof sun_ver + sizeof tension + sizeof rain_night + sizeof wave_log + sizeof wave_hold + sizeof calm_t + sizeof pf_n + sizeof pf_at + sizeof pf_path; }
+size_t mobs_ram(void) { return sizeof mobs + sizeof sun_xz + sizeof nsun + sizeof sun_ver + sizeof tension + sizeof rain_night + sizeof moon_night + sizeof wave_log + sizeof wave_hold + sizeof calm_t + sizeof pf_n + sizeof pf_at + sizeof pf_path; }

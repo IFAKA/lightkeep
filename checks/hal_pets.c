@@ -78,6 +78,7 @@ int main(void)
     idle(3);
     chosen_seed = 4343;
     start_world(1, MODE_SURVIVAL);
+    while (moon_light() || moon_phase() < 200 || moon_phase() > 320) svc_day++;   /* a half moon's night: the moon neither lights nor darkens it (build/moon) */
     S.nights = NIGHTS_NONE;
     M.tod = LK_DAY_LEN / 2;                                /* midday */
     toast_clear();

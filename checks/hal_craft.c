@@ -179,6 +179,7 @@ int main(int argc, char **argv)
     /* ---------- the sky: a gradient, the sun, the dusk, the night ---------- */
     chosen_seed = 4242;
     start_world(1, MODE_SURVIVAL);
+    while (moon_light() || moon_phase() < 200 || moon_phase() > 320) svc_day++;   /* a half moon's night: the moon neither lights nor darkens it (build/moon) */
     S.nights = NIGHTS_NONE;
     toast_clear();
     M.tod = LK_DAY_LEN / 4;
