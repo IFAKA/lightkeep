@@ -1099,7 +1099,9 @@ void cam_setup(void)
         cam.fog_mul = 0; cam.fog_sub = 0;
     } else if (get(ffloor(cam.ex), ey_, ffloor(cam.ez)) == WATER &&      /* under the surface: flowing water is lower */
         (cam.ey - (float)ey_) * 16 < (float)water_h16(ffloor(cam.ex), ey_, ffloor(cam.ez))) {
-        cam.skip = WATER; cam.sky = DEEP; cam.fogc = DEEP;
+        int zl = col_look(ffloor(cam.ex), ffloor(cam.ez)) & 3;   /* the water's own tint: dry water clearer and greener, lush water murkier; from the column, so the view only changes when the camera moves */
+        uint16_t deep_now = zl == LOOK_DRY ? RGB565(24, 76, 104) : zl == LOOK_LUSH ? RGB565(24, 56, 72) : DEEP;
+        cam.skip = WATER; cam.sky = deep_now; cam.fogc = deep_now;
         cam.fog_mul = 32.0f / (10.0f * ONE); cam.fog_sub = 4.0f;          /* murky after ~1 block */
     } else {
         cam.skip = AIR; cam.sky = sky_col; cam.fogc = sky_col;
