@@ -483,6 +483,12 @@ void gen_column(int x, int z, uint8_t *c)
     int h = coast_at(x, z);
     bool sandy = desert_at(x, z) || h <= SEA + 1, cold = cold_at(x, z), snow = snow_at(x, z);
     gen_look = (uint8_t)climate_look(x, z, h >= SEA);   /* water's look has no grain: one water, one colour */
+    if (h >= SEA && !(gen_look & 3)) {              /* the spot, not only the region: a shore is lush, a high ridge cold */
+        static const int8_t sd[4][2] = {{4, 0}, {-4, 0}, {0, 4}, {0, -4}};
+        int wet = 0;
+        for (int k = 0; k < 4; k++) if (coast_at(x + sd[k][0], z + sd[k][1]) < SEA) wet = 1;
+        gen_look |= (uint8_t)(h > SEA + 22 ? LOOK_COLD : wet ? LOOK_LUSH : 0);
+    }
     int iron_m = sandy ? 159 : cold ? 95 : 127;   /* one in 160, 96 or 128 stone cells: the mean stays near one in 128 */
     c[0] = cell_of(BEDROCK);
     for (int y = 1; y < WH; y++) {

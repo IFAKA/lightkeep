@@ -24,7 +24,7 @@ size_t render_ram(void);
 uint32_t render_water_sig(void);           /* moving water in view: changes as it moves, else 0 */
 /* Block textures: a palette per block (AIR has none), its texels 1-byte indices into it.
  * Read with TEXC, write with tex_set. TEX_PAL: 1,946 colours at most over the seasons (measured), and room. */
-#define TEX_PAL 2560
+#define TEX_PAL 2960
 extern uint8_t  tex[NBLOCK - 1][4][8][8];
 extern uint16_t tex_pal[TEX_PAL], tex_off[NBLOCK - 1];
 #define TEXC(b, f, v, u) tex_pal[tex_off[(b) - 1] + tex[(b) - 1][f][v][u]]

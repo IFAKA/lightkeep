@@ -637,7 +637,7 @@ int main(int argc, char **argv)
         int same = 0, cols = 0, kinds[4] = {0};
         for (int z = (int)P.z - 20; z < (int)P.z + 20; z++)
             for (int x = (int)P.x - 20; x < (int)P.x + 20; x++, cols++) {
-                same += (col_look(x, z) & 3) == climate_look(x, z, coast_at(x, z) >= SEA);   /* (water's: no grain) */
+                { int w = col_look(x, z) & 3, c = climate_look(x, z, coast_at(x, z) >= SEA); same += w == c || (!c && (w == LOOK_LUSH || w == LOOK_COLD)); }   /* (or a neutral land's shore or ridge: gen_column) */   /* (water's: no grain) */
                 kinds[col_look(x, z) & 3]++;
             }
         printf("window: %d of %d columns' looks as their climate's; made %d, dry %d, cold %d, wet %d\n", same, cols, kinds[0], kinds[1], kinds[2], kinds[3]);

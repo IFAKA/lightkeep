@@ -21,8 +21,8 @@ uint16_t tex_n[NBLOCK - 1], tex_end;   /* colours in each palette; the pool used
 static void tex_compact(void);
 uint16_t look_po[LOOK_ROWS][4];
 static int look_winter;
-const int8_t look_row[NBLOCK] = {[GRASS] = 1, [LEAVES] = 2, [DIRT] = 3, [LOG] = 4, [LOG_X] = 5, [LOG_Z] = 6, [STONE] = 7, [COBBLE] = 8, [WATER] = 9};
-static const uint8_t look_nv[LOOK_ROWS] = {4, 4, 2, 3, 3, 3, 4, 4, 4};
+const int8_t look_row[NBLOCK] = {[GRASS] = 1, [LEAVES] = 2, [DIRT] = 3, [LOG] = 4, [LOG_X] = 5, [LOG_Z] = 6, [STONE] = 7, [COBBLE] = 8, [WATER] = 9, [SAND] = 10};
+static const uint8_t look_nv[LOOK_ROWS] = {4, 4, 4, 4, 4, 4, 4, 4, 4, 4};
 
 static uint16_t look_colour(int row, int v, int i, uint16_t c)
 {
@@ -32,6 +32,9 @@ static uint16_t look_colour(int row, int v, int i, uint16_t c)
     if (row == 8) {                                        /* water: dry, cold, wet (of 256) */
         static const uint16_t wt[3][3] = {{243, 435, 282}, {218, 205, 230}, {486, 320, 154}};
         r = r * wt[v - 1][0] >> 8; g = g * wt[v - 1][1] >> 8; b = b * wt[v - 1][2] >> 8;
+    } else if (row == 9) {                                 /* sand: bright dry, grey cold, dark wet (a shore, a wet land) */
+        static const uint16_t st[3][3] = {{275, 260, 215}, {225, 235, 255}, {185, 175, 150}};
+        r = r * st[v - 1][0] >> 8; g = g * st[v - 1][1] >> 8; b = b * st[v - 1][2] >> 8;
     } else if (row >= 6) {                                 /* stone, cobble */
         if (v == 3 && i % 3 == 0) { r = l * 70 / 256 + 20; g = l * 120 / 256 + 30; b = l * 50 / 256 + 10; }   /* moss */
         else if (v == 1) { r = r * 290 >> 8; g = g * 250 >> 8; b = b * 200 >> 8; }    /* sun-warmed tan */
@@ -46,6 +49,13 @@ static uint16_t look_colour(int row, int v, int i, uint16_t c)
         const uint16_t *t = tint[row][v - 1];
         r = r * t[0] >> 8; g = g * t[1] >> 8; b = b * t[2] >> 8;
         }
+    } else if (row == 2 && v >= 2) {                       /* soil: pale and dry, or dark and damp (wet or cold land) */
+        static const uint16_t dt[2][3] = {{300, 270, 220}, {165, 170, 160}};
+        const uint16_t *t = dt[v - 2];
+        r = r * t[0] >> 8; g = g * t[1] >> 8; b = b * t[2] >> 8;
+    } else if (row >= 3 && v == 3) {                        /* living wood in a wet or cold land: dark, damp, mossy on a third */
+        if (i % 3 == 0) { r = l * 80 / 256 + 14; g = l * 118 / 256 + 24; b = l * 54 / 256 + 8; }
+        else { r = r * 190 >> 8; g = g * 205 >> 8; b = b * 175 >> 8; }
     } else if (row == 2 || v == 2) { int k = row == 2 ? l * 80 / 256 + 16 : l * 64 / 256 + 6; r = k + 6; g = k + 3; b = k; }   /* ash, char */
     else { int k = l * 333 / 256 + 20; r = k + 6; g = k + 3; b = k; }   /* bleached */
     return RGB565(r > 255 ? 255 : r, g > 255 ? 255 : g, b > 255 ? 255 : b);

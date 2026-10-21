@@ -1388,10 +1388,13 @@ static __attribute__((noinline)) void low_water(float ox, float oy, float oz, fl
    so a zone's edge fades over about 5 blocks (as Minecraft blends a biome's water). */
 static __attribute__((noinline)) void water_tint(int x, int z, samp_t *s)
 {
-    int n[4] = {0}, c = in_window(x, z) ? col_look(x, z) & 3 : 0;
+    int n[4] = {0}, c = in_window(x, z) ? col_look(x, z) & 3 : 0, m = 0;
     for (int dz = -2; dz <= 2; dz++)
-        for (int dx = -2; dx <= 2; dx++) n[in_window(x + dx, z + dz) ? col_look(x + dx, z + dz) & 3 : c]++;
-    s->wd = (uint8_t)(n[LOOK_DRY] * 32 / 25); s->wk = (uint8_t)(n[LOOK_COLD] * 32 / 25); s->wu = (uint8_t)(n[LOOK_LUSH] * 32 / 25);
+        for (int dx = -2; dx <= 2; dx++)                   /* (water columns only: a shore's land carries its spot's look, not the zone's) */
+            if (!in_window(x + dx, z + dz)) { n[c]++; m++; }
+            else if (colh_at(x + dx, z + dz) <= SEA) { n[col_look(x + dx, z + dz) & 3]++; m++; }
+    if (!m) { n[c] = m = 1; }
+    s->wd = (uint8_t)(n[LOOK_DRY] * 32 / m); s->wk = (uint8_t)(n[LOOK_COLD] * 32 / m); s->wu = (uint8_t)(n[LOOK_LUSH] * 32 / m);
 }
 
 /* A water sample's colour at texel (u, v) and distance t: its base palette mixed with the zones' by its weights. */
@@ -1429,7 +1432,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     }
     int row = look_row[h->b] - 1;
     if (row < 0) { s->po = tex_off[h->b - 1]; return; }
-    int lk = col_look(h->x, h->z), lv = row < 2 || row >= 6 ? lk & 3 : row == 2 ? lk >> 3 & 1 : lk & LOOK_DEAD ? 1 + (lk >> 3 & 1) : 0;
+    int lk = col_look(h->x, h->z), lv = row < 2 || row >= 6 ? lk & 3 : row == 2 ? ((lk & 8) ? 1 : (lk & 3) == LOOK_DRY ? 2 : (lk & 3) ? 3 : 0) : lk & LOOK_DEAD ? 1 + (lk >> 3 & 1) : (lk & 3) >= LOOK_COLD ? 3 : 0;
     if (h->b == WATER) { lv = 0; water_tint(h->x, h->z, s); }   /* the look is not the column's own: the zones' mix around it (see water_tint) */
     s->po = look_po[row][lv];
     s->key ^= lv << (h->b == WATER ? 26 : 28);              /* (water's: under its flow bits, on its plane's) */
