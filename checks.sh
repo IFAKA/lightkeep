@@ -46,6 +46,7 @@ keeps    build/keeps
 ruins    build/ruins
 climate  build/climate
 body     build/body
+wild     build/wild
 marches  build/marches
 '
 

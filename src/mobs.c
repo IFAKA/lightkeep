@@ -152,8 +152,9 @@ void director_step(int rate)               /* a frame: calm runs out, tension bu
 }
 
 /* The most a night may send: more the farther the player is from a hub (spawn, a lit light, a keep). */
-static int night_most(void) { return (S.nights == NIGHTS_GENTLE ? 2 : 5) + keep_danger_add(P.x, P.z); }
+static int night_most(void) { return (S.nights == NIGHTS_GENTLE ? 2 : 5) + keep_danger_add(P.x, P.z) + (climate_wet() >= SHELTER_RAIN); }   /* a rainy night: no moon or stars, one more */
 
+static bool rain_night;                    /* the last frame was a rainy night (TK_WILD's once a night) */
 static bool dark;                          /* last frame: tension was building where the player stands */
 
 static void director_tick(void)
@@ -208,7 +209,7 @@ static void spawn(uint32_t frame)
         if (!land || !((r >> 26) & 1)) return;             /* a woken land: no Gloom here, a second chance for a bunny or boar */
     }
     int y = colh[col_of(x, z)], ssn = season_now();
-    int cap = (ssn == WINTER ? 1 : ssn == AUTUMN ? 2 : MAX_PASSIVE) + (land ? 2 : 0);   /* the year: fewest out in winter */
+    int cap = (ssn == WINTER ? 1 : ssn == AUTUMN ? 2 : MAX_PASSIVE) + (land ? 2 : 0) - (climate_wet() >= SHELTER_RAIN);   /* the year: fewest out in winter; the rain: one fewer */
     if (np >= cap || sky_S < 6 || get(x, y - 1, z) != GRASS || !standable(x, y, z)) return;
     memset(m, 0, sizeof *m);
     m->type = (r >> 24) & 1 ? MOB_BUNNY : MOB_BOAR; m->hp = 10;
@@ -663,6 +664,31 @@ static void gloom_steer(mob_t *m, int i, uint32_t frame, float d2, float *wx, fl
     }
 }
 
+/* a wild one in heavy rain goes under cover (a tree's leaves, a roof), as animals do: stays if covered, else walks
+   to the nearest covered ground within 6 blocks; false: none near, it wanders on */
+static bool shelter(mob_t *m)
+{
+    int x0 = ffloor(m->x), y0 = ffloor(m->y), z0 = ffloor(m->z);
+    if (sky_at(x0, y0, z0) > 0) {
+        m->mx = m->mz = 0;
+        if (m->best == 0) { m->best = 1; trail(TK_WILD, WA_SHELTER | m->type << 3); }
+        return true;
+    }
+    for (int r = 1; r <= 6; r++)
+        for (int d = 0; d < 8; d++) {
+            static const int8_t way[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, -1}, {1, -1}, {-1, 1}};
+            int dx = way[d][0], dz = way[d][1];
+            int x = x0 + dx * r, z = z0 + dz * r;
+            for (int y = y0 - 1; y <= y0 + 1; y++)
+                if (standable(x, y, z) && sky_at(x, y, z) > 0) {
+                    float inv = isqrt_f((float)(dx * dx + dz * dz));
+                    m->mx = (float)dx * inv; m->mz = (float)dz * inv;
+                    return true;
+                }
+        }
+    return false;
+}
+
 void mobs_update(uint32_t frame)
 {
     if (M.mode != MODE_CREATIVE) director_tick();
@@ -677,6 +703,9 @@ void mobs_update(uint32_t frame)
     if ((P.x - lx) * (P.x - lx) + (P.z - lz) * (P.z - lz) > 1e-4f || P.hp <= 0) { still = 0; tricked = 0; } else still++;
     lx = P.x; lz = P.z;
     bool dark = sky_S <= 3 || sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z)) > 2;   /* night, or under ground */
+    int rain = climate_wet();
+    if (mood.night && rain >= SHELTER_RAIN && !rain_night && M.mode != MODE_CREATIVE && S.nights != NIGHTS_NONE) trail(TK_WILD, WA_DARK);
+    rain_night = mood.night && rain >= SHELTER_RAIN;
     if (frame % (60u * TARGET_FPS) == 0)                       /* a minute together */
         for (int i = 0; i < MAX_MOBS; i++) {
             const mob_t *m = &mobs[i];
@@ -746,7 +775,7 @@ void mobs_update(uint32_t frame)
                 m->pad0 = 1;
             } else if (d2 > 20.0f * 20.0f) m->pad0 = 0;
             /* sunlight burns, and so does a sun stone's light */
-            if (frame % 10 == 0 && ((sky_S >= 6 && sky_at(ffloor(m->x), ffloor(m->y + 1.0f), ffloor(m->z)) == 0) || sun_near(m->x, m->z, 8))) {
+            if (frame % (rain >= STORM_RAIN ? 30 : 10) == 0 && ((sky_S >= 6 && sky_at(ffloor(m->x), ffloor(m->y + 1.0f), ffloor(m->z)) == 0) || sun_near(m->x, m->z, 8))) {
                 m->hp--; m->hurt = 4;
                 if (m->hp <= 0) { kill(m, false); continue; }
             }
@@ -811,7 +840,9 @@ void mobs_update(uint32_t frame)
                 float a = (float)(r >> 8 & 1023) * (2 * PI_F / 1024);
                 bool walk = wet || (r >> 20) % (mob_old(m) ? 9 : 3) > (mob_old(m) ? 5 : 0);   /* swimming: keep going to a shore; old: rests two times in three */
                 m->mx = walk ? fcos(a) : 0; m->mz = walk ? fsin(a) : 0;
+                if (rain >= SHELTER_RAIN && !wet && shelter(m)) m->think = 30;
             }
+            if (rain < SHELTER_RAIN) m->best = 0;
             wx = m->mx; wz = m->mz; sp = (m->type == MOB_BUNNY ? 0.03f : 0.035f) * (mob_old(m) ? 0.5f : 1.0f);
             if (m->type == MOB_BOAR && !m->dying && hash4((int)frame, i, 2, 96) % 420 == 0)   /* a content grunt now and then, lower than its hurt one */
                 sfx_at_pitch(SFX_OINK, mob_young(m) ? 4 : -4, m->x, m->y + 0.5f, m->z);
@@ -926,4 +957,4 @@ uint32_t mobs_sig(void)
     return h;
 }
 
-size_t mobs_ram(void) { return sizeof mobs + sizeof sun_xz + sizeof nsun + sizeof sun_ver + sizeof tension + sizeof calm_t + sizeof pf_n + sizeof pf_at + sizeof pf_path; }
+size_t mobs_ram(void) { return sizeof mobs + sizeof sun_xz + sizeof nsun + sizeof sun_ver + sizeof tension + sizeof rain_night + sizeof calm_t + sizeof pf_n + sizeof pf_at + sizeof pf_path; }

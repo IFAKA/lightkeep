@@ -20,6 +20,8 @@ typedef struct mob_s {
 #define DIE_WINTER 30                       /* a grown wild one grows old: one minute in this in winter, */
 #define DIE_YEAR 200                        /* one in this the rest of the year */
 #define OLD_DIE  4                          /* an old one dies of its age: one minute in this (in winter, OLD_DIE / 2) */
+#define SHELTER_RAIN 96                    /* rain this heavy (climate_wet): wild ones go under cover, one fewer comes out; at night one more Gloom */
+#define STORM_RAIN 160                     /* a storm this dark: the sun burns a Gloom a third as fast */
 #define DIE_OLD_T 90                        /* frames of an old one's end: it lies down, slowly, then the puff */
 #define DIE_T    18                        /* frames from a kill to gone: a red squash, then a puff */
 #define PUFF_T   6                         /* the last frames of those: the puff */

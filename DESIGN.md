@@ -79,6 +79,11 @@ within about an hour; a fire or a roof saves you. The start's land only chills o
 nights need a fire or a roof (build/body). Signs: your breath shows in air under 5 C, drips fall across the view
 when wet. Snow on open ground walks a fifth slower. Not saved: a loaded world starts you warm and dry. The trail
 logs each change of the body's state (TK_BODY) and a heart lost to the cold (TK_HURT "cold").
+The wild and the weather (mobs.c, milestone 16): in heavy rain a wild bunny or boar goes under cover (a tree's
+leaves or a roof within 6 blocks) and stays there until the rain eases, as deer and hares take to trees; one fewer
+comes out. The dark comes out more on dark rainy days: a rainy night (no moon, no stars) sends one more Gloom (the
+HUD's number shows it), and a storm's dark makes the noon sun take three times as long to burn a Gloom in the open
+(build/wild). Trail TK_WILD.
 
 Fights: an attack charges (a bar under the cross); one too soon does less (damage x 0.2 + 0.8 c²), and holding
 the button swings at full charge. A swing at nothing is a miss and starts the charge over too, so the bar shows it. Sword 0.6 s for 5 / 7 / 10 (wood, stone, iron), axe 1 s for 7 / 10 / 14,

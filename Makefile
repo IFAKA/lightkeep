@@ -137,6 +137,10 @@ $(call tool,ruins,t,$(LKT_) hal/hal_ruins.c)
 $(call tool,climate,p,$(LKT_) hal/hal_climate.c)
 # build/body [dir]: your body's heat and wetness (body.c) against the real body's: the model, the year at the start, the game
 $(call tool,body,t,$(LKT_) hal/hal_body.c)
+# build/wild: the wild and the weather (mobs.c): animals under cover in rain, a storm's dark slows the sun's burn, a rainy night sends one more
+$(call tool,wild,t,$(LKT_) hal/hal_wild.c)
+# build/storm: lightning and thunder (storm.c) against the real storm: thunder 3 s a kilometre late, a bolt only out of a cumulonimbus, the flash by distance, the tallest struck, the ground current, fire in a dry year against a downpour, sand fused
+$(call tool,storm,t,$(LKT_) hal/hal_storm.c)
 # build/sound [dir]: the soundtrack's loudness, key, DC, low end, aliasing, melodies, duck, echo, limiter
 $(call tool,sound,t,$(LKT_) hal/hal_sound.c)
 # build/caves [seeds]: the caves as a player meets them
@@ -164,10 +168,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title places \
-        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body sound caves balance \
+        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body wild storm sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap
 LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail \
-        report alloc night craft sound whole pets ways food dark vaults keeps marches ruins climate body
+        report alloc night craft sound whole pets ways food dark vaults keeps marches ruins climate body wild
 
 all: headless
 

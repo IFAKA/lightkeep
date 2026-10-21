@@ -20,7 +20,7 @@ static const char *const tk_name[NTK] = {"-", "VISIT", "END", "mined", "placed",
     "ate", "broke", "opened", "back from", "hotbar", "went idle", "hurt by", "died to", "defeated", "tamed", "goal", "find",
     "photo asked done", "light lit", "arrived at a wonder", "land in bloom", "trip by light", "plan made", "plan done", "slept",
     "arrow set", "setting changed", "trashed", "sorted the bag", "pet grew closer", "pet did", "founded a keep", "set a keep's work", "claimed a march, ring",
-    "mastered a march, ring", "night", "scouted the", "mouth changed:", "took a region, ring", "in a region:", "trap caught", "guarded", "a Gloom stuck, then", "a gate held", "crossed a region edge into ring", "walked into", "the weather turned to", "nature:", "a crop", "the sky:", "your body:"};
+    "mastered a march, ring", "night", "scouted the", "mouth changed:", "took a region, ring", "in a region:", "trap caught", "guarded", "a Gloom stuck, then", "a gate held", "crossed a region edge into ring", "walked into", "the weather turned to", "nature:", "a crop", "the sky:", "your body:", "the wild:"};
 static const char *const end_name[] = {"power", "goodbye card", "time limit", "title", "window closed"};
 
 typedef struct { trail_ev_t e; int n; } run_t;            /* an event and how many times in a row */
@@ -50,6 +50,7 @@ static const char *what(trail_ev_t e, char *b, size_t n)
     else if (k == TK_SKY) snprintf(b, n, "%s %s", tk_name[k], a < NCK ? (const char *const[]){"clear", "cirrus", "cirrocumulus", "cirrostratus", "altocumulus", "altostratus", "nimbostratus", "stratocumulus", "stratus", "cumulus", "cumulonimbus"}[a] : "?");
     else if (k == TK_BODY) snprintf(b, n, "%s %s%s%s%s%s", tk_name[k], (const char *const[]){"well", "chilled", "cold", "?"}[a & 3], a & 4 ? ", wet" : "",
                                      a & 8 ? ", under a roof" : "", a & 16 ? ", by a fire" : "", a & 32 ? ", in the wind" : "");
+    else if (k == TK_WILD) snprintf(b, n, "%s %s", tk_name[k], (a & 7) == WA_SHELTER ? ((a >> 3) == MOB_BOAR ? "a boar went under cover from the rain" : "a bunny went under cover from the rain") : "a rainy night, one more Gloom");
     else if (k == TK_CROP) snprintf(b, n, "%s %s", tk_name[k], a ? "rotted in soaked ground" : "wilted in a drought");
     else if (k == TK_LIFE && (a & 7) == LF_TENDED) snprintf(b, n, "%s a town's land grown green", tk_name[k]);
     else if (k == TK_LIFE && (a & 7) == LF_AWAY) snprintf(b, n, "%s back after %d world years away", tk_name[k], a >> 3);
