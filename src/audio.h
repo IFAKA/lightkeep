@@ -23,6 +23,7 @@ void sfx_block(int b, int what, uint32_t r);   /* a block's own sound: what 0 di
 void sfx(int id);
 void sfx_pitch(int id, int semi);          /* the same sound, semi semitones higher (lower if < 0): unpitched sounds only */
 void sfx_degree(int id, int steps);        /* a pitched sound, steps up the key's scale (runs, the bell's nearness) */
+void sfx_thunder(float gain, int semi);    /* a thunder at gain, semi semitones off (storm.c: delayed by distance) */
 void sfx_soft(int id, float gain);          /* a sound at a fraction of its level: a pickup under the break that made it */
 void sfx_at(int id, float x, float y, float z);   /* from a place: full within 2 blocks, silent from 16 */
 void sfx_at_pitch(int id, int semi, float x, float y, float z);   /* from a place, semi semitones off */

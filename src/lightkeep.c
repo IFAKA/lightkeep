@@ -93,7 +93,7 @@ bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a 
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + climate_ram() + body_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + vaults_ram() + keeps_ram() + marches_ram() + siege_ram() + ruins_ram() + travel_ram() + alloc_ram() + audio_ram() + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + climate_ram() + body_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + vaults_ram() + keeps_ram() + marches_ram() + siege_ram() + ruins_ram() + travel_ram() + alloc_ram() + audio_ram() + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
@@ -228,6 +228,12 @@ void update_sky(void)
     int r = 12 + (120 - 12) * dl / 16, g = 16 + (170 - 16) * dl / 16, b = 40 + (240 - 40) * dl / 16;
     int dusk = dl > 0 && dl < 16 ? 8 - (dl > 8 ? dl - 8 : 8 - dl) : 0;   /* 0..8: orange at sunset */
     r += (235 - r) * dusk / 12; g += (130 - g) * dusk / 12; b += (80 - b) * dusk / 12;
+    int fl = storm_flash();                                 /* a bolt: the daylight lifts, the sky bleaches */
+    if (fl) {
+        sky_S += (fl * 5 + 127) / 255;
+        if (sky_S > 7) sky_S = 7;
+        r += (215 - r) * fl / 255; g += (222 - g) * fl / 255; b += (255 - b) * fl / 255;
+    }
     sky_col = RGB565(r, g, b);
 }
 
@@ -345,6 +351,7 @@ static void reset_player(void)
     memset(&P, 0, sizeof P);
     P.hp = 20; P.food = 20; P.air = 300;
     body_reset();
+    storm_reset();
     P.pitch = -0.25f;
     P.on_ground = true;
 }
@@ -1312,6 +1319,7 @@ static void play_update(const input_t *in)
     wonders_tick(frame);
     lands_tick(frame);
     climate_tick(frame);
+    storm_tick(frame);
     if (frame % 15 == 7) lands_find();
     sky_tick(frame);
     gem_bell();

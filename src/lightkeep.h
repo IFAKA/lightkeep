@@ -207,6 +207,7 @@ typedef struct {
 #include "world.h"
 #include "climate.h"
 #include "body.h"
+#include "storm.h"
 #include "render.h"
 #include "vaults.h"
 #include "siege.h"

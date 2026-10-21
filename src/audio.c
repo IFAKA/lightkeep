@@ -833,6 +833,11 @@ void sfx_pitch(int id, int semi)
 
 void sfx_degree(int id, int steps) { cur.deg = steps; play(id, 1.0f, 0.0f); }
 void sfx_soft(int id, float gain) { play(id, gain, 0.0f); }
+void sfx_thunder(float gain, int semi)   /* the storm's (storm.c): lower and softer the further off, always in the room's echo */
+{
+    cur.pitch = exp2_fast((float)semi * (1.0f / 12.0f));
+    play(SFX_THUNDER, gain, 1.0f);
+}
 
 /* A sound from a place: full within 2 blocks, silent from 16 (Minecraft's linear fall-off), more echo when far. */
 void sfx_at(int id, float x, float y, float z)
@@ -907,7 +912,7 @@ void audio_init(void)
  * Minecraft's rule: it builds while the player is deep and in the dark, falls in the open, and when it
  * is full a low breath plays and it starts over (about a minute and a half in the dark). Never in a menu
  * or on the title. It also tells the echo what space the player is in. */
-static uint32_t amb_wait = 6 * TARGET_FPS, amb_mood, rain_wait, thunder_wait = 20 * TARGET_FPS;
+static uint32_t amb_wait = 6 * TARGET_FPS, amb_mood, rain_wait;
 static uint16_t amb_n[NAMB];
 #define MOOD_FULL (90 * TARGET_FPS)
 
@@ -937,12 +942,6 @@ void ambience_tick(uint32_t frame)
         if (!open) { amb_n[AMB_ROOF]++; sfx(SFX_ROOF); }
         play(SFX_RAIN, (0.3f + 0.7f * (float)w / 255.0f) * (open ? 1.0f : 0.4f), open ? 0.0f : 1.0f);
     }
-    if (thunder_wait) thunder_wait--;
-    else if (climate_wet() > 170 && !climate_snowing() && mood.space != SP_CAVE) {   /* a storm: thunder now and then, far off */
-        uint32_t t = hash4((int)frame, (int)M.day, 3, 577);
-        thunder_wait = (14 + t % 30) * TARGET_FPS; amb_n[AMB_THUNDER]++;
-        play(SFX_THUNDER, mood.space == SP_OPEN ? 1.0f : 0.5f, 1.0f);
-    }
     if (amb_wait) { amb_wait--; return; }
     uint32_t h = hash4((int)frame, (int)M.day, 7, 911);
     amb_wait = (8 + h % 18) * TARGET_FPS;
@@ -956,7 +955,7 @@ void ambience_tick(uint32_t frame)
 }
 
 int  ambience_played(int kind) { return kind >= 0 && kind < NAMB ? amb_n[kind] : 0; }
-void ambience_reset(void) { amb_wait = 6 * TARGET_FPS; amb_mood = 0; rain_wait = 0; thunder_wait = 20 * TARGET_FPS; memset(amb_n, 0, sizeof amb_n); }
+void ambience_reset(void) { amb_wait = 6 * TARGET_FPS; amb_mood = 0; rain_wait = 0; memset(amb_n, 0, sizeof amb_n); }
 int  ambience_mood(void) { return (int)amb_mood; }
 
 #define CH 64
@@ -965,7 +964,7 @@ static float b_mus[CH], b_sfx[CH], b_send[CH];
 size_t audio_ram(void)
 {
     return sizeof V + sizeof cur + sizeof eb + sizeof b_mus + sizeof b_sfx + sizeof b_send + sizeof mel + sizeof bass + sizeof PH +
-           sizeof amb_wait + sizeof amb_mood + sizeof rain_wait + sizeof thunder_wait + sizeof amb_n + 136;   /* the mix's, the echo's and the composer's scalars */
+           sizeof amb_wait + sizeof amb_mood + sizeof rain_wait + sizeof amb_n + 136;   /* the mix's, the echo's and the composer's scalars */
 }
 
 void audio_test_chord(int vol)                     /* six triangles at once, straight to the mix (tests: the limiter) */
