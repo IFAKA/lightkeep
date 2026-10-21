@@ -96,7 +96,7 @@ static float seen[4][DK_KINDS], nests[4][DK_KINDS];
 static int remc[4][DK_KINDS], cur[4], lay_[4];
 
 static int gate_[4], comp_[4];   /* --gates G: a mouth with an iron gate stops what its defence AND a second one (comp_) stop */
-static bool gp(int k, int s) { return dark_pass(k, cur[s]) && (!gate_[s] || dark_pass(k, comp_[s])); }
+static bool gp(int k, int s) { return dark_pass(k, cur[s] | (gate_[s] ? comp_[s] : 0)); }   /* the game's own mask rule (siege.c dark_mouth) */
 static int count_pass(int s, int def) { int n = 0; for (int k = 0; k < DK_KINDS; k++) if (dark_pass(k, def)) n += remc[s][k]; return n; }
 static int left_(int s) { int n = 0; for (int k = 0; k < DK_KINDS; k++) n += remc[s][k]; return n; }
 
@@ -470,6 +470,19 @@ int main(int argc, char **argv)
         CHECK(g9.held < 80, "a guarded town at R 9 holds under 80%% (%.0f)", g9.held);
         CHECK(g6.top < 45 && g9.top < 50, "guards keep no one defence (%.0f, %.0f)", g6.top, g9.top);
         for (int k = 1; k <= 4; k <<= 1) CHECK(g6.mix[k] >= 12.5f, "guarded: single kind %d keeps its even share (%.1f)", k, g6.mix[k]);
+    }
+    {   /* PLAN.md 15: iron gates, what is mined changes the night: they amplify reading, not stats (the cap is 2 a town) */
+        cfg_t d = c; d.r = 7; d.gates = 0;
+        out_t p0 = run(&d, P_PLANNER), g0 = run(&d, P_GUT);
+        d.gates = 2;
+        out_t p2 = run(&d, P_PLANNER), g2 = run(&d, P_GUT); line(&d, P_PLANNER, &p2); line(&d, P_GUT, &g2);
+        CHECK(p2.held >= 90, "R 7, 2 gates: the planner holds 90%% or more (%.0f, from %.0f)", p2.held, p0.held);
+        CHECK(g2.held >= 25 && g2.held <= 40, "R 7, 2 gates: the gut stays 25-40%% (%.0f, from %.0f)", g2.held, g0.held);
+        CHECK(p2.held - p0.held > 2 * (g2.held - g0.held) + 20, "gates help the reader far more than the gut (+%.0f against +%.0f)", p2.held - p0.held, g2.held - g0.held);
+        d.r = 5; d.gates = 2;
+        out_t gg = run(&d, P_GUT); d.gates = 0;
+        out_t pp = run(&d, P_PLANNER);
+        CHECK(gg.held < pp.held, "skill beats stats: a gut with gates is under a planner without (%.0f, %.0f)", gg.held, pp.held);
     }
     printf("%d checks, %d failed: %s\n", checks, fails, fails ? "FAIL" : "PASS");
     return fails ? 1 : 0;
