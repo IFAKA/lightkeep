@@ -130,7 +130,8 @@ static void enter(int s, int arg)
     if (s == SC_MODE) { char d[9]; ui_fmt(d, sizeof d, "WORLD %d", arg); memset(new_name, ' ', 8); memcpy(new_name, d, strlen(d)); }
     if (s == SC_RACE) race_msg[0] = 0;
     if (s == SC_GIFT) gift_k = arg;
-    if (s == SC_GOALS) {                                   /* every goal done: the player's plan is the first thing */
+    if (s == SC_GOALS && arg > 0) towns_focus(arg - 1);    /* a town's beacon: its job */
+    else if (s == SC_GOALS) {                              /* every goal done: the player's plan is the first thing */
         if (goal_tab >= NTAB_SHOWN) goal_tab = TAB_PLAN;   /* KEEPER: the goal list and the pets' tab are cut */
         if (goal_tab == TAB_PLAN) plan_tab_open();
     }
@@ -530,6 +531,7 @@ static int build_options(const char **title)
             travel_hub_text(k, nm, wh, sizeof nm);
             ui_fmt(opt[n++], 32, "%s  %s", nm, wh);
         }
+        if (travel_keep() >= 0) ui_fmt(opt[n++], 32, "THIS TOWN'S JOB");
         ui_fmt(opt[n++], 32, "STAY HERE");
         ui_fmt(info[0], 40, "JUMP BETWEEN THE WONDERS YOU LIT");
         ui_fmt(info[1], 40, "YOUR PETS COME ALONG");
@@ -679,6 +681,7 @@ static void list_select(int i)
         break;
     case SC_TRAVEL:
         if (i < travel_hubs() && i < LIST_N - 1) { close_menu(); travel_go(i); }
+        else if (i == travel_hubs() && travel_keep() >= 0) { int k = travel_keep(); close_menu(); menu_push(SC_GOALS, k + 1); }
         else close_menu();
         break;
     case SC_BYE:                                       /* row i is the answer: 0 OK (none), then DW_LATE.. (DS_ on the second) */

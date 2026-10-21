@@ -60,6 +60,7 @@ extern int lt_n, lt_sel, lt_top, lt_nnear, kp_sel, nt_sel, kf_x, kf_y, kf_z, kf_
 extern uint8_t lt_rows[1 + 6 + NWK];
 extern wonder_t lt_near[6];
 void goals_update(const input_t *in, int dy);
+void towns_focus(int slot);                  /* the TOWNS tab with that keep slot selected */
 void draw_goals(uint16_t *fb);
 void keep_found_update(const input_t *in, int dy);
 void draw_keep_found(uint16_t *fb);

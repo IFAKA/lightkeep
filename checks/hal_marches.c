@@ -147,6 +147,15 @@ int main(void)
         CHECK(keeps_n() == i + 1, "home keep %d founded", i + 1);
     }
     int k0 = keep_at(hx[0], hy[0], hz[0]), k1 = keep_at(hx[1], hy[1], hz[1]);
+    go(sx, sz);
+    press_on(hx[0], hy[0], hz[0]);                       /* a town's beacon, no wonder lit to travel to: its job, on the TOWNS tab */
+    CHECK(scr == SC_TRAVEL && travel_keep() >= 0, "its beacon with other lights to go to: the travel list (scr %d)", scr);
+    for (int i = 0; i < travel_hubs(); i++) tap(BTN_DOWN);
+    tap(BTN_A); idle(4);                                 /* the last row but one: THIS TOWN'S JOB */
+    CHECK(scr == SC_GOALS, "THIS TOWN'S JOB opens the TOWNS tab (scr %d)", scr);
+    tap(BTN_B); idle(4);
+    CHECK(scr == SC_PLAY, "B: back to play");
+    tab_r++;                                             /* the screen remembers its tab: no R press needed next time */
     open_keeps_tab();
     CHECK(scr == SC_GOALS, "PLAN, KEEPS");
     idle(8); shot("marches-1-tab");

@@ -65,11 +65,16 @@ static void gather(int x, int z)
 }
 
 /* Use on a lit light or a beacon: the list, or why there is none yet. */
+static int at_keep = -1;
+int travel_keep(void) { return at_keep; }
+
 void travel_open(int x, int y, int z)
 {
     (void)y;
     if (travel_t) return;
     gather(x, z);
+    at_keep = get(x, y, z) == BEACON ? keep_at(x, y, z) : -1;
+    if (!nhubs && at_keep >= 0) { sfx(SFX_OK); menu_open(SC_GOALS, at_keep + 1); return; }   /* a town's beacon and nowhere to go: its job */
     if (!nhubs) {
         bool beacon = get(x, y, z) == BEACON;
         toast_now(beacon ? "YOUR BEACON SHINES" : "THIS WONDER IS LIT",

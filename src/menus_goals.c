@@ -271,6 +271,13 @@ static void draw_keeps(uint16_t *fb, rect_t r)
     kit_text_sc(fb, r.x + 10, r.y + 182, t, K_INFO, 1);
 }
 
+void towns_focus(int slot)             /* opened from a town's beacon: the TOWNS tab, that town selected */
+{
+    int row = 0;
+    for (int s = 0; s < slot && s < KEEPS_ALL; s++) row += keep_get(s) != NULL;
+    goal_tab = TAB_KEEPS; kp_sel = row;
+}
+
 static void keeps_tab_a(void)
 {
     int nk = keeps_all_n();

@@ -7,7 +7,7 @@
 cd "$(dirname "$0")" || exit 1
 SYSTEM="SC_PLAY SC_TITLE SC_SLOTS SC_MODE SC_DELETE SC_SETTINGS SC_PAUSE SC_PARENT SC_ENTRY SC_NAMES SC_DAILY SC_RACE SC_END SC_BYE SC_DEAD SC_REST"
 ARCHIVE="SC_ALBUM SC_PHOTOS SC_GALLERY"            # lists of what is already done: nothing depends on opening them
-KNOWN="SC_GOALS SC_PLACES SC_WARDROBE"             # gaps: PLAN (towns, own plan), PLACES (saved spots), hats
+KNOWN="SC_PLACES SC_WARDROBE"             # gaps: PLACES (saved spots), hats (PLAN: a town beacon opens its job)
 screens=$(sed -n '/^enum { SC_PLAY/,/};/p' menus.h | grep -o 'SC_[A-Z]*')
 bad=0
 for s in $screens; do
