@@ -25,7 +25,8 @@
  *          --extra E (E trails get one more raider)   --land dark,wild (a region's rules, as the game reads them:
  *          siege.c's dark_land)   --lean T (nests start without trait T)   --sight 1 (SWAMP: raiders seen only
  *          near the player or at the store)   --flood N (N low mouths fill with water at dusk; rebuilt for a reaction)
- *          --deep 1 (the north trail has no mouth: only a fight there)
+ *          --deep 1 (the north trail has no mouth: only a fight there)   --trap 1 (stage 3: a pit at the mouth that
+ *          leaks most holds the first raider there, then the mouth reads OPEN; prints catches per 100 nights)
  *        build/dark --lands       every land and every region's 2 or 3 rules at its table's raiders: one line each,
  *                                 planner 70-92, gut 30-58, 15 apart, full sight 85+, no defence 12 over even (exit 1)
  *        build/dark --fit         prints siege.c's LAND_R4 table (about 50 s)
@@ -35,6 +36,10 @@
  * (gut 48, planner 52), on the lowest mouth gut 53, planner 80; rules do not add up (SWAMP is easy alone, hard
  * beside DARK), so each region's raiders come from a fitted table. Over the 92 lands: gut 40, reader 70, planner
  * 78, full sight 95.
+ *
+ * Stage 3's trap (PLAN.md 9.2): a trap in the mouth that leaks most anyway costs the planner 14 points (84 to 70)
+ * and the gut 11 (53 to 42): about a bite, a real price but not the night; it catches each single kind about a
+ * quarter of the time. A SHADE scout (the ripe eggs without the trip, --scout 0) lifts the planner to 86.
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -59,8 +64,9 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 enum { P_STATIC, P_GUT, P_READER, P_PLANNER, P_FULL, NPOL };
 static const char *pol_name[NPOL] = { "static", "gut", "reader", "planner", "full" };
 
-typedef struct { int r, acts, scout, good, seeds, nights, cap, hulk, ndefs; int defs[3]; float push; int lean, sight, flood, deep, extra; } cfg_t;
-typedef struct { float bites, held, top, mix[DK_KINDS], luck, choices; } out_t;
+typedef struct { int r, acts, scout, good, seeds, nights, cap, hulk, ndefs; int defs[3]; float push; int lean, sight, flood, deep, extra, trap; } cfg_t;
+typedef struct { float bites, held, top, mix[DK_KINDS], luck, choices, caught[DK_KINDS]; } out_t;
+static float caught_[DK_KINDS];
 
 #define MAXQ 96
 static float seen[4][DK_KINDS], nests[4][DK_KINDS];
@@ -126,6 +132,8 @@ static void night_one(const cfg_t *c, int pol, uint32_t *rng, int *picks, float 
     int rebuilt = 0;
     for (int i = 0; i < nch && i < (c->flood ? 4 : 2); i++) { lay_[ch[i]] = want[ch[i]]; rebuilt += ch[i] < c->flood; }
     for (int s = 0; s < 4; s++) { picks[lay_[s]]++; cur[s] = lay_[s]; }
+    int trap = -1;   /* stage 3: a pit in the middle of the mouth that leaks most anyway; it holds the first to come, then reads OPEN */
+    if (c->trap && pol != P_STATIC) { trap = scouted; cur[trap] = DEF_OPEN; }
 
     float born[4][DK_KINDS];
     for (int s = 0; s < 4; s++) for (int k = 0; k < DK_KINDS; k++) born[s][k] = 0;
@@ -150,6 +158,7 @@ static void night_one(const cfg_t *c, int pol, uint32_t *rng, int *picks, float 
                 continue;
             }
         }
+        if (s == trap) { trap = -1; caught_[k]++; if (pol != P_GUT && acts > 0) pos = stand(pol, scouted); continue; }
         bool stopped = !dark_pass(k, cur[s]);
         if (!c->sight || s == pos || !stopped) {   /* SWAMP: a raider is seen near the player, or at the store */
             for (int j = 0; j < DK_KINDS; j++) seen[s][j] *= 0.97f;
@@ -185,6 +194,7 @@ static out_t run(const cfg_t *c, int pol)
     out_t o; memset(&o, 0, sizeof o);
     float mix[DK_KINDS] = { 0 };
     int picks[8] = { 0 };
+    memset(caught_, 0, sizeof caught_);
     for (int seed = 0; seed < c->seeds; seed++) {
         uint32_t rng = 0x9e3779b9u * (uint32_t)(seed + 1);
         int nk = 0;
@@ -205,6 +215,7 @@ static out_t run(const cfg_t *c, int pol)
     o.top = mx * 100 / tp;
     for (int k = 0; k < DK_KINDS; k++) tm += mix[k];
     for (int k = 0; k < DK_KINDS; k++) o.mix[k] = mix[k] * 100 / tm;
+    for (int k = 0; k < DK_KINDS; k++) o.caught[k] = caught_[k] * 100 / nn;   /* catches per 100 nights */
     return o;
 }
 
@@ -213,6 +224,7 @@ static void line(const cfg_t *c, int pol, const out_t *o)
     printf("R%-2d %-8s bites %5.2f held %3.0f%% top %3.0f%% luck %+5.2f choices %+5.2f mix(0 H S HS L HL SL all)",
            c->r, pol_name[pol], o->bites, o->held, o->top, o->luck, o->choices);
     for (int k = 0; k < DK_KINDS; k++) printf(" %.0f", o->mix[k]);
+    if (c->trap) { printf(" caught/100"); for (int k = 0; k < DK_KINDS; k++) printf(" %.0f", o->caught[k]); }
     printf("\n");
 }
 
@@ -307,6 +319,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--sight")) c.sight = atoi(v);
         else if (!strcmp(a, "--flood")) c.flood = atoi(v);
         else if (!strcmp(a, "--deep")) c.deep = atoi(v);
+        else if (!strcmp(a, "--trap")) c.trap = atoi(v);
         else { fprintf(stderr, "build/dark: unknown flag %s (see the comment at the top of hal/hal_dark.c)\n", a); return 2; }
     }
     if (fit) {   /* each land's raiders a night: the planner nearest 78 with the gut in 30-58; the table siege.c keeps */
@@ -364,6 +377,16 @@ int main(int argc, char **argv)
         out_t q = run(&d, P_PLANNER); line(&d, P_PLANNER, &q);
         CHECK(q.held < last, "the ladder climbs: planner falls at R %d (%.0f)", r, q.held);
         last = q.held;
+    }
+    {   /* stage 3 (PLAN.md 9.2): a trap costs a night about a bite, never the night; a SHADE scout is the trip for free */
+        cfg_t d = c; d.trap = 1;
+        out_t tp = run(&d, P_PLANNER), tg = run(&d, P_GUT); line(&d, P_PLANNER, &tp);
+        CHECK(tp.held >= 55 && tp.held <= o[P_PLANNER].held - 5, "a trap night: planner 55%% to 5 under its own (%.0f of %.0f)", tp.held, o[P_PLANNER].held);
+        CHECK(tg.held >= 30, "a trap night: gut 30%% or more (%.0f)", tg.held);
+        for (int k = 1; k <= 4; k <<= 1) CHECK(tp.caught[k] >= 10, "each single kind is caught 10 in 100 or more (%d: %.0f)", k, tp.caught[k]);
+        d = c; d.scout = 0;
+        out_t sc = run(&d, P_PLANNER); line(&d, P_PLANNER, &sc);
+        CHECK(sc.held >= 72 && sc.held <= 90, "a SHADE scout (the trip free): planner 72-90%% (%.0f)", sc.held);
     }
     printf("%d checks, %d failed: %s\n", checks, fails, fails ? "FAIL" : "PASS");
     return fails ? 1 : 0;
