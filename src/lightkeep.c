@@ -58,7 +58,7 @@ static int damp_at(int b, int x, int z)
     int soak = mat_of(b)->soak, lk = in_window(x, z) ? col_look(x, z) : 0;
     if (!soak) return 0;
     if (bmat[b] == MAT_WOOD && (lk & LOOK_DEAD)) return 3;
-    if (climate_ground_wet() > 96 || (lk & 3) >= LOOK_COLD) return -2;
+    if (climate_ground_wet() > 96 || (lk & 3) >= LOOK_COLD || (in_window(x, z) && col_wet(x, z) >= 2)) return -2;
     return (lk & 3) == LOOK_DRY ? 2 : 0;
 }
 

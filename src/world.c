@@ -17,6 +17,7 @@
 
 uint8_t  vox[WIN * WIN * WH];
 uint8_t  colh[WIN * WIN];                  /* per slot: highest opaque block + 1 */
+uint8_t  cwet[WIN * WIN / 4], gen_wet;           /* per slot: how wet its ground is (0 dry .. 3 at a shore), 2 bits, four a byte */
 uint8_t  clook[WIN * WIN / 2], gen_look;    /* per slot: its look (LOOK_*), two a byte; the column gen_column made last */
 static uint8_t ctop[WIN * WIN];            /* per slot: highest block that is not air (water counts) + 1: top is their largest */
 uint8_t  colhd[WIN * WIN][SKY_R];          /* lowest colh within 1..SKY_R columns (sky_at) */
@@ -483,11 +484,12 @@ void gen_column(int x, int z, uint8_t *c)
     int h = coast_at(x, z);
     bool sandy = desert_at(x, z) || h <= SEA + 1, cold = cold_at(x, z), snow = snow_at(x, z);
     gen_look = (uint8_t)climate_look(x, z, h >= SEA);   /* water's look has no grain: one water, one colour */
-    if (h >= SEA && !(gen_look & 3)) {              /* the spot, not only the region: a shore is lush, a high ridge cold */
-        static const int8_t sd[4][2] = {{4, 0}, {-4, 0}, {0, 4}, {0, -4}};
-        int wet = 0;
-        for (int k = 0; k < 4; k++) if (coast_at(x + sd[k][0], z + sd[k][1]) < SEA) wet = 1;
-        gen_look |= (uint8_t)(h > SEA + 22 ? LOOK_COLD : wet ? LOOK_LUSH : 0);
+    gen_wet = 0;                                       /* how wet the ground is: water within 3 blocks 3, within 6 blocks 2, else a lush land 1 */
+    if (h >= SEA) {
+        static const int8_t sd[8][2] = {{3, 0}, {-3, 0}, {0, 3}, {0, -3}, {6, 0}, {-6, 0}, {0, 6}, {0, -6}};
+        for (int k = 0; k < 8 && gen_wet < 3; k++) if (coast_at(x + sd[k][0], z + sd[k][1]) < SEA) gen_wet = (uint8_t)(k < 4 ? 3 : 2);
+        if (!gen_wet && (gen_look & 3) == LOOK_LUSH) gen_wet = 1;
+        if (!(gen_look & 3)) gen_look |= (uint8_t)(h > SEA + 22 ? LOOK_COLD : gen_wet >= 2 ? LOOK_LUSH : 0);   /* the spot, not only the region: a shore is lush, a high ridge cold */
     }
     int iron_m = sandy ? 159 : cold ? 95 : 127;   /* one in 160, 96 or 128 stone cells: the mean stays near one in 128 */
     c[0] = cell_of(BEDROCK);
@@ -858,7 +860,14 @@ static void update_near(int x0, int z0, int x1, int z1)
     }
 }
 
-static void set_look(int col) { int s = (col & 1) << 2; clook[col >> 1] = (uint8_t)((clook[col >> 1] & ~(15 << s)) | gen_look << s); }
+static void set_look(int col)
+{
+    int s = (col & 1) << 2, old = clook[col >> 1] >> s & 15;
+    int ws = (col & 3) << 1, ow = cwet[col >> 2] >> ws & 3;
+    if (ow != gen_wet) { world_ver++; cwet[col >> 2] = (uint8_t)((cwet[col >> 2] & ~(3 << ws)) | gen_wet << ws); }
+    if (old != gen_look) world_ver++;                      /* (grass and leaves blend the looks round them: the view redraws) */
+    clook[col >> 1] = (uint8_t)((clook[col >> 1] & ~(15 << s)) | gen_look << s);
+}
 
 static void load_column(int x, int z, int sx, int sz)
 {
@@ -941,7 +950,7 @@ static void row_came(int zrow, int c, int d)               /* the row at c came 
     for (int k = 0; k < WIN; k++) {
         int x = zrow ? lo + k : c, z = zrow ? c : lo + k, col = col_of(x, z), from = zrow ? col_of(x, c + d) : col_of(c + d, z);
         memcpy(&vox[col * WH], &vox[from * WH], WH);
-        gen_look = (uint8_t)col_look(zrow ? x : c + d, zrow ? c + d : z); set_look(col);
+        gen_look = (uint8_t)col_look(zrow ? x : c + d, zrow ? c + d : z); gen_wet = (uint8_t)col_wet(zrow ? x : c + d, zrow ? c + d : z); set_look(col);
         update_colh(col);
     }
     pend[pend_n].z = (int8_t)zrow; pend[pend_n].d = (int8_t)d; pend[pend_n].k = 0; pend[pend_n].c = c; pend[pend_n].lo = lo;
@@ -1515,5 +1524,5 @@ void world_waiting(int *crops, int *saplings)
     }
 }
 
-size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof pend + sizeof pend_n + sizeof ctop + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof hl + sizeof wq + sizeof wcol +
+size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof ctop + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof hl + sizeof wq + sizeof wcol +
                               sizeof wmemo + sizeof wseen + sizeof wwhen; }
