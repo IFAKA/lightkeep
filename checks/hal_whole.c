@@ -629,7 +629,7 @@ int main(int argc, char **argv)
             printf("winter grass tops, snow texels of 64: as made %d, dry %d, cold %d, wet %d\n", sn[0], sn[1], sn[2], sn[3]);
             CHECK(sn[1] == 0 && sn[2] > sn[0] && sn[3] == sn[0], "winter: no snow on dry land, more in the cold");
         }
-        CHECK(m[2][1][3] * 10 <= m[2][0][3] * 4, "a fire's bare ground is black with ash (lum under 40%% of the soil's)");
+        CHECK(m[2][1][3] * 10 <= m[2][0][3] * 6, "a fire's bare ground is dark ash grey-brown (lum under 60%% of the soil's)");
         for (int row = 3; row < 6; row++)
             CHECK(m[row][1][3] > m[row][0][3] && chroma(m[row][1][0], m[row][1][1], m[row][1][2]) * 2 <= chroma(m[row][0][0], m[row][0][1], m[row][0][2])
                   && m[row][2][3] * 10 <= m[row][0][3] * 4, "dead wood is bleached silver, burnt wood charred (row %d)", row);
@@ -746,7 +746,7 @@ int main(int argc, char **argv)
             printf("plume: a fire on day %d, from 100 blocks: %ld sky pixels (mean change %ld) about x %d; the day after %ld (%ld); 3 days on %ld (plumes listed %d, %d, %d)\n",
                    fd, px[0], px[0] ? mag[0] / px[0] : 0, mid, px[1], px[1] ? mag[1] / px[1] : 0, px[2], np[0], np[1], np[2]);
             CHECK(fd > 0 && px[0] >= 400 && mid > SCREEN_W / 4 && mid < SCREEN_W * 3 / 4, "a fire's smoke column shows over the sky from 100 blocks, where the fire is");
-            CHECK(px[1] > 0 && mag[1] * px[0] < mag[0] * px[1], "the day after: thinner");
+            CHECK(px[1] > 0 && mag[1] * 2 < mag[0], "the day after: thinner (under half the total change: soft sides leave few pixels strong enough to differ)");
             CHECK(px[2] == 0 && np[2] == 0, "3 days on: none");
         }
         {   /* a river from its bank: the nearest bed to the start, seen from 10 blocks off across it */

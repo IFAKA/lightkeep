@@ -753,7 +753,9 @@ static void plumes_setup(void)
                     if (!pl_c[i] || own[i] != k) { pl_top[i] = pl_bot[i] = (uint8_t)r; pl_c[i] = grey ? grey : 1; near[i] = pz[0]; own[i] = (int8_t)k; }
                     if (r < pl_top[i]) pl_top[i] = (uint8_t)r;
                     if (r > pl_bot[i]) pl_bot[i] = (uint8_t)r;
-                    pl_a[i] = (uint8_t)a;
+                    float f = (hw - fabsf((float)i - ic)) / hw;   /* soft sides, a grain of thicker and thinner columns: smoke, not a cone */
+                    int e = (int)(80.0f + 176.0f * (f * 2.5f > 1.0f ? 1.0f : f * 2.5f)) * (int)(208 + hash4(i, k, 0, 61) % 96) >> 8;
+                    pl_a[i] = (uint8_t)(a * e >> 8);
                     pl_any = true;
                 }
             }
@@ -1753,9 +1755,10 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                         }
                     }
                     if (beam_any && beam_c[i] && j >= beam_top[i] && j <= beam_bot) col = beam_c[i];
-                    if (pl_any && pl_c[i] && j >= pl_top[i] && j <= pl_bot[i]) {   /* the top quarter thins out, as smoke mixes away */
-                        int t = (j - pl_top[i]) * 4, span = pl_bot[i] - pl_top[i] + 1;
-                        col = blend565(col, pl_c[i], t < span ? pl_a[i] * t / span : pl_a[i]);
+                    if (pl_any && pl_c[i] && j >= pl_top[i] && j <= pl_bot[i]) {   /* the top half thins out, as smoke mixes away */
+                        int t = (j - pl_top[i]) * 2, span = pl_bot[i] - pl_top[i] + 1, b = (pl_bot[i] - j) * 6;   /* the top half thins out, the foot hazes into the land */
+                        int a = t < span ? pl_a[i] * t / span : pl_a[i];
+                        col = blend565(col, pl_c[i], b < span ? a * b / span : a);
                     }
                 }
                 if (cmask) col = mob_px(i, j, t, col, cmask);

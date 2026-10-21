@@ -46,7 +46,7 @@ static uint16_t look_colour(int row, int v, int i, uint16_t c)
         const uint16_t *t = tint[row][v - 1];
         r = r * t[0] >> 8; g = g * t[1] >> 8; b = b * t[2] >> 8;
         }
-    } else if (row == 2 || v == 2) { int k = l * (row == 2 ? 77 : 64) / 256 + 6; r = k + 4; g = k + 2; b = k; }   /* ash, char */
+    } else if (row == 2 || v == 2) { int k = row == 2 ? l * 80 / 256 + 16 : l * 64 / 256 + 6; r = k + 6; g = k + 3; b = k; }   /* ash, char */
     else { int k = l * 333 / 256 + 20; r = k + 6; g = k + 3; b = k; }   /* bleached */
     return RGB565(r > 255 ? 255 : r, g > 255 ? 255 : g, b > 255 ? 255 : b);
 }
