@@ -623,6 +623,7 @@ void drop_unheld(int x, int y, int z)                      /* a torch, plant or 
 
 static void break_block(int x, int y, int z, int b, bool drops)
 {
+    if (b == LOG && !edit_find(x, y, z)) { int st = tree_stage_at(x, z); if (st >= 0) trail(TK_LIFE, LF_WOOD | st << 3); }   /* measured: wood from which age of tree */
     if (b == DOOR) door_remove(x, y, z);                   /* both halves; it drops once, below */
     else if (!set_block(x, y, z, AIR)) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return; }
     if (is_bed(b)) guide_bed_gone(x, y, z);                 /* its base goes from the places */

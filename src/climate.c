@@ -148,6 +148,8 @@ int climate_wetyear(void)
     return (int)(256 * fsin((float)((M.day + (wseed & 255)) % ENSO) * (2 * PI_F / ENSO)));
 }
 
+int nature_day(void) { return in_world ? (int)M.day : 0; }
+
 int climate_temp_now(int x, int z) { clim_t c = climate_at(x, z); return c.t + c.a * climate_season() / 256; }
 
 bool snow_at(int x, int z) { return climate_temp_now(x, z) < T_COLD; }
@@ -221,9 +223,9 @@ bool climate_snowing(void) { return snow_now; }
 
 uint32_t cover_sig(void)
 {
-    uint32_t h = 2166136261u;                /* the season (32 steps a year), the wet year, where the towns stand */
-    int v[2] = {climate_season() >> 4, climate_wetyear() >> 4};
-    for (int i = 0; i < 2; i++) h = (h ^ (uint32_t)v[i]) * 16777619u;
+    uint32_t h = 2166136261u;                /* the season (32 steps a year), the wet year, the day (trees' lives), where the towns stand */
+    int v[3] = {climate_season() >> 4, climate_wetyear() >> 4, nature_day()};
+    for (int i = 0; i < 3; i++) h = (h ^ (uint32_t)v[i]) * 16777619u;
     for (int i = 0; i < KEEPS_ALL; i++) {
         const keep_t *k = keep_get(i);
         if (k) h = (h ^ (uint32_t)(k->x * 4099 + k->z)) * 16777619u;

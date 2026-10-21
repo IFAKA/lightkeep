@@ -13,6 +13,9 @@
  *   the year    by the world's days (a year of YEAR_D): more snow in winter than in summer, the other way past an equator, the year's
  *               mean with no clock; flowers fewer in winter; a desert's bloom only in a wet year (a town's land
  *               greener and a nest's bare: build/keeps, where a town is founded)
+ *   trees       each cell's tree lives 24-48 days, stands dead, falls and rots, the next most often at a new spot:
+ *               the shares of each age as the model's (sapling 5%, young 10%, grown 55%, old 18%, dead 13%), the wood
+ *               as thick at the end as at the start (the window made again by day, a roof over a trunk: build/keeps)
  *   weather     fronts on the wind: wet 6-22% of the time on land, a desert a quarter of a forest's or less, a
  *               forest wetter than plains, a spell 2-8 game hours, the front upwind three hours before
  *
@@ -182,6 +185,37 @@ int main(int argc, char **argv)
             }
     }
     in_world = false; M.day = 0; M.tod = 0; M.start = 0;
+
+    /* ---------- trees' lives: seed 1, the treed cells of a wide square, 240 days ---------- */
+    in_world = true;
+    enum { TC = 96, TDAYS = 240 };
+    static int8_t tst[TC][TC], tsx[TC][TC], tsz[TC][TC];
+    memset(tst, -1, sizeof tst);
+    long stn[NTS_TREE] = {0}, tcells = 0, gens = 0, moved = 0, early = 0, late = 0, same = 0, again = 0;
+    for (int d = 0; d < TDAYS; d++) {
+        M.day = (uint16_t)d;
+        for (int i = 0; i < TC; i++)
+            for (int j = 0; j < TC; j++) {
+                int cx = i - TC / 2, cz = j - TC / 2, tx, tz, st = -1;
+                if (!tree_of_cell(cx, cz, &tx, &tz, &st)) st = -1;
+                if (st >= 0) { stn[st]++; tcells++; if (st >= TS_GROWN && st <= TS_OLD) { early += d < 20; late += d >= TDAYS - 20; } }
+                if (st == TS_SAPLING && tst[i][j] != TS_SAPLING) { gens++; moved += tst[i][j] >= 0 && (tx - cx * 6 != tsx[i][j] || tz - cz * 6 != tsz[i][j]); }
+                if (st >= 0) { tsx[i][j] = (int8_t)(tx - cx * 6); tsz[i][j] = (int8_t)(tz - cz * 6); }
+                if (st >= 0 || tst[i][j] != TS_FALLEN) tst[i][j] = (int8_t)st;   /* (a gap after a fallen one: the last spot kept) */
+                if (d == TDAYS / 2 && (i + j) % 7 == 0) { int tx2, tz2, st2 = -1; again++; same += (tree_of_cell(cx, cz, &tx2, &tz2, &st2) > 0) == (st >= 0) && st2 == st; }
+            }
+    }
+    in_world = false; M.day = 0;
+    double sh[NTS_TREE];
+    for (int k = 0; k < NTS_TREE; k++) sh[k] = 100.0 * stn[k] / (tcells ? tcells : 1);
+    printf("trees' lives: sapling %.0f%%, young %.0f%%, grown %.0f%%, old %.0f%%, dead standing %.0f%%, fallen %.0f%%; %ld new trees in %d days, %.0f%% at a new spot; "
+           "grown trees, first 20 days %ld, last 20 %ld\n", sh[0], sh[1], sh[2], sh[3], sh[4], sh[5], gens, TDAYS, 100.0 * moved / (gens ? gens : 1), early, late);
+    CHECK(sh[TS_SAPLING] >= 2 && sh[TS_SAPLING] <= 9 && sh[TS_YOUNG] >= 5 && sh[TS_YOUNG] <= 16, "a wood renews itself: saplings 2-9%%, young trees 5-16%%");
+    CHECK(sh[TS_GROWN] >= 40 && sh[TS_GROWN] <= 68 && sh[TS_OLD] >= 10 && sh[TS_OLD] <= 26, "most trees grown (40-68%%), old ones 10-26%%");
+    CHECK(sh[TS_SNAG] + sh[TS_FALLEN] >= 6 && sh[TS_SNAG] + sh[TS_FALLEN] <= 18, "dead wood, standing or fallen, 6-18%% of the trees (a real wood's snags and logs)");
+    CHECK(gens * 41 * 10 >= tcells * 6 && gens * 41 * 10 <= tcells * 14 && moved * 10 >= gens * 7, "a tree lives about 41 days (24-48 and its death), the next most often at a new spot in its cell (%ld new in %ld tree-days)", gens, tcells);
+    CHECK(early * 10 >= late * 8 && late * 10 >= early * 8, "the wood stays a wood: as many grown trees at the end as at the start");
+    CHECK(same == again, "a tree is the same whenever asked on a day");
     long all = rn[0] + rn[1] + rn[2] + rn[3], wet_all = rain[0] + rain[1] + rain[2] + rain[3];
     printf("weather: wet %.0f%% of the time (plains %.0f%%, desert %.0f%%, cold %.0f%%, forest %.0f%%); a spell lasts %.1f game hours; "
            "three hours before, upwind %ld downwind %ld\n", 100.0 * wet_all / all, 100.0 * rain[0] / rn[0], 100.0 * rain[1] / rn[1],

@@ -597,7 +597,8 @@ int main(int argc, char **argv)
         int f0 = fails;
         start_world(2, MODE_SURVIVAL);
         idle(2);
-        int wx = ffloor(P.x) + 3, wz = ffloor(P.z), wy = colh_at(wx, wz) + 8;
+        int wx = ffloor(P.x) + 3, wz = ffloor(P.z), wy = 0;
+        for (int k = -1; k <= 11; k++) for (int e = -1; e <= 1; e++) if (colh_at(wx + k, wz + e) + 8 > wy) wy = colh_at(wx + k, wz + e) + 8;   /* over all the land (and trees) below it */
         for (int k = -1; k <= 11; k++)
             for (int e = -1; e <= 1; e++) {
                 set_block(wx + k, wy - 1, wz + e, STONE);

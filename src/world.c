@@ -133,36 +133,95 @@ static int lerp_level(const int *lv, int y, int vs)
     return lv[k] + ((lv[k + 1] - lv[k]) * f >> 8);
 }
 
-/* Tree candidates: one per 6x6 cell at a hashed spot. Returns trunk height, 0 = none. */
+/* Trees live and die (milestone 15): one per 6x6 cell at a time. A cell's tree lives L game days (24-48, the cell's
+ * own), then stands dead, falls and rots, and the next one comes up at a new spot in the cell (gap dynamics, as a real
+ * wood renews itself; a cell's start is its own, so a wood is of every age). A tree is a pure function of the cell
+ * and the day: nothing saved, made when its column is. A trunk spot with a block the player put in it (a roof, a
+ * wall) grows none, so a tree never comes up inside what was built; chopped wood stays chopped. */
 #define TCELL 6
-static int tree_in_cell(int cx, int cz, int *tx, int *tz, int *ground)
+#define T_SAP   2                           /* game days a sapling */
+#define T_YOUNG 6                           /* .. young (small), then grown, then old for the last fifth */
+#define T_SNAG  2                           /* dead, standing */
+#define T_FALL  3                           /* fallen, rotting into the ground; then the next */
+
+static unsigned ebucket_of(int x, int z);
+static bool built_col(int x, int z)          /* a block the player put in this column */
 {
-    uint32_t r = hash4(cx, 0, cz, 21);
+    for (int i = ebucket[ebucket_of(x, z)]; i; i = edits[i - 1].next)
+        if (edit_x(&edits[i - 1]) == x && edit_z(&edits[i - 1]) == z && edits[i - 1].b != AIR) return true;
+    return false;
+}
+
+/* The cell's tree today: its trunk height (0 = none), spot, ground and stage (TS_*); *dir the way a fallen one lies. */
+static int tree_in_cell(int cx, int cz, int *tx, int *tz, int *ground, int *stage, int *dir)
+{
+    uint32_t c0 = hash4(cx, 0, cz, 21);
+    int life = 24 + (int)(c0 % 25), per = life + T_SNAG + T_FALL;
+    uint32_t d = (uint32_t)nature_day() + (c0 >> 8) % (uint32_t)per;
+    int gen = (int)(d / (uint32_t)per), age = (int)(d % (uint32_t)per);
+    uint32_t r = hash4(cx, gen, cz, 23);                  /* this generation's: whether, where, how tall */
     if ((int)(r % 96) >= tree_share(cx * TCELL, cz * TCELL)) return 0;   /* by the rain and the cold (climate.c) */
     *tx = cx * TCELL + 1 + (int)((r >> 4) % 4);
     *tz = cz * TCELL + 1 + (int)((r >> 8) % 4);
     int h = height_at(*tx, *tz);
-    if (h <= SEA + 1 || h > BUILD_TOP - 12) return 0;
+    if (h <= SEA + 1 || h > BUILD_TOP - 12 || built_col(*tx, *tz)) return 0;
     *ground = h;
+    *stage = age < T_SAP ? TS_SAPLING : age < T_YOUNG ? TS_YOUNG : age < life * 4 / 5 ? TS_GROWN : age < life ? TS_OLD
+           : age < life + T_SNAG ? TS_SNAG : TS_FALLEN;
+    *dir = (int)(r >> 20) & 3;
     return 4 + (int)((r >> 12) % 2);
+}
+
+int tree_of_cell(int cx, int cz, int *tx, int *tz, int *stage) { int g, dir; return tree_in_cell(cx, cz, tx, tz, &g, stage, &dir); }
+
+int tree_stage_at(int x, int z)
+{
+    for (int cz = fdiv(z - 2, TCELL); cz <= fdiv(z + 2, TCELL); cz++)
+        for (int cx = fdiv(x - 2, TCELL); cx <= fdiv(x + 2, TCELL); cx++) {
+            int tx, tz, g, st, dir;
+            if (!tree_in_cell(cx, cz, &tx, &tz, &g, &st, &dir)) continue;
+            int dx = x - tx, dz = z - tz, along = dir & 1 ? dz : dx, across = dir & 1 ? dx : dz;
+            if (dir & 2) along = -along;
+            if ((dx == 0 && dz == 0) || (st == TS_FALLEN && across == 0 && along >= 0 && along <= 2)) return st;
+        }
+    return -1;
 }
 
 static void put_leaf(uint8_t *c, int y) { if (y < WH && c[y] == AIR) c[y] = LEAVES; }
 
-/* The leaves and trunks that reach column (x, z) from trees up to 2 blocks away. */
+/* The leaves and wood that reach column (x, z) from trees up to 2 blocks away. */
 static void add_trees(int x, int z, uint8_t *c)
 {
     for (int cz = fdiv(z - 2, TCELL); cz <= fdiv(z + 2, TCELL); cz++)
         for (int cx = fdiv(x - 2, TCELL); cx <= fdiv(x + 2, TCELL); cx++) {
-            int tx, tz, g, n = tree_in_cell(cx, cz, &tx, &tz, &g);
+            int tx, tz, g, st, dir, n = tree_in_cell(cx, cz, &tx, &tz, &g, &st, &dir);
             int dx = x - tx, dz = z - tz;
             if (!n || dx < -2 || dx > 2 || dz < -2 || dz > 2) continue;
-            int adx = dx < 0 ? -dx : dx, adz = dz < 0 ? -dz : dz, t = g + n;
-            if (adx < 2 || adz < 2) { put_leaf(c, t - 1); put_leaf(c, t); }      /* 5x5, no corners */
-            if (adx <= 1 && adz <= 1) put_leaf(c, t + 1);                         /* 3x3 */
-            if (adx + adz <= 1) put_leaf(c, t + 2);                               /* plus-shaped cap */
+            int adx = dx < 0 ? -dx : dx, adz = dz < 0 ? -dz : dz;
+            if (st == TS_SAPLING) { if (adx + adz == 0 && c[g + 1] == AIR) c[g + 1] = SAPLING; continue; }
+            if (st == TS_FALLEN) {                                         /* along the ground, 3 long, on a bed of soil */
+                int along = dir & 1 ? dz : dx, across = dir & 1 ? dx : dz;
+                if (dir & 2) along = -along;
+                if (across == 0 && along >= 0 && along <= 2) {
+                    int y = along ? height_at(x, z) + 1 : g + 1;
+                    if (y < WH && c[y] == AIR && c[y - 1] != AIR) c[y] = LOG;
+                    if (!along) c[g] = DIRT;
+                }
+                continue;
+            }
+            if (st == TS_YOUNG) n = 2;                                     /* small: a 3x3 crown */
+            int t = g + n;
+            if (st == TS_YOUNG) {
+                if (adx <= 1 && adz <= 1) put_leaf(c, t);
+                if (adx + adz <= 1) put_leaf(c, t + 1);
+            } else if (st != TS_SNAG) {
+                bool thin = st == TS_OLD;                                  /* old: the crown thins */
+                if (adx < 2 || adz < 2) for (int y = t - 1; y <= t; y++) if (!thin || hash4(x, y, z, 24) % 3) put_leaf(c, y);   /* 5x5, no corners */
+                if (adx <= 1 && adz <= 1 && (!thin || hash4(x, t + 1, z, 24) % 3)) put_leaf(c, t + 1);   /* 3x3 */
+                if (adx + adz <= 1) put_leaf(c, t + 2);                    /* plus-shaped cap */
+            }
             if (adx + adz == 0) {
-                for (int y = g + 1; y <= t; y++) c[y] = LOG;
+                for (int y = g + 1; y <= t - (st == TS_SNAG); y++) c[y] = LOG;   /* a snag: broken off */
                 c[g] = DIRT;
             }
         }

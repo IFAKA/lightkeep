@@ -33,7 +33,7 @@ static int green(int cx, int cz)
             int h = height_at(x, z);
             if (h <= SEA || h >= WH - 2) continue;
             gen_column(x, z, c);
-            n += (c[h + 1] >= FLOWER_R && c[h + 1] <= FLOWER_W) || c[h + 1] == SAPLING;
+            n += (c[h + 1] >= FLOWER_R && c[h + 1] <= FLOWER_W) || (c[h + 1] == SAPLING && tree_stage_at(x, z) < 0);   /* (not a wild tree's own) */
         }
     return n;
 }
@@ -133,6 +133,8 @@ static void press_on(int x, int y, int z) { aim_at((float)x + 0.5f, (float)y + 0
 static void back_to_play(void) { for (int i = 0; i < 6 && scr != SC_PLAY; i++) tap(BTN_B); }
 static void stock(int n) { for (int r = 0; r < NKR; r++) inv_add(keep_res_item[r], n); }
 
+static int cell6(int v) { return v >= 0 ? v / 6 : -((5 - v) / 6); }   /* the 6-block tree cell */
+
 int main(void)
 {
     runner_init();
@@ -211,7 +213,7 @@ int main(void)
         int green1 = green(bx, bz), tops = 0, dirt = 0;
         for (int s = 0; s < 4; s++) { int nx, nz; dark_nest_xz(k1, s, &nx, &nz); bare(nx, nz, &tops, &dirt); }
         printf("town land: %d flowers and young trees before, %d after; nests: %d of %d grassy tops bare\n", green0, green1, dirt, tops);
-        CHECK(green1 >= green0 + green0 / 2 + 20, "a town's land is greener: half as much again (%d -> %d)", green0, green1);
+        CHECK(green1 >= green0 + 50, "a town's land is greener: 50+ more (the model: 8 in 128 more flowers and 6 in 256 more young trees on its open tops; %d -> %d)", green0, green1);
         CHECK(tops >= 20 && dirt * 10 >= tops * 9, "its nests' land is bare dirt (%d of %d)", dirt, tops);
     }
     for (int r = 0; r < NKR; r++)
@@ -541,6 +543,40 @@ int main(void)
             idle(12); shot("keeps-10-guarded");
             back_to_play();
         }
+    }
+
+    /* ---------- trees' lives, in a new world ---------- */
+    start_world(3, MODE_SURVIVAL);
+    idle(3);
+    sx = ffloor(M.sx); sz = ffloor(M.sz);
+    go(sx, sz);
+    {   /* trees' lives (world.c): the loaded wood is the day's, made again when the day turns; a built-over trunk grows none */
+        int ok0 = 0, n0 = 0, ok1 = 0, n1 = 0, changed = 0;
+        int st0[11][11];
+        idle(TARGET_FPS + 2);                                  /* (the climate's first look: the window as made) */
+        for (int day = 0; day < 2; day++) {
+            if (day) { M.day += 9; idle(TARGET_FPS * 2 + WIN + 4); }   /* nine days on: the window made again, a row a frame */
+            for (int i = 0; i < 11; i++)
+                for (int j = 0; j < 11; j++) {
+                    int cx = cell6(sx) + i - 5, cz = cell6(sz) + j - 5, tx, tz, st = -1;
+                    if (!tree_of_cell(cx, cz, &tx, &tz, &st)) st = -1;
+                    if (day) changed += st != st0[i][j]; else st0[i][j] = st;
+                    if (st < 0 || abs(tx - sx) > 20 || abs(tz - sz) > 20) continue;   /* (in the window) */
+                    int g = height_at(tx, tz), b = get(tx, g + 1, tz);
+                    bool ok = st == TS_SAPLING ? b == SAPLING : b == LOG;
+                    if (day) { n1++; ok1 += ok; } else { n0++; ok0 += ok; }
+                }
+        }
+        printf("trees' lives: %d of %d trees as the day says; nine days on %d of %d, %d of 121 cells changed\n", ok0, n0, ok1, n1, changed);
+        CHECK(n0 >= 10 && ok0 * 10 >= n0 * 9, "the loaded trees are the day's (%d of %d)", ok0, n0);
+        CHECK(changed >= 10 && ok1 * 10 >= n1 * 9, "nine days on the wood has moved on and the land shows it (%d of %d)", ok1, n1);
+        int tx = 0, tz = 0, st = -1, cx = cell6(sx), cz = cell6(sz);
+        for (int i = 0; i < 64 && st < TS_YOUNG; i++) { cx = cell6(sx) + i % 8 - 4; cz = cell6(sz) + i / 8 - 4; if (!tree_of_cell(cx, cz, &tx, &tz, &st)) st = -1; }
+        int g = height_at(tx, tz);
+        set_block(tx, g + 9, tz, PLANKS);                      /* a roof over its trunk */
+        M.day++; idle(TARGET_FPS * 2 + WIN + 4);
+        CHECK(st >= TS_YOUNG && !tree_of_cell(cx, cz, &tx, &tz, &st) && get(tx, g + 1, tz) != LOG, "a trunk under a block the player put grows no tree");
+        set_block(tx, g + 9, tz, AIR);
     }
 
     /* ---------- creative: nothing ---------- */
