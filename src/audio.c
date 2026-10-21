@@ -82,7 +82,7 @@ enum { W_PULSE, W_TRI, W_SINE, W_BAND, W_GRIT, W_CRIK, W_GRAINS, W_GUST };   /* 
  * grouped in chirps (r0, r1), dc latching a chirp's gate; grains: random hits, each a damped sine at its own pitch
  * (lo..hi), one every gap samples (+- spread), the gap times grow at each, a hit's level times dec a sample, its pitch
  * times mul (Cook's PhISEM: gravel, debris, bubbles, a throat's pulses); gust: band noise whose pitch and strength
- * wander between random targets (lo to hi) every gap samples (Farnell, Designing Sound: wind) */
+ * wander between random targets (lo to hi) every gap samples (spread: 1 / gap) (Farnell, Designing Sound: wind) */
 #define NV   10
 #define NMUS 3                                     /* voices 0-2 are the music's: the melody on 0 and 1 by turns, the bass on 2 */
 #define END_LOG2 (-8.3f)                           /* a voice decays -50 dB over its length, or over 200 ms if shorter */
@@ -151,7 +151,7 @@ static void render(voice_t *v, float *out, float *send, int n)
             v->ge *= v->dec;
         } else if (v->wave == W_GUST) {
             if ((v->wait -= 1.0f) <= 0.0f) { v->lo = v->hi; v->hi = noise_val(&v->rng); v->wait = v->gap; }
-            float x = 1.0f - v->wait / v->gap, g = v->lo + (v->hi - v->lo) * x * x * (3.0f - 2.0f * x);
+            float x = 1.0f - v->wait * v->spread, g = v->lo + (v->hi - v->lo) * x * x * (3.0f - 2.0f * x);
             float c = 4.0f * (ph < 0.5f ? 0.5f - ph : ph - 0.5f) - 1.0f;
             s = (v->r0 + (v->r1 - v->r0) * v->nph) * c * 1.7f * (0.75f + 0.25f * g);
             v->nph += v->ninc;
@@ -244,7 +244,7 @@ static void gust(float f0, float f1, int lfo_ms, int ms, int vol, int delay_ms, 
     voice_t *v = grab();
     start(v, W_GUST, 0.5f, f0, f1, MS(ms), (float)vol, MS(delay_ms), MS(att_ms));
     if (!v) return;
-    v->ge = v->inc; v->gap = (float)MS(lfo_ms); v->wait = 1.0f; v->hi = noise_val(&v->rng); v->lo = v->hi;
+    v->ge = v->inc; v->gap = (float)MS(lfo_ms); v->spread = 1.0f / v->gap; v->wait = 1.0f; v->hi = noise_val(&v->rng); v->lo = v->hi;
 }
 #define SIN(f0, f1, ms, vol, dl) vx(W_SINE, 0.5f, f0, f1, ms, vol, dl, 3)
 #define P50(f0, f1, ms, vol, dl) vx(W_PULSE, 0.5f, f0, f1, ms, vol, dl, 2)
