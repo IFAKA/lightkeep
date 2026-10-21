@@ -1499,6 +1499,9 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     s->key = h->b | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12;
     if (cl_shade && lvl >= sky_S && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && cl_shades(((float)h->x + 0.5f - cl_ox) * (1.0f / CLC) - 0.5f, ((float)h->z + 0.5f - cl_oz) * (1.0f / CLC) - 0.5f)) {
         s->k = s->k * CL_SHADE >> 8; s->key |= 1 << 30;     /* a cloud's shadow: the sun's light off, the sky's left */
+        int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
+        if (hl > tl) tl = hl;
+        if (tl) { int k2 = s->k + lk[tl] * 3 / 4; s->k = k2 > lk[7] ? lk[7] : k2; s->key |= 1 << 29; }   /* a torch fills the shade back in, its own warm light shows */
     }
     int row = look_row[h->b] - 1;
     if (row < 0) { s->po = tex_off[h->b - 1]; return; }
@@ -1516,9 +1519,6 @@ static inline __attribute__((always_inline)) void sample(float ox, float oy, flo
     march(ox, oy, oz, dx, dy, dz, maxd, cam.skip, true, &h);
     h.wh = 16; h.flow = 0;
     if (h.b == WATER && wflow_seen) low_water(ox, oy, oz, dx, dy, dz, maxd, &h);
-        int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
-        if (hl > tl) tl = hl;
-        if (tl) { int k2 = s->k + lk[tl] * 3 / 4; s->k = k2 > lk[7] ? lk[7] : k2; s->key |= 1 << 29; }   /* a torch fills the shade back in, its own warm light shows */
     if (h.b == AIR) { s->key = 0; s->t = TCAP; s->wa = 32; return; }
     shade(&h, ox, oy, oz, dx, dy, dz, map, s);
     if (h.b != WATER) return;
