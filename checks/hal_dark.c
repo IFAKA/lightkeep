@@ -21,6 +21,10 @@
  *          --policy static,gut,reader,planner,full   --r N (raiders a trail)   --push Q   --acts A
  *          --scout C (reactions a scouting trip costs)   --good B (held: B bites or fewer)   --seeds N   --nights N
  *          --cap N (nest size)   --defs wall,water,light (a land's defences)   --hulk 0|1 (the broken wall)
+ *          --lure 1 --funnel 1|2 --pit N (a NEGATIVE experiment, all off by default: the dark sends a pushed raider to the
+ *          weakest-looking mouth; the planner leaves a decoy mouth open (1: where it stands, 2: elsewhere) with a pit that holds
+ *          N raiders. Planner held 84 -> 78 (decoy where it stands: it is pinned there all night) or 73-77 (decoy elsewhere),
+ *          at push 0.3, R 5, any N. A bluff fights the one-position rule; the push only ever hurts the player.)
  *          --sweep LO..HI (runs --r from LO to HI)
  *          --extra E (E trails get one more raider)   --land dark,wild (a region's rules, as the game reads them:
  *          siege.c's dark_land)   --lean T (nests start without trait T)   --sight 1 (SWAMP: raiders seen only
@@ -73,7 +77,7 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 enum { P_STATIC, P_GUT, P_READER, P_PLANNER, P_FULL, P_GUARD, NPOL };
 static const char *pol_name[NPOL] = { "static", "gut", "reader", "planner", "full", "guard" };
 
-typedef struct { int r, acts, scout, good, seeds, nights, cap, hulk, ndefs; int defs[3]; float push; int lean, sight, flood, deep, extra, trap, gacts, grebuild, gafter; } cfg_t;
+typedef struct { int r, acts, scout, good, seeds, nights, cap, hulk, ndefs; int defs[3]; float push; int lean, sight, flood, deep, extra, trap, gacts, grebuild, gafter, lure, funnel, pit; } cfg_t;
 typedef struct { float bites, held, top, mix[DK_KINDS], luck, choices, caught[DK_KINDS]; } out_t;
 static float caught_[DK_KINDS];
 
@@ -149,6 +153,8 @@ static void night_one(const cfg_t *c, int pol, uint32_t *rng, int *picks, float 
     int acts = pol == P_STATIC || pol == P_GUARD ? 0 : (pol == P_PLANNER || pol == P_FULL) ? c->acts - c->scout : c->acts;
     if (c->flood) acts -= rebuilt;
     int pos = pol == P_GUT ? (int)(dark_rand(rng) % 4) : stand(pol, scouted);
+    int pit = 0, dpos = 0;   /* --pit N: the funnel's pit holds the first N raiders to come (a kill zone) */
+    if (c->funnel && pol == P_PLANNER) { dpos = c->funnel == 2 ? (pos + 1) % 4 : pos; cur[dpos] = DEF_OPEN; pit = c->pit; }
     bool spent = false;
     int bites = 0, gacts[4] = {c->gacts, c->gacts, c->gacts, c->gacts};   /* guards: one change each, at their own mouth (no push: the player is not there) */
     for (int i = 0; i < n; i++) {
@@ -157,6 +163,15 @@ static void night_one(const cfg_t *c, int pol, uint32_t *rng, int *picks, float 
         if (s == h && spent && s == pos && dark_unit(rng) < c->push) {
             int alt[4], na = 0;
             for (int q = 0; q < 4; q++) if (q != pos && dark_pass(k, cur[q])) alt[na++] = q;
+            if (c->lure && na > 1) {   /* --lure 1: the dark reads the mouths and goes to the one that looks weakest (passes most kinds) */
+                int wv = -1, wn = 0, w[4];
+                for (int a = 0; a < na; a++) {
+                    int v = 0; for (int kk = 0; kk < DK_KINDS; kk++) v += dark_pass(kk, cur[alt[a]]);
+                    if (v > wv) { wv = v; wn = 0; }
+                    if (v == wv) w[wn++] = alt[a];
+                }
+                memcpy(alt, w, sizeof(int) * (size_t)wn); na = wn;
+            }
             if (na && n < MAXQ) {
                 int q = alt[dark_rand(rng) % (uint32_t)na], at = i + 4 < n + 1 ? i + 4 : n;
                 memmove(kind + at + 1, kind + at, (size_t)(n - at)); memmove(trail + at + 1, trail + at, (size_t)(n - at));
@@ -167,6 +182,7 @@ static void night_one(const cfg_t *c, int pol, uint32_t *rng, int *picks, float 
                 continue;
             }
         }
+        if (pit > 0 && s == dpos && !dark_pass(k, cur[s]) == 0 && cur[s] == DEF_OPEN) { pit--; caught_[k]++; for (int j = 0; j < DK_KINDS; j++) seen[s][j] *= 0.97f; seen[s][k] += 1; continue; }
         if (s == trap) { trap = -1; caught_[k]++; if (pol != P_GUT && acts > 0) pos = stand(pol, scouted); continue; }
         bool stopped = !dark_pass(k, cur[s]);
         if (!c->sight || s == pos || !stopped) {   /* SWAMP: a raider is seen near the player, or at the store */
@@ -335,6 +351,9 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--flood")) c.flood = atoi(v);
         else if (!strcmp(a, "--deep")) c.deep = atoi(v);
         else if (!strcmp(a, "--trap")) c.trap = atoi(v);
+        else if (!strcmp(a, "--lure")) c.lure = atoi(v);
+        else if (!strcmp(a, "--funnel")) c.funnel = atoi(v);
+        else if (!strcmp(a, "--pit")) c.pit = atoi(v);
         else if (!strcmp(a, "--gacts")) c.gacts = atoi(v);
         else if (!strcmp(a, "--grebuild")) c.grebuild = atoi(v);
         else if (!strcmp(a, "--gafter")) c.gafter = atoi(v);
