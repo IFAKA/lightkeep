@@ -1008,7 +1008,7 @@ static void rain_px(uint16_t *fb, int x, int y, int y0, int y1, uint16_t c, int 
 {
     if (x < 0 || x >= LK_VIEW_W || y < y0 || y >= y1 || y >= VY + LK_VIEW_H) return;
     uint16_t *q = &fb[y * SCREEN_W + VX + x];
-    *q = blend565(*q, c, a);
+    *q = blend565(*q, c, a > 32 ? 32 : a);   /* blend565 wraps to black past 32: near snow asked for 42 */
 }
 
 void view_weather(uint16_t *fb, int y0, int y1)
