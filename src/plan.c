@@ -235,7 +235,7 @@ void plan_tab_draw(uint16_t *fb, rect_t r)
         if (ptop + 7 < nideas) kit_more(fb, r.x + r.w / 2 - 5, r.y + 48 + 7 * 18 - 3, false, K_MUTED);
         kit_text_c(fb, r, r.y + 178, help, K_INFO);
         ui_fmt(t, sizeof t, "PLANS DONE: %u", M.plans_done);
-        kit_text_c(fb, r, r.y + 158, t, K_TITLE);
+        kit_text_r(fb, r.x + r.w - 8, r.y + 28, t, K_MUTED);
         return;
     }
     plan_text(t, sizeof t);
@@ -249,7 +249,7 @@ void plan_tab_draw(uint16_t *fb, rect_t r)
         kit_text(fb, r.x + 14, y, s, on ? K_TEXT : i == PR_PLAN ? K_TITLE : K_MUTED);
     }
     plan_where(t, sizeof t);
-    kit_text_c(fb, r, r.y + 158, t, K_TITLE);
+    kit_text_r(fb, r.x + r.w - 8, r.y + 28, t, K_MUTED);
     help = sel == PR_PLAN ? "WHAT YOU WANTED TO DO NEXT" : sel == PR_DONE ? "YOUR WORD: NOTHING CHECKS IT" :
            sel == PR_CHANGE ? "PICK ANOTHER IDEA" : "THE ARROW POINTS TO ITS SPOT";
     kit_text_c(fb, r, r.y + 178, help, K_INFO);
