@@ -14,19 +14,25 @@ uint16_t tex_n[NBLOCK - 1], tex_end;   /* colours in each palette; the pool used
    ground after a fire black with ash; dead wood bleached silver, or charred black by a fire. Stone and cobble by the
    climate too: moss on a third of their grain where the land is wet, sun-warmed tan on dry land, a cold blue-grey with
    pale lichen in the cold. Winter's snow by the climate: none on a dry land's grass and leaves (too little falls), half
-   the green under it in the cold (a snowbound land), as made elsewhere. */
+   the green under it in the cold (a snowbound land), as made elsewhere. Water by the climate, as real water's colour is
+   what is in it and under it (Minecraft's biome water colours do the same): clear turquoise on dry land (little life in
+   it, pale sand under: light comes back off the floor), a dark deep blue in the cold, green-brown on wet land (plankton
+   and the tea of dead leaves); render.c makes the dry land's clearer and the wet land's murkier. */
 static void tex_compact(void);
-uint16_t look_po[8][4];
+uint16_t look_po[LOOK_ROWS][4];
 static int look_winter;
-const int8_t look_row[NBLOCK] = {[GRASS] = 1, [LEAVES] = 2, [DIRT] = 3, [LOG] = 4, [LOG_X] = 5, [LOG_Z] = 6, [STONE] = 7, [COBBLE] = 8};
-static const uint8_t look_nv[8] = {4, 4, 2, 3, 3, 3, 4, 4};
+const int8_t look_row[NBLOCK] = {[GRASS] = 1, [LEAVES] = 2, [DIRT] = 3, [LOG] = 4, [LOG_X] = 5, [LOG_Z] = 6, [STONE] = 7, [COBBLE] = 8, [WATER] = 9};
+static const uint8_t look_nv[LOOK_ROWS] = {4, 4, 2, 3, 3, 3, 4, 4, 4};
 
 static uint16_t look_colour(int row, int v, int i, uint16_t c)
 {
     int r = c >> 11 << 3, g = (c >> 5 & 63) << 2, b = (c & 31) << 3, l = (r * 77 + g * 150 + b * 29) >> 8;
     static const uint16_t tint[2][3][3] = {{{410, 235, 243}, {179, 200, 320}, {141, 243, 192}},    /* grass: dry, cold, lush (of 256) */
                                            {{435, 243, 256}, {166, 179, 346}, {154, 269, 205}}};   /* leaves */
-    if (row >= 6) {                                        /* stone, cobble */
+    if (row == 8) {                                        /* water: dry, cold, wet (of 256) */
+        static const uint16_t wt[3][3] = {{243, 435, 282}, {218, 205, 230}, {486, 320, 154}};
+        r = r * wt[v - 1][0] >> 8; g = g * wt[v - 1][1] >> 8; b = b * wt[v - 1][2] >> 8;
+    } else if (row >= 6) {                                 /* stone, cobble */
         if (v == 3 && i % 3 == 0) { r = l * 70 / 256 + 20; g = l * 120 / 256 + 30; b = l * 50 / 256 + 10; }   /* moss */
         else if (v == 1) { r = r * 290 >> 8; g = g * 250 >> 8; b = b * 200 >> 8; }    /* sun-warmed tan */
         else if (v == 2) { if (i % 4 == 0) r = g = b = l * 300 / 256 + 30; else { r = r * 220 >> 8; g = g * 236 >> 8; b = b * 280 >> 8; } }   /* lichen, blue-grey */
@@ -50,7 +56,7 @@ static void tex_looks(void)
 {
     tex_compact();                                         /* (the pool packed: room for them, about 340 colours) */
     int at = tex_end;
-    for (int row = 0; row < 8; row++) {
+    for (int row = 0; row < LOOK_ROWS; row++) {
         int b = 0;
         while (look_row[b] != row + 1) b++;
         int o = tex_off[b - 1], n = tex_n[b - 1];

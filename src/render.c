@@ -1277,7 +1277,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     if (row < 0) { s->po = tex_off[h->b - 1]; return; }
     int lk = col_look(h->x, h->z), lv = row < 2 || row >= 6 ? lk & 3 : row == 2 ? lk >> 3 & 1 : lk & LOOK_DEAD ? 1 + (lk >> 3 & 1) : 0;
     s->po = look_po[row][lv];
-    s->key |= lv << 28;                                     /* (water's flow bits: never a look's block) */
+    s->key ^= lv << (h->b == WATER ? 26 : 28);              /* (water's: under its flow bits, on its plane's) */
 }
 
 static inline uint16_t color(int b, int po, int face, int k, int tg, int u, int v, int t);
@@ -1305,7 +1305,8 @@ static inline __attribute__((always_inline)) void sample(float ox, float oy, flo
     int see = maxd - (int)(r * ONE);
     hit_t g;
     march(ox + dx * r, oy + dy * r, oz + dz * r, dx, dy, dz, see < WSEE * ONE ? see : WSEE * ONE, WATER, true, &g);
-    int wa = g.b == AIR ? 32 : 20 + (g.t * 3 >> FX);         /* 20/32 water at the surface, solid ~4 blocks down */
+    int wl = s->po == look_po[8][LOOK_DRY] ? -4 : s->po == look_po[8][LOOK_LUSH] ? 4 : 0;   /* dry land's clearer, wet land's murkier */
+    int wa = g.b == AIR ? 32 : 20 + wl + (g.t * 3 >> FX);    /* 20/32 water at the surface, solid ~4 blocks down */
     if (wa >= 32) return;
     samp_t b;
     g.wh = 16; g.flow = 0;

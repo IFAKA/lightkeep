@@ -341,10 +341,10 @@ void cover_column(int x, int z, int h, uint8_t *c)
 
 /* How the land's grass and leaves look (LOOK_*), as a place's climate colours them: dry land's grass cures gold (more
    in a dry year), the cold's is dark and blue, a wet land's deep green; a grain a column, so an edge is a belt. */
-int climate_look(int x, int z)
+int climate_look(int x, int z, int grain)
 {
     clim_t k = climate_at(x, z);
-    int g = (int)(hash4(x, 2, z, 29) & 31) - 16, m = k.m + 24 * climate_wetyear() / 256 + g;
+    int g = grain ? (int)(hash4(x, 2, z, 29) & 31) - 16 : 0, m = k.m + 24 * climate_wetyear() / 256 + g;
     return k.t + g < T_COLD + 20 ? LOOK_COLD : m < M_DESERT + 30 ? LOOK_DRY : m > M_WET ? LOOK_LUSH : 0;
 }
 

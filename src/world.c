@@ -418,7 +418,7 @@ void gen_column(int x, int z, uint8_t *c)
 {
     int h = coast_at(x, z);
     bool sandy = desert_at(x, z) || h <= SEA + 1, cold = cold_at(x, z), snow = snow_at(x, z);
-    gen_look = (uint8_t)climate_look(x, z);
+    gen_look = (uint8_t)climate_look(x, z, h >= SEA);   /* water's look has no grain: one water, one colour */
     int iron_m = sandy ? 159 : cold ? 95 : 127;   /* one in 160, 96 or 128 stone cells: the mean stays near one in 128 */
     c[0] = cell_of(BEDROCK);
     for (int y = 1; y < WH; y++) {

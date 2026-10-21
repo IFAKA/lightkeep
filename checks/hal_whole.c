@@ -573,11 +573,11 @@ int main(int argc, char **argv)
     printf("--- the land's look\n");
     {
         /* each look's palette against the block's own: the means of a face's texels (green texels for grass and leaves) */
-        int m[8][4][4] = {{{0}}};                              /* row, variant: r, g, b, lum */
-        for (int row = 0; row < 8; row++) {
+        int m[LOOK_ROWS][4][4] = {{{0}}};                      /* row, variant: r, g, b, lum */
+        for (int row = 0; row < LOOK_ROWS; row++) {
             int b = 0;
             while (look_row[b] != row + 1) b++;
-            int f = row == 0 || row == 2 ? 1 : 0;              /* grass, dirt: the top; leaves, wood: a side */
+            int f = row == 0 || row == 2 || row == 8 ? 1 : 0;  /* grass, dirt, water: the top; leaves, wood: a side */
             for (int v = 0; v < 4; v++) {
                 int sr = 0, sg = 0, sb = 0, n = 0;
                 for (int i = 0; i < 64; i++) {
@@ -609,6 +609,14 @@ int main(int argc, char **argv)
             CHECK(v[1][0] > v[1][2] + 12 && v[1][0] - v[1][2] > v[0][0] - v[0][2], "%s: dry land's is warm (tan)", row == 6 ? "stone" : "cobble");
             CHECK(v[2][2] > v[2][0] && v[2][2] - v[2][0] > v[0][2] - v[0][0], "%s: the cold's is blue-grey", row == 6 ? "stone" : "cobble");
         }
+        {   /* water by the climate: turquoise on dry land, a dark deep blue in the cold, green-brown on wet land */
+            int (*v)[4] = m[8];
+            printf("water: as made %d,%d,%d  dry %d,%d,%d  cold %d,%d,%d  wet %d,%d,%d\n", v[0][0], v[0][1], v[0][2],
+                   v[1][0], v[1][1], v[1][2], v[2][0], v[2][1], v[2][2], v[3][0], v[3][1], v[3][2]);
+            CHECK(v[1][1] * 10 >= v[1][2] * 7 && v[1][1] * v[0][2] > v[0][1] * v[1][2] * 3 / 2, "water: dry land's is turquoise (green near its blue)");
+            CHECK(v[2][3] * 10 <= v[0][3] * 9 && v[2][2] > v[2][1] * 2, "water: the cold's is a darker deep blue");
+            CHECK(v[3][1] > v[3][2] && v[3][0] * 2 > v[3][2], "water: wet land's is green-brown");
+        }
         {   /* winter's snow by the climate: a grass top's snow-white texels, as made, dry, cold */
             render_season(WINTER);
             int sn[4] = {0};
@@ -629,7 +637,7 @@ int main(int argc, char **argv)
         int same = 0, cols = 0, kinds[4] = {0};
         for (int z = (int)P.z - 20; z < (int)P.z + 20; z++)
             for (int x = (int)P.x - 20; x < (int)P.x + 20; x++, cols++) {
-                same += (col_look(x, z) & 3) == climate_look(x, z);
+                same += (col_look(x, z) & 3) == climate_look(x, z, coast_at(x, z) >= SEA);   /* (water's: no grain) */
                 kinds[col_look(x, z) & 3]++;
             }
         printf("window: %d of %d columns' looks as their climate's; made %d, dry %d, cold %d, wet %d\n", same, cols, kinds[0], kinds[1], kinds[2], kinds[3]);
@@ -638,7 +646,7 @@ int main(int argc, char **argv)
         for (int want = 1; want < 4 && dir; want++)
             for (int x = bx; x < bx + 4000; x += 8) {
                 int hz = height_at(x, bz);
-                if (hz <= SEA + 1 || climate_look(x, bz) != want || desert_at(x, bz)) continue;
+                if (hz <= SEA + 1 || climate_look(x, bz, 1) != want || desert_at(x, bz)) continue;
                 stand((float)x + 0.5f, (float)hz + 1, (float)bz + 0.5f);
                 P.yaw = 0.6f; P.pitch = -0.25f; idle(3);
                 char nm[16]; snprintf(nm, sizeof nm, "look%d", want); shot(nm);
