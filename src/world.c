@@ -211,7 +211,7 @@ static void add_trees(int x, int z, uint8_t *c)
                 int along = dir & 1 ? dz : dx, across = dir & 1 ? dx : dz;
                 if (dir & 2) along = -along;
                 if (across == 0 && along >= 0 && along <= 2) {
-                    int y = along ? height_at(x, z) + 1 : g + 1;
+                    int y = along ? coast_at(x, z) + 1 : g + 1;
                     if (y < WH && c[y] == AIR && c[y - 1] != AIR) c[y] = LOG;
                     if (!along) c[g] = DIRT;
                 }
@@ -307,6 +307,8 @@ static bool coal_at(int x, int y, int z, uint32_t r)
     return d == 0 || (d == 1 && (r & 7) != 0);
 }
 
+#define COAST_D   160                       /* game days a coast's field takes to turn over */
+#define COAST_STEP 36                       /* its noise this far off the middle: a block of land more or less */
 #define DUNE_D    2                         /* game days a dune takes to walk a block */
 #define DUNE_TH   140                       /* the noise over this: sand on the land, */
 #define DUNE_STEP 30                        /* a block more each this much over */
@@ -320,9 +322,22 @@ static int dune_rise(int x, int z)
 }
 int dune_at(int x, int z) { return desert_at(x, z) && height_at(x, z) > SEA + 1 ? dune_rise(x, z) : 0; }
 
+/* A coast wears back and builds out: the land within two blocks of the sea stands up to two higher or lower, by a field
+   64 blocks across that turns over every COAST_D game days (a beach's swing, a soft shore's retreat: real ones move
+   0.5-2 m a year, a few blocks a decade; here half a world decade). The land above it (trees, towns) is untouched. */
+int coast_at(int x, int z)
+{
+    int h = height_at(x, z), d = nature_day(), k = d / COAST_D, f = smooth8((d % COAST_D) * 256 / COAST_D);
+    if (h < SEA - 2 || h > SEA + 1 || built_col(x, z)) return h;
+    int a = vnoise2(x, z, 6, 60u + (uint32_t)k), b = vnoise2(x, z, 6, 61u + (uint32_t)k);
+    int n = (a + ((b - a) * f >> 8)) - 128, s = n > 0 ? n / COAST_STEP : -(-n / COAST_STEP);
+    h += s < -2 ? -2 : s > 2 ? 2 : s;
+    return h < SEA - 2 ? SEA - 2 : h > SEA + 1 ? SEA + 1 : h;
+}
+
 void gen_column(int x, int z, uint8_t *c)
 {
-    int h = height_at(x, z);
+    int h = coast_at(x, z);
     bool sandy = desert_at(x, z) || h <= SEA + 1, cold = cold_at(x, z), snow = snow_at(x, z);
     int iron_m = sandy ? 159 : cold ? 95 : 127;   /* one in 160, 96 or 128 stone cells: the mean stays near one in 128 */
     c[0] = cell_of(BEDROCK);

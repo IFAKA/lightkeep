@@ -293,13 +293,39 @@ int main(int argc, char **argv)
         sdays[0] += s > 0; sdays[1] += s < 0;
         for (int k = 0; k < 2; k++)
             for (int i = 0; i < sn[k]; i += 8) {
+                int hc = coast_at((int)sx[k][i], (int)sz[k][i]);
+                if (hc != (k ? SEA - 1 : SEA + 1)) continue;   /* (the coast has moved it today) */
                 gen_column((int)sx[k][i], (int)sz[k][i], col);
                 schecked++;
                 if (k == 0) sright += s > 0 ? col[SEA] == WATER && col[SEA + 1] == AIR : col[SEA + 1] == SAND;
                 else sright += s < 0 ? col[SEA] == AIR : col[SEA] == WATER;
             }
     }
+    long ccols = 0, cdays = 0, coff = 0, csum = 0, cfar = 0, cturn = 0, cmade = 0, cmadeok = 0;
+    for (int x = -3000; x <= 3000; x += 13)                /* the coast: ten world decades, a day in four */
+        for (int z = -3000; z <= 3000; z += 17) {
+            int h = height_at(x, z);
+            if (h < SEA - 2 || h > SEA + 1) continue;
+            ccols++;
+            int last = h;
+            for (int d = 1; d <= 10 * 10 * YEAR_D; d += 4) {
+                M.day = (uint16_t)d;
+                int c = coast_at(x, z);
+                cdays++; coff += c != h; csum += c - h; cfar += c - h <= -2 || c - h >= 2; cturn += c != last; last = c;
+                if (cmade < 300 && c != h && d % 64 == 1) {   /* the column made at its new height */
+                    gen_column(x, z, col); cmade++;
+                    int top = SEA + 2; while (top > 0 && (col[top] == AIR || col[top] == WATER)) top--;
+                    cmadeok += top == c || (c > SEA && climate_shore() > 0);
+                }
+            }
+        }
     in_world = false; M.day = 0; M.start = 0;
+    printf("the coast: %ld columns within 2 of the sea, off their height %ld%% of days (2 off %ld%%), on average %+.2f; changes %.1f a decade each; made at their height %ld of %ld\n",
+           ccols, cdays ? 100 * coff / cdays : 0, cdays ? 100 * cfar / cdays : 0, cdays ? (double)csum / cdays : 0.0, ccols ? cturn / 10.0 / ccols : 0.0, cmadeok, cmade);
+    CHECK(ccols >= 500 && coff * 100 >= cdays * 30 && coff * 100 <= cdays * 70, "a coast is off its height 30-70%% of days");
+    CHECK(cfar * 100 >= cdays * 3 && csum * 10 <= cdays * 3 && csum * 10 >= -cdays * 3, "up to two blocks, wearing back as much as building out");
+    CHECK(cturn >= ccols * 10 && cturn <= ccols * 10 * 6, "1-6 changes a decade for a shore column (the field turns over twice a decade; real shores: a few blocks a decade)");
+    CHECK(cmade >= 100 && cmadeok == cmade, "the column is made at the coast's height");
     printf("the moving land: dunes on %ld%% of a desert's land (at most %ld high), sand %ld then %ld a year on, %ld%% of columns changed, %ld%% as the dunes a year upwind; "
            "a column made as its dune %ld of %ld; the sea over the lowest shore %ld%% of days, off the shallowest floor %ld%%, the columns as the sea says %ld of %ld\n",
            dcols ? 100 * dhas / dcols : 0, dmax, dsand0, dsand1, dcols ? 100 * dmoved / dcols : 0, dcols ? 100 * ddown / dcols : 0,
@@ -308,7 +334,7 @@ int main(int argc, char **argv)
     CHECK(dsand1 * 100 >= dsand0 * 85 && dsand1 * 100 <= dsand0 * 115, "the sand stays, the dunes move");
     CHECK(dmoved * 100 >= dcols * 30 && ddown * 100 >= dcols * 90, "a year on: the dunes are where they stood 16 blocks upwind (but at a desert's edge)");
     CHECK(dshaped >= 50 && dshape * 100 >= dshaped * 95, "the column is made as its dune (but where a ruin or a wonder stands)");
-    CHECK(sn[0] >= 32 && sn[1] >= 32 && sright == schecked, "the shore's columns follow the sea's edge");
+    CHECK(sn[0] >= 32 && sn[1] >= 32 && schecked >= 800 && sright == schecked, "the shore's columns follow the sea's edge");
     CHECK(sdays[0] * 100 >= ENSO_D * 5 && sdays[0] * 100 <= ENSO_D * 15, "the sea over the lowest shore 5-15%% of days (a wet year's spring)");
     CHECK(sdays[1] * 100 >= ENSO_D * 12 && sdays[1] * 100 <= ENSO_D * 28, "off the shallowest floor 12-28%% of days (a dry year's summer and autumn)");
     double fri[4];

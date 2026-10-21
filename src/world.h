@@ -180,7 +180,8 @@ int  height_at(int x, int z);
 void world_reset(uint32_t seed);           /* new seed, no edits */
 enum { TS_SAPLING, TS_YOUNG, TS_GROWN, TS_OLD, TS_SNAG, TS_FALLEN, NTS_TREE };   /* a wild tree's life (world.c) */
 int  tree_stage_at(int x, int z);
-int  dune_at(int x, int z);                 /* a desert's sand over the land here today: 0-3 blocks (dunes walk downwind) */
+int  dune_at(int x, int z);
+int  coast_at(int x, int z);                /* the land's height today: height_at, but a shore within 2 of the sea wears back or builds out */                 /* a desert's sand over the land here today: 0-3 blocks (dunes walk downwind) */
 int  tree_of_cell(int cx, int cz, int *tx, int *tz, int *stage);   /* a 6x6 cell's wild tree today: trunk height, 0 none (drivers) */           /* the stage of the wild tree whose wood is in this column today, -1 none */
 void gen_column(int x, int z, uint8_t *c);   /* a column as generated (cell codes: cell_id them), WH of them */
 void world_spawn(float *x, float *y, float *z);

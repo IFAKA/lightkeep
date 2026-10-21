@@ -325,9 +325,9 @@ void climate_tick(uint32_t frame)
     if (w != rained) { trail(TK_WEATHER, w | (mood.space != 0) << 2); rained = (int8_t)w; }   /* and the weather met, and where */
     int fs = fire_since(px, pz), burn = fs >= 0 && fs < BURN_BLOOM ? 1 + (fs >= BURN_BARE) : 0;
     if (burn != in_burn) { if (burn) trail(TK_LIFE, LF_BURN | (burn - 1) << 3); in_burn = (int8_t)burn; }   /* and a fire's land met */
-    int h = height_at(px, pz), sh = climate_shore();
-    int edge = (sh > 0 && h == SEA + 1) || (sh < 0 && h == SEA - 1) ? 1 + (sh < 0) : dune_at(px, pz) ? 3 : 0;
-    if (edge != on_edge) { if (edge) trail(TK_LIFE, LF_LAND | (edge - 1) << 3); on_edge = (int8_t)edge; }   /* and the moving land: a flood, a bare floor, a dune */
+    int h = coast_at(px, pz), sh = climate_shore();
+    int edge = (sh > 0 && h == SEA + 1) || (sh < 0 && h == SEA - 1) ? 1 + (sh < 0) : dune_at(px, pz) ? 3 : h != height_at(px, pz) ? 4 : 0;
+    if (edge != on_edge) { if (edge) trail(TK_LIFE, LF_LAND | (edge - 1) << 3); on_edge = (int8_t)edge; }   /* and the moving land: a flood, a bare floor, a dune, a coast moved */
     uint32_t s = cover_sig();
     if (made_seed != wseed) { made_sig = s; made_seed = wseed; return; }   /* a world just put in: made with this cover */
     if (s == made_sig) return;
