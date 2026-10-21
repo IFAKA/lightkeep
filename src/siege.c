@@ -679,7 +679,11 @@ int dark_lines(char l[][48], int max)
     int t = dark_town();
     const keep_t *k = t >= 0 ? keep_get(t) : NULL;
     if (!k) { ui_fmt(l[n++], 48, "NO TOWN WITHIN %d BLOCKS", SIEGE_R); return n; }
-    ui_fmt(l[n++], 48, "THIS TOWN: %d OUT, %d RAIDERS", hd((float)k->x + 0.5f - M.sx, (float)k->z + 0.5f - M.sz), dark_r(k->x, k->z));
+    int out = hd((float)k->x + 0.5f - M.sx, (float)k->z + 0.5f - M.sz), g = tame_guards(t), gh = 0, gn = 0;
+    for (int s = 0; s < 4; s++) gn += g >> s & 1;
+    if (!gn) ui_fmt(l[n++], 48, "THIS TOWN: %d OUT, %d RAIDERS", out, dark_r(k->x, k->z));
+    else if (gn < 4) ui_fmt(l[n++], 48, "TOWN: %d RAIDERS, GUARDS %d OF 4", dark_r(k->x, k->z), gn);   /* 4 hold it while you are away */
+    else ui_fmt(l[n++], 48, "TOWN: %d RAIDERS, %s", dark_r(k->x, k->z), dark_guarded(t, &gh, NULL) ? gh ? "GUARDS HELD" : "GUARDS LOST" : "GUARDED");
     int sl = slot_of(k, false);
     for (int s = 0; s < 4 && n < max; s++) {
         const char *d = dark_def_name[dark_mouth(k, s)], sd[2] = { dark_side_name[s][0], 0 };

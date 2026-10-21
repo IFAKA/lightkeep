@@ -111,7 +111,7 @@ static void draw_nights(uint16_t *fb, rect_t r)
     char l[13][48];
     int idx[TAME_TOWN], t = dark_town(), nt = t >= 0 ? tame_of(t, idx) : 0;
     int n = dark_lines(l, 13 - nt);
-    for (int i = 0; i < n; i++) kit_text(fb, r.x + 10, r.y + 28 + i * 13, l[i], i == 0 ? K_TITLE : !strncmp(l[i], "THIS", 4) ? K_INFO : K_TEXT);
+    for (int i = 0; i < n; i++) kit_text(fb, r.x + 10, r.y + 28 + i * 13, l[i], i == 0 ? K_TITLE : !strncmp(l[i], "THIS", 4) || !strncmp(l[i], "TOWN:", 5) ? K_INFO : K_TEXT);
     if (nt_sel >= nt) nt_sel = nt ? nt - 1 : 0;
     for (int i = 0; i < nt; i++) {
         int q = idx[i], j = tame_job(q), y = r.y + 28 + (n + i) * 13;
@@ -120,7 +120,9 @@ static void draw_nights(uint16_t *fb, rect_t r)
         if (on) kit_row(fb, r.x + 6, y - 2, r.w - 12, 12);
         ui_fmt(w, sizeof w, "TAME %s", dark_kind_name[tame_kind(q)]);
         kit_text(fb, r.x + 10, y, w, on ? K_GOOD : K_INFO);
-        if (j == TJ_SCOUT || j == TJ_GUARD) ui_fmt(w, sizeof w, "%s %s", tame_job_name[j], dark_side_name[tame_nest(q)]);
+        int gm = 0;
+        if (j == TJ_GUARD && dark_guarded(t, NULL, &gm)) ui_fmt(w, sizeof w, "GUARDS %s: %s", dark_side_name[tame_nest(q)], dark_def_name[gm >> (tame_nest(q) * 4) & 15]);   /* the mouth it set */
+        else if (j == TJ_SCOUT || j == TJ_GUARD) ui_fmt(w, sizeof w, "%s %s", tame_job_name[j], dark_side_name[tame_nest(q)]);
         else ui_fmt(w, sizeof w, "%s", tame_job_name[j]);
         kit_text_r(fb, r.x + r.w - 10, y, w, on ? K_GOOD : j == TJ_CARRY && t < MAX_KEEPS ? K_MUTED : K_INFO);   /* (carrying: only a region's road) */
     }

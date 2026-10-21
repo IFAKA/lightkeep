@@ -439,6 +439,17 @@ int main(void)
         idle(4);
         int held2 = -1, mouths2 = 0;
         CHECK(dark_guarded(r3, &held2, &mouths2) == 1 && held2 == gheld && mouths2 == mouths, "a reload keeps the guarded town");
+        {   /* the NIGHTS tab at a guarded town: its last night away, each guard's mouth */
+            go(k->x + 3, k->z);
+            char nl[13][48]; int nn = dark_lines(nl, 13 - TAME_TOWN), says = 0, wide = 0;
+            for (int i = 0; i < nn; i++) { says += strstr(nl[i], gheld ? "GUARDS HELD" : "GUARDS LOST") != NULL; if (strlen(nl[i]) > 36) wide++; }   /* (the panel clips past about 40) */
+            CHECK(says == 1 && wide == 0, "NIGHTS: the guarded town's last night (%s), every line fits", nn > 4 ? nl[4] : "?");
+            tap(BTN_START); tap(BTN_DOWN); tap(BTN_A);
+            extern int goal_tab;
+            for (int i = 0; i < 4 && goal_tab != 3; i++) tap(BTN_L);
+            idle(12); shot("keeps-10-guarded");
+            back_to_play();
+        }
     }
 
     /* ---------- creative: nothing ---------- */
