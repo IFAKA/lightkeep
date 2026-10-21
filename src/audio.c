@@ -815,6 +815,7 @@ void sfx_pitch(int id, int semi)
 }
 
 void sfx_degree(int id, int steps) { cur.deg = steps; play(id, 1.0f, 0.0f); }
+void sfx_soft(int id, float gain) { play(id, gain, 0.0f); }
 
 /* A sound from a place: full within 2 blocks, silent from 16 (Minecraft's linear fall-off), more echo when far. */
 void sfx_at(int id, float x, float y, float z)

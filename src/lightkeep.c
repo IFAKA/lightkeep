@@ -534,7 +534,7 @@ static void ruin_trap(int x, int y, int z)
     ruin_touch(x, y, z, s->n && items[s->id].kind == K_PICK);
 }
 
-/* Things picked up in a run (a chain of blocks mined) chime once: the block's own break sound is the reward, not a rising ladder. */
+/* A pickup is a quiet tick under the break sound that made it, the same pitch every time (no rising ladder). */
 static uint32_t pick_at;
 static int pick_run;
 
@@ -544,7 +544,7 @@ static void give(int id, int n)
     if (inv_add(id, n)) { toast("INVENTORY FULL", "PRESS E TO TRASH SOMETHING"); return; }   /* answer */
     pick_run = frame - pick_at < 40;
     pick_at = frame;
-    if (!pick_run) sfx(SFX_PICKUP);
+    sfx_soft(SFX_PICKUP, pick_run ? 0.18f : 0.35f);       /* always there, never over the break: quiet, the first of a run a little clearer */
 }
 
 static void give_drop(int b, int x, int y, int z)
@@ -668,6 +668,20 @@ static void scoop(void)
     pick_wet(REACH, &w);
     if (w.b != WATER) return;
     bucket_used = true;
+    for (int hop = 0; hop < 12 && !water_is_source(w.x, w.y, w.z); hop++) {   /* flowing water: the bucket follows it upstream to where it starts */
+        static const int8_t up[5][3] = {{0, 1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
+        int cl = water_level(w.x, w.y, w.z), bl = cl, bk = -1;
+        for (int k = 0; k < 5; k++) {
+            int nx = w.x + up[k][0], ny = w.y + up[k][1], nz = w.z + up[k][2];
+            if (get(nx, ny, nz) != WATER) continue;
+            int l = k == 0 ? (cl == 8 || water_level(nx, ny, nz) == 0 ? 0 : 99) : water_level(nx, ny, nz);
+            if (k && l == 8) continue;
+            if (k == 0 && l == 99) continue;
+            if (l < bl || (k == 0 && cl == 8)) { bl = l; bk = k; }
+        }
+        if (bk < 0) break;
+        w.x += up[bk][0]; w.y += up[bk][1]; w.z += up[bk][2];
+    }
     if (!water_is_source(w.x, w.y, w.z)) { toast("ONLY STILL WATER FILLS A BUCKET", "TRY THE SPOT WHERE IT STARTS"); return; }   /* answer */
     if (!set_block(w.x, w.y, w.z, AIR)) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return; }
     sfx(SFX_WADE);
