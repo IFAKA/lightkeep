@@ -186,6 +186,7 @@ typedef struct {
 #include "tame.h"
 #include "wonders.h"
 #include "world.h"
+#include "climate.h"
 #include "render.h"
 #include "vaults.h"
 #include "siege.h"

@@ -272,6 +272,11 @@ int main(int argc, char **argv)
         }
     CHECK(bark >= 400 && skin2 < 10, "a held log shows instead of the hand (%d bark pixels, %d skin)", bark, skin2);
     /* the step: the hand sways with it, and VIEW MOTION: CALM holds it */
+    for (int dz = -8; dz <= 8; dz++)                      /* flat open ground to walk on, whatever the land */
+        for (int dx = -8; dx <= 8; dx++) {
+            set_block(gx + dx, gy - 1, gz + dz, GRASS);
+            for (int y = gy; y < gy + 4; y++) set_block(gx + dx, y, gz + dz, AIR);
+        }
     uint32_t sig0 = hand_sig();
     int moved = 0;
     for (int i = 0; i < 16; i++) { walk(); moved += hand_sig() != sig0; sig0 = hand_sig(); }

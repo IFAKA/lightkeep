@@ -1,0 +1,29 @@
+/*
+ * climate.h - what climate.c offers the other files. Included by lightkeep.h: include that, not this.
+ */
+#ifndef LK_CLIMATE_H
+#define LK_CLIMATE_H
+
+/* ---------- climate (climate.c) ---------- */
+enum { Z_PLAIN, Z_DESERT, Z_COLD, Z_WET };   /* a land's zone: fixed, from its climate */
+typedef struct { int16_t t, m, a; } clim_t; /* temperature, moisture (about 0..255, the year's mean: fixed); a: the
+                                              seasons' swing, + in the start's hemisphere */
+
+clim_t climate_at(int x, int z);
+int  climate_zone(int x, int z);
+int  climate_lat(int z);                   /* 0 on an equator .. 255 at a pole */
+int  climate_wind(int z);                  /* the way the wind blows along x (+1 or -1) at this latitude */
+bool desert_at(int x, int z);             /* hot and dry */
+bool wet_at(int x, int z);                /* wet, not cold: forest */
+bool cold_at(int x, int z);               /* cold (far from an equator, or high): snow, richer iron */
+int  tree_share(int x, int z);            /* of 96 tree cells, how many hold a tree here (0: none) */
+int  climate_season(void);                /* -256 deep winter .. 256 high summer in the start's hemisphere; 0: no clock */
+int  climate_wetyear(void);               /* -256 a dry year .. 256 a wet one (a 5-year cycle) */
+int  climate_temp_now(int x, int z);       /* the temperature with the season */
+bool snow_at(int x, int z);               /* snow on the ground now */
+void cover_column(int x, int z, int h, uint8_t *c);   /* gen_column: flowers, young trees, bare ground, by season and towns */
+uint32_t cover_sig(void);
+void climate_tick(uint32_t frame);         /* the season moved on: the window made again, row by row */
+size_t climate_ram(void);
+
+#endif

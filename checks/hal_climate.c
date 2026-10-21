@@ -1,0 +1,140 @@
+/*
+ * hal_climate.c - the climate (climate.c) against the real one: seeds of world, sampled on a grid, checked
+ * for what a real map shows, not for how it is made.
+ *
+ *   shares      desert, cold, forest, plains: each a real part of the world
+ *   belts       deserts sit in the dry belt beside an equator (lat 40..120 of 255), not on it or in the
+ *               middle latitudes; the cold grows toward a pole
+ *   altitude    high land is cold land; low land in the warm half is not
+ *   shadow      land past a range (upwind ridge 10+ blocks above it) is drier than land with none
+ *   contact     a desert next to the cold is rare (only where a peak stands by it)
+ *   reach       from each start, every zone within 1200 blocks
+ *   trees       forests have the most trees, deserts none, and no tree above the tree line
+ *
+ * usage: build/climate [seeds] [out.ppm]   (default 12; with a path, seed 1's map, 4096 blocks a side)
+ */
+#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include "hal.h"
+#include "runner.h"
+#include "svc_mem.h"
+#include "../games/lightkeep/lightkeep.h"
+
+uint32_t hal_time_us(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (uint32_t)(ts.tv_sec * 1000000u + ts.tv_nsec / 1000u); }
+void hal_present_rect(const uint16_t *fb, rect_t r) { (void)fb; (void)r; }
+void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
+
+static int checks, failed;
+#define CHECK(c, ...) do { checks++; if (!(c)) { failed++; printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static void map(const char *path)
+{
+    enum { N = 512, STEP = 8 };
+    FILE *f = fopen(path, "wb");
+    if (!f) { perror(path); return; }
+    fprintf(f, "P6\n%d %d\n255\n", N, N);
+    for (int j = 0; j < N; j++)
+        for (int i = 0; i < N; i++) {
+            int x = (i - N / 2) * STEP, z = (j - N / 2) * STEP, h = height_at(x, z), k = climate_zone(x, z);
+            int r, g, b;
+            if (h <= SEA) { r = 40; g = 70; b = 150; }
+            else if (k == Z_DESERT) { r = 220; g = 200; b = 130; }
+            else if (k == Z_COLD) { r = 235; g = 240; b = 245; }
+            else if (k == Z_WET) { r = 40; g = 110; b = 50; }
+            else { r = 120; g = 170; b = 80; }
+            int s = 80 + (h - SEA) * 4;
+            if (h > SEA) { r = r * s / 128; g = g * s / 128; b = b * s / 128; }
+            unsigned char px[3] = {(unsigned char)(r > 255 ? 255 : r), (unsigned char)(g > 255 ? 255 : g), (unsigned char)(b > 255 ? 255 : b)};
+            fwrite(px, 1, 3, f);
+        }
+    fclose(f);
+    printf("map: %s (%d blocks a side, z down)\n", path, N * STEP);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc > 2 && !strcmp(argv[1], "-s")) {             /* a start: its climate, and the land round it */
+        world_reset((uint32_t)atoi(argv[2]));
+        int sx = world_spawn_x();
+        clim_t c = climate_at(sx, 0);
+        printf("seed %s: start x %d, lat %d, t %d m %d (P plains D desert C cold F forest ~ sea, 8 blocks a cell)\n", argv[2], sx, climate_lat(0), c.t, c.m);
+        for (int z = -64; z <= 64; z += 8, putchar('\n'))
+            for (int x = sx - 96; x <= sx + 96; x += 8) putchar(height_at(x, z) <= SEA ? '~' : "PDCF"[climate_zone(x, z)]);
+        return 0;
+    }
+    int seeds = argc > 1 ? atoi(argv[1]) : 12;
+    if (seeds < 1) seeds = 12;
+    long zn[4] = {0}, land = 0;
+    long beltd = 0, belt = 0, eqd = 0, eq = 0, midd = 0, mid = 0;
+    long polec = 0, pole = 0, lowc = 0, lowl = 0, hic = 0, hi = 0;
+    long shm = 0, shn = 0, nsm = 0, nsn = 0, dz = 0, dzc = 0;
+    long tr[4] = {0}, trn[4] = {0}, abovetl = 0;
+    int reach_ok = 0;
+    for (int sd = 1; sd <= seeds; sd++) {
+        world_reset((uint32_t)sd);
+        if (sd == 1 && argc > 2) map(argv[2]);
+        for (int x = -2048; x < 2048; x += 32)
+            for (int z = -2048; z < 2048; z += 32) {
+                int h = height_at(x, z);
+                if (h <= SEA) continue;
+                land++;
+                int k = climate_zone(x, z), lat = climate_lat(z);
+                zn[k]++;
+                if (lat >= 40 && lat <= 120) { belt++; beltd += k == Z_DESERT; }
+                if (lat < 25) { eq++; eqd += k == Z_DESERT; }
+                if (lat >= 140 && lat <= 190) { mid++; midd += k == Z_DESERT; }
+                if (lat > 210) { pole++; polec += k == Z_COLD; }
+                if (h >= SEA + 20) { hi++; hic += k == Z_COLD; }
+                if (h <= SEA + 5 && lat < 120) { lowl++; lowc += k == Z_COLD; }
+                int w = -climate_wind(z), ridge = 0;
+                for (int d = 16; d <= 72; d += 8) { int u = height_at(x + w * d, z); if (u > ridge) ridge = u; }
+                clim_t c = climate_at(x, z);
+                if (lat >= 140 && lat <= 190) {            /* one belt, so latitude does not decide it */
+                    if (ridge >= h + 10) { shm += c.m; shn++; } else if (ridge <= h) { nsm += c.m; nsn++; }
+                }
+                if (k == Z_DESERT) {
+                    dz++;
+                    bool by = false;
+                    for (int a = -8; a <= 8 && !by; a += 8) for (int b = -8; b <= 8; b += 8) if (cold_at(x + a, z + b)) { by = true; break; }
+                    dzc += by;
+                }
+                trn[k]++; tr[k] += tree_share(x, z);
+                if (c.t < 40 && tree_share(x, z)) abovetl++;
+            }
+        int got = 0;
+        for (int k = 0; k < 4; k++) {
+            bool f = false;
+            for (int r = 0; r <= 1200 && !f; r += 24)
+                for (int a = 0; a < 64 && !f; a++) {
+                    int x = world_spawn_x() + (int)(r * fcos(a * 0.0982f)), z = (int)(r * fsin(a * 0.0982f));
+                    if (height_at(x, z) > SEA && climate_zone(x, z) == k) f = true;
+                }
+            got += f;
+        }
+        reach_ok += got == 4;
+    }
+    printf("land: %.0f%% plains, %.0f%% desert, %.0f%% cold, %.0f%% forest\n", 100.0 * zn[0] / land, 100.0 * zn[1] / land, 100.0 * zn[2] / land, 100.0 * zn[3] / land);
+    printf("desert share: dry belt %.0f%%, equator %.0f%%, middle %.0f%%; cold near a pole %.0f%%\n",
+           100.0 * beltd / belt, 100.0 * eqd / eq, 100.0 * midd / mid, 100.0 * polec / pole);
+    printf("cold: high land %.0f%%, warm lowland %.1f%%; moisture past a range %.0f, open %.0f; desert by cold %.1f%%\n",
+           100.0 * hic / hi, 100.0 * lowc / lowl, (double)shm / shn, (double)nsm / nsn, 100.0 * dzc / dz);
+    printf("trees per 96 cells: plains %.0f, desert %.0f, cold %.0f, forest %.0f; above the tree line %ld; all zones in reach %d of %d\n",
+           (double)tr[0] / trn[0], (double)tr[1] / trn[1], (double)tr[2] / trn[2], (double)tr[3] / trn[3], abovetl, reach_ok, seeds);
+    CHECK(zn[1] * 100 >= land * 10 && zn[1] * 100 <= land * 30, "desert is 10-30%% of the land");
+    CHECK(zn[2] * 100 >= land * 8 && zn[2] * 100 <= land * 28, "cold is 8-28%% of the land");
+    CHECK(zn[3] * 100 >= land * 10 && zn[3] * 100 <= land * 35, "forest is 10-35%% of the land");
+    CHECK(zn[0] * 100 >= land * 25 && zn[0] * 100 <= land * 60, "plains are 25-60%% of the land");
+    CHECK(beltd * eq > 2 * eqd * belt && beltd * mid > 2 * midd * belt, "deserts sit in the dry belt: twice their share at an equator or in the middle");
+    CHECK(polec * 2 > pole, "most land near a pole is cold");
+    CHECK(hic * 10 >= hi * 6, "high land is cold land (60%%+)");
+    CHECK(lowc * 100 <= lowl * 3, "warm lowland is almost never cold (3%% or less)");
+    CHECK(shn > 50 && shm * nsn + 30 * shn * nsn <= nsm * shn, "land past a range is 30+ drier (%ld columns)", shn);
+    CHECK(dzc * 100 <= dz * 5, "a desert by the cold is rare (5%% or less)");
+    CHECK(tr[3] * trn[0] > tr[0] * trn[3] && tr[1] == 0 && abovetl == 0, "forests hold the most trees, deserts none, none above the tree line");
+    CHECK(reach_ok == seeds, "every zone within 1200 blocks of every start");
+    printf("%d checks, %d failed\n", checks, failed);
+    return failed ? 1 : 0;
+}

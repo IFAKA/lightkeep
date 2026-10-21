@@ -81,7 +81,7 @@ static int smooth8(int f) { return f * f * (768 - 2 * f) >> 16; }   /* smoothste
 static int fdiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
 
 /* 2D value noise, lattice 2^sh blocks, result 0..255. */
-static int vnoise2(int x, int z, int sh, uint32_t salt)
+int vnoise2(int x, int z, int sh, uint32_t salt)
 {
     int gx = x >> sh, gz = z >> sh, m = (1 << sh) - 1;
     int fx = smooth8((x & m) << (8 - sh)), fz = smooth8((z & m) << (8 - sh));
@@ -101,12 +101,6 @@ int height_at(int x, int z)
     int h = 12 + cont * 14 / 256 + hills * 9 / 256 + det * 3 / 256 + mnt * mnt / 400;
     return h > BUILD_TOP - 8 ? BUILD_TOP - 8 : h;
 }
-
-bool desert_at(int x, int z) { return vnoise2(x, z, 8, 15) > 175; }
-/* A second slow field, the cold: snow on the ground, its iron richer (a desert's thinner), the ruins in frost. */
-bool cold_at(int x, int z) { return !desert_at(x, z) && vnoise2(x, z, 8, 17) > 185; }
-/* A third, the wet: forest (twice the trees); the cold keeps half of them. */
-bool wet_at(int x, int z) { return !desert_at(x, z) && !cold_at(x, z) && vnoise2(x, z, 8, 19) > 165; }
 
 #ifndef CAVE_TSH                           /* the caves' shape: measured with build/caves */
 #define CAVE_TSH   4                       /* tunnels: lattice 16 across */
@@ -144,12 +138,11 @@ static int lerp_level(const int *lv, int y, int vs)
 static int tree_in_cell(int cx, int cz, int *tx, int *tz, int *ground)
 {
     uint32_t r = hash4(cx, 0, cz, 21);
-    int px = cx * TCELL, pz = cz * TCELL;
-    if (wet_at(px, pz) ? r % 3 == 2 : cold_at(px, pz) ? r % 6 : r % 3) return 0;   /* a third of the cells; a forest two in three; the cold one in six */
+    if ((int)(r % 96) >= tree_share(cx * TCELL, cz * TCELL)) return 0;   /* by the rain and the cold (climate.c) */
     *tx = cx * TCELL + 1 + (int)((r >> 4) % 4);
     *tz = cz * TCELL + 1 + (int)((r >> 8) % 4);
     int h = height_at(*tx, *tz);
-    if (h <= SEA + 1 || h > 40 || desert_at(*tx, *tz)) return 0;
+    if (h <= SEA + 1 || h > BUILD_TOP - 12) return 0;
     *ground = h;
     return 4 + (int)((r >> 12) % 2);
 }
@@ -250,7 +243,7 @@ static bool coal_at(int x, int y, int z, uint32_t r)
 void gen_column(int x, int z, uint8_t *c)
 {
     int h = height_at(x, z);
-    bool sandy = desert_at(x, z) || h <= SEA + 1, cold = cold_at(x, z);
+    bool sandy = desert_at(x, z) || h <= SEA + 1, cold = cold_at(x, z), snow = snow_at(x, z);
     int iron_m = sandy ? 159 : cold ? 95 : 127;   /* one in 160, 96 or 128 stone cells: the mean stays near one in 128 */
     c[0] = cell_of(BEDROCK);
     for (int y = 1; y < WH; y++) {
@@ -263,7 +256,7 @@ void gen_column(int x, int z, uint8_t *c)
             else if (y < 30 && (int)((r >> 7) % (unsigned)(iron_m + 1)) == 1) b = cell_of(IRON_ORE);
             else if (y < 14 && (r & 511) == 2) b = cell_of(GEM_ORE);
         } else if (y < h) b = sandy ? SAND : DIRT;
-        else b = h < SEA ? (h < SEA - 4 ? GRAVEL : SAND) : sandy ? SAND : h > 42 || cold ? SNOW : GRASS;
+        else b = h < SEA ? (h < SEA - 4 ? GRAVEL : SAND) : sandy ? SAND : snow ? SNOW : GRASS;
         c[y] = b;
     }
     /* caves: tunnels where two noise fields are both near their middle, and deep down caverns where
@@ -286,14 +279,8 @@ void gen_column(int x, int z, uint8_t *c)
         }
     }
     add_vault(x, z, c);
-    if (!sandy) {
-        add_trees(x, z, c);
-        /* flowers on open grass, in patches of one colour with a few strays */
-        if (h > SEA && h + 1 < BUILD_TOP && c[h] == GRASS && c[h + 1] == AIR) {
-            uint32_t r = hash4(x, 1, z, 17);
-            if (r % 13 == 0) c[h + 1] = (uint8_t)(FLOWER_R + ((vnoise2(x, z, 4, 16) >> 6) + ((r >> 8) % 5 == 0)) % 4);
-        }
-    }
+    if (!sandy) add_trees(x, z, c);
+    cover_column(x, z, h, c);                              /* flowers, young trees, bare ground: by season and towns (climate.c) */
     ruin_column(x, z, c);
     wonder_t w;
     if (!wonder_at(x, z, &w)) return;
@@ -309,7 +296,10 @@ int world_spawn_x(void)
     if (for_seed == wseed && sx >= 0) return sx;
     for (sx = 0; sx < 4000; sx++) {
         int h = height_at(sx, 0);
-        if (h > SEA + 2 && h <= 36 && !desert_at(sx, 0) && !desert_at(sx + 24, 0)) break;
+        if (h <= SEA + 2 || h > 36 || climate_zone(sx, 0) != Z_PLAIN) continue;   /* plains: temperate, open */
+        int d = 8;
+        while (d <= 160 && height_at(sx + d, 0) > SEA + 1 && climate_zone(sx + d, 0) != Z_DESERT) d += 8;
+        if (d > 160) break;                                    /* and land for 160 blocks on: a start on a continent */
     }
     for_seed = wseed;
     return sx;

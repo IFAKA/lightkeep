@@ -108,13 +108,14 @@ the bottleneck line, a region's HELD n OF 3 NIGHTS), LIGHTS, NIGHTS (the edge, t
 ## Budgets (now)
 | | Used | Limit | Checked by |
 |---|---|---|---|
-| RAM | 390,994 B | 409,600 B | every game build (`--ram-check`) |
+| RAM | 395,923 B | 409,600 B | every game build (`--ram-check`) |
 | World save slot | 3,830 B | 3,840 B (one flash sector) | save.c, `build/marches` |
 | Block edits per world | | 16,384 (128 KB) | |
 | Frame | see `make cpu-lk` (QEMU estimate); never run on a board | 33.3 ms | |
 
 ## Open
-- **Biomes are two fields so far**: desert and cold (cold_at: snow ground, richer iron; raider nests start without swimmers in a desert, without shades in the cold). A wet field gives forest (twice the trees), the cold has half; ruins have fallen-roof holes, a mirrored hall in half of them and, in three ruins of ten, one way fallen in (never two): the fork is two ways or three; gems have one sink (the beacon); food, HOE, DOOR, bricks and paints feed no goal; moon phase and pets do not touch the night. PLAN.md 16.2 lists them with fills; none is built.
+- **Climate (climate.c, milestone 14)**: a land's zone is fixed by geography, as a real one: latitude bands along z (2048 blocks equator to equator; a start at a middle latitude), the circulation's wet equator, dry belt, wet middle and dry pole, colder higher up, wetter by the sea, a rain shadow past a range (winds by latitude), warmer slopes facing the equator. Zones: desert, cold, forest, plains (build/climate: shares, belts, altitude, shadow, reach). What grows on it moves with the real date: the snow line comes down in winter, flowers come with warmth and rain, a desert blooms in a wet year (a 5-year cycle), young trees at a forest's edge; a town's land is tended (more flowers, young trees), a nest's land dies to bare dirt. The far side of an equator has the other season. Open: weather (fronts, rain and snow), a tally of seasons seen; whether the change is noticed is unplayed.
+- **Open in the land**: ruins have fallen-roof holes, a mirrored hall in half of them and, in three ruins of ten, one way fallen in (never two): the fork is two ways or three; gems have one sink (the beacon); food, HOE, DOOR, bricks and paints feed no goal; moon phase and pets do not touch the night. PLAN.md 16.2 lists them with fills; none is built.
 - **Never run on a board**: the Pico host compiles (pico/, PICO.md) but no real numbers yet.
 - **The skill band**: gut 50.9 against planner 216 in the marches model, a skill share of 0.24.
 - **Real play only, learned by playing**: whether a new player finds the use mark, recipes, trails, eggs and the

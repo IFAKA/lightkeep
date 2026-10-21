@@ -92,6 +92,8 @@ static bool place_beacon(int *bx, int *by, int *bz)
 {
     int x = ffloor(P.x) + 2, z = ffloor(P.z), y = ground(x, z);
     for (int dy = 0; dy < 32; dy++) set_block(x, y + dy, z, AIR);  /* (open sky above it) */
+    for (int ax = x - 2; ax < x; ax++)                     /* and nothing between: a young tree, a flower */
+        for (int ay = ax == x - 2 && ffloor(P.y) > y ? ffloor(P.y) : y; ay < ffloor(P.y) + 3; ay++) set_block(ax, ay, z, AIR);
     hold(BEACON);
     idle(2);
     aim_at((float)x + 0.5f, (float)y - 0.02f, (float)z + 0.5f);

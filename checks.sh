@@ -44,6 +44,7 @@ lands    build/dark --lands | tail -1 | grep PASS
 vaults   build/vaults
 keeps    build/keeps
 ruins    build/ruins
+climate  build/climate
 marches  build/marches
 '
 

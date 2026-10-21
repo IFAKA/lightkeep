@@ -133,6 +133,8 @@ $(call tool,keeps,t,$(LKT_) hal/hal_keep_play.c)
 $(call tool,marches,t,$(LKT_) hal/hal_marches.c)
 # build/ruins: the frontier's ruins (ruins.c): the fork, the pit, the room, the trap
 $(call tool,ruins,t,$(LKT_) hal/hal_ruins.c)
+# build/climate [seeds] [out.ppm]: the climate (climate.c) against a real map: belts, altitude, rain shadow, trees
+$(call tool,climate,p,$(LKT_) hal/hal_climate.c)
 # build/sound [dir]: the soundtrack's loudness, key, DC, low end, aliasing, melodies, duck, echo, limiter
 $(call tool,sound,t,$(LKT_) hal/hal_sound.c)
 # build/caves [seeds]: the caves as a player meets them
@@ -160,10 +162,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title places \
-        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins sound caves balance \
+        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap
 LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail \
-        report alloc night craft sound whole pets ways food dark vaults keeps marches ruins
+        report alloc night craft sound whole pets ways food dark vaults keeps marches ruins climate
 
 all: headless
 

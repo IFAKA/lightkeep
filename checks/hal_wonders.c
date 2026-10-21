@@ -11,6 +11,7 @@
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <math.h>
 #include <time.h>
@@ -200,7 +201,8 @@ int main(int argc, char **argv)
         for (int cz = -5; cz <= 5; cz++)
             for (int cx = sx - 5; cx <= sx + 5; cx++) {
                 wonder_t w;
-                if (wonder_in_cell(cx, cz, &w) && !(have >> w.kind & 1)) { found[w.kind] = w; have |= 1 << w.kind; }
+                if (wonder_in_cell(cx, cz, &w) && (!(have >> w.kind & 1) || abs(cx - sx) + abs(cz) < abs(wonder_cell(found[w.kind].x) - sx) + abs(wonder_cell(found[w.kind].z))))
+                    { found[w.kind] = w; have |= 1 << w.kind; }   /* each kind's nearest */
             }
         if (have == (1 << NWK) - 1) seed = s * 7919u;
     }
@@ -360,6 +362,14 @@ int main(int argc, char **argv)
     /* the swift boots: faster on foot */
     stand(M.sx, M.sy, M.sz);
     idle(10);
+    {
+        int gx = ffloor(P.x), gz = ffloor(P.z), gy = ffloor(P.y);
+        for (int dz = -2; dz <= 2; dz++)                  /* open flat ground ahead, whatever the land */
+            for (int dx = -10; dx <= 1; dx++) {
+                set_block(gx + dx, gy - 1, gz + dz, GRASS);
+                for (int y = gy; y < gy + 4; y++) set_block(gx + dx, y, gz + dz, AIR);
+            }
+    }
     P.yaw = PI_F; x0 = P.x;
     float z0 = P.z;
     for (int i = 0; i < 40; i++) step_in(0, 127);
@@ -451,6 +461,7 @@ int main(int argc, char **argv)
         }
         const wonder_t *w = &found[best];
         float sx = (float)w->x + 0.5f, sz = (float)w->z + 0.5f;
+        stand(sx, (float)w->y + 1, sz);                    /* (its columns loaded first: colh_at reads the window) */
         stand(sx, (float)colh_at(w->x, w->z), sz);
         idle(TARGET_FPS + 2);
         int n0 = blooms_in(w, &bad, &g);

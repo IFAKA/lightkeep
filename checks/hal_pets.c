@@ -82,6 +82,13 @@ int main(void)
     M.tod = LK_DAY_LEN / 2;                                /* midday */
     toast_clear();
     idle(20);
+    int gx = ffloor(P.x), gz = ffloor(P.z), gy = ffloor(P.y);
+    for (int dz = -8; dz <= 8; dz++)                      /* flat open ground round you, whatever the land */
+        for (int dx = -8; dx <= 8; dx++) {
+            set_block(gx + dx, gy - 1, gz + dz, GRASS);
+            for (int y = gy; y < gy + 4; y++) set_block(gx + dx, y, gz + dz, AIR);
+        }
+    idle(10);
 
     int p = pet_adopt(MOB_BOAR, P.x + 2, P.y, P.z);
     idle(3);

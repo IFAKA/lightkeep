@@ -69,7 +69,8 @@ void lands_column(const wonder_t *w, int x, int z, int h, uint8_t *c)
 {
     if (!in_reach(w, x, z)) return;
     if (w->kind == WK_ISLAND && w->lvl + 1 < BUILD_TOP && c[w->lvl] == GRASS) h = w->lvl;   /* the island's own grass */
-    if (h <= SEA || h + 1 >= BUILD_TOP || c[h] != GRASS || c[h + 1] != AIR) return;
+    int up = c[h + 1];                                    /* the season's flower or young tree gives way: the land is its light's */
+    if (h <= SEA || h + 1 >= BUILD_TOP || c[h] != GRASS || (up != AIR && up != SAPLING && (up < FLOWER_R || up > FLOWER_W))) return;
     uint32_t r = hash4(x, 3, z, 97);
     if ((r & 63) >= LDENS) return;
     int s = stage_of(w);
