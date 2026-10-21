@@ -30,6 +30,11 @@
  *          game's real scale (T 18, K 2) the ladder is the unbudgeted one (87 / 76 / 54): what is mined does not change the night.
  *          With --wear 1 mining matters up to about one material a raider (4 x R), then saturates. Scouting vs mining is a real
  *          choice only at --scout 3 (planner wins 43% of cells, reader 53%); at 1 trip the planner wins 86% (dominant).)
+ *          --gates G (iron gates, off by default: G mouths a night, the leakiest, stop what their defence AND a second one stop).
+ *          Planner held by raid size R with G gates: G0 84/48/20 at R 5/7/9, G1 96/77/49, G2 100/97/87 (72 at R 11), G3 about
+ *          100 everywhere (too strong: cap at 2). The gut gains little (R7: 27 to 31 with 4), so gates amplify reading, not stats:
+ *          gut with 4 gates stays under the planner with none at R 5-8 (60/84, 46/67, 34/48, 26/32). One gate holds about 2
+ *          more raiders a trail.)
  *          --sweep LO..HI (runs --r from LO to HI)
  *          --extra E (E trails get one more raider)   --land dark,wild (a region's rules, as the game reads them:
  *          siege.c's dark_land)   --lean T (nests start without trait T)   --sight 1 (SWAMP: raiders seen only
@@ -82,7 +87,7 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 enum { P_STATIC, P_GUT, P_READER, P_PLANNER, P_FULL, P_GUARD, NPOL };
 static const char *pol_name[NPOL] = { "static", "gut", "reader", "planner", "full", "guard" };
 
-typedef struct { int r, acts, scout, good, seeds, nights, cap, hulk, ndefs; int defs[3]; float push; int lean, sight, flood, deep, extra, trap, gacts, grebuild, gafter, lure, funnel, pit, day, yield, cost, wear; } cfg_t;
+typedef struct { int r, acts, scout, good, seeds, nights, cap, hulk, ndefs; int defs[3]; float push; int lean, sight, flood, deep, extra, trap, gacts, grebuild, gafter, lure, funnel, pit, day, yield, cost, wear, gates; } cfg_t;
 typedef struct { float bites, held, top, mix[DK_KINDS], luck, choices, caught[DK_KINDS]; } out_t;
 static float caught_[DK_KINDS];
 
@@ -90,6 +95,8 @@ static float caught_[DK_KINDS];
 static float seen[4][DK_KINDS], nests[4][DK_KINDS];
 static int remc[4][DK_KINDS], cur[4], lay_[4];
 
+static int gate_[4], comp_[4];   /* --gates G: a mouth with an iron gate stops what its defence AND a second one (comp_) stop */
+static bool gp(int k, int s) { return dark_pass(k, cur[s]) && (!gate_[s] || dark_pass(k, comp_[s])); }
 static int count_pass(int s, int def) { int n = 0; for (int k = 0; k < DK_KINDS; k++) if (dark_pass(k, def)) n += remc[s][k]; return n; }
 static int left_(int s) { int n = 0; for (int k = 0; k < DK_KINDS; k++) n += remc[s][k]; return n; }
 
@@ -155,6 +162,17 @@ static void night_one(const cfg_t *c, int pol, uint32_t *rng, int *picks, float 
         lay_[ch[i]] = want[ch[i]]; rebuilt += ch[i] < c->flood;
     }
     for (int s = 0; s < 4; s++) { picks[lay_[s]]++; cur[s] = lay_[s]; }
+    for (int s = 0; s < 4; s++) gate_[s] = 0;
+    if (c->gates && pol != P_GUARD) {   /* the G gates go to the mouths that leak most (the gut: at random), each with its best second defence */
+        int order[4] = { 0, 1, 2, 3 };
+        for (int i = 3; i > 0; i--) { int j = (int)(dark_rand(rng) % (uint32_t)(i + 1)); int t = order[i]; order[i] = order[j]; order[j] = t; }
+        if (pol != P_GUT) for (int i = 1; i < 4; i++) for (int j = i; j > 0 && leak(pol, order[j], scouted) > leak(pol, order[j - 1], scouted); j--) { int t = order[j]; order[j] = order[j - 1]; order[j - 1] = t; }
+        for (int i = 0; i < c->gates && i < 4; i++) {
+            int s = order[i], b = -1; float bl = 9;
+            for (int d = 0; d < c->ndefs; d++) if (c->defs[d] != cur[s]) { float l = pol == P_GUT ? (float)(dark_rand(rng) & 255) : dark_leak(seen[s], c->defs[d]); if (l < bl) { bl = l; b = c->defs[d]; } }
+            if (b >= 0) { gate_[s] = 1; comp_[s] = b; }
+        }
+    }
     int trap = -1;   /* stage 3: a pit in the middle of the mouth that leaks most anyway; it holds the first to come, then reads OPEN */
     if (c->trap && pol != P_STATIC) { trap = scouted; cur[trap] = DEF_OPEN; }
 
@@ -173,7 +191,7 @@ static void night_one(const cfg_t *c, int pol, uint32_t *rng, int *picks, float 
         remc[s][k]--;
         if (s == h && spent && s == pos && dark_unit(rng) < c->push) {
             int alt[4], na = 0;
-            for (int q = 0; q < 4; q++) if (q != pos && dark_pass(k, cur[q])) alt[na++] = q;
+            for (int q = 0; q < 4; q++) if (q != pos && gp(k, q)) alt[na++] = q;
             if (c->lure && na > 1) {   /* --lure 1: the dark reads the mouths and goes to the one that looks weakest (passes most kinds) */
                 int wv = -1, wn = 0, w[4];
                 for (int a = 0; a < na; a++) {
@@ -195,7 +213,7 @@ static void night_one(const cfg_t *c, int pol, uint32_t *rng, int *picks, float 
         }
         if (pit > 0 && s == dpos && !dark_pass(k, cur[s]) == 0 && cur[s] == DEF_OPEN) { pit--; caught_[k]++; for (int j = 0; j < DK_KINDS; j++) seen[s][j] *= 0.97f; seen[s][k] += 1; continue; }
         if (s == trap) { trap = -1; caught_[k]++; if (pol != P_GUT && acts > 0) pos = stand(pol, scouted); continue; }
-        bool stopped = !dark_pass(k, cur[s]);
+        bool stopped = !gp(k, s);
         if (c->wear && c->day && stopped) { if (wp >= c->wear) wp -= c->wear; else stopped = false; }   /* --wear W: every raider a defence stops spends W of what was carried; with none left it fails */
         if (!c->sight || s == pos || !stopped) {   /* SWAMP: a raider is seen near the player, or at the store */
             for (int j = 0; j < DK_KINDS; j++) seen[s][j] *= 0.97f;
@@ -370,6 +388,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--yield")) c.yield = atoi(v);
         else if (!strcmp(a, "--cost")) c.cost = atoi(v);
         else if (!strcmp(a, "--wear")) c.wear = atoi(v);
+        else if (!strcmp(a, "--gates")) c.gates = atoi(v);
         else if (!strcmp(a, "--gacts")) c.gacts = atoi(v);
         else if (!strcmp(a, "--grebuild")) c.grebuild = atoi(v);
         else if (!strcmp(a, "--gafter")) c.gafter = atoi(v);
