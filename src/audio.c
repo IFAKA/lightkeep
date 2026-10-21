@@ -292,7 +292,7 @@ static const snd_t SND[NSFX] = {
     [SFX_STEP_STONE] = {C_STEP, 0, 3},      [SFX_STEP_WOOD] = {C_STEP, 0, -21},       [SFX_STEP_CRUNCH] = {C_STEP, 0, -2},
     [SFX_STEP_LEAF] = {C_STEP, 0, 7},       [SFX_VANISH] = {C_CREATURE, 0, -10},
     [SFX_DUSK] = {C_CUE, F_PITCHED, -21},     [SFX_DAWN] = {C_CUE, F_PITCHED, -23},
-    [SFX_DOOR_SHUT] = {C_ACT, 0, 2}, [SFX_POUR] = {C_ACT, 0, 0}, [SFX_SCOOP] = {C_ACT, 0, 8},
+    [SFX_DOOR_SHUT] = {C_ACT, 0, 2}, [SFX_POUR] = {C_ACT, 0, -4}, [SFX_SCOOP] = {C_ACT, 0, 0},
 };
 
 /* The settings' levels: 0 OFF, 1 HIGH (what ON was, so old saves keep it), 2 LOW, 3 MID. */
@@ -346,13 +346,13 @@ static void recipe(int id)
         BND(600, 280, 90, 1100, 100); SIN(420, 330, 90, 700, 100);
         GRT(3000, 2000, 10, 1000, 170);
         break;
-    case SFX_POUR:                                       /* a steady fall of water: band noise, wandering, a few droplets over it */
-        gust(2200, 4200, 60, 700, 1200, 0, 60); gust(900, 1600, 90, 650, 600, 0, 80);
-        grains(3000, 7000, 40, 0.9f, 1.02f, 3, 1, 650, 600, 40, 40);
+    case SFX_POUR:                                       /* emptying: water leaves the bucket, its air column grows, the ring falls (a bottle emptying) */
+        BND(3200, 1300, 650, 1300, 0); BND(1900, 800, 650, 800, 0); gust(1800, 3000, 60, 600, 400, 0, 60);
+        grains(3000, 7000, 40, 0.9f, 1.02f, 3, 1, 600, 500, 40, 40);
         break;
-    case SFX_SCOOP:                                      /* a dip: water pushed aside, a swish of spray */
-        gust(1500, 3500, 50, 320, 900, 0, 40); BND(3500, 1800, 200, 800, 0);
-        grains(3000, 6500, 50, 0.9f, 1.05f, 3, 1, 250, 500, 30, 8);
+    case SFX_SCOOP:                                      /* filling: the air column shortens, the ring rises (a bottle filling) */
+        BND(1000, 3300, 380, 1300, 0); BND(700, 1900, 380, 800, 0); gust(1500, 3000, 50, 320, 300, 0, 40);
+        grains(3000, 6500, 50, 0.9f, 1.05f, 3, 1, 250, 400, 30, 8);
         break;
     case SFX_SHUTTER:     GRT(6000, 4000, 25, 2200, 0); GRT(4500, 2600, 45, 2000, 90); break;
     case SFX_WIND:        gust(650, 1000, 90, 300, 1200, 0, 110); break;   /* gliding: air going by, never steady */
