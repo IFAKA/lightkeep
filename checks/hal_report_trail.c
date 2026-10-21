@@ -20,7 +20,7 @@ static const char *const tk_name[NTK] = {"-", "VISIT", "END", "mined", "placed",
     "ate", "broke", "opened", "back from", "hotbar", "went idle", "hurt by", "died to", "defeated", "tamed", "goal", "find",
     "photo asked done", "light lit", "arrived at a wonder", "land in bloom", "trip by light", "plan made", "plan done", "slept",
     "arrow set", "setting changed", "trashed", "sorted the bag", "pet grew closer", "pet did", "founded a keep", "set a keep's work", "claimed a march, ring",
-    "mastered a march, ring", "night", "scouted the", "mouth changed:", "took a region, ring", "in a region:", "trap caught", "guarded", "a Gloom stuck, then"};
+    "mastered a march, ring", "night", "scouted the", "mouth changed:", "took a region, ring", "in a region:", "trap caught", "guarded", "a Gloom stuck, then", "a gate held"};
 static const char *const end_name[] = {"power", "goodbye card", "time limit", "title", "window closed"};
 
 typedef struct { trail_ev_t e; int n; } run_t;            /* an event and how many times in a row */
@@ -44,6 +44,7 @@ static const char *what(trail_ev_t e, char *b, size_t n)
                                                      a & TW_UNDER ? ", underground" : "", a & TW_NIGHT ? ", at night" : "");
     else if (k == TK_TAME && a & 128) snprintf(b, n, "%s %s", a & 64 ? "climbed out of a trap:" : "tamed a raider:", (const char *const[]){"GLOOM", "HULK", "SWIMMER", "HULK-SWIMMER", "SHADE", "HULK-SHADE", "SWIMMER-SHADE", "ALL THREE"}[a & 7]);
     else if (k == TK_STUCK) snprintf(b, n, "%s %s", tk_name[k], (const char *const[]){"a raider skipped over it", "a raider set on the ground", "a raider walled in, gone", "a Gloom stepped aside", "a Gloom searched a way", "a Gloom found no way"}[a < 6 ? a : 0]);
+    else if (k == TK_GATE) snprintf(b, n, "%s a %s at the %s mouth: %s", tk_name[k], kind_name[a >> 4 & 7], (const char *const[]){"north", "east", "south", "west"}[a & 3], (const char *const[]){"its wall", "its water", "its light", "?"}[a >> 2 & 3]);
     else if (k == TK_GUARD) snprintf(b, n, "a guarded town's night off-screen: %d bites, %s", a & 127, a >> 7 ? "held" : "not held");
     else if (k == TK_TRAP) snprintf(b, n, "%s %s at the %s", tk_name[k], (const char *const[]){"GLOOM", "HULK", "SWIMMER", "HULK-SWIMMER", "SHADE", "HULK-SHADE", "SWIMMER-SHADE", "ALL THREE"}[a >> 2 & 7], (const char *const[]){"north", "east", "south", "west"}[a & 3]);
     else if (k == TK_KILL || k == TK_TAME) snprintf(b, n, "%s %s", tk_name[k], kind_name[a & 7]);
@@ -55,7 +56,7 @@ static const char *what(trail_ev_t e, char *b, size_t n)
     else if (k == TK_NIGHT) snprintf(b, n, a & 128 ? "dawn: %d bites" : "night at town %d", a & 127);
     else if (k == TK_SCOUT) snprintf(b, n, a & 8 ? "%s nests by a tame SHADE" : a == 4 ? "%s four nests (RICH)" : "%s %s nest", tk_name[k], (const char *const[]){"north", "east", "south", "west"}[a & 3]);
     else if (k == TK_MOUTH) snprintf(b, n, "%s %s %s %s", tk_name[k], (const char *const[]){"north", "east", "south", "west"}[a & 3],
-                                     (const char *const[]){"open", "wall", "water", "?", "light", "?", "?", "?"}[a >> 2 & 7], a & 64 ? "(a HULK broke it)" : a & 32 ? "at night" : "by day");
+                                     (const char *const[]){"open", "wall", "water", "wall+water (a gate)", "light", "wall+light (a gate)", "water+light (a gate)", "all three (a gate)"}[a >> 2 & 7], a & 64 ? "(a HULK broke it)" : a & 32 ? "at night" : "by day");
     else if (k == TK_RULES) { int at = snprintf(b, n, "%s", tk_name[k]); for (int u = 0; u < NMRULE; u++) if (a >> u & 1) at += snprintf(b + at, (size_t)(n - at), " %s", (const char *const[]){"ASH", "SWAMP", "DEEP", "BARE", "RICH", "WILD", "DARK", "FLOOD"}[u]); }
     else if (k == TK_CLAIM || k == TK_MASTER || k == TK_TAKE) snprintf(b, n, "%s %d", tk_name[k], a);
     else if (k == TK_END) snprintf(b, n, "END (%s)", a <= DE_CLOSED ? end_name[a] : "?");

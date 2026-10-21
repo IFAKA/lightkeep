@@ -482,6 +482,7 @@ int siege_raider(mob_t *m, float *wx, float *wz, float *sp)
                     N.stopped++;
                     int by = dark_stopper(kind, def);
                     tally_dark(by == DEF_WALL ? TD_STOP_WALL : by == DEF_LIGHT ? TD_STOP_LIGHT : TD_STOP_WATER);
+                    if (def & (def - 1)) trail(TK_GATE, s | (by == DEF_WALL ? 0 : by == DEF_WATER ? 1 : 2) << 2 | kind << 4);   /* a gate's mask held it */
                     if (s != home) tally_dark(TD_PUSH_STOP);
                     ui_fmt(N.msg, sizeof N.msg, "A %s TURNED BACK AT THE %s", kn, dark_side_name[s]);
                     m->pad3 = (uint8_t)((m->pad3 & ~0x30) | DKP_GO << 4);
