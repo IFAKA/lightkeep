@@ -749,6 +749,27 @@ int main(int argc, char **argv)
             CHECK(found && water * 200 >= SCREEN_W * SCREEN_H * 10, "a river near the start shows as water from its bank (10%%+ of the lower half)");
             stand((float)sx0 + 0.5f, (float)height_at(sx0, sz0) + 1, (float)sz0 + 0.5f);
         }
+        {   /* ice underfoot: walk 1.5 s along a strip high over the land, let go, how far on (Minecraft: ice keeps 89% a tick, ~1.8 blocks; ground ~0.3) */
+            float slid[2];
+            int sx0 = (int)P.x, sz0 = (int)P.z, sy = BUILD_TOP - 6;
+            for (int k = 0; k < 2; k++) {
+                fill(sx0 - 2, sy, sz0 - 2, sx0 + 40, sy, sz0 + 2, k ? STONE : ICE);
+                stand((float)sx0 + 0.5f, (float)sy + 1, (float)sz0 + 0.5f);
+                P.yaw = 0.0f; P.pitch = 0.0f;
+                input_t in = {0};
+                in.ly = 127;
+                for (int f = 0; f < 45; f++) { runner_step(in); frames++; }
+                float x0 = P.x;
+                in.ly = 0;
+                for (int f = 0; f < 90; f++) { runner_step(in); frames++; }
+                slid[k] = fabsf(P.x - x0);
+                fill(sx0 - 2, sy, sz0 - 2, sx0 + 40, sy, sz0 + 2, AIR);
+            }
+            game_render_full(lcd);
+            printf("ice: let go at a walk, on for %.2f blocks (stone %.2f)\n", slid[0], slid[1]);
+            CHECK(slid[0] >= 1.2f && slid[0] <= 2.6f && slid[1] < 0.5f, "ice slides on 1.2-2.6 blocks when let go at a walk (Minecraft's ~1.8), stone under 0.5");
+            stand((float)sx0 + 0.5f, (float)height_at(sx0, sz0) + 1, (float)sz0 + 0.5f);
+        }
         printf("streaming: %d rows came walking, %d frames with a column in reach not yet made\n", walked, diff);
         CHECK(walked >= 3 && diff == 0, "a row made over frames is never within the view's reach");
     }
