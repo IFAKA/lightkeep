@@ -121,7 +121,10 @@ int main(void)
     climate_hold(0, 0);
     int d0 = lost(0), d6 = lost(6), d9 = lost(9), d14 = lost(14);
     CHECK(d0 >= 14, "a direct hit in the open: most of ten hearts (%d of 20)", d0);
-    CHECK(d6 >= 1 && d6 <= 3 && d9 <= 1 && d14 == 0, "ground current falls off: 6 blocks %d, 9 blocks %d, 14 blocks %d", d6, d9, d14);
+    CHECK(d6 >= 3 && d6 <= 5 && d9 <= 1 && d14 == 0, "ground current falls off: 6 blocks %d, 9 blocks %d, 14 blocks %d", d6, d9, d14);
+    int fatal = 0;                                          /* a direct hit: one time in four the heart stops (real: 10 to 30 in 100 die) */
+    for (uint32_t k = 0; k < 64; k++) { me(0, 0); P.hurt_t = 0; storm_strike(sx, sz, 100, k << 9); if (P.hp <= 0) fatal++; P.hp = 20; }
+    CHECK(fatal >= 10 && fatal <= 22, "a direct hit kills about one in four (%d of 64)", fatal);
     printf("shock (of 20): direct %d, 6 blocks %d, 9 blocks %d, 14 blocks %d\n", d0, d6, d9, d14);
     me(11, 0);                                              /* in water 11 blocks off: still hurt */
     set_block(sx + 11, gy, sz, WATER); set_block(sx + 11, gy + 1, sz, WATER);
@@ -188,6 +191,28 @@ int main(void)
     me(-11, 0);
     storm_strike(sx, sz, 100, 5);
     CHECK(count_of(GLASS, gy - 2, gy - 1) >= 1 && storm_count(ST_FULG) == 1, "sand fused to glass (%d)", count_of(GLASS, gy - 2, gy - 1));
+
+    /* ---------- wood splits, rock cracks, animals share the ground ---------- */
+    field(); climate_hold(255, 0); storm_reset(); me(-11, 0);   /* a downpour: nothing burns, so what is gone was split */
+    set_block(sx, gy, sz, LOG); set_block(sx, gy + 1, sz, LOG); set_block(sx, gy + 2, sz, LOG);
+    storm_strike(sx, sz, 100, 5);
+    CHECK(get(sx, gy + 2, sz) == AIR && storm_count(ST_SPLIT) == 1, "a struck log is blasted off its trunk (%d)", get(sx, gy + 2, sz));
+    storm_reset(); field(); me(-11, 0);
+    set_block(sx, gy, sz, STONE); set_block(sx, gy + 1, sz, STONE);
+    storm_strike(sx, sz, 100, 5);
+    CHECK(get(sx, gy + 1, sz) == COBBLE && storm_count(ST_SPLIT) == 1, "a struck rock cracks to cobble (%d)", get(sx, gy + 1, sz));
+    storm_strike(sx, sz, 100, 5);
+    CHECK(get(sx, gy + 1, sz) == GRAVEL, "and to gravel the next time (%d)", get(sx, gy + 1, sz));
+    field(); storm_reset(); me(-11, 0); mobs_clear();
+    mobs[0].type = MOB_BOAR; mobs[0].hp = 10; mobs[0].x = (float)sx + 2.5f; mobs[0].z = (float)sz + 0.5f; mobs[0].y = (float)gy;   /* 2 blocks off */
+    mobs[1].type = MOB_BOAR; mobs[1].hp = 10; mobs[1].x = (float)sx + 12.5f; mobs[1].z = (float)sz + 0.5f; mobs[1].y = (float)gy;  /* 12 blocks off */
+    mobs[2].type = MOB_BOAR; mobs[2].hp = 10; mobs[2].pet = 1; mobs[2].x = (float)sx + 0.5f; mobs[2].z = (float)sz + 1.5f; mobs[2].y = (float)gy;   /* a pet, beside it */
+    set_block(sx, gy, sz, STONE);
+    storm_strike(sx, sz, 100, 5);
+    CHECK(mobs[0].dying, "an animal 2 blocks from the strike dies");
+    CHECK(!mobs[1].dying && mobs[1].hp >= 8, "one 12 blocks off is only shaken (%d of 10 left)", mobs[1].hp);
+    CHECK(!mobs[2].dying && mobs[2].hurt, "a pet beside it is stunned, never killed");
+    mobs_clear();
 
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

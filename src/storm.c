@@ -110,6 +110,13 @@ static int top_of(int x, int z)                             /* the highest cell 
     return 0;
 }
 
+static int current(int r, bool wet)                         /* the ground current at r blocks: the square of the distance; through water, further */
+{
+    int d = 40 * 4 / (4 + r * r);
+    if (wet) { int w = 40 * 3 / (3 + r); if (w > d) d = w; if (r > 20) d = 0; }
+    return d;
+}
+
 static void shock(int dmg, float fx, float fz)
 {
     if (dmg < 1) return;
@@ -136,19 +143,40 @@ static void land(int cx, int cz, uint32_t h)                /* a bolt that came 
     int tb = get(bx, by, bz);
     float fx = (float)bx + 0.5f, fz = (float)bz + 0.5f, dx = P.x - fx, dz = P.z - fz;
     int r = isqrt((int)(dx * dx + dz * dz));
-    if (me) shock(16, fx, fz);                                 /* a direct hit: nearly all ten hearts */
+    if (me) shock(((h >> 9) & 3) == 0 ? 20 : 16, fx, fz);   /* a direct hit: nearly all ten hearts, and one time in four the heart stops */
     else {
-        int d = 30 * 4 / (4 + r * r);                          /* the ground current falls with the square of the distance */
         int pb = get(px, py, pz), pb1 = get(px, py + 1, pz);
-        bool wet = pb == WATER || pb1 == WATER;                /* in water the current reaches far */
-        if (wet) { int w = 40 * 3 / (3 + r); if (w > d) d = w; if (r > 20) d = 0; }
-        shock(d, fx, fz);
+        shock(current(r, pb == WATER || pb1 == WATER), fx, fz);
+    }
+    for (int i = 0; i < MAX_MOBS; i++) {                       /* the animals stand on the same ground: a herd in a field dies of it */
+        mob_t *m = &mobs[i];
+        if (!m->type || m->dying) continue;
+        float mx = m->x - fx, mz = m->z - fz;
+        int mr = isqrt((int)(mx * mx + mz * mz)), d = current(mr, get(ffloor(m->x), ffloor(m->y), ffloor(m->z)) == WATER);
+        if (d < 1) continue;
+        cnt[ST_BEAST]++;
+        mob_shock(i, d, mx, mz);
     }
     if (me) return;
     if (tb == SAND) {                                          /* a fulgurite: sand fused to glass, a tube down */
         set_block(bx, by, bz, GLASS);
         if (get(bx, by - 1, bz) == SAND) set_block(bx, by - 1, bz, GLASS);
         cnt[ST_FULG]++;
+    } else if (tb == STONE || tb == COBBLE) {                  /* rock struck cracks: the water in it turns to steam and bursts it */
+        set_block(bx, by, bz, tb == STONE ? COBBLE : GRAVEL);
+        cnt[ST_SPLIT]++;
+    } else if (tb == GRASS) {
+        set_block(bx, by, bz, DIRT);                           /* the ground scorched bare */
+    } else if (tb == LOG || tb == PLANKS) {                    /* wood struck splits: the sap boils and blasts the top off (a house's timber too) */
+        set_block(bx, by, bz, AIR);
+        if (tb == LOG && get(bx, by - 1, bz) == LOG && (h >> 11 & 1)) set_block(bx, by - 1, bz, AIR);
+        cnt[ST_SPLIT]++;
+        static const int8_t d6[6][3] = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}};
+        for (int k = 0; k < 6; k++) {                          /* the splinters and the heat light what is beside it */
+            int nb = get(bx + d6[k][0], by + d6[k][1], bz + d6[k][2]), burn = mat_of(nb)->burn;
+            if (burn && (int)((h >> (13 + k * 3)) & 255) < (255 - burn) * (256 - eff_wet()) / 256) ignite(bx + d6[k][0], by + d6[k][1], bz + d6[k][2]);
+        }
+        return;
     }
     const mat_t *m = mat_of(tb);
     if (m->burn) {                             /* what burns catches by its own heat, the rain and a wet year against it */

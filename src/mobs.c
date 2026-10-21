@@ -315,6 +315,17 @@ void mob_hit(int i, int dmg, float dx, float dz)
     if (m->hp <= 0) { m->kx *= 1.6f; m->kz *= 1.6f; kill(m, true); }   /* the last blow sends it further */
 }
 
+void mob_shock(int i, int dmg, float dx, float dz)
+{
+    mob_t *m = &mobs[i];
+    float a = (dx < 0 ? -dx : dx) + (dz < 0 ? -dz : dz), n = a > 0.1f ? 1.0f / a : 0.0f;   /* away from the strike */
+    m->kx = dx * n * 0.4f; m->kz = dz * n * 0.4f; m->vy = 0.25f; m->hurt = 8;
+    sfx_at_pitch(m->type == MOB_GLOOM ? SFX_MOB_HURT : m->type == MOB_BUNNY ? SFX_SQUEAK : SFX_OINK, 0, m->x, m->y + 0.5f, m->z);
+    if (m->pet) { m->kx = m->kz = 0; return; }              /* a pet is stunned, never killed (the bond is the game's) */
+    m->hp -= dmg;
+    if (m->hp <= 0) kill(m, false);
+}
+
 /* ---------- pets ---------- */
 
 static bool likes(int type, int id)

@@ -38,6 +38,7 @@ bool mob_old(const mob_t *m);                     /* a wild bunny or boar grown 
 bool mob_young(const mob_t *m);                   /* a wild bunny or boar born this spring (pad4) */
 int  mob_aimed(float reach, float *dist);         /* index or -1 */
 void mob_hit(int i, int dmg, float dx, float dz);
+void mob_shock(int i, int dmg, float dx, float dz);   /* lightning's ground current: it drops; a pet is stunned, a wild one may die of it */
 void mob_use(int i, int held);                    /* feed, tame, sit / follow */
 void pets_place_near_player(void);
 void pets_show(void);                      /* a mob for each pet near the player (the title: nothing moves) */

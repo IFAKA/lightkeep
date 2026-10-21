@@ -2,7 +2,7 @@
 #ifndef LK_STORM_H
 #define LK_STORM_H
 
-enum { ST_STRIKE, ST_NEAR, ST_THUNDER, ST_FIRE, ST_HURT, ST_FULG, NST };   /* the counts: a bolt, one that landed in the window, a thunder heard, a block set alight, a shock, sand fused */
+enum { ST_STRIKE, ST_NEAR, ST_THUNDER, ST_FIRE, ST_HURT, ST_FULG, ST_SPLIT, ST_BEAST, NST };   /* the counts: a bolt, one that landed in the window, a thunder heard, a block set alight, a shock, sand fused, wood split or rock cracked, an animal shocked */
 
 void storm_tick(uint32_t frame);           /* every frame of play: thunder on its way, fires, now and then a bolt under a cumulonimbus */
 void storm_reset(void);                    /* a world started or loaded: a clear sky, nothing burning */
