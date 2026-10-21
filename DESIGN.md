@@ -31,7 +31,7 @@ Each piece's numbers come from a model in `hal/` (bands checked by `build/balanc
 | minutes | **Vaults**: a dungeon's rooms, their Glooms and chest shown at the door; a kit of 6 torches and meals a vault a day | vaults.c |
 | minutes | **Ruins** (the frontier, about every 51 blocks): fork to one chest by a guarded room, a pit of timed jumps or an iron gate; a trapped chest (take the hit or disarm with a pickaxe) | ruins.c |
 | hours | **Keeps**: founded BEACONs; site numbers, four kinds (WATCH, GRANARY, MINE, ROAD), a cost tier that rises with each keep | keeps.c |
-| nights | **The storyteller**: a siege a night at the fullest store outside a WATCH's light; eight kinds in a cycle, the next two shown; not fought, nothing lost | siege.c |
+| nights | **The dark breeds** (milestone 13): four nests round each town send raiders down four trails; each trail's mouth is OPEN, WALL, WATER or LIGHT by its blocks; three traits (HULK, SWIMMER, SHADE) each pass one defence and fall to another; what gets through bites a store and breeds at dawn; ripe eggs seen at a nest by day; the book splits bites into luck and choices; a held night (5 bites or fewer) pays 3 days' yield; raid size from distance (R = 3 + rung) | siege.c |
 | forever | **Marches** (milestone 12): past the home ring, land dealt from a deck of 8 rules (ASH, FEN, DEEP, BARE, RICH, WILD, DARK, FLOOD), claimed with lanterns; **works** (a keep makes TORCHES or LANTERNS); **roads** carry stores home; **charters** master a march and halve that rule's penalty everywhere; **records** per kind of land; after 8 live marches the oldest settles into a daily gift | marches.c |
 | days away | **Wonders**: 7 kinds with old lights; lit, each gives a gift and wakes its land (lands.c: grass blooms, crops ripen in half the time); travel by light between lit lights and beacons | wonders.c, lands.c, travel.c |
 | always | The night sky of the real date (moon phase, stars, a falling star to find); one soundtrack in one key | sky.c, audio.c |
@@ -53,8 +53,8 @@ Fights: an attack charges (a bar under the cross); one too soon does less (damag
 the button swings at full charge. A swing at nothing is a miss and starts the charge over too, so the bar shows it. Sword 0.6 s for 5 / 7 / 10 (wood, stone, iron), axe 1 s for 7 / 10 / 14,
 pickaxe 0.8 s, hand 0.27 s for 1 (items.c). Each sword tier saves a hit on a Gloom (20 hp: 4, 3, 2 hits).
 Iron is the top tier on purpose: past it the night gets harder for a strong player (the director builds faster
-with full hearts and a better sword) and the sieges climb to KING (80 hp), so what grows next is lights, towns
-and regions, not the sword.
+with full hearts and a better sword), and a raid's raiders are 20 hp (GLOOM, one trait), 10 (two) or 5 (three):
+the night is won at the mouths, so what grows next is lights, towns and regions, not the sword.
 
 ## Words on screen
 The code keeps its old names; the screen says the plain word. One word means one thing, and `lint-ui.sh`
@@ -66,7 +66,9 @@ fails the build if an old word is on screen (words.c's name ideas may use any wo
 | march, ring, claim, charter, settled | REGION, CIRCLE, TAKE, MASTER (TO MASTER: the cost), FINISHED |
 | march rule FEN; the others (ASH DEEP BARE RICH WILD DARK FLOOD) | SWAMP; the same, always with REGION |
 | works (a keep's job), store | YOUR TOWNS MAKE, A: SET JOB; STORED, STORAGE |
-| siege | RAID |
+| siege; the dark's nest, its eggs, a trail and its mouth | RAID; NEST, EGGS (RIPE), TRAIL, MOUTH |
+| a mouth's defence; the kinds (trait bits) | OPEN, WALL, WATER, LIGHT; GLOOM, HULK, SWIMMER, SHADE and their mixes (HULK-SHADE) |
+| the book, a held night, the rung | LUCK, YOUR CHOICES, HELD, BITES, EDGE |
 | vault, its kit | DUNGEON, TAKE / LEFT (6 A DAY FOR EACH DUNGEON) |
 | wonder's light (as a place), pillar | WONDER (LIGHT THE NEXT WONDER, WONDERS tab), BEAM; the block itself is still OLD LIGHT |
 | travel by light | FAST TRAVEL |
@@ -76,7 +78,7 @@ fails the build if an old word is on screen (words.c's name ideas may use any wo
 ## Screens
 All UI goes through the component library (kit.h, games/lightkeep/UI.md). Screens are in menus*.c. PLAN
 (the pause menu's main screen) has tabs: PLAN (the player's goal), KEEPS (keeps and marches, works, charters,
-the bottleneck line), LIGHTS. Every menu action has a button; menus never need the mouse.
+the bottleneck line), LIGHTS, NIGHTS (the edge, the book, each trail's nest: seen most or ripe tonight). Every menu action has a button; menus never need the mouse.
 
 ## Measured
 - **diary.c**: what each visit was. **tally.c**: what with, counted. **trail.c**: in what order (`TK_*`).
@@ -86,8 +88,8 @@ the bottleneck line), LIGHTS. Every menu action has a button; menus never need t
 ## Budgets (now)
 | | Used | Limit | Checked by |
 |---|---|---|---|
-| RAM | 374,005 B | 409,600 B | every game build (`--ram-check`) |
-| World save slot | 3,500 B | 3,840 B (one flash sector) | save.c, `build/marches` |
+| RAM | 375,415 B | 409,600 B | every game build (`--ram-check`) |
+| World save slot | 3,780 B | 3,840 B (one flash sector) | save.c, `build/marches` |
 | Block edits per world | | 16,384 (128 KB) | |
 | Frame | see `make cpu-lk` (QEMU estimate); never run on a board | 33.3 ms | |
 
