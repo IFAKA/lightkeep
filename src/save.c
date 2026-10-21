@@ -138,7 +138,7 @@ bool save_world(int slot)
     memcpy(h.h.inv, P.inv, sizeof h.h.inv);
     if (!write_log(slot, &h.log, &h.snap, &h.len)) return false;
     if (!svc_save_open(slot)) return false;
-    if (!svc_save_write(&h, sizeof h) || !svc_save_write(graves, sizeof graves) || !guide_save() || !lands_save() || !sky_save() || !vaults_save() || !keeps_save() || !vaults_kit_save() || !siege_save() || !ruins_save() || !marches_save() || !dark_save()) {
+    if (!svc_save_write(&h, sizeof h) || !svc_save_write(graves, sizeof graves) || !guide_save() || !lands_save() || !sky_save() || !vaults_save() || !keeps_save() || !vaults_kit_save() || !siege_save() || !ruins_save() || !marches_save() || !dark_save() || !guards_save()) {
         svc_save_close();
         return false;
     }
@@ -212,6 +212,7 @@ bool load_world(int slot)
     ruins_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size() + vaults_kit_size() + siege_size() + ruins_size());
     marches_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size() + vaults_kit_size() + siege_size() + ruins_size() + marches_size());
     dark_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size() + vaults_kit_size() + siege_size() + ruins_size() + marches_size() + dark_size());
+    guards_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size() + vaults_kit_size() + siege_size() + ruins_size() + marches_size() + dark_size() + guards_size());
     M = h.m;
     world_reset(M.seed);                   /* clears the edit count, not the array just read */
     nedits = (int)h.nedits;

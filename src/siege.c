@@ -156,6 +156,14 @@ static void flood_dusk(const keep_t *k)
     }
 }
 
+#define GU_N 12
+#define GU_GACTS 2
+#define GU_RESET 2
+static struct { uint16_t day; uint8_t e[GU_N][4]; } GU;   /* e: town + 1, shares | held << 15 (2 B), mouths (2 bits each) */
+_Static_assert(sizeof GU == 50, "the guarded towns' tail: 50 B");
+static struct { int8_t n, town[GU_N]; uint8_t bites[GU_N]; } GN;   /* tonight's, for the book at dawn (RAM) */
+static void guards_dusk(void), guards_dawn(void);
+
 static int slot_of(const keep_t *k, bool make)
 {
     int old = 0;
@@ -295,6 +303,7 @@ void siege_tick(uint32_t f)
             if ((SC.sides | bits) != SC.sides) { SC.sides |= (uint8_t)bits; trail(TK_SCOUT, 8 | bits); }
         }
     }
+    if (mood.night && M.tod >= (uint32_t)night_start() && GU.day != (uint16_t)M.day && P.hp > 0) guards_dusk();
     if (!N.on) {
         if (!mood.night || M.tod < (uint32_t)night_start() || SG.day == M.day || P.hp <= 0) return;
         int t = town_near(P.x, P.z, SIEGE_R);
@@ -475,6 +484,7 @@ static void traps_dawn(const keep_t *k)
 
 void siege_dawn(void)
 {
+    guards_dawn();
     if (N.on && keep_get(N.keep)) traps_dawn(keep_get(N.keep));
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].pad3) mobs[i].pad3 = 0;   /* ordinary Glooms now: the sun has them */
     if (!N.on) return;
@@ -692,7 +702,7 @@ int dark_lines(char l[][48], int max)
     return n;
 }
 
-void siege_clear(void) { tame_fix(); memset(&SG, 0, sizeof SG); memset(DS, 0, sizeof DS); memset(&N, 0, sizeof N); hud_h = 0; SC.keep = -1; }
+void siege_clear(void) { tame_fix(); memset(&GU, 0, sizeof GU); memset(&GN, 0, sizeof GN); memset(&SG, 0, sizeof SG); memset(DS, 0, sizeof DS); memset(&N, 0, sizeof N); hud_h = 0; SC.keep = -1; }
 bool siege_save(void) { SG.magic = SIEGE_MAGIC; return svc_save_write(&SG, sizeof SG); }
 size_t siege_size(void) { return sizeof SG; }
 void siege_load(bool there)
@@ -728,7 +738,169 @@ void dark_load(bool there)
         for (int s = 0; s < 4; s++) for (int q = 0; q < DK_KINDS; q++) { DS[i].nest[s][q] = *p++ / 4.0f; DS[i].seen[s][q] = *p++ / 4.0f; }
     }
 }
-size_t siege_ram(void) { return sizeof SG + sizeof DS + sizeof N + sizeof hud_h + sizeof SC; }
+/* ---------- guarded towns (stage 4, PLAN.md 9.3): nights off-screen ----------
+ * A town with a tame guard at each of its 4 mouths is raided on each night the player plays, if the player is not
+ * within SIEGE_R of it at dusk (then the guards stand down: it is the player's night). The night is build/dark's
+ * guard policy with the game's numbers: at dusk the guards reset the 2 mouths whose reading leaks most against
+ * what they have seen, then each changes its mouth up to twice to one that stops what is coming; a raider through
+ * bites the store, lays eggs, and a HULK breaks a wall. Held pays a day of the town's yield at dawn.
+ * Saved compact: a town's nests as the three single kinds' shares (5 bits each; mixes come back by mutation), the
+ * last night held, and its 4 mouths. 12 towns at most (48 tame, 4 a town). */
+static const uint8_t def_of[4] = { DEF_OPEN, DEF_WALL, DEF_WATER, DEF_LIGHT };
+static int def_ix(int d) { return d == DEF_LIGHT ? 3 : d; }
+
+static int gu_find(int t) { for (int i = 0; i < GU_N; i++) if (GU.e[i][0] == t + 1) return i; return -1; }
+static unsigned gu_shares(int i) { return (unsigned)GU.e[i][1] | (unsigned)GU.e[i][2] << 8; }
+
+/* the entry's nest as a mix: the singles from their shares, a mutation's share of each pair and of GLOOM */
+static void gu_nest(int i, float cap, float n[DK_KINDS])
+{
+    unsigned v = gu_shares(i);
+    float a = (float)(v & 31), b = (float)(v >> 5 & 31), c = (float)(v >> 10 & 31), t = a + b + c;
+    if (t <= 0) { a = b = c = 1; t = 3; }
+    memset(n, 0, sizeof(float) * DK_KINDS);
+    n[TR_HULK] = a / t; n[TR_SWIM] = b / t; n[TR_SHADE] = c / t;
+    n[TR_HULK | TR_SWIM] = (n[1] + n[2]) / 16; n[TR_HULK | TR_SHADE] = (n[1] + n[4]) / 16; n[TR_SWIM | TR_SHADE] = (n[2] + n[4]) / 16; n[0] = 1.0f / 16;
+    float s = 0; for (int k = 0; k < DK_KINDS; k++) s += n[k];
+    for (int k = 0; k < DK_KINDS; k++) n[k] *= cap / s;
+}
+static void gu_keep(int i, const float n[4][DK_KINDS], bool held)
+{
+    float sh[3] = { 0 }, mx = 0;
+    for (int s = 0; s < 4; s++) for (int k = 0; k < DK_KINDS; k++)
+        for (int q = 0; q < 3; q++) if (k >> q & 1) sh[q] += n[s][k] / (float)((k & 1) + (k >> 1 & 1) + (k >> 2 & 1));
+    for (int q = 0; q < 3; q++) if (sh[q] > mx) mx = sh[q];
+    unsigned v = held ? 1u << 15 : 0;
+    for (int q = 0; q < 3; q++) v |= (unsigned)(mx > 0 ? (int)(sh[q] * 31 / mx + 0.5f) : 10) << (q * 5);
+    GU.e[i][1] = (uint8_t)v; GU.e[i][2] = (uint8_t)(v >> 8);
+}
+
+/* the slot for a whole-guarded town: its own, else one whose town is no longer whole, else none */
+static int gu_slot(int t, const keep_t *k, const dark_land_t *l)
+{
+    int i = gu_find(t);
+    if (i >= 0) return i;
+    for (int j = 0; j < GU_N && i < 0; j++) { int o = GU.e[j][0] - 1; if (o < 0 || tame_guards(o) != 15) i = j; }
+    if (i < 0) return -1;
+    GU.e[i][0] = (uint8_t)(t + 1);
+    int sl = slot_of(k, false);
+    float n[4][DK_KINDS];
+    for (int s = 0; s < 4; s++) for (int q = 0; q < DK_KINDS; q++) n[s][q] = sl >= 0 ? DS[sl].nest[s][q] : q & l->lean ? 0 : 1;
+    gu_keep(i, (const float (*)[DK_KINDS])n, false);
+    uint8_t m = 0;                         /* the mouths: what the guards would set against what they know */
+    for (int s = 0; s < 4; s++) {
+        int best = DEF_OPEN; float bv = 2;
+        for (int d = 1; d <= 4; d <<= 1) if ((l->defs & d) && dark_leak(n[s], d) < bv) { bv = dark_leak(n[s], d); best = d; }
+        m |= (uint8_t)(def_ix(best) << (s * 2));
+    }
+    GU.e[i][3] = m;
+    return i;
+}
+
+/* One guarded town's night, off-screen: returns its bites. */
+static int guard_night(int t, int i)
+{
+    const keep_t *k = keep_get(t);
+    dark_land_t l; dark_land_at(k->x, k->z, &l);
+    float cap = cap_at(k->x, k->z), n[DK_KINDS], nests[4][DK_KINDS], born[4][DK_KINDS];
+    int sl = slot_of(k, false);
+    gu_nest(i, cap, n);
+    for (int s = 0; s < 4; s++) memcpy(nests[s], sl >= 0 ? DS[sl].nest[s] : n, sizeof n);
+    memset(born, 0, sizeof born);
+    int cur[4], gacts[4];
+    for (int s = 0; s < 4; s++) { cur[s] = def_of[GU.e[i][3] >> (s * 2) & 3]; gacts[s] = GU_GACTS; if (l.deep && s == 0) { cur[s] = DEF_OPEN; gacts[s] = 0; } }
+    for (int r = 0; r < GU_RESET; r++) {    /* dusk: the mouths that would leak most, reset */
+        int bs = -1, bd = 0; float bg = 1e-4f;
+        for (int s = 0; s < 4; s++) {
+            if (l.deep && s == 0) continue;
+            for (int d = 1; d <= 4; d <<= 1)
+                if ((l.defs & d) && dark_leak(nests[s], cur[s]) - dark_leak(nests[s], d) > bg) { bg = dark_leak(nests[s], cur[s]) - dark_leak(nests[s], d); bs = s; bd = d; }
+        }
+        if (bs < 0) break;
+        cur[bs] = bd;
+    }
+    uint8_t kind[4 * DK_RMAX], side[4 * DK_RMAX];
+    int nq = 0, bites = 0;
+    uint32_t rng = hash4(k->x ^ (int)M.seed, k->z, (int)M.day, 81);
+    for (int s = 0; s < 4; s++) for (int q = dark_r_side(k->x, k->z, s); q > 0 && nq < 4 * DK_RMAX; q--) { kind[nq] = (uint8_t)dark_draw(nests[s], &rng); side[nq++] = (uint8_t)s; }
+    for (int a = nq - 1; a > 0; a--) {
+        int b = (int)(dark_rand(&rng) % (uint32_t)(a + 1));
+        uint8_t x = kind[a]; kind[a] = kind[b]; kind[b] = x; x = side[a]; side[a] = side[b]; side[b] = x;
+    }
+    for (int q = 0; q < nq; q++) {
+        int s = side[q], kd = kind[q];
+        bool stopped = !dark_pass(kd, cur[s]);
+        if (!stopped && gacts[s] > 0) {      /* the guard changes its mouth to what stops this one */
+            int b = -1;
+            for (int d = 1; d <= 4; d <<= 1) if ((l.defs & d) && !dark_pass(kd, d) && (b < 0 || dark_leak(nests[s], d) < dark_leak(nests[s], b))) b = d;
+            if (b >= 0) { cur[s] = b; gacts[s]--; stopped = true; }
+        }
+        if (stopped) continue;
+        bites++;
+        keep_bite(t, 2);
+        if (cur[s] == DEF_WALL && (kd & TR_HULK)) cur[s] = DEF_OPEN;
+        dark_lay(kd, born[s], &rng);
+    }
+    for (int s = 0; s < 4; s++) dark_breed(nests[s], born[s], cap);
+    dark_drift(nests);
+    if (sl >= 0) memcpy(DS[sl].nest, nests, sizeof nests);
+    bool held = bites <= DK_HELD;
+    gu_keep(i, (const float (*)[DK_KINDS])nests, held);
+    uint8_t m = 0;
+    for (int s = 0; s < 4; s++) m |= (uint8_t)(def_ix(cur[s] == DEF_OPEN ? def_of[GU.e[i][3] >> (s * 2) & 3] : cur[s]) << (s * 2));   /* a broken wall is rebuilt */
+    GU.e[i][3] = m;
+    trail(TK_GUARD, (uint8_t)(held << 7 | (bites > 127 ? 127 : bites)));
+    return bites;
+}
+
+static void guards_dusk(void)
+{
+    GU.day = (uint16_t)M.day;
+    GN.n = 0;
+    for (int t = 0; t < KEEPS_ALL; t++) {
+        const keep_t *k = keep_get(t);
+        if (!k || tame_guards(t) != 15) continue;
+        float dx = (float)k->x + 0.5f - P.x, dz = (float)k->z + 0.5f - P.z;
+        if (dx * dx + dz * dz < (float)(SIEGE_R * SIEGE_R)) continue;   /* the player is here: the guards stand down */
+        dark_land_t l; dark_land_at(k->x, k->z, &l);
+        int i = gu_slot(t, k, &l);
+        if (i < 0) continue;
+        GN.town[GN.n] = (int8_t)t; GN.bites[GN.n] = (uint8_t)guard_night(t, i); GN.n++;
+    }
+}
+
+static void guards_dawn(void)
+{
+    if (!GN.n) return;
+    int held = 0, worst = 0;
+    for (int q = 0; q < GN.n; q++) {
+        bool h = GN.bites[q] <= DK_HELD;
+        held += h;
+        if (h && keep_get(GN.town[q])) keep_pay(GN.town[q], 1);
+        if (GN.bites[q] > worst) worst = GN.bites[q];
+    }
+    char a[48], b[48];
+    ui_fmt(a, sizeof a, "GUARDS HELD %d OF %d TOWN%s", held, GN.n, GN.n == 1 ? "" : "S");
+    if (held == GN.n) ui_fmt(b, sizeof b, "EACH HELD TOWN: +1 DAY'S WORTH");
+    else ui_fmt(b, sizeof b, "THE WORST: %d BITES (SEE NIGHTS)", worst);
+    toast(a, b);
+    GN.n = 0;
+}
+
+int dark_guarded(int t, int *held, int *mouths)
+{
+    int i = gu_find(t);
+    if (i < 0 || tame_guards(t) != 15) return 0;
+    if (held) *held = (int)(gu_shares(i) >> 15 & 1);
+    if (mouths) { *mouths = 0; for (int s = 0; s < 4; s++) *mouths |= def_of[GU.e[i][3] >> (s * 2) & 3] << (s * 4); }
+    return GU.day ? 1 : 0;
+}
+
+size_t guards_size(void) { return sizeof GU; }
+bool guards_save(void) { return svc_save_write(&GU, sizeof GU); }
+void guards_load(bool there) { memset(&GN, 0, sizeof GN); if (!there || !svc_load_read(&GU, sizeof GU)) memset(&GU, 0, sizeof GU); }
+
+size_t siege_ram(void) { return sizeof SG + sizeof DS + sizeof N + sizeof hud_h + sizeof SC + sizeof GU + sizeof GN; }
 
 /* ---------- the dark's rules (milestone 13, PLAN.md section 4): pure functions, no world ----------
  * A kind is its trait bits; a defence is the bit of the trait that gets past it. Each trait is beaten by one

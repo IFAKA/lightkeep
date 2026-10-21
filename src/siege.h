@@ -29,6 +29,10 @@ size_t siege_ram(void);
 size_t dark_size(void);                   /* the nests: a save's tail */
 bool dark_save(void);
 void dark_load(bool there);
+size_t guards_size(void);                 /* the guarded towns: a save's tail after the nests */
+bool guards_save(void);
+void guards_load(bool there);
+int dark_guarded(int town, int *held, int *mouths);   /* 1 if a whole-guarded town has had a night off-screen; held last, mouths 4 bits a side */
 int  dark_rung(int x, int z);             /* a town's rung: blocks from THE START / 128 */
 typedef struct { uint8_t defs, lean, push10, sight, flood, deep, rich, base4; } dark_land_t;   /* defs: DEF_* bits allowed; lean: the trait its nests start without; base4: raiders a night over the 4 trails (R x 4 + the trails with one more; 0: home) */
 void dark_land(int rules, dark_land_t *o);              /* a region's rules (march_rules bits) as the dark's */

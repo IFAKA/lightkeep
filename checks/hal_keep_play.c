@@ -357,7 +357,9 @@ int main(void)
             tame_next_job(idx[0]);
             CHECK(tame_job(idx[0]) == TJ_SCOUT, "a HULK-SHADE: either of its traits' jobs (%s)", tame_job_name[tame_job(idx[0])]);
             tame_next_job(idx[0]);
-            CHECK(tame_job(idx[0]) == TJ_MINE, "and back");
+            CHECK(tame_job(idx[0]) == TJ_GUARD && tame_guards(r3) == 1, "then any kind guards (the first free mouth: %d)", tame_guards(r3));
+            tame_next_job(idx[0]); tame_next_job(idx[0]);
+            CHECK(tame_job(idx[0]) == TJ_MINE, "rests, and back");
             tame_next_job(idx[0]);
             tame_next_nest(idx[0]);
             CHECK(tame_scouts(r3) == 2, "a scout reads its nest (the east: %d)", tame_scouts(r3));
@@ -369,10 +371,12 @@ int main(void)
             for (int i = 0; i < 4 && goal_tab != 3; i++) tap(BTN_L);   /* to NIGHTS (TAB_NIGHTS: menus_int.h) */
             idle(12); shot("keeps-9-tame");
             tap(BTN_A);
-            CHECK(tame_job(idx[0]) == TJ_MINE, "NIGHTS, A: the next job (%s)", tame_job_name[tame_job(idx[0])]);
+            CHECK(tame_job(idx[0]) == TJ_GUARD && tame_guards(r3) == 1, "NIGHTS, A: the next job (%s)", tame_job_name[tame_job(idx[0])]);
             tap(BTN_X);
-            CHECK(tame_scouts(r3) == 0, "X on a miner: no nest");
+            CHECK(tame_guards(r3) == 2, "X: the guard's mouth (the east: %d)", tame_guards(r3));
             tap(BTN_A); tap(BTN_X);
+            CHECK(tame_job(idx[0]) == TJ_REST && !tame_guards(r3) && !tame_scouts(r3), "X on a rester: no nest");
+            tap(BTN_A); tap(BTN_A); tap(BTN_X);
             CHECK(tame_job(idx[0]) == TJ_SCOUT && tame_scouts(r3) == 4, "A, X: it scouts the next nest (the south: %d)", tame_scouts(r3));
             tap(BTN_X); tap(BTN_X); tap(BTN_X);
             CHECK(tame_scouts(r3) == 2, "X round the four nests (%d)", tame_scouts(r3));
@@ -409,6 +413,32 @@ int main(void)
         idle(4);
         ds = dark_slot(r3);
         CHECK(ds && ds->nest[1][TR_HULK] > before - 0.2f && ds->nest[1][TR_HULK] < before + 0.2f, "a reload keeps the nests (%.2f)", (double)before);
+        /* a guarded town (stage 4): a guard at each mouth; with the player away at dusk its night is played off-screen */
+        while (tame_of(r3, NULL) < TAME_TOWN) tame_add(r3, TR_HULK);
+        int gi[TAME_TOWN]; tame_of(r3, gi);
+        for (int q = 0; q < TAME_TOWN; q++) for (int g = 0; g < NTJ && tame_job(gi[q]) != TJ_GUARD; g++) tame_next_job(gi[q]);
+        CHECK(tame_guards(r3) == 15, "4 guards, a mouth each (%d)", tame_guards(r3));
+        CHECK(!dark_guarded(r3, NULL, NULL), "no guarded night yet");
+        M.day++;
+        M.tod = (uint32_t)(night_start() + 600);
+        update_sky();
+        go(k->x + 90, k->z + 90);
+        int sum0 = 0; for (int q = 0; q < NKR; q++) sum0 += k->store[q];
+        idle(40);
+        int gheld = -1, mouths = 0;
+        CHECK(dark_guarded(r3, &gheld, &mouths) == 1, "dusk with the player away: the guards' night (held %d, mouths %04x)", gheld, mouths);
+        int okm = 1; for (int q = 0; q < 4; q++) { int d = mouths >> (q * 4) & 15; okm &= d == DEF_OPEN || d == DEF_WALL || d == DEF_WATER || d == DEF_LIGHT; }
+        CHECK(okm, "each mouth a defence");
+        int sum1 = 0; for (int q = 0; q < NKR; q++) sum1 += k->store[q];
+        siege_dawn();
+        int sum2 = 0; for (int q = 0; q < NKR; q++) sum2 += k->store[q];
+        CHECK(gheld ? sum2 > sum1 : sum2 == sum1, "dawn: a held night pays a day (%d, %d, %d)", sum0, sum1, sum2);
+        printf("guarded night: held %d, store %d -> %d -> %d, mouths %04x\n", gheld, sum0, sum1, sum2, mouths);
+        CHECK(save_world(1), "saved");
+        start_world(1, -1);
+        idle(4);
+        int held2 = -1, mouths2 = 0;
+        CHECK(dark_guarded(r3, &held2, &mouths2) == 1 && held2 == gheld && mouths2 == mouths, "a reload keeps the guarded town");
     }
 
     /* ---------- creative: nothing ---------- */

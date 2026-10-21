@@ -104,7 +104,7 @@ static void draw_lights(uint16_t *fb, rect_t r)
 }
 
 /* NIGHTS: the book's sums, the edge, this town's mouths, what was seen of each nest and its ripe eggs if scouted (siege.c).
-   Under them, the town's tame creatures, one a row: A sets the selected one's job, X its scout's nest (tame.c). */
+   Under them, the town's tame creatures, one a row: A sets the selected one's job, X its scout's nest or its guard's mouth (tame.c). */
 int nt_sel;
 static void draw_nights(uint16_t *fb, rect_t r)
 {
@@ -120,7 +120,8 @@ static void draw_nights(uint16_t *fb, rect_t r)
         if (on) kit_row(fb, r.x + 6, y - 2, r.w - 12, 12);
         ui_fmt(w, sizeof w, "TAME %s", dark_kind_name[tame_kind(q)]);
         kit_text(fb, r.x + 10, y, w, on ? K_GOOD : K_INFO);
-        ui_fmt(w, sizeof w, j == TJ_SCOUT ? "SCOUTS %s" : "%s", j == TJ_SCOUT ? dark_side_name[tame_nest(q)] : tame_job_name[j]);
+        if (j == TJ_SCOUT || j == TJ_GUARD) ui_fmt(w, sizeof w, "%s %s", tame_job_name[j], dark_side_name[tame_nest(q)]);
+        else ui_fmt(w, sizeof w, "%s", tame_job_name[j]);
         kit_text_r(fb, r.x + r.w - 10, y, w, on ? K_GOOD : j == TJ_CARRY && t < MAX_KEEPS ? K_MUTED : K_INFO);   /* (carrying: only a region's road) */
     }
 }
@@ -132,7 +133,7 @@ static void nights_tab_key(const input_t *in, int dy)
     nt_sel = (nt_sel + dy + nt) % nt;
     if (in->pressed & BTN_A) { tame_next_job(idx[nt_sel]); sfx(SFX_CLICK); }
     else if (in->pressed & BTN_X) {
-        if (tame_job(idx[nt_sel]) == TJ_SCOUT) { tame_next_nest(idx[nt_sel]); sfx(SFX_CLICK); } else sfx(SFX_NO);
+        if (tame_job(idx[nt_sel]) == TJ_SCOUT || tame_job(idx[nt_sel]) == TJ_GUARD) { tame_next_nest(idx[nt_sel]); sfx(SFX_CLICK); } else sfx(SFX_NO);
     }
 }
 
