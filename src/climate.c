@@ -61,24 +61,41 @@ static int band_m(int lat)
 }
 
 /* A small cache: tree cells and their neighbours ask about the same corners again and again. */
-#define CC 8
-static struct { int x, z; uint32_t seed; clim_t c; } cache[CC];
+#define CC 256                             /* climates kept (a row's and its neighbours' lookups) */
+#define CG 2                               /* the grid: 4 blocks */
+static struct { int16_t x, z; clim_t c; } cache[CC];
+static uint32_t cc_seed;
+
+/* The heights a climate reads (the column, its slope, the land upwind): a row's columns share most of them (the
+   upwind points 16-72 blocks away are the next columns' too), so a row made costs a few heights a column, not eight */
+#define HC 512
+static struct { int16_t x, z; uint8_t h; } hcache[HC];
+static uint32_t hc_seed;
+static int hgt(int x, int z)
+{
+    if (hc_seed != wseed) { memset(hcache, 0xff, sizeof hcache); hc_seed = wseed; }
+    unsigned i = (unsigned)(x * 7 + z * 13) & (HC - 1);
+    if (hcache[i].x != (int16_t)x || hcache[i].z != (int16_t)z || hcache[i].h == 0xff) {
+        hcache[i].x = (int16_t)x; hcache[i].z = (int16_t)z; hcache[i].h = (uint8_t)height_at(x, z);
+    }
+    return hcache[i].h;
+}
 
 static clim_t compute(int x, int z)
 {
-    int side, side0, h = height_at(x, z), hs = h > SEA ? h : SEA, lat = lat_of(z, &side);
+    int side, side0, h = hgt(x, z), hs = h > SEA ? h : SEA, lat = lat_of(z, &side);
     int t = 40 + (int)(190 * fcos((float)lat * (PI_F / 2) / 255)) + (vnoise2(x, z, 8, 17) - 128) / 2 - LAPSE * (hs - SEA);
-    int dz = height_at(x, z + 3) - height_at(x, z - 3);
+    int dz = hgt(x, z + 3) - hgt(x, z - 3);
     int asp = dz * to_equator(z) * 3;
     t += asp < -15 ? -15 : asp > 15 ? 15 : asp;
     int cont = vnoise2(x, z, 7, 11);
     int m = 128 + band_m(lat) + (vnoise2(x, z, 8, 19) - 128) * 3 / 4 + (128 - cont) / 3;
     int w = -climate_wind(z), ridge = 0;      /* upwind: where the wind comes from */
     static const int8_t far[4] = {16, 32, 48, 72};
-    for (int i = 0; i < 4; i++) { int u = height_at(x + w * far[i], z); if (u > ridge) ridge = u; }
+    for (int i = 0; i < 4; i++) { int u = hgt(x + w * far[i], z); if (u > ridge) ridge = u; }
     int shadow = ridge - hs - 3;
     if (shadow > 0) m -= shadow * 4 > 120 ? 120 : shadow * 4;
-    int climb = h - height_at(x + w * 16, z);   /* the near side of a range: the rain falls here */
+    int climb = h - hgt(x + w * 16, z);   /* the near side of a range: the rain falls here */
     if (climb > 0) m += climb * 2 > 40 ? 40 : climb * 2;
     /* the seasons' swing: wider far from an equator and far from the sea; signed by hemisphere (the start's +) */
     int a = (12 + lat / 5) * (96 + cont) / 224;
@@ -89,9 +106,10 @@ static clim_t compute(int x, int z)
 static clim_t base_at(int x, int z)          /* the land's own climate, as the world was made */
 {
     unsigned i = (unsigned)(x * 31 + z * 17) & (CC - 1);
-    if (cache[i].x == x && cache[i].z == z && cache[i].seed == wseed) return cache[i].c;
+    if (cc_seed != wseed) { memset(cache, 0, sizeof cache); cache[0].x = 1; cc_seed = wseed; }   /* (none is 0,0 but slot 0's) */
+    if (cache[i].x == (int16_t)x && cache[i].z == (int16_t)z) return cache[i].c;
     clim_t c = compute(x, z);
-    cache[i].x = x; cache[i].z = z; cache[i].seed = wseed; cache[i].c = c;
+    cache[i].x = (int16_t)x; cache[i].z = (int16_t)z; cache[i].c = c;
     return c;
 }
 
@@ -371,4 +389,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + 1; }
+size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + 1; }
