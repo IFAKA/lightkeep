@@ -203,6 +203,10 @@ void grow_tree(int x, int y, int z);
 void world_tick(uint32_t frame);           /* crops, saplings and flowing water */
 void water_flow(int x, int y, int z, float *fx, float *fz);   /* which way the water in a cell runs (unit, 0 = still) */
 void world_grow_away(uint32_t days, int *crops, int *trees);   /* catch up after real days away */
+int  world_away_years(uint32_t days);       /* real days away: the world years nature runs on meanwhile */
+void world_overgrow(int years, int *grass, int *moss);   /* those years on the player's works: grass over their soil, moss on their stone */
+#define AWAY_YEAR_D 28                      /* real days away for a world year to pass (a month: Animal Crossing's weeds and roaches) */
+#define AWAY_MAX    20                      /* world years at most for one return (a quarter of the ages' swing) */
 void world_waiting(int *crops, int *saplings);   /* growing now: crops anywhere, saplings in the window */
 size_t world_ram(void);
 

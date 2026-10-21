@@ -420,10 +420,15 @@ void start_world(int slot, int mode)
     diary_begin();
     if (mode < 0 && slot > 0 && load_world(slot)) {          /* continue a saved world */
         SES.goal_f = M.frames;
+        uint32_t today = svc_today(), away = today && M.last_today && today > M.last_today ? today - M.last_today : 0;
+        int crops = 0, trees = 0, grass, moss, yrs = world_away_years(away);
+        if (yrs > 255 - M.aged) yrs = 255 - M.aged;
+        M.aged = (uint8_t)(M.aged + yrs);                      /* nature ran on while you were away: the land is made in its new year */
         show_world();
-        uint32_t today = svc_today();
-        int crops = 0, trees = 0;
-        if (today && M.last_today && today > M.last_today) world_grow_away(today - M.last_today, &crops, &trees);
+        if (away) world_grow_away(away, &crops, &trees);
+        world_overgrow(yrs, &grass, &moss);
+        player_unbury();                                       /* a tree grew where you stood */
+        if (yrs) trail(TK_LIFE, LF_AWAY | yrs << 3);
         scr = SC_PLAY;
         welcome_back(crops, trees);
         music_welcome();

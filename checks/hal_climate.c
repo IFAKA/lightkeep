@@ -204,6 +204,37 @@ int main(int argc, char **argv)
             }
     }
     S.seasons = SEASONS_NORTH; M.day = 0; M.tod = 0; in_world = false;
+    {   /* back after years away: nature ran on in whole years, and the wild came over the player's works */
+        world_reset(1);
+        in_world = true; M.start = 1 + SPRING; M.day = 10; M.aged = 0;
+        int sx = world_spawn_x(), d0 = nature_day(), s0 = season_now();
+        world_load((float)sx, 0);
+        long dirt = 0, cob = 0, cobz[4] = {0};
+        double want = 0;
+        for (int x = sx - 40; x < sx + 40; x += 2)              /* a cobble on the land, a dirt beside it, a dirt under a cobble */
+            for (int z = -40; z < 40; z += 4) {
+                int h = colh_at(x, z);
+                if (h <= SEA + 1 || h + 3 >= WH) continue;
+                set_block(x, h, z, COBBLE); set_block(x, h + 1, z, AIR);
+                set_block(x + 1, colh_at(x + 1, z), z, DIRT);
+                set_block(x, h, z + 2, DIRT); set_block(x, h + 1, z + 2, COBBLE);
+                cob += 2; dirt++; cobz[climate_zone(x, z)] += 2;
+            }
+        const int mq[4] = {250, 0, 150, 400};
+        for (int z = 0; z < 4; z++) want += cobz[z] * (1 - (1000 - mq[z]) / 1000.0);
+        int g1, m1, g2, m2;
+        M.aged = 1; world_overgrow(1, &g1, &m1);
+        long buried = 0;
+        for (int i = 0; i < nedits; i++) buried += edits[i].b == GRASS && edit_find(edit_x(&edits[i]), edits[i].y + 1, edit_z(&edits[i])) && edit_find(edit_x(&edits[i]), edits[i].y + 1, edit_z(&edits[i]))->b == COBBLE;
+        M.aged = 4; world_overgrow(3, &g2, &m2);
+        printf("away: a world year on, %d of %ld bare soils grassed, %d of %ld stones mossed (the model %.0f); 3 more: %d, %d more\n", g1, dirt, m1, cob, want, g2, m2);
+        CHECK(world_away_years(27) == 0 && world_away_years(28) == 1 && world_away_years(5000) == AWAY_MAX, "a world year for each 4 real weeks away, %d at most", AWAY_MAX);
+        CHECK(nature_day() == d0 + 4 * YEAR_D && season_now() == s0, "nature runs on in whole years: the season stays where play left it");
+        CHECK(dirt >= 200 && g1 * 100 >= dirt * 70 && g1 * 100 <= dirt * 90 && buried == 0, "bare soil the player left grasses over in its first year (70-90%%), never under a block");
+        CHECK(cob >= 400 && m1 >= want * 0.75 && m1 <= want * 1.25, "their stone takes moss as damp as the land is (the model's %.0f, within a quarter)", want);
+        CHECK(g1 + g2 >= dirt * 98 / 100 && m1 + m2 >= m1 * 2, "years on, all but a few soils green and the moss spreads");
+        M.day = 0; M.aged = 0; in_world = false;
+    }
 
     /* ---------- the weather: seed 1, sixty days, every game hour, on a land grid ---------- */
     in_world = true;

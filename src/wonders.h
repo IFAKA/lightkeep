@@ -11,7 +11,8 @@ enum { GF_WINGS = WK_ISLAND, GF_BELL = WK_GEODE, GF_HELMET = WK_RUIN, GF_OWL = W
 
 typedef struct {                           /* everything a save holds besides the edits */
     uint32_t seed, tod, day, goals, frames, last_today, mined, kills, daily_day;
-    uint8_t  mode, season, start, pad;     /* season: 1 + the one last seen (a new one is said); start: 1 + the one the world began in (the real date's), 0 an older save */
+    uint8_t  mode, season, start, aged;    /* season: 1 + the one last seen (a new one is said); start: 1 + the one the world began in (the real date's), 0 an older save;
+                                              aged: world years nature ran on while the player was away (AWAY_YEAR_D a year) */
     float    sx, sy, sz;                   /* spawn point */
     pet_t    pets[MAX_PETS];
     uint8_t  gifts, awake, seen, tgt_on;   /* gifts: bit per kind; awake: the lights show in the sky; seen: kinds come upon */

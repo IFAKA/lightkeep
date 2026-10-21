@@ -1268,6 +1268,35 @@ void world_grow_away(uint32_t days, int *crops, int *trees)
     }
 }
 
+int world_away_years(uint32_t days) { return days / AWAY_YEAR_D > AWAY_MAX ? AWAY_MAX : (int)(days / AWAY_YEAR_D); }
+
+/* World years passed while the player was away: the wild comes back over what they made, as over an old field (bare
+   soil grassed over in its first year, moss on stone over a few, as damp as the land is). Shown, not told: the
+   returning player finds their walls green. Backwards: a block now as the land made it drops its edit, and the last
+   edit, already seen, moves into its place. */
+void world_overgrow(int years, int *grass, int *moss)
+{
+    *grass = *moss = 0;
+    for (int i = nedits - 1; i >= 0 && years > 0; i--) {
+        edit_t *e = &edits[i];
+        int x = edit_x(e), z = edit_z(e), y = e->y, to, q;   /* q: of 1000, the chance a year */
+        if (e->b == DIRT || e->b == FARMLAND) {
+            const edit_t *u = edit_find(x, y + 1, z);
+            if ((in_window(x, z) ? get(x, y + 1, z) : u ? u->b : AIR) != AIR) continue;   /* grass needs the light */
+            to = GRASS; q = 800;
+        } else if (e->b == COBBLE) {
+            static const int16_t mq[4] = {250, 0, 150, 400};  /* by zone: plains, desert, cold, forest */
+            to = MOSSY; q = mq[climate_zone(x, z)];
+        } else continue;
+        int keep = 1000;
+        for (int k = 0; k < years; k++) keep = keep * (1000 - q) / 1000;
+        if ((int)(hash4(x, y, z, 83 + M.aged) % 1000) < keep) continue;   /* a new roll each return */
+        if (to == GRASS) ++*grass; else ++*moss;
+        if (in_window(x, z)) set_block(x, y, z, to);
+        else { e->b = (uint8_t)to; edit_changed(e); }
+    }
+}
+
 /* What world_grow_away would grow if the player came back another day (only what it surely will). */
 void world_waiting(int *crops, int *saplings)
 {

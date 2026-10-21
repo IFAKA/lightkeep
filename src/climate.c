@@ -208,9 +208,9 @@ int climate_season(void)
 
 static int wet_on(int d) { return (int)(256 * fsin((float)(((uint32_t)d + (wseed & 255)) % ENSO) * (2 * PI_F / ENSO))); }
 
-int climate_wetyear(void) { return in_world ? wet_on(M.day) : 0; }
+int climate_wetyear(void) { return in_world ? wet_on(nature_day()) : 0; }
 
-int nature_day(void) { return in_world ? (int)M.day : 0; }
+int nature_day(void) { return in_world ? (int)M.day + M.aged * YEAR_D : 0; }   /* whole years: the seasons stay where play left them */
 
 /* The sea's edge by the year: over the lowest shore in a wet year's spring (the rains and the melt), off the shallowest
    floor in a dry year's summer and autumn. */
