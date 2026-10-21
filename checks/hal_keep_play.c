@@ -362,6 +362,29 @@ int main(void)
         dark_book_sums(&nights, &held, &luck, &choices);
         CHECK(nights == nights0 + 1 && held - held0 == (bites <= 5), "the book: one more night, held if 5 bites or fewer (%d, %d)", nights - nights0, held - held0);
         CHECK(!dark_night(&keep_i, &bites, &left), "dawn ends it");
+        {   /* an iron gate makes a mouth count every defence built there; two gated mouths a town count */
+            int ys[3];
+            for (int pass = 0; pass < 2; pass++) {   /* north and south: a ditch, then the wall over it (east has both) */
+                for (int s = 0; s < 3; s++)
+                    for (int o = -1; o <= 1; o++) {
+                        int x = k->x + sx[s] * DK_TOWN_R + (sx[s] ? 0 : o), z = k->z + sz[s] * DK_TOWN_R + (sz[s] ? 0 : o), y0 = height_at(x, z) + 1;
+                        ys[s] = y0;
+                        if (pass == 0 && s != 1) { set_block(x, y0, z, AIR); set_block(x, y0 + 1, z, AIR); set_block(x, y0 - 1, z, WATER); }
+                        if (pass == 1) { set_block(x, y0, z, STONE); set_block(x, y0 + 1, z, STONE); }
+                    }
+                idle(2);
+            }
+            idle(2);
+            CHECK(dark_mouth(k, 0) == DEF_WATER && dark_mouth(k, 1) == DEF_WATER && dark_mouth(k, 2) == DEF_WATER, "two defences, no gate: one counts (%s %s %s)", dark_def_name[dark_mouth(k, 0)], dark_def_name[dark_mouth(k, 1)], dark_def_name[dark_mouth(k, 2)]);
+            for (int s = 0; s < 3; s++) set_block(k->x + sx[s] * DK_TOWN_R, ys[s] + 1, k->z + sz[s] * DK_TOWN_R, GATE);
+            idle(2);
+            CHECK(dark_mouth(k, 0) == (DEF_WALL | DEF_WATER), "a gate counts wall and water together, north (%d)", dark_mouth(k, 0));
+            CHECK(dark_mouth(k, 1) == (DEF_WALL | DEF_WATER), "and east (%d)", dark_mouth(k, 1));
+            CHECK(dark_mouth(k, 2) == DEF_WATER, "the third gated mouth reads one defence (%d)", dark_mouth(k, 2));
+            CHECK(!dark_pass(TR_HULK, DEF_WALL | DEF_WATER) && !dark_pass(TR_SWIM, DEF_WALL | DEF_WATER) && !dark_pass(TR_HULK | TR_SWIM, DEF_WALL | DEF_WATER) && dark_pass(TR_HULK, DEF_WALL),
+                  "a wall and water together stop a HULK (weak to water), a SWIMMER, and the mix; a wall alone passes a HULK");
+            CHECK(dark_stopper(TR_HULK, DEF_WALL | DEF_WATER) == DEF_WATER && dark_stopper(TR_SWIM, DEF_WALL | DEF_WATER) == DEF_WALL, "the stopper is the defence that holds it");
+        }
         {   /* the held raider in a lit stone trap is tame at dawn; its job by its traits; a miner's stone at the next dawn */
             int idx[TAME_TOWN], n = tame_of(r3, idx), kd = caught - 1;
             CHECK(tame_total() == tame0 + 1 && n == 1 && tame_kind(idx[0]) == kd, "tame at dawn: a %s for the town (%d)", dark_kind_name[kd], n);

@@ -24,7 +24,7 @@
 
 static const int8_t sdx[4] = { 0, 1, 0, -1 }, sdz[4] = { -1, 0, 1, 0 };
 const char *const dark_side_name[4] = { "NORTH", "EAST", "SOUTH", "WEST" };
-const char *const dark_def_name[8] = { "OPEN", "WALL", "WATER", "", "LIGHT", "", "", "" };
+const char *const dark_def_name[8] = { "OPEN", "WALL", "WATER", "GATE", "LIGHT", "GATE", "GATE", "GATE" };   /* GATE: an iron gate counts several */
 const char *const dark_kind_name[DK_KINDS] = { "GLOOM", "HULK", "SWIMMER", "HULK-SWIMMER", "SHADE", "HULK-SHADE", "SWIMMER-SHADE", "HULK-SWIMMER-SHADE" };
 
 /* saved: the book's sums (in the old raid record's 24 bytes), and the nests of the 4 towns raided last */
@@ -94,9 +94,22 @@ void dark_nest_xz(const keep_t *k, int s, int *x, int *z)
     *x = k->x + sdx[s] * d; *z = k->z + sdz[s] * d;
 }
 
+/* An iron gate (GATE) in the mouth's 3 x 2 blocks. */
+static bool mouth_gate(const keep_t *k, int s)
+{
+    for (int o = -1; o <= 1; o++) {
+        int x, z; mouth_xz(k, s, o, 0, &x, &z);
+        int y0 = height_at(x, z) + 1;
+        if (get(x, y0, z) == GATE || get(x, y0 + 1, z) == GATE) return true;
+    }
+    return false;
+}
+
 /* The mouth's defence, by rule (one per mouth): water, a wall 2 high over the ground as made, light, open. A land
  * takes one away (ASH dries the water, BARE's placed blocks are no wall, DARK's light never reaches 6 there) and
- * DEEP's north nest has no mouth at all. */
+ * DEEP's north nest has no mouth at all. An iron gate in the mouth makes it count every defence built there (a
+ * mask), for the first DK_GATES gated mouths of a town (N, E, S, W): the rest read as one defence. */
+#define DK_GATES 2
 int dark_mouth(const keep_t *k, int s)
 {
     dark_land_t l; dark_land_at(k->x, k->z, &l);
@@ -109,7 +122,13 @@ int dark_mouth(const keep_t *k, int s)
         for (int y = y0; y <= y0 + 1; y++) solid += (bflag[get(x, y, z)] & F_SOLID) && (l.defs & DEF_WALL || !edit_find(x, y, z));
         if (light_at(x, y0, z) >= 7 || light_at(x, y0 + 1, z) >= 7) lit = true;   /* a light beside it */
     }
-    return wet && (l.defs & DEF_WATER) ? DEF_WATER : solid == 6 ? DEF_WALL : lit && (l.defs & DEF_LIGHT) ? DEF_LIGHT : DEF_OPEN;
+    int all = (wet && (l.defs & DEF_WATER) ? DEF_WATER : 0) | (solid == 6 ? DEF_WALL : 0) | (lit && (l.defs & DEF_LIGHT) ? DEF_LIGHT : 0);
+    if (all & (all - 1) && mouth_gate(k, s)) {   /* two or more built here: a gate makes them all count */
+        int before = 0;
+        for (int q = 0; q < s; q++) before += mouth_gate(k, q);
+        if (before < DK_GATES) return all;
+    }
+    return all & DEF_WATER ? DEF_WATER : all & DEF_WALL ? DEF_WALL : all ? DEF_LIGHT : DEF_OPEN;
 }
 
 /* The rule card: what a town's land does to its night, a line a rule in play (none at home). */
@@ -438,9 +457,13 @@ int siege_raider(mob_t *m, float *wx, float *wz, float *sp)
                 }
                 if (dark_pass(kind, def)) {
                     if (def == DEF_WALL && (kind & TR_HULK)) {   /* it breaks the top middle block: the mouth is open now */
-                        int x0, z0; mouth_xz(k, s, 0, 0, &x0, &z0);
-                        int y0 = height_at(x0, z0) + 1;
-                        set_block(x0, y0 + 1, z0, AIR);
+                        int x0 = 0, z0 = 0, y0 = 0;   /* the first top block that is not iron (middle, then the sides) */
+                        for (int i = 0; i < 3; i++) {
+                            mouth_xz(k, s, (int[]){ 0, -1, 1 }[i], 0, &x0, &z0);
+                            y0 = height_at(x0, z0) + 1;
+                            if (get(x0, y0 + 1, z0) != GATE) break;
+                        }
+                        if (get(x0, y0 + 1, z0) != GATE) set_block(x0, y0 + 1, z0, AIR);
                         N.now[s] = (uint8_t)dark_mouth(k, s);
                         trail(TK_MOUTH, s | N.now[s] << 2 | 32 | 64);
                         keep_store_add(N.keep, KR_STONE, 1);
@@ -449,7 +472,7 @@ int siege_raider(mob_t *m, float *wx, float *wz, float *sp)
                         sfx_at(SFX_GROWL, (float)x0, (float)y0 + 1, (float)z0);
                     } else ui_fmt(N.msg, sizeof N.msg, "A %s GOT IN BY THE %s", dark_kind_name[kind], dark_side_name[s]);
                     m->pad3 = (uint8_t)((m->pad3 & ~0x30) | DKP_IN << 4);
-                } else if (def == DEF_WATER && (kind & TR_HULK)) {
+                } else if ((def & DEF_WATER) && (kind & TR_HULK)) {
                     m->think = 60; N.stopped++; N.sank++;
                     tally_dark(TD_STOP_WATER); if (s != home) tally_dark(TD_PUSH_STOP);
                     ui_fmt(N.msg, sizeof N.msg, "A %s SANK IN THE %s WATER", kn, dark_side_name[s]);
@@ -457,7 +480,8 @@ int siege_raider(mob_t *m, float *wx, float *wz, float *sp)
                     return DKW_WALK;
                 } else {
                     N.stopped++;
-                    tally_dark(def == DEF_WALL ? TD_STOP_WALL : def == DEF_LIGHT ? TD_STOP_LIGHT : TD_STOP_WATER);
+                    int by = dark_stopper(kind, def);
+                    tally_dark(by == DEF_WALL ? TD_STOP_WALL : by == DEF_LIGHT ? TD_STOP_LIGHT : TD_STOP_WATER);
                     if (s != home) tally_dark(TD_PUSH_STOP);
                     ui_fmt(N.msg, sizeof N.msg, "A %s TURNED BACK AT THE %s", kn, dark_side_name[s]);
                     m->pad3 = (uint8_t)((m->pad3 & ~0x30) | DKP_GO << 4);
@@ -960,7 +984,15 @@ float dark_unit(uint32_t *s) { return (float)(dark_rand(s) >> 8) / 16777216.0f; 
 
 int dark_weak(int def) { return def == DEF_WALL ? TR_SHADE : def == DEF_WATER ? TR_HULK : def == DEF_LIGHT ? TR_SWIM : 0; }
 
-bool dark_pass(int kind, int def) { return def == DEF_OPEN || ((kind & def) && !(kind & dark_weak(def))); }
+/* A mask (a gate, PLAN.md 15) is every defence at once: a raider passes only if it passes each one set. */
+int dark_stopper(int kind, int def)   /* the first defence in the mask that holds this kind, or OPEN */
+{
+    for (int b = 1; b <= DEF_LIGHT; b <<= 1)
+        if ((def & b) && !((kind & b) && !(kind & dark_weak(b)))) return b;
+    return DEF_OPEN;
+}
+
+bool dark_pass(int kind, int def) { return dark_stopper(kind, def) == DEF_OPEN; }
 
 int dark_eggs(int kind) { return 4 - (((kind & 1) + ((kind >> 1) & 1) + ((kind >> 2) & 1))); }
 

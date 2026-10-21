@@ -41,7 +41,7 @@ int  dark_r(int x, int z);                /* raiders a night there, the four tra
 int  dark_r_side(int x, int z, int s);    /* raiders down trail s: 3 + rung at home; a region's land and ring */
 int  dark_land_at(int x, int z, dark_land_t *l);   /* a town's land; returns its ring (0 home) */
 int  dark_land_card(int x, int z, const char *out[8]);   /* the land's rules as lines for the screen; how many */
-int  dark_mouth(const struct keep_s *k, int side);   /* DEF_*: the mouth's defence, read from its blocks */
+int  dark_mouth(const struct keep_s *k, int side);   /* DEF_* mask: the mouth's defence(s), read from its blocks */
 void dark_nest_xz(const struct keep_s *k, int side, int *x, int *z);
 int  dark_tonight(const struct keep_s *k, int side, uint8_t *out);   /* tonight's raiders from that nest: the count */
 bool dark_ripe(void);                     /* the last third of the day: ripe eggs show */
@@ -59,6 +59,7 @@ enum { DEF_OPEN = 0, DEF_WALL = 1, DEF_WATER = 2, DEF_LIGHT = 4 };   /* a defenc
 uint32_t dark_rand(uint32_t *s);                       /* xorshift32 */
 float dark_unit(uint32_t *s);                          /* 0 <= x < 1 */
 int  dark_weak(int def);                               /* the trait beaten by a defence (none at OPEN) */
+int  dark_stopper(int kind, int def);                  /* the first defence of a mask that holds the kind (OPEN: none) */
 bool dark_pass(int kind, int def);                     /* the trait that gets past, and none weak to it */
 int  dark_eggs(int kind);                              /* laid if it reached a store: 4, 3, 2, 1 by traits */
 float dark_leak(const float mix[DK_KINDS], int def);   /* the share of a mix that passes */
