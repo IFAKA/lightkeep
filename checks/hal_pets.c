@@ -158,6 +158,7 @@ int main(void)
     /* ---------- the wild ones' year: young in spring, fewest in winter, old age most in winter ---------- */
     {
         int st0 = M.start, d0 = M.day;
+        wave_hold = 128;                                     /* the grazers' wave at its usual (build/wild checks the wave) */
         const char *sn[4] = {"spring", "summer", "autumn", "winter"};
         int born[4], moms[4], most[4], died[4];
         for (int s = 0; s < 4; s++) {
@@ -248,7 +249,7 @@ int main(void)
         M.start = 1 + AUTUMN; mobs_update(60u * TARGET_FPS + 30);
         CHECK(!mob_young(&mobs[yi]), "by autumn it is grown");
         for (int i = 0; i < MAX_MOBS; i++) if (!mobs[i].pet) mobs[i].type = 0;
-        M.start = st0; M.day = d0;
+        M.start = st0; M.day = d0; wave_hold = -1;
     }
 
     /* ---------- the glow: a close pet in the dark ---------- */

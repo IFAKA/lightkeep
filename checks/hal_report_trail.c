@@ -50,7 +50,7 @@ static const char *what(trail_ev_t e, char *b, size_t n)
     else if (k == TK_SKY) snprintf(b, n, "%s %s", tk_name[k], a < NCK ? (const char *const[]){"clear", "cirrus", "cirrocumulus", "cirrostratus", "altocumulus", "altostratus", "nimbostratus", "stratocumulus", "stratus", "cumulus", "cumulonimbus"}[a] : "?");
     else if (k == TK_BODY) snprintf(b, n, "%s %s%s%s%s%s", tk_name[k], (const char *const[]){"well", "chilled", "cold", "?"}[a & 3], a & 4 ? ", wet" : "",
                                      a & 8 ? ", under a roof" : "", a & 16 ? ", by a fire" : "", a & 32 ? ", in the wind" : "");
-    else if (k == TK_WILD) snprintf(b, n, "%s %s", tk_name[k], (a & 7) == WA_SHELTER ? ((a >> 3) == MOB_BOAR ? "a boar went under cover from the rain" : "a bunny went under cover from the rain") : "a rainy night, one more Gloom");
+    else if (k == TK_WILD) snprintf(b, n, "%s %s", tk_name[k], (a & 7) == WA_SHELTER ? ((a >> 3) == MOB_BOAR ? "a boar went under cover from the rain" : "a bunny went under cover from the rain") : (a & 7) == WA_DARK ? "a rainy night, one more Gloom" : (const char *const[]){"grazers few", "grazers usual", "grazers many", "?"}[a >> 3 & 3]);
     else if (k == TK_CROP) snprintf(b, n, "%s %s", tk_name[k], a ? "rotted in soaked ground" : "wilted in a drought");
     else if (k == TK_LIFE && (a & 7) == LF_TENDED) snprintf(b, n, "%s a town's land grown green", tk_name[k]);
     else if (k == TK_LIFE && (a & 7) == LF_AWAY) snprintf(b, n, "%s back after %d world years away", tk_name[k], a >> 3);

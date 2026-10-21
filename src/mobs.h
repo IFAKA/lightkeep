@@ -22,6 +22,11 @@ typedef struct mob_s {
 #define OLD_DIE  4                          /* an old one dies of its age: one minute in this (in winter, OLD_DIE / 2) */
 #define SHELTER_RAIN 96                    /* rain this heavy (climate_wet): wild ones go under cover, one fewer comes out; at night one more Gloom */
 #define STORM_RAIN 160                     /* a storm this dark: the sun burns a Gloom a third as fast */
+#define WAVE_D 128                         /* days of the grazers' and hunters' wave (Lotka-Volterra; real voles and hares: 3-4 years, here 4 game years) */
+extern int wave_hold;                      /* (a test fixes the wave: -1 to let it go) */
+int wild_grazers(int x, int z);            /* the grazers' wave there today: 64 few .. 128 the usual .. 192 many */
+int wild_hunters(int x, int z);            /* the hunters' (owls'): the grazers' wave a quarter later */
+int wild_cap(int season, int grazers, bool land, bool rain);   /* how many wild grazers may be out near you */
 #define DIE_OLD_T 90                        /* frames of an old one's end: it lies down, slowly, then the puff */
 #define DIE_T    18                        /* frames from a kill to gone: a red squash, then a puff */
 #define PUFF_T   6                         /* the last frames of those: the puff */

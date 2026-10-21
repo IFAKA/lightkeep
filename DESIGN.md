@@ -85,6 +85,13 @@ comes out. The dark comes out more on dark rainy days: a rainy night (no moon, n
 HUD's number shows it), and a storm's dark makes the noon sun take three times as long to burn a Gloom in the open
 (build/wild). Trail TK_WILD.
 
+The food chain (mobs.c, milestone 16): grazers (bunnies, boars) and hunters (owls) go round in Lotka-Volterra's
+wave: 128 days (4 game years, as voles' and hares' 3-4 years), the hunters a quarter behind. Each 128-block land has
+its own place in the wave, worked out from the day, not stored. At the grazers' peak up to two and a half times as
+many are out near you as at their low; at the peak the grass is grazed thin and half as many young are born in
+spring. At night an owl hoots from a tree near you, three times as often at the hunters' peak as at their low
+(build/wild; trail TK_WILD when the wave where you are turns).
+
 Fights: an attack charges (a bar under the cross); one too soon does less (damage x 0.2 + 0.8 c²), and holding
 the button swings at full charge. A swing at nothing is a miss and starts the charge over too, so the bar shows it. Sword 0.6 s for 5 / 7 / 10 (wood, stone, iron), axe 1 s for 7 / 10 / 14,
 pickaxe 0.8 s, hand 0.27 s for 1 (items.c). Each sword tier saves a hit on a Gloom (20 hp: 4, 3, 2 hits).

@@ -27,7 +27,6 @@ void sfx_thunder(float gain, int semi);    /* a thunder at gain, semi semitones 
 void sfx_soft(int id, float gain);          /* a sound at a fraction of its level: a pickup under the break that made it */
 void sfx_at(int id, float x, float y, float z);   /* from a place: full within 2 blocks, silent from 16 */
 void sfx_at_pitch(int id, int semi, float x, float y, float z);   /* from a place, semi semitones off */
-void sfx_damp(int semi);                    /* before a block's sounds: semitones off, down where it is wet (dull), up where dry or dead (sharp, brittle) */
 void sfx_step(int b);                      /* a step on block b */
 void audio_init(void);
 void audio_space(int sp);                  /* the echo's space: 0 open, 1 room, 2 cave */

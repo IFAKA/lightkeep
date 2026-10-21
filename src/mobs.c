@@ -154,6 +154,7 @@ void director_step(int rate)               /* a frame: calm runs out, tension bu
 /* The most a night may send: more the farther the player is from a hub (spawn, a lit light, a keep). */
 static int night_most(void) { return (S.nights == NIGHTS_GENTLE ? 2 : 5) + keep_danger_add(P.x, P.z) + (climate_wet() >= SHELTER_RAIN); }   /* a rainy night: no moon or stars, one more */
 
+static uint8_t wave_log = 255;              /* the grazers' wave last logged (TK_WILD) */
 static bool rain_night;                    /* the last frame was a rainy night (TK_WILD's once a night) */
 static bool dark;                          /* last frame: tension was building where the player stands */
 
@@ -178,6 +179,27 @@ int director_danger(int *out)
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM && !mobs[i].pet && !mobs[i].dying && !mobs[i].room && !mobs[i].pad4) (*out)++;   /* a dungeon's own are not the night's */
     if (keep_watched(P.x, P.z)) return 0;                  /* a WATCH's light: none come */
     return calm_t ? 0 : director_cap(night_most());
+}
+
+/* The food chain, as Lotka-Volterra's: grazers (bunnies, boars) grow on the grass and are eaten by hunters (owls),
+   who grow on them; the numbers go round in a wave, the hunters a quarter behind (build/wild runs the model). The
+   wild world is worked out, not stored: each 128-block land has its own place in the wave. */
+int wave_hold = -1;
+
+static int wave(int x, int z, int lag)
+{
+    if (wave_hold >= 0) return wave_hold;
+    int off = (int)(hash4(x >> 7, z >> 7, 5, 99) % WAVE_D), d = (nature_day() + off - lag + WAVE_D) % WAVE_D;
+    return 128 + (int)(64.0f * fsin((float)d * (2 * PI_F / WAVE_D)));
+}
+int wild_grazers(int x, int z) { return wave(x, z, 0); }
+int wild_hunters(int x, int z) { return wave(x, z, WAVE_D / 4); }
+
+int wild_cap(int season, int grazers, bool land, bool rain)
+{
+    int cap = season == WINTER ? 1 : season == AUTUMN ? 2 : MAX_PASSIVE;   /* the year: fewest out in winter */
+    cap = (cap * grazers + 64) / 128;                     /* the wave */
+    return cap + (land ? 2 : 0) - rain;                    /* a woken land; the rain: one fewer */
 }
 
 static void spawn(uint32_t frame)
@@ -209,14 +231,14 @@ static void spawn(uint32_t frame)
         if (!land || !((r >> 26) & 1)) return;             /* a woken land: no Gloom here, a second chance for a bunny or boar */
     }
     int y = colh[col_of(x, z)], ssn = season_now();
-    int cap = (ssn == WINTER ? 1 : ssn == AUTUMN ? 2 : MAX_PASSIVE) + (land ? 2 : 0) - (climate_wet() >= SHELTER_RAIN);   /* the year: fewest out in winter; the rain: one fewer */
+    int g = wild_grazers(x, z), cap = wild_cap(ssn, g, land, climate_wet() >= SHELTER_RAIN);
     if (np >= cap || sky_S < 6 || get(x, y - 1, z) != GRASS || !standable(x, y, z)) return;
     memset(m, 0, sizeof *m);
     m->type = (r >> 24) & 1 ? MOB_BUNNY : MOB_BOAR; m->hp = 10;
     m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
     /* born in spring (one mother in two), a few in summer, none in autumn or winter: a young one at her side */
     uint32_t q = hash4((int)frame, 13, 5, 91) % 4;
-    if (!(ssn == SPRING ? q < 2 : ssn == SUMMER && q == 0) || np + 1 >= cap || !standable(x + 1, y, z)) return;
+    if (!(ssn == SPRING ? q < (g > 160 ? 1 : 2) : ssn == SUMMER && q == 0) ||   /* many grazers: the grass is thin, fewer young */ np + 1 >= cap || !standable(x + 1, y, z)) return;
     for (int j = 0; j < MAX_MOBS; j++) if (!mobs[j].type && j != free_i) {
         mob_t *c = &mobs[j];
         memset(c, 0, sizeof *c);
@@ -231,7 +253,14 @@ static void spawn(uint32_t frame)
    as old animals do), most in winter, and an old one dies of it within minutes, lying down slowly, not a kill's squash */
 static void wild_year(uint32_t frame)
 {
-    int ssn = season_now();
+    int ssn = season_now(), g = wild_grazers(ffloor(P.x), ffloor(P.z)), lv = g < 96 ? 0 : g < 160 ? 1 : 2;
+    if (lv != wave_log) { if (wave_log != 255) trail(TK_WILD, WA_WAVE | lv << 3); wave_log = (uint8_t)lv; }
+    uint32_t r = hash4((int)frame, 17, 3, 99);            /* a hunter at night: an owl hoots from a tree, more when they are many */
+    if (mood.night && (int)(r & 255) < wild_hunters(ffloor(P.x), ffloor(P.z)) / 2) {
+        float a = (float)(r >> 8 & 1023) * (2 * PI_F / 1024);
+        int x = ffloor(P.x + fcos(a) * 10.0f), z = ffloor(P.z + fsin(a) * 10.0f), y = in_window(x, z) ? colh_at(x, z) : 0;
+        if (y > 0 && get(x, y - 1, z) == LEAVES) sfx_at(SFX_HOOT, (float)x + 0.5f, (float)y, (float)z + 0.5f);
+    }
     for (int i = 0; i < MAX_MOBS; i++) {
         mob_t *m = &mobs[i];
         if (m->pet || m->dying || (m->type != MOB_BUNNY && m->type != MOB_BOAR)) continue;
@@ -957,4 +986,4 @@ uint32_t mobs_sig(void)
     return h;
 }
 
-size_t mobs_ram(void) { return sizeof mobs + sizeof sun_xz + sizeof nsun + sizeof sun_ver + sizeof tension + sizeof rain_night + sizeof calm_t + sizeof pf_n + sizeof pf_at + sizeof pf_path; }
+size_t mobs_ram(void) { return sizeof mobs + sizeof sun_xz + sizeof nsun + sizeof sun_ver + sizeof tension + sizeof rain_night + sizeof wave_log + sizeof wave_hold + sizeof calm_t + sizeof pf_n + sizeof pf_at + sizeof pf_path; }
