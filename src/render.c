@@ -1276,6 +1276,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     int row = look_row[h->b] - 1;
     if (row < 0) { s->po = tex_off[h->b - 1]; return; }
     int lk = col_look(h->x, h->z), lv = row < 2 || row >= 6 ? lk & 3 : row == 2 ? lk >> 3 & 1 : lk & LOOK_DEAD ? 1 + (lk >> 3 & 1) : 0;
+    if (h->b == WATER) lv = 0;                              /* one water colour everywhere: a zone's edge was a hard seam (its clearness, wl in water_see, still follows the zone, and is spread) */
     s->po = look_po[row][lv];
     s->key ^= lv << (h->b == WATER ? 26 : 28);              /* (water's: under its flow bits, on its plane's) */
 }
@@ -1305,7 +1306,7 @@ static inline __attribute__((always_inline)) void sample(float ox, float oy, flo
     int see = maxd - (int)(r * ONE);
     hit_t g;
     march(ox + dx * r, oy + dy * r, oz + dz * r, dx, dy, dz, see < WSEE * ONE ? see : WSEE * ONE, WATER, true, &g);
-    int wl = s->po == look_po[8][LOOK_DRY] ? -4 : s->po == look_po[8][LOOK_LUSH] ? 4 : 0;   /* dry land's clearer, wet land's murkier */
+    int zl = col_look(h.x, h.z) & 3, wl = zl == LOOK_DRY ? -4 : zl == LOOK_LUSH ? 4 : 0;   /* dry land's clearer, wet land's murkier */
     int wa = g.b == AIR ? 32 : 20 + wl + (g.t * 3 >> FX);    /* 20/32 water at the surface, solid ~4 blocks down */
     if (wa >= 32) return;
     samp_t b;
