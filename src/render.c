@@ -1513,16 +1513,26 @@ void render_frame(bool whole)
 static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj, const samp_t *top_row, const samp_t *bot_row,
                                                            unsigned rmask, bool map, bool part)
 {
+    uint8_t swt[RW / G + 1], swb[RW / G + 1];       /* water's clearness at the corners, spread over ~5 corners (a drop in the floor fades, not steps) */
+    for (int gi = 0; gi <= RW / G; gi++) {
+        int t = 0, b = 0;
+        for (int d = -2; d <= 2; d++) {
+            int n = gi + d < 0 ? 0 : gi + d > RW / G ? RW / G : gi + d, w = d == 0 ? 2 : d == 1 || d == -1 ? 2 : 1;
+            t += top_row[n].wa * w; b += bot_row[n].wa * w;
+        }
+        swt[gi] = swb[gi] = (uint8_t)((t + b) >> 4);   /* (weights sum 8; two rows) */
+    }
     for (int gi = 0; gi < RW / G; gi++) {
         const samp_t *A = &top_row[gi], *B = &top_row[gi + 1], *C = &bot_row[gi], *D = &bot_row[gi + 1];
+        const int wA = swt[gi], wB = swt[gi + 1], wC = swb[gi], wD = swb[gi + 1];
         bool flat = A->key == B->key && A->key == C->key && A->key == D->key &&
                     !(A->key && (bflag[A->b] & F_CROSS));  /* gaps between corners */
         if (!flat && A->key && A->b == WATER && B->b == WATER && C->b == WATER && D->b == WATER &&
             A->face == B->face && A->face == C->face && A->face == D->face && !A->tg && !B->tg && !C->tg && !D->tg &&
-            (A->wa < 32 || B->wa < 32 || C->wa < 32 || D->wa < 32))
+            (wA < 32 || wB < 32 || wC < 32 || wD < 32))
             flat = true;                                    /* water's shelf edge (its own flow, light or depth keys differ): blended across, not stepped per pixel */
         bool clear = flat && A->key && A->b == WATER &&     /* clear water in the patch: blend what is under */
-                     (A->wa < 32 || B->wa < 32 || C->wa < 32 || D->wa < 32);
+                     (wA < 32 || wB < 32 || wC < 32 || wD < 32);
         unsigned cmask = 0;
         for (int k = 0; rmask && k < nvis; k++)
             if ((rmask & (1u << k)) && vis[k].ii1 > gi * G && vis[k].ii0 < (gi + 1) * G) cmask |= 1u << k;
@@ -1540,9 +1550,9 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                     col = color(A->b, A->po, A->face, A->k, A->tg,
                                 (A->u * wa + B->u * wb + C->u * wc + D->u * wd) >> (2 * LG2),
                                 (A->v * wa + B->v * wb + C->v * wc + D->v * wd) >> (2 * LG2), t);
-                    int a = clear ? (A->wa * wa + B->wa * wb + C->wa * wc + D->wa * wd) >> (2 * LG2) : 32;
+                    int a = clear ? (wA * wa + wB * wb + wC * wc + wD * wd) >> (2 * LG2) : 32;
                     if (a < 32) {                    /* what is under it, between the corners */
-                        uint16_t ua = A->wa < 32 ? A->under : col, ub = B->wa < 32 ? B->under : col;
+                        uint16_t ua = A->wa < 32 ? A->under : col, ub = B->wa < 32 ? B->under : col;   /* (a corner that was opaque: the water's own colour) */
                         uint16_t uc = C->wa < 32 ? C->under : col, ud = D->wa < 32 ? D->under : col;
                         uint16_t un = blend565(blend565(ua, ub, ii * 32 / G), blend565(uc, ud, ii * 32 / G), jj * 32 / G);
                         col = blend565(un, col, a);
