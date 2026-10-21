@@ -364,12 +364,13 @@ int climate_weather_at(int x, int z)
     return raw <= 0 ? 0 : raw * 8 > 255 ? 255 : raw * 8;
 }
 
-static uint8_t wet_now, snow_now;
+static uint8_t wet_now, snow_now, ground_wet;
 static int8_t rained, in_burn, on_edge;                        /* the trail's last weather: 0 clear, 1 rain, 2 snow */           /* the weather where the player is, eased */
 
 static int16_t hold = -1, hold_snow = -1;         /* a test fixes the weather (-1: free) */
 void climate_hold(int wet, int snow) { hold = (int16_t)wet; hold_snow = (int16_t)snow; if (wet >= 0) wet_now = (uint8_t)wet; if (snow >= 0) snow_now = (uint8_t)snow; }
 int  climate_wet(void) { return wet_now; }
+int  climate_ground_wet(void) { return ground_wet; }
 bool climate_snowing(void) { return snow_now; }
 
 uint32_t cover_sig(void)
@@ -408,6 +409,8 @@ void climate_tick(uint32_t frame)
     climate_smoke(frame);
     if (wet_now < aim) wet_now++;                          /* it comes on and clears over a few seconds */
     else if (wet_now > aim) wet_now--;
+    if (wet_now > 96 && !snow_now) { if (ground_wet < wet_now) ground_wet++; }   /* rain soaks the ground in seconds; it dries over a minute */
+    else if (ground_wet && frame % 8 == 0) ground_wet--;
     if (redo_z >= 0) {
         world_regen(ox, oz + redo_z, ox + WIN - 1, oz + redo_z);   /* one row a frame: a scroll's cost */
         if (oz + redo_z >= ffloor(P.z) - 1 && oz + redo_z <= ffloor(P.z) + 1) player_unbury();   /* the land rose where you stand: on top of it */
@@ -434,4 +437,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + 1; }
+size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + 1; }

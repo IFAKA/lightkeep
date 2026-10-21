@@ -645,6 +645,28 @@ int main(int argc, char **argv)
                 break;
             }
         stand((float)bx + 0.5f, (float)by, (float)bz + 0.5f);
+        /* rain soaks the open ground: it wets in seconds, darkens what is under the sky, dries in about a minute; snow does not */
+        P.pitch = -0.6f;
+        climate_hold(0, 0); idle(TARGET_FPS * 70);
+        int dry0 = climate_ground_wet();
+        climate_hold(255, 1); idle(TARGET_FPS * 10);
+        int snowy = climate_ground_wet();
+        climate_hold(255, 0); idle(TARGET_FPS * 10);
+        int soaked = climate_ground_wet();
+        long lum[2] = {0};
+        for (int w = 0; w < 2; w++) {
+            render_wet(w ? soaked : 0); game_render_full(ref);
+            for (int i = SCREEN_W * SCREEN_H / 2; i < SCREEN_W * SCREEN_H * 3 / 4; i++) lum[w] += R8(ref[i]) * 54 + G8(ref[i]) * 183 + B8(ref[i]) * 18;
+        }
+        shot("wet");
+        climate_hold(0, 0); idle(TARGET_FPS * 75);
+        int dried = climate_ground_wet();
+        climate_hold(-1, -1);
+        printf("ground wet: dry %d, after 10 s of snow %d, of rain %d, a minute and a quarter later %d; the view's ground %ld%% as bright soaked\n",
+               dry0, snowy, soaked, dried, lum[1] * 100 / (lum[0] ? lum[0] : 1));
+        CHECK(dry0 == 0 && snowy == 0 && soaked > 224 && dried == 0, "rain soaks the ground in 10 s and it dries in a minute; snow does not");
+        CHECK(lum[1] * 100 <= lum[0] * 85 && lum[1] * 100 >= lum[0] * 65, "soaked ground is darker, as wet soil (65-85%% as bright)");
+        idle(2);
     }
 
     /* ================= motion ================= */

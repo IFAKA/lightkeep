@@ -1350,6 +1350,7 @@ void game_update(const input_t *in)
     if (in_world && frame % TARGET_FPS == 0) play_clock_tick();
     int ss = photo_season();                               /* grass and leaves of the season shown */
     render_season(ss >= 0 ? ss : season_now());
+    render_wet(climate_ground_wet());
     title_tick();
     toast_tick();
     mood_tick();
@@ -1394,7 +1395,7 @@ static void make_vsig(vsig_t *v)
     v->water = render_water_sig();
     v->beams = wonders_sig() + march_wall_sig() * 0x10001u;
     v->fx = fx_sig() ^ weather_sig() * 31u;
-    v->season = photo_season() * 8 + season_now();
+    v->season = photo_season() * 8 + season_now() + (climate_ground_wet() >> 5 << 6);   /* (the wet ground darkens in 8 steps) */
     v->sky = sky_sig();
 }
 

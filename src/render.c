@@ -348,6 +348,8 @@ static struct {
     uint8_t bloom[4];                      /* a bloom's look in each of them (lands.c; a call in shade costs 0.25% a frame) */
 } cam;
 const eye_t *eye_over;
+static int wet_k = 256;                     /* rain on the open land: what is under the sky drawn darker (of 256) */
+void render_wet(int w) { wet_k = 256 - (w >> 5) * 72 / 7; }   /* soaked: 28% darker, as wet soil, sand, stone (water in the pores); 8 steps, as the view's sig */
 static bool wflow_seen;                    /* this frame: some window column holds flowing water */
 static bool flow_drawn;                    /* moving water in the view (since the last whole-view draw) */
 static uint32_t rgen, cam_gen = ~0u;       /* a frame's number (render_frame); the frame cam was set up for */
@@ -1195,7 +1197,8 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
         lvl = sky_S;                                       /* a cut side of the map: in the open */
     if (h->b == GRAVE && lvl < 3) lvl = 3;                 /* a grave shows faintly in the dark; it lights nothing */
     int tg = h->x == tgt_x && h->y == tgt_y && h->z == tgt_z;
-    s->b = h->b; s->face = face; s->k = lk[lvl]; s->tg = tg; s->t = h->t; s->wa = 32;
+    s->b = h->b; s->face = face; s->k = lk[lvl];
+    if (wet_k < 256 && lvl >= sky_S && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW))) s->k = s->k * wet_k >> 8;   /* (lvl in the key: the same) */ s->tg = tg; s->t = h->t; s->wa = 32;
     s->u = (int)(u * (8.0f * ONE)); s->v = (int)(v * (8.0f * ONE));
     s->key = h->b | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12;
     int row = look_row[h->b] - 1;
@@ -1524,7 +1527,7 @@ uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
 
 size_t render_ram(void)
 {
-    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof wall_id + sizeof wall_lat + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
+    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof wall_id + sizeof wall_lat + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof wet_k + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
            sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow;
 }
 

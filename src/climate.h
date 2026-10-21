@@ -42,6 +42,7 @@ int  fire_since(int x, int z);             /* game days since a fire burnt here 
 void cover_column(int x, int z, int h, uint8_t *c);   /* gen_column: flowers, young trees, bare ground, by season and towns */
 uint32_t cover_sig(void);
 int  climate_weather_at(int x, int z);    /* rain or snow there now: 0 none .. 255 heavy (fronts on the wind) */
+int  climate_ground_wet(void);              /* the open ground there: wets in rain over seconds, dries over a minute */
 int  climate_wet(void);                     /* where the player is, eased: 0 clear .. 255 */
 void climate_hold(int wet, int snow);       /* a test fixes the weather where the player is, and snow or rain (-1: free again) */
 bool climate_snowing(void);               /* and it falls as snow */

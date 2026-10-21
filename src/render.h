@@ -30,6 +30,7 @@ extern uint16_t tex_pal[TEX_PAL], tex_off[NBLOCK - 1];
 #define TEXC(b, f, v, u) tex_pal[tex_off[(b) - 1] + tex[(b) - 1][f][v][u]]
 void tex_set(int b, int f, int v, int u, uint16_t c);
 uint16_t scale565(uint16_t c, int k);
+void render_wet(int w);                    /* the open land soaked by rain: 0 dry .. 255 (climate_ground_wet) */
 void render_season(int s);                 /* grass and leaves as in that season (cheap; nothing if unchanged) */
 void fx_break(int x, int y, int z, int b);  /* bits of a broken block fly out */
 void fx_gift(float x, float y, float z, uint16_t c);   /* bits of a gift hop up and fly to the player (c: their colour) */
