@@ -707,7 +707,7 @@ static void walls_setup(void)
     walls_any = false;
     region_t g;
     if (cam.map || cam.skip == WATER || !march_region(&g)) return;
-    static const uint8_t wc[4][3] = {{150, 165, 185}, {255, 215, 80}, {90, 230, 120}, {190, 225, 255}};   /* out of reach, open to take, yours, home */
+    static const uint8_t wc[4][3] = {{150, 150, 160}, {255, 120, 200}, {90, 230, 120}, {190, 165, 255}};   /* out of reach, open to take, yours, home: none near the lights' pillars (cyan, gold, white) */
     wall_col = RGB565(wc[g.state][0], wc[g.state][1], wc[g.state][2]);
     memset(wall_t, 0, sizeof wall_t);
     memset(wall_v, 0, sizeof wall_v);
@@ -751,7 +751,7 @@ static void walls_setup(void)
         wall_t[i] = (int)(best * ONE);
         wall_id[i] = (uint8_t)id;
         wall_lat[i] = lat;
-        wall_a[i] = (uint8_t)(6.0f + 20.0f * (1.0f - best / WALL_SEE));
+        wall_a[i] = (uint8_t)(5.0f + 11.0f * (1.0f - best / WALL_SEE));
         walls_any = true;
     }
     for (int i = 1; i < RW; i++)
@@ -760,7 +760,7 @@ static void walls_setup(void)
 }
 
 /* Ray (i, j) passes the wall (it is behind it): the wall's tint, stronger on a grid line. */
-static uint16_t wall_px(int i, int j, uint16_t col)
+static uint16_t wall_px(int i, int j, uint16_t col, bool sky)
 {
     float s = (float)wall_t[i] * (1.0f / ONE);
     bool line = wall_v[i];
@@ -768,7 +768,8 @@ static uint16_t wall_px(int i, int j, uint16_t col)
         float y = cam.ey + s * (wall_c0 - wall_c1 * (float)j);
         line = floorf(y * (1.0f / WALL_GRID)) != floorf((y + s * wall_c1) * (1.0f / WALL_GRID));   /* a line every WALL_GRID blocks up */
     }
-    return blend565(col, wall_col, line ? wall_a[i] : (wall_a[i] >> 2) + 1);
+    int a = line ? wall_a[i] : wall_a[i] >> 3;                   /* the fill is a breath */
+    return a ? blend565(col, wall_col, sky ? a * 2 / 3 : a) : col;     /* over the sky weaker still: the lights' pillars stand there */
 }
 
 /* ---------- bits of a broken block: a puff of its own colours, falling ---------- */
@@ -1399,11 +1400,11 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                     col = s.key ? color_of(&s) : sky_row[j];
                     t = s.t;
                 }
+                if (walls_any && wall_t[i] && t >= wall_t[i]) col = wall_px(i, j, col, t >= TCAP);   /* the wall is in front of what this ray found; a light's pillar paints over it */
                 if (mark && t >= TCAP) {                               /* the sky: the moon and stars, then a pillar over them */
                     if (sky_on) col = sky_px(i, j, col);
                     if (beam_any && beam_c[i] && j >= beam_top[i] && j <= beam_bot) col = beam_c[i];
                 }
-                if (walls_any && wall_t[i] && t >= wall_t[i]) col = wall_px(i, j, col);   /* the wall is in front of what this ray found */
                 if (cmask) col = mob_px(i, j, t, col, cmask);
                 if (part) plot_part(fb, i, j, col); else plot(fb, i, j, col);   /* part: a constant */
             }
