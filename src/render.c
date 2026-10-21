@@ -334,7 +334,7 @@ float ray_free(float x, float y, float z, float dx, float dy, float dz, float ma
 
 /* ---------- camera and sprites ---------- */
 
-typedef struct { int key, b, po, face, k, tg, u, v, t; uint16_t under; uint8_t wa; } samp_t;   /* po: its palette (the land's look) */   /* wa < 32: water over `under` */
+typedef struct { int key, b, po, face, k, tg, u, v, t; uint16_t under; uint8_t wa, wd, wk, wu; } samp_t;   /* po: its palette (the land's look) */   /* wa < 32: water over `under` */
 
 static struct {
     float ex, ey, ez, fx, fy, fz, rx, rz, ux, uy, uz, th, tv, bx, bz;
@@ -1026,6 +1026,40 @@ static void add_dot(float x, float y, float z, float s, uint16_t c)
 
 static void sky_rows(void);
 
+/* ---------- clouds (climate.c's map): drawn on the sky at CL_Y, their shadows on the sunlit ground ---------- */
+#define CL_Y     100.0f                    /* their base: over the highest ground */
+#define CL_SHADE 190                       /* a shadow: 26% darker (the sun's direct light gone, the sky's left) */
+static bool cl_on, cl_shade;               /* this frame: clouds in the sky; their shadows (by day) */
+static float cl_ox, cl_oz;                 /* the map's corner in world blocks this frame */
+static uint16_t cl_lit, cl_dark;           /* a cloud's sunlit top colour, a rain cloud's grey underside (sky_rows) */
+
+static inline __attribute__((always_inline)) int cl_dens(float cx, float cz)   /* the map, bilinear, at cell coordinates */
+{
+    if (!(cx >= 0 && cz >= 0 && cx < CLM - 1 && cz < CLM - 1)) return 0;
+    int ix = (int)cx, iz = (int)cz, fx = (int)((cx - (float)ix) * 256), fz = (int)((cz - (float)iz) * 256);
+    const uint8_t *m = &clouds.m[iz][ix];
+    int top = m[0] * (256 - fx) + m[1] * fx, bot = m[CLM] * (256 - fx) + m[CLM + 1] * fx;
+    return (top * (256 - fz) + bot * fz) >> 16;
+}
+
+static uint16_t cloud_px(int i, int j, uint16_t col)
+{
+    float a = cam.tv * (1.0f - (2.0f * (float)j + 1.0f) * (1.0f / RH));
+    float dy = cam.fy + cam.uy * a;
+    if (dy <= 0.01f) return col;
+    float b = cam.th * ((2.0f * (float)i + 1.0f) * (1.0f / RW) - 1.0f), t = (CL_Y - cam.ey) / dy;
+    float cx = (cam.ex + (cam.fx + cam.rx * b + cam.ux * a) * t - cl_ox) * (1.0f / CLC) - 0.5f;
+    float cz = (cam.ez + (cam.fz + cam.rz * b + cam.uz * a) * t - cl_oz) * (1.0f / CLC) - 0.5f;
+    int d = cl_dens(cx, cz);
+    if (d <= CL_SEEN) return col;
+    float rx = cx - (CLM / 2 - 0.5f), rz = cz - (CLM / 2 - 0.5f), r = (rx < 0 ? -rx : rx) > (rz < 0 ? -rz : rz) ? (rx < 0 ? -rx : rx) : (rz < 0 ? -rz : rz);
+    int al = (d - CL_SEEN) * 32 / 40, fade = (int)((CLM / 2 - 1.5f - r) * 8);   /* a soft edge; far off it thins into the haze */
+    if (al > 30) al = 30;
+    if (fade < 32) al = fade <= 0 ? 0 : al * fade >> 5;
+    uint16_t c = d >= CL_RAIN ? cl_dark : d <= CU_MAX ? cl_lit : blend565(cl_lit, cl_dark, (d - CU_MAX) * 32 / (CL_RAIN - CU_MAX));   /* fair weather's white; a front's greys to its rain */
+    return blend565(col, c, al);
+}
+
 void cam_setup(void)
 {
     if (cam_gen == rgen && !eye_over) return;      /* the frame's strips share it */
@@ -1073,6 +1107,9 @@ void cam_setup(void)
         cam.fog_sub = 32.0f;                                              /* up to 15% nearer when tense */
     }
     cam.fog_t0 = cam.map ? TCAP : (int)(cam.fog_sub / cam.fog_mul);
+    cl_on = clouds.any && !cam.map && cam.skip != WATER && cam.ey < CL_Y;
+    cl_shade = cl_on && sky_S >= 6;                       /* by day */
+    cl_ox = (float)(clouds.ax0 + clouds.wind * clouds.drift); cl_oz = (float)(clouds.az0 - clouds.drift / 4);
     sky_rows();
     {
         float f[3] = {cam.fx, cam.fy, cam.fz}, r[3] = {cam.rx, 0, cam.rz}, u[3] = {cam.ux, cam.uy, cam.uz};
@@ -1246,6 +1283,19 @@ static __attribute__((noinline)) void low_water(float ox, float oy, float oz, fl
 }
 
 /* What a hit looks like (o: where its ray started; map: the map view, a constant where it is called). */
+/* The water's look at a column: the zones' looks (dry, cold, lush) in the 5x5 columns around it, as weights of 32,
+   so a zone's edge fades over about 5 blocks (as Minecraft blends a biome's water). */
+static __attribute__((noinline)) void water_tint(int x, int z, samp_t *s)
+{
+    int n[4] = {0}, c = in_window(x, z) ? col_look(x, z) & 3 : 0;
+    for (int dz = -2; dz <= 2; dz++)
+        for (int dx = -2; dx <= 2; dx++) n[in_window(x + dx, z + dz) ? col_look(x + dx, z + dz) & 3 : c]++;
+    s->wd = (uint8_t)(n[LOOK_DRY] * 32 / 25); s->wk = (uint8_t)(n[LOOK_COLD] * 32 / 25); s->wu = (uint8_t)(n[LOOK_LUSH] * 32 / 25);
+}
+
+/* A water sample's colour at texel (u, v) and distance t: its base palette mixed with the zones' by its weights. */
+static inline uint16_t tinted(const samp_t *c, int u, int v, int t);
+
 static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox, float oy, float oz, float dx, float dy, float dz, bool map, samp_t *s)
 {
     float tf = (float)h->t * (1.0f / ONE);
@@ -1270,13 +1320,16 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     if (h->b == GRAVE && lvl < 3) lvl = 3;                 /* a grave shows faintly in the dark; it lights nothing */
     int tg = h->x == tgt_x && h->y == tgt_y && h->z == tgt_z;
     s->b = h->b; s->face = face; s->k = lk[lvl];
-    if (wet_k < 256 && lvl >= sky_S && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW))) s->k = s->k * wet_k >> 8;   /* (lvl in the key: the same) */ s->tg = tg; s->t = h->t; s->wa = 32;
+    if (wet_k < 256 && lvl >= sky_S && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW))) s->k = s->k * wet_k >> 8;   /* (lvl in the key: the same) */ s->tg = tg; s->t = h->t; s->wa = 32; s->wd = s->wk = s->wu = 0;
     s->u = (int)(u * (8.0f * ONE)); s->v = (int)(v * (8.0f * ONE));
     s->key = h->b | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12;
+    if (cl_shade && lvl >= sky_S && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && cl_dens(((float)h->x + 0.5f - cl_ox) * (1.0f / CLC) - 0.5f, ((float)h->z + 0.5f - cl_oz) * (1.0f / CLC) - 0.5f) > CL_SEEN + 24) {
+        s->k = s->k * CL_SHADE >> 8; s->key |= 1 << 30;     /* a cloud's shadow: the sun's light off, the sky's left */
+    }
     int row = look_row[h->b] - 1;
     if (row < 0) { s->po = tex_off[h->b - 1]; return; }
     int lk = col_look(h->x, h->z), lv = row < 2 || row >= 6 ? lk & 3 : row == 2 ? lk >> 3 & 1 : lk & LOOK_DEAD ? 1 + (lk >> 3 & 1) : 0;
-    if (h->b == WATER) lv = 0;                              /* one water colour everywhere: a zone's edge was a hard seam (its clearness, wl in water_see, still follows the zone, and is spread) */
+    if (h->b == WATER) { lv = 0; water_tint(h->x, h->z, s); }   /* the look is not the column's own: the zones' mix around it (see water_tint) */
     s->po = look_po[row][lv];
     s->key ^= lv << (h->b == WATER ? 26 : 28);              /* (water's: under its flow bits, on its plane's) */
 }
@@ -1306,7 +1359,7 @@ static inline __attribute__((always_inline)) void sample(float ox, float oy, flo
     int see = maxd - (int)(r * ONE);
     hit_t g;
     march(ox + dx * r, oy + dy * r, oz + dz * r, dx, dy, dz, see < WSEE * ONE ? see : WSEE * ONE, WATER, true, &g);
-    int zl = col_look(h.x, h.z) & 3, wl = zl == LOOK_DRY ? -4 : zl == LOOK_LUSH ? 4 : 0;   /* dry land's clearer, wet land's murkier */
+    int wl = (s->wu - s->wd) / 8;   /* dry land's clearer, wet land's murkier */
     int wa = g.b == AIR ? 32 : 20 + wl + (g.t * 3 >> FX);    /* 20/32 water at the surface, solid ~4 blocks down */
     if (wa >= 32) return;
     samp_t b;
@@ -1344,9 +1397,20 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
     return c;
 }
 
+static inline uint16_t tinted(const samp_t *c, int u, int v, int t)
+{
+    uint16_t col = color(c->b, c->po, c->face, c->k, c->tg, u, v, t);
+    if (c->b != WATER || !(c->wd | c->wk | c->wu)) return col;
+    int a = c->wd, b = c->wk, w = c->wu, left = 32;      /* a mixture: each step takes its share of what is left */
+    if (a) { col = blend565(col, color(c->b, look_po[8][LOOK_DRY], c->face, c->k, c->tg, u, v, t), a); left -= a; }
+    if (b && left > 0) { col = blend565(col, color(c->b, look_po[8][LOOK_COLD], c->face, c->k, c->tg, u, v, t), b * 32 / left); left -= b; }
+    if (w && left > 0) col = blend565(col, color(c->b, look_po[8][LOOK_LUSH], c->face, c->k, c->tg, u, v, t), w * 32 / left);
+    return col;
+}
+
 static inline __attribute__((always_inline)) uint16_t color_of(const samp_t *s)   /* (a sky sample: sky_row[j], the caller's) */
 {
-    uint16_t c = color(s->b, s->po, s->face, s->k, s->tg, s->u, s->v, s->t);
+    uint16_t c = tinted(s, s->u, s->v, s->t);
     return s->wa < 32 ? blend565(s->under, c, s->wa) : c;
 }
 
@@ -1460,6 +1524,11 @@ static void sky_rows(void)
         uint16_t grey = RGB565(l, l, l + 8 > 255 ? 255 : l + 8);
         zenith = blend565(zenith, grey, wet * 24 / 255); horizon = blend565(horizon, grey, wet * 20 / 255);
     }
+    {                                                       /* clouds: lit as the sky is (white by day, warm at sunset, dark grey at night) */
+        int l = (r + g + b) / 3, lt = l * 5 / 4 + 50, dk = l * 3 / 4 + 6;
+        cl_lit = blend565(RGB565(lt > 255 ? 255 : lt, lt > 255 ? 255 : lt, lt + 6 > 255 ? 255 : lt + 6), horizon, 6);
+        cl_dark = RGB565(dk, dk, dk + 10 > 255 ? 255 : dk + 10);
+    }
     cam.fogc = horizon;
     if (mood.cave) cam.fogc = blend565(cam.fogc, RGB565(14, 16, 24), mood.cave * 2);   /* a cave: distance is the dark */
     if (mood.tense) cam.fogc = blend565(cam.fogc, RGB565(20, 28, 70), mood.tense / 2); /* tension: nearer, colder */
@@ -1534,7 +1603,8 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
             flat = true;                                    /* water's shelf edge (its own flow, light or depth keys differ): blended across, not stepped per pixel */
         bool clear = flat && A->key && A->b == WATER &&     /* clear water in the patch: blend what is under */
                      (wA < 32 || wB < 32 || wC < 32 || wD < 32);
-        bool mixpo = flat && A->key && A->b == WATER && (A->po != B->po || A->po != C->po || A->po != D->po);
+        bool mixpo = flat && A->key && A->b == WATER && (A->wd != B->wd || A->wd != C->wd || A->wd != D->wd || A->wk != B->wk || A->wk != C->wk || A->wk != D->wk ||
+                                           A->wu != B->wu || A->wu != C->wu || A->wu != D->wu);
         unsigned cmask = 0;
         for (int k = 0; rmask && k < nvis; k++)
             if ((rmask & (1u << k)) && vis[k].ii1 > gi * G && vis[k].ii0 < (gi + 1) * G) cmask |= 1u << k;
@@ -1551,10 +1621,9 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                     t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> (2 * LG2);
                     int pu = (A->u * wa + B->u * wb + C->u * wc + D->u * wd) >> (2 * LG2),
                         pv = (A->v * wa + B->v * wb + C->v * wc + D->v * wd) >> (2 * LG2);
-                    col = color(A->b, A->po, A->face, A->k, A->tg, pu, pv, t);
-                    if (mixpo) {                         /* water of another look (dry, lush, wet) at a corner: its colour fades in, not steps */
-                        uint16_t cb = color(B->b, B->po, B->face, B->k, B->tg, pu, pv, t), cc = color(C->b, C->po, C->face, C->k, C->tg, pu, pv, t),
-                                 cd = color(D->b, D->po, D->face, D->k, D->tg, pu, pv, t);
+                    col = tinted(A, pu, pv, t);
+                    if (mixpo) {                         /* water of another look at a corner: its colour fades in, not steps */
+                        uint16_t cb = tinted(B, pu, pv, t), cc = tinted(C, pu, pv, t), cd = tinted(D, pu, pv, t);
                         col = blend565(blend565(col, cb, ii * 32 / G), blend565(cc, cd, ii * 32 / G), jj * 32 / G);
                     }
                     int a = clear ? (wA * wa + wB * wb + wC * wc + wD * wd) >> (2 * LG2) : 32;
@@ -1571,8 +1640,9 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                     t = s.t;
                 }
                 if (walls_any && wall_t[i] && t >= wall_t[i]) col = wall_px(i, j, col, t >= TCAP);   /* the wall is in front of what this ray found; a light's pillar paints over it */
-                if (mark && t >= TCAP) {                               /* the sky: the moon and stars, then a pillar over them */
-                    if (sky_on) col = sky_px(i, j, col);
+                if ((mark || cl_on) && t >= TCAP) {                    /* the sky: the moon and stars, the clouds over them, then a pillar */
+                    if (mark && sky_on) col = sky_px(i, j, col);
+                    if (cl_on) col = cloud_px(i, j, col);
                     if (beam_any && beam_c[i] && j >= beam_top[i] && j <= beam_bot) col = beam_c[i];
                     if (pl_any && pl_c[i] && j >= pl_top[i] && j <= pl_bot[i]) {   /* the top quarter thins out, as smoke mixes away */
                         int t = (j - pl_top[i]) * 4, span = pl_bot[i] - pl_top[i] + 1;
@@ -1625,7 +1695,7 @@ uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
 
 size_t render_ram(void)
 {
-    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof wall_id + sizeof wall_lat + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof wet_k + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
+    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof wall_id + sizeof wall_lat + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
            sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow;
 }
 

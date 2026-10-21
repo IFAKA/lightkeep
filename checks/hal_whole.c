@@ -800,6 +800,42 @@ int main(int argc, char **argv)
         printf("%-12s %3d%%  %d frames\n", "into world", sh, mv);
         CHECK(sh <= 50 && mv >= 3, "the title to the world: moves or fades over 3+ frames (largest frame %d%%, %d frames)", sh, mv);
     }
+    {
+        chosen_seed = 4242; start_world(1, MODE_SURVIVAL); S.nights = NIGHTS_NONE; toast_clear();   /* (last: it rebuilds the world) */
+        int zx = (int)M.sx, zz = (int)M.sz, zy = 50;
+        M.tod = (uint32_t)(night_start() / 2);
+        /* a zone's edge in the sea: dry water to the west, lush to the east. The colour must fade, not step: the
+           biggest jump between neighbouring pixels along the rows may be no more than the one-zone pool's own texture. */
+        int worst[2] = {0, 0};
+        for (int pass = 0; pass < 2; pass++) {
+            fill(zx - 9, zy - 2, zz - 9, zx + 9, zy - 1, zz + 2, STONE);
+            fill(zx - 8, zy - 1, zz - 8, zx + 8, zy - 1, zz + 1, WATER);
+            for (int z = zz - 9; z <= zz + 2; z++)
+                for (int x = zx - 9; x <= zx + 9; x++) {
+                    int c = col_of(x, z), lk = pass ? (x < zx ? LOOK_DRY : LOOK_LUSH) : LOOK_LUSH, sh = (c & 1) << 2;
+                    clook[c >> 1] = (uint8_t)((clook[c >> 1] & ~(15 << sh)) | lk << sh);
+                }
+            stand((float)zx + 0.5f, (float)zy, (float)zz + 3.5f);
+            aim_at((float)zx + 0.5f, (float)zy - 1, (float)zz - 4);
+            idle(6);
+            if (pass) shot("31-zone-edge-in-the-sea");
+            int prev[3] = {-1, 0, 0};                    /* a band of rows averaged (the texture's noise goes), then the step between neighbouring columns */
+            for (int x = SCREEN_W / 2 - 50; x < SCREEN_W / 2 + 50; x++) {
+                int m[3] = {0, 0, 0};
+                for (int y = VY + LK_VIEW_H / 2 + 6; y < VY + LK_VIEW_H / 2 + 30; y++) {
+                    uint16_t a = lcd[y * SCREEN_W + x];
+                    m[0] += (a >> 11) * 8; m[1] += ((a >> 5) & 63) * 4; m[2] += (a & 31) * 8;
+                }
+                if (prev[0] >= 0) {
+                    int d = abs(m[0] - prev[0]) + abs(m[1] - prev[1]) + abs(m[2] - prev[2]);
+                    if (d > worst[pass]) worst[pass] = d;
+                }
+                memcpy(prev, m, sizeof m);
+            }
+        }
+        printf("the zone's edge in the sea: biggest step between pixels %d (one zone: %d)\n", worst[1], worst[0]);
+        CHECK(worst[1] <= worst[0] + 24 * 3, "water's zone edge steps %d between pixels (one zone's own texture: %d)", worst[1], worst[0]);
+    }
 
     printf("whole: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches,
            fails || mismatches ? "FAIL" : "PASS");
