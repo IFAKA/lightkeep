@@ -326,6 +326,44 @@ int main(int argc, char **argv)
     CHECK(cfar * 100 >= cdays * 3 && csum * 10 <= cdays * 3 && csum * 10 >= -cdays * 3, "up to two blocks, wearing back as much as building out");
     CHECK(cturn >= ccols * 10 && cturn <= ccols * 10 * 6, "1-6 changes a decade for a shore column (the field turns over twice a decade; real shores: a few blocks a decade)");
     CHECK(cmade >= 100 && cmadeok == cmade, "the column is made at the coast's height");
+    /* the ages: a new world, the warm peak (day 640), the cold one (1920), on a land grid */
+    in_world = true; M.start = 1 + SPRING;
+    const int aday[3] = {1, AGE_D / 4, AGE_D * 3 / 4};
+    long aland = 0, ades[3] = {0}, acold[3] = {0}, aice[3] = {0}, atree[3] = {0}, amoved0 = 0, steep = 0, ascree[3] = {0}, abare = 0;
+    for (int x = -8000; x <= 8000; x += 61)
+        for (int z = -8000; z <= 8000; z += 53) {
+            int h = height_at(x, z);
+            if (h <= SEA + 1) continue;
+            aland++;
+            int z0 = climate_zone0(x, z), lo = h;
+            for (int i = 0; i < 4; i++) { int n = height_at(x + (i == 0) - (i == 1), z + (i == 2) - (i == 3)); if (n < lo) lo = n; }
+            bool st = h > SEA + 16 && h - lo >= 2 && !desert_at(x, z);
+            steep += st;
+            for (int a = 0; a < 3; a++) {
+                M.day = (uint16_t)aday[a];
+                int zn = climate_zone(x, z);
+                ades[a] += zn == Z_DESERT; acold[a] += zn == Z_COLD; aice[a] += zn == Z_COLD && ice_at(x, z) > 0; atree[a] += tree_share(x, z) > 0;
+                amoved0 += climate_zone0(x, z) != z0;
+                if (st && steep <= 400) {
+                    gen_column(x, z, col);
+                    ascree[a] += col[h] == GRAVEL;
+                    abare += a == 2 && col[h + 1] != cell_of(ICE);   /* (under ice: no frost on the face) */
+                }
+            }
+        }
+    in_world = false; M.day = 0; M.start = 0;
+    long asteep = steep < 400 ? steep : 400;
+    printf("the ages: of %ld land columns, desert %.1f%% new, %.1f%% at the warm peak, %.1f%% at the cold; cold %.1f%% / %.1f%% / %.1f%%; "
+           "ice %.2f%% / %.2f%% / %.2f%%; trees grow on %.1f%% / %.1f%% / %.1f%%; scree on %ld / %ld / %ld of %ld steep high faces (%ld bare of ice at the cold peak)\n",
+           aland, 100.0 * ades[0] / aland, 100.0 * ades[1] / aland, 100.0 * ades[2] / aland, 100.0 * acold[0] / aland, 100.0 * acold[1] / aland, 100.0 * acold[2] / aland,
+           100.0 * aice[0] / aland, 100.0 * aice[1] / aland, 100.0 * aice[2] / aland, 100.0 * atree[0] / aland, 100.0 * atree[1] / aland, 100.0 * atree[2] / aland,
+           ascree[0], ascree[1], ascree[2], asteep, abare);
+    CHECK(ades[1] * 10 <= ades[0] * 8 && ades[2] * 10 >= ades[0] * 11, "a warm, wet age greens the deserts' rims, a cold, dry one widens them");
+    CHECK(acold[2] * 10 >= acold[0] * 12 && acold[1] * 10 <= acold[0] * 9, "the cold spreads in a cold age and draws back in a warm one");
+    CHECK(aice[0] > 0 && aice[2] >= aice[0] * 2 && aice[1] * 10 <= aice[0] * 8, "ice caps on the coldest land (a tenth, as now), twice as wide or more at the cold peak (the last ice age: a quarter)");
+    CHECK(atree[2] < atree[0] && atree[1] >= atree[0], "the tree line comes down in the cold");
+    CHECK(asteep >= 50 && ascree[0] == 0 && ascree[1] == 0 && ascree[2] * 100 >= abare * 45 && ascree[2] * 100 <= abare * 80, "scree only in a cold age, on 45-80%% of the steep high faces bare of ice at its peak");
+    CHECK(amoved0 == 0, "the land as made (ruins, wonders, the start) keeps its zone");
     printf("the moving land: dunes on %ld%% of a desert's land (at most %ld high), sand %ld then %ld a year on, %ld%% of columns changed, %ld%% as the dunes a year upwind; "
            "a column made as its dune %ld of %ld; the sea over the lowest shore %ld%% of days, off the shallowest floor %ld%%, the columns as the sea says %ld of %ld\n",
            dcols ? 100 * dhas / dcols : 0, dmax, dsand0, dsand1, dcols ? 100 * dmoved / dcols : 0, dcols ? 100 * ddown / dcols : 0,
@@ -343,7 +381,7 @@ int main(int argc, char **argv)
            "after one: %ld of %ld tops black, %ld of %ld trees dead standing, %ld of %ld fallen, %ld of %ld young six days on; flowers in the burn %ld, outside %ld\n",
            fri[0], fri[3], fri[2], fri[1], fdry, fwet, black, tops, dead1, trees1, dead4, trees4, young, trees10, fl_in, fl_out);
     CHECK(fri[0] >= 3 && fri[0] <= 15, "a grassland burns every 3-15 years (real: 2-25)");
-    CHECK(fri[3] >= 60 && fri[2] >= 40 && fires[1] == 0, "a wet forest once in 60+ years, the cold in 40+, a desert never");
+    CHECK(fri[3] >= 60 && fri[2] >= 40 && fri[1] >= 150, "a wet forest once in 60+ years, the cold in 40+, a desert all but never (only greened by a wet age)");
     CHECK(fdry > fwet * 2, "fires come in the dry years");
     CHECK(nev >= 20 && black * 10 >= tops * 9, "a fire leaves the ground black (%ld)", nev);
     CHECK(trees1 >= 10 && dead1 == trees1 && dead4 == trees4 && young * 10 >= trees10 * 9, "its trees stand dead, fall, and a young wood comes up all at once");

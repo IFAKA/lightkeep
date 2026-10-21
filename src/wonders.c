@@ -62,7 +62,7 @@ static bool make(int cx, int cz, wonder_t *w)
         if (ax <= -BORDER_XZ + 16 || ax >= BORDER_XZ - 16 || az <= -BORDER_XZ + 16 || az >= BORDER_XZ - 16) continue;
         if ((ax - sx) * (ax - sx) + az * az < WSPAWN * WSPAWN) continue;
         int h = height_at(ax, az);
-        bool desert = desert_at(ax, az);
+        bool desert = climate_zone0(ax, az) == Z_DESERT;   /* where it was made */
         for (int k = 0; k < NWK; k++)
             if (at_h[k] < 0 && fits(k, h, desert)) { at_x[k] = ax; at_z[k] = az; at_h[k] = h; total += kind_weight[k]; }
     }

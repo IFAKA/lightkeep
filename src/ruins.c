@@ -124,7 +124,8 @@ void ruin_column(int x, int z, uint8_t *c)
     int y0 = r.y0, h = height_at(x, z), p = ruin_part(&r, lx, lz);
     for (int y = h + 1; y < y0; y++) c[y] = cell_of(COBBLE);                        /* the footing on low ground */
     for (int y = y0 + 6; y <= h + 6 && y < WH; y++) c[y] = cell_of(AIR);           /* cut into a hill, and the trees */
-    uint8_t wall = desert_at(x, z) ? cell_of(SANDSTONE) : cold_at(x, z) ? (hash4(x, y0, z, 64) % 3 ? cell_of(STONEBRICK) : cell_of(ICE))
+    int z0 = climate_zone0(x, z);                                                   /* built in its own age */
+    uint8_t wall = z0 == Z_DESERT ? cell_of(SANDSTONE) : z0 == Z_COLD ? (hash4(x, y0, z, 64) % 3 ? cell_of(STONEBRICK) : cell_of(ICE))
                  : hash4(x, y0, z, 64) % 4 ? cell_of(STONEBRICK) : cell_of(MOSSY);   /* the biome's stone */
     c[y0] = cell_of(STONEBRICK);
     c[y0 + 5] = hash4(x, y0 + 5, z, 65) % 6 == 0 ? cell_of(AIR) : wall;   /* a fallen roof here and there: sky in the room */                      /* four high inside, doors to the roof: room for a jump's head */

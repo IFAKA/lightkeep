@@ -12,7 +12,7 @@
  *   the sea     land near the sea (low continentalness) is wetter
  *   mountains   wind makes it rain on a range's near side; past it, the land is dry (rain shadow)
  *   aspect      a slope facing the equator is warmer than one facing away
- * plus slow noise for what the model leaves out. A zone never moves; what grows on it changes (below). */
+ * plus slow noise for what the model leaves out. A zone moves only with the ages' long swing (below); what grows on it changes by the year. */
 #include "lightkeep.h"
 
 #ifndef LAT_P
@@ -86,7 +86,7 @@ static clim_t compute(int x, int z)
     return (clim_t){(int16_t)t, (int16_t)m, (int16_t)(side == side0 ? a : -a)};
 }
 
-clim_t climate_at(int x, int z)
+static clim_t base_at(int x, int z)          /* the land's own climate, as the world was made */
 {
     unsigned i = (unsigned)(x * 31 + z * 17) & (CC - 1);
     if (cache[i].x == x && cache[i].z == z && cache[i].seed == wseed) return cache[i].c;
@@ -95,12 +95,42 @@ clim_t climate_at(int x, int z)
     return c;
 }
 
-int climate_zone(int x, int z)
+/* ---------- the ages: a long swing of warmth and rain ----------
+ * Real climates swing over thousands of years (the ice ages; a green Sahara 11-5 thousand years ago, wet with the
+ * monsoon; a Little Ice Age). Here one swing is AGE_D game days (80 world years, about 500 hours of play): warm and
+ * wet first, then cold and dry, then back. The zones' edges, the snow and tree lines and the deserts' rims move with
+ * it; ice caps spread on the cold heights and frost breaks steep high faces into scree (world.c). What the land was
+ * made with (ruins' stone, a wonder's place, the start) keeps the made climate (climate_zone0). */
+static int age_day = -1, age_v;             /* the age, worked out once a day */
+int climate_age(void)
 {
-    clim_t c = climate_at(x, z);
+    int d = nature_day();
+    if (d != age_day) { age_day = d; age_v = d ? (int)(256 * fsin((float)(d % AGE_D) * (2 * PI_F / AGE_D))) : 0; }
+    return age_v;
+}
+
+clim_t climate_at(int x, int z)
+{
+    clim_t c = base_at(x, z);
+    int g = climate_age();
+    c.t = (int16_t)(c.t + AGE_T * g / 256); c.m = (int16_t)(c.m + AGE_M * g / 256);
+    return c;
+}
+
+static int zone_of(clim_t c)
+{
     if (c.t > T_DESERT && c.m < M_DESERT) return Z_DESERT;
     if (c.t < T_COLD) return Z_COLD;
     return c.m > M_WET ? Z_WET : Z_PLAIN;
+}
+int climate_zone(int x, int z) { return zone_of(climate_at(x, z)); }
+int climate_zone0(int x, int z) { return zone_of(base_at(x, z)); }
+
+/* An ice cap's thickness here (0-3 blocks): where the year's mean, in this age, is colder than T_ICE. */
+int ice_at(int x, int z)
+{
+    int g = climate_age(), t = climate_at(x, z).t - (g < 0 ? ICE_FEED * -g / 256 : 0);
+    return t >= T_ICE ? 0 : t <= T_ICE - 3 * ICE_STEP ? 3 : 1 + (T_ICE - 1 - t) / ICE_STEP;
 }
 
 bool desert_at(int x, int z) { return climate_zone(x, z) == Z_DESERT; }
@@ -121,7 +151,7 @@ int tree_share(int x, int z)
 
 
 /* ---------- the land in time: the real year on it ----------
- * The zone never moves; the cover does, by the real date (the game's seasons setting: the start's hemisphere
+ * The zone moves only with the ages; the cover moves too, by the real date (the game's seasons setting: the start's hemisphere
  * is the player's, the far side of an equator has the other season): the snow line comes down in winter and
  * goes up in summer, flowers come with the warmth and the rain, a desert blooms in a wet year (a slow cycle
  * like El Nino's). And by the player: a town's land is tended (more flowers, young trees), a nest's land is
@@ -327,7 +357,9 @@ void climate_tick(uint32_t frame)
     if (burn != in_burn) { if (burn) trail(TK_LIFE, LF_BURN | (burn - 1) << 3); in_burn = (int8_t)burn; }   /* and a fire's land met */
     int h = coast_at(px, pz), sh = climate_shore();
     int edge = (sh > 0 && h == SEA + 1) || (sh < 0 && h == SEA - 1) ? 1 + (sh < 0) : dune_at(px, pz) ? 3 : h != height_at(px, pz) ? 4 : 0;
-    if (edge != on_edge) { if (edge) trail(TK_LIFE, LF_LAND | (edge - 1) << 3); on_edge = (int8_t)edge; }   /* and the moving land: a flood, a bare floor, a dune, a coast moved */
+    int under = get(px, ffloor(P.y - 0.05f), pz);
+    if (!edge && under == ICE && ice_at(px, pz)) edge = 5; else if (!edge && under == GRAVEL && h > SEA + 1) edge = 6;   /* the ages: an ice cap, scree */
+    if (edge != on_edge) { if (edge) trail(TK_LIFE, LF_LAND | (edge - 1) << 3); on_edge = (int8_t)edge; }   /* and the moving land: a flood, a bare floor, a dune, a coast moved, ice, scree */
     uint32_t s = cover_sig();
     if (made_seed != wseed) { made_sig = s; made_seed = wseed; return; }   /* a world just put in: made with this cover */
     if (s == made_sig) return;
@@ -335,4 +367,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + 1; }
+size_t climate_ram(void) { return sizeof cache + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + 1; }

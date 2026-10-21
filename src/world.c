@@ -309,6 +309,9 @@ static bool coal_at(int x, int y, int z, uint32_t r)
 
 #define COAST_D   160                       /* game days a coast's field takes to turn over */
 #define COAST_STEP 36                       /* its noise this far off the middle: a block of land more or less */
+#define SCREE_H   16                        /* scree only this far over the sea: the high land (the top 4%) */
+#define SCREE_FROM 64                       /* the age colder than -this (of 256): frost breaks the faces, */
+#define SCREE_MOST 160                      /* on up to this many of 256 of them at the coldest */
 #define DUNE_D    2                         /* game days a dune takes to walk a block */
 #define DUNE_TH   140                       /* the noise over this: sand on the land, */
 #define DUNE_STEP 30                        /* a block more each this much over */
@@ -320,6 +323,18 @@ static int dune_rise(int x, int z)
     int n = vnoise2(x - climate_wind(z) * (nature_day() / DUNE_D), z >> 1, 3, 33) - DUNE_TH;
     return n <= 0 || built_col(x, z) ? 0 : n >= 3 * DUNE_STEP ? 3 : n / DUNE_STEP;
 }
+/* Scree: in the cold half of the ages, frost breaks a steep high face (a neighbour 2 or more below) into gravel, on
+   more of them the colder it is (periglacial scree, as in the ice ages' mountains); it greens over in the warm half. */
+static bool scree_at(int x, int z, int h)
+{
+    int g = -climate_age() - SCREE_FROM;
+    if (g <= 0 || (int)(hash4(x, 0, z, 70) % 256) >= g * SCREE_MOST / (256 - SCREE_FROM)) return false;
+    int lo = h;
+    static const int8_t dx[4] = {1, -1, 0, 0}, dz[4] = {0, 0, 1, -1};
+    for (int i = 0; i < 4; i++) { int n = height_at(x + dx[i], z + dz[i]); if (n < lo) lo = n; }
+    return h - lo >= 2;
+}
+
 int dune_at(int x, int z) { return desert_at(x, z) && height_at(x, z) > SEA + 1 ? dune_rise(x, z) : 0; }
 
 /* A coast wears back and builds out: the land within two blocks of the sea stands up to two higher or lower, by a field
@@ -379,6 +394,11 @@ void gen_column(int x, int z, uint8_t *c)
     if (sh > 0 && h == SEA + 1) { c[h] = AIR; c[SEA] = WATER; h = SEA; }
     else if (sh < 0 && h == SEA - 1) c[SEA] = AIR;
     else if (sandy && h > SEA + 1 && c[h] == SAND) for (int k = dune_rise(x, z); k > 0; k--) c[h + k] = SAND;
+    else if (h > SEA + 1 && c[h] != AIR) {
+        int g = cold ? ice_at(x, z) : 0;                   /* the ages (climate.c): an ice cap on the coldest land, */
+        if (g && !built_col(x, z)) for (int k = 1; k <= g; k++) c[h + k] = cell_of(ICE);
+        else if (h > SEA + SCREE_H && scree_at(x, z, h)) c[h] = GRAVEL;   /* frost-broken scree on steep high faces in a cold age */
+    }
     add_vault(x, z, c);
     if (!sandy) add_trees(x, z, c);
     cover_column(x, z, h, c);                              /* flowers, young trees, bare ground: by season and towns (climate.c) */
@@ -397,9 +417,9 @@ int world_spawn_x(void)
     if (for_seed == wseed && sx >= 0) return sx;
     for (sx = 0; sx < 4000; sx++) {
         int h = height_at(sx, 0);
-        if (h <= SEA + 2 || h > 36 || climate_zone(sx, 0) != Z_PLAIN) continue;   /* plains: temperate, open */
+        if (h <= SEA + 2 || h > 36 || climate_zone0(sx, 0) != Z_PLAIN) continue;   /* plains: temperate, open */
         int d = 8;
-        while (d <= 160 && height_at(sx + d, 0) > SEA + 1 && climate_zone(sx + d, 0) != Z_DESERT) d += 8;
+        while (d <= 160 && height_at(sx + d, 0) > SEA + 1 && climate_zone0(sx + d, 0) != Z_DESERT) d += 8;
         if (d > 160) break;                                    /* and land for 160 blocks on: a start on a continent */
     }
     for_seed = wseed;

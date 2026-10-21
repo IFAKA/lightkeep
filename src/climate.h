@@ -5,11 +5,20 @@
 #define LK_CLIMATE_H
 
 /* ---------- climate (climate.c) ---------- */
-enum { Z_PLAIN, Z_DESERT, Z_COLD, Z_WET };   /* a land's zone: fixed, from its climate */
+enum { Z_PLAIN, Z_DESERT, Z_COLD, Z_WET };   /* a land's zone, from its climate (moves with the ages) */
 typedef struct { int16_t t, m, a; } clim_t; /* temperature, moisture (about 0..255, the year's mean: fixed); a: the
                                               seasons' swing, + in the start's hemisphere */
 
-clim_t climate_at(int x, int z);
+clim_t climate_at(int x, int z);            /* the climate now: the land's own, moved by the age (climate_age) */
+int  climate_age(void);                    /* the long swing: 256 the warm, wet peak .. -256 the cold, dry one; 0 a new world */
+int  climate_zone0(int x, int z);          /* the zone the land was made with (ruins, wonders, the start): never moves */
+int  ice_at(int x, int z);                 /* an ice cap here now: 0-3 blocks */
+#define AGE_D     2560                      /* game days of one swing of the ages (80 world years) */
+#define AGE_T     14                        /* how far it moves the warmth (of about 256: a few degrees, an ice age's) */
+#define AGE_M     40                        /* and the rain (warm wet, cold dry) */
+#define T_ICE     22                        /* the year's mean colder than this: ice over the land, */
+#define ICE_FEED  24                        /* ice that spreads feeds itself (it cools the air over it): this much more cold at the coldest age */
+#define ICE_STEP  6                         /* a block thicker each this much colder */
 int  climate_zone(int x, int z);
 int  climate_lat(int z);                   /* 0 on an equator .. 255 at a pole */
 int  climate_wind(int z);                  /* the way the wind blows along x (+1 or -1) at this latitude */
