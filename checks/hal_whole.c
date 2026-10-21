@@ -595,6 +595,25 @@ int main(int argc, char **argv)
                    m[row][1][0], m[row][1][1], m[row][1][2], m[row][2][0], m[row][2][1], m[row][2][2], m[row][3][0], m[row][3][1], m[row][3][2]);
         printf("dirt %d, ash %d; bark %d, bleached %d (chroma %d of %d), charred %d (lum)\n", m[2][0][3], m[2][1][3], m[3][0][3], m[3][1][3],
                chroma(m[3][1][0], m[3][1][1], m[3][1][2]), chroma(m[3][0][0], m[3][0][1], m[3][0][2]), m[3][2][3]);
+        {   /* autumn by the climate: a wet land's leaves blaze (red-green gap widest), a dry land's dull, the cold's conifers stay green */
+            render_season(AUTUMN);
+            int gap[4] = {0}, gr[4] = {0}, b = 0;
+            while (look_row[b] != 2) b++;
+            for (int v = 0; v < 4; v++) {
+                int n = 0;
+                for (int i = 0; i < 64; i++) {
+                    int o = tex[b - 1][0][i >> 3][i & 7];
+                    uint16_t c0 = tex_pal[look_po[1][0] + o], c = tex_pal[look_po[1][v] + o];
+                    if (R8(c0) < G8(c0) + 20) continue;
+                    gap[v] += R8(c) - B8(c); gr[v] += G8(c) - R8(c); n++;
+                }
+                if (n) { gap[v] /= n; gr[v] /= n; }
+            }
+            printf("autumn leaves (red minus blue; green minus red): as made %d,%d  dry %d,%d  cold %d,%d  wet %d,%d\n", gap[0], gr[0], gap[1], gr[1], gap[2], gr[2], gap[3], gr[3]);
+            CHECK(gap[3] > gap[0] && gap[1] < gap[0], "autumn: wet land's leaves blaze more than as made, dry land's dull");
+            CHECK(gr[2] > 0, "autumn: the cold's conifers stay green (green over red)");
+            render_season(SUMMER);
+        }
         for (int row = 0; row < 2; row++) {
             int (*v)[4] = m[row];
             CHECK(v[1][0] * v[0][1] >= v[0][0] * v[1][1] * 3 / 2, "%s: dry land's is golden (red to green half again the made one's)", row ? "leaves" : "grass");

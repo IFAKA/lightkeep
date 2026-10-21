@@ -21,6 +21,7 @@ uint16_t tex_n[NBLOCK - 1], tex_end;   /* colours in each palette; the pool used
 static void tex_compact(void);
 uint16_t look_po[LOOK_ROWS][4];
 static int look_winter;
+static int tex_season;
 const int8_t look_row[NBLOCK] = {[GRASS] = 1, [LEAVES] = 2, [DIRT] = 3, [LOG] = 4, [LOG_X] = 5, [LOG_Z] = 6, [STONE] = 7, [COBBLE] = 8, [WATER] = 9, [SAND] = 10};
 static const uint8_t look_nv[LOOK_ROWS] = {4, 4, 4, 4, 4, 4, 4, 4, 4, 4};
 
@@ -43,7 +44,12 @@ static uint16_t look_colour(int row, int v, int i, uint16_t c)
         if (look_winter && r > 190 && g > 190 && b >= r) {     /* winter's snow */
             if (v != 1) return c;
             r = l * 170 / 256; g = l * 150 / 256; b = l * 80 / 256;   /* a dry land's: no snow, cured grass */
-        } else if (g < r + 12 || g < b + 12) return c;     /* not green: autumn's, blossom, the soil */
+        } else if (g < r + 12 || g < b + 12) {             /* not green: autumn's, blossom, the soil */
+            if (tex_season != AUTUMN || row != 1 || v == 0 || r < g + 20) return c;
+            if (v == 2) { r = l * 45 / 256; g = l * 110 / 256 + 10; b = l * 80 / 256; }   /* the cold's conifers keep their dark green */
+            else if (v == 1) { r = (r + l) * 100 >> 8; g = (g + l) * 100 >> 8; b = (b + l) * 85 >> 8; }   /* a dry land's leaves dull and brown (drought), no blaze */
+            else { r = l + (r - l) * 13 / 8; g = l + (g - l) * 13 / 8; b = l + (b - l) * 13 / 8; if (r < 0) r = 0; if (g < 0) g = 0; if (b < 0) b = 0; }   /* a wet land's: the full red and gold */
+        }
         else if (look_winter && v == 2 && i % 2 == 0) { r = 228; g = 236; b = 245; }   /* the cold's: snowbound */
         else {
         const uint16_t *t = tint[row][v - 1];
