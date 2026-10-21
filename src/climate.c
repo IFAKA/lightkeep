@@ -340,11 +340,12 @@ void cover_column(int x, int z, int h, uint8_t *c)
 }
 
 /* How the land's grass and leaves look (LOOK_*), as a place's climate colours them: dry land's grass cures gold (more
-   in a dry year), the cold's is dark and blue, a wet land's deep green; a grain a column, so an edge is a belt. */
+   in a dry year, and after a dry spell), the cold's is dark and blue, a wet land's deep green (and after rain); a grain
+   a column, so an edge is a belt. */
 int climate_look(int x, int z, int grain)
 {
     clim_t k = climate_at(x, z);
-    int g = grain ? (int)(hash4(x, 2, z, 29) & 31) - 16 : 0, m = k.m + 24 * climate_wetyear() / 256 + g;
+    int g = grain ? (int)(hash4(x, 2, z, 29) & 31) - 16 : 0, m = k.m + 24 * climate_wetyear() / 256 + g + climate_soil(x, z);   /* and the past days' rain */
     return k.t + g < T_COLD + 20 ? LOOK_COLD : m < M_DESERT + 30 ? LOOK_DRY : m > M_WET ? LOOK_LUSH : 0;
 }
 
@@ -364,6 +365,51 @@ int tree_form(int x, int z)
 
 static int drift_now(void) { return (int)M.day * 1024 + (int)((uint32_t)M.tod * 1024u / LK_DAY_LEN); }   /* blocks the fronts have moved */
 static int front_raw(int ax, int az, int dm) { return vnoise2(ax, az, 7, 29) + (dm > 24 ? 24 : dm) - FRONT_TH; }   /* in the air's frame */
+
+/* ---------- the soil's water: the past days' rain, against the place's own ----------
+ * Real grass greens within days of rain and cures in a dry spell; a land's usual green is its climate's (climate_look),
+ * so what moves it is the departure from its usual rain: the share of the past 3 days' hours it rained (8 a day) less
+ * its usual share (48 times over 64 days). Rain is the fronts' own field at those times, so the soil follows the rain that
+ * was seen fall; the first days (no fronts) count as usual. On a grid of SOIL_P blocks, blended between, worked out at
+ * the day's start (the land's look is made again when the day turns). */
+#define SOIL_P 32
+#define SOIL_N 64
+static struct { int16_t gx, gz; uint16_t day; int8_t v; } soil_c[SOIL_N];
+static uint32_t soil_seed;
+static int rain_share(int x, int z, int w, int dm, int d0, int step, int n, int *valid)   /* rained samples of n, back from d0 */
+{
+    int r = 0; *valid = 0;
+    for (int k = 1; k <= n; k++) {
+        int t = d0 - k * step;
+        if (t < 2 * 1024) break;                            /* (the first day: clear) */
+        (*valid)++;
+        r += front_raw(x - w * t, z + t / 4, dm) * 8 > 96;
+    }
+    return r;
+}
+static int soil_node(int gx, int gz)
+{
+    unsigned i = (unsigned)(gx * 7 + gz * 13) & (SOIL_N - 1);
+    if (soil_seed != wseed) { memset(soil_c, 0, sizeof soil_c); soil_c[0].gx = 1; soil_seed = wseed; }   /* (none is 0,0 at day 0 but slot 0's) */
+    if (soil_c[i].gx != gx || soil_c[i].gz != gz || soil_c[i].day != M.day) {
+        int x = gx * SOIL_P, z = gz * SOIL_P, w = climate_wind(z), dm = climate_at(x, z).m - 128, d0 = (int)M.day * 1024, vr, vn;
+        int r = rain_share(x, z, w, dm, d0, 128, 24, &vr);                  /* 3 days, a sample every 3 hours */
+        int u = rain_share(x, z, w, dm, 2 * 1024 + 49 * 1366, 1366, 48, &vn);  /* its usual: 48 times over 64 days (not a whole day apart), the same every day */
+        int v = vr < 8 ? 0 : 2 * (r * 100 / vr - u * 100 / vn);           /* twice the points of rain's share above the usual: 15 points moves a look */
+        soil_c[i].gx = (int16_t)gx; soil_c[i].gz = (int16_t)gz; soil_c[i].day = M.day;
+        soil_c[i].v = (int8_t)(v < -SOIL_MAX ? -SOIL_MAX : v > SOIL_MAX ? SOIL_MAX : v);
+    }
+    return soil_c[i].v;
+}
+bool soil_on = true;
+int climate_soil(int x, int z)                              /* the soil's wetness against its usual: -SOIL_MAX dry .. SOIL_MAX soaked */
+{
+    if (!in_world || M.day < 3 || !soil_on) return 0;
+    int gx = x >= 0 ? x / SOIL_P : -((SOIL_P - 1 - x) / SOIL_P), gz = z >= 0 ? z / SOIL_P : -((SOIL_P - 1 - z) / SOIL_P);
+    int fx = x - gx * SOIL_P, fz = z - gz * SOIL_P;
+    int top = soil_node(gx, gz) * (SOIL_P - fx) + soil_node(gx + 1, gz) * fx, bot = soil_node(gx, gz + 1) * (SOIL_P - fx) + soil_node(gx + 1, gz + 1) * fx;
+    return (top * (SOIL_P - fz) + bot * fz) / (SOIL_P * SOIL_P);
+}
 
 int climate_weather_at(int x, int z)
 {
@@ -526,7 +572,8 @@ void climate_tick(uint32_t frame)
     int under = get(px, ffloor(P.y - 0.05f), pz);
     if (!edge && under == ICE && ice_at(px, pz)) edge = 5; else if (!edge && under == GRAVEL && h > SEA + 1) edge = 6;   /* the ages: an ice cap, scree */
     if (!edge && river_cut(px, pz) > 0) edge = 7;   /* a river's valley */
-    if (edge != on_edge) { if (edge) trail(TK_LIFE, LF_LAND | (edge - 1) << 3); on_edge = (int8_t)edge; }   /* and the moving land: a flood, a bare floor, a dune, a coast moved, ice, scree; a river */
+    if (!edge) { int so = climate_soil(px, pz); edge = so >= 15 ? 8 : so <= -15 ? 9 : 0; }   /* the soil: green from the past days' rain, cured by a dry spell */
+    if (edge != on_edge) { if (edge) trail(TK_LIFE, LF_LAND | (edge - 1) << 3); on_edge = (int8_t)edge; }   /* and the moving land: a flood, a bare floor, a dune, a coast moved, ice, scree; a river; the soil's water */
     uint32_t s = cover_sig();
     if (made_seed != wseed) { made_sig = s; made_seed = wseed; return; }   /* a world just put in: made with this cover */
     if (s == made_sig) return;
@@ -534,4 +581,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cl_hold + 1; }
+size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cl_hold + sizeof soil_c + sizeof soil_seed + 1; }

@@ -20,6 +20,9 @@ int  ice_at(int x, int z);                 /* an ice cap here now: 0-3 blocks */
 #define ICE_FEED  24                        /* ice that spreads feeds itself (it cools the air over it): this much more cold at the coldest age */
 #define ICE_STEP  6                         /* a block thicker each this much colder */
 int  climate_zone(int x, int z);
+#define SOIL_MAX 30                         /* the soil's wetness against its usual, at most (climate_soil) */
+int  climate_soil(int x, int z);           /* the past 3 days' rain against the place's usual: -SOIL_MAX dry .. SOIL_MAX soaked */
+extern bool soil_on;                      /* (a test turns the soil's part of the look off) */
 int  climate_look(int x, int z, int grain); /* the look its climate gives a column's grass and leaves (LOOK_*); grain 0: a smooth edge (water) */
 int  climate_lat(int z);                   /* 0 on an equator .. 255 at a pole */
 bool climate_smoke(uint32_t frame);       /* a wildfire's smoke near the player (climate_tick's): whether a puff went up */

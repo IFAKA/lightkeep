@@ -570,6 +570,39 @@ int main(int argc, char **argv)
     CHECK(bare == 0, "rain falls only from a front's thick cloud, never from a clear sky");
     CHECK(cloudy * 100 >= all * 25 && cloudy * 100 <= all * 65 && cloudy >= wet_all * 2, "cloud over 25-65%% of the time (real land: about 55-70%%, rain a tenth), twice the rain's or more");
     CHECK(ahead * 10 >= spells * 9, "a front's cloud comes over before its rain (9 in 10 or more, an hour ahead)");
+
+    /* ---------- the soil's water: the past days' rain greens the land, a dry spell cures it; the land's usual look kept ---------- */
+    {
+        long n = 0, sum = 0, big = 0, moved = 0, sh[2][4] = {{0}}, wet = 0, wet_up = 0, dry = 0, dry_down = 0, turn = 0, tn = 0;
+        uint16_t d_keep = M.day; uint32_t t_keep = M.tod; bool w_keep = in_world; in_world = true;
+        for (int pl = 0; pl < 160; pl++) {
+            int x = (int)(hash4(pl, 1, 7, 3) % 6000) - 3000, z = (int)(hash4(pl, 2, 7, 3) % 1600) - 800;
+            if (height_at(x, z) <= SEA + 1) continue;
+            int prev = -1, us = 0;
+            for (int k = 0; k < 400; k++) { M.day = (uint16_t)(3 + k / 5); M.tod = (uint32_t)((long)LK_DAY_LEN * (k * 7 % 24) / 24); us += climate_weather_at(x, z) > 96; }   /* its usual rain, of 400 hours */
+            for (int d = 6; d < 70; d++) {
+                int hrs = 0;                                    /* the rain seen fall here over the past 3 days, hour by hour */
+                for (int h = 1; h <= 72; h += 3) { M.day = (uint16_t)(d - (h + 23) / 24); M.tod = (uint32_t)((long)LK_DAY_LEN * ((24 - h % 24) % 24) / 24); hrs += climate_weather_at(x, z) > 96; }
+                M.day = (uint16_t)d; M.tod = 0;
+                int v = climate_soil(x, z), lk = climate_look(x, z, 1);
+                soil_on = false; int l0 = climate_look(x, z, 1); soil_on = true;
+                n++; sum += v; big += v >= 15 || v <= -15; moved += lk != l0; sh[0][l0]++; sh[1][lk]++;
+                if (hrs * 400 >= (us + 60) * 24) { wet++; wet_up += v > 0; }      /* rained 15 points of the hours over its usual */
+                if (hrs == 0 && us >= 40) { dry++; dry_down += v < 0; }          /* none in 3 days where it rains a tenth of the time or more */
+                if (prev >= 0) { tn++; turn += lk != prev; }
+                prev = lk;
+            }
+        }
+        M.day = d_keep; M.tod = t_keep; in_world = w_keep;
+        printf("soil: mean %+.1f, past +-15 %.0f%%; the look moved by it %.0f%%; dry/lush with it %.1f/%.1f%%, without %.1f/%.1f%%; after a wet 3 days (%ld) wetter %.0f%%, after a dry 3 days (%ld) not wetter %.0f%%; a column's look turns day to day %.1f%%\n",
+               (double)sum / n, 100.0 * big / n, 100.0 * moved / n, 100.0 * sh[1][LOOK_DRY] / n, 100.0 * sh[1][LOOK_LUSH] / n, 100.0 * sh[0][LOOK_DRY] / n, 100.0 * sh[0][LOOK_LUSH] / n,
+               wet, 100.0 * wet_up / (wet ? wet : 1), dry, 100.0 * dry_down / (dry ? dry : 1), 100.0 * turn / (tn ? tn : 1));
+        CHECK(sum <= n * 3 && sum >= -n * 3, "the soil is the land's usual on the whole (mean within 3)");
+        CHECK(labs(sh[1][LOOK_DRY] - sh[0][LOOK_DRY]) * 100 <= n * 2 && labs(sh[1][LOOK_LUSH] - sh[0][LOOK_LUSH]) * 100 <= n * 2, "the climate's looks kept on the whole (dry and lush within 2 points)");
+        CHECK(wet >= 50 && wet_up * 100 >= wet * 75, "3 days of rain over a place's usual leave its soil wetter (75%%+; it is the land's round about, 32 blocks)");
+        CHECK(dry >= 50 && dry_down * 100 >= dry * 70, "3 dry days where it often rains leave it drier (70%%+)");
+        CHECK(moved * 100 >= n * 6 && turn * 100 >= tn * 3 && turn * 100 <= tn * 15, "the look moves with the rain (6%%+ of land-days), 3-15%% of columns turn in a day (seen, not a flicker)");
+    }
     printf("snow (this hemisphere, other): no clock %ld %ld, winter %ld %ld, summer %ld %ld; flowers winter %ld summer %ld; desert blooms wet %ld dry %ld\n",
            snow[0][1], snow[0][0], snow[1][1], snow[1][0], snow[2][1], snow[2][0], flw[0], flw[1], bloom[0], bloom[1]);
     CHECK(snow[1][1] * 10 > snow[0][1] * 13 && snow[2][1] * 10 < snow[0][1] * 8, "this hemisphere: more snow in winter, less in summer than the mean");
