@@ -691,7 +691,7 @@ static void beams_setup(void)
  * (a line every WALL_GRID blocks along it and up it), over whatever lies behind the wall. Analytic per ray
  * column (the nearest side the column's ray crosses, 5 B a column), per pixel only a compare and, at the
  * wall, a blend; no new ray is cast. */
-#define WALL_SEE   150.0f                  /* blocks: farther sides are not drawn */
+#define WALL_SEE   48.0f                   /* blocks: farther sides are not drawn (3 grid cells: it answers "am I about to cross?") */
 #define WALL_GRID  16.0f
 static int     wall_t[RW];                 /* the wall's depth along the view (ONE = a block), 0 = none in this column */
 static uint8_t wall_a[RW];                 /* its line strength, 0..32: fades with distance */
