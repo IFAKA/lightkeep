@@ -23,6 +23,7 @@
 #define M_DESERT  110
 #define T_COLD    48                        /* the cold: colder than this */
 #define M_WET     160                       /* a forest: wetter than this */
+#define T_GROW    100                       /* the growing season: warmer than this, flowers (about 5 C) */
 #define T_TREES   40                        /* the tree line: colder than this, no tree grows */
 
 /* moisture by latitude: wet equator, dry belt, wet middle, dry pole (0, 64, 128, 192, 255) */
@@ -127,12 +128,13 @@ int tree_share(int x, int z)
  * bare. Cover is a pure function of the column, the day and the towns, applied when a column is made, never
  * where the player changed the ground (as lands.c's blooms). No clock or seasons off: the year's mean. */
 #define WARMEST   200                       /* day of the year a northern summer peaks (20 July: the sea's lag) */
-#define ENSO      1826                      /* days of a wet and dry year (El Nino: 3 to 7 years) */
+#define ENSO      ENSO_D
 #define TOWN_R    20                        /* a town's tended land */
 #define NEST_R    5                         /* a nest's bare land */
 
 static uint32_t made_sig, made_seed;        /* the cover the loaded columns were made with, and in which world */
-static int      redo_z = -1;                /* the window made again, a few rows a frame (-1: not) */
+static int      redo_z = -1;
+static int      felt = -1;                  /* the zone, snow and season the player last walked in (the trail's) */                /* the window made again, a few rows a frame (-1: not) */
 
 int climate_season(void)
 {
@@ -190,8 +192,8 @@ void cover_column(int x, int z, int h, uint8_t *c)
     }
     int t = tended(x, z);
     if (t < 0) { c[h] = DIRT; return; }                   /* the dark's nest: the land round it dies */
-    if (te < T_COLD + 24) return;                         /* the cold months: no flowers */
-    int f = (me - 60) / 12 + (te - T_COLD - 24) / 24 + t * 8;   /* of 128: by the rain and the warmth, more where tended */
+    if (te < T_GROW) return;                              /* too cold to grow (the cold months): no flowers */
+    int f = (me - 60) / 12 + (te - T_GROW) / 16 + t * 8;   /* of 128: by the rain and the warmth, more where tended */
     if ((int)(r % 128) < f) { c[h + 1] = (uint8_t)colour; return; }
     if ((t > 0 || me > M_WET) && (int)((r >> 12) % 256) < 3 + t * 6) c[h + 1] = SAPLING;   /* young trees: the forest's edge, a town's */
 }
@@ -217,6 +219,9 @@ void climate_tick(uint32_t frame)
         return;
     }
     if (frame % TARGET_FPS) return;
+    int px = ffloor(P.x), pz = ffloor(P.z);
+    int f = climate_zone(px, pz) | snow_at(px, pz) << 2 | ((climate_season() + 256) >> 6) << 3;
+    if (f != felt) { if (felt >= 0) trail(TK_ZONE, f); felt = f; }   /* measured: which lands, and seasons, are walked in */
     uint32_t s = cover_sig();
     if (made_seed != wseed) { made_sig = s; made_seed = wseed; return; }   /* a world just put in: made with this cover */
     if (s == made_sig) return;
@@ -224,4 +229,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof made_sig + sizeof made_seed + sizeof redo_z; }
+size_t climate_ram(void) { return sizeof cache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt; }

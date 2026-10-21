@@ -10,6 +10,9 @@
  *   contact     a desert next to the cold is rare (only where a peak stands by it)
  *   reach       from each start, every zone within 1200 blocks
  *   trees       forests have the most trees, deserts none, and no tree above the tree line
+ *   the year    by the real date: more snow in winter than in summer, the other way past an equator, the year's
+ *               mean with no clock; flowers fewer in winter; a desert's bloom only in a wet year; a town's land
+ *               greener than the wild, a nest's bare
  *
  * usage: build/climate [seeds] [out.ppm]   (default 12; with a path, seed 1's map, 4096 blocks a side)
  */
@@ -116,6 +119,43 @@ int main(int argc, char **argv)
         }
         reach_ok += got == 4;
     }
+    /* ---------- the year: seed 1, columns made on a grid, by date ---------- */
+    world_reset(1);
+    uint8_t col[WH];
+    enum { WIN0 = 9146, SUM0 = 9332, WET = 9132 + 456 - 9132 % ENSO_D, DRY = WET + ENSO_D / 2 };
+    long snow[3][2] = {{0}}, flw[2] = {0}, bloom[2] = {0};
+    const uint32_t day[3] = {0, WIN0, SUM0};
+    for (int d = 0; d < 3; d++) {
+        svc_day = day[d];
+        int side0 = climate_at(0, 0).a > 0;
+        for (int x = -2048; x < 2048; x += 16)
+            for (int z = -2048; z < 2048; z += 16) {
+                int h = height_at(x, z);
+                if (h <= SEA + 1 || h >= WH - 2) continue;
+                gen_column(x, z, col);
+                int same = (climate_at(x, z).a > 0) == side0;
+                snow[d][same] += col[h] == SNOW;
+                if (d && same && col[h + 1] >= FLOWER_R && col[h + 1] <= FLOWER_W) flw[d - 1]++;
+            }
+    }
+    for (int w = 0; w < 2; w++) {
+        svc_day = w ? DRY : WET;
+        for (int x = -2048; x < 2048; x += 8)
+            for (int z = -2048; z < 2048; z += 8) {
+                int h = height_at(x, z);
+                if (h <= SEA + 1 || h >= WH - 2 || !desert_at(x, z)) continue;
+                gen_column(x, z, col);
+                bloom[w] += col[h] == SAND && col[h + 1] >= FLOWER_R && col[h + 1] <= FLOWER_W;
+            }
+    }
+    svc_day = 0;
+    printf("snow (this hemisphere, other): no clock %ld %ld, winter %ld %ld, summer %ld %ld; flowers winter %ld summer %ld; desert blooms wet %ld dry %ld\n",
+           snow[0][1], snow[0][0], snow[1][1], snow[1][0], snow[2][1], snow[2][0], flw[0], flw[1], bloom[0], bloom[1]);
+    CHECK(snow[1][1] * 10 > snow[0][1] * 13 && snow[2][1] * 10 < snow[0][1] * 8, "this hemisphere: more snow in winter, less in summer than the mean");
+    CHECK(snow[1][0] * 10 < snow[0][0] * 8 && snow[2][0] * 10 > snow[0][0] * 13, "past an equator: the other season");
+    CHECK(flw[0] * 2 < flw[1], "flowers: fewer than half in winter");
+    CHECK(bloom[0] > 20 && bloom[1] == 0, "a desert blooms in a wet year only");
+
     printf("land: %.0f%% plains, %.0f%% desert, %.0f%% cold, %.0f%% forest\n", 100.0 * zn[0] / land, 100.0 * zn[1] / land, 100.0 * zn[2] / land, 100.0 * zn[3] / land);
     printf("desert share: dry belt %.0f%%, equator %.0f%%, middle %.0f%%; cold near a pole %.0f%%\n",
            100.0 * beltd / belt, 100.0 * eqd / eq, 100.0 * midd / mid, 100.0 * polec / pole);
