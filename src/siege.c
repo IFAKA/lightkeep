@@ -643,3 +643,46 @@ void dark_book(const float seen[4][DK_KINDS], const uint8_t *draw, const uint8_t
     *luck = at_best - expect;
     *choices = (float)(bites - at_best);
 }
+
+/* A region's land (milestone 13 stage 2, PLAN.md 9.1): its rules change the triangle or the sight, not a
+ * number. ASH dries water at a mouth, BARE's placed blocks never wall it, DARK's light never reaches 6 there:
+ * each takes one defence and starts its nests without the trait that got past it; a land takes at most one
+ * (the first of its rules in that order), so no land is a coin between two kinds. WILD pushes 6 in 10; SWAMP
+ * shows raiders only near the player; FLOOD fills the lowest mouth with water at dusk (every mouth left no
+ * skill: gut 48, planner 52); DEEP's north nest is under
+ * the town (no mouth: only a fight); RICH shows its ripe eggs from the town. Rules do not add up (SWAMP is
+ * easy alone and hard beside DARK), so the raiders a night (over the four trails: R x 4 and the trails with one
+ * more) are a table by rule bits, fitted by build/dark --fit (the planner nearest 78% held, the gut 30-58%) and
+ * checked by build/dark --lands. */
+static const uint8_t LAND_R4[256] = {   /* build/dark --fit: raiders a night by a region's rule bits */
+    0, 14, 22, 14, 16, 12, 16, 12, 16, 14, 16, 14, 13, 12, 13, 0,
+    23, 15, 23, 15, 17, 13, 17, 0, 16, 15, 17, 0, 13, 0, 0, 0,
+    20, 13, 20, 14, 15, 12, 16, 0, 15, 13, 15, 0, 13, 0, 0, 0,
+    21, 14, 21, 0, 16, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0,
+    14, 14, 14, 14, 12, 12, 12, 0, 16, 14, 16, 0, 13, 0, 0, 0,
+    15, 15, 15, 0, 13, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0,
+    13, 13, 13, 0, 12, 0, 0, 0, 15, 0, 0, 0, 0, 0, 0, 0,
+    14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    20, 14, 20, 14, 16, 12, 16, 0, 16, 14, 16, 0, 14, 0, 0, 0,
+    22, 15, 22, 0, 17, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0,
+    19, 13, 19, 0, 16, 0, 0, 0, 15, 0, 0, 0, 0, 0, 0, 0,
+    20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    14, 14, 14, 0, 12, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0,
+    14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+};
+void dark_land(int rules, dark_land_t *o)
+{
+    *o = (dark_land_t){ .defs = DEF_WALL | DEF_WATER | DEF_LIGHT, .push10 = 3 };
+    static const uint8_t cut_rule[3] = { MR_ASH, MR_BARE, MR_DARK }, cut_def[3] = { DEF_WATER, DEF_WALL, DEF_LIGHT };
+    int cut = -1;
+    for (int i = 0; i < 3 && cut < 0; i++)
+        if (rules >> cut_rule[i] & 1) { cut = cut_rule[i]; o->defs &= (uint8_t)~cut_def[i]; o->lean = cut_def[i]; }
+    if (rules >> MR_WILD & 1) o->push10 = 6;
+    o->sight = rules >> MR_FEN & 1;
+    o->flood = (rules >> MR_FLOOD & 1) && (o->defs & DEF_WATER);   /* the lowest mouth; ASH dries it */
+    o->deep = rules >> MR_DEEP & 1;
+    o->rich = rules >> MR_RICH & 1;
+    o->base4 = LAND_R4[rules & 255];
+}

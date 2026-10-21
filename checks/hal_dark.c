@@ -22,11 +22,25 @@
  *          --scout C (reactions a scouting trip costs)   --good B (held: B bites or fewer)   --seeds N   --nights N
  *          --cap N (nest size)   --defs wall,water,light (a land's defences)   --hulk 0|1 (the broken wall)
  *          --sweep LO..HI (runs --r from LO to HI)
+ *          --extra E (E trails get one more raider)   --land dark,wild (a region's rules, as the game reads them:
+ *          siege.c's dark_land)   --lean T (nests start without trait T)   --sight 1 (SWAMP: raiders seen only
+ *          near the player or at the store)   --flood N (N low mouths fill with water at dusk; rebuilt for a reaction)
+ *          --deep 1 (the north trail has no mouth: only a fight there)
+ *        build/dark --lands       every land and every region's 2 or 3 rules at its table's raiders: one line each,
+ *                                 planner 70-92, gut 30-58, 15 apart, full sight 85+, no defence 12 over even (exit 1)
+ *        build/dark --fit         prints siege.c's LAND_R4 table (about 50 s)
+ *
+ * Stage 2's lands (PLAN.md 9.1): a land that takes a defence collapses at first (the reader held 100%: the nests'
+ * lean must be the trait that got past the lost defence, not the one it beat); FLOOD on every mouth left no skill
+ * (gut 48, planner 52), on the lowest mouth gut 53, planner 80; rules do not add up (SWAMP is easy alone, hard
+ * beside DARK), so each region's raiders come from a fitted table. Over the 92 lands: gut 40, reader 70, planner
+ * 78, full sight 95.
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include "hal.h"
 #include "runner.h"
@@ -45,7 +59,7 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 enum { P_STATIC, P_GUT, P_READER, P_PLANNER, P_FULL, NPOL };
 static const char *pol_name[NPOL] = { "static", "gut", "reader", "planner", "full" };
 
-typedef struct { int r, acts, scout, good, seeds, nights, cap, hulk, ndefs; int defs[3]; float push; } cfg_t;
+typedef struct { int r, acts, scout, good, seeds, nights, cap, hulk, ndefs; int defs[3]; float push; int lean, sight, flood, deep, extra; } cfg_t;
 typedef struct { float bites, held, top, mix[DK_KINDS], luck, choices; } out_t;
 
 #define MAXQ 96
@@ -71,7 +85,7 @@ static void night_one(const cfg_t *c, int pol, uint32_t *rng, int *picks, float 
 {
     uint8_t kind[MAXQ], trail[MAXQ], home[MAXQ], dk[MAXQ], dt[MAXQ];
     int n = 0;
-    for (int s = 0; s < 4; s++) for (int i = 0; i < c->r && n < MAXQ / 2; i++) { kind[n] = (uint8_t)dark_draw(nests[s], rng); trail[n] = home[n] = (uint8_t)s; n++; }
+    for (int s = 0; s < 4; s++) for (int i = 0; i < c->r + (s < c->extra) && n < MAXQ / 2; i++) { kind[n] = (uint8_t)dark_draw(nests[s], rng); trail[n] = home[n] = (uint8_t)s; n++; }
     for (int i = n - 1; i > 0; i--) { int j = (int)(dark_rand(rng) % (uint32_t)(i + 1)); uint8_t t = kind[i]; kind[i] = kind[j]; kind[j] = t; t = trail[i]; trail[i] = trail[j]; trail[j] = t; home[i] = trail[i]; home[j] = trail[j]; }
     memset(remc, 0, sizeof remc);
     for (int i = 0; i < n; i++) remc[trail[i]][kind[i]]++;
@@ -85,11 +99,14 @@ static void night_one(const cfg_t *c, int pol, uint32_t *rng, int *picks, float 
         for (int d = 0; d < c->ndefs; d++) { float l = dark_leak(seen[q], c->defs[d]); if (l < m) m = l; }
         if (m > worst) { worst = m; scouted = q; }
     }
-    /* before dusk: what each mouth should be, then up to 2 rebuilt */
+    /* before dusk: what each mouth should be, then up to 2 rebuilt (FLOOD: every mouth is WATER at dusk, a rebuild
+       is done after it, in the dark, for a reaction) */
+    for (int s = 0; s < c->flood; s++) lay_[s] = DEF_WATER;   /* the low mouths */
+    if (c->deep) lay_[0] = DEF_OPEN;
     int want[4], gain[4];
     for (int s = 0; s < 4; s++) {
         want[s] = lay_[s]; gain[s] = 0;
-        if (pol == P_STATIC) continue;
+        if (pol == P_STATIC || (c->deep && s == 0)) continue;
         if (pol == P_GUT) { want[s] = c->defs[dark_rand(rng) % (uint32_t)c->ndefs]; continue; }
         bool sees = pol == P_FULL || (pol == P_PLANNER && s == scouted);
         float bv = 1e9f;
@@ -106,12 +123,14 @@ static void night_one(const cfg_t *c, int pol, uint32_t *rng, int *picks, float 
     for (int i = nch - 1; i > 0; i--) { int j = (int)(dark_rand(rng) % (uint32_t)(i + 1)); int t = ch[i]; ch[i] = ch[j]; ch[j] = t; }
     if (pol == P_PLANNER || pol == P_FULL)
         for (int i = 1; i < nch; i++) for (int j = i; j > 0 && gain[ch[j]] > gain[ch[j - 1]]; j--) { int t = ch[j]; ch[j] = ch[j - 1]; ch[j - 1] = t; }
-    for (int i = 0; i < nch && i < 2; i++) lay_[ch[i]] = want[ch[i]];
+    int rebuilt = 0;
+    for (int i = 0; i < nch && i < (c->flood ? 4 : 2); i++) { lay_[ch[i]] = want[ch[i]]; rebuilt += ch[i] < c->flood; }
     for (int s = 0; s < 4; s++) { picks[lay_[s]]++; cur[s] = lay_[s]; }
 
     float born[4][DK_KINDS];
     for (int s = 0; s < 4; s++) for (int k = 0; k < DK_KINDS; k++) born[s][k] = 0;
     int acts = pol == P_STATIC ? 0 : (pol == P_PLANNER || pol == P_FULL) ? c->acts - c->scout : c->acts;
+    if (c->flood) acts -= rebuilt;
     int pos = pol == P_GUT ? (int)(dark_rand(rng) % 4) : stand(pol, scouted);
     bool spent = false;
     int bites = 0;
@@ -131,9 +150,12 @@ static void night_one(const cfg_t *c, int pol, uint32_t *rng, int *picks, float 
                 continue;
             }
         }
-        for (int j = 0; j < DK_KINDS; j++) seen[s][j] *= 0.97f;
-        seen[s][k] += 1;
         bool stopped = !dark_pass(k, cur[s]);
+        if (!c->sight || s == pos || !stopped) {   /* SWAMP: a raider is seen near the player, or at the store */
+            for (int j = 0; j < DK_KINDS; j++) seen[s][j] *= 0.97f;
+            seen[s][k] += 1;
+        }
+        if (c->deep && s == 0 && !stopped && acts > 0 && s == pos) { acts--; stopped = true; spent = true; }   /* DEEP: only a fight */
         if (!stopped && acts > 0 && s == pos) {
             int stops[3], ns = 0;
             for (int d = 0; d < c->ndefs; d++) if (!dark_pass(k, c->defs[d])) stops[ns++] = c->defs[d];
@@ -165,8 +187,11 @@ static out_t run(const cfg_t *c, int pol)
     int picks[8] = { 0 };
     for (int seed = 0; seed < c->seeds; seed++) {
         uint32_t rng = 0x9e3779b9u * (uint32_t)(seed + 1);
-        for (int s = 0; s < 4; s++) for (int k = 0; k < DK_KINDS; k++) { nests[s][k] = (float)c->cap / DK_KINDS; seen[s][k] = 1; }
+        int nk = 0;
+        for (int k = 0; k < DK_KINDS; k++) nk += !(k & c->lean);
+        for (int s = 0; s < 4; s++) for (int k = 0; k < DK_KINDS; k++) { nests[s][k] = k & c->lean ? 0 : (float)c->cap / nk; seen[s][k] = 1; }
         for (int s = 0; s < 4; s++) lay_[s] = c->defs[dark_rand(&rng) % (uint32_t)c->ndefs];
+        if (c->deep) lay_[0] = DEF_OPEN;
         for (int t = 0; t < c->nights; t++) {
             float b, l, ch;
             night_one(c, pol, &rng, picks, &b, &l, &ch);
@@ -189,6 +214,29 @@ static void line(const cfg_t *c, int pol, const out_t *o)
            c->r, pol_name[pol], o->bites, o->held, o->top, o->luck, o->choices);
     for (int k = 0; k < DK_KINDS; k++) printf(" %.0f", o->mix[k]);
     printf("\n");
+}
+
+/* a region's rules by name ("dark,wild": the march's rule bits), and the model set from them as the game reads them */
+static int land_bits(const char *v)
+{
+    int b = 0;
+    char buf[128]; snprintf(buf, sizeof buf, "%s", v);
+    for (char *t = strtok(buf, ","); t; t = strtok(NULL, ",")) {
+        int r = 0;
+        while (r < NMRULE && strcasecmp(t, march_rule_name[r]) && !(r == MR_FEN && !strcasecmp(t, "fen"))) r++;
+        if (r == NMRULE) { fprintf(stderr, "build/dark: no land %s\n", t); return -1; }
+        b |= 1 << r;
+    }
+    return b;
+}
+static void land_cfg(cfg_t *c, int rules)
+{
+    dark_land_t l; dark_land(rules, &l);
+    c->ndefs = 0;
+    for (int d = 1; d <= 4; d <<= 1) if (l.defs & d) c->defs[c->ndefs++] = d;
+    c->lean = l.lean; c->push = l.push10 / 10.0f; c->sight = l.sight; c->flood = l.flood; c->deep = l.deep;
+    if (l.rich) c->scout = 0;
+    if (l.base4) { c->r = l.base4 / 4; c->extra = l.base4 % 4; }
 }
 
 static int checks, fails;
@@ -229,7 +277,7 @@ int main(int argc, char **argv)
     runner_init();
     cfg_t c; defaults(&c);
     int pols[NPOL], np = 0, lo = 0, hi = 0;
-    bool query = argc > 1;
+    bool query = argc > 1, lands = false, fit = false;
     for (int i = 1; i < argc; i += 2) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : "";
         if (!strcmp(a, "--policy")) {
@@ -251,7 +299,46 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--nights")) c.nights = atoi(v);
         else if (!strcmp(a, "--cap")) c.cap = atoi(v);
         else if (!strcmp(a, "--hulk")) c.hulk = atoi(v);
+        else if (!strcmp(a, "--land")) { int rules = land_bits(v); if (rules < 0) return 2; land_cfg(&c, rules); }
+        else if (!strcmp(a, "--extra")) c.extra = atoi(v);
+        else if (!strcmp(a, "--lands")) { lands = true; i--; }
+        else if (!strcmp(a, "--fit")) { fit = true; i--; }
+        else if (!strcmp(a, "--lean")) c.lean = atoi(v);
+        else if (!strcmp(a, "--sight")) c.sight = atoi(v);
+        else if (!strcmp(a, "--flood")) c.flood = atoi(v);
+        else if (!strcmp(a, "--deep")) c.deep = atoi(v);
         else { fprintf(stderr, "build/dark: unknown flag %s (see the comment at the top of hal/hal_dark.c)\n", a); return 2; }
+    }
+    if (fit) {   /* each land's raiders a night: the planner nearest 78 with the gut in 30-58; the table siege.c keeps */
+        printf("static const uint8_t LAND_R4[256] = {   /* build/dark --fit: raiders a night by a region's rule bits */\n");
+        for (int rules = 0; rules < 1 << NMRULE; rules++) {
+            int best = 0; float bd = 1e9f;
+            if (rules && __builtin_popcount((unsigned)rules) <= 3)
+                for (int q = 8; q <= 32; q++) {
+                    cfg_t d; defaults(&d); d.seeds = 30; land_cfg(&d, rules); d.r = q / 4; d.extra = q % 4;
+                    out_t g = run(&d, P_GUT), pl = run(&d, P_PLANNER);
+                    float dist = (pl.held - 78) * (pl.held - 78) + (g.held < 30 ? 900 : g.held > 58 ? 900 : 0);
+                    if (dist < bd) { bd = dist; best = q; }
+                }
+            printf("%s%d,%s", rules % 16 ? " " : "    ", best, rules % 16 == 15 ? "\n" : "");
+        }
+        printf("};\n");
+        return 0;
+    }
+    if (lands) {   /* every land alone and every region's two or three rules: one line each, the bands */
+        for (int rules = 1; rules < 1 << NMRULE; rules++) {
+            int nb = __builtin_popcount((unsigned)rules);
+            if (nb > 3) continue;
+            cfg_t d; defaults(&d); d.seeds = 30; land_cfg(&d, rules);
+            out_t g = run(&d, P_GUT), rd = run(&d, P_READER), pl = run(&d, P_PLANNER), f = run(&d, P_FULL);
+            char nm[64] = ""; for (int r = 0; r < NMRULE; r++) if (rules >> r & 1) { strcat(nm, nm[0] ? "+" : ""); strcat(nm, march_rule_name[r]); }
+            bool ok = pl.held >= 70 && pl.held <= 92 && g.held >= 30 && g.held <= 58 && pl.held - g.held >= 15 && f.held >= 85
+                   && pl.top < 100.0f / d.ndefs + 12;   /* no dominant defence: within 12 points of an even share (3: 45, 2: 62) */
+            printf("%-20s R4 %2d  gut %3.0f reader %3.0f planner %3.0f full %3.0f top %3.0f %s\n", nm, d.r * 4 + d.extra, g.held, rd.held, pl.held, f.held, pl.top, ok ? "" : "OUT");
+            checks++; fails += !ok;
+        }
+        printf("%d lands, %d outside the band: %s\n", checks, fails, fails ? "FAIL" : "PASS");
+        return fails ? 1 : 0;
     }
     if (query) {
         if (!np) for (int p = 0; p < NPOL; p++) pols[np++] = p;

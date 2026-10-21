@@ -56,5 +56,7 @@ void dark_breed(float nest[DK_KINDS], const float born[DK_KINDS], float cap); /*
 void dark_drift(float nests[4][DK_KINDS]);             /* 5% of each nest to the next round the town */
 void dark_book(const float seen[4][DK_KINDS], const uint8_t *draw, const uint8_t *trail, int n,
                const int *defs, int ndefs, int bites, float *luck, float *choices);
+typedef struct { uint8_t defs, lean, push10, sight, flood, deep, rich, base4; } dark_land_t;   /* defs: DEF_* bits allowed; lean: the trait its nests start without; base4: raiders a night over the 4 trails (R x 4 + the trails with one more; 0: home) */
+void dark_land(int rules, dark_land_t *o);              /* a region's rules (march_rules bits) as the dark's */
 
 #endif /* LK_SIEGE_H */
