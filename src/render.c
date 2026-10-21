@@ -1001,6 +1001,9 @@ static bool rain_seen(float x, float y, float z)           /* no solid block bet
     return true;
 }
 
+/* a drop in open air is lit by the sky, never darker: light_at is 0 outside the loaded window and where sky light is cut off, which drew snow black */
+static inline int sky_lit(int l) { return l < sky_S ? sky_S : l; }
+
 static void rain_px(uint16_t *fb, int x, int y, int y0, int y1, uint16_t c, int a)
 {
     if (x < 0 || x >= LK_VIEW_W || y < y0 || y >= y1 || y >= VY + LK_VIEW_H) return;
@@ -1031,8 +1034,8 @@ void view_weather(uint16_t *fb, int y0, int y1)
             if (!rain_proj(fx, y + len, fz, &sx, &sy, &zc) || !rain_proj(fx + (wx_snow ? 0.0f : lean * len), y, fz, &sx2, &sy2, &zc2)) continue;
             if (sy2 < y0 || sy >= y1) continue;
             if (!rain_seen(fx, y + len * 0.5f, fz)) continue;
-            uint16_t c = scale565(wx_snow ? RGB565(244, 246, 255) : RGB565(70, 125, 215), lk[light_at(ffloor(fx), ffloor(y), z)]);
-            int a = zc < 5.0f ? 40 : zc < 11.0f ? 30 : 22;
+            uint16_t c = scale565(wx_snow ? RGB565(244, 246, 255) : RGB565(150, 172, 205), lk[sky_lit(light_at(ffloor(fx), ffloor(y), z))]);
+            int a = zc < 5.0f ? 28 : zc < 11.0f ? 21 : 15;
             if (wx_snow) { rain_px(fb, sx, sy, y0, y1, c, a + 14); if (zc < 7.0f) rain_px(fb, sx + 1, sy, y0, y1, c, a + 14); continue; }
             int n = sy2 - sy < 2 ? 2 : sy2 - sy;
             for (int k = 0; k < n; k++) rain_px(fb, sx + (sx2 - sx) * k / n, sy + k, y0, y1, c, a);
@@ -1041,7 +1044,7 @@ void view_weather(uint16_t *fb, int y0, int y1)
             float fx = (float)x + 0.5f, fz = (float)z + 0.5f, gy = (float)g + 0.03f;
             if (!rain_proj(fx, gy, fz, &sx, &sy, &zc) || zc > 12.0f || sy + 1 < y0 || sy - 4 >= y1) continue;
             if (!rain_seen(fx, gy + 0.1f, fz)) continue;
-            uint16_t c = scale565(RGB565(90, 145, 225), lk[light_at(x, g, z)]);
+            uint16_t c = scale565(RGB565(170, 190, 215), lk[sky_lit(light_at(x, g, z))]);
             int w = zc < 6.0f ? 2 : 1;
             rain_px(fb, sx, sy - st, y0, y1, c, 20);
             if (st) { rain_px(fb, sx - w * st, sy, y0, y1, c, 14); rain_px(fb, sx + w * st, sy, y0, y1, c, 14); }
