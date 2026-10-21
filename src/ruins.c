@@ -1,7 +1,7 @@
 /*
  * ruins.c - the frontier (milestone 10's phase 2, milestone 11): a decision on the way, every ~50 blocks.
  *
- * A ruin stands on the land in one cell in ten (where the land allows, never within RUIN_GAP of another: one every ~78 blocks). Its hall forks to one chest chamber:
+ * A ruin stands on the land one a region of 8x8 cells (192 blocks, as Minecraft spreads its temples; where the land allows). Its hall forks to one chest chamber:
  *   the ROOM   a guarded room, its Glooms counted at the door (and a small chest of its own): fight;
  *   the PIT    a pit crossed on one-block pillars, its fall shown in damage: jump (a fall costs the
  *              hearts and a climb out; there are no stairs: pillar up or dig, as in Minecraft).
@@ -32,35 +32,33 @@ static struct {
 } RR;
 #define RUINS_MAGIC 0x52554E31u            /* "RUN1" */
 
-/* a cell's claim to a ruin (0: none), one vault-free cell in RUIN_LOT, and where its walls would stand */
-#define RUIN_LOT 2
-static uint32_t ruin_lot(int cx, int cz, int *x0, int *z0, int *w, int *d)
+/* Where ruins stand, as Minecraft places its temples ("random spread"): the land is cut into regions of RUIN_SPACING
+   cells a side, one try a region, in a cell picked within its first RUIN_SPACING - RUIN_SEP cells (a vault's cell
+   passed for the next one), so two ruins are RUIN_SEP cells apart at least: rare enough to be a find. */
+static bool ruin_cell(int cx, int cz, uint32_t *h)
 {
-    if (hash4(cx, 0, cz, 61) % 3 == 0) return 0;          /* vault_in_cell's own test: a vault's cell */
-    uint32_t h = hash4(cx, 0, cz, 63);
-    if (h % RUIN_LOT) return 0;
-    int rot = (int)((h >> 3) & 3);
-    *w = rot & 1 ? RUIN_D : RUIN_W; *d = rot & 1 ? RUIN_W : RUIN_D;
-    *x0 = cx * DCELL + 1 + (int)((h >> 5) % (unsigned)(DCELL - 1 - *w));
-    *z0 = cz * DCELL + 1 + (int)((h >> 9) % (unsigned)(DCELL - 1 - *d));
-    return h ? h : RUIN_LOT;
+    int rx = fdiv(cx, RUIN_SPACING), rz = fdiv(cz, RUIN_SPACING), win = RUIN_SPACING - RUIN_SEP;
+    uint32_t k = hash4(rx, 0, rz, 63);
+    int ox = (int)(k % (unsigned)win), oz = (int)((k >> 8) % (unsigned)win);
+    for (int i = 0; i < win; i++) {                        /* the first cell from the pick with no vault under it */
+        int x = rx * RUIN_SPACING + (ox + i) % win, z = rz * RUIN_SPACING + oz;
+        if (hash4(x, 0, z, 61) % 3 == 0) continue;         /* vault_in_cell's own test: a vault's cell */
+        if (x != cx || z != cz) return false;
+        *h = hash4(cx, 0, cz, 63);
+        return true;
+    }
+    return false;
 }
 
 bool ruin_in_cell(int cx, int cz, ruin_t *r)
 {
-    int x0, z0, w, d;
-    uint32_t h = ruin_lot(cx, cz, &x0, &z0, &w, &d);
-    if (!h) return false;
-    for (int a = -1; a <= 1; a++)          /* a stronger claim next door too near: it stands, this one does not */
-        for (int b = -1; b <= 1; b++) {
-            int qx, qz, qw, qd;
-            if (!(a || b) || ruin_lot(cx + a, cz + b, &qx, &qz, &qw, &qd) <= h) continue;
-            int gx = qx > x0 ? qx - (x0 + w) : x0 - (qx + qw), gz = qz > z0 ? qz - (z0 + d) : z0 - (qz + qd);
-            if ((gx > gz ? gx : gz) < RUIN_GAP) return false;
-        }
+    uint32_t h;
+    if (!ruin_cell(cx, cz, &h)) return false;
     r->cx = (int16_t)cx; r->cz = (int16_t)cz; r->h = h;
     r->rot = (uint8_t)((h >> 3) & 3);
-    r->x0 = x0; r->z0 = z0;
+    int w = r->rot & 1 ? RUIN_D : RUIN_W, d = r->rot & 1 ? RUIN_W : RUIN_D;
+    r->x0 = cx * DCELL + 1 + (int)((h >> 5) % (unsigned)(DCELL - 1 - w));
+    r->z0 = cz * DCELL + 1 + (int)((h >> 9) % (unsigned)(DCELL - 1 - d));
     int mx, mz;
     ruin_world(r, 7, 5, &mx, &mz);
     r->y0 = height_at(mx, mz);
