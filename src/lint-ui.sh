@@ -28,4 +28,14 @@ if [ $bad = 1 ]; then
     echo "lint-ui: FAIL: an old word on screen: use the plain word (DESIGN.md, Words on screen)" >&2
     exit 1
 fi
-echo "lint-ui: ok (no UI outside kit.c, plain words)"
+# Shown before told (PLAN.md, learned by playing): a toast that instructs is the answer to something the player
+# just did (/* answer */ on its line) or a rule with no body in the world (/* told: why */); else the world shows it.
+tell='"[^"]*\b(PRESS|USE|DIG|FIND (THE|A |IT|ONE)|LOOK|PAUSE|TITLE >|PLACE IT|BREAK IT|MAKE ROOM|SLEEP IN|HOE|TRY|FOLLOW|TAKE ONE|SET A|DEFEAT|HIDE|LIGHT A|CLIMB|OPEN THE)\b'
+for f in *.c; do
+    if grep -nE '\btoast(_now)?\(' "$f" | grep -E "$tell" | grep -vE '/\* *(answer|told:)'; then echo "  ($f: an instruction before a try)" >&2; bad=1; fi
+done
+if [ $bad = 1 ]; then
+    echo "lint-ui: FAIL: a toast tells before the player tried: let the world show it, or mark it /* answer */ or /* told: why */" >&2
+    exit 1
+fi
+echo "lint-ui: ok (no UI outside kit.c, plain words, shown before told)"

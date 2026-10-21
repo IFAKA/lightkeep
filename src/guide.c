@@ -193,7 +193,7 @@ void guide_next(void)
         char b[40];
         name_of(k[i][0], k[i][1], b, sizeof b);
         sfx(SFX_OK);
-        toast_now("FOLLOW THE ARROW TO", b);
+        toast_now("FOLLOW THE ARROW TO", b);   /* answer */
         return;
     }
     sfx(SFX_NO);
@@ -206,8 +206,8 @@ static void follow(int kind, int num, int x, int y, int z)   /* from the PLACES 
     if (!guide_to(kind, num, x, y, z)) { say("YOU ARE ALREADY THERE"); return; }
     name_of(kind, num, b, sizeof b);
     menu_open(SC_PLAY, 0);
-    if (kind == SP_TRAIL) toast_now("FOLLOW THE ARROW", "BACK THE WAY YOU CAME");
-    else toast_now("FOLLOW THE ARROW TO", b);
+    if (kind == SP_TRAIL) toast_now("FOLLOW THE ARROW", "BACK THE WAY YOU CAME");   /* answer */
+    else toast_now("FOLLOW THE ARROW TO", b);   /* answer */
 }
 
 static void arrived(void)

@@ -277,7 +277,7 @@ bool ruin_no_place(int x, int y, int z)
     int lx, lz;
     if (M.mode == MODE_CREATIVE || !ruin_at(x, z, &r) || !ruin_local(&r, x, z, &lx, &lz)) return false;
     if (ruin_part(&r, lx, lz) != RP_PIT || y <= r.y0 - r.depth || y > r.y0 + 4) return false;
-    toast_now("THE PIT TAKES NO BLOCKS", "OUT: DIG THROUGH ITS SIDE");
+    toast_now("THE PIT TAKES NO BLOCKS", "OUT: DIG THROUGH ITS SIDE");   /* answer */
     return true;
 }
 

@@ -190,8 +190,6 @@ static void draw_keeps(uint16_t *fb, rect_t r)
     }
     if (!n) {
         kit_text_c(fb, r, r.y + 40, "NO TOWNS YET", K_TEXT);
-        kit_text_cs(fb, r.x, r.w, r.y + 62, "HOLD A BEACON TO SEE WHAT A TOWN THERE MAKES, PLACE IT TO BUILD ONE", K_INFO, 1);
-        kit_text_cs(fb, r.x, r.w, r.y + 74, "A BEACON: 3 GEM 5 IRON 1 TORCH AT A TABLE", K_MUTED, 1);
     } else if (kp_sel < nk) {
         int s = keep_slot(kp_sel);
         const keep_t *kp = keep_get(s);
@@ -440,7 +438,7 @@ void keep_found_update(const input_t *in, int dy)
         toast_now(a, live ? "ITS GOODS GO TO THE REGION AT DAWN" : "ITS LAND FILLS ITS STORAGE AT DAWN");
         return;
     }
-    if (in->pressed & (BTN_B | BTN_START)) { sfx(SFX_BACK); close_menu(); toast_now("THE BEACON WAITS", "PRESS A ON IT TO BUILD THE TOWN"); }
+    if (in->pressed & (BTN_B | BTN_START)) { sfx(SFX_BACK); close_menu(); toast_now("THE BEACON WAITS", "PRESS A ON IT TO BUILD THE TOWN"); }   /* answer */
 }
 
 void draw_goals(uint16_t *fb)
@@ -503,7 +501,7 @@ void goals_update(const input_t *in, int dy)
     if (in->pressed & BTN_A) {
         wonder_t w;
         if (row == LT_NEXT && wonders_next(&w)) {
-            if (guide_to(SP_LIGHT, 0, w.x, w.y, w.z)) { sfx(SFX_OK); menu_open(SC_PLAY, 0); toast_now("FOLLOW THE ARROW TO", wonder_name[w.kind]); }
+            if (guide_to(SP_LIGHT, 0, w.x, w.y, w.z)) { sfx(SFX_OK); menu_open(SC_PLAY, 0); toast_now("FOLLOW THE ARROW TO", wonder_name[w.kind]); }   /* answer */
             return;
         }
         if (row < LT_NEXT) { wonders_choose(&lt_near[row]); lt_sel = 0; sfx(SFX_OK); return; }

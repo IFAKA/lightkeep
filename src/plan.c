@@ -207,7 +207,7 @@ bool plan_tab_update(const input_t *in, int dy)
         if (plan_spot(&x, &y, &z)) {
             char b[40];
             plan_text(b, sizeof b);
-            if (guide_to(SP_PLAN, 0, x, y, z)) { sfx(SFX_OK); toast_now("FOLLOW THE ARROW:", b); return true; }
+            if (guide_to(SP_PLAN, 0, x, y, z)) { sfx(SFX_OK); toast_now("FOLLOW THE ARROW:", b); return true; }   /* answer */
             toast_now("YOU ARE THERE", b);
         }
         return false;

@@ -253,7 +253,7 @@ void sky_tick(uint32_t frame)
         if (PR.made && dx * dx + dz * dz <= (float)(FIND_R * FIND_R)) {   /* found */
             PR.on = 0; PR.found++; SES.gift_found++;
             sfx(SFX_WONDER);
-            toast_now("A PRESENT!", "OPEN THE CHEST");
+            toast_now("A PRESENT!", NULL);
             int k, gx, gz;
             if (guide_on(&k, &gx, &gz) && k == SP_GIFT) guide_off();
         }
@@ -265,7 +265,7 @@ void sky_tick(uint32_t frame)
             M.star_on = 0; M.stars_found++; SES.star_found++;
             album_find(AL_PLACE, PL_STAR);
             sfx(SFX_WONDER);
-            toast_now("THE FALLEN STAR!", "A GEM INSIDE: AN IRON PICKAXE MINES IT");
+            toast_now("THE FALLEN STAR!", "A GEM INSIDE");
             int k, gx, gz;
             if (guide_on(&k, &gx, &gz) && k == SP_STAR) guide_off();
         }

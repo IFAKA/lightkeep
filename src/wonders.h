@@ -135,6 +135,7 @@ int  wonders_near(wonder_t *out, int max);         /* unlit ones near, the next 
 void wonders_refresh(void);                        /* the next light and the pillars again */
 void wonders_reset(void);                          /* a world was put in (new, loaded, the title's) */
 void wonders_wake(void);                           /* the first morning: the lights show */
+#define ARRIVE_STUCK (3u * 60 * TARGET_FPS)   /* at a wonder that long without lighting it: the arrow to its light */
 void wonders_tick(uint32_t frame);                 /* every frame of play */
 int  wonder_claim(int x, int y, int z);            /* use on an old light: the gift (-1 none, -2 not a wonder's) */
 void wonders_choose(const wonder_t *w);            /* the star chart: this one next */

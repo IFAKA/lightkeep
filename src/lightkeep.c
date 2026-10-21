@@ -358,7 +358,7 @@ static void welcome_back(int crops, int trees)
     int sn = season_now();
     if (M.season && M.season != sn + 1) {                  /* a new season since the last visit */
         static const char *const what[4] = {"SAPLINGS GROW FAST, TREES BLOSSOM", "LONG DAYS, WHEAT GROWS FAST",
-                                            "APPLES FALL FROM THE TREES", "LONG NIGHTS: KEEP A TORCH CLOSE"};
+                                            "APPLES FALL FROM THE TREES", "LONG NIGHTS"};
         ui_fmt(b, sizeof b, "IT IS %s NOW!", season_name[sn]);
         toast(b, what[sn]);
     }
@@ -437,7 +437,7 @@ void start_world(int slot, int mode)
     if (cur_slot > 0) save_world(cur_slot);
     if (mode == MODE_CREATIVE) toast("CREATIVE MODE", "UP / F: FLY  E: BLOCKS");
     else if (mode == MODE_DAILY) toast("TODAY'S RACE: GO!", "GET AN IRON PICKAXE");
-    else toast("DAY 1: YOUR CALLS FROM HERE", "BEACONS: TOWNS. DEEP DOWN: DUNGEONS");   /* the player knows block games: no first goal */
+    /* survival: no word on day 1; the world is the first thing said (PLAN.md, learned by playing) */
 }
 
 static void load_title_world(void)
@@ -507,7 +507,7 @@ void respawn(void)
     guide_respawned();
     if (grave_new(&x, &y, &z)) guide_to(SP_GRAVE, 0, x, y, z);   /* the arrow points to it */
     char a[40], b[40];
-    if (grave_where(a, b, sizeof a)) toast(a, b[0] ? b : "BREAK IT TO GET YOUR THINGS");
+    if (grave_where(a, b, sizeof a)) toast(a, b[0] ? b : "YOUR THINGS WAIT IN YOUR GRAVE");
 }
 
 /* ---------- actions ---------- */
@@ -541,7 +541,7 @@ static int pick_run;
 static void give(int id, int n)
 {
     if (!id || !n) return;
-    if (inv_add(id, n)) { toast("INVENTORY FULL", "PRESS E TO TRASH SOMETHING"); return; }
+    if (inv_add(id, n)) { toast("INVENTORY FULL", "PRESS E TO TRASH SOMETHING"); return; }   /* answer */
     pick_run = frame - pick_at < 40 && pick_run < 10 ? pick_run + 1 : 0;
     pick_at = frame;
     sfx_degree(SFX_PICKUP, pick_run);
@@ -668,7 +668,7 @@ static void scoop(void)
     pick_wet(REACH, &w);
     if (w.b != WATER) return;
     bucket_used = true;
-    if (!water_is_source(w.x, w.y, w.z)) { toast("ONLY STILL WATER FILLS A BUCKET", "TRY THE SPOT WHERE IT STARTS"); return; }
+    if (!water_is_source(w.x, w.y, w.z)) { toast("ONLY STILL WATER FILLS A BUCKET", "TRY THE SPOT WHERE IT STARTS"); return; }   /* answer */
     if (!set_block(w.x, w.y, w.z, AIR)) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return; }
     sfx(SFX_PLACE);
     if (M.mode != MODE_CREATIVE) swap_held(I_WATER_BUCKET);
@@ -765,11 +765,11 @@ static void bed_use(int x, int y, int z)
     bool was = guide_home(&hx, &hy, &hz) && hx == x && hy == y && hz == z;
     int n = guide_bed(x, y, z);
     char a[32], b[32];
-    if (!n) { sfx(SFX_NO); toast_now("TOO MANY BASES", "REMOVE ONE IN PAUSE > PLACES"); return; }
+    if (!n) { sfx(SFX_NO); toast_now("TOO MANY BASES", "REMOVE ONE IN PAUSE > PLACES"); return; }   /* answer */
     ui_fmt(a, sizeof a, "HOME SET: BASE %d", n);
     sfx(SFX_OK);
     if (M.tod < (uint32_t)night_start()) {                 /* day: only the home */
-        if (was) toast_now("THIS BED IS YOUR HOME", "SLEEP IN IT AT NIGHT");
+        if (was) toast_now("THIS BED IS YOUR HOME", "YOU WILL WAKE UP HERE");
         else toast_now(a, "YOU WILL WAKE UP HERE");
         return;
     }
@@ -810,9 +810,9 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         if (h->b == CHEST) {
             int free = 0;
             for (int i = 0; i < INV_N; i++) free += !P.inv[i].n;
-            if (free < 4) { door_press = true; toast_now("YOUR BAG IS NEARLY FULL", "MAKE ROOM, THEN OPEN IT"); return; }   /* nothing lost */
+            if (free < 4) { door_press = true; toast_now("YOUR BAG IS NEARLY FULL", "MAKE ROOM, THEN OPEN IT"); return; }   /* answer: nothing lost */
             if (vault_locked(h->x, h->y, h->z)) {          /* a vault's chest: its room's Glooms first */
-                door_press = true; sfx(SFX_NO); toast_now("THE GLOOMS GUARD THIS CHEST", "DEFEAT OR CALM THEM FIRST"); return;
+                door_press = true; sfx(SFX_NO); toast_now("THE GLOOMS GUARD THIS CHEST", "DEFEAT OR CALM THEM FIRST"); return;   /* answer */
             }
             vault_touch(h->x, h->y, h->z);                 /* a vault's chest wakes its room */
             ruin_trap(h->x, h->y, h->z);                   /* a ruin's may be trapped */
@@ -857,7 +857,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
     }
     int place = id;
     if (id == I_SEEDS) {
-        if (below != FARMLAND) { toast("PLANT SEEDS ON FARMLAND", "USE A HOE ON GRASS FIRST"); return; }
+        if (below != FARMLAND) { toast("PLANT SEEDS ON FARMLAND", "USE A HOE ON GRASS FIRST"); return; }   /* answer */
         place = CROP0;
     } else if (items[id].kind != K_BLOCK) return;
     if (place == LOG && h->side != 1) place = h->side == 0 ? LOG_X : LOG_Z;   /* lies along the axis of the face it is put against */
@@ -905,7 +905,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
             album_find(AL_PLACE, PL_BEACON);
             if (M.mode != MODE_CREATIVE) { menu_open(SC_KEEP, 0); keep_spot(qx, qy, qz); }   /* KEEPER: no end; found a keep */
         }
-        else toast("THE BEACON NEEDS OPEN SKY", "PLACE IT OUTSIDE");
+        else toast("THE BEACON NEEDS OPEN SKY", "PLACE IT OUTSIDE");   /* answer */
     }
 }
 
@@ -961,7 +961,7 @@ void play_clock_tick(void)
     S.play_secs++;
     if (S.play_secs % 120 == 0) settings_save();
     if (!S.limit_min || scr == SC_REST) return;
-    if (S.play_secs + 300 == limit_secs()) toast("5 MINUTES OF PLAY LEFT", "FIND A SAFE SPOT");
+    if (S.play_secs + 300 == limit_secs()) toast("5 MINUTES OF PLAY LEFT", "FIND A SAFE SPOT");   /* told: the time limit has no body in the world */
     if (S.play_secs >= limit_secs()) {
         if (cur_slot > 0) save_world(cur_slot);
         settings_save();
@@ -1030,7 +1030,7 @@ static void gem_bell(void)
     bell_dist = best;
     sfx_degree(gem ? SFX_BELL_GEM : SFX_BELL, best > 18 ? -5 : 4 - best / 2);   /* a scale step nearer every 2 blocks */
     wait = 24 + best * 6;                                   /* closer: higher and faster */
-    if (!told) { told = 1; toast(gem ? "THE GEM BELL RINGS: A SKY GEM!" : "THE GEM BELL RINGS: ORE NEAR", "CLOSER: HIGHER AND FASTER"); }
+    if (!told) { told = 1; toast(gem ? "THE GEM BELL RINGS: A SKY GEM!" : "THE GEM BELL RINGS: ORE NEAR", NULL); }
 }
 static float bob_walk, sneak_dip, land_dip;                 /* the parts of the eye's offset, summed into P.bob_y */
 
@@ -1209,10 +1209,10 @@ static void play_update(const input_t *in)
             grave_hit = true;
             mine_y = -1; mine_prog = 0;
         } else if (h.b == CHEST && vault_locked(h.x, h.y, h.z)) {   /* guarded: not opened, not broken */
-            if (pressed & BTN_R) toast_now("THE GLOOMS GUARD THIS CHEST", "DEFEAT OR CALM THEM FIRST");
+            if (pressed & BTN_R) toast_now("THE GLOOMS GUARD THIS CHEST", "DEFEAT OR CALM THEM FIRST");   /* answer */
             mine_y = -1; mine_prog = 0;
         } else if (h.b && ruin_holds(h.x, h.y, h.z)) {        /* a ruin's shell: its ways in are the call */
-            if (pressed & BTN_R) toast_now("RUIN STONE HOLDS", "ITS WAYS: THE ROOM, THE PIT, THE GATE");
+            if (pressed & BTN_R) toast_now("RUIN STONE HOLDS", NULL);
             mine_y = -1; mine_prog = 0;
         } else if (h.b) {
             if (M.mode == MODE_CREATIVE) {
@@ -1227,6 +1227,12 @@ static void play_update(const input_t *in)
                     new_crack = 1 + mine_prog * 5 / mine_need;
                     if (new_crack > 5) new_crack = 5;
                     if (mine_prog >= mine_need) {
+                        static uint8_t crumbled;            /* the answer once a visit per kind: stone, coal, iron, gem */
+                        int ck = h.b == STONE ? 0 : h.b == COAL_ORE ? 1 : h.b == IRON_ORE ? 2 : h.b == GEM_ORE ? 3 : -1;
+                        if (!mine_drop && ck >= 0 && M.mode != MODE_CREATIVE && !(crumbled >> ck & 1)) {
+                            crumbled |= (uint8_t)(1 << ck);
+                            toast_now("IT CRUMBLED TO NOTHING", "A BETTER PICKAXE SAVES IT");   /* answer: a pick too weak */
+                        }
                         break_block(h.x, h.y, h.z, h.b, mine_drop);
                         mine_y = -1; mine_prog = 0; new_crack = 0;
                     }
@@ -1269,10 +1275,6 @@ static void play_update(const input_t *in)
         M.tod = 0; M.day++;
         if (M.day == 2 && P.hp > 0) goal(G_NIGHT);
         wonders_wake(); keeps_dawn(); siege_dawn();
-        if (M.day >= 3 && !M.plan_told && !plan_on() && M.mode == MODE_SURVIVAL) {   /* once: where the plan lives */
-            M.plan_told = 1;
-            toast("A PLAN FOR NEXT TIME?", "PAUSE > PLAN");
-        }
         if (cur_slot > 0 && save_world(cur_slot)) {
             char b[24];
             ui_fmt(b, sizeof b, "DAY %u", M.day);

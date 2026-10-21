@@ -205,7 +205,7 @@ void grave_open(int x, int y, int z)
     }
     char b[40];
     ui_fmt(b, sizeof b, "%d STILL IN THE GRAVE", left);
-    toast_now(b, "MAKE ROOM, THEN BREAK IT AGAIN");
+    toast_now(b, "MAKE ROOM, THEN BREAK IT AGAIN");   /* answer */
     sfx(got ? SFX_PICKUP : SFX_NO);
 }
 

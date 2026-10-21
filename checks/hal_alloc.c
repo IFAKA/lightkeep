@@ -175,7 +175,7 @@ int main(void)
     CHECK(!strcmp(t, "EXPLORE TO THE EAST"), "its words: %s", t);
     close_all();
 
-    /* ---------- the diary counts plans; the hint on the third morning ---------- */
+    /* ---------- the diary counts plans; no hint on the third morning (shown before told) ---------- */
     tap(BTN_START); tap(BTN_UP); tap(BTN_A);
     CHECK(scr == SC_BYE, "the card again (scr %d)", scr);
     diary_t r;
@@ -185,11 +185,7 @@ int main(void)
     toast_clear();
     M.plan = 0; M.plan_told = 0; M.day = 2; M.tod = LK_DAY_LEN - 3;
     idle(5);
-    CHECK(M.day == 3 && toast_has("A PLAN FOR NEXT TIME?"), "day 3, no plan: told once where it lives");
-    toast_clear();
-    M.tod = LK_DAY_LEN - 3;
-    idle(5);
-    CHECK(!toast_has("A PLAN FOR NEXT TIME?"), "and not again");
+    CHECK(M.day == 3 && !toast_has("A PLAN FOR NEXT TIME?"), "day 3, no plan: not told (the pause menu opens on PLAN)");
     quit_to_title();
 
 

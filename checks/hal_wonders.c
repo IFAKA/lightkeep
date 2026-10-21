@@ -255,14 +255,21 @@ int main(int argc, char **argv)
     /* ---------- every kind: come upon it, light it ---------- */
     int lit0 = M.lit;
     guide_off();                                           /* no arrow asked for: the arrivals turn it on */
-    {                                                       /* come upon one, 10 blocks off: told to find its light and use it, the arrow to it */
+    {                                                       /* come upon one, 10 blocks off: its light glints, no arrow; stuck, the arrow */
         wonder_t *w = &found[WK_TOWER];
         toast_clear();
         stand((float)w->x + 0.5f, (float)colh_at(w->x, w->z + 10) + 1, (float)w->z + 10.5f);
         P.flying = true;
         idle(16);
         P.flying = false;
-        CHECK(guide_on(&k, &gx, &gz) && k == SP_LIGHT && gx == w->x && gz == w->z, "come upon a tower: the arrow to its light (kind %d at %d %d, light %d %d)", k, gx, gz, w->x, w->z);
+        CHECK(!guide_on(&k, &gx, &gz) && !toast_has("FIND THE"), "come upon a tower: no arrow, no words on its light");
+        for (int t = 0; t < (int)ARRIVE_STUCK + 30; t += 30) {   /* looking about, kept safe (the night would end it) */
+            P.hp = 20; P.food = 20; P.air = 300; P.flying = true;
+            for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM) mobs[i].type = 0;
+            idle(30);
+        }
+        P.flying = false;
+        CHECK(guide_on(&k, &gx, &gz) && k == SP_LIGHT && gx == w->x && gz == w->z, "3 minutes there unlit: the arrow to its light (kind %d at %d %d, light %d %d)", k, gx, gz, w->x, w->z);
         guide_off();
     }
     for (int kd = 0; kd < NWK; kd++) {

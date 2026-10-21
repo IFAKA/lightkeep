@@ -190,8 +190,8 @@ bool alloc_welcome(void)
         ui_fmt(b, sizeof b, "%d BLOCKS SO FAR. ADD SOME?", built_n);
         toast("YOUR BUILD WAITS", b);
         return true;
-    case AR_DEEP:  toast("SKY GEMS WAIT DEEP DOWN", "BELOW LEVEL 12, IRON PICKAXE"); return true;
-    case AR_RACE:  toast("TODAY'S RACE WAITS", "TITLE > PLAY > TODAY'S RACE"); return true;
+    case AR_DEEP:  toast("SKY GEMS WAIT DEEP DOWN", NULL); return true;
+    case AR_RACE:  toast("TODAY'S RACE WAITS", NULL); return true;
     case AR_STAR:
         if (M.star_on) { sky_star_text(a, sizeof a); toast("A FALLEN STAR WAITS:", a); return true; }
         if (!sky_gift_where(&gx, &gy, &gz)) return false;

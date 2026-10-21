@@ -336,9 +336,6 @@ const char *const wonder_name[NWK] = {"SKY ISLAND", "CRYSTAL ROCK", "SUNKEN RUIN
 const char *const wonder_hint[NWK] = {"FLOATS HIGH ABOVE THE LAND", "DEEP DOWN IN THE STONE", "ON THE FLOOR OF THE SEA",
                                       "AMONG THE TREES, VERY TALL", "IN THE SAND OF THE DESERT", "ON THE HIGHEST PEAKS",
                                       "ON THE HILLS"};
-static const char *const light_where[NWK] = {"ITS LIGHT IS ON TOP", "DIG IN: ITS LIGHT IS INSIDE", "ITS LIGHT IS ON THE SEA FLOOR",
-                                             "CLIMB: ITS LIGHT IS UP IN IT", "ITS LIGHT IS IN THE CHAMBER", "ITS LIGHT IS UNDER THE LEAVES",
-                                             "CLIMB: ITS LIGHT IS ON TOP"};
 const char *const gift_name[NWK] = {"WINGS", "THE GEM BELL", "THE BUBBLE HELMET", "AN OWL FRIEND", "SUN STONES",
                                     "SWIFT BOOTS", "THE STAR CHART"};
 const char *const gift_how[NWK][2] = {
@@ -451,6 +448,7 @@ uint32_t wonders_sig(void) { return pil_ver * 64u + (uint32_t)grow_t; }
 bool wonders_next(wonder_t *w) { if (next_on) *w = nextw; return next_on; }
 
 static bool auto_arrow;                    /* the arrow was turned on by an arrival, not asked for */
+static uint32_t arrive_f;                  /* the frame the player came to the wonder they are at */
 
 /* After a new world, a load, the title's world: nothing announced yet, pillars again. */
 void wonders_reset(void)
@@ -482,7 +480,7 @@ void wonders_wake(void)
     M.awake = 1;
     wonders_refresh();
     if (!next_on) return;
-    toast("A BEAM RISES IN THE SKY!", "LOOK AROUND FOR IT");
+    toast("A BEAM RISES IN THE SKY!", "");
     sfx(SFX_WONDER);
     arrow_next();
 }
@@ -502,7 +500,14 @@ void wonders_tick(uint32_t frame)
     wonder_t w;
     if (!wonder_at(ffloor(P.x), ffloor(P.z), &w)) return;
     int d = wonder_dist(&w);
-    if (d > 14 || (w.cx == told_cx && w.cz == told_cz)) return;
+    if (d > 14) return;
+    if (w.cx == told_cx && w.cz == told_cz) {             /* at the wonder: its sleeping light glints; stuck, the arrow */
+        if (wonder_lit(&w)) return;
+        if (frame % 45 == 0) fx_glint(w.x, w.y, w.z, w.gold);
+        int gk, gx, gz;
+        if (frame - arrive_f >= ARRIVE_STUCK && !guide_on(&gk, &gx, &gz)) { guide_to(SP_LIGHT, 0, w.x, w.y, w.z); auto_arrow = true; }
+        return;
+    }
     told_cx = w.cx; told_cz = w.cz;
     bool lit = wonder_lit(&w), first = !(M.seen >> w.kind & 1);
     M.seen |= (uint8_t)(1 << w.kind);
@@ -510,15 +515,14 @@ void wonders_tick(uint32_t frame)
     char a[40];
     if (lit) { ui_fmt(a, sizeof a, "A %s YOU LIT", wonder_name[w.kind]); toast(a, w.gold ? "A GOLDEN ONE!" : ""); return; }
     ui_fmt(a, sizeof a, first ? "A %s!" : "ANOTHER %s!", wonder_name[w.kind]);
-    toast(a, w.gold ? "A GOLDEN LIGHT! IT HOLDS MORE" : light_where[w.kind]);
-    toast(w.gold ? "FIND THE GOLDEN LIGHT, USE IT" : "FIND THE OLD LIGHT, USE IT", HINT("PRESS L ON IT: IT LIGHTS UP", "RIGHT CLICK IT: IT LIGHTS UP"));
+    toast(a, w.gold ? "A GOLDEN ONE!" : "");
     sfx(SFX_WONDER);
-    /* here, the pillar has done its work (it stands overhead): the arrow takes over to the light itself,
-       unless the player has it on something else */
+    arrive_f = frame;
+    /* here, the pillar has done its work (it stands overhead); the light itself glints (above), and the arrow
+       takes over to it only if the player is still looking after ARRIVE_STUCK (help when stuck) */
     int gk, gx, gz;
     trail(TK_ARRIVE, w.kind);
-    if (!guide_on(&gk, &gx, &gz)) { guide_to(SP_LIGHT, 0, w.x, w.y, w.z); auto_arrow = true; }
-    else if (gk == SP_LIGHT) guide_to(SP_LIGHT, 0, w.x, w.y, w.z);
+    if (guide_on(&gk, &gx, &gz) && gk == SP_LIGHT) guide_to(SP_LIGHT, 0, w.x, w.y, w.z);
 }
 
 /* Use on an old light: it is lit. Returns the gift it gave (-1 none; -2: not a wonder's light). */

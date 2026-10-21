@@ -653,7 +653,7 @@ static void delete_shown(void)
     unsigned at = order[shown];
     uint8_t e = cur.eyes | DELETED;
     int b = PHB(cur_slot);
-    if (!svc_blob_write(b, PREC(at) + offsetof(prec_t, eyes), &e, 1) || !svc_blob_sync(b)) { toast("COULD NOT DELETE", "TRY AGAIN"); return; }
+    if (!svc_blob_write(b, PREC(at) + offsetof(prec_t, eyes), &e, 1) || !svc_blob_sync(b)) { toast("COULD NOT DELETE", "TRY AGAIN"); return; }   /* answer */
     memmove(&order[shown], &order[shown + 1], (size_t)(nlive - shown - 1) * sizeof *order);
     nlive--;
     set_taken(at, false);
@@ -681,7 +681,7 @@ bool photo_has_thumb(int slot) { return svc_blob_size(THB(slot)) == (size_t)THW 
 
 void photos_open_newest(void)
 {
-    if (!NPH) { toast("NO PHOTOS YET", "TAKE ONE WITH THE CAMERA"); return; }
+    if (!NPH) { toast("NO PHOTOS YET", "TAKE ONE WITH THE CAMERA"); return; }   /* answer */
     caption = true; confirm_del = false; grid = false;
     if (!show(NPH - 1)) { toast("CAN'T READ THE PHOTOS", "THE SAVE MAY BE DAMAGED"); return; }   /* the newest first */
     menu_push(SC_PHOTOS, 0);
@@ -689,7 +689,7 @@ void photos_open_newest(void)
 
 void photos_open(void)                                     /* the album: a grid of its photos */
 {
-    if (!NPH) { toast("NO PHOTOS YET", "TAKE ONE WITH THE CAMERA"); return; }
+    if (!NPH) { toast("NO PHOTOS YET", "TAKE ONE WITH THE CAMERA"); return; }   /* answer */
     caption = true; confirm_del = false; grid = true; gsel = 0;
     menu_push(SC_PHOTOS, 0);
 }
@@ -868,7 +868,7 @@ void photo_update(const input_t *in, int dx, int dy)
     if (in_world && (in->pressed & BTN_R)) {               /* the arrow, to where the player stood in it */
         if (guide_to(SP_PHOTO, 0, ffloor(cur.px), ffloor(cur.py + 0.1f), ffloor(cur.pz))) {
             photos_live(); confirm_del = false; menu_open(SC_PLAY, 0);
-            toast_now("FOLLOW THE ARROW TO", "WHERE THE PHOTO WAS");
+            toast_now("FOLLOW THE ARROW TO", "WHERE THE PHOTO WAS");   /* answer */
         }
         return;
     }
