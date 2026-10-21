@@ -107,6 +107,12 @@ under you, and a block down between; at half moon it stays. Still water freezes 
 under -5 C, the sea under -10 C, open again in spring. Springs come out of moist hills where the slope falls, one
 place in 64 such; a dry year's none (build/water). Signs: the water itself, the ice, the shore.
 
+The air (climate.c, render.c, milestone 16): fog by TerraFirmaCraft's rule, on land that is not a desert, one
+morning in ten (three in ten after soaking days: wet ground breathes it out), from 4 o'clock to noon, thickest from 6
+to 10, where you stand in a valley or by low water, never while it rains. It comes in and lifts over a minute; the
+view's fog comes up to 2.5x nearer and the sky goes white (build/air; trail TK_WEATHER marks a thick fog). The wind
+is seen in the rain and snow, which fall in the world leaning downwind, and in a fire's smoke.
+
 Fights: an attack charges (a bar under the cross); one too soon does less (damage x 0.2 + 0.8 c²), and holding
 the button swings at full charge. A swing at nothing is a miss and starts the charge over too, so the bar shows it. Sword 0.6 s for 5 / 7 / 10 (wood, stone, iron), axe 1 s for 7 / 10 / 14,
 pickaxe 0.8 s, hand 0.27 s for 1 (items.c). Each sword tier saves a hit on a Gloom (20 hp: 4, 3, 2 hits).

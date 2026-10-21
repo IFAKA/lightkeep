@@ -82,6 +82,8 @@ int  climate_plumes(const plume_t **p);     /* the smoke columns of fires burnin
 uint32_t climate_plume_sig(void);
 void climate_plumes_clear(void);            /* (a world loaded, a test) */
 int  climate_ground_wet(void);              /* the open ground there: wets in rain over seconds, dries over a minute */
+int  climate_fog_at(int x, int z);         /* the fog it is coming to there now: 0 none .. 255 thick (TFC's rule) */
+int  climate_fog(void);                     /* where the player is, eased over a minute */
 int  climate_wet(void);                     /* where the player is, eased: 0 clear .. 255 */
 void climate_hold(int wet, int snow);       /* a test fixes the weather where the player is, and snow or rain (-1: free again) */
 bool climate_snowing(void);               /* and it falls as snow */

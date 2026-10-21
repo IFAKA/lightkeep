@@ -577,13 +577,35 @@ static void clouds_step(void)
 
 uint32_t clouds_sig(void) { return clouds.any ? clouds.ver * 2654435761u ^ (uint32_t)clouds.drift * 40503u ^ (uint32_t)clouds.wind * 977u : 0; }   /* they move a block at a time */
 
-static uint8_t wet_now, snow_now, ground_wet;
+static uint8_t wet_now, snow_now, ground_wet, fog_now, fog_aim;
 static int8_t rained, in_burn, on_edge, sky_kind;                        /* the trail's last weather: 0 clear, 1 rain, 2 snow */           /* the weather where the player is, eased */
 
 void climate_hold(int wet, int snow) { hold = (int16_t)wet; hold_snow = (int16_t)snow; if (wet >= 0) wet_now = (uint8_t)wet; if (snow >= 0) snow_now = (uint8_t)snow; }
 int  climate_wet(void) { return wet_now; }
 int  climate_ground_wet(void) { return ground_wet; }
 bool climate_snowing(void) { return snow_now; }
+
+/* Fog (TFC's rule, WORLD.md 16): on land not a desert, one morning in ten (three in ten after soaking days: wet ground
+   breathes it out), from 4 o'clock to noon, thickest 6 to 10, in a valley or by low water (a real radiation fog pools
+   where cold air drains); not while it rains. The day's clock: dawn (6) at 0, dusk (19) at night_start(). */
+int climate_fog_at(int x, int z)
+{
+    if (!in_world) return 0;
+    int L = LK_DAY_LEN, t = (int)M.tod, set0 = night_start(), d = nature_day(), k;
+    if (t < set0) { int h = t * 13 * 16 / set0; k = h < 64 ? 256 : h < 96 ? (96 - h) * 8 : 0; }   /* 6-10 thick, thinning to noon */
+    else { int b = (L - t) * 11 * 16 / (L - set0); k = b < 32 ? (32 - b) * 8 : 0; d++; }        /* 4-6: forming before tomorrow's dawn */
+    if (!k || wet_now > 96) return 0;
+    int r = (int)(hash4(d, 0, 0, 61) % 10);
+    if (r && !(r < 3 && climate_soil(x, z) >= SOIL_MAX / 2)) return 0;
+    if (climate_at(x, z).m < M_DESERT || desert_at(x, z)) return 0;
+    int h = height_at(x, z), ring = 0;
+    static const int8_t o[4][2] = {{24, 0}, {-24, 0}, {0, 24}, {0, -24}};
+    for (int i = 0; i < 4; i++) ring += height_at(x + o[i][0], z + o[i][1]);
+    int deep = ring / 4 - h + (h <= SEA + 2 ? 4 : 0);          /* below the land round it, or by the water */
+    if (deep <= 0) return 0;
+    return k * (deep > 6 ? 6 : deep) * 255 / (256 * 6);
+}
+int climate_fog(void) { return fog_now; }
 
 uint32_t cover_sig(void)
 {
@@ -656,6 +678,7 @@ void climate_tick(uint32_t frame)
     else if (wet_now > aim) wet_now--;
     if (wet_now > 96 && !snow_now) { if (ground_wet < wet_now) ground_wet++; }   /* rain soaks the ground in seconds; it dries over a minute */
     else if (ground_wet && frame % 8 == 0) ground_wet--;
+    if (frame % 8 == 0 && fog_now != fog_aim) fog_now += fog_now < fog_aim ? 1 : -1;   /* fog comes in and lifts over a minute */
     if (redo_z >= 0) {
         world_regen(ox, oz + redo_z, ox + WIN - 1, oz + redo_z);   /* one row a frame: a scroll's cost */
         if (oz + redo_z >= ffloor(P.z) - 1 && oz + redo_z <= ffloor(P.z) + 1) player_unbury();   /* the land rose where you stand: on top of it */
@@ -666,8 +689,10 @@ void climate_tick(uint32_t frame)
     int px = ffloor(P.x), pz = ffloor(P.z);
     int f = climate_zone(px, pz) | snow_at(px, pz) << 2 | ((climate_season() + 256) >> 6) << 3;
     if (f != felt) { if (felt >= 0) trail(TK_ZONE, f); felt = f; }   /* measured: which lands, and seasons, are walked in */
+    fog_aim = (uint8_t)climate_fog_at(px, pz);
     int w = wet_now > 96 ? 1 + snow_now : cloud_at(px, pz) >= CL_RAIN ? 3 : 0;   /* (3: under a front's cloud, the rain not yet come) */
-    if (w != rained) { trail(TK_WEATHER, w | (mood.space != 0) << 2); rained = (int8_t)w; }   /* and the weather met, and where */
+    w |= (fog_now >= 128) << 3;                                                     /* (8: in a thick fog) */
+    if (w != rained) { trail(TK_WEATHER, (w & 3) | (mood.space != 0) << 2 | (w & 8)); rained = (int8_t)w; }   /* and the weather met, and where */
     int ck = cloud_kind(px, pz);
     if (ck != sky_kind) { trail(TK_SKY, ck); sky_kind = (int8_t)ck; }   /* and the kind of cloud overhead */
     int fs = fire_since(px, pz), burn = fs >= 0 && fs < BURN_BLOOM ? 1 + (fs >= BURN_BARE) : 0;
@@ -686,4 +711,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cl_hold + sizeof cl_hour + sizeof sky_kind + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + 1; }
+size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof fog_now + sizeof fog_aim + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cl_hold + sizeof cl_hour + sizeof sky_kind + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + 1; }

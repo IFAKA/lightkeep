@@ -970,14 +970,6 @@ static int farm_look(int x, int y, int z)
     return farm_t;
 }
 
-/* The wind seen in the falling rain and snow: along x at the latitude's way (climate_wind), across the screen as the
-   camera's right sees it, stronger the heavier the front. In 16ths of a pixel across for each pixel down. */
-int weather_lean(void)
-{
-    if (!wx_on) return 0;
-    return (int)((float)climate_wind(ffloor(P.z)) * cam.rx * (float)(4 + wx_on * 8 / 255));
-}
-
 /* Rain and snow in the world, as Minecraft's and the real thing's: drops fall in the air round you, each in its own
  * block column from 12 blocks over your feet down to that column's top, slanted by the wind, and strike what is under
  * them with a splash. They are drawn over the finished view but only where no solid block is between them and the
@@ -1276,6 +1268,7 @@ void cam_setup(void)
         cam.skip = AIR; cam.sky = sky_col; cam.fogc = sky_col;
         cam.fog_mul = 64.0f / (LK_MAX_DIST * ONE) / (1.0f - 0.15f / 16.0f * (float)mood.tense);   /* fog over the far half, */
         cam.fog_sub = 32.0f;                                              /* up to 15% nearer when tense */
+        if (!mood.cave) cam.fog_mul *= 1.0f + 1.5f / 256.0f * (float)(climate_fog() >> 5 << 5);   /* a morning fog: to 2.5x nearer (in steps, as sky_sig sees it) */
     }
     cam.fog_t0 = cam.map ? TCAP : (int)(cam.fog_sub / cam.fog_mul);
     cl_on = clouds.any && !cam.map && cam.skip != WATER && cam.ey < CL_Y;
@@ -1718,6 +1711,13 @@ static void sky_rows(void)
         int l = (r + g + b) / 3 * 7 / 8 + 10;
         uint16_t grey = RGB565(l, l, l + 8 > 255 ? 255 : l + 8);
         zenith = blend565(zenith, grey, wet * 24 / 255); horizon = blend565(horizon, grey, wet * 20 / 255);
+    }
+    int fog = mood.cave ? 0 : climate_fog() >> 5 << 5;
+    if (fog) {                                              /* a fog: the sky goes its white, lit as the sky is */
+        int l = (r + g + b) / 3 + 40;
+        l = l > 250 ? 250 : l;
+        uint16_t mist = RGB565(l, l, l + 5);
+        zenith = blend565(zenith, mist, fog * 22 / 256); horizon = blend565(horizon, mist, fog * 30 / 256);
     }
     {                                                       /* clouds: lit as the sky is (white by day, warm at sunset, dark grey at night) */
         int l = (r + g + b) / 3, lt = l * 5 / 4 + 50, dk = l * 3 / 4 + 6;

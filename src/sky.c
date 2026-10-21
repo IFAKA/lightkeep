@@ -305,6 +305,7 @@ uint32_t sky_sig(void)
     if (sky_S <= 3 && f >= 0) h ^= ((uint32_t)(f * 4096) + 1u) * 7919u ^ (uint32_t)moon_phase() * 2654435761u;
     else if (sky_S > 3) h ^= ((uint32_t)day_q() + 1u) * 104729u;
     h ^= (uint32_t)(climate_wet() >> 3) * 40503u;          /* the overcast, in eighths of 256 */
+    h ^= (uint32_t)(climate_fog() >> 5) * 2246822519u;    /* a fog, in eighths */
     h ^= clouds_sig();                                     /* the clouds, as they move */
     return h;
 }

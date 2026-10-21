@@ -49,6 +49,7 @@ body     build/body
 wild     build/wild
 storm    build/storm
 water    build/water
+air      build/air
 soil     build/soil
 marches  build/marches
 '
