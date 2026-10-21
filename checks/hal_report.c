@@ -108,14 +108,24 @@ static int cmp_tseq(const void *a, const void *b)
     return x < y ? -1 : x > y;
 }
 
+static uint32_t sg_old[NTS];                               /* version 1 records: the storyteller's sieges */
+
 static bool load_tally(const char *path, bool hex)
 {
     static uint8_t buf[TALLY_N * sizeof(tally_t)];
     size_t n = read_blob(path, hex, buf, sizeof buf);
     if (n == (size_t)-1) return false;
     for (size_t off = 0; off + sizeof(tally_t) <= n; off += sizeof(tally_t)) {
-        memcpy(&TV[nt], buf + off, sizeof(tally_t));
-        if (TV[nt].seq) nt++;
+        tally_t *t = &TV[nt];
+        memcpy(t, buf + off, sizeof(tally_t));
+        if (!t->seq) continue;
+        if (t->ver == 1) {                                  /* the storyteller's 4 counts and a pad sat where dark[] is: move the tail 4 on */
+            uint8_t *b = (uint8_t *)t, *at = b + offsetof(tally_t, dark);
+            for (int e = 0; e < NTS; e++) sg_old[e] += at[e];
+            memmove(b + offsetof(tally_t, swings), at + NTS + 1, sizeof(tally_t) - offsetof(tally_t, swings));
+            memset(at, 0, NTD);
+        }
+        nt++;
     }
     qsort(TV, (size_t)nt, sizeof TV[0], cmp_tseq);
     return true;
@@ -185,7 +195,7 @@ static void tally_report(void)
     if (!nt) { printf("\nTALLY: no visits counted yet\n"); return; }
     uint32_t sec[TY_SCR] = {0}, prs[TY_SCR] = {0}, opn[TY_SCR] = {0}, btn[16] = {0}, hb[9] = {0}, ev[NTE] = {0}, hp[NHC] = {0};
     uint32_t it[7][TY_ID] = {{0}}, hu[NHC] = {0}, di[NHC] = {0}, ki[8] = {0}, ta[8] = {0}, walked = 0, wet = 0, deep = 0;
-    uint32_t va[NTV] = {0}, kt[8] = {0}, kf[8] = {0}, ru[NTR] = {0}, sg[NTS] = {0}, sw[3] = {0}, fs[8] = {0}, wi[2] = {0};
+    uint32_t va[NTV] = {0}, kt[8] = {0}, kf[8] = {0}, ru[NTR] = {0}, dk[NTD] = {0}, sw[3] = {0}, fs[8] = {0}, wi[2] = {0};
     for (int i = 0; i < nt; i++) {
         const tally_t *t = &TV[i];
         const uint8_t *a[7] = {t->mined, t->placed, t->crafted, t->got, t->lost, t->spent, t->broke};
@@ -198,7 +208,7 @@ static void tally_report(void)
         for (int m = 0; m < 8; m++) { ki[m] += t->kills[m]; ta[m] += t->tamed[m]; }
         for (int e = 0; e < NTV; e++) va[e] += t->vault[e];
         for (int e = 0; e < NTR; e++) ru[e] += t->ruin[e];
-        for (int e = 0; e < NTS; e++) sg[e] += t->siege[e];
+        for (int e = 0; e < NTD; e++) dk[e] += t->dark[e];
         sw[0] += t->swings[0]; sw[1] += t->swings[1]; sw[2] += t->swings[2];
         for (int b = 0; b < 8; b++) { kt[b] += t->kit_t[b]; kf[b] += t->kit_f[b]; fs[b] += t->food_s[b]; }
         wi[0] += t->wild[0]; wi[1] += t->wild[1];
@@ -258,7 +268,12 @@ static void tally_report(void)
     printf("\nRUINS              %u visits; to the chest by the room %u, the pit %u, the gate %u; %u rooms woken, %u cleared\n",
            ru[TR_SEEN], ru[TR_BY_ROOM], ru[TR_BY_PIT], ru[TR_BY_GATE], ru[TR_WOKE], ru[TR_CLEARED]);
     printf("  %u falls, %u gates paid, traps %u taken %u disarmed, %u deaths\n", ru[TR_FELL], ru[TR_PAID], ru[TR_TRAPPED], ru[TR_DISARMED], ru[TR_DIED]);
-    printf("SIEGES             %u announced, %u met, %u beaten, %u passed\n", sg[TS_SET], sg[TS_CAME], sg[TS_BEATEN], sg[TS_PASSED]);
+    if (sg_old[TS_SET] | sg_old[TS_CAME] | sg_old[TS_BEATEN] | sg_old[TS_PASSED])
+        printf("SIEGES (OLD)       %u announced, %u met, %u beaten, %u passed\n", sg_old[TS_SET], sg_old[TS_CAME], sg_old[TS_BEATEN], sg_old[TS_PASSED]);
+    printf("NIGHTS             %u played, %u held (%d%%), %u bites (%.1f a night)\n", dk[TD_NIGHT], dk[TD_HELD],
+           pct(dk[TD_HELD], dk[TD_NIGHT]), dk[TD_BITES], dk[TD_NIGHT] ? (double)dk[TD_BITES] / dk[TD_NIGHT] : 0.0);
+    printf("  stopped by a wall %u, water %u, light %u; killed %u; pushed round %u, met at the other mouth %u (mouths, nests: --trail)\n",
+           dk[TD_STOP_WALL], dk[TD_STOP_WATER], dk[TD_STOP_LIGHT], dk[TD_KILL], dk[TD_PUSH], dk[TD_PUSH_STOP]);
     printf("ATTACKS            %u at full charge, %u too soon, %u missed\n", sw[0], sw[1], sw[2]);
 
     printf("\nVAULTS             %u trips, %u rooms woken, %u cleared; inside: %u torches lit, %u meals, %u deaths\n",

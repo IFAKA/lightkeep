@@ -51,8 +51,8 @@ void inv_update(const input_t *in, int dx, int dy);
 void draw_inv(uint16_t *fb);
 
 /* the PLAN screen's tabs (menus_goals.c) */
-enum { TAB_PLAN, TAB_KEEPS, TAB_LIGHTS, TAB_GOALS, TAB_PETS, NTAB };   /* (KEEPER: the last two cut) */
-#define NTAB_SHOWN 3
+enum { TAB_PLAN, TAB_KEEPS, TAB_LIGHTS, TAB_NIGHTS, TAB_GOALS, TAB_PETS, NTAB };   /* (KEEPER: the last two cut) */
+#define NTAB_SHOWN 4
 #define TAB_WIPE 3
 #define GOALS_R ((rect_t){8, 8, 304, 224})
 extern int goal_tab;                       /* the screen remembers its tab; PLAN once every goal is done */

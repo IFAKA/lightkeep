@@ -29,7 +29,7 @@ static bool idok(int id) { return id > 0 && id < TY_ID; }
 void tally_begin(void)
 {
     memset(&T, 0, sizeof T);
-    T.ver = 1;
+    T.ver = 2;
     on = true;
     prev_scr = scr; prev_sel = P.sel;
     wx = P.x; wz = P.z; was_ground = true; secs = 0;
@@ -123,7 +123,7 @@ void tally_hurt(int cause, int hp, bool died)
 const tally_t *tally_now(void) { return &T; }
 
 void tally_ruin(int e) { if (on && e >= 0 && e < NTR) add8(&T.ruin[e], 1); }
-void tally_siege(int e) { if (on && e >= 0 && e < NTS) add8(&T.siege[e], 1); }
+void tally_dark(int e) { if (on && e >= 0 && e < NTD) add8(&T.dark[e], 1); }
 
 static int kit_bin(int n) { return n <= 4 ? n : n <= 6 ? 5 : n <= 9 ? 6 : 7; }
 

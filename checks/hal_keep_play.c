@@ -343,6 +343,7 @@ int main(void)
         /* scouting: at a nest late in the day, its ripe eggs are tonight's raiders */
         int nx, nz;
         dark_nest_xz(k, 1, &nx, &nz);
+        M.day++;                                   /* the next day (siege_dawn was called by hand) */
         M.tod = (uint32_t)(night_start() - 300);
         update_sky();
         go(nx, nz);
@@ -350,6 +351,14 @@ int main(void)
         uint8_t t1[DK_RMAX]; int tn = dark_tonight(k, 1, t1);
         CHECK(siege_hud(l, &col) && strstr(l[1], "RIPE"), "at the east nest late in the day: %s / %s", l[0], l[1]);
         printf("scouted: %s / %s / %s (%d)\n", l[0], l[1], l[2], tn);
+        {   /* the NIGHTS tab: the scouted nest's ripe eggs, every line inside the panel; the nest's bed */
+            char nl[13][48]; int nn = dark_lines(nl, 13), ripe = 0, wide = 0;
+            for (int i = 0; i < nn; i++) { ripe += !strncmp(nl[i], "E ", 2) && strstr(nl[i], "RIPE") != NULL; if (ui_text_w(nl[i], 1) > 304 - 20) wide++; }
+            for (int i = 0; i < nn; i++) printf("  tab: %s\n", nl[i]);
+            CHECK(ripe == 1 && wide == 0, "the NIGHTS tab shows the east nest's ripe eggs, every line fits (%d lines, %d too wide)", nn, wide);
+            int h = height_at(nx, nz);
+            CHECK(get(nx, h, nz) == MOSSY || get(nx, h, nz) == WATER || get(nx, h, nz) == STONE, "the nest's bed: MOSSY in the middle (%d)", get(nx, h, nz));
+        }
         CHECK(save_world(1), "saved");
         float before = ds->nest[1][TR_HULK];
         start_world(1, -1);

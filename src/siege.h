@@ -11,7 +11,7 @@
 enum { DKR_ON = 0x80 };                   /* mob pad3: DKR_ON | side | home << 2 | phase << 4 */
 enum { DKP_COME, DKP_ROUND, DKP_IN, DKP_GO };
 enum { DKW_WALK, DKW_GONE, DKW_DIE, DKW_FREE };
-typedef struct { int16_t x, z; uint16_t day; float nest[4][8], seen[4][8]; } dark_slot_t;
+typedef struct { int16_t x, z; uint16_t day; float nest[4][8], seen[4][8]; uint8_t dusk[4]; } dark_slot_t;   /* dusk: last dusk's DEF_* + 1 (RAM) */
 extern const char *const dark_side_name[4], *const dark_def_name[8], *const dark_kind_name[8];
 void siege_dawn(void);                    /* the night's book, pay and breeding */
 void siege_tick(uint32_t frame);          /* at a town at night: its raiders come */
@@ -38,6 +38,8 @@ bool dark_ripe(void);                     /* the last third of the day: ripe egg
 bool dark_night(int *keep, int *bites, int *left);
 const dark_slot_t *dark_slot(int keep);   /* the town's nests, if kept */
 void dark_book_sums(int *nights, int *held, float *luck, float *choices);
+int  dark_edge(void);                     /* the rung the last 10 nights held about half at, -1 none yet */
+int  dark_lines(char l[][48], int max);   /* the NIGHTS tab's lines (menus_goals.c draws them): the count */
 
 /* ---------- the dark's rules (milestone 13): pure, no world; the game and build/dark call the same code ---------- */
 enum { TR_HULK = 1, TR_SWIM = 2, TR_SHADE = 4, DK_KINDS = 8 };       /* a kind is its trait bits */

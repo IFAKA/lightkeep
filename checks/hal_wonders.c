@@ -388,7 +388,7 @@ int main(int argc, char **argv)
     guide_off();
     tap(BTN_START); tap(BTN_DOWN); tap(BTN_A);              /* RESUME, PLAN */
     CHECK(scr == SC_GOALS, "PLAN opens (scr %d)", scr);
-    tap(BTN_L);                                             /* PLAN, KEEPS, LIGHTS: L wraps to LIGHTS */
+    tap(BTN_L); tap(BTN_L);                                 /* PLAN, KEEPS, LIGHTS, NIGHTS: L wraps to NIGHTS, then LIGHTS */
     idle(1);
     shot("20-lights-tab");
     wonder_t before;

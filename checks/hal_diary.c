@@ -117,7 +117,7 @@ int main(int argc, char **argv)
     CHECK(r.act[DA_MENU] >= 3, "the pause menu: MENU %u", r.act[DA_MENU]);
     CHECK(r.start == t0 && r.slot == 1 && r.mode == MODE_SURVIVAL && r.wday == 1 && r.ver == 1, "when and where (start %u slot %u mode %u day %u)", r.start, r.slot, r.mode, r.wday);
     tally_t t;
-    CHECK(tally_get(1, &t) && t.seq == 1 && t.ver == 1, "the tally beside it (seq %u)", t.seq);
+    CHECK(tally_get(1, &t) && t.seq == 1 && t.ver == 2, "the tally beside it (seq %u)", t.seq);
     int mined = 0;
     for (int i = 0; i < TY_ID; i++) mined += t.mined[i];
     CHECK(mined == r.mined && mined >= 1, "the tally's blocks mined: %d, the diary's %u", mined, r.mined);

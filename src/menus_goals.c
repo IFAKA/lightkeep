@@ -45,7 +45,7 @@ static void goals_tabs(uint16_t *fb, rect_t r)
     ui_fmt(a, sizeof a, "GOALS %d/%d", done, NGOAL);
     ui_fmt(b, sizeof b, "WONDERS %d/%d", ngifts(), NWK);
     ui_fmt(c, sizeof c, "TOWNS %d", keeps_n());
-    const char *labels[NTAB_SHOWN] = {plan_on() ? "PLAN *" : "PLAN", c, b};   /* (a: the goal list's, cut) */
+    const char *labels[NTAB_SHOWN] = {plan_on() ? "PLAN *" : "PLAN", c, b, "NIGHTS"};   /* (a: the goal list's, cut) */
     (void)a;
     kit_tabs(fb, r, labels, NTAB_SHOWN, goal_tab);
 }
@@ -103,6 +103,14 @@ static void draw_lights(uint16_t *fb, rect_t r)
     ui_fmt(t, sizeof t, "LIT %u   GOLDEN %u   GIFTS %d/%d", M.lit, M.golden, ngifts(), NWK);
     kit_text_c(fb, r, r.y + 158, t, K_TITLE);
     kit_text_c(fb, r, r.y + 178, help, K_INFO);
+}
+
+/* NIGHTS: the book's sums, the edge, this town's mouths, what was seen of each nest and its ripe eggs if scouted (siege.c). */
+static void draw_nights(uint16_t *fb, rect_t r)
+{
+    char l[13][48];
+    int n = dark_lines(l, 13);
+    for (int i = 0; i < n; i++) kit_text(fb, r.x + 10, r.y + 28 + i * 13, l[i], i == 0 ? K_TITLE : !strncmp(l[i], "THIS", 4) ? K_INFO : K_TEXT);
 }
 
 /* PETS: what each pet would love a photo of (requests.c). */
@@ -439,6 +447,7 @@ void draw_goals(uint16_t *fb)
     else if (goal_tab == TAB_KEEPS) draw_keeps(fb, r);
     else if (goal_tab == TAB_GOALS) draw_goal_list(fb, r);
     else if (goal_tab == TAB_LIGHTS) draw_lights(fb, r);
+    else if (goal_tab == TAB_NIGHTS) draw_nights(fb, r);
     else draw_pets(fb, r);
     int sx, sy, sz;
     const char *h = goal_tab == TAB_PLAN ? HINT("A: CHOOSE   L/R: TABS   B: BACK", "SPACE: CHOOSE  Q/R: TABS  ESC") :
@@ -454,7 +463,7 @@ void goals_update(const input_t *in, int dy)
 {
     if (in->pressed & (BTN_L | BTN_R)) {
         tab_from = goal_tab; tab_dir = in->pressed & BTN_R ? 1 : -1; tab_t = TAB_WIPE;
-        goal_tab = (goal_tab + (in->pressed & BTN_R ? 1 : NTAB_SHOWN - 1)) % NTAB_SHOWN;   /* the plan, the keeps, the lights */
+        goal_tab = (goal_tab + (in->pressed & BTN_R ? 1 : NTAB_SHOWN - 1)) % NTAB_SHOWN;   /* the plan, the towns, the wonders, the nights */
         lt_sel = lt_top = 0;
         if (goal_tab == TAB_PLAN) plan_tab_open();
         sfx(SFX_CLICK);
@@ -469,6 +478,10 @@ void goals_update(const input_t *in, int dy)
         if (n) kp_sel = (kp_sel + dy + n) % n;
         if (!dy && (in->pressed & BTN_A)) keeps_tab_a();
         else if (in->pressed & (BTN_B | BTN_START)) { sfx(SFX_BACK); menu_pop(); }
+        return;
+    }
+    if (goal_tab == TAB_NIGHTS) {
+        if (in->pressed & (BTN_B | BTN_START)) { sfx(SFX_BACK); menu_pop(); }
         return;
     }
     if (goal_tab == TAB_GOALS) {

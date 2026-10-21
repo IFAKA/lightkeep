@@ -152,6 +152,8 @@ int main(int argc, char **argv)
     tap(BTN_DOWN); tap(BTN_A);           /* PLAN */
     idle(2);
     shot("16-goals");
+    tap(BTN_L); idle(6);                 /* NIGHTS: the last tab */
+    shot("16-nights");
     tap(BTN_B); tap(BTN_B);
     idle(2);
 
