@@ -51,7 +51,11 @@ static const char *what(trail_ev_t e, char *b, size_t n)
     else if (k == TK_BODY) snprintf(b, n, "%s %s%s%s%s%s", tk_name[k], (const char *const[]){"well", "chilled", "cold", "?"}[a & 3], a & 4 ? ", wet" : "",
                                      a & 8 ? ", under a roof" : "", a & 16 ? ", by a fire" : "", a & 32 ? ", in the wind" : "");
     else if (k == TK_WILD) snprintf(b, n, "%s %s", tk_name[k], (a & 7) == WA_SHELTER ? ((a >> 3) == MOB_BOAR ? "a boar went under cover from the rain" : "a bunny went under cover from the rain") : (a & 7) == WA_DARK ? "a rainy night, one more Gloom" : (const char *const[]){"grazers few", "grazers usual", "grazers many", "?"}[a >> 3 & 3]);
-    else if (k == TK_CROP) snprintf(b, n, "%s %s", tk_name[k], a ? "rotted in soaked ground" : "wilted in a drought");
+    else if (k == TK_CROP) {
+        static const char *soil[4] = {"rich", "tired", "poor", "spent"};
+        if ((a & 7) == 2) snprintf(b, n, "%s harvested on %s soil", tk_name[k], soil[a >> 3 & 3]);
+        else snprintf(b, n, "%s %s", tk_name[k], (a & 7) == 1 ? "rotted in soaked ground" : (a & 7) == 3 ? "a bare field rested" : (a & 7) == 4 ? "ash spread on a tired field" : (a & 7) == 5 ? "frozen ground: no hoe, no seed" : "wilted in a drought");
+    }
     else if (k == TK_LIFE && (a & 7) == LF_TENDED) snprintf(b, n, "%s a town's land grown green", tk_name[k]);
     else if (k == TK_LIFE && (a & 7) == LF_AWAY) snprintf(b, n, "%s back after %d world years away", tk_name[k], a >> 3);
     else if (k == TK_LIFE && (a & 7) == LF_OLD) snprintf(b, n, "%s a %s near grew old", tk_name[k], a >> 3 == MOB_BOAR ? "boar" : "bunny");

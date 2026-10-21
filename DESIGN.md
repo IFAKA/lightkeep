@@ -92,6 +92,14 @@ many are out near you as at their low; at the peak the grass is grazed thin and 
 spring. At night an owl hoots from a tree near you, three times as often at the hunters' peak as at their low
 (build/wild; trail TK_WILD when the wave where you are turns).
 
+Soil food and frozen ground (world.c, milestone 16): a farmland hoed from grass is rich, from bare dirt already poor.
+A harvest tires it a step one time in three (rich, tired, poor, spent: a field cropped without rest is spent in about
+10 harvests); a tired field grows its crop slower (a spent one 2.5x as long), gives one seed instead of 1-2 from poor
+on, and a spent one gives its wheat half the time. Left bare, a field rests a step a game day; a lump of coal used on
+a tired field (ash) makes it rich at once. The sign: the farmland pales to a dusty tan as it tires. In a cold land's
+winter (under -3 C) the ground is frozen: the hoe and seeds are refused (a dull knock, "THE GROUND IS FROZEN") and
+crops wait for the thaw (build/soil; trail TK_CROP: each harvest with the soil's state, each rest, ash, refusal).
+
 Fights: an attack charges (a bar under the cross); one too soon does less (damage x 0.2 + 0.8 c²), and holding
 the button swings at full charge. A swing at nothing is a miss and starts the charge over too, so the bar shows it. Sword 0.6 s for 5 / 7 / 10 (wood, stone, iron), axe 1 s for 7 / 10 / 14,
 pickaxe 0.8 s, hand 0.27 s for 1 (items.c). Each sword tier saves a hit on a Gloom (20 hp: 4, 3, 2 hits).

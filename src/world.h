@@ -21,7 +21,9 @@ void edit_chunks_free(void);               /* no edit holds a chunk: before read
 #define WTORCH 0xE0                        /* a torch edit on a wall holds WTORCH + 1..4 (see torch_wall) */
 #define WDOOR  0xC0                        /* a door edit holds WDOOR + its state 0..15 (see doors) */
 static inline bool door_edit(int b) { return (b & 0xF0) == WDOOR; }
-static inline int edit_block(int b) { return b > WFLOW ? WATER : b > WTORCH && b <= WTORCH + 4 ? TORCH : door_edit(b) ? DOOR : b; }
+#define WFARM  0xB0                        /* a farmland tired by its crops holds WFARM + 1..SOIL_SPENT (see soil food) */
+#define SOIL_SPENT 3
+static inline int edit_block(int b) { return b > WFLOW ? WATER : b > WTORCH && b <= WTORCH + 4 ? TORCH : door_edit(b) ? DOOR : b > WFARM && b <= WFARM + SOIL_SPENT ? FARMLAND : b; }
 edit_t *edit_find(int x, int y, int z);
 
 extern uint8_t  vox[WIN * WIN * WH];
@@ -217,6 +219,9 @@ void water_flow(int x, int y, int z, float *fx, float *fz);   /* which way the w
 void world_grow_away(uint32_t days, int *crops, int *trees);   /* catch up after real days away */
 int  world_away_years(uint32_t days);       /* real days away: the world years nature runs on meanwhile */
 void world_overgrow(int years, int *grass, int *moss);   /* those years on the player's works: grass over their soil, moss on their stone */
+int  soil_tired(int x, int y, int z);      /* the soil food a farmland lacks: 0 rich (fresh from grass) .. SOIL_SPENT (cropped out); not farmland: 0 */
+void soil_tire(int x, int y, int z, int t);   /* set it (a farmland only) */
+bool soil_frozen(int x, int z);            /* the ground there too frozen to hoe or sow, and its crops wait */
 #define AWAY_YEAR_D 28                      /* real days away for a world year to pass (a month: Animal Crossing's weeds and roaches) */
 #define AWAY_MAX    20                      /* world years at most for one return (a quarter of the ages' swing) */
 void world_waiting(int *crops, int *saplings);   /* growing now: crops anywhere, saplings in the window */

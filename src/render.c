@@ -1521,7 +1521,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     }
     int row = look_row[h->b] - 1;
     if (row < 0) { s->po = tex_off[h->b - 1]; return; }
-    int lk = col_look(h->x, h->z), wt = col_wet(h->x, h->z) >= 2, lv = row == 9 ? (wt ? 3 : lk & 3) : row < 2 || row >= 6 ? lk & 3 : row == 2 ? ((lk & 8) ? 1 : (lk & 3) == LOOK_DRY && !wt ? 2 : ((lk & 3) || wt) ? 3 : 0) : lk & LOOK_DEAD ? 1 + (lk >> 3 & 1) : (lk & 3) >= LOOK_COLD || wt ? 3 : 0;
+    int lk = col_look(h->x, h->z), wt = col_wet(h->x, h->z) >= 2, lv = row == 10 ? farm_look(h->x, h->y, h->z) : row == 9 ? (wt ? 3 : lk & 3) : row < 2 || row >= 6 ? lk & 3 : row == 2 ? ((lk & 8) ? 1 : (lk & 3) == LOOK_DRY && !wt ? 2 : ((lk & 3) || wt) ? 3 : 0) : lk & LOOK_DEAD ? 1 + (lk >> 3 & 1) : (lk & 3) >= LOOK_COLD || wt ? 3 : 0;
     if (h->b == WATER) { lv = 0; water_tint(h->x, h->z, s); }   /* the look is not the column's own: the zones' mix around it (see water_tint) */
     s->po = look_po[row][lv];
     s->key ^= lv << (h->b == WATER ? 26 : 28);              /* (water's: under its flow bits, on its plane's) */
@@ -1901,7 +1901,7 @@ uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
 
 size_t render_ram(void)
 {
-    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof wall_id + sizeof wall_lat + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
+    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof wall_id + sizeof wall_lat + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
            sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow;
 }
 

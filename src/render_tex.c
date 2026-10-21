@@ -22,15 +22,18 @@ static void tex_compact(void);
 uint16_t look_po[LOOK_ROWS][4];
 static int look_winter;
 static int tex_season;
-const int8_t look_row[NBLOCK] = {[GRASS] = 1, [LEAVES] = 2, [DIRT] = 3, [LOG] = 4, [LOG_X] = 5, [LOG_Z] = 6, [STONE] = 7, [COBBLE] = 8, [WATER] = 9, [SAND] = 10};
-static const uint8_t look_nv[LOOK_ROWS] = {4, 4, 4, 4, 4, 4, 4, 4, 4, 4};
+const int8_t look_row[NBLOCK] = {[GRASS] = 1, [LEAVES] = 2, [DIRT] = 3, [LOG] = 4, [LOG_X] = 5, [LOG_Z] = 6, [STONE] = 7, [COBBLE] = 8, [WATER] = 9, [SAND] = 10, [FARMLAND] = 11};
+static const uint8_t look_nv[LOOK_ROWS] = {4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4};
 
 static uint16_t look_colour(int row, int v, int i, uint16_t c)
 {
     int r = c >> 11 << 3, g = (c >> 5 & 63) << 2, b = (c & 31) << 3, l = (r * 77 + g * 150 + b * 29) >> 8;
     static const uint16_t tint[2][3][3] = {{{410, 235, 243}, {179, 200, 320}, {141, 243, 192}},    /* grass: dry, cold, lush (of 256) */
                                            {{435, 243, 256}, {166, 179, 346}, {154, 269, 205}}};   /* leaves */
-    if (row == 8) {                                        /* water: dry, cold, wet (of 256) */
+    if (row == 10) {                                       /* farmland by its soil food: tired, poor, spent fade to a pale dusty tan */
+        int k = l * 5 / 4 + 20;
+        r += (k + 12 - r) * v / 4; g += (k + 2 - g) * v / 4; b += (k - 16 - b) * v / 4;
+    } else if (row == 8) {                                 /* water: dry, cold, wet (of 256) */
         static const uint16_t wt[3][3] = {{243, 435, 282}, {218, 205, 230}, {486, 320, 154}};
         r = r * wt[v - 1][0] >> 8; g = g * wt[v - 1][1] >> 8; b = b * wt[v - 1][2] >> 8;
     } else if (row == 9) {                                 /* sand: bright dry, grey cold, dark wet (a shore, a wet land) */

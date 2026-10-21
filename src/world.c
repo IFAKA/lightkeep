@@ -1437,9 +1437,32 @@ static int crop_water(int x, int y, int z, bool *rain)
     return so;
 }
 
+/* Soil food (WORLD.md rule 18, TerraFirmaCraft's nutrients as one number): a farmland's edit holds how tired its crops
+   have made it, 0 rich .. SOIL_SPENT. A harvest tires it a step one time in three; a tired field grows slower and gives
+   less (lightkeep.c's harvest); a field left bare rests a step a game day; ash (a lump of coal spread on it) makes it
+   rich again. Hoed from living grass it starts rich, from bare dirt already tired. */
+int soil_tired(int x, int y, int z)
+{
+    const edit_t *e = edit_find(x, y, z);
+    return e && e->b > WFARM && e->b <= WFARM + SOIL_SPENT ? e->b - WFARM : 0;
+}
+
+void soil_tire(int x, int y, int z, int t)
+{
+    edit_t *e = edit_find(x, y, z);
+    if (!e || edit_block(e->b) != FARMLAND) return;
+    t = t < 0 ? 0 : t > SOIL_SPENT ? SOIL_SPENT : t;
+    uint8_t b = (uint8_t)(t ? WFARM + t : FARMLAND);
+    if (e->b != b) { e->b = b; edit_changed(e); world_ver++; }
+}
+
+/* Frozen ground (rule 19): the air there colder than 3 C under freezing, as a frost goes into the soil. */
+bool soil_frozen(int x, int z) { return climate_temp_now(x, z) < T_FREEZE - 3 * DEG; }
+
 /* Once a second: each crop grows a stage in about a minute, saplings in two; a crop's water changes it (crop_water):
    short of it (a drought, unwatered) it grows at half pace and in a deep one a young crop wilts back; soaked (rain far
-   over the usual) at half pace and a ripe one rots back; rain on it now, half again as fast. */
+   over the usual) at half pace and a ripe one rots back; rain on it now, half again as fast. A tired soil slows it (a
+   spent one to 2.5x as long), frozen ground stops it; a bare tired farmland rests. */
 void world_tick(uint32_t frame)
 {
     water_tick(frame);
@@ -1448,6 +1471,13 @@ void world_tick(uint32_t frame)
     int n = nedits;
     for (int i = 0; i < n; i++) {
         edit_t *e = &edits[i];
+        if (e->b > WFARM && e->b <= WFARM + SOIL_SPENT) {      /* a tired field left bare rests a step a game day */
+            if (in_window(edit_x(e), edit_z(e)) && get(edit_x(e), e->y + 1, edit_z(e)) == AIR &&
+                hash4(edit_x(e), e->y + (int)frame, edit_z(e), 73) % (LK_DAY_LEN / TARGET_FPS) == 0) {
+                soil_tire(edit_x(e), e->y, edit_z(e), e->b - WFARM - 1); trail(TK_CROP, 3);
+            }
+            continue;
+        }
         if (e->b != CROP0 && e->b != CROP1 && e->b != CROP2 && e->b != SAPLING) continue;
         if (!in_window(edit_x(e), edit_z(e))) continue;
         uint32_t r = hash4(edit_x(e), e->y + (int)frame, edit_z(e), 71);
@@ -1458,6 +1488,8 @@ void world_tick(uint32_t frame)
         bool rain;
         int x = edit_x(e), z = edit_z(e), so = crop_water(x, e->y, z, &rain), p = crop_t[s] / f;
         p = so <= -CROP_DRY || so >= CROP_SOAK ? p * 2 : rain ? p * 2 / 3 : p;
+        p = p * (2 + soil_tired(x, e->y - 1, z)) / 2;
+        if (e->b != CROP2 && soil_frozen(x, z)) continue;  /* frozen ground: it waits for the thaw */
         if (e->b == CROP2) {                                 /* ripe: rots in soaked ground */
             if (so >= CROP_SOAK && r % CROP_ROT == 0) { set_block(x, e->y, z, CROP1); trail(TK_CROP, 1); }
         } else if (so <= -CROP_WILT && e->b == CROP1 && r % p == 1) { set_block(x, e->y, z, CROP0); trail(TK_CROP, 0); }   /* a deep drought: wilts back */
@@ -1477,6 +1509,11 @@ void world_grow_away(uint32_t days, int *crops, int *trees)
             if (in_window(edit_x(e), edit_z(e))) set_block(edit_x(e), e->y, edit_z(e), CROP2);
             else { photo_note(edit_x(e), e->y, edit_z(e), e->b); e->b = CROP2; edit_changed(e); }
             ++*crops;
+        } else if (e->b > WFARM && e->b <= WFARM + SOIL_SPENT) {   /* a bare field rested those days */
+            const edit_t *u = edit_find(edit_x(e), e->y + 1, edit_z(e));
+            if (u && edit_block(u->b) != AIR) continue;
+            int t = e->b - WFARM - (int)(days > SOIL_SPENT ? SOIL_SPENT : days);
+            e->b = (uint8_t)(t > 0 ? WFARM + t : FARMLAND); edit_changed(e);
         } else if (e->b == SAPLING && in_window(edit_x(e), edit_z(e))) {
             grow_tree(edit_x(e), e->y, edit_z(e));
             *trees += get(edit_x(e), e->y, edit_z(e)) != SAPLING;
@@ -1496,7 +1533,7 @@ void world_overgrow(int years, int *grass, int *moss)
     for (int i = nedits - 1; i >= 0 && years > 0; i--) {
         edit_t *e = &edits[i];
         int x = edit_x(e), z = edit_z(e), y = e->y, to, q;   /* q: of 1000, the chance a year */
-        if (e->b == DIRT || e->b == FARMLAND) {
+        if (e->b == DIRT || edit_block(e->b) == FARMLAND) {
             const edit_t *u = edit_find(x, y + 1, z);
             if ((in_window(x, z) ? get(x, y + 1, z) : u ? u->b : AIR) != AIR) continue;   /* grass needs the light */
             to = GRASS; q = 800;
