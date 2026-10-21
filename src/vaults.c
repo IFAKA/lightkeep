@@ -231,12 +231,32 @@ static void wake(int k)
     if (left) sfx_at(SFX_GROWL, (float)cur.rx[k] + 3.5f, (float)cur.y0 + 2, (float)cur.rz[k] + 3.5f);
 }
 
+/* Another vault is now the one played. The last one's Glooms still out go back to their rooms: they were
+ * not killed, so they are still its count (left as ordinary Glooms, a room woken again sent them twice). */
+static void vault_switch(const vault_t *v)
+{
+    if (cur_on && tripped) trip_end();
+    for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].room && !mobs[i].dying) mobs[i].type = 0;
+    cur = *v; cur_on = true; woke = -1; tripped = false; door_t = -1;
+}
+
+/* A vault's chest is locked while its room has Glooms left (after kills and calm); trying it wakes the room. */
+bool vault_locked(int x, int y, int z)
+{
+    vault_t v;
+    int k, left, calm, cm;
+    if (M.mode == MODE_CREATIVE || !vault_chest(x, y, z, &v, &k)) return false;
+    vault_touch(x, y, z);
+    vault_state(&v, k, &left, &calm, &cm);
+    return left > 0;
+}
+
 void vault_touch(int x, int y, int z)
 {
     vault_t v;
     int k;
     if (M.mode == MODE_CREATIVE || !vault_chest(x, y, z, &v, &k)) return;
-    if (!cur_on || cur.cx != v.cx || cur.cz != v.cz) { if (cur_on && tripped) trip_end(); cur = v; cur_on = true; woke = -1; tripped = false; door_t = -1; }
+    if (!cur_on || cur.cx != v.cx || cur.cz != v.cz) vault_switch(&v);
     wake(k);
 }
 
@@ -287,13 +307,12 @@ void vault_tick(uint32_t f)
     int px = ffloor(P.x), py = ffloor(P.y), pz = ffloor(P.z);
     vault_t v;
     bool at = M.mode != MODE_CREATIVE && vault_at(px, pz, &v) && py >= v.y0 - 3 && py <= v.y0 + 6;
-    if (!at || !cur_on || cur.cx != v.cx || cur.cz != v.cz) {
-        if (cur_on) {                                      /* another vault (or none): its Glooms are ordinary now */
-            for (int i = 0; i < MAX_MOBS; i++) mobs[i].room = 0;
-            if (tripped) trip_end();
-        }
-        cur_on = at; woke = -1; tripped = false; door_t = -1;
-        if (at) cur = v;
+    if (cur_on && !at && woke >= 0) {                     /* stepped out: the trip ends, the vault stays this one */
+        if (tripped) trip_end();
+        woke = -1; tripped = false; door_t = -1;
+    }
+    if (at && (!cur_on || cur.cx != v.cx || cur.cz != v.cz)) {
+        vault_switch(&v);
     }
     hud_room = -1;
     if (!cur_on || P.hp <= 0) return;
@@ -336,7 +355,7 @@ bool vault_hud(char l[3][48], int *col)
         loot_t lo[3];
         bool rare;
         int n = vault_loot(&cur, hud_room, lo, &rare), len;
-        ui_fmt(l[2], 48, rare ? "RARE CHEST:" : "CHEST:");
+        ui_fmt(l[2], 48, "%s%sCHEST:", hud_left ? "LOCKED " : "", rare ? "RARE " : "");
         for (int i = 0; i < n; i++) {
             len = (int)strlen(l[2]);
             ui_fmt(l[2] + len, 48 - len, " %d %s", lo[i].n, lo[i].id == I_IRON ? "IRON" : lo[i].id == I_GEM ? "GEM" : "COAL");

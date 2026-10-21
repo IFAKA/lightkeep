@@ -171,7 +171,7 @@ int director_danger(int *out)
 {
     *out = 0;
     if (!dark || M.mode == MODE_CREATIVE || S.nights == NIGHTS_NONE) return 0;
-    for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM && !mobs[i].pet && !mobs[i].dying) (*out)++;
+    for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM && !mobs[i].pet && !mobs[i].dying && !mobs[i].room && !mobs[i].pad4) (*out)++;   /* a dungeon's own are not the night's */
     if (keep_watched(P.x, P.z)) return 0;                  /* a WATCH's light: none come */
     return calm_t ? 0 : director_cap(night_most());
 }

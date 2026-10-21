@@ -28,7 +28,7 @@ Each piece's numbers come from a model in `hal/` (bands checked by `build/balanc
 | Scale | Piece | Files |
 |---|---|---|
 | seconds | Mine, place, craft (wood, stone, iron tools, torches that light 13 blocks, fading a level every 2 (Minecraft's torch halved), coal in clumps of about 6, furnace, farming); Glooms in the dark; water; caves | world.c, items.c, mobs.c, render.c, lightkeep.c |
-| minutes | **Vaults**: a dungeon's rooms, their Glooms and chest shown at the door; a kit of 6 torches and meals a vault a day | vaults.c |
+| minutes | **Vaults**: a dungeon's rooms, their Glooms and chest shown at the door; a kit of 6 torches and meals a vault a day; a room's chest stays locked (not opened, not broken) while its Glooms are left, kills and torch calm both count | vaults.c |
 | minutes | **Ruins** (the frontier, about every 51 blocks): fork to one chest by a guarded room, a pit of timed jumps or an iron gate; a trapped chest (take the hit or disarm with a pickaxe) | ruins.c |
 | hours | **Keeps**: founded BEACONs; site numbers, four kinds (WATCH, GRANARY, MINE, ROAD), a cost tier that rises with each keep | keeps.c |
 | nights | **The dark breeds** (milestone 13): four nests round each town send raiders down four trails; each trail's mouth is OPEN, WALL, WATER or LIGHT by its blocks; three traits (HULK, SWIMMER, SHADE) each pass one defence and fall to another; what gets through bites a store and breeds at dawn; ripe eggs seen at a nest by day; the book splits bites into luck and choices; a held night (5 bites or fewer) pays 3 days' yield; raid size from distance (R = 3 + rung a trail); in a region, its land changes the night (ASH, BARE, DARK take a defence; FLOOD floods the low mouth; DEEP's raiders rise by the beacon; SWAMP sees only close; WILD goes round more; RICH reads the nests from the beacon) and its raiders come from a fitted table; a **trap** (the mouth's middle dug 2 deep) holds the first raider, and lit at dawn it is **tame** (a HULK only in stone): a count in its town that MINES (HULK), CARRIES (SWIMMER, a region's road) or SCOUTS a nest (SHADE), 4 a town; any kind WARDS a mouth, and a town with a ward at each of its 4 mouths plays its night while the player is away (held pays a day) | siege.c, tame.c |
@@ -41,7 +41,7 @@ and hats (album.c), the camera and photo wall (photo.c), places and the way home
 plan, said back at goodbye and welcome (plan.c), the title's moving picture (title.c), name ideas (words.c),
 saves (save.c).
 
-KEEPER also means: no hunger damage, the night's danger as a HUD number, and a death drops the bag where the
+KEEPER also means: no hunger damage, the night's danger as a HUD number (GLOOMS out / the night's cap; a dungeon's or a ruin's own Glooms are not counted), and a death drops the bag where the
 player fell, marked in PLACES.
 
 Food: hunger takes 2 points a minute in play and only stops healing (under 16). Wild food (apples from leaves,

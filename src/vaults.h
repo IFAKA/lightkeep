@@ -31,6 +31,7 @@ int  vault_count(const vault_t *v, int k);                  /* Glooms room k hol
 void vault_state(const vault_t *v, int k, int *left, int *calm, int *calm_max);   /* left to wake (after kills and calm) */
 int  vault_loot(const vault_t *v, int k, loot_t *out, bool *rare);              /* what room k's chest holds */
 bool vault_chest(int x, int y, int z, vault_t *v, int *k);  /* a vault's chest block: which */
+bool vault_locked(int x, int y, int z);   /* a vault's chest with Glooms left in its room (wakes it): not opened, not broken */
 void vault_touch(int x, int y, int z);    /* the player hit or opened a block: a vault's chest wakes its room */
 void vault_tick(uint32_t frame);          /* in play: rooms wake, the Glooms out match what is left */
 void vault_killed(int tag);               /* a vault Gloom died (its mob's tag) */
