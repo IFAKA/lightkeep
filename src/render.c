@@ -1533,6 +1533,7 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
             flat = true;                                    /* water's shelf edge (its own flow, light or depth keys differ): blended across, not stepped per pixel */
         bool clear = flat && A->key && A->b == WATER &&     /* clear water in the patch: blend what is under */
                      (wA < 32 || wB < 32 || wC < 32 || wD < 32);
+        bool mixpo = flat && A->key && A->b == WATER && (A->po != B->po || A->po != C->po || A->po != D->po);
         unsigned cmask = 0;
         for (int k = 0; rmask && k < nvis; k++)
             if ((rmask & (1u << k)) && vis[k].ii1 > gi * G && vis[k].ii0 < (gi + 1) * G) cmask |= 1u << k;
@@ -1547,9 +1548,14 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                 else if (flat) {
                     int wa = (G - ii) * (G - jj), wb = ii * (G - jj), wc = (G - ii) * jj, wd = ii * jj;
                     t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> (2 * LG2);
-                    col = color(A->b, A->po, A->face, A->k, A->tg,
-                                (A->u * wa + B->u * wb + C->u * wc + D->u * wd) >> (2 * LG2),
-                                (A->v * wa + B->v * wb + C->v * wc + D->v * wd) >> (2 * LG2), t);
+                    int pu = (A->u * wa + B->u * wb + C->u * wc + D->u * wd) >> (2 * LG2),
+                        pv = (A->v * wa + B->v * wb + C->v * wc + D->v * wd) >> (2 * LG2);
+                    col = color(A->b, A->po, A->face, A->k, A->tg, pu, pv, t);
+                    if (mixpo) {                         /* water of another look (dry, lush, wet) at a corner: its colour fades in, not steps */
+                        uint16_t cb = color(B->b, B->po, B->face, B->k, B->tg, pu, pv, t), cc = color(C->b, C->po, C->face, C->k, C->tg, pu, pv, t),
+                                 cd = color(D->b, D->po, D->face, D->k, D->tg, pu, pv, t);
+                        col = blend565(blend565(col, cb, ii * 32 / G), blend565(cc, cd, ii * 32 / G), jj * 32 / G);
+                    }
                     int a = clear ? (wA * wa + wB * wb + wC * wc + wD * wd) >> (2 * LG2) : 32;
                     if (a < 32) {                    /* what is under it, between the corners */
                         uint16_t ua = A->wa < 32 ? A->under : col, ub = B->wa < 32 ? B->under : col;   /* (a corner that was opaque: the water's own colour) */
