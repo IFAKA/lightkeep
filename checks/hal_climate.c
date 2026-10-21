@@ -268,6 +268,7 @@ int main(int argc, char **argv)
     enum { TC = 96, TDAYS = 240 };
     static int8_t tst[TC][TC], tsx[TC][TC], tsz[TC][TC];
     memset(tst, -1, sizeof tst);
+    long flat = 0, upright = 0;
     long stn[NTS_TREE] = {0}, tcells = 0, gens = 0, moved = 0, early = 0, late = 0, same = 0, again = 0;
     for (int d = 0; d < TDAYS; d++) {
         M.day = (uint16_t)d;
@@ -279,6 +280,10 @@ int main(int argc, char **argv)
                 if (st == TS_SAPLING && tst[i][j] != TS_SAPLING) { gens++; moved += tst[i][j] >= 0 && (tx - cx * 6 != tsx[i][j] || tz - cz * 6 != tsz[i][j]); }
                 if (st >= 0) { tsx[i][j] = (int8_t)(tx - cx * 6); tsz[i][j] = (int8_t)(tz - cz * 6); }
                 if (st >= 0 || tst[i][j] != TS_FALLEN) tst[i][j] = (int8_t)st;   /* (a gap after a fallen one: the last spot kept) */
+                if (d == TDAYS / 2 && st == TS_FALLEN) {         /* a fallen tree lies: rings at its ends, not a stump's */
+                    gen_column(tx, tz, col);
+                    for (int y = 0; y < WH; y++) { flat += col[y] == LOG_X || col[y] == LOG_Z; upright += col[y] == LOG; }
+                }
                 if (d == TDAYS / 2 && (i + j) % 7 == 0) { int tx2, tz2, st2 = -1; again++; same += (tree_of_cell(cx, cz, &tx2, &tz2, &st2) > 0) == (st >= 0) && st2 == st; }
             }
     }
@@ -506,6 +511,7 @@ int main(int argc, char **argv)
     CHECK(gens * 41 * 10 >= tcells * 6 && gens * 41 * 10 <= tcells * 14 && moved * 10 >= gens * 7, "a tree lives about 41 days (24-48 and its death), the next most often at a new spot in its cell (%ld new in %ld tree-days)", gens, tcells);
     CHECK(early * 10 >= late * 8 && late * 10 >= early * 8, "the wood stays a wood: as many grown trees at the end as at the start");
     CHECK(same == again, "a tree is the same whenever asked on a day");
+    CHECK(flat >= 20 && upright == 0, "a fallen tree's log lies along its fall (%ld lying, %ld standing)", flat, upright);
     long all = rn[0] + rn[1] + rn[2] + rn[3], wet_all = rain[0] + rain[1] + rain[2] + rain[3];
     printf("weather: wet %.0f%% of the time (plains %.0f%%, desert %.0f%%, cold %.0f%%, forest %.0f%%); a spell lasts %.1f game hours; "
            "three hours before, upwind %ld downwind %ld\n", 100.0 * wet_all / all, 100.0 * rain[0] / rn[0], 100.0 * rain[1] / rn[1],
