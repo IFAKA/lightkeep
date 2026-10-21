@@ -122,6 +122,8 @@ $(call tool,whole,t,$(LKT_) hal/hal_whole.c)
 $(call tool,pets,t,$(LKT_) hal/hal_pets.c)
 # build/food: wild food (items.c wild_food_k): the stock settles in its band however hard the player forages
 $(call tool,food,t,$(LKT_) hal/hal_food.c)
+# build/dark [flags]: the dark (siege.c's dark_* rules): bands for every policy, or one line per policy for a question
+$(call tool,dark,t,$(LKT_) hal/hal_dark.c)
 # build/vaults, build/keeps: the minutes and hours layers (vaults.c, keeps.c)
 $(call tool,vaults,t,$(LKT_) hal/hal_vault_play.c)
 $(call tool,keeps,t,$(LKT_) hal/hal_keep_play.c)
@@ -155,10 +157,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title places \
-        names wonders diary trail report alloc night craft whole pets food vaults keeps marches ruins sound caves balance \
+        names wonders diary trail report alloc night craft whole pets food dark vaults keeps marches ruins sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap
 LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail \
-        report alloc night craft sound whole pets food vaults keeps marches ruins
+        report alloc night craft sound whole pets food dark vaults keeps marches ruins
 
 all: headless
 

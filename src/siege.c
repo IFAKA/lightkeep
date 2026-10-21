@@ -206,3 +206,76 @@ void siege_load(bool there)
     here = false; calm_n = 0; hud_h = 0;
 }
 size_t siege_ram(void) { return sizeof SG + sizeof here + sizeof calm_n + sizeof hud_h; }
+
+/* ---------- the dark's rules (milestone 13, PLAN.md section 4): pure functions, no world ----------
+ * A kind is its trait bits; a defence is the bit of the trait that gets past it. Each trait is beaten by one
+ * defence: HULK by WATER, SWIMMER by LIGHT, SHADE by WALL. A raider passes if it has the trait that gets past
+ * and none weak to the defence, so a mix takes every weakness of its parts; everyone passes OPEN. */
+uint32_t dark_rand(uint32_t *s) { uint32_t x = *s ? *s : 1; x ^= x << 13; x ^= x >> 17; x ^= x << 5; return *s = x; }
+float dark_unit(uint32_t *s) { return (float)(dark_rand(s) >> 8) / 16777216.0f; }
+
+int dark_weak(int def) { return def == DEF_WALL ? TR_SHADE : def == DEF_WATER ? TR_HULK : def == DEF_LIGHT ? TR_SWIM : 0; }
+
+bool dark_pass(int kind, int def) { return def == DEF_OPEN || ((kind & def) && !(kind & dark_weak(def))); }
+
+int dark_eggs(int kind) { return 4 - (((kind & 1) + ((kind >> 1) & 1) + ((kind >> 2) & 1))); }
+
+float dark_leak(const float mix[DK_KINDS], int def)
+{
+    float p = 0, t = 0;
+    for (int k = 0; k < DK_KINDS; k++) { t += mix[k]; if (dark_pass(k, def)) p += mix[k]; }
+    return t > 0 ? p / t : 0;
+}
+
+int dark_draw(const float nest[DK_KINDS], uint32_t *s)
+{
+    float t = 0;
+    for (int k = 0; k < DK_KINDS; k++) t += nest[k];
+    float x = dark_unit(s) * t;
+    for (int k = 0; k < DK_KINDS; k++) if ((x -= nest[k]) < 0) return k;
+    return DK_KINDS - 1;
+}
+
+void dark_lay(int kind, float born[DK_KINDS], uint32_t *s)
+{
+    for (int e = dark_eggs(kind); e > 0; e--) {
+        int c = kind;
+        if (dark_unit(s) < 1.0f / 16) c ^= 1 << (dark_rand(s) % 3);
+        born[c] += 1;
+    }
+}
+
+void dark_breed(float nest[DK_KINDS], const float born[DK_KINDS], float cap)
+{
+    float t = 0;
+    for (int k = 0; k < DK_KINDS; k++) t += nest[k] = nest[k] * 1.25f + born[k];
+    if (t > 0) for (int k = 0; k < DK_KINDS; k++) nest[k] *= cap / t;
+}
+
+void dark_drift(float nests[4][DK_KINDS])
+{
+    float o[4][DK_KINDS];
+    memcpy(o, nests, sizeof o);
+    for (int s = 0; s < 4; s++)
+        for (int k = 0; k < DK_KINDS; k++) nests[s][k] = 0.95f * o[s][k] + 0.05f * o[(s + 1) & 3][k];
+}
+
+/* The dawn book: against the mouths best for what the player had seen (`seen`), luck is what this draw cost
+ * those mouths beyond what they expect, choices what the player's own mouths cost beyond those. n raiders,
+ * draw[i] the kind, trail[i] its trail; luck + choices = bites - expected. */
+void dark_book(const float seen[4][DK_KINDS], const uint8_t *draw, const uint8_t *trail, int n,
+               const int *defs, int ndefs, int bites, float *luck, float *choices)
+{
+    int best[4], per[4] = { 0 };
+    float expect = 0;
+    for (int i = 0; i < n; i++) per[trail[i] & 3]++;
+    for (int s = 0; s < 4; s++) {
+        best[s] = defs[0];
+        for (int d = 1; d < ndefs; d++) if (dark_leak(seen[s], defs[d]) < dark_leak(seen[s], best[s])) best[s] = defs[d];
+        expect += per[s] * dark_leak(seen[s], best[s]);
+    }
+    int at_best = 0;
+    for (int i = 0; i < n; i++) at_best += dark_pass(draw[i], best[trail[i] & 3]);
+    *luck = at_best - expect;
+    *choices = (float)(bites - at_best);
+}

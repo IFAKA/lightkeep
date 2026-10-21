@@ -1,0 +1,283 @@
+/*
+ * hal_dark.c - the dark's model (milestone 13, PLAN.md sections 4 and 5): nights against a breeding dark, played by
+ * model players, through the game's own rules (siege.c's dark_* functions), so the model is the game's code.
+ *
+ * A night: R raiders a trail from its nest, shuffled; each is tested at its trail's mouth. Before dusk the player
+ * rebuilds up to 2 mouths; at night they stand at one mouth and can change it A times (a reaction stops the raider
+ * there). After the player's first change, a raider arriving at the player's mouth walks round, Q of the time, to
+ * another mouth its kind passes (the push). A HULK through a WALL breaks it: that mouth reads OPEN for the night.
+ * Raiders through lay eggs in their nest; nests breed, rescale to their cap and drift.
+ *
+ * Policies: static (never changes), gut (random mouths, chases bites), reader (mouths from what it has seen, stands
+ * where the expected leak is), planner (reader plus one nest's ripe eggs a night, at a cost of one reaction), full
+ * (sees every nest's ripe eggs: what can be shown is enough, KEEPER 3).
+ *
+ * The HULK's broken wall costs the player about a raider a trail: the bands hold at R 5 with it (gut 53, reader
+ * 75, planner 84, full sight 98), where without it they held at R 6 (42 / 66 / 79 / 100). So R = 3 + rung. Against a gut player the broken wall also thins the HULKs (a broken wall lets every kind
+ * through, so walls stop favouring them): 14% of the dark, still above an even share (12.5%), so the cycle lives.
+ *
+ * usage: build/dark                   the bands at R 5 (exit 1 on a failure; last line PASS)
+ *        build/dark [flags]           one line per policy, no bands:
+ *          --policy static,gut,reader,planner,full   --r N (raiders a trail)   --push Q   --acts A
+ *          --scout C (reactions a scouting trip costs)   --good B (held: B bites or fewer)   --seeds N   --nights N
+ *          --cap N (nest size)   --defs wall,water,light (a land's defences)   --hulk 0|1 (the broken wall)
+ *          --sweep LO..HI (runs --r from LO to HI)
+ */
+#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include "hal.h"
+#include "runner.h"
+#include "svc_mem.h"
+#include "../games/lightkeep/lightkeep.h"
+
+uint32_t hal_time_us(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint32_t)(ts.tv_sec * 1000000u + ts.tv_nsec / 1000u);
+}
+void hal_present_rect(const uint16_t *fb, rect_t r) { (void)fb; (void)r; }
+void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
+
+enum { P_STATIC, P_GUT, P_READER, P_PLANNER, P_FULL, NPOL };
+static const char *pol_name[NPOL] = { "static", "gut", "reader", "planner", "full" };
+
+typedef struct { int r, acts, scout, good, seeds, nights, cap, hulk, ndefs; int defs[3]; float push; } cfg_t;
+typedef struct { float bites, held, top, mix[DK_KINDS], luck, choices; } out_t;
+
+#define MAXQ 96
+static float seen[4][DK_KINDS], nests[4][DK_KINDS];
+static int remc[4][DK_KINDS], cur[4], lay_[4];
+
+static int count_pass(int s, int def) { int n = 0; for (int k = 0; k < DK_KINDS; k++) if (dark_pass(k, def)) n += remc[s][k]; return n; }
+static int left_(int s) { int n = 0; for (int k = 0; k < DK_KINDS; k++) n += remc[s][k]; return n; }
+
+static float leak(int pol, int s, int scouted)
+{
+    if (pol == P_FULL || (pol == P_PLANNER && s == scouted)) return (float)count_pass(s, cur[s]);
+    return dark_leak(seen[s], cur[s]) * left_(s);
+}
+static int stand(int pol, int scouted)
+{
+    int b = 0;
+    for (int s = 1; s < 4; s++) if (leak(pol, s, scouted) > leak(pol, b, scouted)) b = s;
+    return b;
+}
+
+static void night_one(const cfg_t *c, int pol, uint32_t *rng, int *picks, float *bites_out, float *luck, float *choices)
+{
+    uint8_t kind[MAXQ], trail[MAXQ], home[MAXQ], dk[MAXQ], dt[MAXQ];
+    int n = 0;
+    for (int s = 0; s < 4; s++) for (int i = 0; i < c->r && n < MAXQ / 2; i++) { kind[n] = (uint8_t)dark_draw(nests[s], rng); trail[n] = home[n] = (uint8_t)s; n++; }
+    for (int i = n - 1; i > 0; i--) { int j = (int)(dark_rand(rng) % (uint32_t)(i + 1)); uint8_t t = kind[i]; kind[i] = kind[j]; kind[j] = t; t = trail[i]; trail[i] = trail[j]; trail[j] = t; home[i] = trail[i]; home[j] = trail[j]; }
+    memset(remc, 0, sizeof remc);
+    for (int i = 0; i < n; i++) remc[trail[i]][kind[i]]++;
+    int nd = n; memcpy(dk, kind, (size_t)n); memcpy(dt, trail, (size_t)n);
+    float seen0[4][DK_KINDS]; memcpy(seen0, seen, sizeof seen0);   /* the book judges by what was seen at dusk */
+
+    /* the nest worth a trip: the one whose best mouth still leaks most */
+    int scouted = 0; float worst = -1;
+    for (int q = 0; q < 4; q++) {
+        float m = 2;
+        for (int d = 0; d < c->ndefs; d++) { float l = dark_leak(seen[q], c->defs[d]); if (l < m) m = l; }
+        if (m > worst) { worst = m; scouted = q; }
+    }
+    /* before dusk: what each mouth should be, then up to 2 rebuilt */
+    int want[4], gain[4];
+    for (int s = 0; s < 4; s++) {
+        want[s] = lay_[s]; gain[s] = 0;
+        if (pol == P_STATIC) continue;
+        if (pol == P_GUT) { want[s] = c->defs[dark_rand(rng) % (uint32_t)c->ndefs]; continue; }
+        bool sees = pol == P_FULL || (pol == P_PLANNER && s == scouted);
+        float bv = 1e9f;
+        for (int d = 0; d < c->ndefs; d++) {
+            int def = c->defs[d];
+            float v = sees ? (float)count_pass(s, def) : dark_leak(seen[s], def);
+            v += def != lay_[s] ? 1e-4f : 0;
+            if (v < bv) { bv = v; want[s] = def; }
+        }
+        if (sees) gain[s] = count_pass(s, lay_[s]) - count_pass(s, want[s]);
+    }
+    int ch[4], nch = 0;
+    for (int s = 0; s < 4; s++) if (want[s] != lay_[s]) ch[nch++] = s;
+    for (int i = nch - 1; i > 0; i--) { int j = (int)(dark_rand(rng) % (uint32_t)(i + 1)); int t = ch[i]; ch[i] = ch[j]; ch[j] = t; }
+    if (pol == P_PLANNER || pol == P_FULL)
+        for (int i = 1; i < nch; i++) for (int j = i; j > 0 && gain[ch[j]] > gain[ch[j - 1]]; j--) { int t = ch[j]; ch[j] = ch[j - 1]; ch[j - 1] = t; }
+    for (int i = 0; i < nch && i < 2; i++) lay_[ch[i]] = want[ch[i]];
+    for (int s = 0; s < 4; s++) { picks[lay_[s]]++; cur[s] = lay_[s]; }
+
+    float born[4][DK_KINDS];
+    for (int s = 0; s < 4; s++) for (int k = 0; k < DK_KINDS; k++) born[s][k] = 0;
+    int acts = pol == P_STATIC ? 0 : (pol == P_PLANNER || pol == P_FULL) ? c->acts - c->scout : c->acts;
+    int pos = pol == P_GUT ? (int)(dark_rand(rng) % 4) : stand(pol, scouted);
+    bool spent = false;
+    int bites = 0;
+    for (int i = 0; i < n; i++) {
+        int s = trail[i], k = kind[i], h = home[i];
+        remc[s][k]--;
+        if (s == h && spent && s == pos && dark_unit(rng) < c->push) {
+            int alt[4], na = 0;
+            for (int q = 0; q < 4; q++) if (q != pos && dark_pass(k, cur[q])) alt[na++] = q;
+            if (na && n < MAXQ) {
+                int q = alt[dark_rand(rng) % (uint32_t)na], at = i + 4 < n + 1 ? i + 4 : n;
+                memmove(kind + at + 1, kind + at, (size_t)(n - at)); memmove(trail + at + 1, trail + at, (size_t)(n - at));
+                memmove(home + at + 1, home + at, (size_t)(n - at));
+                kind[at] = (uint8_t)k; trail[at] = (uint8_t)q; home[at] = (uint8_t)h; n++;
+                remc[q][k]++;
+                if (pol != P_GUT && acts > 0) pos = stand(pol, scouted);
+                continue;
+            }
+        }
+        for (int j = 0; j < DK_KINDS; j++) seen[s][j] *= 0.97f;
+        seen[s][k] += 1;
+        bool stopped = !dark_pass(k, cur[s]);
+        if (!stopped && acts > 0 && s == pos) {
+            int stops[3], ns = 0;
+            for (int d = 0; d < c->ndefs; d++) if (!dark_pass(k, c->defs[d])) stops[ns++] = c->defs[d];
+            if (ns) {
+                if (pol == P_GUT) cur[s] = stops[dark_rand(rng) % (uint32_t)ns];
+                else { int b = stops[0]; for (int d = 1; d < ns; d++) if (dark_leak(seen[s], stops[d]) < dark_leak(seen[s], b)) b = stops[d]; cur[s] = b; }
+                acts--; stopped = true; spent = true;
+            }
+        }
+        if (!stopped) {
+            bites++;
+            if (c->hulk && cur[s] == DEF_WALL && (k & TR_HULK)) cur[s] = DEF_OPEN;
+            if (pol == P_GUT) pos = s;
+            dark_lay(k, born[h], rng);
+        }
+        if (pol != P_GUT && acts > 0) pos = stand(pol, scouted);
+    }
+    for (int s = 0; s < 4; s++) dark_breed(nests[s], born[s], (float)c->cap);
+    dark_drift(nests);
+    if (pol != P_STATIC) for (int s = 0; s < 4; s++) lay_[s] = cur[s] == DEF_OPEN ? lay_[s] : cur[s];   /* a broken wall is rebuilt */
+    *bites_out = (float)bites;
+    dark_book((const float (*)[DK_KINDS])seen0, dk, dt, nd, c->defs, c->ndefs, bites, luck, choices);
+}
+
+static out_t run(const cfg_t *c, int pol)
+{
+    out_t o; memset(&o, 0, sizeof o);
+    float mix[DK_KINDS] = { 0 };
+    int picks[8] = { 0 };
+    for (int seed = 0; seed < c->seeds; seed++) {
+        uint32_t rng = 0x9e3779b9u * (uint32_t)(seed + 1);
+        for (int s = 0; s < 4; s++) for (int k = 0; k < DK_KINDS; k++) { nests[s][k] = (float)c->cap / DK_KINDS; seen[s][k] = 1; }
+        for (int s = 0; s < 4; s++) lay_[s] = c->defs[dark_rand(&rng) % (uint32_t)c->ndefs];
+        for (int t = 0; t < c->nights; t++) {
+            float b, l, ch;
+            night_one(c, pol, &rng, picks, &b, &l, &ch);
+            o.bites += b; o.held += b <= c->good; o.luck += l; o.choices += ch;
+            if (t >= c->nights - 50) for (int s = 0; s < 4; s++) for (int k = 0; k < DK_KINDS; k++) mix[k] += nests[s][k];
+        }
+    }
+    float nn = (float)c->seeds * c->nights, tp = 0, mx = 0, tm = 0;
+    o.bites /= nn; o.held = o.held * 100 / nn; o.luck /= nn; o.choices /= nn;
+    for (int d = 0; d < 8; d++) { tp += picks[d]; if (picks[d] > mx) mx = picks[d]; }
+    o.top = mx * 100 / tp;
+    for (int k = 0; k < DK_KINDS; k++) tm += mix[k];
+    for (int k = 0; k < DK_KINDS; k++) o.mix[k] = mix[k] * 100 / tm;
+    return o;
+}
+
+static void line(const cfg_t *c, int pol, const out_t *o)
+{
+    printf("R%-2d %-8s bites %5.2f held %3.0f%% top %3.0f%% luck %+5.2f choices %+5.2f mix(0 H S HS L HL SL all)",
+           c->r, pol_name[pol], o->bites, o->held, o->top, o->luck, o->choices);
+    for (int k = 0; k < DK_KINDS; k++) printf(" %.0f", o->mix[k]);
+    printf("\n");
+}
+
+static int checks, fails;
+#define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static void defaults(cfg_t *c)
+{
+    *c = (cfg_t){ .r = 5, .acts = 5, .scout = 1, .good = 5, .seeds = 60, .nights = 300, .cap = 24, .hulk = 1, .ndefs = 3,
+                  .defs = { DEF_WALL, DEF_WATER, DEF_LIGHT }, .push = 0.3f };
+}
+
+static void unit_checks(void)
+{
+    /* section 4's table: each single trait passes its defence, a mix takes every weakness */
+    CHECK(dark_pass(TR_HULK, DEF_WALL) && !dark_pass(TR_HULK, DEF_WATER) && !dark_pass(TR_HULK, DEF_LIGHT), "HULK");
+    CHECK(dark_pass(TR_SWIM, DEF_WATER) && !dark_pass(TR_SWIM, DEF_LIGHT) && !dark_pass(TR_SWIM, DEF_WALL), "SWIMMER");
+    CHECK(dark_pass(TR_SHADE, DEF_LIGHT) && !dark_pass(TR_SHADE, DEF_WALL) && !dark_pass(TR_SHADE, DEF_WATER), "SHADE");
+    CHECK(dark_pass(TR_HULK | TR_SWIM, DEF_WALL) && !dark_pass(TR_HULK | TR_SWIM, DEF_WATER), "HULK-SWIMMER passes only WALL");
+    CHECK(dark_pass(TR_HULK | TR_SHADE, DEF_LIGHT) && !dark_pass(TR_HULK | TR_SHADE, DEF_WALL), "HULK-SHADE passes only LIGHT");
+    CHECK(dark_pass(TR_SWIM | TR_SHADE, DEF_WATER) && !dark_pass(TR_SWIM | TR_SHADE, DEF_LIGHT), "SWIMMER-SHADE passes only WATER");
+    for (int d = 1; d <= 4; d <<= 1) CHECK(!dark_pass(7, d) && !dark_pass(0, d), "all three and GLOOM pass no defence (%d)", d);
+    for (int k = 0; k < DK_KINDS; k++) CHECK(dark_pass(k, DEF_OPEN), "everyone passes OPEN (%d)", k);
+    CHECK(dark_eggs(0) == 4 && dark_eggs(1) == 3 && dark_eggs(3) == 2 && dark_eggs(7) == 1, "eggs 4 3 2 1");
+    float n[DK_KINDS] = { 3, 3, 3, 3, 3, 3, 3, 3 }, b[DK_KINDS] = { 0 };
+    uint32_t r = 7;
+    for (int i = 0; i < 100; i++) dark_lay(TR_HULK, b, &r);
+    CHECK(b[TR_HULK] > 260 && b[TR_HULK] < 300, "about 1 egg in 16 flips a trait (%.0f of 300 stay HULK)", b[TR_HULK]);
+    dark_breed(n, b, 24);
+    float t = 0; for (int k = 0; k < DK_KINDS; k++) t += n[k];
+    CHECK(t > 23.99f && t < 24.01f, "the nest is scaled back to its cap (%.2f)", t);
+    float ns[4][DK_KINDS] = { { 24 } };
+    dark_drift(ns);
+    CHECK(ns[0][0] > 22.7f && ns[0][0] < 22.9f && ns[3][0] > 1.1f && ns[3][0] < 1.3f, "5%% drifts to the next nest round");
+}
+
+int main(int argc, char **argv)
+{
+    runner_init();
+    cfg_t c; defaults(&c);
+    int pols[NPOL], np = 0, lo = 0, hi = 0;
+    bool query = argc > 1;
+    for (int i = 1; i < argc; i += 2) {
+        const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : "";
+        if (!strcmp(a, "--policy")) {
+            char buf[128]; snprintf(buf, sizeof buf, "%s", v);
+            for (char *t = strtok(buf, ","); t; t = strtok(NULL, ","))
+                for (int p = 0; p < NPOL; p++) if (!strcmp(t, pol_name[p])) pols[np++] = p;
+        } else if (!strcmp(a, "--defs")) {
+            c.ndefs = 0;
+            if (strstr(v, "wall")) c.defs[c.ndefs++] = DEF_WALL;
+            if (strstr(v, "water")) c.defs[c.ndefs++] = DEF_WATER;
+            if (strstr(v, "light")) c.defs[c.ndefs++] = DEF_LIGHT;
+        } else if (!strcmp(a, "--sweep")) sscanf(v, "%d..%d", &lo, &hi);
+        else if (!strcmp(a, "--r")) c.r = atoi(v);
+        else if (!strcmp(a, "--push")) c.push = (float)atof(v);
+        else if (!strcmp(a, "--acts")) c.acts = atoi(v);
+        else if (!strcmp(a, "--scout")) c.scout = atoi(v);
+        else if (!strcmp(a, "--good")) c.good = atoi(v);
+        else if (!strcmp(a, "--seeds")) c.seeds = atoi(v);
+        else if (!strcmp(a, "--nights")) c.nights = atoi(v);
+        else if (!strcmp(a, "--cap")) c.cap = atoi(v);
+        else if (!strcmp(a, "--hulk")) c.hulk = atoi(v);
+        else { fprintf(stderr, "build/dark: unknown flag %s (see the comment at the top of hal/hal_dark.c)\n", a); return 2; }
+    }
+    if (query) {
+        if (!np) for (int p = 0; p < NPOL; p++) pols[np++] = p;
+        if (!lo) lo = hi = c.r;
+        for (int r = lo; r <= hi; r++) { c.r = r; for (int p = 0; p < np; p++) { out_t o = run(&c, pols[p]); line(&c, pols[p], &o); } }
+        return 0;
+    }
+
+    unit_checks();
+    out_t o[NPOL];
+    for (int p = 0; p < NPOL; p++) { o[p] = run(&c, p); line(&c, p, &o[p]); }
+    CHECK(o[P_PLANNER].held >= 72 && o[P_PLANNER].held <= 85, "planner held 72-85%% (%.0f)", o[P_PLANNER].held);
+    CHECK(o[P_GUT].held >= 35 && o[P_GUT].held <= 55, "gut held 35-55%% (%.0f)", o[P_GUT].held);
+    CHECK(o[P_READER].held > o[P_GUT].held && o[P_READER].held < o[P_PLANNER].held, "reader between gut and planner (%.0f)", o[P_READER].held);
+    CHECK(o[P_STATIC].held < 5, "a frozen defence is eaten: static under 5%% (%.0f)", o[P_STATIC].held);
+    CHECK(o[P_PLANNER].top < 45, "the planner's most used defence under 45%% (%.0f)", o[P_PLANNER].top);
+    for (int p = 0; p < NPOL; p++)
+        for (int k = 1; k <= 4; k <<= 1) CHECK(o[p].mix[k] >= 12.5f, "%s: single kind %d keeps its even share (1/8) of the dark (%.1f)", pol_name[p], k, o[p].mix[k]);
+    CHECK(o[P_FULL].held >= 95, "full sight holds 95%% or more (%.0f)", o[P_FULL].held);
+    float last = o[P_PLANNER].held;
+    for (int r = c.r + 1; r <= c.r + 2; r++) {
+        cfg_t d = c; d.r = r;
+        out_t q = run(&d, P_PLANNER); line(&d, P_PLANNER, &q);
+        CHECK(q.held < last, "the ladder climbs: planner falls at R %d (%.0f)", r, q.held);
+        last = q.held;
+    }
+    printf("%d checks, %d failed: %s\n", checks, fails, fails ? "FAIL" : "PASS");
+    return fails ? 1 : 0;
+}

@@ -38,6 +38,7 @@ sound    build/sound
 whole    build/whole build/out/whole | tail -1
 pets     build/pets
 food     build/food | tail -1 | grep PASS
+dark     build/dark | tail -1 | grep PASS
 vaults   build/vaults
 keeps    build/keeps
 ruins    build/ruins
