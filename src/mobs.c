@@ -33,6 +33,7 @@ void pet_name(const pet_t *p, char *out)
     if (!n) ui_fmt(out, 9, "%s", mob_name(p->type));
 }
 
+bool mob_old(const mob_t *m) { return m->pad4 == 2 && !m->pet && (m->type == MOB_BUNNY || m->type == MOB_BOAR); }
 bool mob_young(const mob_t *m) { return m->pad4 == 1 && !m->pet && (m->type == MOB_BUNNY || m->type == MOB_BOAR); }
 static float mob_w(const mob_t *m) { return (m->type == MOB_GLOOM ? 0.3f : m->type == MOB_BOAR ? 0.4f : 0.25f) * (mob_young(m) ? YOUNG_K : 1.0f); }   /* half width */
 static float mob_h(const mob_t *m) { return (m->type == MOB_GLOOM ? 1.8f : m->type == MOB_BOAR ? 0.8f : m->type == MOB_OWL ? 0.6f : 0.55f) * (mob_young(m) ? YOUNG_K : 1.0f); }
@@ -225,7 +226,8 @@ static void spawn(uint32_t frame)
     }
 }
 
-/* a wild one's year, once a minute: the young grow up by autumn; old age and the cold take adults, most in winter */
+/* a wild one's year, once a minute: the young grow up by autumn; a grown one grows old (grey, slow, resting more:
+   as old animals do), most in winter, and an old one dies of it within minutes, lying down slowly, not a kill's squash */
 static void wild_year(uint32_t frame)
 {
     int ssn = season_now();
@@ -233,9 +235,15 @@ static void wild_year(uint32_t frame)
         mob_t *m = &mobs[i];
         if (m->pet || m->dying || (m->type != MOB_BUNNY && m->type != MOB_BOAR)) continue;
         if (mob_young(m)) { if (ssn >= AUTUMN) m->pad4 = 0; continue; }
-        if (hash4((int)frame, i, 3, 97) % (ssn == WINTER ? DIE_WINTER : DIE_YEAR) == 0) {
-            m->dying = DIE_T;
-            trail(TK_LIFE, LF_DIED | m->type << 3);
+        if (mob_old(m)) {
+            if (hash4((int)frame, i, 3, 98) % (ssn == WINTER ? OLD_DIE / 2 : OLD_DIE) == 0) {
+                m->dying = DIE_OLD_T; m->mx = m->mz = 0;
+                sfx_at_pitch(m->type == MOB_BUNNY ? SFX_SQUEAK : SFX_OINK, -7, m->x, m->y + 0.5f, m->z);   /* a low, last sound */
+                trail(TK_LIFE, LF_DIED | m->type << 3);
+            }
+        } else if (hash4((int)frame, i, 3, 97) % (ssn == WINTER ? DIE_WINTER : DIE_YEAR) == 0) {
+            m->pad4 = 2;
+            trail(TK_LIFE, LF_OLD | m->type << 3);
         }
     }
 }
@@ -801,10 +809,10 @@ void mobs_update(uint32_t frame)
                 uint32_t r = hash4((int)frame, i, 1, 95);
                 m->think = 40 + (int)(r % 80);
                 float a = (float)(r >> 8 & 1023) * (2 * PI_F / 1024);
-                bool walk = wet || (r >> 20) % 3 != 0;               /* swimming: keep going to a shore */
+                bool walk = wet || (r >> 20) % (mob_old(m) ? 9 : 3) > (mob_old(m) ? 5 : 0);   /* swimming: keep going to a shore; old: rests two times in three */
                 m->mx = walk ? fcos(a) : 0; m->mz = walk ? fsin(a) : 0;
             }
-            wx = m->mx; wz = m->mz; sp = m->type == MOB_BUNNY ? 0.03f : 0.035f;
+            wx = m->mx; wz = m->mz; sp = (m->type == MOB_BUNNY ? 0.03f : 0.035f) * (mob_old(m) ? 0.5f : 1.0f);
             if (m->type == MOB_BOAR && !m->dying && hash4((int)frame, i, 2, 96) % 420 == 0)   /* a content grunt now and then, lower than its hurt one */
                 sfx_at_pitch(SFX_OINK, mob_young(m) ? 4 : -4, m->x, m->y + 0.5f, m->z);
             if (mob_young(m)) {                                /* a young one keeps to its mother, or to the nearest grown one of its kind */

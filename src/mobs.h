@@ -17,14 +17,17 @@ typedef struct mob_s {
 } mob_t;
 #define MAX_MOBS 8
 #define YOUNG_K  0.6f                      /* a wild one's young: its size beside a grown one */
-#define DIE_WINTER 30                       /* a grown wild one dies of its age: one minute in this in winter, */
+#define DIE_WINTER 30                       /* a grown wild one grows old: one minute in this in winter, */
 #define DIE_YEAR 200                        /* one in this the rest of the year */
+#define OLD_DIE  4                          /* an old one dies of its age: one minute in this (in winter, OLD_DIE / 2) */
+#define DIE_OLD_T 90                        /* frames of an old one's end: it lies down, slowly, then the puff */
 #define DIE_T    18                        /* frames from a kill to gone: a red squash, then a puff */
 #define PUFF_T   6                         /* the last frames of those: the puff */
 extern mob_t mobs[MAX_MOBS];
 extern bool gloom_ways;                    /* a Gloom steers round what is in its way (mobs.c); tests: false = the straight chase */
 void mobs_clear(void);
 void mobs_update(uint32_t frame);
+bool mob_old(const mob_t *m);                     /* a wild bunny or boar grown old (pad4 2): grey, slow, resting */
 bool mob_young(const mob_t *m);                   /* a wild bunny or boar born this spring (pad4) */
 int  mob_aimed(float reach, float *dist);         /* index or -1 */
 void mob_hit(int i, int dmg, float dx, float dz);

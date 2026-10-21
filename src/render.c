@@ -569,9 +569,11 @@ static void add_sprite(const mob_t *m)
     }
     float w = a->bw, h = a->bh;
     if (mob_young(m)) { w *= YOUNG_K; h *= YOUNG_K; }      /* a wild one's young: smaller */
-    if (m->dying > PUFF_T) {                                  /* dying: squashes flat, a little wider */
-        float k = (float)(DIE_T - m->dying) / (float)(DIE_T - PUFF_T);
-        h *= 1.0f - 0.75f * k; w *= 1.0f + 0.35f * k;
+    if (m->dying > PUFF_T) {                                  /* dying: squashes flat, a little wider; of its age: lies down slowly */
+        int t0 = mob_old(m) ? DIE_OLD_T : DIE_T;
+        float k = (float)(t0 - m->dying) / (float)(t0 - PUFF_T);
+        if (mob_old(m)) { h *= 1.0f - 0.55f * k; w *= 1.0f + 0.25f * k; }
+        else { h *= 1.0f - 0.75f * k; w *= 1.0f + 0.35f * k; }
     }
     int rows = a->h;
     if (m->pet && (M.pets[m->pet - 1].sit || m->fed)) {      /* a pet that waits, or rests, sits: legs tucked under, body on the ground */
@@ -608,7 +610,12 @@ static void add_sprite(const mob_t *m)
     int lvl = light_at(ffloor(m->x), ffloor(m->y + 0.5f), ffloor(m->z)), fog = fog_of(v.t);
     bool glow = m->pet && M.pets[m->pet - 1].bond >= BOND_GLOW && lvl < 4;   /* a close pet glows faintly in the dark */
     if (glow) lvl = 4;
-    set_pal(&v, a, lvl, fog, m->hurt != 0 || m->dying, m->type == MOB_GLOOM ? 2 : -1);   /* glowing eyes ignore the dark */
+    set_pal(&v, a, lvl, fog, m->hurt != 0 || (m->dying && !mob_old(m)), m->type == MOB_GLOOM ? 2 : -1);   /* glowing eyes ignore the dark */
+    if (mob_old(m)) for (int i = 1; i <= 6; i++) {           /* old: its coat greys */
+        uint16_t c = v.pal[i];
+        int l = ((c >> 11) * 8 * 77 + (c >> 5 & 63) * 4 * 150 + (c & 31) * 8 * 29) >> 8;
+        v.pal[i] = blend565(c, RGB565(l + 24 > 255 ? 255 : l + 24, l + 24 > 255 ? 255 : l + 24, l + 28 > 255 ? 255 : l + 28), 14);
+    }
     if (m->type == MOB_GLOOM && m->pad2 && !m->hurt && !m->dying) {   /* a raider's kind, told by its colour: HULK earth, SWIMMER water, SHADE night */
         for (int i = 1; i <= 6; i++) if (i != 2) v.pal[i] = blend565(v.pal[i], kind_c[m->pad2 - 1], 3);
     }

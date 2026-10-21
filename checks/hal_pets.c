@@ -183,9 +183,9 @@ int main(void)
                     mobs[i].x = P.x + 3.0f + (float)n; mobs[i].y = P.y; mobs[i].z = P.z + 3.0f; n++;
                 }
                 mobs_update(60u * TARGET_FPS * (uint32_t)(k + 1) + 30);
-                for (int i = 0; i < MAX_MOBS; i++) died[s] += mobs[i].type && !mobs[i].pet && mobs[i].dying != 0;
+                for (int i = 0; i < MAX_MOBS; i++) died[s] += mobs[i].type && !mobs[i].pet && mob_old(&mobs[i]);
             }
-            printf("wild ones in the %s: %d mothers, %d young (%d%%), at most %d out, %d of 3600 died of their age\n",
+            printf("wild ones in the %s: %d mothers, %d young (%d%%), at most %d out, %d of 3600 grew old\n",
                    sn[s], moms[s], born[s], moms[s] ? 100 * born[s] / moms[s] : 0, most[s], died[s]);
         }
         CHECK(moms[0] >= 300 && moms[3] >= 300, "the test's land grows grass enough for spawns (%d, %d)", moms[0], moms[3]);
@@ -193,8 +193,45 @@ int main(void)
         CHECK(born[1] * 100 >= moms[1] * 12 && born[1] * 100 <= moms[1] * 38, "summer: about one in four (%d of %d)", born[1], moms[1]);
         CHECK(!born[2] && !born[3], "none born in autumn or winter (%d, %d)", born[2], born[3]);
         CHECK(most[3] == 1 && most[2] == 2 && most[1] >= 3 && most[0] >= 3, "fewest out in winter: %d winter, %d autumn, %d summer", most[3], most[2], most[1]);
-        CHECK(died[3] >= 3600 / 45 && died[3] <= 3600 / 20, "winter: about one grown one in 30 a minute dies (%d of 3600)", died[3]);
-        CHECK(died[1] <= 3600 / 120 && died[3] >= 3 * died[1], "summer: few die, a third of winter's or fewer (%d vs %d)", died[1], died[3]);
+        CHECK(died[3] >= 3600 / 45 && died[3] <= 3600 / 20, "winter: about one grown one in 30 a minute grows old (%d of 3600)", died[3]);
+        CHECK(died[1] <= 3600 / 120 && died[3] >= 3 * died[1], "summer: few grow old, a third of winter's or fewer (%d vs %d)", died[1], died[3]);
+        {   /* old age reads as such: an old one is seen minutes before its end, slower, resting, and its end is slow */
+            M.start = 1 + SUMMER;
+            for (int i = 0; i < MAX_MOBS; i++) if (!mobs[i].pet) mobs[i].type = 0;
+            int oi = -1, ai = -1;
+            for (int i = 0; i < MAX_MOBS; i++) if (!mobs[i].type) { if (oi < 0) oi = i; else if (ai < 0) ai = i; }
+            long mins = 0, ends = 0, oldwalk = 0, walk = 0, once = 0;
+            for (int t = 0; t < 400; t++) {                  /* an old one, a minute at a time, till it dies: how long it is seen old */
+                memset(&mobs[oi], 0, sizeof mobs[oi]);
+                mobs[oi].type = t & 1 ? MOB_BOAR : MOB_BUNNY; mobs[oi].hp = 10; mobs[oi].pad4 = 2;
+                mobs[oi].x = P.x + 3.0f; mobs[oi].y = P.y; mobs[oi].z = P.z + 3.0f;
+                int k = 0;
+                while (!mobs[oi].dying && k < 60) { mobs_update(60u * TARGET_FPS * (uint32_t)(++k + t * 64) + 30); }
+                mins += k; ends++; once += k == 1;
+                mobs[oi].type = 0;
+            }
+            for (int w = 0; w < 2; w++) {                    /* an old one and a grown one wander 60 s: the ground each covers */
+                int i = w ? ai : oi;
+                memset(&mobs[i], 0, sizeof mobs[i]);
+                mobs[i].type = MOB_BOAR; mobs[i].hp = 10; mobs[i].pad4 = w ? 0 : 2;
+                mobs[i].x = P.x + (w ? -3.0f : 3.0f); mobs[i].y = P.y; mobs[i].z = P.z + 3.0f;
+            }
+            for (int f = 0; f < 60 * TARGET_FPS; f++) {
+                float x0 = mobs[oi].x, z0 = mobs[oi].z, x1 = mobs[ai].x, z1 = mobs[ai].z;
+                mobs_update(7u + (uint32_t)f * 2u);           /* (never on a minute's year tick) */
+                oldwalk += (long)(1000.0f * (fabsf(mobs[oi].x - x0) + fabsf(mobs[oi].z - z0)));
+                walk += (long)(1000.0f * (fabsf(mobs[ai].x - x1) + fabsf(mobs[ai].z - z1)));
+            }
+            mobs[oi].dying = DIE_OLD_T; mobs[oi].pad4 = 2;   /* its end: frames till the puff */
+            int lie = 0;
+            while (mobs[oi].type && mobs[oi].dying > PUFF_T) { mobs_update(9u + (uint32_t)lie * 2u); lie++; }
+            printf("an old one: seen old %ld.%ld minutes on average before its end (%ld of %ld died the first minute), walks %ld%% of a grown one's ground, lies down for %d frames (a kill: %d)\n",
+                   mins / ends, mins * 10 / ends % 10, once, ends, walk ? oldwalk * 100 / walk : 0, lie, DIE_T - PUFF_T);
+            CHECK(mins >= ends * 3 && mins <= ends * 5 && once * 100 <= ends * 35, "an old one is seen old 3-5 minutes before its end, rarely under one");
+            CHECK(walk > 0 && oldwalk * 100 <= walk * 35, "an old one covers a third of a grown one's ground or less (slow, resting)");
+            CHECK(lie >= 2 * TARGET_FPS && lie >= 5 * (DIE_T - PUFF_T), "its end is slow: lies down over 2 s or more, five times a kill's");
+            for (int i = 0; i < MAX_MOBS; i++) if (!mobs[i].pet) mobs[i].type = 0;
+        }
         M.start = 1 + SPRING;                                /* a young one five blocks from its mother goes to her */
         for (int i = 0; i < MAX_MOBS; i++) if (!mobs[i].pet) mobs[i].type = 0;
         int mi = -1, yi = -1;
