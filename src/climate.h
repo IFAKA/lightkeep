@@ -23,6 +23,9 @@ int  climate_season(void);                /* -256 deep winter .. 256 high summer
 int  climate_wetyear(void);               /* -256 a dry year .. 256 a wet one (a 5-year cycle) */
 int  climate_temp_now(int x, int z);       /* the temperature with the season */
 bool snow_at(int x, int z);               /* snow on the ground now */
+int  fire_odds(int x, int z);              /* of 1024: a 64-block patch's chance of a fire a world year */
+int  fire_since(int x, int z);             /* game days since a fire burnt here (in the last 7 world years), -1 none */
+#define BURN_SNAG 3                         /* days a burnt wood stands dead, then lies fallen as long, then grows again */
 void cover_column(int x, int z, int h, uint8_t *c);   /* gen_column: flowers, young trees, bare ground, by season and towns */
 uint32_t cover_sig(void);
 int  climate_weather_at(int x, int z);    /* rain or snow there now: 0 none .. 255 heavy (fronts on the wind) */

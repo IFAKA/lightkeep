@@ -142,11 +142,9 @@ int climate_season(void)
     return (int)(256 * fcos((world_year() - WARMEST) * (2 * PI_F / YEAR_D)));
 }
 
-int climate_wetyear(void)
-{
-    if (!in_world) return 0;
-    return (int)(256 * fsin((float)((M.day + (wseed & 255)) % ENSO) * (2 * PI_F / ENSO)));
-}
+static int wet_on(int d) { return (int)(256 * fsin((float)(((uint32_t)d + (wseed & 255)) % ENSO) * (2 * PI_F / ENSO))); }
+
+int climate_wetyear(void) { return in_world ? wet_on(M.day) : 0; }
 
 int nature_day(void) { return in_world ? (int)M.day : 0; }
 
@@ -173,6 +171,66 @@ static int tended(int x, int z)
     return t;
 }
 
+/* ---------- fire: dry land burns, and comes back ----------
+ * One 64x64 patch, one chance a world year, late in its summer: by the land's fuel and dryness (the fire-return
+ * intervals of real lands: a dry grassland every few years, a wet forest once in a century or more, the tundra seldom,
+ * a desert never: nothing to burn), twice as likely in a dry year, half in a wet one; never on a town's land. A fire
+ * burns a ragged round of 18-31 blocks: its trees stand dead and fall, the ground lies black (bare dirt) for 3 days,
+ * then flowers come thick till the next summer's end (fireweed), and a new wood comes up all at once, of one age. */
+#define FIRE_P    64                        /* a patch's side */
+#define FIRE_BACK 7                         /* world years looked back: what burnt longer ago has grown over */
+#define BURN_BARE 3                         /* days black */
+#define BURN_BLOOM 40                       /* days of the flowers that follow */
+typedef struct { int16_t cx, cz, r; uint16_t d; } burn_t;   /* a burn's middle, its radius, the nature day it burnt */
+#define FC 4
+static struct { int px, pz, day; uint32_t seed; uint8_t n; burn_t b[FIRE_BACK]; } fcache[FC];
+
+int fire_odds(int x, int z)                /* of 1024, a patch's chance a world year (its middle's land) */
+{
+    clim_t c = climate_at(x, z);
+    if (height_at(x, z) <= SEA || c.t < T_TREES || (c.t > T_DESERT && c.m < M_DESERT)) return 0;
+    if (c.t < T_COLD) return 12;                           /* boreal and alpine: about once in 80 years */
+    if (c.m > M_WET) return 8;                             /* a wet forest: once in a century or more */
+    int p = 420 - (c.m - M_DESERT) * 380 / (M_WET - M_DESERT);   /* a dry grassland every 2-3 years, a wet one every 10 */
+    return p < 30 ? 30 : p > 420 ? 420 : p;
+}
+
+static int wday0(void) { int s0 = M.start ? M.start - 1 : M.season ? M.season - 1 : SUMMER; return s0 * SEASON_D - 1; }   /* the world's day number, less the nature day */
+
+static int burns_of(int px, int pz, burn_t *b)
+{
+    int d = nature_day(), w = d + wday0(), y0 = w / YEAR_D, n = 0;
+    int mx = px * FIRE_P + FIRE_P / 2, mz = pz * FIRE_P + FIRE_P / 2, odds = fire_odds(mx, mz);
+    if (!odds) return 0;
+    for (int y = y0; y > y0 - FIRE_BACK && y >= 0; y--) {
+        uint32_t r = hash4(px, y, pz, 71);
+        int fd = y * YEAR_D + 12 + (int)((r >> 10) % 8) - wday0();   /* late summer: the dry end of it */
+        if (fd > d || fd < 1) continue;
+        int o = odds, wy = wet_on(fd);
+        if (wy < -128) o *= 2; else if (wy > 128) o /= 2;
+        if ((int)(r % 1024) >= o) continue;
+        b[n++] = (burn_t){(int16_t)(mx + (int)((r >> 13) % 13) - 6), (int16_t)(mz + (int)((r >> 17) % 13) - 6), (int16_t)(18 + (int)((r >> 21) % 14)), (uint16_t)fd};
+    }
+    return n;
+}
+
+int fire_since(int x, int z)
+{
+    if (!in_world) return -1;
+    int px = x >> 6, pz = z >> 6, d = nature_day();          /* (FIRE_P 64: a floor)*/
+    unsigned i = (unsigned)(px * 7 + pz * 3) & (FC - 1);
+    if (fcache[i].px != px || fcache[i].pz != pz || fcache[i].day != d || fcache[i].seed != wseed) {
+        fcache[i].px = px; fcache[i].pz = pz; fcache[i].day = d; fcache[i].seed = wseed;
+        fcache[i].n = (uint8_t)burns_of(px, pz, fcache[i].b);
+    }
+    for (int k = 0; k < fcache[i].n; k++) {                /* the latest first */
+        const burn_t *b = &fcache[i].b[k];
+        int dx = x - b->cx, dz = z - b->cz, r = b->r + (vnoise2(x, z, 3, 72) - 128) / 20;   /* a ragged edge */
+        if (dx * dx + dz * dz <= r * r) return tended(x, z) || desert_at(x, z) ? -1 : d - b->d;   /* (nothing to burn on a desert)*/
+    }
+    return -1;
+}
+
 /* gen_column's cover on its top (h): flowers, young trees, bare ground, a desert's bloom */
 void cover_column(int x, int z, int h, uint8_t *c)
 {
@@ -189,10 +247,10 @@ void cover_column(int x, int z, int h, uint8_t *c)
         if (h > SEA + 1 && me > M_DESERT - 12 && te > T_DESERT && (int)(r % 128) < (me - (M_DESERT - 12)) / 2) c[h + 1] = (uint8_t)colour;
         return;
     }
-    int t = tended(x, z);
-    if (t < 0) { c[h] = DIRT; return; }                   /* the dark's nest: the land round it dies */
+    int t = tended(x, z), fs = fire_since(x, z);
+    if (t < 0 || (fs >= 0 && fs < BURN_BARE)) { c[h] = DIRT; return; }   /* the dark's nest: the land round it dies; a fire's: black */
     if (te < T_GROW) return;                              /* too cold to grow (the cold months): no flowers */
-    int f = (me - 60) / 12 + (te - T_GROW) / 16 + t * 8;   /* of 128: by the rain and the warmth, more where tended */
+    int f = (me - 60) / 12 + (te - T_GROW) / 16 + t * 8 + (fs >= 0 && fs < BURN_BLOOM) * 40;   /* of 128: by the rain and the warmth, more where tended, thick after a fire */
     if ((int)(r % 128) < f) { c[h + 1] = (uint8_t)colour; return; }
     if ((t > 0 || me > M_WET) && (int)((r >> 12) % 256) < 3 + t * 6) c[h + 1] = SAPLING;   /* young trees: the forest's edge, a town's */
 }
@@ -214,7 +272,7 @@ int climate_weather_at(int x, int z)
 }
 
 static uint8_t wet_now, snow_now;
-static int8_t rained;                        /* the trail's last weather: 0 clear, 1 rain, 2 snow */           /* the weather where the player is, eased */
+static int8_t rained, in_burn;                        /* the trail's last weather: 0 clear, 1 rain, 2 snow */           /* the weather where the player is, eased */
 
 static int16_t hold = -1, hold_snow = -1;         /* a test fixes the weather (-1: free) */
 void climate_hold(int wet, int snow) { hold = (int16_t)wet; hold_snow = (int16_t)snow; if (wet >= 0) wet_now = (uint8_t)wet; if (snow >= 0) snow_now = (uint8_t)snow; }
@@ -255,6 +313,8 @@ void climate_tick(uint32_t frame)
     if (f != felt) { if (felt >= 0) trail(TK_ZONE, f); felt = f; }   /* measured: which lands, and seasons, are walked in */
     int w = wet_now > 96 ? 1 + snow_now : 0;
     if (w != rained) { trail(TK_WEATHER, w | (mood.space != 0) << 2); rained = (int8_t)w; }   /* and the weather met, and where */
+    int fs = fire_since(px, pz), burn = fs >= 0 && fs < BURN_BLOOM ? 1 + (fs >= BURN_BARE) : 0;
+    if (burn != in_burn) { if (burn) trail(TK_LIFE, LF_BURN | (burn - 1) << 3); in_burn = (int8_t)burn; }   /* and a fire's land met */
     uint32_t s = cover_sig();
     if (made_seed != wseed) { made_sig = s; made_seed = wseed; return; }   /* a world just put in: made with this cover */
     if (s == made_sig) return;
@@ -262,4 +322,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof hold + sizeof hold_snow + sizeof rained + 1; }
+size_t climate_ram(void) { return sizeof cache + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + 1; }

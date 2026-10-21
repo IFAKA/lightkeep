@@ -45,6 +45,7 @@ static const char *what(trail_ev_t e, char *b, size_t n)
     else if (k == TK_TAME && a & 128) snprintf(b, n, "%s %s", a & 64 ? "climbed out of a trap:" : "tamed a raider:", (const char *const[]){"GLOOM", "HULK", "SWIMMER", "HULK-SWIMMER", "SHADE", "HULK-SHADE", "SWIMMER-SHADE", "ALL THREE"}[a & 7]);
     else if (k == TK_STUCK) snprintf(b, n, "%s %s", tk_name[k], (const char *const[]){"a raider skipped over it", "a raider set on the ground", "a raider walled in, gone", "a Gloom stepped aside", "a Gloom searched a way", "a Gloom found no way"}[a < 6 ? a : 0]);
     else if (k == TK_WEATHER) snprintf(b, n, "%s %s%s", tk_name[k], (const char *const[]){"clear", "rain", "snow", "?"}[a & 3], a >> 2 & 1 ? " (under cover)" : "");
+    else if (k == TK_LIFE && (a & 7) == LF_BURN) snprintf(b, n, "%s walked into a fire's land, %s", tk_name[k], a >> 3 & 1 ? "in flower" : "black");
     else if (k == TK_LIFE) snprintf(b, n, "%s wood from a %s tree", tk_name[k], (const char *const[]){"sapling", "young", "grown", "old", "dead standing", "fallen", "?", "?"}[a >> 3 & 7]);
     else if (k == TK_ZONE) snprintf(b, n, "%s %s%s, season %d of 8 (0 deep winter)", tk_name[k], (const char *const[]){"plains", "desert", "cold land", "forest"}[a & 3], a >> 2 & 1 ? " (snow underfoot)" : "", a >> 3 & 15);
     else if (k == TK_GATE) snprintf(b, n, "%s a %s at the %s mouth: %s", tk_name[k], kind_name[a >> 4 & 7], (const char *const[]){"north", "east", "south", "west"}[a & 3], (const char *const[]){"its wall", "its water", "its light", "?"}[a >> 2 & 3]);

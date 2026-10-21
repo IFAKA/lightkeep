@@ -16,6 +16,9 @@
  *   trees       each cell's tree lives 24-48 days, stands dead, falls and rots, the next most often at a new spot:
  *               the shares of each age as the model's (sapling 5%, young 10%, grown 55%, old 18%, dead 13%), the wood
  *               as thick at the end as at the start (the window made again by day, a roof over a trunk: build/keeps)
+ *   fire        a spot burns every 3-15 world years on a grassland (real 2-25), 60+ in a wet forest, 40+ in the cold,
+ *               never on a desert, mostly in dry years; after one the ground is black, its trees stand dead, fall, and
+ *               a young wood comes up all at once; flowers come thick
  *   weather     fronts on the wind: wet 6-22% of the time on land, a desert a quarter of a forest's or less, a
  *               forest wetter than plains, a spell 2-8 game hours, the front upwind three hours before
  *
@@ -206,6 +209,72 @@ int main(int argc, char **argv)
             }
     }
     in_world = false; M.day = 0;
+
+    /* ---------- fire: seed 1, a land grid, ten world years ---------- */
+    in_world = true; M.start = 1 + SPRING;
+    enum { FG = 48, FDAYS = 10 * YEAR_D, NEV = 64 };
+    long fires[4] = {0}, fspots[4] = {0}, fdry = 0, fwet = 0, nev = 0;
+    static struct { int16_t x, z; uint16_t d; } ev[NEV];
+    for (int i = 0; i < FG; i++)
+        for (int j = 0; j < FG; j++) {
+            int x = (i - FG / 2) * 80 + 7, z = (j - FG / 2) * 80 + 7;
+            if (height_at(x, z) <= SEA) continue;
+            int k = climate_zone(x, z);
+            fspots[k]++;
+            for (int d = 1; d <= FDAYS; d++) {
+                M.day = (uint16_t)d;
+                if (fire_since(x, z) != 0) continue;
+                fires[k]++;
+                int wy = climate_wetyear(); fdry += wy < -128; fwet += wy > 128;
+                if (k == Z_PLAIN && nev < NEV) ev[nev++].x = (int16_t)x, ev[nev - 1].z = (int16_t)z, ev[nev - 1].d = (uint16_t)d;
+            }
+        }
+    long black = 0, tops = 0, dead1 = 0, dead4 = 0, trees1 = 0, trees4 = 0, young = 0, trees10 = 0, fl_in = 0, fl_out = 0;
+    for (int e = 0; e < nev; e++) {
+        int x = ev[e].x, z = ev[e].z;
+        for (int a = -4; a <= 4; a++) for (int b = -4; b <= 4; b++) {     /* the ground the day after */
+            M.day = (uint16_t)(ev[e].d - 1);
+            int h = height_at(x + a, z + b);
+            if (h <= SEA + 1) continue;
+            gen_column(x + a, z + b, col);
+            if (col[h] != GRASS) continue;                                   /* (grass the day before) */
+            M.day = (uint16_t)(ev[e].d + 1);
+            if (fire_since(x + a, z + b) != 1) continue;
+            gen_column(x + a, z + b, col); tops++; black += col[h] == DIRT;
+        }
+        for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {     /* its wood: dead, fallen, then young */
+            int cx = (x >> 0) / 6 + a, cz = z / 6 + b, tx, tz, st;
+            M.day = (uint16_t)(ev[e].d + 1);
+            if (fire_since(cx * 6 + 3, cz * 6 + 3) != 1) continue;   /* (this fire's) */  if (tree_of_cell(cx, cz, &tx, &tz, &st)) { trees1++; dead1 += st == TS_SNAG; }
+            M.day = (uint16_t)(ev[e].d + 4);  if (tree_of_cell(cx, cz, &tx, &tz, &st)) { trees4++; dead4 += st == TS_FALLEN; }
+            M.day = (uint16_t)(ev[e].d + 10); if (tree_of_cell(cx, cz, &tx, &tz, &st)) { trees10++; young += st <= TS_YOUNG; }
+        }
+        for (int d = ev[e].d + BURN_SNAG; d < ev[e].d + 40; d++) {          /* the first warm day after: its flowers, and the land 160 blocks off */
+            M.day = (uint16_t)d;
+            if (climate_temp_now(x, z) < 116 || fire_since(x, z) < 0) continue;
+            for (int a = -4; a <= 4; a++) for (int b = -4; b <= 4; b++)
+                for (int o = 0; o < 2; o++) {
+                    int xx = x + a + o * 160, h = height_at(xx, z + b);
+                    if (h <= SEA + 1 || (o == 0 && fire_since(xx, z + b) < 0) || (o == 1 && (fire_since(xx, z + b) >= 0 || climate_zone(xx, z + b) != Z_PLAIN))) continue;
+                    gen_column(xx, z + b, col);
+                    long *f = o ? &fl_out : &fl_in;
+                    *f += col[h + 1] >= FLOWER_R && col[h + 1] <= FLOWER_W;
+                }
+            break;
+        }
+    }
+    in_world = false; M.day = 0; M.start = 0;
+    double fri[4];
+    for (int k = 0; k < 4; k++) fri[k] = fires[k] ? (double)fspots[k] * FDAYS / YEAR_D / fires[k] : 9999;
+    printf("fire: a spot burns every %.0f world years in the plains, %.0f in a forest, %.0f in the cold, %.0f in a desert; %ld in dry years, %ld in wet; "
+           "after one: %ld of %ld tops black, %ld of %ld trees dead standing, %ld of %ld fallen, %ld of %ld young six days on; flowers in the burn %ld, outside %ld\n",
+           fri[0], fri[3], fri[2], fri[1], fdry, fwet, black, tops, dead1, trees1, dead4, trees4, young, trees10, fl_in, fl_out);
+    CHECK(fri[0] >= 3 && fri[0] <= 15, "a grassland burns every 3-15 years (real: 2-25)");
+    CHECK(fri[3] >= 60 && fri[2] >= 40 && fires[1] == 0, "a wet forest once in 60+ years, the cold in 40+, a desert never");
+    CHECK(fdry > fwet * 2, "fires come in the dry years");
+    CHECK(nev >= 20 && black * 10 >= tops * 9, "a fire leaves the ground black (%ld)", nev);
+    CHECK(trees1 >= 10 && dead1 == trees1 && dead4 == trees4 && young * 10 >= trees10 * 9, "its trees stand dead, fall, and a young wood comes up all at once");
+    CHECK(fl_in > fl_out * 2 && fl_in > 30, "flowers come thick after a fire");
     double sh[NTS_TREE];
     for (int k = 0; k < NTS_TREE; k++) sh[k] = 100.0 * stn[k] / (tcells ? tcells : 1);
     printf("trees' lives: sapling %.0f%%, young %.0f%%, grown %.0f%%, old %.0f%%, dead standing %.0f%%, fallen %.0f%%; %ld new trees in %d days, %.0f%% at a new spot; "

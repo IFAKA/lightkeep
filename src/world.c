@@ -157,15 +157,23 @@ static int tree_in_cell(int cx, int cz, int *tx, int *tz, int *ground, int *stag
 {
     uint32_t c0 = hash4(cx, 0, cz, 21);
     int life = 24 + (int)(c0 % 25), per = life + T_SNAG + T_FALL;
-    uint32_t d = (uint32_t)nature_day() + (c0 >> 8) % (uint32_t)per;
+    int fs = fire_since(cx * TCELL + 3, cz * TCELL + 3), burnt = -1;
+    uint32_t d = (uint32_t)nature_day() + (c0 >> 8) % (uint32_t)per, salt = 0;
+    if (fs >= 2 * BURN_SNAG) { d = (uint32_t)(fs - 2 * BURN_SNAG); salt = (uint32_t)(nature_day() - fs) * 131u; }   /* after a fire: a new wood, all of an age */
+    else if (fs >= 0) { d -= (uint32_t)fs; burnt = fs < BURN_SNAG ? TS_SNAG : TS_FALLEN; }   /* the tree the fire found: dead */
     int gen = (int)(d / (uint32_t)per), age = (int)(d % (uint32_t)per);
-    uint32_t r = hash4(cx, gen, cz, 23);                  /* this generation's: whether, where, how tall */
+    uint32_t r = hash4(cx, gen + (int)salt, cz, 23);       /* this generation's: whether, where, how tall */
     if ((int)(r % 96) >= tree_share(cx * TCELL, cz * TCELL)) return 0;   /* by the rain and the cold (climate.c) */
     *tx = cx * TCELL + 1 + (int)((r >> 4) % 4);
     *tz = cz * TCELL + 1 + (int)((r >> 8) % 4);
     int h = height_at(*tx, *tz);
     if (h <= SEA + 1 || h > BUILD_TOP - 12 || built_col(*tx, *tz)) return 0;
     *ground = h;
+    if (burnt >= 0) {                                      /* a sapling, or wood already dead, burnt away */
+        if (age < T_YOUNG || age >= life) return 0;
+        *stage = burnt; *dir = (int)(r >> 20) & 3;
+        return 4 + (int)((r >> 12) % 2);
+    }
     *stage = age < T_SAP ? TS_SAPLING : age < T_YOUNG ? TS_YOUNG : age < life * 4 / 5 ? TS_GROWN : age < life ? TS_OLD
            : age < life + T_SNAG ? TS_SNAG : TS_FALLEN;
     *dir = (int)(r >> 20) & 3;
