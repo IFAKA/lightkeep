@@ -658,11 +658,11 @@ void march_land_text(int set, int ring, char *t, int n)
 static void mul_line(char *t, int n, const uint16_t mul[NKR])
 {
     static const char *const w[NKR] = {"WOOD", "STONE", "ORE", "CROPS"};
-    ui_fmt(t, (size_t)n, "LAND:");
+    t[0] = 0;
     for (int r = 0; r < NKR; r++) {
         int len = (int)strlen(t);
-        if (mul[r] % 100) ui_fmt(t + len, (size_t)(n - len), " %s X%d.%d", w[r], mul[r] / 100, mul[r] % 100 / 10);
-        else ui_fmt(t + len, (size_t)(n - len), " %s X%d", w[r], mul[r] / 100);
+        if (mul[r] % 100) ui_fmt(t + len, (size_t)(n - len), "%s%s X%d.%d", len ? " " : "", w[r], mul[r] / 100, mul[r] % 100 / 10);
+        else ui_fmt(t + len, (size_t)(n - len), "%s%s X%d", len ? " " : "", w[r], mul[r] / 100);
     }
 }
 
@@ -698,7 +698,7 @@ bool march_hud(char l[3][48], int *col)
         const live_t *lv = &MR.live[live_find(ring, sector)];
         ui_fmt(l[0], 48, "YOUR %s REGION%s", t, lv->mastered ? ", MASTERED" : "");
         int n = march_night_add(P.x, P.z);
-        if (n) ui_fmt(l[2], 48, "TOWNS %d/4   NIGHTS: +%d GLOOMS (NO GUARD)", lv->nk, n), *col = 1;
+        if (n) ui_fmt(l[2], 48, "TOWNS %d/4 NIGHTS +%d GLOOMS NO GUARD", lv->nk, n), *col = 1;
         else ui_fmt(l[2], 48, "TOWNS %d/4   STORED: %d LOG %d IRON", lv->nk, lv->store[KR_WOOD], lv->store[KR_ORE]);
     }
     return true;
