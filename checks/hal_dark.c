@@ -25,6 +25,11 @@
  *          weakest-looking mouth; the planner leaves a decoy mouth open (1: where it stands, 2: elsewhere) with a pit that holds
  *          N raiders. Planner held 84 -> 78 (decoy where it stands: it is pinned there all night) or 73-77 (decoy elsewhere),
  *          at push 0.3, R 5, any N. A bluff fights the one-position rule; the push only ever hurts the player.)
+ *          --day T --yield K --cost W --wear V (a budget experiment, off by default: the day's T trips mine K materials each,
+ *          a scouting trip takes --scout trips, a rebuilt mouth costs W, each raider a defence stops spends V). Findings: at the
+ *          game's real scale (T 18, K 2) the ladder is the unbudgeted one (87 / 76 / 54): what is mined does not change the night.
+ *          With --wear 1 mining matters up to about one material a raider (4 x R), then saturates. Scouting vs mining is a real
+ *          choice only at --scout 3 (planner wins 43% of cells, reader 53%); at 1 trip the planner wins 86% (dominant).)
  *          --sweep LO..HI (runs --r from LO to HI)
  *          --extra E (E trails get one more raider)   --land dark,wild (a region's rules, as the game reads them:
  *          siege.c's dark_land)   --lean T (nests start without trait T)   --sight 1 (SWAMP: raiders seen only
@@ -77,7 +82,7 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 enum { P_STATIC, P_GUT, P_READER, P_PLANNER, P_FULL, P_GUARD, NPOL };
 static const char *pol_name[NPOL] = { "static", "gut", "reader", "planner", "full", "guard" };
 
-typedef struct { int r, acts, scout, good, seeds, nights, cap, hulk, ndefs; int defs[3]; float push; int lean, sight, flood, deep, extra, trap, gacts, grebuild, gafter, lure, funnel, pit; } cfg_t;
+typedef struct { int r, acts, scout, good, seeds, nights, cap, hulk, ndefs; int defs[3]; float push; int lean, sight, flood, deep, extra, trap, gacts, grebuild, gafter, lure, funnel, pit, day, yield, cost, wear; } cfg_t;
 typedef struct { float bites, held, top, mix[DK_KINDS], luck, choices, caught[DK_KINDS]; } out_t;
 static float caught_[DK_KINDS];
 
@@ -142,19 +147,25 @@ static void night_one(const cfg_t *c, int pol, uint32_t *rng, int *picks, float 
     for (int i = nch - 1; i > 0; i--) { int j = (int)(dark_rand(rng) % (uint32_t)(i + 1)); int t = ch[i]; ch[i] = ch[j]; ch[j] = t; }
     if (pol == P_PLANNER || pol == P_FULL)
         for (int i = 1; i < nch; i++) for (int j = i; j > 0 && gain[ch[j]] > gain[ch[j - 1]]; j--) { int t = ch[j]; ch[j] = ch[j - 1]; ch[j - 1] = t; }
+    int mat = 0;   /* --day T --yield K --cost W: the day's T slots mine K materials each (a scouting trip takes slots); a rebuilt mouth costs W, a night action 1 */
+    if (c->day && pol != P_STATIC && pol != P_GUARD) mat = (c->day - (pol == P_PLANNER || pol == P_FULL ? c->scout : 0)) * c->yield;
     int rebuilt = 0;
-    for (int i = 0; i < nch && i < (c->flood ? 4 : pol == P_GUARD ? c->grebuild : 2); i++) { lay_[ch[i]] = want[ch[i]]; rebuilt += ch[i] < c->flood; }
+    for (int i = 0; i < nch && i < (c->day ? 4 : c->flood ? 4 : pol == P_GUARD ? c->grebuild : 2); i++) {
+        if (c->day) { if (mat < c->cost) break; mat -= c->cost; }
+        lay_[ch[i]] = want[ch[i]]; rebuilt += ch[i] < c->flood;
+    }
     for (int s = 0; s < 4; s++) { picks[lay_[s]]++; cur[s] = lay_[s]; }
     int trap = -1;   /* stage 3: a pit in the middle of the mouth that leaks most anyway; it holds the first to come, then reads OPEN */
     if (c->trap && pol != P_STATIC) { trap = scouted; cur[trap] = DEF_OPEN; }
 
     float born[4][DK_KINDS];
     for (int s = 0; s < 4; s++) for (int k = 0; k < DK_KINDS; k++) born[s][k] = 0;
-    int acts = pol == P_STATIC || pol == P_GUARD ? 0 : (pol == P_PLANNER || pol == P_FULL) ? c->acts - c->scout : c->acts;
+    int acts = c->day ? mat : pol == P_STATIC || pol == P_GUARD ? 0 : (pol == P_PLANNER || pol == P_FULL) ? c->acts - c->scout : c->acts;
     if (c->flood) acts -= rebuilt;
     int pos = pol == P_GUT ? (int)(dark_rand(rng) % 4) : stand(pol, scouted);
     int pit = 0, dpos = 0;   /* --pit N: the funnel's pit holds the first N raiders to come (a kill zone) */
     if (c->funnel && pol == P_PLANNER) { dpos = c->funnel == 2 ? (pos + 1) % 4 : pos; cur[dpos] = DEF_OPEN; pit = c->pit; }
+    int wp = mat;
     bool spent = false;
     int bites = 0, gacts[4] = {c->gacts, c->gacts, c->gacts, c->gacts};   /* guards: one change each, at their own mouth (no push: the player is not there) */
     for (int i = 0; i < n; i++) {
@@ -185,6 +196,7 @@ static void night_one(const cfg_t *c, int pol, uint32_t *rng, int *picks, float 
         if (pit > 0 && s == dpos && !dark_pass(k, cur[s]) == 0 && cur[s] == DEF_OPEN) { pit--; caught_[k]++; for (int j = 0; j < DK_KINDS; j++) seen[s][j] *= 0.97f; seen[s][k] += 1; continue; }
         if (s == trap) { trap = -1; caught_[k]++; if (pol != P_GUT && acts > 0) pos = stand(pol, scouted); continue; }
         bool stopped = !dark_pass(k, cur[s]);
+        if (c->wear && c->day && stopped) { if (wp >= c->wear) wp -= c->wear; else stopped = false; }   /* --wear W: every raider a defence stops spends W of what was carried; with none left it fails */
         if (!c->sight || s == pos || !stopped) {   /* SWAMP: a raider is seen near the player, or at the store */
             for (int j = 0; j < DK_KINDS; j++) seen[s][j] *= 0.97f;
             seen[s][k] += 1;
@@ -354,6 +366,10 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--lure")) c.lure = atoi(v);
         else if (!strcmp(a, "--funnel")) c.funnel = atoi(v);
         else if (!strcmp(a, "--pit")) c.pit = atoi(v);
+        else if (!strcmp(a, "--day")) c.day = atoi(v);
+        else if (!strcmp(a, "--yield")) c.yield = atoi(v);
+        else if (!strcmp(a, "--cost")) c.cost = atoi(v);
+        else if (!strcmp(a, "--wear")) c.wear = atoi(v);
         else if (!strcmp(a, "--gacts")) c.gacts = atoi(v);
         else if (!strcmp(a, "--grebuild")) c.grebuild = atoi(v);
         else if (!strcmp(a, "--gafter")) c.gafter = atoi(v);
