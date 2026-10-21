@@ -100,6 +100,13 @@ a tired field (ash) makes it rich at once. The sign: the farmland pales to a dus
 winter (under -3 C) the ground is frozen: the hoe and seeds are refused (a dull knock, "THE GROUND IS FROZEN") and
 crops wait for the thaw (build/soil; trail TK_CROP: each harvest with the soil's state, each rest, ash, refusal).
 
+Water by the weather and the moon (climate.c, world.c, milestone 16): a river's reach (64 blocks) rises over its
+low banks after wet days (the soil's past 3 days of rain) and falls off its shallow bed in a dry spell. The tide: on
+days near new and full moon (the real date's) the sea's edge stands a block up twice a day, when the moon is over or
+under you, and a block down between; at half moon it stays. Still water freezes in a cold month: rivers and lakes
+under -5 C, the sea under -10 C, open again in spring. Springs come out of moist hills where the slope falls, one
+place in 64 such; a dry year's none (build/water). Signs: the water itself, the ice, the shore.
+
 Fights: an attack charges (a bar under the cross); one too soon does less (damage x 0.2 + 0.8 c²), and holding
 the button swings at full charge. A swing at nothing is a miss and starts the charge over too, so the bar shows it. Sword 0.6 s for 5 / 7 / 10 (wood, stone, iron), axe 1 s for 7 / 10 / 14,
 pickaxe 0.8 s, hand 0.27 s for 1 (items.c). Each sword tier saves a hit on a Gloom (20 hp: 4, 3, 2 hits).

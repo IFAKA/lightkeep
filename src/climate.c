@@ -214,11 +214,46 @@ int nature_day(void) { return in_world ? (int)M.day + M.aged * YEAR_D : 0; }   /
 
 /* The sea's edge by the year: over the lowest shore in a wet year's spring (the rains and the melt), off the shallowest
    floor in a dry year's summer and autumn. */
-int climate_shore(void)
+int climate_shore_year(void)
 {
     int w = climate_wetyear(), s = season_now();
     if (!in_world || S.seasons == SEASONS_OFF) return 0;
     return w > SHORE_TH && s == SPRING ? 1 : w < -SHORE_TH && (s == SUMMER || s == AUTUMN) ? -1 : 0;
+}
+
+/* The tide (WORLD.md rule 13): the moon pulls the sea up twice a day, high when it stands over or under you (it
+   crosses the sky at noon at new moon, an hour later each 1/30 of the month). A block is a metre and the real range
+   1-3 m, so only the spring tides near new and full moon move the edge a block; a neap tide's half range does not. */
+int climate_tide(void)
+{
+    if (!in_world) return 0;
+    int f = moon_phase(), p = ((int)((uint64_t)M.tod * 1024 / LK_DAY_LEN) - 512 - f) * 2 & 1023;
+    if (!(f < 128 || f > 896 || (f > 384 && f < 640))) return 0;
+    return p < 171 || p > 853 ? 1 : p > 341 && p < 683 ? -1 : 0;
+}
+
+int climate_shore(void)
+{
+    int s = climate_shore_year() + climate_tide();
+    return s > 1 ? 1 : s < -1 ? -1 : s;
+}
+
+/* A river by the past days' rain (rule 10): its reach (64 blocks) rises over its low banks after wet days and falls
+   off its shallow bed in a dry spell, as real rivers' stage follows the rain of their catchment. */
+int climate_river(int x, int z)
+{
+    int s = climate_soil(x & ~63, z & ~63);
+    return s >= RIVER_HIGH ? 1 : s <= -RIVER_HIGH ? -1 : 0;
+}
+
+/* A spring (rule 12): ground water comes out where a hill's slope falls 2 or more beside it, on moist land (the
+   year's mean), one place in 64 such; a dry year's ground water sinks under them. */
+bool spring_at(int x, int z, int h, int wetyear)
+{
+    if (wetyear < -SHORE_TH || hash4(x, 2, z, 72) % 64 || climate_at(x, z).m < 110) return false;
+    static const int8_t d[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    for (int k = 0; k < 4; k++) if (height_at(x + d[k][0], z + d[k][1]) <= h - 2) return true;
+    return false;
 }
 
 int climate_temp_now(int x, int z) { clim_t c = climate_at(x, z); return c.t + c.a * climate_season() / 256; }
@@ -553,8 +588,8 @@ bool climate_snowing(void) { return snow_now; }
 uint32_t cover_sig(void)
 {
     uint32_t h = 2166136261u;                /* the season (32 steps a year), the wet year, the day (trees' lives), where the towns stand */
-    int v[3] = {climate_season() >> 4, climate_wetyear() >> 4, nature_day()};
-    for (int i = 0; i < 3; i++) h = (h ^ (uint32_t)v[i]) * 16777619u;
+    int v[4] = {climate_season() >> 4, climate_wetyear() >> 4, nature_day(), climate_shore()};   /* (and the tide) */
+    for (int i = 0; i < 4; i++) h = (h ^ (uint32_t)v[i]) * 16777619u;
     for (int i = 0; i < KEEPS_ALL; i++) {
         const keep_t *k = keep_get(i);
         if (k) h = (h ^ (uint32_t)(k->x * 4099 + k->z + k->on * 7919)) * 16777619u;

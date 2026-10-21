@@ -61,6 +61,11 @@ int  tree_share(int x, int z);            /* of 96 tree cells, how many hold a t
 int  climate_season(void);                /* -256 deep winter .. 256 high summer in the start's hemisphere; 0: no clock */
 #define ENSO_D 160                          /* game days of a wet and dry year: 5 of the world's years (El Nino: 3 to 7) */
 int  climate_shore(void);                 /* the sea's edge now: 1 over the lowest shore (a wet spring), -1 off the shallowest floor (a dry summer, autumn), 0 */
+int  climate_shore_year(void);            /* the same by the year alone (a desert's wadi runs by it) */
+int  climate_tide(void);                  /* the tide now: 1 high, -1 low, 0 (spring tides only, near new and full moon) */
+#define RIVER_HIGH 15                       /* the soil this wet (of SOIL_MAX) for a river's high water, as dry for its low */
+int  climate_river(int x, int z);          /* a river's water there by the past days' rain: 1 over its low banks, -1 off its shallows, 0 */
+bool spring_at(int x, int z, int h, int wetyear);   /* a spring comes out of this column's top (gen_column) */
 int  climate_wetyear(void);               /* -256 a dry year .. 256 a wet one (a 5-year cycle) */
 int  climate_temp_now(int x, int z);       /* the temperature with the season */
 int  climate_day_heat(void);               /* the day's heat: 0 at night, rising to 256 mid-afternoon, 0 at dusk */

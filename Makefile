@@ -139,6 +139,8 @@ $(call tool,climate,p,$(LKT_) hal/hal_climate.c)
 $(call tool,body,t,$(LKT_) hal/hal_body.c)
 # build/wild: the wild and the weather (mobs.c): animals under cover in rain, a storm's dark slows the sun's burn, a rainy night sends one more
 $(call tool,wild,t,$(LKT_) hal/hal_wild.c)
+# build/water: water by the weather and the moon (climate.c, world.c): rivers rise and fall with the rain, the tide, ice, springs
+$(call tool,water,t,$(LKT_) hal/hal_water.c)
 # build/soil: the earth (world.c soil food, frozen ground): a field tired by its harvests grows slower and gives less, rests bare or takes ash, pales as it tires; no hoe or seed in frozen ground
 $(call tool,soil,t,$(LKT_) hal/hal_soil.c)
 # build/storm: lightning and thunder (storm.c) against the real storm: thunder 3 s a kilometre late, a bolt only out of a cumulonimbus, the flash by distance, the tallest struck, the ground current, fire in a dry year against a downpour, sand fused
@@ -170,10 +172,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title places \
-        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body wild soil storm sound caves balance \
+        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body wild water soil storm sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap
 LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail \
-        report alloc night craft sound whole pets ways food dark vaults keeps marches ruins climate body wild soil
+        report alloc night craft sound whole pets ways food dark vaults keeps marches ruins climate body wild water soil
 
 all: headless
 

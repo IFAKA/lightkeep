@@ -460,6 +460,7 @@ int main(int argc, char **argv)
             for (int i = 0; i < sn[k]; i += 8) {
                 int hc = coast_at((int)sx[k][i], (int)sz[k][i]);
                 if (hc != (k ? SEA - 1 : SEA + 1)) continue;   /* (the coast has moved it today) */
+                if (river_cut((int)sx[k][i], (int)sz[k][i]) > 0 || river_bed((int)sx[k][i], (int)sz[k][i])) continue;   /* (a river's bank: the river's rain sets it, build/water) */
                 gen_column((int)sx[k][i], (int)sz[k][i], col);
                 schecked++;
                 if (k == 0) sright += s > 0 ? col[SEA] == WATER && col[SEA + 1] == AIR : col[SEA + 1] == SAND;

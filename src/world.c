@@ -458,7 +458,7 @@ int coast_at(int x, int z)
     int h = height_at(x, z), d = nature_day(), k = d / COAST_D, f = smooth8((d % COAST_D) * 256 / COAST_D);
     if (h < SEA - 2 || h > SEA + 1 || built_col(x, z)) return h;
     if (river_cut(x, z) > 0 || river_bed(x, z))           /* a river's banks are not the sea's coast: they stay (no steps to trap) */
-        return h < SEA && climate_shore() <= 0 && desert_at(x, z) ? SEA : h;   /* a desert's river: a dry wadi (it runs in a wet spring) */
+        return h < SEA && climate_shore_year() <= 0 && desert_at(x, z) ? SEA : h;   /* a desert's river: a dry wadi (it runs in a wet spring) */
     int a = vnoise2(x, z, 6, 60u + (uint32_t)k), b = vnoise2(x, z, 6, 61u + (uint32_t)k);
     int n = (a + ((b - a) * f >> 8)) - 128, s = n > 0 ? n / COAST_STEP : -(-n / COAST_STEP);
     h += s < -2 ? -2 : s > 2 ? 2 : s;
@@ -546,7 +546,14 @@ void gen_column(int x, int z, uint8_t *c)
         if (g && !built_col(x, z)) for (int k = 1; k <= g; k++) c[h + k] = cell_of(ICE);
         else if (h > SEA + SCREE_H && scree_at(x, z, h)) c[h] = GRAVEL;   /* frost-broken scree on steep high faces in a cold age */
     }
-    if (h < SEA && c[SEA] == WATER && cold && snow && river_bed(x, z)) c[SEA] = cell_of(ICE);   /* a river's bed in the cold freezes in winter (a desert's is dry: coast_at) */
+    bool river = river_cut(x, z) > 0 || river_bed(x, z);
+    if (river && !desert_at(x, z) && h == SEA + 1 && c[h] != AIR && c[h] != WATER) {   /* a river's water by the past days' rain (climate.c) */
+        if (climate_river(x, z) > 0) { c[h] = AIR; c[SEA] = WATER; h = SEA; }   /* over its low banks */
+    } else if (river && !desert_at(x, z) && h == SEA - 1 && climate_river(x, z) < 0) c[SEA] = c[h];   /* off its shallow bed */
+    if (h < SEA && c[SEA] == WATER) {                      /* still water freezes in a cold month: a river or a lake from -5 C, the sea from -10 C */
+        int t = climate_temp_now(x, z);
+        if ((cold && snow && river_bed(x, z)) || t < T_FREEZE - (river ? 5 : 10) * DEG) c[SEA] = cell_of(ICE);
+    } else if (h > SEA + 3 && c[h] == GRASS && spring_at(x, z, h, climate_wetyear())) c[h] = WATER;   /* a spring on a hill's falling side */
     add_vault(x, z, c);
     add_trees(x, z, c);                                    /* (on a desert's rim too: its last trees stand in the sand) */
     cover_column(x, z, h, c);                              /* flowers, young trees, bare ground: by season and towns (climate.c) */
