@@ -18,7 +18,8 @@ typedef struct {                           /* everything a save holds besides th
     int16_t  tgt_cx, tgt_cz;               /* the light the star chart chose (tgt_on), else the nearest is the next */
     uint16_t lit, golden;                  /* lights lit in this world, golden ones among them */
     uint8_t  fav[MAX_PETS];                /* each pet's favourite block (what you build near it): id | sureness << 6 */
-    uint32_t req_cut[MAX_PETS * 6 + 1];    /* the pets' photo requests, cut in milestone 13: their bytes stay so saves keep their places */
+    uint32_t tame_magic;                   /* tame.c: the bytes the pets' photo requests had (cut in milestone 13) */
+    uint8_t  tame[TAME_MAX][2];            /* a tame creature: its town, on | nest << 5 | job << 3 | kind */
     uint8_t  plan, plan_pet, plan_y, plan_told;   /* the player's plan (plan.c): its kind (0 none), pet, spot; told: the hint was given */
     int16_t  plan_x, plan_z;
     char     plan_own[8];                  /* MY OWN WORDS, space padded */

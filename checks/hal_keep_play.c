@@ -291,7 +291,7 @@ int main(void)
             }
         idle(2);
         for (int s = 0; s < 4; s++) CHECK(dark_mouth(k, s) == DEF_OPEN, "a cleared mouth is OPEN (%s: %s)", dark_side_name[s], dark_def_name[dark_mouth(k, s)]);
-        int want[4] = { DEF_WALL, DEF_WATER, DEF_LIGHT, DEF_OPEN };
+        int want[4] = { DEF_WALL, DEF_WATER, DEF_LIGHT, DEF_OPEN };   /* west: a lit trap, an open mouth (stage 3) */
         for (int s = 0; s < 3; s++)
             for (int o = -1; o <= 1; o++) {
                 int x = k->x + sx[s] * DK_TOWN_R + (sx[s] ? 0 : o), z = k->z + sz[s] * DK_TOWN_R + (sz[s] ? 0 : o), y0 = height_at(x, z) + 1;
@@ -299,6 +299,13 @@ int main(void)
                 if (want[s] == DEF_WATER) set_block(x, y0 - 1, z, WATER);   /* a ditch a block deep: it stays */
                 if (want[s] == DEF_LIGHT && o == 0) set_block(x - sx[s], y0, z - sz[s], TORCH);
             }
+        {   /* the west trap: its middle dug 2 deep, lined with stone, a torch beside it */
+            int x = k->x - DK_TOWN_R, z = k->z, y0 = height_at(x, z) + 1;
+            set_block(x, y0 - 1, z, AIR); set_block(x, y0 - 2, z, AIR);
+            set_block(x, y0 - 3, z, STONE);
+            set_block(x + 1, y0 - 2, z, STONE); set_block(x - 1, y0 - 2, z, STONE); set_block(x, y0 - 2, z + 1, STONE); set_block(x, y0 - 2, z - 1, STONE);
+            set_block(x + 1, y0 - 1, z, TORCH);   /* in the pit's side, a block down: lights the pit, not the mouth */
+        }
         idle(2);
         for (int s = 0; s < 4; s++) CHECK(dark_mouth(k, s) == want[s], "the %s mouth reads %s (%s)", dark_side_name[s], dark_def_name[want[s]], dark_def_name[dark_mouth(k, s)]);
         /* tonight's raiders: what the nests show is what comes */
@@ -326,7 +333,9 @@ int main(void)
                r, strict, hulk_wall ? wall_rest : 0, bites, left, nf);
         CHECK(keep_i == r3, "the night comes at the town the player is at");
         CHECK(left == 0, "every raider came to its mouth before dawn (%d left, %d frames)", left, nf);
-        CHECK(bites >= strict && bites <= strict + (hulk_wall ? wall_rest : 0), "bites as the rules say (%d; %d..%d)", bites, strict, strict + (hulk_wall ? wall_rest : 0));
+        int caught = dark_trap(3), tame0 = tame_total();
+        CHECK(caught > 0, "the west trap holds the first raider there (%d)", caught);
+        CHECK(bites >= strict - 1 && bites <= strict + (hulk_wall ? wall_rest : 0), "bites as the rules say, less the one held (%d; %d..%d)", bites, strict - 1, strict + (hulk_wall ? wall_rest : 0));
         if (hulk_wall) CHECK(dark_mouth(k, 0) == DEF_OPEN, "a HULK broke the north wall: it reads OPEN");
         int nights0, held0, nights, held; float luck, choices;
         dark_book_sums(&nights0, &held0, &luck, &choices);
@@ -334,6 +343,25 @@ int main(void)
         dark_book_sums(&nights, &held, &luck, &choices);
         CHECK(nights == nights0 + 1 && held - held0 == (bites <= 5), "the book: one more night, held if 5 bites or fewer (%d, %d)", nights - nights0, held - held0);
         CHECK(!dark_night(&keep_i, &bites, &left), "dawn ends it");
+        {   /* the held raider in a lit stone trap is tame at dawn; its job by its traits; a miner's stone at the next dawn */
+            int idx[TAME_TOWN], n = tame_of(r3, idx), kd = caught - 1;
+            CHECK(tame_total() == tame0 + 1 && n == 1 && tame_kind(idx[0]) == kd, "tame at dawn: a %s for the town (%d)", dark_kind_name[kd], n);
+            int job = tame_job(idx[0]);
+            CHECK(job == (kd & TR_HULK ? TJ_MINE : kd & TR_SWIM ? TJ_CARRY : kd & TR_SHADE ? TJ_SCOUT : TJ_REST), "its first job: %s", tame_job_name[job]);
+            for (int i = 0; i < MAX_MOBS; i++) CHECK(!(mobs[i].type && (mobs[i].pad3 & DKR_HELD)), "out of the trap");
+            M.tame[idx[0]][1] = (uint8_t)((M.tame[idx[0]][1] & ~0x1F) | TR_HULK | TJ_MINE << 3);   /* as if a HULK: it mines */
+            int st = k->store[KR_STONE], ore = k->store[KR_ORE];
+            keeps_dawn();
+            CHECK(k->store[KR_STONE] >= st + 6 && k->store[KR_ORE] >= ore + 1, "a tame HULK mines 6 stone and 1 ore a dawn (%d, %d)", k->store[KR_STONE] - st, k->store[KR_ORE] - ore);
+            M.tame[idx[0]][1] = (uint8_t)((M.tame[idx[0]][1] & ~0x7F) | TR_HULK | TR_SHADE | TJ_MINE << 3);
+            tame_next_job(idx[0]);
+            CHECK(tame_job(idx[0]) == TJ_SCOUT, "a HULK-SHADE: either of its traits' jobs (%s)", tame_job_name[tame_job(idx[0])]);
+            tame_next_job(idx[0]);
+            CHECK(tame_job(idx[0]) == TJ_MINE, "and back");
+            tame_next_job(idx[0]);
+            tame_next_nest(idx[0]);
+            CHECK(tame_scouts(r3) == 2, "a scout reads its nest (the east: %d)", tame_scouts(r3));
+        }
         for (int q = 0; q < 64; q++) { int x = k->x + 14 + q % 8, z = k->z - 14 - q / 8; same += height_at(x, z) + 1 == colh_at(x, z); }
         CHECK(same >= 40, "a mouth's floor: height_at + 1 is the first air on ground as made (%d of 64; %d, %d)", same, height_at(k->x + 14, k->z - 14), colh_at(k->x + 14, k->z - 14));
         const dark_slot_t *ds = dark_slot(r3);
@@ -347,7 +375,7 @@ int main(void)
         M.tod = (uint32_t)(night_start() - 300);
         update_sky();
         go(nx, nz);
-        idle(2);
+        idle(61);                                  /* a nest's bed is laid every 60 frames */
         uint8_t t1[DK_RMAX]; int tn = dark_tonight(k, 1, t1);
         CHECK(siege_hud(l, &col) && strstr(l[1], "RIPE"), "at the east nest late in the day: %s / %s", l[0], l[1]);
         printf("scouted: %s / %s / %s (%d)\n", l[0], l[1], l[2], tn);

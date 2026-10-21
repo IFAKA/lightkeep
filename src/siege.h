@@ -8,7 +8,7 @@
 #define DK_TOWN_R 10                      /* the town's border: blocks from its BEACON to each mouth */
 #define DK_RMAX   10                      /* raiders a trail at most */
 #define DK_SLOTS  4                       /* towns whose nests are kept (the last raided) */
-enum { DKR_ON = 0x80 };                   /* mob pad3: DKR_ON | side | home << 2 | phase << 4 */
+enum { DKR_ON = 0x80, DKR_HELD = 0x40 };  /* mob pad3: DKR_ON | held in a trap | side | home << 2 | phase << 4 */
 enum { DKP_COME, DKP_ROUND, DKP_IN, DKP_GO };
 enum { DKW_WALK, DKW_GONE, DKW_DIE, DKW_FREE };
 typedef struct { int16_t x, z; uint16_t day; float nest[4][8], seen[4][8]; uint8_t dusk[4]; } dark_slot_t;   /* dusk: last dusk's DEF_* + 1 (RAM) */
@@ -41,6 +41,7 @@ void dark_nest_xz(const struct keep_s *k, int side, int *x, int *z);
 int  dark_tonight(const struct keep_s *k, int side, uint8_t *out);   /* tonight's raiders from that nest: the count */
 bool dark_ripe(void);                     /* the last third of the day: ripe eggs show */
 bool dark_night(int *keep, int *bites, int *left);
+int  dark_trap(int s);                    /* tonight's catch in trail s's trap: kind + 1, 0 none */
 const dark_slot_t *dark_slot(int keep);   /* the town's nests, if kept */
 void dark_book_sums(int *nights, int *held, float *luck, float *choices);
 int  dark_edge(void);                     /* the rung the last 10 nights held about half at, -1 none yet */

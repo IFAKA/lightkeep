@@ -487,7 +487,7 @@ void marches_dawn(void)
         int roads = 0;
         for (int j = 0; j < m->nk; j++) {
             int i = MAX_KEEPS + l * 4 + j;
-            roads += MK[l * 4 + j].kind == KD_ROAD;
+            roads += (MK[l * 4 + j].kind == KD_ROAD) + tame_carry(i);   /* a tame SWIMMER carries as a ROAD town does */
             if (MK[l * 4 + j].work) continue;
             uint16_t y[NKR];
             keep_land_yield(i, y);

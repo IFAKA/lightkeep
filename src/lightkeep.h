@@ -180,10 +180,9 @@ typedef struct {
 } pet_t;
 #define MAX_PETS 4                         /* three you tame, and room for the owl of a giant tree */
 
-/* A photo a pet asks for (requests.c): open until a photo shows it, never lost. season and pose:
-   the photo a "this view in another season" request means (its season, its camera x y z yaw pitch). */
 
 /* ---------- each system's declarations: one header per file, named after it (keeps.c: keeps.h) ---------- */
+#include "tame.h"
 #include "wonders.h"
 #include "world.h"
 #include "render.h"

@@ -51,6 +51,7 @@ static struct {
     uint8_t  kind[4 * DK_RMAX], side[4 * DK_RMAX];
     uint8_t  dusk[4], now[4];              /* the mouths at dusk, and as last read tonight */
     dark_land_t land;                      /* the town's land (its region's rules) */
+    uint8_t  trap[4];                      /* a trap's catch tonight: kind + 1; TRAP_SPENT: killed in it */
     float    born[4][DK_KINDS], seen0[4][DK_KINDS];
     char     msg[48];
 } N;
@@ -126,6 +127,21 @@ int dark_land_card(int x, int z, const char *out[8])
     if (l.push10 > 3) out[n++] = "WILD: 6 IN 10 GO ROUND TO A MOUTH";
     if (l.rich) out[n++] = "RICH: READ ALL 4 NESTS AT THE BEACON";
     return n;
+}
+
+/* A trap: the mouth's middle dug 2 deep under the ground as made, open above, dry (water in it: a WATER mouth).
+ * lined: its floor and four sides are stone, so a HULK's one break is spent on the lining and it stays in. */
+#define TRAP_SPENT 9
+static bool trap_at(const keep_t *k, int s, int *x, int *y, int *z, bool *lined)
+{
+    mouth_xz(k, s, 0, 0, x, z);
+    int y0 = height_at(*x, *z) + 1;
+    *y = y0 - 2;
+    if (get(*x, y0, *z) != AIR || get(*x, y0 - 1, *z) != AIR || get(*x, y0 - 2, *z) != AIR) return false;
+    static const int8_t nx[5] = { 1, -1, 0, 0, 0 }, nz[5] = { 0, 0, 1, -1, 0 }, ny[5] = { 0, 0, 0, 0, -1 };
+    *lined = true;
+    for (int i = 0; i < 5; i++) { int b = get(*x + nx[i], y0 - 2 + ny[i], *z + nz[i]); *lined &= b == STONE || b == COBBLE; }
+    return true;
 }
 
 /* FLOOD: at dusk the lowest mouth fills with water (rebuilt after, in the dark, if the player wants it so). */
@@ -242,7 +258,7 @@ static void spawn_one(const keep_t *k)
 static int out_now(void)
 {
     int n = 0;
-    for (int i = 0; i < MAX_MOBS; i++) n += mobs[i].type == MOB_GLOOM && mobs[i].pad3 && !mobs[i].dying;
+    for (int i = 0; i < MAX_MOBS; i++) n += mobs[i].type == MOB_GLOOM && mobs[i].pad3 && !(mobs[i].pad3 & DKR_HELD) && !mobs[i].dying;
     return n;
 }
 
@@ -267,6 +283,15 @@ void siege_tick(uint32_t f)
 {
     if (f % 6 || M.mode == MODE_CREATIVE || S.nights == NIGHTS_NONE) return;
     if (f % 60 == 0) nest_marks();
+    if (!N.on && f % 60 == 0 && dark_ripe() && SG.day != M.day) {   /* tame SHADE scouts read their nests' ripe eggs */
+        int t = town_near(P.x, P.z, SIEGE_R), bits;
+        if (t < 0 && SC.day == M.day && SC.keep >= 0 && tame_scouts(SC.keep)) t = SC.keep;   /* away from towns: the one read today */
+        for (int i = 0; i < KEEPS_ALL && t < 0; i++) if (tame_scouts(i)) t = i;
+        if (t >= 0 && (bits = tame_scouts(t))) {
+            if (SC.keep != t || SC.day != M.day) { SC.keep = (int8_t)t; SC.day = (uint16_t)M.day; SC.sides = 0; }
+            if ((SC.sides | bits) != SC.sides) { SC.sides |= (uint8_t)bits; trail(TK_SCOUT, 8 | bits); }
+        }
+    }
     if (!N.on) {
         if (!mood.night || M.tod < (uint32_t)night_start() || SG.day == M.day || P.hp <= 0) return;
         int t = town_near(P.x, P.z, SIEGE_R);
@@ -303,6 +328,7 @@ int siege_raider(mob_t *m, float *wx, float *wz, float *sp)
     float bx = (float)k->x + 0.5f, bz = (float)k->z + 0.5f, tx, tz;
     float rx = m->x - bx, rz = m->z - bz, rd = sqrtf(rx * rx + rz * rz);
     *sp = 0.007f * (kind & TR_HULK ? 7 : 10);
+    if (m->pad3 & DKR_HELD) { *sp = 0; *wx = *wz = 0; return DKW_WALK; }   /* in a trap till dawn */
     if (m->think) {                        /* sinking: a HULK in the water */
         *sp = 0;
         if (--m->think == 0) return DKW_DIE;
@@ -321,7 +347,16 @@ int siege_raider(mob_t *m, float *wx, float *wz, float *sp)
             tx = (float)x + 0.5f; tz = (float)z + 0.5f;
             float ex = tx - m->x, ez = tz - m->z;
             if (ex * ex + ez * ez < 0.8f * 0.8f) {   /* at the mouth: tested */
-                int def = dark_mouth(k, s);
+                int def = dark_mouth(k, s), px, py, pz; bool lined;
+                if (!N.trap[s] && trap_at(k, s, &px, &py, &pz, &lined)) {   /* the first to come falls in: held, no eggs */
+                    N.trap[s] = (uint8_t)(kind + 1); N.stopped++;
+                    m->x = (float)px + 0.5f; m->z = (float)pz + 0.5f; m->y = (float)py; m->vy = 0;
+                    m->pad3 = (uint8_t)((m->pad3 & ~0x30) | DKP_GO << 4 | DKR_HELD);
+                    trail(TK_TRAP, s | kind << 2);
+                    ui_fmt(N.msg, sizeof N.msg, "A %s FELL IN THE %s TRAP", dark_kind_name[kind], dark_side_name[s]);
+                    sfx_at(SFX_GROWL, m->x, m->y + 1, m->z);
+                    return DKW_WALK;
+                }
                 if (s == home && N.changed && player_mouth(k) == s && hash4(ffloor(m->x), (int)M.tod, kind, 78) % 10 < N.land.push10) {
                     int alt[4], na = 0;
                     for (int q = 0; q < 4; q++) if (q != s && dark_pass(kind, dark_mouth(k, q))) alt[na++] = q;
@@ -394,6 +429,7 @@ int siege_raider(mob_t *m, float *wx, float *wz, float *sp)
 void siege_killed(mob_t *m)                /* the player killed a raider: stopped, no eggs */
 {
     if (!N.on) return;
+    if (m->pad3 & DKR_HELD) N.trap[m->pad3 & 3] = TRAP_SPENT;   /* killed in the trap: nothing to tame */
     int ph = m->pad3 >> 4 & 3;
     if (ph == DKP_COME || ph == DKP_ROUND) { N.stopped++; N.killed++; if ((m->pad3 & 3) != (m->pad3 >> 2 & 3)) tally_dark(TD_PUSH_STOP); }
     tally_dark(TD_KILL);
@@ -408,8 +444,33 @@ void siege_lost(mob_t *m)                  /* out of the window before its mouth
     m->pad3 = 0;
 }
 
+/* Dawn at the traps: held in a lit one, tame (a HULK only if the pit is stone); else it climbs out and goes home. */
+static void traps_dawn(const keep_t *k)
+{
+    for (int s = 0; s < 4; s++) {
+        int kind = N.trap[s] - 1, x, y, z; bool lined = false;
+        if (!N.trap[s] || N.trap[s] == TRAP_SPENT) continue;
+        for (int i = 0; i < MAX_MOBS; i++) if ((mobs[i].pad3 & DKR_HELD) && (mobs[i].pad3 & 3) == s) mobs[i].type = 0;
+        bool pit = trap_at(k, s, &x, &y, &z, &lined), lit = pit && (light_at(x, y, z) >= 6 || light_at(x, y + 1, z) >= 6);
+        const char *why = !pit ? "THE TRAP WAS FILLED" : !lit ? "LIGHT A TRAP TO TAME" : (kind & TR_HULK) && !lined ? "A HULK NEEDS A STONE PIT" : NULL;
+        char a[48], b[48];
+        if (!why && tame_add(N.keep, kind)) {
+            int idx[TAME_TOWN], n = tame_of(N.keep, idx);
+            ui_fmt(a, sizeof a, "A %s IS TAME", dark_kind_name[kind]);
+            ui_fmt(b, sizeof b, "IT %s FOR THIS TOWN (%d OF %d)", tame_job_name[tame_job(idx[n - 1])], n, TAME_TOWN);
+            trail(TK_TAME, 128 | kind);
+        } else {
+            ui_fmt(a, sizeof a, "THE %s CLIMBED OUT", dark_kind_name[kind]);
+            ui_fmt(b, sizeof b, "%s", why ? why : "THIS TOWN HAS 4 TAME");
+            trail(TK_TAME, 128 | 64 | kind);
+        }
+        toast(a, b);
+    }
+}
+
 void siege_dawn(void)
 {
+    if (N.on && keep_get(N.keep)) traps_dawn(keep_get(N.keep));
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].pad3) mobs[i].pad3 = 0;   /* ordinary Glooms now: the sun has them */
     if (!N.on) return;
     N.on = 0;
@@ -520,7 +581,7 @@ bool siege_hud(char l[3][48], int *col)
     if (N.on) {
         int left[4] = { 0 };
         for (int i = N.next; i < N.nq; i++) left[N.side[i]]++;
-        for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].pad3 && !mobs[i].dying) left[mobs[i].pad3 & 3]++;
+        for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].pad3 && !(mobs[i].pad3 & DKR_HELD) && !mobs[i].dying) left[mobs[i].pad3 & 3]++;
         ui_fmt(l[0], 48, "N %s %d  E %s %d  S %s %d  W %s %d", dark_def_name[def[0]], left[0], dark_def_name[def[1]], left[1],
                dark_def_name[def[2]], left[2], dark_def_name[def[3]], left[3]);
         ui_fmt(l[1], 48, "%s", N.msg);
@@ -545,6 +606,8 @@ bool siege_hud(char l[3][48], int *col)
 }
 
 uint32_t siege_sig(void) { char l[3][48]; int c; return siege_hud(l, &c) ? hud_h : 0; }
+
+int dark_trap(int s) { return N.on && N.trap[s] != TRAP_SPENT ? N.trap[s] : 0; }
 
 bool dark_night(int *keep, int *bites, int *left)
 {
@@ -617,7 +680,7 @@ int dark_lines(char l[][48], int max)
     return n;
 }
 
-void siege_clear(void) { memset(&SG, 0, sizeof SG); memset(DS, 0, sizeof DS); memset(&N, 0, sizeof N); hud_h = 0; SC.keep = -1; }
+void siege_clear(void) { tame_fix(); memset(&SG, 0, sizeof SG); memset(DS, 0, sizeof DS); memset(&N, 0, sizeof N); hud_h = 0; SC.keep = -1; }
 bool siege_save(void) { SG.magic = SIEGE_MAGIC; return svc_save_write(&SG, sizeof SG); }
 size_t siege_size(void) { return sizeof SG; }
 void siege_load(bool there)
@@ -644,6 +707,7 @@ bool dark_save(void)
 void dark_load(bool there)
 {
     uint8_t b[DK_TAIL];
+    tame_fix();
     memset(DS, 0, sizeof DS);
     if (!there || !svc_load_read(b, sizeof b)) return;
     const uint8_t *p = b;

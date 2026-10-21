@@ -261,6 +261,7 @@ void keeps_dawn(void)
         keep_yield(KP.k[i].kind, KP.k[i].site, y);
         for (int r = 0; r < NKR; r++) { int v = KP.k[i].store[r] + y[r]; KP.k[i].store[r] = (uint16_t)(v > 9999 ? 9999 : v); }
     }
+    tame_dawn();                           /* the tame miners, before the roads carry */
     marches_dawn();
 }
 
@@ -274,29 +275,36 @@ void keep_add_days(int i, int days)
 
 /* The dark (siege.c): a raider at a town's store takes n of its fullest kind; a held night pays days of its yield;
  * a HULK's broken wall block goes into the store. Any town, home or a region's. */
-int keep_bite(int i, int n)
+/* A town's store: a home keep's own, a region town's its region's (MK is rebuilt, never saved). */
+static uint16_t *store_of(int i)
 {
     keep_t *k = i >= 0 && i < KEEPS_ALL ? K(i) : NULL;
-    if (!k || !k->on) return -1;
+    return !k || !k->on ? NULL : i < MAX_KEEPS ? k->store : march_store_of(i - MAX_KEEPS);
+}
+
+int keep_bite(int i, int n)
+{
+    uint16_t *st = store_of(i);
+    if (!st) return -1;
     int r = 0;
-    for (int q = 1; q < NKR; q++) if (k->store[q] > k->store[r]) r = q;
-    k->store[r] = (uint16_t)(k->store[r] > n ? k->store[r] - n : 0);
+    for (int q = 1; q < NKR; q++) if (st[q] > st[r]) r = q;
+    st[r] = (uint16_t)(st[r] > n ? st[r] - n : 0);
     return r;
 }
 
 void keep_pay(int i, int days)
 {
-    keep_t *k = i >= 0 && i < KEEPS_ALL ? K(i) : NULL;
-    if (!k || !k->on) return;
+    uint16_t *st = store_of(i);
+    if (!st) return;
     uint16_t y[NKR];
-    if (i < MAX_KEEPS) keep_yield(k->kind, k->site, y); else keep_land_yield(i, y);
-    for (int r = 0; r < NKR; r++) { int v = k->store[r] + y[r] * days; k->store[r] = (uint16_t)(v > 9999 ? 9999 : v); }
+    if (i < MAX_KEEPS) keep_yield(K(i)->kind, K(i)->site, y); else keep_land_yield(i, y);
+    for (int r = 0; r < NKR; r++) { int v = st[r] + y[r] * days; st[r] = (uint16_t)(v > 9999 ? 9999 : v); }
 }
 
 void keep_store_add(int i, int r, int n)
 {
-    keep_t *k = i >= 0 && i < KEEPS_ALL ? K(i) : NULL;
-    if (k && k->on) { int v = k->store[r] + n; k->store[r] = (uint16_t)(v > 9999 ? 9999 : v); }
+    uint16_t *st = store_of(i);
+    if (st) { int v = st[r] + n; st[r] = (uint16_t)(v > 9999 ? 9999 : v); }
 }
 
 /* Holding a BEACON in survival: the site where the player stands, before placing it. */
