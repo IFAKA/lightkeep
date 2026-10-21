@@ -635,46 +635,20 @@ static void settle(int li)
 }
 
 /* ---------- the edges, in the world ----------
- * Points along the ring circles and the sector lines within EDGE_SEE blocks of the player, each drawn by
- * render.c as one faint pillar (the same path as the lights' pillars: no per-pixel state). Rebuilt after
- * every 6 blocks walked: about 36 points, 4 bytes each. */
-#define EDGE_SEE  128.0f
-#define EDGE_MAX  40
-static pillar_t EDGE[EDGE_MAX];
-static int edge_n;
-static float edge_ax = 1e9f, edge_az;
-
-static void edge_add(float x, float z)
+ * The region the player stands in, as geometry: render.c draws its four sides as a wall with a grid
+ * (like a chunk border), analytically per ray column: nothing is stored here. */
+bool march_region(region_t *g)
 {
-    float dx = x - P.x, dz = z - P.z;
-    if (edge_n >= EDGE_MAX || dx * dx + dz * dz > EDGE_SEE * EDGE_SEE) return;
-    EDGE[edge_n].x = (int16_t)x; EDGE[edge_n].z = (int16_t)z; EDGE[edge_n].kind = PIL_EDGE; edge_n++;
-}
-
-int march_edges(const pillar_t **p)
-{
-    *p = EDGE;
-    float mx = P.x - edge_ax, mz = P.z - edge_az;
-    if (mx * mx + mz * mz < 36.0f) return edge_n;
-    edge_ax = P.x; edge_az = P.z; edge_n = 0;
-    if (M.mode == MODE_CREATIVE) return 0;
-    float dx = P.x - M.sx, dz = P.z - M.sz, d = sqrtf(dx * dx + dz * dz), a0 = atan2f(dz, dx);
-    int k = d < HOME_R ? -1 : (int)((d - HOME_R) / RING_W), ring, sector;
-    if (k >= NRINGS) k = NRINGS - 1;
+    if (M.mode == MODE_CREATIVE) return false;
+    int ring, sector;
     place((int)floorf(P.x), (int)floorf(P.z), &ring, &sector);
-    for (int e = 0; e < 2; e++) {                                  /* the circle inside, the circle outside */
-        int kk = k + e;
-        if (kk < 0 || kk >= NRINGS) continue;
-        float r = (float)(HOME_R + kk * RING_W);
-        if (fabsf(d - r) > EDGE_SEE) continue;
-        for (int j = -4; j <= 4; j++) { float a = a0 + (float)j * 24.0f / r; edge_add(M.sx + r * cosf(a), M.sz + r * sinf(a)); }
-    }
-    if (k >= 0)
-        for (int e = 0; e < 2; e++) {                              /* this sector's two lines across the ring */
-            float a = ((float)(sector + e) / RING_N - 0.31f * (float)ring) * 6.2831853f;
-            for (int i = 0; i <= 8; i++) { float r = (float)(HOME_R + k * RING_W + i * (RING_W / 8)); edge_add(M.sx + r * cosf(a), M.sz + r * sinf(a)); }
-        }
-    return edge_n;
+    g->sx = M.sx; g->sz = M.sz;
+    if (!ring) { g->r0 = 0; g->r1 = HOME_R; g->wedge = false; g->a0 = g->a1 = 0; return true; }
+    g->r0 = (float)(HOME_R + (ring - 1) * RING_W); g->r1 = g->r0 + RING_W;
+    g->a0 = ((float)sector / RING_N - 0.31f * (float)ring) * 6.2831853f;
+    g->a1 = g->a0 + 6.2831853f / RING_N;
+    g->wedge = true;
+    return true;
 }
 
 /* ---------- walking in: the deal, the HUD ---------- */
@@ -763,14 +737,14 @@ uint32_t march_sig(void)                   /* what the HUD shows, exactly */
 
 /* ---------- the save ---------- */
 
-void marches_clear(void) { memset(&MR, 0, sizeof MR); memset(MK, 0, sizeof MK); mk_stale = false; hud_id = -1; hud_t = 0; hud_ring = -1; edge_ax = 1e9f; }
+void marches_clear(void) { memset(&MR, 0, sizeof MR); memset(MK, 0, sizeof MK); mk_stale = false; hud_id = -1; hud_t = 0; hud_ring = -1; }
 bool marches_save(void) { MR.magic = MARCHES_MAGIC; return svc_save_write(&MR, sizeof MR); }
 size_t marches_size(void) { return sizeof MR; }
 void marches_load(bool there)
 {
     if (!there || !svc_load_read(&MR, sizeof MR) || MR.magic != MARCHES_MAGIC) memset(&MR, 0, sizeof MR);
-    hud_id = -1; hud_t = 0; hud_ring = -1; edge_ax = 1e9f;
+    hud_id = -1; hud_t = 0; hud_ring = -1;
     memset(MK, 0, sizeof MK);
     mk_stale = true;
 }
-size_t marches_ram(void) { return sizeof MR + sizeof MK + 8 * sizeof(int) + sizeof EDGE + 2 * sizeof(float) + sizeof edge_n; }
+size_t marches_ram(void) { return sizeof MR + sizeof MK + 8 * sizeof(int); }

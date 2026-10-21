@@ -373,6 +373,9 @@ int main(int argc, char **argv)
     P.x = (float)sx + 0.5f; P.y = (float)sy; P.z = (float)sz + 0.5f; P.yaw = 0.35f; P.pitch = 0;
     idle(3);
     shot("46-shaft-tunnel");
+    P.x = M.sx + 236.5f; P.z = M.sz + 0.5f; P.y = (float)colh_at((int)P.x, (int)P.z) + 1; P.yaw = 0; P.pitch = 0.05f;   /* 20 blocks inside the home edge, looking at it */
+    idle(3);
+    shot("46b-region-wall");
     int gx = sx - 8, gz = sz + 6, gy = colh_at(gx, gz);
     for (int y = gy; y < gy + 8; y++) for (int d = -2; d <= 2; d++) for (int e = -2; e <= 2; e++) set_block(gx + d, y, gz + e, AIR);
     grow_tree(gx, gy, gz);

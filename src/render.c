@@ -24,6 +24,7 @@
  */
 #include "lightkeep.h"
 #include "render_int.h"
+#include <math.h>
 
 /* A raider's kind, told by its colour (HULK earth, SWIMMER water, SHADE night): its body, and its egg at the nest. */
 static const uint16_t kind_c[DK_KINDS] = {RGB565(90, 70, 140), RGB565(150, 90, 40), RGB565(50, 140, 210), RGB565(100, 120, 110),
@@ -650,8 +651,7 @@ static void beams_setup(void)
     beam_any = false;
     if (cam.map || cam.skip == WATER) return;
     const pillar_t *p;
-    const pillar_t *pe;
-    int nw = wonders_pillars(&p), ne = march_edges(&pe), n = nw + ne;
+    int n = wonders_pillars(&p);
     if (!n) return;
     float near[RW];
     memset(beam_c, 0, sizeof beam_c);
@@ -662,8 +662,7 @@ static void beams_setup(void)
     if (jh < 0) { jh = 0; beam_bot = RH - 1; }                          /* looking up: the pillars fill the sky */
     bool night = mood.night;
     for (int k = 0; k < n; k++) {
-        const pillar_t *q = k < nw ? &p[k] : &pe[k - nw];
-        float dx = (float)q->x + 0.5f - cam.ex, dz = (float)q->z + 0.5f - cam.ez;
+        float dx = (float)p[k].x + 0.5f - cam.ex, dz = (float)p[k].z + 0.5f - cam.ez;
         float zc = dx * cam.fx + dz * cam.fz;
         if (zc < 1.0f || dx * dx + dz * dz < 9.0f) continue;              /* behind, or standing at it */
         float ic = ((dx * cam.rx + dz * cam.rz) / zc / cam.th + 1.0f) * (RW * 0.5f);
@@ -672,9 +671,9 @@ static void beams_setup(void)
         int i0 = (int)(ic - hw + 0.5f), i1 = (int)(ic + hw - 0.5f);
         if (i1 < i0) i1 = i0;
         if (i1 < 0 || i0 >= RW) continue;
-        static const uint8_t rgb[5][3] = {{150, 225, 255}, {255, 205, 90}, {255, 240, 165}, {255, 255, 255}, {200, 160, 255}};
-        const uint8_t *c = rgb[q->kind];
-        int a = q->kind == PIL_EDGE ? (night ? 16 : 10) : night ? 22 : 14, top = q->kind == PIL_NEXT ? (jh + 1) * wonders_rise() / 32 : 0;
+        static const uint8_t rgb[4][3] = {{150, 225, 255}, {255, 205, 90}, {255, 240, 165}, {255, 255, 255}};
+        const uint8_t *c = rgb[p[k].kind];
+        int a = night ? 22 : 14, top = p[k].kind == PIL_NEXT ? (jh + 1) * wonders_rise() / 32 : 0;
         for (int i = i0 < 0 ? 0 : i0; i <= i1 && i < RW; i++) {
             if (beam_c[i] && near[i] <= zc) continue;               /* a nearer one is there */
             bool edge = i1 - i0 >= 2 && (i == i0 || i == i1);
@@ -685,6 +684,88 @@ static void beams_setup(void)
             beam_any = true;
         }
     }
+}
+
+/* ---------- the region's walls (marches.c: march_region) ----------
+ * The four sides of the region the player stands in, drawn like a chunk border: a faint wall with a grid
+ * (a line every WALL_GRID blocks along it and up it), over whatever lies behind the wall. Analytic per ray
+ * column (the nearest side the column's ray crosses, 5 B a column), per pixel only a compare and, at the
+ * wall, a blend; no new ray is cast. */
+#define WALL_SEE   150.0f                  /* blocks: farther sides are not drawn */
+#define WALL_GRID  16.0f
+static int     wall_t[RW];                 /* the wall's depth along the view (ONE = a block), 0 = none in this column */
+static uint8_t wall_a[RW];                 /* its line strength, 0..32: fades with distance */
+static uint8_t wall_v[RW];                 /* 1: a vertical line of the grid runs in this column */
+static uint8_t wall_id[RW];                /* which side (scratch) */
+static float   wall_lat[RW];               /* where along it (scratch) */
+static bool    walls_any;
+static float   wall_c0, wall_c1;           /* a row's slope: dy(j) = wall_c0 - wall_c1 * j */
+
+static void walls_setup(void)
+{
+    walls_any = false;
+    region_t g;
+    if (cam.map || cam.skip == WATER || !march_region(&g)) return;
+    memset(wall_t, 0, sizeof wall_t);
+    memset(wall_v, 0, sizeof wall_v);
+    float wx = cam.ex - g.sx, wz = cam.ez - g.sz;
+    float c0 = cosf(g.a0), s0 = sinf(g.a0), c1 = cosf(g.a1), s1 = sinf(g.a1);
+    float cm = cosf((g.a0 + g.a1) * 0.5f), sm = sinf((g.a0 + g.a1) * 0.5f);   /* the wedge's middle: its arcs measured along its tangent */
+    wall_c1 = cam.uy * cam.tv * 2.0f / RH;
+    wall_c0 = cam.fy + cam.uy * cam.tv * (1.0f - 1.0f / RH);
+    for (int i = 0; i < RW; i++) {
+        float b = cam.th * ((2.0f * (float)i + 1.0f) * (1.0f / RW) - 1.0f);
+        float dx = cam.fx + cam.rx * b, dz = cam.fz + cam.rz * b;
+        float best = WALL_SEE, lat = 0;
+        int id = -1;
+        if (g.wedge)
+            for (int k = 0; k < 2; k++) {                                  /* the two straight sides */
+                float cx = k ? c1 : c0, cz = k ? s1 : s0;
+                float den = -cz * dx + cx * dz;
+                if (den > -1e-6f && den < 1e-6f) continue;
+                float s = -(-cz * wx + cx * wz) / den;
+                if (s < 0.05f || s >= best) continue;
+                float r = (wx + s * dx) * cx + (wz + s * dz) * cz;
+                if (r < g.r0 || r > g.r1) continue;
+                best = s; id = k; lat = r;
+            }
+        float A = dx * dx + dz * dz, B = dx * wx + dz * wz, W = wx * wx + wz * wz;
+        for (int k = 0; k < 2; k++) {                                      /* the two arcs (the home disc: one) */
+            float R = k ? g.r1 : g.r0;
+            if (R <= 0) continue;
+            float disc = B * B - A * (W - R * R);
+            if (disc < 0) continue;
+            float sq = sqrtf(disc);
+            for (int h = 0; h < 2; h++) {
+                float s = (h ? -B + sq : -B - sq) / A;
+                if (s < 0.05f || s >= best) continue;
+                float qx = wx + s * dx, qz = wz + s * dz;
+                if (g.wedge && (c0 * qz - s0 * qx < 0 || qx * s1 - qz * c1 < 0)) continue;   /* outside the wedge */
+                best = s; id = 2 + k; lat = -qx * sm + qz * cm;
+            }
+        }
+        if (id < 0) continue;
+        wall_t[i] = (int)(best * ONE);
+        wall_id[i] = (uint8_t)id;
+        wall_lat[i] = lat;
+        wall_a[i] = (uint8_t)(6.0f + 20.0f * (1.0f - best / WALL_SEE));
+        walls_any = true;
+    }
+    for (int i = 1; i < RW; i++)
+        if (wall_t[i] && wall_t[i - 1] && wall_id[i] == wall_id[i - 1] &&
+            floorf(wall_lat[i] * (1.0f / WALL_GRID)) != floorf(wall_lat[i - 1] * (1.0f / WALL_GRID))) wall_v[i] = 1;
+}
+
+/* Ray (i, j) passes the wall (it is behind it): the wall's tint, stronger on a grid line. */
+static uint16_t wall_px(int i, int j, uint16_t col)
+{
+    float s = (float)wall_t[i] * (1.0f / ONE);
+    bool line = wall_v[i];
+    if (!line) {
+        float y = cam.ey + s * (wall_c0 - wall_c1 * (float)j);
+        line = floorf(y * (1.0f / WALL_GRID)) != floorf((y + s * wall_c1) * (1.0f / WALL_GRID));   /* a line every WALL_GRID blocks up */
+    }
+    return blend565(col, RGB565(255, 215, 80), line ? wall_a[i] : (wall_a[i] >> 2) + 1);
 }
 
 /* ---------- bits of a broken block: a puff of its own colours, falling ---------- */
@@ -859,6 +940,7 @@ void cam_setup(void)
         sky_setup(f, r, u, cam.th, cam.tv, cam.sky, cam.map, cam.skip == WATER);
     }
     beams_setup();
+    walls_setup();
     sky_any = sky_on || beam_any;                  /* after both: this frame's flag */
     nvis = 0;
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type) add_sprite(&mobs[i]);
@@ -1318,6 +1400,7 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                     if (sky_on) col = sky_px(i, j, col);
                     if (beam_any && beam_c[i] && j >= beam_top[i] && j <= beam_bot) col = beam_c[i];
                 }
+                if (walls_any && wall_t[i] && t >= wall_t[i]) col = wall_px(i, j, col);   /* the wall is in front of what this ray found */
                 if (cmask) col = mob_px(i, j, t, col, cmask);
                 if (part) plot_part(fb, i, j, col); else plot(fb, i, j, col);   /* part: a constant */
             }
@@ -1364,7 +1447,7 @@ uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
 
 size_t render_ram(void)
 {
-    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
+    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof wall_id + sizeof wall_lat + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
            sizeof row_bufs + sizeof sky_row;
 }
 
