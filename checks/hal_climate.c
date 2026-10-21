@@ -285,7 +285,7 @@ int main(int argc, char **argv)
                 if (st >= 0 || tst[i][j] != TS_FALLEN) tst[i][j] = (int8_t)st;   /* (a gap after a fallen one: the last spot kept) */
                 if (d == TDAYS / 2 && st == TS_FALLEN) {         /* a fallen tree lies: rings at its ends, not a stump's */
                     gen_column(tx, tz, col);
-                    for (int y = 0; y < WH; y++) { flat += col[y] == LOG_X || col[y] == LOG_Z; upright += col[y] == LOG; }
+                    for (int y = 0; y < WH; y++) { int b = cell_id(col[y]); flat += b == LOG_X || b == LOG_Z; upright += b == LOG; }   /* (as the game reads a cell: a lying log is paged) */
                 }
                 if (d == TDAYS / 2 && (i + j) % 7 == 0) { int tx2, tz2, st2 = -1; again++; same += (tree_of_cell(cx, cz, &tx2, &tz2, &st2) > 0) == (st >= 0) && st2 == st; }
             }

@@ -273,7 +273,7 @@ static void add_trees(int x, int z, uint8_t *c)
                 if (dir & 2) along = -along;
                 if (across == 0 && along >= 0 && along <= 2) {
                     int y = along ? coast_at(x, z) + 1 : g + 1;
-                    if (y < WH && c[y] == AIR && c[y - 1] != AIR) { c[y] = dir & 1 ? LOG_Z : LOG_X; dead_look(x, z); }   /* lying: its rings at the ends */
+                    if (y < WH && c[y] == AIR && c[y - 1] != AIR) { c[y] = cell_of(dir & 1 ? LOG_Z : LOG_X); dead_look(x, z); }   /* lying: its rings at the ends */
                     if (!along) c[g] = DIRT;
                 }
                 continue;
