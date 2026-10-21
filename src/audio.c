@@ -272,18 +272,18 @@ static const snd_t SND[NSFX] = {
     [SFX_STEP] = {C_STEP, 0, -20},            [SFX_HURT] = {C_ALARM, F_PITCHED, -8},   [SFX_MOB_HURT] = {C_CREATURE, 0, 4},
     [SFX_GROWL] = {C_CREATURE, 0, -9},       [SFX_EAT] = {C_ACT, 0, 17},              [SFX_PICKUP] = {C_REWARD, F_PITCHED, 3},
     [SFX_CRAFT] = {C_REWARD, F_PITCHED, -7}, [SFX_GOAL] = {C_REWARD, F_PITCHED | F_DUCK, -18},
-    [SFX_CLICK] = {C_UI, F_PITCHED, 6},     [SFX_OK] = {C_UI, F_PITCHED, -8},        [SFX_SPLASH] = {C_ACT, 0, -8},
+    [SFX_CLICK] = {C_UI, F_PITCHED, 6},     [SFX_OK] = {C_UI, F_PITCHED, -8},        [SFX_SPLASH] = {C_ACT, 0, -13},
     [SFX_TOOL_BREAK] = {C_ALARM, F_PITCHED, -4}, [SFX_DEATH] = {C_ALARM, F_PITCHED | F_DUCK, -19},
     [SFX_OINK] = {C_CREATURE, 0, 17},        [SFX_SWING] = {C_ACT, 0, -1},            [SFX_CHEST] = {C_REWARD, F_PITCHED, -4},
     [SFX_ALBUM] = {C_REWARD, F_PITCHED | F_DUCK, -14}, [SFX_LOVE] = {C_REWARD, F_PITCHED, -6},
     [SFX_BOOP] = {C_CREATURE, F_PITCHED, -5}, [SFX_SQUEAK] = {C_CREATURE, 0, -6},     [SFX_SHUTTER] = {C_UI, 0, -20},
-    [SFX_WADE] = {C_ACT, 0, 7},             [SFX_GUSH] = {C_ACT, 0, -10},             [SFX_DOOR] = {C_ACT, 0, 0},
+    [SFX_WADE] = {C_ACT, 0, 3},             [SFX_GUSH] = {C_ACT, 0, -10},             [SFX_DOOR] = {C_ACT, 0, 0},
     [SFX_WONDER] = {C_REWARD, F_PITCHED | F_DUCK, -14}, [SFX_LIGHT] = {C_REWARD, F_PITCHED | F_DUCK, -21},
     [SFX_WIND] = {C_STEP, 0, -24},            [SFX_BELL] = {C_UI, F_PITCHED, -28},      [SFX_BELL_GEM] = {C_UI, F_PITCHED, -32},
     [SFX_HOOT] = {C_CREATURE, 0, -30},
     [SFX_DIG_STONE] = {C_ACT, 0, -21},        [SFX_DIG_WOOD] = {C_ACT, 0, -24},         [SFX_DIG_SOFT] = {C_ACT, 0, -24},
     [SFX_DIG_LEAF] = {C_ACT, 0, -9},         [SFX_BREAK_STONE] = {C_ACT, 0, -4},      [SFX_BREAK_WOOD] = {C_ACT, 0, -6},
-    [SFX_BREAK_SOFT] = {C_ACT, 0, 1},       [SFX_BREAK_GLASS] = {C_ACT, 0, -2},
+    [SFX_BREAK_SOFT] = {C_ACT, 0, -1},       [SFX_BREAK_GLASS] = {C_ACT, 0, -2},
     [SFX_ORE] = {C_REWARD, F_PITCHED, 5},   [SFX_ORE_GEM] = {C_REWARD, F_PITCHED, -9},
     [SFX_STAR] = {C_REWARD, F_PITCHED | F_DUCK, -5}, [SFX_TRAVEL] = {C_REWARD, F_PITCHED | F_DUCK, -14},
     [SFX_BIRD] = {C_AMB, 0, -33},             [SFX_CRICKET] = {C_AMB, 0, -27},  [SFX_LAP] = {C_AMB, 0, -33},
@@ -292,7 +292,7 @@ static const snd_t SND[NSFX] = {
     [SFX_STEP_STONE] = {C_STEP, 0, 3},      [SFX_STEP_WOOD] = {C_STEP, 0, -21},       [SFX_STEP_CRUNCH] = {C_STEP, 0, -2},
     [SFX_STEP_LEAF] = {C_STEP, 0, 7},       [SFX_VANISH] = {C_CREATURE, 0, -10},
     [SFX_DUSK] = {C_CUE, F_PITCHED, -21},     [SFX_DAWN] = {C_CUE, F_PITCHED, -23},
-    [SFX_DOOR_SHUT] = {C_ACT, 0, 2}, [SFX_POUR] = {C_ACT, 0, 3}, [SFX_SCOOP] = {C_ACT, 0, 10},
+    [SFX_DOOR_SHUT] = {C_ACT, 0, 2}, [SFX_POUR] = {C_ACT, 0, 0}, [SFX_SCOOP] = {C_ACT, 0, 8},
 };
 
 /* The settings' levels: 0 OFF, 1 HIGH (what ON was, so old saves keep it), 2 LOW, 3 MID. */
@@ -313,7 +313,7 @@ static void recipe(int id)
     case SFX_DIG_SOFT:    BND(760, 520, 60, 2800, 0); grains(600, 1500, 5, 0.9f, 1.25f, 3, 1, 90, 1000, 8, 1); break;   /* a thud and soil trickling */
     case SFX_DIG_LEAF:    BND(1200, 900, 40, 1400, 0); grains(900, 2200, 2.2f, 0.9f, 1.05f, 1.5f, 1, 90, 1300, 0, 6); break;   /* a rustle: many dry touches */
     case SFX_BREAK_STONE:                                /* a crack, the thud, then rubble falling ever slower */
-        GRT(4000, 2000, 12, 1600, 0); BND(900, 420, 200, 2000, 0); SIN(380, 240, 110, 1300, 0);
+        GRT(4000, 2000, 12, 1100, 0); BND(900, 420, 200, 1500, 0); SIN(380, 240, 110, 1000, 0);
         grains(700, 2400, 7, 0.9f, 1.09f, 4, 0.97f, 420, 1700, 10, 5);
         break;
     case SFX_BREAK_WOOD:                                 /* splinters crackle, the wood's modes ring, a thump */
@@ -329,11 +329,11 @@ static void recipe(int id)
 
         for (int i = 0; i < 3; i++) grains(1400, 4000, 1, 0.9f, 1.05f, 2.5f, 1, 80, 1500, i * 120 + (int)(rndf() * 30.0f), 4);
         break;
-    case SFX_SPLASH:                                     /* water is bright: a hiss of spray, a dense spatter of tiny fast bubbles (a big slow one is slime) */
-        GRT(7000, 3500, 130, 1500, 0); BND(2500, 1200, 220, 1500, 0);
-        grains(1800, 6000, 2.5f, 0.9f, 1.04f, 5, 1.15f, 600, 1500, 10, 8); grains(900, 2200, 22, 0.9f, 1.05f, 12, 1.2f, 450, 600, 40, 20);
+    case SFX_SPLASH:                                     /* mostly noise: spray falling from bright to dull; only a few droplets ring (no chirp: a rising ring is a squelch) */
+        GRT(7000, 2500, 260, 1700, 0); BND(5000, 1500, 320, 1800, 0); BND(2500, 900, 260, 1000, 20);
+        grains(3000, 7000, 45, 0.9f, 1.1f, 3, 1, 450, 700, 30, 8);
         break;
-    case SFX_WADE:        BND(2200, 1200, 200, 1100, 0); grains(1500, 5000, 5, 0.8f, 1.08f, 6, 1.15f, 320, 1000, 0, 20); break;   /* a swish, fine drops */
+    case SFX_WADE:        BND(4000, 1800, 240, 1200, 0); BND(2000, 1000, 200, 600, 0); grains(3000, 6500, 60, 0.9f, 1.1f, 3, 1, 260, 500, 20, 10); break;   /* a swish of spray, a droplet or two */
     case SFX_GUSH:        gust(600, 1100, 80, 900, 2000, 0, 200); grains(400, 1800, 3, 0.9f, 1, 20, 1.3f, 900, 1200, 100, 150); break;   /* rushing water full of bubbles */
     case SFX_SWING:       vx(W_BAND, 0.5f, 1300, 2500, 45, 1300, 0, 40); vx(W_BAND, 0.5f, 2500, 1200, 60, 1500, 40, 4); break;   /* a whoosh: the air's pitch rises as the arm nears, falls as it goes */
     case SFX_DOOR:                                       /* opening: the latch clicks, the wood creaks (irregular slips slowing, Farnell) through the body's modes */
@@ -346,13 +346,13 @@ static void recipe(int id)
         BND(600, 280, 90, 1100, 100); SIN(420, 330, 90, 700, 100);
         GRT(3000, 2000, 10, 1000, 170);
         break;
-    case SFX_POUR:                                       /* a rush of water, fine bubbles all through it, a few bigger ones now and then */
-        gust(1800, 3800, 70, 700, 1000, 0, 60);
-        grains(2000, 6000, 2.5f, 0.9f, 1.03f, 6, 1.15f, 650, 1000, 0, 40); grains(800, 2000, 30, 0.9f, 1.05f, 14, 1.2f, 600, 700, 60, 30);
+    case SFX_POUR:                                       /* a steady fall of water: band noise, wandering, a few droplets over it */
+        gust(2200, 4200, 60, 700, 1200, 0, 60); gust(900, 1600, 90, 650, 600, 0, 80);
+        grains(3000, 7000, 40, 0.9f, 1.02f, 3, 1, 650, 600, 40, 40);
         break;
-    case SFX_SCOOP:                                      /* a dip: a short rush, small bubbles rising as it fills */
-        gust(1500, 3000, 60, 300, 700, 0, 30);
-        grains(1200, 4500, 7, 0.8f, 0.97f, 10, 1.25f, 380, 1300, 20, 10);
+    case SFX_SCOOP:                                      /* a dip: water pushed aside, a swish of spray */
+        gust(1500, 3500, 50, 320, 900, 0, 40); BND(3500, 1800, 200, 800, 0);
+        grains(3000, 6500, 50, 0.9f, 1.05f, 3, 1, 250, 500, 30, 8);
         break;
     case SFX_SHUTTER:     GRT(6000, 4000, 25, 2200, 0); GRT(4500, 2600, 45, 2000, 90); break;
     case SFX_WIND:        gust(650, 1000, 90, 300, 1200, 0, 110); break;   /* gliding: air going by, never steady */

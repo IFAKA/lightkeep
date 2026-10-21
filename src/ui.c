@@ -602,15 +602,16 @@ void ui_overlays(uint16_t *fb)
     char vl[3][48];
     int vc;
     if (vault_hud(vl, &vc) || ruin_hud(vl, &vc) || siege_hud(vl, &vc) || march_hud(vl, &vc) || keep_hud(vl, &vc)) {         /* (or a BEACON in hand: the site here, before placing it) */                              /* a vault's door: the room's Glooms, the torches' calm, the chest */
-        int w = 0;
-        for (int i = 0; i < 3; i++) if (ui_text_w(vl[i], 1) > w) w = ui_text_w(vl[i], 1);
-        int x = VX + (LK_VIEW_W - w) / 2 - 5, y = VAULT_Y;
-        if (ui_visible(x, y, w + 10, VAULT_H)) {
-            ui_fill(fb, x, y, w + 10, VAULT_H, RGB565(30, 30, 50));
-            ui_fill(fb, x, y, 2, VAULT_H, vc ? RGB565(255, 90, 80) : RGB565(120, 220, 140));
-            ui_text(fb, x + 5, y + 2, vl[0], vc ? RGB565(255, 200, 190) : RGB565(200, 255, 210), 1);
-            ui_text(fb, x + 5, y + 12, vl[1], RGB565(200, 200, 220), 1);
-            ui_text(fb, x + 5, y + 22, vl[2], RGB565(255, 230, 120), 1);
+        int sc = 2, w = 0;                                 /* the toast size, unless a line would not fit the view */
+        for (int i = 0; i < 3; i++) if (ui_text_w(vl[i], 2) > LK_VIEW_W - 16) sc = 1;
+        for (int i = 0; i < 3; i++) if (ui_text_w(vl[i], sc) > w) w = ui_text_w(vl[i], sc);
+        int lh = sc * 8 + 2, ph = 3 * lh + 4, x = VX + (LK_VIEW_W - w) / 2 - 5, y = HUD_TOP - 3 - ph;
+        if (ui_visible(x, y, w + 10, ph)) {
+            ui_fill(fb, x, y, w + 10, ph, RGB565(30, 30, 50));
+            ui_fill(fb, x, y, 2, ph, vc ? RGB565(255, 90, 80) : RGB565(120, 220, 140));
+            ui_text(fb, x + 5, y + 2, vl[0], vc ? RGB565(255, 200, 190) : RGB565(200, 255, 210), sc);
+            ui_text(fb, x + 5, y + 2 + lh, vl[1], RGB565(200, 200, 220), sc);
+            ui_text(fb, x + 5, y + 2 + 2 * lh, vl[2], RGB565(255, 230, 120), sc);
         }
     }
     if (M.mode == MODE_DAILY) {                            /* the race clock, left of the hotbar */
