@@ -572,7 +572,7 @@ int main(void)
                     int cx = cell6(sx) + i - 5, cz = cell6(sz) + j - 5, tx, tz, st = -1;
                     if (!tree_of_cell(cx, cz, &tx, &tz, &st)) st = -1;
                     if (day) changed += st != st0[i][j]; else st0[i][j] = st;
-                    if (st < 0 || abs(tx - sx) > 20 || abs(tz - sz) > 20) continue;   /* (in the window) */
+                    if (st < 0 || abs(tx - sx) > 22 || abs(tz - sz) > 22) continue;   /* (in the window) */
                     int g = height_at(tx, tz), b = get(tx, g + 1, tz);
                     bool ok = st == TS_SAPLING ? b == SAPLING : b == LOG;
                     if (day) { n1++; ok1 += ok; } else { n0++; ok0 += ok; }
@@ -582,7 +582,7 @@ int main(void)
         CHECK(n0 >= 10 && ok0 * 10 >= n0 * 9, "the loaded trees are the day's (%d of %d)", ok0, n0);
         CHECK(changed >= 10 && ok1 * 10 >= n1 * 9, "nine days on the wood has moved on and the land shows it (%d of %d)", ok1, n1);
         int tx = 0, tz = 0, st = -1, cx = cell6(sx), cz = cell6(sz);
-        for (int i = 0; i < 64 && st < TS_YOUNG; i++) { cx = cell6(sx) + i % 8 - 4; cz = cell6(sz) + i / 8 - 4; if (!tree_of_cell(cx, cz, &tx, &tz, &st)) st = -1; }
+        for (int i = 0; i < 64 && st < TS_YOUNG; i++) { cx = cell6(sx) + i % 8 - 4; cz = cell6(sz) + i / 8 - 4; if (!tree_of_cell(cx, cz, &tx, &tz, &st) || abs(tx - sx) > 20 || abs(tz - sz) > 20) st = -1; }   /* (in the window, where a block can be put) */
         int g = height_at(tx, tz);
         set_block(tx, g + 9, tz, PLANKS);                      /* a roof over its trunk */
         M.day++; idle(TARGET_FPS * 2 + WIN + 4);

@@ -94,12 +94,65 @@ int vnoise2(int x, int z, int sh, uint32_t salt)
 
 /* ---------- terrain: a pure function of (x, z) ---------- */
 
+/* Rivers: where a wide field (lattice 256) crosses its middle, the land is cut down to a bed under the sea's level (so
+   water stands in it, still, as the sea), and its banks rise 3 blocks in 4 (a V valley: whatever walks gets in and
+   out; through high land a wide valley, as real rivers cut) to the land as it was. The distance is the field's value
+   over its slope (blocks, not field units, so a fast-changing field makes no cliff). As real rivers widen downstream,
+   one widens toward the coast (the low continent field). Noise, not drainage: no flow, no tributaries, but a pure
+   function of the column (Minecraft's rivers since 1.18 are made the same way); the field is domain-warped (Quilez)
+   so its bends are not the lattice's. */
+#define RIV_SLOPE_N 3                               /* banks rise 3 blocks in 4 */
+#define RIV_SLOPE_D 4
+#define RIV_REACH 64                                /* field units (of 128) past which no valley is looked for */
+static int vnoise2f(int x, int z, int sh, uint32_t salt)   /* vnoise2 at 256x the precision */
+{
+    int gx = x >> sh, gz = z >> sh, m = (1 << sh) - 1;
+    int fx = smooth8((x & m) << (8 - sh)), fz = smooth8((z & m) << (8 - sh));
+    int a = (int)(hash4(gx, 0, gz, salt) & 255), b = (int)(hash4(gx + 1, 0, gz, salt) & 255);
+    int c = (int)(hash4(gx, 0, gz + 1, salt) & 255), d = (int)(hash4(gx + 1, 0, gz + 1, salt) & 255);
+    int ab = a * 256 + (b - a) * fx, cd = c * 256 + (d - c) * fx;
+    return (ab * 256 + (cd - ab) * fz) >> 8;
+}
+static int river_field(int x, int z)                /* -32768..32767, 0 a river's middle */
+{
+    int X = x * 256 + (vnoise2f(x, z, 6, 16) - 32768) / 3, Z = z * 256 + (vnoise2f(x, z, 6, 17) - 32768) / 3;   /* warped, in 1/256 blocks */
+    int gx = X >> 16, gz = Z >> 16;                 /* lattice 256 blocks; smoothstep at full precision, so the field is smooth to a block's part */
+    int64_t ux = X & 0xFFFF, uz = Z & 0xFFFF;
+    int fx = (int)((ux * ux * (196608 - 2 * ux)) >> 32), fz = (int)((uz * uz * (196608 - 2 * uz)) >> 32);
+    int a = (int)(hash4(gx, 0, gz, 15) & 255), b = (int)(hash4(gx + 1, 0, gz, 15) & 255);
+    int c = (int)(hash4(gx, 0, gz + 1, 15) & 255), d = (int)(hash4(gx + 1, 0, gz + 1, 15) & 255);
+    int ab = a * 65536 + (b - a) * fx, cd = c * 65536 + (d - c) * fx;
+    return ((ab + (int)(((int64_t)(cd - ab) * fz) >> 16)) >> 8) - 32768;
+}
+int river_at(int x, int z, int cont)                /* blocks from a river's water (0 in it), 255 none near */
+{
+    int r = river_field(x, z), t = r < 0 ? -r : r;
+    if (t >= RIV_REACH * 256) return 255;
+    int gx = river_field(x + 2, z) - river_field(x - 2, z), gz = river_field(x, z + 2) - river_field(x, z - 2);
+    gx = gx < 0 ? -gx : gx; gz = gz < 0 ? -gz : gz;
+    int g = (gx > gz ? gx + gz / 2 : gz + gx / 2) / 4;        /* the slope a block (|grad|, near enough) */
+    if (g < 16) g = 16;
+    int d = t / g, w = 2 + (255 - cont) * 3 / 256;          /* half the water's width: 2-4 blocks, wider toward the coast */
+    return d < w ? 0 : d - w > 254 ? 255 : d - w + 1;
+}
+static int land_at(int x, int z, int *cont)                /* the land before rivers */
+{
+    *cont = vnoise2(x, z, 7, 11);
+    int hills = vnoise2(x, z, 5, 12), det = vnoise2(x, z, 3, 13), mnt = vnoise2(x, z, 6, 14) - 150;
+    if (mnt < 0) mnt = 0;                                      /* 0..105: mountain ranges */
+    return 12 + *cont * 14 / 256 + hills * 9 / 256 + det * 3 / 256 + mnt * mnt / 400;
+}
+
+int river_bed(int x, int z) { int c, h = land_at(x, z, &c); return h > SEA - 2 && river_at(x, z, c) == 0; }
+int river_cut(int x, int z) { int c, h = land_at(x, z, &c); if (h > BUILD_TOP - 8) h = BUILD_TOP - 8; return h - height_at(x, z); }
+
 int height_at(int x, int z)
 {
-    int cont = vnoise2(x, z, 7, 11), hills = vnoise2(x, z, 5, 12), det = vnoise2(x, z, 3, 13);
-    int mnt = vnoise2(x, z, 6, 14) - 150;
-    if (mnt < 0) mnt = 0;                                      /* 0..105: mountain ranges */
-    int h = 12 + cont * 14 / 256 + hills * 9 / 256 + det * 3 / 256 + mnt * mnt / 400;
+    int cont, h = land_at(x, z, &cont);
+    if (h > SEA - 2) {
+        int d = river_at(x, z, cont), cap = SEA - 2 + d * RIV_SLOPE_N / RIV_SLOPE_D;
+        if (d < 255 && h > cap) h = cap;
+    }
     return h > BUILD_TOP - 8 ? BUILD_TOP - 8 : h;
 }
 
@@ -353,6 +406,8 @@ int coast_at(int x, int z)
 {
     int h = height_at(x, z), d = nature_day(), k = d / COAST_D, f = smooth8((d % COAST_D) * 256 / COAST_D);
     if (h < SEA - 2 || h > SEA + 1 || built_col(x, z)) return h;
+    if (river_cut(x, z) > 0 || river_bed(x, z))           /* a river's banks are not the sea's coast: they stay (no steps to trap) */
+        return h < SEA && climate_shore() <= 0 && desert_at(x, z) ? SEA : h;   /* a desert's river: a dry wadi (it runs in a wet spring) */
     int a = vnoise2(x, z, 6, 60u + (uint32_t)k), b = vnoise2(x, z, 6, 61u + (uint32_t)k);
     int n = (a + ((b - a) * f >> 8)) - 128, s = n > 0 ? n / COAST_STEP : -(-n / COAST_STEP);
     h += s < -2 ? -2 : s > 2 ? 2 : s;
@@ -411,6 +466,7 @@ void gen_column(int x, int z, uint8_t *c)
         if (g && !built_col(x, z)) for (int k = 1; k <= g; k++) c[h + k] = cell_of(ICE);
         else if (h > SEA + SCREE_H && scree_at(x, z, h)) c[h] = GRAVEL;   /* frost-broken scree on steep high faces in a cold age */
     }
+    if (h < SEA && c[SEA] == WATER && cold && snow && river_bed(x, z)) c[SEA] = cell_of(ICE);   /* a river's bed in the cold freezes in winter (a desert's is dry: coast_at) */
     add_vault(x, z, c);
     add_trees(x, z, c);                                    /* (on a desert's rim too: its last trees stand in the sand) */
     cover_column(x, z, h, c);                              /* flowers, young trees, bare ground: by season and towns (climate.c) */

@@ -719,6 +719,28 @@ int main(int argc, char **argv)
             CHECK(px[1] > 0 && mag[1] * px[0] < mag[0] * px[1], "the day after: thinner");
             CHECK(px[2] == 0 && np[2] == 0, "3 days on: none");
         }
+        {   /* a river from its bank: the nearest bed to the start, seen from 10 blocks off across it */
+            int sx0 = (int)P.x, sz0 = (int)P.z, bx = 0, bz = 0, found = 0;
+            for (int r = 8; r < 400 && !found; r += 2)
+                for (int a = 0; a < 64 && !found; a++) {
+                    int x = sx0 + (int)(r * fcos(a * 0.0982f)), z = sz0 + (int)(r * fsin(a * 0.0982f));
+                    if (river_bed(x, z) && climate_zone(x, z) != Z_DESERT && !cold_at(x, z)) { bx = x; bz = z; found = 1; }
+                }
+            float yaw = 0.0f; int best = -1;
+            for (int a = 0; a < 16; a++) {             /* stand where the bank is dry land, facing the bed */
+                float t = a * 0.3927f; int x = bx - (int)(10 * fcos(t)), z = bz - (int)(10 * fsin(t));
+                if (height_at(x, z) > SEA && height_at(x, z) > best) { best = height_at(x, z); yaw = t; }
+            }
+            int wx = bx - (int)(10 * fcos(yaw)), wz = bz - (int)(10 * fsin(yaw));
+            stand((float)wx + 0.5f, (float)height_at(wx, wz) + 1, (float)wz + 0.5f);
+            P.yaw = yaw; P.pitch = -0.25f;
+            idle(60); shot("river");
+            int water = 0;
+            for (int i = 0; i < SCREEN_W * SCREEN_H; i++) water += B8(lcd[i]) > R8(lcd[i]) + 40 && B8(lcd[i]) > G8(lcd[i]) && i / SCREEN_W > SCREEN_H / 2;
+            printf("river: a bed %d blocks from the start, seen from its bank: %d%% of the lower half water-blue\n", found ? (int)sqrtf((float)((bx - sx0) * (bx - sx0) + (bz - sz0) * (bz - sz0))) : -1, water * 200 / (SCREEN_W * SCREEN_H));
+            CHECK(found && water * 200 >= SCREEN_W * SCREEN_H * 10, "a river near the start shows as water from its bank (10%%+ of the lower half)");
+            stand((float)sx0 + 0.5f, (float)height_at(sx0, sz0) + 1, (float)sz0 + 0.5f);
+        }
         printf("streaming: %d rows came walking, %d frames with a column in reach not yet made\n", walked, diff);
         CHECK(walked >= 3 && diff == 0, "a row made over frames is never within the view's reach");
     }

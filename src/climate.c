@@ -462,7 +462,8 @@ void climate_tick(uint32_t frame)
     int edge = (sh > 0 && h == SEA + 1) || (sh < 0 && h == SEA - 1) ? 1 + (sh < 0) : dune_at(px, pz) ? 3 : h != height_at(px, pz) ? 4 : 0;
     int under = get(px, ffloor(P.y - 0.05f), pz);
     if (!edge && under == ICE && ice_at(px, pz)) edge = 5; else if (!edge && under == GRAVEL && h > SEA + 1) edge = 6;   /* the ages: an ice cap, scree */
-    if (edge != on_edge) { if (edge) trail(TK_LIFE, LF_LAND | (edge - 1) << 3); on_edge = (int8_t)edge; }   /* and the moving land: a flood, a bare floor, a dune, a coast moved, ice, scree */
+    if (!edge && river_cut(px, pz) > 0) edge = 7;   /* a river's valley */
+    if (edge != on_edge) { if (edge) trail(TK_LIFE, LF_LAND | (edge - 1) << 3); on_edge = (int8_t)edge; }   /* and the moving land: a flood, a bare floor, a dune, a coast moved, ice, scree; a river */
     uint32_t s = cover_sig();
     if (made_seed != wseed) { made_sig = s; made_seed = wseed; return; }   /* a world just put in: made with this cover */
     if (s == made_sig) return;

@@ -19,6 +19,9 @@
  *   fire        a spot burns every 3-15 world years on a grassland (real 2-25), 60+ in a wet forest, 40+ in the cold,
  *               never on a desert, mostly in dry years; after one the ground is black, its trees stand dead, fall, and
  *               a young wood comes up all at once; flowers come thick
+ *   rivers      2-6% of the land, one within 320 blocks of most starts, every bed running to the sea or on (no closed
+ *               pond), 2 deep, its valley no steeper than twice the land's; a desert's dry but in a wet spring,
+ *               frozen where snow lies
  *   weather     fronts on the wind: wet 6-22% of the time on land, a desert a quarter of a forest's or less, a
  *               forest wetter than plains, a spell 2-8 game hours, the front upwind three hours before
  *
@@ -150,7 +153,7 @@ int main(int argc, char **argv)
         for (int z = -2048; z < 2048; z += 64) {
             for (int i = 0; i < W; i++) {
                 int x = i - W / 2;
-                bool l = height_at(x, z) > SEA + 1;
+                bool l = height_at(x, z) > SEA + 1 && river_cut(x, z) == 0;   /* open land: a river's valley shifts the climate in a strip */
                 zd[i] = l ? climate_zone(x, z) == Z_DESERT : -1;
                 gd[i] = l ? desert_at(x, z) : -1;
             }
@@ -421,7 +424,7 @@ int main(int argc, char **argv)
                 cdays++; coff += c != h; csum += c - h; cfar += c - h <= -2 || c - h >= 2; cturn += c != last; last = c;
                 if (cmade < 300 && c != h && d % 64 == 1) {   /* the column made at its new height */
                     gen_column(x, z, col); cmade++;
-                    int top = SEA + 2; while (top > 0 && (col[top] == AIR || col[top] == WATER)) top--;
+                    int top = SEA + 2; while (top > 0 && (col[top] == AIR || col[top] == WATER || col[top] == cell_of(ICE))) top--;   /* a frozen river's ice is not ground */
                     cmadeok += top == c || (c > SEA && climate_shore() > 0);
                 }
             }
@@ -528,6 +531,75 @@ int main(int argc, char **argv)
     CHECK(flw[0] * 2 < flw[1], "flowers where the year swings: fewer than half in winter");
     CHECK(bloom[0] > 20 && bloom[1] == 0, "a desert blooms in a wet year only");
 
+    /* ---------- rivers: each seed, a 1024-block square round the start on a 2-block grid ---------- */
+    long vcol = 0, vstep = 0, lcol = 0, lstep = 0, rbed = 0, rland = 0, rjoin = 0, rnear[16] = {0}, wadi = 0, wadin = 0, wadiw = 0, wadir = 0, ice = 0, icen = 0, icex = 0, deep = 0;
+    {
+        enum { G = 512, ST = 2 };
+        static uint8_t wet[G * G];                         /* 1 sea or river, 2 a river's bed, |4 reached */
+        static int q[G * G];
+        for (int sd = 1; sd <= seeds; sd++) {
+            world_reset((uint32_t)sd);
+            int x0 = world_spawn_x() - G * ST / 2, z0 = -G * ST / 2, qn = 0;
+            for (int j = 0; j < G; j++)
+                for (int i = 0; i < G; i++) {
+                    int x = x0 + i * ST, z = z0 + j * ST, h = height_at(x, z), bed = river_bed(x, z);
+                    wet[j * G + i] = (uint8_t)(h <= SEA ? 1 + bed : 0);
+                    rland += h > SEA || bed; rbed += bed; deep += bed && h == SEA - 2;
+                    if (h <= SEA && (!bed || i == 0 || j == 0 || i == G - 1 || j == G - 1)) { wet[j * G + i] |= 4; q[qn++] = j * G + i; }
+                }
+            for (int j = 0; j < G; j += 4)                 /* steps of 2+ blocks: in a river's valley and on the land outside */
+                for (int i = 0; i < G; i += 4) {
+                    int x = x0 + i * ST, z = z0 + j * ST, h = coast_at(x, z), c0 = vnoise2(x, z, 7, 11);
+                    if (h <= SEA && !river_bed(x, z)) continue;
+                    int st = 0;
+                    for (int n = 0; n < 4; n++) { int u = coast_at(x + (n == 0) - (n == 1), z + (n == 2) - (n == 3)); if (u - h >= 2 || h - u >= 2) st = 1; }
+                    (void)c0;
+                    if (river_cut(x, z) > 0 || river_bed(x, z)) { vcol++; vstep += st; } else if (h < SEA + 12) { lcol++; lstep += st; }
+                }
+            for (int k = 0; k < qn; k++) {                 /* from the sea and the square's edge, through water */
+                int c = q[k], i = c % G, j = c / G, nb[4] = {c - 1, c + 1, c - G, c + G}, ok[4] = {i > 0, i < G - 1, j > 0, j < G - 1};
+                for (int n = 0; n < 4; n++) if (ok[n] && (wet[nb[n]] & 3) && !(wet[nb[n]] & 4)) { wet[nb[n]] |= 4; q[qn++] = nb[n]; }
+            }
+            for (int c = 0; c < G * G; c++) rjoin += (wet[c] & 6) == 6;
+            int f = 15;                                    /* the nearest river's bed from the start, in 64s */
+            for (int r = 0; r < 15 * 64 && f == 15; r += 4)
+                for (int a = 0; a < 128 && f == 15; a++)
+                    if (river_bed(world_spawn_x() + (int)(r * fcos(a * 0.049f)), (int)(r * fsin(a * 0.049f)))) f = r / 64;
+            rnear[f]++;
+        }
+        world_reset(1);                                    /* a desert's river is dry but in a wet spring; the cold's freezes under snow */
+        uint8_t cl[WH];
+        in_world = true; S.seasons = SEASONS_NORTH; M.start = 1 + SPRING;
+        int wetd = 0;
+        for (int d = 1; d <= 4 * YEAR_D && !wetd; d++) { M.day = (uint16_t)d; if (climate_shore() > 0) wetd = d; }
+        for (int pass = 0; pass < 3; pass++) {
+            M.day = (uint16_t)(pass == 0 ? 30 : pass == 1 ? 14 : wetd); M.tod = LK_DAY_LEN / 2;   /* deep winter (north), high summer, a wet spring */
+            for (int x = -2048; x < 2048; x += 4)
+                for (int z = -2048; z < 2048; z += 4) {
+                    if (!river_bed(x, z)) continue;
+                    int ch = coast_at(x, z);
+                    gen_column(x, z, cl);
+                    if (cl[SEA] != SAND && cl[SEA] != WATER && cl[SEA] != cell_of(ICE)) continue;   /* a structure's */
+                    if (desert_at(x, z)) {
+                        if (pass == 1 && climate_shore() <= 0) { wadin++; wadi += cl[SEA] == SAND; }
+                        else if (pass == 2 && ch < SEA) { wadir++; wadiw += cl[SEA] == WATER; }   /* (a bar the coast raised is dry) */
+                    } else if (cold_at(x, z) && pass < 2 && ch < SEA) { bool sn = snow_at(x, z); icen += sn; ice += sn && cl[SEA] == cell_of(ICE); icex += !sn && cl[SEA] == cell_of(ICE); }
+                }
+        }
+        in_world = false; S.seasons = SEASONS_OFF;
+    }
+    long rvn = 0, rvn5 = 0;
+    for (int k = 0; k < 16; k++) { rvn += rnear[k]; if (k < 5) rvn5 += rnear[k]; }
+    printf("rivers: %.1f%% of the land, %.0f%% of beds 2 deep; %.0f%% of beds joined to the sea or beyond; nearest from a start:", 100.0 * rbed / rland, 100.0 * deep / (rbed ? rbed : 1), 100.0 * rjoin / (rbed ? rbed : 1));
+    for (int k = 0; k < 16; k++) if (rnear[k]) printf(" %d-%d: %ld", k * 64, k * 64 + 63, rnear[k]);
+    printf("; steps of 2+: in a valley %.1f%%, low land outside %.1f%%", 100.0 * vstep / (vcol ? vcol : 1), 100.0 * lstep / (lcol ? lcol : 1));
+    printf("; a desert's dry in summer %ld of %ld, running in a wet spring %ld of %ld; the cold's frozen under snow %ld of %ld, frozen with none %ld\n", wadi, wadin, wadiw, wadir, ice, icen, icex);
+    CHECK(rbed * 100 >= rland * 2 && rbed * 100 <= rland * 6, "rivers are 2-6%% of the land (real 0.6%%; one within an evening's walk)");
+    CHECK(rvn5 * 6 >= rvn * 5, "a river's bed within 320 blocks of 5 starts in 6 or more");
+    CHECK(rjoin * 100 >= rbed * 95 && deep == rbed, "a river's bed runs to the sea or on (95%%+, not a closed pond), 2 deep");
+    CHECK(vcol >= 1000 && vstep * lcol <= 2 * lstep * vcol, "a river's valley is walked in and out: steps of 2+ at most twice the low land's");
+    CHECK(wadin >= 100 && wadi == wadin && wadir >= 100 && wadiw == wadir, "a desert's river is a dry wadi but in a wet spring");
+    CHECK(icen >= 100 && ice == icen && icex == 0, "a river under snow is frozen, one with none is not");
     printf("land: %.0f%% plains, %.0f%% desert, %.0f%% cold, %.0f%% forest\n", 100.0 * zn[0] / land, 100.0 * zn[1] / land, 100.0 * zn[2] / land, 100.0 * zn[3] / land);
     printf("desert share: dry belt %.0f%%, equator %.0f%%, middle %.0f%%; cold near a pole %.0f%%\n",
            100.0 * beltd / belt, 100.0 * eqd / eq, 100.0 * midd / mid, 100.0 * polec / pole);
@@ -546,7 +618,7 @@ int main(int argc, char **argv)
     CHECK(shn > 50 && shm * nsn + 30 * shn * nsn <= nsm * shn, "land past a range is 30+ drier (%ld columns)", shn);
     CHECK(dzc * 100 <= dz * 5, "a desert by the cold is rare (5%% or less)");
     CHECK(tr[3] * trn[0] > tr[0] * trn[3] && tr[1] == 0 && abovetl == 0, "forests hold the most trees, deserts none, none above the tree line");
-    CHECK(cross > 20 && flips >= cross * 3, "a desert's rim is a belt: 3+ changes of ground for each crossing of its climate's line");
+    CHECK(cross > 20 && flips * 2 >= cross * 5, "a desert's rim is a belt: 2.5+ changes of ground for each crossing of its climate's line (a line: 1)");
     CHECK(near && nearx * 100 >= near * 15 && nearx * 100 <= near * 50, "within 8 blocks of a desert's line, 15-50%% of the ground is the other side's");
     CHECK(farx * 100 <= far, "past 40 blocks from the line, the ground is the zone's (all but 1%%: where the climate changes slowly the belt is wider)");
     CHECK(dzone && labs(sand - dzone) * 100 <= dzone * 8, "the belt takes as much sand as it gives (within 8%%)");

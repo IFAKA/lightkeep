@@ -189,6 +189,9 @@ enum { TS_SAPLING, TS_YOUNG, TS_GROWN, TS_OLD, TS_SNAG, TS_FALLEN, NTS_TREE };  
 int  tree_stage_at(int x, int z);
 int  dune_at(int x, int z);
 int  coast_at(int x, int z);                /* the land's height today: height_at, but a shore within 2 of the sea wears back or builds out */                 /* a desert's sand over the land here today: 0-3 blocks (dunes walk downwind) */
+int  river_bed(int x, int z);           /* a river's bed (cut from land; the sea's floor is not) */
+int  river_at(int x, int z, int cont);   /* blocks from a river's water, 0 in it, 255 none near (cont: the continent field) */
+int  river_cut(int x, int z);           /* blocks a river's valley took from the land here (drivers) */
 int  tree_of_cell(int cx, int cz, int *tx, int *tz, int *stage);   /* a 6x6 cell's wild tree today: trunk height, 0 none (drivers) */           /* the stage of the wild tree whose wood is in this column today, -1 none */
 void gen_column(int x, int z, uint8_t *c);   /* a column as generated (cell codes: cell_id them), WH of them */
 void world_spawn(float *x, float *y, float *z);
