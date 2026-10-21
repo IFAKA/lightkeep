@@ -566,6 +566,7 @@ static void add_sprite(const mob_t *m)
         else if (d < 0) { a = &player_back; px = back_px; }
     }
     float w = a->bw, h = a->bh;
+    if (mob_young(m)) { w *= YOUNG_K; h *= YOUNG_K; }      /* a wild one's young: smaller */
     if (m->dying > PUFF_T) {                                  /* dying: squashes flat, a little wider */
         float k = (float)(DIE_T - m->dying) / (float)(DIE_T - PUFF_T);
         h *= 1.0f - 0.75f * k; w *= 1.0f + 0.35f * k;

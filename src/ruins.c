@@ -246,7 +246,7 @@ void ruin_tick(uint32_t f)
         lx = lz = -1;
     }
     if (!near || !cur_on || cur.cx != r.cx || cur.cz != r.cz) {
-        if (cur_on) for (int i = 0; i < MAX_MOBS; i++) mobs[i].pad4 = 0;   /* left: its Glooms are ordinary now */
+        if (cur_on) for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM) mobs[i].pad4 = 0;   /* left: its Glooms are ordinary now */
         cur_on = near; woke = fell = reached = false; via = 0;
         if (near) { cur = r; tally_ruin(TR_SEEN); }
     }

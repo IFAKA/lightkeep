@@ -155,6 +155,65 @@ int main(void)
     P.x += 0.5f; idle(2);
     CHECK(!m->fed, "you move: it gets up");
 
+    /* ---------- the wild ones' year: young in spring, fewest in winter, old age most in winter ---------- */
+    {
+        int st0 = M.start, d0 = M.day;
+        const char *sn[4] = {"spring", "summer", "autumn", "winter"};
+        int born[4], moms[4], most[4], died[4];
+        for (int s = 0; s < 4; s++) {
+            M.start = 1 + s; M.day = 1 + SEASON_D / 2;
+            CHECK(season_now() == s, "the %s (%d)", sn[s], season_now());
+            born[s] = moms[s] = most[s] = died[s] = 0;
+            for (int k = 0; k < 6000; k++) {                 /* one spawn on empty land each time: a mother, and her young? */
+                for (int i = 0; i < MAX_MOBS; i++) if (!mobs[i].pet) mobs[i].type = 0;
+                mobs_update(40u * (uint32_t)(k + 1));
+                for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type && !mobs[i].pet) { if (mob_young(&mobs[i])) born[s]++; else moms[s]++; }
+            }
+            for (int k = 0; k < 6000; k++) {                 /* spawns on, nothing taken away: how many are out at once */
+                mobs_update(40u * (uint32_t)(k + 1));
+                int n = 0;
+                for (int i = 0; i < MAX_MOBS; i++) n += mobs[i].type == MOB_BUNNY || mobs[i].type == MOB_BOAR ? !mobs[i].pet : 0;
+                if (n > most[s]) most[s] = n;
+            }
+            for (int k = 0; k < 600; k++) {                  /* six grown ones, a minute at a time: who dies of its age */
+                for (int i = 0; i < MAX_MOBS; i++) if (!mobs[i].pet) mobs[i].type = 0;
+                for (int i = 0, n = 0; i < MAX_MOBS && n < 6; i++) if (!mobs[i].type) {
+                    memset(&mobs[i], 0, sizeof mobs[i]);
+                    mobs[i].type = n & 1 ? MOB_BOAR : MOB_BUNNY; mobs[i].hp = 10;
+                    mobs[i].x = P.x + 3.0f + (float)n; mobs[i].y = P.y; mobs[i].z = P.z + 3.0f; n++;
+                }
+                mobs_update(60u * TARGET_FPS * (uint32_t)(k + 1) + 30);
+                for (int i = 0; i < MAX_MOBS; i++) died[s] += mobs[i].type && !mobs[i].pet && mobs[i].dying != 0;
+            }
+            printf("wild ones in the %s: %d mothers, %d young (%d%%), at most %d out, %d of 3600 died of their age\n",
+                   sn[s], moms[s], born[s], moms[s] ? 100 * born[s] / moms[s] : 0, most[s], died[s]);
+        }
+        CHECK(moms[0] >= 300 && moms[3] >= 300, "the test's land grows grass enough for spawns (%d, %d)", moms[0], moms[3]);
+        CHECK(born[0] * 100 >= moms[0] * 35 && born[0] * 100 <= moms[0] * 65, "spring: about one mother in two has a young (%d of %d)", born[0], moms[0]);
+        CHECK(born[1] * 100 >= moms[1] * 12 && born[1] * 100 <= moms[1] * 38, "summer: about one in four (%d of %d)", born[1], moms[1]);
+        CHECK(!born[2] && !born[3], "none born in autumn or winter (%d, %d)", born[2], born[3]);
+        CHECK(most[3] == 1 && most[2] == 2 && most[1] >= 3 && most[0] >= 3, "fewest out in winter: %d winter, %d autumn, %d summer", most[3], most[2], most[1]);
+        CHECK(died[3] >= 3600 / 45 && died[3] <= 3600 / 20, "winter: about one grown one in 30 a minute dies (%d of 3600)", died[3]);
+        CHECK(died[1] <= 3600 / 120 && died[3] >= 3 * died[1], "summer: few die, a third of winter's or fewer (%d vs %d)", died[1], died[3]);
+        M.start = 1 + SPRING;                                /* a young one five blocks from its mother goes to her */
+        for (int i = 0; i < MAX_MOBS; i++) if (!mobs[i].pet) mobs[i].type = 0;
+        int mi = -1, yi = -1;
+        for (int i = 0; i < MAX_MOBS; i++) if (!mobs[i].type) { if (mi < 0) mi = i; else if (yi < 0) yi = i; }
+        memset(&mobs[mi], 0, sizeof mobs[mi]); memset(&mobs[yi], 0, sizeof mobs[yi]);
+        mobs[mi].type = mobs[yi].type = MOB_BOAR; mobs[mi].hp = 10; mobs[yi].hp = 4;
+        mobs[yi].pad4 = 1; mobs[yi].pad1 = (uint8_t)(mi + 1);
+        mobs[mi].x = P.x - 3.0f; mobs[mi].y = P.y; mobs[mi].z = P.z + 4.0f; mobs[mi].think = 30000;   /* she stands still */
+        mobs[yi].x = P.x + 2.0f; mobs[yi].y = P.y; mobs[yi].z = P.z + 4.0f;
+        float y0 = dist(&mobs[yi], mobs[mi].x, mobs[mi].z);
+        for (int k = 0; k < 200; k++) mobs_update(41u + 40u * (uint32_t)k);
+        float y1 = dist(&mobs[yi], mobs[mi].x, mobs[mi].z);
+        CHECK(mob_young(&mobs[yi]) && y0 > 4.5f && y1 < 2.2f, "a young one goes to its mother (%.1f -> %.1f blocks)", y0, y1);
+        M.start = 1 + AUTUMN; mobs_update(60u * TARGET_FPS + 30);
+        CHECK(!mob_young(&mobs[yi]), "by autumn it is grown");
+        for (int i = 0; i < MAX_MOBS; i++) if (!mobs[i].pet) mobs[i].type = 0;
+        M.start = st0; M.day = d0;
+    }
+
     /* ---------- the glow: a close pet in the dark ---------- */
     M.tod = 0;
     for (int k = 0; k < 400 && sky_S > 1; k++) { M.tod += LK_DAY_LEN / 400; idle(1); }

@@ -33,8 +33,9 @@ void pet_name(const pet_t *p, char *out)
     if (!n) ui_fmt(out, 9, "%s", mob_name(p->type));
 }
 
-static float mob_w(const mob_t *m) { return m->type == MOB_GLOOM ? 0.3f : m->type == MOB_BOAR ? 0.4f : 0.25f; }   /* half width */
-static float mob_h(const mob_t *m) { return m->type == MOB_GLOOM ? 1.8f : m->type == MOB_BOAR ? 0.8f : m->type == MOB_OWL ? 0.6f : 0.55f; }
+bool mob_young(const mob_t *m) { return m->pad4 == 1 && !m->pet && (m->type == MOB_BUNNY || m->type == MOB_BOAR); }
+static float mob_w(const mob_t *m) { return (m->type == MOB_GLOOM ? 0.3f : m->type == MOB_BOAR ? 0.4f : 0.25f) * (mob_young(m) ? YOUNG_K : 1.0f); }   /* half width */
+static float mob_h(const mob_t *m) { return (m->type == MOB_GLOOM ? 1.8f : m->type == MOB_BOAR ? 0.8f : m->type == MOB_OWL ? 0.6f : 0.55f) * (mob_young(m) ? YOUNG_K : 1.0f); }
 
 /* ---------- sun stones: where they are (the edit table), looked up again when the world changes ---------- */
 #define NSUN 16
@@ -205,17 +206,44 @@ static void spawn(uint32_t frame)
                 }
         if (!land || !((r >> 26) & 1)) return;             /* a woken land: no Gloom here, a second chance for a bunny or boar */
     }
-    int y = colh[col_of(x, z)];
-    if (np >= MAX_PASSIVE + (land ? 2 : 0) || sky_S < 6 || get(x, y - 1, z) != GRASS || !standable(x, y, z)) return;
+    int y = colh[col_of(x, z)], ssn = season_now();
+    int cap = (ssn == WINTER ? 1 : ssn == AUTUMN ? 2 : MAX_PASSIVE) + (land ? 2 : 0);   /* the year: fewest out in winter */
+    if (np >= cap || sky_S < 6 || get(x, y - 1, z) != GRASS || !standable(x, y, z)) return;
     memset(m, 0, sizeof *m);
     m->type = (r >> 24) & 1 ? MOB_BUNNY : MOB_BOAR; m->hp = 10;
     m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
+    /* born in spring (one mother in two), a few in summer, none in autumn or winter: a young one at her side */
+    uint32_t q = hash4((int)frame, 13, 5, 91) % 4;
+    if (!(ssn == SPRING ? q < 2 : ssn == SUMMER && q == 0) || np + 1 >= cap || !standable(x + 1, y, z)) return;
+    for (int j = 0; j < MAX_MOBS; j++) if (!mobs[j].type && j != free_i) {
+        mob_t *c = &mobs[j];
+        memset(c, 0, sizeof *c);
+        c->type = m->type; c->hp = 4; c->pad4 = 1; c->pad1 = (uint8_t)(free_i + 1);   /* pad1: its mother */
+        c->x = m->x + 0.9f; c->y = m->y; c->z = m->z;
+        trail(TK_LIFE, LF_YOUNG | c->type << 3);
+        return;
+    }
+}
+
+/* a wild one's year, once a minute: the young grow up by autumn; old age and the cold take adults, most in winter */
+static void wild_year(uint32_t frame)
+{
+    int ssn = season_now();
+    for (int i = 0; i < MAX_MOBS; i++) {
+        mob_t *m = &mobs[i];
+        if (m->pet || m->dying || (m->type != MOB_BUNNY && m->type != MOB_BOAR)) continue;
+        if (mob_young(m)) { if (ssn >= AUTUMN) m->pad4 = 0; continue; }
+        if (hash4((int)frame, i, 3, 97) % (ssn == WINTER ? DIE_WINTER : DIE_YEAR) == 0) {
+            m->dying = DIE_T;
+            trail(TK_LIFE, LF_DIED | m->type << 3);
+        }
+    }
 }
 
 static void kill(mob_t *m, bool by_player)
 {
     if (by_player && m->type == MOB_BOAR) {
-        int n = wild_meat(hash4(ffloor(m->x), 0, ffloor(m->z), 93)), got = n ? n - inv_add(I_RAW_MEAT, n) : 0;
+        int n = wild_meat(hash4(ffloor(m->x), 0, ffloor(m->z), 93)) >> mob_young(m), got = n ? n - inv_add(I_RAW_MEAT, n) : 0;
         char a[24];
         ui_fmt(a, sizeof a, "+%d %s", got, items[I_RAW_MEAT].name);
         if (!n) toast("NO MEAT ON THIS ONE", "YOU CARRY PLENTY OF FOOD");   /* the stock is high: the wild gives less */
@@ -231,7 +259,7 @@ static void kill(mob_t *m, bool by_player)
     }
     if (m->room) { vault_killed(m->room); m->room = 0; }
     if (m->pad3) { if (by_player) siege_killed(m); m->pad3 = 0; }
-    if (m->pad4) { if (by_player) ruin_killed(); m->pad4 = 0; }   /* a ruin's room: its kills kept */   /* nothing respawns: the vault keeps the count */
+    if (m->pad4 && m->type == MOB_GLOOM) { if (by_player) ruin_killed(); m->pad4 = 0; }   /* a ruin's room: its kills kept */   /* nothing respawns: the vault keeps the count */
     sfx_at(m->type == MOB_GLOOM ? SFX_VANISH : SFX_OINK, m->x, m->y + 0.5f, m->z);
     m->dying = DIE_T;
 }
@@ -241,11 +269,11 @@ void mob_hit(int i, int dmg, float dx, float dz)
     mob_t *m = &mobs[i];
     m->kx = dx * 0.35f; m->kz = dz * 0.35f; m->vy = 0.22f;
     if (m->pet) { m->kx = m->kz = 0; m->vy = 0.15f; sfx_at(SFX_BOOP, m->x, m->y + 0.5f, m->z); return; }   /* pets: a boop */
-    if (m->type == MOB_BUNNY) { m->flee = 60; m->vy = 0.25f; sfx_at(SFX_SQUEAK, m->x, m->y + 0.5f, m->z); return; }
+    if (m->type == MOB_BUNNY) { m->flee = 60; m->vy = 0.25f; sfx_at_pitch(SFX_SQUEAK, mob_young(m) ? 5 : 0, m->x, m->y + 0.5f, m->z); return; }
     m->hp -= dmg;
     m->hurt = 8;
     if (m->type == MOB_BOAR) m->flee = 90;
-    sfx_at(m->type == MOB_GLOOM ? SFX_MOB_HURT : SFX_OINK, m->x, m->y + 0.5f, m->z);
+    sfx_at_pitch(m->type == MOB_GLOOM ? SFX_MOB_HURT : SFX_OINK, mob_young(m) ? 5 : 0, m->x, m->y + 0.5f, m->z);
     if (m->hp <= 0) { m->kx *= 1.6f; m->kz *= 1.6f; kill(m, true); }   /* the last blow sends it further */
 }
 
@@ -352,7 +380,7 @@ void mob_use(int i, int held)
     tally_tamed(m->type); trail(TK_TAME, m->type);
     const char *nm = words_at(WL_PET_IDEAS, (int)(hash4(ffloor(m->x), (int)M.frames, ffloor(m->z), 97) % (uint32_t)words_n(WL_PET_IDEAS)));
     for (int k = 0; k < 8 && nm[k]; k++) pt->name[k] = nm[k];
-    m->pet = (uint8_t)(p + 1); m->hp = 10; m->hurt = 0; m->fed = 0;
+    m->pet = (uint8_t)(p + 1); m->hp = 10; m->hurt = 0; m->fed = 0; m->pad1 = m->pad4 = 0;
     M.fav[p] = 0;
     SES.tamed = (int8_t)p;
     album_find(AL_PLACE, PL_PET);
@@ -635,6 +663,7 @@ void mobs_update(uint32_t frame)
     ruin_tick(frame);
     marches_tick(frame);
     if (frame % 40 == 0) spawn(frame);
+    if (frame % (60u * TARGET_FPS) == 30) wild_year(frame);
     pets_sync();
     static float lx, lz;                                       /* you, standing still: a pet's trick, a rest */
     if ((P.x - lx) * (P.x - lx) + (P.z - lz) * (P.z - lz) > 1e-4f || P.hp <= 0) { still = 0; tricked = 0; } else still++;
@@ -777,7 +806,20 @@ void mobs_update(uint32_t frame)
             }
             wx = m->mx; wz = m->mz; sp = m->type == MOB_BUNNY ? 0.03f : 0.035f;
             if (m->type == MOB_BOAR && !m->dying && hash4((int)frame, i, 2, 96) % 420 == 0)   /* a content grunt now and then, lower than its hurt one */
-                sfx_at_pitch(SFX_OINK, -4, m->x, m->y + 0.5f, m->z);
+                sfx_at_pitch(SFX_OINK, mob_young(m) ? 4 : -4, m->x, m->y + 0.5f, m->z);
+            if (mob_young(m)) {                                /* a young one keeps to its mother, or to the nearest grown one of its kind */
+                const mob_t *mo = m->pad1 ? &mobs[m->pad1 - 1] : NULL;
+                if (!mo || mo->type != m->type || mo->pet || mo->dying || mob_young(mo)) {
+                    mo = NULL; float best = 8.0f * 8.0f;
+                    for (int j = 0; j < MAX_MOBS; j++) {
+                        const mob_t *o = &mobs[j];
+                        float ex = o->x - m->x, ez = o->z - m->z;
+                        if (j != i && o->type == m->type && !o->pet && !o->dying && !mob_young(o) && ex * ex + ez * ez < best) { best = ex * ex + ez * ez; mo = o; m->pad1 = (uint8_t)(j + 1); }
+                    }
+                }
+                float ex = mo ? mo->x - m->x : 0, ez = mo ? mo->z - m->z : 0, e2 = ex * ex + ez * ez;
+                if (e2 > 1.5f * 1.5f) { float inv = isqrt_f(e2); wx = ex * inv; wz = ez * inv; sp = 0.045f; }
+            }
             if (m->flee) {
                 m->flee--;
                 float inv = isqrt_f(d2 + 0.001f);
