@@ -48,7 +48,7 @@ static const char *const sfx_name[NSFX] = {
     "dig_stone", "dig_wood", "dig_soft", "dig_leaf", "break_stone", "break_wood", "break_soft", "break_glass",
     "ore", "ore_gem", "star", "travel",
     "bird", "cricket", "lap", "wind_far", "mood",
-    "back", "no", "step_stone", "step_wood", "step_crunch", "step_leaf", "vanish", "dusk", "dawn", "door_shut", "pour", "scoop", "rain",
+    "back", "no", "step_stone", "step_wood", "step_crunch", "step_leaf", "vanish", "dusk", "dawn", "door_shut", "pour", "scoop", "thunder", "roof", "rain",
 };
 
 /* the spec: each sound's category, so its loudness band */
@@ -67,7 +67,7 @@ static const uint8_t sfx_cat[NSFX] = {
     [SFX_STAR] = REW, [SFX_TRAVEL] = REW, [SFX_BIRD] = AMB, [SFX_CRICKET] = AMB, [SFX_LAP] = AMB, [SFX_WIND_FAR] = AMB,
     [SFX_MOOD] = AMB, [SFX_BACK] = UI, [SFX_NO] = UI, [SFX_STEP_STONE] = STP, [SFX_STEP_WOOD] = STP,
     [SFX_STEP_CRUNCH] = STP, [SFX_STEP_LEAF] = STP, [SFX_VANISH] = CRE, [SFX_DUSK] = CUE, [SFX_DAWN] = CUE,
-    [SFX_DOOR_SHUT] = ACT, [SFX_POUR] = ACT, [SFX_SCOOP] = ACT, [SFX_RAIN] = AMB,
+    [SFX_DOOR_SHUT] = ACT, [SFX_POUR] = ACT, [SFX_SCOOP] = ACT, [SFX_RAIN] = AMB, [SFX_THUNDER] = ACT, [SFX_ROOF] = AMB,
 };
 
 static void wav(const char *path, const int16_t *s, int n)

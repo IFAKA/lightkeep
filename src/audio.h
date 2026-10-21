@@ -15,6 +15,7 @@ enum {
     SFX_BIRD, SFX_CRICKET, SFX_LAP, SFX_WIND_FAR, SFX_MOOD,   /* the ambience (ambience_tick) */
     SFX_BACK, SFX_NO, SFX_STEP_STONE, SFX_STEP_WOOD, SFX_STEP_CRUNCH, SFX_STEP_LEAF, SFX_VANISH, SFX_DUSK, SFX_DAWN,
     SFX_DOOR_SHUT, SFX_POUR, SFX_SCOOP,
+    SFX_THUNDER, SFX_ROOF,                       /* a storm's roll far off; rain tapping on a roof overhead */
     SFX_RAIN,                                    /* the ambience: a front over you (climate.c) */
     NSFX
 };
@@ -39,7 +40,7 @@ void audio_test_tone(int wave, float duty, float hz, int ms, int vol);
 extern void (*audio_spy)(int wave, float f0, float f1, int pitched);
 const uint8_t *music_scale(int season, bool night);   /* the five steps of the moment's pentatonic */
 void music_welcome(void);                  /* a world opened again: three rising notes */
-enum { AMB_BIRD, AMB_CRICKET, AMB_LAP, AMB_WIND, AMB_MOOD, AMB_RAIN, NAMB };
+enum { AMB_BIRD, AMB_CRICKET, AMB_LAP, AMB_WIND, AMB_MOOD, AMB_RAIN, AMB_THUNDER, AMB_ROOF, NAMB };
 void ambience_tick(uint32_t frame);        /* the world's own sounds now and then: birds, crickets, water, wind, the cave's mood */
 int  ambience_played(int kind);            /* how many times (tests) */
 void ambience_reset(void);

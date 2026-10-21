@@ -287,7 +287,7 @@ static const snd_t SND[NSFX] = {
     [SFX_ORE] = {C_REWARD, F_PITCHED, 5},   [SFX_ORE_GEM] = {C_REWARD, F_PITCHED, -9},
     [SFX_STAR] = {C_REWARD, F_PITCHED | F_DUCK, -5}, [SFX_TRAVEL] = {C_REWARD, F_PITCHED | F_DUCK, -14},
     [SFX_BIRD] = {C_AMB, 0, -33},             [SFX_CRICKET] = {C_AMB, 0, -27},  [SFX_LAP] = {C_AMB, 0, -33},
-    [SFX_WIND_FAR] = {C_AMB, 0, -34},         [SFX_RAIN] = {C_AMB, 0, -26},         [SFX_MOOD] = {C_AMB, F_PITCHED, -44},
+    [SFX_WIND_FAR] = {C_AMB, 0, -34},         [SFX_RAIN] = {C_AMB, 0, -34}, [SFX_THUNDER] = {C_ACT, 0, -11}, [SFX_ROOF] = {C_AMB, 0, -1},         [SFX_MOOD] = {C_AMB, F_PITCHED, -44},
     [SFX_BACK] = {C_UI, F_PITCHED, -5},      [SFX_NO] = {C_UI, F_PITCHED, -14},
     [SFX_STEP_STONE] = {C_STEP, 0, 3},      [SFX_STEP_WOOD] = {C_STEP, 0, -21},       [SFX_STEP_CRUNCH] = {C_STEP, 0, -2},
     [SFX_STEP_LEAF] = {C_STEP, 0, 7},       [SFX_VANISH] = {C_CREATURE, 0, -10},
@@ -443,7 +443,9 @@ static void recipe(int id)
         break;
     case SFX_LAP:         vx(W_BAND, 0.5f, 620, 380, 340, 1200, 0, 120); grains(450, 1200, 60, 0.7f, 1.2f, 35, 1.25f, 500, 900, 60, 1); break;   /* a wave on the shore, a few low bubbles */
     case SFX_WIND_FAR:    gust(450, 700, 400, 1800, 1200, 0, 600); vx(W_SINE, 0.5f, 900, 1050, 1200, 150, 300, 500); break;   /* far wind: slow gusts, a faint whistle through a gap */
-    case SFX_RAIN:        gust(2400, 5200, 700, 2700, 900, 0, 500); grains(1800, 5600, 9, 0.9f, 1.0f, 6, 1.0f, 2700, 700, 0, 400); break;   /* rain: a hiss, drops on leaves */
+    case SFX_THUNDER:     GRT(900, 150, 180, 1800, 0); gust(500, 1200, 300, 3600, 3000, 120, 350); gust(300, 700, 600, 3000, 1800, 900, 600); break;   /* a crack, then a long low roll that wanders and fades */
+    case SFX_ROOF:        grains(700, 2200, 55, 0.9f, 1.0f, 10, 1.0f, 2300, 1100, 0, 300); break;   /* drops tapping a roof overhead: sparse, dry, higher than the ground's hiss */
+    case SFX_RAIN:        vx(W_GRIT, 0.5f, 14000, 14000, 2700, 520, 0, 500); gust(1200, 2600, 3000, 2700, 500, 0, 500); grains(2500, 7500, 2.5f, 0.9f, 1.0f, 4, 1.0f, 2700, 800, 0, 400); break;   /* rain: a steady hiss of many drops (white noise, barely moving), a soft body under it, a dense fine patter on top */
     case SFX_MOOD:                                       /* the cave's breath: a low thin tonic sinking a step, air under it */
         vx(W_PULSE, 0.125f, nt(0, 1), nt(-1, 1), 1800, 1100, 0, 500); vx(W_BAND, 0.5f, 760, 480, 1300, 900, 200, 450);
         break;
@@ -905,7 +907,7 @@ void audio_init(void)
  * Minecraft's rule: it builds while the player is deep and in the dark, falls in the open, and when it
  * is full a low breath plays and it starts over (about a minute and a half in the dark). Never in a menu
  * or on the title. It also tells the echo what space the player is in. */
-static uint32_t amb_wait = 6 * TARGET_FPS, amb_mood, rain_wait;
+static uint32_t amb_wait = 6 * TARGET_FPS, amb_mood, rain_wait, thunder_wait = 20 * TARGET_FPS;
 static uint16_t amb_n[NAMB];
 #define MOOD_FULL (90 * TARGET_FPS)
 
@@ -932,7 +934,14 @@ void ambience_tick(uint32_t frame)
     else if (climate_wet() > 24 && !climate_snowing() && mood.space != SP_CAVE) {   /* rain is a bed, not a bird: it laps over itself, heavier with the front, dull and far under a roof */
         int w = climate_wet();
         rain_wait = 2 * TARGET_FPS; amb_n[AMB_RAIN]++;
+        if (!open) { amb_n[AMB_ROOF]++; sfx(SFX_ROOF); }
         play(SFX_RAIN, (0.3f + 0.7f * (float)w / 255.0f) * (open ? 1.0f : 0.4f), open ? 0.0f : 1.0f);
+    }
+    if (thunder_wait) thunder_wait--;
+    else if (climate_wet() > 170 && !climate_snowing() && mood.space != SP_CAVE) {   /* a storm: thunder now and then, far off */
+        uint32_t t = hash4((int)frame, (int)M.day, 3, 577);
+        thunder_wait = (14 + t % 30) * TARGET_FPS; amb_n[AMB_THUNDER]++;
+        play(SFX_THUNDER, mood.space == SP_OPEN ? 1.0f : 0.5f, 1.0f);
     }
     if (amb_wait) { amb_wait--; return; }
     uint32_t h = hash4((int)frame, (int)M.day, 7, 911);
@@ -947,7 +956,7 @@ void ambience_tick(uint32_t frame)
 }
 
 int  ambience_played(int kind) { return kind >= 0 && kind < NAMB ? amb_n[kind] : 0; }
-void ambience_reset(void) { amb_wait = 6 * TARGET_FPS; amb_mood = 0; rain_wait = 0; memset(amb_n, 0, sizeof amb_n); }
+void ambience_reset(void) { amb_wait = 6 * TARGET_FPS; amb_mood = 0; rain_wait = 0; thunder_wait = 20 * TARGET_FPS; memset(amb_n, 0, sizeof amb_n); }
 int  ambience_mood(void) { return (int)amb_mood; }
 
 #define CH 64
@@ -956,7 +965,7 @@ static float b_mus[CH], b_sfx[CH], b_send[CH];
 size_t audio_ram(void)
 {
     return sizeof V + sizeof cur + sizeof eb + sizeof b_mus + sizeof b_sfx + sizeof b_send + sizeof mel + sizeof bass + sizeof PH +
-           sizeof amb_wait + sizeof amb_mood + sizeof rain_wait + sizeof amb_n + 136;   /* the mix's, the echo's and the composer's scalars */
+           sizeof amb_wait + sizeof amb_mood + sizeof rain_wait + sizeof thunder_wait + sizeof amb_n + 136;   /* the mix's, the echo's and the composer's scalars */
 }
 
 void audio_test_chord(int vol)                     /* six triangles at once, straight to the mix (tests: the limiter) */
