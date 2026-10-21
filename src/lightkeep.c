@@ -534,7 +534,7 @@ static void ruin_trap(int x, int y, int z)
     ruin_touch(x, y, z, s->n && items[s->id].kind == K_PICK);
 }
 
-/* Things picked up one after another climb the key's scale a step each (a run of them sounds like one). */
+/* Things picked up in a run (a chain of blocks mined) chime once: the block's own break sound is the reward, not a rising ladder. */
 static uint32_t pick_at;
 static int pick_run;
 
@@ -542,9 +542,9 @@ static void give(int id, int n)
 {
     if (!id || !n) return;
     if (inv_add(id, n)) { toast("INVENTORY FULL", "PRESS E TO TRASH SOMETHING"); return; }   /* answer */
-    pick_run = frame - pick_at < 40 && pick_run < 10 ? pick_run + 1 : 0;
+    pick_run = frame - pick_at < 40;
     pick_at = frame;
-    sfx_degree(SFX_PICKUP, pick_run);
+    if (!pick_run) sfx(SFX_PICKUP);
 }
 
 static void give_drop(int b, int x, int y, int z)
@@ -670,7 +670,7 @@ static void scoop(void)
     bucket_used = true;
     if (!water_is_source(w.x, w.y, w.z)) { toast("ONLY STILL WATER FILLS A BUCKET", "TRY THE SPOT WHERE IT STARTS"); return; }   /* answer */
     if (!set_block(w.x, w.y, w.z, AIR)) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return; }
-    sfx(SFX_PLACE);
+    sfx(SFX_WADE);
     if (M.mode != MODE_CREATIVE) swap_held(I_WATER_BUCKET);
 }
 
@@ -851,7 +851,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         if (bucket_used || (old == WATER && water_is_source(qx, qy, qz))) return;
         bucket_used = true;
         if (!set_block(qx, qy, qz, WATER)) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return; }
-        sfx(SFX_PLACE);
+        sfx(SFX_GUSH);
         if (M.mode != MODE_CREATIVE) swap_held(I_BUCKET);
         return;
     }

@@ -282,8 +282,8 @@ static const snd_t SND[NSFX] = {
     [SFX_WIND] = {C_STEP, 0, -24},            [SFX_BELL] = {C_UI, F_PITCHED, -28},      [SFX_BELL_GEM] = {C_UI, F_PITCHED, -32},
     [SFX_HOOT] = {C_CREATURE, 0, -30},
     [SFX_DIG_STONE] = {C_ACT, 0, -21},        [SFX_DIG_WOOD] = {C_ACT, 0, -24},         [SFX_DIG_SOFT] = {C_ACT, 0, -24},
-    [SFX_DIG_LEAF] = {C_ACT, 0, -9},         [SFX_BREAK_STONE] = {C_ACT, 0, -4},      [SFX_BREAK_WOOD] = {C_ACT, 0, -2},
-    [SFX_BREAK_SOFT] = {C_ACT, 0, 2},       [SFX_BREAK_GLASS] = {C_ACT, 0, -2},
+    [SFX_DIG_LEAF] = {C_ACT, 0, -9},         [SFX_BREAK_STONE] = {C_ACT, 0, -4},      [SFX_BREAK_WOOD] = {C_ACT, 0, -6},
+    [SFX_BREAK_SOFT] = {C_ACT, 0, 1},       [SFX_BREAK_GLASS] = {C_ACT, 0, -2},
     [SFX_ORE] = {C_REWARD, F_PITCHED, 5},   [SFX_ORE_GEM] = {C_REWARD, F_PITCHED, -9},
     [SFX_STAR] = {C_REWARD, F_PITCHED | F_DUCK, -5}, [SFX_TRAVEL] = {C_REWARD, F_PITCHED | F_DUCK, -14},
     [SFX_BIRD] = {C_AMB, 0, -33},             [SFX_CRICKET] = {C_AMB, 0, -27},  [SFX_LAP] = {C_AMB, 0, -33},
@@ -336,7 +336,8 @@ static void recipe(int id)
     case SFX_GUSH:        gust(600, 1100, 80, 900, 2000, 0, 200); grains(400, 1800, 3, 0.9f, 1, 20, 1.3f, 900, 1200, 100, 150); break;   /* rushing water full of bubbles */
     case SFX_SWING:       vx(W_BAND, 0.5f, 1300, 2500, 45, 1300, 0, 40); vx(W_BAND, 0.5f, 2500, 1200, 60, 1500, 40, 4); break;   /* a whoosh: the air's pitch rises as the arm nears, falls as it goes */
     case SFX_DOOR:                                       /* the hinge creaks (stick and slip, quickening), the wood knocks */
-        grains(650, 950, 11, 0.25f, 0.95f, 12, 1, 170, 2400, 0, 20);
+        GRT(3500, 2500, 12, 1800, 0);                    /* the latch clicks */
+        grains(650, 950, 11, 0.25f, 0.95f, 12, 1, 150, 1600, 10, 20);
         SIN(390, 360, 110, 700, 170); SIN(800, 770, 50, 400, 170); BND(900, 520, 60, 1000, 170);
         break;
     case SFX_SHUTTER:     GRT(6000, 4000, 25, 2200, 0); GRT(4500, 2600, 45, 2000, 90); break;
@@ -448,12 +449,12 @@ static uint32_t aclock;                            /* samples made since boot: t
 #define EL 1024
 enum { SP_OPEN, SP_ROOM, SP_CAVE };
 static int16_t eb[EL];
-static uint16_t ew, e_len = 937, e_len_to = 937;
+static uint16_t ew, e_len = 300, e_len_to = 300;
 static uint8_t e_ph, e_slow;
-static float e_acc, e_prev, e_cur, e_lp, e_fb = 0.22f, e_fb_to = 0.22f, e_wet = 0.8f, e_wet_to = 0.8f;
+static float e_acc, e_prev, e_cur, e_lp, e_fb = 0.10f, e_fb_to = 0.10f, e_wet = 0.25f, e_wet_to = 0.25f;
 static int32_t e_tail;
-static const uint16_t space_len[3] = {937, 330, 800};   /* 170, 60 and 145 ms */
-static const float space_fb[3] = {0.22f, 0.30f, 0.60f}, space_wet[3] = {0.8f, 1.0f, 1.7f};   /* a cave rings, and long */
+static const uint16_t space_len[3] = {300, 330, 800};   /* 55, 60 and 145 ms: the open air has no wall to answer */
+static const float space_fb[3] = {0.10f, 0.30f, 0.60f}, space_wet[3] = {0.25f, 1.0f, 1.7f};   /* a cave rings, and long */
 static uint8_t space;
 
 void audio_space(int sp)
