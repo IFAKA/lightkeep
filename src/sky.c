@@ -137,12 +137,16 @@ static void fall_start(uint32_t frame, bool gift)
     /* where it lands: 40-90 blocks that way, on land */
     static const uint8_t tries[5] = {60, 45, 75, 90, 40};
     int lx = 0x7FFF, lz = 0;
-    for (int k = 0; k < 5; k++) {
-        int x = ffloor(P.x + fcos(az1) * (float)tries[k]), z = ffloor(P.z + fsin(az1) * (float)tries[k]);
-        if (x <= -BORDER_XZ + 8 || x >= BORDER_XZ - 8 || z <= -BORDER_XZ + 8 || z >= BORDER_XZ - 8) continue;
-        if (height_at(x, z) <= SEA + 1) continue;
-        lx = x; lz = z;
-        break;
+    for (int j = 0; j < 8 && lx == 0x7FFF; j++) {           /* that way, or round by eighths: the first with land */
+        float a = az1 + (float)j * (PI_F / 4);
+        for (int k = 0; k < 5; k++) {
+            int x = ffloor(P.x + fcos(a) * (float)tries[k]), z = ffloor(P.z + fsin(a) * (float)tries[k]);
+            if (x <= -BORDER_XZ + 8 || x >= BORDER_XZ - 8 || z <= -BORDER_XZ + 8 || z >= BORDER_XZ - 8) continue;
+            if (height_at(x, z) <= SEA + 1) continue;
+            lx = x; lz = z; az1 = a; az0 = a + 0.9f + (float)((h >> 10) & 255) * (0.8f / 256);
+            break;
+        }
+        if (!gift) break;                                  /* a shooting star may fall in the sea */
     }
     if (gift && lx == 0x7FFF) return;                      /* a present only comes down on land */
     fall_seed = h; fall_gift = gift; fall_x = lx; fall_z = lz;
