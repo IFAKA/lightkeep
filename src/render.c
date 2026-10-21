@@ -362,7 +362,7 @@ typedef struct {
     uint16_t pal[8];
 } vis_t;
 
-#define NFX 5                              /* bits of a broken block in the air */
+#define NFX 5                              /* bits in the air: a broken block's, a gift's, glints, smoke (MAX_VIS's room) */
 #define MAX_VIS ((MAX_MOBS + 1) * 3 + NFX) /* a mob (or the player in a photo), its hat, its hearts; the bits */
 _Static_assert(MAX_VIS <= 32, "the row and cell masks are 32 bits");
 static vis_t vis[MAX_VIS];
@@ -776,7 +776,7 @@ static uint16_t wall_px(int i, int j, uint16_t col, bool sky)
 
 /* ---------- bits of a broken block: a puff of its own colours, falling ---------- */
 static struct { float x, y, z, vx, vy, vz; uint8_t life; uint16_t c; } fx[NFX];
-static uint8_t fxg[NFX];                                   /* 1: a pet's gift on its way to you (homes in); 2: a glint (rises, no fall); 0: a bit of a block */
+static uint8_t fxg[NFX];                                   /* 1: a pet's gift on its way to you (homes in); 2: a glint (rises, no fall); 3: smoke (rises, drifts, wide); 0: a bit of a block */
 static const uint8_t dot_px[1] = {1};
 
 /* ---------- weather: rain and snow over the view while a front is over the player under the sky (climate.c) ---------- */
@@ -826,6 +826,21 @@ void fx_glint(int x, int y, int z, int tone)
         fx[k].life = (uint8_t)(18 + (h >> 12) % 8);
         fx[k].c = c[tone & 1];
         fxg[k] = 2; n++;
+    }
+}
+
+/* A wildfire's smoke (climate.c): a puff of a dead mob's greys rises from the cell, leaning downwind, in a free bit only. */
+void fx_smoke(int x, int y, int z, int wind)
+{
+    for (int k = 0; k < NFX; k++) {
+        if (fx[k].life) continue;
+        uint32_t h = hash4(x, y, z + k, 13);
+        fx[k].x = (float)x + (float)(h & 15) * 0.06f; fx[k].y = (float)y; fx[k].z = (float)z + (float)(h >> 4 & 15) * 0.06f;
+        fx[k].vx = (float)wind * 0.012f; fx[k].vz = 0; fx[k].vy = 0.05f + (float)(h >> 8 & 7) * 0.004f;
+        fx[k].life = (uint8_t)(90 + (h >> 12) % 40);
+        fx[k].c = h >> 16 & 1 ? RGB565(235, 235, 240) : RGB565(195, 195, 205);   /* puff_art's */
+        fxg[k] = 3;
+        return;
     }
 }
 
@@ -898,6 +913,7 @@ void fx_tick(void)
             continue;
         }
         if (fxg[k] == 2) { fx[k].y += fx[k].vy; continue; }   /* a glint rises */
+        if (fxg[k] == 3) { fx[k].x += fx[k].vx; fx[k].y += fx[k].vy; continue; }   /* smoke rises and leans */
         fx[k].vy -= 0.02f;
         float nx = fx[k].x + fx[k].vx, ny = fx[k].y + fx[k].vy, nz = fx[k].z + fx[k].vz;
         if (bflag[get(ffloor(nx), ffloor(ny), ffloor(nz))] & F_SOLID) { fx[k].vx = fx[k].vz = 0; fx[k].vy = 0; continue; }   /* landed */
@@ -994,7 +1010,7 @@ void cam_setup(void)
     sky_any = sky_on || beam_any;                  /* after both: this frame's flag */
     nvis = 0;
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type) add_sprite(&mobs[i]);
-    if (!eye_over) for (int k = 0; k < NFX; k++) if (fx[k].life) add_dot(fx[k].x, fx[k].y, fx[k].z, fxg[k] ? 0.15f : 0.11f, fx[k].c);
+    if (!eye_over) for (int k = 0; k < NFX; k++) if (fx[k].life) add_dot(fx[k].x, fx[k].y, fx[k].z, fxg[k] == 3 ? 0.3f + (130 - fx[k].life) * 0.004f : fxg[k] ? 0.15f : 0.11f, fx[k].c);
     if (e.me) {                                    /* the player (type 0 art), facing myaw */
         mob_t me = {0};
         me.x = e.mx; me.y = e.my; me.z = e.mz; me.hat = e.hat;

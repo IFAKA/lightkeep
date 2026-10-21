@@ -21,6 +21,7 @@ int  ice_at(int x, int z);                 /* an ice cap here now: 0-3 blocks */
 #define ICE_STEP  6                         /* a block thicker each this much colder */
 int  climate_zone(int x, int z);
 int  climate_lat(int z);                   /* 0 on an equator .. 255 at a pole */
+bool climate_smoke(uint32_t frame);       /* a wildfire's smoke near the player (climate_tick's): whether a puff went up */
 int  climate_wind(int z);                  /* the way the wind blows along x (+1 or -1) at this latitude */
 bool desert_at(int x, int z);             /* hot and dry */
 bool wet_at(int x, int z);                /* wet, not cold: forest */

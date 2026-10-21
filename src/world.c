@@ -158,6 +158,7 @@ static int tree_in_cell(int cx, int cz, int *tx, int *tz, int *ground, int *stag
     uint32_t c0 = hash4(cx, 0, cz, 21);
     int life = 24 + (int)(c0 % 25), per = life + T_SNAG + T_FALL;
     int fs = fire_since(cx * TCELL + 3, cz * TCELL + 3), burnt = -1;
+    if (fs >= 4 * YEAR_D + (int)(hash4(cx, 1, cz, 22) % (2 * YEAR_D))) fs = -1;   /* the fire's wood mixes back into the wild's, a tree at a time, in its 5th-6th year */
     uint32_t d = (uint32_t)nature_day() + (c0 >> 8) % (uint32_t)per, salt = 0;
     if (fs >= 2 * BURN_SNAG) { d = (uint32_t)(fs - 2 * BURN_SNAG); salt = (uint32_t)(nature_day() - fs) * 131u; }   /* after a fire: a new wood, all of an age */
     else if (fs >= 0) { d -= (uint32_t)fs; burnt = fs < BURN_SNAG ? TS_SNAG : TS_FALLEN; }   /* the tree the fire found: dead */

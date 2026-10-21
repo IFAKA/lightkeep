@@ -229,6 +229,34 @@ int main(int argc, char **argv)
                 if (k == Z_PLAIN && nev < NEV) ev[nev++].x = (int16_t)x, ev[nev - 1].z = (int16_t)z, ev[nev - 1].d = (uint16_t)d;
             }
         }
+    long smoke[3] = {0};                                                   /* puffs in 600 frames by a fire: its day, the next, 3 days on */
+    for (int e = 0; e < nev && e < 16; e++)
+        for (int k = 0; k < 3; k++) {
+            M.day = (uint16_t)(ev[e].d + (k == 2 ? 3 : k)); P.x = (float)ev[e].x; P.z = (float)ev[e].z;
+            for (uint32_t f = 0; f < 600; f++) smoke[k] += climate_smoke(f);
+        }
+    int popmax = 0, popn = 0;                                              /* the most of a burn's trees changed on one day, years on */
+    for (int e = 0; e < nev && e < 16; e++) {
+        static int16_t cx0[64], cz0[64]; static int8_t st0[64]; int nc = 0;
+        M.day = (uint16_t)(ev[e].d + 1);
+        for (int a = -4; a <= 4 && nc < 64; a++) for (int b = -4; b <= 4 && nc < 64; b++) {
+            int cx = ev[e].x / 6 + a, cz = ev[e].z / 6 + b;
+            if (fire_since(cx * 6 + 3, cz * 6 + 3) == 1) cx0[nc] = (int16_t)cx, cz0[nc] = (int16_t)cz, st0[nc++] = -2;
+        }
+        if (nc < 20) continue;
+        popn++;
+        for (int d = ev[e].d + 3 * YEAR_D; d < ev[e].d + 8 * YEAR_D && d < 65535; d++) {
+            M.day = (uint16_t)d; int ch = 0;
+            for (int c = 0; c < nc; c++) {
+                int tx, tz, st, has = tree_of_cell(cx0[c], cz0[c], &tx, &tz, &st);
+                int v = has ? st : -1;
+                int fs = fire_since(cx0[c] * 6 + 3, cz0[c] * 6 + 3);
+                if (st0[c] != -2 && v != st0[c] && (v < 0 || st0[c] < 0 || v < st0[c]) && (fs < 0 || fs > 2 * BURN_SNAG + 1)) ch++;   /* a tree came, went or was made younger (not by a new fire) */
+                st0[c] = (int8_t)v;
+            }
+            if (ch * 100 / nc > popmax) popmax = ch * 100 / nc;
+        }
+    }
     long black = 0, tops = 0, dead1 = 0, dead4 = 0, trees1 = 0, trees4 = 0, young = 0, trees10 = 0, fl_in = 0, fl_out = 0;
     for (int e = 0; e < nev; e++) {
         int x = ev[e].x, z = ev[e].z;
@@ -386,6 +414,14 @@ int main(int argc, char **argv)
     CHECK(nev >= 20 && black * 10 >= tops * 9, "a fire leaves the ground black (%ld)", nev);
     CHECK(trees1 >= 10 && dead1 == trees1 && dead4 == trees4 && young * 10 >= trees10 * 9, "its trees stand dead, fall, and a young wood comes up all at once");
     CHECK(fl_in > fl_out * 2 && fl_in > 30, "flowers come thick after a fire");
+    {   /* the model: 100 spots tried in 600 frames, a burn's disc (radius 18-31) about a third of the 81-block square */
+        int n = nev < 16 ? (int)nev : 16;
+        printf("smoke: %ld puffs a fire in 10 s on its day, %ld the day after, %ld three days on (%d fires)\n", n ? smoke[0] / n : 0, n ? smoke[1] / n : 0, smoke[2], n);
+        CHECK(n > 0 && smoke[0] >= 15L * n && smoke[0] <= 50L * n, "a fire is seen by its smoke: 15-50 puffs in 10 s near it on its day (%ld)", n ? smoke[0] / n : 0);
+        printf("a burn's wood years on: at most %d%% of its cells' trees changed on one day (%d burns)\n", popmax, popn);
+        CHECK(popn > 0 && popmax <= 25, "a fire's wood mixes back into the wild's a tree at a time, not all on one day (%d%%)", popmax);
+        CHECK(smoke[1] * 5 >= smoke[0] && smoke[1] * 3 <= smoke[0] * 2 && smoke[2] == 0, "thinner the day after, none when it is out (%ld, %ld)", smoke[1], smoke[2]);
+    }
     double sh[NTS_TREE];
     for (int k = 0; k < NTS_TREE; k++) sh[k] = 100.0 * stn[k] / (tcells ? tcells : 1);
     printf("trees' lives: sapling %.0f%%, young %.0f%%, grown %.0f%%, old %.0f%%, dead standing %.0f%%, fallen %.0f%%; %ld new trees in %d days, %.0f%% at a new spot; "
