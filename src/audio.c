@@ -287,7 +287,7 @@ static const snd_t SND[NSFX] = {
     [SFX_ORE] = {C_REWARD, F_PITCHED, 5},   [SFX_ORE_GEM] = {C_REWARD, F_PITCHED, -9},
     [SFX_STAR] = {C_REWARD, F_PITCHED | F_DUCK, -5}, [SFX_TRAVEL] = {C_REWARD, F_PITCHED | F_DUCK, -14},
     [SFX_BIRD] = {C_AMB, 0, -33},             [SFX_CRICKET] = {C_AMB, 0, -27},  [SFX_LAP] = {C_AMB, 0, -33},
-    [SFX_WIND_FAR] = {C_AMB, 0, -34},         [SFX_RAIN] = {C_AMB, 0, -34}, [SFX_THUNDER] = {C_ACT, 0, -22}, [SFX_ROOF] = {C_AMB, 0, -1},         [SFX_MOOD] = {C_AMB, F_PITCHED, -44},
+    [SFX_WIND_FAR] = {C_AMB, 0, -34},         [SFX_RAIN] = {C_AMB, 0, -34}, [SFX_THUNDER] = {C_ACT, 0, -22}, [SFX_ROOF] = {C_AMB, 0, -33},         [SFX_MOOD] = {C_AMB, F_PITCHED, -44},
     [SFX_BACK] = {C_UI, F_PITCHED, -5},      [SFX_NO] = {C_UI, F_PITCHED, -14},
     [SFX_STEP_STONE] = {C_STEP, 0, 3},      [SFX_STEP_WOOD] = {C_STEP, 0, -21},       [SFX_STEP_CRUNCH] = {C_STEP, 0, -2},
     [SFX_STEP_LEAF] = {C_STEP, 0, 7},       [SFX_VANISH] = {C_CREATURE, 0, -10},
@@ -444,7 +444,7 @@ static void recipe(int id)
     case SFX_LAP:         vx(W_BAND, 0.5f, 620, 380, 340, 1200, 0, 120); grains(450, 1200, 60, 0.7f, 1.2f, 35, 1.25f, 500, 900, 60, 1); break;   /* a wave on the shore, a few low bubbles */
     case SFX_WIND_FAR:    gust(450, 700, 400, 1800, 1200, 0, 600); vx(W_SINE, 0.5f, 900, 1050, 1200, 150, 300, 500); break;   /* far wind: slow gusts, a faint whistle through a gap */
     case SFX_THUNDER:     GRT(2600, 2600, 110, 2600, 0); grains(300, 2200, 5, 0.9f, 1.15f, 25, 1.0f, 1000, 2200, 0, 10); gust(450, 1000, 250, 4800, 3600, 150, 300); gust(300, 600, 500, 4800, 3000, 800, 500); gust(450, 800, 350, 3800, 2000, 2000, 700); break;   /* a crack and crackle, then a long rolling rumble in swells that dies away */
-    case SFX_ROOF:        grains(700, 2200, 55, 0.9f, 1.0f, 10, 1.0f, 2300, 1100, 0, 300); break;   /* drops tapping a roof overhead: sparse, dry, higher than the ground's hiss */
+    case SFX_ROOF:        end_log2 = -2.0f; vx(W_GRIT, 0.5f, 4500, 4500, 3000, 560, 0, 1500); grains(900, 3200, 6, 0.9f, 1.0f, 7, 1.0f, 3000, 900, 0, 1500); break;   /* rain heard through a roof: rain's own recipe (white hiss, fine patter, held, cast over cast) but dulled, lower and sparser */
     case SFX_RAIN:        end_log2 = -2.0f; vx(W_GRIT, 0.5f, 14000, 14000, 3000, 560, 0, 1500); grains(2500, 7500, 2.5f, 0.9f, 1.0f, 4, 1.0f, 3000, 900, 0, 1500); break;   /* rain, held: a steady hiss of many drops and a dense fine patter; each cast fades in as the last fades out, so it never lets up */
     case SFX_MOOD:                                       /* the cave's breath: a low thin tonic sinking a step, air under it */
         vx(W_PULSE, 0.125f, nt(0, 1), nt(-1, 1), 1800, 1100, 0, 500); vx(W_BAND, 0.5f, 760, 480, 1300, 900, 200, 450);
