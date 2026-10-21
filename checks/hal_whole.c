@@ -74,7 +74,7 @@ static void step(uint16_t held)
     runner_step(in);
     game_render_full(ref);
     frames++;
-    if (memcmp(ref, lcd, sizeof lcd) != 0) { mismatches++; memcpy(lcd, ref, sizeof lcd); }
+    if (memcmp(ref, lcd, sizeof lcd) != 0) { if (getenv("WDBG") && mismatches < 4) { int i = 0; while (lcd[i] == ref[i]) i++; printf("mismatch frame %d at x %d y %d\n", frames, i % SCREEN_W, i / SCREEN_W); } mismatches++; memcpy(lcd, ref, sizeof lcd); }
 }
 static void idle(int n) { while (n--) step(0); }
 static void tap(uint16_t b) { step(b); step(0); }
@@ -680,6 +680,7 @@ int main(int argc, char **argv)
         int snowy = climate_ground_wet();
         climate_hold(255, 0); idle(TARGET_FPS * 10);
         int soaked = climate_ground_wet();
+        { float pp = P.pitch; P.pitch = 0.05f; idle(3); shot("rain"); P.pitch = pp; }
         long lum[2] = {0};
         for (int w = 0; w < 2; w++) {
             render_wet(w ? soaked : 0); game_render_full(ref);

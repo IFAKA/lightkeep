@@ -952,7 +952,7 @@ void fx_break(int x, int y, int z, int b)
 static void weather_tick(void)
 {
     int px = ffloor(P.x), pz = ffloor(P.z);
-    bool open = colh_at(px, pz) <= ffloor(P.y) + 2;         /* under the sky: not in a cave or under a roof */
+    bool open = sky_at(px, ffloor(P.y) + 1, pz) <= SKY_R;   /* sky within reach: under a roof the rain is still seen falling outside; deep in a cave it is not */
     wx_on = open ? (uint8_t)climate_wet() : 0;
     wx_snow = climate_snowing();
     if (wx_on) wx_t++;
@@ -960,30 +960,100 @@ static void weather_tick(void)
 
 uint32_t weather_sig(void) { return wx_on ? (uint32_t)wx_t * 2654435761u ^ (uint32_t)wx_on << 1 ^ wx_snow : 0; }
 
-/* Over the view rows y0..y1, after the world: streaks of rain or flakes of snow, the more the heavier, falling in
- * screen space (near the eye, so in front of everything). Each one's place is a hash of its number and its fall. */
+/* A farmland's look is its soil food (world.c soil_tired): the edit table looked up once a block, as a view of a field
+   asks for the same block's pixels in a row. */
+static int farm_x, farm_y = -1, farm_z, farm_t;
+static uint32_t farm_ver;
+static int farm_look(int x, int y, int z)
+{
+    if (x != farm_x || y != farm_y || z != farm_z || farm_ver != world_ver) { farm_x = x; farm_y = y; farm_z = z; farm_ver = world_ver; farm_t = soil_tired(x, y, z); }
+    return farm_t;
+}
+
+/* The wind seen in the falling rain and snow: along x at the latitude's way (climate_wind), across the screen as the
+   camera's right sees it, stronger the heavier the front. In 16ths of a pixel across for each pixel down. */
+int weather_lean(void)
+{
+    if (!wx_on) return 0;
+    return (int)((float)climate_wind(ffloor(P.z)) * cam.rx * (float)(4 + wx_on * 8 / 255));
+}
+
+/* Rain and snow in the world, as Minecraft's and the real thing's: drops fall in the air round you, each in its own
+ * block column from 12 blocks over your feet down to that column's top, slanted by the wind, and strike what is under
+ * them with a splash. They are drawn over the finished view but only where no solid block is between them and the
+ * eye, so a roof, a wall or a hill hides the ones behind it and a doorway shows the ones outside. A drop is a hash of
+ * its column and the frame: no state. Lit by the cell it falls in, so at night rain shows by a torch. */
+#define RAIN_R   8                                         /* columns each way from you */
+#define RAIN_TOP 12                                        /* blocks over your feet the fall starts */
+
+static bool rain_proj(float x, float y, float z, int *sx, int *sy, float *zc)
+{
+    float cx = x - cam.ex, cy = y - cam.ey, cz = z - cam.ez;
+    float d = cx * cam.fx + cy * cam.fy + cz * cam.fz;
+    if (d < 0.4f) return false;
+    float ic = ((cx * cam.rx + cz * cam.rz) / d / cam.th + 1.0f) * (RW * 0.5f);
+    float jc = (1.0f - (cx * cam.ux + cy * cam.uy + cz * cam.uz) / d / cam.tv) * (RH * 0.5f);
+    *sx = (int)(ic * LK_SCALE); *sy = VY + (int)(jc * LK_SCALE); *zc = d;
+    return *sx >= -4 && *sx < LK_VIEW_W + 4 && *sy >= VY - 40 && *sy < VY + LK_VIEW_H + 40;
+}
+
+static bool rain_seen(float x, float y, float z)           /* no solid block between the eye and the point */
+{
+    float dx = x - cam.ex, dy = y - cam.ey, dz = z - cam.ez;
+    float ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy, az = dz < 0 ? -dz : dz, m = ax > ay ? (ax > az ? ax : az) : (ay > az ? ay : az);
+    int n = (int)(m * 2.0f) + 1;
+    for (int i = 1; i < n; i++) {
+        float t = (float)i / (float)n;
+        if (bflag[get(ffloor(cam.ex + dx * t), ffloor(cam.ey + dy * t), ffloor(cam.ez + dz * t))] & F_SOLID) return false;
+    }
+    return true;
+}
+
+static void rain_px(uint16_t *fb, int x, int y, int y0, int y1, uint16_t c, int a)
+{
+    if (x < 0 || x >= LK_VIEW_W || y < y0 || y >= y1 || y >= VY + LK_VIEW_H) return;
+    uint16_t *q = &fb[y * SCREEN_W + VX + x];
+    *q = blend565(*q, c, a);
+}
+
 void view_weather(uint16_t *fb, int y0, int y1)
 {
-    if (!wx_on) return;
-    int n = wx_snow ? wx_on * 70 / 255 : wx_on * 110 / 255;
-    const uint16_t rain = RGB565(176, 192, 214), flake = RGB565(244, 246, 255);
-    for (int k = 0; k < n; k++) {
-        int sp = wx_snow ? 1 + (k & 1) : 9 + (k & 3);       /* pixels a frame: far drops slower */
-        int fall = (int)wx_t * sp + (int)(hash4(k, 0, 0, 51) % LK_VIEW_H);
-        int cyc = fall / LK_VIEW_H, y = VY + fall % LK_VIEW_H;
-        int x = (int)(hash4(k, cyc, 0, 53) % LK_VIEW_W);
-        if (wx_snow) {
-            x += (int)(3.0f * fsin((float)(wx_t + k * 7) * 0.06f));   /* drifting */
-            int sz = 1 + (k % 3 == 0);
-            for (int yy = y; yy < y + sz; yy++) {
-                if (yy < y0 || yy >= y1 || yy >= VY + LK_VIEW_H) continue;
-                for (int xx = x; xx < x + sz; xx++) if (xx >= 0 && xx < LK_VIEW_W) fb[yy * SCREEN_W + VX + xx] = flake;
-            }
-        } else {
-            int len = 5 + (k & 3) * 2;
-            if (x < 0 || x >= LK_VIEW_W) continue;
-            for (int yy = y; yy < y + len; yy++)
-                if (yy >= y0 && yy < y1 && yy < VY + LK_VIEW_H) { uint16_t *q = &fb[yy * SCREEN_W + VX + x]; *q = blend565(*q, rain, 14 + (k & 3) * 3); }
+    if (!wx_on || cam.map) return;
+    int dens = wx_snow ? wx_on * 120 / 255 : wx_on * 200 / 255;
+    int sp16 = wx_snow ? 1 : 9;                            /* sixteenths of a block a frame: rain 0.56, snow 0.06 */
+    int top = ffloor(P.y) + RAIN_TOP, px = ffloor(P.x), pz = ffloor(P.z);
+    float lean = (float)climate_wind(pz) * (0.05f + 0.1f * (float)wx_on / 255.0f);   /* blocks across for each block fallen */
+    for (int dz = -RAIN_R; dz <= RAIN_R; dz++) for (int dx = -RAIN_R; dx <= RAIN_R; dx++) {
+        int x = px + dx, z = pz + dz;
+        for (int q = 0; q < 2; q++) {                      /* two drops a column, out of step */
+        uint32_t h = hash4(x, z, 7 + q, 0x4A1);
+        if ((int)(h & 255) >= dens || !in_window(x, z)) continue;
+        int g = colh_at(x, z), d16 = (top - g) * 16;
+        if (d16 <= 0) continue;
+        int cyc = d16 + (wx_snow ? 0 : 40), u = (int)(((uint32_t)wx_t * (uint32_t)sp16 + (h >> 8 & 1023) * 16u) % (uint32_t)cyc);
+        int sx, sy, sx2, sy2;
+        float zc, zc2;
+        if (u < d16) {                                     /* falling */
+            float y = (float)top - (float)u / 16.0f, off = lean * (y - (float)g), len = wx_snow ? 0.12f : 0.9f;
+            float fx = (float)x + 0.5f + off + (wx_snow ? 0.4f * fsin((float)(wx_t + (int)(h >> 4 & 255)) * 0.07f) : 0.0f), fz = (float)z + 0.5f;
+            if (!rain_proj(fx, y + len, fz, &sx, &sy, &zc) || !rain_proj(fx + (wx_snow ? 0.0f : lean * len), y, fz, &sx2, &sy2, &zc2)) continue;
+            if (sy2 < y0 || sy >= y1) continue;
+            if (!rain_seen(fx, y + len * 0.5f, fz)) continue;
+            uint16_t c = scale565(wx_snow ? RGB565(244, 246, 255) : RGB565(190, 205, 228), lk[light_at(ffloor(fx), ffloor(y), z)]);
+            int a = zc < 5.0f ? 22 : zc < 11.0f ? 16 : 11;
+            if (wx_snow) { rain_px(fb, sx, sy, y0, y1, c, a + 14); if (zc < 7.0f) rain_px(fb, sx + 1, sy, y0, y1, c, a + 14); continue; }
+            int n = sy2 - sy < 2 ? 2 : sy2 - sy;
+            for (int k = 0; k < n; k++) rain_px(fb, sx + (sx2 - sx) * k / n, sy + k, y0, y1, c, a);
+        } else if (!wx_snow) {                             /* it strikes: a splash on the top of what is under it */
+            int st = (u - d16) / 10;
+            float fx = (float)x + 0.5f, fz = (float)z + 0.5f, gy = (float)g + 0.03f;
+            if (!rain_proj(fx, gy, fz, &sx, &sy, &zc) || zc > 12.0f || sy + 1 < y0 || sy - 4 >= y1) continue;
+            if (!rain_seen(fx, gy + 0.1f, fz)) continue;
+            uint16_t c = scale565(RGB565(205, 218, 238), lk[light_at(x, g, z)]);
+            int w = zc < 6.0f ? 2 : 1;
+            rain_px(fb, sx, sy - st, y0, y1, c, 20);
+            if (st) { rain_px(fb, sx - w * st, sy, y0, y1, c, 14); rain_px(fb, sx + w * st, sy, y0, y1, c, 14); }
+        }
         }
     }
 }
@@ -1446,6 +1516,9 @@ static inline __attribute__((always_inline)) void sample(float ox, float oy, flo
     march(ox, oy, oz, dx, dy, dz, maxd, cam.skip, true, &h);
     h.wh = 16; h.flow = 0;
     if (h.b == WATER && wflow_seen) low_water(ox, oy, oz, dx, dy, dz, maxd, &h);
+        int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
+        if (hl > tl) tl = hl;
+        if (tl) { int k2 = s->k + lk[tl] * 3 / 4; s->k = k2 > lk[7] ? lk[7] : k2; s->key |= 1 << 29; }   /* a torch fills the shade back in, its own warm light shows */
     if (h.b == AIR) { s->key = 0; s->t = TCAP; s->wa = 32; return; }
     shade(&h, ox, oy, oz, dx, dy, dz, map, s);
     if (h.b != WATER) return;
