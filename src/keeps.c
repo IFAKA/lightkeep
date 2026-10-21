@@ -38,7 +38,7 @@ const char *const keep_res_name[NKR] = {"LOG", "COBBLE", "IRON", "WHEAT"};
 
 /* the economy: a median site's land yields DAY_MED a day; an hour of its income (5 days) is the cost unit */
 static const uint16_t DAY_MED[NKR] = {4, 12, 2, 4};
-static const uint16_t RATE[NKR] = {85, 27, 44, 47};   /* per 1000 of the land's raw count (fitted to DAY_MED) */
+static const uint16_t RATE[NKR] = {250, 27, 44, 47};   /* per 1000 of the land's raw count (fitted to DAY_MED) */
 static const uint8_t  USES[NKD][NKR] = {{0, 1, 1, 0}, {1, 0, 0, 1}, {1, 0, 1, 0}, {0, 1, 0, 1}};
 static const uint16_t PRICE[NKD] = {108, 112, 104, 80};   /* hundredths of a tier's cost */
 #define COST_H  79                         /* hundredths of an hour: half of each mix at the fitted scale (0.5 x 1.575) */

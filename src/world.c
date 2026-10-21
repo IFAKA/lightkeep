@@ -278,17 +278,30 @@ static void add_trees(int x, int z, uint8_t *c)
                 }
                 continue;
             }
+            int f = st == TS_YOUNG ? TF_PLAIN : tree_form(tx, tz);        /* its place's form (climate.c) */
             if (st == TS_YOUNG) n = 2;                                     /* small: a 3x3 crown */
+            else if (f == TF_DRY) n = 3;                                   /* a short trunk under a flat crown */
+            else if (f != TF_PLAIN) n += 2;                                /* the cold's conifer, a wet wood's tall tree */
             int t = g + n;
+            bool big = adx < 2 || adz < 2, sq = adx <= 1 && adz <= 1, plus = adx + adz <= 1, thin = st == TS_OLD;   /* 5x5 no corners, 3x3, a plus; old: the crown thins */
+#define LEAF(y) do { if (!thin || hash4(x, y, z, 24) % 3) put_leaf(c, y); } while (0)
             if (st == TS_YOUNG) {
-                if (adx <= 1 && adz <= 1) put_leaf(c, t);
-                if (adx + adz <= 1) put_leaf(c, t + 1);
+                if (sq) put_leaf(c, t);
+                if (plus) put_leaf(c, t + 1);
+            } else if (st != TS_SNAG && f == TF_COLD) {                    /* a cone of rings, wide and narrow by turns, down to near the ground: sheds snow */
+                for (int y = g + 3; y <= t + 1; y++) {
+                    int d = t + 1 - y;
+                    if (d == 0 ? adx + adz == 0 : d == 1 || d == 3 ? plus : d == 2 || d % 2 ? sq : big) LEAF(y);
+                }
+            } else if (st != TS_SNAG && f == TF_DRY) {                     /* an umbrella: one wide flat layer over a short trunk, shade with little leaf */
+                if (plus) LEAF(t);
+                if (big) LEAF(t + 1);
             } else if (st != TS_SNAG) {
-                bool thin = st == TS_OLD;                                  /* old: the crown thins */
-                if (adx < 2 || adz < 2) for (int y = t - 1; y <= t; y++) if (!thin || hash4(x, y, z, 24) % 3) put_leaf(c, y);   /* 5x5, no corners */
-                if (adx <= 1 && adz <= 1 && (!thin || hash4(x, t + 1, z, 24) % 3)) put_leaf(c, t + 1);   /* 3x3 */
-                if (adx + adz <= 1) put_leaf(c, t + 2);                    /* plus-shaped cap */
+                for (int y = f == TF_WET ? t - 2 : t - 1; y <= t; y++) if (big) LEAF(y);   /* 5x5, no corners (a wet wood's: deeper) */
+                if (sq) LEAF(t + 1);                                       /* 3x3 */
+                if (plus) put_leaf(c, t + 2);                              /* plus-shaped cap */
             }
+#undef LEAF
             if (adx + adz == 0) {
                 for (int y = g + 1; y <= t - (st == TS_SNAG); y++) c[y] = LOG;   /* a snag: broken off */
                 if (st == TS_SNAG) dead_look(x, z);

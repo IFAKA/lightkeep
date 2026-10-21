@@ -272,6 +272,8 @@ int main(int argc, char **argv)
     static int8_t tst[TC][TC], tsx[TC][TC], tsz[TC][TC];
     memset(tst, -1, sizeof tst);
     long flat = 0, upright = 0;
+    long fn[4] = {0}, ftrunk[4] = {0}, fcone[4] = {0}, fthin[4] = {0}, fwide[4] = {0};   /* by form (TF_*): grown trees, trunk, shape */
+    static uint8_t fcol[25][WH];
     long stn[NTS_TREE] = {0}, tcells = 0, gens = 0, moved = 0, early = 0, late = 0, same = 0, again = 0;
     for (int d = 0; d < TDAYS; d++) {
         M.day = (uint16_t)d;
@@ -286,6 +288,21 @@ int main(int argc, char **argv)
                 if (d == TDAYS / 2 && st == TS_FALLEN) {         /* a fallen tree lies: rings at its ends, not a stump's */
                     gen_column(tx, tz, col);
                     for (int y = 0; y < WH; y++) { int b = cell_id(col[y]); flat += b == LOG_X || b == LOG_Z; upright += b == LOG; }   /* (as the game reads a cell: a lying log is paged) */
+                }
+                if (d == TDAYS / 2 && st == TS_GROWN) {   /* a grown tree's form: its 5x5 columns, leaves by layer (a neighbour's crown may reach in: 85%+ bands) */
+                    int f = tree_form(tx, tz), lay[WH] = {0}, lo = WH, hi = -1, tr = 0;
+                    for (int k = 0; k < 25; k++) gen_column(tx + k % 5 - 2, tz + k / 5 - 2, fcol[k]);
+                    for (int y = 0; y < WH; y++) {
+                        tr += cell_id(fcol[12][y]) == LOG;
+                        for (int k = 0; k < 25; k++) if (fcol[k][y] == LEAVES) { lay[y]++; if (y < lo) lo = y; if (y > hi) hi = y; }
+                    }
+                    if (hi >= 0) {
+                        int wide = 0, wy = lo;
+                        for (int y = lo; y <= hi; y++) if (lay[y] > wide) wide = lay[y], wy = y;
+                        fn[f]++; ftrunk[f] += tr; fwide[f] += wide;
+                        fcone[f] += lay[hi] == 1 && wy * 2 < lo + hi;        /* a point on top, widest in the lower half */
+                        fthin[f] += hi - lo <= 1;                             /* a crown two layers deep or less */
+                    }
                 }
                 if (d == TDAYS / 2 && (i + j) % 7 == 0) { int tx2, tz2, st2 = -1; again++; same += (tree_of_cell(cx, cz, &tx2, &tz2, &st2) > 0) == (st >= 0) && st2 == st; }
             }
@@ -522,6 +539,15 @@ int main(int argc, char **argv)
     CHECK(gens * 41 * 10 >= tcells * 6 && gens * 41 * 10 <= tcells * 14 && moved * 10 >= gens * 7, "a tree lives about 41 days (24-48 and its death), the next most often at a new spot in its cell (%ld new in %ld tree-days)", gens, tcells);
     CHECK(early * 10 >= late * 8 && late * 10 >= early * 8, "the wood stays a wood: as many grown trees at the end as at the start");
     CHECK(same == again, "a tree is the same whenever asked on a day");
+    printf("tree forms (plain, dry, cold, wet): %ld / %ld / %ld / %ld grown trees; trunk %.1f / %.1f / %.1f / %.1f; widest layer %.1f / %.1f / %.1f / %.1f leaves; "
+           "cones %ld / %ld / %ld / %ld; flat crowns %ld / %ld / %ld / %ld\n", fn[0], fn[1], fn[2], fn[3],
+           (double)ftrunk[0] / (fn[0] + !fn[0]), (double)ftrunk[1] / (fn[1] + !fn[1]), (double)ftrunk[2] / (fn[2] + !fn[2]), (double)ftrunk[3] / (fn[3] + !fn[3]),
+           (double)fwide[0] / (fn[0] + !fn[0]), (double)fwide[1] / (fn[1] + !fn[1]), (double)fwide[2] / (fn[2] + !fn[2]), (double)fwide[3] / (fn[3] + !fn[3]),
+           fcone[0], fcone[1], fcone[2], fcone[3], fthin[0], fthin[1], fthin[2], fthin[3]);
+    CHECK(fn[0] >= 30 && fn[1] >= 10 && fn[2] >= 10 && fn[3] >= 30, "every tree form grows somewhere");
+    CHECK(fcone[2] * 100 >= fn[2] * 85 && fcone[0] * 10 <= fn[0], "the cold's trees are cones (a point on top, widest low), as a spruce sheds snow; the plain's are not");
+    CHECK(fthin[1] * 100 >= fn[1] * 85 && fwide[1] >= fn[1] * 17 && fthin[0] * 10 <= fn[0], "dry land's trees hold a flat crown, two layers deep and wide (17+ leaves), as an acacia");
+    CHECK(ftrunk[3] * fn[0] >= ftrunk[0] * fn[3] + 15 * fn[0] * fn[3] / 10, "a wet wood's trees stand taller: 1.5+ blocks more trunk than the plain's");
     CHECK(flat >= 20 && upright == 0, "a fallen tree's log lies along its fall (%ld lying, %ld standing)", flat, upright);
     long all = rn[0] + rn[1] + rn[2] + rn[3], wet_all = rain[0] + rain[1] + rain[2] + rain[3];
     printf("weather: wet %.0f%% of the time (plains %.0f%%, desert %.0f%%, cold %.0f%%, forest %.0f%%); a spell lasts %.1f game hours; "

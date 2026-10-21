@@ -28,6 +28,8 @@ bool desert_at(int x, int z);             /* hot and dry */
 bool wet_at(int x, int z);                /* wet, not cold: forest */
 bool cold_at(int x, int z);               /* cold (far from an equator, or high): snow, richer iron */
 int  nature_day(void);                     /* the day nature's slow lives count by: the world's, 0 out of one (milestone 15) */
+enum { TF_PLAIN, TF_DRY, TF_COLD, TF_WET };   /* a wild tree's form (tree_form) */
+int  tree_form(int x, int z);             /* by the place's climate: TF_* */
 int  tree_share(int x, int z);            /* of 96 tree cells, how many hold a tree here (0: none) */
 int  climate_season(void);                /* -256 deep winter .. 256 high summer in the start's hemisphere; 0: no clock */
 #define ENSO_D 160                          /* game days of a wet and dry year: 5 of the world's years (El Nino: 3 to 7) */

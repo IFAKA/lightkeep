@@ -540,10 +540,10 @@ int main(int argc, char **argv)
                 }
             }
         int lb = get(w->x, w->y, w->z);
-        double tin = ripen((const int (*)[3])cells, nc, 9000, 3), pin = passives(6000);
+        double tin = ripen((const int (*)[3])cells, nc, 9000, 8), pin = passives(6000);
         set_block(w->x, w->y, w->z, w->gold ? GOLDLIGHT : LIGHT);   /* not lit, for a moment */
         CHECK(land_stage(w->x, w->z) < 0, "unlit: not a land");
-        double tout = ripen((const int (*)[3])cells, nc, 9000, 3), pout = passives(6000);
+        double tout = ripen((const int (*)[3])cells, nc, 9000, 8), pout = passives(6000);
         set_block(w->x, w->y, w->z, lb);
         CHECK(nc >= 48 && tin >= 0.45 * tout && tin <= 0.55 * tout, "crops in a land ripen in 45-55%% of the time (%.0f vs %.0f frames, %d crops)", tin, tout, nc);
         printf("lands: %s, %d grass; blooms by day 1/3/7: %d/%d/%d; crops ripe in %.0f%% of the time; bunnies and boars %.2f vs %.2f\n",

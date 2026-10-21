@@ -348,6 +348,14 @@ int climate_look(int x, int z, int grain)
     return k.t + g < T_COLD + 20 ? LOOK_COLD : m < M_DESERT + 30 ? LOOK_DRY : m > M_WET ? LOOK_LUSH : 0;
 }
 
+/* A wild tree's form, by its place's climate (not the year's: a tree keeps its shape): the cold's conifer, dry land's
+   flat crown, wet land's tall one, as boreal spruce, savanna acacia and a wet wood's tall broadleaves (TF_*). */
+int tree_form(int x, int z)
+{
+    clim_t k = climate_at(x, z);
+    return k.t < T_COLD + 20 ? TF_COLD : k.m < M_DESERT + 12 ? TF_DRY : k.m > M_WET ? TF_WET : TF_PLAIN;
+}
+
 /* ---------- weather: fronts that come and go on the wind ----------
  * Rain where a slow noise field (fronts about 128 blocks across) is high, more often where the land is wet, seldom
  * in a desert; the field drifts with the latitude's wind (a front crosses its own width in about an hour and a half of

@@ -95,6 +95,7 @@ int main(int argc, char **argv)
     SES.placed++; idle(TARGET_FPS);                                       /* a block placed (counted like build_at's) */
     int lit_at = (frames - f0) / TARGET_FPS;
     tally_lit(); idle(2 * TARGET_FPS); tally_lit();                       /* a light lit (wonder_claim's), then another: the first stands */
+    mobs_clear();                                                         /* (no creature wanders by to be found: the script's events only) */
     touch_secs(10);                                                       /* still: looking around */
     secs(25);                                                             /* untouched: idle after 20 s */
     tap(BTN_START);
