@@ -231,6 +231,17 @@ static void add_vault(int x, int z, uint8_t *c)
     for (int k = 0; k < v.n; k++) if (x == v.kx[k] && z == v.kz[k]) c[y0 + 1] = cell_of(CHEST);
 }
 
+/* Coal comes in clumps, as much as before (1 stone in 64): one 4x4x4 block in 6 holds a clump, its middle a
+ * block in from the edge and most of its 6 neighbours, so a find is about 6 lumps (24 torches), not one. */
+static bool coal_at(int x, int y, int z, uint32_t r)
+{
+    uint32_t h = hash4(x >> 2, y >> 2, z >> 2, 33);
+    if (h % 6) return false;
+    int dx = (x & 3) - 1 - (int)(h >> 8 & 1), dy = (y & 3) - 1 - (int)(h >> 9 & 1), dz = (z & 3) - 1 - (int)(h >> 10 & 1);
+    int d = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy) + (dz < 0 ? -dz : dz);
+    return d == 0 || (d == 1 && (r & 7) != 0);
+}
+
 void gen_column(int x, int z, uint8_t *c)
 {
     int h = height_at(x, z);
@@ -242,7 +253,7 @@ void gen_column(int x, int z, uint8_t *c)
         else if (y < h - 3) {
             uint32_t r = hash4(x, y, z, 31);
             b = STONE;
-            if (y < 48 && (r & 63) == 0) b = cell_of(COAL_ORE);
+            if (y < 48 && coal_at(x, y, z, r)) b = cell_of(COAL_ORE);
             else if (y < 30 && (r & 127) == 1) b = cell_of(IRON_ORE);
             else if (y < 14 && (r & 511) == 2) b = cell_of(GEM_ORE);
         } else if (y < h) b = sandy ? SAND : DIRT;

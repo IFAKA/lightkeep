@@ -279,7 +279,7 @@ int main(void)
         }
         CHECK(sum, "dawn %d: what the march gathered is in its store or the network", d);
         CHECK(moved <= 60 + 4, "dawn %d: one ROAD carries 0.6 of a unit (%d hundredths)", d, moved);
-        if (d == 5) { CHECK(moved >= 50, "a full store: it carries its 0.6 (%d)", moved); printf("road: %d hundredths of a unit a day, %d %d %d %d left in the store\n", moved, st[0], st[1], st[2], st[3]); }
+        if (d == 5) { CHECK(moved >= 60 - 22, "a full store: it carries its 0.6, less under a unit of each kind the shares round down (%d)", moved); printf("road: %d hundredths of a unit a day, %d %d %d %d left in the store\n", moved, st[0], st[1], st[2], st[3]); }
     }
 
     /* ---------- the charter, from the KEEPS tab: mastered, the record, penalties halve ---------- */

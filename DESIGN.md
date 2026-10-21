@@ -27,7 +27,7 @@ Each piece's numbers come from a model in `hal/` (bands checked by `build/balanc
 ## The layers, from seconds to forever
 | Scale | Piece | Files |
 |---|---|---|
-| seconds | Mine, place, craft (wood, stone, iron tools, torches that light 13 blocks, fading a level every 2 (Minecraft's torch halved), furnace, farming); Glooms in the dark; water; caves | world.c, items.c, mobs.c, render.c, lightkeep.c |
+| seconds | Mine, place, craft (wood, stone, iron tools, torches that light 13 blocks, fading a level every 2 (Minecraft's torch halved), coal in clumps of about 6, furnace, farming); Glooms in the dark; water; caves | world.c, items.c, mobs.c, render.c, lightkeep.c |
 | minutes | **Vaults**: a dungeon's rooms, their Glooms and chest shown at the door; a kit of 6 torches and meals a vault a day | vaults.c |
 | minutes | **Ruins** (the frontier, about every 51 blocks): fork to one chest by a guarded room, a pit of timed jumps or an iron gate; a trapped chest (take the hit or disarm with a pickaxe) | ruins.c |
 | hours | **Keeps**: founded BEACONs; site numbers, four kinds (WATCH, GRANARY, MINE, ROAD), a cost tier that rises with each keep | keeps.c |
