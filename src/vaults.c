@@ -8,7 +8,7 @@
  * or touches its chest; its Glooms come all at once, or as fast as there is room for them. Nothing
  * respawns: each kill is kept in the save, so a bag dropped in a room is guarded by the ones left.
  *
- * The numbers are build/balance --vaults' fitted curve: a room's count is Poisson(0.6 + 1.2 d + 0.4 d^2
+ * The numbers are build/balance --vaults' fitted curve: a room's count is Poisson(0.9 + 1.2 d + 0.4 d^2
  * + distance / 160), its chest 0.8 (d + 1) x (3..9) minutes, the last room's 2.5x. Distance is from the
  * nearest hub (spawn or a light the player lit), so lighting lights near a vault lowers its count.
  */
@@ -66,7 +66,7 @@ static float exp_neg(float l)              /* e^-l for l in 0..16: (1 - l/64)^64
 
 int vault_count(const vault_t *v, int k)
 {
-    float l = 0.6f + 1.2f * (float)k + 0.4f * (float)(k * k) + (float)hub_dist((float)(v->x0 + 9), (float)(v->z0 + 6)) / 160.0f;
+    float l = 0.9f + 1.2f * (float)k + 0.4f * (float)(k * k) + (float)hub_dist((float)(v->x0 + 9), (float)(v->z0 + 6)) / 160.0f;
     float u = unit(hash4(v->cx, k, v->cz, 70)), p = exp_neg(l), f = p;   /* the inverse CDF: one draw, more as l grows */
     int n = 0;
     while (u > f && n < 20) { n++; p *= l / (float)n; f += p; }
