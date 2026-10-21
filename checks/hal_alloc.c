@@ -295,7 +295,7 @@ int main(void)
         wonder_t w;
         CHECK(wonders_next(&w), "a next light");
         int pet = pet_adopt(MOB_BOAR, P.x + 1, P.y, P.z + 1);
-        CHECK(pet >= 0 && !M.req[pet].on, "a pet, with no idea (KEEPER: requests are cut)");
+        CHECK(pet >= 0, "a pet (KEEPER: requests are cut)");
         M.day = 4;
         uint16_t a0[NARM], b0[NARM];
         memcpy(a0, S.arm_a, sizeof a0); memcpy(b0, S.arm_b, sizeof b0);

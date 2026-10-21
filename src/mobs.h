@@ -24,7 +24,6 @@ int  mob_aimed(float reach, float *dist);         /* index or -1 */
 void mob_hit(int i, int dmg, float dx, float dz);
 void mob_use(int i, int held);                    /* feed, tame, sit / follow */
 void pets_place_near_player(void);
-bool pet_place_ahead(int p, int k);        /* pet p waits 6-8 blocks in front of you, the k-th at its own angle */
 void pets_show(void);                      /* a mob for each pet near the player (the title: nothing moves) */
 bool mobs_in_box(float x0, float y0, float z0, float x1, float y1, float z1);   /* a live mob's body overlaps it */
 bool mobs_clear_door(float x0, float y0, float z0, float x1, float y1, float z1, float px, float pz);   /* pets step out of a closing door */

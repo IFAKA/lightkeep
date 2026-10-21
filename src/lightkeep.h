@@ -182,7 +182,6 @@ typedef struct {
 
 /* A photo a pet asks for (requests.c): open until a photo shows it, never lost. season and pose:
    the photo a "this view in another season" request means (its season, its camera x y z yaw pitch). */
-typedef struct { uint8_t on, tpl, pet, season; float pose[5]; } request_t;
 
 /* ---------- each system's declarations: one header per file, named after it (keeps.c: keeps.h) ---------- */
 #include "wonders.h"
@@ -203,7 +202,6 @@ typedef struct { uint8_t on, tpl, pet, season; float pose[5]; } request_t;
 #include "lands.h"
 #include "album.h"
 #include "photo.h"
-#include "requests.h"
 #include "title.h"
 #include "guide.h"
 #include "plan.h"

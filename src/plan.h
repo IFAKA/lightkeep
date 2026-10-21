@@ -18,6 +18,5 @@ bool plan_tab_update(const input_t *in, int dy);   /* true: close the screen (th
 void plan_tab_draw(uint16_t *fb, rect_t r);
 uint32_t plan_sig(void);
 size_t plan_ram(void);
-size_t requests_ram(void);
 
 #endif /* LK_PLAN_H */

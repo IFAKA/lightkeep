@@ -36,7 +36,7 @@ Each piece's numbers come from a model in `hal/` (bands checked by `build/balanc
 | days away | **Wonders**: 7 kinds with old lights; lit, each gives a gift and wakes its land (lands.c: grass blooms, crops ripen in half the time); travel by light between lit lights and beacons | wonders.c, lands.c, travel.c |
 | always | The night sky of the real date (moon phase, stars, a falling star to find); one soundtrack in one key | sky.c, audio.c |
 
-Around them: pets (a bond that grows; they ask for things and bring finds: mobs.c, requests.c), the collection
+Around them: pets (a bond that grows, mobs.c; milestone 13 cut their requests and finds), the collection
 and hats (album.c), the camera and photo wall (photo.c), places and the way home (guide.c), the player's own
 plan, said back at goodbye and welcome (plan.c), the title's moving picture (title.c), name ideas (words.c),
 saves (save.c).

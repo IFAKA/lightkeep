@@ -115,12 +115,6 @@ static bool has_pick2(void)
     return false;
 }
 
-static int first_request(void)
-{
-    for (int p = 0; p < MAX_PETS; p++) if (M.req[p].on && M.pets[M.req[p].pet].type) return p;
-    return -1;
-}
-
 /* What a visit took up, from its diary record (the record carries the flags the counters cannot). */
 unsigned alloc_engaged(const diary_t *r)
 {
@@ -164,12 +158,10 @@ bool alloc_lead(int *arm) { *arm = S.lead; return S.lead_on; }
 void alloc_card_line(char *b, int n)
 {
     wonder_t w;
-    int p;
     b[0] = 0;
     if (!S.lead_on) return;
     switch (S.lead) {
     case AR_LIGHTS: if (wonders_next(&w)) ui_fmt(b, n, "THE NEXT WONDER: A %s", wonder_name[w.kind]); break;
-    case AR_PETS:   if ((p = first_request()) >= 0) request_text(p, b, n); break;
     case AR_GROW:
         if (!card_crops && !card_saplings && card_land >= 0) ui_fmt(b, n, "MORE BLOOMS TOMORROW: %s", wonder_name[card_land]);
         else ui_fmt(b, n, card_crops ? "TOMORROW YOUR WHEAT IS RIPE!" : card_saplings > 1 ? "TOMORROW: NEW TREES!" : "TOMORROW: A NEW TREE!");
@@ -186,18 +178,13 @@ bool alloc_welcome(void)
 {
     char a[40], b[40];
     wonder_t w;
-    int p, gx, gy, gz;
+    int gx, gy, gz;
     if (!S.lead_on) return false;
     switch (S.lead) {
     case AR_LIGHTS:
         if (!wonders_next(&w)) return false;
         ui_fmt(b, sizeof b, "A %s, %d BLOCKS", wonder_name[w.kind], wonder_dist(&w));
         toast("THE NEXT WONDER WAITS:", b);
-        return true;
-    case AR_PETS:
-        if ((p = first_request()) < 0) return false;
-        request_text(p, b, sizeof b);
-        toast("A PHOTO IDEA WAITS:", b);
         return true;
     case AR_BUILD:
         ui_fmt(b, sizeof b, "%d BLOCKS SO FAR. ADD SOME?", built_n);

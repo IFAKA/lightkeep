@@ -33,5 +33,17 @@ uint32_t photo_sig(void);
 int  photos_count(void);
 int  photo_season(void);                   /* the season of the photo on screen, -1 none */
 bool photo_pose(int k, float pose[5], int *season);   /* the k-th photo's camera and season (false: none, or a map) */
+bool photo_thumb(int slot, uint16_t *fb, int x, int y);   /* draw a world's newest photo, 86 x 70; false = none */
+void photos_leave(void);                   /* close the photo wall (the title's: its world again) */
+bool photo_has_thumb(int slot);
+int  photos_in(int slot);                  /* a saved world's photos, read from flash (none loaded) */
+void photo_note(int x, int y, int z, int old);      /* a block is about to change */
+void photos_live(void);                    /* the live world back, if a photo is showing */
+void photos_clear(void);                   /* forget the album in RAM (not on flash) */
+void photos_erase(int slot);               /* the world in this slot is gone: so are its photos */
+bool photos_write(void);                   /* before a save commits: the album's newest journal entries */
+void photos_read(void);                    /* a world was loaded: open its album */
+size_t photos_ram(void);
+bool photo_title(int k, eye_t *e, uint32_t *tod);   /* the k-th newest photo but maps (album loaded): its eye and time */
 
 #endif /* LK_PHOTO_H */

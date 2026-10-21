@@ -338,7 +338,6 @@ static int day_card(int k)
     else if (sky_gift_where(&gx, &gy, &gz)) ui_fmt(info[k++], 40, "A PRESENT WAITS TO BE FOUND");
     else if (wait_crops) ui_fmt(info[k++], 40, "TOMORROW YOUR WHEAT IS RIPE!");
     else if (wait_saplings) ui_fmt(info[k++], 40, wait_saplings > 1 ? "TOMORROW: NEW TREES!" : "TOMORROW: A NEW TREE!");
-    else if (requests_open()) { for (int p = 0; p < MAX_PETS; p++) if (M.req[p].on) { request_text(p, info[k++], 40); break; } }
     else if (wonders_next(&nw)) ui_fmt(info[k++], 40, "THE NEXT WONDER: A %s", wonder_name[nw.kind]);
     else ui_fmt(info[k++], 40, "YOUR WORLD WILL BE WAITING");
     return k;
@@ -984,9 +983,6 @@ uint32_t menu_sig(void)
     h = fnv(h, &M.gifts, 8 + sizeof M.lit + sizeof M.golden);
     h = (h ^ wonders_sig()) * 16777619u;
     h = fnv(h, lt_rows, sizeof lt_rows);
-    h = fnv(h, M.req, sizeof M.req);
-    h = fnv(h, &M.req_done, sizeof M.req_done);
-    h = fnv(h, &rq_sel, sizeof rq_sel);
     h = fnv(h, &kf_sel, sizeof kf_sel);
     h = fnv(h, &kf_x, sizeof kf_x);
     h = fnv(h, &kp_sel, sizeof kp_sel);

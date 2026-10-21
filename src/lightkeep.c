@@ -92,7 +92,7 @@ bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a 
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + requests_ram() + sky_ram() + vaults_ram() + keeps_ram() + marches_ram() + siege_ram() + ruins_ram() + travel_ram() + alloc_ram() + audio_ram() + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + vaults_ram() + keeps_ram() + marches_ram() + siege_ram() + ruins_ram() + travel_ram() + alloc_ram() + audio_ram() + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
@@ -395,7 +395,6 @@ void start_world(int slot, int mode)
     toast_clear();
     memset(&SES, 0, sizeof SES);
     SES.tamed = SES.dressed = -1;
-    finds_forget();
     diary_begin();
     if (mode < 0 && slot > 0 && load_world(slot)) {          /* continue a saved world */
         show_world();
@@ -1244,7 +1243,6 @@ static void play_update(const input_t *in)
     if (scr != SC_PLAY) return;
     mobs_update(frame);
     if (scr != SC_PLAY) return;
-    finds_step(pressed);
     world_tick(frame);
     if (frame % 15 == 0) { places_check(); guide_tick(); }
     wonders_tick(frame);

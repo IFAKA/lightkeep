@@ -10,8 +10,6 @@
 
 #define GOAL_ROWS 7
 #define LT_VIS 7
-static int rq_rows[MAX_PETS], rq_n;
-int rq_sel;
 /* LIGHTS rows: the next light, the star chart's others near, the seven kinds */
 enum { LT_NEXT = 100, LT_KIND0 = 110 };
 uint8_t lt_rows[1 + 6 + NWK];
@@ -111,30 +109,6 @@ static void draw_nights(uint16_t *fb, rect_t r)
     char l[13][48];
     int n = dark_lines(l, 13);
     for (int i = 0; i < n; i++) kit_text(fb, r.x + 10, r.y + 28 + i * 13, l[i], i == 0 ? K_TITLE : !strncmp(l[i], "THIS", 4) ? K_INFO : K_TEXT);
-}
-
-/* PETS: what each pet would love a photo of (requests.c). */
-static void pets_rows(void)
-{
-    rq_n = 0;
-    for (int p = 0; p < MAX_PETS; p++) if (M.req[p].on && M.pets[M.req[p].pet].type) rq_rows[rq_n++] = p;
-    if (rq_sel >= rq_n) rq_sel = rq_n ? rq_n - 1 : 0;
-}
-
-static void draw_pets(uint16_t *fb, rect_t r)
-{
-    char t[40];
-    int np = npets();
-    for (int k = 0; k < rq_n; k++) {
-        int y = r.y + 30 + k * 22;
-        if (k == rq_sel) kit_row(fb, r.x + 6, y - 4, r.w - 12, 19);
-        request_text(rq_rows[k], t, sizeof t);
-        kit_text(fb, r.x + 12, y, t, k == rq_sel ? K_TEXT : K_MUTED);
-    }
-    const char *a = !np ? "NO PETS YET: FEED A BOAR OR BUNNY" : !rq_n ? "NEW IDEAS COME WITH THE MORNING" : request_help(rq_rows[rq_sel]);
-    kit_text_c(fb, r, r.y + 140, a, K_INFO);
-    ui_fmt(t, sizeof t, "PHOTOS YOUR PETS LOVED: %u", M.req_done);
-    kit_text_c(fb, r, r.y + 160, t, K_TITLE);
 }
 
 /* KEEPS: each keep (A sets its work), then the marches (A pays an open one's charter); the works' day, the
@@ -447,14 +421,10 @@ void draw_goals(uint16_t *fb)
     else if (goal_tab == TAB_KEEPS) draw_keeps(fb, r);
     else if (goal_tab == TAB_GOALS) draw_goal_list(fb, r);
     else if (goal_tab == TAB_LIGHTS) draw_lights(fb, r);
-    else if (goal_tab == TAB_NIGHTS) draw_nights(fb, r);
-    else draw_pets(fb, r);
-    int sx, sy, sz;
+    else draw_nights(fb, r);
     const char *h = goal_tab == TAB_PLAN ? HINT("A: CHOOSE   L/R: TABS   B: BACK", "SPACE: CHOOSE  Q/R: TABS  ESC") :
                     goal_tab == TAB_LIGHTS ? HINT("A: GUIDE ME   L/R: TABS   B: BACK", "SPACE: GUIDE ME  Q/R: TABS  ESC") :
                     goal_tab == TAB_KEEPS ? HINT("A: SET JOB OR PAY  L/R: TABS  B: BACK", "SPACE: SET JOB OR PAY  Q/R: TABS  ESC") :
-                    goal_tab == TAB_PETS && rq_n ? (request_spot(rq_rows[rq_sel], &sx, &sy, &sz) ? HINT("A: GUIDE ME THERE  L/R: TABS", "SPACE: GUIDE ME  Q/R: TABS") :
-                                                    HINT("A: CAMERA   L/R: TABS   B: BACK", "SPACE: CAMERA  Q/R: TABS  ESC")) :
                                              HINT("L/R: TABS   B: BACK", "Q/R: TABS   ESC: BACK");
     kit_text_c(fb, r, r.y + r.h - 22, h, K_MUTED);
 }
@@ -489,21 +459,6 @@ void goals_update(const input_t *in, int dy)
         if (scroll > NGOAL - GOAL_ROWS) scroll = NGOAL - GOAL_ROWS;
         if (scroll < 0) scroll = 0;
         if (in->pressed & (BTN_A | BTN_B | BTN_START)) menu_pop();
-        return;
-    }
-    if (goal_tab == TAB_PETS) {
-        pets_rows();
-        if (rq_n) rq_sel = (rq_sel + dy + rq_n) % rq_n;
-        if (dy) return;
-        int x, y, z;
-        if ((in->pressed & BTN_A) && rq_n) {
-            if (request_spot(rq_rows[rq_sel], &x, &y, &z)) {
-                if (guide_to(SP_PHOTO, 0, x, y, z)) { sfx(SFX_OK); menu_open(SC_PLAY, 0); toast_now("FOLLOW THE ARROW", "TO WHERE THAT PHOTO WAS TAKEN"); }
-                else toast_now("YOU ARE THERE", "MATCH THE VIEW, THEN TAKE IT");
-            } else if (cur_slot > 0) { sfx(SFX_OK); close_menu(); camera_open(); }
-            return;
-        }
-        if (in->pressed & (BTN_B | BTN_START)) { sfx(SFX_BACK); menu_pop(); }
         return;
     }
     lights_rows();

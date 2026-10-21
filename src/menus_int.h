@@ -51,12 +51,12 @@ void inv_update(const input_t *in, int dx, int dy);
 void draw_inv(uint16_t *fb);
 
 /* the PLAN screen's tabs (menus_goals.c) */
-enum { TAB_PLAN, TAB_KEEPS, TAB_LIGHTS, TAB_NIGHTS, TAB_GOALS, TAB_PETS, NTAB };   /* (KEEPER: the last two cut) */
+enum { TAB_PLAN, TAB_KEEPS, TAB_LIGHTS, TAB_NIGHTS, TAB_GOALS, NTAB };   /* (KEEPER: the goal list cut) */
 #define NTAB_SHOWN 4
 #define TAB_WIPE 3
 #define GOALS_R ((rect_t){8, 8, 304, 224})
 extern int goal_tab;                       /* the screen remembers its tab; PLAN once every goal is done */
-extern int rq_sel, lt_n, lt_sel, lt_top, lt_nnear, kp_sel, kf_x, kf_y, kf_z, kf_sel, kf_state;
+extern int lt_n, lt_sel, lt_top, lt_nnear, kp_sel, kf_x, kf_y, kf_z, kf_sel, kf_state;
 extern uint8_t lt_rows[1 + 6 + NWK];
 extern wonder_t lt_near[6];
 void goals_update(const input_t *in, int dy);

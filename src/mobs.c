@@ -405,42 +405,6 @@ void pets_place_near_player(void)
     }
 }
 
-/* Nothing solid between your eyes and there. */
-static bool in_sight(float x, float y, float z)
-{
-    float ex = P.x, ey = P.y + 1.6f, ez = P.z, dx = x - ex, dy = y - ey, dz = z - ez;
-    for (int s = 1; s < 32; s++) {
-        float t = (float)s / 32;
-        if (bflag[get(ffloor(ex + dx * t), ffloor(ey + dy * t), ffloor(ez + dz * t))] & F_SOLID) return false;
-    }
-    return true;
-}
-
-/* A pet back with finds waits in front of you (requests.c hands them over): 6-8 blocks out, the k-th
-   at its own angle, on dry ground not far above or below you and in sight. False: no such spot. */
-bool pet_place_ahead(int p, int k)
-{
-    static const float off[5] = {0, -0.45f, 0.45f, -0.8f, 0.8f}, dist[5] = {7, 6, 8, 5, 4};
-    pet_t *pt = &M.pets[p];
-    for (int d = 0; d < 5; d++)
-        for (int j = 0; j < 5; j++) {
-            float a = P.yaw + off[(k + j) % 5];
-            int x = ffloor(P.x + fcos(a) * dist[d]), z = ffloor(P.z + fsin(a) * dist[d]);
-            if (!in_window(x, z)) continue;
-            int y = colh[col_of(x, z)];
-            if (!standable(x, y, z) || (float)y > P.y + 3 || (float)y < P.y - 4 || !in_sight((float)x + 0.5f, (float)y + 0.4f, (float)z + 0.5f)) continue;
-            pt->x = (float)x + 0.5f; pt->y = (float)y; pt->z = (float)z + 0.5f;
-            for (int i = 0; i < MAX_MOBS; i++)
-                if (mobs[i].type && mobs[i].pet == p + 1) {
-                    mob_t *m = &mobs[i];
-                    m->x = pt->x; m->y = pt->y; m->z = pt->z; m->vy = m->kx = m->kz = 0; m->stuck = 0; m->flee = 0;
-                }
-            return true;
-        }
-    return false;
-}
-
-
 /* A mob for each pet that is near, none for those that are far. */
 static void pets_sync(void)
 {
@@ -571,7 +535,7 @@ void mobs_update(uint32_t frame)
         if (m->hurt) m->hurt--;
         if (m->cd) m->cd--;
         if (m->love) m->love--;
-        if (m->pet && m->type == MOB_OWL && !m->dying && !pet_waits(m->pet - 1) && owl_fly(m, frame)) continue;
+        if (m->pet && m->type == MOB_OWL && !m->dying && owl_fly(m, frame)) continue;
         bool ground = mob_blocked(m, m->x, m->y - 0.05f, m->z);
         bool wet = get(ffloor(m->x), ffloor(m->y + 0.3f), ffloor(m->z)) == WATER;
         bool afloat = wet || get(ffloor(m->x), ffloor(m->y - 0.4f), ffloor(m->z)) == WATER;   /* bobbing on the surface counts */
@@ -698,7 +662,6 @@ void mobs_update(uint32_t frame)
             }
         }
         if (m->pet && m->shake) sp = 0;                        /* stands still while shaking */
-        if (m->pet && pet_waits(m->pet - 1)) { sp = 0; m->flee = 0; m->mx = m->mz = 0; }   /* back with a find, not its turn: waits in sight */
         if (sp > 0) { m->mx = wx; m->mz = wz; }
         if (m->type == MOB_BUNNY && sp > 0 && ground && m->vy == 0) m->vy = 0.17f;   /* bunnies hop */
         float ox = m->x, oz = m->z;

@@ -409,7 +409,6 @@ int main(int argc, char **argv)
     idle(10);
 
     /* ---------- the pets: no ideas, no finds while away (KEEPER: requests and away gifts are cut) ---------- */
-    CHECK(!M.req[owl].on, "the owl has no idea to ask");
     stand(M.sx, M.sy, M.sz);
     P.yaw = 0; P.pitch = 0;
     idle(60);                                               /* the owl comes to the shoulder */
@@ -418,10 +417,9 @@ int main(int argc, char **argv)
     idle(3);
     shot("35-selfie-with-owl");
     tap(BTN_A); idle(3);
-    CHECK(M.req_done == 0, "a photo is only a photo (done %u)", M.req_done);
     close_all();
-    tap(BTN_START); tap(BTN_DOWN); tap(BTN_A); tap(BTN_R);   /* PLAN (it remembers LIGHTS): R, back to the plan */
-    CHECK(scr == SC_GOALS, "two tabs: R from the lights goes back to the plan");
+    tap(BTN_START); tap(BTN_DOWN); tap(BTN_A); tap(BTN_R); tap(BTN_R);   /* PLAN (it remembers LIGHTS): R to NIGHTS, R back to the plan */
+    CHECK(scr == SC_GOALS, "four tabs: R from the lights, R again, back to the plan");
     close_all();
     {
         int held0 = 0, after0 = 0;
@@ -431,7 +429,7 @@ int main(int argc, char **argv)
         start_world(1, -1);
         for (int f = 0; f < 10 * TARGET_FPS; f++) idle(1);
         for (int i = 0; i < INV_N; i++) if (P.inv[i].n) after0 += P.inv[i].n;
-        CHECK(!finds_left() && after0 == held0, "two days away: nothing handed over (%d -> %d)", held0, after0);
+        CHECK(after0 == held0, "two days away: nothing handed over (%d -> %d)", held0, after0);
     }
     svc_day = 9000;
     idle(2);

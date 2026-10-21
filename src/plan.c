@@ -100,7 +100,7 @@ bool plan_spot(int *x, int *y, int *z)
 void plan_where(char *b, int n)
 {
     int x, y, z;
-    if (!plan_spot(&x, &y, &z)) { ui_fmt(b, n, "%s", M.plan == PK_PHOTO ? "PAUSE > GOALS > PETS SAYS WHICH" : "DEEP DOWN, WITH AN IRON PICKAXE"); return; }
+    if (!plan_spot(&x, &y, &z)) { ui_fmt(b, n, "%s", M.plan == PK_PHOTO ? "WITH THE CAMERA: PAUSE > CAMERA" : "DEEP DOWN, WITH AN IRON PICKAXE"); return; }
     float dx = (float)x + 0.5f - P.x, dz = (float)z + 0.5f - P.z, a = dx < 0 ? -dx : dx, c = dz < 0 ? -dz : dz;
     int d = (int)((a > c ? a + c * 0.4f : c + a * 0.4f) + 0.5f);
     if (d <= 3) ui_fmt(b, n, "RIGHT HERE");
@@ -114,7 +114,7 @@ static bool can(int k)
     switch (k) {
     case PK_FARM:    return has_farm();
     case PK_LIGHT:   return M.awake && wonders_next(&w);
-    case PK_PHOTO:   return requests_open() > 0;
+    case PK_PHOTO:   return false;                         /* the pets' requests are cut (an old plan stays the player's) */
     case PK_GEM:     return !(M.goals >> G_GEM & 1);
     case PK_HOME:    return !guide_home(&x, &y, &z);
     default:         return true;
@@ -126,11 +126,6 @@ static void build_ideas(void)
     nideas = 0;
     for (int k = PK_BUILD; k < NPK; k++) {
         if (!can(k)) continue;
-        if (k == PK_PHOTO) {                                   /* one row per pet with an idea */
-            for (int p = 0; p < MAX_PETS; p++)
-                if (M.req[p].on && M.pets[p].type && nideas < NPK) { pet_for[nideas] = (int8_t)p; ideas[nideas++] = (int8_t)k; }
-            continue;
-        }
         pet_for[nideas] = -1;
         ideas[nideas++] = (int8_t)k;
     }
