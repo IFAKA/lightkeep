@@ -272,12 +272,12 @@ static const snd_t SND[NSFX] = {
     [SFX_STEP] = {C_STEP, 0, -20},            [SFX_HURT] = {C_ALARM, F_PITCHED, -8},   [SFX_MOB_HURT] = {C_CREATURE, 0, 4},
     [SFX_GROWL] = {C_CREATURE, 0, -9},       [SFX_EAT] = {C_ACT, 0, 17},              [SFX_PICKUP] = {C_REWARD, F_PITCHED, 3},
     [SFX_CRAFT] = {C_REWARD, F_PITCHED, -7}, [SFX_GOAL] = {C_REWARD, F_PITCHED | F_DUCK, -18},
-    [SFX_CLICK] = {C_UI, F_PITCHED, 6},     [SFX_OK] = {C_UI, F_PITCHED, -8},        [SFX_SPLASH] = {C_ACT, 0, -13},
+    [SFX_CLICK] = {C_UI, F_PITCHED, 6},     [SFX_OK] = {C_UI, F_PITCHED, -8},        [SFX_SPLASH] = {C_ACT, 0, -11},
     [SFX_TOOL_BREAK] = {C_ALARM, F_PITCHED, -4}, [SFX_DEATH] = {C_ALARM, F_PITCHED | F_DUCK, -19},
     [SFX_OINK] = {C_CREATURE, 0, 17},        [SFX_SWING] = {C_ACT, 0, -1},            [SFX_CHEST] = {C_REWARD, F_PITCHED, -4},
     [SFX_ALBUM] = {C_REWARD, F_PITCHED | F_DUCK, -14}, [SFX_LOVE] = {C_REWARD, F_PITCHED, -6},
     [SFX_BOOP] = {C_CREATURE, F_PITCHED, -5}, [SFX_SQUEAK] = {C_CREATURE, 0, -6},     [SFX_SHUTTER] = {C_UI, 0, -20},
-    [SFX_WADE] = {C_ACT, 0, 3},             [SFX_GUSH] = {C_ACT, 0, -10},             [SFX_DOOR] = {C_ACT, 0, 0},
+    [SFX_WADE] = {C_ACT, 0, -2},             [SFX_GUSH] = {C_ACT, 0, -10},             [SFX_DOOR] = {C_ACT, 0, 0},
     [SFX_WONDER] = {C_REWARD, F_PITCHED | F_DUCK, -14}, [SFX_LIGHT] = {C_REWARD, F_PITCHED | F_DUCK, -21},
     [SFX_WIND] = {C_STEP, 0, -24},            [SFX_BELL] = {C_UI, F_PITCHED, -28},      [SFX_BELL_GEM] = {C_UI, F_PITCHED, -32},
     [SFX_HOOT] = {C_CREATURE, 0, -30},
@@ -348,11 +348,11 @@ static void recipe(int id)
         break;
     case SFX_POUR:                                       /* emptying: water leaves the bucket, its air column grows, the ring falls (a bottle emptying) */
         BND(3200, 1300, 650, 1300, 0); BND(1900, 800, 650, 800, 0); gust(1800, 3000, 60, 600, 400, 0, 60);
-        grains(3000, 7000, 40, 0.9f, 1.02f, 3, 1, 600, 500, 40, 40);
+        grains(1500, 4500, 28, 0.9f, 1.05f, 6, 1.12f, 600, 450, 40, 40);
         break;
     case SFX_SCOOP:                                      /* filling: the air column shortens, the ring rises (a bottle filling) */
         BND(1000, 3300, 380, 1300, 0); BND(700, 1900, 380, 800, 0); gust(1500, 3000, 50, 320, 300, 0, 40);
-        grains(3000, 6500, 50, 0.9f, 1.05f, 3, 1, 250, 400, 30, 8);
+        grains(1500, 4500, 30, 0.9f, 1.05f, 6, 1.12f, 250, 400, 30, 8);
         break;
     case SFX_SHUTTER:     GRT(6000, 4000, 25, 2200, 0); GRT(4500, 2600, 45, 2000, 90); break;
     case SFX_WIND:        gust(650, 1000, 90, 300, 1200, 0, 110); break;   /* gliding: air going by, never steady */
