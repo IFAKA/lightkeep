@@ -61,6 +61,13 @@ static inline int torch_wall(int x, int y, int z)
     return -1;
 }
 
+/* A column's look: what the land there does to how its blocks look (render.c picks a palette by it). Made with the
+   column (gen_column sets gen_look), 4 bits a column. */
+enum { LOOK_DRY = 1, LOOK_COLD = 2, LOOK_LUSH = 3 };       /* bits 0-1: its grass and leaves (0: as made) */
+#define LOOK_DEAD  4                                       /* its wild wood is dead (a snag, a fallen log): bleached */
+#define LOOK_BURNT 8                                       /* a fire's: the ground black, its dead wood charred */
+extern uint8_t clook[WIN * WIN / 2], gen_look;
+static inline int col_look(int x, int z) { int c = col_of(x, z); return clook[c >> 1] >> ((c & 1) << 2) & 15; }
 static inline int colh_at(int x, int z) { return in_window(x, z) ? colh[col_of(x, z)] : WH; }
 
 /* Skylight of a cell: how many blocks away the open sky is, 0 (open sky

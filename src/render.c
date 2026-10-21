@@ -334,7 +334,7 @@ float ray_free(float x, float y, float z, float dx, float dy, float dz, float ma
 
 /* ---------- camera and sprites ---------- */
 
-typedef struct { int key, b, face, k, tg, u, v, t; uint16_t under; uint8_t wa; } samp_t;   /* wa < 32: water over `under` */
+typedef struct { int key, b, po, face, k, tg, u, v, t; uint16_t under; uint8_t wa; } samp_t;   /* po: its palette (the land's look) */   /* wa < 32: water over `under` */
 
 static struct {
     float ex, ey, ez, fx, fy, fz, rx, rz, ux, uy, uz, th, tv, bx, bz;
@@ -1198,9 +1198,14 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     s->b = h->b; s->face = face; s->k = lk[lvl]; s->tg = tg; s->t = h->t; s->wa = 32;
     s->u = (int)(u * (8.0f * ONE)); s->v = (int)(v * (8.0f * ONE));
     s->key = h->b | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12;
+    int row = look_row[h->b] - 1;
+    if (row < 0) { s->po = tex_off[h->b - 1]; return; }
+    int lk = col_look(h->x, h->z), lv = row < 2 ? lk & 3 : row == 2 ? lk >> 3 & 1 : lk & LOOK_DEAD ? 1 + (lk >> 3 & 1) : 0;
+    s->po = look_po[row][lv];
+    s->key |= lv << 28;                                     /* (water's flow bits: never a look's block) */
 }
 
-static inline uint16_t color(int b, int face, int k, int tg, int u, int v, int t);
+static inline uint16_t color(int b, int po, int face, int k, int tg, int u, int v, int t);
 
 static inline __attribute__((always_inline)) void sample(float ox, float oy, float oz, float dx, float dy, float dz, int maxd, bool map, samp_t *s)
 {
@@ -1231,7 +1236,7 @@ static inline __attribute__((always_inline)) void sample(float ox, float oy, flo
     g.wh = 16; g.flow = 0;
     shade(&g, ox + dx * r, oy + dy * r, oz + dz * r, dx, dy, dz, map, &b);
     b.t += (int)(r * ONE);
-    s->under = color(b.b, b.face, b.k, b.tg, b.u, b.v, b.t);
+    s->under = color(b.b, b.po, b.face, b.k, b.tg, b.u, b.v, b.t);
     s->wa = wa;
 }
 
@@ -1243,10 +1248,10 @@ static inline uint16_t outline_of(uint16_t c)
     return lum > 110 << 8 ? scale565(c, 4) : blend565(c, RGB565(255, 255, 255), 20);
 }
 
-static inline __attribute__((always_inline)) uint16_t color(int b, int face, int k, int tg, int u, int v, int t)
+static inline __attribute__((always_inline)) uint16_t color(int b, int po, int face, int k, int tg, int u, int v, int t)
 {
     int tu = (u >> FX) & 7, tv = (v >> FX) & 7;
-    uint16_t c = TEXC(b, face, tv, tu);
+    uint16_t c = tex_pal[po + tex[b - 1][face][tv][tu]];
     bool line = false;
     if (tg) {
         int fu = (u >> (FX - 2)) & 31, fv = (v >> (FX - 2)) & 31;   /* 1/32 of a block */
@@ -1264,7 +1269,7 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int face, int
 
 static inline __attribute__((always_inline)) uint16_t color_of(const samp_t *s)   /* (a sky sample: sky_row[j], the caller's) */
 {
-    uint16_t c = color(s->b, s->face, s->k, s->tg, s->u, s->v, s->t);
+    uint16_t c = color(s->b, s->po, s->face, s->k, s->tg, s->u, s->v, s->t);
     return s->wa < 32 ? blend565(s->under, c, s->wa) : c;
 }
 
@@ -1452,7 +1457,7 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                 else if (flat) {
                     int wa = (G - ii) * (G - jj), wb = ii * (G - jj), wc = (G - ii) * jj, wd = ii * jj;
                     t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> (2 * LG2);
-                    col = color(A->b, A->face, A->k, A->tg,
+                    col = color(A->b, A->po, A->face, A->k, A->tg,
                                 (A->u * wa + B->u * wb + C->u * wc + D->u * wd) >> (2 * LG2),
                                 (A->v * wa + B->v * wb + C->v * wc + D->v * wd) >> (2 * LG2), t);
                     int a = clear ? (A->wa * wa + B->wa * wb + C->wa * wc + D->wa * wd) >> (2 * LG2) : 32;
@@ -1519,7 +1524,7 @@ uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
 
 size_t render_ram(void)
 {
-    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof wall_id + sizeof wall_lat + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
+    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof wall_id + sizeof wall_lat + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
            sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow;
 }
 

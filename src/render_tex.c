@@ -7,6 +7,49 @@
 
 uint16_t tex_n[NBLOCK - 1], tex_end;   /* colours in each palette; the pool used up to tex_end */
 
+/* A land's look on its blocks (a column's LOOK_*, world.h): each block that shows it has a palette a variant, made from
+   its own after the pool's end, so a texel costs the same to draw. Grass and leaves by the climate: tints on the green
+   texels only (autumn's, blossom and snow stay), as the real ones (cured gold grass on dry land, dark blue-green
+   conifers in the cold, deep green on wet land; Minecraft's biome colour map does the same by warmth and rain); bare
+   ground after a fire black with ash; dead wood bleached silver, or charred black by a fire. */
+static void tex_compact(void);
+uint16_t look_po[6][4];
+const int8_t look_row[NBLOCK] = {[GRASS] = 1, [LEAVES] = 2, [DIRT] = 3, [LOG] = 4, [LOG_X] = 5, [LOG_Z] = 6};
+static const uint8_t look_nv[6] = {4, 4, 2, 3, 3, 3};
+
+static uint16_t look_colour(int row, int v, uint16_t c)
+{
+    int r = c >> 11 << 3, g = (c >> 5 & 63) << 2, b = (c & 31) << 3, l = (r * 77 + g * 150 + b * 29) >> 8;
+    static const uint16_t tint[2][3][3] = {{{410, 235, 243}, {179, 200, 320}, {141, 243, 192}},    /* grass: dry, cold, lush (of 256) */
+                                           {{435, 243, 256}, {166, 179, 346}, {154, 269, 205}}};   /* leaves */
+    if (row < 2) {
+        if (g < r + 12 || g < b + 12) return c;            /* not green: autumn's, blossom, snow, the soil */
+        const uint16_t *t = tint[row][v - 1];
+        r = r * t[0] >> 8; g = g * t[1] >> 8; b = b * t[2] >> 8;
+    } else if (row == 2 || v == 2) { int k = l * (row == 2 ? 77 : 64) / 256 + 6; r = k + 4; g = k + 2; b = k; }   /* ash, char */
+    else { int k = l * 333 / 256 + 20; r = k + 6; g = k + 3; b = k; }   /* bleached */
+    return RGB565(r > 255 ? 255 : r, g > 255 ? 255 : g, b > 255 ? 255 : b);
+}
+
+/* The variants, after every change to the palettes (they live past tex_end, which the next tex_set may take). */
+static void tex_looks(void)
+{
+    tex_compact();                                         /* (the pool packed: room for them, about 340 colours) */
+    int at = tex_end;
+    for (int row = 0; row < 6; row++) {
+        int b = 0;
+        while (look_row[b] != row + 1) b++;
+        int o = tex_off[b - 1], n = tex_n[b - 1];
+        for (int v = 0; v < 4; v++) {
+            look_po[row][v] = (uint16_t)o;
+            if (!v || v >= look_nv[row] || at + n > TEX_PAL) continue;   /* (never with TEX_PAL's margin) */
+            look_po[row][v] = (uint16_t)at;
+            for (int i = 0; i < n; i++) tex_pal[at + i] = look_colour(row, v, tex_pal[o + i]);
+            at += n;
+        }
+    }
+}
+
 /* Keep only the colours block b's texels use (texel `keep`, being rewritten, counts as unused). */
 static void tex_trim(int b, int keep)
 {
@@ -354,6 +397,7 @@ void tex_init(void)
             }
     }
     wseed = keep;
+    tex_looks();
 }
 
 /* Grass and leaves as the season has them: spring fresh with blossom, summer as made above,
@@ -388,4 +432,5 @@ void render_season(int s)
                 put_tex(LEAVES, f, v, u, r, g, b, k);
             }
     wseed = keep;
+    tex_looks();
 }

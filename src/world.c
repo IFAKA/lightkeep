@@ -17,6 +17,7 @@
 
 uint8_t  vox[WIN * WIN * WH];
 uint8_t  colh[WIN * WIN];                  /* per slot: highest opaque block + 1 */
+uint8_t  clook[WIN * WIN / 2], gen_look;    /* per slot: its look (LOOK_*), two a byte; the column gen_column made last */
 static uint8_t ctop[WIN * WIN];            /* per slot: highest block that is not air (water counts) + 1: top is their largest */
 uint8_t  colhd[WIN * WIN][SKY_R];          /* lowest colh within 1..SKY_R columns (sky_at) */
 int      ox, oz, rox, roz;                 /* window: first world column and its ring slot */
@@ -196,6 +197,12 @@ int tree_stage_at(int x, int z)
     return -1;
 }
 
+static void dead_look(int x, int z)                        /* dead wood here: bleached, or charred by a fire */
+{
+    int fs = fire_since(x, z);
+    gen_look |= LOOK_DEAD | (fs >= 0 && fs < 2 * BURN_SNAG ? LOOK_BURNT : 0);
+}
+
 static void put_leaf(uint8_t *c, int y) { if (y < WH && c[y] == AIR) c[y] = LEAVES; }
 
 /* The leaves and wood that reach column (x, z) from trees up to 2 blocks away. */
@@ -213,7 +220,7 @@ static void add_trees(int x, int z, uint8_t *c)
                 if (dir & 2) along = -along;
                 if (across == 0 && along >= 0 && along <= 2) {
                     int y = along ? coast_at(x, z) + 1 : g + 1;
-                    if (y < WH && c[y] == AIR && c[y - 1] != AIR) c[y] = dir & 1 ? LOG_Z : LOG_X;   /* lying: its rings at the ends */
+                    if (y < WH && c[y] == AIR && c[y - 1] != AIR) { c[y] = dir & 1 ? LOG_Z : LOG_X; dead_look(x, z); }   /* lying: its rings at the ends */
                     if (!along) c[g] = DIRT;
                 }
                 continue;
@@ -231,6 +238,7 @@ static void add_trees(int x, int z, uint8_t *c)
             }
             if (adx + adz == 0) {
                 for (int y = g + 1; y <= t - (st == TS_SNAG); y++) c[y] = LOG;   /* a snag: broken off */
+                if (st == TS_SNAG) dead_look(x, z);
                 c[g] = DIRT;
             }
         }
@@ -355,6 +363,7 @@ void gen_column(int x, int z, uint8_t *c)
 {
     int h = coast_at(x, z);
     bool sandy = desert_at(x, z) || h <= SEA + 1, cold = cold_at(x, z), snow = snow_at(x, z);
+    gen_look = (uint8_t)climate_look(x, z);
     int iron_m = sandy ? 159 : cold ? 95 : 127;   /* one in 160, 96 or 128 stone cells: the mean stays near one in 128 */
     c[0] = cell_of(BEDROCK);
     for (int y = 1; y < WH; y++) {
@@ -715,10 +724,13 @@ static void update_near(int x0, int z0, int x1, int z1)
     }
 }
 
+static void set_look(int col) { int s = (col & 1) << 2; clook[col >> 1] = (uint8_t)((clook[col >> 1] & ~(15 << s)) | gen_look << s); }
+
 static void load_column(int x, int z, int sx, int sz)
 {
     int col = sz * WIN + sx;
     gen_column(x, z, &vox[col * WH]);
+    set_look(col);
     edits_apply(x, z, col);
     update_colh(col);
 }
@@ -808,6 +820,7 @@ void world_regen(int x0, int z0, int x1, int z1)
         for (int x = x0; x <= x1; x++) {
             int col = col_of(x, z);
             gen_column(x, z, &vox[col * WH]);
+            set_look(col);
             edits_apply(x, z, col);
             update_colh(col);
         }
@@ -1308,5 +1321,5 @@ void world_waiting(int *crops, int *saplings)
     }
 }
 
-size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof ctop + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof hl + sizeof wq + sizeof wcol +
+size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof ctop + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof hl + sizeof wq + sizeof wcol +
                               sizeof wmemo + sizeof wseen + sizeof wwhen; }

@@ -23,6 +23,7 @@
 #include "runner.h"
 #include "svc_mem.h"
 #include "../games/lightkeep/lightkeep.h"
+#include "../games/lightkeep/render_int.h"
 #include "../games/lightkeep/kit.h"
 
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H], prevf[SCREEN_W * SCREEN_H];
@@ -566,6 +567,64 @@ int main(int argc, char **argv)
         printf("a recipe made before (item %d), made again: %d presses (the inventory, A)\n", made, presses);
         CHECK(made && made != PLANKS && tot1[made] > tot0[made] && presses <= 3, "a known recipe in three presses (%d, made %d)", presses, tot1[made] - tot0[made]);
         back_to_play();
+    }
+
+    /* ================= the land's look ================= */
+    printf("--- the land's look\n");
+    {
+        /* each look's palette against the block's own: the means of a face's texels (green texels for grass and leaves) */
+        int m[6][4][4] = {{{0}}};                              /* row, variant: r, g, b, lum */
+        for (int row = 0; row < 6; row++) {
+            int b = 0;
+            while (look_row[b] != row + 1) b++;
+            int f = row == 0 || row == 2 ? 1 : 0;              /* grass, dirt: the top; leaves, wood: a side */
+            for (int v = 0; v < 4; v++) {
+                int sr = 0, sg = 0, sb = 0, n = 0;
+                for (int i = 0; i < 64; i++) {
+                    int o = tex[b - 1][f][i >> 3][i & 7];
+                    uint16_t c0 = tex_pal[look_po[row][0] + o], c = tex_pal[look_po[row][v] + o];
+                    if (row < 2 && (G8(c0) < R8(c0) + 12 || G8(c0) < B8(c0) + 12)) continue;
+                    sr += R8(c); sg += G8(c); sb += B8(c); n++;
+                }
+                if (n) { m[row][v][0] = sr / n; m[row][v][1] = sg / n; m[row][v][2] = sb / n; m[row][v][3] = (sr * 54 + sg * 183 + sb * 18) / 255 / n; }
+            }
+        }
+        printf("pool: %d of %d; grass %d, leaves %d, dirt %d, log %d colours\n", tex_end, TEX_PAL, tex_n[GRASS - 1], tex_n[LEAVES - 1], tex_n[DIRT - 1], tex_n[LOG - 1]);
+        for (int row = 0; row < 2; row++)
+            printf("%s: as made %d,%d,%d  dry %d,%d,%d  cold %d,%d,%d  wet %d,%d,%d\n", row ? "leaves" : "grass", m[row][0][0], m[row][0][1], m[row][0][2],
+                   m[row][1][0], m[row][1][1], m[row][1][2], m[row][2][0], m[row][2][1], m[row][2][2], m[row][3][0], m[row][3][1], m[row][3][2]);
+        printf("dirt %d, ash %d; bark %d, bleached %d (chroma %d of %d), charred %d (lum)\n", m[2][0][3], m[2][1][3], m[3][0][3], m[3][1][3],
+               chroma(m[3][1][0], m[3][1][1], m[3][1][2]), chroma(m[3][0][0], m[3][0][1], m[3][0][2]), m[3][2][3]);
+        for (int row = 0; row < 2; row++) {
+            int (*v)[4] = m[row];
+            CHECK(v[1][0] * v[0][1] >= v[0][0] * v[1][1] * 3 / 2, "%s: dry land's is golden (red to green half again the made one's)", row ? "leaves" : "grass");
+            CHECK(v[2][3] * 10 <= v[0][3] * 8 && v[2][2] * v[0][1] > v[0][2] * v[2][1], "%s: the cold's is darker and bluer", row ? "leaves" : "grass");
+            CHECK(chroma(v[3][0], v[3][1], v[3][2]) > chroma(v[0][0], v[0][1], v[0][2]) && v[3][0] < v[0][0], "%s: wet land's is a deeper green", row ? "leaves" : "grass");
+        }
+        CHECK(m[2][1][3] * 10 <= m[2][0][3] * 4, "a fire's bare ground is black with ash (lum under 40%% of the soil's)");
+        for (int row = 3; row < 6; row++)
+            CHECK(m[row][1][3] > m[row][0][3] && chroma(m[row][1][0], m[row][1][1], m[row][1][2]) * 2 <= chroma(m[row][0][0], m[row][0][1], m[row][0][2])
+                  && m[row][2][3] * 10 <= m[row][0][3] * 4, "dead wood is bleached silver, burnt wood charred (row %d)", row);
+        /* the window is made with the looks: every column's as its climate's (or dead wood's, a fire's) */
+        int same = 0, cols = 0, kinds[4] = {0};
+        for (int z = (int)P.z - 20; z < (int)P.z + 20; z++)
+            for (int x = (int)P.x - 20; x < (int)P.x + 20; x++, cols++) {
+                same += (col_look(x, z) & 3) == climate_look(x, z);
+                kinds[col_look(x, z) & 3]++;
+            }
+        printf("window: %d of %d columns' looks as their climate's; made %d, dry %d, cold %d, wet %d\n", same, cols, kinds[0], kinds[1], kinds[2], kinds[3]);
+        CHECK(same == cols, "the window's columns carry their climate's look");
+        /* a picture of each look: the nearest place on z = start of each kind (and a fire's) */
+        for (int want = 1; want < 4 && dir; want++)
+            for (int x = bx; x < bx + 4000; x += 8) {
+                int hz = height_at(x, bz);
+                if (hz <= SEA + 1 || climate_look(x, bz) != want || desert_at(x, bz)) continue;
+                stand((float)x + 0.5f, (float)hz + 1, (float)bz + 0.5f);
+                P.yaw = 0.6f; P.pitch = -0.25f; idle(3);
+                char nm[16]; snprintf(nm, sizeof nm, "look%d", want); shot(nm);
+                break;
+            }
+        stand((float)bx + 0.5f, (float)by, (float)bz + 0.5f);
     }
 
     /* ================= motion ================= */

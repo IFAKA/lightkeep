@@ -331,11 +331,21 @@ void cover_column(int x, int z, int h, uint8_t *c)
         return;
     }
     int t = tended(x, z), fs = fire_since(x, z);
+    if (fs >= 0 && fs < BURN_BARE) gen_look |= LOOK_BURNT; /* black: ash */
     if (t < 0 || (fs >= 0 && fs < BURN_BARE)) { c[h] = DIRT; return; }   /* the dark's nest: the land round it dies; a fire's: black */
     if (te < T_GROW) return;                              /* too cold to grow (the cold months): no flowers */
     int f = (me - 60) / 12 + (te - T_GROW) / 16 + t * 8 + (fs >= 0 && fs < BURN_BLOOM) * 40 * (BURN_BLOOM - fs) / BURN_BLOOM;   /* of 128: by the rain and the warmth, more where tended, thick after a fire, thinning as the land fills */
     if ((int)(r % 128) < f) { c[h + 1] = (uint8_t)colour; return; }
     if ((t > 0 || me > M_WET) && (int)((r >> 12) % 256) < 3 + t * 6) c[h + 1] = SAPLING;   /* young trees: the forest's edge, a town's */
+}
+
+/* How the land's grass and leaves look (LOOK_*), as a place's climate colours them: dry land's grass cures gold (more
+   in a dry year), the cold's is dark and blue, a wet land's deep green; a grain a column, so an edge is a belt. */
+int climate_look(int x, int z)
+{
+    clim_t k = climate_at(x, z);
+    int g = (int)(hash4(x, 2, z, 29) & 31) - 16, m = k.m + 24 * climate_wetyear() / 256 + g;
+    return k.t + g < T_COLD + 20 ? LOOK_COLD : m < M_DESERT + 30 ? LOOK_DRY : m > M_WET ? LOOK_LUSH : 0;
 }
 
 /* ---------- weather: fronts that come and go on the wind ----------
