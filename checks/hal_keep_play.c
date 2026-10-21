@@ -361,6 +361,22 @@ int main(void)
             tame_next_job(idx[0]);
             tame_next_nest(idx[0]);
             CHECK(tame_scouts(r3) == 2, "a scout reads its nest (the east: %d)", tame_scouts(r3));
+            /* the NIGHTS tab: the town's tame, A its job, X its scout's nest */
+            if (dark_town() != r3) go(k->x + 3, k->z);
+            tap(BTN_START); tap(BTN_DOWN); tap(BTN_A);
+            CHECK(scr == SC_GOALS && dark_town() == r3, "PLAN opens by the town (%d)", dark_town());
+            extern int goal_tab;
+            for (int i = 0; i < 4 && goal_tab != 3; i++) tap(BTN_L);   /* to NIGHTS (TAB_NIGHTS: menus_int.h) */
+            idle(12); shot("keeps-9-tame");
+            tap(BTN_A);
+            CHECK(tame_job(idx[0]) == TJ_MINE, "NIGHTS, A: the next job (%s)", tame_job_name[tame_job(idx[0])]);
+            tap(BTN_X);
+            CHECK(tame_scouts(r3) == 0, "X on a miner: no nest");
+            tap(BTN_A); tap(BTN_X);
+            CHECK(tame_job(idx[0]) == TJ_SCOUT && tame_scouts(r3) == 4, "A, X: it scouts the next nest (the south: %d)", tame_scouts(r3));
+            tap(BTN_X); tap(BTN_X); tap(BTN_X);
+            CHECK(tame_scouts(r3) == 2, "X round the four nests (%d)", tame_scouts(r3));
+            back_to_play();
         }
         for (int q = 0; q < 64; q++) { int x = k->x + 14 + q % 8, z = k->z - 14 - q / 8; same += height_at(x, z) + 1 == colh_at(x, z); }
         CHECK(same >= 40, "a mouth's floor: height_at + 1 is the first air on ground as made (%d of 64; %d, %d)", same, height_at(k->x + 14, k->z - 14), colh_at(k->x + 14, k->z - 14));

@@ -639,11 +639,19 @@ int dark_edge(void)
 
 static int sign10(char *b, int v) { int a = v < 0 ? -v : v; return ui_fmt(b, 12, "%s%d.%d", v < 0 ? "-" : "+", a / 10, a % 10); }
 
+/* The town the NIGHTS tab shows: tonight's, else the near one, else the one scouted today (away from towns). */
+int dark_town(void)
+{
+    int t = N.on ? N.keep : town_near(P.x, P.z, SIEGE_R);
+    if (t < 0 && SC.day == M.day) t = SC.keep;
+    return t >= 0 && keep_get(t) ? t : -1;
+}
+
 int dark_lines(char l[][48], int max)
 {
     int n = 0, e = dark_edge();
     char a[12], b[12];
-    if (max < 13) return 0;
+    if (max < 6) return 0;
     if (e >= 0) ui_fmt(l[n++], 48, "NIGHTS %d  HELD %d  EDGE: %d BLOCKS OUT", SG.nights, SG.held, e * 128);
     else ui_fmt(l[n++], 48, "NIGHTS %d  HELD %d  EDGE: NOT YET", SG.nights, SG.held);
     sign10(a, SG.luck10); sign10(b, SG.choices10);
@@ -653,11 +661,10 @@ int dark_lines(char l[][48], int max)
         ui_fmt(l[n++], 48, "LAST NIGHT: %d BITES, %s", SG.last_bites, SG.last_bites <= DK_HELD ? "HELD" : "LOST");
         ui_fmt(l[n++], 48, "  LUCK %s   YOUR CHOICES %s", a, b);
     } else ui_fmt(l[n++], 48, "%d BITES OR FEWER HOLDS A NIGHT", DK_HELD);
-    int t = N.on ? N.keep : town_near(P.x, P.z, SIEGE_R);
-    if (t < 0 && SC.day == M.day) t = SC.keep;   /* away from towns: the one scouted today */
+    int t = dark_town();
     const keep_t *k = t >= 0 ? keep_get(t) : NULL;
     if (!k) { ui_fmt(l[n++], 48, "NO TOWN WITHIN %d BLOCKS", SIEGE_R); return n; }
-    ui_fmt(l[n++], 48, "THIS TOWN: %d OUT, %d RAIDERS A NIGHT", hd((float)k->x + 0.5f - M.sx, (float)k->z + 0.5f - M.sz), dark_r(k->x, k->z));
+    ui_fmt(l[n++], 48, "THIS TOWN: %d OUT, %d RAIDERS", hd((float)k->x + 0.5f - M.sx, (float)k->z + 0.5f - M.sz), dark_r(k->x, k->z));
     int sl = slot_of(k, false);
     for (int s = 0; s < 4 && n < max; s++) {
         const char *d = dark_def_name[dark_mouth(k, s)], sd[2] = { dark_side_name[s][0], 0 };

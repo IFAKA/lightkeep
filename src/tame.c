@@ -24,7 +24,7 @@ static int first_job(int kind) { return kind & TR_HULK ? TJ_MINE : kind & TR_SWI
 int tame_of(int town, int idx[TAME_TOWN])
 {
     int n = 0;
-    for (int i = 0; i < TAME_MAX && n < TAME_TOWN; i++) if ((M.tame[i][1] & T_ON) && M.tame[i][0] == town) idx[n++] = i;
+    for (int i = 0; i < TAME_MAX && n < TAME_TOWN; i++) if ((M.tame[i][1] & T_ON) && M.tame[i][0] == town) { if (idx) idx[n] = i; n++; }
     return n;
 }
 

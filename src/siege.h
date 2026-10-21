@@ -45,6 +45,7 @@ int  dark_trap(int s);                    /* tonight's catch in trail s's trap: 
 const dark_slot_t *dark_slot(int keep);   /* the town's nests, if kept */
 void dark_book_sums(int *nights, int *held, float *luck, float *choices);
 int  dark_edge(void);                     /* the rung the last 10 nights held about half at, -1 none yet */
+int  dark_town(void);                    /* the town the NIGHTS tab shows (a keep slot), -1: none */
 int  dark_lines(char l[][48], int max);   /* the NIGHTS tab's lines (menus_goals.c draws them): the count */
 
 /* ---------- the dark's rules (milestone 13): pure, no world; the game and build/dark call the same code ---------- */

@@ -1008,7 +1008,7 @@ uint32_t menu_sig(void)
     h = (h ^ photo_sig()) * 16777619u;
     h = (h ^ places_sig()) * 16777619u;
     if (scr == SC_GOALS && goal_tab == TAB_PLAN) h = (h ^ plan_sig()) * 16777619u;
-    if (scr == SC_GOALS && goal_tab == TAB_NIGHTS) { char l[13][48]; memset(l, 0, sizeof l); h = fnv(h, l, (size_t)dark_lines(l, 13) * 48); }
+    if (scr == SC_GOALS && goal_tab == TAB_NIGHTS) { char l[13][48]; memset(l, 0, sizeof l); h = fnv(h, l, (size_t)dark_lines(l, 13) * 48); h = fnv(h, M.tame, sizeof M.tame); h = fnv(h, &nt_sel, sizeof nt_sel); }
     for (int i = 1; i < SVC_SLOTS; i++) h = (h ^ (slot_ok[i] ? slot_m[i].day + 7u * slot_m[i].mode : 0xFFu)) * 16777619u;
     return h;
 }

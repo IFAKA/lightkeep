@@ -11,7 +11,7 @@ enum { TJ_MINE, TJ_CARRY, TJ_SCOUT, TJ_REST };   /* HULK, SWIMMER, SHADE's jobs;
 extern const char *const tame_job_name[4];
 void tame_fix(void);                      /* a world loaded or made: an old save's request bytes become no tame */
 bool tame_add(int town, int kind);        /* a tame raider to a town (keep slot); false: the town has 4 */
-int  tame_of(int town, int idx[TAME_TOWN]);   /* a town's tame creatures (indexes for the calls below) */
+int  tame_of(int town, int idx[TAME_TOWN]);   /* a town's tame creatures (indexes for the calls below; idx may be NULL) */
 int  tame_kind(int i);
 int  tame_job(int i);
 int  tame_nest(int i);                    /* a scout's nest (side) */

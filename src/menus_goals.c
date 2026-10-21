@@ -103,12 +103,37 @@ static void draw_lights(uint16_t *fb, rect_t r)
     kit_text_c(fb, r, r.y + 178, help, K_INFO);
 }
 
-/* NIGHTS: the book's sums, the edge, this town's mouths, what was seen of each nest and its ripe eggs if scouted (siege.c). */
+/* NIGHTS: the book's sums, the edge, this town's mouths, what was seen of each nest and its ripe eggs if scouted (siege.c).
+   Under them, the town's tame creatures, one a row: A sets the selected one's job, X its scout's nest (tame.c). */
+int nt_sel;
 static void draw_nights(uint16_t *fb, rect_t r)
 {
     char l[13][48];
-    int n = dark_lines(l, 13);
+    int idx[TAME_TOWN], t = dark_town(), nt = t >= 0 ? tame_of(t, idx) : 0;
+    int n = dark_lines(l, 13 - nt);
     for (int i = 0; i < n; i++) kit_text(fb, r.x + 10, r.y + 28 + i * 13, l[i], i == 0 ? K_TITLE : !strncmp(l[i], "THIS", 4) ? K_INFO : K_TEXT);
+    if (nt_sel >= nt) nt_sel = nt ? nt - 1 : 0;
+    for (int i = 0; i < nt; i++) {
+        int q = idx[i], j = tame_job(q), y = r.y + 28 + (n + i) * 13;
+        bool on = i == nt_sel;
+        char w[48];
+        if (on) kit_row(fb, r.x + 6, y - 2, r.w - 12, 12);
+        ui_fmt(w, sizeof w, "TAME %s", dark_kind_name[tame_kind(q)]);
+        kit_text(fb, r.x + 10, y, w, on ? K_GOOD : K_INFO);
+        ui_fmt(w, sizeof w, j == TJ_SCOUT ? "SCOUTS %s" : "%s", j == TJ_SCOUT ? dark_side_name[tame_nest(q)] : tame_job_name[j]);
+        kit_text_r(fb, r.x + r.w - 10, y, w, on ? K_GOOD : j == TJ_CARRY && t < MAX_KEEPS ? K_MUTED : K_INFO);   /* (carrying: only a region's road) */
+    }
+}
+
+static void nights_tab_key(const input_t *in, int dy)
+{
+    int idx[TAME_TOWN], t = dark_town(), nt = t >= 0 ? tame_of(t, idx) : 0;
+    if (!nt) return;
+    nt_sel = (nt_sel + dy + nt) % nt;
+    if (in->pressed & BTN_A) { tame_next_job(idx[nt_sel]); sfx(SFX_CLICK); }
+    else if (in->pressed & BTN_X) {
+        if (tame_job(idx[nt_sel]) == TJ_SCOUT) { tame_next_nest(idx[nt_sel]); sfx(SFX_CLICK); } else sfx(SFX_NO);
+    }
 }
 
 /* KEEPS: each keep (A sets its work), then the marches (A pays an open one's charter); the works' day, the
@@ -427,6 +452,7 @@ void draw_goals(uint16_t *fb)
     const char *h = goal_tab == TAB_PLAN ? HINT("A: CHOOSE   L/R: TABS   B: BACK", "SPACE: CHOOSE  Q/R: TABS  ESC") :
                     goal_tab == TAB_LIGHTS ? HINT("A: GUIDE ME   L/R: TABS   B: BACK", "SPACE: GUIDE ME  Q/R: TABS  ESC") :
                     goal_tab == TAB_KEEPS ? HINT("A: SET JOB OR PAY  L/R: TABS  B: BACK", "SPACE: SET JOB OR PAY  Q/R: TABS  ESC") :
+                    goal_tab == TAB_NIGHTS && dark_town() >= 0 && tame_of(dark_town(), NULL) ? HINT("A: SET JOB X: NEST L/R: TABS B: BACK", "SPACE: SET JOB X: NEST Q/R: TABS") :
                                              HINT("L/R: TABS   B: BACK", "Q/R: TABS   ESC: BACK");
     kit_text_c(fb, r, r.y + r.h - 22, h, K_MUTED);
 }
@@ -453,6 +479,7 @@ void goals_update(const input_t *in, int dy)
         return;
     }
     if (goal_tab == TAB_NIGHTS) {
+        nights_tab_key(in, dy);
         if (in->pressed & (BTN_B | BTN_START)) { sfx(SFX_BACK); menu_pop(); }
         return;
     }
