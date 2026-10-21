@@ -715,7 +715,7 @@ bool march_hud(char l[3][48], int *col)
         ui_fmt(l[0], 48, "NEW %dX%d REGION: %s", (int)((float)(HOME_R + ring * RING_W - RING_W / 2) * (6.2831853f / RING_N) / 10.0f) * 10, RING_W, t);
         int c = march_claim_cost(x, z), have = MR.net[NKR + NP_LANTERN];
         if (s == MS_FRONT) ui_fmt(l[2], 48, "MASTER AN OPEN REGION FIRST (%d OPEN)", MARCH_FRONT), *col = 1;
-        else ui_fmt(l[2], 48, "TAKE IT WITH %d LANTERNS (YOU HAVE %d)", c, have), *col = have < c;
+        else ui_fmt(l[2], 48, "BEACON HERE: %d LANTERNS (YOU HAVE %d)", c, have), *col = have < c;
     } else if (s == MS_SETTLED) {
         ui_fmt(l[0], 48, "YOUR FINISHED %s REGION", t);
         ui_fmt(l[2], 48, "IT SENDS WHAT IT MAKES TO YOUR TOWNS");
