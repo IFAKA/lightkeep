@@ -174,6 +174,7 @@ static inline bool box_blocked(float x, float y, float z, float r, float h)
 
 uint32_t hash4(int x, int y, int z, uint32_t salt);
 bool desert_at(int x, int z);
+bool wet_at(int x, int z);                /* a wet land: forest, twice the trees */
 bool cold_at(int x, int z);               /* a cold land: snow on the ground, richer iron */
 float fsin(float x);
 float fcos(float x);

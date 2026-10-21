@@ -105,6 +105,8 @@ int height_at(int x, int z)
 bool desert_at(int x, int z) { return vnoise2(x, z, 8, 15) > 175; }
 /* A second slow field, the cold: snow on the ground, its iron richer (a desert's thinner), the ruins in frost. */
 bool cold_at(int x, int z) { return !desert_at(x, z) && vnoise2(x, z, 8, 17) > 185; }
+/* A third, the wet: forest (twice the trees); the cold keeps half of them. */
+bool wet_at(int x, int z) { return !desert_at(x, z) && !cold_at(x, z) && vnoise2(x, z, 8, 19) > 165; }
 
 #ifndef CAVE_TSH                           /* the caves' shape: measured with build/caves */
 #define CAVE_TSH   4                       /* tunnels: lattice 16 across */
@@ -142,7 +144,8 @@ static int lerp_level(const int *lv, int y, int vs)
 static int tree_in_cell(int cx, int cz, int *tx, int *tz, int *ground)
 {
     uint32_t r = hash4(cx, 0, cz, 21);
-    if (r % 3) return 0;
+    int px = cx * TCELL, pz = cz * TCELL;
+    if (wet_at(px, pz) ? r % 3 == 2 : cold_at(px, pz) ? r % 6 : r % 3) return 0;   /* a third of the cells; a forest two in three; the cold one in six */
     *tx = cx * TCELL + 1 + (int)((r >> 4) % 4);
     *tz = cz * TCELL + 1 + (int)((r >> 8) % 4);
     int h = height_at(*tx, *tz);

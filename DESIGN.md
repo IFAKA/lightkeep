@@ -109,7 +109,7 @@ the bottleneck line, a region's HELD n OF 3 NIGHTS), LIGHTS, NIGHTS (the edge, t
 | Frame | see `make cpu-lk` (QEMU estimate); never run on a board | 33.3 ms | |
 
 ## Open
-- **Biomes are two fields so far**: desert and cold (cold_at: snow ground, richer iron; raider nests start without swimmers in a desert, without shades in the cold). No humidity field; ruins still share one floor plan; gems have one sink (the beacon); food, HOE, DOOR, bricks and paints feed no goal; moon phase and pets do not touch the night. PLAN.md 16.2 lists them with fills; none is built.
+- **Biomes are two fields so far**: desert and cold (cold_at: snow ground, richer iron; raider nests start without swimmers in a desert, without shades in the cold). A wet field gives forest (twice the trees), the cold has half; ruins have fallen-roof holes but still share one floor plan; gems have one sink (the beacon); food, HOE, DOOR, bricks and paints feed no goal; moon phase and pets do not touch the night. PLAN.md 16.2 lists them with fills; none is built.
 - **The vaults band**: build/balance --vaults has the intuitive policy at 65% (band 30-60); not in test-lk.
 - **Never run on a board**: the Pico host compiles (pico/, PICO.md) but no real numbers yet.
 - **The skill band**: gut 50.9 against planner 216 in the marches model, a skill share of 0.24.
