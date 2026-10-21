@@ -36,6 +36,7 @@ craft    build/craft
 sound    build/sound
 whole    build/whole build/out/whole | tail -1
 pets     build/pets
+ways     build/ways
 food     build/food | tail -1 | grep PASS
 dark     build/dark | tail -1 | grep PASS
 lands    build/dark --lands | tail -1 | grep PASS

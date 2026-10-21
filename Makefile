@@ -120,6 +120,8 @@ $(call tool,craft,t,$(LKT_) hal/hal_craft.c)
 $(call tool,whole,t,$(LKT_) hal/hal_whole.c)
 # build/pets: the pets' bond (mobs.c)
 $(call tool,pets,t,$(LKT_) hal/hal_pets.c)
+# build/ways: a Gloom goes round a wall and out of a cup (mobs.c, gloom_steer)
+$(call tool,ways,t,$(LKT_) hal/hal_ways.c)
 # build/food: wild food (items.c wild_food_k): the stock settles in its band however hard the player forages
 $(call tool,food,t,$(LKT_) hal/hal_food.c)
 # build/dark [flags]: the dark (siege.c's dark_* rules): bands for every policy, or one line per policy for a question
@@ -157,10 +159,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title places \
-        names wonders diary trail report alloc night craft whole pets food dark vaults keeps marches ruins sound caves balance \
+        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap
 LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail \
-        report alloc night craft sound whole pets food dark vaults keeps marches ruins
+        report alloc night craft sound whole pets ways food dark vaults keeps marches ruins
 
 all: headless
 
@@ -189,7 +191,7 @@ test-pico:
 # brew install qemu arm-none-eabi-gcc     (see hal/hal_qemu.c for what is measured)
 ARMCC   := arm-none-eabi-gcc
 ARMFLAGS := -O2 -std=c11 -Wall -Wextra -mcpu=cortex-m33 -mthumb -mfloat-abi=hard -mfpu=fpv5-sp-d16 \
-            -ffreestanding -fno-tree-loop-distribute-patterns -nostdlib -nostartfiles \
+            -ffreestanding -fno-math-errno -fno-tree-loop-distribute-patterns -nostdlib -nostartfiles \
             -Ihal/qemu/include -T hal/qemu/link.ld
 QEMU    := qemu-system-arm -M mps2-an505 -display none -monitor none -serial none \
            -semihosting-config enable=on,target=native -icount shift=0 -kernel
@@ -199,11 +201,11 @@ $(B)/qemu-fp.elf: core/gfx.c $(FPG) hal/hal_qemu.c
 
 # Starts straight in a survival world (no title screen) so gameplay frames are measured.
 $(B)/qemu-lk.elf: core/gfx.c $(LKG) hal/hal_qemu.c
-	$(ARMCC) $(ARMFLAGS) -DLK_AUTOSTART=1 $(LKD) $(LK) $(INC) $^ -o $@ -lgcc
+	$(ARMCC) $(ARMFLAGS) -DLK_AUTOSTART=1 $(LKD) $(LK) $(INC) $^ -o $@ -lm -lgcc
 
 # The cost of flowing water alone, during a flood (see water_bench in hal/hal_qemu.c).
 $(B)/qemu-lk-water.elf: core/gfx.c $(LKG) hal/hal_qemu.c
-	$(ARMCC) $(ARMFLAGS) -DLK_AUTOSTART=1 -DLK_WATER_BENCH $(LKD) $(LK) $(INC) $^ -o $@ -lgcc
+	$(ARMCC) $(ARMFLAGS) -DLK_AUTOSTART=1 -DLK_WATER_BENCH $(LKD) $(LK) $(INC) $^ -o $@ -lm -lgcc
 
 $(B)/qemu-iso.elf: core/gfx.c $(ISO) hal/hal_qemu.c
 	$(ARMCC) $(ARMFLAGS) $(INC) $^ -o $@ -lgcc
@@ -215,6 +217,13 @@ cpu-lk: $(B)/qemu-lk.elf
 	$(QEMU) $<
 
 cpu-lk-water: $(B)/qemu-lk-water.elf
+	$(QEMU) $<
+
+# The cost of a Gloom's way round alone (see ways_bench in hal/hal_qemu.c).
+$(B)/qemu-lk-ways.elf: core/gfx.c $(LKG) hal/hal_qemu.c
+	$(ARMCC) $(ARMFLAGS) -DLK_AUTOSTART=1 -DLK_WAYS_BENCH $(LKD) $(LK) $(INC) $^ -o $@ -lm -lgcc
+
+cpu-lk-ways: $(B)/qemu-lk-ways.elf
 	$(QEMU) $<
 
 cpu: $(B)/qemu-iso.elf
@@ -239,5 +248,5 @@ clean:
 	rm -rf build frame.ppm
 
 # The ARM builds take their flags from the command line, so they always rebuild.
-.PHONY: all $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk cpu-lk-water \
-        $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-iso.elf
+.PHONY: all $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk cpu-lk-water cpu-lk-ways \
+        $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-lk-ways.elf $(B)/qemu-iso.elf

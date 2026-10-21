@@ -20,7 +20,7 @@ static const char *const tk_name[NTK] = {"-", "VISIT", "END", "mined", "placed",
     "ate", "broke", "opened", "back from", "hotbar", "went idle", "hurt by", "died to", "defeated", "tamed", "goal", "find",
     "photo asked done", "light lit", "arrived at a wonder", "land in bloom", "trip by light", "plan made", "plan done", "slept",
     "arrow set", "setting changed", "trashed", "sorted the bag", "pet grew closer", "pet did", "founded a keep", "set a keep's work", "claimed a march, ring",
-    "mastered a march, ring", "night", "scouted the", "mouth changed:", "took a region, ring", "in a region:", "trap caught", "guarded"};
+    "mastered a march, ring", "night", "scouted the", "mouth changed:", "took a region, ring", "in a region:", "trap caught", "guarded", "a Gloom stuck, then"};
 static const char *const end_name[] = {"power", "goodbye card", "time limit", "title", "window closed"};
 
 typedef struct { trail_ev_t e; int n; } run_t;            /* an event and how many times in a row */
@@ -43,6 +43,7 @@ static const char *what(trail_ev_t e, char *b, size_t n)
     else if (k == TK_HURT || k == TK_DIED) snprintf(b, n, "%s %s%s%s", tk_name[k], (a & 0x3f) < NHC ? hc_name[a & 0x3f] : "?",
                                                      a & TW_UNDER ? ", underground" : "", a & TW_NIGHT ? ", at night" : "");
     else if (k == TK_TAME && a & 128) snprintf(b, n, "%s %s", a & 64 ? "climbed out of a trap:" : "tamed a raider:", (const char *const[]){"GLOOM", "HULK", "SWIMMER", "HULK-SWIMMER", "SHADE", "HULK-SHADE", "SWIMMER-SHADE", "ALL THREE"}[a & 7]);
+    else if (k == TK_STUCK) snprintf(b, n, "%s %s", tk_name[k], (const char *const[]){"a raider skipped over it", "a raider set on the ground", "a raider walled in, gone", "a Gloom stepped aside", "a Gloom searched a way", "a Gloom found no way"}[a < 6 ? a : 0]);
     else if (k == TK_GUARD) snprintf(b, n, "a guarded town's night off-screen: %d bites, %s", a & 127, a >> 7 ? "held" : "not held");
     else if (k == TK_TRAP) snprintf(b, n, "%s %s at the %s", tk_name[k], (const char *const[]){"GLOOM", "HULK", "SWIMMER", "HULK-SWIMMER", "SHADE", "HULK-SHADE", "SWIMMER-SHADE", "ALL THREE"}[a >> 2 & 7], (const char *const[]){"north", "east", "south", "west"}[a & 3]);
     else if (k == TK_KILL || k == TK_TAME) snprintf(b, n, "%s %s", tk_name[k], kind_name[a & 7]);

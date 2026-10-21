@@ -66,6 +66,7 @@ their yield.
 Fights: an attack charges (a bar under the cross); one too soon does less (damage x 0.2 + 0.8 c²), and holding
 the button swings at full charge. A swing at nothing is a miss and starts the charge over too, so the bar shows it. Sword 0.6 s for 5 / 7 / 10 (wood, stone, iron), axe 1 s for 7 / 10 / 14,
 pickaxe 0.8 s, hand 0.27 s for 1 (items.c). Each sword tier saves a hit on a Gloom (20 hp: 4, 3, 2 hits).
+A Gloom walks straight at you; stuck 1 s it steps aside, stuck 3 s it searches a way round (A* over a 25 x 25 window, 250 nodes, 6 a frame; a wall or a cup does not hold it, a player walled in does: it rests 6 s between searches). Raiders keep their own trail (mobs.c, gloom_steer).
 Iron is the top tier on purpose: past it the night gets harder for a strong player (the director builds faster
 with full hearts and a better sword), and a raid's raiders are 20 hp (GLOOM, one trait), 10 (two) or 5 (three):
 the night is won at the mouths, so what grows next is lights, towns and regions, not the sword.

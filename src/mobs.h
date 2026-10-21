@@ -13,11 +13,13 @@ typedef struct mob_s {
     uint8_t room, pad2, pad3, pad4;        /* a vault's Gloom: 1 + its room (vaults.c), 0 not; pad2: 1 + a raider's kind (trait bits); pad3: a raider's walk (DKR_ON | ..., siege.h); pad4: a ruin's room's */
     float   x, y, z, vy, mx, mz, kx, kz;   /* position, fall speed, walk and knockback per frame */
     int     hp, cd, think, stuck;
+    float   best;                          /* a chasing Gloom: the nearest it has come (squared); stuck: frames without getting nearer; think: rest after a failed search (mobs.c, gloom_steer) */
 } mob_t;
 #define MAX_MOBS 8
 #define DIE_T    18                        /* frames from a kill to gone: a red squash, then a puff */
 #define PUFF_T   6                         /* the last frames of those: the puff */
 extern mob_t mobs[MAX_MOBS];
+extern bool gloom_ways;                    /* a Gloom steers round what is in its way (mobs.c); tests: false = the straight chase */
 void mobs_clear(void);
 void mobs_update(uint32_t frame);
 int  mob_aimed(float reach, float *dist);         /* index or -1 */
