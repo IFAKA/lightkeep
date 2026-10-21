@@ -5,6 +5,7 @@
 #define LK_RUINS_H
 
 /* ---------- the frontier (ruins.c): a ruin on the land, a fork to its chest (the room, the pit), a trap ---------- */
+#define RUIN_GAP 14                        /* blocks of open land at least between two ruins' walls: each its own find */
 typedef struct {
     int16_t cx, cz;                        /* its cell (DCELL) */
     int     x0, z0, y0;                    /* the footprint's corner; y0: the floor */
