@@ -22,7 +22,7 @@ const item_t items[NITEM] = {
     [FLOWER_W] = BLK("WHITE FLOWER"), [BLOOM] = BLK("BIG FLOWER"), [BRICKS] = BLK("BRICKS"),
     [PAINT0] = BLK("WHITE BLOCK"), BLK("RED BLOCK"), BLK("ORANGE BLOCK"), BLK("YELLOW BLOCK"),
     BLK("GREEN BLOCK"), BLK("CYAN BLOCK"), BLK("BLUE BLOCK"), BLK("PURPLE BLOCK"), BLK("PINK BLOCK"),
-    BLK("BROWN BLOCK"), BLK("GREY BLOCK"), BLK("BLACK BLOCK"), [DOOR] = BLK("DOOR"), [BED] = BLK("BED"), [BED_NX] = BLK("BED"), [BED_Z] = BLK("BED"), [BED_NZ] = BLK("BED"),
+    BLK("BROWN BLOCK"), BLK("GREY BLOCK"), BLK("IRON GATE"), [DOOR] = BLK("DOOR"), [BED] = BLK("BED"), [BED_NX] = BLK("BED"), [BED_Z] = BLK("BED"), [BED_NZ] = BLK("BED"),
     [LIGHT] = BLK("OLD LIGHT"), [GOLDLIGHT] = BLK("GOLDEN LIGHT"), [LIT] = BLK("LIT LIGHT"), [CRYSTAL] = BLK("CRYSTAL"),
     [SANDSTONE] = BLK("SANDSTONE"), [ICE] = BLK("ICE"), [SUNSTONE] = BLK("SUN STONE"),
     [I_STICK] = {"STICK", K_MAT, 0, 0}, [I_COAL] = {"COAL", K_MAT, 0, 0},
@@ -58,8 +58,9 @@ static const binfo_t binfo[NBLOCK] = {
     [FLOWER_R] = {1, K_NONE, 0, FLOWER_R}, [FLOWER_Y] = {1, K_NONE, 0, FLOWER_Y},
     [FLOWER_B] = {1, K_NONE, 0, FLOWER_B}, [FLOWER_W] = {1, K_NONE, 0, FLOWER_W}, [BLOOM] = {1, K_NONE, 0, BLOOM},
 #define PB(i) [PAINT0 + i] = {40, K_AXE, 0, PAINT0 + i}
-    PB(0), PB(1), PB(2), PB(3), PB(4), PB(5), PB(6), PB(7), PB(8), PB(9), PB(10), PB(11),
+    PB(0), PB(1), PB(2), PB(3), PB(4), PB(5), PB(6), PB(7), PB(8), PB(9), PB(10),
 #undef PB
+    [GATE] = {90, K_PICK, 1, GATE},
     [DOOR] = {60, K_AXE, 0, DOOR},          /* one door, whichever half is broken */
     [LOG_X] = {60, K_AXE, 0, LOG}, [LOG_Z] = {60, K_AXE, 0, LOG},   /* a fallen log drops a log */
     [BED] = {30, K_AXE, 0, BED}, [BED_NX] = {30, K_AXE, 0, BED}, [BED_Z] = {30, K_AXE, 0, BED}, [BED_NZ] = {30, K_AXE, 0, BED},   /* any way round drops a bed */
@@ -200,7 +201,7 @@ const recipe_t recipes[] = {
     {PAINT0 + 8, 4, ST_TABLE, {{PLANKS, 4}, {FLOWER_R, 1}, {FLOWER_W, 1}}},
     {PAINT0 + 9, 4, ST_TABLE, {{PLANKS, 4}, {DIRT, 1}}},
     {PAINT0 + 10, 4, ST_TABLE, {{PLANKS, 4}, {FLOWER_W, 1}, {I_COAL, 1}}},
-    {PAINT0 + 11, 4, ST_TABLE, {{PLANKS, 4}, {I_COAL, 1}}},
+    {GATE, 1, ST_TABLE, {{I_IRON, 6}}},   /* about 3 minutes of tunnelling (build/mine) */
     {I_IRON, 1, ST_FURNACE, {{IRON_ORE, 1}, {I_COAL, 1}}},
     {GLASS, 4, ST_FURNACE, {{SAND, 4}, {I_COAL, 1}}},
     {BRICKS, 4, ST_FURNACE, {{DIRT, 4}, {I_COAL, 1}}},

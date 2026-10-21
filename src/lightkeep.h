@@ -94,7 +94,7 @@ enum {
     TORCH, CROP0, CROP1, CROP2, SAPLING, BEACON, GLASS, LAMP, FLOWER_R, FLOWER_Y, FLOWER_B, FLOWER_W,
     BEDROCK, COAL_ORE, IRON_ORE, GEM_ORE, TABLE, FURNACE, CHEST, CHEST_OPEN,     /* solid opaque only */
     MOSSY, FARMLAND, STONEBRICK, BRICKS,
-    PAINT0, PAINT11 = PAINT0 + 11,         /* painted blocks, 12 colours */
+    PAINT0, PAINT11 = PAINT0 + 11,         /* painted blocks, 11 colours + the last id is the iron gate (GATE) */
     DOOR,                                  /* light passes: cell code DCODE (see doors below) */
     LOG_X, LOG_Z,                          /* a log lying along x or z (placed against that face); a LOG stands */
     GRAVE,                                 /* what you carried when you died (see the grave below); never an item */
@@ -117,6 +117,7 @@ _Static_assert((BED - 24) >> 3 == (BED_NZ - 24) >> 3, "the beds share a page");
 #define DCODE  24                          /* the door's cell code */
 #define PAGE0  25                          /* first page code */
 #define NPAINT 12
+#define GATE PAINT11   /* iron bars (PLAN.md section 15): a mouth with one counts every defence built there */
 _Static_assert(NBLOCK <= DIRECT + (BM + 1 - PAGE0) * 8, "block ids must fit the pages");
 
 /* Every direct code was taken, so BLOOM (see-through: it needs light bits) has COBBLE's

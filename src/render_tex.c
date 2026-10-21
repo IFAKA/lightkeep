@@ -79,7 +79,7 @@ static const uint8_t bloom_rgb[4][2][3] = {{{225, 235, 255}, {120, 180, 255}}, {
 
 static const uint8_t paint_rgb[NPAINT][3] = {
     {235, 235, 235}, {200, 50, 45}, {235, 130, 40}, {240, 210, 50}, {80, 170, 60}, {70, 190, 210},
-    {50, 80, 200}, {140, 70, 190}, {240, 140, 180}, {120, 80, 45}, {120, 120, 125}, {40, 40, 45},
+    {50, 80, 200}, {140, 70, 190}, {240, 140, 180}, {120, 80, 45}, {120, 120, 125}, {95, 100, 112},
 };
 static const uint8_t petal_rgb[4][3] = {{220, 45, 50}, {245, 215, 50}, {70, 110, 235}, {245, 245, 245}};
 
@@ -295,6 +295,10 @@ void tex_init(void)
                         k = 256;
                         if (edge) set_rgb(&r, &g, &bl, 230, 250, 255);
                         else if ((u == 3 || u == 4) && (v == 3 || v == 4)) set_rgb(&r, &g, &bl, 255, 255, 255);
+                        break;
+                    case GATE:   /* iron bars: bright bars (every third column), dark gaps between */
+                        if (u % 3 == 1 || v == 0 || v == 7) k = 250 + ns / 2;
+                        else { set_rgb(&r, &g, &bl, 28, 30, 36); k = 200; }
                         break;
                     default:
                         if (b >= PAINT0 && b <= PAINT11) k = edge ? 200 : 236 + ns / 2;
