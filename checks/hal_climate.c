@@ -11,8 +11,10 @@
  *   reach       from each start, every zone within 1200 blocks
  *   trees       forests have the most trees, deserts none, and no tree above the tree line
  *   the year    by the real date: more snow in winter than in summer, the other way past an equator, the year's
- *               mean with no clock; flowers fewer in winter; a desert's bloom only in a wet year; a town's land
- *               greener than the wild, a nest's bare
+ *               mean with no clock; flowers fewer in winter; a desert's bloom only in a wet year (a town's land
+ *               greener and a nest's bare: build/keeps, where a town is founded)
+ *   weather     fronts on the wind: wet 6-22% of the time on land, a desert a quarter of a forest's or less, a
+ *               forest wetter than plains, a spell 2-8 game hours, the front upwind three hours before
  *
  * usage: build/climate [seeds] [out.ppm]   (default 12; with a path, seed 1's map, 4096 blocks a side)
  */
@@ -149,6 +151,42 @@ int main(int argc, char **argv)
             }
     }
     svc_day = 0;
+
+    /* ---------- the weather: seed 1, sixty days, every game hour, on a land grid ---------- */
+    in_world = true;
+    long rain[4] = {0}, rn[4] = {0}, spells = 0, spell_h = 0, up = 0, down = 0;
+    enum { WG = 64, HOURS = 60 * 24 };
+    static uint8_t was[WG][WG];
+    memset(was, 0, sizeof was);
+    for (int hr = 0; hr < HOURS; hr++) {
+        M.day = (uint16_t)(1 + hr / 24); M.tod = (uint32_t)((long)LK_DAY_LEN * (hr % 24) / 24);
+        for (int i = 0; i < WG; i++)
+            for (int j = 0; j < WG; j++) {
+                int x = (i - WG / 2) * 64, z = (j - WG / 2) * 64;
+                if (height_at(x, z) <= SEA) continue;
+                int k = climate_zone(x, z), w = climate_weather_at(x, z) > 0;
+                rn[k]++; rain[k] += w;
+                if (w) spell_h++;
+                if (w && !was[i][j]) spells++;
+                was[i][j] = (uint8_t)w;
+                if (w && hr % 24 == 0) {                   /* a front here now: was it upwind or downwind three hours ago? */
+                    M.tod = (uint32_t)((long)LK_DAY_LEN * 21 / 24); M.day--;
+                    int d = climate_wind(z) * 128;
+                    up += climate_weather_at(x - d, z + 32) > 0; down += climate_weather_at(x + d, z - 32) > 0;
+                    M.day++; M.tod = 0;
+                }
+            }
+    }
+    in_world = false; M.day = 0; M.tod = 0;
+    long all = rn[0] + rn[1] + rn[2] + rn[3], wet_all = rain[0] + rain[1] + rain[2] + rain[3];
+    printf("weather: wet %.0f%% of the time (plains %.0f%%, desert %.0f%%, cold %.0f%%, forest %.0f%%); a spell lasts %.1f game hours; "
+           "three hours before, upwind %ld downwind %ld\n", 100.0 * wet_all / all, 100.0 * rain[0] / rn[0], 100.0 * rain[1] / rn[1],
+           100.0 * rain[2] / rn[2], 100.0 * rain[3] / rn[3], (double)spell_h / (spells ? spells : 1), up, down);
+    CHECK(wet_all * 100 >= all * 6 && wet_all * 100 <= all * 22, "rain or snow 6-22%% of the time on land");
+    CHECK(rain[1] * rn[3] * 4 < rain[3] * rn[1], "a desert sees a quarter of a forest's rain or less");
+    CHECK(rain[0] * rn[3] < rain[3] * rn[0], "a forest is wetter than the plains");
+    CHECK(spell_h >= spells * 2 && spell_h <= spells * 8, "a spell of weather lasts 2-8 game hours");
+    CHECK(up > down * 2, "fronts come on the wind: upwind three hours before twice as often as downwind");
     printf("snow (this hemisphere, other): no clock %ld %ld, winter %ld %ld, summer %ld %ld; flowers winter %ld summer %ld; desert blooms wet %ld dry %ld\n",
            snow[0][1], snow[0][0], snow[1][1], snow[1][0], snow[2][1], snow[2][0], flw[0], flw[1], bloom[0], bloom[1]);
     CHECK(snow[1][1] * 10 > snow[0][1] * 13 && snow[2][1] * 10 < snow[0][1] * 8, "this hemisphere: more snow in winter, less in summer than the mean");

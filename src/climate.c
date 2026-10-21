@@ -198,6 +198,30 @@ void cover_column(int x, int z, int h, uint8_t *c)
     if ((t > 0 || me > M_WET) && (int)((r >> 12) % 256) < 3 + t * 6) c[h + 1] = SAPLING;   /* young trees: the forest's edge, a town's */
 }
 
+/* ---------- weather: fronts that come and go on the wind ----------
+ * Rain where a slow noise field (fronts about 128 blocks across) is high, more often where the land is wet, seldom
+ * in a desert; the field drifts with the latitude's wind (a front crosses its own width in about an hour and a half of
+ * a day), so weather is seen coming. Snow where it is cold now (by the season). The first day is always clear. */
+#define FRONT_TH  180                       /* the field over this (less the land's wetness): rain */
+
+int climate_weather_at(int x, int z)
+{
+    if (M.day < 2 || !in_world) return 0;                 /* the first day: clear, for a first look round */
+    int drift = (int)M.day * 1024 + (int)((uint32_t)M.tod * 1024u / LK_DAY_LEN);   /* blocks the fronts have moved */
+    int n = vnoise2(x - climate_wind(z) * drift, z + drift / 4, 7, 29);
+    int dm = climate_at(x, z).m - 128;                     /* wet land: fronts form and hold; dry land: they break up */
+    int raw = n + (dm > 24 ? 24 : dm) - FRONT_TH;
+    return raw <= 0 ? 0 : raw * 8 > 255 ? 255 : raw * 8;
+}
+
+static uint8_t wet_now, snow_now;
+static int8_t rained;                        /* the trail's last weather: 0 clear, 1 rain, 2 snow */           /* the weather where the player is, eased */
+
+static int16_t hold = -1, hold_snow = -1;         /* a test fixes the weather (-1: free) */
+void climate_hold(int wet, int snow) { hold = (int16_t)wet; hold_snow = (int16_t)snow; if (wet >= 0) wet_now = (uint8_t)wet; if (snow >= 0) snow_now = (uint8_t)snow; }
+int  climate_wet(void) { return wet_now; }
+bool climate_snowing(void) { return snow_now; }
+
 uint32_t cover_sig(void)
 {
     uint32_t h = 2166136261u;                /* the season (32 steps a year), the wet year, where the towns stand */
@@ -213,6 +237,14 @@ uint32_t cover_sig(void)
 /* Once a second: the season moved on (or a town changed): the loaded columns made again, a row a frame. */
 void climate_tick(uint32_t frame)
 {
+    static uint8_t aim;
+    if (frame % 8 == 0) {
+        int px = ffloor(P.x), pz = ffloor(P.z);
+        aim = (uint8_t)(hold >= 0 ? hold : climate_weather_at(px, pz));
+        snow_now = hold_snow >= 0 ? (uint8_t)hold_snow : climate_temp_now(px, pz) < T_COLD + 8;
+    }
+    if (wet_now < aim) wet_now++;                          /* it comes on and clears over a few seconds */
+    else if (wet_now > aim) wet_now--;
     if (redo_z >= 0) {
         world_regen(ox, oz + redo_z, ox + WIN - 1, oz + redo_z);   /* one row a frame: a scroll's cost */
         redo_z = redo_z + 1 >= WIN ? -1 : redo_z + 1;
@@ -222,6 +254,8 @@ void climate_tick(uint32_t frame)
     int px = ffloor(P.x), pz = ffloor(P.z);
     int f = climate_zone(px, pz) | snow_at(px, pz) << 2 | ((climate_season() + 256) >> 6) << 3;
     if (f != felt) { if (felt >= 0) trail(TK_ZONE, f); felt = f; }   /* measured: which lands, and seasons, are walked in */
+    int w = wet_now > 96 ? 1 + snow_now : 0;
+    if (w != rained) { trail(TK_WEATHER, w | (mood.space != 0) << 2); rained = (int8_t)w; }   /* and the weather met, and where */
     uint32_t s = cover_sig();
     if (made_seed != wseed) { made_sig = s; made_seed = wseed; return; }   /* a world just put in: made with this cover */
     if (s == made_sig) return;
@@ -229,4 +263,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt; }
+size_t climate_ram(void) { return sizeof cache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof hold + sizeof hold_snow + sizeof rained + 1; }

@@ -778,6 +778,10 @@ static struct { float x, y, z, vx, vy, vz; uint8_t life; uint16_t c; } fx[NFX];
 static uint8_t fxg[NFX];                                   /* 1: a pet's gift on its way to you (homes in); 2: a glint (rises, no fall); 0: a bit of a block */
 static const uint8_t dot_px[1] = {1};
 
+/* ---------- weather: rain and snow over the view while a front is over the player under the sky (climate.c) ---------- */
+static uint16_t wx_t;                                      /* the fall's frame */
+static uint8_t wx_on, wx_snow;                             /* how heavy (0: none drawn), and snow */
+
 /* A pet hands over an item: its colour in a few bits that hop up and fly to your chest (about 14 frames). */
 /* A ripe egg at a nest (siege.c): one mote in its kind's colour rises slowly from the cell, in a free bit only. */
 void fx_egg(int x, int y, int z, int kind, int i)
@@ -840,8 +844,48 @@ void fx_break(int x, int y, int z, int b)
     }
 }
 
+static void weather_tick(void)
+{
+    int px = ffloor(P.x), pz = ffloor(P.z);
+    bool open = colh_at(px, pz) <= ffloor(P.y) + 2;         /* under the sky: not in a cave or under a roof */
+    wx_on = open ? (uint8_t)climate_wet() : 0;
+    wx_snow = climate_snowing();
+    if (wx_on) wx_t++;
+}
+
+uint32_t weather_sig(void) { return wx_on ? (uint32_t)wx_t * 2654435761u ^ (uint32_t)wx_on << 1 ^ wx_snow : 0; }
+
+/* Over the view rows y0..y1, after the world: streaks of rain or flakes of snow, the more the heavier, falling in
+ * screen space (near the eye, so in front of everything). Each one's place is a hash of its number and its fall. */
+void view_weather(uint16_t *fb, int y0, int y1)
+{
+    if (!wx_on) return;
+    int n = wx_snow ? wx_on * 70 / 255 : wx_on * 110 / 255;
+    const uint16_t rain = RGB565(176, 192, 214), flake = RGB565(244, 246, 255);
+    for (int k = 0; k < n; k++) {
+        int sp = wx_snow ? 1 + (k & 1) : 9 + (k & 3);       /* pixels a frame: far drops slower */
+        int fall = (int)wx_t * sp + (int)(hash4(k, 0, 0, 51) % LK_VIEW_H);
+        int cyc = fall / LK_VIEW_H, y = VY + fall % LK_VIEW_H;
+        int x = (int)(hash4(k, cyc, 0, 53) % LK_VIEW_W);
+        if (wx_snow) {
+            x += (int)(3.0f * fsin((float)(wx_t + k * 7) * 0.06f));   /* drifting */
+            int sz = 1 + (k % 3 == 0);
+            for (int yy = y; yy < y + sz; yy++) {
+                if (yy < y0 || yy >= y1 || yy >= VY + LK_VIEW_H) continue;
+                for (int xx = x; xx < x + sz; xx++) if (xx >= 0 && xx < LK_VIEW_W) fb[yy * SCREEN_W + VX + xx] = flake;
+            }
+        } else {
+            int len = 5 + (k & 3) * 2;
+            if (x < 0 || x >= LK_VIEW_W) continue;
+            for (int yy = y; yy < y + len; yy++)
+                if (yy >= y0 && yy < y1 && yy < VY + LK_VIEW_H) { uint16_t *q = &fb[yy * SCREEN_W + VX + x]; *q = blend565(*q, rain, 14 + (k & 3) * 3); }
+        }
+    }
+}
+
 void fx_tick(void)
 {
+    weather_tick();
     for (int k = 0; k < NFX; k++) {
         if (!fx[k].life) continue;
         fx[k].life--;
@@ -1311,6 +1355,12 @@ static void sky_rows(void)
     int zr = r * 140 >> 8, zg = g * 180 >> 8, zb = b;
     int hr = r * 372 / 256 + 6, hg = g * 320 / 256 + 6, hb = b * 277 / 256 + 6;
     uint16_t zenith = RGB565(zr, zg, zb), horizon = RGB565(hr > 255 ? 255 : hr, hg > 255 ? 255 : hg, hb > 255 ? 255 : hb);
+    int wet = climate_wet() >> 3 << 3;                     /* in steps, as sky_sig sees it */
+    if (wet) {                                              /* a front over you: the sky clouds over, grey and lower */
+        int l = (r + g + b) / 3 * 7 / 8 + 10;
+        uint16_t grey = RGB565(l, l, l + 8 > 255 ? 255 : l + 8);
+        zenith = blend565(zenith, grey, wet * 24 / 255); horizon = blend565(horizon, grey, wet * 20 / 255);
+    }
     cam.fogc = horizon;
     if (mood.cave) cam.fogc = blend565(cam.fogc, RGB565(14, 16, 24), mood.cave * 2);   /* a cave: distance is the dark */
     if (mood.tense) cam.fogc = blend565(cam.fogc, RGB565(20, 28, 70), mood.tense / 2); /* tension: nearer, colder */
@@ -1453,7 +1503,7 @@ uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
 size_t render_ram(void)
 {
     return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof wall_id + sizeof wall_lat + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
-           sizeof row_bufs + sizeof sky_row;
+           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow;
 }
 
 void render_init(void) { tex_init(); sprites_init(); }

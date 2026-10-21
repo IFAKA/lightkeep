@@ -1368,7 +1368,7 @@ static void make_vsig(vsig_t *v)
     v->sleep = (sleep_t ? sleep_t : travel_fade()) | arrive_t << 16;
     v->water = render_water_sig();
     v->beams = wonders_sig() + march_wall_sig() * 0x10001u;
-    v->fx = fx_sig();
+    v->fx = fx_sig() ^ weather_sig() * 31u;
     v->season = photo_season() * 8 + season_now();
     v->sky = sky_sig();
 }
@@ -1403,6 +1403,7 @@ static void draw_band(uint16_t *fb, int y0, int y1, rect_t clip)
     rect_t band = {VX, (int16_t)y0, LK_VIEW_W, (int16_t)(y1 - y0)};
     cam_setup();
     render_rows(fb, y0, y1);
+    view_weather(fb, y0, y1);
     if (scr == SC_PLAY && P.hurt_t) view_hurt(fb, y0, y1, P.hurt_t * 2);   /* fades over the 10 frames */
     int fade = sleep_t ? sleep_t : travel_fade();           /* sleeping or travelling: through black */
     if (fade) view_fade(fb, y0, y1, fade > SLEEP_FRAMES / 2 ? fade - SLEEP_FRAMES / 2 : SLEEP_FRAMES / 2 - fade);

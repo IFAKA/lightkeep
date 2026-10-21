@@ -182,6 +182,11 @@ int main(int argc, char **argv)
     M.tod = LK_DAY_LEN / 4;
     idle(2);
     shot("22-build-day");
+    climate_hold(255, 0); idle(40);
+    shot("22b-rain");
+    climate_hold(255, 1); idle(90);
+    shot("22c-snow");
+    climate_hold(0, -1); idle(2);                          /* clear again for the rest: their checks look for one thing at a time */
 
     /* pets: tame a bunny with seeds, name it, give it a hat */
     S.album[0] = 0xFFFFFFFFu; S.album[1] = 0x3FFFFFu;    /* most of the album: hats unlocked */

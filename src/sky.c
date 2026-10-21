@@ -297,13 +297,14 @@ bool sky_save(void) { PR.magic = GIFT_MAGIC; return svc_save_write(&PR, sizeof P
 size_t sky_size(void) { return sizeof PR; }
 void sky_load(bool there) { if (!there || !svc_load_read(&PR, sizeof PR) || PR.magic != GIFT_MAGIC) memset(&PR, 0, sizeof PR); }
 
-/* What the view depends on: the streak's frame, the moon's place (to the ray column), the dark. */
+/* What the view depends on: the streak's frame, the moon's place (to the ray column), the dark, the cloud. */
 uint32_t sky_sig(void)
 {
     uint32_t h = (uint32_t)fall_t;
     float f = night_f();
     if (sky_S <= 3 && f >= 0) h ^= ((uint32_t)(f * 4096) + 1u) * 7919u ^ (uint32_t)moon_phase() * 2654435761u;
     else if (sky_S > 3) h ^= ((uint32_t)day_q() + 1u) * 104729u;
+    h ^= (uint32_t)(climate_wet() >> 3) * 40503u;          /* the overcast, in eighths of 256 */
     return h;
 }
 

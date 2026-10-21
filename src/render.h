@@ -15,6 +15,7 @@ void cam_setup(void);
 void render_rows(uint16_t *fb, int y0, int y1);   /* screen rows of the 3D view */
 void render_frame(bool whole);             /* a frame starts drawing (whole: all of the view) */
 void view_fade(uint16_t *fb, int y0, int y1, int k);   /* those rows toward black: k of 30 is how much is left (0 = black) */
+void view_weather(uint16_t *fb, int y0, int y1);   /* rain or snow over those rows, while a front is over you */
 void view_hurt(uint16_t *fb, int y0, int y1, int k);   /* a hit: those rows' edges toward red, k of 32 at the rim */
 void pick(float reach, hit_t *h);                 /* the block under the crosshair */
 void pick_wet(float reach, hit_t *h);             /* the same, but water counts as a block */
@@ -36,6 +37,7 @@ void fx_egg(int x, int y, int z, int kind, int i);   /* a ripe egg at a nest: on
 void fx_glint(int x, int y, int z, int tone);   /* bits of light rise from a cell (0: a trap's, 1: a tame creature's gold) */
 void fx_tick(void);                        /* every frame of play */
 uint32_t fx_sig(void);                     /* bits in the air: the view redraws */
+uint32_t weather_sig(void);                /* rain or snow falling over the view: it redraws */
 
 /* ---------- hats (render.c draws them on pets and in the wardrobe) ---------- */
 enum { HAT_NONE, HAT_CAP, HAT_FLOWERS, HAT_PARTY, HAT_BOW, HAT_TOP, HAT_CROWN,

@@ -24,6 +24,10 @@ int  climate_temp_now(int x, int z);       /* the temperature with the season */
 bool snow_at(int x, int z);               /* snow on the ground now */
 void cover_column(int x, int z, int h, uint8_t *c);   /* gen_column: flowers, young trees, bare ground, by season and towns */
 uint32_t cover_sig(void);
+int  climate_weather_at(int x, int z);    /* rain or snow there now: 0 none .. 255 heavy (fronts on the wind) */
+int  climate_wet(void);                     /* where the player is, eased: 0 clear .. 255 */
+void climate_hold(int wet, int snow);       /* a test fixes the weather where the player is, and snow or rain (-1: free again) */
+bool climate_snowing(void);               /* and it falls as snow */
 void climate_tick(uint32_t frame);         /* the season moved on: the window made again, row by row */
 size_t climate_ram(void);
 

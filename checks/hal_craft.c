@@ -360,6 +360,7 @@ int main(int argc, char **argv)
     }
 
     /* ---------- the ambience: birds by day near leaves, crickets at night, the cave's mood; never in a menu ---------- */
+    climate_hold(0, -1);                                       /* clear skies: a front's rain would stand in for them */
     M.tod = LK_DAY_LEN / 4;
     stand((float)gx + 0.5f, (float)gy, (float)gz + 0.5f);
     for (int dy = 1; dy <= 2; dy++) set_block(gx + 2, gy + dy, gz, LEAVES);

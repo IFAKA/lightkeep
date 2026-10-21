@@ -21,6 +21,36 @@
 #include "svc_mem.h"
 #include "../games/lightkeep/lightkeep.h"
 
+/* a town's land as made now (climate.c's cover): flowers and young trees in 20 blocks of (cx, cz); grassy tops in 4
+ * blocks of a nest, and how many of them died to bare dirt */
+static int green(int cx, int cz)
+{
+    uint8_t c[WH];
+    int n = 0;
+    for (int z = cz - 20; z <= cz + 20; z++)
+        for (int x = cx - 20; x <= cx + 20; x++) {
+            if ((x - cx) * (x - cx) + (z - cz) * (z - cz) > 400) continue;
+            int h = height_at(x, z);
+            if (h <= SEA || h >= WH - 2) continue;
+            gen_column(x, z, c);
+            n += (c[h + 1] >= FLOWER_R && c[h + 1] <= FLOWER_W) || c[h + 1] == SAPLING;
+        }
+    return n;
+}
+static void bare(int nx, int nz, int *tops, int *dirt)
+{
+    uint8_t c[WH];
+    for (int z = nz - 4; z <= nz + 4; z++)
+        for (int x = nx - 4; x <= nx + 4; x++) {
+            if ((x - nx) * (x - nx) + (z - nz) * (z - nz) > 16) continue;
+            int h = height_at(x, z);
+            if (h <= SEA || h >= WH - 2) continue;
+            gen_column(x, z, c);
+            *tops += c[h] == GRASS || c[h] == DIRT;
+            *dirt += c[h] == DIRT;
+        }
+}
+
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
 static int frames, mismatches, checks, fails;
 
@@ -169,6 +199,7 @@ int main(void)
     keep_cost(KD_WATCH, bx, bz, c1);
     int before[NKR];
     for (int r = 0; r < NKR; r++) before[r] = inv_count(keep_res_item[r]);
+    int green0 = green(bx, bz);
     press_on(bx, by, bz);
     CHECK(scr == SC_KEEP, "A on a beacon not founded: FOUND KEEP (screen %d)", scr);
     idle(10); shot("keeps-3-found");
@@ -176,6 +207,13 @@ int main(void)
     CHECK(scr == SC_PLAY && keeps_n() == 1 && keep_at(bx, by, bz) >= 0, "the WATCH is founded");
     const keep_t *k1 = keep_get(keep_at(bx, by, bz));
     CHECK(k1 && k1->kind == KD_WATCH, "it is a WATCH");
+    if (k1) {   /* the land answers (climate.c): a town's tended, greener than it was; its nests' dead to bare dirt */
+        int green1 = green(bx, bz), tops = 0, dirt = 0;
+        for (int s = 0; s < 4; s++) { int nx, nz; dark_nest_xz(k1, s, &nx, &nz); bare(nx, nz, &tops, &dirt); }
+        printf("town land: %d flowers and young trees before, %d after; nests: %d of %d grassy tops bare\n", green0, green1, dirt, tops);
+        CHECK(green1 >= green0 + green0 / 2 + 20, "a town's land is greener: half as much again (%d -> %d)", green0, green1);
+        CHECK(tops >= 20 && dirt * 10 >= tops * 9, "its nests' land is bare dirt (%d of %d)", dirt, tops);
+    }
     for (int r = 0; r < NKR; r++)
         CHECK(before[r] - inv_count(keep_res_item[r]) == c1[r], "paid the shown %s (%d, shown %d)", keep_res_name[r], before[r] - inv_count(keep_res_item[r]), c1[r]);
     CHECK(c1[KR_STONE] && c1[KR_ORE] && !c1[KR_WOOD] && !c1[KR_CROP], "a WATCH costs stone and ore");

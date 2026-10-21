@@ -287,7 +287,7 @@ static const snd_t SND[NSFX] = {
     [SFX_ORE] = {C_REWARD, F_PITCHED, 5},   [SFX_ORE_GEM] = {C_REWARD, F_PITCHED, -9},
     [SFX_STAR] = {C_REWARD, F_PITCHED | F_DUCK, -5}, [SFX_TRAVEL] = {C_REWARD, F_PITCHED | F_DUCK, -14},
     [SFX_BIRD] = {C_AMB, 0, -33},             [SFX_CRICKET] = {C_AMB, 0, -27},  [SFX_LAP] = {C_AMB, 0, -33},
-    [SFX_WIND_FAR] = {C_AMB, 0, -34},         [SFX_MOOD] = {C_AMB, F_PITCHED, -44},
+    [SFX_WIND_FAR] = {C_AMB, 0, -34},         [SFX_RAIN] = {C_AMB, 0, -33},         [SFX_MOOD] = {C_AMB, F_PITCHED, -44},
     [SFX_BACK] = {C_UI, F_PITCHED, -5},      [SFX_NO] = {C_UI, F_PITCHED, -14},
     [SFX_STEP_STONE] = {C_STEP, 0, 3},      [SFX_STEP_WOOD] = {C_STEP, 0, -21},       [SFX_STEP_CRUNCH] = {C_STEP, 0, -2},
     [SFX_STEP_LEAF] = {C_STEP, 0, 7},       [SFX_VANISH] = {C_CREATURE, 0, -10},
@@ -443,6 +443,7 @@ static void recipe(int id)
         break;
     case SFX_LAP:         vx(W_BAND, 0.5f, 620, 380, 340, 1200, 0, 120); grains(450, 1200, 60, 0.7f, 1.2f, 35, 1.25f, 500, 900, 60, 1); break;   /* a wave on the shore, a few low bubbles */
     case SFX_WIND_FAR:    gust(450, 700, 400, 1800, 1200, 0, 600); vx(W_SINE, 0.5f, 900, 1050, 1200, 150, 300, 500); break;   /* far wind: slow gusts, a faint whistle through a gap */
+    case SFX_RAIN:        gust(2400, 5200, 700, 2700, 900, 0, 500); grains(1800, 5600, 9, 0.9f, 1.0f, 6, 1.0f, 2700, 700, 0, 400); break;   /* rain: a hiss, drops on leaves */
     case SFX_MOOD:                                       /* the cave's breath: a low thin tonic sinking a step, air under it */
         vx(W_PULSE, 0.125f, nt(0, 1), nt(-1, 1), 1800, 1100, 0, 500); vx(W_BAND, 0.5f, 760, 480, 1300, 900, 200, 450);
         break;
@@ -932,6 +933,8 @@ void ambience_tick(uint32_t frame)
     amb_wait = (8 + h % 18) * TARGET_FPS;
     if (mood.night && open) amb_wait = (3 + h % 5) * TARGET_FPS;   /* a cricket again soon: the night is never quite silent */
     int semi = (int)((h >> 8) % 7) - 3;
+    if (open && climate_wet() > 96 && !climate_snowing()) { amb_wait = 5 * TARGET_FPS / 2; amb_n[AMB_RAIN]++; sfx(SFX_RAIN); return; }   /* rain, again before it ends */
+    if (climate_snowing() && climate_wet() > 96) return;   /* falling snow: the land hushed */
     if (!mood.night && open && block_near(LEAVES, px, py, pz, 5, 3)) { amb_n[AMB_BIRD]++; sfx_pitch(SFX_BIRD, semi); }
     else if (mood.night && open) { amb_n[AMB_CRICKET]++; sfx(SFX_CRICKET); }
     else if (block_near(WATER, px, py - 1, pz, 3, 1)) { amb_n[AMB_LAP]++; sfx(SFX_LAP); }
