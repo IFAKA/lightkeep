@@ -419,7 +419,7 @@ void wonders_refresh(void)
     }
     uint32_t before = pil_hash();
     npil = 0;
-    if (next_on) pil[npil++] = (pillar_t){nextw.x, nextw.z, PIL_NEXT};
+    if (next_on) pil[npil++] = (pillar_t){nextw.x, nextw.z, -1, PIL_NEXT};
     /* the lit ones and the beacons: the nearest few, from the edit table */
     int far[NPIL];
     for (int i = 0; i < nedits; i++) {
@@ -435,7 +435,7 @@ void wonders_refresh(void)
             for (int j = k; j < npil; j++) if (far[j] > far[k]) k = j;
             if (d >= far[k]) continue;
         }
-        pil[k] = (pillar_t){edit_x(e), edit_z(e), kind};
+        pil[k] = (pillar_t){edit_x(e), edit_z(e), (int16_t)e->y, kind};
         far[k] = d;
     }
     if (next_on && (!was || nextw.cx != ocx || nextw.cz != ocz)) grow_t = GROW_T;

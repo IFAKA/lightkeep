@@ -747,7 +747,7 @@ static void beams_setup(void)
     for (int k = 0; k < n; k++) {
         float dx = (float)p[k].x + 0.5f - cam.ex, dz = (float)p[k].z + 0.5f - cam.ez;
         if (dx * dx + dz * dz < 9.0f) continue;                           /* standing at it */
-        float by = (float)height_at(p[k].x, p[k].z) + 1.0f - cam.ey;
+        float by = (float)(p[k].y >= 0 ? p[k].y : height_at(p[k].x, p[k].z)) + 1.0f - cam.ey;   /* from its block up, not from the ground under it */
         float len = (float)BEAM_H + sqrtf(dx * dx + dz * dz);   /* tall enough to stand 45 degrees over the sky from any distance */
         float rise = p[k].kind == PIL_NEXT ? (float)(32 - wonders_rise()) * (1.0f / 32.0f) : 1.0f;   /* the next one grows up from its foot */
         enum { S = 12 };

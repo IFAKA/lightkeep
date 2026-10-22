@@ -132,7 +132,7 @@ int  world_spawn_x(void);                          /* where world_spawn puts a n
 size_t wonders_ram(void);
 /* The lights at play: the next one, the pillars in the sky, coming upon one, lighting it. */
 enum { PIL_NEXT, PIL_LIT, PIL_GOLD, PIL_BEACON };
-typedef struct { int16_t x, z; uint8_t kind; } pillar_t;
+typedef struct { int16_t x, z, y; uint8_t kind; } pillar_t;   /* y: the block it stands on, -1 = the ground there */
 extern const char *const wonder_name[NWK], *const wonder_hint[NWK], *const gift_name[NWK], *const gift_how[NWK][2];
 extern const uint8_t wonder_icon[NWK];
 bool wonder_lit(const wonder_t *w);
