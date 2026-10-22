@@ -42,6 +42,7 @@ static const uint16_t kind_c[DK_KINDS] = {RGB565(90, 70, 140), RGB565(150, 90, 4
 #endif
 
 #define DEEP   RGB565(24, 52, 96)          /* fog colour under water (the water, deeper) */
+#define FOG_START 30                       /* the air's fog begins here, in % of the view distance (the old straight ramp began at 50) */
 
 uint8_t  tex[NBLOCK - 1][4][8][8];         /* [block - 1][face: x, top, bottom, z][v from the bottom][u]: an index into the block's palette */
 uint16_t tex_pal[TEX_PAL];                 /* the blocks' palettes, each a run from tex_off (a block has 256 texels: 256 colours at most) */
@@ -502,10 +503,13 @@ void draw_creature(uint16_t *fb, int x, int y, int sc, int type, int hat, bool s
     if (hat) draw_art(fb, x + a->hx * sc, y + a->hy * sc, sc, &hat_art[hat], hat_px[hat], shadow);
 }
 
+/* Fog from the ray's length: 0 to 32, eased in and out (smoothstep of the straight ramp), so it starts as a faint depth cue, no
+ * step where it begins, and is whole where the drawing ends: the far land never shows it stops. */
+static inline int fog_ease(int f) { return f <= 0 ? 0 : f >= 32 ? 32 : f * f * (96 - 2 * f) >> 10; }
+
 static int fog_of(int t)
 {
-    int f = (int)((float)t * cam.fog_mul - cam.fog_sub);
-    return f < 0 ? 0 : f > 32 ? 32 : f;
+    return fog_ease((int)((float)t * cam.fog_mul - cam.fog_sub));
 }
 
 /* Insert into the list, kept sorted near to far. */
@@ -1269,8 +1273,8 @@ void cam_setup(void)
         cam.fog_mul = 32.0f / (10.0f * ONE); cam.fog_sub = 4.0f;          /* murky after ~1 block */
     } else {
         cam.skip = AIR; cam.sky = sky_col; cam.fogc = sky_col;
-        cam.fog_mul = 64.0f / (LK_MAX_DIST * ONE) / (1.0f - 0.15f / 16.0f * (float)mood.tense);   /* fog over the far half, */
-        cam.fog_sub = 32.0f;                                              /* up to 15% nearer when tense */
+        cam.fog_mul = 32.0f / ((100 - FOG_START) * 0.01f * LK_MAX_DIST * ONE) / (1.0f - 0.15f / 16.0f * (float)mood.tense);   /* fog from FOG_START% of the view to its end, */
+        cam.fog_sub = 32.0f * FOG_START / (100 - FOG_START);              /* up to 15% nearer when tense */
         if (!mood.cave) cam.fog_mul *= 1.0f + 1.5f / 256.0f * (float)(climate_fog() >> 5 << 5);   /* a morning fog: to 2.5x nearer (in steps, as sky_sig sees it) */
     }
     cam.fog_t0 = cam.map ? TCAP : (int)(cam.fog_sub / cam.fog_mul);
@@ -1589,8 +1593,7 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
     }
     if (k < 32) c = (uint16_t)(scale565(c, k) + moon_add[k]);
     if (t > cam.fog_t0) {
-        int fog = (int)((float)t * cam.fog_mul - cam.fog_sub);
-        c = blend565(c, cam.fogc, fog > 32 ? 32 : fog);
+        c = blend565(c, cam.fogc, fog_ease((int)((float)t * cam.fog_mul - cam.fog_sub)));
     }
     if (line) c = outline_of(c);
     return c;
@@ -1743,11 +1746,11 @@ static void sky_rows(void)
         float a = cam.tv * (1.0f - (2.0f * (float)j + 1.0f) * (1.0f / RH));
         float n = 1.0f + a * a, q = n > 1.5f ? 1.25f : 1.0f;    /* 1/sqrt(n): Newton from a near guess */
         for (int k = 0; k < 3; k++) q = q * (1.5f - 0.5f * n * q * q);
-        float sl = (cam.fy + cam.uy * a) * q;                   /* the sine of the row's elevation */
+        float sl = (cam.fy + cam.uy * a) * q - 0.05f;           /* the sine of the row's elevation, less a haze band (3 degrees): there the sky is the fog's colour, so the far land fades into it with no edge */
         int t = sl <= 0 ? 0 : sl >= 0.7f ? 32 : (int)(sl * (32.0f / 0.7f));
         t = t * (64 - t) >> 5;                                  /* ease out: most of the change is low, where it is seen */
         sky_row[j] = blend565(horizon, zenith, t);
-        if (mood.cave) sky_row[j] = blend565(sky_row[j], cam.fogc, mood.cave * 2 * (32 - t) / 32);   /* in a cave, a ray that runs out of distance is dark, not sky: only high rows keep the sky */
+        if (mood.cave) sky_row[j] = blend565(sky_row[j], cam.fogc, mood.cave * 2);   /* in a cave, a ray that runs out of distance is the fog, not the sky: no row shows it (the mouth, easing out, lets it back) */
     }
 }
 

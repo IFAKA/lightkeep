@@ -220,7 +220,7 @@ void mood_tick(void)
     if (in_world) {
         int s = sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));
         sp = s == 0 ? 0 : P.y < SEA - 4 || s > SKY_R ? 2 : 1;   /* a cave: deep, or where no daylight reaches */
-        cave = sp == 2 ? 16 : 0;                              /* the cave's echo and its dark all round, together */
+        cave = sp == 2 ? 16 : s > 1 ? (s - 1) * 16 / SKY_R : 0;   /* the cave's dark all round, with its echo; the farther the open sky (a shaft, a ravine, a roof's edge), the more of it */
         tense = t > 6000 ? (t - 6000) * 16 / 4000 : 0;        /* the music turns tense at 6,000: so does the picture */
     }
     mood.space = (uint8_t)sp;
