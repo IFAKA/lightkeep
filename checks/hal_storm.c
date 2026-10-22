@@ -33,11 +33,14 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 
 static int sx, sz, gy;
 
+/* (only what differs is written: an unchanged block near a fire still relights) */
+static void put(int x, int y, int z, int b) { if (get(x, y, z) != b) set_block(x, y, z, b); }
+
 static void field(void)
 {
     for (int dz = -12; dz <= 12; dz++) for (int dx = -14; dx <= 14; dx++) {
-        set_block(sx + dx, gy - 1, sz + dz, GRASS);
-        for (int y = gy; y < gy + 10 && y < WH; y++) set_block(sx + dx, y, sz + dz, AIR);
+        put(sx + dx, gy - 1, sz + dz, GRASS);
+        for (int y = gy; y < gy + 10 && y < WH; y++) put(sx + dx, y, sz + dz, AIR);
     }
 }
 
