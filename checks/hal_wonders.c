@@ -74,9 +74,9 @@ static void step(uint16_t held)
     }
 }
 
-/* A frame of simulation only, for the long timing loops below (ripen, passives): no reference render. The next
- * step() still compares the whole screen with a full render, so a wrong dirty rect is still caught there. */
-static void sim(void) { input_t in = {0}; runner_step(in); }
+/* A frame of simulation only, for the long timing loops below (ripen, passives): not drawn. The next step()
+ * still compares the whole screen with a full render, so a wrong dirty rect is still caught there. */
+static void sim(void) { input_t in = {0}; runner_sim(in); }
 
 static void idle(int n) { while (n--) step(0); }
 
