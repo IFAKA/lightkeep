@@ -19,6 +19,7 @@ mob_t mobs[MAX_MOBS];
 bool gloom_ways = true;                    /* tests turn it off to compare with the straight chase (build/ways) */
 
 #define MAX_PASSIVE 3
+#define FLEE_FIRE 10                                       /* a grazer runs from a fire this many blocks off */
 
 void mobs_clear(void) { memset(mobs, 0, sizeof mobs); }
 
@@ -254,6 +255,20 @@ static void spawn(uint32_t frame)
 
 /* a wild one's year, once a minute: the young grow up by autumn; a grown one grows old (grey, slow, resting more:
    as old animals do), most in winter, and an old one dies of it within minutes, lying down slowly, not a kill's squash */
+/* An owl hunts where its prey is: over a burn the grazers have left (its ground bare earth, 3 of 8 spots round the
+   tree or more) it is silent until the grass and the grazers are back. */
+bool wild_burnt(int x, int z)
+{
+    static const int8_t o[8][2] = {{-6, -6}, {0, -6}, {6, -6}, {-6, 0}, {6, 0}, {-6, 6}, {0, 6}, {6, 6}};
+    int bare = 0;
+    for (int k = 0; k < 8; k++) {
+        int bx = x + o[k][0], bz = z + o[k][1];
+        int y = in_window(bx, bz) ? colh_at(bx, bz) - 1 : 0, b = y > 0 ? get(bx, y, bz) : AIR;
+        bare += b == DIRT || b == LAMP;
+    }
+    return bare >= 3;
+}
+
 static void wild_year(uint32_t frame)
 {
     int ssn = season_now(), g = wild_grazers(ffloor(P.x), ffloor(P.z)), lv = g < 96 ? 0 : g < 160 ? 1 : 2;
@@ -262,7 +277,7 @@ static void wild_year(uint32_t frame)
     if (mood.night && (int)(r & 255) < wild_hunters(ffloor(P.x), ffloor(P.z)) / 2) {
         float a = (float)(r >> 8 & 1023) * (2 * PI_F / 1024);
         int x = ffloor(P.x + fcos(a) * 10.0f), z = ffloor(P.z + fsin(a) * 10.0f), y = in_window(x, z) ? colh_at(x, z) : 0;
-        if (y > 0 && get(x, y - 1, z) == LEAVES) sfx_at(SFX_HOOT, (float)x + 0.5f, (float)y, (float)z + 0.5f);
+        if (y > 0 && get(x, y - 1, z) == LEAVES && !wild_burnt(x, z)) sfx_at(SFX_HOOT, (float)x + 0.5f, (float)y, (float)z + 0.5f);
     }
     for (int i = 0; i < MAX_MOBS; i++) {
         mob_t *m = &mobs[i];
@@ -909,6 +924,11 @@ void mobs_update(uint32_t frame)
                 m->flee--;
                 float inv = isqrt_f(d2 + 0.001f);
                 wx = -dx * inv; wz = -dz * inv; sp = 0.11f;
+            }
+            float fx, fz;
+            if ((m->type == MOB_BUNNY || m->type == MOB_BOAR) && storm_fire_near(m->x, m->z, FLEE_FIRE, &fx, &fz)) {   /* a fire near: away from it at a run, as animals flee a wildfire */
+                float ex = m->x - fx, ez = m->z - fz, inv = isqrt_f(ex * ex + ez * ez + 0.001f);
+                wx = ex * inv; wz = ez * inv; sp = 0.11f; m->mx = wx; m->mz = wz;
             }
         }
         if (m->pet && m->shake) sp = 0;                        /* stands still while shaking */

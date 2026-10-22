@@ -110,7 +110,7 @@ wave: 128 days (4 game years, as voles' and hares' 3-4 years), the hunters a qua
 its own place in the wave, worked out from the day, not stored. At the grazers' peak up to two and a half times as
 many are out near you as at their low; at the peak the grass is grazed thin and half as many young are born in
 spring. At night an owl hoots from a tree near you, three times as often at the hunters' peak as at their low
-(build/wild; trail TK_WILD when the wave where you are turns).
+(build/wild; trail TK_WILD when the wave where you are turns). A bunny or boar within 10 blocks of a fire runs from it at a run; over a burn (bare earth round the tree) the owl is silent, and no grazer comes onto the burn until its grass is back (build/chain: a boar 4 blocks downwind ran 9.9 blocks in 3 s, 0.1 with no fire; 18 grazers came, none onto the burn; after the regrowth 9 of 23 onto it).
 
 Soil food and frozen ground (world.c, milestone 16): a farmland hoed from grass is rich, from bare dirt already poor.
 A harvest tires it a step one time in three (rich, tired, poor, spent: a field cropped without rest is spent in about

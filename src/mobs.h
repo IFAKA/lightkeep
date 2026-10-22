@@ -26,6 +26,7 @@ typedef struct mob_s {
 extern int wave_hold;                      /* (a test fixes the wave: -1 to let it go) */
 int wild_grazers(int x, int z);            /* the grazers' wave there today: 64 few .. 128 the usual .. 192 many */
 int wild_hunters(int x, int z);            /* the hunters' (owls'): the grazers' wave a quarter later */
+bool wild_burnt(int x, int z);             /* the ground round a tree there burnt bare: its owl has no prey and is silent */
 int wild_cap(int season, int grazers, bool land, bool rain);   /* how many wild grazers may be out near you */
 #define DIE_OLD_T 90                        /* frames of an old one's end: it lies down, slowly, then the puff */
 #define DIE_T    18                        /* frames from a kill to gone: a red squash, then a puff */
