@@ -1442,6 +1442,22 @@ static void add_fish(void)
             if (px < 8) continue;          /* (too far to read: not shown as noise) */
             add_shape(o.x, o.y + h * 0.5f, o.z, o.s, h, tads[o.dir & 1], 8, 5, RGB565(14, 16, 12), false);
         }
+        else if (o.kind == FV_STRIDER) {   /* a water strider: a dark body on long legs, a pale dimple under each foot (two frames: the legs shift) */
+            static const uint8_t legs[2][21] = {{1, 0, 1, 0, 1, 0, 1,  0, 1, 1, 1, 1, 1, 0,  1, 0, 1, 0, 1, 0, 1},
+                                                {0, 1, 0, 1, 0, 1, 0,  0, 1, 1, 1, 1, 1, 0,  0, 1, 0, 1, 0, 1, 0}};
+            float px = o.s / d * (RW * 0.5f) / cam.th, h = o.s * 0.5f * (el > 0.45f ? el : 0.45f);
+            if (px < 5) continue;
+            add_shape(o.x, o.y + h * 0.5f, o.z, o.s * 1.3f, h, ring8, 8, 3, RGB565(190, 215, 225), false);
+            add_shape(o.x, o.y + h * 0.5f, o.z, o.s, h * 0.8f, legs[o.dir & 1], 7, 3, RGB565(20, 20, 16), false);
+        } else if (o.kind == FV_CRAY) {    /* a crayfish on the bed by its stone: a rust body, two claws (one lifted now and then) */
+            static const uint8_t cray[2][24] = {{1, 0, 0, 0, 0, 1, 0, 0,  1, 1, 1, 1, 1, 1, 0, 0,  0, 1, 1, 1, 1, 0, 0, 0},
+                                                {1, 1, 0, 0, 1, 1, 0, 0,  0, 1, 1, 1, 1, 0, 0, 0,  0, 1, 1, 1, 1, 0, 0, 0}},
+                stone[10] = {0, 1, 1, 1, 0,  1, 1, 1, 1, 1};
+            float px = o.s / d * (RW * 0.5f) / cam.th, h = o.s * 0.5f * (el > 0.45f ? el : 0.45f);
+            if (px < 5) continue;
+            add_shape(o.x - o.s * 0.5f, o.y + h * 0.35f, o.z, o.s * 0.7f, h * 0.7f, stone, 5, 2, RGB565(150, 160, 160), false);
+            add_shape(o.x, o.y + h * 0.5f + o.s * 0.06f, o.z, o.s * 0.8f, h * 0.9f, cray[o.dir & 1], 8, 3, RGB565(176, 70, 40), false);
+        }
         else if (o.kind == FV_SWIM || o.kind == FV_SCHOOL) {   /* fish seen in clear water: dark, paler the deeper */
             uint16_t c = (o.look & 15) == 1 ? RGB565(20, 30, 32) : RGB565(34, 50, 56);
             float a = (float)o.dir * (6.2832f / 256), hx = fcos(a), hz = fsin(a);
@@ -1540,7 +1556,18 @@ static void add_small(void)
                 break;
             case SK_DART: add_rim(o.x, o.y + L * 0.06f, o.z, L, L * 0.24f, dart[o.wing == 2], 6, 2, c, c2); break;
             case SK_HERON: {
-                int rows = o.medium == LM_WATER ? 5 : 7;    /* wading: its legs under the water */
+                if (o.medium == LM_AIR) {               /* flying off: the broad wings, slow beats, the neck folded, the legs trailing */
+                    static const uint8_t fl[2][55] = {{1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,  1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1,  0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0,  0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0,  0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0},
+                                                      {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0,  0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0,  1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1,  0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0}};
+                    add_rim(o.x, o.y, o.z, L * 1.8f, L * 0.7f, fl[o.wing == 2], 11, 5, c, c);
+                    break;
+                }
+                if (o.wing == 3) {                      /* the strike: the neck out and down, the bill at the water */
+                    static const uint8_t st[24] = {0, 0, 0, 0, 0, 0,  1, 1, 1, 1, 1, 1,  0, 1, 1, 1, 0, 0,  0, 1, 1, 1, 0, 0};
+                    add_shape(o.x, o.y + L * 0.3f, o.z, L * 0.9f, L * 0.55f, st, 6, 4, c, false);
+                    break;
+                }
+                int rows = 7;
                 add_shape(o.x, o.y + L * (float)rows / 14, o.z, L * 0.45f, L * (float)rows / 7, heron, 4, rows, c, false);
                 add_shape(o.x, o.y + L * ((float)rows - 0.5f) / 7, o.z, L * 0.11f, L * 0.14f, dot_px, 1, 1, c2, false);   /* the dark crown */
                 break;

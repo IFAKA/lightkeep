@@ -81,8 +81,35 @@ static uint16_t lit_i;                     /* the sweep's place in the edits */
 static uint8_t moth_k, held_n;             /* the moths' chance at a light now, of 255; at the light in your hand */
 int small_bats;
 
-size_t small_ram(void) { return sizeof sm + sizeof now + sizeof small_flushes + sizeof pond + sizeof small_plops * 3 + sizeof lit + sizeof lit_i + 2; }
-void small_clear(void) { memset(sm, 0, sizeof sm); memset(&pond, 0, sizeof pond); memset(lit, 0, sizeof lit); moth_k = held_n = 0; }
+/* Heron and dragonflies (LIFE.md step 8). A grey heron stands in water 1-2 deep where the bites are (fish_rate, which the
+   fish you see follow): a 4x4 cell of such water holds one in a slot of HERON_SLOT by a hash, as often as the hour has it
+   (dawn and dusk most: it feeds when the fish rise); nothing stored. It strikes now and then (a window of 32 frames, one
+   in HERON_STRIKE): the fish its mass takes (life.h window, 1.5 kg: 15 g to 1.5 kg of fish; Gwiazda & Amirowicz 2006: it
+   picks the bigger ones), or a frog sitting on the bank within 4 blocks. A walker within HERON_FLEE (14 blocks, 8 creeping:
+   wading birds flush at about 30 m from a person on foot, Rodgers & Smith 1997, here in the game's shorter sight) and it
+   flies off slowly, for HERON_FLY frames, and that water is left alone for HERON_REST. A dragonfly hovers over water in
+   the sun: none under 15 C, all by 20 C; under cloud 20 to 25 (May 1991, Anax junius); none in rain; it darts off from a
+   walker within 3.5 blocks (2 creeping) to the water farther on, and drifts to another spot now and then. */
+#define HERON_SLOT (180 * 30)              /* frames a cell keeps its heron */
+#define HERON_BASE 3000                    /* a cell's chance a slot, per 65536, at a dawn (a pond's 60 cells show one now and then) */
+#define HERON_RATE 200                     /* fish_rate (of 256) the shallows need: a 2-deep open spot at the warmth's best */
+#define HERON_MIN  12                      /* blocks off: none nearer come (no pop-in) */
+#define HERON_R    22
+#define HERON_FLEE 14.0f
+#define HERON_CREEP 8.0f
+#define HERON_FLY  240                     /* frames it is seen flying off */
+#define HERON_REST (150 * 30)              /* frames the water it left is left alone */
+#define HERON_STRIKE 14                    /* one window of 32 frames in this many holds a strike */
+#define HL_WILD    32                      /* look: the place's own */
+#define DART_MAX   2
+#define DART_GO    30                      /* frames a dragonfly glides to its next spot */
+#define DART_FLEE  3.5f
+#define DART_CREEP 2.0f
+static struct { int16_t x, z; uint16_t t; } hflush;   /* where a heron flew off from and when (t | 1; 0 none) */
+int small_herons, small_darts, small_strikes, small_hflush[2];
+
+size_t small_ram(void) { return sizeof sm + sizeof now + sizeof small_flushes + sizeof pond + sizeof small_plops * 3 + sizeof lit + sizeof lit_i + 2 + sizeof hflush; }
+void small_clear(void) { memset(sm, 0, sizeof sm); memset(&pond, 0, sizeof pond); memset(lit, 0, sizeof lit); memset(&hflush, 0, sizeof hflush); moth_k = held_n = 0; }
 
 static int n_of(int k) { int n = 0; for (int i = 0; i < SMALL_N; i++) n += sm[i].kind == k; return n; }
 static int n_worm(void) { int n = 0; for (int i = 0; i < SMALL_N; i++) n += sm[i].kind == SK_BIRD && (sm[i].look & L_WORM); return n; }
@@ -487,6 +514,156 @@ static void bats(void)                     /* every 32 frames: a bat moves on, g
     trail(TK_BAT, 0 | rk * (f->look & BL_ROOST ? 1 : 0) << 3 | (c == BL_LIT ? 2 : c == BL_WATER ? 1 : 0) << 5);   /* a bat came out: from a roost (1 a tree, 2 a mouth), its spot */
 }
 
+int heron_k(void)                          /* the heron's hour: the evening and dawn the fish rise, the day a third, the dark a sixth */
+{
+    int t = (int)M.tod, set = night_start(), h = set / 13;
+    if (t < h * 3 / 2 || (t >= set - h * 3 / 2 && t < set + h * 3 / 2) || t >= LK_DAY_LEN - h * 3 / 2) return 256;
+    return t < set ? 96 : 40;
+}
+
+static bool heron_holds(int x, int z, int k)   /* this 4x4 cell has its heron in this slot */
+{
+    uint32_t sl = (now + hash4(x >> 2, 0, z >> 2, 0x4E2) % HERON_SLOT) / HERON_SLOT;
+    return (hash4(x >> 2, (int)sl, z >> 2, 0x4E0) & 65535) < (uint32_t)(HERON_BASE * k >> 8);
+}
+
+bool small_heron(int *x, int *z)
+{
+    for (int i = SMALL_OLD; i < SMALL_N; i++)
+        if (sm[i].kind == SK_HERON && !sm[i].t) { *x = sm[i].x; *z = sm[i].z; return true; }
+    return false;
+}
+
+static bool heron_spot(int x, int z, int *top, int *d)   /* shallows (1-2 deep) of a bite rate that holds fish */
+{
+    *d = fish_depth(x, z, top);
+    return *d >= 1 && *d <= 2 && fish_rate(x, z) >= HERON_RATE;
+}
+
+static bool strike_now(const sm_t *s)      /* this window of 32 frames holds a strike */
+{
+    return hash4(s->x, s->z, (int)(now >> 5), 0x4E1) % HERON_STRIKE == 0;
+}
+
+static void herons(void)                   /* every 32 frames: a heron strikes, or leaves as its slot ends; a new one in a cell near */
+{
+    int px = ffloor(P.x), pz = ffloor(P.z), k = heron_k(), have = 0;
+    sm_t *f = NULL;
+    for (int i = SMALL_OLD; i < SMALL_N; i++) {
+        sm_t *s = &sm[i];
+        if (!s->kind) { f = s; continue; }
+        if (s->kind != SK_HERON || !(s->look & HL_WILD)) continue;
+        have++;
+        if (s->t) { if ((uint16_t)(now - s->t) >= HERON_FLY) { s->kind = 0; f = s; have--; } continue; }
+        if (!heron_holds(s->x, s->z, k)) {         /* its slot over, or the hour: it goes, unhurried, away from you */
+            s->t = (uint16_t)(now | 1);
+            s->dir = (uint8_t)(((s->x - px) * 3 + (s->z - pz) > 0 ? 1 : 9));
+            s->look = (uint8_t)((s->look & ~(3 << 3)) | LM_AIR << 3);
+            continue;
+        }
+        if (!strike_now(s)) continue;
+        int top, d = fish_depth(s->x, s->z, &top);
+        bool frog = false;
+        for (int j = SMALL_OLD; j < SMALL_N; j++) {   /* a frog on the bank near: the strike is at it */
+            sm_t *g = &sm[j];
+            if (g->kind == SK_FROG && !g->t && iab(g->x - s->x) <= 4 && iab(g->z - s->z) <= 4) { g->kind = 0; frog = true; break; }
+        }
+        if (!frog && d) {                          /* else a fish: the one the dice give, if the window holds it */
+            float lo, hi, kg = fish_kg(fish_gene(d, hash4(s->x, s->z, (int)now, 0x4E3)));
+            life_window(1.5f, LM_WATER, 1, false, &lo, &hi);
+            frog = false;
+            if (log10f(kg) < lo || log10f(kg) > hi || (hash4(s->x, (int)now, s->z, 0x4E4) & 3) == 0) { fish_ring_at((float)s->x + 0.5f, (float)s->z + 0.5f, 0); continue; }   /* (a miss now and then: a ring) */
+        }
+        small_strikes++;
+        trail(TK_HERON, 3 | (frog ? 1 : 0) << 4);
+    }
+    if (!k || !f || have || P.y < (float)colh_at(px, pz) - 3) return;
+    if (hflush.t && (uint16_t)(now - hflush.t) < HERON_REST) { if (iab(hflush.x - px) < 16 && iab(hflush.z - pz) < 16) return; }
+    for (int n = 0; n < 8; n++) {                  /* eight columns a call, 12 to 22 blocks off */
+        uint32_t g = hash4((int)now, n, px, 0x4E5 + pz);
+        float a = (float)(g & 1023) * (6.2832f / 1024), r = (float)(HERON_MIN + (g >> 10) % (HERON_R - HERON_MIN + 1));
+        int x = ffloor(P.x + fcos(a) * r), z = ffloor(P.z + fsin(a) * r), top, d;
+        if (!in_window(x, z) || !heron_spot(x, z, &top, &d) || !heron_holds(x, z, k)) continue;
+        if (hflush.t && (uint16_t)(now - hflush.t) < HERON_REST && iab(hflush.x - x) < 16 && iab(hflush.z - z) < 16) continue;
+        *f = (sm_t){(int16_t)x, (int16_t)z, (uint8_t)(top - d + 1), SK_HERON, (uint8_t)((hash4(x >> 2, z >> 2, 0, 0x4E6) & 1) | LM_WATER << 3 | HL_WILD), 0, 0};
+        small_herons++;
+        trail(TK_HERON, 0);
+        return;
+    }
+}
+
+static void heron_flush(sm_t *s, bool walk)    /* it lifts off, away from you, slowly */
+{
+    float dx = (float)s->x + 0.5f - P.x, dz = (float)s->z + 0.5f - P.z, best = -1e9f;
+    for (int d = 0; d < 16; d++) {
+        float dot = dx * fcos((float)d * (6.2832f / 16)) + dz * fsin((float)d * (6.2832f / 16));
+        if (dot > best) { best = dot; s->dir = (uint8_t)d; }
+    }
+    s->t = (uint16_t)(now | 1);
+    s->look = (uint8_t)((s->look & ~(3 << 3)) | LM_AIR << 3);
+    hflush.x = s->x; hflush.z = s->z; hflush.t = (uint16_t)(now | 1);
+    sfx_at_pitch(SFX_WINGS, -9, (float)s->x + 0.5f, (float)s->y + 1, (float)s->z + 0.5f);
+    small_hflush[walk ? 0 : 1]++;
+    trail(TK_HERON, walk ? 1 : 2);
+}
+
+static bool dart_weather(int x, int z)     /* the sun, the warmth: a dragonfly's hour, of 256 */
+{
+    int t = (int)M.tod, set = night_start(), L = LK_DAY_LEN;
+    if (t < L / 24 || t >= set - L / 24 || climate_weather_at(x, z) || climate_wet() >= 48) return false;
+    int c = climate_temp_now(x, z), lo = cloud_at(x, z) >= CL_SEEN ? 20 : 15;
+    return c >= deg(lo + 5) || (c > deg(lo) && (int)(hash4(x >> 3, (int)(now >> 8), z >> 3, 0xDA7) & 255) < 256 * (c - deg(lo)) / (5 * DEG));
+}
+
+static void dart_spot(sm_t *s, int x, int z, int top)   /* a hover over this water; glides there from where it was */
+{
+    int ox = s->x, oz = s->z, dx = clampi((ox - x) / 3, -8, 7), dz = clampi((oz - z) / 3, -8, 7);
+    s->x = (int16_t)x; s->z = (int16_t)z; s->y = (uint8_t)(top + 1);
+    s->dir = (uint8_t)((dx & 15) | (dz & 15) << 4);
+    s->t = (uint16_t)(now | 1);
+}
+
+static void darts(void)                    /* every 32 frames: a dragonfly stays while the sun is, moves on now and then; a new one over water near */
+{
+    int px = ffloor(P.x), pz = ffloor(P.z), nd = 0;
+    sm_t *f = NULL;
+    for (int i = SMALL_OLD; i < SMALL_N; i++) {
+        sm_t *s = &sm[i];
+        if (!s->kind) { f = s; continue; }
+        if (s->kind != SK_DART || !(s->look & HL_WILD)) continue;
+        if (!dart_weather(s->x, s->z)) { s->kind = 0; f = s; continue; }
+        nd++;
+        if ((uint16_t)(now - s->t) < 600 + hash4(s->x, s->z, i, 0xDA8) % 900) continue;   /* 20 to 50 s at a spot */
+        uint32_t g = hash4((int)now, i, 0, 0xDA9);
+        float a = (float)(g & 1023) * (6.2832f / 1024), r = (float)(3 + (g >> 10) % 6);
+        int x = ffloor((float)s->x + fcos(a) * r), z = ffloor((float)s->z + fsin(a) * r), top;
+        if (in_window(x, z) && fish_depth(x, z, &top)) dart_spot(s, x, z, top);
+    }
+    if (!f || nd >= DART_MAX || P.y < (float)colh_at(px, pz) - 3 || !dart_weather(px, pz)) return;
+    for (int n = 0; n < 4; n++) {
+        uint32_t g = hash4((int)now, n, px, 0xDAA + pz);
+        if ((g >> 20 & 255) >= 40) continue;       /* about one a quarter minute, where there is water to be found */
+        float a = (float)(g & 1023) * (6.2832f / 1024), r = (float)(5 + (g >> 10) % 12);
+        int x = ffloor(P.x + fcos(a) * r), z = ffloor(P.z + fsin(a) * r), top;
+        if (!in_window(x, z) || !fish_depth(x, z, &top)) continue;
+        *f = (sm_t){(int16_t)x, (int16_t)z, (uint8_t)(top + 1), SK_DART, (uint8_t)((g >> 21 & 1) | LM_AIR << 3 | HL_WILD), 0, 0};
+        small_darts++;
+        trail(TK_HERON, 8);
+        return;
+    }
+}
+
+static void dart_flee(sm_t *s, bool walk)  /* a walker near: it darts to water farther on, or is gone */
+{
+    float dx = (float)s->x + 0.5f - P.x, dz = (float)s->z + 0.5f - P.z, e = sqrtf(dx * dx + dz * dz) + 1e-3f;
+    for (int n = 0; n < 5; n++) {
+        float r = 7 + (float)n * 2;
+        int x = ffloor(P.x + dx / e * r + (float)(n % 3 - 1) * 2), z = ffloor(P.z + dz / e * r + (float)(n / 2 - 1) * 2), top;
+        if (in_window(x, z) && fish_depth(x, z, &top)) { dart_spot(s, x, z, top); (void)walk; return; }
+    }
+    s->kind = 0;
+}
+
 static void fly_up(int i, bool town, bool quiet)   /* bird i and those sitting near it fly off, away from you */
 {
     int n = 0;
@@ -584,6 +761,16 @@ void small_tick(uint32_t frame)
             bool walk = P.vx * P.vx + P.vz * P.vz >= 0.08f * 0.08f;
             if (!s->t && dy * dy < 9 && dx * dx + dz * dz < (walk ? 9.0f : 1.44f)) plop(s, walk ? 1 : 2);
         }
+        else if (s->kind == SK_HERON && (s->look & HL_WILD) && !s->t) {   /* a walker near: it flies off, slowly (a creeping one gets closer) */
+            bool walk = P.vx * P.vx + P.vz * P.vz >= 0.08f * 0.08f;
+            float fr = walk ? HERON_FLEE : HERON_CREEP;
+            if (dx * dx + dz * dz < fr * fr && dy * dy < 100) heron_flush(s, walk);
+        }
+        else if (s->kind == SK_DART && (s->look & HL_WILD)) {
+            bool walk = P.vx * P.vx + P.vz * P.vz >= 0.08f * 0.08f;
+            float fr = walk ? DART_FLEE : DART_CREEP;
+            if (dx * dx + dz * dz < fr * fr && dy * dy < 16) dart_flee(s, walk);
+        }
         else if (s->kind == SK_BIRD && (d2 < flee * flee || !day)) fly_up(i, town, !day);   /* at dusk they go to roost */
         else if (s->kind == SK_BIRD && frame % 8 == (uint32_t)i && mobs_hunter_near((float)s->x + 0.5f, (float)s->z + 0.5f, SMALL_SCOLD)) {
             sfx_at(SFX_SCOLD, (float)s->x + 0.5f, (float)s->y + 0.5f, (float)s->z + 0.5f);   /* a hunter near: it scolds and is off, and the grazers heed it */
@@ -594,6 +781,8 @@ void small_tick(uint32_t frame)
     }
     if (M.tod >= (uint32_t)night_start()) pond_step(), lights_step(); else pond.k = pond.bk = pond.rk = pond.rbk = 0;
     if (frame % 32 == 16) frogs();
+    if (frame % 32 == 24) herons();
+    if (frame % 32 == 12) darts();
     if (frame % 32 == 0) bats();
     if (frame % 32 == 8) moths();
     if (frame % 8) return;
@@ -688,10 +877,27 @@ bool small_see(int i, small_see_t *o)
         float f = (now & 31) < 4 ? (float)(q & 31) * 0.25f : 1, ax = ((float)(a & 15) - 7.5f) * 0.12f, az = ((float)(a >> 4 & 15) - 7.5f) * 0.12f;
         float bx = ((float)(b & 15) - 7.5f) * 0.12f, bz = ((float)(b >> 4 & 15) - 7.5f) * 0.12f;
         x += bx + (ax - bx) * f; z += bz + (az - bz) * f; y += 0.7f + (float)(a >> 8 & 3) * 0.1f;
+        int age = (int16_t)(uint16_t)(now - s->t);
+        if (age < 0) age = 0;
+        if (s->t && (s->look & HL_WILD) && age < DART_GO) {   /* gliding from where it was (or fled from) to its spot */
+            float g = (float)age / DART_GO;
+            x = (float)(s->x + bat_dx(s) * 3) + 0.5f + (x - (float)(s->x + bat_dx(s) * 3) - 0.5f) * g; z = (float)(s->z + bat_dz(s) * 3) + 0.5f + (z - (float)(s->z + bat_dz(s) * 3) - 0.5f) * g;
+        }
         o->wing = 1 + (now >> 1 & 1);
     } else if (s->kind == SK_HERON) {                  /* stands still, a slow step now and then */
         uint32_t h = hash4(s->x, s->z, (int)(now >> 7), 79);
         x += ((float)(h & 3) - 1.5f) * 0.15f; z += ((float)(h >> 2 & 3) - 1.5f) * 0.15f;
+        if (o->medium == LM_WATER) { int top; if (fish_depth(s->x, s->z, &top)) y = (float)top + 0.5f; }   /* wading: its feet a hand under the water's top, the water hides its legs */
+        if (s->t && (s->look & HL_WILD)) {             /* lifting off: slowly away, up a little, wings slow */
+            int age = (int16_t)(uint16_t)(now - s->t);
+            if (age < 0) age = 0;
+            float a = (float)(s->dir & 15) * (6.2832f / 16), dd = 0.1f * (float)age;
+            x = (float)s->x + 0.5f + fcos(a) * dd; z = (float)s->z + 0.5f + fsin(a) * dd; y += 0.4f + 0.035f * (float)age;
+            o->wing = 1 + (now >> 3 & 1);
+        } else if (s->look & HL_WILD) {
+            x = (float)s->x + 0.5f + ((float)(h & 3) - 1.5f) * 0.1f; z = (float)s->z + 0.5f + ((float)(h >> 2 & 3) - 1.5f) * 0.1f;
+            if (strike_now(s) && (now & 31) < 10) o->wing = 3;   /* the strike: the neck out and down */
+        }
     } else if (s->kind == SK_MOUSE) {                  /* out: short dashes and stops; in its hole: the head at the mouth */
         if (o->medium != LM_SOIL) {
             uint32_t k = now >> 4, a = hash4(s->x, s->z, (int)k, 83), b = hash4(s->x, s->z, (int)k - 1, 83);

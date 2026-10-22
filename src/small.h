@@ -8,8 +8,8 @@
  * A few small lives at once round the player, drawn from the place and not saved: the land's birds (the chorus's
  * own, as many as its songs) on the ground or in a tree, flying up as you come; butterflies over flowers on a warm
  * day; fireflies over the grass on a warm summer evening. */
-#define SMALL_N    10                      /* at most at once */
-#define SMALL_OLD  6                       /* slots 0..5 the birds', butterflies' and fireflies'; 6..9 the kinds of LIFE.md
+#define SMALL_N    11                      /* at most at once */
+#define SMALL_OLD  6                       /* slots 0..5 the birds', butterflies' and fireflies'; 6..10 the kinds of LIFE.md
                                               step 3 on (frog, bat, dragonfly, heron, mouse), so they never crowd the birds */
 #define SMALL_FLEE 10                      /* blocks: a bird flies up as you come this near (a town's land: half) */
 #define SMALL_SCOLD 10.0f                  /* a bird scolds a fox this near, and flies */
@@ -49,6 +49,12 @@ int    small_moths(int x, int z, int r);   /* moths at the placed light nearest 
 int    small_roost_k(int x, int z);        /* a roost there: 2 a cave mouth, 1 an old tree, 0 none */
 int    small_roost(int *x, int *z);        /* the roost the night's sweep found (its kind, 0 none) */
 extern int small_bats;                     /* (tests) bats that came out */
+/* Heron and dragonflies (LIFE.md step 8): a heron stands in the shallows (1-2 deep) where fish_rate is high, most at dawn and
+   dusk, strikes now and then (a fish its window holds, a frog on the bank near), flies off slowly as you walk within 14
+   blocks (8 creeping); dragonflies hover over water in the sun from 15 C, none in rain or cloud, and dart off ahead of you. */
+int    heron_k(void);                      /* a heron's hour now, of 256: dawn and dusk most, none in the dark; 0 for no water life */
+bool   small_heron(int *x, int *z);        /* (tests) the heron standing now: where */
+extern int small_herons, small_darts, small_strikes, small_hflush[2];   /* (tests) herons that came, dragonflies that came, strikes that took a fish, flushes: walked / crept */
 size_t small_ram(void);
 
 #endif /* LK_SMALL_H */

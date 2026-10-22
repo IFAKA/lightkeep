@@ -1503,6 +1503,9 @@ static void play_update(const input_t *in)
         } else if (h.b && (pressed & BTN_R) && small_frog_take(h.x, h.y, h.z)) {   /* a frog on its bank, come up to by sneaking: taken */
             give(I_FROG, 1);
             P.swing_t = 10; mine_y = -1; mine_prog = 0;
+        } else if (h.b && (pressed & BTN_R) && crayfish_take(h.x, h.y, h.z)) {   /* a crayfish by its stone in the shallows: taken by hand */
+            give(I_CRAYFISH, 1);
+            P.swing_t = 10; mine_y = -1; mine_prog = 0;
         } else if (h.b) {
             if (M.mode == MODE_CREATIVE) {
                 if (!P.act_t && h.b != BEDROCK) { break_block(h.x, h.y, h.z, h.b, false); P.act_t = 6; }

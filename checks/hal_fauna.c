@@ -326,8 +326,8 @@ static bool found(const uint16_t *a, const uint16_t *b, int cx, int cy, found_t 
     f->pop = (double)pop / n;
     return true;
 }
-enum { FK_FROG, FK_MOUSE, FK_HERON, FK_DART, FK_BIRD, FK_WORM, FK_BAT, FK_MOTH, FK_N };
-static const char *const fk_name[FK_N] = {"frog", "mouse", "heron", "dragonfly", "sitting bird", "worm", "bat", "moths"};
+enum { FK_FROG, FK_MOUSE, FK_HERON, FK_DART, FK_BIRD, FK_WORM, FK_BAT, FK_MOTH, FK_HERONW, FK_HERONF, FK_DARTW, FK_STRIDER, FK_CRAY, FK_N };
+static const char *const fk_name[FK_N] = {"frog", "mouse", "heron", "dragonfly", "sitting bird", "worm", "bat", "moths", "wading heron", "flying heron", "dragonfly over water", "water strider", "crayfish"};
 static void tiny_found(const char *dir)
 {
     static const struct { int kind, ground, when; const char *name; } sc[] = {   /* when: 0 day, 1 dawn rain, 2 soaked night by a held torch, 3 dusk, 4 night */
@@ -336,6 +336,8 @@ static void tiny_found(const char *dir)
         {FK_WORM, GRASS, 1, "grass at dawn in rain"}, {FK_WORM, DIRT, 1, "dirt at dawn in rain"},
         {FK_WORM, GRASS, 2, "grass on a soaked night, torch in hand"}, {FK_WORM, DIRT, 2, "dirt on a soaked night, torch in hand"},
         {FK_BAT, GRASS, 3, "the dusk sky"}, {FK_MOTH, GRASS, 4, "a torch at night"},
+        {FK_HERONW, WATER, 0, "shallows by day"}, {FK_HERONW, WATER, 3, "shallows at dusk"}, {FK_HERONF, GRASS, 0, "the sky by day"}, {FK_DARTW, WATER, 0, "water by day"},
+        {FK_STRIDER, WATER, 0, "water by day"}, {FK_CRAY, WATER, 0, "a stream bed by day"},
     };
     enum { NSC = sizeof sc / sizeof sc[0] };
     static uint16_t fa[SCREEN_W * SCREEN_H], fb[SCREEN_W * SCREEN_H];
@@ -355,6 +357,7 @@ static void tiny_found(const char *dir)
             int gy = colh_at(bx, bz);
             for (int dz = -8; dz <= 8; dz++) for (int dx = -2; dx <= 12; dx++) {
                 set_block(bx + dx, gy - 1, bz + dz, dx >= 1 ? sc[s].ground : GRASS);
+                if (dx >= 1 && sc[s].ground == WATER) set_block(bx + dx, gy - 2, bz + dz, GRAVEL);
                 for (int y = gy; y < gy + 12 && y < WH; y++) set_block(bx + dx, y, bz + dz, AIR);
             }
             if (sc[s].kind == FK_MOTH) set_block(bx + 3, gy, bz, TORCH);   /* the light, in both views */
@@ -377,8 +380,19 @@ static void tiny_found(const char *dir)
                     }
                     small_clear();
                 }
+                if (sc[s].kind == FK_STRIDER || sc[s].kind == FK_CRAY) {   /* (the fish layer shows the last scan: let it drop the last scene's) */
+                    fish_pin(0, 0, 0);
+                    for (int i = 0; i < 9; i++) { input_t in = {0}; M.tod = when_tod[sc[s].when]; runner_step(in); }
+                }
                 game_render_full(fa);
                 switch (sc[s].kind) {
+                case FK_HERONW: small_put_kind(x, gy - 1, z, SK_HERON, LM_WATER, v); break;
+                case FK_HERONF: small_put_kind(x + 2, gy + 1, z, SK_HERON, LM_AIR, v); break;
+                case FK_DARTW: small_put_kind(x, gy, z, SK_DART, LM_AIR, v); break;
+                case FK_STRIDER: case FK_CRAY:
+                    fish_pin(x, z, sc[s].kind == FK_CRAY ? 3 : 2);
+                    for (int i = 0; i < 9; i++) { input_t in = {0}; M.tod = when_tod[sc[s].when]; runner_step(in); }
+                    break;
                 case FK_FROG: small_put_kind(x, gy, z, SK_FROG, LM_GROUND, v); break;
                 case FK_MOUSE: small_put_kind(x, gy, z, SK_MOUSE, LM_GROUND, v); break;
                 case FK_HERON: small_put_kind(x, gy, z, SK_HERON, LM_GROUND, v); break;
@@ -394,6 +408,7 @@ static void tiny_found(const char *dir)
                 small_see_t so;
                 if (sc[s].kind == FK_MOTH) { ox = (float)bx + 3.5f; oy = (float)gy + 0.9f; oz = (float)bz + 0.5f; }   /* round the torch */
                 else for (int k = 0; k < SMALL_N * 3; k++) if (small_see(k, &so)) { ox = so.x; oy = so.y + 0.05f; oz = so.z; break; }
+                if (sc[s].kind == FK_STRIDER || sc[s].kind == FK_CRAY) { ox = (float)x + 0.5f; oy = (float)gy - 0.1f; oz = (float)z + 0.5f; }
                 if (!render_project(ox, oy, oz, &cx, &cy)) continue;
                 found_t f;
                 found(fa, fb, cx, cy, &f);
@@ -405,8 +420,10 @@ static void tiny_found(const char *dir)
                     snprintf(path, sizeof path, "%s/found_%s_%d.ppm", dir, fk_name[sc[s].kind], s);
                     for (char *q = path + strlen(dir); *q; q++) if (*q == ' ') *q = '_';
                     ppm_pair(path, fa, fb, cx, cy);
+                    if (sc[s].kind >= FK_HERONW) { snprintf(path + strlen(path) - 4, 16, "_full.ppm"); ppm(path, fb); }   /* (the new kinds: the whole view too) */
                 }
             }
+            fish_pin(0, 0, 0);
             worms_field(); climate_hold(-1, -1); soil_hold = SOIL_FREE; P.inv[0] = (slot_t){0};
         }
     }

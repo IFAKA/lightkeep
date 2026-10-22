@@ -428,6 +428,46 @@ int main(int argc, char **argv)
         CHECK(shallow == 1, "in shallow water with both, the worm goes on (%d)", shallow);
     }
 
+    /* ---------- bait: a crayfish on the hook (LIFE.md step 8): a 30 g prey, so only a fish whose window holds 30 g takes it ---------- */
+    {
+        int n = 0, bad = 0, took = 0, casts = 320, bare_n = 0, bare_fit = 0;
+        double wait = 0, wait_bare = 0;
+        fish_clear();
+        for (int b = 0; b < casts; b++) {
+            inv_take(I_WORM, inv_count(I_WORM)); inv_take(I_FROG, inv_count(I_FROG)); inv_take(I_CRAYFISH, inv_count(I_CRAYFISH));
+            if (b & 1) inv_add(I_CRAYFISH, 1);
+            float spot_x = (float)deep_x + 0.5f, spot_z = (float)(sz + 4 + b % 4) + 0.5f;
+            aim(spot_x, spot_z);
+            step_in(true); step_in(false);
+            took += (b & 1) && inv_count(I_CRAYFISH) == 0 && fish_bait() == 3;
+            int t0 = -1;
+            for (int i = 0; i < 1200 * FPS; i++) {
+                fish_info_t f;
+                fish_info(&f);
+                if (f.st == FS_WAIT && t0 < 0) t0 = i;
+                if (f.st == FS_NIB) {
+                    float lo, hi, m = fish_kg(f.gene);
+                    life_window(m, LM_WATER, 1, false, &lo, &hi);
+                    bool fits = log10f(0.03f) >= lo && log10f(0.03f) <= hi;
+                    if (b & 1) { n++; bad += !fits; wait += i - t0; } else { bare_n++; bare_fit += fits; wait_bare += i - t0; }
+                    break;
+                }
+                if (f.st == FS_IDLE && i > 2) break;
+                step();
+            }
+            step_in(true); step_in(false); step_in(true); step_in(false);
+            fish_clear();
+        }
+        inv_take(I_CRAYFISH, inv_count(I_CRAYFISH));
+        printf("crayfish bait: %d bites of %d casts, %d of a fish whose window misses 30 g; bare: %d bites, %d of them a fish that would take 30 g; a crayfish went on at %d casts\n",
+               n, casts / 2, bad, bare_n, bare_fit, took);
+        CHECK(n >= 10 && bad == 0, "only a fish that eats a 30 g crayfish takes one (%d wrong of %d)", bad, n);
+        double ratio = n && bare_n && wait > 0 ? (wait_bare / bare_n) / (wait / n) : 0;
+        printf("crayfish bait: mean wait %.0f s on the hook, %.0f s bare, bites %.2fx as fast\n", n ? wait / n / FPS : 0, bare_n ? wait_bare / bare_n / FPS : 0, ratio);
+        CHECK(ratio > 1.4 && ratio < 2.8, "live bait brings bites about twice as fast, the model's %.1fx within 40%% (Bailey 2019 1.7-2.3x; %.2fx)", FISH_BAIT_K / 256.0, ratio, ratio);
+        CHECK(took == casts / 2, "each cast with a crayfish in the bag put it on the hook (%d of %d)", took, casts / 2);
+    }
+
     /* ---------- fight ---------- */
     int g5 = 0;
     while (fish_kg(g5) < 5) g5++;
@@ -625,7 +665,7 @@ int main(int argc, char **argv)
             fish_see_t o;
             float tx = 0, tz = 0, best = 1e9f;
             for (int k = 0; k < FISH_SHOW; k++)
-                if (fish_see(FISH_RINGS + 2 + k, &o) && o.s > 0.2f) {
+                if (fish_see(FISH_RINGS + 2 + k, &o) && o.s > 0.2f && (o.kind == FV_FISH || o.kind == FV_SWIM || o.kind == FV_SCHOOL)) {   /* (a fish: not a strider, a crayfish or tadpoles) */
                     float e = (o.x - px) * (o.x - px) + (o.z - pz) * (o.z - pz);
                     if (e < best) best = e, tx = o.x, tz = o.z;
                 }
@@ -642,7 +682,7 @@ int main(int argc, char **argv)
                 if (!pass) { game_render_full(ref); if (memcmp(ref, lcd, sizeof lcd)) bad++; }
                 bool there = false;
                 for (int k = 0; k < FISH_SHOW; k++)
-                    if (fish_see(FISH_RINGS + 2 + k, &o) && iabs(ffloor(o.x) - ox) <= 2 && iabs(ffloor(o.z) - oz) <= 2) there = true;
+                    if (fish_see(FISH_RINGS + 2 + k, &o) && (o.kind == FV_FISH || o.kind == FV_SWIM || o.kind == FV_SCHOOL) && iabs(ffloor(o.x) - ox) <= 2 && iabs(ffloor(o.z) - oz) <= 2) there = true;
                 float fx_ = tx - P.x, fz_ = tz - P.z;
                 if (at < 0 && fx_ * fx_ + fz_ * fz_ <= 4) at = i;
                 if (!pass && at >= 0 && !shot && i == at + 4) { save_ppm("seen_scatter"); shot = true; }

@@ -133,6 +133,16 @@ nights (13 C up, all from 18 C), dry, half under a bright moon, moths circle eac
 3 nearest within 16 blocks) and the light in your hand, up to 4 each. Moths at a light within 3 blocks of water fall
 in: bites, rises and fish seen there up to 1.5 times. TK_BAT logs bats out (from which roost, to what), moths at a
 light, bats hunting at one, and bites where moths fall in.
+Heron, dragonflies, striders, crayfish (LIFE.md 8): a heron (SK_HERON) wades still in water 1-2 deep, mostly at dawn
+and dusk (4 times as likely as at night, 2.7 as by day) and more where fish_rate is high; every few seconds it may
+strike, taking a frog on the bank within 4 blocks or a fish the life.h window holds (a miss now and then). It flies off
+slowly, away from you, at 14 blocks when you walk and 8 when you creep. Dragonflies (SK_DART, 2 at most) hover and dart
+over water only on a dry, mostly clear day of 15 C up (all from 20 C), none in rain or at night, and swerve off at 3.5
+blocks. Wind is not modelled: calm means no rain and little cloud. Water striders (no slot, hashed) stand dimpling
+still water in the warm season, never on a river. A crayfish (hashed) sits in clear shallows over stone, gravel or
+sand; the break press catches it by hand into I_CRAYFISH, food and a bait that bites 2.4 times as fast as nothing;
+herons and fish eat it. TK_HERON logs herons seen, flushes (walking, creeping), strikes, crayfish seen, caught, on the
+hook, striders and dragonflies seen.
 
 Body heat (body.c, milestone 16): what you feel sets a heat your body drifts to, half the way in 30 game minutes, as
 Cataclysm: DDA's: the air (the climate with its season, 5 C either side by the hour, under ground the year's mean as a

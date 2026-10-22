@@ -201,7 +201,7 @@ void ui_arrow(uint16_t *fb, int x, int y, bool up, uint16_t c)
 /* ---------- item icons ---------- */
 
 enum { A_PICK, A_AXE, A_SHOVEL, A_SWORD, A_HOE, A_STICK, A_LUMP, A_INGOT, A_GEM, A_MEAT, A_APPLE,
-       A_SEEDS, A_WHEAT, A_BREAD, A_TORCH, A_SAPLING, A_FLOWER, A_BUCKET, A_DOOR, A_MUSHROOM, A_ROD, A_FISH, A_WORM, A_FROG, NART };
+       A_SEEDS, A_WHEAT, A_BREAD, A_TORCH, A_SAPLING, A_FLOWER, A_BUCKET, A_DOOR, A_MUSHROOM, A_ROD, A_FISH, A_WORM, A_FROG, A_CRAY, NART };
 static const char *const art[NART][8] = {
     {".mmmmmm.", "m..hh..m", "...hh...", "...hh...", "...hh...", "...hh...", "...hh...", "........"},
     {".mmm....", "mmmmhh..", "mmm.hh..", ".m..hh..", "....hh..", "....hh..", "....hh..", "........"},
@@ -227,6 +227,7 @@ static const char *const art[NART][8] = {
     {"........", "........", "..mmmm.m", ".mwmmmmm", "mmmmmmmm", ".hhhhhhm", "..hhhh.m", "........"},
     {"........", "....mmm.", "...mm.mm", "...hh...", "..mm....", "mmm.....", "mm......", "........"},
     {"........", ".wm..mw.", ".mmmmmm.", "mmmmmmmm", ".mhmmhm.", "hm.mm.mh", "h..hh..h", "........"},
+    {"m......m", "mm.mm.mm", ".mmmmmm.", "..mhhm..", "..mmmm..", ".h.mm.h.", "...mm...", "...mm..."},   /* claws up, the tail curled under */
 };
 
 static void item_look(int id, int *a, uint16_t *m, uint16_t *h)
@@ -253,6 +254,7 @@ static void item_look(int id, int *a, uint16_t *m, uint16_t *h)
     case I_COOKED_FISH: *a = A_FISH; *m = RGB565(170, 110, 60); *h = RGB565(215, 170, 110); break;
     case I_WORM:        *a = A_WORM; *m = RGB565(205, 120, 125); *h = RGB565(160, 80, 90); break;   /* pink, its saddle darker */
     case I_FROG:        *a = A_FROG; *m = RGB565(110, 140, 60); *h = RGB565(60, 80, 35); break;   /* olive, its legs darker, gold-rimmed eyes */
+    case I_CRAYFISH:    *a = A_CRAY; *m = RGB565(170, 70, 45); *h = RGB565(110, 40, 30); break;   /* brick red, its claws darker */
     case I_MUSHROOM:    *a = A_MUSHROOM; *m = RGB565(150, 100, 55); *h = RGB565(225, 215, 190); break;
     case I_SEEDS:       *a = A_SEEDS; *m = RGB565(120, 175, 60); break;
     case I_WHEAT:       *a = A_WHEAT; *m = RGB565(225, 195, 90); *h = RGB565(170, 140, 60); break;

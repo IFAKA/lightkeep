@@ -333,6 +333,165 @@ static void print(const char *what, const score_t *s, const score_t *all)
            what, 100 * all->beast, 100 * all->around, all->seen, 100 * all->inview, all->heard, all->moving, all->events, all->dead, all->kinds);
 }
 
+/* Herons, dragonflies, striders and crayfish (LIFE.md step 8). Stand points: a lattice round each land's start where water lies within 10 blocks. */
+static int stand_pts(int z, int (*pt)[2], int max)
+{
+    int n = 0, top;
+    for (int dx = -48; dx <= 48 && n < max; dx += 6) for (int dz = -48; dz <= 48 && n < max; dz += 6) {
+        int x = lx_[z] + dx, zz = lz_[z] + dz, wet = 0;
+        for (int a = -8; a <= 8 && !wet; a += 4) for (int b = -8; b <= 8 && !wet; b += 4) wet = fish_depth(x + a, zz + b, &top) > 0;
+        if (wet) { pt[n][0] = x; pt[n][1] = zz; n++; }
+    }
+    return n;
+}
+
+static void life8(void)
+{
+    int L = LK_DAY_LEN, M1 = L / 1440, pts[4][40][2], np[4];
+    uint32_t fr = 20000;     /* (small: fsin reduces its angle by a loop) */
+    hold_hour = true;
+    for (int z = 0; z < 4; z++) { world_load((float)lx_[z] + 0.5f, (float)lz_[z] + 0.5f); np[z] = stand_pts(z, pts[z], 40); }
+    /* dragonflies: on a warm sunny calm day over water; none cold, in rain, at night; and over water */
+    {
+        const char *nm[5] = {"warm sunny day", "cold day", "rain", "night", "warm cloudy day"};
+        long came[5] = {0}, seen[5] = {0}, wet = 0, all = 0;
+        for (int z = 0; z < 4; z++) for (int p = 0; p < np[z]; p += 4) {
+            int px = pts[z][p][0], pz = pts[z][p][1];
+            world_load((float)px + 0.5f, (float)pz + 0.5f);
+            for (int sc = 0; sc < 4; sc++) {
+                small_clear(); climate_hold(sc == 2 ? 200 : 0, 0);
+                int d0 = small_darts;
+                for (int f = 0; f < 90 * TARGET_FPS; f++) {
+                    M.day = (uint16_t)(sc == 1 ? 3 * SEASON_D + SEASON_D / 2 : WARMEST); M.tod = (uint32_t)(sc == 3 ? night_start() + 60 * M1 : L * 45 / 100);
+                    P.x = (float)px + 0.5f; P.z = (float)pz + 0.5f; P.y = (float)colh_at(px, pz); P.vx = P.vz = 0;
+                    small_tick(fr++);
+                    if (f % 30) continue;
+                    small_see_t o;
+                    for (int i = 0; i < SMALL_SEE; i++) if (small_see(i, &o) && o.kind == SK_DART) {
+                        seen[sc]++;
+                        if (sc == 0) { int top; all++; wet += fish_depth((int)floorf(o.x), (int)floorf(o.z), &top) > 0 || o.who < 0; }
+                    }
+                }
+                came[sc] += small_darts - d0;
+            }
+        }
+        climate_hold(0, 0);
+        printf("dragonflies came, seen a second: %s %ld/%ld, %s %ld/%ld, %s %ld/%ld, %s %ld/%ld; over water %ld of %ld\n", nm[0], came[0], seen[0], nm[1], came[1], seen[1], nm[2], came[2], seen[2], nm[3], came[3], seen[3], wet, all);
+        CHECK(came[0] > 0 && seen[0] > 0, "dragonflies over warm sunny calm water (%ld came)", came[0]);
+        CHECK(came[1] == 0 && seen[1] == 0 && came[2] == 0 && seen[2] == 0 && came[3] == 0 && seen[3] == 0, "none when cold, in rain, or at night (%ld %ld %ld)", came[1], came[2], came[3]);
+        CHECK(all > 0 && wet * 10 >= all * 8, "dragonflies over water (%ld of %ld)", wet, all);
+    }
+    /* herons: the hour, the place, the flush */
+    {
+        long n[3] = {0}, here[3] = {0}, rate_sum = 0, sp = 0, shal_sum = 0, shal = 0, wrong = 0;
+        long flushed[2] = {0}; float fd[2] = {0, 0}, fmin[2] = {99, 99}, fmax[2] = {0, 0};
+        long strikes = 0;
+        for (int z = 0; z < 4; z++) for (int p = 0; p < np[z]; p++) {
+            int px = pts[z][p][0], pz = pts[z][p][1], top;
+            world_load((float)px + 0.5f, (float)pz + 0.5f);
+            M.day = WARMEST - SEASON_D / 4; M.tod = (uint32_t)(night_start() - L / 26);   /* (a cooler day: the bites vary more from place to place) */
+            for (int a = -22; a <= 22; a += 3) for (int b = -22; b <= 22; b += 3) {   /* the shallows round (chance) */
+                int d = fish_depth(px + a, pz + b, &top);
+                if (d == 1 || d == 2) { shal++; shal_sum += fish_rate(px + a, pz + b); }
+            }
+            for (int h = 0; h < 3; h++) {                  /* dawn, noon, deep night */
+                int t = h == 0 ? night_start() + 0 * M1 - L / 2 + 0 : 0;
+                (void)t;
+                small_clear(); climate_hold(0, 0);
+                int h0 = small_herons, st0 = small_strikes;
+                for (int f = 0; f < 150 * TARGET_FPS; f++) {
+                    M.day = WARMEST - SEASON_D / 4; M.tod = (uint32_t)(h == 0 ? (int)(night_start() - L / 26) : h == 1 ? L * 40 / 100 : night_start() + L / 5);
+                    P.x = (float)px + 0.5f; P.z = (float)pz + 0.5f; P.y = (float)colh_at(px, pz); P.vx = P.vz = 0;
+                    small_tick(fr++);
+                    int hx, hz;
+                    if (f % 32 == 0 && small_heron(&hx, &hz)) {
+                        int d = fish_depth(hx, hz, &top);
+                        here[h]++;
+                        if (h == 0) { sp++; rate_sum += fish_rate(hx, hz); wrong += d < 1 || d > 2; }
+                    }
+                }
+                n[h] += small_herons - h0; strikes += small_strikes - st0;
+            }
+        }
+        /* the flush: a heron stood at, then a walker comes on at a walk and at a creep */
+        for (int mode = 0; mode < 2; mode++) {
+            for (int z = 0; z < 4; z++) for (int p = 0; p < np[z] && flushed[mode] < 12; p++) {
+                int px = pts[z][p][0], pz = pts[z][p][1], hx, hz;
+                world_load((float)px + 0.5f, (float)pz + 0.5f);
+                small_clear(); climate_hold(0, 0);
+                int f = 0;
+                for (; f < 150 * TARGET_FPS; f++) {
+                    M.day = WARMEST; M.tod = (uint32_t)(night_start() - L / 26);
+                    P.x = (float)px + 0.5f; P.z = (float)pz + 0.5f; P.y = (float)colh_at(px, pz); P.vx = P.vz = 0;
+                    small_tick(fr++);
+                    if (small_heron(&hx, &hz)) break;
+                }
+                if (!small_heron(&hx, &hz)) continue;
+                float dx = (float)hx + 0.5f - P.x, dz = (float)hz + 0.5f - P.z, dd = sqrtf(dx * dx + dz * dz);
+                if (dd < 16) continue;
+                int fl0 = small_hflush[0] + small_hflush[1];
+                float sp_ = mode ? 0.03f : 0.12f, x = P.x, zz = P.z;
+                for (int g = 0; g < 600 && small_heron(&hx, &hz); g++) {
+                    x += dx / dd * sp_; zz += dz / dd * sp_;
+                    M.tod = (uint32_t)(night_start() - L / 26);
+                    P.x = x; P.z = zz; P.vx = dx / dd * sp_; P.vz = dz / dd * sp_;
+                    small_tick(fr++);
+                    float rx = (float)hx + 0.5f - x, rz = (float)hz + 0.5f - zz, r = sqrtf(rx * rx + rz * rz);
+                    if (small_hflush[0] + small_hflush[1] > fl0) { flushed[mode]++; fd[mode] += r; fmin[mode] = fminf(fmin[mode], r); fmax[mode] = fmaxf(fmax[mode], r); break; }
+                }
+            }
+        }
+        P.vx = P.vz = 0;
+        double hr = sp ? (double)rate_sum / sp : 0, sr = shal ? (double)shal_sum / shal : 0;
+        printf("herons that came in 150 s at each of the stands: dawn %ld, noon %ld, night %ld (stood there at %ld, %ld, %ld looks); strikes %ld; their spots' bite rate %.0f of 256 vs %.0f for the shallows round (%ld spots); flush at a walk %ld (%.1f blocks, %.1f-%.1f), at a creep %ld (%.1f, %.1f-%.1f)\n",
+               n[0], n[1], n[2], here[0], here[1], here[2], strikes, hr, sr, sp, flushed[0], flushed[0] ? fd[0] / flushed[0] : 0, fmin[0], fmax[0], flushed[1], flushed[1] ? fd[1] / flushed[1] : 0, fmin[1], fmax[1]);
+        CHECK(n[0] >= 10 && n[0] * 2 >= n[1] * 3 && n[2] * 2 <= n[0], "herons mostly at dawn and dusk (%ld came, %ld by day, %ld by night)", n[0], n[1], n[2]);
+        CHECK(sp > 0 && wrong == 0 && hr > sr * 1.05, "herons stand in shallows of more bites than the shallows round (%.0f vs %.0f, %ld outside 1-2 deep)", hr, sr, wrong);
+        CHECK(strikes > 0, "herons strike (%ld)", strikes);
+        CHECK(flushed[0] > 0 && fmax[0] <= 14.6f && fmin[0] >= 11 && flushed[1] > 0 && fmax[1] <= 8.6f && fmin[1] >= 5 && fd[0] / flushed[0] > fd[1] / flushed[1] + 3,
+              "a heron flies off at 14 blocks of a walker and 8 of a creeper (%.1f, %.1f)", flushed[0] ? fd[0] / flushed[0] : 0, flushed[1] ? fd[1] / flushed[1] : 0);
+    }
+    /* striders and crayfish: the field tier, read from what the eye is shown */
+    {
+        long cells = 0, st[3] = {0}, st_river = 0, cr = 0, cr_bad = 0, cr_river = 0, cr_take = 0, cr_again = 0, water_river = 0, water_n = 0;
+        for (int pass = 0; pass < 3; pass++) {             /* 0 a warm day, 1 a cold one, 2 a warm night */
+            for (int z = 0; z < 4; z++) for (int p = 0; p < np[z]; p++) {
+                int px = pts[z][p][0], pz = pts[z][p][1], top;
+                world_load((float)px + 0.5f, (float)pz + 0.5f);
+                fish_clear(); climate_hold(0, 0); fr = 20000 + (uint32_t)(p * 97 + z * 31);
+                M.day = (uint16_t)(pass == 1 ? 3 * SEASON_D + SEASON_D / 2 : WARMEST); M.tod = (uint32_t)(pass == 2 ? night_start() + 60 * M1 : L * 45 / 100);
+                P.x = (float)px + 0.5f; P.z = (float)pz + 0.5f; P.y = (float)colh_at(px, pz); P.vx = P.vz = 0;
+                for (int f = 0; f < 24; f++) { M.tod = (uint32_t)(pass == 2 ? night_start() + 60 * M1 : L * 45 / 100); fish_tick(fr++, false); }
+                fish_see_t o;
+                for (int i = 0; i < FISH_SEE; i++) {
+                    if (!fish_see(i, &o)) continue;
+                    int x = (int)floorf(o.x), zz = (int)floorf(o.z);
+                    if (o.kind == FV_STRIDER) { st[pass]++; st_river += pass == 0 && river_bed(x, zz); }
+                    if (o.kind == FV_CRAY && pass == 0) {
+                        int d = fish_depth(x, zz, &top), bed = get(x, top - d, zz);
+                        cr++; cr_river += river_bed(x, zz) != 0;
+                        cr_bad += d < 1 || d > 2 || (bed != STONE && bed != COBBLE && bed != GRAVEL && bed != MOSSY && bed != SAND) || (col_look(x, zz) & 3) == LOOK_LUSH;
+                        if (cr_take < 20 && crayfish_take(x, top, zz)) { cr_take++; cr_again += crayfish_take(x, top, zz); }
+                    }
+                }
+                if (pass == 0 && p % 3 == 0) for (int a = -8; a <= 8; a += 2) for (int b = -8; b <= 8; b += 2) {
+                    int d = fish_depth(px + a, pz + b, &top);
+                    if (d >= 1 && d <= 2) { int bed = get(px + a, top - d, pz + b); cells += bed == STONE || bed == COBBLE || bed == GRAVEL || bed == MOSSY || bed == SAND; }
+                    if (d) { water_n++; water_river += river_bed(px + a, pz + b) != 0; }
+                }
+            }
+        }
+        printf("striders seen: warm day %ld (%ld on a river), cold day %ld, warm night %ld; crayfish on a warm day %ld (%ld cells of stone bed 1-2 deep round; %ld in rivers, water is %.0f%% river), off their stones/depth %ld; taken by hand %ld, again %ld\n",
+               st[0], st_river, st[1], st[2], cr, cells, cr_river, water_n ? 100.0 * water_river / water_n : 0, cr_bad, cr_take, cr_again);
+        CHECK(st[0] > 0 && st_river == 0, "water striders on still water only (%ld, %ld on a river)", st[0], st_river);
+        CHECK(st[1] == 0 && st[2] == 0, "no striders cold or at night (%ld, %ld)", st[1], st[2]);
+        CHECK(cr > 0 && cr_bad == 0, "crayfish only in clear shallows over stones (%ld, %ld wrong)", cr, cr_bad);
+        CHECK(cr_river * 100 > cr * (water_n ? 100 * water_river / water_n : 0) , "crayfish are more in streams than the water is (%ld of %ld)", cr_river, cr);
+        CHECK(cr_take > 0 && cr_again == 0, "a crayfish is taken by hand once (%ld taken, %ld again)", cr_take, cr_again);
+    }
+    fish_clear(); small_clear(); climate_hold(-1, -1); hold_hour = false; hour = -1;
+}
+
 int main(int argc, char **argv)
 {
     runner_init(); if (getenv("NOSCRUB")) scrub_grows = false; if (getenv("NOFORMS")) forms_grow = false;
@@ -443,7 +602,7 @@ int main(int argc, char **argv)
     CHECK(glow >= 0.03f, "fireflies on a summer evening (%.0f%% of the time in view)", 100 * glow);
     CHECK(glow_w == 0, "none on a winter evening (%.0f%%)", 100 * glow_w);
     float newk = 0, frog_w = 0;                             /* LIFE.md step 3: the four new slots are theirs, and none come yet (steps 7-9) */
-    for (int z = 0; z < 4; z++) for (int k = SK_FROG + 1; k < SK_N; k++) if (k != SK_BAT && k != SK_MOTH) newk += s[z].sk[k] + su[z].sk[k] + ev[z].sk[k] + wi[z].sk[k];
+    for (int z = 0; z < 4; z++) for (int k = SK_FROG + 1; k < SK_N; k++) if (k != SK_BAT && k != SK_MOTH && k != SK_DART && k != SK_HERON) newk += s[z].sk[k] + su[z].sk[k] + ev[z].sk[k] + wi[z].sk[k];
     for (int z = 0; z < 4; z++) frog_w += wi[z].sk[SK_FROG];
     printf("frogs in view on the walks: a spring morning %.1f%%, a summer day %.1f%%, a summer evening %.1f%%, a winter evening %.1f%%\n",
            25 * (s[0].sk[SK_FROG] + s[1].sk[SK_FROG] + s[2].sk[SK_FROG] + s[3].sk[SK_FROG]), 25 * (su[0].sk[SK_FROG] + su[1].sk[SK_FROG] + su[2].sk[SK_FROG] + su[3].sk[SK_FROG]),
@@ -1136,6 +1295,7 @@ int main(int argc, char **argv)
         climate_hold(-1, -1); hold_hour = false; hour = -1;
         small_clear();
     }
+    life8();
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }
