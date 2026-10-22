@@ -189,7 +189,7 @@ BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk sho
         names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body wild water air moon bow eclipse aurora soil storm sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap
 LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail \
-        report alloc night craft sound whole pets ways food dark vaults keeps marches ruins climate body wild water air moon bow eclipse aurora soil
+        report alloc night craft sound whole pets ways food dark vaults keeps marches ruins climate body wild water air moon bow eclipse aurora soil storm
 
 all: headless
 
