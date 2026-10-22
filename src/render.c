@@ -482,7 +482,7 @@ typedef struct { int key, b, po, face, k, tg, u, v, t; uint16_t under; uint8_t w
 static struct {
     float ex, ey, ez, fx, fy, fz, rx, rz, ux, uy, uz, th, tv, bx, bz;
     int skip;
-    uint16_t sky, fogc, fogu, fogs;   /* fogc: the view's (a cave's dark when in one); fogu: the dark where rock covers and no daylight reaches; fogs: the scatter's golden fog (the ray toward the sun) */
+    uint16_t sky, fogc, fogu, fogs, sunc;   /* fogc: the view's (a cave's dark when in one); fogu: the dark where rock covers and no daylight reaches; fogs: the scatter's golden fog (the ray toward the sun); sunc: the sun's glare for the water's streak */
     float fog_mul, fog_sub;
     int fog_t0;                            /* depth where the fog starts */
     bool map;                              /* the map view: ex, ey, ez the middle of the picture's plane */
@@ -1382,6 +1382,7 @@ static void sky_rows(void);
 static bool cl_on, cl_shade;               /* this frame: clouds in the sky; their shadows (by day) */
 static float cl_ox, cl_oz;                 /* the map's corner in world blocks this frame */
 static uint16_t cl_lit, cl_dark;           /* a cloud's sunlit top colour, a rain cloud's grey underside (sky_rows) */
+static uint16_t sky_row[RH];               /* the sky by elevation: the zenith deeper and bluer, the horizon paler and warmer (sunset: orange under a violet sky; night: a lighter band the hills stand against), from the hour's one colour (sky_col); the fog's colour is the horizon's, so distance and sky agree. One colour per ray row, set up with the camera (sky_rows, and the water's mirror reads it) */
 
 static inline __attribute__((always_inline)) int cl_dens(float cx, float cz)   /* the map, bilinear, at cell coordinates */
 {
@@ -1545,11 +1546,15 @@ void cam_setup(void)
     }
     cam.fog_t0 = cam.map ? TCAP : (int)(cam.fog_sub / cam.fog_mul);
     cam.fogs = cam.fogc;                                   /* the scatter's fog: only the open day's air takes it */
-    if (sun_on && !cam.map && cam.skip != WATER && !mood.cave) {
+    cam.sunc = RGB565(255, 234, 192);                      /* the sun's glare in the water (the streak): white-gold at noon, gold the lower the sun */
+    if (sun_on) {
         int am = (int)((0.5f - sun_L[1]) * 16.0f);          /* the lower the sun, the warmer the scatter (its beam the longer through the air) */
-        if (am < 6) am = 6;
         if (am > 12) am = 12;
-        cam.fogs = blend565(cam.fogc, RGB565(255, 216, 152), am);
+        if (am > 0) cam.sunc = blend565(cam.sunc, RGB565(255, 168, 84), am);
+        if (!cam.map && cam.skip != WATER && !mood.cave) {
+            if (am < 6) am = 6;
+            cam.fogs = blend565(cam.fogc, RGB565(255, 216, 152), am);
+        }
     }
     cl_on = clouds.any && !cam.map && cam.skip != WATER && cam.ey < CL_Y;
     cl_shade = cl_on && sky_S >= 6;                       /* by day */
@@ -1776,7 +1781,7 @@ static __attribute__((noinline)) void grass_patch(float wx, float wz, int lv, sa
 }
 
 #ifndef SUN_STEPS
-#define SUN_STEPS 7                         /* PROBE v2: the sun is 0.5 degrees, near a point: a hair's gap blocks it whole, so growing steps cannot miss a real umbra (an iq-SDF-soft-shadow insight, voxel-adapted); penumbra comes from the grid blend instead */
+#define SUN_STEPS 7                         /* the sun is 0.5 degrees, near a point: a hair's gap blocks it whole, so growing steps cannot miss a real umbra (an iq-SDF-soft-shadow insight, voxel-adapted); penumbra comes from the grid blend instead */
 #endif
 #ifndef SUN_GROW
 #define SUN_GROW 2.4f                       /* steps 0.8, 1.6, 2.4, 3.2, 4.0 then 9.5, 23: four hair-gaps inside 4 blocks, then what a wall 10 and 24 blocks tall throws */
@@ -1878,6 +1883,33 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
         s->k = (k16 >> 8) + ((k16 & 255) > thr);
     }
     if (grown[h->b][face]) s->k = s->k * grown_face[face] >> 8;   /* a grown block's face light (its tile serves every face) */
+    if (!cam.map && cam.skip != WATER && !mood.cave && h->b == WATER && h->side == 1 && dy < 0) {   /* the water's mirror: what a deep top face's flat reflection sees of the sky (the reflect ray is the world's rows turned up, by the rays' own projection), fading with Schlick's Fresnel — a look steep down the mirror nearly none, a look far across it nearly the whole sky */
+        float nn = dx * dx + dy * dy + dz * dz;            /* the ray's length squared: the corners' rays are near one, wider at the frame's edge, so both of the flat water's reads normalise by it */
+        float qn = 1.0f, inv;                              /* 1 / length: the rows' own sqrt (newton from a near guess, three rounds) */
+        for (int k2 = 0; k2 < 3; k2++) qn = qn * (1.5f - 0.5f * nn * qn * qn);
+        inv = qn;                                          /* inv scales into unit */
+        float cos_th = -dy * inv;                          /* the ray's cosine to the flat surface, and the reflect ray's sine of elevation: one number, the flat water turns the down look straight up */
+        int sj = 0, gw = 0;
+        float ri, rj, zc;
+        if (pl_project(dx, -dy, dz, &ri, &rj, &zc)) {      /* the reflect ray's row: behind the eye's forward is the horizon's up (the row at the top) */
+            if (rj < 0) rj = 0;
+            if (rj >= RH) rj = RH - 1;
+            sj = (int)rj;
+        }
+        if (sun_on) {
+            float cg = (dx * sun_L[0] - dy * sun_L[1] + dz * sun_L[2]) * inv;   /* the reflect ray against the sun itself: its streak */
+            if (cg > 0.985f && sun_L[1] > 0.f) {           /* inside 10 degrees of the sun's mirror: the streak, full within about 3 degrees */
+                gw = (int)((cg - 0.985f) * 512.0f);
+                if (gw > 7) gw = 7;
+            }
+        }
+        float p5 = 1.0f - cos_th;                          /* (1 - cos)^5 by three squares */
+        p5 *= p5;
+        p5 *= 1.0f - cos_th;
+        int wrf = (int)(32.0f * (0.05f + 0.95f * p5));
+        if (wrf < 1) wrf = 1; else if (wrf > 31) wrf = 31;
+        s->under = (uint16_t)(sj << 8 | gw << 5 | wrf);    /* (tinted() reads it: bit 32 the streak of seven, the low bits the mirror's strength; the scatter byte is gone, the sun in it comes through the sky row) */
+    }
     int row = look_row[h->b] - 1;
     if (row < 0) { s->po = tex_off[tb - 1]; return; }
     int lk = col_look(h->x, h->z), wt = col_wet(h->x, h->z) >= 2, lv = row == 10 ? farm_look(h->x, h->y, h->z) : row == 9 ? (wt ? 3 : lk & 3) : row < 2 || row >= 6 ? lk & 3 : row == 2 ? ((lk & 8) ? 1 : (lk & 3) == LOOK_DRY && !wt ? 2 : ((lk & 3) || wt) ? 3 : 0) : lk & LOOK_DEAD ? 1 + (lk >> 3 & 1) : (lk & 3) >= LOOK_COLD || wt ? 3 : 0;
@@ -1993,6 +2025,22 @@ static inline uint16_t tinted(const samp_t *c, int u, int v, int t)
     }
     tint_now = tint_of[c->fire];
     uint16_t col = color(c->b, c->po, c->face, c->k, c->tg, u, v, t);
+    if (c->b == WATER && c->face == 1 && c->wa >= 32 && cam.skip == AIR) {   /* the water's mirror (shade left the row in `under`: a water read of `under` is the low byte, the bed colour's read is only wa < 32) */
+        int rf = c->under;
+        if (rf & 255) {
+            int sj = rf >> 8, wb = (rf & 31);
+            if (sj >= RH) sj = RH - 1;
+            int jst = ((u >> (FX - 1)) * 7 + (v >> (FX - 1)) * 13) & 15;   /* the corner shade's own dither: the mirror's strength wobbles by the texel, so a flat blend does not wash the sea's ripple out */
+            wb = wb * (28 + (jst & 7)) >> 5;
+            if (t > cam.fog_t0) wb = wb * (32 - fog_ease((int)((float)t * cam.fog_mul - cam.fog_sub))) >> 5;   /* the reflect is the sky's own, no deeper than the sample: the fog covers it as the fog covers the sample */
+            if (wb > 32) wb = 32;
+            if (wb > 0) {
+                col = blend565(col, sky_row[sj], wb);
+                int gw = (rf >> 5 & 7) << 2;               /* the sun's own streak: the cone's heart goes most of the way to the glare's colour */
+                if (gw) col = blend565(col, cam.sunc, gw * (4 + (jst & 3)) >> 2 > 32 ? 32 : gw * (4 + (jst & 3)) >> 2);   /* (and a dither by the texel, like a wave face) */
+            }
+        }
+    }
     if (!(c->wd | c->wk | c->wu)) return col;
     int lr = c->b == WATER ? 8 : look_row[c->b] - 1;
     int a = c->wd, b = c->wk, w = c->wu, left = 32;      /* a mixture: each step takes its share of what is left */
@@ -2100,11 +2148,7 @@ void view_hurt(uint16_t *fb, int y0, int y1, int k)
     }
 }
 
-/* The sky by elevation: the zenith deeper and bluer, the horizon paler and warmer (sunset: orange under a
- * violet sky; night: a lighter band the hills stand against), from the hour's one colour (sky_col); the
- * fog's colour is the horizon's, so distance and sky agree. One colour per ray row, set up with the camera. */
-static uint16_t sky_row[RH];
-
+/* One colour per ray row, set up with the camera (sky_row is declared with the clouds above) */
 static void sky_rows(void)
 {
     if (cam.map || cam.skip == WATER) { for (int j = 0; j < RH; j++) sky_row[j] = cam.sky; return; }

@@ -285,6 +285,13 @@ of the sun the fog fades toward its warm colour instead — hardest at dawn and 
 tint's rise by the sun's own height, gone at noon, under water, in a cave, or on the map. The colour costs no RAM
 (one byte on a sample the memory already holds), and the frame +0.8% on the average, +2.2% on the worst
 (QEMU, 600 frames).
+Deep water mirrors the sky (render.c shade and tinted): a top face with water four blocks down or more takes the
+sky's own colour of the row its flat reflection looks at, more the further across it you look and little looking
+steeply down (Schlick's Fresnel), thinned by the fog like the water itself; the low sun's streak, a gold (cam.sunc,
+warmer the lower the sun) in a 10-degree cone round its mirror, hardest in the heart of it. A wave's texel
+wobbles the strength so the ripple stays. Shallows keep the bed's colour, and under water, in a cave, or on the
+map nothing changes. It costs no RAM (the reflection rides in the sample's `under`, free on deep water) and the
+frame +0.6% on the average, +1.2% on the worst (QEMU, 600 frames: 9.59M, 21.26M).
 
 Fights: an attack charges (a bar under the cross); one too soon does less (damage x 0.2 + 0.8 c²), and holding
 the button swings at full charge. A swing at nothing is a miss and starts the charge over too, so the bar shows it. Sword 0.6 s for 5 / 7 / 10 (wood, stone, iron), axe 1 s for 7 / 10 / 14,
