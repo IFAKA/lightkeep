@@ -1417,7 +1417,8 @@ static void water_tick(uint32_t frame)
 }
 
 /* Bare dirt on top of a column turns to grass when grass is in the 3x3 columns around it,
- * from 3 blocks below to 1 above (as in Minecraft). Samples a few columns a second. */
+ * from 3 blocks below to 1 above (as in Minecraft). Samples 8 columns a second: a burn's 400 blocks are green
+ * again in about a game day (two weeks of the year), as a prairie greens two to three weeks after its fire. */
 static bool grass_open(int x, int y, int z)    /* air, a flower or a plant above: not water */
 {
     int b = get(x, y, z);
@@ -1426,7 +1427,7 @@ static bool grass_open(int x, int y, int z)    /* air, a flower or a plant above
 
 static void grass_tick(uint32_t frame)
 {
-    for (int i = 0; i < 24; i++) {
+    for (int i = 0; i < 8; i++) {
         uint32_t r = hash4((int)frame, i, 0, 73);
         int x = ox + (int)(r % WIN), z = oz + (int)((r >> 8) % WIN);
         int y = colh_at(x, z) - 1;

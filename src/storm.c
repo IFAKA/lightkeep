@@ -59,48 +59,76 @@ static int eff_wet(void)                                    /* the rain, and the
     return w < 0 ? 0 : w > 255 ? 255 : w;
 }
 
+/* Grass cures in a drought (the soil as dry as wilts a crop): dry grass catches as readily as a plant, then the
+   ground is bare earth; green grass does not burn. Other blocks by their material. */
+static int burn_of(int b, int x, int z)
+{
+    if (b == GRASS) return climate_soil(x, z) <= -CROP_DRY ? mat[MAT_PLANT].burn : 0;
+    return mat_of(b)->burn;
+}
+
 static bool ignite(int x, int y, int z)
 {
     int b = get(x, y, z);
     const mat_t *m = mat_of(b);
-    if (!m->burn || b == LAMP) return false;
+    if (!burn_of(b, x, z) || b == LAMP) return false;
     for (int i = 0; i < NFIRE; i++) if (!fire[i].left) {
         if (!set_block(x, y, z, LAMP)) return false;
         fire[i].x = x; fire[i].z = z; fire[i].y = (uint8_t)y; fire[i].b = (uint8_t)b;
-        fire[i].left = (uint16_t)(m->fuel * GAME_MIN + GAME_MIN / 2);
+        fire[i].left = (uint16_t)((b == GRASS ? 2 : m->fuel) * GAME_MIN + GAME_MIN / 2);
         cnt[ST_FIRE]++;
         return true;
     }
     return false;
 }
 
-static void burn_step(uint32_t frame)                       /* a game minute: the flames spread, the spent go to ash */
+/* A game minute: the flames spread, the spent go to ash. A fire runs with the wind: to the block downwind at twice
+   the odds, upwind at half (a grass fire's head runs with the wind, its back creeps against it); over grass up or
+   down a step, as a fire runs over the lie of the land. */
+static void burn_step(uint32_t frame)
 {
     int w = eff_wet();
+    uint32_t was = 0;                                          /* the blocks alight before this minute: what catches now spreads from the next */
+    for (int i = 0; i < NFIRE; i++) if (fire[i].left) was |= 1u << i;
     for (int i = 0; i < NFIRE; i++) {
-        if (!fire[i].left) continue;
+        if (!(was >> i & 1)) continue;
         int x = (int)fire[i].x, y = fire[i].y, z = (int)fire[i].z;
         uint32_t h = hash4(x + (int)frame, y, z, 0xF17E);
         if (fire[i].left > GAME_MIN) fire[i].left -= GAME_MIN; else fire[i].left = 1;
         if (w > 200 && (h & 7) == 0) fire[i].left = 1;       /* a downpour puts it out */
         if (fire[i].left > 1) {
             static const int8_t d[6][3] = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}};
+            int wind = climate_wind(z);
             for (int k = 0; k < 6; k++) {                    /* heat goes up best, down worst */
-                int nb = get(x + d[k][0], y + d[k][1], z + d[k][2]), burn = mat_of(nb)->burn;
+                int nx = x + d[k][0], ny = y + d[k][1], nz = z + d[k][2], burn = burn_of(get(nx, ny, nz), nx, nz);
+                if (!burn && k < 4 && fire[i].b == GRASS)    /* a grass fire: the grass a step up or down */
+                    for (int s = -1; s <= 1 && !burn; s += 2) if (get(nx, y + s, nz) == GRASS && get(nx, y + s + 1, nz) == AIR) { ny = y + s; burn = burn_of(GRASS, nx, nz); }
                 if (!burn) continue;
                 int p = (255 - burn) * (256 - w) / 256;
                 if (k == 4) p *= 2; else if (k == 5) p /= 2;
-                if ((int)((h >> (4 + k * 3)) & 255) < p) ignite(x + d[k][0], y + d[k][1], z + d[k][2]);
+                else if (k < 2) p = d[k][0] == wind ? p * 2 : p / 2;   /* with the wind, against it */
+                if ((int)((h >> (4 + k * 3)) & 255) < p) ignite(nx, ny, nz);
             }
             continue;
         }
         fire[i].left = 0;
         const mat_t *m = &mat[bmat[fire[i].b]];
-        set_block(x, y, z, m->ash);
+        set_block(x, y, z, fire[i].b == GRASS ? DIRT : m->ash);   /* burnt grass: bare earth, the grass comes back over it from its edge */
     }
 }
 
 int storm_burning(void) { int n = 0; for (int i = 0; i < NFIRE; i++) n += fire[i].left != 0; return n; }
+
+bool storm_fire_near(float x, float z, int r, float *fx, float *fz)
+{
+    int best = r * r + 1;
+    for (int i = 0; i < NFIRE; i++) {
+        if (!fire[i].left) continue;
+        int dx = (int)fire[i].x - ffloor(x), dz = (int)fire[i].z - ffloor(z), d = dx * dx + dz * dz;
+        if (d < best) { best = d; *fx = (float)fire[i].x + 0.5f; *fz = (float)fire[i].z + 0.5f; }
+    }
+    return best <= r * r;
+}
 
 /* ---------- a bolt ---------- */
 
@@ -165,8 +193,8 @@ static void land(int cx, int cz, uint32_t h)                /* a bolt that came 
     } else if (tb == STONE || tb == COBBLE) {                  /* rock struck cracks: the water in it turns to steam and bursts it */
         set_block(bx, by, bz, tb == STONE ? COBBLE : GRAVEL);
         cnt[ST_SPLIT]++;
-    } else if (tb == GRASS) {
-        set_block(bx, by, bz, DIRT);                           /* the ground scorched bare */
+    } else if (tb == GRASS && !burn_of(GRASS, bx, bz)) {
+        set_block(bx, by, bz, DIRT);                           /* green ground scorched bare (dry grass catches, below) */
     } else if (tb == LOG || tb == PLANKS) {                    /* wood struck splits: the sap boils and blasts the top off (a house's timber too) */
         set_block(bx, by, bz, AIR);
         if (tb == LOG && get(bx, by - 1, bz) == LOG && (h >> 11 & 1)) set_block(bx, by - 1, bz, AIR);
@@ -178,9 +206,9 @@ static void land(int cx, int cz, uint32_t h)                /* a bolt that came 
         }
         return;
     }
-    const mat_t *m = mat_of(tb);
-    if (m->burn) {                             /* what burns catches by its own heat, the rain and a wet year against it */
-        int p = (255 - m->burn) * (256 - eff_wet()) / 256;
+    int burn = burn_of(tb, bx, bz);
+    if (burn) {                                /* what burns catches by its own heat, the rain and a wet year against it */
+        int p = (255 - burn) * (256 - eff_wet()) / 256;
         if ((int)(h & 255) < p) ignite(bx, by, bz);
     }
 }
@@ -214,6 +242,10 @@ void storm_tick(uint32_t frame)
         sfx_thunder((float)th[i].gain / 255.0f, th[i].semi);
     }
     if (frame % GAME_MIN == 0) burn_step(frame);
+    if (frame % 3 == 0) {                                      /* smoke off what burns, leaning downwind: a block in turn */
+        int i = (int)(frame / 3 % NFIRE);
+        if (fire[i].left) fx_smoke((int)fire[i].x, fire[i].y + 1, (int)fire[i].z, climate_wind((int)fire[i].z));
+    }
     if (frame % 15 != 3 || !in_world) return;
     uint32_t h = hash4((int)frame, (int)M.day, 5, 0x57A4);     /* twice a second a place in the sky is tried */
     int dist = (40 << (h % 8)) * (8 + (int)((h >> 4) & 7)) / 8;   /* 40 m .. 9 km, as many a decade */

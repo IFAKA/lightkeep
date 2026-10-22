@@ -11,6 +11,7 @@ void storm_strike(int x, int z, int dist, uint32_t h);   /* a bolt comes down at
 int  storm_thunder_wait(int dist);         /* frames from the flash to the sound: sound goes 340 m/s, a block is a metre */
 int  storm_count(int k);                   /* ST_* so far (tests) */
 int  storm_burning(void);                  /* blocks burning now (tests) */
+bool storm_fire_near(float x, float z, int r, float *fx, float *fz);   /* the nearest block burning within r blocks: animals flee it */
 size_t storm_ram(void);
 
 #endif
