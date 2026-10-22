@@ -20,7 +20,7 @@ extern const uint8_t grown[NBLOCK][4];
 #define TILE_RINGS (LOG_X - 1)   /* lying logs read the standing log's tiles: their own two hold the log's ends and grass's sides */
 #define TILE_GSIDE (LOG_Z - 1)
 static inline int grown_tile(int b, int m) { return m == G_RING ? TILE_RINGS : m >= G_SIDE ? TILE_GSIDE : m >= G_BARK ? LOG - 1 : b - 1; }
-#define GROWN_COOL(k) ((32 - (k)) >> 2)              /* blue added to a grown side at light k (never overflows: see color) */
+#define GROWN_COOL(k) (((k) < 16 ? (k) : 32 - (k)) >> 2)   /* blue added to a grown side at light k: most at half light (4 of 31), little in the dark or the sun, so a dark place is not navy (never overflows: see color) */
 extern const uint8_t grown_face[4];          /* a face's light, of 256 */
 void tex_put(int blk, int row, int i, uint16_t c);   /* texel i of tile row (tex's first index), a colour of block blk's palette */
 void grow_tiles(int season);               /* grow.c: every grown tile */

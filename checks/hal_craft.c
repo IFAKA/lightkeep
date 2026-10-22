@@ -259,6 +259,26 @@ int main(int argc, char **argv)
         shot("05-night-held");
         P.inv[P.sel] = keep; P.pitch = -1.4f;
     }
+    /* ---------- no light, no tint: a closed stone room at midnight is dark, not navy (open land 3 blocks off its walls) ---------- */
+    {
+        int rx = gx + 12, rz = gz, ry = colh_at(rx, rz);
+        for (int x = rx - 3; x <= rx + 3; x++) for (int z = rz - 4; z <= rz + 4; z++) for (int y = ry - 1; y <= ry + 4; y++)
+            set_block(x, y, z, (x == rx - 3 || x == rx + 3 || z == rz - 4 || z == rz + 4 || y == ry - 1 || y == ry + 4) ? STONE : AIR);
+        slot_t keep = P.inv[P.sel]; P.inv[P.sel] = (slot_t){0, 0, 0};
+        float yaw0 = P.yaw;
+        stand((float)rx + 0.5f, (float)ry, (float)rz + 0.5f); P.pitch = 0;
+        int wr = 0, wb = 0, n = 0;
+        for (int q = 0; q < 4; q++) {                          /* the four walls, a 33x33 patch off the crosshair */
+            P.yaw = (float)q * 1.5708f; hover(1); idle(3);
+            if (!q) shot("05-night-room");
+            for (int dy = -16; dy <= 16; dy++)
+                for (int dx = -16; dx <= 16; dx++) { if (dx > -3 && dx < 3) continue; uint16_t c = lcd[(VY + LK_VIEW_H / 2 + dy) * SCREEN_W + VX + LK_VIEW_W / 2 + dx]; wr += R8(c); wb += B8(c); n++; }
+        }
+        wr /= n; wb /= n;
+        CHECK(wb - wr <= 6, "a closed room's walls at midnight are dark, not blue (r %d b %d)", wr, wb);
+        P.inv[P.sel] = keep; P.yaw = yaw0;
+        stand((float)gx + 0.5f, (float)gy, (float)gz + 0.5f); P.pitch = -1.4f;
+    }
     M.tod = LK_DAY_LEN / 4;
     hover(1); idle(3);
     uint16_t gd = lcd[(VY + LK_VIEW_H / 2 + 12) * SCREEN_W + VX + LK_VIEW_W / 2 + 12];

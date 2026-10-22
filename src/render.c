@@ -52,7 +52,8 @@ static const uint8_t lk[8] = {5, 7, 10, 13, 17, 21, 26, 32};   /* light level ->
 /* Shade is blue, not grey: a pixel below full light adds a little blue after its scale (film's day-for-night,
  * the eye's own Purkinje shift), so night and shadow read as moonlit and the ground stays visible at night.
  * By brightness, every k from 0 to 31 (ambient occlusion, a grown face's light and a patch's blend give k between lk's
- * values: a table with lk's entries only added nothing there), straight between lk's steps; the lowest adds the least, so caves stay dark. The add never overflows a
+ * values: a table with lk's entries only added nothing there), straight between lk's steps; the lowest adds the least. Only where the
+ * sky's light reaches (level 1 up): at level 0 nothing is added (dark_add), so a closed room or a cave at night is dark, not navy. The add never overflows a
  * channel: at most 31 k / 32 is there before it, and the add is under what is left. */
 static const uint16_t moon_add[33] = {
     RGB565(0, 0, 0), RGB565(0, 1, 2), RGB565(0, 2, 5), RGB565(0, 2, 7), RGB565(0, 3, 10), RGB565(0, 4, 12), RGB565(0, 6, 19), RGB565(0, 8, 26),
@@ -69,6 +70,8 @@ static const uint16_t fire_add[33] = {
     RGB565(28, 11, 0), RGB565(26, 10, 0), RGB565(24, 10, 0), RGB565(23, 9, 0), RGB565(22, 8, 0), RGB565(20, 8, 0), RGB565(18, 7, 0), RGB565(17, 7, 0),
     RGB565(15, 6, 0), RGB565(14, 6, 0), RGB565(12, 5, 0), RGB565(10, 4, 0), RGB565(8, 3, 0), RGB565(6, 2, 0), RGB565(4, 2, 0), RGB565(2, 1, 0),
 };
+static const uint16_t dark_add[33];          /* no light at all (level 0, no torch, no sky): no tint, the dark is the dark */
+static const uint16_t *const tint_of[3] = {moon_add, fire_add, dark_add};   /* by a sample's `fire`: 0 the sky's light, 1 a torch's, 2 none */
 static const uint16_t *tint_now = moon_add;   /* the shade's add the next colour() uses: tinted() sets it by the sample's light */
 
 /* Boxes inside a cell, in 1/16: x0, x1 (also z), y0, y1. Plants are drawn as
@@ -1582,7 +1585,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     if (wet_k < 256 && lvl >= sky_S && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW))) s->k = s->k * wet_k >> 8;   /* (lvl in the key: the same) */ s->tg = tg; s->t = h->t; s->wa = 32; s->wd = s->wk = s->wu = 0; s->cov = rock_over(qx, qz, qy + 1) ? day_w(qx, qy, qz) : 32;   /* (rock overhead: its distance is the dark, not the day's air) */
     s->u = (int)(u * (8.0f * ONE)); s->v = (int)(v * (8.0f * ONE));
     s->key = h->b | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12;
-    s->fire = 0;
+    s->fire = lvl ? 0 : 2;                                 /* (level 0 is in the key: no key bit for it) */
     if (lvl && lvl < 7 && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && qy >= 0 && qy < WH && in_window(qx, qz)) {   /* the torch, not the sky, gives this light: its warm shade */
         int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
         if ((hl > tl ? hl : tl) >= lvl) { s->fire = 1; s->key = (int)((unsigned)s->key | 1u << 31); }   /* (in the key: a patch is all firelit or all not) */
@@ -1657,7 +1660,7 @@ static inline __attribute__((always_inline)) void sample(float ox, float oy, flo
     g.wh = 16; g.flow = 0;
     shade(&g, ox + dx * r, oy + dy * r, oz + dz * r, dx, dy, dz, map, &b);
     b.t += (int)(r * ONE);
-    fog_now = cam.fogc; tint_now = b.fire ? fire_add : moon_add;
+    fog_now = cam.fogc; tint_now = tint_of[b.fire];
     s->under = color(b.b, b.po, b.face, b.k, b.tg, b.u, b.v, b.t);
     s->wa = wa;
 }
@@ -1721,7 +1724,7 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
 static inline uint16_t tinted(const samp_t *c, int u, int v, int t)
 {
     fog_now = c->cov >= 32 ? cam.fogc : blend565(cam.fogu, cam.fogc, c->cov);
-    tint_now = c->fire ? fire_add : moon_add;
+    tint_now = tint_of[c->fire];
     uint16_t col = color(c->b, c->po, c->face, c->k, c->tg, u, v, t);
     if (!(c->wd | c->wk | c->wu)) return col;
     int lr = c->b == WATER ? 8 : look_row[c->b] - 1;
