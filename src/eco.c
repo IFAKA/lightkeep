@@ -13,13 +13,18 @@
 #include "lightkeep.h"
 #include <math.h>
 #include "eco_year.h"
+#include "eco_plans.h"
+#include "eco_fit.h"
 
 typedef struct { uint8_t P, L, N, F, hn[2], ht[2], kn[2], kt[2]; } ecell_t;   /* eco_year.h's order */
 _Static_assert(sizeof(ecell_t) == 12, "a cell is 12 bytes");
-typedef struct { int16_t cx, cz; uint16_t day; ecell_t c; } emem_t;           /* a left cell, the game day it was left */
+typedef struct { int16_t cx, cz; uint16_t day; ecell_t c; uint16_t b; } emem_t;   /* a left cell, the game day it was left; its bodies */
 #define NONE INT16_MIN
 
 static ecell_t live[3][3];                 /* [x][z], centred on (lcx, lcz) */
+static uint16_t lbody[3][3];               /* each live cell's bodies: per role (eco_fit.h R_*), 5 bits, how far its share of
+                                              its land's second kind (eco_plans.h eco_kinds) is off the land's, in quarter
+                                              logits (-16..15); 0 the land's */
 static int16_t lcx = NONE, lcz;
 static int32_t md = -1;                    /* the last model day stepped */
 static emem_t mem[ECO_MEM];
@@ -124,7 +129,57 @@ static void faded(const emem_t *m, ecell_t *e)
     for (int i = 0; i < 12; i++) o[i] = (uint8_t)((float)b[i] + (float)(a[i] - b[i]) * k + 0.5f);
 }
 
-static void park_in(emem_t *mem, int cx, int cz, const ecell_t *e)   /* keep a left cell: its own place, else an empty one, else the oldest */
+/* ---------- bodies: the land's two kinds of each role, and how far a live cell's share has moved ----------
+ * A land's kinds are what build/bodies evolved (eco_kinds). In a live cell the share of the second moves each model day
+ * by the same rules (eco_fit.h) under the cell as it is against the land as it settles: its hunters (fewer: a digger is
+ * less often caught away from its burrow), its plants as cover (grazed or burnt: a stalker has less to creep in), its
+ * fungus and litter as a rooter's food; and back toward the land's as kinds come in from round about. Morph shares
+ * move in a few generations under a new predator or cover (Reznick et al. 1997, guppies; Losos et al. 1997, anoles):
+ * here a year (15 model days) moves a share most of the way. */
+#define BODY_SEL  0.5f                     /* logits a model day for a fitness edge of 1 */
+#define BODY_BACK 0.1f                     /* the share's way back to the land's a model day */
+static int bget(uint16_t v, int r) { int x = (v >> (5 * r)) & 31; return x >= 16 ? x - 32 : x; }
+static uint16_t bset(uint16_t v, int r, int x)
+{
+    x = x < -16 ? -16 : x > 15 ? 15 : x;
+    return (uint16_t)((v & ~(31u << (5 * r))) | (uint32_t)(x & 31) << (5 * r));
+}
+static float fit(int r, const env_t *e, float pred, float roots, int a)
+{
+    float K, mort;
+    role_fit(r, e, pred, roots, (float)a / 255.0f, &K, &mort);
+    return logf(K) - mort;
+}
+static float ratio(int live_code, int settled_code, float hi) { return settled_code ? clampf(amt(live_code) / amt(settled_code), 0, hi) : 1; }
+
+static uint16_t body_day(int cx, int cz, uint16_t b, const ecell_t *e, uint32_t rnd)
+{
+    ecell_t s;
+    settled(cx, cz, &s);
+    int home = kind_home(cx * ECO_C + ECO_C / 2, cz * ECO_C + ECO_C / 2);
+    env_t land = env_of(home >> 4, home & 15, 0), now = land;
+    float ks = amt(s.kn[0]) + amt(s.kn[1]), pred = ks > 0 ? clampf((amt(e->kn[0]) + amt(e->kn[1])) / ks, 0, 2) : 1;
+    now.T = clampf(land.T * ratio(e->P, s.P, 1.5f), 0, 1);
+    float roots = ratio(e->F, s.F, 2);
+    for (int r = 0; r < NR; r++) {
+        const uint8_t *k = eco_kinds[home][r];
+        float edge = 0, x = (float)bget(b, r);
+        if (k[2]) edge = clampf(fit(r, &now, pred, roots, k[1]) - fit(r, &now, pred, roots, k[0]) - fit(r, &land, 1, 1, k[1]) + fit(r, &land, 1, 1, k[0]), -1, 1);
+        x += 4 * BODY_SEL * edge - BODY_BACK * x;              /* in quarter logits, rounded at random in proportion */
+        float f = floorf(x);
+        b = bset(b, r, (int)f + (unit(hash4((int)rnd, r, 0, 64)) < x - f));
+    }
+    return b;
+}
+static uint16_t body_faded(const emem_t *m)
+{
+    float k = expf(-(float)(uint16_t)((uint16_t)nature_day() - m->day) / ECO_FADE);
+    uint16_t b = 0;
+    for (int r = 0; r < NR; r++) b = bset(b, r, (int)lroundf((float)bget(m->b, r) * k));
+    return b;
+}
+
+static void park_in(emem_t *mem, int cx, int cz, const ecell_t *e, uint16_t body)   /* keep a left cell: its own place, else an empty one, else the oldest */
 {
     int i = find_in(mem, cx, cz);
     if (i < 0) {
@@ -135,9 +190,9 @@ static void park_in(emem_t *mem, int cx, int cz, const ecell_t *e)   /* keep a l
             if (a > old) { old = a; i = j; }
         }
     }
-    mem[i].cx = (int16_t)cx; mem[i].cz = (int16_t)cz; mem[i].day = (uint16_t)nature_day(); mem[i].c = *e;
+    mem[i].cx = (int16_t)cx; mem[i].cz = (int16_t)cz; mem[i].day = (uint16_t)nature_day(); mem[i].c = *e; mem[i].b = body;
 }
-static void park(int cx, int cz, const ecell_t *e) { park_in(mem, cx, cz, e); }
+static void park(int cx, int cz, const ecell_t *e, uint16_t body) { park_in(mem, cx, cz, e, body); }
 
 static bool is_live(int cx, int cz) { return lcx != NONE && cx >= lcx - 1 && cx <= lcx + 1 && cz >= lcz - 1 && cz <= lcz + 1; }
 
@@ -264,6 +319,7 @@ static void live_day(int day)
         }
         e->P = code_of(c->P < 0 ? 0 : c->P, R(20)); e->L = code_of(c->L < 0 ? 0 : c->L, R(21));
         e->N = code_of(c->N < 0 ? 0 : c->N, R(22)); e->F = code_of(c->F < 0 ? 0 : c->F, R(23));
+        lbody[i][j] = body_day(lcx + i - 1, lcz + j - 1, lbody[i][j], e, R(24));
         #undef R
     }
 }
@@ -272,18 +328,19 @@ static void live_day(int day)
 static void recentre(int cx, int cz)
 {
     ecell_t n[3][3];
+    uint16_t nb[3][3] = {{0}};
     for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
         int x = cx + i - 1, z = cz + j - 1, k;
-        if (is_live(x, z)) n[i][j] = live[x - lcx + 1][z - lcz + 1];
-        else if ((k = find_mem(x, z)) >= 0) { faded(&mem[k], &n[i][j]); mem[k].cx = NONE; }
+        if (is_live(x, z)) { n[i][j] = live[x - lcx + 1][z - lcz + 1]; nb[i][j] = lbody[x - lcx + 1][z - lcz + 1]; }
+        else if ((k = find_mem(x, z)) >= 0) { faded(&mem[k], &n[i][j]); nb[i][j] = body_faded(&mem[k]); mem[k].cx = NONE; }
         else settled(x, z, &n[i][j]);
     }
     if (lcx != NONE)
         for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
             int x = lcx + i - 1, z = lcz + j - 1;
-            if (x < cx - 1 || x > cx + 1 || z < cz - 1 || z > cz + 1) park(x, z, &live[i][j]);
+            if (x < cx - 1 || x > cx + 1 || z < cz - 1 || z > cz + 1) park(x, z, &live[i][j], lbody[i][j]);
         }
-    memcpy(live, n, sizeof live);
+    memcpy(live, n, sizeof live); memcpy(lbody, nb, sizeof lbody);
     lcx = (int16_t)cx; lcz = (int16_t)cz;
 }
 
@@ -300,7 +357,7 @@ void eco_tick(void)
     int cx = ffloor(P.x) >> 5, cz = ffloor(P.z) >> 5;
     int32_t d = model_day();
     if (md < 0 || d < md || d - md > 120) {                     /* a world loaded, or a year away: start from the kept */
-        if (lcx != NONE) for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) park(lcx + i - 1, lcz + j - 1, &live[i][j]);
+        if (lcx != NONE) for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) park(lcx + i - 1, lcz + j - 1, &live[i][j], lbody[i][j]);
         lcx = NONE; md = d;
     }
     if (lcx != cx || lcz != cz) recentre(cx, cz);
@@ -364,4 +421,11 @@ void eco_killed(int x, int z, int kind, int trait)
     n[j] = v > 0 ? code_of(v, hash4(x, z, trait, 63)) : 0;
 }
 
-size_t eco_ram(void) { return sizeof live + sizeof lcx + sizeof lcz + sizeof md + sizeof mem; }
+int eco_body(int x, int z, int role)
+{
+    int cx = x >> 5, cz = z >> 5, i;
+    if (is_live(cx, cz)) return bget(lbody[cx - lcx + 1][cz - lcz + 1], role);
+    return (i = find_mem(cx, cz)) >= 0 ? bget(body_faded(&mem[i]), role) : 0;
+}
+
+size_t eco_ram(void) { return sizeof live + sizeof lbody + sizeof lcx + sizeof lcz + sizeof md + sizeof mem; }

@@ -8,6 +8,9 @@
  *   hunted   taking a cell's grazers drops what may come out to half or less; back to 80% of the unhunted within
  *            200 model days (53 game days)
  *   memory   a hunted cell you walk away from is kept as it was, and fades back to its climate's in 3 x ECO_FADE days
+ *   bodies   a cell's share of its land's second body kind moves with the cell (eco_body): its hunters all taken for
+ *            2 years, the small grazers' digger kind gains (+2 quarter logits or more); its plants cut low, the stalker
+ *            kind loses; an untouched cell stays within 1.5 of its land's on average; a left cell's fades back
  *   load     a world loaded is every cell its climate's (not saved: the save's sector is full)
  *   cost     RAM under 300 B, a model day well under 1 ms on this computer
  *
@@ -15,6 +18,7 @@
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <math.h>
 #include <time.h>
@@ -22,6 +26,7 @@
 #include "runner.h"
 #include "svc_mem.h"
 #include "../games/lightkeep/lightkeep.h"
+#include "../games/lightkeep/eco_plans.h"
 
 static int checks, fails;
 
@@ -130,6 +135,56 @@ int main(void)
     printf("memory: hunted %d, just left %d, %d game days on %d (settled %d)\n", hunted, left, 3 * ECO_FADE, later, settled_now);
     CHECK(left == hunted, "a left cell is kept as it was (%d, %d)", left, hunted);
     CHECK(later >= 0.8 * settled_now && later <= 1.25 * settled_now + 2, "and fades back to its climate's (%d of %d)", later, settled_now);
+
+    /* ---------- bodies ---------- */
+    {
+        /* a cell whose land has two kinds of the role far apart; dir +1 when the second is the more digging (stalking) */
+        int best[3] = {-1, -1, -1}, bx[3] = {0}, bz[3] = {0};
+        for (int i = -30; i <= 30; i++) for (int j = -30; j <= 30; j++) {
+            int x = px + i * ECO_C, z = pz + j * ECO_C;
+            const unsigned char *k = eco_kinds[kind_home((x & ~31) + 16, (z & ~31) + 16)][0];
+            for (int r = 0; r < 3; r += 2) {
+                int d = abs(k[3 * r] - k[3 * r + 1]) * (k[3 * r + 2] > 40 && k[3 * r + 2] < 215);
+                if (d > best[r]) { best[r] = d; bx[r] = x; bz[r] = z; }
+            }
+        }
+        /* hunters gone: the small grazers' digger kind gains */
+        int x = bx[0], z = bz[0];
+        const unsigned char *k = eco_kinds[kind_home((x & ~31) + 16, (z & ~31) + 16)][0];
+        int dir = k[1] < k[0] ? 1 : -1;
+        eco_clear(); stand(x, z); run_to(1000);
+        for (int d = 1000; d < 1120; d++) { run_to(d); for (int n = 0; n < 40; n++) { eco_killed(x, z, EK_HUNTER, 0); eco_killed(x, z, EK_HUNTER, 255); } }
+        int dig = eco_body(x, z, 0) * dir;
+        /* the same cell left alone */
+        eco_clear(); run_to(1000);
+        double drift = 0;
+        for (int d = 1000; d < 1120; d++) { run_to(d); drift += abs(eco_body(x, z, 0)) + abs(eco_body(x, z, 1)) + abs(eco_body(x, z, 2)); }
+        drift /= 120 * 3;
+        /* left: fades */
+        eco_clear(); run_to(1000);
+        for (int d = 1000; d < 1120; d++) { run_to(d); for (int n = 0; n < 40; n++) { eco_killed(x, z, EK_HUNTER, 0); eco_killed(x, z, EK_HUNTER, 255); } }
+        int kept = eco_body(x, z, 0);
+        stand(x + 10 * ECO_C, z); eco_tick();
+        int just = eco_body(x, z, 0);
+        run_to(1120 + 3 * ECO_FADE * 15 / 4);
+        int faded = eco_body(x, z, 0);
+        printf("bodies: land %d/%d/%d at (%d,%d): hunters gone 2 years, digger kind +%d quarter logits; untouched %.2f on average;"
+               " left %d -> %d -> %d after %d game days\n", k[0], k[1], k[2], x, z, dig, drift, kept, just, faded, 3 * ECO_FADE);
+        CHECK(dig >= 2, "no hunters: the digger kind gains (%d)", dig);
+        CHECK(drift < 1.5, "an untouched cell stays its land's (%.2f)", drift);
+        CHECK(just == kept && abs(faded) <= abs(kept) / 4, "a left cell's bodies are kept, then fade (%d %d %d)", kept, just, faded);
+
+        /* plants cut: the stalker kind loses */
+        x = bx[2]; z = bz[2];
+        k = eco_kinds[kind_home((x & ~31) + 16, (z & ~31) + 16)][2];
+        dir = k[1] > k[0] ? 1 : -1;
+        eco_clear(); stand(x, z); run_to(1000);
+        for (int d = 1000; d < 1120; d++) { run_to(d); eco_poke(x, z, -60, -1); }
+        int stalk = eco_body(x, z, 2) * dir;
+        printf("bodies: land %d/%d/%d at (%d,%d): plants cut 2 years, stalker kind %d quarter logits\n", k[0], k[1], k[2], x, z, stalk);
+        CHECK(stalk <= -2, "plants cut: the stalker kind loses (%d)", stalk);
+        eco_clear(); stand(px, pz);
+    }
 
     /* ---------- save ---------- */
     eco_clear(); stand(px, pz); run_to(1000);

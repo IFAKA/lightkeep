@@ -12,9 +12,9 @@ typedef struct mob_s {
     uint8_t fed, love, hat, dying;         /* treats given (taming; a pet: lying by its favourite block), hearts timer, hat (not pets: photos), death timer */
     uint8_t room, pad2, pad3, pad4;        /* a vault's Gloom: 1 + its room (vaults.c), 0 not; pad2: 1 + a raider's kind (trait bits); pad3: a raider's walk (DKR_ON | ..., siege.h); pad4: a ruin's room's */
     float   x, y, z, vy, mx, mz, kx, kz;   /* position, fall speed, walk and knockback per frame */
-    int16_t hp, cd, think;
-    uint8_t gene, home;                    /* a wild one's: its trait (eco.c: 0 small and quick .. 255 big and furry), its birthplace's cold << 4 | wet (0..15 each) */
-    int     stuck;
+    int16_t hp, cd, think, stuck;          /* stuck: frames without getting on (a Gloom, a raider, a fox's dash, a pet) */
+    uint8_t gene, home, body;              /* a wild one's: its mass (eco.c, log 0.1..500 kg), its birthplace's cold << 4 | wet (0..15 each),
+                                              1 + its body trait as born (kinds.c kind_trait; 0 none: its land's) */
     float   best;                          /* a chasing Gloom: the nearest it has come (squared); stuck: frames without getting nearer; think: rest after a failed search (mobs.c, gloom_steer) */
 } mob_t;
 #define MAX_MOBS 8

@@ -49,13 +49,21 @@ int kind_plan(int type, int home)
 /* A land holds two kinds of each (the model's two strongest branches, eco_kinds): which one a wild one is comes from
  * its gene and land (the second's share of them), and it sits a little off its kind's mean, so no two lands' and no
  * two of a land's look quite alike. Its body trait: 0 dig..255 hop, 0 root..128 run..255 browse, 0 pursue..255 stalk. */
-int kind_trait(int type, int gene, int home)
+int kind_trait_in(int type, int gene, int home, int shift)
 {
-    const uint8_t *k = eco_kinds[home & 255][type == MOB_BUNNY ? 0 : type == MOB_BOAR ? 1 : 2];
+    home &= 255;
+    const uint8_t *k = eco_kinds[home][type == MOB_BUNNY ? 0 : type == MOB_BOAR ? 1 : 2];
     uint32_t h = hash4(gene, home, type, 97);
-    int a = (int)(h & 255) < k[2] ? k[1] : k[0];
+    int s2 = k[2];
+    if (shift && s2) {                                         /* the cell's share of the second, moved by what it lives through (eco.c) */
+        float p = ((float)s2 + 0.5f) / 256.0f, l = logf(p / (1 - p)) + (float)shift * 0.25f;
+        s2 = (int)(256.0f / (1 + expf(-l)));
+    }
+    int a = (int)(h & 255) < s2 ? k[1] : k[0];
     return clampi(a + (int)((h >> 8) % 17) - 8, 0, 255);
 }
+
+int kind_trait(int type, int gene, int home) { return home >> 8 ? (home >> 8) - 1 : kind_trait_in(type, gene, home, 0); }
 
 static int plan_at(int type, int a)
 {
@@ -87,7 +95,7 @@ static const uint8_t len0[KP_N] = {3, 3, 4, 4, 5, 4, 5}, lend[KP_N] = {3, 3, 3, 
 
 static void shape(int type, int gene, int home, shape_t *s)
 {
-    int c = home >> 4;
+    int c = (home >> 4) & 15;
     memset(s, 0, sizeof *s);
     int a = kind_trait(type, gene, home), d = depth(type, a);  /* the further into its plan, the more of its plan's build */
     s->plan = plan_at(type, a);
@@ -135,7 +143,7 @@ void kind_look(int type, int gene, int home, int season, bool pied, kind_look_t 
     shape(type, gene, home, &s);
     k->w = (uint8_t)s.w; k->h = (uint8_t)s.h; k->legs = (uint8_t)s.G;
     k->hx = (int8_t)(s.tail + s.L - 2); k->hy = (int8_t)(s.E - 4);
-    int c = home >> 4, w = home & 15, p = s.plan;
+    int c = (home >> 4) & 15, w = home & 15, p = s.plan;
     uint8_t *a = k->rgb[0];
     /* its ground: sand where dry, loam, then the dark floor of a wet forest (Gloger: the wetter, the darker) */
     if (p == KP_PURSUER) {                                     /* a fox: rufous, sand where dry, dark where wet, grey cold */

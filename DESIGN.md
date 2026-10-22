@@ -136,7 +136,9 @@ hunter is a FOX in the open, or a WILDCAT under cover (tabby, a long tail; it cr
 grazer sees it only 1.5 off, then a rush under a second). A land holds the two strongest branches its evolution left
 for each role (eco_plans.h's eco_kinds: each one's trait and the second's share, about 4 in 10), so a wet wood has
 deer and boar, a mild one foxes and wildcats; which one a wild one is comes from its gene and land, a little off its
-branch's mean. How far its trait sits into its plan sets its build: a hopper's ears, a marmot's last ear, a runner's
+branch's mean. The share moves where the player changes a place: hunters all taken, the small grazers turn
+toward diggers; a wood cut, its wildcats give way to foxes; a born one keeps its kind, and a place left goes back to
+its land's mix as its counts do (eco.c eco_body). How far its trait sits into its plan sets its build: a hopper's ears, a marmot's last ear, a runner's
 legs, a deer's neck, a boar's depth, a fox's legs, a wildcat's lowness and tail; no two lands' wild ones are quite
 alike. The plan's name is what the screen calls it. Seven plans read apart by outline alone (build/kinds: any two
 plans 8+ texels apart, every animal met nearest its own plan's shapes, its steps too). Its body and coat are painted from the gene

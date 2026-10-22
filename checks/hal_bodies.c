@@ -36,57 +36,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../games/lightkeep/eco_plans.h"
+#include "../games/lightkeep/eco_fit.h"
 
 #define NB    24                          /* trait bins */
 #define NH    16                          /* cold and wet steps */
 #define STEPS 1500
 
-enum { R_SMALL, R_BIG, R_HUNT, NR };
-enum { OFF_PRED = 1, OFF_WINTER = 2, OFF_COVER = 4, OFF_ROOTS = 8, NO_MIGRATE = 16, FLAT_START = 32 };
-
-static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
-
-typedef struct { float T, prod, W, wet; } env_t;   /* tree cover, growth, winter, wet (each 0..1) */
-
-/* A land's climate back from its home (kinds.c kind_home: c = (170 - t) * 15 / 140, w = (m - 60) * 15 / 140) and
- * what grows there (climate.c tree_share: no trees past the tree line nor in a hot desert, more the wetter). */
-static env_t env_of(int c, int w, int off)
-{
-    env_t e;
-    float t = 170.0f - (float)c * 140.0f / 15.0f, m = 60.0f + (float)w * 140.0f / 15.0f;
-    float s = 0;
-    if (!(t < 40 || (t > 145 && m < 110))) { s = clampf((m - 40) * 64 / 130, 0, 80); if (t < 48) s /= 2; }
-    e.T = off & OFF_COVER ? 0 : s / 80;
-    e.prod = clampf((t - 30) / 90, 0.1f, 1) * clampf(0.3f + m / 200, 0, 1);
-    e.W = off & OFF_WINTER ? 0 : clampf((110 - t) / 80, 0, 1);
-    e.wet = (float)w / 15;
-    return e;
-}
-
-static float bump(float d, float s) { return expf(-d * d / (2 * s * s)); }
-
-/* What a trait x can eat here (its carrying capacity) and its deaths by its way of life. */
-static void role_fit(int r, const env_t *e, int off, float x, float *K, float *mort)
-{
-    float open = 1 - e->T, pred = off & OFF_PRED ? 0 : 1;
-    if (r == R_SMALL) {
-        *K = e->prod;
-        *mort = x * e->W * 0.5f * (1 - 0.6f * e->T)              /* a hopper feeds all winter (twigs above the snow help) */
-              + x * 0.05f                                       /* no burrow against the weather */
-              + (1 - x) * (0.15f * e->wet * e->wet               /* a burrow floods */
-                           + pred * open * 0.3f                  /* a digger caught away from it in the open */
-                           + e->T * 0.1f);                       /* roots in the way */
-    } else if (r == R_BIG) {
-        float gr = e->prod * open * 0.8f, br = e->prod * 4 * e->T * (1 - e->T) * 0.6f,
-              rr = off & OFF_ROOTS ? 0 : e->prod * e->T * e->wet * 0.8f;
-        *K = gr * bump(x - 0.5f, 0.2f) + br * bump(x - 1, 0.2f) + rr * bump(x, 0.2f);
-        *mort = 0;
-    } else {
-        *K = e->prod * (open * bump(x, 0.25f) + e->T * bump(x - 1, 0.25f));
-        *mort = 0;
-    }
-    *K += 1e-4f;
-}
+enum { NO_MIGRATE = 16, FLAT_START = 32 };   /* with eco_fit.h's OFF_* */
 
 /* A land's kinds: the histogram's clusters (each peak and the bins down to the lows either side), the two holding most.
  * a: each one's mean trait (0..255), s2: the second's share of the two (0..255; 0 if one cluster). */
@@ -155,7 +111,7 @@ static void evolve(int r, int off, uint8_t plan[NH][NH])
         env_t e = env_of(c, w, off);
         for (int i = 0; i < NB; i++) {
             float x = ((float)i + 0.5f) / NB;
-            role_fit(r, &e, off, x, &Kt[c][w][i], &Mt[c][w][i]);
+            role_fit(r, &e, off & OFF_PRED ? 0 : 1, off & OFF_ROOTS ? 0 : 1, x, &Kt[c][w][i], &Mt[c][w][i]);
             H[c][w][i] = off & FLAT_START ? 0.01f : 0.05f * bump(x - 0.5f, 0.05f) + 1e-6f;   /* the ancestor: a generalist */
         }
     }

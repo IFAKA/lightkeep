@@ -730,7 +730,7 @@ static void add_sprite(const mob_t *m)
     if (drawn) {                                              /* a wild one (or a pet that was one): painted from its genes */
         int slot = m >= mobs && m < mobs + MAX_MOBS ? (int)(m - mobs) : MAX_MOBS;
         legs = m->pet ? kind_art(m->type, pet_gene(&M.pets[m->pet - 1]), kind_typical(m->type), true, frame, &g, gen_px[slot])   /* a pet's: from its name */
-                      : kind_art(m->type, m->gene, m->home, false, frame, &g, gen_px[slot]);
+                      : kind_art(m->type, m->gene, m->home | m->body << 8, false, frame, &g, gen_px[slot]);
         a = &g; px = gen_px[slot];
     } else px = creature_px[fixed_of(m->type)][frame];
     bool profile = false;

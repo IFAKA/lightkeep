@@ -23,6 +23,8 @@ int  eco_rot(int x, int z);                /* its fungus: 0 none .. 255 thick */
 void eco_poke(int x, int z, int dp, int rot);   /* a test: a live cell's plants dp codes off its settled (INT16_MIN: as
                                            they are) and its fungus code (-1: as it is) */
 void eco_killed(int x, int z, int kind, int trait);   /* the player took one: the cell has one fewer of the nearest kind */
+int  eco_body(int x, int z, int role);     /* how far the cell's share of its land's second body kind has moved (quarter
+                                              logits, 0 the land's; role 0 small grazer, 1 big, 2 hunter): kinds.c kind_trait_in */
 size_t eco_ram(void);
 
 #endif /* LK_ECO_H */

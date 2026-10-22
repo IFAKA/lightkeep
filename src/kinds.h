@@ -25,7 +25,10 @@ typedef struct {
 enum { KP_HOPPER, KP_DIGGER, KP_RUNNER, KP_BROWSER, KP_ROOTER, KP_PURSUER, KP_STALKER, KP_N };
 extern const char *const kind_plan_name[KP_N];   /* on screen: BUNNY, MARMOT, GAZELLE, DEER, BOAR, FOX, WILDCAT */
 int  kind_plan(int type, int home);        /* a land's main plan (its most) */
-int  kind_trait(int type, int gene, int home);   /* a wild one's body trait (one of its land's two kinds, a little off it) */
+int  kind_trait(int type, int gene, int home);   /* a wild one's body trait (one of its land's two kinds, a little off it);
+                                              home | (1 + trait) << 8: the trait it was born with (mob_t body) */
+int  kind_trait_in(int type, int gene, int home, int shift);   /* the same, the second kind's share shift quarter-logits
+                                              off the land's (eco_body: the cell's) */
 int  kind_body(int type, int gene, int home);    /* its own plan, from that trait */
 int  kind_typical(int type);               /* the album's and a pet's home: a bunny's, a boar's, a fox's own plan */
 bool kind_drawn(int type);                 /* a type whose looks come from here (the grazers, the hunter) */

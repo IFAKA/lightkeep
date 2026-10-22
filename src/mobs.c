@@ -37,7 +37,7 @@ void pet_name(const pet_t *p, char *out)
 bool mob_old(const mob_t *m) { return m->pad4 == 2 && !m->pet && (m->type == MOB_BUNNY || m->type == MOB_BOAR); }
 bool mob_young(const mob_t *m) { return m->pad4 == 1 && !m->pet && (m->type == MOB_BUNNY || m->type == MOB_BOAR); }
 static int gene_of(const mob_t *m) { return m->pet ? pet_gene(&M.pets[m->pet - 1]) : m->gene; }   /* a pet's: from its name */
-static int home_of(const mob_t *m) { return m->pet ? kind_typical(m->type) : m->home; }
+static int home_of(const mob_t *m) { return m->pet ? kind_typical(m->type) : m->home | m->body << 8; }   /* kinds.c's home: with the body it was born with */
 static int plan_of(const mob_t *m) { return kind_body(m->type, gene_of(m), home_of(m)); }   /* its body plan: one of its land's kinds (kinds.c) */
 
 /* Its call, mood semitones off: a wild one's (or a pet's) from its body and land (kinds.c, kind_voice), the hopper's
@@ -234,6 +234,7 @@ static bool spawn_fox(mob_t *m, int x, int y, int z, uint32_t r)
     memset(m, 0, sizeof *m);
     int gk = eco_trait(x, z, EK_HUNTER, hash4((int)r, x, z, 93));
     m->type = MOB_FOX; m->hp = (int8_t)kind_hp(MOB_FOX, gk & 255); m->gene = (uint8_t)gk; m->home = (uint8_t)kind_home(x, z);
+    m->body = (uint8_t)(1 + kind_trait_in(MOB_FOX, m->gene, m->home, eco_body(x, z, 2)));   /* one of its cell's kinds as they are now */
     m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
     return true;
 }
@@ -276,6 +277,7 @@ static void spawn(uint32_t frame)
     int gk = eco_trait(x, z, EK_GRAZER, hash4((int)frame, x, z, 92)) & 255;   /* one of the cell's two kinds, by heads: its mass makes it what it is */
     m->type = (uint8_t)kind_type(gk); m->hp = (int8_t)kind_hp(m->type, gk);
     m->gene = (uint8_t)gk; m->home = (uint8_t)kind_home(x, z);
+    m->body = (uint8_t)(1 + kind_trait_in(m->type, gk, m->home, eco_body(x, z, m->type == MOB_BUNNY ? 0 : 1)));
     m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
     int herd = kind_herd(gk, m->home), joined = 0;
     for (int k = herd - 1, j = 0; k > 0 && j < MAX_MOBS && np + 1 < cap; k--) {   /* the big ones of open land: a herd */
@@ -294,7 +296,7 @@ static void spawn(uint32_t frame)
         mob_t *c = &mobs[j];
         memset(c, 0, sizeof *c);
         c->type = m->type; c->hp = 4; c->pad4 = 1; c->pad1 = (uint8_t)(free_i + 1);   /* pad1: its mother */
-        c->gene = m->gene; c->home = m->home;
+        c->gene = m->gene; c->home = m->home; c->body = m->body;
         c->x = m->x + 0.9f; c->y = m->y; c->z = m->z;
         trail(TK_LIFE, LF_YOUNG | c->type << 3);
         return;
@@ -1200,7 +1202,7 @@ uint32_t mobs_sig(void)
         if (dx * dx + dz * dz > (float)(LK_MAX_DIST + 2) * (LK_MAX_DIST + 2)) continue;
         uint32_t v[7];
         memcpy(v, &m->x, 4); memcpy(v + 1, &m->y, 4); memcpy(v + 2, &m->z, 4);
-        memcpy(v + 3, &m->mx, 4); v[4] = (m->hurt ? 1u : 0u) | (uint32_t)m->dying << 1 | (uint32_t)m->shake << 9 | (uint32_t)(m->wett >> 3) << 14 | (uint32_t)mob_blinks(m) << 24; v[5] = m->type | (uint32_t)m->gene << 8 | (uint32_t)m->home << 16;
+        memcpy(v + 3, &m->mx, 4); v[4] = (m->hurt ? 1u : 0u) | (uint32_t)m->dying << 1 | (uint32_t)m->shake << 9 | (uint32_t)(m->wett >> 3) << 14 | (uint32_t)mob_blinks(m) << 24; v[5] = m->type | (uint32_t)m->gene << 8 | (uint32_t)m->home << 16 | (uint32_t)m->body << 24;
         v[6] = (m->pet ? M.pets[m->pet - 1].hat + 1u : 0u) | (m->love ? 64u + (m->love & 8) : 0u)
              | (m->pet && M.pets[m->pet - 1].bond >= BOND_GLOW ? 128u : 0u) | (m->pet && m->fed ? 256u : 0u);
         for (int k = 0; k < 7; k++) h = (h ^ v[k]) * 16777619u;
