@@ -93,7 +93,7 @@ static void build_list(void)
     nlist = 0;
     if (M.mode == MODE_CREATIVE) {
         for (int id = 1; id < NITEM && nlist < 64; id++)
-            if ((items[id].kind == K_BLOCK && id != CHEST_OPEN && id != BEDROCK && id != LIGHT && id != GOLDLIGHT && id != LIT) || id == I_PICK3 ||
+            if ((items[id].kind == K_BLOCK && id != CHEST_OPEN && id != BEDROCK && !(id >= BED_NX && id <= BED_NZ) && id != LIGHT && id != GOLDLIGHT && id != LIT) || id == I_PICK3 ||
                 id == I_SWORD3 || id == I_HOE || id == I_WATER_BUCKET || id == I_SEEDS || id == I_BREAD || id == I_APPLE)
                 list[nlist++] = id;
         return;
