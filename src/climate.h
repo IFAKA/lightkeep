@@ -42,6 +42,8 @@ bool cold_at(int x, int z);               /* cold (far from an equator, or high)
 int  nature_day(void);                     /* the day nature's slow lives count by: the world's, 0 out of one (milestone 15) */
 enum { TF_PLAIN, TF_DRY, TF_COLD, TF_WET };   /* a wild tree's form (tree_form) */
 int  tree_form(int x, int z);             /* by the place's climate: TF_* */
+typedef struct { uint8_t form, share; int16_t m, w; } tree_site_t;
+tree_site_t tree_site(int x, int z);      /* a tree's place, one climate read: its form, tree_share, its water (moisture) and its warmth over the tree line */
 #define CLM 32                              /* the cloud map: CLM x CLM cells of CLC blocks round the player, in the air's frame */
 #define CLC 24
 #define CL_RAIN 200                         /* a cloud this thick or more: a front's, rain falls from its middle */

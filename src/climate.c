@@ -471,6 +471,12 @@ int tree_form(int x, int z)
     return k.t < T_COLD + 20 ? TF_COLD : k.m < M_DESERT + 12 ? TF_DRY : k.m > M_WET ? TF_WET : TF_PLAIN;
 }
 
+tree_site_t tree_site(int x, int z)
+{
+    clim_t k = climate_at(x, z);
+    return (tree_site_t){(uint8_t)tree_form(x, z), (uint8_t)tree_share(x, z), k.m, (int16_t)(k.t - T_TREES)};
+}
+
 /* ---------- weather: fronts that come and go on the wind ----------
  * Rain where a slow noise field (fronts about 128 blocks across) is high, more often where the land is wet, seldom
  * in a desert; the field drifts with the latitude's wind (a front crosses its own width in about an hour and a half of

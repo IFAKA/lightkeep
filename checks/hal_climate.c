@@ -334,7 +334,9 @@ int main(int argc, char **argv)
                         tr += cell_id(fcol[12][y]) == LOG;
                         for (int k = 0; k < 25; k++) if (fcol[k][y] == LEAVES) { lay[y]++; if (y < lo) lo = y; if (y > hi) hi = y; }
                     }
-                    if (hi >= 0) {
+                    tree_t sh;
+                    bool bent = tree_at(tx, tz, &sh) >= 0 && (sh.habit == TH_KRUMM || (sh.flags & TR_FLAG));   /* the tree line's mat, a wind's flag: shaped by the wind, not a cone (build/trees) */
+                    if (hi >= 0 && !bent) {
                         int wide = 0, wy = lo;
                         for (int y = lo; y <= hi; y++) if (lay[y] > wide) wide = lay[y], wy = y;
                         fn[f]++; ftrunk[f] += tr; fwide[f] += wide;

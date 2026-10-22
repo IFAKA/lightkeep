@@ -10,11 +10,9 @@
  *   bees     flowers within 4 blocks of a field give it a tenth more wheat (wildflower strips by winter wheat: about
  *            10%, Tschumi et al. 2016): 1 in 8 harvests one more, 7-18% over 400; none without them; and bees are seen
  *            first, gold motes over the flowers by a field on a warm day, none over flowers with no field by them
- *   trees    no two grown trees alike: a trunk a block shorter or taller by the tree's own hash, a block taller by
- *            water (4 blocks off), a block shorter on a high ridge; a plain or wet wood's crown usual, round, narrow
- *            or lopsided. Over the windows of 16 worlds (about 100 trees): 6 trunk heights or more (one form's trees
- *            had 4), round crowns (a full 5x5 layer) and narrow ones (3x3) each on 1 tree in 10 to 3 (none before), the
- *            trees by water more than a block taller on the mean
+ *   trees    no two grown trees alike, in the game's own land: over the windows of 16 worlds (about 100 trees) 6
+ *            trunk heights or more, round crowns (a full 5x5 layer) and narrow ones (3x3) each on 1 tree in 10 to 3.
+ *            Each shape's reason (alone or in a wood, water, cold, wind, a gap) is build/trees' (hal_trees.c)
  *
  * usage: build/plants [dir]   (with a dir: shade.ppm, bees.ppm, trees0-3.ppm; exit status 1 on a failure)
  */
@@ -192,7 +190,7 @@ int main(int argc, char **argv)
     printf("round crowns %d, narrow %d of %d\n", round, narrow, tr.n);
     CHECK(tr.n >= 80 && hs >= 6, "trunks of 6 heights or more (%d trees, %d heights; one tree's own, water and ridge)", tr.n, hs);
     CHECK(round * 10 >= tr.n && round * 3 <= tr.n && narrow * 10 >= tr.n && narrow * 3 <= tr.n, "round and narrow crowns, each on 1 tree in 10 to 3 (a quarter each, an old crown's thinning less) (%d, %d of %d)", round, narrow, tr.n);
-    CHECK(tr.by_water >= 5 && mw > md + 1.0, "trees by water a block taller (%.2f against %.2f, %d)", mw, md, tr.by_water);
+    /* (height by water: build/trees, over 4,000 trees, by the land's moisture and a shore near) */
 
     /* ---------- an old field goes wild ---------- */
     {

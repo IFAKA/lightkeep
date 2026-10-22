@@ -244,48 +244,152 @@ static bool built_col(int x, int z)          /* a block the player put in this c
     return false;
 }
 
-/* The cell's tree today: its trunk height (0 = none), spot, ground and stage (TS_*); *dir the way a fallen one lies. */
-static int tree_in_cell(int cx, int cz, int *tx, int *tz, int *ground, int *stage, int *dir)
+/* The cell's tree's generation today: its dice, its life and age; *burnt the stage a fire left it in, -1 none. */
+static int tree_gen(int cx, int cz, uint32_t *r, int *life, int *burnt)
 {
     uint32_t c0 = hash4(cx, 0, cz, 21);
-    int life = 24 + (int)(c0 % 25), per = life + T_SNAG + T_FALL;
-    int fs = fire_since(cx * TCELL + 3, cz * TCELL + 3), burnt = -1;
+    int lf = 24 + (int)(c0 % 25), per = lf + T_SNAG + T_FALL;
+    int fs = fire_since(cx * TCELL + 3, cz * TCELL + 3);
+    *burnt = -1;
     if (fs >= 4 * YEAR_D + (int)(hash4(cx, 1, cz, 22) % (2 * YEAR_D))) fs = -1;   /* the fire's wood mixes back into the wild's, a tree at a time, in its 5th-6th year */
     uint32_t d = (uint32_t)nature_day() + (c0 >> 8) % (uint32_t)per, salt = 0;
     if (fs >= 2 * BURN_SNAG) { d = (uint32_t)(fs - 2 * BURN_SNAG); salt = (uint32_t)(nature_day() - fs) * 131u; }   /* after a fire: a new wood, all of an age */
-    else if (fs >= 0) { d -= (uint32_t)fs; burnt = fs < BURN_SNAG ? TS_SNAG : TS_FALLEN; }   /* the tree the fire found: dead */
-    int gen = (int)(d / (uint32_t)per), age = (int)(d % (uint32_t)per);
-    uint32_t r = hash4(cx, gen + (int)salt, cz, 23);       /* this generation's: whether, where, how tall */
+    else if (fs >= 0) { d -= (uint32_t)fs; *burnt = fs < BURN_SNAG ? TS_SNAG : TS_FALLEN; }   /* the tree the fire found: dead */
+    *r = hash4(cx, (int)(d / (uint32_t)per) + (int)salt, cz, 23);   /* this generation's: whether, where, how tall */
+    *life = lf;
+    return (int)(d % (uint32_t)per);
+}
+static int tree_stage(int age, int life, int burnt)          /* -1: none (a sapling a fire took) */
+{
+    if (burnt >= 0) return age < T_YOUNG || age >= life ? -1 : burnt;   /* a sapling, or wood already dead, burnt away */
+    return age < T_SAP ? TS_SAPLING : age < T_YOUNG ? TS_YOUNG : age < life * 4 / 5 ? TS_GROWN : age < life ? TS_OLD
+         : age < life + T_SNAG ? TS_SNAG : TS_FALLEN;
+}
+
+/* The cell's tree today: its trunk height (0 = none), spot, ground and stage (TS_*); *dir the way a fallen one lies.
+   With near, none unless (nx, nz) is within TREE_REACH of its trunk (a column asking: the land's height not read). */
+static int tree_in_cell(int cx, int cz, int *tx, int *tz, int *ground, int *stage, int *dir, bool near, int nx, int nz)
+{
+    uint32_t r;
+    int life, burnt, age = tree_gen(cx, cz, &r, &life, &burnt);
     if ((int)(r % 96) >= tree_share(cx * TCELL, cz * TCELL)) return 0;   /* by the rain and the cold (climate.c) */
     *tx = cx * TCELL + 1 + (int)((r >> 4) % 4);
     *tz = cz * TCELL + 1 + (int)((r >> 8) % 4);
+    if (near && (nx - *tx > TREE_REACH || *tx - nx > TREE_REACH || nz - *tz > TREE_REACH || *tz - nz > TREE_REACH)) return 0;
+    int st = tree_stage(age, life, burnt);
+    if (st < 0) return 0;
     int h = height_at(*tx, *tz);
     if (h <= SEA + 1 || h > BUILD_TOP - 12 || built_col(*tx, *tz)) return 0;
-    *ground = h;
-    if (burnt >= 0) {                                      /* a sapling, or wood already dead, burnt away */
-        if (age < T_YOUNG || age >= life) return 0;
-        *stage = burnt; *dir = (int)(r >> 20) & 3;
-        return 4 + (int)((r >> 12) % 2);
-    }
-    *stage = age < T_SAP ? TS_SAPLING : age < T_YOUNG ? TS_YOUNG : age < life * 4 / 5 ? TS_GROWN : age < life ? TS_OLD
-           : age < life + T_SNAG ? TS_SNAG : TS_FALLEN;
+    *ground = h; *stage = st;
     *dir = (int)(r >> 20) & 3;
     return 4 + (int)((r >> 12) % 2);
 }
 
-int tree_of_cell(int cx, int cz, int *tx, int *tz, int *stage) { int g, dir; return tree_in_cell(cx, cz, tx, tz, &g, stage, &dir); }
+int tree_of_cell(int cx, int cz, int *tx, int *tz, int *stage) { int g, dir; return tree_in_cell(cx, cz, tx, tz, &g, stage, &dir, false, 0, 0); }
 
-int tree_stage_at(int x, int z)
+/* A tree's shape, as the world shapes a real one (measured by build/trees):
+   - its neighbours: alone, a wide crown low down (an open-grown tree's crown is about 25 times its trunk across, a
+     wood's about 18, the lower half of a wood's trunk bare: the shade kills its low limbs); a broadleaf alone forks into
+     limbs under its crown (decurrent, as an oak), in a wood it keeps one stem (excurrent);
+   - its water: taller with more (a tree's height follows the water balance, about 19 m + 0.077 m a mm of rain over
+     evaporation); dry land's acacia short, its crown a flat umbrella on two limbs;
+   - the cold: a conifer's cone of whorls, down to the ground alone; a narrow spire where the cold is snowy (as subalpine
+     fir); shorter toward the tree line (2 m a 100 m up), and at the line a low mat bent downwind (krummholz);
+   - the wind: on a crest over the land upwind or by the sea's windward shore, a tree alone or at an edge grows its
+     crown downwind only and a quarter shorter (a flag tree);
+   - light: a crown leans a block into a gap beside it (9 in 10 trees at a gap's edge lean into it);
+   - age: a big old broadleaf of a wet or plain wood a giant on a 2x2 trunk (a wet wood's with buttress fins), some old
+     ones stag-headed (a dead top over a thinning crown).
+   Its living neighbours are read from their cells' dice, climate and one height each (a cell under the sea or too high
+   holds none). */
+static bool tree_alive(int cx, int cz)
 {
-    for (int cz = fdiv(z - 2, TCELL); cz <= fdiv(z + 2, TCELL); cz++)
-        for (int cx = fdiv(x - 2, TCELL); cx <= fdiv(x + 2, TCELL); cx++) {
-            int tx, tz, g, st, dir;
-            if (!tree_in_cell(cx, cz, &tx, &tz, &g, &st, &dir)) continue;
-            int dx = x - tx, dz = z - tz, along = dir & 1 ? dz : dx, across = dir & 1 ? dx : dz;
-            if (dir & 2) along = -along;
-            if ((dx == 0 && dz == 0) || (st == TS_FALLEN && across == 0 && along >= 0 && along <= 2)) return st;
+    uint32_t r;
+    int life, burnt, age = tree_gen(cx, cz, &r, &life, &burnt), st = tree_stage(age, life, burnt);
+    if (st < TS_YOUNG || st > TS_OLD || (int)(r % 96) >= tree_share(cx * TCELL, cz * TCELL)) return false;
+    int h = height_at(cx * TCELL + 1 + (int)((r >> 4) % 4), cz * TCELL + 1 + (int)((r >> 8) % 4));
+    return h > SEA + 1 && h <= BUILD_TOP - 12;
+}
+
+static bool plan_tree(int cx, int cz, tree_t *t, bool near, int nx, int nz)
+{
+    int tx, tz, g, st, dir, n = tree_in_cell(cx, cz, &tx, &tz, &g, &st, &dir, near, nx, nz);
+    if (!n) return false;
+    *t = (tree_t){0};
+    t->tx = (int16_t)tx; t->tz = (int16_t)tz; t->g = (uint8_t)g; t->st = (uint8_t)st; t->dir = (uint8_t)dir;
+    uint32_t v = t->v = hash4(tx, 1, tz, 25);                 /* this tree's own: no two alike */
+    t->top = (uint8_t)(g + n);
+    if (st == TS_SAPLING || st == TS_FALLEN) return true;
+    if (st == TS_YOUNG) { t->top = (uint8_t)(g + 2); return true; }   /* small: a 3x3 crown on a short stem */
+    tree_site_t s = tree_site(tx, tz);
+    int f = t->form = s.form, wind = t->wind = (int8_t)climate_wind(tz), side[4] = {0};   /* -x +x -z +z */
+    for (int j = -1; j <= 1; j++)
+        for (int i = -1; i <= 1; i++) {
+            if ((!i && !j) || !tree_alive(cx + i, cz + j)) continue;
+            t->nb++;
+            if (i) side[i > 0]++;
+            if (j) side[2 + (j > 0)]++;
         }
-    return -1;
+    int hab = s.w < 4 ? TH_KRUMM : t->nb <= 2 ? TH_OPEN : t->nb >= 5 ? TH_FOREST : TH_EDGE;   /* the line: within 0.4 C of it (the cold's woods span 3 C here) */
+    bool shore[2] = {coast_at(tx - 4, tz) < SEA, coast_at(tx + 4, tz) < SEA};   /* (the generator's shore: the same whichever column asks) */
+    bool fed = shore[0] || shore[1] || coast_at(tx, tz + 4) < SEA || coast_at(tx, tz - 4) < SEA;
+    int h = f == TF_DRY ? 2 + (int)(v % 2)                    /* savanna: short */
+          : 3 + (s.m - 60) / 28 + fed + (int)(v % 3) - 1;     /* by its water, fed by the shore */
+    if (hab == TH_FOREST && f != TF_DRY) h++;                  /* drawn up to the light */
+    if (s.w < 14) h -= (14 - s.w) / 3;                         /* shorter toward the tree line */
+    bool flag = hab == TH_KRUMM || (hab != TH_FOREST && (shore[wind < 0] || g >= height_at(tx - 8 * wind, tz) + 4));   /* the wind's side: its shore, or a crest over the land upwind */
+    if (flag) { t->flags |= TR_FLAG; h = h * 3 / 4; }
+    if (h > 10) h = 10;
+    if (hab == TH_KRUMM) h = 1 + (int)(v >> 2 & 1);
+    else if (h < 3 && f != TF_DRY) h = 3;
+    bool broad = f == TF_PLAIN || f == TF_WET;
+    if (broad && h >= 7 && hab != TH_FOREST && (v >> 12) % 3 == 0) { t->flags |= TR_GIANT; h++; }
+    if (broad && st == TS_OLD && (v >> 14 & 1)) t->flags |= TR_STAG;
+    if (f == TF_COLD && s.w < 16 && hab != TH_KRUMM) t->flags |= TR_SPIRE;   /* the snowy upper cold's */
+    t->habit = (uint8_t)hab;
+    t->top = (uint8_t)(g + h);
+    if (st == TS_SNAG) return true;
+    /* the crown: where it leans, how wide, how low */
+    if (flag) t->sx = wind;
+    else {
+        int ax = side[0] - side[1], az = side[2] - side[3];     /* away from the crowded side */
+        if (ax >= 2 || ax <= -2) { t->sx = ax > 0 ? 1 : -1; t->flags |= TR_LEAN; }
+        if (az >= 2 || az <= -2) { t->sz = az > 0 ? 1 : -1; t->flags |= TR_LEAN; }
+    }
+    static const uint8_t r2_of[4][4] = {{6, 5, 4, 3}, {6, 6, 5, 3}, {5, 4, 3, 3}, {6, 5, 4, 3}};   /* [form][habit]: half blocks */
+    int r2 = r2_of[f][hab];
+    if (t->flags & TR_SPIRE) r2 = 3;
+    if (t->flags & TR_GIANT) r2++;
+    if ((t->sx || t->sz) && r2 > 5) r2 = 5;
+    t->r2 = (uint8_t)r2;
+    static const uint8_t bare[4] = {20, 40, 60, 0};            /* [habit]: the trunk's bare share under the crown, % */
+    if (f == TF_DRY) t->base = (uint8_t)(g + h + 2);
+    else t->base = (uint8_t)(g + 1 + (h + 1) * (f == TF_COLD && hab == TH_OPEN ? 0 : bare[hab]) / 100);   /* (a cone alone: down to the ground) */
+    /* limbs: a broadleaf alone forks under its crown, a wood's keeps one stem; the acacia's two; never into the wind */
+    int lm = 0;
+    if (f == TF_DRY) lm = v >> 16 & 1 ? 3 : 12;
+    else if (broad && (t->flags & TR_GIANT)) lm = 15;
+    else if (broad && hab == TH_OPEN) lm = 15 & ~(1 << (v >> 16 & 3));
+    else if (broad && hab == TH_EDGE) lm = v >> 16 & 1 ? 3 : 12;
+    if (flag) lm &= ~(1 << (wind > 0 ? 0 : 1));
+    t->limbs = (uint8_t)lm;
+    t->fork = (uint8_t)(f == TF_DRY ? g + h : t->base - 2 > g ? t->base - 2 : g + 1);
+    return true;
+}
+
+bool tree_plan(int cx, int cz, tree_t *t) { return plan_tree(cx, cz, t, false, 0, 0); }
+
+static void put_leaf(uint8_t *c, int y) { if (y < WH && c[y] == AIR) c[y] = LEAVES; }
+static bool put_wood(uint8_t *c, int y, int b)                 /* wood where it is open (air, leaves) */
+{
+    if (y >= WH || (c[y] != AIR && c[y] != LEAVES)) return false;
+    c[y] = b == LOG ? LOG : cell_of(b);
+    return true;
+}
+static int col_ground(const uint8_t *c, int y)               /* the first ground at or under y (not leaves) */
+{
+    while (y > 0 && (c[y] == AIR || c[y] == LEAVES)) y--;
+    return y;
 }
 
 static void dead_look(int x, int z)                        /* dead wood here: bleached, or charred by a fire */
@@ -294,69 +398,104 @@ static void dead_look(int x, int z)                        /* dead wood here: bl
     gen_look |= LOOK_DEAD | (fs >= 0 && fs < 2 * BURN_SNAG ? LOOK_BURNT : 0);
 }
 
-static void put_leaf(uint8_t *c, int y) { if (y < WH && c[y] == AIR) c[y] = LEAVES; }
-
-/* The leaves and wood that reach column (x, z) from trees up to 2 blocks away. */
-static void add_trees(int x, int z, uint8_t *c)
+bool tree_col(const tree_t *t, int x, int z, uint8_t *c)
 {
-    for (int cz = fdiv(z - 2, TCELL); cz <= fdiv(z + 2, TCELL); cz++)
-        for (int cx = fdiv(x - 2, TCELL); cx <= fdiv(x + 2, TCELL); cx++) {
-            int tx, tz, g, st, dir, n = tree_in_cell(cx, cz, &tx, &tz, &g, &st, &dir);
-            int dx = x - tx, dz = z - tz;
-            if (!n || dx < -2 || dx > 2 || dz < -2 || dz > 2) continue;
-            int adx = dx < 0 ? -dx : dx, adz = dz < 0 ? -dz : dz;
-            if (st == TS_SAPLING) { if (adx + adz == 0 && c[g + 1] == AIR) c[g + 1] = SAPLING; continue; }
-            if (st == TS_FALLEN) {                                         /* along the ground, 3 long, on a bed of soil */
-                int along = dir & 1 ? dz : dx, across = dir & 1 ? dx : dz;
-                if (dir & 2) along = -along;
-                if (across == 0 && along >= 0 && along <= 2) {
-                    int y = along ? coast_at(x, z) + 1 : g + 1;
-                    if (y < WH && c[y] == AIR && c[y - 1] != AIR) { c[y] = cell_of(dir & 1 ? LOG_Z : LOG_X); dead_look(x, z); }   /* lying: its rings at the ends */
-                    if (!along) c[g] = DIRT;
-                }
+    int dx = x - t->tx, dz = z - t->tz, g = t->g, st = t->st, top = t->top, f = t->form;
+    if (dx < -TREE_REACH || dx > TREE_REACH || dz < -TREE_REACH || dz > TREE_REACH) return false;
+    int adx = dx < 0 ? -dx : dx, adz = dz < 0 ? -dz : dz;
+    bool wood = false, giant = t->flags & TR_GIANT, trunk = giant ? (dx == 0 || dx == 1) && (dz == 0 || dz == 1) : !dx && !dz;
+    if (st == TS_SAPLING) { if (!dx && !dz && c[g + 1] == AIR) { c[g + 1] = SAPLING; return true; } return false; }
+    if (st == TS_FALLEN) {                                         /* along the ground, 3 long, on a bed of soil */
+        int along = t->dir & 1 ? dz : dx, across = t->dir & 1 ? dx : dz;
+        if (t->dir & 2) along = -along;
+        if (across == 0 && along >= 0 && along <= 2) {
+            int y = along ? coast_at(x, z) + 1 : g + 1;
+            if (y < WH && c[y] == AIR && c[y - 1] != AIR) { c[y] = cell_of(t->dir & 1 ? LOG_Z : LOG_X); dead_look(x, z); wood = true; }   /* lying: its rings at the ends */
+            if (!along) c[g] = DIRT;
+        }
+        return wood;
+    }
+    if (st == TS_YOUNG) {
+        if (adx <= 1 && adz <= 1) put_leaf(c, top);
+        if (adx + adz <= 1) put_leaf(c, top + 1);
+    } else if (st != TS_SNAG) {
+        bool thin = st == TS_OLD;                                  /* old: the crown thins */
+        int qx = 2 * (dx - t->sx) - giant, qz = 2 * (dz - t->sz) - giant, d2 = qx * qx + qz * qz, r2 = t->r2;   /* half blocks from the crown's middle */
+        bool lee = !(t->flags & TR_FLAG) || dx * t->wind >= 0;     /* a flag tree: nothing upwind of its trunk */
+#define LEAF(y) do { if (lee && (!thin || hash4(x, y, z, 24) % 3)) put_leaf(c, y); } while (0)
+        if (t->habit == TH_KRUMM) {                                /* a mat on the ground, bent downwind */
+            for (int y = g + 1; y <= g + 2; y++) if (d2 <= r2 * r2 + r2 - 4 * (y - g - 1)) LEAF(y);
+        } else if (f == TF_COLD) {                                 /* a cone of whorls, wide and narrow by turns */
+            int len = top + 2 - t->base;
+            for (int y = t->base; y <= top + 1; y++) {
+                int rr = 2 + (r2 - 2) * (top + 1 - y) / len - (y > t->base && ((top - y) & 1));   /* (2: the top's plus round the leader) */
+                if (y == top + 1 ? !dx && !dz : rr >= 0 && d2 <= rr * rr + rr) LEAF(y);
+            }
+        } else if (f == TF_DRY) {                                  /* an umbrella: one wide flat layer, a low dome */
+            int y = t->base;
+            if (d2 <= r2 * r2 + r2) LEAF(y);
+            if (d2 <= (r2 - 3) * (r2 - 3) + r2 - 3) LEAF(y + 1);
+        } else {                                                   /* a dome of leaf over the limbs */
+            int cap = top + 1 - ((t->flags & TR_STAG) != 0), yc = 2 * t->base + (cap - t->base) * 7 / 5;   /* (twice) widest above the middle: an egg */
+            for (int y = t->base; y <= cap; y++) {
+                int qy = 2 * y - yc, hv = qy < 0 ? yc - 2 * t->base + 1 : 2 * cap - yc + 1, j = (int)(hash4(x, y, z, 26) & 3);
+                if ((d2 * hv * hv + qy * qy * r2 * r2) * 16 <= r2 * r2 * hv * hv * (15 + j)) LEAF(y);
+            }
+        }
+#undef LEAF
+    }
+    if (trunk) {
+        int y0 = !dx && !dz ? g + 1 : col_ground(c, g + 1) + 1;  /* a giant's other columns from their own ground */
+        int y1 = st == TS_SNAG ? top - 1 : f == TF_DRY && st != TS_YOUNG ? top + 1 : (t->flags & TR_STAG) ? top + 2 : top;   /* a snag: broken off; a stag's dead top */
+        for (int y = y0; y <= y1 && y < WH; y++) c[y] = LOG;
+        if (st == TS_SNAG) dead_look(x, z);
+        if (!dx && !dz) c[g] = DIRT;
+        return true;
+    }
+    if (st == TS_YOUNG || st == TS_SNAG) return false;
+    if (giant && f == TF_WET) {                                    /* buttress fins at a wet giant's foot */
+        static const int8_t fin[4][3] = {{-1, 0, LOG_X}, {2, 1, LOG_X}, {1, -1, LOG_Z}, {0, 2, LOG_Z}};
+        for (int k = 0; k < 4; k++)
+            if (dx == fin[k][0] && dz == fin[k][1]) { int y = col_ground(c, g + 1) + 1; if (y <= g + 2) wood |= put_wood(c, y, fin[k][2]); }
+    }
+    for (int k = 0; k < 4; k++) {                                  /* limbs: rising out from the trunk, a block a step */
+        if (!(t->limbs >> k & 1)) continue;
+        int ux = k == 0 ? -1 : k == 1 ? 1 : 0, uz = k == 2 ? -1 : k == 3 ? 1 : 0;
+        int ox = giant && ux > 0, oz = giant && uz > 0, len = f == TF_DRY || t->habit == TH_EDGE ? 1 : 2;
+        for (int s = 1; s <= len; s++)
+            if (dx == ox + s * ux && dz == oz + s * uz) wood |= put_wood(c, t->fork + s, ux ? LOG_X : LOG_Z);
+    }
+    return wood;
+}
+
+/* The wild tree whose wood (or sapling) is in column (x, z) today: its stage, -1 none; *t its shape. */
+int tree_at(int x, int z, tree_t *t)
+{
+    for (int cz = fdiv(z - TREE_REACH, TCELL); cz <= fdiv(z + TREE_REACH, TCELL); cz++)
+        for (int cx = fdiv(x - TREE_REACH, TCELL); cx <= fdiv(x + TREE_REACH, TCELL); cx++) {
+            if (!plan_tree(cx, cz, t, true, x, z)) continue;
+            int dx = x - t->tx, dz = z - t->tz;
+            if (t->st == TS_FALLEN) {
+                int along = t->dir & 1 ? dz : dx, across = t->dir & 1 ? dx : dz;
+                if (t->dir & 2) along = -along;
+                if (across == 0 && along >= 0 && along <= 2) return t->st;
                 continue;
             }
-            int f = st == TS_YOUNG ? TF_PLAIN : tree_form(tx, tz);        /* its place's form (climate.c) */
-            if (st == TS_YOUNG) n = 2;                                     /* small: a 3x3 crown */
-            else if (f == TF_DRY) n = 3;                                   /* a short trunk under a flat crown */
-            else if (f != TF_PLAIN) n += 2;                                /* the cold's conifer, a wet wood's tall tree */
-            uint32_t v = hash4(tx, 1, tz, 25);                             /* this tree's own: no two alike */
-            if (st != TS_YOUNG && f != TF_DRY) {
-                n += (int)(v % 3) - 1;                                     /* a block shorter or taller */
-                if (coast_at(tx + 4, tz) < SEA || coast_at(tx - 4, tz) < SEA || coast_at(tx, tz + 4) < SEA || coast_at(tx, tz - 4) < SEA) n++;   /* fed by water: taller (the generator's shore, the same whichever column asks) */
-                if (g > SEA + 16) n--;                                     /* a high ridge stunts it */
-                if (n < 3) n = 3;
-            }
-            int shape = st == TS_YOUNG || (f != TF_PLAIN && f != TF_WET) ? 0 : (int)(v >> 4) % 4;   /* 0 usual, 1 round, 2 narrow, 3 lopsided */
-            int lx = v >> 8 & 1 ? 1 : -1, lz = v >> 9 & 1 ? 1 : -1;       /* the lopsided crown's bare side */
-            int t = g + n;
-            bool big = adx < 2 || adz < 2, sq = adx <= 1 && adz <= 1, plus = adx + adz <= 1, thin = st == TS_OLD;   /* 5x5 no corners, 3x3, a plus; old: the crown thins */
-            if (shape == 1) big = true;                                    /* round: the full 5x5 */
-            else if (shape == 2) big = sq;                                 /* narrow: a 3x3 column of leaf */
-            else if (shape == 3 && (dx * lx >= 2 || dz * lz >= 2)) big = false;   /* lopsided: bare on one side */
-#define LEAF(y) do { if (!thin || hash4(x, y, z, 24) % 3) put_leaf(c, y); } while (0)
-            if (st == TS_YOUNG) {
-                if (sq) put_leaf(c, t);
-                if (plus) put_leaf(c, t + 1);
-            } else if (st != TS_SNAG && f == TF_COLD) {                    /* a cone of rings, wide and narrow by turns, down to near the ground: sheds snow */
-                for (int y = g + 3; y <= t + 1; y++) {
-                    int d = t + 1 - y;
-                    if (d == 0 ? adx + adz == 0 : d == 1 || d == 3 ? plus : d == 2 || d % 2 ? sq : big) LEAF(y);
-                }
-            } else if (st != TS_SNAG && f == TF_DRY) {                     /* an umbrella: one wide flat layer over a short trunk, shade with little leaf */
-                if (plus) LEAF(t);
-                if (big) LEAF(t + 1);
-            } else if (st != TS_SNAG) {
-                for (int y = f == TF_WET ? t - 2 : t - 1; y <= t; y++) if (big) LEAF(y);   /* 5x5, no corners (a wet wood's: deeper) */
-                if (sq) LEAF(t + 1);                                       /* 3x3 */
-                if (plus) put_leaf(c, t + 2);                              /* plus-shaped cap */
-            }
-#undef LEAF
-            if (adx + adz == 0) {
-                for (int y = g + 1; y <= t - (st == TS_SNAG); y++) c[y] = LOG;   /* a snag: broken off */
-                if (st == TS_SNAG) dead_look(x, z);
-                c[g] = DIRT;
-            }
+            uint8_t c[WH] = {0};
+            for (int y = 0; y <= t->g; y++) c[y] = STONE;
+            if (tree_col(t, x, z, c)) return t->st;
+        }
+    return -1;
+}
+int tree_stage_at(int x, int z) { tree_t t; return tree_at(x, z, &t); }
+
+/* The leaves and wood that reach column (x, z) from trees up to TREE_REACH blocks away. */
+static void add_trees(int x, int z, uint8_t *c)
+{
+    for (int cz = fdiv(z - TREE_REACH, TCELL); cz <= fdiv(z + TREE_REACH, TCELL); cz++)
+        for (int cx = fdiv(x - TREE_REACH, TCELL); cx <= fdiv(x + TREE_REACH, TCELL); cx++) {
+            tree_t t;
+            if (plan_tree(cx, cz, &t, true, x, z)) tree_col(&t, x, z, c);
         }
 }
 

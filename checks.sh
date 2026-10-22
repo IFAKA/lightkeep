@@ -60,6 +60,7 @@ bow      build/bow
 eclipse  build/eclipse
 aurora   build/aurora
 plants   build/plants
+trees    build/trees
 seasons  build/seasons
 walk     build/walk
 chain    build/chain

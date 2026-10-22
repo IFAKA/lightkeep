@@ -198,6 +198,21 @@ int  river_bed(int x, int z);           /* a river's bed (cut from land; the sea
 int  river_at(int x, int z, int cont);   /* blocks from a river's water, 0 in it, 255 none near (cont: the continent field) */
 int  river_cut(int x, int z);           /* blocks a river's valley took from the land here (drivers) */
 int  tree_of_cell(int cx, int cz, int *tx, int *tz, int *stage);   /* a 6x6 cell's wild tree today: trunk height, 0 none (drivers) */           /* the stage of the wild tree whose wood is in this column today, -1 none */
+/* A wild tree's shape (world.c tree_plan): from its form, its neighbours, its water, its height over the tree line, the
+   wind and its age, as a real tree's (none stored: a pure function of the cell and the day). */
+enum { TH_OPEN, TH_EDGE, TH_FOREST, TH_KRUMM };   /* its habit: alone (a wide low crown), at a wood's edge, in a wood (a tall bare trunk, a small crown high up), at the tree line (a low bent mat) */
+enum { TR_GIANT = 1, TR_FLAG = 2, TR_STAG = 4, TR_SPIRE = 8, TR_LEAN = 16 };   /* a 2x2 trunk; wind-flagged (its crown downwind); stag-headed (old: a dead top over the crown); a cold spire; leaning into a gap */
+typedef struct {
+    int16_t tx, tz;
+    uint8_t g, st, dir, form, habit, flags, nb;   /* ground, stage TS_*, a fallen one's way, TF_*, TH_*, TR_*, living neighbours of 8 */
+    uint8_t top, base, fork, r2, limbs;           /* trunk top, the crown's lowest and the limbs' y; the crown's radius in half blocks; limbs (a bit a way: +x -x +z -z) */
+    int8_t sx, sz, wind;                          /* the crown's shift (a gap's or the wind's way), the wind along x */
+    uint32_t v;                                   /* its own dice */
+} tree_t;
+#define TREE_REACH 3                                /* blocks a tree's wood and leaves reach from its trunk */
+bool tree_plan(int cx, int cz, tree_t *t);        /* a 6x6 cell's wild tree today, false none */
+bool tree_col(const tree_t *t, int x, int z, uint8_t *c);
+int  tree_at(int x, int z, tree_t *t);    /* the wild tree whose wood is in this column today: its stage, -1 none; *t its shape */   /* its wood and leaves in column (x, z) of c; true if it put wood there */
 void gen_column(int x, int z, uint8_t *c);   /* a column as generated (cell codes: cell_id them), WH of them */
 void world_spawn(float *x, float *y, float *z);
 void world_load(float px, float pz);       /* fill the RAM window around a point */
