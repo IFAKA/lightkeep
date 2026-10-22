@@ -176,7 +176,7 @@ static void render(voice_t *v, float *out, float *send, int n)
 }
 
 /* What the next voices belong to (set per sound by play()). */
-static struct { float pitch, gain, send; int deg; uint8_t mus, pri, duck, pitched; } cur = {1.0f, 1.0f, 0.0f, 0, 0, 1, 0, 0};
+static struct { float pitch, gain, send, open, vgain; int deg; uint8_t mus, pri, duck, pitched; } cur = {1.0f, 1.0f, 0.0f, 0.5f, 1.0f, 0, 0, 1, 0, 0};   /* open, vgain: a call's land and level (sfx_voice) */
 
 static voice_t *grab(void)                         /* a free sound voice, else the quietest of no higher priority */
 {
@@ -301,6 +301,7 @@ static const snd_t SND[NSFX] = {
     [SFX_BREAK_GRASS] = {C_ACT, 0, -1},      [SFX_BREAK_SAND] = {C_ACT, 0, 11},       [SFX_BREAK_GRAVEL] = {C_ACT, 0, 21},
     [SFX_BREAK_SNOW] = {C_ACT, 0, 14},       [SFX_BREAK_LEAF] = {C_ACT, 0, 23},       [SFX_BREAK_ICE] = {C_ACT, 0, -2},
     [SFX_SWIM] = {C_STEP, 0, -24},            [SFX_STREAM] = {C_AMB, 0, -33},
+    [SFX_YIP] = {C_CREATURE, 0, 0},
 };
 
 /* The settings' levels: 0 OFF, 1 HIGH (what ON was, so old saves keep it), 2 LOW, 3 MID. */
@@ -536,8 +537,25 @@ static void recipe(int id)
         end_log2 = -2.5f;
         grains(500, 1100, 13.3f, 0.15f, 1.004f, 20, 0.9f, 600, 2200, 0, 150); vx(W_BAND, 0.5f, 640, 500, 600, 1100, 0, 150);
         break;
-    case SFX_OINK:        grains(450, 900, 8, 0.2f, 1.03f, 16, 0.95f, 120, 1700, 0, 10); grains(420, 850, 8.5f, 0.2f, 1.03f, 16, 0.95f, 110, 1400, 140, 10); break;   /* two nasal grunts: pulses at 125 Hz through the snout */
-    case SFX_SQUEAK:      SIN(1500, 2200, 70, 1100, 0); SIN(1800, 2400, 60, 900, 90); break;   /* a small throat: near-pure */
+    /* a wild one's calls: cur.open is its land (sfx_voice), 0 a wet forest's, purer, 1 open ground's, buzzier (Morton 1975) */
+    case SFX_OINK: {                                     /* two nasal grunts: pulses at 125 Hz through the snout, more ragged in the open */
+        float sp = 0.08f + 0.3f * cur.open, k = exp2_fast(-0.5f * log2_fast(cur.pitch));   /* k: a higher grunt pulses faster, so more of it */
+        grains(450, 900, 8, sp, 1.03f, 16, 0.95f, 120, (int)(1700 * k), 0, 10); grains(420, 850, 8.5f, sp, 1.03f, 16, 0.95f, 110, (int)(1400 * k), 140, 10);
+        if (cur.open < 0.5f) { SIN(520, 450, 110, (int)(200 * k), 0); SIN(500, 430, 100, (int)(160 * k), 140); }   /* in a forest the snout's ring carries */
+        break;
+    }
+    case SFX_SQUEAK:                                     /* a small throat: near-pure; in the open a rasp on it */
+        SIN(1500, 2200, 70, 1100, 0); SIN(1800, 2400, 60, 900, 90);
+        if (cur.open > 0.5f) { GRT(3200, 4200, 60, (int)(900 * cur.open), 0); GRT(3600, 4600, 50, (int)(700 * cur.open), 90); }
+        break;
+    case SFX_YIP:                                        /* a fox's bark: two hoarse yaps, each falling (red foxes bark in a series, most in winter's nights) */
+        for (int i = 0; i < 2; i++) {
+            int d = i * 260;
+            vx(cur.open > 0.5f ? W_PULSE : W_TRI, 0.25f, 760, 520, 120, cur.open > 0.5f ? 800 : 1300, d, 6);   /* a pulse is the buzzier, and louder */
+            BND(1500, 1000, 100, 500 + (int)(300 * cur.open), d);
+            if (cur.open > 0.5f) GRT(2400, 1600, 70, (int)(400 * cur.open), d);
+        }
+        break;
     case SFX_VANISH:      P12(620, 300, 300, 1400, 0); vx(W_GRIT, 0.5f, 3000, 800, 320, 900, 0, 30); break;
     case SFX_BOOP:        P50(nt(FIFTH, 1), nt(OCT, 1), 70, 1200, 0); break;   /* a pet: a rising fourth in the key */
     case SFX_HOOT:                                       /* an owl: a soft near-sine about 480 Hz, held, falling a little, "hoo ... hu-hooo", breath in it */
@@ -988,7 +1006,7 @@ static void play(int id, float gain, float far)
     if (id < 0 || id >= NSFX || !(SND[id].cat == C_CUE ? S.music : S.sound)) { cur.pitch = 1.0f; cur.deg = 0; return; }
     const snd_t *d = &SND[id];
     cur.mus = 0; cur.pri = cat_pri[d->cat]; cur.duck = (d->flags & F_DUCK) != 0; cur.pitched = (d->flags & F_PITCHED) != 0;
-    cur.gain = gain * level_gain(d->cat == C_CUE ? S.music : S.sound) * db_gain((float)d->trim * 0.5f + SFX_DB);
+    cur.gain = gain * cur.vgain * level_gain(d->cat == C_CUE ? S.music : S.sound) * db_gain((float)d->trim * 0.5f + SFX_DB);
     cur.send = cat_send[d->cat] + 0.35f * far;
     if (!cur.pitched) {                                  /* the world never says the same thing twice */
         cur.pitch *= exp2_fast((rndf() - 0.5f) * (3.0f / 12.0f));
@@ -1035,6 +1053,15 @@ void sfx_at_pitch(int id, int semi, float x, float y, float z)
     cur.pitch = exp2_fast((float)semi * (1.0f / 12.0f));
     sfx_at(id, x, y, z);
     cur.pitch = 1.0f;
+}
+
+/* A wild one's call: its body's pitch, its land's timbre (open 0..15). */
+void sfx_voice(int id, int semi, int open, float x, float y, float z)
+{
+    cur.open = (float)open * (1.0f / 15.0f);
+    cur.vgain = exp2_fast((float)semi * (-0.5f / 12.0f));   /* -3 dB an octave up: the ear (and K-weighting) hears the high louder */
+    sfx_at_pitch(id, semi, x, y, z);
+    cur.open = 0.5f; cur.vgain = 1.0f;
 }
 
 /* A block's own sound (dig, break, place) by what it is made of, and how the ground is there (sfx_ground). */

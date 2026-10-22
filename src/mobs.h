@@ -30,6 +30,7 @@ typedef struct mob_s {
 #define FOX_DASH 3.0f                      /* dashes within this, */
 #define FOX_DASH_T (4 * TARGET_FPS)        /* and gives up a dash after this (frames) */
 #define FOX_FEAR 2.5f                      /* a grazer runs from a fox this near */
+#define FOX_BARK 12                        /* a fox about its ground at night barks on one rethink in this (a third of it in winter) */
 extern int wave_hold;                      /* (a test fixes the grazers and hunters: -1 to let them be) */
 int wild_grazers(int x, int z);            /* the grazers there today (eco.c): 0 none .. 128 the usual .. 255 many */
 int wild_hunters(int x, int z);            /* the hunters' (owls') */

@@ -21,6 +21,7 @@ enum {
     SFX_DIG_GRASS, SFX_DIG_SAND, SFX_DIG_GRAVEL, SFX_DIG_SNOW, SFX_DIG_ICE,
     SFX_BREAK_GRASS, SFX_BREAK_SAND, SFX_BREAK_GRAVEL, SFX_BREAK_SNOW, SFX_BREAK_LEAF, SFX_BREAK_ICE,
     SFX_SWIM, SFX_STREAM,                        /* a stroke through water; running water near (both by sfx_water's depth and speed) */
+    SFX_YIP,                                     /* a fox's bark */
     NSFX
 };
 void sfx_block(int b, int what, uint32_t r);   /* a block's own sound: what 0 dig, 1 break, 2 place; r: a little variety */
@@ -38,6 +39,7 @@ enum { G_WET = 1, G_SOAK = 2, G_DRY = 4, G_FROZEN = 8, G_BITTER = 16, G_DEAD = 3
    wood, withered plants; snowed: snow lies on it (the step is in the snow) */
 void sfx_ground(int g);                     /* before a block's sounds (sfx_block, sfx_step) */
 void sfx_water(int depth, float speed, bool under);   /* before a water sound: depth in blocks (0 a film .. 8), speed 0 still .. 1 rushing, head under */
+void sfx_voice(int id, int semi, int open, float x, float y, float z);   /* a wild one's call: semi off, open 0 purer .. 15 buzzier (kind_voice) */
 void sfx_step(int b);                      /* a step on block b */
 void audio_init(void);
 void audio_dice(uint32_t seed);             /* tests: set the sound's dice, so two states of a sound compare with the same throws */

@@ -39,6 +39,15 @@ bool mob_young(const mob_t *m) { return m->pad4 == 1 && !m->pet && (m->type == M
 static int gene_of(const mob_t *m) { return m->pet ? pet_gene(&M.pets[m->pet - 1]) : m->gene; }   /* a pet's: from its name */
 static int home_of(const mob_t *m) { return m->pet ? KIND_TYPICAL_HOME : m->home; }
 
+/* Its call, mood semitones off: a wild one's (or a pet's) from its body and land (kinds.c, kind_voice), the hopper's
+   squeak, the rooter's grunt, the fox's bark; anything else as it was. */
+static void call(const mob_t *m, int mood)
+{
+    if (!kind_drawn(m->type)) { sfx_at_pitch(m->type == MOB_GLOOM ? SFX_MOB_HURT : SFX_OINK, mood, m->x, m->y + 0.5f, m->z); return; }
+    int open, semi = kind_voice(m->type, gene_of(m), home_of(m), mob_young(m), &open);
+    sfx_voice(m->type == MOB_BUNNY ? SFX_SQUEAK : m->type == MOB_FOX ? SFX_YIP : SFX_OINK, semi + mood, open, m->x, m->y + 0.5f, m->z);
+}
+
 static float mob_w(const mob_t *m)                             /* half width: a wild one's from its genes (kinds.c) */
 {
     float bw = 0.75f, bh;
@@ -312,7 +321,7 @@ static void wild_year(uint32_t frame)
         if (mob_old(m)) {
             if (hash4((int)frame, i, 3, 98) % (ssn == WINTER ? OLD_DIE / 2 : OLD_DIE) == 0) {
                 m->dying = DIE_OLD_T; m->mx = m->mz = 0;
-                sfx_at_pitch(m->type == MOB_BUNNY ? SFX_SQUEAK : SFX_OINK, -7, m->x, m->y + 0.5f, m->z);   /* a low, last sound */
+                call(m, -7);                           /* a low, last sound */
                 trail(TK_LIFE, LF_DIED | m->type << 3);
             }
         } else if (hash4((int)frame, i, 3, 97) % (ssn == WINTER ? DIE_WINTER : DIE_YEAR) == 0) {
@@ -347,7 +356,7 @@ static void kill(mob_t *m, bool by_player)
     if (m->room) { vault_killed(m->room); m->room = 0; }
     if (m->pad3) { if (by_player) siege_killed(m); m->pad3 = 0; }
     if (m->pad4 && m->type == MOB_GLOOM) { if (by_player) ruin_killed(); m->pad4 = 0; }   /* a ruin's room: its kills kept */   /* nothing respawns: the vault keeps the count */
-    sfx_at(m->type == MOB_GLOOM ? SFX_VANISH : SFX_OINK, m->x, m->y + 0.5f, m->z);
+    if (m->type == MOB_GLOOM) sfx_at(SFX_VANISH, m->x, m->y + 0.5f, m->z); else call(m, 0);   /* a hare caught screams (its own voice) */
     m->dying = DIE_T;
 }
 
@@ -356,12 +365,12 @@ void mob_hit(int i, int dmg, float dx, float dz)
     mob_t *m = &mobs[i];
     m->kx = dx * 0.35f; m->kz = dz * 0.35f; m->vy = 0.22f;
     if (m->pet) { m->kx = m->kz = 0; m->vy = 0.15f; sfx_at(SFX_BOOP, m->x, m->y + 0.5f, m->z); return; }   /* pets: a boop */
-    if (m->type == MOB_BUNNY) { m->flee = 60; m->vy = 0.25f; sfx_at_pitch(SFX_SQUEAK, mob_young(m) ? 5 : 0, m->x, m->y + 0.5f, m->z); return; }
+    if (m->type == MOB_BUNNY) { m->flee = 60; m->vy = 0.25f; call(m, 0); return; }
     m->hp -= dmg;
     m->hurt = 8;
     if (m->type == MOB_BOAR) m->flee = 90;
     if (m->type == MOB_FOX) { m->flee = 150; m->pad1 = 0; }
-    sfx_at_pitch(m->type == MOB_GLOOM ? SFX_MOB_HURT : SFX_OINK, mob_young(m) ? 5 : 0, m->x, m->y + 0.5f, m->z);
+    call(m, 0);
     if (m->hp <= 0) { m->kx *= 1.6f; m->kz *= 1.6f; kill(m, true); }   /* the last blow sends it further */
 }
 
@@ -370,7 +379,7 @@ void mob_shock(int i, int dmg, float dx, float dz)
     mob_t *m = &mobs[i];
     float a = (dx < 0 ? -dx : dx) + (dz < 0 ? -dz : dz), n = a > 0.1f ? 1.0f / a : 0.0f;   /* away from the strike */
     m->kx = dx * n * 0.4f; m->kz = dz * n * 0.4f; m->vy = 0.25f; m->hurt = 8;
-    sfx_at_pitch(m->type == MOB_GLOOM ? SFX_MOB_HURT : m->type == MOB_BUNNY ? SFX_SQUEAK : SFX_OINK, 0, m->x, m->y + 0.5f, m->z);
+    call(m, 0);
     if (m->pet) { m->kx = m->kz = 0; return; }              /* a pet is stunned, never killed (the bond is the game's) */
     m->hp -= dmg;
     if (m->hp <= 0) kill(m, false);
@@ -829,6 +838,7 @@ static void fox_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float 
         float a = (float)(r >> 8 & 1023) * (2 * PI_F / 1024);
         bool walk = wet || (!m->fed && (r >> 20) % 3 > 0);
         m->mx = walk ? fcos(a) : 0; m->mz = walk ? fsin(a) : 0;
+        if (mood.night && (r >> 24) % (season_now() == WINTER ? FOX_BARK / 3 : FOX_BARK) == 0) call(m, 0);   /* a bark in the dark, most in winter (their mating) */
     }
     *wx = m->mx; *wz = m->mz; *sp = 0.04f;
 }
@@ -997,7 +1007,7 @@ void mobs_update(uint32_t frame)
             if (rain < SHELTER_RAIN) m->best = 0;
             wx = m->mx; wz = m->mz; sp = (m->type == MOB_BUNNY ? 0.03f : 0.035f) * (mob_old(m) ? 0.5f : 1.0f);
             if (m->type == MOB_BOAR && !m->dying && hash4((int)frame, i, 2, 96) % 420 == 0)   /* a content grunt now and then, lower than its hurt one */
-                sfx_at_pitch(SFX_OINK, mob_young(m) ? 4 : -4, m->x, m->y + 0.5f, m->z);
+                call(m, -4);
             if (mob_young(m)) {                                /* a young one keeps to its mother, or to the nearest grown one of its kind */
                 const mob_t *mo = m->pad1 ? &mobs[m->pad1 - 1] : NULL;
                 if (!mo || mo->type != m->type || mo->pet || mo->dying || mob_young(mo)) {

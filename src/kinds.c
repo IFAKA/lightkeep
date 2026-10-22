@@ -15,9 +15,11 @@
  *   - Countershading (Thayer): the belly is lighter than the back.
  *   - Eyes: a grazer's on the side of its head, to see round it.
  *   - Domestication (Wilkins et al. 2014): a pet's coat is patched with white.
+ * Its call follows its body and land the same way (kind_voice).
  * build/kinds checks each rule moves the look the way it says, and that each fails with its cause switched off.
  */
 #include "lightkeep.h"
+#include <math.h>
 
 typedef struct { int L, T, E, G, tail, head, fluff, w, h; } shape_t;   /* body length and rows, ears, legs, tail, head */
 
@@ -93,6 +95,20 @@ void kind_look(int type, int gene, int home, int season, bool pied, kind_look_t 
     for (int i = 0; i < 3; i++) k->rgb[4][i] = (uint8_t)(a[i] * 13 / 16);              /* legs: the body a shade down */
     k->rgb[5][0] = (uint8_t)(a[0] * 58 / 100); k->rgb[5][1] = (uint8_t)(a[1] * 62 / 100);   /* the shadow side: darker, cooler */
     k->rgb[5][2] = (uint8_t)clampi(a[2] * 72 / 100 + 18, 0, 255);
+}
+
+/* Its call. A call's pitch falls with body mass, f ~ M^-0.4 (Fletcher 2004, over insects to elephants): mass goes as
+ * the cube of its length, so -14.4 semitones an octave of length; a young one (YOUNG_K the length) calls higher.
+ * Where it was born shapes it too (Morton 1975, the acoustic adaptation; Boncoraglio & Saino 2007 find it across
+ * birds): in a wet, closed forest a call is lower and purer (leaves scatter the high and the buzzy), on dry open
+ * ground higher and buzzier. */
+int kind_voice(int type, int gene, int home, bool young, int *open)
+{
+    float l0 = type == MOB_BUNNY ? 3.0f : type == MOB_FOX ? 4.0f : 5.0f, dl = type == MOB_BOAR ? 4.0f : 3.0f;
+    float len = (l0 + dl * (float)gene / 256.0f) / (l0 + dl * 0.5f) * (young ? YOUNG_K : 1.0f);
+    int w = home & 15;
+    *open = 15 - w;
+    return clampi((int)lroundf(-14.4f * log2f(len)) + (7 - w) * 3 / 7, -3, 12);   /* -3: a big call stays over the little speaker's 300 Hz */
 }
 
 int pet_gene(const pet_t *p)

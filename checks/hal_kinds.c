@@ -12,6 +12,9 @@
  *   eyes     a grazer's eye is on the side of its head, not at its front
  *   pet      a pet's coat has white patches; a wild one's none
  *   variety  the lands make many looks: over 36 lands x 3 kinds x 8 genes, at least 150 differ
+ *   voice    a call is lower the bigger the body (the smallest gene's 4 semitones over the biggest's), higher the
+ *            young (6); lower where wet and closed than where dry and open (2); through the sound itself: its voices'
+ *            pitch follows, and more of them are rough (noise, pulses) in the open than in a forest
  *
  * usage: build/kinds [sheet.ppm]   (exit status 1 on a failure; with a path, a picture of the kinds by land)
  */
@@ -25,6 +28,8 @@
 #include "../games/lightkeep/lightkeep.h"
 
 static int checks, fails;
+static int spy_n, spy_rough; static double spy_lf;
+static void spy(int wave, float f0, float f1, int pitched) { (void)f1; (void)pitched; spy_n++; spy_rough += wave != 1 && wave != 2; spy_lf += log2(f0); }   /* audio.c: 1 tri, 2 sine */
 uint32_t hal_time_us(void) { return 0; }
 void hal_present_rect(const uint16_t *fb, rect_t r) { (void)fb; (void)r; }
 void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
@@ -182,6 +187,33 @@ int main(int argc, char **argv)
     }
     printf("variety: %d looks over 36 lands x 3 kinds x 8 genes\n", ns);
     CHECK(ns >= 150, "many looks (%d)", ns);
+
+    /* ---------- voice ---------- */
+    static const int call_id[NT] = {SFX_SQUEAK, SFX_OINK, SFX_YIP};
+    S.sound = 1; audio_spy = spy;
+    for (int t = 0; t < NT; t++) {
+        int o, small = kind_voice(types[t], 0, KIND_TYPICAL_HOME, false, &o), big = kind_voice(types[t], 255, KIND_TYPICAL_HOME, false, &o);
+        int young = kind_voice(types[t], 128, KIND_TYPICAL_HOME, true, &o), grown = kind_voice(types[t], 128, KIND_TYPICAL_HOME, false, &o);
+        int ow, od, wet = kind_voice(types[t], 128, 7 << 4 | 15, false, &ow), dry = kind_voice(types[t], 128, 7 << 4 | 0, false, &od);
+        double lf[2], rough[2];
+        for (int k = 0; k < 2; k++) {                                  /* the sound: a big one in a forest, a small one on open ground */
+            int n = 0, r = 0; double f = 0;
+            for (int rep = 0; rep < 20; rep++) {
+                audio_init(); spy_n = spy_rough = 0; spy_lf = 0;
+                sfx_voice(call_id[t], k ? 12 : -3, k ? 15 : 0, P.x, P.y + 1.0f, P.z);
+                n += spy_n; r += spy_rough; f += spy_lf;
+            }
+            lf[k] = n ? f / n : 0; rough[k] = n ? (double)r / n : 0;
+        }
+        printf("voice: %s small %+d big %+d, young %+d grown %+d, dry %+d (open %d) wet %+d (open %d); sound %.2f to %.2f octaves, rough %.2f to %.2f\n",
+               tname[t], small, big, young, grown, dry, od, wet, ow, lf[0], lf[1], rough[0], rough[1]);
+        CHECK(small >= big + 4, "%s: a bigger body calls lower (%+d, %+d)", tname[t], small, big);
+        CHECK(young >= grown + 6, "%s: a young one calls higher (%+d, %+d)", tname[t], young, grown);
+        CHECK(dry >= wet + 2 && od > ow, "%s: lower where wet and closed (%+d, %+d; open %d, %d)", tname[t], dry, wet, od, ow);
+        CHECK(lf[1] > lf[0] + 1.0, "%s: the sound's pitch follows (%.2f, %.2f)", tname[t], lf[0], lf[1]);
+        CHECK(rough[1] > rough[0] + 0.2, "%s: rougher in the open (%.2f, %.2f)", tname[t], rough[0], rough[1]);
+    }
+    audio_spy = NULL;
     if (argc > 1) {
         FILE *f = fopen(argv[1], "wb");
         if (f) { fprintf(f, "P6\n%d %d\n255\n", 12 * CW, NT * 6 * CH); for (int y = 0; y < NT * 6 * CH; y++) fwrite(sheet[y], 3, 12 * CW, f); fclose(f); }

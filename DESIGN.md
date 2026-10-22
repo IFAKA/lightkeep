@@ -134,7 +134,11 @@ nearest grazer it can take, slow while far, then a 4 s dash: a young one is caug
 away, a boar much bigger than it is let be, and a grazer runs from a fox 2.5 blocks off. Fed, it rests a minute. It
 keeps 7 blocks from you, so a hunted bunny that runs to you is safe; it takes no food from a hand. A fox you kill is
 one fewer hunter in its cell, so its grazers grow there (build/hunt: 8 checks; the trail logs each dash, caught or
-not, WA_HUNT). At night an owl hoots from a tree near you, more often where the hunters are many (build/wild; trail
+not, WA_HUNT). Each one's call comes from its body and land the same way: the bigger, the lower (a call's pitch
+falls with mass, f ~ M^-0.4), a young one's higher; where it was born wet and closed (forest) lower and purer, dry and
+open higher and buzzier (the acoustic adaptation). The hopper squeaks, the rooter grunts, the fox barks, at night,
+most in winter (build/kinds: 5 voice checks a kind, through the sound itself; build/sound: each call in its band from
+forest to open, smallest young to biggest). At night an owl hoots from a tree near you, more often where the hunters are many (build/wild; trail
 TK_WILD when the grazers' level where you are turns). A bunny or boar within 10 blocks of a fire runs from it at a run; over a burn (bare earth round the tree) the owl is silent, and no grazer comes onto the burn until its grass is back (build/chain: a boar 4 blocks downwind ran 9.9 blocks in 3 s, 0.1 with no fire; 18 grazers came, none onto the burn; after the regrowth 9 of 23 onto it).
 
 Soil food and frozen ground (world.c, milestone 16): a farmland hoed from grass is rich, from bare dirt already poor.

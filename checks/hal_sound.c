@@ -51,6 +51,7 @@ static const char *const sfx_name[NSFX] = {
     "back", "no", "step_stone", "step_wood", "step_gravel", "step_leaf", "vanish", "dusk", "dawn", "door_shut", "pour", "scoop", "thunder", "roof", "rain",
     "step_dirt", "step_sand", "step_snow", "step_ice", "dig_grass", "dig_sand", "dig_gravel", "dig_snow", "dig_ice",
     "break_grass", "break_sand", "break_gravel", "break_snow", "break_leaf", "break_ice", "swim", "stream",
+    "yip",
 };
 
 /* the spec: each sound's category, so its loudness band */
@@ -74,6 +75,7 @@ static const uint8_t sfx_cat[NSFX] = {
     [SFX_DIG_SAND] = HIT, [SFX_DIG_GRAVEL] = HIT, [SFX_DIG_SNOW] = HIT, [SFX_DIG_ICE] = HIT, [SFX_BREAK_GRASS] = ACT,
     [SFX_BREAK_SAND] = ACT, [SFX_BREAK_GRAVEL] = ACT, [SFX_BREAK_SNOW] = ACT, [SFX_BREAK_LEAF] = ACT, [SFX_BREAK_ICE] = ACT,
     [SFX_SWIM] = STP, [SFX_STREAM] = AMB,
+    [SFX_YIP] = CRE,
 };
 
 static void wav(const char *path, const int16_t *s, int n)
@@ -626,6 +628,27 @@ int main(int argc, char **argv)
 
     printf("RAM: %zu B of %d (the mix's %zu)\n", runner_ram(), RAM_BUDGET_BYTES, audio_ram());
     CHECK(runner_ram() <= RAM_BUDGET_BYTES, "RAM %zu B over the budget %d", runner_ram(), RAM_BUDGET_BYTES);
+
+    /* a wild one's call in a wet forest and on dry open ground, its smallest young and its biggest: still in band, still
+       over 300 Hz (the mean of four casts, its own dice: last, so the others' throws are as they were) */
+    {
+        static const int calls[3] = {SFX_SQUEAK, SFX_OINK, SFX_YIP};
+        for (int c = 0; c < 3; c++) for (int o = 0; o <= 15; o += 15) for (int s = -3; s <= 12; s += 15) {
+            double mx = 0, lo = 0, mean;
+            for (int r = 0; r < 4; r++) {
+                audio_init(); audio_space(0); spy_n = 0;
+                audio_dice(0x9E3779B9u + 7919u * (uint32_t)r);
+                sfx_voice(calls[c], s, o, P.x, P.y + 1.0f, P.z);
+                game_audio(buf, AUDIO_HZ * 4);
+                int n = AUDIO_HZ * 4; while (n > 0 && buf[n - 1] == 0) n--;
+                double m1; loudness(buf, n, 200, &m1, &mean);
+                mx += m1 / 4; lo += low_share(buf, n) * 25;
+            }
+            printf("%-12s open %2d %+3d   %7.1f %6.1f\n", sfx_name[calls[c]], o, s, mx, lo);
+            CHECK(fabs(mx - cat_target[CRE]) <= cat_tol[CRE], "%s open %d %+d: %.1f LUFS, creatures -22 +- 3.5", sfx_name[calls[c]], o, s, mx);
+            CHECK(lo < 30.0, "%s open %d %+d: %.0f%% under 300 Hz", sfx_name[calls[c]], o, s, lo);
+        }
+    }
 
     printf("sound: %d checks, %d failed  (%s)\n", checks, failed, failed ? "FAIL" : "PASS");
     return failed ? 1 : 0;

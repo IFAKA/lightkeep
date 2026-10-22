@@ -24,5 +24,8 @@ void kind_look(int type, int gene, int home, int season, bool pied, kind_look_t 
 void kind_paint(int type, int gene, int home, bool pied, int frame, uint8_t *px);   /* frame 0 still, 1-2 a step, 3 the blink; k.w x k.h */
 void kind_size(int type, int gene, int home, float *bw, float *bh);   /* in blocks */
 int  pet_gene(const pet_t *p);             /* a pet's gene: from its name (the save has no room for one) */
+/* Its call: semitones off its kind's own (lower the bigger, f ~ M^-0.4; higher the young), and *open, how open its
+   land is (0 a wet forest: lower, purer .. 15 dry open ground: higher, buzzier; the acoustic adaptation). */
+int  kind_voice(int type, int gene, int home, bool young, int *open);
 
 #endif /* LK_KINDS_H */
