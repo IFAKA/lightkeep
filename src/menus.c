@@ -837,12 +837,12 @@ static void draw_wardrobe(uint16_t *fb)
     /* the one picked, wearing it */
     int bx = r.x + 132, by = r.y + 30, hat = -1;
     kit_stage(fb, (rect_t){bx, by, 154, 114});
-    if (cur == 0) { hat = S.hat; draw_creature(fb, bx + 61, by + 22, 4, 0, hat, false); }
+    if (cur == 0) { hat = S.hat; draw_creature(fb, bx + 61, by + 22, 4, 0, NULL, hat, false); }
     else if (cur <= npets()) {
         const pet_t *pt = &M.pets[pet_of_row(cur)];
         hat = pt->hat;
-        if (pt->type == MOB_BOAR) draw_creature(fb, bx + 41, by + 46, 6, MOB_BOAR, hat, false);
-        else draw_creature(fb, bx + 53, by + 40, 6, pt->type, hat, false);
+        if (pt->type == MOB_BOAR) draw_creature(fb, bx + 41, by + 46, 6, MOB_BOAR, pt, hat, false);
+        else draw_creature(fb, bx + 53, by + 40, 6, pt->type, pt, hat, false);
     }
     if (hat >= 0) {
         kit_text_cs(fb, bx, 154, by + 94, hat_name[hat], K_TEXT, 2);

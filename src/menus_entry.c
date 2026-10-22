@@ -145,7 +145,7 @@ void draw_entry(uint16_t *fb)
     kit_text_c(fb, r, r.y + 8, head[E.kind], K_TITLE);
     if (E.kind == E_PET_NAME) {
         int t = M.pets[E.arg].type;
-        draw_creature(fb, r.x + (r.w - (t == MOB_BOAR ? 48 : 32)) / 2, r.y + (t == MOB_BOAR ? 42 : 38), 4, t, M.pets[E.arg].hat, false);
+        draw_creature(fb, r.x + (r.w - (t == MOB_BOAR ? 48 : 32)) / 2, r.y + (t == MOB_BOAR ? 42 : 38), 4, t, &M.pets[E.arg], M.pets[E.arg].hat, false);
     }
     else if (E.kind == E_CHECK) kit_text_c(fb, r, r.y + 40, "MIN SEC   CODE", K_MUTED);
     else if (E.kind == E_WORLD_CODE) kit_text_c(fb, r, r.y + 40, "6 LETTERS FROM A FRIEND", K_MUTED);
@@ -315,7 +315,7 @@ void draw_names(uint16_t *fb)
     if (NP.kind == E_PET_NAME) {
         const pet_t *p = &M.pets[NP.arg];
         int bx = r.x + 6 + lw + (r.w - 12 - lw - (p->type == MOB_BOAR ? 48 : 32)) / 2;
-        draw_creature(fb, bx, r.y + 70, 4, p->type, p->hat, false);
+        draw_creature(fb, bx, r.y + 70, 4, p->type, p, p->hat, false);
     }
     const char *a = NP.sel == 1 ? "YOUR OWN NAME, UP TO 8 LETTERS" : NP.sel == 0 && NP.kind == E_PET_NAME ? "THE NAME IT HAS NOW" :
                     NP.kind == E_PET_NAME ? "A NAME FOR YOUR PET" : "A NAME FOR YOUR WORLD";

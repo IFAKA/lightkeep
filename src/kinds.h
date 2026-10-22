@@ -1,0 +1,28 @@
+/*
+ * kinds.h - what kinds.c offers the other files. Included by lightkeep.h: include that, not this.
+ */
+#ifndef LK_KINDS_H
+#define LK_KINDS_H
+
+/* ---------- a wild one's body, coat and voice from its genes (kinds.c) ----------
+ * A wild grazer or hunter is drawn from its cell (eco.c): its trait (gene, 0 small .. 255 big) and its birthplace
+ * (home: cold << 4 | wet, 0..15 each). Its looks follow the rules animals follow: bigger in the cold (Bergmann),
+ * shorter ears and legs in the cold (Allen), darker where wet, pale where dry (Gloger), the coat of its ground and
+ * white in a cold land's winter (moulting by day length), a light belly (countershading), eyes to the side on a
+ * grazer, to the front on a hunter; a pet's coat is patched with white (domestication). */
+#define KIND_W 12                          /* the most texels a wild one is, across and up (8 a block) */
+#define KIND_H 8
+#define KIND_TYPICAL_HOME (7 << 4 | 8)     /* a mild, middling land: the album's and a pet's */
+typedef struct {
+    uint8_t w, h, legs;                    /* texels; the bottom rows that are legs (a sitting pet tucks them under) */
+    int8_t  hx, hy;                        /* where a hat goes (texels; hy < 0 above the top row) */
+    uint8_t rgb[6][3];                     /* a body, b belly, c eye, d dark points, e legs, f the body's shadow side */
+} kind_look_t;
+bool kind_drawn(int type);                 /* a type whose looks come from here (the grazers, the hunter) */
+int  kind_home(int x, int z);              /* the birthplace code of a block: cold << 4 | wet */
+void kind_look(int type, int gene, int home, int season, bool pied, kind_look_t *k);
+void kind_paint(int type, int gene, int home, bool pied, int frame, uint8_t *px);   /* frame 0 still, 1-2 a step, 3 the blink; k.w x k.h */
+void kind_size(int type, int gene, int home, float *bw, float *bh);   /* in blocks */
+int  pet_gene(const pet_t *p);             /* a pet's gene: from its name (the save has no room for one) */
+
+#endif /* LK_KINDS_H */

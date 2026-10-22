@@ -311,7 +311,7 @@ int eco_trait(int x, int z, int kind, uint32_t r)
     const uint8_t *n = kind == EK_HUNTER ? e.kn : e.hn, *t = kind == EK_HUNTER ? e.kt : e.ht;
     float a = amt(n[0]), b = amt(n[1]);
     int k = a + b > 0 && unit(r) * (a + b) >= a, v = t[k] + (int)((r >> 4) & 15) - 8;   /* a kind by its count; one of it a little unlike the next */
-    return v < 0 ? 0 : v > 255 ? 255 : v;
+    return (v < 0 ? 0 : v > 255 ? 255 : v) | k << 8;
 }
 
 int eco_plants(int x, int z)

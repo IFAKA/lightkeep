@@ -49,6 +49,7 @@ climate  build/climate
 body     build/body
 wild     build/wild
 life     build/life
+kinds    build/kinds
 storm    build/storm
 water    build/water
 air      build/air

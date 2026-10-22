@@ -91,7 +91,7 @@ int main(void)
     for (int i = 0; i < 16; i++) for (int j = 0; j < 16; j++) {
         int x = px + (i - 8) * 4 * ECO_C, z = pz + (j - 8) * 4 * ECO_C;
         clim_t k = climate_at(x + 16, z + 16);
-        double t = 0; for (int r = 0; r < 32; r++) t += eco_trait(x, z, EK_GRAZER, (uint32_t)r * 2654435761u);
+        double t = 0; for (int r = 0; r < 32; r++) t += eco_trait(x, z, EK_GRAZER, (uint32_t)r * 2654435761u) & 255;
         t /= 32;
         double c = -k.t;
         sc += c; st += t; scc += c * c; stt += t * t; sct += c * t; n++;

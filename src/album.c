@@ -140,9 +140,9 @@ void album_icon(uint16_t *fb, int x, int y, int k, bool found)
         else kit_item(fb, x, y, a->id, KI_SHADOW);
     } else if (a->kind == AL_MOB) {
         draw_creature(fb, x + (a->id == MOB_BOAR ? 2 : 4), y + (a->id == MOB_GLOOM ? 0 : 4),
-                      1, a->id, HAT_NONE, !found);
+                      1, a->id, NULL, HAT_NONE, !found);
     } else if (a->id == PL_PET) {
-        draw_creature(fb, x + 2, y + 4, 1, MOB_BOAR, HAT_PARTY, !found);
+        draw_creature(fb, x + 2, y + 4, 1, MOB_BOAR, NULL, HAT_PARTY, !found);
     } else {
         if (found) kit_item(fb, x, y, place_icon_of(a->id), KI_NORMAL);
         else kit_item(fb, x, y, place_icon_of(a->id), KI_SHADOW);

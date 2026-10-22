@@ -36,8 +36,22 @@ void pet_name(const pet_t *p, char *out)
 
 bool mob_old(const mob_t *m) { return m->pad4 == 2 && !m->pet && (m->type == MOB_BUNNY || m->type == MOB_BOAR); }
 bool mob_young(const mob_t *m) { return m->pad4 == 1 && !m->pet && (m->type == MOB_BUNNY || m->type == MOB_BOAR); }
-static float mob_w(const mob_t *m) { return (m->type == MOB_GLOOM ? 0.3f : m->type == MOB_BOAR ? 0.4f : 0.25f) * (mob_young(m) ? YOUNG_K : 1.0f); }   /* half width */
-static float mob_h(const mob_t *m) { return (m->type == MOB_GLOOM ? 1.8f : m->type == MOB_BOAR ? 0.8f : m->type == MOB_OWL ? 0.6f : 0.55f) * (mob_young(m) ? YOUNG_K : 1.0f); }
+static int gene_of(const mob_t *m) { return m->pet ? pet_gene(&M.pets[m->pet - 1]) : m->gene; }   /* a pet's: from its name */
+static int home_of(const mob_t *m) { return m->pet ? KIND_TYPICAL_HOME : m->home; }
+
+static float mob_w(const mob_t *m)                             /* half width: a wild one's from its genes (kinds.c) */
+{
+    float bw = 0.75f, bh;
+    if (kind_drawn(m->type)) kind_size(m->type, gene_of(m), home_of(m), &bw, &bh);
+    float w = m->type == MOB_GLOOM ? 0.3f : kind_drawn(m->type) ? (bw * 0.32f < 0.42f ? bw * 0.32f : 0.42f) : 0.25f;
+    return w * (mob_young(m) ? YOUNG_K : 1.0f);
+}
+static float mob_h(const mob_t *m)
+{
+    float bw, bh = 0.7f;
+    if (kind_drawn(m->type)) kind_size(m->type, gene_of(m), home_of(m), &bw, &bh);
+    return (m->type == MOB_GLOOM ? 1.8f : m->type == MOB_OWL ? 0.6f : bh * 0.8f) * (mob_young(m) ? YOUNG_K : 1.0f);
+}
 
 /* ---------- sun stones: where they are (the edit table), looked up again when the world changes ---------- */
 #define NSUN 16
@@ -231,7 +245,9 @@ static void spawn(uint32_t frame)
     if (moonlit) cap /= 2;
     if (np >= cap || (sky_S < 6 && !moonlit) || get(x, y - 1, z) != GRASS || !standable(x, y, z)) return;
     memset(m, 0, sizeof *m);
-    m->type = (r >> 24) & 1 ? MOB_BUNNY : MOB_BOAR; m->hp = 10;
+    int gk = eco_trait(x, z, EK_GRAZER, hash4((int)frame, x, z, 92));   /* one of the cell's two kinds: the smaller hops, the bigger roots */
+    m->type = gk >> 8 ? MOB_BOAR : MOB_BUNNY; m->hp = 10;
+    m->gene = (uint8_t)gk; m->home = (uint8_t)kind_home(x, z);
     m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
     /* born in spring (one mother in two), a few in summer, none in autumn or winter: a young one at her side */
     uint32_t q = hash4((int)frame, 13, 5, 91) % 4;
@@ -240,6 +256,7 @@ static void spawn(uint32_t frame)
         mob_t *c = &mobs[j];
         memset(c, 0, sizeof *c);
         c->type = m->type; c->hp = 4; c->pad4 = 1; c->pad1 = (uint8_t)(free_i + 1);   /* pad1: its mother */
+        c->gene = m->gene; c->home = m->home;
         c->x = m->x + 0.9f; c->y = m->y; c->z = m->z;
         trail(TK_LIFE, LF_YOUNG | c->type << 3);
         return;
@@ -298,7 +315,7 @@ static void kill(mob_t *m, bool by_player)
         if (!n) toast("NO MEAT ON THIS ONE", "YOU CARRY PLENTY OF FOOD");   /* the stock is high: the wild gives less */
         else toast(got ? a : "INVENTORY FULL", got < n ? "SOME MEAT WAS LOST" : NULL);
         tally_wild(n > 0);
-        eco_killed(ffloor(m->x), ffloor(m->z), EK_GRAZER, 160);   /* (a boar: the bigger kind, until a wild one carries its own) */
+        eco_killed(ffloor(m->x), ffloor(m->z), EK_GRAZER, m->gene);
     }
     if (by_player && m->type == MOB_GLOOM) {
         director_event(0);
@@ -792,6 +809,7 @@ void mobs_update(uint32_t frame)
             }
         }
         if (!m->pet && m->type != MOB_GLOOM && d2 < 16.0f && frame % 15 == 0) album_find(AL_MOB, m->type);
+        if (!m->pet && kind_drawn(m->type) && d2 < 16.0f && !m->pad0) { m->pad0 = 1; trail(TK_WILD, WA_MET | (m->gene >> 6 | (m->type == MOB_BOAR) << 2) << 3); }   /* pad0: met */
 
         /* where to walk */
         float sp = 0, wx = 0, wz = 0;
@@ -1010,7 +1028,7 @@ uint32_t mobs_sig(void)
         if (dx * dx + dz * dz > (float)(LK_MAX_DIST + 2) * (LK_MAX_DIST + 2)) continue;
         uint32_t v[7];
         memcpy(v, &m->x, 4); memcpy(v + 1, &m->y, 4); memcpy(v + 2, &m->z, 4);
-        memcpy(v + 3, &m->mx, 4); v[4] = (m->hurt ? 1u : 0u) | (uint32_t)m->dying << 1 | (uint32_t)m->shake << 9 | (uint32_t)(m->wett >> 3) << 14 | (uint32_t)mob_blinks(m) << 24; v[5] = m->type;
+        memcpy(v + 3, &m->mx, 4); v[4] = (m->hurt ? 1u : 0u) | (uint32_t)m->dying << 1 | (uint32_t)m->shake << 9 | (uint32_t)(m->wett >> 3) << 14 | (uint32_t)mob_blinks(m) << 24; v[5] = m->type | (uint32_t)m->gene << 8 | (uint32_t)m->home << 16;
         v[6] = (m->pet ? M.pets[m->pet - 1].hat + 1u : 0u) | (m->love ? 64u + (m->love & 8) : 0u)
              | (m->pet && M.pets[m->pet - 1].bond >= BOND_GLOW ? 128u : 0u) | (m->pet && m->fed ? 256u : 0u);
         for (int k = 0; k < 7; k++) h = (h ^ v[k]) * 16777619u;

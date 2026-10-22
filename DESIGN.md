@@ -118,7 +118,16 @@ climate's). How many grazers and owls are out near you is
 the cell's count (128 the land's usual): up to twice as many where they are many; a boar you kill is one fewer there,
 and the cell grows back (build/life: 13 checks; the live cell 0.97x its settled year, the grazers swing 68% round
 their mean in a year, size against cold r 0.90, a hunted cell back to 80% in 12 model days, 260 B of RAM, 15 us a
-model day). At night an owl hoots from a tree near you, more often where the hunters are many (build/wild; trail
+model day). Each wild grazer is one of its cell's two kinds, drawn by their counts: the smaller kind hops (a bunny's
+way), the bigger roots on four legs (a boar's), and its trait is its gene. Its body and coat are painted from the gene
+and its birthplace (kinds.c), by the rules real animals follow: bigger with its gene, which follows the cold
+(Bergmann); shorter ears and legs in the cold (Allen); darker where wet, paler where dry (Gloger); the coat of its
+ground, sand to loam to forest floor, greyer in the cold, and a hopper white in a cold land's winter (moulting by day
+length); a light belly (countershading); eyes to the side; a shaggy coat on a big rooter of the cold. A pet's coat is
+patched with white (domestication) and its gene comes from its name, as the save has no room for one. Every gene and
+land is the world's 8 texels a block, with a step and a blink (build/kinds: 16 checks, 512 looks over 36 lands x 8
+genes; `build/kinds FILE.ppm` draws them by land and season). The trail logs each wild one that comes within 4 blocks,
+its size and kind (TK_WILD, WA_MET). At night an owl hoots from a tree near you, more often where the hunters are many (build/wild; trail
 TK_WILD when the grazers' level where you are turns). A bunny or boar within 10 blocks of a fire runs from it at a run; over a burn (bare earth round the tree) the owl is silent, and no grazer comes onto the burn until its grass is back (build/chain: a boar 4 blocks downwind ran 9.9 blocks in 3 s, 0.1 with no fire; 18 grazers came, none onto the burn; after the regrowth 9 of 23 onto it).
 
 Soil food and frozen ground (world.c, milestone 16): a farmland hoed from grass is rich, from bare dirt already poor.

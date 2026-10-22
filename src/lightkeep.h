@@ -216,6 +216,7 @@ typedef struct {
 #include "marches.h"
 #include "mobs.h"
 #include "eco.h"
+#include "kinds.h"
 #include "items.h"
 #include "ui.h"
 #include "audio.h"

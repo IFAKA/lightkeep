@@ -54,6 +54,6 @@ enum { HAT_NONE, HAT_CAP, HAT_FLOWERS, HAT_PARTY, HAT_BOW, HAT_TOP, HAT_CROWN,
 extern const char *const hat_name[NHAT];
 bool hat_unlocked(int h);
 int  hat_need(int h);
-void draw_creature(uint16_t *fb, int x, int y, int sc, int type, int hat, bool shadow);   /* type 0 = the player */
+void draw_creature(uint16_t *fb, int x, int y, int sc, int type, const pet_t *pet, int hat, bool shadow);   /* type 0 = the player; pet: a pet's own looks, NULL a typical wild one */
 
 #endif /* LK_RENDER_H */
