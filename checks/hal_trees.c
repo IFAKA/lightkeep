@@ -357,6 +357,23 @@ int main(int argc, char **argv)
                 else { P.x = (float)ex[e].tx + d; P.z = (float)ex[e].tz + 0.5f; P.yaw = 3.14159f; }
                 P.y = (float)ex[e].fork - 1; P.pitch = 0.2f;
                 shot(n);
+                {   /* a limb's end in its leaves, from the open air beside it (as the player saw a pole stop under leaves) */
+                    static const int dx4[4] = {1, -1, 0, 0}, dz4[4] = {0, 0, 1, -1};
+                    bool done = false;
+                    for (int y = WH - 2; y > ex[e].g && !done; y--)
+                        for (int i = -R; i <= R && !done; i++) for (int k = -R; k <= R && !done; k++) {
+                            int x = ex[e].tx + i, z = ex[e].tz + k;
+                            if ((i == 0 && k == 0) || get(x, y, z) != LOG || get(x, y + 1, z) != LEAVES) continue;
+                            for (int d = 0; d < 4 && !done; d++)
+                                if (get(x + dx4[d], y, z + dz4[d]) == AIR && get(x + 2 * dx4[d], y, z + 2 * dz4[d]) == AIR && get(x + 2 * dx4[d], y + 1, z + 2 * dz4[d]) == AIR) {
+                                    P.x = (float)x + 0.5f + 1.6f * dx4[d]; P.z = (float)z + 0.5f + 1.6f * dz4[d]; P.y = (float)y - 1.3f;
+                                    P.yaw = atan2f((float)-dz4[d], (float)-dx4[d]); P.pitch = 0.15f;
+                                    snprintf(n, sizeof n, "%s-tip", nm[e]);
+                                    shot(n);
+                                    done = true;
+                                }
+                        }
+                }
                 for (int i = -R; i <= R; i++) for (int k = -R; k <= R; k++) for (int y = ex[e].g + 1; y < WH; y++)   /* bare: its wood alone */
                     if (get(ex[e].tx + i, y, ex[e].tz + k) == LEAVES) set_block(ex[e].tx + i, y, ex[e].tz + k, AIR);
                 snprintf(n, sizeof n, "%s-bare", nm[e]);

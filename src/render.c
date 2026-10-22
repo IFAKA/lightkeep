@@ -159,7 +159,9 @@ static bool torch_hit(int x, int y, int z, float ex, float ey, float ez, float d
 
 /* A wild tree's branch (a LOG cell with a radius r, lightkeep.h): a pole of 2r/16 at the cell's middle with an arm
  * out to each face whose neighbour is wood too, as thin as the thinner of the two (a branch joins its trunk at its
- * own size; a fence's way, and the Dynamic Trees mod's). *ax: the axis of the part hit, for its bark's grain. */
+ * own size; a fence's way, and the Dynamic Trees mod's), and a twig of half its width (2/16 at least) into each leaf
+ * beside it (twig_hit goes on inside the leaf at the same width), so a branch runs into its leaves instead of ending cut under them. *ax: the axis of the part
+ * hit, for its bark's grain. */
 static bool branch_hit(int r, int x, int y, int z, float ox_, float oy, float oz_, float dx, float dy, float dz, int *t, int *side, int *ax)
 {
     static const int8_t nb[6][3] = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
@@ -169,8 +171,8 @@ static bool branch_hit(int r, int x, int y, int z, float ox_, float oy, float oz
         int nx = x + nb[k][0], ny = y + nb[k][1], nz = z + nb[k][2];
         if (ny < 0 || ny >= WH || !in_window(nx, nz)) continue;
         int c = vox[col_of(nx, nz) * WH + ny];
-        if ((c & BM) != LOG) continue;
-        int nr = c >> LSH, a = k >> 1;
+        if ((c & BM) != LOG && (c & BM) != LEAVES) continue;
+        int nr = (c & BM) == LEAVES ? (r > 3 ? r >> 1 : 1) : c >> LSH, a = k >> 1;
         float wa = (float)(nr && nr < r ? nr : r) * (1.0f / 16);
         for (int i = 0; i < 3; i++) { lo[i] = 0.5f - wa; hi[i] = 0.5f + wa; }
         if (k & 1) hi[a] = 1; else lo[a] = 0;
@@ -198,6 +200,28 @@ static inline bool leaf_hole(int x, int z, int side, float px, float py, float p
     U += (int)h; V += (int)(h >> 4);
     int t = tex[LEAVES - 1][0][0][((V & 15) << 4) + (U & 15)];
     return t == leaf_gap;
+}
+
+/* Inside a leaf beside a tree's wood (a whole trunk or a branch): a twig from that face to the leaf's middle, seen
+ * through the leaf's gaps, as wide as the branch's own twig (branch_hit) that meets it at the face. */
+static bool twig_hit(int x, int y, int z, float ox_, float oy, float oz_, float dx, float dy, float dz, int *t, int *side, int *ax)
+{
+    static const int8_t nb[6][3] = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
+    float lo[3], hi[3];
+    int best = 1 << 30, bs = 0, ba = 1, tt, ss;
+    for (int k = 0; k < 6; k++) {
+        int nx = x + nb[k][0], ny = y + nb[k][1], nz = z + nb[k][2];
+        if (ny < 0 || ny >= WH || !in_window(nx, nz)) continue;
+        int c = vox[col_of(nx, nz) * WH + ny], r = c >> LSH, a = k >> 1;
+        if ((c & BM) != LOG) continue;
+        float w = (float)(r > 3 ? r >> 1 : 1) * (1.0f / 16);
+        for (int i = 0; i < 3; i++) { lo[i] = 0.5f - w; hi[i] = 0.5f + w; }
+        if (k & 1) hi[a] = 1; else lo[a] = 0;
+        if (box_hit(lo, hi, ox_, oy, oz_, dx, dy, dz, &tt, &ss) && tt < best) { best = tt; bs = ss; ba = a; }
+    }
+    if (best == 1 << 30) return false;
+    *t = best; *side = bs; *ax = ba;
+    return true;
 }
 
 /* Ray against a plant's two crossed pictures (the cell's diagonals), skipping
@@ -347,7 +371,11 @@ static inline void march(float ex, float ey, float ez, float dx, float dy, float
             int bed;
             if (b == LEAVES && see_glass) {
                 float tf = (float)t * (1.0f / ONE);
-                if (leaf_hole(ix, iz, side, ex + dx * tf, ey + dy * tf, ez + dz * tf)) continue;
+                if (leaf_hole(ix, iz, side, ex + dx * tf, ey + dy * tf, ez + dz * tf)) {   /* through a gap: a twig inside, or on */
+                    int ax;
+                    if (!twig_hit(ix, iy, iz, ex - (float)ix, ey - (float)iy, ez - (float)iz, dx, dy, dz, &t, &side, &ax)) continue;
+                    c = cell_of(ax == 1 ? LOG : ax ? LOG_Z : LOG_X);
+                }
             }
             if (b == LOG && c >> LSH) {                     /* a branch: a pole and its arms */
                 int ax;
@@ -1721,7 +1749,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     float hx = ox + dx * tf - cam.bx, hy = oy + dy * tf, hz = oz + dz * tf - cam.bz;
     float u, v;
     int face, plane, qx = h->x, qy = h->y, qz = h->z;      /* q: the air cell in front of the face */
-    bool thin = (h->b == LOG || h->b == LOG_X || h->b == LOG_Z) && h->y >= 0 && h->y < WH && in_window(h->x, h->z) && branch_r(vox[col_of(h->x, h->z) * WH + h->y]);   /* a branch */
+    bool thin = (h->b == LOG || h->b == LOG_X || h->b == LOG_Z) && h->y >= 0 && h->y < WH && in_window(h->x, h->z) && (branch_r(vox[col_of(h->x, h->z) * WH + h->y]) || (vox[col_of(h->x, h->z) * WH + h->y] & BM) == LEAVES);   /* a branch, or a twig in a leaf */
     bool sub = (bflag[h->b] & F_SUB) || is_bed(h->b) || thin || h->wh < 16;   /* small boxes (and low water) are lit by their own cell */
     if (h->side == 0)      { u = hz; v = hy; face = 0; plane = h->x; if (!sub) qx -= dx < 0 ? -1 : 1; }
     else if (h->side == 1) { u = hx; v = hz; face = dy < 0 ? 1 : 2; plane = (h->y * 16 + h->wh) | (h->wh < 16 ? ((h->x & 1) | (h->z & 1) << 1) << 11 : 0);   /* sloped: each cell its own */ if (!sub) qy -= dy < 0 ? -1 : 1; }
