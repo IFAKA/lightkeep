@@ -809,7 +809,7 @@ static void draw_gallery(uint16_t *fb)
         char t[16];
         if (gal_n[i]) ui_fmt(t, sizeof t, "%u", gal_n[i]); else ui_fmt(t, sizeof t, "-");
         if (gal_n[i] && photo_thumb(i, fb, pic.x, pic.y)) kit_badge(fb, pic, t, K_TEXT, 2);   /* its newest photo, the count in the corner */
-        else kit_text_cs(fb, pic.x, pic.w, y + 30, t, K_TEXT, 3);
+        else kit_text_cs(fb, pic.x, pic.w, y + 30, t, K_TEXT, 2);
         char w[9];
         world_label(i, w);
         kit_text_cs(fb, x, GAL_W, y + 82, w, sel ? K_TEXT : K_MUTED, kit_width(w) <= GAL_W - 6 ? 2 : 1);

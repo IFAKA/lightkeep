@@ -1004,7 +1004,7 @@ static void draw_grid(uint16_t *fb)
         bool got = serial_at(k, &id) && small_draw(id, fb, x + 3, y + 3);
         if (!got) kit_blank(fb, x + 3, y + 3, SW, SH);
         ui_fmt(t, sizeof t, "%d", k + 1);
-        kit_badge(fb, (rect_t){x, y, tw, th}, t, got ? K_TEXT : K_MUTED, 1);
+        kit_badge(fb, (rect_t){x, y, tw, th}, t, got ? K_TEXT : K_MUTED, 2);
     }
     const char *h = !in_world ? (pages > 1 ? HINT("A: OPEN  L/R: PAGE  B: BACK", "SPACE: OPEN  Q/R: PAGE  ESC: BACK") :
                                              HINT("A: OPEN   B: BACK", "SPACE: OPEN   ESC: BACK")) :

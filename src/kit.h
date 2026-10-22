@@ -29,7 +29,10 @@ typedef enum {
 typedef enum { KT_IDLE, KT_ON, KT_READY, KT_COLD } tile_t;      /* a cell: resting, under the cursor, can be made, cannot */
 typedef enum { KI_NORMAL, KI_DIM, KI_SHADOW } look_t;           /* an item icon: as is, half bright, an outline (not found) */
 
-/* text: letters are 10 px tall (scale 2) unless a scale is given */
+/* text: the one reading size, KIT_BODY (scale 2: 10 px letters); a scale below it is raised to it.
+   KIT_LINE is one body line with its gap. */
+#define KIT_BODY 2
+#define KIT_LINE 13
 void kit_text(uint16_t *fb, int x, int y, const char *s, tone_t t);
 void kit_text_sc(uint16_t *fb, int x, int y, const char *s, tone_t t, int scale);
 void kit_text_c(uint16_t *fb, rect_t r, int y, const char *s, tone_t t);                      /* centred in r */

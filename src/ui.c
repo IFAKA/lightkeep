@@ -599,14 +599,13 @@ void ui_overlays(uint16_t *fb)
         ui_fmt(b, sizeof b, "%d/%d", out, cap);
         uint16_t c = out >= cap ? RGB565(255, 90, 80) : RGB565(255, 255, 255);
         ui_fill(fb, VX + 3, HB_Y - 6, 54, 30, RGB565(30, 30, 50));
-        ui_text(fb, VX + 30 - ui_text_w("GLOOMS", 1) / 2, HB_Y - 3, "GLOOMS", RGB565(200, 200, 220), 1);
-        ui_text(fb, VX + 30 - ui_text_w(b, 2) / 2, HB_Y + 7, b, c, 2);
+        ui_text(fb, VX + 30 - ui_text_w("GLOOMS", 2) / 2, HB_Y - 3, "GLOOMS", RGB565(200, 200, 220), 2);
+        ui_text(fb, VX + 30 - ui_text_w(b, 2) / 2, HB_Y + 10, b, c, 2);
     }
     char vl[3][48];
     int vc;
     if (vault_hud(vl, &vc) || ruin_hud(vl, &vc) || siege_hud(vl, &vc) || march_hud(vl, &vc) || keep_hud(vl, &vc)) {         /* (or a BEACON in hand: the site here, before placing it) */                              /* a vault's door: the room's Glooms, the torches' calm, the chest */
-        int sc = 2, w = 0;                                 /* the toast size, unless a line would not fit the view */
-        for (int i = 0; i < 3; i++) if (ui_text_w(vl[i], 2) > LK_VIEW_W - 10) sc = 1;
+        int sc = 2, w = 0;                                 /* the toast size: the body size, like every reading text */
         for (int i = 0; i < 3; i++) if (ui_text_w(vl[i], sc) > w) w = ui_text_w(vl[i], sc);
         int lh = sc * 8 + 2, ph = 3 * lh + 4, x = VX + (LK_VIEW_W - w) / 2 - 5, y = HUD_TOP - 3 - ph;
         if (ui_visible(x, y, w + 10, ph)) {

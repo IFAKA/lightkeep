@@ -38,16 +38,24 @@ uint16_t kit_tone_rgb(tone_t t) { return tone(t); }
 
 /* ---------- text ---------- */
 
-void kit_text_sc(uint16_t *fb, int x, int y, const char *s, tone_t t, int scale) { ui_text(fb, x, y, s, tone(t), scale); }
-void kit_text(uint16_t *fb, int x, int y, const char *s, tone_t t) { ui_text(fb, x, y, s, tone(t), 2); }
+/* one body size: nothing reads below scale 2 (10 px letters on the 2.4" screen); the game name is the only bigger text */
+static int body(int scale) { return scale < KIT_BODY ? KIT_BODY : scale; }
+
+void kit_text_sc(uint16_t *fb, int x, int y, const char *s, tone_t t, int scale) { ui_text(fb, x, y, s, tone(t), body(scale)); }
+void kit_text(uint16_t *fb, int x, int y, const char *s, tone_t t) { ui_text(fb, x, y, s, tone(t), KIT_BODY); }
 void kit_text_cs(uint16_t *fb, int x, int w, int y, const char *s, tone_t t, int scale)
 {
+    scale = body(scale);
     ui_text(fb, x + (w - ui_text_w(s, scale)) / 2, y, s, tone(t), scale);
 }
-void kit_text_c(uint16_t *fb, rect_t r, int y, const char *s, tone_t t) { kit_text_cs(fb, r.x, r.w, y, s, t, 2); }
-void kit_text_r(uint16_t *fb, int right, int y, const char *s, tone_t t) { ui_text(fb, right - ui_text_w(s, 2), y, s, tone(t), 2); }
-void kit_text_rs(uint16_t *fb, int right, int y, const char *s, tone_t t, int scale) { ui_text(fb, right - ui_text_w(s, scale), y, s, tone(t), scale); }
-int  kit_width(const char *s) { return ui_text_w(s, 2); }
+void kit_text_c(uint16_t *fb, rect_t r, int y, const char *s, tone_t t) { kit_text_cs(fb, r.x, r.w, y, s, t, KIT_BODY); }
+void kit_text_r(uint16_t *fb, int right, int y, const char *s, tone_t t) { ui_text(fb, right - ui_text_w(s, KIT_BODY), y, s, tone(t), KIT_BODY); }
+void kit_text_rs(uint16_t *fb, int right, int y, const char *s, tone_t t, int scale)
+{
+    scale = body(scale);
+    ui_text(fb, right - ui_text_w(s, scale), y, s, tone(t), scale);
+}
+int  kit_width(const char *s) { return ui_text_w(s, KIT_BODY); }
 int  kit_paragraph(uint16_t *fb, int x, int y, int w, const char *s, tone_t t) { return ui_wrap(fb, x, y, w, s, tone(t)); }
 
 /* The logo: the name set in block letters at 4x, the game's own look (a lit top, a face, a shaded side),
@@ -103,6 +111,7 @@ void kit_landscape(uint16_t *fb, rect_t r, uint32_t seed, bool empty)
 
 void kit_badge(uint16_t *fb, rect_t r, const char *s, tone_t t, int scale)
 {
+    scale = body(scale);
     int w = ui_text_w(s, scale), h = 9 * scale;
     ui_fill(fb, r.x + r.w - w - 6, r.y + r.h - h, w + 6, h, C_DARK);
     ui_text(fb, r.x + r.w - w - 3, r.y + r.h - h + 2 * scale, s, tone(t), scale);
@@ -112,22 +121,22 @@ void kit_badge(uint16_t *fb, rect_t r, const char *s, tone_t t, int scale)
 
 void kit_title(uint16_t *fb, rect_t r, const char *title, const char *status, tone_t status_tone)
 {
-    ui_text(fb, r.x + 8, r.y + 6, title, C_TITLE, 2);
+    ui_text(fb, r.x + 8, r.y + 6, title, C_TITLE, KIT_BODY);
     if (!status) return;
-    int sw = ui_text_w(status, 2);
-    if (r.x + 8 + ui_text_w(title, 2) + 12 < r.x + r.w - 8 - sw)
-        ui_text(fb, r.x + r.w - 8 - sw, r.y + 6, status, tone(status_tone), 2);
+    int sw = ui_text_w(status, KIT_BODY);
+    if (r.x + 8 + ui_text_w(title, KIT_BODY) + 12 < r.x + r.w - 8 - sw)
+        ui_text(fb, r.x + r.w - 8 - sw, r.y + 6, status, tone(status_tone), KIT_BODY);
 }
 
 void kit_tabs(uint16_t *fb, rect_t r, const char *const *labels, int n, int on)
 {
     int w = 0;
-    for (int i = 0; i < n; i++) w += ui_text_w(labels[i], 2);
+    for (int i = 0; i < n; i++) w += ui_text_w(labels[i], KIT_BODY);
     int gap = n > 1 ? (r.w - 16 - w) / (n - 1) : 0, x = r.x + 8;
     if (gap > 24) { gap = 24; x = r.x + (r.w - w - gap * (n - 1)) / 2; }
     for (int i = 0; i < n; i++) {
-        int tw = ui_text_w(labels[i], 2);
-        ui_text(fb, x, r.y + 5, labels[i], i == on ? C_TITLE : C_MUTED, 2);
+        int tw = ui_text_w(labels[i], KIT_BODY);
+        ui_text(fb, x, r.y + 5, labels[i], i == on ? C_TITLE : C_MUTED, KIT_BODY);
         if (i == on) ui_fill(fb, x, r.y + 18, tw, 2, C_TITLE);
         x += tw + gap;
     }
@@ -136,8 +145,8 @@ void kit_tabs(uint16_t *fb, rect_t r, const char *const *labels, int n, int on)
 
 void kit_footer(uint16_t *fb, rect_t r, int y, const char *act, bool act_ok, const char *go)
 {
-    ui_text(fb, r.x + 8, y, act, act_ok ? C_MUTED : C_DIM, 2);
-    if (go) ui_text(fb, r.x + 8, y + 13, go, C_TITLE, 2);
+    ui_text(fb, r.x + 8, y, act, act_ok ? C_MUTED : C_DIM, KIT_BODY);
+    if (go) ui_text(fb, r.x + 8, y + KIT_LINE, go, C_TITLE, KIT_BODY);
 }
 
 void kit_scrollbar(uint16_t *fb, int x, int y, int h, int top, int vis, int total)
@@ -164,16 +173,16 @@ void kit_count(uint16_t *fb, int x, int y, int n)
 {
     char b[8];
     ui_fmt(b, sizeof b, "%d", n);
-    ui_text(fb, x + 20 - ui_text_w(b, 2), y + 8, b, C_TEXT, 2);
+    ui_text(fb, x + 20 - ui_text_w(b, KIT_BODY), y + 8, b, C_TEXT, KIT_BODY);
 }
 
 int kit_chip(uint16_t *fb, int x, int y, int id, const char *s, tone_t t)
 {
     if (fb) {
         ui_item(fb, x, y, id);
-        ui_text(fb, x + 18, y + 4, s, tone(t), 2);
+        ui_text(fb, x + 18, y + 4, s, tone(t), KIT_BODY);
     }
-    return 18 + ui_text_w(s, 2);
+    return 18 + ui_text_w(s, KIT_BODY);
 }
 
 static uint16_t art_col(char c)
