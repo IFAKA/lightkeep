@@ -298,6 +298,10 @@ wobbles the strength so the ripple stays. Shallows keep the bed's colour, and un
 map nothing changes. It costs no RAM (the reflection rides in the sample's `under`, free on deep water) and the
 frame +0.6% on the average, +1.2% on the worst (QEMU, 600 frames: 9.59M, 21.26M).
 
+By day a face is lit by the half-sky it looks at (render.c cam.hemi, color): a top takes a little sky blue,
+a side the warm of the lit ground and a bottom the most (ground bounce), all fading as the face's own light
+rises, so a shaded side is no longer a flat grey of the same hue. None in caves, maps, under water or by night.
+
 Fights: an attack charges (a bar under the cross); one too soon does less (damage x 0.2 + 0.8 c²), and holding
 the button swings at full charge. A swing at nothing is a miss and starts the charge over too, so the bar shows it. Sword 0.6 s for 5 / 7 / 10 (wood, stone, iron), axe 1 s for 7 / 10 / 14,
 pickaxe 0.8 s, hand 0.27 s for 1 (items.c). Each sword tier saves a hit on a Gloom (20 hp: 4, 3, 2 hits).

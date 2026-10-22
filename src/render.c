@@ -82,6 +82,7 @@ static const uint16_t sun_add[33] = {
 };
 static const uint16_t dark_add[33];          /* no light at all (level 0, no torch, no sky): no tint, the dark is the dark */
 static const uint16_t *const tint_of[4] = {moon_add, fire_add, dark_add, sun_add};   /* by a sample's `fire`: 0 the sky's light, 1 a torch's, 2 none, 3 the low sun */
+static uint16_t hemi_now;                      /* the shaded face's ambient (cam.hemi by its face), 0 off: tinted() sets it with tint_now */
 static const uint16_t *tint_now = moon_add;   /* the shade's add the next colour() uses: tinted() sets it by the sample's light */
 
 /* Boxes inside a cell, in 1/16: x0, x1 (also z), y0, y1. Plants are drawn as
@@ -482,6 +483,7 @@ typedef struct { int key, b, po, face, k, tg, u, v, t; uint16_t under; uint8_t w
 static struct {
     float ex, ey, ez, fx, fy, fz, rx, rz, ux, uy, uz, th, tv, bx, bz;
     int skip;
+    uint16_t hemi[4];                       /* the ambient a shaded face takes by its way (face 0..3: a side, up, down, a side): the sky's blue above, the ground's warm bounce below (day only) */
     uint16_t sky, fogc, fogu, fogs, sunc;   /* fogc: the view's (a cave's dark when in one); fogu: the dark where rock covers and no daylight reaches; fogs: the scatter's golden fog (the ray toward the sun); sunc: the sun's glare for the water's streak */
     float fog_mul, fog_sub;
     int fog_t0;                            /* depth where the fog starts */
@@ -1575,6 +1577,13 @@ void cam_setup(void)
             cam.fogs = blend565(cam.fogc, RGB565(255, 216, 152), am);
         }
     }
+    {                                                      /* the day's hemisphere light: a face in shade is lit by the sky and the ground, by its way (iq's outdoor rig: sky above, a warm bounce below, the sides between) */
+        int dw = sun_on && !cam.map && cam.skip != WATER && !mood.cave ? (int)(sun_L[1] * 24.0f) : 0;   /* 0..8: the sun's height, so none at dusk's end */
+        if (dw > 8) dw = 8;
+        cam.hemi[1] = RGB565(0, dw * 1 >> 1, dw * 5 >> 3);   /* up: the sky's own blue (little: the moon's blue is already in the shade) */
+        cam.hemi[0] = cam.hemi[3] = RGB565(dw * 6 >> 3, dw * 4 >> 3, dw * 2 >> 3);   /* a side: the ground and the sky together, warm and neutral */
+        cam.hemi[2] = RGB565(dw * 12 >> 3, dw * 8 >> 3, dw * 3 >> 3);   /* down: the ground's bounce, the warmest */
+    }
     cl_on = clouds.any && !cam.map && cam.skip != WATER && cam.ey < CL_Y;
     cl_shade = cl_on && sky_S >= 6;                       /* by day */
     cl_ox = (float)(clouds.ax0 + clouds.wind * clouds.drift); cl_oz = (float)(clouds.az0 - clouds.drift / 4);
@@ -1973,7 +1982,7 @@ static inline __attribute__((always_inline)) void sample(float ox, float oy, flo
     g.wh = 16; g.flow = 0;
     shade(&g, ox + dx * r, oy + dy * r, oz + dz * r, dx, dy, dz, map, &b);
     b.t += (int)(r * ONE);
-    fog_now = cam.fogc; tint_now = tint_of[b.fire];
+    fog_now = cam.fogc; tint_now = tint_of[b.fire]; hemi_now = 0;
     s->under = color(b.b, b.po, b.face, b.k, b.tg, b.u, b.v, b.t);
     s->wa = wa;
 }
@@ -2025,7 +2034,7 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
         line = fu == 0 || fu == 31 || fv == 0 || fv == 31;           /* outline: 1/32 wide */
         if (!line && crack_stage && crackm[cv][cu] <= crack_stage) c = scale565(c, 19);
     }
-    if (k < 32) c = (uint16_t)(scale565(c, k) + tint_now[k]);
+    if (k < 32) { c = (uint16_t)(scale565(c, k) + tint_now[k]); if (hemi_now) c = (uint16_t)(c + scale565(hemi_now, 32 - k)); }   /* (the hemisphere's share is the dark's: more where less of the light is left) */
     if (m && face != 1 && tint_now == moon_add) c = (uint16_t)(c + GROWN_COOL(k));   /* a grown block's shaded face leans blue (its tile is the top's) */
     if (t > cam.fog_t0) {
         c = blend565(c, fog_now, fog_ease((int)((float)t * cam.fog_mul - cam.fog_sub)));
@@ -2043,6 +2052,7 @@ static inline uint16_t tinted(const samp_t *c, int u, int v, int t)
         fog_now = blend565(fog_now, cam.fogs, am > 24 ? 24 : am);
     }
     tint_now = tint_of[c->fire];
+    hemi_now = c->fire == 0 && c->face < 4 ? cam.hemi[c->face] : 0;
     uint16_t col = color(c->b, c->po, c->face, c->k, c->tg, u, v, t);
     if (c->b == WATER && c->face == 1 && c->wa >= 32 && cam.skip == AIR) {   /* the water's mirror (shade left the row in `under`: a water read of `under` is the low byte, the bed colour's read is only wa < 32) */
         int rf = c->under;
