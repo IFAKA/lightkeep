@@ -1376,12 +1376,24 @@ bool render_project(float x, float y, float z, int *sx, int *sy)
 
 /* Fish (fish.c): a rise's ring lying on the water (drawn as tall as the water is seen from your eye, by its size on
    the screen: a ring, a smaller ring, a dash), the bob (a red top on a white float, dipping), a fish on the line (its
-   dark shape under the water, or silver in a jump). Before small life: dropped after it. */
+   dark shape under the water, or silver in a jump), and the fish seen in clear water (a dark fish shape by its
+   heading across the view, end on an oval, far a dash, too far none; a school of small ones a scatter of dashes).
+   Before small life: dropped after it. */
 static void add_fish(void)
 {
     static const uint8_t ring8[24] = {0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0},
         ring4[12] = {0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0}, two[2] = {1, 1},
-        body[18] = {0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1}, shade[12] = {0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1};
+        body[18] = {0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1}, shade[12] = {0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1},
+        dash[3] = {1, 1, 1},
+        fish7[2][21] = {{1, 0, 0, 1, 1, 1, 0,  0, 1, 1, 1, 1, 1, 1,  1, 0, 0, 1, 1, 1, 0},    /* swimming right: the tail's fork behind */
+                        {0, 1, 1, 1, 0, 0, 1,  1, 1, 1, 1, 1, 1, 0,  0, 1, 1, 1, 0, 0, 1}},
+        school[3][2][32] = {   /* 3, 4, 5 small ones, swimming right and left */
+            {{0, 0, 0, 0, 0, 1, 1, 0,  0, 1, 1, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 1, 1, 0, 0, 0},
+             {0, 1, 1, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 1, 1, 0,  0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 1, 1, 0, 0, 0}},
+            {{0, 0, 0, 0, 0, 1, 1, 0,  1, 1, 0, 0, 0, 0, 0, 0,  0, 0, 0, 1, 1, 0, 0, 0,  0, 0, 0, 0, 0, 0, 1, 1},
+             {0, 1, 1, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 1, 1,  0, 0, 0, 1, 1, 0, 0, 0,  1, 1, 0, 0, 0, 0, 0, 0}},
+            {{0, 0, 0, 1, 1, 0, 1, 1,  1, 1, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 1, 1, 0, 0,  0, 1, 1, 0, 0, 0, 1, 1},
+             {1, 1, 0, 1, 1, 0, 0, 0,  0, 0, 0, 0, 0, 0, 1, 1,  0, 0, 1, 1, 0, 0, 0, 0,  1, 1, 0, 0, 0, 1, 1, 0}}};
     fish_see_t o;
     for (int i = 0; i < FISH_SEE; i++) {
         if (!fish_see(i, &o)) continue;
@@ -1400,7 +1412,34 @@ static void add_fish(void)
             add_dot(o.x, o.y + 0.13f, o.z, 0.2f, RGB565(230, 40, 30));
             add_dot(o.x, o.y, o.z, 0.17f, RGB565(240, 240, 235));
         } else if (o.kind == FV_FISH) add_shape(o.x, o.y, o.z, o.s, o.s * 0.5f, body, 6, 3, RGB565(200, 210, 215), false);
-        else {                             /* under the face: a dark shape, and running, the white of its wake */
+        else if (o.kind == FV_SWIM || o.kind == FV_SCHOOL) {   /* fish seen in clear water: dark, paler the deeper */
+            uint16_t c = (o.look & 15) == 1 ? RGB565(20, 30, 32) : RGB565(34, 50, 56);
+            float a = (float)o.dir * (6.2832f / 256), hx = fcos(a), hz = fsin(a);
+            float side = hx * cam.rx + hz * cam.rz;   /* its heading across the view: +1 swimming right */
+            if (o.kind == FV_SCHOOL) {
+                float px = o.s / d * (RW * 0.5f) / cam.th;
+                if (px < 7) continue;      /* (too far to read as fish: not shown as noise) */
+                int n = (o.look >> 4) - 3;
+                if (n < 0) n = 0;
+                if (n > 2) n = 2;
+                if (px >= 24) {            /* near: each one a small fish of its own, round the school's middle */
+                    for (int m = 0; m < n + 3; m++) {
+                        float b = (float)((o.seed * 7 + m * 89) & 255) * (6.2832f / 256), r = 0.12f + 0.3f * (float)((o.seed + m * 53) & 7) / 7;
+                        float fw = 0.22f * (0.35f + 0.65f * fabsf(side)), fh = 0.11f * (el > 0.45f ? el : 0.45f);
+                        add_shape(o.x + r * fcos(b) * o.s, o.y + fh * 0.5f, o.z + r * fsin(b) * o.s, fw, fh, fabsf(side) < 0.4f ? shade : fish7[side < 0], fabsf(side) < 0.4f ? 6 : 7, fabsf(side) < 0.4f ? 2 : 3, c, false);
+                    }
+                    continue;
+                }
+                add_shape(o.x, o.y + o.s * 0.3f * (el > 0.45f ? el : 0.45f), o.z, o.s, o.s * 0.6f * (el > 0.45f ? el : 0.45f), school[n][side < 0], 8, 4, c, false);
+            } else {
+                float across = fabsf(side), w = o.s * (0.35f + 0.65f * across), h = o.s * 0.5f * (el > 0.45f ? el : 0.45f);
+                float px = w / d * (RW * 0.5f) / cam.th;
+                if (px < 2.5f) continue;
+                if (across < 0.4f) add_shape(o.x, o.y + h * 0.5f, o.z, w, h, shade, 6, 2, c, false);   /* end on */
+                else if (px >= 6) add_shape(o.x, o.y + h * 0.5f, o.z, w, h, fish7[side < 0], 7, 3, c, false);
+                else add_shape(o.x, o.y + h * 0.5f, o.z, w, h * 0.6f, dash, 3, 1, c, false);
+            }
+        } else {                             /* under the face: a dark shape, and running, the white of its wake */
             float w = o.s * 1.5f > 0.6f ? o.s * 1.5f : 0.6f;
             float h = w * 0.5f * (el > 0.35f ? el : 0.35f);
             add_shape(o.x, o.y + h * 0.5f, o.z, w, h, shade, 6, 2, RGB565(25, 40, 45), false);

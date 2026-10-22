@@ -33,6 +33,12 @@ static int iab(int v) { return v < 0 ? -v : v; }   /* (the board links no libc a
 #define DRAG     0.55f                     /* the line's pull while it pays out (of what breaks it) */
 #define COVER_K  486
 #define BANK_K   333
+#define SPOOK_T  (40 * 30)                 /* frames a scared spot bites a quarter */
+#define FLEE     10                        /* frames a scattered fish is seen darting off */
+#define SHOW_R   5                         /* grid squares (2 blocks) out from yours that fish show in */
+#define SHOW_K   100                       /* a square's chance of fish in it, per 65536, a unit of bite rate */
+#define SHOW_LIT 4                         /* the light (of 7) at the water a shadow is seen in */
+#define SLOT     (30 * 30)                 /* frames a fish keeps its square */
 
 typedef struct { float x, z; uint8_t y, t, big, pad; } ring_t;
 static ring_t ring[FISH_RINGS];
@@ -43,15 +49,17 @@ static struct {
     uint8_t st, gene, nib, dip, take, run, over, slack, jump, top, reel, lean;
 } F;
 static struct { int16_t x, z; uint16_t day; } fished[4];   /* day: the game day + 1 (0 none) */
-static int16_t spook_x, spook_z;
-static uint16_t spook_t;
+static struct { int16_t x, z; uint16_t t; } spooked[4];   /* scared fish: frames left of SPOOK_T */
+typedef struct { int16_t x, z; uint8_t y, gene, d, pad; } show_t;
+static show_t show[FISH_SHOW];             /* the nearest fish seen in the water now (scan) */
+static uint8_t nshow;
 static uint32_t now;
 static uint8_t told;                       /* the answers given this visit */
 int fish_caught, fish_lost;
 uint16_t fish_best_g, fish_count;
 
-size_t fish_ram(void) { return sizeof ring + sizeof F + sizeof fished + sizeof spook_x * 2 + sizeof spook_t + sizeof now + sizeof told + sizeof fish_caught * 2 + sizeof fish_best_g * 2; }
-static void calm(void) { memset(ring, 0, sizeof ring); memset(&F, 0, sizeof F); memset(fished, 0, sizeof fished); spook_t = 0; told = 0; }
+size_t fish_ram(void) { return sizeof ring + sizeof F + sizeof fished + sizeof spooked + sizeof show + sizeof nshow + sizeof now + sizeof told + sizeof fish_caught * 2 + sizeof fish_best_g * 2; }
+static void calm(void) { memset(ring, 0, sizeof ring); memset(&F, 0, sizeof F); memset(fished, 0, sizeof fished); memset(spooked, 0, sizeof spooked); nshow = 0; told = 0; }
 void fish_clear(void) { calm(); fish_best_g = fish_count = 0; }
 size_t fish_size(void) { return 4; }
 bool fish_save(void) { uint16_t t[2] = {fish_best_g, fish_count}; return svc_save_write(t, sizeof t); }
@@ -152,7 +160,8 @@ static int spot_k(int x, int z, int *top, int *d)   /* the fish a spot holds, pe
     r = r * temp_k(x, z) >> 8;
     for (int k = 0; k < 4; k++)
         if (fished[k].day == (uint16_t)(M.day + 1) && iab(fished[k].x - x) <= 3 && iab(fished[k].z - z) <= 3) r >>= 1;
-    if (spook_t && iab(spook_x - x) <= 4 && iab(spook_z - z) <= 4) r >>= 2;
+    for (int k = 0; k < 4; k++)
+        if (spooked[k].t && iab(spooked[k].x - x) <= 4 && iab(spooked[k].z - z) <= 4) { r >>= 2; break; }
     return r;
 }
 
@@ -185,28 +194,130 @@ static void rises(void)                    /* every 20 frames: a column near you
     food_sign_at(x, top + 1, z);   /* hungry: the rise glints as food does */
 }
 
+/* ---------- fish seen in the water (LIFE.md step 4) ----------
+ * The bites' own fish, shown: a 2x2-block square of water holds a fish, or a school of small ones, as often as its
+ * bite rate has it (fish_rate x SHOW_K / 65536: the depth, cover, warmth, hour, a fished-out or scared spot), so what
+ * you see is what bites. Seen only through clear water: 2 blocks deep at most, not murky (a lush land's water), lit,
+ * no rain breaking the face. A fish keeps its square SLOT frames, cruising round its block, and sinks out of sight at
+ * the end (another square's turn). Walking (faster than a sneak) within 2 blocks scatters them: each darts off in
+ * FLEE frames leaving a swirl, and the spot is scared (a quarter of the bites) for SPOOK_T, as a strike too soon does
+ * (fish see a walker against the sky through their window, a sneaking one hardly). */
+
+static void spook_at(int x, int z)         /* fish scared there: a free entry or the oldest */
+{
+    int k = 0;
+    for (int i = 1; i < 4; i++) if (spooked[i].t < spooked[k].t) k = i;
+    spooked[k].x = (int16_t)x; spooked[k].z = (int16_t)z; spooked[k].t = SPOOK_T;
+}
+
+static int half(int v) { return (v - (v & 1)) / 2; }   /* a block's grid square (the floor of v / 2) */
+static uint32_t sq_phase(int gx, int gz) { return hash4(gx, 0, gz, 0xF15A); }
+
+static bool square(int gx, int gz, uint32_t slot, show_t *o)   /* the fish seen in a grid square in that slot */
+{
+    uint32_t h = hash4(gx, (int)slot, gz, 0xF15B);
+    if ((h & 65535) >= 400 * SHOW_K) return false;      /* (no shallow spot bites more than 400) */
+    int x = gx * 2 + (int)(h >> 16 & 1), z = gz * 2 + (int)(h >> 17 & 1), top, d = fish_depth(x, z, &top);
+    if (d < 1 || d > 2 || (col_look(x, z) & 3) == LOOK_LUSH) return false;
+    if (light_at(x, top + 1, z) < SHOW_LIT || climate_weather_at(x, z)) return false;
+    for (int k = 0; k < 4; k++)
+        if (spooked[k].t && spooked[k].x == x && spooked[k].z == z && spooked[k].t <= SPOOK_T - FLEE) return false;   /* scattered */
+    if ((h & 65535) >= (uint32_t)(fish_rate(x, z) * SHOW_K)) return false;
+    *o = (show_t){(int16_t)x, (int16_t)z, (uint8_t)top, (uint8_t)fish_gene(d, h >> 18), (uint8_t)d, 0};
+    return true;
+}
+static uint32_t slot_of(int gx, int gz) { return (now + sq_phase(gx, gz) % SLOT) / SLOT; }
+
+bool fish_square(int gx, int gz, int slot, int *x, int *z, int *gene)
+{
+    show_t o;
+    if (!square(gx, gz, slot < 0 ? slot_of(gx, gz) : (uint32_t)slot, &o)) return false;
+    *x = o.x; *z = o.z; *gene = o.gene;
+    return true;
+}
+
+static void scan(void)                     /* the nearest FISH_SHOW squares with a fish seen */
+{
+    float dd[FISH_SHOW];
+    int pgx = half(ffloor(P.x)), pgz = half(ffloor(P.z));
+    nshow = 0;
+    for (int dz = -SHOW_R; dz <= SHOW_R; dz++)
+        for (int dx = -SHOW_R; dx <= SHOW_R; dx++) {
+            show_t o;
+            if (dx * dx + dz * dz > SHOW_R * SHOW_R + 1 || !square(pgx + dx, pgz + dz, slot_of(pgx + dx, pgz + dz), &o)) continue;
+            float ex = (float)o.x + 0.5f - P.x, ez = (float)o.z + 0.5f - P.z, e = ex * ex + ez * ez;
+            int k = nshow < FISH_SHOW ? nshow++ : FISH_SHOW;
+            if (k == FISH_SHOW) { if (e >= dd[FISH_SHOW - 1]) continue; k = FISH_SHOW - 1; }
+            for (; k > 0 && dd[k - 1] > e; k--) { dd[k] = dd[k - 1]; show[k] = show[k - 1]; }
+            dd[k] = e; show[k] = o;
+        }
+}
+
+static bool seen_fish(int k, fish_see_t *o)   /* a shown one where it swims now */
+{
+    if (k >= nshow) return false;
+    const show_t *s = &show[k];
+    uint32_t ph = sq_phase(half(s->x), half(s->z));
+    int age = (int)((now + ph % SLOT) % SLOT), edge = age < SLOT - age ? age : SLOT - age;
+    float a1 = (float)(uint16_t)(now * 219u + ph) * (6.2832f / 65536), a2 = (float)(uint16_t)(now * 167u + (ph >> 16)) * (6.2832f / 65536);
+    float cx = (float)s->x + 0.5f, cz = (float)s->z + 0.5f, x = cx + 0.28f * fcos(a1), z = cz + 0.28f * fsin(a2);
+    float head = atan2f(167 * fcos(a2), -219 * fsin(a1)), fade = edge >= 20 ? 1 : (float)edge / 20;
+    for (int i = 0; i < 4; i++)
+        if (spooked[i].t && spooked[i].x == s->x && spooked[i].z == s->z) {
+            int f = SPOOK_T - spooked[i].t;
+            if (f >= FLEE) return false;
+            float ex = x - P.x, ez = z - P.z, e = sqrtf(ex * ex + ez * ez) + 1e-3f;
+            x += ex / e * (0.15f * (float)f); z += ez / e * (0.15f * (float)f);   /* a dart: 4.5 blocks a second */
+            head = atan2f(ez, ex); fade = 1 - (float)f / (2 * FLEE);
+        }
+    float kg = fish_kg(s->gene), L = len_m(kg) * 2.2f;   /* (drawn larger than life, as birds are: a 30 cm fish 5 blocks off is 2 pixels) */
+    bool school = kg < 0.1f;
+    if (L < 0.45f) L = 0.45f;
+    *o = (fish_see_t){x, surf(cx, s->y, cz) + 0.01f, z, (school ? 0.9f : L) * fade, (uint8_t)(school ? FV_SCHOOL : FV_SWIM),
+                      (uint8_t)(s->d | (school ? 3 + (ph >> 24) % 3 : 1) << 4), (uint8_t)(int)(head * (256 / 6.2832f)), (uint8_t)(ph >> 8)};
+    return true;
+}
+
+static void scatter(void)                  /* walking within 2 blocks: the fish there dart off */
+{
+    if (P.vx * P.vx + P.vz * P.vz < 0.08f * 0.08f) return;
+    for (int k = 0; k < nshow; k++) {
+        fish_see_t o;
+        if (!seen_fish(k, &o) || o.s <= 0) continue;
+        float ex = o.x - P.x, ez = o.z - P.z;
+        if (ex * ex + ez * ez > 2.0f * 2.0f) continue;
+        bool done = false;
+        for (int i = 0; i < 4; i++) done |= spooked[i].t && spooked[i].x == show[k].x && spooked[i].z == show[k].z;
+        if (done) continue;
+        spook_at(show[k].x, show[k].z);
+        add_ring(o.x, o.z, show[k].y, 0);  /* the swirl it leaves */
+        trail(TK_FISH, 7 | (show[k].gene >> 5) << 3);
+    }
+}
+
 bool fish_see(int i, fish_see_t *o)
 {
     if (i < FISH_RINGS) {
         const ring_t *g = &ring[i];
         if (!g->t) return false;
-        *o = (fish_see_t){g->x, surf(g->x, g->y, g->z) + 0.02f, g->z, (0.3f + (float)(RING_T - g->t) * 0.035f) * (g->big ? 1.6f : 1), FV_RING, g->t};
+        *o = (fish_see_t){g->x, surf(g->x, g->y, g->z) + 0.02f, g->z, (0.3f + (float)(RING_T - g->t) * 0.035f) * (g->big ? 1.6f : 1), FV_RING, g->t, 0, 0};
         return true;
     }
     if (i == FISH_RINGS) {
         if (F.st != FS_FLY && F.st != FS_WAIT && F.st != FS_NIB) return false;
         int look = F.take ? 2 : F.dip ? 1 : 0;
-        *o = (fish_see_t){F.bx, F.by - (look == 1 ? 0.08f : 0), F.bz, 0.2f, FV_BOB, (uint8_t)look};
+        *o = (fish_see_t){F.bx, F.by - (look == 1 ? 0.08f : 0), F.bz, 0.2f, FV_BOB, (uint8_t)look, 0, 0};
         float ex = F.bx - P.x, ez = F.bz - P.z;
         return look != 2 && ex * ex + ez * ez > 2.5f * 2.5f;   /* (not seen leaving the rod: at the eye it fills the view) */
     }
+    if (i >= FISH_RINGS + 2) return seen_fish(i - FISH_RINGS - 2, o);
     if (F.st != FS_HOOK) return false;
     float L = len_m(fish_kg(F.gene)) * 1.6f;
     if (L < 0.35f) L = 0.35f;
     if (F.jump) {
         float s = (float)F.jump * (PI_F / 20);
-        *o = (fish_see_t){F.fx, fsurf() + 0.2f + fsin(s) * (0.5f + L * 0.5f), F.fz, L, FV_FISH, F.jump};
-    } else *o = (fish_see_t){F.fx, fsurf() + 0.01f, F.fz, L, FV_SHADOW, F.run};
+        *o = (fish_see_t){F.fx, fsurf() + 0.2f + fsin(s) * (0.5f + L * 0.5f), F.fz, L, FV_FISH, F.jump, 0, 0};
+    } else *o = (fish_see_t){F.fx, fsurf() + 0.01f, F.fz, L, FV_SHADOW, F.run, 0, 0};
     return true;
 }
 
@@ -234,6 +345,13 @@ uint32_t fish_sig(void)
         for (int i = 0; i < 5; i++) { uint32_t b; memcpy(&b, &v[i], 4); h = (h ^ b) * 16777619u; }
         h = (h ^ (uint32_t)(F.dip != 0) ^ (uint32_t)(F.take != 0) << 1 ^ (uint32_t)F.jump << 2 ^ (uint32_t)(int)(F.ten * 16) << 8 ^ (uint32_t)(int)(F.line * 8) << 14) * 16777619u;
     }
+    for (int k = 0; k < nshow; k++) {
+        fish_see_t o;
+        if (!seen_fish(k, &o)) continue;
+        const float v[3] = {o.x, o.z, o.s};
+        for (int i = 0; i < 3; i++) { uint32_t b; memcpy(&b, &v[i], 4); h = (h ^ b) * 16777619u; }
+        h = (h ^ o.dir) * 16777619u;
+    }
     return h;
 }
 
@@ -247,7 +365,7 @@ static void line_in(int why)               /* the line comes in (why: a trail's,
 
 static void spook(void)
 {
-    spook_x = (int16_t)ffloor(F.bx); spook_z = (int16_t)ffloor(F.bz); spook_t = 40 * 30;
+    spook_at(ffloor(F.bx), ffloor(F.bz));
     add_ring(F.bx, F.bz, ffloor(F.by), 0);
 }
 
@@ -357,7 +475,7 @@ static void landed(void)
 static void lost(int why)                  /* 4 snapped, 5 the hook thrown */
 {
     fish_lost++;
-    spook_x = (int16_t)ffloor(F.fx); spook_z = (int16_t)ffloor(F.fz); spook_t = 40 * 30;
+    spook_at(ffloor(F.fx), ffloor(F.fz));
     if (why == 4) { sfx(SFX_SNAP); tool_wear(4); }
     else sfx_at(SFX_SPLASH, F.fx, fsurf(), F.fz);
     fx_splash(F.fx, fsurf(), F.fz);
@@ -430,9 +548,11 @@ void fish_tick(uint32_t frame, bool rod)
 {
     (void)frame;
     now++;
-    if (spook_t) spook_t--;
+    for (int k = 0; k < 4; k++) if (spooked[k].t) spooked[k].t--;
     for (int i = 0; i < FISH_RINGS; i++) if (ring[i].t) ring[i].t--;
     if (now % 20 == 0) rises();
+    if (now % 8 == 0) scan();
+    if (now % 3 == 0) scatter();
     if (F.st == FS_IDLE) return;
     if (!rod) { if (F.st == FS_HOOK) lost(5); else line_in(-1); return; }
     float ex = F.bx - P.x, ez = F.bz - P.z;

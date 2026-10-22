@@ -508,6 +508,64 @@ int main(int argc, char **argv)
         CHECK(calm >= 0.7f, "watched before they run: grazers in sight at dawn are calm (grazing, looking up) at least 70%% of the time (%.0f%%)", 100 * calm);
         CHECK(seen[0] >= 2.5f * seen[1], "out at dawn, resting by day: dawn's lambda at least 2.5 times midday's (%.2f, %.2f)", seen[0], seen[1]);
     }
+    /* fish seen in the water (LIFE.md step 4; bands in build/fish): a walker along a shore of shallow water, at a walk
+       (fast enough to scatter what it comes near), looking at the water: the share of the time a fish or a school is in
+       view, by a summer day and at night (none) */
+    {
+        float fday = 0, fnight = 0; int shores = 0;
+        M.day = SEASON_D + SEASON_D / 2; climate_hold(0, 0); hold_hour = true;
+        for (int z = 0; z < 4; z++) {
+            int sx = 0, sz = 0, wd = 0; bool found = false; float wdir = 0;   /* a shore by 1-2 deep water near the land's start */
+            for (int r = 0; r < 300 && !found; r += 3)
+                for (int a = 0; a < 16 && !found; a++) {
+                    int x = lx_[z] + (int)((float)r * cosf((float)a * 0.3927f)), zz = lz_[z] + (int)((float)r * sinf((float)a * 0.3927f));
+                    if (height_at(x, zz) < SEA + 1 || height_at(x, zz) > SEA + 2) continue;
+                    for (int k = 0; k < 4 && !found; k++) {
+                        int wx = x + (k == 0) - (k == 1), wz = zz + (k == 2) - (k == 3);
+                        if (height_at(wx, wz) > SEA - 3 && height_at(wx, wz) < SEA) {
+                            world_load((float)x + 0.5f, (float)zz + 0.5f);
+                            int top; wd = fish_depth(wx, wz, &top);
+                            if (wd >= 1 && wd <= 2) found = true, sx = x, sz = zz, wdir = atan2f((float)(wz - zz), (float)(wx - x));
+                        }
+                    }
+                }
+            if (!found) { printf("fish seen: no shallow shore near the %s land's start\n", zname[z]); continue; }
+            shores++;
+            for (int night = 0; night < 2; night++) {
+                hour = night ? night_start() + L / 12 : L * 30 / 100;
+                float px = (float)sx + 0.5f, pz = (float)sz + 0.5f, yaw = wdir + 1.5708f;   /* the water on the left */
+                int in = 0, n = 60 * TARGET_FPS;   /* a minute */
+                for (int f = 0; f < n; f++) {
+                    float nx = px + cosf(yaw) * 0.14f, nz = pz + sinf(yaw) * 0.14f;
+                    int h0 = ground_y(ffloor(px), ffloor(pz)), h1 = ground_y(ffloor(nx), ffloor(nz));
+                    int top = get(ffloor(nx), h1 - 1, ffloor(nz)), d;
+                    float wx = px + cosf(yaw - 1.5708f) * 1.5f, wz = pz + sinf(yaw - 1.5708f) * 1.5f;
+                    if (abs(h1 - h0) > 1 || top == WATER || top == LOG || !in_window(ffloor(nx), ffloor(nz))) yaw += 0.35f;   /* the water or a step ahead */
+                    else {
+                        px = nx; pz = nz;
+                        if (!fish_depth(ffloor(wx), ffloor(wz), &d)) yaw -= 0.12f;   /* lost the water on the left: back to it */
+                    }
+                    input_t ip = {0};
+                    P.x = px; P.z = pz; P.y = (float)ground_y(ffloor(px), ffloor(pz)); P.vx = P.vy = P.vz = 0; P.hp = 20; P.food = 20;
+                    P.yaw = yaw - 0.7f + 0.3f * sinf((float)f / (2.0f * TARGET_FPS)); P.pitch = -0.35f;   /* looking at the water */
+                    M.tod = (uint32_t)hour;
+                    runner_sim(ip);
+                    eye_t e; view_eye(&e);
+                    bool any = false; fish_see_t o;
+                    for (int i = FISH_RINGS + 2; i < FISH_SEE && !any; i++)
+                        any = fish_see(i, &o) && (o.kind == FV_SWIM || o.kind == FV_SCHOOL) && in_view(&e, o.x, o.y, o.z);
+                    in += any && f >= 16;   /* the first 16 frames: what showed before the clock jumped (a look every 8) */
+                }
+                float sh = (float)in / (float)(n - 16);
+                printf("fish seen by a walker along the %s land's shore (water %d deep) %s: %.0f%% of the time\n", zname[z], wd, night ? "at night" : "on a summer day", 100 * sh);
+                if (night) fnight += sh; else fday += sh;
+            }
+        }
+        hold_hour = false; hour = -1;
+        CHECK(shores >= 2, "shallow shores found to walk (%d of 4 lands)", shores);
+        CHECK(shores && fday / (float)shores >= 0.10f, "a walker by clear shallow water sees fish at least a tenth of a summer day's walk (%.0f%%)", shores ? 100 * fday / (float)shores : 0);
+        CHECK(fnight == 0, "none at night (%.0f%%)", 100 * fnight);
+    }
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

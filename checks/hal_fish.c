@@ -53,6 +53,7 @@ static float px, pz, yaw, pitch;
 static const char *shots;
 static uint32_t rng = 777;
 static uint32_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
+static int iabs(int v) { return v < 0 ? -v : v; }
 static float frnd(void) { return (float)(rnd() & 65535) / 65536; }
 
 static void hold_player(void)
@@ -416,6 +417,142 @@ int main(int argc, char **argv)
                frames, bad, shot_cast, shot_bob, shot_bite, shot_fight, shot_run);
         CHECK(frames > 300 && bad == 0, "the dirty-rect screen equals a full render while fishing (%d of %d)", bad, frames);
         CHECK(shot_bob && shot_bite && shot_fight, "the skilled player got to a bite and a fight on the screen");
+    }
+
+
+    /* ---------- seen (LIFE.md step 4) ---------- */
+    {
+        /* the pond made shallow: 1 deep for x -8..-1, 2 for 0..5, 3 for 6..8; crowns over both shallow parts' far end */
+        for (int dz = -12; dz <= 20; dz++) for (int dx = -14; dx <= 14; dx++) {
+            int x = sx + dx, z = sz + dz;
+            for (int y = gy - 9; y < gy - 1; y++) set_block(x, y, z, DIRT);
+            set_block(x, gy - 1, z, GRASS);
+            for (int y = gy; y < gy + 12 && y < WH; y++) set_block(x, y, z, AIR);
+            if (dx >= -8 && dx <= 8 && dz >= PZ0 && dz <= PZ1)
+                for (int k = 1; k <= (dx < 0 ? 1 : dx <= 5 ? 2 : 3); k++) set_block(x, gy - k, z, WATER);
+            if (((dx >= -5 && dx <= -2) || (dx >= 2 && dx <= 5)) && dz >= 10 && dz <= PZ1) set_block(x, gy + 2, z, LEAVES);
+        }
+        fish_clear(); toast_clear(); tod = noon;
+        for (int i = 0; i < 4; i++) step();
+        /* shown against bites, square by square: 300 slots of 30 s; a square's bite density the mean of its blocks' rates */
+        int gx0 = (sx - 8 + 1) >> 1, gx1 = (sx + 5 - 1) >> 1, gz0 = (sz + PZ0 + 1) >> 1, gz1 = (sz + PZ1 - 1) >> 1;
+        double sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, nsq = 0, deep = 0, rs = 0, rn = 0, all_r = 0, all_n = 0;
+        int shown = 0, x, z, g;
+        for (int gz = gz0; gz <= gz1; gz++) for (int gx = gx0; gx <= gx1; gx++) {
+            double r = 0; int top;
+            for (int k = 0; k < 4; k++) r += fish_rate(gx * 2 + (k & 1), gz * 2 + (k >> 1)) / 4.0;
+            int n = 0;
+            for (int t = 0; t < 300; t++) if (fish_square(gx, gz, t, &x, &z, &g)) { n++; rs += fish_rate(x, z); rn++; }
+            for (int k = 0; k < 4; k++) { all_r += fish_rate(gx * 2 + (k & 1), gz * 2 + (k >> 1)); all_n++; }
+            double f = n / 300.0;
+            sa += r; sb += f; saa += r * r; sbb += f * f; sab += r * f; nsq++; shown += n;
+            (void)top;
+        }
+        for (int gz = gz0; gz <= gz1; gz++) for (int gx = (sx + 6) >> 1; gx <= (sx + 8) >> 1; gx++)
+            for (int t = 0; t < 300; t++) if (fish_square(gx, gz, t, &x, &z, &g)) { int top; if (fish_depth(x, z, &top) > 2) deep++; }
+        double cov = sab / nsq - sa / nsq * sb / nsq, va = saa / nsq - sa / nsq * sa / nsq, vb = sbb / nsq - sb / nsq * sb / nsq;
+        double rr = va > 0 && vb > 0 ? cov / sqrt(va * vb) : 0, pay = rn ? rs / rn / (all_r / all_n) : 0;
+        printf("seen: %d shallow squares, fish shown in %.0f%% of 30 s slots; shown against bite density r = %.2f; casting where fish show bites %.2f times a blind cast; shown over 3 deep %.0f\n",
+               (int)nsq, 100.0 * shown / (nsq * 300), rr, pay, deep);
+        CHECK(rr > 0.8, "fish shown where bites are: shown against bite density r > 0.8 (%.2f)", rr);
+        CHECK(deep == 0, "none shown in water over 2 deep (%.0f)", deep);
+        CHECK(pay >= 1.2, "casting where fish show pays: bites 1.2 times or more a blind cast in the same water (%.2f)", pay);
+
+        /* the dark, a murky water: none */
+        int dark = 0, murk = 0;
+        tod = dusk + h * 2; step();
+        for (int gz = gz0; gz <= gz1; gz++) for (int gx = gx0; gx <= gx1; gx++) for (int t = 0; t < 60; t++) dark += fish_square(gx, gz, t, &x, &z, &g);
+        int sky_night = sky_S;
+        tod = noon; step();
+        for (int dz = PZ0; dz <= PZ1; dz++) for (int dx = -8; dx <= 8; dx++) {
+            int c = col_of(sx + dx, sz + dz);
+            clook[c >> 1] = (uint8_t)((clook[c >> 1] & ~(15 << ((c & 1) << 2))) | (LOOK_LUSH << ((c & 1) << 2)));
+        }
+        for (int gz = gz0; gz <= gz1; gz++) for (int gx = gx0; gx <= gx1; gx++) for (int t = 0; t < 60; t++) murk += fish_square(gx, gz, t, &x, &z, &g);
+        float pa[2] = {(float)sx + 0.5f, (float)sz - 1.5f};
+        px = (float)sx + 0.5f; pz = (float)sz + 1.3f; yaw = 1.5708f; pitch = -0.8f;
+        for (int i = 0; i < 12; i++) step();
+        hold_player(); { input_t in0 = {0}; runner_step(in0); }
+        save_ppm("seen_murky");
+        for (int dz = PZ0; dz <= PZ1; dz++) for (int dx = -8; dx <= 8; dx++) {
+            int c = col_of(sx + dx, sz + dz);
+            clook[c >> 1] = (uint8_t)(clook[c >> 1] & ~(15 << ((c & 1) << 2)));
+        }
+        printf("seen: at night (daylight %d of 7) %d, in murky water %d\n", sky_night, dark, murk);
+        CHECK(dark == 0 && murk == 0, "none in the dark or in murky water (%d, %d)", dark, murk);
+
+        /* the pictures: shallow clear water at noon from the bank's edge, then a night */
+        pitch = -0.8f;
+        for (int i = 0, most = -1; i < 120 * FPS; i++) {   /* (the moment with the most fish ahead) */
+            step();
+            if (i % 8) continue;
+            int n = 0;
+            for (int k = 0; k < FISH_SHOW; k++) {
+                fish_see_t o;
+                if (fish_see(FISH_RINGS + 2 + k, &o) && o.s > 0.3f && o.z - P.z > 1 && fabsf(o.x - P.x) < (o.z - P.z) * 0.7f) n++;
+            }
+            if (n > most) { most = n; if (n >= 4) break; }
+        }
+        hold_player(); { input_t in0 = {0}; runner_step(in0); }
+        save_ppm("seen");
+        int nseen = 0;
+        for (int k = 0; k < FISH_SHOW; k++) { fish_see_t o; nseen += fish_see(FISH_RINGS + 2 + k, &o); }
+        tod = dusk + h * 2; for (int i = 0; i < 12; i++) step();
+        hold_player(); { input_t in0 = {0}; runner_step(in0); }
+        save_ppm("seen_night");
+        tod = noon; for (int i = 0; i < 12; i++) step();
+        CHECK(nseen > 0, "fish shown from the bank at noon (%d)", nseen);
+
+        /* scatter: walk at a fish (the dirty-rect screen against a full render each frame); a sneak does not */
+        int gone_f = -1, near_f = -1, bad = 0, frames = 0, sneak_gone = 0, back[3] = {0, 0, 0};
+        bool shot = false;
+        for (int pass = 0; pass < 2; pass++) {
+            fish_clear();
+            px = pa[0]; pz = pa[1];
+            for (int i = 0; i < 30; i++) step();
+            fish_see_t o;
+            float tx = 0, tz = 0, best = 1e9f;
+            for (int k = 0; k < FISH_SHOW; k++)
+                if (fish_see(FISH_RINGS + 2 + k, &o) && o.s > 0.2f) {
+                    float e = (o.x - px) * (o.x - px) + (o.z - pz) * (o.z - pz);
+                    if (e < best) best = e, tx = o.x, tz = o.z;
+                }
+            if (best > 1e8f) { printf("seen: no fish to walk at\n"); break; }
+            int ox = ffloor(tx), oz = ffloor(tz), at = -1, r0 = fish_rate(ox, oz);
+            P.x = px; P.z = pz; P.vx = P.vz = 0;
+            for (int i = 0; i < 6 * FPS; i++) {
+                float ex = tx - P.x, ez = tz - P.z, d = sqrtf(ex * ex + ez * ez);
+                P.yaw = atan2f(ez, ex); P.pitch = -0.6f; M.tod = (uint32_t)tod;
+                input_t in = {0};
+                if (d > 0.8f) in.ly = 127;
+                if (pass) in.held = BTN_SNEAK;
+                runner_step(in); frames++;
+                if (!pass) { game_render_full(ref); if (memcmp(ref, lcd, sizeof lcd)) bad++; }
+                bool there = false;
+                for (int k = 0; k < FISH_SHOW; k++)
+                    if (fish_see(FISH_RINGS + 2 + k, &o) && iabs(ffloor(o.x) - ox) <= 2 && iabs(ffloor(o.z) - oz) <= 2) there = true;
+                float fx_ = tx - P.x, fz_ = tz - P.z;
+                if (at < 0 && fx_ * fx_ + fz_ * fz_ <= 4) at = i;
+                if (!pass && at >= 0 && !shot && i == at + 4) { save_ppm("seen_scatter"); shot = true; }
+                if (!pass && at >= 0 && !there) { near_f = at; gone_f = i; break; }
+            }
+            if (pass) sneak_gone = at < 0 ? 2 : fish_rate(ox, oz) < r0;   /* (scattered: the spot scared; 2: never came near) */
+            if (pass && at < 0) printf("seen: the sneak never came within 2 blocks\n");
+            if (!pass && gone_f >= 0) {            /* back after a while: off 8 blocks, the scattered square's fish return */
+                int gx = (ox - (ox & 1)) / 2, gz = (oz - (oz & 1)) / 2;
+                for (int t = 0; t < 300; t++) back[0] += fish_square(gx, gz, t, &x, &z, &g);
+                px = pa[0]; pz = pa[1] - 6;
+                for (int i = 0; i < 41 * FPS; i++) { step(); if (i == 20 * FPS) for (int t = 0; t < 300; t++) back[1] += fish_square(gx, gz, t, &x, &z, &g); }
+                for (int t = 0; t < 300; t++) back[2] += fish_square(gx, gz, t, &x, &z, &g);
+            }
+        }
+        printf("seen: walking at a fish it was gone %d frames after you came within 2 blocks; sneaking it stayed %s; screen %d of %d frames unlike a full render\n",
+               gone_f - near_f, sneak_gone == 1 ? "no" : sneak_gone ? "(never near)" : "yes", bad, frames);
+        CHECK(near_f >= 0 && gone_f - near_f <= FPS, "a fish walked at is gone within 1 s of coming within 2 blocks (%d frames)", gone_f - near_f);
+        CHECK(!sneak_gone, "a sneak within 2 blocks does not scatter them (%d)", sneak_gone);
+        printf("seen: the scattered square shows fish in %d of 300 slots just after, %d 20 s on, %d 41 s on\n", back[0], back[1], back[2]);
+        CHECK(back[0] < back[2] / 2 && back[1] < back[2] / 2 && back[2] > 0, "scattered fish come back after 40 s, not before (%d %d %d)", back[0], back[1], back[2]);
+        CHECK(bad == 0, "the dirty-rect screen equals a full render with fish swimming and scattering (%d of %d)", bad, frames);
     }
 
     printf("%s: %d checks, %d failed\n", fails ? "FAIL" : "PASS", checks, fails);

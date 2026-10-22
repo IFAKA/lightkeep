@@ -92,7 +92,13 @@ line the fish runs and rests by its mass; a tension bar under the cross and the 
 show the pull: reel while it rests, let a run take line, turn your view away from its run to tire it. Reeling against
 a run snaps the line; 40 blocks out it breaks. Landed: RAW FISH by the wild food rule (it stays in build/food's band
 at 0.5-4x the need), cooked at a furnace. Saved: the best fish's grams and the count (4 B). TK_FISH logs each cast,
-strike, loss and catch with its size. build/fish (16 checks).
+strike, loss and catch with its size. build/fish (25 checks).
+Fish seen in the water (LIFE.md 4): in clear water 1-2 blocks deep, by day and out of the rain, fish show as dark
+shapes cruising under the face: a single one by its size (forked tail when near, a dash far off), small ones under
+0.1 kg as a school of 3-5. Each 2x2-block square shows one in a 30 s slot by the spot's bite rate, so where they show
+is where they bite (a cast there takes 1.36x a blind cast). None in deeper, murky (a lush bed) or dark water. Walk
+within 2 blocks and they dart off with a swirl and stay away 40 s (the spot bites a quarter as often meanwhile);
+sneak and they stay. TK_FISH 7 logs each scatter.
 
 Body heat (body.c, milestone 16): what you feel sets a heat your body drifts to, half the way in 30 game minutes, as
 Cataclysm: DDA's: the air (the climate with its season, 5 C either side by the hour, under ground the year's mean as a
