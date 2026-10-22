@@ -10,7 +10,8 @@
  *
  * usage: build/eco [days] [seed] [knob=value ...]   prints the checks (exit status 1 on a failure); TRACE=1 prints
  *        one cell's slots every 300 days to stderr; DUMP=file writes each cell's end state; START=3 starts from another
- *        state (does it forget?). A knob off is a control: sel=0, sH=100, aK=0, mu=0, brd=0 (ECOLOGY.md)
+ *        state (does it forget?); Q=2 keeps every number in a byte (Q=1, plain rounding, is the control); LIVE=1
+ *        steps only the 3x3 cells round the player, the rest replays a settled year. A knob off is a control: sel=0, sH=100, aK=0, mu=0, brd=0 (ECOLOGY.md)
  */
 #include <math.h>
 #include <stdio.h>
@@ -30,6 +31,24 @@ static float rP = 0.08f, KP = 1.0f, aH = 0.25f, hP = 0.3f, eH = 0.35f, mH = 0.02
 
 static unsigned rs = 1;
 static float rnd(void) { rs = rs * 1103515245u + 12345u; return (float)((rs >> 8) & 0xFFFF) / 65536.0f; }
+
+/* Q=1 or Q=2: keep each number in one byte, as the game would (12 B a cell, ECOLOGY.md gap 2). An amount is a code
+ * 1..255 on a log scale, 2^((code - 224) / 16): 4.4% steps from 0.00007 to 3.8, 0 = none; a trait is t * 255.
+ * Q=1 rounds to the nearest code; Q=2 rounds up or down at random in proportion (stochastic rounding), so a change
+ * smaller than a step still happens on average. Its own random numbers, so Q only changes what the bytes change. */
+static int quant;
+static unsigned qs = 7;
+static float qrnd(void) { qs = qs * 1103515245u + 12345u; return (float)((qs >> 8) & 0xFFFF) / 65536.0f; }
+static float qround(float x) { float f = floorf(x); return f + (quant == 2 ? (qrnd() < x - f) : (x - f >= 0.5f)); }
+static float qamount(float n)
+{
+    if (n <= 0) return 0;
+    float code = qround(log2f(n) * 16 + 224);
+    if (code < 1) return quant == 2 && qrnd() < n / exp2f((1 - 224) / 16.0f) ? exp2f((1 - 224) / 16.0f) : 0;
+    if (code > 255) code = 255;
+    return exp2f((code - 224) / 16.0f);
+}
+static float qtrait(float t) { return qround(t * 255) / 255; }
 
 static float grazer_rate(const cell_t *c, float t, float season)   /* per capita growth of a grazer of trait t here */
 {
@@ -121,7 +140,9 @@ static void step(int day)
             }
             for (int j = 0; j < S; j++)
                 if (s[j].n < 1e-4f && s[1 - j].n > 1e-2f) { s[j].t = s[1 - j].t + (rnd() < 0.5f ? -0.08f : 0.08f); s[j].n = 1e-4f; }
+            if (quant) for (int j = 0; j < S; j++) { s[j].n = qamount(s[j].n); s[j].t = qtrait(s[j].t); }
         }
+        if (quant) { c->P = qamount(c->P); c->L = qamount(c->L); c->N = qamount(c->N); c->F = qamount(c->F); }
     }
 }
 
@@ -129,6 +150,7 @@ int main(int argc, char **argv)
 {
     int days = argc > 1 ? atoi(argv[1]) : 3000;
     rs = argc > 2 ? (unsigned)atoi(argv[2]) : 1;
+    quant = getenv("Q") ? atoi(getenv("Q")) : 0;
     for (int i = 3; i < argc; i++) {
         char k[32]; float v;
         if (sscanf(argv[i], "%31[^=]=%f", k, &v) != 2) continue;
@@ -145,8 +167,16 @@ int main(int argc, char **argv)
     /* run; at day days/2 hunt out a 3x3 patch and watch it come back */
     float hist[2][400]; int hn = 0;
     float before = 0, after_back = -1; int hunted_day = days / 2, back_day = -1;
+    /* LIVE=1: the game steps only the 3x3 cells round the player (the hunted patch); the rest is the settled year,
+     * recorded over one year before the patch goes live and replayed by day of the year (ECOLOGY.md gap 2) */
+    static cell_t year[120][G][G];
+    int live = getenv("LIVE") ? atoi(getenv("LIVE")) : 0;
     for (int d = 0; d < days; d++) {
         step(d);
+        if (live && d >= hunted_day - 240 && d < hunted_day - 120) memcpy(year[d % 120], A, sizeof A);
+        if (live && d >= hunted_day - 120)
+            for (int x = 0; x < G; x++) for (int z = 0; z < G; z++)
+                if (x < 6 || x > 8 || z < 6 || z > 8) A[x][z] = year[d % 120][x][z];
         float H = 0, K = 0;
         for (int x = 0; x < G; x++) for (int z = 0; z < G; z++) for (int j = 0; j < S; j++) { H += A[x][z].h[j].n; K += A[x][z].k[j].n; }
         if (d >= days - 400) { hist[0][hn] = A[4][8].h[0].n + A[4][8].h[1].n; hist[1][hn] = A[4][8].k[0].n + A[4][8].k[1].n; hn++; }
@@ -161,6 +191,14 @@ int main(int argc, char **argv)
         if (getenv("TRACE") && d % 300 == 0) { cell_t *c = &A[8][8]; fprintf(stderr, "d%d  h0 %.4f@%.3f  h1 %.4f@%.3f  k0 %.4f@%.3f k1 %.4f@%.3f P %.2f\n", d, c->h[0].n, c->h[0].t, c->h[1].n, c->h[1].t, c->k[0].n, c->k[0].t, c->k[1].n, c->k[1].t, c->P); }
     }
     if (getenv("DUMP")) { FILE *f = fopen(getenv("DUMP"), "w"); for (int x = 0; x < G; x++) for (int z = 0; z < G; z++) { cell_t *c = &A[x][z]; fprintf(f, "%d %d %f %f %f %f %f %f\n", x, z, c->P, c->h[0].n + c->h[1].n, c->k[0].n + c->k[1].n, c->F, (c->h[0].t * c->h[0].n + c->h[1].t * c->h[1].n) / (c->h[0].n + c->h[1].n + 1e-9f), c->N); } fclose(f); }
+    if (live) {   /* the live patch at the end against the settled year it left: does it stay the same land? */
+        float a = 0, b = 0, ta = 0, tb = 0;
+        for (int x = 6; x < 9; x++) for (int z = 6; z < 9; z++) for (int j = 0; j < S; j++) {
+            a += A[x][z].h[j].n; b += year[(days - 1) % 120][x][z].h[j].n;
+            ta += A[x][z].h[j].t * A[x][z].h[j].n; tb += year[(days - 1) % 120][x][z].h[j].t * year[(days - 1) % 120][x][z].h[j].n;
+        }
+        printf("live patch: grazers %.3f (settled year %.3f), mean trait %.3f (%.3f)\n", a, b, ta / (a + 1e-9f), tb / (b + 1e-9f));
+    }
     /* checks */
     int occH = 0, occK = 0;
     float sxy = 0, sx = 0, sy = 0, sxx = 0, syy = 0; int np = 0;
