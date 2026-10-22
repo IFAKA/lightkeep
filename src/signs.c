@@ -22,9 +22,16 @@ static int16_t kx, kz;                     /* the kill */
 static uint16_t kt;                        /* when, in 64ths of a day (0 none) */
 static uint8_t kboar;
 static int16_t mx = INT16_MIN, mz;         /* the last square met (trail) */
+#define WORM_K    16384                    /* per 65536: a quarter of the squares at the best */
+#define WORM_SLOT 4                        /* 64ths of a day a worm keeps its square */
+#define WORM_LIT  4                        /* a placed light this strong (5 or 6 blocks from a torch): none */
+static uint8_t wwet;                       /* worms (below): where the player is, 0 none come up, 1 soaked, 2 rain */
+static struct { int16_t gx, gz; uint16_t t; } took[4];   /* worm squares picked bare: when (now64, 0 none) */
+static int16_t wmx = INT16_MIN, wmz;       /* the last worm square walked by (trail) */
+static size_t worms_ram(void);
 
-size_t signs_ram(void) { return sizeof bx + sizeof bz + sizeof wet + sizeof kx + sizeof kz + sizeof kt + sizeof kboar + sizeof mx + sizeof mz; }
-void signs_clear(void) { bx = mx = INT16_MIN; kt = 0; }
+size_t signs_ram(void) { return sizeof bx + sizeof bz + sizeof wet + sizeof kx + sizeof kz + sizeof kt + sizeof kboar + sizeof mx + sizeof mz + worms_ram(); }
+void signs_clear(void) { bx = mx = wmx = INT16_MIN; kt = 0; wwet = 0; memset(took, 0, sizeof took); }
 
 static uint16_t now64(void) { return (uint16_t)(1 + (uint32_t)nature_day() * 64 + (uint32_t)((uint64_t)M.tod * 64 / LK_DAY_LEN)); }
 static bool ground(int b) { return b == GRASS || b == DIRT || b == SAND || b == SNOW || b == GRAVEL; }
@@ -113,6 +120,8 @@ void signs_tick(uint32_t frame)
     if (gx != bx || gz != bz || frame % 64 == 0) {
         int px = ffloor(P.x), pz = ffloor(P.z);
         wet = snow_at(px, pz) ? 1 : climate_soil(px, pz) >= CROP_SOAK / 2 ? 2 : 0;
+        wwet = wet == 1 || climate_snowing() || climate_temp_now(px, pz) < T_FREEZE + 3 * 10 ? 0
+             : climate_wet() >= 48 ? 2 : wet == 2 || climate_ground_wet() > 96 ? 1 : 0;   /* worms: rain, or soaked ground */
     }
     bx = (int16_t)gx; bz = (int16_t)gz;
     if (frame % 8) return;
@@ -126,16 +135,132 @@ void signs_tick(uint32_t frame)
     }
     if (kill_age() < 128 && (float)(kx - ffloor(P.x)) * (float)(kx - ffloor(P.x)) + (float)(kz - ffloor(P.z)) * (float)(kz - ffloor(P.z)) < 4.0f
         && (mx != kx || mz != kz)) { mx = kx; mz = kz; trail(TK_SIGN, SG_KILL | kboar << 3); }
+    if (wwet) for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {   /* worms walked by: once a square */
+        if (!worms_square(gx + dx, gz + dz, &o) || (gx + dx == wmx && gz + dz == wmz)) continue;
+        float ex = o.x - P.x, ez = o.z - P.z;
+        if (ex * ex + ez * ez > 2.0f * 2.0f) continue;
+        wmx = (int16_t)(gx + dx); wmz = (int16_t)(gz + dz);
+        trail(TK_WORM, 0 | o.look << 3);
+    }
 }
 
 uint32_t signs_sig(void)                   /* the squares' place, the wet, the kill, and the land's counts nearby */
 {
     if (bx == INT16_MIN) return 0;
     uint32_t h = (uint32_t)(uint16_t)bx * 2654435761u ^ (uint32_t)(uint16_t)bz * 40503u ^ wet * 977u ^ (uint32_t)(kill_age() < 64) * 7u ^ (uint32_t)(kill_age() < 128) * 13u ^ kt * 31u;
+    if (wwet) h ^= (wwet * 0x9E3779B1u ^ (uint32_t)(now64() / WORM_SLOT) * 2246822519u ^ took[0].t ^ took[1].t * 3u ^ took[2].t * 5u ^ took[3].t * 7u);
     int x = bx * SIGN_G, z = bz * SIGN_G, r = SIGN_R * SIGN_G;
     for (int k = 0; k < 4; k++) {
         int cx = x + (k & 1 ? r : -r), cz = z + (k & 2 ? r : -r);
         h = (h ^ (uint32_t)eco_count(cx, cz, EK_GRAZER) ^ (uint32_t)eco_count(cx, cz, EK_HUNTER) << 8) * 16777619u;
     }
     return h;
+}
+
+/* ---------- worms (LIFE.md step 5) ----------
+ * The common earthworm (Lumbricus terrestris, the "dew-worm") comes up at night onto moist ground to feed and mate,
+ * its tail kept in its burrow; in rain the ground's water drives many all the way out, by day too (Earthworm Society
+ * of Britain). 10 to 30 a square metre in a good field, more on rich soil and under leaf litter, which they pull
+ * down to eat; light from 10 lux sends them back in (Kalinkat 2025), and dry or frozen ground keeps them down. Here a
+ * grid square's chance of one up now, of WORM_K at the best (rain, night, the richest soil):
+ *
+ *   wet     rain 1, soaked ground after it 0.6, otherwise none (nor on frozen or snowed ground, under about 3 C)
+ *   hour    night and dawn 1; by day 0.4 in rain (driven out), 0.15 on soaked ground
+ *   soil    a quarter on the poorest .. 1 on the richest: the soil's food (eco.c's rot) x the place's wetness (climate
+ *           is what most sets how many worms a soil holds the world over: Phillips et al. 2019)
+ *   litter  under a crown 1.5
+ *   light   none where a placed light is 4 or more (5 or 6 blocks from a torch)
+ *
+ * A worm keeps its square for a slot of a sixteenth of a day; one taken leaves its square bare for the day. */
+
+static size_t worms_ram(void) { return sizeof wwet + sizeof took + sizeof wmx + sizeof wmz; }
+int worms_wet(void) { return bx == INT16_MIN ? 0 : wwet; }
+
+int worms_soil(int x, int z)               /* how rich in worms the soil is: its food x the place's wetness, 0..255 */
+{
+    int m = climate_at(x, z).m;
+    if (m < 0) m = 0; else if (m > 255) m = 255;
+    return eco_soil(x, z) * m / 255;
+}
+
+static int worm_hour(void)                 /* night and dawn the whole, by day the wet's own share */
+{
+    int t = (int)M.tod, set = night_start(), h = set / 13;
+    if (t >= set || t < 2 * h) return 256;
+    return wwet == 2 ? 102 : 38;
+}
+
+bool worms_square(int gx, int gz, sign_see_t *o)
+{
+    if (!wwet || bx == INT16_MIN) return false;
+    uint16_t t = now64();
+    uint32_t h = hash4(gx, 0x77, gz, 0x3017u + (uint32_t)(t / WORM_SLOT));
+    int roll = (int)(h & 0xFFFF);
+    if (roll >= WORM_K * 3 / 2) return false;      /* more than any square's: done without a look */
+    for (int k = 0; k < 4; k++) if (took[k].t && took[k].gx == gx && took[k].gz == gz && (uint16_t)(t - took[k].t) < 64) return false;
+    int x = gx * SIGN_G + (int)(h >> 16 & 1), z = gz * SIGN_G + (int)(h >> 17 & 1);
+    if (!in_window(x, z)) return false;
+    int y = colh_at(x, z), crown = 0;
+    if (y <= 2 || y >= WH - 2) return false;
+    int top = get(x, y - 1, z);
+    if (top == LEAVES) {                           /* under a crown: down through it to the ground */
+        int k = y - 1;
+        while (k > 2 && y - k < 12 && (get(x, k, z) == LEAVES || get(x, k, z) == LOG || get(x, k, z) == AIR)) k--;
+        if (get(x, k + 1, z) != AIR) return false;   /* (the trunk's own column) */
+        y = k + 1; top = get(x, k, z); crown = 1;
+    }
+    if (top != GRASS && top != DIRT) return false;
+    if (cell_light(vox[col_of(x, z) * WH + y]) >= WORM_LIT) return false;
+    int p = WORM_K * worm_hour() >> 8;
+    if (wwet == 1) p = p * 154 >> 8;
+    p = p * (64 + worms_soil(x, z) * 3 / 4) >> 8;
+    if (crown) p = p * 3 / 2;
+    if (roll >= p) return false;
+    float fx = (float)x + 0.2f + (float)(h >> 18 & 7) * (0.6f / 8), fz = (float)z + 0.2f + (float)(h >> 21 & 7) * (0.6f / 8);
+    *o = (sign_see_t){fx, (float)y + 0.02f, fz, SG_WORM, (uint8_t)(wwet == 2), (uint8_t)(h >> 24 & 7)};
+    return true;
+}
+
+bool worms_see(int i, sign_see_t *o)
+{
+    int dx = i % (2 * WORM_R + 1) - WORM_R, dz = i / (2 * WORM_R + 1) - WORM_R;
+    if (dx * dx + dz * dz > WORM_R * WORM_R + WORM_R) return false;
+    return worms_square(bx + dx, bz + dz, o);
+}
+
+bool worm_take(int x, int y, int z)
+{
+    sign_see_t o;
+    int gx = ffloor((float)x / SIGN_G), gz = ffloor((float)z / SIGN_G);
+    if (!worms_square(gx, gz, &o) || ffloor(o.x) != x || ffloor(o.z) != z || ffloor(o.y) != y + 1) return false;
+    int k = 0;
+    for (int i = 1; i < 4; i++) if (took[i].t < took[k].t || !took[i].t) k = i;
+    took[k].gx = (int16_t)gx; took[k].gz = (int16_t)gz; took[k].t = now64();
+    trail(TK_WORM, 1 | o.look << 3);
+    return true;
+}
+
+bool worm_dig(int b, int x, int y, int z)   /* a spade of soil: a worm in an eighth of a poor one's to two thirds of a rich wet one's */
+{
+    if ((b != GRASS && b != DIRT) || y < height_at(x, z) - 4 ||   /* (they live in the top metre or two) */
+        snow_at(x, z) || climate_temp_now(x, z) < T_FREEZE + 3 * 10) return false;
+    int p = 32 + worms_soil(x, z) * 140 / 255, s = climate_soil(x, z);   /* 1/8 .. 2/3 of 256 on moist soil */
+    if (s < 0) p /= 4; else if (s < CROP_SOAK / 2) p /= 2;   /* dry soil: they are deep */
+    if ((int)(hash4(x, y, z, 0x3018u + (uint32_t)M.mined) & 255) >= p) return false;
+    trail(TK_WORM, 2);
+    return true;
+}
+
+bool worms_near(int lo, int hi, int *x, int *y, int *z)   /* a worm square lo..hi blocks off, from a hash of the slot */
+{
+    if (!wwet || bx == INT16_MIN) return false;
+    sign_see_t o;
+    uint32_t h = hash4(bx, 0x78, bz, now64() / WORM_SLOT);
+    for (int k = 0; k < 24; k++) {                 /* a few squares round a ring lo..hi out */
+        uint32_t q = hash4((int)h, k, 0, 0x3019);
+        float a = (float)(q & 1023) * (6.2832f / 1024), d = (float)(lo + (int)(q >> 10) % (hi - lo + 1));
+        int gx = ffloor((P.x + fcos(a) * d) / SIGN_G), gz = ffloor((P.z + fsin(a) * d) / SIGN_G);
+        if (worms_square(gx, gz, &o)) { *x = ffloor(o.x); *y = ffloor(o.y); *z = ffloor(o.z); return true; }
+    }
+    return false;
 }

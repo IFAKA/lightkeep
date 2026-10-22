@@ -10,6 +10,10 @@
  *             14..26 C), a quarter 12 C colder, a fifth 10 C warmer (trout feed most at 10-18 C, sluggish under, stressed over)
  *   the hour  dawn and dusk a sixth more (walleye anglers did 10-15% better then: the Escanaba creel)
  *   fished    a spot fished out at half till the next day; one scared at a quarter for 40 s
+ *   bait      a worm on the hook (signs.c: picked up off wet ground, or dug) twice: live bait caught 2.3 times the
+ *             fish an hour of artificial lures (0.44 against 0.19 a hour: Bailey et al. 2019, Wisconsin creel) and
+ *             1.7 times the odds of a catch (0.58 against 0.34: PLOS ONE 2021, no gain for muskellunge). A cast
+ *             with a worm in the bag baits the hook; the fish that takes, takes the worm.
  *
  * Rises show where fish are before any text: rings on the water as many as the spot holds, four times the day's at
  * dusk (the evening rise: insects hatch most then), twice at dawn; none in rain or under 8 C. A big one jumps. Not
@@ -46,7 +50,7 @@ static struct {
     float bx, by, bz, ox, oy, oz;          /* the bob; a cast's start */
     float fx, fz, head, line, ten, stam;   /* the fish on; its heading; line out; its tension; stamina 0..1 */
     uint16_t t, n, next, phase;            /* frames in the state; a cast's flight; to the next nibble; left of a run or rest */
-    uint8_t st, gene, nib, dip, take, run, over, slack, jump, top, reel, lean;
+    uint8_t st, gene, nib, dip, take, run, over, slack, jump, top, reel, lean, bait;   /* bait: a worm on the hook */
 } F;
 static struct { int16_t x, z; uint16_t day; } fished[4];   /* day: the game day + 1 (0 none) */
 static struct { int16_t x, z; uint16_t t; } spooked[4];   /* scared fish: frames left of SPOOK_T */
@@ -398,6 +402,7 @@ void fish_hook_at(float x, float z, int gene)
 
 bool fish_hooked(void) { return F.st == FS_HOOK; }
 bool fish_waiting(void) { return F.st == FS_WAIT || F.st == FS_NIB; }
+bool fish_baited(void) { return F.bait; }
 
 bool fish_use(bool pressed, bool held, bool usable)
 {
@@ -420,6 +425,11 @@ bool fish_use(bool pressed, bool held, bool usable)
         P.swing_t = 10;
         sfx(SFX_CAST);
         trail(TK_FISH, 0);
+        if (!F.bait && inv_count(I_WORM) > 0) {          /* a worm in the bag goes on the hook */
+            inv_take(I_WORM, 1); F.bait = 1;
+            trail(TK_WORM, 3);
+            answer(3, "A WORM ON THE HOOK", NULL);   /* answer */
+        }
         return true;
     }
     case FS_FLY: return true;
@@ -573,12 +583,12 @@ void fish_tick(uint32_t frame, bool rod)
         if (ex * ex + ez * ez > (FISH_CAST + 6) * (FISH_CAST + 6)) { line_in(-1); break; }
         if (now % 30) break;
         {
-            int r = fish_rate(ffloor(F.bx), ffloor(F.bz)), top, d = fish_depth(ffloor(F.bx), ffloor(F.bz), &top);
+            int r = fish_rate(ffloor(F.bx), ffloor(F.bz)) * (F.bait ? FISH_BAIT_K : 256) >> 8, top, d = fish_depth(ffloor(F.bx), ffloor(F.bz), &top);
             uint32_t h = roll(3);
             if ((float)(h & 65535) >= (float)r * (65536.0f / 256 / FISH_BASE_S)) break;
             F.gene = (uint8_t)fish_gene(d, h >> 16);
             F.nib = (uint8_t)(roll(4) % 4); F.next = (uint16_t)(20 + roll(6) % 30);
-            F.st = FS_NIB; F.take = F.dip = 0;
+            F.st = FS_NIB; F.take = F.dip = 0; F.bait = 0;   /* it has the worm, whatever comes of it */
         }
         break;
     case FS_NIB:

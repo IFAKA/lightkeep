@@ -749,6 +749,7 @@ static void give_drop(int b, int x, int y, int z)
     int pf = plant_form(b, x, y, z);
     if (b >= FLOWER_R && b <= FLOWER_W) trail(TK_PLANT, pf | season_now() << 3 | (pf == PF_MUSH ? 0 : ps_h(plant_shape(pf, x, y, z)) - 1) << 5);   /* a wild plant picked: its form (world.h), its height from its place (climate.c plant_shape) */
     if (b >= FLOWER_R && b <= FLOWER_W && pf != PF_MUSH) trail(TK_HUE, ps_t(plant_shape(pf, x, y, z)) | (form_flowers(pf) ? b - FLOWER_R : 4) << 3);   /* its colours from its place */
+    if ((b == GRASS || b == DIRT) && worm_dig(b, x, y, z)) give(I_WORM, 1);   /* a spade of soil: now and then a worm */
     if (pf == PF_MUSH) { if (b != FLOWER_R) { give(I_MUSHROOM, 1); food_got(FS_MUSH); } return; }   /* the red one with white spots (fly agaric) is no food */
     if (pf == PF_GRASS) { if (hash4(x, y, z, 95 + (uint32_t)M.mined) % 3 == 0) give(I_SEEDS, 1); return; }   /* tall grass: now and then its seed */
     if (pf == PF_REED || pf == PF_FERN) return;            /* (a flowerless one: no flower to keep) */
@@ -1496,6 +1497,9 @@ static void play_update(const input_t *in)
         } else if (h.b && ruin_holds(h.x, h.y, h.z)) {        /* a ruin's shell: its ways in are the call */
             if (pressed & BTN_R) toast_now("RUIN STONE HOLDS", NULL);
             mine_y = -1; mine_prog = 0;
+        } else if (h.b && (pressed & BTN_R) && worm_take(h.x, h.y, h.z)) {   /* a worm up on it: picked up, the block untouched */
+            give(I_WORM, 1);
+            P.swing_t = 10; mine_y = -1; mine_prog = 0;
         } else if (h.b) {
             if (M.mode == MODE_CREATIVE) {
                 if (!P.act_t && h.b != BEDROCK) { break_block(h.x, h.y, h.z, h.b, false); P.act_t = 6; }

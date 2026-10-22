@@ -99,6 +99,14 @@ shapes cruising under the face: a single one by its size (forked tail when near,
 is where they bite (a cast there takes 1.36x a blind cast). None in deeper, murky (a lush bed) or dark water. Walk
 within 2 blocks and they dart off with a swirl and stay away 40 s (the spot bites a quarter as often meanwhile);
 sneak and they stay. TK_FISH 7 logs each scatter.
+Worms after rain (LIFE.md 5): in rain, and on soaked ground after it, pink worms lie on open grass and dirt, most at
+night and at dawn (all out in rain, half out with the tail in the burrow when only soaked), more where the land is
+wet and green, none on dry ground, under snow, in the cold, or near a placed light (4 or more). Nothing is stored:
+each 2x2-block square rolls in a slot of a 16th of a day. A break press on the block picks one up (WORM); a spade of
+rich wet soil turns one up 44% of the time, poor dry soil 8%. A worm in the bag goes on the hook at the next cast
+("A WORM ON THE HOOK", an answer) and doubles the bite rate until a bite takes it; a cast reeled in unbitten keeps it.
+By day in rain thrushes and crows come down to the worm ground (outside the place's bird count). TK_WORM logs each
+worm walked by, picked, dug, hooked and each bird that came.
 
 Body heat (body.c, milestone 16): what you feel sets a heat your body drifts to, half the way in 30 game minutes, as
 Cataclysm: DDA's: the air (the climate with its season, 5 C either side by the hour, under ground the year's mean as a

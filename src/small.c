@@ -32,6 +32,7 @@ int small_flushes;
 
 #define FLY_T  60                          /* frames a bird is seen flying off */
 #define PASS_T 160                         /* frames a passing bird is seen crossing */
+#define L_WORM 8                           /* look: a bird down for worms (signs.c), over the place's own number */
 #define L_TRUNK 32                         /* look: on a trunk's side (dir: which), not on top */
 #define L_BACK 64                          /* look: a bird that flew up comes down again farther on */
 #define L_PASS 128                         /* look: a bird passing over, not one that flew up */
@@ -40,6 +41,7 @@ size_t small_ram(void) { return sizeof sm + sizeof now + sizeof small_flushes; }
 void small_clear(void) { memset(sm, 0, sizeof sm); }
 
 static int n_of(int k) { int n = 0; for (int i = 0; i < SMALL_N; i++) n += sm[i].kind == k; return n; }
+static int n_worm(void) { int n = 0; for (int i = 0; i < SMALL_N; i++) n += sm[i].kind == SK_BIRD && (sm[i].look & L_WORM); return n; }
 static int deg(int c) { return T_FREEZE + c * DEG; }
 
 static bool fly_ok(int x, int z)           /* a butterfly's weather */
@@ -72,6 +74,19 @@ static bool add_crow(sm_t *s)              /* a crow comes to a fox's kill its f
     int ky = colh_at(kx, kz);
     if (!in_window(kx, kz) || ky <= 0 || ky >= WH - 12) return false;
     *s = (sm_t){(int16_t)(kx + (int)(now >> 4 & 1)), (int16_t)kz, (uint8_t)ky, SK_BIRD, SONG_CROAK, 0, 0};
+    return true;
+}
+
+static bool add_worm_bird(sm_t *s)         /* a thrush, or a crow, down on worm ground (signs.c) by day, half the looks, leaving room for the passers */
+{
+    int x, y, z, free = 0, wb = 0;
+    for (int i = 0; i < SMALL_OLD; i++) free += !sm[i].kind, wb += sm[i].kind == SK_BIRD && (sm[i].look & L_WORM);
+    if (free < 3 || !(now >> 4 & 1) || wb >= 2 || !worms_near(10, 24, &x, &y, &z) || y <= 0 || y >= WH - 12) return false;
+    for (int i = 0; i < SMALL_N; i++) if (sm[i].kind == SK_BIRD && !sm[i].t && iab(sm[i].x - x) <= 3 && iab(sm[i].z - z) <= 3) return false;
+    int song = SONG_CROAK;                         /* the place's thrush if it has one (blackbirds and robins pull worms off lawns) */
+    for (int i = 0; i < 3; i++) if (chorus_song(x, z, i) == SONG_WHISTLE) song = SONG_WHISTLE;
+    *s = (sm_t){(int16_t)x, (int16_t)z, (uint8_t)y, SK_BIRD, (uint8_t)(song | L_WORM), 0, 0};
+    trail(TK_WORM, 4 | (worms_wet() == 2) << 3);
     return true;
 }
 
@@ -240,7 +255,8 @@ void small_tick(uint32_t frame)
         if (day && add_crow(f)) break;
         float n = day ? chorus_place(px, pz) : 0;
         if ((float)(hash4((int)frame, 0, 0, 37) % 1000) < n * (1000.0f / 150)) add_pass(f);
-        else if (n_of(SK_BIRD) < (int)(n > 12 ? 3 : n / 4 + 0.5f)) add_bird(f, town);
+        else if (n_of(SK_BIRD) - n_worm() < (int)(n > 12 ? 3 : n / 4 + 0.5f)) add_bird(f, town);
+        else if (day) add_worm_bird(f);            /* and more come down where there are worms */
         break;
     }
     case 1: if (n_of(SK_FLY) < 3) add_fly(f); break;

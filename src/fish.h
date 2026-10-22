@@ -29,6 +29,8 @@ bool   fish_use(bool pressed, bool held, bool usable);   /* the use button with 
                                            (usable: the aim is on something use does) */
 bool   fish_hooked(void);                  /* a fish on: the use button reels */
 bool   fish_waiting(void);                 /* the bob on the water */
+bool   fish_baited(void);                  /* a worm on the hook */
+#define FISH_BAIT_K 512                    /* a worm on the hook: bites per 256 of a bare one's (fish.c) */
 int    fish_depth(int x, int z, int *top); /* water blocks under the surface (0: none, ice on it), the surface's y */
 int    fish_rate(int x, int z);            /* bites there now, per 256 of a usual spot's */
 int    fish_rise_k(void);                  /* rises by the hour, per 256 of the day's */

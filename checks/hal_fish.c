@@ -8,6 +8,9 @@
  *   hour     bites at dawn and dusk / noon 1.08 .. 1.25 (walleye anglers did 10-15% better: the Escanaba creel)
  *   cold     winter water near freezing, or ice: near no bites (under a tenth of summer's), no rises
  *   wait     the mean wait for a take at a spot is FISH_BASE_S * 256 / its rate, within a quarter
+ *   bait     a worm on the hook: the model's rise within the sources' 1.7 .. 2.3 (live bait against lures: Bailey 2019
+ *            2.3, PLOS ONE 2021 1.7); the mean wait for a take with a worm the model's within a quarter;
+ *            a cast takes one worm from the bag, the fish that takes has it, a cast with no bite keeps it
  *   rises    rings at dusk / noon 3 or more (the evening rise); rings fall on rich water: a deep column / a
  *            shallow one 2.5 or more
  *   depth    a fish's mean mass rises with depth (Heincke's law)
@@ -291,6 +294,7 @@ int main(int argc, char **argv)
     CHECK(kg[1] < kg[2] && kg[2] < kg[3] && kg[3] < kg[6], "a fish's mass rises with depth");
 
     /* ---------- wait ---------- */
+    double wait_bare = 0;
     {
         double sum = 0; int n = 0;
         int r = fish_rate(deep_x, open_z);
@@ -314,6 +318,54 @@ int main(int argc, char **argv)
         double want = FISH_BASE_S * 256.0 / r, mean = n ? sum / n : 0;
         printf("wait: %d takes, mean %.0f s (the model %.0f s at rate %d; the nibbles add %.1f s)\n", n, mean, want, r, 1.5 * 37.5 / FPS);
         CHECK(n >= 30 && fabs(mean - want) <= want / 4 + 3, "the mean wait for a take is the model's within a quarter (%.0f, %.0f)", mean, want);
+        wait_bare = mean;
+    }
+
+    /* ---------- bait: a worm on the hook ---------- */
+    {
+        CHECK(FISH_BAIT_K >= 256 * 17 / 10 && FISH_BAIT_K <= 256 * 23 / 10, "a worm on the hook raises the bites within live bait's 1.7 .. 2.3 (%.2f)", FISH_BAIT_K / 256.0);
+        double sum = 0, want_sum = 0; int n = 0, took = 0, kept = 0, gone = 0, nibs = 0, casts = 200;
+        fish_clear();
+        for (int b = 0; b < casts; b++) {
+            inv_take(I_WORM, inv_count(I_WORM));
+            inv_add(I_WORM, 1);
+            float spot_x = (float)deep_x + 0.5f, spot_z = (float)(sz + 4 + b % 4) + 0.5f;
+            aim(spot_x, spot_z);
+            step_in(true); step_in(false);
+            took += inv_count(I_WORM) == 0 && fish_baited();
+            want_sum += FISH_BASE_S * 256.0 / (fish_rate(ffloor(spot_x), ffloor(spot_z)) * FISH_BAIT_K >> 8);   /* (the clock runs: the model at each cast) */
+            int t0 = -1, bit = 0;
+            for (int i = 0; i < 1200 * FPS; i++) {
+                fish_info_t f;
+                fish_info(&f);
+                if (f.st == FS_WAIT && t0 < 0) t0 = i;
+                if (f.st == FS_NIB && !bit) { bit = 1; nibs++; gone += !fish_baited(); }
+                if (f.st == FS_NIB) { if (f.take) { if (t0 >= 0) { sum += (double)(i - t0) / FPS; n++; } break; } }
+                if (f.st == FS_IDLE && i > 2) break;
+                step();
+            }
+            step_in(true); step_in(false); step_in(true); step_in(false);
+            fish_clear();
+        }
+        /* a cast with no bite: reeled in, the worm is still on, and the next cast takes none from the bag */
+        inv_take(I_WORM, inv_count(I_WORM)); inv_add(I_WORM, 2);
+        aim((float)deep_x + 0.5f, (float)(sz + 4) + 0.5f);
+        step_in(true); step_in(false);
+        for (int i = 0; i < 4 * FPS; i++) { fish_info_t f; fish_info(&f); if (f.st == FS_WAIT) break; step(); }
+        step_in(true); step_in(false);                     /* reeled in as it lands, before any bite */
+        for (int i = 0; i < FPS; i++) step();
+        aim((float)deep_x + 0.5f, (float)(sz + 5) + 0.5f);
+        step_in(true); step_in(false);
+        kept = fish_baited() && inv_count(I_WORM) == 1;
+        step_in(true); step_in(false); fish_clear(); inv_take(I_WORM, inv_count(I_WORM));
+        double mean = n ? sum / n : 0, ratio = mean > 0 ? wait_bare / mean : 0;
+        printf("bait: %d takes of %d casts with a worm, mean wait %.0f s (the model %.0f s) against %.0f s bare: %.2f times the bites (the model %.2f); a worm went on at %d casts, gone at %d of %d bites\n",
+               n, casts, mean, want_sum / casts, wait_bare, ratio, FISH_BAIT_K / 256.0, took, gone, nibs);
+        double want = want_sum / casts;
+        CHECK(n >= 180 && fabs(mean - want) <= want / 4 + 3, "the mean wait for a take with a worm is the model's within a quarter (%.0f, %.0f; bare %.0f)", mean, want, wait_bare);
+        CHECK(took == casts, "each cast with a worm in the bag put it on the hook (%d of %d)", took, casts);
+        CHECK(nibs > 0 && gone == nibs, "the fish that bites has the worm (%d of %d bites left the hook bare)", gone, nibs);
+        CHECK(kept, "a cast with no bite keeps its worm: the next cast takes none from the bag");
     }
 
     /* ---------- fight ---------- */

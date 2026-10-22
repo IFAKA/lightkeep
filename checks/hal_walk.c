@@ -568,6 +568,197 @@ int main(int argc, char **argv)
         CHECK(shores && fday / (float)shores >= 0.10f, "a walker by clear shallow water sees fish at least a tenth of a summer day's walk (%.0f%%)", shores ? 100 * fday / (float)shores : 0);
         CHECK(fnight == 0, "none at night (%.0f%%)", 100 * fnight);
     }
+    /* worms (LIFE.md step 5): in each land's start, the squares round the player counted over 8 days' slots in each
+       weather and hour: worms only on wet ground (rain, or soaked after it), none dry or in snow, more at night than by
+       day, more on rich soil, none by a torch; a press on one picks it up; a spade of rich wet soil turns one up far
+       more often than poor dry soil's; by day in rain thrushes and crows sit on the worm ground */
+    {
+        enum { W_DRY, W_RAIN_N, W_RAIN_D, W_SOAK_N, W_SNOW, NW };
+        static const char *wn[NW] = {"dry", "rain at night", "rain by day", "soaked at night", "snow"};
+        long cnt[NW] = {0}, sqs[NW] = {0}, rich[2] = {0}, rich_sq[2] = {0};
+        int L = LK_DAY_LEN, day0 = SEASON_D + SEASON_D / 2;
+        hold_hour = true;
+        input_t in0 = {0};
+        for (int z = 0; z < 4; z++) {
+            world_load((float)lx_[z] + 0.5f, (float)lz_[z] + 0.5f);
+            for (int w = 0; w < NW; w++) {
+                climate_hold(w == W_DRY ? 0 : w == W_SOAK_N ? 0 : 200, w == W_SNOW);
+                soil_hold = w == W_DRY ? -SOIL_MAX : SOIL_MAX;
+                for (int k = 0; k < 8; k++) {
+                    M.day = (uint16_t)(day0 + k); M.tod = (uint32_t)(w == W_RAIN_D ? L * 35 / 100 : night_start() + L / 10);
+                    P.x = (float)lx_[z] + 0.5f; P.z = (float)lz_[z] + 0.5f; P.y = (float)ground_y(lx_[z], lz_[z]); P.vx = P.vy = P.vz = 0; P.hp = 20; P.food = 20;
+                    signs_clear(); runner_sim(in0);
+                    M.day = (uint16_t)(day0 + k); M.tod = (uint32_t)(w == W_RAIN_D ? L * 35 / 100 : night_start() + L / 10);
+                    int gx0 = ffloor(P.x / SIGN_G), gz0 = ffloor(P.z / SIGN_G);
+                    for (int dz = -10; dz <= 10; dz++) for (int dx = -10; dx <= 10; dx++) {
+                        sign_see_t o;
+                        int x = (gx0 + dx) * SIGN_G, zz = (gz0 + dz) * SIGN_G, top = get(x, colh_at(x, zz) - 1, zz);
+                        if (!in_window(x, zz) || (top != GRASS && top != DIRT)) continue;
+                        bool got = worms_square(gx0 + dx, gz0 + dz, &o);
+                        cnt[w] += got; sqs[w]++;
+                        if (w == W_RAIN_N) {
+                            int s = worms_soil(x, zz), r = s >= 140 ? 1 : s <= 100 ? 0 : -1;
+                            if (r >= 0) { rich[r] += got; rich_sq[r]++; }
+                        }
+                    }
+                }
+            }
+        }
+        float sh[NW];
+        for (int w = 0; w < NW; w++) { sh[w] = sqs[w] ? (float)cnt[w] / (float)sqs[w] : 0; printf("worms %s: %ld of %ld grass squares (%.1f%%)\n", wn[w], cnt[w], sqs[w], 100 * sh[w]); }
+        float rr = rich_sq[1] && rich_sq[0] && rich[0] ? ((float)rich[1] / (float)rich_sq[1]) / ((float)rich[0] / (float)rich_sq[0]) : 0;
+        printf("worms in rain at night on rich soil / poor: %.2f (%ld of %ld, %ld of %ld)\n", rr, rich[1], rich_sq[1], rich[0], rich_sq[0]);
+        CHECK(cnt[W_DRY] == 0 && cnt[W_SNOW] == 0, "no worms on dry ground or in snow (%ld, %ld)", cnt[W_DRY], cnt[W_SNOW]);
+        CHECK(sh[W_RAIN_N] >= 0.05f && sh[W_RAIN_N] <= 0.30f, "rain at night: worms on 5-30%% of grass squares (%.1f%%)", 100 * sh[W_RAIN_N]);
+        CHECK(sh[W_SOAK_N] > 0 && sh[W_SOAK_N] < sh[W_RAIN_N], "soaked ground after rain: fewer than in rain, not none (%.1f%%, %.1f%%)", 100 * sh[W_SOAK_N], 100 * sh[W_RAIN_N]);
+        CHECK(sh[W_RAIN_N] >= 1.8f * sh[W_RAIN_D] && sh[W_RAIN_D] > 0, "more at night: rain at night at least 1.8 times rain by day (%.1f%%, %.1f%%)", 100 * sh[W_RAIN_N], 100 * sh[W_RAIN_D]);
+        CHECK(rr >= 1.4f, "more on rich soil: rich / poor at least 1.4 (%.2f)", rr);
+
+        /* a torch: none within 3 blocks of it; a press on a worm picks it up (rain at night, the wet land) */
+        world_load((float)lx_[3] + 0.5f, (float)lz_[3] + 0.5f);
+        climate_hold(200, 0); soil_hold = SOIL_MAX;
+        int before = 0, after = 0, tx = -1, ty = 0, tz = 0;
+        for (int pass = 0; pass < 2; pass++)
+            for (int k = 0; k < 40; k++) {
+                M.day = (uint16_t)(day0 + k); M.tod = (uint32_t)(night_start() + L / 10);
+                P.x = (float)lx_[3] + 0.5f; P.z = (float)lz_[3] + 0.5f; P.y = (float)ground_y(lx_[3], lz_[3]);
+                signs_clear(); runner_sim(in0);
+                M.day = (uint16_t)(day0 + k); M.tod = (uint32_t)(night_start() + L / 10);
+                if (pass == 0 && k == 0) {                 /* the torch's place: an open grass column near */
+                    for (int r = 3; r < 9 && tx < 0; r++) for (int a = 0; a < 8 && tx < 0; a++) {
+                        int x = lx_[3] + (int)(r * cosf(a * 0.785f)), zz = lz_[3] + (int)(r * sinf(a * 0.785f)), y = colh_at(x, zz);
+                        if (get(x, y - 1, zz) == GRASS) tx = x, ty = y, tz = zz;
+                    }
+                }
+                if (pass == 1 && k == 0 && tx >= 0) { set_block(tx, ty, tz, TORCH); runner_sim(in0); }
+                for (int dz = -2; dz <= 2; dz++) for (int dx = -2; dx <= 2; dx++) {
+                    sign_see_t o;
+                    if (tx >= 0 && worms_square(ffloor((float)tx / SIGN_G) + dx, ffloor((float)tz / SIGN_G) + dz, &o) && (ffloor(o.x) - tx) * (ffloor(o.x) - tx) + (ffloor(o.z) - tz) * (ffloor(o.z) - tz) <= 9)
+                        { if (pass) after++; else before++; }
+                }
+            }
+        if (tx >= 0) set_block(tx, ty, tz, AIR);
+        printf("worms within 3 blocks of a torch's place in 40 rainy nights: %d without it, %d with it\n", before, after);
+        CHECK(tx >= 0 && before > 0 && after == 0, "none by a torch (%d before, %d with it)", before, after);
+        int picked = 0, gone = 0;
+        {
+            M.day = (uint16_t)day0; M.tod = (uint32_t)(night_start() + L / 10);
+            P.x = (float)lx_[0] + 0.5f; P.z = (float)lz_[0] + 0.5f; P.y = (float)ground_y(lx_[0], lz_[0]);
+            signs_clear(); runner_sim(in0);
+            sign_see_t o; bool found = false;
+            for (int k = 0; k < 8 && !found; k++) {
+                M.day = (uint16_t)(day0 + k);
+                for (int i = 0; i < WORM_GRID && !found; i++)
+                    found = worms_see(i, &o) && ffloor(o.y) == colh_at(ffloor(o.x), ffloor(o.z));   /* an open one (no crown over) */
+            }
+            if (found) {
+                uint16_t d = M.day;
+                int n0 = inv_count(I_WORM);
+                for (int a = 0; a < 8; a++) {              /* a side at its level */
+                    P.x = o.x - 2.0f * cosf((float)a * 0.785f); P.z = o.z - 2.0f * sinf((float)a * 0.785f); P.y = (float)ground_y(ffloor(P.x), ffloor(P.z));
+                    if (ffloor(P.y) == ffloor(o.y)) break;
+                }
+                float ex = o.x - P.x, ez = o.z - P.z, ey = o.y - 0.2f - (P.y + 1.6f);
+                P.yaw = atan2f(ez, ex); P.pitch = atan2f(ey, sqrtf(ex * ex + ez * ez));
+                input_t ip = {0}; ip.held = ip.pressed = BTN_R;
+                float yaw = P.yaw, pitch = P.pitch, px = P.x, py = P.y, pz = P.z;
+                runner_sim(ip);
+                M.day = d; P.yaw = yaw; P.pitch = pitch; P.x = px; P.y = py; P.z = pz;
+                picked = inv_count(I_WORM) - n0;
+                sign_see_t o2; int gx = ffloor(o.x / SIGN_G), gz = ffloor(o.z / SIGN_G);
+                gone = !worms_square(gx, gz, &o2);
+                inv_take(I_WORM, inv_count(I_WORM));
+            }
+            printf("a worm picked up with a press: %s, %d into the bag, its square bare after: %s\n", found ? "found one" : "none found", picked, gone ? "yes" : "no");
+            CHECK(picked == 1 && gone, "a press on a worm picks it up, and its square is bare after (%d, %d)", picked, gone);
+        }
+        /* a spade of soil: rich wet against poor dry */
+        {
+            int dig[2] = {0}, dn[2] = {0};
+            for (int z = 0; z < 4; z++) {
+                world_load((float)lx_[z] + 0.5f, (float)lz_[z] + 0.5f);
+                for (int i = 0; i < 400; i++) {
+                    int x = lx_[z] - 20 + i % 40, zz = lz_[z] - 5 + i / 40, y = colh_at(x, zz) - 1, s = worms_soil(x, zz);
+                    int r = s >= 140 ? 1 : s <= 100 ? 0 : -1;
+                    if (r < 0 || get(x, y, zz) != GRASS) continue;
+                    soil_hold = r ? SOIL_MAX : -SOIL_MAX;
+                    for (int m = 0; m < 8; m++) { M.mined = (uint32_t)(i * 8 + m); dig[r] += worm_dig(GRASS, x, y, zz); dn[r]++; }
+                }
+            }
+            float pr = dn[1] ? (float)dig[1] / (float)dn[1] : 0, pp = dn[0] ? (float)dig[0] / (float)dn[0] : 1;
+            printf("a spade of soil turns up a worm: rich and wet %.0f%% (%d), poor and dry %.0f%% (%d)\n", 100 * pr, dn[1], 100 * pp, dn[0]);
+            CHECK(dn[1] > 50 && dn[0] > 50 && pr >= 0.4f && pp <= 0.15f, "digging rich wet soil finds a worm 40%% or more, poor dry soil 15%% or less (%.0f%%, %.0f%%)", 100 * pr, 100 * pp);
+        }
+        /* birds come down to the worm ground: by day in rain, 4 minutes in each land; of the sitting birds' frames,
+           the share on a worm's block or next to it, against the share of ground squares that hold one */
+        {
+            long on = 0, sit = 0; uint32_t t0 = trail_at();
+            for (int z = 0; z < 4; z++) {
+                world_load((float)lx_[z] + 0.5f, (float)lz_[z] + 0.5f);
+                climate_hold(200, 0); soil_hold = SOIL_MAX; M.day = (uint16_t)day0;
+                for (int f = 0; f < 240 * TARGET_FPS; f++) {
+                    P.x = (float)lx_[z] + 0.5f; P.z = (float)lz_[z] + 0.5f; P.y = (float)ground_y(lx_[z], lz_[z]); P.vx = P.vy = P.vz = 0; P.hp = 20; P.food = 20;
+                    M.tod = (uint32_t)(L * 30 / 100);
+                    runner_sim(in0);
+                    if (f % 8) continue;
+                    small_see_t b;
+                    for (int i = 0; i < SMALL_N * 3; i++) {
+                        if (!small_see(i, &b) || b.kind != SK_BIRD || b.wing || b.trunk) continue;
+                        sit++;
+                        sign_see_t o; bool near = false;
+                        for (int dz = -1; dz <= 1 && !near; dz++) for (int dx = -1; dx <= 1 && !near; dx++)
+                            near = worms_square(ffloor((float)b.hx / SIGN_G) + dx, ffloor((float)b.hz / SIGN_G) + dz, &o) && fabsf(o.x - (float)b.hx - 0.5f) <= 1.6f && fabsf(o.z - (float)b.hz - 0.5f) <= 1.6f;
+                        on += near;
+                    }
+                }
+            }
+            int came = 0;
+            for (uint32_t i = t0; i < trail_at(); i++) {
+                trail_ev_t e = {0};
+                svc_blob_read(TRAIL_BLOB, sizeof(trail_hdr_t) + (size_t)(i % TRAIL_CAP) * sizeof e, &e, sizeof e);
+                came += e.kind == TK_WORM && (e.arg & 7) == 4;
+            }
+            float share = sit ? (float)on / (float)sit : 0;
+            printf("birds on worm ground by day in rain: %d came down to it; %.0f%% of the sitting birds' time on a worm or beside it (worms by day in rain on %.1f%% of squares)\n", came, 100 * share, 100 * sh[W_RAIN_D]);
+            CHECK(came >= 4 && share >= 0.3f, "thrushes and crows come down to worm ground (%d came, %.0f%% of their sitting on it)", came, 100 * share);
+        }
+        for (int pic = 0; pic < 2 && shots; pic++) {     /* pictures: the eye 2.5 blocks from the worm with most others round it, at dawn in the rain and on a soaked night by a held torch */
+            uint32_t tod = (uint32_t)(pic ? L * 85 / 100 : L / 60);
+            int best = -1, bd = 0, bl = 0; float bex = 0, bey = 0, bez = 0, bya = 0, bpi = 0;
+            for (int z = 0; z < 4; z++) for (int k = 0; k < 6; k++) {
+                world_load((float)lx_[z] + 0.5f, (float)lz_[z] + 0.5f);
+                climate_hold(pic ? 0 : 200, 0); soil_hold = SOIL_MAX;
+                P.x = (float)lx_[z] + 0.5f; P.z = (float)lz_[z] + 0.5f; P.y = (float)ground_y(lx_[z], lz_[z]);
+                signs_clear(); M.day = (uint16_t)(day0 + k); M.tod = tod; runner_sim(in0); M.day = (uint16_t)(day0 + k); M.tod = tod;
+                int g0x = ffloor(P.x / SIGN_G), g0z = ffloor(P.z / SIGN_G);
+                for (int gz = g0z - 6; gz <= g0z + 6; gz++) for (int gx = g0x - 6; gx <= g0x + 6; gx++) {
+                    sign_see_t o, q;
+                    if (!worms_square(gx, gz, &o)) continue;
+                    int n = 0;
+                    for (int dz = -2; dz <= 2; dz++) for (int dx = -2; dx <= 2; dx++)
+                        n += worms_square(gx + dx, gz + dz, &q) && fabsf(q.x - o.x) < 3 && fabsf(q.z - o.z) < 3 && fabsf(q.y - o.y) < 1;
+                    if (n <= best) continue;
+                    for (int a8 = 0; a8 < 16; a8++) {        /* a side with the eye on the ground at the worm's level and a clear sight; the view turned a little so the cross does not hide it */
+                        float a = (float)a8 * 0.3927f, ex = o.x - 2.5f * cosf(a), ez = o.z - 2.5f * sinf(a), ey = (float)ground_y(ffloor(ex), ffloor(ez));
+                        float vx = o.x - ex, vy = o.y + 0.05f - (ey + 1.6f), vz = o.z - ez, d = sqrtf(vx * vx + vy * vy + vz * vz);
+                        if (fabsf(ey - o.y) >= 0.6f || ray_free(ex, ey + 1.6f, ez, vx / d, vy / d, vz / d, d) < d - 0.3f) continue;
+                        best = n; bd = k; bl = z; bex = ex; bey = ey; bez = ez; bya = a + 0.2f; bpi = atan2f(vy, sqrtf(vx * vx + vz * vz)); break;
+                    }
+                }
+            }
+            if (best < 0) { printf("picture: no worm with a clear sight\n"); continue; }
+            world_load((float)lx_[bl] + 0.5f, (float)lz_[bl] + 0.5f);
+            if (pic) { P.inv[0] = (slot_t){TORCH, 1, 0}; P.sel = 0; }
+            signs_clear();
+            for (int f = 0; f < 6; f++) { M.day = (uint16_t)(day0 + bd); M.tod = tod; P.x = bex; P.y = bey; P.z = bez; P.yaw = bya; P.pitch = bpi; P.vx = P.vy = P.vz = 0; runner_sim(in0); }
+            M.day = (uint16_t)(day0 + bd); M.tod = tod; P.x = bex; P.y = bey; P.z = bez; P.yaw = bya; P.pitch = bpi;
+            toast_clear();
+            shot_file(pic ? "worms_night" : "worms_rain");
+            printf("picture: worms_%s, %d worms within 3 blocks of the one looked at\n", pic ? "night" : "rain", best);
+            if (pic) P.inv[0] = (slot_t){0};
+        }
+        climate_hold(-1, -1); soil_hold = SOIL_FREE; hold_hour = false; hour = -1;
+    }
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

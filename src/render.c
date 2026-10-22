@@ -1552,6 +1552,17 @@ static void add_signs(void)
             break;
         }
     }
+    /* worms (signs.c): a pink curve on the wet ground, all out in rain, half out (the tail in its burrow) at night; as
+       wide as it lies across the view. Last in the list: the first dropped. */
+    static const uint8_t worm[2][12] = {{0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1}, {0, 0, 1, 1, 1, 0, 1, 1, 0, 0, 0, 0}};
+    for (int i = 0; i < WORM_GRID; i++) {
+        if (!worms_see(i, &o)) continue;
+        float ex = o.x - cam.ex, ez = o.z - cam.ez, d2 = ex * ex + ez * ez;
+        if (d2 > 9.0f * 9.0f) continue;
+        float a = (float)o.dir * (6.2832f / 8), across = fabsf(fcos(a) * ez - fsin(a) * ex) / sqrtf(d2 + 0.01f);
+        float len = o.look ? 0.42f : 0.24f;
+        add_shape(o.x, o.y + 0.03f, o.z, len * (0.6f + 0.4f * across), 0.08f, worm[o.dir & 1], 6, 2, RGB565(222, 128, 134), false);
+    }
 }
 
 static void sky_rows(void);
