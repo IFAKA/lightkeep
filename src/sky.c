@@ -585,7 +585,7 @@ static void aurora(int s, const float f[3], const float r[3], const float u[3], 
         float dz = f[2] + x * r[2];                            /* the ray's way along z: toward the pole or not */
         float dx = f[0] + x * r[0], hl = fsqrt_(dx * dx + dz * dz + 1e-6f), hz = dz * pz / hl, az = dx / hl;   /* az: across, -1..1 */
         if (hz < -0.1f) continue;
-        float fade = hz >= 0.3f ? 1.0f : (hz + 0.1f) * 2.5f;   /* the curtain's ends taper out, not cut: shorter rays toward its flanks */
+        float fade = hz >= 0.5f ? 1.0f : (hz + 0.1f) * (1.0f / 0.6f); fade = fade * fade * (3.0f - 2.0f * fade);   /* the curtain's ends taper out, not cut: shorter rays toward its flanks */
         float top = 0.28f + 0.30f * au_fbm(az * 3.0f + night + ft * 0.02f, 94);   /* 16-34 degrees, in folds */
         float amp = (float)s * (1.0f / 256.0f) * (10.0f + 70.0f * au_fbm(az * 5.0f + night - ft * 0.03f, 95)) * (0.6f + 0.7f * au_n(az * 70.0f + night, 96))
                   * (0.75f + 0.25f * fsin(ft * 0.17f + az * 7.0f));                    /* patches, rays, and a pulse of about 10 s */
@@ -600,6 +600,7 @@ static void aurora(int s, const float f[3], const float r[3], const float u[3], 
         if (jt >= sky_au_b) continue;
         sky_ci[i] = (uint8_t)(2 + jt);
         sky_au_f[i] = (uint8_t)(ff < 0 ? 0 : ff >= RH ? RH - 1 : ff);
+        amp *= fade * fade;                                    /* and its light dies out toward the flanks */
         sky_au_p[i] = (uint8_t)(amp > 80.0f ? 80 : (int)amp);
         sky_on = true;
     }
