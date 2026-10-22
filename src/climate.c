@@ -264,18 +264,47 @@ int climate_temp_now(int x, int z) { clim_t c = climate_at(x, z); return c.t + c
    services count (SMHI): winter under 0 C, summer from 10 C, and between them spring while the year warms the place and
    autumn while it cools it. So a warm land stays green through the calendar's autumn and winter, a cold or high one is
    in winter while the calendar says autumn, one whose summer never reaches 10 C goes from spring to autumn, and the far
-   side of an equator has the other season (its swing's sign). The line is crossed only half a degree past it (no
+   side of an equator has the other season (its swing's sign). It reads the land's warmth, not the column's: the
+   temperature on a 64-block grid blended between its corners, so a knoll (0.6 C a block up) or a slope facing the
+   pole (1.5 C) under your feet does not turn the whole view; the season moves only as you walk into a warmer or colder
+   land (build/seasons: a walk never turns it and back within 32 blocks). The line is crossed only 1.5 C past it (no
    flicker on it). Seasons off: always summer. */
+#define SG_SH   6                           /* the land's warmth: a grid of 64 blocks */
+#define SG      (1 << SG_SH)
+#define SG_HYST (DEG * 3 / 2)               /* the line crossed only a degree and a half past it */
+/* A corner's warmth: its climate now, with its height the land's round it (the mean of 5 points 16 apart), not its own
+   column's (a corner on a knoll or in a hollow would pull 32 blocks round it a few degrees). */
+static int land_temp(int x, int z, int k, int *a)
+{
+    clim_t c = climate_at(x, z);
+    int h0 = hgt(x, z), m = 0;
+    static const int8_t o[5][2] = {{0, 0}, {32, 0}, {-32, 0}, {0, 32}, {0, -32}};
+    for (int i = 0; i < 5; i++) { int h = hgt(x + o[i][0], z + o[i][1]); m += h > SEA ? h : SEA; }
+    *a = c.a;
+    return c.t + c.a * k / 256 + LAPSE * ((h0 > SEA ? h0 : SEA) - m / 5);
+}
+/* The land's warmth now and its year's swing, both blended between the corners (the swing's sign is its hemisphere's,
+   so the season's direction is the blended warmth's own, even in a square across an equator). */
+static int land_now(int x, int z, int *swing)
+{
+    int gx = x >> SG_SH, gz = z >> SG_SH,   /* (an arithmetic shift: the floor) */
+        fx = x - gx * SG, fz = z - gz * SG, k = climate_season(), v[4], a[4];
+    for (int i = 0; i < 4; i++) v[i] = land_temp((gx + (i & 1)) * SG, (gz + (i >> 1)) * SG, k, &a[i]);
+#define BLEND(q) (((q[0] * (SG - fx) + q[1] * fx) * (SG - fz) + (q[2] * (SG - fx) + q[3] * fx) * fz) / (SG * SG))
+    *swing = BLEND(a);
+    return BLEND(v);
+#undef BLEND
+}
+int season_temp(int x, int z) { int a; return land_now(x, z, &a); }
 static int thermal(int t, bool cool) { return t < T_FREEZE ? WINTER : t >= T_FREEZE + 10 * DEG ? SUMMER : cool ? AUTUMN : SPRING; }
 
 int season_at(int x, int z, int was)
 {
     if (S.seasons == SEASONS_OFF || !in_world) return season_now();
-    clim_t c = climate_at(x, z);
-    int t = c.t + c.a * climate_season() / 256;
-    bool cool = (float)c.a * fsin((world_year() - WARMEST) * (2 * PI_F / YEAR_D)) > 0;   /* (t's slope: -a sin) */
+    int a, t = land_now(x, z, &a);
+    bool cool = (float)a * fsin((world_year() - WARMEST) * (2 * PI_F / YEAR_D)) > 0;   /* (t's slope: -a sin) */
     int s = thermal(t, cool);
-    return was >= 0 && s != was && (thermal(t - DEG / 2, cool) != s || thermal(t + DEG / 2, cool) != s) ? was : s;
+    return was >= 0 && s != was && (thermal(t - SG_HYST, cool) != s || thermal(t + SG_HYST, cool) != s) ? was : s;
 }
 
 bool snow_at(int x, int z)

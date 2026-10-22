@@ -11,12 +11,15 @@
  *             more all four (Earth's: the oceanic west has no thermal winter, the continental half has)
  *   swing     half the year's range of temperature by latitude as Earth's zonal means (about 1 C at an equator, 9 at
  *             40 degrees, 15 at 60): equator 2.5 or under, 35-45 degrees 6-12, 56-67 degrees 11-19
- *   calendar  on the calendar's autumn day a warm place shows summer and a cold one winter: the shown season is
+ *   walk      walking 64 blocks at 160 places on every day of a year, the season never turns and back within 32
+ *             blocks (it reads the land's warmth over 64 blocks, not the column's: the player saw the whole view turn
+ *             autumn a few blocks on and back)
+ *   calendar  on the calendar's late autumn day a warm place shows summer and a cold one winter: the shown season is
  *             not the calendar's everywhere (the player's question: why are all the trees autumn?)
  *   sides     on the calendar's high summer the far side of an equator shows no summer (its own winter half)
  *   order     each place's year goes only forward (spring, summer, autumn, winter, skipping one where its summer or
  *             winter never comes), 4 changes a year at most at 8 looks a day; stepping back and forth across the
- *             line between two columns changes it once at most (half a degree each side)
+ *             line between two columns changes it once at most (a degree and a half each side)
  *   game      in play, a warm place on the calendar's autumn shows summer's leaves (no autumn colour in the tile), a
  *             cooling temperate one autumn's; seasons off: summer
  *
@@ -48,7 +51,7 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 static int px_[NP], pz_[NP];
 
 static void at(int d, int tod) { M.day = (uint32_t)(d % YEAR_D) + 1; M.tod = (uint32_t)tod; }   /* d: the world's day of its year (M.start spring) */
-static int temp(int i, int d, int tod) { at(d, tod); return climate_temp_now(px_[i], pz_[i]); }
+static int temp(int i, int d, int tod) { at(d, tod); return season_temp(px_[i], pz_[i]); }   /* the land's warmth (season_temp: over 64 blocks) */
 
 /* Leaves' tile now: texels coloured as autumn's (red, orange, gold over green) */
 static int fall_texels(void)
@@ -113,7 +116,7 @@ int main(int argc, char **argv)
         int lo = 9999, hi = -9999;
         for (int d = 0; d < YEAR_D; d++) {
             int t = temp(i, d, LK_DAY_LEN / 2), warm = temp(i, d + 1, LK_DAY_LEN / 2) > temp(i, d + YEAR_D - 1, LK_DAY_LEN / 2);
-            int want = t < T_FREEZE ? WINTER : t >= T_FREEZE + 10 * DEG ? SUMMER : warm ? SPRING : AUTUMN;
+            int want = t < T_FREEZE ? WINTER : t >= T_FREEZE + 10 * DEG ? SUMMER : warm ? SPRING : AUTUMN;   /* (from the land's warmth: a knoll does not turn it) */
             at(d, LK_DAY_LEN / 2);
             int s = season_at(px_[i], pz_[i], -1);
             n++; bad += s != want;
@@ -147,7 +150,7 @@ int main(int argc, char **argv)
     /* ---------- calendar, sides ---------- */
     int cal[4] = {0}, near_s = 0, near_n = 0, far_s = 0, far_n = 0;
     for (int i = 0; i < NP; i++) {
-        at(20, LK_DAY_LEN / 2);                            /* the calendar's autumn */
+        at(23, LK_DAY_LEN / 2);                            /* the calendar's late autumn (the land's winter starts at the poles) */
         cal[season_at(px_[i], pz_[i], -1)]++;
         int lat = climate_lat(pz_[i]);
         if (lat < 90 || lat > 150) continue;
@@ -191,6 +194,23 @@ int main(int argc, char **argv)
     CHECK(back == 0, "each year goes forward (%d backward)", back);
     CHECK(most <= 4, "4 changes a year at most (%d)", most);
     CHECK(lx >= 0 && flips <= 1, "no flicker on a line (%d changes; found %d)", flips, lx >= 0);
+
+    /* a walk: 64 blocks along x from each place, every day of the year at noon, the season carried as the game does;
+       the player's bug: a few steps up a knoll turned the whole view from summer to autumn */
+    long walked = 0, wch = 0, wback = 0;
+    for (int i = 0; i < NP; i++)
+        for (int d = 0; d < YEAR_D; d++) {
+            at(d, LK_DAY_LEN / 2);
+            int was = season_at(px_[i], pz_[i], -1), last = -1, prev = -1;
+            for (int k = 1; k <= 64; k++) {
+                int s = season_at(px_[i] + k, pz_[i], was);
+                if (s != was) { wch++; if (s == prev && k - last <= 32) wback++; prev = was; last = k; }
+                was = s;
+            }
+            walked += 64;
+        }
+    printf("walk: %ld blocks, %ld changes (%.2f a 1000 blocks), %ld back within 32 blocks\n", walked, wch, 1000.0 * wch / walked, wback);
+    CHECK(wback == 0, "a walk does not turn the season and back within 32 blocks (%ld)", wback);
 
     /* ---------- game ---------- */
     int f_warm = -1, f_cool = -1, s_warm = -1, s_cool = -1, cool = 0;

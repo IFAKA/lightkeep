@@ -73,6 +73,7 @@ int  climate_river(int x, int z);          /* a river's water there by the past 
 bool spring_at(int x, int z, int h, int wetyear);   /* a spring comes out of this column's top (gen_column) */
 int  climate_wetyear(void);               /* -256 a dry year .. 256 a wet one (a 5-year cycle) */
 int  climate_temp_now(int x, int z);       /* the temperature with the season */
+int  season_temp(int x, int z);           /* the land's warmth now that season_at reads: blended over 64 blocks, not the column's */
 int  season_at(int x, int z, int was);     /* the season the place shows by its own warmth now (was: the one shown, -1 none) */
 int  climate_day_heat(void);               /* the day's heat: 0 at night, rising to 256 mid-afternoon, 0 at dusk */
 bool snow_at(int x, int z);               /* snow on the ground now */

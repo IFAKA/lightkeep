@@ -195,10 +195,13 @@ int season_now(void) { return S.seasons == SEASONS_OFF ? SUMMER : (int)world_yea
 
 /* What the land wears where you stand, by its own warmth (climate.c season_at); out of a world, the calendar's. */
 static int8_t shown = -1;
+static int16_t shown_x, shown_z;                           /* where it was last read: a jump (travel, waking at home) reads it afresh */
 int season_shown(void) { return shown >= 0 ? shown : season_now(); }
 static void shown_tick(void)
 {
-    int s = in_world ? season_at(ffloor(P.x), ffloor(P.z), shown) : -1;
+    int x = ffloor(P.x), z = ffloor(P.z), jump = x - shown_x > 64 || shown_x - x > 64 || z - shown_z > 64 || shown_z - z > 64;
+    shown_x = (int16_t)x; shown_z = (int16_t)z;
+    int s = in_world ? season_at(x, z, jump ? -1 : shown) : -1;
     if (s >= 0 && s != shown) trail(TK_LEAF, s | season_now() << 2 | (shown < 0) << 4);
     shown = (int8_t)s;
 }
