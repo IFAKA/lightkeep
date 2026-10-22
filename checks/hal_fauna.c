@@ -15,6 +15,10 @@
  *            wings in open land than in a wood at a like cold (+2 of 15 or more) and in the cold than the warm; darker
  *            the wetter (r < -0.5), lighter the warmer at a like wet; a robin's way 0.1-0.16 blocks long, a crow's
  *            0.3-0.45; a butterfly darker the colder (r < -0.5); a firefly's flashes 2-7 s, slower the colder
+ *   life     one mass scale (life_kg): 1 mg to 500 kg, about 8% a step, every gene's mass carried over within half a
+ *            step; over it lifespan ~ M^0.25 (R2) and density ~ M^-0.58 (R3), fitted slopes within 10%; a cold-blooded
+ *            one's pace a Q10 of 2-3; a mouse out at night, a deer at dusk, a frog resting under 13 C; a 6 kg fox's
+ *            prey window 0.01-2 kg, wider apart in water, a pack's reaching its own size
  *
  * usage: build/fauna [DIR]   (exit status 1 on a failure; DIR: lineup.ppm, wild ones of 0.5 to 100 kg side by side;
  *        birds0..2a/b.ppm, the eight ways of life sitting, and four passing over, in a cold, a middling and a warm wet land)
@@ -235,6 +239,42 @@ int main(int argc, char **argv)
         printf("fireflies: %d to %d frames between flashes on a summer evening (a warm land %d, a cool one %d)\n", plo, phi, pw, pc);
         CHECK(plo >= 60 && phi <= 210, "a firefly's period 2-7 s (Photinus)");
         CHECK(pw && pc && pw < pc, "faster in the warm (%d against %d)", pw, pc);
+    }
+
+    /* ---------- life: one mass scale and its rates (R2, R3, R4) ---------- */
+    {
+        double sl[6] = {0}, sd[6] = {0}, sc[6] = {0}, worst = 0;
+        for (int m = 0; m < 256; m++) {
+            double x = log10(life_kg(m)), l = log10(life_years(life_kg(m), 20, false)), d = log10(life_density(life_kg(m))),
+                   c = log10(life_years(life_kg(m), 10, true));
+            double vl[6] = {1, x, l, x * l, x * x, l * l}, vd[6] = {1, x, d, x * d, x * x, d * d}, vc[6] = {1, x, c, x * c, x * x, c * c};
+            for (int i = 0; i < 6; i++) sl[i] += vl[i], sd[i] += vd[i], sc[i] += vc[i];
+        }
+        for (int g = 0; g < 256; g++) { double e = fabs(log(life_kg(life_m(kind_kg(g))) / kind_kg(g))); if (e > worst) worst = e; }
+#define SLOPE(s) (((s)[0] * (s)[3] - (s)[1] * (s)[2]) / ((s)[0] * (s)[4] - (s)[1] * (s)[1]))
+        double bl = SLOPE(sl), bd = SLOPE(sd), bc = SLOPE(sc), step = life_kg(129) / life_kg(128) - 1;
+        double q10 = life_pace(1, 25, true) / life_pace(1, 15, true);
+        printf("life: %.3g mg to %.0f kg, %.1f%% a step, genes carried within %.1f%%; lifespan ~ M^%.3f (cold-blooded %.3f), density ~ M^%.3f; Q10 %.2f\n",
+               life_kg(0) * 1e6, life_kg(255), 100 * step, 100 * (exp(worst) - 1), bl, bc, bd, q10);
+        CHECK(fabs(life_kg(0) * 1e6 - 1) < 0.01 && fabs(life_kg(255) - 500) < 1 && step > 0.07 && step < 0.09, "1 mg to 500 kg, about 8%% a step");
+        CHECK(exp(worst) - 1 < step / 2 + 0.005, "a gene's mass carried over within half a step (%.1f%%)", 100 * (exp(worst) - 1));
+        CHECK(fabs(bl / 0.25 - 1) < 0.1 && fabs(bc / 0.25 - 1) < 0.1, "R2: lifespan ~ M^0.25 within 10%% (%.3f, %.3f)", bl, bc);
+        CHECK(fabs(bd / -0.58 - 1) < 0.1, "R3: density ~ M^-0.58 within 10%% (%.3f)", bd);
+        CHECK(q10 > 2 && q10 < 3 && life_pace(1, 30, false) == life_pace(1, 0, false), "a cold-blooded one slows with the cold, a warm-blooded one not (Q10 %.2f)", q10);
+        float ym = life_years(0.02f, 20, false), yd = life_years(100, 20, false), dd = life_density(60), dm = life_density(0.02f);
+        printf("  a mouse lasts %.1f years, a deer %.0f; %.0f deer and %.0f mice to a km^2\n", ym, yd, dd, dm);
+        CHECK(ym > 2 && ym < 5 && yd > 15 && yd < 35 && dd > 3 && dd < 30 && dm > 300 && dm < 3000, "a mouse's and a deer's life and numbers");
+        int hm = life_hour(0.02f, 20, false), hd = life_hour(60, 20, false), hb = life_hour(300, 20, false),
+            hf = life_hour(0.03f, 10, true), hw = life_hour(0.03f, 22, true), hs = life_hour(0.03f, 15, true);
+        printf("  hours: mouse %d, deer %d, bison %d; a frog at 10 C %d, 15 C %d, 22 C %d (0 day, 1 dusk, 2 night, 3 rest)\n", hm, hd, hb, hf, hs, hw);
+        CHECK(hm == LH_NIGHT && hd == LH_DUSK && hb == LH_DAY && hf == LH_REST && hs == LH_DAY && hw == LH_NIGHT, "when each is out");
+        float lo, hi, wlo, whi, plo, phi;
+        life_window(6, LM_GROUND, 1, &lo, &hi); life_window(6, LM_WATER, 1, &wlo, &whi); life_window(40, LM_GROUND, 5, &plo, &phi);
+        printf("  prey: a 6 kg fox %.3f-%.1f kg, in water %.3f-%.2f kg; a pack of five 40 kg wolves %.2f-%.0f kg\n",
+               pow(10, lo), pow(10, hi), pow(10, wlo), pow(10, whi), pow(10, plo), pow(10, phi));
+        CHECK(pow(10, lo) < 0.03 && pow(10, hi) > 1 && pow(10, hi) < 2.5, "R4: a fox eats 0.03-1 kg and a little more");
+        CHECK(whi < hi - 0.4f && whi > hi - 0.6f, "R4: wider apart in water");
+        CHECK(pow(10, phi) >= 40, "R4: a pack takes prey its own size");
     }
 
     if (argc > 1) lineup(argv[1]);

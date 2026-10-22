@@ -60,6 +60,26 @@ bool kind_takes(int hunter, int prey, bool weak);   /* a hunter of gene hunter g
 int  kind_herd(int gene, int home);        /* how many keep together (1 alone) */
 const char *kind_called(int type, int gene, int home);   /* on screen: its plan's, a hunter's by its size */
 
+/* ---------- one mass scale for all life (kinds.c, LIFE.md section 4) ----------
+ * Plant, fungus, worm, frog, fish, bird or deer: a living thing's mass is one byte m, 1 mg (0) to 500 kg (255) on a
+ * log scale, about 8% a step; kind_kg's gene stays its window from 0.1 kg (life_m(kind_kg(g)) carries it over). Its
+ * rates come from that mass and the warmth (Brown et al. 2004): it lives as M^1/4 and goes about its life as M^-1/4,
+ * and a cold-blooded one slows with the cold by the Boltzmann factor; its numbers fall as M^-0.58 within a group
+ * (Pedersen et al. 2017); when it is out follows its mass and the warmth; it eats a window of masses below its own
+ * (Williams & Martinez 2000, Brose et al. 2006). build/fauna checks the exponents (R2, R3) and the windows. */
+enum { LM_SOIL, LM_GROUND, LM_WATER, LM_AIR };   /* medium: where it moves */
+enum { LH_DAY, LH_DUSK, LH_NIGHT, LH_REST };     /* hour: when it is out (rest: too cold to be out at all) */
+#define LIFE_OFF_LAND  1.5f                /* a lone hunter's prey centre, decades under its own mass, on land */
+#define LIFE_OFF_WATER 2.0f                /* and in water (bigger ratios in fresh water, Brose et al. 2006) */
+#define LIFE_HALF      1.0f                /* half the window's width, decades (2 in all) */
+float life_kg(int m);                      /* m 0..255 as kg: 1 mg .. 500 kg */
+int   life_m(float kg);                    /* the nearest m of a mass (clamped) */
+float life_years(float kg, float warm_c, bool cold);   /* how long one lasts (warm_c: the place's warmth, cold: cold-blooded) */
+float life_pace(float kg, float warm_c, bool cold);    /* how fast it lives (feeds, grows, breeds) against a 1 kg warm-blooded one's */
+float life_density(float kg);              /* how many to a km^2 within a group of like ones */
+int   life_hour(float kg, float warm_c, bool cold);    /* LH_* */
+void  life_window(float kg, int medium, int group, float *lo, float *hi);   /* its prey, log10 kg */
+
 /* ---------- small life's bodies (kinds.c) ----------
  * No fixed bird species: a bird's song is its way of life (a ground feeder's sweep, a woodpecker's drum, a crow's
  * caw), and its body comes from that way and its land (build/fauna): heavier in the cold (Bergmann, within a way of
