@@ -112,7 +112,10 @@ int main(int argc, char **argv)
         uint8_t c = cell_of(id);
         CHECK(cell_id(c) == id, "cell_id(cell_of(%d)) = %d", id, cell_id(c));
         bool lit = (c & BM) <= DCODE;           /* a direct code (COBBLE and BLOOM swap theirs: lightkeep.h) */
-        if (lit) {
+        if (lit && id == LOG) {                 /* solid and opaque: its bits are a wild tree's branch instead */
+            CHECK(cell_id(c | 5 << LSH) == LOG && cell_light(c | 5 << LSH) == 0 && branch_r(c | 5 << LSH) == 5, "a log's bits its branch");
+            CHECK(code_flags(c) == bflag[id], "id %d raw flags", id);
+        } else if (lit) {
             CHECK(cell_id(c | 5 << LSH) == id && cell_light(c | 5 << LSH) == 5, "id %d keeps light", id);
             CHECK(code_flags(c) == bflag[id], "id %d raw flags", id);
         } else {

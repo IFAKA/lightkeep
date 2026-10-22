@@ -7,8 +7,9 @@
  *             times its trunk across, a wood's about 18: 1.4), and longer: its crown 55-95% of its height, a wood's
  *             30-55% (the lower half of a wood's trunk bare: live crown ratios under 40% in closed stands, 60-90% in
  *             the open)
- *   limbs     an open broadleaf forks into limbs under its crown (branch wood, LOG_X/LOG_Z, on 9 in 10), a wood's
- *             keeps one stem (none)
+ *   limbs     an open broadleaf forks into limbs under its crown (branch wood off the trunk, on 9 in 10), a wood's
+ *             keeps one stem (none); every limb a pole thinner than the block and thinning outward, the trunk's foot
+ *             whole (Leonardo: a limb narrower than the stem it leaves)
  *   cones     a conifer's widest layer in its crown's lower third (excurrent, 9 in 10 or more); a broadleaf's above it
  *             (decurrent, 8 in 10 or more); a cold spire no wider than 3
  *   water     taller with more water (the rank correlation of a broadleaf's height with its moisture 0.5 or more;
@@ -51,7 +52,7 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 
 #define R TREE_REACH
 #define S (2 * R + 1)
-typedef struct { uint8_t b[S][S][WH]; } vox_t;           /* [dx][dz][y] block ids */
+typedef struct { uint8_t b[S][S][WH], r[S][S][WH]; } vox_t;   /* [dx][dz][y] block ids, a log's branch radius (0: whole) */
 
 static bool is_wood(int b) { return b == LOG || b == LOG_X || b == LOG_Z; }
 
@@ -62,12 +63,12 @@ static void build(const tree_t *t, vox_t *v)            /* the tree alone on fla
             uint8_t c[WH] = {0};
             for (int y = 0; y <= t->g; y++) c[y] = STONE;
             tree_col(t, t->tx + i - R, t->tz + k - R, c);
-            for (int y = 0; y < WH; y++) v->b[i][k][y] = (uint8_t)(y <= t->g ? AIR : cell_id(c[y]));
+            for (int y = 0; y < WH; y++) { v->b[i][k][y] = (uint8_t)(y <= t->g ? AIR : cell_id(c[y])); v->r[i][k][y] = (uint8_t)(y <= t->g ? 0 : branch_r(c[y])); }
         }
 }
 
 typedef struct {
-    int h, w, base, leaves, lee, wind, branch, widest3, floating, loose, cx2, cz2;   /* cx2, cz2: the leaves' centre, twice, from the trunk */
+    int h, w, base, leaves, lee, wind, branch, fat, widest3, floating, loose, cx2, cz2;   /* cx2, cz2: the leaves' centre, twice, from the trunk */
 } shape_t;
 
 static shape_t measure(const tree_t *t, const vox_t *v)
@@ -81,7 +82,9 @@ static shape_t measure(const tree_t *t, const vox_t *v)
                 int b = v->b[i][k][y];
                 if (b == AIR) continue;
                 top = y;
-                if (b == LOG_X || b == LOG_Z) s.branch++;
+                bool limb = b == LOG && v->b[i][k][t->g + 1] != LOG;   /* wood off the trunk's columns */
+                if (b == LOG_X || b == LOG_Z || limb) s.branch++;
+                s.fat += limb && (v->r[i][k][y] == 0 || v->r[i][k][y] > 5);
                 if (b != LEAVES) continue;
                 n++; s.leaves++; sx += i - R; sz += k - R;
                 if (y < lo) lo = y;
@@ -161,6 +164,7 @@ static void sheet_put(int row, const tree_t *t, const vox_t *v)
             if (b == LEAVES) { rgb[0] = 60; rgb[1] = 140; rgb[2] = 60; }
             else if (b == LOG) { rgb[0] = 110; rgb[1] = 72; rgb[2] = 40; }
             else if (b == LOG_X || b == LOG_Z) { rgb[0] = 160; rgb[1] = 100; rgb[2] = 50; }
+            if (b == LOG && y > t->g) { int k = R; while (k < S - 1 && v->b[i][k][y] == AIR) k++; if (v->r[i][k][y]) { rgb[0] = 170; rgb[1] = 120; rgb[2] = 80; } }   /* a thin pole: lighter */
             else if (b == DIRT) { rgb[0] = 90; rgb[1] = 70; rgb[2] = 50; }
             for (int a = 0; a < CELLP; a++) for (int c = 0; c < CELLP; c++) memcpy(sheet[oy + yy * CELLP + a][ox + i * CELLP + c], rgb, 3);
         }
@@ -214,7 +218,7 @@ int main(int argc, char **argv)
     int kr_n = 0, kr_tall = 0; double l13 = 0, l40 = 0; int n13 = 0, n40 = 0;
     long fl_lee = 0, fl_all = 0, sh_lee = 0, sh_all = 0; double flh = 0, oph = 0; int fln = 0, opn = 0;
     int gap_n = 0, gap_in = 0, giants = 0, giant_bad = 0, giant_fin = 0, wet_giants = 0, grown_broad = 0;
-    long leaves = 0, floating = 0, wood_loose = 0;
+    long leaves = 0, floating = 0, wood_loose = 0, limb_cells = 0, limb_fat = 0; int foot_thin = 0;
     static uint8_t outline[16][S + 1][16];
     int outlines = 0, trees = 0, forms[4] = {0}, habits[4] = {0}, stags = 0;
     static double wm[20000], wh[20000]; int nwm = 0;
@@ -227,7 +231,8 @@ int main(int argc, char **argv)
             build(&t, &v);
             shape_t s = measure(&t, &v);
             trees++; forms[t.form]++; habits[t.habit]++; stags += (t.flags & TR_STAG) != 0;
-            leaves += s.leaves; floating += s.floating; wood_loose += s.loose;
+            leaves += s.leaves; floating += s.floating; wood_loose += s.loose; limb_cells += s.branch; limb_fat += s.fat;
+            foot_thin += v.r[R][R][t.g + 1] != 0;
             int hk = s.h < 15 ? s.h : 15, wk = s.w <= S ? s.w : S, bk = s.base < 15 ? s.base : 15;
             if (!outline[hk][wk][bk]) { outline[hk][wk][bk] = 1; outlines++; }
             bool broad = t.form == TF_PLAIN || t.form == TF_WET, flag = t.flags & TR_FLAG;
@@ -285,6 +290,8 @@ int main(int argc, char **argv)
     CHECK(on >= 50 && fn >= 50 && mow >= 1.3 * mfw, "alone a crown 1.3 times a wood's or wider (%.2f against %.2f)", mow, mfw);
     CHECK(mocr >= 0.55 && mocr <= 0.95 && mfcr >= 0.30 && mfcr <= 0.55, "crown ratio: alone 55-95%%, in a wood 30-55%% (%.0f%%, %.0f%%)", mocr * 100, mfcr * 100);
     CHECK(olimb * 10 >= on * 9 && flimb == 0, "limbs: an open broadleaf forks (%d of %d), a wood's one stem (%d of %d)", olimb, on, flimb, fn);
+    printf("thin: %ld limb blocks, %ld of them whole or wider than 10/16; %d grown trunks thin at the foot\n", limb_cells, limb_fat, foot_thin);
+    CHECK(limb_cells > 0 && limb_fat == 0 && foot_thin == 0, "a limb a pole thinner than the block, a grown trunk's foot whole (%ld fat of %ld, %d thin feet)", limb_fat, limb_cells, foot_thin);
     printf("cones: %d of %d conifers widest in their lower third; broadleaves above it %d of %d; spires wider than 3: %d of %d\n", con_w3, con_n, br_up, br_n, spire_wide, spire_n);
     CHECK(con_n >= 50 && con_w3 * 10 >= con_n * 9, "a conifer's widest layer low (%d of %d)", con_w3, con_n);
     CHECK(br_n >= 50 && br_up * 10 >= br_n * 8, "a broadleaf's widest layer above its lower third (%d of %d)", br_up, br_n);
@@ -343,6 +350,18 @@ int main(int argc, char **argv)
             for (int i = 0; i < 120; i++) { input_t in = {0}; P.x = (float)ex[e].tx + 0.5f; P.z = (float)ex[e].tz + 11.5f; P.y = (float)(gy + 1); P.yaw = -1.5708f; P.pitch = 0.25f; P.hp = 20; P.food = 20; P.vx = P.vy = P.vz = 0; runner_sim(in); }   /* (4 s: a region's sign gone) */
             P.y = (float)(gy > ex[e].g ? gy : ex[e].g) + 1; P.pitch = 0.2f;   /* standing over the ground between, eye near the crown */
             shot(nm[e]);
+            if (e == 0 || e == 7) {                          /* near, eye at the fork: the limbs */
+                char n[24]; snprintf(n, sizeof n, "%s-near", nm[e]);
+                float d = e == 7 ? 7.5f : 5.5f;                /* side on to a limb: from +z if one goes along x, else from +x */
+                if (ex[e].limbs & 3) { P.x = (float)ex[e].tx + 0.5f; P.z = (float)ex[e].tz + d; P.yaw = -1.5708f; }
+                else { P.x = (float)ex[e].tx + d; P.z = (float)ex[e].tz + 0.5f; P.yaw = 3.14159f; }
+                P.y = (float)ex[e].fork - 1; P.pitch = 0.2f;
+                shot(n);
+                for (int i = -R; i <= R; i++) for (int k = -R; k <= R; k++) for (int y = ex[e].g + 1; y < WH; y++)   /* bare: its wood alone */
+                    if (get(ex[e].tx + i, y, ex[e].tz + k) == LEAVES) set_block(ex[e].tx + i, y, ex[e].tz + k, AIR);
+                snprintf(n, sizeof n, "%s-bare", nm[e]);
+                shot(n);
+            }
         }
     }
     printf("trees: %d checks, %d failed  (%s)\n", checks, fails, fails ? "FAIL" : "PASS");

@@ -129,7 +129,7 @@ void keep_site(int x, int z, uint16_t site[NKR], int *shared)
             int h = height_at(sx, sz), wood = 0, cave = 0, ore = 0;
             for (int y = 1; y < WH; y++) {
                 int b = c[y];
-                if (b == cell_of(LOG) || b == cell_of(LOG_X) || b == cell_of(LOG_Z)) wood += 4;   /* a trunk, */
+                if ((b & BM) == LOG || b == cell_of(LOG_X) || b == cell_of(LOG_Z)) wood += 4;   /* a trunk, */
                 else if (b == cell_of(LEAVES)) wood++;                                          /* its crown: the tree */
                 else if (y < h - 3 && b == cell_of(AIR)) cave++;
                 else if (b == cell_of(COAL_ORE) || b == cell_of(IRON_ORE)) ore++;

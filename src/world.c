@@ -380,10 +380,10 @@ static bool plan_tree(int cx, int cz, tree_t *t, bool near, int nx, int nz)
 bool tree_plan(int cx, int cz, tree_t *t) { return plan_tree(cx, cz, t, false, 0, 0); }
 
 static void put_leaf(uint8_t *c, int y) { if (y < WH && c[y] == AIR) c[y] = LEAVES; }
-static bool put_wood(uint8_t *c, int y, int b)                 /* wood where it is open (air, leaves) */
+static bool put_wood(uint8_t *c, int y, int cell)              /* wood where it is open (air, leaves); cell: a cell, not an id */
 {
     if (y >= WH || (c[y] != AIR && c[y] != LEAVES)) return false;
-    c[y] = b == LOG ? LOG : cell_of(b);
+    c[y] = (uint8_t)cell;
     return true;
 }
 static int col_ground(const uint8_t *c, int y)               /* the first ground at or under y (not leaves) */
@@ -447,23 +447,31 @@ bool tree_col(const tree_t *t, int x, int z, uint8_t *c)
     if (trunk) {
         int y0 = !dx && !dz ? g + 1 : col_ground(c, g + 1) + 1;  /* a giant's other columns from their own ground */
         int y1 = st == TS_SNAG ? top - 1 : f == TF_DRY && st != TS_YOUNG ? top + 1 : (t->flags & TR_STAG) ? top + 2 : top;   /* a snag: broken off; a stag's dead top */
-        for (int y = y0; y <= y1 && y < WH; y++) c[y] = LOG;
+        /* thick to the fork, then thinner up to its tip as the wood it carries thins (Leonardo's rule: a trunk's
+           cross-section is its branches' together); a young tree's a thin stem, a giant's whole, a stag's dead top a pole */
+        int fk = st == TS_YOUNG ? g : t->fork;
+        for (int y = y0; y <= y1 && y < WH; y++) {
+            int r = giant || st == TS_SNAG || y <= fk ? 0 : y > top ? (f == TF_DRY ? 4 : 2) : st == TS_YOUNG ? 3 : 6 - 4 * (y - fk - 1) / (top - fk > 1 ? top - fk - 1 : 1);
+            c[y] = BRANCH(r);
+        }
         if (st == TS_SNAG) dead_look(x, z);
         if (!dx && !dz) c[g] = DIRT;
         return true;
     }
     if (st == TS_YOUNG || st == TS_SNAG) return false;
     if (giant && f == TF_WET) {                                    /* buttress fins at a wet giant's foot */
-        static const int8_t fin[4][3] = {{-1, 0, LOG_X}, {2, 1, LOG_X}, {1, -1, LOG_Z}, {0, 2, LOG_Z}};
+        static const int8_t fin[4][3] = {{-1, 0, LOG_X}, {2, 1, LOG_X}, {1, -1, LOG_Z}, {0, 2, LOG_Z}};   /* (whole lying logs) */
         for (int k = 0; k < 4; k++)
-            if (dx == fin[k][0] && dz == fin[k][1]) { int y = col_ground(c, g + 1) + 1; if (y <= g + 2) wood |= put_wood(c, y, fin[k][2]); }
+            if (dx == fin[k][0] && dz == fin[k][1]) { int y = col_ground(c, g + 1) + 1; if (y <= g + 2) wood |= put_wood(c, y, cell_of(fin[k][2])); }
     }
-    for (int k = 0; k < 4; k++) {                                  /* limbs: rising out from the trunk, a block a step */
-        if (!(t->limbs >> k & 1)) continue;
+    for (int k = 0; k < 4; k++) {                                  /* limbs: rising out from the trunk a block a step, out then up, */
+        if (!(t->limbs >> k & 1)) continue;                        /* each a pole joined to the last, thinner toward its tip */
         int ux = k == 0 ? -1 : k == 1 ? 1 : 0, uz = k == 2 ? -1 : k == 3 ? 1 : 0;
-        int ox = giant && ux > 0, oz = giant && uz > 0, len = f == TF_DRY || t->habit == TH_EDGE ? 1 : 2;
-        for (int s = 1; s <= len; s++)
-            if (dx == ox + s * ux && dz == oz + s * uz) wood |= put_wood(c, t->fork + s, ux ? LOG_X : LOG_Z);
+        int ox = giant && ux > 0, oz = giant && uz > 0, len = f == TF_DRY || t->habit == TH_EDGE ? 1 : 2, r0 = giant ? 5 : 4;
+        for (int s = 1; s <= len; s++) {
+            if (dx == ox + s * ux && dz == oz + s * uz) wood |= put_wood(c, t->fork + s, BRANCH(r0 + 1 - s - (s > 1)));
+            if (s < len && dx == ox + (s + 1) * ux && dz == oz + (s + 1) * uz) wood |= put_wood(c, t->fork + s, BRANCH(r0 - s));   /* the step out to the next (not up: that would touch the trunk) */
+        }
     }
     return wood;
 }
@@ -966,7 +974,7 @@ static void relight(int x0, int y0, int z0, int x1, int y1, int z1)
     for (int z = z0; z <= z1; z++)
         for (int x = x0; x <= x1; x++) {
             uint8_t *c = &vox[col_of(x, z) * WH];
-            for (int y = y0; y <= y1; y++) if ((c[y] & BM) <= DCODE) c[y] &= BM;   /* paged: no light bits */
+            for (int y = y0; y <= y1; y++) if ((c[y] & BM) <= DCODE && (c[y] & BM) != LOG) c[y] &= BM;   /* paged: no light bits; a log's are its branch */
         }
     for (int i = 0; i < nedits; i++) {
         const edit_t *e = &edits[i];

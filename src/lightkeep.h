@@ -140,7 +140,12 @@ static inline uint8_t cell_of(int id)
     id = XSWAP(id);
     return (uint8_t)(id < DIRECT ? id : id == DOOR ? DCODE : (PAGE0 + ((id - DIRECT) >> 3)) | ((id - DIRECT) & 7) << LSH);
 }
-static inline int cell_light(int c) { return (c & BM) <= DCODE ? c >> LSH : 0; }
+/* A LOG cell is solid and opaque, so it needs no light bits: they hold a wild tree's branch, a pole thinner than the
+   block, 2 x the bits sixteenths across (0: the whole block, a trunk). Saves hold ids, so it is the generator's alone:
+   a log the player puts is whole. */
+#define BRANCH(r) ((uint8_t)(LOG | (r) << LSH))
+static inline int branch_r(int c) { return (c & BM) == LOG ? c >> LSH : 0; }
+static inline int cell_light(int c) { return (c & BM) <= DCODE && (c & BM) != LOG ? c >> LSH : 0; }
 
 #define F_SOLID  1                         /* collides */
 #define F_OPAQUE 2                         /* stops light (and skylight: the height map) */

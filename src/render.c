@@ -157,6 +157,33 @@ static bool torch_hit(int x, int y, int z, float ex, float ey, float ez, float d
     return sub_hit(TORCH, x, y, z, cx, cy, cz, dx, dy, dz, t, side);
 }
 
+/* A wild tree's branch (a LOG cell with a radius r, lightkeep.h): a pole of 2r/16 at the cell's middle with an arm
+ * out to each face whose neighbour is wood too, as thin as the thinner of the two (a branch joins its trunk at its
+ * own size; a fence's way, and the Dynamic Trees mod's). *ax: the axis of the part hit, for its bark's grain. */
+static bool branch_hit(int r, int x, int y, int z, float ox_, float oy, float oz_, float dx, float dy, float dz, int *t, int *side, int *ax)
+{
+    static const int8_t nb[6][3] = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
+    float w = (float)r * (1.0f / 16), lo[3], hi[3];
+    int best = 1 << 30, bs = 0, ba = 1, arms = 0, tt, ss;
+    for (int k = 0; k < 6; k++) {
+        int nx = x + nb[k][0], ny = y + nb[k][1], nz = z + nb[k][2];
+        if (ny < 0 || ny >= WH || !in_window(nx, nz)) continue;
+        int c = vox[col_of(nx, nz) * WH + ny];
+        if ((c & BM) != LOG) continue;
+        int nr = c >> LSH, a = k >> 1;
+        float wa = (float)(nr && nr < r ? nr : r) * (1.0f / 16);
+        for (int i = 0; i < 3; i++) { lo[i] = 0.5f - wa; hi[i] = 0.5f + wa; }
+        if (k & 1) hi[a] = 1; else lo[a] = 0;
+        arms |= 1 << a;
+        if (box_hit(lo, hi, ox_, oy, oz_, dx, dy, dz, &tt, &ss) && tt < best) { best = tt; bs = ss; ba = a; }
+    }
+    for (int i = 0; i < 3; i++) { lo[i] = 0.5f - w; hi[i] = 0.5f + w; }
+    if (box_hit(lo, hi, ox_, oy, oz_, dx, dy, dz, &tt, &ss) && tt < best) { best = tt; bs = ss; ba = arms & 2 ? 1 : arms & 1 ? 0 : arms & 4 ? 2 : 1; }
+    if (best == 1 << 30) return false;
+    *t = best; *side = bs; *ax = ba;
+    return true;
+}
+
 /* Ray against a plant's two crossed pictures (the cell's diagonals), skipping
  * their see-through texels (m: the picture's mask). */
 static bool cross_hit(const uint8_t *m, float ox_, float oy, float oz_, float dx, float dy, float dz, int *t)
@@ -302,7 +329,11 @@ static inline void march(float ex, float ey, float ez, float dx, float dy, float
             if (b == DCODE) b = DOOR; else if (b == COBBLE) b = BLOOM;   /* the door's and the swapped code's ids (lightkeep.h) */
             int f = bflag[b];                                /* paged codes: plain solid blocks */
             int bed;
-            if (b == BEDPAGE && is_bed(bed = cell_id(c))) {  /* paged, so a full cell to the map: its box is half high */
+            if (b == LOG && c >> LSH) {                     /* a branch: a pole and its arms */
+                int ax;
+                if (!branch_hit(c >> LSH, ix, iy, iz, ex - (float)ix, ey - (float)iy, ez - (float)iz, dx, dy, dz, &t, &side, &ax)) continue;
+                if (see_glass && ax != 1) c = cell_of(ax ? LOG_Z : LOG_X);   /* drawn with a lying log's grain along it */
+            } else if (b == BEDPAGE && is_bed(bed = cell_id(c))) {  /* paged, so a full cell to the map: its box is half high */
                 if (!sub_hit(bed, ix, iy, iz, ex - (float)ix, ey - (float)iy, ez - (float)iz, dx, dy, dz, &t, &side)) continue;
             } else if ((f & F_CROSS) && see_glass) {
                 if (!cross_hit(is_mushroom(b, ix, iz) ? mushm : cutm[b], ex - (float)ix, ey - (float)iy, ez - (float)iz, dx, dy, dz, &t)) continue;
@@ -1670,7 +1701,8 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     float hx = ox + dx * tf - cam.bx, hy = oy + dy * tf, hz = oz + dz * tf - cam.bz;
     float u, v;
     int face, plane, qx = h->x, qy = h->y, qz = h->z;      /* q: the air cell in front of the face */
-    bool sub = (bflag[h->b] & F_SUB) || is_bed(h->b) || h->wh < 16;         /* small boxes (and low water) are lit by their own cell */
+    bool thin = (h->b == LOG || h->b == LOG_X || h->b == LOG_Z) && h->y >= 0 && h->y < WH && in_window(h->x, h->z) && branch_r(vox[col_of(h->x, h->z) * WH + h->y]);   /* a branch */
+    bool sub = (bflag[h->b] & F_SUB) || is_bed(h->b) || thin || h->wh < 16;   /* small boxes (and low water) are lit by their own cell */
     if (h->side == 0)      { u = hz; v = hy; face = 0; plane = h->x; if (!sub) qx -= dx < 0 ? -1 : 1; }
     else if (h->side == 1) { u = hx; v = hz; face = dy < 0 ? 1 : 2; plane = (h->y * 16 + h->wh) | (h->wh < 16 ? ((h->x & 1) | (h->z & 1) << 1) << 11 : 0);   /* sloped: each cell its own */ if (!sub) qy -= dy < 0 ? -1 : 1; }
     else if (h->side == 2) { u = hx; v = hy; face = 3; plane = h->z; if (!sub) qz -= dz < 0 ? -1 : 1; }
@@ -1678,7 +1710,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     if (h->b == DOOR) face = h->side == 1 ? 2 : get(h->x, h->y - 1, h->z) == DOOR;   /* its own faces: lower, upper half, edges */
     int lvl = 7;
     if (!(bflag[h->b] & (F_LIGHT | F_GLOW))) lvl = light_at(qx, qy, qz);
-    if (is_bed(get(qx, qy, qz))) {                         /* the lit cell is a bed (solid, so dark): take the brightest air around it; the bed's own faces, and a wall behind it */
+    if (thin || is_bed(get(qx, qy, qz))) {                 /* the lit cell is a bed or a branch (solid, so dark): take the brightest air around it; the bed's own faces, and a wall behind it */
         static const int8_t bn[5][3] = {{0, 1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
         lvl = 0;
         for (int i = 0; i < 5; i++) { int l = light_at(qx + bn[i][0], qy + bn[i][1], qz + bn[i][2]); if (l > lvl) lvl = l; }
