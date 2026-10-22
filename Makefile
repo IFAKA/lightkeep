@@ -264,7 +264,10 @@ test-pico:
 
 # CPU estimate: same game built for the Pico 2's core (Cortex-M33), run under QEMU.
 # brew install qemu arm-none-eabi-gcc     (see hal/hal_qemu.c for what is measured)
-ARMCC   := arm-none-eabi-gcc
+# Homebrew's arm-none-eabi-gcc has no libc; the Arm GNU toolchain in ~/.local/armgnu is used when it is there.
+# Override: make ... ARMCC=/path/to/arm-none-eabi-gcc
+ARMGNU  := $(firstword $(wildcard $(HOME)/.local/armgnu/*/bin/arm-none-eabi-gcc))
+ARMCC   := $(if $(ARMGNU),$(ARMGNU),arm-none-eabi-gcc)
 ARMFLAGS := -O2 -std=c11 -Wall -Wextra -mcpu=cortex-m33 -mthumb -mfloat-abi=hard -mfpu=fpv5-sp-d16 \
             -ffreestanding -fno-math-errno -fno-tree-loop-distribute-patterns -nostdlib -nostartfiles \
             -Ihal/qemu/include -T hal/qemu/link.ld
@@ -284,6 +287,21 @@ $(B)/qemu-lk-water.elf: core/gfx.c $(LKG) hal/hal_qemu.c
 
 $(B)/qemu-iso.elf: core/gfx.c $(ISO) hal/hal_qemu.c
 	$(ARMCC) $(ARMFLAGS) $(INC) $^ -o $@ -lgcc
+
+# make pico-play: play LIGHTKEEP on the Mac with the real Pico 2 binary (Cortex-M33 code under QEMU), shown in a
+# window at the speed the Pico 2 would run it (hal/picoplay_view.c; PICO.md, "Play at the Pico's speed").
+# picoplay-auto.elf starts straight in a world (as qemu-lk.elf does), for the check against cpu-lk.
+$(B)/picoplay.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
+	$(ARMCC) $(ARMFLAGS) $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
+
+$(B)/picoplay-auto.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
+	$(ARMCC) $(ARMFLAGS) -DLK_AUTOSTART=1 $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
+
+$(B)/pico-play: hal/picoplay_view.c hal/picoplay.h
+	$(CC) $(CFLAGS) $(INC) $(SDLC) $< -o $@ $(SDLL)
+
+pico-play: $(B)/picoplay.elf $(B)/pico-play
+	$(B)/pico-play
 
 cpu-fp: $(B)/qemu-fp.elf
 	$(QEMU) $<
@@ -323,5 +341,5 @@ clean:
 	rm -rf build build.noindex frame.ppm
 
 # The ARM builds take their flags from the command line, so they always rebuild.
-.PHONY: all $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk cpu-lk-water cpu-lk-ways \
+.PHONY: all pico-play $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk cpu-lk-water cpu-lk-ways \
         $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-lk-ways.elf $(B)/qemu-iso.elf

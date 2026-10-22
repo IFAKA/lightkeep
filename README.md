@@ -67,6 +67,11 @@ runs it in QEMU, counts instructions per frame (exact) and converts to ms with a
 1.2-1.8 cycles per instruction. Takes the same `FP="..."` settings. Rough (+-30-50 %); only a board is exact.
 Overclock estimate: `-DCPU_MHZ=300` (widely reported stable at stock voltage, but not guaranteed).
 
+## Play at the Pico 2's speed (`make pico-play`)
+Needs `brew install qemu sdl2` and the Arm GNU toolchain (the Makefile finds `~/.local/armgnu/*/bin`, or pass `ARMCC=`).
+Runs the real Pico 2 binary under QEMU in a window, paced as the Pico would show it (about 3 fps at the measured
+4.4 cycles per instruction); status in the title. Keys as `make sdl-lk`. Options and the model: PICO.md.
+
 ## Status
 - `make test` (headless): built and run, passes.
 - `make sdl` / `make sdl-fp` (window): built and run on macOS with SDL2 2.32.
