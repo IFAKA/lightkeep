@@ -57,6 +57,12 @@ static uint16_t look_colour(int row, int v, int i, uint16_t c)
         else {
         const uint16_t *t = tint[row][v - 1];
         r = r * t[0] >> 8; g = g * t[1] >> 8; b = b * t[2] >> 8;
+        if (row == 0) {                                    /* the grass's own blades by its place, as the leaf's: a share of the shades change kind */
+            int k = (l * 333 >> 8) + 20;
+            if (v == 1 && i % 3 == 0) { r = k + 80; g = k + 55; b = k - 20; }                         /* dry: cured straw blades among the green */
+            else if (v == 2 && i % 4 == 0) { r = l * 80 >> 8; g = (l * 140 >> 8) + 10; b = (l * 180 >> 8) + 20; }   /* cold: dark blue-grey blades */
+            else if (v == 3 && i % 3 == 0) { r = (l * 85 >> 8) + 4; g = (l * 310 >> 8) + 20; b = (l * 125 >> 8) + 10; }   /* lush: bright new blades */
+        }
         if (row == 1) {                                    /* the leaf's own grain by its place, not only its colour: a share of the shades change kind */
             int k = (l * 333 >> 8) + 20;
             if (v == 1 && i % 3 == 0) { r = k + 70; g = k + 40; b = k - 25; }                         /* dry: curled straw-yellow leaves among the green */

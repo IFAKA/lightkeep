@@ -1519,7 +1519,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     if (row < 0) { s->po = tex_off[h->b - 1]; return; }
     int lk = col_look(h->x, h->z), wt = col_wet(h->x, h->z) >= 2, lv = row == 10 ? farm_look(h->x, h->y, h->z) : row == 9 ? (wt ? 3 : lk & 3) : row < 2 || row >= 6 ? lk & 3 : row == 2 ? ((lk & 8) ? 1 : (lk & 3) == LOOK_DRY && !wt ? 2 : ((lk & 3) || wt) ? 3 : 0) : lk & LOOK_DEAD ? 1 + (lk >> 3 & 1) : (lk & 3) >= LOOK_COLD || wt ? 3 : 0;
     if (h->b == WATER) { lv = 0; water_tint(h->x, h->z, s); }   /* the look is not the column's own: the zones' mix around it (see water_tint) */
-    s->po = look_po[row][lv] | (row == 1 ? lv << 12 : 0);   /* (a leaf's pattern rides in po's top bits: see color) */
+    s->po = look_po[row][lv] | (row < 2 ? lv << 12 : 0);   /* (a leaf's or grass's pattern rides in po's top bits: see color) */
     s->key ^= lv << (h->b == WATER ? 26 : 28);              /* (water's: under its flow bits, on its plane's) */
     if (row < 2) look_mix(h->x, h->z, row, lv, s);
 }
@@ -1574,7 +1574,9 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
     if (po >> 12) {                                        /* a leaf's own pattern by its land (po's top bits): each land lays the same speckled leaf out another way */
         int pt = po >> 12;
         po &= 4095;
-        if (pt == LOOK_DRY) tu = (tu + tv) & 7;           /* (only moved about: every leaf keeps its speckle and its gaps, never flat squares) */
+        if (b == GRASS && (face != 1 || pt != LOOK_COLD)) pt = 0;   /* (grass: only the cold's top lies another way, the sides keep their green edge) */
+        if (pt == 0) {}
+        else if (pt == LOOK_DRY) tu = (tu + tv) & 7;           /* (only moved about: every leaf keeps its speckle and its gaps, never flat squares) */
         else if (pt == LOOK_COLD) tv = (tv + tu * 3) & 7;
         else tu = (tu + (tv & 1) * 4) & 7, tv = 7 - tv;
     }
@@ -1600,9 +1602,9 @@ static inline uint16_t tinted(const samp_t *c, int u, int v, int t)
     if (!(c->wd | c->wk | c->wu)) return col;
     int lr = c->b == WATER ? 8 : look_row[c->b] - 1;
     int a = c->wd, b = c->wk, w = c->wu, left = 32;      /* a mixture: each step takes its share of what is left */
-    if (a) { col = blend565(col, color(c->b, look_po[lr][LOOK_DRY] | (lr == 1 ? LOOK_DRY << 12 : 0), c->face, c->k, c->tg, u, v, t), a); left -= a; }
-    if (b && left > 0) { col = blend565(col, color(c->b, look_po[lr][LOOK_COLD] | (lr == 1 ? LOOK_COLD << 12 : 0), c->face, c->k, c->tg, u, v, t), b * 32 / left); left -= b; }
-    if (w && left > 0) col = blend565(col, color(c->b, look_po[lr][LOOK_LUSH] | (lr == 1 ? LOOK_LUSH << 12 : 0), c->face, c->k, c->tg, u, v, t), w * 32 / left);
+    if (a) { col = blend565(col, color(c->b, look_po[lr][LOOK_DRY] | (lr < 2 ? LOOK_DRY << 12 : 0), c->face, c->k, c->tg, u, v, t), a); left -= a; }
+    if (b && left > 0) { col = blend565(col, color(c->b, look_po[lr][LOOK_COLD] | (lr < 2 ? LOOK_COLD << 12 : 0), c->face, c->k, c->tg, u, v, t), b * 32 / left); left -= b; }
+    if (w && left > 0) col = blend565(col, color(c->b, look_po[lr][LOOK_LUSH] | (lr < 2 ? LOOK_LUSH << 12 : 0), c->face, c->k, c->tg, u, v, t), w * 32 / left);
     return col;
 }
 
