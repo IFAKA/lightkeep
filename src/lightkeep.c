@@ -61,7 +61,7 @@ static int ground_at(int b, int x, int y, int z)
     bool soaks = mat_of(b)->soak != 0, loose = bmat[b] == MAT_SOIL || bmat[b] == MAT_SAND || b == GRASS;
     if (soaks && ((open && climate_ground_wet() > 96) || cw >= 2)) g |= G_WET;
     if (loose && (cw >= 3 || (open && climate_ground_wet() > 200))) g |= G_WET | G_SOAK;
-    if ((lk & 3) == LOOK_DRY || (b == LEAVES && season_now() == AUTUMN)) g |= G_DRY;
+    if ((lk & 3) == LOOK_DRY || (b == LEAVES && season_shown() == AUTUMN)) g |= G_DRY;
     if (open && t < T_FREEZE) g |= G_FROZEN;
     if (open && t < T_FREEZE - 10 * DEG) g |= G_BITTER;
     if ((lk & LOOK_DEAD) && bmat[b] == MAT_WOOD) g |= G_DEAD;   /* (dead wood: not the ground under a mushroom) */
@@ -192,6 +192,16 @@ float world_year(void)
 }
 
 int season_now(void) { return S.seasons == SEASONS_OFF ? SUMMER : (int)world_year() / SEASON_D; }
+
+/* What the land wears where you stand, by its own warmth (climate.c season_at); out of a world, the calendar's. */
+static int8_t shown = -1;
+int season_shown(void) { return shown >= 0 ? shown : season_now(); }
+static void shown_tick(void)
+{
+    int s = in_world ? season_at(ffloor(P.x), ffloor(P.z), shown) : -1;
+    if (s >= 0 && s != shown) trail(TK_LEAF, s | season_now() << 2 | (shown < 0) << 4);
+    shown = (int8_t)s;
+}
 
 /* A new season: said when its first day comes, after the land has shown it (snow, blossom, fallen apples). */
 static void season_turn(void)
@@ -1471,15 +1481,16 @@ void game_update(const input_t *in)
     if (scr == SC_PLAY) play_update(in);
     else menu_update(in);
     if (in_world && frame % TARGET_FPS == 0) play_clock_tick();
+    shown_tick();
     int ss = photo_season();                               /* grass and leaves of the season shown */
-    render_season(ss >= 0 ? ss : season_now());
+    render_season(ss >= 0 ? ss : season_shown());
     render_wet(climate_ground_wet());
     title_tick();
     toast_tick();
     mood_tick();
     menu_tick();
     if (arrive_t && scr == SC_PLAY) arrive_t--;            /* (held, like the mood, under a menu) */
-    music_tick(mood.night, ss >= 0 ? ss : season_now());
+    music_tick(mood.night, ss >= 0 ? ss : season_shown());
     ambience_tick(frame);
 }
 
@@ -1518,7 +1529,7 @@ static void make_vsig(vsig_t *v)
     v->water = render_water_sig();
     v->beams = wonders_sig() + march_wall_sig() * 0x10001u + climate_plume_sig() * 977u;
     v->fx = fx_sig() ^ weather_sig() * 31u;
-    v->season = photo_season() * 8 + season_now() + (climate_ground_wet() >> 5 << 6);   /* (the wet ground darkens in 8 steps) */
+    v->season = photo_season() * 8 + season_shown() + (climate_ground_wet() >> 5 << 6);   /* (the wet ground darkens in 8 steps) */
     v->sky = sky_sig();
 }
 

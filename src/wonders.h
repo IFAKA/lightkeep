@@ -71,6 +71,7 @@ enum { SPRING, SUMMER, AUTUMN, WINTER };
 #define YEAR_D   32                         /* game days in the world's year (about 6 hours of play) */
 #define SEASON_D (YEAR_D / 4)
 int  season_now(void);                     /* the world's own year: it begins in the real date's season, then runs on game days (lightkeep.c) */
+int  season_shown(void);                   /* the season the land shows where you stand (climate.c season_at): grass, leaves, music */
 int  season_of_date(void);                 /* the real date's season (the setting's half of the world) */
 float world_year(void);                   /* the world's day of its year, 0 .. YEAR_D (the hour as a fraction) */
 int  night_start(void);                    /* the frame of the day the sun goes down: earlier in winter */

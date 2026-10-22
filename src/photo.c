@@ -585,7 +585,7 @@ static void snap(photo_t *p, uint8_t eyes)                 /* what view_eye sees
     p->x = e.x; p->y = e.y; p->z = e.z; p->yaw = e.yaw; p->pitch = e.pitch;
     p->px = P.x; p->py = P.y; p->pz = P.z; p->hat = S.hat; p->pyaw = yaw16(P.yaw);
     p->eyes = eyes;
-    p->tod = M.tod; p->rday = (uint16_t)svc_today(); p->day = M.day; p->season = (int8_t)season_now();
+    p->tod = M.tod; p->rday = (uint16_t)svc_today(); p->day = M.day; p->season = (int8_t)season_shown();
     int n = 0;
     for (int i = 0; i < MAX_MOBS; i++) {
         const mob_t *m = &mobs[i];

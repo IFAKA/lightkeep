@@ -257,6 +257,24 @@ bool spring_at(int x, int z, int h, int wetyear)
 
 int climate_temp_now(int x, int z) { clim_t c = climate_at(x, z); return c.t + c.a * climate_season() / 256; }
 
+/* The season a place shows (its grass and leaves): its own warmth now, not the calendar, by the thermal seasons weather
+   services count (SMHI): winter under 0 C, summer from 10 C, and between them spring while the year warms the place and
+   autumn while it cools it. So a warm land stays green through the calendar's autumn and winter, a cold or high one is
+   in winter while the calendar says autumn, one whose summer never reaches 10 C goes from spring to autumn, and the far
+   side of an equator has the other season (its swing's sign). The line is crossed only half a degree past it (no
+   flicker on it). Seasons off: always summer. */
+static int thermal(int t, bool cool) { return t < T_FREEZE ? WINTER : t >= T_FREEZE + 10 * DEG ? SUMMER : cool ? AUTUMN : SPRING; }
+
+int season_at(int x, int z, int was)
+{
+    if (S.seasons == SEASONS_OFF || !in_world) return season_now();
+    clim_t c = climate_at(x, z);
+    int t = c.t + c.a * climate_season() / 256;
+    bool cool = (float)c.a * fsin((world_year() - WARMEST) * (2 * PI_F / YEAR_D)) > 0;   /* (t's slope: -a sin) */
+    int s = thermal(t, cool);
+    return was >= 0 && s != was && (thermal(t - DEG / 2, cool) != s || thermal(t + DEG / 2, cool) != s) ? was : s;
+}
+
 bool snow_at(int x, int z)
 {
     int d = T_COLD - climate_temp_now(x, z);

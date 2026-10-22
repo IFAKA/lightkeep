@@ -623,10 +623,11 @@ int main(int argc, char **argv)
     shot("40-autumn");
     tap(BTN_UP);                                            /* the camera: D-pad up in play */
     CHECK(scr == SC_CAMERA, "the camera (scr %d)", scr);
-    int nph = photos_count();
+    int nph = photos_count(), ph_season = season_shown();   /* (the land's own: here still summer on the calendar's autumn, its warmest day 13) */
+    uint16_t leaf_ph[2] = {TEXC(LEAVES, 0, 3, 3), TEXC(LEAVES, 0, 4, 4)};
     tap(BTN_A); idle(5);
     close_all();
-    CHECK(photos_count() == nph + 1, "an autumn photo");
+    CHECK(photos_count() == nph + 1, "a photo on the calendar's autumn");
     S.seasons = SEASONS_SOUTH; svc_day = 9054;             /* 2024-10-15 */
     CHECK(season_of_date() == SPRING, "the south: a world begun in October starts in spring");
     S.seasons = SEASONS_NORTH; svc_day = 9000;
@@ -636,8 +637,8 @@ int main(int argc, char **argv)
     CHECK(TEXC(GRASS, 1, 2, 2) != grass_summer || TEXC(GRASS, 1, 3, 3) != grass_summer, "winter: snow on the grass");
     photos_open_newest();
     idle(2);
-    CHECK(scr == SC_PHOTOS && photo_season() == AUTUMN, "the photo keeps its season (%d)", photo_season());
-    CHECK(TEXC(LEAVES, 0, 3, 3) != leaf_summer || TEXC(LEAVES, 0, 4, 4) != leaf_summer, "and shows its autumn leaves");
+    CHECK(scr == SC_PHOTOS && photo_season() == ph_season && ph_season != season_shown(), "the photo keeps the season the land showed (%d, %d, now %d)", photo_season(), ph_season, season_shown());
+    CHECK(TEXC(LEAVES, 0, 3, 3) == leaf_ph[0] && TEXC(LEAVES, 0, 4, 4) == leaf_ph[1], "and shows its leaves");
     shot("42-autumn-photo-in-winter");
     close_all();
     CHECK(save_world(1), "saved");
