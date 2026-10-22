@@ -6,9 +6,10 @@
  *            night, or while it rains; the trail marks it (TK_SKY SKY_BOW)
  *   where    opposite the sun: looking at the point opposite a morning sun, an arc of the six colours, red outside,
  *            its top in the middle of the view and above the horizon, wide (it spans more than half the view); looking
- *            toward the sun, nothing
+ *            toward the sun, nothing; looking level at either leg, the leg runs down to the view's foot (the whole ring,
+ *            not only its top: a leg once stopped in the air where the ring is widest, with a low sun)
  *
- * usage: build/bow [dir]   (with a dir: bow.ppm, the rainbow; exit status 1 on a failure)
+ * usage: build/bow [dir]   (with a dir: bow.ppm, the rainbow, leg_left.ppm, leg_right.ppm; exit status 1 on a failure)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -59,21 +60,26 @@ static int stops(float h, int snow)                        /* rain where you are
     return sky_bow_left();
 }
 
-/* how many pixels the rainbow changes, the highest row it reaches, and that row's column */
+/* how many pixels the rainbow changes looking at yaw and pitch, the highest row it reaches and that row's column,
+   and its lowest row */
+static int pitch_ = 20, low;
+static float hour_ = 8;
 static int seen(float yaw, int *top, int *mid, int *cols)
 {
-    P.yaw = yaw; P.pitch = 0.2f;
-    sky_bow_now(); for (int i = 0; i < 4 * TARGET_FPS; i++) { at_hour(8); P.yaw = yaw; P.pitch = 0.2f; step(); }
+    float pt = (float)pitch_ / 100;
+    P.yaw = yaw; P.pitch = pt;
+    sky_bow_now(); for (int i = 0; i < 4 * TARGET_FPS; i++) { at_hour(hour_); P.yaw = yaw; P.pitch = pt; step(); }
     game_render_full(lcd);
     memcpy(ref, lcd, sizeof lcd);
-    sky_reset(); at_hour(8); P.yaw = yaw; P.pitch = 0.2f; step();
+    sky_reset(); at_hour(hour_); P.yaw = yaw; P.pitch = pt; step();
     game_render_full(lcd);
-    int n = 0; *top = SCREEN_H; *mid = -1; *cols = 0;
+    int n = 0; *top = SCREEN_H; *mid = -1; *cols = 0; low = -1;
     for (int x = 0; x < SCREEN_W; x++) {
         bool any = false;
-        for (int y = 0; y < SCREEN_H; y++) if (lcd[y * SCREEN_W + x] != ref[y * SCREEN_W + x]) {
+        for (int y = 0; y < VY + LK_VIEW_H * 3 / 4; y++) if (lcd[y * SCREEN_W + x] != ref[y * SCREEN_W + x]) {   /* (above the bar) */
             n++; any = true;
             if (y < *top) { *top = y; *mid = x; }
+            if (y > low) low = y;
         }
         *cols += any;
     }
@@ -110,6 +116,15 @@ int main(int argc, char **argv)
     CHECK(away > 1500 && toward == 0, "an arc opposite the sun, none toward it (%d, %d)", away, toward);
     CHECK(top < SCREEN_H / 2 && mid > SCREEN_W / 3 && mid < SCREEN_W * 2 / 3 && cols > SCREEN_W / 2, "its top in the middle, above the horizon, and wide (row %d, column %d, %d columns)", top, mid, cols);
 
+    /* a leg in the view, looking level, the sun just risen: it runs down to the view's foot (the land far below), not
+       stopping in the air where the ring is widest (the old upper arc alone stopped at row 145 of 180) */
+    pitch_ = 0;
+    hour_ = 6.6f; sun = PI_F * (hour_ - 6) / 13;              /* a sun just risen: the ring's widest point near the horizon */
+    int lt, lm, lc, ll, lr;
+    seen(sun + PI_F - 0.35f, &lt, &lm, &lc); ll = low; if (dir) shot("leg_left");
+    seen(sun + PI_F + 0.35f, &lt, &lm, &lc); lr = low; if (dir) shot("leg_right");
+    printf("its legs, looking level: down to row %d on the left, %d on the right (the bar at %d)\n", ll, lr, VY + LK_VIEW_H * 3 / 4);
+    CHECK(ll >= VY + LK_VIEW_H * 3 / 4 - 4 && lr >= VY + LK_VIEW_H * 3 / 4 - 4, "both legs reach the view's foot (rows %d, %d)", ll, lr);
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

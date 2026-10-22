@@ -34,8 +34,11 @@ uint16_t blend565_(uint16_t c, uint16_t sc, int f);   /* c toward sc by f of 32 
 extern bool     sky_on;
 extern uint8_t  sky_mj0[RW], sky_mj1[RW], sky_mg0[RW], sky_mg1[RW], sky_sj[RW][3], sky_sn[RW], sky_ci[RW];   /* sky_ci: the column holds the moon or a star */
 extern uint16_t sky_moon_c, sky_star_c[2];
-extern bool     sky_bow;                   /* by day a rainbow stands: sky_sj[i][0..1] hold its rows, red to violet */
+extern bool     sky_bow;                   /* by day a rainbow stands: sky_sj[i][0..1] bound its rows (sky_bw its ring) */
 extern uint8_t  sky_bow_a;
+extern float    sky_bw[5];                 /* its ring on the ray grid (sky.c bow) */
+#define BOW_K0   0.5349f                   /* cos^2 of 43 degrees: the red edge (real 42.4; a little wider, to be seen on a small screen) */
+#define BOW_K1   0.5868f                   /* cos^2 of 40 degrees: the violet edge (real 40.6) */
 extern const uint16_t sky_bow_c[6];
 extern uint8_t  sky_au_b, sky_au_a[8];     /* the northern lights: their lower row; strength by ray (sky_ci >= 2: their top + 2) */
 int  sky_aurora(void);                     /* the northern lights tonight where you are: 0 none .. 256 */
@@ -62,9 +65,13 @@ static inline uint16_t sky_px(int i, int j, uint16_t col)   /* a ray that met th
         col = blend565_(col, c, sky_au_a[(i ^ i >> 3) & 7] * (t < 26 ? 32 : (32 - t) * 5) >> 5);
     }
     const uint8_t *sj = sky_sj[i];                         /* unused rows are 255: no loop */
-    if (sky_bow) {                                         /* by day: the rainbow's rows, red at the top to violet */
-        if (j >= sj[0] && j <= sj[1]) return blend565_(col, sky_bow_c[(j - sj[0]) * 6 / (sj[1] - sj[0] + 1)], sky_bow_a);
-        return col;
+    if (sky_bow) {                                         /* by day: the rainbow, red outside to violet inside */
+        if (j < sj[0] || j > sj[1]) return col;
+        float d = sky_bw[0] + sky_bw[1] * (float)i + sky_bw[2] * (float)j, x = sky_bw[3] * ((float)i - (RW - 1) * 0.5f), y = sky_bw[4] * ((float)j - (RH - 1) * 0.5f);
+        float q = 1 + x * x + y * y, dd = d * d;           /* cos^2 of the ray's angle from the point opposite the sun: dd / q */
+        if (d <= 0 || dd < BOW_K0 * q || dd > BOW_K1 * q) return col;
+        int k = (int)((dd / q - BOW_K0) * (6 / (BOW_K1 - BOW_K0)));
+        return blend565_(col, sky_bow_c[k > 5 ? 5 : k], sky_bow_a);
     }
     if ((sj[0] & 127) == j) return sky_star_c[sj[0] >> 7];
     if ((sj[1] & 127) == j) return sky_star_c[sj[1] >> 7];

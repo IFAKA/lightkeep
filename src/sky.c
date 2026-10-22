@@ -41,8 +41,6 @@
 #define AU_LAT       155                   /* the northern (or southern) lights from this latitude (of 255: about 55 degrees) */
 #define AU_FULL      185                   /* and on a third of nights from here (about 65 degrees, the auroral oval) */
 #define BOW_T        (45 * TARGET_FPS)     /* frames a rainbow stands after the rain stops by a low sun */
-#define BOW_K0       0.5349f               /* cos^2 of 43 degrees: the red edge (real 42.4; a little wider, to be seen on a small screen) */
-#define BOW_K1       0.5868f               /* cos^2 of 40 degrees: the violet edge (real 40.6) */
 #define BOW_A        12                    /* its strength over the sky, of 32 */
 #ifndef NSTAR
 #define NSTAR        120
@@ -78,6 +76,7 @@ static uint16_t bow_t;                     /* frames of the rainbow left */
 static bool     bow_rain;                  /* the last frame it rained where you are */
 bool            sky_bow;                   /* this frame the rainbow is drawn: sky_sj[i][0..1] hold its rows (by day no stars) */
 uint8_t         sky_bow_a;                 /* its strength, of 32 */
+float           sky_bw[5];                 /* its ring on the ray grid: D.A = [0] + [1] i + [2] j, x = [3] (i - mid), y = [4] (j - mid) */
 const uint16_t  sky_bow_c[6] = {RGB565(230, 60, 50), RGB565(245, 150, 40), RGB565(245, 230, 80), RGB565(80, 205, 90), RGB565(60, 120, 235), RGB565(140, 70, 210)};
 static struct { uint32_t magic; uint8_t on, made, pad[2]; int16_t x, z, cx, cy, cz; uint16_t found; } PR;   /* the present (saved) */
 
@@ -484,31 +483,53 @@ static void disc(float ic, float jc, float rr, float c)
     }
 }
 
-/* The rainbow: the ring 40-43 degrees round the point A opposite the sun (sunlight turned back by the drops), per ray
-   column its upper arc's rows from the red edge to the violet, solved exactly: a ray D = f + x r + y u meets the ring
-   where (D.A)^2 = k |D|^2 with D.A > 0 (|D|^2 = 1 + x^2 + y^2), a quadratic in y; the higher root is the upper arc. */
-static bool bow_y(float c0, float b, float x, float k, float *y)
+/* The rainbow: the ring 40-43 degrees round the point A opposite the sun (sunlight turned back by the drops). A ray
+   D = f + x r + y u meets a ring of cos^2 k where (D.A)^2 = k |D|^2 with D.A > 0 (|D|^2 = 1 + x^2 + y^2), a quadratic in
+   y per ray column: its upper arc and, where the ring turns back down, its legs. ring_y gives a column's crossings. */
+static int ring_y(float c0, float b, float x, float k, float y[2])
 {
     float qa = b * b - k, qb = 2 * c0 * b, qc = c0 * c0 - k * (1 + x * x), dd = qb * qb - 4 * qa * qc;
-    if (dd < 0 || (qa > -1e-6f && qa < 1e-6f)) return false;
-    float s = fsqrt_(dd), y0 = (-qb + s) / (2 * qa), y1 = (-qb - s) / (2 * qa);
-    bool k0 = c0 + y0 * b > 0, k1 = c0 + y1 * b > 0;
-    if (!k0 && !k1) return false;
-    *y = k0 && k1 ? (y0 > y1 ? y0 : y1) : k0 ? y0 : y1;
+    if (dd < 0 || (qa > -1e-6f && qa < 1e-6f)) return 0;
+    float s = fsqrt_(dd), r0 = (-qb + s) / (2 * qa), r1 = (-qb - s) / (2 * qa);
+    int n = 0;
+    if (c0 + r0 * b > 0) y[n++] = r0;
+    if (c0 + r1 * b > 0) y[n++] = r1;
+    return n;
+}
+
+static bool bow_y(float c0, float b, float x, float k, float *y)   /* the ring's upper crossing */
+{
+    float r[2];
+    int n = ring_y(c0, b, x, k, r);
+    if (!n) return false;
+    *y = n == 2 && r[1] > r[0] ? r[1] : r[0];
     return true;
 }
 
+/* Per ray column the rows between the ring's highest and lowest crossing (both arcs, both legs, red edge and violet);
+   sky_px tests each ray there against the ring itself, so the legs run down until the land hides them and the
+   colours run outward on the steep legs as on the top. */
 static void bow(const float sun[3], const float f[3], const float r[3], const float u[3], float th, float tv)
 {
     float A[3] = {-sun[0], -sun[1], -sun[2]};
     float af = A[0] * f[0] + A[1] * f[1] + A[2] * f[2], ar = A[0] * r[0] + A[2] * r[2], b = A[0] * u[0] + A[1] * u[1] + A[2] * u[2];
+    float xa = 2 * th / RW, ya = -2 * tv / RH, ic = (RW - 1) * 0.5f, jc = (RH - 1) * 0.5f;
+    sky_bw[3] = xa; sky_bw[4] = ya;                            /* x = xa (i - ic), y = ya (j - jc) */
+    sky_bw[1] = ar * xa; sky_bw[2] = b * ya; sky_bw[0] = af - sky_bw[1] * ic - sky_bw[2] * jc;
+    bool up = b * b > BOW_K0 && b > 0, down = b * b > BOW_K0 && b < 0;   /* the view's top or foot inside the ring's cone */
     for (int i = 0; i < RW; i++) {
-        float x = th * ((2.0f * (float)i + 1.0f) / RW - 1.0f), c0 = af + x * ar, y0, y1;
-        if (!bow_y(c0, b, x, BOW_K0, &y0) || !bow_y(c0, b, x, BOW_K1, &y1)) continue;
-        int j0 = (int)(((1.0f - y0 / tv) * RH - 1.0f) * 0.5f + 0.5f), j1 = (int)(((1.0f - y1 / tv) * RH - 1.0f) * 0.5f + 0.5f);
-        if (j1 < j0) { int t = j0; j0 = j1; j1 = t; }
-        if (j1 < 0 || j0 >= RH || j1 - j0 > RH / 2) continue;
-        sky_sj[i][0] = (uint8_t)(j0 < 0 ? 0 : j0); sky_sj[i][1] = (uint8_t)(j1 >= RH ? RH - 1 : j1);
+        float x = xa * ((float)i - ic), c0 = af + x * ar, y[4];
+        int n = ring_y(c0, b, x, BOW_K0, y);
+        n += ring_y(c0, b, x, BOW_K1, y + n);
+        if (!n && !up && !down) continue;
+        float lo = 1e9f, hi = -1e9f;
+        for (int k = 0; k < n; k++) { if (y[k] < lo) lo = y[k]; if (y[k] > hi) hi = y[k]; }
+        int j0 = up ? 0 : (int)((hi / ya) + jc), j1 = down ? RH - 1 : (int)((lo / ya) + jc + 1.0f);
+        if (n == 0) { j0 = 0; j1 = RH - 1; }
+        if (j0 < 0) j0 = 0;
+        if (j1 >= RH) j1 = RH - 1;
+        if (j1 < j0) continue;
+        sky_sj[i][0] = (uint8_t)j0; sky_sj[i][1] = (uint8_t)j1;
         sky_ci[i] = 1;
         sky_on = sky_bow = true;
     }
@@ -689,6 +710,6 @@ void sky_setup(const float f[3], const float r[3], const float u[3], float th, f
 size_t sky_ram(void)
 {
     return sizeof star_q + sizeof sky_on + sizeof sky_halo + sizeof sky_hi + sizeof sky_hj + sizeof sky_hr + sizeof sky_mj0 + sizeof sky_mj1 + sizeof sky_mg0 + sizeof sky_mg1 + sizeof sky_sj + sizeof sky_sn + sizeof sky_ci +
-           sizeof sky_moon_c + sizeof sky_star_c + sizeof bow_t + sizeof bow_rain + sizeof ecl_day + sizeof ecl_kind + sizeof ecl_was + sizeof sky_au_b + sizeof sky_au_a + sizeof au_was + sizeof sky_bow + sizeof sky_bow_a + 3 * sizeof moon_ic + sizeof fall_t + sizeof fall_d0 + sizeof fall_d1 +
+           sizeof sky_moon_c + sizeof sky_star_c + sizeof bow_t + sizeof bow_rain + sizeof ecl_day + sizeof ecl_kind + sizeof ecl_was + sizeof sky_au_b + sizeof sky_au_a + sizeof au_was + sizeof sky_bow + sizeof sky_bow_a + sizeof sky_bw + 3 * sizeof moon_ic + sizeof fall_t + sizeof fall_d0 + sizeof fall_d1 +
            sizeof fall_x + sizeof fall_z + sizeof fall_seed + sizeof fall_gift + sizeof PR;
 }

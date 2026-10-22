@@ -93,7 +93,7 @@ TK_WILD marks a full and a new moon's night).
 
 The rainbow (sky.c, milestone 16): when the rain stops where you stand while the sun is low (morning or afternoon,
 under 42 degrees), a rainbow stands for 45 s opposite the sun: an arc of six colours, red outside (40-43 degrees
-round the point opposite the sun), fading in and out. None at noon, after snow or while it rains (build/bow; trail
+round the point opposite the sun), its legs down to the land, fading in and out. None at noon, after snow or while it rains (build/bow; trail
 TK_SKY marks it).
 
 Eclipses (sky.c, milestone 16): on the real dates. On a total solar eclipse's day the moon comes over the sun from an
