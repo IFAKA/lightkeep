@@ -50,6 +50,7 @@ body     build/body
 wild     build/wild
 life     build/life
 kinds    build/kinds
+bodies   build/bodies
 hunt     build/hunt
 floor    build/floor
 storm    build/storm

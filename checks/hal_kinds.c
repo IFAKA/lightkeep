@@ -158,14 +158,14 @@ int main(int argc, char **argv)
         CHECK(sand_d < sand_w, "%s: a dry land's coat nearer sand (%d, %d)", tname[t], sand_d, sand_w);
     }
 
-    /* ---------- winter ---------- */
-    kind_look(MOB_BUNNY, 128, 13 << 4 | 8, WINTER, false, &k); int cw = value(k.rgb[0]);
-    kind_look(MOB_BUNNY, 128, 13 << 4 | 8, SUMMER, false, &k); int cs = value(k.rgb[0]);
+    /* ---------- winter (a cold wet wood's hopper, an open tundra's fox: where build/bodies puts them) ---------- */
+    kind_look(MOB_BUNNY, 128, 10 << 4 | 14, WINTER, false, &k); int cw = value(k.rgb[0]);
+    kind_look(MOB_BUNNY, 128, 10 << 4 | 14, SUMMER, false, &k); int cs = value(k.rgb[0]);
     kind_look(MOB_BUNNY, 128, 3 << 4 | 8, WINTER, false, &k); int ww = value(k.rgb[0]);
     printf("winter: a cold land's hopper %d in winter, %d in summer; a warm land's %d in winter\n", cw, cs, ww);
     CHECK(cw > 220 && cs < 200 && ww < 200, "white in a cold winter only (%d, %d, %d)", cw, cs, ww);
-    kind_look(MOB_FOX, 128, 13 << 4 | 8, WINTER, false, &k); int fw = value(k.rgb[0]);
-    kind_look(MOB_FOX, 128, 13 << 4 | 8, SUMMER, false, &k); int fs = value(k.rgb[0]);
+    kind_look(MOB_FOX, 128, 13 << 4 | 4, WINTER, false, &k); int fw = value(k.rgb[0]);
+    kind_look(MOB_FOX, 128, 13 << 4 | 4, SUMMER, false, &k); int fs = value(k.rgb[0]);
     kind_look(MOB_BOAR, 128, 13 << 4 | 12, WINTER, false, &k); int bw = value(k.rgb[0]);
     printf("winter: a cold land's fox %d in winter, %d in summer; its rooter %d in winter\n", fw, fs, bw);
     CHECK(fw > 220 && fs < 200 && bw < 200, "a fox white in a cold winter, a rooter never (%d, %d, %d)", fw, fs, bw);

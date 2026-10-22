@@ -212,6 +212,10 @@ $(call tool,flash,plain,core/flashstore.c hal/hal_flash.c)
 # build/eco [days] [seed] [knob=value] (make build/eco): the emergent-ecology model (ECOLOGY.md): cells of plant, litter, fungus,
 # grazers and hunters with traits; persist, variety, fit to climate, two kinds, waves, recovery. Research, not in test-lk
 $(call tool,eco,plain,hal/hal_eco.c)
+# build/bodies [-v] (TABLE=games/lightkeep/eco_plans.h writes the table): the body plans each land's wild ones evolved
+# (ALIVE.md step 7): trait histograms under selection, competition and migration from one ancestor; branching only when
+# competition is narrower than the food, each plan where research puts it, each cause off takes its plan away
+$(call tool,bodies,plain,hal/hal_bodies.c)
 # the game's own tests on that storage instead of the RAM one (saves, albums, photos, journals): same pictures
 $(call tool,headless-lk-flash,tmf,$(LKT_) core/flashstore.c hal/hal_headless.c)
 $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
@@ -220,10 +224,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title places \
-        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body wild life kinds hunt floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm sound caves balance \
+        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body wild life kinds hunt floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
 LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail \
-        report alloc night craft tiles sound whole pets ways food dark vaults keeps marches ruins climate body wild life kinds hunt floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm
+        report alloc night craft tiles sound whole pets ways food dark vaults keeps marches ruins climate body wild life kinds hunt floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies
 
 all: headless
 

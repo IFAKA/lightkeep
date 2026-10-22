@@ -125,10 +125,12 @@ the cell's count (128 the land's usual): up to twice as many where they are many
 and the cell grows back (build/life: 13 checks; the live cell 0.97x its settled year, the grazers swing 68% round
 their mean in a year, size against cold r 0.90, a hunted cell back to 80% in 12 model days, 260 B of RAM, 15 us a
 model day). Each wild grazer is one of its cell's two kinds, drawn by their counts, and its trait is its gene. Every wild
-one shares one skeleton (body, head, ears, legs, tail; kinds.c) and the land sets its body plan: the smaller kind
-is a BUNNY (long ears, hops) or, in a dry cold land, a MARMOT (a low round digger); the bigger a GAZELLE where dry
-(long legs, horns, outruns a fox), a DEER where it is between (a neck held up), a BOAR where wet (low, a ridge,
-roots); a hunter is a FOX, or a WILDCAT in a wet wood (tabby, a long tail; it creeps to 2 blocks unseen, as a
+one shares one skeleton (body, head, ears, legs, tail; kinds.c) and the land sets its body plan, as what that land's
+wild ones evolved into (build/bodies: each land's three roles evolve from one ancestor under selection, competition
+and migration; the table eco_plans.h): the smaller kind is a BUNNY (long ears, hops) or, where the winter is long, a
+MARMOT (a low round digger that sleeps it out); the bigger a GAZELLE on open grass and above the tree line (long legs,
+horns, outruns a fox), a DEER in a half-open wood (a neck held up), a BOAR in a wet wood (low, a ridge, roots); a
+hunter is a FOX in the open, or a WILDCAT under cover (tabby, a long tail; it creeps to 2 blocks unseen, as a
 grazer sees it only 1.5 off, then a rush under a second). The plan's name is what the screen calls it. Seven plans
 read apart by outline alone (build/kinds: any two plans 11+ texels apart, every animal met nearest its own plan's
 shapes, its steps too). Its body and coat are painted from the gene

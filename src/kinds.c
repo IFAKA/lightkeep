@@ -19,6 +19,7 @@
  * build/kinds checks each rule moves the look the way it says, and that each fails with its cause switched off.
  */
 #include "lightkeep.h"
+#include "eco_plans.h"
 #include <math.h>
 
 typedef struct { int plan, L, T, E, G, tail, head, lift, fluff, w, h; } shape_t;   /* body length and rows, ears, legs, tail, head; how far the head is held over the back */
@@ -29,16 +30,18 @@ const char *const kind_plan_name[KP_N] = {"BUNNY", "MARMOT", "GAZELLE", "DEER", 
 
 bool kind_drawn(int type) { return type == MOB_BUNNY || type == MOB_BOAR || type == MOB_FOX; }
 
-/* The plan from the land (home: cold << 4 | wet). Open, dry ground favours the hopper, the runner and the pursuing
- * hunter, a closed wood the browser, the rooter and the stalker (McGowan & Collins 2018, hopping in open deserts;
- * Polly 2010, ankle and leg length with openness; Moore 2017, cats by habitat); a cold, open land a digger, which
- * sleeps out a long winter in a burrow (marmots, ground squirrels, pikas). */
+/* The plan from the land (home: cold << 4 | wet): what that land's wild ones evolved into, made by build/bodies
+ * (hal/hal_bodies.c: trait histograms under selection, competition and migration from one ancestor) into
+ * eco_plans.h. Open, dry ground favours the hopper, the runner and the pursuing hunter, a half-open wood the browser,
+ * a wet wood the rooter, cover the stalker (McGowan & Collins 2018, hopping in open deserts; Polly 2010, ankle and
+ * leg length with openness; Moore 2017, cats by habitat); a long winter the digger, which sleeps it out in a burrow
+ * (marmots, ground squirrels, pikas). */
 int kind_plan(int type, int home)
 {
-    int c = home >> 4, w = home & 15;
-    if (type == MOB_BUNNY) return c >= 10 && w <= 7 ? KP_DIGGER : KP_HOPPER;
-    if (type == MOB_BOAR) return w <= 4 ? KP_RUNNER : w <= 9 ? KP_BROWSER : KP_ROOTER;
-    return w >= 10 ? KP_STALKER : KP_PURSUER;
+    int e = eco_plans[home & 255];
+    if (type == MOB_BUNNY) return e & EP_DIG ? KP_DIGGER : KP_HOPPER;
+    if (type == MOB_BOAR) return (e & EP_BIG) == EP_RUN ? KP_RUNNER : (e & EP_BIG) == EP_BROWSE ? KP_BROWSER : KP_ROOTER;
+    return e & EP_STALK ? KP_STALKER : KP_PURSUER;
 }
 
 int kind_typical(int type) { return type == MOB_BOAR ? 7 << 4 | 12 : type == MOB_FOX ? 7 << 4 | 6 : KIND_TYPICAL_HOME; }

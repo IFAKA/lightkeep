@@ -179,6 +179,7 @@ int main(void)
     bool caught[2] = {false, false};
     float near_d[2] = {99, 99};
     save = px; px = (float)sx + 12.5f;                 /* you: beyond the bunny, far from the fox */
+    home = kind_typical(MOB_FOX);                      /* a fox's land (a middling wet one's hunter is a wildcat, build/bodies) */
     for (int c = 0; c < 2; c++) {                      /* with a bird near the fox, then without */
         mobs_clear(); small_clear();
         int sb = put(MOB_BUNNY, (float)sx + 3.5f, (float)sz + 0.5f, 100), sf = put(MOB_FOX, (float)sx - 7.5f, (float)sz + 0.5f, 128);
@@ -193,7 +194,7 @@ int main(void)
         }
         caught[c] = mobs[sb].dying;
     }
-    px = save;
+    px = save; home = KIND_TYPICAL_HOME;
     printf("scold: a bunny ran from the fox %.1f blocks off when a bird scolded it%s, %.1f without the bird%s (the fox came to %.1f)\n", bolt_d[0], caught[0] ? " (caught)" : "", bolt_d[1], caught[1] ? " (caught)" : "", near_d[1]);
     CHECK(bolt_d[0] > 5.0f && bolt_d[0] > bolt_d[1] + 2.0f && !caught[0], "the bird's scold: the bunny runs sooner (%.1f, %.1f without)", bolt_d[0], bolt_d[1]);
 
