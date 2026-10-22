@@ -59,9 +59,11 @@ static inline uint16_t sky_px(int i, int j, uint16_t col)   /* a ray that met th
         bool in_band = j >= (g0 & 127) && j <= sky_mg1[i];
         if (in_band == (g0 >> 7)) return sky_moon_c;
     }
-    if (sky_ci[i] >= 2 && j >= sky_ci[i] - 2 && j <= sky_au_f[i]) {   /* the northern lights: a kinked bright foot, rays in drifting patches, pink top, stars through */
-        int top = sky_ci[i] - 2, t = (j - top) * 32 / (sky_au_f[i] - top + 1);   /* 0 at the top .. 31 at the foot */
-        int a = sky_au_p[i] * (12 + (t * t >> 4)) >> 5;        /* dim at the top, bright at a sharp foot */
+    if (sky_ci[i] >= 2 && j >= sky_ci[i] - 2 && j <= sky_au_f[i] + 4) {   /* the northern lights: a kinked bright foot that glows out below it, rays in drifting patches, pink top fading into the sky, stars through */
+        int top = sky_ci[i] - 2, ft = sky_au_f[i], d = j - ft;
+        int t = d > 0 ? 31 : (j - top) * 32 / (ft - top + 1);  /* 0 at the top .. 31 at the foot */
+        int a = sky_au_p[i] * ((t * t >> 4) + (t < 8 ? t * 2 : 16)) >> 5;   /* from nothing at the top to bright at the foot */
+        if (d > 0) a = a * (5 - d) / 6;                        /* and the glow thins out below it */
         uint16_t c = t < 5 ? RGB565(215, 70, 140) : t < 11 ? RGB565(120, 190, 150) : t > 28 ? RGB565(150, 255, 190) : RGB565(70, 245, 140);
         col = blend565_(col, c, a > 32 ? 32 : a);
     }
