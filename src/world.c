@@ -320,8 +320,20 @@ static void add_trees(int x, int z, uint8_t *c)
             if (st == TS_YOUNG) n = 2;                                     /* small: a 3x3 crown */
             else if (f == TF_DRY) n = 3;                                   /* a short trunk under a flat crown */
             else if (f != TF_PLAIN) n += 2;                                /* the cold's conifer, a wet wood's tall tree */
+            uint32_t v = hash4(tx, 1, tz, 25);                             /* this tree's own: no two alike */
+            if (st != TS_YOUNG && f != TF_DRY) {
+                n += (int)(v % 3) - 1;                                     /* a block shorter or taller */
+                if (coast_at(tx + 4, tz) < SEA || coast_at(tx - 4, tz) < SEA || coast_at(tx, tz + 4) < SEA || coast_at(tx, tz - 4) < SEA) n++;   /* fed by water: taller (the generator's shore, the same whichever column asks) */
+                if (g > SEA + 16) n--;                                     /* a high ridge stunts it */
+                if (n < 3) n = 3;
+            }
+            int shape = st == TS_YOUNG || (f != TF_PLAIN && f != TF_WET) ? 0 : (int)(v >> 4) % 4;   /* 0 usual, 1 round, 2 narrow, 3 lopsided */
+            int lx = v >> 8 & 1 ? 1 : -1, lz = v >> 9 & 1 ? 1 : -1;       /* the lopsided crown's bare side */
             int t = g + n;
             bool big = adx < 2 || adz < 2, sq = adx <= 1 && adz <= 1, plus = adx + adz <= 1, thin = st == TS_OLD;   /* 5x5 no corners, 3x3, a plus; old: the crown thins */
+            if (shape == 1) big = true;                                    /* round: the full 5x5 */
+            else if (shape == 2) big = sq;                                 /* narrow: a 3x3 column of leaf */
+            else if (shape == 3 && (dx * lx >= 2 || dz * lz >= 2)) big = false;   /* lopsided: bare on one side */
 #define LEAF(y) do { if (!thin || hash4(x, y, z, 24) % 3) put_leaf(c, y); } while (0)
             if (st == TS_YOUNG) {
                 if (sq) put_leaf(c, t);

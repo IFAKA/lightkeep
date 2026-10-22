@@ -10,8 +10,13 @@
  *   bees     flowers within 4 blocks of a field give it a tenth more wheat (wildflower strips by winter wheat: about
  *            10%, Tschumi et al. 2016): 1 in 8 harvests one more, 7-18% over 400; none without them; and bees are seen
  *            first, gold motes over the flowers by a field on a warm day, none over flowers with no field by them
+ *   trees    no two grown trees alike: a trunk a block shorter or taller by the tree's own hash, a block taller by
+ *            water (4 blocks off), a block shorter on a high ridge; a plain or wet wood's crown usual, round, narrow
+ *            or lopsided. Over the windows of 16 worlds (about 100 trees): 6 trunk heights or more (one form's trees
+ *            had 4), round crowns (a full 5x5 layer) and narrow ones (3x3) each on 1 tree in 10 to 3 (none before), the
+ *            trees by water more than a block taller on the mean
  *
- * usage: build/plants [dir]   (with a dir: shade.ppm, bees.ppm; exit status 1 on a failure)
+ * usage: build/plants [dir]   (with a dir: shade.ppm, bees.ppm, trees0-3.ppm; exit status 1 on a failure)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -110,12 +115,41 @@ static void survey(cover_t *open, cover_t *shaded, int *sbx, int *sbz)
     }
 }
 
+/* the window's grown plain and wet trees, each read from its blocks: its trunk's height and its crown's widest layer */
+typedef struct { int n, hw[16], ww[32], by_water, h_water, h_dry, dry; } trees_t;
+static int cell6(int v) { return v >= 0 ? v / 6 : -((5 - v) / 6); }
+static void tree_survey(trees_t *t)
+{
+    for (int cz = cell6(oz + 2); cz <= cell6(oz + WIN - 3); cz++)
+        for (int cx = cell6(ox + 2); cx <= cell6(ox + WIN - 3); cx++) {
+            int tx, tz, st;
+            if (!tree_of_cell(cx, cz, &tx, &tz, &st) || (st != TS_GROWN && st != TS_OLD)) continue;
+            if (tx < ox + 2 || tx >= ox + WIN - 2 || tz < oz + 2 || tz >= oz + WIN - 2) continue;
+            int f = tree_form(tx, tz);
+            if (f != TF_PLAIN && f != TF_WET) continue;
+            int y = 1; while (y < WH - 1 && get(tx, y, tz) != LOG) y++;
+            int g = y, h = 0; while (y < WH && get(tx, y, tz) == LOG) { h++; y++; }
+            if (!h || edit_find(tx, g, tz)) continue;
+            int w = 0;
+            for (int ly = g; ly < g + h + 3 && ly < WH; ly++) {
+                int k = 0;
+                for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) k += get(tx + dx, ly, tz + dz) == LEAVES;
+                if (k > w) w = k;
+            }
+            t->n++; t->hw[h < 15 ? h : 15]++; t->ww[w < 31 ? w : 31]++;
+            bool wet = coast_at(tx + 4, tz) < SEA || coast_at(tx - 4, tz) < SEA || coast_at(tx, tz + 4) < SEA || coast_at(tx, tz - 4) < SEA;
+            if (g - 1 > SEA + 16) continue;                     /* (a ridge's: shorter, kept out of the water's mean) */
+            if (wet) { t->by_water++; t->h_water += h; } else { t->dry++; t->h_dry += h; }
+        }
+}
+
 int main(int argc, char **argv)
 {
     dir = argc > 1 ? argv[1] : NULL;
     runner_init();
     static const uint32_t seeds[4] = {4242, 7, 1234, 99};
 
+    trees_t tr = {0};
     /* ---------- shade ---------- */
     cover_t open = {0}, shaded = {0};
     int shots = 0;
@@ -127,6 +161,7 @@ int main(int argc, char **argv)
         for (int i = 0; i < 5; i++) step();
         int qx = 0, qz = 0;
         survey(&open, &shaded, &qx, &qz);
+        tree_survey(&tr);
         if (qx && !shots++) {                               /* a picture: standing under a crown, looking at its floor */
             sx = qx; sz = qz; sy = colh_at(qx, qz) + 1;
             for (int y = sy; y < sy + 2; y++) if (get(qx, y, qz) != AIR) set_block(qx, y, qz, AIR);
@@ -140,6 +175,24 @@ int main(int argc, char **argv)
     CHECK(shaded.ground > 200 && sb >= 250 && sb <= 500, "under a crown a quarter to half bare (%d.%d%% of %d)", sb / 10, sb % 10, shaded.ground);
     CHECK(shaded.flowers == 0 && shaded.young == 0, "no flowers or young trees in the shade (%d, %d)", shaded.flowers, shaded.young);
     CHECK(ob < 100 && open.flowers > 0, "the open keeps its grass and flowers (%d.%d%% bare, %d flowers)", ob / 10, ob % 10, open.flowers);
+
+    /* ---------- no two trees alike ---------- */
+    for (int s = 4; s < 16; s++) {                          /* (12 worlds more: about 100 trees, a few by water) */
+        chosen_seed = 1000 + (uint32_t)s * 77; start_world(1, MODE_SURVIVAL); toast_clear(); tree_survey(&tr);
+    }
+    int hs = 0;
+    printf("trees: %d grown plain and wet; trunks", tr.n);
+    for (int h = 0; h < 16; h++) if (tr.hw[h]) { hs++; printf(" %d:%d", h, tr.hw[h]); }
+    printf("; widest crown layer");
+    for (int w = 0; w < 32; w++) if (tr.ww[w]) printf(" %d:%d", w, tr.ww[w]);
+    double mw = tr.by_water ? (double)tr.h_water / tr.by_water : 0, md = tr.dry ? (double)tr.h_dry / tr.dry : 0;
+    printf("; by water %d trees, %.2f high, else %d, %.2f\n", tr.by_water, mw, tr.dry, md);
+    int round = tr.ww[24] + tr.ww[25], narrow = 0;
+    for (int w = 0; w <= 10; w++) narrow += tr.ww[w];
+    printf("round crowns %d, narrow %d of %d\n", round, narrow, tr.n);
+    CHECK(tr.n >= 80 && hs >= 6, "trunks of 6 heights or more (%d trees, %d heights; one tree's own, water and ridge)", tr.n, hs);
+    CHECK(round * 10 >= tr.n && round * 3 <= tr.n && narrow * 10 >= tr.n && narrow * 3 <= tr.n, "round and narrow crowns, each on 1 tree in 10 to 3 (a quarter each, an old crown's thinning less) (%d, %d of %d)", round, narrow, tr.n);
+    CHECK(tr.by_water >= 5 && mw > md + 1.0, "trees by water a block taller (%.2f against %.2f, %d)", mw, md, tr.by_water);
 
     /* ---------- an old field goes wild ---------- */
     {
@@ -206,6 +259,15 @@ int main(int argc, char **argv)
     printf("600 frames looking at the flowers: a bee in %d by a field, %d with no field\n", seen, none);
     CHECK(seen >= 30 && none == 0, "bees over a field's flowers, none over others (%d, %d)", seen, none);
 
+    if (dir) {                                              /* a picture, last (it plays on): a wood seen from a little above */
+        chosen_seed = 4242; start_world(1, MODE_SURVIVAL); toast_clear(); climate_hold(0, 0);
+        sx = ffloor(P.x); sz = ffloor(P.z); sy = colh_at(sx, sz) + 4;
+        for (int y = sy; y < sy + 2 && y < WH; y++) if (get(sx, y, sz) != AIR) set_block(sx, y, sz, AIR);
+        set_block(sx, sy - 1, sz, STONE);
+        for (int k = 0; k < 4; k++) { char nm[16]; snprintf(nm, sizeof nm, "trees%d", k);
+            for (int i = 0; i < 10; i++) { P.yaw = 1.57f * (float)k; P.pitch = -0.15f; M.tod = LK_DAY_LEN / 4; step(); }
+            toast_clear(); game_render_full(lcd); shot(nm); }
+    }
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }
