@@ -157,6 +157,8 @@ $(call tool,eclipse,t,$(LKT_) hal/hal_eclipse.c)
 $(call tool,aurora,t,$(LKT_) hal/hal_aurora.c)
 # build/plants: plants (climate.c cover_column, lightkeep.c bees): under a tree's crown the grass thins, no flowers or young trees; an old field left goes to young trees; flowers by a field give a tenth more wheat and bees over them by a warm day
 $(call tool,plants,t,$(LKT_) hal/hal_plants.c)
+# build/chain: the five long chains of WORLD.md section 6 end to end (drought to fire to grazers and owls back; rain to flood; winter ice; the moon; tired soil); fails if a link is missing
+$(call tool,chain,t,$(LKT_) hal/hal_chain.c)
 # build/soil: the earth (world.c soil food, frozen ground): a field tired by its harvests grows slower and gives less, rests bare or takes ash, pales as it tires; no hoe or seed in frozen ground
 $(call tool,soil,t,$(LKT_) hal/hal_soil.c)
 # build/storm: lightning and thunder (storm.c) against the real storm: thunder 3 s a kilometre late, a bolt only out of a cumulonimbus, the flash by distance, the tallest struck, the ground current, fire in a dry year against a downpour, sand fused
@@ -188,10 +190,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title places \
-        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body wild water air moon bow eclipse aurora plants soil storm sound caves balance \
+        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body wild water air moon bow eclipse aurora plants chain soil storm sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap
 LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail \
-        report alloc night craft sound whole pets ways food dark vaults keeps marches ruins climate body wild water air moon bow eclipse aurora plants soil storm
+        report alloc night craft sound whole pets ways food dark vaults keeps marches ruins climate body wild water air moon bow eclipse aurora plants chain soil storm
 
 all: headless
 

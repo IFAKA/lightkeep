@@ -55,6 +55,7 @@ bow      build/bow
 eclipse  build/eclipse
 aurora   build/aurora
 plants   build/plants
+chain    build/chain
 soil     build/soil
 marches  build/marches
 '
