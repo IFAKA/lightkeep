@@ -543,11 +543,13 @@ int main(int argc, char **argv)
             }
         int lb = get(w->x, w->y, w->z);
         soil_hold = 0; climate_hold(0, -1);                 /* (the soil and the weather as usual: this is the land's own) */
+        wave_hold = 128;                                    /* (the grazers the land's usual: the land's lift alone, not the living land's count) */
         double tin = ripen((const int (*)[3])cells, nc, 9000, 8), pin = passives(6000);
         set_block(w->x, w->y, w->z, w->gold ? GOLDLIGHT : LIGHT);   /* not lit, for a moment */
         CHECK(land_stage(w->x, w->z) < 0, "unlit: not a land");
         double tout = ripen((const int (*)[3])cells, nc, 9000, 8), pout = passives(6000);
         set_block(w->x, w->y, w->z, lb);
+        wave_hold = -1;
         CHECK(nc >= 48 && tin >= 0.45 * tout && tin <= 0.55 * tout, "crops in a land ripen in 45-55%% of the time (%.0f vs %.0f frames, %d crops)", tin, tout, nc);
         /* a crop's water: a drought slows it and wilts it back, water within 4 blocks saves it, soaked ground slows it and rots the ripe */
         double tw[4];

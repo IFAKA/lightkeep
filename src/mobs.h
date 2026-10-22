@@ -12,7 +12,9 @@ typedef struct mob_s {
     uint8_t fed, love, hat, dying;         /* treats given (taming; a pet: lying by its favourite block), hearts timer, hat (not pets: photos), death timer */
     uint8_t room, pad2, pad3, pad4;        /* a vault's Gloom: 1 + its room (vaults.c), 0 not; pad2: 1 + a raider's kind (trait bits); pad3: a raider's walk (DKR_ON | ..., siege.h); pad4: a ruin's room's */
     float   x, y, z, vy, mx, mz, kx, kz;   /* position, fall speed, walk and knockback per frame */
-    int     hp, cd, think, stuck;
+    int16_t hp, cd, think;
+    uint8_t gene, home;                    /* a wild one's: its trait (eco.c: 0 small and quick .. 255 big and furry), its birthplace's cold << 4 | wet (0..15 each) */
+    int     stuck;
     float   best;                          /* a chasing Gloom: the nearest it has come (squared); stuck: frames without getting nearer; think: rest after a failed search (mobs.c, gloom_steer) */
 } mob_t;
 #define MAX_MOBS 8
@@ -22,10 +24,9 @@ typedef struct mob_s {
 #define OLD_DIE  4                          /* an old one dies of its age: one minute in this (in winter, OLD_DIE / 2) */
 #define SHELTER_RAIN 96                    /* rain this heavy (climate_wet): wild ones go under cover, one fewer comes out; at night one more Gloom */
 #define STORM_RAIN 160                     /* a storm this dark: the sun burns a Gloom a third as fast */
-#define WAVE_D 128                         /* days of the grazers' and hunters' wave (Lotka-Volterra; real voles and hares: 3-4 years, here 4 game years) */
-extern int wave_hold;                      /* (a test fixes the wave: -1 to let it go) */
-int wild_grazers(int x, int z);            /* the grazers' wave there today: 64 few .. 128 the usual .. 192 many */
-int wild_hunters(int x, int z);            /* the hunters' (owls'): the grazers' wave a quarter later */
+extern int wave_hold;                      /* (a test fixes the grazers and hunters: -1 to let them be) */
+int wild_grazers(int x, int z);            /* the grazers there today (eco.c): 0 none .. 128 the usual .. 255 many */
+int wild_hunters(int x, int z);            /* the hunters' (owls') */
 bool wild_burnt(int x, int z);             /* the ground round a tree there burnt bare: its owl has no prey and is silent */
 int wild_cap(int season, int grazers, bool land, bool rain);   /* how many wild grazers may be out near you */
 #define DIE_OLD_T 90                        /* frames of an old one's end: it lies down, slowly, then the puff */

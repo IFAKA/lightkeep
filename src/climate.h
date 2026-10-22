@@ -62,6 +62,7 @@ static inline int cloud_mx(int k, int d) { const ck_look_t *l = &ck_look[k]; int
 #define CL_SHADOW 18                        /* a cloud this covering shades the ground (not a thin high one) */
 uint32_t clouds_sig(void);                /* changes when the clouds seen move */
 int  tree_share(int x, int z);            /* of 96 tree cells, how many hold a tree here (0: none) */
+#define WARMEST 13                          /* the world day of its year summer peaks: late in summer (8..16), the sea's lag */
 int  climate_season(void);                /* -256 deep winter .. 256 high summer in the start's hemisphere; 0: no clock */
 #define ENSO_D 160                          /* game days of a wet and dry year: 5 of the world's years (El Nino: 3 to 7) */
 int  climate_shore(void);                 /* the sea's edge now: 1 over the lowest shore (a wet spring), -1 off the shallowest floor (a dry summer, autumn), 0 */

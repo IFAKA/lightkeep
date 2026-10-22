@@ -146,6 +146,64 @@ static void step(int day)
     }
 }
 
+/* TABLE=file: the game's settled year (games/lightkeep/eco_year.h). With no fires (the game burns its own land:
+ * climate.c), 3000 days to settle, then 10 years averaged by the day of the year in 30 steps of 4 days, the 16x16 map
+ * pooled 2x2 into 8 cold x 8 wet. Slots are sorted by trait first (a slot is a kind, not a place in the array). */
+static int code_of(float n) { if (n <= 0) return 0; int c = (int)lrintf(log2f(n) * 16 + 224); return c < 1 ? 1 : c > 255 ? 255 : c; }
+
+static int write_table(const char *path)
+{
+    #define NB 8
+    #define NPH 30
+    static double sum[NB][NB][NPH][12];
+    fire = 0;
+    for (int d = 0; d < 3000; d++) step(d);
+    for (int d = 3000; d < 3000 + 1200; d++) {
+        step(d);
+        int ph = d % 120 / 4;
+        for (int x = 0; x < G; x++) for (int z = 0; z < G; z++) {
+            cell_t c = A[x][z];
+            if (c.h[0].t > c.h[1].t) { slot_t s = c.h[0]; c.h[0] = c.h[1]; c.h[1] = s; }
+            if (c.k[0].t > c.k[1].t) { slot_t s = c.k[0]; c.k[0] = c.k[1]; c.k[1] = s; }
+            double *o = sum[x / 2][z / 2][ph];
+            o[0] += c.P; o[1] += c.L; o[2] += c.N; o[3] += c.F;
+            for (int j = 0; j < S; j++) { o[4 + j] += c.h[j].n; o[6 + j] += c.h[j].t * c.h[j].n; o[8 + j] += c.k[j].n; o[10 + j] += c.k[j].t * c.k[j].n; }
+        }
+    }
+    FILE *f = fopen(path, "w");
+    if (!f) return 1;
+    double hm = 0, km = 0;
+    fprintf(f, "/* eco_year.h - made by build/eco (TABLE=games/lightkeep/eco_year.h build/eco), not by hand: the settled year of\n"
+               " * each climate, the model's land with no fires, 10 years averaged. [cold 0..7][wet 0..7][day of the year / 4]:\n"
+               " * P L N F, grazers' counts (2), their traits (2), hunters' counts (2), their traits (2); a count is a code on a\n"
+               " * log scale (eco.c), a trait 0..255 small and quick .. big and furry. ECOLOGY.md. */\n"
+               "static const uint8_t eco_year[8][8][30][12] = {\n");
+    for (int ci = 0; ci < NB; ci++) {
+        fprintf(f, "{");
+        for (int wi = 0; wi < NB; wi++) {
+            fprintf(f, "{");
+            for (int ph = 0; ph < NPH; ph++) {
+                double *o = sum[ci][wi][ph], k = 4.0 * 10 * 4;   /* 4 cells, 10 years, 4 days */
+                int b[12];
+                for (int i = 0; i < 4; i++) b[i] = code_of((float)(o[i] / k));
+                for (int j = 0; j < S; j++) {
+                    b[4 + j] = code_of((float)(o[4 + j] / k)); b[6 + j] = o[4 + j] > 0 ? (int)lrint(o[6 + j] / o[4 + j] * 255) : 128;
+                    b[8 + j] = code_of((float)(o[8 + j] / k)); b[10 + j] = o[8 + j] > 0 ? (int)lrint(o[10 + j] / o[8 + j] * 255) : 128;
+                    hm += o[4 + j] / k; km += o[8 + j] / k;
+                }
+                fprintf(f, "{%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d}%s", b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], ph < NPH - 1 ? "," : "");
+            }
+            fprintf(f, "}%s\n", wi < NB - 1 ? "," : "");
+        }
+        fprintf(f, "}%s\n", ci < NB - 1 ? "," : "");
+    }
+    fprintf(f, "};\n#define ECO_H_MEAN %.5ff                 /* a cell's grazers, both slots, over every climate and day */\n"
+               "#define ECO_K_MEAN %.5ff                 /* its hunters */\n", hm / (NB * NB * NPH), km / (NB * NB * NPH));
+    fclose(f);
+    printf("wrote %s: grazers %.4f, hunters %.4f a cell on average\n", path, hm / (NB * NB * NPH), km / (NB * NB * NPH));
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     int days = argc > 1 ? atoi(argv[1]) : 3000;
@@ -164,6 +222,7 @@ int main(int argc, char **argv)
         c->P = 0.5f * s0; c->N = 0.3f; c->F = 0.1f * s0; c->L = 0.1f;
         for (int j = 0; j < S; j++) { c->h[j] = (slot_t){0.05f * s0, (s0 > 1 ? 0.2f : 0.5f) + 0.01f * (float)j}; c->k[j] = (slot_t){0.01f / s0, 0.5f + 0.01f * (float)j}; }
     }
+    if (getenv("TABLE")) return write_table(getenv("TABLE"));
     /* run; at day days/2 hunt out a 3x3 patch and watch it come back */
     float hist[2][400]; int hn = 0;
     float before = 0, after_back = -1; int hunted_day = days / 2, back_day = -1;

@@ -48,6 +48,7 @@ ruins    build/ruins
 climate  build/climate
 body     build/body
 wild     build/wild
+life     build/life
 storm    build/storm
 water    build/water
 air      build/air

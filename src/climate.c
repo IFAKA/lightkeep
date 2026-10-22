@@ -189,7 +189,6 @@ int tree_share(int x, int z)
  * like El Nino's). And by the player: a town's land is tended (more flowers, young trees), a nest's land is
  * bare. Cover is a pure function of the column, the day and the towns, applied when a column is made, never
  * where the player changed the ground (as lands.c's blooms). No clock or seasons off: the year's mean. */
-#define WARMEST   13                        /* the world day of its year summer peaks: late in summer (8..16), the sea's lag */
 #define ENSO      ENSO_D
 #define TOWN_R    20                        /* a town's tended land */
 #define NEST_R    5                         /* a nest's bare land */

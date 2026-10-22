@@ -6,10 +6,8 @@
  *            30 s (real: deer, hares and cattle take to trees and hedges in heavy rain); in dry weather they wander
  *   storm    a Gloom in the open at noon: a storm's dark makes the sun take 2.5x as long or more to burn it
  *   night    the most a night may send (the HUD's number) is one more in the rain (no moon, no stars)
- *   chain    Lotka-Volterra (grazers grow on grass and feed hunters; hunters starve without them), run by days: the
- *            numbers go round in a wave of WAVE_D days (+-15%), hunters peaking a quarter after grazers (+-10%); the
- *            game's wave (wild_grazers, wild_hunters) keeps the same period and lag; at the grazers' peak twice or
- *            more as many may be out as at their low; 128-block lands are not all in step
+ *   many     where the grazers are many (wild_grazers, from the living land: build/life) twice or more as many may
+ *            be out as where they are few
  *
  * usage: build/wild   (exit status 1 on a failure)
  */
@@ -46,30 +44,6 @@ static int put(int type, float x, float z)
 }
 
 static bool covered(const mob_t *m) { return sky_at(ffloor(m->x), ffloor(m->y), ffloor(m->z)) > 0; }
-
-/* Lotka-Volterra with both rates 2 pi / WAVE_D a day, the balance at (1, 1): dG = a G (1 - H), dH = a H (G - 1) */
-static void lv(float *period, float *lag)
-{
-    double g = 1.3, h = 1.0, dt = 0.001, a = 2 * 3.14159265358979 / WAVE_D, pg = 0, ph = 0;
-    double gp[3] = {0}, hp = -1;
-    int ng = 0;
-    for (long i = 0; i < (long)(4 * WAVE_D / dt) && ng < 3; i++) {
-        double dg = a * g * (1 - h), dh = a * h * (g - 1), t = (double)i * dt;
-        if (i && pg > 0 && dg <= 0) gp[ng++] = t;          /* a peak: the rise stops */
-        if (i && ph > 0 && dh <= 0 && ng >= 1 && hp < 0) hp = t;
-        pg = dg; ph = dh;
-        g += dg * dt; h += dh * dt;
-    }
-    *period = (float)(gp[2] - gp[1]); *lag = (float)(hp - gp[0]);
-}
-
-/* the day of the game wave's highest in [d0, d0 + WAVE_D) */
-static int peak(int (*f)(int, int), int x, int z, int d0)
-{
-    int best = -1, bd = d0;
-    for (int d = d0; d < d0 + WAVE_D; d++) { M.day = (uint32_t)d; int v = f(x, z); if (v > best) { best = v; bd = d; } }
-    return bd;
-}
 
 int main(void)
 {
@@ -132,23 +106,10 @@ int main(void)
     CHECK(most[1] == most[0] + 1, "a rainy night sends one more (%d, %d)", most[0], most[1]);
     climate_hold(-1, -1);
 
-    /* ---------- the food chain ---------- */
-    float per, lag;
-    lv(&per, &lag);
-    printf("Lotka-Volterra: period %.1f days, hunters %.1f days behind (WAVE_D %d)\n", per, lag, WAVE_D);
-    CHECK(per > WAVE_D * 0.85f && per < WAVE_D * 1.15f, "the model's wave: %d days +-15%% (%.1f)", WAVE_D, per);
-    CHECK(lag > WAVE_D * 0.15f && lag < WAVE_D * 0.35f, "the model's hunters: a quarter behind (%.1f)", lag);
-    int g0 = peak(wild_grazers, sx, sz, 1), g1 = peak(wild_grazers, sx, sz, g0 + WAVE_D / 2), h0 = peak(wild_hunters, sx, sz, g0);
-    printf("the game: grazers peak day %d and %d, hunters day %d\n", g0, g1, h0);
-    CHECK(g1 - g0 == WAVE_D, "the game's wave: the model's period (%d)", g1 - g0);
-    CHECK(h0 - g0 > WAVE_D * 0.15f && h0 - g0 < WAVE_D * 0.35f, "the game's hunters: a quarter behind (%d)", h0 - g0);
+    /* ---------- the grazers' numbers (how many there are: build/life) ---------- */
     int hi = wild_cap(SUMMER, 192, false, false), lo = wild_cap(SUMMER, 64, false, false);
     printf("out near you in summer: %d at the grazers' peak, %d at their low\n", hi, lo);
     CHECK(hi >= 2 * lo && lo >= 1, "the peak: twice or more as many out as the low (%d, %d)", hi, lo);
-    int differ = 0;
-    M.day = 10;
-    for (int k = 1; k < 8; k++) differ += wild_grazers(sx + k * 128, sz) != wild_grazers(sx, sz);
-    CHECK(differ >= 4, "lands are not all in step (%d of 7 differ)", differ);
 
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

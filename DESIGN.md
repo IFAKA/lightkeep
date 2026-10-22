@@ -105,12 +105,21 @@ The northern lights (sky.c, milestone 16): far toward a pole, on clear dark nigh
 over the poleward sky and shimmer: a night in three at the auroral oval (about 65 degrees), rarer toward the middle
 latitudes, never at the start's (build/aurora; trail TK_SKY). A reason to travel north.
 
-The food chain (mobs.c, milestone 16): grazers (bunnies, boars) and hunters (owls) go round in Lotka-Volterra's
-wave: 128 days (4 game years, as voles' and hares' 3-4 years), the hunters a quarter behind. Each 128-block land has
-its own place in the wave, worked out from the day, not stored. At the grazers' peak up to two and a half times as
-many are out near you as at their low; at the peak the grass is grazed thin and half as many young are born in
-spring. At night an owl hoots from a tree near you, three times as often at the hunters' peak as at their low
-(build/wild; trail TK_WILD when the wave where you are turns). A bunny or boar within 10 blocks of a fire runs from it at a run; over a burn (bare earth round the tree) the owl is silent, and no grazer comes onto the burn until its grass is back (build/chain: a boar 4 blocks downwind ran 9.9 blocks in 3 s, 0.1 with no fire; 18 grazers came, none onto the burn; after the regrowth 9 of 23 onto it).
+The living land (eco.c, ECOLOGY.md): the land is cells of 32x32 blocks, each holding plants, litter, fungus,
+nutrient and two kinds each of grazers and hunters (a count and a trait, small and quick to big and furry). The 3x3
+cells round you live by build/eco's rules a model day each 4/15 of a game day (a model year is the world's): plants
+grow with warmth, rain, season and nutrient; grazers eat them and breed mostly in spring; hunters eat grazers near
+their own size; like kinds compete; a kind off its climate dies faster, so a grazer's size follows the cold; deaths
+feed litter, fungi turn it to nutrient; a share moves to the next cells; a trait climbs its fitness slope; two close
+kinds merge, and an empty slot is refilled by a slightly different one. A far cell is its climate's settled year
+(eco_year.h, made by build/eco), set back by a fire there and growing back; a cell you leave is kept as you left it
+and fades back to that (two-thirds in 17 game days; 8 are kept, not saved: a loaded world's cells are their
+climate's). How many grazers and owls are out near you is
+the cell's count (128 the land's usual): up to twice as many where they are many; a boar you kill is one fewer there,
+and the cell grows back (build/life: 13 checks; the live cell 0.97x its settled year, the grazers swing 68% round
+their mean in a year, size against cold r 0.90, a hunted cell back to 80% in 12 model days, 260 B of RAM, 15 us a
+model day). At night an owl hoots from a tree near you, more often where the hunters are many (build/wild; trail
+TK_WILD when the grazers' level where you are turns). A bunny or boar within 10 blocks of a fire runs from it at a run; over a burn (bare earth round the tree) the owl is silent, and no grazer comes onto the burn until its grass is back (build/chain: a boar 4 blocks downwind ran 9.9 blocks in 3 s, 0.1 with no fire; 18 grazers came, none onto the burn; after the regrowth 9 of 23 onto it).
 
 Soil food and frozen ground (world.c, milestone 16): a farmland hoed from grass is rich, from bare dirt already poor.
 A harvest tires it a step one time in three (rich, tired, poor, spent: a field cropped without rest is spent in about

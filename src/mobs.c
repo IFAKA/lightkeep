@@ -183,19 +183,12 @@ int director_danger(int *out)
     return calm_t ? 0 : director_cap(night_most());
 }
 
-/* The food chain, as Lotka-Volterra's: grazers (bunnies, boars) grow on the grass and are eaten by hunters (owls),
-   who grow on them; the numbers go round in a wave, the hunters a quarter behind (build/wild runs the model). The
-   wild world is worked out, not stored: each 128-block land has its own place in the wave. */
+/* The food chain: grazers (bunnies, boars) grow on the plants and are eaten by hunters (owls), who grow on them;
+   how many there are is the living land's (eco.c): its rules near you, its climate's settled year far off. */
 int wave_hold = -1;
 
-static int wave(int x, int z, int lag)
-{
-    if (wave_hold >= 0) return wave_hold;
-    int off = (int)(hash4(x >> 7, z >> 7, 5, 99) % WAVE_D), d = (nature_day() + off - lag + WAVE_D) % WAVE_D;
-    return 128 + (int)(64.0f * fsin((float)d * (2 * PI_F / WAVE_D)));
-}
-int wild_grazers(int x, int z) { return wave(x, z, 0); }
-int wild_hunters(int x, int z) { return wave(x, z, WAVE_D / 4); }
+int wild_grazers(int x, int z) { return wave_hold >= 0 ? wave_hold : eco_count(x, z, EK_GRAZER); }
+int wild_hunters(int x, int z) { return wave_hold >= 0 ? wave_hold : eco_count(x, z, EK_HUNTER); }
 
 int wild_cap(int season, int grazers, bool land, bool rain)
 {
@@ -305,6 +298,7 @@ static void kill(mob_t *m, bool by_player)
         if (!n) toast("NO MEAT ON THIS ONE", "YOU CARRY PLENTY OF FOOD");   /* the stock is high: the wild gives less */
         else toast(got ? a : "INVENTORY FULL", got < n ? "SOME MEAT WAS LOST" : NULL);
         tally_wild(n > 0);
+        eco_killed(ffloor(m->x), ffloor(m->z), EK_GRAZER, 160);   /* (a boar: the bigger kind, until a wild one carries its own) */
     }
     if (by_player && m->type == MOB_GLOOM) {
         director_event(0);
@@ -754,6 +748,7 @@ void mobs_update(uint32_t frame)
     siege_tick(frame);
     ruin_tick(frame);
     marches_tick(frame);
+    eco_tick();
     if (frame % 40 == 0) spawn(frame);
     if (frame % (60u * TARGET_FPS) == 30) wild_year(frame);
     pets_sync();

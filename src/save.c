@@ -213,6 +213,7 @@ bool load_world(int slot)
     marches_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size() + vaults_kit_size() + siege_size() + ruins_size() + marches_size());
     dark_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size() + vaults_kit_size() + siege_size() + ruins_size() + marches_size() + dark_size());
     guards_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size() + vaults_kit_size() + siege_size() + ruins_size() + marches_size() + dark_size() + guards_size());
+    eco_clear();                           /* (the living land is not saved: every cell its climate's) */
     M = h.m;
     world_reset(M.seed);                   /* clears the edit count, not the array just read */
     nedits = (int)h.nedits;

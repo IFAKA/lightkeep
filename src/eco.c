@@ -1,0 +1,344 @@
+/*
+ * eco.c - the living land (ECOLOGY.md): plants, litter, fungus and two kinds each of grazers and hunters in cells of
+ * 32x32 blocks; the 3x3 round the player live by build/eco's rules, the rest is the climate's settled year.
+ *
+ * A cell is 12 bytes (ECOLOGY.md gap 2): an amount is a code on a log scale, 2^((code - 224) / 16), 0 none; a trait
+ * is t * 255. Each day's change is rounded up or down at random in proportion (stochastic rounding), so a drift
+ * smaller than a step still happens on average (plain rounding loses it: build/eco Q=1). A far cell is the settled
+ * year of its climate (eco_year.h, made by build/eco), set back by a fire there (climate.c fire_since) and growing
+ * back from it; a cell the player left is kept as it was and fades back to that over the days (a place forgets its
+ * start, ECOLOGY.md gap 3). Not saved: the save's sector is full (10 B free); a world loaded is every cell its
+ * climate's, as a left one is in a few weeks anyway. The rules and their numbers are build/eco's, so its checks hold here (build/life).
+ */
+#include "lightkeep.h"
+#include <math.h>
+#include "eco_year.h"
+
+typedef struct { uint8_t P, L, N, F, hn[2], ht[2], kn[2], kt[2]; } ecell_t;   /* eco_year.h's order */
+_Static_assert(sizeof(ecell_t) == 12, "a cell is 12 bytes");
+typedef struct { int16_t cx, cz; uint16_t day; ecell_t c; } emem_t;           /* a left cell, the game day it was left */
+#define NONE INT16_MIN
+
+static ecell_t live[3][3];                 /* [x][z], centred on (lcx, lcz) */
+static int16_t lcx = NONE, lcz;
+static int32_t md = -1;                    /* the last model day stepped */
+static emem_t mem[ECO_MEM];
+
+/* build/eco's knobs (hal/hal_eco.c), the same numbers */
+#define rP 0.08f
+#define KP 1.0f
+#define aH 0.25f
+#define hP 0.3f
+#define eH 0.35f
+#define mH 0.02f
+#define qH 0.05f
+#define sH 0.15f
+#define aK 0.8f
+#define hK 0.2f
+#define eK 0.25f
+#define mK 0.025f
+#define sK 0.15f
+#define MU 0.01f
+#define GV 0.002f
+#define SEL 3.0f
+#define BRD 0.3f
+#define qK 0.02f
+#define IMM 1e-5f
+#define DEC 0.05f
+#define FUNG 0.08f
+
+typedef struct { float n, t; } eslot_t;
+typedef struct { float P, L, N, F, c, w; eslot_t h[2], k[2]; } ecf_t;
+
+static float amt(int code) { return code ? exp2f((float)(code - 224) * (1.0f / 16)) : 0; }
+static float unit(uint32_t r) { return (float)(r >> 8) * (1.0f / 16777216.0f); }
+static uint8_t code_of(float n, uint32_t r)      /* stochastic rounding to a code */
+{
+    if (n <= 0) return 0;
+    float x = log2f(n) * 16 + 224, f = floorf(x);
+    int c = (int)f + (unit(r) < x - f);
+    if (c < 1) return unit(r * 2654435761u) < n / amt(1);
+    return (uint8_t)(c > 255 ? 255 : c);
+}
+static uint8_t trait_of(float t, uint32_t r)
+{
+    float x = t * 255, f = floorf(x);
+    int c = (int)f + (unit(r) < x - f);
+    return (uint8_t)(c < 0 ? 0 : c > 255 ? 255 : c);
+}
+static float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+/* The model's day of its 120-day year: summer's height (climate.c WARMEST) is its day 30. */
+static int year_day(void)
+{
+    float p = (world_year() - WARMEST) * (120.0f / YEAR_D) + 30 + 240;
+    return (int)p % 120;
+}
+/* 15 model days each 4 game days: the model's year is the world's */
+static int32_t model_day(void) { return (int32_t)(((int64_t)nature_day() * LK_DAY_LEN + (int64_t)M.tod) * 15 / (4 * (int64_t)LK_DAY_LEN)); }
+
+/* A cell's cold and wet, 0..1, from its climate (the model's axes) */
+static void cell_clim(int cx, int cz, float *c, float *w)
+{
+    clim_t k = climate_at(cx * ECO_C + ECO_C / 2, cz * ECO_C + ECO_C / 2);
+    *c = clamp01((float)(170 - k.t) / 140.0f);
+    *w = clamp01((float)(k.m - 60) / 140.0f);
+}
+
+/* The settled cell of its climate today, set back by a fire and growing back (a burn takes 95% of the plants, 70% of
+   the grazers, half the hunters: build/eco's fire; back two-thirds of the way in about 25 model days) */
+static void settled(int cx, int cz, ecell_t *e)
+{
+    float c, w;
+    cell_clim(cx, cz, &c, &w);
+    memcpy(e, eco_year[(int)(c * 7 + 0.5f)][(int)(w * 7 + 0.5f)][year_day() / 4], sizeof *e);
+    int fs = fire_since(cx * ECO_C + ECO_C / 2, cz * ECO_C + ECO_C / 2);
+    if (fs < 0) return;
+    float k = expf(-(float)fs * 3.75f / 25.0f);
+    int dp = (int)(16 * log2f(1 - 0.95f * k)), dh = (int)(16 * log2f(1 - 0.7f * k)), dk = (int)(16 * log2f(1 - 0.5f * k));
+    #define DOWN(v, d) if (v) v = (uint8_t)(v + d < 1 ? 1 : v + d)
+    DOWN(e->P, dp);
+    for (int j = 0; j < 2; j++) { DOWN(e->hn[j], dh); DOWN(e->kn[j], dk); }
+    #undef DOWN
+}
+
+static int find_in(const emem_t *m, int cx, int cz) { for (int i = 0; i < ECO_MEM; i++) if (m[i].cx == cx && m[i].cz == cz) return i; return -1; }
+static int find_mem(int cx, int cz) { return find_in(mem, cx, cz); }
+
+/* A left cell as it is now: faded back to the settled one by the days since (slots matched by trait) */
+static void faded(const emem_t *m, ecell_t *e)
+{
+    ecell_t s, c = m->c;
+    settled(m->cx, m->cz, &s);
+    if (c.ht[0] > c.ht[1]) { uint8_t t = c.hn[0]; c.hn[0] = c.hn[1]; c.hn[1] = t; t = c.ht[0]; c.ht[0] = c.ht[1]; c.ht[1] = t; }
+    if (c.kt[0] > c.kt[1]) { uint8_t t = c.kn[0]; c.kn[0] = c.kn[1]; c.kn[1] = t; t = c.kt[0]; c.kt[0] = c.kt[1]; c.kt[1] = t; }
+    int days = (uint16_t)((uint16_t)nature_day() - m->day);
+    float k = expf(-(float)days / ECO_FADE);
+    const uint8_t *a = &c.P, *b = &s.P;
+    uint8_t *o = &e->P;
+    for (int i = 0; i < 12; i++) o[i] = (uint8_t)((float)b[i] + (float)(a[i] - b[i]) * k + 0.5f);
+}
+
+static void park_in(emem_t *mem, int cx, int cz, const ecell_t *e)   /* keep a left cell: its own place, else an empty one, else the oldest */
+{
+    int i = find_in(mem, cx, cz);
+    if (i < 0) {
+        int old = -1;
+        for (int j = 0; j < ECO_MEM; j++) {
+            if (mem[j].cx == NONE) { i = j; break; }
+            int a = (uint16_t)((uint16_t)nature_day() - mem[j].day);
+            if (a > old) { old = a; i = j; }
+        }
+    }
+    mem[i].cx = (int16_t)cx; mem[i].cz = (int16_t)cz; mem[i].day = (uint16_t)nature_day(); mem[i].c = *e;
+}
+static void park(int cx, int cz, const ecell_t *e) { park_in(mem, cx, cz, e); }
+
+static bool is_live(int cx, int cz) { return lcx != NONE && cx >= lcx - 1 && cx <= lcx + 1 && cz >= lcz - 1 && cz <= lcz + 1; }
+
+static void cell_at(int cx, int cz, ecell_t *e)
+{
+    if (is_live(cx, cz)) { *e = live[cx - lcx + 1][cz - lcz + 1]; return; }
+    int i = find_mem(cx, cz);
+    if (i >= 0) faded(&mem[i], e);
+    else settled(cx, cz, e);
+}
+
+static void decode(const ecell_t *e, ecf_t *c)
+{
+    c->P = amt(e->P); c->L = amt(e->L); c->N = amt(e->N); c->F = amt(e->F);
+    for (int j = 0; j < 2; j++) {
+        c->h[j].n = amt(e->hn[j]); c->h[j].t = e->ht[j] / 255.0f;
+        c->k[j].n = amt(e->kn[j]); c->k[j].t = e->kt[j] / 255.0f;
+    }
+}
+
+/* ---------- the rules (build/eco's step, one cell) ---------- */
+static float grazer_rate(const ecf_t *c, float t, float season)   /* per capita growth of a grazer of trait t here */
+{
+    float food = aH * c->P / (c->P + hP), comp = 0, pred = 0;
+    for (int j = 0; j < 2; j++) { float d = (t - c->h[j].t) / sH; comp += expf(-d * d) * c->h[j].n; }   /* like ones compete more */
+    for (int j = 0; j < 2; j++) { float d = (c->k[j].t - t) / sK; pred += aK * expf(-d * d) * c->k[j].n; }   /* hunters take their size */
+    float cold = (t - c->c) * SEL;                               /* off its climate: dies faster (Bergmann) */
+    return eH * food * (1 - BRD + 2 * BRD * season * season) - mH * (1 + cold * cold) - qH * comp - pred / (1 + hK * 4) * (1.2f - 0.4f * t);
+}
+
+static float hunter_rate(const ecf_t *c, float t)
+{
+    float eat = 0, comp = 0;
+    for (int j = 0; j < 2; j++) { float d = (t - c->h[j].t) / sK; eat += aK * expf(-d * d) * c->h[j].n * (1.2f - 0.4f * c->h[j].t); }
+    eat = eat / (1 + hK * 4 + eat);
+    float cold = (t - c->c) * SEL;
+    for (int j = 0; j < 2; j++) comp += c->k[j].n;
+    return eK * eat * 4 - mK * (1 + cold * cold) - qK * comp;
+}
+
+static void cell_day(ecf_t *c, float season, bool burn)
+{
+    ecf_t o = *c;
+    float gr = rP * (0.3f + 0.7f * season) * (0.4f + 0.6f * c->w) * (1 - 0.6f * c->c) * (0.5f + c->N), eaten = 0, dead = 0;
+    for (int j = 0; j < 2; j++) eaten += aH * c->P / (c->P + hP) * c->h[j].n * (0.6f + 0.8f * c->h[j].t) * 0.2f;
+    o.P += gr * c->P * (1 - c->P / KP) - eaten + IMM;
+    for (int j = 0; j < 2; j++) {
+        float r = grazer_rate(c, c->h[j].t, season), n = c->h[j].n;
+        o.h[j].n += r * n; if (r < 0) dead -= r * n;
+        o.h[j].t += GV * (grazer_rate(c, c->h[j].t + 0.01f, season) - grazer_rate(c, c->h[j].t - 0.01f, season)) / 0.02f;   /* up its fitness slope (Lande) */
+        r = hunter_rate(c, c->k[j].t); n = c->k[j].n;
+        o.k[j].n += r * n; if (r < 0) dead -= r * n;
+        o.k[j].t += GV * (hunter_rate(c, c->k[j].t + 0.01f) - hunter_rate(c, c->k[j].t - 0.01f)) / 0.02f;
+    }
+    float d = DEC * c->L * c->F / (c->F + 0.05f);                /* fungi turn litter into nutrient */
+    o.L += dead + 0.01f * c->P - d;
+    o.F += FUNG * d - 0.02f * c->F + IMM;
+    o.N += d - 0.01f * c->N - 0.002f * gr * c->P;
+    if (burn) { o.N += 0.3f * 0.55f * o.P; o.P *= 0.45f; for (int j = 0; j < 2; j++) { o.h[j].n *= 0.72f; o.k[j].n *= 0.83f; } }   /* the game's fire, a day's share of build/eco's */
+    *c = o;
+}
+
+static void mix_in(eslot_t *s, float t, float m)               /* newcomers join the nearest kind */
+{
+    int b = fabsf(s[0].t - t) < fabsf(s[1].t - t) ? 0 : 1;
+    float tot = s[b].n + m;
+    s[b].t = (s[b].t * s[b].n + t * m) / tot; s[b].n = tot;
+}
+
+/* One model day of the live cells: each by its rules, then a share moves to each neighbour (the far ones give
+   theirs too), then floors, the merge of two close kinds and a new one from an empty slot. */
+static void live_day(int day)
+{
+    ecf_t A[3][3];
+    float season = 0.5f + 0.5f * sinf((float)year_day() * (6.2832f / 120)), out[3][3][2][2];
+    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
+        int cx = lcx + i - 1, cz = lcz + j - 1;
+        decode(&live[i][j], &A[i][j]);
+        cell_clim(cx, cz, &A[i][j].c, &A[i][j].w);
+        cell_day(&A[i][j], season, fire_since(cx * ECO_C + ECO_C / 2, cz * ECO_C + ECO_C / 2) == 0);
+        for (int s = 0; s < 2; s++) { out[i][j][0][s] = A[i][j].h[s].n * MU; out[i][j][1][s] = A[i][j].k[s].n * MU; }
+    }
+    static const int8_t dx[4] = {1, -1, 0, 0}, dz[4] = {0, 0, 1, -1};
+    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++)
+        for (int q = 0; q < 4; q++) {
+            int X = i + dx[q], Z = j + dz[q];
+            for (int kind = 0; kind < 2; kind++) for (int s = 0; s < 2; s++) {
+                eslot_t *src = kind ? A[i][j].k : A[i][j].h;
+                float m = out[i][j][kind][s];
+                if (m <= 0) continue;
+                if (X >= 0 && Z >= 0 && X < 3 && Z < 3) mix_in(kind ? A[X][Z].k : A[X][Z].h, src[s].t, m);
+                src[s].n -= m;
+            }
+            if (X >= 0 && Z >= 0 && X < 3 && Z < 3) continue;
+            ecell_t e;                                           /* a far neighbour sends its share in */
+            cell_at(lcx + X - 1, lcz + Z - 1, &e);
+            for (int s = 0; s < 2; s++) {
+                if (e.hn[s]) mix_in(A[i][j].h, e.ht[s] / 255.0f, amt(e.hn[s]) * MU);
+                if (e.kn[s]) mix_in(A[i][j].k, e.kt[s] / 255.0f, amt(e.kn[s]) * MU);
+            }
+        }
+    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
+        ecf_t *c = &A[i][j];
+        ecell_t *e = &live[i][j];
+        uint32_t r = hash4(day, lcx + i, lcz + j, 61);
+        #define R(k) hash4((int)r, k, 0, 62)
+        for (int kind = 0; kind < 2; kind++) {
+            eslot_t *s = kind ? c->k : c->h;
+            for (int j2 = 0; j2 < 2; j2++) { if (s[j2].n < 0) s[j2].n = 0; s[j2].n += IMM; s[j2].t = clamp01(s[j2].t); }
+            if (s[0].n > 0 && s[1].n > 0 && fabsf(s[0].t - s[1].t) < 0.05f) {   /* close: one kind (Madingley's merge) */
+                float tot = s[0].n + s[1].n; s[0].t = (s[0].t * s[0].n + s[1].t * s[1].n) / tot; s[0].n = tot; s[1].n = 0;
+            }
+            for (int j2 = 0; j2 < 2; j2++)                       /* an empty slot: a new kind, a little unlike the other */
+                if (s[j2].n < 1e-4f && s[1 - j2].n > 1e-2f) { s[j2].t = clamp01(s[1 - j2].t + (R(kind * 2 + j2) & 1 ? -0.08f : 0.08f)); s[j2].n = 1e-4f; }
+            uint8_t *n = kind ? e->kn : e->hn, *t = kind ? e->kt : e->ht;
+            for (int j2 = 0; j2 < 2; j2++) { n[j2] = code_of(s[j2].n, R(4 + kind * 4 + j2)); t[j2] = trait_of(s[j2].t, R(6 + kind * 4 + j2)); }
+        }
+        e->P = code_of(c->P < 0 ? 0 : c->P, R(20)); e->L = code_of(c->L < 0 ? 0 : c->L, R(21));
+        e->N = code_of(c->N < 0 ? 0 : c->N, R(22)); e->F = code_of(c->F < 0 ? 0 : c->F, R(23));
+        #undef R
+    }
+}
+
+/* the 3x3 round (cx, cz): cells kept move over, left ones are parked, new ones come from the kept or the settled */
+static void recentre(int cx, int cz)
+{
+    ecell_t n[3][3];
+    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
+        int x = cx + i - 1, z = cz + j - 1, k;
+        if (is_live(x, z)) n[i][j] = live[x - lcx + 1][z - lcz + 1];
+        else if ((k = find_mem(x, z)) >= 0) { faded(&mem[k], &n[i][j]); mem[k].cx = NONE; }
+        else settled(x, z, &n[i][j]);
+    }
+    if (lcx != NONE)
+        for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
+            int x = lcx + i - 1, z = lcz + j - 1;
+            if (x < cx - 1 || x > cx + 1 || z < cz - 1 || z > cz + 1) park(x, z, &live[i][j]);
+        }
+    memcpy(live, n, sizeof live);
+    lcx = (int16_t)cx; lcz = (int16_t)cz;
+}
+
+void eco_clear(void)
+{
+    memset(mem, 0, sizeof mem);
+    for (int i = 0; i < ECO_MEM; i++) mem[i].cx = NONE;
+    lcx = NONE; md = -1;
+}
+
+void eco_tick(void)
+{
+    if (!in_world) return;
+    int cx = ffloor(P.x) >> 5, cz = ffloor(P.z) >> 5;
+    int32_t d = model_day();
+    if (md < 0 || d < md || d - md > 120) {                     /* a world loaded, or a year away: start from the kept */
+        if (lcx != NONE) for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) park(lcx + i - 1, lcz + j - 1, &live[i][j]);
+        lcx = NONE; md = d;
+    }
+    if (lcx != cx || lcz != cz) recentre(cx, cz);
+    if (md < d) live_day(++md);                                 /* one model day a frame, until caught up */
+}
+
+int eco_count(int x, int z, int kind)
+{
+    ecell_t e;
+    cell_at(x >> 5, z >> 5, &e);
+    const uint8_t *n = kind == EK_HUNTER ? e.kn : e.hn;
+    float v = (amt(n[0]) + amt(n[1])) / (kind == EK_HUNTER ? ECO_K_MEAN : ECO_H_MEAN) * 128;
+    return v > 255 ? 255 : (int)v;
+}
+
+int eco_trait(int x, int z, int kind, uint32_t r)
+{
+    ecell_t e;
+    cell_at(x >> 5, z >> 5, &e);
+    const uint8_t *n = kind == EK_HUNTER ? e.kn : e.hn, *t = kind == EK_HUNTER ? e.kt : e.ht;
+    float a = amt(n[0]), b = amt(n[1]);
+    int k = a + b > 0 && unit(r) * (a + b) >= a, v = t[k] + (int)((r >> 4) & 15) - 8;   /* a kind by its count; one of it a little unlike the next */
+    return v < 0 ? 0 : v > 255 ? 255 : v;
+}
+
+int eco_plants(int x, int z)
+{
+    ecell_t e, s;
+    cell_at(x >> 5, z >> 5, &e);
+    settled(x >> 5, z >> 5, &s);
+    int v = 128 + (e.P - s.P) * 8;                             /* 16 codes a doubling: 128 the same, 256 twice, 0 half */
+    return v < 0 ? 0 : v > 255 ? 255 : v;
+}
+
+int eco_rot(int x, int z)
+{
+    ecell_t e;
+    cell_at(x >> 5, z >> 5, &e);
+    return e.F;
+}
+
+void eco_killed(int x, int z, int kind, int trait)
+{
+    int cx = x >> 5, cz = z >> 5;
+    if (!is_live(cx, cz)) return;
+    ecell_t *e = &live[cx - lcx + 1][cz - lcz + 1];
+    uint8_t *n = kind == EK_HUNTER ? e->kn : e->hn, *t = kind == EK_HUNTER ? e->kt : e->ht;
+    int j = (t[0] - trait) * (t[0] - trait) <= (t[1] - trait) * (t[1] - trait) ? 0 : 1;
+    float v = amt(n[j]) - (kind == EK_HUNTER ? ECO_K_MEAN : ECO_H_MEAN) / 6;   /* one of the usual six out near you */
+    n[j] = v > 0 ? code_of(v, hash4(x, z, trait, 63)) : 0;
+}
+
+size_t eco_ram(void) { return sizeof live + sizeof lcx + sizeof lcz + sizeof md + sizeof mem; }
