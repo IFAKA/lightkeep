@@ -25,6 +25,16 @@ typedef struct mob_s {
 #define SHELTER_RAIN 96                    /* rain this heavy (climate_wet): wild ones go under cover, one fewer comes out; at night one more Gloom */
 #define STORM_RAIN 160                     /* a storm this dark: the sun burns a Gloom a third as fast */
 #define FOX_RATE 12                        /* a fox's chance on a spawn's try, /1024 where hunters are the usual (3x at dusk) */
+#define WARY_BUNNY 6.0f                    /* a wild bunny runs as you walk this near (blocks; creeping, standing: less) */
+#define WARY_BOAR  8.0f                    /* a wild boar */
+#define WARY_K     2.0f                    /* it looks up at you from this times as far */
+#define WARY_SPREAD 10.0f                  /* one running starts the others this near */
+#define WARY_LOOK  45                      /* frames it stands looking */
+#define WARY_CALLED 128                    /* pad2: it heard the birds scold a hunter */
+#define WARY_CALL_K 2.5f                   /* then it runs from a fox this times as far */
+enum { RC_LOOK, RC_YOU, RC_SPREAD, RC_BIRDS, RC_CALL, RC_SCOLD };   /* TK_SMALL 3 | cause << 2 | boar << 5: looked up at you; ran from you; ran as another ran; looked up at the birds' flight; heard their scold; birds scolded a fox */
+void mobs_heed(float x, float z, float r, bool called);   /* a bird flew up here: the grazers near it look up (called: run from a fox sooner) */
+bool mobs_hunter_near(float x, float z, float r);
 #define FOX_SHY  7.0f                      /* a fox keeps this far from you (blocks) */
 #define FOX_SEE  12.0f                     /* it stalks a grazer within this, */
 #define FOX_DASH 3.0f                      /* dashes within this, */

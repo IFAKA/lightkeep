@@ -134,6 +134,7 @@ static void fly_up(int i, bool town, bool quiet)   /* bird i and those sitting n
     }
     if (quiet) return;
     small_flushes += n;
+    mobs_heed((float)a->x + 0.5f, (float)a->z + 0.5f, WARY_SPREAD, false);   /* the grazers near look up */
     int song = a->look & 7;
     sfx_at_pitch(SFX_WINGS, song == SONG_COO || song == SONG_CROAK ? -5 : 2, (float)a->x + 0.5f, (float)a->y, (float)a->z + 0.5f);   /* a dove's or crow's wings are deeper */
     trail(TK_SMALL, (n > 1 ? 2 : 1) | song << 2 | town << 5);
@@ -158,6 +159,22 @@ static void land(sm_t *s)                  /* the flight's end: down on the grou
     *s = (sm_t){(int16_t)bx, (int16_t)bz, (uint8_t)by, SK_BIRD, (uint8_t)(s->look & 7), 0, 0};
 }
 
+void small_put(int x, int z)               /* (tests) a bird sitting on the ground here */
+{
+    for (int i = 0; i < SMALL_N; i++)
+        if (!sm[i].kind) { sm[i] = (sm_t){(int16_t)x, (int16_t)z, (uint8_t)colh_at(x, z), SK_BIRD, (uint8_t)chorus_song(x, z, 0), 0, 0}; return; }
+}
+
+void small_scare(float x, float z)         /* something ran here: the birds sitting near fly up */
+{
+    bool town = keep_land_at(ffloor(P.x), ffloor(P.z));
+    for (int i = 0; i < SMALL_N; i++) {
+        const sm_t *s = &sm[i];
+        float dx = (float)s->x + 0.5f - x, dz = (float)s->z + 0.5f - z;
+        if (s->kind == SK_BIRD && !s->t && dx * dx + dz * dz < 8.0f * 8.0f) fly_up(i, town, false);
+    }
+}
+
 void small_tick(uint32_t frame)
 {
     now = frame;
@@ -171,6 +188,12 @@ void small_tick(uint32_t frame)
         float dx = (float)s->x + 0.5f - P.x, dy = (float)s->y - P.y, dz = (float)s->z + 0.5f - P.z, d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > 34.0f * 34.0f || !in_window(s->x, s->z)) s->kind = 0;
         else if (s->kind == SK_BIRD && (d2 < flee * flee || !day)) fly_up(i, town, !day);   /* at dusk they go to roost */
+        else if (s->kind == SK_BIRD && frame % 8 == (uint32_t)i && mobs_hunter_near((float)s->x + 0.5f, (float)s->z + 0.5f, SMALL_SCOLD)) {
+            sfx_at(SFX_SCOLD, (float)s->x + 0.5f, (float)s->y + 0.5f, (float)s->z + 0.5f);   /* a hunter near: it scolds and is off, and the grazers heed it */
+            trail(TK_SMALL, 3 | RC_SCOLD << 2);
+            fly_up(i, town, false);
+            mobs_heed((float)s->x + 0.5f, (float)s->z + 0.5f, SMALL_HEED, true);
+        }
     }
     if (frame % 8) return;
     sm_t *o = &sm[frame / 8 % SMALL_N];                /* one a step: gone if its weather went */

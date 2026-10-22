@@ -303,6 +303,7 @@ static const snd_t SND[NSFX] = {
     [SFX_SWIM] = {C_STEP, 0, -24},            [SFX_STREAM] = {C_AMB, 0, -33},
     [SFX_YIP] = {C_CREATURE, 0, 0},
     [SFX_WINGS] = {C_CREATURE, 0, 0},
+    [SFX_SCOLD] = {C_CREATURE, 0, 0},
 };
 
 /* The settings' levels: 0 OFF, 1 HIGH (what ON was, so old saves keep it), 2 LOW, 3 MID. */
@@ -560,6 +561,9 @@ static void recipe(int id)
     case SFX_WINGS:                                      /* a bird up off the ground: a whirr of wing beats, about 18 a second, slowing as it climbs, and the air they push */
         grains(350, 2400, 55, 0.2f, 1.06f, 18, 0.8f, 520, 5000, 0, 2);
         vx(W_GRIT, 0.5f, 1400, 700, 380, 700, 0, 20);
+        break;
+    case SFX_SCOLD:                                      /* a bird scolding a hunter: six harsh notes, 11 a second, broadband (mobbing calls are, so any ear can place them) */
+        for (int i = 0; i < 6; i++) { vx(W_GRIT, 0.5f, 4200, 3000, 40, 900, i * 90, 3); vx(W_PULSE, 0.3f, 3400, 2900, 35, 500, i * 90, 3); }
         break;
     case SFX_VANISH:      P12(620, 300, 300, 1400, 0); vx(W_GRIT, 0.5f, 3000, 800, 320, 900, 0, 30); break;
     case SFX_BOOP:        P50(nt(FIFTH, 1), nt(OCT, 1), 70, 1200, 0); break;   /* a pet: a rising fourth in the key */

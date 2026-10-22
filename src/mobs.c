@@ -492,7 +492,7 @@ void mob_use(int i, int held)
     tally_tamed(m->type); trail(TK_TAME, m->type);
     const char *nm = words_at(WL_PET_IDEAS, (int)(hash4(ffloor(m->x), (int)M.frames, ffloor(m->z), 97) % (uint32_t)words_n(WL_PET_IDEAS)));
     for (int k = 0; k < 8 && nm[k]; k++) pt->name[k] = nm[k];
-    m->pet = (uint8_t)(p + 1); m->hp = 10; m->hurt = 0; m->fed = 0; m->pad1 = m->pad4 = 0;
+    m->pet = (uint8_t)(p + 1); m->hp = 10; m->hurt = 0; m->fed = 0; m->pad0 = m->pad1 = m->pad2 = m->pad4 = 0;
     M.fav[p] = 0;
     SES.tamed = (int8_t)p;
     album_find(AL_PLACE, PL_PET);
@@ -792,6 +792,64 @@ static bool shelter(mob_t *m)
     return false;
 }
 
+/* Wary of you (ALIVE.md step 4): a wild grazer looks up at you from WARY_K times its flight distance and runs from it,
+   the distance as real animals' (Stankowich 2008): longer as you come faster, shorter as you creep or stand, half on a
+   town's land (used to people); never from one holding its food, or one you have begun to feed. One that runs starts
+   the others near it and the birds; a bird's flight makes the grazers near it look up, its scold at a fox makes them
+   run from the fox sooner (mammals heed birds' alarms: Magrath 2015). pad2: frames left looking | WARY_CALLED. */
+static void react(int cause, int type) { trail(TK_SMALL, 3 | cause << 2 | (type == MOB_BOAR) << 5); }
+
+static void bolt(mob_t *m, int cause)
+{
+    m->flee = m->type == MOB_BUNNY ? 60 : 90; m->pad2 = 0;
+    if (m->type == MOB_BOAR) call(m, 3);                       /* a boar's snort; a rabbit runs silent */
+    react(cause, m->type);
+    for (int j = 0; j < MAX_MOBS; j++) {                       /* the others near it run too */
+        mob_t *o = &mobs[j];
+        float ex = o->x - m->x, ez = o->z - m->z;
+        if (o == m || (o->type != MOB_BUNNY && o->type != MOB_BOAR) || o->pet || o->dying || o->flee || o->fed || ex * ex + ez * ez > WARY_SPREAD * WARY_SPREAD) continue;
+        o->flee = o->type == MOB_BUNNY ? 60 : 90; o->pad2 = 0;
+        react(RC_SPREAD, o->type);
+    }
+    small_scare(m->x, m->z);
+}
+
+void mobs_heed(float x, float z, float r, bool called)    /* a bird flew up here (called: scolding a hunter) */
+{
+    for (int j = 0; j < MAX_MOBS; j++) {
+        mob_t *o = &mobs[j];
+        float ex = o->x - x, ez = o->z - z;
+        if ((o->type != MOB_BUNNY && o->type != MOB_BOAR) || o->pet || o->dying || o->flee || ex * ex + ez * ez > r * r) continue;
+        if (!(o->pad2 & 127)) react(called ? RC_CALL : RC_BIRDS, o->type);
+        o->pad2 = (uint8_t)(called ? WARY_CALLED | 127 : WARY_LOOK | (o->pad2 & WARY_CALLED));
+    }
+}
+
+bool mobs_hunter_near(float x, float z, float r)           /* a wild fox within r */
+{
+    for (int j = 0; j < MAX_MOBS; j++) {
+        const mob_t *o = &mobs[j];
+        float ex = o->x - x, ez = o->z - z;
+        if (o->type == MOB_FOX && !o->pet && !o->dying && ex * ex + ez * ez < r * r) return true;
+    }
+    return false;
+}
+
+static void wary(mob_t *m, uint32_t frame, float dx, float dz, float d2, float pace, float *sp)
+{
+    if (!(m->pad2 & 127)) m->pad2 = 0;
+    else if (!(m->pad2 & WARY_CALLED) || frame % 4 == 0) m->pad2--;   /* after a scold it stays watchful four times as long */
+    int held = P.inv[P.sel].n ? P.inv[P.sel].id : 0;
+    if (m->flee || m->fed || likes(m->type, held) || P.hp <= 0) return;
+    float fid = (m->type == MOB_BUNNY ? WARY_BUNNY : WARY_BOAR) * (0.5f + 0.5f * pace) * (keep_land_at(ffloor(m->x), ffloor(m->z)) ? 0.5f : 1.0f);
+    if (d2 < fid * fid) { bolt(m, RC_YOU); return; }
+    if (d2 < WARY_K * WARY_K * fid * fid) {
+        if (!(m->pad0 & 2)) { m->pad0 |= 2; react(RC_LOOK, m->type); }   /* (on the trail once a creature) */
+        if ((m->pad2 & 127) < WARY_LOOK) m->pad2 = (uint8_t)(WARY_LOOK | (m->pad2 & WARY_CALLED));
+    }
+    if (m->pad2 & 127) { *sp = 0; m->mx = dx; m->mz = dz; }   /* head up, facing you, still */
+}
+
 /* The fox: shy of you (it keeps FOX_SHY blocks off, and runs when hurt), it stalks the nearest grazer it can take (a
    bunny, a boar no bigger than itself by much, or a young or old one: predators take the weak), slowly while far,
    then a dash; a dash that has not caught it in FOX_DASH_T gives up and rests. A catch is the cell's own predation
@@ -858,6 +916,8 @@ void mobs_update(uint32_t frame)
     if (frame % (60u * TARGET_FPS) == 30) wild_year(frame);
     pets_sync();
     static float lx, lz;                                       /* you, standing still: a pet's trick, a rest */
+    float mv2 = (P.x - lx) * (P.x - lx) + (P.z - lz) * (P.z - lz), pace = mv2 * isqrt_f(mv2 + 1e-12f) * (1.0f / 0.143f);   /* your pace, 1 a walk */
+    if (pace > 1.6f) pace = 1.6f;
     if ((P.x - lx) * (P.x - lx) + (P.z - lz) * (P.z - lz) > 1e-4f || P.hp <= 0) { still = 0; tricked = 0; } else still++;
     lx = P.x; lz = P.z;
     bool dark = sky_S <= 3 || sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z)) > 2;   /* night, or under ground */
@@ -898,7 +958,7 @@ void mobs_update(uint32_t frame)
         }
         float seen = m->type == MOB_FOX ? 10.0f * 10.0f : 16.0f;   /* a fox is seen, never near */
         if (!m->pet && m->type != MOB_GLOOM && d2 < seen && frame % 15 == 0) album_find(AL_MOB, m->type);
-        if (!m->pet && kind_drawn(m->type) && d2 < seen && !m->pad0) { m->pad0 = 1; trail(TK_WILD, WA_MET | (m->gene >> 6 | plan_of(m) << 2) << 3); }   /* pad0: met */
+        if (!m->pet && kind_drawn(m->type) && d2 < seen && !(m->pad0 & 1)) { m->pad0 |= 1; trail(TK_WILD, WA_MET | (m->gene >> 6 | plan_of(m) << 2) << 3); }   /* pad0: 1 met, 2 looked up at you (wary) */
 
         /* where to walk */
         float sp = 0, wx = 0, wz = 0;
@@ -1024,6 +1084,7 @@ void mobs_update(uint32_t frame)
                 float ex = mo ? mo->x - m->x : 0, ez = mo ? mo->z - m->z : 0, e2 = ex * ex + ez * ez;
                 if (e2 > 1.5f * 1.5f) { float inv = isqrt_f(e2); wx = ex * inv; wz = ez * inv; sp = 0.045f; }
             }
+            if (m->type == MOB_BUNNY || m->type == MOB_BOAR) wary(m, frame, dx, dz, d2, pace, &sp);
             if (m->flee) {
                 m->flee--;
                 float inv = isqrt_f(d2 + 0.001f);
@@ -1032,7 +1093,7 @@ void mobs_update(uint32_t frame)
             for (int j = 0; j < MAX_MOBS; j++) {               /* a fox near: away from it, as fast as its age lets it */
                 const mob_t *o = &mobs[j];
                 float ex = m->x - o->x, ez = m->z - o->z, e2 = ex * ex + ez * ez;
-                float fear = plan_of(o) == KP_STALKER ? CAT_SEEN : FOX_FEAR;   /* a stalker in the wood is seen late */
+                float fear = (plan_of(o) == KP_STALKER ? CAT_SEEN : FOX_FEAR) * (m->pad2 & WARY_CALLED ? WARY_CALL_K : 1.0f);   /* a stalker in the wood is seen late; the birds' scold tells of it sooner */
                 if (o->type != MOB_FOX || o->pet || o->dying || e2 > fear * fear) continue;
                 float inv = isqrt_f(e2 + 0.001f);
                 wx = ex * inv; wz = ez * inv; m->mx = wx; m->mz = wz;

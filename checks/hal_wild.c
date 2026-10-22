@@ -30,7 +30,8 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 
 static int sx, sz, gy;
 
-static void step(void) { input_t in = {0}; P.x = (float)sx - 5.5f; P.y = (float)gy; P.z = (float)sz + 0.5f; P.vx = P.vz = P.vy = 0; P.hp = 20; P.food = 20; runner_sim(in); }
+static void step(void) { input_t in = {0}; P.x = (float)sx - 9.5f;   /* far enough that the grazers are not wary of you (mobs.c wary) */
+    P.y = (float)gy; P.z = (float)sz + 0.5f; P.vx = P.vz = P.vy = 0; P.hp = 20; P.food = 20; runner_sim(in); }
 
 static int put(int type, float x, float z)
 {

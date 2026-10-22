@@ -10,10 +10,14 @@
  * day; fireflies over the grass on a warm summer evening. */
 #define SMALL_N    6                       /* at most at once */
 #define SMALL_FLEE 10                      /* blocks: a bird flies up as you come this near (a town's land: half) */
+#define SMALL_SCOLD 10.0f                  /* a bird scolds a fox this near, and flies */
+#define SMALL_HEED  14.0f                  /* the grazers this near the scold heed it */
 enum { SK_NONE, SK_BIRD, SK_FLY, SK_GLOW };   /* a bird; a butterfly; a firefly */
 typedef struct { float x, y, z; uint8_t kind, look, wing; } small_see_t;   /* look: a bird's song, a butterfly's colour; wing: 0 sitting, 1 up, 2 down */
 void   small_clear(void);
 void   small_tick(uint32_t frame);
+void   small_scare(float x, float z);
+void   small_put(int x, int z);           /* (tests) a bird sitting here */      /* something ran here: the birds sitting near fly up */
 #define SMALL_SEE (SMALL_N * 3)            /* what may show: a firefly's place holds three */
 bool   small_see(int i, small_see_t *s);   /* i < SMALL_SEE: one there and showing now */
 uint32_t small_sig(void);                  /* where they are: the view redraws */

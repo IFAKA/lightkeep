@@ -212,6 +212,8 @@ int main(void)
                 mins += k; ends++; once += k == 1;
                 mobs[oi].type = 0;
             }
+            slot_t hand = P.inv[P.sel];
+            P.inv[P.sel] = (slot_t){I_WHEAT, 1, 0};           /* (wheat in hand: a boar is not wary of you, it wanders as it would alone) */
             for (int w = 0; w < 2; w++) {                    /* an old one and a grown one wander 60 s: the ground each covers */
                 int i = w ? ai : oi;
                 memset(&mobs[i], 0, sizeof mobs[i]);
@@ -224,6 +226,7 @@ int main(void)
                 oldwalk += (long)(1000.0f * (fabsf(mobs[oi].x - x0) + fabsf(mobs[oi].z - z0)));
                 walk += (long)(1000.0f * (fabsf(mobs[ai].x - x1) + fabsf(mobs[ai].z - z1)));
             }
+            P.inv[P.sel] = hand;
             mobs[oi].dying = DIE_OLD_T; mobs[oi].pad4 = 2;   /* its end: frames till the puff */
             int lie = 0;
             while (mobs[oi].type && mobs[oi].dying > PUFF_T) { mobs_update(9u + (uint32_t)lie * 2u); lie++; }
@@ -244,7 +247,10 @@ int main(void)
         mobs[mi].x = P.x - 3.0f; mobs[mi].y = P.y; mobs[mi].z = P.z + 4.0f; mobs[mi].think = 30000;   /* she stands still */
         mobs[yi].x = P.x + 2.0f; mobs[yi].y = P.y; mobs[yi].z = P.z + 4.0f;
         float y0 = dist(&mobs[yi], mobs[mi].x, mobs[mi].z);
+        slot_t hand = P.inv[P.sel];
+        P.inv[P.sel] = (slot_t){I_WHEAT, 1, 0};               /* (not wary of you) */
         for (int k = 0; k < 200; k++) mobs_update(41u + 40u * (uint32_t)k);
+        P.inv[P.sel] = hand;
         float y1 = dist(&mobs[yi], mobs[mi].x, mobs[mi].z);
         CHECK(mob_young(&mobs[yi]) && y0 > 4.5f && y1 < 2.2f, "a young one goes to its mother (%.1f -> %.1f blocks)", y0, y1);
         M.start = 1 + AUTUMN; mobs_update(60u * TARGET_FPS + 30);

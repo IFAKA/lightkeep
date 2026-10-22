@@ -9,6 +9,10 @@
  *   fed      a fox that has just eaten lets the next young one be for half a minute
  *   shy      a fox 3 blocks from you is FOX_SHY blocks off within 3 s
  *   cell     a fox you kill: its cell has fewer hunters
+ *   wary     a wild bunny you walk at looks up from about 12 blocks and runs at about 6; crept at, nearer; with
+ *            seeds in hand it lets you come; one running starts another 8 blocks beyond it, and a bird near it
+ *   scold    a bird near a fox scolds it; a bunny 11 blocks from the fox that heard it runs from the fox at once,
+ *            where without the bird it grazes on till the fox is near
  *   come     where the cells have no hunters, no fox comes in 10 minutes; where they are the usual, two or more
  *            in three dusks of 10 minutes
  *
@@ -105,6 +109,69 @@ int main(void)
     for (int o = -2; o < 2; o++) big += chase(MOB_BOAR, false, 40, 200, o, 15, false);
     printf("big: a small fox caught %d of 4 big boars\n", big);
     CHECK(big == 0, "no chase of a boar much bigger (%d)", big);
+
+    /* ---------- wary ---------- */
+    float look_d[2] = {0, 0}, run_d[2] = {0, 0};
+    for (int c = 0; c < 2; c++) {                      /* walking at it, then creeping */
+        mobs_clear(); small_clear();
+        int b = put(MOB_BUNNY, (float)sx + 10.5f, (float)sz + 0.5f, 100);
+        float sp = c ? 0.143f * 0.3f : 0.143f, save = px;
+        px = (float)sx - 9.5f;
+        for (int k = 0; k < 40 * TARGET_FPS && !run_d[c]; k++) {
+            px += sp; step();
+            float d = sqrtf((mobs[b].x - px) * (mobs[b].x - px) + (mobs[b].z - pz) * (mobs[b].z - pz));
+            if (!look_d[c] && (mobs[b].pad2 & 127)) look_d[c] = d;
+            if (mobs[b].flee) run_d[c] = d;
+        }
+        px = save;
+    }
+    mobs_clear(); small_clear();
+    int fb = put(MOB_BUNNY, (float)sx + 6.5f, (float)sz + 0.5f, 100), fed_ok = 1;
+    slot_t hand = P.inv[P.sel];
+    P.inv[P.sel] = (slot_t){I_SEEDS, 8, 0};
+    float save = px;
+    for (px = (float)sx - 9.5f; px < mobs[fb].x - 1.5f; px += 0.143f) { step(); if (mobs[fb].flee) fed_ok = 0; }
+    P.inv[P.sel] = hand; px = save;
+    mobs_clear(); small_clear();
+    int b1 = put(MOB_BUNNY, (float)sx + 2.5f, (float)sz + 0.5f, 100), b2 = put(MOB_BUNNY, (float)sx + 10.5f, (float)sz + 0.5f, 100);
+    small_put(sx + 5, sz + 3);
+    int fl0 = small_flushes;
+    float spread_d = 0;
+    px = (float)sx - 9.5f;
+    for (int k = 0; k < 20 * TARGET_FPS && !spread_d; k++) {
+        px += 0.143f; step();
+        if (mobs[b2].flee) spread_d = mobs[b2].x - px;
+    }
+    bool ran1 = mobs[b1].flee || mobs[b1].x > (float)sx + 3.0f;
+    px = save;
+    printf("wary: a bunny looked up at %.1f and ran at %.1f blocks as you walked; crept at: %.1f, %.1f; with seeds in hand it let you to 1.5 (%s); one ran and so did one %.1f blocks from you, and %d birds flew\n",
+           look_d[0], run_d[0], look_d[1], run_d[1], fed_ok ? "yes" : "no", spread_d, small_flushes - fl0);
+    CHECK(look_d[0] >= 9.0f && look_d[0] <= 13.0f && run_d[0] >= 5.0f && run_d[0] <= 7.0f, "walked at: looks up at 9-13, runs at 5-7 (%.1f, %.1f)", look_d[0], run_d[0]);
+    CHECK(run_d[1] > 0 && run_d[1] < run_d[0] * 0.8f, "crept at: runs nearer (%.1f, walked %.1f)", run_d[1], run_d[0]);
+    CHECK(fed_ok, "with its food in hand it lets you come");
+    CHECK(ran1 && spread_d > 12.0f && small_flushes > fl0, "one running starts another past its own distance (%.1f) and the birds near (%d)", spread_d, small_flushes - fl0);
+
+    /* ---------- scold ---------- */
+    float bolt_d[2] = {0, 0};
+    bool caught[2] = {false, false};
+    float near_d[2] = {99, 99};
+    save = px; px = (float)sx + 12.5f;                 /* you: beyond the bunny, far from the fox */
+    for (int c = 0; c < 2; c++) {                      /* with a bird near the fox, then without */
+        mobs_clear(); small_clear();
+        int sb = put(MOB_BUNNY, (float)sx + 3.5f, (float)sz + 0.5f, 100), sf = put(MOB_FOX, (float)sx - 7.5f, (float)sz + 0.5f, 128);
+        if (!c) small_put(sx - 4, sz + 4);
+        float x0 = mobs[sb].x;
+        for (int k = 0; k < 15 * TARGET_FPS && !bolt_d[c] && mobs[sb].type && !mobs[sb].dying; k++) {
+            step();
+            near_d[c] = fminf(near_d[c], fabsf(mobs[sb].x - mobs[sf].x));
+            if (mobs[sb].x - x0 > 0.08f) bolt_d[c] = mobs[sb].x - mobs[sf].x;   /* a run, not a graze's amble (0.03 a frame) */
+            x0 = mobs[sb].x;
+        }
+        caught[c] = mobs[sb].dying;
+    }
+    px = save;
+    printf("scold: a bunny ran from the fox %.1f blocks off when a bird scolded it%s, %.1f without the bird%s (the fox came to %.1f)\n", bolt_d[0], caught[0] ? " (caught)" : "", bolt_d[1], caught[1] ? " (caught)" : "", near_d[1]);
+    CHECK(bolt_d[0] > 5.0f && bolt_d[0] > bolt_d[1] + 2.0f && !caught[0], "the bird's scold: the bunny runs sooner (%.1f, %.1f without)", bolt_d[0], bolt_d[1]);
 
     /* ---------- fed ---------- */
     int full = 0;

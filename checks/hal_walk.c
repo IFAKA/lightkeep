@@ -67,6 +67,7 @@ static void shot(int k, int wing)
     fclose(f);
 }
 static int small_trail;                          /* TK_SMALL events met */
+static int reacts[6];                            /* of them, reactions (mobs.c wary, small.c scold): by RC_* */
 static int trail_count(uint32_t from, uint32_t to)
 {
     int n = 0;
@@ -75,6 +76,7 @@ static int trail_count(uint32_t from, uint32_t to)
         svc_blob_read(TRAIL_BLOB, sizeof(trail_hdr_t) + (size_t)(i % TRAIL_CAP) * sizeof e, &e, sizeof e);
         n += e.kind == TK_WILD || e.kind == TK_LIFE;
         small_trail += e.kind == TK_SMALL;
+        if (e.kind == TK_SMALL && (e.arg & 3) == 3 && (e.arg >> 2 & 7) < 6) reacts[e.arg >> 2 & 7]++;
     }
     return n;
 }
@@ -361,6 +363,12 @@ int main(int argc, char **argv)
     CHECK(wt >= T_FREEZE + 16 * DEG && warm[0].crickets >= 2, "a warm night has crickets (%.1f C, %.1f a minute)", (wt - T_FREEZE) / (float)DEG, warm[0].crickets);
     CHECK(h[3][2].crickets == 0, "a cold night has none (%.1f)", h[3][2].crickets);
 
+    printf("reactions on the walks' trail: a grazer looked up at you %d, ran from you %d, ran as another ran %d, looked up at birds flying %d, heard a scold %d; birds scolded a fox %d\n",
+           reacts[RC_LOOK], reacts[RC_YOU], reacts[RC_SPREAD], reacts[RC_BIRDS], reacts[RC_CALL], reacts[RC_SCOLD]);
+    /* reactions (ALIVE.md step 4; bands in build/hunt): the grazers met run from the walker, one running starts others,
+       and the birds' flight makes them look up */
+    CHECK(reacts[RC_YOU] > 0 && reacts[RC_LOOK] >= reacts[RC_YOU] / 2, "grazers look up and run as you come (%d, %d)", reacts[RC_LOOK], reacts[RC_YOU]);
+    CHECK(reacts[RC_SPREAD] > 0 && reacts[RC_BIRDS] > 0, "one running starts others, birds flying make them look up (%d, %d)", reacts[RC_SPREAD], reacts[RC_BIRDS]);
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

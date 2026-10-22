@@ -180,6 +180,14 @@ evenings (14 C or more), three to a slot, a flash every 3 s. build/walk: no bird
 small life in view 16% of a plain's spring morning (birds more than in the cold), 14-24% of a summer day with
 butterflies 11-18%, fireflies 3-16% of a summer evening and none in winter, flights on the trail (TK_SMALL).
 
+Wary grazers (mobs.c wary, ALIVE.md step 4): a wild bunny or boar looks up and watches you from twice its flight
+distance and runs at it: 6 blocks for a bunny and 8 for a boar at a walk, half when you stand or creep, more when you
+run, half on a town's land; with a food it likes in your hand it lets you come. One running starts the others within
+10 blocks, and a boar's call goes with it; birds flying up make the grazers near them look up, and a running grazer
+flushes the birds. Birds scold a fox they see (a harsh chatter, SFX_SCOLD) and fly; grazers within 14 blocks of the
+scold stay watchful for a while and run from a fox 2.5 times further (a bunny 6 blocks from it, not 2). build/hunt
+checks each distance, build/walk counts the reactions on a walk (trail TK_SMALL 3).
+
 The floor from the cells (climate.c cover, build/floor): the open ground's flowers and young trees go with the cell's
 plants (half the plants, no flowers; twice, twice the flowers), and a land grazed below three quarters of its plants
 goes bare in patches (a fifth to a third of the open ground at half). Under a crown, where the cell's fungus is thick,
