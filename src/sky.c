@@ -351,7 +351,7 @@ void sky_star_text(char *b, int n)                          /* "FALLEN STAR: 60 
     ui_fmt(b, n, "%d BLOCKS %s", (int)((a > c ? a + c * 0.4f : c + a * 0.4f) + 0.5f), way_word(M.star_x, M.star_z));
 }
 
-/* Every frame of play (not creative). */
+/* Every frame of play. */
 void sky_tick(uint32_t frame)
 {
     bool rain = climate_wet() >= SHELTER_RAIN && !climate_snowing();   /* the rainbow (WORLD.md rule 21): the rain stops while the sun is low */

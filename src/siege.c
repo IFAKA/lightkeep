@@ -341,7 +341,7 @@ static void nest_eggs(void)
 void siege_founded(int t)
 {
     const keep_t *k = keep_get(t);
-    if (!k || keeps_n() != 1 || M.mode == MODE_CREATIVE) return;
+    if (!k || keeps_n() != 1) return;
     int best = 0; float bd = 1e9f;
     for (int s = 0; s < 4; s++) {
         int x, z; mouth_xz(k, s, 0, 0, &x, &z);
@@ -356,7 +356,7 @@ void siege_founded(int t)
 
 void siege_tick(uint32_t f)
 {
-    if (f % 6 || M.mode == MODE_CREATIVE || S.nights == NIGHTS_NONE) return;
+    if (f % 6 || S.nights == NIGHTS_NONE) return;
     if (f % 60 == 0) nest_marks();
     if (f % 30 == 0) nest_eggs();
     if (N.on && f % 48 == 0)                                /* a full trap glints, so it is seen across the dark */
@@ -626,7 +626,7 @@ static int top_seen(const float *sn) { int b = 0; for (int q = 1; q < DK_KINDS; 
 bool siege_hud(char l[3][48], int *col)
 {
     hud_h = 0;
-    if (M.mode == MODE_CREATIVE || S.nights == NIGHTS_NONE) return false;
+    if (S.nights == NIGHTS_NONE) return false;
     int t, s;
     for (int i = 0; i < KEEPS_ALL && dark_ripe() && !N.on && SG.day != M.day; i++) {   /* RICH: a town's four nests read from its beacon */
         const keep_t *k = keep_get(i);

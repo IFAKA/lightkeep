@@ -11,6 +11,12 @@ simulated on the Mac (`make sdl-lk`, `make web-lk`). Own code, art and names. Th
 Clash Royale for ten years. Fun is real decisions, where skill beats luck and beats stats, and progress means
 building abstractions (a layer that does a solved chore for good) rather than bigger numbers. No endgame.
 
+**Creative is the same world.** Only the player's powers differ: flight, no harm, hunger or air, every block
+and recipe free and never used up, a block breaks at once and drops nothing, a ruin's walls and a dungeon's locks
+give way, and the Glooms walk the night as ever but let you be (build/moon). Everything else runs as in
+survival: the night's Glooms and its danger, the lights and their beams, towns and their raids, regions,
+dungeons, ruins' traps, thin ice, the living land, the plan, goals and the album.
+
 **The yardstick** (HISTORY.md, "What the best game means"): a player's lifetime return, judged like a
 portfolio. Each driver of fun decays with exposure. The allocator (alloc.c) picks the one each visit leads
 with, and the diary, tally and trail measure what play actually does.

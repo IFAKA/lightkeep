@@ -450,7 +450,7 @@ static int build_options(const char **title)
     case SC_PAUSE:
         *title = "PAUSED";
         pause_act[n] = PA_RESUME; ui_fmt(opt[n++], 32, "RESUME");
-        if (M.mode != MODE_CREATIVE) { pause_act[n] = PA_GOALS; ui_fmt(opt[n++], 32, "PLAN"); }   /* the plan and the lights (no lists) */
+        pause_act[n] = PA_GOALS; ui_fmt(opt[n++], 32, "PLAN");   /* the plan and the lights (no lists) */
         pause_act[n] = PA_PLACES; ui_fmt(opt[n++], 32, "PLACES");
         if (cur_slot > 0) {                /* photos live in the world's save */
             pause_act[n] = PA_PHOTOS;      /* one row for the camera and the photos: none yet opens the camera */

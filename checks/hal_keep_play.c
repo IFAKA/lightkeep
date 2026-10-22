@@ -594,12 +594,12 @@ int main(void)
         CHECK(P.y >= (float)top - 0.01f, "the land made again round you: you are on it, not in it (%.1f, top %d)", P.y, top);
     }
 
-    /* ---------- creative: nothing ---------- */
+    /* ---------- creative: the same site panel (a town can be founded there too) ---------- */
     start_world(2, MODE_CREATIVE);
     idle(3);
     hold(BEACON);
     idle(3);
-    CHECK(!keep_hud(l, &col) && keeps_n() == 0, "creative: no site panel, no keeps");
+    CHECK(keep_hud(l, &col) && keeps_n() == 0, "creative: the site panel, as in survival");
 
     printf("keeps: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches, fails || mismatches ? "FAIL" : "PASS");
     return fails || mismatches;

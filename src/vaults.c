@@ -255,7 +255,7 @@ void vault_touch(int x, int y, int z)
 {
     vault_t v;
     int k;
-    if (M.mode == MODE_CREATIVE || !vault_chest(x, y, z, &v, &k)) return;
+    if (!vault_chest(x, y, z, &v, &k)) return;
     if (!cur_on || cur.cx != v.cx || cur.cz != v.cz) vault_switch(&v);
     wake(k);
 }
@@ -306,7 +306,7 @@ void vault_tick(uint32_t f)
     if (f % 6) return;
     int px = ffloor(P.x), py = ffloor(P.y), pz = ffloor(P.z);
     vault_t v;
-    bool at = M.mode != MODE_CREATIVE && vault_at(px, pz, &v) && py >= v.y0 - 3 && py <= v.y0 + 6;
+    bool at = vault_at(px, pz, &v) && py >= v.y0 - 3 && py <= v.y0 + 6;
     if (cur_on && !at && woke >= 0) {                     /* stepped out: the trip ends, the vault stays this one */
         if (tripped) trip_end();
         woke = -1; tripped = false; door_t = -1;

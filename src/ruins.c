@@ -218,7 +218,7 @@ void ruin_touch(int x, int y, int z, bool pick)
 {
     ruin_t r;
     int lx, lz;
-    if (M.mode == MODE_CREATIVE || !ruin_at(x, z, &r) || !ruin_local(&r, x, z, &lx, &lz) || y != r.y0 + 1) return;
+    if (!ruin_at(x, z, &r) || !ruin_local(&r, x, z, &lx, &lz) || y != r.y0 + 1) return;
     if (ruin_part(&r, lx, lz) != RP_CHEST || ruin_sprung(&r)) return;
     RR.r[rec_i(&r, true)].sprung = (uint8_t)(pick ? 2 : 1);
     if (pick) { toast_now("TRAP BROKEN", "HALF THE TREASURE BROKE"); tally_ruin(TR_DISARMED); return; }
@@ -254,7 +254,7 @@ void ruin_tick(uint32_t f)
     if (f % 6) return;
     int px = ffloor(P.x), py = ffloor(P.y), pz = ffloor(P.z), lx = 0, lz = 0;
     ruin_t r;
-    bool at = M.mode != MODE_CREATIVE && ruin_at(px, pz, &r) && py >= r.y0 - r.depth - 2 && py <= r.y0 + 6;
+    bool at = ruin_at(px, pz, &r) && py >= r.y0 - r.depth - 2 && py <= r.y0 + 6;
     bool near = at && ruin_local(&r, px, pz, &lx, &lz);
     if (at && !near) {                     /* outside: only by the way in */
         int dx, dz;

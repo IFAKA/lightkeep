@@ -200,7 +200,7 @@ int director_tension(void) { return tension; }
 int director_danger(int *out)
 {
     *out = 0;
-    if (!dark || M.mode == MODE_CREATIVE || S.nights == NIGHTS_NONE) return 0;
+    if (!dark || S.nights == NIGHTS_NONE) return 0;
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM && !mobs[i].pet && !mobs[i].dying && !mobs[i].room && !mobs[i].pad4) (*out)++;   /* a dungeon's own are not the night's */
     if (keep_watched(P.x, P.z)) return 0;                  /* a WATCH's light: none come */
     return calm_t ? 0 : director_cap(night_most());
@@ -252,7 +252,7 @@ static void spawn(uint32_t frame)
     mob_t *m = &mobs[free_i];
     if (hostile) {
         int cap = director_cap(night_most());
-        if (M.mode != MODE_CREATIVE && S.nights != NIGHTS_NONE && nh < cap && !sun_near((float)x + 0.5f, (float)z + 0.5f, 12) &&   /* a sun stone keeps them away, */
+        if (S.nights != NIGHTS_NONE && nh < cap && !sun_near((float)x + 0.5f, (float)z + 0.5f, 12) &&   /* a sun stone keeps them away, */
             !keep_watched((float)x, (float)z))                                                                                       /* and a WATCH's light */
             for (int y = (int)((r >> 16) % (unsigned)(top > 2 ? top : 2)); y > 0; y--)
                 if (standable(x, y, z) && light_at(x, y, z) <= 1 && vault_room_in(x, y, z) < 0 && ruin_in(x, y, z) < 0) {   /* a vault's rooms hold only their own */
@@ -845,7 +845,7 @@ static void fox_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float 
 
 void mobs_update(uint32_t frame)
 {
-    if (M.mode != MODE_CREATIVE) director_tick();
+    director_tick();
     vault_tick(frame);
     siege_tick(frame);
     ruin_tick(frame);
@@ -859,10 +859,10 @@ void mobs_update(uint32_t frame)
     lx = P.x; lz = P.z;
     bool dark = sky_S <= 3 || sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z)) > 2;   /* night, or under ground */
     int rain = climate_wet();
-    if (mood.night && rain >= SHELTER_RAIN && !rain_night && M.mode != MODE_CREATIVE && S.nights != NIGHTS_NONE) trail(TK_WILD, WA_DARK);
+    if (mood.night && rain >= SHELTER_RAIN && !rain_night && S.nights != NIGHTS_NONE) trail(TK_WILD, WA_DARK);
     rain_night = mood.night && rain >= SHELTER_RAIN;
     int ml = mood.night ? moon_light() : 0;
-    if (ml && ml != moon_night && M.mode != MODE_CREATIVE && S.nights != NIGHTS_NONE) trail(TK_WILD, WA_MOON | (ml > 0) << 3);
+    if (ml && ml != moon_night && S.nights != NIGHTS_NONE) trail(TK_WILD, WA_MOON | (ml > 0) << 3);
     moon_night = (int8_t)ml;
     if (frame % (60u * TARGET_FPS) == 0)                       /* a minute together */
         for (int i = 0; i < MAX_MOBS; i++) {
@@ -921,7 +921,7 @@ void mobs_update(uint32_t frame)
                 else { m->x += wx; m->z += wz; m->y = (float)colh_at(ffloor(m->x), ffloor(m->z)); }
             }
         } else if (m->type == MOB_GLOOM) {
-            if (d2 < 16.0f * 16.0f && M.mode != MODE_CREATIVE && P.hp > 0) {
+            if (d2 < 16.0f * 16.0f && M.mode != MODE_CREATIVE && P.hp > 0) {   /* creative: they walk the night as ever, but let you be */
                 float inv = isqrt_f(d2 + 0.001f);
                 wx = dx * inv; wz = dz * inv; sp = d2 > 0.8f ? 0.07f : 0;
                 if (d2 < 1.1f && P.y + 1.0f > m->y && P.y < m->y + 1.6f && !m->cd

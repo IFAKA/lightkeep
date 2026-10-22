@@ -123,7 +123,7 @@ const char *album_hint(int k)
 
 void album_find(int kind, int id)
 {
-    if (!in_world || M.mode == MODE_CREATIVE) return;
+    if (!in_world) return;
     int k = 0;
     while (k < nalbum && !(album[k].kind == kind && album[k].id == id)) k++;
     if (k == nalbum || album_has(k)) return;

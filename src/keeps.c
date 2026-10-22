@@ -315,7 +315,7 @@ void keep_store_add(int i, int r, int n)
 bool keep_hud(char l[3][48], int *col)
 {
     hud_on = 0;
-    if (M.mode == MODE_CREATIVE || !P.inv[P.sel].n || P.inv[P.sel].id != BEACON) return false;
+    if (!P.inv[P.sel].n || P.inv[P.sel].id != BEACON) return false;
     int ring, sector;
     if (march_at(ffloor(P.x), ffloor(P.z), &ring, &sector) != MS_HOME) return false;   /* (a march's HUD instead) */
     int cx = ffloor(P.x) / LAT, cz = ffloor(P.z) / LAT;

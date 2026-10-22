@@ -253,12 +253,14 @@ int main(int argc, char **argv)
     check(!in_world && nedits == 0, "a deleted last world: the stock title");
     shot("t30-deleted");
 
-    /* creative: no plan in the pause menu (it counts nothing there); no photos to open */
+    /* creative: the same pause menu as survival (the same world, the same plan); no photos to open */
     tap(BTN_A); tap(BTN_Y); tap(BTN_DOWN); tap(BTN_A);     /* PLAY, Y: a new world, CREATIVE */
     idle(3);
     check(in_world && M.mode == MODE_CREATIVE, "a creative world");
-    tap(BTN_START); tap(BTN_DOWN); tap(BTN_A);             /* RESUME, then PLACES (no PLAN) */
-    check(scr == SC_PLACES, "creative pause: PLACES right after RESUME");
+    tap(BTN_START); tap(BTN_DOWN); tap(BTN_A);             /* RESUME, then PLAN, as in survival */
+    check(scr == SC_GOALS, "creative pause: PLAN right after RESUME");
+    tap(BTN_B); tap(BTN_DOWN); tap(BTN_A);                 /* then PLACES */
+    check(scr == SC_PLACES, "creative pause: PLACES after PLAN");
     tap(BTN_B); tap(BTN_DOWN); tap(BTN_A);                 /* then CAMERA (KEEPER: no wardrobe) */
     check(scr == SC_CAMERA, "creative pause: CAMERA right after PLACES");
     while (scr != SC_PLAY) tap(BTN_B);

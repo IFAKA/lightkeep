@@ -125,7 +125,7 @@ int next_goal(void)
 
 void goal(int g)
 {
-    if (M.mode == MODE_CREATIVE || ((M.goals >> g) & 1)) return;
+    if ((M.goals >> g) & 1) return;
     M.goals |= 1u << g;
     SES.goals++;
     SES.goal_f = M.frames;
@@ -934,7 +934,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         if (h->b == GRAVE) { door_press = true; grave_open(h->x, h->y, h->z); return; }
         if (is_bed(h->b)) { door_press = true; bed_use(h->x, h->y, h->z); return; }
         if (h->b == LIGHT || h->b == GOLDLIGHT) { if (!door_press) light_use(h->x, h->y, h->z); return; }
-        if (h->b == BEACON && M.mode != MODE_CREATIVE) {   /* a keep: its store, then travel; a beacon not founded: found it */
+        if (h->b == BEACON) {   /* a keep: its store, then travel; a beacon not founded: found it */
             door_press = true;
             int k = keep_at(h->x, h->y, h->z);
             if (k < 0) { menu_open(SC_KEEP, 0); keep_spot(h->x, h->y, h->z); return; }
@@ -1022,7 +1022,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         if (sky_at(qx, qy + 1, qz) == 0) {
             goal(G_BEACON);
             album_find(AL_PLACE, PL_BEACON);
-            if (M.mode != MODE_CREATIVE) { menu_open(SC_KEEP, 0); keep_spot(qx, qy, qz); }   /* KEEPER: no end; found a keep */
+            { menu_open(SC_KEEP, 0); keep_spot(qx, qy, qz); }   /* KEEPER: no end; found a keep */
         }
         else toast("THE BEACON NEEDS OPEN SKY", "PLACE IT OUTSIDE");   /* answer */
     }
@@ -1136,7 +1136,7 @@ static void survival_rules(bool moving)
 {
     bool creative = M.mode == MODE_CREATIVE;
     if (P.hurt_t) P.hurt_t--;
-    if (!creative) thin_ice();
+    thin_ice();
     body_tick(moving, in_water(1.0f) ? 2 : in_water(0.0f));
     if (creative) { P.hp = 20; P.food = 20; P.air = 300; return; }
     /* hunger: faster while moving or mining */

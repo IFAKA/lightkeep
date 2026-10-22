@@ -149,6 +149,26 @@ int main(int argc, char **argv)
     CHECK(out[0] * 10 >= out[1] * 3 && out[0] * 20 <= out[1] * 11, "Glooms out on the land at full moon 30-55%% of new moon's (%ld, %ld)", out[0], out[1]);
     CHECK(graze[0] > 0 && graze[1] == 0, "grazers out by a full moon, none at new (%d, %d)", graze[0], graze[1]);
 
+    /* ---------- creative: the same night (Glooms come as ever), only they let you be ---------- */
+    M.mode = MODE_CREATIVE;
+    int cborn = 0, hurt = 0, cmost;
+    for (int night = 0; night < 3; night++) {
+        svc_day = newm + (uint32_t)night;
+        mobs_clear();
+        uint8_t was[MAX_MOBS];
+        memset(was, 0, sizeof was);
+        for (M.tod = (uint32_t)deep; M.tod >= (uint32_t)deep && M.tod < LK_DAY_LEN - 60;) {
+            step();
+            hurt += P.hp < 20;
+            for (int i = 0; i < MAX_MOBS; i++) { if (mobs[i].type == MOB_GLOOM && was[i] != MOB_GLOOM) cborn++; was[i] = mobs[i].type; }
+        }
+    }
+    svc_day = newm; mobs_clear();
+    for (int i = 0; i < 3; i++) { M.tod = LK_DAY_LEN - 10; director_step(1 << 20); step(); }
+    cmost = director_danger(&(int){0});
+    printf("creative, three new-moon nights: %d Glooms came, the most a night may send %d, frames hurt %d\n", cborn, cmost, hurt);
+    CHECK(cborn > 0 && cmost == most[1] && hurt == 0, "creative: the same night's Glooms and danger, you unhurt (%d, %d, %d)", cborn, cmost, hurt);
+
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

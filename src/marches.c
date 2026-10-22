@@ -639,7 +639,6 @@ static void settle(int li)
  * (like a chunk border), analytically per ray column: nothing is stored here. */
 bool march_region(region_t *g)
 {
-    if (M.mode == MODE_CREATIVE) return false;
     int ring, sector;
     place((int)floorf(P.x), (int)floorf(P.z), &ring, &sector);
     g->sx = M.sx; g->sz = M.sz;
@@ -655,7 +654,6 @@ bool march_region(region_t *g)
 
 bool march_goal(int *x, int *z, int *town)
 {
-    if (M.mode == MODE_CREATIVE) return false;
     int px = (int)floorf(P.x), pz = (int)floorf(P.z), ring, sector, s = march_at(px, pz, &ring, &sector);
     float best = 1e30f;
     if (s == MS_OPEN) {                                   /* here: short of lanterns, a town to set; else nothing to find */
@@ -685,7 +683,7 @@ uint32_t march_wall_sig(void) { region_t g; return march_region(&g) ? 1u + (uint
 
 void marches_tick(uint32_t frame)
 {
-    if (M.mode == MODE_CREATIVE || frame % 15) return;
+    if (frame % 15) return;
     int x = ffloor(P.x), z = ffloor(P.z), ring, sector;
     see(x, z);
     place(x, z, &ring, &sector);
@@ -719,7 +717,6 @@ static void mul_line(char *t, int n, const uint16_t mul[NKR])
 
 bool march_hud(char l[3][48], int *col)
 {
-    if (M.mode == MODE_CREATIVE) return false;
     int x = ffloor(P.x), z = ffloor(P.z), ring, sector, s = march_at(x, z, &ring, &sector);
     bool beacon = P.inv[P.sel].n && P.inv[P.sel].id == BEACON;
     if (!ring || (!beacon && hud_t <= 0)) return false;

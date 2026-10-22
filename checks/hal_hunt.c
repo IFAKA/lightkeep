@@ -68,7 +68,8 @@ int main(void)
 {
     runner_init();
     chosen_seed = 4242;
-    start_world(1, MODE_CREATIVE);                             /* no Glooms */
+    start_world(1, MODE_CREATIVE);
+    S.nights = NIGHTS_NONE;                                    /* no Glooms */
     toast_clear();
     sx = ffloor(P.x); sz = ffloor(P.z); gy = colh_at(sx, sz);
     for (int dz = -20; dz <= 12; dz++) for (int dx = -20; dx <= 20; dx++) {   /* a cleared, flat field */

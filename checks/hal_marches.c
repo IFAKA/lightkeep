@@ -381,11 +381,11 @@ int main(void)
     idle(8); shot("marches-8-late");
     back_to_play();
 
-    /* ---------- creative: nothing ---------- */
+    /* ---------- creative: the same regions ---------- */
     start_world(2, MODE_CREATIVE);
     idle(3);
     go(mx, mz); idle(20);
-    CHECK(!march_hud(l, &col) && marches_rows() == 0, "creative: no marches");
+    CHECK(march_hud(l, &col), "creative: the region's panel, as in survival");
 
     printf("marches: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches, fails || mismatches ? "FAIL" : "PASS");
     return fails || mismatches;

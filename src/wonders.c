@@ -409,7 +409,7 @@ void wonders_refresh(void)
     bool was = next_on;
     int16_t ocx = nextw.cx, ocz = nextw.cz;
     next_on = false;
-    if (M.awake && M.mode != MODE_CREATIVE) {
+    if (M.awake) {
         wonder_t w;
         if (M.tgt_on && wonder_in_cell(M.tgt_cx, M.tgt_cz, &w) && !wonder_lit(&w)) { nextw = w; next_on = true; }
         else {
@@ -476,7 +476,7 @@ static void arrow_next(void)
 /* The lights wake (the first morning, or the first one found and lit). */
 void wonders_wake(void)
 {
-    if (M.awake || M.mode == MODE_CREATIVE) return;
+    if (M.awake) return;
     M.awake = 1;
     wonders_refresh();
     if (!next_on) return;
@@ -489,7 +489,6 @@ void wonders_wake(void)
 void wonders_tick(uint32_t frame)
 {
     if (grow_t) grow_t--;
-    if (M.mode == MODE_CREATIVE) return;
     if (frame % 60 == 0) {
         bool was = next_on;
         int16_t ocx = nextw.cx, ocz = nextw.cz;
@@ -530,7 +529,6 @@ int wonder_claim(int x, int y, int z)
 {
     wonder_t w;
     if (!wonder_at(x, z, &w) || w.x != x || w.y != y || w.z != z || wonder_lit(&w)) return -2;
-    if (M.mode == MODE_CREATIVE) return -2;
     if (!set_block(x, y, z, LIT)) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return -2; }
     M.lit++; SES.lit++; tally_lit(); trail(TK_LIT, 0);
     if (auto_arrow) { auto_arrow = false; guide_off(); }   /* lit: the arrow the arrival turned on goes with it */
