@@ -24,16 +24,21 @@
  *            drawn alone 3-7 blocks off in three lands: the nearest other drawing is its own kind in 9 of 10 at least,
  *            each stands out from the ground under it (0.12 of full a channel or more; a sitting bird 0.15), and a bird
  *            or butterfly is taken for a new kind at most once in 18
+ *   found    tiny life found at a glance (the readability pass): a frog, a mouse, a heron, a dragonfly, a sitting bird
+ *            by day and a worm at dawn in rain and on a soaked night, 3 blocks off in three lands, against the same view
+ *            without it: 12 ray pixels or more, 2 across (Johnson: detect), a quarter at 3:1 against what they cover
+ *            (WCAG 1.4.11, the flare scaled to the view's light) or as much by contrast times area (Ricco)
  *
  * usage: build/fauna [DIR]   (exit status 1 on a failure; DIR: lineup.ppm, wild ones of 0.5 to 100 kg side by side;
  *        birds0..2a/b.ppm, the eight ways of life sitting, and four passing over, in a cold, a middling and a warm wet land;
- *        small.ppm: each small kind 3 blocks off as on the screen, in the
+ *        found_KIND_N.ppm: each found scene before and after, 4x; small.ppm: each small kind 3 blocks off as on the screen, in the
  *        three lands; small0.ppm, small1.ppm: the new kinds side by side, then in their other media with a bird and a butterfly)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <stdlib.h>
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
@@ -60,6 +65,21 @@ static void ppm(const char *path, const uint16_t *fb)
     fprintf(f, "P6\n%d %d\n255\n", SCREEN_W, SCREEN_H);
     for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
         uint16_t c = fb[i];
+        unsigned char rgb[3] = {(unsigned char)((c >> 11 & 31) * 255 / 31), (unsigned char)((c >> 5 & 63) * 255 / 63), (unsigned char)((c & 31) * 255 / 31)};
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+}
+/* Before and after side by side, the 64 x 48 pixels round (cx, cy), each drawn 4 x 4: what a tiny one adds to the view. */
+static void ppm_pair(const char *path, const uint16_t *a, const uint16_t *b, int cx, int cy)
+{
+    enum { W = 64, H = 48, Z = 4 };
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    fprintf(f, "P6\n%d %d\n255\n", 2 * W * Z + Z, H * Z);
+    for (int y = 0; y < H * Z; y++) for (int x = 0; x < 2 * W * Z + Z; x++) {
+        int side = x >= W * Z + Z, sx = cx - W / 2 + (side ? x - W * Z - Z : x) / Z, sy = cy - H / 2 + y / Z;
+        uint16_t c = x >= W * Z && x < W * Z + Z ? 0xFFFF : sx < 0 || sy < 0 || sx >= SCREEN_W || sy >= SCREEN_H ? 0 : (side ? b : a)[sy * SCREEN_W + sx];
         unsigned char rgb[3] = {(unsigned char)((c >> 11 & 31) * 255 / 31), (unsigned char)((c >> 5 & 63) * 255 / 63), (unsigned char)((c & 31) * 255 / 31)};
         fwrite(rgb, 1, 3, f);
     }
@@ -267,6 +287,123 @@ static void small_read(const char *dir)
     }
 }
 
+/* Found at a glance (the readability pass): each tiny kind 3 blocks off where the player meets it (a frog and a mouse
+   on grass and on sand by day, a heron, a dragonfly and a sitting bird on grass by day, a worm on grass and on dirt at
+   dawn in the rain and on a soaked night by a held torch), in three lands, two spots each, drawn against the same view
+   without it. Its drawing must be found, not a speck: at least FOUND_PX of the 160x120 ray grid's pixels, 2 across its
+   narrowest (Johnson 1958: detection takes a cycle, 2 pixels, across the critical dimension; recognition 3-4 cycles),
+   and a quarter of them at a 3:1 luminance ratio or more against what they cover (WCAG 2.1 SC 1.4.11, non-text
+   contrast; Blackwell 1946: the smaller a target, the more contrast it needs). */
+#define FOUND_PX 12
+static double lum565(uint16_t c)                    /* relative luminance (WCAG): sRGB to linear */
+{
+    double ch[3] = {(c >> 11 & 31) / 31.0, (c >> 5 & 63) / 63.0, (c & 31) / 31.0};
+    for (int i = 0; i < 3; i++) ch[i] = ch[i] <= 0.04045 ? ch[i] / 12.92 : pow((ch[i] + 0.055) / 1.055, 2.4);
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+typedef struct { double px, across, pop; } found_t;
+static bool found(const uint16_t *a, const uint16_t *b, int cx, int cy, found_t *f)   /* within 40 pixels of (cx, cy) */
+{
+    int x0 = SCREEN_W, y0 = SCREEN_H, x1 = -1, y1 = -1, n = 0, pop = 0, nm = 0;
+    double m = 0;
+    for (int y = cy - 40; y <= cy + 40; y++) for (int x = cx - 40; x <= cx + 40; x++)
+        if (x >= 0 && y >= 0 && x < SCREEN_W && y < SCREEN_H) { m += lum565(a[y * SCREEN_W + x]); nm++; }
+    m = nm ? m / nm : 0;
+    double flare = 0.05 * (m < 0.18 ? m / 0.18 : 1);   /* WCAG's flare for a screen whose white is 1; an eye adapted to a dim view takes
+                                                          its mean for middle grey (18%), so the flare shrinks with the view's light */
+    for (int y = cy - 40; y <= cy + 40; y++) for (int x = cx - 40; x <= cx + 40; x++) {
+        if (x < 0 || y < 0 || x >= SCREEN_W || y >= SCREEN_H) continue;
+        uint16_t c = b[y * SCREEN_W + x], u = a[y * SCREEN_W + x];
+        if (c == u) continue;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        double lc = lum565(c), lu = lum565(u), r = lc > lu ? (lc + flare) / (lu + flare) : (lu + flare) / (lc + flare);
+        n++; pop += r >= 3.0;
+    }
+    if (!n) { f->px = f->across = f->pop = 0; return false; }
+    f->px = (double)n / (LK_SCALE * LK_SCALE);
+    int w = x1 - x0 + 1, h = y1 - y0 + 1;
+    f->across = (double)(w < h ? w : h) / LK_SCALE;
+    f->pop = (double)pop / n;
+    return true;
+}
+enum { FK_FROG, FK_MOUSE, FK_HERON, FK_DART, FK_BIRD, FK_WORM, FK_N };
+static const char *const fk_name[FK_N] = {"frog", "mouse", "heron", "dragonfly", "sitting bird", "worm"};
+static void tiny_found(const char *dir)
+{
+    static const struct { int kind, ground, when; const char *name; } sc[] = {   /* when: 0 day, 1 dawn rain, 2 soaked night by a held torch */
+        {FK_FROG, GRASS, 0, "grass by day"}, {FK_FROG, SAND, 0, "sand by day"}, {FK_MOUSE, GRASS, 0, "grass by day"}, {FK_MOUSE, SAND, 0, "sand by day"},
+        {FK_HERON, GRASS, 0, "grass by day"}, {FK_DART, GRASS, 0, "grass by day"}, {FK_BIRD, GRASS, 0, "grass by day"},
+        {FK_WORM, GRASS, 1, "grass at dawn in rain"}, {FK_WORM, DIRT, 1, "dirt at dawn in rain"},
+        {FK_WORM, GRASS, 2, "grass on a soaked night, torch in hand"}, {FK_WORM, DIRT, 2, "dirt on a soaked night, torch in hand"},
+    };
+    enum { NSC = sizeof sc / sizeof sc[0] };
+    static uint16_t fa[SCREEN_W * SCREEN_H], fb[SCREEN_W * SCREEN_H];
+    static const int lands[3][2] = {{0, -5000}, {0, 0}, {3000, 3000}};
+    static const uint32_t when_tod[3] = {LK_DAY_LEN / 3, LK_DAY_LEN / 60, LK_DAY_LEN * 85 / 100};
+    double px[NSC] = {0}, across[NSC] = {0}, pop[NSC] = {0}, worst[NSC];
+    int ns[NSC] = {0};
+    for (int s = 0; s < NSC; s++) worst[s] = 1e9;
+    for (int l = 0; l < 3; l++) {
+        int bx = lands[l][0], bz = lands[l][1];
+        for (int t = 0; t < 4000; t += 97) {
+            int x = bx + (t % 13) * 37, z = bz + t / 13 * 41, h = kind_home(x, z), c = h >> 4, w = h & 15;
+            if ((l == 0 && c >= 12) || (l == 1 && c >= 6 && c <= 9) || (l == 2 && c <= 4 && w >= 9)) { bx = x; bz = z; break; }
+        }
+        for (int s = 0; s < NSC; s++) {
+            world_load((float)bx + 0.5f, (float)bz + 0.5f);
+            int gy = colh_at(bx, bz);
+            for (int dz = -8; dz <= 8; dz++) for (int dx = -2; dx <= 12; dx++) {
+                set_block(bx + dx, gy - 1, bz + dz, dx >= 1 ? sc[s].ground : GRASS);
+                for (int y = gy; y < gy + 12 && y < WH; y++) set_block(bx + dx, y, bz + dz, AIR);
+            }
+            climate_hold(sc[s].when == 1 ? 200 : 0, 0); soil_hold = sc[s].when ? SOIL_MAX : SOIL_FREE;
+            P.inv[0] = sc[s].when == 2 ? (slot_t){TORCH, 1, 0} : (slot_t){0}; P.sel = 0;
+            M.tod = when_tod[sc[s].when];
+            P.x = (float)bx + 0.5f; P.z = (float)bz + 0.5f; P.y = (float)gy; P.yaw = 0.0f; P.pitch = sc[s].kind == FK_DART ? -0.4f : -0.62f;   /* the spot a little over the middle (a region's card covers the lower middle) */
+            for (int i = 0; i < 4; i++) { input_t in = {0}; M.tod = when_tod[sc[s].when]; runner_step(in); }
+            M.tod = when_tod[sc[s].when];
+            for (int v = 0; v < 2; v++) {
+                int x = bx + 3, z = bz + (v ? 1 : -1);
+                sign_see_t w = {(float)x + 0.5f, (float)gy + 0.02f, (float)z + 0.5f, SG_WORM, (uint8_t)(sc[s].when == 1), (uint8_t)(v ? 2 : 5)};
+                mobs_clear(); small_clear(); worms_only(NULL); toast_clear();
+                game_render_full(fa);
+                switch (sc[s].kind) {
+                case FK_FROG: small_put_kind(x, gy, z, SK_FROG, LM_GROUND, v); break;
+                case FK_MOUSE: small_put_kind(x, gy, z, SK_MOUSE, LM_GROUND, v); break;
+                case FK_HERON: small_put_kind(x, gy, z, SK_HERON, LM_GROUND, v); break;
+                case FK_DART: small_put_kind(x, gy, z, SK_DART, LM_AIR, v); break;
+                case FK_BIRD: small_put_as(x, z, (l * 3 + v * 4) % NSONG, false); break;
+                default: worms_only(&w);
+                }
+                game_render_full(fb);
+                int cx, cy;
+                float ox = (float)x + 0.5f, oy = (float)gy + 0.1f, oz = (float)z + 0.5f;   /* where it is now (a dragonfly darts about its spot) */
+                small_see_t so;
+                for (int k = 0; k < SMALL_N * 3; k++) if (small_see(k, &so)) { ox = so.x; oy = so.y + 0.05f; oz = so.z; break; }
+                if (!render_project(ox, oy, oz, &cx, &cy)) continue;
+                found_t f;
+                found(fa, fb, cx, cy, &f);
+                px[s] += f.px; across[s] += f.across; pop[s] += f.pop; ns[s]++;
+                double sc_ = f.px < FOUND_PX ? f.px / FOUND_PX : f.across < 2 ? f.across / 2 : f.pop < 0.25 ? f.pop / 0.25 : 1;
+                if (sc_ < worst[s]) worst[s] = sc_;
+                if (dir && l == 1 && v == 0) {
+                    char path[256];
+                    snprintf(path, sizeof path, "%s/found_%s_%d.ppm", dir, fk_name[sc[s].kind], s);
+                    for (char *q = path + strlen(dir); *q; q++) if (*q == ' ') *q = '_';
+                    ppm_pair(path, fa, fb, cx, cy);
+                }
+            }
+            worms_field(); climate_hold(-1, -1); soil_hold = SOIL_FREE; P.inv[0] = (slot_t){0};
+        }
+    }
+    for (int s = 0; s < NSC; s++) {
+        double n = ns[s] ? ns[s] : 1;
+        printf("found 3 blocks off: %s on %s: %.1f px, %.1f across, %.0f%% at 3:1\n", fk_name[sc[s].kind], sc[s].name, px[s] / n, across[s] / n, 100 * pop[s] / n);
+        CHECK(ns[s] == 6 && px[s] / n >= FOUND_PX && across[s] / n >= 2 && (pop[s] / n >= 0.25 || pop[s] / n * px[s] / n >= 2 * FOUND_PX),
+              "a %s on %s is found, not a speck (%.1f px of %d, %.1f across of 2, %.0f%% at 3:1 of 25%%)", fk_name[sc[s].kind], sc[s].name, px[s] / n, FOUND_PX, across[s] / n, 100 * pop[s] / n);
+    }
+}
+
 int main(int argc, char **argv)
 {
     runner_init();
@@ -428,6 +565,7 @@ int main(int argc, char **argv)
     }
 
     small_read(argc > 1 ? argv[1] : NULL);
+    tiny_found(argc > 1 ? argv[1] : NULL);
     if (argc > 1) lineup(argv[1]);
     printf("fauna: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

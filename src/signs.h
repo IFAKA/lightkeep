@@ -33,6 +33,8 @@ size_t signs_ram(void);
 #define WORM_GRID ((2 * WORM_R + 1) * (2 * WORM_R + 1))
 bool   worms_square(int gx, int gz, sign_see_t *o);   /* the worm in a grid square now (look: 1 all out, in rain) */
 bool   worms_see(int i, sign_see_t *o);   /* i < WORM_GRID: one there now round the player */
+void   worms_only(const sign_see_t *o);    /* (tests) only this worm shown (NULL: none), till worms_field() */
+void   worms_field(void);
 int    worms_soil(int x, int z);           /* how rich in worms the soil is: 0..255 */
 int    worms_wet(void);                    /* where the player is: 0 none come up, 1 soaked ground, 2 rain */
 bool   worm_take(int x, int y, int z);     /* the break press on block x, y, z: a worm on it picked up (the caller gives I_WORM) */

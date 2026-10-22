@@ -525,6 +525,7 @@ typedef struct {
 } vis_t;
 
 #define VIS_NIB 2
+#define VIS_RIM 4                          /* drawn with a rim a ray pixel wide in pal[7] (add_rim) */
 #define NFX 5                              /* bits in the air: a broken block's, a gift's, glints, smoke (MAX_VIS's room) */
 #define MAX_VIS ((MAX_MOBS + 1) * 3 + NFX) /* a mob (or the player in a photo), its hat, its hearts; the bits */
 _Static_assert(MAX_VIS <= 32, "the row and cell masks are 32 bits");
@@ -1338,7 +1339,20 @@ uint32_t fx_sig(void)
     return h;
 }
 
+static void add_pal(float x, float y, float z, float sw, float sh, const uint8_t *px, int w, int h, const uint16_t *c, int nc, bool glow, uint16_t rim);
 static void add_shape(float x, float y, float z, float sw, float sh, const uint8_t *px, int w, int h, uint16_t c, bool glow)   /* a flat shape of one colour, sw x sh blocks */
+{
+    add_pal(x, y, z, sw, sh, px, w, h, &c, 1, glow, 0);
+}
+/* A tiny one found at a glance (LIFE.md, the readability pass): its mask (1 the body, 2 an eye, wings, a shine) with a
+   rim one ray pixel wide round it on the screen, outside the body (mob_px). The rim is the body's own colour at a third (a
+   shade-matched outline, not black): it parts the body from any ground and doubles the pixels a speck covers. */
+static void add_rim(float x, float y, float z, float sw, float sh, const uint8_t *px, int w, int h, uint16_t c, uint16_t c2)
+{
+    const uint16_t pal[2] = {c, c2};
+    add_pal(x, y, z, sw, sh, px, w, h, pal, 2, false, scale565(c, 4));
+}
+static void add_pal(float x, float y, float z, float sw, float sh, const uint8_t *px, int w, int h, const uint16_t *c, int nc, bool glow, uint16_t rim)   /* texel i + 1 in colour c[i]; a rim if not 0 */
 {
     float cx = x - cam.ex, cy = y - cam.ey, cz = z - cam.ez;
     float zc = cx * cam.fx + cy * cam.fy + cz * cam.fz;
@@ -1347,6 +1361,7 @@ static void add_shape(float x, float y, float z, float sw, float sh, const uint8
     float jc = (1.0f - (cx * cam.ux + cy * cam.uy + cz * cam.uz) / zc / cam.tv) * (RH * 0.5f);
     float hw = sw * 0.5f / zc * (RW * 0.5f) / cam.th, hh = sh * 0.5f / zc * (RW * 0.5f) / cam.th;
     if (hw < 0.5f * (float)w) { hh *= 0.5f * (float)w / hw; hw = 0.5f * (float)w; }   /* at least a pixel a texel */
+    if (rim && hh < 0.5f * (float)h) hh = 0.5f * (float)h;   /* a tiny one's every row too: its eye, its wings */
     if (ic + hw < 0 || ic - hw > RW || jc + hh < 0 || jc - hh > RH) return;
     vis_t v;
     memset(&v, 0, sizeof v);
@@ -1354,9 +1369,16 @@ static void add_shape(float x, float y, float z, float sw, float sh, const uint8
     v.ii0 = ffloor(v.i0); v.ii1 = ffloor(v.i1) + 1; v.jj0 = ffloor(v.j0); v.jj1 = ffloor(v.j1) + 1;
     v.w = w; v.h = h; v.px = px; v.su = (float)w / (v.i1 - v.i0); v.sv = (float)h / (v.j1 - v.j0);
     v.t = (int)(zc * ONE);
-    int fog = fog_of(v.t);
-    uint16_t col = glow ? c : scale565(c, lk[light_at(ffloor(x), ffloor(y), ffloor(z))]);
-    v.pal[1] = fog ? blend565(col, cam.fogc, fog) : col;
+    int fog = fog_of(v.t), l = lk[light_at(ffloor(x), ffloor(y), ffloor(z))];
+    for (int i = 0; i < nc; i++) {
+        uint16_t col = glow ? c[i] : scale565(c[i], l);
+        v.pal[i + 1] = fog ? blend565(col, cam.fogc, fog) : col;
+    }
+    if (rim) {
+        rim = scale565(rim, l);
+        v.pal[7] = fog ? blend565(rim, cam.fogc, fog) : rim;
+        v.flip |= VIS_RIM; v.ii0--; v.ii1++; v.jj0--; v.jj1++;
+    }
     push_vis(&v);
 }
 static void add_dot(float x, float y, float z, float s, uint16_t c) { add_shape(x, y, z, s, s, dot_px, 1, 1, c, false); }
@@ -1458,7 +1480,8 @@ static void add_fish(void)
 
 /* Small life (small.c): a bird by its body (kinds.c bird_body: its way of life and land), sitting as long as its
    tail, upright on a trunk, or in the air a V or a caret of round or long pointed wings; a butterfly two wings or
-   one edge-on, by its land's colours; a firefly a lit dot. Last in the list: dropped first. */
+   one edge-on, by its land's colours; a firefly a lit dot. What sits on the ground or a trunk has a rim (add_rim).
+   Last in the list: dropped first. */
 static void add_small(void)
 {
     static const uint8_t round[2][6] = {{1, 0, 1, 0, 1, 0}, {0, 1, 0, 1, 0, 1}}, two[2] = {1, 1},
@@ -1475,10 +1498,10 @@ static void add_small(void)
             if (o.wing) {
                 bool pt = b.wing >= 8;
                 add_shape(o.x, o.y, o.z, L * (1.6f + 0.08f * (float)b.wing), L * 0.6f, pt ? sharp[o.wing - 1] : round[o.wing - 1], pt ? 5 : 3, 2, c, false);
-            } else if (o.trunk) add_shape(o.x, o.y + L * 0.5f, o.z, L * 0.4f, L, up, 2, 3, c, false);
-            else if (b.tail == 0) add_shape(o.x, o.y + L * 0.25f, o.z, L * 0.6f, L * 0.5f, sit0, 2, 2, c, false);
-            else if (b.tail == 1) add_shape(o.x, o.y + L * 0.25f, o.z, L * 0.8f, L * 0.5f, sit1, 3, 2, c, false);
-            else add_shape(o.x, o.y + L * 0.25f, o.z, L, L * 0.5f, sit2, 4, 2, c, false);
+            } else if (o.trunk) add_rim(o.x, o.y + L * 0.5f, o.z, L * 0.4f, L, up, 2, 3, c, c);
+            else if (b.tail == 0) add_rim(o.x, o.y + L * 0.25f, o.z, L * 0.6f, L * 0.5f, sit0, 2, 2, c, c);
+            else if (b.tail == 1) add_rim(o.x, o.y + L * 0.25f, o.z, L * 0.8f, L * 0.5f, sit1, 3, 2, c, c);
+            else add_rim(o.x, o.y + L * 0.25f, o.z, L, L * 0.5f, sit2, 4, 2, c, c);
         } else if (o.kind == SK_FLY) {
             uint8_t wing[3];
             fly_rgb(o.look, o.hx, o.hz, wing);
@@ -1487,11 +1510,11 @@ static void add_small(void)
             else add_dot(o.x, o.y, o.z, 0.06f, c);
         } else if (o.kind == SK_GLOW) add_shape(o.x, o.y, o.z, 0.08f, 0.08f, dot_px, 1, 1, RGB565(210, 255, 90), true);
         else {                                         /* a LIFE.md kind: its body (kinds.c small_body) and its own outline */
-            static const uint8_t frog[15] = {0, 0, 0, 1, 1,  0, 1, 1, 1, 1,  1, 1, 1, 1, 0},   /* sitting, head up */
-                leap[12] = {0, 0, 0, 1, 1, 1,  1, 1, 1, 1, 0, 0}, eyes[3] = {1, 0, 1},
+            static const uint8_t frog[15] = {0, 0, 0, 1, 2,  0, 1, 1, 1, 1,  1, 1, 1, 1, 0},   /* sitting, head up, its gold eye */
+                leap[12] = {0, 0, 0, 1, 1, 2,  1, 1, 1, 1, 0, 0}, eyes[3] = {1, 0, 1},
                 bat[2][21] = {{1, 0, 0, 0, 0, 0, 1,  1, 1, 0, 1, 0, 1, 1,  0, 1, 1, 1, 1, 1, 0},   /* wings up; down, the fingers' scallops */
                               {0, 0, 0, 1, 0, 0, 0,  0, 1, 1, 1, 1, 1, 0,  1, 1, 0, 1, 0, 1, 1}},
-                body[6] = {1, 1, 1, 1, 1, 1}, wings[2][4] = {{1, 1, 1, 1}, {0, 1, 1, 0}},
+                dart[2][12] = {{0, 2, 2, 2, 2, 0,  1, 1, 1, 1, 1, 1}, {0, 0, 2, 2, 0, 0,  1, 1, 1, 1, 1, 1}},   /* wings out, then back; the body */
                 heron[28] = {0, 1, 1, 1,  0, 1, 0, 0,  1, 1, 0, 0,  1, 1, 1, 0,  1, 1, 1, 1,  0, 1, 0, 0,  0, 1, 0, 0},   /* head and bill, the neck's S, legs */
                 mouse[10] = {0, 0, 1, 1, 1,  1, 1, 1, 1, 0};   /* body, and the tail behind */
             small_body_t b;
@@ -1506,17 +1529,11 @@ static void add_small(void)
             switch (o.kind) {
             case SK_FROG:
                 if (o.medium == LM_WATER) add_shape(o.x, o.y + 0.02f, o.z, L * 0.5f, L * 0.15f, eyes, 3, 1, c2, false);
-                else if (o.wing) add_shape(o.x, o.y + L * 0.2f, o.z, L * 1.3f, L * 0.4f, leap, 6, 2, c, false);
-                else {
-                    add_shape(o.x, o.y + L * 0.3f, o.z, L, L * 0.6f, frog, 5, 3, c, false);
-                    add_shape(o.x + cam.rx * L * 0.3f, o.y + L * 0.52f, o.z + cam.rz * L * 0.3f, L * 0.2f, L * 0.2f, dot_px, 1, 1, c2, false);   /* its gold eye */
-                }
+                else if (o.wing) add_rim(o.x, o.y + L * 0.2f, o.z, L * 1.3f, L * 0.4f, leap, 6, 2, c, c2);
+                else add_rim(o.x, o.y + L * 0.3f, o.z, L, L * 0.6f, frog, 5, 3, c, c2);
                 break;
             case SK_BAT: add_shape(o.x, o.y, o.z, L, L * 0.4f, bat[o.wing == 2], 7, 3, c, false); break;
-            case SK_DART:
-                add_shape(o.x, o.y + L * 0.12f, o.z, L * 0.8f, L * 0.12f, wings[o.wing == 2], 4, 1, c2, false);
-                add_shape(o.x, o.y, o.z, L, L * 0.12f, body, 6, 1, c, false);
-                break;
+            case SK_DART: add_rim(o.x, o.y + L * 0.06f, o.z, L, L * 0.24f, dart[o.wing == 2], 6, 2, c, c2); break;
             case SK_HERON: {
                 int rows = o.medium == LM_WATER ? 5 : 7;    /* wading: its legs under the water */
                 add_shape(o.x, o.y + L * (float)rows / 14, o.z, L * 0.45f, L * (float)rows / 7, heron, 4, rows, c, false);
@@ -1524,8 +1541,8 @@ static void add_small(void)
                 break;
             }
             default:
-                if (o.medium == LM_SOIL) add_shape(o.x, o.y + L * 0.12f, o.z, L * 0.4f, L * 0.25f, two, 2, 1, c, false);   /* its head at the hole */
-                else add_shape(o.x, o.y + L * 0.22f, o.z, L * 1.6f, L * 0.45f, mouse, 5, 2, c, false);
+                if (o.medium == LM_SOIL) add_rim(o.x, o.y + L * 0.12f, o.z, L * 0.4f, L * 0.25f, two, 2, 1, c, c);   /* its head at the hole */
+                else add_rim(o.x, o.y + L * 0.22f, o.z, L * 1.6f, L * 0.45f, mouse, 5, 2, c, c);
             }
         }
     }
@@ -1563,14 +1580,14 @@ static void add_signs(void)
     }
     /* worms (signs.c): a pink curve on the wet ground, all out in rain, half out (the tail in its burrow) at night; as
        wide as it lies across the view. Last in the list: the first dropped. */
-    static const uint8_t worm[2][12] = {{0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1}, {0, 0, 1, 1, 1, 0, 1, 1, 0, 0, 0, 0}};
+    static const uint8_t worm[2][12] = {{0, 1, 2, 0, 0, 0,  1, 0, 0, 1, 1, 1}, {0, 0, 1, 2, 1, 0,  1, 1, 0, 0, 0, 0}};   /* a wet shine (2) */
     for (int i = 0; i < WORM_GRID; i++) {
         if (!worms_see(i, &o)) continue;
         float ex = o.x - cam.ex, ez = o.z - cam.ez, d2 = ex * ex + ez * ez;
         if (d2 > 9.0f * 9.0f) continue;
         float a = (float)o.dir * (6.2832f / 8), across = fabsf(fcos(a) * ez - fsin(a) * ex) / sqrtf(d2 + 0.01f);
         float len = o.look ? 0.42f : 0.24f;
-        add_shape(o.x, o.y + 0.03f, o.z, len * (0.6f + 0.4f * across), 0.08f, worm[o.dir & 1], 6, 2, RGB565(222, 128, 134), false);
+        add_rim(o.x, o.y + 0.03f, o.z, len * (0.6f + 0.4f * across), 0.08f, worm[o.dir & 1], 6, 2, RGB565(236, 136, 146), RGB565(255, 214, 220));
     }
 }
 
@@ -2329,6 +2346,17 @@ static void plot_part(uint16_t *fb, int i, int j, uint16_t col)
             for (int x = 0; x < LK_SCALE; x++) p[y * SCREEN_W + x] = col;
 }
 
+/* Vis v's texel at ray point (fi, fj), 0 if none. */
+static int vis_at(const vis_t *v, float fi, float fj)
+{
+    if (fi < v->i0 || fi >= v->i1 || fj < v->j0 || fj >= v->j1) return 0;
+    int tu = (int)((fi - v->i0) * v->su), tv = (int)((fj - v->j0) * v->sv);
+    if (tu >= v->w || tv >= v->h) return 0;                 /* float edge */
+    if (v->flip & 1) tu = v->w - 1 - tu;
+    int n = tv * v->w + tu;
+    return v->flip & VIS_NIB ? v->px[n >> 1] >> ((n & 1) << 2) & 15 : v->px[n];
+}
+
 /* The nearest mob covering ray (i, j) in front of the world, else col. */
 static uint16_t mob_px(int i, int j, int t, uint16_t col, unsigned mask)
 {
@@ -2337,12 +2365,10 @@ static uint16_t mob_px(int i, int j, int t, uint16_t col, unsigned mask)
         if (!(mask & (1u << k))) continue;
         const vis_t *v = &vis[k];
         if (v->t >= t) break;                                   /* sorted: the rest are farther */
-        if (fi < v->i0 || fi >= v->i1 || fj < v->j0 || fj >= v->j1) continue;
-        int tu = (int)((fi - v->i0) * v->su), tv = (int)((fj - v->j0) * v->sv);
-        if (tu >= v->w || tv >= v->h) continue;             /* float edge */
-        if (v->flip & 1) tu = v->w - 1 - tu;
-        int n = tv * v->w + tu, idx = v->flip & VIS_NIB ? v->px[n >> 1] >> ((n & 1) << 2) & 15 : v->px[n];
+        int idx = vis_at(v, fi, fj);
         if (idx) return v->pal[idx];
+        if ((v->flip & VIS_RIM) && (vis_at(v, fi - 1, fj) || vis_at(v, fi + 1, fj) || vis_at(v, fi, fj - 1) || vis_at(v, fi, fj + 1)))
+            return v->pal[7];
     }
     return col;
 }

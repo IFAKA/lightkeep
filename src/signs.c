@@ -173,7 +173,11 @@ uint32_t signs_sig(void)                   /* the squares' place, the wet, the k
  *
  * A worm keeps its square for a slot of a sixteenth of a day; one taken leaves its square bare for the day. */
 
-static size_t worms_ram(void) { return sizeof wwet + sizeof took + sizeof wmx + sizeof wmz; }
+static const sign_see_t *only;             /* (tests) worms_only: the one worm shown, or &no_worm none */
+static const sign_see_t no_worm;
+static size_t worms_ram(void) { return sizeof wwet + sizeof took + sizeof wmx + sizeof wmz + sizeof only; }
+void worms_only(const sign_see_t *o) { only = o ? o : &no_worm; }
+void worms_field(void) { only = NULL; }
 int worms_wet(void) { return bx == INT16_MIN ? 0 : wwet; }
 
 int worms_soil(int x, int z)               /* how rich in worms the soil is: its food x the place's wetness, 0..255 */
@@ -223,6 +227,7 @@ bool worms_square(int gx, int gz, sign_see_t *o)
 
 bool worms_see(int i, sign_see_t *o)
 {
+    if (only) { if (i || only == &no_worm) return false; *o = *only; return true; }
     int dx = i % (2 * WORM_R + 1) - WORM_R, dz = i / (2 * WORM_R + 1) - WORM_R;
     if (dx * dx + dz * dz > WORM_R * WORM_R + WORM_R) return false;
     return worms_square(bx + dx, bz + dz, o);

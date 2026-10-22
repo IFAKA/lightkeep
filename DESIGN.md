@@ -99,6 +99,12 @@ shapes cruising under the face: a single one by its size (forked tail when near,
 is where they bite (a cast there takes 1.36x a blind cast). None in deeper, murky (a lush bed) or dark water. Walk
 within 2 blocks and they dart off with a swirl and stay away 40 s (the spot bites a quarter as often meanwhile);
 sneak and they stay. TK_FISH 7 logs each scatter.
+Tiny life found by its rim (the readability pass, LIFE.md's risk "too much on screen"): a worm, a frog, a mouse, a dragonfly and a bird on the
+ground or a trunk are drawn with a rim one screen pixel (a ray, 2x2) wide round the body, outside it, in the body's own
+colour at an eighth (a shade-matched outline, not black), and every row of the shape at least a pixel; the frog's gold
+eye shows sitting and leaping, a worm has a wet shine. At 3 blocks each covers 24-47 ray pixels, 3.5-6 across, and a
+third to two thirds of them stand at 3:1 against what they cover, by day, at dawn in rain and on a soaked night
+(build/fauna, found).
 Worms after rain (LIFE.md 5): in rain, and on soaked ground after it, pink worms lie on open grass and dirt, most at
 night and at dawn (all out in rain, half out with the tail in the burrow when only soaked), more where the land is
 wet and green, none on dry ground, under snow, in the cold, or near a placed light (4 or more). Nothing is stored:
