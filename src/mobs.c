@@ -746,7 +746,7 @@ static void gloom_steer(mob_t *m, int i, uint32_t frame, float d2, float *wx, fl
         m->best = 0; m->stuck = 0;
         return;
     }
-    if (d2 < 4.0f) { m->best = 0; m->stuck = 0; return; }       /* close: it fights, it is not stuck */
+    if (d2 < 1.21f) { m->best = 0; m->stuck = 0; return; }      /* in reach of a blow: it fights, it is not stuck (at 2 blocks a bush between can hold it) */
     if (m->best <= 0 || d2 < m->best - 1.0f || d2 > m->best + 4.0f) { m->best = d2; m->stuck = 0; return; }
     m->stuck++;
     if (pf.owner == i && pf_busy(frame)) {                      /* its search goes on, a slice a frame */
