@@ -61,6 +61,7 @@ eclipse  build/eclipse
 aurora   build/aurora
 plants   build/plants
 seasons  build/seasons
+walk     build/walk
 chain    build/chain
 soil     build/soil
 marches  build/marches

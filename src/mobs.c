@@ -42,8 +42,10 @@ static int plan_of(const mob_t *m) { return kind_plan(m->type, home_of(m)); }   
 
 /* Its call, mood semitones off: a wild one's (or a pet's) from its body and land (kinds.c, kind_voice), the hopper's
    squeak, the rooter's grunt, the fox's bark; anything else as it was. */
+int mobs_calls;                                                /* calls made (tests: build/walk hears them) */
 static void call(const mob_t *m, int mood)
 {
+    mobs_calls++;
     if (!kind_drawn(m->type)) { sfx_at_pitch(m->type == MOB_GLOOM ? SFX_MOB_HURT : SFX_OINK, mood, m->x, m->y + 0.5f, m->z); return; }
     int open, semi = kind_voice(m->type, gene_of(m), home_of(m), mob_young(m), &open);
     sfx_voice(m->type == MOB_BUNNY ? SFX_SQUEAK : m->type == MOB_FOX ? SFX_YIP : SFX_OINK, semi + mood, open, m->x, m->y + 0.5f, m->z);
@@ -313,7 +315,7 @@ static void wild_year(uint32_t frame)
     if (mood.night && (int)(r & 255) < wild_hunters(ffloor(P.x), ffloor(P.z)) / 2) {
         float a = (float)(r >> 8 & 1023) * (2 * PI_F / 1024);
         int x = ffloor(P.x + fcos(a) * 10.0f), z = ffloor(P.z + fsin(a) * 10.0f), y = in_window(x, z) ? colh_at(x, z) : 0;
-        if (y > 0 && get(x, y - 1, z) == LEAVES && !wild_burnt(x, z)) sfx_at(SFX_HOOT, (float)x + 0.5f, (float)y, (float)z + 0.5f);
+        if (y > 0 && get(x, y - 1, z) == LEAVES && !wild_burnt(x, z)) mobs_calls++, sfx_at(SFX_HOOT, (float)x + 0.5f, (float)y, (float)z + 0.5f);
     }
     for (int i = 0; i < MAX_MOBS; i++) {
         mob_t *m = &mobs[i];
@@ -1134,4 +1136,4 @@ uint32_t mobs_sig(void)
     return h;
 }
 
-size_t mobs_ram(void) { return sizeof mobs + sizeof sun_xz + sizeof nsun + sizeof sun_ver + sizeof tension + sizeof rain_night + sizeof moon_night + sizeof wave_log + sizeof wave_hold + sizeof calm_t + sizeof pf_n + sizeof pf_at + sizeof pf_path; }
+size_t mobs_ram(void) { return sizeof mobs + sizeof mobs_calls + sizeof sun_xz + sizeof nsun + sizeof sun_ver + sizeof tension + sizeof rain_night + sizeof moon_night + sizeof wave_log + sizeof wave_hold + sizeof calm_t + sizeof pf_n + sizeof pf_at + sizeof pf_path; }
