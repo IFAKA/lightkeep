@@ -203,12 +203,16 @@ static void arc_dir(float f, float d[3])                   /* the sky's one arc,
 
 static int day_q(void);            /* the day's quarter, later in the file */
 float sun_L[3];                    /* the sun's direction now (sky_S over 3: day), sky.h */
-int sun_on;
-void sun_refresh(void)             /* called when the sky's mood changes (lightkeep.c update_sky): the march in render.c reads it */
+int sun_on, sun_warm;              /* sun_warm: the sun under 30 over the horizon (the day's gold hours) */
+void sun_refresh(void)             /* called when the sky's mood changes (lightkeep.c update_sky): the march and the gold in render.c read it */
 {
     int f = day_q();
     sun_on = sky_S > 3 && f > 0;       /* f is -1 in the dark (night_start), 0..512 in the day: the sun only over 0 */
-    if (sun_on) arc_dir((float)f * (1.0f / 512), sun_L);
+    sun_warm = 0;
+    if (sun_on) {
+        arc_dir((float)f * (1.0f / 512), sun_L);
+        sun_warm = sun_L[1] < 0.5f;    /* under 30 degrees: the beam's colour is what a photograph sees at golden hour */
+    }
 }
 static bool moon_dir(float d[3])
 {

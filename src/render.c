@@ -70,8 +70,18 @@ static const uint16_t fire_add[33] = {
     RGB565(28, 11, 0), RGB565(26, 10, 0), RGB565(24, 10, 0), RGB565(23, 9, 0), RGB565(22, 8, 0), RGB565(20, 8, 0), RGB565(18, 7, 0), RGB565(17, 7, 0),
     RGB565(15, 6, 0), RGB565(14, 6, 0), RGB565(12, 5, 0), RGB565(10, 4, 0), RGB565(8, 3, 0), RGB565(6, 2, 0), RGB565(4, 2, 0), RGB565(2, 1, 0),
 };
+/* The low sun's beam (fire 3): the face that square faces the sun at dawn and dusk leans gold, while what the beam
+ * does not reach keeps the sky's blue (the two lights of a clear low day, as a photograph sees: a golden sun side,
+ * a cool blue side). Softer than fire's orange (the sun is yellow-gold, not flame) and gone at noon, where the
+ * day's light is white again. The same bound as the others: under what the scale leaves in each channel. */
+static const uint16_t sun_add[33] = {
+    RGB565(0, 0, 0), RGB565(0, 0, 0), RGB565(1, 0, 0), RGB565(1, 1, 0), RGB565(2, 1, 0), RGB565(2, 1, 0), RGB565(3, 1, 0), RGB565(4, 1, 0),
+    RGB565(5, 2, 0), RGB565(6, 2, 0), RGB565(7, 3, 0), RGB565(8, 3, 0), RGB565(9, 4, 0), RGB565(10, 4, 0), RGB565(11, 4, 0), RGB565(12, 5, 0),
+    RGB565(13, 5, 0), RGB565(14, 6, 0), RGB565(14, 6, 0), RGB565(15, 6, 0), RGB565(16, 7, 0), RGB565(16, 7, 0), RGB565(16, 7, 0), RGB565(15, 7, 0),
+    RGB565(14, 6, 0), RGB565(13, 6, 0), RGB565(12, 5, 0), RGB565(11, 4, 0), RGB565(9, 4, 0), RGB565(7, 3, 0), RGB565(5, 2, 0), RGB565(3, 1, 0),
+};
 static const uint16_t dark_add[33];          /* no light at all (level 0, no torch, no sky): no tint, the dark is the dark */
-static const uint16_t *const tint_of[3] = {moon_add, fire_add, dark_add};   /* by a sample's `fire`: 0 the sky's light, 1 a torch's, 2 none */
+static const uint16_t *const tint_of[4] = {moon_add, fire_add, dark_add, sun_add};   /* by a sample's `fire`: 0 the sky's light, 1 a torch's, 2 none, 3 the low sun */
 static const uint16_t *tint_now = moon_add;   /* the shade's add the next colour() uses: tinted() sets it by the sample's light */
 
 /* Boxes inside a cell, in 1/16: x0, x1 (also z), y0, y1. Plants are drawn as
@@ -1804,11 +1814,12 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
         if (hl > tl) tl = hl;
         if (tl) { int k2 = s->k + lk[tl] * 3 / 4; s->k = k2 > lk[7] ? lk[7] : k2; s->key |= 1 << 29; }   /* a torch fills the shade back in, its own warm light shows */
     }
-    if (sun_on && lvl >= sky_S && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && h->side != 3) {   /* the sun's cast shadow: a march toward the sun (a near-point light, so growing steps cannot miss a real umbra; iq's soft-shadow reading applied to the voxel DDA); hard edge here: the grid blends where it can */
+    if (sun_on && lvl >= sky_S && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && h->side != 3) {   /* the sun's face work, one dot for all of it: the cast shadow below, the low sun's gold through fd */
         float nx = h->side == 0 ? (dx < 0 ? 1.f : -1.f) : 0.f, ny = h->side == 1 ? (dy < 0 ? 1.f : -1.f) : 0.f, nz = h->side == 2 ? (dz < 0 ? 1.f : -1.f) : 0.f;
+        float fd = nx * sun_L[0] + ny * sun_L[1] + nz * sun_L[2];   /* the face toward the sun: 0 face on, 1 square in it */
         float px = hx + cam.bx + nx * 0.02f, py = hy + ny * 0.02f, pz = hz + cam.bz + nz * 0.02f;
         bool sh = false;
-        if (nx * sun_L[0] + ny * sun_L[1] + nz * sun_L[2] > 0.f) {
+        if (fd > 0.f) {                                    /* the sun over the face's horizon: no march to waste */
             float tt = 0.8f;                                   /* first sample a short block's length out (the own block's corner must not shade its face) */
             for (int i = 0; i < SUN_STEPS; i++) {
                 int cx = ffloor(px + sun_L[0] * tt), cy = ffloor(py + sun_L[1] * tt), cz = ffloor(pz + sun_L[2] * tt);
@@ -1818,6 +1829,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
             }
         }
         if (sh) { s->k = s->k * SUN_K >> 8; s->key ^= 1 << 27; }
+        else if (sun_warm && !s->fire && !(s->key & 1 << 30) && fd > 0.25f) s->fire = 3;   /* the low sun's beam: the face the sun lights leans gold, the shade keeps the sky's blue; no key bit (the grid dithers the seam) */
     }
     if (tf < AO_NEAR && s->k >= 13 && !sub && h->side != 3 && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW | F_CROSS))) {   /* ambient occlusion: a face is darker toward a corner where blocks meet (0fps's vertex AO, read here at the sample's own spot, so the grid's blend makes it smooth) */
         int ua = h->side == 0 ? 2 : 0, va = h->side == 1 ? 2 : 1;       /* the face's two axes (0 x, 1 y, 2 z) */
