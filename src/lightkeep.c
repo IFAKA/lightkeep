@@ -1634,6 +1634,7 @@ static vsig_t shown_v;
 static uint32_t shown_hud, shown_vault, shown_toast, shown_menu, shown_guide;
 static int shown_scr = -1;
 static rect_t shown_rect;                  /* the menu panel last drawn */
+static bool shown_ingame;                  /* ... and whether the world was under it (menu_in_game) */
 
 static void make_vsig(vsig_t *v)
 {
@@ -1674,6 +1675,7 @@ static void remember(void)
     make_vsig(&shown_v);
     shown_hud = hud_sig(); shown_vault = vault_sig() ^ keep_sig() ^ march_sig() ^ siege_sig() ^ ruin_sig(); shown_toast = toast_sig(); shown_menu = menu_sig(); shown_guide = guide_sig(); shown_scr = scr;
     shown_rect = menu_panel();
+    shown_ingame = menu_in_game();
 }
 
 static const rect_t FULL = {0, 0, SCREEN_W, SCREEN_H};
@@ -1763,18 +1765,36 @@ void game_plan(dirty_t *dirty)
     vsig_t v;
     make_vsig(&v);
     bool whole = true;
-    if (grabbing || scr != shown_scr || memcmp(&mr, &shown_rect, sizeof mr) != 0)   /* screen or panel changed: everything */
+    bool moved = scr != shown_scr || memcmp(&mr, &shown_rect, sizeof mr) != 0;
+    bool over = moved && scr == shown_scr && !grabbing && menu_in_game() && shown_ingame && memcmp(&v, &shown_v, sizeof v) == 0;   /* the same screen's panel over an unchanged world (a screen change still draws all: some change goes unseen by the view's signature, marches frame 727) */
+    if (grabbing || (moved && !over))               /* screen or panel changed: everything */
         dirty->r[dirty->n++] = FULL;
     else if (memcmp(&v, &shown_v, sizeof v) != 0)   /* the view moved: in play, the title's, or behind a menu (a Gloom by your body) */
         dirty->r[dirty->n++] = (rect_t){VX, VY, LK_VIEW_W, LK_VIEW_H};   /* the whole view */
     else {
         whole = false;
+        if (over) {                                  /* only what the panel was and is covers: a growing or closing panel redraws its own rows */
+            rect_t u = shown_rect;                   /* (it grows and shrinks round its middle: one holds the other) */
+            if (rect_empty(u) || rect_inside(u, mr)) u = mr;
+            else if (!rect_empty(mr) && !rect_inside(mr, u)) u = (rect_t){0, 0, SCREEN_W, SCREEN_H};
+            if (!rect_empty(u)) dirty->r[dirty->n++] = u;
+        }
         if (hud_sig() != shown_hud) dirty->r[dirty->n++] = (rect_t){VX, HUD_TOP, LK_VIEW_W, VY + LK_VIEW_H - HUD_TOP};
         if ((vault_sig() ^ keep_sig() ^ march_sig() ^ siege_sig() ^ ruin_sig()) != shown_vault) dirty->r[dirty->n++] = (rect_t){VX, VAULT_Y, LK_VIEW_W, VAULT_H};
         if (toast_sig() != shown_toast) dirty->r[dirty->n++] = (rect_t){VX, VY, LK_VIEW_W, TOAST_H + 4};
         if (guide_sig() != shown_guide) dirty->r[dirty->n++] = (rect_t){VX, GUIDE_Y, LK_VIEW_W, GUIDE_H};
-        if (!rect_empty(mr) && menu_sig() != shown_menu) dirty->r[dirty->n++] = mr;
+        if (!over && !rect_empty(mr) && menu_sig() != shown_menu) dirty->r[dirty->n++] = mr;
     }
+    for (int i = 0; i < dirty->n; i++)               /* rectangles that overlap go out as one: no pixel on the bus twice */
+        for (int j = i + 1; j < dirty->n; j++) {
+            rect_t a = dirty->r[i], b = dirty->r[j];
+            if (rect_empty(rect_clip(a, b))) continue;
+            int x0 = a.x < b.x ? a.x : b.x, y0 = a.y < b.y ? a.y : b.y;
+            int x1 = a.x + a.w > b.x + b.w ? a.x + a.w : b.x + b.w, y1 = a.y + a.h > b.y + b.h ? a.y + a.h : b.y + b.h;
+            dirty->r[i] = (rect_t){(int16_t)x0, (int16_t)y0, (int16_t)(x1 - x0), (int16_t)(y1 - y0)};
+            dirty->r[j--] = dirty->r[--dirty->n];
+            i--; break;
+        }
     render_frame(whole);
 }
 
