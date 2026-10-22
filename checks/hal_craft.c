@@ -236,6 +236,29 @@ int main(int argc, char **argv)
     shot("05-night-grass");
     uint16_t gp = lcd[(VY + LK_VIEW_H / 2 + 12) * SCREEN_W + VX + LK_VIEW_W / 2 + 12];
     CHECK((B8(gp) > R8(gp) || (col_look(gx, gz) & 3) == LOOK_DRY) && lum(gp) >= 8 && lum(gp) <= 70, "grass at midnight is blue and seen (%d %d %d)", R8(gp), G8(gp), B8(gp));   /* (a dry land's straw stays warm: it only has to be seen) */
+    /* ---------- a torch's light is warm: night stone is blue by the moon, orange beside a torch ---------- */
+    {
+        int av[2][3];
+        set_block(gx, gy - 1, gz, STONE);
+        for (int lit = 0; lit < 2; lit++) {
+            if (lit) set_block(gx, gy, gz - 9, TORCH);           /* nine blocks off: its dim edge (level 3), where the moon's blue add was largest */
+            hover(1); idle(3);
+            shot(lit ? "05-night-torch" : "05-night-stone");
+            int r = 0, g = 0, bl = 0;
+            for (int dy = -8; dy <= 8; dy++)
+                for (int dx = -8; dx <= 8; dx++) { uint16_t c = lcd[(VY + LK_VIEW_H / 2 + 12 + dy) * SCREEN_W + VX + LK_VIEW_W / 2 + 12 + dx]; r += R8(c); g += G8(c); bl += B8(c); }
+            av[lit][0] = r / 289; av[lit][1] = g / 289; av[lit][2] = bl / 289;
+        }
+        CHECK(av[0][2] - av[0][0] >= av[1][2] - av[1][0] + 8, "moonlit stone (%d %d %d) leans bluer than torchlit (%d %d %d)", av[0][0], av[0][1], av[0][2], av[1][0], av[1][1], av[1][2]);
+        CHECK(av[1][0] > av[1][2] && lum(RGB565(av[1][0], av[1][1], av[1][2])) > lum(RGB565(av[0][0], av[0][1], av[0][2])),
+              "torchlit stone at midnight is warm and brighter (%d %d %d)", av[1][0], av[1][1], av[1][2]);
+        set_block(gx, gy, gz - 9, AIR); set_block(gx, gy - 1, gz, GRASS);
+        slot_t keep = P.inv[P.sel];                           /* the land at night with a torch in the hand (to look at: build/craft DIR) */
+        P.inv[P.sel] = (slot_t){TORCH, 1, 0}; P.pitch = -0.3f;
+        hover(1); idle(3);
+        shot("05-night-held");
+        P.inv[P.sel] = keep; P.pitch = -1.4f;
+    }
     M.tod = LK_DAY_LEN / 4;
     hover(1); idle(3);
     uint16_t gd = lcd[(VY + LK_VIEW_H / 2 + 12) * SCREEN_W + VX + LK_VIEW_W / 2 + 12];

@@ -51,12 +51,25 @@ uint16_t tex_off[NBLOCK - 1];
 static const uint8_t lk[8] = {5, 7, 10, 13, 17, 21, 26, 32};   /* light level -> brightness / 32: even steps, no cliff at 0 */
 /* Shade is blue, not grey: a pixel below full light adds a little blue after its scale (film's day-for-night,
  * the eye's own Purkinje shift), so night and shadow read as moonlit and the ground stays visible at night.
- * By brightness (lk's values); the lowest adds the least, so caves stay dark. The add never overflows a
+ * By brightness, every k from 0 to 31 (ambient occlusion, a grown face's light and a patch's blend give k between lk's
+ * values: a table with lk's entries only added nothing there), straight between lk's steps; the lowest adds the least, so caves stay dark. The add never overflows a
  * channel: at most 31 k / 32 is there before it, and the add is under what is left. */
 static const uint16_t moon_add[33] = {
-    [5] = RGB565(0, 4, 12), [7] = RGB565(0, 8, 26), [10] = RGB565(0, 8, 24), [13] = RGB565(0, 7, 20),
-    [17] = RGB565(0, 5, 14), [21] = RGB565(0, 4, 10), [26] = RGB565(0, 2, 8),
+    RGB565(0, 0, 0), RGB565(0, 1, 2), RGB565(0, 2, 5), RGB565(0, 2, 7), RGB565(0, 3, 10), RGB565(0, 4, 12), RGB565(0, 6, 19), RGB565(0, 8, 26),
+    RGB565(0, 8, 25), RGB565(0, 8, 25), RGB565(0, 8, 24), RGB565(0, 8, 23), RGB565(0, 7, 21), RGB565(0, 7, 20), RGB565(0, 6, 18), RGB565(0, 6, 17),
+    RGB565(0, 6, 16), RGB565(0, 5, 14), RGB565(0, 5, 13), RGB565(0, 4, 12), RGB565(0, 4, 11), RGB565(0, 4, 10), RGB565(0, 4, 10), RGB565(0, 3, 9),
+    RGB565(0, 3, 9), RGB565(0, 2, 8), RGB565(0, 2, 8), RGB565(0, 2, 7), RGB565(0, 1, 5), RGB565(0, 1, 4), RGB565(0, 1, 3), RGB565(0, 0, 1),
 };
+/* Where a torch (placed or held) is the brighter light, the shade is warm instead: a flame's light is orange,
+ * so a lit wall at night reads as firelit, not as a brighter moonlit one (Minecraft's block light against its sky
+ * light). The same bound as moon_add: the add stays under what the scale leaves in each channel. */
+static const uint16_t fire_add[33] = {
+    RGB565(0, 0, 0), RGB565(2, 1, 0), RGB565(5, 2, 0), RGB565(7, 3, 0), RGB565(10, 4, 0), RGB565(12, 5, 0), RGB565(21, 8, 0), RGB565(30, 12, 0),
+    RGB565(31, 13, 0), RGB565(33, 13, 0), RGB565(34, 14, 0), RGB565(33, 14, 0), RGB565(33, 13, 0), RGB565(32, 13, 0), RGB565(30, 12, 0), RGB565(29, 12, 0),
+    RGB565(28, 11, 0), RGB565(26, 10, 0), RGB565(24, 10, 0), RGB565(23, 9, 0), RGB565(22, 8, 0), RGB565(20, 8, 0), RGB565(18, 7, 0), RGB565(17, 7, 0),
+    RGB565(15, 6, 0), RGB565(14, 6, 0), RGB565(12, 5, 0), RGB565(10, 4, 0), RGB565(8, 3, 0), RGB565(6, 2, 0), RGB565(4, 2, 0), RGB565(2, 1, 0),
+};
+static const uint16_t *tint_now = moon_add;   /* the shade's add the next colour() uses: tinted() sets it by the sample's light */
 
 /* Boxes inside a cell, in 1/16: x0, x1 (also z), y0, y1. Plants are drawn as
  * crossed pictures; their box is what the crosshair aims at. */
@@ -362,7 +375,7 @@ float ray_free(float x, float y, float z, float dx, float dy, float dz, float ma
 
 /* ---------- camera and sprites ---------- */
 
-typedef struct { int key, b, po, face, k, tg, u, v, t; uint16_t under; uint8_t wa, wd, wk, wu, cov; } samp_t;   /* po: its palette (the land's look) */   /* wa < 32: water over `under` */
+typedef struct { int key, b, po, face, k, tg, u, v, t; uint16_t under; uint8_t wa, wd, wk, wu, cov, fire; } samp_t;   /* po: its palette (the land's look) */   /* wa < 32: water over `under` */
 
 static struct {
     float ex, ey, ez, fx, fy, fz, rx, rz, ux, uy, uz, th, tv, bx, bz;
@@ -1569,6 +1582,11 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     if (wet_k < 256 && lvl >= sky_S && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW))) s->k = s->k * wet_k >> 8;   /* (lvl in the key: the same) */ s->tg = tg; s->t = h->t; s->wa = 32; s->wd = s->wk = s->wu = 0; s->cov = rock_over(qx, qz, qy + 1) ? day_w(qx, qy, qz) : 32;   /* (rock overhead: its distance is the dark, not the day's air) */
     s->u = (int)(u * (8.0f * ONE)); s->v = (int)(v * (8.0f * ONE));
     s->key = h->b | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12;
+    s->fire = 0;
+    if (lvl && lvl < 7 && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && qy >= 0 && qy < WH && in_window(qx, qz)) {   /* the torch, not the sky, gives this light: its warm shade */
+        int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
+        if ((hl > tl ? hl : tl) >= lvl) { s->fire = 1; s->key = (int)((unsigned)s->key | 1u << 31); }   /* (in the key: a patch is all firelit or all not) */
+    }
     if (cl_shade && lvl >= sky_S && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && cl_shades((hx + cam.bx - cl_ox) * (1.0f / CLC) - 0.5f, (hz + cam.bz - cl_oz) * (1.0f / CLC) - 0.5f)) {
         s->k = s->k * CL_SHADE >> 8; s->key |= 1 << 30;     /* a cloud's shadow: the sun's light off, the sky's left */
         int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
@@ -1639,7 +1657,7 @@ static inline __attribute__((always_inline)) void sample(float ox, float oy, flo
     g.wh = 16; g.flow = 0;
     shade(&g, ox + dx * r, oy + dy * r, oz + dz * r, dx, dy, dz, map, &b);
     b.t += (int)(r * ONE);
-    fog_now = cam.fogc;
+    fog_now = cam.fogc; tint_now = b.fire ? fire_add : moon_add;
     s->under = color(b.b, b.po, b.face, b.k, b.tg, b.u, b.v, b.t);
     s->wa = wa;
 }
@@ -1691,8 +1709,8 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
         line = fu == 0 || fu == 31 || fv == 0 || fv == 31;           /* outline: 1/32 wide */
         if (!line && crack_stage && crackm[cv][cu] <= crack_stage) c = scale565(c, 19);
     }
-    if (k < 32) c = (uint16_t)(scale565(c, k) + moon_add[k]);
-    if (m && face != 1) c = (uint16_t)(c + GROWN_COOL(k));   /* a grown block's shaded face leans blue (its tile is the top's) */
+    if (k < 32) c = (uint16_t)(scale565(c, k) + tint_now[k]);
+    if (m && face != 1 && tint_now == moon_add) c = (uint16_t)(c + GROWN_COOL(k));   /* a grown block's shaded face leans blue (its tile is the top's) */
     if (t > cam.fog_t0) {
         c = blend565(c, fog_now, fog_ease((int)((float)t * cam.fog_mul - cam.fog_sub)));
     }
@@ -1703,6 +1721,7 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
 static inline uint16_t tinted(const samp_t *c, int u, int v, int t)
 {
     fog_now = c->cov >= 32 ? cam.fogc : blend565(cam.fogu, cam.fogc, c->cov);
+    tint_now = c->fire ? fire_add : moon_add;
     uint16_t col = color(c->b, c->po, c->face, c->k, c->tg, u, v, t);
     if (!(c->wd | c->wk | c->wu)) return col;
     int lr = c->b == WATER ? 8 : look_row[c->b] - 1;
