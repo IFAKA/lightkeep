@@ -1744,6 +1744,16 @@ static __attribute__((noinline)) void grass_patch(float wx, float wz, int lv, sa
     else { if (lv == LOOK_LUSH) return; if (s->wd + s->wk + s->wu + w > 32) w = 32 - s->wd - s->wk - s->wu; s->wu = (uint8_t)(s->wu + w); }
 }
 
+extern float sun_L[3]; extern int sun_on;
+#ifndef SUN_PROBE
+#define SUN_PROBE 1
+#endif
+#ifndef SUN_STEPS
+#define SUN_STEPS 16
+#endif
+#ifndef SUN_K
+#define SUN_K 150
+#endif
 #ifndef AO_NEAR
 #define AO_NEAR 4.0f                        /* blocks: farther, a block is a few pixels and its corners are lost in them; the effect fades out toward it, so no edge shows */
 #endif
@@ -1791,6 +1801,20 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
         int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
         if (hl > tl) tl = hl;
         if (tl) { int k2 = s->k + lk[tl] * 3 / 4; s->k = k2 > lk[7] ? lk[7] : k2; s->key |= 1 << 29; }   /* a torch fills the shade back in, its own warm light shows */
+    }
+    if (SUN_PROBE && sun_on && lvl >= sky_S && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && h->side != 3) {   /* PROBE: the sun's shadow */
+        float nx = h->side == 0 ? (dx < 0 ? 1.f : -1.f) : 0.f, ny = h->side == 1 ? (dy < 0 ? 1.f : -1.f) : 0.f, nz = h->side == 2 ? (dz < 0 ? 1.f : -1.f) : 0.f;
+        float px = hx + cam.bx + nx * 0.02f, py = hy + ny * 0.02f, pz = hz + cam.bz + nz * 0.02f;
+        bool sh = false;
+        if (nx * sun_L[0] + ny * sun_L[1] + nz * sun_L[2] > 0.f) {
+            for (int i = 1; i <= SUN_STEPS; i++) {
+                float tt = 0.6f * (float)i;
+                int cx = ffloor(px + sun_L[0] * tt), cy = ffloor(py + sun_L[1] * tt), cz = ffloor(pz + sun_L[2] * tt);
+                if (cy >= WH) break;
+                if (bflag[get(cx, cy, cz)] & F_SOLID) { sh = true; break; }
+            }
+        }
+        if (sh) { s->k = s->k * SUN_K >> 8; s->key ^= 1 << 27; }
     }
     if (tf < AO_NEAR && s->k >= 13 && !sub && h->side != 3 && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW | F_CROSS))) {   /* ambient occlusion: a face is darker toward a corner where blocks meet (0fps's vertex AO, read here at the sample's own spot, so the grid's blend makes it smooth) */
         int ua = h->side == 0 ? 2 : 0, va = h->side == 1 ? 2 : 1;       /* the face's two axes (0 x, 1 y, 2 z) */

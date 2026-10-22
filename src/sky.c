@@ -195,12 +195,16 @@ static float night_f(void)
     return (float)q * (1.0f / 4096);                         /* in steps: the view's signature and the tables agree to the pixel */
 }
 
+static int day_q(void);
+static int day_q_pub(void) { return day_q() + 1; }
 static void arc_dir(float f, float d[3])                   /* the sky's one arc, f 0 (rising at +x) .. 1 (setting at -x) */
 {
     float a = PI_F * f, el = (PI_F / 3.2f) * fsin(a), ce = fcos(el);   /* up to 56 degrees: seen looking up, not craning */
     d[0] = ce * fcos(a); d[1] = fsin(el); d[2] = ce * fsin(a);
 }
 
+float sun_L[3]; int sun_on;   /* PROBE */
+void sun_refresh(void) { sun_on = sky_S > 3 && day_q_pub(); if (sun_on) arc_dir((float)day_q_pub() * (1.0f / 512), sun_L); }
 static bool moon_dir(float d[3])
 {
     float f = night_f();
