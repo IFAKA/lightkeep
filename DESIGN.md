@@ -124,7 +124,7 @@ Water by the weather and the moon (climate.c, world.c, milestone 16): a river's 
 low banks after wet days (the soil's past 3 days of rain) and falls off its shallow bed in a dry spell. Risen, it floods a field at its banks' height within 8 blocks along open low ground: the crops stop and drown, one in 400 s (real wheat dies in 3-5 days under water); a dyke (anything solid a block over that ground) or a field a block higher keeps them (build/chain: 4 drowned in 40 minutes on the low farm, 0 behind a dyke, 0 a block higher, 0 with the river at its usual height; trail TK_CROP 6). The tide: on
 days near new and full moon (the real date's) the sea's edge stands a block up twice a day, when the moon is over or
 under you, and a block down between; at half moon it stays. Still water freezes in a cold month: rivers and lakes
-under -5 C, the sea under -10 C, open again in spring. Springs come out of moist hills where the slope falls, one
+under -5 C, the sea under -10 C, open again in spring. Ice new to the cold, the air within 8 C of freezing, is thin: over water it creaks under you, cracks, and after 1.5 s gives and drops you in, wet through; colder ice holds (build/chain: on cold land's river at -4.9 C it gave after 45 frames, at -11.2 C it held; trail TK_WILD WA_ICE). Springs come out of moist hills where the slope falls, one
 place in 64 such; a dry year's none (build/water). Signs: the water itself, the ice, the shore.
 
 The air (climate.c, render.c, milestone 16): fog by TerraFirmaCraft's rule, on land that is not a desert, one

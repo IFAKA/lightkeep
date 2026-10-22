@@ -28,6 +28,8 @@ extern int soil_hold;                      /* (a test fixes the soil: SOIL_FREE 
 #define CROP_WILT  25                       /* ... and this short, a young one wilts back a stage now and then */
 #define CROP_SOAK  25                       /* a crop this soaked grows at half pace, a ripe one rots back */
 #define CROP_ROT   240                      /* a ripe crop in soaked ground rots back once in this many seconds */
+#define THIN_ICE   8                        /* ice in air warmer than this many degrees under freezing is too thin to walk on */
+#define ICE_GIVES  45                       /* frames on thin ice before it gives */
 #define FLOOD_R    8                        /* a river over its banks floods low ground this many blocks from it */
 #define FLOOD_ROT  400                      /* a flooded crop drowns once in this many seconds: real wheat dies in 3-5 days under water, a game day 11 days of the year */
 int  climate_look(int x, int z, int grain); /* the look its climate gives a column's grass and leaves (LOOK_*); grain 0: a smooth edge (water) */

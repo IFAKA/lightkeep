@@ -1092,10 +1092,30 @@ static float stick(int8_t s)
     return v < 0 ? -a : a;
 }
 
+/* Thin ice (WORLD.md chain 3): river ice holds a walker from about 10 cm, and it thickens with the frost's days
+   (Stefan's law); ice new to the cold, the air still within THIN_ICE degrees of freezing, has not got there. Over
+   water it creaks under you, cracks, then gives and drops you in: wet through, the cold then works on you fast
+   (body.c). The colder, the safer. */
+static uint8_t ice_t;
+static void thin_ice(void)
+{
+    int x = ffloor(P.x), y = ffloor(P.y - 0.05f), z = ffloor(P.z);
+    if (!P.on_ground || P.flying || get(x, y, z) != ICE || get(x, y - 1, z) != WATER ||
+        climate_temp_now(x, z) < T_FREEZE - THIN_ICE * DEG) { ice_t = 0; return; }
+    ice_t++;
+    if (ice_t == 10 || ice_t == ICE_GIVES * 2 / 3) { sfx_at_pitch(SFX_BREAK_GLASS, -9, P.x, P.y, P.z); fx_break(x, y, z, ICE); }   /* it creaks, then cracks */
+    if (ice_t < ICE_GIVES) return;
+    ice_t = 0;
+    set_block(x, y, z, WATER);
+    sfx_at(SFX_SPLASH, P.x, P.y, P.z);
+    trail(TK_WILD, WA_ICE);
+}
+
 static void survival_rules(bool moving)
 {
     bool creative = M.mode == MODE_CREATIVE;
     if (P.hurt_t) P.hurt_t--;
+    if (!creative) thin_ice();
     body_tick(moving, in_water(1.0f) ? 2 : in_water(0.0f));
     if (creative) { P.hp = 20; P.food = 20; P.air = 300; return; }
     /* hunger: faster while moving or mining */
