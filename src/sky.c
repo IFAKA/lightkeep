@@ -38,6 +38,8 @@
 #define MOON_CLOUD   64                    /* climate_wet() from here: cloud hides the moon */
 #define ECL_SPAN     64                    /* a sun's eclipse: day_q steps (of 512) from noon to its first touch (about 1.5 h) */
 #define ECL_TOTAL    8                     /* and its totality's half (real: up to 3.7 min of a 3 h eclipse; longer, to be seen) */
+#define AU_LAT       155                   /* the northern (or southern) lights from this latitude (of 255: about 55 degrees) */
+#define AU_FULL      185                   /* and on a third of nights from here (about 65 degrees, the auroral oval) */
 #define BOW_T        (45 * TARGET_FPS)     /* frames a rainbow stands after the rain stops by a low sun */
 #define BOW_K0       0.5349f               /* cos^2 of 43 degrees: the red edge (real 42.4; a little wider, to be seen on a small screen) */
 #define BOW_K1       0.5868f               /* cos^2 of 40 degrees: the violet edge (real 40.6) */
@@ -69,6 +71,9 @@ static bool     fall_gift;                 /* the flight is a present's lantern,
 static uint32_t ecl_day;                   /* the date the eclipse below was worked out for */
 static int8_t   ecl_kind;                  /* that date's eclipse: 0 none, ECL_MOON tonight's moon, ECL_SUN today's sun */
 static uint8_t  ecl_was;                   /* the last frame's eclipse under way (the trail's once) */
+uint8_t         sky_au_b;                  /* the lights' lower edge's row this frame (their top is sky_ci - 2 per column) */
+uint8_t         sky_au_a[8];               /* their strength by ray (a column's (i ^ i >> 3) & 7), of 32 */
+static uint8_t  au_was;                    /* the last frame's lights seen (the trail's once) */
 static uint16_t bow_t;                     /* frames of the rainbow left */
 static bool     bow_rain;                  /* the last frame it rained where you are */
 bool            sky_bow;                   /* this frame the rainbow is drawn: sky_sj[i][0..1] hold its rows (by day no stars) */
@@ -358,6 +363,9 @@ void sky_tick(uint32_t frame)
     int en = sky_eclipse_now() > 0;
     if (en && !ecl_was && !mood.space) trail(TK_SKY, sky_eclipse() >= ECL_SUN ? SKY_ECL_SUN : SKY_ECL_MOON);
     ecl_was = (uint8_t)en;
+    int au = sky_aurora() > 0;
+    if (au && !au_was) trail(TK_SKY, SKY_AURORA);
+    au_was = (uint8_t)au;
     if (fall_t) {
         if (--fall_t == 0) { if (fall_gift) gift_land(); else fall_land(); }
         return;
@@ -420,6 +428,7 @@ uint32_t sky_sig(void)
     h ^= clouds_sig();                                     /* the clouds, as they move */
     h ^= (uint32_t)bow_a() * 0x27d4eb2fu;                  /* a rainbow, as it comes and goes */
     h ^= (uint32_t)sky_eclipse_now() * 0x9e3779b1u;        /* an eclipse, as it goes */
+    if (sky_aurora()) h ^= (M.tod >> 3) * 0x85ebca6bu;     /* the northern lights shimmer every 8 frames */
     return h;
 }
 
@@ -515,6 +524,46 @@ static void eclipsed(float ic, float jc, float rr, bool ring)
     sky_star_c[1] = ring ? RGB565(255, 200, 90) : RGB565(225, 230, 255);
 }
 
+/* The northern lights (WORLD.md rule 22): near a pole on a clear dark night, a game night in three at the auroral
+   oval (fewer toward the middle latitudes), curtains over the poleward sky. How strong tonight, 0 none .. 256. */
+int sky_aurora(void)
+{
+    if (!in_world || mood.space || sky_S > 2 || climate_wet() >= MOON_CLOUD) return 0;
+    int lat = climate_lat(ffloor(P.z));
+    if (lat < AU_LAT) return 0;
+    int act = (int)(hash4((int)M.day, 0, 0, 91) & 255);       /* tonight's storm in the solar wind */
+    int need = lat >= AU_FULL ? 170 : 245 - (lat - AU_LAT) * 75 / (AU_FULL - AU_LAT);   /* a third of nights at the oval, 1 in 25 at its edge */
+    return act < need ? 0 : 64 + (act - need) * 192 / (256 - need);
+}
+
+/* Per ray column toward the pole: the curtain's top row (in sky_ci, + 2) between 8 degrees up and a wavy top; the
+   rows from an elevation solved as the rainbow's ring is, round the zenith. Its folds shimmer every 8 frames. */
+static void aurora(int s, const float f[3], const float r[3], const float u[3], float th, float tv)
+{
+    float pz = climate_lat(ffloor(P.z) + 8) > climate_lat(ffloor(P.z) - 8) ? 1.0f : -1.0f, y, yb;
+    float x0 = th * ((2.0f * (RW / 2) + 1.0f) / RW - 1.0f);
+    if (!bow_y(f[1], u[1], x0, 0.0193f, &yb)) return;        /* sin^2 of 8 degrees: the lower edge */
+    int jb = (int)(((1.0f - yb / tv) * RH - 1.0f) * 0.5f + 0.5f);
+    if (jb < 1) return;
+    sky_au_b = (uint8_t)(jb >= RH ? RH - 1 : jb);
+    uint32_t fr = (uint32_t)(M.tod >> 3);
+    for (int k = 0; k < 8; k++) sky_au_a[k] = (uint8_t)((8 + (hash4((int)fr, k, 0, 92) % 17)) * s >> 8);   /* 8-24 of 32 at full strength: rays */
+    for (int i = 0; i < RW; i++) {
+        float x = th * ((2.0f * (float)i + 1.0f) / RW - 1.0f);
+        float dz = f[2] + x * r[2];                            /* the ray's way along z: toward the pole or not */
+        float dx = f[0] + x * r[0], hl = fsqrt_(dx * dx + dz * dz + 1e-6f), hz = dz * pz / hl, az = dx / hl;   /* az: across, -1..1 */
+        if (hz < 0.2f) continue;
+        float top = 0.38f + 0.12f * fsin(az * 5.0f + (float)M.day) + 0.06f * fsin(az * 13.0f + (float)fr * 0.05f);   /* 11-32 degrees, in folds */
+        float st = fsin(top);
+        if (!bow_y(f[1], u[1], x, st * st, &y)) continue;
+        int jt = (int)(((1.0f - y / tv) * RH - 1.0f) * 0.5f + 0.5f);
+        if (jt < 0) jt = 0;
+        if (jt >= sky_au_b) continue;
+        sky_ci[i] = (uint8_t)(2 + jt);
+        sky_on = true;
+    }
+}
+
 /* A present's lantern: a warm 2 x 2 with the present, dimmer, under it (it has the columns to itself: by day no stars). */
 static void lantern(const float f[3], const float r[3], const float u[3], float th, float tv)
 {
@@ -598,6 +647,8 @@ void sky_setup(const float f[3], const float r[3], const float u[3], float th, f
                 sky_moon_c = blend565_(sky_moon_c, blend565_(skyc, RGB565(150, 58, 30), 26), ec >> 3);
         }
     }
+    int au = sky_aurora();                                     /* the northern lights, toward the pole */
+    if (au) aurora(au, f, r, u, th, tv);
     /* the stars, when it is dark */
     if (dl <= 2) {
         for (int k = 0; k < NSTAR; k++) {
@@ -638,6 +689,6 @@ void sky_setup(const float f[3], const float r[3], const float u[3], float th, f
 size_t sky_ram(void)
 {
     return sizeof star_q + sizeof sky_on + sizeof sky_halo + sizeof sky_hi + sizeof sky_hj + sizeof sky_hr + sizeof sky_mj0 + sizeof sky_mj1 + sizeof sky_mg0 + sizeof sky_mg1 + sizeof sky_sj + sizeof sky_sn + sizeof sky_ci +
-           sizeof sky_moon_c + sizeof sky_star_c + sizeof bow_t + sizeof bow_rain + sizeof ecl_day + sizeof ecl_kind + sizeof ecl_was + sizeof sky_bow + sizeof sky_bow_a + 3 * sizeof moon_ic + sizeof fall_t + sizeof fall_d0 + sizeof fall_d1 +
+           sizeof sky_moon_c + sizeof sky_star_c + sizeof bow_t + sizeof bow_rain + sizeof ecl_day + sizeof ecl_kind + sizeof ecl_was + sizeof sky_au_b + sizeof sky_au_a + sizeof au_was + sizeof sky_bow + sizeof sky_bow_a + 3 * sizeof moon_ic + sizeof fall_t + sizeof fall_d0 + sizeof fall_d1 +
            sizeof fall_x + sizeof fall_z + sizeof fall_seed + sizeof fall_gift + sizeof PR;
 }

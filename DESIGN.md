@@ -101,6 +101,10 @@ hour and a half before noon; at noon it is night for a few minutes, stars out an
 and the dark's creatures with it; on an annular one's day the noon is a ring of fire in a dimmed day. On a total
 lunar eclipse's night the moon turns copper round midnight and gives no light (build/eclipse; trail TK_SKY).
 
+The northern lights (sky.c, milestone 16): far toward a pole, on clear dark nights, green curtains with pink tops stand
+over the poleward sky and shimmer: a night in three at the auroral oval (about 65 degrees), rarer toward the middle
+latitudes, never at the start's (build/aurora; trail TK_SKY). A reason to travel north.
+
 The food chain (mobs.c, milestone 16): grazers (bunnies, boars) and hunters (owls) go round in Lotka-Volterra's
 wave: 128 days (4 game years, as voles' and hares' 3-4 years), the hunters a quarter behind. Each 128-block land has
 its own place in the wave, worked out from the day, not stored. At the grazers' peak up to two and a half times as

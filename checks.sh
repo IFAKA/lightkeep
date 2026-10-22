@@ -53,6 +53,7 @@ air      build/air
 moon     build/moon
 bow      build/bow
 eclipse  build/eclipse
+aurora   build/aurora
 soil     build/soil
 marches  build/marches
 '

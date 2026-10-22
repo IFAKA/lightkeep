@@ -151,6 +151,8 @@ $(call tool,moon,t,$(LKT_) hal/hal_moon.c)
 $(call tool,bow,t,$(LKT_) hal/hal_bow.c)
 # build/eclipse: eclipses on their real dates (sky.c, Meeus): NASA's 2017-2027 found, the century's count; a total one's noon is night, an annular one a ring of fire, a lunar one's moon copper
 $(call tool,eclipse,t,$(LKT_) hal/hal_eclipse.c)
+# build/aurora: the northern lights (sky.c): a night in 4-2 at the auroral oval, rarer at its edge, never in the middle latitudes, by day or under cloud; green curtains poleward that shimmer
+$(call tool,aurora,t,$(LKT_) hal/hal_aurora.c)
 # build/soil: the earth (world.c soil food, frozen ground): a field tired by its harvests grows slower and gives less, rests bare or takes ash, pales as it tires; no hoe or seed in frozen ground
 $(call tool,soil,t,$(LKT_) hal/hal_soil.c)
 # build/storm: lightning and thunder (storm.c) against the real storm: thunder 3 s a kilometre late, a bolt only out of a cumulonimbus, the flash by distance, the tallest struck, the ground current, fire in a dry year against a downpour, sand fused
@@ -182,10 +184,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title places \
-        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body wild water air moon bow eclipse soil storm sound caves balance \
+        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body wild water air moon bow eclipse aurora soil storm sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap
 LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail \
-        report alloc night craft sound whole pets ways food dark vaults keeps marches ruins climate body wild water air moon bow eclipse soil
+        report alloc night craft sound whole pets ways food dark vaults keeps marches ruins climate body wild water air moon bow eclipse aurora soil
 
 all: headless
 

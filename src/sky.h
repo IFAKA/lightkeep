@@ -37,6 +37,8 @@ extern uint16_t sky_moon_c, sky_star_c[2];
 extern bool     sky_bow;                   /* by day a rainbow stands: sky_sj[i][0..1] hold its rows, red to violet */
 extern uint8_t  sky_bow_a;
 extern const uint16_t sky_bow_c[6];
+extern uint8_t  sky_au_b, sky_au_a[8];     /* the northern lights: their lower row; strength by ray (sky_ci >= 2: their top + 2) */
+int  sky_aurora(void);                     /* the northern lights tonight where you are: 0 none .. 256 */
 #define ECL_MOON 1
 #define ECL_SUN  2
 #define ECL_RING 3
@@ -53,6 +55,11 @@ static inline uint16_t sky_px(int i, int j, uint16_t col)   /* a ray that met th
         int g0 = sky_mg0[i];
         bool in_band = j >= (g0 & 127) && j <= sky_mg1[i];
         if (in_band == (g0 >> 7)) return sky_moon_c;
+    }
+    if (sky_ci[i] >= 2 && j >= sky_ci[i] - 2 && j <= sky_au_b) {   /* the northern lights: green, pink at the top, stars through */
+        int top = sky_ci[i] - 2, h = sky_au_b - top + 1, t = (j - top) * 32 / h;
+        uint16_t c = t < 6 ? RGB565(215, 70, 140) : RGB565(70, 245, 140);
+        col = blend565_(col, c, sky_au_a[(i ^ i >> 3) & 7] * (t < 26 ? 32 : (32 - t) * 5) >> 5);
     }
     const uint8_t *sj = sky_sj[i];                         /* unused rows are 255: no loop */
     if (sky_bow) {                                         /* by day: the rainbow's rows, red at the top to violet */
