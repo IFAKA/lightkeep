@@ -1773,11 +1773,18 @@ void game_plan(dirty_t *dirty)
         dirty->r[dirty->n++] = (rect_t){VX, VY, LK_VIEW_W, LK_VIEW_H};   /* the whole view */
     else {
         whole = false;
-        if (over) {                                  /* only what the panel was and is covers: a growing or closing panel redraws its own rows */
-            rect_t u = shown_rect;                   /* (it grows and shrinks round its middle: one holds the other) */
-            if (rect_empty(u) || rect_inside(u, mr)) u = mr;
-            else if (!rect_empty(mr) && !rect_inside(mr, u)) u = (rect_t){0, 0, SCREEN_W, SCREEN_H};
-            if (!rect_empty(u)) dirty->r[dirty->n++] = u;
+        if (over) {                                  /* the world the old panel hid and the new one does not: its edge strips only (a closing panel gives back a ring a frame) */
+            rect_t o = shown_rect, n = rect_empty(mr) ? (rect_t){o.x, o.y, 0, 0} : mr;
+            if (rect_empty(mr)) { if (!rect_empty(o)) dirty->r[dirty->n++] = o; }
+            else if (!rect_empty(o)) {
+                int ox1 = o.x + o.w, oy1 = o.y + o.h, nx1 = n.x + n.w, ny1 = n.y + n.h;
+                int ty = n.y < o.y ? o.y : n.y > oy1 ? oy1 : n.y, by = ny1 > oy1 ? oy1 : ny1 < o.y ? o.y : ny1;   /* n's rows inside o */
+                if (ty > o.y) dirty->r[dirty->n++] = (rect_t){o.x, o.y, o.w, (int16_t)(ty - o.y)};
+                if (by < oy1) dirty->r[dirty->n++] = (rect_t){o.x, (int16_t)by, o.w, (int16_t)(oy1 - by)};
+                if (by > ty && n.x > o.x) dirty->r[dirty->n++] = (rect_t){o.x, (int16_t)ty, (int16_t)(n.x - o.x), (int16_t)(by - ty)};
+                if (by > ty && nx1 < ox1) dirty->r[dirty->n++] = (rect_t){(int16_t)nx1, (int16_t)ty, (int16_t)(ox1 - nx1), (int16_t)(by - ty)};
+            }
+            if (!rect_empty(mr)) dirty->r[dirty->n++] = mr;   /* (opaque: it covers itself) */
             if (scr != shown_scr) dirty->r[dirty->n++] = (rect_t){VX, GUIDE_Y, LK_VIEW_W, 48};
         }
         if (hud_sig() != shown_hud) dirty->r[dirty->n++] = (rect_t){VX, HUD_TOP, LK_VIEW_W, VY + LK_VIEW_H - HUD_TOP};
@@ -1792,6 +1799,7 @@ void game_plan(dirty_t *dirty)
             if (rect_empty(rect_clip(a, b))) continue;
             int x0 = a.x < b.x ? a.x : b.x, y0 = a.y < b.y ? a.y : b.y;
             int x1 = a.x + a.w > b.x + b.w ? a.x + a.w : b.x + b.w, y1 = a.y + a.h > b.y + b.h ? a.y + a.h : b.y + b.h;
+            if ((x1 - x0) * (y1 - y0) > a.w * a.h + b.w * b.h) continue;   /* only when the one rectangle costs no more than the two (the bounding box of a panel and a strip would march the world between) */
             dirty->r[i] = (rect_t){(int16_t)x0, (int16_t)y0, (int16_t)(x1 - x0), (int16_t)(y1 - y0)};
             dirty->r[j--] = dirty->r[--dirty->n];
             i--; break;
