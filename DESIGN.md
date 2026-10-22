@@ -188,6 +188,15 @@ flushes the birds. Birds scold a fox they see (a harsh chatter, SFX_SCOLD) and f
 scold stay watchful for a while and run from a fox 2.5 times further (a bunny 6 blocks from it, not 2). build/hunt
 checks each distance, build/walk counts the reactions on a walk (trail TK_SMALL 3).
 
+Signs of life (signs.c, ALIVE.md step 5): the ground round you shows what lived there, more often than the animals
+themselves, from the living land and nothing stored: each 2x2 square within 12 blocks holds at most one sign. Dung
+as many as the cell's grazers and as long as it lasts (half again in the dry, half in the wet): a big kind's a heap,
+a small one's pellets; a fox's pale scat on a raised spot; a line of prints in snow or soaked ground; a warren's dark
+holes at the foot of a slope where the small grazers live; a nest under a crown. Where a fox caught something its fur
+lies for two days and a crow comes to it after 45 game minutes. Walking by one puts it on the trail (TK_SIGN).
+build/walk checks signs outnumber the animals in view, dung as the grazers and the dry make it (1 in 49 square
+metres where both are usual), prints in a winter's snow; build/hunt the kill, the crow and the fur gone.
+
 The floor from the cells (climate.c cover, build/floor): the open ground's flowers and young trees go with the cell's
 plants (half the plants, no flowers; twice, twice the flowers), and a land grazed below three quarters of its plants
 goes bare in patches (a fifth to a third of the open ground at half). Under a crown, where the cell's fungus is thick,

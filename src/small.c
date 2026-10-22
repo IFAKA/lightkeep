@@ -8,6 +8,7 @@
  *               2008, Garcia-Arroyo 2023), the others near it with it, with a whirr of wings; at dusk they go
  *   butterflies over a flower (not a mushroom) by day from 13 C in the sun, 17 C under a cloud, never in rain
  *               (the UK butterfly count's rules)
+ *   a crow      at a fox's kill its first day (signs.c), the scavenger first there
  *   fireflies   over the grass of a plain or wet land in the four hours after a summer sunset from 14 C, three a
  *               place, each a half-second flash every
  *               3 s (Photinus kinds: 2 to 7 s)
@@ -57,6 +58,17 @@ static int spot(int lo, int hi, int salt, int *x, int *z)   /* a column lo..hi b
     *x = ffloor(P.x + fcos(a) * d); *z = ffloor(P.z + fsin(a) * d);
     int y = colh_at(*x, *z);
     return in_window(*x, *z) && y > 0 && y < WH - 12 ? y : -1;
+}
+
+static bool add_crow(sm_t *s)              /* a crow comes to a fox's kill its first day (signs.c), half the looks */
+{
+    int kx, kz;
+    if (!signs_kill_at(&kx, &kz) || iab(kx - ffloor(P.x)) >= 26 || iab(kz - ffloor(P.z)) >= 26 || !(now >> 3 & 1)) return false;
+    for (int i = 0; i < SMALL_N; i++) if (sm[i].kind == SK_BIRD && !sm[i].t && iab(sm[i].x - kx) <= 1 && iab(sm[i].z - kz) <= 1) return false;
+    int ky = colh_at(kx, kz);
+    if (!in_window(kx, kz) || ky <= 0 || ky >= WH - 12) return false;
+    *s = (sm_t){(int16_t)(kx + (int)(now >> 4 & 1)), (int16_t)kz, (uint8_t)ky, SK_BIRD, SONG_CROAK, 0, 0};
+    return true;
 }
 
 static void add_bird(sm_t *s, bool town)
@@ -203,6 +215,7 @@ void small_tick(uint32_t frame)
     if (!f || P.y < (float)colh_at(px, pz) - 3) return;   /* full, or under the ground */
     switch (frame / 8 % 3) {
     case 0: {                                      /* the place's birds: a quarter of its songs a minute sitting near, half passing over a minute */
+        if (day && add_crow(f)) break;
         float n = day ? chorus_place(px, pz) : 0;
         if ((float)(hash4((int)frame, 0, 0, 37) % 1000) < n * (1000.0f / 150)) add_pass(f);
         else if (n_of(SK_BIRD) < (int)(n > 12 ? 3 : n / 4 + 0.5f)) add_bird(f, town);

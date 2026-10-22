@@ -1210,6 +1210,38 @@ static void add_small(void)
     }
 }
 
+/* Signs of life (signs.c): one small shape each (the list holds 32: a sign never takes two), on the ground, under a
+   crown or in a slope's foot. After small life in the list: dropped before it. */
+static void add_signs(void)
+{
+    static const uint8_t pellets[8] = {1, 0, 0, 1, 0, 1, 1, 0}, heap[6] = {0, 1, 0, 1, 1, 1}, scat[3] = {1, 1, 1},
+        prints[9] = {1, 0, 1, 0, 1, 0, 1, 0, 1}, hole[8] = {0, 1, 1, 0, 1, 1, 1, 1}, nest[6] = {1, 1, 1, 0, 1, 1},
+        fur[16] = {1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1};
+    sign_see_t o;
+    for (int i = 0; i < SIGN_SEE; i++) {
+        if (!signs_see(i, &o)) continue;
+        float ex = o.x - cam.ex, ez = o.z - cam.ez, d2 = ex * ex + ez * ez;
+        if (d2 > 13.0f * 13.0f) continue;
+        switch (o.kind) {
+        case SG_DUNG:
+            if (o.look) add_shape(o.x, o.y + 0.04f, o.z, 0.3f, 0.14f, heap, 3, 2, RGB565(70, 52, 34), false);
+            else add_shape(o.x, o.y + 0.03f, o.z, 0.3f, 0.1f, pellets, 4, 2, RGB565(52, 40, 28), false);
+            break;
+        case SG_SCAT: add_shape(o.x, o.y + 0.02f, o.z, 0.22f, 0.06f, scat, 3, 1, RGB565(110, 98, 84), false); break;
+        case SG_PRINTS: {                          /* a line of steps on the ground: as wide as it lies across the view */
+            float a = (float)o.dir * (6.2832f / 8), across = fabsf(fcos(a) * ez - fsin(a) * ex) / sqrtf(d2 + 0.01f);
+            add_shape(o.x, o.y + 0.02f, o.z, 0.3f + 1.8f * across, 0.07f, prints, 9, 1, o.look ? RGB565(150, 168, 200) : RGB565(58, 44, 32), false);
+            break;
+        }
+        case SG_HOLE: add_shape(o.x, o.y, o.z, 0.4f, 0.22f, hole, 4, 2, RGB565(22, 16, 12), false); break;
+        case SG_NEST: add_shape(o.x, o.y, o.z, 0.38f, 0.2f, nest, 3, 2, RGB565(92, 68, 44), false); break;
+        case SG_KILL:
+            add_shape(o.x, o.y + 0.05f, o.z, 1.4f, 0.15f, fur, 8, 2, o.look ? RGB565(88, 72, 60) : o.dir ? RGB565(170, 160, 146) : RGB565(196, 184, 166), false);
+            break;
+        }
+    }
+}
+
 static void sky_rows(void);
 
 /* ---------- clouds (climate.c's map): drawn on the sky at CL_Y, their shadows on the sunlit ground ---------- */
@@ -1402,7 +1434,7 @@ void cam_setup(void)
         me.mx = fcos(e.myaw); me.mz = fsin(e.myaw);
         add_sprite(&me);
     }
-    if (!eye_over) add_small();
+    if (!eye_over) { add_small(); add_signs(); }
 }
 
 /* ---------- sampling ---------- */

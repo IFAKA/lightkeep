@@ -217,6 +217,7 @@ typedef struct {
 #include "mobs.h"
 #include "eco.h"
 #include "small.h"
+#include "signs.h"
 #include "kinds.h"
 #include "items.h"
 #include "ui.h"

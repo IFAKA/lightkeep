@@ -13,6 +13,7 @@
  *            seeds in hand it lets you come; one running starts another 8 blocks beyond it, and a bird near it
  *   scold    a bird near a fox scolds it; a bunny 11 blocks from the fox that heard it runs from the fox at once,
  *            where without the bird it grazes on till the fox is near
+ *   kill     a fox's catch leaves fur where it was caught for two days, and a crow comes to it within a minute
  *   come     where the cells have no hunters, no fox comes in 10 minutes; where they are the usual, two or more
  *            in three dusks of 10 minutes
  *
@@ -22,6 +23,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <stdlib.h>
 #include <time.h>
 #include "hal.h"
 #include "runner.h"
@@ -56,7 +58,7 @@ static int put(int type, float x, float z, int gene)
 /* a fox and a grazer 6 blocks apart, the player far off: 1 caught, 0 not, within t seconds */
 static int chase(int type, bool young, int fox_gene, int prey_gene, int o, int t, bool fed)
 {
-    mobs_clear();
+    mobs_clear(); signs_clear();                              /* (the last kill's crow would scold this fox) */
     int f = put(MOB_FOX, (float)sx - 7.5f, (float)sz + 0.5f + (float)o, fox_gene);
     int b = put(type, (float)sx - 1.5f, (float)sz + 0.5f + (float)o, prey_gene);
     if (young) mobs[b].pad4 = 1;
@@ -93,6 +95,26 @@ int main(void)
     CHECK(young >= 8, "the young caught (%d of 10)", young);
     CHECK(grown <= 4, "a grown one mostly gets away (%d of 10)", grown);
 
+    /* ---------- kill (signs.c) ---------- */
+    int kc = chase(MOB_BUNNY, true, 128, 100, 0, 20, false), crow = -1, kx = 0, kz = 0;
+    sign_see_t ks = {0};
+    bool kseen = signs_see(SIGN_GRID, &ks) && ks.kind == SG_KILL, early = signs_kill_at(&kx, &kz);
+    int tod0 = tod;
+    for (int k = 0; k < 90 * TARGET_FPS && crow < 0 && kseen; k++) {
+        tod++; step();                                     /* (the day goes on) */
+        for (int i = 0; i < SMALL_SEE; i++) {
+            small_see_t o;
+            if (small_see(i, &o) && o.kind == SK_BIRD && o.look == SONG_CROAK && !o.wing && fabsf(o.x - ks.x) < 2.5f && fabsf(o.z - ks.z) < 2.5f) crow = k / TARGET_FPS;
+        }
+    }
+    M.day += 2; step();
+    bool kgone = !signs_kill_at(&kx, &kz) && !signs_see(SIGN_GRID, &ks);
+    M.day -= 2; tod = tod0; signs_clear(); small_clear();
+    printf("kill: caught %d, its fur at %.0f %.0f (%s), a crow at it after %d s, gone after 2 days %s\n", kc, ks.x - (float)sx, ks.z - (float)sz, kseen ? "seen" : "not seen", crow, kgone ? "yes" : "no");
+    CHECK(kc && kseen && fabsf(ks.x - (float)sx) < 8 && fabsf(ks.z - (float)sz) < 8, "a fox's catch leaves its fur where it was caught");
+    CHECK(!early && crow >= 10 && crow < 90, "a crow comes to the kill after a while, within a game hour and a half (%d s)", crow);
+    CHECK(kgone, "the fur is gone after two days");
+
     /* ---------- plans: a wet wood's stalker, a dry land's runner ---------- */
     int cy = 0, cg = 0, ry = 0, rg = 0;
     home = 7 << 4 | 12;
@@ -119,6 +141,7 @@ int main(void)
         px = (float)sx - 9.5f;
         for (int k = 0; k < 40 * TARGET_FPS && !run_d[c]; k++) {
             px += sp; step();
+            if (!mobs[b].flee) { mobs[b].x = (float)sx + 10.5f; mobs[b].z = (float)sz + 0.5f; }   /* on the line: its grazing walk is not the test */
             float d = sqrtf((mobs[b].x - px) * (mobs[b].x - px) + (mobs[b].z - pz) * (mobs[b].z - pz));
             if (!look_d[c] && (mobs[b].pad2 & 127)) look_d[c] = d;
             if (mobs[b].flee) run_d[c] = d;
@@ -162,6 +185,7 @@ int main(void)
         if (!c) small_put(sx - 4, sz + 4);
         float x0 = mobs[sb].x;
         for (int k = 0; k < 15 * TARGET_FPS && !bolt_d[c] && mobs[sb].type && !mobs[sb].dying; k++) {
+            if (c) small_clear();                      /* without: no chorus bird lands near the fox either */
             step();
             near_d[c] = fminf(near_d[c], fabsf(mobs[sb].x - mobs[sf].x));
             if (mobs[sb].x - x0 > 0.08f) bolt_d[c] = mobs[sb].x - mobs[sf].x;   /* a run, not a graze's amble (0.03 a frame) */

@@ -42,20 +42,19 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 #define NKIND  256                               /* living kinds: plants 0..127 (block | form), animals 128 + plan, birds 200 + song */
 #define SEE    40.0f
 
-typedef struct { float seen, inview, heard, moving, events, dead, birds, crickets, expect, small, flush, sk[4]; int kinds, songs; uint8_t kind[NKIND]; } score_t;   /* small: share of the time small life is in view; sk: each kind's (SK_ order) */
+typedef struct { float seen, inview, heard, moving, events, dead, birds, crickets, expect, small, flush, sk[4], sign, sg[8], dung, graze, moist; int kinds, songs; uint8_t kind[NKIND]; } score_t;   /* small: share of the time small life is in view; sk: each kind's (SK_ order); sign, sg: signs of life's (SG_ order); dung: piles a square metre of ground round the start, graze, moist: its cells' grazers and moisture */
 static int seg = SEG, hour = -1, too_near;   /* too_near: frames a sitting bird let the walker within 9.5 blocks */                 /* the walk's length and hour (-1: 7 in the morning) */
 
 static uint32_t trail_at(void) { trail_flush(); trail_hdr_t h = {0}; svc_blob_read(TRAIL_BLOB, 0, &h, sizeof h); return h.next; }
+static int dung_sample = 1;                        /* the first walks only: the dung counted round each land */
 static const char *shots;                        /* argv[2]: a picture of each kind of small life the first time it is near */
-static uint8_t shot_done;
+static uint32_t shot_done;                       /* bits: small life kind * 2 + flying, then 8 + a sign's kind * 2 + look */
 static uint16_t shot_fb[SCREEN_W * SCREEN_H];
-static void shot(int k, int wing)
+static void shot_file(const char *name)
 {
-    if (!shots || shot_done >> (k * 2 + !!wing) & 1) return;
-    shot_done |= (uint8_t)(1 << (k * 2 + !!wing));
     game_render_full(shot_fb);
     char path[256];
-    snprintf(path, sizeof path, "%s/small%d%s.ppm", shots, k, wing ? "fly" : "");
+    snprintf(path, sizeof path, "%s/%s.ppm", shots, name);
     FILE *f = fopen(path, "wb");
     if (!f) return;
     fprintf(f, "P6\n%d %d\n255\n", SCREEN_W, SCREEN_H);
@@ -66,8 +65,38 @@ static void shot(int k, int wing)
     }
     fclose(f);
 }
+static void shot(int k, int wing)
+{
+    if (!shots || shot_done >> (k * 2 + !!wing) & 1) return;
+    shot_done |= 1u << (k * 2 + !!wing);
+    char name[32];
+    snprintf(name, sizeof name, "small%d%s", k, wing ? "fly" : "");
+    shot_file(name);
+}
+static int ground_y(int x, int z);
+static void sign_shot(const sign_see_t *o)            /* a sign the first time one of its kind is near: the eye 2.5 blocks from it, turned to it */
+{
+    int bit = 8 + (o->kind & 7) * 2 + !!o->look;
+    if (!shots || shot_done >> bit & 1) return;
+    shot_done |= 1u << bit;
+    player_t keep = P;
+    float a0 = atan2f(o->z - P.z, o->x - P.x), a = a0;
+    for (int k = 0; k < 16; k++) {                     /* the first side with a clear sight of it, at its level */
+        a = a0 + (float)k * 0.3927f;
+        P.x = o->x - 2.5f * cosf(a); P.z = o->z - 2.5f * sinf(a);
+        P.y = (float)ground_y(ffloor(P.x), ffloor(P.z));
+        float ex = o->x - P.x, ey = o->y + 0.05f - (P.y + 1.6f), ez = o->z - P.z, d = sqrtf(ex * ex + ey * ey + ez * ez);
+        if (fabsf(P.y - o->y) < 1.5f && ray_free(P.x, P.y + 1.6f, P.z, ex / d, ey / d, ez / d, d) >= d - 0.3f) break;
+    }
+    float dx = o->x - P.x, dz = o->z - P.z;
+    P.yaw = a; P.pitch = atan2f(o->y - (P.y + 1.6f), sqrtf(dx * dx + dz * dz));
+    char name[32];
+    snprintf(name, sizeof name, "sign%d%s", o->kind, o->look ? "b" : "");
+    shot_file(name);
+    P = keep;
+}
 static int small_trail;                          /* TK_SMALL events met */
-static int reacts[6];                            /* of them, reactions (mobs.c wary, small.c scold): by RC_* */
+static int reacts[6], sign_trail[8];               /* reacts: reactions (mobs.c wary, small.c scold) by RC_*; sign_trail: signs walked by (TK_SIGN), by SG_* */
 static int trail_count(uint32_t from, uint32_t to)
 {
     int n = 0;
@@ -76,6 +105,7 @@ static int trail_count(uint32_t from, uint32_t to)
         svc_blob_read(TRAIL_BLOB, sizeof(trail_hdr_t) + (size_t)(i % TRAIL_CAP) * sizeof e, &e, sizeof e);
         n += e.kind == TK_WILD || e.kind == TK_LIFE;
         small_trail += e.kind == TK_SMALL;
+        if (e.kind == TK_SIGN) sign_trail[e.arg & 7]++;
         if (e.kind == TK_SMALL && (e.arg & 3) == 3 && (e.arg >> 2 & 7) < 6) reacts[e.arg >> 2 & 7]++;
     }
     return n;
@@ -130,6 +160,23 @@ static int ground_y(int x, int z)              /* the walker's ground: under a t
 static void walk_land(int x0, int z0, float dir, score_t *s)
 {
     world_load((float)x0 + 0.5f, (float)z0 + 0.5f);
+    int gsq = 0, gd = 0; float gg = 0, gm = 0;          /* the dung on the ground round the start (signs.c), and what makes it: 25 windows */
+    for (int w = 0; w < 25 * dung_sample; w++) {
+        int cx = x0 + (w % 5 - 2) * 40, cz = z0 + (w / 5 - 2) * 40;
+        world_load((float)cx + 0.5f, (float)cz + 0.5f);
+        for (int gz = (cz - 20) / SIGN_G; gz < (cz + 20) / SIGN_G; gz++)
+            for (int gx = (cx - 20) / SIGN_G; gx < (cx + 20) / SIGN_G; gx++) {
+                int x = gx * SIGN_G, z = gz * SIGN_G;
+                if (!in_window(x, z)) continue;
+                int t = get(x, colh_at(x, z) - 1, z);
+                if (t != GRASS && t != DIRT && t != SAND && t != SNOW && t != GRAVEL) continue;
+                sign_see_t o;
+                gsq++; gg += (float)eco_count(x, z, EK_GRAZER); gm += (float)climate_at(x, z).m;
+                gd += signs_square(gx, gz, &o) && o.kind == SG_DUNG;
+            }
+    }
+    if (dung_sample) world_load((float)x0 + 0.5f, (float)z0 + 0.5f);
+    s->dung = gsq ? (float)gd / (float)(gsq * SIGN_G * SIGN_G) : 0; s->graze = gsq ? gg / (float)gsq : 0; s->moist = gsq ? gm / (float)gsq : 0;
     float px = (float)x0 + 0.5f, pz = (float)z0 + 0.5f, yaw = dir;
     M.tod = (uint32_t)(hour >= 0 ? hour : LK_DAY_LEN * 7 / 24);   /* 7 in the morning */
     ambience_reset();
@@ -138,6 +185,7 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
     bool was[MAX_MOBS] = {0}; int gone[MAX_MOBS] = {0}; float lx[MAX_MOBS], lz[MAX_MOBS]; bool ran[MAX_MOBS] = {0};
     int seen = 0, inv = 0, moving = 0, quiet = 0, dead = 0, heard_last = 0, birds_last = 0, sinv = 0, skv[4] = {0}, fl0 = small_flushes;
     bool swas[SMALL_SEE] = {0}, sflew[SMALL_SEE] = {0};
+    int gnv = 0, gkv[8] = {0};
     for (int f = 0; f < seg; f++) {
         bool walking = f % (12 * TARGET_FPS) < 8 * TARGET_FPS;
         float look = walking ? 0.4f * sinf((float)f / (3.0f * TARGET_FPS)) : 1.1f * sinf((float)f / (1.3f * TARGET_FPS));
@@ -187,6 +235,14 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
             }
             swas[i] = v || (swas[i] && o.kind == SK_GLOW);   /* a firefly between flashes is the same one */
         }
+        bool gany = false, gk[8] = {0};
+        for (int i = 0; i < SIGN_SEE; i++) {              /* signs of life (signs.c): within 13 blocks, as drawn */
+            sign_see_t o;
+            if (!signs_see(i, &o) || (o.x - e.x) * (o.x - e.x) + (o.z - e.z) * (o.z - e.z) > 13 * 13 || !in_view(&e, o.x, o.y + 0.05f, o.z)) continue;
+            gany = true; gk[o.kind & 7] = true;
+            if ((o.x - P.x) * (o.x - P.x) + (o.z - P.z) * (o.z - P.z) < 3.5f * 3.5f) sign_shot(&o);
+        }
+        gnv += gany; for (int k = 0; k < 8; k++) gkv[k] += gk[k];
         any |= sany; sinv += sany;
         for (int k = 1; k < 4; k++) skv[k] += sk[k];
         inv += any;
@@ -201,6 +257,7 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
     float min = (float)seg / (60 * TARGET_FPS);
     s->seen = seen / min; s->inview = (float)inv / seg; s->moving = moving / min; s->small = (float)sinv / seg; s->flush = (small_flushes - fl0) / min;
     for (int k = 1; k < 4; k++) s->sk[k] = (float)skv[k] / seg;
+    s->sign = (float)gnv / seg; for (int k = 0; k < 8; k++) s->sg[k] = (float)gkv[k] / seg;
     s->birds = ambience_played(AMB_BIRD) / min; s->expect /= (float)seg / TARGET_FPS; s->crickets = ambience_played(AMB_CRICKET) / min;
     for (int k = 200; k < 200 + NSONG; k++) s->songs += s->kind[k];
     s->heard = (ambience_played(AMB_BIRD) + ambience_played(AMB_CRICKET) + (mobs_calls - calls0)) / min;
@@ -217,7 +274,7 @@ static void walk_all(score_t *s, score_t *all)
     for (int z = 0; z < 4; z++) {
         memset(&s[z], 0, sizeof s[z]);
         walk_land(lx_[z], lz_[z], 0.3f + (float)z, &s[z]);
-        all->seen += s[z].seen / 4; all->inview += s[z].inview / 4; all->heard += s[z].heard / 4; all->moving += s[z].moving / 4; all->events += s[z].events / 4;
+        all->seen += s[z].seen / 4; all->inview += s[z].inview / 4; all->sign += s[z].sign / 4; all->heard += s[z].heard / 4; all->moving += s[z].moving / 4; all->events += s[z].events / 4;
         if (s[z].dead > all->dead) all->dead = s[z].dead;
         for (int k = 0; k < NKIND; k++) all->kind[k] |= s[z].kind[k];
     }
@@ -240,9 +297,10 @@ static void print(const char *what, const score_t *s, const score_t *all)
 {
     for (int z = 0; z < 4; z++) {
         int an = 0; for (int k = 128; k < 200; k++) an += s[z].kind[k];
-        printf("  %-7s seen %4.1f/min, in view %3.0f%%, heard %4.1f/min, moving %3.1f/min, events %3.1f/min, dead %4.0f s, kinds %2d (%d animal), own %d; small in view %3.0f%% (birds %.0f%%, butterflies %.0f%%, fireflies %.0f%%), flew up %.1f/min\n",
+        printf("  %-7s seen %4.1f/min, in view %3.0f%%, heard %4.1f/min, moving %3.1f/min, events %3.1f/min, dead %4.0f s, kinds %2d (%d animal), own %d; small in view %3.0f%% (birds %.0f%%, butterflies %.0f%%, fireflies %.0f%%), flew up %.1f/min; signs in view %3.0f%% (dung %.0f%%, scat %.0f%%, prints %.0f%%, holes %.0f%%, nests %.0f%%)\n",
                zname[z], s[z].seen, 100 * s[z].inview, s[z].heard, s[z].moving, s[z].events, s[z].dead, s[z].kinds, an, own_kinds(s, z),
-               100 * s[z].small, 100 * s[z].sk[SK_BIRD], 100 * s[z].sk[SK_FLY], 100 * s[z].sk[SK_GLOW], s[z].flush);
+               100 * s[z].small, 100 * s[z].sk[SK_BIRD], 100 * s[z].sk[SK_FLY], 100 * s[z].sk[SK_GLOW], s[z].flush,
+               100 * s[z].sign, 100 * s[z].sg[SG_DUNG], 100 * s[z].sg[SG_SCAT], 100 * s[z].sg[SG_PRINTS], 100 * s[z].sg[SG_HOLE], 100 * s[z].sg[SG_NEST]);
     }
     printf("%s: seen %.1f/min, in view %.0f%%, heard %.1f/min, moving %.1f/min, events %.1f/min, longest dead %.0f s, %d living kinds\n",
            what, all->seen, 100 * all->inview, all->heard, all->moving, all->events, all->dead, all->kinds);
@@ -269,6 +327,16 @@ int main(int argc, char **argv)
 
     score_t s[4], all, c[4], call;
     walk_all(s, &all);
+    dung_sample = 0;
+    if (shots) {                                         /* a fox's kill, for the picture: none fell on the walks */
+        world_load((float)lx_[0] + 0.5f, (float)lz_[0] + 0.5f);
+        P.x = (float)lx_[0] + 0.5f; P.z = (float)lz_[0] + 0.5f; P.y = (float)ground_y(lx_[0], lz_[0]);
+        signs_kill(P.x + 3, P.z, false);
+        input_t in = {0}; runner_sim(in);
+        sign_see_t o;
+        if (signs_see(SIGN_GRID, &o)) sign_shot(&o);
+        signs_clear();
+    }
     print("walk", s, &all);
     wave_hold = 0;
     walk_all(c, &call);
@@ -369,6 +437,20 @@ int main(int argc, char **argv)
        and the birds' flight makes them look up */
     CHECK(reacts[RC_YOU] > 0 && reacts[RC_LOOK] >= reacts[RC_YOU] / 2, "grazers look up and run as you come (%d, %d)", reacts[RC_LOOK], reacts[RC_YOU]);
     CHECK(reacts[RC_SPREAD] > 0 && reacts[RC_BIRDS] > 0, "one running starts others, birds flying make them look up (%d, %d)", reacts[RC_SPREAD], reacts[RC_BIRDS]);
+
+    /* signs of life (ALIVE.md step 5): a walker meets more of what lived than of the living; dung as the deer's
+       (13-34 piles a day each, lasting weeks wet and months dry: about one a 50 square metres where deer are usual) */
+    printf("signs: walked by %d dung, %d scat, %d prints, %d holes, %d nests, %d kills; dung a square metre: ", sign_trail[SG_DUNG], sign_trail[SG_SCAT], sign_trail[SG_PRINTS], sign_trail[SG_HOLE], sign_trail[SG_NEST], sign_trail[SG_KILL]);
+    for (int z = 0; z < 4; z++) printf("%s 1 in %.0f (grazers %.0f, moisture %.0f)%s", zname[z], s[z].dung > 0 ? 1 / s[z].dung : 0.0f, s[z].graze, s[z].moist, z < 3 ? ", " : "\n");
+    CHECK(all.sign >= 2 * all.inview, "signs of life in view at least twice as often as the animals (%.0f%%, %.0f%%)", 100 * all.sign, 100 * all.inview);
+    int dry = 0, wetl = 0, sgt = 0;
+    for (int z = 1; z < 4; z++) { if (s[z].moist < s[dry].moist) dry = z; if (s[z].moist > s[wetl].moist) wetl = z; }
+    for (int k = 1; k < 8; k++) sgt += sign_trail[k];
+    float u = s[Z_PLAIN].dung * 128 / fmaxf(s[Z_PLAIN].graze, 1) * 256 / fmaxf(384 - s[Z_PLAIN].moist, 1);   /* the plain's, per usual grazers and lasting */
+    CHECK(u >= 1 / 80.0f && u <= 1 / 30.0f, "dung where the grazers and the lasting are usual: one in 30-80 square metres (1 in %.0f)", 1 / fmaxf(u, 1e-6f));
+    CHECK(s[dry].dung / fmaxf(s[dry].graze, 1) > s[wetl].dung / fmaxf(s[wetl].graze, 1), "dung lasts longer in the dry: more a grazer in the %s than the %s", zname[dry], zname[wetl]);
+    CHECK(wi[Z_COLD].sg[SG_PRINTS] > 0, "prints in the snow of a winter evening's cold land (%.0f%% of the time in view)", 100 * wi[Z_COLD].sg[SG_PRINTS]);
+    CHECK(sgt > 0, "signs walked by are on the trail (%d)", sgt);
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

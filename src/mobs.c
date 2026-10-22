@@ -883,6 +883,7 @@ static void fox_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float 
             if (e2 > (cat ? CAT_DASH * CAT_DASH : FOX_DASH * FOX_DASH)) { *sp = cat ? 0.025f : 0.035f; m->stuck = 0; return; }   /* the stalk: slow and low */
             *sp = cat ? 0.13f : 0.12f;
             if (e2 < 0.6f * 0.6f) {                            /* caught */
+                signs_kill(pr->x, pr->z, boar);            /* its fur stays there (signs.c) */
                 kill(&mobs[m->pad1 - 1], false);
                 m->fed = 120; m->pad1 = 0; m->stuck = 0;
                 trail(TK_WILD, WA_HUNT | (1 | boar << 1) << 3);
