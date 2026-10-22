@@ -11,8 +11,13 @@
  *   prey     a 5 kg hunter takes a 2 kg grazer, not a 4 kg one, but its young; a 40 kg one takes a 60 kg grazer
  *   size     nose to tail as M^1/3: a 1.5 kg hare 0.4 blocks, a 100 kg deer 1.6
  *   herds    a big grazer of dry open land keeps in a herd of 3 or more, of a wet wood alone; a small one alone
+ *   birds    no fixed species (kinds.c bird_body): within a way of life heavier in the cold (r > 0.5); more pointed
+ *            wings in open land than in a wood at a like cold (+2 of 15 or more) and in the cold than the warm; darker
+ *            the wetter (r < -0.5), lighter the warmer at a like wet; a robin's way 0.1-0.16 blocks long, a crow's
+ *            0.3-0.45; a butterfly darker the colder (r < -0.5); a firefly's flashes 2-7 s, slower the colder
  *
- * usage: build/fauna [DIR]   (exit status 1 on a failure; DIR: lineup.ppm, wild ones of 0.5 to 100 kg side by side)
+ * usage: build/fauna [DIR]   (exit status 1 on a failure; DIR: lineup.ppm, wild ones of 0.5 to 100 kg side by side;
+ *        birds0..2a/b.ppm, the eight ways of life sitting, and four passing over, in a cold, a middling and a warm wet land)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -35,6 +40,19 @@ static double corr(const double *s)                    /* s: n, x, y, xy, xx, yy
 {
     double n = s[0];
     return (n * s[3] - s[1] * s[2]) / sqrt((n * s[4] - s[1] * s[1]) * (n * s[5] - s[2] * s[2]) + 1e-12);
+}
+
+static void ppm(const char *path, const uint16_t *fb)
+{
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    fprintf(f, "P6\n%d %d\n255\n", SCREEN_W, SCREEN_H);
+    for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
+        uint16_t c = fb[i];
+        unsigned char rgb[3] = {(unsigned char)((c >> 11 & 31) * 255 / 31), (unsigned char)((c >> 5 & 63) * 255 / 63), (unsigned char)((c & 31) * 255 / 31)};
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
 }
 
 static void lineup(const char *dir)                 /* grazers of 0.5, 3, 15, 60 and 100 kg of a dry land, hunters of 1.5, 6, 40 kg, on a field */
@@ -61,15 +79,38 @@ static void lineup(const char *dir)                 /* grazers of 0.5, 3, 15, 60
     game_render_full(fb);
     char path[256];
     snprintf(path, sizeof path, "%s/lineup.ppm", dir);
-    FILE *f = fopen(path, "wb");
-    if (!f) return;
-    fprintf(f, "P6\n%d %d\n255\n", SCREEN_W, SCREEN_H);
-    for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
-        uint16_t c = fb[i];
-        unsigned char rgb[3] = {(unsigned char)((c >> 11 & 31) * 255 / 31), (unsigned char)((c >> 5 & 63) * 255 / 63), (unsigned char)((c & 31) * 255 / 31)};
-        fwrite(rgb, 1, 3, f);
+    ppm(path, fb);
+    /* birds: the eight ways of life in three lands, sitting in a row 3 blocks off, and four passing over */
+    static const int lands[3][2] = {{0, -5000}, {0, 0}, {3000, 3000}};
+    for (int l = 0; l < 3; l++) {
+        int bx = lands[l][0], bz = lands[l][1];
+        for (int t = 0; t < 4000; t += 97) {                         /* the coldest, the middling and the warm wet land near */
+            int x = bx + (t % 13) * 37, z = bz + t / 13 * 41, h = kind_home(x, z), c = h >> 4, w = h & 15;
+            if ((l == 0 && c >= 12) || (l == 1 && c >= 6 && c <= 9) || (l == 2 && c <= 4 && w >= 9)) { bx = x; bz = z; break; }
+        }
+        world_load((float)bx + 0.5f, (float)bz + 0.5f);
+        int gy = colh_at(bx, bz);
+        for (int dz = -6; dz <= 6; dz++) for (int dx = -2; dx <= 10; dx++) {
+            set_block(bx + dx, gy - 1, bz + dz, GRASS);
+            for (int y = gy; y < gy + 10 && y < WH; y++) set_block(bx + dx, y, bz + dz, AIR);
+        }
+        P.x = (float)bx + 0.5f; P.z = (float)bz + 0.5f; P.y = (float)gy; P.yaw = 0.0f; P.pitch = -0.35f;
+        for (int i = 0; i < 4; i++) { input_t in = {0}; runner_step(in); }   /* the camera there */
+        for (int k = 0; k < 2; k++) {                                /* six slots: the first six ways, then the last two and three over */
+            static const int8_t row[2][6] = {{0, 1, 2, 3, 4, 5}, {6, 7, -3, -5, -6, -1}};
+            mobs_clear(); small_clear();
+            for (int i = 0; i < 6; i++) {
+                int s = row[k][i];
+                small_put_as(bx + 3 + 2 * (i / 3), bz - 1 + i % 3 + (i / 3) * (i % 3 - 1), s < 0 ? -s : s, s < 0);
+            }
+            static uint16_t fb2[SCREEN_W * SCREEN_H];
+            game_render_full(fb2);
+            snprintf(path, sizeof path, "%s/birds%d%c.ppm", dir, l, 'a' + k);
+            ppm(path, fb2);
+        }
+        int h = kind_home(bx, bz);
+        printf("birds%d.ppm: cold %d, wet %d, trees %d\n", l, h >> 4, h & 15, tree_share(bx, bz));
     }
-    fclose(f);
 }
 
 int main(int argc, char **argv)
@@ -147,6 +188,54 @@ int main(int argc, char **argv)
     kind_size(MOB_BUNNY, gene_of_kg(1.5f), 7 << 4 | 3, &l1, &bh); kind_size(MOB_BOAR, gene_of_kg(100), 7 << 4 | 3, &l100, &bh);
     printf("size: a 1.5 kg one %.2f blocks long, a 100 kg one %.2f\n", l1, l100);
     CHECK(l1 > 0.35f && l1 < 0.5f && l100 > 1.4f && l100 < 1.9f, "as long as their mass (a hare 0.4 m, a red deer 1.6 m)");
+
+    /* ---------- birds, butterflies, fireflies ---------- */
+    {
+        double bm[6] = {0}, bl[6] = {0}, fl[6] = {0}, wo = 0, ww = 0, wc = 0, wh = 0, lw = 0, lc = 0;
+        int nwo = 0, nww = 0, nwc = 0, nwh = 0, nlw = 0, nlc = 0;
+        for (int z = -6144; z < 6144; z += 192) for (int x = -6144; x < 6144; x += 192) {
+            int home = kind_home(x, z), c = home >> 4, w = home & 15, ts = tree_share(x, z);
+            for (int s = 0; s < NSONG; s++) {
+                bird_t b;
+                bird_body(s, x, z, (unsigned)(x ^ z), &b);
+                double lm = log(b.kg), L = (b.r + b.g + b.b) / 3.0;
+                if (s == SONG_SWEEP) { double v[6] = {1, c, lm, c * lm, c * c, lm * lm}; for (int i = 0; i < 6; i++) bm[i] += v[i]; }
+                if (s == SONG_LARK && c >= 4 && c <= 11) { double v[6] = {1, w, L, w * L, w * w, L * L}; for (int i = 0; i < 6; i++) bl[i] += v[i]; }
+                if (c >= 6 && c <= 9) { if (ts >= 24) wo += b.wing, nwo++; else if (ts <= 4) ww += b.wing, nww++; }
+                if (ts <= 4) { if (c >= 11) wc += b.wing, nwc++; else if (c <= 4) wh += b.wing, nwh++; }
+                if (s == SONG_LARK && w >= 5 && w <= 9) { if (c <= 4) lw += L, nlw++; else if (c >= 7 && c <= 10) lc += L, nlc++; }
+            }
+            uint8_t rgb[3];
+            fly_rgb(0, x, z, rgb);
+            double L = (rgb[0] + rgb[1] + rgb[2]) / 3.0, v[6] = {1, c, L, c * L, c * c, L * L};
+            for (int i = 0; i < 6; i++) fl[i] += v[i];
+        }
+        double rb = corr(bm), rl = corr(bl), rf = corr(fl);
+        wo /= nwo ? nwo : 1; ww /= nww ? nww : 1; wc /= nwc ? nwc : 1; wh /= nwh ? nwh : 1; lw /= nlw ? nlw : 1; lc /= nlc ? nlc : 1;
+        bird_t rob, crow;
+        bird_body(SONG_SWEEP, 0, 0, 1, &rob); bird_body(SONG_CROAK, 0, 0, 1, &crow);
+        printf("birds: mass against cold r = %.2f; wings open %.1f, wood %.1f (a like cold), open cold %.1f, open warm %.1f; lightness against wet r = %.2f, "
+               "warm %.0f, mid %.0f; a robin's way %.2f blocks, a crow's %.2f; butterflies' lightness against cold r = %.2f\n",
+               rb, ww, wo, wc, wh, rl, lw, lc, rob.len, crow.len, rf);
+        CHECK(rb > 0.5, "Bergmann within a way of life (r %.2f)", rb);
+        CHECK(nwo && nww && ww >= wo + 2, "pointed wings in open land (%.1f against %.1f)", ww, wo);
+        CHECK(nwc && nwh && wc > wh, "and in the cold (%.1f against %.1f)", wc, wh);
+        CHECK(rl < -0.5, "Gloger: darker the wetter (r %.2f)", rl);
+        CHECK(nlw && nlc && lw > lc, "lighter the warmer (%.0f against %.0f)", lw, lc);
+        CHECK(rob.len > 0.1f && rob.len < 0.16f && crow.len > 0.3f && crow.len < 0.45f, "a robin's size and a crow's (%.2f, %.2f)", rob.len, crow.len);
+        CHECK(rf < -0.5, "butterflies darker the colder (r %.2f)", rf);
+        int plo = 1 << 30, phi = 0, pw = 0, pc = 0;
+        M.day = SEASON_D + SEASON_D / 2;                            /* midsummer, across the lands */
+        for (int z = -6144; z < 6144; z += 384) for (int x = -6144; x < 6144; x += 384) {
+            int p = glow_period(x, z), t = climate_temp_now(x, z);
+            if (t < T_FREEZE + 14 * DEG) continue;                  /* no fireflies under 14 C */
+            if (p < plo) plo = p; if (p > phi) phi = p;
+            if (t >= T_FREEZE + 19 * DEG) pw = p; else if (t < T_FREEZE + 15 * DEG) pc = p;
+        }
+        printf("fireflies: %d to %d frames between flashes on a summer evening (a warm land %d, a cool one %d)\n", plo, phi, pw, pc);
+        CHECK(plo >= 60 && phi <= 210, "a firefly's period 2-7 s (Photinus)");
+        CHECK(pw && pc && pw < pc, "faster in the warm (%d against %d)", pw, pc);
+    }
 
     if (argc > 1) lineup(argv[1]);
     printf("fauna: %d checks, %d failed\n", checks, fails);

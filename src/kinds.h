@@ -60,4 +60,17 @@ bool kind_takes(int hunter, int prey, bool weak);   /* a hunter of gene hunter g
 int  kind_herd(int gene, int home);        /* how many keep together (1 alone) */
 const char *kind_called(int type, int gene, int home);   /* on screen: its plan's, a hunter's by its size */
 
+/* ---------- small life's bodies (kinds.c) ----------
+ * No fixed bird species: a bird's song is its way of life (a ground feeder's sweep, a woodpecker's drum, a crow's
+ * caw), and its body comes from that way and its land (build/fauna): heavier in the cold (Bergmann, within a way of
+ * life), more pointed wings in open and cold, seasonal land and rounder in a warm wood (the hand-wing index, Sheard
+ * et al. 2020), darker where wet and lighter where warm, lighter again in the bitter cold (Delhey et al. 2019), a
+ * little the colour of its ground (olive in a wood, buff in the open). A butterfly is darker the colder its land
+ * (Zeuss et al. 2014); a firefly flashes slower the colder the night. */
+typedef struct { float kg, len; uint8_t r, g, b, wing, tail; } bird_t;   /* len: blocks, beak to tail; wing: 0 round ..
+                                                                            15 pointed; tail: 0 short .. 2 long */
+void bird_body(int song, int x, int z, unsigned who, bird_t *b);   /* who: which one (a little off its land's) */
+void fly_rgb(int look, int x, int z, uint8_t *rgb);   /* a butterfly's wings: look 0..3 one of its land's two hues */
+int  glow_period(int x, int z);            /* frames from one flash of a firefly there now to the next */
+
 #endif /* LK_KINDS_H */

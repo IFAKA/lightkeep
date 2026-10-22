@@ -13,11 +13,14 @@
 #define SMALL_SCOLD 10.0f                  /* a bird scolds a fox this near, and flies */
 #define SMALL_HEED  14.0f                  /* the grazers this near the scold heed it */
 enum { SK_NONE, SK_BIRD, SK_FLY, SK_GLOW };   /* a bird; a butterfly; a firefly */
-typedef struct { float x, y, z; uint8_t kind, look, wing; } small_see_t;   /* look: a bird's song, a butterfly's colour; wing: 0 sitting, 1 up, 2 down */
+typedef struct { float x, y, z; int16_t hx, hz; uint8_t kind, look, wing, who, trunk; } small_see_t;   /* look: a bird's song, a butterfly's colour; wing: 0 sitting,
+                                           1 up, 2 down; who: which one (kinds.c bird_body); hx, hz: its spot (its land);
+                                           trunk: a bird upright on a trunk */
 void   small_clear(void);
 void   small_tick(uint32_t frame);
 void   small_scare(float x, float z);
-void   small_put(int x, int z);           /* (tests) a bird sitting here */      /* something ran here: the birds sitting near fly up */
+void   small_put(int x, int z);           /* (tests) a bird sitting here */
+void   small_put_as(int x, int z, int song, bool fly);   /* (tests) a bird of this song sitting here, or passing over */      /* something ran here: the birds sitting near fly up */
 #define SMALL_SEE (SMALL_N * 3)            /* what may show: a firefly's place holds three */
 bool   small_see(int i, small_see_t *s);   /* i < SMALL_SEE: one there and showing now */
 uint32_t small_sig(void);                  /* where they are: the view redraws */

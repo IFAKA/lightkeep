@@ -11,7 +11,7 @@
  *   a crow      at a fox's kill its first day (signs.c), the scavenger first there
  *   fireflies   over the grass of a plain or wet land in the four hours after a summer sunset from 14 C, three a
  *               place, each a half-second flash every
- *               3 s (Photinus kinds: 2 to 7 s)
+ *               2 to 7 s (Photinus kinds), slower the colder the night (kinds.c glow_period)
  *
  * They move on 4-frame steps (fireflies 8), so a still view redraws seldom.
  */
@@ -111,7 +111,7 @@ static void add_glow(sm_t *s)
 {
     int x, z, y = spot(3, 12, 3, &x, &z);
     if (y < 0 || get(x, y - 1, z) != GRASS || !glow_ok(x, z)) return;   /* (spot 3..12 blocks) */
-    *s = (sm_t){(int16_t)x, (int16_t)z, (uint8_t)y, SK_GLOW, 0, 0, 0};
+    *s = (sm_t){(int16_t)x, (int16_t)z, (uint8_t)y, SK_GLOW, 0, (uint8_t)(glow_period(x, z) / 2), 0};   /* dir: its period, in 2 frames */
 }
 
 static void add_pass(sm_t *s)              /* a bird crossing the sky near you, the place's own */
@@ -172,11 +172,15 @@ static void land(sm_t *s)                  /* the flight's end: down on the grou
     *s = (sm_t){(int16_t)bx, (int16_t)bz, (uint8_t)by, SK_BIRD, (uint8_t)(s->look & 7), 0, 0};
 }
 
-void small_put(int x, int z)               /* (tests) a bird sitting on the ground here */
+void small_put_as(int x, int z, int song, bool fly)   /* (tests) a bird of this song here, on the ground or passing over */
 {
     for (int i = 0; i < SMALL_N; i++)
-        if (!sm[i].kind) { sm[i] = (sm_t){(int16_t)x, (int16_t)z, (uint8_t)colh_at(x, z), SK_BIRD, (uint8_t)chorus_song(x, z, 0), 0, 0}; return; }
+        if (!sm[i].kind) {
+            sm[i] = (sm_t){(int16_t)x, (int16_t)z, (uint8_t)(colh_at(x, z) + (fly ? 2 : 0)), SK_BIRD, (uint8_t)(song | (fly ? L_PASS : 0)), 0, (uint16_t)(fly ? now | 1 : 0)};
+            return;
+        }
 }
+void small_put(int x, int z) { small_put_as(x, z, chorus_song(x, z, 0), false); }
 
 void small_scare(float x, float z)         /* something ran here: the birds sitting near fly up */
 {
@@ -234,7 +238,7 @@ bool small_see(int i, small_see_t *o)
     if (!s->kind || (j && s->kind != SK_GLOW)) return false;
     uint32_t q = now & ~3u;                            /* moves on 4-frame steps */
     float ph = (float)((i * 37 + j * 91 + s->x * 7 + s->z) & 255) * 0.1f, x = (float)s->x + 0.5f, y = (float)s->y, z = (float)s->z + 0.5f;
-    o->kind = s->kind; o->look = s->look & 7; o->wing = 0;
+    o->kind = s->kind; o->look = s->look & 7; o->wing = 0; o->who = (uint8_t)i; o->hx = s->x; o->hz = s->z; o->trunk = s->kind == SK_BIRD && !s->t && (s->look & L_TRUNK);
     if (s->kind == SK_BIRD && s->t) {                  /* flying */
         fly_pos(s, (uint16_t)(now - s->t), &x, &y, &z);
         o->wing = 1 + (now >> 1 & 1);
@@ -251,8 +255,8 @@ bool small_see(int i, small_see_t *o)
         float b = fsin((float)q * 0.11f + ph);
         x += 0.7f * fsin((float)q * 0.05f + ph); z += 0.7f * fsin((float)q * 0.037f + ph * 2); y += 0.45f + 0.3f * (b < 0 ? -b : b);
         o->wing = 1 + (now >> 2 & 1);
-    } else {                                           /* a firefly: drifting low, lit a half second in 3 */
-        if ((now + (uint32_t)(i * 3 + j) * 53) % 90 >= 15) return false;
+    } else {                                           /* a firefly: drifting low, lit a half second each period */
+        if ((now + (uint32_t)(i * 3 + j) * 53) % (2u * s->dir) >= 15) return false;
         q = now & ~7u;
         x += 1.2f * fsin((float)q * 0.01f + ph) + (float)(j * 2 - 2); z += 1.2f * fsin((float)q * 0.013f + ph) + (float)(j % 2 * 3 - 1); y += 0.6f + 0.4f * fsin((float)q * 0.02f + ph);
     }

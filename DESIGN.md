@@ -195,11 +195,15 @@ ambience's loudness, two birds of one place a band apart.
 Small life seen (small.c, ALIVE.md step 3): up to 6 small lives round you at once, drawn from the place and never
 saved (no RAM per bird past the 6 slots). The birds are the chorus's own: as many sit within 26 blocks as the place's
 song rate holds (a quarter of it, at most 3), on a crown, on a trunk's side facing you, or on open ground, each in its
-song's colours (robin, blackbird, wren, dove, woodpecker, lark, crow, tit); others pass over, coming your way. A bird
+song's way of life (robin, blackbird, wren, dove, woodpecker, lark, crow, tit), its body made by its land (kinds.c
+bird_body): heavier in the cold (Bergmann), longer pointed wings in open, cold land and short round ones in a wood,
+darker where wet and paler where warm or bitter cold (Gloger), tinted olive in a wood and buff in the open, each bird a
+little its own; a robin is a tenth of a block, a crow four tenths. Others pass over, coming your way. A bird
 flies up as you come within 10 blocks (5 on a town's land: birds get used to people), with a wing sound, and most fly
 off; half circle and land again a little further on. At dusk they go to roost. Butterflies flutter over flowers in the
 day from 13 C (17 under cloud), never in rain; fireflies flash over grass in a warm wet or plain land's early summer
-evenings (14 C or more), three to a slot, a flash every 3 s. build/walk: no bird sits within 9.5 blocks of you,
+evenings (14 C or more), three to a slot, a flash every 2 s in the warm to 7 s in the cool (3 s at 15 C).
+A land's butterflies keep two colours of its own, darker the colder. build/walk: no bird sits within 9.5 blocks of you,
 small life in view 16% of a plain's spring morning (birds more than in the cold), 14-24% of a summer day with
 butterflies 11-18%, fireflies 3-16% of a summer evening and none in winter, flights on the trail (TK_SMALL).
 

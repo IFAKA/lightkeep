@@ -1309,24 +1309,33 @@ static void add_shape(float x, float y, float z, float sw, float sh, const uint8
 }
 static void add_dot(float x, float y, float z, float s, uint16_t c) { add_shape(x, y, z, s, s, dot_px, 1, 1, c, false); }
 
-/* Small life (small.c): a bird a dot on the ground, a V or a caret of wings in the air, by its song's look; a
-   butterfly two wings or one edge-on, by its colour; a firefly a lit dot. Last in the list: dropped first. */
+/* Small life (small.c): a bird by its body (kinds.c bird_body: its way of life and land), sitting as long as its
+   tail, upright on a trunk, or in the air a V or a caret of round or long pointed wings; a butterfly two wings or
+   one edge-on, by its land's colours; a firefly a lit dot. Last in the list: dropped first. */
 static void add_small(void)
 {
-    static const uint8_t wings[2][6] = {{1, 0, 1, 0, 1, 0}, {0, 1, 0, 1, 0, 1}}, two[2] = {1, 1};
-    static const uint8_t bird[NSONG][3] = {[SONG_SWEEP] = {150, 90, 60}, [SONG_WHISTLE] = {34, 30, 30}, [SONG_TRILL] = {120, 90, 60},
-        [SONG_COO] = {160, 150, 150}, [SONG_DRUM] = {60, 50, 50}, [SONG_LARK] = {150, 125, 90}, [SONG_CROAK] = {24, 24, 30},
-        [SONG_FEEBEE] = {100, 105, 110}};   /* robin, blackbird, wren, dove, woodpecker, lark, crow, tit */
-    static const uint8_t wing[4][3] = {{240, 240, 228}, {240, 210, 70}, {230, 120, 40}, {110, 150, 235}};   /* white, yellow, orange, blue */
+    static const uint8_t round[2][6] = {{1, 0, 1, 0, 1, 0}, {0, 1, 0, 1, 0, 1}}, two[2] = {1, 1},
+        sharp[2][10] = {{1, 0, 0, 0, 1, 0, 1, 1, 1, 0}, {0, 1, 1, 1, 0, 1, 0, 0, 0, 1}},   /* long wings: tips up, tips down */
+        sit0[4] = {1, 1, 1, 1}, sit1[6] = {1, 1, 0, 0, 1, 1}, sit2[8] = {1, 1, 0, 0, 0, 1, 1, 1}, up[6] = {1, 0, 1, 1, 0, 1};
     small_see_t o;
     for (int i = 0; i < SMALL_SEE; i++) {
         if (!small_see(i, &o)) continue;
         if (o.kind == SK_BIRD) {
-            uint16_t c = RGB565(bird[o.look][0], bird[o.look][1], bird[o.look][2]);
-            if (o.wing) add_shape(o.x, o.y, o.z, 0.45f, 0.3f, wings[o.wing - 1], 3, 2, c, false);
-            else add_dot(o.x, o.y, o.z, 0.2f, c);
+            bird_t b;
+            bird_body(o.look, o.hx, o.hz, o.who, &b);
+            uint16_t c = RGB565(b.r, b.g, b.b);
+            float L = b.len;
+            if (o.wing) {
+                bool pt = b.wing >= 8;
+                add_shape(o.x, o.y, o.z, L * (1.6f + 0.08f * (float)b.wing), L * 0.6f, pt ? sharp[o.wing - 1] : round[o.wing - 1], pt ? 5 : 3, 2, c, false);
+            } else if (o.trunk) add_shape(o.x, o.y + L * 0.5f, o.z, L * 0.4f, L, up, 2, 3, c, false);
+            else if (b.tail == 0) add_shape(o.x, o.y + L * 0.25f, o.z, L * 0.6f, L * 0.5f, sit0, 2, 2, c, false);
+            else if (b.tail == 1) add_shape(o.x, o.y + L * 0.25f, o.z, L * 0.8f, L * 0.5f, sit1, 3, 2, c, false);
+            else add_shape(o.x, o.y + L * 0.25f, o.z, L, L * 0.5f, sit2, 4, 2, c, false);
         } else if (o.kind == SK_FLY) {
-            uint16_t c = RGB565(wing[o.look][0], wing[o.look][1], wing[o.look][2]);
+            uint8_t wing[3];
+            fly_rgb(o.look, o.hx, o.hz, wing);
+            uint16_t c = RGB565(wing[0], wing[1], wing[2]);
             if (o.wing == 1) add_shape(o.x, o.y, o.z, 0.16f, 0.08f, two, 2, 1, c, false);
             else add_dot(o.x, o.y, o.z, 0.06f, c);
         } else add_shape(o.x, o.y, o.z, 0.08f, 0.08f, dot_px, 1, 1, RGB565(210, 255, 90), true);

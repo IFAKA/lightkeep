@@ -335,3 +335,45 @@ void kind_paint(int type, int gene, int home, bool pied, int frame, uint8_t *px)
     if (frame != 3) px[eye] = T_C;                             /* the blink: shut */
     #undef PUT
 }
+
+/* ---------- small life's bodies ---------- */
+/* each way of life (its song): a usual mass (grams), colour, hand-wing index and tail where the land is middling:
+   a ground feeder of the wood (a robin's), a thrush, a wren, a dove, a woodpecker, a lark, a crow, a tit */
+static const struct { uint16_t g; uint8_t r, gr, b, wing, tail; } way[NSONG] = {
+    [SONG_SWEEP] = {18, 150, 90, 60, 5, 1},  [SONG_WHISTLE] = {100, 34, 30, 30, 4, 2}, [SONG_TRILL] = {10, 120, 90, 60, 2, 0},
+    [SONG_COO] = {150, 160, 150, 150, 8, 2}, [SONG_DRUM] = {80, 60, 50, 50, 4, 1},     [SONG_LARK] = {40, 150, 125, 90, 8, 1},
+    [SONG_CROAK] = {450, 24, 24, 30, 7, 2},  [SONG_FEEBEE] = {12, 100, 105, 110, 4, 1},
+};
+
+void bird_body(int song, int x, int z, unsigned who, bird_t *b)
+{
+    int home = kind_home(x, z), c = home >> 4, w = home & 15;
+    float cold = (float)c / 15, wet = (float)w / 15, wood = (float)tree_share(x, z) / 32;
+    uint32_t h = hash4((int)who, song, home, 59);
+    if (wood > 1) wood = 1;
+    song = (unsigned)song < NSONG ? song : 0;
+    b->kg = (float)way[song].g * 0.001f * expf(0.6f * (cold - 0.5f)) * (0.9f + 0.2f * (float)(h & 255) / 255);   /* +-25% over the cold */
+    b->len = 0.5f * cbrtf(b->kg);                          /* a robin 0.13 blocks, a crow 0.38 */
+    b->wing = (uint8_t)clampi(way[song].wing + (int)lroundf(4 * (1 - wood) + 3 * cold - 2.5f) + (int)(h >> 8 & 3) - 1, 0, 15);
+    b->tail = way[song].tail;
+    float L = 1 - 0.4f * wet + 0.15f * (1 - cold) + (cold > 0.75f ? (cold - 0.75f) * 1.2f : 0);   /* Gloger, Bogert, the bitter cold */
+    const float tint[3] = {wood > 0.5f ? 90.0f : 170.0f, wood > 0.5f ? 100.0f : 150.0f, wood > 0.5f ? 60.0f : 110.0f};
+    float base[3] = {(float)way[song].r, (float)way[song].gr, (float)way[song].b};
+    uint8_t *o = &b->r;
+    for (int i = 0; i < 3; i++) o[i] = (uint8_t)clampi((int)((0.85f * base[i] + 0.15f * tint[i]) * L), 0, 255);
+}
+
+void fly_rgb(int look, int x, int z, uint8_t *rgb)
+{
+    static const uint8_t hue[4][3] = {{240, 240, 228}, {240, 210, 70}, {230, 120, 40}, {110, 150, 235}};   /* white, yellow, orange, blue */
+    int home = kind_home(x, z), k = (int)(hash4(home, 0, 0, 61) + (uint32_t)(look & 1) * (1 + (hash4(home, 0, 0, 67) % 3))) & 3;
+    float L = 1 - 0.45f * (float)(home >> 4) / 15;            /* darker the colder (Zeuss et al. 2014) */
+    for (int i = 0; i < 3; i++) rgb[i] = (uint8_t)((float)hue[k][i] * L);
+}
+
+int glow_period(int x, int z)
+{
+    float t = (float)(climate_temp_now(x, z) - T_FREEZE) / DEG;   /* C: the flash a chemical step, about twice as fast each 10 C */
+    int f = (int)(90.0f * exp2f((15.0f - t) * 0.1f));     /* 3 s on a mild 15 C evening */
+    return clampi(f, 60, 210);                               /* 2 to 7 s (Photinus kinds) */
+}
