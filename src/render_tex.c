@@ -48,6 +48,12 @@ static uint16_t look_colour(int row, int v, int i, uint16_t c)
             if (v != 1) return c;
             r = l * 170 / 256; g = l * 150 / 256; b = l * 80 / 256;   /* a dry land's: no snow, cured grass */
         } else if (g < r + 12 || g < b + 12) {             /* not green: autumn's, blossom, the soil */
+            if (tex_season == AUTUMN && row == 0 && v && r >= g + 20) {   /* autumn grass: each land's own yellowing */
+                if (v == 1) { r = (r + l) * 150 >> 8; g = (g + l) * 135 >> 8; b = (b + l) * 100 >> 8; }   /* dry: dull bleached straw */
+                else if (v == 2) { r = (r + l) * 120 >> 8; g = (g + l) * 140 >> 8; b = (b + l) * 130 >> 8; }   /* cold: grey-olive */
+                else { r = l + (r - l) * 12 / 8; g = l + (g - l) * 11 / 8; b = l + (b - l) * 7 / 8; }   /* lush: deep gold */
+                return RGB565(r > 255 ? 255 : r < 0 ? 0 : r, g > 255 ? 255 : g < 0 ? 0 : g, b > 255 ? 255 : b < 0 ? 0 : b);
+            }
             if (tex_season != AUTUMN || row != 1 || v == 0 || r < g + 20) return c;
             if (v == 2) { r = l * 45 / 256; g = l * 110 / 256 + 10; b = l * 80 / 256; }   /* the cold's conifers keep their dark green */
             else if (v == 1) { r = (r + l) * 100 >> 8; g = (g + l) * 100 >> 8; b = (b + l) * 85 >> 8; }   /* a dry land's leaves dull and brown (drought), no blaze */
@@ -58,9 +64,9 @@ static uint16_t look_colour(int row, int v, int i, uint16_t c)
         const uint16_t *t = tint[row][v - 1];
         r = r * t[0] >> 8; g = g * t[1] >> 8; b = b * t[2] >> 8;
         if (row == 0) {                                    /* the grass's own blades by its place, as the leaf's: a share of the shades change kind */
-            int k = (l * 333 >> 8) + 20;
-            if (v == 1 && i % 3 == 0) { r = k + 80; g = k + 55; b = k - 20; }                         /* dry: cured straw blades among the green */
-            else if (v == 2 && i % 4 == 0) { r = l * 80 >> 8; g = (l * 140 >> 8) + 10; b = (l * 180 >> 8) + 20; }   /* cold: dark blue-grey blades */
+            int k = (l * 250 >> 8) + 10;
+            if (v == 1 && i % 3 == 0) { r = k + 50; g = k + 30; b = k - 25; }                         /* dry: cured straw blades among the green */
+            else if (v == 2 && i % 4 == 0) { r = l * 120 >> 8; g = (l * 180 >> 8) + 5; b = (l * 190 >> 8) + 5; }   /* cold: grey-green blades */
             else if (v == 3 && i % 3 == 0) { r = (l * 85 >> 8) + 4; g = (l * 310 >> 8) + 20; b = (l * 125 >> 8) + 10; }   /* lush: bright new blades */
         }
         if (row == 1) {                                    /* the leaf's own grain by its place, not only its colour: a share of the shades change kind */
