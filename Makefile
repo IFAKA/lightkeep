@@ -121,8 +121,9 @@ $(call tool,alloc,t,$(LKT_) hal/hal_alloc.c)
 $(call tool,night,t,$(LKT_) hal/hal_night.c)
 # build/craft [dir]: the craft pass (milestone 6) against HISTORY.md's bands
 $(call tool,craft,t,$(LKT_) hal/hal_craft.c)
-# build/grassv FILE.ppm: every grass top, by look and season
-$(call tool,grassv,t,$(LKT_) hal/hal_grassv.c)
+# build/tiles [FILE.ppm [SEASON]]: every grown tile (grow.c) checked for what grew it (beds, moss in cracks, ripples,
+# fissures, cured grass); with FILE, each drawn by look in a season
+$(call tool,tiles,t,$(LKT_) hal/hal_tiles.c)
 # build/meadow DIR: four top-down pictures of the ground round the spawn, to look at the grass over a wide area
 $(call tool,meadow,t,$(LKT_) hal/hal_meadow.c)
 # build/whole [dir]: one game (milestone 8): mood, feedback, creatures, water, presses, motion
@@ -199,9 +200,9 @@ $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title places \
         names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body wild water air moon bow eclipse aurora plants chain soil storm sound caves balance \
-        album cover cores flash headless-lk-flash shots-flash isomap
+        album cover cores flash headless-lk-flash shots-flash isomap tiles
 LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail \
-        report alloc night craft sound whole pets ways food dark vaults keeps marches ruins climate body wild water air moon bow eclipse aurora plants chain soil storm
+        report alloc night craft tiles sound whole pets ways food dark vaults keeps marches ruins climate body wild water air moon bow eclipse aurora plants chain soil storm
 
 all: headless
 

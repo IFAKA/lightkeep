@@ -23,11 +23,14 @@ float ray_free(float x, float y, float z, float dx, float dy, float dz, float ma
 size_t render_ram(void);
 uint32_t render_water_sig(void);           /* moving water in view: changes as it moves, else 0 */
 /* Block textures: a palette per block (AIR has none), its texels 1-byte indices into it.
- * Read with TEXC, write with tex_set. TEX_PAL: 1,946 colours at most over the seasons (measured), and room. */
+ * A made block's 256 texels are its four 8x8 faces; a grown one's (ground, leaves, wood: render_tex.c) are one 16x16
+ * tile, laid by the world. Read with TEXC (any block's face as 8x8: icons, bits, tests), write with tex_set.
+ * TEX_PAL: 1,946 colours at most over the seasons (measured), and room. */
 #define TEX_PAL 2960
 extern uint8_t  tex[NBLOCK - 1][4][8][8];
 extern uint16_t tex_pal[TEX_PAL], tex_off[NBLOCK - 1];
-#define TEXC(b, f, v, u) tex_pal[tex_off[(b) - 1] + tex[(b) - 1][f][v][u]]
+uint16_t tex8(int b, int f, int v, int u);
+#define TEXC(b, f, v, u) tex8(b, f, v, u)
 void tex_set(int b, int f, int v, int u, uint16_t c);
 uint16_t scale565(uint16_t c, int k);
 void render_wet(int w);                    /* the open land soaked by rain: 0 dry .. 255 (climate_ground_wet) */

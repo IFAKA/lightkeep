@@ -569,6 +569,9 @@ int main(int argc, char **argv)
         back_to_play();
     }
 
+    /* a face's texels: a grown block's whole 16x16 tile (render_int.h), another block's 8x8 face */
+#define NTX(b, f) (grown[b][f] ? 256 : 64)
+#define TX(b, f, i) (grown[b][f] ? (&tex[grown_tile(b, grown[b][f])][0][0][0])[i] : tex[(b) - 1][f][(i) >> 3][(i) & 7])
     /* ================= the land's look ================= */
     printf("--- the land's look\n");
     {
@@ -580,8 +583,8 @@ int main(int argc, char **argv)
             int f = row == 0 || row == 2 || row == 8 ? 1 : 0;  /* grass, dirt, water: the top; leaves, wood: a side */
             for (int v = 0; v < 4; v++) {
                 int sr = 0, sg = 0, sb = 0, n = 0;
-                for (int i = 0; i < 64; i++) {
-                    int o = tex[b - 1][f][i >> 3][i & 7];
+                for (int i = 0; i < NTX(b, f); i++) {
+                    int o = TX(b, f, i);
                     uint16_t c0 = tex_pal[look_po[row][0] + o], c = tex_pal[look_po[row][v] + o];
                     if (row < 2 && (G8(c0) < R8(c0) + 12 || G8(c0) < B8(c0) + 12)) continue;
                     sr += R8(c); sg += G8(c); sb += B8(c); n++;
@@ -601,8 +604,8 @@ int main(int argc, char **argv)
             while (look_row[b] != 2) b++;
             for (int v = 0; v < 4; v++) {
                 int n = 0;
-                for (int i = 0; i < 64; i++) {
-                    int o = tex[b - 1][0][i >> 3][i & 7];
+                for (int i = 0; i < NTX(b, 0); i++) {
+                    int o = TX(b, 0, i);
                     uint16_t c0 = tex_pal[look_po[1][0] + o], c = tex_pal[look_po[1][v] + o];
                     if (R8(c0) < G8(c0) + 20) continue;
                     gap[v] += R8(c) - B8(c); gr[v] += G8(c) - R8(c); n++;
@@ -640,12 +643,12 @@ int main(int argc, char **argv)
             render_season(WINTER);
             int sn[4] = {0};
             for (int v = 0; v < 4; v++)
-                for (int i = 0; i < 64; i++) {
-                    uint16_t c = tex_pal[look_po[0][v] + tex[GRASS - 1][1][i >> 3][i & 7]];
+                for (int i = 0; i < NTX(GRASS, 1); i++) {
+                    uint16_t c = tex_pal[look_po[0][v] + TX(GRASS, 1, i)];
                     sn[v] += R8(c) > 190 && G8(c) > 190 && B8(c) >= R8(c);
                 }
             render_season(season_now());
-            printf("winter grass tops, snow texels of 64: as made %d, dry %d, cold %d, wet %d\n", sn[0], sn[1], sn[2], sn[3]);
+            printf("winter grass tops, snow texels of 256: as made %d, dry %d, cold %d, wet %d\n", sn[0], sn[1], sn[2], sn[3]);
             CHECK(sn[1] == 0 && sn[2] > sn[0] && sn[3] == sn[0], "winter: no snow on dry land, more in the cold");
         }
         CHECK(m[2][1][3] * 10 <= m[2][0][3] * 6, "a fire's bare ground is dark ash grey-brown (lum under 60%% of the soil's)");

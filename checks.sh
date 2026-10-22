@@ -34,6 +34,7 @@ trail    build/trail build/out/trail.bin
 alloc    build/alloc | tail -1
 night    build/night
 craft    build/craft
+tiles    build/tiles | tail -1 | grep PASS
 sound    build/sound
 whole    build/whole build/out/whole | tail -1
 pets     build/pets

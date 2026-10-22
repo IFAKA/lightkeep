@@ -1594,6 +1594,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
         int fade = (int)((1.0f - tf * (1.0f / AO_NEAR)) * 256.0f), k16 = s->k * (256 - ((d * AO_STEP >> 8) * fade >> 8)), thr = ((s->u >> (FX - 1)) * 7 + (s->v >> (FX - 1)) * 13 & 15) * 16;   /* k has 32 steps: a fade would band, so the part between two steps goes to one or the other by a pattern in the texels (a dither) */
         s->k = (k16 >> 8) + ((k16 & 255) > thr);
     }
+    if (grown[h->b][face]) s->k = s->k * grown_face[face] >> 8;   /* a grown block's face light (its tile serves every face) */
     int row = look_row[h->b] - 1;
     if (row < 0) { s->po = tex_off[h->b - 1]; return; }
     int lk = col_look(h->x, h->z), wt = col_wet(h->x, h->z) >= 2, lv = row == 10 ? farm_look(h->x, h->y, h->z) : row == 9 ? (wt ? 3 : lk & 3) : row < 2 || row >= 6 ? lk & 3 : row == 2 ? ((lk & 8) ? 1 : (lk & 3) == LOOK_DRY && !wt ? 2 : ((lk & 3) || wt) ? 3 : 0) : lk & LOOK_DEAD ? 1 + (lk >> 3 & 1) : (lk & 3) >= LOOK_COLD || wt ? 3 : 0;
@@ -1651,31 +1652,39 @@ static inline uint16_t outline_of(uint16_t c)
     return lum > 110 << 8 ? scale565(c, 4) : blend565(c, RGB565(255, 255, 255), 20);
 }
 
-/* Ground laid by the world, not by the block: on these faces a texel is picked from the block's 8x8 by a hash of where it
-   is in the world (its texel there), so a field, a beach or a cliff is one surface with no 1x1 grid in it; an edge shows
-   only where the shape turns (light, ambient occlusion). 1: tops and bottoms, the sides only along a row (grass keeps its
-   green edge at the top); 2: every face. Made things (planks, bricks, cobble) and ores keep their own block. */
-static const uint8_t wtex[NBLOCK] = {[GRASS] = 1, [DIRT] = 2, [STONE] = 2, [SAND] = 2, [SNOW] = 2, [GRAVEL] = 2, [BEDROCK] = 2};
+/* Ground laid by the world, not by the block: snow's texel is picked from its 8x8 by a hash of where it is in the world,
+   so a snowfield is one surface with no 1x1 grid in it. The grown blocks (render_int.h) read their 16x16 tile at the
+   world's place, in 16ths of a block: a cliff's beds and a beach's ripples run on across blocks, and an edge shows only
+   where the shape turns (light, ambient occlusion). */
+static const uint8_t wtex[NBLOCK] = {[SNOW] = 2};
 
 static inline __attribute__((always_inline)) uint16_t color(int b, int po, int face, int k, int tg, int u, int v, int t)
 {
     int tu = (u >> FX) & 7, tv = (v >> FX) & 7, cu = tu, cv = tv;   /* c: the block's own texel (its cracks) */
-    if (wtex[b]) {
-        uint32_t h = (uint32_t)((u >> FX) + cam.tu0[face]) * 0x9E3779B1u ^ (uint32_t)((v >> FX) + cam.tv0[face]) * 0x85EBCA77u;
-        h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12;
-        tu = (int)(h & 7);
-        if (wtex[b] == 2 || face == 1 || face == 2) tv = (int)(h >> 3 & 7);
+    int m = grown[b][face], pt = po >> 12;                 /* pt: the land's own layout (grass, leaves) */
+    po &= 4095;
+    const uint8_t *tx;
+    if (m) {
+        int U = (u >> (FX - 1)) + cam.tu0[face] * 2, V = (v >> (FX - 1)) + cam.tv0[face] * 2;
+        if (m == G_BARKS) { int s = U; U = V; V = s; }
+        if (m <= G_BEDS || m >= G_SIDE) {                  /* each patch from its own place in the tile */
+            uint32_t h = (uint32_t)((U >> 3) + pt * 977) * 0x9E3779B1u ^ (uint32_t)(m == G_FREE || m == G_UNDER ? V >> 3 : V >> 4) * 0x85EBCA77u;
+            h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12;
+            U += (int)h;
+            if (m == G_FREE) V += (int)(h >> 4);
+            else if (m == G_BEDS) V += (V >> 4) * 11;     /* each block's height its own beds */
+            else if (m == G_UNDER) V = (V & 7) + (int)(h >> 4);
+        } else if (m != G_RING) V += (U >> 4) * 5 + (V >> 4) * 11;   /* bark: each block's another stretch of the same fissures */
+        tx = &tex[grown_tile(b, m)][0][0][0] + ((V & 15) << 4) + (U & 15);
+    } else {
+        if (wtex[b]) {
+            uint32_t h = (uint32_t)((u >> FX) + cam.tu0[face]) * 0x9E3779B1u ^ (uint32_t)((v >> FX) + cam.tv0[face]) * 0x85EBCA77u;
+            h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12;
+            tu = (int)(h & 7); tv = (int)(h >> 3 & 7);
+        }
+        tx = &tex[b - 1][face][tv][tu];
     }
-    if (po >> 12) {                                        /* a leaf's own pattern by its land (po's top bits): each land lays the same speckled leaf out another way */
-        int pt = po >> 12;
-        po &= 4095;
-        if (b == GRASS && (face != 1 || pt != LOOK_COLD)) pt = 0;   /* (grass: only the cold's top lies another way, the sides keep their green edge) */
-        if (pt == 0) {}
-        else if (pt == LOOK_DRY) tu = (tu + tv) & 7;           /* (only moved about: every leaf keeps its speckle and its gaps, never flat squares) */
-        else if (pt == LOOK_COLD) tv = (tv + tu * 3) & 7;
-        else tu = (tu + (tv & 1) * 4) & 7, tv = 7 - tv;
-    }
-    uint16_t c = tex_pal[po + tex[b - 1][face][tv][tu]];
+    uint16_t c = tex_pal[po + *tx];
     bool line = false;
     if (tg) {
         int fu = (u >> (FX - 2)) & 31, fv = (v >> (FX - 2)) & 31;   /* 1/32 of a block */
@@ -1683,6 +1692,7 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
         if (!line && crack_stage && crackm[cv][cu] <= crack_stage) c = scale565(c, 19);
     }
     if (k < 32) c = (uint16_t)(scale565(c, k) + moon_add[k]);
+    if (m && face != 1) c = (uint16_t)(c + GROWN_COOL(k));   /* a grown block's shaded face leans blue (its tile is the top's) */
     if (t > cam.fog_t0) {
         c = blend565(c, fog_now, fog_ease((int)((float)t * cam.fog_mul - cam.fog_sub)));
     }

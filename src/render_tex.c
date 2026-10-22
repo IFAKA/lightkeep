@@ -19,17 +19,21 @@ uint16_t tex_n[NBLOCK - 1], tex_end;   /* colours in each palette; the pool used
    it, pale sand under: light comes back off the floor), a dark deep blue in the cold, green-brown on wet land (plankton
    and the tea of dead leaves); render.c makes the dry land's clearer and the wet land's murkier. */
 static void tex_compact(void);
+static void tex_trim(int b, int keep);
+static int tex_rows(int b, int rs[2]);
 uint16_t look_po[LOOK_ROWS][4];
 int look_winter;
 static int tex_season;
 const int8_t look_row[NBLOCK] = {[GRASS] = 1, [LEAVES] = 2, [DIRT] = 3, [LOG] = 4, [LOG_X] = 5, [LOG_Z] = 6, [STONE] = 7, [COBBLE] = 8, [WATER] = 9, [SAND] = 10, [FARMLAND] = 11};
 static const uint8_t look_nv[LOOK_ROWS] = {4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4};
 
-static uint16_t look_colour(int row, int v, int i, uint16_t c)
+/* sh: the colour's shade in its palette, 0 its darkest, 255 its brightest. On a grown tile (grow.c) the shade says
+   where a texel is (a crack, a lit lip, a fissure), so a land's moss, lichen and cured tips go where they grow. */
+static uint16_t look_colour(int row, int v, int i, int sh, uint16_t c)
 {
     int r = c >> 11 << 3, g = (c >> 5 & 63) << 2, b = (c & 31) << 3, l = (r * 77 + g * 150 + b * 29) >> 8;
-    static const uint16_t tint[2][3][3] = {{{410, 235, 243}, {179, 200, 320}, {141, 243, 192}},    /* grass: dry, cold, lush (of 256) */
-                                           {{435, 243, 256}, {166, 179, 346}, {154, 269, 205}}};   /* leaves */
+    static const uint16_t tint[2][3][3] = {{{410, 235, 243}, {170, 205, 275}, {141, 243, 192}},    /* grass: dry, cold, lush (of 256) */
+                                           {{435, 243, 256}, {166, 179, 346}, {140, 269, 205}}};   /* leaves */
     if (row == 10) {                                       /* farmland by its soil food: tired, poor, spent fade to a pale dusty tan */
         int k = l * 5 / 4 + 20;
         r += (k + 12 - r) * v / 4; g += (k + 2 - g) * v / 4; b += (k - 16 - b) * v / 4;
@@ -40,9 +44,10 @@ static uint16_t look_colour(int row, int v, int i, uint16_t c)
         static const uint16_t st[3][3] = {{275, 260, 215}, {225, 235, 255}, {185, 175, 150}};
         r = r * st[v - 1][0] >> 8; g = g * st[v - 1][1] >> 8; b = b * st[v - 1][2] >> 8;
     } else if (row >= 6) {                                 /* stone, cobble */
-        if (v == 3 && i % 3 == 0) { r = l * 70 / 256 + 20; g = l * 120 / 256 + 30; b = l * 50 / 256 + 10; }   /* moss */
+        if (v == 3 && sh < 80) { r = l * 70 / 256 + 20; g = l * 130 / 256 + 30; b = l * 50 / 256 + 10; }   /* moss: in the damp cracks */
+        else if (v == 3) { r = r * 205 >> 8; g = g * 226 >> 8; b = b * 205 >> 8; }   /* wet stone darker, a film of algae on it */
         else if (v == 1) { r = r * 290 >> 8; g = g * 250 >> 8; b = b * 200 >> 8; }    /* sun-warmed tan */
-        else if (v == 2) { if (i % 4 == 0) r = g = b = l * 300 / 256 + 30; else { r = r * 220 >> 8; g = g * 236 >> 8; b = b * 280 >> 8; } }   /* lichen, blue-grey */
+        else if (v == 2) { if (sh > 200) { r = l * 290 / 256 + 30; g = l * 300 / 256 + 32; b = l * 250 / 256 + 20; } else { r = r * 220 >> 8; g = g * 236 >> 8; b = b * 280 >> 8; } }   /* pale lichen on the lit lips, blue-grey */
     } else if (row < 2) {
         if (look_winter && r > 190 && g > 190 && b >= r) {     /* winter's snow */
             if (v != 1) return c;
@@ -59,15 +64,15 @@ static uint16_t look_colour(int row, int v, int i, uint16_t c)
             else if (v == 1) { r = (r + l) * 100 >> 8; g = (g + l) * 100 >> 8; b = (b + l) * 85 >> 8; }   /* a dry land's leaves dull and brown (drought), no blaze */
             else { r = l + (r - l) * 13 / 8; g = l + (g - l) * 13 / 8; b = l + (b - l) * 13 / 8; if (r < 0) r = 0; if (g < 0) g = 0; if (b < 0) b = 0; }   /* a wet land's: the full red and gold */
         }
-        else if (look_winter && v == 2 && i % 2 == 0) { r = 228; g = 236; b = 245; }   /* the cold's: snowbound */
+        else if (look_winter && v == 2 && sh < 140) { r = 228; g = 236; b = 245; }   /* the cold's: snowbound */
         else {
         const uint16_t *t = tint[row][v - 1];
         r = r * t[0] >> 8; g = g * t[1] >> 8; b = b * t[2] >> 8;
         if (row == 0) {                                    /* the grass's own blades by its place, as the leaf's: a share of the shades change kind */
             int k = (l * 250 >> 8) + 10;
-            if (v == 1 && i % 3 == 0) { r = k + 50; g = k + 30; b = k - 25; }                         /* dry: cured straw blades among the green */
-            else if (v == 2 && i % 4 == 0) { r = l * 120 >> 8; g = (l * 180 >> 8) + 5; b = (l * 190 >> 8) + 5; }   /* cold: grey-green blades */
-            else if (v == 3 && i % 3 == 0) { r = (l * 85 >> 8) + 4; g = (l * 310 >> 8) + 20; b = (l * 125 >> 8) + 10; }   /* lush: bright new blades */
+            if (v == 1 && sh > 205) { r = k + 50; g = k + 30; b = k - 25; }                           /* dry: the tips cured to straw */
+            else if (v == 2 && sh > 190) { r = l * 120 >> 8; g = (l * 180 >> 8) + 5; b = (l * 190 >> 8) + 5; }   /* cold: frost-grey tips */
+            else if (v == 3 && sh > 200) { r = (l * 85 >> 8) + 4; g = (l * 310 >> 8) + 20; b = (l * 125 >> 8) + 10; }   /* lush: bright new blades */
         }
         if (row == 1) {                                    /* the leaf's own grain by its place, not only its colour: a share of the shades change kind */
             int k = (l * 333 >> 8) + 20;
@@ -80,8 +85,8 @@ static uint16_t look_colour(int row, int v, int i, uint16_t c)
         static const uint16_t dt[2][3] = {{300, 270, 220}, {165, 170, 160}};
         const uint16_t *t = dt[v - 2];
         r = r * t[0] >> 8; g = g * t[1] >> 8; b = b * t[2] >> 8;
-    } else if (row >= 3 && v == 3) {                        /* living wood in a wet or cold land: dark, damp, mossy on a third */
-        if (i % 3 == 0) { r = l * 80 / 256 + 14; g = l * 118 / 256 + 24; b = l * 54 / 256 + 8; }
+    } else if (row >= 3 && v == 3) {                        /* living wood in a wet or cold land: dark, damp, moss in the fissures */
+        if (sh < 50) { r = l * 80 / 256 + 14; g = l * 118 / 256 + 24; b = l * 54 / 256 + 8; }
         else { r = r * 190 >> 8; g = g * 205 >> 8; b = b * 175 >> 8; }
     } else if (row == 2 || v == 2) { int k = row == 2 ? l * 80 / 256 + 16 : l * 64 / 256 + 6; r = k + 6; g = k + 3; b = k; }   /* ash, char */
     else { int k = l * 333 / 256 + 20; r = k + 6; g = k + 3; b = k; }   /* bleached */
@@ -97,26 +102,36 @@ static void tex_looks(void)
         int b = 0;
         while (look_row[b] != row + 1) b++;
         int o = tex_off[b - 1], n = tex_n[b - 1];
+        int lo = 255, hi = 0;
+        for (int i = 0; i < n; i++) { uint16_t c = tex_pal[o + i]; int l = ((c >> 11 << 3) * 77 + ((c >> 5 & 63) << 2) * 150 + ((c & 31) << 3) * 29) >> 8; if (l < lo) lo = l; if (l > hi) hi = l; }
         for (int v = 0; v < 4; v++) {
             look_po[row][v] = (uint16_t)o;
             if (!v || v >= look_nv[row] || at + n > TEX_PAL) continue;   /* (never with TEX_PAL's margin) */
             look_po[row][v] = (uint16_t)at;
-            for (int i = 0; i < n; i++) tex_pal[at + i] = look_colour(row, v, i, tex_pal[o + i]);
+            for (int i = 0; i < n; i++) tex_pal[at + i] = look_colour(row, v, i, ((((tex_pal[o + i] >> 11 << 3) * 77 + ((tex_pal[o + i] >> 5 & 63) << 2) * 150 + ((tex_pal[o + i] & 31) << 3) * 29) >> 8) - lo) * 255 / (hi - lo + 1), tex_pal[o + i]);
             at += n;
         }
     }
+    for (int v = 0; v < 4; v++) look_po[look_row[LOG_X] - 1][v] = look_po[look_row[LOG_Z] - 1][v] = look_po[look_row[LOG] - 1][v];   /* lying logs: the log's */
 }
 
 /* Keep only the colours block b's texels use (texel `keep`, being rewritten, counts as unused). */
 static void tex_trim(int b, int keep)
 {
-    uint8_t *t = &tex[b][0][0][0], map[256];
+    int rs[2], nr = tex_rows(b + 1, rs);
+    uint8_t map[256];
     uint16_t *p = &tex_pal[tex_off[b]];
     uint8_t used[32] = {0};
-    for (int i = 0; i < 256; i++) if (i != keep) used[t[i] >> 3] |= (uint8_t)(1 << (t[i] & 7));
+    for (int r = 0; r < nr; r++) {
+        uint8_t *t = &tex[rs[r]][0][0][0];
+        for (int i = 0; i < 256; i++) if (rs[r] * 256 + i != keep) used[t[i] >> 3] |= (uint8_t)(1 << (t[i] & 7));
+    }
     int n = 0;
     for (int c = 0; c < tex_n[b]; c++) if (used[c >> 3] >> (c & 7) & 1) { map[c] = (uint8_t)n; p[n++] = p[c]; }
-    for (int i = 0; i < 256; i++) t[i] = i == keep ? 0 : map[t[i]];
+    for (int r = 0; r < nr; r++) {
+        uint8_t *t = &tex[rs[r]][0][0][0];
+        for (int i = 0; i < 256; i++) t[i] = rs[r] * 256 + i == keep ? 0 : map[t[i]];
+    }
     tex_n[b] = (uint16_t)n;
 }
 
@@ -138,13 +153,23 @@ static void tex_compact(void)
     tex_end = at;
 }
 
-void tex_set(int blk, int f, int v, int u, uint16_t c)
+/* The tiles whose texels index block b's palette (a lying log's two hold the log's ends and grass's sides). */
+static int tex_rows(int b, int rs[2])
 {
-    int b = blk - 1, i = (f * 8 + v) * 8 + u;
-    uint8_t *t = &tex[b][0][0][0];
+    int n = 0;
+    if (b != LOG_X && b != LOG_Z) rs[n++] = b - 1;
+    if (b == LOG) rs[n++] = TILE_RINGS;
+    if (b == GRASS) rs[n++] = TILE_GSIDE;
+    return n;
+}
+
+void tex_put(int blk, int row, int i, uint16_t c)
+{
+    int b = blk - 1;
+    uint8_t *t = &tex[row][0][0][0];
     uint16_t *p = &tex_pal[tex_off[b]];
     for (int k = 0; k < tex_n[b]; k++) if (p[k] == c) { t[i] = (uint8_t)k; return; }
-    if (tex_n[b] == 256) tex_trim(b, i);                   /* every colour taken: drop those no texel uses */
+    if (tex_n[b] == 256) tex_trim(b, row * 256 + i);       /* every colour taken: drop those no texel uses */
     int end = tex_off[b] + tex_n[b] == tex_end;
     if (tex_end + (end ? 1 : tex_n[b] + 1) > TEX_PAL) {     /* the pool full: pack it */
         tex_compact();
@@ -159,6 +184,31 @@ void tex_set(int blk, int f, int v, int u, uint16_t c)
     tex_pal[tex_end++] = c;
     t[i] = (uint8_t)tex_n[b]++;
 }
+void tex_set(int blk, int f, int v, int u, uint16_t c) { tex_put(blk, blk - 1, (f * 8 + v) * 8 + u, c); }
+
+/* Grown blocks' faces (render_int.h): x side, top, bottom, z side. A lying log's bark runs along it, its rings on its ends. */
+const uint8_t grown[NBLOCK][4] = {
+    [GRASS] = {G_SIDE, G_FREE, G_UNDER, G_SIDE}, [DIRT] = {G_FREE, G_FREE, G_FREE, G_FREE},
+    [STONE] = {G_BEDS, G_FREE, G_FREE, G_BEDS}, [SAND] = {G_ROWS, G_ROWS, G_ROWS, G_ROWS},
+    [GRAVEL] = {G_FREE, G_FREE, G_FREE, G_FREE}, [BEDROCK] = {G_FREE, G_FREE, G_FREE, G_FREE},
+    [LEAVES] = {G_FREE, G_FREE, G_FREE, G_FREE},
+    [LOG] = {G_BARK, G_RING, G_RING, G_BARK}, [LOG_X] = {G_RING, G_BARKS, G_BARKS, G_BARKS}, [LOG_Z] = {G_BARKS, G_BARK, G_BARK, G_RING},
+};
+/* A face's light (render.c folds it into k for a grown block, whose one tile serves every face; a made block has it in its texels). */
+const uint8_t grown_face[4] = {212, 256 - 1, 126, 172};
+
+/* Any block's face as 8x8 (icons, flying bits, tests): a grown one's tile, every other texel, in its face's light. */
+uint16_t tex8(int b, int f, int v, int u)
+{
+    int m = grown[b][f];
+    if (!m) return tex_pal[tex_off[b - 1] + tex[b - 1][f][v][u]];
+    int U = u * 2, V = m == G_UNDER ? v : v * 2;
+    if (m == G_BARKS) { int t = U; U = V; V = t; }
+    int pb = b == LOG_X || b == LOG_Z ? LOG : b;
+    uint16_t c = scale565(tex_pal[tex_off[pb - 1] + tex[grown_tile(b, m)][0][0][(V & 15) * 16 + (U & 15)]], grown_face[f] >> 3);
+    return f == 1 ? c : (uint16_t)(c + GROWN_COOL(grown_face[f] >> 3));
+}
+
 uint8_t crackm[8][8];               /* crack stage at which a texel cracks, 1..5 */
 uint8_t cutm[NBLOCK][8];            /* plants: bit u of row v set where the picture is solid */
 
@@ -250,7 +300,7 @@ void tex_init(void)
     for (int v = 0; v < 8; v++)
         for (int u = 0; u < 8; u++) crackm[v][u] = (uint8_t)(1 + thash(u, v, 999) % 5);
     for (int b = 1; b < NBLOCK; b++)
-        for (int f = 0; f < 4; f++)
+        for (int f = 0; f < 4 && !grown[b][1]; f++)        /* (the grown ones: grow.c) */
             for (int v = 0; v < 8; v++)
                 for (int u = 0; u < 8; u++) {
                     const uint8_t *base = b >= PAINT0 && b <= PAINT11 ? paint_rgb[b - PAINT0] : base_rgb[b];
@@ -407,18 +457,7 @@ void tex_init(void)
                     (void)cap;
                     put_tex(b, f, v, u, r, g, bl, k);
                 }
-    /* a log lying down: the bark runs along it and the rings show on its two ends.
-     * shade() maps u to z on the x face (0) and to x on the top, bottom and z faces;
-     * the bark is turned a quarter where its stripes must run along u. */
-    for (int v = 0; v < 8; v++)
-        for (int u = 0; u < 8; u++) {
-            for (int f = 1; f < 4; f++) tex_set(LOG_X, f, v, u, TEXC(LOG, 0, u, v));
-            tex_set(LOG_Z, 0, v, u, TEXC(LOG, 0, u, v));
-            tex_set(LOG_Z, 1, v, u, TEXC(LOG, 0, v, u));
-            tex_set(LOG_Z, 2, v, u, TEXC(LOG, 0, v, u));
-            tex_set(LOG_X, 0, v, u, TEXC(LOG, 1, v, u));
-            tex_set(LOG_Z, 3, v, u, TEXC(LOG, 1, v, u));
-        }
+    grow_tiles(SUMMER);                                    /* ground, leaves and wood: grown by what makes them (grow.c) */
     for (int b = BED_NX; b <= BED_NZ; b++)                /* the bed turned: only its top has a head */
         for (int f = 0; f < 4; f++)
             for (int v = 0; v < 8; v++)
@@ -467,28 +506,9 @@ void render_season(int s)
     look_winter = s == WINTER;
     if (s == tex_season) return;
     tex_season = s;
-    static const uint8_t grass[4][3] = {{110, 185, 70}, {105, 183, 67}, {160, 155, 65}, {105, 183, 67}};
-    static const uint8_t fall[3][3] = {{215, 120, 40}, {190, 65, 40}, {220, 180, 60}};
     uint32_t keep = wseed;
     wseed = 1;
-    for (int f = 0; f < 4; f++)
-        for (int v = 0; v < 8; v++)
-            for (int u = 0; u < 8; u++) {
-                bool side = f == 0 || f == 3;
-                int n = (int)(thash(u, v, GRASS * 4 + f) & 31), k = 224 + grain(u, v, GRASS * 4 + f), r = 125, g = 90, b = 60;
-                if (f == 1 || (side && v >= 6)) {
-                    r = grass[s][0]; g = grass[s][1]; b = grass[s][2];
-                    if (s == AUTUMN && n < 6) { r = 180; g = 120; b = 45; }
-                    if (s == WINTER && (f == 1 ? n % 4 != 0 : v == 7)) { r = 235; g = 240; b = 245; k = 236 + n / 2; }
-                }
-                put_tex(GRASS, f, v, u, r, g, b, k);
-                n = (int)(thash(u, v, LEAVES * 4 + f) & 31); k = n < 6 ? 150 : 210 + n;
-                r = 55; g = 125; b = 45;
-                if (s == SPRING) { r = 75; g = 150; b = 55; if (thash(u, v, 771 + f) % 6 == 0) { r = 240; g = 165; b = 200; k = 240; } }
-                if (s == AUTUMN) { const uint8_t *c = fall[thash(u, v, 777 + f) % 3]; r = c[0]; g = c[1]; b = c[2]; }
-                if (s == WINTER) { r = 50; g = 100; b = 55; if (n % 5 == 0) { r = 225; g = 235; b = 245; k = 240; } }
-                put_tex(LEAVES, f, v, u, r, g, b, k);
-            }
+    grow_season(s);
     wseed = keep;
     tex_looks();
 }

@@ -10,6 +10,21 @@ extern uint8_t  cutm[NBLOCK][8];           /* plants: bit u of row v set where t
 #define LOOK_ROWS 11
 extern uint16_t look_po[LOOK_ROWS][4];             /* the palettes of the blocks a column's look changes (LOOK_ROW), by their variant */
 extern const int8_t look_row[NBLOCK];        /* 1 + a block's row in look_po, 0: one look everywhere */
+/* Grown blocks: how each face reads its 16x16 tile (render.c's color, tex8), 0: a made block's own 8x8 face.
+ * FREE: patches of half a block, each from its own place in the tile (no seam shows in a random material);
+ * ROWS: the tile's rows run on across blocks (ripples), only shifted along them; BEDS: the same, a block's height
+ * a bed's own window (a cliff's strata); BARK, BARKS: bark up the face, or along it (a log lying); RING: the log's end,
+ * the block's own; SIDE: grass's side, the block's own height; UNDER: grass's underside, its soil rows. */
+enum { G_FREE = 1, G_ROWS, G_BEDS, G_BARK, G_BARKS, G_RING, G_SIDE, G_UNDER };
+extern const uint8_t grown[NBLOCK][4];
+#define TILE_RINGS (LOG_X - 1)   /* lying logs read the standing log's tiles: their own two hold the log's ends and grass's sides */
+#define TILE_GSIDE (LOG_Z - 1)
+static inline int grown_tile(int b, int m) { return m == G_RING ? TILE_RINGS : m >= G_SIDE ? TILE_GSIDE : m >= G_BARK ? LOG - 1 : b - 1; }
+#define GROWN_COOL(k) ((32 - (k)) >> 2)              /* blue added to a grown side at light k (never overflows: see color) */
+extern const uint8_t grown_face[4];          /* a face's light, of 256 */
+void tex_put(int blk, int row, int i, uint16_t c);   /* texel i of tile row (tex's first index), a colour of block blk's palette */
+void grow_tiles(int season);               /* grow.c: every grown tile */
+void grow_season(int season);              /* grow.c: the ones a season changes (grass, leaves) */
 void tex_init(void);                       /* render_tex.c: make every block's texture */
 
 #endif /* LK_RENDER_INT_H */
