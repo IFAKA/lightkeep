@@ -252,41 +252,6 @@ int kind_herd(int gene, int home)
     return clampi(1 + (int)(open * 2.0f * log10f(kg / KIND_SMALL_KG) * 2.0f), 1, 4);
 }
 
-/* ---------- one mass scale for all life ---------- */
-#define LIFE_DEC 8.69897f                  /* log10(500 kg / 1 mg): the decades m spans */
-float life_kg(int m) { return 1e-6f * powf(10, LIFE_DEC * (float)clampi(m, 0, 255) / 255.0f); }
-int life_m(float kg) { return clampi((int)lroundf(255.0f * (log10f(kg) + 6) / LIFE_DEC), 0, 255); }
-
-/* The metabolic theory of ecology (Brown et al. 2004): B = B0 M^3/4 e^(-E/kT), so times go as M^1/4 and rates as
-   M^-1/4; a cold-blooded one's body is the place's warmth, so its rates follow e^(-E/kT) with E = 0.65 eV (a Q10 near
-   2.5), taken against 20 C. A warm-blooded 1 kg one lasts about 8 years (a 20 g mouse 3, a 100 kg deer 25). */
-static float boltz(float warm_c) { return expf(0.65f / 8.617e-5f * (1 / 293.15f - 1 / (273.15f + warm_c))); }
-float life_years(float kg, float warm_c, bool cold) { return 8.0f * powf(kg, 0.25f) / (cold ? boltz(warm_c) : 1); }
-float life_pace(float kg, float warm_c, bool cold) { return powf(kg, -0.25f) * (cold ? boltz(warm_c) : 1); }
-/* Within one group density falls as M^-0.58 (Pedersen et al. 2017; Damuth's -0.75 is across groups): 100 a km^2 at
-   1 kg, a 60 kg deer 9, a 20 g mouse 970 (10 a hectare). */
-float life_density(float kg) { return 100.0f * powf(kg, -0.58f); }
-
-/* When it is out. A cold-blooded one is not out under 13 C (frogs fall silent, R10) and needs the sun to be warm under
-   18 C; warmer, the small ones come out at night (frogs, moths) and the big ones bask by day. A warm-blooded one under
-   1 kg hides from its hunters by day; a middling one feeds at dusk and dawn; one past 100 kg must feed so long it is
-   out by day too and has little to hide from (Owen-Smith 1988). */
-int life_hour(float kg, float warm_c, bool cold)
-{
-    if (cold) return warm_c < 13 ? LH_REST : warm_c < 18 || kg >= 1 ? LH_DAY : LH_NIGHT;
-    return kg < 1 ? LH_NIGHT : kg < 100 ? LH_DUSK : LH_DAY;
-}
-
-/* Who eats whom from one axis (Williams & Martinez 2000): a hunter eats one unbroken window of masses, centred some
-   decades under its own, wider apart in water (Brose et al. 2006); a group takes bigger prey than one alone (Tsai et
-   al. 2016), the window's top up by log10 of its size. A 6 kg fox: 0.02-1.9 kg; a pack of five 40 kg wolves to 60 kg. */
-void life_window(float kg, int medium, int group, float *lo, float *hi)
-{
-    float c = log10f(kg) - (medium == LM_WATER ? LIFE_OFF_WATER : LIFE_OFF_LAND);
-    *lo = c - LIFE_HALF;
-    *hi = c + LIFE_HALF + log10f((float)(group < 1 ? 1 : group));
-}
-
 const char *kind_called(int type, int gene, int home)
 {
     int p = kind_body(type, gene, home);

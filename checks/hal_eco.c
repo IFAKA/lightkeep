@@ -216,6 +216,245 @@ static int write_table(const char *path)
     return 0;
 }
 
+/* ---------- the food web by mass ratio (LIFE.md section 6, step 2) ----------
+ * Each of 20 lands (5 colds x 4 wets, read off the run's end) gets the kingdom LIFE.md section 5 lists: plants (P),
+ * litter (L), and each kind as a mass, a source (the sun's plants, the dead's litter, or the living), the media it is
+ * in, its hour and its group; its grazers and hunters are the cell's own evolved masses. Who eats whom is not a table:
+ * life.h's window, where and when they meet (R4). The web's shape is checked against real webs (connectance 0.05-0.30,
+ * Williams & Martinez 2000; chains 2-5 links), then its numbers are run by the allometric bioenergetic model (Yodzis &
+ * Innes 1992, Brose, Williams & Martinez 2006): each kind breathes at x = a M^-1/4, eats up to y x of its prey with a
+ * Hill exponent 1 + q, so a hunter's share of a prey grows faster than that prey's share (switching, R5: q 0 is the
+ * control); seasons swing the plants; a trickle from the next land (rescue). The player's food is one more food: a
+ * store (fields and open chests) the plant-eaters of the ground take; WEB_STORE=1 adds it. */
+#include "../games/lightkeep/life.h"
+enum { SRC_SUN, SRC_DEAD, SRC_LIVE };
+enum { T_INV, T_ECTO, T_ENDO };                  /* invertebrate, cold-blooded vertebrate, warm-blooded */
+#define WN 32
+typedef struct { const char *name; float kg; int src, media, hour, group, therm, food; } wk_t;   /* food: the plant parts or litter it eats (1 << B_*) */
+/* knobs: switching (Hill exponent - 1), interference, the plants' carrying capacity, the player's store's inflow a day.
+   Hill exponent 2 is the type III response (Real 1977); measured ones run 1-2.5 (Vucic-Pestic et al. 2010, Kalinkat et al.
+   2013). Interference 2: most measured consumers interfere at intermediate strength (DeLong & Vasseur 2011). Every pair
+   from q 0.8-1 by c 1.5-5 passes; q 0.2 or c 1 swings past 100x (the paradox of enrichment, Rosenzweig 1971). */
+static float wq = 1.0f, wc = 2.0f, wK = 1.0f, wstore = 0;
+/* the plants are not one food: their parts feed different mouths (leaf tissue for insects and snails, seeds for mice,
+   nectar for bees, the sward and browse for big grazers); litter feeds the rot */
+enum { B_LEAF, B_SEED, B_FLOWER, B_SWARD, B_LITTER, B_STORE };   /* each part a producer of the model's own scale (K 1 at the most growing land) */
+
+static int land_kinds(const cell_t *c, wk_t *k)  /* the kinds of a land; 0, 1 (and 2) are P, L (and the store) */
+{
+    float T = 28 - 30 * c->c;                    /* its summer warmth, C: the cold edge near freezing */
+    int n = 0, wet = c->w > 0.25f;
+    #define M(m) (1 << LM_##m)
+    #define F(b) (1 << B_##b)
+    #define ADD(nm, kg_, src_, med, hr, grp, th, ...) do { if ((hr) != LH_REST) k[n++] = (wk_t){nm, kg_, src_, med, hr, grp, th, 0 __VA_ARGS__}; } while (0)
+    #define COLD(kg_) life_hour(kg_, T, true)
+    static const char *const part[4] = {"leaves", "seeds", "flowers", "sward"};
+    for (int b = 0; b < 4; b++) k[n++] = (wk_t){part[b], 1, SRC_SUN, 0, LH_DUSK, 1, T_INV, 0};
+    k[n++] = (wk_t){"litter", 1, SRC_DEAD, 0, LH_DUSK, 1, T_INV, 0};
+    if (wstore > 0) k[n++] = (wk_t){"store", 1, SRC_SUN, 0, LH_DUSK, 1, T_INV, 0};
+    float berg = powf(10, 0.3f * c->c);          /* warm-blooded ones heavier in the cold (Bergmann) */
+    ADD("fungus", 2e-2f, SRC_DEAD, 0, LH_DUSK, 1, T_INV, | F(LITTER));
+    ADD("worm", 1e-3f, SRC_DEAD, M(SOIL) | M(GROUND), T < 5 ? LH_REST : LH_DUSK, 1, T_INV, | F(LITTER));   /* up at night and dawn */
+    ADD("snail", 3e-3f, SRC_SUN, M(GROUND), COLD(3e-3f), 1, T_INV, | F(LEAF));
+    ADD("leaf insect", 2e-4f, SRC_SUN, M(GROUND), COLD(2e-4f), 1, T_INV, | F(LEAF));
+    ADD("moth", 1e-4f, SRC_SUN, M(AIR), T < 13 ? LH_REST : LH_NIGHT, 1, T_INV, | F(LEAF) | F(FLOWER));   /* a caterpillar, then nectar */
+    ADD("bee", 1e-4f, SRC_SUN, M(AIR), T < 13 ? LH_REST : LH_DAY, 1, T_INV, | F(FLOWER));
+    ADD("midge", 2e-6f, SRC_DEAD, M(AIR) | M(WATER), T < 10 ? LH_REST : LH_DUSK, 1, T_INV, | F(LITTER));   /* the dusk peak (R10) */
+    ADD("spider", 5e-5f, SRC_LIVE, M(GROUND) | M(AIR), COLD(5e-5f) == LH_REST ? LH_REST : LH_DUSK, 1, T_INV);   /* a web catches fliers */
+    ADD("beetle", 5e-4f, SRC_LIVE, M(GROUND) | M(SOIL), T < 10 ? LH_REST : LH_NIGHT, 1, T_INV);
+    ADD("mouse", 2e-2f * berg, SRC_SUN, M(GROUND), life_hour(2e-2f, T, false), 1, T_ENDO, | F(SEED) | F(STORE));
+    ADD("small bird", 2e-2f * berg, SRC_LIVE, M(AIR) | M(GROUND), LH_DAY, 1, T_ENDO, | F(SEED));   /* fliers flee by flying: out by day; seeds when insects are few */
+    ADD("bat", 1e-2f, SRC_LIVE, M(AIR), T < 13 ? LH_REST : LH_DUSK, 1, T_ENDO);          /* out 20-35 min after sunset (R10) */
+    ADD("owl", 0.5f * berg, SRC_LIVE, M(AIR), LH_NIGHT, 1, T_ENDO);
+    ADD("snake", 0.3f, SRC_LIVE, M(GROUND), T < 18 ? LH_REST : COLD(0.3f), 1, T_ECTO);
+    if (wet) {
+        ADD("water insect", 2e-5f, SRC_DEAD, M(WATER), LH_DAY, 1, T_INV, | F(LITTER));
+        ADD("dragonfly", 5e-4f, SRC_LIVE, M(AIR) | M(WATER), T < 15 ? LH_REST : LH_DAY, 1, T_INV);
+        ADD("frog", 3e-2f, SRC_LIVE, M(GROUND) | M(WATER), COLD(3e-2f), 1, T_ECTO);
+        ADD("crayfish", 3e-2f, SRC_DEAD, M(WATER), LH_NIGHT, 1, T_INV, | F(LITTER));
+        ADD("small fish", 1e-2f, SRC_LIVE, M(WATER), LH_DUSK, 1, T_ECTO);
+        ADD("big fish", 1.0f, SRC_LIVE, M(WATER), LH_DUSK, 1, T_ECTO);
+        ADD("heron", 1.5f, SRC_LIVE, M(GROUND) | M(WATER), LH_DAY, 1, T_ENDO);
+    }
+    for (int j = 0; j < S; j++) if (c->h[j].n > 0.01f) {   /* the cell's grazers: in herds by mass and open land (Jarman) */
+        float kg = mass_kg(c->h[j].t);
+        int g = kg < 7 ? 1 : 1 + (int)((1 - c->w) * 4 * log10f(kg / 7));
+        ADD(j ? "grazer 2" : "grazer 1", kg, SRC_SUN, M(GROUND), life_hour(kg, T, false), g > 4 ? 4 : g, T_ENDO, | F(STORE) | (kg < 7 ? F(LEAF) | F(SEED) : F(SWARD)));   /* a small kind seeds and herbs, a big one the sward (kinds.h) */
+    }
+    for (int j = 0; j < S; j++) if (c->k[j].n > 0.002f) {  /* its hunters: past 21 kg in packs (Carbone 1999) */
+        float kg = mass_kg(c->k[j].t);
+        ADD(j ? "hunter 2" : "hunter 1", kg, SRC_LIVE, M(GROUND), life_hour(kg, T, false), kg >= 21 ? 4 : 1, T_ENDO);
+    }
+    #undef M
+    #undef F
+    #undef ADD
+    #undef COLD
+    return n;
+}
+
+static int nbasal(void) { return wstore > 0 ? 6 : 5; }
+static int web_links(const wk_t *k, int n, unsigned char e[WN][WN])   /* e[i][j]: i eats j */
+{
+    int L = 0, nb = nbasal();
+    memset(e, 0, WN * WN);
+    for (int i = nb; i < n; i++) for (int j = 0; j < n; j++) {
+        if (i == j) continue;
+        bool eats;
+        if (j < nb) eats = k[i].food >> j & 1;           /* plant parts, litter, the store: by what it eats */
+        else eats = k[i].src == SRC_LIVE && life_eats(k[i].kg, k[i].media, k[i].hour, k[i].group, k[i].therm == T_INV, k[j].kg, k[j].media, k[j].hour);
+        e[i][j] = eats; L += eats;
+    }
+    return L;
+}
+
+static float trophic(const wk_t *k, int n, unsigned char e[WN][WN], float *tl)   /* prey-averaged levels; the most */
+{
+    (void)k;
+    for (int i = 0; i < n; i++) tl[i] = 1;
+    for (int it = 0; it < 200; it++)
+        for (int i = nbasal(); i < n; i++) {
+            float s = 0; int m = 0;
+            for (int j = 0; j < n; j++) if (e[i][j]) s += tl[j], m++;
+            tl[i] = m ? 1 + s / (float)m : 1;
+        }
+    float top = 0; for (int i = 0; i < n; i++) if (tl[i] > top) top = tl[i];
+    return top;
+}
+
+/* the numbers on the web: returns how many kinds are gone for good; *swing the biggest max / min of one kind's yearly
+   mean over the last 8 years (a cycle from year to year; the seasons' own pulse is not a swing) */
+static unsigned char web_gone[WN];                  /* web_run's: which kinds were gone */
+static int web_run(const cell_t *c, const wk_t *k, int n, unsigned char e[WN][WN], int days, float *swing, int *who, float *bh)
+{
+    static const float ax[3] = {0.314f, 0.88f, 21.0f}, yx[3] = {8, 4, 4};   /* breathing and eating by kind of body */
+    const float r = 0.1f, B0 = 0.5f, imm = 1e-7f, dt = 0.25f;
+    float B[WN], x[WN], lo[WN], hi[WN], mean[WN], yr[WN] = {0}, Kp = wK * 0.3f + wK * 0.7f * (1 - 0.6f * c->c) * (0.4f + 0.6f * c->w);
+    int nb = nbasal();
+    for (int i = 0; i < n; i++) {
+        B[i] = i < B_LITTER ? Kp : i == B_LITTER ? 0.5f : i < nb ? 0 : 0.05f;
+        x[i] = i < nb ? 0 : r * ax[k[i].therm] * powf(k[i].kg / 1e-6f, -0.25f);
+        lo[i] = 1e9f; hi[i] = 0; mean[i] = 0;
+    }
+    for (int d = 0; d < days; d++) {
+        float season = 0.5f + 0.5f * sinf((float)d * 6.2832f / 120);
+        for (int s = 0; s < 4; s++) {
+            float dB[WN] = {0}, num[WN][WN], den[WN];
+            for (int i = nb; i < n; i++) {
+                int m = 0; for (int j = 0; j < n; j++) m += e[i][j];
+                den[i] = powf(B0, 1 + wq) * (1 + wc * B[i]);   /* interference: its own kind in its way (Beddington-DeAngelis) */
+                for (int j = 0; j < n; j++) { num[i][j] = e[i][j] ? powf(B[j] * (j < nb ? 1 : ax[k[j].therm] / ax[T_INV]), 1 + wq) / (float)m : 0; den[i] += num[i][j]; }
+            }
+            for (int b = 0; b < B_LITTER; b++) {
+                float g = b == B_FLOWER ? season * season : 0.3f + 0.7f * season;   /* flowers only in summer */
+                dB[b] = r * g * B[b] * (1 - B[b] / Kp);
+                dB[B_LITTER] += 0.02f * B[b];                /* leaf fall */
+            }
+            dB[B_LITTER] -= 0.02f * B[B_LITTER];             /* rot */
+            if (nb > B_STORE) dB[B_STORE] = wstore;
+            for (int i = nb; i < n; i++) {
+                float gain = 0;
+                for (int j = 0; j < n; j++) if (e[i][j]) {
+                    float f = x[i] * yx[k[i].therm] * B[i] * num[i][j] / den[i], eff = j == B_LITTER ? 0.45f : j < nb ? 0.545f : 0.906f;
+                    gain += eff * f; dB[j] -= f; dB[B_LITTER] += (1 - eff) * f;   /* what is not taken up falls as dung */
+                }
+                dB[i] += gain - x[i] * B[i] + imm;
+                dB[B_LITTER] += 0.1f * x[i] * B[i];                 /* the dead */
+            }
+            for (int i = 0; i < n; i++) { B[i] += dt * dB[i]; if (B[i] < 0) B[i] = 0; }
+        }
+        if (d >= days - 960) for (int i = nb; i < n; i++) yr[i] += B[i] / 120;
+        if (d >= days - 960 && (days - 1 - d) % 120 == 0) for (int i = nb; i < n; i++) {   /* a year's mean: the swing from year to year */
+            if (yr[i] < lo[i]) lo[i] = yr[i]; if (yr[i] > hi[i]) hi[i] = yr[i]; yr[i] = 0;
+        }
+        if (d >= days - 120) for (int i = nb; i < n; i++) mean[i] += B[i] / 120;
+    }
+    if (getenv("WEBDBG") && wq > 0 && wstore == 0) { printf("   land %.2f %.2f:", c->c, c->w); for (int i = 0; i < n; i++) printf(" %s %.2g[%.2g-%.2g]", k[i].name, i < nb ? B[i] : mean[i], lo[i], hi[i]); printf("\n"); }
+    int gone = 0; *swing = 1; *who = -1;
+    memset(web_gone, 0, sizeof web_gone);
+    for (int i = nb; i < n; i++) {
+        if (mean[i] < 1e-5f) { gone++; *who = i; web_gone[i] = 1; continue; }
+        float s = hi[i] / (lo[i] + 1e-12f);
+        if (s > *swing) { *swing = s; if (gone == 0) *who = i; }
+    }
+    *bh = 0;
+    for (int i = nb; i < n; i++) if (k[i].src == SRC_LIVE && k[i].kg > 1) *bh += mean[i];   /* the big hunters' biomass */
+    return gone;
+}
+
+/* Assembly (Post & Pimm 1983, Law & Morton 1996): a land holds the kinds that can come in and stay. Offered every kind
+   its warmth and water allow, a land loses at once the ones its web cannot feed (a bird beaten to the seeds by the
+   mouse, a small hunter with too little prey); those are not its kinds. What is left must then keep every kind. */
+static int web_assemble(const cell_t *c, wk_t *k, int n, unsigned char e[WN][WN], int days)
+{
+    float sw, bh; int who;
+    for (int round = 0; round < 8 && web_run(c, k, n, e, days, &sw, &who, &bh); round++) {
+        unsigned char g[WN]; memcpy(g, web_gone, sizeof g);
+        int m = 0, map[WN];
+        for (int i = 0; i < n; i++) if (!g[i]) map[m++] = i;
+        for (int i = 0; i < m; i++) { k[i] = k[map[i]]; for (int j = 0; j < m; j++) e[i][j] = e[map[i]][map[j]]; }
+        n = m;
+    }
+    return n;
+}
+
+static int web(int days, int verbose)
+{
+    static const int cx[5] = {1, 4, 8, 11, 14}, cz[4] = {2, 6, 10, 14};
+    float cmin = 1, cmax = 0, chmin = 9, chmax = 0, swmax = 0;
+    int unfed = 0, gone = 0, lands_gone = 0, nk = 0, gone_q0 = 0, worse = 0, nkept = 0;
+    float bh0 = 0, bh1 = 0, pmin = 1;
+    const char *where[64]; int nwhere = 0, nlost = 0;   /* kinds by name: offered somewhere, kept somewhere */
+    const char *kept[64]; int nkp = 0;
+    for (int a = 0; a < 5; a++) for (int b = 0; b < 4; b++) {
+        const cell_t *c = &A[cx[a]][cz[b]];
+        wk_t k[WN]; unsigned char e[WN][WN]; float tl[WN];
+        int n = land_kinds(c, k), L = web_links(k, n, e), nb = nbasal();
+        int Ls = 0, Sn = n - 3;                           /* as species: the four plant parts are one plant */
+        for (int i = nb; i < n; i++) { int pl = 0; for (int j = 0; j < n; j++) if (e[i][j]) { if (j < B_LITTER) pl = 1; else Ls++; } Ls += pl; }
+        float C = (float)Ls / (float)(Sn * Sn), top = trophic(k, n, e, tl);
+        for (int i = nb; i < n; i++) { int m = 0; for (int j = 0; j < n; j++) m += e[i][j]; if (!m) { unfed++; printf("  unfed: %s (%.3g kg) in land cold %.2f wet %.2f\n", k[i].name, k[i].kg, c->c, c->w); } }
+        if (getenv("WEBLINKS")) for (int i = nb; i < n; i++) { printf("    %s %.3g kg h%d g%d eats:", k[i].name, k[i].kg, k[i].hour, k[i].group); for (int j = 0; j < n; j++) if (e[i][j]) printf(" %s", k[j].name); printf("\n"); }
+        for (int i = nb; i < n; i++) { int f = 0; for (int j = 0; j < nwhere; j++) f |= !strcmp(where[j], k[i].name); if (!f && nwhere < 64) where[nwhere++] = k[i].name; }
+        int n0 = n; n = web_assemble(c, k, n, e, days);
+        float pers = (float)(n - nb) / (float)(n0 - nb); if (pers < pmin) pmin = pers;
+        nkept += n - nb;
+        for (int i = nb; i < n; i++) { int f = 0; for (int j = 0; j < nkp; j++) f |= !strcmp(kept[j], k[i].name); if (!f && nkp < 64) kept[nkp++] = k[i].name; }
+        float sw; int who; float bh;
+        int g = web_run(c, k, n, e, days, &sw, &who, &bh);
+        float q = wq, sw0, bhx; int who0; wq = 0;
+        int g0 = web_run(c, k, n, e, days, &sw0, &who0, &bhx);
+        wq = q;
+        gone_q0 += g0; worse += g0 > g || sw0 > sw;
+        float st = wstore; wstore = 0.002f;               /* the same land with the player's store */
+        { float sw2, bh2; int who2; web_run(c, k, n, e, days, &sw2, &who2, &bh2); bh0 += bh; bh1 += bh2; }
+        wstore = st;
+        if (C < cmin) cmin = C; if (C > cmax) cmax = C;
+        if (top - 1 < chmin) chmin = top - 1; if (top - 1 > chmax) chmax = top - 1;
+        if (sw > swmax) swmax = sw;
+        gone += g; lands_gone += g > 0; nk += n0 - nb;
+        if (verbose || g || sw > 100)
+            printf("  land cold %.2f wet %.2f: %d of %d kinds stay, %d links, C %.3f, chain %.2f; gone %d, worst swing %.0fx (%s); no switching: gone %d, swing %.0fx\n",
+                   c->c, c->w, n - nb, n0 - nb, L, C, top - 1, g, sw, who >= 0 ? k[who].name : "-", g0, sw0);
+    }
+    int fails = 0;
+    for (int j = 0; j < nwhere; j++) { int f = 0; for (int i = 0; i < nkp; i++) f |= !strcmp(kept[i], where[j]); if (!f) { nlost++; printf("  lost everywhere: %s\n", where[j]); } }
+    printf("web: 20 lands, %d kinds offered, %d stay (fewest %.0f%% of a land's); connectance %.3f-%.3f, chains %.2f-%.2f links, %d unfed; %d days: %d kinds gone in %d lands, worst swing %.0fx; "
+           "switching off: %d gone, worse in %d lands; the player's store: big hunters %.3f -> %.3f\n",
+           nk, nkept, 100 * pmin, cmin, cmax, chmin, chmax, unfed, days, gone, lands_gone, swmax, gone_q0, worse, bh0, bh1);
+    #define CW(c, ...) do { int ok_ = (c); fails += !ok_; printf("%s  ", ok_ ? "PASS" : "FAIL"); printf(__VA_ARGS__); printf("\n"); } while (0)
+    CW(cmin >= 0.05f && cmax <= 0.30f, "R4: connectance %.3f-%.3f in 0.05-0.30 (Williams & Martinez 2000)", cmin, cmax);
+    CW(chmin >= 2 && chmax <= 5, "R4: food chains %.2f-%.2f links, in 2-5", chmin, chmax);
+    CW(unfed == 0, "R4: every hunter has prey (%d unfed)", unfed);
+    /* Allometric webs keep most of what they are offered once prey are 10x+ lighter than their hunters (Brose et al.
+       2006); a land's loss is local (its kinds), so the band is 90% kept in all and no kind lost from every land. The
+       coldest dry lands offer 6-8 kinds and lose 2 (a third), so one land's share is only reported. */
+    CW((float)nkept >= 0.9f * (float)nk && nlost == 0, "R5: assembly keeps %d of %d kinds offered (90%%+), the fewest %.0f%% of one land's; %d kinds lost from every land", nkept, nk, 100 * pmin, nlost);
+    CW(gone == 0, "R5: no kind gone for good in %d days (%d)", days, gone);
+    CW(worse >= 15, "R5: switching gives rare prey a refuge: without it %d gone and worse in %d of 20 lands (Murdoch 1969)", gone_q0, worse);
+    CW(swmax <= 100, "R5: swings bounded, the biggest %.0fx from year to year over 8 years (a vole cycle's 2 decades, Hanski 1993)", swmax);
+    return fails;
+}
+
 int main(int argc, char **argv)
 {
     int days = argc > 1 ? atoi(argv[1]) : 3000;
@@ -225,7 +464,7 @@ int main(int argc, char **argv)
         char k[32]; float v;
         if (sscanf(argv[i], "%31[^=]=%f", k, &v) != 2) continue;
         #define K(n) if (!strcmp(k, #n)) n = v;
-        K(rP)K(KP)K(aH)K(eH)K(mH)K(qH)K(sH)K(aK)K(eK)K(mK)K(sK)K(mu)K(Gv)K(sel)K(fire)K(dec)K(fung)K(brd)K(qK)K(hK)K(hP)K(ms)K(pr)K(c0)K(cb)K(ob)
+        K(rP)K(KP)K(aH)K(eH)K(mH)K(qH)K(sH)K(aK)K(eK)K(mK)K(sK)K(mu)K(Gv)K(sel)K(fire)K(dec)K(fung)K(brd)K(qK)K(hK)K(hP)K(ms)K(pr)K(c0)K(cb)K(ob)K(wq)K(wc)K(wK)
     }
     for (int x = 0; x < G; x++) for (int z = 0; z < G; z++) {
         cell_t *c = &A[x][z];
@@ -333,6 +572,8 @@ int main(int argc, char **argv)
     printf("plant mean %.2f fungus mean %.3f; cell bytes (16-bit fields): %d\n", P / (G * G), F / (G * G), (int)(4 + 2 * S * 2) * 2);
     /* the map: grazer trait by cell */
     for (int z = G - 1; z >= 0; z -= 3) { for (int x = 0; x < G; x++) { cell_t *c = &A[x][z]; int j = c->h[0].n >= c->h[1].n ? 0 : 1; printf("%c", c->h[j].n > 0.01f ? "0123456789"[(int)(c->h[j].t * 9.99f)] : '.'); } printf("   wet %.2f\n", (float)z / (G - 1)); }
-    printf("cold ->\n%d failed\n", fails);
+    printf("cold ->\n");
+    if (!getenv("NOWEB")) fails += web(days, getenv("WEB") != NULL);
+    printf("%d failed\n", fails);
     return fails ? 1 : 0;
 }

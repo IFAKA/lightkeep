@@ -269,7 +269,7 @@ int main(int argc, char **argv)
         printf("  hours: mouse %d, deer %d, bison %d; a frog at 10 C %d, 15 C %d, 22 C %d (0 day, 1 dusk, 2 night, 3 rest)\n", hm, hd, hb, hf, hs, hw);
         CHECK(hm == LH_NIGHT && hd == LH_DUSK && hb == LH_DAY && hf == LH_REST && hs == LH_DAY && hw == LH_NIGHT, "when each is out");
         float lo, hi, wlo, whi, plo, phi;
-        life_window(6, LM_GROUND, 1, &lo, &hi); life_window(6, LM_WATER, 1, &wlo, &whi); life_window(40, LM_GROUND, 5, &plo, &phi);
+        life_window(6, LM_GROUND, 1, false, &lo, &hi); life_window(6, LM_WATER, 1, false, &wlo, &whi); life_window(40, LM_GROUND, 5, false, &plo, &phi);
         printf("  prey: a 6 kg fox %.3f-%.1f kg, in water %.3f-%.2f kg; a pack of five 40 kg wolves %.2f-%.0f kg\n",
                pow(10, lo), pow(10, hi), pow(10, wlo), pow(10, whi), pow(10, plo), pow(10, phi));
         CHECK(pow(10, lo) < 0.03 && pow(10, hi) > 1 && pow(10, hi) < 2.5, "R4: a fox eats 0.03-1 kg and a little more");
