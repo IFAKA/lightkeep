@@ -464,7 +464,7 @@ int main(int argc, char **argv)
         CHECK(n >= 10 && bad == 0, "only a fish that eats a 30 g crayfish takes one (%d wrong of %d)", bad, n);
         double ratio = n && bare_n && wait > 0 ? (wait_bare / bare_n) / (wait / n) : 0;
         printf("crayfish bait: mean wait %.0f s on the hook, %.0f s bare, bites %.2fx as fast\n", n ? wait / n / FPS : 0, bare_n ? wait_bare / bare_n / FPS : 0, ratio);
-        CHECK(ratio > 1.4 && ratio < 2.8, "live bait brings bites about twice as fast, the model's %.1fx within 40%% (Bailey 2019 1.7-2.3x; %.2fx)", FISH_BAIT_K / 256.0, ratio, ratio);
+        CHECK(ratio > 1.4 && ratio < 2.8, "live bait brings bites about twice as fast, the model's %.1fx within 40%% (Bailey 2019 1.7-2.3x; %.2fx)", FISH_BAIT_K / 256.0, ratio);
         CHECK(took == casts / 2, "each cast with a crayfish in the bag put it on the hook (%d of %d)", took, casts / 2);
     }
 

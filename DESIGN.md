@@ -134,9 +134,12 @@ nights (13 C up, all from 18 C), dry, half under a bright moon, moths circle eac
 in: bites, rises and fish seen there up to 1.5 times. TK_BAT logs bats out (from which roost, to what), moths at a
 light, bats hunting at one, and bites where moths fall in.
 Heron, dragonflies, striders, crayfish (LIFE.md 8): a heron (SK_HERON) wades still in water 1-2 deep, mostly at dawn
-and dusk (4 times as likely as at night, 2.7 as by day) and more where fish_rate is high; every few seconds it may
+and dusk (4 times as likely as at night, 2.7 as by day) and in proportion to the take (fish_rate, so 2-deep open water
+more than 1-deep: its chance in a cell is the rate over 200, none under 40); it is drawn tall and grey, a long pale S neck, a
+yellow dagger bill, a black crest, thin legs and a ripple ring where they enter the water, its feet in a water block; flying,
+broad slow wings with dark tips, the neck folded, the legs trailing. Every few seconds it may
 strike, taking a frog on the bank within 4 blocks or a fish the life.h window holds (a miss now and then). It flies off
-slowly, away from you, at 14 blocks when you walk and 8 when you creep. Dragonflies (SK_DART, 2 at most) hover and dart
+slowly, away from you, at 14 blocks when you walk and 8 when you creep. Dragonflies (SK_DART, 2 at most; from above, a long thin body and two pairs of clear wings that flicker) hover and dart
 over water only on a dry, mostly clear day of 15 C up (all from 20 C), none in rain or at night, and swerve off at 3.5
 blocks. Wind is not modelled: calm means no rain and little cloud. Water striders (no slot, hashed) stand dimpling
 still water in the warm season, never on a river. A crayfish (hashed) sits in clear shallows over stone, gravel or

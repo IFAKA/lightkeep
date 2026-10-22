@@ -354,17 +354,22 @@ static void life8(void)
     /* dragonflies: on a warm sunny calm day over water; none cold, in rain, at night; and over water */
     {
         const char *nm[5] = {"warm sunny day", "cold day", "rain", "night", "warm cloudy day"};
-        long came[5] = {0}, seen[5] = {0}, wet = 0, all = 0;
+        long came[5] = {0}, seen[5] = {0}, wet = 0, all = 0, arr = 0, arr_wet = 0;
         for (int z = 0; z < 4; z++) for (int p = 0; p < np[z]; p += 4) {
             int px = pts[z][p][0], pz = pts[z][p][1];
             world_load((float)px + 0.5f, (float)pz + 0.5f);
             for (int sc = 0; sc < 4; sc++) {
                 small_clear(); climate_hold(sc == 2 ? 200 : 0, 0);
-                int d0 = small_darts;
+                int d0 = small_darts, dl = small_darts;
                 for (int f = 0; f < 90 * TARGET_FPS; f++) {
                     M.day = (uint16_t)(sc == 1 ? 3 * SEASON_D + SEASON_D / 2 : WARMEST); M.tod = (uint32_t)(sc == 3 ? night_start() + 60 * M1 : L * 45 / 100);
                     P.x = (float)px + 0.5f; P.z = (float)pz + 0.5f; P.y = (float)colh_at(px, pz); P.vx = P.vz = 0;
                     small_tick(fr++);
+                    if (small_darts > dl) {                    /* the frame one comes: over water already (not hopped there a tick later) */
+                        small_see_t a;
+                        for (int i = 0; i < SMALL_SEE; i++) if (sc == 0 && small_see(i, &a) && a.kind == SK_DART) { int top; arr++; arr_wet += fish_depth(a.hx, a.hz, &top) > 0; }   /* (its spot) */
+                        dl = small_darts;
+                    }
                     if (f % 30) continue;
                     small_see_t o;
                     for (int i = 0; i < SMALL_SEE; i++) if (small_see(i, &o) && o.kind == SK_DART) {
@@ -380,6 +385,7 @@ static void life8(void)
         CHECK(came[0] > 0 && seen[0] > 0, "dragonflies over warm sunny calm water (%ld came)", came[0]);
         CHECK(came[1] == 0 && seen[1] == 0 && came[2] == 0 && seen[2] == 0 && came[3] == 0 && seen[3] == 0, "none when cold, in rain, or at night (%ld %ld %ld)", came[1], came[2], came[3]);
         CHECK(all > 0 && wet * 10 >= all * 8, "dragonflies over water (%ld of %ld)", wet, all);
+        CHECK(arr > 0 && arr_wet == arr, "a dragonfly comes over water, not onto land to hop there (%ld of %ld the frame it came)", arr_wet, arr);
     }
     /* herons: the hour, the place, the flush */
     {
@@ -471,7 +477,7 @@ static void life8(void)
     }
     /* striders and crayfish: the field tier, read from what the eye is shown */
     {
-        long cells = 0, st[3] = {0}, st_river = 0, cr = 0, cr_bad = 0, cr_river = 0, cr_take = 0, cr_again = 0, water_river = 0, water_n = 0;
+        long cells = 0, st[3] = {0}, st_river = 0, cr = 0, cr_bad = 0, cr_river = 0, cr_take = 0, cr_again = 0, water_river = 0, water_n = 0, mud = 0;
         for (int pass = 0; pass < 3; pass++) {             /* 0 a warm day, 1 a cold one, 2 a warm night */
             for (int z = 0; z < 4; z++) for (int p = 0; p < np[z]; p++) {
                 int px = pts[z][p][0], pz = pts[z][p][1], top;
@@ -479,6 +485,12 @@ static void life8(void)
                 fish_clear(); climate_hold(0, 0); fr = 20000 + (uint32_t)(p * 97 + z * 31);
                 M.day = (uint16_t)(pass == 1 ? 3 * SEASON_D + SEASON_D / 2 : WARMEST); M.tod = (uint32_t)(pass == 2 ? night_start() + 60 * M1 : L * 45 / 100);
                 P.x = (float)px + 0.5f; P.z = (float)pz + 0.5f; P.y = (float)colh_at(px, pz); P.vx = P.vz = 0;
+                if (pass == 0 && z % 2) for (int a = -20; a <= 20; a++) for (int b = -20; b <= 20; b++) {   /* a muddy bed in the shallows of two of the four lands: no crayfish on it */
+                    int d = fish_depth(px + a, pz + b, &top);
+                    if (d >= 1 && d <= 2) { set_block(px + a, top - d, pz + b, DIRT); mud++; }
+                }
+                for (int rep = 0; rep < 4; rep++) {                /* four slots a stand */
+                fr += 7200;
                 for (int f = 0; f < 24; f++) { M.tod = (uint32_t)(pass == 2 ? night_start() + 60 * M1 : L * 45 / 100); fish_tick(fr++, false); }
                 fish_see_t o;
                 for (int i = 0; i < FISH_SEE; i++) {
@@ -489,8 +501,21 @@ static void life8(void)
                         int d = fish_depth(x, zz, &top), bed = get(x, top - d, zz);
                         cr++; cr_river += river_bed(x, zz) != 0;
                         cr_bad += d < 1 || d > 2 || (bed != STONE && bed != COBBLE && bed != GRAVEL && bed != MOSSY && bed != SAND) || (col_look(x, zz) & 3) == LOOK_LUSH;
-                        if (cr_take < 20 && crayfish_take(x, top, zz)) { cr_take++; cr_again += crayfish_take(x, top, zz); }
+                        float sx = P.x, sz = P.z;
+                        P.x = (float)x + 1.5f; P.z = (float)zz + 0.5f;   /* (the walker goes to it: a hand's reach is 3 blocks) */
+                        bool took = cr_take < 20 && crayfish_take(x, top, zz);
+                        if (!took) { P.x = sx; P.z = sz; }
+                        if (took) {
+                            cr_take++; cr_again += crayfish_take(x, top, zz);
+                            for (int f = 0; f < 48; f++) {               /* its square stays bare for the slot */
+                                fish_tick(fr++, false);
+                                fish_see_t q;
+                                for (int k = 0; k < FISH_SEE; k++) if (fish_see(k, &q) && q.kind == FV_CRAY && (int)floorf(q.x) == x && (int)floorf(q.z) == zz) { cr_again++; f = 48; break; }
+                            }
+                            P.x = sx; P.z = sz; i = FISH_SEE;
+                        }
                     }
+                }
                 }
                 if (pass == 0 && p % 3 == 0) for (int a = -8; a <= 8; a += 2) for (int b = -8; b <= 8; b += 2) {
                     int d = fish_depth(px + a, pz + b, &top);
@@ -499,11 +524,11 @@ static void life8(void)
                 }
             }
         }
-        printf("striders seen: warm day %ld (%ld on a river), cold day %ld, warm night %ld; crayfish on a warm day %ld (%ld cells of stone bed 1-2 deep round; %ld in rivers, water is %.0f%% river), off their stones/depth %ld; taken by hand %ld, again %ld\n",
-               st[0], st_river, st[1], st[2], cr, cells, cr_river, water_n ? 100.0 * water_river / water_n : 0, cr_bad, cr_take, cr_again);
+        printf("striders seen: warm day %ld (%ld on a river), cold day %ld, warm night %ld; crayfish on a warm day %ld (%ld cells of stone bed 1-2 deep round; %ld in rivers, water is %.0f%% river), off their stones/depth %ld; taken by hand %ld, again %ld; %ld muddy-bed blocks laid\n",
+               st[0], st_river, st[1], st[2], cr, cells, cr_river, water_n ? 100.0 * water_river / water_n : 0, cr_bad, cr_take, cr_again, mud);
         CHECK(st[0] > 0 && st_river == 0, "water striders on still water only (%ld, %ld on a river)", st[0], st_river);
         CHECK(st[1] == 0 && st[2] == 0, "no striders cold or at night (%ld, %ld)", st[1], st[2]);
-        CHECK(cr > 0 && cr_bad == 0, "crayfish only in clear shallows over stones (%ld, %ld wrong)", cr, cr_bad);
+        CHECK(cr > 0 && cr_bad == 0 && mud > 1000, "crayfish only in clear shallows over stones, none on the mud laid (%ld, %ld wrong, %ld mud blocks)", cr, cr_bad, mud);
         CHECK(cr_river * 100 > cr * (water_n ? 100 * water_river / water_n : 0) , "crayfish are more in streams than the water is (%ld of %ld)", cr_river, cr);
         CHECK(cr_take > 0 && cr_again == 0, "a crayfish is taken by hand once (%ld taken, %ld again)", cr_take, cr_again);
     }
