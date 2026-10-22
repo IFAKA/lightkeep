@@ -121,7 +121,7 @@ winter (under -3 C) the ground is frozen: the hoe and seeds are refused (a dull 
 crops wait for the thaw (build/soil; trail TK_CROP: each harvest with the soil's state, each rest, ash, refusal).
 
 Water by the weather and the moon (climate.c, world.c, milestone 16): a river's reach (64 blocks) rises over its
-low banks after wet days (the soil's past 3 days of rain) and falls off its shallow bed in a dry spell. The tide: on
+low banks after wet days (the soil's past 3 days of rain) and falls off its shallow bed in a dry spell. Risen, it floods a field at its banks' height within 8 blocks along open low ground: the crops stop and drown, one in 400 s (real wheat dies in 3-5 days under water); a dyke (anything solid a block over that ground) or a field a block higher keeps them (build/chain: 4 drowned in 40 minutes on the low farm, 0 behind a dyke, 0 a block higher, 0 with the river at its usual height; trail TK_CROP 6). The tide: on
 days near new and full moon (the real date's) the sea's edge stands a block up twice a day, when the moon is over or
 under you, and a block down between; at half moon it stays. Still water freezes in a cold month: rivers and lakes
 under -5 C, the sea under -10 C, open again in spring. Springs come out of moist hills where the slope falls, one

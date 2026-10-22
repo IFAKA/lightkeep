@@ -54,7 +54,7 @@ static const char *what(trail_ev_t e, char *b, size_t n)
     else if (k == TK_CROP) {
         static const char *soil[4] = {"rich", "tired", "poor", "spent"};
         if ((a & 7) == 2) snprintf(b, n, "%s harvested on %s soil%s", tk_name[k], soil[a >> 3 & 3], a & 64 ? ", the bees' extra wheat" : a & 32 ? ", by flowers" : "");
-        else snprintf(b, n, "%s %s", tk_name[k], (a & 7) == 1 ? "rotted in soaked ground" : (a & 7) == 3 ? "a bare field rested" : (a & 7) == 4 ? "ash spread on a tired field" : (a & 7) == 5 ? "frozen ground: no hoe, no seed" : "wilted in a drought");
+        else snprintf(b, n, "%s %s", tk_name[k], (a & 7) == 1 ? "rotted in soaked ground" : (a & 7) == 3 ? "a bare field rested" : (a & 7) == 4 ? "ash spread on a tired field" : (a & 7) == 5 ? "frozen ground: no hoe, no seed" : (a & 7) == 6 ? "drowned in a river's flood" : "wilted in a drought");
     }
     else if (k == TK_LIFE && (a & 7) == LF_TENDED) snprintf(b, n, "%s a town's land grown green", tk_name[k]);
     else if (k == TK_LIFE && (a & 7) == LF_AWAY) snprintf(b, n, "%s back after %d world years away", tk_name[k], a >> 3);

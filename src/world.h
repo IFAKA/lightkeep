@@ -222,6 +222,7 @@ int  world_overgrow(int years, int *grass, int *moss);   /* those years on the p
 int  soil_tired(int x, int y, int z);      /* the soil food a farmland lacks: 0 rich (fresh from grass) .. SOIL_SPENT (cropped out); not farmland: 0 */
 void soil_tire(int x, int y, int z, int t);   /* set it (a farmland only) */
 bool soil_frozen(int x, int z);            /* the ground there too frozen to hoe or sow, and its crops wait */
+bool crop_flooded(int x, int y, int z);    /* a crop there (y its cell) under a river's flood: low ground open to a risen river, no dyke */
 #define AWAY_YEAR_D 28                      /* real days away for a world year to pass (a month: Animal Crossing's weeds and roaches) */
 #define AWAY_MAX    20                      /* world years at most for one return (a quarter of the ages' swing) */
 void world_waiting(int *crops, int *saplings);   /* growing now: crops anywhere, saplings in the window */

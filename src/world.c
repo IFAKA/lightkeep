@@ -1475,6 +1475,25 @@ void soil_tire(int x, int y, int z, int t)
     if (e->b != b) { e->b = b; edit_changed(e); world_ver++; }
 }
 
+/* A flood (WORLD.md chain 2): a river over its low banks (climate_river) spreads over the low ground beside it, a
+   field at the banks' height within FLOOD_R blocks of it along a row of open low ground. A dyke (anything solid a
+   block over that ground) or a field a block higher keeps it dry. y: the crop's cell. */
+bool crop_flooded(int x, int y, int z)
+{
+    if (y - 1 > SEA + 1 || climate_river(x, z) <= 0) return false;
+    static const int8_t d[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    for (int k = 0; k < 4; k++)
+        for (int s = 1; s <= FLOOD_R; s++) {
+            int nx = x + d[k][0] * s, nz = z + d[k][1] * s;
+            if (!in_window(nx, nz)) break;
+            int low = get(nx, SEA + 1, nz), over = get(nx, SEA + 2, nz);
+            if ((low == AIR || low == WATER) && get(nx, SEA, nz) == WATER) return river_cut(nx, nz) > 0 || river_bed(nx, nz);   /* the risen river (a lake or the sea: no flood) */
+            if (bmat[low] != MAT_SOIL && bmat[low] != MAT_SAND) break;   /* not low ground: a ditch, a wall's foot */
+            if (over != AIR && bmat[over] != MAT_PLANT) break;   /* a dyke */
+        }
+    return false;
+}
+
 /* Frozen ground (rule 19): the air there colder than 3 C under freezing, as a frost goes into the soil. */
 bool soil_frozen(int x, int z) { return climate_temp_now(x, z) < T_FREEZE - 3 * DEG; }
 
@@ -1508,6 +1527,10 @@ void world_tick(uint32_t frame)
         int x = edit_x(e), z = edit_z(e), so = crop_water(x, e->y, z, &rain), p = crop_t[s] / f;
         p = so <= -CROP_DRY || so >= CROP_SOAK ? p * 2 : rain ? p * 2 / 3 : p;
         p = p * (2 + soil_tired(x, e->y - 1, z)) / 2;
+        if (crop_flooded(x, e->y, z)) {                     /* under the flood: it does not grow, and drowns */
+            if (r % FLOOD_ROT == 0) { set_block(x, e->y, z, AIR); trail(TK_CROP, 6); }
+            continue;
+        }
         if (e->b != CROP2 && soil_frozen(x, z)) continue;  /* frozen ground: it waits for the thaw */
         if (e->b == CROP2) {                                 /* ripe: rots in soaked ground */
             if (so >= CROP_SOAK && r % CROP_ROT == 0) { set_block(x, e->y, z, CROP1); trail(TK_CROP, 1); }
