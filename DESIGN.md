@@ -208,6 +208,14 @@ place's mushrooms change as the world round you is remade, not under your eyes. 
 marked dead, drawn as its second picture (no new block, 8 B). The trail logs walking onto a land grazed bare and a wood
 in fruit (TK_LIFE).
 
+Thorn scrub (climate.c scrub_at, ALIVE.md step 6): the open ground holds islands of low bushes (leaves, 1-2 high, 2.5-4
+blocks across), as many as the cell's plants let grow: a land grazed to half its plants is a lawn with a few thorn
+islands (2-8% of the open ground), a land as it is a mosaic (8-22%), a land left to twice its plants a thicket (35% or
+more), as grazed pastures and abandoned ones are. Young trees come up inside the scrub, where the thorns keep the
+grazers off (grazed: 3 in the scrub for 1 in the open), so a wood spreads from its thickets. A town's land has none.
+In summer butterflies come to the bushes as to flowers (bramble, hawthorn). Walking beside one is on the trail
+(TK_LIFE, a thicket). Nothing stored: a hash on an 8-block grid and the cell's plants.
+
 Soil food and frozen ground (world.c, milestone 16): a farmland hoed from grass is rich, from bare dirt already poor.
 A harvest tires it a step one time in three (rich, tired, poor, spent: a field cropped without rest is spent in about
 10 harvests); a tired field grows its crop slower (a spent one 2.5x as long), gives one seed instead of 1-2 from poor

@@ -18,7 +18,7 @@
  * heard match the place's rate (none lost for want of a perch), dawn far over noon, a lift at dusk, none at night,
  * songs of each land's own; the rate model at a mild spot of each land (a wet wood's dawn near a real one's 42 a
  * minute, a dry land's at most half a plain's); crickets on a warm summer night, none on a cold one.
- * usage: build/walk [seed [dir]]   (dir: a picture of each small life the first time it is near)   (prints a line a land and the whole; exit status 1 on a failure)
+ * usage: build/walk [seed [dir]]   (dir: a picture of each small life the first time it is near) (NOSCRUB=1: the land without its scrub, to compare)   (prints a line a land and the whole; exit status 1 on a failure)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -193,7 +193,8 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
             float nx = px + cosf(yaw) * 0.07f, nz = pz + sinf(yaw) * 0.07f;
             int h0 = ground_y(ffloor(px), ffloor(pz)), h1 = ground_y(ffloor(nx), ffloor(nz));
             int top = get(ffloor(nx), h1 - 1, ffloor(nz));
-            if (abs(h1 - h0) > 1 || top == WATER || top == LOG) yaw += 1.3f + 0.4f * (float)(f % 7);   /* turn from water, a cliff or a trunk */
+            bool bush = get(ffloor(nx), h1, ffloor(nz)) == LEAVES || get(ffloor(nx), h1 + 1, ffloor(nz)) == LEAVES;   /* leaves at the body: a bush, a low crown */
+            if (abs(h1 - h0) > 1 || top == WATER || top == LOG || bush) yaw += 1.3f + 0.4f * (float)(f % 7);   /* turn from water, a cliff, a trunk or a bush */
             else { px = nx; pz = nz; }
         }
         input_t in = {0};
@@ -308,7 +309,7 @@ static void print(const char *what, const score_t *s, const score_t *all)
 
 int main(int argc, char **argv)
 {
-    runner_init();
+    runner_init(); if (getenv("NOSCRUB")) scrub_grows = false;
     chosen_seed = argc > 1 ? (uint32_t)atoi(argv[1]) : 4242;
     shots = argc > 2 ? argv[2] : NULL;
     start_world(1, MODE_SURVIVAL);

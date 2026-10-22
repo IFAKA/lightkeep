@@ -8,7 +8,9 @@
  *   kinds    a wood's mushrooms are mostly its own kind (red under the cold's conifers, yellow in a wet wood, brown
  *            in the rest), about a quarter white
  *   grazed   a cell grazed to half its plants: its open ground a fifth to a third bare (under a tenth as it is),
- *            flowers at most 0.6 times; left to twice its plants, flowers 1.5 times or more
+ *            flowers at most 0.6 times; left to twice its plants, flowers 1.5 times or more (a column of open ground)
+ *   scrub    thorn islands on the open ground: 2-8% grazed to half the plants, 8-22% as it is, 35% or more at twice;
+ *            grazed, the young trees come up inside the scrub (Olff et al. 1999); a thicket beside you on the trail
  *   drawn    a flower on a column marked dead is drawn as its mushroom (brown cap, no blue petals), and as a
  *            flower without the mark
  *   picked   a mushroom picked is food, a red one (fly agaric) nothing; a flower picked is the flower
@@ -69,7 +71,7 @@ static int day_of(int season)                               /* a day of the firs
 static void set_day(int d) { M.day = (uint16_t)d; M.tod = LK_DAY_LEN / 2; eco_clear(); press(); }
 
 /* the window's columns as generated now: shaded ground, mushrooms on it (and their kinds), open ground, bare, flowers */
-typedef struct { long shaded, mush, open, bare, flowers, in_open, want; long kind[4][4]; } floor_t;
+typedef struct { long shaded, mush, open, bare, flowers, in_open, want, scrub, sap_in, sap_out; long kind[4][4]; } floor_t;   /* scrub: bush columns; sap_in, sap_out: young trees in scrub, in the open */
 static void survey(floor_t *t)
 {
     static uint8_t col[WH];
@@ -85,6 +87,9 @@ static void survey(floor_t *t)
         }
         int b = cell_id(col[y]), up = cell_id(col[y + 1]);
         if (b != GRASS && b != DIRT) continue;
+        int sc = up == LEAVES || up == SAPLING ? scrub_at(x, z, eco_plants(x, z)) : 0;
+        if (sc == 1 || sc == 2) { t->scrub++; continue; }
+        if (up == SAPLING) { if (sc == 3) t->sap_in++; else t->sap_out++; }
         bool m = flower(up) && (gen_look & LOOK_DEAD);
         if (leaves) {
             bool wood = false;
@@ -179,10 +184,61 @@ int main(int argc, char **argv)
     worlds(SUMMER, 0, -16, -1, &grazed);
     worlds(SUMMER, 0, 16, -1, &grown);
     double b0 = (double)as_is.bare / as_is.open, b1 = (double)grazed.bare / grazed.open;
-    double f1 = (double)grazed.flowers / (as_is.flowers + 1e-9), f2 = (double)grown.flowers / (as_is.flowers + 1e-9);
+    double fo = (double)as_is.flowers / (as_is.open + 1e-9);   /* flowers a column of open ground (the scrub takes some of it) */
+    double f1 = (double)grazed.flowers / (grazed.open + 1e-9) / (fo + 1e-9), f2 = (double)grown.flowers / (grown.open + 1e-9) / (fo + 1e-9);
     printf("grazed: open ground bare %.1f%% as it is, %.1f%% at half the plants; flowers %ld, %.2fx, at twice %.2fx\n", b0 * 100, b1 * 100, as_is.flowers, f1, f2);
     CHECK(b0 < 0.1 && b1 >= 0.2 && b1 <= 0.34, "half the plants: a fifth to a third bare (%.3f, as it is %.3f)", b1, b0);
     CHECK(as_is.flowers >= 30 && f1 <= 0.6 && f2 >= 1.5, "flowers follow the plants (%.2f, %.2f of %ld)", f1, f2, as_is.flowers);
+
+    /* ---------- scrub (ALIVE.md step 6): grazed, a lawn with thorn islands; left, the scrub spreads ---------- */
+    double s0 = (double)as_is.scrub / (as_is.open + as_is.scrub), s1 = (double)grazed.scrub / (grazed.open + grazed.scrub),
+           s2 = (double)grown.scrub / (grown.open + grown.scrub);
+    printf("scrub: of the open ground %.1f%% at half the plants, %.1f%% as it is, %.1f%% at twice; young trees in scrub %ld, in the open %ld (half the plants: %ld, %ld)\n",
+           s1 * 100, s0 * 100, s2 * 100, as_is.sap_in, as_is.sap_out, grazed.sap_in, grazed.sap_out);
+    CHECK(s1 >= 0.02 && s1 <= 0.08, "grazed: a lawn with thorn islands, 2-8%% scrub (%.3f)", s1);
+    CHECK(s0 >= 0.08 && s0 <= 0.22, "as it is: a mosaic, 8-22%% scrub (%.3f)", s0);
+    CHECK(s2 >= 0.35 && s2 >= 3 * s1, "left: the scrub spreads, 35%% or more and 3 times the grazed (%.3f)", s2);
+    CHECK(grazed.sap_in > 0 && grazed.sap_in >= 2 * grazed.sap_out, "grazed: young trees come up inside the scrub (%ld in, %ld out)", grazed.sap_in, grazed.sap_out);
+    {                                                  /* measured: walking by a thicket is on the trail (TK_LIFE, LF_LAND 11) */
+        chosen_seed = 4242; start_world(1, MODE_SURVIVAL); toast_clear();
+        set_day(day_of(SUMMER)); S.nights = NIGHTS_NONE; mobs_clear();
+        world_load(P.x, P.z);
+        int sx = 0, sz = 0, found = 0;
+        for (int x = ox + 12; x < ox + WIN - 12 && !found; x++) for (int z = oz + 12; z < oz + WIN - 12 && !found; z++) {
+            int g = colh_at(x - 1, z);
+            if (scrub_at(x, z, eco_plants(x, z)) && scrub_at(x - 1, z, eco_plants(x - 1, z)) == 0 && get(x - 1, g - 1, z) == GRASS && get(x, g, z) == LEAVES) { sx = x - 1; sz = z; found = 1; }
+        }
+        trail_flush(); trail_hdr_t h0 = {0}; svc_blob_read(TRAIL_BLOB, 0, &h0, sizeof h0);
+        P.x = (float)sx + 0.5f; P.z = (float)sz + 0.5f; P.y = (float)colh_at(sx, sz);
+        for (int f = 0; f < 2 * TARGET_FPS; f++) { P.x = (float)sx + 0.5f; P.z = (float)sz + 0.5f; press(); }
+        trail_flush(); trail_hdr_t h1 = {0}; svc_blob_read(TRAIL_BLOB, 0, &h1, sizeof h1);
+        int met = 0;
+        for (uint32_t i = h0.next; i < h1.next; i++) {
+            trail_ev_t e = {0};
+            svc_blob_read(TRAIL_BLOB, sizeof(trail_hdr_t) + (size_t)(i % TRAIL_CAP) * sizeof e, &e, sizeof e);
+            met += e.kind == TK_LIFE && e.arg == (LF_LAND | 11 << 3);
+        }
+        CHECK(found && met == 1, "a thicket beside you is on the trail once (%d, bush at %d %d)", met, sx + 1, sz);
+    }
+    for (int k = 0; dir && k < 2; k++) {               /* pictures: the scrub as it is (scrub.ppm), and left to twice the plants (scrub_left.ppm) */
+        chosen_seed = 4242; start_world(1, MODE_SURVIVAL); toast_clear();
+        set_day(day_of(SUMMER)); S.nights = NIGHTS_NONE; mobs_clear();
+        if (k) poke_all(16, -1);
+        world_load(P.x, P.z);
+        int bx = 0, bz = 0, best = -1;
+        for (int x = ox + 12; x < ox + WIN - 12; x++) for (int z = oz + 12; z < oz + WIN - 12; z++) {
+            int g = colh_at(x - 9, z);
+            if (scrub_at(x, z, eco_plants(x, z)) != 2 || get(x, colh_at(x, z) - 1, z) != LEAVES || get(x - 9, g - 1, z) != GRASS) continue;
+            int n = 0;
+            for (int dx = -8; dx <= 8; dx++) for (int dz = -8; dz <= 8; dz++) n += abs(colh_at(x + dx, z + dz) - g) <= 2;
+            if (n > best) { best = n; bx = x; bz = z; }
+        }
+        M.tod = LK_DAY_LEN / 3;
+        for (int i = 0; i < 4; i++) press();
+        P.x = (float)bx - 8.5f; P.z = (float)bz + 0.5f; P.y = (float)colh_at(bx - 9, bz) + 2.5f; P.yaw = 0; P.pitch = -0.3f;   /* over the grass, looking down at the islands */
+        printf("scrub picture %d at %d %d (%d flat)\n", k, bx, bz, best);
+        toast_clear(); game_render_full(lcd); shot(k ? "scrub_left" : "scrub");
+    }
 
     /* ---------- drawn, picked ---------- */
     chosen_seed = 4242;

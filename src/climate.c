@@ -446,11 +446,40 @@ void cover_column(int x, int z, int h, uint8_t *c)
         return;
     }
     int p = eco_plants(x, z);                            /* 128 its climate's own; 0 half the plants, 256 twice */
+    if (!t && scrub_grows) {                             /* thorn scrub (a town cuts it): a bush, or a young tree inside one */
+        int s = scrub_at(x, z, p);
+        if (s == 3) { c[h + 1] = SAPLING; return; }
+        if (s && h + 2 < BUILD_TOP) { c[h + 1] = LEAVES; if (s == 2) c[h + 2] = LEAVES; return; }
+    }
     if (p < 96 && (int)((r >> 24) % 128) < (96 - p) / 3) { c[h] = DIRT; return; }   /* grazed bare: a quarter of the ground at half the plants */
     if (te < T_GROW) return;                             /* too cold to grow (the cold months): no flowers */
     int f = (me - 60) / 12 + (te - T_GROW) / 16 + t * 8 + (fs >= 0 && fs < BURN_BLOOM) * 40 * (BURN_BLOOM - fs) / BURN_BLOOM;   /* of 128: by the rain and the warmth, more where tended, thick after a fire, thinning as the land fills */
     if ((int)(r % 128) < f * p / 128) { c[h + 1] = (uint8_t)colour; return; }   /* and by the cell's plants */
     if ((t > 0 || me > M_WET) && (int)((r >> 12) % 256) < (3 + t * 6) * p / 128) c[h + 1] = SAPLING;   /* young trees: the forest's edge, a town's */
+}
+
+/* Thorn scrub, as grazing makes it (ALIVE.md step 6): grazers keep the open ground a lawn, but thorny bushes they leave
+   alone stand in islands, and young trees come up only inside them, safe from the grazers, until they shade the scrub
+   out (the shifting mosaic of a grazed wood: Olff et al. 1999, Vera 2000). Left ungrazed the scrub spreads to cover half
+   the open ground and more (40-80% after the herds leave, Berberis in high grasslands); grazing cuts its spread about 4
+   times (3% a year against 12%). So an island of 2.5 to 4 blocks round, one an 8x8 square at most, is there on a share
+   of the squares that grows with the cell's plants: 1 in 10 at half the plants (about 5% of the ground), 3 in 10 at its
+   own (15%), every one at twice (half). A pure function of the place and the cell: the islands grow as the grazers go. */
+bool scrub_grows = true;
+int scrub_at(int x, int z, int p)
+{
+    int gx = x >> 3, gz = z >> 3;
+    uint32_t h = hash4(gx, 0x5c, gz, 0x5c27);
+    int q = p <= 128 ? 26 + 51 * (p < 0 ? 0 : p) / 128 : 77 + 179 * (p > 256 ? 128 : p - 128) / 128;   /* of 256 squares */
+    if ((int)(h & 255) >= q) return 0;
+    float r = 2.5f + (float)(h >> 8 & 3) * 0.5f, span = 8.0f - 2.0f * r;
+    float cx = (float)(gx * 8) + r + span * (float)(h >> 10 & 15) / 15, cz = (float)(gz * 8) + r + span * (float)(h >> 14 & 15) / 15;
+    float dx = (float)x + 0.5f - cx, dz = (float)z + 0.5f - cz, d2 = dx * dx + dz * dz;
+    uint32_t e = hash4(x, 0x5d, z, 0x5d31);
+    float rr = r - 0.45f + (float)(e & 3) * 0.3f;          /* a ragged edge */
+    if (d2 > rr * rr) return 0;
+    if (d2 < (r - 1.0f) * (r - 1.0f) && (e >> 2 & 7) == 0) return 3;
+    return d2 < (r - 1.5f) * (r - 1.5f) ? 2 : 1;
 }
 
 /* How the land's grass and leaves look (LOOK_*), as a place's climate colours them: dry land's grass cures gold (more
@@ -789,7 +818,11 @@ void climate_tick(uint32_t frame)
     if (!edge && river_cut(px, pz) > 0) edge = 7;   /* a river's valley */
     if (!edge) { int so = climate_soil(px, pz); edge = so >= 15 ? 8 : so <= -15 ? 9 : 0; }   /* the soil: green from the past days' rain, cured by a dry spell */
     if (!edge) edge = eco_plants(px, pz) < 96 ? 10 : fungi_fruit(px, pz) >= 12 ? 11 : 0;   /* the cells: a land grazed bare, a wood in fruit */
-    if (edge != on_edge) { if (edge) trail(TK_LIFE, LF_LAND | (edge - 1) << 3); on_edge = (int8_t)edge; }   /* and the moving land: a flood, a bare floor, a dune, a coast moved, ice, scree; a river; the soil's water; the cells */
+    for (int k = 0; k < 4 && !edge; k++) {                 /* by a thicket: a bush of the scrub beside you */
+        int bx = px + (k == 0) - (k == 1), bz = pz + (k == 2) - (k == 3);
+        if ((unsigned)(scrub_at(bx, bz, eco_plants(bx, bz)) - 1) < 2 && get(bx, ffloor(P.y), bz) == LEAVES) edge = 12;
+    }
+    if (edge != on_edge) { if (edge) trail(TK_LIFE, LF_LAND | (edge - 1) << 3); on_edge = (int8_t)edge; }   /* and the moving land: a flood, a bare floor, a dune, a coast moved, ice, scree; a river; the soil's water; the cells; a thicket */
     uint32_t s = cover_sig();
     if (made_seed != wseed) { made_sig = s; made_seed = wseed; return; }   /* a world just put in: made with this cover */
     if (s == made_sig) return;
@@ -797,4 +830,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof fog_now + sizeof fog_aim + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cl_hold + sizeof cl_hour + sizeof sky_kind + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + 1; }
+size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof fog_now + sizeof fog_aim + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cl_hold + sizeof cl_hour + sizeof sky_kind + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + sizeof scrub_grows + 1; }

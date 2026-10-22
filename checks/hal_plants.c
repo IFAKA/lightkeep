@@ -107,6 +107,7 @@ static void survey(cover_t *open, cover_t *shaded, int *sbx, int *sbz)
         }
         int b = get(x, y, z), up = get(x, y + 1, z);
         if ((b != GRASS && b != DIRT) || (high >= 0 && high > y + 12)) continue;
+        if (up == LEAVES) continue;                       /* a bush on the ground (scrub): not ground under a crown */
         cover_t *t = leaves ? shaded : open;
         t->ground++; t->bare += b == DIRT; t->flowers += flower(up) && !is_mushroom(up, x, z); t->young += up == SAPLING;
         if (leaves > 2 && b == DIRT && *sbx == 0) { *sbx = x; *sbz = z; }

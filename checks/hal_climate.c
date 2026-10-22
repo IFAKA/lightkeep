@@ -329,7 +329,9 @@ int main(int argc, char **argv)
                 }
                 if (d == TDAYS / 2 && st == TS_GROWN) {   /* a grown tree's form: its 5x5 columns, leaves by layer (a neighbour's crown may reach in: 85%+ bands) */
                     int f = tree_form(tx, tz), lay[WH] = {0}, lo = WH, hi = -1, tr = 0;
+                    scrub_grows = false;                            /* the tree's own shape, no bush under it */
                     for (int k = 0; k < 25; k++) gen_column(tx + k % 5 - 2, tz + k / 5 - 2, fcol[k]);
+                    scrub_grows = true;
                     for (int y = 0; y < WH; y++) {
                         tr += cell_id(fcol[12][y]) == LOG;
                         for (int k = 0; k < 25; k++) if (fcol[k][y] == LEAVES) { lay[y]++; if (y < lo) lo = y; if (y > hi) hi = y; }
