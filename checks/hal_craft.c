@@ -424,6 +424,22 @@ int main(int argc, char **argv)
     idle(40 * TARGET_FPS);
     CHECK(ambience_played(AMB_CRICKET) >= 1, "crickets at night under the sky within 40 s (%d)", ambience_played(AMB_CRICKET));
     CHECK(ambience_played(AMB_BIRD) == 0, "no birds at night");
+    /* water: a pool set in the ground is still (a wave laps, no stream); a spring on the open ground runs (the stream's bed, no lap) */
+    M.tod = LK_DAY_LEN / 4;
+    uint8_t was[9];
+    for (int dz = -1; dz <= 1; dz++) for (int dx = 3; dx <= 5; dx++) { was[(dz + 1) * 3 + dx - 3] = (uint8_t)get(gx + dx, gy - 1, gz + dz); set_block(gx + dx, gy - 1, gz + dz, WATER); }
+    ambience_reset(); idle(2); toast_clear();
+    idle(60 * TARGET_FPS);
+    CHECK(ambience_played(AMB_LAP) >= 1 && ambience_played(AMB_STREAM) == 0, "a still pool laps (%d), no stream (%d)", ambience_played(AMB_LAP), ambience_played(AMB_STREAM));
+    for (int dz = -1; dz <= 1; dz++) for (int dx = 3; dx <= 5; dx++) set_block(gx + dx, gy - 1, gz + dz, was[(dz + 1) * 3 + dx - 3]);
+    set_block(gx + 4, gy, gz, WATER);
+    ambience_reset(); idle(2); toast_clear();
+    idle(20 * TARGET_FPS);
+    int runs = 0;
+    for (int dz = -4; dz <= 4; dz++) for (int dx = 0; dx <= 8; dx++) runs += get(gx + dx, gy, gz + dz) == WATER && water_level(gx + dx, gy, gz + dz) > 0;
+    CHECK(runs > 0 && ambience_played(AMB_STREAM) >= 10 && ambience_played(AMB_LAP) == 0, "a spring runs (%d cells): the stream's bed held (%d in 20 s), no lap (%d)", runs, ambience_played(AMB_STREAM), ambience_played(AMB_LAP));
+    set_block(gx + 4, gy, gz, AIR);
+    idle(10 * TARGET_FPS);
     /* a cell in the stone, deep and dark: the mood builds, then the breath */
     M.tod = LK_DAY_LEN / 4;
     for (int y = 8; y <= 10; y++) set_block(gx, y, gz, y == 8 ? STONE : AIR);

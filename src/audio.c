@@ -41,6 +41,7 @@ static float db_gain(float d) { return exp2_fast(d * 0.1660964f); }
 
 static uint32_t arng = 0x9E3779B9u;                /* the sound's own dice (never the game's) */
 static uint32_t rnd32(void) { arng ^= arng << 13; arng ^= arng >> 17; arng ^= arng << 5; return arng; }
+void audio_dice(uint32_t seed) { arng = seed ? seed : 1u; }
 static float rndf(void) { return (float)(rnd32() >> 8) * (1.0f / 16777216.0f); }
 
 /* ---------- the key of the moment ----------
@@ -289,10 +290,17 @@ static const snd_t SND[NSFX] = {
     [SFX_BIRD] = {C_AMB, 0, -33},             [SFX_CRICKET] = {C_AMB, 0, -27},  [SFX_LAP] = {C_AMB, 0, -33},
     [SFX_WIND_FAR] = {C_AMB, 0, -34},         [SFX_RAIN] = {C_AMB, 0, -34}, [SFX_THUNDER] = {C_ACT, 0, -22}, [SFX_ROOF] = {C_AMB, 0, -33},         [SFX_MOOD] = {C_AMB, F_PITCHED, -44},
     [SFX_BACK] = {C_UI, F_PITCHED, -5},      [SFX_NO] = {C_UI, F_PITCHED, -14},
-    [SFX_STEP_STONE] = {C_STEP, 0, 3},      [SFX_STEP_WOOD] = {C_STEP, 0, -21},       [SFX_STEP_CRUNCH] = {C_STEP, 0, -2},
+    [SFX_STEP_STONE] = {C_STEP, 0, 3},      [SFX_STEP_WOOD] = {C_STEP, 0, -21},       [SFX_STEP_GRAVEL] = {C_STEP, 0, -2},
     [SFX_STEP_LEAF] = {C_STEP, 0, 7},       [SFX_VANISH] = {C_CREATURE, 0, -10},
     [SFX_DUSK] = {C_CUE, F_PITCHED, -21},     [SFX_DAWN] = {C_CUE, F_PITCHED, -23},
     [SFX_DOOR_SHUT] = {C_ACT, 0, 2}, [SFX_POUR] = {C_ACT, 0, -4}, [SFX_SCOOP] = {C_ACT, 0, 0},
+    [SFX_STEP_DIRT] = {C_STEP, 0, -19},       [SFX_STEP_SAND] = {C_STEP, 0, -9},         [SFX_STEP_SNOW] = {C_STEP, 0, -15},
+    [SFX_STEP_ICE] = {C_STEP, 0, -10},
+    [SFX_DIG_GRASS] = {C_ACT, 0, -24},        [SFX_DIG_SAND] = {C_ACT, 0, -17},         [SFX_DIG_GRAVEL] = {C_ACT, 0, -24},
+    [SFX_DIG_SNOW] = {C_ACT, 0, -18},         [SFX_DIG_ICE] = {C_ACT, 0, -21},
+    [SFX_BREAK_GRASS] = {C_ACT, 0, -1},      [SFX_BREAK_SAND] = {C_ACT, 0, 11},       [SFX_BREAK_GRAVEL] = {C_ACT, 0, 21},
+    [SFX_BREAK_SNOW] = {C_ACT, 0, 14},       [SFX_BREAK_LEAF] = {C_ACT, 0, 23},       [SFX_BREAK_ICE] = {C_ACT, 0, -2},
+    [SFX_SWIM] = {C_STEP, 0, -24},            [SFX_STREAM] = {C_AMB, 0, -33},
 };
 
 /* The settings' levels: 0 OFF, 1 HIGH (what ON was, so old saves keep it), 2 LOW, 3 MID. */
@@ -301,26 +309,119 @@ static float level_gain(uint8_t s) { return s == 1 ? 1.0f : s == 2 ? 0.25f : s =
 uint8_t audio_level_next(uint8_t s) { return s == 0 ? 2 : s == 2 ? 3 : s == 3 ? 1 : 0; }
 const char *audio_level_name(uint8_t s) { return s == 0 ? "OFF" : s == 1 ? "HIGH" : s == 2 ? "LOW" : "MID"; }
 
+/* What the ground is like (sfx_ground) and the water (sfx_water) for the next sound; play() sets them back. */
+static uint8_t gnd;
+static struct { float depth, speed; uint8_t under; } wq = {0.25f, 0.4f, 0};
+static uint16_t amb_n[NAMB];
+
+/* A wet surface: the dry sound plus the dry sound times water (Turchet 2016): small bubbles, radius 0.6-1.8 mm
+ * (Minnaert: f = 3.26 / r, 1.8-5.4 kHz), each rising as it shrinks (van den Doel: f0 (1 + 0.1 d t), about 1.35x). */
+static void film(int vol, int delay_ms, int ms) { grains(1800, 5400, 4, 0.9f, 1.08f, 8, 1.35f, ms, vol, delay_ms, 2); }
+/* Soaked ground, mud: bigger, damper bubbles (r 2-4 mm: 0.8-1.6 kHz), then the suck of the foot or blade drawn out. */
+static void mud(int vol, int delay_ms)
+{
+    grains(800, 1600, 9, 0.8f, 1.1f, 7, 1.3f, 180, vol, delay_ms, 4);
+    vx(W_BAND, 0.5f, 520, 1100, 110, vol * 3 / 4, delay_ms + 70, 40);
+}
+/* Wood rings in its own modes (1 : 2.6). Water softens it and damps it (lower, shorter: its stiffness falls, its loss
+ * rises), dry wood rings on, rotten wood hardly rings at all; the material is heard most in the decay (Giordano). */
+static void wood(float f, int ms, int vol, int delay_ms)
+{
+    float k = gnd & G_DEAD ? 0.85f : gnd & G_WET ? 0.9f : gnd & G_DRY ? 1.05f : 1.0f,
+          t = gnd & G_DEAD ? 0.35f : gnd & G_WET ? 0.6f : gnd & G_DRY ? 1.3f : 1.0f;
+    SIN(f * k, f * k * 0.97f, (int)((float)ms * t), vol, delay_ms);
+    SIN(f * 2.6f * k, f * 2.52f * k, (int)((float)ms * 0.55f * t), vol * 2 / 5, delay_ms);
+}
+/* Snow below about -10 C squeaks: the crystals no longer melt under the foot and stick-slip like a comb's teeth,
+ * nearly even, slower as the foot goes into the packed snow below (Carter, MIT; Wisconsin). */
+static void squeak(int ms, int vol, int delay_ms) { grains(1900, 2000, 0.55f, 0.04f, 1.0015f, 2.5f, 1, ms, vol, delay_ms, 30); }   /* each slip rings the same resonance, longer than the gap between slips: the rings merge into a tone */
+
 static void recipe(int id)
 {
+    const int g = gnd;
+    const bool wet = g & (G_WET | G_SOAK), soak = g & G_SOAK, dry = (g & (G_DRY | G_DEAD)) && !wet, frz = g & G_FROZEN, bit = g & G_BITTER;
+    const float dw = wet ? 0.6f : frz ? 0.7f : 1.0f;   /* a grain's ring: water and ice cut it short */
+    const float wd = wq.depth, ws = wq.speed;
     switch (id) {
     /* the hand at work: earth, stone, wood, leaves; all above the little speaker's 300 Hz */
     case SFX_DIG:         BND(1400, 900, 60, 2600, 0); break;
     case SFX_BREAK:       BND(1200, 480, 280, 3000, 0); TRI(440, 230, 130, 1300, 0); break;
     case SFX_PLACE:       BND(1100, 700, 160, 1100, 0); SIN(340, 290, 180, 900, 10); break;   /* set down: a thud, its body a sine, no buzz */
     case SFX_DIG_STONE:   BND(950, 520, 45, 2600, 0); grains(1300, 2400, 7, 0.7f, 1.6f, 1.5f, 1, 50, 900, 3, 1); break;   /* a dull knock, a few chips flying */
-    case SFX_DIG_WOOD:    BND(720, 430, 40, 2000, 0); SIN(430, 415, 70, 1500, 0); SIN(1110, 1080, 35, 600, 0); break;   /* wood rings in its own modes (1 : 2.6): the hollow tok */
-    case SFX_DIG_SOFT:    BND(760, 520, 60, 2800, 0); grains(600, 1500, 5, 0.9f, 1.25f, 3, 1, 90, 1000, 8, 1); break;   /* a thud and soil trickling */
-    case SFX_DIG_LEAF:    BND(1200, 900, 40, 1400, 0); grains(900, 2200, 2.2f, 0.9f, 1.05f, 1.5f, 1, 90, 1300, 0, 6); break;   /* a rustle: many dry touches */
+    case SFX_DIG_WOOD:    BND(720, 430, 40, 2000, 0); wood(430, 70, 1500, 0); break;   /* the hollow tok */
+    case SFX_DIG_GRASS:                                  /* the soil, and its roots snapping */
+        if (!frz && !soak) grains(1400, 3000, 14, 0.6f, 1.1f, 0.8f, 1, 60, 400, 10, 1);
+        /* fall through */
+    case SFX_DIG_SOFT:                                   /* a thud and soil trickling; mud sucks, dry soil dusts, frozen soil knocks like stone */
+        if (frz) { BND(950, 520, 45, 2600, 0); grains(1300, 2400, 7, 0.7f, 1.6f, 1.5f, 1, 50, 900, 3, 1); break; }
+        BND(soak ? 600 : 760, soak ? 430 : 520, 60, 2800, 0);
+        if (soak) mud(900, 5); else if (wet) film(500, 5, 90);
+        else grains(600, dry ? 2400 : 1500, dry ? 3 : 5, 0.9f, 1.25f, 3, 1, dry ? 120 : 90, 1000, 8, 1);
+        break;
+    case SFX_DIG_SAND:                                   /* the blade into sand: fine grains run off it; wet sand is packed, frozen sand crunches */
+        BND(700, 480, 50, 2400, 0);
+        if (frz) grains(1600, 3600, 3, 0.9f, 1.1f, 0.8f, 1, 50, 800, 3, 2);
+        else if (wet) { grains(800, 1800, 6, 0.8f, 1.1f, 1.5f, 1, 40, 500, 3, 2); film(400, 5, 70); }
+        else grains(1500, 4000, dry ? 0.6f : 0.9f, 0.9f, 1.01f, 0.8f, 1, 90, 700, 5, 15);
+        break;
+    case SFX_DIG_GRAVEL:                                 /* pebbles knocking pebbles */
+        BND(800, 560, 45, 2400, 0); grains(900, 2400, frz ? 5 : 3, 0.9f, 1.08f, 2 * dw, 1, 80, 1100, 3, 2);
+        if (wet) film(400, 10, 90);
+        break;
+    case SFX_DIG_SNOW:                                   /* a soft crump; slush when it thaws, a squeak in a hard frost */
+        BND(620, 450, 50, 2600, 0);
+        if (!frz || wet) { grains(700, 1700, 3, 0.9f, 1.05f, 3, 1, 60, 600, 3, 6); film(300, 10, 70); }
+        else { grains(900, 2400, 2, 0.9f, 1.05f, 1.6f, 1, 70, 700, 3, 8); if (bit) squeak(60, 500, 5); }
+        break;
+    case SFX_DIG_ICE:     BND(1100, 700, 30, 2400, 0); SIN(2900, 2860, 50, 500, 0); grains(2500, 6000, 6, 0.8f, 1.3f, 2.5f, 1, 50, 500, 3, 1); break;   /* a knock, the ice rings high, chips fly */
+    case SFX_DIG_LEAF:                                   /* a rustle: many touches; dry leaves crackle, wet ones only hush */
+        BND(1200, 900, 40, 1400, 0);
+        if (wet) { grains(700, 1600, 4, 0.9f, 1.05f, 2.5f, 1, 80, 1100, 0, 6); film(300, 0, 80); }
+        else grains(dry || frz ? 1300 : 900, dry || frz ? 3200 : 2200, dry ? 1.6f : 2.2f, 0.9f, 1.05f, frz ? 1.0f : 1.5f, 1, 90, 1300, 0, 6);
+        break;
     case SFX_BREAK_STONE:                                /* a crack, the thud, then rubble falling ever slower */
         GRT(4000, 2000, 12, 1100, 0); BND(900, 420, 200, 1500, 0); SIN(380, 240, 110, 1000, 0);
         grains(700, 2400, 7, 0.9f, 1.09f, 4, 0.97f, 420, 1700, 10, 5);
         break;
-    case SFX_BREAK_WOOD:                                 /* splinters crackle, the wood's modes ring, a thump */
-        grains(1500, 4200, 1.6f, 0.9f, 1.12f, 1, 1, 130, 1200, 0, 1); SIN(360, 340, 150, 1500, 0); SIN(940, 905, 80, 700, 0);
-        BND(1150, 520, 160, 1800, 0);
+    case SFX_BREAK_WOOD:                                 /* splinters crackle, the wood's modes ring, a thump; wet wood tears, rotten wood crumbles */
+        if (g & G_DEAD) grains(600, 1800, 4, 0.9f, 1.1f, 2, 1, 160, 1400, 0, 4);
+        else grains(1500, wet ? 3000 : 4200, wet ? 3 : 1.6f, 0.9f, 1.12f, 1, 1, 130, 1200, 0, 1);
+        wood(360, 150, 1500, 0); BND(1150, 520, 160, 1800, 0);
         break;
-    case SFX_BREAK_SOFT:  BND(850, 420, 190, 2000, 0); grains(500, 1400, 3, 0.9f, 1.08f, 5, 1, 320, 2500, 20, 10); break;   /* the clod gives, soil runs off */
+    case SFX_BREAK_GRASS:                                /* the clod, its roots tearing */
+        if (!frz && !soak) grains(1200, 3500, 6, 0.9f, 1.08f, 1, 1, 220, 900, 10, 5);
+        /* fall through */
+    case SFX_BREAK_SOFT:                                 /* the clod gives, soil runs off; mud slumps and sucks, dry soil pours as dust, frozen soil cracks */
+        if (frz) { GRT(3500, 2000, 10, 900, 0); BND(850, 420, 190, 2000, 0); grains(800, 2400, 6, 0.9f, 1.1f, 3, 1, 260, 2000, 10, 3); break; }
+        BND(soak ? 620 : 850, soak ? 380 : 420, soak ? 220 : 190, 2000, 0);
+        if (soak) mud(1600, 20); else if (wet) film(900, 20, 220);
+        else grains(dry ? 800 : 500, dry ? 3000 : 1400, dry ? 2 : 3, 0.9f, 1.08f, 5, 1, dry ? 450 : 320, 2500, 20, 10);
+        break;
+    case SFX_BREAK_SAND:                                 /* sand pours: a dense hiss of fine grains thinning out; wet sand slumps in a lump */
+        if (frz) { GRT(3200, 2000, 10, 800, 0); BND(850, 450, 170, 1800, 0); grains(1500, 4000, 3, 0.9f, 1.08f, 1.2f, 1, 260, 1800, 10, 3); break; }
+        if (wet) { BND(700, 450, 160, 2000, 0); grains(900, 2000, 8, 0.8f, 1.08f, 2, 1, 150, 800, 10, 4); film(700, 20, 200); break; }
+        BND(900, 500, 250, 1000, 0); grains(2500, 7000, dry ? 0.4f : 0.6f, 0.9f, 1.004f, 0.7f, 1, 450, 1500, 0, 30);
+        break;
+    case SFX_BREAK_GRAVEL:                               /* gravel rattles down: big pebbles bouncing slower and slower, small ones grinding */
+        BND(800, 450, 150, 600, 0); grains(800, 2600, 5, 0.9f, 1.07f, 3 * dw, 1, 450, 1800, 0, 5);
+        grains(2000, 4500, 2, 0.9f, 1.05f, 1.2f * dw, 1, 300, 900, 10, 5);
+        if (wet) film(800, 30, 300);
+        break;
+    case SFX_BREAK_SNOW:                                 /* a soft crump, powder sifting down; slush slaps, a hard frost squeaks */
+        if (!frz || wet) { BND(600, 380, 200, 1100, 0); grains(700, 1700, 2.5f, 0.9f, 1.04f, 3, 1, 320, 900, 10, 8); film(800, 20, 300); break; }
+        BND(700, 400, 180, 1000, 0); grains(1500, 5000, 0.6f, 0.9f, 1.006f, 0.8f, 1, 450, 800, 20, 40);
+        if (bit) squeak(140, 700, 0);
+        break;
+    case SFX_BREAK_LEAF:                                 /* leaves rustle, twigs snap; dry ones crackle, wet ones hush */
+        BND(1100, 700, 60, 500, 0);
+        if (wet) { grains(700, 1600, 2, 0.9f, 1.03f, 2.5f, 1, 320, 1300, 0, 6); film(900, 10, 300); break; }
+        grains(dry ? 1500 : 900, dry ? 4500 : 2200, dry ? 0.8f : 1.2f, 0.9f, 1.03f, 1.5f, 1, 320, 1300, 0, 6);
+        grains(2500, 5000, 25, 0.9f, 1.0f, 1.5f, 1, 200, dry ? 1300 : 1000, 20, 1);
+        break;
+    case SFX_BREAK_ICE:                                  /* ice: a crack, its modes (lower and duller than glass), shards; thin ice also sings down */
+        GRT(7000, 4000, 30, 1500, 0); SIN(1900, 1900, 240, 700, 0); SIN(3300, 3300, 150, 450, 0);
+        grains(2500, 6500, 22, 0.9f, 1.15f, 50, 1, 650, 1000, 30, 1);
+        break;
     case SFX_BREAK_GLASS:                                /* glass: a bright crack, its own (not the key's) modes, shards tinkling down */
         GRT(8000, 5000, 40, 1600, 0); SIN(2640, 2640, 260, 700, 0); SIN(4210, 4210, 160, 450, 0);
         grains(3000, 7500, 28, 0.9f, 1.15f, 60, 1, 750, 1100, 30, 1);
@@ -329,12 +430,27 @@ static void recipe(int id)
 
         for (int i = 0; i < 3; i++) grains(1400, 4000, 1, 0.9f, 1.05f, 2.5f, 1, 80, 1500, i * 120 + (int)(rndf() * 30.0f), 4);
         break;
-    case SFX_SPLASH:                                     /* water gives way: no crack (a hard onset is a solid breaking); a soft plunk, a wash that swells then dies, small drops after */
-        vx(W_SINE, 0.5f, 520, 330, 110, 800, 0, 12); vx(W_BAND, 0.5f, 1800, 1000, 380, 1500, 0, 30); vx(W_BAND, 0.5f, 3500, 1800, 450, 1000, 40, 60);
-        grains(1500, 4500, 24, 0.9f, 1.07f, 6, 1.12f, 500, 600, 90, 20);
+    case SFX_SPLASH: {                                   /* a body into water (Richardson): the impact, a low-passed rush as strong as the speed and duller
+                                                            the deeper; small bubbles, more the faster and deeper, bigger (lower) the deeper; a body
+                                                            under seals a cavity, one big bubble (r ~8 mm, ~410 Hz) rising as it closes; drops fall back */
+        float lp = (1.0f - 0.3f * wd) * (1800 + 1500 * ws);
+        vx(W_BAND, 0.5f, lp, lp * 0.55f, 300 + (int)(200 * ws), 800 + (int)(1000 * ws), 0, 30); vx(W_BAND, 0.5f, lp * 1.9f, lp, 420, 900, 40, 60);
+        grains(1500 * (1 - 0.4f * wd), 4500 * (1 - 0.4f * wd), 24 / (0.4f + ws + wd), 0.9f, 1.07f, 6, 1.3f, 300 + (int)(400 * wd * ws), 700, 60, 20);
+        if (wd >= 0.25f && ws > 0.4f) vx(W_SINE, 0.5f, 380, 560, 160, 800, 50, 12);
+        grains(2500, 5000, 40, 0.9f, 1.05f, 5, 1.2f, 400, 450, 220, 20);
         break;
-    case SFX_WADE:        vx(W_BAND, 0.5f, 1600, 1000, 260, 1300, 0, 35); vx(W_BAND, 0.5f, 3000, 1800, 240, 700, 20, 50); grains(1500, 4000, 30, 0.9f, 1.08f, 6, 1.12f, 280, 500, 50, 15); break;   /* water parting: a soft wash, a few drops */
-    case SFX_GUSH:        gust(600, 1100, 80, 900, 2000, 0, 200); grains(400, 1800, 3, 0.9f, 1, 20, 1.3f, 900, 1200, 100, 150); break;   /* rushing water full of bubbles */
+    }
+    case SFX_WADE:                                       /* water parting: a soft wash, a few drops (no cavity: the water never closes over a foot) */
+        vx(W_BAND, 0.5f, 1600 * (1 - 0.3f * wd), 1000 * (1 - 0.3f * wd), 260, 1300, 0, 35); vx(W_BAND, 0.5f, 3000, 1800, 240, 700, 20, 50);
+        grains(1500 * (1 - 0.4f * wd), 4000 * (1 - 0.4f * wd), 30, 0.9f, 1.08f, 6, 1.3f, 280, 500, 50, 15);
+        break;
+    case SFX_SWIM:                                       /* a stroke: water pushed aside, a gurgle of bubbles, drops falling back; under, only the dull push and the breath's bubbles */
+        if (wq.under) { vx(W_BAND, 0.5f, 500, 800, 260, 1200, 0, 80); grains(600, 1500, 14, 0.8f, 1.0f, 12, 1.3f, 300, 700, 30, 30); amb_n[AMB_SWIM]++; break; }
+        vx(W_BAND, 0.5f, 900, 1500, 240, 1100, 0, 60); grains(1000, 2800, 10, 0.9f, 1.02f, 8, 1.35f, 260, 600, 40, 20);
+        grains(2500, 5000, 35, 0.9f, 1.05f, 6, 1.2f, 300, 400, 180, 10);
+        amb_n[AMB_SWIM]++;
+        break;
+    case SFX_GUSH:        vx(W_BAND, 0.5f, 2500, 1500, 900, 1300, 0, 100); gust(700, 1300, 60, 900, 2000, 0, 120); grains(2000, 5000, 1.5f, 0.9f, 1, 4, 1.3f, 900, 600, 50, 150); break;   /* water breaking through: a broad turbulent rush, full of small bubbles (not slow low chirps: that is a squelch) */
     case SFX_SWING:       vx(W_BAND, 0.5f, 1300, 2500, 45, 1300, 0, 40); vx(W_BAND, 0.5f, 2500, 1200, 60, 1500, 40, 4); break;   /* a whoosh: the air's pitch rises as the arm nears, falls as it goes */
     case SFX_DOOR:                                       /* opening: the latch clicks, the wood creaks (irregular slips slowing, Farnell) through the body's modes */
         GRT(3500, 2500, 12, 1800, 0);
@@ -357,11 +473,63 @@ static void recipe(int id)
     case SFX_SHUTTER:     GRT(6000, 4000, 25, 2200, 0); GRT(4500, 2600, 45, 2000, 90); break;
     case SFX_WIND:        gust(650, 1000, 90, 300, 1200, 0, 110); break;   /* gliding: air going by, never steady */
     /* steps: soft, by what is underfoot */
-    case SFX_STEP:        BND(700, 500, 40, 1400, 0); grains(1500, 3500, 3, 0.8f, 1.1f, 2, 1, 60, 450, 8, 10); BND(800, 600, 35, 900, 80); break;   /* heel, grass brushing, toe */
-    case SFX_STEP_STONE:  BND(900, 800, 22, 500, 0); grains(1800, 3200, 5, 0.6f, 1.4f, 1.5f, 1, 25, 650, 0, 1); grains(1900, 3300, 6, 0.6f, 1.4f, 1.5f, 1, 20, 420, 80, 1); break;   /* a hard heel, a lighter toe */
-    case SFX_STEP_WOOD:   SIN(520, 500, 45, 1000, 0); SIN(1370, 1340, 25, 350, 0); SIN(560, 540, 35, 650, 80); break;   /* planks ring (1 : 2.6), heel then toe */
-    case SFX_STEP_CRUNCH: BND(900, 700, 40, 500, 0); grains(1200, 4000, 1.2f, 0.9f, 1.02f, 1.5f, 1, 70, 700, 0, 12); grains(1200, 4000, 1.4f, 0.9f, 1.03f, 1.5f, 1, 60, 500, 80, 10); break;   /* gravel, sand, snow: grains grinding, heel then toe */
-    case SFX_STEP_LEAF:   BND(800, 600, 30, 300, 0); grains(2500, 6000, 2.5f, 0.9f, 1.04f, 1.2f, 1, 140, 600, 0, 8); break;   /* dry leaves: sparse bright crackle */
+    case SFX_STEP:                                       /* grass: heel, the blades brushing, toe; straw crackles, frost crunches, wet grass hushes, mud squelches */
+        BND(soak ? 560 : 700, soak ? 420 : 500, 40, 1400, 0);
+        if (frz) grains(2500, 6500, 1.2f, 0.9f, 1.05f, 0.8f, 1, 70, 600, 0, 4);
+        else if (soak) mud(700, 10);
+        else if (wet) { grains(1200, 2800, 6, 0.8f, 1.1f, 2.5f, 1, 60, 250, 8, 10); film(350, 10, 90); }
+        else if (dry) grains(2200, 5500, 1.8f, 0.9f, 1.06f, 1.2f, 1, 80, 800, 6, 8);   /* straw: stiff stalks snap, louder than living blades bend */
+        else grains(1500, 3500, 3, 0.8f, 1.1f, 2, 1, 60, 450, 8, 10);
+        BND(800, 600, 35, 900, 80);
+        break;
+    case SFX_STEP_DIRT:                                  /* bare soil: a dull heel, crumbs; dust when dry, a film when wet, mud when soaked, a knock when frozen */
+        BND(frz ? 1000 : 650, frz ? 850 : 460, frz ? 20 : 45, 1500, 0);
+        if (frz) grains(1800, 3600, 5, 0.6f, 1.3f, 1.2f, 1, 30, 500, 0, 1);
+        else if (soak) mud(800, 10);
+        else if (wet) film(400, 10, 80);
+        else if (dry) grains(1400, 4000, 1.6f, 0.9f, 1.05f, 1.0f, 1, 80, 420, 5, 15);
+        else grains(600, 1600, 6, 0.8f, 1.15f, 2.5f, 1, 50, 450, 8, 4);
+        BND(frz ? 1000 : 700, frz ? 850 : 520, 35, 900, 85);
+        break;
+    case SFX_STEP_SAND:                                  /* the foot sinks and fine grains slide (a hiss); wet sand is packed: a firm pat; frozen: a crunch */
+        if (frz) { BND(900, 750, 25, 900, 0); grains(2000, 5000, 1.5f, 0.9f, 1.05f, 0.8f, 1, 60, 600, 0, 3); BND(900, 750, 25, 700, 90); }
+        else if (wet) { BND(800, 600, 30, 1400, 0); grains(1500, 3500, 9, 0.8f, 1.1f, 1.5f, 1, 40, 300, 5, 3); film(300, 5, 70); BND(800, 600, 30, 800, 90); }
+        else {
+            BND(700, 500, 50, 900, 0); grains(3000, 8000, dry ? 0.4f : 0.6f, 0.9f, 1.008f, 0.6f, 1, dry ? 180 : 140, 520, 5, 30);
+            grains(3000, 8000, 0.8f, 0.9f, 1.01f, 0.6f, 1, 90, 350, 95, 20);
+        }
+        break;
+    case SFX_STEP_STONE:                                 /* a hard heel, grit under it, a lighter toe; wet stone slaps a film, hoarfrost is crisper grit */
+        BND(900, 800, 22, 500, 0); grains(1800, frz ? 4200 : 3200, wet ? 10 : 5, 0.6f, 1.4f, frz ? 1.0f : 1.5f, 1, 25, wet ? 400 : 650, 0, 1);
+        if (wet) film(450, 80, 70); else grains(1900, frz ? 4300 : 3300, 6, 0.6f, 1.4f, frz ? 1.0f : 1.5f, 1, 20, 420, 80, 1);
+        break;
+    case SFX_STEP_WOOD:                                  /* planks ring in their modes, heel then toe; now and then a board creaks (slips on its nail) */
+        wood(520, 45, 1000, 0); wood(560, 35, 650, 80);
+        if (rndf() < 0.25f) grains(260, 700, 14, 0.9f, 1.12f, 9, 1, 160, 600, 30, 10);
+        break;
+    case SFX_STEP_GRAVEL:                                /* gravel: pebbles knocking pebbles and small stones grinding (two grain sizes), heel then toe; water and ice shorten each knock */
+        BND(frz ? 1200 : 900, 700, 30, 450, 0);
+        grains(900, 2200, frz ? 7 : 4, 0.8f, 1.05f, 2.5f * dw, 1, 90, wet ? 500 : 650, 0, 6);
+        grains(2000, 4500, frz ? 2.5f : 1.4f, 0.9f, 1.03f, 1.2f * dw, 1, 80, 500, 5, 8);
+        if (wet) film(400, 10, 120); else grains(900, 2200, 5, 0.8f, 1.06f, 2 * dw, 1, 70, 450, 95, 6);
+        break;
+    case SFX_STEP_SNOW:                                  /* the foot sinks (crystals compress), the crust breaks faster and faster (crumpling); thawing snow is slush; a hard frost squeaks */
+        if (!frz || wet) { BND(650, 450, 70, 1300, 0); grains(700, 1800, 3, 0.9f, 1.05f, 3, 1, 120, 500, 0, 20); film(300, 20, 120); break; }
+        BND(800, 600, 60, 700, 0);
+        grains(1000, 3000, 1.1f, 0.9f, 1.015f, 1.4f, 1, 150, bit ? 300 : 700, 0, 25);
+        grains(1800, 4500, 6, 0.9f, 0.97f, 0.8f, 1, 100, 600, 30, 1);
+        if (bit) squeak(160, 650, 10);
+        break;
+    case SFX_STEP_ICE:                                   /* ice: a hard click, its high modes ringing, and flexural waves (highs run ahead): a falling "pew" */
+        GRT(5000, 3500, 6, 700, 0); SIN(2900, 2870, 70, 400, 0); SIN(5200, 5150, 40, 200, 0); SIN(4500, 1200, 90, 250, 10);
+        break;
+    case SFX_STEP_LEAF:                                  /* leaves: fresh ones rustle, dry ones crackle (sparse, bright), frozen ones snap, wet ones squish */
+        BND(800, 600, 30, 300, 0);
+        if (wet) { grains(900, 2200, 6, 0.9f, 1.05f, 3, 1, 90, 350, 0, 10); film(250, 0, 90); }
+        else if (frz) grains(3000, 7000, 1.6f, 0.9f, 1.04f, 0.7f, 1, 120, 600, 0, 5);
+        else if (dry) grains(2500, 6000, 2.5f, 0.9f, 1.04f, 1.2f, 1, 140, 600, 0, 8);
+        else grains(1500, 4000, 3, 0.9f, 1.04f, 2, 1, 120, 480, 0, 10);
+        break;
     /* creatures */
     case SFX_MOB_HURT:    grains(700, 1300, 5.5f, 0.2f, 1.02f, 10, 0.9f, 180, 1800, 0, 5); BND(700, 500, 80, 1200, 0); break;   /* a Gloom's yelp: the growl's throat, high and short */
     case SFX_GROWL:                                      /* a throat: uneven pulses at 75 Hz, each rings the mouth at its own pitch (rough), the breath under it */
@@ -435,15 +603,23 @@ static void recipe(int id)
         int k = (int)(rndf() * 3.0f);
         if (k == 0) { SIN(2900, 3600, 120, 900, 0); SIN(4200, 2600, 60, 800, 160); grains(3000, 3400, 52, 0.05f, 0.97f, 35, 0.75f, 650, 800, 260, 1); }
         else if (k == 1) { SIN(4400, 2800, 45, 900, 0); SIN(4400, 2800, 45, 900, 110); SIN(3100, 3900, 160, 800, 230); }
-        else grains(3600, 4200, 40, 0.1f, 0.985f, 28, 0.7f, 900, 900, 0, 1);
+        else grains(3600, 4200, 40, 0.1f, 0.985f, 28, 0.7f, 900, 3600, 0, 1);   /* as loud as the other two (it was 15 dB under) */
         break;
     }
     case SFX_CRICKET:                                    /* one field cricket, not tuned to the key: soft chirps swelling in and fading out */
         cricket(3900, 30, 2.8f, 0.0f, 360, 4000, 0, 2000);
         break;
-    case SFX_LAP:         vx(W_BAND, 0.5f, 620, 380, 340, 1200, 0, 120); grains(450, 1200, 60, 0.7f, 1.2f, 35, 1.25f, 500, 900, 60, 1); break;   /* a wave on the shore, a few low bubbles */
+    case SFX_LAP:                                        /* a wave on the shore: a slow swell of wash (up 1 s, down 1.5 s), foam hissing at its crest, the foam's fine bubbles */
+        vx(W_BAND, 0.5f, 700, 1100, 2600, 1200, 0, 1000); vx(W_BAND, 0.5f, 3500, 2500, 1600, 500, 900, 300);
+        grains(2500, 5500, 8, 0.9f, 1.0f, 5, 1.3f, 1500, 400, 1000, 200);
+        break;
+    case SFX_STREAM:                                     /* running water, held like rain: a babble of bubbles (smaller and higher where shallow, denser where fast) over a turbulent rush */
+        end_log2 = -2.0f;
+        grains(1400 - 700 * wd, 4200 - 1800 * wd, 3.5f - 2 * ws, 0.9f, 1.0f, 6, 1.35f, 3000, 700 + (int)(500 * ws), 0, 1500);
+        gust(700 - 250 * wd, 1300 - 450 * wd, 120, 3000, 400 + (int)(900 * ws), 0, 1500);
+        break;
     case SFX_WIND_FAR:    gust(450, 700, 400, 1800, 1200, 0, 600); vx(W_SINE, 0.5f, 900, 1050, 1200, 150, 300, 500); break;   /* far wind: slow gusts, a faint whistle through a gap */
-    case SFX_THUNDER:     GRT(6000, 6000, 70, 3200, 0); GRT(4500, 4500, 110, 2200, 230); grains(300, 2400, 5, 0.9f, 1.15f, 25, 1.0f, 1200, 2000, 0, 10); gust(1100, 350, 450, 5000, 3600, 40, 30); gust(650, 260, 700, 5200, 2800, 450, 300); gust(520, 250, 900, 4600, 1800, 1500, 800); break;   /* after the synthesis literature: a multi-strike crack (short bright noise, twice), crackle, then low-passed noise whose cutoff closes as it dies, its gain undulating in swells, an afterimage late */
+    case SFX_THUNDER:     GRT(6000, 6000, 70, 3200, 0); GRT(4500, 4500, 110, 2200, 230); grains(300, 2400, 5, 0.9f, 1.15f, 25, 1.0f, 1200, 2000, 0, 10); gust(1100, 350, 450, 5000, 3600, 40, 30); gust(650, 260, 700, 5200, 2800, 450, 300); gust(520, 250, 900, 4600, 1400, 1500, 800); break;   /* after the synthesis literature: a multi-strike crack (short bright noise, twice), crackle, then low-passed noise whose cutoff closes as it dies, its gain undulating in swells, an afterimage late */
     case SFX_ROOF:        end_log2 = -2.0f; vx(W_GRIT, 0.5f, 4500, 4500, 3000, 560, 0, 1500); grains(900, 3200, 6, 0.9f, 1.0f, 7, 1.0f, 3000, 900, 0, 1500); break;   /* rain heard through a roof: rain's own recipe (white hiss, fine patter, held, cast over cast) but dulled, lower and sparser */
     case SFX_RAIN:        end_log2 = -2.0f; vx(W_GRIT, 0.5f, 14000, 14000, 3000, 560, 0, 1500); grains(2500, 7500, 2.5f, 0.9f, 1.0f, 4, 1.0f, 3000, 900, 0, 1500); break;   /* rain, held: a steady hiss of many drops and a dense fine patter; each cast fades in as the last fades out, so it never lets up */
     case SFX_MOOD:                                       /* the cave's breath: a low thin tonic sinking a step, air under it */
@@ -821,6 +997,7 @@ static void play(int id, float gain, float far)
     if (cur.duck) duck_on = 1;
     recipe(id);
     cur.pitch = 1.0f; cur.deg = 0; cur.duck = 0;
+    gnd = 0; wq.depth = 0.25f; wq.speed = 0.4f; wq.under = 0;
 }
 
 void sfx(int id) { play(id, 1.0f, 0.0f); }
@@ -860,43 +1037,64 @@ void sfx_at_pitch(int id, int semi, float x, float y, float z)
     cur.pitch = 1.0f;
 }
 
-/* A block's own sound (dig, break, place) by what it is made of. */
-static int sfx_off;                                        /* semitones the next sounds of a block sit off, by what it is made of and the spot's damp */
-void sfx_damp(int semi) { sfx_off = semi; }
+/* A block's own sound (dig, break, place) by what it is made of, and how the ground is there (sfx_ground). */
+void sfx_ground(int g) { gnd = (uint8_t)g; }
+void sfx_water(int depth, float speed, bool under)
+{
+    wq.depth = depth < 0 ? 0.0f : depth > 8 ? 1.0f : (float)depth * 0.125f;
+    wq.speed = speed < 0 ? 0.0f : speed > 1 ? 1.0f : speed; wq.under = under;
+}
+
+enum { A_STONE, A_WOOD, A_DIRT, A_GLASS, A_LEAF, A_GRASS, A_SAND, A_GRAVEL, A_SNOW, A_ICE, NA };
+static int acoustic(int b)                                 /* what a block sounds like: its material, else the tool that takes it */
+{
+    switch (bmat[b]) {
+    case MAT_SOIL:   return b == GRASS ? A_GRASS : A_DIRT;
+    case MAT_SAND:   return A_SAND;
+    case MAT_GRAVEL: return A_GRAVEL;
+    case MAT_SNOW:   return A_SNOW;
+    case MAT_ICE:    return A_ICE;
+    case MAT_GLASS:  return A_GLASS;
+    case MAT_WOOD:   return A_WOOD;
+    case MAT_LEAF:   return A_LEAF;
+    case MAT_STONE: case MAT_METAL: return A_STONE;
+    }
+    int t = block_tool(b);
+    return t == K_PICK ? A_STONE : t == K_AXE ? A_WOOD : t == K_SHOVEL ? A_DIRT : A_LEAF;
+}
 
 void sfx_block(int b, int what, uint32_t r)
 {
-    int t = block_tool(b), k = b == GLASS || b == ICE ? 3 : t == K_PICK ? 0 : t == K_AXE ? 1 : t == K_SHOVEL ? 2 : 4;
-    static const uint8_t dig[5] = {SFX_DIG_STONE, SFX_DIG_WOOD, SFX_DIG_SOFT, SFX_DIG_STONE, SFX_DIG_LEAF},
-                         brk[5] = {SFX_BREAK_STONE, SFX_BREAK_WOOD, SFX_BREAK_SOFT, SFX_BREAK_GLASS, SFX_DIG_LEAF},
-                         plc[5] = {SFX_DIG_STONE, SFX_DIG_WOOD, SFX_PLACE, SFX_DIG_STONE, SFX_PLACE};
+    static const uint8_t dig[NA] = {SFX_DIG_STONE, SFX_DIG_WOOD, SFX_DIG_SOFT, SFX_DIG_STONE, SFX_DIG_LEAF, SFX_DIG_GRASS, SFX_DIG_SAND, SFX_DIG_GRAVEL, SFX_DIG_SNOW, SFX_DIG_ICE},
+                         brk[NA] = {SFX_BREAK_STONE, SFX_BREAK_WOOD, SFX_BREAK_SOFT, SFX_BREAK_GLASS, SFX_BREAK_LEAF, SFX_BREAK_GRASS, SFX_BREAK_SAND, SFX_BREAK_GRAVEL, SFX_BREAK_SNOW, SFX_BREAK_ICE},
+                         plc[NA] = {SFX_DIG_STONE, SFX_DIG_WOOD, SFX_PLACE, SFX_DIG_STONE, SFX_PLACE, SFX_PLACE, SFX_DIG_SAND, SFX_DIG_GRAVEL, SFX_DIG_SNOW, SFX_DIG_ICE};
+    int k = acoustic(b);
     if (what == 0) {                                       /* a blow, five a second: never the same one twice running */
         static uint8_t last;
         static const int8_t var[4] = {-2, -1, 1, 2};
         last = (uint8_t)((last + 1 + hash4((int)r, 0, 0, 97) % 3) & 3);
-        sfx_pitch(dig[k], var[last] + sfx_off);
+        sfx_pitch(dig[k], var[last]);
     }
-    else if (what == 1) { if (sfx_off) sfx_pitch(brk[k], sfx_off); else sfx(brk[k]); }
-    else sfx_pitch(plc[k], -3 + sfx_off);
+    else if (what == 1) sfx(brk[k]);
+    else sfx_pitch(plc[k], -3);
 }
 
-/* A step by what is underfoot; never the same one twice running. */
+/* A step by what is underfoot (in the snow lying on it, if any); never the same one twice running. */
 void sfx_step(int b)
 {
     static uint8_t last;
     static const float var[4] = {-1.2f, -0.4f, 0.4f, 1.2f};
-    int t = block_tool(b);
-    int id = b == SAND || b == SNOW || b == GRAVEL ? SFX_STEP_CRUNCH : b == LEAVES ? SFX_STEP_LEAF :
-             t == K_PICK ? SFX_STEP_STONE : t == K_AXE ? SFX_STEP_WOOD : SFX_STEP;
+    static const uint8_t stp[NA] = {SFX_STEP_STONE, SFX_STEP_WOOD, SFX_STEP_DIRT, SFX_STEP_ICE, SFX_STEP_LEAF, SFX_STEP, SFX_STEP_SAND, SFX_STEP_GRAVEL, SFX_STEP_SNOW, SFX_STEP_ICE};
+    int id = gnd & G_SNOWED ? SFX_STEP_SNOW : stp[acoustic(b)];
     last = (uint8_t)((last + 1 + rnd32() % 3) & 3);
-    cur.pitch = exp2_fast((var[last] + (float)sfx_off) * (1.0f / 12.0f));
-    if (!S.sound) { cur.pitch = 1.0f; return; }
+    cur.pitch = exp2_fast(var[last] * (1.0f / 12.0f));
+    if (!S.sound) { cur.pitch = 1.0f; gnd = 0; return; }
     const snd_t *d = &SND[id];
     cur.mus = 0; cur.pri = cat_pri[d->cat]; cur.duck = 0; cur.pitched = 0;
     cur.gain = level_gain(S.sound) * db_gain((float)d->trim * 0.5f + SFX_DB) * (0.92f + 0.12f * (float)(last & 1));
     cur.send = cat_send[d->cat];
     recipe(id);
-    cur.pitch = 1.0f;
+    cur.pitch = 1.0f; gnd = 0;
 }
 
 void audio_init(void)
@@ -915,8 +1113,8 @@ void audio_init(void)
  * Minecraft's rule: it builds while the player is deep and in the dark, falls in the open, and when it
  * is full a low breath plays and it starts over (about a minute and a half in the dark). Never in a menu
  * or on the title. It also tells the echo what space the player is in. */
-static uint32_t amb_wait = 6 * TARGET_FPS, amb_mood, rain_wait;
-static uint16_t amb_n[NAMB];
+static uint32_t amb_wait = 6 * TARGET_FPS, amb_mood, rain_wait, stream_wait;
+static bool stream_near;
 #define MOOD_FULL (90 * TARGET_FPS)
 
 static bool block_near(int b, int px, int py, int pz, int r, int ry)
@@ -945,6 +1143,28 @@ void ambience_tick(uint32_t frame)
         if (!open) { amb_n[AMB_ROOF]++; sfx(SFX_ROOF); }
         play(SFX_RAIN, (0.3f + 0.7f * (float)w / 255.0f) * (open ? 1.0f : 0.4f), open ? 0.0f : 1.0f);
     }
+    if (stream_wait) stream_wait--;
+    else {                                               /* running water near is a bed too: a river (its depth, its flood), water spreading or falling */
+        stream_wait = 3 * TARGET_FPS / 2; stream_near = false;
+        int fd = 99, fl = 0, sd = 99, sx = 0, sz = 0;
+        for (int dy = -2; dy <= 1; dy++)
+            for (int dz = -6; dz <= 6; dz++)
+                for (int dx = -6; dx <= 6; dx++) {
+                    int x = px + dx, y = py + dy, z = pz + dz, d = (dx < 0 ? -dx : dx) + (dz < 0 ? -dz : dz) + (dy < 0 ? -dy : dy);
+                    if ((d >= fd && d >= sd) || get(x, y, z) != WATER || get(x, y + 1, z) == WATER) continue;   /* the water's top */
+                    int l = water_level(x, y, z);
+                    if (l && d < fd) { fd = d; fl = l; }
+                    else if (!l && d < sd) { sd = d; sx = x; sz = z; }
+                }
+        int d = 99, dep = 1; float sp = 0.0f;
+        if (fd < 8) { d = fd; dep = fl == 8 ? 3 : 1; sp = fl == 8 ? 1.0f : 0.7f; }   /* a fall into its pool, a thin sheet */
+        else if (sd < 8 && river_bed(sx, sz)) { d = sd; dep = SEA - height_at(sx, sz); sp = 0.45f + 0.25f * (float)climate_river(sx, sz); }
+        if (d < 8) {
+            stream_near = true; amb_n[AMB_STREAM]++;
+            sfx_water(dep < 1 ? 1 : dep, sp, false);
+            play(SFX_STREAM, 1.0f - (float)d * 0.11f, open ? 0.0f : 0.5f);
+        }
+    }
     if (amb_wait) { amb_wait--; return; }
     uint32_t h = hash4((int)frame, (int)M.day, 7, 911);
     amb_wait = (8 + h % 18) * TARGET_FPS;
@@ -953,12 +1173,12 @@ void ambience_tick(uint32_t frame)
     if (climate_snowing() && climate_wet() > 96) return;   /* falling snow: the land hushed */
     if (!mood.night && open && block_near(LEAVES, px, py, pz, 5, 3)) { amb_n[AMB_BIRD]++; sfx_pitch(SFX_BIRD, semi); }
     else if (mood.night && open) { amb_n[AMB_CRICKET]++; sfx(SFX_CRICKET); }
-    else if (block_near(WATER, px, py - 1, pz, 3, 1)) { amb_n[AMB_LAP]++; sfx(SFX_LAP); }
+    else if (!stream_near && block_near(WATER, px, py - 1, pz, 3, 1)) { amb_n[AMB_LAP]++; sfx(SFX_LAP); }   /* still water: a wave */
     else if (open && P.y >= SEA + 20) { amb_n[AMB_WIND]++; sfx(SFX_WIND_FAR); }
 }
 
 int  ambience_played(int kind) { return kind >= 0 && kind < NAMB ? amb_n[kind] : 0; }
-void ambience_reset(void) { amb_wait = 6 * TARGET_FPS; amb_mood = 0; rain_wait = 0; memset(amb_n, 0, sizeof amb_n); }
+void ambience_reset(void) { amb_wait = 6 * TARGET_FPS; amb_mood = 0; rain_wait = stream_wait = 0; memset(amb_n, 0, sizeof amb_n); }
 int  ambience_mood(void) { return (int)amb_mood; }
 
 #define CH 64
@@ -967,7 +1187,7 @@ static float b_mus[CH], b_sfx[CH], b_send[CH];
 size_t audio_ram(void)
 {
     return sizeof V + sizeof cur + sizeof eb + sizeof b_mus + sizeof b_sfx + sizeof b_send + sizeof mel + sizeof bass + sizeof PH +
-           sizeof amb_wait + sizeof amb_mood + sizeof rain_wait + sizeof amb_n + 136;   /* the mix's, the echo's and the composer's scalars */
+           sizeof amb_wait + sizeof amb_mood + sizeof rain_wait + sizeof stream_wait + sizeof stream_near + sizeof amb_n + sizeof gnd + sizeof wq + 136;   /* the mix's, the echo's and the composer's scalars */
 }
 
 void audio_test_chord(int vol)                     /* six triangles at once, straight to the mix (tests: the limiter) */

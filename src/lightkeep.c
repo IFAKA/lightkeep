@@ -50,16 +50,23 @@
 #include "kit.h"
 #include <math.h>
 
-/* How wet the thing struck is, as semitones its sound sits off (down: dull, damp; up: sharp, brittle): a block that holds
-   water (its material's soak) in a wet or cold land, or while rain wets the open ground, sounds duller; in a dry land, or
-   a snag's dead wood, sharper (a dry log cracks, a wet one thuds). */
-static int damp_at(int b, int x, int z)
+/* The state of the ground struck or stepped on, as the G_* bits audio.c makes its sound from (Turchet 2016: a wet
+   surface adds a liquid film, a frozen one rings, dry grass and leaves crackle): rain on the open ground or a wet land
+   wets what holds water, a soaked one squelches; frost below freezing, squeaking snow ten degrees under; a dry land and
+   autumn's leaves crackle; a snag's dead wood is light and short; lying snow covers the block under it. */
+static int ground_at(int b, int x, int y, int z)
 {
-    int soak = mat_of(b)->soak, lk = in_window(x, z) ? col_look(x, z) : 0;
-    if (!soak) return 0;
-    if (bmat[b] == MAT_WOOD && (lk & LOOK_DEAD)) return 3;
-    if (climate_ground_wet() > 96 || (lk & 3) >= LOOK_COLD || (in_window(x, z) && col_wet(x, z) >= 2)) return -2;
-    return (lk & 3) == LOOK_DRY ? 2 : 0;
+    bool win = in_window(x, z), open = sky_at(x, y + 1, z) == 0;
+    int lk = win ? col_look(x, z) : 0, cw = win ? col_wet(x, z) : 0, t = climate_temp_now(x, z), g = 0;
+    bool soaks = mat_of(b)->soak != 0, loose = bmat[b] == MAT_SOIL || bmat[b] == MAT_SAND || b == GRASS;
+    if (soaks && ((open && climate_ground_wet() > 96) || cw >= 2)) g |= G_WET;
+    if (loose && (cw >= 3 || (open && climate_ground_wet() > 200))) g |= G_WET | G_SOAK;
+    if ((lk & 3) == LOOK_DRY || (b == LEAVES && season_now() == AUTUMN)) g |= G_DRY;
+    if (open && t < T_FREEZE) g |= G_FROZEN;
+    if (open && t < T_FREEZE - 10 * DEG) g |= G_BITTER;
+    if (lk & LOOK_DEAD) g |= G_DEAD;
+    if (open && snow_at(x, z)) g |= G_SNOWED;
+    return g;
 }
 
 #define REACH  5.0f
@@ -694,7 +701,7 @@ static void break_block(int x, int y, int z, int b, bool drops)
     else if (!set_block(x, y, z, AIR)) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return; }
     if (is_bed(b)) guide_bed_gone(x, y, z);                 /* its base goes from the places */
     if (b == BEACON) wonders_refresh();                     /* its pillar goes */
-    sfx_damp(damp_at(b, x, z)); sfx_block(b, 1, hash4(x, y, z, 5));
+    sfx_ground(ground_at(b, x, y, z)); sfx_block(b, 1, hash4(x, y, z, 5));
     if (drops && (b == COAL_ORE || b == IRON_ORE || b == GEM_ORE) && M.mode != MODE_CREATIVE) { sfx(b == GEM_ORE ? SFX_ORE_GEM : SFX_ORE); if (SES.ores < 255) SES.ores++; }
     if (b == CROP2 && M.mode != MODE_CREATIVE && SES.harvest < 255) SES.harvest++;
     fx_break(x, y, z, b);
@@ -999,7 +1006,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
     if (ruin_no_place(qx, qy, qz)) return;
     if (place == TORCH && vault_room_in(qx, qy, qz) >= 0 && !vault_kit_take(0)) return;
     if (!(wall ? set_wall_torch(qx, qy, qz, wall) : set_block(qx, qy, qz, place))) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return; }
-    sfx_damp(damp_at(place, qx, qz)); sfx_block(place, 2, hash4(qx, qy, qz, 6));
+    sfx_ground(ground_at(place, qx, qy, qz)); sfx_block(place, 2, hash4(qx, qy, qz, 6));
     P.swing_t = 10;                                        /* the hand swings as it places */
     if (place == CROP0) SES.seeds++;
     else if (place == SAPLING) SES.saplings++;
@@ -1097,6 +1104,19 @@ static float stick(int8_t s)
    water it creaks under you, cracks, then gives and drops you in: wet through, the cold then works on you fast
    (body.c). The colder, the safer. */
 static uint8_t ice_t;
+static void step_sound(void)                /* a step or a landing: the block under the feet, in its state */
+{
+    int x = ffloor(P.x), y = ffloor(P.y - 0.05f), z = ffloor(P.z), sb = get(x, y, z);
+    sfx_ground(ground_at(sb, x, y, z)); sfx_step(sb);
+}
+
+static int water_depth(void)               /* blocks of water from the feet down */
+{
+    int x = ffloor(P.x), z = ffloor(P.z), d = 0;
+    for (int y = ffloor(P.y); d < 8 && get(x, y, z) == WATER; y--) d++;
+    return d;
+}
+
 static void thin_ice(void)
 {
     int x = ffloor(P.x), y = ffloor(P.y - 0.05f), z = ffloor(P.z);
@@ -1134,6 +1154,7 @@ static void survival_rules(bool moving)
     } else if (P.air < 300) P.air = P.air + 5 > 300 ? 300 : P.air + 5;
 }
 
+static uint8_t stroke_t;                                    /* frames since the last swim stroke */
 static bool  was_wet;                                       /* feet in water last frame: edge for the splash */
 static bool  gliding;                                       /* the wings: falling with jump held */
 float        view_widen = 1.0f;                             /* the view's width, wider while gliding (photo.c's view_eye) */
@@ -1219,6 +1240,10 @@ static void play_update(const input_t *in)
     float tx = (fx * ly - fz * lx) * speed, tz = (fz * ly + fx * lx) * speed;
     if (gliding && ly <= 0 && lx == 0) { tx = fx * speed * 0.6f; tz = fz * speed * 0.6f; }   /* wings carry you on, the way you face */
     bool moving = tx != 0 || tz != 0;
+    if (water && moving && !P.flying && ++stroke_t >= 22) {   /* a stroke every 0.75 s: arms through the surface, or a muffled push under it */
+        stroke_t = 0;
+        sfx_water(water_depth(), speed / 0.143f, in_water(EYE)); sfx(SFX_SWIM);
+    } else if (!water) stroke_t = 0;
     if (water && !P.flying) {                                   /* the current carries you: ~1.4 blocks a second, as in Minecraft */
         float cx, cz;
         current(&cx, &cz);
@@ -1264,7 +1289,7 @@ static void play_update(const input_t *in)
         if (sp > 0.05f && !water && !P.flying) {
             float before = P.bob;
             P.bob += PI_F / 11.0f * sp;
-            if ((int)(P.bob * (1.0f / PI_F)) != (int)(before * (1.0f / PI_F))) { int sb = get(ffloor(P.x), ffloor(P.y - 0.05f), ffloor(P.z)); sfx_damp(damp_at(sb, ffloor(P.x), ffloor(P.z))); sfx_step(sb); }
+            if ((int)(P.bob * (1.0f / PI_F)) != (int)(before * (1.0f / PI_F))) step_sound();
             if (P.bob > 2 * PI_F * 8) P.bob -= 2 * PI_F * 8;
         }
         float s = fsin(P.bob);
@@ -1276,7 +1301,7 @@ static void play_update(const input_t *in)
             if (!blocked(P.x, P.y - 0.5f, P.z)) P.y -= 0.5f;       /* only a bed (half a block) is under the feet */
             if (P.vy < -0.2f && !P.flying) {                     /* landing weight: the eye drops, then recovers; the ground answers */
                 land_dip = P.vy * 0.3f;
-                { int sb = get(ffloor(P.x), ffloor(P.y - 0.05f), ffloor(P.z)); sfx_damp(damp_at(sb, ffloor(P.x), ffloor(P.z))); sfx_step(sb); }
+                step_sound();
             }
         }
         P.vy = 0;
@@ -1295,6 +1320,7 @@ static void play_update(const input_t *in)
     if (wet_now && !was_wet && !P.flying) {
         float fell = P.fall_top - P.y;
         if (fell < 0) fell = 0;
+        sfx_water(water_depth(), fell / 6.0f, false);    /* deeper water, bigger bubbles; a faster entry, more of them */
         sfx(fell > 1.5f ? SFX_SPLASH : SFX_WADE);
         land_dip = -(0.05f + 0.05f * fell);
         if (land_dip < -0.25f) land_dip = -0.25f;
@@ -1359,7 +1385,7 @@ static void play_update(const input_t *in)
                     mine_need = break_frames(h.b, held_id(), &mine_drop);
                 }
                 if (mine_need) {
-                    if (mine_prog++ % 6 == 0) { sfx_damp(damp_at(h.b, h.x, h.z)); sfx_block(h.b, 0, frame); }
+                    if (mine_prog++ % 6 == 0) { sfx_ground(ground_at(h.b, h.x, h.y, h.z)); sfx_block(h.b, 0, frame); }
                     new_crack = 1 + mine_prog * 5 / mine_need;
                     if (new_crack > 5) new_crack = 5;
                     if (mine_prog >= mine_need) {

@@ -48,7 +48,9 @@ static const char *const sfx_name[NSFX] = {
     "dig_stone", "dig_wood", "dig_soft", "dig_leaf", "break_stone", "break_wood", "break_soft", "break_glass",
     "ore", "ore_gem", "star", "travel",
     "bird", "cricket", "lap", "wind_far", "mood",
-    "back", "no", "step_stone", "step_wood", "step_crunch", "step_leaf", "vanish", "dusk", "dawn", "door_shut", "pour", "scoop", "thunder", "roof", "rain",
+    "back", "no", "step_stone", "step_wood", "step_gravel", "step_leaf", "vanish", "dusk", "dawn", "door_shut", "pour", "scoop", "thunder", "roof", "rain",
+    "step_dirt", "step_sand", "step_snow", "step_ice", "dig_grass", "dig_sand", "dig_gravel", "dig_snow", "dig_ice",
+    "break_grass", "break_sand", "break_gravel", "break_snow", "break_leaf", "break_ice", "swim", "stream",
 };
 
 /* the spec: each sound's category, so its loudness band */
@@ -66,8 +68,12 @@ static const uint8_t sfx_cat[NSFX] = {
     [SFX_BREAK_WOOD] = ACT, [SFX_BREAK_SOFT] = ACT, [SFX_BREAK_GLASS] = ACT, [SFX_ORE] = REW, [SFX_ORE_GEM] = REW,
     [SFX_STAR] = REW, [SFX_TRAVEL] = REW, [SFX_BIRD] = AMB, [SFX_CRICKET] = AMB, [SFX_LAP] = AMB, [SFX_WIND_FAR] = AMB,
     [SFX_MOOD] = AMB, [SFX_BACK] = UI, [SFX_NO] = UI, [SFX_STEP_STONE] = STP, [SFX_STEP_WOOD] = STP,
-    [SFX_STEP_CRUNCH] = STP, [SFX_STEP_LEAF] = STP, [SFX_VANISH] = CRE, [SFX_DUSK] = CUE, [SFX_DAWN] = CUE,
+    [SFX_STEP_GRAVEL] = STP, [SFX_STEP_LEAF] = STP, [SFX_VANISH] = CRE, [SFX_DUSK] = CUE, [SFX_DAWN] = CUE,
     [SFX_DOOR_SHUT] = ACT, [SFX_POUR] = ACT, [SFX_SCOOP] = ACT, [SFX_RAIN] = AMB, [SFX_THUNDER] = ACT, [SFX_ROOF] = AMB,
+    [SFX_STEP_DIRT] = STP, [SFX_STEP_SAND] = STP, [SFX_STEP_SNOW] = STP, [SFX_STEP_ICE] = STP, [SFX_DIG_GRASS] = HIT,
+    [SFX_DIG_SAND] = HIT, [SFX_DIG_GRAVEL] = HIT, [SFX_DIG_SNOW] = HIT, [SFX_DIG_ICE] = HIT, [SFX_BREAK_GRASS] = ACT,
+    [SFX_BREAK_SAND] = ACT, [SFX_BREAK_GRAVEL] = ACT, [SFX_BREAK_SNOW] = ACT, [SFX_BREAK_LEAF] = ACT, [SFX_BREAK_ICE] = ACT,
+    [SFX_SWIM] = STP, [SFX_STREAM] = AMB,
 };
 
 static void wav(const char *path, const int16_t *s, int n)
@@ -180,6 +186,118 @@ static int render_sfx(int id, int max)
     return n;
 }
 
+/* A sound in a state: the ground's G_* bits or the water's depth, speed and whether the ear is under, then the sound. */
+static int render_in(int id, int g, int depth, float speed, bool under, int max)
+{
+    audio_init(); audio_space(0);
+    spy_n = 0;
+    if (depth >= 0) sfx_water(depth, speed, under);
+    sfx_ground(g); sfx(id);
+    game_audio(buf, max);
+    int n = max;
+    while (n > 0 && buf[n - 1] == 0) n--;
+    return n;
+}
+
+/* How long it rings: from its loudest 5 ms to the first 5 ms 30 dB under it. */
+static double ring_ms(const int16_t *s, int n)
+{
+    int w = AUDIO_HZ / 200, m = n / w, pk = 0; double top = 0, e[2048];
+    if (m > 2048) m = 2048;
+    for (int k = 0; k < m; k++) { e[k] = 0; for (int i = 0; i < w; i++) e[k] += (double)s[k * w + i] * s[k * w + i]; if (e[k] > top) { top = e[k]; pk = k; } }
+    int k = pk;
+    while (k < m && e[k] > top * 1e-3) k++;
+    return (k - pk) * 5.0;
+}
+
+/* Where its energy is: the time (ms) by which half of it has sounded. */
+static double half_ms(const int16_t *s, int n)
+{
+    double t = 0, h = 0;
+    for (int i = 0; i < n; i++) t += (double)s[i] * s[i];
+    for (int i = 0; i < n; i++) { h += (double)s[i] * s[i]; if (h >= t / 2) return i * 1000.0 / AUDIO_HZ; }
+    return 0;
+}
+
+/* Spectral flatness over 300-8000 Hz (the geometric over the arithmetic mean of the power spectrum, frames of 1024):
+   near 0 a tone, higher a noise. A stick-slip squeak is nearly a tone; a crunch, a rush, a hiss is noise. */
+static void fft(double *re, double *im, int n)
+{
+    for (int i = 1, j = 0; i < n; i++) {
+        int b = n >> 1;
+        for (; j & b; b >>= 1) j ^= b;
+        j ^= b;
+        if (i < j) { double t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+    }
+    for (int len = 2; len <= n; len <<= 1) {
+        double a = -2 * M_PI / len;
+        for (int i = 0; i < n; i += len)
+            for (int k = 0; k < len / 2; k++) {
+                double c = cos(a * k), sn = sin(a * k), xr = re[i + k + len / 2], xi = im[i + k + len / 2];
+                double tr = xr * c - xi * sn, ti = xr * sn + xi * c;
+                re[i + k + len / 2] = re[i + k] - tr; im[i + k + len / 2] = im[i + k] - ti;
+                re[i + k] += tr; im[i + k] += ti;
+            }
+    }
+}
+static double tone_db_lo = 1000, tone_db_hi = 3000;
+static double spectrum(const int16_t *s, int n, double *P);
+/* How tonal it is in 1-3 kHz: its strongest bin over the band's mean, in dB (a noise about 10, a tone 20 and more). */
+static double tonality(const int16_t *s, int n)
+{
+    static double P[512];
+    spectrum(s, n, P);
+    int k0 = (int)(tone_db_lo * 1024 / AUDIO_HZ), k1 = (int)(tone_db_hi * 1024 / AUDIO_HZ);
+    double mx = 0, ar = 0;
+    for (int k = k0; k < k1; k++) { ar += P[k]; if (P[k] > mx) mx = P[k]; }
+    return 10 * log10(mx / (ar / (k1 - k0)) + 1e-9);
+}
+static double spectrum(const int16_t *s, int n, double *P)
+{
+    enum { N = 1024 };
+    static double re[N], im[N];
+    memset(P, 0, sizeof(double) * N / 2);
+    for (int at = 0; at + N <= n; at += N / 2) {
+        for (int i = 0; i < N; i++) { re[i] = s[at + i] * (0.5 - 0.5 * cos(2 * M_PI * i / N)); im[i] = 0; }
+        fft(re, im, N);
+        for (int k = 0; k < N / 2; k++) P[k] += re[k] * re[k] + im[k] * im[k];
+    }
+    return 0;
+}
+static double flatness(const int16_t *s, int n)
+{
+    enum { N = 1024 };
+    static double P[N / 2], re[N], im[N];
+    memset(P, 0, sizeof P);
+    for (int at = 0; at + N <= n; at += N / 2) {
+        for (int i = 0; i < N; i++) { re[i] = s[at + i] * (0.5 - 0.5 * cos(2 * M_PI * i / N)); im[i] = 0; }
+        fft(re, im, N);
+        for (int k = 0; k < N / 2; k++) P[k] += re[k] * re[k] + im[k] * im[k];
+    }
+    int k0 = 300 * N / AUDIO_HZ, k1 = 8000 * N / AUDIO_HZ;
+    double lg = 0, ar = 0;
+    for (int k = k0; k < k1; k++) { lg += log(P[k] + 1e-3); ar += P[k]; }
+    return exp(lg / (k1 - k0)) / (ar / (k1 - k0) + 1e-9);
+}
+
+static double energy(const int16_t *s, int n) { double e = 0; for (int i = 0; i < n; i++) e += (double)s[i] * s[i]; return e / 1e9; }
+
+/* A measure of a sound in a state, the mean of eight casts with fixed dice. */
+enum { Q_BR, Q_RING, Q_HALF, Q_FLAT, Q_EN, Q_TONE };
+static double bright_hz(const int16_t *s, int n);
+static double measure(int q, int id, int g, int depth, float speed, bool under)
+{
+    double t = 0;
+    for (int r = 0; r < 8; r++) {
+        audio_dice(0x9E3779B9u + 7919u * (uint32_t)r);   /* common random numbers: each state gets the same throws, so the difference is the cause's */
+        int n = render_in(id, g, depth, speed, under, AUDIO_HZ * 4);
+        t += q == Q_BR ? bright_hz(buf, n) : q == Q_RING ? ring_ms(buf, n) : q == Q_HALF ? half_ms(buf, n) : q == Q_FLAT ? flatness(buf, n) : q == Q_TONE ? tonality(buf, n) : energy(buf, n);
+    }
+    return t / 8;
+}
+#define M(q, id, g)            measure(q, id, g, -1, 0, false)
+#define W(q, id, d, s, u)      measure(q, id, 0, d, s, u)
+
 /* Brightness: the RMS frequency (Hz) from the slope's energy over the signal's, sqrt(E[x'^2] / E[x^2]) * rate / 2pi. */
 static double bright_hz(const int16_t *s, int n)
 {
@@ -202,17 +320,24 @@ int main(int argc, char **argv)
     printf("%-12s %-9s %7s %7s %6s %6s %6s\n", "sound", "category", "LUFS-M", "target", "trim", "low%", "dc%");
     set_key(false, SPRING);
     for (int id = 0; id < NSFX; id++) {
-        int n = render_sfx(id, AUDIO_HZ * 4);
-        double mx, mean;
-        loudness(buf, n, 200, &mx, &mean);   /* the ear sums about 200 ms (Zwicker): a short sound in 400 ms reads too quiet */
-        double sum = 0; int peak = 1;
-        for (int i = 0; i < n; i++) { sum += buf[i]; if (abs(buf[i]) > peak) peak = abs(buf[i]); }
-        double dc = fabs(sum / (n ? n : 1)) / peak * 100, lo = low_share(buf, n) * 100;
-        int c = sfx_cat[id];
+        int n = 0, c = sfx_cat[id];
+        double mx = 0, dc = 0, lo = 0, pk_sum = 0, worst = 0; int peak = 1;
+        for (int r = 7; r >= 0; r--) {               /* eight casts (the dice pick a variant, a pitch, a gain): their mean is what is heard */
+            int n1 = render_sfx(id, AUDIO_HZ * 4);
+            double m1, mean;
+            loudness(buf, n1, 200, &m1, &mean);   /* the ear sums about 200 ms (Zwicker): a short sound in 400 ms reads too quiet */
+            double sum = 0; int pk = 1;
+            for (int i = 0; i < n1; i++) { sum += buf[i]; if (abs(buf[i]) > pk) pk = abs(buf[i]); }
+            mx += m1 / 8; dc += fabs(sum / (n1 ? n1 : 1)) / pk * 100 / 8; lo += low_share(buf, n1) * 100 / 8; pk_sum += pk / 8.0;
+            if (fabs(m1 - cat_target[c]) > fabs(worst - cat_target[c]) || r == 7) worst = m1;
+            n = n1;                                  /* the last cast is the one written and judged for brightness */
+        }
+        peak = (int)pk_sum;
         printf("%-12s %-9s %7.1f %7.1f %+6.1f %6.1f %6.2f\n", sfx_name[id], cat_name[c], mx, cat_target[c], cat_target[c] - mx, lo, dc);
         CHECK(fabs(mx - cat_target[c]) <= cat_tol[c], "%s: %.1f LUFS, its category (%s) %.0f +- %.1f", sfx_name[id], mx, cat_name[c], cat_target[c], cat_tol[c]);
+        CHECK(fabs(worst - cat_target[c]) <= cat_tol[c] + 3, "%s: one cast at %.1f LUFS, its category %.0f +- %.1f and 3 dB for the dice", sfx_name[id], worst, cat_target[c], cat_tol[c]);
         CHECK(dc < 1.0, "%s: DC %.2f%% of the peak", sfx_name[id], dc);
-        CHECK(peak < 27700, "%s: peak %d alone; the limiter (29200) is for many sounds at once", sfx_name[id], peak);
+        CHECK(peak < 27700, "%s: peak %d alone (mean of the casts); the limiter (29200) is for many sounds at once", sfx_name[id], peak);
         CHECK(lo < 30.0, "%s: %.0f%% of its energy under 300 Hz, where a little speaker has none", sfx_name[id], lo);
         if (c == HIT) {                             /* a dig's blows come five a second for minutes: dull, never a hiss or a tone */
             double br = bright_hz(buf, n);
@@ -220,6 +345,79 @@ int main(int argc, char **argv)
             CHECK(br < 1500, "%s: brightness %.0f Hz; a blow heard for a whole mine is a knock (under 1500)", sfx_name[id], br);
         }
         if (dir) { snprintf(path, sizeof path, "%s/sfx_%02d_%s.wav", dir, id, sfx_name[id]); wav(path, buf, n + AUDIO_HZ / 10); }
+    }
+
+    /* ---------- the ground and the water: each sound in each state stays in its band, and each cause moves it its way ---------- */
+    {
+        static const int conds[] = {G_WET, G_WET | G_SOAK, G_DRY, G_FROZEN, G_FROZEN | G_BITTER, G_DEAD, G_SNOWED};
+        static const char *const cname[] = {"wet", "soaked", "dry", "frozen", "bitter", "dead", "snowed"};
+        static const int ground[] = {SFX_STEP, SFX_STEP_DIRT, SFX_STEP_SAND, SFX_STEP_STONE, SFX_STEP_WOOD, SFX_STEP_GRAVEL, SFX_STEP_SNOW,
+            SFX_STEP_ICE, SFX_STEP_LEAF, SFX_DIG_WOOD, SFX_DIG_GRASS, SFX_DIG_SOFT, SFX_DIG_SAND, SFX_DIG_GRAVEL, SFX_DIG_SNOW, SFX_DIG_ICE,
+            SFX_DIG_LEAF, SFX_BREAK_WOOD, SFX_BREAK_GRASS, SFX_BREAK_SOFT, SFX_BREAK_SAND, SFX_BREAK_GRAVEL, SFX_BREAK_SNOW, SFX_BREAK_LEAF,
+            SFX_BREAK_ICE};
+        int off = 0, n_var = 0;
+        for (int i = 0; i < (int)(sizeof ground / sizeof *ground); i++)
+            for (int c = 0; c < (int)(sizeof conds / sizeof *conds); c++) {
+                int id = ground[i], k = sfx_cat[id], n = 0;
+                double mx = 0, lo = 0, mean;
+                for (int r = 0; r < 4; r++) {        /* the mean of four casts */
+                    n = render_in(id, conds[c], -1, 0, false, AUDIO_HZ * 4);
+                    double m1; loudness(buf, n, 200, &m1, &mean);
+                    mx += m1 / 4; lo += low_share(buf, n) * 25;
+                }
+                n_var++;
+                bool ok = fabs(mx - cat_target[k]) <= cat_tol[k] + 3 &&   /* a state may move it (snow muffles), as the dice may */
+                           lo < 30.0 && (k != HIT || bright_hz(buf, n) < 1500);
+                if (!ok) { off++; printf("  %s %s: %.1f LUFS (%s %.0f), %.0f%% low, %.0f Hz\n", sfx_name[id], cname[c], mx, cat_name[k], cat_target[k], lo, bright_hz(buf, n)); }
+            }
+        static const struct { int depth; float speed; bool under; } wst[] = {{1, 0.2f, false}, {1, 1.0f, false}, {6, 0.2f, false}, {6, 1.0f, false}, {3, 0.5f, true}};
+        static const int water[] = {SFX_SPLASH, SFX_WADE, SFX_SWIM, SFX_STREAM};
+        for (int i = 0; i < 4; i++)
+            for (int w = 0; w < 5; w++) {
+                int id = water[i], k = sfx_cat[id], n = 0;
+                double mx = 0, lo = 0, mean;
+                for (int r = 0; r < 4; r++) {
+                    n = render_in(id, 0, wst[w].depth, wst[w].speed, wst[w].under, AUDIO_HZ * 4);
+                    double m1; loudness(buf, n, 200, &m1, &mean);
+                    mx += m1 / 4; lo += low_share(buf, n) * 25;
+                }
+                n_var++;
+                if (fabs(mx - cat_target[k]) > cat_tol[k] + 3 || lo >= 30.0) { off++; printf("  %s depth %d speed %.1f%s: %.1f LUFS (%s %.0f), %.0f%% low\n", sfx_name[id], wst[w].depth, wst[w].speed, wst[w].under ? " under" : "", mx, cat_name[k], cat_target[k], lo); }
+            }
+        printf("the ground and the water: %d sounds in a state, %d out of their band\n", n_var, off);
+        CHECK(off == 0, "%d of %d sounds in a state out of their loudness band or under 300 Hz", off, n_var);
+
+        /* each cause, its direction (Turchet 2016; snow below -10 C squeaks; a deeper bubble rings lower). Each is a pair of
+           states: if the sound ignored the state, the pair would be equal and the check would fail. */
+        struct { const char *what; double a, b; } dir[] = {
+            {"dry sand hisses brighter than packed wet sand", M(Q_BR, SFX_STEP_SAND, G_DRY), M(Q_BR, SFX_STEP_SAND, G_WET)},
+            {"dry grass crackles brighter than fresh", M(Q_BR, SFX_STEP, G_DRY), M(Q_BR, SFX_STEP, 0)},
+            {"dry leaves brighter than wet", M(Q_BR, SFX_STEP_LEAF, G_DRY), M(Q_BR, SFX_STEP_LEAF, G_WET)},
+            {"frozen soil brighter than soft", M(Q_BR, SFX_STEP_DIRT, G_FROZEN), M(Q_BR, SFX_STEP_DIRT, 0)},
+            {"mud: soaked soil lasts longer than wet", M(Q_HALF, SFX_STEP_DIRT, G_WET | G_SOAK), M(Q_HALF, SFX_STEP_DIRT, G_WET)},
+            {"dry wood rings longer than plain", M(Q_RING, SFX_DIG_WOOD, G_DRY), M(Q_RING, SFX_DIG_WOOD, 0)},
+            {"plain wood rings longer than wet", M(Q_RING, SFX_DIG_WOOD, 0), M(Q_RING, SFX_DIG_WOOD, G_WET)},
+            {"wet wood rings longer than dead", M(Q_RING, SFX_DIG_WOOD, G_WET), M(Q_RING, SFX_DIG_WOOD, G_DEAD)},
+            {"bitter snow squeaks (a tone in 1-3 kHz, dB) over cold snow", M(Q_TONE, SFX_STEP_SNOW, G_FROZEN | G_BITTER), M(Q_TONE, SFX_STEP_SNOW, G_FROZEN)},
+            {"cold snow crunches brighter than thawing slush", M(Q_BR, SFX_STEP_SNOW, G_FROZEN), M(Q_BR, SFX_STEP_SNOW, 0)},
+            {"shallow splash brighter than deep (bigger bubbles)", W(Q_BR, SFX_SPLASH, 1, 0.6f, false), W(Q_BR, SFX_SPLASH, 6, 0.6f, false)},
+            {"fast splash louder than slow (energy)", W(Q_EN, SFX_SPLASH, 3, 1.0f, false), W(Q_EN, SFX_SPLASH, 3, 0.2f, false)},
+            {"a thin stream brighter than a deep river", W(Q_BR, SFX_STREAM, 1, 0.6f, false), W(Q_BR, SFX_STREAM, 6, 0.6f, false)},
+            {"a stroke above water brighter than under", W(Q_BR, SFX_SWIM, 2, 0.6f, false), W(Q_BR, SFX_SWIM, 2, 0.6f, true)},
+        };
+        for (int i = 0; i < (int)(sizeof dir / sizeof *dir); i++) {
+            printf("  %-52s %9.3f > %9.3f\n", dir[i].what, dir[i].a, dir[i].b);
+            CHECK(dir[i].a > dir[i].b * 1.05, "%s: %.1f, not over %.1f", dir[i].what, dir[i].a, dir[i].b);
+        }
+        int n = render_sfx(SFX_LAP, AUDIO_HZ * 4);
+        double lh = half_ms(buf, n);
+        printf("  a wave's swell: half its energy by %.0f ms\n", lh);
+        CHECK(lh > 600 && lh < 1600, "a lap swells and falls (half by %.0f ms, 600-1600)", lh);
+        double gt = M(Q_TONE, SFX_GUSH, 0);
+        audio_init(); audio_test_tone(0, 0.5f, 2000.0f, 600, 8000); game_audio(buf, AUDIO_HZ);
+        double st = tonality(buf, AUDIO_HZ);
+        printf("  a gush's strongest 1-3 kHz bin %.1f dB over the band (a 2 kHz tone's: %.1f)\n", gt, st);
+        CHECK(gt < 8 && st > gt + 10, "a gush is a rush, not a tone (%.1f dB; a tone %.1f)", gt, st);
     }
 
     /* ---------- the pitched sounds are in the key, in every key ---------- */
