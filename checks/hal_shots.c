@@ -295,6 +295,28 @@ int main(int argc, char **argv)
 
     /* a dungeon: find a chest in the RAM window and stand in its room, with a torch */
     while (scr != SC_PLAY) tap(BTN_B);                  /* (moved by hand: in play, not behind a paused menu) */
+    /* a beacon 30 blocks ahead: its column stands on the block and thins out upward, by day and by night */
+    {
+        float best = -1.0f, by = P.yaw;                 /* the way with the longest clear view */
+        for (int k = 0; k < 8; k++) {
+            float yw = (float)k * PI_F / 4.0f, d = ray_free(P.x, P.y + 1.6f, P.z, fcos(yw), 0.0f, fsin(yw), 40.0f);
+            if (d > best) { best = d; by = yw; }
+        }
+        P.yaw = by;
+        int bx = ffloor(P.x + fcos(P.yaw) * 30.0f), bz = ffloor(P.z + fsin(P.yaw) * 30.0f);
+        set_block(bx, colh_at(bx, bz), bz, BEACON);
+        wonders_refresh();
+        P.pitch = 0.15f;
+        idle(2);
+        shot("45-beacon-day");
+        M.tod = LK_DAY_LEN * 3 / 4;
+        idle(2);
+        shot("46-beacon-night");
+        set_block(bx, colh_at(bx, bz) - 1, bz, AIR);
+        wonders_refresh();
+        M.tod = LK_DAY_LEN / 4;
+        idle(2);
+    }
     int found = 0;
     for (int z = oz + 4; z < oz + WIN - 4 && !found; z++)
         for (int x = ox + 4; x < ox + WIN - 4 && !found; x++)

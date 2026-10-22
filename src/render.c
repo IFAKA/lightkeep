@@ -720,13 +720,16 @@ static void add_sprite(const mob_t *m)
 }
 
 /* ---------- pillars of light (wonders.c lists them) ----------
- * Each is a vertical band over the sky at the light's bearing, as wide as a
- * block and a bit at that distance (at least a ray), painted only where a ray
- * found nothing: whatever stands in front hides it, as it should. The next
- * light's pillar rises from the horizon when it first shows. */
+ * Each is a column standing on its light's ground and rising BEAM_H blocks (more from afar: 45 degrees over the sky), as wide as a block and a bit at that
+ * distance (at least a ray), thinning out toward its top. It is painted only where a ray found nothing: whatever
+ * stands in front hides it (a hill hides its foot), as it should. The next light's column grows up from its foot
+ * when it first shows. */
+#define BEAM_H 120
+static bool pl_project(float x, float y, float z, float *i, float *j, float *zc);
 static uint16_t beam_c[RW];                /* a ray column's pillar colour, 0 = none */
-static uint8_t  beam_top[RW];              /* its first ray row (rising: lower) */
-static int      beam_bot;                  /* the last ray row: a little under the horizon */
+static uint8_t  beam_a[RW];                /* its strength at the foot, 0..32 */
+static uint8_t  beam_top[RW];              /* its first ray row (the top: lower) */
+static uint8_t  beam_bot[RW];              /* its last ray row (the foot) */
 static bool     beam_any;
 static bool     sky_any;                   /* this frame: a pillar, the moon or stars to paint over the sky */
 
@@ -738,34 +741,50 @@ static void beams_setup(void)
     int n = wonders_pillars(&p);
     if (!n) return;
     float near[RW];
+    int8_t own[RW];                                        /* which pillar holds a column */
     memset(beam_c, 0, sizeof beam_c);
-    float ah = cam.uy > 0.01f ? -cam.fy / cam.uy : -1e6f;              /* the horizon: a ray level with the eye */
-    int jh = (int)(((1.0f - ah / cam.tv) * RH - 1.0f) * 0.5f);
-    if (jh >= RH) jh = RH - 1;
-    beam_bot = jh + 2 < RH ? jh + 2 : RH - 1;
-    if (jh < 0) { jh = 0; beam_bot = RH - 1; }                          /* looking up: the pillars fill the sky */
     bool night = mood.night;
     for (int k = 0; k < n; k++) {
         float dx = (float)p[k].x + 0.5f - cam.ex, dz = (float)p[k].z + 0.5f - cam.ez;
-        float zc = dx * cam.fx + dz * cam.fz;
-        if (zc < 1.0f || dx * dx + dz * dz < 9.0f) continue;              /* behind, or standing at it */
-        float ic = ((dx * cam.rx + dz * cam.rz) / zc / cam.th + 1.0f) * (RW * 0.5f);
-        float hw = 0.65f / zc * (RW * 0.5f) / cam.th;
-        if (hw < 0.5f) hw = 0.5f;
-        int i0 = (int)(ic - hw + 0.5f), i1 = (int)(ic + hw - 0.5f);
-        if (i1 < i0) i1 = i0;
-        if (i1 < 0 || i0 >= RW) continue;
+        if (dx * dx + dz * dz < 9.0f) continue;                           /* standing at it */
+        float by = (float)height_at(p[k].x, p[k].z) + 1.0f - cam.ey;
+        float len = (float)BEAM_H + sqrtf(dx * dx + dz * dz);   /* tall enough to stand 45 degrees over the sky from any distance */
+        float rise = p[k].kind == PIL_NEXT ? (float)(32 - wonders_rise()) * (1.0f / 32.0f) : 1.0f;   /* the next one grows up from its foot */
+        enum { S = 12 };
+        float pi[S + 1], pj[S + 1], pz[S + 1];
+        bool ok[S + 1];
+        for (int s = 0; s <= S; s++) ok[s] = pl_project(dx, by + len * rise * (float)s / S, dz, &pi[s], &pj[s], &pz[s]);
         static const uint8_t rgb[4][3] = {{150, 225, 255}, {255, 205, 90}, {255, 240, 165}, {255, 255, 255}};
         const uint8_t *c = rgb[p[k].kind];
-        int a = night ? 22 : 14, top = p[k].kind == PIL_NEXT ? (jh + 1) * wonders_rise() / 32 : 0;
-        for (int i = i0 < 0 ? 0 : i0; i <= i1 && i < RW; i++) {
-            if (beam_c[i] && near[i] <= zc) continue;               /* a nearer one is there */
-            bool edge = i1 - i0 >= 2 && (i == i0 || i == i1);
-            uint16_t col = blend565(cam.sky, RGB565(c[0], c[1], c[2]), edge ? a * 3 / 5 : a);
-            beam_c[i] = col ? col : 1;
-            beam_top[i] = (uint8_t)top;
-            near[i] = zc;
-            beam_any = true;
+        int a = night ? 22 : 14;
+        for (int s = 0; s < S; s++) {                      /* a vertical line leans on the screen when looking up or down: row by row */
+            if (!ok[s] || !ok[s + 1]) continue;
+            float j0 = pj[s], j1 = pj[s + 1];
+            int r0 = (int)(j1 < j0 ? j1 : j0), r1 = (int)(j1 < j0 ? j0 : j1) + 1;
+            for (int r = r0 < 0 ? 0 : r0; r <= r1 && r < RH; r++) {
+                float q = j1 == j0 ? 0.0f : ((float)r - j0) / (j1 - j0);
+                if (q < 0.0f) q = 0.0f; else if (q > 1.0f) q = 1.0f;
+                float ic = pi[s] + (pi[s + 1] - pi[s]) * q, zc = pz[s] + (pz[s + 1] - pz[s]) * q;
+                float hw = 0.65f / zc * (RW * 0.5f) / cam.th;      /* as wide as a block and a bit at that distance, at least a ray */
+                if (hw < 0.5f) hw = 0.5f;
+                int i0 = (int)(ic - hw + 0.5f), i1 = (int)(ic + hw - 0.5f);
+                if (i1 < i0) i1 = i0;
+                for (int i = i0 < 0 ? 0 : i0; i <= i1 && i < RW; i++) {
+                    if (beam_c[i] && own[i] != k && near[i] <= pz[0]) continue;   /* a nearer one is there */
+                    if (!beam_c[i] || own[i] != k) {
+                        uint16_t col = RGB565(c[0], c[1], c[2]);
+                        beam_c[i] = col ? col : 1;
+                        beam_top[i] = beam_bot[i] = (uint8_t)r;
+                        near[i] = pz[0];
+                        own[i] = (int8_t)k;
+                    }
+                    if (r < beam_top[i]) beam_top[i] = (uint8_t)r;
+                    if (r > beam_bot[i]) beam_bot[i] = (uint8_t)r;
+                    bool edge = i1 - i0 >= 2 && (i == i0 || i == i1);
+                    beam_a[i] = (uint8_t)(edge ? a * 3 / 5 : a);
+                    beam_any = true;
+                }
+            }
         }
     }
 }
@@ -849,8 +868,6 @@ static void plumes_setup(void)
 static int     wall_t[RW];                 /* the wall's depth along the view (ONE = a block), 0 = none in this column */
 static uint8_t wall_a[RW];                 /* its line strength, 0..32: fades with distance */
 static uint8_t wall_v[RW];                 /* 1: a vertical line of the grid runs in this column */
-static uint8_t wall_id[RW];                /* which side (scratch) */
-static float   wall_lat[RW];               /* where along it (scratch) */
 static bool    walls_any;
 static uint16_t wall_col;                  /* its colour by what the region is to the player */
 static float   wall_c0, wall_c1;           /* a row's slope: dy(j) = wall_c0 - wall_c1 * j */
@@ -858,6 +875,8 @@ static float   wall_c0, wall_c1;           /* a row's slope: dy(j) = wall_c0 - w
 static void walls_setup(void)
 {
     walls_any = false;
+    uint8_t wall_id[RW];                   /* which side (scratch) */
+    float   wall_lat[RW];                  /* where along it (scratch) */
     region_t g;
     if (cam.map || cam.skip == WATER || !march_region(&g)) return;
     static const uint8_t wc[4][3] = {{150, 150, 160}, {255, 120, 200}, {90, 230, 120}, {190, 165, 255}};   /* out of reach, open to take, yours, home: none near the lights' pillars (cyan, gold, white) */
@@ -2092,7 +2111,8 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                             col = blend565(col, mx ? blend565(cl_lit, cl_dark, mx) : cl_lit, al);
                         }
                     }
-                    if (beam_any && beam_c[i] && j >= beam_top[i] && j <= beam_bot) col = beam_c[i];
+                    if (beam_any && beam_c[i] && j >= beam_top[i] && j <= beam_bot[i])   /* thins out toward the top, never to nothing */
+                        col = blend565(col, beam_c[i], beam_a[i] * (40 + 60 * (j - beam_top[i] + 1) / (beam_bot[i] - beam_top[i] + 1)) / 100);
                     if (pl_any && pl_c[i] && j >= pl_top[i] && j <= pl_bot[i]) {   /* the top half thins out, as smoke mixes away */
                         int t = (j - pl_top[i]) * 2, span = pl_bot[i] - pl_top[i] + 1, b = (pl_bot[i] - j) * 3;   /* the top half thins out, the foot hazes into the land */
                         int a = t < span ? pl_a[i] * t / span : pl_a[i];
@@ -2145,7 +2165,7 @@ uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
 
 size_t render_ram(void)
 {
-    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof wall_id + sizeof wall_lat + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof mushm + sizeof vis + sizeof creature_px + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
+    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof mushm + sizeof vis + sizeof creature_px + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
            sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow;
 }
 
