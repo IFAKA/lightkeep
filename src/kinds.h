@@ -10,8 +10,8 @@
  * shorter ears and legs in the cold (Allen), darker where wet, pale where dry (Gloger), the coat of its ground and
  * white in a cold land's winter (moulting by day length), a light belly (countershading), eyes to the side on a
  * grazer, to the front on a hunter; a pet's coat is patched with white (domestication). */
-#define KIND_W 12                          /* the most texels a wild one is, across and up (8 a block) */
-#define KIND_H 8
+#define KIND_W 16                          /* the most texels a wild one is, across and up (8 a block) */
+#define KIND_H 16
 #define KIND_TYPICAL_HOME (7 << 4 | 8)     /* a mild, middling land: the album's and a pet's */
 typedef struct {
     uint8_t w, h, legs;                    /* texels; the bottom rows that are legs (a sitting pet tucks them under) */

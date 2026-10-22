@@ -50,7 +50,8 @@ static const int pl_home[KP_N] = {7 << 4 | 8, 12 << 4 | 4, 7 << 4 | 2, 7 << 4 | 
 
 /* The gene nearest g0 whose wild one is plan p in both lands with traits within 8 (a land's two kinds and the jitter
    would otherwise set two lands' apart by more than the rule being checked); g0 if none. */
-#define NPROTO 9
+#define NSIZE 5                 /* the sizes of a plan a player has met: a big one is drawn bigger, at the world's 8 texels a block */
+#define NPROTO (3 * NSIZE)
 static int like(int type, int g0, int h1, int h2, int p)
 {
     for (int d = 0; d < 256; d++) for (int s = -1; s <= 1; s += 2) {
@@ -253,6 +254,56 @@ int main(int argc, char **argv)
     for (int p = 0; p < KP_N; p++) CHECK(share[p] * 100 >= nl * 3, "%s comes up (%.1f%% of its role's land)", kind_plan_name[p], 100.0 * share[p] / nl);
     CHECK(one == 0, "a land's two grazers are two plans (%d lands one)", one);
 
+    enum { T_B = 2, T_D = 4 };                                 /* kinds.c's texels: belly (and bone), dark */
+    /* ---------- big ones at the world's 8 texels a block; antlers by season; horns by mass; a cat's coat by cover ---------- */
+    {
+        int dens = 0, nd = 0;                                  /* each big one as many texels long as it is blocks x 8 */
+        for (int p = KP_RUNNER; p < KP_N; p++) for (int g = 0; g < 256; g += 5) for (int h = 0; h < 256; h += 17) if (kind_body(pl_type[p], g, h) == p) {
+            float bw, bh; kind_size(pl_type[p], g, h, &bw, &bh); kind_look(pl_type[p], g, h, SUMMER, false, &k);
+            if (bw * 8.0f > (float)(k.w + 1) && k.w < KIND_W) { if (!dens) printf("  %s gene %d: %d texels for %.2f blocks\n", kind_plan_name[p], g, k.w, bw); dens++; }
+            nd += bw * 8.0f > (float)(k.w - 1);
+        }
+        CHECK(dens == 0 && nd > 100, "big ones: as many texels long as blocks x 8, or the most (%d not; %d at the world's density)", dens, nd);
+        int bt = pl_type[KP_BROWSER], bh0 = pl_home[KP_BROWSER], rows[5], tines[5], doe[5];
+        static const float fy[5] = {0.02f, 0.15f, 0.30f, 0.60f, 0.95f};   /* March (cast), May, July (velvet), October, February (hard) */
+        int stag = like(bt, 201, bh0, bh0, KP_BROWSER) | 1;
+        M.start = SPRING + 1; M.tod = 0; S.seasons = SEASONS_NORTH;
+        for (int i = 0; i < 5; i++) {
+            M.day = (int)(fy[i] * YEAR_D) + 1;
+            kind_look(bt, stag, bh0, SUMMER, false, &k); kind_paint(bt, stag, bh0, false, 0, px);
+            rows[i] = k.h; tines[i] = 0;
+            for (int n = 0; n < k.w * k.h; n++) tines[i] += px[n] == T_B && n / k.w < k.h / 2;   /* bone up over the back */
+            kind_look(bt, stag & ~1, bh0, SUMMER, false, &k); doe[i] = k.h;
+        }
+        printf("antlers: rows %d %d %d %d %d (March .. February), bone %d %d %d %d %d, a doe %d high all year\n", rows[0], rows[1], rows[2], rows[3], rows[4], tines[0], tines[1], tines[2], tines[3], tines[4], doe[0]);
+        CHECK(rows[0] < rows[1] && rows[1] <= rows[2] && rows[2] <= rows[3] && rows[3] == rows[4], "antlers: cast in March, grown through the summer (BDS)");
+        CHECK(tines[1] == 0 && tines[2] == 0 && tines[3] > 0 && tines[4] > 0, "antlers: in velvet (the coat's colour) until August, bone after");
+        CHECK(doe[0] == doe[3] && doe[0] == rows[0], "antlers: a doe has none");
+        int small = like(bt, 140, bh0, bh0, KP_BROWSER) | 1;
+        M.day = (int)(0.6f * YEAR_D) + 1;
+        kind_look(bt, small, bh0, SUMMER, false, &k); int hs = k.h; kind_look(bt, small & ~1, bh0, SUMMER, false, &k); hs -= k.h;
+        kind_look(bt, stag, bh0, SUMMER, false, &k); int hb = k.h; kind_look(bt, stag & ~1, bh0, SUMMER, false, &k); hb -= k.h;
+        CHECK(hb > hs, "antlers: bigger the bigger the deer (Grabowski & Hansen 2024: %d rows at %.0f kg, %d at %.0f kg)", hs, kind_kg(small), hb, kind_kg(stag));
+        S.seasons = SEASONS_OFF; kind_look(bt, stag, bh0, SUMMER, false, &k);
+        CHECK(k.h == rows[3], "antlers: with the seasons off, hard all year");
+        M.start = SPRING + 1; M.day = (int)(0.6f * YEAR_D) + 1; S.seasons = SEASONS_NORTH;   /* the rest in October: the stags in hard antler */
+        int rt = pl_type[KP_RUNNER], rh = pl_home[KP_RUNNER], hn[2];
+        for (int i = 0; i < 2; i++) {                          /* the horns: dark texels over the body, not the hooves or the muzzle */
+            int g = like(rt, i ? 255 : 60, rh, rh, KP_RUNNER);
+            kind_look(rt, g, rh, SUMMER, false, &k); kind_paint(rt, g, rh, false, 0, px);
+            hn[i] = -1; for (int n = 0; n < k.w * (k.h - 1); n++) hn[i] += px[n] == T_D;
+        }
+        CHECK(hn[1] > hn[0], "horns: longer the bigger (%d texels, %d)", hn[0], hn[1]);
+        int st = pl_type[KP_STALKER], lo = 130, hi = 255, mk[2] = {0, 0};
+        for (int i = 0; i < 2; i++) {                          /* the coat: the least stalking cat's against the most's (a trait set through the home's high byte) */
+            int h = ((i ? hi : lo) + 1) << 8 | (pl_home[KP_STALKER] & 255);
+            kind_look(st, 128, h, SUMMER, false, &k); kind_paint(st, 128, h, false, 0, px);
+            for (int y = 0; y < k.h - 2; y++) for (int x = 3; x < k.w - 3; x++) mk[i] += px[y * k.w + x] == T_D;
+        }
+        int mlo = mk[0], mhi = mk[1];
+        CHECK(mlo == 0 && mhi > 0, "a cat's coat: plain in the open, marked in cover (Allen et al. 2011: %d marks at trait %d, %d at %d)", mlo, lo, mhi, hi);
+    }
+
     /* ---------- readable: outlines at true size, bottom-left as on screen ---------- */
     int nm = 0, bad1 = 0, bad4 = 0, lone = 0, hole = 0, d2 = 99, d2a = 0, d2b = 0, cut = 99;
     for (int p = 0; p < KP_N; p++) for (int h = 0; h < 256; h++) for (int g = 0; g < 256; g += 32) if (kind_body(pl_type[p], g, h) == p) for (int f = 0; f < 4; f++) {
@@ -272,12 +323,12 @@ int main(int argc, char **argv)
         int j = 0; while (j < nm && memcmp(mm[j], m, sizeof m)) j++;
         if (j == nm && nm < NMASK) { memcpy(mm[nm], m, sizeof m); mplan[nm++] = (uint8_t)p; }
     }
-    static uint8_t proto[KP_N][NPROTO][KIND_H][KIND_W];         /* each plan seen small, middling, big; mild and cold; and its land's other kind: what a player has learned */
+    static uint8_t proto[KP_N][NPROTO][KIND_H][KIND_W];         /* each plan seen at five sizes; mild and cold; and its land's other kind: what a player has learned */
     for (int p = 0; p < KP_N; p++) for (int q = 0; q < NPROTO; q++) {
-        int h = q < 3 || q >= 6 ? pl_home[p] : (pl_home[p] & 15) | 13 << 4, g = (q % 3) * 127;
+        int h = q < NSIZE || q >= 2 * NSIZE ? pl_home[p] : (pl_home[p] & 15) | 13 << 4, g = (q % NSIZE) * 255 / (NSIZE - 1);
         if (kind_plan(pl_type[p], h) != p) h = pl_home[p];
         g = like(pl_type[p], g, h, h, p);
-        if (q >= 6) {                                          /* the same land's one of a trait 24 or more off */
+        if (q >= 2 * NSIZE) {                                          /* the same land's one of a trait 24 or more off */
             int a0 = kind_trait(pl_type[p], g, h);
             for (int d = 1; d < 256; d++) for (int sg = -1; sg <= 1; sg += 2) {
                 int g2 = g + sg * d;
@@ -336,20 +387,31 @@ int main(int argc, char **argv)
         FILE *f = fopen(argv[3], "wb");
         if (f) { fprintf(f, "P6\n%d %d\n255\n", 12 * CW, NT * 6 * CH); for (int y = 0; y < NT * 6 * CH; y++) fwrite(sheet[y], 3, 12 * CW, f); fclose(f); }
     }
-    if (argc > 2) {                                            /* the plans: a row each, gene across, mild left, cold right */
-        static uint8_t ps[KP_N * CH][12 * CW][3];
+    if (argc > 2) {                                            /* the plans: a row each, gene across, mild left (deer: stags), cold right; */
+        static uint8_t ps[(KP_N + 1) * CH][12 * CW][3];        /* the last row a big stag March to February, and cats from the open to cover */
         memset(ps, 40, sizeof ps);
         for (int p = 0; p < KP_N; p++) for (int c = 0; c < 2; c++) for (int g = 0; g < 6; g++) {
             int h = c ? (pl_home[p] & 15) | (p == KP_DIGGER ? 14 : 12) << 4 : pl_home[p];
             if (kind_plan(pl_type[p], h) != p) h = pl_home[p];
             int gg = like(pl_type[p], g * 51, h, h, p);
+            if (p == KP_BROWSER) gg = c ? gg & ~1 : gg | 1;
             kind_look(pl_type[p], gg, h, SUMMER, false, &k);
             kind_paint(pl_type[p], gg, h, false, 0, px);
             memset(sheet, 40, sizeof sheet); put(0, 0, &k, px);
             for (int y = 0; y < CH - 8; y++) memcpy(ps[p * CH + 4 + y][(c * 6 + g) * CW + 4], sheet[y][0], (size_t)(CW - 8) * 3);
         }
+        int d0 = M.day;
+        for (int i = 0; i < 12; i++) {
+            int t = i < 6 ? pl_type[KP_BROWSER] : pl_type[KP_STALKER], g = i < 6 ? like(t, 230, pl_home[KP_BROWSER], pl_home[KP_BROWSER], KP_BROWSER) | 1 : 200;
+            int h = i < 6 ? pl_home[KP_BROWSER] : (130 + (i - 6) * 25 + 1) << 8 | (pl_home[KP_STALKER] & 255);
+            if (i < 6) M.day = i * YEAR_D / 6 + 1;
+            kind_look(t, g, h, SUMMER, false, &k); kind_paint(t, g, h, false, 0, px);
+            memset(sheet, 40, sizeof sheet); put(0, 0, &k, px);
+            for (int y = 0; y < CH - 8; y++) memcpy(ps[KP_N * CH + 4 + y][i * CW + 4], sheet[y][0], (size_t)(CW - 8) * 3);
+        }
+        M.day = d0;
         FILE *f = fopen(argv[2], "wb");
-        if (f) { fprintf(f, "P6\n%d %d\n255\n", 12 * CW, KP_N * CH); for (int y = 0; y < KP_N * CH; y++) fwrite(ps[y], 3, 12 * CW, f); fclose(f); }
+        if (f) { fprintf(f, "P6\n%d %d\n255\n", 12 * CW, (KP_N + 1) * CH); for (int y = 0; y < (KP_N + 1) * CH; y++) fwrite(ps[y], 3, 12 * CW, f); fclose(f); }
     }
 
     /* ---------- voice ---------- */

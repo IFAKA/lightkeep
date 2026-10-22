@@ -503,11 +503,12 @@ static uint32_t rgen, cam_gen = ~0u;       /* a frame's number (render_frame); t
 
 typedef struct {
     float i0, i1, j0, j1, su, sv;          /* rectangle in ray units, texels per ray */
-    int   ii0, ii1, jj0, jj1, t, w, h, flip;
+    int   ii0, ii1, jj0, jj1, t, w, h, flip;   /* flip: 1 mirrored, | VIS_NIB its texels two a byte */
     const uint8_t *px;
     uint16_t pal[8];
 } vis_t;
 
+#define VIS_NIB 2
 #define NFX 5                              /* bits in the air: a broken block's, a gift's, glints, smoke (MAX_VIS's room) */
 #define MAX_VIS ((MAX_MOBS + 1) * 3 + NFX) /* a mob (or the player in a photo), its hat, its hearts; the bits */
 _Static_assert(MAX_VIS <= 32, "the row and cell masks are 32 bits");
@@ -581,7 +582,7 @@ static const art_t puff_art[2] = {                       /* a dead mob's smoke: 
 
 #define NFIXED 3                           /* the drawn ones: the player, the Gloom, the owl */
 static int fixed_of(int type) { return type == MOB_OWL ? 2 : type; }
-static uint8_t gen_px[MAX_MOBS + 1][KIND_W * KIND_H];   /* this frame's painted wild ones (kinds.c), one a mob */
+static uint8_t gen_px[MAX_MOBS + 1][KIND_W * KIND_H / 2];   /* this frame's painted wild ones (kinds.c), one a mob, two texels a byte (0..6 each) */
 /* The drawn ones' frames, packed: the player one (it has no gait), the Gloom four, the owl four of its 6 x 6. */
 #define FIXED_PX (16 * 8 + 4 * 16 * 8 + 4 * 6 * 6)
 static uint8_t fixed_pool[FIXED_PX];
@@ -708,11 +709,11 @@ static void set_pal(vis_t *v, const art_t *a, int lvl, int fog, bool hurt, int g
 static void add_part(const vis_t *body, const art_t *a, const uint8_t *px, float tx, float ty, int lvl, int fog, int glow)
 {
     vis_t v = *body;
-    if (body->flip) tx = (float)body->w - tx - (float)a->w;
+    if (body->flip & 1) tx = (float)body->w - tx - (float)a->w;
     v.i0 = body->i0 + tx / body->su; v.i1 = v.i0 + (float)a->w / body->su;
     v.j0 = body->j0 + ty / body->sv; v.j1 = v.j0 + (float)a->h / body->sv;
     v.ii0 = ffloor(v.i0); v.ii1 = ffloor(v.i1) + 1; v.jj0 = ffloor(v.j0); v.jj1 = ffloor(v.j1) + 1;
-    v.w = a->w; v.h = a->h; v.px = px; v.t = body->t - 1;
+    v.w = a->w; v.h = a->h; v.px = px; v.t = body->t - 1; v.flip &= 1;
     set_pal(&v, a, lvl, fog, false, glow);
     push_vis(&v);
 }
@@ -740,12 +741,16 @@ static void add_sprite(const mob_t *m)
     int frame = walks ? 1 + (ffloor((m->x + m->z) * 3.0f) & 1) : gaits && mob_blinks(m) ? 3 : 0;   /* a step every third of a block */
     const uint8_t *px;
     art_t g;
+    bool nib = false;
     int legs = creature_legs[m->type];
     if (drawn) {                                              /* a wild one (or a pet that was one): painted from its genes */
         int slot = m >= mobs && m < mobs + MAX_MOBS ? (int)(m - mobs) : MAX_MOBS;
-        legs = m->pet ? kind_art(m->type, pet_gene(&M.pets[m->pet - 1]), kind_typical(m->type), true, frame, &g, gen_px[slot])   /* a pet's: from its name */
-                      : kind_art(m->type, m->gene, m->home | m->body << 8, false, frame, &g, gen_px[slot]);
-        a = &g; px = gen_px[slot];
+        uint8_t raw[KIND_W * KIND_H];
+        legs = m->pet ? kind_art(m->type, pet_gene(&M.pets[m->pet - 1]), kind_typical(m->type), true, frame, &g, raw)   /* a pet's: from its name */
+                      : kind_art(m->type, m->gene, m->home | m->body << 8, false, frame, &g, raw);
+        uint8_t *q = gen_px[slot];
+        for (int i = 0, n = g.w * g.h; i < n; i += 2) q[i >> 1] = (uint8_t)(raw[i] | (i + 1 < n ? raw[i + 1] << 4 : 0));
+        a = &g; px = q; nib = true;
     } else px = fixed_px(fixed_of(m->type), frame);
     bool profile = false;
     if (m->type == 0 && (m->mx != 0 || m->mz != 0)) {        /* the player: front, back or side by where the camera is */
@@ -793,7 +798,7 @@ static void add_sprite(const mob_t *m)
     v.t = (int)(zc * ONE);
     /* side view: face the way it walks (the player: only in profile), seen from the camera */
     float side = m->mx * cam.rx + m->mz * cam.rz;
-    v.flip = m->type == 0 ? profile && side < 0 : m->type != MOB_GLOOM && side < 0;
+    v.flip = (m->type == 0 ? profile && side < 0 : m->type != MOB_GLOOM && side < 0) | (nib ? VIS_NIB : 0);
     int lvl = light_at(ffloor(m->x), ffloor(m->y + 0.5f), ffloor(m->z)), fog = fog_of(v.t);
     bool glow = m->pet && M.pets[m->pet - 1].bond >= BOND_GLOW && lvl < 4;   /* a close pet glows faintly in the dark */
     if (glow) lvl = 4;
@@ -2128,8 +2133,8 @@ static uint16_t mob_px(int i, int j, int t, uint16_t col, unsigned mask)
         if (fi < v->i0 || fi >= v->i1 || fj < v->j0 || fj >= v->j1) continue;
         int tu = (int)((fi - v->i0) * v->su), tv = (int)((fj - v->j0) * v->sv);
         if (tu >= v->w || tv >= v->h) continue;             /* float edge */
-        if (v->flip) tu = v->w - 1 - tu;
-        int idx = v->px[tv * v->w + tu];
+        if (v->flip & 1) tu = v->w - 1 - tu;
+        int n = tv * v->w + tu, idx = v->flip & VIS_NIB ? v->px[n >> 1] >> ((n & 1) << 2) & 15 : v->px[n];
         if (idx) return v->pal[idx];
     }
     return col;

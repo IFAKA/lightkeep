@@ -147,8 +147,13 @@ and its birthplace (kinds.c), by the rules real animals follow: as long as its m
 ground, sand to loam to forest floor, greyer in the cold, and a hopper white in a cold land's winter (moulting by day
 length); a light belly (countershading); eyes to the side; a shaggy coat on a big rooter of the cold. A pet's coat is
 patched with white (domestication) and its gene comes from its name, as the save has no room for one. Every gene and
-land has at most 12x8 texels stretched over its length (4 to 20 a block: no RAM for more), with a step and a blink (build/kinds: 16 checks, 512 looks over 36 lands x 8
-genes; `build/kinds FILE.ppm` draws them by land and season). The trail logs each wild one that comes within 4 blocks,
+land has at most 16x16 texels (two to a byte), with a step and a blink. A big one is drawn at the world's 8 texels a
+block (a 100 kg deer 13 texels long), its head, depth, legs and neck kept in its plan's proportion; a small one stays
+at its plan's least (up to 20 a block, or it would not read). A stag (odd gene) carries antlers by the year: none in
+March, growing in velvet (its coat's colour) to August, hard bone after, bigger the bigger the deer; with the seasons
+off, hard all year. A runner's horns are longer the bigger it is. A stalker's coat follows its cover: plain at the
+open end of its plan, a tabby's stripes deeper in, a big cat's rosettes (build/kinds: 72 checks; `build/kinds FILE.ppm
+PLANS.ppm LANDS.ppm` draws them by land, plan, a stag's year and cats from the open to cover). The trail logs each wild one that comes within 4 blocks,
 its size and body plan (TK_WILD, WA_MET). The cell's hunters walk too: a fox comes out where they are, one at a time, most at
 dusk (at the usual count about one in 5 minutes there), with its gene and its land's look (rufous where mild, sand
 where dry, grey in the cold, white in a cold winter, big ears where warm, a bushier brush in the cold). It stalks the
