@@ -1760,6 +1760,28 @@ void game_render_full(uint16_t *fb)
 }
 
 /* Which rectangles change this frame. */
+/* One more dirty rectangle; past MAX_DIRTY it joins the last one (their bounding box). */
+static void add_rect(dirty_t *d, rect_t r)
+{
+    if (d->n < MAX_DIRTY) { d->r[d->n++] = r; return; }
+    rect_t *l = &d->r[MAX_DIRTY - 1];
+    int x0 = l->x < r.x ? l->x : r.x, y0 = l->y < r.y ? l->y : r.y;
+    int x1 = l->x + l->w > r.x + r.w ? l->x + l->w : r.x + r.w, y1 = l->y + l->h > r.y + r.h ? l->y + l->h : r.y + r.h;
+    *l = (rect_t){(int16_t)x0, (int16_t)y0, (int16_t)(x1 - x0), (int16_t)(y1 - y0)};
+}
+
+/* The parts of b outside m, as up to four rectangles (above, below, left, right of m). */
+static void push_outside(dirty_t *d, rect_t b, rect_t m)
+{
+    if (rect_empty(m) || rect_empty(rect_clip(b, m))) { add_rect(d, b); return; }
+    int bx1 = b.x + b.w, by1 = b.y + b.h, mx1 = m.x + m.w, my1 = m.y + m.h;
+    int ty = m.y > b.y ? (m.y < by1 ? m.y : by1) : b.y, by = my1 < by1 ? (my1 > b.y ? my1 : b.y) : by1;   /* m's rows inside b */
+    if (ty > b.y) add_rect(d, (rect_t){b.x, b.y, b.w, (int16_t)(ty - b.y)});
+    if (by < by1) add_rect(d, (rect_t){b.x, (int16_t)by, b.w, (int16_t)(by1 - by)});
+    if (by > ty && m.x > b.x) add_rect(d, (rect_t){b.x, (int16_t)ty, (int16_t)(m.x - b.x), (int16_t)(by - ty)});
+    if (by > ty && mx1 < bx1) add_rect(d, (rect_t){(int16_t)mx1, (int16_t)ty, (int16_t)(bx1 - mx1), (int16_t)(by - ty)});
+}
+
 void game_plan(dirty_t *dirty)
 {
     dirty->n = 0;
@@ -1771,30 +1793,35 @@ void game_plan(dirty_t *dirty)
     bool moved = scr != shown_scr || memcmp(&mr, &shown_rect, sizeof mr) != 0;
     bool over = moved && !grabbing && menu_in_game() && shown_ingame && memcmp(&v, &shown_v, sizeof v) == 0;   /* the same screen's panel over an unchanged world (a screen change still draws all: some change goes unseen by the view's signature, marches frame 727) */
     if (grabbing || (moved && !over))               /* screen or panel changed: everything */
-        dirty->r[dirty->n++] = FULL;
+        add_rect(dirty, FULL);
     else if (memcmp(&v, &shown_v, sizeof v) != 0)   /* the view moved: in play, the title's, or behind a menu (a Gloom by your body) */
-        dirty->r[dirty->n++] = (rect_t){VX, VY, LK_VIEW_W, LK_VIEW_H};   /* the whole view */
+        add_rect(dirty, (rect_t){VX, VY, LK_VIEW_W, LK_VIEW_H});   /* the whole view */
     else {
         whole = false;
         if (over) {                                  /* the world the old panel hid and the new one does not: its edge strips only (a closing panel gives back a ring a frame) */
+            int ring0 = dirty->n;
             rect_t o = shown_rect, n = rect_empty(mr) ? (rect_t){o.x, o.y, 0, 0} : mr;
             if (rect_empty(mr)) { if (!rect_empty(o)) dirty->r[dirty->n++] = o; }
             else if (!rect_empty(o)) {
                 int ox1 = o.x + o.w, oy1 = o.y + o.h, nx1 = n.x + n.w, ny1 = n.y + n.h;
                 int ty = n.y < o.y ? o.y : n.y > oy1 ? oy1 : n.y, by = ny1 > oy1 ? oy1 : ny1 < o.y ? o.y : ny1;   /* n's rows inside o */
-                if (ty > o.y) dirty->r[dirty->n++] = (rect_t){o.x, o.y, o.w, (int16_t)(ty - o.y)};
-                if (by < oy1) dirty->r[dirty->n++] = (rect_t){o.x, (int16_t)by, o.w, (int16_t)(oy1 - by)};
-                if (by > ty && n.x > o.x) dirty->r[dirty->n++] = (rect_t){o.x, (int16_t)ty, (int16_t)(n.x - o.x), (int16_t)(by - ty)};
-                if (by > ty && nx1 < ox1) dirty->r[dirty->n++] = (rect_t){(int16_t)nx1, (int16_t)ty, (int16_t)(ox1 - nx1), (int16_t)(by - ty)};
+                if (ty > o.y) add_rect(dirty, (rect_t){o.x, o.y, o.w, (int16_t)(ty - o.y)});
+                if (by < oy1) add_rect(dirty, (rect_t){o.x, (int16_t)by, o.w, (int16_t)(oy1 - by)});
+                if (by > ty && n.x > o.x) add_rect(dirty, (rect_t){o.x, (int16_t)ty, (int16_t)(n.x - o.x), (int16_t)(by - ty)});
+                if (by > ty && nx1 < ox1) add_rect(dirty, (rect_t){(int16_t)nx1, (int16_t)ty, (int16_t)(ox1 - nx1), (int16_t)(by - ty)});
             }
-            if (!rect_empty(mr)) dirty->r[dirty->n++] = mr;   /* (opaque: it covers itself) */
-            if (scr != shown_scr) dirty->r[dirty->n++] = (rect_t){VX, GUIDE_Y, LK_VIEW_W, 48};
+            int ring1 = dirty->n;
+            if (!rect_empty(mr)) add_rect(dirty, mr);   /* (opaque: it covers itself) */
+            if (scr != shown_scr) push_outside(dirty, (rect_t){VX, GUIDE_Y, LK_VIEW_W, 48}, mr);   /* (the chip's band: only what the panel does not cover) */
+            int world = 0;                           /* strips cost ~10 times a full view's march per pixel (rays for far rows, a setup a rect): past ~10% of the view, the view in one go is cheaper (79 M insns against 37 M) */
+            for (int i = ring0; i < ring1; i++) world += dirty->r[i].w * dirty->r[i].h;
+            if (scr != shown_scr && scr != SC_PLAY && world > LK_VIEW_W * LK_VIEW_H / 10) { dirty->n = 0; dirty->r[dirty->n++] = (rect_t){VX, VY, LK_VIEW_W, LK_VIEW_H}; whole = true; }
         }
-        if (hud_sig() != shown_hud) dirty->r[dirty->n++] = (rect_t){VX, HUD_TOP, LK_VIEW_W, VY + LK_VIEW_H - HUD_TOP};
-        if ((vault_sig() ^ keep_sig() ^ march_sig() ^ siege_sig() ^ ruin_sig()) != shown_vault) dirty->r[dirty->n++] = (rect_t){VX, VAULT_Y, LK_VIEW_W, VAULT_H};
-        if (toast_sig() != shown_toast) dirty->r[dirty->n++] = (rect_t){VX, VY, LK_VIEW_W, TOAST_H + 4};
-        if (guide_sig() != shown_guide) dirty->r[dirty->n++] = (rect_t){VX, GUIDE_Y, LK_VIEW_W, GUIDE_H};
-        if (!over && !rect_empty(mr) && menu_sig() != shown_menu) dirty->r[dirty->n++] = mr;
+        if (hud_sig() != shown_hud) push_outside(dirty, (rect_t){VX, HUD_TOP, LK_VIEW_W, VY + LK_VIEW_H - HUD_TOP}, mr);
+        if ((vault_sig() ^ keep_sig() ^ march_sig() ^ siege_sig() ^ ruin_sig()) != shown_vault) push_outside(dirty, (rect_t){VX, VAULT_Y, LK_VIEW_W, VAULT_H}, mr);
+        if (toast_sig() != shown_toast) push_outside(dirty, (rect_t){VX, VY, LK_VIEW_W, TOAST_H + 4}, mr);
+        if (guide_sig() != shown_guide) push_outside(dirty, (rect_t){VX, GUIDE_Y, LK_VIEW_W, GUIDE_H}, mr);
+        if (!over && !rect_empty(mr) && menu_sig() != shown_menu) add_rect(dirty, mr);
     }
     for (int i = 0; i < dirty->n; i++)               /* rectangles that overlap go out as one: no pixel on the bus twice */
         for (int j = i + 1; j < dirty->n; j++) {
@@ -1802,7 +1829,11 @@ void game_plan(dirty_t *dirty)
             if (rect_empty(rect_clip(a, b))) continue;
             int x0 = a.x < b.x ? a.x : b.x, y0 = a.y < b.y ? a.y : b.y;
             int x1 = a.x + a.w > b.x + b.w ? a.x + a.w : b.x + b.w, y1 = a.y + a.h > b.y + b.h ? a.y + a.h : b.y + b.h;
-            if ((x1 - x0) * (y1 - y0) > a.w * a.h + b.w * b.h) continue;   /* only when the one rectangle costs no more than the two (the bounding box of a panel and a strip would march the world between) */
+            rect_t m = {(int16_t)x0, (int16_t)y0, (int16_t)(x1 - x0), (int16_t)(y1 - y0)};
+            /* only when the one rectangle costs no more than the two: its pixels on the bus, and its world (a rectangle
+               the opaque panel covers marches none, one sticking out marches all of it, panel included) */
+            if (m.w * m.h > a.w * a.h + b.w * b.h) continue;
+            if (!rect_empty(mr) && !rect_inside(m, mr) && (rect_inside(a, mr) ? 0 : a.w * a.h) + (rect_inside(b, mr) ? 0 : b.w * b.h) < m.w * m.h) continue;
             dirty->r[i] = (rect_t){(int16_t)x0, (int16_t)y0, (int16_t)(x1 - x0), (int16_t)(y1 - y0)};
             dirty->r[j--] = dirty->r[--dirty->n];
             i--; break;
