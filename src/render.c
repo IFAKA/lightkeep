@@ -316,6 +316,14 @@ static inline bool rock_over(int x, int z, int y)
     return top != LEAVES && top != LOG && top != LOG_X && top != LOG_Z;
 }
 
+static inline bool roofed(int x, int z, int y)         /* rock close over the cell: a cave's roof, not an island or a far ridge high above open air */
+{
+    if (!rock_over(x, z, y)) return false;
+    int top = colh_at(x, z) < y + 25 ? colh_at(x, z) : y + 25;
+    for (int c = y + 1; c < top; c++) if (bflag[get(x, c, z) & BM] & F_OPAQUE) return true;
+    return false;
+}
+
 static inline void march(float ex, float ey, float ez, float dx, float dy, float dz, int maxd,
                          int skip, bool see_glass, hit_t *h)
 {
@@ -357,7 +365,7 @@ static inline void march(float ex, float ey, float ez, float dx, float dy, float
                 if (!in_window(ex2, ez2)) { if (mood.cave) h->t = TCAP - 1; }
                 else {
                     int ey2 = w.iy - (r == -4 ? sy : 0);
-                    if (rock_over(ex2, ez2, ey2)) h->t = TCAP - 1 - day_w(ex2, ey2, ez2);   /* fog, not sky: dark where no daylight reaches, the day's haze where it does (an arch's far end) */
+                    if (roofed(ex2, ez2, ey2)) h->t = TCAP - 1 - day_w(ex2, ey2, ez2);   /* fog, not sky: dark where no daylight reaches, the day's haze where it does (an arch's far end) */
                 }
             }
             break;
