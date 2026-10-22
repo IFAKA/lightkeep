@@ -1749,7 +1749,13 @@ extern float sun_L[3]; extern int sun_on;
 #define SUN_PROBE 1
 #endif
 #ifndef SUN_STEPS
-#define SUN_STEPS 16
+#define SUN_STEPS 7                         /* PROBE v2: the sun is 0.5 degrees, near a point: a hair's gap blocks it whole, so growing steps cannot miss a real umbra (an iq-SDF-soft-shadow insight, voxel-adapted); penumbra comes from the grid blend instead */
+#endif
+#ifndef SUN_GROW
+#define SUN_GROW 2.4f                       /* steps 0.8, 1.6, 2.4, 3.2, 4.0 then 9.5, 23: four hair-gaps inside 4 blocks, then what a wall 10 and 24 blocks tall throws */
+#endif
+#ifndef SUN_FAR
+#define SUN_FAR 24.0f                       /* past 24 blocks a cast shadow is beyond the 20-block view anyway */
 #endif
 #ifndef SUN_K
 #define SUN_K 150
@@ -1807,11 +1813,12 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
         float px = hx + cam.bx + nx * 0.02f, py = hy + ny * 0.02f, pz = hz + cam.bz + nz * 0.02f;
         bool sh = false;
         if (nx * sun_L[0] + ny * sun_L[1] + nz * sun_L[2] > 0.f) {
-            for (int i = 1; i <= SUN_STEPS; i++) {
-                float tt = 0.6f * (float)i;
+            float tt = 0.8f;                                   /* first sample a short block's length out (the own block's corner must not shade its face) */
+            for (int i = 0; i < SUN_STEPS; i++) {
                 int cx = ffloor(px + sun_L[0] * tt), cy = ffloor(py + sun_L[1] * tt), cz = ffloor(pz + sun_L[2] * tt);
-                if (cy >= WH) break;
+                if (cy >= WH || tt > SUN_FAR) break;
                 if (bflag[get(cx, cy, cz)] & F_SOLID) { sh = true; break; }
+                tt = i < 4 ? tt + 0.8f : tt * SUN_GROW;
             }
         }
         if (sh) { s->k = s->k * SUN_K >> 8; s->key ^= 1 << 27; }
