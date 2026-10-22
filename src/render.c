@@ -1486,6 +1486,23 @@ static __attribute__((noinline)) void look_mix(int x, int z, int row, int lv, sa
     s->key ^= (int)((((unsigned)s->wd | (unsigned)s->wk << 6 | (unsigned)s->wu << 12) * 2654435761u >> 16) << 12 & 0xFFFF000u);   /* (the weights in the key: two samples differ where they differ) */
 }
 
+extern int look_winter;                                /* render_tex.c: the season shown is winter (snow on the grass) */
+
+/* Grass patches: within one land the grass drifts drier or lusher over about 8 blocks (smooth noise), by the same weights
+   the land's edge uses, so a big meadow is not one tile. Costs no RAM; where the noise is middling (about a twelfth of the ground) the
+   sample is the plain land's. Not under snow: a patch's straw would show through it. */
+static __attribute__((noinline)) void grass_patch(int x, int z, int lv, samp_t *s)
+{
+    int p = vnoise2(x, z, 3, 71) - 128, a = (p < 0 ? -p : p) - 10;
+    if (a <= 0) return;
+    int w = a * 22 / 118;                                  /* up to 22 of 32 */
+    if (p < 0) s->k = s->k * (256 - a * 36 / 118) >> 8;   /* (a dry patch is a little darker too) */
+    if (p < 0) { if (lv == LOOK_DRY) goto done; if (s->wd + s->wk + s->wu + w > 32) w = 32 - s->wd - s->wk - s->wu; s->wd = (uint8_t)(s->wd + w); }
+    else { if (lv == LOOK_LUSH) goto done; if (s->wd + s->wk + s->wu + w > 32) w = 32 - s->wd - s->wk - s->wu; s->wu = (uint8_t)(s->wu + w); }
+done:
+    s->key ^= (int)((((unsigned)s->wd | (unsigned)s->wk << 6 | (unsigned)s->wu << 12) * 2654435761u >> 16) << 12 & 0xFFFF000u) ^ s->k << 22;
+}
+
 /* A water sample's colour at texel (u, v) and distance t: its base palette mixed with the zones' by its weights. */
 static inline uint16_t tinted(const samp_t *c, int u, int v, int t);
 
@@ -1529,6 +1546,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     s->po = look_po[row][lv] | (row < 2 ? lv << 12 : 0);   /* (a leaf's or grass's pattern rides in po's top bits: see color) */
     s->key ^= lv << (h->b == WATER ? 26 : 28);              /* (water's: under its flow bits, on its plane's) */
     if (row < 2) look_mix(h->x, h->z, row, lv, s);
+    if (row == 0 && !look_winter) grass_patch(h->x, h->z, lv, s);
 }
 
 static inline uint16_t color(int b, int po, int face, int k, int tg, int u, int v, int t);

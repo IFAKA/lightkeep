@@ -120,6 +120,8 @@ $(call tool,night,t,$(LKT_) hal/hal_night.c)
 $(call tool,craft,t,$(LKT_) hal/hal_craft.c)
 # build/grassv FILE.ppm: every grass top, by look and season
 $(call tool,grassv,t,$(LKT_) hal/hal_grassv.c)
+# build/meadow DIR: four top-down pictures of the ground round the spawn, to look at the grass over a wide area
+$(call tool,meadow,t,$(LKT_) hal/hal_meadow.c)
 # build/whole [dir]: one game (milestone 8): mood, feedback, creatures, water, presses, motion
 $(call tool,whole,t,$(LKT_) hal/hal_whole.c)
 # build/pets: the pets' bond (mobs.c)

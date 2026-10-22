@@ -20,7 +20,7 @@ uint16_t tex_n[NBLOCK - 1], tex_end;   /* colours in each palette; the pool used
    and the tea of dead leaves); render.c makes the dry land's clearer and the wet land's murkier. */
 static void tex_compact(void);
 uint16_t look_po[LOOK_ROWS][4];
-static int look_winter;
+int look_winter;
 static int tex_season;
 const int8_t look_row[NBLOCK] = {[GRASS] = 1, [LEAVES] = 2, [DIRT] = 3, [LOG] = 4, [LOG_X] = 5, [LOG_Z] = 6, [STONE] = 7, [COBBLE] = 8, [WATER] = 9, [SAND] = 10, [FARMLAND] = 11};
 static const uint8_t look_nv[LOOK_ROWS] = {4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4};
