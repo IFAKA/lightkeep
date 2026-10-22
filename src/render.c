@@ -355,6 +355,7 @@ static struct {
     float lo[3], hi[3], inv[3];            /* its box, and 1 / the rays' direction */
     int bloom_x, bloom_z;                  /* where the window's second wonder cells start */
     uint8_t bloom[4];                      /* a bloom's look in each of them (lands.c; a call in shade costs 0.25% a frame) */
+    int tu0[4], tv0[4];                    /* each face's (u, v) texel 0 in the world's texels: bx, bz times 8 (see wtex) */
 } cam;
 const eye_t *eye_over;
 static int wet_k = 256;                     /* rain on the open land: what is under the sky drawn darker (of 256) */
@@ -1264,6 +1265,8 @@ void cam_setup(void)
         cam.inv[0] = cam.fx != 0 ? 1.0f / cam.fx : 0; cam.inv[1] = cam.fy != 0 ? 1.0f / cam.fy : 0; cam.inv[2] = cam.fz != 0 ? 1.0f / cam.fz : 0;
     }
     cam.bx = (float)(ffloor(e.x) - 32); cam.bz = (float)(ffloor(e.z) - 32);   /* keeps u, v small */
+    cam.tu0[0] = (ffloor(e.z) - 32) * 8; cam.tu0[1] = cam.tu0[2] = cam.tu0[3] = (ffloor(e.x) - 32) * 8;   /* (a side's v is its height: 0) */
+    cam.tv0[0] = cam.tv0[3] = 0; cam.tv0[1] = cam.tv0[2] = (ffloor(e.z) - 32) * 8;
     {                                              /* the window spans 2 x 2 wonder cells at most */
         int cs = wonder_cell_size(), cx = wonder_cell(ox), cz = wonder_cell(oz);
         cam.bloom_x = (cx + 1) * cs; cam.bloom_z = (cz + 1) * cs;
@@ -1498,29 +1501,17 @@ extern int look_winter;                                /* render_tex.c: the seas
 
 /* Grass patches: within one land the grass drifts drier or lusher over about 8 blocks (smooth noise), by the same weights
    the land's edge uses, so a big meadow is not one tile. Costs no RAM; where the noise is middling (about a twelfth of the ground) the
-   sample is the plain land's. Not under snow: a patch's straw would show through it. */
-static __attribute__((noinline)) void grass_patch(int x, int z, int lv, samp_t *s)
+   sample is the plain land's. Not under snow: a patch's straw would show through it. Read where the ray hit, to 1/16 of a
+   block, not once per block: the weights and the darkness are not in the key, so the grid blends them between its
+   corners (grid_row) and no block's edge shows in a patch. */
+static __attribute__((noinline)) void grass_patch(float wx, float wz, int lv, samp_t *s)
 {
-    int p = vnoise2(x, z, 3, 71) - 128, a = (p < 0 ? -p : p) - 10;
+    int p = vnoise2(ffloor(wx * 16.0f), ffloor(wz * 16.0f), 7, 71) - 128, a = (p < 0 ? -p : p) - 10;
     if (a <= 0) return;
     int w = a * 12 / 118;                                  /* up to 12 of 32: straw, never cream */
     if (p < 0) s->k = s->k * (256 - a * 36 / 118) >> 8;   /* (a dry patch is a little darker too) */
-    if (p < 0) { if (lv == LOOK_DRY) goto done; if (s->wd + s->wk + s->wu + w > 32) w = 32 - s->wd - s->wk - s->wu; s->wd = (uint8_t)(s->wd + w); }
-    else { if (lv == LOOK_LUSH) goto done; if (s->wd + s->wk + s->wu + w > 32) w = 32 - s->wd - s->wk - s->wu; s->wu = (uint8_t)(s->wu + w); }
-done:
-    s->key ^= (int)((((unsigned)s->wd | (unsigned)s->wk << 6 | (unsigned)s->wu << 12) * 2654435761u >> 16) << 12 & 0xFFFF000u) ^ s->k << 22;
-}
-
-/* Each grass top turned its own way: its cell's hash flips the tile in u and v and swaps them (8 ways), so the 8x8 pattern
-   never lines up from block to block. The cell is in the key (neighbours differ: the flat fast path takes grass less). */
-static __attribute__((noinline)) void grass_turn(int x, int z, samp_t *s)
-{
-    int t = (int)(hash4(x, 0, z, 73) & 7), m = 8 * ONE - 1, lu = s->u & m, lv = s->v & m;
-    if (t & 1) lu = m - lu;
-    if (t & 2) lv = m - lv;
-    if (t & 4) { int q = lu; lu = lv; lv = q; }
-    s->u = (s->u & ~m) | lu; s->v = (s->v & ~m) | lv;
-    s->key ^= t << 20;
+    if (p < 0) { if (lv == LOOK_DRY) return; if (s->wd + s->wk + s->wu + w > 32) w = 32 - s->wd - s->wk - s->wu; s->wd = (uint8_t)(s->wd + w); }
+    else { if (lv == LOOK_LUSH) return; if (s->wd + s->wk + s->wu + w > 32) w = 32 - s->wd - s->wk - s->wu; s->wu = (uint8_t)(s->wu + w); }
 }
 
 #ifndef AO_NEAR
@@ -1559,7 +1550,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     if (wet_k < 256 && lvl >= sky_S && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW))) s->k = s->k * wet_k >> 8;   /* (lvl in the key: the same) */ s->tg = tg; s->t = h->t; s->wa = 32; s->wd = s->wk = s->wu = 0; s->cov = colh_at(h->x, h->z) > h->y + 1;   /* (rock overhead: its distance is the dark, not the day's air) */
     s->u = (int)(u * (8.0f * ONE)); s->v = (int)(v * (8.0f * ONE));
     s->key = h->b | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12;
-    if (cl_shade && lvl >= sky_S && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && cl_shades(((float)h->x + 0.5f - cl_ox) * (1.0f / CLC) - 0.5f, ((float)h->z + 0.5f - cl_oz) * (1.0f / CLC) - 0.5f)) {
+    if (cl_shade && lvl >= sky_S && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && cl_shades((hx + cam.bx - cl_ox) * (1.0f / CLC) - 0.5f, (hz + cam.bz - cl_oz) * (1.0f / CLC) - 0.5f)) {
         s->k = s->k * CL_SHADE >> 8; s->key |= 1 << 30;     /* a cloud's shadow: the sun's light off, the sky's left */
         int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
         if (hl > tl) tl = hl;
@@ -1591,8 +1582,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     s->po = look_po[row][lv] | (row < 2 ? lv << 12 : 0);   /* (a leaf's or grass's pattern rides in po's top bits: see color) */
     s->key ^= lv << (h->b == WATER ? 26 : 28);              /* (water's: under its flow bits, on its plane's) */
     if (row < 2) look_mix(h->x, h->z, row, lv, s);
-    if (row == 0 && !look_winter) grass_patch(h->x, h->z, lv, s);
-    if (row == 0 && face == 1) grass_turn(h->x, h->z, s);
+    if (row == 0 && !look_winter) grass_patch(hx + cam.bx, hz + cam.bz, lv, s);
 }
 
 static uint16_t fog_now;   /* the fog colour the next colour() fades to: tinted() sets it by whether rock is overhead */
@@ -1641,9 +1631,21 @@ static inline uint16_t outline_of(uint16_t c)
     return lum > 110 << 8 ? scale565(c, 4) : blend565(c, RGB565(255, 255, 255), 20);
 }
 
+/* Ground laid by the world, not by the block: on these faces a texel is picked from the block's 8x8 by a hash of where it
+   is in the world (its texel there), so a field, a beach or a cliff is one surface with no 1x1 grid in it; an edge shows
+   only where the shape turns (light, ambient occlusion). 1: tops and bottoms, the sides only along a row (grass keeps its
+   green edge at the top); 2: every face. Made things (planks, bricks, cobble) and ores keep their own block. */
+static const uint8_t wtex[NBLOCK] = {[GRASS] = 1, [DIRT] = 2, [STONE] = 2, [SAND] = 2, [SNOW] = 2, [GRAVEL] = 2, [BEDROCK] = 2};
+
 static inline __attribute__((always_inline)) uint16_t color(int b, int po, int face, int k, int tg, int u, int v, int t)
 {
-    int tu = (u >> FX) & 7, tv = (v >> FX) & 7;
+    int tu = (u >> FX) & 7, tv = (v >> FX) & 7, cu = tu, cv = tv;   /* c: the block's own texel (its cracks) */
+    if (wtex[b]) {
+        uint32_t h = (uint32_t)((u >> FX) + cam.tu0[face]) * 0x9E3779B1u ^ (uint32_t)((v >> FX) + cam.tv0[face]) * 0x85EBCA77u;
+        h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12;
+        tu = (int)(h & 7);
+        if (wtex[b] == 2 || face == 1 || face == 2) tv = (int)(h >> 3 & 7);
+    }
     if (po >> 12) {                                        /* a leaf's own pattern by its land (po's top bits): each land lays the same speckled leaf out another way */
         int pt = po >> 12;
         po &= 4095;
@@ -1658,7 +1660,7 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
     if (tg) {
         int fu = (u >> (FX - 2)) & 31, fv = (v >> (FX - 2)) & 31;   /* 1/32 of a block */
         line = fu == 0 || fu == 31 || fv == 0 || fv == 31;           /* outline: 1/32 wide */
-        if (!line && crack_stage && crackm[tv][tu] <= crack_stage) c = scale565(c, 19);
+        if (!line && crack_stage && crackm[cv][cu] <= crack_stage) c = scale565(c, 19);
     }
     if (k < 32) c = (uint16_t)(scale565(c, k) + moon_add[k]);
     if (t > cam.fog_t0) {
@@ -1890,6 +1892,9 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                      (wA < 32 || wB < 32 || wC < 32 || wD < 32);
         bool mixpo = flat && A->key && A->b == WATER && (A->wd != B->wd || A->wd != C->wd || A->wd != D->wd || A->wk != B->wk || A->wk != C->wk || A->wk != D->wk ||
                                            A->wu != B->wu || A->wu != C->wu || A->wu != D->wu);
+        bool lerp = flat && A->key && A->b != WATER &&      /* the same face, but its light (ambient occlusion, a patch's darkness) or a patch's weights differ: blended per pixel */
+                    (A->k != B->k || A->k != C->k || A->k != D->k || A->wd != B->wd || A->wd != C->wd || A->wd != D->wd ||
+                     A->wu != B->wu || A->wu != C->wu || A->wu != D->wu || A->wk != B->wk || A->wk != C->wk || A->wk != D->wk);
         unsigned cmask = 0;
         for (int k = 0; rmask && k < nvis; k++)
             if ((rmask & (1u << k)) && vis[k].ii1 > gi * G && vis[k].ii0 < (gi + 1) * G) cmask |= 1u << k;
@@ -1907,7 +1912,15 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                     t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> (2 * LG2);
                     int pu = (A->u * wa + B->u * wb + C->u * wc + D->u * wd) >> (2 * LG2),
                         pv = (A->v * wa + B->v * wb + C->v * wc + D->v * wd) >> (2 * LG2);
-                    col = tinted(A, pu, pv, t);
+                    if (lerp) {
+                        samp_t m = *A;
+                        int k = A->k * wa + B->k * wb + C->k * wc + D->k * wd, f = ((k & (G * G - 1)) << 4) >> (2 * LG2);
+                        m.k = (k >> (2 * LG2)) + (f > ((i * 7 + j * 13) & 15));   /* (k has 32 steps: the part between two goes to one or the other by a dither) */
+                        m.wd = (uint8_t)((A->wd * wa + B->wd * wb + C->wd * wc + D->wd * wd) >> (2 * LG2));
+                        m.wk = (uint8_t)((A->wk * wa + B->wk * wb + C->wk * wc + D->wk * wd) >> (2 * LG2));
+                        m.wu = (uint8_t)((A->wu * wa + B->wu * wb + C->wu * wc + D->wu * wd) >> (2 * LG2));
+                        col = tinted(&m, pu, pv, t);
+                    } else col = tinted(A, pu, pv, t);
                     if (mixpo) {                         /* water of another look at a corner: its colour fades in, not steps */
                         uint16_t cb = tinted(B, pu, pv, t), cc = tinted(C, pu, pv, t), cd = tinted(D, pu, pv, t);
                         col = blend565(blend565(col, cb, ii * 32 / G), blend565(cc, cd, ii * 32 / G), jj * 32 / G);

@@ -239,7 +239,11 @@ int main(int argc, char **argv)
     M.tod = LK_DAY_LEN / 4;
     hover(1); idle(3);
     uint16_t gd = lcd[(VY + LK_VIEW_H / 2 + 12) * SCREEN_W + VX + LK_VIEW_W / 2 + 12];
-    CHECK(G8(gd) > R8(gd) && G8(gd) > B8(gd) && lum(gd) > lum(gp) * 2, "and green by day (%d %d %d)", R8(gd), G8(gd), B8(gd));
+    int ar = 0, ag = 0, ab = 0;                             /* (the ground round that pixel: a texel alone may be a straw one, laid by the world) */
+    for (int dy = -8; dy <= 8; dy++)
+        for (int dx = -8; dx <= 8; dx++) { uint16_t c = lcd[(VY + LK_VIEW_H / 2 + 12 + dy) * SCREEN_W + VX + LK_VIEW_W / 2 + 12 + dx]; ar += R8(c); ag += G8(c); ab += B8(c); }
+    ar /= 289; ag /= 289; ab /= 289;
+    CHECK((ag > ar && ag > ab || (col_look(gx, gz) & 3) == LOOK_DRY) && lum(gd) > lum(gp) * 2, "and green by day (%d %d %d, look %d)", ar, ag, ab, col_look(gx, gz) & 3);
 
     /* ---------- the hand: the held item or the empty hand, bottom right; it swings; CALM holds it ---------- */
     M.tod = LK_DAY_LEN / 4;
