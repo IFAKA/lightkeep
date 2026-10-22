@@ -81,8 +81,11 @@ static uint16_t lit_i;                     /* the sweep's place in the edits */
 static uint8_t moth_k, held_n;             /* the moths' chance at a light now, of 255; at the light in your hand */
 int small_bats;
 
-/* Heron and dragonflies (LIFE.md step 8). A grey heron stands in water 1-2 deep where the bites are (fish_rate, which the
-   fish you see follow): a 4x4 cell of such water holds one in a slot of HERON_SLOT by a hash, as often as the hour has it
+/* Heron and dragonflies (LIFE.md step 8). A grey heron stands in water 1-2 deep and goes where the take is: a cell's chance of a
+   heron is in proportion to its fish_rate (the bites, which the fish you see follow) up to HERON_FULL, none under HERON_RATE
+   (herons crowd where the intake is best and give a poor spot up; Gwiazda & Amirowicz 2006 found them at the reach whose fish
+   were biggest, not the one with most fish, so what counts is the reward and not the fish count: here the rate, which the
+   depth already makes bigger water better). A 4x4 cell of such water holds one in a slot of HERON_SLOT by a hash, as often as the hour has it
    (dawn and dusk most: it feeds when the fish rise); nothing stored. It strikes now and then (a window of 32 frames, one
    in HERON_STRIKE): the fish its mass takes (life.h window, 1.5 kg: 15 g to 1.5 kg of fish; Gwiazda & Amirowicz 2006: it
    picks the bigger ones), or a frog sitting on the bank within 4 blocks. A walker within HERON_FLEE (14 blocks, 8 creeping:
@@ -92,7 +95,8 @@ int small_bats;
    walker within 3.5 blocks (2 creeping) to the water farther on, and drifts to another spot now and then. */
 #define HERON_SLOT (180 * 30)              /* frames a cell keeps its heron */
 #define HERON_BASE 3000                    /* a cell's chance a slot, per 65536, at a dawn (a pond's 60 cells show one now and then) */
-#define HERON_RATE 200                     /* fish_rate (of 256) the shallows need: a 2-deep open spot at the warmth's best */
+#define HERON_RATE 40                      /* fish_rate (of 256) under which a spot is not worth the wait (it gives up: intake under the cost of standing) */
+#define HERON_FULL 200                     /* fish_rate at which a spot is as good as it gets for a heron: a 2-deep open spot at the warmth's best */
 #define HERON_MIN  12                      /* blocks off: none nearer come (no pop-in) */
 #define HERON_R    22
 #define HERON_FLEE 14.0f
@@ -521,10 +525,19 @@ int heron_k(void)                          /* the heron's hour: the evening and 
     return t < set ? 96 : 40;
 }
 
+uint32_t small_heron_chance(int x, int z, int k)   /* a cell's chance of a heron in a slot (of 65536) at this spot: in proportion to the take there */
+{
+    int r = fish_rate(x, z);
+    if (r < HERON_RATE) return 0;
+    if (r > HERON_FULL) r = HERON_FULL;
+    return (uint32_t)(HERON_BASE * k >> 8) * (uint32_t)r / HERON_FULL;
+}
+
 static bool heron_holds(int x, int z, int k)   /* this 4x4 cell has its heron in this slot */
 {
     uint32_t sl = (now + hash4(x >> 2, 0, z >> 2, 0x4E2) % HERON_SLOT) / HERON_SLOT;
-    return (hash4(x >> 2, (int)sl, z >> 2, 0x4E0) & 65535) < (uint32_t)(HERON_BASE * k >> 8);
+    uint32_t g = hash4(x >> 2, (int)sl, z >> 2, 0x4E0) & 65535;
+    return g < (uint32_t)(HERON_BASE * k >> 8) && g < small_heron_chance(x, z, k);   /* (the cheap test first) */
 }
 
 bool small_heron(int *x, int *z)

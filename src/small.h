@@ -53,6 +53,7 @@ extern int small_bats;                     /* (tests) bats that came out */
    dusk, strikes now and then (a fish its window holds, a frog on the bank near), flies off slowly as you walk within 14
    blocks (8 creeping); dragonflies hover over water in the sun from 15 C, none in rain or cloud, and dart off ahead of you. */
 int    heron_k(void);                      /* a heron's hour now, of 256: dawn and dusk most, none in the dark; 0 for no water life */
+uint32_t small_heron_chance(int x, int z, int k);   /* (tests) a cell's chance of a heron in a slot at this spot, of 65536, with the hour's k */
 bool   small_heron(int *x, int *z);        /* (tests) the heron standing now: where */
 extern int small_herons, small_darts, small_strikes, small_hflush[2];   /* (tests) herons that came, dragonflies that came, strikes that took a fish, flushes: walked / crept */
 size_t small_ram(void);

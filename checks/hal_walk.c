@@ -385,20 +385,26 @@ static void life8(void)
     {
         long n[3] = {0}, here[3] = {0}, rate_sum = 0, sp = 0, shal_sum = 0, shal = 0, wrong = 0;
         long flushed[2] = {0}; float fd[2] = {0, 0}, fmin[2] = {99, 99}, fmax[2] = {0, 0};
-        long strikes = 0;
+        long strikes = 0, nb[2] = {0}, nh[2] = {0}, looks = 0, onwater = 0;   /* shallow blocks and heron looks in the low / high take shallows */
+        double rs[2] = {0, 0}; double cs[2] = {0, 0};   /* the rule's chances summed */
         for (int z = 0; z < 4; z++) for (int p = 0; p < np[z]; p++) {
             int px = pts[z][p][0], pz = pts[z][p][1], top;
             world_load((float)px + 0.5f, (float)pz + 0.5f);
             M.day = WARMEST - SEASON_D / 4; M.tod = (uint32_t)(night_start() - L / 26);   /* (a cooler day: the bites vary more from place to place) */
             for (int a = -22; a <= 22; a += 3) for (int b = -22; b <= 22; b += 3) {   /* the shallows round (chance) */
                 int d = fish_depth(px + a, pz + b, &top);
-                if (d == 1 || d == 2) { shal++; shal_sum += fish_rate(px + a, pz + b); }
+                if (d == 1 || d == 2) { int r = fish_rate(px + a, pz + b); shal++; shal_sum += r; }
             }
             for (int h = 0; h < 3; h++) {                  /* dawn, noon, deep night */
                 int t = h == 0 ? night_start() + 0 * M1 - L / 2 + 0 : 0;
                 (void)t;
                 small_clear(); climate_hold(0, 0);
-                int h0 = small_herons, st0 = small_strikes;
+                M.day = WARMEST - SEASON_D / 4; M.tod = (uint32_t)(h == 0 ? (int)(night_start() - L / 26) : h == 1 ? L * 40 / 100 : night_start() + L / 5);
+                for (int a = -22; a <= 22; a += 3) for (int b = -22; b <= 22; b += 3) {   /* this hour's shallows round, by their take */
+                    int d = fish_depth(px + a, pz + b, &top);
+                    if (d == 1 || d == 2) { int r = fish_rate(px + a, pz + b); nb[r >= 100]++; rs[r >= 100] += r > 200 ? 200 : r; cs[r >= 100] += small_heron_chance(px + a, pz + b, heron_k()); }
+                }
+                int h0 = small_herons, st0 = small_strikes, lx = -99999, lz = -99999;
                 for (int f = 0; f < 150 * TARGET_FPS; f++) {
                     M.day = WARMEST - SEASON_D / 4; M.tod = (uint32_t)(h == 0 ? (int)(night_start() - L / 26) : h == 1 ? L * 40 / 100 : night_start() + L / 5);
                     P.x = (float)px + 0.5f; P.z = (float)pz + 0.5f; P.y = (float)colh_at(px, pz); P.vx = P.vz = 0;
@@ -407,7 +413,10 @@ static void life8(void)
                     if (f % 32 == 0 && small_heron(&hx, &hz)) {
                         int d = fish_depth(hx, hz, &top);
                         here[h]++;
-                        if (h == 0) { sp++; rate_sum += fish_rate(hx, hz); wrong += d < 1 || d > 2; }
+                        if (h == 0) { sp++; rate_sum += fish_rate(hx, hz); wrong += d < 1 || d > 2; if (hx != lx || hz != lz) nh[fish_rate(hx, hz) >= 100]++; lx = hx; lz = hz; }   /* (a new heron: counted once) */
+                        small_see_t so;   /* where it is drawn: its feet in a water block */
+                        for (int k = 0; k < SMALL_N * 3; k++)
+                            if (small_see(k, &so) && so.kind == SK_HERON && so.medium == LM_WATER) { looks++; onwater += get(ffloor(so.x), ffloor(so.y), ffloor(so.z)) == WATER; break; }
                     }
                 }
                 n[h] += small_herons - h0; strikes += small_strikes - st0;
@@ -446,7 +455,16 @@ static void life8(void)
         printf("herons that came in 150 s at each of the stands: dawn %ld, noon %ld, night %ld (stood there at %ld, %ld, %ld looks); strikes %ld; their spots' bite rate %.0f of 256 vs %.0f for the shallows round (%ld spots); flush at a walk %ld (%.1f blocks, %.1f-%.1f), at a creep %ld (%.1f, %.1f-%.1f)\n",
                n[0], n[1], n[2], here[0], here[1], here[2], strikes, hr, sr, sp, flushed[0], flushed[0] ? fd[0] / flushed[0] : 0, fmin[0], fmax[0], flushed[1], flushed[1] ? fd[1] / flushed[1] : 0, fmin[1], fmax[1]);
         CHECK(n[0] >= 10 && n[0] * 2 >= n[1] * 3 && n[2] * 2 <= n[0], "herons mostly at dawn and dusk (%ld came, %ld by day, %ld by night)", n[0], n[1], n[2]);
-        CHECK(sp > 0 && wrong == 0 && hr > sr * 1.05, "herons stand in shallows of more bites than the shallows round (%.0f vs %.0f, %ld outside 1-2 deep)", hr, sr, wrong);
+        /* the place rule (input matching: a heron's chance in a cell goes with the take there, up to a full one; Gwiazda & Amirowicz 2006
+           found herons where the reward was, not where the fish were most): the mean chance of a cell in the good shallows (take 100+) over
+           the poor ones is the ratio of their mean take, within 10%, and at least 2x. (The herons that came are too few to show it alone:
+           a stand holds one at a time, and the cells that hold are a few.) */
+        double ch = nb[1] ? cs[1] / nb[1] : 0, cl = nb[0] ? cs[0] / nb[0] : 0, model = nb[0] && nb[1] && rs[0] > 0 ? (rs[1] / nb[1]) / (rs[0] / nb[0]) : 0, ratio = cl > 0 ? ch / cl : 0;
+        printf("heron chance of a cell per slot: %.0f of 65536 in the good shallows (%ld blocks), %.0f in the poor (%ld blocks): %.2fx, the model's mean-take ratio %.2fx; herons that came per 1000 blocks %.1f good, %.1f poor; %ld of %ld looks with the feet in a water block\n",
+               ch, nb[1], cl, nb[0], ratio, model, nb[1] ? 1000.0 * nh[1] / nb[1] : 0, nb[0] ? 1000.0 * nh[0] / nb[0] : 0, onwater, looks);
+        CHECK(sp > 0 && wrong == 0 && hr >= sr, "herons stand in shallows 1-2 deep of at least the bites of the shallows round (%.0f vs %.0f, %ld outside 1-2 deep)", hr, sr, wrong);
+        CHECK(nb[0] >= 100 && nb[1] >= 100 && ratio >= 2 && ratio >= 0.9 * model && ratio <= 1.1 * model, "herons gather where the take is (a cell's chance %.2fx in the good shallows, the model's %.2fx; at least 2x, within 10%%)", ratio, model);
+        CHECK(looks > 0 && onwater == looks, "every wading heron stands on a water block (%ld of %ld)", onwater, looks);
         CHECK(strikes > 0, "herons strike (%ld)", strikes);
         CHECK(flushed[0] > 0 && fmax[0] <= 14.6f && fmin[0] >= 11 && flushed[1] > 0 && fmax[1] <= 8.6f && fmin[1] >= 5 && fd[0] / flushed[0] > fd[1] / flushed[1] + 3,
               "a heron flies off at 14 blocks of a walker and 8 of a creeper (%.1f, %.1f)", flushed[0] ? fd[0] / flushed[0] : 0, flushed[1] ? fd[1] / flushed[1] : 0);
