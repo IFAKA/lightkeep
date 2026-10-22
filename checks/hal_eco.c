@@ -1,0 +1,197 @@
+/* hal_eco.c - a model of an emergent ecology on a grid (ECOLOGY.md), research for LIGHTKEEP, not linked to the game.
+ *
+ * Each cell (one per 32x32 blocks) holds: plant P, litter L, nutrient N, fungus F, and two slots each of grazers and
+ * hunters, a slot = (count, trait). The climate gives each cell a cold c in 0..1 (along x) and a wet w (along z).
+ * Traits: t in 0..1, small and quick (0) to big and furry (1). A grazer's best t in a cell is its cold (Bergmann).
+ * Grazers eat plants (saturating), hunters eat grazers of a size near their own, deaths feed litter, fungi turn
+ * litter into nutrient, nutrient raises plant growth; fires burn dry plant; seasons swing growth; everything moves
+ * a little to its 4 neighbours; a trait climbs its fitness slope (Lande); grazers of like traits compete more
+ * (the condition for branching). An empty slot is refilled from its cell's other slot as a mutant.
+ *
+ * usage: build/eco [days] [seed] [knob=value ...]   prints the checks (exit status 1 on a failure); TRACE=1 prints
+ *        one cell's slots every 300 days to stderr. A knob off is a control: sel=0, sH=100, aK=0, mu=0 (ECOLOGY.md)
+ */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define G 16
+#define S 2
+typedef struct { float n, t; } slot_t;
+typedef struct { float P, L, N, F, c, w; slot_t h[S], k[S]; } cell_t;
+static cell_t A[G][G], B[G][G];
+
+/* knobs */
+static float rP = 0.08f, KP = 1.0f, aH = 0.25f, hP = 0.3f, eH = 0.35f, mH = 0.02f, qH = 0.05f, sH = 0.15f,
+             aK = 0.8f, hK = 0.2f, eK = 0.25f, mK = 0.025f, sK = 0.15f, mu = 0.01f, Gv = 0.002f, sel = 3.0f,
+             fire = 0.0005f, imm = 1e-5f, dec = 0.05f, fung = 0.08f;
+
+static unsigned rs = 1;
+static float rnd(void) { rs = rs * 1103515245u + 12345u; return (float)((rs >> 8) & 0xFFFF) / 65536.0f; }
+
+static float grazer_rate(const cell_t *c, float t, float season)   /* per capita growth of a grazer of trait t here */
+{
+    (void)season;
+    float food = aH * c->P / (c->P + hP);
+    float comp = 0;
+    for (int j = 0; j < S; j++) { float d = (t - c->h[j].t) / sH; comp += expf(-d * d) * c->h[j].n; }
+    float pred = 0;
+    for (int j = 0; j < S; j++) { float d = (c->k[j].t - t) / sK; pred += aK * expf(-d * d) * c->k[j].n; }
+    float hunted = 0;                                            /* saturating */
+    hunted = pred / (1 + hK * 4);
+    float cold = (t - c->c) * sel;                               /* off its climate: dies faster */
+    return eH * food - mH * (1 + cold * cold) - qH * comp - hunted * (1.2f - 0.4f * t);   /* big: harder to catch */
+}
+
+static float hunter_rate(const cell_t *c, float t)
+{
+    float eat = 0;
+    for (int j = 0; j < S; j++) { float d = (t - c->h[j].t) / sK; eat += aK * expf(-d * d) * c->h[j].n * (1.2f - 0.4f * c->h[j].t); }
+    eat = eat / (1 + hK * 4 + eat);                              /* saturating */
+    float cold = (t - c->c) * sel;
+    float comp = 0; for (int j = 0; j < S; j++) comp += c->k[j].n;
+    return eK * eat * 4 - mK * (1 + cold * cold) - 0.02f * comp;
+}
+
+static void step(int day)
+{
+    float season = 0.5f + 0.5f * sinf((float)day * 6.2832f / 120);   /* a 120-day year */
+    memcpy(B, A, sizeof A);
+    for (int x = 0; x < G; x++) for (int z = 0; z < G; z++) {
+        cell_t *c = &A[x][z], *o = &B[x][z];
+        /* plants */
+        float gr = rP * (0.3f + 0.7f * season) * (0.4f + 0.6f * c->w) * (1 - 0.6f * c->c) * (0.5f + c->N);
+        float eaten = 0;
+        for (int j = 0; j < S; j++) eaten += aH * c->P / (c->P + hP) * c->h[j].n * (0.6f + 0.8f * c->h[j].t) * 0.2f;
+        o->P += gr * c->P * (1 - c->P / KP) - eaten + imm;
+        /* grazers and hunters */
+        float dead = 0;
+        for (int j = 0; j < S; j++) {
+            float r = grazer_rate(c, c->h[j].t, season), n = c->h[j].n;
+            o->h[j].n += r * n; if (r < 0) dead -= r * n;
+            float g = (grazer_rate(c, c->h[j].t + 0.01f, season) - grazer_rate(c, c->h[j].t - 0.01f, season)) / 0.02f;
+            o->h[j].t += Gv * g;
+            r = hunter_rate(c, c->k[j].t); n = c->k[j].n;
+            o->k[j].n += r * n; if (r < 0) dead -= r * n;
+            g = (hunter_rate(c, c->k[j].t + 0.01f) - hunter_rate(c, c->k[j].t - 0.01f)) / 0.02f;
+            o->k[j].t += Gv * g;
+        }
+        /* litter, fungus, nutrient */
+        float d = dec * c->L * c->F / (c->F + 0.05f);
+        o->L += dead + 0.01f * c->P - d;
+        o->F += fung * d - 0.02f * c->F + imm;
+        o->N += d - 0.01f * c->N - 0.002f * gr * c->P;
+        /* fire: dry, full of plant, summer */
+        if (rnd() < fire * (1 - c->w) * c->P * season * 10) { o->N += 0.3f * o->P; o->P *= 0.05f; for (int j = 0; j < S; j++) { o->h[j].n *= 0.3f; o->k[j].n *= 0.5f; } }
+    }
+    /* move: a share to each neighbour; a trait goes with its count into the nearest slot */
+    memcpy(A, B, sizeof A);
+    for (int x = 0; x < G; x++) for (int z = 0; z < G; z++) {
+        static const int dx[4] = {1, -1, 0, 0}, dz[4] = {0, 0, 1, -1};
+        for (int q = 0; q < 4; q++) {
+            int X = x + dx[q], Z = z + dz[q];
+            if (X < 0 || Z < 0 || X >= G || Z >= G) continue;
+            for (int kind = 0; kind < 2; kind++)
+                for (int j = 0; j < S; j++) {
+                    slot_t *s = kind ? &B[x][z].k[j] : &B[x][z].h[j];
+                    slot_t *dst = kind ? A[X][Z].k : A[X][Z].h, *src = kind ? A[x][z].k : A[x][z].h;
+                    float m = s->n * mu;
+                    if (m <= 0) continue;
+                    int b = fabsf(dst[0].t - s->t) < fabsf(dst[1].t - s->t) ? 0 : 1;
+                    float tot = dst[b].n + m;
+                    dst[b].t = (dst[b].t * dst[b].n + s->t * m) / tot; dst[b].n = tot;
+                    src[j].n -= m;
+                }
+        }
+    }
+    /* floors, clamps, refill an empty slot as a mutant of the other */
+    for (int x = 0; x < G; x++) for (int z = 0; z < G; z++) {
+        cell_t *c = &A[x][z];
+        if (c->P < 0) c->P = 0; if (c->L < 0) c->L = 0; if (c->N < 0) c->N = 0; if (c->F < 0) c->F = 0;
+        for (int kind = 0; kind < 2; kind++) {
+            slot_t *s = kind ? c->k : c->h;
+            for (int j = 0; j < S; j++) {
+                if (s[j].n < 0) s[j].n = 0;
+                s[j].n += imm;
+                if (s[j].t < 0) s[j].t = 0; if (s[j].t > 1) s[j].t = 1;
+            }
+            if (s[0].n > 0 && s[1].n > 0 && fabsf(s[0].t - s[1].t) < 0.05f) {   /* close: one kind (Madingley's merge) */
+                float tot = s[0].n + s[1].n; s[0].t = (s[0].t * s[0].n + s[1].t * s[1].n) / tot; s[0].n = tot; s[1].n = 0;
+            }
+            for (int j = 0; j < S; j++)
+                if (s[j].n < 1e-4f && s[1 - j].n > 1e-2f) { s[j].t = s[1 - j].t + (rnd() < 0.5f ? -0.08f : 0.08f); s[j].n = 1e-4f; }
+        }
+    }
+}
+
+int main(int argc, char **argv)
+{
+    int days = argc > 1 ? atoi(argv[1]) : 3000;
+    rs = argc > 2 ? (unsigned)atoi(argv[2]) : 1;
+    for (int i = 3; i < argc; i++) {
+        char k[32]; float v;
+        if (sscanf(argv[i], "%31[^=]=%f", k, &v) != 2) continue;
+        #define K(n) if (!strcmp(k, #n)) n = v;
+        K(rP)K(KP)K(aH)K(eH)K(mH)K(qH)K(sH)K(aK)K(eK)K(mK)K(sK)K(mu)K(Gv)K(sel)K(fire)K(dec)K(fung)K(hK)K(hP)
+    }
+    for (int x = 0; x < G; x++) for (int z = 0; z < G; z++) {
+        cell_t *c = &A[x][z];
+        c->c = (float)x / (G - 1); c->w = (float)z / (G - 1);
+        c->P = 0.5f; c->N = 0.3f; c->F = 0.1f; c->L = 0.1f;
+        for (int j = 0; j < S; j++) { c->h[j] = (slot_t){0.05f, 0.5f + 0.01f * (float)j}; c->k[j] = (slot_t){0.01f, 0.5f + 0.01f * (float)j}; }
+    }
+    /* run; at day days/2 hunt out a 3x3 patch and watch it come back */
+    float hist[2][400]; int hn = 0;
+    float before = 0, after_back = -1; int hunted_day = days / 2, back_day = -1;
+    for (int d = 0; d < days; d++) {
+        step(d);
+        float H = 0, K = 0;
+        for (int x = 0; x < G; x++) for (int z = 0; z < G; z++) for (int j = 0; j < S; j++) { H += A[x][z].h[j].n; K += A[x][z].k[j].n; }
+        if (d >= days - 400) { hist[0][hn] = A[4][8].h[0].n + A[4][8].h[1].n; hist[1][hn] = A[4][8].k[0].n + A[4][8].k[1].n; hn++; }
+        if (d == hunted_day) {
+            for (int x = 6; x < 9; x++) for (int z = 6; z < 9; z++) for (int j = 0; j < S; j++) { before += A[x][z].h[j].n; A[x][z].h[j].n = 0; }
+        }
+        if (d > hunted_day && back_day < 0) {
+            float s = 0; for (int x = 6; x < 9; x++) for (int z = 6; z < 9; z++) for (int j = 0; j < S; j++) s += A[x][z].h[j].n;
+            if (s >= before * 0.8f) { back_day = d - hunted_day; after_back = s; }
+        }
+        (void)H; (void)K;
+        if (getenv("TRACE") && d % 300 == 0) { cell_t *c = &A[8][8]; fprintf(stderr, "d%d  h0 %.4f@%.3f  h1 %.4f@%.3f  k0 %.4f@%.3f k1 %.4f@%.3f P %.2f\n", d, c->h[0].n, c->h[0].t, c->h[1].n, c->h[1].t, c->k[0].n, c->k[0].t, c->k[1].n, c->k[1].t, c->P); }
+    }
+    /* checks */
+    int occH = 0, occK = 0;
+    float sxy = 0, sx = 0, sy = 0, sxx = 0, syy = 0; int np = 0;
+    int clusters[20] = {0};
+    for (int x = 0; x < G; x++) for (int z = 0; z < G; z++) {
+        cell_t *c = &A[x][z];
+        float h = c->h[0].n + c->h[1].n, k = c->k[0].n + c->k[1].n;
+        occH += h > 0.01f; occK += k > 0.002f;
+        for (int j = 0; j < S; j++) if (c->h[j].n > 0.01f) {
+            float t = c->h[j].t; sx += c->c; sy += t; sxy += c->c * t; sxx += c->c * c->c; syy += t * t; np++;
+            clusters[(int)(t * 19.999f)] = 1;
+        }
+    }
+    float r = (np * sxy - sx * sy) / sqrtf((np * sxx - sx * sx) * (np * syy - sy * sy) + 1e-12f);
+    int nc = 0; for (int i = 0; i < 20; i++) nc += clusters[i];
+    /* local split: cells with two live grazer slots of traits more than 0.15 apart */
+    int split = 0;
+    for (int x = 0; x < G; x++) for (int z = 0; z < G; z++) { cell_t *c = &A[x][z]; if (c->h[0].n > 0.01f && c->h[1].n > 0.01f && fabsf(c->h[0].t - c->h[1].t) > 0.15f) split++; }
+    float m = 0, v = 0, mn = 1e9f, mx = 0;
+    for (int i = 0; i < hn; i++) { m += hist[0][i]; if (hist[0][i] < mn) mn = hist[0][i]; if (hist[0][i] > mx) mx = hist[0][i]; } m /= (float)hn;
+    for (int i = 0; i < hn; i++) v += (hist[0][i] - m) * (hist[0][i] - m); v = sqrtf(v / (float)hn);
+    int fails = 0;
+    #define CH(c, ...) do { int ok_ = (c); fails += !ok_; printf("%s  ", ok_ ? "PASS" : "FAIL"); printf(__VA_ARGS__); printf("\n"); } while (0)
+    CH(occH >= G * G * 9 / 10 && occK >= G * G * 3 / 4, "persist: grazers in %d of %d cells, hunters in %d", occH, G * G, occK);
+    CH(nc >= 6, "variety: grazer traits fill %d of 20 bands", nc);
+    CH(r > 0.7f, "fit the climate: a grazer's trait against the cold r = %.2f", r);
+    CH(split >= G, "two kinds side by side in %d cells", split);
+    CH(m > 0 && v / m > 0.05f && v / m < 1.0f && mn > m * 0.05f, "alive, not crashing: one cell's grazers mean %.3f, cv %.2f, min %.3f max %.3f", m, m > 0 ? v / m : 0, mn, mx);
+    CH(back_day >= 0 && back_day < 200, "hunted out, back to 80%% in %d days (%.3f of %.3f)", back_day, after_back, before);
+    float P = 0, F = 0; for (int x = 0; x < G; x++) for (int z = 0; z < G; z++) { P += A[x][z].P; F += A[x][z].F; }
+    printf("plant mean %.2f fungus mean %.3f; cell bytes (16-bit fields): %d\n", P / (G * G), F / (G * G), (int)(4 + 2 * S * 2) * 2);
+    /* the map: grazer trait by cell */
+    for (int z = G - 1; z >= 0; z -= 3) { for (int x = 0; x < G; x++) { cell_t *c = &A[x][z]; int j = c->h[0].n >= c->h[1].n ? 0 : 1; printf("%c", c->h[j].n > 0.01f ? "0123456789"[(int)(c->h[j].t * 9.99f)] : '.'); } printf("   wet %.2f\n", (float)z / (G - 1)); }
+    printf("cold ->\n%d failed\n", fails);
+    return fails ? 1 : 0;
+}

@@ -187,6 +187,9 @@ $(call tool,cover,cover,$(LKT_) hal/hal_cover.c)
 $(call tool,cores,cores,$(LKT_) hal/hal_cores.c)
 # build/flash [rounds] [seed]: the board's save storage (core/flashstore.c) on a simulated NOR flash
 $(call tool,flash,plain,core/flashstore.c hal/hal_flash.c)
+# build/eco [days] [seed] [knob=value] (make build/eco): the emergent-ecology model (ECOLOGY.md): cells of plant, litter, fungus,
+# grazers and hunters with traits; persist, variety, fit to climate, two kinds, waves, recovery. Research, not in test-lk
+$(call tool,eco,plain,hal/hal_eco.c)
 # the game's own tests on that storage instead of the RAM one (saves, albums, photos, journals): same pictures
 $(call tool,headless-lk-flash,tmf,$(LKT_) core/flashstore.c hal/hal_headless.c)
 $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
