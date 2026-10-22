@@ -310,9 +310,15 @@ int main(int argc, char **argv)
     float night_birds = 0; for (int z = 0; z < 4; z++) night_birds += h[3][z].birds;
     CHECK(night_birds == 0, "no songbird at night (%.1f)", night_birds);
     for (int z = 0; z < 4; z++) CHECK(h[0][z].songs >= 2 || z == 2, "%s: at least 2 birds' songs at dawn (%d)", zname[z], h[0][z].songs);
-    int own = 0;
-    for (int k = 200; k < 200 + NSONG; k++) { int in = 0; for (int z = 0; z < 4; z++) in += h[0][z].kind[k]; own += in == 1; }
-    CHECK(own >= 2, "songs heard in one land only, not one set everywhere (%d)", own);
+    /* not one set everywhere: the lands' dawn sets differ (counting songs heard in one land only was luck: the walks
+       cross into a neighbour's land, and a dry land that missed its own lark made the lark the plain's own) */
+    int sets = 0;
+    for (int z = 0; z < 4; z++) {
+        bool same = false;
+        for (int y = 0; y < z && !same; y++) same = !memcmp(&h[0][z].kind[200], &h[0][y].kind[200], NSONG);
+        sets += !same;
+    }
+    CHECK(sets >= 3, "the lands sound different at dawn: at least 3 different sets of songs in 4 lands (%d)", sets);
 
     /* small life (ALIVE.md step 3): birds sitting let no walker nearer than 10 blocks; the summer adds butterflies by
        day and fireflies at dusk where it is warm; a winter dusk has none */
