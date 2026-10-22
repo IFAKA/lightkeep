@@ -568,17 +568,20 @@ static void aurora(int s, const float f[3], const float r[3], const float u[3], 
     if (jb < 1) return;
     sky_au_b = (uint8_t)(jb >= RH ? RH - 1 : jb);
     uint32_t fr = (uint32_t)(M.tod >> 3);
-    for (int k = 0; k < 8; k++) sky_au_a[k] = (uint8_t)((8 + (hash4((int)fr, k, 0, 92) % 17)) * s >> 8);   /* 8-24 of 32 at full strength: rays */
+    for (int k = 0; k < 8; k++) sky_au_a[k] = (uint8_t)((6 + (hash4((int)fr, k, 0, 92) % 27)) * s >> 8);   /* 6-32 of 32 at full strength: bright and dim rays */
     for (int i = 0; i < RW; i++) {
         float x = th * ((2.0f * (float)i + 1.0f) / RW - 1.0f);
         float dz = f[2] + x * r[2];                            /* the ray's way along z: toward the pole or not */
         float dx = f[0] + x * r[0], hl = fsqrt_(dx * dx + dz * dz + 1e-6f), hz = dz * pz / hl, az = dx / hl;   /* az: across, -1..1 */
-        if (hz < 0.2f) continue;
+        if (hz < -0.1f) continue;
+        float fade = hz >= 0.3f ? 1.0f : (hz + 0.1f) * 2.5f;   /* the curtain's ends taper out, not cut: shorter rays toward its flanks */
         float top = 0.38f + 0.12f * fsin(az * 5.0f + (float)M.day) + 0.06f * fsin(az * 13.0f + (float)fr * 0.05f);   /* 11-32 degrees, in folds */
         float st = fsin(top);
         if (!bow_y(f[1], u[1], x, st * st, &y)) continue;
         int jt = (int)(((1.0f - y / tv) * RH - 1.0f) * 0.5f + 0.5f);
         if (jt < 0) jt = 0;
+        if (jt >= sky_au_b) continue;
+        jt = sky_au_b - (int)((float)(sky_au_b - jt) * fade);
         if (jt >= sky_au_b) continue;
         sky_ci[i] = (uint8_t)(2 + jt);
         sky_on = true;

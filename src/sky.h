@@ -60,9 +60,11 @@ static inline uint16_t sky_px(int i, int j, uint16_t col)   /* a ray that met th
         if (in_band == (g0 >> 7)) return sky_moon_c;
     }
     if (sky_ci[i] >= 2 && j >= sky_ci[i] - 2 && j <= sky_au_b) {   /* the northern lights: green, pink at the top, stars through */
-        int top = sky_ci[i] - 2, h = sky_au_b - top + 1, t = (j - top) * 32 / h;
-        uint16_t c = t < 6 ? RGB565(215, 70, 140) : RGB565(70, 245, 140);
-        col = blend565_(col, c, sky_au_a[(i ^ i >> 3) & 7] * (t < 26 ? 32 : (32 - t) * 5) >> 5);
+        int top = sky_ci[i] - 2, h = sky_au_b - top + 1, t = (j - top) * 32 / h;   /* t: 0 at the top .. 31 at the foot */
+        int ray = (sky_au_a[(i * 3 + (i >> 2) * 5 + (i >> 5)) & 7] + sky_au_a[((i * 29) ^ (i >> 1)) & 7]) >> 1;   /* two rays' mean: no repeat */
+        int a = ray * (9 + (t * t >> 4)) >> 5;             /* dim at the top, bright at a sharp lower edge */
+        uint16_t c = t < 5 ? RGB565(215, 70, 140) : t < 11 ? RGB565(120, 190, 150) : t > 28 ? RGB565(150, 255, 190) : RGB565(70, 245, 140);
+        col = blend565_(col, c, a > 32 ? 32 : a);
     }
     const uint8_t *sj = sky_sj[i];                         /* unused rows are 255: no loop */
     if (sky_bow) {                                         /* by day: the rainbow, red outside to violet inside */
