@@ -1,15 +1,19 @@
 /*
- * hal_plants.c - plants (climate.c, WORLD.md 5.7 rules 24-26), in the game itself.
+ * hal_plants.c - plants (climate.c, lightkeep.c, WORLD.md 5.7 rules 24-26), in the game itself.
  *
  *   shade    under a tree's crown the grass thins: a quarter to half of the ground there bare (WORLD.md 25; a closed
  *            canopy's floor holds far less grass than the open), no flowers and no young trees under it, while the open
  *            land round keeps its grass (under a tenth bare) and its flowers
+ *   bees     flowers within 4 blocks of a field give it a tenth more wheat (wildflower strips by winter wheat: about
+ *            10%, Tschumi et al. 2016): 1 in 8 harvests one more, 7-18% over 400; none without them; and bees are seen
+ *            first, gold motes over the flowers by a field on a warm day, none over flowers with no field by them
  *
- * usage: build/plants [dir]   (with a dir: shade.ppm; exit status 1 on a failure)
+ * usage: build/plants [dir]   (with a dir: shade.ppm, bees.ppm; exit status 1 on a failure)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 #include <sys/stat.h>
 #include <time.h>
 #include "hal.h"
@@ -46,6 +50,41 @@ static void shot(const char *name)                          /* the screen as it 
 
 static int sx, sz, sy;
 static void step(void) { input_t in = {0}; P.x = (float)sx + 0.5f; P.y = (float)sy; P.z = (float)sz + 0.5f; P.vx = P.vz = P.vy = 0; P.hp = 20; P.food = 20; runner_step(in); }
+static void press(uint16_t held) { input_t in = {0}; in.held = held; P.hp = 20; P.food = 20; runner_step(in); }
+static void aim_at(float x, float y, float z)
+{
+    float dx = x - P.x, dz = z - P.z, dy = y - (P.y + 1.6f + P.bob_y);
+    P.yaw = atan2f(dz, dx);
+    P.pitch = atan2f(dy, sqrtf(dx * dx + dz * dz));
+}
+static int harvests(int x, int y, int z, int n)              /* n ripe crops on a rich field cut by hand: the wheat */
+{
+    int w = 0;
+    for (int k = 0; k < n; k++) {
+        soil_tire(x, y - 1, z, 0); set_block(x, y, z, CROP2);
+        P.inv[P.sel] = (slot_t){0}; int w0 = inv_count(I_WHEAT);
+        aim_at((float)x + 0.5f, (float)y + 0.3f, (float)z + 0.5f);
+        for (int i = 0; i < 60 && get(x, y, z) == CROP2; i++) press(BTN_R);
+        press(0); press(0);
+        w += inv_count(I_WHEAT) - w0;
+    }
+    return w;
+}
+static uint16_t was[SCREEN_W * SCREEN_H];
+static bool goldish(uint16_t q) { int r = (q >> 11) * 255 / 31, g = (q >> 5 & 63) * 255 / 63, b = (q & 31) * 255 / 31; return r >= 235 && g >= 170 && g <= 225 && b <= 100; }
+static int gold(void)                                       /* a bee's gold mote's pixels, new on the screen (a yellow flower stays put) */
+{
+    int n = 0;
+    for (int j = 0; j < SCREEN_W * SCREEN_H; j++) n += goldish(lcd[j]) && !goldish(was[j]);
+    memcpy(was, lcd, sizeof lcd);
+    return n;
+}
+static int bee_frames(int fx, int fy, int fz, const char *name)               /* of 600 frames looking at the flowers, those with a bee */
+{
+    int n = 0;
+    for (int i = 0; i < 600; i++) { aim_at((float)fx + 0.5f, (float)fy + 0.4f, (float)fz + 0.5f); press(0); game_render_full(lcd); int g = gold(); if (g > 6 && name) { shot(name); name = NULL; } n += g > 0; }
+    return n;
+}
 static bool flower(int b) { return b >= FLOWER_R && b <= FLOWER_W; }
 
 /* the window's ground: grass or bare soil with open air or a plant over it; shaded if a crown is within 12 above */
@@ -98,6 +137,40 @@ int main(int argc, char **argv)
     CHECK(shaded.ground > 200 && sb >= 250 && sb <= 500, "under a crown a quarter to half bare (%d.%d%% of %d)", sb / 10, sb % 10, shaded.ground);
     CHECK(shaded.flowers == 0 && shaded.young == 0, "no flowers or young trees in the shade (%d, %d)", shaded.flowers, shaded.young);
     CHECK(ob < 100 && open.flowers > 0, "the open keeps its grass and flowers (%d.%d%% bare, %d flowers)", ob / 10, ob % 10, open.flowers);
+
+    /* ---------- bees ---------- */
+    chosen_seed = 4242;
+    start_world(1, MODE_SURVIVAL);
+    S.nights = NIGHTS_NONE;
+    M.tod = LK_DAY_LEN / 4;
+    toast_clear();
+    climate_hold(0, 0);
+    soil_hold = 0;
+    for (int i = 0; i < 5; i++) press(0);
+    int px = ffloor(P.x), pz = ffloor(P.z), fy = ffloor(P.y) + 1, gx = px + 2, gz = pz;
+    for (int x = px - 4; x <= px + 9; x++)                   /* a field on a stone floor, open above, no flower near */
+        for (int z = pz - 5; z <= pz + 5; z++) {
+            set_block(x, fy - 2, z, STONE);
+            set_block(x, fy - 1, z, x > px ? GRASS : STONE);
+            for (int y = fy; y <= fy + 5; y++) set_block(x, y, z, AIR);
+        }
+    mobs_clear();
+    P.x = (float)px + 0.5f; P.z = (float)pz + 0.5f; P.y = (float)fy; P.vx = P.vy = P.vz = 0;
+    for (int i = 0; i < 5; i++) press(0);
+    set_block(gx, fy - 1, gz, FARMLAND);
+    int bare = harvests(gx, fy, gz, 400);
+    for (int z = gz - 3; z <= gz + 2; z++) set_block(gx + 3, fy, z, FLOWER_B);   /* a strip of flowers 3 blocks off */
+    int fl = harvests(gx, fy, gz, 400);
+    printf("400 harvests: %d wheat with no flower near, %d with a strip of flowers 3 blocks off (+%d%%); warmth %d (bees from %d)\n",
+           bare, fl, (fl - bare) * 100 / bare, climate_temp_now(gx, gz), T_FREEZE + 6 * DEG);
+    CHECK(bare == 400 && fl >= 428 && fl <= 472, "flowers by a field: a tenth more wheat, 7-18%% (%d against %d)", fl, bare);
+    set_block(gx, fy, gz, CROP1);
+    for (int i = 0; i < 60; i++) press(0);                   /* the harvest's bits settle */
+    int seen = bee_frames(gx + 3, fy, gz, "bees");
+    set_block(gx, fy, gz, AIR);
+    int none = bee_frames(gx + 3, fy, gz, NULL);
+    printf("600 frames looking at the flowers: a bee in %d by a field, %d with no field\n", seen, none);
+    CHECK(seen >= 30 && none == 0, "bees over a field's flowers, none over others (%d, %d)", seen, none);
 
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

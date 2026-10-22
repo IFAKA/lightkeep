@@ -602,6 +602,30 @@ static void give(int id, int n)
     sfx_soft(SFX_PICKUP, pick_run ? 0.18f : 0.35f);       /* always there, never over the break: quiet, the first of a run a little clearer */
 }
 
+/* Bees (WORLD.md rule 26): flowers by a field bring the insects that pollinate and eat its pests, a tenth more wheat
+   (wildflower strips by winter wheat, Tschumi 2016); seen first as bees, gold motes over the flowers by a warm day. */
+static bool near_kind(int x, int y, int z, int lo, int hi)    /* a block lo..hi within 4 blocks */
+{
+    for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) for (int dy = -1; dy <= 1; dy++) {
+        int b = get(x + dx, y + dy, z + dz);
+        if (b >= lo && b <= hi) return true;
+    }
+    return false;
+}
+static void bees_tick(void)
+{
+    if (frame % 3 || sky_S < 6) return;                          /* by day: 4 columns near you looked at */
+    for (int j = 0; j < 4; j++) {
+        uint32_t h = hash4((int)frame, j, 0, 93);
+        int x = ffloor(P.x) + (int)(h % 21) - 10, z = ffloor(P.z) + (int)(h >> 5 & 31) % 21 - 10, y = colh_at(x, z);
+        for (int k = y - 1; k <= y && k < WH; k++) {
+            int b = get(x, k, z);
+            if (b < FLOWER_R || b > FLOWER_W || !near_kind(x, k, z, CROP0, CROP2)) continue;   /* only a field's flowers: the sign of what they do */
+            if (climate_temp_now(x, z) >= T_FREEZE + 6 * DEG && climate_weather_at(x, z) <= 96) fx_glint(x, k, z, 1);   /* bumblebees fly from about 6 C, not in the rain */
+        }
+    }
+}
+
 static void give_drop(int b, int x, int y, int z)
 {
     int n, id = block_drop(b, hash4(x, y, z, (uint32_t)M.mined), &n);
@@ -610,7 +634,9 @@ static void give_drop(int b, int x, int y, int z)
     if (t < SOIL_SPENT || hash4(x, y, z, 78 + (uint32_t)M.mined) % 2) give(id, n);
     give(I_SEEDS, t >= 2 ? 1 : 1 + (int)(hash4(x, y, z, 77 + (uint32_t)M.mined) % 2));
     if (hash4(x, y, z, 79 + (uint32_t)M.mined) % 3 == 0) soil_tire(x, y - 1, z, t + 1);   /* and the crop took from it */
-    trail(TK_CROP, 2 | t << 3);
+    bool fl = near_kind(x, y, z, FLOWER_R, FLOWER_W), bee = fl && hash4(x, y, z, 94 + (uint32_t)M.mined) % 8 == 0;
+    if (bee) give(id, 1);                                      /* the bees' share: 1 in 8 harvests */
+    trail(TK_CROP, 2 | t << 3 | fl << 5 | bee << 6);
 }
 
 /* A chest opened: what it gave, said at once, two things a line; the best news first. */
@@ -1356,6 +1382,7 @@ static void play_update(const input_t *in)
     storm_tick(frame);
     if (frame % 15 == 7) lands_find();
     sky_tick(frame);
+    bees_tick();
     gem_bell();
     fx_tick();
     if (scr != SC_PLAY) return;
