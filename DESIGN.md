@@ -243,6 +243,22 @@ grazers off (grazed: 3 in the scrub for 1 in the open), so a wood spreads from i
 In summer butterflies come to the bushes as to flowers (bramble, hawthorn). Walking beside one is on the trail
 (TK_LIFE, a thicket). Nothing stored: a hash on an 8-block grid and the cell's plants.
 
+Plants from their place (world.h plant_form, climate.c plant_class, ALIVE.md step 7f): a wild plant's form is not a
+fixed set but one rule from where it stands, along the two axes real plants vary on (size, and cheap soft leaves
+against costly tough ones: Díaz 2016) and their life form (Raunkiær): reeds where the ground is wet to the water's
+edge, ferns in a wood's wet shade (grass in a dry wood's), cushions in the cold and high up, spiny round cactus on dry
+land's sand and in the dry plains, tall knee-high grass in patches about 4 blocks across on open plains and wet
+meadows, and herbs between them. Only the herbs flower: a herb in spring and summer shows its petals (the flower
+block's colour), in autumn and winter it is leaves; where the grass leaves room the herbs flower twice as thick, so a
+meadow keeps its flowers. The class is the place's lasting climate (its zone at the 8x8 tile's centre), not the
+weather, so a patch does not turn as it rains. How many stand goes with the cell's plants (half the plants, about
+three quarters as many; grazed to half, the grass about half: the model 0.37, build/flora 0.46). Picked: tall grass
+gives a seed one time in 3, a reed or a fern nothing, a cushion or a cactus its flower. No new block: a flower block
+is drawn by its place's form, its picture made by code at start and again each season. The trail logs each wild plant
+picked with its form and season (TK_PLANT). build/flora checks the rule's shares by climate, every form in a world,
+the density against the model, flowers at midsummer within a fifth of before, the grazed land, the pictures
+different, and picking; `build/flora DIR` draws them.
+
 Soil food and frozen ground (world.c, milestone 16): a farmland hoed from grass is rich, from bare dirt already poor.
 A harvest tires it a step one time in three (rich, tired, poor, spent: a field cropped without rest is spent in about
 10 harvests); a tired field grows its crop slower (a spent one 2.5x as long), gives one seed instead of 1-2 from poor

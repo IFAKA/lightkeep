@@ -75,6 +75,40 @@ static inline int col_look(int x, int z) { int c = col_of(x, z); return clook[c 
 static inline bool is_mushroom(int b, int x, int z) { return b >= FLOWER_R && b <= FLOWER_W && in_window(x, z) && (col_look(x, z) & LOOK_DEAD); }
 static inline int colh_at(int x, int z) { return in_window(x, z) ? colh[col_of(x, z)] : WH; }
 
+/* A wild plant's form, from its place (no block of its own: a flower block's picture, as the mushroom's). Plants vary
+   along two axes, size and cheap-soft against costly-tough leaves (Diaz et al. 2016), and their life form follows the
+   climate (Raunkiaer: cushions in the cold, grasses and rosettes where it is temperate, annuals and succulents in the
+   dry): reeds at a shore, ferns in a wood's shade, cushions in the cold, cacti on desert sand (the rest of it the
+   rain's annuals), bunch grass and cacti on dry land, grass and flowering herbs (forbs) on the plains, in patches of
+   4x4 blocks (a meadow's grass patch with a herb on 1 block in 4). The class (cls: LOOK_DRY, LOOK_COLD, LOOK_LUSH or
+   0) is the place's lasting climate (climate.c plant_class), not its weather: a dry spell yellows the grass but does
+   not make cacti of a plain's herbs. One rule for the land's making (climate.c cover_column) and its drawing (render.c). */
+enum { PF_FORB, PF_MUSH, PF_GRASS, PF_REED, PF_FERN, PF_CUSHION, PF_SUCC, PF_N };
+static inline int plant_patch(int x, int z) { uint32_t h = (uint32_t)x * 0x9E3779B1u ^ (uint32_t)z * 0x85EBCA77u; h ^= h >> 15; return (int)(h >> 7 & 7); }   /* 0..7 */
+int plant_class(int x, int y, int z);     /* climate.c: the place's lasting class for its plants (LOOK_DRY, _COLD, _LUSH, 0) */
+static inline int plant_form_of(int look, int cls, int wet, bool shaded, bool sand, int x, int z)
+{
+    if (look & LOOK_DEAD) return PF_MUSH;
+    if (wet == 3) return PF_REED;                          /* water within 3 blocks: a reed bed */
+    if (shaded) return cls == LOOK_DRY ? PF_GRASS : PF_FERN;
+    if (sand) return plant_patch(x, z) < 2 ? PF_SUCC : PF_FORB;   /* a cactus here and there; the rest blooms after rain */
+    int s = plant_patch(x >> 2, z >> 2);
+    switch (cls) {
+    case LOOK_COLD: return s < 6 ? PF_CUSHION : PF_GRASS;
+    case LOOK_DRY:  return s < 3 ? PF_SUCC : s < 7 ? PF_GRASS : PF_FORB;
+    case LOOK_LUSH: return s < 6 && plant_patch(x, z) >= 2 ? PF_GRASS : PF_FORB;   /* a meadow's grass has herbs */
+    default:        return s < 5 && plant_patch(x, z) >= 2 ? PF_GRASS : PF_FORB;   /* between its tufts, 1 in 4 */
+    }
+}
+static inline bool form_flowers(int pf) { return pf == PF_FORB || pf == PF_CUSHION || pf == PF_SUCC; }   /* (spring and summer: render_tex.c) */
+static inline int plant_form(int b, int x, int y, int z)   /* PF_* of a flower block at (x, y, z), PF_FORB outside the window */
+{
+    if (b < FLOWER_R || b > FLOWER_W || !in_window(x, z)) return PF_FORB;
+    int c = col_of(x, z);
+    return plant_form_of(clook[c >> 1] >> ((c & 1) << 2) & 15, plant_class(x, y, z), cwet[c >> 2] >> ((c & 3) << 1) & 3, colh[c] > y,
+                         y > 0 && cell_id(vox[c * WH + y - 1]) == SAND, x, z);
+}
+
 /* Skylight of a cell: how many blocks away the open sky is, 0 (open sky
  * above) .. SKY_R, SKY_R + 1 = none (inside). colhd[c][r - 1] is the lowest
  * colh of the columns within r blocks (|dx| + |dz| <= r), so light fades one

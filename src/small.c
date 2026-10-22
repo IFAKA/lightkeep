@@ -98,10 +98,10 @@ static void add_fly(sm_t *s)
 {
     int x, z, y = spot(3, 16, 2, &x, &z);
     if (y < 0) return;
-    for (int dz = -2; dz <= 2; dz++) for (int dx = -2; dx <= 2; dx++) {   /* a flower near there, or a bush of the scrub (bramble, hawthorn: nectar) */
+    for (int dz = -4; dz <= 4; dz++) for (int dx = -4; dx <= 4; dx++) {   /* a flowering plant near there (world.h form_flowers: herbs stand in patches between the grass, it flies to one), or a bush of the scrub (bramble, hawthorn: nectar) */
         int fx = x + dx, fz = z + dz, fy = colh_at(fx, fz), b = fy < WH ? get(fx, fy, fz) : AIR;
         bool bush = fy > 0 && get(fx, fy - 1, fz) == LEAVES && (unsigned)(scrub_at(fx, fz, eco_plants(fx, fz)) - 1) < 2;
-        if (((b < FLOWER_R || b > FLOWER_W || is_mushroom(b, fx, fz)) && !bush) || !fly_ok(fx, fz)) continue;
+        if (((b < FLOWER_R || b > FLOWER_W || !form_flowers(plant_form(b, fx, fy, fz))) && !bush) || !fly_ok(fx, fz)) continue;
         *s = (sm_t){(int16_t)fx, (int16_t)fz, (uint8_t)fy, SK_FLY, (uint8_t)(hash4(fx, fz, 0, 17) & 3), 0, 0};
         return;
     }

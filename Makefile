@@ -163,6 +163,9 @@ $(call tool,hunt,t,$(LKT_) hal/hal_hunt.c)
 # build/fauna: wild ones made by their land, no fixed species: masses by cold and openness, every plan and hunter's
 # name somewhere, the small met more (heads), speed (Hirt), flight and blows, prey (Carbone), herds (Jarman) by mass
 $(call tool,fauna,t,$(LKT_) hal/hal_fauna.c)
+# build/flora: wild plants whose form comes from their place (reeds, ferns, grass, cushions, cacti, herbs): the rule by
+# condition, every form in a world, density as the model has it, pictures that differ and follow the seasons, picking
+$(call tool,flora,t,$(LKT_) hal/hal_flora.c)
 # build/floor [dir]: the land's plants and fungi from its cells (climate.c, eco.c): mushrooms under the crowns by the
 # fungus, autumn and rain, the wood's own kinds; a grazed cell's bare ground and fewer flowers; drawn and picked
 $(call tool,floor,t,$(LKT_) hal/hal_floor.c)
@@ -227,10 +230,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title places \
-        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body wild life kinds hunt floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna sound caves balance \
+        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body wild life kinds hunt floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
 LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail \
-        report alloc night craft tiles sound whole pets ways food dark vaults keeps marches ruins climate body wild life kinds hunt floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna
+        report alloc night craft tiles sound whole pets ways food dark vaults keeps marches ruins climate body wild life kinds hunt floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless
 

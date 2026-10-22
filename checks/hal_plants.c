@@ -109,7 +109,7 @@ static void survey(cover_t *open, cover_t *shaded, int *sbx, int *sbz)
         if ((b != GRASS && b != DIRT) || (high >= 0 && high > y + 12)) continue;
         if (up == LEAVES) continue;                       /* a bush on the ground (scrub): not ground under a crown */
         cover_t *t = leaves ? shaded : open;
-        t->ground++; t->bare += b == DIRT; t->flowers += flower(up) && !is_mushroom(up, x, z); t->young += up == SAPLING;
+        t->ground++; t->bare += b == DIRT; t->flowers += flower(up) && plant_form(up, x, y + 1, z) == PF_FORB; t->young += up == SAPLING;   /* (flowers: a herb's, not a mushroom, fern or grass) */
         if (leaves > 2 && b == DIRT && *sbx == 0) { *sbx = x; *sbz = z; }
     }
 }

@@ -213,8 +213,13 @@ uint16_t tex8(int b, int f, int v, int u)
 }
 
 uint8_t crackm[8][8];               /* crack stage at which a texel cracks, 1..5 */
-uint8_t cutm[NBLOCK][8];            /* plants: bit u of row v set where the picture is solid */
-uint8_t mushm[8];                   /* a mushroom's (a flower's second picture: world.h is_mushroom) */
+uint8_t cutm[CM_N][8];              /* plants' pictures (CM_*): bit u of row v set where the picture is solid */
+const uint8_t cut_of[NBLOCK] = {[CROP0] = CM_CROP0, [CROP1] = CM_CROP0 + 1, [CROP2] = CM_CROP0 + 2, [SAPLING] = CM_SAPLING, [BLOOM] = CM_BLOOM};
+
+/* A wild plant's form (world.h plant_form): its picture, the block it is drawn from (its own colour, or the sapling's
+   spare faces for the forms with no flower) and the face. */
+const uint8_t form_face[PF_N] = {0, 1, 1, 2, 3, 2, 3};
+const bool form_own[PF_N] = {true, true, false, false, false, true, true};
 
 /* Plant pictures, top row first: '.' see-through, l leaf, s stem, t trunk,
  * w ripe wheat, p petal, c flower centre. */
@@ -226,6 +231,28 @@ static const char *const plant_art[6][8] = {
     {"........", "..p.p...", ".ppcpp..", "..ppp...", "...s....", "...s.ll.", "..ls....", "...s...."},
     {"...pp...", "..pccp..", "..pccp.p", "...pp.pc", "...s..p.", "...s.s..", ".l.ss...", "..ls...."},   /* the bloom: taller, two heads */
 };
+/* The wild forms with a picture of their own (the forb is the flower above, the mushroom below), by their two axes (Diaz
+   et al. 2016): grass (g blade, G its base, h a seed head) tall and cheap-leaved; a reed (s stem, h its cattail head)
+   tallest, by the water; a fern (f frond, F its stalk) soft fronds in the shade; a cushion (m, M) a low tough mat with
+   flowers (p) pressed in it, the cold's; a cactus (e, x spines, p its flower) stem and spines, costly and tough, the dry's. */
+static const char *const form_art[PF_N][8] = {
+    [PF_GRASS]   = {"........", "........", "..h...h.", ".g.h.g..", ".g.g.g.h", "g.g..g.g", ".gG.Gg.g", ".GG.GGG."},   /* knee high: below the reed */
+    [PF_REED]    = {".h...h..", ".h..gh..", ".hg.ghg.", ".s.g.s.g", "gs.g.sg.", ".sg.gs.g", "gGsGgsG.", ".GsGGsG."},
+    [PF_FERN]    = {"........", "...f....", "f.fff.f.", "ff.f.fff", ".fffff.f", "ff.F.fff", "f.fFf..f", "..FFF..."},
+    [PF_CUSHION] = {"........", "........", "........", "........", "..mpmm..", ".mmmmpm.", "mpmMmmpm", "MMMMMMMM"},
+    [PF_SUCC]    = {"...pp...", "...ee...", ".e.eex..", ".exee.e.", ".eeee.e.", "...eeee.", "..xee...", "...ee..."},
+};
+/* Their colours by season (spring, summer, autumn, winter): fresh green, then summer's, autumn's straw and the bracken's
+   rust, winter's dead tan; the cushion and the cactus stay green (evergreen) and flower spring and summer (p: the
+   block's petal colour then). */
+static const char form_keys[] = "gGhsfFmMex";
+static const uint8_t form_rgb[4][10][3] = {
+    {{110, 190, 70}, {70, 140, 50}, {140, 180, 90}, {90, 150, 60}, {120, 200, 80}, {50, 110, 40}, {95, 150, 80}, {60, 105, 60}, {80, 145, 80}, {230, 225, 190}},
+    {{120, 170, 60}, {80, 130, 45}, {200, 180, 110}, {100, 140, 60}, {70, 150, 60}, {45, 100, 40}, {90, 140, 80}, {60, 100, 60}, {80, 140, 80}, {230, 225, 190}},
+    {{190, 170, 80}, {150, 125, 60}, {170, 130, 70}, {150, 130, 70}, {180, 110, 50}, {140, 85, 40}, {90, 135, 80}, {60, 100, 60}, {85, 140, 80}, {230, 225, 190}},
+    {{175, 160, 120}, {130, 115, 85}, {160, 140, 110}, {150, 130, 90}, {140, 95, 60}, {110, 75, 50}, {80, 120, 80}, {55, 95, 60}, {80, 130, 80}, {230, 225, 190}},
+};
+static const uint8_t reed_head[4][3] = {{100, 140, 60}, {110, 70, 40}, {100, 65, 40}, {120, 90, 60}};   /* a cattail's head: green, then brown */
 /* A mushroom: a flower's second picture (face 1), a big cap and a button; p cap, c its spots or sheen, g gills, s stem.
    Each flower colour's: the fly agaric (red, white spots), the chanterelle (yellow), the bolete (brown, pale pores), the
    white field mushroom (pink-brown gills). */
@@ -303,6 +330,79 @@ static void put_tex(int b, int f, int v, int u, int r, int g, int bl, int k)
     }
     int R = r * fk[0] * k >> 16, G_ = g * fk[1] * k >> 16, B = bl * fk[2] * k >> 16;
     tex_set(b, f, v, u, RGB565(R > 255 ? 255 : R, G_ > 255 ? 255 : G_, B > 255 ? 255 : B));
+}
+
+/* The plants' pictures (tex_init, and again when the season shown changes): crops, the sapling, the bloom, and the wild
+   forms (world.h plant_form) with each its cut-out (cutm). A forb flowers in spring and summer, goes to seed in autumn,
+   stands a dry stalk in winter. */
+static void plant_tex(int b, int f, int v, int u, int r, int g, int bl, int k) { tex_set(b, f, v, u, RGB565(r * k >> 8, g * k >> 8, bl * k >> 8)); }
+
+static void plant_pics(int season)
+{
+    memset(cutm, 0, sizeof cutm);
+    for (int b = 1; b < NBLOCK; b++) {                    /* plants: the picture, on face 0 */
+        if (!(bflag[b] & F_CROSS)) continue;
+        bool fl = b >= FLOWER_R && b <= FLOWER_W;
+        const char *const *art = plant_art[b == BLOOM ? 5 : fl ? 4 : b == SAPLING ? 3 : b - CROP0];
+        uint8_t *cm = cutm[fl ? CM_FORM + PF_FORB : cut_of[b]];
+        for (int look = 0; look < (b == BLOOM ? 4 : 1); look++)
+        for (int v = 0; v < 8; v++)
+            for (int u = 0; u < 8; u++) {
+                int ch = art[7 - v][u], n = (int)(thash(u, v, b * 4 + 1) & 31), k = 210 + n;
+                if (fl && season == WINTER && (ch == 'p' || ch == 'c')) ch = '.';   /* winter: the heads gone */
+                int r = base_rgb[b][0], g = base_rgb[b][1], bl = base_rgb[b][2];   /* '.': the base, so */
+                if (ch == 'l') set_rgb(&r, &g, &bl, 90, 170, 60);   /* a rounded edge looks right */
+                if (ch == 's') set_rgb(&r, &g, &bl, 60, 135, 45);
+                if (ch == 't') set_rgb(&r, &g, &bl, 105, 80, 45);
+                if (ch == 'w') set_rgb(&r, &g, &bl, 230, 200, 100);
+                if (b == BLOOM && (ch == 'p' || ch == 'c')) {
+                    const uint8_t *pc = bloom_rgb[look][ch == 'c'];
+                    set_rgb(&r, &g, &bl, pc[0], pc[1], pc[2]);
+                } else if (ch == 'p') set_rgb(&r, &g, &bl, petal_rgb[b - FLOWER_R][0], petal_rgb[b - FLOWER_R][1],
+                                              petal_rgb[b - FLOWER_R][2]);
+                else if (ch == 'c') {
+                    if (b == FLOWER_Y) set_rgb(&r, &g, &bl, 200, 110, 30);
+                    else set_rgb(&r, &g, &bl, 250, 200, 40);
+                }
+                if (ch == 'l' && b != SAPLING && !fl) set_rgb(&r, &g, &bl, base_rgb[b][0], base_rgb[b][1], base_rgb[b][2]);
+                if (fl && season == AUTUMN && ch != '.') {         /* autumn: gone to seed, the leaves yellowing */
+                    if (ch == 'p') set_rgb(&r, &g, &bl, 150, 110, 60);
+                    else if (ch == 'c') set_rgb(&r, &g, &bl, 90, 60, 35);
+                    else set_rgb(&r, &g, &bl, 150, 140, 70);
+                }
+                if (fl && season == WINTER && ch != '.') set_rgb(&r, &g, &bl, 135, 115, 80);   /* a dry stalk */
+                if (ch != '.') cm[v] |= (uint8_t)(1 << u);
+                plant_tex(b, look, v, u, r, g, bl, k);
+            }
+        if (fl)                                            /* its mushroom, on face 1 */
+            for (int v = 0; v < 8; v++)
+                for (int u = 0; u < 8; u++) {
+                    int ch = mush_art[7 - v][u], n = (int)(thash(u, v, b * 4 + 2) & 31), k = 210 + n;
+                    const char *pk = ch == '.' ? NULL : strchr("pcgs", ch);
+                    if (!pk) { tex_set(b, 1, v, u, tex8(b, 0, 0, 0)); continue; }   /* (see-through: never drawn) */
+                    const uint8_t *c = mush_rgb[b - FLOWER_R][pk - "pcgs"];
+                    if (ch == 'g') k = 170 + n;                   /* the gills: in the cap's shadow */
+                    cutm[CM_FORM + PF_MUSH][v] |= (uint8_t)(1 << u);
+                    plant_tex(b, 1, v, u, c[0], c[1], c[2], k);
+                }
+    }
+    for (int pf = PF_GRASS; pf < PF_N; pf++)               /* the wild forms: on the sapling's spare faces, or each flower's */
+        for (int b = form_own[pf] ? FLOWER_R : SAPLING; b <= (form_own[pf] ? FLOWER_W : SAPLING); b++)
+            for (int v = 0; v < 8; v++)
+                for (int u = 0; u < 8; u++) {
+                    int ch = form_art[pf][7 - v][u], n = (int)(thash(u, v, pf * 8 + 5) & 31), k = 210 + n;
+                    int r = base_rgb[b][0], g = base_rgb[b][1], bl = base_rgb[b][2];
+                    const char *pk = ch == '.' ? NULL : strchr(form_keys, ch);
+                    if (pk) { const uint8_t *c = form_rgb[season][pk - form_keys]; set_rgb(&r, &g, &bl, c[0], c[1], c[2]); }
+                    if (ch == 'h' && pf == PF_REED) set_rgb(&r, &g, &bl, reed_head[season][0], reed_head[season][1], reed_head[season][2]);
+                    if (ch == 'p') {                       /* in flower in spring and summer; else the plant's green */
+                        const uint8_t *c = season <= SUMMER ? petal_rgb[b - FLOWER_R] : form_rgb[season][pf == PF_SUCC ? 8 : 6];
+                        set_rgb(&r, &g, &bl, c[0], c[1], c[2]);
+                    }
+                    if (ch == 'e' && (u + v) % 3 == 0) k = 180 + n;   /* the cactus's ribs */
+                    if (ch != '.') cutm[CM_FORM + pf][v] |= (uint8_t)(1 << u);
+                    plant_tex(b, form_face[pf], v, u, r, g, bl, k);
+                }
 }
 
 void tex_init(void)
@@ -476,45 +576,7 @@ void tex_init(void)
                 for (int u = 0; u < 8; u++)
                     tex_set(b, f, v, u, f != 1 ? TEXC(BED, f, v, u) : b == BED_NX ? TEXC(BED, 1, v, 7 - u) :
                                         b == BED_Z ? TEXC(BED, 1, u, v) : TEXC(BED, 1, u, 7 - v));
-    for (int b = 1; b < NBLOCK; b++) {                    /* plants: the picture, on face 0 */
-        if (!(bflag[b] & F_CROSS)) continue;
-        bool fl = b >= FLOWER_R && b <= FLOWER_W;
-        const char *const *art = plant_art[b == BLOOM ? 5 : fl ? 4 : b == SAPLING ? 3 : b - CROP0];
-        for (int look = 0; look < (b == BLOOM ? 4 : 1); look++)
-        for (int v = 0; v < 8; v++)
-            for (int u = 0; u < 8; u++) {
-                int ch = art[7 - v][u], n = (int)(thash(u, v, b * 4 + 1) & 31), k = 210 + n;
-                int r = base_rgb[b][0], g = base_rgb[b][1], bl = base_rgb[b][2];   /* '.': the base, so */
-                if (ch == 'l') set_rgb(&r, &g, &bl, 90, 170, 60);   /* a rounded edge looks right */
-                if (ch == 's') set_rgb(&r, &g, &bl, 60, 135, 45);
-                if (ch == 't') set_rgb(&r, &g, &bl, 105, 80, 45);
-                if (ch == 'w') set_rgb(&r, &g, &bl, 230, 200, 100);
-                if (b == BLOOM && (ch == 'p' || ch == 'c')) {
-                    const uint8_t *pc = bloom_rgb[look][ch == 'c'];
-                    set_rgb(&r, &g, &bl, pc[0], pc[1], pc[2]);
-                } else if (ch == 'p') set_rgb(&r, &g, &bl, petal_rgb[b - FLOWER_R][0], petal_rgb[b - FLOWER_R][1],
-                                              petal_rgb[b - FLOWER_R][2]);
-                else if (ch == 'c') {
-                    if (b == FLOWER_Y) set_rgb(&r, &g, &bl, 200, 110, 30);
-                    else set_rgb(&r, &g, &bl, 250, 200, 40);
-                }
-                if (ch == 'l' && b != SAPLING && !fl) set_rgb(&r, &g, &bl, base_rgb[b][0], base_rgb[b][1], base_rgb[b][2]);
-                if (ch != '.') cutm[b][v] |= (uint8_t)(1 << u);
-                int R = r * k >> 8, Gc = g * k >> 8, B = bl * k >> 8;
-                tex_set(b, look, v, u, RGB565(R, Gc, B));
-            }
-        if (fl)                                            /* its mushroom, on face 1 */
-            for (int v = 0; v < 8; v++)
-                for (int u = 0; u < 8; u++) {
-                    int ch = mush_art[7 - v][u], n = (int)(thash(u, v, b * 4 + 2) & 31), k = 210 + n;
-                    const char *pk = ch == '.' ? NULL : strchr("pcgs", ch);
-                    if (!pk) { tex_set(b, 1, v, u, tex8(b, 0, 0, 0)); continue; }   /* (see-through: never drawn) */
-                    const uint8_t *c = mush_rgb[b - FLOWER_R][pk - "pcgs"];
-                    if (ch == 'g') k = 170 + n;                   /* the gills: in the cap's shadow */
-                    mushm[v] |= (uint8_t)(1 << u);
-                    tex_set(b, 1, v, u, RGB565(c[0] * k >> 8, c[1] * k >> 8, c[2] * k >> 8));
-                }
-    }
+    plant_pics(SUMMER);
     wseed = keep;
     tex_looks();
 }
@@ -532,6 +594,7 @@ void render_season(int s)
     uint32_t keep = wseed;
     wseed = 1;
     grow_season(s);
+    plant_pics(s);
     wseed = keep;
     tex_looks();
 }

@@ -86,6 +86,9 @@ int  fire_since(int x, int z);             /* game days since a fire burnt here 
 int  fungi_fruit(int x, int z);             /* of 128 shaded columns, those with a mushroom now (cover_column) */
 void cover_column(int x, int z, int h, uint8_t *c);   /* gen_column: flowers, young trees, bare ground, scrub, by season and towns */
 int  scrub_at(int x, int z, int p);         /* thorn scrub on open ground at plants p (eco_plants): 0 none, 1-2 a bush's height, 3 a young tree in it */
+int  plants_share(int p);                  /* the cell's plants (eco_plants) as a share of 128: 64 at half, 256 at twice */
+int  form_cover(int pf, int me, int cls);   /* of 128 columns, those a wild form (world.h PF_*) stands on at the cell's own plants, me the rain, cls plant_class */
+extern bool forms_grow;                      /* tests: false leaves the wild forms out (only the flowers, as before) */
 extern bool scrub_grows;                     /* tests: false leaves the scrub out (a tree's own shape, build/climate) */
 uint32_t cover_sig(void);
 int  climate_weather_at(int x, int z);    /* rain or snow there now: 0 none .. 255 heavy (fronts on the wind) */

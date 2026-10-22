@@ -404,7 +404,7 @@ static inline void march(float ex, float ey, float ez, float dx, float dy, float
             } else if (b == BEDPAGE && is_bed(bed = cell_id(c))) {  /* paged, so a full cell to the map: its box is half high */
                 if (!sub_hit(bed, ix, iy, iz, ex - (float)ix, ey - (float)iy, ez - (float)iz, dx, dy, dz, &t, &side)) continue;
             } else if ((f & F_CROSS) && see_glass) {
-                if (!cross_hit(is_mushroom(b, ix, iz) ? mushm : cutm[b], ex - (float)ix, ey - (float)iy, ez - (float)iz, dx, dy, dz, &t)) continue;
+                if (!cross_hit(cutm[plant_cut(b, ix, iy, iz)], ex - (float)ix, ey - (float)iy, ez - (float)iz, dx, dy, dz, &t)) continue;
                 side = 3;
             } else if (f & F_SUB) {
                 int st, ss;
@@ -1806,13 +1806,14 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     }
     float hx = ox + dx * tf - cam.bx, hy = oy + dy * tf, hz = oz + dz * tf - cam.bz;
     float u, v;
-    int face, plane, qx = h->x, qy = h->y, qz = h->z;      /* q: the air cell in front of the face */
+    int face, plane, qx = h->x, qy = h->y, qz = h->z, tb = h->b;   /* q: the air cell in front of the face; tb: the block whose picture it is */
     bool thin = (h->b == LOG || h->b == LOG_X || h->b == LOG_Z) && h->y >= 0 && h->y < WH && in_window(h->x, h->z) && (branch_r(vox[col_of(h->x, h->z) * WH + h->y]) || (vox[col_of(h->x, h->z) * WH + h->y] & BM) == LEAVES);   /* a branch, or a twig in a leaf */
     bool sub = (bflag[h->b] & F_SUB) || is_bed(h->b) || thin || h->wh < 16;   /* small boxes (and low water) are lit by their own cell */
     if (h->side == 0)      { u = hz; v = hy; face = 0; plane = h->x; if (!sub) qx -= dx < 0 ? -1 : 1; }
     else if (h->side == 1) { u = hx; v = hz; face = dy < 0 ? 1 : 2; plane = (h->y * 16 + h->wh) | (h->wh < 16 ? ((h->x & 1) | (h->z & 1) << 1) << 11 : 0);   /* sloped: each cell its own */ if (!sub) qy -= dy < 0 ? -1 : 1; }
     else if (h->side == 2) { u = hx; v = hy; face = 3; plane = h->z; if (!sub) qz -= dz < 0 ? -1 : 1; }
-    else                   { u = hx; v = hy; face = h->b == BLOOM ? cam.bloom[(h->x >= cam.bloom_x) | (h->z >= cam.bloom_z) << 1] : is_mushroom(h->b, h->x, h->z); plane = h->x; }   /* a plant picture (a bloom: its land's look; a mushroom: its second) */
+    else                   { u = hx; v = hy; face = h->b == BLOOM ? cam.bloom[(h->x >= cam.bloom_x) | (h->z >= cam.bloom_z) << 1] : 0; plane = h->x;   /* a plant picture (a bloom: its land's look; a wild one: its form's, world.h plant_form) */
+                             if (h->b >= FLOWER_R && h->b <= FLOWER_W) { int pf = plant_form(h->b, h->x, h->y, h->z); face = form_face[pf]; if (!form_own[pf]) tb = SAPLING; } }
     if (h->b == DOOR) face = h->side == 1 ? 2 : get(h->x, h->y - 1, h->z) == DOOR;   /* its own faces: lower, upper half, edges */
     int lvl = 7;
     if (!(bflag[h->b] & (F_LIGHT | F_GLOW))) lvl = light_at(qx, qy, qz);
@@ -1825,10 +1826,10 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
         lvl = sky_S;                                       /* a cut side of the map: in the open */
     if (h->b == GRAVE && lvl < 3) lvl = 3;                 /* a grave shows faintly in the dark; it lights nothing */
     int tg = h->x == tgt_x && h->y == tgt_y && h->z == tgt_z;
-    s->b = h->b; s->face = face; s->k = lk[lvl];
+    s->b = tb; s->face = face; s->k = lk[lvl];
     if (wet_k < 256 && lvl >= sky_S && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW))) s->k = s->k * wet_k >> 8;   /* (lvl in the key: the same) */ s->tg = tg; s->t = h->t; s->wa = 32; s->wd = s->wk = s->wu = 0; s->cov = rock_over(qx, qz, qy + 1) ? day_w(qx, qy, qz) : 32;   /* (rock overhead: its distance is the dark, not the day's air) */
     s->u = (int)(u * (8.0f * ONE)); s->v = (int)(v * (8.0f * ONE));
-    s->key = h->b | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12;
+    s->key = tb | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12;
     s->fire = lvl ? 0 : 2;                                 /* (level 0 is in the key: no key bit for it) */
     if (lvl && lvl < 7 && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && qy >= 0 && qy < WH && in_window(qx, qz)) {   /* the torch, not the sky, gives this light: its warm shade */
         int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
@@ -1878,7 +1879,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     }
     if (grown[h->b][face]) s->k = s->k * grown_face[face] >> 8;   /* a grown block's face light (its tile serves every face) */
     int row = look_row[h->b] - 1;
-    if (row < 0) { s->po = tex_off[h->b - 1]; return; }
+    if (row < 0) { s->po = tex_off[tb - 1]; return; }
     int lk = col_look(h->x, h->z), wt = col_wet(h->x, h->z) >= 2, lv = row == 10 ? farm_look(h->x, h->y, h->z) : row == 9 ? (wt ? 3 : lk & 3) : row < 2 || row >= 6 ? lk & 3 : row == 2 ? ((lk & 8) ? 1 : (lk & 3) == LOOK_DRY && !wt ? 2 : ((lk & 3) || wt) ? 3 : 0) : lk & LOOK_DEAD ? 1 + (lk >> 3 & 1) : (lk & 3) >= LOOK_COLD || wt ? 3 : 0;
     if (h->b == WATER) { lv = 0; water_tint(h->x, h->z, s); }   /* the look is not the column's own: the zones' mix around it (see water_tint) */
     s->po = look_po[row][lv] | (row < 2 ? lv << 12 : 0);   /* (a leaf's or grass's pattern rides in po's top bits: see color) */
@@ -2328,7 +2329,7 @@ uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
 
 size_t render_ram(void)
 {
-    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_q + sizeof wall_col + sizeof wall_hot + sizeof wall_breath + sizeof wall_drawn + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof mushm + sizeof vis + sizeof creature_px + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
+    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_q + sizeof wall_col + sizeof wall_hot + sizeof wall_breath + sizeof wall_drawn + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof creature_px + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
            sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow;
 }
 

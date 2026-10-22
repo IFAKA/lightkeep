@@ -651,7 +651,11 @@ static void bees_tick(void)
 static void give_drop(int b, int x, int y, int z)
 {
     int n, id = block_drop(b, hash4(x, y, z, (uint32_t)M.mined), &n);
-    if (is_mushroom(b, x, z)) { if (b != FLOWER_R) give(I_MUSHROOM, 1); return; }   /* the red one with white spots (fly agaric) is no food */
+    int pf = plant_form(b, x, y, z);
+    if (b >= FLOWER_R && b <= FLOWER_W) trail(TK_PLANT, pf | season_now() << 3);   /* a wild plant picked: its form (world.h) */
+    if (pf == PF_MUSH) { if (b != FLOWER_R) give(I_MUSHROOM, 1); return; }   /* the red one with white spots (fly agaric) is no food */
+    if (pf == PF_GRASS) { if (hash4(x, y, z, 95 + (uint32_t)M.mined) % 3 == 0) give(I_SEEDS, 1); return; }   /* tall grass: now and then its seed */
+    if (pf == PF_REED || pf == PF_FERN) return;            /* (a flowerless one: no flower to keep) */
     if (b != CROP2) { give(id, n); return; }
     int t = soil_tired(x, y - 1, z);                       /* soil food: a tired field gives fewer seeds, a spent one wheat half the time */
     if (t < SOIL_SPENT || hash4(x, y, z, 78 + (uint32_t)M.mined) % 2) give(id, n);

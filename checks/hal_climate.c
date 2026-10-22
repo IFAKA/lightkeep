@@ -44,6 +44,12 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 static int checks, failed;
 #define CHECK(c, ...) do { checks++; if (!(c)) { failed++; printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
+static bool covered(const uint8_t *c, int h)   /* anything over a column's top (climate.c cover_column's) */
+{
+    for (int y = h + 2; y < WH; y++) if (code_flags(c[y]) & F_OPAQUE) return true;
+    return false;
+}
+
 static void map(const char *path)
 {
     enum { N = 512, STEP = 8 };
@@ -203,7 +209,8 @@ int main(int argc, char **argv)
                 int h = height_at(x, z);
                 if (h <= SEA + 1 || h >= WH - 2 || !desert_at(x, z)) continue;
                 gen_column(x, z, col);
-                bloom[w] += col[h] == SAND && col[h + 1] >= FLOWER_R && col[h + 1] <= FLOWER_W;
+                bloom[w] += col[h] == SAND && col[h + 1] >= FLOWER_R && col[h + 1] <= FLOWER_W
+                            && plant_form_of(gen_look, plant_class(x, h + 1, z), gen_wet, covered(col, h), true, x, z) == PF_FORB;   /* the bloom is herbs; a cactus stands all years */
             }
     }
     S.seasons = SEASONS_NORTH; M.day = 0; M.tod = 0; in_world = false;

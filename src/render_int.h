@@ -6,8 +6,12 @@
 
 extern uint16_t tex_n[NBLOCK - 1], tex_end;  /* colours in each palette; the pool used up to tex_end */
 extern uint8_t  crackm[8][8];              /* crack stage at which a texel cracks, 1..5 */
-extern uint8_t  cutm[NBLOCK][8];           /* plants: bit u of row v set where the picture is solid */
-extern uint8_t  mushm[8];                  /* a mushroom's (is_mushroom: a flower's face 1) */
+enum { CM_CROP0, CM_SAPLING = CM_CROP0 + 3, CM_BLOOM, CM_FORM, CM_N = CM_FORM + PF_N };   /* the plants' cut-outs: crops, sapling, bloom, a flower block's wild forms (world.h plant_form) */
+extern uint8_t  cutm[CM_N][8];             /* plants: bit u of row v set where the picture is solid */
+extern const uint8_t cut_of[NBLOCK];       /* a plant block's cut-out (a flower's: CM_FORM + its form) */
+extern const uint8_t form_face[PF_N];      /* a wild form's face ... */
+extern const bool form_own[PF_N];          /* ... of its own flower block, or else the sapling's */
+static inline int plant_cut(int b, int x, int y, int z) { return b >= FLOWER_R && b <= FLOWER_W ? CM_FORM + plant_form(b, x, y, z) : cut_of[b]; }
 #define LOOK_ROWS 11
 extern uint16_t look_po[LOOK_ROWS][4];             /* the palettes of the blocks a column's look changes (LOOK_ROW), by their variant */
 extern const int8_t look_row[NBLOCK];        /* 1 + a block's row in look_po, 0: one look everywhere */

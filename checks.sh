@@ -51,6 +51,7 @@ wild     build/wild
 life     build/life
 kinds    build/kinds
 fauna    build/fauna
+flora    build/flora
 bodies   build/bodies
 hunt     build/hunt
 floor    build/floor

@@ -125,10 +125,15 @@ static clim_t base_at(int x, int z)          /* the land's own climate, as the w
 static int age_day = -1, age_v;             /* the age, worked out once a day */
 static int age_on(int d) { return d ? (int)(256 * fsin((float)(d % AGE_D) * (2 * PI_F / AGE_D))) : 0; }
 
+typedef struct { uint8_t kx, kz, c; } ptile_t;           /* plant_class's tiles: c the class, 0x80 once worked out */
+static ptile_t ptile[49];
+static int pt_x = INT32_MIN, pt_z, pt_c;                  /* the last tile asked for, its class */
+static void ptile_clear(void) { memset(ptile, 0, sizeof ptile); pt_x = INT32_MIN; }
+
 int climate_age(void)
 {
     int d = nature_day();
-    if (d != age_day) { age_day = d; age_v = age_on(d); }
+    if (d != age_day) { int v = age_on(d); age_day = d; if (v != age_v) ptile_clear(); age_v = v; }
     return age_v;
 }
 
@@ -418,8 +423,51 @@ static int mushroom(int x, int z, uint32_t r)
     return (r >> 8) % 4 == 0 ? FLOWER_W : own[tree_form(x, z)];
 }
 
-/* gen_column's cover on its top (h): flowers, young trees, bare ground, a desert's bloom, the cell's plants (eco.c):
-   grazed down, the open ground goes bare in patches and flowers less; left to grow, more flowers and young trees */
+/* How many of 128 columns a wild form stands on where its place has it (world.h plant_form), at the cell's own plants:
+   grass and reeds in beds (a meadow's tufts, a shore's reed belt), ferns thick on a wet wood's floor and thinner on a
+   dry one's, cushions spaced on the cold ground, cacti far apart; a forb's (flowers) by the rain and the warmth below. */
+/* The place's lasting class for its plants, as climate_look's without the weather (the year's rain, the past days')
+   and without its grain: the zone's own, in tiles of 8x8 blocks; a high ridge's cold (world.c gen_column) by the block.
+   A tile's is worked out once while it is in view: 49 of them, 7 by 7, cover any 48-block window. */
+static uint32_t pt_seed;
+int plant_class(int x, int y, int z)
+{
+    int tx = x >> 3, tz = z >> 3, c;
+    if (pt_seed != wseed) { ptile_clear(); pt_seed = wseed; }
+    if (tx == pt_x && tz == pt_z) c = pt_c;                /* (a ray's pixels meet the same plant over and over) */
+    else {
+        int sx = (int)((unsigned)(tx + 7 * 65536) % 7), sz = (int)((unsigned)(tz + 7 * 65536) % 7);
+        uint8_t kx = (uint8_t)((tx - sx) / 7), kz = (uint8_t)((tz - sz) / 7);
+        ptile_t *t = &ptile[sz * 7 + sx];
+        if (!(t->c & 0x80) || t->kx != kx || t->kz != kz) {
+            clim_t k = climate_at(tx * 8 + 4, tz * 8 + 4);
+            t->kx = kx; t->kz = kz;
+            t->c = (uint8_t)(0x80 | (k.t < T_COLD + 20 ? LOOK_COLD : k.m < M_DESERT + 30 ? LOOK_DRY : k.m > M_WET ? LOOK_LUSH : 0));
+        }
+        pt_x = tx; pt_z = tz; c = pt_c = t->c & 3;
+    }
+    return !c && y > SEA + 23 ? LOOK_COLD : c;
+}
+
+int form_cover(int pf, int me, int look)
+{
+    switch (pf) {
+    case PF_GRASS:   { int g = 24 + (me - 60) / 8; return g < 10 ? 10 : g > 48 ? 48 : g; }
+    case PF_REED:    return 56;
+    case PF_FERN:    return look == LOOK_LUSH ? 44 : 22;
+    case PF_CUSHION: return 20;
+    case PF_SUCC:    return 8;
+    default:         return 0;
+    }
+}
+bool forms_grow = true;                                    /* (a test's switch: false, only the flowers as before) */
+/* The cell's plants (eco_plants: 16 codes a doubling, 0 half, 128 its own, 256 twice) as a share of 128: what a form's
+   cover is multiplied by (half the plants, half the tufts) */
+int plants_share(int p) { return p <= 128 ? 64 + p / 2 : p; }
+
+/* gen_column's cover on its top (h): flowers, the wild forms (world.h plant_form), young trees, bare ground, a desert's
+   bloom, the cell's plants (eco.c): grazed down, the open ground goes bare in patches and grows less; left to grow, more
+   plants and young trees. A wild form is a flower block whose place draws it as its form: one rule, here and in render.c. */
 void cover_column(int x, int z, int h, uint8_t *c)
 {
     if (h <= SEA || h + 1 >= BUILD_TOP || c[h + 1] != AIR) return;
@@ -431,8 +479,13 @@ void cover_column(int x, int z, int h, uint8_t *c)
     int te = k.t + k.a * climate_season() / 256, me = k.m + 24 * climate_wetyear() / 256;
     uint32_t r = hash4(x, 1, z, 17);
     int colour = FLOWER_R + ((vnoise2(x, z, 4, 16) >> 6) + ((r >> 8) % 5 == 0)) % 4;   /* patches of one colour */
-    if (top == SAND) {                                   /* a desert blooms after a wet year's rain, in the warm */
-        if (h > SEA + 1 && climate_wetyear() > 0 && me > M_DESERT - 12 && te > T_DESERT && (int)(r % 128) < (me - (M_DESERT - 12)) / 2) c[h + 1] = (uint8_t)colour;
+    bool covered = false;                                /* anything over it (render.c: the column's top above it) */
+    for (int y = h + 2; y < WH && !covered; y++) covered = (code_flags(c[y]) & F_OPAQUE) != 0;
+    int cls = plant_class(x, h + 1, z), pf = plant_form_of(gen_look, cls, gen_wet, covered, top == SAND, x, z);
+    if (top == SAND) {                                   /* a desert's cacti and its reeds by water; it blooms after a wet year's rain, in the warm */
+        if (h <= SEA + 1) return;
+        if (forms_grow && pf != PF_FORB) { if ((int)(r % 128) < form_cover(pf, me, cls)) c[h + 1] = (uint8_t)colour; return; }
+        if (climate_wetyear() > 0 && me > M_DESERT - 12 && te > T_DESERT && (int)(r % 128) < (me - (M_DESERT - 12)) / 2) c[h + 1] = (uint8_t)colour;
         return;
     }
     int t = tended(x, z), fs = fire_since(x, z);
@@ -440,21 +493,28 @@ void cover_column(int x, int z, int h, uint8_t *c)
     if (t < 0 || (fs >= 0 && fs < BURN_BARE)) { c[h] = DIRT; return; }   /* the dark's nest: the land round it dies; a fire's: black */
     int shade = 0, wood = 0;
     for (int y = h + 2; y < h + 12 && y < BUILD_TOP; y++) { shade += (c[y] & BM) == LEAVES; wood |= (c[y] & BM) != AIR && (c[y] & BM) != LEAVES; }   /* a crown overhead */
-    if (shade) {                                         /* its shade: the grass thins (a quarter bare, half under a thick crown), no flowers, no young trees; mushrooms */
+    int p = eco_plants(x, z);                            /* 128 its climate's own; 0 half the plants, 256 twice */
+    if (shade) {                                         /* its shade: the grass thins (a quarter bare, half under a thick crown), no flowers, no young trees; mushrooms, ferns */
         if (!wood && (int)((r >> 24) % 128) < fungi_fruit(x, z)) { c[h + 1] = (uint8_t)mushroom(x, z, r); gen_look |= LOOK_DEAD; return; }   /* (a flower over a column marked dead: a mushroom, world.h) */
-        if ((int)((r >> 20) % 4) < 1 + (shade > 2)) c[h] = DIRT;
+        if ((int)((r >> 20) % 4) < 1 + (shade > 2)) { c[h] = DIRT; return; }
+        if (forms_grow && covered && pf != PF_MUSH && (int)(r % 128) < form_cover(pf, me, cls) * plants_share(p) / 128) c[h + 1] = (uint8_t)colour;
         return;
     }
-    int p = eco_plants(x, z);                            /* 128 its climate's own; 0 half the plants, 256 twice */
     if (!t && scrub_grows) {                             /* thorn scrub (a town cuts it): a bush, or a young tree inside one */
         int s = scrub_at(x, z, p);
         if (s == 3) { c[h + 1] = SAPLING; return; }
         if (s && h + 2 < BUILD_TOP) { c[h + 1] = LEAVES; if (s == 2) c[h + 2] = LEAVES; return; }
     }
     if (p < 96 && (int)((r >> 24) % 128) < (96 - p) / 3) { c[h] = DIRT; return; }   /* grazed bare: a quarter of the ground at half the plants */
-    if (te < T_GROW) return;                             /* too cold to grow (the cold months): no flowers */
-    int f = (me - 60) / 12 + (te - T_GROW) / 16 + t * 8 + (fs >= 0 && fs < BURN_BLOOM) * 40 * (BURN_BLOOM - fs) / BURN_BLOOM;   /* of 128: by the rain and the warmth, more where tended, thick after a fire, thinning as the land fills */
-    if ((int)(r % 128) < f * p / 128) { c[h + 1] = (uint8_t)colour; return; }   /* and by the cell's plants */
+    if (forms_grow && pf != PF_FORB && pf != PF_MUSH) {  /* a perennial form: there the year round (winter shows it dry) */
+        if ((int)(r % 128) < form_cover(pf, me, cls) * plants_share(p) / 128) { c[h + 1] = (uint8_t)colour; return; }
+    } else {
+        if (te < T_GROW) return;                         /* too cold to grow (the cold months): no flowers */
+        int f = (me - 60) / 12 + (te - T_GROW) / 16 + t * 8 + (fs >= 0 && fs < BURN_BLOOM) * 40 * (BURN_BLOOM - fs) / BURN_BLOOM;   /* of 128: by the rain and the warmth, more where tended, thick after a fire, thinning as the land fills */
+        if (forms_grow) f *= 2;                          /* the herbs fill the half of the open ground the grass leaves them: the land's flowers as many */
+        if ((int)(r % 128) < f * p / 128) { c[h + 1] = (uint8_t)colour; return; }   /* and by the cell's plants */
+    }
+    if (te < T_GROW) return;
     if ((t > 0 || me > M_WET) && (int)((r >> 12) % 256) < (3 + t * 6) * p / 128) c[h + 1] = SAPLING;   /* young trees: the forest's edge, a town's */
 }
 
@@ -830,4 +890,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof fog_now + sizeof fog_aim + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cl_hold + sizeof cl_hour + sizeof sky_kind + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + sizeof scrub_grows + 1; }
+size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof fog_now + sizeof fog_aim + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cl_hold + sizeof cl_hour + sizeof sky_kind + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + sizeof scrub_grows + sizeof ptile + sizeof pt_seed + sizeof pt_x + sizeof pt_z + sizeof pt_c + 1; }
