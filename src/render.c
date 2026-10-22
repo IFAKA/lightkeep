@@ -185,7 +185,7 @@ static inline __attribute__((always_inline)) int walk_body(walk_t *w, int maxd, 
     for (;;) {
         if (tmx < tmy && tmx < tmz) {
             t = tmx; tmx += tdx;
-            if (t > maxd) { c = -1; break; }
+            if (t > maxd) { c = -3; break; }
             xp += SX * XS; pc += SX * XS;
             if (SX > 0 ? xp >= WIN * XS : xp < 0) { xp -= SX * WIN * XS; pc -= SX * WIN * XS; }
             c = pc[iy];                                      /* y = 0 is bedrock: never below */
@@ -193,12 +193,12 @@ static inline __attribute__((always_inline)) int walk_body(walk_t *w, int maxd, 
         } else if (tmy < tmz) {
             t = tmy; tmy += tdy; iy += SY;
             if (SY > 0 && iy >= ylim) { c = -2; break; }
-            if (t > maxd) { c = -1; break; }
+            if (t > maxd) { c = -4; break; }
             c = pc[iy];
             if (c & BM) { side = 1; break; }
         } else {
             t = tmz; tmz += tdz;
-            if (t > maxd) { c = -1; break; }
+            if (t > maxd) { c = -5; break; }
             zp += SZ * ZS; pc += SZ * ZS;
             if (SZ > 0 ? zp >= WIN * ZS : zp < 0) { zp -= SZ * WIN * ZS; pc -= SZ * WIN * ZS; }
             c = pc[iy];
@@ -253,9 +253,10 @@ static inline void march(float ex, float ey, float ez, float dx, float dy, float
     for (;;) {
         int r = walk(&w, maxd, ylim);
         if (r < 0) {
-            if (r == -1) {                       /* out of distance: with rock overhead at the ray's end (a cave seen from out or in) it is fog, not the sky */
-                int ex2 = ix0 + sx * ((w.tmx - tmx0) / tdx), ez2 = iz0 + sz * ((w.tmz - tmz0) / tdz);
-                if (in_window(ex2, ez2) && colh_at(ex2, ez2) > w.iy) h->t = TCAP - 1;
+            if (r <= -3) {                                   /* out of distance: with rock overhead at the ray's end (a cave seen from out or in) it is fog, not the sky */
+                int ex2 = ix0 + sx * ((w.tmx - tmx0) / tdx - (r == -3)), ez2 = iz0 + sz * ((w.tmz - tmz0) / tdz - (r == -5));   /* (the step that ran out was counted, not taken) */
+                if (!in_window(ex2, ez2)) { if (mood.cave) h->t = TCAP - 1; }
+                else if (colh_at(ex2, ez2) > w.iy - (r == -4 ? sy : 0)) h->t = TCAP - 1;
             }
             break;
         }
@@ -342,12 +343,12 @@ float ray_free(float x, float y, float z, float dx, float dy, float dz, float ma
 
 /* ---------- camera and sprites ---------- */
 
-typedef struct { int key, b, po, face, k, tg, u, v, t; uint16_t under; uint8_t wa, wd, wk, wu; } samp_t;   /* po: its palette (the land's look) */   /* wa < 32: water over `under` */
+typedef struct { int key, b, po, face, k, tg, u, v, t; uint16_t under; uint8_t wa, wd, wk, wu, cov; } samp_t;   /* po: its palette (the land's look) */   /* wa < 32: water over `under` */
 
 static struct {
     float ex, ey, ez, fx, fy, fz, rx, rz, ux, uy, uz, th, tv, bx, bz;
     int skip;
-    uint16_t sky, fogc;
+    uint16_t sky, fogc, fogd, fogu;   /* fogc: the view's (a cave's dark when in one); fogd: the day's air; fogu: under rock */
     float fog_mul, fog_sub;
     int fog_t0;                            /* depth where the fog starts */
     bool map;                              /* the map view: ex, ey, ez the middle of the picture's plane */
@@ -1291,6 +1292,7 @@ void cam_setup(void)
     cl_shade = cl_on && sky_S >= 6;                       /* by day */
     cl_ox = (float)(clouds.ax0 + clouds.wind * clouds.drift); cl_oz = (float)(clouds.az0 - clouds.drift / 4);
     sky_rows();
+    if (cam.skip == WATER || cam.map) cam.fogd = cam.fogu = cam.fogc;   /* (no day or dark air to tell apart) */
     {
         float f[3] = {cam.fx, cam.fy, cam.fz}, r[3] = {cam.rx, 0, cam.rz}, u[3] = {cam.ux, cam.uy, cam.uz};
         sky_setup(f, r, u, cam.th, cam.tv, cam.sky, cam.map, cam.skip == WATER);
@@ -1554,7 +1556,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     if (h->b == GRAVE && lvl < 3) lvl = 3;                 /* a grave shows faintly in the dark; it lights nothing */
     int tg = h->x == tgt_x && h->y == tgt_y && h->z == tgt_z;
     s->b = h->b; s->face = face; s->k = lk[lvl];
-    if (wet_k < 256 && lvl >= sky_S && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW))) s->k = s->k * wet_k >> 8;   /* (lvl in the key: the same) */ s->tg = tg; s->t = h->t; s->wa = 32; s->wd = s->wk = s->wu = 0;
+    if (wet_k < 256 && lvl >= sky_S && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW))) s->k = s->k * wet_k >> 8;   /* (lvl in the key: the same) */ s->tg = tg; s->t = h->t; s->wa = 32; s->wd = s->wk = s->wu = 0; s->cov = colh_at(h->x, h->z) > h->y + 1;   /* (rock overhead: its distance is the dark, not the day's air) */
     s->u = (int)(u * (8.0f * ONE)); s->v = (int)(v * (8.0f * ONE));
     s->key = h->b | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12;
     if (cl_shade && lvl >= sky_S && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && cl_shades(((float)h->x + 0.5f - cl_ox) * (1.0f / CLC) - 0.5f, ((float)h->z + 0.5f - cl_oz) * (1.0f / CLC) - 0.5f)) {
@@ -1593,6 +1595,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     if (row == 0 && face == 1) grass_turn(h->x, h->z, s);
 }
 
+static uint16_t fog_now;   /* the fog colour the next colour() fades to: tinted() sets it by whether rock is overhead */
 static inline uint16_t color(int b, int po, int face, int k, int tg, int u, int v, int t);
 
 static inline __attribute__((always_inline)) void sample(float ox, float oy, float oz, float dx, float dy, float dz, int maxd, bool map, samp_t *s)
@@ -1625,6 +1628,7 @@ static inline __attribute__((always_inline)) void sample(float ox, float oy, flo
     g.wh = 16; g.flow = 0;
     shade(&g, ox + dx * r, oy + dy * r, oz + dz * r, dx, dy, dz, map, &b);
     b.t += (int)(r * ONE);
+    fog_now = cam.fogd;
     s->under = color(b.b, b.po, b.face, b.k, b.tg, b.u, b.v, b.t);
     s->wa = wa;
 }
@@ -1658,7 +1662,7 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
     }
     if (k < 32) c = (uint16_t)(scale565(c, k) + moon_add[k]);
     if (t > cam.fog_t0) {
-        c = blend565(c, cam.fogc, fog_ease((int)((float)t * cam.fog_mul - cam.fog_sub)));
+        c = blend565(c, fog_now, fog_ease((int)((float)t * cam.fog_mul - cam.fog_sub)));
     }
     if (line) c = outline_of(c);
     return c;
@@ -1666,6 +1670,7 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
 
 static inline uint16_t tinted(const samp_t *c, int u, int v, int t)
 {
+    fog_now = c->cov ? cam.fogu : cam.fogd;
     uint16_t col = color(c->b, c->po, c->face, c->k, c->tg, u, v, t);
     if (!(c->wd | c->wk | c->wu)) return col;
     int lr = c->b == WATER ? 8 : look_row[c->b] - 1;
@@ -1804,9 +1809,12 @@ static void sky_rows(void)
         cl_lit = blend565(RGB565(lt > 255 ? 255 : lt, lt > 255 ? 255 : lt, lt + 6 > 255 ? 255 : lt + 6), horizon, 6);
         cl_dark = RGB565(dk, dk, dk + 10 > 255 ? 255 : dk + 10);
     }
-    cam.fogc = horizon;
+    cam.fogc = horizon; cam.fogd = horizon; cam.fogu = RGB565(14, 16, 24);
     if (mood.cave) cam.fogc = blend565(cam.fogc, RGB565(14, 16, 24), mood.cave * 2);   /* a cave: distance is the dark */
-    if (mood.tense) cam.fogc = blend565(cam.fogc, RGB565(20, 28, 70), mood.tense / 2); /* tension: nearer, colder */
+    if (mood.tense) {                                       /* tension: nearer, colder */
+        cam.fogc = blend565(cam.fogc, RGB565(20, 28, 70), mood.tense / 2);
+        cam.fogd = blend565(cam.fogd, RGB565(20, 28, 70), mood.tense / 2); cam.fogu = blend565(cam.fogu, RGB565(20, 28, 70), mood.tense / 2);
+    }
     for (int j = 0; j < RH; j++) {
         float a = cam.tv * (1.0f - (2.0f * (float)j + 1.0f) * (1.0f / RH));
         float n = 1.0f + a * a, q = n > 1.5f ? 1.25f : 1.0f;    /* 1/sqrt(n): Newton from a near guess */
@@ -1892,8 +1900,8 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
             for (int ii = 0; ii < G; ii++) {
                 int i = gi * G + ii, j = gj * G + jj, t;
                 uint16_t col;
-                if (ii == 0 && jj == 0) { col = A->key ? color_of(A) : A->t < TCAP ? cam.fogc : sky_row[j]; t = A->t; }
-                else if (flat && !A->key) { col = A->t < TCAP ? cam.fogc : sky_row[j]; t = A->t; }
+                if (ii == 0 && jj == 0) { col = A->key ? color_of(A) : A->t < TCAP ? cam.fogu : sky_row[j]; t = A->t; }
+                else if (flat && !A->key) { col = A->t < TCAP ? cam.fogu : sky_row[j]; t = A->t; }
                 else if (flat) {
                     int wa = (G - ii) * (G - jj), wb = ii * (G - jj), wc = (G - ii) * jj, wd = ii * jj;
                     t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> (2 * LG2);
@@ -1914,7 +1922,7 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                 } else {
                     samp_t s;
                     trace(i, j, map, &s);
-                    col = s.key ? color_of(&s) : s.t < TCAP ? cam.fogc : sky_row[j];
+                    col = s.key ? color_of(&s) : s.t < TCAP ? cam.fogu : sky_row[j];
                     t = s.t;
                 }
                 if (walls_any && wall_t[i] && t >= wall_t[i]) col = wall_px(i, j, col, t >= TCAP);   /* the wall is in front of what this ray found; a light's pillar paints over it */
