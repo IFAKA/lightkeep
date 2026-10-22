@@ -362,7 +362,8 @@ int main(int argc, char **argv)
             for (int c = 0; c < (int)(sizeof conds / sizeof *conds); c++) {
                 int id = ground[i], k = sfx_cat[id], n = 0;
                 double mx = 0, lo = 0, mean;
-                for (int r = 0; r < 4; r++) {        /* the mean of four casts */
+                for (int r = 0; r < 4; r++) {        /* the mean of four casts, on fixed dice: a new sound elsewhere moves nothing here */
+                    audio_dice(0x9E3779B9u + 7919u * (uint32_t)r);
                     n = render_in(id, conds[c], -1, 0, false, AUDIO_HZ * 4);
                     double m1; loudness(buf, n, 200, &m1, &mean);
                     mx += m1 / 4; lo += low_share(buf, n) * 25;
