@@ -368,7 +368,10 @@ void cover_column(int x, int z, int h, uint8_t *c)
     int t = tended(x, z), fs = fire_since(x, z);
     if (fs >= 0 && fs < BURN_BARE) gen_look |= LOOK_BURNT; /* black: ash */
     if (t < 0 || (fs >= 0 && fs < BURN_BARE)) { c[h] = DIRT; return; }   /* the dark's nest: the land round it dies; a fire's: black */
-    if (te < T_GROW) return;                              /* too cold to grow (the cold months): no flowers */
+    int shade = 0;
+    for (int y = h + 2; y < h + 12 && y < BUILD_TOP; y++) shade += (c[y] & BM) == LEAVES;   /* a crown overhead */
+    if (shade) { if ((int)((r >> 20) % 4) < 1 + (shade > 2)) c[h] = DIRT; return; }   /* its shade: the grass thins (a quarter bare, half under a thick crown), no flowers, no young trees */
+    if (te < T_GROW) return;                             /* too cold to grow (the cold months): no flowers */
     int f = (me - 60) / 12 + (te - T_GROW) / 16 + t * 8 + (fs >= 0 && fs < BURN_BLOOM) * 40 * (BURN_BLOOM - fs) / BURN_BLOOM;   /* of 128: by the rain and the warmth, more where tended, thick after a fire, thinning as the land fills */
     if ((int)(r % 128) < f) { c[h + 1] = (uint8_t)colour; return; }
     if ((t > 0 || me > M_WET) && (int)((r >> 12) % 256) < 3 + t * 6) c[h + 1] = SAPLING;   /* young trees: the forest's edge, a town's */
