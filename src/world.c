@@ -876,6 +876,8 @@ static void set_look(int col)
     clook[col >> 1] = (uint8_t)((clook[col >> 1] & ~(15 << s)) | gen_look << s);
 }
 
+static void water_spring_wake(int x, int y, int z);
+
 static void load_column(int x, int z, int sx, int sz)
 {
     int col = sz * WIN + sx;
@@ -883,13 +885,13 @@ static void load_column(int x, int z, int sx, int sz)
     set_look(col);
     edits_apply(x, z, col);
     update_colh(col);
+    for (int y = ctop[col] - 1; y > SEA + 3 && y > ctop[col] - 12; y--)   /* (a tree may stand over it) */
+        if (cell_id(vox[col * WH + y]) == WATER) { water_spring_wake(x, y, z); break; }   /* a generated spring has no edit to wake it */
 }
 
 static void recompute_top(void)
 {
     int t = 0;
-static void water_spring_wake(int x, int y, int z);
-
     for (int i = 0; i < WIN * WIN; i++) if (ctop[i] > t) t = ctop[i];   /* (a scan of every cell took a third of a frame that streams) */
     top = t;
 }
@@ -897,8 +899,6 @@ static void water_spring_wake(int x, int y, int z);
 /* A new row of columns at x (or z): light from torches near it. */
 static void relight_x(int x) { if (light_near(x, oz, x, oz + WIN - 1)) relight(x - LIGHT_R, 0, oz, x + LIGHT_R, WH - 1, oz + WIN - 1); }
 static void relight_z(int z) { if (light_near(ox, z, ox + WIN - 1, z)) relight(ox, 0, z - LIGHT_R, ox + WIN - 1, WH - 1, z + LIGHT_R); }
-    for (int y = ctop[col] - 1; y > SEA + 3 && y > ctop[col] - 12; y--)   /* (a tree may stand over it) */
-        if (cell_id(vox[col * WH + y]) == WATER) { water_spring_wake(x, y, z); break; }   /* a generated spring has no edit to wake it */
 
 /* The skylight distances beside a row that came or left are for columns at the window's edge, 24 blocks
  * away, where nothing is drawn or lit: they wait their turn, one rectangle a frame, so the frame that
@@ -1164,6 +1164,13 @@ static void wq_push(int x, int y, int z)
 
 static const int8_t wside[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
+/* A spring made with its column: look at the air round it, once, so it runs down its hill as a poured source does. */
+static void water_spring_wake(int x, int y, int z)
+{                                          /* (its neighbours may not be loaded yet: they are looked at, not tested, here) */
+    wq_push(x, y - 1, z);
+    for (int k = 0; k < 4; k++) wq_push(x + wside[k][0], y, z + wside[k][1]);
+}
+
 static int wlevel(int x, int y, int z)     /* of a WATER cell: 0 source, 1..7, 8 falling */
 {
     const edit_t *e = edit_find(x, y, z);
@@ -1176,13 +1183,6 @@ static bool wet(int x, int y, int z) { int b = get(x, y, z); return b == AIR || 
  * water or open cells beside it, as Minecraft's flow. The current that carries the player. */
 void water_flow(int x, int y, int z, float *fx, float *fz)
 {
-/* A spring made with its column: look at the air round it, once, so it runs down its hill as a poured source does. */
-static void water_spring_wake(int x, int y, int z)
-{                                          /* (its neighbours may not be loaded yet: they are looked at, not tested, here) */
-    wq_push(x, y - 1, z);
-    for (int k = 0; k < 4; k++) wq_push(x + wside[k][0], y, z + wside[k][1]);
-}
-
     int h = water_h16(x, y, z), vx = 0, vz = 0;
     for (int k = 0; k < 4; k++) {
         int nx = x + wside[k][0], nz = z + wside[k][1], b = get(nx, y, nz);
