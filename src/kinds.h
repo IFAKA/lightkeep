@@ -75,5 +75,11 @@ typedef struct { float kg, len; uint8_t r, g, b, wing, tail; } bird_t;   /* len:
 void bird_body(int song, int x, int z, unsigned who, bird_t *b);   /* who: which one (a little off its land's) */
 void fly_rgb(int look, int x, int z, uint8_t *rgb);   /* a butterfly's wings: look 0..3 one of its land's two hues */
 int  glow_period(int x, int z);            /* frames from one flash of a firefly there now to the next */
+/* The kinds of LIFE.md's small slots (small.h SK_FROG..SK_MOUSE): a usual mass, heavier in the cold (Bergmann) and
+   a little off for each one; its length; its colour from its land: a frog greener the wetter, browner the drier; a
+   mouse the colour of its ground, sandy in the dry open (Dice 1947, Hoekstra et al. 2006); a dragonfly blue or
+   green; a heron grey; a bat dark; and a second colour (a dragonfly's wings, a heron's dark crown and wing edge). */
+typedef struct { float kg, len; uint8_t r, g, b, r2, g2, b2; } small_body_t;   /* len: blocks, its longest (a heron's height) */
+void small_body(int kind, int look, int x, int z, unsigned who, small_body_t *b);
 
 #endif /* LK_KINDS_H */

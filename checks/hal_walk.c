@@ -43,7 +43,7 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 #define SEE    40.0f
 #define BEAST_PX 6.0f                            /* an animal clearly in view: its body this many pixels long on the 320 screen */
 
-typedef struct { float seen, wild, inview, beast, around, calm, gz, heard, moving, events, dead, birds, crickets, expect, small, flush, sk[4], sign, sg[8], dung, graze, moist; int kinds, songs; uint8_t kind[NKIND]; } score_t;   /* small: share of the time small life is in view; sk: each kind's (SK_ order); sign, sg: signs of life's (SG_ order); dung: piles a square metre of ground round the start, graze, moist: its cells' grazers and moisture */
+typedef struct { float seen, wild, inview, beast, around, calm, gz, heard, moving, events, dead, birds, crickets, expect, small, flush, sk[SK_N], sign, sg[8], dung, graze, moist; int kinds, songs; uint8_t kind[NKIND]; } score_t;   /* small: share of the time small life is in view; sk: each kind's (SK_ order); sign, sg: signs of life's (SG_ order); dung: piles a square metre of ground round the start, graze, moist: its cells' grazers and moisture */
 static int seg = SEG, hour = -1, too_near; static bool hold_hour; static float walk_turn;   /* hold_hour: the clock stands at hour; walk_turn: the walks' heading turned */   /* too_near: frames a sitting bird let the walker within 9.5 blocks */                 /* the walk's length and hour (-1: 7 in the morning) */
 
 static uint32_t trail_at(void) { trail_flush(); trail_hdr_t h = {0}; svc_blob_read(TRAIL_BLOB, 0, &h, sizeof h); return h.next; }
@@ -190,7 +190,7 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
     int calls0 = mobs_calls;
     uint32_t tr0 = trail_at();
     bool was[MAX_MOBS] = {0}; int gone[MAX_MOBS] = {0}; float lx[MAX_MOBS], lz[MAX_MOBS]; bool ran[MAX_MOBS] = {0};
-    int seen = 0, wild = 0, inv = 0, moving = 0, quiet = 0, dead = 0, heard_last = 0, birds_last = 0, sinv = 0, skv[4] = {0}, fl0 = small_flushes;
+    int seen = 0, wild = 0, inv = 0, moving = 0, quiet = 0, dead = 0, heard_last = 0, birds_last = 0, sinv = 0, skv[SK_N] = {0}, fl0 = small_flushes;
     bool swas[SMALL_SEE] = {0}, sflew[SMALL_SEE] = {0};
     int gnv = 0, gkv[8] = {0}, bv = 0, rv = 0, cv = 0;
     for (int f = 0; f < seg; f++) {
@@ -237,7 +237,7 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
             if (!m->type) gone[i] = 1000000;
             was[i] = v; lx[i] = m->x; lz[i] = m->z;
         }
-        bool sany = false, sk[4] = {0};
+        bool sany = false, sk[SK_N] = {0};
         for (int i = 0; i < SMALL_SEE; i++) {             /* small life (small.c): a bird, butterfly or firefly in view within 24 blocks */
             small_see_t o = {0};
             bool v = small_see(i, &o) && in_view(&e, o.x, o.y, o.z) && (o.x - e.x) * (o.x - e.x) + (o.z - e.z) * (o.z - e.z) < 24 * 24;
@@ -263,7 +263,7 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
         }
         gnv += gany; for (int k = 0; k < 8; k++) gkv[k] += gk[k];
         any |= sany; sinv += sany;
-        for (int k = 1; k < 4; k++) skv[k] += sk[k];
+        for (int k = 1; k < SK_N; k++) skv[k] += sk[k];
         inv += any; bv += clear; rv += round; cv += calm;
         int heard = ambience_played(AMB_BIRD) + ambience_played(AMB_CRICKET) + (mobs_calls - calls0);
         if (any || heard != heard_last) quiet = 0; else if (++quiet > dead) dead = quiet;
@@ -276,7 +276,7 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
     }
     float min = (float)seg / (60 * TARGET_FPS);
     s->seen = seen / min; s->wild = wild / min; s->inview = (float)inv / seg; s->beast = (float)bv / seg; s->around = (float)rv / seg; s->calm = (float)cv / seg; s->moving = moving / min; s->small = (float)sinv / seg; s->flush = (small_flushes - fl0) / min;
-    for (int k = 1; k < 4; k++) s->sk[k] = (float)skv[k] / seg;
+    for (int k = 1; k < SK_N; k++) s->sk[k] = (float)skv[k] / seg;
     s->sign = (float)gnv / seg; for (int k = 0; k < 8; k++) s->sg[k] = (float)gkv[k] / seg;
     s->birds = ambience_played(AMB_BIRD) / min; s->expect /= (float)seg / TARGET_FPS; s->crickets = ambience_played(AMB_CRICKET) / min;
     for (int k = 200; k < 200 + NSONG; k++) s->songs += s->kind[k];
@@ -435,6 +435,9 @@ int main(int argc, char **argv)
     CHECK(sm1 >= 0.15f && sm1 > sm0, "small life in view on a summer day at least 15%% of the time, more than a spring morning (%.0f%%, %.0f%%)", 100 * sm1, 100 * sm0);
     CHECK(glow >= 0.03f, "fireflies on a summer evening (%.0f%% of the time in view)", 100 * glow);
     CHECK(glow_w == 0, "none on a winter evening (%.0f%%)", 100 * glow_w);
+    float newk = 0;                                         /* LIFE.md step 3: the four new slots are theirs, and none come yet (steps 6-9) */
+    for (int z = 0; z < 4; z++) for (int k = SK_FROG; k < SK_N; k++) newk += s[z].sk[k] + su[z].sk[k] + ev[z].sk[k] + wi[z].sk[k];
+    CHECK(newk == 0, "no frog, bat, dragonfly, heron or mouse comes before its own step (%.1f%%)", 100 * newk);
     hour = -1;
 
     /* crickets: a warm summer night has them, chirping faster the warmer (Dolbear); a night under 13 C none */

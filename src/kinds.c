@@ -410,6 +410,30 @@ void fly_rgb(int look, int x, int z, uint8_t *rgb)
     for (int i = 0; i < 3; i++) rgb[i] = (uint8_t)((float)hue[k][i] * L);
 }
 
+void small_body(int kind, int look, int x, int z, unsigned who, small_body_t *b)
+{
+    static const struct { uint16_t g; uint8_t cm; uint8_t rgb[2][3], two[3]; } k[SK_N] = {   /* grams, cm long; colour dry/wet; second */
+        [SK_FROG]  = {25, 8,  {{150, 112, 62}, {112, 118, 50}}, {225, 190, 70}},    /* a common frog: brown on dry ground, olive by water; gold eyes */
+        [SK_BAT]   = {8, 22,  {{70, 52, 42}, {58, 44, 38}}, {40, 32, 30}},          /* a pipistrelle: 22 cm wing to wing */
+        [SK_DART]  = {1, 7,   {{40, 110, 210}, {50, 160, 70}}, {200, 220, 230}},    /* a dragonfly: blue or green, glassy wings */
+        [SK_HERON] = {1500, 95, {{150, 155, 165}, {140, 148, 160}}, {45, 45, 55}},  /* a grey heron: 95 cm standing */
+        [SK_MOUSE] = {20, 9,  {{170, 140, 95}, {110, 82, 58}}, {200, 170, 160}},    /* a wood mouse: sandy in the dry open, dark where wet */
+    };
+    int home = kind_home(x, z), c = home >> 4, w = home & 15;
+    kind = kind >= SK_FROG && kind < SK_N ? kind : SK_FROG;
+    uint32_t h = hash4((int)who, kind, home, 89);
+    float cold = (float)c / 15, wet = (float)w / 15, e = 0.9f + 0.2f * (float)(h & 255) / 255;
+    b->kg = (float)k[kind].g * 0.001f * expf(0.6f * (cold - 0.5f)) * e;
+    b->len = (float)k[kind].cm * 0.01f * cbrtf(expf(0.6f * (cold - 0.5f)) * e);
+    float m = kind == SK_DART ? (float)(look & 1) : wet;   /* a dragonfly: its look picks blue or green */
+    float L = kind == SK_FROG || kind == SK_MOUSE ? 1.1f - 0.3f * cold : 1;   /* darker in the cold (Gloger, Zeuss) */
+    uint8_t *o = &b->r;
+    for (int i = 0; i < 3; i++) {
+        o[i] = (uint8_t)clampi((int)(((1 - m) * k[kind].rgb[0][i] + m * k[kind].rgb[1][i]) * L), 0, 255);
+        o[3 + i] = k[kind].two[i];
+    }
+}
+
 int glow_period(int x, int z)
 {
     float t = (float)(climate_temp_now(x, z) - T_FREEZE) / DEG;   /* C: the flash a chemical step, about twice as fast each 10 C */

@@ -13,6 +13,10 @@
  *               place, each a half-second flash every
  *               2 to 7 s (Photinus kinds), slower the colder the night (kinds.c glow_period)
  *
+ * Four more slots hold the kinds of LIFE.md (step 3: their slots, motion and medium; where and when each comes are
+ * steps 6-9): a frog (sits and hops, or its eyes in the water), a bat (a jinking loop up in the air), a dragonfly
+ * (hovers, darts), a heron (stands, wades) and a mouse (runs in dashes, or peeks from its hole).
+ *
  * They move on 4-frame steps (fireflies 8), so a still view redraws seldom.
  */
 #include <math.h>
@@ -174,9 +178,22 @@ static void land(sm_t *s)                  /* the flight's end: down on the grou
 
 void small_put_as(int x, int z, int song, bool fly)   /* (tests) a bird of this song here, on the ground or passing over */
 {
-    for (int i = 0; i < SMALL_N; i++)
+    for (int i = 0; i < SMALL_OLD; i++)
         if (!sm[i].kind) {
             sm[i] = (sm_t){(int16_t)x, (int16_t)z, (uint8_t)(colh_at(x, z) + (fly ? 2 : 0)), SK_BIRD, (uint8_t)(song | (fly ? L_PASS : 0)), 0, (uint16_t)(fly ? now | 1 : 0)};
+            return;
+        }
+}
+void small_put_fly(int x, int z, int look)
+{
+    for (int i = 0; i < SMALL_OLD; i++)
+        if (!sm[i].kind) { sm[i] = (sm_t){(int16_t)x, (int16_t)z, (uint8_t)colh_at(x, z), SK_FLY, (uint8_t)(look & 3), 0, 0}; return; }
+}
+void small_put_kind(int x, int y, int z, int kind, int medium, int look)
+{
+    for (int i = SMALL_OLD; i < SMALL_N; i++)
+        if (!sm[i].kind) {
+            sm[i] = (sm_t){(int16_t)x, (int16_t)z, (uint8_t)y, (uint8_t)kind, (uint8_t)((look & 7) | (medium & 3) << 3), 0, 0};
             return;
         }
 }
@@ -213,10 +230,10 @@ void small_tick(uint32_t frame)
         }
     }
     if (frame % 8) return;
-    sm_t *o = &sm[frame / 8 % SMALL_N];                /* one a step: gone if its weather went */
+    sm_t *o = &sm[frame / 8 % SMALL_OLD];              /* one a step: gone if its weather went */
     if ((o->kind == SK_FLY && !fly_ok(o->x, o->z)) || (o->kind == SK_GLOW && !glow_ok(o->x, o->z))) o->kind = 0;
     sm_t *f = NULL;
-    for (int i = 0; i < SMALL_N; i++) if (!sm[i].kind) f = &sm[i];
+    for (int i = 0; i < SMALL_OLD; i++) if (!sm[i].kind) f = &sm[i];   /* (the LIFE.md kinds' slots are theirs) */
     if (!f || P.y < (float)colh_at(px, pz) - 3) return;   /* full, or under the ground */
     switch (frame / 8 % 3) {
     case 0: {                                      /* the place's birds: a quarter of its songs a minute sitting near, half passing over a minute */
@@ -239,8 +256,10 @@ bool small_see(int i, small_see_t *o)
     uint32_t q = now & ~3u;                            /* moves on 4-frame steps */
     float ph = (float)((i * 37 + j * 91 + s->x * 7 + s->z) & 255) * 0.1f, x = (float)s->x + 0.5f, y = (float)s->y, z = (float)s->z + 0.5f;
     o->kind = s->kind; o->look = s->look & 7; o->wing = 0; o->who = (uint8_t)i; o->hx = s->x; o->hz = s->z; o->trunk = s->kind == SK_BIRD && !s->t && (s->look & L_TRUNK);
+    o->medium = s->kind >= SK_FROG ? SMALL_MED(s->look) : s->kind == SK_BIRD && !s->t ? LM_GROUND : LM_AIR;
     if (s->kind == SK_BIRD && s->t) {                  /* flying */
-        fly_pos(s, (uint16_t)(now - s->t), &x, &y, &z);
+        int dt = (int16_t)(uint16_t)(now - s->t);     /* (t is the frame | 1: on an even frame it is the next one) */
+        fly_pos(s, dt < 0 ? 0 : dt, &x, &y, &z);
         o->wing = 1 + (now >> 1 & 1);
     } else if (s->kind == SK_BIRD) {                   /* a hop every 2 s, pecking */
         uint32_t h = hash4(s->x, s->z, (int)(now >> 6), 11);
@@ -255,6 +274,30 @@ bool small_see(int i, small_see_t *o)
         float b = fsin((float)q * 0.11f + ph);
         x += 0.7f * fsin((float)q * 0.05f + ph); z += 0.7f * fsin((float)q * 0.037f + ph * 2); y += 0.45f + 0.3f * (b < 0 ? -b : b);
         o->wing = 1 + (now >> 2 & 1);
+    } else if (s->kind == SK_FROG) {                   /* sitting, a hop every few seconds; in the water its eyes at the top */
+        uint32_t h = hash4(s->x, s->z, (int)(now >> 6), 71);
+        if (o->medium != LM_WATER && !(h & 3) && (now & 63) < 8) { y += 0.15f; x += ((float)(h >> 2 & 3) - 1.5f) * 0.05f * (float)(now & 7); o->wing = 1; }
+    } else if (s->kind == SK_BAT) {                    /* a jinking loop round its spot, 2-4 blocks up, wings fast */
+        float a = (float)q * 0.09f + ph;
+        x += 2.5f * fsin(a) + 0.6f * fsin(a * 3.7f); z += 2.5f * fcos(a * 1.3f) + 0.6f * fcos(a * 4.1f); y += 2.8f + 0.8f * fsin(a * 2.3f);
+        o->wing = 1 + (now >> 1 & 1);
+    } else if (s->kind == SK_DART) {                   /* hovers a second, darts to the next spot in four frames */
+        uint32_t k = now >> 5, a = hash4(s->x, s->z, (int)k, 73), b = hash4(s->x, s->z, (int)k - 1, 73);
+        float f = (now & 31) < 4 ? (float)(q & 31) * 0.25f : 1, ax = ((float)(a & 15) - 7.5f) * 0.12f, az = ((float)(a >> 4 & 15) - 7.5f) * 0.12f;
+        float bx = ((float)(b & 15) - 7.5f) * 0.12f, bz = ((float)(b >> 4 & 15) - 7.5f) * 0.12f;
+        x += bx + (ax - bx) * f; z += bz + (az - bz) * f; y += 0.7f + (float)(a >> 8 & 3) * 0.1f;
+        o->wing = 1 + (now >> 1 & 1);
+    } else if (s->kind == SK_HERON) {                  /* stands still, a slow step now and then */
+        uint32_t h = hash4(s->x, s->z, (int)(now >> 7), 79);
+        x += ((float)(h & 3) - 1.5f) * 0.15f; z += ((float)(h >> 2 & 3) - 1.5f) * 0.15f;
+    } else if (s->kind == SK_MOUSE) {                  /* out: short dashes and stops; in its hole: the head at the mouth */
+        if (o->medium != LM_SOIL) {
+            uint32_t k = now >> 4, a = hash4(s->x, s->z, (int)k, 83), b = hash4(s->x, s->z, (int)k - 1, 83);
+            float f = (now & 15) < 8 ? (float)(q & 15) * 0.125f : 1;
+            float ax = ((float)(a & 7) - 3.5f) * 0.1f, az = ((float)(a >> 3 & 7) - 3.5f) * 0.1f, bx = ((float)(b & 7) - 3.5f) * 0.1f, bz = ((float)(b >> 3 & 7) - 3.5f) * 0.1f;
+            x += bx + (ax - bx) * f; z += bz + (az - bz) * f;
+            o->wing = f < 1;                               /* running */
+        }
     } else {                                           /* a firefly: drifting low, lit a half second each period */
         if ((now + (uint32_t)(i * 3 + j) * 53) % (2u * s->dir) >= 15) return false;
         q = now & ~7u;

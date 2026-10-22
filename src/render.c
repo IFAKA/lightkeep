@@ -1477,7 +1477,48 @@ static void add_small(void)
             uint16_t c = RGB565(wing[0], wing[1], wing[2]);
             if (o.wing == 1) add_shape(o.x, o.y, o.z, 0.16f, 0.08f, two, 2, 1, c, false);
             else add_dot(o.x, o.y, o.z, 0.06f, c);
-        } else add_shape(o.x, o.y, o.z, 0.08f, 0.08f, dot_px, 1, 1, RGB565(210, 255, 90), true);
+        } else if (o.kind == SK_GLOW) add_shape(o.x, o.y, o.z, 0.08f, 0.08f, dot_px, 1, 1, RGB565(210, 255, 90), true);
+        else {                                         /* a LIFE.md kind: its body (kinds.c small_body) and its own outline */
+            static const uint8_t frog[15] = {0, 0, 0, 1, 1,  0, 1, 1, 1, 1,  1, 1, 1, 1, 0},   /* sitting, head up */
+                leap[12] = {0, 0, 0, 1, 1, 1,  1, 1, 1, 1, 0, 0}, eyes[3] = {1, 0, 1},
+                bat[2][21] = {{1, 0, 0, 0, 0, 0, 1,  1, 1, 0, 1, 0, 1, 1,  0, 1, 1, 1, 1, 1, 0},   /* wings up; down, the fingers' scallops */
+                              {0, 0, 0, 1, 0, 0, 0,  0, 1, 1, 1, 1, 1, 0,  1, 1, 0, 1, 0, 1, 1}},
+                body[6] = {1, 1, 1, 1, 1, 1}, wings[2][4] = {{1, 1, 1, 1}, {0, 1, 1, 0}},
+                heron[28] = {0, 1, 1, 1,  0, 1, 0, 0,  1, 1, 0, 0,  1, 1, 1, 0,  1, 1, 1, 1,  0, 1, 0, 0,  0, 1, 0, 0},   /* head and bill, the neck's S, legs */
+                mouse[10] = {0, 0, 1, 1, 1,  1, 1, 1, 1, 0};   /* body, and the tail behind */
+            small_body_t b;
+            small_body(o.kind, o.look, o.hx, o.hz, o.who, &b);
+            uint16_t c = RGB565(b.r, b.g, b.b), c2 = RGB565(b.r2, b.g2, b.b2);
+            float L = b.len, least = o.kind == SK_DART ? 0.12f : 0.16f;   /* drawn at least this long: a frog, a mouse, a dragonfly
+                                                                                twice their size, or at 3 blocks they are a smudge */
+            if (L < least) L = least;
+            if ((o.kind == SK_FROG || o.kind == SK_MOUSE || o.kind == SK_HERON) && o.medium == LM_GROUND && !o.wing)
+                add_shape(o.x, o.y + 0.01f, o.z, L * (o.kind == SK_HERON ? 0.5f : 1.3f), L * 0.12f, dot_px, 1, 1, RGB565(24, 30, 18), false);   /* its shadow on the ground under it */
+            switch (o.kind) {
+            case SK_FROG:
+                if (o.medium == LM_WATER) add_shape(o.x, o.y + 0.02f, o.z, L * 0.5f, L * 0.15f, eyes, 3, 1, c2, false);
+                else if (o.wing) add_shape(o.x, o.y + L * 0.2f, o.z, L * 1.3f, L * 0.4f, leap, 6, 2, c, false);
+                else {
+                    add_shape(o.x, o.y + L * 0.3f, o.z, L, L * 0.6f, frog, 5, 3, c, false);
+                    add_shape(o.x + cam.rx * L * 0.3f, o.y + L * 0.52f, o.z + cam.rz * L * 0.3f, L * 0.2f, L * 0.2f, dot_px, 1, 1, c2, false);   /* its gold eye */
+                }
+                break;
+            case SK_BAT: add_shape(o.x, o.y, o.z, L, L * 0.4f, bat[o.wing == 2], 7, 3, c, false); break;
+            case SK_DART:
+                add_shape(o.x, o.y + L * 0.12f, o.z, L * 0.8f, L * 0.12f, wings[o.wing == 2], 4, 1, c2, false);
+                add_shape(o.x, o.y, o.z, L, L * 0.12f, body, 6, 1, c, false);
+                break;
+            case SK_HERON: {
+                int rows = o.medium == LM_WATER ? 5 : 7;    /* wading: its legs under the water */
+                add_shape(o.x, o.y + L * (float)rows / 14, o.z, L * 0.45f, L * (float)rows / 7, heron, 4, rows, c, false);
+                add_shape(o.x, o.y + L * ((float)rows - 0.5f) / 7, o.z, L * 0.11f, L * 0.14f, dot_px, 1, 1, c2, false);   /* the dark crown */
+                break;
+            }
+            default:
+                if (o.medium == LM_SOIL) add_shape(o.x, o.y + L * 0.12f, o.z, L * 0.4f, L * 0.25f, two, 2, 1, c, false);   /* its head at the hole */
+                else add_shape(o.x, o.y + L * 0.22f, o.z, L * 1.6f, L * 0.45f, mouse, 5, 2, c, false);
+            }
+        }
     }
 }
 

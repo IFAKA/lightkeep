@@ -20,8 +20,15 @@
  *            one's pace a Q10 of 2-3; a mouse out at night, a deer at dusk, a frog resting under 13 C; a 6 kg fox's
  *            prey window 0.01-2 kg, wider apart in water, a pack's reaching its own size
  *
+ *   small    the small slots' kinds (LIFE.md 3): a frog, a frog in water, a bat, a dragonfly, a heron and a mouse each
+ *            drawn alone 3-7 blocks off in three lands: the nearest other drawing is its own kind in 9 of 10 at least,
+ *            each stands out from the ground under it (0.12 of full a channel or more; a sitting bird 0.15), and a bird
+ *            or butterfly is taken for a new kind at most once in 18
+ *
  * usage: build/fauna [DIR]   (exit status 1 on a failure; DIR: lineup.ppm, wild ones of 0.5 to 100 kg side by side;
- *        birds0..2a/b.ppm, the eight ways of life sitting, and four passing over, in a cold, a middling and a warm wet land)
+ *        birds0..2a/b.ppm, the eight ways of life sitting, and four passing over, in a cold, a middling and a warm wet land;
+ *        small.ppm: each small kind 3 blocks off as on the screen, in the
+ *        three lands; small0.ppm, small1.ppm: the new kinds side by side, then in their other media with a bird and a butterfly)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -114,6 +121,149 @@ static void lineup(const char *dir)                 /* grazers of 0.5, 3, 15, 60
         }
         int h = kind_home(bx, bz);
         printf("birds%d.ppm: cold %d, wet %d, trees %d\n", l, h >> 4, h & 15, tree_share(bx, bz));
+    }
+}
+
+/* Small life told apart at game size (LIFE.md step 3): each kind drawn alone 3, 5 and 7 blocks off in three lands, two
+   of each, against the same view empty; what is left on the screen is its drawing: its box squeezed to 6x6 cells
+   (how much of each is filled), the box's shape and its mean colour. Each drawing's nearest other must be of its own
+   kind. (A field's own dots, flowers and grass, are not there: the field is cleared to grass.) */
+enum { RK_SIT, RK_FLY, RK_BFLY, RK_FROG, RK_FROGW, RK_BAT, RK_DART, RK_HERON, RK_MOUSE, RK_N };
+static const char *const rk_name[RK_N] = {"bird", "bird flying", "butterfly", "frog", "frog in water", "bat", "dragonfly", "heron", "mouse"};
+static const int rk_kind[RK_N] = {SK_BIRD, SK_BIRD, SK_FLY, SK_FROG, SK_FROG, SK_BAT, SK_DART, SK_HERON, SK_MOUSE};
+#define NF 41
+static int box[4];                                  /* the last drawing's box on the screen */
+static double contrast;                              /* the last drawing's colour against the ground under it (0..1 a channel) */
+static bool drawing(const uint16_t *a, const uint16_t *b, float *f)   /* b with it, a without: its features */
+{
+    contrast = 0;
+    int x0 = SCREEN_W, y0 = SCREEN_H, x1 = -1, y1 = -1, n = 0;
+    double r = 0, g = 0, bl = 0;
+    for (int y = 0; y < SCREEN_H; y++) for (int x = 0; x < SCREEN_W; x++) {
+        uint16_t c = b[y * SCREEN_W + x];
+        if (c == a[y * SCREEN_W + x]) continue;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        r += (c >> 11 & 31) / 31.0; g += (c >> 5 & 63) / 63.0; bl += (c & 31) / 31.0; n++;
+        uint16_t u = a[y * SCREEN_W + x];
+        double dr = (c >> 11 & 31) / 31.0 - (u >> 11 & 31) / 31.0, dg = (c >> 5 & 63) / 63.0 - (u >> 5 & 63) / 63.0, db = (c & 31) / 31.0 - (u & 31) / 31.0;
+        contrast += sqrt((dr * dr + dg * dg + db * db) / 3);
+    }
+    if (!n) return false;
+    contrast /= n;
+    box[0] = x0; box[1] = y0; box[2] = x1; box[3] = y1;
+    int w = x1 - x0 + 1, h = y1 - y0 + 1;
+    memset(f, 0, NF * sizeof *f);
+    for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++)
+        if (b[y * SCREEN_W + x] != a[y * SCREEN_W + x]) f[(y - y0) * 6 / h * 6 + (x - x0) * 6 / w] += 36.0f / (float)(w * h);
+    f[36] = 1.5f * logf((float)h / (float)w);
+    f[37] = (float)(2 * r / n); f[38] = (float)(2 * g / n); f[39] = (float)(2 * bl / n);
+    f[40] = 0.4f * logf((float)n);                      /* how big: it shrinks with distance, so it weighs little */
+    return true;
+}
+
+static void small_read(const char *dir)
+{
+    static float feat[RK_N * 18][NF];
+    static int cls[RK_N * 18];
+    static uint16_t fa[SCREEN_W * SCREEN_H], fb[SCREEN_W * SCREEN_H], sheet[3 * 40 * RK_N * 40];
+    int n = 0, ncon[RK_N] = {0}, px1 = 0, pz1 = 0, py1 = 0;
+    double con[RK_N] = {0};
+    static const int lands[3][2] = {{0, -5000}, {0, 0}, {3000, 3000}};
+    for (int l = 0; l < 3; l++) {
+        int bx = lands[l][0], bz = lands[l][1];
+        for (int t = 0; t < 4000; t += 97) {
+            int x = bx + (t % 13) * 37, z = bz + t / 13 * 41, h = kind_home(x, z), c = h >> 4, w = h & 15;
+            if ((l == 0 && c >= 12) || (l == 1 && c >= 6 && c <= 9) || (l == 2 && c <= 4 && w >= 9)) { bx = x; bz = z; break; }
+        }
+        world_load((float)bx + 0.5f, (float)bz + 0.5f);
+        int gy = colh_at(bx, bz);
+        for (int dz = -8; dz <= 8; dz++) for (int dx = -2; dx <= 12; dx++) {
+            set_block(bx + dx, gy - 1, bz + dz, GRASS);
+            for (int y = gy; y < gy + 12 && y < WH; y++) set_block(bx + dx, y, bz + dz, AIR);
+        }
+        P.x = (float)bx + 0.5f; P.z = (float)bz + 0.5f; P.y = (float)gy; P.yaw = 0.0f; P.pitch = -0.2f;
+        M.tod = LK_DAY_LEN / 3;
+        for (int i = 0; i < 4; i++) { input_t in = {0}; runner_step(in); }
+        for (int k = 0; k < RK_N; k++) for (int d = 3; d <= 7; d += 2) for (int v = 0; v < 2; v++) {
+            int x = bx + d, z = bz + (v ? 1 : -1), y = gy, med = LM_GROUND;
+            if (k == RK_FROGW) { set_block(x, gy - 1, z, WATER); med = LM_WATER; }
+            mobs_clear(); small_clear();
+            game_render_full(fa);
+            if (k == RK_SIT) small_put_as(x, z, (l * 3 + d + v * 4) % NSONG, false);
+            else if (k == RK_FLY) small_put_as(x, z, (l * 3 + d + v * 4) % NSONG, true);
+            else if (k == RK_BFLY) small_put_fly(x, z, v);
+            else small_put_kind(x, rk_kind[k] == SK_BAT ? gy - 2 : y, z, rk_kind[k], med, v);
+            game_render_full(fb);
+            if (k == RK_FROGW) set_block(x, gy - 1, z, GRASS);
+            if (drawing(fa, fb, feat[n])) {
+                con[k] += contrast; ncon[k]++; cls[n++] = k;
+                if (d == 3 && v == 0) for (int y = 0; y < 40; y++) for (int x = 0; x < 40; x++) {   /* the sheet: 40x40 round it, as on the screen */
+                    int sx = (box[0] + box[2]) / 2 - 20 + x, sy = (box[1] + box[3]) / 2 - 20 + y;
+                    sheet[(l * 40 + y) * (RK_N * 40) + k * 40 + x] = sx >= 0 && sx < SCREEN_W && sy >= 0 && sy < SCREEN_H ? fb[sy * SCREEN_W + sx] : 0;
+                }
+            }
+        }
+        if (l == 1) px1 = bx, pz1 = bz, py1 = gy;
+    }
+    int ok[RK_N] = {0}, all[RK_N] = {0}, as[RK_N][RK_N] = {{0}};
+    for (int i = 0; i < n; i++) {
+        int best = -1; float bd = 1e30f;
+        for (int j = 0; j < n; j++) {
+            if (j == i) continue;
+            float d = 0;
+            for (int q = 0; q < NF; q++) d += (feat[i][q] - feat[j][q]) * (feat[i][q] - feat[j][q]);
+            if (d < bd) { bd = d; best = j; }
+        }
+        int a = cls[i], b = rk_kind[cls[best]] == rk_kind[a] ? a : cls[best];   /* a frog in water for a frog: still a frog */
+        all[a]++; ok[a] += b == a; as[a][b]++;
+    }
+    if (dir) {                                           /* the pictures: the new kinds 3 blocks off, side by side (small0), and in their other media with a bird and a butterfly (small1) */
+        int bx = px1, bz = pz1, gy = py1;
+        char path[256];
+        world_load((float)bx + 0.5f, (float)bz + 0.5f);
+        P.x = (float)bx + 0.5f; P.z = (float)bz + 0.5f; P.y = (float)gy; P.yaw = 0.0f; P.pitch = -0.45f;
+        for (int i = 0; i < 4; i++) { input_t in = {0}; runner_step(in); }
+        mobs_clear(); small_clear();
+        small_put_kind(bx + 3, gy, bz - 1, SK_FROG, LM_GROUND, 0); small_put_kind(bx + 3, gy, bz, SK_MOUSE, LM_GROUND, 0);
+        small_put_kind(bx + 3, gy, bz + 1, SK_DART, LM_AIR, 0); small_put_kind(bx + 4, gy, bz + 2, SK_HERON, LM_GROUND, 0);
+        game_render_full(fb);
+        snprintf(path, sizeof path, "%s/small0.ppm", dir); ppm(path, fb);
+        set_block(bx + 3, gy - 1, bz - 1, WATER);
+        small_clear();
+        small_put_kind(bx + 3, gy, bz - 1, SK_FROG, LM_WATER, 0); small_put_kind(bx + 3, gy, bz, SK_MOUSE, LM_SOIL, 0);
+        small_put_kind(bx + 4, gy - 2, bz, SK_BAT, LM_AIR, 0); small_put_kind(bx + 3, gy, bz + 2, SK_DART, LM_AIR, 1);
+        small_put_as(bx + 3, bz + 1, SONG_SWEEP, false); small_put_fly(bx + 3, bz - 2, 0);
+        game_render_full(fb);
+        snprintf(path, sizeof path, "%s/small1.ppm", dir); ppm(path, fb);
+        snprintf(path, sizeof path, "%s/small.ppm", dir);   /* each kind 3 blocks off in the cold, the middling and the warm wet land, as on the screen */
+        FILE *f = fopen(path, "wb");
+        if (f) {
+            fprintf(f, "P6\n%d %d\n255\n", RK_N * 40 * 3, 120 * 3);
+            for (int y = 0; y < 360; y++) for (int x = 0; x < RK_N * 120; x++) {
+                uint16_t c = sheet[(y / 3) * (RK_N * 40) + x / 3];
+                unsigned char rgb[3] = {(unsigned char)((c >> 11 & 31) * 255 / 31), (unsigned char)((c >> 5 & 63) * 255 / 63), (unsigned char)((c & 31) * 255 / 31)};
+                fwrite(rgb, 1, 3, f);
+            }
+            fclose(f);
+        }
+        set_block(bx + 3, gy - 1, bz - 1, GRASS);
+    }
+    printf("small life told apart (nearest other drawing its own kind, of 18 each):");
+    for (int k = 0; k < RK_N; k++) printf(" %s %d/%d", rk_name[k], ok[k], all[k]);
+    printf("\n  against the ground (0..1):");
+    for (int k = 0; k < RK_N; k++) printf(" %s %.2f", rk_name[k], ncon[k] ? con[k] / ncon[k] : 0);
+    printf("\n");
+    for (int k = 0; k < RK_N; k++) for (int j = 0; j < RK_N; j++)
+        if (j != k && as[k][j]) printf("  %s taken for %s %d times\n", rk_name[k], rk_name[j], as[k][j]);
+    for (int k = RK_FROG; k < RK_N; k++) {
+        double c = ncon[k] ? con[k] / ncon[k] : 0;
+        CHECK(all[k] >= 14 && ok[k] * 10 >= all[k] * 9, "a %s tells apart from the rest at game size (%d of %d drawn)", rk_name[k], ok[k], all[k]);
+        CHECK(c >= 0.12, "a %s stands out from the ground under it (%.2f; a sitting bird %.2f)", rk_name[k], c, ncon[RK_SIT] ? con[RK_SIT] / ncon[RK_SIT] : 0);
+    }
+    for (int k = 0; k < RK_FROG; k++) {
+        int as_new = 0;
+        for (int j = RK_FROG; j < RK_N; j++) as_new += as[k][j];
+        CHECK(all[k] >= 16 && as_new <= 1, "a %s is not taken for a new kind (%d of %d)", rk_name[k], as_new, all[k]);
     }
 }
 
@@ -277,6 +427,7 @@ int main(int argc, char **argv)
         CHECK(pow(10, phi) >= 40, "R4: a pack takes prey its own size");
     }
 
+    small_read(argc > 1 ? argv[1] : NULL);
     if (argc > 1) lineup(argv[1]);
     printf("fauna: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

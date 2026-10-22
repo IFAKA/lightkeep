@@ -229,7 +229,7 @@ none at night, each land with songs of its own; a wet wood's dawn 20-45 a minute
 plain's or less; crickets on an 18 C summer night (12 a minute), none on a cold one. build/sound: each song in the
 ambience's loudness, two birds of one place a band apart.
 
-Small life seen (small.c, ALIVE.md step 3): up to 6 small lives round you at once, drawn from the place and never
+Small life seen (small.c, ALIVE.md step 3): up to 6 small lives round you at once (10 slots, 4 kept for the kinds below), drawn from the place and never
 saved (no RAM per bird past the 6 slots). The birds are the chorus's own: as many sit within 26 blocks as the place's
 song rate holds (a quarter of it, at most 3), on a crown, on a trunk's side facing you, or on open ground, each in its
 song's way of life (robin, blackbird, wren, dove, woodpecker, lark, crow, tit), its body made by its land (kinds.c
@@ -243,6 +243,13 @@ evenings (14 C or more), three to a slot, a flash every 2 s in the warm to 7 s i
 A land's butterflies keep two colours of its own, darker the colder. build/walk: no bird sits within 9.5 blocks of you,
 small life in view 16% of a plain's spring morning (birds more than in the cold), 14-24% of a summer day with
 butterflies 11-18%, fireflies 3-16% of a summer evening and none in winter, flights on the trail (TK_SMALL).
+Four more slots (LIFE.md step 3) hold the kinds still to come: frog, bat, dragonfly, heron and mouse, each with
+the medium it lives in (soil, ground, water or air) in its look. Their pictures and bodies are built (kinds.c
+small_body: a frog 25 g olive-brown with a gold eye, two eyes only in water; a bat 8 g with scalloped wings; a
+dragonfly 1 g blue or green with pale wings; a heron 1.5 kg tall and grey with a dark crown; a mouse 20 g the colour
+of its ground; frog and mouse darker in the cold), drawn at least 0.16 of a block (a dragonfly 0.12) with a shadow
+under a ground kind. Nothing puts one in the world yet (LIFE.md steps 6-9). build/fauna: each tells apart from the
+others at game size (15-18 of 18 by nearest look) and stands out from its ground (contrast 0.15-0.37).
 
 Wary grazers (mobs.c wary, ALIVE.md step 4): a wild bunny or boar looks up and watches you from twice its flight
 distance and runs at it: 6 blocks for a bunny and 8 for a boar at a walk, half when you stand or creep, more when you
