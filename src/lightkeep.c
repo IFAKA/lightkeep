@@ -1766,7 +1766,7 @@ void game_plan(dirty_t *dirty)
     make_vsig(&v);
     bool whole = true;
     bool moved = scr != shown_scr || memcmp(&mr, &shown_rect, sizeof mr) != 0;
-    bool over = moved && scr == shown_scr && !grabbing && menu_in_game() && shown_ingame && memcmp(&v, &shown_v, sizeof v) == 0;   /* the same screen's panel over an unchanged world (a screen change still draws all: some change goes unseen by the view's signature, marches frame 727) */
+    bool over = moved && !grabbing && menu_in_game() && shown_ingame && memcmp(&v, &shown_v, sizeof v) == 0;   /* the same screen's panel over an unchanged world (a screen change still draws all: some change goes unseen by the view's signature, marches frame 727) */
     if (grabbing || (moved && !over))               /* screen or panel changed: everything */
         dirty->r[dirty->n++] = FULL;
     else if (memcmp(&v, &shown_v, sizeof v) != 0)   /* the view moved: in play, the title's, or behind a menu (a Gloom by your body) */
@@ -1778,6 +1778,7 @@ void game_plan(dirty_t *dirty)
             if (rect_empty(u) || rect_inside(u, mr)) u = mr;
             else if (!rect_empty(mr) && !rect_inside(mr, u)) u = (rect_t){0, 0, SCREEN_W, SCREEN_H};
             if (!rect_empty(u)) dirty->r[dirty->n++] = u;
+            if (scr != shown_scr) dirty->r[dirty->n++] = (rect_t){VX, GUIDE_Y, LK_VIEW_W, 48};
         }
         if (hud_sig() != shown_hud) dirty->r[dirty->n++] = (rect_t){VX, HUD_TOP, LK_VIEW_W, VY + LK_VIEW_H - HUD_TOP};
         if ((vault_sig() ^ keep_sig() ^ march_sig() ^ siege_sig() ^ ruin_sig()) != shown_vault) dirty->r[dirty->n++] = (rect_t){VX, VAULT_Y, LK_VIEW_W, VAULT_H};
