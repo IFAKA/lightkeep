@@ -104,11 +104,18 @@ static inline int plant_form_of(int look, int cls, int wet, bool shaded, bool sa
    bits 0-3), its spread (PS_W: blades, fronds' reach, a cactus's thickness, a herb's leaves, 1..3), a form's own part (PS_E:
    grass splayed 1 | seed heads 2; a fern's middle frond; a cushion's flowers; a cactus's arms; a herb's flower size),
    its own dice (PS_R, 8 bits: which way it faces, its blades' places). */
-enum { PS_W = 4, PS_E = 6, PS_R = 8 };
+enum { PS_W = 4, PS_E = 6, PS_R = 8, PS_T = 16 };
+/* Its leaves' colour from its place (PS_T, climate.c leaf_tone; render_tex.c plant_tones): as made, blue-grey waxy or
+   cured straw in the dry, deep green in shade, yellow-green on poor soil, red in the cold. */
+enum { PT_BASE, PT_DRY, PT_SHADE, PT_POOR, PT_COLD, PT_N };
 static inline int ps_h(uint32_t s) { return (int)(s & 15); }
 static inline int ps_w(uint32_t s) { return (int)(s >> PS_W & 3); }
 static inline int ps_e(uint32_t s) { return (int)(s >> PS_E & 3); }
 static inline int ps_r(uint32_t s) { return (int)(s >> PS_R & 255); }
+static inline int ps_t(uint32_t s) { return (int)(s >> PS_T & 7); }
+int leaf_tone(int pf, int d, int w, int n, int sh, int alt, int u);   /* PT_* (climate.c: d dryness, w warmth 0..15, n soil 0..15, sh shade, alt over the sea, u dice) */
+void petal_shares(int w, int d, int alt, int s[4]);     /* a land's flower colours of 256: FLOWER_R, Y, B, W (climate.c) */
+void place_petals(int x, int z, int alt, int s[4]);     /* the same at (x, z), alt over the sea (tests) */
 uint32_t plant_shape(int pf, int x, int y, int z);
 static inline bool form_flowers(int pf) { return pf == PF_FORB || pf == PF_CUSHION || pf == PF_SUCC; }   /* (spring and summer: render_tex.c) */
 static inline int plant_form(int b, int x, int y, int z)   /* PF_* of a flower block at (x, y, z), PF_FORB outside the window */

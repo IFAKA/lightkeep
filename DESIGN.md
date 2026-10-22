@@ -282,6 +282,17 @@ cactus: a ribbed column with arms where less dry, thicker and lower to a barrel 
 longer where warm and wet, its flower bigger the taller it is. The same picture is the plant's hit and its colour (a
 part's column on its block's face, a grain down it), so what you aim at is what you see.
 
+Each plant's colours from its place (climate.c leaf_tone and petal_shares, render_tex.c plant_tones, ALIVE.md 7i): a
+wild plant's leaves take one of five tones, by its own dice from shares its spot sets, so a meadow is mixed but its
+mix is the land's. As made; in a wood's shade a deeper, bluer green; on the world's poorest soils a pale yellow-green;
+in the cold and up high a red to purple, more in spring and autumn; in dry land a waxy blue-grey (a cactus the most),
+and a dry land's grass cured to a pale straw in summer and autumn. Each tone is a turned copy of the plants'
+palettes made with the season's, so nothing is stored per plant. A flower block's petal colour (red, yellow, blue,
+white) is chosen when the land is made, in patches with one plant in 5 on its own, from the land's pollinators:
+the plains near the world's floras (white and yellow most), more blue on the cool heights where bumblebees lead,
+white and yellow on the coldest ground where flies do, less white in the dry, more white and red in the warm wet.
+The trail logs each picked plant's tone and petals (TK_HUE).
+
 Soil food and frozen ground (world.c, milestone 16): a farmland hoed from grass is rich, from bare dirt already poor.
 A harvest tires it a step one time in three (rich, tired, poor, spent: a field cropped without rest is spent in about
 10 harvests); a tired field grows its crop slower (a spent one 2.5x as long), gives one seed instead of 1-2 from poor

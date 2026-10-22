@@ -12,6 +12,18 @@ extern const uint8_t cut_of[NBLOCK];       /* a plant block's cut-out (a flower'
 extern const uint8_t form_face[PF_N];      /* a wild form's face ... */
 extern const bool form_own[PF_N];          /* ... of its own flower block, or else the sapling's */
 extern const uint8_t form_col0[PF_N];      /* ... and its first part's column there */
+extern const uint8_t form_petal[PF_N];     /* the parts (bits) a flower block's own; the rest, leaves, FLOWER_W's */
+extern uint16_t plant_po[PT_N - 1][2];     /* the leaves' palettes by tone (world.h PT_*): the sapling's, the herbs' */
+extern int tex_used;                       /* the pool's end past the looks and the tones (tests) */
+/* The palette a wild form's part is drawn from, and its tile (tb: the block drawn, in and out): a petal its own
+   block's, a leaf the sapling's or FLOWER_W's in its tone. */
+static inline int plant_pal(int pf, int part, int tone, int *tb)
+{
+    int k = form_own[pf];
+    if (k && form_petal[pf] >> part & 1) return tex_off[*tb - 1];
+    if (k) *tb = FLOWER_W;
+    return tone ? plant_po[tone - 1][k] : tex_off[*tb - 1];
+}
 int form_px(int pf, uint32_t sh, int u, int v);   /* a wild form of shape sh (climate.c plant_shape) at texel u, v (up): its part, -1 see-through */
 uint32_t form_typical(int pf);             /* a middling shape (tests; cutm's CM_FORM cut-outs are of it) */
 #define LOOK_ROWS 11

@@ -93,6 +93,62 @@ static uint16_t look_colour(int row, int v, int i, int sh, uint16_t c)
     return RGB565(r > 255 ? 255 : r, g > 255 ? 255 : g, b > 255 ? 255 : b);
 }
 
+/* The wild plants' leaves by their place (climate.c leaf_tone, world.h PT_*), from a leaf's colour l565: is it a grass
+   blade (cured to straw in a dry summer), the season. Each a transform of the colour, so a season's palette carries
+   into its tones. */
+static int pics_season = SUMMER;
+static const char *const form_parts[PF_N];
+static uint16_t tone_colour(int t, uint16_t c, bool blade)
+{
+    int r = (c >> 11) * 255 / 31, g = (c >> 5 & 63) * 255 / 63, b = (c & 31) * 255 / 31, l = (r * 77 + g * 150 + b * 29) >> 8;
+    switch (t) {
+    case PT_DRY:
+        if (blade && (pics_season == SUMMER || pics_season == AUTUMN)) { r = l + 40; g = l + 26; b = (l * 200 >> 8) + 6; break; }   /* cured straw, a pale tan */
+        r = ((r * 90 + (l * 243 >> 8) * 166) >> 8) + 12;   /* a waxy bloom: grey, toward blue, paler */
+        g = ((g * 90 + (l * 287 >> 8) * 166) >> 8) + 12;
+        b = ((b * 90 + (l * 276 >> 8) * 166) >> 8) + 16;
+        break;
+    case PT_SHADE: r = r * 160 >> 8; g = g * 205 >> 8; b = (b * 215 >> 8) + 4; break;   /* deeper, bluer */
+    case PT_POOR: r = r + ((g - r) * 154 >> 8) + 20; g += 10; b = b * 140 >> 8; break;  /* yellow-green, pale */
+    case PT_COLD: { int r2 = (r * 192 + g * 90) >> 8; g = g * 160 >> 8; b = (b * 230 >> 8) + 24; r = r2; break; }   /* red to purple */
+    }
+    return RGB565(r < 0 ? 0 : r > 255 ? 255 : r, g > 255 ? 255 : g, b > 255 ? 255 : b);
+}
+
+/* Their palettes: the sapling's (grass, reeds, ferns) and the herbs' leaves (forbs, cushions, cacti: FLOWER_W's, the
+   same in every flower block but the petals), each tone a copy of the palette's wild part from its first leaf colour on,
+   the leaves turned, the rest as they are. Past the looks; base where the pool has no room (it has: see TEX_PAL). */
+uint16_t plant_po[PT_N - 1][2];
+static int plant_tones(int at)
+{
+    for (int k = 0; k < 2; k++) {
+        int b = k ? FLOWER_W : SAPLING, o = tex_off[b - 1], n = tex_n[b - 1], lo = 256;
+        uint8_t leaf[32] = {0}, blade[32] = {0};
+        for (int pf = 0; pf < PF_N; pf++) {
+            if (pf == PF_MUSH || form_own[pf] != k) continue;
+            for (int i = 0; form_parts[pf][i]; i++) {
+                int ch = form_parts[pf][i];
+                if (strchr("pchx", ch)) continue;          /* petals, centres, heads, spines: not leaves */
+                for (int v = 0; v < 8; v++) {
+                    int c = tex[b - 1][form_face[pf]][v][form_col0[pf] + i];
+                    leaf[c >> 3] |= (uint8_t)(1 << (c & 7));
+                    if (pf == PF_GRASS) blade[c >> 3] |= (uint8_t)(1 << (c & 7));
+                    if (c < lo) lo = c;
+                }
+            }
+        }
+        for (int t = 1; t < PT_N; t++) {
+            plant_po[t - 1][k] = (uint16_t)o;
+            if (lo >= n || at + n - lo > TEX_PAL) continue;
+            plant_po[t - 1][k] = (uint16_t)(at - lo);
+            for (int i = lo; i < n; i++) tex_pal[at + i - lo] = leaf[i >> 3] >> (i & 7) & 1 ? tone_colour(t, tex_pal[o + i], blade[i >> 3] >> (i & 7) & 1) : tex_pal[o + i];
+            at += n - lo;
+        }
+    }
+    return at;
+}
+int tex_used;                                              /* the pool's end past the looks and tones (tests) */
+
 /* The variants, after every change to the palettes (they live past tex_end, which the next tex_set may take). */
 static void tex_looks(void)
 {
@@ -112,6 +168,7 @@ static void tex_looks(void)
             at += n;
         }
     }
+    tex_used = plant_tones(at);
     for (int v = 0; v < 4; v++) look_po[look_row[LOG_X] - 1][v] = look_po[look_row[LOG_Z] - 1][v] = look_po[look_row[LOG] - 1][v];   /* lying logs: the log's */
     leaf_gap = 0xFF;                                       /* the leaf tile's gaps, by their colour (the pool's packing moves texel values) */
     for (int i = 0; i < tex_n[LEAVES - 1]; i++) if (tex_pal[tex_off[LEAVES - 1] + i] == leaf_gap_565()) leaf_gap = (uint8_t)i;
@@ -221,6 +278,7 @@ const uint8_t cut_of[NBLOCK] = {[CROP0] = CM_CROP0, [CROP1] = CM_CROP0 + 1, [CRO
 const uint8_t form_face[PF_N] = {2, 1, 1, 2, 3, 2, 3};
 const bool form_own[PF_N] = {true, true, false, false, false, true, true};
 const uint8_t form_col0[PF_N] = {4, 0, 0, 0, 0, 0, 0};
+const uint8_t form_petal[PF_N] = {0x0C, 0, 0, 0, 0, 0x04, 0x08};   /* the parts (form_parts) a flower block's own: petal, centre */
 
 /* Plant pictures, top row first: '.' see-through, l leaf, s stem, t trunk,
  * w ripe wheat, p petal, c flower centre. */
@@ -425,6 +483,7 @@ static void plant_tex(int b, int f, int v, int u, int r, int g, int bl, int k) {
 
 static void plant_pics(int season)
 {
+    pics_season = season;
     memset(cutm, 0, sizeof cutm);
     for (int b = 1; b < NBLOCK; b++) {                    /* plants: the picture, on face 0 */
         if (!(bflag[b] & F_CROSS)) continue;

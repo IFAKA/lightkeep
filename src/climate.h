@@ -10,6 +10,8 @@ typedef struct { int16_t t, m, a; } clim_t; /* temperature, moisture (about 0..2
                                               seasons' swing, + in the start's hemisphere */
 
 clim_t climate_at(int x, int z);            /* the climate now: the land's own, moved by the age (climate_age) */
+int place_warm(clim_t k);                   /* a land's warmth for its plants, 0 the coldest .. 15 */
+int place_dry(clim_t k);                    /* its dryness, 0 wet .. 15 desert */
 int  climate_age(void);                    /* the long swing: 256 the warm, wet peak .. -256 the cold, dry one; 0 a new world */
 int  climate_zone0(int x, int z);          /* the zone the land was made with (ruins, wonders, the start): never moves */
 int  ice_at(int x, int z);                 /* an ice cap here now: 0-3 blocks */

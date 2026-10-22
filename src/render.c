@@ -1864,13 +1864,16 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     s->b = tb; s->face = face; s->k = lk[lvl];
     if (wet_k < 256 && lvl >= sky_S && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW))) s->k = s->k * wet_k >> 8;   /* (lvl in the key: the same) */ s->tg = tg; s->t = h->t; s->wa = 32; s->wd = s->wk = s->wu = 0; s->cov = rock_over(qx, qz, qy + 1) ? day_w(qx, qy, qz) : 32;   /* (rock overhead: its distance is the dark, not the day's air) */
     s->u = (int)(u * (8.0f * ONE)); s->v = (int)(v * (8.0f * ONE));
+    int wpo = -1, wtone = 0;
     if (wild >= 0) {                                       /* a wild form: its part's column, a grain down it by the texel */
         uint32_t sh = plant_shape(wild, h->x, h->y, h->z);
         int tu = s->u >> FX & 7, tv = s->v >> FX & 7, pt = form_px(wild, sh, tu, tv);
         if (tg) { int fu = (s->u >> (FX - 2)) & 31, fv = (s->v >> (FX - 2)) & 31; s->tg = 2 + (fu == 0 || fu == 31 || fv == 0 || fv == 31); }   /* (aimed: its outline from where on the block, not the part) */
-        s->u = (form_col0[wild] + (pt < 0 ? 0 : pt)) << FX; s->v = ((tu * 5 + tv * 3 + ps_r(sh)) & 7) << FX;
+        if (pt < 0) pt = 0;
+        s->u = (form_col0[wild] + pt) << FX; s->v = ((tu * 5 + tv * 3 + ps_r(sh)) & 7) << FX;
+        wtone = ps_t(sh); wpo = plant_pal(wild, pt, wtone, &tb); s->b = tb;   /* its leaves' colour by its place (climate.c leaf_tone) */
     }
-    s->key = tb | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12;
+    s->key = (tb | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12) ^ wtone << 21;   /* (a tone: on the plane's bits) */
     s->fire = lvl ? 0 : 2;                                 /* (level 0 is in the key: no key bit for it) */
     if (lvl && lvl < 7 && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && qy >= 0 && qy < WH && in_window(qx, qz)) {   /* the torch, not the sky, gives this light: its warm shade */
         int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
@@ -1947,7 +1950,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
         s->under = (uint16_t)(sj << 8 | gw << 5 | wrf);    /* (tinted() reads it: bit 32 the streak of seven, the low bits the mirror's strength; the scatter byte is gone, the sun in it comes through the sky row) */
     }
     int row = look_row[h->b] - 1;
-    if (row < 0) { s->po = tex_off[tb - 1]; return; }
+    if (row < 0) { s->po = wpo >= 0 ? wpo : tex_off[tb - 1]; return; }
     int lk = col_look(h->x, h->z), wt = col_wet(h->x, h->z) >= 2, lv = row == 10 ? farm_look(h->x, h->y, h->z) : row == 9 ? (wt ? 3 : lk & 3) : row < 2 || row >= 6 ? lk & 3 : row == 2 ? ((lk & 8) ? 1 : (lk & 3) == LOOK_DRY && !wt ? 2 : ((lk & 3) || wt) ? 3 : 0) : lk & LOOK_DEAD ? 1 + (lk >> 3 & 1) : (lk & 3) >= LOOK_COLD || wt ? 3 : 0;
     if (h->b == WATER) { lv = 0; water_tint(h->x, h->z, s); }   /* the look is not the column's own: the zones' mix around it (see water_tint) */
     s->po = look_po[row][lv] | (row < 2 ? lv << 12 : 0);   /* (a leaf's or grass's pattern rides in po's top bits: see color) */

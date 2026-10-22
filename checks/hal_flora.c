@@ -22,10 +22,21 @@
  *            2009), grazed grass as short as the model has it and its seed heads eaten (Diaz et al. 2007); every picture
  *            grows from the ground with nothing floating, each form in a dozen pictures or more, and no more than a tenth
  *            of the pairs of lands with their plants' mean pictures within 1.5 texels
- *   picked   picking a wild plant logs TK_PLANT with its form; tall grass gives a seed now and then, a reed nothing
+ *   colours  each plant's leaves from its place (climate.c leaf_tone, render_tex.c plant_tones), over the summer's plants:
+ *            dry land's bluer and greyer than wet land's (blue/green 0.08 more, saturation 0.06 less: a waxy bloom, Agrawal
+ *            et al. 2009), the shade's darker (0.88 or less: Lichtenthaler et al. 2007), the cold's and the heights' redder
+ *            (red/green 0.08 more: Chalker-Scott 1999), a dry land's grass straw in summer (Volaire and Norton 2006), poor
+ *            soil's yellow-green on 2 plants in 100 or more and most leaves as made; 8 lands in 10 show 3 colours or more
+ *            (leaf tones and petals, each 5% of the plants) while no more than a quarter of the pairs of lands have their
+ *            mean leaf within 6; petals (climate.c petal_shares): the plains' as the world's floras (Weevers 1952), more
+ *            blue where the bumblebees lead, white and yellow 70% on the coldest ground (Arnold et al. 2009), less white
+ *            in the dry (Dalrymple et al. 2020), more white and red in the warm wet; each zone's flowers within 8 of 100
+ *            of the model for its places; every season's tones fit the palette (TEX_PAL)
+ *   picked   picking a wild plant logs TK_PLANT with its form and TK_HUE with its leaves' tone and petals; tall grass gives a seed now and then, a reed nothing
  *
  * usage: build/flora [dir]   (with a dir: forms.ppm, each form's picture by season, lands.ppm, each land's plants (a
- *        row a land, three of each form), and view_<form>.ppm in the world;
+ *        row a land, three of each form, in their colours), view_<form>.ppm in the world, and meadow_<form>_<season>.ppm
+ *        round each form's spot in summer and autumn;
  *        exit status 1 on a failure)
  */
 #define _POSIX_C_SOURCE 200809L
@@ -87,7 +98,8 @@ static void stand(int x, int z) { P.x = (float)x + 0.5f; P.z = (float)z + 0.5f; 
 /* ---------- a window's plants ---------- */
 static int seen[PF_N], at_x[PF_N], at_y[PF_N], at_z[PF_N], at_n[PF_N];
 static int win_x[64], win_z[64], win_zone[64];             /* the lands surveyed: a window's middle, its zone */
-static double obs[PF_N], expct[PF_N];                       /* perennial forms on their own open ground: plants, the model's */
+static double obs[PF_N], expct[PF_N];
+static double pet_obs[4][4], pet_exp[4][4];                 /* flowering plants by zone and petal colour: met, the model's (climate.c petal_shares) */                       /* perennial forms on their own open ground: plants, the model's */
 typedef struct { uint8_t pf, w, b, wet; int16_t m, t, alt, shade; uint32_t sh; } smp_t;   /* a plant met: its shape and place */
 #define NS 60000
 static smp_t smp[NS];
@@ -104,6 +116,12 @@ static void survey(void)
                 clim_t k = climate_at(x, z);
                 smp[ns++] = (smp_t){(uint8_t)pf, (uint8_t)cur_w, (uint8_t)b, (uint8_t)col_wet(x, z), (int16_t)k.m, (int16_t)k.t, (int16_t)(y - SEA),
                                     (int16_t)(colh_at(x, z) > y ? colh_at(x, z) - y : 0), plant_shape(pf, x, y, z)};
+            }
+            if (form_flowers(pf)) {
+                int sh4[4];
+                place_petals(x, z, y - SEA, sh4);
+                pet_obs[win_zone[cur_w]][b - FLOWER_R]++;
+                for (int c = 0; c < 4; c++) pet_exp[win_zone[cur_w]][c] += sh4[c] / 256.0;
             }
             if (at_n[pf]++ % 37 == 5 || !at_x[pf]) {         /* (one to look at: not the first, so not always the edge's) */
                 bool open = true;
@@ -136,7 +154,20 @@ static bool solid(int pf, uint32_t sh, int v, int u) { return part(pf, sh, v, u)
 static uint16_t pic(int pf, uint32_t sh, int b, int v, int u)
 {
     if (pf == PF_MUSH) return tex8(b, form_face[pf], v, u);
-    return tex8(form_own[pf] ? b : SAPLING, form_face[pf], (u * 5 + v * 3 + ps_r(sh)) & 7, form_col0[pf] + part(pf, sh, v, u));
+    int pt = part(pf, sh, v, u), tb = form_own[pf] ? b : SAPLING, po = plant_pal(pf, pt, ps_t(sh), &tb);   /* its leaves by its place */
+    return tex_pal[po + tex[tb - 1][form_face[pf]][(u * 5 + v * 3 + ps_r(sh)) & 7][form_col0[pf] + pt]];
+}
+static bool leaf_rgb(int pf, uint32_t sh, int b, double c[3])   /* a plant's leaves' mean colour (its petals not) */
+{
+    int n = 0; c[0] = c[1] = c[2] = 0;
+    for (int v = 0; v < 8; v++) for (int u = 0; u < 8; u++) {
+        int pt = part(pf, sh, v, u);
+        if (pt < 0 || (form_own[pf] && form_petal[pf] >> pt & 1)) continue;
+        uint16_t q = pic(pf, sh, b, v, u);
+        c[0] += (q >> 11) * 255 / 31; c[1] += (q >> 5 & 63) * 255 / 63; c[2] += (q & 31) * 255 / 31; n++;
+    }
+    if (n) for (int i = 0; i < 3; i++) c[i] /= n;
+    return n > 0;
 }
 static void mean_rgb(int pf, uint32_t sh, int b, int *r, int *g, int *bl)
 {
@@ -184,15 +215,16 @@ static void ptiles_away(void)                               /* the plant tiles a
 static int inv_all(void) { int n = 0; for (int i = 0; i < INV_N; i++) n += P.inv[i].n; return n; }
 static bool flower(int b) { return b >= FLOWER_R && b <= FLOWER_W; }
 static uint32_t trail_at(void) { trail_flush(); trail_hdr_t h = {0}; svc_blob_read(TRAIL_BLOB, 0, &h, sizeof h); return h.next; }
-static int plant_events(uint32_t from, int pf)
+static int plant_events(uint32_t from, int pf, int hue)   /* TK_PLANT of its form, and TK_HUE of its colours (hue < 0: none) */
 {
-    int n = 0;
+    int n = 0, h = hue < 0;
     for (uint32_t i = from, to = trail_at(); i < to; i++) {
         trail_ev_t e = {0};
         svc_blob_read(TRAIL_BLOB, sizeof(trail_hdr_t) + (size_t)(i % TRAIL_CAP) * sizeof e, &e, sizeof e);
         n += e.kind == TK_PLANT && (e.arg & 7) == pf;
+        h += e.kind == TK_HUE && e.arg == hue;
     }
-    return n;
+    return h == 1 ? n : -n;
 }
 static bool pick_at(int x, int y, int z)                       /* stand by it, aim and pick it */
 {
@@ -465,6 +497,125 @@ int main(int argc, char **argv)
         }
     }
 
+    /* ---------- each plant's colours from its place (climate.c leaf_tone, petal_shares; render_tex.c plant_tones) ---------- */
+    {
+        /* leaves, over the summer's plants met: the place's dryness, warmth and cold as climate.c has them */
+        double gm[6][4] = {{0}};                            /* sums of r, g, b, n: dry, wet (not grass); shaded, open; cold, warm */
+        double st[2][4] = {{0}};                            /* grass: dry, wet */
+        int tones[PT_N] = {0}, nl = 0;
+        static double lc[64][4];                            /* each land's leaves' mean colour */
+        static int lt[64][PT_N + 4], ln[64];               /* each land's tones and petals met */
+        for (int i = 0; i < ns; i++) {
+            const smp_t *q = &smp[i];
+            double c[3];
+            if (q->pf == PF_MUSH || !leaf_rgb(q->pf, q->sh, q->b, c)) continue;
+            clim_t k = {q->t, q->m, 0};
+            int d = place_dry(k), w = place_warm(k);
+            int qw = (5 - w) * 3, qa = (q->alt - 14) * 15 / 24, cold = qw > qa ? qw : qa;
+            int g[3] = {q->pf == PF_GRASS ? -1 : d >= 11 ? 0 : d <= 4 ? 1 : -1, q->shade >= 3 ? 2 : q->shade == 0 ? 3 : -1, cold >= 8 ? 4 : cold <= 0 ? 5 : -1};
+            for (int k = 0; k < 3; k++) if (g[k] >= 0) { for (int j = 0; j < 3; j++) gm[g[k]][j] += c[j]; gm[g[k]][3]++; }
+            if (q->pf == PF_GRASS && q->shade == 0 && (d >= 11 || d <= 4)) { int k = d <= 4; for (int j = 0; j < 3; j++) st[k][j] += c[j]; st[k][3]++; }
+            tones[ps_t(q->sh)]++; nl++;
+            for (int j = 0; j < 3; j++) lc[q->w][j] += c[j];
+            lc[q->w][3]++; lt[q->w][ps_t(q->sh)]++; ln[q->w]++;
+            if (form_flowers(q->pf)) lt[q->w][PT_N + q->b - FLOWER_R]++;
+        }
+        for (int k = 0; k < 6; k++) for (int j = 0; j < 3; j++) gm[k][j] /= gm[k][3] + 1e-9;
+        for (int k = 0; k < 2; k++) for (int j = 0; j < 3; j++) st[k][j] /= st[k][3] + 1e-9;
+        #define BG(k) (gm[k][2] / (gm[k][1] + 1e-9))
+        #define SAT(k) ((fmax(gm[k][0], fmax(gm[k][1], gm[k][2])) - fmin(gm[k][0], fmin(gm[k][1], gm[k][2]))) / (fmax(gm[k][0], fmax(gm[k][1], gm[k][2])) + 1e-9))
+        #define LUM(k) (0.3 * gm[k][0] + 0.59 * gm[k][1] + 0.11 * gm[k][2])
+        #define RG(k) (gm[k][0] / (gm[k][1] + 1e-9))
+        printf("leaves: tones base %d dry %d shade %d poor %d cold %d of %d\n", tones[PT_BASE], tones[PT_DRY], tones[PT_SHADE], tones[PT_POOR], tones[PT_COLD], nl);
+        printf("leaves: dry (%.0f) blue/green %.2f grey %.2f, wet (%.0f) %.2f %.2f; shaded (%.0f) light %.0f, open (%.0f) %.0f; cold (%.0f) red/green %.2f, warm (%.0f) %.2f\n",
+               gm[0][3], BG(0), SAT(0), gm[1][3], BG(1), SAT(1), gm[2][3], LUM(2), gm[3][3], LUM(3), gm[4][3], RG(4), gm[5][3], RG(5));
+        printf("grass in summer: dry (%.0f) red/green %.2f, wet (%.0f) %.2f\n", st[0][3], st[0][0] / (st[0][1] + 1e-9), st[1][3], st[1][0] / (st[1][1] + 1e-9));
+        CHECK(gm[0][3] >= 100 && gm[1][3] >= 100 && BG(0) >= BG(1) + 0.08 && SAT(0) <= SAT(1) - 0.06,
+              "dry land's leaves bluer and greyer than wet land's (a waxy bloom: Agrawal et al. 2009): blue/green %.2f against %.2f, saturation %.2f against %.2f", BG(0), BG(1), SAT(0), SAT(1));
+        CHECK(gm[2][3] >= 100 && gm[3][3] >= 100 && LUM(2) <= LUM(3) * 0.88,
+              "leaves in the shade darker (more chlorophyll: Lichtenthaler et al. 2007): %.0f against %.0f", LUM(2), LUM(3));
+        CHECK(gm[4][3] >= 100 && gm[5][3] >= 100 && RG(4) >= RG(5) + 0.08,
+              "leaves redder in the cold and up high (anthocyanin: Chalker-Scott 1999): red/green %.2f against %.2f", RG(4), RG(5));
+        CHECK(st[0][3] >= 50 && st[1][3] >= 50 && st[0][0] / st[0][1] >= st[1][0] / st[1][1] + 0.25,
+              "a dry land's grass cured to straw in summer (Volaire and Norton 2006): red/green %.2f against %.2f", st[0][0] / st[0][1], st[1][0] / st[1][1]);
+        CHECK(tones[PT_POOR] * 50 >= nl && tones[PT_BASE] * 100 >= nl * 40,
+              "poor soil's yellow-green comes up (%d of %d) and most leaves stay as made (%d)", tones[PT_POOR], nl, tones[PT_BASE]);
+
+        /* a meadow is not one colour, while lands still differ */
+        int lands_n = 0, varied = 0, pairs = 0, alike = 0;
+        for (int w = 0; w < lands; w++) {
+            if (ln[w] < 40) continue;
+            lands_n++;
+            int kinds = 0;
+            for (int k = 0; k < PT_N + 4; k++) kinds += lt[w][k] * 100 >= ln[w] * 5;   /* (petals of all the plants) */
+            varied += kinds >= 3;
+            for (int j = 0; j < 3; j++) lc[w][j] /= lc[w][3];
+        }
+        for (int a1 = 0; a1 < lands; a1++) for (int b1 = a1 + 1; b1 < lands; b1++) {
+            if (ln[a1] < 40 || ln[b1] < 40) continue;
+            pairs++; alike += fabs(lc[a1][0] - lc[b1][0]) + fabs(lc[a1][1] - lc[b1][1]) + fabs(lc[a1][2] - lc[b1][2]) < 6;
+        }
+        printf("lands: %d of %d with 3 colours or more (each 5%% of its plants: leaf tones and petals); %d of %d pairs alike (mean leaf within 6)\n", varied, lands_n, alike, pairs);
+        CHECK(lands_n >= 16 && varied * 10 >= lands_n * 8, "a meadow is not one colour: %d of %d lands show 3 colours or more", varied, lands_n);
+        CHECK(pairs >= 100 && alike * 4 <= pairs, "lands' leaves differ: a quarter of the pairs alike at most (%d of %d)", alike, pairs);
+
+        /* petals: the model against the research, then the world against the model */
+        static const char *const pn[4] = {"red", "yellow", "blue", "white"};
+        int pl[4], belt[4], top[4], dry[4], ww[4];
+        petal_shares(8, 5, 5, pl); petal_shares(8, 5, 14 + 8 * 24 / 15, belt); petal_shares(0, 5, 40, top); petal_shares(8, 15, 5, dry); petal_shares(15, 0, 5, ww);
+        printf("petals of 100: plains %d %d %d %d, bumblebees' heights %d %d %d %d, the coldest %d %d %d %d, dry %d %d %d %d, warm and wet %d %d %d %d\n",
+               pl[0] * 100 / 256, pl[1] * 100 / 256, pl[2] * 100 / 256, pl[3] * 100 / 256, belt[0] * 100 / 256, belt[1] * 100 / 256, belt[2] * 100 / 256, belt[3] * 100 / 256,
+               top[0] * 100 / 256, top[1] * 100 / 256, top[2] * 100 / 256, top[3] * 100 / 256, dry[0] * 100 / 256, dry[1] * 100 / 256, dry[2] * 100 / 256, dry[3] * 100 / 256,
+               ww[0] * 100 / 256, ww[1] * 100 / 256, ww[2] * 100 / 256, ww[3] * 100 / 256);
+        CHECK(pl[0] >= 31 && pl[0] <= 51 && pl[1] >= 64 && pl[1] <= 95 && pl[2] >= 36 && pl[2] <= 61 && pl[3] >= 72 && pl[3] <= 108,
+              "the plains' flowers as the world's floras (Weevers 1952: red 12-20%%, yellow 25-37%%, blue 14-24%%, white 28-42%%)");
+        CHECK(belt[2] >= pl[2] + 20 && belt[2] > belt[0], "more blue where the bumblebees lead, the cool heights (Weevers' mountain floras; Arctic bumblebees): %d against %d", belt[2], pl[2]);
+        CHECK(top[2] < pl[2] && top[1] + top[3] >= 179, "the coldest ground's flies: white and yellow 70%% or more, blue less (Arnold et al. 2009): %d, blue %d", top[1] + top[3], top[2]);
+        CHECK(dry[3] <= pl[3] - 26, "dry lands' flowers less white, more coloured (Dalrymple et al. 2020): white %d against %d", dry[3], pl[3]);
+        CHECK(ww[3] > pl[3] && ww[0] > pl[0], "warm and wet: more white (moths, bats) and the birds' red: white %d, red %d", ww[3], ww[0]);
+        bool fit = true;
+        for (int z = 0; z < 4; z++) {
+            double n = 0;
+            for (int c = 0; c < 4; c++) n += pet_obs[z][c];
+            printf("petals zone %d (%.0f):", z, n);
+            for (int c = 0; c < 4; c++) {
+                double o = pet_obs[z][c] / (n + 1e-9), e = pet_exp[z][c] / (n + 1e-9);
+                printf(" %s %.2f (model %.2f)", pn[c], o, e);
+                fit &= n >= 100 && fabs(o - e) <= 0.08;
+            }
+            printf("\n");
+        }
+        CHECK(fit, "each zone's flowers' colours as the model has them for its places (within 8 of 100, 100 flowers or more)");
+        #undef BG
+        #undef SAT
+        #undef LUM
+        #undef RG
+
+        /* the palette's room: every season's tones fit (render.h TEX_PAL) */
+        int most = 0;
+        for (int s = 0; s < 4; s++) { render_season(s); if (tex_used > most) most = tex_used; }
+        render_season(SUMMER);
+        printf("palette: %d of %d at most over the seasons\n", most, TEX_PAL);
+        CHECK(most <= TEX_PAL, "the tones fit the palette (%d of %d)", most, TEX_PAL);
+    }
+
+    if (dir) {                                              /* the plants round each form's spot as a walker sees them, summer and autumn */
+        int keep = M.day;
+        for (int pf = PF_FORB; pf < PF_N; pf++) for (int a = 0; a < 2; a++) {
+            if (!at_x[pf] || pf == PF_MUSH || pf == PF_REED) continue;
+            int x = at_x[pf], y = at_y[pf], z = at_z[pf];
+            M.day = 4 + a * SEASON_D;
+            world_load((float)x + 4000.5f, (float)z + 0.5f);   /* (away and back: its plants made in the season) */
+            world_load((float)x + 0.5f, (float)z + 0.5f);
+            for (int i = 0; i < 120; i++) { stand(x + 3, z); aim_at((float)x + 0.5f, (float)y + 0.4f, (float)z + 0.5f); press(0); }
+            P.pitch -= 0.15f;
+            toast_clear(); game_render_full(lcd);
+            char nm[40]; snprintf(nm, sizeof nm, "meadow_%s_%s", form_name[pf], a ? "autumn" : "summer"); ppm(nm, lcd, SCREEN_W, SCREEN_H);
+        }
+        M.day = keep;
+        render_season(SUMMER);
+    }
+
     /* ---------- each in the world, and picked ---------- */
     int picked = 0, logged = 0, seeds = 0, reed_gain = -1, grass_n = 0;
     for (int pf = 0; pf < PF_N; pf++) {
@@ -478,9 +629,10 @@ int main(int argc, char **argv)
         char nm[32]; snprintf(nm, sizeof nm, "view_%s", form_name[pf]); ppm(nm, lcd, SCREEN_W, SCREEN_H);
         if (pf == PF_MUSH || get(x, y, z) < FLOWER_R || get(x, y, z) > FLOWER_W) continue;
         uint32_t t0 = trail_at();
+        int hue = pf == PF_MUSH ? -1 : ps_t(plant_shape(pf, x, y, z)) | (form_flowers(pf) ? get(x, y, z) - FLOWER_R : 4) << 3;
         int s0 = inv_count(I_SEEDS), items0 = inv_all();
         if (!pick_at(x, y, z)) continue;
-        picked++; logged += plant_events(t0, pf) == 1;
+        picked++; logged += plant_events(t0, pf, hue) == 1;
         int items1 = inv_all();
         if (pf == PF_REED) reed_gain = items1 - items0;
         if (pf == PF_GRASS) {                               /* and 29 more where it grows */
@@ -494,7 +646,7 @@ int main(int argc, char **argv)
         }
     }
     printf("picked %d forms, %d logged with their form; grass %d picked, %d seeds; a reed gave %d\n", picked, logged, grass_n, seeds, reed_gain);
-    CHECK(picked >= 5 && logged == picked, "picking a wild plant logs its form (%d of %d)", logged, picked);
+    CHECK(picked >= 5 && logged == picked, "picking a wild plant logs its form and its colours (%d of %d)", logged, picked);
     CHECK(grass_n == 30 && seeds >= 4 && seeds <= 18, "tall grass gives a seed now and then (%d of %d)", seeds, grass_n);
     CHECK(reed_gain == 0, "a reed gives nothing (%d)", reed_gain);
 

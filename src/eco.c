@@ -393,6 +393,13 @@ int eco_plants(int x, int z)
     return v < 0 ? 0 : v > 255 ? 255 : v;
 }
 
+int eco_soil(int x, int z)
+{
+    ecell_t e;
+    cell_at(x >> 5, z >> 5, &e);
+    return e.N;
+}
+
 int eco_rot(int x, int z)
 {
     ecell_t e;

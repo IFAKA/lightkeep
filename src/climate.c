@@ -125,7 +125,7 @@ static clim_t base_at(int x, int z)          /* the land's own climate, as the w
 static int age_day = -1, age_v;             /* the age, worked out once a day */
 static int age_on(int d) { return d ? (int)(256 * fsin((float)(d % AGE_D) * (2 * PI_F / AGE_D))) : 0; }
 
-typedef struct { uint8_t kx, kz, c, vd, g; } ptile_t;   /* plant_class's tiles: c the class, 0x80 once worked out; vd, g plant_shape's */
+typedef struct { uint8_t kx, kz, c, vd, g; } ptile_t;   /* plant_class's tiles: c the class | warmth << 2, 0x80 once worked out; vd, g plant_shape's (g: plants | soil << 4) */
 static ptile_t ptile[49];
 static int pt_x = INT32_MIN, pt_z;                        /* the last tile asked for */
 static const ptile_t *pt_t;
@@ -431,6 +431,8 @@ static int mushroom(int x, int z, uint32_t r)
    and without its grain: the zone's own, in tiles of 8x8 blocks; a high ridge's cold (world.c gen_column) by the block.
    A tile's is worked out once while it is in view: 49 of them, 7 by 7, cover any 48-block window. */
 static uint32_t pt_seed;
+int place_warm(clim_t k) { int w = (k.t - T_COLD) * 15 / 130; return w < 0 ? 0 : w > 15 ? 15 : w; }   /* the land's warmth, 0 the coldest .. 15 */
+int place_dry(clim_t k) { int d = (M_WET + 10 - k.m) * 15 / 100; return d < 0 ? 0 : d > 15 ? 15 : d; }  /* its dryness, 0 wet .. 15 desert */
 static const ptile_t *ptile_at(int x, int z)            /* the tile of (x, z), worked out once while in view */
 {
     int tx = x >> 3, tz = z >> 3;
@@ -443,11 +445,12 @@ static const ptile_t *ptile_at(int x, int z)            /* the tile of (x, z), w
         int cx = tx * 8 + 4, cz = tz * 8 + 4;
         clim_t k = climate_at(cx, cz);
         t->kx = kx; t->kz = kz;
-        t->c = (uint8_t)(0x80 | (k.t < T_COLD + 20 ? LOOK_COLD : k.m < M_DESERT + 30 ? LOOK_DRY : k.m > M_WET ? LOOK_LUSH : 0));
-        int m = (k.m - 60) * 15 / 140, w = (k.t - T_COLD) * 15 / 130, d = (M_WET + 10 - k.m) * 15 / 100;
-        m = m < 0 ? 0 : m > 15 ? 15 : m; w = w < 0 ? 0 : w > 15 ? 15 : w; d = d < 0 ? 0 : d > 15 ? 15 : d;
+        int m = (k.m - 60) * 15 / 140, w = place_warm(k), d = place_dry(k);
+        m = m < 0 ? 0 : m > 15 ? 15 : m;
+        t->c = (uint8_t)(0x80 | (k.t < T_COLD + 20 ? LOOK_COLD : k.m < M_DESERT + 30 ? LOOK_DRY : k.m > M_WET ? LOOK_LUSH : 0) | w << 2);
         t->vd = (uint8_t)((m * 3 + w * 2) / 5 | d << 4);    /* vigour: the rain first, then the warmth (Moles et al. 2009); dryness */
-        t->g = (uint8_t)(eco_plants(cx, cz) >> 4);         /* the cell's plants, 8 its own: grazed below */
+        int nu = (eco_soil(cx, cz) - 176) >> 2;             /* its soil: the world's cells span 176 .. 239 */
+        t->g = (uint8_t)(eco_plants(cx, cz) >> 4 | (nu < 0 ? 0 : nu > 15 ? 15 : nu) << 4);   /* the cell's plants, 8 its own: grazed below; its soil */
     }
     pt_x = tx; pt_z = tz; pt_t = t;
     return t;
@@ -470,14 +473,86 @@ int plant_class(int x, int y, int z)
    its land and branches only where less dry (a lower surface to volume where drier: Felger and Lowe 1967 on the senita,
    Ezcurra et al. 2017 on the cardon); a cushion is a flat mat on the coldest ground. A herb's flower is bigger the
    bigger the herb (Corner's rules: bigger axes, bigger parts; Ackerly and Donoghue 1998). */
+/* How cold a place is for its plants, 0 .. 15: by the land's warmth or its height, the colder (the bumblebees' and the
+   flies' heights for the flowers, the red leaves'). */
+static int place_cold(int w, int alt)
+{
+    int qw = (5 - w) * 3, qa = (alt - 14) * 15 / 24, q = qw > qa ? qw : qa;
+    return q < 0 ? 0 : q > 15 ? 15 : q;
+}
+
+/* A wild plant's leaf colour (render_tex.c plant_tones: PT_*) from its place, each plant its own by its dice u, so a
+   meadow is not one colour but its share of each shifts with the place, as real stands do:
+   - in shade, a deeper bluer green: shade leaves hold more chlorophyll to carotenoid (5.0-5.7 against 4.4-4.7 in sun
+     leaves) and more of chlorophyll b (Lichtenthaler et al. 2007, 2013), more of their nitrogen in it (Evans 1989);
+   - in the cold and on the heights, red: anthocyanin comes with cold and bright light (Chalker-Scott 1999), most at
+     snowmelt in spring and again with the autumn frosts (arctic evergreens), red leaves the more where it is colder
+     and brighter (Renner and Zohner 2019 over 711 species);
+   - in the dry, blue-grey: a waxy bloom that turns back the light where it is dry and sunny (Agrawal et al. 2009 on
+     the milkweeds, glaucous lost again in the wetter and shadier places; Mohammadian et al. 2007), a cactus the most;
+     a dry land's grass cured to straw in summer (summer dormancy: Volaire and Norton 2006);
+   - on poor soil, yellow-green: leaves pale as their nitrogen falls (chlorosis: leaf chlorophyll follows leaf
+     nitrogen, Evans 1989), the cell's nutrient (eco.c) low. */
+int leaf_tone(int pf, int d, int w, int n, int sh, int alt, int u)
+{
+    if (pf == PF_MUSH) return PT_BASE;
+    int s = season_now(), q = place_cold(w, alt);
+    int p[4] = {sh ? 150 + 25 * (sh < 4 ? sh : 4) : 0,                                      /* PT_SHADE */
+                n < 10 ? (10 - n) * 28 : 0,                                                  /* PT_POOR: the world's poorest fifth */
+                q * 12 + (q > 4 && (s == SPRING || s == AUTUMN)) * 48,                       /* PT_COLD */
+                d > 7 ? (d - 7) * 26 + (pf == PF_SUCC) * 40 : 0};                            /* PT_DRY */
+    static const uint8_t tone[4] = {PT_SHADE, PT_POOR, PT_COLD, PT_DRY};
+    int left = 256;
+    for (int i = 0; i < 4; i++) {                          /* in turn: of what the ones before left */
+        int a = left * (p[i] > 232 ? 232 : p[i]) >> 8;
+        if (u < a) return tone[i];
+        u -= a; left -= a;
+    }
+    return PT_BASE;
+}
+
+/* A land's flower colours, of 256 each (red and pink, yellow, blue and violet, white), by who pollinates there. Across
+   the world's floras the shares change little: white 26%, yellow 31%, red 15%, blue to purple 19%, green 7% (Weevers
+   1952 over 18,000 species), here green counted with white. Bumblebees, which choose blue and violet, lead the cool
+   meadows and the mountains (the mountain floras the one exception with more blue: Weevers; blue-purple flowers follow
+   the bumblebee species in the Arctic; the Alps' bumblebees visit blue: Frontiers 2021); higher still, on the coldest
+   ground, flies lead and white and yellow with them, blue less (Arnold et al. 2009 in Norway; Japan's and New Zealand's
+   alpine floras, Annals of Botany 2019; short-wavelength flowers fewer up the Rockies: Gray et al. 2018). Where it is
+   dry the flowers are more chromatic, less white (Dalrymple et al. 2020 over 339 species; eucalypts the same), and the
+   bees, most in the dry lands, take yellow and blue. In the warm and wet, white leads (two thirds of Amazon trees'
+   flowers: moths, bats, generalists) and the birds' red a little more (bird flowers 3-5% of warm floras, none in
+   Europe's: Current Biology 2022). */
+void petal_shares(int w, int d, int alt, int s[4])
+{
+    int q = place_cold(w, alt), bb = q <= 8 ? q : 16 - q, fl = q > 8 ? q - 8 : 0;   /* the bumblebees' hump; the flies' cold */
+    int dd = d > 9 ? (d - 9 > 6 ? 6 : d - 9) : 0, ww = w > 10 ? (w - 10 > 5 ? 5 : w - 10) * (d < 6 ? 6 - d : 0) / 6 : 0;
+    int c[4] = {38 - fl * 3 + dd + ww * 3, 79 - bb * 2 + fl * 3 + dd * 4, 49 + bb * 4 - fl * 3 + dd * 3 - ww * 2, 90 - bb * 2 + fl * 5 - dd * 8 + ww * 8};
+    int sum = c[0] + c[1] + c[2] + c[3];
+    for (int i = 0; i < 4; i++) s[i] = c[i] * 256 / sum;
+}
+
+void place_petals(int x, int z, int alt, int s[4]) { clim_t k = climate_at(x, z); petal_shares(place_warm(k), place_dry(k), alt, s); }
+
+/* The flower block (its petal colour) at (x, z) on ground h: in patches of one colour, a fifth of the plants each its
+   own, both drawn from the land's shares. */
+static int flower_colour(int x, int z, int h, clim_t k, uint32_t r)
+{
+    int s[4], nz = vnoise2(x, z, 4, 16);
+    petal_shares(place_warm(k), place_dry(k), h + 1 - SEA, s);
+    uint32_t u = (r >> 8) % 5 == 0 ? r >> 13 : hash4((x + (nz >> 5)) >> 2, 3, (z + (nz >> 2 & 7)) >> 2, 61);   /* a patch's, its edges wavy */
+    int c = 0, a = (int)(u & 255);
+    while (c < 3 && a >= s[c]) a -= s[c++];
+    return FLOWER_R + c;
+}
+
 uint32_t plant_shape(int pf, int x, int y, int z)
 {
     uint32_t r = hash4(x, y, z, 0x91a7);
-    int v = 8, d = 6, g = 8, wet = 1, sh = 0, alt = y - SEA;
+    int v = 8, d = 6, g = 8, wet = 1, sh = 0, alt = y - SEA, w = 8, n = 8;
     if (in_window(x, z)) {
         const ptile_t *t = ptile_at(x, z);
         int c = col_of(x, z);
-        v = t->vd & 15; d = t->vd >> 4; g = t->g;
+        v = t->vd & 15; d = t->vd >> 4; g = t->g & 15; w = t->c >> 2 & 15; n = t->g >> 4;
         wet = cwet[c >> 2] >> ((c & 3) << 1) & 3;
         sh = colh[c] > y ? colh[c] - y : 0;
     }
@@ -520,7 +595,7 @@ uint32_t plant_shape(int pf, int x, int y, int z)
     }
     if (H < 1) H = 1;
     if (H > 8) H = 8;
-    return (uint32_t)H | (uint32_t)W << PS_W | (uint32_t)E << PS_E | (r >> 12 & 0xFF) << PS_R;
+    return (uint32_t)H | (uint32_t)W << PS_W | (uint32_t)E << PS_E | (r >> 12 & 0xFF) << PS_R | (uint32_t)leaf_tone(pf, d, w, n, sh, alt, (int)(r >> 24)) << PS_T;
 }
 
 int form_cover(int pf, int me, int look)
@@ -552,7 +627,7 @@ void cover_column(int x, int z, int h, uint8_t *c)
     clim_t k = climate_at(x, z);
     int te = k.t + k.a * climate_season() / 256, me = k.m + 24 * climate_wetyear() / 256;
     uint32_t r = hash4(x, 1, z, 17);
-    int colour = FLOWER_R + ((vnoise2(x, z, 4, 16) >> 6) + ((r >> 8) % 5 == 0)) % 4;   /* patches of one colour */
+    int colour = flower_colour(x, z, h, k, r);          /* the land's pollinators' colours, in patches */
     bool covered = false;                                /* anything over it (render.c: the column's top above it) */
     for (int y = h + 2; y < WH && !covered; y++) covered = (code_flags(c[y]) & F_OPAQUE) != 0;
     int cls = plant_class(x, h + 1, z), pf = plant_form_of(gen_look, cls, gen_wet, covered, top == SAND, x, z);
