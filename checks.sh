@@ -1,5 +1,5 @@
 #!/bin/sh
-# checks.sh - LIGHTKEEP's checks (make test-lk builds them, then runs this): all at once, one line each.
+# checks.sh - LIGHTKEEP's checks (make test-lk builds them, then runs this): longest first, one per core, one line each.
 # usage: ./checks.sh [name...]   (default: all; NOCACHE=1 runs even what the cache already passed)
 #
 # Each check runs with a clean environment (no knobs leak in: KIT, GLANCE, ...), and the test hosts use a
@@ -67,24 +67,35 @@ key() {   # $1: the command; prints the hash of it and of everything it runs or 
     } | shasum | cut -c1-16
 }
 
+one() {   # $1: a check's name: runs it, or takes its cached pass, into build/log/NAME.log and .rc
+    name=$1
+    cmd=$(echo "$CHECKS" | awk -v n="$name" '$1 == n { sub(/^[^ ]+ +/, ""); print; exit }')
+    k=$(key "$cmd")
+    if [ -z "$NOCACHE" ] && [ -f "$C/$k" ]; then
+        cp "$C/$k" "$L/$name.log"; echo cached > "$L/$name.rc"
+    else
+        t0=$(date +%s)                                      # pipefail: a check piped to tail fails as itself
+        env -i PATH="$PATH" HOME="$HOME" sh -c "set -o pipefail; $cmd" > "$L/$name.log" 2>&1
+        rc=$?
+        t=$(( $(date +%s) - t0 ))
+        echo "$rc ${t}s" > "$L/$name.rc"; echo "$t" > "$C/t.$name"   # its time: the next run starts it in order
+        [ $rc = 0 ] && cp "$L/$name.log" "$C/$k"
+    fi
+}
+[ "$1" = --one ] && { one "$2"; exit 0; }
+
+# The checks asked for, longest first by their last time (one never timed counts as long), one per core at
+# most: the long ones start at once and the short ones fill the cores round them, so the run ends with the
+# longest check, not with whichever started last on a crowded core.
 start=$(date +%s)
-echo "$CHECKS" | { while read -r name cmd; do
+echo "$CHECKS" | while read -r name cmd; do
     [ -z "$name" ] && continue
     [ $# -gt 0 ] && ! echo " $* " | grep -q " $name " && continue
-    echo "$name"
-    (
-        k=$(key "$cmd")
-        if [ -z "$NOCACHE" ] && [ -f "$C/$k" ]; then
-            cp "$C/$k" "$L/$name.log"; echo cached > "$L/$name.rc"
-        else
-            t0=$(date +%s)                                  # pipefail: a check piped to tail fails as itself
-            env -i PATH="$PATH" HOME="$HOME" sh -c "set -o pipefail; $cmd" > "$L/$name.log" 2>&1
-            rc=$?
-            echo "$rc $(( $(date +%s) - t0 ))s" > "$L/$name.rc"
-            [ $rc = 0 ] && cp "$L/$name.log" "$C/$k"
-        fi
-    ) &
-done; wait; } > $L/.names
+    echo "$(cat "$C/t.$name" 2>/dev/null || echo 999) $name"
+done | sort -rn | cut -d' ' -f2 > $L/.order
+N=$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
+xargs -P "$N" -n 1 "$PWD/checks.sh" --one < $L/.order
+echo "$CHECKS" | awk '{ print $1 }' | grep -xF -f $L/.order > $L/.names   # reported in the list's order
 
 ok=0; bad=0; hit=0
 for name in $(cat $L/.names); do
