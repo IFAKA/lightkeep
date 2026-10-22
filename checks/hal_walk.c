@@ -218,7 +218,6 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
                 if (kind_drawn(m->type)) kind_size(m->type, m->gene, m->home, &bw, &bh);
                 round = bw * (float)(LK_VIEW_W / 2) / (e.th * d) >= BEAST_PX && in_sight(&e, m->x, m->y + 0.4f, m->z);
                 calm = round && !m->flee;      /* grazing or looking up, not running */
-                if (round && hold_hour && hour < LK_DAY_LEN / 2 && hour > LK_DAY_LEN / 10) { static int dn; if (++dn % 200 == 0) fprintf(stderr, "DBGR type %d pad3 %d pad4 %d d %.0f land %d\n", m->type, m->pad3, m->pad4, d, land_stage(ffloor(m->x), ffloor(m->z))); }
             }
             bool v = m->type && m->type != MOB_GLOOM && !m->pet && !m->dying && in_view(&e, m->x, m->y + 0.4f, m->z);
             if (v) {
