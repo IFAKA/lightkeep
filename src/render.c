@@ -556,7 +556,7 @@ void draw_creature(uint16_t *fb, int x, int y, int sc, int type, const pet_t *pe
     const art_t *a = &creature_art[type];
     const uint8_t *px;
     art_t g; uint8_t gp[KIND_W * KIND_H];
-    if (kind_drawn(type)) { kind_art(type, pet ? pet_gene(pet) : 128, KIND_TYPICAL_HOME, pet != NULL, 0, &g, gp); a = &g; px = gp; }   /* the album: a typical one */
+    if (kind_drawn(type)) { kind_art(type, pet ? pet_gene(pet) : 128, kind_typical(type), pet != NULL, 0, &g, gp); a = &g; px = gp; }   /* the album: a typical one */
     else px = creature_px[fixed_of(type)][0];
     draw_art(fb, x, y, sc, a, px, shadow);
     if (hat) draw_art(fb, x + a->hx * sc, y + a->hy * sc, sc, &hat_art[hat], hat_px[hat], shadow);
@@ -630,7 +630,7 @@ static void add_sprite(const mob_t *m)
     int legs = creature_legs[m->type];
     if (drawn) {                                              /* a wild one (or a pet that was one): painted from its genes */
         int slot = m >= mobs && m < mobs + MAX_MOBS ? (int)(m - mobs) : MAX_MOBS;
-        legs = m->pet ? kind_art(m->type, pet_gene(&M.pets[m->pet - 1]), KIND_TYPICAL_HOME, true, frame, &g, gen_px[slot])   /* a pet's: from its name */
+        legs = m->pet ? kind_art(m->type, pet_gene(&M.pets[m->pet - 1]), kind_typical(m->type), true, frame, &g, gen_px[slot])   /* a pet's: from its name */
                       : kind_art(m->type, m->gene, m->home, false, frame, &g, gen_px[slot]);
         a = &g; px = gen_px[slot];
     } else px = creature_px[fixed_of(m->type)][frame];
@@ -1919,7 +1919,7 @@ void render_creature_tones(int type, uint8_t lit[3], uint8_t shade[3])
     static const uint8_t tone[NMOB][2] = {{0, 4}, {1, 0}, {0, 5}, {0, 5}, {0, 5}, {0, 5}};   /* the body's colour, its shadow side's ('f'; the gloom's dark 'a') */
     const art_t *a = &creature_art[type];
     art_t g; uint8_t gp[KIND_W * KIND_H];
-    if (kind_drawn(type)) { kind_art(type, 128, KIND_TYPICAL_HOME, false, 0, &g, gp); a = &g; }   /* a typical one */
+    if (kind_drawn(type)) { kind_art(type, 128, kind_typical(type), false, 0, &g, gp); a = &g; }   /* a typical one */
     memcpy(lit, a->rgb[tone[type][0]], 3); memcpy(shade, a->rgb[tone[type][1]], 3);
 }
 
@@ -1927,7 +1927,7 @@ void render_creature_info(int type, int *tw, int *th, float *bw, float *bh, int 
 {
     const art_t *a = &creature_art[type];
     art_t g; uint8_t gp[KIND_W * KIND_H];
-    if (kind_drawn(type)) { kind_art(type, 128, KIND_TYPICAL_HOME, false, 0, &g, gp); a = &g; }   /* a typical one */
+    if (kind_drawn(type)) { kind_art(type, 128, kind_typical(type), false, 0, &g, gp); a = &g; }   /* a typical one */
     *tw = a->w; *th = a->h; *bw = a->bw; *bh = a->bh; *frames = kind_drawn(type) || creature_walk[type].n ? 4 : 1;   /* still, two steps, the blink */
 }
 

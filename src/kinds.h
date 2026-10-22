@@ -18,6 +18,14 @@ typedef struct {
     int8_t  hx, hy;                        /* where a hat goes (texels; hy < 0 above the top row) */
     uint8_t rgb[6][3];                     /* a body, b belly, c eye, d dark points, e legs, f the body's shadow side */
 } kind_look_t;
+/* One skeleton (body, neck, head, ears or horns, legs, tail) whose parts the land sets, so a body plan comes out of
+   where a kind lives: a grazer's small kind hops, or digs where the land is cold and open; its big kind runs on long
+   legs on dry open ground, browses with a long neck where it is middling, roots in a wet wood; a hunter pursues in
+   the open and stalks in a wet wood. The plan is the land's, the size the gene's. */
+enum { KP_HOPPER, KP_DIGGER, KP_RUNNER, KP_BROWSER, KP_ROOTER, KP_PURSUER, KP_STALKER, KP_N };
+extern const char *const kind_plan_name[KP_N];   /* on screen: BUNNY, MARMOT, GAZELLE, DEER, BOAR, FOX, WILDCAT */
+int  kind_plan(int type, int home);
+int  kind_typical(int type);               /* the album's and a pet's home: a bunny's, a boar's, a fox's own plan */
 bool kind_drawn(int type);                 /* a type whose looks come from here (the grazers, the hunter) */
 int  kind_home(int x, int z);              /* the birthplace code of a block: cold << 4 | wet */
 void kind_look(int type, int gene, int home, int season, bool pied, kind_look_t *k);

@@ -153,7 +153,9 @@ $(call tool,wild,t,$(LKT_) hal/hal_wild.c)
 $(call tool,life,t,$(LKT_) hal/hal_life.c)
 
 # build/kinds [sheet.ppm]: a wild one's looks from its genes (kinds.c): 8 texels a block, Bergmann, Allen, Gloger, its ground,
-# the winter coat, a light belly, side eyes, a pet's patches, many looks
+# the winter coat, a light belly, side eyes, a pet's patches, many looks; seven body plans from one skeleton by the land
+# (each made somewhere, two grazers of a land never one plan); readable: any two plans' outlines 8+ texels apart, every
+# one met nearest its own plan's, its steps too, no lone texel or hole. build/kinds sheet.ppm plans.ppm draws them
 $(call tool,kinds,t,$(LKT_) hal/hal_kinds.c)
 # build/hunt: the land's hunter (a fox, mobs.c): takes the young, not a grown hare in the open nor a big boar, rests when
 # fed, keeps from you, comes only where its cell has hunters, and one you kill is one fewer there

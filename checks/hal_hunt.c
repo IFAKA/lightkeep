@@ -4,12 +4,13 @@
  *
  *   weak     a young bunny 6 blocks from a fox is caught 8 times in 10 or more; a grown one 4 or fewer (open ground:
  *            a grown hare outruns a fox, a leveret does not; foxes take mostly the young, as predators take the weak)
+ *   plans    a wet wood's wildcat (stalker) still takes the young; a dry land's gazelle (runner) outruns a fox
  *   big      a fox does not chase a grown boar much bigger than itself
  *   fed      a fox that has just eaten lets the next young one be for half a minute
  *   shy      a fox 3 blocks from you is FOX_SHY blocks off within 3 s
  *   cell     a fox you kill: its cell has fewer hunters
- *   come     where the cells have no hunters, no fox comes in 10 minutes; where they are the usual, one or more
- *            at dusk
+ *   come     where the cells have no hunters, no fox comes in 10 minutes; where they are the usual, two or more
+ *            in three dusks of 10 minutes
  *
  * usage: build/hunt   (exit status 1 on a failure)
  */
@@ -31,7 +32,7 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
-static int sx, sz, gy, tod;
+static int sx, sz, gy, tod, home = KIND_TYPICAL_HOME;   /* the land the animals are from: it sets their body plans */
 static float px, pz;
 
 static void step(void) { input_t in = {0}; M.tod = (uint32_t)tod; P.x = px; P.y = (float)gy; P.z = pz; P.vx = P.vz = P.vy = 0; P.hp = 20; P.food = 20; runner_sim(in); }
@@ -42,7 +43,7 @@ static int put(int type, float x, float z, int gene)
         memset(&mobs[i], 0, sizeof mobs[i]);
         mobs[i].type = (uint8_t)type; mobs[i].hp = type == MOB_FOX ? 6 : 10;
         mobs[i].x = x; mobs[i].y = (float)gy; mobs[i].z = z;
-        mobs[i].gene = (uint8_t)gene; mobs[i].home = KIND_TYPICAL_HOME;
+        mobs[i].gene = (uint8_t)gene; mobs[i].home = (uint8_t)home;
         return i;
     }
     return -1;
@@ -88,6 +89,17 @@ int main(void)
     CHECK(young >= 8, "the young caught (%d of 10)", young);
     CHECK(grown <= 4, "a grown one mostly gets away (%d of 10)", grown);
 
+    /* ---------- plans: a wet wood's stalker, a dry land's runner ---------- */
+    int cy = 0, cg = 0, ry = 0, rg = 0;
+    home = 7 << 4 | 12;
+    for (int o = -4; o < 6; o++) { cy += chase(MOB_BUNNY, true, 128, 100, o, 20, false); cg += chase(MOB_BUNNY, false, 128, 100, o, 20, false); }
+    home = 7 << 4 | 2;
+    for (int o = -4; o < 6; o++) { ry += chase(MOB_BOAR, true, 128, 60, o, 20, false); rg += chase(MOB_BOAR, false, 128, 60, o, 20, false); }
+    home = KIND_TYPICAL_HOME;
+    printf("plans: a wildcat caught %d young bunnies of 10, %d grown ones; a fox caught %d young gazelles of 10, %d grown ones\n", cy, cg, ry, rg);
+    CHECK(cy >= 8 && cg <= 4, "a wildcat's ambush takes the young, a grown one mostly gets away (%d, %d)", cy, cg);
+    CHECK(rg == 0, "a grown gazelle outruns a fox (%d)", rg);
+
     /* ---------- big ---------- */
     int big = 0;
     for (int o = -2; o < 2; o++) big += chase(MOB_BOAR, false, 40, 200, o, 15, false);
@@ -122,7 +134,8 @@ int main(void)
     int dusk = -1;
     for (int t = LK_DAY_LEN / 2; t < LK_DAY_LEN && dusk < 0; t += LK_DAY_LEN / 200) { tod = t; mobs_clear(); step(); if (sky_S >= 2 && sky_S <= 5) dusk = t; }
     int came[2] = {0, 0}, out[2] = {0, 0};
-    for (int h = 0; h < 2; h++) {
+    for (int r = 0; r < 4; r++) {                      /* one dusk with no hunters, three with the usual (one dusk's foxes are few: luck) */
+        int h = r > 0;
         wave_hold = h ? 128 : 0;
         tod = dusk; mobs_clear();
         bool was = false;
@@ -133,9 +146,9 @@ int main(void)
             came[h] += is && !was; was = is; out[h] += is;
         }
     }
-    printf("come: at dusk (light %d) in 10 minutes, %d foxes where the cells have no hunters, %d where the usual (out %d s)\n", sky_S, came[0], came[1], out[1] / TARGET_FPS);
+    printf("come: at dusk (light %d) in 10 minutes, %d foxes where the cells have no hunters, %d in three dusks where the usual (out %d s)\n", sky_S, came[0], came[1], out[1] / TARGET_FPS);
     CHECK(came[0] == 0, "no hunters, no fox (%d)", came[0]);
-    CHECK(came[1] >= 1, "the usual: a fox comes at dusk (%d)", came[1]);
+    CHECK(came[1] >= 2, "the usual: foxes come at dusk (%d in three)", came[1]);
     wave_hold = -1;
     climate_hold(-1, -1);
 

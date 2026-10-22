@@ -21,11 +21,27 @@
 #include "lightkeep.h"
 #include <math.h>
 
-typedef struct { int L, T, E, G, tail, head, fluff, w, h; } shape_t;   /* body length and rows, ears, legs, tail, head */
+typedef struct { int plan, L, T, E, G, tail, head, lift, fluff, w, h; } shape_t;   /* body length and rows, ears, legs, tail, head; how far the head is held over the back */
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
+const char *const kind_plan_name[KP_N] = {"BUNNY", "MARMOT", "GAZELLE", "DEER", "BOAR", "FOX", "WILDCAT"};
+
 bool kind_drawn(int type) { return type == MOB_BUNNY || type == MOB_BOAR || type == MOB_FOX; }
+
+/* The plan from the land (home: cold << 4 | wet). Open, dry ground favours the hopper, the runner and the pursuing
+ * hunter, a closed wood the browser, the rooter and the stalker (McGowan & Collins 2018, hopping in open deserts;
+ * Polly 2010, ankle and leg length with openness; Moore 2017, cats by habitat); a cold, open land a digger, which
+ * sleeps out a long winter in a burrow (marmots, ground squirrels, pikas). */
+int kind_plan(int type, int home)
+{
+    int c = home >> 4, w = home & 15;
+    if (type == MOB_BUNNY) return c >= 10 && w <= 7 ? KP_DIGGER : KP_HOPPER;
+    if (type == MOB_BOAR) return w <= 4 ? KP_RUNNER : w <= 9 ? KP_BROWSER : KP_ROOTER;
+    return w >= 10 ? KP_STALKER : KP_PURSUER;
+}
+
+int kind_typical(int type) { return type == MOB_BOAR ? 7 << 4 | 12 : type == MOB_FOX ? 7 << 4 | 6 : KIND_TYPICAL_HOME; }
 
 int kind_home(int x, int z)
 {
@@ -34,23 +50,35 @@ int kind_home(int x, int z)
     return c << 4 | w;
 }
 
+/* The body's length: the plan's least and its spread over the gene (kind_voice's length too). */
+static const uint8_t len0[KP_N] = {3, 3, 4, 4, 5, 4, 5}, lend[KP_N] = {3, 3, 3, 3, 4, 3, 3};
+
 static void shape(int type, int gene, int home, shape_t *s)
 {
     int c = home >> 4;
     memset(s, 0, sizeof *s);
-    s->tail = 1;
-    if (type == MOB_BUNNY) {                                   /* a hopper: long ears where it is warm, a scut */
-        s->L = 3 + gene * 3 / 256; s->T = 3 + (gene >= 170);
-        s->E = 1 + (c < 10) + (c < 5); s->G = 1; s->head = 2;
-    } else if (type == MOB_FOX) {                              /* a hunter: long legs, big ears where it is warm, a brush */
-        s->L = 4 + gene * 3 / 256; s->T = 2 + (gene >= 170);
-        s->E = 1 + (c < 8); s->G = 2 + (gene >= 128) - (c >= 10); s->head = 3;
-        s->tail = 2 + (c >= 8); s->fluff = c >= 8;
-    } else {                                                   /* a rooter: low head, snout, short ears; shaggy in the cold */
-        s->L = 5 + gene * 4 / 256; s->T = 2 + gene * 3 / 256;
-        s->E = 1; s->G = 2 - (c >= 10); s->head = 3; s->fluff = c >= 10 && gene >= 128;
+    s->plan = kind_plan(type, home);
+    s->L = len0[s->plan] + gene * lend[s->plan] / 256; s->tail = 1; s->head = 2; s->T = 2;
+    switch (s->plan) {
+    case KP_HOPPER:                                            /* long ears where it is warm, a scut, big hind feet */
+        s->T = 3 + (gene >= 170); s->E = 2 + (c < 5); s->G = 1; break;
+    case KP_DIGGER:                                            /* a low round loaf: no ears to speak of, short legs, claws */
+        s->T = 3; s->G = 1; break;
+    case KP_RUNNER:                                            /* stilts for legs, longer in snow (Telfer & Kelsall 1984); horns; a long muzzle */
+        s->G = 3 + (c >= 10); s->E = 1 + (s->G == 3); s->lift = 1; s->head = 3; break;
+    case KP_BROWSER:                                           /* a long neck up to the leaves; ears beside the head */
+        s->G = 2; s->lift = 4; s->head = 3; break;
+    case KP_ROOTER:                                            /* low head, snout, short ears; shaggy in the cold */
+        s->T = 3 + (gene >= 128); s->E = 1; s->G = 2 - (c >= 10); s->head = 3; s->fluff = c >= 10 && gene >= 128; break;
+    case KP_PURSUER:                                           /* long legs, big ears where it is warm, a brush */
+        s->T = 2 + (gene >= 170); s->E = 1 + (c < 8); s->G = 2 - (c >= 10); s->head = 3;
+        s->tail = 2 + (c >= 8); s->fluff = c >= 8; s->lift = 1; break;
+    default:                                                   /* a stalker: long and low, the head level, a long tail held up */
+        s->G = 1 + (gene >= 128); s->E = 1; s->tail = 2; break;
     }
-    s->w = s->tail + s->L + s->head; s->h = s->E + s->T + s->G;
+    s->w = s->tail + s->L + s->head;
+    int top = s->plan == KP_STALKER ? 2 : s->plan == KP_PURSUER ? s->E : s->lift + s->E;   /* rows over the back: a fox's ears count its raised head */
+    s->h = top + s->T + s->G;
 }
 
 void kind_size(int type, int gene, int home, float *bw, float *bh)
@@ -72,10 +100,10 @@ void kind_look(int type, int gene, int home, int season, bool pied, kind_look_t 
     shape(type, gene, home, &s);
     k->w = (uint8_t)s.w; k->h = (uint8_t)s.h; k->legs = (uint8_t)s.G;
     k->hx = (int8_t)(s.tail + s.L - 2); k->hy = (int8_t)(s.E - 4);
-    int c = home >> 4, w = home & 15;
+    int c = home >> 4, w = home & 15, p = s.plan;
     uint8_t *a = k->rgb[0];
     /* its ground: sand where dry, loam, then the dark floor of a wet forest (Gloger: the wetter, the darker) */
-    if (type == MOB_FOX) {                                     /* a fox: rufous, sand where dry, dark where wet, grey cold */
+    if (p == KP_PURSUER) {                                     /* a fox: rufous, sand where dry, dark where wet, grey cold */
         a[0] = 196; a[1] = 100; a[2] = 44;
         if (w < 7) mix(a, 214, 176, 112, (7 - w) * 2); else mix(a, 112, 58, 36, (w - 7) * 2);
         mix(a, 150, 148, 146, c * 10 / 15);
@@ -83,14 +111,16 @@ void kind_look(int type, int gene, int home, int season, bool pied, kind_look_t 
         if (w < 8) { a[0] = 206; a[1] = 178; a[2] = 128; mix(a, 132, 100, 64, w * 2); }
         else { a[0] = 132; a[1] = 100; a[2] = 64; mix(a, 84, 62, 42, (w - 8) * 2); }
         mix(a, 150, 148, 146, c * 9 / 15);                     /* the cold: greyer */
-        if (type == MOB_BOAR) mix(a, 104, 78, 62, 5);          /* a rooter: duller, darker */
+        if (p == KP_ROOTER) mix(a, 104, 78, 62, 5);            /* a rooter: duller, darker */
+        if (p == KP_BROWSER) mix(a, 150, 92, 56, 5);           /* a deer: redder */
+        if (p == KP_STALKER) mix(a, 128, 124, 112, 6);         /* a wildcat: grey-brown, its stripes dark */
     }
     int v = 15 + (gene & 7) - 4;                               /* one a little unlike the next */
     for (int i = 0; i < 3; i++) a[i] = (uint8_t)clampi(a[i] * v / 15, 0, 255);
-    if (type != MOB_BOAR && season == WINTER && c >= 10) { a[0] = 236; a[1] = 236; a[2] = 242; }   /* the winter coat */
+    if ((p == KP_HOPPER || p == KP_PURSUER) && season == WINTER && c >= 10) { a[0] = 236; a[1] = 236; a[2] = 242; }   /* the winter coat */
     memcpy(k->rgb[1], a, 3); mix(k->rgb[1], 245, 238, 225, 9); /* the belly: light (countershading) */
     k->rgb[2][0] = 22; k->rgb[2][1] = 20; k->rgb[2][2] = 24;  /* the eye */
-    if (type != MOB_BUNNY) { k->rgb[3][0] = 44; k->rgb[3][1] = 32; k->rgb[3][2] = 30; }  /* snout and hooves; a fox's socks, ear tips */
+    if (p != KP_HOPPER) { k->rgb[3][0] = 44; k->rgb[3][1] = 32; k->rgb[3][2] = 30; }  /* snout and hooves; a fox's socks, ear tips */
     else { k->rgb[3][0] = 70; k->rgb[3][1] = 50; k->rgb[3][2] = 48; }                   /* the nose */
     for (int i = 0; i < 3; i++) k->rgb[4][i] = (uint8_t)(a[i] * 13 / 16);              /* legs: the body a shade down */
     k->rgb[5][0] = (uint8_t)(a[0] * 58 / 100); k->rgb[5][1] = (uint8_t)(a[1] * 62 / 100);   /* the shadow side: darker, cooler */
@@ -104,7 +134,8 @@ void kind_look(int type, int gene, int home, int season, bool pied, kind_look_t 
  * ground higher and buzzier. */
 int kind_voice(int type, int gene, int home, bool young, int *open)
 {
-    float l0 = type == MOB_BUNNY ? 3.0f : type == MOB_FOX ? 4.0f : 5.0f, dl = type == MOB_BOAR ? 4.0f : 3.0f;
+    int p = kind_plan(type, home);
+    float l0 = len0[p], dl = lend[p];
     float len = (l0 + dl * (float)gene / 256.0f) / (l0 + dl * 0.5f) * (young ? YOUNG_K : 1.0f);
     int w = home & 15;
     *open = 15 - w;
@@ -125,7 +156,7 @@ void kind_paint(int type, int gene, int home, bool pied, int frame, uint8_t *px)
 {
     shape_t s;
     shape(type, gene, home, &s);
-    int W = s.w, y0 = s.E, yb = s.E + s.T - 1, yl = yb + 1, tx = s.tail, hx = tx + s.L;
+    int W = s.w, p = s.plan, y0 = s.h - s.T - s.G, yb = y0 + s.T - 1, yl = yb + 1, tx = s.tail, hx = tx + s.L, eye;
     memset(px, 0, (size_t)(W * s.h));
     #define PUT(x, y, v) do { int x_ = (x), y_ = (y); if (x_ >= 0 && x_ < W && y_ >= 0 && y_ < s.h) px[y_ * W + x_] = (uint8_t)(v); } while (0)
     for (int y = y0; y <= yb; y++)                             /* the body: back, then the belly row, lit under the middle */
@@ -134,8 +165,7 @@ void kind_paint(int type, int gene, int home, bool pied, int frame, uint8_t *px)
     if (pied)                                                  /* a pet's white patches, two texels across */
         for (int y = y0; y < yb; y++) for (int x = tx; x < hx; x++)
             if (px[y * W + x] == T_A && hash4(x >> 1, y >> 1, gene, 71) % 2 == 0) px[y * W + x] = T_B;
-    int eye;
-    if (type == MOB_BUNNY) {
+    if (p == KP_HOPPER) {
         PUT(0, y0 + 1, T_B);                                   /* the scut */
         for (int y = y0; y <= y0 + 1; y++) for (int x = hx; x < hx + 2; x++) PUT(x, y, T_A);   /* the head, held up */
         PUT(hx + 1, y0 + 1, T_D);                              /* the nose */
@@ -145,29 +175,71 @@ void kind_paint(int type, int gene, int home, bool pied, int frame, uint8_t *px)
         if (frame == 1) { f1 = hx; } else if (frame == 2) { f0 = tx + 1; f1 = hx - 2; }
         PUT(f0, yl, T_E); PUT(f0 + 1, yl, T_E); PUT(f1, yl, T_E);
     } else {
-        if (type == MOB_FOX) {
+        int lc[4] = {tx, tx + 2, hx - 3, hx - 1}, claw = T_E;
+        if (s.L <= 4 || ((p == KP_RUNNER || p == KP_BROWSER) && s.L <= 6)) { lc[1] = tx; lc[2] = hx - 1; }   /* a leg at each end: a short body's, not a block of them; a runner's stilts */
+        switch (p) {
+        case KP_DIGGER:
+            PUT(0, yb, T_D);                                   /* a short dark tail, low */
+            PUT(hx - 1, y0, 0);                                /* a round back */
+            for (int y = y0 + 1; y <= yb; y++) for (int x = hx; x < hx + 2; x++) PUT(x, y, T_A);   /* the head, low on the body */
+            PUT(hx + 1, yb, T_D);                              /* the nose */
+            eye = (y0 + 1) * W + hx;
+            lc[0] = lc[1] = tx + 1; lc[2] = lc[3] = hx - 1; claw = T_D;   /* short legs, the fore ones clawed */
+            break;
+        case KP_RUNNER:
+            PUT(0, y0, T_B);                                   /* the white rump, a flick of tail */
+            PUT(hx, y0, T_A); PUT(hx, y0 - 1, T_A); PUT(hx + 1, y0 - 1, T_A); PUT(hx + 1, y0, T_A); PUT(hx + 2, y0, T_D);   /* the head up, a long muzzle */
+            PUT(hx - 1, y0 - 1, T_F);                          /* the ear, laid back */
+            PUT(hx, y0 - 2, T_D); if (s.E > 1) PUT(hx - 1, y0 - 3, T_D);   /* the horns, swept back */
+            eye = (y0 - 1) * W + hx + 1;
+            break;
+        case KP_BROWSER:
+            PUT(0, y0, T_A);                                   /* a short tail */
+            PUT(hx, y0 - 1, T_A); PUT(hx - 1, y0 - 1, T_A); PUT(hx, y0 - 2, T_A);   /* the neck */
+            for (int x = hx; x < hx + 2; x++) { PUT(x, 0, T_A); PUT(x, 1, T_A); }   /* the head, up in the leaves */
+            PUT(hx + 2, 1, T_D);                               /* the muzzle */
+            PUT(hx - 1, 0, T_F);                               /* the ear, out to the side */
+            eye = hx + 1;
+            break;
+        case KP_PURSUER:
             for (int x = 0; x < tx; x++) { PUT(x, y0, x ? T_A : T_B); if (s.fluff) PUT(x, y0 + 1, x ? T_F : T_B); }   /* the brush, its white tip */
             for (int y = y0 - 1; y <= y0; y++) for (int x = hx; x < hx + 2; x++) PUT(x, y, T_A);   /* the head, held up */
             PUT(hx + 2, y0, T_D); PUT(hx + 1, y0, T_B);        /* the nose, the white muzzle */
             for (int y = 0; y < y0 - 1; y++) { PUT(hx + 1, y, y ? T_A : T_D); PUT(hx, y, T_F); }   /* the ears, black-tipped */
             if (y0 < 2) PUT(hx + 1, 0, T_D);
             eye = (y0 - 1) * W + hx + 1;                       /* forward, by the muzzle */
-        } else {
+            break;
+        case KP_STALKER:
+            PUT(1, y0, T_A); PUT(0, y0 - 1, T_A); PUT(0, y0 - 2, T_D);   /* the long tail, held up, its dark tip */
+            for (int x = tx + 1; x < hx - 1; x += 2) if (px[y0 * W + x] == T_A) PUT(x, y0, T_D);   /* the tabby's stripes */
+            for (int y = y0; y <= y0 + 1; y++) for (int x = hx; x < hx + 2; x++) PUT(x, y, T_A);   /* the head, level with the back */
+            PUT(hx + 1, y0 + 1, T_B);                          /* the muzzle */
+            PUT(hx, y0 - 1, T_F); PUT(hx + 1, y0 - 1, T_A);    /* the ears, pricked */
+            eye = y0 * W + hx + 1;                             /* forward */
+            break;
+        default:                                               /* the rooter */
             PUT(0, y0 + 1, T_D);                               /* the tail */
             PUT(hx, y0, T_A); PUT(hx - 1, y0 - 1, T_A);        /* the neck, the ear */
+            PUT(hx - 3, y0 - 1, T_F); PUT(hx - 2, y0 - 1, T_F);  /* the bristled ridge over its shoulders */
             for (int y = y0 + (s.T > 2); y <= yb; y++) for (int x = hx; x < hx + 2; x++) PUT(x, y, T_A);   /* the head, hung low */
             PUT(hx + 2, yb, T_D);                              /* the snout */
             eye = (y0 + (s.T > 2)) * W + hx + 1;
+            break;
         }
-        int lc[4] = {tx, tx + 2, hx - 3, hx - 1};
-        for (int y = yl; y < s.h; y++) for (int k = 0; k < 4; k++) PUT(lc[k], y, y == s.h - 1 && s.G > 1 ? T_D : T_E);
+        for (int y = yl; y < s.h; y++) for (int k = 0; k < 4; k++) PUT(lc[k], y, y == s.h - 1 && s.G > 1 ? T_D : y == s.h - 1 && k > 1 ? claw : T_E);
         if (frame == 1 || frame == 2) {                        /* a step: the bottom row's feet apart, then under it */
             for (int x = 0; x < W; x++) PUT(x, s.h - 1, 0);
             int v = s.G > 1 ? T_D : T_E;
-            if (frame == 1) { PUT(tx - 1, s.h - 1, v); PUT(tx + s.L / 2 - 1, s.h - 1, v); PUT(tx + s.L / 2, s.h - 1, v); PUT(hx, s.h - 1, v); }
+            if (s.G > 1)                                       /* long legs: each foot out a texel, then in (a stride, a gather) */
+                for (int k = 0; k < 4; k++) {                  /* the gather: the outer feet lifted, or a leg at each end drawn in */
+                    if (frame == 1) PUT(lc[k] + (k == 0 ? -1 : k == 3 ? 1 : 0), s.h - 1, v);
+                    else if (lc[0] == lc[1]) PUT(lc[k] + (k < 2 ? 1 : -1), s.h - 1, v);
+                    else if (k == 1 || k == 2) PUT(lc[k], s.h - 1, v);
+                }
+            else if (frame == 1) { PUT(tx - 1, s.h - 1, v); PUT(tx + s.L / 2 - 1, s.h - 1, v); PUT(tx + s.L / 2, s.h - 1, v); PUT(hx, s.h - 1, v); }
             else { PUT(tx + 1, s.h - 1, v); PUT(hx - 2, s.h - 1, v); }
         }
-        if (s.fluff && type == MOB_BOAR) for (int x = tx + 1; x < hx - 1; x += 2) if (!px[yl * W + x]) PUT(x, yl, T_F);   /* a shaggy coat hangs low */
+        if (s.fluff && p == KP_ROOTER) for (int x = tx + 1; x < hx - 1; x += 2) if (!px[yl * W + x]) PUT(x, yl, T_F);   /* a shaggy coat hangs low */
     }
     if (frame != 3) px[eye] = T_C;                             /* the blink: shut */
     #undef PUT

@@ -29,6 +29,9 @@ typedef struct mob_s {
 #define FOX_SEE  12.0f                     /* it stalks a grazer within this, */
 #define FOX_DASH 3.0f                      /* dashes within this, */
 #define FOX_DASH_T (4 * TARGET_FPS)        /* and gives up a dash after this (frames) */
+#define CAT_DASH 2.0f                      /* a stalker (a wet wood's hunter) creeps nearer, */
+#define CAT_DASH_T (50 * TARGET_FPS / 60)  /* and its rush is short (an ambush: Moore 2017); build/hunt: 45-55 takes the young, not the grown */
+#define CAT_SEEN 1.5f                      /* and a grazer sees it only this near, inside its rush (cover) */
 #define FOX_FEAR 2.5f                      /* a grazer runs from a fox this near */
 #define FOX_BARK 12                        /* a fox about its ground at night barks on one rethink in this (a third of it in winter) */
 extern int wave_hold;                      /* (a test fixes the grazers and hunters: -1 to let them be) */

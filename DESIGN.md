@@ -124,8 +124,14 @@ climate's). How many grazers and owls are out near you is
 the cell's count (128 the land's usual): up to twice as many where they are many; a boar you kill is one fewer there,
 and the cell grows back (build/life: 13 checks; the live cell 0.97x its settled year, the grazers swing 68% round
 their mean in a year, size against cold r 0.90, a hunted cell back to 80% in 12 model days, 260 B of RAM, 15 us a
-model day). Each wild grazer is one of its cell's two kinds, drawn by their counts: the smaller kind hops (a bunny's
-way), the bigger roots on four legs (a boar's), and its trait is its gene. Its body and coat are painted from the gene
+model day). Each wild grazer is one of its cell's two kinds, drawn by their counts, and its trait is its gene. Every wild
+one shares one skeleton (body, head, ears, legs, tail; kinds.c) and the land sets its body plan: the smaller kind
+is a BUNNY (long ears, hops) or, in a dry cold land, a MARMOT (a low round digger); the bigger a GAZELLE where dry
+(long legs, horns, outruns a fox), a DEER where it is between (a neck held up), a BOAR where wet (low, a ridge,
+roots); a hunter is a FOX, or a WILDCAT in a wet wood (tabby, a long tail; it creeps to 2 blocks unseen, as a
+grazer sees it only 1.5 off, then a rush under a second). The plan's name is what the screen calls it. Seven plans
+read apart by outline alone (build/kinds: any two plans 11+ texels apart, every animal met nearest its own plan's
+shapes, its steps too). Its body and coat are painted from the gene
 and its birthplace (kinds.c), by the rules real animals follow: bigger with its gene, which follows the cold
 (Bergmann); shorter ears and legs in the cold (Allen); darker where wet, paler where dry (Gloger); the coat of its
 ground, sand to loam to forest floor, greyer in the cold, and a hopper white in a cold land's winter (moulting by day
@@ -133,7 +139,7 @@ length); a light belly (countershading); eyes to the side; a shaggy coat on a bi
 patched with white (domestication) and its gene comes from its name, as the save has no room for one. Every gene and
 land is the world's 8 texels a block, with a step and a blink (build/kinds: 16 checks, 512 looks over 36 lands x 8
 genes; `build/kinds FILE.ppm` draws them by land and season). The trail logs each wild one that comes within 4 blocks,
-its size and kind (TK_WILD, WA_MET). The cell's hunters walk too: a fox comes out where they are, one at a time, most at
+its size and body plan (TK_WILD, WA_MET). The cell's hunters walk too: a fox comes out where they are, one at a time, most at
 dusk (at the usual count about one in 5 minutes there), with its gene and its land's look (rufous where mild, sand
 where dry, grey in the cold, white in a cold winter, big ears where warm, a bushier brush in the cold). It stalks the
 nearest grazer it can take, slow while far, then a 4 s dash: a young one is caught, a grown hare in the open gets

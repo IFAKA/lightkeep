@@ -37,7 +37,8 @@ void pet_name(const pet_t *p, char *out)
 bool mob_old(const mob_t *m) { return m->pad4 == 2 && !m->pet && (m->type == MOB_BUNNY || m->type == MOB_BOAR); }
 bool mob_young(const mob_t *m) { return m->pad4 == 1 && !m->pet && (m->type == MOB_BUNNY || m->type == MOB_BOAR); }
 static int gene_of(const mob_t *m) { return m->pet ? pet_gene(&M.pets[m->pet - 1]) : m->gene; }   /* a pet's: from its name */
-static int home_of(const mob_t *m) { return m->pet ? KIND_TYPICAL_HOME : m->home; }
+static int home_of(const mob_t *m) { return m->pet ? kind_typical(m->type) : m->home; }
+static int plan_of(const mob_t *m) { return kind_plan(m->type, home_of(m)); }   /* its body plan, from its land (kinds.c) */
 
 /* Its call, mood semitones off: a wild one's (or a pet's) from its body and land (kinds.c, kind_voice), the hopper's
    squeak, the rooter's grunt, the fox's bark; anything else as it was. */
@@ -470,9 +471,9 @@ void mob_use(int i, int held)
         return;
     }
     if (!likes(m->type, held)) {
-        if (m->type == MOB_FOX) toast("A FOX TAKES NO FOOD", "FROM A HAND");   /* answer */
-        else if (m->type == MOB_BOAR) toast("BOARS LOVE APPLES", "AND WHEAT");
-        else toast("BUNNIES LOVE SEEDS", "AND FLOWERS");
+        char a[24];
+        ui_fmt(a, sizeof a, m->type == MOB_FOX ? "A %s TAKES NO FOOD" : "A %s LIKES", kind_plan_name[plan_of(m)]);
+        toast(a, m->type == MOB_FOX ? "FROM A HAND" : m->type == MOB_BOAR ? "APPLES AND WHEAT" : "SEEDS AND FLOWERS");   /* answer */
         return;
     }
     use_up_held();
@@ -818,14 +819,14 @@ static void fox_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float 
         if (pr) {
             float ex = pr->x - m->x, ez = pr->z - m->z, e2 = ex * ex + ez * ez, inv = isqrt_f(e2 + 0.001f);
             *wx = ex * inv; *wz = ez * inv;
-            bool boar = pr->type == MOB_BOAR;
-            if (e2 > FOX_DASH * FOX_DASH) { *sp = 0.035f; m->stuck = 0; return; }   /* the stalk: slow and low */
-            *sp = 0.12f;
+            bool boar = pr->type == MOB_BOAR, cat = plan_of(m) == KP_STALKER;   /* a stalker creeps closer, then a short, fast rush */
+            if (e2 > (cat ? CAT_DASH * CAT_DASH : FOX_DASH * FOX_DASH)) { *sp = cat ? 0.025f : 0.035f; m->stuck = 0; return; }   /* the stalk: slow and low */
+            *sp = cat ? 0.13f : 0.12f;
             if (e2 < 0.6f * 0.6f) {                            /* caught */
                 kill(&mobs[m->pad1 - 1], false);
                 m->fed = 120; m->pad1 = 0; m->stuck = 0;
                 trail(TK_WILD, WA_HUNT | (1 | boar << 1) << 3);
-            } else if (++m->stuck > FOX_DASH_T) {              /* it got away: a rest */
+            } else if (++m->stuck > (cat ? CAT_DASH_T : FOX_DASH_T)) {   /* it got away: a rest */
                 m->fed = 20; m->pad1 = 0; m->stuck = 0;
                 trail(TK_WILD, WA_HUNT | (boar << 1) << 3);
             }
@@ -895,7 +896,7 @@ void mobs_update(uint32_t frame)
         }
         float seen = m->type == MOB_FOX ? 10.0f * 10.0f : 16.0f;   /* a fox is seen, never near */
         if (!m->pet && m->type != MOB_GLOOM && d2 < seen && frame % 15 == 0) album_find(AL_MOB, m->type);
-        if (!m->pet && kind_drawn(m->type) && d2 < seen && !m->pad0) { m->pad0 = 1; trail(TK_WILD, WA_MET | (m->gene >> 6 | (m->type == MOB_BOAR ? 1 : m->type == MOB_FOX ? 2 : 0) << 2) << 3); }   /* pad0: met */
+        if (!m->pet && kind_drawn(m->type) && d2 < seen && !m->pad0) { m->pad0 = 1; trail(TK_WILD, WA_MET | (m->gene >> 6 | plan_of(m) << 2) << 3); }   /* pad0: met */
 
         /* where to walk */
         float sp = 0, wx = 0, wz = 0;
@@ -1029,10 +1030,11 @@ void mobs_update(uint32_t frame)
             for (int j = 0; j < MAX_MOBS; j++) {               /* a fox near: away from it, as fast as its age lets it */
                 const mob_t *o = &mobs[j];
                 float ex = m->x - o->x, ez = m->z - o->z, e2 = ex * ex + ez * ez;
-                if (o->type != MOB_FOX || o->pet || o->dying || e2 > FOX_FEAR * FOX_FEAR) continue;
+                float fear = plan_of(o) == KP_STALKER ? CAT_SEEN : FOX_FEAR;   /* a stalker in the wood is seen late */
+                if (o->type != MOB_FOX || o->pet || o->dying || e2 > fear * fear) continue;
                 float inv = isqrt_f(e2 + 0.001f);
                 wx = ex * inv; wz = ez * inv; m->mx = wx; m->mz = wz;
-                sp = (m->type == MOB_BUNNY ? 0.105f : 0.095f) * (mob_young(m) ? 0.7f : mob_old(m) ? 0.5f : 1.0f);
+                sp = (plan_of(m) == KP_HOPPER ? 0.105f : plan_of(m) == KP_RUNNER ? 0.12f : 0.095f) * (mob_young(m) ? 0.7f : mob_old(m) ? 0.5f : 1.0f);   /* a runner's long legs outrun a fox */
             }
             float fx, fz;
             if ((m->type == MOB_BUNNY || m->type == MOB_BOAR) && storm_fire_near(m->x, m->z, FLEE_FIRE, &fx, &fz)) {   /* a fire near: away from it at a run, as animals flee a wildfire */
@@ -1043,7 +1045,7 @@ void mobs_update(uint32_t frame)
         if (m->pet && m->shake) sp = 0;                        /* stands still while shaking */
         if (gloom_ways && sp > 0 && m->type == MOB_GLOOM && !m->pad3 && !m->pet && !m->dying) gloom_steer(m, i, frame, d2, &wx, &wz);
         if (sp > 0) { m->mx = wx; m->mz = wz; }
-        if (m->type == MOB_BUNNY && sp > 0 && ground && m->vy == 0) m->vy = 0.17f;   /* bunnies hop */
+        if (m->type == MOB_BUNNY && plan_of(m) == KP_HOPPER && sp > 0 && ground && m->vy == 0) m->vy = 0.17f;   /* hoppers hop; a digger scurries */
         float ox = m->x, oz = m->z;
         mob_walk(m, wx * sp + m->kx, 0, ground, wet);
         mob_walk(m, 0, wz * sp + m->kz, ground, wet);
