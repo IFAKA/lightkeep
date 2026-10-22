@@ -157,6 +157,83 @@ void kit_scrollbar(uint16_t *fb, int x, int y, int h, int top, int vis, int tota
 
 void kit_more(uint16_t *fb, int x, int y, bool up, tone_t t) { ui_arrow(fb, x, y, up, tone(t)); }
 
+/* ---------- flowing text ---------- */
+
+void kit_text_clip(uint16_t *fb, int x, int y, int w, const char *s, tone_t t)
+{
+    char b[64];
+    int len = 0;
+    while (s[len] && len < 60) { b[len] = s[len]; len++; }
+    b[len] = 0;
+    bool cut = s[len] != 0;
+    while (len > 0 && ui_text_w(b, KIT_BODY) > w) { b[--len] = 0; cut = true; }
+    if (cut && len > 2) b[len - 1] = b[len - 2] = '.';
+    ui_text(fb, x, y, b, tone(t), KIT_BODY);
+}
+
+#define FLOW_EDGE 14                                    /* kept free at the right for the scroll bar and its arrows */
+static int flow_vis(const kit_flow_t *f) { return f->r.h / KIT_LINE; }
+
+void kit_flow_begin(kit_flow_t *f, uint16_t *fb, rect_t r, int top)
+{
+    f->fb = fb; f->r = r; f->top = top; f->row = 0; f->a = f->b = -1; f->hi = false;
+}
+
+static void flow_put(kit_flow_t *f, tone_t t, const char *s, bool centre)
+{
+    int w = f->r.w - FLOW_EDGE, vis = flow_vis(f);
+    char line[80];
+    while (*s) {
+        while (*s == ' ') s++;
+        if (!*s) break;
+        int n = 0, cut = 0;                             /* longest prefix that fits, at a space */
+        while (s[n] && n < 79) {
+            line[n] = s[n];
+            line[n + 1] = 0;
+            if (ui_text_w(line, KIT_BODY) > w) break;
+            n++;
+            if (!s[n] || s[n] == ' ') cut = n;
+        }
+        if (!cut) cut = n ? n : 1;                      /* one long word: break it */
+        for (int i = 0; i < cut; i++) line[i] = s[i];
+        line[cut] = 0;
+        if (f->hi) { if (f->a < 0) f->a = f->row; f->b = f->row + 1; }
+        if (f->fb && f->row >= f->top && f->row < f->top + vis) {
+            int y = f->r.y + (f->row - f->top) * KIT_LINE;
+            if (f->hi) kit_row(f->fb, f->r.x - 4, y - 1, f->r.w - FLOW_EDGE + 8, KIT_LINE);
+            ui_text(f->fb, centre ? f->r.x + (w - ui_text_w(line, KIT_BODY)) / 2 : f->r.x, y, line, tone(t), KIT_BODY);
+        }
+        f->row++;
+        s += cut;
+    }
+}
+
+void kit_flow(kit_flow_t *f, tone_t t, const char *s) { flow_put(f, t, s, false); }
+void kit_flow_c(kit_flow_t *f, tone_t t, const char *s) { flow_put(f, t, s, true); }
+void kit_flow_gap(kit_flow_t *f, int rows) { f->row += rows; }
+void kit_flow_hi(kit_flow_t *f, bool on) { f->hi = on; }
+
+int kit_flow_fit(const kit_flow_t *f, int top)
+{
+    int vis = flow_vis(f), max = f->row > vis ? f->row - vis : 0;
+    if (f->a >= 0) {
+        if (f->b > top + vis) top = f->b - vis;
+        if (f->a < top) top = f->a;
+    }
+    return top < 0 ? 0 : top > max ? max : top;
+}
+
+int kit_flow_end(kit_flow_t *f)
+{
+    int vis = flow_vis(f);
+    if (f->fb && f->row > vis) {
+        kit_scrollbar(f->fb, f->r.x + f->r.w - 3, f->r.y, vis * KIT_LINE, f->top, vis, f->row);
+        if (f->top > 0) kit_more(f->fb, f->r.x + f->r.w - 14, f->r.y, true, K_MUTED);
+        if (f->top + vis < f->row) kit_more(f->fb, f->r.x + f->r.w - 14, f->r.y + vis * KIT_LINE - 7, false, K_MUTED);
+    }
+    return f->row;
+}
+
 /* ---------- things ---------- */
 
 void kit_item(uint16_t *fb, int x, int y, int id, look_t look)

@@ -876,7 +876,36 @@ int main(int argc, char **argv)
         CHECK("used up: the hotbar slot refills from the bag", P.inv[3].id == TORCH && P.inv[3].n == 9 && !P.inv[20].n);
         printf("  inventory tests: %s\n", fails > f0 ? "FAIL" : "PASS");
     }
-    mismatches += fails;
+    {                                                   /* the town and region screens: long lines wrap, a tall one scrolls */
+        int px = (int)P.x, py = (int)P.y, pz = (int)P.z;
+        menu_open(SC_KEEP, 0);
+        keep_spot(px, py, pz);
+        idle(30);
+        shot("59-keep-found");
+        for (int i = 0; i < 3; i++) tap(BTN_DOWN);
+        shot("59b-keep-found-last");
+        tap(BTN_B);
+        idle(30);
+        for (int k = 1; k <= 3; k++) {
+            menu_open(SC_KEEP, 0);
+            keep_spot(px + 700 * k, py, pz + 300 * k);
+            idle(30);
+            char nm[32];
+            snprintf(nm, sizeof nm, "59c-claim-%d", k);
+            shot(nm);
+            tap(BTN_B);
+            idle(30);
+        }
+    }
+    {                                                   /* the TOWNS tab: its detail wraps and scrolls */
+        menu_open(SC_GOALS, 1);
+        idle(30);
+        shot("60-towns-tab");
+        tap(BTN_Y); idle(4);
+        shot("60b-towns-scrolled");
+        tap(BTN_B); idle(30);
+    }
+mismatches += fails;
     printf("screen fingerprint (every frame): %016llx\n", (unsigned long long)lcd_hash);
 #ifdef GAME_STRIPS
     printf("strips drawn alone (every 3rd frame): %d wrong%s\n", strips_bad, strips_bad ? "  <-- FAIL" : "  (PASS)");

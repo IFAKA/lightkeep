@@ -16,6 +16,10 @@ Nothing else in `games/lightkeep` may draw UI, pick a colour, or choose a font s
 5. Do not invent a new layout idiom. Same job, same part: headers
    `kit_title`, footers `kit_footer`, cursor row `kit_row`, cells
    `kit_tile`, scroll `kit_scrollbar` + `kit_more`, centred text `kit_text_c`.
+6. **One reading size**: `KIT_BODY` (scale 2, 10 px letters); the kit raises anything smaller. Text longer than
+   a line goes through **`kit_flow`** (wrapped to the box, scrolled, bar and arrows when it does not fit; draw it
+   twice from one function: once with fb 0 to measure, once to draw). A screen never places a long line at a
+   fixed y: it would run off the panel. One line that may be long: `kit_text_clip` (cut with ..).
 
 ## Layers
 

@@ -988,6 +988,7 @@ uint32_t menu_sig(void)
     h = (h ^ wonders_sig()) * 16777619u;
     h = fnv(h, lt_rows, sizeof lt_rows);
     h = fnv(h, &kf_sel, sizeof kf_sel);
+    h = fnv(h, &kf_top, sizeof kf_top);
     h = fnv(h, &kf_x, sizeof kf_x);
     h = fnv(h, &kp_sel, sizeof kp_sel);
     h = (h ^ (uint32_t)keeps_n()) * 16777619u;
@@ -1020,5 +1021,5 @@ uint32_t menu_sig(void)
 size_t menus_ram(void)
 {
     return sizeof hand + sizeof trashed + sizeof st_cur + sizeof slot_m + sizeof slot_ok + sizeof shown + sizeof list + sizeof opt + sizeof info + sizeof E +
-           sizeof stack + sizeof gal_n + sizeof race_msg + sizeof info_col + sizeof wait_crops * 2 + sizeof NP + 64;
+           sizeof stack + sizeof gal_n + sizeof race_msg + sizeof info_col + sizeof wait_crops * 2 + sizeof NP + sizeof kf_top + 64;
 }

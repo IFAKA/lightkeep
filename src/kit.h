@@ -41,6 +41,19 @@ void kit_text_r(uint16_t *fb, int right, int y, const char *s, tone_t t);       
 void kit_text_rs(uint16_t *fb, int right, int y, const char *s, tone_t t, int scale);        /* ending at right, at a scale */
 int  kit_width(const char *s);                                                                /* of kit_text */
 int  kit_paragraph(uint16_t *fb, int x, int y, int w, const char *s, tone_t t);               /* wrapped; lines (fb 0: only count) */
+void kit_text_clip(uint16_t *fb, int x, int y, int w, const char *s, tone_t t);              /* one line, cut with .. where it would pass w */
+
+/* Flowing text: any amount of text in a rectangle, wrapped to its width and scrolled, nothing stored (the
+   struct lives on the screen's stack). A screen draws twice from the same function: once with fb 0 to
+   measure (kit_flow_fit gives the top row that keeps the highlighted block in view), once to draw. */
+typedef struct { uint16_t *fb; rect_t r; int top, row, a, b; bool hi; } kit_flow_t;
+void kit_flow_begin(kit_flow_t *f, uint16_t *fb, rect_t r, int top);   /* fb 0: only measure */
+void kit_flow(kit_flow_t *f, tone_t t, const char *s);                 /* wrapped, from the left */
+void kit_flow_c(kit_flow_t *f, tone_t t, const char *s);               /* wrapped, each line centred */
+void kit_flow_gap(kit_flow_t *f, int rows);                            /* blank rows */
+void kit_flow_hi(kit_flow_t *f, bool on);                              /* the rows that follow sit under the cursor */
+int  kit_flow_fit(const kit_flow_t *f, int top);                       /* top kept in range, and the highlighted block in view */
+int  kit_flow_end(kit_flow_t *f);                                      /* scroll bar and arrows if it does not fit; rows in all */
 
 /* containers */
 void kit_panel(uint16_t *fb, rect_t r);                         /* a screen's window */
