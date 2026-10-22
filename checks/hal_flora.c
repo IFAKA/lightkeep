@@ -14,9 +14,18 @@
  *            0.8 to 1.25: the herbs flower the thicker in the room the grass leaves them
  *   pictures each form's picture differs from every other's (cut-out and colour); a herb flowers in summer, goes to seed
  *            in autumn, stands bare in winter; grass is greener in spring than in winter
+ *   shapes   each plant drawn from its place (climate.c plant_shape, render_tex.c form_px), over every plant the lands'
+ *            windows met: taller where wetter (Moles et al. 2009: grass and herbs, r 0.3 or more with the rain), a herb's
+ *            leaves longer where wetter and warmer (Wright et al. 2017), a cactus thicker where drier and armed only when
+ *            thin (Felger and Lowe 1967), a herb's flower bigger the bigger the herb (Corner's rules), grass a texel lower
+ *            at 22 over the sea than at 4 (Korner 2003), a fern's fronds reaching further in shade or wet (Poorter et al.
+ *            2009), grazed grass as short as the model has it and its seed heads eaten (Diaz et al. 2007); every picture
+ *            grows from the ground with nothing floating, each form in a dozen pictures or more, and no more than a tenth
+ *            of the pairs of lands with their plants' mean pictures within 1.5 texels
  *   picked   picking a wild plant logs TK_PLANT with its form; tall grass gives a seed now and then, a reed nothing
  *
- * usage: build/flora [dir]   (with a dir: forms.ppm, each form's picture by season, and view_<form>.ppm in the world;
+ * usage: build/flora [dir]   (with a dir: forms.ppm, each form's picture by season, lands.ppm, each land's plants (a
+ *        row a land, three of each form), and view_<form>.ppm in the world;
  *        exit status 1 on a failure)
  */
 #define _POSIX_C_SOURCE 200809L
@@ -79,6 +88,10 @@ static void stand(int x, int z) { P.x = (float)x + 0.5f; P.z = (float)z + 0.5f; 
 static int seen[PF_N], at_x[PF_N], at_y[PF_N], at_z[PF_N], at_n[PF_N];
 static int win_x[64], win_z[64], win_zone[64];             /* the lands surveyed: a window's middle, its zone */
 static double obs[PF_N], expct[PF_N];                       /* perennial forms on their own open ground: plants, the model's */
+typedef struct { uint8_t pf, w, b, wet; int16_t m, t, alt, shade; uint32_t sh; } smp_t;   /* a plant met: its shape and place */
+#define NS 60000
+static smp_t smp[NS];
+static int ns, cur_w;
 static void survey(void)
 {
     for (int x = ox + 2; x < ox + WIN - 2; x++) for (int z = oz + 2; z < oz + WIN - 2; z++) {
@@ -87,6 +100,11 @@ static void survey(void)
             if (b < FLOWER_R || b > FLOWER_W || (g != GRASS && g != DIRT && g != SAND)) continue;
             int pf = plant_form(b, x, y, z);
             seen[pf]++;
+            if (ns < NS) {
+                clim_t k = climate_at(x, z);
+                smp[ns++] = (smp_t){(uint8_t)pf, (uint8_t)cur_w, (uint8_t)b, (uint8_t)col_wet(x, z), (int16_t)k.m, (int16_t)k.t, (int16_t)(y - SEA),
+                                    (int16_t)(colh_at(x, z) > y ? colh_at(x, z) - y : 0), plant_shape(pf, x, y, z)};
+            }
             if (at_n[pf]++ % 37 == 5 || !at_x[pf]) {         /* (one to look at: not the first, so not always the edge's) */
                 bool open = true;
                 for (int d = 1; d <= 3 && open; d++) open = get(x + d, y, z) == AIR && get(x + d, y + 1, z) == AIR && get(x + d, y - 1, z) != AIR && get(x + d, y - 1, z) != WATER;
@@ -111,17 +129,56 @@ static void survey(void)
     }
 }
 
-/* a form's picture as drawn (render.c shade: its block and face), its cut-out */
-static uint16_t pic(int pf, int b, int v, int u) { return tex8(form_own[pf] ? b : SAPLING, form_face[pf], v, u); }
-static bool solid(int pf, int v, int u) { return cutm[CM_FORM + pf][v] >> u & 1; }
-static void mean_rgb(int pf, int b, int *r, int *g, int *bl)
+/* a form's picture as drawn (render.c cross_hit and shade): a wild one's by form_px of its shape, its part's column on
+   its block's face, a grain of 8 down it; a mushroom's its cut-out */
+static int part(int pf, uint32_t sh, int v, int u) { return pf == PF_MUSH ? (cutm[CM_FORM + PF_MUSH][v] >> u & 1 ? 0 : -1) : form_px(pf, sh, u, v); }
+static bool solid(int pf, uint32_t sh, int v, int u) { return part(pf, sh, v, u) >= 0; }
+static uint16_t pic(int pf, uint32_t sh, int b, int v, int u)
+{
+    if (pf == PF_MUSH) return tex8(b, form_face[pf], v, u);
+    return tex8(form_own[pf] ? b : SAPLING, form_face[pf], (u * 5 + v * 3 + ps_r(sh)) & 7, form_col0[pf] + part(pf, sh, v, u));
+}
+static void mean_rgb(int pf, uint32_t sh, int b, int *r, int *g, int *bl)
 {
     int n = 0; *r = *g = *bl = 0;
-    for (int v = 0; v < 8; v++) for (int u = 0; u < 8; u++) if (solid(pf, v, u)) {
-        uint16_t q = pic(pf, b, v, u);
+    for (int v = 0; v < 8; v++) for (int u = 0; u < 8; u++) if (solid(pf, sh, v, u)) {
+        uint16_t q = pic(pf, sh, b, v, u);
         *r += (q >> 11) * 255 / 31; *g += (q >> 5 & 63) * 255 / 63; *bl += (q & 31) * 255 / 31; n++;
     }
     if (n) { *r /= n; *g /= n; *bl /= n; }
+}
+static uint32_t typ(int pf)                                 /* a middling one (a herb tall enough for its full flower) */
+{
+    return pf == PF_FORB ? 7 | 2 << PS_W | 2 << PS_E : form_typical(pf);
+}
+static uint64_t mask_of(int pf, uint32_t sh)                /* its cut-out, bit v*8+u */
+{
+    uint64_t m = 0;
+    for (int v = 0; v < 8; v++) for (int u = 0; u < 8; u++) if (solid(pf, sh, v, u)) m |= 1ull << (v * 8 + u);
+    return m;
+}
+static int floating(uint64_t m)                             /* its texels not joined to the ground row (8 ways round) */
+{
+    uint64_t reach = m & 0xFF, prev = 0;
+    while (reach != prev) {
+        prev = reach;
+        uint64_t s = reach | reach << 8 | reach >> 8;
+        s |= (s << 1 & ~0x0101010101010101ull) | (s >> 1 & ~0x8080808080808080ull);
+        reach = s & m;
+    }
+    return __builtin_popcountll(m & ~reach);
+}
+static double corr(const double *a, const double *b, int n)
+{
+    double ma = 0, mb = 0, sab = 0, saa = 0, sbb = 0;
+    for (int i = 0; i < n; i++) ma += a[i], mb += b[i];
+    ma /= n > 0 ? n : 1; mb /= n > 0 ? n : 1;
+    for (int i = 0; i < n; i++) sab += (a[i] - ma) * (b[i] - mb), saa += (a[i] - ma) * (a[i] - ma), sbb += (b[i] - mb) * (b[i] - mb);
+    return saa > 0 && sbb > 0 ? sab / sqrt(saa * sbb) : 0;
+}
+static void ptiles_away(void)                               /* the plant tiles all filled far off: made again when back */
+{
+    for (int i = 0; i < 7; i++) for (int j = 0; j < 7; j++) plant_class(100000 + i * 8, 0, 100000 + j * 8);
 }
 
 static int inv_all(void) { int n = 0; for (int i = 0; i < INV_N; i++) n += P.inv[i].n; return n; }
@@ -192,7 +249,7 @@ int main(int argc, char **argv)
                 world_load((float)x + 0.5f, (float)z + 0.5f);
                 stand(x, z); press(0);
                 win_x[lands] = x; win_z[lands] = z; win_zone[lands] = zone;
-                survey(); got++; lands++;
+                cur_w = lands; survey(); got++; lands++;
                 r += 120;                                   /* (the next well away) */
             }
     }
@@ -238,10 +295,10 @@ int main(int argc, char **argv)
     {
         world_load((float)x0 + 0.5f, (float)z0 + 0.5f);
         stand(x0, z0); press(0);
-        double n[2] = {0}, cols[2] = {0}, want = 0, wn = 0;
+        double n[2] = {0}, cols[2] = {0}, want = 0, wn = 0, gh[2] = {0}, heads[2] = {0}, gf[2] = {0};
         static uint8_t col[WH];
         for (int pass = 0; pass < 2; pass++) {
-            if (pass) { int cx = x0 >> 5, cz = z0 >> 5; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) eco_poke((cx + i) * ECO_C + 16, (cz + j) * ECO_C + 16, -16, -1); }
+            if (pass) { int cx = x0 >> 5, cz = z0 >> 5; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) eco_poke((cx + i) * ECO_C + 16, (cz + j) * ECO_C + 16, -16, -1); ptiles_away(); }
             for (int x = (x0 >> 5) * 32 - 32; x < (x0 >> 5) * 32 + 64; x++) for (int z = (z0 >> 5) * 32 - 32; z < (z0 >> 5) * 32 + 64; z++) {
                 if (!in_window(x, z) || edit_find(x, colh_at(x, z) - 1, z)) continue;
                 gen_column(x, z, col);
@@ -253,22 +310,28 @@ int main(int argc, char **argv)
                 for (int y = h + 2; y < WH && !covered; y++) covered = cell_id(col[y]) != AIR;
                 if (covered || plant_form_of(gen_look, plant_class(x, h + 1, z), gen_wet, false, false, x, z) != PF_GRASS) continue;
                 cols[pass]++; n[pass] += flower(up);
+                uint32_t sh = plant_shape(PF_GRASS, x, h + 1, z);
+                gh[pass] += ps_h(sh); heads[pass] += ps_e(sh) >> 1;
+                int g = eco_plants((x >> 3) * 8 + 4, (z >> 3) * 8 + 4) >> 4;   /* the model's: height by the tile's plants */
+                gf[pass] += g < 8 ? (8 + g) / 16.0 : g > 10 ? 1.08 : 1;
                 if (pass) { int p = eco_plants(x, z); want += (1 - (p < 96 ? (double)((96 - p) / 3) / 128 : 0)) * plants_share(p) / 128; wn++; }
             }
         }
         double r = n[1] / cols[1] / (n[0] / cols[0] + 1e-9), m = want / (wn + 1e-9);
         printf("grazed to half the plants: grass %.3f a column of %.0f, as it was %.3f of %.0f: %.2f, the model %.2f\n", n[1] / cols[1], cols[1], n[0] / cols[0], cols[0], r, m);
         CHECK(cols[0] >= 300 && m > 0.3 && m < 0.5 && r >= m - 0.12 && r <= m + 0.12, "grazed land grows less grass, as the model has it (%.2f, %.2f)", r, m);
+        double hr = gh[1] / cols[1] / (gh[0] / cols[0] + 1e-9), hm = gf[1] / cols[1] / (gf[0] / cols[0] + 1e-9), h0 = heads[0] / cols[0], h1 = heads[1] / cols[1];
+        printf("grazed: grass height %.2f of what it was (%.2f, %.2f texels), the model %.2f; with seed heads %.2f, was %.2f\n", hr, gh[1] / cols[1], gh[0] / cols[0], hm, h1, h0);
+        CHECK(hr < 0.9 && fabs(hr - hm) <= 0.12 && h1 < h0 * 0.5, "grazed grass is shorter, its seed heads eaten (Diaz et al. 2007): height %.2f (the model %.2f), heads %.2f of %.2f", hr, hm, h1, h0);
     }
 
     /* ---------- the pictures ---------- */
     render_season(SUMMER);
     {
         int same = 0, rgb[PF_N][3];
-        for (int pf = 0; pf < PF_N; pf++) mean_rgb(pf, FLOWER_R, &rgb[pf][0], &rgb[pf][1], &rgb[pf][2]);
+        for (int pf = 0; pf < PF_N; pf++) mean_rgb(pf, typ(pf), FLOWER_R, &rgb[pf][0], &rgb[pf][1], &rgb[pf][2]);
         for (int a = 0; a < PF_N; a++) for (int b = a + 1; b < PF_N; b++) {
-            int dm = 0;
-            for (int v = 0; v < 8; v++) dm += __builtin_popcount(cutm[CM_FORM + a][v] ^ cutm[CM_FORM + b][v]);
+            int dm = __builtin_popcountll(mask_of(a, typ(a)) ^ mask_of(b, typ(b)));
             int dc = abs(rgb[a][0] - rgb[b][0]) + abs(rgb[a][1] - rgb[b][1]) + abs(rgb[a][2] - rgb[b][2]);
             if (dm < 10 && dc < 30) { same++; printf("  %s and %s alike: %d texels, colour %d apart\n", form_name[a], form_name[b], dm, dc); }
         }
@@ -282,15 +345,15 @@ int main(int argc, char **argv)
             int b = pf == PF_CUSHION || pf == PF_SUCC ? FLOWER_B : FLOWER_R;
             for (int y = 0; y < 104; y++) for (int x = 0; x < 104; x++) {
                 int v = 7 - (y - 4) / 12, u = (x - 4) / 12;
-                bool in = y >= 4 && y < 100 && x >= 4 && x < 100 && solid(pf, v, u);
-                sheet[(s * 104 + y) * sw + pf * 104 + x] = in ? pic(pf, b, v, u) : RGB565(150, 190, 225);
+                bool in = y >= 4 && y < 100 && x >= 4 && x < 100 && solid(pf, typ(pf), v, u);
+                sheet[(s * 104 + y) * sw + pf * 104 + x] = in ? pic(pf, typ(pf), b, v, u) : RGB565(150, 190, 225);
             }
         }
-        for (int v = 0; v < 8; v++) for (int u = 0; u < 8; u++) if (solid(PF_FORB, v, u)) {
-            uint16_t q = pic(PF_FORB, FLOWER_R, v, u); cut[s]++;
+        for (int v = 0; v < 8; v++) for (int u = 0; u < 8; u++) if (solid(PF_FORB, typ(PF_FORB), v, u)) {
+            uint16_t q = pic(PF_FORB, typ(PF_FORB), FLOWER_R, v, u); cut[s]++;
             red[s] += (q >> 11) * 255 / 31 > 180 && (q >> 5 & 63) * 255 / 63 < 90;
         }
-        int r, g, bl; mean_rgb(PF_GRASS, FLOWER_R, &r, &g, &bl); ggreen[s] = g - r;
+        int r, g, bl; mean_rgb(PF_GRASS, typ(PF_GRASS), FLOWER_R, &r, &g, &bl); ggreen[s] = g - r;
     }
     ppm("forms", sheet, sw, 4 * 104);
     printf("herb: red texels spring %d summer %d autumn %d winter %d; texels %d %d %d %d; grass green over red: %d %d %d %d\n",
@@ -298,6 +361,109 @@ int main(int argc, char **argv)
     CHECK(red[SUMMER] >= 6 && red[AUTUMN] == 0 && red[WINTER] == 0 && cut[WINTER] < cut[SUMMER], "a herb flowers in summer, seeds in autumn, bare in winter");
     CHECK(ggreen[SPRING] > ggreen[WINTER] + 30, "grass is greener in spring than in winter");
     render_season(SUMMER);
+
+    /* ---------- each plant's shape from its place (climate.c plant_shape), over the lands' plants met ---------- */
+    {
+        static double a[NS], c[NS];
+        int n = 0;
+        #define PAIRS(cond, X, Y) do { n = 0; for (int i = 0; i < ns; i++) { const smp_t *q = &smp[i]; if (cond) { a[n] = (X); c[n] = (Y); n++; } } } while (0)
+        PAIRS(q->pf == PF_GRASS, q->m, ps_h(q->sh));
+        double rg = corr(a, c, n); int ng = n;
+        PAIRS(q->pf == PF_FORB, q->m, ps_h(q->sh));
+        double rf = corr(a, c, n);
+        PAIRS(q->pf == PF_FORB, q->m + q->t, ps_w(q->sh));
+        double rl = corr(a, c, n);
+        PAIRS(q->pf == PF_SUCC, q->m, ps_w(q->sh));
+        double rc = corr(a, c, n); int nc = n;
+        PAIRS(q->pf == PF_FORB, ps_h(q->sh), ps_e(q->sh));
+        double re = corr(a, c, n);
+        #undef PAIRS
+        double hl[2] = {0}, nl[2] = {0};                    /* grass at 4 over the sea and at 22 (the cold's edge), else alike */
+        for (int i = 0; i < 4000; i++) for (int k = 0; k < 2; k++) { hl[k] += ps_h(plant_shape(PF_GRASS, 50000 + i * 3, SEA + (k ? 22 : 4), 7)); nl[k]++; }
+        double ra = hl[0] / nl[0] - hl[1] / nl[1];
+        double fw[2] = {0}, fn[2] = {0};
+        for (int i = 0; i < ns; i++) if (smp[i].pf == PF_FERN) { int k = smp[i].shade >= 4 || smp[i].wet >= 2; fw[k] += ps_w(smp[i].sh); fn[k]++; }
+        int arms_thick = 0;
+        for (int i = 0; i < ns; i++) arms_thick += smp[i].pf == PF_SUCC && ps_w(smp[i].sh) > 1 && ps_e(smp[i].sh);
+        printf("traits: grass height by rain r %.2f (%d), herb height by rain r %.2f, herb leaves by rain and warmth r %.2f, cactus girth by rain r %.2f (%d),\n"
+               "        herb flower by its height r %.2f, grass lower on the heights by %.2f; fern reach shaded or wet %.2f (%.0f), open and dry %.2f (%.0f)\n",
+               rg, ng, rf, rl, rc, nc, re, ra, fw[1] / (fn[1] + 1e-9), fn[1], fw[0] / (fn[0] + 1e-9), fn[0]);
+        CHECK(ng >= 200 && rg >= 0.3 && rf >= 0.3, "taller where wetter (Moles et al. 2009): grass r %.2f, herbs r %.2f", rg, rf);
+        CHECK(rl >= 0.3, "a herb's leaves longer where wetter and warmer (Wright et al. 2017): r %.2f", rl);
+        CHECK(nc >= 40 && rc <= -0.3 && arms_thick == 0, "a cactus thicker where drier, arms only on the thin (Felger and Lowe 1967): r %.2f, %d armed thick", rc, arms_thick);
+        CHECK(re >= 0.6, "a herb's flower bigger the bigger the herb (Corner's rules): r %.2f", re);
+        CHECK(ra >= 0.8, "shorter on the heights (Korner 2003): grass a texel or more lower (%.2f)", ra);
+        CHECK(fn[0] >= 20 && fn[1] >= 20 && fw[1] / fn[1] >= fw[0] / fn[0] + 0.5, "a fern's fronds reach further in the shade and the wet (Poorter et al. 2009): %.2f, %.2f",
+              fw[1] / (fn[1] + 1e-9), fw[0] / (fn[0] + 1e-9));
+
+        /* every one reads as a plant: grows from the ground, nothing floating, neither a speck nor a block */
+        static uint64_t mk[PF_N][NS / 4];
+        int nm[PF_N] = {0}, bad = 0, lo[PF_N], hi[PF_N];
+        for (int pf = 0; pf < PF_N; pf++) lo[pf] = 64, hi[pf] = 0;
+        for (int i = 0; i < ns; i++) {
+            int pf = smp[i].pf;
+            uint64_t m = mask_of(pf, smp[i].sh);
+            int t = __builtin_popcountll(m), fl = floating(m);
+            if (t < lo[pf]) lo[pf] = t;
+            if (t > hi[pf]) hi[pf] = t;
+            if (!(m & 0xFF) || fl || t < 4 || t > 44) { if (bad++ < 8) printf("  %s %05x: %d texels, %d floating%s\n", form_name[pf], (unsigned)smp[i].sh, t, fl, m & 0xFF ? "" : ", off the ground");
+                                                          for (int v = 7; v >= 0; v--) { printf("    "); for (int u = 0; u < 8; u++) putchar(m >> (v * 8 + u) & 1 ? '#' : '.'); printf("\n"); } }
+            bool dup = false;
+            uint64_t pk = 1469598103934665603ull;          /* the picture: its parts texel by texel (a flower is a picture's) */
+            for (int t = 0; t < 64; t++) pk = (pk ^ (uint64_t)(part(pf, smp[i].sh, t >> 3, t & 7) + 1)) * 1099511628211ull;
+            for (int j = 0; j < nm[pf] && !dup; j++) dup = mk[pf][j] == pk;
+            if (!dup && nm[pf] < NS / 4) mk[pf][nm[pf]++] = pk;
+        }
+        printf("pictures (summer):");
+        for (int pf = 0; pf < PF_N; pf++) printf(" %s %d (%d-%d texels)", form_name[pf], nm[pf], lo[pf], hi[pf]);
+        printf("; %d not a plant\n", bad);
+        CHECK(bad == 0, "every plant's picture grows from the ground, none floating, 4 to 44 texels (%d not)", bad);
+        bool many = true;
+        for (int pf = 0; pf < PF_N; pf++) many &= pf == PF_MUSH || nm[pf] >= 12;
+        CHECK(many, "each wild form comes in a dozen pictures or more over the lands");
+
+        /* no two lands' plants alike: each pair of lands with a form in common (10 or more each), their mean pictures */
+        static float img[64][PF_N][64];
+        static int cnt[64][PF_N];
+        for (int i = 0; i < ns; i++) {
+            uint64_t m = mask_of(smp[i].pf, smp[i].sh);
+            cnt[smp[i].w][smp[i].pf]++;
+            for (int t = 0; t < 64; t++) img[smp[i].w][smp[i].pf][t] += (float)(m >> t & 1);
+        }
+        int pairs = 0, alike = 0; float least = 1e9f;
+        for (int w = 0; w < lands; w++) for (int pf = 0; pf < PF_N; pf++) if (cnt[w][pf]) for (int t = 0; t < 64; t++) img[w][pf][t] /= (float)cnt[w][pf];
+        for (int a1 = 0; a1 < lands; a1++) for (int b1 = a1 + 1; b1 < lands; b1++) {
+            float best = 0; int common = 0;
+            for (int pf = 0; pf < PF_N; pf++) {
+                if (pf == PF_MUSH || cnt[a1][pf] < 10 || cnt[b1][pf] < 10) continue;
+                float d = 0;
+                for (int t = 0; t < 64; t++) d += fabsf(img[a1][pf][t] - img[b1][pf][t]);
+                if (d > best) best = d;
+                common++;
+            }
+            if (!common) continue;
+            pairs++; alike += best < 1.5f;
+            if (best < least) least = best;
+            if (best < 1.5f && alike <= 5) printf("  lands %d (zone %d) and %d (zone %d) alike: %.2f texels\n", a1, win_zone[a1], b1, win_zone[b1], best);
+        }
+        printf("lands: %d pairs with a form in common, %d alike (their plants' mean pictures within 1.5 texels), the nearest %.2f\n", pairs, alike, least);
+        CHECK(pairs >= 50 && alike * 10 <= pairs, "lands' plants differ: a tenth of the pairs alike at most (%d of %d)", alike, pairs);
+
+        if (dir) {                                          /* the sheet: each land down, its forms across, three of each */
+            static uint16_t ls[64 * 36 * PF_N * 104];
+            int lw = PF_N * 104, got[64][PF_N] = {{0}};
+            for (int j = 0; j < lands * 36 * lw; j++) ls[j] = RGB565(150, 190, 225);
+            for (int i = 0; i < ns; i++) {
+                int w = smp[i].w, pf = smp[i].pf;
+                if (got[w][pf] >= 3 || i % 3) continue;
+                int k = got[w][pf]++;
+                for (int v = 0; v < 8; v++) for (int u = 0; u < 8; u++) if (solid(pf, smp[i].sh, v, u))
+                    for (int yy = 0; yy < 4; yy++) for (int xx = 0; xx < 4; xx++)
+                        ls[(w * 36 + 2 + (7 - v) * 4 + yy) * lw + pf * 104 + 2 + k * 34 + u * 4 + xx] = pic(pf, smp[i].sh, smp[i].b, v, u);
+            }
+            ppm("lands", ls, lw, lands * 36);
+        }
+    }
 
     /* ---------- each in the world, and picked ---------- */
     int picked = 0, logged = 0, seeds = 0, reed_gain = -1, grass_n = 0;

@@ -11,7 +11,9 @@ extern uint8_t  cutm[CM_N][8];             /* plants: bit u of row v set where t
 extern const uint8_t cut_of[NBLOCK];       /* a plant block's cut-out (a flower's: CM_FORM + its form) */
 extern const uint8_t form_face[PF_N];      /* a wild form's face ... */
 extern const bool form_own[PF_N];          /* ... of its own flower block, or else the sapling's */
-static inline int plant_cut(int b, int x, int y, int z) { return b >= FLOWER_R && b <= FLOWER_W ? CM_FORM + plant_form(b, x, y, z) : cut_of[b]; }
+extern const uint8_t form_col0[PF_N];      /* ... and its first part's column there */
+int form_px(int pf, uint32_t sh, int u, int v);   /* a wild form of shape sh (climate.c plant_shape) at texel u, v (up): its part, -1 see-through */
+uint32_t form_typical(int pf);             /* a middling shape (tests; cutm's CM_FORM cut-outs are of it) */
 #define LOOK_ROWS 11
 extern uint16_t look_po[LOOK_ROWS][4];             /* the palettes of the blocks a column's look changes (LOOK_ROW), by their variant */
 extern const int8_t look_row[NBLOCK];        /* 1 + a block's row in look_po, 0: one look everywhere */

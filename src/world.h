@@ -100,6 +100,16 @@ static inline int plant_form_of(int look, int cls, int wet, bool shaded, bool sa
     default:        return s < 5 && plant_patch(x, z) >= 2 ? PF_GRASS : PF_FORB;   /* between its tufts, 1 in 4 */
     }
 }
+/* A wild plant's shape from its place (climate.c plant_shape; render_tex.c form_px draws it): its height in texels (1..8,
+   bits 0-3), its spread (PS_W: blades, fronds' reach, a cactus's thickness, a herb's leaves, 1..3), a form's own part (PS_E:
+   grass splayed 1 | seed heads 2; a fern's middle frond; a cushion's flowers; a cactus's arms; a herb's flower size),
+   its own dice (PS_R, 8 bits: which way it faces, its blades' places). */
+enum { PS_W = 4, PS_E = 6, PS_R = 8 };
+static inline int ps_h(uint32_t s) { return (int)(s & 15); }
+static inline int ps_w(uint32_t s) { return (int)(s >> PS_W & 3); }
+static inline int ps_e(uint32_t s) { return (int)(s >> PS_E & 3); }
+static inline int ps_r(uint32_t s) { return (int)(s >> PS_R & 255); }
+uint32_t plant_shape(int pf, int x, int y, int z);
 static inline bool form_flowers(int pf) { return pf == PF_FORB || pf == PF_CUSHION || pf == PF_SUCC; }   /* (spring and summer: render_tex.c) */
 static inline int plant_form(int b, int x, int y, int z)   /* PF_* of a flower block at (x, y, z), PF_FORB outside the window */
 {

@@ -259,10 +259,22 @@ meadow keeps its flowers. The class is the place's lasting climate (its zone at 
 weather, so a patch does not turn as it rains. How many stand goes with the cell's plants (half the plants, about
 three quarters as many; grazed to half, the grass about half: the model 0.37, build/flora 0.46). Picked: tall grass
 gives a seed one time in 3, a reed or a fern nothing, a cushion or a cactus its flower. No new block: a flower block
-is drawn by its place's form, its picture made by code at start and again each season. The trail logs each wild plant
-picked with its form and season (TK_PLANT). build/flora checks the rule's shares by climate, every form in a world,
-the density against the model, flowers at midsummer within a fifth of before, the grazed land, the pictures
+is drawn by its place's form, its colours made by code at start and again each season. The trail logs each wild plant
+picked with its form, season and height (TK_PLANT). build/flora checks the rule's shares by climate, every form in a
+world, the density against the model, flowers at midsummer within a fifth of before, the grazed land, the pictures
 different, and picking; `build/flora DIR` draws them.
+
+Each plant's shape from its place (climate.c plant_shape, render_tex.c form_px, ALIVE.md 7h): no two plants of a form
+need look alike, and no two lands' plants do. A plant's picture is drawn by code, texel by texel, from three numbers
+its spot gives it: its height (taller the wetter and then the warmer its land, a little by water, shorter above 12
+blocks over the sea, shorter where grazed, down to half as tall), its spread, and one part of its own, with its own
+dice for which way it faces and small differences. Grass: more blades where it grows well, splayed from a narrow
+bunch where dry, an upright sward where moist, seed heads from summer only where not grazed down. A reed: one or two
+cattails with leaves. A fern: two arching fronds a side from the crown, reaching further in a wood's shade and on wet
+ground. A cushion: a dome whose size is its age, a flat mat on the windswept heights, flowers pressed in its top. A
+cactus: a ribbed column with arms where less dry, thicker and lower to a barrel where driest. A herb: its leaves
+longer where warm and wet, its flower bigger the taller it is. The same picture is the plant's hit and its colour (a
+part's column on its block's face, a grain down it), so what you aim at is what you see.
 
 Soil food and frozen ground (world.c, milestone 16): a farmland hoed from grass is rich, from bare dirt already poor.
 A harvest tires it a step one time in three (rich, tired, poor, spent: a field cropped without rest is spent in about

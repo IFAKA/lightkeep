@@ -125,9 +125,10 @@ static clim_t base_at(int x, int z)          /* the land's own climate, as the w
 static int age_day = -1, age_v;             /* the age, worked out once a day */
 static int age_on(int d) { return d ? (int)(256 * fsin((float)(d % AGE_D) * (2 * PI_F / AGE_D))) : 0; }
 
-typedef struct { uint8_t kx, kz, c; } ptile_t;           /* plant_class's tiles: c the class, 0x80 once worked out */
+typedef struct { uint8_t kx, kz, c, vd, g; } ptile_t;   /* plant_class's tiles: c the class, 0x80 once worked out; vd, g plant_shape's */
 static ptile_t ptile[49];
-static int pt_x = INT32_MIN, pt_z, pt_c;                  /* the last tile asked for, its class */
+static int pt_x = INT32_MIN, pt_z;                        /* the last tile asked for */
+static const ptile_t *pt_t;
 static void ptile_clear(void) { memset(ptile, 0, sizeof ptile); pt_x = INT32_MIN; }
 
 int climate_age(void)
@@ -430,23 +431,96 @@ static int mushroom(int x, int z, uint32_t r)
    and without its grain: the zone's own, in tiles of 8x8 blocks; a high ridge's cold (world.c gen_column) by the block.
    A tile's is worked out once while it is in view: 49 of them, 7 by 7, cover any 48-block window. */
 static uint32_t pt_seed;
+static const ptile_t *ptile_at(int x, int z)            /* the tile of (x, z), worked out once while in view */
+{
+    int tx = x >> 3, tz = z >> 3;
+    if (pt_seed != wseed) { ptile_clear(); pt_seed = wseed; }
+    if (tx == pt_x && tz == pt_z) return pt_t;             /* (a ray's pixels meet the same plant over and over) */
+    int sx = (int)((unsigned)(tx + 7 * 65536) % 7), sz = (int)((unsigned)(tz + 7 * 65536) % 7);
+    uint8_t kx = (uint8_t)((tx - sx) / 7), kz = (uint8_t)((tz - sz) / 7);
+    ptile_t *t = &ptile[sz * 7 + sx];
+    if (!(t->c & 0x80) || t->kx != kx || t->kz != kz) {
+        int cx = tx * 8 + 4, cz = tz * 8 + 4;
+        clim_t k = climate_at(cx, cz);
+        t->kx = kx; t->kz = kz;
+        t->c = (uint8_t)(0x80 | (k.t < T_COLD + 20 ? LOOK_COLD : k.m < M_DESERT + 30 ? LOOK_DRY : k.m > M_WET ? LOOK_LUSH : 0));
+        int m = (k.m - 60) * 15 / 140, w = (k.t - T_COLD) * 15 / 130, d = (M_WET + 10 - k.m) * 15 / 100;
+        m = m < 0 ? 0 : m > 15 ? 15 : m; w = w < 0 ? 0 : w > 15 ? 15 : w; d = d < 0 ? 0 : d > 15 ? 15 : d;
+        t->vd = (uint8_t)((m * 3 + w * 2) / 5 | d << 4);    /* vigour: the rain first, then the warmth (Moles et al. 2009); dryness */
+        t->g = (uint8_t)(eco_plants(cx, cz) >> 4);         /* the cell's plants, 8 its own: grazed below */
+    }
+    pt_x = tx; pt_z = tz; pt_t = t;
+    return t;
+}
+
 int plant_class(int x, int y, int z)
 {
-    int tx = x >> 3, tz = z >> 3, c;
-    if (pt_seed != wseed) { ptile_clear(); pt_seed = wseed; }
-    if (tx == pt_x && tz == pt_z) c = pt_c;                /* (a ray's pixels meet the same plant over and over) */
-    else {
-        int sx = (int)((unsigned)(tx + 7 * 65536) % 7), sz = (int)((unsigned)(tz + 7 * 65536) % 7);
-        uint8_t kx = (uint8_t)((tx - sx) / 7), kz = (uint8_t)((tz - sz) / 7);
-        ptile_t *t = &ptile[sz * 7 + sx];
-        if (!(t->c & 0x80) || t->kx != kx || t->kz != kz) {
-            clim_t k = climate_at(tx * 8 + 4, tz * 8 + 4);
-            t->kx = kx; t->kz = kz;
-            t->c = (uint8_t)(0x80 | (k.t < T_COLD + 20 ? LOOK_COLD : k.m < M_DESERT + 30 ? LOOK_DRY : k.m > M_WET ? LOOK_LUSH : 0));
-        }
-        pt_x = tx; pt_z = tz; c = pt_c = t->c & 3;
-    }
+    int c = ptile_at(x, z)->c & 3;
     return !c && y > SEA + 23 ? LOOK_COLD : c;
+}
+
+/* A wild plant's shape from its place (render_tex.c form_px draws it; world.h PS_*): its height, its spread, a form's
+   own part, and its own dice. Height grows with the rain and the warmth (precipitation the best single predictor of
+   plant height worldwide: Moles et al. 2009), less on the cold heights (Korner 2003: alpine plants stay short, in the
+   ground's warmth), and less where grazed (short, prostrate plants win under grazing: Diaz et al. 2007); a little more
+   by water. Leaves and fronds are bigger in the warm and the wet (Wright et al. 2017) and in the shade (thin, broad
+   shade leaves: Poorter et al. 2009), small in the dry and the cold. Dry grass grows in bunches splayed from a narrow
+   base, moist grass as an upright sward (bunchgrasses where it is droughty, sod grasses where moist); its seed heads
+   stand from summer only where not grazed down (the grazers take the flowering stems). A cactus is thicker the drier
+   its land and branches only where less dry (a lower surface to volume where drier: Felger and Lowe 1967 on the senita,
+   Ezcurra et al. 2017 on the cardon); a cushion is a flat mat on the coldest ground. A herb's flower is bigger the
+   bigger the herb (Corner's rules: bigger axes, bigger parts; Ackerly and Donoghue 1998). */
+uint32_t plant_shape(int pf, int x, int y, int z)
+{
+    uint32_t r = hash4(x, y, z, 0x91a7);
+    int v = 8, d = 6, g = 8, wet = 1, sh = 0, alt = y - SEA;
+    if (in_window(x, z)) {
+        const ptile_t *t = ptile_at(x, z);
+        int c = col_of(x, z);
+        v = t->vd & 15; d = t->vd >> 4; g = t->g;
+        wet = cwet[c >> 2] >> ((c & 3) << 1) & 3;
+        sh = colh[c] > y ? colh[c] - y : 0;
+    }
+    int hs = 112 + v * 9 + (wet >= 2) * 16;                /* of 256 of the form's full height */
+    if (alt > 12) hs -= (alt - 12) * 4;
+    if (g < 8) hs = hs * (8 + g) / 16;                     /* half the plants: three quarters the height */
+    else if (g > 10) hs += 16;
+    hs += (int)(r & 31) - 16;                              /* each its own */
+    if (hs < 64) hs = 64;
+    static const uint8_t full[PF_N] = {8, 8, 8, 8, 7, 4, 8};
+    int H = (full[pf] * hs + 128) >> 8, W = 1, E = 0;
+    switch (pf) {
+    case PF_GRASS:
+        W = v >= 10 ? 3 : v >= 5 ? 2 : 1;                   /* more blades where it grows well */
+        E = (d >= 8) | (g >= 6 && H >= 4) << 1;             /* splayed in a bunch; seed heads */
+        break;
+    case PF_REED: if (H < 5) H = 5; W = v >= 9 ? 2 : 1; break;
+    case PF_FERN:
+        W = 1 + (v >= 9) + (sh >= 4) + (wet >= 2);         /* the fronds' reach */
+        if (W > 3) W = 3;
+        E = (int)(r >> 8 & 1);                             /* a frond up the middle */
+        break;
+    case PF_CUSHION: {                                     /* a dome grown out year by year: its age its size */
+        int a = (int)(r >> 10 & 3);
+        W = 1 + (a + 1) / 2; H = 2 + (a >= 2) + (v >= 6);
+        if (alt > 32 || v < 2) { H = 2 - (a == 0); W = 3; } /* the windswept heights: flat mats */
+        else if (alt > 20 && H > 2) H--;                    /* (lower domes up the slope) */
+        E = (int)(r >> 8 & 3);
+        break;
+    }
+    case PF_SUCC:
+        W = d >= 13 ? 3 : d >= 10 ? 2 : 1;                  /* thicker where drier */
+        if (W == 3 && H > 5) H = 5;                         /* a barrel */
+        E = W == 1 && H >= 6 ? 1 + (int)(r >> 8 & 1) : 0;   /* arms where less dry */
+        break;
+    case PF_FORB:
+        W = v >= 11 || (sh && v >= 6) ? 3 : v >= 5 ? 2 : 1; /* the leaves' length */
+        E = H >= 7 ? 2 : H >= 5;                            /* the flower's size, by the herb's */
+        break;
+    }
+    if (H < 1) H = 1;
+    if (H > 8) H = 8;
+    return (uint32_t)H | (uint32_t)W << PS_W | (uint32_t)E << PS_E | (r >> 12 & 0xFF) << PS_R;
 }
 
 int form_cover(int pf, int me, int look)
@@ -890,4 +964,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof fog_now + sizeof fog_aim + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cl_hold + sizeof cl_hour + sizeof sky_kind + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + sizeof scrub_grows + sizeof ptile + sizeof pt_seed + sizeof pt_x + sizeof pt_z + sizeof pt_c + 1; }
+size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof fog_now + sizeof fog_aim + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cl_hold + sizeof cl_hour + sizeof sky_kind + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + sizeof scrub_grows + sizeof ptile + sizeof pt_seed + sizeof pt_x + sizeof pt_z + sizeof pt_t + 1; }

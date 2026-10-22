@@ -216,10 +216,11 @@ uint8_t crackm[8][8];               /* crack stage at which a texel cracks, 1..5
 uint8_t cutm[CM_N][8];              /* plants' pictures (CM_*): bit u of row v set where the picture is solid */
 const uint8_t cut_of[NBLOCK] = {[CROP0] = CM_CROP0, [CROP1] = CM_CROP0 + 1, [CROP2] = CM_CROP0 + 2, [SAPLING] = CM_SAPLING, [BLOOM] = CM_BLOOM};
 
-/* A wild plant's form (world.h plant_form): its picture, the block it is drawn from (its own colour, or the sapling's
-   spare faces for the forms with no flower) and the face. */
-const uint8_t form_face[PF_N] = {0, 1, 1, 2, 3, 2, 3};
+/* A wild plant's form (world.h plant_form): the block its colours are on (its own colour, or the sapling's spare faces for
+   the forms with no flower), the face, and its first colour's column there (form_px's parts by column, 8 grains down). */
+const uint8_t form_face[PF_N] = {2, 1, 1, 2, 3, 2, 3};
 const bool form_own[PF_N] = {true, true, false, false, false, true, true};
+const uint8_t form_col0[PF_N] = {4, 0, 0, 0, 0, 0, 0};
 
 /* Plant pictures, top row first: '.' see-through, l leaf, s stem, t trunk,
  * w ripe wheat, p petal, c flower centre. */
@@ -231,21 +232,106 @@ static const char *const plant_art[6][8] = {
     {"........", "..p.p...", ".ppcpp..", "..ppp...", "...s....", "...s.ll.", "..ls....", "...s...."},
     {"...pp...", "..pccp..", "..pccp.p", "...pp.pc", "...s..p.", "...s.s..", ".l.ss...", "..ls...."},   /* the bloom: taller, two heads */
 };
-/* The wild forms with a picture of their own (the forb is the flower above, the mushroom below), by their two axes (Diaz
-   et al. 2016): grass (g blade, G its base, h a seed head) tall and cheap-leaved; a reed (s stem, h its cattail head)
-   tallest, by the water; a fern (f frond, F its stalk) soft fronds in the shade; a cushion (m, M) a low tough mat with
-   flowers (p) pressed in it, the cold's; a cactus (e, x spines, p its flower) stem and spines, costly and tough, the dry's. */
-static const char *const form_art[PF_N][8] = {
-    [PF_GRASS]   = {"........", "........", "..h...h.", ".g.h.g..", ".g.g.g.h", "g.g..g.g", ".gG.Gg.g", ".GG.GGG."},   /* knee high: below the reed */
-    [PF_REED]    = {".h...h..", ".h..gh..", ".hg.ghg.", ".s.g.s.g", "gs.g.sg.", ".sg.gs.g", "gGsGgsG.", ".GsGGsG."},
-    [PF_FERN]    = {"........", "...f....", "f.fff.f.", "ff.f.fff", ".fffff.f", "ff.F.fff", "f.fFf..f", "..FFF..."},
-    [PF_CUSHION] = {"........", "........", "........", "........", "..mpmm..", ".mmmmpm.", "mpmMmmpm", "MMMMMMMM"},
-    [PF_SUCC]    = {"...pp...", "...ee...", ".e.eex..", ".exee.e.", ".eeee.e.", "...eeee.", "..xee...", "...ee..."},
-};
+/* The wild forms drawn by code from their shape (climate.c plant_shape: what the place makes of them), not one picture
+   each; by their two axes (Diaz et al. 2016): grass (g blade, G its base, h a seed head) cheap-leaved blades, splayed
+   from a bunch where dry, an upright sward where moist; a reed (s stem, h its cattail head, g leaves) tallest, by the
+   water; a fern (f frond, F its stalk) arching fronds from a crown, their reach the shade's and the wet's; a cushion (m,
+   M) a low tough dome with flowers (p) pressed in it, the cold's; a cactus (e, E its ribs, x spines, p its flower) a
+   column, thicker and lower where drier, with arms where less; a herb (s stem, l leaves, p petals, c centre) its
+   leaves longer where warm and wet, its flower bigger the bigger it is. u, v: the texel, v up from the ground; the
+   part's column (form_col0 + it), or -1: see-through. One picture for the hit (render.c cross_hit) and the colour. */
+static const char form_keys[] = "gGhsfFmMex";
+static const char *const form_parts[PF_N] = {"slpc", "", "gGh", "gGhs", "fF", "mMp", "eExp"};
+int form_px(int pf, uint32_t sh, int u, int v)
+{
+    int H = ps_h(sh), W = ps_w(sh), E = ps_e(sh), r = ps_r(sh), s = tex_season;
+    if (r & 1) u = 7 - u;                                  /* which way it faces */
+    if ((pf == PF_GRASS || pf == PF_FORB) && s == SPRING) H = H * 3 / 4 > 2 ? H * 3 / 4 : 2;   /* still growing */
+    if (pf == PF_GRASS && s == WINTER && H > 2) H--;       /* dead and bent */
+    switch (pf) {
+    case PF_GRASS: {
+        int n = 2 + W;
+        bool heads = (E & 2) && (s == SUMMER || s == AUTUMN), splay = E & 1;
+        for (int i = 0; i < n; i++) {
+            float o = (float)i - (float)(n - 1) * 0.5f;
+            int h = H - ((r >> (i + 1)) & 1) - (!splay && (i == 0 || i == n - 1));
+            if (v >= h) continue;
+            float x = 3.5f + o * (splay ? 0.7f : 1.6f) + (float)v * (splay ? o * 0.45f : ((r >> (i + 4)) & 1 ? 0.15f : -0.15f));
+            if ((int)(x + 0.5f) != u) continue;
+            return heads && !(i & 1) && v >= h - 2 ? 2 : v < 2 ? 1 : 0;
+        }
+        return -1;
+    }
+    case PF_REED: {
+        static const uint8_t at[2][3] = {{2, 5, 9}, {1, 4, 6}};
+        int n = 1 + W;
+        for (int i = 0; i < n; i++) {
+            int c = at[n - 2][i] + (r >> 1 & 1) - (n == 3), h = H - ((i + (r >> 2)) % 3 == 2) - ((i + (r >> 2)) % 3 == 1) * ((r >> 4) & 1);
+            if (u == c && v < h) return v >= h - 2 ? 2 : 3;
+            int sg = (i + r) & 1 ? 1 : -1, d = (u - c) * sg;   /* its leaves: up and out, on one side every third row */
+            if (d >= 1 && d <= 2 && v - d >= 1 && v - d < h - 3 && (v - d + i) % 3 == 1) return v < 2 ? 1 : 0;
+        }
+        return -1;
+    }
+    case PF_FERN: {
+        float d = u < 4 ? 3.5f - (float)u : (float)u - 3.5f;
+        if (E && (u == 3 + ((r >> 1) & 1)) && v < H) return v < 2 ? 1 : 0;   /* the middle one, upright */
+        for (int f = 0; f < 2; f++) {                     /* an outer frond and an inner, on each side, from the crown */
+            float L = (float)(W + 1 - f) + 0.5f, Hf = (float)(H - 2 * f), p = L * 0.6f;
+            if (d > L || Hf < 1) continue;
+            float q = (d - p) / p, vr = Hf * (1 - q * q), qi = d < 1 ? -1 : (d - 1 - p) / p, vi = Hf * (1 - qi * qi);
+            float y = (float)v + 0.5f, lo = (vi < vr ? vi : vr) - 1.1f;   /* down to the next one in: no gap up a steep rise */
+            if (y > vr + 0.5f || y < lo) continue;
+            bool gap = d > 1 && y < vr - 0.5f && ((u * 3 + v + r) & 3) == 0;   /* lacy: the dark between the pinnae (no hole: a */
+            return v < 2 || d < 1 || gap ? 1 : 0;          /* hole would cut a steep frond in two) */
+        }
+        return -1;
+    }
+    case PF_CUSHION: {
+        float x = ((float)u - 3.5f) / ((float)W + 0.5f), y = ((float)v + 0.5f) / (float)H;
+        if (x * x + y * y > 1.0f) return -1;
+        float y1 = ((float)v + 1.5f) / (float)H;
+        bool top = x * x + y1 * y1 > 1.0f;
+        if (top && s <= SUMMER && (u * 5 + v * 3 + r) % (5 - E) == 0) return 2;
+        return v == 0 || x * x > 0.7f ? 1 : 0;
+    }
+    case PF_SUCC: {
+        int w = W, lo = 4 - w, hi = 3 + w;
+        if (w >= 2 && v == H - 1) { lo++; hi--; }          /* a rounded top */
+        if (w == 3 && v == 0) { lo++; hi--; }              /* a barrel's swelling */
+        if (s <= SUMMER && v == (H < 8 ? H : 7) && (u == 3 || u == 4)) return 3;   /* in flower, on top */
+        if (v < H && u >= lo && u <= hi) return (u - lo) & 1;   /* its ribs, every other column */
+        if (v > 0 && v < H - 1 && (u == lo - 1 || u == hi + 1) && (v + r) % 3 == 0) return 2;   /* spines */
+        for (int a = 0; a < E; a++) {                     /* arms: out, then up */
+            int sg = (a + r) & 1 ? 1 : -1, ar = H / 2 - 1 + a, out = sg > 0 ? hi + 1 : lo - 1, up = out + sg;
+            if ((u == out && v == ar) || (u == up && v >= ar && v <= ar + 3 && v < 8)) return 0;
+        }
+        return -1;
+    }
+    case PF_FORB: {
+        int c = 3, rh = E, hc = H - 1 < 7 - rh ? H - 1 : 7 - rh;
+        if (s != WINTER) {
+            int du = u - c, dv = v - hc;
+            if (rh == 0 ? dv == 0 && (du == 0 || du == 1) : (du < 0 ? -du : du) + (dv < 0 ? -dv : dv) <= rh)
+                return rh && !du && !dv ? 3 : 2;
+        }
+        if (u == c && v < (s == WINTER ? H : hc - (rh > 0))) return 0;
+        for (int j = 0; 1 + 2 * j < hc - rh; j++) {       /* its leaves, side to side up the stem */
+            int k = 1 + 2 * j, sg = (j + r) & 1 ? 1 : -1, d = (u - c) * sg;
+            if (d >= 1 && d <= W && v == k + (d == W && W >= 2)) return 1;
+        }
+        return -1;
+    }
+    }
+    return -1;
+}
+uint32_t form_typical(int pf)                              /* a middling one: its cut-out for tests (cutm) */
+{
+    return pf == PF_CUSHION ? 3 | 2 << PS_W | 1 << PS_E : 6 | 2 << PS_W | (pf == PF_GRASS ? 2 : 1) << PS_E;
+}
 /* Their colours by season (spring, summer, autumn, winter): fresh green, then summer's, autumn's straw and the bracken's
    rust, winter's dead tan; the cushion and the cactus stay green (evergreen) and flower spring and summer (p: the
    block's petal colour then). */
-static const char form_keys[] = "gGhsfFmMex";
 static const uint8_t form_rgb[4][10][3] = {
     {{110, 190, 70}, {70, 140, 50}, {140, 180, 90}, {90, 150, 60}, {120, 200, 80}, {50, 110, 40}, {95, 150, 80}, {60, 105, 60}, {80, 145, 80}, {230, 225, 190}},
     {{120, 170, 60}, {80, 130, 45}, {200, 180, 110}, {100, 140, 60}, {70, 150, 60}, {45, 100, 40}, {90, 140, 80}, {60, 100, 60}, {80, 140, 80}, {230, 225, 190}},
@@ -344,7 +430,7 @@ static void plant_pics(int season)
         if (!(bflag[b] & F_CROSS)) continue;
         bool fl = b >= FLOWER_R && b <= FLOWER_W;
         const char *const *art = plant_art[b == BLOOM ? 5 : fl ? 4 : b == SAPLING ? 3 : b - CROP0];
-        uint8_t *cm = cutm[fl ? CM_FORM + PF_FORB : cut_of[b]];
+        uint8_t *cm = fl ? NULL : cutm[cut_of[b]];       /* (a flower's picture is its icon: in the world, form_px) */
         for (int look = 0; look < (b == BLOOM ? 4 : 1); look++)
         for (int v = 0; v < 8; v++)
             for (int u = 0; u < 8; u++) {
@@ -371,7 +457,7 @@ static void plant_pics(int season)
                     else set_rgb(&r, &g, &bl, 150, 140, 70);
                 }
                 if (fl && season == WINTER && ch != '.') set_rgb(&r, &g, &bl, 135, 115, 80);   /* a dry stalk */
-                if (ch != '.') cm[v] |= (uint8_t)(1 << u);
+                if (ch != '.' && cm) cm[v] |= (uint8_t)(1 << u);
                 plant_tex(b, look, v, u, r, g, bl, k);
             }
         if (fl)                                            /* its mushroom, on face 1 */
@@ -386,23 +472,32 @@ static void plant_pics(int season)
                     plant_tex(b, 1, v, u, c[0], c[1], c[2], k);
                 }
     }
-    for (int pf = PF_GRASS; pf < PF_N; pf++)               /* the wild forms: on the sapling's spare faces, or each flower's */
+    /* a herb's parts as the flower's own picture (face 0): stem, leaf, petal (the block's), centre; gone to seed, a dry stalk */
+    static const uint8_t herb_rgb[3][4][3] = {{{60, 135, 45}, {90, 170, 60}, {0, 0, 0}, {250, 200, 40}},
+                                              {{150, 140, 70}, {150, 140, 70}, {150, 110, 60}, {90, 60, 35}}, {{135, 115, 80}, {135, 115, 80}, {135, 115, 80}, {135, 115, 80}}};
+    static const uint8_t yellow_centre[3] = {200, 110, 30};
+    for (int pf = 0; pf < PF_N; pf++) {                    /* the wild forms' colours, a column a part, 8 grains down (form_px) */
+        if (pf == PF_MUSH) continue;
+        const char *pt = form_parts[pf];
         for (int b = form_own[pf] ? FLOWER_R : SAPLING; b <= (form_own[pf] ? FLOWER_W : SAPLING); b++)
-            for (int v = 0; v < 8; v++)
-                for (int u = 0; u < 8; u++) {
-                    int ch = form_art[pf][7 - v][u], n = (int)(thash(u, v, pf * 8 + 5) & 31), k = 210 + n;
-                    int r = base_rgb[b][0], g = base_rgb[b][1], bl = base_rgb[b][2];
-                    const char *pk = ch == '.' ? NULL : strchr(form_keys, ch);
-                    if (pk) { const uint8_t *c = form_rgb[season][pk - form_keys]; set_rgb(&r, &g, &bl, c[0], c[1], c[2]); }
-                    if (ch == 'h' && pf == PF_REED) set_rgb(&r, &g, &bl, reed_head[season][0], reed_head[season][1], reed_head[season][2]);
-                    if (ch == 'p') {                       /* in flower in spring and summer; else the plant's green */
-                        const uint8_t *c = season <= SUMMER ? petal_rgb[b - FLOWER_R] : form_rgb[season][pf == PF_SUCC ? 8 : 6];
-                        set_rgb(&r, &g, &bl, c[0], c[1], c[2]);
-                    }
-                    if (ch == 'e' && (u + v) % 3 == 0) k = 180 + n;   /* the cactus's ribs */
-                    if (ch != '.') cutm[CM_FORM + pf][v] |= (uint8_t)(1 << u);
-                    plant_tex(b, form_face[pf], v, u, r, g, bl, k);
+            for (int i = 0; pt[i]; i++)
+                for (int v = 0; v < 8; v++) {
+                    int ch = pt[i], n = (int)(thash(i, v, pf * 8 + 5) & 31), k = 210 + n;
+                    const char *pk = strchr(form_keys, ch == 'E' ? 'e' : ch);
+                    const uint8_t *c = pk ? form_rgb[season][pk - form_keys] : NULL;
+                    if (pf == PF_FORB) {
+                        c = herb_rgb[season == AUTUMN ? 1 : season == WINTER ? 2 : 0][i];
+                        if (season <= SUMMER && ch == 'p') c = petal_rgb[b - FLOWER_R];
+                        if (season <= SUMMER && ch == 'c' && b == FLOWER_Y) c = yellow_centre;
+                    } else if (ch == 'h' && pf == PF_REED) c = reed_head[season];
+                    else if (ch == 'p') c = season <= SUMMER ? petal_rgb[b - FLOWER_R] : form_rgb[season][pf == PF_SUCC ? 8 : 6];   /* in flower in spring and summer; else the plant's green */
+                    if (ch == 'E') k = 180 + n;            /* the cactus's ribs */
+                    plant_tex(b, form_face[pf], v, form_col0[pf] + i, c[0], c[1], c[2], k);
                 }
+        for (int v = 0; v < 8; v++)                        /* a middling one's cut-out (tests) */
+            for (int u = 0; u < 8; u++)
+                if (form_px(pf, form_typical(pf), u, v) >= 0) cutm[CM_FORM + pf][v] |= (uint8_t)(1 << u);
+    }
 }
 
 void tex_init(void)
