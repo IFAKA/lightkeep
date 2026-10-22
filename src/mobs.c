@@ -17,8 +17,8 @@
 
 mob_t mobs[MAX_MOBS];
 bool gloom_ways = true;                    /* tests turn it off to compare with the straight chase (build/ways) */
+bool wild_rest = true;
 
-#define MAX_PASSIVE 3
 #define FLEE_FIRE 10                                       /* a grazer runs from a fire this many blocks off */
 
 void mobs_clear(void) { memset(mobs, 0, sizeof mobs); }
@@ -216,12 +216,30 @@ int wave_hold = -1;
 int wild_grazers(int x, int z) { return wave_hold >= 0 ? wave_hold : eco_count(x, z, EK_GRAZER); }
 int wild_hunters(int x, int z) { return wave_hold >= 0 ? wave_hold : eco_count(x, z, EK_HUNTER); }
 
-int wild_cap(int season, int grazers, bool land, bool rain)
+/* Out by the hour (ALIVE.md step 9): grazers are crepuscular, most out from dawn to 2.5 hours after and from 2.5 hours
+   before dusk (the day's clock: dawn at 0, dusk at night_start(), 13 hours between), easing to WILD_NOON by 4.5 hours
+   after dawn (roe deer peak at dawn and dusk: Ensing 2014, Bonnot 2020; rabbits and hares come out at dusk). Per 256.
+   At night only the moon brings them out (spawn halves it). */
+int wild_hour(void)
 {
-    int cap = season == WINTER ? 1 : season == AUTUMN ? 2 : MAX_PASSIVE;   /* the year: fewest out in winter */
-    cap = (cap * grazers + 64) / 128;                     /* the wave */
-    return cap + (land ? 2 : 0) - rain;                    /* a woken land; the rain: one fewer */
+    int t = (int)M.tod, set = night_start(), h = set / 13;
+    if (t < h * 5 / 2 || t >= set - h * 5 / 2) return 256;
+    if (t < h * 9 / 2) return 256 - (256 - WILD_NOON) * (t - h * 5 / 2) / (2 * h);
+    return WILD_NOON;
 }
+
+/* Groups out near you (ALIVE.md step 9): the model's lambda, groups in the seen area, WILD_LAMBDA at the usual
+   grazers (128) at dawn, by the wave and the hour; winter 0.7 of it at the same numbers (the year's own fall is the
+   wave's); dice 0-255 rounds a part-group up as often as it is part, so the groups out average lambda */
+int wild_cap(int season, int grazers, bool land, bool rain, int hour, int dice)
+{
+    int sf = season == WINTER ? 7 : 10;
+    int cap = (int)(((int64_t)WILD_LAMBDA * grazers * hour * sf + (int64_t)dice * 327680) / 83886080);
+    cap += (land ? 1 : 0) - rain;                          /* a woken land: one more; the rain: one fewer */
+    return cap < 0 ? 0 : cap;
+}
+
+static bool graze_on(int b) { return b == GRASS || b == SNOW; }   /* grazers stand on grass, and on the snow over it */
 
 /* A hunter comes out where its cell has hunters: one at a time, most at dusk and dawn, when foxes hunt; at the usual
    count about one in three minutes near you (a spawn's try every 40 frames, a third of them for the wild). */
@@ -249,7 +267,7 @@ static void spawn(uint32_t frame)
     }
     if (free_i < 0) return;
     uint32_t r = hash4((int)frame, 7, 11, 91);
-    float a = (float)(r & 1023) * (2 * PI_F / 1024), d = 12.0f + (float)((r >> 10) % 9);
+    float a = (float)(r & 1023) * (2 * PI_F / 1024), d = 12.0f + (float)((r >> 10) % 13);   /* 12-24 blocks: out where a herd is seen grazing before it sees you */
     int x = ffloor(P.x + fcos(a) * d), z = ffloor(P.z + fsin(a) * d);
     if (!in_window(x, z)) return;
     bool hostile = (r >> 14) % 3 != 0, land = land_stage(x, z) >= 0;
@@ -265,14 +283,39 @@ static void spawn(uint32_t frame)
                     m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
                     return;
                 }
-        if (!land || !((r >> 26) & 1)) return;             /* a woken land: no Gloom here, a second chance for a bunny or boar */
+        if (mood.night && (!land || !((r >> 26) & 1))) return;   /* by day (no Gloom in the open) or in a woken land: a try for a grazer */
     }
     int y = colh[col_of(x, z)], ssn = season_now();
     if (spawn_fox(m, x, y, z, r)) return;
-    int g = wild_grazers(x, z), cap = wild_cap(ssn, g, land, climate_wet() >= SHELTER_RAIN);
+    int g = wild_grazers(x, z), cap = wild_cap(ssn, g, land, climate_wet() >= SHELTER_RAIN, wild_hour(), (int)(hash4((int)frame, 3, 17, 95) & 255));
     bool moonlit = mood.night && moon_light() > 0;        /* fewer Glooms out: the grazers come out by a full moon, half as many */
     if (moonlit) cap /= 2;
-    if (np >= cap || (sky_S < 6 && !moonlit) || get(x, y - 1, z) != GRASS || !standable(x, y, z)) return;
+    int ps = sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));
+    bool deep = ps != 0 && (P.y < SEA - 4 || ps > SKY_R);   /* you in a cave or a dungeon: none out to be seen, and their room is the dark's */
+    if (deep) cap = 0;
+    int ng = 0;                                            /* groups out: a wild grazer more than 5 blocks from every one before it */
+    for (int i = 0; i < MAX_MOBS; i++) {
+        const mob_t *o = &mobs[i];
+        if ((o->type != MOB_BUNNY && o->type != MOB_BOAR) || o->pet || o->dying) continue;
+        bool alone = true;
+        for (int j = 0; j < i && alone; j++) {
+            const mob_t *q = &mobs[j];
+            alone = !((q->type == MOB_BUNNY || q->type == MOB_BOAR) && !q->pet && !q->dying && (q->x - o->x) * (q->x - o->x) + (q->z - o->z) * (q->z - o->z) < 25.0f);
+        }
+        ng += alone;
+    }
+    if (ng > cap && wild_rest) {                                        /* more out than the hour holds: one goes to rest in cover, out of your sight */
+        int far = -1; float fd = 0, fx = fcos(P.yaw), fz = fsin(P.yaw);
+        for (int i = 0; i < MAX_MOBS; i++) {
+            const mob_t *o = &mobs[i];
+            float dx = o->x - P.x, dz = o->z - P.z, d2 = dx * dx + dz * dz;
+            bool unseen = deep || d2 > 16.0f * 16.0f || (d2 > 6.0f * 6.0f && (dx * fx + dz * fz < 0 || (dx * fx + dz * fz) * (dx * fx + dz * fz) < 0.09f * d2));   /* far, or off to the side or behind */
+            if ((o->type == MOB_BUNNY || o->type == MOB_BOAR) && !o->pet && !o->pad3 && !o->dying && unseen && d2 > fd) far = i, fd = d2;
+        }
+        if (far >= 0) { trail(TK_WILD, WA_SHELTER | mobs[far].type << 3 | 64); mobs[far].type = 0; }
+        return;
+    }
+    if (ng >= cap || np >= MAX_MOBS - 2 || (sky_S < 2 && !moonlit) || !graze_on(get(x, y - 1, z)) || !standable(x, y, z)) return;   /* room for a fox and a Gloom */
     memset(m, 0, sizeof *m);
     int gk = eco_trait(x, z, EK_GRAZER, hash4((int)frame, x, z, 92)) & 255;   /* one of the cell's two kinds, by heads: its mass makes it what it is */
     m->type = (uint8_t)kind_type(gk); m->hp = (int8_t)kind_hp(m->type, gk);
@@ -280,10 +323,10 @@ static void spawn(uint32_t frame)
     m->body = (uint8_t)(1 + kind_trait_in(m->type, gk, m->home, eco_body(x, z, m->type == MOB_BUNNY ? 0 : 1)));
     m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
     int herd = kind_herd(gk, m->home), joined = 0;
-    for (int k = herd - 1, j = 0; k > 0 && j < MAX_MOBS && np + 1 < cap; k--) {   /* the big ones of open land: a herd */
+    for (int k = herd - 1, j = 0; k > 0 && j < MAX_MOBS && np + 1 < MAX_MOBS - 2; k--) {   /* the big ones of open land: a herd */
         while (j < MAX_MOBS && (mobs[j].type || j == free_i)) j++;
         int hx = x + (k & 1 ? 2 : -2), hz = z + (k & 2 ? 2 : -1), hy = colh_at(hx, hz);
-        if (j >= MAX_MOBS || !in_window(hx, hz) || get(hx, hy - 1, hz) != GRASS || !standable(hx, hy, hz)) break;
+        if (j >= MAX_MOBS || !in_window(hx, hz) || !graze_on(get(hx, hy - 1, hz)) || !standable(hx, hy, hz)) break;
         mobs[j] = *m; mobs[j].x = (float)hx + 0.5f; mobs[j].y = (float)hy; mobs[j].z = (float)hz + 0.5f;
         mobs[j].gene = (uint8_t)(gk + (int)(hash4((int)frame, k, j, 94) % 9) - 4);
         np++; joined++;
@@ -291,7 +334,7 @@ static void spawn(uint32_t frame)
     if (joined) trail(TK_HERD, (1 + joined) | (gk >> 5) << 3);
     /* born in spring (one mother in two), a few in summer, none in autumn or winter: a young one at her side */
     uint32_t q = hash4((int)frame, 13, 5, 91) % 4;
-    if (!(ssn == SPRING ? q < (g > 160 ? 1 : 2) : ssn == SUMMER && q == 0) ||   /* many grazers: the grass is thin, fewer young */ np + 1 >= cap || get(x + 1, y - 1, z) != GRASS || !standable(x + 1, y, z)) return;
+    if (!(ssn == SPRING ? q < (g > 160 ? 1 : 2) : ssn == SUMMER && q == 0) ||   /* many grazers: the grass is thin, fewer young */ np + 1 >= MAX_MOBS - 2 || !graze_on(get(x + 1, y - 1, z)) || !standable(x + 1, y, z)) return;
     for (int j = 0; j < MAX_MOBS; j++) if (!mobs[j].type && j != free_i) {
         mob_t *c = &mobs[j];
         memset(c, 0, sizeof *c);
@@ -951,7 +994,7 @@ void mobs_update(uint32_t frame)
         if (!m->type) continue;
         float dx = P.x - m->x, dz = P.z - m->z, d2 = dx * dx + dz * dz;
         if (m->pad3 && !in_window(ffloor(m->x), ffloor(m->z))) { siege_lost(m); m->type = 0; continue; }   /* a raider: only the window's edge */
-        if (!m->pet && !m->pad3 && (d2 > 22.0f * 22.0f || !in_window(ffloor(m->x), ffloor(m->z)))) { m->type = 0; continue; }
+        if (!m->pet && !m->pad3 && (d2 > 26.0f * 26.0f || !in_window(ffloor(m->x), ffloor(m->z)))) { m->type = 0; continue; }
         if (m->dying && --m->dying == 0) { m->type = 0; continue; }
         if (m->dying && m->dying <= PUFF_T) continue;          /* smoke now: it hangs where the body was */
         if (m->hurt) m->hurt--;

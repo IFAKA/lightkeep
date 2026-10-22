@@ -125,7 +125,13 @@ climate's). How many grazers and owls are out near you is
 the cell's count (128 the land's usual): up to twice as many where they are many; a boar you kill is one fewer there,
 and the cell grows back (build/life: 13 checks; the live cell 0.97x its settled year, the grazers swing 68% round
 their mean in a year, size against cold r 0.90, a hunted cell back to 80% in 12 model days, 260 B of RAM, 15 us a
-model day). Each wild grazer is one of its cell's two kinds, drawn by their heads (a cell's count is biomass, so heads are it over
+model day). How many groups of grazers are out near you comes from a sighting model (ALIVE.md step 9): about 2 at
+dawn where they are usual (so 0.69 in sight, an open grassland's 50% at dawn), all out from dawn to 2.5 hours after
+and from 2.5 hours before dusk, an eighth of that from 4.5 hours after dawn to then (crepuscular), winter 0.7, by
+the moon at night; the count is rounded by dice, so it averages the model. They come out 12-24 blocks off on grass or
+snow and go beyond 26; more out than the hour holds, one off to the side, behind or far goes to rest in cover. None
+come out while you are in a cave or a dungeon.
+Each wild grazer is one of its cell's two kinds, drawn by their heads (a cell's count is biomass, so heads are it over
 the mass: the smaller kind is met three times in four), and its mass is its gene. Every wild
 one shares one skeleton (body, head, ears, legs, tail; kinds.c) and the land sets its body plan, as what that land's
 wild ones evolved into (build/bodies: each land's three roles evolve from one ancestor under selection, competition

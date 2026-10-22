@@ -25,6 +25,8 @@ typedef struct mob_s {
 #define SHELTER_RAIN 96                    /* rain this heavy (climate_wet): wild ones go under cover, one fewer comes out; at night one more Gloom */
 #define STORM_RAIN 160                     /* a storm this dark: the sun burns a Gloom a third as fast */
 #define FOX_RATE 12                        /* a fox's chance on a spawn's try, /1024 where hunters are the usual (3x at dusk) */
+#define WILD_LAMBDA 531                    /* groups of grazers out near you at dawn where they are the usual, /256: 2.1, so the model's 0.69 in sight (P = 1 - e^-0.69 = 50%, an open grassland's dawn) with a third of those out in the open line of sight (build/walk) */
+#define WILD_NOON  32                       /* grazers out at midday, per 256 of dawn's (an eighth: the model's midday 0.14 against dawn's 0.69, and the third in sight more at dawn) */
 #define WARY_BUNNY 6.0f                    /* a wild bunny runs as you walk this near (blocks; creeping, standing: less) */
 #define WARY_BOAR  8.0f                    /* a wild boar */
 #define WARY_K     2.0f                    /* it looks up at you from this times as far */
@@ -49,12 +51,14 @@ extern int wave_hold;                      /* (a test fixes the grazers and hunt
 int wild_grazers(int x, int z);            /* the grazers there today (eco.c): 0 none .. 128 the usual .. 255 many */
 int wild_hunters(int x, int z);            /* the hunters' (owls') */
 bool wild_burnt(int x, int z);             /* the ground round a tree there burnt bare: its owl has no prey and is silent */
-int wild_cap(int season, int grazers, bool land, bool rain);   /* how many wild grazers may be out near you */
+int wild_cap(int season, int grazers, bool land, bool rain, int hour, int dice);   /* how many groups of wild grazers may be out near you (hour: wild_hour; dice 0-255 rounds) */
+int wild_hour(void);                       /* grazers out by the hour, per 256: 256 at dawn and dusk, WILD_NOON at midday */
 #define DIE_OLD_T 90                        /* frames of an old one's end: it lies down, slowly, then the puff */
 #define DIE_T    18                        /* frames from a kill to gone: a red squash, then a puff */
 #define PUFF_T   6                         /* the last frames of those: the puff */
 extern mob_t mobs[MAX_MOBS];
 extern bool gloom_ways;                    /* a Gloom steers round what is in its way (mobs.c); tests: false = the straight chase */
+extern bool wild_rest;                     /* more grazers out than the hour holds: one goes to rest (mobs.c); tests that place their own: false */
 void mobs_clear(void);
 void mobs_update(uint32_t frame);
 bool mob_old(const mob_t *m);                     /* a wild bunny or boar grown old (pad4 2): grey, slow, resting */

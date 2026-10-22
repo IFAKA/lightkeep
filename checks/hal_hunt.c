@@ -76,6 +76,8 @@ static int chase(int type, bool young, int fox_gene, int prey_gene, int o, int t
         step();
         if (mobs[b].dying) return 1;                           /* caught */
         if (mobs[b].type != type) return 0;                    /* gone off past the window */
+        float ox = mobs[b].x - px, oz = mobs[b].z - pz;
+        if (ox * ox + oz * oz > 22.0f * 22.0f) return 0;        /* outran it off the field */
     }
     return 0;
 }
@@ -95,6 +97,7 @@ int main(void)
     px = (float)sx - 15.5f; pz = (float)sz + 0.5f;             /* you: behind the fox, past FOX_SHY (a grazer that runs to you is safe) */
     tod = LK_DAY_LEN / 3;
     wave_hold = 0;                                             /* nothing else comes */
+    wild_rest = false;                                         /* the test's own grazers stay out */
     climate_hold(0, 0);
 
     /* ---------- weak ---------- */

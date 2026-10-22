@@ -41,9 +41,10 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 #define SEG    (150 * TARGET_FPS)                /* a land's walk */
 #define NKIND  256                               /* living kinds: plants 0..127 (block | form), animals 128 + plan, birds 200 + song */
 #define SEE    40.0f
+#define BEAST_PX 6.0f                            /* an animal clearly in view: its body this many pixels long on the 320 screen */
 
-typedef struct { float seen, wild, inview, heard, moving, events, dead, birds, crickets, expect, small, flush, sk[4], sign, sg[8], dung, graze, moist; int kinds, songs; uint8_t kind[NKIND]; } score_t;   /* small: share of the time small life is in view; sk: each kind's (SK_ order); sign, sg: signs of life's (SG_ order); dung: piles a square metre of ground round the start, graze, moist: its cells' grazers and moisture */
-static int seg = SEG, hour = -1, too_near;   /* too_near: frames a sitting bird let the walker within 9.5 blocks */                 /* the walk's length and hour (-1: 7 in the morning) */
+typedef struct { float seen, wild, inview, beast, around, calm, gz, heard, moving, events, dead, birds, crickets, expect, small, flush, sk[4], sign, sg[8], dung, graze, moist; int kinds, songs; uint8_t kind[NKIND]; } score_t;   /* small: share of the time small life is in view; sk: each kind's (SK_ order); sign, sg: signs of life's (SG_ order); dung: piles a square metre of ground round the start, graze, moist: its cells' grazers and moisture */
+static int seg = SEG, hour = -1, too_near; static bool hold_hour; static float walk_turn;   /* hold_hour: the clock stands at hour; walk_turn: the walks' heading turned */   /* too_near: frames a sitting bird let the walker within 9.5 blocks */                 /* the walk's length and hour (-1: 7 in the morning) */
 
 static uint32_t trail_at(void) { trail_flush(); trail_hdr_t h = {0}; svc_blob_read(TRAIL_BLOB, 0, &h, sizeof h); return h.next; }
 static int dung_sample = 1;                        /* the first walks only: the dung counted round each land */
@@ -123,6 +124,12 @@ static bool in_view(const eye_t *e, float x, float y, float z)
     return ray_free(e->x, e->y, e->z, dx / d, dy / d, dz / d, d) >= d - 0.6f;
 }
 
+static bool in_sight(const eye_t *e, float x, float y, float z)   /* in view for a walker looking round: in the open line of sight, any way */
+{
+    float dx = x - e->x, dy = y - e->y, dz = z - e->z, d = sqrtf(dx * dx + dy * dy + dz * dz);
+    return d <= SEE && d >= 0.5f && ray_free(e->x, e->y, e->z, dx / d, dy / d, dz / d, d) >= d - 0.6f;
+}
+
 static int plant_kind(int b, int x, int z)     /* a living block's kind (0 none) */
 {
     if (b == LEAVES || b == LOG) return 1 + (b == LOG) * 8 + tree_form(x, z) * 2 + (tree_stage_at(x, z) >= 3);
@@ -178,14 +185,14 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
     if (dung_sample) world_load((float)x0 + 0.5f, (float)z0 + 0.5f);
     s->dung = gsq ? (float)gd / (float)(gsq * SIGN_G * SIGN_G) : 0; s->graze = gsq ? gg / (float)gsq : 0; s->moist = gsq ? gm / (float)gsq : 0;
     float px = (float)x0 + 0.5f, pz = (float)z0 + 0.5f, yaw = dir;
-    M.tod = (uint32_t)(hour >= 0 ? hour : LK_DAY_LEN * 7 / 24);   /* 7 in the morning */
+    M.tod = (uint32_t)(hour >= 0 ? hour : LK_DAY_LEN * 7 / 24);   /* half past noon (dawn at 0, dusk at night_start(): 13 hours) */
     ambience_reset();
     int calls0 = mobs_calls;
     uint32_t tr0 = trail_at();
     bool was[MAX_MOBS] = {0}; int gone[MAX_MOBS] = {0}; float lx[MAX_MOBS], lz[MAX_MOBS]; bool ran[MAX_MOBS] = {0};
     int seen = 0, wild = 0, inv = 0, moving = 0, quiet = 0, dead = 0, heard_last = 0, birds_last = 0, sinv = 0, skv[4] = {0}, fl0 = small_flushes;
     bool swas[SMALL_SEE] = {0}, sflew[SMALL_SEE] = {0};
-    int gnv = 0, gkv[8] = {0};
+    int gnv = 0, gkv[8] = {0}, bv = 0, rv = 0, cv = 0;
     for (int f = 0; f < seg; f++) {
         bool walking = f % (12 * TARGET_FPS) < 8 * TARGET_FPS;
         float look = walking ? 0.4f * sinf((float)f / (3.0f * TARGET_FPS)) : 1.1f * sinf((float)f / (1.3f * TARGET_FPS));
@@ -200,16 +207,27 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
         input_t in = {0};
         P.x = px; P.z = pz; P.y = (float)ground_y(ffloor(px), ffloor(pz)); P.vx = P.vy = P.vz = 0; P.hp = 20; P.food = 20;
         P.yaw = yaw + look; P.pitch = -0.08f;
+        if (hold_hour) M.tod = (uint32_t)hour;
         runner_sim(in);
         eye_t e; view_eye(&e);
-        bool any = false;
+        bool any = false, clear = false, round = false, calm = false;
         for (int i = 0; i < MAX_MOBS; i++) {
             const mob_t *m = &mobs[i];
+            if (m->type && m->type != MOB_GLOOM && !m->pet && !m->dying && !round) {   /* round: one clearly seen by a walker looking about */
+                float bw = 0.6f, bh, d = sqrtf((m->x - e.x) * (m->x - e.x) + (m->z - e.z) * (m->z - e.z));
+                if (kind_drawn(m->type)) kind_size(m->type, m->gene, m->home, &bw, &bh);
+                round = bw * (float)(LK_VIEW_W / 2) / (e.th * d) >= BEAST_PX && in_sight(&e, m->x, m->y + 0.4f, m->z);
+                calm = round && !m->flee;      /* grazing or looking up, not running */
+                if (round && hold_hour && hour < LK_DAY_LEN / 2 && hour > LK_DAY_LEN / 10) { static int dn; if (++dn % 200 == 0) fprintf(stderr, "DBGR type %d pad3 %d pad4 %d d %.0f land %d\n", m->type, m->pad3, m->pad4, d, land_stage(ffloor(m->x), ffloor(m->z))); }
+            }
             bool v = m->type && m->type != MOB_GLOOM && !m->pet && !m->dying && in_view(&e, m->x, m->y + 0.4f, m->z);
             if (v) {
                 any = true;
                 if (!was[i] && gone[i] > 3 * TARGET_FPS) { seen++; wild++; }
                 if (kind_drawn(m->type)) s->kind[128 + kind_body(m->type, m->gene, m->home)] = 1;
+                float bw = 0.6f, bh, d = sqrtf((m->x - e.x) * (m->x - e.x) + (m->z - e.z) * (m->z - e.z));
+                if (kind_drawn(m->type)) kind_size(m->type, m->gene, m->home, &bw, &bh);
+                clear |= bw * (float)(LK_VIEW_W / 2) / (e.th * d) >= BEAST_PX;   /* big enough on screen to tell what it is */
                 float sp = sqrtf((m->x - lx[i]) * (m->x - lx[i]) + (m->z - lz[i]) * (m->z - lz[i]));
                 bool r = was[i] && sp > 0.085f;
                 if (r && !ran[i]) moving++;
@@ -246,17 +264,18 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
         gnv += gany; for (int k = 0; k < 8; k++) gkv[k] += gk[k];
         any |= sany; sinv += sany;
         for (int k = 1; k < 4; k++) skv[k] += sk[k];
-        inv += any;
+        inv += any; bv += clear; rv += round; cv += calm;
         int heard = ambience_played(AMB_BIRD) + ambience_played(AMB_CRICKET) + (mobs_calls - calls0);
         if (any || heard != heard_last) quiet = 0; else if (++quiet > dead) dead = quiet;
         heard_last = heard;
         if (ambience_played(AMB_BIRD) != birds_last) s->kind[200 + ambience_song()] = 1, birds_last = ambience_played(AMB_BIRD);
         if (f % (2 * TARGET_FPS) == 0) look_plants(&e, s);
         if (f % TARGET_FPS == 0 && mood.space == 0) s->expect += chorus_rate(ffloor(px), ffloor(pz));
+        if (f % TARGET_FPS == 0) s->gz += (float)wild_grazers(ffloor(px), ffloor(pz)) * TARGET_FPS / (float)seg;   /* the grazers the walk goes through */
 
     }
     float min = (float)seg / (60 * TARGET_FPS);
-    s->seen = seen / min; s->wild = wild / min; s->inview = (float)inv / seg; s->moving = moving / min; s->small = (float)sinv / seg; s->flush = (small_flushes - fl0) / min;
+    s->seen = seen / min; s->wild = wild / min; s->inview = (float)inv / seg; s->beast = (float)bv / seg; s->around = (float)rv / seg; s->calm = (float)cv / seg; s->moving = moving / min; s->small = (float)sinv / seg; s->flush = (small_flushes - fl0) / min;
     for (int k = 1; k < 4; k++) s->sk[k] = (float)skv[k] / seg;
     s->sign = (float)gnv / seg; for (int k = 0; k < 8; k++) s->sg[k] = (float)gkv[k] / seg;
     s->birds = ambience_played(AMB_BIRD) / min; s->expect /= (float)seg / TARGET_FPS; s->crickets = ambience_played(AMB_CRICKET) / min;
@@ -274,8 +293,8 @@ static void walk_all(score_t *s, score_t *all)
     memset(all, 0, sizeof *all);
     for (int z = 0; z < 4; z++) {
         memset(&s[z], 0, sizeof s[z]);
-        walk_land(lx_[z], lz_[z], 0.3f + (float)z, &s[z]);
-        all->seen += s[z].seen / 4; all->wild += s[z].wild / 4; all->inview += s[z].inview / 4; all->sign += s[z].sign / 4; all->heard += s[z].heard / 4; all->moving += s[z].moving / 4; all->events += s[z].events / 4;
+        walk_land(lx_[z], lz_[z], 0.3f + (float)z + walk_turn, &s[z]);
+        all->seen += s[z].seen / 4; all->wild += s[z].wild / 4; all->inview += s[z].inview / 4; all->beast += s[z].beast / 4; all->around += s[z].around / 4; all->sign += s[z].sign / 4; all->heard += s[z].heard / 4; all->moving += s[z].moving / 4; all->events += s[z].events / 4;
         if (s[z].dead > all->dead) all->dead = s[z].dead;
         for (int k = 0; k < NKIND; k++) all->kind[k] |= s[z].kind[k];
     }
@@ -298,13 +317,13 @@ static void print(const char *what, const score_t *s, const score_t *all)
 {
     for (int z = 0; z < 4; z++) {
         int an = 0; for (int k = 128; k < 200; k++) an += s[z].kind[k];
-        printf("  %-7s seen %4.1f/min, in view %3.0f%%, heard %4.1f/min, moving %3.1f/min, events %3.1f/min, dead %4.0f s, kinds %2d (%d animal), own %d; small in view %3.0f%% (birds %.0f%%, butterflies %.0f%%, fireflies %.0f%%), flew up %.1f/min; signs in view %3.0f%% (dung %.0f%%, scat %.0f%%, prints %.0f%%, holes %.0f%%, nests %.0f%%)\n",
-               zname[z], s[z].seen, 100 * s[z].inview, s[z].heard, s[z].moving, s[z].events, s[z].dead, s[z].kinds, an, own_kinds(s, z),
+        printf("  %-7s animals %3.0f%% (round %3.0f%%), seen %4.1f/min, in view %3.0f%%, heard %4.1f/min, moving %3.1f/min, events %3.1f/min, dead %4.0f s, kinds %2d (%d animal), own %d; small in view %3.0f%% (birds %.0f%%, butterflies %.0f%%, fireflies %.0f%%), flew up %.1f/min; signs in view %3.0f%% (dung %.0f%%, scat %.0f%%, prints %.0f%%, holes %.0f%%, nests %.0f%%)\n",
+               zname[z], 100 * s[z].beast, 100 * s[z].around, s[z].seen, 100 * s[z].inview, s[z].heard, s[z].moving, s[z].events, s[z].dead, s[z].kinds, an, own_kinds(s, z),
                100 * s[z].small, 100 * s[z].sk[SK_BIRD], 100 * s[z].sk[SK_FLY], 100 * s[z].sk[SK_GLOW], s[z].flush,
                100 * s[z].sign, 100 * s[z].sg[SG_DUNG], 100 * s[z].sg[SG_SCAT], 100 * s[z].sg[SG_PRINTS], 100 * s[z].sg[SG_HOLE], 100 * s[z].sg[SG_NEST]);
     }
-    printf("%s: seen %.1f/min, in view %.0f%%, heard %.1f/min, moving %.1f/min, events %.1f/min, longest dead %.0f s, %d living kinds\n",
-           what, all->seen, 100 * all->inview, all->heard, all->moving, all->events, all->dead, all->kinds);
+    printf("%s: animals clearly in view %.0f%% (looking round %.0f%%), seen %.1f/min, in view %.0f%%, heard %.1f/min, moving %.1f/min, events %.1f/min, longest dead %.0f s, %d living kinds\n",
+           what, 100 * all->beast, 100 * all->around, all->seen, 100 * all->inview, all->heard, all->moving, all->events, all->dead, all->kinds);
 }
 
 int main(int argc, char **argv)
@@ -343,7 +362,7 @@ int main(int argc, char **argv)
     walk_all(c, &call);
     wave_hold = -1;
     print("control (no grazers, no hunters)", c, &call);
-    CHECK(call.wild < all.wild && call.inview < all.inview, "the animal measures fall with the cells empty (wild ones seen %.1f, %.1f a minute)", all.wild, call.wild);   /* (seen counts the birds too) */
+    CHECK(call.wild < all.wild && call.around < all.around, "the animal measures fall with the cells empty (wild ones seen %.1f, %.1f a minute; in sight %.0f%%, %.0f%%)", all.wild, call.wild, 100 * all.around, 100 * call.around);   /* (seen counts the birds too) */
 
     /* the chorus by the hour (ALIVE.md step 2): a minute in each land at dawn, noon, dusk and night, late spring, dry */
     static const char *hname[4] = {"dawn", "noon", "dusk", "night"};
@@ -355,7 +374,7 @@ int main(int argc, char **argv)
         hour = hours[i];
         walk_all(h[i], &hall);
         printf("%-5s", hname[i]);
-        for (int z = 0; z < 4; z++) printf("  %s birds %4.1f of %.1f (%d songs) crickets %3.1f", zname[z], h[i][z].birds, h[i][z].expect, h[i][z].songs, h[i][z].crickets);
+        for (int z = 0; z < 4; z++) printf("  %s birds %4.1f of %.1f (%d songs) crickets %3.1f animals %.0f%% round %.0f%%", zname[z], h[i][z].birds, h[i][z].expect, h[i][z].songs, h[i][z].crickets, 100 * h[i][z].beast, 100 * h[i][z].around);
         printf("\n");
     }
     hour = -1; seg = SEG;
@@ -453,6 +472,42 @@ int main(int argc, char **argv)
     CHECK(s[dry].dung / fmaxf(s[dry].graze, 1) > s[wetl].dung / fmaxf(s[wetl].graze, 1), "dung lasts longer in the dry: more a grazer in the %s than the %s", zname[dry], zname[wetl]);
     CHECK(wi[Z_COLD].sg[SG_PRINTS] > 0, "prints in the snow of a winter evening's cold land (%.0f%% of the time in view)", 100 * wi[Z_COLD].sg[SG_PRINTS]);
     CHECK(sgt > 0, "signs walked by are on the trail (%d)", sgt);
+    /* grazers by the hour (ALIVE.md step 9): with the clock held, three walks of two minutes in each land at dawn and at
+       midday, late spring, dry; then a winter's dawn. A walker looking round (in the open line of sight, any way, big
+       enough to tell) against the model P = 1 - exp(-lambda), lambda = groups a seen area x the share out: an open
+       grassland about 50% at dawn and dusk, 13% at midday; a cold or wet land 3-10% (roe, hare and rabbit densities,
+       group sizes and sighting distances: ALIVE.md step 9); winter's lambda 0.6-0.8 of spring's */
+    M.day = SEASON_D * 3 / 4; climate_hold(0, 0);
+    {
+        float gr[3][4] = {{0}}, gg[3][4] = {{0}}, gc[3] = {0}, ga[3] = {0}; score_t g4[4], gall;
+        int ghour[2] = {L / 30, L * 35 / 100};
+        seg = 120 * TARGET_FPS; hold_hour = true;
+        for (int i = 0; i < 3; i++)
+            for (int t = 0; t < 3; t++) {
+                if (i == 2) M.day = 3 * SEASON_D + SEASON_D / 2;   /* midwinter */
+                hour = ghour[i == 2 ? 0 : i]; walk_turn = 2.1f * (float)t;
+                walk_all(g4, &gall);
+                for (int z = 0; z < 4; z++) gr[i][z] += g4[z].around / 3, gg[i][z] += g4[z].gz / 3, gc[i] += g4[z].calm / 12, ga[i] += g4[z].around / 12;
+            }
+        hold_hour = false; walk_turn = 0; seg = SEG; hour = -1; M.day = SEASON_D * 3 / 4;
+        /* lambda by the model at the grazers walked through (128: the usual): an open grassland's dawn 0.69 (P 50%),
+           midday 0.14 (P 13%), winter's dawn 0.7 of spring's; seen: lambda = -ln(1 - P), pooled over the lands */
+        static const char *gname[3] = {"spring dawn", "spring midday", "winter dawn"};
+        static const float lam0[3] = {0.69f, 0.14f, 0.69f * 0.7f};
+        float seen[3] = {0}, meant[3] = {0};
+        for (int i = 0; i < 3; i++) {
+            for (int z = 0; z < 4; z++) seen[i] += -logf(1 - fminf(gr[i][z], 0.95f)), meant[i] += lam0[i] * gg[i][z] / 128;
+            printf("grazers in sight looking round, %-13s plain %3.0f%% (%3.0f), desert %3.0f%% (%3.0f), cold %3.0f%% (%3.0f), wet %3.0f%% (%3.0f); lambda %.2f, the model's %.2f\n", gname[i],
+                   100 * gr[i][0], gg[i][0], 100 * gr[i][1], gg[i][1], 100 * gr[i][2], gg[i][2], 100 * gr[i][3], gg[i][3], seen[i], meant[i]);
+        }
+        for (int i = 0; i < 3; i++) CHECK(seen[i] >= 0.5f * meant[i] && seen[i] <= 2 * meant[i], "%s: grazers in sight as the model has them at the grazers there, within a factor of 2 (lambda %.2f, %.2f)", gname[i], seen[i], meant[i]);
+        /* watched before they run: they run only inside 6-8 blocks (real roe 42-65 m, hares 70 m: de Boer 2004, Mayer 2025,
+           at the game's 7 m a block) and look up from twice that, so of the area they are seen in (to 26 blocks) a tenth is
+           inside their flight ring: most of the time in sight they graze or look up */
+        float calm = gc[0] / fmaxf(ga[0], 1e-6f);
+        CHECK(calm >= 0.7f, "watched before they run: grazers in sight at dawn are calm (grazing, looking up) at least 70%% of the time (%.0f%%)", 100 * calm);
+        CHECK(seen[0] >= 2.5f * seen[1], "out at dawn, resting by day: dawn's lambda at least 2.5 times midday's (%.2f, %.2f)", seen[0], seen[1]);
+    }
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

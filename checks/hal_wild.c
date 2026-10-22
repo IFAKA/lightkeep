@@ -108,9 +108,10 @@ int main(void)
     climate_hold(-1, -1);
 
     /* ---------- the grazers' numbers (how many there are: build/life) ---------- */
-    int hi = wild_cap(SUMMER, 192, false, false), lo = wild_cap(SUMMER, 64, false, false);
-    printf("out near you in summer: %d at the grazers' peak, %d at their low\n", hi, lo);
-    CHECK(hi >= 2 * lo && lo >= 1, "the peak: twice or more as many out as the low (%d, %d)", hi, lo);
+    float hi = 0, lo = 0;                                  /* groups out at dawn, averaged over the rounding's dice */
+    for (int d = 0; d < 256; d++) hi += wild_cap(SUMMER, 192, false, false, 256, d) / 256.0f, lo += wild_cap(SUMMER, 64, false, false, 256, d) / 256.0f;
+    printf("groups out near you at a summer dawn: %.2f at the grazers' peak, %.2f at their low\n", hi, lo);
+    CHECK(hi >= 2 * lo && lo > 0, "the peak: twice or more as many out as the low (%.2f, %.2f)", hi, lo);
 
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

@@ -136,7 +136,7 @@ static int new_grazers(int frames, int *on_bare)            /* wild grazers that
     int n = 0;
     *on_bare = 0;
     for (int f = 0; f < frames; f++) {
-        M.tod = LK_DAY_LEN / 3; P.food = 20; P.hp = 20;
+        M.tod = LK_DAY_LEN / 30; P.food = 20; P.hp = 20;   /* the morning, when grazers are out (ALIVE.md 9) */
         stand((float)sx + 0.5f, (float)gy, (float)sz + 0.5f);
         step(0);
         for (int i = 0; i < MAX_MOBS; i++) {
