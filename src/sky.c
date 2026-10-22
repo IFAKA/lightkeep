@@ -445,7 +445,7 @@ static void add_star(int i, int j, bool bright)
 {
     if (i < 0 || i >= RW || j < 0 || j >= RH || sky_sn[i] >= 3) return;
     sky_sj[i][sky_sn[i]++] = (uint8_t)(j | (bright ? 128 : 0));
-    sky_ci[i] = 1;
+    if (sky_ci[i] < 2) sky_ci[i] = 1;
 }
 
 /* A disc of radius rr round (ic, jc) on the ray grid, into the per-column tables: lit where u > c sqrt(1 - v^2)
@@ -478,7 +478,7 @@ static void disc(float ic, float jc, float rr, float c)
         if (all_lit) { g0 = 1; g1 = 0; band_lit = 0; }
         sky_mj0[i] = (uint8_t)(j0 < 0 ? 0 : j0); sky_mj1[i] = (uint8_t)(j1 >= RH ? RH - 1 : j1);
         sky_mg0[i] = (uint8_t)((g0 < 0 ? 0 : g0 > 127 ? 127 : g0) | (band_lit ? 128 : 0)); sky_mg1[i] = (uint8_t)(g1 < 0 ? 0 : g1 > 127 ? 127 : g1);
-        sky_ci[i] = 1;
+        if (sky_ci[i] < 2) sky_ci[i] = 1;
         sky_on = true;
     }
 }
@@ -530,7 +530,7 @@ static void bow(const float sun[3], const float f[3], const float r[3], const fl
         if (j1 >= RH) j1 = RH - 1;
         if (j1 < j0) continue;
         sky_sj[i][0] = (uint8_t)j0; sky_sj[i][1] = (uint8_t)j1;
-        sky_ci[i] = 1;
+        if (sky_ci[i] < 2) sky_ci[i] = 1;
         sky_on = sky_bow = true;
     }
 }
@@ -568,7 +568,8 @@ static void aurora(int s, const float f[3], const float r[3], const float u[3], 
     if (jb < 1) return;
     sky_au_b = (uint8_t)(jb >= RH ? RH - 1 : jb);
     uint32_t fr = (uint32_t)(M.tod >> 3);
-    for (int k = 0; k < 8; k++) sky_au_a[k] = (uint8_t)((6 + (hash4((int)fr, k, 0, 92) % 27)) * s >> 8);   /* 6-32 of 32 at full strength: bright and dim rays */
+    sky_au_a[0] = (uint8_t)fr; sky_au_a[1] = (uint8_t)(fr >> 1); sky_au_a[2] = (uint8_t)(fr * 3);   /* the drift of its patches and of its foot's waves */
+    sky_au_a[7] = (uint8_t)(s > 255 ? 255 : s);                /* tonight's strength */
     for (int i = 0; i < RW; i++) {
         float x = th * ((2.0f * (float)i + 1.0f) / RW - 1.0f);
         float dz = f[2] + x * r[2];                            /* the ray's way along z: toward the pole or not */
@@ -601,7 +602,7 @@ static void lantern(const float f[3], const float r[3], const float u[3], float 
             sky_sj[i + c][0] = (uint8_t)(j | 128); sky_sj[i + c][1] = (uint8_t)((j + 1) | 128);
             sky_sj[i + c][2] = c ? 255 : (uint8_t)(j + 2);
             sky_sn[i + c] = (uint8_t)(c ? 2 : 3);
-            sky_ci[i + c] = 1;
+            if (sky_ci[i + c] < 2) sky_ci[i + c] = 1;
             sky_on = true;
         }
     sky_star_c[0] = RGB565(200, 60, 50); sky_star_c[1] = RGB565(255, 196, 96);   /* the present red, the lantern warm */
@@ -702,7 +703,7 @@ void sky_setup(const float f[3], const float r[3], const float u[3], float th, f
                 for (int m = sky_sn[i]; m > 0; m--) sky_sj[i][m] = sky_sj[i][m - 1];
                 sky_sj[i][0] = (uint8_t)(j | (k == 0 ? 128 : 0));
                 sky_sn[i]++;
-                sky_ci[i] = 1;
+                if (sky_ci[i] < 2) sky_ci[i] = 1;
                 sky_on = true;
             }
         }
