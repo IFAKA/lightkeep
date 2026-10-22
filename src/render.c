@@ -217,6 +217,22 @@ static int (*const walks[8])(walk_t *, int, int) = {walk_0, walk_1, walk_2, walk
 /* Cells of type `skip` are passed through (WATER when picking or under water).
  * With see_glass (drawing), rays pass through glass except its frame (1/8 of a
  * block) and plants are crossed pictures; picking aims at their boxes. */
+/* Rock (or earth) over the cell at height y? A tree's leaves and trunk are not a roof: under a canopy the air is the day's. */
+static inline int day_w(int x, int y, int z)           /* how much of the day's light reaches an air cell, 0..32 (the sky's own, never a torch's) */
+{
+    if (y < 0 || y >= WH || !in_window(x, z) || sky_S <= 0) return 32;
+    int s = sky_at(x, y, z), l = s > SKY_R ? 0 : sky_S - s;
+    return l <= 0 ? 0 : l >= sky_S ? 32 : l * 32 / sky_S;
+}
+
+static inline bool rock_over(int x, int z, int y)
+{
+    int g = colh_at(x, z);
+    if (g <= y) return false;
+    int top = get(x, g - 1, z);
+    return top != LEAVES && top != LOG && top != LOG_X && top != LOG_Z;
+}
+
 static inline void march(float ex, float ey, float ez, float dx, float dy, float dz, int maxd,
                          int skip, bool see_glass, hit_t *h)
 {
@@ -233,7 +249,7 @@ static inline void march(float ex, float ey, float ez, float dx, float dy, float
     walk_t w = {tmx, tmy, tmz, tdx, tdy, tdz, xp, zp, iy, 0};
     int (*walk)(walk_t *, int, int) = walks[(sx < 0) | (sy < 0) << 1 | (sz < 0) << 2];
 
-    h->b = AIR; h->t = TCAP;                                 /* (a miss: TCAP is the sky; TCAP - 1, the fog of a ray that ran out of distance under rock) */
+    h->b = AIR; h->t = TCAP;                                 /* (a miss: TCAP is the sky; TCAP - 1, the dark fog of a ray that ran out of distance under rock, less than that: the daylight there, 0 to 32) */
     if ((unsigned)iy < WH && (vox[zp + xp + iy] & BM) == DCODE) {   /* standing in a doorway: its door is in the eye's own cell */
         int st, ss;
         float cx = ex - (float)ix, cy = ey - (float)iy, cz = ez - (float)iz, tf;
@@ -256,7 +272,10 @@ static inline void march(float ex, float ey, float ez, float dx, float dy, float
             if (r <= -3) {                                   /* out of distance: with rock overhead at the ray's end (a cave seen from out or in) it is fog, not the sky */
                 int ex2 = ix0 + sx * ((w.tmx - tmx0) / tdx - (r == -3)), ez2 = iz0 + sz * ((w.tmz - tmz0) / tdz - (r == -5));   /* (the step that ran out was counted, not taken) */
                 if (!in_window(ex2, ez2)) { if (mood.cave) h->t = TCAP - 1; }
-                else if (colh_at(ex2, ez2) > w.iy - (r == -4 ? sy : 0)) h->t = TCAP - 1;
+                else {
+                    int ey2 = w.iy - (r == -4 ? sy : 0);
+                    if (rock_over(ex2, ez2, ey2)) h->t = TCAP - 1 - day_w(ex2, ey2, ez2);   /* fog, not sky: dark where no daylight reaches, the day's haze where it does (an arch's far end) */
+                }
             }
             break;
         }
@@ -348,7 +367,7 @@ typedef struct { int key, b, po, face, k, tg, u, v, t; uint16_t under; uint8_t w
 static struct {
     float ex, ey, ez, fx, fy, fz, rx, rz, ux, uy, uz, th, tv, bx, bz;
     int skip;
-    uint16_t sky, fogc, fogd, fogu;   /* fogc: the view's (a cave's dark when in one); fogd: the day's air; fogu: under rock */
+    uint16_t sky, fogc, fogu;   /* fogc: the view's (a cave's dark when in one); fogu: the dark where rock covers and no daylight reaches */
     float fog_mul, fog_sub;
     int fog_t0;                            /* depth where the fog starts */
     bool map;                              /* the map view: ex, ey, ez the middle of the picture's plane */
@@ -1295,7 +1314,7 @@ void cam_setup(void)
     cl_shade = cl_on && sky_S >= 6;                       /* by day */
     cl_ox = (float)(clouds.ax0 + clouds.wind * clouds.drift); cl_oz = (float)(clouds.az0 - clouds.drift / 4);
     sky_rows();
-    if (cam.skip == WATER || cam.map) cam.fogd = cam.fogu = cam.fogc;   /* (no day or dark air to tell apart) */
+    if (cam.skip == WATER || cam.map) cam.fogu = cam.fogc;   /* (no day or dark air to tell apart) */
     {
         float f[3] = {cam.fx, cam.fy, cam.fz}, r[3] = {cam.rx, 0, cam.rz}, u[3] = {cam.ux, cam.uy, cam.uz};
         sky_setup(f, r, u, cam.th, cam.tv, cam.sky, cam.map, cam.skip == WATER);
@@ -1547,7 +1566,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     if (h->b == GRAVE && lvl < 3) lvl = 3;                 /* a grave shows faintly in the dark; it lights nothing */
     int tg = h->x == tgt_x && h->y == tgt_y && h->z == tgt_z;
     s->b = h->b; s->face = face; s->k = lk[lvl];
-    if (wet_k < 256 && lvl >= sky_S && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW))) s->k = s->k * wet_k >> 8;   /* (lvl in the key: the same) */ s->tg = tg; s->t = h->t; s->wa = 32; s->wd = s->wk = s->wu = 0; s->cov = colh_at(h->x, h->z) > h->y + 1;   /* (rock overhead: its distance is the dark, not the day's air) */
+    if (wet_k < 256 && lvl >= sky_S && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW))) s->k = s->k * wet_k >> 8;   /* (lvl in the key: the same) */ s->tg = tg; s->t = h->t; s->wa = 32; s->wd = s->wk = s->wu = 0; s->cov = rock_over(qx, qz, qy + 1) ? day_w(qx, qy, qz) : 32;   /* (rock overhead: its distance is the dark, not the day's air) */
     s->u = (int)(u * (8.0f * ONE)); s->v = (int)(v * (8.0f * ONE));
     s->key = h->b | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12;
     if (cl_shade && lvl >= sky_S && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && cl_shades((hx + cam.bx - cl_ox) * (1.0f / CLC) - 0.5f, (hz + cam.bz - cl_oz) * (1.0f / CLC) - 0.5f)) {
@@ -1585,6 +1604,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     if (row == 0 && !look_winter) grass_patch(hx + cam.bx, hz + cam.bz, lv, s);
 }
 
+static inline uint16_t miss_fog(int t) { int w = TCAP - 1 - t; return w <= 0 ? cam.fogu : w >= 32 ? cam.fogc : blend565(cam.fogu, cam.fogc, w); }   /* a fog miss: t says the daylight there */
 static uint16_t fog_now;   /* the fog colour the next colour() fades to: tinted() sets it by whether rock is overhead */
 static inline uint16_t color(int b, int po, int face, int k, int tg, int u, int v, int t);
 
@@ -1618,7 +1638,7 @@ static inline __attribute__((always_inline)) void sample(float ox, float oy, flo
     g.wh = 16; g.flow = 0;
     shade(&g, ox + dx * r, oy + dy * r, oz + dz * r, dx, dy, dz, map, &b);
     b.t += (int)(r * ONE);
-    fog_now = cam.fogd;
+    fog_now = cam.fogc;
     s->under = color(b.b, b.po, b.face, b.k, b.tg, b.u, b.v, b.t);
     s->wa = wa;
 }
@@ -1672,7 +1692,7 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
 
 static inline uint16_t tinted(const samp_t *c, int u, int v, int t)
 {
-    fog_now = c->cov ? cam.fogu : cam.fogd;
+    fog_now = c->cov >= 32 ? cam.fogc : blend565(cam.fogu, cam.fogc, c->cov);
     uint16_t col = color(c->b, c->po, c->face, c->k, c->tg, u, v, t);
     if (!(c->wd | c->wk | c->wu)) return col;
     int lr = c->b == WATER ? 8 : look_row[c->b] - 1;
@@ -1811,11 +1831,11 @@ static void sky_rows(void)
         cl_lit = blend565(RGB565(lt > 255 ? 255 : lt, lt > 255 ? 255 : lt, lt + 6 > 255 ? 255 : lt + 6), horizon, 6);
         cl_dark = RGB565(dk, dk, dk + 10 > 255 ? 255 : dk + 10);
     }
-    cam.fogc = horizon; cam.fogd = horizon; cam.fogu = RGB565(14, 16, 24);
+    cam.fogc = horizon; cam.fogu = RGB565(14, 16, 24);
     if (mood.cave) cam.fogc = blend565(cam.fogc, RGB565(14, 16, 24), mood.cave * 2);   /* a cave: distance is the dark */
     if (mood.tense) {                                       /* tension: nearer, colder */
         cam.fogc = blend565(cam.fogc, RGB565(20, 28, 70), mood.tense / 2);
-        cam.fogd = blend565(cam.fogd, RGB565(20, 28, 70), mood.tense / 2); cam.fogu = blend565(cam.fogu, RGB565(20, 28, 70), mood.tense / 2);
+        cam.fogu = blend565(cam.fogu, RGB565(20, 28, 70), mood.tense / 2);
     }
     for (int j = 0; j < RH; j++) {
         float a = cam.tv * (1.0f - (2.0f * (float)j + 1.0f) * (1.0f / RH));
@@ -1905,8 +1925,8 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
             for (int ii = 0; ii < G; ii++) {
                 int i = gi * G + ii, j = gj * G + jj, t;
                 uint16_t col;
-                if (ii == 0 && jj == 0) { col = A->key ? color_of(A) : A->t < TCAP ? cam.fogu : sky_row[j]; t = A->t; }
-                else if (flat && !A->key) { col = A->t < TCAP ? cam.fogu : sky_row[j]; t = A->t; }
+                if (ii == 0 && jj == 0) { col = A->key ? color_of(A) : A->t < TCAP ? miss_fog(A->t) : sky_row[j]; t = A->t; }
+                else if (flat && !A->key) { col = A->t < TCAP ? miss_fog(A->t) : sky_row[j]; t = A->t; }
                 else if (flat) {
                     int wa = (G - ii) * (G - jj), wb = ii * (G - jj), wc = (G - ii) * jj, wd = ii * jj;
                     t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> (2 * LG2);
@@ -1935,7 +1955,7 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                 } else {
                     samp_t s;
                     trace(i, j, map, &s);
-                    col = s.key ? color_of(&s) : s.t < TCAP ? cam.fogu : sky_row[j];
+                    col = s.key ? color_of(&s) : s.t < TCAP ? miss_fog(s.t) : sky_row[j];
                     t = s.t;
                 }
                 if (walls_any && wall_t[i] && t >= wall_t[i]) col = wall_px(i, j, col, t >= TCAP);   /* the wall is in front of what this ray found; a light's pillar paints over it */
