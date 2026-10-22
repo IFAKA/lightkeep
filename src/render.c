@@ -477,12 +477,12 @@ float ray_free(float x, float y, float z, float dx, float dy, float dz, float ma
 
 /* ---------- camera and sprites ---------- */
 
-typedef struct { int key, b, po, face, k, tg, u, v, t; uint16_t under; uint8_t wa, wd, wk, wu, cov, fire; } samp_t;   /* po: its palette (the land's look) */   /* wa < 32: water over `under` */
+typedef struct { int key, b, po, face, k, tg, u, v, t; uint16_t under; uint8_t wa, wd, wk, wu, cov, fire; } samp_t;   /* po: its palette (the land's look) */   /* wa < 32: water over `under`; a dry sample's top byte is the fog's scatter tint (the ray's nearness to the sun) */
 
 static struct {
     float ex, ey, ez, fx, fy, fz, rx, rz, ux, uy, uz, th, tv, bx, bz;
     int skip;
-    uint16_t sky, fogc, fogu;   /* fogc: the view's (a cave's dark when in one); fogu: the dark where rock covers and no daylight reaches */
+    uint16_t sky, fogc, fogu, fogs;   /* fogc: the view's (a cave's dark when in one); fogu: the dark where rock covers and no daylight reaches; fogs: the scatter's golden fog (the ray toward the sun) */
     float fog_mul, fog_sub;
     int fog_t0;                            /* depth where the fog starts */
     bool map;                              /* the map view: ex, ey, ez the middle of the picture's plane */
@@ -1530,6 +1530,13 @@ void cam_setup(void)
         if (!mood.cave) cam.fog_mul *= 1.0f + 1.5f / 256.0f * (float)(climate_fog() >> 5 << 5);   /* a morning fog: to 2.5x nearer (in steps, as sky_sig sees it) */
     }
     cam.fog_t0 = cam.map ? TCAP : (int)(cam.fog_sub / cam.fog_mul);
+    cam.fogs = cam.fogc;                                   /* the scatter's fog: only the open day's air takes it */
+    if (sun_on && !cam.map && cam.skip != WATER && !mood.cave) {
+        int am = (int)((0.5f - sun_L[1]) * 16.0f);          /* the lower the sun, the warmer the scatter (its beam the longer through the air) */
+        if (am < 6) am = 6;
+        if (am > 12) am = 12;
+        cam.fogs = blend565(cam.fogc, RGB565(255, 216, 152), am);
+    }
     cl_on = clouds.any && !cam.map && cam.skip != WATER && cam.ey < CL_Y;
     cl_shade = cl_on && sky_S >= 6;                       /* by day */
     cl_ox = (float)(clouds.ax0 + clouds.wind * clouds.drift); cl_oz = (float)(clouds.az0 - clouds.drift / 4);
@@ -1778,6 +1785,11 @@ static inline uint16_t tinted(const samp_t *c, int u, int v, int t);
 static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox, float oy, float oz, float dx, float dy, float dz, bool map, samp_t *s)
 {
     float tf = (float)h->t * (1.0f / ONE);
+    s->under = 0;                                          /* a dry sample's top byte carries the fog's scatter tint (the water's colour sits there only when it is water) */
+    if (sun_on && !cam.map && cam.skip != WATER && !mood.cave && tf > (float)cam.fog_t0 * (1.0f / ONE)) {
+        float fd = dx * sun_L[0] + dy * sun_L[1] + dz * sun_L[2];
+        if (fd > 0.f) s->under = (uint16_t)((int)(fd * 255.f) << 8);
+    }
     float hx = ox + dx * tf - cam.bx, hy = oy + dy * tf, hz = oz + dz * tf - cam.bz;
     float u, v;
     int face, plane, qx = h->x, qy = h->y, qz = h->z;      /* q: the air cell in front of the face */
@@ -1959,6 +1971,11 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
 static inline uint16_t tinted(const samp_t *c, int u, int v, int t)
 {
     fog_now = c->cov >= 32 ? cam.fogc : blend565(cam.fogu, cam.fogc, c->cov);
+    int fx = c->wa < 32 ? 0 : c->under >> 8;               /* the top byte the sample's shade left: the ray's nearness to the sun (a water sample's scatter is the water's) */
+    if (fx >= 220 && cam.fogs != cam.fogc) {               /* the fog leans gold toward the sun (iq's in-scatter, cast to one byte: 220 is 30 degrees around it) */
+        int am = (fx - 200) * 2 / 3;
+        fog_now = blend565(fog_now, cam.fogs, am > 24 ? 24 : am);
+    }
     tint_now = tint_of[c->fire];
     uint16_t col = color(c->b, c->po, c->face, c->k, c->tg, u, v, t);
     if (!(c->wd | c->wk | c->wu)) return col;
