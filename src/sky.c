@@ -70,7 +70,7 @@ static uint32_t ecl_day;                   /* the date the eclipse below was wor
 static int8_t   ecl_kind;                  /* that date's eclipse: 0 none, ECL_MOON tonight's moon, ECL_SUN today's sun */
 static uint8_t  ecl_was;                   /* the last frame's eclipse under way (the trail's once) */
 uint8_t         sky_au_b;                  /* the lights' lower edge's row this frame (their top is sky_ci - 2 per column) */
-uint8_t         sky_au_a[8];               /* their strength by ray (a column's (i ^ i >> 3) & 7), of 32 */
+uint8_t         sky_au_f[RW], sky_au_p[RW]; /* per column: the foot's row, the brightness (strength, patches, ray, pulse) */
 static uint8_t  au_was;                    /* the last frame's lights seen (the trail's once) */
 static uint16_t bow_t;                     /* frames of the rainbow left */
 static bool     bow_rain;                  /* the last frame it rained where you are */
@@ -557,6 +557,17 @@ int sky_aurora(void)
     return act < need ? 0 : 64 + (act - need) * 192 / (256 - need);
 }
 
+/* Value noise on a hash lattice, 0..1, smooth: the aurora's folds come from it as real ones do from a rippled, drifting
+   footprint of the curtain (an fBm of three octaves, never repeating). */
+static float au_n(float x, uint32_t salt)
+{
+    int i = ffloor(x);
+    float t = x - (float)i, a = (float)(hash4(i, 0, 0, salt) & 255), b = (float)(hash4(i + 1, 0, 0, salt) & 255);
+    t = t * t * (3.0f - 2.0f * t);
+    return (a + (b - a) * t) * (1.0f / 255.0f);
+}
+static float au_fbm(float x, uint32_t salt) { return (au_n(x, salt) + 0.5f * au_n(2.1f * x + 7.0f, salt) + 0.25f * au_n(4.3f * x + 13.0f, salt)) * (1.0f / 1.75f); }
+
 /* Per ray column toward the pole: the curtain's top row (in sky_ci, + 2) between 8 degrees up and a wavy top; the
    rows from an elevation solved as the rainbow's ring is, round the zenith. Its folds shimmer every 8 frames. */
 static void aurora(int s, const float f[3], const float r[3], const float u[3], float th, float tv)
@@ -568,15 +579,18 @@ static void aurora(int s, const float f[3], const float r[3], const float u[3], 
     if (jb < 1) return;
     sky_au_b = (uint8_t)(jb >= RH ? RH - 1 : jb);
     uint32_t fr = (uint32_t)(M.tod >> 3);
-    sky_au_a[0] = (uint8_t)fr; sky_au_a[1] = (uint8_t)(fr >> 1); sky_au_a[2] = (uint8_t)(fr * 3);   /* the drift of its patches and of its foot's waves */
-    sky_au_a[7] = (uint8_t)(s > 255 ? 255 : s);                /* tonight's strength */
+    float night = (float)(hash4((int)M.day, 1, 0, 93) & 1023), ft = (float)fr;   /* each night its own folds; they drift along the arc */
     for (int i = 0; i < RW; i++) {
         float x = th * ((2.0f * (float)i + 1.0f) / RW - 1.0f);
         float dz = f[2] + x * r[2];                            /* the ray's way along z: toward the pole or not */
         float dx = f[0] + x * r[0], hl = fsqrt_(dx * dx + dz * dz + 1e-6f), hz = dz * pz / hl, az = dx / hl;   /* az: across, -1..1 */
         if (hz < -0.1f) continue;
         float fade = hz >= 0.3f ? 1.0f : (hz + 0.1f) * 2.5f;   /* the curtain's ends taper out, not cut: shorter rays toward its flanks */
-        float top = 0.38f + 0.12f * fsin(az * 5.0f + (float)M.day) + 0.06f * fsin(az * 13.0f + (float)fr * 0.05f);   /* 11-32 degrees, in folds */
+        float top = 0.28f + 0.30f * au_fbm(az * 3.0f + night + ft * 0.02f, 94);   /* 16-34 degrees, in folds */
+        float amp = (float)s * (1.0f / 256.0f) * (10.0f + 70.0f * au_fbm(az * 5.0f + night - ft * 0.03f, 95)) * (0.6f + 0.7f * au_n(az * 70.0f + night, 96))
+                  * (0.75f + 0.25f * fsin(ft * 0.17f + az * 7.0f));                    /* patches, rays, and a pulse of about 10 s */
+        float fo = au_fbm(az * 7.0f + night + ft * 0.05f, 97) - 0.5f;                  /* the foot: a kinked line, the kinks travelling */
+        int ff = sky_au_b + (int)(fo * 15.0f + (fo < 0 ? -0.5f : 0.5f));
         float st = fsin(top);
         if (!bow_y(f[1], u[1], x, st * st, &y)) continue;
         int jt = (int)(((1.0f - y / tv) * RH - 1.0f) * 0.5f + 0.5f);
@@ -585,6 +599,8 @@ static void aurora(int s, const float f[3], const float r[3], const float u[3], 
         jt = sky_au_b - (int)((float)(sky_au_b - jt) * fade);
         if (jt >= sky_au_b) continue;
         sky_ci[i] = (uint8_t)(2 + jt);
+        sky_au_f[i] = (uint8_t)(ff < 0 ? 0 : ff >= RH ? RH - 1 : ff);
+        sky_au_p[i] = (uint8_t)(amp > 80.0f ? 80 : (int)amp);
         sky_on = true;
     }
 }
@@ -714,6 +730,6 @@ void sky_setup(const float f[3], const float r[3], const float u[3], float th, f
 size_t sky_ram(void)
 {
     return sizeof star_q + sizeof sky_on + sizeof sky_halo + sizeof sky_hi + sizeof sky_hj + sizeof sky_hr + sizeof sky_mj0 + sizeof sky_mj1 + sizeof sky_mg0 + sizeof sky_mg1 + sizeof sky_sj + sizeof sky_sn + sizeof sky_ci +
-           sizeof sky_moon_c + sizeof sky_star_c + sizeof bow_t + sizeof bow_rain + sizeof ecl_day + sizeof ecl_kind + sizeof ecl_was + sizeof sky_au_b + sizeof sky_au_a + sizeof au_was + sizeof sky_bow + sizeof sky_bow_a + sizeof sky_bw + 3 * sizeof moon_ic + sizeof fall_t + sizeof fall_d0 + sizeof fall_d1 +
+           sizeof sky_moon_c + sizeof sky_star_c + sizeof bow_t + sizeof bow_rain + sizeof ecl_day + sizeof ecl_kind + sizeof ecl_was + sizeof sky_au_b + sizeof sky_au_f + sizeof sky_au_p + sizeof au_was + sizeof sky_bow + sizeof sky_bow_a + sizeof sky_bw + 3 * sizeof moon_ic + sizeof fall_t + sizeof fall_d0 + sizeof fall_d1 +
            sizeof fall_x + sizeof fall_z + sizeof fall_seed + sizeof fall_gift + sizeof PR;
 }

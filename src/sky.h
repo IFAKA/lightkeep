@@ -40,7 +40,7 @@ extern float    sky_bw[5];                 /* its ring on the ray grid (sky.c bo
 #define BOW_K0   0.5349f                   /* cos^2 of 43 degrees: the red edge (real 42.4; a little wider, to be seen on a small screen) */
 #define BOW_K1   0.5868f                   /* cos^2 of 40 degrees: the violet edge (real 40.6) */
 extern const uint16_t sky_bow_c[6];
-extern uint8_t  sky_au_b, sky_au_a[8];     /* the northern lights: their lower row; strength by ray (sky_ci >= 2: their top + 2) */
+extern uint8_t  sky_au_b, sky_au_f[RW], sky_au_p[RW];   /* the northern lights: their base row; per column the foot's row and brightness (sky_ci >= 2: their top + 2) */
 int  sky_aurora(void);                     /* the northern lights tonight where you are: 0 none .. 256 */
 #define ECL_MOON 1
 #define ECL_SUN  2
@@ -51,7 +51,6 @@ int  sky_bow_left(void);                   /* frames of a rainbow left (tests) *
 void sky_bow_now(void);                    /* a rainbow now (tests) */
 extern bool  sky_halo;                     /* the sun or moon is up: its 22-degree halo's centre and radius on the ray grid */
 extern float sky_hi, sky_hj, sky_hr;
-static inline int au_tri(unsigned x) { x &= 63; return (int)(x < 32 ? x : 63 - x); }   /* a triangle wave 0..31, period 64 */
 static inline uint16_t sky_px(int i, int j, uint16_t col)   /* a ray that met the sky at (i, j): compares only, no call in the hot loop */
 {
     if (!sky_ci[i]) return col;                            /* most columns: one byte */
@@ -60,16 +59,11 @@ static inline uint16_t sky_px(int i, int j, uint16_t col)   /* a ray that met th
         bool in_band = j >= (g0 & 127) && j <= sky_mg1[i];
         if (in_band == (g0 >> 7)) return sky_moon_c;
     }
-    if (sky_ci[i] >= 2 && j >= sky_ci[i] - 2 && j <= sky_au_b + 1) {   /* the northern lights: a wavy bright foot, rays in drifting patches, pink top, stars through */
-        int top = sky_ci[i] - 2, bot = sky_au_b - 2 + (au_tri(i * 3 + sky_au_a[2]) >> 3);   /* the foot waves by 4 rows */
-        if (j <= bot) {
-            int t = (j - top) * 32 / (bot - top + 1);          /* 0 at the top .. 31 at the foot */
-            int patch = au_tri(i * 2 + sky_au_a[0]) + au_tri(i * 3 + 64 - sky_au_a[1]);   /* 0..62: broad patches sliding both ways */
-            int amp = (6 + patch + ((i * 37 ^ i >> 1) & 7)) * sky_au_a[7] >> 8;          /* and a ray's own 0..7 on top */
-            int a = amp * (12 + (t * t >> 4)) >> 5;            /* dim at the top, bright at a sharp foot */
-            uint16_t c = t < 5 ? RGB565(215, 70, 140) : t < 11 ? RGB565(120, 190, 150) : t > 28 ? RGB565(150, 255, 190) : RGB565(70, 245, 140);
-            col = blend565_(col, c, a > 32 ? 32 : a);
-        }
+    if (sky_ci[i] >= 2 && j >= sky_ci[i] - 2 && j <= sky_au_f[i]) {   /* the northern lights: a kinked bright foot, rays in drifting patches, pink top, stars through */
+        int top = sky_ci[i] - 2, t = (j - top) * 32 / (sky_au_f[i] - top + 1);   /* 0 at the top .. 31 at the foot */
+        int a = sky_au_p[i] * (12 + (t * t >> 4)) >> 5;        /* dim at the top, bright at a sharp foot */
+        uint16_t c = t < 5 ? RGB565(215, 70, 140) : t < 11 ? RGB565(120, 190, 150) : t > 28 ? RGB565(150, 255, 190) : RGB565(70, 245, 140);
+        col = blend565_(col, c, a > 32 ? 32 : a);
     }
     const uint8_t *sj = sky_sj[i];                         /* unused rows are 255: no loop */
     if (sky_bow) {                                         /* by day: the rainbow, red outside to violet inside */
