@@ -150,6 +150,11 @@ static int blooms_r(const wonder_t *w, int r, int *bad, int *grass)
 }
 
 /* Crops on these cells, from seeds: the mean frames to ripe (cap: not all were). */
+static bool water_near(int x, int y, int z)               /* water within 4 blocks: a crop there never feels a drought */
+{
+    for (int dz = -4; dz <= 4; dz++) for (int dx = -4; dx <= 4; dx++) if (get(x + dx, y - 1, z + dz) == WATER || get(x + dx, y, z + dz) == WATER) return true;
+    return false;
+}
 static double ripen(const int (*c)[3], int n, int cap, int rounds)
 {
     double sum = 0;
@@ -537,7 +542,7 @@ int main(int argc, char **argv)
         for (int z = w->z - 16; z <= w->z + 16 && nc < 128; z += 2)
             for (int x = w->x - 16; x <= w->x + 16 && nc < 128; x += 1) {
                 int y = colh_at(x, z);
-                if (y < WH - 1 && (get(x, y, z) == AIR || get(x, y, z) == BLOOM) && get(x, y + 1, z) == AIR && solid(x, y - 1, z)) {
+                if (y < WH - 1 && (get(x, y, z) == AIR || get(x, y, z) == BLOOM) && get(x, y + 1, z) == AIR && (get(x, y - 1, z) == GRASS || get(x, y - 1, z) == DIRT) && !water_near(x, y, z)) {   /* (on the ground, not a crown; dry land: a drought's own) */
                     cells[nc][0] = x; cells[nc][1] = y; cells[nc][2] = z; nc++;
                 }
             }
