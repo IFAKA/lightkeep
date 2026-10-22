@@ -192,7 +192,7 @@ static inline __attribute__((always_inline)) int walk_body(walk_t *w, int maxd, 
             if (c & BM) { side = 0; break; }
         } else if (tmy < tmz) {
             t = tmy; tmy += tdy; iy += SY;
-            if (SY > 0 && iy >= ylim) { c = -1; break; }
+            if (SY > 0 && iy >= ylim) { c = -2; break; }
             if (t > maxd) { c = -1; break; }
             c = pc[iy];
             if (c & BM) { side = 1; break; }
@@ -206,7 +206,7 @@ static inline __attribute__((always_inline)) int walk_body(walk_t *w, int maxd, 
         }
     }
     w->tmx = tmx; w->tmy = tmy; w->tmz = tmz; w->xp = xp; w->zp = zp; w->iy = iy; w->t = t;
-    return c < 0 ? -1 : c | side << 8;
+    return c < 0 ? c : c | side << 8;
 }
 
 #define WALK(n, X, Y, Z) static __attribute__((noinline)) int walk_##n(walk_t *w, int maxd, int ylim) { return walk_body(w, maxd, ylim, X, Y, Z); }
@@ -233,7 +233,7 @@ static inline void march(float ex, float ey, float ez, float dx, float dy, float
     walk_t w = {tmx, tmy, tmz, tdx, tdy, tdz, xp, zp, iy, 0};
     int (*walk)(walk_t *, int, int) = walks[(sx < 0) | (sy < 0) << 1 | (sz < 0) << 2];
 
-    h->b = AIR;
+    h->b = AIR; h->t = TCAP;                                 /* (a miss: TCAP is the sky; TCAP - 1, the fog of a ray that ran out of distance under rock) */
     if ((unsigned)iy < WH && (vox[zp + xp + iy] & BM) == DCODE) {   /* standing in a doorway: its door is in the eye's own cell */
         int st, ss;
         float cx = ex - (float)ix, cy = ey - (float)iy, cz = ez - (float)iz, tf;
@@ -252,7 +252,13 @@ static inline void march(float ex, float ey, float ez, float dx, float dy, float
     }
     for (;;) {
         int r = walk(&w, maxd, ylim);
-        if (r < 0) break;
+        if (r < 0) {
+            if (r == -1 && mood.cave) {                      /* out of distance: under rock (a cave's far end) it is fog, not the sky */
+                const uint8_t *pc = vox + w.xp + w.zp;
+                for (int y = w.iy + 1; y < top; y++) if (pc[y] & BM) { h->t = TCAP - 1; break; }
+            }
+            break;
+        }
         int c = r & 0xFF, b = c & BM;
         side = r >> 8; t = w.t; iy = w.iy;
         ix = ix0 + sx * ((w.tmx - tmx0) / tdx); iz = iz0 + sz * ((w.tmz - tmz0) / tdz);   /* steps taken on x, z */
@@ -1595,7 +1601,7 @@ static inline __attribute__((always_inline)) void sample(float ox, float oy, flo
     march(ox, oy, oz, dx, dy, dz, maxd, cam.skip, true, &h);
     h.wh = 16; h.flow = 0;
     if (h.b == WATER && wflow_seen) low_water(ox, oy, oz, dx, dy, dz, maxd, &h);
-    if (h.b == AIR) { s->key = 0; s->t = TCAP; s->wa = 32; return; }
+    if (h.b == AIR) { s->key = 0; s->t = h.t; s->wa = 32; return; }
     shade(&h, ox, oy, oz, dx, dy, dz, map, s);
     if (h.b != WATER) return;
     if (h.flow && h.flow != 5) {                            /* moving water: the texture runs downhill (or down) */
@@ -1809,7 +1815,6 @@ static void sky_rows(void)
         int t = sl <= 0 ? 0 : sl >= 0.7f ? 32 : (int)(sl * (32.0f / 0.7f));
         t = t * (64 - t) >> 5;                                  /* ease out: most of the change is low, where it is seen */
         sky_row[j] = blend565(horizon, zenith, t);
-        if (mood.cave) sky_row[j] = blend565(sky_row[j], cam.fogc, mood.cave * 2);   /* in a cave, a ray that runs out of distance is the fog, not the sky: no row shows it (the mouth, easing out, lets it back) */
     }
 }
 
@@ -1867,6 +1872,7 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
         const samp_t *A = &top_row[gi], *B = &top_row[gi + 1], *C = &bot_row[gi], *D = &bot_row[gi + 1];
         const int wA = swt[gi], wB = swt[gi + 1], wC = swb[gi], wD = swb[gi + 1];
         bool flat = A->key == B->key && A->key == C->key && A->key == D->key &&
+                    (A->key || ((A->t >= TCAP) == (B->t >= TCAP) && (A->t >= TCAP) == (C->t >= TCAP) && (A->t >= TCAP) == (D->t >= TCAP))) &&   /* (sky and fog misses never share a patch) */
                     !(A->key && (bflag[A->b] & F_CROSS));  /* gaps between corners */
         if (!flat && A->key && A->b == WATER && B->b == WATER && C->b == WATER && D->b == WATER &&
             A->face == B->face && A->face == C->face && A->face == D->face && !A->tg && !B->tg && !C->tg && !D->tg &&
@@ -1886,8 +1892,8 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
             for (int ii = 0; ii < G; ii++) {
                 int i = gi * G + ii, j = gj * G + jj, t;
                 uint16_t col;
-                if (ii == 0 && jj == 0) { col = A->key ? color_of(A) : sky_row[j]; t = A->t; }
-                else if (flat && !A->key) { col = sky_row[j]; t = TCAP; }
+                if (ii == 0 && jj == 0) { col = A->key ? color_of(A) : A->t < TCAP ? cam.fogc : sky_row[j]; t = A->t; }
+                else if (flat && !A->key) { col = A->t < TCAP ? cam.fogc : sky_row[j]; t = A->t; }
                 else if (flat) {
                     int wa = (G - ii) * (G - jj), wb = ii * (G - jj), wc = (G - ii) * jj, wd = ii * jj;
                     t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> (2 * LG2);
@@ -1908,7 +1914,7 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                 } else {
                     samp_t s;
                     trace(i, j, map, &s);
-                    col = s.key ? color_of(&s) : sky_row[j];
+                    col = s.key ? color_of(&s) : s.t < TCAP ? cam.fogc : sky_row[j];
                     t = s.t;
                 }
                 if (walls_any && wall_t[i] && t >= wall_t[i]) col = wall_px(i, j, col, t >= TCAP);   /* the wall is in front of what this ray found; a light's pillar paints over it */
