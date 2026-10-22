@@ -105,7 +105,7 @@ static int film(int n, const char *name, float *mx, float *mz)
         if (get(ffloor(b.x), ffloor(b.y), ffloor(b.z)) != AIR || b.y >= WH - 1) bad++;
         float d2 = dist2(a.x, a.z, b.x, b.z) + (a.y - b.y) * (a.y - b.y);
         if (d2 > 0.5f * 0.5f) { cuts++; if (before < 2) dark_cuts++; }   /* a cut: the frame before it was black */
-        else if (d2 > 0.04f * 0.04f) fast++;                            /* faster than ~1.2 blocks a second */
+        else if (d2 > 1.2f * 1.2f) fast++;                              /* faster than ~1.2 blocks a second (the picture turns once a second) */
         if (i == SHOT_LEN / 2) { mid = b; if (name) shot(name); }
         a = b;
     }

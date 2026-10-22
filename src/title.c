@@ -35,6 +35,9 @@
 #define PUSH     0.06f                     /* the camera ends this much nearer */
 #define LOW      0.62f                     /* the subject this far down the lower half of the view: under the panel */
 #define CHEST    0.95f                     /* a selfie circles this point above the feet (as photo.c) */
+#define TURN_STEP TARGET_FPS               /* the picture turns once a second: a turn is a whole-view draw (30 M insns on the Pico, 0.44 s) */
+#define FADE_STEP 4                        /* a fade steps every 4 frames */
+#define BUSY_F    (TARGET_FPS / 2)         /* ...and waits this long after a key moved the menu */
 #define NSHOT    5                         /* the newest photo, the build, the player, two more photos */
 
 enum { SH_PHOTO, SH_HOME, SH_ME, SH_VISTA };
@@ -50,6 +53,8 @@ typedef struct {
 
 static shot_t sh[NSHOT];
 static int    nsh, at = -1, t, round_n;
+static int    ts, busy_t;                  /* the film's shown time (steps behind t), frames since the menu last changed */
+static uint32_t last_menu;
 
 static float fsqrt(float v)
 {
@@ -223,7 +228,7 @@ static void plan(shot_t *s, int n)
 
 static void go(int i)
 {
-    at = i; t = 0;
+    at = i; t = ts = 0;
     shot_t *s = &sh[i];
     float dx = s->tx - (float)(ox + WIN / 2), dz = s->tz - (float)(oz + WIN / 2), d2 = dx * dx + dz * dz;
     if (d2 > (float)(WIN * WIN)) world_load(s->tx, s->tz);    /* the RAM window round the subject */
@@ -239,7 +244,7 @@ static void go(int i)
 
 void title_begin(bool saved)
 {
-    nsh = 0; at = -1; t = 0; round_n = 0;
+    nsh = 0; at = -1; t = ts = 0; round_n = 0;
     uint32_t tod = M.tod;
     update_sky();
     if (saved && mood.night) tod = (uint32_t)(night_start() + LK_DAY_LEN / 100);   /* a night save: at sunset */
@@ -264,14 +269,21 @@ static bool filming(void) { return !in_world && at >= 0 && scr != SC_PHOTOS; }  
 void title_tick(void)
 {
     if (!filming() || S.still_title) return;
-    if (++t >= SHOT_LEN) go((at + 1) % nsh);
+    if (++t >= SHOT_LEN) { go((at + 1) % nsh); return; }
+    uint32_t m = menu_sig();                               /* a key just moved the menu: keep the picture still so the answer is quick */
+    busy_t = m != last_menu ? 0 : busy_t + 1;
+    last_menu = m;
+    bool fading = t < FADE_IN || t >= SHOT_LEN - FADE_OUT;
+    int step = fading ? FADE_STEP : TURN_STEP;
+    if (t - ts >= step && (fading || busy_t >= BUSY_F || t - ts >= 3 * step)) ts = t;
+    if (t == SHOT_LEN - 1) ts = t;                         /* (the last frame black) */
 }
 
 bool title_eye(eye_t *e)
 {
     if (!filming()) return false;
     const shot_t *s = &sh[at];
-    float f = S.still_title ? 0.5f : (float)t / SHOT_LEN;
+    float f = S.still_title ? 0.5f : (float)ts / SHOT_LEN;
     float a = s->ang + s->arc * f, d = s->d * (1.0f - PUSH * f), ce = fcos(s->el);
     e->x = s->tx + fcos(a) * ce * d; e->y = s->ty + fsin(s->el) * d; e->z = s->tz + fsin(a) * ce * d;
     e->yaw = wrap(a + PI_F);
@@ -287,8 +299,8 @@ size_t title_ram(void) { return sizeof sh + 16; }
 static int light(void)                     /* 32 = full, 0 = black */
 {
     if (!filming() || S.still_title) return 32;
-    if (t < FADE_IN) return 32 * t / FADE_IN;
-    if (t >= SHOT_LEN - FADE_OUT) return 32 * (SHOT_LEN - 1 - t) / FADE_OUT;   /* the last frame black */
+    if (ts < FADE_IN) return 32 * ts / FADE_IN;
+    if (ts >= SHOT_LEN - FADE_OUT) return 32 * (SHOT_LEN - 1 - ts) / FADE_OUT;   /* the last frame black */
     return 32;
 }
 
