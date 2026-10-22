@@ -44,6 +44,14 @@ static float px, pz;
 
 static void step(void) { input_t in = {0}; M.tod = (uint32_t)tod; P.x = px; P.y = (float)gy; P.z = pz; P.vx = P.vz = P.vy = 0; P.hp = 20; P.food = 20; runner_sim(in); }
 
+/* The gene nearest g whose wild one in this land is plan p (a land holds two kinds of each, kinds.c kind_body). */
+static int as(int type, int g, int p)
+{
+    for (int d = 0; d < 256; d++) for (int s = -1; s <= 1; s += 2)
+        if (g + s * d >= 0 && g + s * d < 256 && kind_body(type, g + s * d, home) == p) return g + s * d;
+    return g;
+}
+
 static int put(int type, float x, float z, int gene)
 {
     for (int i = 0; i < MAX_MOBS; i++) if (!mobs[i].type) {
@@ -119,9 +127,11 @@ int main(void)
     /* ---------- plans: a wet wood's stalker, a dry land's runner ---------- */
     int cy = 0, cg = 0, ry = 0, rg = 0;
     home = 7 << 4 | 12;
-    for (int o = -4; o < 6; o++) { cy += chase(MOB_BUNNY, true, 128, 100, o, 20, false); cg += chase(MOB_BUNNY, false, 128, 100, o, 20, false); }
+    int cat = as(MOB_FOX, 128, KP_STALKER), bun = as(MOB_BUNNY, 100, KP_HOPPER);
+    for (int o = -4; o < 6; o++) { cy += chase(MOB_BUNNY, true, cat, bun, o, 20, false); cg += chase(MOB_BUNNY, false, cat, bun, o, 20, false); }
     home = 7 << 4 | 2;
-    for (int o = -4; o < 6; o++) { ry += chase(MOB_BOAR, true, 128, 140, o, 20, false); rg += chase(MOB_BOAR, false, 128, 140, o, 20, false); }
+    int fox = as(MOB_FOX, 128, KP_PURSUER), gaz = as(MOB_BOAR, 140, KP_RUNNER);
+    for (int o = -4; o < 6; o++) { ry += chase(MOB_BOAR, true, fox, gaz, o, 20, false); rg += chase(MOB_BOAR, false, fox, gaz, o, 20, false); }
     home = KIND_TYPICAL_HOME;
     printf("plans: a wildcat caught %d young bunnies of 10, %d grown ones; a fox caught %d young gazelles of 10, %d grown ones\n", cy, cg, ry, rg);
     CHECK(cy >= 8 && cg <= 4, "a wildcat's ambush takes the young, a grown one mostly gets away (%d, %d)", cy, cg);
@@ -183,7 +193,7 @@ int main(void)
     home = kind_typical(MOB_FOX);                      /* a fox's land (a middling wet one's hunter is a wildcat, build/bodies) */
     for (int c = 0; c < 2; c++) {                      /* with a bird near the fox, then without */
         mobs_clear(); small_clear();
-        int sb = put(MOB_BUNNY, (float)sx + 3.5f, (float)sz + 0.5f, 100), sf = put(MOB_FOX, (float)sx - 7.5f, (float)sz + 0.5f, 128);
+        int sb = put(MOB_BUNNY, (float)sx + 3.5f, (float)sz + 0.5f, as(MOB_BUNNY, 100, KP_HOPPER)), sf = put(MOB_FOX, (float)sx - 7.5f, (float)sz + 0.5f, as(MOB_FOX, 128, KP_PURSUER));
         if (!c) small_put(sx - 4, sz + 4);
         float x0 = mobs[sb].x;
         for (int k = 0; k < 15 * TARGET_FPS && !bolt_d[c] && mobs[sb].type && !mobs[sb].dying; k++) {

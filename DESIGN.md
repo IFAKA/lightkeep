@@ -133,9 +133,13 @@ and migration; the table eco_plans.h): the smaller kind is a BUNNY (long ears, h
 MARMOT (a low round digger that sleeps it out); the bigger a GAZELLE on open grass and above the tree line (long legs,
 horns, outruns a fox), a DEER in a half-open wood (a neck held up), a BOAR in a wet wood (low, a ridge, roots); a
 hunter is a FOX in the open, or a WILDCAT under cover (tabby, a long tail; it creeps to 2 blocks unseen, as a
-grazer sees it only 1.5 off, then a rush under a second). The plan's name is what the screen calls it. Seven plans
-read apart by outline alone (build/kinds: any two plans 11+ texels apart, every animal met nearest its own plan's
-shapes, its steps too). Its body and coat are painted from the gene
+grazer sees it only 1.5 off, then a rush under a second). A land holds the two strongest branches its evolution left
+for each role (eco_plans.h's eco_kinds: each one's trait and the second's share, about 4 in 10), so a wet wood has
+deer and boar, a mild one foxes and wildcats; which one a wild one is comes from its gene and land, a little off its
+branch's mean. How far its trait sits into its plan sets its build: a hopper's ears, a marmot's last ear, a runner's
+legs, a deer's neck, a boar's depth, a fox's legs, a wildcat's lowness and tail; no two lands' wild ones are quite
+alike. The plan's name is what the screen calls it. Seven plans read apart by outline alone (build/kinds: any two
+plans 8+ texels apart, every animal met nearest its own plan's shapes, its steps too). Its body and coat are painted from the gene
 and its birthplace (kinds.c), by the rules real animals follow: as long as its mass (nose to tail 0.35 M^1/3: a
 1.5 kg hare 0.4 blocks, a 100 kg deer 1.6), which follows the cold (Bergmann); shorter ears and legs in the cold (Allen); darker where wet, paler where dry (Gloger); the coat of its
 ground, sand to loam to forest floor, greyer in the cold, and a hopper white in a cold land's winter (moulting by day

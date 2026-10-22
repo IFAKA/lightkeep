@@ -88,14 +88,38 @@ static void role_fit(int r, const env_t *e, int off, float x, float *K, float *m
     *K += 1e-4f;
 }
 
-static int plan_of(int r, const float *n)     /* the trait range holding most: 0 dig / 1 hop; 0 root, 1 run, 2 browse; 0 pursue / 1 stalk */
+/* A land's kinds: the histogram's clusters (each peak and the bins down to the lows either side), the two holding most.
+ * a: each one's mean trait (0..255), s2: the second's share of the two (0..255; 0 if one cluster). */
+typedef struct { uint8_t a1, a2, s2; } clus_t;
+static clus_t clusters(const float *n)
 {
-    float m[3] = {0};
-    int k = r == R_BIG ? 3 : 2;
-    for (int i = 0; i < NB; i++) m[i * k / NB] += n[i];
-    int b = 0;
-    for (int j = 1; j < k; j++) if (m[j] > m[b]) b = j;
-    return b;
+    float mx = 0;
+    for (int i = 0; i < NB; i++) if (n[i] > mx) mx = n[i];
+    float m[NB] = {0}, ma[NB] = {0};                    /* each bin goes to the peak it climbs to */
+    for (int i = 0; i < NB; i++) {
+        int j = i;
+        for (;;) {
+            float l = j > 0 ? n[j - 1] : -1, r = j < NB - 1 ? n[j + 1] : -1;
+            if (l > n[j] && l >= r) j--; else if (r > n[j]) j++; else break;
+        }
+        if (n[j] < 0.1f * mx) { float b = -1; for (int k = 0; k < NB; k++) if (n[k] > b) { b = n[k]; j = k; } }   /* a low bump: to the highest */
+        m[j] += n[i]; ma[j] += n[i] * ((float)i + 0.5f) / NB;
+    }
+    int b1 = 0, b2 = -1;
+    for (int i = 1; i < NB; i++) if (m[i] > m[b1]) b1 = i;
+    for (int i = 0; i < NB; i++) if (i != b1 && m[i] > 0 && (b2 < 0 || m[i] > m[b2])) b2 = i;
+    clus_t c;
+    c.a1 = (uint8_t)lroundf(255 * ma[b1] / m[b1]);
+    if (b2 < 0) { c.a2 = c.a1; c.s2 = 0; }
+    else { c.a2 = (uint8_t)lroundf(255 * ma[b2] / m[b2]); c.s2 = (uint8_t)lroundf(255 * m[b2] / (m[b1] + m[b2])); }
+    return c;
+}
+
+static int plan_at(int r, int a) { return r == R_BIG ? (a < 85 ? 0 : a < 170 ? 1 : 2) : a >= 128; }   /* kinds.c's kind_plan_at */
+
+static int plan_of(int r, const float *n)     /* the main kind's: 0 dig / 1 hop; 0 root, 1 run, 2 browse; 0 pursue / 1 stalk */
+{
+    return plan_at(r, clusters(n).a1);
 }
 
 static float A[NB][NB];
@@ -121,6 +145,7 @@ static void step(float *n, const float *K, const float *mort)
 }
 
 static float H[NH][NH][NB], Kt[NH][NH][NB], Mt[NH][NH][NB];
+static clus_t CL[NR][NH][NH];                 /* the world's kinds (off 0) */
 
 /* evolve one role over every land; plans out */
 static void evolve(int r, int off, uint8_t plan[NH][NH])
@@ -149,7 +174,10 @@ static void evolve(int r, int off, uint8_t plan[NH][NH])
         }
         memcpy(H, N2, sizeof H);
     }
-    for (int c = 0; c < NH; c++) for (int w = 0; w < NH; w++) plan[c][w] = (uint8_t)plan_of(r, H[c][w]);
+    for (int c = 0; c < NH; c++) for (int w = 0; w < NH; w++) {
+        plan[c][w] = (uint8_t)plan_of(r, H[c][w]);
+        if (!off) CL[r][c][w] = clusters(H[c][w]);
+    }
 }
 
 static int peaks(const float *n)              /* local highs above a tenth of the highest */
@@ -260,12 +288,25 @@ int main(int argc, char **argv)
                    "#define EP_STALK  8                        /* the hunter stalks (else it pursues) */\n"
                    "static const unsigned char eco_plans[256] = {\n");
         for (int i = 0; i < 256; i++) fprintf(f, "%s%d,%s", i % 16 ? " " : "    ", tab[i], i % 16 == 15 ? "\n" : "");
+        fprintf(f, "};\n/* each land's two kinds per role (small grazer, big grazer, hunter): the main one's body trait, the second's,\n"
+                   " * and the second's share of the wild ones (0..255); the trait runs 0 dig..255 hop, 0 root..128 run..255 browse,\n"
+                   " * 0 pursue..255 stalk (kinds.c draws and names a wild one from its own) */\n"
+                   "static const unsigned char eco_kinds[256][3][3] = {\n");
+        for (int i = 0; i < 256; i++) {
+            fprintf(f, "    {");
+            for (int r = 0; r < NR; r++) { clus_t c = CL[r][i >> 4][i & 15]; fprintf(f, "{%d, %d, %d}%s", c.a1, c.a2, c.s2, r < NR - 1 ? ", " : ""); }
+            fprintf(f, "},\n");
+        }
         fprintf(f, "};\n#endif\n");
         fclose(f);
         printf("wrote %s\n", out);
     } else {
         int diff = 0;
         for (int i = 0; i < 256; i++) diff += tab[i] != eco_plans[i];
+        for (int i = 0; i < 256; i++) for (int r = 0; r < NR; r++) {
+            clus_t c = CL[r][i >> 4][i & 15];
+            diff += c.a1 != eco_kinds[i][r][0] || c.a2 != eco_kinds[i][r][1] || c.s2 != eco_kinds[i][r][2];
+        }
         CHECK(diff == 0, "eco_plans.h is this model's (%d lands differ: TABLE=games/lightkeep/eco_plans.h build/bodies)", diff);
     }
 

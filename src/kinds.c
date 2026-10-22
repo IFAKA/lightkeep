@@ -15,6 +15,8 @@
  *   - Countershading (Thayer): the belly is lighter than the back.
  *   - Eyes: a grazer's on the side of its head, to see round it.
  *   - Domestication (Wilkins et al. 2014): a pet's coat is patched with white.
+ * Its plan is one of its land's two kinds (kind_trait), and how far its trait sits into that plan sets its ears, legs,
+ * neck and tail, so the bodies run on from one land to the next with no fixed set.
  * Its call follows its body and land the same way (kind_voice).
  * build/kinds checks each rule moves the look the way it says, and that each fails with its cause switched off.
  */
@@ -44,6 +46,33 @@ int kind_plan(int type, int home)
     return e & EP_STALK ? KP_STALKER : KP_PURSUER;
 }
 
+/* A land holds two kinds of each (the model's two strongest branches, eco_kinds): which one a wild one is comes from
+ * its gene and land (the second's share of them), and it sits a little off its kind's mean, so no two lands' and no
+ * two of a land's look quite alike. Its body trait: 0 dig..255 hop, 0 root..128 run..255 browse, 0 pursue..255 stalk. */
+int kind_trait(int type, int gene, int home)
+{
+    const uint8_t *k = eco_kinds[home & 255][type == MOB_BUNNY ? 0 : type == MOB_BOAR ? 1 : 2];
+    uint32_t h = hash4(gene, home, type, 97);
+    int a = (int)(h & 255) < k[2] ? k[1] : k[0];
+    return clampi(a + (int)((h >> 8) % 17) - 8, 0, 255);
+}
+
+static int plan_at(int type, int a)
+{
+    if (type == MOB_BUNNY) return a >= 128 ? KP_HOPPER : KP_DIGGER;
+    if (type == MOB_BOAR) return a < 85 ? KP_ROOTER : a < 170 ? KP_RUNNER : KP_BROWSER;
+    return a >= 128 ? KP_STALKER : KP_PURSUER;
+}
+
+int kind_body(int type, int gene, int home) { return plan_at(type, kind_trait(type, gene, home)); }
+
+/* How far into its plan a trait is: 0 at the edge of the next plan, 15 at its far end (a runner's at the middle). */
+static int depth(int type, int a)
+{
+    if (type == MOB_BOAR) return a < 85 ? (85 - a) * 15 / 85 : a < 170 ? 15 - clampi((a < 128 ? 128 - a : a - 128) * 15 / 42, 0, 15) : (a - 170) * 15 / 85;
+    return clampi((a < 128 ? 127 - a : a - 128) * 15 / 127, 0, 15);
+}
+
 int kind_typical(int type) { return type == MOB_BOAR ? 7 << 4 | 12 : type == MOB_FOX ? 7 << 4 | 6 : KIND_TYPICAL_HOME; }
 
 int kind_home(int x, int z)
@@ -60,24 +89,25 @@ static void shape(int type, int gene, int home, shape_t *s)
 {
     int c = home >> 4;
     memset(s, 0, sizeof *s);
-    s->plan = kind_plan(type, home);
+    int a = kind_trait(type, gene, home), d = depth(type, a);  /* the further into its plan, the more of its plan's build */
+    s->plan = plan_at(type, a);
     s->L = len0[s->plan] + gene * lend[s->plan] / 256; s->tail = 1; s->head = 2; s->T = 2;
     switch (s->plan) {
-    case KP_HOPPER:                                            /* long ears where it is warm, a scut, big hind feet */
-        s->T = 3 + (gene >= 170); s->E = 2 + (c < 5); s->G = 1; break;
-    case KP_DIGGER:                                            /* a low round loaf: no ears to speak of, short legs, claws */
-        s->T = 3; s->G = 1; break;
-    case KP_RUNNER:                                            /* stilts for legs, longer in snow (Telfer & Kelsall 1984); horns; a long muzzle */
-        s->G = 3 + (c >= 10); s->E = 1 + (s->G == 3); s->lift = 1; s->head = 3; break;
-    case KP_BROWSER:                                           /* a long neck up to the leaves; ears beside the head */
-        s->G = 2; s->lift = 4; s->head = 3; break;
-    case KP_ROOTER:                                            /* low head, snout, short ears; shaggy in the cold */
-        s->T = 3 + (gene >= 128); s->E = 1; s->G = 2 - (c >= 10); s->head = 3; s->fluff = c >= 10 && gene >= 128; break;
-    case KP_PURSUER:                                           /* long legs, big ears where it is warm, a brush */
-        s->T = 2 + (gene >= 170); s->E = 1 + (c < 8); s->G = 2 - (c >= 10); s->head = 3;
+    case KP_HOPPER:                                            /* long ears where it is warm and the more it hops, a scut, big hind feet */
+        s->T = 3 + (gene >= 170); s->E = clampi(1 + (d >= 6) + (c < 5), 1, 3); s->G = 1; break;
+    case KP_DIGGER:                                            /* a low round loaf, short legs, claws; one that digs less keeps an ear */
+        s->T = 3; s->G = 1; s->E = d < 6; break;
+    case KP_RUNNER:                                            /* stilts for legs, longer in snow (Telfer & Kelsall 1984) and the more it runs; horns; a long muzzle */
+        s->G = clampi(2 + (d >= 6) + (c >= 10), 2, 4); s->E = 1 + (s->G <= 3); s->lift = 1; s->head = 3; break;
+    case KP_BROWSER:                                           /* a neck up to the leaves, longer the more it browses; ears beside the head */
+        s->G = 2; s->lift = 3 + (d >= 8); s->head = 3; break;
+    case KP_ROOTER:                                            /* low head, snout, short ears; deeper-bodied the more it roots; shaggy in the cold */
+        s->T = 3 + (gene >= 128 || d >= 8); s->E = 1; s->G = 2 - (c >= 10); s->head = 3; s->fluff = c >= 10 && gene >= 128; break;
+    case KP_PURSUER:                                           /* long legs, the longer the more it runs down, big ears where it is warm, a brush */
+        s->T = 2 + (gene >= 170); s->E = 1 + (c < 8); s->G = clampi(2 + (d >= 8) - (c >= 10), 1, 3); s->head = 3;
         s->tail = 2 + (c >= 8); s->fluff = c >= 8; s->lift = 1; break;
-    default:                                                   /* a stalker: long and low, the head level, a long tail held up */
-        s->G = 1 + (gene >= 128); s->E = 1; s->tail = 2; break;
+    default:                                                   /* a stalker: long and low, lower and longer-tailed the more it stalks */
+        s->G = 1 + (d < 8); s->E = 1; s->tail = 2 + (d >= 10); break;
     }
     s->w = s->tail + s->L + s->head;
     int top = s->plan == KP_STALKER ? 2 : s->plan == KP_PURSUER ? s->E : s->lift + s->E;   /* rows over the back: a fox's ears count its raised head */
@@ -139,7 +169,7 @@ void kind_look(int type, int gene, int home, int season, bool pied, kind_look_t 
  * ground higher and buzzier. */
 int kind_voice(int type, int gene, int home, bool young, int *open)
 {
-    int p = kind_plan(type, home);
+    int p = kind_body(type, gene, home);
     float l0 = len0[p], dl = lend[p];
     float len = (l0 + dl * (float)gene / 256.0f) / (l0 + dl * 0.5f) * (young ? YOUNG_K : 1.0f);
     int w = home & 15;
@@ -188,7 +218,7 @@ int kind_herd(int gene, int home)
 
 const char *kind_called(int type, int gene, int home)
 {
-    int p = kind_plan(type, home);
+    int p = kind_body(type, gene, home);
     float kg = kind_kg(gene);
     if (type == MOB_FOX && kg >= 21.0f) return p == KP_STALKER ? "BIG CAT" : "WOLF";   /* takes prey its size */
     if (type == MOB_FOX && kg < 2.0f) return "WEASEL";

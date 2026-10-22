@@ -38,7 +38,7 @@ bool mob_old(const mob_t *m) { return m->pad4 == 2 && !m->pet && (m->type == MOB
 bool mob_young(const mob_t *m) { return m->pad4 == 1 && !m->pet && (m->type == MOB_BUNNY || m->type == MOB_BOAR); }
 static int gene_of(const mob_t *m) { return m->pet ? pet_gene(&M.pets[m->pet - 1]) : m->gene; }   /* a pet's: from its name */
 static int home_of(const mob_t *m) { return m->pet ? kind_typical(m->type) : m->home; }
-static int plan_of(const mob_t *m) { return kind_plan(m->type, home_of(m)); }   /* its body plan, from its land (kinds.c) */
+static int plan_of(const mob_t *m) { return kind_body(m->type, gene_of(m), home_of(m)); }   /* its body plan: one of its land's kinds (kinds.c) */
 
 /* Its call, mood semitones off: a wild one's (or a pet's) from its body and land (kinds.c, kind_voice), the hopper's
    squeak, the rooter's grunt, the fox's bark; anything else as it was. */

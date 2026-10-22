@@ -23,7 +23,7 @@
  *            texel and no hole (R6); control: with the parts over the back cut off (ears, horns, neck, a held-up head)
  *            R2 fails, so the check sees the parts that make a plan
  *
- * usage: build/kinds [sheet.ppm [plans.ppm]]   (exit status 1 on a failure; a picture of the kinds by land, and of the plans)
+ * usage: build/kinds [sheet.ppm [plans.ppm [lands.ppm]]]   (exit status 1 on a failure; a picture of the kinds by land, and of the plans)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -47,6 +47,20 @@ static const int types[NT] = {MOB_BUNNY, MOB_BOAR, MOB_FOX};
 /* each plan's type and a land of its own (mild, its wetness in its band) */
 static const int pl_type[KP_N] = {MOB_BUNNY, MOB_BUNNY, MOB_BOAR, MOB_BOAR, MOB_BOAR, MOB_FOX, MOB_FOX};
 static const int pl_home[KP_N] = {7 << 4 | 8, 12 << 4 | 4, 7 << 4 | 2, 7 << 4 | 7, 7 << 4 | 12, 7 << 4 | 6, 7 << 4 | 12};
+
+/* The gene nearest g0 whose wild one is plan p in both lands with traits within 8 (a land's two kinds and the jitter
+   would otherwise set two lands' apart by more than the rule being checked); g0 if none. */
+#define NPROTO 9
+static int like(int type, int g0, int h1, int h2, int p)
+{
+    for (int d = 0; d < 256; d++) for (int s = -1; s <= 1; s += 2) {
+        int g = g0 + s * d;
+        if (g < 0 || g > 255) continue;
+        int a = kind_trait(type, g, h1), b = kind_trait(type, g, h2);
+        if (kind_body(type, g, h1) == p && kind_body(type, g, h2) == p && (a > b ? a - b : b - a) <= 8) return g;
+    }
+    return g0;
+}
 static const char *tname[NT] = {"hopper", "rooter", "fox"};
 static int value(const uint8_t *c) { return (c[0] * 54 + c[1] * 183 + c[2] * 18) / 255; }
 static int count(const uint8_t *px, int n, int v) { int k = 0; for (int i = 0; i < n; i++) k += px[i] == v; return k; }
@@ -116,20 +130,22 @@ int main(int argc, char **argv)
         CHECK(down == 0 && a1 > a0 * 1.2f, "%s: bigger with its gene (%d steps down, %.2f to %.2f)", kind_plan_name[t], down, a0, a1);
     }
 
-    /* ---------- allen ---------- */
-    kind_paint(MOB_BUNNY, 128, 2 << 4 | 8, false, 0, px); kind_look(MOB_BUNNY, 128, 2 << 4 | 8, SUMMER, false, &k);
+    /* ---------- allen (a warm one and a cold one of one plan and one trait: only the cold differs) ---------- */
+    int ga = like(MOB_BUNNY, 128, 2 << 4 | 8, 13 << 4 | 8, KP_HOPPER);
+    kind_paint(MOB_BUNNY, ga, 2 << 4 | 8, false, 0, px); kind_look(MOB_BUNNY, ga, 2 << 4 | 8, SUMMER, false, &k);
     int ear_w = 0; for (int y = 0; y < k.h && !px[y * k.w + 1]; y++) ear_w++;   /* rows above the body (its rump's column) */
-    kind_paint(MOB_BUNNY, 128, 13 << 4 | 8, false, 0, px); kind_look(MOB_BUNNY, 128, 13 << 4 | 8, SUMMER, false, &k);
+    kind_paint(MOB_BUNNY, ga, 13 << 4 | 8, false, 0, px); kind_look(MOB_BUNNY, ga, 13 << 4 | 8, SUMMER, false, &k);
     int ear_c = 0; for (int y = 0; y < k.h && !px[y * k.w + 1]; y++) ear_c++;
-    kind_look(MOB_BOAR, 200, 2 << 4 | 12, SUMMER, false, &k); int leg_w = k.legs;
-    kind_look(MOB_BOAR, 200, 13 << 4 | 12, SUMMER, false, &k); int leg_c = k.legs;
+    ga = like(MOB_BOAR, 200, 2 << 4 | 12, 13 << 4 | 12, KP_ROOTER);
+    kind_look(MOB_BOAR, ga, 2 << 4 | 12, SUMMER, false, &k); int leg_w = k.legs;
+    kind_look(MOB_BOAR, ga, 13 << 4 | 12, SUMMER, false, &k); int leg_c = k.legs;
     printf("allen: a hopper's ears %d rows warm, %d cold; a rooter's legs %d warm, %d cold\n", ear_w, ear_c, leg_w, leg_c);
     CHECK(ear_w > ear_c, "ears shorter in the cold (%d, %d)", ear_w, ear_c);
     CHECK(leg_w > leg_c, "legs shorter in the cold (%d, %d)", leg_w, leg_c);
     int fe[2], fl[2], ft[2];
     for (int c = 0; c < 2; c++) {                              /* a fox: ears above the head's top, legs, the brush's texels */
-        int h = (c ? 13 : 2) << 4 | 6;
-        kind_look(MOB_FOX, 200, h, SUMMER, false, &k); kind_paint(MOB_FOX, 200, h, false, 0, px);
+        int h = (c ? 13 : 2) << 4 | 6, gf = like(MOB_FOX, 200, 2 << 4 | 6, 13 << 4 | 6, KP_PURSUER);
+        kind_look(MOB_FOX, gf, h, SUMMER, false, &k); kind_paint(MOB_FOX, gf, h, false, 0, px);
         int top = k.h; for (int i = 0; i < k.w * k.h; i++) if (px[i] && i / k.w < top) top = i / k.w;
         int head = 0; while (head < k.h && !px[head * k.w + k.w - 2]) head++;   /* the ear's column, from the top */
         int body = 0; while (body < k.h && !px[body * k.w + k.w / 2]) body++;
@@ -144,8 +160,9 @@ int main(int argc, char **argv)
     CHECK(ft[1] > ft[0], "a fox's brush bushier in the cold (%d, %d)", ft[0], ft[1]);
 
     /* ---------- telfer ---------- */
-    kind_look(MOB_BOAR, 128, 3 << 4 | 2, SUMMER, false, &k); int run_w = k.legs;
-    kind_look(MOB_BOAR, 128, 13 << 4 | 2, SUMMER, false, &k); int run_c = k.legs;
+    ga = like(MOB_BOAR, 128, 3 << 4 | 2, 13 << 4 | 2, KP_RUNNER);
+    kind_look(MOB_BOAR, ga, 3 << 4 | 2, SUMMER, false, &k); int run_w = k.legs;
+    kind_look(MOB_BOAR, ga, 13 << 4 | 2, SUMMER, false, &k); int run_c = k.legs;
     printf("telfer: a runner's legs %d rows where it is mild, %d in a snowy land\n", run_w, run_c);
     CHECK(run_c > run_w, "a runner's legs longer in the snow (%d, %d)", run_w, run_c);
 
@@ -238,7 +255,7 @@ int main(int argc, char **argv)
 
     /* ---------- readable: outlines at true size, bottom-left as on screen ---------- */
     int nm = 0, bad1 = 0, bad4 = 0, lone = 0, hole = 0, d2 = 99, d2a = 0, d2b = 0, cut = 99;
-    for (int p = 0; p < KP_N; p++) for (int h = 0; h < 256; h++) if (kind_plan(pl_type[p], h) == p) for (int g = 0; g < 256; g += 32) for (int f = 0; f < 4; f++) {
+    for (int p = 0; p < KP_N; p++) for (int h = 0; h < 256; h++) for (int g = 0; g < 256; g += 32) if (kind_body(pl_type[p], g, h) == p) for (int f = 0; f < 4; f++) {
         kind_look(pl_type[p], g, h, SUMMER, false, &k);
         kind_paint(pl_type[p], g, h, false, f, px);
         uint8_t m[KIND_H][KIND_W]; memset(m, 0, sizeof m);
@@ -255,10 +272,18 @@ int main(int argc, char **argv)
         int j = 0; while (j < nm && memcmp(mm[j], m, sizeof m)) j++;
         if (j == nm && nm < NMASK) { memcpy(mm[nm], m, sizeof m); mplan[nm++] = (uint8_t)p; }
     }
-    static uint8_t proto[KP_N][6][KIND_H][KIND_W];              /* each plan seen small, middling, big; mild and cold: what a player has learned */
-    for (int p = 0; p < KP_N; p++) for (int q = 0; q < 6; q++) {
-        int h = q < 3 ? pl_home[p] : (pl_home[p] & 15) | 13 << 4, g = (q % 3) * 127;
+    static uint8_t proto[KP_N][NPROTO][KIND_H][KIND_W];         /* each plan seen small, middling, big; mild and cold; and its land's other kind: what a player has learned */
+    for (int p = 0; p < KP_N; p++) for (int q = 0; q < NPROTO; q++) {
+        int h = q < 3 || q >= 6 ? pl_home[p] : (pl_home[p] & 15) | 13 << 4, g = (q % 3) * 127;
         if (kind_plan(pl_type[p], h) != p) h = pl_home[p];
+        g = like(pl_type[p], g, h, h, p);
+        if (q >= 6) {                                          /* the same land's one of a trait 24 or more off */
+            int a0 = kind_trait(pl_type[p], g, h);
+            for (int d = 1; d < 256; d++) for (int sg = -1; sg <= 1; sg += 2) {
+                int g2 = g + sg * d;
+                if (g2 >= 0 && g2 < 256 && kind_body(pl_type[p], g2, h) == p && (kind_trait(pl_type[p], g2, h) - a0) * (kind_trait(pl_type[p], g2, h) - a0) >= 576) { g = g2; d = 256; break; }
+            }
+        }
         kind_look(pl_type[p], g, h, SUMMER, false, &k); kind_paint(pl_type[p], g, h, false, 0, px);
         memset(proto[p][q], 0, sizeof proto[p][q]);
         for (int y = 0; y < k.h; y++) for (int x = 0; x < k.w; x++) proto[p][q][KIND_H - k.h + y][x] = px[y * k.w + x] != 0;
@@ -274,13 +299,13 @@ int main(int argc, char **argv)
     }
     for (int i = 0; i < na; i++) {
         int best = 99, bp = -1;
-        for (int p = 0; p < KP_N * 6; p++) { int d = mdist(am[i], proto[p / 6][p % 6], 0); if (d < best || (d == best && p / 6 == aplan[i])) { best = d; bp = p / 6; } }
+        for (int p = 0; p < KP_N * NPROTO; p++) { int d = mdist(am[i], proto[p / NPROTO][p % NPROTO], 0); if (d < best || (d == best && p / NPROTO == aplan[i])) { best = d; bp = p / NPROTO; } }
         bad1 += bp != aplan[i];
         if (bp != aplan[i]) { static bool once[KP_N]; if (!once[aplan[i]]) { once[aplan[i]] = true; char t[48]; snprintf(t, sizeof t, "a %s read as a %s", kind_plan_name[aplan[i]], kind_plan_name[bp]); show(t, am[i]); } }
     }
     for (int i = 0; i < nf; i++) {
         int best = 99, bp = -1;
-        for (int p = 0; p < KP_N * 6; p++) { int d = mdist(fm[i], proto[p / 6][p % 6], 0); if (d < best || (d == best && p / 6 == fplan[i])) { best = d; bp = p / 6; } }
+        for (int p = 0; p < KP_N * NPROTO; p++) { int d = mdist(fm[i], proto[p / NPROTO][p % NPROTO], 0); if (d < best || (d == best && p / NPROTO == fplan[i])) { best = d; bp = p / NPROTO; } }
         bad4 += bp != fplan[i];
         if (bp != fplan[i]) { static bool once[KP_N]; if (!once[fplan[i]]) { once[fplan[i]] = true; char t[48]; snprintf(t, sizeof t, "a %s's step read as a %s", kind_plan_name[fplan[i]], kind_plan_name[bp]); show(t, fm[i]); } }
     }
@@ -296,14 +321,30 @@ int main(int argc, char **argv)
     CHECK(bad4 * 100 <= nf, "R4: a step's frames nearest their own plan's typical one (%d of %d not)", bad4, nf);
     CHECK(lone == 0 && hole == 0, "R6: no lone texel, no hole (%d, %d)", lone, hole);
     CHECK(cut < 8, "control: cut to the bottom 4 rows, R2 fails (%d)", cut);
+    if (argc > 1) {
+        FILE *f = fopen(argv[1], "wb");
+        if (f) { fprintf(f, "P6\n%d %d\n255\n", 12 * CW, NT * 6 * CH); for (int y = 0; y < NT * 6 * CH; y++) fwrite(sheet[y], 3, 12 * CW, f); fclose(f); }
+    }
+    if (argc > 3) {                                            /* lands: six lands' wild ones, each a row of a role, twelve genes across */
+        static const int lh[6] = {2 << 4 | 2, 3 << 4 | 12, 7 << 4 | 6, 7 << 4 | 12, 11 << 4 | 4, 13 << 4 | 10};
+        memset(sheet, 40, sizeof sheet);
+        for (int l = 0; l < 6; l++) for (int t = 0; t < NT; t++) for (int i = 0; i < 12; i++) {
+            int g = (t == 1 ? 120 : t == 2 ? 40 : 10) + i * (t == 1 ? 11 : 13);
+            kind_look(types[t], g, lh[l], SUMMER, false, &k); kind_paint(types[t], g, lh[l], false, 0, px);
+            put(i * CW + 4, (l * NT + t) * CH + 4, &k, px);
+        }
+        FILE *f = fopen(argv[3], "wb");
+        if (f) { fprintf(f, "P6\n%d %d\n255\n", 12 * CW, NT * 6 * CH); for (int y = 0; y < NT * 6 * CH; y++) fwrite(sheet[y], 3, 12 * CW, f); fclose(f); }
+    }
     if (argc > 2) {                                            /* the plans: a row each, gene across, mild left, cold right */
         static uint8_t ps[KP_N * CH][12 * CW][3];
         memset(ps, 40, sizeof ps);
         for (int p = 0; p < KP_N; p++) for (int c = 0; c < 2; c++) for (int g = 0; g < 6; g++) {
             int h = c ? (pl_home[p] & 15) | (p == KP_DIGGER ? 14 : 12) << 4 : pl_home[p];
             if (kind_plan(pl_type[p], h) != p) h = pl_home[p];
-            kind_look(pl_type[p], g * 51, h, SUMMER, false, &k);
-            kind_paint(pl_type[p], g * 51, h, false, 0, px);
+            int gg = like(pl_type[p], g * 51, h, h, p);
+            kind_look(pl_type[p], gg, h, SUMMER, false, &k);
+            kind_paint(pl_type[p], gg, h, false, 0, px);
             memset(sheet, 40, sizeof sheet); put(0, 0, &k, px);
             for (int y = 0; y < CH - 8; y++) memcpy(ps[p * CH + 4 + y][(c * 6 + g) * CW + 4], sheet[y][0], (size_t)(CW - 8) * 3);
         }
@@ -338,10 +379,6 @@ int main(int argc, char **argv)
         CHECK(rough[1] > rough[0] + 0.2, "%s: rougher in the open (%.2f, %.2f)", tname[t], rough[0], rough[1]);
     }
     audio_spy = NULL;
-    if (argc > 1) {
-        FILE *f = fopen(argv[1], "wb");
-        if (f) { fprintf(f, "P6\n%d %d\n255\n", 12 * CW, NT * 6 * CH); for (int y = 0; y < NT * 6 * CH; y++) fwrite(sheet[y], 3, 12 * CW, f); fclose(f); }
-    }
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

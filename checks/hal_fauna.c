@@ -92,14 +92,14 @@ int main(int argc, char **argv)
             float kg = kind_kg(g);
             lm += log10(kg); n++;
             if (kg < glo) glo = kg; if (kg > ghi) ghi = kg;
-            int p = kind_plan(t, home), d = (int)floorf(log10f(kg) + 1);
+            int p = kind_body(t, g, home), d = (int)floorf(log10f(kg) + 1);
             plan[p]++; kinds[p][d < 0 ? 0 : d > 4 ? 4 : d] = 1;
             int h = eco_trait(x, z, EK_HUNTER, hash4(x, z, k, 37)) & 255;
             float hk = kind_kg(h);
             if (hk < hlo) hlo = hk; if (hk > hhi) hhi = hk;
             const char *nm = kind_called(MOB_FOX, h, home);
             for (int i = 0; i < 5; i++) hname[i] += !strcmp(nm, hnames[i]);
-            int pf = kind_plan(MOB_FOX, home), df = (int)floorf(log10f(hk) + 1);
+            int pf = kind_body(MOB_FOX, h, home), df = (int)floorf(log10f(hk) + 1);
             plan[pf]++; kinds[pf][df < 0 ? 0 : df > 4 ? 4 : df] = 1;
             sm += (eco_trait(x, z, EK_GRAZER, hash4(x, z, k, 41)) & 256) == 0;
         }

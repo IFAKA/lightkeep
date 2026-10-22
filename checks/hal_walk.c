@@ -209,7 +209,7 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
             if (v) {
                 any = true;
                 if (!was[i] && gone[i] > 3 * TARGET_FPS) { seen++; wild++; }
-                if (kind_drawn(m->type)) s->kind[128 + kind_plan(m->type, m->home)] = 1;
+                if (kind_drawn(m->type)) s->kind[128 + kind_body(m->type, m->gene, m->home)] = 1;
                 float sp = sqrtf((m->x - lx[i]) * (m->x - lx[i]) + (m->z - lz[i]) * (m->z - lz[i]));
                 bool r = was[i] && sp > 0.085f;
                 if (r && !ran[i]) moving++;

@@ -24,7 +24,9 @@ typedef struct {
    the open and stalks in a wet wood. The plan is the land's, the size the gene's. */
 enum { KP_HOPPER, KP_DIGGER, KP_RUNNER, KP_BROWSER, KP_ROOTER, KP_PURSUER, KP_STALKER, KP_N };
 extern const char *const kind_plan_name[KP_N];   /* on screen: BUNNY, MARMOT, GAZELLE, DEER, BOAR, FOX, WILDCAT */
-int  kind_plan(int type, int home);
+int  kind_plan(int type, int home);        /* a land's main plan (its most) */
+int  kind_trait(int type, int gene, int home);   /* a wild one's body trait (one of its land's two kinds, a little off it) */
+int  kind_body(int type, int gene, int home);    /* its own plan, from that trait */
 int  kind_typical(int type);               /* the album's and a pet's home: a bunny's, a boar's, a fox's own plan */
 bool kind_drawn(int type);                 /* a type whose looks come from here (the grazers, the hunter) */
 int  kind_home(int x, int z);              /* the birthplace code of a block: cold << 4 | wet */
