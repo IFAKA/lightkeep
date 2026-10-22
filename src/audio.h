@@ -58,6 +58,12 @@ void music_welcome(void);                  /* a world opened again: three rising
 enum { AMB_BIRD, AMB_CRICKET, AMB_LAP, AMB_WIND, AMB_MOOD, AMB_RAIN, AMB_THUNDER, AMB_ROOF, AMB_STREAM, AMB_SWIM, NAMB };
 void ambience_tick(uint32_t frame);        /* the world's own sounds now and then: birds, crickets, water, wind, the cave's mood */
 int  ambience_played(int kind);            /* how many times (tests) */
+enum { SONG_SWEEP, SONG_WHISTLE, SONG_TRILL, SONG_COO, SONG_DRUM, SONG_LARK, SONG_CROAK, SONG_FEEBEE, NSONG };   /* the birds' songs */
+#define SONG_WOOD (1 << SONG_SWEEP | 1 << SONG_WHISTLE | 1 << SONG_TRILL | 1 << SONG_DRUM | 1 << SONG_FEEBEE)   /* sung from a tree */
+int  chorus_song(int x, int z, int i);     /* the place's i-th bird (0..2): its SONG_* */
+int  chorus_rate(int x, int z);            /* the songs a minute there now (ALIVE.md step 2) */
+int  ambience_song(void);                  /* the last bird's song (tests) */
+void sfx_song(int song, int semi, float x, float y, float z);   /* a bird of the place sings from there */
 void ambience_reset(void);
 int  ambience_mood(void);
 void audio_test_chord(int vol);            /* six voices at once (tests) */

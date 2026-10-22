@@ -14,6 +14,10 @@
  *   events    the trail's wild and life events near the walker (TK_WILD, TK_LIFE), a minute
  *
  * A control walks the same path with the cells' grazers and hunters held at none: the animal measures must fall.
+ * The chorus (ALIVE.md step 2): a minute in each land at dawn, noon, dusk and night in late spring, dry: the birds
+ * heard match the place's rate (none lost for want of a perch), dawn far over noon, a lift at dusk, none at night,
+ * songs of each land's own; the rate model at a mild spot of each land (a wet wood's dawn near a real one's 42 a
+ * minute, a dry land's at most half a plain's); crickets on a warm summer night, none on a cold one.
  * usage: build/walk [seed]   (prints a line a land and the whole; exit status 1 on a failure)
  */
 #define _POSIX_C_SOURCE 200809L
@@ -35,10 +39,11 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
 #define SEG    (150 * TARGET_FPS)                /* a land's walk */
-#define NKIND  256                               /* living kinds: plants 0..127 (block | form), animals 128 + plan */
+#define NKIND  256                               /* living kinds: plants 0..127 (block | form), animals 128 + plan, birds 200 + song */
 #define SEE    40.0f
 
-typedef struct { float seen, inview, heard, moving, events, dead; int kinds; uint8_t kind[NKIND]; } score_t;
+typedef struct { float seen, inview, heard, moving, events, dead, birds, crickets, expect; int kinds, songs; uint8_t kind[NKIND]; } score_t;
+static int seg = SEG, hour = -1;                 /* the walk's length and hour (-1: 7 in the morning) */
 
 static uint32_t trail_at(void) { trail_flush(); trail_hdr_t h = {0}; svc_blob_read(TRAIL_BLOB, 0, &h, sizeof h); return h.next; }
 static int trail_count(uint32_t from, uint32_t to)
@@ -96,13 +101,13 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
 {
     world_load((float)x0 + 0.5f, (float)z0 + 0.5f);
     float px = (float)x0 + 0.5f, pz = (float)z0 + 0.5f, yaw = dir;
-    M.tod = (uint32_t)(LK_DAY_LEN * 7 / 24);           /* 7 in the morning */
+    M.tod = (uint32_t)(hour >= 0 ? hour : LK_DAY_LEN * 7 / 24);   /* 7 in the morning */
     ambience_reset();
     int calls0 = mobs_calls;
     uint32_t tr0 = trail_at();
     bool was[MAX_MOBS] = {0}; int gone[MAX_MOBS] = {0}; float lx[MAX_MOBS], lz[MAX_MOBS]; bool ran[MAX_MOBS] = {0};
-    int seen = 0, inv = 0, moving = 0, quiet = 0, dead = 0, heard_last = 0;
-    for (int f = 0; f < SEG; f++) {
+    int seen = 0, inv = 0, moving = 0, quiet = 0, dead = 0, heard_last = 0, birds_last = 0;
+    for (int f = 0; f < seg; f++) {
         bool walking = f % (12 * TARGET_FPS) < 8 * TARGET_FPS;
         float look = walking ? 0.4f * sinf((float)f / (3.0f * TARGET_FPS)) : 1.1f * sinf((float)f / (1.3f * TARGET_FPS));
         if (walking) {
@@ -138,10 +143,15 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
         int heard = ambience_played(AMB_BIRD) + ambience_played(AMB_CRICKET) + (mobs_calls - calls0);
         if (any || heard != heard_last) quiet = 0; else if (++quiet > dead) dead = quiet;
         heard_last = heard;
+        if (ambience_played(AMB_BIRD) != birds_last) s->kind[200 + ambience_song()] = 1, birds_last = ambience_played(AMB_BIRD);
         if (f % (2 * TARGET_FPS) == 0) look_plants(&e, s);
+        if (f % TARGET_FPS == 0 && mood.space == 0) s->expect += chorus_rate(ffloor(px), ffloor(pz));
+
     }
-    float min = (float)SEG / (60 * TARGET_FPS);
-    s->seen = seen / min; s->inview = (float)inv / SEG; s->moving = moving / min;
+    float min = (float)seg / (60 * TARGET_FPS);
+    s->seen = seen / min; s->inview = (float)inv / seg; s->moving = moving / min;
+    s->birds = ambience_played(AMB_BIRD) / min; s->expect /= (float)seg / TARGET_FPS; s->crickets = ambience_played(AMB_CRICKET) / min;
+    for (int k = 200; k < 200 + NSONG; k++) s->songs += s->kind[k];
     s->heard = (ambience_played(AMB_BIRD) + ambience_played(AMB_CRICKET) + (mobs_calls - calls0)) / min;
     s->events = trail_count(tr0, trail_at()) / min; s->dead = (float)dead / TARGET_FPS;
     for (int k = 0; k < NKIND; k++) s->kinds += s->kind[k];
@@ -178,7 +188,7 @@ static int own_kinds(const score_t *s, int z)          /* kinds seen in land z a
 static void print(const char *what, const score_t *s, const score_t *all)
 {
     for (int z = 0; z < 4; z++) {
-        int an = 0; for (int k = 128; k < NKIND; k++) an += s[z].kind[k];
+        int an = 0; for (int k = 128; k < 200; k++) an += s[z].kind[k];
         printf("  %-7s seen %4.1f/min, in view %3.0f%%, heard %4.1f/min, moving %3.1f/min, events %3.1f/min, dead %4.0f s, kinds %2d (%d animal), own %d\n",
                zname[z], s[z].seen, 100 * s[z].inview, s[z].heard, s[z].moving, s[z].events, s[z].dead, s[z].kinds, an, own_kinds(s, z));
     }
@@ -212,6 +222,61 @@ int main(int argc, char **argv)
     wave_hold = -1;
     print("control (no grazers, no hunters)", c, &call);
     CHECK(call.seen < all.seen && call.inview < all.inview, "the animal measures fall with the cells empty (%.1f, %.1f)", all.seen, call.seen);
+
+    /* the chorus by the hour (ALIVE.md step 2): a minute in each land at dawn, noon, dusk and night, late spring, dry */
+    static const char *hname[4] = {"dawn", "noon", "dusk", "night"};
+    int L = LK_DAY_LEN, hours[4] = {L / 40, L * 35 / 100, night_start() - L / 24, night_start() + L / 10};
+    score_t h[4][4], hall;
+    seg = 60 * TARGET_FPS;
+    M.day = SEASON_D * 3 / 4; climate_hold(0, 0);           /* late spring (the breeding season), dry: the chorus at its fullest */
+    for (int i = 0; i < 4; i++) {
+        hour = hours[i];
+        walk_all(h[i], &hall);
+        printf("%-5s", hname[i]);
+        for (int z = 0; z < 4; z++) printf("  %s birds %4.1f of %.1f (%d songs) crickets %3.1f", zname[z], h[i][z].birds, h[i][z].expect, h[i][z].songs, h[i][z].crickets);
+        printf("\n");
+    }
+    hour = -1; seg = SEG;
+    float dawn = 0, noon = 0, dusk = 0, sung = 0, meant = 0;
+    for (int z = 0; z < 4; z++) dawn += h[0][z].birds, noon += h[1][z].birds, dusk += h[2][z].birds;
+    for (int i = 0; i < 3; i++) for (int z = 0; z < 4; z++) sung += h[i][z].birds, meant += h[i][z].expect;
+    CHECK(sung >= 0.7f * meant && sung <= 1.3f * meant, "the birds sing as often as the place holds them (%.0f of %.0f a minute): none lost for want of a perch", sung, meant);
+    CHECK(dawn >= 2.5f * noon, "a dawn chorus: dawn's birds at least 2.5 times noon's (%.1f, %.1f)", dawn, noon);
+    CHECK(dusk > noon, "a lift at dusk (%.1f, noon %.1f)", dusk, noon);
+    /* the rate model at each land's middle: a warm wet wood's dawn near a real one (about 42 a minute), a dry land's
+       a third of a plain's, a frozen dawn quieter */
+    int zr[4];
+    for (int z = 0; z < 4; z++) {
+        M.tod = (uint32_t)hours[0];
+        int wx = lx_[z], wz = lz_[z];
+        for (int r = 0; r < 400 && climate_temp_now(wx, wz) < T_FREEZE + 10 * DEG; r += 16) wx = lx_[z] + r, wz = lz_[z] - r / 2;   /* a mild spot of that land */
+        for (int r = 0; r < 400 && climate_zone(wx, wz) != z; r += 8) wx += 8;
+        zr[z] = chorus_rate(wx, wz);
+    }
+    printf("chorus rate at dawn, a mild spot: plain %d, desert %d, cold %d, wet %d a minute\n", zr[0], zr[1], zr[2], zr[3]);
+    CHECK(zr[Z_WET] >= 20 && zr[Z_WET] <= 45, "a wet wood's dawn: 20-45 songs a minute (real dawns about 42; %d)", zr[Z_WET]);
+    CHECK(zr[Z_DESERT] * 2 <= zr[Z_PLAIN], "a dry land's dawn at most half a plain's (%d, %d)", zr[Z_DESERT], zr[Z_PLAIN]);
+    float night_birds = 0; for (int z = 0; z < 4; z++) night_birds += h[3][z].birds;
+    CHECK(night_birds == 0, "no songbird at night (%.1f)", night_birds);
+    for (int z = 0; z < 4; z++) CHECK(h[0][z].songs >= 2 || z == 2, "%s: at least 2 birds' songs at dawn (%d)", zname[z], h[0][z].songs);
+    int own = 0;
+    for (int k = 200; k < 200 + NSONG; k++) { int in = 0; for (int z = 0; z < 4; z++) in += h[0][z].kind[k]; own += in == 1; }
+    CHECK(own >= 2, "songs heard in one land only, not one set everywhere (%d)", own);
+
+    /* crickets: a warm summer night has them, chirping faster the warmer (Dolbear); a night under 13 C none */
+    M.day = SEASON_D + SEASON_D / 2; M.tod = (uint32_t)(night_start() + L / 10);
+    int wx = 0, wz = 0, wt = -999;
+    for (int d = 0; d < 40000 && wt < T_FREEZE + 16 * DEG; d += 400)
+        for (int sgn = -1; sgn <= 1; sgn += 2) {
+            int z = lz_[0] + sgn * d, t = climate_temp_now(lx_[0], z);
+            if (t > wt && height_at(lx_[0], z) > SEA + 1) wt = t, wx = lx_[0], wz = z;
+        }
+    lx_[0] = wx; lz_[0] = wz; hour = (int)M.tod;
+    score_t warm[4], wall;
+    walk_all(warm, &wall);
+    printf("a summer night at %.1f C: crickets %.1f a minute; the first land's night above: %.1f\n", (wt - T_FREEZE) / (float)DEG, warm[0].crickets, h[3][0].crickets);
+    CHECK(wt >= T_FREEZE + 16 * DEG && warm[0].crickets >= 2, "a warm night has crickets (%.1f C, %.1f a minute)", (wt - T_FREEZE) / (float)DEG, warm[0].crickets);
+    CHECK(h[3][2].crickets == 0, "a cold night has none (%.1f)", h[3][2].crickets);
 
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

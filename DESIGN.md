@@ -153,6 +153,22 @@ most in winter (build/kinds: 5 voice checks a kind, through the sound itself; bu
 forest to open, smallest young to biggest). At night an owl hoots from a tree near you, more often where the hunters are many (build/wild; trail
 TK_WILD when the grazers' level where you are turns). A bunny or boar within 10 blocks of a fire runs from it at a run; over a burn (bare earth round the tree) the owl is silent, and no grazer comes onto the burn until its grass is back (build/chain: a boar 4 blocks downwind ran 9.9 blocks in 3 s, 0.1 with no fire; 18 grazers came, none onto the burn; after the regrowth 9 of 23 onto it).
 
+The birds of the place (audio.c chorus, ALIVE.md step 2): each 64-block patch has three birds of its land, each in its
+own pitch band, as real species share the air by band (Krause): a wet wood's sweeping songbird, trill, woodpecker's
+drum, low flute (a blackbird's band) and dove; a plain's flute, lark, dove, sweeper and crow; the cold's fee-bee tit,
+drum, crow and trill; a dry land's lark, crow and dove. How often they sing follows a real day: a dawn chorus three
+times the morning's (the birds joining one by one before sunrise), falling to a quiet noon, a lift to sunset, none at
+night; a weak peak near an equator, where birds sing all day. Most in spring (the breeding season), as many as the
+place's plants hold (eco_plants), a quarter in rain, none in heavy snow, half in frost; a woodland bird needs trees (as
+many as the land's tree share), so a bare plain hears its lark and crow but no woodpecker. A bird sings from a crown
+near you (its top) or, a bird of the open, from over the land. At most 40 songs a minute (a real dawn about 42). A
+cricket sings only on a night of 13 C or more (real field crickets fall silent under it), chirping faster as it warms
+(Dolbear's law: 1 chirp a second at 13 C, 3 at 30 C). build/walk: at dawn, noon, dusk and night in each land the birds
+heard match the place's rate (none lost for want of a perch), dawn 2.5 times noon or more, more at dusk than noon,
+none at night, each land with songs of its own; a wet wood's dawn 20-45 a minute at a mild spot, a dry land's half a
+plain's or less; crickets on an 18 C summer night (12 a minute), none on a cold one. build/sound: each song in the
+ambience's loudness, two birds of one place a band apart.
+
 The floor from the cells (climate.c cover, build/floor): the open ground's flowers and young trees go with the cell's
 plants (half the plants, no flowers; twice, twice the flowers), and a land grazed below three quarters of its plants
 goes bare in patches (a fifth to a third of the open ground at half). Under a crown, where the cell's fungus is thick,

@@ -650,6 +650,42 @@ int main(int argc, char **argv)
         }
     }
 
+    /* the birds of the place (ALIVE.md step 2): each song in the ambience's band, each in a pitch band of its own
+       (Krause: species share the air by band), measured by its strongest band (the mean of four casts, its own dice) */
+    {
+        static const char *song_name[NSONG] = {"sweep", "whistle", "trill", "coo", "drum", "lark", "croak", "feebee"};
+        double zc[NSONG];
+        for (int sg = 0; sg < NSONG; sg++) {
+            double mx = 0, mean; zc[sg] = 0;
+            for (int r = 0; r < 4; r++) {
+                audio_init(); audio_space(0); spy_n = 0;
+                audio_dice(0x51ED27u + 7919u * (uint32_t)r);
+                sfx_song(sg, 0, P.x, P.y + 1.0f, P.z);
+                game_audio(buf, AUDIO_HZ * 4);
+                int n = AUDIO_HZ * 4; while (n > 0 && buf[n - 1] == 0) n--;
+                double m1; loudness(buf, n, 200, &m1, &mean);
+                static double P[512];
+                spectrum(buf, n, P);
+                int pk = 1; for (int k = 1; k < 512; k++) if (P[k] > P[pk]) pk = k;
+                mx += m1 / 4; zc[sg] += (double)pk * AUDIO_HZ / 1024 / 4;
+            }
+            printf("song %-8s %7.1f LUFS, about %5.0f Hz\n", song_name[sg], mx, zc[sg]);
+            CHECK(fabs(mx - cat_target[AMB]) <= cat_tol[AMB], "song %s: %.1f LUFS, the ambience %.0f +- %.1f", song_name[sg], mx, cat_target[AMB], cat_tol[AMB]);
+        }
+        static bool met[NSONG][NSONG];                  /* two birds of one place, over 160 x 160 patches of every land */
+        int zones = 0;
+        for (int x = -80; x < 80; x++) for (int z = -80; z < 80; z++) {
+            int g[3]; for (int i = 0; i < 3; i++) g[i] = chorus_song(x * 64, z * 64, i);
+            for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) met[g[i] < g[j] ? g[i] : g[j]][g[i] < g[j] ? g[j] : g[i]] |= g[i] != g[j];
+            zones |= 1 << climate_zone(x * 64, z * 64);
+        }
+        CHECK(zones == 15, "the patches cover every zone (%x)", zones);
+        for (int a = 0; a < NSONG; a++) for (int b = a + 1; b < NSONG; b++) {
+            double r = zc[a] > zc[b] ? zc[a] / zc[b] : zc[b] / zc[a];
+            if (met[a][b]) CHECK(r >= 1.12, "songs %s and %s sing in one place in one band (%.0f, %.0f Hz)", song_name[a], song_name[b], zc[a], zc[b]);
+        }
+    }
+
     printf("sound: %d checks, %d failed  (%s)\n", checks, failed, failed ? "FAIL" : "PASS");
     return failed ? 1 : 0;
 }

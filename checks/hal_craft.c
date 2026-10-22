@@ -422,7 +422,9 @@ int main(int argc, char **argv)
     M.tod = (uint32_t)(night_start() + (LK_DAY_LEN - night_start() + LK_DAY_LEN / 25) / 2);
     ambience_reset(); idle(2); toast_clear();
     idle(40 * TARGET_FPS);
-    CHECK(ambience_played(AMB_CRICKET) >= 1, "crickets at night under the sky within 40 s (%d)", ambience_played(AMB_CRICKET));
+    int night_t = climate_temp_now(gx, gz);                    /* crickets only on a night of 13 C or more (build/walk finds a warm one) */
+    if (night_t >= T_FREEZE + 13 * DEG) CHECK(ambience_played(AMB_CRICKET) >= 1, "crickets on a warm night under the sky within 40 s (%d)", ambience_played(AMB_CRICKET));
+    else CHECK(ambience_played(AMB_CRICKET) == 0, "no crickets on a night under 13 C (%.1f C, %d)", (night_t - T_FREEZE) / (float)DEG, ambience_played(AMB_CRICKET));
     CHECK(ambience_played(AMB_BIRD) == 0, "no birds at night");
     /* water: a pool set in the ground is still (a wave laps, no stream); a spring on the open ground runs (the stream's bed, no lap) */
     M.tod = LK_DAY_LEN / 4;

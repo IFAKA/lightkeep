@@ -617,15 +617,21 @@ static void recipe(int id)
         TRI(nt(0, 3), nt(0, 1), 900, 1800, 0); vx(W_GRIT, 0.5f, 7000, 3000, 500, 400, 100, 100);
         break;
     /* the ambience: soft, now and then */
-    case SFX_BIRD: {                                     /* a songbird: pure (the syrinx), fast sweeps, then a trill; three songs */
-        int k = (int)(rndf() * 3.0f);
+    case SFX_BIRD: {                                     /* a bird of the place (sfx_song: cur.open its song), else one of the first three songs */
+        int k = cur.open == 0.5f ? (int)(rndf() * 3.0f) : (int)(cur.open * 15.0f + 0.5f);
+        if (k == SONG_COO) { SIN(640, 600, 380, 1300, 0); SIN(600, 560, 520, 1300, 520); break; }   /* a dove: two low, soft coos */
+        if (k == SONG_DRUM) { grains(700, 1000, 50, 0.05f, 1.0f, 25, 1.0f, 900, 6000, 0, 1); break; }   /* a woodpecker's drum on dead wood, 20 strokes a second */
+        if (k == SONG_LARK) { grains(2600, 5200, 45, 0.5f, 1.0f, 35, 1.15f, 2600, 2800, 0, 200); break; }   /* a lark over open land: a long, high warble */
+        if (k == SONG_CROAK) { P25(420, 380, 230, 1450, 0); P25(400, 360, 260, 1450, 330); break; }   /* a crow: two harsh caws */
+        if (k == SONG_FEEBEE) { SIN(4100, 4100, 280, 850, 0); SIN(3400, 3350, 380, 850, 360); break; }   /* a tit of the cold woods: fee-bee, a step down */
+        /* the songbirds: pure (the syrinx), fast sweeps, then a trill */
         if (k == 0) { SIN(2900, 3600, 120, 900, 0); SIN(4200, 2600, 60, 800, 160); grains(3000, 3400, 52, 0.05f, 0.97f, 35, 0.75f, 650, 800, 260, 1); }
-        else if (k == 1) { SIN(4400, 2800, 45, 900, 0); SIN(4400, 2800, 45, 900, 110); SIN(3100, 3900, 160, 800, 230); }
+        else if (k == 1) { SIN(2900, 1900, 60, 900, 0); SIN(2900, 1900, 60, 900, 130); SIN(2100, 2600, 200, 800, 260); }   /* a low flute (a blackbird's band, under the sweeper's) */
         else grains(3600, 4200, 40, 0.1f, 0.985f, 28, 0.7f, 900, 3600, 0, 1);   /* as loud as the other two (it was 15 dB under) */
         break;
     }
     case SFX_CRICKET:                                    /* one field cricket, not tuned to the key: soft chirps swelling in and fading out */
-        cricket(3900, 30, 2.8f, 0.0f, 360, 4000, 0, 2000);
+        cricket(3900, 30, cur.open == 0.5f ? 2.8f : cur.open * 4.0f, 0.0f, 360, 4000, 0, 2000);   /* cur.open: its chirps a second / 4 (ambience_tick) */
         break;
     case SFX_LAP:                                        /* a wave on the shore: a slow swell of wash (up 1 s, down 1.5 s), foam hissing at its crest, the foam's fine bubbles */
         vx(W_BAND, 0.5f, 700, 1100, 2600, 1200, 0, 1000); vx(W_BAND, 0.5f, 3500, 2500, 1600, 500, 900, 300);
@@ -1055,6 +1061,14 @@ void sfx_at_pitch(int id, int semi, float x, float y, float z)
     cur.pitch = 1.0f;
 }
 
+/* A bird of the place: its song (SONG_*), the singer's own pitch. */
+void sfx_song(int song, int semi, float x, float y, float z)
+{
+    cur.open = (float)song * (1.0f / 15.0f);
+    sfx_at_pitch(SFX_BIRD, semi, x, y, z);
+    cur.open = 0.5f;
+}
+
 /* A wild one's call: its body's pitch, its land's timbre (open 0..15). */
 void sfx_voice(int id, int semi, int open, float x, float y, float z)
 {
@@ -1141,6 +1155,8 @@ void audio_init(void)
  * is full a low breath plays and it starts over (about a minute and a half in the dark). Never in a menu
  * or on the title. It also tells the echo what space the player is in. */
 static uint32_t amb_wait = 6 * TARGET_FPS, amb_mood, rain_wait, stream_wait;
+static uint16_t song_wait;
+static uint8_t song_last;
 static bool stream_near;
 #define MOOD_FULL (90 * TARGET_FPS)
 
@@ -1152,6 +1168,47 @@ static bool block_near(int b, int px, int py, int pz, int r, int ry)
                 if (get(px + dx, py + dy, pz + dz) == b) return true;
     return false;
 }
+
+/* ---------- the chorus (ALIVE.md step 2): the place's birds, by its land, life, hour, season and weather ----------
+ * Each 64-block patch has three of its zone's birds, each in its own band (Krause's niches): a wet wood's
+ * songbirds, woodpecker and dove; the plain's whistler, lark, dove and crow; the cold's tit, woodpecker and crow;
+ * the dry land's lark, crow and dove. How often they sing: a dawn chorus (species joining before sunrise, three
+ * times the morning's rate, falling to a quiet noon, a lift at dusk; a weak peak near an equator), most in spring
+ * (the breeding season), as many as the land's plants hold (eco_plants), a quarter in rain, none in heavy snow,
+ * half in frost, its woodland birds as many as its trees (tree_share). A bird sings from a tree near (its crown's top) or, a bird of the open, from over the land. */
+static const uint8_t song_pal[4][5] = {
+    [Z_PLAIN] = {SONG_WHISTLE, SONG_LARK, SONG_COO, SONG_SWEEP, SONG_CROAK}, [Z_DESERT] = {SONG_LARK, SONG_CROAK, SONG_COO, SONG_LARK, SONG_CROAK},
+    [Z_COLD] = {SONG_FEEBEE, SONG_DRUM, SONG_CROAK, SONG_TRILL, SONG_FEEBEE}, [Z_WET] = {SONG_SWEEP, SONG_TRILL, SONG_DRUM, SONG_WHISTLE, SONG_COO} };
+int chorus_song(int x, int z, int i)
+{
+    uint32_t h = hash4(x >> 6, z >> 6, 41, 7);
+    return song_pal[climate_zone(x, z)][(h % 5 + (uint32_t)i * (1 + (h >> 8) % 4)) % 5];
+}
+int chorus_rate(int x, int z)                           /* songs a minute there now */
+{
+    static const uint8_t base[4] = {[Z_PLAIN] = 9, [Z_DESERT] = 3, [Z_COLD] = 5, [Z_WET] = 12};
+    static const float sf[4] = {[SPRING] = 1.5f, [SUMMER] = 1.0f, [AUTUMN] = 0.5f, [WINTER] = 0.25f};
+    int L = LK_DAY_LEN, t = (int)M.tod, set = night_start(), r = L / 25;
+    float h;
+    if (t >= L - 2 * r) h = 3.0f * (float)(t - (L - 2 * r)) / (float)(2 * r);   /* before sunrise: they join one by one */
+    else if (t < L / 12) h = 3.0f;
+    else if (t < L / 4) h = 3.0f - 2.4f * (float)(t - L / 12) / (float)(L / 4 - L / 12);
+    else if (t < set - L / 12) h = 0.6f;
+    else if (t < set) h = 0.6f + 0.9f * (float)(t - (set - L / 12)) / (float)(L / 12);   /* the evening song, up to sunset */
+    else if (t < set + r) h = 1.5f;
+    else return 0;
+    if (climate_lat(z) < 40) h = 1.0f + (h - 1.0f) * 0.3f;   /* the tropics: the chorus all day, a weak dawn */
+    float life = (float)eco_plants(x, z) / 128.0f;
+    life = life < 0.2f ? 0.2f : life > 2.0f ? 2.0f : life;
+    float wood = (float)tree_share(x, z) / 32.0f, mix = 0;   /* a woodland bird needs trees: all of them from a third of the land in wood */
+    for (int i = 0; i < 3; i++) mix += SONG_WOOD >> chorus_song(x, z, i) & 1 ? (wood < 1 ? wood : 1) : 1;
+    float n = (float)base[climate_zone(x, z)] * h * sf[season_at(x, z, -1)] * life * mix / 3;
+    if (climate_snowing() && climate_wet() > 96) return 0;
+    if (climate_wet() > 24) n *= 0.25f;
+    if (climate_temp_now(x, z) < T_FREEZE) n *= 0.5f;
+    return n > 40.0f ? 40 : (int)(n + 0.5f);
+}
+int ambience_song(void) { return song_last; }
 
 void ambience_tick(uint32_t frame)
 {
@@ -1192,20 +1249,42 @@ void ambience_tick(uint32_t frame)
             play(SFX_STREAM, 1.0f - (float)d * 0.11f, open ? 0.0f : 0.5f);
         }
     }
+    if (song_wait) song_wait--;
+    else {
+        int rate = open ? chorus_rate(px, pz) : 0;
+        uint32_t h = hash4((int)frame, (int)M.day, 3, 577);
+        int gap = rate ? 60 * TARGET_FPS * (64 + (int)(h % 128)) / 128 / rate : 1 << 30;
+        song_wait = (uint16_t)(gap < 2 * TARGET_FPS ? gap : 2 * TARGET_FPS);   /* a long gap is a chance at each look, so a walk into a wood hears it at once */
+        if (rate && (gap <= 2 * TARGET_FPS || (int)(h >> 12) % gap < 2 * TARGET_FPS)) {
+            int sg = chorus_song(px, pz, (int)(h >> 8) % 3), bx = 0, by = -1, bz = 0;
+            for (int k = 0; k < 10 && by < 0; k++) {         /* a tree near: its crown's top */
+                uint32_t q = hash4((int)frame, k, 5, 13);
+                bx = px + (int)(q % 25) - 12; bz = pz + (int)(q >> 8 & 31) % 25 - 12;
+                for (int y = py + 20; y >= py - 4 && by < 0; y--) if (get(bx, y, bz) == LEAVES) by = y + 1;
+            }
+            for (int i = 0; i < 3 && by < 0 && SONG_WOOD >> sg & 1; i++) sg = chorus_song(px, pz, i);   /* no tree: one of its birds of the open */
+            if (by < 0 && !(SONG_WOOD >> sg & 1)) { bx = px + (int)(h >> 4) % 9 - 4; by = py + 5; bz = pz + (int)(h >> 12) % 9 - 4; }   /* over the land */
+            if (by >= 0) { amb_n[AMB_BIRD]++; song_last = (uint8_t)sg; sfx_song(sg, (int)(h >> 16) % 5 - 2, (float)bx + 0.5f, (float)by, (float)bz + 0.5f); }
+        }
+    }
     if (amb_wait) { amb_wait--; return; }
     uint32_t h = hash4((int)frame, (int)M.day, 7, 911);
     amb_wait = (8 + h % 18) * TARGET_FPS;
     if (mood.night && open) amb_wait = (3 + h % 5) * TARGET_FPS;   /* a cricket again soon: the night is never quite silent */
     int semi = (int)((h >> 8) % 7) - 3;
     if (climate_snowing() && climate_wet() > 96) return;   /* falling snow: the land hushed */
-    if (!mood.night && open && block_near(LEAVES, px, py, pz, 5, 3)) { amb_n[AMB_BIRD]++; sfx_pitch(SFX_BIRD, semi); }
-    else if (mood.night && open) { amb_n[AMB_CRICKET]++; sfx(SFX_CRICKET); }
+    (void)semi;
+    int tc = climate_temp_now(px, pz);
+    if (mood.night && open && tc >= T_FREEZE + 13 * DEG) {   /* a cricket: none under 13 C; it chirps faster as it warms (Dolbear 1897) */
+        float tf = (float)(tc - T_FREEZE) / DEG * 1.8f + 32.0f, chirp = 4.0f * (tf - 40.0f) / 60.0f;
+        cur.open = chirp * 0.25f; amb_n[AMB_CRICKET]++; sfx(SFX_CRICKET); cur.open = 0.5f;
+    }
     else if (!stream_near && block_near(WATER, px, py - 1, pz, 3, 1)) { amb_n[AMB_LAP]++; sfx(SFX_LAP); }   /* still water: a wave */
     else if (open && P.y >= SEA + 20) { amb_n[AMB_WIND]++; sfx(SFX_WIND_FAR); }
 }
 
 int  ambience_played(int kind) { return kind >= 0 && kind < NAMB ? amb_n[kind] : 0; }
-void ambience_reset(void) { amb_wait = 6 * TARGET_FPS; amb_mood = 0; rain_wait = stream_wait = 0; memset(amb_n, 0, sizeof amb_n); }
+void ambience_reset(void) { song_wait = 0; amb_wait = 6 * TARGET_FPS; amb_mood = 0; rain_wait = stream_wait = 0; memset(amb_n, 0, sizeof amb_n); }
 int  ambience_mood(void) { return (int)amb_mood; }
 
 #define CH 64
@@ -1214,7 +1293,7 @@ static float b_mus[CH], b_sfx[CH], b_send[CH];
 size_t audio_ram(void)
 {
     return sizeof V + sizeof cur + sizeof eb + sizeof b_mus + sizeof b_sfx + sizeof b_send + sizeof mel + sizeof bass + sizeof PH +
-           sizeof amb_wait + sizeof amb_mood + sizeof rain_wait + sizeof stream_wait + sizeof stream_near + sizeof amb_n + sizeof gnd + sizeof wq + 136;   /* the mix's, the echo's and the composer's scalars */
+           sizeof amb_wait + sizeof amb_mood + sizeof rain_wait + sizeof stream_wait + sizeof stream_near + sizeof song_wait + sizeof song_last + sizeof amb_n + sizeof gnd + sizeof wq + 136;   /* the mix's, the echo's and the composer's scalars */
 }
 
 void audio_test_chord(int vol)                     /* six triangles at once, straight to the mix (tests: the limiter) */
