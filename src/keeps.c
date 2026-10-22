@@ -109,6 +109,7 @@ static bool held(int x, int z)             /* land a founded keep already holds 
         }
     return false;
 }
+bool keep_land_at(int x, int z) { return held(x, z); }
 
 /* A site's land, as generated: trees (trunks and crowns), cave openings (stone), coal and iron, and farmland (grass, 4x by
    water), sampled every LAT blocks within KEEP_LAND; land a keep already holds counts for nothing. */

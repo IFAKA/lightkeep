@@ -35,6 +35,7 @@ void keep_pay(int i, int days);            /* days of its yield into its store, 
 void keep_store_add(int i, int r, int n);
 void keep_add_days(int i, int days);       /* days of keep i's yield into its store (a siege beaten) */
 int  hub_dist(float x, float z);           /* blocks from spawn, a lit light or a keep (to 320) */
+bool keep_land_at(int x, int z);           /* a founded town holds this land (within KEEP_LAND of its beacon) */
 bool keep_watched(float x, float z);       /* within a WATCH's light: no Glooms */
 int  keep_danger_add(float x, float z);    /* more Glooms a night may send, farther from a hub */
 bool keep_hud(char l[3][48], int *col);    /* holding a BEACON: the site here */

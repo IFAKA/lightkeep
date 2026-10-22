@@ -22,6 +22,7 @@ enum {
     SFX_BREAK_GRASS, SFX_BREAK_SAND, SFX_BREAK_GRAVEL, SFX_BREAK_SNOW, SFX_BREAK_LEAF, SFX_BREAK_ICE,
     SFX_SWIM, SFX_STREAM,                        /* a stroke through water; running water near (both by sfx_water's depth and speed) */
     SFX_YIP,                                     /* a fox's bark */
+    SFX_WINGS,                                   /* a bird flying up: a whirr of wing beats (small.c) */
     NSFX
 };
 void sfx_block(int b, int what, uint32_t r);   /* a block's own sound: what 0 dig, 1 break, 2 place; r: a little variety */
@@ -62,6 +63,7 @@ enum { SONG_SWEEP, SONG_WHISTLE, SONG_TRILL, SONG_COO, SONG_DRUM, SONG_LARK, SON
 #define SONG_WOOD (1 << SONG_SWEEP | 1 << SONG_WHISTLE | 1 << SONG_TRILL | 1 << SONG_DRUM | 1 << SONG_FEEBEE)   /* sung from a tree */
 int  chorus_song(int x, int z, int i);     /* the place's i-th bird (0..2): its SONG_* */
 int  chorus_rate(int x, int z);            /* the songs a minute there now (ALIVE.md step 2) */
+float chorus_place(int x, int z);         /* the same at a usual hour: the land, season, plants, trees, weather (small.c: its birds seen) */
 int  ambience_song(void);                  /* the last bird's song (tests) */
 void sfx_song(int song, int semi, float x, float y, float z);   /* a bird of the place sings from there */
 void ambience_reset(void);

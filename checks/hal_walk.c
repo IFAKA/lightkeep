@@ -18,7 +18,7 @@
  * heard match the place's rate (none lost for want of a perch), dawn far over noon, a lift at dusk, none at night,
  * songs of each land's own; the rate model at a mild spot of each land (a wet wood's dawn near a real one's 42 a
  * minute, a dry land's at most half a plain's); crickets on a warm summer night, none on a cold one.
- * usage: build/walk [seed]   (prints a line a land and the whole; exit status 1 on a failure)
+ * usage: build/walk [seed [dir]]   (dir: a picture of each small life the first time it is near)   (prints a line a land and the whole; exit status 1 on a failure)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -42,10 +42,31 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 #define NKIND  256                               /* living kinds: plants 0..127 (block | form), animals 128 + plan, birds 200 + song */
 #define SEE    40.0f
 
-typedef struct { float seen, inview, heard, moving, events, dead, birds, crickets, expect; int kinds, songs; uint8_t kind[NKIND]; } score_t;
-static int seg = SEG, hour = -1;                 /* the walk's length and hour (-1: 7 in the morning) */
+typedef struct { float seen, inview, heard, moving, events, dead, birds, crickets, expect, small, flush, sk[4]; int kinds, songs; uint8_t kind[NKIND]; } score_t;   /* small: share of the time small life is in view; sk: each kind's (SK_ order) */
+static int seg = SEG, hour = -1, too_near;   /* too_near: frames a sitting bird let the walker within 9.5 blocks */                 /* the walk's length and hour (-1: 7 in the morning) */
 
 static uint32_t trail_at(void) { trail_flush(); trail_hdr_t h = {0}; svc_blob_read(TRAIL_BLOB, 0, &h, sizeof h); return h.next; }
+static const char *shots;                        /* argv[2]: a picture of each kind of small life the first time it is near */
+static uint8_t shot_done;
+static uint16_t shot_fb[SCREEN_W * SCREEN_H];
+static void shot(int k, int wing)
+{
+    if (!shots || shot_done >> (k * 2 + !!wing) & 1) return;
+    shot_done |= (uint8_t)(1 << (k * 2 + !!wing));
+    game_render_full(shot_fb);
+    char path[256];
+    snprintf(path, sizeof path, "%s/small%d%s.ppm", shots, k, wing ? "fly" : "");
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    fprintf(f, "P6\n%d %d\n255\n", SCREEN_W, SCREEN_H);
+    for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
+        uint16_t c = shot_fb[i];
+        unsigned char rgb[3] = {(unsigned char)((c >> 11 & 31) * 255 / 31), (unsigned char)((c >> 5 & 63) * 255 / 63), (unsigned char)((c & 31) * 255 / 31)};
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+}
+static int small_trail;                          /* TK_SMALL events met */
 static int trail_count(uint32_t from, uint32_t to)
 {
     int n = 0;
@@ -53,6 +74,7 @@ static int trail_count(uint32_t from, uint32_t to)
         trail_ev_t e = {0};
         svc_blob_read(TRAIL_BLOB, sizeof(trail_hdr_t) + (size_t)(i % TRAIL_CAP) * sizeof e, &e, sizeof e);
         n += e.kind == TK_WILD || e.kind == TK_LIFE;
+        small_trail += e.kind == TK_SMALL;
     }
     return n;
 }
@@ -97,6 +119,12 @@ static void look_plants(const eye_t *e, score_t *s)   /* a fan of rays over the 
         }
 }
 
+static int ground_y(int x, int z)              /* the walker's ground: under a tree's crown, not on it */
+{
+    for (int k = colh_at(x, z) - 1; k > 0; k--) { int b = get(x, k, z); if (b != LEAVES && b != AIR) return k + 1; }
+    return 1;
+}
+
 static void walk_land(int x0, int z0, float dir, score_t *s)
 {
     world_load((float)x0 + 0.5f, (float)z0 + 0.5f);
@@ -106,19 +134,20 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
     int calls0 = mobs_calls;
     uint32_t tr0 = trail_at();
     bool was[MAX_MOBS] = {0}; int gone[MAX_MOBS] = {0}; float lx[MAX_MOBS], lz[MAX_MOBS]; bool ran[MAX_MOBS] = {0};
-    int seen = 0, inv = 0, moving = 0, quiet = 0, dead = 0, heard_last = 0, birds_last = 0;
+    int seen = 0, inv = 0, moving = 0, quiet = 0, dead = 0, heard_last = 0, birds_last = 0, sinv = 0, skv[4] = {0}, fl0 = small_flushes;
+    bool swas[SMALL_SEE] = {0}, sflew[SMALL_SEE] = {0};
     for (int f = 0; f < seg; f++) {
         bool walking = f % (12 * TARGET_FPS) < 8 * TARGET_FPS;
         float look = walking ? 0.4f * sinf((float)f / (3.0f * TARGET_FPS)) : 1.1f * sinf((float)f / (1.3f * TARGET_FPS));
         if (walking) {
             float nx = px + cosf(yaw) * 0.07f, nz = pz + sinf(yaw) * 0.07f;
-            int h0 = colh_at(ffloor(px), ffloor(pz)), h1 = colh_at(ffloor(nx), ffloor(nz));
+            int h0 = ground_y(ffloor(px), ffloor(pz)), h1 = ground_y(ffloor(nx), ffloor(nz));
             int top = get(ffloor(nx), h1 - 1, ffloor(nz));
-            if (abs(h1 - h0) > 1 || top == WATER || top == LOG || top == LEAVES) yaw += 1.3f + 0.4f * (float)(f % 7);   /* turn from water, a cliff or a trunk */
+            if (abs(h1 - h0) > 1 || top == WATER || top == LOG) yaw += 1.3f + 0.4f * (float)(f % 7);   /* turn from water, a cliff or a trunk */
             else { px = nx; pz = nz; }
         }
         input_t in = {0};
-        P.x = px; P.z = pz; P.y = (float)colh_at(ffloor(px), ffloor(pz)); P.vx = P.vy = P.vz = 0; P.hp = 20; P.food = 20;
+        P.x = px; P.z = pz; P.y = (float)ground_y(ffloor(px), ffloor(pz)); P.vx = P.vy = P.vz = 0; P.hp = 20; P.food = 20;
         P.yaw = yaw + look; P.pitch = -0.08f;
         runner_sim(in);
         eye_t e; view_eye(&e);
@@ -139,6 +168,25 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
             if (!m->type) gone[i] = 1000000;
             was[i] = v; lx[i] = m->x; lz[i] = m->z;
         }
+        bool sany = false, sk[4] = {0};
+        for (int i = 0; i < SMALL_SEE; i++) {             /* small life (small.c): a bird, butterfly or firefly in view within 24 blocks */
+            small_see_t o = {0};
+            bool v = small_see(i, &o) && in_view(&e, o.x, o.y, o.z) && (o.x - e.x) * (o.x - e.x) + (o.z - e.z) * (o.z - e.z) < 24 * 24;
+            if (v) {
+                sany = true; sk[o.kind] = true;
+                float d2 = (o.x - e.x) * (o.x - e.x) + (o.z - e.z) * (o.z - e.z);
+                if (d2 < (o.kind == SK_FLY ? 9.0f : 100.0f)) shot(o.kind, o.wing);
+                if (!swas[i]) seen++;
+                s->kind[o.kind == SK_BIRD ? 210 + o.look : 218 + o.kind] = 1;
+                bool fl = o.kind == SK_BIRD && o.wing;
+                if (o.kind == SK_BIRD && !o.wing && (o.x - P.x) * (o.x - P.x) + (o.y - P.y) * (o.y - P.y) + (o.z - P.z) * (o.z - P.z) < 9.5f * 9.5f) too_near++;
+                if (fl && !sflew[i]) moving++;
+                sflew[i] = fl;
+            }
+            swas[i] = v || (swas[i] && o.kind == SK_GLOW);   /* a firefly between flashes is the same one */
+        }
+        any |= sany; sinv += sany;
+        for (int k = 1; k < 4; k++) skv[k] += sk[k];
         inv += any;
         int heard = ambience_played(AMB_BIRD) + ambience_played(AMB_CRICKET) + (mobs_calls - calls0);
         if (any || heard != heard_last) quiet = 0; else if (++quiet > dead) dead = quiet;
@@ -149,7 +197,8 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
 
     }
     float min = (float)seg / (60 * TARGET_FPS);
-    s->seen = seen / min; s->inview = (float)inv / seg; s->moving = moving / min;
+    s->seen = seen / min; s->inview = (float)inv / seg; s->moving = moving / min; s->small = (float)sinv / seg; s->flush = (small_flushes - fl0) / min;
+    for (int k = 1; k < 4; k++) s->sk[k] = (float)skv[k] / seg;
     s->birds = ambience_played(AMB_BIRD) / min; s->expect /= (float)seg / TARGET_FPS; s->crickets = ambience_played(AMB_CRICKET) / min;
     for (int k = 200; k < 200 + NSONG; k++) s->songs += s->kind[k];
     s->heard = (ambience_played(AMB_BIRD) + ambience_played(AMB_CRICKET) + (mobs_calls - calls0)) / min;
@@ -189,8 +238,9 @@ static void print(const char *what, const score_t *s, const score_t *all)
 {
     for (int z = 0; z < 4; z++) {
         int an = 0; for (int k = 128; k < 200; k++) an += s[z].kind[k];
-        printf("  %-7s seen %4.1f/min, in view %3.0f%%, heard %4.1f/min, moving %3.1f/min, events %3.1f/min, dead %4.0f s, kinds %2d (%d animal), own %d\n",
-               zname[z], s[z].seen, 100 * s[z].inview, s[z].heard, s[z].moving, s[z].events, s[z].dead, s[z].kinds, an, own_kinds(s, z));
+        printf("  %-7s seen %4.1f/min, in view %3.0f%%, heard %4.1f/min, moving %3.1f/min, events %3.1f/min, dead %4.0f s, kinds %2d (%d animal), own %d; small in view %3.0f%% (birds %.0f%%, butterflies %.0f%%, fireflies %.0f%%), flew up %.1f/min\n",
+               zname[z], s[z].seen, 100 * s[z].inview, s[z].heard, s[z].moving, s[z].events, s[z].dead, s[z].kinds, an, own_kinds(s, z),
+               100 * s[z].small, 100 * s[z].sk[SK_BIRD], 100 * s[z].sk[SK_FLY], 100 * s[z].sk[SK_GLOW], s[z].flush);
     }
     printf("%s: seen %.1f/min, in view %.0f%%, heard %.1f/min, moving %.1f/min, events %.1f/min, longest dead %.0f s, %d living kinds\n",
            what, all->seen, 100 * all->inview, all->heard, all->moving, all->events, all->dead, all->kinds);
@@ -200,6 +250,7 @@ int main(int argc, char **argv)
 {
     runner_init();
     chosen_seed = argc > 1 ? (uint32_t)atoi(argv[1]) : 4242;
+    shots = argc > 2 ? argv[2] : NULL;
     start_world(1, MODE_SURVIVAL);
     S.nights = NIGHTS_NONE; S.sound = 4;
     M.start = 1 + SPRING; M.day = 4;
@@ -262,6 +313,32 @@ int main(int argc, char **argv)
     int own = 0;
     for (int k = 200; k < 200 + NSONG; k++) { int in = 0; for (int z = 0; z < 4; z++) in += h[0][z].kind[k]; own += in == 1; }
     CHECK(own >= 2, "songs heard in one land only, not one set everywhere (%d)", own);
+
+    /* small life (ALIVE.md step 3): birds sitting let no walker nearer than 10 blocks; the summer adds butterflies by
+       day and fireflies at dusk where it is warm; a winter dusk has none */
+    CHECK(too_near == 0, "a sitting bird lets you no nearer than 10 blocks (%d frames nearer)", too_near);
+    CHECK(s[Z_PLAIN].small >= 0.10f, "small life in view on a spring morning's plain at least a tenth of the time (%.0f%%; the animals alone were 6%%)", 100 * s[Z_PLAIN].small);
+    CHECK(s[Z_PLAIN].sk[SK_BIRD] > s[Z_COLD].sk[SK_BIRD], "more birds seen where the place holds more (plain %.0f%%, cold %.0f%%)", 100 * s[Z_PLAIN].sk[SK_BIRD], 100 * s[Z_COLD].sk[SK_BIRD]);
+    float fl = 0; for (int z = 0; z < 4; z++) fl += s[z].flush;
+    CHECK(fl > 0 && small_trail > 0, "birds fly up as the walker comes, each on the trail (%.1f a minute, %d trail events)", fl / 4, small_trail);
+    score_t su[4], sall, ev[4], eall, wi[4], wall0;
+    M.day = SEASON_D + SEASON_D / 2; hour = L * 30 / 100;  /* a dry midsummer's late morning */
+    walk_all(su, &sall);
+    print("summer day", su, &sall);
+    hour = night_start() + L / 24;                          /* its evening */
+    walk_all(ev, &eall);
+    print("summer evening", ev, &eall);
+    M.day = SEASON_D * 3 + SEASON_D / 2;                    /* a midwinter evening */
+    hour = night_start() + L / 24;
+    walk_all(wi, &wall0);
+    print("winter evening", wi, &wall0);
+    float fly = 0, glow = 0, glow_w = 0, sm0 = 0, sm1 = 0;
+    for (int z = 0; z < 4; z++) fly += su[z].sk[SK_FLY] / 4, glow += ev[z].sk[SK_GLOW] / 4, glow_w += wi[z].sk[SK_GLOW], sm0 += s[z].small / 4, sm1 += su[z].small / 4;
+    CHECK(fly >= 0.05f, "butterflies on a warm summer day (%.0f%% of the time in view)", 100 * fly);
+    CHECK(sm1 >= 0.15f && sm1 > sm0, "small life in view on a summer day at least 15%% of the time, more than a spring morning (%.0f%%, %.0f%%)", 100 * sm1, 100 * sm0);
+    CHECK(glow >= 0.03f, "fireflies on a summer evening (%.0f%% of the time in view)", 100 * glow);
+    CHECK(glow_w == 0, "none on a winter evening (%.0f%%)", 100 * glow_w);
+    hour = -1;
 
     /* crickets: a warm summer night has them, chirping faster the warmer (Dolbear); a night under 13 C none */
     M.day = SEASON_D + SEASON_D / 2; M.tod = (uint32_t)(night_start() + L / 10);

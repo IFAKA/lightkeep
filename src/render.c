@@ -1160,26 +1160,51 @@ uint32_t fx_sig(void)
     return h;
 }
 
-static void add_dot(float x, float y, float z, float s, uint16_t c)
+static void add_shape(float x, float y, float z, float sw, float sh, const uint8_t *px, int w, int h, uint16_t c, bool glow)   /* a flat shape of one colour, sw x sh blocks */
 {
     float cx = x - cam.ex, cy = y - cam.ey, cz = z - cam.ez;
     float zc = cx * cam.fx + cy * cam.fy + cz * cam.fz;
     if (cam.map || zc < 0.3f || zc > (float)LK_MAX_DIST) return;
     float ic = ((cx * cam.rx + cz * cam.rz) / zc / cam.th + 1.0f) * (RW * 0.5f);
     float jc = (1.0f - (cx * cam.ux + cy * cam.uy + cz * cam.uz) / zc / cam.tv) * (RH * 0.5f);
-    float hw = s * 0.5f / zc * (RW * 0.5f) / cam.th;
-    if (hw < 0.5f) hw = 0.5f;
-    if (ic + hw < 0 || ic - hw > RW || jc + hw < 0 || jc - hw > RH) return;
+    float hw = sw * 0.5f / zc * (RW * 0.5f) / cam.th, hh = sh * 0.5f / zc * (RW * 0.5f) / cam.th;
+    if (hw < 0.5f * (float)w) { hh *= 0.5f * (float)w / hw; hw = 0.5f * (float)w; }   /* at least a pixel a texel */
+    if (ic + hw < 0 || ic - hw > RW || jc + hh < 0 || jc - hh > RH) return;
     vis_t v;
     memset(&v, 0, sizeof v);
-    v.i0 = ic - hw; v.i1 = ic + hw; v.j0 = jc - hw; v.j1 = jc + hw;
+    v.i0 = ic - hw; v.i1 = ic + hw; v.j0 = jc - hh; v.j1 = jc + hh;
     v.ii0 = ffloor(v.i0); v.ii1 = ffloor(v.i1) + 1; v.jj0 = ffloor(v.j0); v.jj1 = ffloor(v.j1) + 1;
-    v.w = v.h = 1; v.px = dot_px; v.su = 1.0f / (v.i1 - v.i0); v.sv = 1.0f / (v.j1 - v.j0);
+    v.w = w; v.h = h; v.px = px; v.su = (float)w / (v.i1 - v.i0); v.sv = (float)h / (v.j1 - v.j0);
     v.t = (int)(zc * ONE);
     int fog = fog_of(v.t);
-    uint16_t col = scale565(c, lk[light_at(ffloor(x), ffloor(y), ffloor(z))]);
+    uint16_t col = glow ? c : scale565(c, lk[light_at(ffloor(x), ffloor(y), ffloor(z))]);
     v.pal[1] = fog ? blend565(col, cam.fogc, fog) : col;
     push_vis(&v);
+}
+static void add_dot(float x, float y, float z, float s, uint16_t c) { add_shape(x, y, z, s, s, dot_px, 1, 1, c, false); }
+
+/* Small life (small.c): a bird a dot on the ground, a V or a caret of wings in the air, by its song's look; a
+   butterfly two wings or one edge-on, by its colour; a firefly a lit dot. Last in the list: dropped first. */
+static void add_small(void)
+{
+    static const uint8_t wings[2][6] = {{1, 0, 1, 0, 1, 0}, {0, 1, 0, 1, 0, 1}}, two[2] = {1, 1};
+    static const uint8_t bird[NSONG][3] = {[SONG_SWEEP] = {150, 90, 60}, [SONG_WHISTLE] = {34, 30, 30}, [SONG_TRILL] = {120, 90, 60},
+        [SONG_COO] = {160, 150, 150}, [SONG_DRUM] = {60, 50, 50}, [SONG_LARK] = {150, 125, 90}, [SONG_CROAK] = {24, 24, 30},
+        [SONG_FEEBEE] = {100, 105, 110}};   /* robin, blackbird, wren, dove, woodpecker, lark, crow, tit */
+    static const uint8_t wing[4][3] = {{240, 240, 228}, {240, 210, 70}, {230, 120, 40}, {110, 150, 235}};   /* white, yellow, orange, blue */
+    small_see_t o;
+    for (int i = 0; i < SMALL_SEE; i++) {
+        if (!small_see(i, &o)) continue;
+        if (o.kind == SK_BIRD) {
+            uint16_t c = RGB565(bird[o.look][0], bird[o.look][1], bird[o.look][2]);
+            if (o.wing) add_shape(o.x, o.y, o.z, 0.45f, 0.3f, wings[o.wing - 1], 3, 2, c, false);
+            else add_dot(o.x, o.y, o.z, 0.2f, c);
+        } else if (o.kind == SK_FLY) {
+            uint16_t c = RGB565(wing[o.look][0], wing[o.look][1], wing[o.look][2]);
+            if (o.wing == 1) add_shape(o.x, o.y, o.z, 0.16f, 0.08f, two, 2, 1, c, false);
+            else add_dot(o.x, o.y, o.z, 0.06f, c);
+        } else add_shape(o.x, o.y, o.z, 0.08f, 0.08f, dot_px, 1, 1, RGB565(210, 255, 90), true);
+    }
 }
 
 static void sky_rows(void);
@@ -1374,6 +1399,7 @@ void cam_setup(void)
         me.mx = fcos(e.myaw); me.mz = fsin(e.myaw);
         add_sprite(&me);
     }
+    if (!eye_over) add_small();
 }
 
 /* ---------- sampling ---------- */

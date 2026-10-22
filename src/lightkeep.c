@@ -112,7 +112,7 @@ bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a 
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + climate_ram() + body_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + vaults_ram() + keeps_ram() + marches_ram() + siege_ram() + ruins_ram() + travel_ram() + alloc_ram() + audio_ram() + eco_ram() + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + climate_ram() + body_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + vaults_ram() + keeps_ram() + marches_ram() + siege_ram() + ruins_ram() + travel_ram() + alloc_ram() + audio_ram() + eco_ram() + small_ram() + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
@@ -494,7 +494,7 @@ void start_world(int slot, int mode)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
-    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); marches_clear(); siege_clear(); ruins_clear(); eco_clear();
+    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); marches_clear(); siege_clear(); ruins_clear(); eco_clear(); small_clear();
     photos_clear();
     if (cur_slot > 0) photos_erase(cur_slot);              /* a new world has no photos, whatever was in the slot */
     M.seed = seed; M.mode = (uint8_t)mode; M.day = 1; M.tod = LK_START_TOD; M.start = (uint8_t)(season_of_date() + 1); M.season = M.start;
@@ -524,14 +524,14 @@ static void load_title_world(void)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
-    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); marches_clear(); siege_clear(); ruins_clear(); eco_clear();
+    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); marches_clear(); siege_clear(); ruins_clear(); eco_clear(); small_clear();
     cur_slot = S.last_slot;                                /* behind the title: the world played last */
     bool saved = cur_slot > 0 && load_world(cur_slot);
     if (!saved) {                                          /* none (or it was deleted): the stock one */
         memset(&M, 0, sizeof M);
         memset(graves, 0, sizeof graves);
         guide_clear();
-    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); marches_clear(); siege_clear(); ruins_clear(); eco_clear();
+    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); marches_clear(); siege_clear(); ruins_clear(); eco_clear(); small_clear();
         photos_clear();
         M.tod = LK_DAY_LEN / 4; M.day = 1;
         world_reset(TITLE_SEED);
@@ -552,7 +552,7 @@ void title_photos(int slot, bool grid)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
-    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); marches_clear(); siege_clear(); ruins_clear(); eco_clear();
+    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); marches_clear(); siege_clear(); ruins_clear(); eco_clear(); small_clear();
     cur_slot = slot;                                       /* the wall reads and deletes this world's photos; nothing else saves */
     if (load_world(slot)) { if (grid) photos_open(); else photos_open_newest(); }
     if (scr != SC_PHOTOS) load_title_world();              /* unreadable: the title as it was */
@@ -1444,6 +1444,7 @@ static void play_update(const input_t *in)
     if (frame % 15 == 7) lands_find();
     sky_tick(frame);
     bees_tick();
+    small_tick(frame);
     gem_bell();
     fx_tick();
     if (scr != SC_PLAY) return;
@@ -1531,7 +1532,7 @@ static void make_vsig(vsig_t *v)
     v->sleep = (sleep_t ? sleep_t : travel_fade()) | arrive_t << 16;
     v->water = render_water_sig();
     v->beams = wonders_sig() + march_wall_sig() * 0x10001u + climate_plume_sig() * 977u;
-    v->fx = fx_sig() ^ weather_sig() * 31u;
+    v->fx = fx_sig() ^ weather_sig() * 31u ^ small_sig() * 131u;
     v->season = photo_season() * 8 + season_shown() + (climate_ground_wet() >> 5 << 6);   /* (the wet ground darkens in 8 steps) */
     v->sky = sky_sig();
 }

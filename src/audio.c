@@ -302,6 +302,7 @@ static const snd_t SND[NSFX] = {
     [SFX_BREAK_SNOW] = {C_ACT, 0, 14},       [SFX_BREAK_LEAF] = {C_ACT, 0, 23},       [SFX_BREAK_ICE] = {C_ACT, 0, -2},
     [SFX_SWIM] = {C_STEP, 0, -24},            [SFX_STREAM] = {C_AMB, 0, -33},
     [SFX_YIP] = {C_CREATURE, 0, 0},
+    [SFX_WINGS] = {C_CREATURE, 0, 0},
 };
 
 /* The settings' levels: 0 OFF, 1 HIGH (what ON was, so old saves keep it), 2 LOW, 3 MID. */
@@ -555,6 +556,10 @@ static void recipe(int id)
             BND(1500, 1000, 100, 500 + (int)(300 * cur.open), d);
             if (cur.open > 0.5f) GRT(2400, 1600, 70, (int)(400 * cur.open), d);
         }
+        break;
+    case SFX_WINGS:                                      /* a bird up off the ground: a whirr of wing beats, about 18 a second, slowing as it climbs, and the air they push */
+        grains(350, 2400, 55, 0.2f, 1.06f, 18, 0.8f, 520, 5000, 0, 2);
+        vx(W_GRIT, 0.5f, 1400, 700, 380, 700, 0, 20);
         break;
     case SFX_VANISH:      P12(620, 300, 300, 1400, 0); vx(W_GRIT, 0.5f, 3000, 800, 320, 900, 0, 30); break;
     case SFX_BOOP:        P50(nt(FIFTH, 1), nt(OCT, 1), 70, 1200, 0); break;   /* a pet: a rising fourth in the key */
@@ -1184,10 +1189,22 @@ int chorus_song(int x, int z, int i)
     uint32_t h = hash4(x >> 6, z >> 6, 41, 7);
     return song_pal[climate_zone(x, z)][(h % 5 + (uint32_t)i * (1 + (h >> 8) % 4)) % 5];
 }
-int chorus_rate(int x, int z)                           /* songs a minute there now */
+float chorus_place(int x, int z)                        /* songs a minute there at a usual hour (1x): the land, season, plants, trees, weather */
 {
     static const uint8_t base[4] = {[Z_PLAIN] = 9, [Z_DESERT] = 3, [Z_COLD] = 5, [Z_WET] = 12};
     static const float sf[4] = {[SPRING] = 1.5f, [SUMMER] = 1.0f, [AUTUMN] = 0.5f, [WINTER] = 0.25f};
+    float life = (float)eco_plants(x, z) / 128.0f;
+    life = life < 0.2f ? 0.2f : life > 2.0f ? 2.0f : life;
+    float wood = (float)tree_share(x, z) / 32.0f, mix = 0;   /* a woodland bird needs trees: all of them from a third of the land in wood */
+    for (int i = 0; i < 3; i++) mix += SONG_WOOD >> chorus_song(x, z, i) & 1 ? (wood < 1 ? wood : 1) : 1;
+    float n = (float)base[climate_zone(x, z)] * sf[season_at(x, z, -1)] * life * mix / 3;
+    if (climate_snowing() && climate_wet() > 96) return 0;
+    if (climate_wet() > 24) n *= 0.25f;
+    if (climate_temp_now(x, z) < T_FREEZE) n *= 0.5f;
+    return n;
+}
+int chorus_rate(int x, int z)                           /* songs a minute there now */
+{
     int L = LK_DAY_LEN, t = (int)M.tod, set = night_start(), r = L / 25;
     float h;
     if (t >= L - 2 * r) h = 3.0f * (float)(t - (L - 2 * r)) / (float)(2 * r);   /* before sunrise: they join one by one */
@@ -1198,14 +1215,7 @@ int chorus_rate(int x, int z)                           /* songs a minute there 
     else if (t < set + r) h = 1.5f;
     else return 0;
     if (climate_lat(z) < 40) h = 1.0f + (h - 1.0f) * 0.3f;   /* the tropics: the chorus all day, a weak dawn */
-    float life = (float)eco_plants(x, z) / 128.0f;
-    life = life < 0.2f ? 0.2f : life > 2.0f ? 2.0f : life;
-    float wood = (float)tree_share(x, z) / 32.0f, mix = 0;   /* a woodland bird needs trees: all of them from a third of the land in wood */
-    for (int i = 0; i < 3; i++) mix += SONG_WOOD >> chorus_song(x, z, i) & 1 ? (wood < 1 ? wood : 1) : 1;
-    float n = (float)base[climate_zone(x, z)] * h * sf[season_at(x, z, -1)] * life * mix / 3;
-    if (climate_snowing() && climate_wet() > 96) return 0;
-    if (climate_wet() > 24) n *= 0.25f;
-    if (climate_temp_now(x, z) < T_FREEZE) n *= 0.5f;
+    float n = chorus_place(x, z) * h;
     return n > 40.0f ? 40 : (int)(n + 0.5f);
 }
 int ambience_song(void) { return song_last; }
