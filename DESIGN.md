@@ -141,6 +141,17 @@ most in winter (build/kinds: 5 voice checks a kind, through the sound itself; bu
 forest to open, smallest young to biggest). At night an owl hoots from a tree near you, more often where the hunters are many (build/wild; trail
 TK_WILD when the grazers' level where you are turns). A bunny or boar within 10 blocks of a fire runs from it at a run; over a burn (bare earth round the tree) the owl is silent, and no grazer comes onto the burn until its grass is back (build/chain: a boar 4 blocks downwind ran 9.9 blocks in 3 s, 0.1 with no fire; 18 grazers came, none onto the burn; after the regrowth 9 of 23 onto it).
 
+The floor from the cells (climate.c cover, build/floor): the open ground's flowers and young trees go with the cell's
+plants (half the plants, no flowers; twice, twice the flowers), and a land grazed below three quarters of its plants
+goes bare in patches (a fifth to a third of the open ground at half). Under a crown, where the cell's fungus is thick,
+the ground not frozen and not dry, mushrooms come up: three times as many in autumn, twice after rain, none in a dry
+spell or where the fungus is thin, and never in the open. A wood's are mostly its own kind: the red fly agaric under
+the cold's conifers, the yellow chanterelle in a wet wood, the brown bolete elsewhere; a quarter are the white field
+mushroom. Picked, a mushroom is food (2); the red one gives nothing. The floor is laid when a column is made, so a
+place's mushrooms change as the world round you is remade, not under your eyes. A mushroom is a flower block on a column
+marked dead, drawn as its second picture (no new block, 8 B). The trail logs walking onto a land grazed bare and a wood
+in fruit (TK_LIFE).
+
 Soil food and frozen ground (world.c, milestone 16): a farmland hoed from grass is rich, from bare dirt already poor.
 A harvest tires it a step one time in three (rich, tired, poor, spent: a field cropped without rest is spent in about
 10 harvests); a tired field grows its crop slower (a spent one 2.5x as long), gives one seed instead of 1-2 from poor

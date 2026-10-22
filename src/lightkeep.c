@@ -64,7 +64,7 @@ static int ground_at(int b, int x, int y, int z)
     if ((lk & 3) == LOOK_DRY || (b == LEAVES && season_now() == AUTUMN)) g |= G_DRY;
     if (open && t < T_FREEZE) g |= G_FROZEN;
     if (open && t < T_FREEZE - 10 * DEG) g |= G_BITTER;
-    if (lk & LOOK_DEAD) g |= G_DEAD;
+    if ((lk & LOOK_DEAD) && bmat[b] == MAT_WOOD) g |= G_DEAD;   /* (dead wood: not the ground under a mushroom) */
     if (open && snow_at(x, z)) g |= G_SNOWED;
     return g;
 }
@@ -637,6 +637,7 @@ static void bees_tick(void)
 static void give_drop(int b, int x, int y, int z)
 {
     int n, id = block_drop(b, hash4(x, y, z, (uint32_t)M.mined), &n);
+    if (is_mushroom(b, x, z)) { if (b != FLOWER_R) give(I_MUSHROOM, 1); return; }   /* the red one with white spots (fly agaric) is no food */
     if (b != CROP2) { give(id, n); return; }
     int t = soil_tired(x, y - 1, z);                       /* soil food: a tired field gives fewer seeds, a spent one wheat half the time */
     if (t < SOIL_SPENT || hash4(x, y, z, 78 + (uint32_t)M.mined) % 2) give(id, n);

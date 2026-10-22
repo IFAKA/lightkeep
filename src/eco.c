@@ -317,6 +317,7 @@ int eco_trait(int x, int z, int kind, uint32_t r)
 int eco_plants(int x, int z)
 {
     ecell_t e, s;
+    if (!is_live(x >> 5, z >> 5) && find_mem(x >> 5, z >> 5) < 0) return 128;   /* a far cell is its settled one */
     cell_at(x >> 5, z >> 5, &e);
     settled(x >> 5, z >> 5, &s);
     int v = 128 + (e.P - s.P) * 8;                             /* 16 codes a doubling: 128 the same, 256 twice, 0 half */
@@ -328,6 +329,16 @@ int eco_rot(int x, int z)
     ecell_t e;
     cell_at(x >> 5, z >> 5, &e);
     return e.F;
+}
+
+void eco_poke(int x, int z, int dp, int rot)
+{
+    int cx = x >> 5, cz = z >> 5;
+    if (!is_live(cx, cz)) return;
+    ecell_t *e = &live[cx - lcx + 1][cz - lcz + 1], s;
+    settled(cx, cz, &s);
+    if (dp != INT16_MIN) e->P = (uint8_t)(s.P + dp < 1 ? 1 : s.P + dp > 255 ? 255 : s.P + dp);
+    if (rot >= 0) e->F = (uint8_t)rot;
 }
 
 void eco_killed(int x, int z, int kind, int trait)

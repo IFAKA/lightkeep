@@ -28,7 +28,7 @@ const item_t items[NITEM] = {
     [I_STICK] = {"STICK", K_MAT, 0, 0}, [I_COAL] = {"COAL", K_MAT, 0, 0},
     [I_IRON] = {"IRON BAR", K_MAT, 0, 0}, [I_GEM] = {"SKY GEM", K_MAT, 0, 0},
     [I_RAW_MEAT] = {"RAW MEAT", K_FOOD, 0, 3}, [I_COOKED_MEAT] = {"COOKED MEAT", K_FOOD, 0, 8},
-    [I_APPLE] = {"APPLE", K_FOOD, 0, 4}, [I_SEEDS] = {"SEEDS", K_MAT, 0, 0},
+    [I_APPLE] = {"APPLE", K_FOOD, 0, 4}, [I_MUSHROOM] = {"MUSHROOM", K_FOOD, 0, 2}, [I_SEEDS] = {"SEEDS", K_MAT, 0, 0},
     [I_WHEAT] = {"WHEAT", K_MAT, 0, 0}, [I_BREAD] = {"BREAD", K_FOOD, 0, 6},
     [I_PICK1] = {"WOOD PICKAXE", K_PICK, 1, 0}, [I_PICK2] = {"STONE PICKAXE", K_PICK, 2, 0},
     [I_PICK3] = {"IRON PICKAXE", K_PICK, 3, 0}, [I_AXE1] = {"WOOD AXE", K_AXE, 1, 0},

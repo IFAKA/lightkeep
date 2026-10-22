@@ -19,6 +19,8 @@ int  eco_count(int x, int z, int kind);    /* the cell's grazers or hunters: 128
 int  eco_trait(int x, int z, int kind, uint32_t r);   /* a trait drawn from the cell's kinds by their counts (r: random); | 256: the bigger kind */
 int  eco_plants(int x, int z);             /* its plants against its climate's settled ones today: 128 the same */
 int  eco_rot(int x, int z);                /* its fungus: 0 none .. 255 thick */
+void eco_poke(int x, int z, int dp, int rot);   /* a test: a live cell's plants dp codes off its settled (INT16_MIN: as
+                                           they are) and its fungus code (-1: as it is) */
 void eco_killed(int x, int z, int kind, int trait);   /* the player took one: the cell has one fewer of the nearest kind */
 size_t eco_ram(void);
 

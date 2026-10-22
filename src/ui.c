@@ -201,7 +201,7 @@ void ui_arrow(uint16_t *fb, int x, int y, bool up, uint16_t c)
 /* ---------- item icons ---------- */
 
 enum { A_PICK, A_AXE, A_SHOVEL, A_SWORD, A_HOE, A_STICK, A_LUMP, A_INGOT, A_GEM, A_MEAT, A_APPLE,
-       A_SEEDS, A_WHEAT, A_BREAD, A_TORCH, A_SAPLING, A_FLOWER, A_BUCKET, A_DOOR, NART };
+       A_SEEDS, A_WHEAT, A_BREAD, A_TORCH, A_SAPLING, A_FLOWER, A_BUCKET, A_DOOR, A_MUSHROOM, NART };
 static const char *const art[NART][8] = {
     {".mmmmmm.", "m..hh..m", "...hh...", "...hh...", "...hh...", "...hh...", "...hh...", "........"},
     {".mmm....", "mmmmhh..", "mmm.hh..", ".m..hh..", "....hh..", "....hh..", "....hh..", "........"},
@@ -222,6 +222,7 @@ static const char *const art[NART][8] = {
     {"..m.m...", ".mmwmm..", "..mmm...", "...h....", "...h.hh.", "...hh...", "...h....", "...h...."},
     {"........", ".h....h.", "h......h", "mmmmmmmm", ".mmmmmm.", ".mmmmmm.", "..mmmm..", "........"},
     {".hhhhhh.", ".hwwwwh.", ".hwwwwh.", ".hmmmmh.", ".hmhhmh.", ".hmmmmh.", ".hmhhmh.", ".hhhhhh."},
+    {"........", "..mmmm..", ".mmwmmm.", "mmmmmmmm", "...hh...", "...hh...", "..hhhh..", "........"},
 };
 
 static void item_look(int id, int *a, uint16_t *m, uint16_t *h)
@@ -243,6 +244,7 @@ static void item_look(int id, int *a, uint16_t *m, uint16_t *h)
     case I_RAW_MEAT:    *a = A_MEAT;  *m = RGB565(220, 95, 95); break;
     case I_COOKED_MEAT: *a = A_MEAT;  *m = RGB565(150, 85, 45); break;
     case I_APPLE:       *a = A_APPLE; *m = RGB565(210, 40, 40); break;
+    case I_MUSHROOM:    *a = A_MUSHROOM; *m = RGB565(150, 100, 55); *h = RGB565(225, 215, 190); break;
     case I_SEEDS:       *a = A_SEEDS; *m = RGB565(120, 175, 60); break;
     case I_WHEAT:       *a = A_WHEAT; *m = RGB565(225, 195, 90); *h = RGB565(170, 140, 60); break;
     case I_BREAD:       *a = A_BREAD; *m = RGB565(195, 145, 75); break;

@@ -158,8 +158,8 @@ static bool torch_hit(int x, int y, int z, float ex, float ey, float ez, float d
 }
 
 /* Ray against a plant's two crossed pictures (the cell's diagonals), skipping
- * their see-through texels. */
-static bool cross_hit(int b, float ox_, float oy, float oz_, float dx, float dy, float dz, int *t)
+ * their see-through texels (m: the picture's mask). */
+static bool cross_hit(const uint8_t *m, float ox_, float oy, float oz_, float dx, float dy, float dz, int *t)
 {
     float best = 1e30f;
     for (int p = 0; p < 2; p++) {
@@ -169,7 +169,7 @@ static bool cross_hit(int b, float ox_, float oy, float oz_, float dx, float dy,
         if (tt < 0 || tt >= best) continue;
         float x = ox_ + dx * tt, y = oy + dy * tt;
         if (x < 0 || x >= 1 || y < 0 || y >= 1) continue;
-        if ((cutm[b][(int)(y * 8)] >> (int)(x * 8)) & 1) best = tt;
+        if ((m[(int)(y * 8)] >> (int)(x * 8)) & 1) best = tt;
     }
     if (best == 1e30f) return false;
     *t = (int)(best * ONE);
@@ -305,7 +305,7 @@ static inline void march(float ex, float ey, float ez, float dx, float dy, float
             if (b == BEDPAGE && is_bed(bed = cell_id(c))) {  /* paged, so a full cell to the map: its box is half high */
                 if (!sub_hit(bed, ix, iy, iz, ex - (float)ix, ey - (float)iy, ez - (float)iz, dx, dy, dz, &t, &side)) continue;
             } else if ((f & F_CROSS) && see_glass) {
-                if (!cross_hit(b, ex - (float)ix, ey - (float)iy, ez - (float)iz, dx, dy, dz, &t)) continue;
+                if (!cross_hit(is_mushroom(b, ix, iz) ? mushm : cutm[b], ex - (float)ix, ey - (float)iy, ez - (float)iz, dx, dy, dz, &t)) continue;
                 side = 3;
             } else if (f & F_SUB) {
                 int st, ss;
@@ -1594,7 +1594,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     if (h->side == 0)      { u = hz; v = hy; face = 0; plane = h->x; if (!sub) qx -= dx < 0 ? -1 : 1; }
     else if (h->side == 1) { u = hx; v = hz; face = dy < 0 ? 1 : 2; plane = (h->y * 16 + h->wh) | (h->wh < 16 ? ((h->x & 1) | (h->z & 1) << 1) << 11 : 0);   /* sloped: each cell its own */ if (!sub) qy -= dy < 0 ? -1 : 1; }
     else if (h->side == 2) { u = hx; v = hy; face = 3; plane = h->z; if (!sub) qz -= dz < 0 ? -1 : 1; }
-    else                   { u = hx; v = hy; face = h->b == BLOOM ? cam.bloom[(h->x >= cam.bloom_x) | (h->z >= cam.bloom_z) << 1] : 0; plane = h->x; }   /* a plant picture (a bloom: its land's look) */
+    else                   { u = hx; v = hy; face = h->b == BLOOM ? cam.bloom[(h->x >= cam.bloom_x) | (h->z >= cam.bloom_z) << 1] : is_mushroom(h->b, h->x, h->z); plane = h->x; }   /* a plant picture (a bloom: its land's look; a mushroom: its second) */
     if (h->b == DOOR) face = h->side == 1 ? 2 : get(h->x, h->y - 1, h->z) == DOOR;   /* its own faces: lower, upper half, edges */
     int lvl = 7;
     if (!(bflag[h->b] & (F_LIGHT | F_GLOW))) lvl = light_at(qx, qy, qz);
@@ -2084,7 +2084,7 @@ uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
 
 size_t render_ram(void)
 {
-    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof wall_id + sizeof wall_lat + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof vis + sizeof creature_px + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
+    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_top + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof wall_id + sizeof wall_lat + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof mushm + sizeof vis + sizeof creature_px + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
            sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow;
 }
 

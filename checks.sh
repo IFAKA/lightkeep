@@ -51,6 +51,7 @@ wild     build/wild
 life     build/life
 kinds    build/kinds
 hunt     build/hunt
+floor    build/floor
 storm    build/storm
 water    build/water
 air      build/air

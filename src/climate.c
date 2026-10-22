@@ -348,7 +348,28 @@ int fire_since(int x, int z)
     return -1;
 }
 
-/* gen_column's cover on its top (h): flowers, young trees, bare ground, a desert's bloom */
+/* The forest floor's mushrooms: of 128 shaded columns, by the cell's fungus (eco.c: 8 times more in a warm wet wood
+   than a cold dry one, and more where the dead have rotted), three times as many in autumn, twice after rain, none in a
+   dry spell or on frozen ground; as real fungi fruit when the soil is wet and the nights cool (most kinds in autumn). */
+int fungi_fruit(int x, int z)
+{
+    clim_t k = climate_at(x, z);
+    int so = climate_soil(x, z), f = (eco_rot(x, z) - 120) / 8;
+    if (k.t + k.a * climate_season() / 256 < T_FREEZE || so <= -10 || f <= 0) return 0;
+    return f * (season_now() == AUTUMN ? 3 : 1) * (so >= 10 ? 2 : 1);
+}
+
+/* A mushroom's kind (the flower id whose second picture it is, render_tex.c) in patches: mostly its wood's own, as
+   kinds follow their trees (fly agaric under the cold's conifers and birches, chanterelles in a wet wood, boletes in
+   the rest), a quarter white (field mushrooms, ink caps: everywhere). */
+static int mushroom(int x, int z, uint32_t r)
+{
+    static const uint8_t own[4] = {FLOWER_B, FLOWER_B, FLOWER_R, FLOWER_Y};   /* TF_PLAIN, TF_DRY, TF_COLD, TF_WET */
+    return (r >> 8) % 4 == 0 ? FLOWER_W : own[tree_form(x, z)];
+}
+
+/* gen_column's cover on its top (h): flowers, young trees, bare ground, a desert's bloom, the cell's plants (eco.c):
+   grazed down, the open ground goes bare in patches and flowers less; left to grow, more flowers and young trees */
 void cover_column(int x, int z, int h, uint8_t *c)
 {
     if (h <= SEA || h + 1 >= BUILD_TOP || c[h + 1] != AIR) return;
@@ -367,13 +388,19 @@ void cover_column(int x, int z, int h, uint8_t *c)
     int t = tended(x, z), fs = fire_since(x, z);
     if (fs >= 0 && fs < BURN_BARE) gen_look |= LOOK_BURNT; /* black: ash */
     if (t < 0 || (fs >= 0 && fs < BURN_BARE)) { c[h] = DIRT; return; }   /* the dark's nest: the land round it dies; a fire's: black */
-    int shade = 0;
-    for (int y = h + 2; y < h + 12 && y < BUILD_TOP; y++) shade += (c[y] & BM) == LEAVES;   /* a crown overhead */
-    if (shade) { if ((int)((r >> 20) % 4) < 1 + (shade > 2)) c[h] = DIRT; return; }   /* its shade: the grass thins (a quarter bare, half under a thick crown), no flowers, no young trees */
+    int shade = 0, wood = 0;
+    for (int y = h + 2; y < h + 12 && y < BUILD_TOP; y++) { shade += (c[y] & BM) == LEAVES; wood |= (c[y] & BM) != AIR && (c[y] & BM) != LEAVES; }   /* a crown overhead */
+    if (shade) {                                         /* its shade: the grass thins (a quarter bare, half under a thick crown), no flowers, no young trees; mushrooms */
+        if (!wood && (int)((r >> 24) % 128) < fungi_fruit(x, z)) { c[h + 1] = (uint8_t)mushroom(x, z, r); gen_look |= LOOK_DEAD; return; }   /* (a flower over a column marked dead: a mushroom, world.h) */
+        if ((int)((r >> 20) % 4) < 1 + (shade > 2)) c[h] = DIRT;
+        return;
+    }
+    int p = eco_plants(x, z);                            /* 128 its climate's own; 0 half the plants, 256 twice */
+    if (p < 96 && (int)((r >> 24) % 128) < (96 - p) / 3) { c[h] = DIRT; return; }   /* grazed bare: a quarter of the ground at half the plants */
     if (te < T_GROW) return;                             /* too cold to grow (the cold months): no flowers */
     int f = (me - 60) / 12 + (te - T_GROW) / 16 + t * 8 + (fs >= 0 && fs < BURN_BLOOM) * 40 * (BURN_BLOOM - fs) / BURN_BLOOM;   /* of 128: by the rain and the warmth, more where tended, thick after a fire, thinning as the land fills */
-    if ((int)(r % 128) < f) { c[h + 1] = (uint8_t)colour; return; }
-    if ((t > 0 || me > M_WET) && (int)((r >> 12) % 256) < 3 + t * 6) c[h + 1] = SAPLING;   /* young trees: the forest's edge, a town's */
+    if ((int)(r % 128) < f * p / 128) { c[h + 1] = (uint8_t)colour; return; }   /* and by the cell's plants */
+    if ((t > 0 || me > M_WET) && (int)((r >> 12) % 256) < (3 + t * 6) * p / 128) c[h + 1] = SAPLING;   /* young trees: the forest's edge, a town's */
 }
 
 /* How the land's grass and leaves look (LOOK_*), as a place's climate colours them: dry land's grass cures gold (more
@@ -705,7 +732,8 @@ void climate_tick(uint32_t frame)
     if (!edge && under == ICE && ice_at(px, pz)) edge = 5; else if (!edge && under == GRAVEL && h > SEA + 1) edge = 6;   /* the ages: an ice cap, scree */
     if (!edge && river_cut(px, pz) > 0) edge = 7;   /* a river's valley */
     if (!edge) { int so = climate_soil(px, pz); edge = so >= 15 ? 8 : so <= -15 ? 9 : 0; }   /* the soil: green from the past days' rain, cured by a dry spell */
-    if (edge != on_edge) { if (edge) trail(TK_LIFE, LF_LAND | (edge - 1) << 3); on_edge = (int8_t)edge; }   /* and the moving land: a flood, a bare floor, a dune, a coast moved, ice, scree; a river; the soil's water */
+    if (!edge) edge = eco_plants(px, pz) < 96 ? 10 : fungi_fruit(px, pz) >= 12 ? 11 : 0;   /* the cells: a land grazed bare, a wood in fruit */
+    if (edge != on_edge) { if (edge) trail(TK_LIFE, LF_LAND | (edge - 1) << 3); on_edge = (int8_t)edge; }   /* and the moving land: a flood, a bare floor, a dune, a coast moved, ice, scree; a river; the soil's water; the cells */
     uint32_t s = cover_sig();
     if (made_seed != wseed) { made_sig = s; made_seed = wseed; return; }   /* a world just put in: made with this cover */
     if (s == made_sig) return;

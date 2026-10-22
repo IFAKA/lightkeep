@@ -211,6 +211,7 @@ uint16_t tex8(int b, int f, int v, int u)
 
 uint8_t crackm[8][8];               /* crack stage at which a texel cracks, 1..5 */
 uint8_t cutm[NBLOCK][8];            /* plants: bit u of row v set where the picture is solid */
+uint8_t mushm[8];                   /* a mushroom's (a flower's second picture: world.h is_mushroom) */
 
 /* Plant pictures, top row first: '.' see-through, l leaf, s stem, t trunk,
  * w ripe wheat, p petal, c flower centre. */
@@ -222,6 +223,14 @@ static const char *const plant_art[6][8] = {
     {"........", "..p.p...", ".ppcpp..", "..ppp...", "...s....", "...s.ll.", "..ls....", "...s...."},
     {"...pp...", "..pccp..", "..pccp.p", "...pp.pc", "...s..p.", "...s.s..", ".l.ss...", "..ls...."},   /* the bloom: taller, two heads */
 };
+/* A mushroom: a flower's second picture (face 1), a big cap and a button; p cap, c its spots or sheen, g gills, s stem.
+   Each flower colour's: the fly agaric (red, white spots), the chanterelle (yellow), the bolete (brown, pale pores), the
+   white field mushroom (pink-brown gills). */
+static const char *const mush_art[8] = {"........", "........", "........", "..pppp..", ".pcppcp.", ".gggggg.", "...ss.pp", "...ss.s."};
+static const uint8_t mush_rgb[4][4][3] = {   /* [flower][p c g s] */
+    {{200, 40, 30}, {245, 240, 230}, {235, 228, 210}, {235, 228, 210}}, {{232, 160, 40}, {248, 196, 80}, {214, 140, 36}, {230, 172, 64}},
+    {{125, 78, 42}, {156, 104, 58}, {214, 192, 110}, {216, 202, 170}}, {{236, 230, 220}, {206, 196, 180}, {150, 105, 100}, {240, 236, 226}}};
+
 /* The bloom's four looks (faces 0..3), petal and centre: the sky (island, tower), the deep (geode,
  * ruin), the sun (temple, giant tree), the frost (shrine). */
 static const uint8_t bloom_rgb[4][2][3] = {{{225, 235, 255}, {120, 180, 255}}, {{90, 200, 220}, {200, 140, 255}},
@@ -491,6 +500,17 @@ void tex_init(void)
                 int R = r * k >> 8, Gc = g * k >> 8, B = bl * k >> 8;
                 tex_set(b, look, v, u, RGB565(R, Gc, B));
             }
+        if (fl)                                            /* its mushroom, on face 1 */
+            for (int v = 0; v < 8; v++)
+                for (int u = 0; u < 8; u++) {
+                    int ch = mush_art[7 - v][u], n = (int)(thash(u, v, b * 4 + 2) & 31), k = 210 + n;
+                    const char *pk = ch == '.' ? NULL : strchr("pcgs", ch);
+                    if (!pk) { tex_set(b, 1, v, u, tex8(b, 0, 0, 0)); continue; }   /* (see-through: never drawn) */
+                    const uint8_t *c = mush_rgb[b - FLOWER_R][pk - "pcgs"];
+                    if (ch == 'g') k = 170 + n;                   /* the gills: in the cap's shadow */
+                    mushm[v] |= (uint8_t)(1 << u);
+                    tex_set(b, 1, v, u, RGB565(c[0] * k >> 8, c[1] * k >> 8, c[2] * k >> 8));
+                }
     }
     wseed = keep;
     tex_looks();
