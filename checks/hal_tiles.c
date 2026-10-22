@@ -3,7 +3,8 @@
    It also checks that each tile shows what grew it (exit 1 on a failure); each check fails with its cause switched off:
    rock's bedding planes and joints, moss only in wet rock's cracks and lichen on its lips (not on a share of the
    palette), sand's ripples across the wind (none without the hopping grains), bark's fissures running on up the trunk,
-   a dry land's grass more cured and bare than a wet land's. */
+   a dry land's grass more cured and bare than a wet land's; the leaf tile's gaps, which the drawing sees through, in every
+   season. */
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -100,6 +101,14 @@ static void check_tiles(void)
         printf("grass: not green, dry %d, wet %d of 256\n", n[1], n[3]);
         CHECK(n[1] >= n[3] + 20, "grass: dry land's more cured and bare than wet land's (%d, %d)", n[1], n[3]);
     }
+    for (int s = 0; s < 4; s++) {   /* leaves: the gaps between them, seen through (render.c leaf_hole), known in every season */
+        render_season(s);
+        int g = 0;
+        for (int i = 0; i < 256; i++) g += tex[LEAVES - 1][0][0][i] == leaf_gap;
+        printf("leaves: season %d, %d of 256 texels a gap\n", s, g);
+        CHECK(leaf_gap != 0xFF && g >= 26 && g <= 90, "leaves: season %d, a gap on 10-35%% of the tile (%d of 256)", s, g);
+    }
+    render_season(SUMMER);
 }
 
 int main(int argc, char **argv)

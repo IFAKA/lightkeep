@@ -184,6 +184,22 @@ static bool branch_hit(int r, int x, int y, int z, float ox_, float oy, float oz
     return true;
 }
 
+/* A leaf's face is open where its tile has a gap between leaves (grow.c leaf_gap): the ray goes on into the crown and
+ * meets the leaves behind, a branch, or the sky through it, as a real crown is clumps of leaves and not a wall. The
+ * texel as color() picks a grown tile's (G_FREE: each half block its own place in the tile, by the land's look);
+ * p: the hit in the world. (Seeing through the cracks between touching leaves too was tried: a crown read as a
+ * checkerboard.) */
+static inline bool leaf_hole(int x, int z, int side, float px, float py, float pz)
+{
+    int pt = col_look(x, z) & 3;
+    int U = ffloor((side == 0 ? pz : px) * 16.0f), V = ffloor((side == 1 ? pz : py) * 16.0f);
+    uint32_t h = (uint32_t)((U >> 3) + pt * 977) * 0x9E3779B1u ^ (uint32_t)(V >> 3) * 0x85EBCA77u;
+    h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12;
+    U += (int)h; V += (int)(h >> 4);
+    int t = tex[LEAVES - 1][0][0][((V & 15) << 4) + (U & 15)];
+    return t == leaf_gap;
+}
+
 /* Ray against a plant's two crossed pictures (the cell's diagonals), skipping
  * their see-through texels (m: the picture's mask). */
 static bool cross_hit(const uint8_t *m, float ox_, float oy, float oz_, float dx, float dy, float dz, int *t)
@@ -329,6 +345,10 @@ static inline void march(float ex, float ey, float ez, float dx, float dy, float
             if (b == DCODE) b = DOOR; else if (b == COBBLE) b = BLOOM;   /* the door's and the swapped code's ids (lightkeep.h) */
             int f = bflag[b];                                /* paged codes: plain solid blocks */
             int bed;
+            if (b == LEAVES && see_glass) {
+                float tf = (float)t * (1.0f / ONE);
+                if (leaf_hole(ix, iz, side, ex + dx * tf, ey + dy * tf, ez + dz * tf)) continue;
+            }
             if (b == LOG && c >> LSH) {                     /* a branch: a pole and its arms */
                 int ax;
                 if (!branch_hit(c >> LSH, ix, iy, iz, ex - (float)ix, ey - (float)iy, ez - (float)iz, dx, dy, dz, &t, &side, &ax)) continue;
@@ -2197,7 +2217,7 @@ uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
 
 size_t render_ram(void)
 {
-    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof mushm + sizeof vis + sizeof creature_px + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
+    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof mushm + sizeof vis + sizeof creature_px + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
            sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow;
 }
 

@@ -113,7 +113,10 @@ static void tex_looks(void)
         }
     }
     for (int v = 0; v < 4; v++) look_po[look_row[LOG_X] - 1][v] = look_po[look_row[LOG_Z] - 1][v] = look_po[look_row[LOG] - 1][v];   /* lying logs: the log's */
+    leaf_gap = 0xFF;                                       /* the leaf tile's gaps, by their colour (the pool's packing moves texel values) */
+    for (int i = 0; i < tex_n[LEAVES - 1]; i++) if (tex_pal[tex_off[LEAVES - 1] + i] == leaf_gap_565()) leaf_gap = (uint8_t)i;
 }
+uint8_t leaf_gap = 0xFF;
 
 /* Keep only the colours block b's texels use (texel `keep`, being rewritten, counts as unused). */
 static void tex_trim(int b, int keep)

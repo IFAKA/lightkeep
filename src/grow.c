@@ -20,15 +20,16 @@ static int clampc(int x) { return x < 0 ? 0 : x > 255 ? 255 : x; }
 /* A texel of block b's palette: colour (r, g, bl) shaded by l (-128..96): lighter goes warm (toward yellow), darker
    cool and a little bluer (pixel art's hue shift: a shade only darker turns grey). In the top's light, as the tiles
    serve every face (render.c darkens the others). Steps of 6 in l keep a palette small. */
-static void put(int b, int row, int i, int r, int g, int bl, int l)
+static uint16_t shade565(int r, int g, int bl, int l)
 {
     l = l / 6 * 6;
     int f = 256 + l;
     r = r * f >> 8; g = g * f >> 8; bl = bl * f >> 8;
     if (l > 0) { r += l / 4; g += l / 6; }
     else { r += l / 6; bl -= l / 8; }
-    tex_put(b, row, i, RGB565(clampc(r), clampc(g * 252 >> 8), clampc(bl * 244 >> 8)));
+    return RGB565(clampc(r), clampc(g * 252 >> 8), clampc(bl * 244 >> 8));
 }
+static void put(int b, int row, int i, int r, int g, int bl, int l) { tex_put(b, row, i, shade565(r, g, bl, l)); }
 
 static int wrapd(int d) { d &= 15; return d > 8 ? d - 16 : d; }   /* the shortest way round the tile */
 
@@ -289,7 +290,8 @@ static void grow_leaves(int s)
         if (s == SPRING) { r = 75; g = 150; bl = 55; }
         if (s == AUTUMN) { const uint8_t *c = fall[h >> 8 & 3]; r = c[0]; g = c[1]; bl = c[2]; }
         if (s == WINTER) { r = 50; g = 100; bl = 55; }
-        if (d1 > 1.25f || d2 - d1 < 0.3f) l = -75;         /* the crown's inside, between leaves */
+        if (d1 > 1.25f) { put(LEAVES, LEAVES - 1, i, 55, 105, 45, -75); continue; }   /* a gap between leaves: one colour, so the drawing knows it and sees through (leaf_gap) */
+        if (d2 - d1 < 0.3f) l = -75;                       /* the crack between two touching: the crown's dark inside */
         else if (ox + oy < -0.5f) l += 22;                 /* the leaf's lit edge */
         else if (ox + oy > 0.7f) l -= 18;
         if (l > -75 && s == SPRING && h % 7 == 0) { r = 240; g = 165; bl = 200; }   /* blossom */
@@ -362,6 +364,8 @@ static void grow_rings(void)
         put(LOG, TILE_RINGS, i, R, G, B, l);
     }
 }
+
+uint16_t leaf_gap_565(void) { return shade565(55, 105, 45, -75); }
 
 void grow_season(int s)
 {
