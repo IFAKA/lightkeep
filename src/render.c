@@ -734,6 +734,8 @@ static void plumes_setup(void)
         float bx = (float)p[k].x + 0.5f - cam.ex, by = (float)p[k].y + 1.0f - cam.ey, bz = (float)p[k].z + 0.5f - cam.ez;
         if (bx * bx + bz * bz < 24.0f * 24.0f) continue;
         int a = p[k].thin ? 9 : 17;
+        float far = (float)(192.0f - sqrtf(bx * bx + bz * bz)) * (1.0f / 64.0f);   /* the last 64 blocks of its reach it fades out */
+        if (far < 1.0f) { if (far <= 0.0f) continue; } else far = 1.0f;
         enum { S = 14 };
         float pi[S + 1], pj[S + 1], pw[S + 1], pz[S + 1];
         bool ok = true;
@@ -750,6 +752,7 @@ static void plumes_setup(void)
                 float q = j1 == j0 ? 0.0f : ((float)r - j0) / (j1 - j0);
                 if (q < 0.0f) q = 0.0f; else if (q > 1.0f) q = 1.0f;
                 float ic = pi[s] + (pi[s + 1] - pi[s]) * q, hw = pw[s] + (pw[s + 1] - pw[s]) * q;
+                float cov = hw < 0.5f ? hw * 2.0f : 1.0f;   /* narrower than a pixel: as faint as it is thin, not a hard needle */
                 if (hw < 0.5f) hw = 0.5f;
                 int i0 = (int)(ic - hw + 0.5f), i1 = (int)(ic + hw - 0.5f);
                 for (int i = i0 < 0 ? 0 : i0; i <= i1 && i < RW; i++) {
@@ -759,7 +762,7 @@ static void plumes_setup(void)
                     if (r > pl_bot[i]) pl_bot[i] = (uint8_t)r;
                     float f = (hw - fabsf((float)i - ic)) / hw;   /* soft sides, a grain of thicker and thinner columns: smoke, not a cone */
                     int e = (int)(80.0f + 176.0f * (f * 2.5f > 1.0f ? 1.0f : f * 2.5f)) * (int)(208 + hash4(i, k, 0, 61) % 96) >> 8;
-                    pl_a[i] = (uint8_t)(a * e >> 8);
+                    pl_a[i] = (uint8_t)((float)(a * e >> 8) * cov * far);
                     pl_any = true;
                 }
             }
