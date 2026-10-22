@@ -23,6 +23,9 @@ LKT     := -DSAVE_VERIFY
 # dependencies, so after an edit only what changed is rebuilt, and every build runs on all cores.
 B       := build
 O       := $(B)/obj
+# The files live in build.noindex, a folder Spotlight never indexes (by its name), and build links to it; a tree
+# that already has a plain build/ keeps it until `make clean`.
+$(shell [ -e $(B) ] || [ -L $(B) ] || { mkdir -p $(B).noindex && ln -s $(B).noindex $(B); })
 NPROC   := $(shell sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
 SDLC    := $(shell sdl2-config --cflags 2>/dev/null)
 SDLL    := $(shell sdl2-config --libs 2>/dev/null)
@@ -278,7 +281,7 @@ test-lk:
 	@./checks.sh
 
 clean:
-	rm -rf build frame.ppm
+	rm -rf build build.noindex frame.ppm
 
 # The ARM builds take their flags from the command line, so they always rebuild.
 .PHONY: all $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk cpu-lk-water cpu-lk-ways \
