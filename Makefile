@@ -155,7 +155,7 @@ $(call tool,bow,t,$(LKT_) hal/hal_bow.c)
 $(call tool,eclipse,t,$(LKT_) hal/hal_eclipse.c)
 # build/aurora: the northern lights (sky.c): a night in 4-2 at the auroral oval, rarer at its edge, never in the middle latitudes, by day or under cloud; green curtains poleward that shimmer
 $(call tool,aurora,t,$(LKT_) hal/hal_aurora.c)
-# build/plants: plants (climate.c cover_column, lightkeep.c bees): under a tree's crown the grass thins, no flowers or young trees; flowers by a field give a tenth more wheat and bees over them by a warm day
+# build/plants: plants (climate.c cover_column, lightkeep.c bees): under a tree's crown the grass thins, no flowers or young trees; an old field left goes to young trees; flowers by a field give a tenth more wheat and bees over them by a warm day
 $(call tool,plants,t,$(LKT_) hal/hal_plants.c)
 # build/soil: the earth (world.c soil food, frozen ground): a field tired by its harvests grows slower and gives less, rests bare or takes ash, pales as it tires; no hoe or seed in frozen ground
 $(call tool,soil,t,$(LKT_) hal/hal_soil.c)

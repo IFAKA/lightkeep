@@ -455,9 +455,10 @@ void start_world(int slot, int mode)
         M.aged = (uint8_t)(M.aged + yrs);                      /* nature ran on while you were away: the land is made in its new year */
         show_world();
         if (away) world_grow_away(away, &crops, &trees);
-        world_overgrow(yrs, &grass, &moss);
+        int young = world_overgrow(yrs, &grass, &moss);
         player_unbury();                                       /* a tree grew where you stood */
         if (yrs) trail(TK_LIFE, LF_AWAY | yrs << 3);
+        if (young) trail(TK_WILD, WA_FIELD | (young > 31 ? 31 : young) << 3);
         scr = SC_PLAY;
         welcome_back(crops, trees);
         music_welcome();

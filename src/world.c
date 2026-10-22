@@ -1542,11 +1542,14 @@ void world_grow_away(uint32_t days, int *crops, int *trees)
 int world_away_years(uint32_t days) { return days / AWAY_YEAR_D > AWAY_MAX ? AWAY_MAX : (int)(days / AWAY_YEAR_D); }
 
 /* World years passed while the player was away: the wild comes back over what they made, as over an old field (bare
-   soil grassed over in its first year, moss on stone over a few, as damp as the land is). Shown, not told: the
-   returning player finds their walls green. Backwards: a block now as the land made it drops its edit, and the last
-   edit, already seen, moves into its place. */
-void world_overgrow(int years, int *grass, int *moss)
+   soil grassed over in its first year, moss on stone over a few, as damp as the land is), and the field goes on to a
+   wood (WORLD.md rule 24): in the years after its grass, young trees come up on it from the seeds blown and carried
+   in, soonest in a forest's climate. Shown, not told: the returning player finds their walls green and saplings in
+   their field. Backwards: a block now as the land made it drops its edit, and the last edit, already seen, moves into
+   its place. Returns the young trees. */
+int world_overgrow(int years, int *grass, int *moss)
 {
+    int young = 0;
     *grass = *moss = 0;
     for (int i = nedits - 1; i >= 0 && years > 0; i--) {
         edit_t *e = &edits[i];
@@ -1563,9 +1566,15 @@ void world_overgrow(int years, int *grass, int *moss)
         for (int k = 0; k < years; k++) keep = keep * (1000 - q) / 1000;
         if ((int)(hash4(x, y, z, 83 + M.aged) % 1000) < keep) continue;   /* a new roll each return */
         if (to == GRASS) ++*grass; else ++*moss;
-        if (in_window(x, z)) set_block(x, y, z, to);
-        else { e->b = (uint8_t)to; edit_changed(e); }
+        if (!in_window(x, z)) { e->b = (uint8_t)to; edit_changed(e); continue; }
+        set_block(x, y, z, to);
+        if (to != GRASS || years < 2 || hash4(x, 0, z, 95) % 6) continue;   /* a young tree's room: one cell in 6 */
+        static const int16_t tq[4] = {15, 0, 10, 40};       /* of 1000 a year after the grass, by zone (old fields: woody in 5-20 years where it is wet) */
+        int bare = 1000;
+        for (int k = 1; k < years; k++) bare = bare * (1000 - tq[climate_zone(x, z)]) / 1000;
+        if ((int)(hash4(x, y, z, 96 + M.aged) % 1000) >= bare && tree_room(x, y + 1, z)) { set_block(x, y + 1, z, SAPLING); young++; }
     }
+    return young;
 }
 
 /* What world_grow_away would grow if the player came back another day (only what it surely will). */

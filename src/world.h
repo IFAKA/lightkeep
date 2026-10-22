@@ -218,7 +218,7 @@ void world_tick(uint32_t frame);           /* crops, saplings and flowing water 
 void water_flow(int x, int y, int z, float *fx, float *fz);   /* which way the water in a cell runs (unit, 0 = still) */
 void world_grow_away(uint32_t days, int *crops, int *trees);   /* catch up after real days away */
 int  world_away_years(uint32_t days);       /* real days away: the world years nature runs on meanwhile */
-void world_overgrow(int years, int *grass, int *moss);   /* those years on the player's works: grass over their soil, moss on their stone */
+int  world_overgrow(int years, int *grass, int *moss);   /* those years on the player's works: grass over their soil, moss on their stone, young trees on an old field (returned) */
 int  soil_tired(int x, int y, int z);      /* the soil food a farmland lacks: 0 rich (fresh from grass) .. SOIL_SPENT (cropped out); not farmland: 0 */
 void soil_tire(int x, int y, int z, int t);   /* set it (a farmland only) */
 bool soil_frozen(int x, int z);            /* the ground there too frozen to hoe or sow, and its crops wait */

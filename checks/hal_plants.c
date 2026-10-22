@@ -4,6 +4,9 @@
  *   shade    under a tree's crown the grass thins: a quarter to half of the ground there bare (WORLD.md 25; a closed
  *            canopy's floor holds far less grass than the open), no flowers and no young trees under it, while the open
  *            land round keeps its grass (under a tenth bare) and its flowers
+ *   fields   a field left for world years goes wild (WORLD.md 24, old-field succession: woody plants in the first decades
+ *            where it is wet): after its grass, young trees on about one cell in 6 at 1.5% a year in plains, 4% in a forest's
+ *            climate (the model's count within a quarter); none in the first year
  *   bees     flowers within 4 blocks of a field give it a tenth more wheat (wildflower strips by winter wheat: about
  *            10%, Tschumi et al. 2016): 1 in 8 harvests one more, 7-18% over 400; none without them; and bees are seen
  *            first, gold motes over the flowers by a field on a warm day, none over flowers with no field by them
@@ -137,6 +140,37 @@ int main(int argc, char **argv)
     CHECK(shaded.ground > 200 && sb >= 250 && sb <= 500, "under a crown a quarter to half bare (%d.%d%% of %d)", sb / 10, sb % 10, shaded.ground);
     CHECK(shaded.flowers == 0 && shaded.young == 0, "no flowers or young trees in the shade (%d, %d)", shaded.flowers, shaded.young);
     CHECK(ob < 100 && open.flowers > 0, "the open keeps its grass and flowers (%d.%d%% bare, %d flowers)", ob / 10, ob % 10, open.flowers);
+
+    /* ---------- an old field goes wild ---------- */
+    {
+        static const int tq[4] = {15, 0, 10, 40};
+        static int16_t fx[WIN * WIN], fz[WIN * WIN];
+        static uint8_t fh[WIN * WIN];
+        int all = 0, y1 = 0, y10 = 0, zn[4] = {0};
+        double want = 0;
+        for (int s = 0; s < 3; s++) {                         /* the windows of 3 worlds: every open grass a field dug and left */
+            chosen_seed = seeds[s];
+            start_world(1, MODE_SURVIVAL);
+            toast_clear();
+            int cells = 0, g, m;
+            for (int x = ox; x < ox + WIN; x++) for (int z = oz; z < oz + WIN; z++) {
+                int h = colh_at(x, z) - 1, open = 1;
+                if (get(x, h, z) != GRASS) continue;
+                for (int y = h + 1; y < h + 9 && y < WH; y++) open &= get(x, y, z) == AIR;
+                if (!open) continue;
+                set_block(x, h, z, DIRT);
+                fx[cells] = (int16_t)x; fz[cells] = (int16_t)z; fh[cells] = (uint8_t)h; cells++;
+            }
+            M.aged = 1; y1 += world_overgrow(1, &g, &m);
+            for (int k = 0; k < cells; k++) set_block(fx[k], fh[k], fz[k], DIRT);   /* dug again, left again */
+            M.aged = 11;                                     /* (the ages move the zones: the model takes them as they are now) */
+            for (int k = 0; k < cells; k++) { int zo = climate_zone(fx[k], fz[k]); zn[zo]++; want += (1 - pow(1 - tq[zo] / 1000.0, 9)) / 6; }
+            y10 += world_overgrow(10, &g, &m);
+            all += cells;
+        }
+        printf("fields of %d cells left: young trees after a world year %d, after 10 %d (the model %.0f; cells by zone %d plains, %d cold, %d forest)\n", all, y1, y10, want, zn[0], zn[2], zn[3]);
+        CHECK(all > 2000 && y1 == 0 && y10 >= want * 0.75 && y10 <= want * 1.25 && y10 > 0, "an old field: no tree in its first year, then young trees as the model (%d of %.0f)", y10, want);
+    }
 
     /* ---------- bees ---------- */
     chosen_seed = 4242;
