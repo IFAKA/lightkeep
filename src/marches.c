@@ -71,6 +71,7 @@ static struct {
 
 static keep_t MK[MARCH_KEEPS];             /* the live marches' keeps as keeps.c sees them (sites computed, not saved) */
 static bool mk_stale;                      /* loaded, sites not yet computed (the world's seed comes after) */
+#define REGION_SIGN_T 90                  /* frames the region sign stays after you step in: 3 s at 30 fps */
 static int hud_id = -1, hud_t, hud_ring = -1;   /* hud_ring: the ring last stood in, -1 not yet (a load) */
 
 static void mul_line(char *t, int n, const uint16_t mul[NKR]);
@@ -690,7 +691,7 @@ void marches_tick(uint32_t frame)
     int id = ring ? ring * RING_N + sector : -1;
     if (id != hud_id) {
         if (hud_ring >= 0) { sfx_degree(SFX_BELL, ring > hud_ring ? 3 : ring < hud_ring ? -3 : 0); trail(TK_EDGE, ring); }   /* answer: the edge crossed */
-        hud_id = id; hud_t = ring ? 300 : 0;
+        hud_id = id; hud_t = ring ? REGION_SIGN_T : 0;
     }
     else if (hud_t > 0) hud_t -= 15;
     hud_ring = ring;

@@ -196,6 +196,8 @@ int main(void)
     CHECK(march_hud(l, &col) && strstr(l[0], title), "the HUD names it: %s / %s / %s", l[0], l[1], l[2]);
     printf("march: %s / %s / %s\n", l[0], l[1], l[2]);
     idle(4); shot("marches-3-hud");
+    idle(60); CHECK(march_hud(l, &col), "the sign is still up at 2 s");
+    idle(20); CHECK(!march_hud(l, &col), "the sign is gone by 3 s, the region still known");
     CHECK(march_at(x2, z2, &ring, &sector) == MS_LOCKED && ring == 2, "ring 2: locked");
     {   /* D-pad down's goal: here, nothing (or a town to set when short); from a locked region, this open one */
         int gx, gz, town, here = net_have(NKR + NP_LANTERN) >= march_claim_cost(mx, mz);
