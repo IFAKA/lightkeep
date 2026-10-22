@@ -40,6 +40,7 @@ const item_t items[NITEM] = {
     [I_WATER_BUCKET] = {"WATER BUCKET", K_MAT, 0, 0},
     [I_ROD] = {"FISHING ROD", K_ROD, 1, 0}, [I_RAW_FISH] = {"RAW FISH", K_FOOD, 0, 2}, [I_COOKED_FISH] = {"COOKED FISH", K_FOOD, 0, 6},
     [I_WORM] = {"WORM", K_MAT, 0, 0},
+    [I_FROG] = {"FROG", K_MAT, 0, 0},
 };
 
 /* Frames to break by hand (0 = never), the tool that speeds it up, the

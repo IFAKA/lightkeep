@@ -13,7 +13,14 @@
  *   bait      a worm on the hook (signs.c: picked up off wet ground, or dug) twice: live bait caught 2.3 times the
  *             fish an hour of artificial lures (0.44 against 0.19 a hour: Bailey et al. 2019, Wisconsin creel) and
  *             1.7 times the odds of a catch (0.58 against 0.34: PLOS ONE 2021, no gain for muskellunge). A cast
- *             with a worm in the bag baits the hook; the fish that takes, takes the worm.
+ *             with a worm in the bag baits the hook; the fish that takes, takes the worm. A frog (small.c, caught
+ *             on its bank) goes on instead where the water is 3 deep: twice the bites too, but only from a fish whose
+ *             prey window holds a 25 g frog (life.h: two decades under its mass in water, 0.25 kg up); a smaller one
+ *             leaves it (pike and bass take frogs; a perch's mouth is too small)
+ *
+ * Tadpoles: while the year warms toward its peak (spawn to froglet: spring into early summer) a black cloud of them in
+ * shallows 6 C up (they grow from about 5 C), 1-2 deep, not a river's run, as often as the land holds frogs (small.c
+ * frog_k), fewer where fish are many (fish eat them: frogs breed where fish are few). After the warmest day, none.
  *
  * Rises show where fish are before any text: rings on the water as many as the spot holds, four times the day's at
  * dusk (the evening rise: insects hatch most then), twice at dawn; none in rain or under 8 C. A big one jumps. Not
@@ -43,6 +50,8 @@ static int iab(int v) { return v < 0 ? -v : v; }   /* (the board links no libc a
 #define SHOW_K   100                       /* a square's chance of fish in it, per 65536, a unit of bite rate */
 #define SHOW_LIT 4                         /* the light (of 7) at the water a shadow is seen in */
 #define SLOT     (30 * 30)                 /* frames a fish keeps its square */
+#define TADS_K   5                         /* a shallow square's chance of tadpoles, per frog_k: a quarter of a warm spring pond's */
+#define FROG_KG  0.025f                    /* a frog on the hook: a fish takes it if its prey window holds this */
 
 typedef struct { float x, z; uint8_t y, t, big, pad; } ring_t;
 static ring_t ring[FISH_RINGS];
@@ -59,10 +68,11 @@ static show_t show[FISH_SHOW];             /* the nearest fish seen in the water
 static uint8_t nshow;
 static uint32_t now;
 static uint8_t told;                       /* the answers given this visit */
+static uint8_t tads_on;                    /* tadpoles in sight (the trail's once a sighting) */
 int fish_caught, fish_lost;
 uint16_t fish_best_g, fish_count;
 
-size_t fish_ram(void) { return sizeof ring + sizeof F + sizeof fished + sizeof spooked + sizeof show + sizeof nshow + sizeof now + sizeof told + sizeof fish_caught * 2 + sizeof fish_best_g * 2; }
+size_t fish_ram(void) { return sizeof ring + sizeof F + sizeof fished + sizeof spooked + sizeof show + sizeof nshow + sizeof now + sizeof told + sizeof tads_on + sizeof fish_caught * 2 + sizeof fish_best_g * 2; }
 static void calm(void) { memset(ring, 0, sizeof ring); memset(&F, 0, sizeof F); memset(fished, 0, sizeof fished); memset(spooked, 0, sizeof spooked); nshow = 0; told = 0; }
 void fish_clear(void) { calm(); fish_best_g = fish_count = 0; }
 size_t fish_size(void) { return 4; }
@@ -232,6 +242,25 @@ static bool square(int gx, int gz, uint32_t slot, show_t *o)   /* the fish seen 
 }
 static uint32_t slot_of(int gx, int gz) { return (now + sq_phase(gx, gz) % SLOT) / SLOT; }
 
+static bool tads(int gx, int gz, uint32_t slot, int k, show_t *o)   /* a tadpole cloud in a grid square in that slot (k: the land's chance) */
+{
+    uint32_t h = hash4(gx, (int)slot, gz, 0x7AD5) & 65535;
+    if (h >= (uint32_t)k) return false;
+    int x = gx * 2 + (int)(h & 1), z = gz * 2 + (int)(h >> 1 & 1), top, d = fish_depth(x, z, &top);
+    if (d < 1 || d > 2 || river_bed(x, z) || water_t(x, z) < T_FREEZE + 6 * DEG) return false;
+    if (light_at(x, top + 1, z) < SHOW_LIT || climate_weather_at(x, z)) return false;
+    int fr = fish_rate(x, z);
+    if (fr >= 512 || h >= (uint32_t)(k * (512 - fr) / 512)) return false;   /* where fish are many, few: they eat them */
+    *o = (show_t){(int16_t)x, (int16_t)z, (uint8_t)top, 0, (uint8_t)d, 1};
+    return true;
+}
+static bool frog_fits(int gene)            /* a fish's prey window (life.h, in water) holds a frog */
+{
+    float lo, hi, f = log10f(FROG_KG);
+    life_window(fish_kg(gene), LM_WATER, 1, false, &lo, &hi);
+    return f >= lo && f <= hi;
+}
+
 bool fish_square(int gx, int gz, int slot, int *x, int *z, int *gene)
 {
     show_t o;
@@ -243,18 +272,24 @@ bool fish_square(int gx, int gz, int slot, int *x, int *z, int *gene)
 static void scan(void)                     /* the nearest FISH_SHOW squares with a fish seen */
 {
     float dd[FISH_SHOW];
-    int pgx = half(ffloor(P.x)), pgz = half(ffloor(P.z));
+    int pgx = half(ffloor(P.x)), pgz = half(ffloor(P.z)), tk = 0, tn = 0;
+    if (climate_warming(ffloor(P.x), ffloor(P.z))) tk = frog_k(ffloor(P.x), ffloor(P.z)) * TADS_K;   /* (the land's: one look a scan) */
     nshow = 0;
     for (int dz = -SHOW_R; dz <= SHOW_R; dz++)
         for (int dx = -SHOW_R; dx <= SHOW_R; dx++) {
             show_t o;
-            if (dx * dx + dz * dz > SHOW_R * SHOW_R + 1 || !square(pgx + dx, pgz + dz, slot_of(pgx + dx, pgz + dz), &o)) continue;
+            if (dx * dx + dz * dz > SHOW_R * SHOW_R + 1) continue;
+            uint32_t sl = slot_of(pgx + dx, pgz + dz);
+            if (!square(pgx + dx, pgz + dz, sl, &o) && !(tk && tads(pgx + dx, pgz + dz, sl, tk, &o))) continue;
             float ex = (float)o.x + 0.5f - P.x, ez = (float)o.z + 0.5f - P.z, e = ex * ex + ez * ez;
             int k = nshow < FISH_SHOW ? nshow++ : FISH_SHOW;
             if (k == FISH_SHOW) { if (e >= dd[FISH_SHOW - 1]) continue; k = FISH_SHOW - 1; }
             for (; k > 0 && dd[k - 1] > e; k--) { dd[k] = dd[k - 1]; show[k] = show[k - 1]; }
             dd[k] = e; show[k] = o;
         }
+    for (int k = 0; k < nshow; k++) tn += show[k].pad;
+    if (tn && !tads_on) trail(TK_FROG, 5);
+    tads_on = tn > 0;
 }
 
 static bool seen_fish(int k, fish_see_t *o)   /* a shown one where it swims now */
@@ -266,6 +301,11 @@ static bool seen_fish(int k, fish_see_t *o)   /* a shown one where it swims now 
     float a1 = (float)(uint16_t)(now * 219u + ph) * (6.2832f / 65536), a2 = (float)(uint16_t)(now * 167u + (ph >> 16)) * (6.2832f / 65536);
     float cx = (float)s->x + 0.5f, cz = (float)s->z + 0.5f, x = cx + 0.28f * fcos(a1), z = cz + 0.28f * fsin(a2);
     float head = atan2f(167 * fcos(a2), -219 * fsin(a1)), fade = edge >= 20 ? 1 : (float)edge / 20;
+    if (s->pad) {                              /* tadpoles: a cloud drifting slowly round its spot, wriggling */
+        x = cx + 0.12f * fcos(a1 * 0.25f); z = cz + 0.12f * fsin(a2 * 0.25f);
+        *o = (fish_see_t){x, surf(cx, s->y, cz) + 0.01f, z, 0.8f * fade, FV_TADS, (uint8_t)(s->d | 8 << 4), (uint8_t)(now >> 3 & 1), (uint8_t)(ph >> 8)};
+        return true;
+    }
     for (int i = 0; i < 4; i++)
         if (spooked[i].t && spooked[i].x == s->x && spooked[i].z == s->z) {
             int f = SPOOK_T - spooked[i].t;
@@ -287,7 +327,7 @@ static void scatter(void)                  /* walking within 2 blocks: the fish 
     if (P.vx * P.vx + P.vz * P.vz < 0.08f * 0.08f) return;
     for (int k = 0; k < nshow; k++) {
         fish_see_t o;
-        if (!seen_fish(k, &o) || o.s <= 0) continue;
+        if (show[k].pad || !seen_fish(k, &o) || o.s <= 0) continue;   /* (tadpoles stay) */
         float ex = o.x - P.x, ez = o.z - P.z;
         if (ex * ex + ez * ez > 2.0f * 2.0f) continue;
         bool done = false;
@@ -403,6 +443,7 @@ void fish_hook_at(float x, float z, int gene)
 bool fish_hooked(void) { return F.st == FS_HOOK; }
 bool fish_waiting(void) { return F.st == FS_WAIT || F.st == FS_NIB; }
 bool fish_baited(void) { return F.bait; }
+int  fish_bait(void) { return F.bait; }
 
 bool fish_use(bool pressed, bool held, bool usable)
 {
@@ -425,7 +466,12 @@ bool fish_use(bool pressed, bool held, bool usable)
         P.swing_t = 10;
         sfx(SFX_CAST);
         trail(TK_FISH, 0);
-        if (!F.bait && inv_count(I_WORM) > 0) {          /* a worm in the bag goes on the hook */
+        bool frog = inv_count(I_FROG) > 0 && (fish_depth(h.x, h.z, &top) >= 3 || !inv_count(I_WORM));
+        if (!F.bait && frog) {                           /* a frog in the bag goes on where the big fish are (3 deep), or with no worm */
+            inv_take(I_FROG, 1); F.bait = 2;
+            trail(TK_FROG, 3);
+            answer(4, "A FROG ON THE HOOK", "ONLY A BIG FISH TAKES IT");   /* answer */
+        } else if (!F.bait && inv_count(I_WORM) > 0) {   /* a worm in the bag goes on the hook */
             inv_take(I_WORM, 1); F.bait = 1;
             trail(TK_WORM, 3);
             answer(3, "A WORM ON THE HOOK", NULL);   /* answer */
@@ -586,9 +632,11 @@ void fish_tick(uint32_t frame, bool rod)
             int r = fish_rate(ffloor(F.bx), ffloor(F.bz)) * (F.bait ? FISH_BAIT_K : 256) >> 8, top, d = fish_depth(ffloor(F.bx), ffloor(F.bz), &top);
             uint32_t h = roll(3);
             if ((float)(h & 65535) >= (float)r * (65536.0f / 256 / FISH_BASE_S)) break;
-            F.gene = (uint8_t)fish_gene(d, h >> 16);
+            int g = fish_gene(d, h >> 16);
+            if (F.bait == 2 && !frog_fits(g)) break;    /* too small a mouth for a frog: it noses it and goes */
+            F.gene = (uint8_t)g;
             F.nib = (uint8_t)(roll(4) % 4); F.next = (uint16_t)(20 + roll(6) % 30);
-            F.st = FS_NIB; F.take = F.dip = 0; F.bait = 0;   /* it has the worm, whatever comes of it */
+            F.st = FS_NIB; F.take = F.dip = 0; F.bait = 0;   /* it has the bait, whatever comes of it */
         }
         break;
     case FS_NIB:

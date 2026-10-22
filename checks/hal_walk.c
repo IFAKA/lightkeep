@@ -285,6 +285,14 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
 }
 
 static const char *zname[4] = {"plain", "desert", "cold", "wet"};
+static int t_bank(int x, int z)            /* a frog's bank (the rule, written again): its top grass, dirt, sand or gravel, water level or a block under beside it */
+{
+    static const int dd[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    int h = colh_at(x, z), top = h > 1 ? get(x, h - 1, z) : AIR;
+    if (top != GRASS && top != DIRT && top != SAND && top != GRAVEL) return -1;
+    for (int k = 0; k < 4; k++) { int wt; if (fish_depth(x + dd[k][0], z + dd[k][1], &wt) && (wt == h - 1 || wt == h - 2)) return k; }
+    return -1;
+}
 static int lx_[4], lz_[4];
 
 static void walk_all(score_t *s, score_t *all)
@@ -434,9 +442,14 @@ int main(int argc, char **argv)
     CHECK(sm1 >= 0.15f && sm1 > sm0, "small life in view on a summer day at least 15%% of the time, more than a spring morning (%.0f%%, %.0f%%)", 100 * sm1, 100 * sm0);
     CHECK(glow >= 0.03f, "fireflies on a summer evening (%.0f%% of the time in view)", 100 * glow);
     CHECK(glow_w == 0, "none on a winter evening (%.0f%%)", 100 * glow_w);
-    float newk = 0;                                         /* LIFE.md step 3: the four new slots are theirs, and none come yet (steps 6-9) */
-    for (int z = 0; z < 4; z++) for (int k = SK_FROG; k < SK_N; k++) newk += s[z].sk[k] + su[z].sk[k] + ev[z].sk[k] + wi[z].sk[k];
-    CHECK(newk == 0, "no frog, bat, dragonfly, heron or mouse comes before its own step (%.1f%%)", 100 * newk);
+    float newk = 0, frog_w = 0;                             /* LIFE.md step 3: the four new slots are theirs, and none come yet (steps 7-9) */
+    for (int z = 0; z < 4; z++) for (int k = SK_FROG + 1; k < SK_N; k++) newk += s[z].sk[k] + su[z].sk[k] + ev[z].sk[k] + wi[z].sk[k];
+    for (int z = 0; z < 4; z++) frog_w += wi[z].sk[SK_FROG];
+    printf("frogs in view on the walks: a spring morning %.1f%%, a summer day %.1f%%, a summer evening %.1f%%, a winter evening %.1f%%\n",
+           25 * (s[0].sk[SK_FROG] + s[1].sk[SK_FROG] + s[2].sk[SK_FROG] + s[3].sk[SK_FROG]), 25 * (su[0].sk[SK_FROG] + su[1].sk[SK_FROG] + su[2].sk[SK_FROG] + su[3].sk[SK_FROG]),
+           25 * (ev[0].sk[SK_FROG] + ev[1].sk[SK_FROG] + ev[2].sk[SK_FROG] + ev[3].sk[SK_FROG]), 25 * frog_w);
+    CHECK(newk == 0, "no bat, dragonfly, heron or mouse comes before its own step (%.1f%%)", 100 * newk);
+    CHECK(frog_w == 0, "no frog on a winter walk (%.1f%%)", 100 * frog_w);
     hour = -1;
 
     /* crickets: a warm summer night has them, chirping faster the warmer (Dolbear); a night under 13 C none */
@@ -758,6 +771,242 @@ int main(int argc, char **argv)
             if (pic) P.inv[0] = (slot_t){0};
         }
         climate_hold(-1, -1); soil_hold = SOIL_FREE; hold_hour = false; hour = -1;
+    }
+    /* frogs and tadpoles (LIFE.md step 6): by a bank near each land's start, late spring by day, the player still 6
+       blocks off: the frogs sitting on banks against the model (each bank 4..10 blocks off holds one a slot as often
+       as frog_k, at most 2 at once: E[min(2, N)]); none away from water, none in winter; a walker within 3 blocks
+       makes one plop in within a second, a sneak gets within 2 and takes it; the chorus on a warm wet night and none
+       under 13 C; tadpoles in spring's warm shallows, none in summer */
+    {
+        int L = LK_DAY_LEN, day0 = SEASON_D * 3 / 4, banks[4][2], bday[4], sday[4] = {-1, -1, -1, -1}, nb = 0;
+        uint32_t fr = 2000000;
+        input_t in0 = {0};
+        hold_hour = true;
+        climate_hold(0, 0);
+        double meas = 0, model = 0; long off = 0, sat = 0;
+        for (int z = 0; z < 4; z++) {
+            world_load((float)lx_[z] + 0.5f, (float)lz_[z] + 0.5f);
+            int bk = -1, sk = 0;                   /* the land's best frog day of the year, and its best spring day (tadpoles) */
+            for (int d = 0; d < YEAR_D; d++) {
+                M.day = (uint16_t)d; int k = frog_k(lx_[z], lz_[z]);
+                if (k > bk) bk = k, bday[nb] = d;
+                if (k > sk && climate_warming(lx_[z], lz_[z])) sk = k, sday[nb] = d;
+            }
+            day0 = bday[nb];
+            M.day = (uint16_t)day0; M.tod = (uint32_t)(L * 40 / 100);
+            int bx = 0, bz = 0, bd = -1;
+            for (int r = 6; r < 60 && bd < 0; r++) for (int a = 0; a < 8 * r && bd < 0; a++) {
+                int x = lx_[z] + (int)lroundf((float)r * cosf((float)a * 6.2832f / (8 * r))), zz = lz_[z] + (int)lroundf((float)r * sinf((float)a * 6.2832f / (8 * r)));
+                if (frog_k(x, zz) && (bd = t_bank(x, zz)) >= 0) bx = x, bz = zz;
+            }
+            if (bd < 0) {
+                int w = 0, wb = 0, top; for (int r = 1; r < 60 && !w; r++) for (int dx = -r; dx <= r && !w; dx++) { int x = lx_[z] + dx, zz = lz_[z] - r; if (fish_depth(x, zz, &top)) w = r; }
+                for (int r = 6; r < 60 && !wb; r++) for (int a = 0; a < 8 * r; a++) { int x = lx_[z] + (int)lroundf((float)r * cosf((float)a * 6.2832f / (8 * r))), zz = lz_[z] + (int)lroundf((float)r * sinf((float)a * 6.2832f / (8 * r))); if (t_bank(x, zz) >= 0) { wb = r; break; } }
+                printf("frogs: no bank near the %s land's start (frog_k %d, %d C, season %d, water %d, bank %d)\n", zname[z], frog_k(lx_[z], lz_[z]), (climate_temp_now(lx_[z], lz_[z]) - T_FREEZE) / DEG, season_at(lx_[z], lz_[z], -1), w, wb); continue; }
+            static const int dd[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+            int px = bx - 6 * dd[bd][0], pz = bz - 6 * dd[bd][1];
+            banks[nb][0] = bx; banks[nb][1] = bz; nb++;
+            P.x = (float)px + 0.5f; P.z = (float)pz + 0.5f; P.y = (float)colh_at(px, pz); P.vx = P.vy = P.vz = 0;
+            int k = frog_k(px, pz);
+            double pr[3] = {1, 0, 0};                      /* P(N = 0, 1, 2 or more) over the banks 4..10 blocks off */
+            int n = 0;
+            for (int dz = -10; dz <= 10; dz++) for (int dx = -10; dx <= 10; dx++) {
+                int e = dx * dx + dz * dz, d;
+                if (e < 16 || e > 100 || (d = t_bank(px + dx, pz + dz)) < 0) continue;
+                double p = (double)k / 65536 * (river_bed(px + dx + dd[d][0], pz + dz + dd[d][1]) ? 0.5 : 1);
+                pr[2] = pr[2] + pr[1] * p; pr[1] = pr[1] * (1 - p) + pr[0] * p; pr[0] *= 1 - p; n++;
+            }
+            small_clear();
+            long sum = 0, cnt = 0;
+            for (int f = 0; f < 60 * 60 * TARGET_FPS; f++) {
+                M.tod = (uint32_t)(L * 40 / 100);
+                small_tick(fr++);
+                if (f % 30) continue;
+                small_see_t o;
+                for (int i = 0; i < SMALL_SEE; i++) {
+                    if (!small_see(i, &o) || o.kind != SK_FROG) continue;
+                    if (o.medium == LM_GROUND) { sum++; off += t_bank(o.hx, o.hz) < 0; }
+                }
+                cnt++;
+            }
+            double m = (double)sum / (double)cnt, e2 = pr[1] + 2 * pr[2];
+            printf("frogs by the %s land's bank (%d, %d) on day %d: frog_k %d, %d banks 4-10 off, %.2f sitting on average, model %.2f\n", zname[z], bx, bz, day0, k, n, m, e2);
+            meas += m; model += e2; sat++;
+        }
+        CHECK(sat >= 2 && model > 0.1 && meas >= 0.6 * model && meas <= 1.25 * model, "frogs on banks as the model gives (%.2f sitting, model %.2f, %ld lands)", meas / (sat ? sat : 1), model / (sat ? sat : 1), sat);
+        CHECK(off == 0, "every frog sits on a bank by water (%ld not)", off);
+        /* none away from water; none in winter */
+        long dry = 0, cold = 0; int dz0 = 0;
+        for (int z = 0; z < 4; z++) {
+            world_load((float)lx_[z] + 0.5f, (float)lz_[z] + 0.5f);
+            int px = lx_[z], pz = lz_[z], wet = 0, top;
+            for (int dz = -16; dz <= 16 && !wet; dz++) for (int dx = -16; dx <= 16 && !wet; dx++) wet = fish_depth(px + dx, pz + dz, &top) > 0;
+            if (wet) continue;
+            dz0++;
+            P.x = (float)px + 0.5f; P.z = (float)pz + 0.5f; P.y = (float)colh_at(px, pz); small_clear(); small_frogs = 0;
+            int bd = 0, bk = -1;
+            for (int d = 0; d < YEAR_D; d++) { M.day = (uint16_t)d; if (frog_k(px, pz) > bk) bk = frog_k(px, pz), bd = d; }
+            for (int f = 0; f < 10 * 60 * TARGET_FPS; f++) { M.day = (uint16_t)bd; M.tod = (uint32_t)(L * 40 / 100); small_tick(fr++); }
+            dry += small_frogs;
+        }
+        for (int b = 0; b < nb; b++) {
+            world_load((float)banks[b][0] + 0.5f, (float)banks[b][1] + 0.5f);
+            P.x = (float)banks[b][0] - 5.5f; P.z = (float)banks[b][1] + 0.5f; P.y = (float)colh_at(ffloor(P.x), ffloor(P.z)); small_clear(); small_frogs = 0;
+            for (int f = 0; f < 10 * 60 * TARGET_FPS; f++) { M.day = (uint16_t)(3 * SEASON_D + SEASON_D / 2); M.tod = (uint32_t)(L * 40 / 100); small_tick(fr++); }
+            cold += small_frogs;
+        }
+        small_frogs = 0;
+        printf("frogs come away from water (%d dry lands, 10 min): %ld; by the banks in midwinter: %ld\n", dz0, dry, cold);
+        CHECK(dz0 > 0 && dry == 0, "no frog away from water (%ld in %d dry lands)", dry, dz0);
+        CHECK(nb > 0 && cold == 0, "no frog in winter (%ld)", cold);
+        /* the plop: walk (0.143 a frame) or sneak (0.043) straight at a frog from 7 blocks on its level */
+        int wt = 0, wok = 0, st = 0, sok = 0, took = 0;
+        float wsum = 0, ssum = 0;
+        for (int b = 0; b < nb; b++) {
+            world_load((float)banks[b][0] + 0.5f, (float)banks[b][1] + 0.5f);
+            for (int t = 0; t < 120 / nb; t++) {
+                bool sneak = t & 1;
+                P.x = (float)banks[b][0] + 0.5f; P.z = (float)banks[b][1] + 0.5f; P.y = (float)colh_at(banks[b][0], banks[b][1]); P.vx = P.vz = 0;
+                small_clear();
+                small_see_t o; bool got = false;
+                for (int f = 0; f < 120 * TARGET_FPS && !got; f++) {   /* stand 6 blocks back till a frog sits */
+                    M.day = (uint16_t)bday[b]; M.tod = (uint32_t)(L * 40 / 100);
+                    float a = (float)t * 0.7f;
+                    P.x = (float)banks[b][0] + 0.5f + 6 * cosf(a); P.z = (float)banks[b][1] + 0.5f + 6 * sinf(a); P.y = (float)colh_at(ffloor(P.x), ffloor(P.z));
+                    small_tick(fr++);
+                    for (int i = 0; i < SMALL_SEE && !got; i++) got = small_see(i, &o) && o.kind == SK_FROG && o.medium == LM_GROUND;
+                }
+                if (!got) continue;
+
+                float fx = (float)o.hx + 0.5f, fz = (float)o.hz + 0.5f, ex = P.x - fx, ez = P.z - fz, e = sqrtf(ex * ex + ez * ez);
+                ex /= e; ez /= e;
+                float d = 7, v = sneak ? 0.043f : 0.143f, at = -1;
+                int pl0 = small_plops;
+                bool level = true;
+                for (int f = 0; f < 400 && d > 0.8f; f++) {
+                    P.x = fx + ex * d; P.z = fz + ez * d; P.vx = -ex * v; P.vz = -ez * v;
+                    P.y = (float)colh_at(ffloor(P.x), ffloor(P.z));
+                    if (fabsf(P.y - o.y) >= 2.5f) { level = false; break; }
+                    small_tick(fr++);
+                    if (!small_frog_at(o.hx, o.hz)) { at = small_plops > pl0 ? d : -2; break; }   /* -2: its time on the bank was up */
+                    if (sneak && d < 1.9f && small_frog_take(o.hx, ffloor(o.y) - 1, o.hz)) { took++; at = 0; break; }
+                    d -= v;
+                }
+                P.vx = P.vz = 0;
+                if (!level || at == -2) continue;
+                if (sneak) { st++; sok += at < 2.0f; ssum += at < 0 ? 7 : at; }
+                else { wt++; wok += at <= 3.0f && at >= 3.0f - v * TARGET_FPS; wsum += at; }
+            }
+        }
+        printf("a frog plops in: walking at %.1f blocks on average (%d of %d within a second of 3), sneaking %.1f (%d of %d within 2, %d taken)\n",
+               wt ? wsum / wt : 0, wok, wt, st ? ssum / st : 0, sok, st, took);
+        CHECK(wt >= 6 && wok >= 0.9f * wt, "a walker within 3 blocks: it plops in within a second (%d of %d)", wok, wt);
+        CHECK(st >= 6 && sok >= 0.9f * st && took >= 0.5f * st, "a sneak gets within 2 and can take it (%d of %d, %d taken)", sok, st, took);
+        /* the chorus: a minute at night 10 blocks from the bank, rain held, on nights through spring and summer */
+        int warm_n = 0, warm_h = 0, cold_n = 0, cold_h = 0;
+        for (int b = 0; b < nb; b++) {
+            world_load((float)banks[b][0] + 0.5f, (float)banks[b][1] + 0.5f);
+            climate_hold(200, 0);
+            for (int k = 0; k < 16; k++) {
+                int day = SEASON_D / 4 + k * SEASON_D * 5 / 64, x = banks[b][0] - 10, zz = banks[b][1];
+                M.day = (uint16_t)day; M.tod = (uint32_t)(night_start() + L / 10);
+                hour = (int)M.tod;
+                P.x = (float)x + 0.5f; P.z = (float)zz + 0.5f; P.y = (float)ground_y(x, zz);
+                int t = (climate_temp_now(banks[b][0], banks[b][1]) - T_FREEZE) / DEG, sn = season_at(banks[b][0], banks[b][1], -1);
+                ambience_reset(); small_clear();
+                for (int f = 0; f < 60 * TARGET_FPS; f++) { M.day = (uint16_t)day; P.x = (float)x + 0.5f; P.z = (float)zz + 0.5f; P.vx = P.vz = 0; runner_sim(in0); }
+                int n = ambience_played(AMB_FROG);
+                if (sn > SUMMER) continue;
+                if (t >= 15) warm_n++, warm_h += n;
+                else if (t <= 10) cold_n++, cold_h += n;
+            }
+        }
+        climate_hold(0, 0); hour = -1;
+        printf("the frog chorus at night in rain, 10 blocks from the water: %.1f calls a minute on %d warm nights (15 C up at the bank), %.1f on %d cold ones (10 C down)\n",
+               warm_n ? (float)warm_h / warm_n : 0, warm_n, cold_n ? (float)cold_h / cold_n : 0, cold_n);
+        CHECK(warm_n > 0 && warm_h >= 10 * warm_n, "frogs call on warm wet nights: 10 a minute or more (%d on %d nights)", warm_h, warm_n);
+        CHECK(cold_n > 0 && cold_h == 0, "none under 13 C (%d on %d nights)", cold_h, cold_n);
+        /* tadpoles: the fish seen by the banks in spring and in summer */
+        long tads[2] = {0}, deep = 0;
+        for (int b = 0; b < nb; b++) {
+            world_load((float)banks[b][0] + 0.5f, (float)banks[b][1] + 0.5f);
+            for (int s = 0; s < 2; s++) for (int k = 0; k < 6; k++) {
+                if (!s && sday[b] < 1) continue;
+                P.x = (float)banks[b][0] + 0.5f; P.z = (float)banks[b][1] + 0.5f; P.y = (float)colh_at(banks[b][0], banks[b][1]);
+                hour = L * 40 / 100;
+                for (int f = 0; f < 20 * 30; f++) {
+                    M.day = (uint16_t)(s ? WARMEST + 3 + k % 2 * 4 : sday[b] - k % 2);
+                    runner_sim(in0);
+                    if (f < 30 || f % 30) continue;   /* (a second for the last day's to go) */
+                    fish_see_t o;
+                    for (int i = 0; i < FISH_SEE; i++) if (fish_see(i, &o) && o.kind == FV_TADS) { tads[s]++; deep += (o.look & 15) > 2; }
+                }
+            }
+        }
+        printf("tadpole clouds seen by the banks: %ld while the year warms, %ld after its warmest day\n", tads[0], tads[1]);
+        CHECK(tads[0] > 0 && tads[1] == 0 && deep == 0, "tadpoles in the shallows while the year warms, none after its peak (%ld, %ld, %ld deep)", tads[0], tads[1], deep);
+        /* pictures: a frog on its bank 3 blocks off, the same one plopping in as a walker comes on, tadpoles at the feet */
+        for (int b = nb - 1; shots && b >= 0 && b >= nb - 1; b--) {
+            world_load((float)banks[b][0] + 0.5f, (float)banks[b][1] + 0.5f);
+            climate_hold(0, 0); hour = L * 35 / 100;
+            small_see_t o; bool got = false;
+            float a = 0;
+            for (int t = 0; t < 16 && !got; t++) {
+                a = (float)t * 0.7f;
+                small_clear();
+                for (int f = 0; f < 90 * TARGET_FPS && !got; f++) {
+                    M.day = (uint16_t)bday[b];
+                    P.x = (float)banks[b][0] + 0.5f + 5 * cosf(a); P.z = (float)banks[b][1] + 0.5f + 5 * sinf(a); P.y = (float)ground_y(ffloor(P.x), ffloor(P.z)); P.vx = P.vz = 0;
+                    runner_sim(in0);
+                    for (int i = 0; i < SMALL_SEE && !got; i++) got = small_see(i, &o) && o.kind == SK_FROG && o.medium == LM_GROUND;
+                }
+                if (!got) continue;
+                got = false;                       /* an eye 3.2 blocks off on its level with a clear sight */
+                for (int a8 = 0; a8 < 16 && !got; a8++) {
+                    float c = (float)a8 * 0.3927f, ex = o.x - 3.2f * cosf(c), ez = o.z - 3.2f * sinf(c), ey = (float)ground_y(ffloor(ex), ffloor(ez));
+                    float vx = o.x - ex, vy = o.y + 0.1f - (ey + 1.6f), vz = o.z - ez, d = sqrtf(vx * vx + vy * vy + vz * vz);
+                    if (fabsf(ey - o.y) >= 1.2f || ray_free(ex, ey + 1.6f, ez, vx / d, vy / d, vz / d, d) < d - 0.4f) continue;
+                    P.x = ex; P.y = ey; P.z = ez; P.yaw = c + 0.15f; P.pitch = atan2f(vy, sqrtf(vx * vx + vz * vz)); a = c; got = true;
+                }
+            }
+            if (!got) { printf("picture: no frog with a clear sight\n"); break; }
+            float ex = P.x, ey = P.y, ez = P.z, ya = P.yaw, pi = P.pitch;
+            for (int f = 0; f < 4; f++) { P.x = ex; P.y = ey; P.z = ez; P.yaw = ya; P.pitch = pi; P.vx = P.vz = 0; runner_sim(in0); }
+            P.x = ex; P.y = ey; P.z = ez; P.yaw = ya; P.pitch = pi; toast_clear();
+            shot_file("frog_bank");
+            int n = 0;                             /* walk on at it till it goes in, then 8 frames for the ring */
+            for (; n < 60 && small_frog_at(o.hx, o.hz); n++) {
+                ex += 0.143f * cosf(a); ez += 0.143f * sinf(a);
+                P.x = ex; P.y = ey; P.z = ez; P.yaw = ya; P.pitch = pi; P.vx = 0.143f * cosf(a); P.vz = 0.143f * sinf(a);
+                small_tick(fr++);
+            }
+            for (int f = 0; f < 8; f++) { P.x = ex; P.y = ey; P.z = ez; P.yaw = ya; P.pitch = pi; P.vx = P.vz = 0; runner_sim(in0); }
+            P.x = ex; P.y = ey; P.z = ez; P.yaw = ya; P.pitch = pi; toast_clear();
+            shot_file("frog_plop");
+            printf("picture: frog_bank, frog_plop (in after %d steps)\n", n);
+            if (sday[b] < 1) break;
+            got = false;                           /* tadpoles: stand by the bank on its spring day till a cloud shows, look down at it */
+            fish_see_t q;
+            for (int f = 0; f < 120 * TARGET_FPS && !got; f++) {
+                M.day = (uint16_t)sday[b];
+                P.x = (float)banks[b][0] + 0.5f; P.z = (float)banks[b][1] + 0.5f; P.y = (float)ground_y(banks[b][0], banks[b][1]); P.vx = P.vz = 0;
+                runner_sim(in0);
+                for (int i = FISH_RINGS + 2; i < FISH_SEE && !got; i++) got = fish_see(i, &q) && q.kind == FV_TADS && q.s > 0.7f;
+            }
+            if (!got) { printf("picture: no tadpoles\n"); break; }
+            for (int a8 = 0; a8 < 16; a8++) {
+                float c = (float)a8 * 0.3927f, x = q.x - 2.2f * cosf(c), z = q.z - 2.2f * sinf(c), y = (float)ground_y(ffloor(x), ffloor(z));
+                if (y < q.y - 0.2f || y > q.y + 1.5f) continue;
+                P.x = x; P.y = y; P.z = z; P.yaw = c; P.pitch = atan2f(q.y - (y + 1.6f), 2.2f); break;
+            }
+            ex = P.x; ey = P.y; ez = P.z; ya = P.yaw; pi = P.pitch;
+            for (int f = 0; f < 4; f++) { M.day = (uint16_t)sday[b]; P.x = ex; P.y = ey; P.z = ez; P.yaw = ya; P.pitch = pi; P.vx = P.vz = 0; runner_sim(in0); }
+            P.x = ex; P.y = ey; P.z = ez; P.yaw = ya; P.pitch = pi; toast_clear();
+            shot_file("tadpoles");
+            printf("picture: tadpoles\n");
+        }
+        fish_clear(); small_clear();
+        climate_hold(-1, -1); hold_hour = false; hour = -1;
     }
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

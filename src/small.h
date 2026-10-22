@@ -32,6 +32,14 @@ void   small_put_kind(int x, int y, int z, int kind, int medium, int look);   /*
 bool   small_see(int i, small_see_t *s);   /* i < SMALL_SEE: one there and showing now */
 uint32_t small_sig(void);                  /* where they are: the view redraws */
 extern int small_flushes;                  /* birds that flew up (tests) */
+/* Frogs (LIFE.md step 6): on banks by water, as many as frog_k gives (wet land, spring, warmth); a walker within 3
+   blocks makes one plop in (a sneak 1.2); a break press on its bank within 2 takes it (I_FROG: bait for big fish).
+   On a warm spring or summer night they call from the nearest water with frogs (audio.c, small_pond). */
+int    frog_k(int x, int z);               /* a bank's chance of a frog a slot of 45 s, per 65536 */
+bool   small_frog_at(int x, int z);        /* (tests) a frog sitting on this bank now */
+bool   small_frog_take(int x, int y, int z);   /* the break press on block x, y, z: a frog there taken (the caller gives I_FROG) */
+int    small_pond(int *x, int *z);         /* the water frogs call from now: 0 none, 1 a river, 2 still water */
+extern int small_plops, small_frogs;       /* (tests) frogs that plopped in from you; frogs come on banks */
 size_t small_ram(void);
 
 #endif /* LK_SMALL_H */

@@ -306,6 +306,7 @@ static const snd_t SND[NSFX] = {
     [SFX_SCOLD] = {C_CREATURE, 0, 0},
     [SFX_PLIP] = {C_CREATURE, 0, -4},         [SFX_PLUNK] = {C_ACT, 0, -7},              [SFX_REEL] = {C_STEP, 0, -11},
     [SFX_CAST] = {C_ACT, 0, 13},              [SFX_SNAP] = {C_ACT, 0, 2},
+    [SFX_FROG] = {C_AMB, 0, -25},
 };
 
 /* The settings' levels: 0 OFF, 1 HIGH (what ON was, so old saves keep it), 2 LOW, 3 MID. */
@@ -650,6 +651,13 @@ static void recipe(int id)
     case SFX_CRICKET:                                    /* one field cricket, not tuned to the key: soft chirps swelling in and fading out */
         cricket(3900, 30, cur.open == 0.5f ? 2.8f : cur.open * 4.0f, 0.0f, 360, 4000, 0, 2000);   /* cur.open: its chirps a second / 4 (ambience_tick) */
         break;
+    case SFX_FROG: {                                     /* a frog's call by its land (cur.open, ambience_tick): pulses of a tone, as frogs call */
+        int v = cur.open < 0.35f ? 0 : cur.open < 0.65f ? 1 : 2;
+        if (v == 0) { cricket(560, 28, 1.6f, 0.0f, 900, 1100, 0, 40); }   /* a common frog of the plain or the cold: a low purring croak, two or so */
+        else if (v == 1) cricket(1600, 45, 0.33f, 0.0f, 520, 2400, 0, 120);   /* a toad of the dry land: one long trill */
+        else cricket(2200, 70, 4.5f, 0.0f, 700, 1500, 0, 30);   /* a tree frog of the wet land: a fast crek-crek-crek */
+        break;
+    }
     case SFX_LAP:                                        /* a wave on the shore: a slow swell of wash (up 1 s, down 1.5 s), foam hissing at its crest, the foam's fine bubbles */
         vx(W_BAND, 0.5f, 700, 1100, 2600, 1200, 0, 1000); vx(W_BAND, 0.5f, 3500, 2500, 1600, 500, 900, 300);
         grains(2500, 5500, 8, 0.9f, 1.0f, 5, 1.3f, 1500, 400, 1000, 200);
@@ -1172,7 +1180,7 @@ void audio_init(void)
  * is full a low breath plays and it starts over (about a minute and a half in the dark). Never in a menu
  * or on the title. It also tells the echo what space the player is in. */
 static uint32_t amb_wait = 6 * TARGET_FPS, amb_mood, rain_wait, stream_wait;
-static uint16_t song_wait;
+static uint16_t song_wait, frog_wait;
 static uint8_t song_last;
 static bool stream_near;
 #define MOOD_FULL (90 * TARGET_FPS)
@@ -1289,6 +1297,21 @@ void ambience_tick(uint32_t frame)
             if (by >= 0) { amb_n[AMB_BIRD]++; song_last = (uint8_t)sg; sfx_song(sg, (int)(h >> 16) % 5 - 2, (float)bx + 0.5f, (float)by, (float)bz + 0.5f); }
         }
     }
+    if (frog_wait) frog_wait--;
+    else {                                               /* frogs calling from water near on a warm spring or summer night: the chorus tells you where it is */
+        int fx = 0, fz = 0, k = open && mood.night ? small_pond(&fx, &fz) : 0;
+        uint32_t q = hash4((int)frame, (int)M.day, 11, 433);
+        int s = climate_wet() > 24 || worms_wet() ? 1 : 2;   /* after rain they call twice as often (rain sets off the chorus) */
+        frog_wait = (uint16_t)(s * TARGET_FPS + (int)(q % (uint32_t)(s * TARGET_FPS)));
+        if (k == 1 && (q >> 16 & 1)) k = 0;              /* a river: half the calls */
+        float dx = (float)fx + 0.5f - P.x, dz = (float)fz + 0.5f - P.z, d = sqrtf(dx * dx + dz * dz), g = d <= 4 ? 1.0f : (40.0f - d) / 36.0f;
+        if (k && g > 0) {                                /* louder as you come to it: its way */
+            static const float voice[4] = {[Z_PLAIN] = 0.2f, [Z_DESERT] = 0.5f, [Z_COLD] = 0.2f, [Z_WET] = 0.8f};
+            amb_n[AMB_FROG]++;
+            cur.open = voice[climate_zone(fx, fz)]; play(SFX_FROG, g, d / 40.0f); cur.open = 0.5f;
+            if (!(amb_n[AMB_FROG] & 31)) trail(TK_FROG, 4);
+        }
+    }
     if (amb_wait) { amb_wait--; return; }
     uint32_t h = hash4((int)frame, (int)M.day, 7, 911);
     amb_wait = (8 + h % 18) * TARGET_FPS;
@@ -1306,7 +1329,7 @@ void ambience_tick(uint32_t frame)
 }
 
 int  ambience_played(int kind) { return kind >= 0 && kind < NAMB ? amb_n[kind] : 0; }
-void ambience_reset(void) { song_wait = 0; amb_wait = 6 * TARGET_FPS; amb_mood = 0; rain_wait = stream_wait = 0; memset(amb_n, 0, sizeof amb_n); }
+void ambience_reset(void) { song_wait = 0; amb_wait = 6 * TARGET_FPS; amb_mood = 0; rain_wait = stream_wait = frog_wait = 0; memset(amb_n, 0, sizeof amb_n); }
 int  ambience_mood(void) { return (int)amb_mood; }
 
 #define CH 64
@@ -1315,7 +1338,7 @@ static float b_mus[CH], b_sfx[CH], b_send[CH];
 size_t audio_ram(void)
 {
     return sizeof V + sizeof cur + sizeof eb + sizeof b_mus + sizeof b_sfx + sizeof b_send + sizeof mel + sizeof bass + sizeof PH +
-           sizeof amb_wait + sizeof amb_mood + sizeof rain_wait + sizeof stream_wait + sizeof stream_near + sizeof song_wait + sizeof song_last + sizeof amb_n + sizeof gnd + sizeof wq + 136;   /* the mix's, the echo's and the composer's scalars */
+           sizeof amb_wait + sizeof amb_mood + sizeof rain_wait + sizeof stream_wait + sizeof stream_near + sizeof song_wait + sizeof frog_wait + sizeof song_last + sizeof amb_n + sizeof gnd + sizeof wq + 136;   /* the mix's, the echo's and the composer's scalars */
 }
 
 void audio_test_chord(int vol)                     /* six triangles at once, straight to the mix (tests: the limiter) */

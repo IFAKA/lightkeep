@@ -105,7 +105,7 @@ int main(int argc, char **argv)
     /* give some things and open the inventory */
     inv_add(LOG, 5); inv_add(PLANKS, 12); inv_add(I_STICK, 6); inv_add(COBBLE, 20); inv_add(I_COAL, 4);
     inv_add(I_PICK2, 1); inv_add(I_SWORD3, 1); inv_add(TORCH, 8); inv_add(I_BREAD, 3); inv_add(I_GEM, 2);
-    inv_add(I_SEEDS, 5); inv_add(SAPLING, 2); inv_add(I_RAW_MEAT, 2); inv_add(I_WORM, 3);
+    inv_add(I_SEEDS, 5); inv_add(SAPLING, 2); inv_add(I_RAW_MEAT, 2); inv_add(I_WORM, 3); inv_add(I_FROG, 1);
     tap(BTN_SELECT);
     idle(2);
     shot("07-inventory");

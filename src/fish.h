@@ -14,7 +14,7 @@
 #define FISH_RINGS  4                      /* rises seen at once */
 #define FISH_BASE_S 90                     /* seconds a bite takes at a usual spot (deep, open, the warmth's best, by day) */
 enum { FS_IDLE, FS_FLY, FS_WAIT, FS_NIB, FS_HOOK };   /* the line: in, flying, out, a fish at it, a fish on */
-enum { FV_RING, FV_BOB, FV_FISH, FV_SHADOW, FV_SWIM, FV_SCHOOL };   /* what shows (fish_see); SWIM, SCHOOL: fish seen in clear water */
+enum { FV_RING, FV_BOB, FV_FISH, FV_SHADOW, FV_SWIM, FV_SCHOOL, FV_TADS };   /* what shows (fish_see); SWIM, SCHOOL: fish seen in clear water; TADS: tadpoles */
 typedef struct { float x, y, z, s; uint8_t kind, look, dir, seed; } fish_see_t;   /* s: size in blocks; look: a ring's age (of
                                            48), the bob 0 floating 1 dipped 2 under, a fish 1 running; SWIM, SCHOOL: the depth
                                            | how many << 4; dir: its heading (256ths of a turn); seed: a school's shape */
@@ -29,7 +29,8 @@ bool   fish_use(bool pressed, bool held, bool usable);   /* the use button with 
                                            (usable: the aim is on something use does) */
 bool   fish_hooked(void);                  /* a fish on: the use button reels */
 bool   fish_waiting(void);                 /* the bob on the water */
-bool   fish_baited(void);                  /* a worm on the hook */
+bool   fish_baited(void);                  /* bait on the hook */
+int    fish_bait(void);                    /* what is on the hook: 0 none, 1 a worm, 2 a frog */
 #define FISH_BAIT_K 512                    /* a worm on the hook: bites per 256 of a bare one's (fish.c) */
 int    fish_depth(int x, int z, int *top); /* water blocks under the surface (0: none, ice on it), the surface's y */
 int    fish_rate(int x, int z);            /* bites there now, per 256 of a usual spot's */

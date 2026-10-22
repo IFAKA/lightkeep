@@ -11,6 +11,8 @@
  *   bait     a worm on the hook: the model's rise within the sources' 1.7 .. 2.3 (live bait against lures: Bailey 2019
  *            2.3, PLOS ONE 2021 1.7); the mean wait for a take with a worm the model's within a quarter;
  *            a cast takes one worm from the bag, the fish that takes has it, a cast with no bite keeps it
+ *   frog     a frog on the hook: only fish of 0.25 kg up take it (life.h's window for a 25 g frog), bigger than a bare
+ *            hook's; one frog a cast; in shallow water with a worm too, the worm goes on
  *   rises    rings at dusk / noon 3 or more (the evening rise); rings fall on rich water: a deep column / a
  *            shallow one 2.5 or more
  *   depth    a fish's mean mass rises with depth (Heincke's law)
@@ -366,6 +368,54 @@ int main(int argc, char **argv)
         CHECK(took == casts, "each cast with a worm in the bag put it on the hook (%d of %d)", took, casts);
         CHECK(nibs > 0 && gone == nibs, "the fish that bites has the worm (%d of %d bites left the hook bare)", gone, nibs);
         CHECK(kept, "a cast with no bite keeps its worm: the next cast takes none from the bag");
+    }
+
+    /* ---------- bait: a frog on the hook (LIFE.md step 6) ---------- */
+    {
+        int n = 0, small = 0, took = 0, casts = 160, bare_n = 0, bare_big = 0, top;
+        double kg = 0, bare_kg = 0;
+        fish_clear();
+        for (int b = 0; b < casts; b++) {
+            inv_take(I_WORM, inv_count(I_WORM)); inv_take(I_FROG, inv_count(I_FROG));
+            if (b & 1) inv_add(I_FROG, 1);         /* every other cast bare: the same water's fish to set against */
+            float spot_x = (float)deep_x + 0.5f, spot_z = (float)(sz + 4 + b % 4) + 0.5f;
+            aim(spot_x, spot_z);
+            step_in(true); step_in(false);
+            took += (b & 1) && inv_count(I_FROG) == 0 && fish_bait() == 2;
+            for (int i = 0; i < 1200 * FPS; i++) {
+                fish_info_t f;
+                fish_info(&f);
+                if (f.st == FS_NIB) {
+                    float m = fish_kg(f.gene);
+                    if (b & 1) { n++; kg += m; small += m < 0.25f; } else { bare_n++; bare_kg += m; bare_big += m >= 0.25f; }
+                    break;
+                }
+                if (f.st == FS_IDLE && i > 2) break;
+                step();
+            }
+            step_in(true); step_in(false); step_in(true); step_in(false);
+            fish_clear();
+        }
+        /* in water under 3 deep with a worm and a frog in the bag, the worm goes on (a frog is for the deep's big fish) */
+        int sx2 = -1, sz2 = 0;
+        for (int dz = -12; dz <= 12 && sx2 < 0; dz++) for (int dx = -12; dx <= 12; dx++) { int d = fish_depth(deep_x + dx, sz + dz, &top); if (d >= 1 && d <= 2) { sx2 = deep_x + dx; sz2 = sz + dz; break; } }
+        int shallow = -1;
+        if (sx2 >= 0) {
+            inv_take(I_WORM, inv_count(I_WORM)); inv_take(I_FROG, inv_count(I_FROG)); inv_add(I_WORM, 1); inv_add(I_FROG, 1);
+            aim((float)sx2 + 0.5f, (float)sz2 + 0.5f);
+            step_in(true); step_in(false);
+            shallow = fish_bait();
+            step_in(true); step_in(false); fish_clear();
+        }
+        inv_take(I_WORM, inv_count(I_WORM)); inv_take(I_FROG, inv_count(I_FROG));
+        printf("frog bait: %d bites of %d casts, mean %.2f kg, %d under 0.25 kg; bare: %d bites, mean %.2f kg, %d of 0.25 kg up; a frog went on at %d casts; shallow with a worm too: bait %d\n",
+               n, casts / 2, n ? kg / n : 0, small, bare_n, bare_n ? bare_kg / bare_n : 0, bare_big, took, shallow);
+        CHECK(n >= 10 && small == 0, "only a fish big enough to eat a frog takes one (life.h's window, 0.25 kg up: %d under of %d)", small, n);
+        int fit[7] = {0};                          /* the share of each depth's fish that would take a frog */
+        for (int d = 1; d <= 6; d++) for (uint32_t h = 0; h < 4096; h++) fit[d] += fish_kg(fish_gene(d, h * 16)) >= 0.25f;
+        printf("frog bait: the fish of 0.25 kg up by depth 1-6: %d%% %d%% %d%% %d%% %d%% %d%%\n", fit[1] * 100 / 4096, fit[2] * 100 / 4096, fit[3] * 100 / 4096, fit[4] * 100 / 4096, fit[5] * 100 / 4096, fit[6] * 100 / 4096);
+        CHECK(took == casts / 2, "each cast with a frog in the bag put it on the hook (%d of %d)", took, casts / 2);
+        CHECK(shallow == 1, "in shallow water with both, the worm goes on (%d)", shallow);
     }
 
     /* ---------- fight ---------- */

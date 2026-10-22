@@ -265,6 +265,11 @@ bool spring_at(int x, int z, int h, int wetyear)
 }
 
 int climate_temp_now(int x, int z) { clim_t c = climate_at(x, z); return c.t + c.a * climate_season() / 256; }
+bool climate_warming(int x, int z)
+{
+    if (S.seasons == SEASONS_OFF || !in_world) return false;
+    return climate_at(x, z).a * fsin((world_year() - WARMEST) * (2 * PI_F / YEAR_D)) < 0;   /* the swing's slope: -a sin */
+}
 
 /* The season a place shows (its grass and leaves): its own warmth now, not the calendar, by the thermal seasons weather
    services count (SMHI): winter under 0 C, summer from 10 C, and between them spring while the year warms the place and

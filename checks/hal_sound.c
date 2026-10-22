@@ -51,7 +51,7 @@ static const char *const sfx_name[NSFX] = {
     "back", "no", "step_stone", "step_wood", "step_gravel", "step_leaf", "vanish", "dusk", "dawn", "door_shut", "pour", "scoop", "thunder", "roof", "rain",
     "step_dirt", "step_sand", "step_snow", "step_ice", "dig_grass", "dig_sand", "dig_gravel", "dig_snow", "dig_ice",
     "break_grass", "break_sand", "break_gravel", "break_snow", "break_leaf", "break_ice", "swim", "stream",
-    "yip", "wings", "scold", "plip", "plunk", "reel", "cast", "snap",
+    "yip", "wings", "scold", "plip", "plunk", "reel", "cast", "snap", "frog",
 };
 
 /* the spec: each sound's category, so its loudness band */
@@ -76,7 +76,7 @@ static const uint8_t sfx_cat[NSFX] = {
     [SFX_BREAK_SAND] = ACT, [SFX_BREAK_GRAVEL] = ACT, [SFX_BREAK_SNOW] = ACT, [SFX_BREAK_LEAF] = ACT, [SFX_BREAK_ICE] = ACT,
     [SFX_SWIM] = STP, [SFX_STREAM] = AMB,
     [SFX_YIP] = CRE, [SFX_WINGS] = CRE, [SFX_SCOLD] = CRE,
-    [SFX_PLIP] = CRE, [SFX_PLUNK] = ACT, [SFX_REEL] = STP, [SFX_CAST] = ACT, [SFX_SNAP] = ACT,
+    [SFX_PLIP] = CRE, [SFX_PLUNK] = ACT, [SFX_REEL] = STP, [SFX_CAST] = ACT, [SFX_SNAP] = ACT, [SFX_FROG] = AMB,
 };
 
 static void wav(const char *path, const int16_t *s, int n)
@@ -649,6 +649,27 @@ int main(int argc, char **argv)
             printf("%-12s open %2d %+3d   %7.1f %6.1f\n", sfx_name[calls[c]], o, s, mx, lo);
             CHECK(fabs(mx - cat_target[CRE]) <= cat_tol[CRE], "%s open %d %+d: %.1f LUFS, creatures -22 +- 3.5", sfx_name[calls[c]], o, s, mx);
             CHECK(lo < 30.0, "%s open %d %+d: %.0f%% under 300 Hz", sfx_name[calls[c]], o, s, lo);
+        }
+    }
+
+    /* the frogs' three calls (LIFE.md step 6: a common frog's croak, a toad's trill, a tree frog's crek): each in the
+       ambience's band (the mean of four casts) */
+    {
+        static const int opens[3] = {3, 8, 12};
+        static const char *fname[3] = {"croak", "trill", "crek"};
+        for (int v = 0; v < 3; v++) {
+            double mx = 0, mean;
+            for (int r = 0; r < 4; r++) {
+                audio_init(); audio_space(0); spy_n = 0;
+                audio_dice(0x7F06u + 7919u * (uint32_t)r);
+                sfx_voice(SFX_FROG, 0, opens[v], P.x, P.y + 1.0f, P.z);
+                game_audio(buf, AUDIO_HZ * 4);
+                int n = AUDIO_HZ * 4; while (n > 0 && buf[n - 1] == 0) n--;
+                double m1; loudness(buf, n, 200, &m1, &mean);
+                mx += m1 / 4;
+            }
+            printf("frog %-8s %7.1f LUFS\n", fname[v], mx);
+            CHECK(fabs(mx - cat_target[AMB]) <= cat_tol[AMB], "frog %s: %.1f LUFS, the ambience %.0f +- %.1f", fname[v], mx, cat_target[AMB], cat_tol[AMB]);
         }
     }
 

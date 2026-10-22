@@ -107,6 +107,17 @@ rich wet soil turns one up 44% of the time, poor dry soil 8%. A worm in the bag 
 ("A WORM ON THE HOOK", an answer) and doubles the bite rate until a bite takes it; a cast reeled in unbitten keeps it.
 By day in rain thrushes and crows come down to the worm ground (outside the place's bird count). TK_WORM logs each
 worm walked by, picked, dug, hooked and each bird that came.
+Frogs and tadpoles (LIFE.md 6): frogs sit on banks (grass, dirt, sand or gravel beside water a block or two down),
+as many as the place holds (frog_k: the land, wet most and dry least, the season, none under 5 C or in winter), at
+most 2 near, half as many by a river; nothing is stored: each bank rolls in a 45 s slot. A walker within 3 blocks
+makes one plop in (a ring and a plip); its eyes show at the water's top for a while. A sneak gets within 1.2, and a
+break press there takes it (FROG). A frog in the bag goes on the hook in water 3 deep or more, or when there is no
+worm ("A FROG ON THE HOOK", an answer); only a fish of 0.25 kg up takes it (life.h's window for a 25 g frog).
+On warm nights (the pond 13 C up) frogs call from the nearest still water within 32 blocks, louder as you near it,
+twice as often after rain, half by a river: a croak on the plain and in the cold, a trill in the dry land, a tree
+frog's crek in the wet land. While the year warms toward its peak, black tadpole clouds wriggle in shallows 1-2 deep
+of 6 C up, fewer where fish are many; none after the warmest day. TK_FROG logs plops, catches, hooks, the chorus and
+tadpoles seen.
 
 Body heat (body.c, milestone 16): what you feel sets a heat your body drifts to, half the way in 30 game minutes, as
 Cataclysm: DDA's: the air (the climate with its season, 5 C either side by the hour, under ground the year's mean as a

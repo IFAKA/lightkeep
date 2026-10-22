@@ -25,6 +25,7 @@ enum {
     SFX_WINGS,                                   /* a bird flying up: a whirr of wing beats (small.c) */
     SFX_SCOLD,                                   /* a bird's alarm at a hunter: a harsh chatter (small.c) */
     SFX_PLIP, SFX_PLUNK, SFX_REEL, SFX_CAST, SFX_SNAP,   /* fishing (fish.c): a rise or a nibble; the take; the reel's click; a cast; the line breaking */
+    SFX_FROG,                                    /* the ambience: a frog calling from water near on a warm night (small.c small_pond) */
     NSFX
 };
 void sfx_block(int b, int what, uint32_t r);   /* a block's own sound: what 0 dig, 1 break, 2 place; r: a little variety */
@@ -58,7 +59,7 @@ void audio_test_tone(int wave, float duty, float hz, int ms, int vol);
 extern void (*audio_spy)(int wave, float f0, float f1, int pitched);
 const uint8_t *music_scale(int season, bool night);   /* the five steps of the moment's pentatonic */
 void music_welcome(void);                  /* a world opened again: three rising notes */
-enum { AMB_BIRD, AMB_CRICKET, AMB_LAP, AMB_WIND, AMB_MOOD, AMB_RAIN, AMB_THUNDER, AMB_ROOF, AMB_STREAM, AMB_SWIM, NAMB };
+enum { AMB_BIRD, AMB_CRICKET, AMB_LAP, AMB_WIND, AMB_MOOD, AMB_RAIN, AMB_THUNDER, AMB_ROOF, AMB_STREAM, AMB_SWIM, AMB_FROG, NAMB };
 void ambience_tick(uint32_t frame);        /* the world's own sounds now and then: birds, crickets, water, wind, the cave's mood */
 int  ambience_played(int kind);            /* how many times (tests) */
 enum { SONG_SWEEP, SONG_WHISTLE, SONG_TRILL, SONG_COO, SONG_DRUM, SONG_LARK, SONG_CROAK, SONG_FEEBEE, NSONG };   /* the birds' songs */

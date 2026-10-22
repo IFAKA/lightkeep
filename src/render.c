@@ -1412,6 +1412,14 @@ static void add_fish(void)
             add_dot(o.x, o.y + 0.13f, o.z, 0.2f, RGB565(230, 40, 30));
             add_dot(o.x, o.y, o.z, 0.17f, RGB565(240, 240, 235));
         } else if (o.kind == FV_FISH) add_shape(o.x, o.y, o.z, o.s, o.s * 0.5f, body, 6, 3, RGB565(200, 210, 215), false);
+        else if (o.kind == FV_TADS) {      /* tadpoles: a cloud of black dots in the warm shallows, wriggling (two frames) */
+            static const uint8_t tads[2][40] = {
+                {0, 1, 0, 0, 0, 1, 0, 0,  0, 0, 0, 1, 0, 0, 0, 1,  1, 0, 1, 0, 0, 1, 0, 0,  0, 0, 0, 0, 1, 0, 0, 1,  0, 1, 0, 0, 0, 0, 1, 0},
+                {1, 0, 0, 0, 1, 0, 0, 0,  0, 0, 1, 0, 0, 0, 1, 0,  0, 1, 0, 0, 1, 0, 0, 1,  0, 0, 0, 1, 0, 0, 1, 0,  1, 0, 0, 0, 0, 1, 0, 0}};
+            float px = o.s / d * (RW * 0.5f) / cam.th, h = o.s * 0.6f * (el > 0.45f ? el : 0.45f);
+            if (px < 8) continue;          /* (too far to read: not shown as noise) */
+            add_shape(o.x, o.y + h * 0.5f, o.z, o.s, h, tads[o.dir & 1], 8, 5, RGB565(14, 16, 12), false);
+        }
         else if (o.kind == FV_SWIM || o.kind == FV_SCHOOL) {   /* fish seen in clear water: dark, paler the deeper */
             uint16_t c = (o.look & 15) == 1 ? RGB565(20, 30, 32) : RGB565(34, 50, 56);
             float a = (float)o.dir * (6.2832f / 256), hx = fcos(a), hz = fsin(a);
@@ -1489,8 +1497,9 @@ static void add_small(void)
             small_body_t b;
             small_body(o.kind, o.look, o.hx, o.hz, o.who, &b);
             uint16_t c = RGB565(b.r, b.g, b.b), c2 = RGB565(b.r2, b.g2, b.b2);
-            float L = b.len, least = o.kind == SK_DART ? 0.12f : 0.16f;   /* drawn at least this long: a frog, a mouse, a dragonfly
-                                                                                twice their size, or at 3 blocks they are a smudge */
+            float L = b.len, least = o.kind == SK_DART ? 0.12f : o.kind == SK_FROG && o.medium != LM_WATER ? 0.22f : 0.16f;   /* drawn at least this long: a mouse,
+                a dragonfly twice their size, a frog out of the water three times (its 5 by 3 outline 5 pixels wide 3 blocks off, where it plops in),
+                or at 3 blocks they are a smudge */
             if (L < least) L = least;
             if ((o.kind == SK_FROG || o.kind == SK_MOUSE || o.kind == SK_HERON) && o.medium == LM_GROUND && !o.wing)
                 add_shape(o.x, o.y + 0.01f, o.z, L * (o.kind == SK_HERON ? 0.5f : 1.3f), L * 0.12f, dot_px, 1, 1, RGB565(24, 30, 18), false);   /* its shadow on the ground under it */

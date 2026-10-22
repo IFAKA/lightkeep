@@ -37,8 +37,22 @@ int small_flushes;
 #define L_BACK 64                          /* look: a bird that flew up comes down again farther on */
 #define L_PASS 128                         /* look: a bird passing over, not one that flew up */
 
-size_t small_ram(void) { return sizeof sm + sizeof now + sizeof small_flushes; }
-void small_clear(void) { memset(sm, 0, sizeof sm); }
+/* Frogs (LIFE.md step 6): on a bank by water (its top grass, dirt, sand or gravel, the water level with it or a block
+   under), each bank by a hash in slots of FROG_SLOT, as often as frog_k: the land's wetness, the season, the warmth.
+   A walker within 3 blocks and it plops in (a ring, a plip), a sneak gets to 1.2; at 2 a break press on its bank
+   takes it. Its eyes show in the water a while; the bank stays its till the slot ends. */
+#define FROG_SLOT (45 * 30)                /* frames a bank keeps its frog */
+#define FROG_R    10                       /* blocks round you a frog is looked for (none nearer than 4: no pop-in) */
+#define FROG_MAX  2                        /* at once (of the four LIFE.md slots) */
+#define FROG_BASE 3300                     /* a bank's chance a slot, per 65536, at the best: a spring pond's 20 banks
+                                              show about one (a game-scale knob; frog_k's factors carry the place) */
+#define FROG_DIVE (3 * 30)                 /* frames under after a plop */
+#define FROG_EYES (15 * 30)                /* then its eyes at the top, till this */
+static struct { int16_t x, z, bx, bz; uint8_t k, bk; uint16_t i; } pond;   /* the chorus's water (small_pond); bx..bk: this sweep's */
+int small_plops, small_frogs;
+
+size_t small_ram(void) { return sizeof sm + sizeof now + sizeof small_flushes + sizeof pond + sizeof small_plops * 2; }
+void small_clear(void) { memset(sm, 0, sizeof sm); memset(&pond, 0, sizeof pond); }
 
 static int n_of(int k) { int n = 0; for (int i = 0; i < SMALL_N; i++) n += sm[i].kind == k; return n; }
 static int n_worm(void) { int n = 0; for (int i = 0; i < SMALL_N; i++) n += sm[i].kind == SK_BIRD && (sm[i].look & L_WORM); return n; }
@@ -147,6 +161,140 @@ static void add_pass(sm_t *s)              /* a bird crossing the sky near you, 
                 (uint8_t)(chorus_song(x, z, (int)(now % 3)) | L_PASS), (uint8_t)d, (uint16_t)(now | 1)};
 }
 
+static const int8_t d4[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+#define F_WILD 128                         /* dir: a frog of the bank (frogs()), not one a test put; its low bits the water's side */
+
+int frog_k(int x, int z)                   /* a bank's chance of a frog a slot now, per 65536: wet land, spring, warmth */
+{
+    static const uint8_t zone[4] = {[Z_PLAIN] = 154, [Z_DESERT] = 26, [Z_COLD] = 102, [Z_WET] = 255},
+        sea[4] = {[SPRING] = 255, [SUMMER] = 154, [AUTUMN] = 77, [WINTER] = 0};   /* out to breed in spring, gone under in winter */
+    int t = climate_temp_now(x, z) - deg(5), sn = season_at(x, z, -1);
+    if (t <= 0 || !sea[sn]) return 0;                  /* none under 5 C (common frogs spawn from about 5-8 C), full from 10 */
+    return FROG_BASE * zone[climate_zone(x, z)] / 255 * sea[sn] / 255 * (t >= 5 * DEG ? 5 * DEG : t) / (5 * DEG);
+}
+
+static int bank(int x, int z, int *y)      /* a frog's bank: the water's side 0..3 (-1 none); y where it sits */
+{
+    int h = colh_at(x, z);
+    if (!in_window(x, z) || h <= 1 || h >= WH - 2) return -1;
+    int top = get(x, h - 1, z);
+    if (top != GRASS && top != DIRT && top != SAND && top != GRAVEL) return -1;
+    for (int k = 0; k < 4; k++) {
+        int wt, d = fish_depth(x + d4[k][0], z + d4[k][1], &wt);
+        if (d >= 1 && (wt == h - 1 || wt == h - 2)) { *y = h; return k; }
+    }
+    return -1;
+}
+static uint32_t frog_slot(int x, int z) { return (now + hash4(x, 0, z, 0xF206) % FROG_SLOT) / FROG_SLOT; }
+static bool frog_holds(int x, int z, uint32_t sl, int k)   /* the bank has a frog in slot sl (k: frog_k) */
+{
+    return (hash4(x, (int)sl, z, 0xF207) & 65535) < (uint32_t)k;
+}
+static void frog_bank(const sm_t *s, int *x, int *z)   /* the bank of a frog on it or in the water off it */
+{
+    bool in = SMALL_MED(s->look) == LM_WATER;
+    *x = s->x - (in ? d4[s->dir & 3][0] : 0); *z = s->z - (in ? d4[s->dir & 3][1] : 0);
+}
+
+bool small_frog_at(int x, int z)          /* (tests) a frog sitting on this bank now */
+{
+    for (int i = SMALL_OLD; i < SMALL_N; i++) if (sm[i].kind == SK_FROG && !sm[i].t && sm[i].x == x && sm[i].z == z) return true;
+    return false;
+}
+
+static void plop(sm_t *s, int why)         /* it hops into the water: why 0 its slot ended, 1 a walker near, 2 a slow one close */
+{
+    int wx = s->x + d4[s->dir & 3][0], wz = s->z + d4[s->dir & 3][1], top;
+    if (!fish_depth(wx, wz, &top)) top = s->y - 1;
+    s->x = (int16_t)wx; s->z = (int16_t)wz; s->y = (uint8_t)top;
+    s->look = (uint8_t)((s->look & ~(3 << 3)) | LM_WATER << 3); s->t = (uint16_t)(now | 1);
+    fish_ring_at((float)wx + 0.5f, (float)wz + 0.5f, 0);
+    sfx_at_pitch(SFX_PLIP, -4, (float)wx + 0.5f, (float)top + 1, (float)wz + 0.5f);   /* a plip a little deeper than a rise's */
+    if (why) { small_plops++; trail(TK_FROG, why - 1); }
+}
+
+static void frogs(void)                    /* every 32 frames: a frog's slot over, and a new one on a bank near */
+{
+    int px = ffloor(P.x), pz = ffloor(P.z), k = frog_k(px, pz), nf = 0;
+    sm_t *f = NULL;
+    for (int i = SMALL_OLD; i < SMALL_N; i++) {
+        sm_t *s = &sm[i];
+        if (!s->kind) { f = s; continue; }
+        if (s->kind != SK_FROG || !(s->dir & F_WILD)) continue;
+        int bx, bz;
+        frog_bank(s, &bx, &bz);
+        uint32_t sl = frog_slot(bx, bz);
+        bool same = (sl & 7) == (uint32_t)(s->look >> 5);
+        if (s->t) {                                /* in the water or taken: gone once its eyes are, the bank free again when its slot ends */
+            if ((uint16_t)(now - s->t) < FROG_EYES) nf++;
+            else if (!same || !frog_holds(bx, bz, sl, k)) { s->kind = 0; f = s; }
+            continue;
+        }
+        nf++;
+        if (same) continue;
+        if (frog_holds(bx, bz, sl, k)) s->look = (uint8_t)((s->look & 31) | (sl & 7) << 5);   /* it stays */
+        else plop(s, 0);
+    }
+    if (!k || !f || nf >= FROG_MAX || P.y < (float)colh_at(px, pz) - 3) return;
+    int best = FROG_R * FROG_R + 1, bx = 0, bz = 0, by = 0, bd = -1;
+    for (int dz = -FROG_R; dz <= FROG_R; dz++)
+        for (int dx = -FROG_R; dx <= FROG_R; dx++) {
+            int e = dx * dx + dz * dz, x = px + dx, z = pz + dz, y, d;
+            if (e >= best || e < 16) continue;
+            uint32_t sl = frog_slot(x, z), h = hash4(x, (int)sl, z, 0xF207) & 65535;
+            if (h >= (uint32_t)k || (d = bank(x, z, &y)) < 0) continue;
+            if (river_bed(x + d4[d][0], z + d4[d][1]) && h >= (uint32_t)k / 2) continue;   /* by a river half as many: they spawn in still water */
+            bool held = false;
+            for (int i = SMALL_OLD; i < SMALL_N; i++) {
+                int hx, hz;
+                if (sm[i].kind != SK_FROG) continue;
+                frog_bank(&sm[i], &hx, &hz);
+                held |= hx == x && hz == z;
+            }
+            if (held) continue;
+            best = e; bx = x; bz = z; by = y; bd = d;
+        }
+    if (bd < 0) return;
+    *f = (sm_t){(int16_t)bx, (int16_t)bz, (uint8_t)by, SK_FROG, (uint8_t)((hash4(bx, bz, 0, 0xF208) & 7) | LM_GROUND << 3 | (frog_slot(bx, bz) & 7) << 5), (uint8_t)(bd | F_WILD), 0};
+    small_frogs++;
+}
+
+bool small_frog_take(int x, int y, int z)  /* the break press on block x, y, z: a frog sitting there taken (the caller gives I_FROG) */
+{
+    for (int i = SMALL_OLD; i < SMALL_N; i++) {
+        sm_t *s = &sm[i];
+        if (s->kind != SK_FROG || !(s->dir & F_WILD) || s->t || s->x != x || s->z != z || (y != s->y - 1 && y != s->y)) continue;
+        float dx = (float)x + 0.5f - P.x, dz = (float)z + 0.5f - P.z;
+        if (dx * dx + dz * dz > 2.0f * 2.0f) { plop(s, 2); return false; }   /* a reach from farther: it is off */
+        s->look = (uint8_t)((s->look & ~(3 << 3)) | LM_AIR << 3); s->t = (uint16_t)(now | 1);   /* (held till its slot ends, unseen) */
+        trail(TK_FROG, 2);
+        return true;
+    }
+    return false;
+}
+
+static void pond_step(void)                /* at night one column of a sweep 4 apart round you: the nearest water with frogs */
+{
+    if (pond.i == 0) { pond.x = pond.bx; pond.z = pond.bz; pond.k = pond.bk; pond.bk = 0; }
+    int gx = pond.i % 17 - 8, gz = pond.i / 17 - 8;
+    pond.i = (uint16_t)((pond.i + 1) % (17 * 17));
+    uint32_t h = hash4(gx, gz, (int)(now >> 9), 0xF209);
+    int x = (ffloor(P.x) & ~3) + gx * 4 + (int)(h & 3), z = (ffloor(P.z) & ~3) + gz * 4 + (int)(h >> 2 & 3), top;
+    int d = fish_depth(x, z, &top);
+    if (d < 1 || d > 3 || !frog_k(x, z)) return;   /* the shallows */
+    int k = river_bed(x, z) ? 1 : 2;
+    float e = ((float)x - P.x) * ((float)x - P.x) + ((float)z - P.z) * ((float)z - P.z);
+    float b = ((float)pond.bx - P.x) * ((float)pond.bx - P.x) + ((float)pond.bz - P.z) * ((float)pond.bz - P.z);
+    if (k > pond.bk || (k == pond.bk && e < b)) { pond.bx = (int16_t)x; pond.bz = (int16_t)z; pond.bk = (uint8_t)k; }
+}
+
+int small_pond(int *x, int *z)             /* the water frogs call from now: 0 none, 1 a river, 2 still water */
+{
+    if (!pond.k || season_at(pond.x, pond.z, -1) > SUMMER || climate_temp_now(pond.x, pond.z) < deg(13)) return 0;   /* they call to breed, and not under 13 C */
+    *x = pond.x; *z = pond.z;
+    return pond.k;
+}
+
 static void fly_up(int i, bool town, bool quiet)   /* bird i and those sitting near it fly off, away from you */
 {
     int n = 0;
@@ -233,9 +381,13 @@ void small_tick(uint32_t frame)
     for (int i = 0; i < SMALL_N; i++) {
         sm_t *s = &sm[i];
         if (!s->kind) continue;
-        if (s->t) { if ((uint16_t)(frame - s->t) >= (s->look & L_PASS ? PASS_T : FLY_T)) land(s); continue; }
+        if (s->t && s->kind != SK_FROG) { if ((uint16_t)(frame - s->t) >= (s->look & L_PASS ? PASS_T : FLY_T)) land(s); continue; }
         float dx = (float)s->x + 0.5f - P.x, dy = (float)s->y - P.y, dz = (float)s->z + 0.5f - P.z, d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > 34.0f * 34.0f || !in_window(s->x, s->z)) s->kind = 0;
+        else if (s->kind == SK_FROG && (s->dir & F_WILD)) {   /* a walker within 3 blocks: it plops in; a sneak or a still one at 1.2 */
+            bool walk = P.vx * P.vx + P.vz * P.vz >= 0.08f * 0.08f;
+            if (!s->t && dy * dy < 9 && dx * dx + dz * dz < (walk ? 9.0f : 1.44f)) plop(s, walk ? 1 : 2);
+        }
         else if (s->kind == SK_BIRD && (d2 < flee * flee || !day)) fly_up(i, town, !day);   /* at dusk they go to roost */
         else if (s->kind == SK_BIRD && frame % 8 == (uint32_t)i && mobs_hunter_near((float)s->x + 0.5f, (float)s->z + 0.5f, SMALL_SCOLD)) {
             sfx_at(SFX_SCOLD, (float)s->x + 0.5f, (float)s->y + 0.5f, (float)s->z + 0.5f);   /* a hunter near: it scolds and is off, and the grazers heed it */
@@ -244,6 +396,8 @@ void small_tick(uint32_t frame)
             mobs_heed((float)s->x + 0.5f, (float)s->z + 0.5f, SMALL_HEED, true);
         }
     }
+    if (M.tod >= (uint32_t)night_start()) pond_step(); else pond.k = pond.bk = 0;
+    if (frame % 32 == 16) frogs();
     if (frame % 8) return;
     sm_t *o = &sm[frame / 8 % SMALL_OLD];              /* one a step: gone if its weather went */
     if ((o->kind == SK_FLY && !fly_ok(o->x, o->z)) || (o->kind == SK_GLOW && !glow_ok(o->x, o->z))) o->kind = 0;
@@ -292,7 +446,15 @@ bool small_see(int i, small_see_t *o)
         o->wing = 1 + (now >> 2 & 1);
     } else if (s->kind == SK_FROG) {                   /* sitting, a hop every few seconds; in the water its eyes at the top */
         uint32_t h = hash4(s->x, s->z, (int)(now >> 6), 71);
-        if (o->medium != LM_WATER && !(h & 3) && (now & 63) < 8) { y += 0.15f; x += ((float)(h >> 2 & 3) - 1.5f) * 0.05f * (float)(now & 7); o->wing = 1; }
+        int wild = s->dir & F_WILD, age = (uint16_t)(now - s->t);
+        if (wild && s->t) {                           /* plopped: under a while, then its eyes, then gone (or taken) */
+            if (o->medium != LM_WATER || age < FROG_DIVE || age >= FROG_EYES) return false;
+            x -= (float)d4[s->dir & 3][0] * 0.2f - ((float)(h & 3) - 1.5f) * 0.1f; z -= (float)d4[s->dir & 3][1] * 0.2f - ((float)(h >> 2 & 3) - 1.5f) * 0.1f;
+            y += 0.88f;                                /* the water's top */
+        } else if (o->medium != LM_WATER) {
+            if (wild) { x += (float)d4[s->dir & 3][0] * 0.3f; z += (float)d4[s->dir & 3][1] * 0.3f; }   /* at the bank's edge, facing the water */
+            if (!(h & 3) && (now & 63) < 8) { y += 0.15f; x += ((float)(h >> 2 & 3) - 1.5f) * 0.05f * (float)(now & 7); o->wing = 1; }
+        }
     } else if (s->kind == SK_BAT) {                    /* a jinking loop round its spot, 2-4 blocks up, wings fast */
         float a = (float)q * 0.09f + ph;
         x += 2.5f * fsin(a) + 0.6f * fsin(a * 3.7f); z += 2.5f * fcos(a * 1.3f) + 0.6f * fcos(a * 4.1f); y += 2.8f + 0.8f * fsin(a * 2.3f);
