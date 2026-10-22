@@ -82,6 +82,18 @@ between), a look every 0.8 s at stomach 13 down to 0.2 s near empty; gone once y
 told; raw meat eaten the first time answers that a furnace makes more of it. food_sign_at is the hook for fish
 (build/hunger).
 
+Fish (fish.c, ALIVE.md 10): a FISHING ROD (3 sticks and a sapling at a table) casts a bob where you aim, up to 16
+blocks. No fixed kinds: a fish is a size, bigger in deeper water (one block: 0.13 kg on average, six: 2.9 kg). How
+many bite follows the water: depth, cover (a tree's crown over it 1.9x), the water's own warmth (it swings 0.7 of the
+air's; best near the place's year mean + 6 C, a twentieth in midwinter, none under ice), dawn and dusk a sixth more;
+a spot fished out halves till the next day. Shown first: rings rise where fish are, four times as many at dusk, a
+big one jumps; hungry, a rise glints like other food. The bob dips (a nibble, a plip), then goes under (a plunk): strike in half a second to a second. On the
+line the fish runs and rests by its mass; a tension bar under the cross and the line's colour (white, yellow, red)
+show the pull: reel while it rests, let a run take line, turn your view away from its run to tire it. Reeling against
+a run snaps the line; 40 blocks out it breaks. Landed: RAW FISH by the wild food rule (it stays in build/food's band
+at 0.5-4x the need), cooked at a furnace. Saved: the best fish's grams and the count (4 B). TK_FISH logs each cast,
+strike, loss and catch with its size. build/fish (16 checks).
+
 Body heat (body.c, milestone 16): what you feel sets a heat your body drifts to, half the way in 30 game minutes, as
 Cataclysm: DDA's: the air (the climate with its season, 5 C either side by the hour, under ground the year's mean as a
 cave's), less the wind where it reaches you (3 C, a storm's up to 8), less wet clothes (soaked: 15 C), plus a placed

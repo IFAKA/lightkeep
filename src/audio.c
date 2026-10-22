@@ -304,6 +304,8 @@ static const snd_t SND[NSFX] = {
     [SFX_YIP] = {C_CREATURE, 0, 0},
     [SFX_WINGS] = {C_CREATURE, 0, 0},
     [SFX_SCOLD] = {C_CREATURE, 0, 0},
+    [SFX_PLIP] = {C_CREATURE, 0, -4},         [SFX_PLUNK] = {C_ACT, 0, -7},              [SFX_REEL] = {C_STEP, 0, -11},
+    [SFX_CAST] = {C_ACT, 0, 13},              [SFX_SNAP] = {C_ACT, 0, 2},
 };
 
 /* The settings' levels: 0 OFF, 1 HIGH (what ON was, so old saves keep it), 2 LOW, 3 MID. */
@@ -565,6 +567,12 @@ static void recipe(int id)
     case SFX_SCOLD:                                      /* a bird scolding a hunter: six harsh notes, 11 a second, broadband (mobbing calls are, so any ear can place them) */
         for (int i = 0; i < 6; i++) { vx(W_GRIT, 0.5f, 4200, 3000, 40, 900, i * 90, 3); vx(W_PULSE, 0.3f, 3400, 2900, 35, 500, i * 90, 3); }
         break;
+    /* fishing: a drop's sound is the bubble it traps, ringing as it rises (a rising sine: Minnaert; Phillips 2018) */
+    case SFX_PLIP:        SIN(1100, 2000, 40, 1500, 0); break;   /* a rise, a nibble: a small mouth at the top, a small bubble */
+    case SFX_PLUNK:       SIN(380, 720, 110, 2400, 0); BND(800, 450, 90, 1000, 0); break;   /* the take: the bob pulled under, a big one */
+    case SFX_REEL:        for (int i = 0; i < 3; i++) GRT(3800, 3400, 6, 900, i * 40); break;   /* a reel's ratchet: clicks, 25 a second */
+    case SFX_CAST:        BND(700, 2200, 280, 1100, 0); break;   /* the rod's swish */
+    case SFX_SNAP:        GRT(6500, 3500, 20, 1500, 0); SIN(900, 380, 70, 900, 0); break;   /* the line breaks: a crack, its whip */
     case SFX_VANISH:      P12(620, 300, 300, 1400, 0); vx(W_GRIT, 0.5f, 3000, 800, 320, 900, 0, 30); break;
     case SFX_BOOP:        P50(nt(FIFTH, 1), nt(OCT, 1), 70, 1200, 0); break;   /* a pet: a rising fourth in the key */
     case SFX_HOOT:                                       /* an owl: a soft near-sine about 480 Hz, held, falling a little, "hoo ... hu-hooo", breath in it */

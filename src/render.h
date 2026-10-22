@@ -37,6 +37,8 @@ uint16_t scale565(uint16_t c, int k);
 void render_wet(int w);                    /* the open land soaked by rain: 0 dry .. 255 (climate_ground_wet) */
 void render_season(int s);                 /* grass and leaves as in that season (cheap; nothing if unchanged) */
 void fx_break(int x, int y, int z, int b);  /* bits of a broken block fly out */
+void fx_splash(float x, float y, float z);  /* drops thrown up from water (fish.c) */
+bool render_project(float x, float y, float z, int *sx, int *sy);   /* a point's screen pixel (the last frame's view) */
 void fx_gift(float x, float y, float z, uint16_t c);   /* bits of a gift hop up and fly to the player (c: their colour) */
 void fx_egg(int x, int y, int z, int kind, int i);   /* a ripe egg at a nest: one mote in its kind's colour (i: which egg) */
 void fx_body(float x, float y, float z, int drip);   /* your breath (0: a puff rises) or a drip off you (1: falls) */

@@ -38,6 +38,7 @@ const item_t items[NITEM] = {
     [I_SWORD2] = {"STONE SWORD", K_SWORD, 2, 0}, [I_SWORD3] = {"IRON SWORD", K_SWORD, 3, 0},
     [I_HOE] = {"HOE", K_HOE, 1, 0}, [I_BUCKET] = {"BUCKET", K_MAT, 0, 0},
     [I_WATER_BUCKET] = {"WATER BUCKET", K_MAT, 0, 0},
+    [I_ROD] = {"FISHING ROD", K_ROD, 1, 0}, [I_RAW_FISH] = {"RAW FISH", K_FOOD, 0, 2}, [I_COOKED_FISH] = {"COOKED FISH", K_FOOD, 0, 6},
 };
 
 /* Frames to break by hand (0 = never), the tool that speeds it up, the
@@ -194,6 +195,7 @@ const recipe_t recipes[] = {
     {I_SHOVEL1, 1, ST_TABLE, {{PLANKS, 1}, {I_STICK, 2}}},
     {I_SWORD1, 1, ST_TABLE, {{PLANKS, 2}, {I_STICK, 1}}},
     {I_HOE, 1, ST_TABLE, {{PLANKS, 2}, {I_STICK, 2}}},
+    {I_ROD, 1, ST_TABLE, {{I_STICK, 3}, {SAPLING, 1}}},   /* the line a sapling's bark twisted to cord, the hook a whittled stick's */
     {FURNACE, 1, ST_TABLE, {{COBBLE, 8}}},
     {I_PICK2, 1, ST_TABLE, {{COBBLE, 3}, {I_STICK, 2}}},
     {I_AXE2, 1, ST_TABLE, {{COBBLE, 3}, {I_STICK, 2}}},
@@ -229,6 +231,7 @@ const recipe_t recipes[] = {
     {GLASS, 4, ST_FURNACE, {{SAND, 4}, {I_COAL, 1}}},
     {BRICKS, 4, ST_FURNACE, {{DIRT, 4}, {I_COAL, 1}}},
     {I_COOKED_MEAT, 1, ST_FURNACE, {{I_RAW_MEAT, 1}, {PLANKS, 1}}},
+    {I_COOKED_FISH, 1, ST_FURNACE, {{I_RAW_FISH, 1}, {PLANKS, 1}}},
     {STONE, 4, ST_FURNACE, {{COBBLE, 4}, {I_COAL, 1}}},
 };
 const int nrecipes = (int)(sizeof recipes / sizeof recipes[0]);

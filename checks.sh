@@ -41,6 +41,7 @@ pets     build/pets
 ways     build/ways
 food     build/food | tail -1 | grep PASS
 hunger   build/hunger build/out/hunger
+fish     build/fish
 dark     build/dark | tail -1 | grep PASS
 lands    build/dark --lands | tail -1 | grep PASS
 vaults   build/vaults

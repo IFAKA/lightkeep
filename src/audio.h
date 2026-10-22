@@ -24,6 +24,7 @@ enum {
     SFX_YIP,                                     /* a fox's bark */
     SFX_WINGS,                                   /* a bird flying up: a whirr of wing beats (small.c) */
     SFX_SCOLD,                                   /* a bird's alarm at a hunter: a harsh chatter (small.c) */
+    SFX_PLIP, SFX_PLUNK, SFX_REEL, SFX_CAST, SFX_SNAP,   /* fishing (fish.c): a rise or a nibble; the take; the reel's click; a cast; the line breaking */
     NSFX
 };
 void sfx_block(int b, int what, uint32_t r);   /* a block's own sound: what 0 dig, 1 break, 2 place; r: a little variety */

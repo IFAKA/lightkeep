@@ -1168,6 +1168,22 @@ void fx_smoke(int x, int y, int z, int wind)
     }
 }
 
+/* A splash (fish.c: a jump, a strike, a fish landed): white-blue drops thrown up, falling back, in free bits only. */
+void fx_splash(float x, float y, float z)
+{
+    for (int k = 0, n = 0; k < NFX && n < 4; k++) {
+        if (fx[k].life) continue;
+        uint32_t h = hash4((int)(x * 8) + k, (int)(y * 8), (int)(z * 8), 14);
+        float a = (float)(h & 255) * (2 * PI_F / 256);
+        fx[k].x = x; fx[k].y = y; fx[k].z = z;
+        fx[k].vx = fcos(a) * 0.03f; fx[k].vz = fsin(a) * 0.03f;
+        fx[k].vy = 0.08f + (float)(h >> 8 & 7) * 0.006f;
+        fx[k].life = (uint8_t)(10 + (h >> 12) % 4);
+        fx[k].c = k & 1 ? RGB565(235, 245, 255) : RGB565(170, 205, 235);
+        fxg[k] = 0; n++;
+    }
+}
+
 void fx_break(int x, int y, int z, int b)
 {
     if (b <= AIR || b >= NBLOCK || b == WATER) return;
@@ -1344,6 +1360,54 @@ static void add_shape(float x, float y, float z, float sw, float sh, const uint8
     push_vis(&v);
 }
 static void add_dot(float x, float y, float z, float s, uint16_t c) { add_shape(x, y, z, s, s, dot_px, 1, 1, c, false); }
+
+/* A point's place on the screen (ui.c: a fishing line's end): false if behind or off the view. */
+bool render_project(float x, float y, float z, int *sx, int *sy)
+{
+    float cx = x - cam.ex, cy = y - cam.ey, cz = z - cam.ez;
+    float zc = cx * cam.fx + cy * cam.fy + cz * cam.fz;
+    if (cam.map || zc < 0.3f) return false;
+    float ic = ((cx * cam.rx + cz * cam.rz) / zc / cam.th + 1.0f) * (RW * 0.5f);
+    float jc = (1.0f - (cx * cam.ux + cy * cam.uy + cz * cam.uz) / zc / cam.tv) * (RH * 0.5f);
+    if (ic < -RW || ic > 2 * RW || jc < -RH || jc > 2 * RH) return false;
+    *sx = VX + (int)(ic * LK_SCALE); *sy = VY + (int)(jc * LK_SCALE);
+    return true;
+}
+
+/* Fish (fish.c): a rise's ring lying on the water (drawn as tall as the water is seen from your eye, by its size on
+   the screen: a ring, a smaller ring, a dash), the bob (a red top on a white float, dipping), a fish on the line (its
+   dark shape under the water, or silver in a jump). Before small life: dropped after it. */
+static void add_fish(void)
+{
+    static const uint8_t ring8[24] = {0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0},
+        ring4[12] = {0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0}, two[2] = {1, 1},
+        body[18] = {0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1}, shade[12] = {0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1};
+    fish_see_t o;
+    for (int i = 0; i < FISH_SEE; i++) {
+        if (!fish_see(i, &o)) continue;
+        float dx = o.x - cam.ex, dy = cam.ey - o.y, dz = o.z - cam.ez, d = sqrtf(dx * dx + dy * dy + dz * dz) + 1e-3f;
+        float el = dy / d;                 /* how far down you look at it: a flat thing's height on the screen */
+        if (el < 0.12f) el = 0.12f;
+        if (el > 1) el = 1;
+        if (o.kind == FV_RING) {
+            float px = o.s / d * (RW * 0.5f) / cam.th;   /* its width in rays */
+            uint16_t c = o.look > 24 ? RGB565(220, 235, 245) : RGB565(150, 180, 200);   /* young bright, old (the last half of its 48 frames) faded */
+            float y = o.y + o.s * el * 0.5f;   /* (upright: lifted its half height, or the water hides its near half) */
+            if (px >= 6) add_shape(o.x, y, o.z, o.s, o.s * el, ring8, 8, 3, c, false);
+            else if (px >= 3) add_shape(o.x, y, o.z, o.s, o.s * el, ring4, 4, 3, c, false);
+            else add_shape(o.x, y, o.z, o.s, o.s * el, two, 2, 1, c, false);
+        } else if (o.kind == FV_BOB) {
+            add_dot(o.x, o.y + 0.13f, o.z, 0.2f, RGB565(230, 40, 30));
+            add_dot(o.x, o.y, o.z, 0.17f, RGB565(240, 240, 235));
+        } else if (o.kind == FV_FISH) add_shape(o.x, o.y, o.z, o.s, o.s * 0.5f, body, 6, 3, RGB565(200, 210, 215), false);
+        else {                             /* under the face: a dark shape, and running, the white of its wake */
+            float w = o.s * 1.5f > 0.6f ? o.s * 1.5f : 0.6f;
+            float h = w * 0.5f * (el > 0.35f ? el : 0.35f);
+            add_shape(o.x, o.y + h * 0.5f, o.z, w, h, shade, 6, 2, RGB565(25, 40, 45), false);
+            if (o.look) add_shape(o.x, o.y + w * 0.7f * el + 0.01f, o.z, w * 1.4f, w * 1.4f * el, ring4, 4, 3, RGB565(220, 235, 245), false);
+        }
+    }
+}
 
 /* Small life (small.c): a bird by its body (kinds.c bird_body: its way of life and land), sitting as long as its
    tail, upright on a trunk, or in the air a V or a caret of round or long pointed wings; a butterfly two wings or
@@ -1626,7 +1690,7 @@ void cam_setup(void)
         me.mx = fcos(e.myaw); me.mz = fsin(e.myaw);
         add_sprite(&me);
     }
-    if (!eye_over) { add_small(); add_signs(); }
+    if (!eye_over) { add_fish(); add_small(); add_signs(); }
 }
 
 /* ---------- sampling ---------- */

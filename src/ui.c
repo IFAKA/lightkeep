@@ -201,7 +201,7 @@ void ui_arrow(uint16_t *fb, int x, int y, bool up, uint16_t c)
 /* ---------- item icons ---------- */
 
 enum { A_PICK, A_AXE, A_SHOVEL, A_SWORD, A_HOE, A_STICK, A_LUMP, A_INGOT, A_GEM, A_MEAT, A_APPLE,
-       A_SEEDS, A_WHEAT, A_BREAD, A_TORCH, A_SAPLING, A_FLOWER, A_BUCKET, A_DOOR, A_MUSHROOM, NART };
+       A_SEEDS, A_WHEAT, A_BREAD, A_TORCH, A_SAPLING, A_FLOWER, A_BUCKET, A_DOOR, A_MUSHROOM, A_ROD, A_FISH, NART };
 static const char *const art[NART][8] = {
     {".mmmmmm.", "m..hh..m", "...hh...", "...hh...", "...hh...", "...hh...", "...hh...", "........"},
     {".mmm....", "mmmmhh..", "mmm.hh..", ".m..hh..", "....hh..", "....hh..", "....hh..", "........"},
@@ -223,6 +223,8 @@ static const char *const art[NART][8] = {
     {"........", ".h....h.", "h......h", "mmmmmmmm", ".mmmmmm.", ".mmmmmm.", "..mmmm..", "........"},
     {".hhhhhh.", ".hwwwwh.", ".hwwwwh.", ".hmmmmh.", ".hmhhmh.", ".hmmmmh.", ".hmhhmh.", ".hhhhhh."},
     {"........", "..mmmm..", ".mmwmmm.", "mmmmmmmm", "...hh...", "...hh...", "..hhhh..", "........"},
+    {"w.......", ".h......", "..h.....", "...h....", "....h...", ".....hmm", "......mm", ".......h"},
+    {"........", "........", "..mmmm.m", ".mwmmmmm", "mmmmmmmm", ".hhhhhhm", "..hhhh.m", "........"},
 };
 
 static void item_look(int id, int *a, uint16_t *m, uint16_t *h)
@@ -232,7 +234,8 @@ static void item_look(int id, int *a, uint16_t *m, uint16_t *h)
     const item_t *it = &items[id];
     if (it->kind >= K_PICK) {
         *a = it->kind == K_PICK ? A_PICK : it->kind == K_AXE ? A_AXE : it->kind == K_SHOVEL ? A_SHOVEL :
-             it->kind == K_SWORD ? A_SWORD : A_HOE;
+             it->kind == K_SWORD ? A_SWORD : it->kind == K_ROD ? A_ROD : A_HOE;
+        if (it->kind == K_ROD) { *m = RGB565(150, 150, 158); return; }   /* the reel's grey */
         *m = tier_c[it->tier];
         return;
     }
@@ -244,6 +247,8 @@ static void item_look(int id, int *a, uint16_t *m, uint16_t *h)
     case I_RAW_MEAT:    *a = A_MEAT;  *m = RGB565(220, 95, 95); break;
     case I_COOKED_MEAT: *a = A_MEAT;  *m = RGB565(150, 85, 45); break;
     case I_APPLE:       *a = A_APPLE; *m = RGB565(210, 40, 40); break;
+    case I_RAW_FISH:    *a = A_FISH; *m = RGB565(120, 150, 165); *h = RGB565(215, 215, 205); break;
+    case I_COOKED_FISH: *a = A_FISH; *m = RGB565(170, 110, 60); *h = RGB565(215, 170, 110); break;
     case I_MUSHROOM:    *a = A_MUSHROOM; *m = RGB565(150, 100, 55); *h = RGB565(225, 215, 190); break;
     case I_SEEDS:       *a = A_SEEDS; *m = RGB565(120, 175, 60); break;
     case I_WHEAT:       *a = A_WHEAT; *m = RGB565(225, 195, 90); *h = RGB565(170, 140, 60); break;
@@ -323,6 +328,34 @@ uint32_t hand_sig(void)
     int dx, dy;
     hand_offset(&dx, &dy);
     return ((uint32_t)(dx + 64) * 128 + (uint32_t)(dy + 64)) * 256 + (uint32_t)(P.inv[P.sel].n ? P.inv[P.sel].id : 0) + 1;
+}
+
+/* Fishing (fish.c): the line from the rod's tip to the bob or the fish, sagging by its slack, its colour by its
+   tension (yellow pulling hard, red near breaking); with a fish on, the tension's bar under the cross, marked where
+   the line pays out by itself. */
+static void fish_draw(uint16_t *fb, int cx, int cy)
+{
+    float x, y, z, ten, slack;
+    int ex, ey, dx, dy;
+    if (!fish_line(&x, &y, &z, &ten, &slack) || !render_project(x, y, z, &ex, &ey)) return;
+    hand_offset(&dx, &dy);
+    int tx = HAND_X + dx + HAND_S / 2, ty = HAND_Y + dy + HAND_S / 2;   /* the rod's tip: its art's top left */
+    uint16_t c = ten >= 0.8f ? RGB565(235, 60, 40) : ten >= 0.45f ? RGB565(245, 205, 60) : RGB565(225, 225, 215);
+    float sag = 4 + slack * 10;            /* pixels the line hangs at its middle */
+    if (sag > 40) sag = 40;
+    int n = (ex > tx ? ex - tx : tx - ex) + (ey > ty ? ey - ty : ty - ey);
+    if (n > 400) n = 400;
+    for (int i = 0; i <= n; i++) {
+        float s = n ? (float)i / n : 0;
+        int px = tx + (int)((float)(ex - tx) * s), py = ty + (int)((float)(ey - ty) * s + 4 * s * (1 - s) * sag);
+        if (px >= VX && px < VX + LK_VIEW_W && py >= VY && py < VY + LK_VIEW_H) ui_fill(fb, px, py, 1, 1, c);
+    }
+    if (!fish_hooked()) return;
+    int w = (int)(ten * 21 + 0.5f);
+    if (w > 21) w = 21;
+    ui_fill(fb, cx - 10, cy + 7, 21, 3, RGB565(40, 40, 44));
+    ui_fill(fb, cx - 10, cy + 7, w, 3, c);
+    ui_fill(fb, cx - 10 + 12, cy + 6, 1, 5, RGB565(255, 255, 255));   /* 0.55 of the bar: the line pays out from here */
 }
 
 static void hand_draw(uint16_t *fb)
@@ -552,8 +585,10 @@ int charge_bar(void)
 void ui_overlays(uint16_t *fb)
 {
     int cx = VX + LK_VIEW_W / 2, cy = VY + LK_VIEW_H / 2;
-    ui_fill(fb, cx - 4, cy, 9, 1, RGB565(255, 255, 255));
-    ui_fill(fb, cx, cy - 4, 1, 9, RGB565(255, 255, 255));
+    if (!fish_waiting()) {                                  /* (the bob out: no cross over it) */
+        ui_fill(fb, cx - 4, cy, 9, 1, RGB565(255, 255, 255));
+        ui_fill(fb, cx, cy - 4, 1, 9, RGB565(255, 255, 255));
+    }
     if (aim_use)                                            /* the use mark: four corners round the cross, on a block that does something */
         for (int c = 0; c < 4; c++) ui_fill(fb, cx - 6 + (c & 1) * 11, cy - 6 + (c >> 1) * 11, 2, 2, RGB565(255, 255, 255));
     int bar = charge_bar();                                 /* the attack's charge: a bar under the cross */
@@ -561,6 +596,7 @@ void ui_overlays(uint16_t *fb)
         ui_fill(fb, cx - 4, cy + 7, 9, 2, RGB565(40, 40, 44));
         ui_fill(fb, cx - 4, cy + 7, bar, 2, RGB565(200, 200, 200));
     }
+    fish_draw(fb, cx, cy);
     hand_draw(fb);
 
     /* hotbar (each group skipped whole when the strip being drawn misses it) */

@@ -51,7 +51,7 @@ static const char *const sfx_name[NSFX] = {
     "back", "no", "step_stone", "step_wood", "step_gravel", "step_leaf", "vanish", "dusk", "dawn", "door_shut", "pour", "scoop", "thunder", "roof", "rain",
     "step_dirt", "step_sand", "step_snow", "step_ice", "dig_grass", "dig_sand", "dig_gravel", "dig_snow", "dig_ice",
     "break_grass", "break_sand", "break_gravel", "break_snow", "break_leaf", "break_ice", "swim", "stream",
-    "yip", "wings", "scold",
+    "yip", "wings", "scold", "plip", "plunk", "reel", "cast", "snap",
 };
 
 /* the spec: each sound's category, so its loudness band */
@@ -76,6 +76,7 @@ static const uint8_t sfx_cat[NSFX] = {
     [SFX_BREAK_SAND] = ACT, [SFX_BREAK_GRAVEL] = ACT, [SFX_BREAK_SNOW] = ACT, [SFX_BREAK_LEAF] = ACT, [SFX_BREAK_ICE] = ACT,
     [SFX_SWIM] = STP, [SFX_STREAM] = AMB,
     [SFX_YIP] = CRE, [SFX_WINGS] = CRE, [SFX_SCOLD] = CRE,
+    [SFX_PLIP] = CRE, [SFX_PLUNK] = ACT, [SFX_REEL] = STP, [SFX_CAST] = ACT, [SFX_SNAP] = ACT,
 };
 
 static void wav(const char *path, const int16_t *s, int n)

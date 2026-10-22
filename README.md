@@ -34,6 +34,7 @@ In the world click the window to capture the mouse. Closing the window saves.
 | Sneak (won't fall off edges) | Shift | B |
 | Break (hold) / attack | left click | right trigger |
 | Use / place / eat / open | right click | left trigger |
+| Fish (rod in hand) | right click: cast where you aim; again when the bob goes under: strike; hold: reel | left trigger |
 | Hotbar | wheel or Z / C | bumpers or D-pad left/right |
 | Inventory + crafting | E or Tab | Back / View |
 | Pause (saves) | Esc (also frees the mouse) | Start |

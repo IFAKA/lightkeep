@@ -184,9 +184,9 @@ static inline int code_flags(int c) { return cflag[c & BM]; }   /* of a raw cell
 enum {
     I_STICK = 64, I_COAL, I_IRON, I_GEM, I_RAW_MEAT, I_COOKED_MEAT, I_APPLE, I_SEEDS, I_WHEAT,
     I_BREAD, I_PICK1, I_PICK2, I_PICK3, I_AXE1, I_AXE2, I_AXE3, I_SHOVEL1, I_SHOVEL2,
-    I_SHOVEL3, I_SWORD1, I_SWORD2, I_SWORD3, I_HOE, I_BUCKET, I_WATER_BUCKET, I_MUSHROOM, NITEM
+    I_SHOVEL3, I_SWORD1, I_SWORD2, I_SWORD3, I_HOE, I_BUCKET, I_WATER_BUCKET, I_MUSHROOM, I_ROD, I_RAW_FISH, I_COOKED_FISH, NITEM
 };
-enum { K_NONE, K_BLOCK, K_MAT, K_FOOD, K_PICK, K_AXE, K_SHOVEL, K_SWORD, K_HOE };
+enum { K_NONE, K_BLOCK, K_MAT, K_FOOD, K_PICK, K_AXE, K_SHOVEL, K_SWORD, K_HOE, K_ROD };
 
 typedef struct { const char *name; uint8_t kind, tier, food; } item_t;
 extern const item_t items[NITEM];
@@ -223,6 +223,7 @@ typedef struct {
 #include "eco.h"
 #include "small.h"
 #include "signs.h"
+#include "fish.h"
 #include "kinds.h"
 #include "items.h"
 #include "ui.h"
@@ -247,6 +248,7 @@ typedef struct {
 extern int cur_slot;                       /* world slot being played, -1 = not saved */
 extern int aim_use;                        /* the cross rests on a block that does something when used: the use mark */
 void start_world(int slot, int mode);      /* slot 1..3 (load or new), -1 = daily / unsaved */
+void tool_wear(int n);                     /* the tool in hand wears n uses (breaks at none left) */
 void quit_to_title(void);
 void title_photos(int slot, bool grid);               /* the title's PHOTOS: this world's photo wall, the world loaded behind it */
 void title_back(void);                     /* ... and leaving it: the title's own world again */
