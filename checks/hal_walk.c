@@ -443,12 +443,12 @@ int main(int argc, char **argv)
     CHECK(glow >= 0.03f, "fireflies on a summer evening (%.0f%% of the time in view)", 100 * glow);
     CHECK(glow_w == 0, "none on a winter evening (%.0f%%)", 100 * glow_w);
     float newk = 0, frog_w = 0;                             /* LIFE.md step 3: the four new slots are theirs, and none come yet (steps 7-9) */
-    for (int z = 0; z < 4; z++) for (int k = SK_FROG + 1; k < SK_N; k++) newk += s[z].sk[k] + su[z].sk[k] + ev[z].sk[k] + wi[z].sk[k];
+    for (int z = 0; z < 4; z++) for (int k = SK_FROG + 1; k < SK_N; k++) if (k != SK_BAT && k != SK_MOTH) newk += s[z].sk[k] + su[z].sk[k] + ev[z].sk[k] + wi[z].sk[k];
     for (int z = 0; z < 4; z++) frog_w += wi[z].sk[SK_FROG];
     printf("frogs in view on the walks: a spring morning %.1f%%, a summer day %.1f%%, a summer evening %.1f%%, a winter evening %.1f%%\n",
            25 * (s[0].sk[SK_FROG] + s[1].sk[SK_FROG] + s[2].sk[SK_FROG] + s[3].sk[SK_FROG]), 25 * (su[0].sk[SK_FROG] + su[1].sk[SK_FROG] + su[2].sk[SK_FROG] + su[3].sk[SK_FROG]),
            25 * (ev[0].sk[SK_FROG] + ev[1].sk[SK_FROG] + ev[2].sk[SK_FROG] + ev[3].sk[SK_FROG]), 25 * frog_w);
-    CHECK(newk == 0, "no bat, dragonfly, heron or mouse comes before its own step (%.1f%%)", 100 * newk);
+    CHECK(newk == 0, "no dragonfly, heron or mouse comes before its own step (%.1f%%)", 100 * newk);
     CHECK(frog_w == 0, "no frog on a winter walk (%.1f%%)", 100 * frog_w);
     hour = -1;
 
@@ -1007,6 +1007,134 @@ int main(int argc, char **argv)
         }
         fish_clear(); small_clear();
         climate_hold(-1, -1); hold_hour = false; hour = -1;
+    }
+    /* bats and moths (LIFE.md step 7): on summer evenings by each land's start, dry: the first bat 20-35 game minutes
+       after sunset (R10; a 32-frame step and a roll on top: 40 at most), none before, none by day, in rain or under
+       5 C; their spots over water more often than the water's share of the ground round; out of a cave mouth near; moths
+       only at a light, on warm nights, and bats hunting there; the bites where they fall in */
+    {
+        int L = LK_DAY_LEN, M1 = L / 1440, nev = 0, early = 0, late = 0, none = 0, cold_n = 0, cold_b = 0, day_b = 0, rain_b = 0, rk_n[3] = {0}, out_n = 0, out_roost = 0;
+        uint32_t fr = 3000000;
+        long spots = 0, wet_spots = 0;
+        double share = 0;                              /* the water's share of the ground round each land, by its bat sightings */
+        hold_hour = true;
+        for (int z = 0; z < 4; z++) {
+            world_load((float)lx_[z] + 0.5f, (float)lz_[z] + 0.5f);
+            int px = lx_[z], pz = lz_[z], wx = 0, wz = 0, top;
+            long ring = 0, wet_ring = 0, sp0 = spots;
+            for (int r = 1; r < 40 && !wx; r++) for (int a = 0; a < 8 * r; a++) {   /* the nearest water: stand 6 blocks off it */
+                int x = px + (int)lroundf((float)r * cosf((float)a * 6.2832f / (8 * r))), zz = pz + (int)lroundf((float)r * sinf((float)a * 6.2832f / (8 * r)));
+                if (fish_depth(x, zz, &top)) { wx = x; wz = zz; break; }
+            }
+            if (wx) {
+                float d = sqrtf((float)((wx - px) * (wx - px) + (wz - pz) * (wz - pz)));
+                px = wx - (int)lroundf(6 * (float)(wx - px) / d); pz = wz - (int)lroundf(6 * (float)(wz - pz) / d);
+                world_load((float)px + 0.5f, (float)pz + 0.5f);
+            }
+            for (int e = 0; e < 26; e++) {
+                int day = e < 24 ? WARMEST - 12 + e : 3 * SEASON_D + SEASON_D / 2 + e;   /* 24 summer evenings, two midwinter */
+                M.day = (uint16_t)day;
+                P.x = (float)px + 0.5f; P.z = (float)pz + 0.5f; P.y = (float)colh_at(px, pz); P.vx = P.vy = P.vz = 0;
+                M.tod = (uint32_t)(night_start() + 30 * M1);
+                int c = (climate_temp_now(px, pz) - T_FREEZE) / DEG, b0 = small_bats, bn = small_bats, first = -1;   /* (the warmth as the bats come out) */
+                small_clear(); climate_hold(0, 0);
+                for (int t = night_start() - 30 * M1; t < night_start() + 240 * M1; t++) {
+                    M.tod = (uint32_t)t;
+                    small_tick(fr++);
+                    if (first < 0 && small_bats > b0) first = (t - night_start()) / M1;
+                    if (small_bats > bn) {                 /* one came out: from the roost, where one is near */
+                        int rx, rz, rk = small_roost(&rx, &rz);
+                        bn = small_bats;
+                        if (rk && (rx - px) * (rx - px) + (rz - pz) * (rz - pz) <= 24 * 24) {
+                            small_see_t o;
+                            bool at = false;
+                            out_n++;
+                            for (int i = 0; i < SMALL_N * 3; i++)
+                                if (small_see(i, &o) && o.kind == SK_BAT && fabsf(o.x - (float)rx - 0.5f) < 2 && fabsf(o.z - (float)rz - 0.5f) < 2) at = true;
+                            out_roost += at;
+                        }
+                    }
+                    if (fr % 32) continue;
+                    small_see_t o;
+                    for (int i = 0; i < SMALL_N * 3; i++)
+                        if (small_see(i, &o) && o.kind == SK_BAT && fr % 96 == 0) { int top; spots++; wet_spots += fish_depth(o.hx, o.hz, &top) > 0; }
+                }
+                if (e == 0) {                              /* the ground round: the share of water among the columns a bat may feed over */
+                    for (int k = 0; k < 4000; k++) {
+                        uint32_t g = hash4(k, z, 7, 0xBA0);
+                        float a = (float)(g & 1023) * (6.2832f / 1024), r = (float)(5 + (g >> 10) % 10);
+                        int bx = ffloor(P.x + cosf(a) * r), bz = ffloor(P.z + sinf(a) * r), top, gy = colh_at(bx, bz), b = gy > 0 && gy < WH ? get(bx, gy - 1, bz) : AIR;
+                        if (fish_depth(bx, bz, &top)) { ring++; wet_ring++; }
+                        else if (b == GRASS || b == DIRT || b == SAND || b == SNOW || b == GRAVEL || b == FARMLAND) ring++;
+                    }
+                }
+                { int rx, rz; rk_n[small_roost(&rx, &rz)]++; }
+                if (c < 5) { cold_n++; cold_b += small_bats - b0; continue; }
+                if (c < 12) continue;
+                nev++;
+                if (first < 0) none++;
+                else if (first < 20) early++;
+                else if (first > 40) late++;
+            }
+            if (ring) share += (double)(spots - sp0) * wet_ring / ring;
+            /* by day and in rain, a summer day */
+            int b0 = small_bats;
+            small_clear(); climate_hold(0, 0);
+            for (int f = 0; f < 20 * 60 * TARGET_FPS; f++) { M.day = WARMEST; M.tod = (uint32_t)(L * 20 / 100 + f / 8); small_tick(fr++); }
+            day_b += small_bats - b0; b0 = small_bats;
+            small_clear(); climate_hold(200, 0);
+            for (int f = 0; f < 20 * 60 * TARGET_FPS; f++) { M.day = WARMEST; M.tod = (uint32_t)(night_start() + 30 * M1 + f / 4); small_tick(fr++); }
+            rain_b += small_bats - b0;
+        }
+        climate_hold(0, 0);
+        printf("bats on %d warm summer evenings: the first before 20 min %d, after 40 %d, none %d; %d on %d cold evenings, %d by day, %d in rain\n",
+               nev, early, late, none, cold_b, cold_n, day_b, rain_b);
+        CHECK(nev >= 24 && early == 0 && late + none <= nev / 8, "the first bat 20-40 game minutes after sunset on a warm evening (%d of %d, %d early)", nev - late - none - early, nev, early);
+        CHECK(cold_n > 0 && cold_b == 0 && day_b == 0 && rain_b == 0, "none under 5 C, by day or in rain (%d, %d, %d)", cold_b, day_b, rain_b);
+        float ws = spots ? (float)wet_spots / spots : 0, wr = spots ? (float)(share / spots) : 0;
+        printf("bats over water: %.0f%% of %ld sightings, water %.0f%% of the open ground round\n", 100 * ws, spots, 100 * wr);
+        CHECK(spots >= 20 && (wr < 0.02f || ws >= 1.5f * wr), "more over water than its share of the ground (%.0f%% against %.0f%%)", 100 * ws, 100 * wr);
+        printf("roosts by the evening's end: a cave mouth %d, an old tree %d, none %d of %d; bats out with one within 24 blocks: %d of %d from it\n",
+               rk_n[2], rk_n[1], rk_n[0], 4 * 26, out_roost, out_n);
+        CHECK(rk_n[1] + rk_n[2] > 0 && out_n > 0 && out_roost * 10 >= out_n * 9, "bats come out of a roost near (%d of %d)", out_roost, out_n);
+        /* moths at a light: a torch on open ground by the first land's start on a warm night and on a cold one; none
+           with no light; bats at it; and fish: the bites where its moths fall in */
+        {
+            int z = 0, px = lx_[z], pz = lz_[z];
+            world_load((float)px + 0.5f, (float)pz + 0.5f);
+            int tx = px + 3, tz = pz, ty = colh_at(tx, tz);
+            M.day = WARMEST; int c = (climate_temp_now(px, pz) - T_FREEZE) / DEG;
+            long seen[2] = {0}, far = 0, unlit = 0, at_light = 0, bat_n = 0;
+            for (int pass = 0; pass < 3; pass++) {             /* 0 no light, 1 a warm night with a torch, 2 a cold one */
+                if (pass == 1) set_block(tx, ty, tz, TORCH);
+                int day = pass < 2 ? WARMEST : 3 * SEASON_D + SEASON_D / 2;
+                small_clear(); climate_hold(0, 0);
+                for (int f = 0; f < 20 * 60 * TARGET_FPS; f++) {
+                    M.day = (uint16_t)day; M.tod = (uint32_t)(night_start() + 40 * M1 + f / 4);
+                    P.x = (float)px + 0.5f; P.z = (float)pz + 0.5f; P.y = (float)colh_at(px, pz);
+                    small_tick(fr++);
+                    if (f % 30) continue;
+                    small_see_t o;
+                    for (int i = 0; i < SMALL_SEE; i++) {
+                        if (!small_see(i, &o)) continue;
+                        if (o.kind == SK_BAT) { bat_n += pass == 1; at_light += pass == 1 && abs(o.hx - tx) + abs(o.hz - tz) == 0; }
+                        if (o.kind != SK_MOTH) continue;
+                        if (pass == 0) unlit++;
+                        else seen[pass - 1]++;
+                        float dx = o.x - tx - 0.5f, dz = o.z - tz - 0.5f;
+                        far += dx * dx + dz * dz > 1.6f * 1.6f;
+                    }
+                }
+            }
+            set_block(tx, ty, tz, AIR);
+            printf("moths at a torch: %ld seen a second on a warm night (%d C), %ld on a cold one, %ld with no light, %ld more than 1.6 blocks off; bats there %ld of %ld\n",
+                   seen[0], c, seen[1], unlit, far, at_light, bat_n);
+            CHECK(seen[0] > 0 && unlit == 0 && far == 0, "moths only at a light (%ld at it, %ld with none, %ld off it)", seen[0], unlit, far);
+            CHECK(seen[1] == 0, "none on a cold night (%ld)", seen[1]);
+            CHECK(at_light > 0, "bats hunt at the light (%ld of %ld sightings)", at_light, bat_n);
+        }
+        climate_hold(-1, -1); hold_hour = false; hour = -1;
+        small_clear();
     }
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

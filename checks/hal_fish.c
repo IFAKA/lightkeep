@@ -13,6 +13,8 @@
  *            a cast takes one worm from the bag, the fish that takes has it, a cast with no bite keeps it
  *   frog     a frog on the hook: only fish of 0.25 kg up take it (life.h's window for a 25 g frog), bigger than a bare
  *            hook's; one frog a cast; in shallow water with a worm too, the worm goes on
+ *   moths    a light by the water with its moths: bites 1.3 .. 1.6 (moths falling in: land insects are 44% of what
+ *            stream fish eat, Nakano & Murakami 2001; lamps draw fish, FAO light fishing); one farther off: none more
  *   rises    rings at dusk / noon 3 or more (the evening rise); rings fall on rich water: a deep column / a
  *            shallow one 2.5 or more
  *   depth    a fish's mean mass rises with depth (Heincke's law)
@@ -254,6 +256,14 @@ int main(int argc, char **argv)
     tod = noon; step();
     printf("hour: dawn %d, dusk %d, noon %d\n", rd, rk, r6);
     CHECK(rd * 100 >= r6 * 108 && rd * 100 <= r6 * 125 && rk * 100 >= r6 * 108 && rk * 100 <= r6 * 125, "dawn and dusk / noon 1.08 .. 1.25 (%d %d / %d)", rd, rk, r6);
+
+    /* ---------- moths: a light by the water ---------- */
+    small_put_moths(deep_x + 2, gy, open_z, MOTH_PER); int rm = fish_rate(deep_x, open_z);
+    small_put_moths(deep_x + 6, gy, open_z, MOTH_PER); int rf = fish_rate(deep_x, open_z);
+    small_clear();
+    printf("moths: a light 2 blocks off with %d moths %d, 6 off %d, none %d\n", MOTH_PER, rm, rf, r6);
+    CHECK(rm * 100 >= r6 * 130 && rm * 100 <= r6 * 160, "moths falling in from a light by the water: bites 1.3 .. 1.6 (%d / %d)", rm, r6);
+    CHECK(rf == r6, "a light farther than the moths fall: no change (%d / %d)", rf, r6);
 
     /* ---------- cold ---------- */
     M.day = SEASON_D * 3 + SEASON_D / 2;                       /* midwinter */

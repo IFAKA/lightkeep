@@ -124,6 +124,15 @@ twice as often after rain, half by a river: a croak on the plain and in the cold
 frog's crek in the wet land. While the year warms toward its peak, black tadpole clouds wriggle in shallows 1-2 deep
 of 6 C up, fewer where fish are many; none after the warmest day. TK_FROG logs plops, catches, hooks, the chorus and
 tadpoles seen.
+Bats and moths (LIFE.md 7): on dry evenings of 5 C up (more toward 12 C) bats come out 20-35 game minutes after
+sunset, two near at most, fewer after the first two hours, home half an hour before dawn. Each comes from the roost
+the night's sweep found within 24 blocks (a cave mouth first, then an old tree or snag), flying out of it, or in from
+farther off; it feeds a minute or two at a spot in a jinking loop, then moves on: to a light with moths first, then
+over water (six times a column of open ground), a clearing in a wood twice open ground, never over leaves. On warm
+nights (13 C up, all from 18 C), dry, half under a bright moon, moths circle each placed light open to the sky (the
+3 nearest within 16 blocks) and the light in your hand, up to 4 each. Moths at a light within 3 blocks of water fall
+in: bites, rises and fish seen there up to 1.5 times. TK_BAT logs bats out (from which roost, to what), moths at a
+light, bats hunting at one, and bites where moths fall in.
 
 Body heat (body.c, milestone 16): what you feel sets a heat your body drifts to, half the way in 30 game minutes, as
 Cataclysm: DDA's: the air (the climate with its season, 5 C either side by the hour, under ground the year's mean as a

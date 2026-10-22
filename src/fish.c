@@ -9,6 +9,10 @@
  *   warmth    the water's (0.7 of the air's swing round its year: Mohseni 1998): best within 4 C of the place's own best (its year's mean + 6 C,
  *             14..26 C), a quarter 12 C colder, a fifth 10 C warmer (trout feed most at 10-18 C, sluggish under, stressed over)
  *   the hour  dawn and dusk a sixth more (walleye anglers did 10-15% better then: the Escanaba creel)
+ *   moths     a light open to the sky within 3 blocks of the water on a warm night (small.c): its moths fall in, an
+ *             eighth more for each (four: half again). Land insects falling in are 44% of a forest stream fish's food in
+ *             the year (Nakano & Murakami 2001), and lights over water draw fish to feed (the lamps of light fishing,
+ *             FAO); the bait's twice stays the bigger lever. The rises and the fish seen show it first
  *   fished    a spot fished out at half till the next day; one scared at a quarter for 40 s
  *   bait      a worm on the hook (signs.c: picked up off wet ground, or dug) twice: live bait caught 2.3 times the
  *             fish an hour of artificial lures (0.44 against 0.19 a hour: Bailey et al. 2019, Wisconsin creel) and
@@ -52,6 +56,8 @@ static int iab(int v) { return v < 0 ? -v : v; }   /* (the board links no libc a
 #define SLOT     (30 * 30)                 /* frames a fish keeps its square */
 #define TADS_K   5                         /* a shallow square's chance of tadpoles, per frog_k: a quarter of a warm spring pond's */
 #define FROG_KG  0.025f                    /* a frog on the hook: a fish takes it if its prey window holds this */
+#define MOTH_FALL 3                        /* blocks from a light its moths fall in the water */
+#define MOTH_FISH 32                       /* bites per 256 for each moth at it: four, half again */
 
 typedef struct { float x, z; uint8_t y, t, big, pad; } ring_t;
 static ring_t ring[FISH_RINGS];
@@ -172,6 +178,7 @@ static int spot_k(int x, int z, int *top, int *d)   /* the fish a spot holds, pe
     int r = *d == 1 ? 64 : *d == 2 ? 179 : 256;
     r = r * cover_k(x, *top, z) >> 8;
     r = r * temp_k(x, z) >> 8;
+    r = r * (256 + MOTH_FISH * small_moths(x, z, MOTH_FALL)) >> 8;   /* moths at a light by the water fall in */
     for (int k = 0; k < 4; k++)
         if (fished[k].day == (uint16_t)(M.day + 1) && iab(fished[k].x - x) <= 3 && iab(fished[k].z - z) <= 3) r >>= 1;
     for (int k = 0; k < 4; k++)
@@ -637,6 +644,7 @@ void fish_tick(uint32_t frame, bool rod)
             F.gene = (uint8_t)g;
             F.nib = (uint8_t)(roll(4) % 4); F.next = (uint16_t)(20 + roll(6) % 30);
             F.st = FS_NIB; F.take = F.dip = 0; F.bait = 0;   /* it has the bait, whatever comes of it */
+            if (small_moths(ffloor(F.bx), ffloor(F.bz), MOTH_FALL)) trail(TK_BAT, 3);
         }
         break;
     case FS_NIB:

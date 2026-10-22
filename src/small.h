@@ -14,8 +14,8 @@
 #define SMALL_FLEE 10                      /* blocks: a bird flies up as you come this near (a town's land: half) */
 #define SMALL_SCOLD 10.0f                  /* a bird scolds a fox this near, and flies */
 #define SMALL_HEED  14.0f                  /* the grazers this near the scold heed it */
-enum { SK_NONE, SK_BIRD, SK_FLY, SK_GLOW, SK_FROG, SK_BAT, SK_DART, SK_HERON, SK_MOUSE, SK_N };
-                                        /* a bird; a butterfly; a firefly; a frog; a bat; a dragonfly; a heron; a mouse */
+enum { SK_NONE, SK_BIRD, SK_FLY, SK_GLOW, SK_FROG, SK_BAT, SK_DART, SK_HERON, SK_MOUSE, SK_MOTH, SK_N };
+                                        /* a bird; a butterfly; a firefly; a frog; a bat; a dragonfly; a heron; a mouse; a moth (at a light, no slot) */
 #define SMALL_MED(look) ((look) >> 3 & 3)  /* a LIFE.md kind's medium (LM_*, kinds.h) in its look's bits 3-4; bits 0-2 which one */
 typedef struct { float x, y, z; int16_t hx, hz; uint8_t kind, look, wing, who, trunk, medium; } small_see_t;   /* look: a bird's song, a butterfly's colour,
                                            the rest's variant; wing: 0 sitting, 1 up, 2 down; who: which one (kinds.c bird_body);
@@ -26,9 +26,11 @@ void   small_tick(uint32_t frame);
 void   small_scare(float x, float z);
 void   small_put(int x, int z);           /* (tests) a bird sitting here */
 void   small_put_as(int x, int z, int song, bool fly);   /* (tests) a bird of this song sitting here, or passing over */      /* something ran here: the birds sitting near fly up */
-#define SMALL_SEE (SMALL_N * 3)            /* what may show: a firefly's place holds three */
+#define MOTH_PER  4                        /* moths at a light at most */
+#define SMALL_SEE (SMALL_N * 3 + 4 * MOTH_PER)   /* what may show: a firefly's place holds three; then the moths at three placed lights and your own */
 void   small_put_fly(int x, int z, int look);   /* (tests) a butterfly round here */
 void   small_put_kind(int x, int y, int z, int kind, int medium, int look);   /* (tests) one of a LIFE.md kind here (SK_FROG..) */
+void   small_put_moths(int x, int y, int z, int n);   /* (tests) n moths at the light there */
 bool   small_see(int i, small_see_t *s);   /* i < SMALL_SEE: one there and showing now */
 uint32_t small_sig(void);                  /* where they are: the view redraws */
 extern int small_flushes;                  /* birds that flew up (tests) */
@@ -40,6 +42,13 @@ bool   small_frog_at(int x, int z);        /* (tests) a frog sitting on this ban
 bool   small_frog_take(int x, int y, int z);   /* the break press on block x, y, z: a frog there taken (the caller gives I_FROG) */
 int    small_pond(int *x, int *z);         /* the water frogs call from now: 0 none, 1 a river, 2 still water */
 extern int small_plops, small_frogs;       /* (tests) frogs that plopped in from you; frogs come on banks */
+/* Bats and moths (LIFE.md step 7): moths at a light open to the sky on a warm night (13 C up, all from 18), none in
+   rain, half under a bright moon; bats out of the nearest roost (a cave mouth, an old tree) 20-35 game minutes after
+   sunset, 5 C up, no rain, feeding a minute or two at a light with moths, over water or over open ground. */
+int    small_moths(int x, int z, int r);   /* moths at the placed light nearest x, z within r blocks (fish.c: they fall in) */
+int    small_roost_k(int x, int z);        /* a roost there: 2 a cave mouth, 1 an old tree, 0 none */
+int    small_roost(int *x, int *z);        /* the roost the night's sweep found (its kind, 0 none) */
+extern int small_bats;                     /* (tests) bats that came out */
 size_t small_ram(void);
 
 #endif /* LK_SMALL_H */

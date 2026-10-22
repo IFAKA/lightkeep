@@ -1516,11 +1516,12 @@ static void add_small(void)
                               {0, 0, 0, 1, 0, 0, 0,  0, 1, 1, 1, 1, 1, 0,  1, 1, 0, 1, 0, 1, 1}},
                 dart[2][12] = {{0, 2, 2, 2, 2, 0,  1, 1, 1, 1, 1, 1}, {0, 0, 2, 2, 0, 0,  1, 1, 1, 1, 1, 1}},   /* wings out, then back; the body */
                 heron[28] = {0, 1, 1, 1,  0, 1, 0, 0,  1, 1, 0, 0,  1, 1, 1, 0,  1, 1, 1, 1,  0, 1, 0, 0,  0, 1, 0, 0},   /* head and bill, the neck's S, legs */
-                mouse[10] = {0, 0, 1, 1, 1,  1, 1, 1, 1, 0};   /* body, and the tail behind */
+                mouse[10] = {0, 0, 1, 1, 1,  1, 1, 1, 1, 0},   /* body, and the tail behind */
+                moth[3] = {1, 2, 1};   /* wings, the body */
             small_body_t b;
             small_body(o.kind, o.look, o.hx, o.hz, o.who, &b);
             uint16_t c = RGB565(b.r, b.g, b.b), c2 = RGB565(b.r2, b.g2, b.b2);
-            float L = b.len, least = o.kind == SK_DART ? 0.12f : o.kind == SK_FROG && o.medium != LM_WATER ? 0.22f : 0.16f;   /* drawn at least this long: a mouse,
+            float L = b.len, least = o.kind == SK_DART || o.kind == SK_MOTH ? 0.12f : o.kind == SK_FROG && o.medium != LM_WATER ? 0.22f : 0.16f;   /* drawn at least this long: a mouse,
                 a dragonfly twice their size, a frog out of the water three times (its 5 by 3 outline 5 pixels wide 3 blocks off, where it plops in),
                 or at 3 blocks they are a smudge */
             if (L < least) L = least;
@@ -1532,7 +1533,11 @@ static void add_small(void)
                 else if (o.wing) add_rim(o.x, o.y + L * 0.2f, o.z, L * 1.3f, L * 0.4f, leap, 6, 2, c, c2);
                 else add_rim(o.x, o.y + L * 0.3f, o.z, L, L * 0.6f, frog, 5, 3, c, c2);
                 break;
-            case SK_BAT: add_shape(o.x, o.y, o.z, L, L * 0.4f, bat[o.wing == 2], 7, 3, c, false); break;
+            case SK_BAT: add_rim(o.x, o.y, o.z, L, L * 0.4f, bat[o.wing == 2], 7, 3, c, c); break;   /* its rim parts it from a dusk sky */
+            case SK_MOTH:                              /* in the light's glow: wings open, then a dot as they close */
+                if (o.wing == 1) add_rim(o.x, o.y, o.z, L, L * 0.5f, moth, 3, 1, c, c2);
+                else add_rim(o.x, o.y, o.z, L * 0.4f, L * 0.4f, dot_px, 1, 1, c2, c2);
+                break;
             case SK_DART: add_rim(o.x, o.y + L * 0.06f, o.z, L, L * 0.24f, dart[o.wing == 2], 6, 2, c, c2); break;
             case SK_HERON: {
                 int rows = o.medium == LM_WATER ? 5 : 7;    /* wading: its legs under the water */

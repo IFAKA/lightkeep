@@ -24,6 +24,7 @@
 #include "lightkeep.h"
 
 static int iab(int v) { return v < 0 ? -v : v; }   /* (the board links no libc abs) */
+static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 typedef struct { int16_t x, z; uint8_t y, kind, look, dir; uint16_t t; } sm_t;   /* t: the frame it flew up (low 16 bits, | 1), 0 still there */
 static sm_t sm[SMALL_N];
@@ -48,11 +49,40 @@ int small_flushes;
                                               show about one (a game-scale knob; frog_k's factors carry the place) */
 #define FROG_DIVE (3 * 30)                 /* frames under after a plop */
 #define FROG_EYES (15 * 30)                /* then its eyes at the top, till this */
-static struct { int16_t x, z, bx, bz; uint8_t k, bk; uint16_t i; } pond;   /* the chorus's water (small_pond); bx..bk: this sweep's */
+static struct { int16_t x, z, bx, bz, rx, rz, rbx, rbz; uint8_t k, bk, rk, rbk; uint16_t i; } pond;   /* the chorus's water (small_pond); bx..bk: this sweep's;
+                                              rx..rk: the bats' roost (small_roost), rbx..rbk this sweep's */
 int small_plops, small_frogs;
 
-size_t small_ram(void) { return sizeof sm + sizeof now + sizeof small_flushes + sizeof pond + sizeof small_plops * 2; }
-void small_clear(void) { memset(sm, 0, sizeof sm); memset(&pond, 0, sizeof pond); }
+/* Bats and moths (LIFE.md step 7). Moths come to a light open to the sky at night: the nearest MOTH_N placed ones (a
+   sweep over the edits, 64 a frame) and the one in your hand, up to MOTH_PER each, as the warmth lets a small
+   cold-blooded one out at night (life.h life_hour: none under 13 C, all from 18), none in rain, half under a bright
+   full moon (light traps catch a half to a third as many then: Williams 1936, Yela & Holyoak 1997). Bats leave their
+   roost 20-35 game minutes after sunset (R10, pipistrelles), none under 5 C or in rain: from the nearest cave mouth (a
+   column open 3 blocks under the land's top) or old tree the night's sweep found, else in from farther off. Each feeds
+   a minute or two at a spot, a jinking loop over it, then flies on: a light with moths first (pipistrelles hunt at
+   street lamps: Rydell 1992), then water, a column of it six times one of open ground (bats were busiest over rivers
+   and lakes: Vaughan, Jones & Harris 1997), a clearing in a wood twice; never over a wood's roof. Most in the first
+   two hours; they go home half an hour before dawn. */
+#define BAT_EARLY 20                       /* game minutes after sunset the first leave the roost (R10) */
+#define BAT_LATE  35
+#define BAT_COLD  5                        /* C: none under (R10) */
+#define BAT_MAX   2                        /* at once (of the four LIFE.md slots, beside the frogs) */
+#define BAT_GO    120                      /* frames a bat flies from one spot to the next (20 blocks at 5 m/s) */
+#define BAT_FAR   8                        /* nibble steps of 3 blocks: where a bat with no roost near comes in from */
+#define BL_ROOST  2                        /* look: it came from the roost */
+#define BL_HOME   4                        /* look: going home */
+#define BL_LIT    32                       /* look: its spot a light with moths */
+#define BL_WATER  64                       /* look: its spot over water */
+#define BL_WILD   128                      /* look: the place's own (not a test's) */
+#define MOTH_N    3                        /* placed lights watched */
+#define MOTH_R    16                       /* blocks round you */
+static struct { int16_t x, z; uint8_t y, n; } lit[MOTH_N];   /* y 0: none; n: its moths now */
+static uint16_t lit_i;                     /* the sweep's place in the edits */
+static uint8_t moth_k, held_n;             /* the moths' chance at a light now, of 255; at the light in your hand */
+int small_bats;
+
+size_t small_ram(void) { return sizeof sm + sizeof now + sizeof small_flushes + sizeof pond + sizeof small_plops * 3 + sizeof lit + sizeof lit_i + 2; }
+void small_clear(void) { memset(sm, 0, sizeof sm); memset(&pond, 0, sizeof pond); memset(lit, 0, sizeof lit); moth_k = held_n = 0; }
 
 static int n_of(int k) { int n = 0; for (int i = 0; i < SMALL_N; i++) n += sm[i].kind == k; return n; }
 static int n_worm(void) { int n = 0; for (int i = 0; i < SMALL_N; i++) n += sm[i].kind == SK_BIRD && (sm[i].look & L_WORM); return n; }
@@ -275,15 +305,21 @@ bool small_frog_take(int x, int y, int z)  /* the break press on block x, y, z: 
 
 static void pond_step(void)                /* at night one column of a sweep 4 apart round you: the nearest water with frogs */
 {
-    if (pond.i == 0) { pond.x = pond.bx; pond.z = pond.bz; pond.k = pond.bk; pond.bk = 0; }
+    if (pond.i == 0) {
+        pond.x = pond.bx; pond.z = pond.bz; pond.k = pond.bk; pond.bk = 0;
+        pond.rx = pond.rbx; pond.rz = pond.rbz; pond.rk = pond.rbk; pond.rbk = 0;
+    }
     int gx = pond.i % 17 - 8, gz = pond.i / 17 - 8;
     pond.i = (uint16_t)((pond.i + 1) % (17 * 17));
     uint32_t h = hash4(gx, gz, (int)(now >> 9), 0xF209);
     int x = (ffloor(P.x) & ~3) + gx * 4 + (int)(h & 3), z = (ffloor(P.z) & ~3) + gz * 4 + (int)(h >> 2 & 3), top;
+    float e = ((float)x - P.x) * ((float)x - P.x) + ((float)z - P.z) * ((float)z - P.z);
+    int r = e < 24.0f * 24 ? small_roost_k(x, z) : 0;   /* the bats' roost: a cave mouth before an old tree, then the nearest */
+    float rb = ((float)pond.rbx - P.x) * ((float)pond.rbx - P.x) + ((float)pond.rbz - P.z) * ((float)pond.rbz - P.z);
+    if (r && (r > pond.rbk || (r == pond.rbk && e < rb))) { pond.rbx = (int16_t)x; pond.rbz = (int16_t)z; pond.rbk = (uint8_t)r; }
     int d = fish_depth(x, z, &top);
     if (d < 1 || d > 3 || !frog_k(x, z)) return;   /* the shallows */
     int k = river_bed(x, z) ? 1 : 2;
-    float e = ((float)x - P.x) * ((float)x - P.x) + ((float)z - P.z) * ((float)z - P.z);
     float b = ((float)pond.bx - P.x) * ((float)pond.bx - P.x) + ((float)pond.bz - P.z) * ((float)pond.bz - P.z);
     if (k > pond.bk || (k == pond.bk && e < b)) { pond.bx = (int16_t)x; pond.bz = (int16_t)z; pond.bk = (uint8_t)k; }
 }
@@ -293,6 +329,162 @@ int small_pond(int *x, int *z)             /* the water frogs call from now: 0 n
     if (!pond.k || season_at(pond.x, pond.z, -1) > SUMMER || climate_temp_now(pond.x, pond.z) < deg(13)) return 0;   /* they call to breed, and not under 13 C */
     *x = pond.x; *z = pond.z;
     return pond.k;
+}
+
+int small_roost_k(int x, int z)             /* a bats' roost: 2 a cave mouth (a column open 3 under the land's top), 1 an old tree, 0 none */
+{
+    int top;
+    if (!in_window(x, z)) return 0;
+    if (!fish_depth(x, z, &top) && !river_bed(x, z) && height_at(x, z) - colh_at(x, z) >= 3) return 2;
+    tree_t t;
+    int st = tree_at(x, z, &t);
+    return st == TS_OLD || st == TS_SNAG ? 1 : 0;
+}
+int small_roost(int *x, int *z) { *x = pond.rx; *z = pond.rz; return pond.rk; }
+
+static int gmin(int m) { return m * (LK_DAY_LEN / 1440); }   /* frames in m game minutes */
+
+static int moths_now(void)                 /* the moths' chance at a light now, of 255: night, warmth, rain, the moon */
+{
+    int px = ffloor(P.x), pz = ffloor(P.z), t = (int)M.tod, set = night_start(), c = climate_temp_now(px, pz);
+    if (t < set + gmin(15) || t >= LK_DAY_LEN - gmin(10) || climate_wet() >= 48 || c < deg(13)) return 0;   /* (rain: as the worms read it) */
+    int k = c >= deg(18) ? 255 : 64 + 191 * (c - deg(13)) / (deg(18) - deg(13));
+    return moon_light() > 0 ? k / 2 : k;
+}
+
+static int moths_at(int x, int y, int z)   /* moths at a light there: open to the sky */
+{
+    if (!moth_k || colh_at(x, z) > y + 1) return 0;
+    return (MOTH_PER * moth_k + (int)(hash4(x, y, z, 0xB07) & 255)) >> 8;
+}
+
+static void lights_step(void)              /* every frame: the lights watched still there; 64 edits of the sweep for nearer ones */
+{
+    int px = ffloor(P.x), pz = ffloor(P.z);
+    for (int i = 0; i < MOTH_N; i++) {
+        int x = lit[i].x, y = lit[i].y, z = lit[i].z, b;
+        if (!y) continue;
+        if (!in_window(x, z) || iab(x - px) > MOTH_R + 2 || iab(z - pz) > MOTH_R + 2 || (b = get(x, y, z)) >= NBLOCK || !(bflag[b] & F_LIGHT)) { lit[i].y = 0; lit[i].n = 0; continue; }
+    }
+    for (int k = 0; k < 64 && nedits > 0; k++) {
+        if (lit_i >= nedits) lit_i = 0;
+        const edit_t *e = &edits[lit_i++];
+        int b = edit_block(e->b), x = edit_x(e), y = e->y, z = edit_z(e), d = (x - px) * (x - px) + (z - pz) * (z - pz), far = -1, fd = -1;
+        if (b >= NBLOCK || !(bflag[b] & F_LIGHT) || d > MOTH_R * MOTH_R || !y || !in_window(x, z)) continue;
+        bool in = false;
+        for (int i = 0; i < MOTH_N; i++) {
+            if (lit[i].y == y && lit[i].x == x && lit[i].z == z) in = true;
+            int f = lit[i].y ? (lit[i].x - px) * (lit[i].x - px) + (lit[i].z - pz) * (lit[i].z - pz) : 1 << 30;
+            if (f > fd) { fd = f; far = i; }
+        }
+        if (in || fd <= d) continue;
+        lit[far].x = (int16_t)x; lit[far].z = (int16_t)z; lit[far].y = (uint8_t)y; lit[far].n = 0;
+    }
+}
+
+static void moths(void)                    /* every 32 frames: how many at each light */
+{
+    moth_k = (uint8_t)moths_now();
+    for (int i = 0; i < MOTH_N; i++) {
+        if (!lit[i].y) continue;
+        int n = moths_at(lit[i].x, lit[i].y, lit[i].z);
+        if (n && !lit[i].n) trail(TK_BAT, 1 | n << 3);   /* moths came to a light */
+        lit[i].n = (uint8_t)n;
+    }
+    held_n = (uint8_t)(hl_on ? moths_at(hl_x, hl_y, hl_z) : 0);
+}
+
+int small_moths(int x, int z, int r)       /* moths at the placed light nearest x, z within r blocks (0 none) */
+{
+    int n = 0, best = r * r + 1;
+    for (int i = 0; i < MOTH_N; i++) {
+        int d = (lit[i].x - x) * (lit[i].x - x) + (lit[i].z - z) * (lit[i].z - z);
+        if (lit[i].y && d < best) { best = d; n = lit[i].n; }
+    }
+    return n;
+}
+
+static int bat_k(int x, int z)             /* the bats' chance now, of 256: out from their emergence till half an hour before dawn, warmth, rain */
+{
+    int t = (int)M.tod, set = night_start(), em = set + gmin(BAT_EARLY + (int)(hash4(x >> 5, (int)M.day, z >> 5, 0xBA7) % (BAT_LATE - BAT_EARLY + 1)));
+    int c = climate_temp_now(x, z);
+    if (t < em || t >= LK_DAY_LEN - gmin(30) || climate_wet() >= 48 || c < deg(BAT_COLD)) return 0;
+    int k = c >= deg(12) ? 256 : 64 + 192 * (c - deg(BAT_COLD)) / (deg(12) - deg(BAT_COLD));
+    return t < em + gmin(120) ? k : k / 2;     /* most in the first two hours, when the insects are */
+}
+
+static int bat_spot(uint32_t h, int *x, int *y, int *z)   /* where a bat feeds next: BL_LIT, BL_WATER or 0 (open ground); -1 none */
+{
+    int px = ffloor(P.x), pz = ffloor(P.z), w[MOTH_N + 8], cx[MOTH_N + 8], cy[MOTH_N + 8], cz[MOTH_N + 8], cl[MOTH_N + 8], n = 0, sum = 0;
+    for (int i = 0; i < MOTH_N; i++)               /* a light with moths: a feast */
+        if (lit[i].y && lit[i].n) { cx[n] = lit[i].x; cy[n] = lit[i].y; cz[n] = lit[i].z; cl[n] = BL_LIT; w[n] = 3 * lit[i].n; sum += w[n++]; }
+    for (int k = 0; k < 8; k++) {                  /* 8 columns 5 to 14 blocks round */
+        uint32_t g = hash4(px, k, pz, h);
+        float a = (float)(g & 1023) * (6.2832f / 1024), r = (float)(5 + (g >> 10) % 10);
+        int bx = ffloor(P.x + fcos(a) * r), bz = ffloor(P.z + fsin(a) * r), top, wt;
+        if (!in_window(bx, bz)) continue;
+        if (fish_depth(bx, bz, &top)) { cy[n] = top + 1; cl[n] = BL_WATER; wt = 6; }   /* over water: the midges hatch there */
+        else {
+            int gy = colh_at(bx, bz), b = gy > 0 && gy < WH ? get(bx, gy - 1, bz) : AIR;
+            if (b != GRASS && b != DIRT && b != SAND && b != SNOW && b != GRAVEL && b != FARMLAND) continue;   /* not over a wood's roof, stone or a building */
+            cy[n] = gy; cl[n] = 0; wt = tree_share(bx, bz) ? 2 : 1;   /* a clearing in a wood: its edge */
+        }
+        cx[n] = bx; cz[n] = bz; w[n] = wt; sum += wt; n++;
+    }
+    if (!sum) return -1;
+    int pick = (int)(hash4((int)h, px, pz, 0xBA8) % (uint32_t)sum), i = 0;
+    while (pick >= w[i]) pick -= w[i++];
+    *x = cx[i]; *y = cy[i]; *z = cz[i];
+    return cl[i];
+}
+
+static void bat_from(sm_t *s, int fx, int fz)   /* it flies to its spot from fx, fz (nibbles of 3 blocks: 24 at most) */
+{
+    int dx = clampi((fx - s->x) / 3, -8, 7), dz = clampi((fz - s->z) / 3, -8, 7);
+    s->dir = (uint8_t)((dx & 15) | (dz & 15) << 4);
+    s->t = (uint16_t)(now | 1);
+}
+static int bat_dx(const sm_t *s) { return ((s->dir & 15) ^ 8) - 8; }
+static int bat_dz(const sm_t *s) { return ((s->dir >> 4) ^ 8) - 8; }
+
+static void bats(void)                     /* every 32 frames: a bat moves on, goes home, or comes out */
+{
+    int px = ffloor(P.x), pz = ffloor(P.z), k = bat_k(px, pz), nb = 0, rx, rz, rk = small_roost(&rx, &rz);
+    sm_t *f = NULL;
+    for (int i = SMALL_OLD; i < SMALL_N; i++) {
+        sm_t *s = &sm[i];
+        if (!s->kind) { f = s; continue; }
+        if (s->kind != SK_BAT || !(s->look & BL_WILD)) continue;
+        int age = (uint16_t)(now - s->t);
+        if (s->look & BL_HOME) { if (age >= BAT_GO) { s->kind = 0; f = s; } continue; }
+        nb++;
+        if (!k) {                                  /* dawn near, cold or rain: home, the way it came or to the roost */
+            int hx = rk ? rx : s->x + bat_dx(s) * 3, hz = rk ? rz : s->z + bat_dz(s) * 3, dx = clampi((hx - s->x) / 3, -8, 7), dz = clampi((hz - s->z) / 3, -8, 7);
+            s->dir = (uint8_t)((dx & 15) | (dz & 15) << 4); s->t = (uint16_t)(now | 1); s->look |= BL_HOME | (rk ? BL_ROOST : 0);
+            continue;
+        }
+        if (age < 1800 + (int)(hash4(s->x, s->z, i, 0xBA9) % 1800)) continue;   /* a minute or two at a spot */
+        int x, y, z, c = bat_spot(hash4((int)now, i, 0, 0xBAA), &x, &y, &z);
+        if (c < 0) continue;
+        int ox = s->x, oz = s->z;
+        s->x = (int16_t)x; s->z = (int16_t)z; s->y = (uint8_t)y; s->look = (uint8_t)((s->look & 1) | LM_AIR << 3 | c | BL_WILD);
+        bat_from(s, ox, oz);
+        if (c == BL_LIT) trail(TK_BAT, 2);         /* a bat came to hunt at a light */
+    }
+    if (!k || !f || nb >= BAT_MAX || P.y < (float)colh_at(px, pz) - 3) return;
+    if ((hash4((int)now, px, pz, 0xBAB) & 255) >= (uint32_t)k / 2) return;   /* about a minute apart at the best */
+    int x, y, z, c = bat_spot(hash4((int)now, 0, 1, 0xBAA), &x, &y, &z);
+    if (c < 0) return;
+    *f = (sm_t){(int16_t)x, (int16_t)z, (uint8_t)y, SK_BAT, (uint8_t)((now >> 5 & 1) | LM_AIR << 3 | c | BL_WILD), 0, 0};
+    int fx, fz, d2 = (rx - px) * (rx - px) + (rz - pz) * (rz - pz);
+    if (rk && d2 <= 24 * 24) { fx = rx; fz = rz; f->look |= BL_ROOST; }   /* out of the roost */
+    else {                                         /* in from a roost farther off */
+        float a = (float)(hash4(px >> 5, (int)M.day, pz >> 5, 0xBAC) & 1023) * (6.2832f / 1024);
+        fx = x + (int)(fcos(a) * 3 * BAT_FAR); fz = z + (int)(fsin(a) * 3 * BAT_FAR);
+    }
+    bat_from(f, fx, fz);
+    small_bats++;
+    trail(TK_BAT, 0 | rk * (f->look & BL_ROOST ? 1 : 0) << 3 | (c == BL_LIT ? 2 : c == BL_WATER ? 1 : 0) << 5);   /* a bat came out: from a roost (1 a tree, 2 a mouth), its spot */
 }
 
 static void fly_up(int i, bool town, bool quiet)   /* bird i and those sitting near it fly off, away from you */
@@ -360,6 +552,10 @@ void small_put_kind(int x, int y, int z, int kind, int medium, int look)
             return;
         }
 }
+void small_put_moths(int x, int y, int z, int n)   /* (tests) n moths at the light there */
+{
+    lit[0].x = (int16_t)x; lit[0].y = (uint8_t)y; lit[0].z = (int16_t)z; lit[0].n = (uint8_t)(n < MOTH_PER ? n : MOTH_PER);
+}
 void small_put(int x, int z) { small_put_as(x, z, chorus_song(x, z, 0), false); }
 
 void small_scare(float x, float z)         /* something ran here: the birds sitting near fly up */
@@ -381,7 +577,7 @@ void small_tick(uint32_t frame)
     for (int i = 0; i < SMALL_N; i++) {
         sm_t *s = &sm[i];
         if (!s->kind) continue;
-        if (s->t && s->kind != SK_FROG) { if ((uint16_t)(frame - s->t) >= (s->look & L_PASS ? PASS_T : FLY_T)) land(s); continue; }
+        if (s->t && s->kind == SK_BIRD) { if ((uint16_t)(frame - s->t) >= (s->look & L_PASS ? PASS_T : FLY_T)) land(s); continue; }
         float dx = (float)s->x + 0.5f - P.x, dy = (float)s->y - P.y, dz = (float)s->z + 0.5f - P.z, d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > 34.0f * 34.0f || !in_window(s->x, s->z)) s->kind = 0;
         else if (s->kind == SK_FROG && (s->dir & F_WILD)) {   /* a walker within 3 blocks: it plops in; a sneak or a still one at 1.2 */
@@ -396,8 +592,10 @@ void small_tick(uint32_t frame)
             mobs_heed((float)s->x + 0.5f, (float)s->z + 0.5f, SMALL_HEED, true);
         }
     }
-    if (M.tod >= (uint32_t)night_start()) pond_step(); else pond.k = pond.bk = 0;
+    if (M.tod >= (uint32_t)night_start()) pond_step(), lights_step(); else pond.k = pond.bk = pond.rk = pond.rbk = 0;
     if (frame % 32 == 16) frogs();
+    if (frame % 32 == 0) bats();
+    if (frame % 32 == 8) moths();
     if (frame % 8) return;
     sm_t *o = &sm[frame / 8 % SMALL_OLD];              /* one a step: gone if its weather went */
     if ((o->kind == SK_FLY && !fly_ok(o->x, o->z)) || (o->kind == SK_GLOW && !glow_ok(o->x, o->z))) o->kind = 0;
@@ -418,8 +616,24 @@ void small_tick(uint32_t frame)
     }
 }
 
+static bool moth_see(int i, small_see_t *o)       /* moth i of a light's MOTH_PER: dancing round it, a wing beat in two steps */
+{
+    int l = i / MOTH_PER, m = i % MOTH_PER, n;
+    float cx, cy, cz;
+    if (l < MOTH_N) { if (!lit[l].y || m >= (n = lit[l].n)) return false; cx = (float)lit[l].x + 0.5f; cy = (float)lit[l].y + 0.6f; cz = (float)lit[l].z + 0.5f; }
+    else { if (m >= held_n) return false; cx = P.x; cy = P.y + 1.9f; cz = P.z; }   /* round the light in your hand, about your head */
+    uint32_t q = now & ~3u;
+    float ph = (float)(m * 53 + l * 29) * 0.37f, a = (float)q * (0.16f + 0.03f * (float)m) + ph, r = 0.35f + 0.3f * fsin((float)q * 0.043f + ph) * fsin((float)q * 0.043f + ph);
+    if (l == MOTH_N) r += 0.45f;
+    o->x = cx + r * fcos(a) + 0.08f * fsin(a * 5.3f); o->z = cz + r * fsin(a) + 0.08f * fcos(a * 4.7f); o->y = cy + 0.15f + 0.35f * fsin(a * 0.61f + ph);
+    o->kind = SK_MOTH; o->look = (uint8_t)m; o->wing = (uint8_t)(1 + (q >> 2 & 1)); o->who = (uint8_t)(SMALL_N + i); o->trunk = 0; o->medium = LM_AIR;
+    o->hx = (int16_t)ffloor(cx); o->hz = (int16_t)ffloor(cz);
+    return true;
+}
+
 bool small_see(int i, small_see_t *o)
 {
+    if (i >= SMALL_N * 3) return moth_see(i - SMALL_N * 3, o);
     int j = i % 3;                                     /* a firefly's place holds three; the others one */
     const sm_t *s = &sm[i /= 3];
     if (!s->kind || (j && s->kind != SK_GLOW)) return false;
@@ -455,9 +669,19 @@ bool small_see(int i, small_see_t *o)
             if (wild) { x += (float)d4[s->dir & 3][0] * 0.3f; z += (float)d4[s->dir & 3][1] * 0.3f; }   /* at the bank's edge, facing the water */
             if (!(h & 3) && (now & 63) < 8) { y += 0.15f; x += ((float)(h >> 2 & 3) - 1.5f) * 0.05f * (float)(now & 7); o->wing = 1; }
         }
-    } else if (s->kind == SK_BAT) {                    /* a jinking loop round its spot, 2-4 blocks up, wings fast */
-        float a = (float)q * 0.09f + ph;
-        x += 2.5f * fsin(a) + 0.6f * fsin(a * 3.7f); z += 2.5f * fcos(a * 1.3f) + 0.6f * fcos(a * 4.1f); y += 2.8f + 0.8f * fsin(a * 2.3f);
+    } else if (s->kind == SK_BAT) {                    /* a jinking loop round its spot, 2-4 blocks up (round a light, tighter and at its height), wings fast */
+        float a = (float)q * 0.09f + ph, R = s->look & BL_LIT ? 1.2f : 2.5f;
+        x += R * fsin(a) + 0.6f * fsin(a * 3.7f); z += R * fcos(a * 1.3f) + 0.6f * fcos(a * 4.1f); y += (s->look & BL_LIT ? 0.8f : 2.8f) + 0.8f * fsin(a * 2.3f);
+        int age = (int16_t)(uint16_t)(now - s->t);    /* (t is the frame | 1: on an even frame it is the next one) */
+        if (age < 0) age = 0;
+        if (s->t && (s->look & BL_WILD) && age < BAT_GO) {   /* on its way: from where it was (or to it, going home) */
+            float f = (float)age / BAT_GO, fx = (float)(s->x + bat_dx(s) * 3) + 0.5f, fz = (float)(s->z + bat_dz(s) * 3) + 0.5f;
+            if ((s->look & BL_ROOST) && pond.rk) { fx = (float)pond.rx + 0.5f; fz = (float)pond.rz + 0.5f; }   /* out of (or into) the roost itself */
+            float fy = (float)colh_at(ffloor(fx), ffloor(fz)) + 1.5f;
+            if (s->look & BL_HOME) f = 1 - f;
+            if (fy > (float)WH) fy = y;
+            x = fx + (x - fx) * f; z = fz + (z - fz) * f; y = fy + (y - fy) * f + 1.5f * fsin(3.1416f * f);
+        } else if (s->look & BL_HOME) return false;
         o->wing = 1 + (now >> 1 & 1);
     } else if (s->kind == SK_DART) {                   /* hovers a second, darts to the next spot in four frames */
         uint32_t k = now >> 5, a = hash4(s->x, s->z, (int)k, 73), b = hash4(s->x, s->z, (int)k - 1, 73);
