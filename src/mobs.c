@@ -23,7 +23,7 @@ bool gloom_ways = true;                    /* tests turn it off to compare with 
 
 void mobs_clear(void) { memset(mobs, 0, sizeof mobs); }
 
-const char *mob_name(int type) { return type == MOB_GLOOM ? "GLOOM" : type == MOB_BOAR ? "BOAR" : type == MOB_OWL ? "OWL" : "BUNNY"; }
+const char *mob_name(int type) { return type == MOB_GLOOM ? "GLOOM" : type == MOB_BOAR ? "BOAR" : type == MOB_OWL ? "OWL" : type == MOB_FOX ? "FOX" : "BUNNY"; }
 
 void pet_name(const pet_t *p, char *out)
 {
@@ -211,6 +211,21 @@ int wild_cap(int season, int grazers, bool land, bool rain)
     return cap + (land ? 2 : 0) - rain;                    /* a woken land; the rain: one fewer */
 }
 
+/* A hunter comes out where its cell has hunters: one at a time, most at dusk and dawn, when foxes hunt; at the usual
+   count about one in three minutes near you (a spawn's try every 40 frames, a third of them for the wild). */
+static bool spawn_fox(mob_t *m, int x, int y, int z, uint32_t r)
+{
+    for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_FOX && !mobs[i].pet) return false;
+    int h = wild_hunters(x, z) * FOX_RATE / 128, dusk = sky_S >= 2 && sky_S <= 5;
+    r = hash4((int)r, x, z, 77);                               /* its own draw: spawn's r has chosen the place */
+    if ((int)(r & 1023) >= (dusk ? h * 3 : h) || get(x, y - 1, z) != GRASS || !standable(x, y, z)) return false;
+    memset(m, 0, sizeof *m);
+    int gk = eco_trait(x, z, EK_HUNTER, hash4((int)r, x, z, 93));
+    m->type = MOB_FOX; m->hp = 6; m->gene = (uint8_t)gk; m->home = (uint8_t)kind_home(x, z);
+    m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
+    return true;
+}
+
 static void spawn(uint32_t frame)
 {
     int nh = 0, np = 0, free_i = -1;
@@ -240,6 +255,7 @@ static void spawn(uint32_t frame)
         if (!land || !((r >> 26) & 1)) return;             /* a woken land: no Gloom here, a second chance for a bunny or boar */
     }
     int y = colh[col_of(x, z)], ssn = season_now();
+    if (spawn_fox(m, x, y, z, r)) return;
     int g = wild_grazers(x, z), cap = wild_cap(ssn, g, land, climate_wet() >= SHELTER_RAIN);
     bool moonlit = mood.night && moon_light() > 0;        /* fewer Glooms out: the grazers come out by a full moon, half as many */
     if (moonlit) cap /= 2;
@@ -317,6 +333,10 @@ static void kill(mob_t *m, bool by_player)
         tally_wild(n > 0);
         eco_killed(ffloor(m->x), ffloor(m->z), EK_GRAZER, m->gene);
     }
+    if (by_player && m->type == MOB_FOX) {                  /* one hunter fewer in its cell: its grazers grow */
+        eco_killed(ffloor(m->x), ffloor(m->z), EK_HUNTER, m->gene);
+        tally_kill(MOB_FOX); trail(TK_KILL, MOB_FOX);
+    }
     if (by_player && m->type == MOB_GLOOM) {
         director_event(0);
         album_find(AL_MOB, MOB_GLOOM);
@@ -340,6 +360,7 @@ void mob_hit(int i, int dmg, float dx, float dz)
     m->hp -= dmg;
     m->hurt = 8;
     if (m->type == MOB_BOAR) m->flee = 90;
+    if (m->type == MOB_FOX) { m->flee = 150; m->pad1 = 0; }
     sfx_at_pitch(m->type == MOB_GLOOM ? SFX_MOB_HURT : SFX_OINK, mob_young(m) ? 5 : 0, m->x, m->y + 0.5f, m->z);
     if (m->hp <= 0) { m->kx *= 1.6f; m->kz *= 1.6f; kill(m, true); }   /* the last blow sends it further */
 }
@@ -440,7 +461,8 @@ void mob_use(int i, int held)
         return;
     }
     if (!likes(m->type, held)) {
-        if (m->type == MOB_BOAR) toast("BOARS LOVE APPLES", "AND WHEAT");
+        if (m->type == MOB_FOX) toast("A FOX TAKES NO FOOD", "FROM A HAND");   /* answer */
+        else if (m->type == MOB_BOAR) toast("BOARS LOVE APPLES", "AND WHEAT");
         else toast("BUNNIES LOVE SEEDS", "AND FLOWERS");
         return;
     }
@@ -758,6 +780,59 @@ static bool shelter(mob_t *m)
     return false;
 }
 
+/* The fox: shy of you (it keeps FOX_SHY blocks off, and runs when hurt), it stalks the nearest grazer it can take (a
+   bunny, a boar no bigger than itself by much, or a young or old one: predators take the weak), slowly while far,
+   then a dash; a dash that has not caught it in FOX_DASH_T gives up and rests. A catch is the cell's own predation
+   (eco.c) shown, not more of it: the count already has it. Fed, it rests a minute. */
+static void fox_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float d2, bool wet, float *wx, float *wz, float *sp)
+{
+    if (m->flee || (d2 < FOX_SHY * FOX_SHY && P.hp > 0)) {    /* away from you */
+        if (m->flee) m->flee--;
+        float inv = isqrt_f(d2 + 0.001f);
+        *wx = -dx * inv; *wz = -dz * inv; *sp = 0.10f; m->pad1 = 0; m->stuck = 0;
+        return;
+    }
+    if (m->fed) { if (frame % 16 == 0) m->fed--; }
+    else {
+        const mob_t *pr = m->pad1 ? &mobs[m->pad1 - 1] : NULL;
+        if (!pr || (pr->type != MOB_BUNNY && pr->type != MOB_BOAR) || pr->pet || pr->dying) {   /* look for one */
+            float best = FOX_SEE * FOX_SEE;
+            pr = NULL; m->pad1 = 0;
+            for (int j = 0; j < MAX_MOBS; j++) {
+                const mob_t *o = &mobs[j];
+                if ((o->type != MOB_BUNNY && o->type != MOB_BOAR) || o->pet || o->dying) continue;
+                if (o->type == MOB_BOAR && !mob_young(o) && !mob_old(o) && o->gene > m->gene + 32) continue;   /* too big to take */
+                float ex = o->x - m->x, ez = o->z - m->z, e2 = ex * ex + ez * ez;
+                if (e2 < best) { best = e2; pr = o; m->pad1 = (uint8_t)(j + 1); }
+            }
+        }
+        if (pr) {
+            float ex = pr->x - m->x, ez = pr->z - m->z, e2 = ex * ex + ez * ez, inv = isqrt_f(e2 + 0.001f);
+            *wx = ex * inv; *wz = ez * inv;
+            bool boar = pr->type == MOB_BOAR;
+            if (e2 > FOX_DASH * FOX_DASH) { *sp = 0.035f; m->stuck = 0; return; }   /* the stalk: slow and low */
+            *sp = 0.12f;
+            if (e2 < 0.6f * 0.6f) {                            /* caught */
+                kill(&mobs[m->pad1 - 1], false);
+                m->fed = 120; m->pad1 = 0; m->stuck = 0;
+                trail(TK_WILD, WA_HUNT | (1 | boar << 1) << 3);
+            } else if (++m->stuck > FOX_DASH_T) {              /* it got away: a rest */
+                m->fed = 20; m->pad1 = 0; m->stuck = 0;
+                trail(TK_WILD, WA_HUNT | (boar << 1) << 3);
+            }
+            return;
+        }
+    }
+    if (m->think-- <= 0) {                                     /* about its ground, a fox's trot */
+        uint32_t r = hash4((int)frame, i, 4, 95);
+        m->think = 40 + (int)(r % 80);
+        float a = (float)(r >> 8 & 1023) * (2 * PI_F / 1024);
+        bool walk = wet || (!m->fed && (r >> 20) % 3 > 0);
+        m->mx = walk ? fcos(a) : 0; m->mz = walk ? fsin(a) : 0;
+    }
+    *wx = m->mx; *wz = m->mz; *sp = 0.04f;
+}
+
 void mobs_update(uint32_t frame)
 {
     if (M.mode != MODE_CREATIVE) director_tick();
@@ -808,8 +883,9 @@ void mobs_update(uint32_t frame)
                 if (m->shake) { m->shake--; m->wett = m->wett > 3 ? m->wett - 3 : 0; }
             }
         }
-        if (!m->pet && m->type != MOB_GLOOM && d2 < 16.0f && frame % 15 == 0) album_find(AL_MOB, m->type);
-        if (!m->pet && kind_drawn(m->type) && d2 < 16.0f && !m->pad0) { m->pad0 = 1; trail(TK_WILD, WA_MET | (m->gene >> 6 | (m->type == MOB_BOAR) << 2) << 3); }   /* pad0: met */
+        float seen = m->type == MOB_FOX ? 10.0f * 10.0f : 16.0f;   /* a fox is seen, never near */
+        if (!m->pet && m->type != MOB_GLOOM && d2 < seen && frame % 15 == 0) album_find(AL_MOB, m->type);
+        if (!m->pet && kind_drawn(m->type) && d2 < seen && !m->pad0) { m->pad0 = 1; trail(TK_WILD, WA_MET | (m->gene >> 6 | (m->type == MOB_BOAR ? 1 : m->type == MOB_FOX ? 2 : 0) << 2) << 3); }   /* pad0: met */
 
         /* where to walk */
         float sp = 0, wx = 0, wz = 0;
@@ -853,6 +929,8 @@ void mobs_update(uint32_t frame)
                 m->hp--; m->hurt = 4;
                 if (m->hp <= 0) { kill(m, false); continue; }
             }
+        } else if (m->type == MOB_FOX && !m->pet) {
+            fox_mind(m, i, frame, dx, dz, d2, wet, &wx, &wz, &sp);
         } else if (m->pet && !M.pets[m->pet - 1].sit) {
             /* like a Minecraft wolf: wander near you, start following when you are far, stop when close */
             int p = m->pet - 1, bond = M.pets[p].bond;
@@ -937,6 +1015,14 @@ void mobs_update(uint32_t frame)
                 m->flee--;
                 float inv = isqrt_f(d2 + 0.001f);
                 wx = -dx * inv; wz = -dz * inv; sp = 0.11f;
+            }
+            for (int j = 0; j < MAX_MOBS; j++) {               /* a fox near: away from it, as fast as its age lets it */
+                const mob_t *o = &mobs[j];
+                float ex = m->x - o->x, ez = m->z - o->z, e2 = ex * ex + ez * ez;
+                if (o->type != MOB_FOX || o->pet || o->dying || e2 > FOX_FEAR * FOX_FEAR) continue;
+                float inv = isqrt_f(e2 + 0.001f);
+                wx = ex * inv; wz = ez * inv; m->mx = wx; m->mz = wz;
+                sp = (m->type == MOB_BUNNY ? 0.105f : 0.095f) * (mob_young(m) ? 0.7f : mob_old(m) ? 0.5f : 1.0f);
             }
             float fx, fz;
             if ((m->type == MOB_BUNNY || m->type == MOB_BOAR) && storm_fire_near(m->x, m->z, FLEE_FIRE, &fx, &fz)) {   /* a fire near: away from it at a run, as animals flee a wildfire */

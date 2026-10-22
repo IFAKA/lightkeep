@@ -397,7 +397,7 @@ int main(int argc, char **argv)
     /* ================= creatures ================= */
     printf("--- creatures\n");
     {
-        static const char *nm[NMOB] = {"player", "gloom", "boar", "bunny", "owl"};
+        static const char *nm[NMOB] = {"player", "gloom", "boar", "bunny", "owl", "fox"};
         for (int t = 0; t < NMOB; t++) {
             int tw, th, fr; float bw, bh;
             render_creature_info(t, &tw, &th, &bw, &bh, &fr);

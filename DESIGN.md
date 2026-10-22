@@ -127,7 +127,14 @@ length); a light belly (countershading); eyes to the side; a shaggy coat on a bi
 patched with white (domestication) and its gene comes from its name, as the save has no room for one. Every gene and
 land is the world's 8 texels a block, with a step and a blink (build/kinds: 16 checks, 512 looks over 36 lands x 8
 genes; `build/kinds FILE.ppm` draws them by land and season). The trail logs each wild one that comes within 4 blocks,
-its size and kind (TK_WILD, WA_MET). At night an owl hoots from a tree near you, more often where the hunters are many (build/wild; trail
+its size and kind (TK_WILD, WA_MET). The cell's hunters walk too: a fox comes out where they are, one at a time, most at
+dusk (at the usual count about one in 5 minutes there), with its gene and its land's look (rufous where mild, sand
+where dry, grey in the cold, white in a cold winter, big ears where warm, a bushier brush in the cold). It stalks the
+nearest grazer it can take, slow while far, then a 4 s dash: a young one is caught, a grown hare in the open gets
+away, a boar much bigger than it is let be, and a grazer runs from a fox 2.5 blocks off. Fed, it rests a minute. It
+keeps 7 blocks from you, so a hunted bunny that runs to you is safe; it takes no food from a hand. A fox you kill is
+one fewer hunter in its cell, so its grazers grow there (build/hunt: 8 checks; the trail logs each dash, caught or
+not, WA_HUNT). At night an owl hoots from a tree near you, more often where the hunters are many (build/wild; trail
 TK_WILD when the grazers' level where you are turns). A bunny or boar within 10 blocks of a fire runs from it at a run; over a burn (bare earth round the tree) the owl is silent, and no grazer comes onto the burn until its grass is back (build/chain: a boar 4 blocks downwind ran 9.9 blocks in 3 s, 0.1 with no fire; 18 grazers came, none onto the burn; after the regrowth 9 of 23 onto it).
 
 Soil food and frozen ground (world.c, milestone 16): a farmland hoed from grass is rich, from bare dirt already poor.

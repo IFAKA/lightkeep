@@ -133,7 +133,7 @@ int main(int argc, char **argv)
                 for (int i = 0; i < MAX_MOBS; i++) {
                     const mob_t *m = &mobs[i];
                     if (m->type == MOB_GLOOM && !m->dying) { all[k]++; if (!under_rock(ffloor(m->x), (int)m->y, ffloor(m->z))) out[k]++; }   /* out on the land: in the open or a wood */
-                    if (m->type && m->type != was[i]) { if (m->type == MOB_GLOOM) born[k]++; else if (!m->pet) graze[k]++; }
+                    if (m->type && m->type != was[i]) { if (m->type == MOB_GLOOM) born[k]++; else if (!m->pet && (m->type == MOB_BUNNY || m->type == MOB_BOAR)) graze[k]++; }   /* a fox is a hunter, out any night */
                     was[i] = m->type;
                 }
                 frames[k]++;

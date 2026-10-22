@@ -155,6 +155,9 @@ $(call tool,life,t,$(LKT_) hal/hal_life.c)
 # build/kinds [sheet.ppm]: a wild one's looks from its genes (kinds.c): 8 texels a block, Bergmann, Allen, Gloger, its ground,
 # the winter coat, a light belly, side eyes, a pet's patches, many looks
 $(call tool,kinds,t,$(LKT_) hal/hal_kinds.c)
+# build/hunt: the land's hunter (a fox, mobs.c): takes the young, not a grown hare in the open nor a big boar, rests when
+# fed, keeps from you, comes only where its cell has hunters, and one you kill is one fewer there
+$(call tool,hunt,t,$(LKT_) hal/hal_hunt.c)
 # build/water: water by the weather and the moon (climate.c, world.c): rivers rise and fall with the rain, the tide, ice, springs
 $(call tool,water,t,$(LKT_) hal/hal_water.c)
 # build/air: the air (climate.c fog, render.c the view's fog): TFC's fog rule (a morning in ten, 4-12 o'clock, valleys, wet land), the view's fog nearer and whiter
@@ -205,10 +208,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title places \
-        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body wild life kinds water air moon bow eclipse aurora plants chain soil storm sound caves balance \
+        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body wild life kinds hunt water air moon bow eclipse aurora plants chain soil storm sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
 LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail \
-        report alloc night craft tiles sound whole pets ways food dark vaults keeps marches ruins climate body wild life kinds water air moon bow eclipse aurora plants chain soil storm
+        report alloc night craft tiles sound whole pets ways food dark vaults keeps marches ruins climate body wild life kinds hunt water air moon bow eclipse aurora plants chain soil storm
 
 all: headless
 

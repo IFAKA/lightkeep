@@ -5,7 +5,7 @@
 #define LK_MOBS_H
 
 /* ---------- mobs (mobs.c) ---------- */
-enum { MOB_GLOOM = 1, MOB_BOAR, MOB_BUNNY, MOB_OWL, NMOB };   /* the owl: only as the giant tree's gift */
+enum { MOB_GLOOM = 1, MOB_BOAR, MOB_BUNNY, MOB_OWL, MOB_FOX, NMOB };   /* the owl: only as the giant tree's gift; the fox: the land's hunter */
 typedef struct mob_s {
     uint8_t type, hurt, flee, pet;         /* pet: 1..MAX_PETS = stands for M.pets[pet - 1] */
     uint8_t wett, shake, pad0, pad1;       /* pets: wet-fur timer (frames), shake-dry timer; pad0: a pet soaking, a Gloom on the trail; a raider: its leg and (pad1) the nearest it came, for stuck */
@@ -24,6 +24,12 @@ typedef struct mob_s {
 #define OLD_DIE  4                          /* an old one dies of its age: one minute in this (in winter, OLD_DIE / 2) */
 #define SHELTER_RAIN 96                    /* rain this heavy (climate_wet): wild ones go under cover, one fewer comes out; at night one more Gloom */
 #define STORM_RAIN 160                     /* a storm this dark: the sun burns a Gloom a third as fast */
+#define FOX_RATE 12                        /* a fox's chance on a spawn's try, /1024 where hunters are the usual (3x at dusk) */
+#define FOX_SHY  7.0f                      /* a fox keeps this far from you (blocks) */
+#define FOX_SEE  12.0f                     /* it stalks a grazer within this, */
+#define FOX_DASH 3.0f                      /* dashes within this, */
+#define FOX_DASH_T (4 * TARGET_FPS)        /* and gives up a dash after this (frames) */
+#define FOX_FEAR 2.5f                      /* a grazer runs from a fox this near */
 extern int wave_hold;                      /* (a test fixes the grazers and hunters: -1 to let them be) */
 int wild_grazers(int x, int z);            /* the grazers there today (eco.c): 0 none .. 128 the usual .. 255 many */
 int wild_hunters(int x, int z);            /* the hunters' (owls') */

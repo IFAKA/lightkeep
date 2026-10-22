@@ -2,15 +2,18 @@
  * kinds.c - a wild one's body and coat from its genes: the shape and colours the sprite is painted with.
  *
  * Every wild grazer is one of its cell's two kinds (eco.c): the smaller kind a hopper (the bunny's way), the bigger a
- * rooter on four legs (the boar's); its trait sets its size within its kind. What it looks like follows rules that
- * animals follow where they live, so the land shows in it:
+ * rooter on four legs (the boar's); its trait sets its size within its kind. A hunter is a fox: long legs, a brush of
+ * a tail. What it looks like follows rules that animals follow where they live, so the land shows in it:
  *   - Bergmann: the trait already follows the cold (build/eco, build/life r 0.90), so the cold's are bigger.
- *   - Allen: ears and legs are shorter in the cold (an arctic hare's ears against a jackrabbit's).
+ *   - Allen: ears and legs are shorter in the cold (an arctic hare's ears against a jackrabbit's, an arctic fox's
+ *     against a fennec's).
  *   - Gloger: darker where it is wet, paler where it is dry.
  *   - Background matching: the coat is its ground's colour, sand to loam to forest floor, greyer in the cold; in a
- *     cold land's winter a hopper turns white (hares moult by day length, Mills et al. 2013).
+ *     cold land's winter a hopper and a fox turn white (hares and arctic foxes moult by day length, Mills et al.
+ *     2013). A fox is rufous where it is mild (a red fox), sand where dry (a fennec), grey in the cold.
+ *   - A fox's tail is bushier in the cold (an arctic fox wraps it round its face to sleep).
  *   - Countershading (Thayer): the belly is lighter than the back.
- *   - Eyes: a grazer's on the side of its head, to see round it; a hunter's to the front.
+ *   - Eyes: a grazer's on the side of its head, to see round it.
  *   - Domestication (Wilkins et al. 2014): a pet's coat is patched with white.
  * build/kinds checks each rule moves the look the way it says, and that each fails with its cause switched off.
  */
@@ -20,7 +23,7 @@ typedef struct { int L, T, E, G, tail, head, fluff, w, h; } shape_t;   /* body l
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
-bool kind_drawn(int type) { return type == MOB_BUNNY || type == MOB_BOAR; }
+bool kind_drawn(int type) { return type == MOB_BUNNY || type == MOB_BOAR || type == MOB_FOX; }
 
 int kind_home(int x, int z)
 {
@@ -37,6 +40,10 @@ static void shape(int type, int gene, int home, shape_t *s)
     if (type == MOB_BUNNY) {                                   /* a hopper: long ears where it is warm, a scut */
         s->L = 3 + gene * 3 / 256; s->T = 3 + (gene >= 170);
         s->E = 1 + (c < 10) + (c < 5); s->G = 1; s->head = 2;
+    } else if (type == MOB_FOX) {                              /* a hunter: long legs, big ears where it is warm, a brush */
+        s->L = 4 + gene * 3 / 256; s->T = 2 + (gene >= 170);
+        s->E = 1 + (c < 8); s->G = 2 + (gene >= 128) - (c >= 10); s->head = 3;
+        s->tail = 2 + (c >= 8); s->fluff = c >= 8;
     } else {                                                   /* a rooter: low head, snout, short ears; shaggy in the cold */
         s->L = 5 + gene * 4 / 256; s->T = 2 + gene * 3 / 256;
         s->E = 1; s->G = 2 - (c >= 10); s->head = 3; s->fluff = c >= 10 && gene >= 128;
@@ -66,16 +73,22 @@ void kind_look(int type, int gene, int home, int season, bool pied, kind_look_t 
     int c = home >> 4, w = home & 15;
     uint8_t *a = k->rgb[0];
     /* its ground: sand where dry, loam, then the dark floor of a wet forest (Gloger: the wetter, the darker) */
-    if (w < 8) { a[0] = 206; a[1] = 178; a[2] = 128; mix(a, 132, 100, 64, w * 2); }
-    else { a[0] = 132; a[1] = 100; a[2] = 64; mix(a, 84, 62, 42, (w - 8) * 2); }
-    mix(a, 150, 148, 146, c * 9 / 15);                         /* the cold: greyer */
-    if (type == MOB_BOAR) mix(a, 104, 78, 62, 5);              /* a rooter: duller, darker */
+    if (type == MOB_FOX) {                                     /* a fox: rufous, sand where dry, dark where wet, grey cold */
+        a[0] = 196; a[1] = 100; a[2] = 44;
+        if (w < 7) mix(a, 214, 176, 112, (7 - w) * 2); else mix(a, 112, 58, 36, (w - 7) * 2);
+        mix(a, 150, 148, 146, c * 10 / 15);
+    } else {
+        if (w < 8) { a[0] = 206; a[1] = 178; a[2] = 128; mix(a, 132, 100, 64, w * 2); }
+        else { a[0] = 132; a[1] = 100; a[2] = 64; mix(a, 84, 62, 42, (w - 8) * 2); }
+        mix(a, 150, 148, 146, c * 9 / 15);                     /* the cold: greyer */
+        if (type == MOB_BOAR) mix(a, 104, 78, 62, 5);          /* a rooter: duller, darker */
+    }
     int v = 15 + (gene & 7) - 4;                               /* one a little unlike the next */
     for (int i = 0; i < 3; i++) a[i] = (uint8_t)clampi(a[i] * v / 15, 0, 255);
-    if (type == MOB_BUNNY && season == WINTER && c >= 10) { a[0] = 236; a[1] = 236; a[2] = 242; }   /* the winter coat */
+    if (type != MOB_BOAR && season == WINTER && c >= 10) { a[0] = 236; a[1] = 236; a[2] = 242; }   /* the winter coat */
     memcpy(k->rgb[1], a, 3); mix(k->rgb[1], 245, 238, 225, 9); /* the belly: light (countershading) */
     k->rgb[2][0] = 22; k->rgb[2][1] = 20; k->rgb[2][2] = 24;  /* the eye */
-    if (type == MOB_BOAR) { k->rgb[3][0] = 44; k->rgb[3][1] = 32; k->rgb[3][2] = 30; }   /* snout and hooves */
+    if (type != MOB_BUNNY) { k->rgb[3][0] = 44; k->rgb[3][1] = 32; k->rgb[3][2] = 30; }  /* snout and hooves; a fox's socks, ear tips */
     else { k->rgb[3][0] = 70; k->rgb[3][1] = 50; k->rgb[3][2] = 48; }                   /* the nose */
     for (int i = 0; i < 3; i++) k->rgb[4][i] = (uint8_t)(a[i] * 13 / 16);              /* legs: the body a shade down */
     k->rgb[5][0] = (uint8_t)(a[0] * 58 / 100); k->rgb[5][1] = (uint8_t)(a[1] * 62 / 100);   /* the shadow side: darker, cooler */
@@ -116,11 +129,20 @@ void kind_paint(int type, int gene, int home, bool pied, int frame, uint8_t *px)
         if (frame == 1) { f1 = hx; } else if (frame == 2) { f0 = tx + 1; f1 = hx - 2; }
         PUT(f0, yl, T_E); PUT(f0 + 1, yl, T_E); PUT(f1, yl, T_E);
     } else {
-        PUT(0, y0 + 1, T_D);                                   /* the tail */
-        PUT(hx, y0, T_A); PUT(hx - 1, y0 - 1, T_A);            /* the neck, the ear */
-        for (int y = y0 + (s.T > 2); y <= yb; y++) for (int x = hx; x < hx + 2; x++) PUT(x, y, T_A);   /* the head, hung low */
-        PUT(hx + 2, yb, T_D);                                  /* the snout */
-        eye = (y0 + (s.T > 2)) * W + hx + 1;
+        if (type == MOB_FOX) {
+            for (int x = 0; x < tx; x++) { PUT(x, y0, x ? T_A : T_B); if (s.fluff) PUT(x, y0 + 1, x ? T_F : T_B); }   /* the brush, its white tip */
+            for (int y = y0 - 1; y <= y0; y++) for (int x = hx; x < hx + 2; x++) PUT(x, y, T_A);   /* the head, held up */
+            PUT(hx + 2, y0, T_D); PUT(hx + 1, y0, T_B);        /* the nose, the white muzzle */
+            for (int y = 0; y < y0 - 1; y++) { PUT(hx + 1, y, y ? T_A : T_D); PUT(hx, y, T_F); }   /* the ears, black-tipped */
+            if (y0 < 2) PUT(hx + 1, 0, T_D);
+            eye = (y0 - 1) * W + hx + 1;                       /* forward, by the muzzle */
+        } else {
+            PUT(0, y0 + 1, T_D);                               /* the tail */
+            PUT(hx, y0, T_A); PUT(hx - 1, y0 - 1, T_A);        /* the neck, the ear */
+            for (int y = y0 + (s.T > 2); y <= yb; y++) for (int x = hx; x < hx + 2; x++) PUT(x, y, T_A);   /* the head, hung low */
+            PUT(hx + 2, yb, T_D);                              /* the snout */
+            eye = (y0 + (s.T > 2)) * W + hx + 1;
+        }
         int lc[4] = {tx, tx + 2, hx - 3, hx - 1};
         for (int y = yl; y < s.h; y++) for (int k = 0; k < 4; k++) PUT(lc[k], y, y == s.h - 1 && s.G > 1 ? T_D : T_E);
         if (frame == 1 || frame == 2) {                        /* a step: the bottom row's feet apart, then under it */
@@ -129,7 +151,7 @@ void kind_paint(int type, int gene, int home, bool pied, int frame, uint8_t *px)
             if (frame == 1) { PUT(tx - 1, s.h - 1, v); PUT(tx + s.L / 2 - 1, s.h - 1, v); PUT(tx + s.L / 2, s.h - 1, v); PUT(hx, s.h - 1, v); }
             else { PUT(tx + 1, s.h - 1, v); PUT(hx - 2, s.h - 1, v); }
         }
-        if (s.fluff) for (int x = tx + 1; x < hx - 1; x += 2) if (!px[yl * W + x]) PUT(x, yl, T_F);   /* a shaggy coat hangs low */
+        if (s.fluff && type == MOB_BOAR) for (int x = tx + 1; x < hx - 1; x += 2) if (!px[yl * W + x]) PUT(x, yl, T_F);   /* a shaggy coat hangs low */
     }
     if (frame != 3) px[eye] = T_C;                             /* the blink: shut */
     #undef PUT

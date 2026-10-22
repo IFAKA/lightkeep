@@ -178,7 +178,7 @@ static const char *const btn_name[16] = {"up", "down", "left", "right", "A", "B"
 static const char *const te_name[NTE] = {"crafts", "craft all", "nothing to craft", "bag moves", "sorts", "trashed", "untrashed",
                                          "bag full", "toasts", "hotbar picks", "jumps", "trips by light", "plans", "sleeps"};
 const char *const hc_name[NHC] = {"other", "Gloom", "falls", "drowning", "hunger"};
-const char *const kind_name[8] = {"-", "Gloom", "boar", "bunny", "owl", "?", "?", "?"};
+const char *const kind_name[8] = {"-", "Gloom", "boar", "bunny", "owl", "fox", "?", "?"};
 
 static int med16(const tally_t *t, int n, size_t off)      /* the median of a uint16 field over the visits that have it */
 {

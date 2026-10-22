@@ -32,6 +32,7 @@ const album_t album[] = {
     {AL_PLACE, PL_LAND0}, {AL_PLACE, PL_LAND0 + 1}, {AL_PLACE, PL_LAND0 + 2}, {AL_PLACE, PL_LAND0 + 3},   /* lit lands in bloom */
     {AL_PLACE, PL_LAND0 + 4}, {AL_PLACE, PL_LAND0 + 5}, {AL_PLACE, PL_LAND0 + 6},
     {AL_PLACE, PL_GIFT},                       /* a present that came down by day, opened */
+    {AL_MOB, MOB_FOX},                         /* the land's hunter, seen at dusk */
 };
 const int nalbum = (int)(sizeof album / sizeof album[0]);
 
@@ -111,7 +112,7 @@ const char *album_hint(int k)
 {
     if (album[k].kind == AL_PLACE) return album[k].id == PL_GIFT ? "BY DAY, A LANTERN BRINGS ONE" : album[k].id >= PL_LAND0 ? "LIGHT ITS WONDER, COME BACK TOMORROW" :
                                           album[k].id >= PL_ISLAND ? wonder_hint[album[k].id - PL_ISLAND] : place_hint[album[k].id];
-    if (album[k].kind == AL_MOB) return album[k].id == MOB_GLOOM ? "DEFEAT ONE AT NIGHT" : album[k].id == MOB_OWL ? "LIGHT A GIANT TREE" : "GO NEAR ONE ON GRASS";
+    if (album[k].kind == AL_MOB) return album[k].id == MOB_GLOOM ? "DEFEAT ONE AT NIGHT" : album[k].id == MOB_OWL ? "LIGHT A GIANT TREE" : album[k].id == MOB_FOX ? "WATCH THE GRASS AT DUSK" : "GO NEAR ONE ON GRASS";
     int id = album[k].id;
     for (int r = 0; r < nrecipes; r++)
         if (recipes[r].out == id)
@@ -139,7 +140,7 @@ void album_icon(uint16_t *fb, int x, int y, int k, bool found)
         if (found) kit_item(fb, x, y, a->id, KI_NORMAL);
         else kit_item(fb, x, y, a->id, KI_SHADOW);
     } else if (a->kind == AL_MOB) {
-        draw_creature(fb, x + (a->id == MOB_BOAR ? 2 : 4), y + (a->id == MOB_GLOOM ? 0 : 4),
+        draw_creature(fb, x + (a->id == MOB_BOAR || a->id == MOB_FOX ? 2 : 4), y + (a->id == MOB_GLOOM ? 0 : 4),
                       1, a->id, NULL, HAT_NONE, !found);
     } else if (a->id == PL_PET) {
         draw_creature(fb, x + 2, y + 4, 1, MOB_BOAR, NULL, HAT_PARTY, !found);

@@ -1916,7 +1916,7 @@ void render_fog_info(int *t0, uint16_t *c) { *t0 = cam.fog_t0; *c = cam.fogc; } 
 
 void render_creature_tones(int type, uint8_t lit[3], uint8_t shade[3])
 {
-    static const uint8_t tone[NMOB][2] = {{0, 4}, {1, 0}, {0, 5}, {0, 5}, {0, 5}};   /* the body's colour, its shadow side's ('f'; the gloom's dark 'a') */
+    static const uint8_t tone[NMOB][2] = {{0, 4}, {1, 0}, {0, 5}, {0, 5}, {0, 5}, {0, 5}};   /* the body's colour, its shadow side's ('f'; the gloom's dark 'a') */
     const art_t *a = &creature_art[type];
     art_t g; uint8_t gp[KIND_W * KIND_H];
     if (kind_drawn(type)) { kind_art(type, 128, KIND_TYPICAL_HOME, false, 0, &g, gp); a = &g; }   /* a typical one */
