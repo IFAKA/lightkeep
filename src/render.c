@@ -253,9 +253,9 @@ static inline void march(float ex, float ey, float ez, float dx, float dy, float
     for (;;) {
         int r = walk(&w, maxd, ylim);
         if (r < 0) {
-            if (r == -1 && mood.cave) {                      /* out of distance: under rock (a cave's far end) it is fog, not the sky */
-                const uint8_t *pc = vox + w.xp + w.zp;
-                for (int y = w.iy + 1; y < top; y++) if (pc[y] & BM) { h->t = TCAP - 1; break; }
+            if (r == -1) {                       /* out of distance: with rock overhead at the ray's end (a cave seen from out or in) it is fog, not the sky */
+                int ex2 = ix0 + sx * ((w.tmx - tmx0) / tdx), ez2 = iz0 + sz * ((w.tmz - tmz0) / tdz);
+                if (in_window(ex2, ez2) && colh_at(ex2, ez2) > w.iy) h->t = TCAP - 1;
             }
             break;
         }
@@ -1601,7 +1601,7 @@ static inline __attribute__((always_inline)) void sample(float ox, float oy, flo
     march(ox, oy, oz, dx, dy, dz, maxd, cam.skip, true, &h);
     h.wh = 16; h.flow = 0;
     if (h.b == WATER && wflow_seen) low_water(ox, oy, oz, dx, dy, dz, maxd, &h);
-    if (h.b == AIR) { s->key = 0; s->t = h.t; s->wa = 32; return; }
+    if (h.b == AIR) { s->key = 0; s->t = map ? TCAP : h.t; s->wa = 32; return; }
     shade(&h, ox, oy, oz, dx, dy, dz, map, s);
     if (h.b != WATER) return;
     if (h.flow && h.flow != 5) {                            /* moving water: the texture runs downhill (or down) */
