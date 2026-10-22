@@ -371,12 +371,17 @@ static void tiny_found(const char *dir)
                 int x = bx + 3, z = bz + (v ? 1 : -1);
                 sign_see_t w = {(float)x + 0.5f, (float)gy + 0.02f, (float)z + 0.5f, SG_WORM, (uint8_t)(sc[s].when == 1), (uint8_t)(v ? 2 : 5)};
                 mobs_clear(); small_clear(); worms_only(NULL); toast_clear();
-                if (sc[s].kind == FK_BAT) {                 /* the eye follows a bat: looking at where it is now, a little under it */
+                if (sc[s].kind == FK_BAT || sc[s].kind == FK_HERONW || sc[s].kind == FK_HERONF || sc[s].kind == FK_DARTW) {   /* the eye follows it: looking at where it is now, a little under it (the region's card covers the lower middle) */
                     small_see_t b;
-                    small_put_kind(x + 3, gy, z, SK_BAT, LM_AIR, v);
+                    switch (sc[s].kind) {
+                    case FK_BAT: small_put_kind(x + 3, gy, z, SK_BAT, LM_AIR, v); break;
+                    case FK_HERONW: small_put_kind(x, gy - 1, z, SK_HERON, LM_WATER, v); break;
+                    case FK_HERONF: small_put_kind(x + 2, gy + 1, z, SK_HERON, LM_AIR, v); break;
+                    default: small_put_kind(x, gy, z, SK_DART, LM_AIR, v);
+                    }
                     if (small_see(SMALL_OLD * 3, &b)) {
                         float dx = b.x - P.x, dy = b.y - (P.y + 1.6f), dz = b.z - P.z;
-                        P.yaw = atan2f(dz, dx); P.pitch = atan2f(dy, sqrtf(dx * dx + dz * dz)) - 0.2f;
+                        P.yaw = atan2f(dz, dx); P.pitch = atan2f(dy, sqrtf(dx * dx + dz * dz)) - (sc[s].kind == FK_HERONW ? 0.08f : sc[s].kind == FK_BAT || sc[s].kind == FK_HERONF ? 0.2f : 0.25f);
                     }
                     small_clear();
                 }

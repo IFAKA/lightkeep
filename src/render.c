@@ -1088,7 +1088,8 @@ uint32_t render_wall_px(void) { return wall_drawn; }
 /* ---------- bits of a broken block: a puff of its own colours, falling ---------- */
 static struct { float x, y, z, vx, vy, vz; uint8_t life; uint16_t c; } fx[NFX];
 static uint8_t fxg[NFX];                                   /* 1: a pet's gift on its way to you (homes in); 2: a glint (rises, no fall); 3: smoke (rises, drifts, wide); 4: your breath (drifts out, spreads); 5: a drip off you (falls); 6: food's glint (its own light, seen in a crown's shade); 0: a bit of a block */
-static const uint8_t dot_px[1] = {1};
+static const uint8_t dot_px[1] = {1},
+    ring8[24] = {0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0};   /* a ring (a fish's rise, a heron's ripple) */
 
 /* ---------- weather: rain and snow over the view while a front is over the player under the sky (climate.c) ---------- */
 static uint16_t wx_t;                                      /* the fall's frame */
@@ -1403,8 +1404,7 @@ bool render_project(float x, float y, float z, int *sx, int *sy)
    Before small life: dropped after it. */
 static void add_fish(void)
 {
-    static const uint8_t ring8[24] = {0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0},
-        ring4[12] = {0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0}, two[2] = {1, 1},
+    static const uint8_t ring4[12] = {0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0}, two[2] = {1, 1},
         body[18] = {0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1}, shade[12] = {0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1},
         dash[3] = {1, 1, 1},
         fish7[2][21] = {{1, 0, 0, 1, 1, 1, 0,  0, 1, 1, 1, 1, 1, 1,  1, 0, 0, 1, 1, 1, 0},    /* swimming right: the tail's fork behind */
@@ -1530,8 +1530,8 @@ static void add_small(void)
                 leap[12] = {0, 0, 0, 1, 1, 2,  1, 1, 1, 1, 0, 0}, eyes[3] = {1, 0, 1},
                 bat[2][21] = {{1, 0, 0, 0, 0, 0, 1,  1, 1, 0, 1, 0, 1, 1,  0, 1, 1, 1, 1, 1, 0},   /* wings up; down, the fingers' scallops */
                               {0, 0, 0, 1, 0, 0, 0,  0, 1, 1, 1, 1, 1, 0,  1, 1, 0, 1, 0, 1, 1}},
-                dart[2][12] = {{0, 2, 2, 2, 2, 0,  1, 1, 1, 1, 1, 1}, {0, 0, 2, 2, 0, 0,  1, 1, 1, 1, 1, 1}},   /* wings out, then back; the body */
-                heron[28] = {0, 1, 1, 1,  0, 1, 0, 0,  1, 1, 0, 0,  1, 1, 1, 0,  1, 1, 1, 1,  0, 1, 0, 0,  0, 1, 0, 0},   /* head and bill, the neck's S, legs */
+                dart[2][77] = {{0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0,  0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0,  0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0,  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0,  0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0,  0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0},
+                               {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0,  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
                 mouse[10] = {0, 0, 1, 1, 1,  1, 1, 1, 1, 0},   /* body, and the tail behind */
                 moth[3] = {1, 2, 1};   /* wings, the body */
             small_body_t b;
@@ -1554,22 +1554,59 @@ static void add_small(void)
                 if (o.wing == 1) add_rim(o.x, o.y, o.z, L, L * 0.5f, moth, 3, 1, c, c2);
                 else add_rim(o.x, o.y, o.z, L * 0.4f, L * 0.4f, dot_px, 1, 1, c2, c2);
                 break;
-            case SK_DART: add_rim(o.x, o.y + L * 0.06f, o.z, L, L * 0.24f, dart[o.wing == 2], 6, 2, c, c2); break;
-            case SK_HERON: {
-                if (o.medium == LM_AIR) {               /* flying off: the broad wings, slow beats, the neck folded, the legs trailing */
-                    static const uint8_t fl[2][55] = {{1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,  1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1,  0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0,  0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0,  0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0},
-                                                      {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0,  0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0,  1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1,  0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0}};
-                    add_rim(o.x, o.y, o.z, L * 1.8f, L * 0.7f, fl[o.wing == 2], 11, 5, c, c);
+            case SK_DART: add_rim(o.x, o.y + L * 0.4f, o.z, L * 1.3f, L * 0.83f, dart[o.wing == 2], 11, 7, c, c2); break;   /* from above: the long thin body, two pairs of clear wings in a cross (the beat: wide, then narrow) */
+            case SK_HERON: {                           /* texels: 1 grey, 2 dark (crest, flight feathers), 3 the yellow bill, 4 the pale neck, 5 the legs */
+                const uint16_t hc[5] = {c, c2, RGB565(228, 190, 60), RGB565(222, 226, 230), RGB565(150, 128, 70)};
+                if (o.medium == LM_AIR) {               /* flying off: the broad slow wings (dark tips), the neck folded back, the legs trailing */
+                    static const uint8_t fl[2][120] = {
+                        {2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2,  2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2,  0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0,  0, 0, 1, 1, 1, 1, 1, 4, 1, 1, 1, 1, 1, 0, 0,
+                         0, 0, 0, 0, 1, 1, 1, 4, 1, 1, 1, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 5, 0, 5, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 5, 0, 5, 0, 0, 0, 0, 0, 0},
+                        {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0,  0, 0, 1, 1, 1, 1, 1, 4, 1, 1, 1, 1, 1, 0, 0,
+                         0, 1, 1, 1, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 0,  2, 1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 2,  2, 2, 0, 0, 0, 0, 5, 0, 5, 0, 0, 0, 0, 2, 2,  0, 0, 0, 0, 0, 0, 5, 0, 5, 0, 0, 0, 0, 0, 0}};
+                    add_pal(o.x, o.y, o.z, L * 2.0f, L * 1.07f, fl[o.wing == 2], 15, 8, hc, 5, false, scale565(c, 4));
                     break;
                 }
-                if (o.wing == 3) {                      /* the strike: the neck out and down, the bill at the water */
-                    static const uint8_t st[24] = {0, 0, 0, 0, 0, 0,  1, 1, 1, 1, 1, 1,  0, 1, 1, 1, 0, 0,  0, 1, 1, 1, 0, 0};
-                    add_shape(o.x, o.y + L * 0.3f, o.z, L * 0.9f, L * 0.55f, st, 6, 4, c, false);
-                    break;
-                }
-                int rows = 7;
-                add_shape(o.x, o.y + L * (float)rows / 14, o.z, L * 0.45f, L * (float)rows / 7, heron, 4, rows, c, false);
-                add_shape(o.x, o.y + L * ((float)rows - 0.5f) / 7, o.z, L * 0.11f, L * 0.14f, dot_px, 1, 1, c2, false);   /* the dark crown */
+                static const uint8_t stand[162] = {      /* a grey heron wading: crest, the yellow dagger bill, the S of the neck, the grey body, thin legs */
+                    0, 0, 0, 0, 2, 2, 0, 0, 0,
+                    0, 0, 0, 0, 4, 4, 3, 3, 3,
+                    0, 0, 0, 0, 4, 4, 0, 0, 0,
+                    0, 0, 0, 4, 4, 0, 0, 0, 0,
+                    0, 0, 0, 4, 0, 0, 0, 0, 0,
+                    0, 0, 0, 4, 4, 0, 0, 0, 0,
+                    0, 0, 0, 0, 4, 4, 0, 0, 0,
+                    0, 0, 1, 1, 1, 1, 1, 0, 0,
+                    0, 1, 1, 1, 1, 1, 1, 1, 0,
+                    1, 1, 1, 1, 1, 1, 1, 1, 0,
+                    0, 1, 1, 1, 1, 1, 1, 0, 0,
+                    0, 0, 0, 1, 1, 1, 0, 0, 0,
+                    0, 0, 0, 0, 5, 0, 5, 0, 0,
+                    0, 0, 0, 0, 5, 0, 5, 0, 0,
+                    0, 0, 0, 0, 5, 0, 5, 0, 0,
+                    0, 0, 0, 0, 5, 0, 5, 0, 0,
+                    0, 0, 0, 0, 5, 0, 5, 0, 0,
+                    0, 0, 0, 0, 5, 0, 5, 0, 0},
+                    strike[162] = {                      /* the strike: the neck out and down, the bill at the water */
+                    0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 1, 1, 1, 1, 0, 0, 0, 0,
+                    1, 1, 1, 1, 1, 1, 4, 0, 0,
+                    0, 1, 1, 1, 1, 4, 4, 4, 0,
+                    0, 0, 1, 1, 1, 0, 0, 4, 2,
+                    0, 0, 0, 5, 0, 5, 0, 4, 4,
+                    0, 0, 0, 5, 0, 5, 0, 0, 3,
+                    0, 0, 0, 5, 0, 5, 0, 0, 3,
+                    0, 0, 0, 5, 0, 5, 0, 0, 3,
+                    0, 0, 0, 5, 0, 5, 0, 0, 3,
+                    0, 0, 0, 5, 0, 5, 0, 0, 3,
+                    0, 0, 0, 5, 0, 5, 0, 0, 0,
+                    0, 0, 0, 5, 0, 5, 0, 0, 0,
+                    0, 0, 0, 5, 0, 5, 0, 0, 0};
+                add_pal(o.x, o.y + L * 0.5625f, o.z, L * 0.6f, L * 1.125f, o.wing == 3 ? strike : stand, 9, 18, hc, 5, false, scale565(c, 4));
+                if (o.medium == LM_WATER)               /* a ripple ring where the legs meet the water */
+                    add_shape(o.x, o.y + 0.2f, o.z, L * 0.8f, L * 0.2f, ring8, 8, 3, RGB565(196, 214, 226), false);
                 break;
             }
             default:

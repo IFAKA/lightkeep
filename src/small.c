@@ -887,7 +887,7 @@ bool small_see(int i, small_see_t *o)
     } else if (s->kind == SK_HERON) {                  /* stands still, a slow step now and then */
         uint32_t h = hash4(s->x, s->z, (int)(now >> 7), 79);
         x += ((float)(h & 3) - 1.5f) * 0.15f; z += ((float)(h >> 2 & 3) - 1.5f) * 0.15f;
-        if (o->medium == LM_WATER) { int top; if (fish_depth(s->x, s->z, &top)) y = (float)top + 0.5f; }   /* wading: its feet a hand under the water's top, the water hides its legs */
+        if (o->medium == LM_WATER) { int top; if (fish_depth(s->x, s->z, &top)) y = (float)top + 0.8f; }   /* wading: its feet a hand under the water's top (at top + 1), the water hides the foot of its legs */
         if (s->t && (s->look & HL_WILD)) {             /* lifting off: slowly away, up a little, wings slow */
             int age = (int16_t)(uint16_t)(now - s->t);
             if (age < 0) age = 0;
