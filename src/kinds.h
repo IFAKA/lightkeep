@@ -36,4 +36,23 @@ int  pet_gene(const pet_t *p);             /* a pet's gene: from its name (the s
    land is (0 a wet forest: lower, purer .. 15 dry open ground: higher, buzzier; the acoustic adaptation). */
 int  kind_voice(int type, int gene, int home, bool young, int *open);
 
+/* ---------- a wild one's life from its mass (kinds.c) ----------
+ * Its gene is its body mass on a log scale (eco.c: 0 is 0.1 kg, 255 is 500 kg), what its land's food, cold and
+ * hunters made of it (build/eco). What it does follows from that mass by the rules animals follow (build/fauna):
+ * a grazer under KIND_SMALL_KG is a small kind (hops or digs, eats seeds and flowers, runs silent, is too quick to
+ * strike), over it a big one (runs, browses or roots, eats wheat and apples, snorts, gives meat); its speed is a
+ * running animal's of that mass (Hirt 2017), it runs from you sooner the bigger it is (Stankowich 2008) and for
+ * longer, it takes more blows (M^1/4), the big ones of open land keep together (Jarman 1974); a hunter takes prey
+ * under half its mass while it is small and its own size past 21 kg (Carbone 1999), and is named for its size. */
+#define KIND_SMALL_KG 7.0f
+float kind_kg(int gene);
+int  kind_type(int gene);                  /* a grazer of this gene: MOB_BUNNY (a small kind) or MOB_BOAR (a big one) */
+float kind_speed(int type, int gene);      /* its running speed against its kind's usual (1 at KIND_*_KG) */
+float kind_wary(int gene);                 /* how near a grazer lets you walk before it runs (blocks) */
+int  kind_flee(int type, int gene);        /* how long it runs (frames) */
+int  kind_hp(int type, int gene);
+bool kind_takes(int hunter, int prey, bool weak);   /* a hunter of gene hunter goes after one of gene prey (weak: young or old) */
+int  kind_herd(int gene, int home);        /* how many keep together (1 alone) */
+const char *kind_called(int type, int gene, int home);   /* on screen: its plan's, a hunter's by its size */
+
 #endif /* LK_KINDS_H */

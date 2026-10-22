@@ -233,7 +233,7 @@ static bool spawn_fox(mob_t *m, int x, int y, int z, uint32_t r)
     if ((int)(r & 1023) >= (dusk ? h * 3 : h) || get(x, y - 1, z) != GRASS || !standable(x, y, z)) return false;
     memset(m, 0, sizeof *m);
     int gk = eco_trait(x, z, EK_HUNTER, hash4((int)r, x, z, 93));
-    m->type = MOB_FOX; m->hp = 6; m->gene = (uint8_t)gk; m->home = (uint8_t)kind_home(x, z);
+    m->type = MOB_FOX; m->hp = (int8_t)kind_hp(MOB_FOX, gk & 255); m->gene = (uint8_t)gk; m->home = (uint8_t)kind_home(x, z);
     m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
     return true;
 }
@@ -273,13 +273,23 @@ static void spawn(uint32_t frame)
     if (moonlit) cap /= 2;
     if (np >= cap || (sky_S < 6 && !moonlit) || get(x, y - 1, z) != GRASS || !standable(x, y, z)) return;
     memset(m, 0, sizeof *m);
-    int gk = eco_trait(x, z, EK_GRAZER, hash4((int)frame, x, z, 92));   /* one of the cell's two kinds: the smaller hops, the bigger roots */
-    m->type = gk >> 8 ? MOB_BOAR : MOB_BUNNY; m->hp = 10;
+    int gk = eco_trait(x, z, EK_GRAZER, hash4((int)frame, x, z, 92)) & 255;   /* one of the cell's two kinds, by heads: its mass makes it what it is */
+    m->type = (uint8_t)kind_type(gk); m->hp = (int8_t)kind_hp(m->type, gk);
     m->gene = (uint8_t)gk; m->home = (uint8_t)kind_home(x, z);
     m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
+    int herd = kind_herd(gk, m->home), joined = 0;
+    for (int k = herd - 1, j = 0; k > 0 && j < MAX_MOBS && np + 1 < cap; k--) {   /* the big ones of open land: a herd */
+        while (j < MAX_MOBS && (mobs[j].type || j == free_i)) j++;
+        int hx = x + (k & 1 ? 2 : -2), hz = z + (k & 2 ? 2 : -1), hy = colh_at(hx, hz);
+        if (j >= MAX_MOBS || !in_window(hx, hz) || get(hx, hy - 1, hz) != GRASS || !standable(hx, hy, hz)) break;
+        mobs[j] = *m; mobs[j].x = (float)hx + 0.5f; mobs[j].y = (float)hy; mobs[j].z = (float)hz + 0.5f;
+        mobs[j].gene = (uint8_t)(gk + (int)(hash4((int)frame, k, j, 94) % 9) - 4);
+        np++; joined++;
+    }
+    if (joined) trail(TK_HERD, (1 + joined) | (gk >> 5) << 3);
     /* born in spring (one mother in two), a few in summer, none in autumn or winter: a young one at her side */
     uint32_t q = hash4((int)frame, 13, 5, 91) % 4;
-    if (!(ssn == SPRING ? q < (g > 160 ? 1 : 2) : ssn == SUMMER && q == 0) ||   /* many grazers: the grass is thin, fewer young */ np + 1 >= cap || !standable(x + 1, y, z)) return;
+    if (!(ssn == SPRING ? q < (g > 160 ? 1 : 2) : ssn == SUMMER && q == 0) ||   /* many grazers: the grass is thin, fewer young */ np + 1 >= cap || get(x + 1, y - 1, z) != GRASS || !standable(x + 1, y, z)) return;
     for (int j = 0; j < MAX_MOBS; j++) if (!mobs[j].type && j != free_i) {
         mob_t *c = &mobs[j];
         memset(c, 0, sizeof *c);
@@ -368,11 +378,11 @@ void mob_hit(int i, int dmg, float dx, float dz)
     mob_t *m = &mobs[i];
     m->kx = dx * 0.35f; m->kz = dz * 0.35f; m->vy = 0.22f;
     if (m->pet) { m->kx = m->kz = 0; m->vy = 0.15f; sfx_at(SFX_BOOP, m->x, m->y + 0.5f, m->z); return; }   /* pets: a boop */
-    if (m->type == MOB_BUNNY) { m->flee = 60; m->vy = 0.25f; call(m, 0); return; }
+    if (m->type == MOB_BUNNY) { m->flee = (uint8_t)kind_flee(m->type, m->gene); m->vy = 0.25f; call(m, 0); return; }   /* a small one: too quick to strike */
     m->hp -= dmg;
     m->hurt = 8;
-    if (m->type == MOB_BOAR) m->flee = 90;
-    if (m->type == MOB_FOX) { m->flee = 150; m->pad1 = 0; }
+    if (m->type == MOB_BOAR || m->type == MOB_FOX) m->flee = (uint8_t)kind_flee(m->type, m->gene);
+    if (m->type == MOB_FOX) m->pad1 = 0;
     call(m, 0);
     if (m->hp <= 0) { m->kx *= 1.6f; m->kz *= 1.6f; kill(m, true); }   /* the last blow sends it further */
 }
@@ -474,7 +484,7 @@ void mob_use(int i, int held)
     }
     if (!likes(m->type, held)) {
         char a[24];
-        ui_fmt(a, sizeof a, m->type == MOB_FOX ? "A %s TAKES NO FOOD" : "A %s LIKES", kind_plan_name[plan_of(m)]);
+        ui_fmt(a, sizeof a, m->type == MOB_FOX ? "A %s TAKES NO FOOD" : "A %s LIKES", kind_called(m->type, gene_of(m), home_of(m)));
         toast(a, m->type == MOB_FOX ? "FROM A HAND" : m->type == MOB_BOAR ? "APPLES AND WHEAT" : "SEEDS AND FLOWERS");   /* answer */
         return;
     }
@@ -801,14 +811,14 @@ static void react(int cause, int type) { trail(TK_SMALL, 3 | cause << 2 | (type 
 
 static void bolt(mob_t *m, int cause)
 {
-    m->flee = m->type == MOB_BUNNY ? 60 : 90; m->pad2 = 0;
+    m->flee = (uint8_t)kind_flee(m->type, m->gene); m->pad2 = 0;
     if (m->type == MOB_BOAR) call(m, 3);                       /* a boar's snort; a rabbit runs silent */
     react(cause, m->type);
     for (int j = 0; j < MAX_MOBS; j++) {                       /* the others near it run too */
         mob_t *o = &mobs[j];
         float ex = o->x - m->x, ez = o->z - m->z;
         if (o == m || (o->type != MOB_BUNNY && o->type != MOB_BOAR) || o->pet || o->dying || o->flee || o->fed || ex * ex + ez * ez > WARY_SPREAD * WARY_SPREAD) continue;
-        o->flee = o->type == MOB_BUNNY ? 60 : 90; o->pad2 = 0;
+        o->flee = (uint8_t)kind_flee(o->type, o->gene); o->pad2 = 0;
         react(RC_SPREAD, o->type);
     }
     small_scare(m->x, m->z);
@@ -841,7 +851,7 @@ static void wary(mob_t *m, uint32_t frame, float dx, float dz, float d2, float p
     else if (!(m->pad2 & WARY_CALLED) || frame % 4 == 0) m->pad2--;   /* after a scold it stays watchful four times as long */
     int held = P.inv[P.sel].n ? P.inv[P.sel].id : 0;
     if (m->flee || m->fed || likes(m->type, held) || P.hp <= 0) return;
-    float fid = (m->type == MOB_BUNNY ? WARY_BUNNY : WARY_BOAR) * (0.5f + 0.5f * pace) * (keep_land_at(ffloor(m->x), ffloor(m->z)) ? 0.5f : 1.0f);
+    float fid = kind_wary(m->gene) * (0.5f + 0.5f * pace) * (keep_land_at(ffloor(m->x), ffloor(m->z)) ? 0.5f : 1.0f);
     if (d2 < fid * fid) { bolt(m, RC_YOU); return; }
     if (d2 < WARY_K * WARY_K * fid * fid) {
         if (!(m->pad0 & 2)) { m->pad0 |= 2; react(RC_LOOK, m->type); }   /* (on the trail once a creature) */
@@ -859,7 +869,7 @@ static void fox_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float 
     if (m->flee || (d2 < FOX_SHY * FOX_SHY && P.hp > 0)) {    /* away from you */
         if (m->flee) m->flee--;
         float inv = isqrt_f(d2 + 0.001f);
-        *wx = -dx * inv; *wz = -dz * inv; *sp = 0.10f; m->pad1 = 0; m->stuck = 0;
+        *wx = -dx * inv; *wz = -dz * inv; *sp = 0.10f * kind_speed(MOB_FOX, m->gene); m->pad1 = 0; m->stuck = 0;
         return;
     }
     if (m->fed) { if (frame % 16 == 0) m->fed--; }
@@ -871,7 +881,7 @@ static void fox_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float 
             for (int j = 0; j < MAX_MOBS; j++) {
                 const mob_t *o = &mobs[j];
                 if ((o->type != MOB_BUNNY && o->type != MOB_BOAR) || o->pet || o->dying) continue;
-                if (o->type == MOB_BOAR && !mob_young(o) && !mob_old(o) && o->gene > m->gene + 32) continue;   /* too big to take */
+                if (!kind_takes(m->gene, o->gene, mob_young(o) || mob_old(o))) continue;   /* too big to take */
                 float ex = o->x - m->x, ez = o->z - m->z, e2 = ex * ex + ez * ez;
                 if (e2 < best) { best = e2; pr = o; m->pad1 = (uint8_t)(j + 1); }
             }
@@ -881,7 +891,7 @@ static void fox_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float 
             *wx = ex * inv; *wz = ez * inv;
             bool boar = pr->type == MOB_BOAR, cat = plan_of(m) == KP_STALKER;   /* a stalker creeps closer, then a short, fast rush */
             if (e2 > (cat ? CAT_DASH * CAT_DASH : FOX_DASH * FOX_DASH)) { *sp = cat ? 0.025f : 0.035f; m->stuck = 0; return; }   /* the stalk: slow and low */
-            *sp = cat ? 0.13f : 0.12f;
+            *sp = (cat ? 0.13f : 0.12f) * kind_speed(MOB_FOX, m->gene);   /* the rush: as fast as its mass runs */
             if (e2 < 0.6f * 0.6f) {                            /* caught */
                 signs_kill(pr->x, pr->z, boar);            /* its fur stays there (signs.c) */
                 kill(&mobs[m->pad1 - 1], false);
@@ -1069,7 +1079,7 @@ void mobs_update(uint32_t frame)
                 if (rain >= SHELTER_RAIN && !wet && shelter(m)) m->think = 30;
             }
             if (rain < SHELTER_RAIN) m->best = 0;
-            wx = m->mx; wz = m->mz; sp = (m->type == MOB_BUNNY ? 0.03f : 0.035f) * (mob_old(m) ? 0.5f : 1.0f);
+            wx = m->mx; wz = m->mz; sp = (m->type == MOB_BUNNY ? 0.03f : 0.035f) * kind_speed(m->type, gene_of(m)) * (mob_old(m) ? 0.5f : 1.0f);
             if (m->type == MOB_BOAR && !m->dying && hash4((int)frame, i, 2, 96) % 420 == 0)   /* a content grunt now and then, lower than its hurt one */
                 call(m, -4);
             if (mob_young(m)) {                                /* a young one keeps to its mother, or to the nearest grown one of its kind */
@@ -1089,7 +1099,7 @@ void mobs_update(uint32_t frame)
             if (m->flee) {
                 m->flee--;
                 float inv = isqrt_f(d2 + 0.001f);
-                wx = -dx * inv; wz = -dz * inv; sp = 0.11f;
+                wx = -dx * inv; wz = -dz * inv; sp = 0.11f * kind_speed(m->type, m->gene);
             }
             for (int j = 0; j < MAX_MOBS; j++) {               /* a fox near: away from it, as fast as its age lets it */
                 const mob_t *o = &mobs[j];
@@ -1098,7 +1108,7 @@ void mobs_update(uint32_t frame)
                 if (o->type != MOB_FOX || o->pet || o->dying || e2 > fear * fear) continue;
                 float inv = isqrt_f(e2 + 0.001f);
                 wx = ex * inv; wz = ez * inv; m->mx = wx; m->mz = wz;
-                sp = (plan_of(m) == KP_HOPPER ? 0.105f : plan_of(m) == KP_RUNNER ? 0.12f : 0.095f) * (mob_young(m) ? 0.7f : mob_old(m) ? 0.5f : 1.0f);   /* a runner's long legs outrun a fox */
+                sp = (plan_of(m) == KP_HOPPER ? 0.105f : plan_of(m) == KP_RUNNER ? 0.12f : 0.095f) * kind_speed(m->type, m->gene) * (mob_young(m) ? 0.7f : mob_old(m) ? 0.5f : 1.0f);   /* a runner's long legs outrun a fox */
             }
             float fx, fz;
             if ((m->type == MOB_BUNNY || m->type == MOB_BOAR) && storm_fire_near(m->x, m->z, FLEE_FIRE, &fx, &fz)) {   /* a fire near: away from it at a run, as animals flee a wildfire */

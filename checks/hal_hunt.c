@@ -4,7 +4,8 @@
  *
  *   weak     a young bunny 6 blocks from a fox is caught 8 times in 10 or more; a grown one 4 or fewer (open ground:
  *            a grown hare outruns a fox, a leveret does not; foxes take mostly the young, as predators take the weak)
- *   plans    a wet wood's wildcat (stalker) still takes the young; a dry land's gazelle (runner) outruns a fox
+ *   plans    a wet wood's wildcat (stalker) still takes the young; a dry land's gazelle (runner) of 9 kg is too big for
+ *            a 7 kg fox (Carbone: under half its mass), its fawn is not
  *   big      a fox does not chase a grown boar much bigger than itself
  *   fed      a fox that has just eaten lets the next young one be for half a minute
  *   shy      a fox 3 blocks from you is FOX_SHY blocks off within 3 s
@@ -120,11 +121,11 @@ int main(void)
     home = 7 << 4 | 12;
     for (int o = -4; o < 6; o++) { cy += chase(MOB_BUNNY, true, 128, 100, o, 20, false); cg += chase(MOB_BUNNY, false, 128, 100, o, 20, false); }
     home = 7 << 4 | 2;
-    for (int o = -4; o < 6; o++) { ry += chase(MOB_BOAR, true, 128, 60, o, 20, false); rg += chase(MOB_BOAR, false, 128, 60, o, 20, false); }
+    for (int o = -4; o < 6; o++) { ry += chase(MOB_BOAR, true, 128, 140, o, 20, false); rg += chase(MOB_BOAR, false, 128, 140, o, 20, false); }
     home = KIND_TYPICAL_HOME;
     printf("plans: a wildcat caught %d young bunnies of 10, %d grown ones; a fox caught %d young gazelles of 10, %d grown ones\n", cy, cg, ry, rg);
     CHECK(cy >= 8 && cg <= 4, "a wildcat's ambush takes the young, a grown one mostly gets away (%d, %d)", cy, cg);
-    CHECK(rg == 0, "a grown gazelle outruns a fox (%d)", rg);
+    CHECK(ry >= 8 && rg == 0, "a fox takes a gazelle's fawns, never a grown one (%d, %d)", ry, rg);
 
     /* ---------- big ---------- */
     int big = 0;

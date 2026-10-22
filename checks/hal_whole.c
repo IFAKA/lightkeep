@@ -405,7 +405,9 @@ int main(int argc, char **argv)
             printf("%-7s %2dx%-2d texels over %.2fx%.2f blocks: %.1f x %.1f texels a block, %d frame%s\n",
                    nm[t], tw, th, bw, bh, dx, dy, fr, fr == 1 ? "" : "s");
             if (t == 0) continue;                                           /* the player is seen only in photos */
-            CHECK(fabsf(dx - 8) <= 1 && fabsf(dy - 8) <= 1, "%s at the world's 8 texels a block (%.1f x %.1f)", nm[t], dx, dy);
+            if (kind_drawn(t))                                              /* a wild one is as long as its mass (kinds.c): its 12 texels at most stretch over it */
+                CHECK(dx >= 4 && dx <= 20 && fabsf(dx - dy) < 0.5f, "%s near the world's 8 texels a block, square (%.1f x %.1f)", nm[t], dx, dy);
+            else CHECK(fabsf(dx - 8) <= 1 && fabsf(dy - 8) <= 1, "%s at the world's 8 texels a block (%.1f x %.1f)", nm[t], dx, dy);
             CHECK(fr >= 4, "%s has a walk (2 frames) and an idle, a blink (%d frames)", nm[t], fr);
             uint8_t lt[3], sh[3];
             render_creature_tones(t, lt, sh);

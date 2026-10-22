@@ -88,7 +88,9 @@ void kind_size(int type, int gene, int home, float *bw, float *bh)
 {
     shape_t s;
     shape(type, gene, home, &s);
-    *bw = (float)s.w / 8.0f; *bh = (float)s.h / 8.0f;          /* the world's 8 texels a block */
+    float l = 0.35f * cbrtf(kind_kg(gene));                    /* nose to tail ~ M^1/3 (a 1.5 kg hare 0.4 m, a 100 kg deer 1.6 m) */
+    if (l < 0.3f) l = 0.3f;                                    /* (the least still seen at a few blocks) */
+    *bw = l; *bh = l * (float)s.h / (float)s.w;                /* its texels stretched to it, the plan's shape kept */
 }
 
 static void mix(uint8_t *c, int r, int g, int b, int k)        /* c toward r, g, b by k / 16 */
@@ -143,6 +145,54 @@ int kind_voice(int type, int gene, int home, bool young, int *open)
     int w = home & 15;
     *open = 15 - w;
     return clampi((int)lroundf(-14.4f * log2f(len)) + (7 - w) * 3 / 7, -3, 12);   /* -3: a big call stays over the little speaker's 300 Hz */
+}
+
+/* ---------- its life from its mass ---------- */
+#define KG_SMALL 3.5f                      /* the usual small grazer, big grazer and hunter: what the old numbers were */
+#define KG_BIG   30.0f                     /* tuned at (a bunny 6 blocks wary, 60 frames running, a boar 10 blows) */
+#define KG_HUNT  7.0f
+
+float kind_kg(int gene) { return eco_mass_kg((float)gene / 255.0f); }
+int kind_type(int gene) { return kind_kg(gene) < KIND_SMALL_KG ? MOB_BUNNY : MOB_BOAR; }
+static float kg_usual(int type) { return type == MOB_FOX ? KG_HUNT : type == MOB_BOAR ? KG_BIG : KG_SMALL; }
+
+/* Top running speed against mass over 474 species (Hirt et al. 2017): v = a M^b (1 - e^(-h M^i)), a rise with mass
+   until the time to reach it runs out, then a fall (the biggest are not the fastest). */
+static float hirt(float kg) { return 25.5f * powf(kg, 0.26f) * (1 - expf(-22.0f * powf(kg, -0.6f))); }
+float kind_speed(int type, int gene) { return hirt(kind_kg(gene)) / hirt(kg_usual(type)); }
+
+/* Flight initiation distance rises with body mass (Stankowich & Blumstein 2005, Stankowich 2008 across ungulates;
+   Blumstein 2006 across birds): a big one is seen from further and needs longer to get going. */
+float kind_wary(int gene) { return WARY_BUNNY * powf(kind_kg(gene) / KG_SMALL, 0.13f); }
+int kind_flee(int type, int gene) { return type == MOB_FOX ? 150 : (int)(60 * powf(kind_kg(gene) / KG_SMALL, 0.2f)); }
+/* Times scale as M^1/4 (Brown et al. 2004): a bigger one takes longer to wear down */
+int kind_hp(int type, int gene) { return clampi((int)lroundf((type == MOB_FOX ? 6 : 10) * powf(kind_kg(gene) / kg_usual(type), 0.25f)), 3, 16); }
+
+/* Carbone et al. 1999: a hunter under 21 kg lives on prey under half its mass (it cannot meet its needs on big prey
+   it cannot hold), one over 21 kg takes prey its own size and more. A young one is about a quarter of its mother's
+   mass, and an old one as easy to hold (predators take the weak). */
+bool kind_takes(int hunter, int prey, bool weak)
+{
+    float h = kind_kg(hunter), p = kind_kg(prey) * (weak ? 0.25f : 1.0f);
+    return p <= (h < 21.0f ? 0.5f : 2.0f) * h;
+}
+
+/* Jarman 1974: the bigger a grazer and the more open its land, the bigger its group (a duiker alone in the forest, a
+   wildebeest in herds on the plain): open where it is dry (home's wet low). */
+int kind_herd(int gene, int home)
+{
+    float kg = kind_kg(gene), open = (float)(15 - (home & 15)) / 15.0f;
+    if (kg < KIND_SMALL_KG) return 1;
+    return clampi(1 + (int)(open * 2.0f * log10f(kg / KIND_SMALL_KG) * 2.0f), 1, 4);
+}
+
+const char *kind_called(int type, int gene, int home)
+{
+    int p = kind_plan(type, home);
+    float kg = kind_kg(gene);
+    if (type == MOB_FOX && kg >= 21.0f) return p == KP_STALKER ? "BIG CAT" : "WOLF";   /* takes prey its size */
+    if (type == MOB_FOX && kg < 2.0f) return "WEASEL";
+    return kind_plan_name[p];
 }
 
 int pet_gene(const pet_t *p)

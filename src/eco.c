@@ -46,6 +46,11 @@ static emem_t mem[ECO_MEM];
 #define IMM 1e-5f
 #define DEC 0.05f
 #define FUNG 0.08f
+#define MS 0.25f
+#define PR 1.0f
+#define C0 0.1f
+#define CB 0.5f
+#define OB 0.2f
 
 typedef struct { float n, t; } eslot_t;
 typedef struct { float P, L, N, F, c, w; eslot_t h[2], k[2]; } ecf_t;
@@ -153,31 +158,38 @@ static void decode(const ecell_t *e, ecf_t *c)
     }
 }
 
-/* ---------- the rules (build/eco's step, one cell) ---------- */
+/* ---------- the rules (build/eco's step, one cell) ----------
+ * A trait is a body mass on a log scale (0 is 0.1 kg, 1 is 500 kg; eco_mass_kg); a slot's amount is its biomass, so
+ * big kinds are fewer heads (Damuth). A kilo of a small one eats, breeds and dies faster (M^-1/4, Brown 2004). */
+static float best_t(const ecf_t *c) { return C0 + CB * c->c + OB * (1 - c->w); }   /* bigger in the cold and the open */
+static float pace(float t) { return powf(eco_mass_kg(t) / 10, -MS); }
+static float prey_t(float t) { float big = 1 / (1 + expf(-(t - 0.63f) * 25)); return t - PR * 0.163f * (1 - big); }   /* Carbone 1999 */
+float eco_mass_kg(float t) { return 0.1f * powf(10, 3.7f * t); }
+
 static float grazer_rate(const ecf_t *c, float t, float season)   /* per capita growth of a grazer of trait t here */
 {
     float food = aH * c->P / (c->P + hP), comp = 0, pred = 0;
-    for (int j = 0; j < 2; j++) { float d = (t - c->h[j].t) / sH; comp += expf(-d * d) * c->h[j].n; }   /* like ones compete more */
-    for (int j = 0; j < 2; j++) { float d = (c->k[j].t - t) / sK; pred += aK * expf(-d * d) * c->k[j].n; }   /* hunters take their size */
-    float cold = (t - c->c) * SEL;                               /* off its climate: dies faster (Bergmann) */
-    return eH * food * (1 - BRD + 2 * BRD * season * season) - mH * (1 + cold * cold) - qH * comp - pred / (1 + hK * 4) * (1.2f - 0.4f * t);
+    for (int j = 0; j < 2; j++) { float d = (t - c->h[j].t) / sH; comp += expf(-d * d) * c->h[j].n * pace(c->h[j].t); }   /* like ones compete more, by what they eat */
+    for (int j = 0; j < 2; j++) { float d = (prey_t(c->k[j].t) - t) / sK; pred += aK * expf(-d * d) * c->k[j].n; }   /* a small hunter takes ones under half its mass */
+    float cold = (t - best_t(c)) * SEL;                          /* off its land's best: dies faster (Bergmann, Jarman) */
+    return pace(t) * (eH * food * (1 - BRD + 2 * BRD * season * season) - mH * (1 + cold * cold) - qH * comp - pred / (1 + hK * 4) * (1.2f - 0.4f * t));
 }
 
 static float hunter_rate(const ecf_t *c, float t)
 {
     float eat = 0, comp = 0;
-    for (int j = 0; j < 2; j++) { float d = (t - c->h[j].t) / sK; eat += aK * expf(-d * d) * c->h[j].n * (1.2f - 0.4f * c->h[j].t); }
+    for (int j = 0; j < 2; j++) { float d = (prey_t(t) - c->h[j].t) / sK; eat += aK * expf(-d * d) * c->h[j].n * (1.2f - 0.4f * c->h[j].t); }
     eat = eat / (1 + hK * 4 + eat);
-    float cold = (t - c->c) * SEL;
+    float cold = (t - best_t(c)) * SEL;
     for (int j = 0; j < 2; j++) comp += c->k[j].n;
-    return eK * eat * 4 - mK * (1 + cold * cold) - qK * comp;
+    return pace(t) * (eK * eat * 4 - mK * (1 + cold * cold) - qK * comp);
 }
 
 static void cell_day(ecf_t *c, float season, bool burn)
 {
     ecf_t o = *c;
     float gr = rP * (0.3f + 0.7f * season) * (0.4f + 0.6f * c->w) * (1 - 0.6f * c->c) * (0.5f + c->N), eaten = 0, dead = 0;
-    for (int j = 0; j < 2; j++) eaten += aH * c->P / (c->P + hP) * c->h[j].n * (0.6f + 0.8f * c->h[j].t) * 0.2f;
+    for (int j = 0; j < 2; j++) eaten += pace(c->h[j].t) * aH * c->P / (c->P + hP) * c->h[j].n * (0.6f + 0.8f * c->h[j].t) * 0.2f;
     o.P += gr * c->P * (1 - c->P / KP) - eaten + IMM;
     for (int j = 0; j < 2; j++) {
         float r = grazer_rate(c, c->h[j].t, season), n = c->h[j].n;
@@ -309,9 +321,9 @@ int eco_trait(int x, int z, int kind, uint32_t r)
     ecell_t e;
     cell_at(x >> 5, z >> 5, &e);
     const uint8_t *n = kind == EK_HUNTER ? e.kn : e.hn, *t = kind == EK_HUNTER ? e.kt : e.ht;
-    float a = amt(n[0]), b = amt(n[1]);
-    int k = a + b > 0 && unit(r) * (a + b) >= a, v = t[k] + (int)((r >> 4) & 15) - 8;   /* a kind by its count; one of it a little unlike the next */
-    return (v < 0 ? 0 : v > 255 ? 255 : v) | k << 8;
+    float a = amt(n[0]) / eco_mass_kg(t[0] / 255.0f), b = amt(n[1]) / eco_mass_kg(t[1] / 255.0f);   /* heads: biomass over mass */
+    int k = a + b > 0 && unit(r) * (a + b) >= a, v = t[k] + (int)((r >> 4) & 15) - 8;   /* a kind by its heads; one of it a little unlike the next */
+    return (v < 0 ? 0 : v > 255 ? 255 : v) | (t[k] > t[!k]) << 8;
 }
 
 int eco_plants(int x, int z)

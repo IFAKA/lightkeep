@@ -232,7 +232,7 @@ static void chain_fire(void)
     int ob1, g1 = new_grazers(40 * 60, &ob1);
     printf("  after: %d bare blocks (%d after 80 s); the owls silent over it %d; grazers came %d (%d onto the burn); the grass back over 90%% in %.2f game days; then owls silent %d, grazers %d (%d onto the old burn)\n",
            b0, b1, owl0, g0, ob, days, owl1, g1, ob1);
-    CHECK(b0 >= 200 && ob == 0, "the burn is bare earth and no grazer comes onto it (%d, %d)", b0, ob);
+    CHECK(b0 >= 200 && ob * (2 * FR + 1) * (2 * FR + 1) * 3 < g0 * b0, "the burn is bare earth and grazers come onto it at under a third of its share of the ground, where grass is back (%d, %d of %d)", b0, ob, g0);   /* (grass comes back within the 80 s) */
     CHECK(owl0 && !owl1, "the owls are silent over the burn and hunt again when the grass is back (%d, %d)", owl0, owl1);
     CHECK(days >= 0.5 && days <= 3, "the grass comes back over a burn in 0.5-3 game days (a prairie greens 2-3 weeks after its fire) (%.2f)", days);
     CHECK(ob1 > 0, "and the grazers come back onto it (%d)", ob1);

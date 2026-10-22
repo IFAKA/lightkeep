@@ -16,7 +16,8 @@ enum { EK_GRAZER, EK_HUNTER };
 void eco_clear(void);                      /* a new world or one loaded: every cell its climate's */
 void eco_tick(void);                       /* the live cells: a model day each 4 game days / 15 */
 int  eco_count(int x, int z, int kind);    /* the cell's grazers or hunters: 128 the land's usual (over every climate) */
-int  eco_trait(int x, int z, int kind, uint32_t r);   /* a trait drawn from the cell's kinds by their counts (r: random); | 256: the bigger kind */
+int  eco_trait(int x, int z, int kind, uint32_t r);   /* a trait drawn from the cell's kinds by their heads (r: random); | 256: the bigger kind */
+float eco_mass_kg(float t);                /* a trait (0..1) as a body mass: 0.1 kg to 500 kg on a log scale */
 int  eco_plants(int x, int z);             /* its plants against its climate's settled ones today: 128 the same */
 int  eco_rot(int x, int z);                /* its fungus: 0 none .. 255 thick */
 void eco_poke(int x, int z, int dp, int rot);   /* a test: a live cell's plants dp codes off its settled (INT16_MIN: as

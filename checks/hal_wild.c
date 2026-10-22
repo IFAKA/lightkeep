@@ -37,7 +37,7 @@ static int put(int type, float x, float z)
 {
     for (int i = 0; i < MAX_MOBS; i++) if (!mobs[i].type) {
         memset(&mobs[i], 0, sizeof mobs[i]);
-        mobs[i].type = (uint8_t)type; mobs[i].hp = type == MOB_GLOOM ? 20 : 10;
+        mobs[i].type = (uint8_t)type; mobs[i].hp = type == MOB_GLOOM ? 20 : 10; mobs[i].gene = type == MOB_BOAR ? 160 : 100;   /* a bunny's 3.4 kg, a boar's 27 */
         mobs[i].x = x; mobs[i].y = (float)gy; mobs[i].z = z;
         return i;
     }

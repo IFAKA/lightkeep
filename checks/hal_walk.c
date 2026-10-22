@@ -42,7 +42,7 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 #define NKIND  256                               /* living kinds: plants 0..127 (block | form), animals 128 + plan, birds 200 + song */
 #define SEE    40.0f
 
-typedef struct { float seen, inview, heard, moving, events, dead, birds, crickets, expect, small, flush, sk[4], sign, sg[8], dung, graze, moist; int kinds, songs; uint8_t kind[NKIND]; } score_t;   /* small: share of the time small life is in view; sk: each kind's (SK_ order); sign, sg: signs of life's (SG_ order); dung: piles a square metre of ground round the start, graze, moist: its cells' grazers and moisture */
+typedef struct { float seen, wild, inview, heard, moving, events, dead, birds, crickets, expect, small, flush, sk[4], sign, sg[8], dung, graze, moist; int kinds, songs; uint8_t kind[NKIND]; } score_t;   /* small: share of the time small life is in view; sk: each kind's (SK_ order); sign, sg: signs of life's (SG_ order); dung: piles a square metre of ground round the start, graze, moist: its cells' grazers and moisture */
 static int seg = SEG, hour = -1, too_near;   /* too_near: frames a sitting bird let the walker within 9.5 blocks */                 /* the walk's length and hour (-1: 7 in the morning) */
 
 static uint32_t trail_at(void) { trail_flush(); trail_hdr_t h = {0}; svc_blob_read(TRAIL_BLOB, 0, &h, sizeof h); return h.next; }
@@ -183,7 +183,7 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
     int calls0 = mobs_calls;
     uint32_t tr0 = trail_at();
     bool was[MAX_MOBS] = {0}; int gone[MAX_MOBS] = {0}; float lx[MAX_MOBS], lz[MAX_MOBS]; bool ran[MAX_MOBS] = {0};
-    int seen = 0, inv = 0, moving = 0, quiet = 0, dead = 0, heard_last = 0, birds_last = 0, sinv = 0, skv[4] = {0}, fl0 = small_flushes;
+    int seen = 0, wild = 0, inv = 0, moving = 0, quiet = 0, dead = 0, heard_last = 0, birds_last = 0, sinv = 0, skv[4] = {0}, fl0 = small_flushes;
     bool swas[SMALL_SEE] = {0}, sflew[SMALL_SEE] = {0};
     int gnv = 0, gkv[8] = {0};
     for (int f = 0; f < seg; f++) {
@@ -208,7 +208,7 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
             bool v = m->type && m->type != MOB_GLOOM && !m->pet && !m->dying && in_view(&e, m->x, m->y + 0.4f, m->z);
             if (v) {
                 any = true;
-                if (!was[i] && gone[i] > 3 * TARGET_FPS) seen++;
+                if (!was[i] && gone[i] > 3 * TARGET_FPS) { seen++; wild++; }
                 if (kind_drawn(m->type)) s->kind[128 + kind_plan(m->type, m->home)] = 1;
                 float sp = sqrtf((m->x - lx[i]) * (m->x - lx[i]) + (m->z - lz[i]) * (m->z - lz[i]));
                 bool r = was[i] && sp > 0.085f;
@@ -256,7 +256,7 @@ static void walk_land(int x0, int z0, float dir, score_t *s)
 
     }
     float min = (float)seg / (60 * TARGET_FPS);
-    s->seen = seen / min; s->inview = (float)inv / seg; s->moving = moving / min; s->small = (float)sinv / seg; s->flush = (small_flushes - fl0) / min;
+    s->seen = seen / min; s->wild = wild / min; s->inview = (float)inv / seg; s->moving = moving / min; s->small = (float)sinv / seg; s->flush = (small_flushes - fl0) / min;
     for (int k = 1; k < 4; k++) s->sk[k] = (float)skv[k] / seg;
     s->sign = (float)gnv / seg; for (int k = 0; k < 8; k++) s->sg[k] = (float)gkv[k] / seg;
     s->birds = ambience_played(AMB_BIRD) / min; s->expect /= (float)seg / TARGET_FPS; s->crickets = ambience_played(AMB_CRICKET) / min;
@@ -275,7 +275,7 @@ static void walk_all(score_t *s, score_t *all)
     for (int z = 0; z < 4; z++) {
         memset(&s[z], 0, sizeof s[z]);
         walk_land(lx_[z], lz_[z], 0.3f + (float)z, &s[z]);
-        all->seen += s[z].seen / 4; all->inview += s[z].inview / 4; all->sign += s[z].sign / 4; all->heard += s[z].heard / 4; all->moving += s[z].moving / 4; all->events += s[z].events / 4;
+        all->seen += s[z].seen / 4; all->wild += s[z].wild / 4; all->inview += s[z].inview / 4; all->sign += s[z].sign / 4; all->heard += s[z].heard / 4; all->moving += s[z].moving / 4; all->events += s[z].events / 4;
         if (s[z].dead > all->dead) all->dead = s[z].dead;
         for (int k = 0; k < NKIND; k++) all->kind[k] |= s[z].kind[k];
     }
@@ -343,7 +343,7 @@ int main(int argc, char **argv)
     walk_all(c, &call);
     wave_hold = -1;
     print("control (no grazers, no hunters)", c, &call);
-    CHECK(call.seen < all.seen && call.inview < all.inview, "the animal measures fall with the cells empty (%.1f, %.1f)", all.seen, call.seen);
+    CHECK(call.wild < all.wild && call.inview < all.inview, "the animal measures fall with the cells empty (wild ones seen %.1f, %.1f a minute)", all.wild, call.wild);   /* (seen counts the birds too) */
 
     /* the chorus by the hour (ALIVE.md step 2): a minute in each land at dawn, noon, dusk and night, late spring, dry */
     static const char *hname[4] = {"dawn", "noon", "dusk", "night"};

@@ -624,7 +624,7 @@ static int kind_art(int type, int gene, int home, bool pied, int frame, art_t *a
     kind_look(type, gene, home, season_now(), pied, &k);
     memset(a, 0, sizeof *a);
     a->w = k.w; a->h = k.h; a->hx = k.hx; a->hy = k.hy;
-    a->bw = (float)k.w / 8.0f; a->bh = (float)k.h / 8.0f;
+    kind_size(type, gene, home, &a->bw, &a->bh);               /* its size from its mass */
     memcpy(a->rgb, k.rgb, sizeof k.rgb);
     kind_paint(type, gene, home, pied, frame, px);
     return k.legs;

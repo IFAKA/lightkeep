@@ -1,0 +1,154 @@
+/*
+ * hal_fauna.c - wild ones made by their land (eco.c, kinds.c): no fixed species. A cell's grazers and hunters are body
+ * masses the model evolved there (build/eco); what a wild one is and does follows from its mass and its land.
+ *
+ *   world    over a world's lands: the grazers are bigger in the cold (Bergmann) and in dry, open land (Jarman-Bell);
+ *            they run from 0.1 kg to over 50 kg, the hunters from under 2 kg to over 21 kg; every body plan and every
+ *            hunter's name (WEASEL, FOX, WILDCAT, WOLF, BIG CAT) comes up; at least 12 kinds (plan by mass decade)
+ *   heads    the smaller of a cell's two kinds is met more often than its biomass share (n / M, Damuth)
+ *   speed    a running animal's top speed by mass (Hirt 2017): rises from 1 kg to 60 kg, falls again by 500 kg
+ *   wary     a bigger grazer runs from you further off and for longer, and takes more blows (M^1/4)
+ *   prey     a 5 kg hunter takes a 2 kg grazer, not a 4 kg one, but its young; a 40 kg one takes a 60 kg grazer
+ *   size     nose to tail as M^1/3: a 1.5 kg hare 0.4 blocks, a 100 kg deer 1.6
+ *   herds    a big grazer of dry open land keeps in a herd of 3 or more, of a wet wood alone; a small one alone
+ *
+ * usage: build/fauna [DIR]   (exit status 1 on a failure; DIR: lineup.ppm, wild ones of 0.5 to 100 kg side by side)
+ */
+#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+#include "hal.h"
+#include "runner.h"
+#include "svc_mem.h"
+#include "../games/lightkeep/lightkeep.h"
+
+static int checks, fails;
+uint32_t hal_time_us(void) { return 0; }
+void hal_present_rect(const uint16_t *fb, rect_t r) { (void)fb; (void)r; }
+void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
+#define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static int gene_of_kg(float kg) { return (int)lroundf(255.0f * log10f(kg / 0.1f) / 3.7f); }
+
+static double corr(const double *s)                    /* s: n, x, y, xy, xx, yy */
+{
+    double n = s[0];
+    return (n * s[3] - s[1] * s[2]) / sqrt((n * s[4] - s[1] * s[1]) * (n * s[5] - s[2] * s[2]) + 1e-12);
+}
+
+static void lineup(const char *dir)                 /* grazers of 0.5, 3, 15, 60 and 100 kg of a dry land, hunters of 1.5, 6, 40 kg, on a field */
+{
+    int sx = ffloor(P.x), sz = ffloor(P.z), gy = colh_at(sx, sz);
+    for (int dz = -12; dz <= 12; dz++) for (int dx = -4; dx <= 20; dx++) {
+        set_block(sx + dx, gy - 1, sz + dz, GRASS);
+        for (int y = gy; y < gy + 12 && y < WH; y++) set_block(sx + dx, y, sz + dz, AIR);
+    }
+    P.x = (float)sx + 0.5f; P.z = (float)sz + 0.5f; P.y = (float)gy; P.yaw = 0.0f; P.pitch = -0.15f;
+    M.tod = LK_DAY_LEN / 3;
+    for (int i = 0; i < 30; i++) { input_t in = {0}; runner_step(in); }
+    mobs_clear();
+    static const float kg[8] = {0.5f, 3, 15, 60, 100, 1.5f, 6, 40};
+    for (int i = 0; i < 8; i++) {
+        mob_t *m = &mobs[i];
+        memset(m, 0, sizeof *m);
+        m->gene = (uint8_t)gene_of_kg(kg[i]); m->home = 7 << 4 | 3;
+        m->type = (uint8_t)(i < 5 ? kind_type(m->gene) : MOB_FOX); m->hp = 10;
+        m->x = (float)sx + 4.5f + (i < 5 ? 0.0f : 2.5f); m->z = (float)sz + 0.5f + (float)(i < 5 ? i : i - 5) * 1.6f - 3.2f; m->y = (float)gy;
+        m->mx = 0; m->mz = 1; m->fed = 200;
+    }
+    static uint16_t fb[SCREEN_W * SCREEN_H];
+    game_render_full(fb);
+    char path[256];
+    snprintf(path, sizeof path, "%s/lineup.ppm", dir);
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    fprintf(f, "P6\n%d %d\n255\n", SCREEN_W, SCREEN_H);
+    for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
+        uint16_t c = fb[i];
+        unsigned char rgb[3] = {(unsigned char)((c >> 11 & 31) * 255 / 31), (unsigned char)((c >> 5 & 63) * 255 / 63), (unsigned char)((c & 31) * 255 / 31)};
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+}
+
+int main(int argc, char **argv)
+{
+    runner_init();
+    chosen_seed = 4242;
+    start_world(1, MODE_CREATIVE);
+
+    /* ---------- world ---------- */
+    static const char *const hnames[5] = {"WEASEL", "FOX", "WILDCAT", "WOLF", "BIG CAT"};
+    double sc[6] = {0}, so[6] = {0};
+    float glo = 1e9f, ghi = 0, hlo = 1e9f, hhi = 0;
+    int plan[KP_N] = {0}, hname[5] = {0}, kinds[KP_N][5] = {{0}}, nk = 0, small_met = 0, both = 0;
+    for (int z = -6144; z < 6144; z += 96) for (int x = -6144; x < 6144; x += 96) {
+        int home = kind_home(x, z), c = home >> 4, open = 15 - (home & 15);
+        double lm = 0;
+        int n = 0, sm = 0;
+        for (int k = 0; k < 16; k++) {
+            int g = eco_trait(x, z, EK_GRAZER, hash4(x, z, k, 31)) & 255, t = kind_type(g);
+            float kg = kind_kg(g);
+            lm += log10(kg); n++;
+            if (kg < glo) glo = kg; if (kg > ghi) ghi = kg;
+            int p = kind_plan(t, home), d = (int)floorf(log10f(kg) + 1);
+            plan[p]++; kinds[p][d < 0 ? 0 : d > 4 ? 4 : d] = 1;
+            int h = eco_trait(x, z, EK_HUNTER, hash4(x, z, k, 37)) & 255;
+            float hk = kind_kg(h);
+            if (hk < hlo) hlo = hk; if (hk > hhi) hhi = hk;
+            const char *nm = kind_called(MOB_FOX, h, home);
+            for (int i = 0; i < 5; i++) hname[i] += !strcmp(nm, hnames[i]);
+            int pf = kind_plan(MOB_FOX, home), df = (int)floorf(log10f(hk) + 1);
+            plan[pf]++; kinds[pf][df < 0 ? 0 : df > 4 ? 4 : df] = 1;
+            sm += (eco_trait(x, z, EK_GRAZER, hash4(x, z, k, 41)) & 256) == 0;
+        }
+        lm /= n;
+        double cs[6] = {1, c, lm, c * lm, c * c, lm * lm}, os[6] = {1, open, lm, open * lm, open * open, lm * lm};
+        if (c >= 6 && c <= 9) for (int i = 0; i < 6; i++) so[i] += os[i];   /* openness at a like cold */
+        for (int i = 0; i < 6; i++) sc[i] += cs[i];
+        small_met += sm; both += 16;
+    }
+    for (int p = 0; p < KP_N; p++) for (int d = 0; d < 5; d++) nk += kinds[p][d];
+    double rc = corr(sc), ro = corr(so);
+    printf("world: grazers %.2f to %.0f kg, hunters %.1f to %.0f kg; log mass against cold r = %.2f, against open land (a like cold) r = %.2f; %d kinds (plan by mass decade)\n",
+           glo, ghi, hlo, hhi, rc, ro, nk);
+    printf("  plans:"); for (int p = 0; p < KP_N; p++) printf(" %s %d", kind_plan_name[p], plan[p]);
+    printf("; hunters:"); for (int i = 0; i < 5; i++) printf(" %s %d", hnames[i], hname[i]); printf("\n");
+    CHECK(rc > 0.5, "Bergmann: bigger in the cold (r %.2f)", rc);
+    CHECK(ro > 0.2, "Jarman-Bell: bigger in open land (r %.2f)", ro);
+    CHECK(glo < 1.0f && ghi > 50.0f && hlo < 2.0f && hhi > 21.0f, "masses span the lands (%.2f-%.0f, %.1f-%.0f kg)", glo, ghi, hlo, hhi);
+    for (int p = 0; p < KP_N; p++) CHECK(plan[p] > 0, "%s comes up", kind_plan_name[p]);
+    for (int i = 0; i < 5; i++) CHECK(hname[i] > 0, "a %s comes up", hnames[i]);
+    CHECK(nk >= 12, "many kinds (%d)", nk);
+
+    /* ---------- heads ---------- */
+    double small_share = (double)small_met / both;
+    printf("heads: the smaller kind met %.0f%% of the time\n", 100 * small_share);
+    CHECK(small_share > 0.55, "the smaller kind is met more often (%.0f%%)", 100 * small_share);
+
+    /* ---------- speed, wary, prey, herds ---------- */
+    float v1 = kind_speed(MOB_BOAR, gene_of_kg(1)), v10 = kind_speed(MOB_BOAR, gene_of_kg(10)), v60 = kind_speed(MOB_BOAR, gene_of_kg(60)), v500 = kind_speed(MOB_BOAR, gene_of_kg(500));
+    printf("speed: 1 kg %.2f, 10 kg %.2f, 60 kg %.2f, 500 kg %.2f (a 30 kg one's 1)\n", v1, v10, v60, v500);
+    CHECK(v1 < v10 && v10 < v60 && v500 < v60, "speed rises with mass, then falls (Hirt)");
+    float w1 = kind_wary(gene_of_kg(1)), w60 = kind_wary(gene_of_kg(60));
+    int f1 = kind_flee(MOB_BUNNY, gene_of_kg(1)), f60 = kind_flee(MOB_BOAR, gene_of_kg(60)), h10 = kind_hp(MOB_BOAR, gene_of_kg(10)), h100 = kind_hp(MOB_BOAR, gene_of_kg(100));
+    printf("wary: 1 kg runs at %.1f blocks for %d frames, 60 kg at %.1f for %d; blows 10 kg %d, 100 kg %d\n", w1, f1, w60, f60, h10, h100);
+    CHECK(w1 < w60 && f1 < f60 && h10 < h100, "a bigger one runs sooner and longer, and takes more blows");
+    bool p1 = kind_takes(gene_of_kg(5), gene_of_kg(2), false), p2 = !kind_takes(gene_of_kg(5), gene_of_kg(4), false),
+         p3 = kind_takes(gene_of_kg(5), gene_of_kg(4), true), p4 = kind_takes(gene_of_kg(40), gene_of_kg(60), false);
+    printf("prey: 5 kg hunter takes 2 kg %d, not 4 kg %d, a 4 kg one's young %d; 40 kg takes 60 kg %d\n", p1, p2, p3, p4);
+    CHECK(p1 && p2 && p3 && p4, "Carbone: a small hunter takes prey under half its mass, a big one its own size");
+    int hd = kind_herd(gene_of_kg(60), 7 << 4 | 1), hw = kind_herd(gene_of_kg(60), 7 << 4 | 14), hs = kind_herd(gene_of_kg(2), 7 << 4 | 1);
+    printf("herds: 60 kg on dry open land %d, in a wet wood %d; 2 kg on open land %d\n", hd, hw, hs);
+    CHECK(hd >= 3 && hw == 1 && hs == 1, "Jarman: big ones of open land in herds");
+
+    float l1, l100, bh;
+    kind_size(MOB_BUNNY, gene_of_kg(1.5f), 7 << 4 | 3, &l1, &bh); kind_size(MOB_BOAR, gene_of_kg(100), 7 << 4 | 3, &l100, &bh);
+    printf("size: a 1.5 kg one %.2f blocks long, a 100 kg one %.2f\n", l1, l100);
+    CHECK(l1 > 0.35f && l1 < 0.5f && l100 > 1.4f && l100 < 1.9f, "as long as their mass (a hare 0.4 m, a red deer 1.6 m)");
+
+    if (argc > 1) lineup(argv[1]);
+    printf("fauna: %d checks, %d failed\n", checks, fails);
+    return fails ? 1 : 0;
+}

@@ -92,12 +92,12 @@ int main(int argc, char **argv)
         kind_look(types[t], g, h, s, false, &k);
         float bw, bh;
         kind_size(types[t], g, h, &bw, &bh);
-        bad += k.w > KIND_W || k.h > KIND_H || fabsf(bw * 8 - k.w) > 0.01f || fabsf(bh * 8 - k.h) > 0.01f || k.legs < 1;
+        bad += k.w > KIND_W || k.h > KIND_H || fabsf(bw - fmaxf(0.3f, 0.35f * cbrtf(kind_kg(g)))) > 0.01f || fabsf(bh * k.w - bw * k.h) > 0.01f || k.legs < 1;
         kind_paint(types[t], g, h, false, 0, px);
         for (int f = 1; f <= 3; f++) { kind_paint(types[t], g, h, false, f, p2); still += !memcmp(px, p2, (size_t)(k.w * k.h)); }
     }
     printf("texels: %d bodies off the grid or too big, %d frames the same as the still one\n", bad, still);
-    CHECK(bad == 0, "8 texels a block, within %dx%d (%d)", KIND_W, KIND_H, bad);
+    CHECK(bad == 0, "within %dx%d, as long as its mass (0.35 M^1/3), its shape kept (%d)", KIND_W, KIND_H, bad);
     CHECK(still == 0, "a step and a blink each change it (%d the same)", still);
 
     /* ---------- bergmann ---------- */
@@ -107,12 +107,12 @@ int main(int argc, char **argv)
         for (int g = 0; g < 256; g++) {
             float bw, bh;
             kind_size(pl_type[t], g, pl_home[t], &bw, &bh);
-            float a = bw * bh;
+            float a = bw;                                      /* its length: from its mass */
             if (g && a < prev) down++;
             if (!g) a0 = a;
             a1 = prev = a;
         }
-        printf("bergmann: a %s %.2f to %.2f square blocks from gene 0 to 255\n", kind_plan_name[t], a0, a1);
+        printf("bergmann: a %s %.2f to %.2f blocks long from gene 0 to 255\n", kind_plan_name[t], a0, a1);
         CHECK(down == 0 && a1 > a0 * 1.2f, "%s: bigger with its gene (%d steps down, %.2f to %.2f)", kind_plan_name[t], down, a0, a1);
     }
 

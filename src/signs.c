@@ -61,7 +61,7 @@ bool signs_square(int gx, int gz, sign_see_t *o)
     int p = 5243 * g / 128 * last / 256;           /* dung: 0.08 a square at the usual */
     if (p > 20000) p = 20000;
     if (roll < p) {
-        o->kind = SG_DUNG; o->look = (uint8_t)((eco_trait(x, z, EK_GRAZER, h) & 255) >= 128);
+        o->kind = SG_DUNG; o->look = (uint8_t)(kind_type(eco_trait(x, z, EK_GRAZER, h) & 255) == MOB_BOAR);
         return true;
     }
     roll -= p;
@@ -78,7 +78,7 @@ bool signs_square(int gx, int gz, sign_see_t *o)
     if (roll < t) { o->kind = SG_PRINTS; o->look = snow; return true; }
     roll -= t;
     if (roll < 3000 && top != SNOW && (hash4(gx >> 3, 0x52, gz >> 3, 0x5161) & 255) < 90 && g > 32
-        && (eco_trait(x, z, EK_GRAZER, h) & 255) < 128) {   /* a warren's hole at a slope's foot */
+        && kind_type(eco_trait(x, z, EK_GRAZER, h) & 255) == MOB_BUNNY) {   /* a warren's hole at a slope's foot */
         static const int8_t d4[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
         for (int k = 0; k < 4; k++) {
             int ux = x + d4[k][0], uz = z + d4[k][1], uy = colh_at(ux, uz);

@@ -112,10 +112,11 @@ over the poleward sky and shimmer: a night in three at the auroral oval (about 6
 latitudes, never at the start's (build/aurora; trail TK_SKY). A reason to travel north.
 
 The living land (eco.c, ECOLOGY.md): the land is cells of 32x32 blocks, each holding plants, litter, fungus,
-nutrient and two kinds each of grazers and hunters (a count and a trait, small and quick to big and furry). The 3x3
+nutrient and two kinds each of grazers and hunters (a count and a body mass, 0.1 to 500 kg on a log scale). The 3x3
 cells round you live by build/eco's rules a model day each 4/15 of a game day (a model year is the world's): plants
 grow with warmth, rain, season and nutrient; grazers eat them and breed mostly in spring; hunters eat grazers near
-their own size; like kinds compete; a kind off its climate dies faster, so a grazer's size follows the cold; deaths
+a fit size by the hunter's mass (Carbone); like kinds compete; a body's pace goes as M^-1/4 (Brown); each land has a
+best size, bigger in the cold (Bergmann) and in dry open land (Jarman-Bell), and a kind off it dies faster; deaths
 feed litter, fungi turn it to nutrient; a share moves to the next cells; a trait climbs its fitness slope; two close
 kinds merge, and an empty slot is refilled by a slightly different one. A far cell is its climate's settled year
 (eco_year.h, made by build/eco), set back by a fire there and growing back; a cell you leave is kept as you left it
@@ -124,7 +125,8 @@ climate's). How many grazers and owls are out near you is
 the cell's count (128 the land's usual): up to twice as many where they are many; a boar you kill is one fewer there,
 and the cell grows back (build/life: 13 checks; the live cell 0.97x its settled year, the grazers swing 68% round
 their mean in a year, size against cold r 0.90, a hunted cell back to 80% in 12 model days, 260 B of RAM, 15 us a
-model day). Each wild grazer is one of its cell's two kinds, drawn by their counts, and its trait is its gene. Every wild
+model day). Each wild grazer is one of its cell's two kinds, drawn by their heads (a cell's count is biomass, so heads are it over
+the mass: the smaller kind is met three times in four), and its mass is its gene. Every wild
 one shares one skeleton (body, head, ears, legs, tail; kinds.c) and the land sets its body plan, as what that land's
 wild ones evolved into (build/bodies: each land's three roles evolve from one ancestor under selection, competition
 and migration; the table eco_plans.h): the smaller kind is a BUNNY (long ears, hops) or, where the winter is long, a
@@ -134,18 +136,17 @@ hunter is a FOX in the open, or a WILDCAT under cover (tabby, a long tail; it cr
 grazer sees it only 1.5 off, then a rush under a second). The plan's name is what the screen calls it. Seven plans
 read apart by outline alone (build/kinds: any two plans 11+ texels apart, every animal met nearest its own plan's
 shapes, its steps too). Its body and coat are painted from the gene
-and its birthplace (kinds.c), by the rules real animals follow: bigger with its gene, which follows the cold
-(Bergmann); shorter ears and legs in the cold (Allen); darker where wet, paler where dry (Gloger); the coat of its
+and its birthplace (kinds.c), by the rules real animals follow: as long as its mass (nose to tail 0.35 M^1/3: a
+1.5 kg hare 0.4 blocks, a 100 kg deer 1.6), which follows the cold (Bergmann); shorter ears and legs in the cold (Allen); darker where wet, paler where dry (Gloger); the coat of its
 ground, sand to loam to forest floor, greyer in the cold, and a hopper white in a cold land's winter (moulting by day
 length); a light belly (countershading); eyes to the side; a shaggy coat on a big rooter of the cold. A pet's coat is
 patched with white (domestication) and its gene comes from its name, as the save has no room for one. Every gene and
-land is the world's 8 texels a block, with a step and a blink (build/kinds: 16 checks, 512 looks over 36 lands x 8
+land has at most 12x8 texels stretched over its length (4 to 20 a block: no RAM for more), with a step and a blink (build/kinds: 16 checks, 512 looks over 36 lands x 8
 genes; `build/kinds FILE.ppm` draws them by land and season). The trail logs each wild one that comes within 4 blocks,
 its size and body plan (TK_WILD, WA_MET). The cell's hunters walk too: a fox comes out where they are, one at a time, most at
 dusk (at the usual count about one in 5 minutes there), with its gene and its land's look (rufous where mild, sand
 where dry, grey in the cold, white in a cold winter, big ears where warm, a bushier brush in the cold). It stalks the
-nearest grazer it can take, slow while far, then a 4 s dash: a young one is caught, a grown hare in the open gets
-away, a boar much bigger than it is let be, and a grazer runs from a fox 2.5 blocks off. Fed, it rests a minute. It
+nearest grazer it can take, slow while far, then a 4 s dash; a grazer runs from a fox 2.5 blocks off. Fed, it rests a minute. It
 keeps 7 blocks from you, so a hunted bunny that runs to you is safe; it takes no food from a hand. A fox you kill is
 one fewer hunter in its cell, so its grazers grow there (build/hunt: 8 checks; the trail logs each dash, caught or
 not, WA_HUNT). Each one's call comes from its body and land the same way: the bigger, the lower (a call's pitch
@@ -153,7 +154,21 @@ falls with mass, f ~ M^-0.4), a young one's higher; where it was born wet and cl
 open higher and buzzier (the acoustic adaptation). The hopper squeaks, the rooter grunts, the fox barks, at night,
 most in winter (build/kinds: 5 voice checks a kind, through the sound itself; build/sound: each call in its band from
 forest to open, smallest young to biggest). At night an owl hoots from a tree near you, more often where the hunters are many (build/wild; trail
-TK_WILD when the grazers' level where you are turns). A bunny or boar within 10 blocks of a fire runs from it at a run; over a burn (bare earth round the tree) the owl is silent, and no grazer comes onto the burn until its grass is back (build/chain: a boar 4 blocks downwind ran 9.9 blocks in 3 s, 0.1 with no fire; 18 grazers came, none onto the burn; after the regrowth 9 of 23 onto it).
+TK_WILD when the grazers' level where you are turns). A bunny or boar within 10 blocks of a fire runs from it at a run; over a burn (bare earth round the tree) the owl is silent, and no grazer comes onto the burn until its grass is back (build/chain: a boar 4 blocks downwind ran 9.9 blocks in 3 s, 0.0 with no fire; 18 grazers came, 1 onto the burn where its grass had come back; after the regrowth 9 of 23 onto it).
+
+No fixed species (kinds.c, build/fauna): what a wild one is and does follows from its mass, as the land evolved it,
+by the scaling rules of real animals; nothing is a set species. Its body plan is its land's (above), and the grazer
+type is its size: under 7 kg a small one (hops or digs, hides in a warren), over it a big one (runs, browses or roots).
+Its top speed rises with mass and falls again past about 100 kg (Hirt 2017: 1 kg 0.44, 10 kg 0.80, 60 kg 1.08 of a
+30 kg one's). It runs from you from further off the bigger it is (M^0.13, Stankowich 2008: 1 kg at 5 blocks, 60 kg at
+9), for longer (M^0.2) and takes more blows to fell (M^1/4: 10 kg 8, 100 kg 14). A hunter under 21 kg takes prey at
+most half its mass, a bigger one up to twice it, and a young or old one counts as a quarter of its mass (Carbone
+1999): a 5 kg one takes a 2 kg grazer and a 4 kg one's young, never the grown 4 kg one. A big grazer of dry open
+land keeps in a herd (Jarman 1974: 60 kg on open grass 4 together, in a wet wood alone); a small one alone. A hunter
+is called by what it is: under 2 kg a WEASEL, over 21 kg a WOLF (open) or a BIG CAT (cover), between them its plan's
+FOX or WILDCAT. Over one world: grazers 0.33 to 123 kg, hunters 1.4 to 88 kg, 17 kinds (plan by mass decade), mass
+against cold r 0.83 (build/fauna: 22 checks; `build/fauna DIR` draws wild ones of 0.5 to 100 kg side by side). The
+trail logs each herd that comes out (TK_HERD).
 
 The birds of the place (audio.c chorus, ALIVE.md step 2): each 64-block patch has three birds of its land, each in its
 own pitch band, as real species share the air by band (Krause): a wet wood's sweeping songbird, trill, woodpecker's
