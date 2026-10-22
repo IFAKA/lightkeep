@@ -1744,10 +1744,6 @@ static __attribute__((noinline)) void grass_patch(float wx, float wz, int lv, sa
     else { if (lv == LOOK_LUSH) return; if (s->wd + s->wk + s->wu + w > 32) w = 32 - s->wd - s->wk - s->wu; s->wu = (uint8_t)(s->wu + w); }
 }
 
-extern float sun_L[3]; extern int sun_on;
-#ifndef SUN_PROBE
-#define SUN_PROBE 1
-#endif
 #ifndef SUN_STEPS
 #define SUN_STEPS 7                         /* PROBE v2: the sun is 0.5 degrees, near a point: a hair's gap blocks it whole, so growing steps cannot miss a real umbra (an iq-SDF-soft-shadow insight, voxel-adapted); penumbra comes from the grid blend instead */
 #endif
@@ -1808,7 +1804,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
         if (hl > tl) tl = hl;
         if (tl) { int k2 = s->k + lk[tl] * 3 / 4; s->k = k2 > lk[7] ? lk[7] : k2; s->key |= 1 << 29; }   /* a torch fills the shade back in, its own warm light shows */
     }
-    if (SUN_PROBE && sun_on && lvl >= sky_S && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && h->side != 3) {   /* PROBE: the sun's shadow */
+    if (sun_on && lvl >= sky_S && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && h->side != 3) {   /* the sun's cast shadow: a march toward the sun (a near-point light, so growing steps cannot miss a real umbra; iq's soft-shadow reading applied to the voxel DDA); hard edge here: the grid blends where it can */
         float nx = h->side == 0 ? (dx < 0 ? 1.f : -1.f) : 0.f, ny = h->side == 1 ? (dy < 0 ? 1.f : -1.f) : 0.f, nz = h->side == 2 ? (dz < 0 ? 1.f : -1.f) : 0.f;
         float px = hx + cam.bx + nx * 0.02f, py = hy + ny * 0.02f, pz = hz + cam.bz + nz * 0.02f;
         bool sh = false;

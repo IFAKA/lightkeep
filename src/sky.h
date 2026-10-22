@@ -34,6 +34,9 @@ uint16_t blend565_(uint16_t c, uint16_t sc, int f);   /* c toward sc by f of 32 
 extern bool     sky_on;
 extern uint8_t  sky_mj0[RW], sky_mj1[RW], sky_mg0[RW], sky_mg1[RW], sky_sj[RW][3], sky_sn[RW], sky_ci[RW];   /* sky_ci: the column holds the moon or a star */
 extern uint16_t sky_moon_c, sky_star_c[2];
+extern int      sun_on;                    /* the sun is up now (over 3 day; the view's shadow march reads sun_L) */
+extern float    sun_L[3];                  /* the sun's direction on the day's arc (sky.c sun_refresh) */
+void sun_refresh(void);                    /* sun_on and sun_L again: call when the sky's mood changes */
 extern bool     sky_bow;                   /* by day a rainbow stands: sky_sj[i][0..1] bound its rows (sky_bw its ring) */
 extern uint8_t  sky_bow_a;
 extern float    sky_bw[5];                 /* its ring on the ray grid (sky.c bow) */

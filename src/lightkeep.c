@@ -276,7 +276,7 @@ void update_sky(void)
         r += (215 - r) * fl / 255; g += (222 - g) * fl / 255; b += (255 - b) * fl / 255;
     }
     sky_col = RGB565(r, g, b);
-    { extern void sun_refresh(void); sun_refresh(); }
+    sun_refresh();
 }
 
 /* ---------- physics ---------- */
