@@ -309,6 +309,16 @@ cpu-fp: $(B)/qemu-fp.elf
 cpu-lk: $(B)/qemu-lk.elf
 	$(QEMU) $<
 
+# The same build on arcsim-gem5's Pico 2 model (flash cache, banked SRAM, M33 timing): cycles, not
+# instructions. GEM5=<gem5 build dir>/gem5.opt GEM5CFG=<arcsim-gem5>/configs/example/rp2350/run.py
+GEM5FRAMES ?= 600
+GEM5SEED ?= 1
+$(B)/gem5-lk.elf: core/gfx.c $(LKG) hal/hal_qemu.c hal/qemu/link_pico.ld
+	$(ARMCC) $(subst hal/qemu/link.ld,hal/qemu/link_pico.ld,$(ARMFLAGS)) -DLK_AUTOSTART=1 -DLK_GEM5=1 -DFRAMES=$(GEM5FRAMES) -DSEED=$(GEM5SEED) -DSVC_MEM_CAP=3840 $(LKD) $(LK) $(INC) core/gfx.c $(LKG) hal/hal_qemu.c -o $@ -lm -lgcc
+
+cpu-lk-gem5: $(B)/gem5-lk.elf
+	$(GEM5) $(GEM5CFG) --core arm-m4-proxy --model accurate --firmware $<
+
 cpu-lk-water: $(B)/qemu-lk-water.elf
 	$(QEMU) $<
 
