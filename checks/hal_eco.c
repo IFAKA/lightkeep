@@ -9,7 +9,8 @@
  * (the condition for branching). An empty slot is refilled from its cell's other slot as a mutant.
  *
  * usage: build/eco [days] [seed] [knob=value ...]   prints the checks (exit status 1 on a failure); TRACE=1 prints
- *        one cell's slots every 300 days to stderr. A knob off is a control: sel=0, sH=100, aK=0, mu=0 (ECOLOGY.md)
+ *        one cell's slots every 300 days to stderr; DUMP=file writes each cell's end state; START=3 starts from another
+ *        state (does it forget?). A knob off is a control: sel=0, sH=100, aK=0, mu=0, brd=0 (ECOLOGY.md)
  */
 #include <math.h>
 #include <stdio.h>
@@ -25,14 +26,13 @@ static cell_t A[G][G], B[G][G];
 /* knobs */
 static float rP = 0.08f, KP = 1.0f, aH = 0.25f, hP = 0.3f, eH = 0.35f, mH = 0.02f, qH = 0.05f, sH = 0.15f,
              aK = 0.8f, hK = 0.2f, eK = 0.25f, mK = 0.025f, sK = 0.15f, mu = 0.01f, Gv = 0.002f, sel = 3.0f,
-             fire = 0.0005f, imm = 1e-5f, dec = 0.05f, fung = 0.08f;
+             fire = 0.0005f, brd = 0.3f, qK = 0.02f, imm = 1e-5f, dec = 0.05f, fung = 0.08f;
 
 static unsigned rs = 1;
 static float rnd(void) { rs = rs * 1103515245u + 12345u; return (float)((rs >> 8) & 0xFFFF) / 65536.0f; }
 
 static float grazer_rate(const cell_t *c, float t, float season)   /* per capita growth of a grazer of trait t here */
 {
-    (void)season;
     float food = aH * c->P / (c->P + hP);
     float comp = 0;
     for (int j = 0; j < S; j++) { float d = (t - c->h[j].t) / sH; comp += expf(-d * d) * c->h[j].n; }
@@ -41,7 +41,7 @@ static float grazer_rate(const cell_t *c, float t, float season)   /* per capita
     float hunted = 0;                                            /* saturating */
     hunted = pred / (1 + hK * 4);
     float cold = (t - c->c) * sel;                               /* off its climate: dies faster */
-    return eH * food - mH * (1 + cold * cold) - qH * comp - hunted * (1.2f - 0.4f * t);   /* big: harder to catch */
+    return eH * food * (1 - brd + 2 * brd * season * season) - mH * (1 + cold * cold) - qH * comp - hunted * (1.2f - 0.4f * t);   /* big: harder to catch */
 }
 
 static float hunter_rate(const cell_t *c, float t)
@@ -51,7 +51,7 @@ static float hunter_rate(const cell_t *c, float t)
     eat = eat / (1 + hK * 4 + eat);                              /* saturating */
     float cold = (t - c->c) * sel;
     float comp = 0; for (int j = 0; j < S; j++) comp += c->k[j].n;
-    return eK * eat * 4 - mK * (1 + cold * cold) - 0.02f * comp;
+    return eK * eat * 4 - mK * (1 + cold * cold) - qK * comp;
 }
 
 static void step(int day)
@@ -133,13 +133,14 @@ int main(int argc, char **argv)
         char k[32]; float v;
         if (sscanf(argv[i], "%31[^=]=%f", k, &v) != 2) continue;
         #define K(n) if (!strcmp(k, #n)) n = v;
-        K(rP)K(KP)K(aH)K(eH)K(mH)K(qH)K(sH)K(aK)K(eK)K(mK)K(sK)K(mu)K(Gv)K(sel)K(fire)K(dec)K(fung)K(hK)K(hP)
+        K(rP)K(KP)K(aH)K(eH)K(mH)K(qH)K(sH)K(aK)K(eK)K(mK)K(sK)K(mu)K(Gv)K(sel)K(fire)K(dec)K(fung)K(brd)K(qK)K(hK)K(hP)
     }
     for (int x = 0; x < G; x++) for (int z = 0; z < G; z++) {
         cell_t *c = &A[x][z];
         c->c = (float)x / (G - 1); c->w = (float)z / (G - 1);
-        c->P = 0.5f; c->N = 0.3f; c->F = 0.1f; c->L = 0.1f;
-        for (int j = 0; j < S; j++) { c->h[j] = (slot_t){0.05f, 0.5f + 0.01f * (float)j}; c->k[j] = (slot_t){0.01f, 0.5f + 0.01f * (float)j}; }
+        float s0 = getenv("START") ? (float)atof(getenv("START")) : 1;   /* a different start: does it forget? */
+        c->P = 0.5f * s0; c->N = 0.3f; c->F = 0.1f * s0; c->L = 0.1f;
+        for (int j = 0; j < S; j++) { c->h[j] = (slot_t){0.05f * s0, (s0 > 1 ? 0.2f : 0.5f) + 0.01f * (float)j}; c->k[j] = (slot_t){0.01f / s0, 0.5f + 0.01f * (float)j}; }
     }
     /* run; at day days/2 hunt out a 3x3 patch and watch it come back */
     float hist[2][400]; int hn = 0;
@@ -159,6 +160,7 @@ int main(int argc, char **argv)
         (void)H; (void)K;
         if (getenv("TRACE") && d % 300 == 0) { cell_t *c = &A[8][8]; fprintf(stderr, "d%d  h0 %.4f@%.3f  h1 %.4f@%.3f  k0 %.4f@%.3f k1 %.4f@%.3f P %.2f\n", d, c->h[0].n, c->h[0].t, c->h[1].n, c->h[1].t, c->k[0].n, c->k[0].t, c->k[1].n, c->k[1].t, c->P); }
     }
+    if (getenv("DUMP")) { FILE *f = fopen(getenv("DUMP"), "w"); for (int x = 0; x < G; x++) for (int z = 0; z < G; z++) { cell_t *c = &A[x][z]; fprintf(f, "%d %d %f %f %f %f %f %f\n", x, z, c->P, c->h[0].n + c->h[1].n, c->k[0].n + c->k[1].n, c->F, (c->h[0].t * c->h[0].n + c->h[1].t * c->h[1].n) / (c->h[0].n + c->h[1].n + 1e-9f), c->N); } fclose(f); }
     /* checks */
     int occH = 0, occK = 0;
     float sxy = 0, sx = 0, sy = 0, sxx = 0, syy = 0; int np = 0;
