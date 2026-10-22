@@ -67,6 +67,7 @@ static void step(uint16_t held)
     memcpy(lcd, ref, sizeof lcd);
 }
 
+void render_season(int s);
 int main(int argc, char **argv)
 {
     dir = argc > 1 ? argv[1] : "/tmp";
@@ -74,6 +75,7 @@ int main(int argc, char **argv)
     for (int i = 0; i < 3; i++) step(0);
     start_world(0, MODE_SURVIVAL);
     for (int i = 0; i < 20; i++) step(0);
+    if (argc > 2) render_season(atoi(argv[2]));
     float sx = P.x, sz = P.z;
     for (int k = 0; k < 4; k++) {
         float x = sx + k * 9.0f;

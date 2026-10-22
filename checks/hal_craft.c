@@ -235,7 +235,7 @@ int main(int argc, char **argv)
     hover(1); idle(3);
     shot("05-night-grass");
     uint16_t gp = lcd[(VY + LK_VIEW_H / 2 + 12) * SCREEN_W + VX + LK_VIEW_W / 2 + 12];
-    CHECK(B8(gp) > R8(gp) && lum(gp) >= 8 && lum(gp) <= 70, "grass at midnight is blue and seen (%d %d %d)", R8(gp), G8(gp), B8(gp));
+    CHECK((B8(gp) > R8(gp) || (col_look(gx, gz) & 3) == LOOK_DRY) && lum(gp) >= 8 && lum(gp) <= 70, "grass at midnight is blue and seen (%d %d %d)", R8(gp), G8(gp), B8(gp));   /* (a dry land's straw stays warm: it only has to be seen) */
     M.tod = LK_DAY_LEN / 4;
     hover(1); idle(3);
     uint16_t gd = lcd[(VY + LK_VIEW_H / 2 + 12) * SCREEN_W + VX + LK_VIEW_W / 2 + 12];

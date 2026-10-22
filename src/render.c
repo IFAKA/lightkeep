@@ -1495,12 +1495,24 @@ static __attribute__((noinline)) void grass_patch(int x, int z, int lv, samp_t *
 {
     int p = vnoise2(x, z, 3, 71) - 128, a = (p < 0 ? -p : p) - 10;
     if (a <= 0) return;
-    int w = a * 22 / 118;                                  /* up to 22 of 32 */
+    int w = a * 12 / 118;                                  /* up to 12 of 32: straw, never cream */
     if (p < 0) s->k = s->k * (256 - a * 36 / 118) >> 8;   /* (a dry patch is a little darker too) */
     if (p < 0) { if (lv == LOOK_DRY) goto done; if (s->wd + s->wk + s->wu + w > 32) w = 32 - s->wd - s->wk - s->wu; s->wd = (uint8_t)(s->wd + w); }
     else { if (lv == LOOK_LUSH) goto done; if (s->wd + s->wk + s->wu + w > 32) w = 32 - s->wd - s->wk - s->wu; s->wu = (uint8_t)(s->wu + w); }
 done:
     s->key ^= (int)((((unsigned)s->wd | (unsigned)s->wk << 6 | (unsigned)s->wu << 12) * 2654435761u >> 16) << 12 & 0xFFFF000u) ^ s->k << 22;
+}
+
+/* Each grass top turned its own way: its cell's hash flips the tile in u and v and swaps them (8 ways), so the 8x8 pattern
+   never lines up from block to block. The cell is in the key (neighbours differ: the flat fast path takes grass less). */
+static __attribute__((noinline)) void grass_turn(int x, int z, samp_t *s)
+{
+    int t = (int)(hash4(x, 0, z, 73) & 7), m = 8 * ONE - 1, lu = s->u & m, lv = s->v & m;
+    if (t & 1) lu = m - lu;
+    if (t & 2) lv = m - lv;
+    if (t & 4) { int q = lu; lu = lv; lv = q; }
+    s->u = (s->u & ~m) | lu; s->v = (s->v & ~m) | lv;
+    s->key ^= t << 20;
 }
 
 /* A water sample's colour at texel (u, v) and distance t: its base palette mixed with the zones' by its weights. */
@@ -1547,6 +1559,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     s->key ^= lv << (h->b == WATER ? 26 : 28);              /* (water's: under its flow bits, on its plane's) */
     if (row < 2) look_mix(h->x, h->z, row, lv, s);
     if (row == 0 && !look_winter) grass_patch(h->x, h->z, lv, s);
+    if (row == 0 && face == 1) grass_turn(h->x, h->z, s);
 }
 
 static inline uint16_t color(int b, int po, int face, int k, int tg, int u, int v, int t);
