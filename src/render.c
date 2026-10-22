@@ -1516,10 +1516,10 @@ static __attribute__((noinline)) void grass_turn(int x, int z, samp_t *s)
 }
 
 #ifndef AO_NEAR
-#define AO_NEAR 4.0f                        /* blocks: farther, a block is a few pixels and its corners are lost in them */
+#define AO_NEAR 4.0f                        /* blocks: farther, a block is a few pixels and its corners are lost in them; the effect fades out toward it, so no edge shows */
 #endif
 #ifndef AO_STEP
-#define AO_STEP 24                         /* a fully shut corner takes 28% of the light */
+#define AO_STEP 40                         /* a fully shut corner takes 47% of the light */
 #endif
 /* A water sample's colour at texel (u, v) and distance t: its base palette mixed with the zones' by its weights. */
 static inline uint16_t tinted(const samp_t *c, int u, int v, int t);
@@ -1573,7 +1573,8 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
                 cr[cu][cv] = s1 && s2 ? 3 : s1 + s2 + c;
             }
         int d = (cr[0][0] * (256 - fu) * (256 - fv) + cr[1][0] * fu * (256 - fv) + cr[0][1] * (256 - fu) * fv + cr[1][1] * fu * fv) >> 8;   /* 0..768 */
-        s->k = s->k * (256 - (d * AO_STEP >> 8)) >> 8;
+        int fade = (int)((1.0f - tf * (1.0f / AO_NEAR)) * 256.0f), k16 = s->k * (256 - ((d * AO_STEP >> 8) * fade >> 8)), thr = ((s->u >> (FX - 1)) * 7 + (s->v >> (FX - 1)) * 13 & 15) * 16;   /* k has 32 steps: a fade would band, so the part between two steps goes to one or the other by a pattern in the texels (a dither) */
+        s->k = (k16 >> 8) + ((k16 & 255) > thr);
     }
     int row = look_row[h->b] - 1;
     if (row < 0) { s->po = tex_off[h->b - 1]; return; }
