@@ -1156,7 +1156,10 @@ uint32_t fx_sig(void)
 {
     uint32_t h = 0;
     for (int k = 0; k < NFX; k++)
-        if (fx[k].life) h = h * 31u + (uint32_t)(int)(fx[k].x * 16) * 7u + (uint32_t)(int)(fx[k].y * 16) * 13u + (uint32_t)(int)(fx[k].z * 16) + fx[k].life;
+        if (fx[k].life) {                                   /* (mixed a part at a time: a sum let a drip's step down cancel its life's tick, and the view kept the old drip) */
+            const uint32_t p[4] = {(uint32_t)(int)(fx[k].x * 16), (uint32_t)(int)(fx[k].y * 16), (uint32_t)(int)(fx[k].z * 16), fx[k].life};
+            for (int i = 0; i < 4; i++) h = (h ^ p[i]) * 16777619u;
+        }
     return h;
 }
 
