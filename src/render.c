@@ -582,7 +582,16 @@ static const art_t puff_art[2] = {                       /* a dead mob's smoke: 
 #define NFIXED 3                           /* the drawn ones: the player, the Gloom, the owl */
 static int fixed_of(int type) { return type == MOB_OWL ? 2 : type; }
 static uint8_t gen_px[MAX_MOBS + 1][KIND_W * KIND_H];   /* this frame's painted wild ones (kinds.c), one a mob */
-static uint8_t creature_px[NFIXED][4][16 * 8], back_px[16 * 8], side_px[16 * 8], hat_px[NHAT][4 * 6], heart_px[4 * 5], drop_px[1 * 2], puff_px[2][5 * 5];
+/* The drawn ones' frames, packed: the player one (it has no gait), the Gloom four, the owl four of its 6 x 6. */
+#define FIXED_PX (16 * 8 + 4 * 16 * 8 + 4 * 6 * 6)
+static uint8_t fixed_pool[FIXED_PX];
+static uint16_t fixed_at[NFIXED];          /* where each one's frames start in the pool */
+static const uint8_t *fixed_px(int q, int frame)
+{
+    const art_t *a = &creature_art[q == 2 ? MOB_OWL : q];
+    return fixed_pool + fixed_at[q] + (creature_walk[q == 2 ? MOB_OWL : q].n ? frame * a->w * a->h : 0);
+}
+static uint8_t back_px[16 * 8], side_px[16 * 8], hat_px[NHAT][4 * 6], heart_px[4 * 5], drop_px[1 * 2], puff_px[2][5 * 5];
 
 static void art_px(const art_t *a, uint8_t *px)
 {
@@ -595,25 +604,30 @@ static void art_px(const art_t *a, uint8_t *px)
 
 static void sprites_init(void)
 {
+    int at = 0;
     for (int t = 0; t < NMOB; t++) {
         if (kind_drawn(t)) continue;
         const art_t *a = &creature_art[t];
         const gait_t *w = &creature_walk[t];
-        int q = fixed_of(t);
-        art_px(a, creature_px[q][0]);
+        int q = fixed_of(t), n = a->w * a->h;
+        uint8_t *px = fixed_pool + at;
+        fixed_at[q] = (uint16_t)at; at += (w->n ? 4 : 1) * n;
+        if (at > FIXED_PX) continue;                       /* (cannot be: FIXED_PX counts them) */
+        art_px(a, px);
+        if (!w->n) continue;
         for (int f = 0; f < 2; f++) {                       /* a walking frame: the still one, its bottom rows changed */
             art_t s = *a;
             for (int r = 0; r < w->n; r++) s.rows[a->h - w->n + r] = w->rows[f][r];
-            art_px(&s, creature_px[q][1 + f]);
+            art_px(&s, px + (1 + f) * n);
         }
-        if (w->n) {                                         /* the blink: the still one, its eyes ('c') shut */
+        {                                                   /* the blink: the still one, its eyes ('c') shut */
             static char rows[16][17];
             art_t s = *a;
             for (int r = 0; r < a->h; r++) {
                 for (int x = 0; x <= a->w; x++) rows[r][x] = a->rows[r][x] == 'c' ? 'a' : a->rows[r][x];
                 s.rows[r] = rows[r];
             }
-            art_px(&s, creature_px[q][3]);
+            art_px(&s, px + 3 * n);
         }
     }
     art_px(&player_back, back_px);
@@ -656,7 +670,7 @@ void draw_creature(uint16_t *fb, int x, int y, int sc, int type, const pet_t *pe
     const uint8_t *px;
     art_t g; uint8_t gp[KIND_W * KIND_H];
     if (kind_drawn(type)) { kind_art(type, pet ? pet_gene(pet) : 128, kind_typical(type), pet != NULL, 0, &g, gp); a = &g; px = gp; }   /* the album: a typical one */
-    else px = creature_px[fixed_of(type)][0];
+    else px = fixed_px(fixed_of(type), 0);
     draw_art(fb, x, y, sc, a, px, shadow);
     if (hat) draw_art(fb, x + a->hx * sc, y + a->hy * sc, sc, &hat_art[hat], hat_px[hat], shadow);
 }
@@ -732,7 +746,7 @@ static void add_sprite(const mob_t *m)
         legs = m->pet ? kind_art(m->type, pet_gene(&M.pets[m->pet - 1]), kind_typical(m->type), true, frame, &g, gen_px[slot])   /* a pet's: from its name */
                       : kind_art(m->type, m->gene, m->home | m->body << 8, false, frame, &g, gen_px[slot]);
         a = &g; px = gen_px[slot];
-    } else px = creature_px[fixed_of(m->type)][frame];
+    } else px = fixed_px(fixed_of(m->type), frame);
     bool profile = false;
     if (m->type == 0 && (m->mx != 0 || m->mz != 0)) {        /* the player: front, back or side by where the camera is */
         float vx = cam.ex - m->x, vz = cam.ez - m->z;
@@ -2373,7 +2387,7 @@ uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
 
 size_t render_ram(void)
 {
-    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_q + sizeof wall_col + sizeof wall_hot + sizeof wall_breath + sizeof wall_drawn + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof creature_px + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
+    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_q + sizeof wall_col + sizeof wall_hot + sizeof wall_breath + sizeof wall_drawn + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof fixed_pool + sizeof fixed_at + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
            sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow;
 }
 
