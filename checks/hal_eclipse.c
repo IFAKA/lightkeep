@@ -65,7 +65,7 @@ static int kind_near(uint32_t d, int *off)                  /* the eclipse withi
 }
 
 static int sx, sz, sy;
-static void step(void) { input_t in = {0}; P.x = (float)sx + 0.5f; P.y = (float)sy; P.z = (float)sz + 0.5f; P.vx = P.vz = P.vy = 0; P.hp = 20; P.food = 20; runner_step(in); }
+static void step(void) { input_t in = {0}; P.x = (float)sx + 0.5f; P.y = (float)sy; P.z = (float)sz + 0.5f; P.vx = P.vz = P.vy = 0; P.hp = 20; P.food = 20; runner_sim(in); }
 static void at_hour(float h) { M.tod = (uint32_t)((h - 6) / 13 * (float)night_start()); }   /* by day: dawn (6) at 0, dusk (19) at night_start() */
 static void settle(float h, float yaw, float pitch) { for (int i = 0; i < 40; i++) { at_hour(h); P.yaw = yaw; P.pitch = pitch; step(); } }
 

@@ -157,7 +157,7 @@ int main(void)
         for (int i = 0; i < 40; i++) {
             field(); tree(sx + 3, sz);
             storm_reset(); climate_hold(rain ? 255 : 0, 0);
-            for (int k = 0; k < 90; k++) { input_t in = {0}; P.hp = 20; runner_step(in); }
+            for (int k = 0; k < 90; k++) { input_t in = {0}; P.hp = 20; runner_sim(in); }
             me(-9, 0);
             storm_strike(sx + 3, sz, 100, (uint32_t)(i * 313 + 11));
             lit[rain] += storm_count(ST_FIRE) > 0;
@@ -173,7 +173,7 @@ int main(void)
         for (int dz = -3; dz <= 3; dz++) for (int dx = -3; dx <= 3; dx++) set_block(sx + dx, gy + 3, sz + dz, LEAVES);   /* a crown */
         set_block(sx, gy, sz, LOG); set_block(sx, gy + 1, sz, LOG); set_block(sx, gy + 2, sz, LOG);
         storm_reset(); climate_hold(rain ? 255 : 0, 0);
-        for (int k = 0; k < 90; k++) { input_t in = {0}; P.hp = 20; runner_step(in); }
+        for (int k = 0; k < 90; k++) { input_t in = {0}; P.hp = 20; runner_sim(in); }
         me(-11, 0);
         int started = 0;
         for (int i = 0; i < 60 && !started; i++) { storm_strike(sx, sz, 100, (uint32_t)(i * 71 + 3)); started = storm_burning(); }

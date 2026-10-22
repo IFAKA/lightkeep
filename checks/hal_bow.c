@@ -51,7 +51,7 @@ static void shot(const char *name)
 static void at_hour(float h) { M.tod = (uint32_t)((h - 6) / 13 * (float)night_start()); }   /* by day: dawn (6) at 0, dusk (19) at night_start() */
 
 static int sx, sz, sy;
-static void step(void) { input_t in = {0}; P.x = (float)sx + 0.5f; P.y = (float)sy; P.z = (float)sz + 0.5f; P.vx = P.vz = P.vy = 0; P.hp = 20; P.food = 20; runner_step(in); }
+static void step(void) { input_t in = {0}; P.x = (float)sx + 0.5f; P.y = (float)sy; P.z = (float)sz + 0.5f; P.vx = P.vz = P.vy = 0; P.hp = 20; P.food = 20; runner_sim(in); }
 
 static int stops(float h, int snow)                        /* rain where you are at hour h, then it stops: the rainbow's frames */
 {

@@ -67,7 +67,7 @@ static void fresh(void)                                     /* a new world on th
     soil_hold = SOIL_FREE;
 }
 
-static void step(uint16_t held) { input_t in = {0}; in.held = held; runner_step(in); }
+static void step(uint16_t held) { input_t in = {0}; in.held = held; runner_sim(in); }
 static void idle(int n) { while (n--) step(0); }
 static void stand(float x, float y, float z) { P.x = x; P.y = y; P.z = z; P.vx = P.vy = P.vz = 0; P.hop = false; }
 static void aim_at(float x, float y, float z)
@@ -372,10 +372,10 @@ static float slide(int b)                                   /* walk 1.5 s along 
     P.yaw = 0.0f; P.pitch = 0.0f;
     input_t in = {0};
     in.ly = 127;
-    for (int f = 0; f < 45; f++) runner_step(in);
+    for (int f = 0; f < 45; f++) runner_sim(in);
     float xa = P.x, za = P.z;
     in.ly = 0;
-    for (int f = 0; f < 90; f++) runner_step(in);
+    for (int f = 0; f < 90; f++) runner_sim(in);
     float on = hypotf(P.x - xa, P.z - za);
     for (int x = x0 - 2; x <= x0 + 40; x++) for (int z = z0 - 2; z <= z0 + 2; z++) set_block(x, y, z, AIR);
     stand((float)x0 + 0.5f, (float)height_at(x0, z0) + 1, (float)z0 + 0.5f);

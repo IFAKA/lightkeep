@@ -50,7 +50,7 @@ static void shot(const char *name)
 
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
-static void step(uint16_t held) { input_t in = {0}; in.held = held; runner_step(in); }
+static void step(uint16_t held) { input_t in = {0}; in.held = held; runner_sim(in); }
 static void idle(int n) { while (n--) step(0); }
 static void aim_at(float x, float y, float z)
 {

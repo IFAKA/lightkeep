@@ -52,8 +52,8 @@ static void shot(const char *name)                          /* the screen as it 
 }
 
 static int sx, sz, sy;
-static void step(void) { input_t in = {0}; P.x = (float)sx + 0.5f; P.y = (float)sy; P.z = (float)sz + 0.5f; P.vx = P.vz = P.vy = 0; P.hp = 20; P.food = 20; runner_step(in); }
-static void press(uint16_t held) { input_t in = {0}; in.held = held; P.hp = 20; P.food = 20; runner_step(in); }
+static void step(void) { input_t in = {0}; P.x = (float)sx + 0.5f; P.y = (float)sy; P.z = (float)sz + 0.5f; P.vx = P.vz = P.vy = 0; P.hp = 20; P.food = 20; runner_sim(in); }
+static void press(uint16_t held) { input_t in = {0}; in.held = held; P.hp = 20; P.food = 20; runner_sim(in); }
 static void aim_at(float x, float y, float z)
 {
     float dx = x - P.x, dz = z - P.z, dy = y - (P.y + 1.6f + P.bob_y);

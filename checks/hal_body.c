@@ -58,7 +58,7 @@ static int model(int air, int wind, int wet0, int rain, int fire, int roof, int 
     return first;
 }
 
-static void step(uint16_t held, int8_t ly) { input_t in = {held, 0, 0, ly, 0, 0, 0, 0}; runner_step(in); }
+static void step(uint16_t held, int8_t ly) { input_t in = {held, 0, 0, ly, 0, 0, 0, 0}; runner_sim(in); }
 
 static void stand(float x, float y, float z) { P.x = x; P.y = y; P.z = z; P.vx = P.vz = P.vy = 0; P.hop = false; }
 

@@ -70,7 +70,7 @@ static uint32_t day_at(int lo, int hi, uint32_t from)       /* the first day fro
 }
 
 static int sx, sz, sy;
-static void step(void) { input_t in = {0}; P.x = (float)sx + 0.5f; P.y = (float)sy; P.z = (float)sz + 0.5f; P.vx = P.vz = P.vy = 0; P.hp = 20; P.food = 20; runner_step(in); }
+static void step(void) { input_t in = {0}; P.x = (float)sx + 0.5f; P.y = (float)sy; P.z = (float)sz + 0.5f; P.vx = P.vz = P.vy = 0; P.hp = 20; P.food = 20; runner_sim(in); }
 
 int main(int argc, char **argv)
 {
