@@ -316,10 +316,10 @@ static inline bool rock_over(int x, int z, int y)
     return top != LEAVES && top != LOG && top != LOG_X && top != LOG_Z;
 }
 
-static inline bool roofed(int x, int z, int y)         /* rock close over the cell: a cave's roof, not an island or a far ridge high above open air */
+static inline bool roofed(int x, int z, int y)         /* rock within 6 blocks over the cell: a cave's roof, not an island or a far ridge high above open air */
 {
     if (!rock_over(x, z, y)) return false;
-    int top = colh_at(x, z) < y + 25 ? colh_at(x, z) : y + 25;
+    int top = colh_at(x, z) < y + 6 ? colh_at(x, z) : y + 6;
     for (int c = y + 1; c < top; c++) if (bflag[get(x, c, z) & BM] & F_OPAQUE) return true;
     return false;
 }
