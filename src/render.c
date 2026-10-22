@@ -1865,9 +1865,9 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                     }
                     if (beam_any && beam_c[i] && j >= beam_top[i] && j <= beam_bot) col = beam_c[i];
                     if (pl_any && pl_c[i] && j >= pl_top[i] && j <= pl_bot[i]) {   /* the top half thins out, as smoke mixes away */
-                        int t = (j - pl_top[i]) * 2, span = pl_bot[i] - pl_top[i] + 1, b = (pl_bot[i] - j) * 6;   /* the top half thins out, the foot hazes into the land */
+                        int t = (j - pl_top[i]) * 2, span = pl_bot[i] - pl_top[i] + 1, b = (pl_bot[i] - j) * 3;   /* the top half thins out, the foot hazes into the land */
                         int a = t < span ? pl_a[i] * t / span : pl_a[i];
-                        col = blend565(col, pl_c[i], b < span ? a * b / span : a);
+                        col = blend565(col, pl_c[i], b < span ? a * b / span * b / span : a);   /* the lowest third fades out, eased: no cut-off foot hanging over ground that is not drawn */
                     }
                 }
                 if (cmask) col = mob_px(i, j, t, col, cmask);
