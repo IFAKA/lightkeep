@@ -20,7 +20,7 @@ static const char *const tk_name[NTK] = {"-", "VISIT", "END", "mined", "placed",
     "ate", "broke", "opened", "back from", "hotbar", "went idle", "hurt by", "died to", "defeated", "tamed", "goal", "find",
     "photo asked done", "light lit", "arrived at a wonder", "land in bloom", "trip by light", "plan made", "plan done", "slept",
     "arrow set", "setting changed", "trashed", "sorted the bag", "pet grew closer", "pet did", "founded a keep", "set a keep's work", "claimed a march, ring",
-    "mastered a march, ring", "night", "scouted the", "mouth changed:", "took a region, ring", "in a region:", "trap caught", "guarded", "a Gloom stuck, then", "a gate held", "crossed a region edge into ring", "walked into", "the weather turned to", "nature:", "a crop", "the sky:", "your body:", "the wild:", "the land shows", "small life:", "wood from a tree", "walked by", "a herd came out:", "picked a wild", "its colours:"};
+    "mastered a march, ring", "night", "scouted the", "mouth changed:", "took a region, ring", "in a region:", "trap caught", "guarded", "a Gloom stuck, then", "a gate held", "crossed a region edge into ring", "walked into", "the weather turned to", "nature:", "a crop", "the sky:", "your body:", "the wild:", "the land shows", "small life:", "wood from a tree", "walked by", "a herd came out:", "picked a wild", "its colours:", "food signs:"};
 static const char *const end_name[] = {"power", "goodbye card", "time limit", "title", "window closed"};
 
 typedef struct { trail_ev_t e; int n; } run_t;            /* an event and how many times in a row */
@@ -54,6 +54,8 @@ static const char *what(trail_ev_t e, char *b, size_t n)
     else if (k == TK_SIGN) snprintf(b, n, "%s %s", tk_name[k], (const char *const[]){"?", a & 8 ? "a big grazer's dung" : "a small grazer's pellets", "a fox's scat", a & 8 ? "prints in the snow" : "prints in the mud", "a warren's hole", "a nest", a & 8 ? "a boar a fox caught" : "a bunny a fox caught", "?"}[a & 7]);
     else if (k == TK_HUE) snprintf(b, n, "%s leaves %s, %s", tk_name[k], (const char *const[]){"as made", "blue-grey (dry)", "deep (shade)", "yellow (poor soil)", "red (cold)", "?", "?", "?"}[a & 7],
                                    (const char *const[]){"red flowers", "yellow flowers", "blue flowers", "white flowers", "no flowers", "?", "?", "?"}[a >> 3 & 7]);
+    else if (k == TK_FOOD && !(a & 7)) snprintf(b, n, "%s came on, stomach %d", tk_name[k], a >> 3);
+    else if (k == TK_FOOD) snprintf(b, n, "%s %s, %d min after they came", tk_name[k], (const char *const[]){"", "an apple", "a mushroom", "meat", "a fish", "gone (fed or food in the bag)", "?", "?"}[a & 7], a >> 3);
     else if (k == TK_PLANT) snprintf(b, n, "%s %s in %s, %d/8 high", tk_name[k], (const char *const[]){"flower", "mushroom", "tall grass", "reed", "fern", "cushion plant", "cactus", "?"}[a & 7], (const char *const[]){"spring", "summer", "autumn", "winter"}[a >> 3 & 3], (a >> 5) + 1);
     else if (k == TK_TREE) snprintf(b, n, "%s %s%s%s%s%s%s", tk_name[k], (const char *const[]){"alone", "at an edge", "in a wood", "at the tree line"}[a & 3], a & 4 ? ", a giant" : "", a & 8 ? ", flagged by the wind" : "", a & 16 ? ", leaning to a gap" : "", a & 32 ? ", stag-headed" : "", a & 64 ? ", a spire" : "");
     else if (k == TK_LEAF) snprintf(b, n, "%s %s (the calendar's %s)%s", tk_name[k], (const char *const[]){"spring", "summer", "autumn", "winter"}[a & 3], (const char *const[]){"spring", "summer", "autumn", "winter"}[a >> 2 & 3], a & 16 ? ", on coming in" : "");

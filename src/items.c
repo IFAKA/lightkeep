@@ -96,6 +96,29 @@ int block_drop(int b, uint32_t r, int *n)
     return binfo[b].drop;
 }
 
+/* A ripe apple is a property of its leaf, not a roll at the break, so it can be drawn and found (render.c, the
+ * food signs): a leaf holds one when its hash for this season is under the cut, the cut the blind roll's own odds
+ * (block_drop: an apple in 20, autumn 5, times wild_food_k, of the 11 in 12 that are no sapling) at the stock as it
+ * was at the last hour. A hungry world shows more apples, a fed one fewer; the snapshot keeps them from coming and
+ * going as you eat. */
+static uint16_t apple_cut;
+static uint8_t apple_salt;                  /* the season's: a new crop each season */
+static uint32_t apple_hr = ~0u;
+void apple_set(uint32_t hour)
+{
+    if (hour == apple_hr) return;
+    apple_hr = hour;
+    apple_salt = (uint8_t)season_now();
+    uint32_t den = season_now() == AUTUMN ? 5 : 20, c = 256u * 11 * (uint32_t)wild_food_k(food_stock()) / (den * 12);
+    apple_cut = (uint16_t)(c > 65535 ? 65535 : c);
+}
+bool leaf_apple(int x, int y, int z)
+{
+    return (hash4(x, y, z, 97 + apple_salt) & 0xFFFF) < apple_cut;
+}
+uint32_t apple_sig(void) { return apple_cut | (uint32_t)apple_salt << 16; }
+size_t food_ram(void) { return sizeof apple_cut + sizeof apple_salt + sizeof apple_hr; }
+
 /* Food on hand, in points: the stomach and every food carried (raw meat at what it gives raw). */
 int food_stock(void)
 {

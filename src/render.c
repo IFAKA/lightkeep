@@ -202,15 +202,27 @@ static bool branch_hit(int r, int x, int y, int z, float ox_, float oy, float oz
  * texel as color() picks a grown tile's (G_FREE: each half block its own place in the tile, by the land's look);
  * p: the hit in the world. (Seeing through the cracks between touching leaves too was tried: a crown read as a
  * checkerboard.) */
-static inline bool leaf_hole(int x, int z, int side, float px, float py, float pz)
+/* A ripe apple on a leaf's face (items.c leaf_apple says which leaves hold one): a round of 20 texels (5 across) of the face's 16x16
+ * at a spot of the block's own, by the world texel (U, V) as leaf_hole and color() read it. 0 not on it, 1 the apple,
+ * 2 its shine, 3 its stalk. */
+static inline int apple_px(int U, int V)
+{
+    uint32_t hh = (uint32_t)(U >> 4) * 0x9E3779B1u ^ (uint32_t)(V >> 4) * 0x85EBCA77u;
+    hh ^= hh >> 13;
+    int du = (U & 15) - 5 - (int)(hh >> 3 & 3) * 2, dv = (V & 15) - 4 - (int)(hh >> 5 & 3) * 2, a = 2 * du + 1, b = 2 * dv + 1;
+    if (a * a + b * b <= 26) return du == -1 && dv == 1 ? 2 : 1;
+    return du == 0 && dv == 3 ? 3 : 0;
+}
+
+static inline bool leaf_hole(int x, int y, int z, int side, float px, float py, float pz)
 {
     int pt = col_look(x, z) & 3;
-    int U = ffloor((side == 0 ? pz : px) * 16.0f), V = ffloor((side == 1 ? pz : py) * 16.0f);
+    int U = ffloor((side == 0 ? pz : px) * 16.0f), V = ffloor((side == 1 ? pz : py) * 16.0f), U0 = U, V0 = V;
     uint32_t h = (uint32_t)((U >> 3) + pt * 977) * 0x9E3779B1u ^ (uint32_t)(V >> 3) * 0x85EBCA77u;
     h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12;
     U += (int)h; V += (int)(h >> 4);
     int t = tex[LEAVES - 1][0][0][((V & 15) << 4) + (U & 15)];
-    return t == leaf_gap;
+    return t == leaf_gap && !(apple_px(U0, V0) && leaf_apple(x, y, z));   /* (an apple fills its gap) */
 }
 
 /* Inside a leaf beside a tree's wood (a whole trunk or a branch): a twig from that face to the leaf's middle, seen
@@ -392,7 +404,7 @@ static inline void march(float ex, float ey, float ez, float dx, float dy, float
             int bed;
             if (b == LEAVES && see_glass) {
                 float tf = (float)t * (1.0f / ONE);
-                if (leaf_hole(ix, iz, side, ex + dx * tf, ey + dy * tf, ez + dz * tf)) {   /* through a gap: a twig inside, or on */
+                if (leaf_hole(ix, iy, iz, side, ex + dx * tf, ey + dy * tf, ez + dz * tf)) {   /* through a gap: a twig inside, or on */
                     int ax;
                     if (!twig_hit(ix, iy, iz, ex - (float)ix, ey - (float)iy, ez - (float)iz, dx, dy, dz, &t, &side, &ax)) continue;
                     c = cell_of(ax == 1 ? LOG : ax ? LOG_Z : LOG_X);
@@ -1074,7 +1086,7 @@ uint32_t render_wall_px(void) { return wall_drawn; }
 
 /* ---------- bits of a broken block: a puff of its own colours, falling ---------- */
 static struct { float x, y, z, vx, vy, vz; uint8_t life; uint16_t c; } fx[NFX];
-static uint8_t fxg[NFX];                                   /* 1: a pet's gift on its way to you (homes in); 2: a glint (rises, no fall); 3: smoke (rises, drifts, wide); 4: your breath (drifts out, spreads); 5: a drip off you (falls); 0: a bit of a block */
+static uint8_t fxg[NFX];                                   /* 1: a pet's gift on its way to you (homes in); 2: a glint (rises, no fall); 3: smoke (rises, drifts, wide); 4: your breath (drifts out, spreads); 5: a drip off you (falls); 6: food's glint (its own light, seen in a crown's shade); 0: a bit of a block */
 static const uint8_t dot_px[1] = {1};
 
 /* ---------- weather: rain and snow over the view while a front is over the player under the sky (climate.c) ---------- */
@@ -1112,18 +1124,19 @@ void fx_gift(float x, float y, float z, uint16_t c)
 }
 
 /* A glint (the dark's trap and its tame): a few bits of light rise slowly from the cell and go out. tone 0: a trap's
-   pale light; 1: a tame creature's gold. Uses free bits only, so a break's puff is never cut short. */
+   pale light; 1: a tame creature's gold; 2: food a hungry player could eat (lightkeep.c food signs). Uses free bits only, so a break's puff is never cut short. */
 void fx_glint(int x, int y, int z, int tone)
 {
-    static const uint16_t c[2] = {RGB565(230, 238, 255), RGB565(255, 204, 64)};   /* a pale blue-white, a gold */
+    static const uint16_t c[3] = {RGB565(230, 238, 255), RGB565(255, 204, 64), RGB565(255, 150, 90)};   /* a pale blue-white, a gold, a warm apricot (food, to a hungry eye) */
     for (int k = 0, n = 0; k < NFX && n < 4; k++) {
         if (fx[k].life) continue;
         uint32_t h = hash4(x * 5 + k, y, z, 11 + tone);
         fx[k].x = (float)x + 0.2f + (float)(h & 15) * 0.04f; fx[k].y = (float)y + 0.3f; fx[k].z = (float)z + 0.2f + (float)(h >> 4 & 15) * 0.04f;
-        fx[k].vx = fx[k].vz = 0; fx[k].vy = 0.03f + (float)(h >> 8 & 7) * 0.004f;
+        fx[k].vx = fx[k].vz = 0; fx[k].vy = tone == 2 ? 0.006f : 0.03f + (float)(h >> 8 & 7) * 0.004f;   /* food's twinkles in its open cell: a rising one would go into the crown that holds it */
+        if (tone == 2) fx[k].y += 0.2f + (float)(h >> 16 & 3) * 0.08f;
         fx[k].life = (uint8_t)(18 + (h >> 12) % 8);
-        fx[k].c = c[tone & 1];
-        fxg[k] = 2; n++;
+        fx[k].c = c[tone > 2 ? 1 : tone];
+        fxg[k] = tone == 2 ? 6 : 2; n++;
     }
 }
 
@@ -1288,7 +1301,7 @@ void fx_tick(void)
             fx[k].vx *= 0.8f; fx[k].vy *= 0.8f; fx[k].vz *= 0.8f;
             continue;
         }
-        if (fxg[k] == 2) { fx[k].y += fx[k].vy; continue; }   /* a glint rises */
+        if (fxg[k] == 2 || fxg[k] == 6) { fx[k].y += fx[k].vy; continue; }   /* a glint rises */
         if (fxg[k] == 3) { fx[k].x += fx[k].vx; fx[k].y += fx[k].vy; continue; }   /* smoke rises and leans */
         if (fxg[k] >= 4) { fx[k].x += fx[k].vx; fx[k].y += fx[k].vy; fx[k].z += fx[k].vz; fx[k].vy -= fxg[k] == 5 ? 0.006f : 0; continue; }   /* breath drifts out, a drip falls */
         fx[k].vy -= 0.02f;
@@ -1601,7 +1614,12 @@ void cam_setup(void)
     sky_any = sky_on || beam_any || pl_any;        /* after all: this frame's flag */
     nvis = 0;
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type) add_sprite(&mobs[i]);
-    if (!eye_over) for (int k = 0; k < NFX; k++) if (fx[k].life) add_dot(fx[k].x, fx[k].y, fx[k].z, fxg[k] == 3 ? 0.3f + (130 - fx[k].life) * 0.004f : fxg[k] == 4 ? 0.02f + (24 - fx[k].life) * 0.003f : fxg[k] == 5 ? 0.025f : fxg[k] ? 0.15f : 0.11f, fx[k].c);
+    static const uint8_t twinkle[9] = {0, 1, 0, 1, 1, 1, 0, 1, 0};   /* food's glint: a small star of its own light */
+    if (!eye_over) for (int k = 0; k < NFX; k++) {
+        if (!fx[k].life) continue;
+        if (fxg[k] == 6) { add_shape(fx[k].x, fx[k].y, fx[k].z, 0.4f, 0.4f, twinkle, 3, 3, fx[k].c, true); continue; }
+        add_dot(fx[k].x, fx[k].y, fx[k].z, fxg[k] == 3 ? 0.3f + (130 - fx[k].life) * 0.004f : fxg[k] == 4 ? 0.02f + (24 - fx[k].life) * 0.003f : fxg[k] == 5 ? 0.025f : fxg[k] ? 0.15f : 0.11f, fx[k].c);
+    }
     if (e.me) {                                    /* the player (type 0 art), facing myaw */
         mob_t me = {0};
         me.x = e.mx; me.y = e.my; me.z = e.mz; me.hat = e.hat;
@@ -1957,6 +1975,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     s->key ^= lv << (h->b == WATER ? 26 : 28);              /* (water's: under its flow bits, on its plane's) */
     if (row < 2) look_mix(h->x, h->z, row, lv, s);
     if (row == 0 && !look_winter) grass_patch(hx + cam.bx, hz + cam.bz, lv, s);
+    if (h->b == LEAVES && leaf_apple(h->x, h->y, h->z)) { s->po |= 1 << 14; s->key ^= 1 << 26; }   /* a ripe apple on it (color() draws it; a patch never spans a leaf with and one without) */
 }
 
 static inline uint16_t miss_fog(int t) { int w = TCAP - 1 - t; return w <= 0 ? cam.fogu : w >= 32 ? cam.fogc : blend565(cam.fogu, cam.fogc, w); }   /* a fog miss: t says the daylight there */
@@ -2015,11 +2034,12 @@ static const uint8_t wtex[NBLOCK] = {[SNOW] = 2};
 static inline __attribute__((always_inline)) uint16_t color(int b, int po, int face, int k, int tg, int u, int v, int t)
 {
     int tu = (u >> FX) & 7, tv = (v >> FX) & 7, cu = tu, cv = tv;   /* c: the block's own texel (its cracks) */
-    int m = grown[b][face], pt = po >> 12;                 /* pt: the land's own layout (grass, leaves) */
+    int m = grown[b][face], pt = po >> 12 & 3, ap = po >> 14 & 1;    /* pt: the land's own layout (grass, leaves); ap: a ripe apple's texel */
     po &= 4095;
     const uint8_t *tx;
     if (m) {
         int U = (u >> (FX - 1)) + cam.tu0[face] * 2, V = (v >> (FX - 1)) + cam.tv0[face] * 2;
+        if (ap) ap = apple_px(U, V);
         if (m == G_BARKS) { int s = U; U = V; V = s; }
         if (m <= G_BEDS || m >= G_SIDE) {                  /* each patch from its own place in the tile */
             uint32_t h = (uint32_t)((U >> 3) + pt * 977) * 0x9E3779B1u ^ (uint32_t)(m == G_FREE || m == G_UNDER ? V >> 3 : V >> 4) * 0x85EBCA77u;
@@ -2037,8 +2057,10 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
             tu = (int)(h & 7); tv = (int)(h >> 3 & 7);
         }
         tx = &tex[b - 1][face][tv][tu];
+        ap = 0;
     }
-    uint16_t c = tex_pal[po + *tx];
+    if (ap && k < 32) k += (32 - k) / 3;              /* an apple's skin shines: its red still red in a crown's shade */
+    uint16_t c = ap ? (const uint16_t[]){0, RGB565(214, 40, 32), RGB565(255, 170, 140), RGB565(90, 60, 30)}[ap] : tex_pal[po + *tx];   /* a ripe apple: red, its shine, its stalk */
     bool line = false;
     if (tg) {
         int fu = (u >> (FX - 2)) & 31, fv = (v >> (FX - 2)) & 31;   /* 1/32 of a block */
@@ -2083,10 +2105,10 @@ static inline uint16_t tinted(const samp_t *c, int u, int v, int t)
     }
     if (!(c->wd | c->wk | c->wu)) return col;
     int lr = c->b == WATER ? 8 : look_row[c->b] - 1;
-    int a = c->wd, b = c->wk, w = c->wu, left = 32;      /* a mixture: each step takes its share of what is left */
-    if (a) { col = blend565(col, color(c->b, look_po[lr][LOOK_DRY] | (lr < 2 ? LOOK_DRY << 12 : 0), c->face, c->k, c->tg, u, v, t), a); left -= a; }
-    if (b && left > 0) { col = blend565(col, color(c->b, look_po[lr][LOOK_COLD] | (lr < 2 ? LOOK_COLD << 12 : 0), c->face, c->k, c->tg, u, v, t), b * 32 / left); left -= b; }
-    if (w && left > 0) col = blend565(col, color(c->b, look_po[lr][LOOK_LUSH] | (lr < 2 ? LOOK_LUSH << 12 : 0), c->face, c->k, c->tg, u, v, t), w * 32 / left);
+    int a = c->wd, b = c->wk, w = c->wu, left = 32;      /* a mixture: each step takes its share of what is left (a ripe apple in each) */
+    if (a) { col = blend565(col, color(c->b, look_po[lr][LOOK_DRY] | (lr < 2 ? LOOK_DRY << 12 : 0) | (c->po & 1 << 14), c->face, c->k, c->tg, u, v, t), a); left -= a; }
+    if (b && left > 0) { col = blend565(col, color(c->b, look_po[lr][LOOK_COLD] | (lr < 2 ? LOOK_COLD << 12 : 0) | (c->po & 1 << 14), c->face, c->k, c->tg, u, v, t), b * 32 / left); left -= b; }
+    if (w && left > 0) col = blend565(col, color(c->b, look_po[lr][LOOK_LUSH] | (lr < 2 ? LOOK_LUSH << 12 : 0) | (c->po & 1 << 14), c->face, c->k, c->tg, u, v, t), w * 32 / left);
     return col;
 }
 

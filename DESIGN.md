@@ -73,6 +73,14 @@ Food: hunger takes 2 points a minute in play and only stops healing (under 16). 
 a boar's meat) comes at odds x 2^((30 - stock) / 6), 4x to 1/16x, the stock being the stomach and the food
 carried: it settles near a day's hunger (30; 10 .. 45 from half to 4x the effort, build/food). Farms keep
 their yield.
+An apple is seen before it is picked: a leaf holds one when a hash of its place falls under the same odds the leaf's
+drop had (items.c leaf_apple, taken once each game hour, nothing stored), drawn as a red round with a shine on the
+leaf, and breaking that leaf gives it (a plain leaf never does). Hungry with nothing to eat (stomach 13 or under, under
+an apple's worth carried, not creative or daily), food in view gets a sign: a small apricot star of its own light in
+the open beside an apple, on an eatable mushroom, over a boar near and ahead, only where the eye sees it (no block
+between), a look every 0.8 s at stomach 13 down to 0.2 s near empty; gone once you carry food or eat over 13. Never
+told; raw meat eaten the first time answers that a furnace makes more of it. food_sign_at is the hook for fish
+(build/hunger).
 
 Body heat (body.c, milestone 16): what you feel sets a heat your body drifts to, half the way in 30 game minutes, as
 Cataclysm: DDA's: the air (the climate with its season, 5 C either side by the hour, under ground the year's mean as a

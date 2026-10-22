@@ -28,6 +28,10 @@ int  block_drop(int b, uint32_t r, int *n);
 #define FOOD_HALF   6                                 /* and the points over it that halve the odds */
 int  food_stock(void);                                /* the stomach and the food carried, in points */
 int  wild_food_k(int stock);                          /* wild food's odds, in 256ths (16 .. 1024) */
+void apple_set(uint32_t hour);                        /* the ripe apples' share from the stock, once a game hour (and on a new hour key) */
+bool leaf_apple(int x, int y, int z);                 /* this leaf holds a ripe apple: drawn on it, given when it breaks */
+uint32_t apple_sig(void);                             /* changes when the apples shown change */
+size_t food_ram(void);
 int  wild_meat(uint32_t r);                           /* a boar's meat, r random */
 #define LOOT_N 10
 int  chest_loot(int x, int y, int z, loot_t *out, int *hat, bool *jackpot);   /* what it gave: how many kinds */

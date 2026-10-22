@@ -261,6 +261,15 @@ bool mob_blinks(const mob_t *m);          /* the idle: standing still, it blinks
 uint32_t mobs_sig(void);
 uint32_t name_sig(void);
 
+enum { FS_APPLE = 1, FS_MUSH, FS_MEAT, FS_FISH, FS_GONE };   /* food got while the food signs were on (TK_FOOD) */
+bool food_signs(void);                     /* hungry with nothing to eat: food in view shows a warm glint */
+bool food_sign_at(int x, int y, int z);    /* a glint on food at the cell if the signs are on (for food not found by the signs' own look: a fish) */
+void food_got(int fs);                     /* food was got: the trail notes it if the signs were on */
+int  food_at(int x, int y, int z, int *gx, int *gy, int *gz); /* food the signs show in this cell (FS_APPLE, FS_MUSH, 0); g: the open cell its glint shows in */
+bool food_seen(int x, int y, int z);     /* an open cell in the eye's sight (no solid block between) */
+int  food_sign_pick(uint32_t frame, int *x, int *y, int *z);   /* where this frame's sign would go (FS_*, 0 none) */
+int  food_sign_period(void);               /* frames between the signs' looks: fewer the hungrier */
+size_t food_signs_ram(void);
 void drop_unheld(int x, int y, int z);     /* a torch, plant or door with nothing under it falls as an item */
 
 /* ---------- graves (graves.c) ----------

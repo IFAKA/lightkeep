@@ -112,7 +112,7 @@ bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a 
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + climate_ram() + body_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + vaults_ram() + keeps_ram() + marches_ram() + siege_ram() + ruins_ram() + travel_ram() + alloc_ram() + audio_ram() + eco_ram() + small_ram() + signs_ram() + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + climate_ram() + body_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + vaults_ram() + keeps_ram() + marches_ram() + siege_ram() + ruins_ram() + travel_ram() + alloc_ram() + audio_ram() + eco_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
@@ -401,6 +401,7 @@ static void reset_player(void)
 static void show_world(void)
 {
     world_load(P.x, P.z);
+    apple_set(~1u - M.day);                                /* a new world or a load: the apples from its stock now */
     while (blocked(P.x, P.y, P.z) && P.y < BUILD_TOP) P.y += 1.0f;
     mobs_clear();
     pets_place_near_player();
@@ -648,13 +649,106 @@ static void bees_tick(void)
     }
 }
 
+/* Food signs (DESIGN.md, Food): hungry, with nothing to eat in the bag, food in view gets a warm glint (an apple on
+ * its leaf, a mushroom, a grazer), oftener the hungrier; gone once there is food in the bag or the stomach is fuller.
+ * Only shown, never told (a hungry player's eye goes to food a little anyway: Piech 2010, weakly). */
+static uint32_t sign_from;                   /* M.frames + 1 when the signs came on, 0 off */
+static bool meat_told;                       /* raw meat eaten and its answer said, this session */
+size_t food_signs_ram(void) { return sizeof sign_from + sizeof meat_told; }
+
+bool food_signs(void)
+{
+    return M.mode != MODE_CREATIVE && M.mode != MODE_DAILY && P.hp > 0 && P.food <= 13 && food_stock() - P.food < 4;   /* (an apple's worth carried: not empty-handed) */
+}
+
+static void food_glint(int x, int y, int z) { fx_glint(x, y, z, 2); }
+
+bool food_sign_at(int x, int y, int z)
+{
+    if (!sign_from) return false;
+    food_glint(x, y, z);
+    return true;
+}
+
+void food_got(int fs)
+{
+    if (!sign_from) return;
+    uint32_t min = (M.frames + 1 - sign_from) / (60 * TARGET_FPS);
+    trail(TK_FOOD, fs | (min > 31 ? 31 : min) << 3);
+}
+
+int food_at(int x, int y, int z, int *gx, int *gy, int *gz)   /* food a hungry eye would see in this cell (FS_*, 0 none); g: the open cell its glint shows in */
+{
+    int b = get(x, y, z);
+    *gx = x; *gy = y; *gz = z;
+    if (b == LEAVES) {
+        if (!leaf_apple(x, y, z)) return 0;
+        int sx = P.x < (float)x ? -1 : 1, sz = P.z < (float)z ? -1 : 1;   /* an apple is seen from the open side: under it, else the side toward you */
+        if (get(x, y - 1, z) == AIR) { *gy = y - 1; return FS_APPLE; }
+        if (get(x + sx, y, z) == AIR) { *gx = x + sx; return FS_APPLE; }
+        if (get(x, y, z + sz) == AIR) { *gz = z + sz; return FS_APPLE; }
+        if (get(x - sx, y, z) == AIR) { *gx = x - sx; return FS_APPLE; }
+        if (get(x, y, z - sz) == AIR) { *gz = z - sz; return FS_APPLE; }
+        return 0;
+    }
+    return b > FLOWER_R && b <= FLOWER_W && plant_form(b, x, y, z) == PF_MUSH ? FS_MUSH : 0;
+}
+
+bool food_seen(int x, int y, int z)                     /* the open cell (x, y, z) in the eye's sight: nothing solid between */
+{
+    float ex = P.x, ey = P.y + EYE, ez = P.z, dx = (float)x + 0.5f - ex, dy = (float)y + 0.5f - ey, dz = (float)z + 0.5f - ez;
+    float m = fabsf(dx) > fabsf(dy) ? fabsf(dx) : fabsf(dy);
+    int n = (int)((m > fabsf(dz) ? m : fabsf(dz)) * 3.0f);
+    for (int i = 1; i < n; i++) {                         /* a third of a block a step on the longest axis, short of the cell itself */
+        float t = (float)i / (float)n;
+        if (bflag[get(ffloor(ex + dx * t), ffloor(ey + dy * t), ffloor(ez + dz * t))] & F_SOLID) return false;
+    }
+    return true;
+}
+
+/* Where a sign goes this tick, if anywhere (FS_*: what it is on): a grazer near and in front, else the first food in
+ * six columns of the view's cone, 3 to 16 blocks out, seen from the eye (no block between). Pure: a check asks it the same as the tick. */
+int food_sign_pick(uint32_t f, int *gx, int *gy, int *gz)
+{
+    for (int i = 0; i < MAX_MOBS; i++) {
+        mob_t *m = &mobs[i];
+        float dx = m->x - P.x, dz = m->z - P.z;
+        if (m->type != MOB_BOAR || m->pet || m->dying || dx * dx + dz * dz > 20 * 20 || dx * fcos(P.yaw) + dz * fsin(P.yaw) < 0) continue;
+        if (hash4((int)f, i, 1, 96) % 3 == 0) { *gx = ffloor(m->x); *gy = ffloor(m->y) + 1; *gz = ffloor(m->z); return FS_MEAT; }
+    }
+    for (int j = 0; j < 6; j++) {
+        uint32_t h = hash4((int)f, j, 0, 96);
+        float a = P.yaw + (float)((int)(h & 255) - 128) * (0.6f / 128), d = 3.0f + (float)(h >> 8 & 15) * 0.85f;
+        int x = ffloor(P.x + fcos(a) * d), z = ffloor(P.z + fsin(a) * d), top = colh_at(x, z), k;
+        if (top >= WH) continue;
+        for (int y = top - 1; y > top - 15 && y > 0; y--)
+            if ((k = food_at(x, y, z, gx, gy, gz)) && food_seen(*gx, *gy, *gz)) return k;
+    }
+    return 0;
+}
+
+static void food_signs_tick(void)
+{
+    bool on = food_signs();
+    if (on != (sign_from != 0)) {
+        if (on) { sign_from = M.frames + 1; trail(TK_FOOD, (uint32_t)P.food << 3); }
+        else { food_got(FS_GONE); sign_from = 0; }
+    }
+    int x, y, z;
+    if (on && frame % (uint32_t)food_sign_period() == 0 && food_sign_pick(frame, &x, &y, &z)) food_glint(x, y, z);
+}
+
+int food_sign_period(void) { return 6 + P.food * 18 / 13; }   /* frames between looks, the hungrier the oftener: 0.8 s at 13, 0.2 s near 0 */
+
 static void give_drop(int b, int x, int y, int z)
 {
     int n, id = block_drop(b, hash4(x, y, z, (uint32_t)M.mined), &n);
+    if (b == LEAVES) id = leaf_apple(x, y, z) ? I_APPLE : id == SAPLING ? SAPLING : AIR;   /* the apple is the leaf's own (items.c leaf_apple): the drawn one, the given one */
+    if (id == I_APPLE) food_got(FS_APPLE);
     int pf = plant_form(b, x, y, z);
     if (b >= FLOWER_R && b <= FLOWER_W) trail(TK_PLANT, pf | season_now() << 3 | (pf == PF_MUSH ? 0 : ps_h(plant_shape(pf, x, y, z)) - 1) << 5);   /* a wild plant picked: its form (world.h), its height from its place (climate.c plant_shape) */
     if (b >= FLOWER_R && b <= FLOWER_W && pf != PF_MUSH) trail(TK_HUE, ps_t(plant_shape(pf, x, y, z)) | (form_flowers(pf) ? b - FLOWER_R : 4) << 3);   /* its colours from its place */
-    if (pf == PF_MUSH) { if (b != FLOWER_R) give(I_MUSHROOM, 1); return; }   /* the red one with white spots (fly agaric) is no food */
+    if (pf == PF_MUSH) { if (b != FLOWER_R) { give(I_MUSHROOM, 1); food_got(FS_MUSH); } return; }   /* the red one with white spots (fly agaric) is no food */
     if (pf == PF_GRASS) { if (hash4(x, y, z, 95 + (uint32_t)M.mined) % 3 == 0) give(I_SEEDS, 1); return; }   /* tall grass: now and then its seed */
     if (pf == PF_REED || pf == PF_FERN) return;            /* (a flowerless one: no flower to keep) */
     if (b != CROP2) { give(id, n); return; }
@@ -750,6 +844,7 @@ static void eat(void)
     slot_t *s = held_slot();
     if (P.food >= 20 && M.mode != MODE_DAILY && P.hp >= 20) { toast("YOU ARE NOT HUNGRY", "FEED A BOAR OR BUNNY?"); return; }
     if (vault_room_in(ffloor(P.x), ffloor(P.y), ffloor(P.z)) >= 0 && !vault_kit_take(1)) return;
+    if (s->id == I_RAW_MEAT && !meat_told) { meat_told = true; toast("RAW MEAT FILLS YOU A LITTLE", "COOKED IN A FURNACE: MORE"); }   /* answer */
     P.food += items[s->id].food;
     if (P.food > 20) P.food = 20;
     tally_spent(s->id, 1); trail(TK_EAT, s->id);
@@ -1454,6 +1549,8 @@ static void play_update(const input_t *in)
     if (frame % 15 == 7) lands_find();
     sky_tick(frame);
     bees_tick();
+    food_signs_tick();
+    apple_set(M.day * 24 + M.tod / (LK_DAY_LEN / 24));
     small_tick(frame);
     signs_tick(frame);
     gem_bell();
@@ -1544,7 +1641,7 @@ static void make_vsig(vsig_t *v)
     v->water = render_water_sig();
     v->beams = wonders_sig() + march_wall_sig() * 0x10001u + climate_plume_sig() * 977u;
     v->fx = fx_sig() ^ weather_sig() * 31u ^ small_sig() * 131u ^ signs_sig() * 257u;
-    v->season = photo_season() * 8 + season_shown() + (climate_ground_wet() >> 5 << 6);   /* (the wet ground darkens in 8 steps) */
+    v->season = photo_season() * 8 + season_shown() + (climate_ground_wet() >> 5 << 6) ^ (int)(apple_sig() << 9);   /* (the wet ground darkens in 8 steps; the ripe apples shown) */
     v->sky = sky_sig();
 }
 

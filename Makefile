@@ -134,6 +134,8 @@ $(call tool,pets,t,$(LKT_) hal/hal_pets.c)
 $(call tool,ways,t,$(LKT_) hal/hal_ways.c)
 # build/food: wild food (items.c wild_food_k): the stock settles in its band however hard the player forages
 $(call tool,food,t,$(LKT_) hal/hal_food.c)
+# build/hunger [dir]: the food signs (lightkeep.c food_signs, items.c leaf_apple): a hungry player sees where food is; apples drawn are the roll's odds
+$(call tool,hunger,t,$(LKT_) hal/hal_hunger.c)
 # build/dark [flags]: the dark (siege.c's dark_* rules): bands for every policy, or one line per policy for a question
 $(call tool,dark,t,$(LKT_) hal/hal_dark.c)
 # build/vaults, build/keeps: the minutes and hours layers (vaults.c, keeps.c)
@@ -230,10 +232,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title places \
-        names wonders diary trail report alloc night craft whole pets ways food dark vaults keeps marches ruins climate body wild life kinds hunt floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
+        names wonders diary trail report alloc night craft whole pets ways food hunger dark vaults keeps marches ruins climate body wild life kinds hunt floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
 LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail \
-        report alloc night craft tiles sound whole pets ways food dark vaults keeps marches ruins climate body wild life kinds hunt floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
+        report alloc night craft tiles sound whole pets ways food hunger dark vaults keeps marches ruins climate body wild life kinds hunt floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless
 

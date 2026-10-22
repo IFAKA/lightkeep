@@ -398,6 +398,7 @@ static void kill(mob_t *m, bool by_player)
         if (!n) toast("NO MEAT ON THIS ONE", "YOU CARRY PLENTY OF FOOD");   /* the stock is high: the wild gives less */
         else toast(got ? a : "INVENTORY FULL", got < n ? "SOME MEAT WAS LOST" : NULL);
         tally_wild(n > 0);
+        if (got) food_got(FS_MEAT);
         eco_killed(ffloor(m->x), ffloor(m->z), EK_GRAZER, m->gene);
     }
     if (by_player && m->type == MOB_FOX) {                  /* one hunter fewer in its cell: its grazers grow */
