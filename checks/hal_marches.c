@@ -7,7 +7,9 @@
  * into its store and its roads carry 0.6 of a unit a day each to the network, the rest stays; the
  * charter is paid from the KEEPS tab: mastered, the record kept, its rules' penalties halved; the ninth
  * mastered march settles the oldest (its store to the network, its place not dealt again); all of it
- * survives a save that fits the 3,840-byte slot. Every frame is checked (dirty-rect LCD == full render).
+ * survives a save that fits the 3,840-byte slot. A region's edge is a seam of light in the ground (no wall,
+ * nothing in the sky): none at a region's middle, some at its side, with a day and a night shot.
+ * Every frame is checked (dirty-rect LCD == full render).
  *
  * usage: build/marches   (exit status 1 on a failure)
  */
@@ -209,6 +211,66 @@ int main(void)
         CHECK(g && town == 0 && (gx - mx) * (gx - mx) + (gz - mz) * (gz - mz) < 60 * 60, "from a locked region the goal is the open one (%d, %d)", gx, gz);
         go(mx, mz);
         idle(20);
+    }
+    {   /* the region's edge: a seam of light in the ground, not a grid in the sky */
+        CHECK(render_wall_px() == 0, "no seam at the region's middle (%u px)", render_wall_px());
+        /* the seam is on the ground: take a flat, open stretch of the home ring, where it can read */
+        go((int)M.sx, (int)M.sz);
+        region_t rg;
+        CHECK(march_region(&rg), "the home ring is geometry");
+        float HR = rg.r1;
+        int cand[12], cscore[12], n = 0;
+        for (int k = 0; k < 128; k++) {
+            float aa = 6.2831853f * (float)k / 128.0f, ca = cosf(aa), sa = sinf(aa);
+            int lo = 999, hi = -999;
+            for (int dr = -12; dr <= 8; dr += 4)
+                for (int dt = -10; dt <= 10; dt += 5) {
+                    float rr = HR + (float)dr;
+                    int x = (int)(M.sx + rr * ca - (float)dt * sa), z = (int)(M.sz + rr * sa + (float)dt * ca);
+                    int h = height_at(x, z);
+                    if (h < lo) lo = h;
+                    if (h > hi) hi = h;
+                }
+            int sc = (hi - lo) * 100 + (lo <= SEA + 1 ? 100000 : 0);
+            if (n < 12) { cand[n] = k; cscore[n] = sc; n++; }
+            else {
+                int w = 0;
+                for (int i = 1; i < n; i++) if (cscore[i] > cscore[w]) w = i;
+                if (sc < cscore[w]) { cand[w] = k; cscore[w] = sc; }
+            }
+        }
+        int bk = cand[0], bq = 1 << 30;
+        for (int c = 0; c < n; c++) {                 /* the flattest few: which has the clearest ground in front? */
+            float aa = 6.2831853f * (float)cand[c] / 128.0f, ca = cosf(aa), sa = sinf(aa);
+            go((int)(M.sx + (HR - 6.0f) * ca), (int)(M.sz + (HR - 6.0f) * sa));
+            int plants = 0, trees = 0;
+            for (int da = -8; da <= 8; da += 2)
+                for (int dr = -10; dr <= 2; dr += 2) {
+                    float a2 = aa + 0.01f * (float)da, rr = HR + (float)dr;
+                    int px = (int)(M.sx + rr * cosf(a2)), pz = (int)(M.sz + rr * sinf(a2)), hh = height_at(px, pz);
+                    if (hh <= SEA) { plants += 20; continue; }
+                    if (get(px, hh, pz) != AIR) plants++;
+                    if (colh_at(px, pz) > hh + 1) trees++;
+                }
+            int q = plants * 4 + trees * 12 + cscore[c] / 100;
+            if (q < bq) { bq = q; bk = cand[c]; }
+        }
+        float a = 6.2831853f * (float)bk / 128.0f, r = HR - 6.0f;
+        int ex = (int)(M.sx + r * cosf(a)), ez = (int)(M.sz + r * sinf(a));
+        go(ex, ez);
+        idle(90);                                    /* the region's sign goes: the seam alone */
+        for (int k = 0; k < 40 && march_wall_phase() != 3; k++) idle(1);   /* the breath at full */
+        P.yaw = a; P.pitch = -0.26f;
+        idle(2);
+        CHECK(render_wall_px() > 0, "the edge is drawn as light in the ground (%u px)", render_wall_px());
+        shot("marches-3b-seam");
+        uint32_t tod0 = M.tod;
+        M.tod = LK_DAY_LEN * 3 / 4;                  /* night: the seam shows more */
+        for (int k = 0; k < 40 && march_wall_phase() != 3; k++) idle(1);
+        idle(2);
+        shot("marches-3c-seam-night");
+        M.tod = tod0; idle(3);
+        go(mx, mz); idle(6);
     }
 
     /* ---------- the claim: refused without lanterns, then paid ---------- */

@@ -22,6 +22,7 @@ void pick_wet(float reach, hit_t *h);             /* the same, but water counts 
 float ray_free(float x, float y, float z, float dx, float dy, float dz, float maxd);   /* blocks to the first solid */
 size_t render_ram(void);
 uint32_t render_water_sig(void);           /* moving water in view: changes as it moves, else 0 */
+uint32_t render_wall_px(void);             /* the region's seam pixels drawn in the last view (tests) */
 /* Block textures: a palette per block (AIR has none), its texels 1-byte indices into it.
  * A made block's 256 texels are its four 8x8 faces; a grown one's (ground, leaves, wood: render_tex.c) are one 16x16
  * tile, laid by the world. Read with TEXC (any block's face as 8x8: icons, bits, tests), write with tex_set.

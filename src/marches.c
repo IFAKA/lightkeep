@@ -636,8 +636,8 @@ static void settle(int li)
 }
 
 /* ---------- the edges, in the world ----------
- * The region the player stands in, as geometry: render.c draws its four sides as a wall with a grid
- * (like a chunk border), analytically per ray column: nothing is stored here. */
+ * The region the player stands in, as geometry: render.c draws its four sides as a seam of light in the
+ * ground (the side met per ray column, the ground's distance to it measured there): nothing is stored here. */
 bool march_region(region_t *g)
 {
     int ring, sector;
@@ -678,7 +678,33 @@ bool march_goal(int *x, int *z, int *town)
     return best < 1e30f;
 }
 
-uint32_t march_wall_sig(void) { region_t g; return march_region(&g) ? 1u + (uint32_t)g.state : 0; }
+/* The seam's breath: 8 steps over 64 frames (about 2 s), the same in render.c. */
+int march_wall_phase(void) { return (int)(M.frames >> 3 & 7); }
+
+/* Blocks from the player to the nearest of the region's four sides (the player stands inside it: the
+   straight sides' distance is across them, the arcs' is from their ring). */
+static float region_near(const region_t *g)
+{
+    float dx = P.x - g->sx, dz = P.z - g->sz;
+    float d = sqrtf(dx * dx + dz * dz);
+    if (!g->wedge) return fabsf(d - g->r1);
+    float c0 = cosf(g->a0), s0 = sinf(g->a0), c1 = cosf(g->a1), s1 = sinf(g->a1);
+    float m = fabsf(-s0 * dx + c0 * dz), q = fabsf(-s1 * dx + c1 * dz);   /* the two straight sides */
+    if (q < m) m = q;
+    q = fabsf(d - g->r0); if (q < m) m = q;                                /* its two arcs */
+    q = fabsf(d - g->r1); if (q < m) m = q;
+    return m;
+}
+
+/* What the seam shows besides the camera: its colour, and its breath when it lies in the drawn ground. */
+uint32_t march_wall_sig(void)
+{
+    region_t g;
+    if (!march_region(&g)) return 0;
+    uint32_t sig = 1u + (uint32_t)g.state;
+    if (region_near(&g) < 34.0f) sig += (uint32_t)march_wall_phase() * 16u;   /* (the window is 48 wide: its corner is 34 blocks away) */
+    return sig;
+}
 
 /* ---------- walking in: the deal, the HUD ---------- */
 

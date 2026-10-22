@@ -957,41 +957,41 @@ static void plumes_setup(void)
     }
 }
 
-/* ---------- the region's walls (marches.c: march_region) ----------
- * The four sides of the region the player stands in, drawn like a chunk border: a faint wall with a grid
- * (a line every WALL_GRID blocks along it and up it), over whatever lies behind the wall. Analytic per ray
- * column (the nearest side the column's ray crosses, 5 B a column), per pixel only a compare and, at the
- * wall, a blend; no new ray is cast. */
-#define WALL_SEE   48.0f                   /* blocks: farther sides are not drawn (3 grid cells: it answers "am I about to cross?") */
-#define WALL_GRID  16.0f
-static int     wall_t[RW];                 /* the wall's depth along the view (ONE = a block), 0 = none in this column */
-static uint8_t wall_a[RW];                 /* its line strength, 0..32: fades with distance */
-static uint8_t wall_v[RW];                 /* 1: a vertical line of the grid runs in this column */
-static bool    walls_any;
-static uint16_t wall_col;                  /* its colour by what the region is to the player */
-static float   wall_c0, wall_c1;           /* a row's slope: dy(j) = wall_c0 - wall_c1 * j */
+/* ---------- the region's edge, drawn in the floor (marches.c: march_region) ----------
+ * The four sides of the region the player stands in, found per ray column (one crossing a column, 6 B).
+ * The edge is a seam on the ground: a ray whose top face lies within WALL_GLOW blocks of the side, in the
+ * world, takes the region's light, a core WALL_SEAM blocks wide and a glow thinning out to WALL_GLOW. Top
+ * faces only, so it lies on soil, sand, snow, stone, a floor or a lake; a cliff, a tree, a plant or a mob hides it,
+ * and so does a hill in front (the hit is nearer than the side). It fades into the air as the ground there
+ * does, and breathes (marches.c). No new ray, no height lookup, nothing drawn in the sky. */
+#define WALL_SEE   48.0f                   /* blocks: farther sides are not followed (the loaded ground ends before) */
+#define WALL_SEAM  (22 * ONE / 100)        /* 0.22 block: the lit core */
+#define WALL_GLOW  (90 * ONE / 100)        /* 0.90 block: its light on the ground */
+static int      wall_t[RW];                /* the side's depth along the view (ONE = a block), 0 = none in this column */
+static uint8_t  wall_a[RW];                /* its strength, 10..28: fades with distance */
+static uint8_t  wall_q[RW];                /* |the ray . the side's normal| in 1/128: the ground's distance a depth step buys */
+static bool     walls_any;
+static uint16_t wall_col, wall_hot;        /* the region's colour, and its lit core */
+static uint8_t  wall_breath;               /* the breath's step, 0..7 */
+static uint32_t wall_drawn;                /* seam pixels drawn (tests) */
 
 static void walls_setup(void)
 {
     walls_any = false;
-    uint8_t wall_id[RW];                   /* which side (scratch) */
-    float   wall_lat[RW];                  /* where along it (scratch) */
+    wall_drawn = 0;
     region_t g;
     if (cam.map || cam.skip == WATER || !march_region(&g)) return;
-    static const uint8_t wc[4][3] = {{150, 150, 160}, {255, 120, 200}, {90, 230, 120}, {190, 165, 255}};   /* out of reach, open to take, yours, home: none near the lights' pillars (cyan, gold, white) */
+    static const uint8_t wc[4][3] = {{150, 150, 170}, {255, 90, 190}, {150, 255, 110}, {180, 120, 255}};   /* out of reach, open to take, yours, home: none near the lights' pillars (cyan, gold, white) */
     wall_col = RGB565(wc[g.state][0], wc[g.state][1], wc[g.state][2]);
+    wall_hot = blend565(wall_col, 0xFFFF, 5);           /* the core is paler: a lit seam, not a painted line */
+    wall_breath = (uint8_t)march_wall_phase();
     memset(wall_t, 0, sizeof wall_t);
-    memset(wall_v, 0, sizeof wall_v);
     float wx = cam.ex - g.sx, wz = cam.ez - g.sz;
     float c0 = cosf(g.a0), s0 = sinf(g.a0), c1 = cosf(g.a1), s1 = sinf(g.a1);
-    float cm = cosf((g.a0 + g.a1) * 0.5f), sm = sinf((g.a0 + g.a1) * 0.5f);   /* the wedge's middle: its arcs measured along its tangent */
-    wall_c1 = cam.uy * cam.tv * 2.0f / RH;
-    wall_c0 = cam.fy + cam.uy * cam.tv * (1.0f - 1.0f / RH);
     for (int i = 0; i < RW; i++) {
         float b = cam.th * ((2.0f * (float)i + 1.0f) * (1.0f / RW) - 1.0f);
         float dx = cam.fx + cam.rx * b, dz = cam.fz + cam.rz * b;
-        float best = WALL_SEE, lat = 0;
-        int id = -1;
+        float best = WALL_SEE, nx = 0, nz = 0;
         if (g.wedge)
             for (int k = 0; k < 2; k++) {                                  /* the two straight sides */
                 float cx = k ? c1 : c0, cz = k ? s1 : s0;
@@ -1001,7 +1001,7 @@ static void walls_setup(void)
                 if (s < 0.05f || s >= best) continue;
                 float r = (wx + s * dx) * cx + (wz + s * dz) * cz;
                 if (r < g.r0 || r > g.r1) continue;
-                best = s; id = k; lat = r;
+                best = s; nx = -cz; nz = cx;                                /* its normal is across it */
             }
         float A = dx * dx + dz * dz, B = dx * wx + dz * wz, W = wx * wx + wz * wz;
         for (int k = 0; k < 2; k++) {                                      /* the two arcs (the home disc: one) */
@@ -1015,34 +1015,39 @@ static void walls_setup(void)
                 if (s < 0.05f || s >= best) continue;
                 float qx = wx + s * dx, qz = wz + s * dz;
                 if (g.wedge && (c0 * qz - s0 * qx < 0 || qx * s1 - qz * c1 < 0)) continue;   /* outside the wedge */
-                best = s; id = 2 + k; lat = -qx * sm + qz * cm;
+                best = s; nx = qx / R; nz = qz / R;                        /* out from the ring's centre */
             }
         }
-        if (id < 0) continue;
+        if (best >= WALL_SEE) continue;
         wall_t[i] = (int)(best * ONE);
-        wall_id[i] = (uint8_t)id;
-        wall_lat[i] = lat;
-        wall_a[i] = (uint8_t)(4.0f + 18.0f * (1.0f - best / WALL_SEE));
+        float q = fabsf(dx * nx + dz * nz);
+        wall_q[i] = (uint8_t)(q * 128.0f + 0.5f);
+        wall_a[i] = (uint8_t)(10.0f + 18.0f * (1.0f - best / WALL_SEE));
         walls_any = true;
     }
-    for (int i = 1; i < RW; i++)
-        if (wall_t[i] && wall_t[i - 1] && wall_id[i] == wall_id[i - 1] &&
-            floorf(wall_lat[i] * (1.0f / WALL_GRID)) != floorf(wall_lat[i - 1] * (1.0f / WALL_GRID))) wall_v[i] = 1;
 }
 
-/* Ray (i, j) passes the wall (it is behind it): the wall's tint, stronger on a grid line. */
-static uint16_t wall_px(int i, int j, uint16_t col, bool sky)
+/* A top face at depth t: the region's light on it, if the ground there is near the side. */
+static uint16_t wall_seam(int i, int t, uint16_t col)
 {
-    float s = (float)wall_t[i] * (1.0f / ONE);
-    bool line = wall_v[i];
-    if (!line) {
-        float y = cam.ey + s * (wall_c0 - wall_c1 * (float)j);
-        line = floorf(y * (1.0f / WALL_GRID)) != floorf((y + s * wall_c1) * (1.0f / WALL_GRID));   /* a line every WALL_GRID blocks up */
-    }
-    int a = line ? wall_a[i] : (wall_a[i] >> 2) - 1;               /* the fill: none far, a veil at the side; never solid (lines top out at 22 of 32) */
-    if (a < 0) a = 0;
-    return a ? blend565(col, wall_col, sky ? a * 2 / 3 : a) : col;     /* over the sky weaker still: the lights' pillars stand there */
+    int dt = t - wall_t[i];
+    if (dt < 0) dt = -dt;
+    if (dt > 64 * ONE) return col;                     /* (a sky miss is TCAP: far beyond the loaded ground) */
+    int d = dt * wall_q[i] >> 7;                       /* blocks across, in 1/ONE */
+    if (d >= WALL_GLOW) return col;
+    int a = wall_a[i] * (WALL_GLOW - d) / WALL_GLOW;   /* the light thins out from the seam */
+    int br = wall_breath < 4 ? wall_breath : 7 - wall_breath;   /* the breath: a slow swell and fall */
+    a = a * (20 + 13 * br) / 60;                       /* 0.33 to 0.98 of its strength */
+    if (d < WALL_SEAM) a += 6;                         /* the core is brighter: a line, not a smear */
+    if (mood.night) a += a / 4;                        /* the dark shows it more */
+    if (t > cam.fog_t0) a = a * (32 - fog_ease((int)((float)t * cam.fog_mul - cam.fog_sub))) / 32;   /* it sits in the same air */
+    if (a > 30) a = 30;
+    if (a < 1) return col;
+    wall_drawn++;
+    return blend565(col, d < WALL_SEAM ? wall_hot : wall_col, a);
 }
+
+uint32_t render_wall_px(void) { return wall_drawn; }
 
 /* ---------- bits of a broken block: a puff of its own colours, falling ---------- */
 static struct { float x, y, z, vx, vy, vz; uint8_t life; uint16_t c; } fx[NFX];
@@ -2213,9 +2218,11 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
             for (int ii = 0; ii < G; ii++) {
                 int i = gi * G + ii, j = gj * G + jj, t;
                 uint16_t col;
-                if (ii == 0 && jj == 0) { col = A->key ? color_of(A) : A->t < TCAP ? miss_fog(A->t) : sky_row[j]; t = A->t; }
-                else if (flat && !A->key) { col = A->t < TCAP ? miss_fog(A->t) : sky_row[j]; t = A->t; }
+                bool on_top;
+                if (ii == 0 && jj == 0) { col = A->key ? color_of(A) : A->t < TCAP ? miss_fog(A->t) : sky_row[j]; t = A->t; on_top = A->key && A->face == 1; }
+                else if (flat && !A->key) { col = A->t < TCAP ? miss_fog(A->t) : sky_row[j]; t = A->t; on_top = false; }
                 else if (flat) {
+                    on_top = A->face == 1;
                     int wa = (G - ii) * (G - jj), wb = ii * (G - jj), wc = (G - ii) * jj, wd = ii * jj;
                     t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> (2 * LG2);
                     int pu = (A->u * wa + B->u * wb + C->u * wc + D->u * wd) >> (2 * LG2),
@@ -2245,8 +2252,9 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                     trace(i, j, map, &s);
                     col = s.key ? color_of(&s) : s.t < TCAP ? miss_fog(s.t) : sky_row[j];
                     t = s.t;
+                    on_top = s.key && s.face == 1;
                 }
-                if (walls_any && wall_t[i] && t >= wall_t[i]) col = wall_px(i, j, col, t >= TCAP);   /* the wall is in front of what this ray found; a light's pillar paints over it */
+                if (walls_any && wall_t[i] && on_top) col = wall_seam(i, t, col);   /* the region's light lies on the ground here */
                 if ((mark || cl_cell) && t >= TCAP) {                    /* the sky: the moon and stars, the clouds over them, then a pillar */
                     if (mark && sky_on) col = sky_px(i, j, col);
                     if (cl_cell) {
@@ -2311,7 +2319,7 @@ uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
 
 size_t render_ram(void)
 {
-    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_v + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof mushm + sizeof vis + sizeof creature_px + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
+    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_q + sizeof wall_col + sizeof wall_hot + sizeof wall_breath + sizeof wall_drawn + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof mushm + sizeof vis + sizeof creature_px + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
            sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow;
 }
 
