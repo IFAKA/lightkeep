@@ -6,8 +6,11 @@
  *   light    a clear full moon's deep night is a step lighter (daylight 2, a lighter sky); a new moon's darker
  *            (daylight 1, a darker sky); a full moon behind cloud is as a usual night
  *   dark     the most a night may send is one fewer at full moon, one more at new; in play on the same land over the
- *            same three nights, Glooms out at full moon are 30-80% of new moon's (real: moonlight 0.1-0.3 lux against
- *            starlight's 0.001: an open field is lit, the dark keeps to woods and caves)
+ *            same nine nights, Glooms out on the land (in the open or a wood, not under rock) at full moon are 30-55%
+ *            of new moon's (the cap alone, 4 against 6, gives 67%: the light must take a fifth more off the open field);
+ *            a cave's are as many by any moon (counting all Glooms over three nights once passed by luck: nine give
+ *            87%) (real: moonlight 0.1-0.3 lux against starlight's 0.001: an open field is lit, the dark keeps to
+ *            woods and caves)
  *   wild     grazers come out by a full moon (none on a new moon's night): fewer Glooms, prey out (chain 4)
  *
  * usage: build/moon [dir]   (with a dir: full.ppm and new.ppm, a full and a new moon's deep night;
@@ -24,6 +27,12 @@
 #include "../games/lightkeep/lightkeep.h"
 
 static int checks, fails;
+
+static bool under_rock(int x, int y, int z)               /* a cave: ground over it (leaves and trunks are a wood's) */
+{
+    for (int h = colh_at(x, z); ++y < h + 1 && y < WH;) { int b = get(x, y, z); if (b != AIR && b != LEAVES && b != LOG && b != WATER) return true; }
+    return false;
+}
 
 uint32_t hal_time_us(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (uint32_t)(ts.tv_sec * 1000000u + ts.tv_nsec / 1000u); }
 static uint16_t lcd[SCREEN_W * SCREEN_H];
@@ -111,10 +120,10 @@ int main(int argc, char **argv)
 
     /* ---------- the dark and the wild, in play ---------- */
     int most[2];
-    long out[2] = {0}, frames[2] = {0};
+    long out[2] = {0}, all[2] = {0}, frames[2] = {0};
     int born[2] = {0}, graze[2] = {0};
     for (int k = 0; k < 2; k++) {
-        for (int night = 0; night < 3; night++) {
+        for (int night = 0; night < 9; night++) {
             svc_day = (k ? newm : full) + (uint32_t)night;
             mobs_clear();
             uint8_t was[MAX_MOBS];
@@ -123,7 +132,7 @@ int main(int argc, char **argv)
                 step();
                 for (int i = 0; i < MAX_MOBS; i++) {
                     const mob_t *m = &mobs[i];
-                    if (m->type == MOB_GLOOM && !m->dying) out[k]++;
+                    if (m->type == MOB_GLOOM && !m->dying) { all[k]++; if (!under_rock(ffloor(m->x), (int)m->y, ffloor(m->z))) out[k]++; }   /* out on the land: in the open or a wood */
                     if (m->type && m->type != was[i]) { if (m->type == MOB_GLOOM) born[k]++; else if (!m->pet) graze[k]++; }
                     was[i] = m->type;
                 }
@@ -134,10 +143,10 @@ int main(int argc, char **argv)
         for (int i = 0; i < 3; i++) { M.tod = LK_DAY_LEN - 10; director_step(1 << 20); step(); }
         most[k] = director_danger(&(int){0});
     }
-    printf("in play, three nights: Glooms out on the mean %.2f full, %.2f new (%d and %d came); grazers came %d, %d; the most a night may send %d, %d\n",
-           (double)out[0] / (double)frames[0], (double)out[1] / (double)frames[1], born[0], born[1], graze[0], graze[1], most[0], most[1]);
+    printf("in play, nine nights: Glooms out on the land on the mean %.2f full, %.2f new (in all, caves too, %.2f, %.2f; %d and %d came); grazers came %d, %d; the most a night may send %d, %d\n",
+           (double)out[0] / (double)frames[0], (double)out[1] / (double)frames[1], (double)all[0] / (double)frames[0], (double)all[1] / (double)frames[1], born[0], born[1], graze[0], graze[1], most[0], most[1]);
     CHECK(most[1] == most[0] + 2, "the most a night may send: one fewer at full moon, one more at new (%d, %d)", most[0], most[1]);
-    CHECK(out[0] * 10 >= out[1] * 3 && out[0] * 10 <= out[1] * 8, "Glooms out at full moon 30-80%% of new moon's (%ld, %ld)", out[0], out[1]);
+    CHECK(out[0] * 10 >= out[1] * 3 && out[0] * 20 <= out[1] * 11, "Glooms out on the land at full moon 30-55%% of new moon's (%ld, %ld)", out[0], out[1]);
     CHECK(graze[0] > 0 && graze[1] == 0, "grazers out by a full moon, none at new (%d, %d)", graze[0], graze[1]);
 
     printf("%d checks, %d failed\n", checks, fails);
