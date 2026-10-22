@@ -97,8 +97,11 @@ static clim_t compute(int x, int z)
     if (shadow > 0) m -= shadow * 4 > 120 ? 120 : shadow * 4;
     int climb = h - hgt(x + w * 16, z);   /* the near side of a range: the rain falls here */
     if (climb > 0) m += climb * 2 > 40 ? 40 : climb * 2;
-    /* the seasons' swing: wider far from an equator and far from the sea; signed by hemisphere (the start's +) */
-    int a = (12 + lat / 5) * (96 + cont) / 224;
+    /* the seasons' swing, Earth's: half the year's range of the zonal mean is about 1 C at an equator, 3.5 at 20
+       degrees, 9 at 40, 15 at 60, 17 at 80 (10 + 170 sin^2 of the latitude); wider far from the sea (Dublin's +-5,
+       inland Asia's +-18 at the same latitude); signed by hemisphere (the start's +) */
+    float sl = fsin((float)lat * (PI_F / 2) / 255);
+    int a = (int)((10 + 170 * sl * sl) * (96 + cont) / 224);
     lat_of(0, &side0);
     return (clim_t){(int16_t)t, (int16_t)m, (int16_t)(side == side0 ? a : -a)};
 }

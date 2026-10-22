@@ -7,7 +7,10 @@
  *             read from the temperature a day before and after (not from the code's own slope)
  *   belts     the equator's lowland (latitude under 30 of 255) summer all year at 95% of place-days or more (its
  *             hills are cooler: the land loses 0.6 C a block); near a pole (over 220) most places have a winter; in
- *             the middle latitudes' lowland (90-150, the start's) most have spring, summer and autumn
+ *             the middle latitudes' lowland (90-150, the start's) most have spring, summer and autumn, a third or
+ *             more all four (Earth's: the oceanic west has no thermal winter, the continental half has)
+ *   swing     half the year's range of temperature by latitude as Earth's zonal means (about 1 C at an equator, 9 at
+ *             40 degrees, 15 at 60): equator 2.5 or under, 35-45 degrees 6-12, 56-67 degrees 11-19
  *   calendar  on the calendar's autumn day a warm place shows summer and a cold one winter: the shown season is
  *             not the calendar's everywhere (the player's question: why are all the trees autumn?)
  *   sides     on the calendar's high summer the far side of an equator shows no summer (its own winter half)
@@ -104,26 +107,38 @@ int main(int argc, char **argv)
     for (int i = 0; i < NP; i++) { px_[i] = x0 + (i % 4) * 160; pz_[i] = z0 + (i / 4) * 52 - 1024; }
 
     /* ---------- rule, belts ---------- */
-    int bad = 0, n = 0, eq_n = 0, eq_s = 0, po_n = 0, po_w = 0, mid_n = 0, mid_3 = 0;
+    int bad = 0, n = 0, eq_n = 0, eq_s = 0, po_n = 0, po_w = 0, mid_n = 0, mid_3 = 0, mid_4 = 0, sw_n[3] = {0}, sw[3] = {0};
     for (int i = 0; i < NP; i++) {
         int lat = climate_lat(pz_[i]), seen = 0, low = height_at(px_[i], pz_[i]) <= SEA + 5;   /* (the land cools 0.6 C a block up) */
+        int lo = 9999, hi = -9999;
         for (int d = 0; d < YEAR_D; d++) {
             int t = temp(i, d, LK_DAY_LEN / 2), warm = temp(i, d + 1, LK_DAY_LEN / 2) > temp(i, d + YEAR_D - 1, LK_DAY_LEN / 2);
             int want = t < T_FREEZE ? WINTER : t >= T_FREEZE + 10 * DEG ? SUMMER : warm ? SPRING : AUTUMN;
             at(d, LK_DAY_LEN / 2);
             int s = season_at(px_[i], pz_[i], -1);
             n++; bad += s != want;
+            if (t < lo) lo = t;
+            if (t > hi) hi = t;
             seen |= 1 << s;
             if (lat < 30 && low) { eq_n++; eq_s += s == SUMMER; }
         }
         if (lat > 220) { po_n++; po_w += seen >> WINTER & 1; }
-        if (lat >= 90 && lat <= 150 && low) { mid_n++; mid_3 += (seen & 7) == 7; }
+        if (lat >= 90 && lat <= 150 && low) { mid_n++; mid_3 += (seen & 7) == 7; mid_4 += seen == 15; }
+        int b = lat < 30 ? 0 : lat >= 100 && lat <= 128 ? 1 : lat >= 160 && lat <= 190 ? 2 : -1;
+        if (b >= 0) { sw_n[b]++; sw[b] += hi - lo; }
     }
     int home[4] = {0};
     for (int d = 0; d < YEAR_D; d++) { at(d, LK_DAY_LEN / 2); home[season_at(x0, z0, -1)]++; }
     printf("rule: %d of %d place-days off the thermal seasons; equator's lowland %d/%d summer; near a pole %d/%d places have a winter; "
            "middle lowland %d/%d have spring, summer and autumn; the start's year %d spring, %d summer, %d autumn, %d winter days\n",
            bad, n, eq_s, eq_n, po_w, po_n, mid_3, mid_n, home[0], home[1], home[2], home[3]);
+    float hs[3];
+    for (int b = 0; b < 3; b++) hs[b] = sw_n[b] ? (float)sw[b] / sw_n[b] / 2 / DEG : 0;
+    printf("swing (half the year's range, C): equator %.1f, 35-45 degrees %.1f, 56-67 degrees %.1f (Earth's zonal means about 1, 9, 15); "
+           "middle lowland %d/%d have all four seasons\n", hs[0], hs[1], hs[2], mid_4, mid_n);
+    CHECK(sw_n[0] && sw_n[1] && sw_n[2] && hs[0] <= 2.5f && hs[1] >= 6 && hs[1] <= 12 && hs[2] >= 11 && hs[2] <= 19,
+          "the year's swing as Earth's by latitude (%.1f, %.1f, %.1f C)", hs[0], hs[1], hs[2]);
+    CHECK(mid_4 * 3 >= mid_n, "middle latitudes: a third or more have all four seasons, as Earth's continental half (%d of %d)", mid_4, mid_n);
     CHECK(bad * 200 <= n, "the thermal seasons' rule (%d of %d off; a day either side of a turn)", bad, n);
     CHECK(eq_n > 0 && eq_s * 100 >= eq_n * 95, "the equator's lowland: summer all year (%d of %d)", eq_s, eq_n);
     CHECK(po_n > 0 && po_w * 2 >= po_n, "near a pole: a winter most years (%d of %d places)", po_w, po_n);

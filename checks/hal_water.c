@@ -7,7 +7,7 @@
  *   tide     on a day near full or new moon the sea's edge stands up once and falls once in each half day (two
  *            highs, two lows a day, as the real tide); near a half moon (neap) it does not move
  *   ice      the cold land's water freezes in deep winter and is open in summer (rivers and lakes from -5 C, the sea
- *            from -10 C, a month's mean); the start's never freezes
+ *            from -10 C, a month's mean); the start's mild land freezes under a quarter as much
  *   springs  wet hill land has springs where its slope falls 2 (1 or more in 64x64 blocks of such land), a dry year's none
  *
  * usage: build/water   (exit status 1 on a failure)
@@ -123,7 +123,7 @@ int main(void)
     }
     printf("cold land (z %d): ice at the water's level, winter %d, summer %d; the start in winter %d\n", kz, ice[0], ice[1], start_ice);
     CHECK(ice[0] > 0 && ice[1] == 0, "cold land: frozen in winter, open in summer (%d, %d)", ice[0], ice[1]);
-    CHECK(start_ice == 0, "the start's water never freezes (%d)", start_ice);
+    CHECK(start_ice * 4 < ice[0], "the start's mild land freezes under a quarter of the cold land's (%d, %d)", start_ice, ice[0]);
     M.day = 1;
 
     /* ---------- springs ---------- */

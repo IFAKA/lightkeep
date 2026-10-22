@@ -463,8 +463,9 @@ int main(int argc, char **argv)
                 if (river_cut((int)sx[k][i], (int)sz[k][i]) > 0 || river_bed((int)sx[k][i], (int)sz[k][i])) continue;   /* (a river's bank: the river's rain sets it, build/water) */
                 gen_column((int)sx[k][i], (int)sz[k][i], col);
                 schecked++;
-                if (k == 0) sright += s > 0 ? col[SEA] == WATER && col[SEA + 1] == AIR : col[SEA + 1] == SAND;
-                else sright += s < 0 ? col[SEA] == SAND : col[SEA] == WATER;   /* laid bare: a sand flat at the water's level */
+                bool sea = col[SEA] == WATER || col[SEA] == cell_of(ICE);   /* (a cold winter's sea is ice) */
+                if (k == 0) sright += s > 0 ? sea && col[SEA + 1] == AIR : col[SEA + 1] == SAND;
+                else sright += s < 0 ? col[SEA] == SAND : sea;   /* laid bare: a sand flat at the water's level */
                 for (int n = 0; n < 4; n++) {                  /* no water made beside air at its level: water as made is still */
                     static const int8_t nd[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
                     uint8_t nc[WH];
@@ -712,7 +713,7 @@ int main(int argc, char **argv)
                     if (cl[SEA] != SAND && cl[SEA] != WATER && cl[SEA] != cell_of(ICE)) continue;   /* a structure's */
                     if (desert_at(x, z)) {
                         if (pass == 1 && climate_shore() <= 0) { wadin++; wadi += cl[SEA] == SAND; }
-                        else if (pass == 2 && ch < SEA) { wadir++; wadiw += cl[SEA] == WATER; }   /* (a bar the coast raised is dry) */
+                        else if (pass == 2 && ch < SEA) { wadir++; wadiw += cl[SEA] != SAND; }   /* (a bar the coast raised is dry; a cold desert's may be ice, as the Gobi's in spring) */
                     } else if (cold_at(x, z) && pass < 2 && ch < SEA) { bool sn = snow_at(x, z); icen += sn; ice += sn && cl[SEA] == cell_of(ICE); icex += !sn && cl[SEA] == cell_of(ICE); }
                 }
         }
