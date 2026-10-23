@@ -2464,7 +2464,7 @@ static __attribute__((noinline)) uint16_t mirror_mix(uint16_t col, const samp_t 
     return col;
 }
 
-static inline LK_HOT uint16_t tinted(const samp_t *c, int u, int v, int t)
+static inline void tint_setup(const samp_t *c)           /* what color() reads besides the pixel: set by the sample's light and cover, the same for every pixel of a patch that shares it */
 {
     fog_now = c->cov >= 32 ? cam.fogc : blend565(cam.fogu, cam.fogc, c->cov);
     int fx = c->wa < 32 ? 0 : c->under >> 8;               /* the top byte the sample's shade left: the ray's nearness to the sun (a water sample's scatter is the water's) */
@@ -2474,6 +2474,10 @@ static inline LK_HOT uint16_t tinted(const samp_t *c, int u, int v, int t)
     }
     tint_now = tint_of[c->fire];
     hemi_now = c->fire == 0 && c->face < 4 ? cam.hemi[c->face] : 0;
+}
+
+static inline LK_HOT uint16_t tinted_body(const samp_t *c, int u, int v, int t)   /* (after tint_setup of c, or of a sample with the same cover, fire and face) */
+{
     uint16_t col = color_at(c, c->po, u, v, t);
     if (c->b == WATER && c->face == 1 && c->wa >= 32 && cam.skip == AIR) col = mirror_mix(col, c, u, v, t);
     if (!(c->wd | c->wk | c->wu)) return col;
@@ -2484,6 +2488,8 @@ static inline LK_HOT uint16_t tinted(const samp_t *c, int u, int v, int t)
     if (w && left > 0) col = blend565(col, color_at(c, look_po[lr][LOOK_LUSH] | (lr < 2 ? LOOK_LUSH << 12 : 0) | (c->po & 1 << 14), u, v, t), w * 32 / left);
     return col;
 }
+
+static inline LK_HOT uint16_t tinted(const samp_t *c, int u, int v, int t) { tint_setup(c); return tinted_body(c, u, v, t); }
 
 static inline __attribute__((always_inline)) uint16_t color_of(const samp_t *s)   /* (a sky sample: sky_row[j], the caller's) */
 {
@@ -2532,8 +2538,13 @@ static int plot_ys0[NCORES], plot_ys1[NCORES];   /* the screen rows rows() may w
 static LK_HOT void plot(uint16_t *fb, int i, int j, uint16_t col)
 {
     uint16_t *p = fb + (VY + j * LK_SCALE) * SCREEN_W + VX + i * LK_SCALE;
+#if LK_SCALE == 2
+    const uint32_t two = (uint32_t)col * 0x10001u;           /* (a word a row: half the stores) */
+    __builtin_memcpy(p, &two, 4); __builtin_memcpy(p + SCREEN_W, &two, 4);
+#else
     for (int y = 0; y < LK_SCALE; y++)
         for (int x = 0; x < LK_SCALE; x++) p[y * SCREEN_W + x] = col;
+#endif
 }
 
 /* plot for a grid row that sticks out of plot_y0..plot_y1 (a part that does not start or end on one). */
@@ -2717,6 +2728,38 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
         bool cl_cell = cl_on && (cat[gi] | cat[gi + 1] | cab[gi] | cab[gi + 1]);   /* a cloud in this block's sky? */
         bool mark = sky_any;                                /* this block's columns hold a pillar, the moon or a star? */
         if (mark && !beam_any && !pl_any) { mark = false; for (int c = 0; c < G; c++) mark |= sky_ci[gi * G + c] != 0; }
+        if (flat && A->key && !clear && !mixpo && A->wa >= 32 && A->t < TCAP && B->t < TCAP && C->t < TCAP && D->t < TCAP) {
+            /* the common patch, one face lit the same, solid, on ground (no sky in it, so no moon, cloud or pillar to lay over): the
+               colour's cover, fire and ambient are the corner A's for all its pixels (set once), and with the loops unrolled the
+               corners' weights are constants */
+            samp_t m;
+            if (lerp) m = *A;
+            const bool on_top = A->face == 1;
+            tint_setup(A);
+#pragma GCC unroll 4
+            for (int jj = 0; jj < G; jj++)
+#pragma GCC unroll 4
+                for (int ii = 0; ii < G; ii++) {
+                    int i = gi * G + ii, j = gj * G + jj;
+                    int wa = (G - ii) * (G - jj), wb = ii * (G - jj), wc = (G - ii) * jj, wd = ii * jj;
+                    int t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> (2 * LG2);
+                    int pu = (A->u * wa + B->u * wb + C->u * wc + D->u * wd) >> (2 * LG2),
+                        pv = (A->v * wa + B->v * wb + C->v * wc + D->v * wd) >> (2 * LG2);
+                    uint16_t col;
+                    if (lerp) {
+                        int k = A->k * wa + B->k * wb + C->k * wc + D->k * wd, f = ((k & (G * G - 1)) << 4) >> (2 * LG2);
+                        m.k = (k >> (2 * LG2)) + (f > ((i * 7 + j * 13) & 15));
+                        m.wd = (uint8_t)((A->wd * wa + B->wd * wb + C->wd * wc + D->wd * wd) >> (2 * LG2));
+                        m.wk = (uint8_t)((A->wk * wa + B->wk * wb + C->wk * wc + D->wk * wd) >> (2 * LG2));
+                        m.wu = (uint8_t)((A->wu * wa + B->wu * wb + C->wu * wc + D->wu * wd) >> (2 * LG2));
+                        col = tinted_body(&m, pu, pv, t);
+                    } else col = tinted_body(A, pu, pv, t);
+                    if (walls_any && wall_t[i] && on_top) col = wall_seam(i, t, col);
+                    if (cmask) col = mob_px(i, j, t, col, cmask);
+                    if (part) plot_part(fb, i, j, col); else plot(fb, i, j, col);
+                }
+            continue;
+        }
         for (int jj = 0; jj < G; jj++)
             for (int ii = 0; ii < G; ii++) {
                 int i = gi * G + ii, j = gj * G + jj, t;
