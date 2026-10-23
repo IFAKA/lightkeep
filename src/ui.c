@@ -27,7 +27,7 @@ bool ui_visible(int x, int y, int w, int h)
     return x < c.x + c.w && x + w > c.x && y < c.y + c.h && y + h > c.y;
 }
 
-void ui_fill(uint16_t *fb, int x, int y, int w, int h, uint16_t c)
+LK_HOT void ui_fill(uint16_t *fb, int x, int y, int w, int h, uint16_t c)
 {
     const rect_t cl = clip;
     int x0 = x > cl.x ? x : cl.x, y0 = y > cl.y ? y : cl.y;

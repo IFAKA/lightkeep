@@ -206,6 +206,18 @@ typedef struct {
 #define MAX_PETS 4                         /* three you tame, and room for the owl of a giant tree */
 
 
+/* LK_HOT marks the functions a frame spends its time in (the view's ray march and shading): the Pico build (-DLK_HOT_SRAM)
+   puts them in SRAM, where the SDK's start-up copies them from flash (section .time_critical.*), because the 16 KB flash
+   cache holds only a part of that code (PICO.md). Elsewhere it is nothing. */
+#ifdef LK_HOT_SRAM
+#define LK_HOT __attribute__((section(".time_critical.lk_hot")))
+#ifndef LK_SPLIT
+#define LK_SPLIT                           /* (render.c: the view's code in pieces small enough for SRAM) */
+#endif
+#else
+#define LK_HOT
+#endif
+
 /* ---------- each system's declarations: one header per file, named after it (keeps.c: keeps.h) ---------- */
 #include "tame.h"
 #include "wonders.h"

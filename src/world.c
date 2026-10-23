@@ -120,7 +120,7 @@ static int smooth8(int f) { return f * f * (768 - 2 * f) >> 16; }   /* smoothste
 static int fdiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
 
 /* 2D value noise, lattice 2^sh blocks, result 0..255. */
-int vnoise2(int x, int z, int sh, uint32_t salt)
+LK_HOT int vnoise2(int x, int z, int sh, uint32_t salt)
 {
     int gx = x >> sh, gz = z >> sh, m = (1 << sh) - 1;
     int fx = smooth8((x & m) << (8 - sh)), fz = smooth8((z & m) << (8 - sh));
@@ -142,7 +142,7 @@ int vnoise2(int x, int z, int sh, uint32_t salt)
 #define RIV_SLOPE_N 3                               /* banks rise 3 blocks in 4 */
 #define RIV_SLOPE_D 4
 #define RIV_REACH 64                                /* field units (of 128) past which no valley is looked for */
-static int vnoise2f(int x, int z, int sh, uint32_t salt)   /* vnoise2 at 256x the precision */
+static LK_HOT int vnoise2f(int x, int z, int sh, uint32_t salt)   /* vnoise2 at 256x the precision */
 {
     int gx = x >> sh, gz = z >> sh, m = (1 << sh) - 1;
     int fx = smooth8((x & m) << (8 - sh)), fz = smooth8((z & m) << (8 - sh));
@@ -151,7 +151,7 @@ static int vnoise2f(int x, int z, int sh, uint32_t salt)   /* vnoise2 at 256x th
     int ab = a * 256 + (b - a) * fx, cd = c * 256 + (d - c) * fx;
     return (ab * 256 + (cd - ab) * fz) >> 8;
 }
-static int river_field(int x, int z)                /* -32768..32767, 0 a river's middle */
+static LK_HOT int river_field(int x, int z)                /* -32768..32767, 0 a river's middle */
 {
     int X = x * 256 + (vnoise2f(x, z, 6, 16) - 32768) / 3, Z = z * 256 + (vnoise2f(x, z, 6, 17) - 32768) / 3;   /* warped, in 1/256 blocks */
     int gx = X >> 16, gz = Z >> 16;                 /* lattice 256 blocks; smoothstep at full precision, so the field is smooth to a block's part */

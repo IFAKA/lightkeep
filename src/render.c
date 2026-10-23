@@ -27,6 +27,12 @@
 #include "cloudtex.h"
 #include <math.h>
 
+#ifdef LK_HOT_SRAM
+/* light_at is a header inline, so each file that calls it out of line has a copy: this one, in SRAM, serves the view. */
+static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { return light_at(x, y, z); }
+#define light_at light_at_hot
+#endif
+
 /* A raider's kind, told by its colour (HULK earth, SWIMMER water, SHADE night): its body, and its egg at the nest. */
 static const uint16_t kind_c[DK_KINDS] = {RGB565(90, 70, 140), RGB565(150, 90, 40), RGB565(50, 140, 210), RGB565(100, 120, 110),
                                           RGB565(40, 20, 60), RGB565(110, 40, 40), RGB565(30, 50, 110), RGB565(200, 200, 220)};
@@ -122,7 +128,7 @@ static int inv_fx(float a)
 }
 
 /* Ray against a box inside a cell, lo..hi on x, y, z (coords relative to the cell). */
-static bool box_hit(const float lo[3], const float hi[3], float ox_, float oy, float oz_, float dx, float dy, float dz,
+static LK_HOT bool box_hit(const float lo[3], const float hi[3], float ox_, float oy, float oz_, float dx, float dy, float dz,
                     int *t, int *side)
 {
     float o[3] = {ox_, oy, oz_}, d[3] = {dx, dy, dz};
@@ -315,7 +321,7 @@ static inline __attribute__((always_inline)) int walk_body(walk_t *w, int maxd, 
     return c < 0 ? c : c | side << 8;
 }
 
-#define WALK(n, X, Y, Z) static __attribute__((noinline)) int walk_##n(walk_t *w, int maxd, int ylim) { return walk_body(w, maxd, ylim, X, Y, Z); }
+#define WALK(n, X, Y, Z) static LK_HOT __attribute__((noinline)) int walk_##n(walk_t *w, int maxd, int ylim) { return walk_body(w, maxd, ylim, X, Y, Z); }
 WALK(0, 1, 1, 1) WALK(1, -1, 1, 1) WALK(2, 1, -1, 1) WALK(3, -1, -1, 1)
 WALK(4, 1, 1, -1) WALK(5, -1, 1, -1) WALK(6, 1, -1, -1) WALK(7, -1, -1, -1)
 static int (*const walks[8])(walk_t *, int, int) = {walk_0, walk_1, walk_2, walk_3, walk_4, walk_5, walk_6, walk_7};
@@ -349,7 +355,39 @@ static inline bool roofed(int x, int z, int y)         /* in a cave: rock within
     return false;
 }
 
-static inline void march(float ex, float ey, float ez, float dx, float dy, float dz, int maxd,
+/* A pane of glass at the ray's cell: whether the ray stops on it (its frame, the aimed pane's outline) or goes on through. */
+static __attribute__((noinline)) bool glass_pane(int ix, int iy, int iz, int side, int t, float ex, float ey, float ez, float dx, float dy, float dz, int sx, int sy, int sz)
+{
+        float tf = (float)t * (1.0f / ONE), a, c2;     /* where the ray enters, in the face */
+        if (side == 0) { a = ey + dy * tf - (float)iy; c2 = ez + dz * tf - (float)iz; }
+        else if (side == 1) { a = ex + dx * tf - (float)ix; c2 = ez + dz * tf - (float)iz; }
+        else { a = ex + dx * tf - (float)ix; c2 = ey + dy * tf - (float)iy; }
+        /* the aimed pane keeps a thin outline on its edges even where it joins its neighbours */
+        const float ol = 1.0f / 16;                  /* as the outline of any aimed block */
+        if (ix == tgt_x && iy == tgt_y && iz == tgt_z &&
+            (a < ol || a > 1 - ol || c2 < ol || c2 > 1 - ol)) return true;
+        /* panes join: no frame where the next cell along that edge is glass too */
+        int d[3] = {side == 0, side == 1, side == 2}, s3[3] = {sx, sy, sz};
+        int ax = side == 0 ? 1 : 0, bx = side == 2 ? 1 : 2;     /* axes of a and c2 */
+        if (get(ix - d[0] * s3[0], iy - d[1] * s3[1], iz - d[2] * s3[2]) == GLASS) return false;
+        bool fa = a <= 0.125f || a >= 0.875f, fb = c2 <= 0.125f || c2 >= 0.875f;
+        if (fa) {
+            int o[3] = {0, 0, 0}; o[ax] = a < 0.5f ? -1 : 1;
+            fa = get(ix + o[0], iy + o[1], iz + o[2]) != GLASS;
+        }
+        if (fb) {
+            int o[3] = {0, 0, 0}; o[bx] = c2 < 0.5f ? -1 : 1;
+            fb = get(ix + o[0], iy + o[1], iz + o[2]) != GLASS;
+        }
+        if (!fa && !fb) {                            /* inner corner: filled unless the diagonal is glass */
+            if ((a > 0.125f && a < 0.875f) || (c2 > 0.125f && c2 < 0.875f)) return false;
+            int o[3] = {0, 0, 0}; o[ax] = a < 0.5f ? -1 : 1; o[bx] = c2 < 0.5f ? -1 : 1;
+            if (get(ix + o[0], iy + o[1], iz + o[2]) == GLASS) return false;
+        }
+    return true;
+}
+
+static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy, float dz, int maxd,
                          int skip, bool see_glass, hit_t *h)
 {
     int ix = ffloor(ex), iy = ffloor(ey), iz = ffloor(ez);
@@ -432,34 +470,8 @@ static inline void march(float ex, float ey, float ez, float dx, float dy, float
                 }
                 t = st; side = ss;
             } else if ((f & F_GLASS) && see_glass) {
-                float tf = (float)t * (1.0f / ONE), a, c2;     /* where the ray enters, in the face */
-                if (side == 0) { a = ey + dy * tf - (float)iy; c2 = ez + dz * tf - (float)iz; }
-                else if (side == 1) { a = ex + dx * tf - (float)ix; c2 = ez + dz * tf - (float)iz; }
-                else { a = ex + dx * tf - (float)ix; c2 = ey + dy * tf - (float)iy; }
-                /* the aimed pane keeps a thin outline on its edges even where it joins its neighbours */
-                const float ol = 1.0f / 16;                  /* as the outline of any aimed block */
-                if (ix == tgt_x && iy == tgt_y && iz == tgt_z &&
-                    (a < ol || a > 1 - ol || c2 < ol || c2 > 1 - ol)) goto glass_hit;
-                /* panes join: no frame where the next cell along that edge is glass too */
-                int d[3] = {side == 0, side == 1, side == 2}, s3[3] = {sx, sy, sz};
-                int ax = side == 0 ? 1 : 0, bx = side == 2 ? 1 : 2;     /* axes of a and c2 */
-                if (get(ix - d[0] * s3[0], iy - d[1] * s3[1], iz - d[2] * s3[2]) == GLASS) continue;
-                bool fa = a <= 0.125f || a >= 0.875f, fb = c2 <= 0.125f || c2 >= 0.875f;
-                if (fa) {
-                    int o[3] = {0, 0, 0}; o[ax] = a < 0.5f ? -1 : 1;
-                    fa = get(ix + o[0], iy + o[1], iz + o[2]) != GLASS;
-                }
-                if (fb) {
-                    int o[3] = {0, 0, 0}; o[bx] = c2 < 0.5f ? -1 : 1;
-                    fb = get(ix + o[0], iy + o[1], iz + o[2]) != GLASS;
-                }
-                if (!fa && !fb) {                            /* inner corner: filled unless the diagonal is glass */
-                    if ((a > 0.125f && a < 0.875f) || (c2 > 0.125f && c2 < 0.875f)) continue;
-                    int o[3] = {0, 0, 0}; o[ax] = a < 0.5f ? -1 : 1; o[bx] = c2 < 0.5f ? -1 : 1;
-                    if (get(ix + o[0], iy + o[1], iz + o[2]) == GLASS) continue;
-                }
+                if (!glass_pane(ix, iy, iz, side, t, ex, ey, ez, dx, dy, dz, sx, sy, sz)) continue;
             }
-        glass_hit:
             h->b = cell_id(c); h->x = ix; h->y = iy; h->z = iz; h->side = side; h->t = t;
             break;
         }
@@ -2048,7 +2060,7 @@ static __attribute__((noinline)) void water_tint(int x, int z, samp_t *s)
 /* Grass and leaves blend like the water: the looks in the 5x5 columns around, as weights of 32, the as-made look the rest, so
    a land's edge fades over about 5 blocks (Minecraft's biome colour map is blended over a radius too). Where all five
    probe columns agree the sample is one plain palette and costs nothing more. */
-static __attribute__((noinline)) void look_mix(int x, int z, int row, int lv, samp_t *s)
+static LK_HOT __attribute__((noinline)) void look_mix(int x, int z, int row, int lv, samp_t *s)
 {
     if (!in_window(x - 4, z - 4) || !in_window(x + 4, z + 4)) return;
     if ((col_look(x - 4, z - 4) & 3) == lv && (col_look(x + 4, z - 4) & 3) == lv && (col_look(x - 4, z + 4) & 3) == lv &&
@@ -2099,6 +2111,55 @@ static __attribute__((noinline)) void grass_patch(float wx, float wz, int lv, sa
 /* A water sample's colour at texel (u, v) and distance t: its base palette mixed with the zones' by its weights. */
 static inline uint16_t tinted(const samp_t *c, int u, int v, int t);
 
+/* The cold parts of shade(), not inlined: a bed or branch, a wild plant, and the water's mirror each take code a frame's hot loop
+   does not need in the SRAM (LK_HOT) or the flash cache. */
+static __attribute__((noinline)) int bed_light(int qx, int qy, int qz)
+{
+        static const int8_t bn[5][3] = {{0, 1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
+        int lvl = 0;
+        for (int i = 0; i < 5; i++) { int l = light_at(qx + bn[i][0], qy + bn[i][1], qz + bn[i][2]); if (l > lvl) lvl = l; }
+    return lvl;
+}
+
+static __attribute__((noinline)) void wild_form(const hit_t *h, int wild, int tg, samp_t *s, int *tb, int *wpo, int *wtone)
+{
+        uint32_t sh = plant_shape(wild, h->x, h->y, h->z);
+        int tu = s->u >> FX & 7, tv = s->v >> FX & 7, pt = form_px(wild, sh, tu, tv);
+        if (tg) { int fu = (s->u >> (FX - 2)) & 31, fv = (s->v >> (FX - 2)) & 31; s->tg = 2 + (fu == 0 || fu == 31 || fv == 0 || fv == 31); }   /* (aimed: its outline from where on the block, not the part) */
+        if (pt < 0) pt = 0;
+        s->u = (form_col0[wild] + pt) << FX; s->v = ((tu * 5 + tv * 3 + ps_r(sh)) & 7) << FX;
+        *wtone = ps_t(sh); *wpo = plant_pal(wild, pt, *wtone, tb); s->b = *tb;
+}
+
+static __attribute__((noinline)) void water_mirror(float dx, float dy, float dz, samp_t *s)
+{
+        float nn = dx * dx + dy * dy + dz * dz;            /* the ray's length squared: the corners' rays are near one, wider at the frame's edge, so both of the flat water's reads normalise by it */
+        float qn = 1.0f, inv;                              /* 1 / length: the rows' own sqrt (newton from a near guess, three rounds) */
+        for (int k2 = 0; k2 < 3; k2++) qn = qn * (1.5f - 0.5f * nn * qn * qn);
+        inv = qn;                                          /* inv scales into unit */
+        float cos_th = -dy * inv;                          /* the ray's cosine to the flat surface, and the reflect ray's sine of elevation: one number, the flat water turns the down look straight up */
+        int sj = 0, gw = 0;
+        float ri, rj, zc;
+        if (pl_project(dx, -dy, dz, &ri, &rj, &zc)) {      /* the reflect ray's row: behind the eye's forward is the horizon's up (the row at the top) */
+            if (rj < 0) rj = 0;
+            if (rj >= RH) rj = RH - 1;
+            sj = (int)rj;
+        }
+        if (sun_on) {
+            float cg = (dx * sun_L[0] - dy * sun_L[1] + dz * sun_L[2]) * inv;   /* the reflect ray against the sun itself: its streak */
+            if (cg > 0.985f && sun_L[1] > 0.f) {           /* inside 10 degrees of the sun's mirror: the streak, full within about 3 degrees */
+                gw = (int)((cg - 0.985f) * 512.0f);
+                if (gw > 7) gw = 7;
+            }
+        }
+        float p5 = 1.0f - cos_th;                          /* (1 - cos)^5 by three squares */
+        p5 *= p5;
+        p5 *= 1.0f - cos_th;
+        int wrf = (int)(32.0f * (0.05f + 0.95f * p5));
+        if (wrf < 1) wrf = 1; else if (wrf > 31) wrf = 31;
+        s->under = (uint16_t)(sj << 8 | gw << 5 | wrf);    /* (tinted() reads it: bit 32 the streak of seven, the low bits the mirror's strength; the scatter byte is gone, the sun in it comes through the sky row) */
+}
+
 static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox, float oy, float oz, float dx, float dy, float dz, bool map, samp_t *s)
 {
     float tf = (float)h->t * (1.0f / ONE);
@@ -2121,9 +2182,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     int lvl = 7;
     if (!(bflag[h->b] & (F_LIGHT | F_GLOW))) lvl = light_at(qx, qy, qz);
     if (thin || is_bed(get(qx, qy, qz))) {                 /* the lit cell is a bed or a branch (solid, so dark): take the brightest air around it; the bed's own faces, and a wall behind it */
-        static const int8_t bn[5][3] = {{0, 1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
-        lvl = 0;
-        for (int i = 0; i < 5; i++) { int l = light_at(qx + bn[i][0], qy + bn[i][1], qz + bn[i][2]); if (l > lvl) lvl = l; }
+        lvl = bed_light(qx, qy, qz);
     }
     if (map && lvl < sky_S && ((float)qx < cam.lo[0] || (float)qx >= cam.hi[0] || (float)qz < cam.lo[2] || (float)qz >= cam.hi[2]))
         lvl = sky_S;                                       /* a cut side of the map: in the open */
@@ -2134,12 +2193,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     s->u = (int)(u * (8.0f * ONE)); s->v = (int)(v * (8.0f * ONE));
     int wpo = -1, wtone = 0;
     if (wild >= 0) {                                       /* a wild form: its part's column, a grain down it by the texel */
-        uint32_t sh = plant_shape(wild, h->x, h->y, h->z);
-        int tu = s->u >> FX & 7, tv = s->v >> FX & 7, pt = form_px(wild, sh, tu, tv);
-        if (tg) { int fu = (s->u >> (FX - 2)) & 31, fv = (s->v >> (FX - 2)) & 31; s->tg = 2 + (fu == 0 || fu == 31 || fv == 0 || fv == 31); }   /* (aimed: its outline from where on the block, not the part) */
-        if (pt < 0) pt = 0;
-        s->u = (form_col0[wild] + pt) << FX; s->v = ((tu * 5 + tv * 3 + ps_r(sh)) & 7) << FX;
-        wtone = ps_t(sh); wpo = plant_pal(wild, pt, wtone, &tb); s->b = tb;   /* its leaves' colour by its place (climate.c leaf_tone) */
+        wild_form(h, wild, tg, s, &tb, &wpo, &wtone);
     }
     s->key = (tb | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12) ^ wtone << 21;   /* (a tone: on the plane's bits) */
     s->fire = lvl ? 0 : 2;                                 /* (level 0 is in the key: no key bit for it) */
@@ -2191,31 +2245,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     }
     if (grown[h->b][face]) s->k = s->k * grown_face[face] >> 8;   /* a grown block's face light (its tile serves every face) */
     if (!cam.map && cam.skip != WATER && !mood.cave && h->b == WATER && h->side == 1 && dy < 0) {   /* the water's mirror: what a deep top face's flat reflection sees of the sky (the reflect ray is the world's rows turned up, by the rays' own projection), fading with Schlick's Fresnel — a look steep down the mirror nearly none, a look far across it nearly the whole sky */
-        float nn = dx * dx + dy * dy + dz * dz;            /* the ray's length squared: the corners' rays are near one, wider at the frame's edge, so both of the flat water's reads normalise by it */
-        float qn = 1.0f, inv;                              /* 1 / length: the rows' own sqrt (newton from a near guess, three rounds) */
-        for (int k2 = 0; k2 < 3; k2++) qn = qn * (1.5f - 0.5f * nn * qn * qn);
-        inv = qn;                                          /* inv scales into unit */
-        float cos_th = -dy * inv;                          /* the ray's cosine to the flat surface, and the reflect ray's sine of elevation: one number, the flat water turns the down look straight up */
-        int sj = 0, gw = 0;
-        float ri, rj, zc;
-        if (pl_project(dx, -dy, dz, &ri, &rj, &zc)) {      /* the reflect ray's row: behind the eye's forward is the horizon's up (the row at the top) */
-            if (rj < 0) rj = 0;
-            if (rj >= RH) rj = RH - 1;
-            sj = (int)rj;
-        }
-        if (sun_on) {
-            float cg = (dx * sun_L[0] - dy * sun_L[1] + dz * sun_L[2]) * inv;   /* the reflect ray against the sun itself: its streak */
-            if (cg > 0.985f && sun_L[1] > 0.f) {           /* inside 10 degrees of the sun's mirror: the streak, full within about 3 degrees */
-                gw = (int)((cg - 0.985f) * 512.0f);
-                if (gw > 7) gw = 7;
-            }
-        }
-        float p5 = 1.0f - cos_th;                          /* (1 - cos)^5 by three squares */
-        p5 *= p5;
-        p5 *= 1.0f - cos_th;
-        int wrf = (int)(32.0f * (0.05f + 0.95f * p5));
-        if (wrf < 1) wrf = 1; else if (wrf > 31) wrf = 31;
-        s->under = (uint16_t)(sj << 8 | gw << 5 | wrf);    /* (tinted() reads it: bit 32 the streak of seven, the low bits the mirror's strength; the scatter byte is gone, the sun in it comes through the sky row) */
+        water_mirror(dx, dy, dz, s);
     }
     int row = look_row[h->b] - 1;
     if (row < 0) { s->po = wpo >= 0 ? wpo : tex_off[tb - 1]; return; }
@@ -2228,30 +2258,33 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     if (h->b == LEAVES && leaf_apple(h->x, h->y, h->z)) { s->po |= 1 << 14; s->key ^= 1 << 26; }   /* a ripe apple on it (color() draws it; a patch never spans a leaf with and one without) */
 }
 
+#ifdef LK_SPLIT
+/* One shade() per map value, called not inlined: it was inlined at each of sample()'s two calls and each of trace()'s
+   three uses (code the instruction cache has to hold; the map's copy is cold). */
+static LK_HOT __attribute__((noinline)) void shade_n(const hit_t *h, float ox, float oy, float oz, float dx, float dy, float dz, samp_t *s) { shade(h, ox, oy, oz, dx, dy, dz, false, s); }
+static __attribute__((noinline, cold)) void shade_m(const hit_t *h, float ox, float oy, float oz, float dx, float dy, float dz, samp_t *s) { shade(h, ox, oy, oz, dx, dy, dz, true, s); }
+#define shade_call(h, ox, oy, oz, dx, dy, dz, map, s) ((map) ? shade_m(h, ox, oy, oz, dx, dy, dz, s) : shade_n(h, ox, oy, oz, dx, dy, dz, s))
+#else
+#define shade_call(h, ox, oy, oz, dx, dy, dz, map, s) shade(h, ox, oy, oz, dx, dy, dz, map, s)
+#endif
+
 static inline uint16_t miss_fog(int t) { int w = TCAP - 1 - t; return w <= 0 ? cam.fogu : w >= 32 ? cam.fogc : blend565(cam.fogu, cam.fogc, w); }   /* a fog miss: t says the daylight there */
 static uint16_t fog_now;   /* the fog colour the next colour() fades to: tinted() sets it by whether rock is overhead */
 static inline uint16_t color(int b, int po, int face, int k, int tg, int u, int v, int t);
 
-static inline __attribute__((always_inline)) void sample(float ox, float oy, float oz, float dx, float dy, float dz, int maxd, bool map, samp_t *s)
+static __attribute__((noinline)) void sample_water(hit_t *h, float ox, float oy, float oz, float dx, float dy, float dz, int maxd, bool map, samp_t *s)   /* (the water's moving texture and what shows through it: out of the hot loop) */
 {
-    hit_t h;
-    march(ox, oy, oz, dx, dy, dz, maxd, cam.skip, true, &h);
-    h.wh = 16; h.flow = 0;
-    if (h.b == WATER && wflow_seen) low_water(ox, oy, oz, dx, dy, dz, maxd, &h);
-    if (h.b == AIR) { s->key = 0; s->t = map ? TCAP : h.t; s->wa = 32; return; }
-    shade(&h, ox, oy, oz, dx, dy, dz, map, s);
-    if (h.b != WATER) return;
-    if (h.flow && h.flow != 5) {                            /* moving water: the texture runs downhill (or down) */
-        int off = (int)(wanim & 7) << FX, fx = (h.flow - 1) / 3 - 1, fz = (h.flow - 1) % 3 - 1;
-        if (h.flow == FLOW_FALL) { if (h.side != 1) s->v += off; }
-        else if (h.side == 1) { s->u -= fx * off; s->v -= fz * off; }
-        else s->u -= (h.side == 0 ? fz : fx) * off;
-        s->key |= (int)((unsigned)h.flow << 28);
+    if (h->flow && h->flow != 5) {                            /* moving water: the texture runs downhill (or down) */
+        int off = (int)(wanim & 7) << FX, fx = (h->flow - 1) / 3 - 1, fz = (h->flow - 1) % 3 - 1;
+        if (h->flow == FLOW_FALL) { if (h->side != 1) s->v += off; }
+        else if (h->side == 1) { s->u -= fx * off; s->v -= fz * off; }
+        else s->u -= (h->side == 0 ? fz : fx) * off;
+        s->key |= (int)((unsigned)h->flow << 28);
         flow_drawn = true;
     }
     if (cam.skip == WATER) return;                          /* under water: as before */
     /* seen from above it is slightly clear: what is under it shows through, less the deeper it is */
-    float r = (float)h.t * (1.0f / ONE) + 1.0f / 256;
+    float r = (float)h->t * (1.0f / ONE) + 1.0f / 256;
     int see = maxd - (int)(r * ONE);
     hit_t g;
     march(ox + dx * r, oy + dy * r, oz + dz * r, dx, dy, dz, see < WSEE * ONE ? see : WSEE * ONE, WATER, true, &g);
@@ -2260,11 +2293,22 @@ static inline __attribute__((always_inline)) void sample(float ox, float oy, flo
     if (wa >= 32) return;
     samp_t b;
     g.wh = 16; g.flow = 0;
-    shade(&g, ox + dx * r, oy + dy * r, oz + dz * r, dx, dy, dz, map, &b);
+    shade_call(&g, ox + dx * r, oy + dy * r, oz + dz * r, dx, dy, dz, map, &b);
     b.t += (int)(r * ONE);
     fog_now = cam.fogc; tint_now = tint_of[b.fire]; hemi_now = 0;
     s->under = color(b.b, b.po, b.face, b.k, b.tg, b.u, b.v, b.t);
     s->wa = wa;
+}
+
+static inline __attribute__((always_inline)) void sample(float ox, float oy, float oz, float dx, float dy, float dz, int maxd, bool map, samp_t *s)
+{
+    hit_t h;
+    march(ox, oy, oz, dx, dy, dz, maxd, cam.skip, true, &h);
+    h.wh = 16; h.flow = 0;
+    if (h.b == WATER && wflow_seen) low_water(ox, oy, oz, dx, dy, dz, maxd, &h);
+    if (h.b == AIR) { s->key = 0; s->t = map ? TCAP : h.t; s->wa = 32; return; }
+    shade_call(&h, ox, oy, oz, dx, dy, dz, map, s);
+    if (h.b == WATER) sample_water(&h, ox, oy, oz, dx, dy, dz, maxd, map, s);
 }
 
 /* The aimed block's outline: near black on a bright pixel, pale on a dark one
@@ -2326,18 +2370,13 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
     return c;
 }
 
-static inline uint16_t tinted(const samp_t *c, int u, int v, int t)
+static LK_HOT __attribute__((noinline)) uint16_t color_at(const samp_t *c, int po, int u, int v, int t)   /* (color() once, not at each of the mixture's four reads) */
 {
-    fog_now = c->cov >= 32 ? cam.fogc : blend565(cam.fogu, cam.fogc, c->cov);
-    int fx = c->wa < 32 ? 0 : c->under >> 8;               /* the top byte the sample's shade left: the ray's nearness to the sun (a water sample's scatter is the water's) */
-    if (fx >= 220 && cam.fogs != cam.fogc) {               /* the fog leans gold toward the sun (iq's in-scatter, cast to one byte: 220 is 30 degrees around it) */
-        int am = (fx - 200) * 2 / 3;
-        fog_now = blend565(fog_now, cam.fogs, am > 24 ? 24 : am);
-    }
-    tint_now = tint_of[c->fire];
-    hemi_now = c->fire == 0 && c->face < 4 ? cam.hemi[c->face] : 0;
-    uint16_t col = color(c->b, c->po, c->face, c->k, c->tg, u, v, t);
-    if (c->b == WATER && c->face == 1 && c->wa >= 32 && cam.skip == AIR) {   /* the water's mirror (shade left the row in `under`: a water read of `under` is the low byte, the bed colour's read is only wa < 32) */
+    return color(c->b, po, c->face, c->k, c->tg, u, v, t);
+}
+
+static __attribute__((noinline)) uint16_t mirror_mix(uint16_t col, const samp_t *c, int u, int v, int t)   /* the water's mirror: out of the hot loop */
+{
         int rf = c->under;
         if (rf & 255) {
             int sj = rf >> 8, wb = (rf & 31);
@@ -2352,13 +2391,27 @@ static inline uint16_t tinted(const samp_t *c, int u, int v, int t)
                 if (gw) col = blend565(col, cam.sunc, gw * (4 + (jst & 3)) >> 2 > 32 ? 32 : gw * (4 + (jst & 3)) >> 2);   /* (and a dither by the texel, like a wave face) */
             }
         }
+    return col;
+}
+
+static inline LK_HOT uint16_t tinted(const samp_t *c, int u, int v, int t)
+{
+    fog_now = c->cov >= 32 ? cam.fogc : blend565(cam.fogu, cam.fogc, c->cov);
+    int fx = c->wa < 32 ? 0 : c->under >> 8;               /* the top byte the sample's shade left: the ray's nearness to the sun (a water sample's scatter is the water's) */
+    if (fx >= 220 && cam.fogs != cam.fogc) {               /* the fog leans gold toward the sun (iq's in-scatter, cast to one byte: 220 is 30 degrees around it) */
+        int am = (fx - 200) * 2 / 3;
+        fog_now = blend565(fog_now, cam.fogs, am > 24 ? 24 : am);
     }
+    tint_now = tint_of[c->fire];
+    hemi_now = c->fire == 0 && c->face < 4 ? cam.hemi[c->face] : 0;
+    uint16_t col = color_at(c, c->po, u, v, t);
+    if (c->b == WATER && c->face == 1 && c->wa >= 32 && cam.skip == AIR) col = mirror_mix(col, c, u, v, t);
     if (!(c->wd | c->wk | c->wu)) return col;
     int lr = c->b == WATER ? 8 : look_row[c->b] - 1;
     int a = c->wd, b = c->wk, w = c->wu, left = 32;      /* a mixture: each step takes its share of what is left (a ripe apple in each) */
-    if (a) { col = blend565(col, color(c->b, look_po[lr][LOOK_DRY] | (lr < 2 ? LOOK_DRY << 12 : 0) | (c->po & 1 << 14), c->face, c->k, c->tg, u, v, t), a); left -= a; }
-    if (b && left > 0) { col = blend565(col, color(c->b, look_po[lr][LOOK_COLD] | (lr < 2 ? LOOK_COLD << 12 : 0) | (c->po & 1 << 14), c->face, c->k, c->tg, u, v, t), b * 32 / left); left -= b; }
-    if (w && left > 0) col = blend565(col, color(c->b, look_po[lr][LOOK_LUSH] | (lr < 2 ? LOOK_LUSH << 12 : 0) | (c->po & 1 << 14), c->face, c->k, c->tg, u, v, t), w * 32 / left);
+    if (a) { col = blend565(col, color_at(c, look_po[lr][LOOK_DRY] | (lr < 2 ? LOOK_DRY << 12 : 0) | (c->po & 1 << 14), u, v, t), a); left -= a; }
+    if (b && left > 0) { col = blend565(col, color_at(c, look_po[lr][LOOK_COLD] | (lr < 2 ? LOOK_COLD << 12 : 0) | (c->po & 1 << 14), u, v, t), b * 32 / left); left -= b; }
+    if (w && left > 0) col = blend565(col, color_at(c, look_po[lr][LOOK_LUSH] | (lr < 2 ? LOOK_LUSH << 12 : 0) | (c->po & 1 << 14), u, v, t), w * 32 / left);
     return col;
 }
 
@@ -2394,11 +2447,19 @@ static inline __attribute__((always_inline)) void trace(int i, int j, bool map, 
     sample(cam.ex, cam.ey, cam.ez, cam.fx + cam.rx * b + cam.ux * a, cam.fy + cam.uy * a, cam.fz + cam.rz * b + cam.uz * a, LK_MAX_DIST * ONE, false, s);
 }
 
+#ifdef LK_SPLIT
+static LK_HOT __attribute__((noinline)) void trace_n(int i, int j, samp_t *s) { trace(i, j, false, s); }
+static __attribute__((noinline, cold)) void trace_m(int i, int j, samp_t *s) { trace(i, j, true, s); }
+#define trace_call(i, j, map, s) ((map) ? trace_m(i, j, s) : trace_n(i, j, s))
+#else
+#define trace_call(i, j, map, s) trace(i, j, map, s)
+#endif
+
 static int plot_ys0[NCORES], plot_ys1[NCORES];   /* the screen rows rows() may write (a strip's: no others exist) */
 #define plot_y0 plot_ys0[CORE]
 #define plot_y1 plot_ys1[CORE]
 
-static void plot(uint16_t *fb, int i, int j, uint16_t col)
+static LK_HOT void plot(uint16_t *fb, int i, int j, uint16_t col)
 {
     uint16_t *p = fb + (VY + j * LK_SCALE) * SCREEN_W + VX + i * LK_SCALE;
     for (int y = 0; y < LK_SCALE; y++)
@@ -2406,7 +2467,7 @@ static void plot(uint16_t *fb, int i, int j, uint16_t col)
 }
 
 /* plot for a grid row that sticks out of plot_y0..plot_y1 (a part that does not start or end on one). */
-static void plot_part(uint16_t *fb, int i, int j, uint16_t col)
+static LK_HOT void plot_part(uint16_t *fb, int i, int j, uint16_t col)
 {
     int y0 = VY + j * LK_SCALE;
     uint16_t *p = fb + y0 * SCREEN_W + VX + i * LK_SCALE;
@@ -2416,7 +2477,7 @@ static void plot_part(uint16_t *fb, int i, int j, uint16_t col)
 }
 
 /* Vis v's texel at ray point (fi, fj), 0 if none. */
-static int vis_at(const vis_t *v, float fi, float fj)
+static LK_HOT int vis_at(const vis_t *v, float fi, float fj)
 {
     if (fi < v->i0 || fi >= v->i1 || fj < v->j0 || fj >= v->j1) return 0;
     int tu = (int)((fi - v->i0) * v->su), tv = (int)((fj - v->j0) * v->sv);
@@ -2427,7 +2488,7 @@ static int vis_at(const vis_t *v, float fi, float fj)
 }
 
 /* The nearest mob covering ray (i, j) in front of the world, else col. */
-static uint16_t mob_px(int i, int j, int t, uint16_t col, unsigned mask)
+static LK_HOT uint16_t mob_px(int i, int j, int t, uint16_t col, unsigned mask)
 {
     float fi = (float)i + 0.5f, fj = (float)j + 0.5f;
     for (int k = 0; k < nvis; k++) {
@@ -2443,7 +2504,7 @@ static uint16_t mob_px(int i, int j, int t, uint16_t col, unsigned mask)
 }
 
 /* The red flash of a hit: the view's rim blends toward red, fading inward over E pixels. */
-void view_fade(uint16_t *fb, int y0, int y1, int k)
+LK_HOT void view_fade(uint16_t *fb, int y0, int y1, int k)
 {
     int s = k >= 30 ? 32 : k * 32 / 30;
     s = s * s * (96 - 2 * s) >> 10;                        /* smooth-step: eases out of the light and into it */
@@ -2624,7 +2685,7 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                     }
                 } else {
                     samp_t s;
-                    trace(i, j, map, &s);
+                    trace_call(i, j, map, &s);
                     col = s.key ? color_of(&s) : s.t < TCAP ? miss_fog(s.t) : sky_row[j];
                     t = s.t;
                     on_top = s.key && s.face == 1;
@@ -2668,25 +2729,37 @@ static inline __attribute__((always_inline)) void rows(uint16_t *fb, int y0, int
     samp_t (*row_buf)[RW / G + 1] = row_bufs[core];
     samp_t *top_row = row_buf[0], *bot_row = row_buf[1];
     if (cont_gens[core] == rgen && cont_gjs[core] == gj0) { top_row = row_buf[cont_ats[core]]; bot_row = row_buf[cont_ats[core] ^ 1]; }   /* the strip above traced it */
-    else for (int gi = 0; gi <= RW / G; gi++) trace(gi * G, gj0 * G, map, &top_row[gi]);
+    else for (int gi = 0; gi <= RW / G; gi++) trace_call(gi * G, gj0 * G, map, &top_row[gi]);
 
     for (int gj = gj0; gj < gj1; gj++) {
         bool part = VY + gj * ch < y0 || VY + (gj + 1) * ch > y1;   /* (strips start and end on grid rows) */
-        for (int gi = 0; gi <= RW / G; gi++) trace(gi * G, (gj + 1) * G, map, &bot_row[gi]);
+        for (int gi = 0; gi <= RW / G; gi++) trace_call(gi * G, (gj + 1) * G, map, &bot_row[gi]);
         unsigned rmask = 0;
         for (int k = 0; k < nvis; k++)
             if (vis[k].jj1 > gj * G && vis[k].jj0 < (gj + 1) * G) rmask |= 1u << k;
+#ifdef LK_SPLIT
+        grid_row(fb, gj, top_row, bot_row, rmask, map, part);   /* (one copy: part is only a test per pixel; two copies were 4 KB more of the hot code) */
+#else
         if (part) grid_row(fb, gj, top_row, bot_row, rmask, map, true);
         else grid_row(fb, gj, top_row, bot_row, rmask, map, false);
+#endif
         samp_t *tmp = top_row; top_row = bot_row; bot_row = tmp;
     }
     cont_gens[core] = rgen; cont_gjs[core] = gj1; cont_ats[core] = top_row == row_buf[0] ? 0 : 1;
     g_gfx.px += (uint32_t)(LK_VIEW_W * (gj1 - gj0) * ch);
 }
 
-void render_rows(uint16_t *fb, int y0, int y1)
+#ifdef LK_SPLIT
+static __attribute__((noinline, cold)) void rows_map(uint16_t *fb, int y0, int y1) { rows(fb, y0, y1, true); }
+#endif
+
+LK_HOT void render_rows(uint16_t *fb, int y0, int y1)
 {
+#ifdef LK_SPLIT
+    if (cam.map) rows_map(fb, y0, y1); else rows(fb, y0, y1, false);
+#else
     if (cam.map) rows(fb, y0, y1, true); else rows(fb, y0, y1, false);
+#endif
 }
 
 /* While moving water is in view, its texture's step: the view redraws as it moves. */
