@@ -1039,7 +1039,7 @@ void photo_update(const input_t *in, int dx, int dy)
         return;
     }
     settle();
-    if (leaving) { if (!returning) { leaving = false; menu_pop(); } return; }   /* waiting for the live world: the picture stays */
+    if (leaving) { world_load_more(20); settle(); if (!returning) { leaving = false; menu_pop(); } return; }   /* waiting for the live world (a few frames): the grid stays, no words */
     if (grid && returning) world_load_more(20);          /* (the rest of it: 3 frames in all) */
     if (grid) { grid_update(in, dx, dy); return; }
     if (shown < 0) { leave(); return; }                    /* a save put the live world back */
@@ -1263,7 +1263,6 @@ static void draw_grid(uint16_t *fb)
                                              HINT("A: OPEN   B: BACK", "SPACE: OPEN   ESC: BACK")) :
                     pages > 1 ? HINT("A: OPEN  L/R: PAGE  Y: NEW  B: BACK", "SPACE: OPEN  Q/R: PAGE  C: NEW  ESC") :
                                 HINT("A: OPEN   Y: NEW PHOTO   B: BACK", "SPACE: OPEN   C: NEW PHOTO   ESC: BACK");
-    if (leaving) h = "THE WORLD IS COMING BACK";             /* (B came before the world was in: the grid stays, its keys wait, till it is) */
     kit_text_c(fb, r, r.y + r.h - 20, h, K_MUTED);
 }
 

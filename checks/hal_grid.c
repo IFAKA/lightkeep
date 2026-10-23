@@ -121,6 +121,17 @@ int main(int argc, char **argv)
     shot("g5-grid-world-back");
     tap(BTN_B);                                        /* the world is in: out of the album at once */
     CHECK("B: out of the album at once", scr != SC_PHOTOS);
+    idle(2);                                           /* the quick way: PHOTOS, a photo, back, back at once */
+    tap(BTN_START);
+    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
+    tap(BTN_A);
+    idle(300);
+    tap(BTN_A); wait_loaded(); idle(2);
+    tap(BTN_B);
+    int fr = 0;
+    step(BTN_B, 0, 0, 0, 0);
+    while (scr == SC_PHOTOS && fr < 60) { step(0, 0, 0, 0, 0); fr++; }
+    CHECK("B, B at once: out of the album within 8 frames, no words", scr != SC_PHOTOS && fr <= 8);
     printf("grid: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches, fails || mismatches ? "FAIL" : "PASS");
     return fails || mismatches ? 1 : 0;
 }
