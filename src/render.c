@@ -2532,8 +2532,59 @@ static void map_trace(float b, float a, samp_t *s)
     if (s->key) s->t += (int)(tn * ONE);                   /* depth from the plane, as the sprites' */
 }
 
+/* LK_STATS (prof.sh --stats): counts of how a frame's cells were drawn and why the coarse ones split, printed by the picoplay host at
+   the end of a run (hal/hal_picoplay.c). Off: no code. Per core, like every static the draw writes. */
+#ifdef LK_STATS
+#define ST_LIST(X) X(PX) X(RAYS) X(C4) X(F4) X(S4_LIGHT) X(S4_LOOK) X(S4_SAMEBLK) X(S4_BLOCK) X(S4_LEAFWALL) X(S4_MISS) X(S4_WATER) X(S4_CROSS) X(S4_FAR) X(S4_TCAP) \
+    X(C2) X(C2_FAST) X(C2_LERP) X(C2_FLATSLOW) X(C2_TRACED) X(T2_LIGHT) X(T2_LOOK) X(T2_SAMEBLK) X(T2_BLOCK) X(T2_LEAFWALL) X(T2_MISS) X(T2_WATER) X(T2_CROSS) X(T2_FAR) X(T2_TCAP)
+#define ST_ENUM(n) ST_##n,
+enum { ST_LIST(ST_ENUM) ST_N };
+#define ST_NAME(n) #n,
+static const char *const st_names[] = {ST_LIST(ST_NAME)};
+static uint32_t st_n[NCORES][ST_N];
+#define ST(x) (st_n[CORE][ST_##x]++)
+#define STADD(x, n) (st_n[CORE][ST_##x] += (uint32_t)(n))
+#else
+#define ST(x) ((void)0)
+#define STADD(x, n) ((void)0)
+#endif
+
+#ifdef LK_STATS
+/* Why four corners are not one flat patch: 0 keys differ only in light bits (level, shadow, cloud shadow, torch), 1 only in light and look bits,
+   2 same block but another face or plane (a depth edge), 3 another block, 4 a leaf among the differing (a see-through leaf wall), 5 a miss
+   (sky/fog) against a miss or hit, 6 water, 7 a plant, 8 too far for a coarse fill, 9 a ray that ran out. Same order as S4_*, T2_*. */
+static int st_why(const samp_t *A, const samp_t *B, const samp_t *C, const samp_t *D)
+{
+    const samp_t *q[4] = {A, B, C, D};
+    unsigned d = 0;
+    bool leaf = false, hit = false, miss = false, water = false, cross = false;
+    for (int c = 0; c < 4; c++) {
+        d |= (unsigned)(A->key ^ q[c]->key);
+        if (q[c]->key) { hit = true; if (q[c]->b == LEAVES) leaf = true; if (q[c]->b == WATER) water = true; if (bflag[q[c]->b] & F_CROSS) cross = true; } else miss = true;
+    }
+    if (d) {
+        if (leaf) return 4;
+        if (miss && hit) return 5;
+        if (!(d & ~(7u << 8 | 1u << 27 | 1u << 30 | 1u << 31))) return 0;
+        if (!(d & ~(7u << 8 | 1u << 27 | 1u << 30 | 1u << 31 | 3u << 28))) return 1;
+        bool sb = true;
+        for (int c = 1; c < 4; c++) sb &= q[c]->b == A->b;
+        return sb ? 2 : 3;
+    }
+    if (!hit) return 5;
+    if (water) return 6;
+    if (cross) return 7;
+    for (int c = 0; c < 4; c++) if (q[c]->t >= TCAP) return 9;
+    return 8;
+}
+#define ST_WHY(base, A, B, C, D) (st_n[CORE][ST_##base##_LIGHT + st_why(A, B, C, D)]++)
+#else
+#define ST_WHY(base, A, B, C, D) ((void)0)
+#endif
+
 static inline __attribute__((always_inline)) void trace(int i, int j, bool map, samp_t *s)
 {
+    ST(RAYS);
     float a = cam.tv * (1.0f - (2.0f * (float)j + 1.0f) * (1.0f / RH));
     float b = cam.th * ((2.0f * (float)i + 1.0f) * (1.0f / RW) - 1.0f);
     if (map) { map_trace(b, a, s); return; }
@@ -2739,6 +2790,15 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
     bool cl_cell = cl_on && (cat[ci] | cat[ci + cs] | cab[ci] | cab[ci + cs]);   /* a cloud in this block's sky? */
     bool mark = sky_any;                                /* this block's columns hold a pillar, the moon or a star? */
     if (mark && !beam_any && !pl_any) { mark = false; for (int c = 0; c < S; c++) mark |= sky_ci[i0 + c] != 0; }
+#ifdef LK_STATS
+    STADD(PX, S * S * LK_SCALE * LK_SCALE);
+    if (!coarse) {
+        ST(C2);
+        if (!flat) { ST(C2_TRACED); ST_WHY(T2, A, B, C, D); }
+        else if (A->key && !clear && !mixpo && A->wa >= 32 && A->t < TCAP && B->t < TCAP && C->t < TCAP && D->t < TCAP) { ST(C2_FAST); if (lerp) ST(C2_LERP); }
+        else ST(C2_FLATSLOW);
+    }
+#endif
     if (flat && A->key && !clear && !mixpo && A->wa >= 32 && A->t < TCAP && B->t < TCAP && C->t < TCAP && D->t < TCAP) {
         /* the common patch, one face lit the same, solid, on ground (no sky in it, so no moon, cloud or pillar to lay over): the
            colour's cover, fire and ambient are the corner A's for all its pixels (set once), and with the loops unrolled the
@@ -2897,6 +2957,8 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
     uint8_t split[NC];
     for (int k = 0; k < NC; k++) {
         split[k] = map || !flat4(&top_row[2 * k], &top_row[2 * k + 2], &bot_row[2 * k], &bot_row[2 * k + 2]);
+        ST(C4);
+        if (!split[k]) ST(F4); else if (!map) ST_WHY(S4, &top_row[2 * k], &top_row[2 * k + 2], &bot_row[2 * k], &bot_row[2 * k + 2]);
         if (split[k]) {
             if (top_row[2 * k + 1].t < 0) trace_call(k * CG + G, ja, map, &top_row[2 * k + 1]);
             if (bot_row[2 * k + 1].t < 0) trace_call(k * CG + G, jc, map, &bot_row[2 * k + 1]);
@@ -3015,6 +3077,16 @@ LK_HOT void render_rows(uint16_t *fb, int y0, int y1)
 
 /* While moving water is in view, its texture's step: the view redraws as it moves. */
 uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
+
+#ifdef LK_STATS
+/* The counts of all cores summed; names[i] goes with out[i]. */
+int render_stats(uint32_t *out, const char *const **names)
+{
+    for (int i = 0; i < ST_N; i++) { out[i] = 0; for (int c = 0; c < NCORES; c++) out[i] += st_n[c][i]; }
+    *names = st_names;
+    return ST_N;
+}
+#endif
 
 size_t render_ram(void)
 {
