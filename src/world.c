@@ -1530,7 +1530,10 @@ static void job_apply(bool inline_ok)
 }
 
 /* The first thing of an update: the job of the last frame is applied (made here, in line, on a host that never calls game_job). */
-void world_job_apply(void) { lw_used = 0; lw_jobbed = true; job_apply(true); ld_apply(); fog_open(); }
+static int ar_sx0, ar_sz0, ar_sx1, ar_sz1;                 /* the ring last made: the strips of sky distance still to do (ar_strip of 4) */
+static uint8_t ar_strip;
+static void ar_strip_step(void);
+void world_job_apply(void) { lw_used = 0; lw_jobbed = true; job_apply(true); ar_strip_step(); ld_apply(); fog_open(); }
 
 static void row_came(int zrow, int c, int d)               /* the row at c came (d: towards the window's inside) */
 {
@@ -1697,13 +1700,13 @@ void world_load_begin(float px, float pz)
 {
     ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; pend_n = 0; cut_count(); job_n = 0; job_made = false;
     climate_plumes_clear();
-    ar.on = ar_walls = ar_catch = false;
+    ar.on = ar_walls = ar_catch = false; ar_strip = 0;
     ld.on = true; ld.k = 0; ld.done = 0; ld_plan();
     world_ver++;
 }
 
 bool world_loading(void) { return ld.on && !ar.on; }       /* (an arrival is drawn: its unmade ring is far fog) */
-void world_load_cancel(void) { ld.on = ar.on = ar_walls = ar_catch = false; world_fog = 0; ld.nb = 0; pend_n = 0; job_n = 0; job_made = false; cut_count(); }   /* (a shell photo fills the window) */
+void world_load_cancel(void) { ar_strip = 0; ld.on = ar.on = ar_walls = ar_catch = false; world_fog = 0; ld.nb = 0; pend_n = 0; job_n = 0; job_made = false; cut_count(); }   /* (a shell photo fills the window) */
 int world_loading_done(void) { return ld.on ? ld.done * 100 / (WIN * WIN) : 100; }
 
 /* Arrival, the eyes adjusting: a new world's window is made small first (a square of AR_R0 columns each side of the player, in the key's
@@ -1724,16 +1727,24 @@ static void fog_open(void)                                 /* every frame, a qua
     else if ((world_fog += 4) >= FOG_OPEN * 4) world_fog = 0;
     world_ver++;
 }
+static void ar_strip_step(void)                            /* one strip of the new ring (a ring's four at once were a 0.5 M instruction update every 8 frames, in a frame that also makes columns) */
+{
+    if (!ar_strip) return;
+    switch (ar_strip--) {
+    case 4: update_near(ar_sx0, ar_sz0, ar_sx1, ar_sz0); break;
+    case 3: update_near(ar_sx0, ar_sz1, ar_sx1, ar_sz1); break;
+    case 2: update_near(ar_sx0, ar_sz0 + 1, ar_sx0, ar_sz1 - 1); break;
+    default: update_near(ar_sx1, ar_sz0 + 1, ar_sx1, ar_sz1 - 1); break;
+    }
+    world_ver++;
+}
+static void ar_strips_done(void) { while (ar_strip) ar_strip_step(); }
 static void ar_done_box(void)                              /* the square ar.r is made: its sky distances, top, light */
 {
     int x0 = ox + WIN / 2 - ar.r, z0 = oz + WIN / 2 - ar.r, x1 = ox + WIN / 2 + ar.r - 1, z1 = oz + WIN / 2 + ar.r - 1;
+    ar_strips_done();                                      /* (the last ring's, if any are left) */
     if (ar.r == AR_R0) update_near(x0, z0, x1, z1);
-    else {                                                 /* (the new ring only: its four strips, not the square again) */
-        update_near(x0, z0, x1, z0);
-        update_near(x0, z1, x1, z1);
-        update_near(x0, z0 + 1, x0, z1 - 1);
-        update_near(x1, z0 + 1, x1, z1 - 1);
-    }
+    else { ar_sx0 = x0; ar_sz0 = z0; ar_sx1 = x1; ar_sz1 = z1; ar_strip = 4; }   /* (the new ring only: its four strips, one a frame: ar_strip_step) */
     near_n = 0;
     recompute_top();
     if (ar.r == WIN / 2) ar.on = ar_walls = false;
@@ -1749,16 +1760,20 @@ static bool ar_pick(uint16_t *slot)                        /* the next column of
             if (ar.k < in0 || ar.k >= in1 || ar.i < in0 || ar.i >= in1) { *slot = (uint16_t)(ar.k * WIN + ar.i++); return true; }
     return false;
 }
+#define AR_MIN 8                                           /* columns a frame at the fewest: a fast flight in a cave leaves the frame little room, and the ring still grows (a slower arrival, never a coarser picture) */
+int world_ld_min(void) { return ar.on ? AR_MIN : 0; }
+__attribute__((weak)) int render_gov_cols(int lo, int hi) { (void)lo; return hi; }   /* (a host without the renderer) */
 static void ar_plan(void)
 {
     uint16_t sl;
-    while (ld.nb < AR_B && ar_pick(&sl)) ld.slot[ld.nb++] = sl;
+    const int n = render_gov_cols(AR_MIN, AR_B);          /* (what the frame has room for: the governor's slack) */
+    while (ld.nb < n && ar_pick(&sl)) ld.slot[ld.nb++] = sl;
 }
 
 void world_arrive(float px, float pz)
 {
     if (!world_progressive) { world_load(px, pz); return; }
-    ld.on = false;
+    ld.on = false; ar_strip = 0;
     ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; pend_n = 0; job_n = 0; job_made = false;
     climate_plumes_clear();
     light_forget();
@@ -2445,7 +2460,7 @@ void edits_overlay_end(const uint16_t *save)
 bool edits_overlaid(void) { return ov_base >= 0; }
 
 size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof ctop_dirty + sizeof ctop_nd + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
-                              sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld + sizeof ar + sizeof ar_walls + sizeof ar_catch + sizeof world_fog + sizeof world_progressive
+                              sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld + sizeof ar + sizeof ar_walls + sizeof ar_catch + sizeof ar_strip + 4 * sizeof ar_sx0 + sizeof world_fog + sizeof world_progressive
 #if LK_FAR
     + sizeof fj + sizeof fj_n + sizeof fj_made + sizeof far_g + sizeof far_cx0 + sizeof far_cz0 + sizeof far_top + sizeof far_made + sizeof far_busy + sizeof far_cur + sizeof far_age + sizeof far_seed + 2 /* far_step: stale, burst, lag */
 #endif

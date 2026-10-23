@@ -83,12 +83,15 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #ifndef LK_JOB_COL
 #define LK_JOB_COL 75000                   /* instructions a streamed column takes in the job (gen_column; measured 40-75 k) */
 #endif
+#ifndef LK_LD_COL
+#define LK_LD_COL 45000                    /* instructions a column of the arrival's ring takes in the job (measured 40-50 k) */
+#endif
 #if LK_GOV
 __attribute__((weak)) uint32_t svc_update_insns(void) { return 0; }
 static uint32_t gov_upd;                   /* the update's instructions, peak held, decaying over 30 frames */
 static uint32_t gov_budget(void)             /* (unsigned: an update of over 1.9 M instructions leaves no budget, 0, and the coarsest level; it must not wrap round to 4 G) */
 {
-    const uint32_t have = 2u * 33333u * LK_MHZ, spent = 2u * (LK_UPD_INSNS + gov_upd) * 44u / 10u + ((uint32_t)world_job_n() * LK_JOB_COL + (uint32_t)far_job_n() * 60000u) * 44u / 10u;   /* (the job's columns run on the other core during the draw: their cycles count once) */
+    const uint32_t have = 2u * 33333u * LK_MHZ, spent = 2u * (LK_UPD_INSNS + gov_upd) * 44u / 10u + ((uint32_t)world_job_n() * LK_JOB_COL + (uint32_t)far_job_n() * 60000u + (uint32_t)world_ld_min() * LK_LD_COL) * 44u / 10u;   /* (the job's columns run on the other core during the draw: their cycles count once) */
     return spent >= have ? 0u : (have - spent) * 10u / 15u;   /* (the update runs on core 0 while core 1 waits: its cycles count twice) */
 }
 #define LK_GOV_BUDGET gov_budget()
@@ -122,7 +125,7 @@ static uint32_t gov_wf[NCORES];            /* the same sum for the far rays alon
 static uint16_t gov_farw8;                 /* (in units of 8 insns) what the far view added to a level 0 frame lately (a running mean), priced again when a finer level is judged */
 #define GOV_LVL gov_res
 #define GOV_LT(b) (gov_lt & (b))
-#define GOV_RAM (sizeof gov_w + sizeof gov_wf + sizeof gov_far_t + sizeof gov_far_over + sizeof gov_farw8 + sizeof gov_hold + sizeof gov_whole + sizeof gov_seen + sizeof gov_at + sizeof gov_t + sizeof gov_lt + sizeof gov_res + sizeof gov_drawn)
+#define GOV_RAM (sizeof gov_w + sizeof gov_wf + sizeof gov_far_t + sizeof gov_far_over + sizeof gov_farw8 + sizeof gov_hold + sizeof gov_whole + sizeof gov_seen + sizeof gov_at + sizeof gov_slack + sizeof gov_t + sizeof gov_lt + sizeof gov_res + sizeof gov_drawn)
 #else
 #define GOV_LVL 0
 #define GOV_LT(b) 0
@@ -706,6 +709,7 @@ static uint32_t gov_far_t;                 /* when the governor last dropped the
 static uint8_t gov_hold;                   /* frames before the level may change again */
 static uint32_t gov_seen[LK_GOV_MAX + 1];  /* the cost the last whole frame implied at each level, and when (gov_t): a finer level that cost too much a moment ago is not tried again at once */
 static uint32_t gov_at[LK_GOV_MAX + 1], gov_t;
+static int32_t gov_slack;                  /* the budget less the last whole frame's estimate: what is left for a job (the arrival's ring) */
 static bool gov_whole;                     /* the last frame drew all of the view: its rays are the cost of a view */
 #endif
 RSH uint32_t rgen, cam_gen RINIT(~0u);       /* a frame's number (render_frame); the frame cam was set up for */
@@ -3718,6 +3722,16 @@ static uint32_t gov_last_est, gov_smr;
 #define GOV_SM_COST 1100000u               /* a sun map rebuild, in instructions */
 /* (tests, build/gov) the level, the cost the last whole frame implied at it, and the budget */
 uint32_t render_gov_farw(void) { return (uint32_t)gov_farw8 * 8u; }
+int render_gov_cols(int lo, int hi)
+{
+#if LK_GOV
+    const int32_t room = gov_slack - 2 * (int32_t)LK_GOV_MARGIN, per = (int32_t)(LK_LD_COL * 44u / 15u);   /* (a column's cycles over a draw instruction's 1.5) */
+    int n = lo + (room > 0 ? room / per : 0);
+    return n > hi ? hi : n;
+#else
+    (void)lo; return hi;
+#endif
+}
 void render_gov_info(int *lvl, uint32_t *est, uint32_t *bud) { *lvl = gov_lvl; *est = gov_last_est; *bud = LK_GOV_BUDGET; }
 static uint8_t gov_drawn;                   /* the level the last whole frame was drawn at: the last that is known to fit */
 static void gov_set(int l) { gov_lvl = (uint8_t)l; gov_lt = gov_tab[l].lt; gov_res = gov_tab[l].res; }
@@ -3792,6 +3806,7 @@ void render_gov_step(void)
 #define FAR_COST(l) (gov_far ? (uint32_t)gov_farw8 * 8u : 0u)
     uint32_t est = gov_cost(cur, n) + FAR_COST(cur) + gov_smr;
     gov_last_est = est;
+    gov_slack = (int32_t)LK_GOV_BUDGET - (int32_t)est;
     gov_seen[cur] = est; gov_at[cur] = gov_t;
     if (gov_hold) { gov_hold--; if (est <= LK_GOV_BUDGET + LK_GOV_BUDGET / 8) return; else gov_hold = 0; }   /* (a try that turns out well over the budget is not waited out) */
 #ifdef LK_GOV_DEBUG

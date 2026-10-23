@@ -337,6 +337,7 @@ static inline int far_slot(int cx, int cz) { int a = cx % FAR_C, b = cz % FAR_C;
 void world_stream_flush(void);              /* the rows still being made, made now (a test, a save, a teleport) */
 void world_job(void);                       /* make the columns the update picked (game_job: any core, while the frame draws; touches only the window's edge) */
 void world_job_apply(void);                 /* the update's first step: finish them (made now if the host did not) */
+int  world_ld_min(void);                    /* columns a frame the arrival's ring makes at least while it grows (0 when no arrival): the governor keeps room for them */
 int  world_job_n(void);                     /* how many columns the job has to make this frame */
 bool set_block(int x, int y, int z, int b);
 bool set_wall_torch(int x, int y, int z, int wall);   /* a torch on the wall 1..4 (torch_wall) */

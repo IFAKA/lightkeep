@@ -18,6 +18,7 @@
 #define render_fog_info render_fog_info_rec
 #define render_frame render_frame_rec
 #define render_gov_back render_gov_back_rec
+#define render_gov_cols render_gov_cols_rec
 #define render_gov_farw render_gov_farw_rec
 #define render_gov_info render_gov_info_rec
 #define render_gov_step render_gov_step_rec
