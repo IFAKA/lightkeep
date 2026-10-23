@@ -7,7 +7,9 @@
 # A pass is cached under the hash of exactly those (lint: of the sources it reads); same hash, same result,
 # so it is not run again. A failure is never cached. Full output: build/log/<name>.log
 cd "$(dirname "$0")" || exit 1
-L=build/log; C=build/cache; T=build/out
+# The pass cache is shared by all lanes (the binaries are byte-identical across worktrees, see speed.sh): a new lane
+# reruns only the checks whose binaries differ from every earlier pass. LK_CHECK_CACHE=dir moves it.
+L=build/log; C=${LK_CHECK_CACHE:-$HOME/.cache/lk-checks}; T=build/out
 mkdir -p $L $C $T
 
 # name, then the command (a shell line)
@@ -99,7 +101,7 @@ one() {   # $1: a check's name: runs it, or takes its cached pass, into build/lo
         rc=$?
         t=$(( $(date +%s) - t0 ))
         echo "$rc ${t}s" > "$L/$name.rc"; echo "$t" > "$C/t.$name"   # its time: the next run starts it in order
-        [ $rc = 0 ] && cp "$L/$name.log" "$C/$k"
+        [ $rc = 0 ] && { cp "$L/$name.log" "$C/.$k.$$" && mv "$C/.$k.$$" "$C/$k"; }   # whole file or none: lanes share this dir
     fi
 }
 [ "$1" = --one ] && { one "$2"; exit 0; }

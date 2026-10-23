@@ -34,6 +34,14 @@ NPROC   := $(shell sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
 SDLC    := $(shell sdl2-config --cflags 2>/dev/null)
 SDLL    := $(shell sdl2-config --libs 2>/dev/null)
 
+# ccache (when it is installed and runs): every compile (host objects, and the Arm objects) goes through one cache shared
+# by all lanes, outside the worktrees, so a new lane compiles only what no lane has compiled yet. Linking is never cached.
+# The compiler's version text is part of the key (the cc shim's file never changes when Xcode does). NOCCACHE=1 turns it off.
+CCACHE  := $(if $(NOCCACHE),,$(shell command -v ccache >/dev/null 2>&1 && ccache --version >/dev/null 2>&1 && echo ccache))
+export CCACHE_DIR ?= $(HOME)/.cache/ccache-lk
+export CCACHE_MAXSIZE ?= 20G
+export CCACHE_COMPILERCHECK ?= string:$(shell $(CC) --version 2>&1 | tr '\n' ' ')
+
 # A change of compiler or knobs (CC, CFLAGS, LK, FP) rebuilds everything: every object depends on this stamp.
 STAMP   := $(O)/flags
 FINGER  := $(CC) $(CFLAGS) | $(LK) | $(FP)
@@ -73,7 +81,7 @@ VARIANTS := vis vis1 plain sdl fp fpsdl t gov govn chunk tm tn p cover cores tmf
 define VARIANT
 $(O)/$(1)/%.o: %.c $(STAMP)
 	@mkdir -p $$(@D)
-	$$(CC) $$(CFLAGS) $$(V_$(1)) $$(INC) -MMD -MP -c $$< -o $$@
+	$$(CCACHE) $$(CC) $$(CFLAGS) $$(V_$(1)) $$(INC) -MMD -MP -c $$< -o $$@
 endef
 $(foreach v,$(VARIANTS),$(eval $(call VARIANT,$(v))))
 -include $(shell find $(O) -name '*.d' 2>/dev/null)
@@ -317,6 +325,20 @@ ARMCC   := $(if $(ARMGNU),$(ARMGNU),arm-none-eabi-gcc)
 ARMFLAGS := -O2 -std=c11 -Wall -Wextra -mcpu=cortex-m33 -mthumb -mfloat-abi=hard -mfpu=fpv5-sp-d16 \
             -ffreestanding -fno-math-errno -fno-tree-loop-distribute-patterns -nostdlib -nostartfiles \
             -Ihal/qemu/include -T hal/qemu/link.ld
+# An Arm image: each source is compiled to its own object (in parallel, through ccache), then linked in source order.
+# $(1): extra flags. Use in a recipe whose prerequisites hold the sources; $@ is the image. Same flags as one gcc call
+# over all the sources, so the image is the same bytes (checked: cmp against the one-call build).
+# (-T is a link option; ccache takes the linker script for a second input file and gives up, so compiles go without it)
+ARMCFLAGS := $(subst -T hal/qemu/link.ld,,$(ARMFLAGS))
+ARMDEPS := $(wildcard include/*.h core/*.h hal/*.h hal/qemu/include/*.h games/lightkeep/*.h)
+ARMOBJ   = $(O)/arm/$(basename $(notdir $@))
+ARMOBJS  = $(foreach s,$(filter %.c,$^),$(ARMOBJ)/$(subst /,_,$(s)).o)
+define ARMIMAGE
+@rm -rf $(ARMOBJ); mkdir -p $(ARMOBJ)
+@printf '%s\n' $(filter %.c,$^) | xargs -n1 -P$(NPROC) sh -c '$(CCACHE) $(ARMCC) $(ARMCFLAGS) $(1) $(INC) -c $$1 -o $(ARMOBJ)/$$(echo $$1 | tr / _).o' _ || { rm -rf $(ARMOBJ); exit 1; }
+$(ARMCC) $(ARMFLAGS) $(ARMOBJS) -o $@ -lm -lgcc
+endef
+
 QEMU    := qemu-system-arm -M mps2-an505 -display none -monitor none -serial none \
            -semihosting-config enable=on,target=native -icount shift=0 -kernel
 
@@ -324,12 +346,12 @@ $(B)/qemu-fp.elf: core/gfx.c $(FPG) hal/hal_qemu.c
 	$(ARMCC) $(ARMFLAGS) $(FP) $(INC) $^ -o $@ -lgcc
 
 # Starts straight in a survival world (no title screen) so gameplay frames are measured.
-$(B)/qemu-lk.elf: core/gfx.c $(LKG) hal/hal_qemu.c
-	$(ARMCC) $(ARMFLAGS) -DLK_AUTOSTART=1 $(LKD) $(LK) $(INC) $^ -o $@ -lm -lgcc
+$(B)/qemu-lk.elf: core/gfx.c $(LKG) hal/hal_qemu.c $(ARMDEPS)
+	$(call ARMIMAGE,-DLK_AUTOSTART=1 $(LKD) $(LK))
 
 # The cost of flowing water alone, during a flood (see water_bench in hal/hal_qemu.c).
-$(B)/qemu-lk-water.elf: core/gfx.c $(LKG) hal/hal_qemu.c
-	$(ARMCC) $(ARMFLAGS) -DLK_AUTOSTART=1 -DLK_WATER_BENCH $(LKD) $(LK) $(INC) $^ -o $@ -lm -lgcc
+$(B)/qemu-lk-water.elf: core/gfx.c $(LKG) hal/hal_qemu.c $(ARMDEPS)
+	$(call ARMIMAGE,-DLK_AUTOSTART=1 -DLK_WATER_BENCH $(LKD) $(LK))
 
 $(B)/qemu-iso.elf: core/gfx.c $(ISO) hal/hal_qemu.c
 	$(ARMCC) $(ARMFLAGS) $(INC) $^ -o $@ -lgcc
@@ -337,21 +359,21 @@ $(B)/qemu-iso.elf: core/gfx.c $(ISO) hal/hal_qemu.c
 # make pico-play: play LIGHTKEEP on the Mac with the real Pico 2 binary (Cortex-M33 code under QEMU), shown in a
 # window at the speed the Pico 2 would run it (hal/picoplay_view.c; PICO.md, "Play at the Pico's speed").
 # picoplay-auto.elf starts straight in a world (as qemu-lk.elf does), for the check against cpu-lk.
-$(B)/picoplay.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
-	$(ARMCC) $(ARMFLAGS) $(GOV) $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
+$(B)/picoplay.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS)
+	$(call ARMIMAGE,$(GOV) $(LKD) $(LK))
 
 # make pico-play PHOTOS=1: real blob storage for the first save slot's photos (hal_picoplay.c PP_PHOTOS; the plain build's blobs are 1 KB, so no
 # small picture fits and the photo grid shows none) and SMALLS=16 small pictures, so the album can be tried at the Pico's speed (ram: 79 KB more, and 154 KB for the medium pictures, hal_picoplay.c PP_MDB_CAP; the model has 2 MB).
-$(B)/picoplay-photos.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
-	$(ARMCC) $(ARMFLAGS) $(GOV) -DPP_PHOTOS -DSMALLS=16 $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
+$(B)/picoplay-photos.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS)
+	$(call ARMIMAGE,$(GOV) -DPP_PHOTOS -DSMALLS=16 $(LKD) $(LK))
 
 # make pico-play-dev: the same window with the developer tooling (games/lightkeep/dev.h): LK_DEV_* variables of the window's environment
 # reach the guest through a file (PP_DEV_ENV), F3 toggles the readout, the new-world screen has the creative row.
-$(B)/picoplay-dev.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
-	$(ARMCC) $(ARMFLAGS) $(GOV) -DPP_PHOTOS -DSMALLS=16 -DLK_DEV -DLK_DEV_MENU -DPP_DEV_ENV $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
+$(B)/picoplay-dev.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS)
+	$(call ARMIMAGE,$(GOV) -DPP_PHOTOS -DSMALLS=16 -DLK_DEV -DLK_DEV_MENU -DPP_DEV_ENV $(LKD) $(LK))
 
-$(B)/picoplay-auto.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
-	$(ARMCC) $(ARMFLAGS) $(GOV) -DLK_AUTOSTART=1 $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
+$(B)/picoplay-auto.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS)
+	$(call ARMIMAGE,$(GOV) -DLK_AUTOSTART=1 $(LKD) $(LK))
 
 $(B)/pico-play: hal/picoplay_view.c hal/picoplay.h
 	$(CC) $(CFLAGS) -DCPU_MHZ=$(BOARD_MHZ) $(INC) $(SDLC) $< -o $@ $(SDLL)
@@ -408,13 +430,15 @@ test-fp: headless-fp
 	build/headless-fp 3000 3 > /dev/null && echo "seed 3 ok"
 
 # Every LIGHTKEEP check, built on all cores, then run in parallel by checks.sh (one line each; logs in build/log/).
-test-lk:
+build-lk:
 	@$(MAKE) -s -j$(NPROC) $(addprefix $(B)/,$(LK_CHECKS))
+
+test-lk: build-lk
 	@./checks.sh
 
 clean:
 	rm -rf build build.noindex frame.ppm
 
 # The ARM builds take their flags from the command line, so they always rebuild.
-.PHONY: all pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
+.PHONY: all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-iso.elf
