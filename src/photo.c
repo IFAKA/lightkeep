@@ -1021,7 +1021,8 @@ static void grid_update(const input_t *in, int dx, int dy)
         if (!show(k)) small_bad[id % SMALLS >> 3] |= (uint8_t)(1u << (id % SMALLS & 7));
         return;
     }
-}                                                          /* (the grid's background is the photo it came from: no rebuild here; B out rebuilds the live world) */
+    if (shown >= 0) live_begin();                          /* all there: the live world is made behind the grid (a dark margin) while it is looked at; B out finds it in */
+}
 
 void photo_update(const input_t *in, int dx, int dy)
 {
@@ -1244,7 +1245,7 @@ static void draw_grid(uint16_t *fb)
                                              HINT("A: OPEN   B: BACK", "SPACE: OPEN   ESC: BACK")) :
                     pages > 1 ? HINT("A: OPEN  L/R: PAGE  Y: NEW  B: BACK", "SPACE: OPEN  Q/R: PAGE  C: NEW  ESC") :
                                 HINT("A: OPEN   Y: NEW PHOTO   B: BACK", "SPACE: OPEN   C: NEW PHOTO   ESC: BACK");
-    if (returning) h = "THE WORLD IS COMING BACK";           /* (B was pressed: the grid stays, its keys wait, till the world is in) */
+    if (leaving) h = "THE WORLD IS COMING BACK";             /* (B came before the world was in: the grid stays, its keys wait, till it is) */
     kit_text_c(fb, r, r.y + r.h - 20, h, K_MUTED);
 }
 

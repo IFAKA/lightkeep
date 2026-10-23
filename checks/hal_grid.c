@@ -102,28 +102,24 @@ int main(int argc, char **argv)
     CHECK("the cursor: 0, right, down (6), page on (19), page back (4): the 16th photo", t == 1000 + 15 * 700);
     tap(BTN_B); idle(2);
     CHECK("B: the grid again", photo_rect().w == 296);
-    int entry_black = 0;                               /* the grid over its photo: no rebuild, so no black frame while it stays up */
-    for (int i = 0; i < 120; i++) {
-        step(0, 0, 0, 0, 0);
-        if (photos_loading() || photo_coming_back()) entry_black++;
-    }
-    CHECK("the grid's background is the photo: no rebuild or black while the grid is up", entry_black == 0 && photo_rect().w == 296);
-    shot("g5-grid-over-photo");
     rect_t g = photo_rect();
-    tap(BTN_B);                                        /* the live world comes back over ~70 frames; the grid stays, the world around it is a dark panel till it is in */
-    int back = 0, lit = 0, grid_up = 0;
-    for (int i = 0; i < 120 && scr == SC_PHOTOS; i++) {
+    int back = 0, black = 0, lit = 0, grid_up = 0;     /* the live world is made behind the grid while it is looked at: the grid stays, the margin is one flat colour, the screen is never black */
+    for (int i = 0; i < 150; i++) {
         step(0, 0, 0, 0, 0);
+        if (photo_coming_back()) black++;
+        if (photo_rect().w == 296) grid_up++;
         if (!photos_loading()) continue;
         back++;
-        if (photo_rect().w == 296) grid_up++;
-        for (int p = 1; p < g.y * SCREEN_W; p++)       /* the rows above the grid: one flat colour, nothing of the half-made world */
+        for (int p = 1; p < g.y * SCREEN_W; p++)       /* the rows above the grid: nothing of the half-made world */
             if (lcd[p] != lcd[0]) { lit++; break; }
     }
-    CHECK("the album's live world comes back (frames)", back > 10);
-    CHECK("while it comes back the grid stays up", back > 0 && grid_up == back);
-    CHECK("while it comes back nothing of the half-made world shows around the grid", g.y > 0 && lit == 0);
-    CHECK("B again: out of the album", scr != SC_PHOTOS);
+    CHECK("the live world is made behind the grid (frames)", back > 10);
+    CHECK("the grid stays up and the screen is never black", grid_up == 150 && black == 0);
+    CHECK("nothing of the half-made world shows around the grid", g.y > 0 && lit == 0);
+    CHECK("the world is in by the time B is pressed", !photos_loading());
+    shot("g5-grid-world-back");
+    tap(BTN_B);                                        /* the world is in: out of the album at once */
+    CHECK("B: out of the album at once", scr != SC_PHOTOS);
     printf("grid: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches, fails || mismatches ? "FAIL" : "PASS");
     return fails || mismatches ? 1 : 0;
 }
