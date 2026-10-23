@@ -3161,8 +3161,8 @@ static void gov_set(int l) { gov_lvl = (uint8_t)l; gov_lt = gov_tab[l].lt; gov_r
    scene's mean off by more than 0.25 M (a ray count alone: 0.99 M; the cells a ray walks added nothing). A sun map rebuild (1.1 M) comes in runs while the window
    streams columns in, so its recent mean (gov_smr) is added to the estimate. gov_rw: the weighted rays at a level against level 0's, in 1/1000 (mean of the scenes; a scene with more flat ground drops less, so
    a finer level is predicted too dear, never too cheap). */
-static const uint16_t gov_k[LK_GOV_MAX + 1] = { 1132, 1099, 1064, 917, 886, 884, 888, 890, 892, 939, 963, 986, 986 };
-static const uint16_t gov_rw[LK_GOV_MAX + 1] = { 1000, 1000, 1000, 1000, 1007, 993, 965, 918, 885, 684, 566, 451, 451 };
+__attribute__((unused)) static const uint16_t gov_k[LK_GOV_MAX + 1] = { 1132, 1099, 1064, 917, 886, 884, 888, 890, 892, 939, 963, 986, 986 };
+__attribute__((unused)) static const uint16_t gov_rw[LK_GOV_MAX + 1] = { 1000, 1000, 1000, 1000, 1007, 993, 965, 918, 885, 684, 566, 451, 451 };
 /* (level 12 colours a quarter of the flat cells' pixels: a fixed saving, 1.0 to 1.8 M in the scenes, taken at the least) */
 __attribute__((unused)) static uint32_t gov_cost(int lvl, uint32_t w) { return LK_GOV_BASE + (uint32_t)((uint64_t)gov_k[lvl] * w / 1000u) - (lvl == 12 ? 1000000u : 0u); }
 
