@@ -149,6 +149,13 @@ int dark_ways(const keep_t *k, uint8_t order[DK_WAYS])
 
 int dark_pack_at(int x, int z) { return life_pack(eco_count(x, z, EK_HUNTER)); }
 
+int dark_land_hunters(int x, int z, int *kg)
+{
+    int t = den_big_trait(x, z, hash4(x >> 5, 0xDE, z >> 5, 0xB16)) & 255;   /* (the cell's, the same anywhere in it) */
+    *kg = t ? (int)(kind_kg(t) + 0.5f) : 0;
+    return dark_pack_at(x, z);
+}
+
 /* the cell's night at a town: its pack, its boldness, its hunger, the food there for it */
 static void cell_night(const keep_t *k, int *pack, int *bold, float *hunger, int *food)
 {

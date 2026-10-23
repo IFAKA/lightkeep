@@ -362,7 +362,9 @@ static void claim_text(kit_flow_t *f)
     res_line(t, sizeof t, "TO MASTER IT, BRING:", raw);
     prod_line(t, sizeof t, prod);
     kit_flow(f, K_INFO, t);
-    ui_fmt(t, sizeof t, "NIGHTS HERE WITHOUT A GUARD: +%d GLOOMS", march_night_open(kf_x, kf_z));
+    int kg, pk = dark_land_hunters(kf_x, kf_z, &kg);
+    if (kg >= DEN_BIG_KG) ui_fmt(t, sizeof t, "NIGHTS HERE: ITS HUNTERS IN PACKS OF %d, %d KG", pk, kg);
+    else ui_fmt(t, sizeof t, "NIGHTS HERE: ITS HUNTERS ARE SMALL");
     kit_flow(f, K_MUTED, t);
     int rec = march_record(set);
     if (rec >= 0) ui_fmt(t, sizeof t, "YOUR BEST FOR THIS LAND: MASTERED IN %d DAYS", rec);

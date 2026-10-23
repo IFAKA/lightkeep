@@ -230,8 +230,9 @@ int main(void)
     keep_cost(KD_WATCH, bx + 200, bz, c2);
     CHECK(abs(c2[KR_STONE] - 2 * c1[KR_STONE]) <= 1 && abs(c2[KR_ORE] - 2 * c1[KR_ORE]) <= 1, "keep 2 costs 2x (%d, %d after %d, %d)", c2[KR_STONE], c2[KR_ORE], c1[KR_STONE], c1[KR_ORE]);
 
-    /* ---------- farther out, the danger number rises (step 15 derives it from the land) ---------- */
-    CHECK(keep_danger_add((float)bx, (float)bz) == 0 && keep_danger_add((float)bx + 300, (float)bz) >= 3, "the night's danger rises with the distance (+%d at 300)", keep_danger_add((float)bx + 300, (float)bz));
+    /* ---------- a night's danger is the land's, not the distance: the same hunters 300 out as their land holds ---------- */
+    int kg0, kg1, p0 = dark_land_hunters(bx, bz, &kg0), p1 = dark_land_hunters(bx + 300, bz, &kg1);
+    CHECK(p0 == dark_pack_at(bx, bz) && p1 == dark_pack_at(bx + 300, bz) && kg0 >= 0 && kg1 >= 0, "a night's hunters are the land's (packs %d of %d kg here, %d of %d kg 300 out)", p0, kg0, p1, kg1);
     M.tod = LK_DAY_LEN * 3 / 4;
     idle(300);
 

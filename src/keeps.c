@@ -12,10 +12,10 @@
  * away). Founding pays from the bag first, then from the keeps' stores; pressing A on a keep's beacon
  * takes its store into the bag. Nothing decays: keeps never dim, lands never shrink, no upkeep.
  *
- * Effects (HISTORY.md): WATCH, no Glooms within WATCH_R; GRANARY, its land's crops 2x; MINE, its
- * land's ore and stone 2x; ROAD, every later keep within ROAD_R costs a quarter less. Keeps are travel
- * hubs (their beacons are), and the night's danger and a vault's count rise with the distance from the
- * nearest hub (spawn, a lit light or a keep). Prices and the tier are build/balance --keeps' fit.
+ * Effects (HISTORY.md): WATCH, its lights are watched (siege.c: they hold back hunters up to a dog's
+ * boldness); GRANARY, its land's crops 2x; MINE, its land's ore and stone 2x; ROAD, every later keep
+ * within ROAD_R costs a quarter less. Keeps are travel hubs (their beacons are); a night's danger is its
+ * land's hunters, not the distance (siege.c). Prices and the tier are build/balance --keeps' fit.
  *
  * Milestone 12 (marches.c): any keep can be set to its works (TORCHES or LANTERNS) from the KEEPS tab
  * instead of gathering. Past the home ring a BEACON claims or founds in a march: those keeps (slots
@@ -25,9 +25,7 @@
 #include "lightkeep.h"
 
 #define LAT      4                         /* the land is sampled on this lattice */
-#define WATCH_R  96
 #define ROAD_R   64
-#define HUB_MAX  320
 
 const char *const keep_kind_name[NKD] = {"GUARD", "FARM", "MINE", "ROAD"};
 const char *const keep_kind_does[NKD] = {
@@ -70,35 +68,6 @@ int keep_at(int x, int y, int z)
     for (int i = 0; i < KEEPS_ALL; i++) { const keep_t *k = K(i); if (k->on && k->x == x && k->y == y && k->z == z) return i; }
     return -1;
 }
-
-/* Blocks from the nearest hub: spawn, a light the player lit, or a keep. */
-int hub_dist(float x, float z)
-{
-    int d = hdist(x - M.sx, z - M.sz);
-    int wc = wonder_cell(ffloor(x)), wz = wonder_cell(ffloor(z));
-    wonder_t w;
-    for (int a = -1; a <= 1; a++)
-        for (int b = -1; b <= 1; b++)
-            if (wonder_in_cell(wc + a, wz + b, &w) && wonder_lit(&w)) {
-                int e = hdist(x - (float)w.x, z - (float)w.z);
-                if (e < d) d = e;
-            }
-    for (int i = 0; i < KEEPS_ALL; i++)
-        if (K(i)->on) { int e = hdist(x - (float)K(i)->x, z - (float)K(i)->z); if (e < d) d = e; }
-    int e;
-    if (march_settled_near(x, z, &e) && e < d) d = e;
-    return d > HUB_MAX ? HUB_MAX : d;
-}
-
-bool keep_watched(float x, float z)
-{
-    for (int i = 0; i < KEEPS_ALL; i++)
-        if (K(i)->on && K(i)->kind == KD_WATCH && hdist(x - (float)K(i)->x, z - (float)K(i)->z) <= WATCH_R) return true;
-    return false;
-}
-
-/* 0..3 more Glooms a night may send, farther out; in a claimed march without a WATCH, its ring more (marches.c) */
-int keep_danger_add(float x, float z) { return hub_dist(x, z) / 96 + march_night_add(x, z); }
 
 static bool held(int x, int z)             /* land a founded keep already holds */
 {

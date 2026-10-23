@@ -44,6 +44,7 @@ int  dark_mouth(const struct keep_s *k, int way);       /* DEF_* mask read from 
 int  dark_cover(const struct keep_s *k, int way);       /* the way's darkness: trees and leaves along it, less the light at its mouth */
 int  dark_ways(const struct keep_s *k, uint8_t order[DK_WAYS]);   /* the ways darkest first; returns the darkest's cover */
 int  dark_pack_at(int x, int z);          /* hunters that hunt together there (life_pack of the cell's count) */
+int  dark_land_hunters(int x, int z, int *kg);   /* a place's nights, as its land makes them: the pack; kg: its bigger hunter's */
 int  dark_tonight(const struct keep_s *k, int *pack, int *bold, float *hunger);   /* hunters that would come tonight; their food 0: none */
 bool dark_night(int *keep, int *bites, int *left);
 int  dark_trap(int way);                  /* tonight's catch in a way's trap: its kg + 1 (255 at most), 0 none */

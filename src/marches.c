@@ -10,8 +10,8 @@
  *           card from a deck (Clash's cycle): two rules of eight, the 28 pairs first, then the 56 triples,
  *           each a kind of land not met in its round. Ring 1 is open; a ring opens with a claim in the one
  *           before. A march is claimed with lanterns (2 + 2 a ring, RICH twice) at a placed BEACON, its
- *           first keep, a ROAD; it holds four keeps on its own tier; farther is richer (+30% a ring) and an
- *           unwatched march's nights send more Glooms (DARK more again).
+ *           first keep, a ROAD; it holds four keeps on its own tier; farther is richer (+30% a ring); its
+ *           nights are its land's hunters (siege.c), shown on its panel.
  * Roads.    A march's store is its own; each of its ROADs carries 3 an hour (0.6 of a median site's
  *           hour a day) to the network at dawn, of everything in proportion.
  * Charters. A claimed march asks for a product and the raw its rules cut most, more a ring out; paid
@@ -78,7 +78,6 @@ static void mul_line(char *t, int n, const uint16_t mul[NKR]);
 
 /* ---------- the land ---------- */
 
-static int hd(float dx, float dz) { float a = dx < 0 ? -dx : dx, c = dz < 0 ? -dz : dz; return (int)((a > c ? a + c * 0.4f : c + a * 0.4f) + 0.5f); }
 
 static void place(int x, int z, int *ring, int *sector)
 {
@@ -277,14 +276,6 @@ void march_charter_at(int x, int z, uint16_t raw[NKR], uint16_t prod[NPROD])
     for (int p = 0; p < NPROD; p++) prod[p] = ring ? (uint16_t)charter_amount(&l, NKR + p) : 0;
 }
 
-int march_night_open(int x, int z)         /* a march's nights without a WATCH, before it is claimed */
-{
-    int ring, sector;
-    place(x, z, &ring, &sector);
-    int n = ring + (set_of(ring, sector) >> MR_DARK & 1 ? ring >> MR.master[MR_DARK] : 0);
-    return n > 6 ? 6 : n;
-}
-
 int march_held(int x, int z)
 {
     int ring, sector;
@@ -354,25 +345,6 @@ int march_keep_have(int r, int x, int z)
     int ring, sector, s = march_at(x, z, &ring, &sector);
     if (s != MS_LIVE && s != MS_FULL) return -1;
     return MR.live[live_find(ring, sector)].store[r];
-}
-
-bool march_settled_near(float x, float z, int *d)
-{
-    bool any = false;
-    for (int i = 0; i < NSETTLED; i++)
-        if (MR.settled[i].ring) { int e = hd(x - MR.settled[i].x, z - MR.settled[i].z); if (!any || e < *d) *d = e; any = true; }
-    return any;
-}
-
-int march_night_add(float x, float z)
-{
-    int ring, sector, s = march_at(ffloor(x), ffloor(z), &ring, &sector), set = set_of(ring, sector);
-    if (s == MS_LIVE || s == MS_FULL) { if (watched(&MR.live[live_find(ring, sector)])) return 0; }
-    else if (s == MS_SETTLED) {
-        for (int i = 0; i < NSETTLED; i++) if ((MR.settled[i].ring & 0x7F) == ring && MR.settled[i].sector == sector) { if (MR.settled[i].ring & 0x80) return 0; break; }
-    } else return 0;
-    int n = ring + (set >> MR_DARK & 1 ? ring >> MR.master[MR_DARK] : 0);
-    return n > 6 ? 6 : n;
 }
 
 /* ---------- the network: the bag, the home keeps' stores, what the roads brought; the products ---------- */
@@ -773,8 +745,8 @@ bool march_hud(char l[3][48], int *col)
     } else {
         const live_t *lv = &MR.live[live_find(ring, sector)];
         ui_fmt(l[0], 48, "YOUR %s REGION%s", t, lv->mastered ? ", MASTERED" : "");
-        int n = march_night_add(P.x, P.z);
-        if (n) ui_fmt(l[2], 48, "TOWNS %d/4 NIGHTS +%d GLOOMS NO GUARD", lv->nk, n), *col = 1;
+        int kg, pk = dark_land_hunters(ffloor(P.x), ffloor(P.z), &kg);
+        if (kg >= DEN_BIG_KG) ui_fmt(l[2], 48, "TOWNS %d/4  NIGHTS: PACKS OF %d, %d KG", lv->nk, pk, kg), *col = 1;   /* the land's own night (siege.c) */
         else ui_fmt(l[2], 48, "TOWNS %d/4   STORED: %d LOG %d IRON", lv->nk, lv->store[KR_WOOD], lv->store[KR_ORE]);
     }
     return true;

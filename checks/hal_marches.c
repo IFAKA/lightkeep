@@ -344,7 +344,17 @@ int main(void)
     int mk2 = keep_at(cx, cy, cz);
     CHECK(scr == SC_PLAY && mk2 >= MAX_KEEPS && keep_get(mk2)->kind == KD_WATCH && march_at(mx, mz, &ring, &sector) == MS_LIVE, "march keep 2: a WATCH");
     for (int r = 0; r < NKR; r++) CHECK(bag[r] - inv_count(keep_res_item[r]) == c[r], "paid its %s (%d of %d)", keep_res_name[r], bag[r] - inv_count(keep_res_item[r]), c[r]);
-    CHECK(march_night_add((float)cx, (float)cz) == 0 && keeps_n() == 2, "a watched march: no more Glooms");
+    CHECK(keeps_n() == 2, "two keeps");
+    {
+        char hl[3][48];
+        int hc, kg, pk = dark_land_hunters(ffloor(P.x), ffloor(P.z), &kg);
+        slot_t was = P.inv[P.sel];
+        P.inv[P.sel].id = BEACON; P.inv[P.sel].n = 1;      /* a beacon in hand shows the panel */
+        CHECK(march_hud(hl, &hc) && (kg >= DEN_BIG_KG ? strstr(hl[2], "PACKS OF") != NULL : strstr(hl[2], "STORED") != NULL),
+              "its panel shows the land's night (packs of %d, %d kg): %s", pk, kg, hl[2]);
+        printf("march night: %s\n", hl[2]);
+        P.inv[P.sel] = was;
+    }
 
     /* ---------- the roads carry: some to the network, the rest stays ---------- */
     keep_set_work(k0, KW_GATHER); keep_set_work(k1, KW_GATHER);
@@ -414,7 +424,6 @@ int main(void)
         if (s == 8) for (int r = 0; r < NKR; r++) CHECK(keep_have(r) == h0[r] - raw[r] + keep0[r], "settled: its %s store to the network", keep_res_name[r]);
     }
     CHECK(march_at(mx, mz, &ring, &sector) == MS_SETTLED && keep_at(bx, by, bz) < 0, "the first march settled");
-    CHECK(march_night_add((float)cx, (float)cz) == 0, "settled watched: its nights stay calm");
     CHECK(marches_claimed() == 9, "nine claimed (%d)", marches_claimed());
     go(mx, mz); idle(20);
     CHECK(march_at(mx, mz, &ring, &sector) == MS_SETTLED, "a settled march is not dealt again");

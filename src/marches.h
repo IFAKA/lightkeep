@@ -24,7 +24,6 @@ void march_land(int set, int ring, uint16_t mul[NKR]);   /* hundredths: the land
 int  march_claim_cost(int x, int z);       /* lanterns */
 bool march_goal(int *x, int *z, int *town);   /* D-pad down: where to go to claim (town 0: the nearest open region; 1: the nearest town, to set its work, when short of lanterns in one) */
 void march_charter_at(int x, int z, uint16_t raw[NKR], uint16_t prod[NPROD]);   /* what it will ask, once claimed */
-int  march_night_open(int x, int z);       /* its nights without a WATCH */
 int  march_held(int x, int z);             /* held nights at a live region's town (3: taken), -1 not live */
 void march_night_held(int x, int z);       /* a held night there; the third takes it and opens the next circle */
 void march_land_text(int set, int ring, char *t, int n);   /* "LAND: WOOD X1 STONE X0.5 ..." */
@@ -41,8 +40,6 @@ int  keep_stores(int r);                   /* the home keeps' stores */
 int  net_raw(int r);                       /* what the roads and settled marches brought, not yet used */
 int  march_of_keep(int j);                 /* its live march */
 uint16_t *march_store_of(int j);           /* its march's store: NKR raws then NPROD products */
-bool march_settled_near(float x, float z, int *d);   /* a settled march's hall: a hub */
-int  march_night_add(float x, float z);    /* more Glooms where a claimed march has no WATCH (DARK doubles) */
 int  net_have(int r);                      /* r < NKR: a raw; NKR + NP_*: a product (the network's) */
 bool net_pay(const uint16_t raw[NKR], const uint16_t prod[NPROD]);   /* the bag, the home stores, the network; all or nothing */
 void net_add_raw(int r, int n);
