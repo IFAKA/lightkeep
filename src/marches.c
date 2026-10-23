@@ -260,7 +260,7 @@ static int charter_amount(const live_t *l, int r)   /* r < NKR: the raw it asks;
 {
     int p = l->charter & 1, lack = l->charter >> 1;
     if (r == NKR + p) return 3 + 2 * l->ring;
-    if (r == lack) return (4 + 3 * l->ring) * UNIT[lack];
+    if (r == lack) return (4 + 3 * l->ring) * UNIT[lack & 3];   /* (lack is 0..3: charter_byte makes it from r < NKR) */
     return 0;
 }
 

@@ -67,7 +67,10 @@ static void nearest(const float px[], const float py[], int n, int x, int y, int
     *d1 = *d2 = 1e9f; *i1 = 0;
     for (int j = 0; j < n; j++) {
         float dx = (float)x + 0.5f - px[j], dy = (float)y + 0.5f - py[j];
-        while (dx > 8) dx -= 16; while (dx < -8) dx += 16; while (dy > 8) dy -= 16; while (dy < -8) dy += 16;
+        while (dx > 8) dx -= 16;
+        while (dx < -8) dx += 16;
+        while (dy > 8) dy -= 16;
+        while (dy < -8) dy += 16;
         float d = dx * dx + dy * dy;
         if (d < *d1) { *d2 = *d1; *d1 = d; *i1 = j; *ox = dx; *oy = dy; } else if (d < *d2) *d2 = d;
     }

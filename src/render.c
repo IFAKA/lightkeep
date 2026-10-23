@@ -2729,7 +2729,8 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     if (h->b == GRAVE && lvl < 3) lvl = 3;                 /* a grave shows faintly in the dark; it lights nothing */
     int tg = h->x == tgt_x && h->y == tgt_y && h->z == tgt_z;
     s->b = tb; s->face = face; s->k = lk[lvl];
-    if (wet_k < 256 && lvl >= sky_S && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW))) s->k = s->k * wet_k >> 8;   /* (lvl in the key: the same) */ s->tg = tg; s->t = h->t; s->wa = 32; s->wd = s->wk = s->wu = 0; s->cov = rock_over(qx, qz, qy + 1) ? day_w(qx, qy, qz) : 32;   /* (rock overhead: its distance is the dark, not the day's air) */
+    if (wet_k < 256 && lvl >= sky_S && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW))) s->k = s->k * wet_k >> 8;   /* (lvl in the key: the same) */
+    s->tg = tg; s->t = h->t; s->wa = 32; s->wd = s->wk = s->wu = 0; s->cov = rock_over(qx, qz, qy + 1) ? day_w(qx, qy, qz) : 32;   /* (rock overhead: its distance is the dark, not the day's air) */
     s->u = (int)(u * (8.0f * ONE)); s->v = (int)(v * (8.0f * ONE));
     int wpo = -1, wtone = 0;
     if (wild >= 0) {                                       /* a wild form: its part's column, a grain down it by the texel */
@@ -2807,7 +2808,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
             for (int cu = 0; cu < 2; cu++)
                 for (int cv = 0; cv < 2; cv++) cr[cu][cv] = (int)(ap >> (cu * 4 + cv * 2) & 3);
         int d = (cr[0][0] * (256 - fu) * (256 - fv) + cr[1][0] * fu * (256 - fv) + cr[0][1] * (256 - fu) * fv + cr[1][1] * fu * fv) >> 8;   /* 0..768 */
-        int fade = (int)((1.0f - tf * (1.0f / AO_NEAR)) * 256.0f), k16 = s->k * (256 - ((d * AO_STEP >> 8) * fade >> 8)), thr = ((s->u >> (FX - 1)) * 7 + (s->v >> (FX - 1)) * 13 & 15) * 16;   /* k has 32 steps: a fade would band, so the part between two steps goes to one or the other by a pattern in the texels (a dither) */
+        int fade = (int)((1.0f - tf * (1.0f / AO_NEAR)) * 256.0f), k16 = s->k * (256 - ((d * AO_STEP >> 8) * fade >> 8)), thr = (((s->u >> (FX - 1)) * 7 + (s->v >> (FX - 1)) * 13) & 15) * 16;   /* k has 32 steps: a fade would band, so the part between two steps goes to one or the other by a pattern in the texels (a dither) */
         s->k = (k16 >> 8) + ((k16 & 255) > thr);
     }
     if (grown[h->b][face]) s->k = s->k * grown_face[face] >> 8;   /* a grown block's face light (its tile serves every face) */
@@ -3678,7 +3679,10 @@ static inline bool flat4(const samp_t *A, const samp_t *B, const samp_t *C, cons
     if (A->key != B->key || A->key != C->key || A->key != D->key) { if (!A->key || !B->key || !C->key || !D->key) return false; }
     if (gl >= 5 && A->key && B->key && C->key && D->key) {          /* last resorts: any four hits at alike depths (the deepest within 1/8, 1/4 or 1/2 more than the nearest) are one patch of A's block */
         int tl = A->t < B->t ? A->t : B->t, th = A->t > B->t ? A->t : B->t;
-        if (C->t < tl) tl = C->t; if (C->t > th) th = C->t; if (D->t < tl) tl = D->t; if (D->t > th) th = D->t;
+        if (C->t < tl) tl = C->t;
+        if (C->t > th) th = C->t;
+        if (D->t < tl) tl = D->t;
+        if (D->t > th) th = D->t;
         return th < TCAP && th * 8 <= tl * (gl == 5 ? 9 : gl == 6 ? 10 : 12);
     }
     if (!A->key) return (A->t >= TCAP) == (B->t >= TCAP) && (A->t >= TCAP) == (C->t >= TCAP) && (A->t >= TCAP) == (D->t >= TCAP);   /* (sky and fog misses never share a patch) */

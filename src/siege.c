@@ -782,7 +782,7 @@ static int guard_night(int t, int i, int *used)
     uint32_t o = GU.e[i < 0 ? 0 : i][5] | (uint32_t)GU.e[i < 0 ? 0 : i][6] << 8 | (uint32_t)GU.e[i < 0 ? 0 : i][7] << 16;
     *used = 0;
     for (int w = 0; w < DK_WAYS; w++) {
-        order[w] = (uint8_t)(i < 0 ? w : o >> (w * 3) & 7);
+        order[w] = (uint8_t)(i < 0 ? (uint32_t)w : o >> (w * 3) & 7);
         defs[w] = (i < 0 ? 0 : unpack4(GU.e[i][1 + w / 2] >> (w & 1) * 4 & 15)) | (wards >> w & 1 ? DEF_DOG : 0);
     }
     nraider_t r[DK_RMAX];
