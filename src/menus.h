@@ -24,6 +24,7 @@ void menu_render(uint16_t *fb);            /* the opaque panel of the current sc
 rect_t menu_panel(void);                   /* where that panel is this frame: a closing one folds to its middle */
 void menu_tick(void);                      /* once a frame: the motion of panels closing and tabs */
 void menu_backdrop(uint16_t *fb);          /* title text over the view (title screens) */
+bool menu_full(void);                      /* a submenu that is the whole screen (settings, worlds...): the view is not drawn behind it */
 bool menu_in_game(void);                   /* the HUD shows under this screen */
 rect_t menu_rect(void);
 uint32_t menu_sig(void);

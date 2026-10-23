@@ -194,7 +194,7 @@ rect_t menu_panel(void)
 {
     if (scr != SC_PLAY) {
         rect_t r = menu_rect();
-        if (!unfold || !open_t || menu_shows_view()) return r;
+        if (!unfold || !open_t || menu_shows_view() || menu_full()) return r;   /* (a full screen does not fold: the view would show) */
         int h = r.h * (MENU_IN + 1 - open_t) / (MENU_IN + 1);
         r.y = (int16_t)(r.y + (r.h - h) / 2); r.h = (int16_t)h;
         return r;
@@ -574,12 +574,23 @@ const char *menu_info(int k) { return k >= 0 && k < NINFO ? info[k] : ""; }   /*
 
 static bool on_title(void) { return !in_world && scr != SC_PHOTOS; }   /* (the title's PHOTOS: a photo, full screen) */
 
+/* The screens reached from the title's or the pause menu's main list are the whole screen: no view is drawn behind them
+   (a picture kept behind would need ~150 KB of RAM; the view's own cost is saved instead). */
+bool menu_full(void)
+{
+    return scr == SC_SLOTS || scr == SC_MODE || scr == SC_DELETE || scr == SC_SETTINGS || scr == SC_PARENT || scr == SC_RACE;
+}
+
+/* A list screen's lines: the room they take (title, info, rows) and the room the footer keeps. */
+static int list_body(const char *t, int n, int ni) { return (t[0] ? LINE + 2 : 0) + ni * 16 + (ni ? 4 : 0) + n * LINE; }
+
 static rect_t list_rect(void)
 {
     const char *t;
     int n = build_options(&t), ni = ninfo();
     if (scr == SC_SETTINGS && !ni) ni = 1;   /* the info line comes and goes with the row: keep its room, so the panel never resizes (a resize is a whole redraw) */
-    int h = 10 + (foot[0] ? 16 : 0) + (t[0] ? LINE + 2 : 0) + ni * 16 + (ni ? 4 : 0) + n * LINE + 4;
+    if (menu_full()) return (rect_t){0, 0, SCREEN_W, SCREEN_H};
+    int h = 10 + (foot[0] ? 16 : 0) + list_body(t, n, ni) + 4;
     int y = on_title() ? 80 : (SCREEN_H - h) / 2;
     if (y + h > SCREEN_H - 2) y = SCREEN_H - 2 - h;
     return (rect_t){12, (int16_t)y, 296, (int16_t)h};
@@ -958,12 +969,20 @@ static void render_panel(uint16_t *fb)
     rect_t r = list_rect();
     kit_panel(fb, r);
     int y = r.y + 8;
+    rect_t rr = r;                                         /* the rows' column: the same 296 wide as a panel's */
+    if (menu_full()) {                                     /* the lines sit in the middle of the screen, the footer at its foot */
+        int ni = ninfo();
+        if (scr == SC_SETTINGS && !ni) ni = 1;
+        int room = SCREEN_H - 8 - (foot[0] ? 24 : 0), body = list_body(t, n, ni);
+        y = (room - body) / 2; if (y < 8) y = 8;
+        rr = (rect_t){12, r.y, 296, r.h};
+    }
     if (t[0]) { kit_text_c(fb, r, y, t, K_TITLE); y += LINE + 2; }
     for (int i = 0; i < NINFO && info[i][0]; i++, y += 16) kit_text_c(fb, r, y, info[i], info_col[i]);
     if (info[0][0]) y += 4;
     if (foot[0]) kit_text_c(fb, r, r.y + r.h - 18, foot, K_MUTED);
     for (int i = 0; i < n; i++, y += LINE) {
-        if (i == cur) kit_row(fb, r.x + 6, y - 2, r.w - 12, LINE - 1);
+        if (i == cur) kit_row(fb, rr.x + 6, y - 2, rr.w - 12, LINE - 1);
         kit_text_c(fb, r, y, opt[i], i == cur ? K_TEXT : K_MUTED);
     }
 }

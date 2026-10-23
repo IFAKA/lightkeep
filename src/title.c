@@ -274,7 +274,7 @@ static bool filming(void) { return !in_world && at >= 0 && scr != SC_PHOTOS; }  
 
 void title_tick(void)
 {
-    if (!filming() || S.still_title) return;
+    if (!filming() || S.still_title || menu_full()) return;   /* (the turn waits under a full-screen submenu: nothing to redraw) */
     if (++t >= SHOT_LEN) go((at + 1) % nsh);
 #ifdef LK_TITLE_BANDS
     if (++band >= BANDS) band = 0;
@@ -284,7 +284,7 @@ void title_tick(void)
 bool title_band(rect_t *r)
 {
 #ifdef LK_TITLE_BANDS
-    if (!filming() || S.still_title) return false;
+    if (!filming() || S.still_title || menu_full()) return false;   /* (a full-screen submenu hides the band) */
     *r = (rect_t){VX, (int16_t)(VY + band * BAND_H), LK_VIEW_W, BAND_H};
     return true;
 #else
