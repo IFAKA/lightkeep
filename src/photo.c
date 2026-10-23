@@ -100,6 +100,8 @@ static union {
     } s;
     uint16_t sink[8 * SCREEN_W];           /* while a shell is recorded: eight rows of the picture (nothing reads them) */
 } sc;
+#define PK_AT 4096                                        /* (the shell pack's state: past the bytes it writes, in the eight rows nothing reads by then) */
+_Static_assert(PK_AT + sizeof(shell_pk_t) <= sizeof sc.sink && PK_AT >= sizeof(shell_hd_t) + SHELL_CAP, "the pack's state fits the scratch");
 _Static_assert(sizeof sc.s <= sizeof sc.r, "a shell open fits the scratch");
 static bool shell_up;                                      /* the photo on screen is drawn from its shell: its edits are over the table */
 static void air_back(void);
@@ -742,7 +744,7 @@ static void snap(photo_t *p, uint8_t eyes)                 /* what view_eye sees
 #define REC_WET 450000                                     /* a cell with water */
 __attribute__((weak)) uint32_t svc_update_insns(void) { return 0; }   /* (hosts that count the update's instructions have it) */
 enum { R_OFF, R_DRAW, R_PACK, R_WRITE };
-static struct { uint32_t serial; unsigned place; int at; uint16_t cd, cw, acut, row, col, wlen, woff, wx_t, lastn, lastw; uint8_t st, wx_on, wx_snow, fog, cave, tense, wetn, snown, asalt; bool pred, opened, feed, needmed; } rec;
+static struct { uint32_t serial; uint16_t place; int16_t at; uint16_t cd, cw, acut, wlen, woff, wx_t; uint8_t row, col, lastn, lastw, st, wx_on, wx_snow, fog, cave, tense, wetn, snown, asalt; bool pred : 1, opened : 1, feed : 1, needmed : 1; } rec;
 static bool ring_open(int b, size_t off);
 static void place_mobs_of(const photo_t *p);
 
@@ -859,13 +861,13 @@ static void rec_draw(void)
     memcpy(mobs, live_mobs, sizeof mobs);
     if (rec.row < LK_VIEW_H) return;
     rec_feed_end(true);
-    shell_pack_begin((uint8_t *)&sc, SHELL_CAP, rec.wx_on, rec.wx_snow, rec.wx_t);
+    shell_pack_begin((uint8_t *)&sc, SHELL_CAP, rec.wx_on, rec.wx_snow, rec.wx_t, (shell_pk_t *)((uint8_t *)&sc + PK_AT));
     rec.st = R_PACK;
 }
 
 static void rec_pack(void)                                 /* the shell's bytes, a few thousand probes a frame */
 {
-    size_t n = shell_pack_step(REC_PACK);
+    size_t n = shell_pack_step(REC_PACK, (shell_pk_t *)((uint8_t *)&sc + PK_AT));
     if (n == (size_t)-1) return;
 #ifdef LK_DEV
     photo_shell_last = (int)n; photo_shell_cells = shell_rec_cells();
@@ -1280,12 +1282,12 @@ rect_t photo_rect(void)
  * strip hands over its rows (photo_grab_rows, top to bottom, before the bars go over them). The
  * grid's picture is the average of 4 pixels; the title's tile is 1 pixel in every few. */
 typedef struct {
-    bool     small, thumb, med;            /* grabbing into these this frame */
-    bool     ok, tok, mok;                 /* no write failed */
+    bool     small : 1, thumb : 1, med : 1;    /* grabbing into these this frame */
+    bool     ok : 1, tok : 1, mok : 1;         /* no write failed */
     uint32_t n;                            /* the photo whose small picture it is (the medium's: med_serial, in place mat) */
-    int      mat;
-    int      sj, tj, mj;                   /* the next row of each (the medium's: of blocks) */
-    bool     upper;                        /* small: row sj's upper pixels are in pa, pb */
+    int16_t  mat;
+    int16_t  sj, tj, mj;                   /* the next row of each (the medium's: of blocks) */
+    bool     upper : 1;                     /* small: row sj's upper pixels are in pa, pb */
     uint16_t pa[SW], pb[SW];
 } grab_t;
 static grab_t gr;

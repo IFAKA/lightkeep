@@ -113,7 +113,6 @@ int shell_rec_cells(void) { return over ? -1 : n_cells; }
 
 /* ---------- bits ---------- */
 
-typedef struct { uint8_t *p; uint32_t cap, n, acc; uint8_t nb; bool bad; } bw_t;
 static void bw_put(bw_t *w, uint32_t v, int n)             /* n <= 24 */
 {
     if (!n) return;
@@ -170,10 +169,10 @@ static int col_flags(int c)
 
 /* The pack in steps (a step is a few thousand probes of the cell table: the whole at once was 3 M instructions, 58 ms on the board): the state
    between steps is the bit writer, the header, the phase and the column it is at. */
-static struct { bw_t w; int16_t c, last, ncols; uint8_t phase; bool any_w : 1, w_read : 1; } pk;
+#define pk (*pkp)                                          /* (the state is the caller's: the recorder keeps it in the picture scratch, free by then) */
 #define PH ((shell_hd_t *)(pk.w.p - sizeof(shell_hd_t)))   /* (the header is written in place, in front of the bytes) */
 
-void shell_pack_begin(uint8_t *out, size_t cap, int wx_on, int wx_snow, int wx_t)
+void shell_pack_begin(uint8_t *out, size_t cap, int wx_on, int wx_snow, int wx_t, shell_pk_t *pkp)
 {
     memset(&pk, 0, sizeof pk);
     if (over || cap <= sizeof(shell_hd_t)) { pk.phase = 9; return; }
@@ -188,7 +187,7 @@ void shell_pack_begin(uint8_t *out, size_t cap, int wx_on, int wx_snow, int wx_t
 }
 
 /* Up to `work` probes more. Returns the bytes when done, 0 when it failed (too big, or a limit passed), SIZE_MAX when it goes on. */
-size_t shell_pack_step(int work)
+size_t shell_pack_step(int work, shell_pk_t *pkp)
 {
     bw_t *w = &pk.w;
     if (pk.phase == 9) return 0;
@@ -263,9 +262,10 @@ size_t shell_pack_step(int work)
 
 size_t shell_pack(uint8_t *out, size_t cap, int wx_on, int wx_snow, int wx_t)
 {
-    shell_pack_begin(out, cap, wx_on, wx_snow, wx_t);
+    shell_pk_t st;
+    shell_pack_begin(out, cap, wx_on, wx_snow, wx_t, &st);
     size_t n;
-    while ((n = shell_pack_step(1 << 30)) == SIZE_MAX) {}
+    while ((n = shell_pack_step(1 << 30, &st)) == SIZE_MAX) {}
     return n;
 }
 
@@ -337,7 +337,7 @@ void shell_close(const uint16_t *ebsave)
 #endif
 }
 
-size_t shell_ram(void) { return sizeof pk + sizeof recent + sizeof hq + sizeof hv + sizeof he + sizeof n_cells + sizeof n_edits + 2
+size_t shell_ram(void) { return sizeof recent + sizeof hq + sizeof hv + sizeof he + sizeof n_cells + sizeof n_edits + 2
 #if LK_FAR
          + sizeof hf + sizeof fcx0 + sizeof fcz0 + sizeof ftop + sizeof fseen
 #endif
