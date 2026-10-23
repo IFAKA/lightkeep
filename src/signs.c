@@ -17,6 +17,7 @@
 #include "lightkeep.h"
 
 static int16_t bx = INT16_MIN, bz;         /* the player's grid square at the last tick */
+static uint8_t cave_on;                    /* the player is under a roof: the cave floors' signs (dens.c) */
 static uint8_t wet;                        /* there: 1 snow on the ground, 2 soaked ground */
 static int16_t kx, kz;                     /* the kill */
 static uint16_t kt;                        /* when, in 64ths of a day (0 none) */
@@ -30,8 +31,8 @@ static struct { int16_t gx, gz; uint16_t t; } took[4];   /* worm squares picked 
 static int16_t wmx = INT16_MIN, wmz;       /* the last worm square walked by (trail) */
 static size_t worms_ram(void);
 
-size_t signs_ram(void) { return sizeof bx + sizeof bz + sizeof wet + sizeof kx + sizeof kz + sizeof kt + sizeof kboar + sizeof mx + sizeof mz + worms_ram(); }
-void signs_clear(void) { bx = mx = wmx = INT16_MIN; kt = 0; wwet = 0; memset(took, 0, sizeof took); }
+size_t signs_ram(void) { return sizeof bx + sizeof bz + sizeof wet + sizeof cave_on + sizeof kx + sizeof kz + sizeof kt + sizeof kboar + sizeof mx + sizeof mz + worms_ram(); }
+void signs_clear(void) { bx = mx = wmx = INT16_MIN; kt = 0; wwet = 0; cave_on = 0; memset(took, 0, sizeof took); }
 
 static uint16_t now64(void) { return (uint16_t)(1 + (uint32_t)nature_day() * 64 + (uint32_t)((uint64_t)M.tod * 64 / LK_DAY_LEN)); }
 static bool ground(int b) { return b == GRASS || b == DIRT || b == SAND || b == SNOW || b == GRAVEL; }
@@ -53,6 +54,8 @@ bool signs_square(int gx, int gz, sign_see_t *o)
             return true;
         }
     }
+    if (cave_on && cave_sign(x, z, h, o)) return true;   /* under a roof: guano, its life, pale fungus on the floor (dens.c) */
+    { const den_t *dn; if (dens_list(&dn) && den_sign(x, z, h, o)) return true; }   /* at a den's mouth: bones, prints, a musk stain */
     if (roll >= 26000) return false;               /* more than any place's share: done without a look */
     if (!in_window(x, z)) return false;
     int y = colh_at(x, z);
@@ -131,6 +134,7 @@ void signs_tick(uint32_t frame)
              : climate_wet() >= 48 ? 2 : wet == 2 || climate_ground_wet() > 96 ? 1 : 0;   /* worms: rain, or soaked ground */
     }
     bx = (int16_t)gx; bz = (int16_t)gz;
+    if (frame % 4 == 0) cave_on = cave_under();
     if (frame % 8) return;
     sign_see_t o;                                  /* a sign the player walks by: on the trail, once a square */
     for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
@@ -154,7 +158,8 @@ void signs_tick(uint32_t frame)
 uint32_t signs_sig(void)                   /* the squares' place, the wet, the kill, and the land's counts nearby */
 {
     if (bx == INT16_MIN) return 0;
-    uint32_t h = (uint32_t)(uint16_t)bx * 2654435761u ^ (uint32_t)(uint16_t)bz * 40503u ^ wet * 977u ^ (uint32_t)(kill_age() < 64) * 7u ^ (uint32_t)(kill_age() < 128) * 13u ^ kt * 31u;
+    uint32_t h = (uint32_t)(uint16_t)bx * 2654435761u ^ (uint32_t)(uint16_t)bz * 40503u ^ wet * 977u ^ (uint32_t)(kill_age() < 64) * 7u ^ (uint32_t)(kill_age() < 128) * 13u ^ kt * 31u
+               ^ (cave_on ? 0x2545F491u * (uint32_t)(ffloor(P.y) + 1) : 0u);   /* (under a roof the floor's signs go with your height) */
     if (wwet) h ^= (wwet * 0x9E3779B1u ^ (uint32_t)(now64() / WORM_SLOT) * 2246822519u ^ took[0].t ^ took[1].t * 3u ^ took[2].t * 5u ^ took[3].t * 7u);
     int x = bx * SIGN_G, z = bz * SIGN_G, r = SIGN_R * SIGN_G, sx, sy, sz;
     if (eco_store_near(&sx, &sy, &sz)) h = (h ^ (uint32_t)(sx * 31 + sz) ^ (uint32_t)eco_mice(sx, sz) << 16) * 16777619u;   /* (the droppings round your food) */

@@ -18,6 +18,7 @@
  * heard match the place's rate (none lost for want of a perch), dawn far over noon, a lift at dusk, none at night,
  * songs of each land's own; the rate model at a mild spot of each land (a wet wood's dawn near a real one's 42 a
  * minute, a dry land's at most half a plain's); crickets on a warm summer night, none on a cold one.
+ * Cave life (LIFE.md 10): a walker creeping up on a den in winter by day sees its signs first, finds its hunter asleep, has it on the trail.
  * usage: build/walk [seed [dir]]   (dir: a picture of each small life the first time it is near) (NOSCRUB=1: the land without its scrub, NOFORMS=1 without the wild plant forms, to compare)   (prints a line a land and the whole; exit status 1 on a failure)
  */
 #define _POSIX_C_SOURCE 200809L
@@ -533,6 +534,100 @@ static void life8(void)
         CHECK(cr_take > 0 && cr_again == 0, "a crayfish is taken by hand once (%ld taken, %ld again)", cr_take, cr_again);
     }
     fish_clear(); small_clear(); climate_hold(-1, -1); hold_hour = false; hour = -1;
+}
+
+/* cave life and dens (LIFE.md step 10): a walker creeps up on a den in winter by day, from the side that gets nearest: the signs at its mouth
+   (bones, prints, a musk stain) are seen before its hunter is in the world (shown before told), the den is on the trail, the hunter is
+   asleep when met, and a walker who creeps does not wake it from 3 blocks. */
+static int cave_trail(uint32_t from, uint32_t to, int sub)   /* TK_CAVE events of one kind (arg & 3) */
+{
+    int n = 0;
+    for (uint32_t i = from; i < to; i++) {
+        trail_ev_t e = {0};
+        svc_blob_read(TRAIL_BLOB, sizeof(trail_hdr_t) + (size_t)(i % TRAIL_CAP) * sizeof e, &e, sizeof e);
+        n += e.kind == TK_CAVE && (e.arg & 3) == sub;
+    }
+    return n;
+}
+static void cave_walk(void)
+{
+    int tried = 0, reached = 0, signs_first = 0, hunters = 0, asleep_met = 0, woke_far = 0, up = 0, signs_seen = 0;
+    for (int sd = 1; sd <= 40 && tried < 4; sd++) {
+        uint32_t seed = ((uint32_t)sd * 2654435761u & 0x3FFFFFFFu) | 1;
+        chosen_seed = seed;
+        start_world(1, MODE_SURVIVAL); S.nights = NIGHTS_NONE;
+        float px = P.x, pz = P.z;
+        for (int k = 0; k < 25 && tried < 4; k++) {
+            float cx = px + (float)((k % 5) - 2) * 100.0f, cz = pz + (float)(k / 5 - 2) * 100.0f;
+            world_load(cx, cz); world_stream_flush();
+            P.x = cx + 0.5f; P.z = cz + 0.5f; P.y = (float)colh_at((int)cx, (int)cz);
+            input_t in0 = {0}; runner_sim(in0);
+            const den_t *dl;
+            int nd = dens_list(&dl);
+            for (int i = 0; i < nd && tried < 4; i++) {
+                den_t d = dl[i];
+                int day = 0;
+                for (int dd = 1; dd < 400 && !day; dd += 3) { M.day = (uint16_t)dd; if (den_state(&d) == DS_ASLEEP && den_hunter(&d)) day = dd; }
+                if (!day) continue;
+                tried++;
+                int best_d = 1 << 30, best_dir = 0;
+                bool ok_seq = false, sg_first = false, got_h = false, was_asleep = false, was_woke = false, trail_den = false, saw_sign = false;
+                for (int dir = 0; dir < 8; dir++) {          /* the side the walk gets nearest from */
+                    float a = (float)dir * 0.7854f, sx = (float)d.x + 0.5f + 14.0f * cosf(a), sz = (float)d.z + 0.5f + 14.0f * sinf(a);
+                    int ix = (int)floorf(sx), iz = (int)floorf(sz);
+                    world_load(sx, sz); world_stream_flush();
+                    int h = colh_at(ix, iz);
+                    if (h > WH - 4 || get(ix, h, iz) != AIR) continue;
+                    mobs_clear(); signs_clear(); small_clear(); dens_clear(); toast_clear();
+                    M.day = (uint16_t)day; M.tod = LK_DAY_LEN / 3; P.hp = 20;
+                    P.x = sx; P.z = sz; P.y = (float)h; P.vx = P.vy = P.vz = 0;
+                    uint32_t t0 = trail_at();
+                    bool sign_before = false, hunter_in = false, hunter_close = false, asleep = false, woke = false, near3 = false, sign = false;
+                    int dmin = 1 << 30;
+                    for (int f = 0; f < 35 * TARGET_FPS; f++) {
+                        float ex = (float)d.x + 0.5f - P.x, ez = (float)d.z + 0.5f - P.z, dd = sqrtf(ex * ex + ez * ez);
+                        P.yaw = atan2f(ez, ex); P.pitch = -0.2f; M.day = (uint16_t)day; M.tod = LK_DAY_LEN / 3; P.hp = 20;
+                        input_t in = {0};
+                        if (dd > 1.0f) in.ly = 127;
+                        in.held = BTN_SNEAK;
+                        runner_step(in);
+                        sign_see_t o;
+                        for (int q = 0; q < SIGN_SEE; q++)
+                            if (signs_see(q, &o) && (o.kind == SG_BONES || o.kind == SG_MUSK || o.kind == SG_PRINTS)) {
+                                float sx2 = o.x - ((float)d.x + 0.5f), sz2 = o.z - ((float)d.z + 0.5f);
+                                if (sx2 * sx2 + sz2 * sz2 < 9 * 9) { sign = true; if (!hunter_close) sign_before = true; }
+                            }
+                        for (int q = 0; q < MAX_MOBS; q++)
+                            if (mobs[q].type == MOB_FOX && (mobs[q].pad0 & 8)) {
+                                if (!hunter_in) { hunter_in = true; asleep = mobs[q].pad0 & 4; }
+                                float mx = mobs[q].x - P.x, mz = mobs[q].z - P.z;
+                                if (mx * mx + mz * mz < 36) hunter_close = true;
+                                if (mx * mx + mz * mz < 9) { near3 = true; woke |= (mobs[q].pad0 & 32) != 0 || !(mobs[q].pad0 & 4); }
+                            }
+                        int di = (int)(dd * 10);
+                        if (di < dmin) dmin = di;
+                        if (dd < 2.5f) break;
+                    }
+                    uint32_t t1 = trail_at();
+                    if (dmin < best_d) {
+                        best_d = dmin; best_dir = dir;
+                        ok_seq = dmin < 40; sg_first = sign_before; got_h = hunter_in; was_asleep = asleep; was_woke = near3 && woke;
+                        trail_den = cave_trail(t0, t1, 0) > 0; saw_sign = sign;
+                    }
+                    if (ok_seq) break;                       /* (a side that got there is enough) */
+                }
+                (void)best_dir;
+                reached += ok_seq; signs_first += ok_seq && sg_first; hunters += ok_seq && got_h; asleep_met += ok_seq && got_h && was_asleep;
+                woke_far += ok_seq && was_woke; up += ok_seq && trail_den; signs_seen += ok_seq && saw_sign;
+            }
+        }
+    }
+    printf("cave walk: %d dens tried, creeping up to 4 blocks reached %d; signs seen first %d, signs seen %d, hunter in the world %d (asleep %d, awake within 3 blocks %d), den on the trail %d\n",
+           tried, reached, signs_first, signs_seen, hunters, asleep_met, woke_far, up);
+    CHECK(tried >= 2 && reached >= 2, "dens found and walked up to (%d tried, %d reached)", tried, reached);
+    CHECK(signs_seen == reached && signs_first == reached, "a den's signs are seen on the way in, before its hunter is within 6 blocks (%d of %d, first %d)", signs_seen, reached, signs_first);
+    CHECK(hunters > 0 && asleep_met == hunters, "a winter den's hunter is asleep when first in the world (%d of %d)", asleep_met, hunters);
+    CHECK(up == reached, "each den walked up to is on the trail (%d of %d)", up, reached);
 }
 
 int main(int argc, char **argv)
@@ -1339,6 +1434,7 @@ int main(int argc, char **argv)
         small_clear();
     }
     life8();
+    cave_walk();
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

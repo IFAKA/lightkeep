@@ -235,6 +235,7 @@ typedef struct {
 #include "eco.h"
 #include "small.h"
 #include "signs.h"
+#include "dens.h"
 #include "fish.h"
 #include "kinds.h"
 #include "items.h"

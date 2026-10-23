@@ -28,6 +28,8 @@
  *            by day and a worm at dawn in rain and on a soaked night, 3 blocks off in three lands, against the same view
  *            without it: 12 ray pixels or more, 2 across (Johnson: detect), a quarter at 3:1 against what they cover
  *            (WCAG 1.4.11, the flare scaled to the view's light) or as much by contrast times area (Ricco)
+ *   cave     step 10 (LIFE.md 10), the same bar under the ground: a cave cricket, a blind white fish, guano, pale fungus, a den's
+ *            bones, a sleeping den hunter, each in the zone that shows it, 3 sites, against the view without it
  *
  * usage: build/fauna [DIR]   (exit status 1 on a failure; DIR: lineup.ppm, wild ones of 0.5 to 100 kg side by side;
  *        birds0..2a/b.ppm, the eight ways of life sitting, and four passing over, in a cold, a middling and a warm wet land;
@@ -475,6 +477,223 @@ static void tiny_found(const char *dir)
     }
 }
 
+/* Found at a glance, under the ground (LIFE.md step 10): a cave cricket, a blind white fish, guano, pale fungus, a den's
+   bones or stain and its sleeping hunter, 3 to 6 blocks off by a held torch (or by day at a den's mouth), against the same view
+   with it taken out. The caves are carved: a stone box with a room (a deep one; a high one with a tunnel to an open
+   trench, a roost) under a fed cell; the dens are the world's own. Same bar as tiny_found. */
+enum { CF_CRICKET, CF_FISH, CF_GUANO, CF_PALE, CF_DENSIGN, CF_HUNTER, CF_N };
+static const char *const cf_name[CF_N] = {"cave cricket", "blind white fish", "guano", "pale fungus", "den bones and stain", "sleeping den hunter"};
+static const char *const cf_where[CF_N] = {"a deep room by torch", "a deep pool by torch", "a roost floor by torch", "a deep floor by torch", "a den's mouth by day", "a den in winter by day"};
+static void aim_at(float x, float y, float z, float lift)
+{
+    float dx = x - P.x, dy = y - (P.y + 1.6f), dz = z - P.z;
+    P.yaw = atan2f(dz, dx); P.pitch = atan2f(dy, sqrtf(dx * dx + dz * dz)) - lift;
+}
+static bool cave_site(float sx, float sz, int i, int *bx, int *bz, int *gy)   /* the i-th window round the start: live, fed, and high enough to carve under */
+{
+    float cx = sx + (float)((i % 9) - 4) * 70.0f, cz = sz + (float)(i / 9 - 4) * 70.0f;
+    world_load(cx, cz); world_stream_flush();
+    P.x = cx + 0.5f; P.z = cz + 0.5f; P.y = (float)colh_at((int)cx, (int)cz); P.vx = P.vy = P.vz = 0;
+    input_t in0 = {0}; runner_sim(in0);
+    *bx = (int)cx; *bz = (int)cz; *gy = colh_at(*bx, *bz);
+    return *gy >= 26 && *gy < 44 && cave_food(*bx, *bz) >= 60;
+}
+static int put_fail;
+static void put(int x, int y, int z, int b) { if (get(x, y, z) != b && !set_block(x, y, z, b)) put_fail++; }
+static void carve(int bx, int bz, int gy, bool roost, int *rf)   /* a room in the rock under a fed cell (few edits: the edit memory is 16 k) */
+{
+    *rf = gy - 11;
+    int h = roost ? 5 : 3, x1 = roost ? 8 : 12;
+    for (int dz = -5; dz <= 5; dz++) for (int dx = -2; dx <= x1; dx++) for (int y = *rf; y < *rf + h; y++) put(bx + dx, y, bz + dz, AIR);
+    for (int t = 0; t < 4; t++) put(bx + 1 + 3 * (t & 1), *rf, bz + (t < 2 ? 3 : -3), TORCH);   /* the light (placed: a torch in the hand lights nothing) */
+    if (roost) {
+        for (int dx = x1; dx <= 20; dx++) for (int y = *rf; y < *rf + 3; y++) put(bx + dx, y, bz, AIR);   /* a tunnel to a trench cut to the sky */
+        for (int dx = 14; dx <= 18; dx++) for (int dz = -2; dz <= 2; dz++) for (int y = *rf; y < gy + 2; y++) put(bx + dx, y, bz + dz, AIR);
+    }
+}
+typedef struct { uint32_t seed; den_t d; int day; } found_den_t;
+static int find_dens(found_den_t *out, int want)      /* dens of the world's own with a big hunter in them in winter: seed, place, a winter day */
+{
+    int n = 0;
+    for (int sd = 1; sd <= 40 && n < want; sd++) {
+        uint32_t seed = ((uint32_t)sd * 2654435761u & 0x3FFFFFFFu) | 1;
+        chosen_seed = seed;
+        start_world(1, MODE_SURVIVAL); S.nights = NIGHTS_NONE;
+        float px = P.x, pz = P.z;
+        for (int k = 0; k < 25 && n < want; k++) {
+            float cx = px + (float)((k % 5) - 2) * 100.0f, cz = pz + (float)(k / 5 - 2) * 100.0f;
+            world_load(cx, cz); world_stream_flush();
+            P.x = cx + 0.5f; P.z = cz + 0.5f; P.y = (float)colh_at((int)cx, (int)cz);
+            input_t in0 = {0}; runner_sim(in0);
+            const den_t *dl;
+            int nd = dens_list(&dl);
+            for (int i = 0; i < nd && n < want; i++) {
+                den_t d = dl[i];
+                for (int day = 1; day < 400; day += 3) {
+                    M.day = (uint16_t)day;
+                    if (den_state(&d) == DS_ASLEEP && den_hunter(&d)) { out[n++] = (found_den_t){seed, d, day}; break; }
+                }
+            }
+        }
+    }
+    return n;
+}
+static bool clear_line(float x0, float y0, float z0, float x1, float y1, float z1)   /* nothing solid between the two points */
+{
+    float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, len = sqrtf(dx * dx + dy * dy + dz * dz);
+    int n = (int)(len / 0.2f);
+    for (int i = 1; i < n; i++) {
+        float t = (float)i / (float)n;
+        if (bflag[get((int)floorf(x0 + dx * t), (int)floorf(y0 + dy * t), (int)floorf(z0 + dz * t))] & F_SOLID) return false;
+    }
+    return true;
+}
+static bool see_spot(float tx, float ty, float tz, float r, float *ox, float *oz)   /* open standing ground r or more blocks off with a clear line to the thing */
+{
+    for (int k = 0; k < 36; k++) {
+        float a = (float)(k % 12) * 0.5236f + 0.3f, rr = r + (float)(k / 12) * 1.5f, x = tx + rr * cosf(a), z = tz + rr * sinf(a);
+        int ix = (int)floorf(x), iz = (int)floorf(z), h = colh_at(ix, iz);
+        if (h > WH - 4 || get(ix, h, iz) != AIR || get(ix, h + 1, iz) != AIR) continue;
+        if (clear_line(x, (float)h + 1.6f, z, tx, ty + 0.15f, tz)) { *ox = x; *oz = z; return true; }
+    }
+    return false;
+}
+static void cave_found(const char *dir)
+{
+    static uint16_t fa[SCREEN_W * SCREEN_H], fb[SCREEN_W * SCREEN_H];
+    enum { SITES = 3 };
+    float spawn_x = P.x, spawn_z = P.z;
+    found_den_t dens_found[SITES];
+    int nd_found = find_dens(dens_found, SITES);
+    double px[CF_N] = {0}, across[CF_N] = {0}, pop[CF_N] = {0};
+    int ns[CF_N] = {0};
+    for (int s = 0; s < CF_N; s++) for (int site = 0; site < SITES; site++) {
+        found_t f;
+        float tx = 0, ty = 0, tz = 0;
+        bool got = false;
+        climate_hold(0, 0); soil_hold = SOIL_FREE;
+        if (s <= CF_PALE) {
+            int bx, bz, gy, rf = 0, cand, start = site * 5, tries = 0;
+        retry:
+            chosen_seed = 4242; start_world(1, MODE_SURVIVAL); S.nights = NIGHTS_NONE;
+            for (cand = start; cand < 81; cand++) {
+                if (!cave_site(spawn_x, spawn_z, cand, &bx, &bz, &gy)) continue;
+                carve(bx, bz, gy, s == CF_GUANO, &rf);
+                if (cave_zone(bx + 3, rf, bz) == (s == CF_GUANO ? CZ_ROOST : CZ_DEEP)) break;
+                start_world(1, MODE_SURVIVAL); S.nights = NIGHTS_NONE;
+            }
+            if (cand >= 81) continue;
+            if (s == CF_FISH) for (int dz = -2; dz <= 2; dz++) for (int dx = 2; dx <= 6; dx++) { set_block(bx + dx, rf - 1, bz + dz, WATER); set_block(bx + dx, rf - 2, bz + dz, WATER); }
+            mobs_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear(); toast_clear();
+            M.tod = LK_DAY_LEN / 3;
+            P.x = (float)bx + 0.5f; P.z = (float)bz + 0.5f + (float)(site - 1) * 0.6f; P.y = (float)rf; P.yaw = 0; P.pitch = -0.4f; P.vx = P.vy = P.vz = 0;
+            for (int i = 0; i < 40; i++) { input_t in = {0}; M.tod = LK_DAY_LEN / 3; runner_step(in); }
+            mobs_clear(); small_clear();
+            if (s == CF_CRICKET) {
+                small_put_kind(bx + 3 + site, rf, bz + site - 1, SK_CRICKET, LM_GROUND, site);
+                small_see_t o;
+                for (int k = 0; k < SMALL_N * 3 && !got; k++) if (small_see(k, &o) && o.kind == SK_CRICKET) { tx = o.x; ty = o.y + 0.05f; tz = o.z; got = true; }
+            } else if (s == CF_FISH) {
+                fish_see_t o;
+                for (int i = 0; i < 2000 && !got; i++) {
+                    input_t in = {0}; M.tod = LK_DAY_LEN / 3; runner_step(in);
+                    for (int k = 0; k < FISH_SEE && !got; k++) if (fish_see(k, &o) && o.kind == FV_BLIND) { tx = o.x; ty = o.y; tz = o.z; got = true; }
+                }
+            } else {
+                sign_see_t o; float best = 1e9f;
+                for (int k = 0; k < SIGN_SEE; k++)
+                    if (signs_see(k, &o) && o.kind == (s == CF_GUANO ? SG_GUANO : SG_PALE)) {
+                        float d2 = (o.x - P.x) * (o.x - P.x) + (o.z - P.z) * (o.z - P.z);
+                        if (d2 >= 4 && d2 < best && d2 < 49) { best = d2; tx = o.x; ty = o.y; tz = o.z; got = true; }
+                    }
+            }
+            if (!got && tries++ < 4) { start = cand + 1; goto retry; }   /* (a site where the thing did not show: try the next cave) */
+            if (!got) continue;
+            if (s == CF_HUNTER) {                          /* (it lies where it lies now: a hunter that woke at the step in is not the picture) */
+                got = false;
+                for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_FOX && (mobs[i].pad0 & 12) == 12) { tx = mobs[i].x; ty = mobs[i].y + 0.2f; tz = mobs[i].z; got = true; }
+                if (!got) continue;
+            }
+            aim_at(tx, ty, tz, 0.2f);
+            game_render_full(fb);
+            if (s == CF_CRICKET) small_clear(); else if (s == CF_FISH) fish_clear(); else signs_clear();
+            game_render_full(fa);
+        } else {
+            if (nd_found <= site) continue;
+            const found_den_t *fd = &dens_found[site];
+            chosen_seed = fd->seed; start_world(1, MODE_SURVIVAL); S.nights = NIGHTS_NONE;
+            den_t d = fd->d;
+            world_load((float)d.x + 0.5f, (float)d.z + 0.5f); world_stream_flush();
+            M.day = 4;
+            { const den_t *q0; dens_list(&q0); }
+            M.day = (uint16_t)fd->day;
+            if (s == CF_DENSIGN) {                         /* by day, summer: the signs at its mouth */
+                for (int day = 1; day < 400; day += 3) { M.day = (uint16_t)day; if (den_state(&d) == DS_AWAY) break; }
+            }
+            mobs_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear(); toast_clear();
+            float lx, lz;
+            P.x = (float)d.x + 0.5f + 7.0f; P.z = (float)d.z + 0.5f; P.y = (float)colh_at(d.x + 7, d.z); P.vx = P.vy = P.vz = 0; P.hp = 20;
+            M.tod = LK_DAY_LEN / 3;
+            for (int i = 0; i < 200; i++) { input_t in = {0}; P.hp = 20; M.tod = LK_DAY_LEN / 3; runner_sim(in); }
+            if (s == CF_DENSIGN) {
+                sign_see_t o; float best = 1e9f;
+                for (int k = 0; k < SIGN_SEE; k++)
+                    if (signs_see(k, &o) && (o.kind == SG_BONES || o.kind == SG_MUSK || o.kind == SG_PRINTS)) {
+                        float e2 = (o.x - (float)d.x) * (o.x - (float)d.x) + (o.z - (float)d.z) * (o.z - (float)d.z);
+                        if (e2 < best) { best = e2; tx = o.x; ty = o.y; tz = o.z; got = true; }
+                    }
+                if (got && see_spot(tx, ty, tz, 4.0f, &lx, &lz)) { P.x = lx; P.z = lz; P.y = (float)colh_at((int)floorf(lx), (int)floorf(lz)); }
+                else got = false;
+            } else {
+                for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_FOX && (mobs[i].pad0 & 8)) { tx = mobs[i].x; ty = mobs[i].y + 0.2f; tz = mobs[i].z; got = true; }
+                if (got && see_spot(tx, ty, tz, 3.0f, &lx, &lz)) { P.x = lx; P.z = lz; P.y = (float)colh_at((int)floorf(lx), (int)floorf(lz)); }
+                else got = false;
+            }
+            if (!got) continue;
+            if (s == CF_HUNTER && got) {                   /* a torch beside it, on the side to the walker (the den's inside is dark; a walker carries a light) */
+                static const int off[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, -1}, {1, -1}, {-1, 1}};
+                float bestd = 1e9f; int bx = 0, by = 0, bz = 0;
+                for (int k = 0; k < 8; k++) {
+                    int x = (int)floorf(tx) + off[k][0], z = (int)floorf(tz) + off[k][1], y = (int)floorf(ty - 0.2f);
+                    for (int dy = -1; dy <= 1; dy++)
+                        if (get(x, y + dy, z) == AIR && get(x, y + dy + 1, z) == AIR && (bflag[get(x, y + dy - 1, z)] & F_SOLID)) {
+                            float e = ((float)x - P.x) * ((float)x - P.x) + ((float)z - P.z) * ((float)z - P.z);
+                            if (e < bestd) { bestd = e; bx = x; by = y + dy; bz = z; }
+                        }
+                }
+                if (bestd < 1e8f) set_block(bx, by, bz, TORCH);
+            }
+            for (int i = 0; i < 6; i++) { input_t in = {0}; M.tod = LK_DAY_LEN / 3; P.hp = 20; runner_step(in); }
+            if (s == CF_HUNTER) {                          /* (it lies where it lies now: a hunter that woke at the step in is not the picture) */
+                got = false;
+                for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_FOX && (mobs[i].pad0 & 12) == 12) { tx = mobs[i].x; ty = mobs[i].y + 0.2f; tz = mobs[i].z; got = true; }
+                if (!got) continue;
+            }
+            aim_at(tx, ty, tz, 0.2f);
+            game_render_full(fb);
+            if (s == CF_DENSIGN) signs_clear(); else mobs_clear();
+            game_render_full(fa);
+        }
+        int cx, cy;
+        if (!render_project(tx, ty, tz, &cx, &cy)) continue;
+        found(fa, fb, cx, cy, &f);
+        px[s] += f.px; across[s] += f.across; pop[s] += f.pop; ns[s]++;
+        if (dir && site == 0) {
+            char path[256];
+            snprintf(path, sizeof path, "%s/found_cave_%d.ppm", dir, s);
+            ppm_pair(path, fa, fb, cx, cy);
+            snprintf(path + strlen(path) - 4, 16, "_full.ppm"); ppm(path, fb);
+        }
+    }
+    P.inv[0] = (slot_t){0}; climate_hold(-1, -1);
+    for (int s = 0; s < CF_N; s++) {
+        double n = ns[s] ? ns[s] : 1;
+        printf("found under the ground: %s in %s: %.1f px, %.1f across, %.0f%% at 3:1 (%d views)\n", cf_name[s], cf_where[s], px[s] / n, across[s] / n, 100 * pop[s] / n, ns[s]);
+        CHECK(ns[s] == SITES && px[s] / n >= FOUND_PX && across[s] / n >= 2 && (pop[s] / n >= 0.25 || pop[s] / n * px[s] / n >= 2 * FOUND_PX),
+              "a %s in %s is found, not a speck (%.1f px of %d, %.1f across of 2, %.0f%% at 3:1 of 25%%)", cf_name[s], cf_where[s], px[s] / n, FOUND_PX, across[s] / n, 100 * pop[s] / n);
+    }
+}
+
 int main(int argc, char **argv)
 {
     runner_init();
@@ -637,6 +856,7 @@ int main(int argc, char **argv)
 
     small_read(argc > 1 ? argv[1] : NULL);
     tiny_found(argc > 1 ? argv[1] : NULL);
+    cave_found(argc > 1 ? argv[1] : NULL);
     if (argc > 1) lineup(argv[1]);
     printf("fauna: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

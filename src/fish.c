@@ -257,6 +257,42 @@ static bool square(int gx, int gz, uint32_t slot, show_t *o)   /* the fish seen 
 }
 static uint32_t slot_of(int gx, int gz) { return (now + sq_phase(gx, gz) % SLOT) / SLOT; }
 
+/* Blind fish (LIFE.md step 10, R13): in the water of a cave's deep zone, where its life is (dens.c cave_life: the cell above's food,
+   2 of 8 in the deep), small white fish with no eye to show, seen by your light and not the sky's: no light test, no clear-water
+   test (a cave's water is still and clear). A square holds one as often as the life is thick: pad 4. */
+static int pool(int x, int z, int py, int *top)   /* a cave pool in this column near your level: its water blocks (0 none), its surface y */
+{
+    if (!in_window(x, z) || colh_at(x, z) < py + 3) return 0;
+    for (int y = py + 2; y >= py - 8 && y > 0; y--)
+        if (get(x, y, z) == WATER && get(x, y + 1, z) == AIR) {
+            int d = 1;
+            while (d < 4 && get(x, y - d, z) == WATER) d++;
+            *top = y;
+            return d;
+        }
+    return 0;
+}
+
+static bool blind(int gx, int gz, uint32_t slot, int py, show_t *o)
+{
+    uint32_t h = hash4(gx, (int)slot, gz, 0xB11D);
+    if ((int)(h & 65535) >= 6000) return false;                        /* (no cave pool holds more than a few) */
+    int x = gx * 2 + (int)(h >> 16 & 1), z = gz * 2 + (int)(h >> 17 & 1), top, d = pool(x, z, py, &top);
+    if (d < 1 || cave_zone(x, top + 1, z) != CZ_DEEP) return false;
+    int life = cave_life(x, top + 1, z);
+    if (life < 6 || (int)(h & 65535) >= life * 350) return false;
+    *o = (show_t){(int16_t)x, (int16_t)z, (uint8_t)top, (uint8_t)(20 + (h >> 18 & 15)), (uint8_t)d, 4};
+    return true;
+}
+
+bool blind_square(int gx, int gz, int py, int *x, int *z, int *top)   /* (tests) the blind fish in a grid square in its slot now, for a player at level py */
+{
+    show_t o;
+    if (!blind(gx, gz, slot_of(gx, gz), py, &o)) return false;
+    *x = o.x; *z = o.z; *top = o.y;
+    return true;
+}
+
 static bool tads(int gx, int gz, uint32_t slot, int k, show_t *o)   /* a tadpole cloud in a grid square in that slot (k: the land's chance) */
 {
     uint32_t h = hash4(gx, (int)slot, gz, 0x7AD5) & 65535;
@@ -340,13 +376,14 @@ static void scan(void)                     /* the nearest FISH_SHOW squares with
     float dd[FISH_SHOW];
     int pgx = half(ffloor(P.x)), pgz = half(ffloor(P.z)), tk = 0, tn = 0;
     if (climate_warming(ffloor(P.x), ffloor(P.z))) tk = frog_k(ffloor(P.x), ffloor(P.z)) * TADS_K;   /* (the land's: one look a scan) */
+    bool cave = cave_under();
     nshow = 0;
     for (int dz = -SHOW_R; dz <= SHOW_R; dz++)
         for (int dx = -SHOW_R; dx <= SHOW_R; dx++) {
             show_t o;
             if (dx * dx + dz * dz > SHOW_R * SHOW_R + 1) continue;
             uint32_t sl = slot_of(pgx + dx, pgz + dz);
-            if (!square(pgx + dx, pgz + dz, sl, &o) && !(tk && tads(pgx + dx, pgz + dz, sl, tk, &o)) && !strider(pgx + dx, pgz + dz, sl, &o) && !cray(pgx + dx, pgz + dz, &o)) continue;
+            if (!square(pgx + dx, pgz + dz, sl, &o) && !(cave && blind(pgx + dx, pgz + dz, sl, ffloor(P.y), &o)) && !(tk && tads(pgx + dx, pgz + dz, sl, tk, &o)) && !strider(pgx + dx, pgz + dz, sl, &o) && !cray(pgx + dx, pgz + dz, &o)) continue;
             float ex = (float)o.x + 0.5f - P.x, ez = (float)o.z + 0.5f - P.z, e = ex * ex + ez * ez;
             int k = nshow < FISH_SHOW ? nshow++ : FISH_SHOW;
             if (k == FISH_SHOW) { if (e >= dd[FISH_SHOW - 1]) continue; k = FISH_SHOW - 1; }
@@ -354,13 +391,14 @@ static void scan(void)                     /* the nearest FISH_SHOW squares with
             dd[k] = e; show[k] = o;
         }
     if (pin.pad) { int n = nshow < FISH_SHOW ? nshow++ : FISH_SHOW - 1; for (; n > 0; n--) show[n] = show[n - 1]; show[0] = pin; }
-    int sn = 0, cn = 0;
-    for (int k = 0; k < nshow; k++) tn += show[k].pad == 1, sn += show[k].pad == 2, cn += show[k].pad == 3;
+    int sn = 0, cn = 0, bn = 0;
+    for (int k = 0; k < nshow; k++) tn += show[k].pad == 1, sn += show[k].pad == 2, cn += show[k].pad == 3, bn += show[k].pad == 4;
     if (tn && !tads_on) trail(TK_FROG, 5);
     tads_on = tn > 0;
     if (sn && !(life_on & 1)) trail(TK_HERON, 6);
     if (cn && !(life_on & 2)) trail(TK_HERON, 4);
-    life_on = (uint8_t)((sn > 0) | (cn > 0) << 1);
+    if (bn && !(life_on & 4)) trail(TK_CAVE, 2 | 1 << 2 | CZ_DEEP << 4);
+    life_on = (uint8_t)((sn > 0) | (cn > 0) << 1 | (bn > 0) << 2);
 }
 
 void fish_pin(int x, int z, int pad)       /* (tests) a strider (2) or crayfish (3) kept at this water; 0 none */
@@ -386,6 +424,11 @@ static bool seen_fish(int k, fish_see_t *o)   /* a shown one where it swims now 
     }
     if (s->pad == 3) {                         /* a crayfish: seen on the bed through the water, shown at its face like the fish are (the stone beside it), a claw lifted now and then */
         *o = (fish_see_t){cx, surf(cx, s->y, cz) + 0.01f, cz, 0.55f * fade, FV_CRAY, (uint8_t)(s->d | 8 << 4), (uint8_t)((now >> 6 & 3) == 0), (uint8_t)(ph >> 8)};
+        return true;
+    }
+    if (s->pad == 4) {                         /* a blind fish: drifting slowly, a lazy circle, no hurry at a light */
+        x = cx + 0.4f * fcos(a1 * 0.3f); z = cz + 0.4f * fsin(a2 * 0.3f);
+        *o = (fish_see_t){x, surf(cx, s->y, cz) + 0.01f, z, 1.0f * fade, FV_BLIND, (uint8_t)(s->d | 1 << 4), (uint8_t)(int)(atan2f(-fsin(a1 * 0.3f), fcos(a2 * 0.3f)) * (256 / 6.2832f)), (uint8_t)(ph >> 8)};
         return true;
     }
     if (s->pad) {                              /* tadpoles: a cloud drifting slowly round its spot, wriggling */

@@ -762,6 +762,20 @@ static void add_puff(const vis_t *body, int left, int lvl, int fog)
                  (float)body->h * 0.5f + dir[d][1] * r - up - (float)a->h * 0.5f, lvl, fog, -1);
 }
 
+/* A den hunter asleep (dens.c): curled on the floor, nose to its flank, the tail's pale tip and a pale muzzle: a low round
+   shape with a rim, drawn as a small thing is (add_pal) so it is not lost as a dark brown speck in the dim of a den's mouth. */
+static void add_pal(float x, float y, float z, float sw, float sh, const uint8_t *px, int w, int h, const uint16_t *c, int nc, bool glow, uint16_t rim);
+static __attribute__((noinline)) void add_den_sleeper(const mob_t *m, float w)
+{
+    static const uint8_t curl[40] = {0, 0, 1, 1, 1, 1, 1, 1, 0, 0,
+                                     0, 1, 1, 1, 1, 1, 1, 1, 1, 0,
+                                     2, 1, 1, 1, 1, 1, 1, 1, 2, 2,
+                                     2, 2, 1, 1, 1, 1, 1, 1, 1, 0};
+    const uint16_t pal[2] = {RGB565(158, 110, 70), RGB565(232, 214, 184)};
+    float sw = w * 1.05f, sh = sw * 0.42f;
+    add_pal(m->x, m->y + sh * 0.5f, m->z, sw, sh, curl, 10, 4, pal, 2, false, scale565(pal[0], 4));
+}
+
 /* A sprite stands upright and turns only around its vertical axis: its top and
  * bottom are projected apart, so it gets shorter when seen from above. */
 static void add_sprite(const mob_t *m)
@@ -769,7 +783,7 @@ static void add_sprite(const mob_t *m)
     const art_t *a = &creature_art[m->type];
     bool drawn = kind_drawn(m->type), gaits = drawn || creature_walk[m->type].n;
     bool walks = gaits && (m->mx != 0 || m->mz != 0) && !m->dying && !(m->pet && M.pets[m->pet - 1].sit);
-    int frame = walks ? 1 + (ffloor((m->x + m->z) * 3.0f) & 1) : gaits && mob_blinks(m) ? 3 : 0;   /* a step every third of a block */
+    int frame = walks ? 1 + (ffloor((m->x + m->z) * 3.0f) & 1) : gaits && (mob_blinks(m) || (m->type == MOB_FOX && !m->pet && (m->pad0 & 4))) ? 3 : 0;   /* a step every third of a block; a sleeping den hunter's eyes shut */
     const uint8_t *px;
     art_t g;
     bool nib = false;
@@ -798,6 +812,7 @@ static void add_sprite(const mob_t *m)
         if (mob_old(m)) { h *= 1.0f - 0.55f * k; w *= 1.0f + 0.25f * k; }
         else { h *= 1.0f - 0.75f * k; w *= 1.0f + 0.35f * k; }
     }
+    if (m->type == MOB_FOX && !m->pet && (m->pad0 & 4) && !m->dying) { add_den_sleeper(m, w); return; }   /* asleep in its den (dens.c): curled low on the floor */
     int rows = a->h;
     if (m->pet && (M.pets[m->pet - 1].sit || m->fed)) {      /* a pet that waits, or rests, sits: legs tucked under, body on the ground */
         rows -= legs; h *= (float)rows / (float)a->h;
@@ -1472,8 +1487,8 @@ static void add_fish(void)
             add_shape(o.x - o.s * 0.5f, o.y + h * 0.35f, o.z, o.s * 0.7f, h * 0.7f, stone, 5, 2, RGB565(150, 160, 160), false);
             add_shape(o.x, o.y + h * 0.5f + o.s * 0.06f, o.z, o.s * 0.8f, h * 0.9f, cray[o.dir & 1], 8, 3, RGB565(176, 70, 40), false);
         }
-        else if (o.kind == FV_SWIM || o.kind == FV_SCHOOL) {   /* fish seen in clear water: dark, paler the deeper */
-            uint16_t c = (o.look & 15) == 1 ? RGB565(20, 30, 32) : RGB565(34, 50, 56);
+        else if (o.kind == FV_SWIM || o.kind == FV_SCHOOL || o.kind == FV_BLIND) {   /* fish seen in clear water: dark, paler the deeper (a cave's blind ones: white) */
+            uint16_t c = o.kind == FV_BLIND ? RGB565(214, 226, 228) : (o.look & 15) == 1 ? RGB565(20, 30, 32) : RGB565(34, 50, 56);
             float a = (float)o.dir * (6.2832f / 256), hx = fcos(a), hz = fsin(a);
             float side = hx * cam.rx + hz * cam.rz;   /* its heading across the view: +1 swimming right */
             if (o.kind == FV_SCHOOL) {
@@ -1551,7 +1566,7 @@ static void add_small(void)
             small_body_t b;
             small_body(o.kind, o.look, o.hx, o.hz, o.who, &b);
             uint16_t c = RGB565(b.r, b.g, b.b), c2 = RGB565(b.r2, b.g2, b.b2);
-            float L = b.len, least = o.kind == SK_DART || o.kind == SK_MOTH ? 0.12f : o.kind == SK_FROG && o.medium != LM_WATER ? 0.22f : 0.16f;   /* drawn at least this long: a mouse,
+            float L = b.len, least = o.kind == SK_DART || o.kind == SK_MOTH ? 0.12f : o.kind == SK_CRICKET ? 0.3f : o.kind == SK_FROG && o.medium != LM_WATER ? 0.22f : 0.16f;   /* drawn at least this long: a mouse,
                 a dragonfly twice their size, a frog out of the water three times (its 5 by 3 outline 5 pixels wide 3 blocks off, where it plops in),
                 or at 3 blocks they are a smudge */
             if (L < least) L = least;
@@ -1563,6 +1578,13 @@ static void add_small(void)
                 else if (o.wing) add_rim(o.x, o.y + L * 0.2f, o.z, L * 1.3f, L * 0.4f, leap, 6, 2, c, c2);
                 else add_rim(o.x, o.y + L * 0.3f, o.z, L, L * 0.6f, frog, 5, 3, c, c2);
                 break;
+            case SK_CRICKET: {                         /* side view facing right: a humped back, the feelers up, the long hind leg folded; hopping, the leg out behind */
+                static const uint8_t sit[40] = {0, 0, 0, 0, 0, 0, 2, 0,  0, 0, 1, 1, 1, 1, 0, 2,  0, 1, 1, 1, 1, 1, 1, 1,  2, 0, 2, 1, 0, 1, 2, 0,  2, 0, 0, 2, 0, 2, 0, 0},
+                    hop[40] = {0, 0, 0, 0, 0, 0, 2, 0,  0, 0, 0, 1, 1, 1, 0, 2,  0, 0, 1, 1, 1, 1, 1, 1,  0, 2, 0, 1, 0, 1, 2, 0,  2, 0, 0, 0, 0, 0, 0, 0};
+                const uint16_t cc[2] = {c, c2};
+                add_pal(o.x, o.y + L * 0.5f, o.z, L * 1.2f, L * 0.75f, o.wing ? hop : sit, 8, 5, cc, 2, false, scale565(c2, 4));
+                break;
+            }
             case SK_BAT: add_rim(o.x, o.y, o.z, L, L * 0.4f, bat[o.wing == 2], 7, 3, c, c); break;   /* its rim parts it from a dusk sky */
             case SK_MOTH:                              /* in the light's glow: wings open, then a dot as they close */
                 if (o.wing == 1) add_rim(o.x, o.y, o.z, L, L * 0.5f, moth, 3, 1, c, c2);
@@ -1634,6 +1656,29 @@ static void add_small(void)
     }
 }
 
+/* The signs of a den and of a cave floor (dens.c): bones, a musk stain, guano and what lives on it, pale fungus. Cold: a function of its own. */
+static __attribute__((noinline)) void add_cave_sign(const sign_see_t *o)
+{
+    static const uint8_t bone[12] = {1, 1, 1, 1, 0, 1,  0, 1, 0, 0, 1, 0}, ribs[12] = {1, 0, 1, 0, 1, 0,  1, 1, 1, 1, 1, 1},
+        stain[12] = {0, 1, 0, 1,  1, 1, 1, 1,  0, 1, 1, 0}, guano[8] = {0, 1, 1, 0, 1, 1, 1, 1}, specks[10] = {1, 0, 0, 1, 0,  0, 1, 0, 0, 1},
+        cap[12] = {0, 1, 0, 0, 1, 0,  1, 1, 1, 1, 1, 1}, stalk[6] = {0, 1, 0, 0, 1, 0};
+    switch (o->kind) {
+    case SG_BONES: add_shape(o->x, o->y + 0.03f, o->z, 0.5f, 0.12f, o->look & 1 ? ribs : bone, 6, 2, RGB565(214, 206, 186), false); break;
+    case SG_MUSK: add_shape(o->x, o->y + 0.02f, o->z, 0.5f, 0.2f, stain, 4, 3, RGB565(34, 26, 18), false); break;   /* a dark wet stain, a few coarse hairs caught in it */
+    case SG_GUANO:
+        add_shape(o->x, o->y + 0.04f, o->z, 0.44f, 0.16f, guano, 4, 2, RGB565(30, 24, 18), false);
+        if (o->look) {                             /* beetles and springtails on it: pale specks, two dark backs */
+            add_shape(o->x + 0.04f, o->y + 0.09f, o->z, 0.4f, 0.16f, specks, 5, 2, RGB565(236, 232, 214), false);
+            add_shape(o->x - 0.14f, o->y + 0.08f, o->z, 0.1f, 0.05f, specks, 2, 1, RGB565(92, 74, 44), false);
+        }
+        break;
+    case SG_PALE:                                  /* a few pale caps on thin stalks: no green in them */
+        add_shape(o->x, o->y + 0.02f, o->z, 0.2f, 0.18f, stalk, 3, 2, RGB565(190, 186, 172), false);
+        add_shape(o->x, o->y + 0.14f, o->z, 0.34f, 0.1f, cap, 6, 2, RGB565(222, 218, 200), false);
+        break;
+    }
+}
+
 /* Signs of life (signs.c): one small shape each (the list holds 32: a sign never takes two), on the ground, under a
    crown or in a slope's foot. After small life in the list: dropped before it. */
 static void add_signs(void)
@@ -1652,13 +1697,14 @@ static void add_signs(void)
             else add_shape(o.x, o.y + 0.03f, o.z, 0.3f, 0.1f, pellets, 4, 2, RGB565(52, 40, 28), false);
             break;
         case SG_SCAT: add_shape(o.x, o.y + 0.02f, o.z, 0.22f, 0.06f, scat, 3, 1, RGB565(110, 98, 84), false); break;
-        case SG_PRINTS: {                          /* a line of steps on the ground: as wide as it lies across the view */
+        case SG_PRINTS: {                          /* a line of steps on the ground: as wide as it lies across the view (a den hunter's, look 2: big, dark) */
             float a = (float)o.dir * (6.2832f / 8), across = fabsf(fcos(a) * ez - fsin(a) * ex) / sqrtf(d2 + 0.01f);
-            add_shape(o.x, o.y + 0.02f, o.z, 0.3f + 1.8f * across, 0.07f, prints, 9, 1, o.look ? RGB565(150, 168, 200) : RGB565(58, 44, 32), false);
+            add_shape(o.x, o.y + 0.02f, o.z, (o.look == 2 ? 0.5f : 0.3f) + 1.8f * across, o.look == 2 ? 0.12f : 0.07f, prints, 9, 1, o.look == 2 ? RGB565(40, 30, 22) : o.look ? RGB565(150, 168, 200) : RGB565(58, 44, 32), false);
             break;
         }
         case SG_HOLE: add_shape(o.x, o.y, o.z, 0.4f, 0.22f, hole, 4, 2, RGB565(22, 16, 12), false); break;
         case SG_NEST: add_shape(o.x, o.y, o.z, 0.38f, 0.2f, nest, 3, 2, RGB565(92, 68, 44), false); break;
+        case SG_BONES: case SG_MUSK: case SG_GUANO: case SG_PALE: add_cave_sign(&o); break;
         case SG_KILL:
             add_shape(o.x, o.y + 0.05f, o.z, 1.4f, 0.15f, fur, 8, 2, o.look ? RGB565(88, 72, 60) : o.dir ? RGB565(170, 160, 146) : RGB565(196, 184, 166), false);
             break;

@@ -162,6 +162,16 @@ forgets your food and the gene thins), eco_mousers. The home cell's gene and lea
 other cell is its climate's on a load, and a save from before has no tail. TK_STORE logs a mouse coming to a store with how
 many the cell holds and whether a pet is in it.
 
+Caves and dens (LIFE.md 10, dens.c): a cave is zoned by the sky, never stored: MOUTH (open sky within 6 blocks sideways, under a roof),
+ROOST (a high dark chamber with a mouth within 14 blocks), DEEP (the rest). Its life is fed from the cell above (plants x soil): none
+without that food, and the share is mouth 8, roost 5, deep 2 of 8. Shown before told: guano on a roost floor (bats), pale fungus and
+pale cave crickets that hop from your light in the deep (SK_CRICKET), a blind white fish in deep cave water (fish.c, FV_BLIND). A mouth
+in a wood (2 or more trees round it, warmer and a smaller mouth likelier) may be a den: bones, big prints and a dark musk stain at the
+mouth first. In winter its hunter lies asleep a few blocks in (a curled shape, eyes shut); in spring it is out, hungry; summer and
+autumn it is away. It is a mob only when you come within 14 blocks (den_wanted), and it wakes if you come within 2.5 blocks walking,
+1.2 creeping. Whether it can hurt you is its mass against the prey window (life.h, den_harms); the hunters of today's worlds are 50 kg
+at most, so none can yet (the bite is in, not reached). TK_CAVE logs a den walked up to, a den hunter met, and cave life seen.
+
 Body heat (body.c, milestone 16): what you feel sets a heat your body drifts to, half the way in 30 game minutes, as
 Cataclysm: DDA's: the air (the climate with its season, 5 C either side by the hour, under ground the year's mean as a
 cave's), less the wind where it reaches you (3 C, a storm's up to 8), less wet clothes (soaked: 15 C), plus a placed

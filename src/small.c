@@ -110,6 +110,7 @@ int small_bats;
 #define DART_FLEE  3.5f
 #define DART_CREEP 2.0f
 static struct { int16_t x, z; uint16_t t; } hflush;   /* where a heron flew off from and when (t | 1; 0 none) */
+int small_crickets, small_hops;
 int small_mice, small_herons, small_darts, small_strikes, small_hflush[2];
 
 size_t small_ram(void) { return sizeof sm + sizeof now + sizeof small_flushes + sizeof pond + sizeof small_plops * 3 + sizeof lit + sizeof lit_i + 2 + sizeof hflush; }
@@ -633,6 +634,65 @@ static void mice(void)                     /* every 32 frames: the mice at your 
     }
 }
 
+#define CRICKET_HOP 14                     /* frames a hop takes */
+static bool cave_floor(int x, int z, int py, int *y)   /* a floor within 3 under to 2 over py in this column */
+{
+    static const int8_t order[6] = {0, 1, -1, 2, -2, -3};
+    if (!in_window(x, z)) return false;
+    for (int k = 0; k < 6; k++) {
+        int yy = py + order[k];
+        if (get(x, yy, z) == AIR && get(x, yy + 1, z) == AIR && (bflag[get(x, yy - 1, z)] & F_SOLID)) { *y = yy; return true; }
+    }
+    return false;
+}
+static void crickets(void)                 /* every 32 frames, under a roof: cave crickets where the cave's life is, 1 to 3, none otherwise */
+{
+    bool under = cave_under();
+    int have = 0, py = ffloor(P.y + 0.5f), px = ffloor(P.x), pz = ffloor(P.z);
+    sm_t *f = NULL;
+    for (int i = SMALL_OLD; i < SMALL_N; i++) {
+        sm_t *s = &sm[i];
+        if (!s->kind) { f = s; continue; }
+        if (s->kind != SK_CRICKET) continue;
+        if (!under || iab(s->x - px) > 12 || iab(s->z - pz) > 12) { s->kind = 0; f = s; continue; }
+        have++;
+    }
+    if (!under || !f) return;
+    int life = cave_life(px, py, pz), want = life < 6 ? 0 : 1 + life / 40;
+    if (!want) return;
+    if (want > 3) want = 3;
+    if (have >= want) return;
+    for (int n = 0; n < 4; n++) {
+        uint32_t g = hash4(px, pz, (int)(now >> 5) * 4 + n, 0xC41C);
+        int x = px + (int)(g % 13) - 6, z = pz + (int)(g >> 8) % 13 - 6, y, d2 = (x - px) * (x - px) + (z - pz) * (z - pz);
+        if (d2 < 9 || !cave_floor(x, z, py, &y)) continue;
+        int zz = cave_zone(x, y, z);
+        if (zz < CZ_ROOST || cave_life(x, y, z) < 6) continue;
+        *f = (sm_t){(int16_t)x, (int16_t)z, (uint8_t)y, SK_CRICKET, (uint8_t)((g >> 20 & 3) | LM_GROUND << 3 | HL_WILD), 0x88, 0};
+        small_crickets++;
+        trail(TK_CAVE, 2 | 0 << 2 | zz << 4);
+        return;
+    }
+}
+
+static void cricket_hop(sm_t *s, int py)   /* it hops 2-3 blocks away from you, to a floor */
+{
+    float dx = (float)s->x + 0.5f - P.x, dz = (float)s->z + 0.5f - P.z, inv = 1.0f / sqrtf(dx * dx + dz * dz + 0.01f);
+    for (int n = 0; n < 5; n++) {
+        static const int8_t sw[5] = {0, 1, -1, 2, -2};
+        float a = 0.5f * (float)sw[n], c = fcos(a), sn = fsin(a), ux = (dx * c - dz * sn) * inv, uz = (dx * sn + dz * c) * inv;
+        for (int r = 3; r >= 1; r--) {
+            int x = s->x + (int)(ux * (float)r + (ux < 0 ? -0.5f : 0.5f)), z = s->z + (int)(uz * (float)r + (uz < 0 ? -0.5f : 0.5f)), y;
+            if ((x == s->x && z == s->z) || !cave_floor(x, z, s->y, &y) || iab(y - py) > 2) continue;
+            int ox_ = s->x - x, oz_ = s->z - z;
+            s->dir = (uint8_t)((clampi(ox_, -8, 7) + 8) | (clampi(oz_, -8, 7) + 8) << 4);
+            s->x = (int16_t)x; s->z = (int16_t)z; s->y = (uint8_t)y; s->t = (uint16_t)(now | 1);
+            small_hops++;
+            return;
+        }
+    }
+}
+
 static void heron_flush(sm_t *s, bool walk)    /* it lifts off, away from you, slowly */
 {
     float dx = (float)s->x + 0.5f - P.x, dz = (float)s->z + 0.5f - P.z, best = -1e9f;
@@ -807,6 +867,10 @@ void small_tick(uint32_t frame)
             float fr = walk ? HERON_FLEE : HERON_CREEP;
             if (dx * dx + dz * dz < fr * fr && dy * dy < 100) heron_flush(s, walk);
         }
+        else if (s->kind == SK_CRICKET) {              /* your light: it hops off 2-3 blocks, then keeps still a second */
+            float r = hl_on ? 4.5f : 2.0f;
+            if ((uint16_t)(frame - s->t) > 2 * CRICKET_HOP && dx * dx + dz * dz < r * r && dy * dy < 9) cricket_hop(s, ffloor(P.y + 0.5f));
+        }
         else if (s->kind == SK_DART && (s->look & HL_WILD)) {
             bool walk = P.vx * P.vx + P.vz * P.vz >= 0.08f * 0.08f;
             float fr = walk ? DART_FLEE : DART_CREEP;
@@ -825,6 +889,7 @@ void small_tick(uint32_t frame)
     if (frame % 32 == 24) herons();
     if (frame % 32 == 4) mice();
     if (frame % 32 == 12) darts();
+    if (frame % 32 == 20) crickets();
     if (frame % 32 == 0) bats();
     if (frame % 32 == 8) moths();
     if (frame % 8) return;
@@ -940,6 +1005,13 @@ bool small_see(int i, small_see_t *o)
             x = (float)s->x + 0.5f + ((float)(h & 3) - 1.5f) * 0.1f; z = (float)s->z + 0.5f + ((float)(h >> 2 & 3) - 1.5f) * 0.1f;
             if (strike_now(s) && (now & 31) < 10) o->wing = 3;   /* the strike: the neck out and down */
         }
+    } else if (s->kind == SK_CRICKET) {                /* still, a feeler's twitch; a hop is an arc from where it was */
+        int age = (int16_t)(uint16_t)(now - s->t);
+        if (s->t && age >= 0 && age < CRICKET_HOP) {
+            float f = (float)age / CRICKET_HOP;
+            x += (float)((s->dir & 15) - 8) * (1 - f); z += (float)((s->dir >> 4) - 8) * (1 - f); y += 0.7f * 4 * f * (1 - f);
+            o->wing = 1;
+        } else o->wing = 0;
     } else if (s->kind == SK_MOUSE) {                  /* out: short dashes and stops; in its hole: the head at the mouth */
         if (o->medium != LM_SOIL) {
             uint32_t k = now >> 4, a = hash4(s->x, s->z, (int)k, 83), b = hash4(s->x, s->z, (int)k - 1, 83);

@@ -257,6 +257,25 @@ static bool spawn_fox(mob_t *m, int x, int y, int z, uint32_t r)
     return true;
 }
 
+/* A den's hunter (dens.c, LIFE.md 10): in winter it lies asleep a few blocks inside its cave (pad0 bit 4), in spring it is out at the mouth, hungry.
+   Put in the world only as you come within 14 blocks of the den, one at a time; bit 8 marks it, 16 met (trail), 32 woken. It wakes as you walk up (2.5 blocks, 1.2 if you creep). */
+static void den_spawn(int free_i)
+{
+    den_t d;
+    if (!den_wanted(&d)) return;
+    for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_FOX && (mobs[i].pad0 & 8) && !mobs[i].pet) return;
+    mob_t *m = &mobs[free_i];
+    float bx, by, bz;
+    int st = den_state(&d);
+    if (st == DS_ASLEEP) den_bed(&d, &bx, &by, &bz); else { bx = (float)d.x + 0.5f; by = (float)d.y; bz = (float)d.z + 0.5f; }
+    memset(m, 0, sizeof *m);
+    m->type = MOB_FOX; m->hp = (int8_t)kind_hp(MOB_FOX, d.t); m->gene = d.t; m->home = (uint8_t)kind_home(d.x, d.z);
+    m->body = (uint8_t)(1 + kind_trait_in(MOB_FOX, m->gene, m->home, eco_body(d.x, d.z, 2)));
+    m->x = bx; m->y = by; m->z = bz;
+    m->pad0 = (uint8_t)(8 | (st == DS_ASLEEP ? 4 : 0));
+    den_filled(&d);
+}
+
 static void spawn(uint32_t frame)
 {
     int nh = 0, np = 0, free_i = -1;
@@ -266,6 +285,8 @@ static void spawn(uint32_t frame)
         if (mobs[i].type == MOB_GLOOM) nh++; else np++;
     }
     if (free_i < 0) return;
+    den_spawn(free_i);
+    if (mobs[free_i].type) return;                              /* (a den's hunter took the slot) */
     uint32_t r = hash4((int)frame, 7, 11, 91);
     float a = (float)(r & 1023) * (2 * PI_F / 1024), d = 12.0f + (float)((r >> 10) % 13);   /* 12-24 blocks: out where a herd is seen grazing before it sees you */
     int x = ffloor(P.x + fcos(a) * d), z = ffloor(P.z + fsin(a) * d);
@@ -912,6 +933,22 @@ static void wary(mob_t *m, uint32_t frame, float dx, float dz, float d2, float p
    (eco.c) shown, not more of it: the count already has it. Fed, it rests a minute. */
 static void fox_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float d2, bool wet, float *wx, float *wz, float *sp)
 {
+    if (m->pad0 & 8) {                                         /* a den's hunter (dens.c) */
+        bool harm = den_harms(kind_kg(m->gene)), walk = P.vx * P.vx + P.vz * P.vz >= 0.08f * 0.08f;
+        if (m->pad0 & 4) {                                     /* asleep: it wakes as you come near (a walk 2.5 blocks, a creep 1.2) */
+            if (d2 > (walk ? 6.25f : 1.44f) || P.hp <= 0) { *sp = 0; *wx = *wz = 0; return; }
+            m->pad0 = (uint8_t)((m->pad0 & ~4) | 32);                  /* (woken: it will not let you off, if it can hurt you) */
+            sfx_at(SFX_GROWL, m->x, m->y + 1.0f, m->z);
+            m->flee = harm ? 0 : 60;                           /* one that cannot hurt you runs; one that can does not */
+        }
+        if (!(m->pad0 & 16)) { m->pad0 |= 16; trail(TK_CAVE, 1 | (season_at(ffloor(m->x), ffloor(m->z), -1) == WINTER ? DS_ASLEEP : DS_OUT) << 2 | harm << 4 | (m->gene >> 5) << 5); }
+        if (harm && (eco_bold(ffloor(m->x), ffloor(m->z)) >= 64 || (m->pad0 & 32)) && P.hp > 0 && M.mode != MODE_CREATIVE && d2 < 12.0f * 12.0f) {   /* a hunter that takes your size: it comes, and bites at 1 block */
+            float inv = isqrt_f(d2 + 0.001f);
+            *wx = dx * inv; *wz = dz * inv; *sp = d2 > 0.8f ? 0.09f : 0;
+            if (d2 < 1.1f && !m->cd && P.y + 1.0f > m->y && P.y < m->y + 1.6f) { player_hurt(S.nights == NIGHTS_GENTLE ? 1 : 3, dx * inv, dz * inv, HC_OTHER); m->cd = 30; }
+            return;
+        }
+    }
     if (m->flee || (d2 < FOX_SHY * FOX_SHY && P.hp > 0)) {    /* away from you */
         if (m->flee) m->flee--;
         float inv = isqrt_f(d2 + 0.001f);

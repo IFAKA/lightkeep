@@ -17,6 +17,7 @@
  *            stream fish eat, Nakano & Murakami 2001; lamps draw fish, FAO light fishing); one farther off: none more
  *   rises    rings at dusk / noon 3 or more (the evening rise); rings fall on rich water: a deep column / a
  *            shallow one 2.5 or more
+ *   blind    no blind white fish in a pond in the open (they live in a cave's deep water only: hal_caves)
  *   depth    a fish's mean mass rises with depth (Heincke's law)
  *   skill    an hour of a player who reads the water (casts where it is deep and covered, strikes as the bob goes
  *            under, reels in the rests, lets a run take line, turns against it) lands 4 times or more what a player
@@ -654,6 +655,10 @@ int main(int argc, char **argv)
         save_ppm("seen_night");
         tod = noon; for (int i = 0; i < 12; i++) step();
         CHECK(nseen > 0, "fish shown from the bank at noon (%d)", nseen);
+        int nblind = 0;                    /* (LIFE.md 10: a blind white fish lives only in a cave's deep water: a pond in the open shows none) */
+        for (int i = 0; i < 20 * FPS; i++) { step(); for (int k = 0; k < FISH_SHOW; k++) { fish_see_t o; if (fish_see(FISH_RINGS + 2 + k, &o) && o.kind == FV_BLIND) nblind++; } }
+        printf("seen: blind white fish in a pond in the open over 20 s: %d\n", nblind);
+        CHECK(nblind == 0, "no blind white fish in an open pond (%d)", nblind);
 
         /* scatter: walk at a fish (the dirty-rect screen against a full render each frame); a sneak does not */
         int gone_f = -1, near_f = -1, bad = 0, frames = 0, sneak_gone = 0, back[3] = {0, 0, 0};
