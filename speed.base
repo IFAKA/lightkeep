@@ -4,3 +4,7 @@ fresh_checks 1.6 9.1
 incr_one_c 1.3 5.7
 test_lk 98.8 351.4
 test_lk_warm 1.1 3.9
+prof_walk_cold 3.5 4.1
+prof_walk_warm 3.2 3.2
+scenes_walk 4.1 0.3
+gencost 0.3 0.4
