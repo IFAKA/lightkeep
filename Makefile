@@ -345,6 +345,20 @@ define ARMIMAGE
 $(ARMCC) $(ARMFLAGS) $(ARMOBJS) -o $@ -lm -lgcc
 endef
 
+# make armvar OUT=path.elf [ARMX='-g -DPP_PHOTOS ...'] [GOV=]: the picoplay-auto image with extra flags, into OUT (prof.sh, scenes.sh: a flag variant
+# of the model's image). ARMX reaches every compile (and so is part of the object's key): each flag set has its own object directory
+# (build/obj/arm/fNNN, NNN = cksum of the flags; ccache makes a repeat free), so variants never share an object, and variants run side by side.
+ARMVSRC := core/gfx.c $(LKG) hal/hal_picoplay.c
+ARMVF   := $(GOV) -DLK_AUTOSTART=1 $(LKD) $(LK) $(ARMX)
+sq       = '$(subst ','\'',$(1))'
+ARMVDIR := $(O)/arm/f$(shell printf '%s' $(call sq,$(ARMVF)) | cksum | cut -d' ' -f1)
+.PHONY: armvar
+armvar: $(ARMVSRC) $(ARMDEPS)
+	@test -n '$(OUT)' || { echo 'make armvar OUT=path.elf [ARMX=flags]'; exit 1; }
+	@mkdir -p $(ARMVDIR) $(dir $(OUT))
+	@printf '%s\n' $(ARMVSRC) | ARMVF_X=$(call sq,$(ARMVF)) xargs -n1 -P$(NPROC) sh -c 'o=$(ARMVDIR)/$$(echo $$1 | tr / _).o; eval "$(CCACHE) $(ARMCC) $(ARMCFLAGS) $$ARMVF_X $(INC) -c $$1 -o $$o.$$$$.tmp" && mv $$o.$$$$.tmp $$o' _ || { rm -f $(ARMVDIR)/*.tmp; exit 1; }
+	@$(ARMCC) $(ARMFLAGS) $(foreach s,$(ARMVSRC),$(ARMVDIR)/$(subst /,_,$(s)).o) -o $(OUT).$$$$.tmp -lm -lgcc && mv $(OUT).$$$$.tmp $(OUT)
+
 QEMU    := qemu-system-arm -M mps2-an505 -display none -monitor none -serial none \
            -semihosting-config enable=on,target=native -icount shift=0 -kernel
 
