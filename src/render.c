@@ -3694,6 +3694,28 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
             }
         return;
     }
+    if (coarse && flat && A->key && A->wa < 32 && A->t < TCAP && B->t < TCAP && C->t < TCAP && D->t < TCAP) {
+        /* a coarse patch of water seen through (what is under it shows at the corner A's pixel only): the pixels' colours as the loop below makes
+           them (the cover, fire and ambient are A's for all of them, set once, and the weights are constants), without its tests for sky and mixes */
+        const bool on_top = A->face == 1;
+        tint_setup(A);
+#pragma GCC unroll 4
+        for (int jj = 0; jj < S; jj++)
+#pragma GCC unroll 4
+            for (int ii = 0; ii < S; ii++) {
+                int i = i0 + ii, j = j0 + jj;
+                int wa = (S - ii) * (S - jj), wb = ii * (S - jj), wc = (S - ii) * jj, wd = ii * jj;
+                int t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> (2 * LS);
+                int pu = (A->u * wa + B->u * wb + C->u * wc + D->u * wd) >> (2 * LS),
+                    pv = (A->v * wa + B->v * wb + C->v * wc + D->v * wd) >> (2 * LS);
+                uint16_t col = tinted_body(A, pu, pv, t);
+                if (ii + jj == 0) col = blend565(A->under, col, A->wa);
+                if (walls_any && wall_t[i] && on_top) col = wall_seam(i, t, col);
+                if (cmask) col = mob_px(i, j, t, col, cmask);
+                if (part) plot_part(fb, i, j, col); else plot(fb, i, j, col);
+            }
+        return;
+    }
     for (int jj = 0; jj < S; jj++)
         for (int ii = 0; ii < S; ii++) {
             int i = i0 + ii, j = j0 + jj, t;
