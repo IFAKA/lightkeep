@@ -26,6 +26,7 @@ caves    build/caves | tail -2
 doors    build/doors
 grave    build/grave
 title    build/title
+title-bands build/title-bands
 places   build/places
 names    build/names | tail -1
 wonders  build/wonders

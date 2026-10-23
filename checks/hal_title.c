@@ -73,6 +73,21 @@ static void step(uint16_t held)
     runner_step(in);
     game_render_full(ref);
     frames++;
+#ifdef LK_TITLE_BANDS
+    rect_t b, mr = menu_panel();                           /* behind the title menus the view is drawn a band a frame: only that band and the panel must equal a full render, the other rows are the older picture */
+    if (title_band(&b)) {
+        bool bad = false;
+        for (int y = 0; y < SCREEN_H && !bad; y++) {
+            bool inb = y >= b.y && y < b.y + b.h, inp = y >= mr.y && y < mr.y + mr.h;
+            if (inb && memcmp(ref + y * SCREEN_W, lcd + y * SCREEN_W, sizeof(uint16_t) * SCREEN_W) != 0) bad = true;
+            if (!inb && inp && memcmp(ref + y * SCREEN_W + mr.x, lcd + y * SCREEN_W + mr.x, sizeof(uint16_t) * (size_t)mr.w) != 0) bad = true;
+        }
+        if (bad) mismatches++;
+        for (int y = 0; y < SCREEN_H; y++)
+            if ((y >= b.y && y < b.y + b.h) || (y >= mr.y && y < mr.y + mr.h)) memcpy(lcd + y * SCREEN_W, ref + y * SCREEN_W, sizeof(uint16_t) * SCREEN_W);
+        return;
+    }
+#endif
     if (memcmp(ref, lcd, sizeof lcd) != 0) { mismatches++; memcpy(lcd, ref, sizeof lcd); }
 }
 
@@ -105,7 +120,7 @@ static int film(int n, const char *name, float *mx, float *mz)
         if (get(ffloor(b.x), ffloor(b.y), ffloor(b.z)) != AIR || b.y >= WH - 1) bad++;
         float d2 = dist2(a.x, a.z, b.x, b.z) + (a.y - b.y) * (a.y - b.y);
         if (d2 > 0.5f * 0.5f) { cuts++; if (before < 2) dark_cuts++; }   /* a cut: the frame before it was black */
-        else if (d2 > 1.2f * 1.2f) fast++;                              /* faster than ~1.2 blocks a second (the picture turns once a second) */
+        else if (d2 > 0.04f * 0.04f) fast++;                            /* faster than ~1.2 blocks a second */
         if (i == SHOT_LEN / 2) { mid = b; if (name) shot(name); }
         a = b;
     }
@@ -114,8 +129,12 @@ static int film(int n, const char *name, float *mx, float *mz)
     check(bad == 0, m);
     snprintf(m, sizeof m, "%s: slow moves (%d fast frames)", name ? name : "title", fast);
     check(fast == 0, m);
+#ifndef LK_TITLE_BANDS                                     /* (the bands wipe from one shot to the next, no black) */
     snprintf(m, sizeof m, "%s: cuts only through black (%d of %d)", name ? name : "title", dark_cuts, cuts);
     check(dark_cuts == cuts, m);
+#else
+    (void)dark_cuts;
+#endif
     if (mx) { *mx = sx / (float)n; *mz = sz / (float)n; }
     return cuts;
 }
@@ -128,7 +147,9 @@ int main(int argc, char **argv)
     /* no save yet: the stock world, filmed */
     check(!in_world, "boots on the title");
     idle(1);
+#ifndef LK_TITLE_BANDS
     check(band_light() < 2, "the first shot comes up from black");
+#endif
     eye_t e0, e1;
     view_eye(&e0);
     idle(TARGET_FPS * 4);

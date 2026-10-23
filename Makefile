@@ -48,13 +48,14 @@ V_tn    := -DTEST_MENU_BUTTONS -DLK_DAY_LEN=1200 -DLK_START_TOD=650 $(V_t)
 V_p     := $(LKD) $(LK)
 V_cover := -DLK_EDIT_CAP=65000 -DWIN=176 -DLK_MAX_DIST=64 $(LKD) $(LK)
 V_cores := -DTEST_MENU_BUTTONS -DGAME_CORES=2 $(V_t)
+V_tb    := -DLK_TITLE_BANDS $(V_t)
 V_tmf   := -DTEST_MENU_BUTTONS -DSVC_FLASHSIM $(V_t)
 V_tf    := -DSVC_FLASHSIM $(V_t)
 # keyboard + mouse mapped onto the two sticks (SDL_STICKS), plus any gamepad
 V_lksdl := -DSDL_STICKS $(LKD) $(LKW) $(LK) $(SDLC)
 # one ray per pixel and a 176-column window: map pieces up to 160 blocks across
 V_map   := -DLK_SCALE=1 -DLK_ADAPT=1 -DWIN=176
-VARIANTS := plain sdl fp fpsdl t tm tn p cover cores tmf tf lksdl map
+VARIANTS := plain sdl fp fpsdl t tb tm tn p cover cores tmf tf lksdl map
 
 define VARIANT
 $(O)/$(1)/%.o: %.c $(STAMP)
@@ -101,6 +102,8 @@ $(call tool,doors,t,$(LKT_) hal/hal_doors.c)
 $(call tool,grave,t,$(LKT_) hal/hal_grave.c)
 # build/title [dir]: the picture behind the title menus
 $(call tool,title,t,$(LKT_) hal/hal_title.c)
+# build/title-bands: the same on the board's title, drawn a band of rows a frame (LK_TITLE_BANDS)
+$(call tool,title-bands,tb,$(LKT_) hal/hal_title.c)
 # build/places [dir]: getting home (places, the arrow, the way back, beds)
 $(call tool,places,t,$(LKT_) hal/hal_places.c)
 # build/names [dir]: names (ideas, the letter entry completing words, a keyboard typing)
@@ -233,10 +236,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 # build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
-BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title places \
+BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title title-bands places \
         names wonders diary trail report alloc night craft whole pets ways food hunger fish dark vaults keeps marches ruins climate body wild life kinds hunt floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
-LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title places names balance wonders diary trail \
+LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title title-bands places names balance wonders diary trail \
         report alloc night craft tiles sound whole pets ways food hunger fish dark vaults keeps marches ruins climate body wild life kinds hunt floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless
@@ -292,7 +295,7 @@ $(B)/qemu-iso.elf: core/gfx.c $(ISO) hal/hal_qemu.c
 # window at the speed the Pico 2 would run it (hal/picoplay_view.c; PICO.md, "Play at the Pico's speed").
 # picoplay-auto.elf starts straight in a world (as qemu-lk.elf does), for the check against cpu-lk.
 $(B)/picoplay.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
-	$(ARMCC) $(ARMFLAGS) $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
+	$(ARMCC) $(ARMFLAGS) -DLK_TITLE_BANDS $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
 
 $(B)/picoplay-auto.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
 	$(ARMCC) $(ARMFLAGS) -DLK_AUTOSTART=1 $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc

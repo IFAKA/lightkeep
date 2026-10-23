@@ -1644,7 +1644,8 @@ static void make_vsig(vsig_t *v)
     eye_t e;
     view_eye(&e);
     memset(v, 0, sizeof *v);
-    v->x = e.x; v->y = e.y; v->z = e.z; v->yaw = e.yaw; v->pitch = e.pitch; v->th = e.th;
+    rect_t tb;
+    if (!title_band(&tb)) { v->x = e.x; v->y = e.y; v->z = e.z; v->yaw = e.yaw; v->pitch = e.pitch; v->th = e.th; }   /* (the title's turn is drawn a band a frame, not by a view change) */
     v->ver = world_ver; v->mobs = mobs_sig(); v->held = hl_ver; v->sky_S = sky_S; v->crack = crack_stage;
     v->mood = mood.cave | mood.tense << 8;
     v->tx = tgt_x; v->ty = tgt_y; v->tz = tgt_z; v->skyc = sky_col;
@@ -1823,6 +1824,8 @@ void game_plan(dirty_t *dirty)
         if (guide_sig() != shown_guide) push_outside(dirty, (rect_t){VX, GUIDE_Y, LK_VIEW_W, GUIDE_H}, mr);
         if (!over && !rect_empty(mr) && menu_sig() != shown_menu) add_rect(dirty, mr);
     }
+    rect_t tb;
+    if (!whole && title_band(&tb)) add_rect(dirty, tb);   /* the title: the next band of the turning view */
     for (int i = 0; i < dirty->n; i++)               /* rectangles that overlap go out as one: no pixel on the bus twice */
         for (int j = i + 1; j < dirty->n; j++) {
             rect_t a = dirty->r[i], b = dirty->r[j];

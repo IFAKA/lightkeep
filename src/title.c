@@ -28,16 +28,21 @@
 
 #define SHOT_S   16                        /* seconds per shot */
 #define SHOT_LEN (SHOT_S * TARGET_FPS)
+#ifdef LK_TITLE_BANDS
+/* On a slow board (pico-play, the Pico: LK_TITLE_BANDS) the turn is drawn a band of rows a frame, so no frame is
+ * over budget (a whole view is ~30 M insns, 0.44 s on the Pico model) and a menu key is answered at once. A fade
+ * would need the whole view redrawn at each step: a shot change is a wipe, the new shot's bands drawn over the old. */
+#define BAND_H   8                         /* rows a frame (a band is ~1 M insns, 30 ms on the Pico model) */
+#define BANDS    (LK_VIEW_H / BAND_H)      /* so the whole picture is renewed in a second */
+#else
 #define FADE_IN  (TARGET_FPS * 2 / 3)      /* frames up from black */
 #define FADE_OUT (TARGET_FPS / 2)          /* frames down to black at the end */
+#endif
 #define SPIN     0.05f                     /* radians a second round the subject */
 #define NUDGE    0.24f                     /* a photo turns this much in all (radians) */
 #define PUSH     0.06f                     /* the camera ends this much nearer */
 #define LOW      0.62f                     /* the subject this far down the lower half of the view: under the panel */
 #define CHEST    0.95f                     /* a selfie circles this point above the feet (as photo.c) */
-#define TURN_STEP TARGET_FPS               /* the picture turns once a second: a turn is a whole-view draw (30 M insns on the Pico, 0.44 s) */
-#define FADE_STEP 4                        /* a fade steps every 4 frames */
-#define BUSY_F    (TARGET_FPS / 2)         /* ...and waits this long after a key moved the menu */
 #define NSHOT    5                         /* the newest photo, the build, the player, two more photos */
 
 enum { SH_PHOTO, SH_HOME, SH_ME, SH_VISTA };
@@ -53,8 +58,9 @@ typedef struct {
 
 static shot_t sh[NSHOT];
 static int    nsh, at = -1, t, round_n;
-static int    ts, busy_t;                  /* the film's shown time (steps behind t), frames since the menu last changed */
-static uint32_t last_menu;
+#ifdef LK_TITLE_BANDS
+static int    band;                        /* the band of view rows drawn this frame */
+#endif
 
 static float fsqrt(float v)
 {
@@ -228,7 +234,7 @@ static void plan(shot_t *s, int n)
 
 static void go(int i)
 {
-    at = i; t = ts = 0;
+    at = i; t = 0;
     shot_t *s = &sh[i];
     float dx = s->tx - (float)(ox + WIN / 2), dz = s->tz - (float)(oz + WIN / 2), d2 = dx * dx + dz * dz;
     if (d2 > (float)(WIN * WIN)) world_load(s->tx, s->tz);    /* the RAM window round the subject */
@@ -244,7 +250,7 @@ static void go(int i)
 
 void title_begin(bool saved)
 {
-    nsh = 0; at = -1; t = ts = 0; round_n = 0;
+    nsh = 0; at = -1; t = 0; round_n = 0;
     uint32_t tod = M.tod;
     update_sky();
     if (saved && mood.night) tod = (uint32_t)(night_start() + LK_DAY_LEN / 100);   /* a night save: at sunset */
@@ -269,21 +275,29 @@ static bool filming(void) { return !in_world && at >= 0 && scr != SC_PHOTOS; }  
 void title_tick(void)
 {
     if (!filming() || S.still_title) return;
-    if (++t >= SHOT_LEN) { go((at + 1) % nsh); return; }
-    uint32_t m = menu_sig();                               /* a key just moved the menu: keep the picture still so the answer is quick */
-    busy_t = m != last_menu ? 0 : busy_t + 1;
-    last_menu = m;
-    bool fading = t < FADE_IN || t >= SHOT_LEN - FADE_OUT;
-    int step = fading ? FADE_STEP : TURN_STEP;
-    if (t - ts >= step && (fading || busy_t >= BUSY_F || t - ts >= 3 * step)) ts = t;
-    if (t == SHOT_LEN - 1) ts = t;                         /* (the last frame black) */
+    if (++t >= SHOT_LEN) go((at + 1) % nsh);
+#ifdef LK_TITLE_BANDS
+    if (++band >= BANDS) band = 0;
+#endif
+}
+
+bool title_band(rect_t *r)
+{
+#ifdef LK_TITLE_BANDS
+    if (!filming() || S.still_title) return false;
+    *r = (rect_t){VX, (int16_t)(VY + band * BAND_H), LK_VIEW_W, BAND_H};
+    return true;
+#else
+    (void)r;
+    return false;
+#endif
 }
 
 bool title_eye(eye_t *e)
 {
     if (!filming()) return false;
     const shot_t *s = &sh[at];
-    float f = S.still_title ? 0.5f : (float)ts / SHOT_LEN;
+    float f = S.still_title ? 0.5f : (float)t / SHOT_LEN;
     float a = s->ang + s->arc * f, d = s->d * (1.0f - PUSH * f), ce = fcos(s->el);
     e->x = s->tx + fcos(a) * ce * d; e->y = s->ty + fsin(s->el) * d; e->z = s->tz + fsin(a) * ce * d;
     e->yaw = wrap(a + PI_F);
@@ -296,11 +310,14 @@ bool title_eye(eye_t *e)
 
 size_t title_ram(void) { return sizeof sh + 16; }
 
+#ifdef LK_TITLE_BANDS
+void title_dim(uint16_t *fb, int y0, int y1) { (void)fb; (void)y0; (void)y1; }   /* (no fade: a wipe) */
+#else
 static int light(void)                     /* 32 = full, 0 = black */
 {
     if (!filming() || S.still_title) return 32;
-    if (ts < FADE_IN) return 32 * ts / FADE_IN;
-    if (ts >= SHOT_LEN - FADE_OUT) return 32 * (SHOT_LEN - 1 - ts) / FADE_OUT;   /* the last frame black */
+    if (t < FADE_IN) return 32 * t / FADE_IN;
+    if (t >= SHOT_LEN - FADE_OUT) return 32 * (SHOT_LEN - 1 - t) / FADE_OUT;   /* the last frame black */
     return 32;
 }
 
@@ -313,3 +330,4 @@ void title_dim(uint16_t *fb, int y0, int y1)
         for (int x = 0; x < LK_VIEW_W; x++) row[x] = k ? scale565(row[x], k) : 0;
     }
 }
+#endif
