@@ -50,8 +50,6 @@ int  dark_trap(int way);                  /* tonight's catch in a way's trap: it
 void dark_book_sums(int *nights, int *held, float *luck, float *choices);
 int  dark_town(void);                     /* the town the NIGHTS tab shows (a keep slot), -1: none */
 int  dark_lines(char l[][48], int max);   /* the NIGHTS tab's lines (menus_goals.c draws them): the count */
-enum { DK_KINDS = 8 };                    /* (render.c's old raider colours, until it drops them) */
-void dark_nest_xz(const struct keep_s *k, int s, int *x, int *z);   /* (climate.c's old bare nest land, until it drops it) */
 
 /* ---------- the night's rules: pure, no world; the game and build/dark call the same code ----------
  * A mouth's answers, each a physical test: a WALL (2 high) holds what is under DK_BREAK_KG (a bigger one breaks

@@ -209,14 +209,11 @@ int tree_share(int x, int z)
  * The zone moves only with the ages; the cover moves too, by the real date (the game's seasons setting: the start's hemisphere
  * is the player's, the far side of an equator has the other season): the snow line comes down in winter and
  * goes up in summer, flowers come with the warmth and the rain, a desert blooms in a wet year (a slow cycle
- * like El Nino's). And by the player: a town's land is tended (more flowers, young trees), a nest's land is
- * bare. Cover is a pure function of the column, the day and the towns, applied when a column is made, never
+ * like El Nino's). And by the player: a town's land is tended (more flowers, young trees). Cover is a pure function of the column, the day and the towns, applied when a column is made, never
  * where the player changed the ground (as lands.c's blooms). No clock or seasons off: the year's mean. */
 #define ENSO      ENSO_D
 #define TOWN_R    20                        /* a town's tended land */
-#define NEST_R    5                         /* a nest's bare land */
 #define TOWN0_R   4                         /* the day it is founded: round its beacon, */
-#define NEST0_R   2                         /* and its nests' first trampled ground */
 
 static uint32_t made_sig, made_seed;        /* the cover the loaded columns were made with, and in which world */
 static int      redo_z = -1;
@@ -338,8 +335,8 @@ bool snow_at(int x, int z)
     return d > EDGE_J / 2 || (d >= -EDGE_J / 2 && d + edge_j(x, z) / 2 > 0);   /* its line in patches, as the desert's */
 }
 
-/* +1 a town's land (tended), -1 a nest's (bare), 0 neither: both grow over the town's first season, from its beacon
-   and from each nest out, ring by ring (a garden's and a trampled ground's season to settle) */
+/* 1 a town's land (tended), 0 not: it grows over the town's first season from its beacon out, ring by ring (a
+   garden's season to settle) */
 static int tended(int x, int z)
 {
     int t = 0;
@@ -347,13 +344,8 @@ static int tended(int x, int z)
         const keep_t *k = keep_get(i);
         if (!k) continue;
         int dx = x - k->x, dz = z - k->z;
-        if (dx > DK_TOWN_R + NEST_R + 64 || dx < -(DK_TOWN_R + NEST_R + 64) || dz > DK_TOWN_R + NEST_R + 64 || dz < -(DK_TOWN_R + NEST_R + 64)) continue;
-        int g = keep_grown(k), tr = TOWN0_R + (TOWN_R - TOWN0_R) * g / TEND_D, nr = NEST0_R + (NEST_R - NEST0_R) * g / TEND_D;
-        for (int s = 0; s < 4; s++) {
-            int nx, nz;
-            dark_nest_xz(k, s, &nx, &nz);
-            if ((x - nx) * (x - nx) + (z - nz) * (z - nz) <= nr * nr) return -1;
-        }
+        if (dx > TOWN_R || dx < -TOWN_R || dz > TOWN_R || dz < -TOWN_R) continue;
+        int g = keep_grown(k), tr = TOWN0_R + (TOWN_R - TOWN0_R) * g / TEND_D;
         if (dx * dx + dz * dz <= tr * tr) t = 1;
     }
     return t;
@@ -661,7 +653,7 @@ void cover_column(int x, int z, int h, uint8_t *c)
     }
     int t = tended(x, z), fs = fire_since(x, z);
     if (fs >= 0 && fs < BURN_BARE) gen_look |= LOOK_BURNT; /* black: ash */
-    if (t < 0 || (fs >= 0 && fs < BURN_BARE)) { c[h] = DIRT; return; }   /* the dark's nest: the land round it dies; a fire's: black */
+    if (fs >= 0 && fs < BURN_BARE) { c[h] = DIRT; return; }   /* a fire's: black */
     int shade = 0, wood = 0;
     for (int y = h + 2; y < h + 12 && y < BUILD_TOP; y++) { shade += (c[y] & BM) == LEAVES; wood |= (c[y] & BM) != AIR && (c[y] & BM) != LEAVES; }   /* a crown overhead */
     int p = eco_plants(x, z);                            /* 128 its climate's own; 0 half the plants, 256 twice */

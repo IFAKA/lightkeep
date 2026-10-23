@@ -33,9 +33,6 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #define light_at light_at_hot
 #endif
 
-/* A raider's kind, told by its colour (HULK earth, SWIMMER water, SHADE night): its body, and its egg at the nest. */
-static const uint16_t kind_c[DK_KINDS] = {RGB565(90, 70, 140), RGB565(150, 90, 40), RGB565(50, 140, 210), RGB565(100, 120, 110),
-                                          RGB565(40, 20, 60), RGB565(110, 40, 40), RGB565(30, 50, 110), RGB565(200, 200, 220)};
 
 #define G   LK_ADAPT
 #define LG2 (G == 1 ? 0 : G == 2 ? 1 : G == 4 ? 2 : 3)
@@ -894,9 +891,6 @@ static void add_sprite(const mob_t *m)
         int l = ((c >> 11) * 8 * 77 + (c >> 5 & 63) * 4 * 150 + (c & 31) * 8 * 29) >> 8;
         v.pal[i] = blend565(c, RGB565(l + 24 > 255 ? 255 : l + 24, l + 24 > 255 ? 255 : l + 24, l + 28 > 255 ? 255 : l + 28), 14);
     }
-    if (m->type == MOB_GLOOM && m->pad2 && !m->hurt && !m->dying) {   /* a raider's kind, told by its colour: HULK earth, SWIMMER water, SHADE night */
-        for (int i = 1; i <= 6; i++) if (i != 2) v.pal[i] = blend565(v.pal[i], kind_c[m->pad2 - 1], 3);
-    }
     if (glow) for (int i = 1; i <= 6; i++) v.pal[i] = blend565(v.pal[i], RGB565(255, 214, 140), 3);   /* warm, like lamplight */
     if (m->dying && m->dying <= PUFF_T) { add_puff(&v, m->dying, lvl, fog); return; }
     if (m->wett) {                                            /* wet fur is darker and bluer, drying over time */
@@ -1165,21 +1159,6 @@ static uint16_t wx_t;                                      /* the fall's frame *
 static uint8_t wx_on, wx_snow;                             /* how heavy (0: none drawn), and snow */
 
 /* A pet hands over an item: its colour in a few bits that hop up and fly to your chest (about 14 frames). */
-/* A ripe egg at a nest (siege.c): one mote in its kind's colour rises slowly from the cell, in a free bit only. */
-void fx_egg(int x, int y, int z, int kind, int i)
-{
-    for (int k = 0; k < NFX; k++) {
-        if (fx[k].life) continue;
-        uint32_t h = hash4(x * 7 + i, y, z + k, 12);
-        fx[k].x = (float)x + 0.2f + (float)(h & 15) * 0.04f; fx[k].y = (float)y + 0.2f; fx[k].z = (float)z + 0.2f + (float)(h >> 4 & 15) * 0.04f;
-        fx[k].vx = fx[k].vz = 0; fx[k].vy = 0.02f + (float)(h >> 8 & 7) * 0.003f;
-        fx[k].life = (uint8_t)(24 + (h >> 12) % 8);
-        fx[k].c = kind_c[kind & (DK_KINDS - 1)];
-        fxg[k] = 2;
-        return;
-    }
-}
-
 void fx_gift(float x, float y, float z, uint16_t c)
 {
     for (int k = 0; k < NFX; k++) {

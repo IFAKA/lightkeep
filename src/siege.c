@@ -86,13 +86,6 @@ void dark_mouth_xz(const keep_t *k, int w, int o, int out, int *x, int *z)
     *z = k->z + sdz[w] * n + sdx[w] * o;
 }
 
-void dark_nest_xz(const keep_t *k, int s, int *x, int *z)   /* (the old nests' place, for climate.c's bare land until it drops it) */
-{
-    static const int8_t ox[4] = { 0, 1, 0, -1 }, oz[4] = { -1, 0, 1, 0 };
-    int d = 48 + (int)(hash4(k->x, k->z, s, 61) % 17);
-    *x = k->x + ox[s & 3] * d; *z = k->z + oz[s & 3] * d;
-}
-
 static int fire_at(int x, int y, int z)    /* a placed light's level there (not the sky's, not one in hand) */
 {
     return y < 0 || y >= WH || !in_window(x, z) ? 0 : cell_light(vox[col_of(x, z) * WH + y]);

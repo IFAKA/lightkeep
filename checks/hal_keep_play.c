@@ -37,19 +37,6 @@ static int green(int cx, int cz)
         }
     return n;
 }
-static void bare(int nx, int nz, int *tops, int *dirt)
-{
-    uint8_t c[WH];
-    for (int z = nz - 4; z <= nz + 4; z++)
-        for (int x = nx - 4; x <= nx + 4; x++) {
-            if ((x - nx) * (x - nx) + (z - nz) * (z - nz) > 16) continue;
-            int h = height_at(x, z);
-            if (h <= SEA || h >= WH - 2) continue;
-            gen_column(x, z, c);
-            *tops += c[h] == GRASS || c[h] == DIRT;
-            *dirt += c[h] == DIRT;
-        }
-}
 
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
 static int frames, mismatches, checks, fails;
@@ -209,23 +196,18 @@ int main(void)
     CHECK(scr == SC_PLAY && keeps_n() == 1 && keep_at(bx, by, bz) >= 0, "the WATCH is founded");
     const keep_t *k1 = keep_get(keep_at(bx, by, bz));
     CHECK(k1 && k1->kind == KD_WATCH, "it is a WATCH");
-    if (k1) {   /* the land answers (climate.c): a town's tended, greener than it was; its nests' dead to bare dirt; both
-                 * grow over its first season (TEND_D dawns), from the beacon and the nests out */
-        int green1 = green(bx, bz), tops = 0, dirt = 0, tops1 = 0, dirt1 = 0;
-        for (int s = 0; s < 4; s++) { int nx, nz; dark_nest_xz(k1, s, &nx, &nz); bare(nx, nz, &tops1, &dirt1); }
+    if (k1) {   /* the land answers (climate.c): a town's tended, greener than it was; it grows over its first season
+                 * (TEND_D dawns), from the beacon out */
+        int green1 = green(bx, bz);
         CHECK(keep_grown(k1) == 0, "a new town's land has not grown (%d days)", keep_grown(k1));
         int stores[NKR]; for (int r = 0; r < NKR; r++) stores[r] = k1->store[r];
         for (int d = 0; d < TEND_D; d++) keeps_dawn();
         for (int r = 0; r < NKR; r++) ((keep_t *)k1)->store[r] = (uint16_t)stores[r];   /* (the dawns' yields: not this test's) */
         int green2 = green(bx, bz);
-        for (int s = 0; s < 4; s++) { int nx, nz; dark_nest_xz(k1, s, &nx, &nz); bare(nx, nz, &tops, &dirt); }
-        printf("town land: %d flowers and young trees before, %d founded, %d a season on; nests: %d of %d grassy tops bare, then %d of %d\n",
-               green0, green1, green2, dirt1, tops1, dirt, tops);
+        printf("town land: %d flowers and young trees before, %d founded, %d a season on\n", green0, green1, green2);
         CHECK(green1 > green0 && green1 * 2 < green0 + green2, "founded, only round its beacon is greener (%d -> %d, of %d grown)", green0, green1, green2);
         CHECK(keep_grown(k1) == TEND_D, "a season of dawns grows it (%d days)", keep_grown(k1));
         CHECK(green2 >= green0 + 50, "a town's land is greener: 50+ more (the model: 8 in 128 more flowers and 6 in 256 more young trees on its open tops; %d -> %d)", green0, green2);
-        CHECK(dirt1 * 3 < dirt * 2, "its nests' bare land spreads (%d -> %d)", dirt1, dirt);
-        CHECK(tops >= 20 && dirt * 10 >= tops * 9, "its nests' land is bare dirt (%d of %d)", dirt, tops);
     }
     for (int r = 0; r < NKR; r++)
         CHECK(before[r] - inv_count(keep_res_item[r]) == c1[r], "paid the shown %s (%d, shown %d)", keep_res_name[r], before[r] - inv_count(keep_res_item[r]), c1[r]);
