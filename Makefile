@@ -344,7 +344,8 @@ $(B)/pico-play: hal/picoplay_view.c hal/picoplay.h
 	$(CC) $(CFLAGS) -DCPU_MHZ=$(BOARD_MHZ) $(INC) $(SDLC) $< -o $@ $(SDLL)
 
 # make pico-play PICO_ARGS=--native (PHOTOS=1 for the album, below): the window at the Pico's original 320x240 (any picoplay_view.c option works).
-PPELF = $(if $(PHOTOS),$(B)/picoplay-photos.elf,$(B)/picoplay.elf)
+# The window build has real photo storage by default (PLAIN=1: the 1 KB-blob build the scenes use).
+PPELF = $(if $(PLAIN),$(B)/picoplay.elf,$(B)/picoplay-photos.elf)
 pico-play: $(PPELF) $(B)/pico-play
 	$(B)/pico-play --elf $(PPELF) $(PICO_ARGS)
 
