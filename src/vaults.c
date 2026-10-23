@@ -268,9 +268,6 @@ static bool open_floor(int x, int y, int z)
 /* One more of room k's Glooms, at the free spot farthest from the player. */
 static bool spawn_one(int k, uint32_t f)
 {
-    int free_i = -1;
-    for (int i = 0; i < MAX_MOBS; i++) if (!mobs[i].type) { free_i = i; break; }
-    if (free_i < 0) return false;
     int bx = 0, bz = 0, bd = -1, y = cur.y0 + 1;
     uint32_t h = hash4(cur.cx, k, cur.cz, f);
     for (int j = 0; j < 25; j++) {
@@ -283,6 +280,8 @@ static bool spawn_one(int k, uint32_t f)
         if (d > bd) { bd = d; bx = x; bz = z; }
     }
     if (bd < 0) return false;
+    int free_i = mob_slot(MN_PET);                         /* a guard takes a free slot, or a grazer's (never a pet's or a hunter's), by need (mobs.h) */
+    if (free_i < 0) return false;
     mob_t *m = &mobs[free_i];
     memset(m, 0, sizeof *m);
     m->type = MOB_GLOOM; m->hp = 20; m->room = (uint8_t)(k + 1);

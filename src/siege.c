@@ -262,9 +262,6 @@ static void start(int t)
 static void spawn_one(const keep_t *k)
 {
     if (N.next >= N.nq) return;
-    int free_i = -1;
-    for (int i = 0; i < MAX_MOBS; i++) if (!mobs[i].type) { free_i = i; break; }
-    if (free_i < 0) return;
     int s = N.side[N.next], x = 0, z = 0, y = 0;
     bool below = N.land.deep && s == 0;   /* DEEP: up from under the town, by the beacon */
     for (int t = 0; t < 16; t++) {
@@ -274,6 +271,8 @@ static void spawn_one(const keep_t *k)
         y = colh_at(x, z);
         if (open_at(x, y, z)) break;
     }
+    int free_i = mob_slot(MN_PET);                         /* a guard takes a free slot, or a grazer's (never a pet's or a hunter's), by need (mobs.h) */
+    if (free_i < 0) return;
     mob_t *m = &mobs[free_i];
     memset(m, 0, sizeof *m);
     int kind = N.kind[N.next++];

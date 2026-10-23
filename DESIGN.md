@@ -172,6 +172,12 @@ autumn it is away. It is a mob only when you come within 14 blocks (den_wanted),
 1.2 creeping. Whether it can hurt you is its mass against the prey window (life.h, den_harms); the hunters of today's worlds are 50 kg
 at most, so none can yet (the bite is in, not reached). TK_CAVE logs a den walked up to, a den hunter met, and cave life seen.
 
+Mob slots by need (LIFE.md 4.1, mobs.c mob_slot): the 8 slots go, lowest to go first, to a grazer sent to cover, a grazer out of your sight,
+a grazer in it, a pet, a hunter; a vault's guards, a ruin's and a march's raiders are never taken. A new hunter (a night's Gloom, a fox, a
+den's) with no slot free takes the lowest need's; a pet takes a grazer's; a guard takes a free slot or a grazer's. A mob out of sight is
+taken at once (as if it had walked off); a grazer in sight is sent to cover instead: it trots away from you and its slot is given once it is
+out of sight, so nothing vanishes in view. TK_SLOT logs each (taken, or sent to cover, with the need asked and the need given up).
+
 Body heat (body.c, milestone 16): what you feel sets a heat your body drifts to, half the way in 30 game minutes, as
 Cataclysm: DDA's: the air (the climate with its season, 5 C either side by the hour, under ground the year's mean as a
 cave's), less the wind where it reaches you (3 C, a storm's up to 8), less wet clothes (soaked: 15 C), plus a placed

@@ -57,6 +57,13 @@ int wild_hour(void);                       /* grazers out by the hour, per 256: 
 #define DIE_T    18                        /* frames from a kill to gone: a red squash, then a puff */
 #define PUFF_T   6                         /* the last frames of those: the puff */
 extern mob_t mobs[MAX_MOBS];
+/* The 8 slots go by need (LIFE.md 4.1), lowest first to go: a grazer sent to cover, one out of your sight, one in it, a pet, a hunter, then a
+   dungeon's guards and a march's raiders, which are never taken. mob_slot(n) is a free slot, or the lowest need below n made free: a mob out of
+   sight is taken at once; a grazer in sight is sent to cover (it walks off, taken once out of sight) and -1 is returned until it has gone. */
+enum { MN_COVER, MN_FAR, MN_SEEN, MN_PET, MN_HUNTER, MN_GUARD };
+int  mob_need(const mob_t *m);
+bool mob_unseen(const mob_t *o);                 /* out of your sight: far, off to the side or behind, or you in a cave (mobs.c) */
+int  mob_slot(int need);
 extern bool gloom_ways;                    /* a Gloom steers round what is in its way (mobs.c); tests: false = the straight chase */
 extern bool wild_rest;                     /* more grazers out than the hour holds: one goes to rest (mobs.c); tests that place their own: false */
 void mobs_clear(void);

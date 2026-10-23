@@ -241,6 +241,46 @@ int wild_cap(int season, int grazers, bool land, bool rain, int hour, int dice)
 
 static bool graze_on(int b) { return b == GRASS || b == SNOW; }   /* grazers stand on grass, and on the snow over it */
 
+/* ---------- the slots, by need (LIFE.md 4.1) ---------- */
+/* Out of your sight: you in a cave or a dungeon sees none out in the open; else far, or off to the side or behind. */
+bool mob_unseen(const mob_t *o)
+{
+    int ps = sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));
+    float dx = o->x - P.x, dz = o->z - P.z, d2 = dx * dx + dz * dz, fx = fcos(P.yaw), fz = fsin(P.yaw);
+    bool deep = ps != 0 && (P.y < SEA - 4 || ps > SKY_R);
+    return deep || d2 > 16.0f * 16.0f || (d2 > 6.0f * 6.0f && (dx * fx + dz * fz < 0 || (dx * fx + dz * fz) * (dx * fx + dz * fz) < 0.09f * d2));
+}
+
+static bool mob_grazer(const mob_t *m) { return (m->type == MOB_BUNNY || m->type == MOB_BOAR) && !m->pet && !m->pad3; }
+
+int mob_need(const mob_t *m)
+{
+    if (m->pet) return MN_PET;
+    if (m->room || m->pad3 || (m->type == MOB_GLOOM && m->pad4)) return MN_GUARD;   /* a vault's, a march's, a ruin's */
+    if (m->type == MOB_GLOOM || m->type == MOB_FOX) return MN_HUNTER;
+    return (m->pad0 & 64) ? MN_COVER : mob_unseen(m) ? MN_FAR : MN_SEEN;
+}
+
+int mob_slot(int need)
+{
+    int lo = -1, ln = need;
+    float ld = 0;
+    for (int i = 0; i < MAX_MOBS; i++) if (!mobs[i].type) return i;
+    for (int i = 0; i < MAX_MOBS; i++) {
+        const mob_t *m = &mobs[i];
+        if (m->dying) continue;                                   /* (gone in a moment anyway) */
+        int n = mob_need(m);
+        float dx = m->x - P.x, dz = m->z - P.z, d2 = dx * dx + dz * dz;
+        if (n < ln || (n == ln && lo >= 0 && d2 > ld)) { lo = i; ln = n; ld = d2; }
+    }
+    if (lo < 0) return -1;
+    mob_t *v = &mobs[lo];
+    int how = need << 1 | ln << 4;
+    if (mob_unseen(v)) { trail(TK_SLOT, how); v->type = 0; return lo; }   /* out of sight: it is gone, as if it had walked off */
+    if (mob_grazer(v) && !(v->pad0 & 64)) { v->pad0 |= 64; trail(TK_SLOT, how | 1); }   /* in sight: it walks off, and is taken once it is out of it */
+    return -1;
+}
+
 /* A hunter comes out where its cell has hunters: one at a time, most at dusk and dawn, when foxes hunt; at the usual
    count about one in three minutes near you (a spawn's try every 40 frames, a third of them for the wild). */
 static bool spawn_fox(mob_t *m, int x, int y, int z, uint32_t r)
@@ -259,11 +299,12 @@ static bool spawn_fox(mob_t *m, int x, int y, int z, uint32_t r)
 
 /* A den's hunter (dens.c, LIFE.md 10): in winter it lies asleep a few blocks inside its cave (pad0 bit 4), in spring it is out at the mouth, hungry.
    Put in the world only as you come within 14 blocks of the den, one at a time; bit 8 marks it, 16 met (trail), 32 woken. It wakes as you walk up (2.5 blocks, 1.2 if you creep). */
-static void den_spawn(int free_i)
+static bool den_spawn(int free_i)
 {
     den_t d;
-    if (!den_wanted(&d)) return;
-    for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_FOX && (mobs[i].pad0 & 8) && !mobs[i].pet) return;
+    if (!den_wanted(&d)) return false;
+    for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_FOX && (mobs[i].pad0 & 8) && !mobs[i].pet) return false;
+    if (free_i < 0 && (free_i = mob_slot(MN_HUNTER)) < 0) return false;   /* (a hunter that finds the slots full takes the lowest need's) */
     mob_t *m = &mobs[free_i];
     float bx, by, bz;
     int st = den_state(&d);
@@ -274,6 +315,13 @@ static void den_spawn(int free_i)
     m->x = bx; m->y = by; m->z = bz;
     m->pad0 = (uint8_t)(8 | (st == DS_ASLEEP ? 4 : 0));
     den_filled(&d);
+    return true;
+}
+
+static void give_hunter(const mob_t *h)
+{
+    int k = mob_slot(MN_HUNTER);
+    if (k >= 0) mobs[k] = *h;
 }
 
 static void spawn(uint32_t frame)
@@ -284,15 +332,15 @@ static void spawn(uint32_t frame)
         if (mobs[i].pet) continue;
         if (mobs[i].type == MOB_GLOOM) nh++; else np++;
     }
-    if (free_i < 0) return;
-    den_spawn(free_i);
-    if (mobs[free_i].type) return;                              /* (a den's hunter took the slot) */
+    mob_t spare;                                                /* slots full: a hunter is made here, then given a slot by need */
+    bool full = free_i < 0;
+    if (den_spawn(free_i)) return;                              /* (a den's hunter took a slot) */
     uint32_t r = hash4((int)frame, 7, 11, 91);
     float a = (float)(r & 1023) * (2 * PI_F / 1024), d = 12.0f + (float)((r >> 10) % 13);   /* 12-24 blocks: out where a herd is seen grazing before it sees you */
     int x = ffloor(P.x + fcos(a) * d), z = ffloor(P.z + fsin(a) * d);
     if (!in_window(x, z)) return;
     bool hostile = (r >> 14) % 3 != 0, land = land_stage(x, z) >= 0;
-    mob_t *m = &mobs[free_i];
+    mob_t *m = full ? &spare : &mobs[free_i];
     if (hostile) {
         int cap = director_cap(night_most());
         if (S.nights != NIGHTS_NONE && nh < cap && !sun_near((float)x + 0.5f, (float)z + 0.5f, 12) &&   /* a sun stone keeps them away, */
@@ -302,12 +350,13 @@ static void spawn(uint32_t frame)
                     memset(m, 0, sizeof *m);
                     m->type = MOB_GLOOM; m->hp = 20;
                     m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
+                    if (full) give_hunter(&spare);
                     return;
                 }
         if (mood.night && (!land || !((r >> 26) & 1))) return;   /* by day (no Gloom in the open) or in a woken land: a try for a grazer */
     }
     int y = colh[col_of(x, z)], ssn = season_now();
-    if (spawn_fox(m, x, y, z, r)) return;
+    if (spawn_fox(m, x, y, z, r)) { if (full) give_hunter(&spare); return; }
     int g = wild_grazers(x, z), cap = wild_cap(ssn, g, land, climate_wet() >= SHELTER_RAIN, wild_hour(), (int)(hash4((int)frame, 3, 17, 95) & 255));
     bool moonlit = mood.night && moon_light() > 0;        /* fewer Glooms out: the grazers come out by a full moon, half as many */
     if (moonlit) cap /= 2;
@@ -326,16 +375,16 @@ static void spawn(uint32_t frame)
         ng += alone;
     }
     if (ng > cap && wild_rest) {                                        /* more out than the hour holds: one goes to rest in cover, out of your sight */
-        int far = -1; float fd = 0, fx = fcos(P.yaw), fz = fsin(P.yaw);
+        int far = -1; float fd = 0;
         for (int i = 0; i < MAX_MOBS; i++) {
             const mob_t *o = &mobs[i];
             float dx = o->x - P.x, dz = o->z - P.z, d2 = dx * dx + dz * dz;
-            bool unseen = deep || d2 > 16.0f * 16.0f || (d2 > 6.0f * 6.0f && (dx * fx + dz * fz < 0 || (dx * fx + dz * fz) * (dx * fx + dz * fz) < 0.09f * d2));   /* far, or off to the side or behind */
-            if ((o->type == MOB_BUNNY || o->type == MOB_BOAR) && !o->pet && !o->pad3 && !o->dying && unseen && d2 > fd) far = i, fd = d2;
+            if (mob_grazer(o) && !o->dying && mob_unseen(o) && d2 > fd) far = i, fd = d2;
         }
         if (far >= 0) { trail(TK_WILD, WA_SHELTER | mobs[far].type << 3 | 64); mobs[far].type = 0; }
         return;
     }
+    if (full) return;                                                   /* (a grazer takes only a free slot) */
     if (ng >= cap || np >= MAX_MOBS - 2 || (sky_S < 2 && !moonlit) || !graze_on(get(x, y - 1, z)) || !standable(x, y, z)) return;   /* room for a fox and a Gloom */
     memset(m, 0, sizeof *m);
     int gk = eco_trait(x, z, EK_GRAZER, hash4((int)frame, x, z, 92)) & 255;   /* one of the cell's two kinds, by heads: its mass makes it what it is */
@@ -639,8 +688,7 @@ static void pets_sync(void)
         bool near = in_window(ffloor(pt->x), ffloor(pt->z)) && dx * dx + dz * dz < 20.0f * 20.0f;
         if (k >= 0 && !near) { mobs[k].type = 0; continue; }
         if (k >= 0 || !near) continue;
-        for (int i = 0; i < MAX_MOBS && k < 0; i++) if (!mobs[i].type) k = i;
-        for (int i = 0; i < MAX_MOBS && k < 0; i++) if (!mobs[i].pet) k = i;   /* a wild one makes room */
+        k = mob_slot(MN_PET);                                    /* a free slot, or a grazer's: it walks off first */
         if (k < 0) continue;
         mob_t *m = &mobs[k];
         memset(m, 0, sizeof *m);
@@ -1033,6 +1081,7 @@ void mobs_update(uint32_t frame)
         float dx = P.x - m->x, dz = P.z - m->z, d2 = dx * dx + dz * dz;
         if (m->pad3 && !in_window(ffloor(m->x), ffloor(m->z))) { siege_lost(m); m->type = 0; continue; }   /* a raider: only the window's edge */
         if (!m->pet && !m->pad3 && (d2 > 26.0f * 26.0f || !in_window(ffloor(m->x), ffloor(m->z)))) { m->type = 0; continue; }
+        if ((m->pad0 & 64) && !m->dying && mob_grazer(m) && mob_unseen(m)) { m->type = 0; continue; }   /* sent to cover (mob_slot): out of your sight now, its slot goes to the need */
         if (m->dying && --m->dying == 0) { m->type = 0; continue; }
         if (m->dying && m->dying <= PUFF_T) continue;          /* smoke now: it hangs where the body was */
         if (m->hurt) m->hurt--;
@@ -1183,6 +1232,10 @@ void mobs_update(uint32_t frame)
                 m->flee--;
                 float inv = isqrt_f(d2 + 0.001f);
                 wx = -dx * inv; wz = -dz * inv; sp = 0.11f * kind_speed(m->type, m->gene);
+            }
+            if (m->pad0 & 64) {                                 /* sent to cover: away from you at a trot, to be out of your sight */
+                float inv = isqrt_f(d2 + 0.001f);
+                wx = -dx * inv; wz = -dz * inv; sp = 0.07f * kind_speed(m->type, m->gene);
             }
             for (int j = 0; j < MAX_MOBS; j++) {               /* a fox near: away from it, as fast as its age lets it */
                 const mob_t *o = &mobs[j];

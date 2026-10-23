@@ -57,6 +57,7 @@ fauna    build/fauna
 flora    build/flora
 bodies   build/bodies
 hunt     build/hunt
+slots    build/slots
 floor    build/floor
 storm    build/storm
 water    build/water

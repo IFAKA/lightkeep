@@ -231,9 +231,6 @@ static bool open_floor(int x, int y, int z) { return get(x, y, z) == AIR && get(
 
 static void spawn_one(uint32_t f)
 {
-    int free_i = -1;
-    for (int i = 0; i < MAX_MOBS; i++) if (!mobs[i].type) { free_i = i; break; }
-    if (free_i < 0) return;
     int bx = 0, bz = 0, bd = -1;
     for (int j = 0; j < 15; j++) {         /* the free spot farthest from the player */
         int x, z;
@@ -243,6 +240,8 @@ static void spawn_one(uint32_t f)
         if (d > bd) { bd = d; bx = x; bz = z; }
     }
     if (bd < 0) return;
+    int free_i = mob_slot(MN_PET);                         /* a guard takes a free slot, or a grazer's (never a pet's or a hunter's), by need (mobs.h) */
+    if (free_i < 0) return;
     mob_t *m = &mobs[free_i];
     memset(m, 0, sizeof *m);
     m->type = MOB_GLOOM; m->hp = 20; m->pad4 = 1;
