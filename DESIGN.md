@@ -470,6 +470,26 @@ No creature is sent at you (LIFE.md 13-16): every danger is one of the land's hu
 Iron is the top tier on purpose: past it the night does not soften (a hunter reads your light, not your sword), and a town's hunters are the cell's own (their hp by their mass):
 the night is won at the mouths, so what grows next is lights, towns and regions, not the sword.
 
+## Life is one model (LIFE.md)
+A plant, a fungus and an animal are one thing: a point in seven numbers (mass, source, medium, hour, group, life, boldness), each set by the place
+and a dice roll (life.h, kinds.c, eco.c). Only the source differs (sun, dead, living). There is no list of creatures with their own rules.
+- **The food web is not a table.** A kind eats another when the other's mass is inside its prey window (about 1.5 decades under its own on land, more in
+  water, widened by its group) and they meet in the same medium and hour (build/eco proves the web holds: connectance 0.05-0.30, nothing gone for good).
+- **Four render tiers, by what you can do with it** (not by what it is): the **mob slot** (a body you fight, feed, tame or are hurt by; 8, shared by need:
+  a hunter at your food or you, a pet, a grazer in view, a grazer out of view, a dungeon guard; the lowest goes to cover), the **small slot** (moves and reacts
+  but is not fought: birds, frog, bat, dragonfly, heron, mouse, otter, cave cricket, moths), the **field** (many tiny ones, a hash of square, hour and cell, 0 B:
+  fish shadows, tadpoles, water striders, crayfish, worms) and the **sign** (what it left: tracks, droppings, webs, spraints). A kind may be in more than one.
+- **State only where play pushes back.** The eco cell (16 B) holds big grazers, hunters, the small ones at your stores, your food and boldness; the rest is
+  worked out when looked at.
+- **How a hunter harms** (mobs.c hunter_harm): only one of 25 kg or more whose prey window, widened by its pack (5 usual, 12 most), its hunger (spring wake,
+  thin grazers, the hungry week after full moon) and its boldness (what the cell inherited, what it learned of your food, less what it learned of harm), holds
+  you (70 kg). It watches from 22 blocks, follows at 9 with a growl, and bites no sooner than 3 s later; a light of 4 or more at you sends it off; the moon
+  sets its hours (the dark ones before moonrise, else a seventh as often). The signs come before every bite (build/harm).
+- **The night is the cells' own.** The Gloom is gone: hunters come to your food (a town's darkest way, a camp's open crops) by these rules (siege.c).
+- **Caves and dens.** A cave's life comes from the sky above it (zones: mouth, roost, deep; dens.c): dens of the land's hunters at wood-edged mouths,
+  bats and guano in a roost, pale life (cave crickets, blind white fish, spiders) deep, thin by design. A winter den sleeps, a spring one wakes hungry.
+- Found by sight: the album's last entries are these lives (album.c; a find is a life seen close, in front, not behind a block).
+
 ## Words on screen
 The code keeps its old names; the screen says the plain word. One word means one thing, and `lint-ui.sh`
 fails the build if an old word is on screen (words.c's name ideas may use any word).
