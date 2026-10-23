@@ -1346,7 +1346,7 @@ static void play_update(const input_t *in)
     bool water = in_water(0.0f) || in_water(0.4f), sneak = (held & (BTN_B | BTN_SNEAK)) && !P.flying;
     float speed = 0.143f;                                      /* 4.3 blocks/s, Minecraft walking */
     bool boots = has_gift(GF_BOOTS) && M.mode != MODE_CREATIVE;
-    if (P.flying) speed *= 2.5f;                               /* ~10.8 blocks/s, Minecraft creative flight */
+    if (P.flying) { }                                          /* flight is walking speed (4.3 blocks/s): the world streams in no faster than a walker's, which the Pico's update can carry (PICO.md) */
     else if (water) speed *= boots ? 0.6f : 0.47f;             /* ~2 blocks/s swimming (2.6 with the boots) */
     else if (sneak) speed *= 0.3f;
     else if (gliding) speed *= 1.9f;                           /* the wings: ~8 blocks/s through the air */
