@@ -592,10 +592,13 @@ static void settle(int li)
         keep_land_yield(MAX_KEEPS + li * 4 + j, y);
         for (int r = 0; r < NKR; r++) out[r] += y[r];
     }
+    uint32_t need = (uint32_t)UPKEEP * (uint32_t)l->nk, fed = need && out[KR_CROP] < need ? out[KR_CROP] * 100 / need : 100;   /* its people eat first: short, the share fed makes the rest */
+    out[KR_CROP] = out[KR_CROP] > need ? out[KR_CROP] - need : 0;
+    for (int r = 0; r < NKR; r++) if (r != KR_CROP) out[r] = out[r] * fed / 100;
     for (int j = 0; j < l->nk; j++) {
         int p = MK[li * 4 + j].work - 1;
         if (p < 0) continue;
-        uint32_t can = (uint32_t)works_rate(MAX_KEEPS + li * 4 + j);   /* hundredths a day, as its land's raw allows */
+        uint32_t can = (uint32_t)works_rate(MAX_KEEPS + li * 4 + j) * fed / 100;   /* hundredths a day, as its land's raw allows (and its people are fed) */
         for (int r = 0; r < NKR; r++) if (works_in[p][r]) { uint32_t c = out[r] * 100 / works_in[p][r]; if (c < can) can = c; }
         for (int r = 0; r < NKR; r++) out[r] -= works_in[p][r] * can / 100;
         out[NKR + p] += can;               /* (products in hundredths) */

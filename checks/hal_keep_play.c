@@ -225,10 +225,10 @@ int main(void)
               "the first town: its nearest (%s) mouth's middle is an old pit, 2 deep", dark_side_name[best]);
     }
 
-    /* the tier: the next costs twice the first */
+    /* the tier: the next costs 2^0.9 = 1.87 times the first */
     uint16_t c2[NKR];
     keep_cost(KD_WATCH, bx + 200, bz, c2);
-    CHECK(abs(c2[KR_STONE] - 2 * c1[KR_STONE]) <= 1 && abs(c2[KR_ORE] - 2 * c1[KR_ORE]) <= 1, "keep 2 costs 2x (%d, %d after %d, %d)", c2[KR_STONE], c2[KR_ORE], c1[KR_STONE], c1[KR_ORE]);
+    CHECK(abs(c2[KR_STONE] * 100 - 187 * c1[KR_STONE]) <= 100 && abs(c2[KR_ORE] * 100 - 187 * c1[KR_ORE]) <= 100, "keep 2 costs 1.87x (%d, %d after %d, %d)", c2[KR_STONE], c2[KR_ORE], c1[KR_STONE], c1[KR_ORE]);
 
     /* ---------- a night's danger is the land's, not the distance: the same hunters 300 out as their land holds ---------- */
     int kg0, kg1, p0 = dark_land_hunters(bx, bz, &kg0), p1 = dark_land_hunters(bx + 300, bz, &kg1);

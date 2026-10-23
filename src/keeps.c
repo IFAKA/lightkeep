@@ -4,7 +4,7 @@
  * A keep is a BEACON founded by paying its cost at it (no new block id). Its decisions are where
  * (the site: what the land within KEEP_LAND blocks yields a day, and how much of it other keeps
  * already hold: overlapping land yields once), what (four kinds, each with its own effect and cost
- * mix, each resource in two kinds' costs) and when (the tier: keep n costs n times the first).
+ * mix, each resource in two kinds' costs) and when (the tier: keep n costs n^0.9 times the first).
  * Every number is on a screen when the decision is made: holding a BEACON shows the site where the
  * player stands, placing one opens the founding screen, and PLAN's KEEPS tab lists them all.
  *
@@ -40,8 +40,9 @@ const char *const keep_res_name[NKR] = {"LOG", "COBBLE", "IRON", "WHEAT"};
 static const uint16_t DAY_MED[NKR] = {4, 12, 2, 4};
 static const uint16_t RATE[NKR] = {250, 27, 44, 47};   /* per 1000 of the land's raw count (fitted to DAY_MED) */
 static const uint8_t  USES[NKD][NKR] = {{0, 1, 1, 0}, {1, 0, 0, 1}, {1, 0, 1, 0}, {0, 1, 0, 1}};
-static const uint16_t PRICE[NKD] = {87, 138, 166, 50};   /* hundredths of a tier's cost (build/balance --keeps --fit on the night of the hunters at your food) */
-#define COST_H  82                         /* hundredths of an hour: half of each mix at the fitted scale (0.5 x 1.645) */
+static const uint16_t PRICE[NKD] = {88, 134, 168, 50};   /* hundredths of a tier's cost (build/balance --keeps --fit on the night of the hunters at your food) */
+#define COST_H  94                         /* hundredths of an hour: half of each mix at the fitted scale (0.5 x 1.871) */
+static const uint16_t TIERP[17] = {0, 100, 187, 269, 348, 426, 502, 576, 650, 722, 794, 865, 936, 1006, 1075, 1144, 1213};   /* hundredths of tier^0.9: the tier curve's fitted power (build/balance --keeps, hal/keeps_fit_tier.sh) */
 
 static struct {
     uint32_t magic;
@@ -53,6 +54,8 @@ static uint8_t unfed[KEEPS_ALL];           /* 1: the town ate nothing at the las
 static int hud_cx = 1 << 30, hud_cz;       /* the site the HUD shows: cached by lattice cell */
 static uint16_t hud_site[NKR];
 static int hud_shared, hud_on;
+
+static int tierp(int t) { return TIERP[t > 16 ? 16 : t]; }   /* (the 16th keep is the last: a 17th is asked about, never founded) */
 
 static int hdist(float dx, float dz)
 {
@@ -132,7 +135,7 @@ static bool road_near(int x, int z)
     return false;
 }
 
-/* The next keep's cost at x, z: (keeps + 1) x a tier-0 cost, its kind's price, a quarter off by a ROAD.
+/* The next keep's cost at x, z: (keeps + 1)^0.9 x a tier-0 cost, its kind's price, a quarter off by a ROAD.
    In a claimed march: the march's own tier, a quarter off (its first keep is a ROAD), WILD half again. */
 void keep_cost(int kind, int x, int z, uint16_t out[NKR])
 {
@@ -140,7 +143,7 @@ void keep_cost(int kind, int x, int z, uint16_t out[NKR])
     if (mul) tier = mt, off = 75 * mul / 100;
     for (int r = 0; r < NKR; r++) {
         uint32_t unit = DAY_MED[r] * 5u;                    /* an hour of a median site */
-        out[r] = USES[kind][r] ? (uint16_t)((unit * COST_H * PRICE[kind] * (uint32_t)tier * (uint32_t)off + 500000) / 1000000) : 0;
+        out[r] = USES[kind][r] ? (uint16_t)(((uint64_t)unit * COST_H * PRICE[kind] * tierp(tier) * (uint32_t)off + 50000000) / 100000000) : 0;
     }
 }
 
@@ -317,7 +320,7 @@ bool keep_hud(char l[3][48], int *col)
     hud_on = 1;
     ui_fmt(l[0], 48, "A DAY HERE: %d LOG %d COBBLE %d IRON %d WHEAT", hud_site[0], hud_site[1], hud_site[2], hud_site[3]);
     ui_fmt(l[1], 48, "HELD BY YOUR TOWNS: %d%%   HUNTERS: A PACK OF %d", hud_shared, dark_pack_at(ffloor(P.x), ffloor(P.z)));
-    ui_fmt(l[2], 48, "PLACE IT TO BUILD TOWN %d (COSTS X%d)", keeps_n() + 1, keeps_n() + 1);
+    ui_fmt(l[2], 48, "PLACE IT TO BUILD TOWN %d (COSTS X%d.%02d)", keeps_n() + 1, tierp(keeps_n() + 1) / 100, tierp(keeps_n() + 1) % 100);
     *col = hud_shared >= 50;
     return true;
 }
