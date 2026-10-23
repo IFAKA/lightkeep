@@ -53,16 +53,27 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #define LK_EDGE4 1                         /* the same for the rays midway along the edges of a coarse cell that splits (coarse_row()) */
 #endif
 #ifndef LK_GOV
-#define LK_GOV 0                           /* 1: a frame governor (render_gov_step): when the last whole frame traced more than LK_GOV_HI rays the picture steps down one of LK_GOV_MAX levels, lighting detail first (1 no ambient occlusion, 2 water without its mirror, 3 no look blend or cloud shadows, 4 far water opaque), then resolution (5 flat 4x4 at any distance, 6 coarse edges on leaves too, 7 water, leaves and plants flat, 8 a shadow's edge does not split a cell, 9-11 flat wherever four depths are alike), back up under LK_GOV_LO */
+#define LK_GOV 0                           /* 1: a frame governor (render_gov_step): when the cost the last whole frame's rays imply is over LK_GOV_BUDGET (which follows LK_MHZ) the picture goes down the levels of LK_GOV_MAX, lighting detail first (1 no ambient occlusion, 2 water without its mirror, 3 no look blend or cloud shadows, 4 far water opaque), then resolution (5 flat 4x4 at any distance, 6 coarse edges on leaves too, 7 water, leaves and plants flat, 8 a shadow's edge does not split a cell, 9-11 flat wherever four depths are alike), and back up when a finer level is predicted under the budget */
 #endif
 #ifndef LK_SEE_FAR
 #define LK_SEE_FAR 8                       /* blocks: water farther than this is opaque at LT_SEE */
 #endif
-#ifndef LK_GOV_HI
-#define LK_GOV_HI 3200                     /* rays a frame: the walk, turn and tree scenes cost 15-20 M insns at 4.7-6.7k, still and night 10-11 M at 3.6-4.2k (an 8 M floor of filling and colouring, 1.5-2k a ray over it) */
+#ifndef LK_MHZ
+#define LK_MHZ 250                         /* the chip's clock: the governor's budget follows it */
 #endif
-#ifndef LK_GOV_LO
-#define LK_GOV_LO 2400                     /* (to go finer: under this, and the finer level's last count, if recent, under HI) */
+#ifndef LK_UPD_INSNS
+#define LK_UPD_INSNS 150000                /* instructions a frame's update, plan and sound take on core 0 (measured: 110 k in the five scenes), at 4.4 cycles each */
+#endif
+/* The budget, in instructions the drawing may take in a 30 fps frame (33.3 ms): the two cores give 2 x 33.3 ms x MHz cycles; core 0 spends
+   the update's cycles (LK_UPD_INSNS x 4.4) first; the drawing runs at about 1.5 cycles an instruction (PICO.md). At 250 MHz: 10.7 M. */
+#ifndef LK_GOV_BUDGET
+#define LK_GOV_BUDGET ((2u * 33333u * LK_MHZ - LK_UPD_INSNS * 44u / 10u) * 10u / 15u)
+#endif
+#ifndef LK_GOV_BASE
+#define LK_GOV_BASE 4710000u               /* instructions of a frame that do not follow the rays (sky, fill, colouring, sprites): the fit over the 5 scenes */
+#endif
+#ifndef LK_GOV_MARGIN
+#define LK_GOV_MARGIN 400000u              /* a finer level is tried only if it is predicted this far under the budget (the model is off by 0.55 M rms; a wrong try costs a few frames and is not repeated for 150) */
 #endif
 #define LK_GOV_MAX 11
 /* What the governor's light levels drop (gov_lt), apart from the resolution's (gov_res, GOV_LVL below). */
@@ -72,10 +83,13 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #define LT_WATER 8                         /* the water: its own column's palette (not the zones' mix), no mirror */
 #define LT_SEE   16                        /* the water far off is opaque (no seeing the bottom) */
 #if LK_GOV
-static uint32_t gov_rays[NCORES];          /* rays this core traced since the last render_gov_step */
+static uint32_t gov_w[NCORES];             /* the cost of the rays this core traced since the last render_gov_step, in instructions (by what a ray hit) */
+#define GOV_W_SOLID 2019                   /* instructions a ray that hits a solid block costs, one that hits leaves, one that hits water: a fit (render_gov_step) */
+#define GOV_W_LEAF  1823
+#define GOV_W_WATER 2970
 #define GOV_LVL gov_res
 #define GOV_LT(b) (gov_lt & (b))
-#define GOV_RAM (sizeof gov_rays + sizeof gov_hold + sizeof gov_whole + sizeof gov_seen + sizeof gov_at + sizeof gov_t + sizeof gov_lt + sizeof gov_res)
+#define GOV_RAM (sizeof gov_w + sizeof gov_hold + sizeof gov_whole + sizeof gov_seen + sizeof gov_at + sizeof gov_t + sizeof gov_lt + sizeof gov_res)
 #else
 #define GOV_LVL 0
 #define GOV_LT(b) 0
@@ -604,7 +618,7 @@ uint8_t gov_lvl;                           /* the governor's level now (0: the f
 #if LK_GOV
 static uint8_t gov_lt, gov_res;            /* the level's light drops (LT_*) and resolution step */
 static uint8_t gov_hold;                   /* frames before the level may change again */
-static uint32_t gov_seen[LK_GOV_MAX + 1];  /* the rays of the last whole frame at each level, and when (gov_t): a finer level that cost too much a moment ago is not tried again at once */
+static uint32_t gov_seen[LK_GOV_MAX + 1];  /* the cost the last whole frame implied at each level, and when (gov_t): a finer level that cost too much a moment ago is not tried again at once */
 static uint32_t gov_at[LK_GOV_MAX + 1], gov_t;
 static bool gov_whole;                     /* the last frame drew all of the view: its rays are the cost of a view */
 #endif
@@ -2682,9 +2696,6 @@ static int st_why(const samp_t *A, const samp_t *B, const samp_t *C, const samp_
 static inline __attribute__((always_inline)) void trace(int i, int j, bool map, samp_t *s)
 {
     ST(RAYS);
-#if LK_GOV
-    gov_rays[CORE]++;
-#endif
     float a = cam.tv * (1.0f - (2.0f * (float)j + 1.0f) * (1.0f / RH));
     float b = cam.th * ((2.0f * (float)i + 1.0f) * (1.0f / RW) - 1.0f);
     if (map) { map_trace(b, a, s); return; }
@@ -2692,6 +2703,9 @@ static inline __attribute__((always_inline)) void trace(int i, int j, bool map, 
     uint32_t st0 = g_gfx.steps;
 #endif
     sample(cam.ex, cam.ey, cam.ez, cam.fx + cam.rx * b + cam.ux * a, cam.fy + cam.uy * a, cam.fz + cam.rz * b + cam.uz * a, LK_MAX_DIST * ONE, false, s);
+#if LK_GOV
+    gov_w[CORE] += !s->key ? 0u : s->b == LEAVES ? GOV_W_LEAF : s->b == WATER ? GOV_W_WATER : GOV_W_SOLID;   /* (a sky or fog miss is nearly free) */
+#endif
 #ifdef LK_STATS
     STADD(STEPS, g_gfx.steps - st0);
     if (!s->key) ST(R_MISS); else if (s->b == LEAVES) ST(R_LEAF); else if (s->b == WATER) ST(R_WATER); else ST(R_SOLID);
@@ -2916,8 +2930,9 @@ void render_frame(bool whole)
 #endif
 }
 
-/* The governor: before a frame is planned, from the rays the last one traced (the same count on every host: no clock). Only a frame that
-   drew the whole view says what a view costs; one level a step, and a wait after it, so the picture does not flicker between two. */
+/* The governor: before a frame is planned, from what the last whole frame's rays cost (a model, below; the same on every host: no clock). Only a frame
+   that drew the whole view says what a view costs. Too dear: down to the first level predicted to fit, at once, and a wait of 3 whole frames. Well under:
+   up, and a wait of 8; a finer level that came out too dear is not tried again for 150 frames. PICO.md, "The frame governor". */
 #if LK_GOV
 /* The levels, finest first: what each drops on top of those before it. The order is by the picture it costs for a million instructions saved,
    cheapest first (the numbers: PICO.md, "The frame governor"). */
@@ -2934,6 +2949,16 @@ static const struct { uint8_t lt, res; } gov_tab[LK_GOV_MAX + 1] = {
 static void gov_set(int l) { gov_lvl = (uint8_t)l; gov_lt = gov_tab[l].lt; gov_res = gov_tab[l].res; }
 #endif
 
+/* The cost model. A frame's instructions are a base the rays do not change (sky, fill, sprites, the strips: 4.7 M) plus the weighted rays W
+   (gov_w: 2019 instructions a ray that hits a block, 1823 leaves, 2970 water, a miss nothing) times a factor per level, gov_k in 1/1000 (the lighting
+   it drops makes each ray cheaper; level 0's includes the ambient occlusion). Fitted on the 5 scenes at every level, 8,700 frames: rms 0.55 M, no
+   scene's mean off by more than 0.25 M (a ray count alone: 0.99 M; the cells a ray walks added nothing). A sun map rebuild (1.1 M) is left out: it
+   is not repeated. gov_rw: the weighted rays at a level against level 0's, in 1/1000 (mean of the scenes; a scene with more flat ground drops less, so
+   a finer level is predicted too dear, never too cheap). */
+static const uint16_t gov_k[LK_GOV_MAX + 1] = { 1125, 1091, 1050, 972, 935, 934, 940, 947, 949, 1010, 1042, 1078 };
+static const uint16_t gov_rw[LK_GOV_MAX + 1] = { 1000, 1000, 1000, 1000, 1007, 993, 965, 918, 885, 684, 566, 451 };
+static uint32_t gov_cost(int lvl, uint32_t w) { return LK_GOV_BASE + (uint32_t)((uint64_t)gov_k[lvl] * w / 1000u); }
+
 void render_gov_step(void)
 {
 #if LK_GOV
@@ -2947,7 +2972,7 @@ void render_gov_step(void)
     gov_lt = LK_GOV_FIX_LT; gov_res = LK_GOV_FIX_RES; return;
 #endif
     uint32_t n = 0;
-    for (int c = 0; c < NCORES; c++) { n += gov_rays[c]; gov_rays[c] = 0; }
+    for (int c = 0; c < NCORES; c++) { n += gov_w[c]; gov_w[c] = 0; }
 #ifdef LK_GOV_CAL
     { /* (calibration, on the Pico model only: qemu's console through semihosting) */
         char b[48], *e = b + sizeof b - 1; *e = 0; *--e = '\n';
@@ -2962,16 +2987,28 @@ void render_gov_step(void)
 #ifdef LK_GOV_FIX
     gov_set(LK_GOV_FIX); return;                           /* (tests: one level for good) */
 #endif
+    gov_t++;                                               /* (every frame: a level seen too dear is not tried for 150 frames, 5 s, whether or not the view was redrawn) */
     if (!gov_whole) return;
     gov_whole = false;
-    gov_t++;
-    gov_seen[gov_lvl] = n; gov_at[gov_lvl] = gov_t;
+    const int cur = gov_lvl;
+    uint32_t est = gov_cost(cur, n);
+    gov_seen[cur] = est; gov_at[cur] = gov_t;
     if (gov_hold) { gov_hold--; return; }
 #ifdef LK_GOV_DEBUG
-    fprintf(stderr, "gov t=%u lvl=%d rays=%u\n", (unsigned)gov_t, gov_lvl, (unsigned)n);
+    fprintf(stderr, "gov t=%u lvl=%d w=%u est=%u\n", (unsigned)gov_t, cur, (unsigned)n, (unsigned)est);
 #endif
-    if (n > LK_GOV_HI && gov_lvl < LK_GOV_MAX) { gov_set(gov_lvl + 1); gov_hold = 3; }
-    else if (n < LK_GOV_LO && gov_lvl > 0 && !(gov_at[gov_lvl - 1] && gov_t - gov_at[gov_lvl - 1] < 150 && gov_seen[gov_lvl - 1] > LK_GOV_HI)) { gov_set(gov_lvl - 1); gov_hold = 8; }
+    const uint32_t bud = LK_GOV_BUDGET;
+    if (est + LK_GOV_MARGIN > bud) {                       /* too dear: the first coarser level predicted to fit, or the coarsest, at once */
+        int t = cur + 1;
+        while (t < LK_GOV_MAX && gov_cost(t, (uint32_t)((uint64_t)n * gov_rw[t] / gov_rw[cur])) + LK_GOV_MARGIN > bud) t++;
+        if (t <= LK_GOV_MAX) { gov_set(t); gov_hold = 3; }
+    } else if (cur > 0 && est + 2 * LK_GOV_MARGIN <= bud) {   /* well under: finer, if that level did not turn out too dear a moment ago */
+        int t = cur;
+        while (t > 0 && gov_cost(t - 1, (uint32_t)((uint64_t)n * gov_rw[t - 1] / gov_rw[cur])) + 2 * LK_GOV_MARGIN <= bud &&
+               !(gov_at[t - 1] && gov_t - gov_at[t - 1] < 150 && gov_seen[t - 1] + LK_GOV_MARGIN > bud)) t--;
+        if (t == cur && !(gov_at[t - 1] && gov_t - gov_at[t - 1] < 150 && gov_seen[t - 1] + LK_GOV_MARGIN > bud)) t--;   /* (the table is for the mean scene and may be too dear for this one: try one level) */
+        if (t < cur) { gov_set(t); gov_hold = 8; }
+    }
 #endif
 }
 
