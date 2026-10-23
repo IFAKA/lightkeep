@@ -65,6 +65,7 @@ V_cores := -DTEST_MENU_BUTTONS -DGAME_CORES=2 $(V_t)
 # the frame governor on, in a world at once (build/gov); and at dusk (build/gov-night: prof.sh's night)
 V_gov   = $(GOV) -DLK_AUTOSTART=1 $(V_t)
 V_chunk = -DLK_PROBE -DLK_GOV_FIX=0 -DLK_AUTO_MODE=MODE_CREATIVE $(V_gov)
+V_chunkcave = -DLK_PROBE -DLK_GOV_FIX=0 -DLK_AUTO_MODE=MODE_SURVIVAL -DLK_AUTO_CAVE -include hal/chunk_seed.h -DLK_AUTO_SEED=lk_chunk_seed $(V_gov)
 V_govn  = -DLK_START_TOD='(LK_DAY_LEN*17/20)' $(V_gov)
 V_tmf   := -DTEST_MENU_BUTTONS -DSVC_FLASHSIM $(V_t)
 V_tf    := -DSVC_FLASHSIM $(V_t)
@@ -78,7 +79,7 @@ V_vis   := -DLK_VISREC $(V_t)
 V_vis1  := -DLK_SCALE=1 -DLK_ADAPT=1 $(V_vis)
 V_shell := -DLK_SHELLREC -DLK_NOSUNMAP $(V_t)
 V_shellm := -DLK_SHELLREC $(V_t)
-VARIANTS := vis vis1 shell shellm plain sdl fp fpsdl t gov govn chunk tm tn p cover cores tmf tf lksdl lksdldev map
+VARIANTS := vis vis1 shell shellm plain sdl fp fpsdl t gov govn chunk chunkcave tm tn p cover cores tmf tf lksdl lksdldev map
 
 define VARIANT
 $(O)/$(1)/%.o: %.c $(STAMP)
@@ -144,6 +145,8 @@ $(call game,gov,gov,$(LKT_) hal/hal_gov.c)
 $(call game,gov-night,govn,$(LKT_) hal/hal_gov.c)
 # build/chunk SCENE [frames] [dir]: a walk or flight never shows a column inside the view that is not made yet (hal/hal_chunk.c)
 $(call game,chunk,chunk,$(LKT_) hal/hal_chunk.c)
+# build/chunkcave SCENE: the same walk in survival, starting in a cave room (CHUNK_SEED=n picks the world): no sky shows in a cave
+$(call game,chunkcave,chunkcave,$(LKT_) hal/hal_chunk.c)
 # build/farpic DIR: pictures of the far view and the made world's edge (hal/hal_farpic.c; to look at, not a check)
 $(call game,farpic,chunk,$(LKT_) hal/hal_farpic.c)
 # build/places [dir]: getting home (places, the arrow, the way back, beds)
@@ -297,7 +300,7 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 # build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
-BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid shell rush doors grave title gov gov-night chunk places marker arrive \
+BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
 LK_CHECKS := light headless-lk headless-lk-night caves shots grid shell rush doors grave title gov gov-night chunk places marker arrive names balance wonders diary trail \

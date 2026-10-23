@@ -595,7 +595,8 @@ static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy
                 if (!in_window(ex2, ez2)) { if (mood.cave >= 16) h->t = TCAP - 1; }   /* (a whole cave's dark only: beside a tree or a hill mood.cave is a few of 16, and the far end of the world is the sky, not black) */
                 else {
                     int ey2 = w.iy - (r == -4 ? sy : 0);
-                    if (roofed(ex2, ez2, ey2)) h->t = TCAP - 1 - day_w(ex2, ey2, ez2);   /* fog, not sky: dark where no daylight reaches, the day's haze where it does (an arch's far end) */
+                    if (roofed(ex2, ez2, ey2)) h->t = TCAP - 1 - day_w(ex2, ey2, ez2);
+                    else if (mood.cave >= 16) h->t = TCAP - 1;   /* (a whole cave: the dark, never the sky. A tall cavern's far end has no rock within 6 blocks over it and was the sky: a blue patch in the dark that is dark when walked to) */   /* fog, not sky: dark where no daylight reaches, the day's haze where it does (an arch's far end) */
                 }
             }
             break;
