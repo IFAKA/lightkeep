@@ -91,6 +91,7 @@ static const char *what(trail_ev_t e, char *b, size_t n)
     else if (k == TK_KILL || k == TK_TAME) snprintf(b, n, "%s %s", tk_name[k], kind_name[a & 7]);
     else if (k == TK_BOND) snprintf(b, n, "pet %d grew closer: %s", (a & 3) + 1, (const char *const[]){"follows closer", "a trick", "glows at night", "a favourite block"}[a >> 2 & 3]);
     else if (k == TK_PET) snprintf(b, n, "pet %d %s", (a & 3) + 1, (const char *const[]){"did its trick", "rested by its favourite", "dug something up", "heard something"}[a >> 2 & 3]);
+    else if (k == TK_WORK && a & 32) snprintf(b, n, "a %s town woke hungry (cold hearth)", a & 64 ? "region" : "home");
     else if (k == TK_WORK && a & 16) snprintf(b, n, "a tame scout's nest: %s", (const char *const[]){"NORTH", "EAST", "SOUTH", "WEST"}[a & 3]);
     else if (k == TK_WORK && a & 8) snprintf(b, n, "a tame creature's job: %s", (const char *const[]){"MINES", "CARRIES", "SCOUTS", "RESTS", "WARDS", "?", "?", "?"}[a & 7]);
     else if (k == TK_WORK) snprintf(b, n, "%s: %s", tk_name[k], a < NKW ? (const char *const[]){"gather", "torches", "lanterns"}[a] : "?");

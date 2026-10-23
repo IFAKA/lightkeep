@@ -96,6 +96,7 @@ extern bool scrub_grows;                     /* tests: false leaves the scrub ou
 uint32_t cover_sig(void);
 int  climate_weather_at(int x, int z);    /* rain or snow there now: 0 none .. 255 heavy (fronts on the wind) */
 typedef struct { int16_t x, z, y; int8_t wind; uint8_t thin; } plume_t;   /* a burn's middle and ground, the wind along x, 1: the day after */
+#define PLUME_MAX 4
 int  climate_plumes(const plume_t **p);     /* the smoke columns of fires burning within 3 patches (192 blocks): seen from afar */
 uint32_t climate_plume_sig(void);
 void climate_plumes_clear(void);            /* (a world loaded, a test) */

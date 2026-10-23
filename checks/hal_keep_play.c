@@ -270,6 +270,43 @@ int main(void)
         for (int r = 0; r < NKR; r++) keep_draw(r, 9999, false);
     }
 
+    /* ---------- the hearth: a fed town smokes in the cooking hours, a hungry one is cold (render.c, from far) ---------- */
+    {
+        int slot = keep_at(bx, by, bz);
+        uint32_t tod0 = M.tod;
+        int hp0 = P.hp;
+        P.hp = 20; P.hurt_t = 0;                            /* (the night before left the player at 0: a long idle would end in the death screen) */
+        int morning = LK_DAY_LEN / 25 + 200;
+        go(bx - 50, bz);                                    /* (50 blocks out, west of it) */
+        climate_hold(0, 0);                                 /* (clear sky) */
+        const slot_t hand0 = P.inv[0]; P.inv[0].id = 0; P.inv[0].n = 0; M.tod = (uint32_t)morning; idle(300); M.tod = (uint32_t)morning;                                 /* (nothing in hand, the toasts gone: the picture is the sky) */
+        aim_at((float)bx + 4.5f, (float)by + 20.0f, (float)bz + 3.5f);
+        const plume_t *pp;
+        CHECK(climate_plumes(&pp) == 0, "no wildfire near: any column is a hearth's");
+        keep_store_add(slot, KR_CROP, UPKEEP * 4);
+        keeps_dawn();
+        M.tod = (uint32_t)morning; idle(3);
+        CHECK(!keep_hungry(slot) && keep_smoke(slot), "a fed town's hearth smokes in the morning");
+        int fed_cols = render_plume_cols();
+        CHECK(fed_cols > 0, "from 50 blocks a fed town's smoke column shows over the sky (%d columns)", fed_cols);
+        CHECK(fed_cols < 12, "and it is thin: a hearth's, not a wildfire's (%d columns)", fed_cols);
+        shot("keeps-6-hearth-fed");
+        M.tod = (uint32_t)(night_start() - LK_DAY_LEN / 16); idle(3);
+        CHECK(keep_smoke(slot) && render_plume_cols() > 0, "and in the evening");
+        M.tod = (uint32_t)(night_start() / 2 + LK_DAY_LEN / 10); idle(3);
+        CHECK(!keep_smoke(slot) && render_plume_cols() == 0, "but not at midday: nobody is cooking");
+        keep_set_work(slot, KW_TORCH);                      /* (no fields: it eats what is in the store) */
+        for (int d = 0; d < 6 && !keep_hungry(slot); d++) keeps_dawn();
+        keep_set_work(slot, KW_GATHER);
+        for (int r = 0; r < NKR; r++) keep_draw(r, 9999, false);
+        M.tod = (uint32_t)morning; idle(3);
+        CHECK(keep_hungry(slot) && !keep_smoke(slot), "a hungry town's hearth is cold");
+        CHECK(render_plume_cols() == 0, "no column over a hungry town in the morning (%d columns)", render_plume_cols());
+        shot("keeps-7-hearth-cold");
+        climate_hold(-1, -1); P.inv[0] = hand0; M.tod = tod0; P.hp = hp0; idle(2);
+        back_to_play();
+    }
+
     /* ---------- a second keep next to it: the land it holds is shared, not counted twice ---------- */
     go(bx + 12, bz);
     uint16_t s2[NKR];

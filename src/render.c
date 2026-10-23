@@ -1074,30 +1074,48 @@ static bool pl_project(float x, float y, float z, float *i, float *j, float *zc)
     return true;
 }
 
+/* A column to paint: a wildfire's (climate.c) or a fed town's hearth (keeps.c keep_smoke): thin, pale and low, so the two read apart. */
+typedef struct { float x, y, z; int8_t wind; uint8_t a, hearth; } pl_src_t;
+#define PL_HEARTHS 8                                       /* the most hearths painted at once (the nearest in reach are not sought: the first found) */
+
 static void plumes_setup(void)
 {
     pl_any = false;
     if (cam.map || cam.skip == WATER) return;
     const plume_t *p;
     int n = climate_plumes(&p);
+    pl_src_t src[PLUME_MAX + PL_HEARTHS];
+    for (int k = 0; k < n; k++) src[k] = (pl_src_t){(float)p[k].x + 0.5f, (float)p[k].y + 1.0f, (float)p[k].z + 0.5f, p[k].wind, p[k].thin ? 9 : 17, 0};
+    for (int i = 0, h = 0; i < KEEPS_ALL && h < PL_HEARTHS; i++) {
+        const keep_t *kp = keep_smoke(i);
+        if (!kp) continue;
+        src[n++] = (pl_src_t){(float)kp->x + 4.5f, (float)kp->y + 1.0f, (float)kp->z + 3.5f, (int8_t)climate_wind(kp->z), 11, 1};   /* (a chimney by the beacon, not on its beam) */
+        h++;
+    }
     if (!n) return;
     float near[RW];
     int8_t own[RW];                                        /* which plume holds a column */
     memset(pl_c, 0, sizeof pl_c);
     uint16_t grey = scale565(RGB565(178, 172, 162), lk[sky_S]);
+    uint16_t pale = scale565(RGB565(214, 208, 198), lk[sky_S]);
     for (int k = 0; k < n; k++) {
-        float bx = (float)p[k].x + 0.5f - cam.ex, by = (float)p[k].y + 1.0f - cam.ey, bz = (float)p[k].z + 0.5f - cam.ez;
-        if (bx * bx + bz * bz < 24.0f * 24.0f) continue;
-        int a = p[k].thin ? 9 : 17;
-        float far = (float)(192.0f - sqrtf(bx * bx + bz * bz)) * (1.0f / 64.0f);   /* the last 64 blocks of its reach it fades out */
+        float bx = src[k].x - cam.ex, by = src[k].y - cam.ey, bz = src[k].z - cam.ez;
+        const bool hr = src[k].hearth;
+        float d2 = bx * bx + bz * bz;
+        if (d2 < (hr ? 10.0f : 24.0f) * (hr ? 10.0f : 24.0f)) continue;
+        int a = src[k].a;
+        float reach = hr ? 128.0f : 192.0f;
+        float far = (float)(reach - sqrtf(d2)) * (1.0f / 64.0f);   /* the last 64 blocks of its reach it fades out */
         if (far < 1.0f) { if (far <= 0.0f) continue; } else far = 1.0f;
+        const float ph = hr ? 48.0f : (float)PL_H, w0 = hr ? 0.5f : 1.5f, wg = hr ? 0.07f : 0.2f, lean = hr ? 0.3f : 0.45f;
+        uint16_t col = hr ? pale : grey;
         enum { S = 14 };
         float pi[S + 1], pj[S + 1], pw[S + 1], pz[S + 1];
         bool ok = true;
         for (int s = 0; s <= S && ok; s++) {               /* the column's middle and half width at S + 1 heights */
-            float h = (float)PL_H * (float)s / S;
-            ok = pl_project(bx + 0.45f * (float)p[k].wind * h, by + h, bz, &pi[s], &pj[s], &pz[s]);
-            if (ok) pw[s] = (1.5f + 0.2f * h) / pz[s] * (RW * 0.5f) / cam.th;
+            float h = ph * (float)s / S;
+            ok = pl_project(bx + lean * (float)src[k].wind * h, by + h, bz, &pi[s], &pj[s], &pz[s]);
+            if (ok) pw[s] = (w0 + wg * h) / pz[s] * (RW * 0.5f) / cam.th;
         }
         if (!ok) continue;
         for (int s = 0; s < S; s++) {
@@ -1112,7 +1130,7 @@ static void plumes_setup(void)
                 int i0 = (int)(ic - hw + 0.5f), i1 = (int)(ic + hw - 0.5f);
                 for (int i = i0 < 0 ? 0 : i0; i <= i1 && i < RW; i++) {
                     if (pl_c[i] && own[i] != k && near[i] < pz[0]) continue;   /* a nearer one is there */
-                    if (!pl_c[i] || own[i] != k) { pl_top[i] = pl_bot[i] = (uint8_t)r; pl_c[i] = grey ? grey : 1; near[i] = pz[0]; own[i] = (int8_t)k; }
+                    if (!pl_c[i] || own[i] != k) { pl_top[i] = pl_bot[i] = (uint8_t)r; pl_c[i] = col ? col : 1; near[i] = pz[0]; own[i] = (int8_t)k; }
                     if (r < pl_top[i]) pl_top[i] = (uint8_t)r;
                     if (r > pl_bot[i]) pl_bot[i] = (uint8_t)r;
                     float f = (hw - fabsf((float)i - ic)) / hw;   /* soft sides, a grain of thicker and thinner columns: smoke, not a cone */
@@ -1124,6 +1142,8 @@ static void plumes_setup(void)
         }
     }
 }
+
+int render_plume_cols(void) { int n = 0; if (pl_any) for (int i = 0; i < RW; i++) n += pl_c[i] != 0; return n; }   /* (tests) sky columns a smoke column covers now */
 
 /* ---------- the region's edge, drawn in the floor (marches.c: march_region) ----------
  * The four sides of the region the player stands in, found per ray column (one crossing a column, 6 B).

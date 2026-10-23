@@ -243,10 +243,27 @@ bool keep_eat(int i, uint16_t *st)
     bool fed = st[KR_CROP] >= UPKEEP;
     st[KR_CROP] = fed ? (uint16_t)(st[KR_CROP] - UPKEEP) : 0;
     if (i >= 0 && i < KEEPS_ALL) unfed[i] = !fed;
+    if (!fed) trail(TK_WORK, 32 | (i >= MAX_KEEPS) << 6);   /* measured: a town woke hungry, its hearth cold (build/report --trail) */
     return fed;
 }
 bool keep_hungry(int i) { return i >= 0 && i < KEEPS_ALL && unfed[i] && keep_get(i); }
 bool keep_fed_today(int i) { return !(i >= 0 && i < KEEPS_ALL && unfed[i]); }
+
+/* A fed town's hearth smokes in the cooking hours (the morning after sunrise, the evening before sunset); a hungry town's is cold. */
+const keep_t *keep_smoke(int i)
+{
+    int L = LK_DAY_LEN, t = (int)M.tod, ns = night_start(), rise = L / 25;
+    if (!((t >= rise && t < rise + L / 8) || (t >= ns - L / 8 && t < ns))) return NULL;
+    const keep_t *k = keep_get(i);
+    return k && keep_fed_today(i) ? k : NULL;
+}
+
+uint32_t keep_smoke_sig(void)
+{
+    uint32_t h = 0;
+    for (int i = 0; i < KEEPS_ALL; i++) if (keep_smoke(i)) h = h * 31u + (uint32_t)i + 1;
+    return h;
+}
 
 void keeps_dawn(void)
 {

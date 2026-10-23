@@ -33,6 +33,8 @@ int  keep_land_yield(int i, uint16_t out[NKR]);   /* what keep i's land gives a 
 bool keep_eat(int i, uint16_t *st);        /* town i's people eat their dawn's wheat from store st: false, short (hungry today) */
 bool keep_hungry(int i);                   /* the town ate nothing at the last dawn: its other yields and its works stopped */
 bool keep_fed_today(int i);                /* (the dawn's works ask) */
+const keep_t *keep_smoke(int i);           /* town i's hearth smokes now (fed, and the cooking hours: morning, evening): its keep, else NULL (render.c's column) */
+uint32_t keep_smoke_sig(void);             /* which hearths smoke: a change redraws the sky */
 void keeps_dawn(void);                     /* each land yields into its keep */
 int  keep_bite(int i, int n);              /* a raider takes n of its store's ore, else its fullest kind (siege.c); the kind, -1 none */
 void keep_pay(int i, int days);            /* days of its yield into its store, any town (a held night) */

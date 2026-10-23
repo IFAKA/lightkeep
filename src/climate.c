@@ -993,7 +993,7 @@ uint32_t cover_sig(void)
    flames): the patches within PL_R of the player's are looked at one a frame, and a burn of today (or, thinner, of
    yesterday) gives a plume that render.c draws over the sky. */
 #define PL_R 3
-#define PL_N 4
+#define PL_N PLUME_MAX
 static plume_t plumes[PL_N];
 static int16_t plume_px[PL_N], plume_pz[PL_N];
 static uint8_t plume_n, plume_scan;

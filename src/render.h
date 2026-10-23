@@ -23,6 +23,7 @@ void pick(float reach, hit_t *h);                 /* the block under the crossha
 void pick_wet(float reach, hit_t *h);             /* the same, but water counts as a block */
 float ray_free(float x, float y, float z, float dx, float dy, float dz, float maxd);   /* blocks to the first solid */
 size_t render_ram(void);
+int render_plume_cols(void);               /* (tests) the sky columns a smoke column (a fire's, a hearth's) covers in the last frame */
 uint32_t render_water_sig(void);           /* moving water in view: changes as it moves, else 0 */
 uint32_t render_wall_px(void);             /* the region's seam pixels drawn in the last view (tests) */
 /* Block textures: a palette per block (AIR has none), its texels 1-byte indices into it.

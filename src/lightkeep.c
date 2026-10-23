@@ -1653,7 +1653,7 @@ static void make_vsig(vsig_t *v)
     v->use = aim_use;                                        /* the use mark round the cross */
     v->sleep = (sleep_t ? sleep_t : travel_fade()) | arrive_t << 16;
     v->water = render_water_sig();
-    v->beams = wonders_sig() + march_wall_sig() * 0x10001u + climate_plume_sig() * 977u;
+    v->beams = wonders_sig() + march_wall_sig() * 0x10001u + climate_plume_sig() * 977u + keep_smoke_sig() * 40503u;
     v->fx = fx_sig() ^ weather_sig() * 31u ^ small_sig() * 131u ^ signs_sig() * 257u ^ fish_sig() * 521u;
     if (fish_line(&(float){0}, &(float){0}, &(float){0}, &(float){0}, &(float){0})) v->fx ^= hand_sig() * 1031u;   /* the line runs from the rod in hand */
     v->season = (photo_season() * 8 + season_shown() + (climate_ground_wet() >> 5 << 6)) ^ (int)(apple_sig() << 9);   /* (the wet ground darkens in 8 steps; the ripe apples shown) */
