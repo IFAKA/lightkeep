@@ -1590,6 +1590,7 @@ void world_stream(float px, float pz)
         int left = 0;
         for (int i = 0; i < pend_n; i++) left += WIN - pend[i].k;
         int n = ROW_MIN + left / ROW_DIV;                       /* (a row at once: ROW_MIN + WIN / ROW_DIV columns, fewer as it comes) */
+        if (ar_catch) n = JOB_MAX;                              /* (behind after an arrival: as fast as a walker, 3 frames a row, not 8) */
         job_plan(n);
         near_run(near_n > NEAR_Q / 2 ? 2 : 1);
     }

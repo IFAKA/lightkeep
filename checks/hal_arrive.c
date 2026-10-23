@@ -6,6 +6,8 @@
  * usage: build/arrive [seeds] [DIR]   one line out; exit 1 on a failure; DIR: the frames of one start (PPM, to look at)
  */
 #define _POSIX_C_SOURCE 200809L
+#define SVC_BLOB_CAP (24 * 1024)                               /* (an edit log; pico-play's blobs were 1 KB: ~170 placed blocks and the save was refused) */
+#define SVC_MEM_CAP 3840                                       /* the board's one flash sector per slot */
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -100,6 +102,23 @@ int main(int argc, char **argv)
         world_progressive = true;
         start_world(-1, MODE_SURVIVAL);
         for (int f = 0; f < 100; f++) { input_t in = {0}; double t1 = now(); runner_step(in); printf("  frame %d: %.0f us, arriving %d\n", f, now() - t1, world_arriving()); ppm(dir, f); }
+    }
+    {                                                          /* new world, walk, save, continue: the same place (the player's torch test) */
+        world_progressive = true;
+        start_world(1, MODE_SURVIVAL);
+        for (int f = 0; f < 400; f++) {
+            input_t in = {0};
+            if (f > 20 && f < 140) in.ly = 127;
+            if (f > 200 && f < 330) in.lx = 127;
+            if (f >= 150 && f < 350) for (int j = 0; j < 3; j++) set_block((int)P.x - 8 + (f * 3 + j) % 16, (int)P.y + 2 + (f * 3 + j) / 16 % 10, (int)P.z - 6, STONE);
+            runner_step(in);
+        }
+        float sx = P.x, sz = P.z;
+        bool saved = save_world(1);
+        if (!saved) { printf("arrive: save_world failed after a torch and a walk\n"); bad++; }
+        start_world(1, -1);
+        if (P.x != sx || P.z != sz) { printf("arrive: continue puts the player at %.1f,%.1f, saved at %.1f,%.1f\n", P.x, P.z, sx, sz); bad++; }
+        else printf("arrive: continue ok at %.1f,%.1f (walked %.1f from the start)\n", sx, sz, sx - world_spawn_x());
     }
     printf("arrive: %s; first square %.0f us, a step at most %.0f us on the Mac (%d seeds)\n", bad ? "FAIL" : "ok", first / seeds, step_max, seeds);
     return bad ? 1 : 0;
