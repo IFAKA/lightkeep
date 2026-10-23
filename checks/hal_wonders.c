@@ -438,6 +438,7 @@ int main(int argc, char **argv)
     idle(3);
     shot("35-owl-in-photo");
     tap(BTN_R); idle(3);
+    for (int w = 0; photo_rec_busy() && w < 3000; w++) idle(1);   /* (the camera stays up till the photo's shell is stored) */
     close_all();
     tap(BTN_START); tap(BTN_DOWN); tap(BTN_A); tap(BTN_R); tap(BTN_R);   /* PLAN (it remembers LIGHTS): R to NIGHTS, R back to the plan */
     CHECK(scr == SC_GOALS, "four tabs: R from the lights, R again, back to the plan");

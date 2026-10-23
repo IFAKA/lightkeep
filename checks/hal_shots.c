@@ -83,6 +83,7 @@ int main(int argc, char **argv)
     if (argc > 1) dir = argv[1];
     mkdir(dir, 0755);
     runner_init();
+    photo_no_rec = true;                                   /* (these are about the screens: photos with no shell, as a recorder cancelled by the next click makes them; build/shell and build/rush take the real ones) */
     idle(5);
     shot("01-title");
     tap(BTN_A);                          /* PLAY */

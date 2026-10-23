@@ -742,7 +742,7 @@ static void snap(photo_t *p, uint8_t eyes)                 /* what view_eye sees
 #define REC_WET 450000                                     /* a cell with water */
 __attribute__((weak)) uint32_t svc_update_insns(void) { return 0; }   /* (hosts that count the update's instructions have it) */
 enum { R_OFF, R_DRAW, R_PACK, R_WRITE };
-static struct { uint32_t serial; int16_t at;   /* (a photo's place while it is drawn, then the medium picture's place for the write) */ uint16_t cd, cw, acut, wlen, woff, wx_t; uint8_t row, col, lastn, lastw, st, wx_on, wx_snow, fog, cave, tense, wetn, snown, asalt; bool pred : 1, opened : 1, feed : 1, needmed : 1; } rec;
+static struct { uint32_t serial; int16_t at;   /* (a photo's place while it is drawn, then the medium picture's place for the write) */ uint16_t cd, cw, acut, wlen, woff, wx_t; uint8_t row, col, lastn, lastw, st, wx_on, wx_snow, fog, cave, tense, wetn, snown, asalt; bool pred : 1, opened : 1, feed : 1, needmed : 1, leave : 1; uint8_t q : 3; } rec;   /* (q: photos taken while this one was recorded, the newest q, each recorded in turn; leave: the camera is left when the last is stored) */
 static bool ring_open(int b, size_t off);
 static void place_mobs_of(const photo_t *p);
 
@@ -765,11 +765,11 @@ bool photo_no_rec;
 #else
 #define NO_REC false
 #endif
-static void rec_begin(uint32_t serial)
+static void rec_begin(uint32_t serial, unsigned at)
 {
     rec.st = R_OFF;
     if (NO_REC || cur_slot < 1 || shown >= 0 || live_saved || pending || returning || grid || scr != SC_CAMERA) return;
-    rec.st = R_DRAW; rec.row = 0; rec.col = 0; rec.pred = 0; rec.lastn = rec.lastw = 0; rec.cd = REC_DRY / 8; rec.cw = REC_WET / 8; rec.serial = serial; rec.at = (int16_t)new_at;
+    rec.st = R_DRAW; rec.row = 0; rec.col = 0; rec.pred = 0; rec.lastn = rec.lastw = 0; rec.cd = REC_DRY / 8; rec.cw = REC_WET / 8; rec.serial = serial; rec.at = (int16_t)at;
     int w, sn, t;
     render_hold_get(&w, &sn, &t);
     rec.wx_on = (uint8_t)w; rec.wx_snow = (uint8_t)sn; rec.wx_t = (uint16_t)t;
@@ -782,6 +782,7 @@ static void rec_write(void);
 
 void photo_rec_cancel(void)                                /* the camera was left, or the album reset */
 {
+    rec.q = 0; rec.leave = false;
     if (!rec.st) return;
     sh_rd = NULL;
     rec_feed_end(false);
@@ -836,7 +837,7 @@ static void rec_draw(void)
                 rec.cd = (uint16_t)(dry > rec.cd ? dry : rec.cd - (rec.cd - dry) / 16);   /* (dearer at once, cheaper slowly: a frame over costs more than a frame under) */
             }
         }
-        int budget = REC_ROOM;
+        int budget = rec.leave ? 2 * REC_ROOM : REC_ROOM;   /* (the camera is being left and nothing else is drawn: twice the room) */
         uint16_t *fb = (uint16_t *)((uintptr_t)sc.sink - (uintptr_t)(rec.row + VY) * SCREEN_W * 2 - (uintptr_t)VX * 2);
         int nd, nw;
         int kb = render_rec_slice(fb, VY + rec.row, rec.col, budget, (int)rec.cd * 8, (int)rec.cw * 8, &nd, &nw);
@@ -900,23 +901,37 @@ static void rec_write(void)                                /* a piece a frame, n
 
 static void rec_step(void)
 {
-    if (!rec.st) return;
     if (scr != SC_CAMERA) { photo_rec_cancel(); return; }
+    if (!rec.st && rec.q) {                                /* the next photo taken meanwhile: the newest q are waiting, oldest first */
+        uint32_t sn = hd.next - rec.q;
+        unsigned at = order[nlive - rec.q];
+        rec.q--;
+        thumb_serial = med_serial = sn; thumb_due = sn == hd.next - 1; thumb_gave_up = false;
+        rec_begin(sn, at);
+        rec.needmed = false;                               /* (its camera view is gone: a failed shell opens by making its world, as an old photo does) */
+    }
+    if (!rec.st) {
+        if (rec.leave) { rec.leave = false; menu_pop(); }
+        return;
+    }
     if (rec.st == R_DRAW) rec_draw(); else if (rec.st == R_PACK) rec_pack(); else rec_write();
 }
 
 static void take_photo(void)
 {
     photo_t p;
-    photo_rec_cancel();   /* (a click while the last photo's shell is still being made: the click is never lost; the last photo keeps what it has, a shell being written is finished, one half drawn is dropped and it opens by making its world) */
+    bool busy = rec.st != R_OFF;                           /* (a click while the last photo's shell is being made: never lost, it waits its turn) */
+    if (busy && rec.q == 7) { sfx(SFX_NO); return; }       /* (seven wait already) */
+    rec.leave = false;
     snap(&p, (uint8_t)(at_head() ? 1 | C.zoom << 1 : FREE_BIT | C.zoom << 1));
     C.replaced = is_taken((unsigned)free_place());          /* a photo goes */
     if (!commit_photo(&p)) { C.failed = 2 * TARGET_FPS; C.saved = 0; sfx(SFX_NO); return; }
     C.flash = 3; C.saved = 2 * TARGET_FPS; C.failed = 0;
+    if (busy) { render_gov_back(); rec.q++; sfx(SFX_SHUTTER); SES.photos++; save_world(cur_slot); return; }
     render_gov_back();   /* (the view is drawn whole again once the flash is over: not at a finer level the governor has only just stepped to) */
     thumb_due = true; thumb_serial = hd.next - 1; thumb_gave_up = false;
     med_due = true; med_serial = hd.next - 1;
-    rec_begin(med_serial);   /* (the shell, if it can be made, is drawn by the next frames: the small, title and medium pictures come from its bands, and it goes over the medium picture's place) */
+    rec_begin(med_serial, new_at);   /* (the shell, if it can be made, is drawn by the next frames: the small, title and medium pictures come from its bands, and it goes over the medium picture's place) */
     rec.needmed = rec.st == R_DRAW;
     if (rec.needmed) med_due = false;   /* (grabbed after all only if the shell fails) */
     sfx(SFX_SHUTTER);
@@ -1221,7 +1236,7 @@ void photo_update(const input_t *in, int dx, int dy)
         if (C.failed) C.failed--;
         fly(in, z);
         if (in->pressed & SHOT) take_photo();              /* a click; A flies up */
-        else if (in->pressed & BTN_START) menu_pop();      /* B flies down */
+        else if (in->pressed & BTN_START) { if (rec.st || rec.q) rec.leave = true; else menu_pop(); }   /* (a shell still being made is finished first) */   /* B flies down */
         return;
     }
     settle();
@@ -1402,7 +1417,7 @@ void photo_grab_end(void)
 static void rec_feed_begin(void)
 {
     memset(&gr, 0, sizeof gr);
-    if (thumb_due && small_ok(thumb_serial)) { gr.small = true; gr.n = thumb_serial; }
+    if (small_ok(rec.serial)) { gr.small = true; gr.n = rec.serial; }
     gr.thumb = thumb_due;
     if (gr.thumb) thumb_due = false;
     gr.med = med_find(med_serial) < 0;
@@ -1536,10 +1551,11 @@ void photo_render(uint16_t *fb)
     kit_bar(fb, r);
     char t[40];
     if (scr == SC_CAMERA) {
-        if (C.failed) ui_fmt(t, sizeof t, "NOT SAVED: NO SPACE?");
+        if (rec.leave) ui_fmt(t, sizeof t, "FINISHING THE PHOTO %d%%", rec.st == R_DRAW ? rec.row * 90 / LK_VIEW_H : 95);
+        else if (C.failed) ui_fmt(t, sizeof t, "NOT SAVED: NO SPACE?");
         else if (C.saved) ui_fmt(t, sizeof t, C.replaced ? "SAVED! (OLDEST ONE REMOVED)" : "PHOTO SAVED!  %d/%d", NPH, MAX_PHOTOS);
         else ui_fmt(t, sizeof t, HINT("R: PHOTO  START: BACK", "CLICK: PHOTO  ENTER: BACK"));
-        kit_text_c(fb, r, r.y + 6, t, C.failed ? K_BAD : C.saved ? K_TITLE : K_TEXT);
+        kit_text_c(fb, r, r.y + 6, t, C.failed ? K_BAD : C.saved || rec.leave ? K_TITLE : K_TEXT);
         const char *h = HINT("STICKS: FLY, LOOK  A/B: UP, DOWN", "WASD, MOUSE  SPACE/SHIFT: UP, DOWN");
         kit_text_c(fb, r, r.y + 23, h, K_MUTED);
         return;
@@ -1565,7 +1581,7 @@ void photo_render(uint16_t *fb)
 uint32_t photo_sig(void)
 {
     int v[13] = {NPH, shown, caption, C.saved != 0, C.flash != 0, C.replaced, scr == SC_PHOTOS && shown >= 0 ? (int)cur.day : 0, at_head(), C.failed != 0 || confirm_del,
-                 grid, gsel, (int)small_ver, pending | returning << 1 | leaving << 2};
+                 grid, gsel, (int)small_ver, pending | returning << 1 | leaving << 2 | (rec.leave ? 1 + rec.row / 8 + rec.st * 64 : 0) << 3};
     uint32_t h = 2166136261u;
     const uint8_t *b = (const uint8_t *)v;
     for (size_t i = 0; i < sizeof v; i++) h = (h ^ b[i]) * 16777619u;

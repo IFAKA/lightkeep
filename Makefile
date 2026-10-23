@@ -135,6 +135,8 @@ $(call tool,visset,vis,$(LKT_) hal/hal_visset.c)
 $(call tool,visset1,vis1,$(LKT_) hal/hal_visset.c)
 # build/shell: photos taken (the shell recorded by the second drawing, render_rec.c) and opened from the shell: pixel for pixel the old way's
 $(call tool,shell,t,$(LKT_) hal/hal_shell.c)
+# build/rush: photos taken in a hurry (the camera left, clicks close together, the album opened at once) all keep their shell
+$(call tool,rush,t,$(LKT_) hal/hal_rush.c)
 $(call tool,doors,t,$(LKT_) hal/hal_doors.c)
 $(call tool,grave,t,$(LKT_) hal/hal_grave.c)
 # build/title [dir]: the picture behind the title menus
@@ -297,10 +299,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 # build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
-BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid photoview shell doors grave title gov gov-night chunk places marker arrive \
+BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid photoview shell rush doors grave title gov gov-night chunk places marker arrive \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
-LK_CHECKS := light headless-lk headless-lk-night caves shots grid photoview shell doors grave title gov gov-night chunk places marker arrive names balance wonders diary trail \
+LK_CHECKS := light headless-lk headless-lk-night caves shots grid photoview shell rush doors grave title gov gov-night chunk places marker arrive names balance wonders diary trail \
         report alloc night craft tiles sound whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless
@@ -395,6 +397,10 @@ $(B)/picoplay-photos.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(
 # reach the guest through a file (PP_DEV_ENV), F3 toggles the readout, the new-world screen has the creative row.
 $(B)/picoplay-dev.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS)
 	$(call ARMIMAGE,$(GOV) -DPP_PHOTOS -DSMALLS=16 -DLK_DEV -DLK_DEV_MENU -DPP_DEV_ENV $(LKD) $(LK))
+
+# The album at the Pico's speed from the first frame (scripted with --keys): a numbered slot's world, real photo blobs (by hand: build/pico-play --headless --keys "100:UP,140:R,145:R,150:R,1100:START,..." --elf build/picoplay-albumauto.elf).
+$(B)/picoplay-albumauto.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS)
+	$(call ARMIMAGE,$(GOV) -DLK_AUTOSTART=1 -DLK_AUTO_MODE=MODE_SURVIVAL -DLK_AUTO_SLOT=1 -DPP_PHOTOS -DSMALLS=16 $(LKD) $(LK))
 
 $(B)/picoplay-auto.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS)
 	$(call ARMIMAGE,$(GOV) -DLK_AUTOSTART=1 $(LKD) $(LK))
