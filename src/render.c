@@ -39,6 +39,16 @@ static const uint16_t kind_c[DK_KINDS] = {RGB565(90, 70, 140), RGB565(150, 90, 4
 
 #define G   LK_ADAPT
 #define LG2 (G == 1 ? 0 : G == 2 ? 1 : G == 4 ? 2 : 3)
+#ifndef LK_COARSE                          /* corners every 2 G rays, a coarse cell of flat corners filled without more rays (rows(), coarse_row()); 0: the corners every G rays */
+#define LK_COARSE (LK_ADAPT == 2)
+#endif
+#ifndef LK_FLAT_FAR
+#define LK_FLAT_FAR 8                      /* a coarse cell is filled from its corners only up to this many blocks (camera depth) */
+#endif
+#define CG  (2 * G)                        /* a coarse cell's rays */
+#ifndef LK_PERSP
+#define LK_PERSP 1                         /* a coarse cell's texel by the plane's own perspective, not a straight line between the corners */
+#endif
 
 #if RW % LK_ADAPT || RH % LK_ADAPT || (LK_ADAPT & (LK_ADAPT - 1))
 #error "LK_ADAPT must be a power of two dividing the ray grid"
@@ -1882,7 +1892,7 @@ static void cl_line(int j, uint8_t *al, uint8_t *mx)
 }
 static void cl_corners(int j, const uint8_t **al, const uint8_t **mx)
 {
-    int s = (j / G) & 1, c = CORE;
+    int s = (j / (LK_COARSE ? CG : G)) & 1, c = CORE;   /* (the lines are G rays apart, or CG: the two slots hold a cell row's top and bottom) */
     if (cl_gen[c][s] != rgen || cl_j[c][s] != j) { cl_gen[c][s] = rgen; cl_j[c][s] = (int16_t)j; cl_line(j, cl_al[c][s], cl_mx[c][s]); }
     *al = cl_al[c][s]; *mx = cl_mx[c][s];
 }
@@ -2554,10 +2564,11 @@ static inline __attribute__((always_inline)) void trace(int i, int j, bool map, 
 #ifdef LK_SPLIT
 static LK_HOT __attribute__((noinline)) void trace_n(int i, int j, samp_t *s) { trace(i, j, false, s); }
 static __attribute__((noinline, cold)) void trace_m(int i, int j, samp_t *s) { trace(i, j, true, s); }
-#define trace_call(i, j, map, s) ((map) ? trace_m(i, j, s) : trace_n(i, j, s))
+#define trace_raw(i, j, map, s) ((map) ? trace_m(i, j, s) : trace_n(i, j, s))
 #else
-#define trace_call(i, j, map, s) trace(i, j, map, s)
+#define trace_raw(i, j, map, s) trace(i, j, map, s)
 #endif
+#define trace_call trace_raw
 
 static int plot_ys0[NCORES], plot_ys1[NCORES];   /* the screen rows rows() may write (a strip's: no others exist) */
 #define plot_y0 plot_ys0[CORE]
@@ -2720,8 +2731,149 @@ void render_frame(bool whole)
     if (whole) flow_drawn = false;
 }
 
-/* One row of grid cells: the corners in top_row and bot_row, the pixels between them. part: a
-   constant, the row sticks out of the rows being drawn (each pixel row is tested then). */
+/* One cell of S x S rays (S = G, or the coarse cell's 2 G) with its corners A, B, C, D: the pixels between them. part: a constant,
+   the row sticks out of the rows being drawn (each pixel row is tested then). coarse: a constant, the corners share a face and a
+   light (flat4) and the cell is not water: its rays are never traced. ci: the cloud corners' index of the cell's left corner
+   (they are every G rays), cs: their step across the cell. */
+static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S, const int LS, const bool coarse, int i0, int j0, int ci, const int cs,
+                                                       const samp_t *A, const samp_t *B, const samp_t *C, const samp_t *D, int wA, int wB, int wC, int wD,
+                                                       unsigned rmask, bool map, bool part,
+                                                       const uint8_t *cat, const uint8_t *cmt, const uint8_t *cab, const uint8_t *cmb)
+{
+    bool flat = coarse || (A->key == B->key && A->key == C->key && A->key == D->key &&
+                (A->key || ((A->t >= TCAP) == (B->t >= TCAP) && (A->t >= TCAP) == (C->t >= TCAP) && (A->t >= TCAP) == (D->t >= TCAP))) &&   /* (sky and fog misses never share a patch) */
+                !(A->key && (bflag[A->b] & F_CROSS)));  /* gaps between corners */
+    if (!flat && A->key && A->b == WATER && B->b == WATER && C->b == WATER && D->b == WATER &&
+        A->face == B->face && A->face == C->face && A->face == D->face && !A->tg && !B->tg && !C->tg && !D->tg &&
+        (wA < 32 || wB < 32 || wC < 32 || wD < 32))
+        flat = true;                                    /* water's shelf edge (its own flow, light or depth keys differ): blended across, not stepped per pixel */
+    bool clear = !coarse && flat && A->key && A->b == WATER &&     /* clear water in the patch: blend what is under */
+                 (wA < 32 || wB < 32 || wC < 32 || wD < 32);
+    bool mixpo = !coarse && flat && A->key && A->b == WATER && (A->wd != B->wd || A->wd != C->wd || A->wd != D->wd || A->wk != B->wk || A->wk != C->wk || A->wk != D->wk ||
+                                       A->wu != B->wu || A->wu != C->wu || A->wu != D->wu);
+    bool lerp = flat && A->key && A->b != WATER &&      /* the same face, but its light (ambient occlusion, a patch's darkness) or a patch's weights differ: blended per pixel */
+                (A->k != B->k || A->k != C->k || A->k != D->k || A->wd != B->wd || A->wd != C->wd || A->wd != D->wd ||
+                 A->wu != B->wu || A->wu != C->wu || A->wu != D->wu || A->wk != B->wk || A->wk != C->wk || A->wk != D->wk);
+    unsigned cmask = 0;
+    for (int k = 0; rmask && k < nvis; k++)
+        if ((rmask & (1u << k)) && vis[k].ii1 > i0 && vis[k].ii0 < i0 + S) cmask |= 1u << k;
+    bool cl_cell = cl_on && (cat[ci] | cat[ci + cs] | cab[ci] | cab[ci + cs]);   /* a cloud in this block's sky? */
+    bool mark = sky_any;                                /* this block's columns hold a pillar, the moon or a star? */
+    if (mark && !beam_any && !pl_any) { mark = false; for (int c = 0; c < S; c++) mark |= sky_ci[i0 + c] != 0; }
+    if (flat && A->key && !clear && !mixpo && A->wa >= 32 && A->t < TCAP && B->t < TCAP && C->t < TCAP && D->t < TCAP) {
+        /* the common patch, one face lit the same, solid, on ground (no sky in it, so no moon, cloud or pillar to lay over): the
+           colour's cover, fire and ambient are the corner A's for all its pixels (set once), and with the loops unrolled the
+           corners' weights are constants */
+        samp_t m;
+        if (lerp) m = *A;
+        const bool on_top = A->face == 1;
+        tint_setup(A);
+#if LK_PERSP
+        float pw[4], pU[4], pV[4];
+        if (coarse) {
+            const samp_t *q[4] = {A, B, C, D};
+            for (int c = 0; c < 4; c++) { float iw = 1.0f / (float)(q[c]->t > 0 ? q[c]->t : 1); pw[c] = iw; pU[c] = (float)q[c]->u * iw; pV[c] = (float)q[c]->v * iw; }
+        }
+#endif
+#pragma GCC unroll 4
+        for (int jj = 0; jj < S; jj++)
+#pragma GCC unroll 4
+            for (int ii = 0; ii < S; ii++) {
+                int i = i0 + ii, j = j0 + jj;
+                int wa = (S - ii) * (S - jj), wb = ii * (S - jj), wc = (S - ii) * jj, wd = ii * jj;
+                int t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> (2 * LS);
+                int pu = (A->u * wa + B->u * wb + C->u * wc + D->u * wd) >> (2 * LS),
+                    pv = (A->v * wa + B->v * wb + C->v * wc + D->v * wd) >> (2 * LS);
+#if LK_PERSP
+                if (coarse) {                      /* a plane: 1/t, u/t and v/t are straight lines of the screen, so the texel is exact */
+                    float fw = (pw[0] * (float)wa + pw[1] * (float)wb + pw[2] * (float)wc + pw[3] * (float)wd) * (1.0f / (S * S));
+                    float fu = (pU[0] * (float)wa + pU[1] * (float)wb + pU[2] * (float)wc + pU[3] * (float)wd) * (1.0f / (S * S));
+                    float fv = (pV[0] * (float)wa + pV[1] * (float)wb + pV[2] * (float)wc + pV[3] * (float)wd) * (1.0f / (S * S));
+                    float ft = 1.0f / fw;
+                    t = (int)ft; pu = (int)(fu * ft); pv = (int)(fv * ft);
+                }
+#endif
+                uint16_t col;
+                if (lerp) {
+                    int k = A->k * wa + B->k * wb + C->k * wc + D->k * wd, f = ((k & (S * S - 1)) << 4) >> (2 * LS);
+                    m.k = (k >> (2 * LS)) + (f > ((i * 7 + j * 13) & 15));
+                    m.wd = (uint8_t)((A->wd * wa + B->wd * wb + C->wd * wc + D->wd * wd) >> (2 * LS));
+                    m.wk = (uint8_t)((A->wk * wa + B->wk * wb + C->wk * wc + D->wk * wd) >> (2 * LS));
+                    m.wu = (uint8_t)((A->wu * wa + B->wu * wb + C->wu * wc + D->wu * wd) >> (2 * LS));
+                    col = tinted_body(&m, pu, pv, t);
+                } else col = tinted_body(A, pu, pv, t);
+                if (walls_any && wall_t[i] && on_top) col = wall_seam(i, t, col);
+                if (cmask) col = mob_px(i, j, t, col, cmask);
+                if (part) plot_part(fb, i, j, col); else plot(fb, i, j, col);
+            }
+        return;
+    }
+    for (int jj = 0; jj < S; jj++)
+        for (int ii = 0; ii < S; ii++) {
+            int i = i0 + ii, j = j0 + jj, t;
+            uint16_t col;
+            bool on_top;
+            if (ii == 0 && jj == 0) { col = A->key ? color_of(A) : A->t < TCAP ? miss_fog(A->t) : sky_row[j]; t = A->t; on_top = A->key && A->face == 1; }
+            else if (flat && !A->key) { col = A->t < TCAP ? miss_fog(A->t) : sky_row[j]; t = A->t; on_top = false; }
+            else if (flat) {
+                on_top = A->face == 1;
+                int wa = (S - ii) * (S - jj), wb = ii * (S - jj), wc = (S - ii) * jj, wd = ii * jj;
+                t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> (2 * LS);
+                int pu = (A->u * wa + B->u * wb + C->u * wc + D->u * wd) >> (2 * LS),
+                    pv = (A->v * wa + B->v * wb + C->v * wc + D->v * wd) >> (2 * LS);
+                if (lerp) {
+                    samp_t m = *A;
+                    int k = A->k * wa + B->k * wb + C->k * wc + D->k * wd, f = ((k & (S * S - 1)) << 4) >> (2 * LS);
+                    m.k = (k >> (2 * LS)) + (f > ((i * 7 + j * 13) & 15));   /* (k has 32 steps: the part between two goes to one or the other by a dither) */
+                    m.wd = (uint8_t)((A->wd * wa + B->wd * wb + C->wd * wc + D->wd * wd) >> (2 * LS));
+                    m.wk = (uint8_t)((A->wk * wa + B->wk * wb + C->wk * wc + D->wk * wd) >> (2 * LS));
+                    m.wu = (uint8_t)((A->wu * wa + B->wu * wb + C->wu * wc + D->wu * wd) >> (2 * LS));
+                    col = tinted(&m, pu, pv, t);
+                } else col = tinted(A, pu, pv, t);
+                if (mixpo) {                         /* water of another look at a corner: its colour fades in, not steps */
+                    uint16_t cb = tinted(B, pu, pv, t), cc = tinted(C, pu, pv, t), cd = tinted(D, pu, pv, t);
+                    col = blend565(blend565(col, cb, ii * 32 / S), blend565(cc, cd, ii * 32 / S), jj * 32 / S);
+                }
+                int a = clear ? (wA * wa + wB * wb + wC * wc + wD * wd) >> (2 * LS) : 32;
+                if (a < 32) {                    /* what is under it, between the corners */
+                    uint16_t ua = A->wa < 32 ? A->under : col, ub = B->wa < 32 ? B->under : col;   /* (a corner that was opaque: the water's own colour) */
+                    uint16_t uc = C->wa < 32 ? C->under : col, ud = D->wa < 32 ? D->under : col;
+                    uint16_t un = blend565(blend565(ua, ub, ii * 32 / S), blend565(uc, ud, ii * 32 / S), jj * 32 / S);
+                    col = blend565(un, col, a);
+                }
+            } else {
+                samp_t s;
+                trace_call(i, j, map, &s);
+                col = s.key ? color_of(&s) : s.t < TCAP ? miss_fog(s.t) : sky_row[j];
+                t = s.t;
+                on_top = s.key && s.face == 1;
+            }
+            if (walls_any && wall_t[i] && on_top) col = wall_seam(i, t, col);   /* the region's light lies on the ground here */
+            if ((mark || cl_cell) && t >= TCAP) {                    /* the sky: the moon and stars, the clouds over them, then a pillar */
+                if (mark && sky_on) col = sky_px(i, j, col);
+                if (cl_cell) {
+                    int wa = (S - ii) * (S - jj), wb = ii * (S - jj), wc = (S - ii) * jj, wd = ii * jj;
+                    int al = (cat[ci] * wa + cat[ci + cs] * wb + cab[ci] * wc + cab[ci + cs] * wd) >> (2 * LS);
+                    if (al) {
+                        int mx = (cmt[ci] * wa + cmt[ci + cs] * wb + cmb[ci] * wc + cmb[ci + cs] * wd) >> (2 * LS);
+                        col = blend565(col, mx ? blend565(cl_lit, cl_dark, mx) : cl_lit, al);
+                    }
+                }
+                if (beam_any && beam_c[i] && j >= beam_top[i] && j <= beam_bot[i])   /* thins out toward the top, never to nothing */
+                    col = blend565(col, beam_c[i], beam_a[i] * (40 + 60 * (j - beam_top[i] + 1) / (beam_bot[i] - beam_top[i] + 1)) / 100);
+                if (pl_any && pl_c[i] && j >= pl_top[i] && j <= pl_bot[i]) {   /* the top half thins out, as smoke mixes away */
+                    int t = (j - pl_top[i]) * 2, span = pl_bot[i] - pl_top[i] + 1, b = (pl_bot[i] - j) * 3;   /* the top half thins out, the foot hazes into the land */
+                    int a = t < span ? pl_a[i] * t / span : pl_a[i];
+                    col = blend565(col, pl_c[i], b < span ? a * b / span * b / span : a);   /* the lowest third fades out, eased: no cut-off foot hanging over ground that is not drawn */
+                }
+            }
+            if (cmask) col = mob_px(i, j, t, col, cmask);
+            if (part) plot_part(fb, i, j, col); else plot(fb, i, j, col);   /* part: a constant */
+        }
+}
+
+#if !LK_COARSE
+/* One row of grid cells: the corners in top_row and bot_row, the pixels between them. */
 static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj, const samp_t *top_row, const samp_t *bot_row,
                                                            unsigned rmask, bool map, bool part)
 {
@@ -2733,133 +2885,99 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
         swt[gi] = swb[gi] = (uint8_t)((wsp[gi] + 2 * (wsp[gi + 1] + wsp[gi + 2] + wsp[gi + 3]) + wsp[gi + 4]) >> 4);   /* (weights sum 8; two rows) */
     const uint8_t *cat = 0, *cab = 0, *cmt = 0, *cmb = 0;   /* the clouds at the corners (top row, bottom row) */
     if (cl_on) { cl_corners(gj * G, &cat, &cmt); cl_corners(gj * G + G, &cab, &cmb); }
-    for (int gi = 0; gi < RW / G; gi++) {
-        const samp_t *A = &top_row[gi], *B = &top_row[gi + 1], *C = &bot_row[gi], *D = &bot_row[gi + 1];
-        const int wA = swt[gi], wB = swt[gi + 1], wC = swb[gi], wD = swb[gi + 1];
-        bool flat = A->key == B->key && A->key == C->key && A->key == D->key &&
-                    (A->key || ((A->t >= TCAP) == (B->t >= TCAP) && (A->t >= TCAP) == (C->t >= TCAP) && (A->t >= TCAP) == (D->t >= TCAP))) &&   /* (sky and fog misses never share a patch) */
-                    !(A->key && (bflag[A->b] & F_CROSS));  /* gaps between corners */
-        if (!flat && A->key && A->b == WATER && B->b == WATER && C->b == WATER && D->b == WATER &&
-            A->face == B->face && A->face == C->face && A->face == D->face && !A->tg && !B->tg && !C->tg && !D->tg &&
-            (wA < 32 || wB < 32 || wC < 32 || wD < 32))
-            flat = true;                                    /* water's shelf edge (its own flow, light or depth keys differ): blended across, not stepped per pixel */
-        bool clear = flat && A->key && A->b == WATER &&     /* clear water in the patch: blend what is under */
-                     (wA < 32 || wB < 32 || wC < 32 || wD < 32);
-        bool mixpo = flat && A->key && A->b == WATER && (A->wd != B->wd || A->wd != C->wd || A->wd != D->wd || A->wk != B->wk || A->wk != C->wk || A->wk != D->wk ||
-                                           A->wu != B->wu || A->wu != C->wu || A->wu != D->wu);
-        bool lerp = flat && A->key && A->b != WATER &&      /* the same face, but its light (ambient occlusion, a patch's darkness) or a patch's weights differ: blended per pixel */
-                    (A->k != B->k || A->k != C->k || A->k != D->k || A->wd != B->wd || A->wd != C->wd || A->wd != D->wd ||
-                     A->wu != B->wu || A->wu != C->wu || A->wu != D->wu || A->wk != B->wk || A->wk != C->wk || A->wk != D->wk);
-        unsigned cmask = 0;
-        for (int k = 0; rmask && k < nvis; k++)
-            if ((rmask & (1u << k)) && vis[k].ii1 > gi * G && vis[k].ii0 < (gi + 1) * G) cmask |= 1u << k;
-        bool cl_cell = cl_on && (cat[gi] | cat[gi + 1] | cab[gi] | cab[gi + 1]);   /* a cloud in this block's sky? */
-        bool mark = sky_any;                                /* this block's columns hold a pillar, the moon or a star? */
-        if (mark && !beam_any && !pl_any) { mark = false; for (int c = 0; c < G; c++) mark |= sky_ci[gi * G + c] != 0; }
-        if (flat && A->key && !clear && !mixpo && A->wa >= 32 && A->t < TCAP && B->t < TCAP && C->t < TCAP && D->t < TCAP) {
-            /* the common patch, one face lit the same, solid, on ground (no sky in it, so no moon, cloud or pillar to lay over): the
-               colour's cover, fire and ambient are the corner A's for all its pixels (set once), and with the loops unrolled the
-               corners' weights are constants */
-            samp_t m;
-            if (lerp) m = *A;
-            const bool on_top = A->face == 1;
-            tint_setup(A);
-#pragma GCC unroll 4
-            for (int jj = 0; jj < G; jj++)
-#pragma GCC unroll 4
-                for (int ii = 0; ii < G; ii++) {
-                    int i = gi * G + ii, j = gj * G + jj;
-                    int wa = (G - ii) * (G - jj), wb = ii * (G - jj), wc = (G - ii) * jj, wd = ii * jj;
-                    int t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> (2 * LG2);
-                    int pu = (A->u * wa + B->u * wb + C->u * wc + D->u * wd) >> (2 * LG2),
-                        pv = (A->v * wa + B->v * wb + C->v * wc + D->v * wd) >> (2 * LG2);
-                    uint16_t col;
-                    if (lerp) {
-                        int k = A->k * wa + B->k * wb + C->k * wc + D->k * wd, f = ((k & (G * G - 1)) << 4) >> (2 * LG2);
-                        m.k = (k >> (2 * LG2)) + (f > ((i * 7 + j * 13) & 15));
-                        m.wd = (uint8_t)((A->wd * wa + B->wd * wb + C->wd * wc + D->wd * wd) >> (2 * LG2));
-                        m.wk = (uint8_t)((A->wk * wa + B->wk * wb + C->wk * wc + D->wk * wd) >> (2 * LG2));
-                        m.wu = (uint8_t)((A->wu * wa + B->wu * wb + C->wu * wc + D->wu * wd) >> (2 * LG2));
-                        col = tinted_body(&m, pu, pv, t);
-                    } else col = tinted_body(A, pu, pv, t);
-                    if (walls_any && wall_t[i] && on_top) col = wall_seam(i, t, col);
-                    if (cmask) col = mob_px(i, j, t, col, cmask);
-                    if (part) plot_part(fb, i, j, col); else plot(fb, i, j, col);
-                }
+    for (int gi = 0; gi < RW / G; gi++)
+        cell(fb, G, LG2, false, gi * G, gj * G, gi, 1, &top_row[gi], &top_row[gi + 1], &bot_row[gi], &bot_row[gi + 1],
+             swt[gi], swt[gi + 1], swb[gi], swb[gi + 1], rmask, map, part, cat, cmt, cab, cmb);
+}
+#else
+/* The coarse grid (LK_COARSE): corners every CG = 2 G rays. A row of coarse cells holds the corners of its top and bottom lines
+   (every second entry of the two row buffers; the entries between them, the edges' middles, are traced when a cell next to
+   them splits, and marked untraced, t < 0, until then). A coarse cell whose four corners share a face, a light and a block that
+   is not water or a plant (flat4) is filled from them alone; any other splits into four cells of G rays, which trace what they
+   always did: the edges' middles, the centre and the middle of the left and right edges, then flat cells interpolate, others
+   trace their inner rays. */
+static inline bool flat4(const samp_t *A, const samp_t *B, const samp_t *C, const samp_t *D)
+{
+    if (A->key != B->key || A->key != C->key || A->key != D->key) return false;
+    if (!A->key) return (A->t >= TCAP) == (B->t >= TCAP) && (A->t >= TCAP) == (C->t >= TCAP) && (A->t >= TCAP) == (D->t >= TCAP);   /* (sky and fog misses never share a patch) */
+    if (!(A->b != WATER && !(bflag[A->b] & F_CROSS) && A->t < TCAP && B->t < TCAP && C->t < TCAP && D->t < TCAP)) return false;
+    int tx = A->t > B->t ? A->t : B->t; if (C->t > tx) tx = C->t; if (D->t > tx) tx = D->t;
+    if (tx > LK_FLAT_FAR * ONE) return false;                   /* (near the camera a texel is many pixels: a corner's miss shows; measured on 60 frames: no guard 0.49% of pixels visibly off and 6209 rays a frame, 8 blocks 0.44% and 6304, 6 blocks 0.40% and 6408) */
+    return true;
+}
+
+static inline __attribute__((always_inline)) int wat(const samp_t *row, int n)   /* a corner's clearness; an edge's middle not traced is the mean of its two sides */
+{
+    return row[n].t >= 0 ? row[n].wa : (row[n - 1].wa + row[n + 1].wa + 1) >> 1;
+}
+
+static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int gc, samp_t *top_row, samp_t *bot_row, unsigned rmask, bool map, bool part)
+{
+    enum { NC = RW / CG, NF = RW / G };
+    const int ja = gc * CG, jb = ja + G, jc = ja + CG;           /* the rays' lines: top, middle, bottom */
+    uint8_t split[NC];
+    for (int k = 0; k < NC; k++) {
+        split[k] = map || !flat4(&top_row[2 * k], &top_row[2 * k + 2], &bot_row[2 * k], &bot_row[2 * k + 2]);
+        if (split[k]) {
+            if (top_row[2 * k + 1].t < 0) trace_call(k * CG + G, ja, map, &top_row[2 * k + 1]);
+            if (bot_row[2 * k + 1].t < 0) trace_call(k * CG + G, jc, map, &bot_row[2 * k + 1]);
+        }
+    }
+    uint8_t sw[NF + 1];                                          /* water's clearness at the corners, spread over ~5 corners (a drop in the floor fades, not steps) */
+    {
+        uint8_t wsp[NF + 1 + 4];                                 /* both lines' clearness at each corner, the ends repeated twice: the five taps (weights 1 2 2 2 1) are then plain reads */
+        int lo = 64;
+        for (int n = 0; n <= NF; n++) { int w = wat(top_row, n) + wat(bot_row, n); wsp[n + 2] = (uint8_t)w; if (w < lo) lo = w; }
+        if (lo >= 64) memset(sw, 32, sizeof sw);                 /* (no water: 32 everywhere) */
+        else {
+            wsp[0] = wsp[1] = wsp[2]; wsp[NF + 3] = wsp[NF + 4] = wsp[NF + 2];
+            for (int n = 0; n <= NF; n++) sw[n] = (uint8_t)((wsp[n] + 2 * (wsp[n + 1] + wsp[n + 2] + wsp[n + 3]) + wsp[n + 4]) >> 4);   /* (weights sum 8; two lines) */
+        }
+    }
+    const uint8_t *cat = 0, *cab = 0, *cmt = 0, *cmb = 0;       /* the clouds at the corners (top line, bottom line), and the middle line's: the mean of the two */
+    uint8_t mal[NF + 1], mmx[NF + 1];
+    bool mready = false;
+    if (cl_on) { cl_corners(ja, &cat, &cmt); cl_corners(jc, &cab, &cmb); }
+    samp_t Mc[3];                                                /* the middle line's corners of a split cell: left, centre, right */
+    bool mv = false;                                             /* Mc[2] is the right edge of the cell before, the next one's left */
+    for (int k = 0; k < NC; k++) {
+        if (!split[k]) {
+            cell(fb, CG, LG2 + 1, true, k * CG, ja, 2 * k, CG / G, &top_row[2 * k], &top_row[2 * k + 2], &bot_row[2 * k], &bot_row[2 * k + 2],
+                 32, 32, 32, 32, rmask, map, part, cat, cmt, cab, cmb);
+            mv = false;
             continue;
         }
-        for (int jj = 0; jj < G; jj++)
-            for (int ii = 0; ii < G; ii++) {
-                int i = gi * G + ii, j = gj * G + jj, t;
-                uint16_t col;
-                bool on_top;
-                if (ii == 0 && jj == 0) { col = A->key ? color_of(A) : A->t < TCAP ? miss_fog(A->t) : sky_row[j]; t = A->t; on_top = A->key && A->face == 1; }
-                else if (flat && !A->key) { col = A->t < TCAP ? miss_fog(A->t) : sky_row[j]; t = A->t; on_top = false; }
-                else if (flat) {
-                    on_top = A->face == 1;
-                    int wa = (G - ii) * (G - jj), wb = ii * (G - jj), wc = (G - ii) * jj, wd = ii * jj;
-                    t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> (2 * LG2);
-                    int pu = (A->u * wa + B->u * wb + C->u * wc + D->u * wd) >> (2 * LG2),
-                        pv = (A->v * wa + B->v * wb + C->v * wc + D->v * wd) >> (2 * LG2);
-                    if (lerp) {
-                        samp_t m = *A;
-                        int k = A->k * wa + B->k * wb + C->k * wc + D->k * wd, f = ((k & (G * G - 1)) << 4) >> (2 * LG2);
-                        m.k = (k >> (2 * LG2)) + (f > ((i * 7 + j * 13) & 15));   /* (k has 32 steps: the part between two goes to one or the other by a dither) */
-                        m.wd = (uint8_t)((A->wd * wa + B->wd * wb + C->wd * wc + D->wd * wd) >> (2 * LG2));
-                        m.wk = (uint8_t)((A->wk * wa + B->wk * wb + C->wk * wc + D->wk * wd) >> (2 * LG2));
-                        m.wu = (uint8_t)((A->wu * wa + B->wu * wb + C->wu * wc + D->wu * wd) >> (2 * LG2));
-                        col = tinted(&m, pu, pv, t);
-                    } else col = tinted(A, pu, pv, t);
-                    if (mixpo) {                         /* water of another look at a corner: its colour fades in, not steps */
-                        uint16_t cb = tinted(B, pu, pv, t), cc = tinted(C, pu, pv, t), cd = tinted(D, pu, pv, t);
-                        col = blend565(blend565(col, cb, ii * 32 / G), blend565(cc, cd, ii * 32 / G), jj * 32 / G);
-                    }
-                    int a = clear ? (wA * wa + wB * wb + wC * wc + wD * wd) >> (2 * LG2) : 32;
-                    if (a < 32) {                    /* what is under it, between the corners */
-                        uint16_t ua = A->wa < 32 ? A->under : col, ub = B->wa < 32 ? B->under : col;   /* (a corner that was opaque: the water's own colour) */
-                        uint16_t uc = C->wa < 32 ? C->under : col, ud = D->wa < 32 ? D->under : col;
-                        uint16_t un = blend565(blend565(ua, ub, ii * 32 / G), blend565(uc, ud, ii * 32 / G), jj * 32 / G);
-                        col = blend565(un, col, a);
-                    }
-                } else {
-                    samp_t s;
-                    trace_call(i, j, map, &s);
-                    col = s.key ? color_of(&s) : s.t < TCAP ? miss_fog(s.t) : sky_row[j];
-                    t = s.t;
-                    on_top = s.key && s.face == 1;
-                }
-                if (walls_any && wall_t[i] && on_top) col = wall_seam(i, t, col);   /* the region's light lies on the ground here */
-                if ((mark || cl_cell) && t >= TCAP) {                    /* the sky: the moon and stars, the clouds over them, then a pillar */
-                    if (mark && sky_on) col = sky_px(i, j, col);
-                    if (cl_cell) {
-                        int wa = (G - ii) * (G - jj), wb = ii * (G - jj), wc = (G - ii) * jj, wd = ii * jj;
-                        int al = (cat[gi] * wa + cat[gi + 1] * wb + cab[gi] * wc + cab[gi + 1] * wd) >> (2 * LG2);
-                        if (al) {
-                            int mx = (cmt[gi] * wa + cmt[gi + 1] * wb + cmb[gi] * wc + cmb[gi + 1] * wd) >> (2 * LG2);
-                            col = blend565(col, mx ? blend565(cl_lit, cl_dark, mx) : cl_lit, al);
-                        }
-                    }
-                    if (beam_any && beam_c[i] && j >= beam_top[i] && j <= beam_bot[i])   /* thins out toward the top, never to nothing */
-                        col = blend565(col, beam_c[i], beam_a[i] * (40 + 60 * (j - beam_top[i] + 1) / (beam_bot[i] - beam_top[i] + 1)) / 100);
-                    if (pl_any && pl_c[i] && j >= pl_top[i] && j <= pl_bot[i]) {   /* the top half thins out, as smoke mixes away */
-                        int t = (j - pl_top[i]) * 2, span = pl_bot[i] - pl_top[i] + 1, b = (pl_bot[i] - j) * 3;   /* the top half thins out, the foot hazes into the land */
-                        int a = t < span ? pl_a[i] * t / span : pl_a[i];
-                        col = blend565(col, pl_c[i], b < span ? a * b / span * b / span : a);   /* the lowest third fades out, eased: no cut-off foot hanging over ground that is not drawn */
-                    }
-                }
-                if (cmask) col = mob_px(i, j, t, col, cmask);
-                if (part) plot_part(fb, i, j, col); else plot(fb, i, j, col);   /* part: a constant */
+        if (mv) Mc[0] = Mc[2]; else trace_call(k * CG, jb, map, &Mc[0]);
+        trace_call(k * CG + G, jb, map, &Mc[1]);
+        trace_call(k * CG + CG, jb, map, &Mc[2]);
+        mv = true;
+        if (cl_on && !mready) { for (int n = 0; n <= NF; n++) { mal[n] = (uint8_t)((cat[n] + cab[n] + 1) >> 1); mmx[n] = (uint8_t)((cmt[n] + cmb[n] + 1) >> 1); } mready = true; }
+        const samp_t *ln[3][3] = {{&top_row[2 * k], &top_row[2 * k + 1], &top_row[2 * k + 2]}, {&Mc[0], &Mc[1], &Mc[2]},
+                                  {&bot_row[2 * k], &bot_row[2 * k + 1], &bot_row[2 * k + 2]}};
+        for (int b = 0; b < 2; b++)
+            for (int a = 0; a < 2; a++) {
+                int n = 2 * k + a;
+                cell(fb, G, LG2, false, n * G, ja + b * G, n, 1, ln[b][a], ln[b][a + 1], ln[b + 1][a], ln[b + 1][a + 1],
+                     sw[n], sw[n + 1], sw[n], sw[n + 1], rmask, map, part,
+                     b ? mal : cat, b ? mmx : cmt, b ? cab : mal, b ? cmb : mmx);
             }
     }
 }
+#endif
 
 /* map: a constant, so the usual view has no test of it per ray. */
 static inline __attribute__((always_inline)) void rows(uint16_t *fb, int y0, int y1, bool map)
 {
+#if LK_COARSE
+    const int ch = LK_SCALE * CG;                               /* pixels per row of coarse cells */
+    const int gstep = CG;
+#else
     const int ch = LK_SCALE * G;                                /* pixels per grid row */
+    const int gstep = G;
+#endif
     int gj0 = (y0 - VY) / ch, gj1 = (y1 - VY + ch - 1) / ch;
     if (gj0 < 0) gj0 = 0;
-    if (gj1 > RH / G) gj1 = RH / G;
+    if (gj1 > RH / gstep) gj1 = RH / gstep;
     if (gj0 >= gj1) return;
     plot_y0 = y0; plot_y1 = y1;
     pc_sync(rgen + world_ver * 0x9E3779B1u);
@@ -2868,20 +2986,35 @@ static inline __attribute__((always_inline)) void rows(uint16_t *fb, int y0, int
     samp_t (*row_buf)[RW / G + 1] = row_bufs[core];
     samp_t *top_row = row_buf[0], *bot_row = row_buf[1];
     if (cont_gens[core] == rgen && cont_gjs[core] == gj0) { top_row = row_buf[cont_ats[core]]; bot_row = row_buf[cont_ats[core] ^ 1]; }   /* the strip above traced it */
-    else for (int gi = 0; gi <= RW / G; gi++) trace_call(gi * G, gj0 * G, map, &top_row[gi]);
+    else
+#if LK_COARSE
+        for (int k = 0; k <= RW / CG; k++) { trace_call(k * CG, gj0 * CG, map, &top_row[2 * k]); if (k < RW / CG) top_row[2 * k + 1].t = -1; }
+#else
+        for (int gi = 0; gi <= RW / G; gi++) trace_call(gi * G, gj0 * G, map, &top_row[gi]);
+#endif
 
     for (int gj = gj0; gj < gj1; gj++) {
         bool part = VY + gj * ch < y0 || VY + (gj + 1) * ch > y1;   /* (strips start and end on grid rows) */
+#if LK_COARSE
+        for (int k = 0; k <= RW / CG; k++) { trace_call(k * CG, (gj + 1) * CG, map, &bot_row[2 * k]); if (k < RW / CG) bot_row[2 * k + 1].t = -1; }
+#else
         for (int gi = 0; gi <= RW / G; gi++) trace_call(gi * G, (gj + 1) * G, map, &bot_row[gi]);
+#endif
         unsigned rmask = 0;
         for (int k = 0; k < nvis; k++)
-            if (vis[k].jj1 > gj * G && vis[k].jj0 < (gj + 1) * G) rmask |= 1u << k;
-#ifdef LK_SPLIT
-        grid_row(fb, gj, top_row, bot_row, rmask, map, part);   /* (one copy: part is only a test per pixel; two copies were 4 KB more of the hot code) */
+            if (vis[k].jj1 > gj * gstep && vis[k].jj0 < (gj + 1) * gstep) rmask |= 1u << k;
+#if LK_COARSE
+#define GRID_ROW(part_) coarse_row(fb, gj, top_row, bot_row, rmask, map, part_)
 #else
-        if (part) grid_row(fb, gj, top_row, bot_row, rmask, map, true);
-        else grid_row(fb, gj, top_row, bot_row, rmask, map, false);
+#define GRID_ROW(part_) grid_row(fb, gj, top_row, bot_row, rmask, map, part_)
 #endif
+#ifdef LK_SPLIT
+        GRID_ROW(part);   /* (one copy: part is only a test per pixel; two copies were 4 KB more of the hot code) */
+#else
+        if (part) GRID_ROW(true);
+        else GRID_ROW(false);
+#endif
+#undef GRID_ROW
         samp_t *tmp = top_row; top_row = bot_row; bot_row = tmp;
     }
     cont_gens[core] = rgen; cont_gjs[core] = gj1; cont_ats[core] = top_row == row_buf[0] ? 0 : 1;
