@@ -53,7 +53,10 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #define LK_EDGE4 1                         /* the same for the rays midway along the edges of a coarse cell that splits (coarse_row()) */
 #endif
 #ifndef LK_GOV
-#define LK_GOV 0                           /* 1: a frame governor (render_gov_step): when the last whole frame traced more than LK_GOV_HI rays the picture steps down one of LK_GOV_MAX levels (1 flat fill at any distance, 2 coarse edges everywhere, 3 water, leaves and plants flat, 4 flat past a change of plane, 5 flat wherever the four depths are alike), back up under LK_GOV_LO */
+#define LK_GOV 0                           /* 1: a frame governor (render_gov_step): when the last whole frame traced more than LK_GOV_HI rays the picture steps down one of LK_GOV_MAX levels, lighting detail first (1 no ambient occlusion, 2 water without its mirror, 3 no look blend or cloud shadows, 4 far water opaque), then resolution (5 flat 4x4 at any distance, 6 coarse edges on leaves too, 7 water, leaves and plants flat, 8 a shadow's edge does not split a cell, 9-11 flat wherever four depths are alike), back up under LK_GOV_LO */
+#endif
+#ifndef LK_SEE_FAR
+#define LK_SEE_FAR 8                       /* blocks: water farther than this is opaque at LT_SEE */
 #endif
 #ifndef LK_GOV_HI
 #define LK_GOV_HI 3200                     /* rays a frame: the walk, turn and tree scenes cost 15-20 M insns at 4.7-6.7k, still and night 10-11 M at 3.6-4.2k (an 8 M floor of filling and colouring, 1.5-2k a ray over it) */
@@ -61,12 +64,21 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #ifndef LK_GOV_LO
 #define LK_GOV_LO 2400                     /* (to go finer: under this, and the finer level's last count, if recent, under HI) */
 #endif
-#define LK_GOV_MAX 5
+#define LK_GOV_MAX 11
+/* What the governor's light levels drop (gov_lt), apart from the resolution's (gov_res, GOV_LVL below). */
+#define LT_AO    1                         /* ambient occlusion */
+#define LT_CLOUD 2                         /* a cloud's shadow on the ground */
+#define LT_MIX   4                         /* the blend of looks at a land's edge */
+#define LT_WATER 8                         /* the water: its own column's palette (not the zones' mix), no mirror */
+#define LT_SEE   16                        /* the water far off is opaque (no seeing the bottom) */
 #if LK_GOV
-#define GOV_LVL gov_lvl
-#define GOV_RAM (sizeof gov_rays + sizeof gov_hold + sizeof gov_whole + sizeof gov_seen + sizeof gov_at + sizeof gov_t)
+static uint32_t gov_rays[NCORES];          /* rays this core traced since the last render_gov_step */
+#define GOV_LVL gov_res
+#define GOV_LT(b) (gov_lt & (b))
+#define GOV_RAM (sizeof gov_rays + sizeof gov_hold + sizeof gov_whole + sizeof gov_seen + sizeof gov_at + sizeof gov_t + sizeof gov_lt + sizeof gov_res)
 #else
 #define GOV_LVL 0
+#define GOV_LT(b) 0
 #define GOV_RAM 0
 #endif
 #ifndef LK_PERSP
@@ -590,7 +602,7 @@ static bool wflow_seen;                    /* this frame: some window column hol
 static bool flow_drawn;                    /* moving water in the view (since the last whole-view draw) */
 uint8_t gov_lvl;                           /* the governor's level now (0: the full picture); set between frames, read by every core */
 #if LK_GOV
-static uint32_t gov_rays[NCORES];          /* rays this core traced since the last render_gov_step */
+static uint8_t gov_lt, gov_res;            /* the level's light drops (LT_*) and resolution step */
 static uint8_t gov_hold;                   /* frames before the level may change again */
 static uint32_t gov_seen[LK_GOV_MAX + 1];  /* the rays of the last whole frame at each level, and when (gov_t): a finer level that cost too much a moment ago is not tried again at once */
 static uint32_t gov_at[LK_GOV_MAX + 1], gov_t;
@@ -2359,7 +2371,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
         int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
         if ((hl > tl ? hl : tl) >= lvl) { s->fire = 1; s->key = (int)((unsigned)s->key | 1u << 31); }   /* (in the key: a patch is all firelit or all not) */
     }
-    if (cl_shade && lvl >= sky_S && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && cl_shades((hx + cam.bx - cl_ox) * (1.0f / CLC) - 0.5f, (hz + cam.bz - cl_oz) * (1.0f / CLC) - 0.5f)) {
+    if (cl_shade && !GOV_LT(LT_CLOUD) && lvl >= sky_S && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && cl_shades((hx + cam.bx - cl_ox) * (1.0f / CLC) - 0.5f, (hz + cam.bz - cl_oz) * (1.0f / CLC) - 0.5f)) {
         s->k = s->k * CL_SHADE >> 8; s->key |= 1 << 30;     /* a cloud's shadow: the sun's light off, the sky's left */
         int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
         if (hl > tl) tl = hl;
@@ -2395,7 +2407,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
         if (sh) { s->k = s->k * SUN_K >> 8; s->key ^= 1 << 27; }
         else if (sun_warm && !s->fire && !(s->key & 1 << 30) && fd > 0.25f) s->fire = 3;   /* the low sun's beam: the face the sun lights leans gold, the shade keeps the sky's blue; no key bit (the grid dithers the seam) */
     }
-    if (tf < AO_NEAR && s->k >= 13 && !sub && h->side != 3 && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW | F_CROSS))) {   /* ambient occlusion: a face is darker toward a corner where blocks meet (0fps's vertex AO, read here at the sample's own spot, so the grid's blend makes it smooth) */
+    if (tf < AO_NEAR && !GOV_LT(LT_AO) && s->k >= 13 && !sub && h->side != 3 && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW | F_CROSS))) {   /* ambient occlusion: a face is darker toward a corner where blocks meet (0fps's vertex AO, read here at the sample's own spot, so the grid's blend makes it smooth) */
         ST(AO_RAYS);
         int ua = h->side == 0 ? 2 : 0, va = h->side == 1 ? 2 : 1;       /* the face's two axes (0 x, 1 y, 2 z) */
         int fu = (int)((u - (float)ffloor(u)) * 256.0f), fv = (int)((v - (float)ffloor(v)) * 256.0f);
@@ -2429,16 +2441,16 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
         s->k = (k16 >> 8) + ((k16 & 255) > thr);
     }
     if (grown[h->b][face]) s->k = s->k * grown_face[face] >> 8;   /* a grown block's face light (its tile serves every face) */
-    if (!cam.map && cam.skip != WATER && !mood.cave && h->b == WATER && h->side == 1 && dy < 0) {   /* the water's mirror: what a deep top face's flat reflection sees of the sky (the reflect ray is the world's rows turned up, by the rays' own projection), fading with Schlick's Fresnel — a look steep down the mirror nearly none, a look far across it nearly the whole sky */
+    if (!cam.map && cam.skip != WATER && !mood.cave && h->b == WATER && h->side == 1 && dy < 0 && !GOV_LT(LT_WATER)) {   /* the water's mirror: what a deep top face's flat reflection sees of the sky (the reflect ray is the world's rows turned up, by the rays' own projection), fading with Schlick's Fresnel — a look steep down the mirror nearly none, a look far across it nearly the whole sky */
         water_mirror(dx, dy, dz, s);
     }
     int row = look_row[h->b] - 1;
     if (row < 0) { s->po = wpo >= 0 ? wpo : tex_off[tb - 1]; return; }
     int lk = col_look(h->x, h->z), wt = col_wet(h->x, h->z) >= 2, lv = row == 10 ? farm_look(h->x, h->y, h->z) : row == 9 ? (wt ? 3 : lk & 3) : row < 2 || row >= 6 ? lk & 3 : row == 2 ? ((lk & 8) ? 1 : (lk & 3) == LOOK_DRY && !wt ? 2 : ((lk & 3) || wt) ? 3 : 0) : lk & LOOK_DEAD ? 1 + (lk >> 3 & 1) : (lk & 3) >= LOOK_COLD || wt ? 3 : 0;
-    if (h->b == WATER) { lv = 0; water_tint(h->x, h->z, s); }   /* the look is not the column's own: the zones' mix around it (see water_tint) */
+    if (h->b == WATER) { lv = 0; if (GOV_LT(LT_WATER)) { if (in_window(h->x, h->z)) lv = lk & 3; } else water_tint(h->x, h->z, s); }   /* (dropped: the column's own palette, no mixture to colour three times) */   /* the look is not the column's own: the zones' mix around it (see water_tint) */
     s->po = look_po[row][lv] | (row < 2 ? lv << 12 : 0);   /* (a leaf's or grass's pattern rides in po's top bits: see color) */
     s->key ^= lv << (h->b == WATER ? 26 : 28);              /* (water's: under its flow bits, on its plane's) */
-    if (row < 2) look_mix(h->x, h->z, row, lv, s);
+    if (row < 2 && !GOV_LT(LT_MIX)) look_mix(h->x, h->z, row, lv, s);
     if (row == 0 && !look_winter) grass_patch(hx + cam.bx, hz + cam.bz, lv, s);
     if (h->b == LEAVES && leaf_apple(h->x, h->y, h->z)) { s->po |= 1 << 14; s->key ^= 1 << 26; }   /* a ripe apple on it (color() draws it; a patch never spans a leaf with and one without) */
 }
@@ -2469,6 +2481,7 @@ static __attribute__((noinline)) void sample_water(hit_t *h, float ox, float oy,
         flow_drawn = true;
     }
     if (cam.skip == WATER) return;                          /* under water: as before */
+    if (GOV_LT(LT_SEE) && h->t > LK_SEE_FAR * ONE) return;  /* far off: opaque */
     /* seen from above it is slightly clear: what is under it shows through, less the deeper it is */
     float r = (float)h->t * (1.0f / ONE) + 1.0f / 256;
     int see = maxd - (int)(r * ONE);
@@ -2905,14 +2918,50 @@ void render_frame(bool whole)
 
 /* The governor: before a frame is planned, from the rays the last one traced (the same count on every host: no clock). Only a frame that
    drew the whole view says what a view costs; one level a step, and a wait after it, so the picture does not flicker between two. */
+#if LK_GOV
+/* The levels, finest first: what each drops on top of those before it. The order is by the picture it costs for a million instructions saved,
+   cheapest first (the numbers: PICO.md, "The frame governor"). */
+static const struct { uint8_t lt, res; } gov_tab[LK_GOV_MAX + 1] = {
+    {0, 0},
+    {LT_AO, 0},                                           /* 1 no ambient occlusion */
+    {LT_AO | LT_WATER, 0},                                /* 2 the water in its column's own palette, no mirror */
+    {LT_AO | LT_WATER | LT_MIX | LT_CLOUD, 0},            /* 3 no blend of looks, no cloud shadows */
+    {31, 0},                                              /* 4 far water opaque */
+    {31, 1}, {31, 2}, {31, 3},                            /* 5-7 resolution: flat 4x4 at any distance; coarse edges on leaves too; water, leaves and plants flat */
+    {31, 4},                                              /* 8 a sun shadow's edge across a cell does not split it */
+    {31, 5}, {31, 6}, {31, 7},                            /* 9-11 flat wherever four hits are at depths within 1/8, 1/4, 1/2 */
+};
+static void gov_set(int l) { gov_lvl = (uint8_t)l; gov_lt = gov_tab[l].lt; gov_res = gov_tab[l].res; }
+#endif
+
 void render_gov_step(void)
 {
 #if LK_GOV
-#ifdef LK_GOV_FIX
-    gov_lvl = LK_GOV_FIX; return;                         /* (tests: one level for good) */
+#if defined(LK_GOV_FIX_LT) || defined(LK_GOV_FIX_RES)
+#ifndef LK_GOV_FIX_LT
+#define LK_GOV_FIX_LT 0
+#endif
+#ifndef LK_GOV_FIX_RES
+#define LK_GOV_FIX_RES 0
+#endif
+    gov_lt = LK_GOV_FIX_LT; gov_res = LK_GOV_FIX_RES; return;
 #endif
     uint32_t n = 0;
     for (int c = 0; c < NCORES; c++) { n += gov_rays[c]; gov_rays[c] = 0; }
+#ifdef LK_GOV_CAL
+    { /* (calibration, on the Pico model only: qemu's console through semihosting) */
+        char b[48], *e = b + sizeof b - 1; *e = 0; *--e = '\n';
+        uint32_t x = gov_lvl; do { *--e = (char)('0' + x % 10); x /= 10; } while (x);
+        *--e = ' ';
+        x = n; do { *--e = (char)('0' + x % 10); x /= 10; } while (x);
+        *--e = ' '; *--e = 'L'; *--e = 'A'; *--e = 'C';
+        register int r0 __asm("r0") = 4; register const char *r1 __asm("r1") = e;
+        __asm volatile("bkpt 0xAB" : "+r"(r0) : "r"(r1) : "memory");
+    }
+#endif
+#ifdef LK_GOV_FIX
+    gov_set(LK_GOV_FIX); return;                           /* (tests: one level for good) */
+#endif
     if (!gov_whole) return;
     gov_whole = false;
     gov_t++;
@@ -2921,8 +2970,8 @@ void render_gov_step(void)
 #ifdef LK_GOV_DEBUG
     fprintf(stderr, "gov t=%u lvl=%d rays=%u\n", (unsigned)gov_t, gov_lvl, (unsigned)n);
 #endif
-    if (n > LK_GOV_HI && gov_lvl < LK_GOV_MAX) { gov_lvl++; gov_hold = 3; }
-    else if (n < LK_GOV_LO && gov_lvl > 0 && !(gov_at[gov_lvl - 1] && gov_t - gov_at[gov_lvl - 1] < 150 && gov_seen[gov_lvl - 1] > LK_GOV_HI)) { gov_lvl--; gov_hold = 8; }
+    if (n > LK_GOV_HI && gov_lvl < LK_GOV_MAX) { gov_set(gov_lvl + 1); gov_hold = 3; }
+    else if (n < LK_GOV_LO && gov_lvl > 0 && !(gov_at[gov_lvl - 1] && gov_t - gov_at[gov_lvl - 1] < 150 && gov_seen[gov_lvl - 1] > LK_GOV_HI)) { gov_set(gov_lvl - 1); gov_hold = 8; }
 #endif
 }
 
@@ -3135,15 +3184,15 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
 #endif
 static inline bool flat4(const samp_t *A, const samp_t *B, const samp_t *C, const samp_t *D)
 {
-    const int gl = GOV_LVL;                                     /* (the governor's level: 0 is the full picture, 4 flat wherever a block and its face match) */
-    const unsigned ign = (unsigned)(LK_L4MASK | 1u << 27) | (gl >= 5 ? ~0u : gl >= 4 ? 0x07FFF800u : 0u);   /* (key bits that may differ: light, a sun shadow; at 4 the plane and texture too) */
+    const int gl = GOV_LVL;                                     /* (the governor's resolution step: 0 is the full picture, 4 a shadow's edge does not split a cell, 5 to 7 flat wherever the depths are alike) */
+    const unsigned ign = (unsigned)(LK_L4MASK | 1u << 27) | (gl >= 5 ? ~0u : 0u);   /* (key bits that may differ: light, a sun shadow; from 5 all of them) */
     if ((((unsigned)(A->key ^ B->key) | (unsigned)(A->key ^ C->key) | (unsigned)(A->key ^ D->key)) & ~ign) != 0) return false;
     if (gl < 4) { int n27 = ((A->key >> 27) & 1) + ((B->key >> 27) & 1) + ((C->key >> 27) & 1) + ((D->key >> 27) & 1); if (n27 == 2) return false; }   /* (a sun shadow's edge across the cell, two against two: the cell splits; one against three it blends, the odd corner's spot) */
     if (A->key != B->key || A->key != C->key || A->key != D->key) { if (!A->key || !B->key || !C->key || !D->key) return false; }
-    if (gl >= 5 && A->key && B->key && C->key && D->key) {          /* last resort: any four hits at alike depths are one patch of A's block */
+    if (gl >= 5 && A->key && B->key && C->key && D->key) {          /* last resorts: any four hits at alike depths (the deepest within 1/8, 1/4 or 1/2 more than the nearest) are one patch of A's block */
         int tl = A->t < B->t ? A->t : B->t, th = A->t > B->t ? A->t : B->t;
         if (C->t < tl) tl = C->t; if (C->t > th) th = C->t; if (D->t < tl) tl = D->t; if (D->t > th) th = D->t;
-        return th < TCAP && th * 2 <= tl * 3;
+        return th < TCAP && th * 8 <= tl * (gl == 5 ? 9 : gl == 6 ? 10 : 12);
     }
     if (!A->key) return (A->t >= TCAP) == (B->t >= TCAP) && (A->t >= TCAP) == (C->t >= TCAP) && (A->t >= TCAP) == (D->t >= TCAP);   /* (sky and fog misses never share a patch) */
     if (!((gl >= 3 || (A->b != WATER && !(bflag[A->b] & F_CROSS))) && A->t < TCAP && B->t < TCAP && C->t < TCAP && D->t < TCAP)) return false;
