@@ -19,7 +19,8 @@ uint8_t  vox[WIN * WIN * WH];
 uint8_t  colh[WIN * WIN];                  /* per slot: highest opaque block + 1 */
 uint8_t  cwet[WIN * WIN / 4], gen_wet;           /* per slot: how wet its ground is (0 dry .. 3 at a shore), 2 bits, four a byte */
 uint8_t  clook[WIN * WIN / 2], gen_look;    /* per slot: its look (LOOK_*), two a byte; the column gen_column made last */
-static uint8_t ctop[WIN * WIN];            /* per slot: highest block that is not air (water counts) + 1: top is their largest */
+uint8_t  ctop[WIN * WIN];                  /* per slot: highest block that is not air (water counts) + 1: top is their largest */
+uint32_t ctop_ver;                         /* counts each change of a column's blocks (render.c's sun map is built from them) */
 uint8_t  colhd[WIN * WIN][SKY_R];          /* lowest colh within 1..SKY_R columns (sky_at) */
 int      ox, oz, rox, roz;                 /* window: first world column and its ring slot */
 int      top;                              /* every y >= top is air in the window */
@@ -994,6 +995,7 @@ static void update_colh(int col)
     int y = WH - 1;
     while (y >= 0 && (c[y] & BM) == AIR) y--;              /* (the highest block of any kind first, then the highest opaque one) */
     ctop[col] = (uint8_t)(y + 1);
+    ctop_ver++;                                            /* (a column was made or a block in it changed: render.c's sun map) */
     while (y >= 0 && !(code_flags(c[y]) & F_OPAQUE)) y--;
     colh[col] = (uint8_t)(y + 1);
 }
@@ -1454,12 +1456,12 @@ static void water_set(int x, int y, int z, int b, int eb)
     if (eb > WFLOW) wcol_set(col_of(x, z), true);
     uint8_t *v = &vox[col_of(x, z) * WH + y];
     int old = cell_id(*v);
-    if (old != b) photo_note(x, y, z, old);
+    if (old != b) { photo_note(x, y, z, old); ctop_ver++; }   /* (the sun map: a block of any kind came or went) */
     *v = (uint8_t)((*v & ~BM) | b);
     if (b != AIR && y + 1 > top) top = y + 1;
     if (old != b) {                                        /* water came or went: the column's highest block */
         int col = col_of(x, z);
-        if (b != AIR) { if (y + 1 > ctop[col]) ctop[col] = (uint8_t)(y + 1); }
+        if (b != AIR) { if (y + 1 > ctop[col]) { ctop[col] = (uint8_t)(y + 1); ctop_ver++; } }
         else if (y + 1 == ctop[col]) update_colh(col);
        
     }

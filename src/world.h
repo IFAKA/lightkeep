@@ -28,7 +28,8 @@ edit_t *edit_find(int x, int y, int z);
 
 extern uint8_t  vox[WIN * WIN * WH];
 #define SKY_R  6                           /* skylight reaches this far sideways (blocks) */
-extern uint8_t  colh[WIN * WIN], colhd[WIN * WIN][SKY_R];
+extern uint8_t  colh[WIN * WIN], colhd[WIN * WIN][SKY_R], ctop[WIN * WIN];   /* ctop: highest block of any kind + 1 */
+extern uint32_t ctop_ver;
 extern int      ox, oz, rox, roz, top;
 extern uint32_t wseed, world_ver;
 extern edit_t   edits[LK_EDIT_CAP];

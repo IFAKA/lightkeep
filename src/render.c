@@ -2195,6 +2195,29 @@ static __attribute__((noinline)) void grass_patch(float wx, float wz, int lv, sa
 #ifndef AO_STEP
 #define AO_STEP 40                         /* a fully shut corner takes 47% of the light */
 #endif
+/* The sun map (exact: the picture is the same with or without it). A face's sun march looks at SUN_STEPS cells along the sun's
+   direction; for a column it is certain that every one of them is air when the face is at or above a height that depends on the
+   blocks in the columns up-sun (their highest block, less the sun's rise over the distance). That height is kept per column as a nibble,
+   relative to the column's own ctop (-4..+10; 15: no certainty), built once per change of the sun (more than SM_E in a component of
+   sun_L), of any ctop or of the window (render_frame, before the cores split), only read by the draw. A face the map clears skips
+   the march; any other is marched as always. */
+#define SM_E 0.015f
+static uint8_t sm_tab[WIN * WIN / 2];
+static struct { int ox, oz, rox, roz; uint32_t ver; float L[3]; bool ok; } sm;
+static bool sm_uses[NCORES];                              /* this frame's check (rows) said the map is current */
+static inline bool sm_current(void)
+{
+    return sm.ok && sun_on && sm.ox == ox && sm.oz == oz && sm.rox == rox && sm.roz == roz && sm.ver == ctop_ver &&
+           fabsf(sun_L[0] - sm.L[0]) <= SM_E && fabsf(sun_L[1] - sm.L[1]) <= SM_E && fabsf(sun_L[2] - sm.L[2]) <= SM_E;
+}
+/* Is a face at (column cx, cz; height py) certainly in the sun's light as far as the march goes? */
+static inline bool sm_lit(int cx, int cz, float py)
+{
+    if ((unsigned)(cx - ox) >= WIN || (unsigned)(cz - oz) >= WIN) return false;
+    int c = col_of(cx, cz), n = sm_tab[c >> 1] >> ((c & 1) << 2) & 15;
+    return n != 15 && py >= (float)(ctop[c] + n - 4);
+}
+
 /* A water sample's colour at texel (u, v) and distance t: its base palette mixed with the zones' by its weights. */
 static inline uint16_t tinted(const samp_t *c, int u, int v, int t);
 
@@ -2250,7 +2273,7 @@ static __attribute__((noinline)) void water_mirror(float dx, float dy, float dz,
    the end of a run (hal/hal_picoplay.c). Off: no code. Per core, like every static the draw writes. */
 #ifdef LK_STATS
 #define ST_LIST(X) X(PX) X(RAYS) X(STEPS) X(R_MISS) X(R_LEAF) X(R_WATER) X(R_SOLID) X(C4) X(F4) X(S4_LIGHT) X(S4_LOOK) X(S4_SAMEBLK) X(S4_BLOCK) X(S4_LEAFWALL) X(S4_MISS) X(S4_WATER) X(S4_CROSS) X(S4_FAR) X(S4_TCAP) \
-    X(SUN_RAYS) X(SUN_H0) X(SUN_H1) X(SUN_H2) X(SUN_H3) X(SUN_H4) X(SUN_H5) X(SUN_H6) X(SUN_N) X(AO_RAYS) X(E4_MIDS) X(E4_SKIP) X(E2_INNER) X(E2_SKIP) X(C2) X(C2_FAST) X(C2_LERP) X(C2_FLATSLOW) X(C2_TRACED) X(T2_LIGHT) X(T2_LOOK) X(T2_SAMEBLK) X(T2_BLOCK) X(T2_LEAFWALL) X(T2_MISS) X(T2_WATER) X(T2_CROSS) X(T2_FAR) X(T2_TCAP)
+    X(SUN_RAYS) X(SUN_SKIP) X(SUN_BAD) X(SM_BUILD) X(SUN_H0) X(SUN_H1) X(SUN_H2) X(SUN_H3) X(SUN_H4) X(SUN_H5) X(SUN_H6) X(SUN_N) X(AO_RAYS) X(E4_MIDS) X(E4_SKIP) X(E2_INNER) X(E2_SKIP) X(C2) X(C2_FAST) X(C2_LERP) X(C2_FLATSLOW) X(C2_TRACED) X(T2_LIGHT) X(T2_LOOK) X(T2_SAMEBLK) X(T2_BLOCK) X(T2_LEAFWALL) X(T2_MISS) X(T2_WATER) X(T2_CROSS) X(T2_FAR) X(T2_TCAP)
 #define ST_ENUM(n) ST_##n,
 enum { ST_LIST(ST_ENUM) ST_N };
 #define ST_NAME(n) #n,
@@ -2320,7 +2343,14 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
         if (fd > 0.f) {                                    /* the sun over the face's horizon: no march to waste */
             ST(SUN_RAYS);
             float tt = 0.8f;                                   /* first sample a short block's length out (the own block's corner must not shade its face) */
-            for (int i = 0; i < SUN_STEPS; i++) {
+            bool lit = sm_uses[CORE] && sm_lit(ffloor(px), ffloor(pz), py);   /* (the sun map: certainly all air along it) */
+            if (lit) ST(SUN_SKIP);
+#ifdef LK_STATS
+            bool marched = true;                               /* (the stats build marches anyway, to count a map that is wrong) */
+#else
+            bool marched = !lit;
+#endif
+            for (int i = 0; marched && i < SUN_STEPS; i++) {
                 int cx = ffloor(px + sun_L[0] * tt), cy = ffloor(py + sun_L[1] * tt), cz = ffloor(pz + sun_L[2] * tt);
                 if (cy >= WH || tt > SUN_FAR) break;
                 ST(SUN_N);
@@ -2330,6 +2360,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
                 if (bflag[get(cx, cy, cz)] & F_SOLID) { sh = true; break; }
                 tt = i < 4 ? tt + 0.8f : tt * SUN_GROW;
             }
+            if (lit) { if (sh) ST(SUN_BAD); sh = false; }
         }
         if (sh) { s->k = s->k * SUN_K >> 8; s->key ^= 1 << 27; }
         else if (sun_warm && !s->fire && !(s->key & 1 << 30) && fd > 0.25f) s->fire = 3;   /* the low sun's beam: the face the sun lights leans gold, the shade keeps the sky's blue; no key bit (the grid dithers the seam) */
@@ -2772,9 +2803,54 @@ static int cont_gjs[NCORES] = {[0 ... NCORES - 1] = -1}, cont_ats[NCORES];   /* 
 
 /* A new frame (or a full redraw) starts: strips drawn from here on may share the grid row between
    them. whole: all of the view is drawn this time, so moving water in it is found again. */
+static void sm_build(void)
+{
+    if (!sun_on) { sm.ok = false; return; }
+    if (sm_current()) return;
+    _Static_assert(sizeof row_bufs[0] >= WIN * WIN, "the sun map's scratch");
+    uint8_t *M = (uint8_t *)row_bufs[0];                  /* (the strips' row buffers are free till the frame's first strip) */
+    ST(SM_BUILD);
+    sm.ox = ox; sm.oz = oz; sm.rox = rox; sm.roz = roz; sm.ver = ctop_ver;
+    for (int i = 0; i < 3; i++) sm.L[i] = sun_L[i];
+    for (int v = 0; v < WIN; v++)                         /* M: ctop by window place, then the 3x3 highest (255 where the 3x3 leaves the window: it is rock there) */
+        for (int u = 0; u < WIN; u++) {
+            int c = col_of(ox + u, oz + v), y = ctop[c] - 1;
+            while (y > 0 && !(bflag[cell_id(vox[c * WH + y])] & F_SOLID)) y--;   /* (the highest block that shades: a plant or water on top is not one) */
+            M[v * WIN + u] = (uint8_t)(y + 1);
+        }
+    int ulo[SUN_STEPS], uhi[SUN_STEPS], vlo[SUN_STEPS], vhi[SUN_STEPS], fl[SUN_STEPS], ns = 0;
+    float tt = 0.8f, lymin = sm.L[1] - SM_E;
+    for (int i = 0; i < SUN_STEPS && tt <= SUN_FAR; i++) {  /* (the march's own steps) */
+        float ex = SM_E * tt + 0.01f;                      /* the sun's slack over this distance, and the float's */
+        ulo[ns] = ffloor(sm.L[0] * tt - ex); uhi[ns] = ffloor(1.0f + sm.L[0] * tt + ex);
+        vlo[ns] = ffloor(sm.L[2] * tt - ex); vhi[ns] = ffloor(1.0f + sm.L[2] * tt + ex);
+        fl[ns] = ffloor(lymin * tt - 0.03f); ns++;
+        tt = i < 4 ? tt + 0.8f : tt * SUN_GROW;
+    }
+    for (int v = 0; v < WIN; v++)
+        for (int u = 0; u < WIN; u++) {
+            int c = col_of(ox + u, oz + v), thr = -1000, lim = ctop[c] + 10, n = 15;   /* (lim: above it the nibble says 15) */
+            for (int k = ns - 1; k >= 0; k--) {            /* (the far steps first: they end most) */
+                if (u + ulo[k] < 0 || u + uhi[k] >= WIN || v + vlo[k] < 0 || v + vhi[k] >= WIN) { thr = 1000; break; }
+                const uint8_t *r = M + (v + vlo[k]) * WIN + u + ulo[k];
+                int m = 0, w = uhi[k] - ulo[k];
+                for (int dv = vlo[k]; dv <= vhi[k]; dv++, r += WIN) {
+                    int q = r[0] > r[1] ? r[0] : r[1];
+                    if (w > 1 && r[2] > q) q = r[2];
+                    if (q > m) m = q;
+                }
+                if (m - fl[k] > thr) { thr = m - fl[k]; if (thr > lim) { thr = 1000; break; } }
+            }
+            if (thr < 1000) { n = thr - ctop[c] + 4; n = n < 0 ? 0 : n; }
+            sm_tab[c >> 1] = (uint8_t)((sm_tab[c >> 1] & ~(15 << ((c & 1) << 2))) | n << ((c & 1) << 2));
+        }
+    sm.ok = true;
+}
+
 void render_frame(bool whole)
 {
     rgen++;
+    sm_build();
     if (whole) flow_drawn = false;
 }
 
@@ -3080,6 +3156,7 @@ static inline __attribute__((always_inline)) void rows(uint16_t *fb, int y0, int
     pc_sync(rgen + world_ver * 0x9E3779B1u);
 
     const int core = CORE;
+    sm_uses[core] = sm_current();
     samp_t (*row_buf)[RW / G + 1] = row_bufs[core];
     samp_t *top_row = row_buf[0], *bot_row = row_buf[1];
     if (cont_gens[core] == rgen && cont_gjs[core] == gj0) { top_row = row_buf[cont_ats[core]]; bot_row = row_buf[cont_ats[core] ^ 1]; }   /* the strip above traced it */
@@ -3147,7 +3224,7 @@ int render_stats(uint32_t *out, const char *const **names)
 size_t render_ram(void)
 {
     return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_q + sizeof wall_col + sizeof wall_hot + sizeof wall_breath + sizeof wall_drawn + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof fixed_pool + sizeof fixed_at + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
-           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens;
+           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens + sizeof sm_tab + sizeof sm + sizeof sm_uses;
 }
 
 void render_init(void) { tex_init(); sprites_init(); }
