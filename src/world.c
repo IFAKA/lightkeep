@@ -1676,20 +1676,16 @@ int world_loading_done(void) { return ld.on ? ld.done * 100 / (WIN * WIN) : 100;
  * streams till it is whole. */
 bool world_progressive;                                    /* the playing hosts set it; a test's world is whole at once */
 #define AR_R0 5
-int8_t world_fog;                                          /* an arrival's fog end in blocks (0: the normal fog): the made square's edge, then opening to the far view (render.c) */
-#define FOG_OPEN 60
-static void ar_cut(void) { win_cut[0] = win_cut[1] = win_cut[2] = win_cut[3] = (int8_t)(ar.on ? WIN / 2 - ar.r : 0); world_fog = (int8_t)(ar.on ? ar.r : WIN / 2); world_ver++; }
-static void fog_open(void)                                 /* opening: 2 blocks every other frame (half the redraws of 1 a frame, the same speed) */
+int16_t world_fog;                                         /* an arrival's fog end in quarter blocks (0: the normal fog): the made square's edge, then opening to the far view (render.c) */
+#define FOG_OPEN 60                                        /* (blocks) */
+static int16_t fog_to;                                     /* where world_fog is going while the square grows (quarter blocks) */
+static void ar_cut(void) { win_cut[0] = win_cut[1] = win_cut[2] = win_cut[3] = (int8_t)(ar.on ? WIN / 2 - ar.r : 0); fog_to = (int16_t)((ar.on ? ar.r : WIN / 2) * 4); if (!world_fog) world_fog = fog_to; world_ver++; }
+static void fog_open(void)                                 /* every frame, a quarter block at a time: it follows the made edge and then opens, never in steps */
 {
-    static bool odd;
     if (!world_fog) return;
-    if (!ar.on) {
-        odd = !odd;
-        if (!odd) return;
-        world_fog += 2;
-        if (world_fog >= FOG_OPEN) world_fog = 0;
-        world_ver++;
-    }
+    if (ar.on) { if (world_fog < fog_to) world_fog = (int16_t)(world_fog + 3 > fog_to ? fog_to : world_fog + 3); }
+    else if ((world_fog += 4) >= FOG_OPEN * 4) world_fog = 0;
+    world_ver++;
 }
 static void ar_done_box(void)                              /* the square ar.r is made: its sky distances, top, light */
 {

@@ -299,7 +299,7 @@ int  tree_at(int x, int z, tree_t *t);    /* the wild tree whose wood is in this
 void gen_column(int x, int z, uint8_t *c);   /* a column as generated (cell codes: cell_id them), WH of them */
 void world_spawn(float *x, float *y, float *z);
 extern bool world_progressive;             /* set by the playing hosts: world_arrive makes the window in rings over frames (a test's is whole at once) */
-extern int8_t world_fog;                   /* arrival fog: its end in blocks, 0 when none (render.c) */
+extern int16_t world_fog;                  /* arrival fog: its end in quarter blocks, 0 when none (render.c) */
 void world_arrive(float px, float pz);     /* world_load, or (progressive) a small made square: the rest ring by ring by the load job, a batch a frame */
 bool world_arriving(void);
 void world_load(float px, float pz);       /* fill the RAM window around a point */
