@@ -78,6 +78,7 @@ Overclock estimate: `-DCPU_MHZ=300` (widely reported stable at stock voltage, bu
 Needs `brew install qemu sdl2` and the Arm GNU toolchain (the Makefile finds `~/.local/armgnu/*/bin`, or pass `ARMCC=`).
 Runs the real Pico 2 binary under QEMU in a window, paced as the Pico would show it (about 3 fps at the measured
 4.4 cycles per instruction); status in the title. Keys as `make sdl-lk`. Options and the model: PICO.md.
+`make pico-play PHOTOS=1` gives the first save slot real room for its photos (and 16 small pictures), so the album can be tried; the plain build's 1 KB blobs hold no picture.
 
 ## Status
 - `make test` (headless): built and run, passes.

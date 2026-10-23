@@ -332,19 +332,25 @@ $(B)/qemu-iso.elf: core/gfx.c $(ISO) hal/hal_qemu.c
 $(B)/picoplay.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
 	$(ARMCC) $(ARMFLAGS) $(GOV) -DLK_TITLE_BANDS $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
 
+# make pico-play PHOTOS=1: real blob storage for the first save slot's photos (hal_picoplay.c PP_PHOTOS; the plain build's blobs are 1 KB, so no
+# small picture fits and the photo grid shows none) and SMALLS=16 small pictures, so the album can be tried at the Pico's speed (ram: 79 KB more).
+$(B)/picoplay-photos.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
+	$(ARMCC) $(ARMFLAGS) $(GOV) -DLK_TITLE_BANDS -DPP_PHOTOS -DSMALLS=16 $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
+
 $(B)/picoplay-auto.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
 	$(ARMCC) $(ARMFLAGS) $(GOV) -DLK_AUTOSTART=1 $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
 
 $(B)/pico-play: hal/picoplay_view.c hal/picoplay.h
 	$(CC) $(CFLAGS) -DCPU_MHZ=$(BOARD_MHZ) $(INC) $(SDLC) $< -o $@ $(SDLL)
 
-# make pico-play PICO_ARGS=--native: the window at the Pico's original 320x240 (any picoplay_view.c option works).
-pico-play: $(B)/picoplay.elf $(B)/pico-play
-	$(B)/pico-play $(PICO_ARGS)
+# make pico-play PICO_ARGS=--native (PHOTOS=1 for the album, below): the window at the Pico's original 320x240 (any picoplay_view.c option works).
+PPELF = $(if $(PHOTOS),$(B)/picoplay-photos.elf,$(B)/picoplay.elf)
+pico-play: $(PPELF) $(B)/pico-play
+	$(B)/pico-play --elf $(PPELF) $(PICO_ARGS)
 
 # make pico-play-native: the same window at the Pico's original 320x240 (= pico-play PICO_ARGS=--native).
-pico-play-native: $(B)/picoplay.elf $(B)/pico-play
-	$(B)/pico-play --native
+pico-play-native: $(PPELF) $(B)/pico-play
+	$(B)/pico-play --elf $(PPELF) --native
 
 cpu-fp: $(B)/qemu-fp.elf
 	$(QEMU) $<
