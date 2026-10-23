@@ -1,14 +1,14 @@
 /*
  * hal_shell.c - developer test for a photo's visible shell as the game stores and opens it (shell.c, photo.c): photos are taken in the
- * camera (the second drawing, render_rec.c, records the shell over extra frames and writes it into the medium ring), then opened from the
+ * camera (the second drawing, render_rec.c, records the shell over extra frames and writes it into the album's shell place), then opened from the
  * album from the shell (one frame, no world made, the window holds only the shell). Each picture must be the live camera's at the take
  * (a creature a pixel off is allowed, a hundredth of the pixels; the live camera is drawn with the sun map off and on: it is exact, both are the same), for land,
  * low-sun shadows of huts and trees, shore, cave, torches, built huts with running water, creatures,
  * rain and snow, edits made after the photo, a free camera and the eye's lenses, with the player standing elsewhere, on another day. Opened
- * twice the picture is the same; the old way (photo_noshell, the journal) still opens; a sensitivity pass leaves cells out of an open shell and
+ * twice the picture is the same; a sensitivity pass leaves cells out of an open shell and
  * the picture must change. Also: the live world comes back as the whole window makes it.
  *
- * usage: build/shell [0|1]   (two parts of the scenes, the medium ring holds about 14 pictures; SHELL_DUMP=dir writes each live and shell picture as PPM; exit status 1 on a failure)
+ * usage: build/shell [0|1]   (two parts of the scenes, to keep a run short; SHELL_DUMP=dir writes each live and shell picture as PPM; exit status 1 on a failure)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -162,7 +162,7 @@ int main(int argc, char **argv)
         {sx + 33, sz - 55, 0, 2600, false, 0, 0, false, 0, "shadows: trees, low sun"},
     };
     int n = (int)(sizeof spot / sizeof *spot);
-    /* the medium ring holds about 14 pictures: the scenes are run in two parts (build/shell [0|1]; no argument: both, one process each) */
+    /* the scenes are run in two parts (build/shell [0|1]; no argument: both, one process each) */
     int part = argc > 1 ? atoi(argv[1]) : 0, nsplit = 10;
     if (part == 0) n = nsplit; else { memmove(spot, spot + nsplit, (size_t)(n - nsplit) * sizeof *spot); n -= nsplit; }
     long rec_frames = 0, rec_max = 0, shell_sum = 0, shell_max = 0;
@@ -226,14 +226,13 @@ int main(int argc, char **argv)
     M.tod = 6000; M.day += 3;
     update_sky();
     idle(3);
-    /* pass 0: from the shell, one picture each; pass 1: the shell again (nothing may depend on when it is opened); pass 2: the old way (journal
-       and a world made over frames), which must still open; the sensitivity pass leaves cells out of a shell and the picture must change */
+    /* pass 0: from the shell, one picture each; pass 1: the shell again (nothing may depend on when it is opened); pass 0 also leaves cells
+       out of a shell, and the picture must change */
     uint32_t crc_a[40], crc_b[40];
     int bad_a[40] = {0};
-    for (int pass = 0; pass < 3; pass++) {
-        photo_noshell = pass == 2;
+    for (int pass = 0; pass < 2; pass++) {
         photos_open_newest();
-        if (pass != 2) CHECK(!world_loading() && !photos_loading(), "a shell photo opens at once: no world is made (pass %d)", pass);
+        CHECK(!world_loading() && !photos_loading(), "a shell photo opens at once: no world is made (pass %d)", pass);
         for (int k = n - 1; k >= 0; k--) {
             int fr = 0;
             while (photos_loading() && fr < 400) { step(0); fr++; }
@@ -276,7 +275,6 @@ int main(int argc, char **argv)
         while (scr == SC_PHOTOS && fr < 400) { step(0); fr++; }
         CHECK(scr != SC_PHOTOS, "the wall closes (pass %d, %d frames)", pass, fr);
     }
-    photo_noshell = false;
     /* the live world comes back, as the whole window makes it */
     uint32_t a = render_crc();
     world_load(P.x, P.z);

@@ -75,6 +75,11 @@ static void step(uint16_t held, int8_t lx, int8_t ly, int8_t rx, int8_t ry)
 }
 
 static void wait_ph(void) { for (int i = 0; i < 600 && photos_loading(); i++) step(0, 0, 0, 0, 0); }   /* a photo's world is made over frames */
+static void rec_wait(void) { for (int i = 0; i < 3000 && photo_rec_busy(); i++) step(0, 0, 0, 0, 0); }   /* a photo is recorded over ~300 frames */
+static void snap(uint32_t tod) { M.tod = tod; step(BTN_R, 0, 0, 0, 0); step(0, 0, 0, 0, 0); rec_wait(); }   /* a real photo, finished before the next change */
+static void snapc(uint32_t tod) { photo_dev_clone(tod); }   /* a photo like the newest (its real shell), for albums of many */
+/* (a photo's window holds what the picture shows: the wall's blocks the picture reads are there, those out of its sight are not) */
+static int wall_seen(const int *x, int y, const int *z) { int k = 0; for (int i = 0; i < 7; i++) k += get(x[i], y, z[i]) >= PAINT0 && get(x[i], y, z[i]) < PAINT0 + 12; return k; }
 static void idle(int n) { while (n--) step(0, 0, 0, 0, 0); wait_ph(); }   /* (and a photo's world is made over frames) */
 static void tap(uint16_t b) { step(b, 0, 0, 0, 0); step(0, 0, 0, 0, 0); }
 
@@ -83,7 +88,6 @@ int main(int argc, char **argv)
     if (argc > 1) dir = argv[1];
     mkdir(dir, 0755);
     runner_init();
-    photo_no_rec = true;                                   /* (these are about the screens: photos with no shell, as a recorder cancelled by the next click makes them; build/shell and build/rush take the real ones) */
     idle(5);
     shot("01-title");
     tap(BTN_A);                          /* PLAY */
@@ -241,6 +245,7 @@ int main(int argc, char **argv)
     step(BTN_R, 0, 0, 0, 0);
     shot("39-camera-flash");
     idle(4);
+    rec_wait();
     shot("40-camera-saved");
     idle(70);
     {
@@ -264,6 +269,7 @@ int main(int argc, char **argv)
     float pyaw = P.yaw;
     step(BTN_R, 0, 0, 0, 0);
     idle(4);
+    rec_wait();
     printf("  second photo, the player does not turn: %s\n", P.yaw == pyaw && photos_count() == 2 ? "yes" : "NO  <-- FAIL");
     tap(BTN_START); tap(BTN_B);                         /* the pause menu, then play */
     for (int k = 0; k < 7; k++) for (int y = 0; y < 3; y++) set_block(wx[k], wy + y, wz[k], AIR);
@@ -278,26 +284,13 @@ int main(int argc, char **argv)
     shot("42a-photo-grid");
     tap(BTN_A);                                         /* the newest */
     step(0, 0, 0, 0, 0); step(0, 0, 0, 0, 0);
-    shot("42-photo-making");                            /* its small picture stands in while the world is made */
-    for (int i = 0; i < 30; i++) step(0, 0, 0, 0, 0);
-    shot("42-photo-making-late");                       /* the same, the bar part way along */
     wait_ph(); idle(2);
     shot("42-photo-wall");
-    printf("  photo shows the wall: %s\n", get(wx[0], wy, wz[0]) == PAINT0 && get(wx[3], wy + 3, wz[3]) == AIR ? "yes" : "NO  <-- FAIL");
+    printf("  photo shows the wall: %s\n", wall_seen(wx, wy, wz) >= 2 && get(wx[3], wy + 3, wz[3]) == AIR ? "yes" : "NO  <-- FAIL");
     eye_t pe;
     view_eye(&pe);
     printf("  the photo off the head shows the player, 3x lens: %s\n", pe.me && pe.th < 0.24f && pe.th > 0.22f ? "yes" : "NO  <-- FAIL");
-    uint32_t keep[SVC_SLOTS][4] = {{0}};
-    for (int s = 1; s < SVC_SLOTS; s++)                 /* (the stored small pictures forgotten for a moment: an album whose pictures were not made) */
-        for (int n = 0; n < 4; n++) {
-            size_t o = (size_t)n * (4 + 48 * 40 * 2); uint32_t z = 0;
-            if (svc_blob_size(3 * SVC_SLOTS + s) > o && svc_blob_read(3 * SVC_SLOTS + s, o, &keep[s][n], 4)) svc_blob_write(3 * SVC_SLOTS + s, o, &z, 4);
-        }
     tap(BTN_LEFT);                                      /* the photo from the eyes before it */
-    for (int i = 0; i < 12; i++) step(0, 0, 0, 0, 0);
-    shot("42c-photo-making-b");                         /* (a photo with no small picture shows the bar on the dark panel) */
-    for (int s = 1; s < SVC_SLOTS; s++)
-        for (int n = 0; n < 4; n++) if (keep[s][n]) svc_blob_write(3 * SVC_SLOTS + s, (size_t)n * (4 + 48 * 40 * 2), &keep[s][n], 4);
     idle(2); wait_ph();
     shot("42b-photo-free");
     view_eye(&pe);
@@ -404,7 +397,7 @@ int main(int argc, char **argv)
     tap(BTN_A);
     idle(2); wait_ph();
     shot("45-photo-after-load");
-    printf("  photo after loading: %s\n", scr == SC_PHOTOS && get(wx[0], wy, wz[0]) == PAINT0 ? "yes" : "NO  <-- FAIL");
+    printf("  photo after loading: %s\n", scr == SC_PHOTOS && wall_seen(wx, wy, wz) >= 2 ? "yes" : "NO  <-- FAIL");
     tap(BTN_B); wait_ph();
     edit_t *we = edit_find(wx[0], wy, wz[0]);
     printf("  live world after loading: %s\n", we && we->b == AIR ? "yes" : "NO  <-- FAIL");
@@ -461,14 +454,14 @@ int main(int argc, char **argv)
     int qx = ffloor(P.x) + 2, qz = ffloor(P.z), qy = colh_at(qx, qz) + 3;
     set_block(qx, qy, qz, AIR);
     camera_open();
-    M.tod = 101; tap(BTN_R);                            /* photo 0: air */
+    snap(101);                            /* photo 0: air */
     set_block(qx, qy, qz, COBBLE);
     set_block(qx + 1, qy, qz, STONE);                   /* and another block, changed only once */
-    M.tod = 102; tap(BTN_R);                            /* photo 1: cobble */
+    snap(102);                            /* photo 1: cobble */
     set_block(qx, qy, qz, LOG);
     set_block(qx, qy, qz, COBBLE);
     set_block(qx, qy, qz, LOG);                         /* three changes in one epoch: one journal entry */
-    M.tod = 103; tap(BTN_R);                            /* photo 2: log */
+    snap(103);                            /* photo 2: log */
     set_block(qx, qy, qz, AIR);
     CHECK("three photos", photos_count() == 3);
     tap(BTN_START); tap(BTN_START);   /* (START leaves the free view; B would fly down) */
@@ -491,7 +484,7 @@ int main(int argc, char **argv)
 
     int total = MAX_PHOTOS + 11;                        /* the first 11 + these 3 go */
     camera_open();
-    for (int i = 4; i <= total; i++) { M.tod = (uint32_t)(100 + i); tap(BTN_R); }
+    for (int i = 4; i <= total; i++) snapc((uint32_t)(100 + i));
     CHECK("the album is full, not more", photos_count() == MAX_PHOTOS);
     start_world(2, -1);                                 /* a reload */
     idle(2);
@@ -511,7 +504,7 @@ int main(int argc, char **argv)
     CHECK("three deleted from a full album", photos_count() == MAX_PHOTOS - 3 && M.tod == gone + 3);
     tap(BTN_B); tap(BTN_B);
     camera_open();
-    for (uint32_t t = 7001; t <= 7003; t++) { M.tod = t; tap(BTN_R); }
+    for (uint32_t t = 7001; t <= 7003; t++) snapc(t);
     CHECK("the freed places take new photos, nothing old is lost", photos_count() == MAX_PHOTOS);
     start_world(2, -1);
     idle(2);
@@ -529,7 +522,7 @@ int main(int argc, char **argv)
     CHECK("the oldest is still there", M.tod == t0);
     tap(BTN_B); tap(BTN_B);
     camera_open();
-    M.tod = 7004; tap(BTN_R);
+    snapc(7004);
     CHECK("one more into a full album: the oldest goes", photos_count() == MAX_PHOTOS);
     while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B);                  /* (the wall's B goes to the grid first now) */
     tap(BTN_START);
@@ -547,13 +540,13 @@ int main(int argc, char **argv)
     int dqx = ffloor(P.x) + 2, dqz = ffloor(P.z), dqy = colh_at(dqx, dqz) + 3;
     set_block(dqx, dqy, dqz, AIR);
     camera_open();
-    M.tod = 301; tap(BTN_R);                            /* air */
+    snap(301);                            /* air */
     set_block(dqx, dqy, dqz, COBBLE);
-    M.tod = 302; tap(BTN_R);                            /* cobble */
+    snap(302);                            /* cobble */
     set_block(dqx, dqy, dqz, LOG);
-    M.tod = 303; tap(BTN_R);                            /* log */
+    snap(303);                            /* log */
     set_block(dqx, dqy, dqz, STONE);
-    M.tod = 304; tap(BTN_R);                            /* stone */
+    snap(304);                            /* stone */
     set_block(dqx, dqy, dqz, AIR);
     tap(BTN_START); tap(BTN_START);   /* (START leaves the free view; B would fly down) */
     for (int i = 0; i < 3; i++) tap(BTN_DOWN);
@@ -785,30 +778,6 @@ int main(int argc, char **argv)
         }
         printf("  water tests: %s\n", fails > f0 ? "FAIL" : "PASS");
     }
-#ifdef JCAP                                             /* built with a tiny journal (make shots LK=-DJCAP=64): it wraps */
-    start_world(1, MODE_SURVIVAL);
-    idle(2);
-    int rn = JCAP * 5 / 8, rx0 = ffloor(P.x) + 2, rz0 = ffloor(P.z), ry = colh_at(rx0, rz0) + 4;
-    camera_open();
-    M.tod = 201; tap(BTN_R);                            /* photo A: air */
-    for (int i = 0; i < rn; i++) set_block(rx0 + i % 8, ry + i / 8, rz0, COBBLE);
-    M.tod = 202; tap(BTN_R);                            /* photo B: cobble */
-    for (int i = 0; i < rn; i++) set_block(rx0 + i % 8, ry + i / 8, rz0, STONE);
-    tap(BTN_START); tap(BTN_START);   /* (START leaves the free view; B would fly down) */
-    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
-    tap(BTN_A);                                         /* PHOTOS: the grid */
-    tap(BTN_A);                                         /* the newest */
-    idle(2);
-    bool b_ok = M.tod == 202;
-    for (int i = 0; i < rn; i++) b_ok = b_ok && get(rx0 + i % 8, ry + i / 8, rz0) == COBBLE;
-    CHECK("a wrapped journal: the newer photo is whole", b_ok);
-    tap(BTN_LEFT); idle(2);
-    bool a_ok = M.tod == 201;
-    for (int i = rn - JCAP / 4; i < rn; i++) a_ok = a_ok && get(rx0 + i % 8, ry + i / 8, rz0) == AIR;
-    CHECK("the older one lost only the entries that fell off", a_ok);
-    tap(BTN_B); tap(BTN_B);
-    printf("  wrapped journal tests: %s\n", fails ? "FAIL" : "PASS");
-#endif
 
     /* saves write only what changed: a world with 2000 edits saved, one block more, saved again, loaded */
     {

@@ -14,8 +14,8 @@ typedef struct {
     bool    map;                           /* the map view: all rays one way (isometric), only the cells in box */
     int16_t box[6];                        /* x0, y0, z0, x1, y1, z1 (x1, y1, z1 left out) */
 } eye_t;
-#ifndef MAX_PHOTOS                         /* per world, on flash (140 B each); the oldest goes when it is full */
-#define MAX_PHOTOS 999
+#ifndef MAX_PHOTOS                         /* per world, on flash (144 B and a 3,840 B shell sector each); the oldest goes when it is full */
+#define MAX_PHOTOS 64
 #endif
 void view_eye(eye_t *e);                   /* the player's eyes, the camera, or a photo's */
 void map_eye(eye_t *e, float cx, float cz, int half, float yaw, float el);   /* the map view of the cells around cx, cz */
@@ -35,26 +35,23 @@ int  photo_season(void);                   /* the season of the photo on screen,
 bool photo_pose(int k, float pose[5], int *season);   /* the k-th photo's camera and season (false: none, or a map) */
 bool photo_thumb(int slot, uint16_t *fb, int x, int y);   /* draw a world's newest photo, 86 x 70; false = none */
 void photos_leave(void);                   /* close the photo wall (the title's: its world again) */
-void photo_rec_cancel(void);               /* the camera was left (or the album reset) while a photo's shell was being recorded */
 bool photo_has_thumb(int slot);
 int  photos_in(int slot);                  /* a saved world's photos, read from flash (none loaded) */
-void photo_note(int x, int y, int z, int old);      /* a block is about to change */
-bool photo_pending_view(uint16_t *fb, int y0, int y1);   /* a photo's world is being made, or the live one comes back: the view rows y0..y1 drawn as its picture (true) */
+bool photo_pending_view(uint16_t *fb, int y0, int y1);   /* the live world is coming back: the view rows y0..y1 drawn as a dark panel (true) */
 uint32_t photo_pending_sig(void);          /* what that picture is (0: the world is drawn) */
 #ifdef LK_DEV
-extern bool photo_noshell;                 /* tests: open every photo the old way (its journal, a world made over frames) */
 int photo_shells(void);                    /* tests: photos whose shell is stored; photo_rec_busy: one is being recorded or written */
 bool photo_rec_busy(void);
-extern int photo_shell_last, photo_shell_cells;   /* tests: the last shell's bytes (0: too big or over a table) and the cells it holds */
-extern bool photo_no_rec;                  /* tests: set, a photo is taken with no shell (its medium picture is grabbed live) */
+extern int photo_shell_last, photo_shell_cells, photo_shell_cut;   /* tests: the last shell's bytes, the cells it holds, the items its limits left out (0 for an ordinary picture) */
+extern int photo_retries, photo_refused, photo_shows, photo_shell_opens;   /* tests: flash writes tried again, clicks the shutter was not ready for, photos shown, of them opened from a shell (all) */
+bool photo_dev_clone(uint32_t tod);        /* tests: a photo like the newest (its real shell) with this time of day, stored as a taken one: albums of many without drawing each */
 int photo_smalls(void);                    /* tests: photos with a small picture */
 #endif
 void photos_settle(void);                  /* the world being made, now (tests) */
-bool photos_loading(void);                 /* a photo's (or the live) world is being made */
+bool photos_loading(void);                 /* the live world is coming back */
 void photos_live(void);                    /* the live world back, if a photo is showing */
 void photos_clear(void);                   /* forget the album in RAM (not on flash) */
 void photos_erase(int slot);               /* the world in this slot is gone: so are its photos */
-bool photos_write(void);                   /* before a save commits: the album's newest journal entries */
 void photos_read(void);                    /* a world was loaded: open its album */
 size_t photos_ram(void);
 bool photo_title(int k, eye_t *e, uint32_t *tod);   /* the k-th newest photo but maps (album loaded): its eye and time */

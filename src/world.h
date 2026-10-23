@@ -10,6 +10,8 @@
 typedef struct { uint16_t next; uint8_t b, xz; uint16_t y : 6, ch : 10; } edit_t;
 _Static_assert(sizeof(edit_t) == 6 && WH <= 64, "an edit is 6 bytes: y in 6 bits");
 #define EDIT_CHUNKS 1024                   /* chunks holding edits at once (ch's 10 bits) */
+#define EDIT_SPARE  128                    /* edits and ... */
+#define EDIT_OVCH   16                     /* ... chunks (the last ones) the live world never takes: a shell photo's edits are laid there (shell.c EMAX <= EDIT_SPARE, a window of 48 is at most 4 x 4 chunks), so showing a photo cannot run out of room */
 extern int16_t edit_cx[EDIT_CHUNKS], edit_cz[EDIT_CHUNKS];
 static inline int edit_x(const edit_t *e) { return edit_cx[e->ch] * 16 + (e->xz >> 4); }
 static inline int edit_z(const edit_t *e) { return edit_cz[e->ch] * 16 + (e->xz & 15); }
@@ -370,7 +372,7 @@ bool world_quiet(void);
 void world_load_cancel(void);
 void world_scratch(uint8_t **q, size_t *qn, uint8_t **v, size_t *vn);
 #define EDIT_BUCKETS_N 1024                                /* (world.c's hash heads: the overlay's save is this many uint16) */
-bool edits_overlay(const sedit_t *l, int n, uint16_t *save);
+void edits_overlay(const sedit_t *l, int n, uint16_t *save);   /* never fails: see EDIT_SPARE */
 void edits_overlay_end(const uint16_t *save);
 bool edits_overlaid(void);
 

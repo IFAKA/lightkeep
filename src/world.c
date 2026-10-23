@@ -936,8 +936,8 @@ bool edit_pack(edit_t *e, int x, int y, int z, int b)
     if (!ech_ready) edit_chunks_free();
     int cx = (x - (x & 15)) / 16, cz = (z - (z & 15)) / 16, free_ = -1;
     unsigned h = hash4(cx, 0, cz, 43);
-    for (int n = 0; n < EDIT_CHUNKS; n++) {
-        int i = (int)((h + (unsigned)n) & (EDIT_CHUNKS - 1));
+    for (int n = 0; n < EDIT_CHUNKS - EDIT_OVCH; n++) {
+        int i = (int)((h + (unsigned)n) % (EDIT_CHUNKS - EDIT_OVCH));
         if (edit_cx[i] == cx && edit_cz[i] == cz) { free_ = i; break; }
         if (edit_cx[i] == CH_NEVER) { if (free_ < 0) free_ = i; break; }
         if (!ecn[i] && free_ < 0) free_ = i;
@@ -968,7 +968,7 @@ static bool edit_set(int x, int y, int z, int b)
             return true;
         }
     }
-    if (nedits == LK_EDIT_CAP || !edit_pack(&edits[nedits], x, y, z, b)) return false;   /* edit memory full */
+    if (nedits >= LK_EDIT_CAP - EDIT_SPARE || !edit_pack(&edits[nedits], x, y, z, b)) return false;   /* edit memory full (the spare is a photo's) */
     nwater += wet_edit(b);
     edits[nedits].next = ebucket[k];
     edit_changed(&edits[nedits]);
@@ -1076,6 +1076,7 @@ static int     lt_x0, lt_z0;                /* its first column */
  * cell's offset in the box, 5 bits an axis, and goes ring by ring, so a cell's steps are the ring's. */
 static uint16_t lq[3304];                  /* cells within LIGHT_R steps: at most 3303 */
 static uint8_t  lvis[(LIGHT_N * LIGHT_N * LIGHT_N + 7) / 8];
+_Static_assert(sizeof lq >= SHELL_Q_NEED && sizeof lvis >= SHELL_V_NEED, "the light flood's scratch holds a shell photo's recording tables (shell.c)");
 static inline int light_fade(int d) { return 7 - d / 2; }
 #define LQ(x, y, z) ((uint16_t)((x) << 10 | (y) << 5 | (z)))
 
@@ -1828,11 +1829,8 @@ static void water_wake(int x, int y, int z, int old, int b);
 bool set_block(int x, int y, int z, int b)
 {
     if (y < 0 || y >= WH || !in_window(x, z)) return false;
-    const edit_t *pe = edit_find(x, y, z);
-    int was = pe ? pe->b : 0;
     if (!edit_set(x, y, z, b)) return false;
     int col = col_of(x, z), old = cell_id(vox[col * WH + y]), was_cell = vox[col * WH + y];
-    if (old != b) photo_note(x, y, z, door_edit(was) ? was : old);   /* photos near keep the old block (a door its state) */
     vox[col * WH + y] = cell_of(b);
     int h = colh[col];
     update_colh(col);
@@ -1867,7 +1865,7 @@ bool set_wall_torch(int x, int y, int z, int wall)
 bool set_door(int x, int y, int z, int s)
 {
     if (y < 1 || y + 1 >= WH || !in_window(x, z)) return false;
-    if (nedits + !edit_find(x, y, z) + !edit_find(x, y + 1, z) > LK_EDIT_CAP) return false;
+    if (nedits + !edit_find(x, y, z) + !edit_find(x, y + 1, z) > LK_EDIT_CAP - EDIT_SPARE) return false;
     for (int k = 0; k < 2; k++) {
         set_block(x, y + k, z, DOOR);
         edit_t *d = edit_find(x, y + k, z);
@@ -1894,7 +1892,6 @@ void door_set_state(int x, int y, int z, int s)
     for (int k = 0; k < 2; k++) {
         edit_t *e = get(x, y + k, z) == DOOR ? edit_find(x, y + k, z) : 0;
         if (!e || e->b == WDOOR + s) continue;
-        photo_note(x, y + k, z, e->b);                     /* old photos show it as it was */
         e->b = (uint8_t)(WDOOR + s);
         edit_changed(e);
     }
@@ -2090,7 +2087,7 @@ static void water_set(int x, int y, int z, int b, int eb)
     if (eb > WFLOW) wcol_set(col_of(x, z), true);
     uint8_t *v = &vox[col_of(x, z) * WH + y];
     int old = cell_id(*v);
-    if (old != b) { photo_note(x, y, z, old); ctop_mark(col_of(x, z)); }   /* (the sun map: a block of any kind came or went) */
+    if (old != b) ctop_mark(col_of(x, z));   /* (the sun map: a block of any kind came or went) */
     *v = (uint8_t)((*v & ~BM) | b);
     if (b != AIR && y + 1 > top) top = y + 1;
     if (old != b) {                                        /* water came or went: the column's highest block */
@@ -2344,7 +2341,7 @@ void world_grow_away(uint32_t days, int *crops, int *trees)
         edit_t *e = &edits[i];
         if (e->b == CROP0 || e->b == CROP1) {
             if (in_window(edit_x(e), edit_z(e))) set_block(edit_x(e), e->y, edit_z(e), CROP2);
-            else { photo_note(edit_x(e), e->y, edit_z(e), e->b); e->b = CROP2; edit_changed(e); }
+            else { e->b = CROP2; edit_changed(e); }
             ++*crops;
         } else if (e->b > WFARM && e->b <= WFARM + SOIL_SPENT) {   /* a bare field rested those days */
             const edit_t *u = edit_find(edit_x(e), e->y + 1, edit_z(e));
@@ -2425,17 +2422,14 @@ void world_scratch(uint8_t **q, size_t *qn, uint8_t **v, size_t *vn)
 
 /* A shown shell photo's edits: the table is swapped for the edits the shell holds (the live ones are hidden by an empty hash, the
  * shell's are appended after them); the photo's drawing asks edit_find as it did when the photo was taken. */
-bool edits_overlay(const sedit_t *l, int n, uint16_t *save)
+void edits_overlay(const sedit_t *l, int n, uint16_t *save)
 {
-    if (ov_base >= 0 || nedits + n > LK_EDIT_CAP) return false;
-    int base = nedits;
+    int base = nedits, nch = 0;                            /* (n <= EDIT_SPARE and the live edits stop EDIT_SPARE short of the table's end: it fits; the chunks are the reserved ones) */
     for (int i = 0; i < n; i++) {
-        if (!edit_pack(&edits[nedits], ox + l[i].x, l[i].y, oz + l[i].z, l[i].b)) {
-            for (int j = base; j < nedits; j++) ecn[edits[j].ch]--;
-            nedits = base;
-            return false;
-        }
-        nedits++;
+        int x = ox + l[i].x, z = oz + l[i].z, cx = (x - (x & 15)) / 16, cz = (z - (z & 15)) / 16, k = 0;
+        while (k < nch && !(edit_cx[EDIT_CHUNKS - EDIT_OVCH + k] == cx && edit_cz[EDIT_CHUNKS - EDIT_OVCH + k] == cz)) k++;
+        if (k == nch) { edit_cx[EDIT_CHUNKS - EDIT_OVCH + k] = (int16_t)cx; edit_cz[EDIT_CHUNKS - EDIT_OVCH + k] = (int16_t)cz; nch++; }
+        edits[nedits++] = (edit_t){0, l[i].b, (uint8_t)((x & 15) << 4 | (z & 15)), l[i].y, (uint16_t)(EDIT_CHUNKS - EDIT_OVCH + k)};
     }
     memcpy(save, ebucket, sizeof ebucket);
     memset(ebucket, 0, sizeof ebucket);
@@ -2446,13 +2440,11 @@ bool edits_overlay(const sedit_t *l, int n, uint16_t *save)
     }
     ov_base = base;
     edit_gen++; world_ver++;
-    return true;
 }
 
 void edits_overlay_end(const uint16_t *save)
 {
     if (ov_base < 0) return;
-    for (int j = ov_base; j < nedits; j++) ecn[edits[j].ch]--;
     nedits = ov_base; ov_base = -1;
     memcpy(ebucket, save, sizeof ebucket);
     edit_gen++; world_ver++;

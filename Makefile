@@ -126,8 +126,6 @@ $(call game,sdl-lk-dev,lksdldev,$(LKT_) hal/hal_sdl.c,$(SDLL))
 $(call tool,shots,t,$(LKT_) hal/hal_shots.c)
 # build/grid: the photo album's grid
 $(call tool,grid,t,$(LKT_) hal/hal_grid.c)
-# build/photoview: a photo's world made over frames (the job) gives the picture the whole window gives; the live world back the same
-$(call tool,photoview,t,$(LKT_) hal/hal_photoview.c)
 # build/doors, build/grave: door and grave rules
 # build/visset: how many blocks a photo's rays touch (what a sparse 'visible shell' would store); measurement only
 $(call tool,visset,vis,$(LKT_) hal/hal_visset.c)
@@ -135,7 +133,7 @@ $(call tool,visset,vis,$(LKT_) hal/hal_visset.c)
 $(call tool,visset1,vis1,$(LKT_) hal/hal_visset.c)
 # build/shell: photos taken (the shell recorded by the second drawing, render_rec.c) and opened from the shell: pixel for pixel the old way's
 $(call tool,shell,t,$(LKT_) hal/hal_shell.c)
-# build/rush: photos taken in a hurry (the camera left, clicks close together, the album opened at once) all keep their shell
+# build/rush: every photo taken, in a hurry or in any scene (both modes, every slot, a window whole or arriving), has its shell and opens by it (and a click while one is stored is refused, not half taken)
 $(call tool,rush,t,$(LKT_) hal/hal_rush.c)
 $(call tool,doors,t,$(LKT_) hal/hal_doors.c)
 $(call tool,grave,t,$(LKT_) hal/hal_grave.c)
@@ -299,10 +297,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 # build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
-BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid photoview shell rush doors grave title gov gov-night chunk places marker arrive \
+BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid shell rush doors grave title gov gov-night chunk places marker arrive \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
-LK_CHECKS := light headless-lk headless-lk-night caves shots grid photoview shell rush doors grave title gov gov-night chunk places marker arrive names balance wonders diary trail \
+LK_CHECKS := light headless-lk headless-lk-night caves shots grid shell rush doors grave title gov gov-night chunk places marker arrive names balance wonders diary trail \
         report alloc night craft tiles sound whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless
@@ -389,7 +387,7 @@ $(B)/picoplay.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS
 	$(call ARMIMAGE,$(GOV) $(LKD) $(LK))
 
 # make pico-play PHOTOS=1: real blob storage for the first save slot's photos (hal_picoplay.c PP_PHOTOS; the plain build's blobs are 1 KB, so no
-# small picture fits and the photo grid shows none) and SMALLS=16 small pictures, so the album can be tried at the Pico's speed (ram: 79 KB more, and 154 KB for the medium pictures, hal_picoplay.c PP_MDB_CAP; the model has 2 MB).
+# small picture fits and the photo grid shows none) and SMALLS=16 small pictures, so the album can be tried at the Pico's speed (ram: 79 KB more, and 240 KB for the shells, hal_picoplay.c PP_SHB_CAP; the model has 2 MB).
 $(B)/picoplay-photos.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS)
 	$(call ARMIMAGE,$(GOV) -DPP_PHOTOS -DSMALLS=16 $(LKD) $(LK))
 

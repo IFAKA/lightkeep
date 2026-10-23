@@ -176,7 +176,7 @@ int main(void)
         if (scr == SC_CAMERA) tap(BTN_B);
         idle(2);
     }
-    printf("visset: %d photos taken (%d in the album); stored today: medium picture 9604 B, small 3844 B; window %dx%dx%d = %d cells\n", n, photos_count(), WIN, WIN, WH, CELLS);
+    printf("visset: %d photos taken (%d in the album); stored today: shell up to 3836 B, small 3844 B; window %dx%dx%d = %d cells\n", n, photos_count(), WIN, WIN, WH, CELLS);
     put_player(sx, sz, 0);
     M.tod = 6000;
     idle(3);

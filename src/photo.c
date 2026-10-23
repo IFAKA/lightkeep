@@ -9,31 +9,25 @@
  * player is drawn once the camera is off their head, so a step back shows them
  * and the pets. A click (L / R) takes the photo.
  *
- * A photo is not pixels (150 KB): it is what it takes to draw it again, the
- * camera, the time of day, the player and the creatures in it with their hats
- * (140 bytes, on flash). The world in it is the live world except where blocks
- * changed since. Those changes go to a journal shared by all photos: the first
- * time a block near a photo changes after a photo was taken, its old value is
- * appended with the number of photos taken so far (its epoch). A photo needs
- * the first entry of every block with a later epoch. Showing a photo swaps
- * those old values into the edit table (a changed block always has an edit,
- * and edits are never removed), regenerates the RAM window around the camera
- * and puts the photo's clock and creatures in; leaving swaps them back. Torch
- * light comes out right too, since it is computed from the edit table.
+ * A photo is not pixels (150 KB): it is what it takes to draw it again. Its record (the camera, the time of day, the player and the
+ * creatures in it with their hats: 144 bytes) and its shell are on flash. The shell (shell.c) is the cells, columns and edits its picture
+ * reads, recorded when the photo is taken: the picture is drawn once off the click, a few rows a frame, with the reads noted, and the packed
+ * shell is stored. Opening a photo scatters the shell into an otherwise-air window and lays its edits over the table: nothing to make, nothing
+ * to wait for, and the picture is the one that was taken. There is no other way to open a photo.
  *
- * Both live on flash in blobs of the world's own. The album is a table of
- * MAX_PHOTOS places; a photo can be in any of them, with its number in its
- * record (numbers are never reused, so the journal does not care where a
- * photo is). Deleting frees its place at once; when every place is taken the
- * oldest photo's is used. Only the photo on screen, the order of the photos
- * (2 bytes each) and the newest journal entries are in RAM. The journal is a
- * ring: when it is full the oldest entries go (the oldest photos then show
- * later changes of those blocks).
+ * The record is written last, after the shell: a photo exists when its shell does. So that this cannot fail by being too big or too late:
+ * a shell is at most SHELL_CAP bytes whatever the picture read (shell.c stops at its limits), a place is one flash sector (SLOT) of the
+ * shells' blob, the place is known at the click, a camera left is never left before the photo is stored (START waits), and the shutter
+ * is not ready (the camera says so) while a photo is being stored or a world is arriving, so there is never a second photo to queue
+ * or a window being made under the picture. A write the flash refuses is tried again the next frame.
+ *
+ * The album is a table of MAX_PHOTOS places; a photo can be in any of them, with its number in its record (numbers are never reused).
+ * Deleting frees its place at once; when every place is taken the oldest photo's is used. Only the photo on screen and the order of the
+ * photos (2 bytes each) are in RAM.
  */
 #define KIT_SCREEN                          /* RGB and raw drawing are off limits here: see UI.md */
 #include "kit.h"
 
-#define PR    23                           /* "near" a photo: within this of its camera in x and z */
 #define EYE_H 1.6f                         /* the player's eyes, above the feet: where the camera starts */
 #define TH    0.70f                        /* the normal lens: tan of half the view's width */
 #define ZOOMS 5                            /* lenses: TH / 1, 1.5, 2, 2.5, 3 */
@@ -42,15 +36,8 @@
 #define FREE_BIT 0x20                      /* ... a view off the head: the lens in bits 1-3, the player drawn in it */
 #define FREE_R   20.0f                     /* the free camera goes this far from the player (the RAM window is 48 across) */
 #define FREE_V   0.36f                     /* ... this fast, blocks a frame: creative flight (lightkeep.c) */
-#ifndef JCAP
-#define JCAP  16384                        /* journal entries kept per world (192 KB of flash at most) */
-#endif
-#define TAIL  64                           /* journal entries held in RAM before they are written */
-#define APPLY 1024                         /* blocks one photo can swap at a time */
 #define DELETED 0x80                       /* in a record's eyes byte: the place is free */
-#define NEAR_BITS 4096                     /* 16 x 16 block chunks near some photo (a hash: false alarms only cost journal space) */
-#define PHOTO_MAGIC 0x34544850u            /* "PHT4": the album on flash */
-#define JRN_MAGIC   0x334e524au            /* "JRN3" */
+#define PHOTO_MAGIC 0x35544850u            /* "PHT5": the album on flash (an older one is dropped when its world loads) */
 
 typedef struct { uint8_t type, hat, love, hurt; float x, y, z, mx, mz; } pmob_t;
 typedef struct {
@@ -74,42 +61,30 @@ typedef struct {
     uint32_t tod, day;
     smob_t   mob[MAX_MOBS];
 } prec_t;
-typedef struct { uint32_t magic, cap, next, used; uint8_t near[NEAR_BITS / 8]; } phdr_t;   /* next: the number of the next photo; used: places ever filled */
-typedef struct { uint32_t magic, cap, total; } jhdr_t;                                     /* entries ever appended */
-typedef struct { uint32_t e; int16_t x, z; uint8_t y, b; uint16_t pad; } jent_t;          /* block (x, y, z) was b while photos 0 .. e-1 existed */
+typedef struct { uint32_t magic, cap, next, used; } phdr_t;   /* next: the number of the next photo; used: places ever filled */
 
 _Static_assert(LK_DAY_LEN <= 0x10000, "a photo's tod keeps its real day in its top half");
-_Static_assert(sizeof(prec_t) == 144 && sizeof(jent_t) == 12 && MAX_PHOTOS < 65536, "the album's records are fixed size");
+_Static_assert(sizeof(prec_t) == 144 && MAX_PHOTOS < 65536, "the album's records are fixed size");
 
 static phdr_t  hd;                         /* the album's header, as on flash */
-static jhdr_t  jh;
-static jent_t  tail[TAIL];                 /* appended since the last write; the newest epoch only */
-static int     ntail;
 static union {
-    struct {                               /* the photo on screen: the edits swapped for it, and what they held */
-        uint16_t i[APPLY];
-        uint8_t  b[APPLY];
-        uint8_t  applied[(LK_EDIT_CAP + 7) / 8];
-    } r;
     uint32_t serial[MAX_PHOTOS];           /* while an album loads: the number of the photo in each place */
     struct {                               /* a shell photo on screen: the live edits' hash heads, then (while it opens) its bytes */
         uint16_t save[EDIT_BUCKETS_N];
         uint8_t  blob[SHELL_CAP];
     } s;
-    uint16_t sink[8 * SCREEN_W];           /* while a shell is recorded: eight rows of the picture (nothing reads them) */
+    uint16_t sink[8 * SCREEN_W];           /* while a shell is recorded: eight rows of the picture (nothing reads them); then the shell's bytes, its pack's state past them */
 } sc;
 #define PK_AT 4096                                        /* (the shell pack's state: past the bytes it writes, in the eight rows nothing reads by then) */
-_Static_assert(PK_AT + sizeof(shell_pk_t) <= sizeof sc.sink && PK_AT >= sizeof(shell_hd_t) + SHELL_CAP, "the pack's state fits the scratch");
-_Static_assert(sizeof sc.s <= sizeof sc.r, "a shell open fits the scratch");
+_Static_assert(PK_AT + sizeof(shell_pk_t) <= sizeof sc.sink && PK_AT >= SHELL_CAP, "the pack's state fits the scratch");
 static bool shell_up;                                      /* the photo on screen is drawn from its shell: its edits are over the table */
 static void air_back(void);
 static int      lfeel[3];                                  /* the live wet, snow and fog, and mood, while a photo's air is on */
 static uint8_t  lmood_cave, lmood_tense;
 static uint8_t  lwx_on, lwx_snow;                          /* the live weather, while a photo's is held */
 static uint16_t lwx_t;
-static int      nrest;
 
-static photo_t cur;                        /* the photo on screen */
+static photo_t cur;                        /* the photo on screen (in the camera: the photo being recorded) */
 static uint32_t cur_serial;                /* its number */
 static int     shown = -1;                 /* its place in the wall (0 = oldest), -1 = none */
 static uint16_t order[MAX_PHOTOS];         /* the places of the photos, oldest first */
@@ -118,7 +93,7 @@ static int     nlive;                      /* how many photos: what the wall sho
 static bool    confirm_del;                /* the wall asks whether to delete the photo on screen */
 #define NPH nlive
 
-static struct { float yaw, pitch; int flash, saved, failed, zoom; bool replaced;
+static struct { float yaw, pitch; int flash, saved, zoom; bool replaced;
                 float fx, fy, fz; } C;   /* the camera (f...: where it is) */
 static bool     caption = true;
 static mob_t    live_mobs[MAX_MOBS];
@@ -126,11 +101,10 @@ static uint32_t live_tod;
 static bool     cl_due;                    /* a shell photo is up and its clouds are not yet made (the frame after the open: one frame's work split in two) */
 static uint32_t live_day;                      /* (its day too: the sky, the clouds and the fog are of the day a photo was taken)*/
 static bool     live_saved;                /* the live world's mobs and time are in live_mobs / live_tod (a photo's world is up or coming) */
-static bool     pending;                   /* the world of the photo on screen is still being made (a job, world_load_begin) */
 static bool     returning;                 /* ... the live world is coming back the same way */
 static bool     leaving;                   /* the wall closes when the live world is back */
 
-#define JRB(s)  ((s) * 2 + 1)              /* a world's blobs: the journal, the album */
+#define JRB(s)  ((s) * 2 + 1)              /* (an older album's journal: erased when the world goes) */
 #define PHB(s)  (2 * SVC_SLOTS + (s))
 #define THB(s)  (2 * (s))                  /* the newest photo's picture, for the title's PHOTOS grid (the even blobs were free) */
 #define THW 86                             /* the tile's picture */
@@ -151,28 +125,13 @@ static bool thumb_gave_up;                 /* a tile's grab failed: not again un
 #endif
 #define SENT    (4 + SW * SH * 2)
 #define SOFF(n) ((size_t)((n) % SMALLS) * SENT)
-/* The medium picture: half the view (160 x 120) of each of the newest MEDS photos, taken once with the photo (never rewritten
- * as a cache), in a blob of its own (MDB), a ring by the photo's number like the small ones. Each 4 x 4 block is 8 bytes (two
- * 565 colours and 2 bits a pixel between them: the colour block of S3TC, 4 bits a pixel), so an entry is a fixed 9,604 B (its
- * number + 1, written last, and 30 rows of 320 B) and 16 of them are 150 KB, 40 sectors, in a blob (limit 276 KB): the first
- * sixteen photos fill it in order, then each new one takes the place of the oldest (no gap to fill, whatever the numbers are). Opening a
- * photo shows it at once (doubled across and down) while the world is made for the exact picture. A photo without one (taken
- * before this, or older than the ring) opens as before, on its small picture. The blob ids are slot 0's photo blobs that nothing
- * uses (there is no album in slot 0): 0, 1 and 12 for the slots 1, 2, 3. */
-#define MDB(s)  ((s) == 3 ? 12 : (s) - 1)
-#define MW 160
-#define MH 120
-#define MBW (MW / 4)
-#define MBH (MH / 4)
-#define MROW (MBW * 8)                     /* a row of blocks: 4 picture rows */
-#define MENT (4 + MBH * MROW)
-#ifndef MEDS
-#define MEDS 16
-#endif
-#define MOFF(i) ((size_t)(i) * MENT)
-#define SHELL_FLAG 0x80000000u             /* in an entry's head: the entry is a photo's shell (shell.c), not a picture; the rest of the head is the same number + 1 */
-_Static_assert(LK_VIEW_W == 2 * MW && LK_VIEW_H == 2 * MH && VX == 0, "the medium picture is half the view");
-_Static_assert((size_t)MEDS * MENT <= 72u * 3840u, "a blob of the flash store holds the ring");
+/* The shells: photo n's shell is in place at (the place of its record) of a blob of its own (SHB), one flash sector a place: its number
+ * + 1 (written after the shell) and the shell's bytes (SHELL_CAP at most). MAX_PHOTOS places are 240 KB, 64 sectors, in a blob (limit 276 KB).
+ * The blob ids are slot 0's photo blobs that nothing uses (there is no album in slot 0): 0, 1 and 12 for the slots 1, 2, 3. */
+#define SHB(s)  ((s) == 3 ? 12 : (s) - 1)
+#define SLOT    3840
+#define SOFS(at) ((size_t)(at) * SLOT)
+_Static_assert(SHELL_CAP + 4 == SLOT && (size_t)MAX_PHOTOS * SLOT <= 72u * 3840u, "a place is one flash sector, the album fits a blob of the flash store");
 #define G_COLS 5
 #define G_ROWS 3
 #define G_PER  (G_COLS * G_ROWS)
@@ -181,8 +140,6 @@ static bool    grid;                       /* the album's grid is on screen (no 
 static int     gsel;                       /* the cursor, 0 = the newest photo */
 static uint8_t small_bad[(SMALLS + 7) / 8];    /* the grab failed: not again */
 static unsigned small_ver;                 /* counts the pictures grabbed (the grid redraws) */
-static bool    med_due;                    /* a photo was just taken: its medium picture is grabbed the frame after the small ones (one blob at a time: the flash store holds one sector) */
-static uint32_t med_serial;
 #define PREC(n)  (sizeof(phdr_t) + (size_t)(n) * sizeof(prec_t))
 #define JENT(i) (sizeof(jhdr_t) + (size_t)((i) % JCAP) * sizeof(jent_t))
 
@@ -197,107 +154,6 @@ static bool small_has(uint32_t n)
 static bool small_ok(uint32_t n)                           /* worth grabbing: in the ring, newer than what it would overwrite, not failed */
 {
     return cur_slot > 0 && hd.next - n <= SMALLS && !(small_bad[n % SMALLS >> 3] >> (n % SMALLS & 7) & 1) && !small_has(n);
-}
-
-static int ring_find(uint32_t n, bool shell)             /* the place of photo n's medium picture, or its shell (complete: its head is written last), -1 none */
-{
-    int b = MDB(cur_slot);
-    if (cur_slot < 1) return -1;
-    size_t size = svc_blob_size(b);
-    for (int i = 0; i < MEDS && MOFF(i) + (shell ? 4 + sizeof(shell_hd_t) : MENT) <= size; i++) {
-        uint32_t m;
-        if (svc_blob_read(b, MOFF(i), &m, 4) && m == (n + 1 | (shell ? SHELL_FLAG : 0))) return i;
-    }
-    return -1;
-}
-static int med_find(uint32_t n) { return ring_find(n, false); }
-
-static int med_pick(void)                                  /* where the next one goes: a place with nothing (or cut short), else the next, else the oldest's */
-{
-    int b = MDB(cur_slot), n = (int)((svc_blob_size(b) + MENT - 1) / MENT), old = 0;
-    uint32_t low = 0xffffffffu;
-    for (int i = 0; i < n; i++) {
-        uint32_t m = 0;
-        if (!svc_blob_read(b, MOFF(i), &m, 4) || m == 0) return i;
-        m &= ~SHELL_FLAG;
-        if (m < low) { low = m; old = i; }
-    }
-    return n < MEDS ? n : old;
-}
-
-/* The four colours of a block: its two ends and the two a third and two thirds between (the encoder and the picture agree). */
-static void bc_pal(uint16_t c0, uint16_t c1, uint16_t p[4])
-{
-    int r0 = c0 >> 11, g0 = c0 >> 5 & 63, b0 = c0 & 31, r1 = c1 >> 11, g1 = c1 >> 5 & 63, b1 = c1 & 31;
-    p[0] = c0;
-    p[1] = (uint16_t)(((2 * r0 + r1 + 1) / 3) << 11 | ((2 * g0 + g1 + 1) / 3) << 5 | (2 * b0 + b1 + 1) / 3);
-    p[2] = (uint16_t)(((r0 + 2 * r1 + 1) / 3) << 11 | ((g0 + 2 * g1 + 1) / 3) << 5 | (b0 + 2 * b1 + 1) / 3);
-    p[3] = c1;
-}
-
-static int bc_luma(uint16_t c) { return 5 * (c >> 11) + 5 * (c >> 5 & 63) + 2 * (c & 31); }
-
-static int bc_dist(uint16_t a, uint16_t b)            /* squared, in 8-bit steps, weighted for the eye */
-{
-    int dr = ((a >> 11) - (b >> 11)) * 8, dg = ((a >> 5 & 63) - (b >> 5 & 63)) * 4, db = ((a & 31) - (b & 31)) * 8;
-    return 3 * dr * dr + 5 * dg * dg + db * db;
-}
-
-static uint32_t bc_assign(const uint16_t px[16], const uint16_t pal[4], int *err)   /* each pixel's nearest of the four: 2 bits each */
-{
-    uint32_t ix = 0;
-    int e = 0;
-    for (int i = 0; i < 16; i++) {
-        int best = 0, bd = bc_dist(px[i], pal[0]);
-        for (int k = 1; k < 4; k++) {
-            int d = bc_dist(px[i], pal[k]);
-            if (d < bd) { bd = d; best = k; }
-        }
-        ix |= (uint32_t)best << (2 * i);
-        e += bd;
-    }
-    *err = e;
-    return ix;
-}
-
-/* 16 pixels (row by row) into 8 bytes: the darkest and the lightest are the first ends, each pixel takes the nearest of the four; then
- * one least-squares step moves the ends to where those picks fit best (kept only if it is nearer: +2.5 dB over the plain ends). */
-static void bc_enc(const uint16_t px[16], uint8_t out[8])
-{
-    int lo = 0, hi = 0;
-    for (int i = 1; i < 16; i++) {
-        if (bc_luma(px[i]) < bc_luma(px[lo])) lo = i;
-        if (bc_luma(px[i]) > bc_luma(px[hi])) hi = i;
-    }
-    uint16_t c0 = px[hi], c1 = px[lo], pal[4];
-    int err;
-    bc_pal(c0, c1, pal);
-    uint32_t ix = bc_assign(px, pal, &err);
-    int A = 0, B = 0, C = 0, ra[3] = {0, 0, 0}, rb[3] = {0, 0, 0};          /* the normal equations of  pixel = a x al/3 + b x (3 - al)/3 */
-    for (int i = 0; i < 16; i++) {
-        int al = 3 - (int)(ix >> (2 * i) & 3), be = 3 - al, c[3] = {px[i] >> 11, px[i] >> 5 & 63, px[i] & 31};
-        A += al * al; B += be * be; C += al * be;
-        for (int k = 0; k < 3; k++) { ra[k] += al * c[k]; rb[k] += be * c[k]; }
-    }
-    int det = A * B - C * C;
-    if (det > 0) {
-        static const int top[3] = {31, 63, 31};
-        int na[3], nb[3];
-        for (int k = 0; k < 3; k++) {
-            int u = 3 * (ra[k] * B - rb[k] * C), v = 3 * (rb[k] * A - ra[k] * C);
-            na[k] = u <= 0 ? 0 : (2 * u + det) / (2 * det);
-            nb[k] = v <= 0 ? 0 : (2 * v + det) / (2 * det);
-            if (na[k] > top[k]) na[k] = top[k];
-            if (nb[k] > top[k]) nb[k] = top[k];
-        }
-        uint16_t d0 = (uint16_t)(na[0] << 11 | na[1] << 5 | na[2]), d1 = (uint16_t)(nb[0] << 11 | nb[1] << 5 | nb[2]), q[4];
-        int e2;
-        bc_pal(d0, d1, q);
-        uint32_t x2 = bc_assign(px, q, &e2);
-        if (e2 < err) { c0 = d0; c1 = d1; ix = x2; }
-    }
-    out[0] = (uint8_t)c0; out[1] = (uint8_t)(c0 >> 8); out[2] = (uint8_t)c1; out[3] = (uint8_t)(c1 >> 8);
-    out[4] = (uint8_t)ix; out[5] = (uint8_t)(ix >> 8); out[6] = (uint8_t)(ix >> 16); out[7] = (uint8_t)(ix >> 24);
 }
 
 static uint16_t avg4(uint16_t a, uint16_t b, uint16_t c, uint16_t d)
@@ -483,29 +339,6 @@ void camera_open(void)
 
 /* ---------- the album on flash ---------- */
 
-static unsigned near_bit(int cx, int cz)
-{
-    uint32_t h = (uint32_t)cx * 0x9E3779B1u ^ (uint32_t)cz * 0x85EBCA77u;
-    h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 13;
-    return h & (NEAR_BITS - 1);
-}
-
-static bool near_has(int x, int z)
-{
-    unsigned b = near_bit(x >> 4, z >> 4);
-    return hd.near[b >> 3] >> (b & 7) & 1;
-}
-
-static void near_mark(phdr_t *h, float fx, float fz)       /* the chunks a photo from here can show */
-{
-    int x = ffloor(fx), z = ffloor(fz);
-    for (int cx = (x - PR) >> 4; cx <= (x + PR) >> 4; cx++)
-        for (int cz = (z - PR) >> 4; cz <= (z + PR) >> 4; cz++) {
-            unsigned b = near_bit(cx, cz);
-            h->near[b >> 3] |= (uint8_t)(1u << (b & 7));
-        }
-}
-
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 static int q512(float v) { v *= 512.0f; return (int)(v < 0 ? v - 0.5f : v + 0.5f); }
 
@@ -575,135 +408,21 @@ bool photo_title(int k, eye_t *e, uint32_t *tod)
     return false;
 }
 
+static void rec_reset(void);
 static void album_reset(void)
 {
     memset(&hd, 0, sizeof hd);
     hd.magic = PHOTO_MAGIC; hd.cap = MAX_PHOTOS;
-    memset(&jh, 0, sizeof jh);
-    jh.magic = JRN_MAGIC; jh.cap = JCAP;
     memset(taken, 0, sizeof taken);
     nlive = 0;
-    ntail = nrest = 0;
     shown = -1;
     confirm_del = false;
     grid = false;
-    pending = returning = leaving = live_saved = false;     /* (a world start made its own world) */
+    returning = leaving = live_saved = false;               /* (a world start made its own world) */
     if (shell_up) { shell_up = false; render_hold(false, lwx_on, lwx_snow, lwx_t, 0, 0, 0); air_back(); }
     render_photo(false, false);
-    photo_rec_cancel();
+    rec_reset();                                            /* (a photo being stored goes with the world it was taken in: nothing of it was committed) */
     memset(small_bad, 0, sizeof small_bad);
-    med_due = false;
-}
-
-/* The journal: entries ever appended, number i in ring place i % JCAP; the RAM tail follows the written ones. */
-
-static bool jflush(void)
-{
-    if (!ntail) return true;
-    int b = JRB(cur_slot);
-    if (svc_blob_size(b) < sizeof jh && !svc_blob_write(b, 0, &jh, sizeof jh)) return false;
-    uint32_t i = jh.total, n = (uint32_t)ntail;
-    while (n) {                                            /* the ring may wrap in the middle */
-        uint32_t run = JCAP - i % JCAP;
-        if (run > n) run = n;
-        if (!svc_blob_write(b, JENT(i), tail + (i - jh.total), run * sizeof(jent_t))) return false;
-        i += run; n -= run;
-    }
-    jhdr_t h = jh;
-    h.total += (uint32_t)ntail;
-    if (!svc_blob_write(b, 0, &h, sizeof h) || !svc_blob_sync(b)) return false;   /* the commit */
-    jh = h; ntail = 0;
-    return true;
-}
-
-static bool jfetch(uint32_t i, jent_t *out, uint32_t n)    /* entries i .. i+n-1, all still held */
-{
-    while (n) {
-        if (i >= jh.total) { memcpy(out, &tail[i - jh.total], n * sizeof *out); return true; }
-        uint32_t run = n;
-        if (run > jh.total - i) run = jh.total - i;
-        if (run > JCAP - i % JCAP) run = JCAP - i % JCAP;
-        if (!svc_blob_read(JRB(cur_slot), JENT(i), out, run * sizeof *out)) return false;
-        i += run; out += run; n -= run;
-    }
-    return true;
-}
-
-static uint32_t jfirst_after(uint32_t s, uint32_t lo, uint32_t hi)   /* the first entry of an epoch after s */
-{
-    while (lo < hi) {
-        uint32_t mid = lo + (hi - lo) / 2;
-        jent_t t;
-        if (!jfetch(mid, &t, 1)) return hi;
-        if (t.e > s) hi = mid; else lo = mid + 1;
-    }
-    return lo;
-}
-
-/* A block near a photo is about to change: keep its old value for the photos taken before. */
-void photo_note(int x, int y, int z, int old)
-{
-    if (!NPH || shown >= 0 || !near_has(x, z)) return;
-    for (int i = 0; i < ntail; i++)                        /* already noted this epoch: keep the oldest value */
-        if (tail[i].x == x && tail[i].z == z && tail[i].y == y) return;
-    if (ntail == TAIL && !jflush()) return;                /* no room: later changes show in old photos */
-    tail[ntail++] = (jent_t){hd.next, (int16_t)x, (int16_t)z, (uint8_t)y, (uint8_t)old, 0};
-}
-
-/* Put photo n's old values into the edit table (the first entry of a block wins), remembering the live ones. */
-static void apply_old(uint32_t n)
-{
-    uint32_t end = jh.total + (uint32_t)ntail, lo = end > JCAP ? end - JCAP : 0;
-    memset(sc.r.applied, 0, sizeof sc.r.applied);
-    nrest = 0;
-    for (uint32_t i = jfirst_after(n, lo, end); i < end;) {
-        jent_t buf[16];
-        uint32_t c = end - i < 16 ? end - i : 16;
-        if (!jfetch(i, buf, c)) break;
-        for (uint32_t k = 0; k < c; k++) {
-            edit_t *e = edit_find(buf[k].x, buf[k].y, buf[k].z);
-            if (!e) continue;
-            int at = (int)(e - edits);
-            if ((sc.r.applied[at >> 3] >> (at & 7) & 1) || nrest == APPLY) continue;
-            sc.r.applied[at >> 3] |= (uint8_t)(1u << (at & 7));
-            sc.r.i[nrest] = (uint16_t)at; sc.r.b[nrest++] = e->b;
-            e->b = buf[k].b;
-        }
-        i += c;
-    }
-}
-
-static void unapply_old(void)
-{
-    for (int i = 0; i < nrest; i++) edits[sc.r.i[i]].b = sc.r.b[i];
-    nrest = 0;
-}
-
-static unsigned new_at;                                    /* the place the last photo went to */
-/* The photo is written first, then the header that counts it: a cut in between loses the photo, not the album. */
-static bool commit_photo(const photo_t *p)
-{
-    if (cur_slot < 1 || !jflush()) return false;           /* older epochs are on flash before the epoch moves */
-    int b = PHB(cur_slot);
-    if (svc_blob_size(b) < sizeof hd) {                    /* a new album: no old pictures under its numbers */
-        svc_blob_erase(TGB(cur_slot));
-        if (!svc_blob_write(b, 0, &hd, sizeof hd)) return false;
-    }
-    int at = free_place();
-    bool lost = is_taken((unsigned)at);                    /* every place is taken: the oldest goes */
-    prec_t r;
-    pack(p, hd.next, &r);
-    phdr_t h = hd;
-    near_mark(&h, p->x, p->z);
-    h.next++;
-    if ((unsigned)at >= h.used) h.used = (uint32_t)at + 1;
-    if (!svc_blob_write(b, PREC(at), &r, sizeof r) || !svc_blob_write(b, 0, &h, sizeof h) || !svc_blob_sync(b)) return false;
-    hd = h;
-    if (lost) { memmove(order, order + 1, (size_t)(nlive - 1) * sizeof *order); nlive--; }
-    order[nlive++] = (uint16_t)at;                         /* the newest photo has the biggest number */
-    set_taken((unsigned)at, true);
-    new_at = (unsigned)at;
-    return true;
 }
 
 static void snap(photo_t *p, uint8_t eyes)                 /* what view_eye sees now */
@@ -728,10 +447,10 @@ static void snap(photo_t *p, uint8_t eyes)                 /* what view_eye sees
 
 /* ---------- a photo's visible shell, recorded when it is taken ----------
  * The drawing's second copy (render_rec.c) draws the photo once, a few rows a frame after the click, and shell.c notes every cell, column and
- * edit it reads. Then the shell is written to a place of the medium ring (a head that has SHELL_FLAG), a piece a frame, the head last. A photo
- * with a shell needs no medium picture, and opens at once with no world to make. Anything in the way (a window being made, a photo on the
- * wall under the camera, a shell over its cap, a camera left before it is written, a failed write) leaves the photo as it was before: the
- * medium picture is grabbed after all, or not (as when the camera is left early) and it opens by making its world. */
+ * edit it reads. Then the shell is stored in its place (SHB), a piece a frame, and the record last: that commits the photo. Nothing here
+ * has a way out: the click is taken only when the shutter is ready (nothing is being stored, no world is arriving, the album has its
+ * header), the camera is not left before the photo is stored, the shell fits its place whatever it read (shell.c's limits), and a write
+ * the flash refuses is tried again the next frame. DESIGN.md, Photos; HISTORY.md, milestone 17. */
 #define REC_ROWS 8                                         /* view rows a chunk (a grid row of the coarse picture) */
 #ifndef REC_ROOM
 #define REC_ROOM 700000                                    /* instructions of a slice a frame (the update's room: 1.9 M is a frame at 250 MHz) */
@@ -742,34 +461,26 @@ static void snap(photo_t *p, uint8_t eyes)                 /* what view_eye sees
 #define REC_WET 450000                                     /* a cell with water */
 __attribute__((weak)) uint32_t svc_update_insns(void) { return 0; }   /* (hosts that count the update's instructions have it) */
 enum { R_OFF, R_DRAW, R_PACK, R_WRITE };
-static struct { uint32_t serial; int16_t at;   /* (a photo's place while it is drawn, then the medium picture's place for the write) */ uint16_t cd, cw, acut, wlen, woff, wx_t; uint8_t row, col, lastn, lastw, st, wx_on, wx_snow, fog, cave, tense, wetn, snown, asalt; bool pred : 1, opened : 1, feed : 1, needmed : 1, leave : 1; uint8_t q : 3; } rec;   /* (q: photos taken while this one was recorded, the newest q, each recorded in turn; leave: the camera is left when the last is stored) */
-static bool ring_open(int b, size_t off);
+enum { W_FREE, W_BODY, W_HEAD, W_RECORD };                  /* the write's steps: the oldest photo's place freed (a full album), the shell, its number, the record */
+static struct { uint32_t serial; int16_t at;   /* (the photo's number and place) */ uint16_t cd, cw, acut, wlen, wx_t; uint8_t row, col, lastn, lastw, st, ws, wx_on, wx_snow, fog, cave, tense, wetn, snown, asalt; bool pred : 1, feed : 1, leave : 1; } rec;   /* (leave: the camera is left when the photo is stored) */
 static void place_mobs_of(const photo_t *p);
-
-static bool med_grabbing(void);
 static void rec_feed_begin(void);
 static void rec_feed_rows(const uint16_t *fb, int y0, int y1);
-static void rec_feed_end(bool done);
-
-static void rec_fail(void)                                 /* the shell is not made: the medium picture is grabbed after all (the camera still up) */
-{
-    rec_feed_end(false);
-    if (rec.needmed && scr == SC_CAMERA) med_due = true;
-    rec.needmed = false;
-    rec.st = R_OFF;
-}
-
+static void rec_feed_end(void);
 #ifdef LK_DEV
-bool photo_no_rec;
-#define NO_REC photo_no_rec
+#define PHOTO_RETRY() photo_retries++
 #else
-#define NO_REC false
+#define PHOTO_RETRY() ((void)0)
 #endif
-static void rec_begin(uint32_t serial, unsigned at)
+#ifdef LK_DEV
+int photo_retries, photo_refused, photo_shows, photo_shell_opens;   /* tests: writes the flash refused (tried again), clicks the shutter was not ready for, photos shown, ... of them opened from a shell */
+#endif
+
+static void rec_reset(void) { rec.st = R_OFF; rec.leave = rec.feed = false; }
+
+static void rec_begin(void)                                /* cur is the photo (as its record will hold it), rec.serial and rec.at are its number and place */
 {
-    rec.st = R_OFF;
-    if (NO_REC || cur_slot < 1 || shown >= 0 || live_saved || pending || returning || grid || scr != SC_CAMERA) return;
-    rec.st = R_DRAW; rec.row = 0; rec.col = 0; rec.pred = 0; rec.lastn = rec.lastw = 0; rec.cd = REC_DRY / 8; rec.cw = REC_WET / 8; rec.serial = serial; rec.at = (int16_t)at;
+    rec.st = R_DRAW; rec.row = 0; rec.col = 0; rec.pred = 0; rec.lastn = rec.lastw = 0; rec.cd = REC_DRY / 8; rec.cw = REC_WET / 8; rec.ws = W_FREE;
     int w, sn, t;
     render_hold_get(&w, &sn, &t);
     rec.wx_on = (uint8_t)w; rec.wx_snow = (uint8_t)sn; rec.wx_t = (uint16_t)t;
@@ -778,47 +489,31 @@ static void rec_begin(uint32_t serial, unsigned at)
     apple_get(&rec.acut, &rec.asalt);
 }
 
-static void rec_write(void);
-
-void photo_rec_cancel(void)                                /* the camera was left, or the album reset */
-{
-    rec.q = 0; rec.leave = false;
-    if (!rec.st) return;
-    sh_rd = NULL;
-    rec_feed_end(false);
-    for (int k = 0; rec.st == R_WRITE && k < 5; k++) rec_write();   /* (what is made is written out now: a head already cleared would lose the medium picture) */
-    rec.st = R_OFF;
-}
-
 static void rec_draw(void)
 {
-    photo_t p;
-    uint32_t sn;
-    if (!pload(rec.at, &p, &sn) || sn != rec.serial) { rec_fail(); return; }
+    const photo_t *pp = &cur;
     if (!rec.row && !rec.pred) {                          /* (the first slice) */
-        if (!world_quiet()) { rec_fail(); return; }
         shell_rec_begin();
-        if (!shell_rec_ok()) { rec_fail(); return; }
         rec_feed_begin();
     }
     eye_t e;
     memset(&e, 0, sizeof e);
     e.th = TH;
-    photo_eye(&p, &e);
+    photo_eye(pp, &e);
     int w0, s0, t0;
     render_hold_get(&w0, &s0, &t0);
     uint8_t g0 = gov_lvl;
     gfx_stats_t gfx0 = g_gfx;
     memcpy(live_mobs, mobs, sizeof mobs);                  /* (in the camera the live creatures are kept in live_mobs; the photo's stand for the drawing) */
     mobs_clear();
-    place_mobs_of(&p);
+    place_mobs_of(pp);
     uint32_t tod0 = M.tod;
-    M.tod = p.tod;                                         /* (the sky and the sun of the moment it was taken, not of the frames since) */
+    M.tod = pp->tod;                                       /* (the sky and the sun of the moment it was taken, not of the frames since) */
     update_sky();
     eye_over = &e;
     gov_lvl = 0;
     render_photo(true, false);
-    render_hold(true, rec.wx_on, rec.wx_snow, rec.wx_t, p.px, p.py, p.pz);
+    render_hold(true, rec.wx_on, rec.wx_snow, rec.wx_t, pp->px, pp->py, pp->pz);
     shell_rec_hook(true);
     render_rec_frame();
     {   /* A slice of a row of cells a frame, as many cells as the update's room allows: a cell with water costs about 10 dry ones (the water at the finest level),
@@ -859,7 +554,7 @@ static void rec_draw(void)
     g_gfx = gfx0;
     memcpy(mobs, live_mobs, sizeof mobs);
     if (rec.row < LK_VIEW_H) return;
-    rec_feed_end(true);
+    rec_feed_end();
     shell_pack_begin((uint8_t *)&sc, SHELL_CAP, rec.wx_on, rec.wx_snow, rec.wx_t, (shell_pk_t *)((uint8_t *)&sc + PK_AT));
     rec.st = R_PACK;
 }
@@ -869,47 +564,96 @@ static void rec_pack(void)                                 /* the shell's bytes,
     size_t n = shell_pack_step(REC_PACK, (shell_pk_t *)((uint8_t *)&sc + PK_AT));
     if (n == (size_t)-1) return;
 #ifdef LK_DEV
-    photo_shell_last = (int)n; photo_shell_cells = shell_rec_cells();
+    photo_shell_last = (int)n; photo_shell_cells = shell_rec_cells(); photo_shell_cut = shell_cut;
 #endif
-    if (!n || !shell_rec_ok()) { rec_fail(); return; }
     { shell_hd_t *hd = (shell_hd_t *)&sc; hd->fog = rec.fog; hd->cave = rec.cave; hd->tense = rec.tense; hd->wetn = rec.wetn; hd->snown = rec.snown; hd->acut = rec.acut; hd->asalt = rec.asalt; }
-    rec.wlen = (uint16_t)n; rec.woff = 0;
-    rec.at = med_find(rec.serial);                         /* (the medium picture's place: the shell goes over it) */
-    if (rec.at < 0) rec.at = med_pick();
-    rec.opened = false;
+    rec.wlen = (uint16_t)n;
+    rec.ws = W_FREE;
     rec.st = R_WRITE;
 }
 
-static void rec_write(void)                                /* a piece a frame, none across a flash sector's end: one erase a frame */
+static void zero_to(int b, size_t off)                     /* the blob reaches off (the places before it are written in order, so this is only a guard) */
 {
-    if (thumb_due || small_ok(rec.serial) || C.flash || med_due || med_grabbing()) return;   /* (the small pictures first: one blob at a time) */
-    int b = MDB(cur_slot);
-    if (!rec.opened) {                                     /* (its place cleared only now: till then the medium picture there stands) */
-        if (!ring_open(b, MOFF(rec.at))) { rec_fail(); return; }
-        rec.opened = true;
+    static const uint8_t zero[256];
+    size_t size = svc_blob_size(b);
+    while (size < off) {
+        size_t k = off - size < sizeof zero ? off - size : sizeof zero;
+        if (!svc_blob_write(b, size, zero, k)) return;
+        size += k;
+    }
+}
+
+/* One flash step a frame (an erase a frame at most). A step the flash refuses is the same step the next frame. */
+static void rec_write(void)
+{
+    if (C.flash) return;
+    int sl = cur_slot, at = rec.at;
+    if (rec.ws == W_FREE) {
+        if (is_taken((unsigned)at)) {                      /* every place was taken: the oldest photo goes, before its place is written over */
+            uint8_t e;
+            prec_t r;
+            if (!svc_blob_read(PHB(sl), PREC(at), &r, sizeof r)) { PHOTO_RETRY(); return; }
+            e = (uint8_t)(r.eyes | DELETED);
+            if (!svc_blob_write(PHB(sl), PREC(at) + offsetof(prec_t, eyes), &e, 1) || !svc_blob_sync(PHB(sl))) { PHOTO_RETRY(); return; }
+            for (int i = 0; i < nlive; i++) if (order[i] == at) { memmove(order + i, order + i + 1, (size_t)(nlive - i - 1) * sizeof *order); nlive--; break; }
+            set_taken((unsigned)at, false);
+        }
+        rec.ws = W_BODY;
         return;
     }
-    size_t at = MOFF(rec.at) + 4 + rec.woff, end = (at / 3840 + 1) * 3840, n = rec.wlen - rec.woff;
-    if (n > end - at) n = end - at;
-    if (!svc_blob_write(b, at, (uint8_t *)&sc + rec.woff, n)) { rec_fail(); return; }
-    rec.woff = (uint16_t)(rec.woff + n);
-    if (rec.woff < rec.wlen) return;
-    uint32_t m = (rec.serial + 1) | SHELL_FLAG;
-    if (svc_blob_write(b, MOFF(rec.at), &m, 4) && svc_blob_sync(b)) rec.st = R_OFF;
-    else rec_fail();
+    int b = SHB(sl);
+    if (rec.ws == W_BODY) {
+        zero_to(b, SOFS(at) + 4);                          /* (the place reached, its number 0 = empty until the body is in) */
+        if (!svc_blob_write(b, SOFS(at) + 4, &sc, rec.wlen)) { PHOTO_RETRY(); return; }
+        rec.ws = W_HEAD;
+        return;
+    }
+    if (rec.ws == W_HEAD) {
+        uint32_t m = rec.serial + 1;
+        if (!svc_blob_write(b, SOFS(at), &m, 4) || !svc_blob_sync(b)) { PHOTO_RETRY(); return; }
+        rec.ws = W_RECORD;
+        return;
+    }
+    {                                                      /* the record, then the header that counts it: a cut in between loses the photo, not the album */
+        prec_t r;
+        pack(&cur, rec.serial, &r);
+        phdr_t h = hd;
+        if ((unsigned)at >= h.used) h.used = (uint32_t)at + 1;
+        int pb = PHB(sl);
+        if (!svc_blob_write(pb, PREC(at), &r, sizeof r) || !svc_blob_write(pb, 0, &h, sizeof h) || !svc_blob_sync(pb)) { PHOTO_RETRY(); return; }
+        hd = h;
+        order[nlive++] = (uint16_t)at;                     /* the newest photo has the biggest number */
+        set_taken((unsigned)at, true);
+        C.saved = 2 * TARGET_FPS;
+        rec.st = R_OFF;
+    }
 }
+
+static size_t shell_read(unsigned at, uint32_t serial);
+static bool album_ready(void);
+#ifdef LK_DEV
+/* Tests: a copy of the newest photo (its pose and its real shell) with this time of day, stored as a taken photo is: albums of many photos
+ * without drawing each (a recording is 290 frames). */
+bool photo_dev_clone(uint32_t tod)
+{
+    if (rec.st || !nlive || !album_ready()) return false;
+    unsigned from = order[nlive - 1];
+    photo_t p, keep = cur;
+    uint32_t sn;
+    if (!pload(from, &p, &sn)) return false;
+    size_t n = shell_read(from, sn);
+    if (!n) return false;
+    memmove(&sc, sc.s.blob, n);
+    cur = p; cur.tod = tod;
+    rec.at = (int16_t)free_place(); rec.serial = hd.next++; rec.wlen = (uint16_t)n; rec.ws = W_FREE; rec.st = R_WRITE; C.flash = 0;
+    for (int i = 0; rec.st && i < 64; i++) rec_write();
+    cur = keep;
+    return !rec.st;
+}
+#endif
 
 static void rec_step(void)
 {
-    if (scr != SC_CAMERA) { photo_rec_cancel(); return; }
-    if (!rec.st && rec.q) {                                /* the next photo taken meanwhile: the newest q are waiting, oldest first */
-        uint32_t sn = hd.next - rec.q;
-        unsigned at = order[nlive - rec.q];
-        rec.q--;
-        thumb_serial = med_serial = sn; thumb_due = sn == hd.next - 1; thumb_gave_up = false;
-        rec_begin(sn, at);
-        rec.needmed = false;                               /* (its camera view is gone: a failed shell opens by making its world, as an old photo does) */
-    }
     if (!rec.st) {
         if (rec.leave) { rec.leave = false; menu_pop(); }
         return;
@@ -917,23 +661,37 @@ static void rec_step(void)
     if (rec.st == R_DRAW) rec_draw(); else if (rec.st == R_PACK) rec_pack(); else rec_write();
 }
 
+/* The shutter: ready when nothing is being stored, no world is arriving under the picture (the click would find an unmade window), and
+ * the album has its header (a world with no save slot keeps no photos). The camera shows when it is not. */
+static bool album_ready(void)
+{
+    if (cur_slot < 1) return false;
+    if (svc_blob_size(PHB(cur_slot)) >= sizeof hd) return true;
+    svc_blob_erase(TGB(cur_slot));                         /* a new album: no old pictures under its numbers */
+    svc_blob_erase(SHB(cur_slot));
+    return svc_blob_write(PHB(cur_slot), 0, &hd, sizeof hd);
+}
+
+static bool shutter_ready(void) { return !rec.st && world_quiet() && album_ready(); }
+
 static void take_photo(void)
 {
-    photo_t p;
-    bool busy = rec.st != R_OFF;                           /* (a click while the last photo's shell is being made: never lost, it waits its turn) */
-    if (busy && rec.q == 7) { sfx(SFX_NO); return; }       /* (seven wait already) */
-    rec.leave = false;
-    snap(&p, (uint8_t)(at_head() ? 1 | C.zoom << 1 : FREE_BIT | C.zoom << 1));
-    C.replaced = is_taken((unsigned)free_place());          /* a photo goes */
-    if (!commit_photo(&p)) { C.failed = 2 * TARGET_FPS; C.saved = 0; sfx(SFX_NO); return; }
-    C.flash = 3; C.saved = 2 * TARGET_FPS; C.failed = 0;
-    if (busy) { render_gov_back(); rec.q++; sfx(SFX_SHUTTER); SES.photos++; save_now(false); return; }
+    if (!shutter_ready()) {
+#ifdef LK_DEV
+        photo_refused++;
+#endif
+        sfx(SFX_NO);
+        return;
+    }
+    snap(&cur, (uint8_t)(at_head() ? 1 | C.zoom << 1 : FREE_BIT | C.zoom << 1));
+    rec.at = (int16_t)free_place();                        /* (a place nothing else will take: the camera is not left, and no second click is taken, till this photo is stored) */
+    C.replaced = is_taken((unsigned)rec.at);              /* a photo goes */
+    rec.serial = hd.next++;
+    { prec_t r; pack(&cur, rec.serial, &r); unpack(&r, &cur); }   /* (the shell is drawn from the photo as the record will hold it) */
+    C.flash = 3; C.saved = 0;
     render_gov_back();   /* (the view is drawn whole again once the flash is over: not at a finer level the governor has only just stepped to) */
-    thumb_due = true; thumb_serial = hd.next - 1; thumb_gave_up = false;
-    med_due = true; med_serial = hd.next - 1;
-    rec_begin(med_serial, new_at);   /* (the shell, if it can be made, is drawn by the next frames: the small, title and medium pictures come from its bands, and it goes over the medium picture's place) */
-    rec.needmed = rec.st == R_DRAW;
-    if (rec.needmed) med_due = false;   /* (grabbed after all only if the shell fails) */
+    thumb_due = true; thumb_serial = rec.serial; thumb_gave_up = false;
+    rec_begin();         /* (drawn by the next frames: the small and title pictures come from its bands) */
     sfx(SFX_SHUTTER);
     SES.photos++;
     save_now(false);
@@ -952,45 +710,36 @@ static void place_mobs_of(const photo_t *p)                /* the photo's creatu
     }
 }
 
-static void place_mobs(void) { place_mobs_of(&cur); }
-
-/* The world being made is in: its creatures stand. True on the call that found it done. */
+/* The live world coming back is in: its creatures stand. True on the call that found it done. */
 static bool settle(void)
 {
     if (cl_due) { cl_due = false; float x0 = P.x, z0 = P.z; P.x = cur.px; P.z = cur.pz; clouds_settle(); P.x = x0; P.z = z0; }
-    if (world_loading() || !(pending || returning)) return false;
-    if (pending) place_mobs();
-    else { memcpy(mobs, live_mobs, sizeof mobs); live_saved = false; }
-    pending = returning = false;
+    if (world_loading() || !returning) return false;
+    memcpy(mobs, live_mobs, sizeof mobs); live_saved = false;
+    returning = false;
     return true;
 }
 
 static void air_back(void) { cl_due = false; climate_feel_set(lfeel[0], lfeel[1], lfeel[2]); mood.cave = lmood_cave; mood.tense = lmood_tense; apple_hold(false, 0, 0); }
 
-static void undo_shown(void)                               /* the photo on screen goes: its edits (or the table's) back */
+static void undo_shown(void)                               /* the photo on screen goes: the table's edits back */
 {
-    if (shell_up) {
-        shell_close(sc.s.save);
-        shell_up = false;
-        render_hold(false, lwx_on, lwx_snow, lwx_t, 0, 0, 0);
-        air_back();
-        render_photo(false, false);
-    } else {
-        unapply_old();
-        render_photo(false, false);
-    }
+    if (!shell_up) return;
+    shell_close(sc.s.save);
+    shell_up = false;
+    render_hold(false, lwx_on, lwx_snow, lwx_t, 0, 0, 0);
+    air_back();
+    render_photo(false, false);
 }
 
-/* Photo p's shell, if it has one that opens: the window holds only it (no world is made), the weather is held as it was. */
 #ifdef LK_DEV
-bool photo_noshell;
-int photo_shell_last, photo_shell_cells;
-int photo_shells(void)
+int photo_shell_last, photo_shell_cells, photo_shell_cut;
+int photo_shells(void)                                     /* photos in the album whose shell is stored under their number */
 {
     int k = 0;
-    for (int i = 0; i < MEDS && cur_slot > 0; i++) {
-        uint32_t m = 0;
-        if (MOFF(i) + 4 <= svc_blob_size(MDB(cur_slot)) && svc_blob_read(MDB(cur_slot), MOFF(i), &m, 4) && (m & SHELL_FLAG)) k++;
+    for (int i = 0; i < nlive && cur_slot > 0; i++) {
+        uint32_t m = 0, n = 0;
+        if (svc_blob_read(PHB(cur_slot), PREC(order[i]), &n, 4) && svc_blob_read(SHB(cur_slot), SOFS(order[i]), &m, 4) && m == n + 1) k++;
     }
     return k;
 }
@@ -1003,22 +752,24 @@ int photo_smalls(void)
 }
 #endif
 
-static bool open_shell(const photo_t *p, uint32_t serial)
+/* Photo serial's shell, read from its place (false: not there, which only a damaged flash does). */
+static size_t shell_read(unsigned at, uint32_t serial)
 {
-#ifdef LK_DEV
-    if (photo_noshell) return false;
-#endif
-    int at = ring_find(serial, true);
-    if (at < 0) return false;
+    uint32_t m;
     shell_hd_t h;
-    int b = MDB(cur_slot);
-    if (!svc_blob_read(b, MOFF(at) + 4, &h, sizeof h) || sizeof h + h.nbytes > SHELL_CAP) return false;
+    int b = SHB(cur_slot);
+    if (!svc_blob_read(b, SOFS(at), &m, 4) || m != serial + 1 || !svc_blob_read(b, SOFS(at) + 4, &h, sizeof h) || sizeof h + h.nbytes > SHELL_CAP) return 0;
     size_t n = sizeof h + h.nbytes;
-    if (!svc_blob_read(b, MOFF(at) + 4, sc.s.blob, n)) return false;
-    world_load_cancel();
+    return svc_blob_read(b, SOFS(at) + 4, sc.s.blob, n) ? n : 0;
+}
+
+/* The one way a photo opens: the shell (in sc.s.blob) put into the window, which holds only it (no world is made), the weather held as it was. */
+static bool open_shell(const photo_t *p, size_t n)
+{
+    shell_hd_t h;
     int w, sn, t;
     render_hold_get(&w, &sn, &t);
-    if (!shell_open(sc.s.blob, n, sc.s.save, &h)) return false;   /* (the window is then air: the caller makes the world) */
+    if (!shell_open(sc.s.blob, n, sc.s.save, &h)) return false;
     lwx_on = (uint8_t)w; lwx_snow = (uint8_t)sn; lwx_t = (uint16_t)t;
     climate_feel(&lfeel[0], &lfeel[1], &lfeel[2]); lmood_cave = mood.cave; lmood_tense = mood.tense;
     climate_feel_set(h.wetn, h.snown, h.fog); mood.cave = h.cave; mood.tense = h.tense;   /* (the air it was taken in) */
@@ -1029,11 +780,15 @@ static bool open_shell(const photo_t *p, uint32_t serial)
     return true;
 }
 
+static void live_begin(void);
+
 static bool show(int k)
 {
     photo_t p;
     uint32_t serial;
     if (!pload(order[k], &p, &serial)) return false;
+    size_t n = shell_read(order[k], serial);
+    if (!n) return false;                                  /* (nothing has been touched) */
     if (!live_saved) { memcpy(live_mobs, mobs, sizeof mobs); live_tod = M.tod; live_day = M.day; live_saved = true; }
     if (shown >= 0) undo_shown();
     held_light(0, 0, 0, 0);                                    /* the player's torch is not in the photo */
@@ -1044,16 +799,13 @@ static bool show(int k)
     lands_asof(true, p.rday, p.day);                       /* its lands as they were that day */
     mobs_clear();
     tgt_y = -1; crack_stage = 0;
-    if (open_shell(&p, serial)) {                          /* at once: nothing to make */
-        cl_due = true;                                     /* (its clouds are worked out the next frame: the sky of where and when it was taken, not of where and when you stand) */
-        place_mobs_of(&p);
-        pending = returning = false;
-        return true;
-    }
-    render_photo(false, false);
-    apply_old(serial);
-    world_load_begin(p.x, p.z);                            /* made over the next frames; the view shows its small picture meanwhile */
-    pending = true; returning = false;
+    if (!open_shell(&p, n)) { live_begin(); return false; }   /* (a shell that does not read back: the flash is damaged; the live world comes back) */
+    cl_due = true;                                         /* (its clouds are worked out the next frame: the sky of where and when it was taken, not of where and when you stand) */
+    place_mobs_of(&p);
+    returning = false;
+#ifdef LK_DEV
+    photo_shows++; photo_shell_opens++;
+#endif
     return true;
 }
 
@@ -1065,7 +817,7 @@ static void live_begin(void)                               /* the live world sta
     update_sky();
     lands_asof(false, 0, 0);
     world_load_begin(P.x, P.z);
-    pending = false; returning = true;
+    returning = true;
 }
 
 static void leave(void)                                    /* B, or no photo left */
@@ -1074,7 +826,7 @@ static void leave(void)                                    /* B, or no photo lef
     if (!in_world) {                                       /* the title's world is made again by title_back: only the state goes back */
         if (shown >= 0) { undo_shown(); shown = -1; M.tod = live_tod; M.day = live_day; update_sky(); lands_asof(false, 0, 0); }
         if (live_saved) { memcpy(mobs, live_mobs, sizeof mobs); live_saved = false; }
-        pending = returning = leaving = false;
+        returning = leaving = false;
         menu_pop();
         title_back();
         return;
@@ -1084,7 +836,7 @@ static void leave(void)                                    /* B, or no photo lef
     leaving = true;                                        /* the wall stays up, keys live, till the world is back (photo_update) */
 }
 
-/* The record gets a flag and its place is free for the next photo; the journal keeps what other photos need. */
+/* The record gets a flag and its place is free for the next photo. */
 static void delete_shown(void)
 {
     unsigned at = order[shown];
@@ -1103,16 +855,16 @@ static void delete_shown(void)
 void photos_live(void)                                     /* now, all of it (a save, a guide arrow) */
 {
     if (shown >= 0) live_begin();
-    if (!returning && !pending) return;
+    if (!returning) return;
     world_load_finish();
     settle();
 }
 
 void photos_settle(void) { world_load_finish(); settle(); }   /* a photo's world, now (tests) */
 
-bool photos_loading(void)                                  /* a world is being made; true also on the frame it came in (the picture of it is not drawn yet) */
+bool photos_loading(void)                                  /* the live world is coming back; true also on the frame it came in (the picture of it is not drawn yet) */
 {
-    if (!(pending || returning)) return false;
+    if (!returning) return false;
     settle();
     return true;
 }
@@ -1213,7 +965,6 @@ static void grid_update(const input_t *in, int dx, int dy)
     }
     if (in_world && (in->pressed & BTN_Y)) { sfx(SFX_OK); camera_open(); return; }   /* a new photo: the pause menu has one row for both */
     if (in->pressed & (BTN_B | BTN_START | BTN_SELECT)) { leave(); return; }
-    if (pending) return;                                   /* a photo's world is coming for a picture: keys stay live, it is not restarted */
     if (shown >= 0 && small_ok(cur_serial)) return;        /* it is in: this frame's render grabs its picture */
     int first = gsel / G_PER * G_PER;                      /* a picture missing on this page: its photo is made in the background, the render grabs it */
     for (int p = first; p < first + G_PER && p < NPH; p++) {
@@ -1223,7 +974,7 @@ static void grid_update(const input_t *in, int dx, int dy)
         if (!show(k)) small_bad[id % SMALLS >> 3] |= (uint8_t)(1u << (id % SMALLS & 7));
         return;
     }
-    if (shown >= 0) live_begin();                          /* all there: the live world behind the grid again (made in the background too) */
+    if (shown >= 0) live_begin();                          /* all there: the live world behind the grid again (made over the next frames) */
 }
 
 void photo_update(const input_t *in, int dx, int dy)
@@ -1233,10 +984,9 @@ void photo_update(const input_t *in, int dx, int dy)
         int z = !!(in->pressed & BTN_Y) - !!(in->pressed & BTN_X);   /* the mouse wheel */
         if (C.flash) C.flash--;
         if (C.saved) C.saved--;
-        if (C.failed) C.failed--;
         fly(in, z);
         if (in->pressed & SHOT) take_photo();              /* a click; A flies up */
-        else if (in->pressed & BTN_START) { if (rec.st || rec.q) rec.leave = true; else menu_pop(); }   /* (a shell still being made is finished first) */   /* B flies down */
+        else if (in->pressed & BTN_START) { if (rec.st) rec.leave = true; else menu_pop(); }   /* (a photo still being stored is finished first) */   /* B flies down */
         return;
     }
     settle();
@@ -1284,11 +1034,10 @@ rect_t photo_rect(void)
  * strip hands over its rows (photo_grab_rows, top to bottom, before the bars go over them). The
  * grid's picture is the average of 4 pixels; the title's tile is 1 pixel in every few. */
 typedef struct {
-    bool     small : 1, thumb : 1, med : 1;    /* grabbing into these this frame */
-    bool     ok : 1, tok : 1, mok : 1;         /* no write failed */
-    uint32_t n;                            /* the photo whose small picture it is (the medium's: med_serial, in place mat) */
-    int16_t  mat;
-    int16_t  sj, tj, mj;                   /* the next row of each (the medium's: of blocks) */
+    bool     small : 1, thumb : 1;             /* grabbing into these this frame */
+    bool     ok : 1, tok : 1;                  /* no write failed */
+    uint32_t n;                            /* the photo whose small picture it is */
+    int16_t  sj, tj;                       /* the next row of each */
     bool     upper : 1;                     /* small: row sj's upper pixels are in pa, pb */
     uint16_t pa[SW], pb[SW];
 } grab_t;
@@ -1311,13 +1060,10 @@ static bool ring_open(int b, size_t off)
     return ok && svc_blob_write(b, off, &m, 4);
 }
 
-static bool med_grabbing(void) { return gr.med; }
-
 bool photo_grab_begin(void)
 {
     if (rec.feed && scr == SC_CAMERA) return false;        /* (the recorder's bands are filling the small pictures: gr is theirs) */
-    gr.small = gr.thumb = gr.med = false;
-    if (scr != SC_CAMERA) { med_due = false; photo_rec_cancel(); }   /* (a camera left: the view is no longer the photo's) */
+    gr.small = gr.thumb = false;
     if (world_loading()) return false;                     /* no picture yet: the view is the placeholder */
     if (cur_slot <= 0 || (scr != SC_CAMERA && scr != SC_PHOTOS) || (scr == SC_CAMERA && C.flash)) return false;
     if (thumb_due && scr == SC_CAMERA && small_ok(thumb_serial)) { gr.small = true; gr.n = thumb_serial; }
@@ -1325,17 +1071,11 @@ bool photo_grab_begin(void)
     gr.thumb = (thumb_due && scr == SC_CAMERA) ||          /* a photo just taken; or an older world's newest, seen on its wall */
                (scr == SC_PHOTOS && shown == NPH - 1 && !photo_has_thumb(cur_slot) && !thumb_gave_up);
     if (gr.thumb) thumb_due = false;
-    if (med_due && scr == SC_CAMERA && !gr.small && !gr.thumb) {   /* the frame after the small ones */
-        med_due = false;
-        gr.med = cur_slot > 0 && med_find(med_serial) < 0;
-        if (gr.med) gr.mat = med_pick();
-    }
-    gr.ok = gr.tok = gr.mok = true;
-    gr.sj = gr.tj = gr.mj = 0;
+    gr.ok = gr.tok = true;
+    gr.sj = gr.tj = 0;
     gr.upper = false;
     if (gr.small) gr.ok = ring_open(TGB(cur_slot), SOFF(gr.n));
-    if (gr.med) gr.mok = ring_open(MDB(cur_slot), MOFF(gr.mat));
-    return gr.small || gr.thumb || gr.med;
+    return gr.small || gr.thumb;
 }
 
 void photo_grab_rows(const uint16_t *fb, int y0, int y1)
@@ -1362,25 +1102,6 @@ void photo_grab_rows(const uint16_t *fb, int y0, int y1)
             gr.sj++;
         }
     }
-    if (gr.med) {                                          /* 8 view rows (2 x 2 pixels averaged, 4 picture rows) a row of blocks */
-        while (gr.mj < MBH && gr.mok) {
-            int ys = VY + gr.mj * 8;
-            if (ys + 8 > y1) break;                        /* in the next strip */
-            if (ys < y0) { gr.mok = false; break; }        /* (a strip that does not start on 8 rows: its rows are gone) */
-            uint8_t row[MROW];
-            for (int b = 0; b < MBW; b++) {
-                uint16_t px[16];
-                for (int r = 0; r < 4; r++)
-                    for (int i = 0; i < 4; i++) {
-                        const uint16_t *q = fb + (ys + 2 * r) * SCREEN_W + VX + (b * 4 + i) * 2;
-                        px[r * 4 + i] = avg4(q[0], q[1], q[SCREEN_W], q[SCREEN_W + 1]);
-                    }
-                bc_enc(px, row + b * 8);
-            }
-            gr.mok = svc_blob_write(MDB(cur_slot), MOFF(gr.mat) + 4 + (size_t)gr.mj * MROW, row, MROW);
-            gr.mj++;
-        }
-    }
     if (gr.thumb) {
         int vw = GRAB_VH * THW / THH, vx = VX + (LK_VIEW_W - vw) / 2;
         for (; gr.tj < THH && gr.tok; gr.tj++) {
@@ -1400,15 +1121,11 @@ void photo_grab_end(void)
         bool ok = gr.ok && gr.sj == SH && svc_blob_write(TGB(cur_slot), SOFF(gr.n), &m, 4) && svc_blob_sync(TGB(cur_slot));
         if (ok) small_ver++; else small_bad[gr.n % SMALLS >> 3] |= (uint8_t)(1u << (gr.n % SMALLS & 7));
     }
-    if (gr.med) {
-        uint32_t m = med_serial + 1;
-        if (gr.mok && gr.mj == MBH && svc_blob_write(MDB(cur_slot), MOFF(gr.mat), &m, 4)) svc_blob_sync(MDB(cur_slot));
-    }
     if (gr.thumb && (!gr.tok || gr.tj < THH || !svc_blob_sync(THB(cur_slot)))) {
         svc_blob_erase(THB(cur_slot));
         thumb_gave_up = true;
     }
-    gr.small = gr.thumb = gr.med = false;
+    gr.small = gr.thumb = false;
 }
 
 /* The recorder's bands hand the small and the title pictures over (the same hooks as the live strips, in the grab's own state, which the live
@@ -1420,12 +1137,9 @@ static void rec_feed_begin(void)
     if (small_ok(rec.serial)) { gr.small = true; gr.n = rec.serial; }
     gr.thumb = thumb_due;
     if (gr.thumb) thumb_due = false;
-    gr.med = med_find(med_serial) < 0;
-    if (gr.med) gr.mat = med_pick();
-    gr.ok = gr.tok = gr.mok = true;
+    gr.ok = gr.tok = true;
     if (gr.small) gr.ok = ring_open(TGB(cur_slot), SOFF(gr.n));
-    if (gr.med) gr.mok = ring_open(MDB(cur_slot), MOFF(gr.mat));
-    rec.feed = gr.small || gr.thumb || gr.med;
+    rec.feed = gr.small || gr.thumb;
 }
 
 static void rec_feed_rows(const uint16_t *fb, int y0, int y1)
@@ -1433,13 +1147,12 @@ static void rec_feed_rows(const uint16_t *fb, int y0, int y1)
     if (rec.feed) photo_grab_rows(fb, y0, y1);
 }
 
-static void rec_feed_end(bool done)                        /* not done: what is half made is dropped, and the wall regrabs it when the photo is seen */
+static void rec_feed_end(void)
 {
     if (!rec.feed) return;
     rec.feed = false;
-    if (done) { photo_grab_end(); rec.needmed = false; }
-    else if (gr.thumb) svc_blob_erase(THB(cur_slot));
-    gr.small = gr.thumb = gr.med = false;
+    photo_grab_end();
+    gr.small = gr.thumb = false;
 }
 
 static void draw_grid(uint16_t *fb)
@@ -1474,84 +1187,15 @@ static void draw_grid(uint16_t *fb)
     kit_text_c(fb, r, r.y + r.h - 20, h, K_MUTED);
 }
 
-/* While a photo's world is being made the view is its small picture, stretched, or a dark panel with its number; no world is drawn
- * (the cells are the last window's). The picture is what the wall's grab took of the finished view, so the switch is the same
- * view sharpening. */
-/* Picture row m of the medium picture across a view row, each pixel twice, the pixels between them the mean of their two sides. */
-static bool med_line(int at, int m, uint16_t *d)
-{
-    uint8_t blk[MROW];
-    if (!svc_blob_read(MDB(cur_slot), MOFF(at) + 4 + (size_t)(m >> 2) * MROW, blk, MROW)) return false;
-    int sh = (m & 3) * 8;
-    for (int b = 0; b < MBW; b++) {
-        const uint8_t *q = blk + b * 8;
-        uint16_t pal[4];
-        bc_pal((uint16_t)(q[0] | q[1] << 8), (uint16_t)(q[2] | q[3] << 8), pal);
-        uint32_t ix = (q[4] | q[5] << 8 | (uint32_t)q[6] << 16 | (uint32_t)q[7] << 24) >> sh;
-        for (int i = 0; i < 4; i++) d[(b * 4 + i) * 2] = pal[ix >> (2 * i) & 3];
-    }
-    for (int x = 1; x < LK_VIEW_W - 1; x += 2) d[x] = (uint16_t)(((d[x - 1] & 0xF7DE) >> 1) + ((d[x + 1] & 0xF7DE) >> 1));
-    d[LK_VIEW_W - 1] = d[LK_VIEW_W - 2];
-    return true;
-}
-
-static void small_row(int j, uint16_t *out)
-{
-    if (!svc_blob_read(TGB(cur_slot), SOFF(cur_serial) + 4 + (size_t)j * SW * 2, out, SW * 2)) memset(out, 0, SW * 2);
-}
-
+/* While the live world is coming back (after the wall, or at a start) the view is a dark panel: nothing is drawn of the cells made so far. */
 bool photo_pending_view(uint16_t *fb, int y0, int y1)
 {
     if (!world_loading()) return false;
-    /* The live world coming back (the wall still up after its photo): the last photo's medium picture stays behind the
-       wall, with no text, so the view is never a blank panel. A live frame would need 153 KB of RAM: not kept. */
-    bool back = returning && !pending && shown < 0;        /* (the album's grid may be up over it: its margins show it) */
-    int at = (pending && !grid && shown >= 0) || back ? med_find(cur_serial) : -1;
-    bool med = at >= 0;
-    if (!med) kit_blank(fb, VX, y0, LK_VIEW_W, y1 - y0);
-    if (back) {
-        if (med) for (int y = y0; y < y1; y++) {
-            uint16_t *d = fb + y * SCREEN_W + VX;
-            if ((y - VY) & 1 && y > y0) memcpy(d, d - SCREEN_W, LK_VIEW_W * 2);
-            else if (!med_line(at, (y - VY) >> 1, d)) memset(d, 0, LK_VIEW_W * 2);
-        }
-        return true;
-    }
-    if (!pending || grid || shown < 0) return true;        /* (the grid fills the screen; the live world coming back has no picture) */
-    int vw = GRAB_VH * SW / SH;
-    rect_t r = {(int16_t)(VX + (LK_VIEW_W - vw) / 2), VY + 6, (int16_t)vw, GRAB_VH};
-    int pct = world_loading_done();
-    if (med) {                                             /* the medium picture over the whole view, as the exact one will fill it */
-        for (int y = y0; y < y1; y++) {
-            uint16_t *d = fb + y * SCREEN_W + VX;
-            if ((y - VY) & 1 && y > y0) memcpy(d, d - SCREEN_W, LK_VIEW_W * 2);
-            else if (!med_line(at, (y - VY) >> 1, d)) memset(d, 0, LK_VIEW_W * 2);
-        }
-        char s[24];
-        rect_t m = {VX, VY, LK_VIEW_W, (int16_t)(LK_VIEW_H - (2 * BAR_H - 6))};   /* (above the caption bar) */
-        ui_fmt(s, sizeof s, "SHARPENING %d%%", pct);
-        kit_progress(fb, (rect_t){m.x, (int16_t)(m.y + m.h - 5), m.w, 5}, pct);
-        kit_badge(fb, (rect_t){m.x, m.y, m.w, (int16_t)(m.h - 5)}, s, K_TITLE, 1);
-        return true;
-    }
-    if (small_has(cur_serial)) {
-        kit_picture(fb, r, SW, SH, small_row);
-        char s[24];
-        ui_fmt(s, sizeof s, "SHARPENING %d%%", pct);
-        kit_progress(fb, (rect_t){r.x, (int16_t)(r.y + r.h - 5), r.w, 5}, pct);
-        kit_badge(fb, (rect_t){r.x, r.y, r.w, (int16_t)(r.h - 5)}, s, K_TITLE, 1);   /* how far, in words: the blurry picture is the stand-in */
-        return true;
-    }
-    char t[24];
-    ui_fmt(t, sizeof t, "PHOTO %d", shown + 1);
-    kit_text_c(fb, r, r.y + r.h / 2 - 8, t, K_TITLE);
-    kit_progress(fb, (rect_t){(int16_t)(r.x + r.w / 4), (int16_t)(r.y + r.h / 2 + 12), (int16_t)(r.w / 2), 8}, pct);
-    ui_fmt(t, sizeof t, "OPENING %d%%", pct);
-    kit_text_c(fb, r, r.y + r.h / 2 + 26, t, K_MUTED);
+    kit_blank(fb, VX, y0, LK_VIEW_W, y1 - y0);
     return true;
 }
 
-uint32_t photo_pending_sig(void) { return world_loading() ? (pending ? cur_serial + 1 : 0xffffffu) * 2654435761u + (uint32_t)grid + (uint32_t)world_loading_done() * 40503u : 0; }
+uint32_t photo_pending_sig(void) { return world_loading() ? 0xffffffu * 2654435761u + (uint32_t)grid : 0; }
 
 void photo_render(uint16_t *fb)
 {
@@ -1562,11 +1206,12 @@ void photo_render(uint16_t *fb)
     kit_bar(fb, r);
     char t[40];
     if (scr == SC_CAMERA) {
-        if (rec.leave) ui_fmt(t, sizeof t, "FINISHING THE PHOTO %d%%", rec.st == R_DRAW ? rec.row * 90 / LK_VIEW_H : 95);
-        else if (C.failed) ui_fmt(t, sizeof t, "NOT SAVED: NO SPACE?");
+        if (rec.st) ui_fmt(t, sizeof t, "SAVING THE PHOTO %d%%", rec.st == R_DRAW ? rec.row * 90 / LK_VIEW_H : 92 + 2 * rec.ws);   /* (the shutter is not ready) */
         else if (C.saved) ui_fmt(t, sizeof t, C.replaced ? "SAVED! (OLDEST ONE REMOVED)" : "PHOTO SAVED!  %d/%d", NPH, MAX_PHOTOS);
+        else if (cur_slot < 1) ui_fmt(t, sizeof t, "NO PHOTOS IN THIS WORLD");
+        else if (!world_quiet()) ui_fmt(t, sizeof t, "WAIT: THE WORLD IS COMING IN");
         else ui_fmt(t, sizeof t, HINT("R: PHOTO  START: BACK", "CLICK: PHOTO  ENTER: BACK"));
-        kit_text_c(fb, r, r.y + 6, t, C.failed ? K_BAD : C.saved || rec.leave ? K_TITLE : K_TEXT);
+        kit_text_c(fb, r, r.y + 6, t, C.saved || rec.st ? K_TITLE : cur_slot < 1 || !world_quiet() ? K_MUTED : K_TEXT);
         const char *h = HINT("STICKS: FLY, LOOK  A/B: UP, DOWN", "WASD, MOUSE  SPACE/SHIFT: UP, DOWN");
         kit_text_c(fb, r, r.y + 23, h, K_MUTED);
         return;
@@ -1591,8 +1236,8 @@ void photo_render(uint16_t *fb)
 
 uint32_t photo_sig(void)
 {
-    int v[13] = {NPH, shown, caption, C.saved != 0, C.flash != 0, C.replaced, scr == SC_PHOTOS && shown >= 0 ? (int)cur.day : 0, at_head(), C.failed != 0 || confirm_del,
-                 grid, gsel, (int)small_ver, pending | returning << 1 | leaving << 2 | (rec.leave ? 1 + rec.row / 8 + rec.st * 64 : 0) << 3};
+    int v[13] = {NPH, shown, caption, C.saved != 0, C.flash != 0, C.replaced, scr == SC_PHOTOS && shown >= 0 ? (int)cur.day : 0, at_head(), confirm_del,
+                 grid, gsel, (int)small_ver, returning << 1 | leaving << 2 | (rec.st ? 1 + rec.row / 8 + rec.st * 64 + rec.ws * 256 : 0) << 3 | (scr == SC_CAMERA && !world_quiet()) << 20};
     uint32_t h = 2166136261u;
     const uint8_t *b = (const uint8_t *)v;
     for (size_t i = 0; i < sizeof v; i++) h = (h ^ b[i]) * 16777619u;
@@ -1606,16 +1251,11 @@ void photos_clear(void) { album_reset(); }
 void photos_erase(int slot)                                /* the world in this slot is gone */
 {
     svc_blob_erase(PHB(slot));
-    svc_blob_erase(JRB(slot));
+    svc_blob_erase(JRB(slot));                             /* (an older album's journal) */
     svc_blob_erase(THB(slot));
     svc_blob_erase(TGB(slot));
-    if (slot > 0) svc_blob_erase(MDB(slot));
+    if (slot > 0) svc_blob_erase(SHB(slot));
     if (slot == cur_slot) album_reset();
-}
-
-bool photos_write(void)                                    /* before the world's save commits */
-{
-    return cur_slot < 1 || jflush();
 }
 
 void photos_read(void)
@@ -1625,14 +1265,14 @@ void photos_read(void)
     if (slot < 1) return;
     phdr_t h;
     size_t size = svc_blob_size(PHB(slot));
+    if (!size) return;
     if (size >= sizeof h && svc_blob_read(PHB(slot), 0, &h, sizeof h) && h.magic == PHOTO_MAGIC && h.cap == MAX_PHOTOS &&
         h.used <= MAX_PHOTOS && size >= PREC(h.used))
         hd = h;
-    jhdr_t j;
-    size = svc_blob_size(JRB(slot));
-    if (size >= sizeof j && svc_blob_read(JRB(slot), 0, &j, sizeof j) && j.magic == JRN_MAGIC && j.cap == JCAP &&
-        size >= sizeof j + (j.total < JCAP ? j.total : JCAP) * sizeof(jent_t))
-        jh = j;
+    else {                                                 /* an album of an older format (photos without shells, or a longer one): dropped, with its pictures */
+        svc_blob_erase(PHB(slot)); svc_blob_erase(JRB(slot)); svc_blob_erase(THB(slot)); svc_blob_erase(TGB(slot)); svc_blob_erase(SHB(slot));
+        return;
+    }
     for (unsigned at = 0; at < hd.used; at++) {            /* which places hold photos, and in what order */
         struct { uint32_t serial; uint8_t hat, eyes; } id;
         if (!svc_blob_read(PHB(slot), PREC(at), &id, sizeof id)) { album_reset(); return; }
@@ -1648,5 +1288,5 @@ void photos_read(void)
 
 size_t photos_ram(void)
 {
-    return sizeof hd + sizeof jh + sizeof tail + sizeof sc + sizeof order + sizeof taken + sizeof cur + sizeof C + sizeof live_mobs + sizeof live_tod + sizeof live_day + sizeof lfeel + sizeof cl_due + 2 + 8 + 16 + 16 + sizeof rec + 8 + shell_ram();
+    return sizeof hd + sizeof sc + sizeof order + sizeof taken + sizeof cur + sizeof C + sizeof live_mobs + sizeof live_tod + sizeof live_day + sizeof lfeel + sizeof cl_due + 2 + 8 + 16 + 16 + sizeof rec + 8 + shell_ram();
 }

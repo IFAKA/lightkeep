@@ -36,7 +36,6 @@ marker   build/marker | tail -1
 arrive   build/arrive
 names    build/names | tail -1
 grid     build/grid build/out/grid | tail -1
-photoview build/photoview | tail -3
 shell    build/shell 0 | tail -3
 shell2   build/shell 1 | tail -3
 wonders  build/wonders

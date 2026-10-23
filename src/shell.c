@@ -13,7 +13,7 @@
 #define CELLS (WIN * WIN * WH)
 #define HSLOTS 2048                        /* the cell hash: 3 bytes a slot (a cell's index is 18 bits) */
 #define HMAX   1536                        /* cells it holds */
-#define EMAX   96                          /* edits */
+#define EMAX   EDIT_SPARE                  /* edits (the room world.c keeps for a shown photo's) */
 #define PL     ((NCOLS + 7) / 8)           /* a plane of column bits */
 #if LK_FAR
 #define FAR_BYTES (((FAR_C * FAR_C + 7) / 8))
@@ -31,7 +31,8 @@ static int fcx0, fcz0, ftop;               /* the ring's corner and top, as the 
 static bool fseen;
 #endif
 static uint16_t n_cells, n_edits;
-static bool over, in_hook;
+static bool in_hook;
+int shell_cut;                                             /* items the limits left out of the shells recorded since the last begin (tests; 0 for any ordinary picture) */
 
 static inline unsigned slot_of(uint32_t a) { return (a * 2654435761u) >> 21; }
 static inline uint32_t hget(unsigned s) { return hq[3 * s] | hq[3 * s + 1] << 8 | (uint32_t)hq[3 * s + 2] << 16; }
@@ -48,7 +49,7 @@ static void h_add(uint32_t a)
         if (v == a) return;
         if (v == 0xFFFFFFu) break;
     }
-    if (n_cells == HMAX) { over = true; return; }
+    if (n_cells == HMAX) { shell_cut++; return; }     /* (a picture that reads more than a shell holds loses the rest: air, and the cut is counted) */
     hq[3 * s] = (uint8_t)a; hq[3 * s + 1] = (uint8_t)(a >> 8); hq[3 * s + 2] = (uint8_t)(a >> 16);
     n_cells++;
     hv[P_CELL * PL + (a / WH >> 3)] |= (uint8_t)(1 << (a / WH & 7));
@@ -79,7 +80,7 @@ static void rec_hook(int kind, int a, int b, int c)
         const edit_t *e = edit_find(a, b, c);
         in_hook = false;
         if (!e) break;
-        if (n_edits == EMAX) { over = true; break; }
+        if (n_edits == EMAX) { shell_cut++; break; }
         he[n_edits++] = (sedit_t){(uint8_t)x, (uint8_t)z, (uint8_t)b, e->b};
         break;
     }
@@ -94,22 +95,18 @@ static void rec_hook(int kind, int a, int b, int c)
 void shell_rec_begin(void)
 {
     size_t qn, vn;
-    world_scratch(&hq, &qn, &hv, &vn);
-    bool small = qn < HSLOTS * 3 || vn < NPLANE * PL + EMAX * sizeof(sedit_t) + FAR_BYTES;    /* (the flood's queue and seen-bits are the room) */
-    if (small) { over = true; return; }
-    over = false;
+    world_scratch(&hq, &qn, &hv, &vn);                     /* (the scratch is the light flood's, sized for this: _Static_assert in world.c) */
     memset(hq, 0xFF, HSLOTS * 3);
     memset(hv, 0, NPLANE * PL);
     he = (sedit_t *)(hv + NPLANE * PL);
 #if LK_FAR
     hf = (uint8_t *)(he + EMAX); memset(hf, 0, FARB); fseen = false;
 #endif
-    n_cells = n_edits = 0; in_hook = false; memset(recent, 0, sizeof recent);
+    n_cells = n_edits = 0; shell_cut = 0; in_hook = false; memset(recent, 0, sizeof recent);
 }
 
 void shell_rec_hook(bool on) { sh_rd = on ? rec_hook : NULL; }
-bool shell_rec_ok(void) { return !over; }
-int shell_rec_cells(void) { return over ? -1 : n_cells; }
+int shell_rec_cells(void) { return n_cells; }
 
 /* ---------- bits ---------- */
 
@@ -175,22 +172,36 @@ static int col_flags(int c)
 void shell_pack_begin(uint8_t *out, size_t cap, int wx_on, int wx_snow, int wx_t, shell_pk_t *pkp)
 {
     memset(&pk, 0, sizeof pk);
-    if (over || cap <= sizeof(shell_hd_t)) { pk.phase = 9; return; }
     pk.w = (bw_t){out + sizeof(shell_hd_t), (uint32_t)(cap - sizeof(shell_hd_t)), 0, 0, 0, false};
     shell_hd_t *h = PH;
     memset(h, 0, sizeof *h);
     h->ver = SHELL_VER;
     h->ox = (int16_t)ox; h->oz = (int16_t)oz; h->rox = (uint8_t)rox; h->roz = (uint8_t)roz; h->top = (uint8_t)top;
     h->wx_on = (uint8_t)wx_on; h->wx_snow = (uint8_t)wx_snow; h->wx_t = (uint16_t)wx_t;
-    h->ncells = n_cells; h->nedits = n_edits; h->wdummy = 0xFFFF;
+    h->nedits = n_edits; h->wdummy = 0xFFFF;
     pk.last = -1;
 }
 
-/* Up to `work` probes more. Returns the bytes when done, 0 when it failed (too big, or a limit passed), SIZE_MAX when it goes on. */
+/* What each part may take of the shell's bytes, so that whatever a picture read, the whole fits SHELL_CAP and no part starves the later ones:
+ * a part stops (the rest is left out and counted in shell_cut) when its worst next item would pass its limit, and the limit of an earlier part
+ * leaves the later parts' reserve free. The edits' reserve is their worst case (EMAX x 26 bits), so they are never cut by the byte limit. */
+#define PAY      (SHELL_CAP - (int)sizeof(shell_hd_t))      /* bytes of bits */
+#define R_EDITS  ((EMAX * 26 + 7) / 8)
+#define R_FAR    300
+#define R_COLS   500
+#define L_CELLS  (PAY - R_COLS - R_EDITS - R_FAR)
+#define L_COLS   (PAY - R_EDITS - R_FAR)
+#define L_FAR    PAY
+#define COL_BITS (23 + 5 + 7 + 17 * SKY_R + 4 + 2 + 1)    /* a column's worst: gap gamma (2304), flags, height, sky heights, look, wet, water */
+_Static_assert(EMAX * 26 <= R_EDITS * 8 && L_CELLS > 0, "the reserves fit the shell");
+static inline int used_bits(const bw_t *w) { return (int)w->n * 8 + w->nb; }
+
+static int gamma_bits(uint32_t n) { return 2 * (31 - __builtin_clz(n + 1)) + 1; }
+
+/* Up to `work` probes more. Returns the bytes when done (always: nothing here can fail), SIZE_MAX when it goes on. */
 size_t shell_pack_step(int work, shell_pk_t *pkp)
 {
     bw_t *w = &pk.w;
-    if (pk.phase == 9) return 0;
     if (pk.phase == 0) {                                   /* the cells, column by column */
         for (; pk.c < NCOLS; pk.c++) {
             if (work <= 0) return SIZE_MAX;
@@ -201,23 +212,35 @@ size_t shell_pack_step(int work, shell_pk_t *pkp)
             uint8_t ys[WH];
             int n = 0;
             for (int y = 0; y < WH; y++) if (h_has((uint32_t)(c * WH + y))) ys[n++] = (uint8_t)y;
-            bw_gamma(w, (uint32_t)(c - pk.last - 1)); pk.last = c;
-            bw_gamma(w, (uint32_t)(n - 1));
-            for (int i = 0; i < n; i++) {
-                bw_gamma(w, (uint32_t)(ys[i] - (i ? ys[i - 1] + 1 : 0)));
-                bw_put(w, vox[c * WH + ys[i]], 8);
+            int room = L_CELLS * 8 - used_bits(w) - 23 - 11;       /* what is left after the column's own header */
+            int k = 0;
+            for (int i = 0, bits = 0; i < n; i++) {
+                bits += gamma_bits((uint32_t)(ys[i] - (i ? ys[i - 1] + 1 : 0))) + 8;
+                if (bits > room) break;
+                k = i + 1;
             }
-            if (w->bad) return 0;
+            if (k < n) { shell_cut += n - k; pk.cut = true; }
+            if (k) {
+                bw_gamma(w, (uint32_t)(c - pk.last - 1)); pk.last = c;
+                bw_gamma(w, (uint32_t)(k - 1));
+                for (int i = 0; i < k; i++) {
+                    bw_gamma(w, (uint32_t)(ys[i] - (i ? ys[i - 1] + 1 : 0)));
+                    bw_put(w, vox[c * WH + ys[i]], 8);
+                }
+                pk.ncells += (uint16_t)k;
+            }
+            if (pk.cut) { for (c++; c < NCOLS; c++) if (plane_get(P_CELL, c)) { for (int y = 0; y < WH; y++) shell_cut += h_has((uint32_t)(c * WH + y)); } pk.c = NCOLS; break; }
         }
         for (size_t i = 0; i < sizeof wcol; i++) pk.any_w |= wcol[i] != 0;
         pk.phase = 1; pk.c = 0; pk.last = -1;
     }
-    if (pk.phase == 1) {                                   /* the columns */
+    if (pk.phase == 1) {                                   /* the columns (at most NCOLS - HMAX - 1 of them, so a column nothing reads is left: see wdummy) */
         for (; pk.c < NCOLS; pk.c++) {
             if (work <= 0) return SIZE_MAX;
             work -= 2;
             int c = pk.c, f = col_flags(c);
             if (!f) continue;
+            if (used_bits(w) + COL_BITS > L_COLS * 8 || pk.ncols >= NCOLS - HMAX - 1) { shell_cut++; pk.stop = true; continue; }
             pk.ncols++;
             bw_gamma(w, (uint32_t)(c - pk.last - 1)); pk.last = c;
             bw_put(w, (uint32_t)f, 5);
@@ -226,11 +249,9 @@ size_t shell_pack_step(int work, shell_pk_t *pkp)
             if (f & 4) bw_put(w, (uint32_t)(clook[c >> 1] >> ((c & 1) << 2) & 15), 4);
             if (f & 8) bw_put(w, (uint32_t)(cwet[c >> 2] >> ((c & 3) << 1) & 3), 2);
             if (f & 16) { int b = wcol[c >> 3] >> (c & 7) & 1; bw_put(w, (uint32_t)b, 1); pk.w_read |= b; }
-            if (w->bad) return 0;
         }
-        if (pk.any_w && !pk.w_read) {                      /* "some column holds flowing water" is read as a whole: a column nothing reads has the bit */
-            for (int c = NCOLS - 1; c >= 0; c--) if (!col_flags(c) && !plane_get(P_CELL, c)) { PH->wdummy = (uint16_t)c; break; }
-            if (PH->wdummy == 0xFFFF) return 0;
+        if (pk.any_w && !pk.w_read) {                      /* "some column holds flowing water" is read as a whole: a column nothing reads has the bit. One exists: at most HMAX columns hold cells and NCOLS - HMAX - 1 were written */
+            for (int c = NCOLS - 1; c >= 0; c--) if (!plane_get(P_CELL, c) && (!col_flags(c) || pk.stop || c > pk.last)) { PH->wdummy = (uint16_t)c; break; }
         }
         pk.phase = 2;
         return SIZE_MAX;
@@ -240,23 +261,30 @@ size_t shell_pack_step(int work, shell_pk_t *pkp)
     }
 #if LK_FAR
     if (fseen) {                                           /* the far ground the rays that left the window walked: the ring's corner and top, then each cell it read */
-        PH->flags |= 1;
-        bw_zig(w, fcx0); bw_zig(w, fcz0); bw_put(w, (uint32_t)ftop, 7);
-        int nf = 0;
-        for (int i = 0; i < FAR_C * FAR_C; i++) nf += hf[i >> 3] >> (i & 7) & 1;
-        bw_gamma(w, (uint32_t)nf);
-        int lastf = -1;
+        int room = L_FAR * 8 - used_bits(w) - 2 * 12 - 7 - 21;      /* (the corner's two numbers, the top, the count) */
+        int nf = 0, bits = 0, lastf = -1;
         for (int i = 0; i < FAR_C * FAR_C; i++) {
             if (!(hf[i >> 3] >> (i & 7) & 1)) continue;
-            bw_gamma(w, (uint32_t)(i - lastf - 1)); lastf = i;
-            bw_put(w, far_g[i], 8);
+            bits += gamma_bits((uint32_t)(i - lastf - 1)) + 8; lastf = i;
+            if (bits > room) { shell_cut++; continue; }
+            nf++;
+        }
+        if (room > 0) {
+            PH->flags |= 1;
+            bw_zig(w, fcx0); bw_zig(w, fcz0); bw_put(w, (uint32_t)ftop, 7);
+            bw_gamma(w, (uint32_t)nf);
+            lastf = -1;
+            for (int i = 0, k = 0; i < FAR_C * FAR_C && k < nf; i++) {
+                if (!(hf[i >> 3] >> (i & 7) & 1)) continue;
+                bw_gamma(w, (uint32_t)(i - lastf - 1)); lastf = i; k++;
+                bw_put(w, far_g[i], 8);
+            }
         }
     }
 #endif
     bw_end(w);
     pk.phase = 9;
-    if (w->bad) return 0;
-    PH->ncols = (uint16_t)pk.ncols; PH->nbytes = (uint16_t)w->n;
+    PH->ncells = pk.ncells; PH->ncols = (uint16_t)pk.ncols; PH->nbytes = (uint16_t)w->n;
     return sizeof(shell_hd_t) + w->n;
 }
 
@@ -323,7 +351,8 @@ bool shell_open(const uint8_t *blob, size_t n, uint16_t *ebsave, shell_hd_t *hd)
         }
     } else far_shell(0, 0, 0);
 #endif
-    if (r.bad || !edits_overlay(el, h.nedits, ebsave)) return false;
+    if (r.bad) return false;
+    edits_overlay(el, h.nedits, ebsave);
     world_ver += 7; ctop_ver++;
     *hd = h;
     return true;

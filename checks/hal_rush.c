@@ -1,7 +1,7 @@
 /*
  * hal_rush.c - developer test: a photo always keeps its visible shell, however fast the player moves on. Photos are taken the way a hurried
  * player takes them (the click, then the camera left a few frames later; several clicks a few frames apart; the album opened at once) and each
- * must open from its shell: no world made, so no medium picture and no 'sharpening' stage (photo.c).
+ * must open from its shell: no world made (photo.c). The last part is the invariant: over many scenes and seeds, photos taken == shells stored == shells opened.
  *
  * usage: build/rush   (exit status 1 on a failure)
  */
@@ -68,13 +68,12 @@ static void move_to(float x, float z, uint32_t tod)
 #define VIEW_PX VIEW_PX0                                   /* the picture without the bar of the album's keys */
 static uint16_t shot[SCREEN_W * SCREEN_H], pic[2][40][VIEW_PX];
 
-/* Open the newest photo, then each older one, twice: from its shell (pass 0: none may need a world made) and the old way, from the journal (pass 1,
-   photo_noshell). The two pictures of a photo must be the same (a creature a pixel off is allowed: a hundredth of the pixels). */
+/* Open the newest photo, then each older one: from its shell (none may need a world made); the picture must be the live camera's at the click
+   (a creature a pixel off is allowed: a hundredth of the pixels). */
 static int slow_opens(int expect)
 {
     int slow = 0;
     for (int pass = 0; pass < 1; pass++) {
-        photo_noshell = false;
         photos_open_newest();
         for (int k = expect - 1; k >= 0; k--) {
             if (!pass && photos_loading()) { slow++; printf("  photo %d needs its world made\n", k); }
@@ -89,7 +88,6 @@ static int slow_opens(int expect)
         tap(BTN_B); tap(BTN_B);
         for (int i = 0; i < 400 && scr == SC_PHOTOS; i++) step(0);
     }
-    photo_noshell = false;
     for (int k = 0; k < expect; k++) {
         int bad = 0;
         for (int i = 0; i < VIEW_PX; i++) {
@@ -132,23 +130,17 @@ int main(void)
         idle(3);
         n++;
     }
-    /* 2: three clicks 5 frames apart in one camera, then left at once */
+    /* 2: three clicks 5 frames apart in one camera: the first is taken, the others find the shutter not ready (no photo, no half photo) */
     move_to(sx - 20, sz + 9, 9000);
     camera_open(); idle(20);
-    for (int i = 0; i < 3; i++) { tap(BTN_R); idle(3); n++; }
-    live_shot(3);
+    for (int i = 0; i < 3; i++) { tap(BTN_R); idle(3); if (!i) { live_shot(1); n++; } }
     leave_camera();
     idle(3);
-    /* 2b: a click every 2 frames, twenty of them: seven wait at most, the rest are refused with a sound and no photo */
+    /* 2b: a click every 2 frames, twenty of them: one photo, the rest refused while it is stored */
     move_to(sx + 5, sz + 30, 12000);
     camera_open(); idle(20);
-    int before = photos_count();
-    for (int i = 0; i < 20; i++) { tap(BTN_R); idle(1); }
+    for (int i = 0; i < 20; i++) { tap(BTN_R); idle(1); if (i == 1) { live_shot(1); n++; } }
     idle(3);
-    int got = photos_count() - before;
-    CHECK(got >= 2 && got <= 9, "a burst of twenty clicks makes %d photos (the recording takes its turn)", got);
-    n += got;
-    live_shot(got);
     leave_camera();
     idle(3);
     /* 3: click and the album opened at once */
@@ -169,6 +161,47 @@ int main(void)
     freeze_tod = -1;
     int slow = slow_opens(n);
     CHECK(slow == 0, "every photo opens at once, no world made (%d of %d slow)", slow, n);
+    /* 5: the invariant over many scenes: a photo taken is a photo with its shell, however the world arrives and however the player moves on.
+       Every slot (its own seed) in both modes, with the window made whole and over frames (as the playing hosts), a click this many frames
+       after the start (the shutter may be not ready: the click then waits and is tried again), the camera left at once, and the album opened. */
+    {
+        static const int waits[] = {0, 3, 12, 30, 90};
+        int scenes = 0, taken = 0, refused0 = photo_refused, worst = 0, cut = 0, wait_max = 0;
+        for (int prog = 0; prog < 2; prog++)
+            for (int mode = 0; mode < 2; mode++)
+                for (int slot = 1; slot <= 3; slot++)
+                    for (unsigned wi = 0; wi < sizeof waits / sizeof *waits; wi++) {
+                        world_progressive = prog;
+                        freeze_tod = -1;
+                        start_world(slot, mode ? MODE_CREATIVE : MODE_SURVIVAL);
+                        camera_open(); idle(waits[wi]);
+                        if (mode) for (int i = 0; i < 25; i++) step(BTN_A);   /* (creative: flown up off the head, the player in the picture) */
+                        int b0 = photos_count(), s0 = photo_shells(), w = 0;
+                        while (photos_count() == b0 && !photo_rec_busy() && w < 3000) { tap(BTN_R); idle(6); w += 8; }
+                        if (w > wait_max) wait_max = w;
+                        tap(BTN_R); idle(2);                   /* (a second click while it is stored) */
+                        leave_camera();
+                        f = 0;
+                        while (photo_rec_busy() && f < 3000) { step(0); f++; }
+                        int m = photos_count() - b0, sh = photo_shells() - s0;
+                        taken += m; scenes++;
+                        if (photo_shell_last > worst) worst = photo_shell_last;
+                        cut += photo_shell_cut;
+                        CHECK(m == 1 && sh == 1, "slot %d %s %s, first click after %d frames: one photo, with its shell (%d photos, %d new shells)", slot, mode ? "creative" : "survival", prog ? "progressive" : "whole", waits[wi], m, sh);
+                        int o0 = photo_shell_opens, h0 = photo_shows;
+                        photos_open_newest();
+                        CHECK(!photos_loading() && !world_loading(), "slot %d scene %d: the photo opens at once", slot, scenes);
+                        photos_settle();
+                        CHECK(photo_shows - h0 == 1 && photo_shell_opens - o0 == 1, "slot %d scene %d: it opened by its shell, the one path (%d shows, %d from a shell)", slot, scenes, photo_shows - h0, photo_shell_opens - o0);
+                        tap(BTN_B); tap(BTN_B);
+                        for (int i = 0; i < 400 && scr == SC_PHOTOS; i++) step(0);
+                        idle(20);
+                    }
+        world_progressive = false;
+        printf("rush: %d scenes, %d photos, each with its shell; the shutter refused %d clicks, the longest wait %d frames; longest shell %d B of %d, %d cut\n", scenes, taken, photo_refused - refused0, wait_max, worst, SHELL_CAP, cut);
+        CHECK(photo_shows == photo_shell_opens, "every photo shown was opened by a shell (%d shows, %d from a shell)", photo_shows, photo_shell_opens);
+        CHECK(cut == 0, "no ordinary scene needed its shell cut (%d cuts)", cut);
+    }
     printf("rush: %d checks, %d failed  (%s)\n", checks, fails, fails ? "FAIL" : "PASS");
     return fails ? 1 : 0;
 }

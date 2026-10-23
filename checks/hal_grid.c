@@ -73,12 +73,13 @@ int main(int argc, char **argv)
     if (argc > 1) dir = argv[1];
     mkdir(dir, 0755);
     runner_init();
-    photo_no_rec = true;                                   /* (these are about the screens: photos with no shell, as a recorder cancelled by the next click makes them; build/shell and build/rush take the real ones) */
     idle(5);
     start_world(2, MODE_SURVIVAL);
     idle(2);
     camera_open();
-    for (int i = 0; i < 20; i++) { M.tod = (uint32_t)(1000 + i * 700); tap(BTN_R); idle(4); }
+    M.tod = 1000; tap(BTN_R);
+    for (int i = 0; i < 3000 && photo_rec_busy(); i++) step(0, 0, 0, 0, 0);
+    for (int i = 1; i < 20; i++) photo_dev_clone((uint32_t)(1000 + i * 700));
     CHECK("twenty photos", photos_count() == 20);
     tap(BTN_START); tap(BTN_B);                           /* (START leaves the free view) */
     idle(2);

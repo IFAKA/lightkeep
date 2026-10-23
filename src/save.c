@@ -129,7 +129,6 @@ bool save_world(int slot)
 {
     if (slot < 1 || slot >= SVC_SLOTS) return false;
     photos_live();                         /* never save a photo's blocks as the world's */
-    photos_write();                        /* the album's journal first: a cut after this loses no old block */
     save_hdr_t h;
     memset(&h, 0, sizeof h);
     h.h.magic = SAVE_MAGIC; h.h.size = sizeof h; h.h.nedits = (uint32_t)nedits;
@@ -170,7 +169,7 @@ static size_t read_hdr(int slot, save_hdr_t *h, size_t *n)
 {
     *n = svc_load_open(slot);
     memset(h, 0, sizeof *h);
-    if (*n < sizeof h->h || !svc_load_read(&h->h, sizeof h->h) || h->h.nedits > LK_EDIT_CAP) return 0;
+    if (*n < sizeof h->h || !svc_load_read(&h->h, sizeof h->h) || h->h.nedits > LK_EDIT_CAP - EDIT_SPARE) return 0;
     if (h->h.magic == SAVE_MAGIC2 && h->h.size == sizeof h->h && *n >= sizeof h->h + h->h.nedits * sizeof(edit2_t))
         return sizeof h->h + h->h.nedits * sizeof(edit2_t);
     if ((h->h.magic == SAVE_MAGIC || h->h.magic == SAVE_MAGIC3) && h->h.size == sizeof *h && *n >= sizeof *h &&
