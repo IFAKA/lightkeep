@@ -97,8 +97,8 @@ static double COST[NKD][NR] = {                                /* tier 0, in hou
     /* MINE    */ {0.5, 0, 0.5, 0},
     /* ROAD    */ {0, 0.5, 0, 0.5},
 };
-static double PRICE[NKD] = {0.88, 1.34, 1.68, 0.50};          /* each kind's cost, all of it (build/balance --keeps --fit, averaged over its two-cycle: the game's keeps.c PRICE) */
-static double SCALE     = 1.871;     /* every cost (--fit: the planner's 80th percentile and the intuitive's median about 15 h; hand-damped, the fit alternates two answers) */
+static double PRICE[NKD] = {0.87, 1.38, 1.66, 0.50};          /* each kind's cost, all of it (build/balance --keeps --fit, averaged over its two-cycle: the game's keeps.c PRICE) */
+static double SCALE     = 2.227;     /* every cost (--fit: the planner's 80th percentile and the intuitive's median about 15 h; hand-damped, the fit alternates two answers) */
 static double BONUS     = 2;        /* what a GRANARY or MINE makes of its land's crops, ore and stone */
 static double RAID_WALL = 0.08;     /* and behind a wall at each mouth (the same run) */
 static double RAID_OPEN = 0.57;     /* the share of the ripe crops a raided night eats of an unwalled rich field (build/loop --bands, 136 of 240) */
@@ -107,7 +107,8 @@ static double F_RICH    = 160;      /* food units of build/loop's rich field (40
 static double NIGHT_FRAC = 1.0 / 3; /* the ripe crops at dusk, as a share of a day's growing */
 static double WALL_H    = 0.1;      /* hours to quarry and set a wall of 48 blocks at a new town (about 7 s a block) */
 static double HARVEST   = 0.5;      /* hours of hand work per hour of a median site's crops */
-static double TIER      = 0.9;      /* the tier's power: costs rise as (keeps + 1)^TIER; fitted by scan (hal/keeps_fit_tier.sh, TIER=x holds it while --fit fits prices and scale) */
+static double FIRST     = 0.8;      /* the first keep's cost factor (a pricing knob, fitted by hal/keeps_fit_tier.sh with the tier power; FIRST=x holds it) */
+static double TIER      = 0.8;      /* the tier's power: costs rise as (keeps + 1)^TIER; fitted by scan (hal/keeps_fit_tier.sh, TIER=x holds it while --fit fits prices and scale) */
 static double BUILD_H   = 0.15;
 static double WALK      = 6000;     /* blocks per hour (100 a minute, laden) */
 static double FLOOR     = 0.3;      /* income with no land for it: the walk to find some */
@@ -377,7 +378,7 @@ static bool road_near(const state_t *s, int i)      /* a ROAD within 64: this si
 
 static void cost_of(const state_t *s, int i, int k, double *c)
 {
-    double m = SCALE * PRICE[k] * pow(1 + s->n, TIER);       /* the tier: (keeps + 1)^TIER */
+    double m = SCALE * PRICE[k] * pow(1 + s->n, TIER) * (s->n ? 1 : FIRST);       /* the tier: (keeps + 1)^TIER; the first town x FIRST */
     if (road_near(s, i)) m *= 0.75;
     for (int r = 0; r < NR; r++) c[r] = COST[k][r] * m;
 }
@@ -545,6 +546,7 @@ int keeps_model(int seeds, bool verbose, bool fit)
 {
     if (getenv("GLANCE")) glance = atoi(getenv("GLANCE"));
     if (getenv("TIER")) TIER = atof(getenv("TIER"));
+    if (getenv("FIRST")) FIRST = atof(getenv("FIRST"));
     if (getenv("SHOWN")) shown = atoi(getenv("SHOWN"));
     /* the prepass: the median site's land, per resource */
     {
@@ -590,7 +592,7 @@ int keeps_model(int seeds, bool verbose, bool fit)
             qsort(total[1], (size_t)runs, sizeof(double), cmpd);
             double lo = total[0][runs / 2] / total[1][runs / 2];   /* (the skill gap, printed: a steeper tier curve widens it) */
             SCALE *= pow(HOURS / ((total[0][runs * 8 / 10] + total[1][runs / 2]) / 2), 0.7);   /* the planner's 80th and the intuitive's median, about the 15 h */
-            printf("  fit %2d: price %.2f %.2f %.2f %.2f, scale %.3f, tier power %.3f (planner/intuitive hours %.2f, intuitive median %.1f h)\n", it, PRICE[0], PRICE[1], PRICE[2], PRICE[3], SCALE, TIER, lo, total[1][runs / 2]);
+            printf("  fit %2d: price %.2f %.2f %.2f %.2f, scale %.3f, first %.2f, tier power %.3f (planner/intuitive hours %.2f, intuitive median %.1f h)\n", it, PRICE[0], PRICE[1], PRICE[2], PRICE[3], SCALE, FIRST, TIER, lo, total[1][runs / 2]);
         }
     }
     double alone[NKD], alone_b[NKD];                      /* each kind's share with its effect off, at the same price (_b: where the chosen site's land has wall-breakers) */

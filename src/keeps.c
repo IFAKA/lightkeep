@@ -40,9 +40,9 @@ const char *const keep_res_name[NKR] = {"LOG", "COBBLE", "IRON", "WHEAT"};
 static const uint16_t DAY_MED[NKR] = {4, 12, 2, 4};
 static const uint16_t RATE[NKR] = {250, 27, 44, 47};   /* per 1000 of the land's raw count (fitted to DAY_MED) */
 static const uint8_t  USES[NKD][NKR] = {{0, 1, 1, 0}, {1, 0, 0, 1}, {1, 0, 1, 0}, {0, 1, 0, 1}};
-static const uint16_t PRICE[NKD] = {88, 134, 168, 50};   /* hundredths of a tier's cost (build/balance --keeps --fit on the night of the hunters at your food) */
-#define COST_H  94                         /* hundredths of an hour: half of each mix at the fitted scale (0.5 x 1.871) */
-static const uint16_t TIERP[17] = {0, 100, 187, 269, 348, 426, 502, 576, 650, 722, 794, 865, 936, 1006, 1075, 1144, 1213};   /* hundredths of tier^0.9: the tier curve's fitted power (build/balance --keeps, hal/keeps_fit_tier.sh) */
+static const uint16_t PRICE[NKD] = {87, 138, 166, 50};   /* hundredths of a tier's cost (build/balance --keeps --fit on the night of the hunters at your food) */
+#define COST_H  111                        /* hundredths of an hour: half of each mix at the fitted scale (0.5 x 2.227) */
+static const uint16_t TIERP[17] = {0, 80, 174, 241, 303, 362, 419, 474, 528, 580, 631, 681, 730, 778, 826, 873, 919};   /* hundredths of tier^0.8, the first tier x 0.8: the tier curve's fitted power and first-keep factor (build/balance --keeps, hal/keeps_fit_tier.sh) */
 
 static struct {
     uint32_t magic;
