@@ -51,6 +51,8 @@ int photo_smalls(void);                    /* tests: photos with a small picture
 #endif
 void photos_settle(void);                  /* the world being made, now (tests) */
 bool photo_wall(void);                                  /* the grid is up: the view behind it is a flat wall */
+void photos_tick(void);                                 /* every update: the live world coming back is settled under any screen */
+bool photos_hold(void);                                 /* play waits: the live world is not back yet */
 bool photos_loading(void);                 /* the live world is coming back (settles it when it is in: update only) */
 bool photo_coming_back(void);              /* the same question, read only (the draw's screen fade) */
 void photos_live(void);                    /* the live world back, if a photo is showing */

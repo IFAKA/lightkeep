@@ -1822,7 +1822,6 @@ static void ld_apply(void)                                 /* the batch the job 
 }
 
 void world_load_finish(void) { while (ld.on) ld_apply(); }
-void world_load_more(int n) { while (n-- > 0 && ld.on) ld_apply(); }   /* (batches made now, on this core: a still screen can pay it) */
 
 
 static void water_wake(int x, int y, int z, int old, int b);

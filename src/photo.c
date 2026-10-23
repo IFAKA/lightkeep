@@ -102,7 +102,6 @@ static bool     cl_due;                    /* a shell photo is up and its clouds
 static uint32_t live_day;                      /* (its day too: the sky, the clouds and the fog are of the day a photo was taken)*/
 static bool     live_saved;                /* the live world's mobs and time are in live_mobs / live_tod (a photo's world is up or coming) */
 static bool     returning;                 /* ... the live world is coming back the same way */
-static bool     leaving;                   /* the wall closes when the live world is back */
 
 #define JRB(s)  ((s) * 2 + 1)              /* (an older album's journal: erased when the world goes) */
 #define PHB(s)  (2 * SVC_SLOTS + (s))
@@ -418,7 +417,7 @@ static void album_reset(void)
     shown = -1;
     confirm_del = false;
     grid = false;
-    returning = leaving = live_saved = false;               /* (a world start made its own world) */
+    returning = live_saved = false;               /* (a world start made its own world) */
     if (shell_up) { shell_up = false; render_hold(false, lwx_on, lwx_snow, lwx_t, 0, 0, 0); air_back(); }
     render_photo(false, false);
     rec_reset();                                            /* (a photo being stored goes with the world it was taken in: nothing of it was committed) */
@@ -871,15 +870,21 @@ static void leave(void)                                    /* B, or no photo lef
     if (!in_world) {                                       /* the title's world is made again by title_back: only the state goes back */
         if (shown >= 0) { undo_shown(); shown = -1; M.tod = live_tod; M.day = live_day; update_sky(); lands_asof(false, 0, 0); }
         if (live_saved) { memcpy(mobs, live_mobs, sizeof mobs); live_saved = false; }
-        returning = leaving = false;
+        returning = false;
         menu_pop();
         title_back();
         return;
     }
     if (shown >= 0) live_begin();
-    if (!returning) { leaving = false; menu_pop(); return; }   /* the live world was never left, or is in */
-    leaving = true;                                        /* the wall stays up, keys live, till the world is back (photo_update) */
+    menu_pop();                                            /* out at once: the menu stands over a dark panel till the live world is in (photos_tick settles it) */
 }
+
+void photos_tick(void)                                     /* every update: the live world coming back is settled whichever screen is up */
+{
+    if (returning && scr != SC_PHOTOS && scr != SC_CAMERA) settle();
+}
+
+bool photos_hold(void) { return returning && scr == SC_PLAY; }   /* play waits for the world (the window holds nothing yet) */
 
 /* The record gets a flag and its place is free for the next photo. */
 static void delete_shown(void)
@@ -907,7 +912,7 @@ void photos_live(void)                                     /* now, all of it (a 
 
 void photos_settle(void) { world_load_finish(); settle(); }   /* a photo's world, now (tests) */
 
-bool photo_coming_back(void) { return returning && !grid; }   /* read only: the screen's draw asks it (photos_loading settles, which only the update may do); the grid stays up while the world comes back, so no black for it */
+bool photo_coming_back(void) { return returning && !grid && scr == SC_PHOTOS; }   /* read only: the screen's draw asks it (photos_loading settles, which only the update may do); the grid stays up while the world comes back, so no black for it */
 
 bool photos_loading(void)                                  /* the live world is coming back; true also on the frame it came in (the picture of it is not drawn yet) */
 {
@@ -1021,7 +1026,7 @@ static void grid_update(const input_t *in, int dx, int dy)
         if (!show(k)) small_bad[id % SMALLS >> 3] |= (uint8_t)(1u << (id % SMALLS & 7));
         return;
     }
-    if (shown >= 0) { live_begin(); world_load_more(20); }   /* the live world is made behind the grid, 20 batches a frame (3 frames: a still screen pays it), so B out finds it in */
+    if (shown >= 0) live_begin();   /* the live world is made behind the grid, a batch a frame at the normal pace (a long frame is what freezes), so B out finds it coming */
 }
 
 void photo_update(const input_t *in, int dx, int dy)
@@ -1039,8 +1044,6 @@ void photo_update(const input_t *in, int dx, int dy)
         return;
     }
     settle();
-    if (leaving) { world_load_more(20); settle(); if (!returning) { leaving = false; menu_pop(); } return; }   /* waiting for the live world (a few frames): the grid stays, no words */
-    if (grid && returning) world_load_more(20);          /* (the rest of it: 3 frames in all) */
     if (grid) { grid_update(in, dx, dy); return; }
     if (shown < 0) { leave(); return; }                    /* a save put the live world back */
     if (confirm_del) {                                     /* SELECT again deletes; anything else keeps it */
@@ -1344,7 +1347,7 @@ void photo_render(uint16_t *fb)
 uint32_t photo_sig(void)
 {
     int v[14] = {NPH, shown, caption, (C.saved != 0) | (C.saved > 2 * TARGET_FPS - SAVED_FLASH) << 1, C.flash != 0, C.replaced, scr == SC_PHOTOS && shown >= 0 ? (int)cur.day : 0, at_head(), confirm_del,
-                 grid, gsel, (int)small_ver, returning << 1 | leaving << 2 | (rec.st ? 1 + rec.row / 8 + rec.st * 64 + rec.ws * 256 : 0) << 3 | (scr == SC_CAMERA && !world_quiet()) << 20, photo_develop_pct() << 8 | gr.sj};
+                 grid, gsel, (int)small_ver, returning << 1 | (rec.st ? 1 + rec.row / 8 + rec.st * 64 + rec.ws * 256 : 0) << 3 | (scr == SC_CAMERA && !world_quiet()) << 20, photo_develop_pct() << 8 | gr.sj};
     uint32_t h = 2166136261u;
     const uint8_t *b = (const uint8_t *)v;
     for (size_t i = 0; i < sizeof v; i++) h = (h ^ b[i]) * 16777619u;

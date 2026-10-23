@@ -308,7 +308,6 @@ void world_load(float px, float pz);       /* fill the RAM window around a point
 void world_load_begin(float px, float pz); /* ... over the next frames (a job a batch of columns a frame); */
 bool world_loading(void);                  /* ... true till the last is in: the window holds nothing to draw or read */
 int  world_loading_done(void);             /* ... percent made */
-void world_load_more(int n);               /* ... n more batches now (a still screen hurries it) */
 void world_load_finish(void);              /* ... all the rest now (tests, a save) */
 void world_regen(int x0, int z0, int x1, int z1);   /* the window's columns in a box made again (plants only change) */
 void world_stream(float px, float pz);     /* keep it centred, one row per block walked */

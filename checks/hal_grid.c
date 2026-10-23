@@ -114,7 +114,7 @@ int main(int argc, char **argv)
             for (int p = 1; p < g.y * SCREEN_W; p++)   /* the rows above the grid: nothing of the half-made world */
                 if (lcd[p] != lcd[0]) { lit++; break; }
     }
-    CHECK("the live world is made in a few frames behind the grid", back <= 4);
+    CHECK("the live world is made behind the grid at the normal pace (frames)", back > 10);
     CHECK("the grid stays up and the screen is never black", grid_up == 150 && black == 0);
     CHECK("nothing of the half-made world shows around the grid", g.y > 0 && lit == 0);
     CHECK("the world is in by the time B is pressed", !photos_loading());
@@ -132,6 +132,9 @@ int main(int argc, char **argv)
     step(BTN_B, 0, 0, 0, 0);
     while (scr == SC_PHOTOS && fr < 60) { step(0, 0, 0, 0, 0); fr++; }
     CHECK("B, B at once: out of the album within 8 frames, no words", scr != SC_PHOTOS && fr <= 8);
+    int dark = 0;                                      /* the menu stands over a dark panel, then the world, settled by the tick under any screen */
+    for (int i = 0; i < 200 && (world_loading() || photos_loading()); i++) { step(0, 0, 0, 0, 0); if (photo_coming_back()) dark++; }
+    CHECK("the world comes back under the menu and settles", !world_loading() && !photos_loading() && scr != SC_PHOTOS && dark == 0);
     printf("grid: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches, fails || mismatches ? "FAIL" : "PASS");
     return fails || mismatches ? 1 : 0;
 }

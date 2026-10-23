@@ -274,6 +274,7 @@ int main(int argc, char **argv)
         int fr = 0;
         while (scr == SC_PHOTOS && fr < 400) { step(0); fr++; }
         CHECK(scr != SC_PHOTOS, "the wall closes (pass %d, %d frames)", pass, fr);
+        photos_settle();                                   /* (the menu is up at once and the live world comes back under it: made now, no frames. Frames spent in the menu change a shell photo's picture on master too: opened twice 120 frames apart differs, sky/water of the live time; open item) */
     }
     /* the live world comes back, as the whole window makes it */
     uint32_t a = render_crc();

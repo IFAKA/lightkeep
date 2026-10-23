@@ -1716,6 +1716,7 @@ void game_update(const input_t *in)
     k.held &= (uint16_t)~keys; k.pressed &= (uint16_t)~keys;
     in = &k;
     world_job_apply();                     /* (the columns the last frame's job made) */
+    photos_tick();
     frame++;
 #ifdef LK_DEV
     dev_frame();
@@ -1730,7 +1731,7 @@ void game_update(const input_t *in)
         if (!go_prep) { chosen_seed = start_seed(go_mode); world_reset(chosen_seed); go_prep = true; }
     }
     if (go_t) { if (!go_prep || world_spawn_step(SPAWN_B)) { if (--go_t == 0) { if (go_slot == GO_QUIT) quit_to_title(); else start_world(go_slot, go_mode); } } }   /* (the menu waits, its press answered) */
-    else if (scr == SC_PLAY) play_update(in);
+    else if (scr == SC_PLAY) { if (!photos_hold()) play_update(in); }
     else menu_update(in);
     if (in_world && frame % TARGET_FPS == 0) play_clock_tick();
     shown_tick();
