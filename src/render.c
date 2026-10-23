@@ -275,10 +275,12 @@ static bool twig_hit(int x, int y, int z, float ox_, float oy, float oz_, float 
 #define PC_N 8
 typedef struct { uint32_t k, v; } pcell_t;                 /* k: the cell's ring index + 1 (0: empty); v: the shape, the form over it */
 static pcell_t pcells[NCORES][PC_N];
+#define AO_N 32                                            /* ambient occlusion's corners of a face: key = the air cell in front and the face's axis, + 1 (24 bits), the four corners 0..3 (8 bits); same flush as the plants' */
+static uint32_t aomemo[NCORES][AO_N];
 static uint32_t pc_gens[NCORES];
 static void pc_sync(uint32_t gen)
 {
-    if (pc_gens[CORE] != gen) { pc_gens[CORE] = gen; memset(pcells[CORE], 0, sizeof pcells[CORE]); }
+    if (pc_gens[CORE] != gen) { pc_gens[CORE] = gen; memset(pcells[CORE], 0, sizeof pcells[CORE]); memset(aomemo[CORE], 0, sizeof aomemo[CORE]); }
 }
 /* The form of the flower block at (x, y, z) and, unless it is a mushroom (drawn from a picture), its shape. */
 static inline void plant_cell(int b, int x, int y, int z, int *pf, uint32_t *sh)
@@ -2273,7 +2275,7 @@ static __attribute__((noinline)) void water_mirror(float dx, float dy, float dz,
    the end of a run (hal/hal_picoplay.c). Off: no code. Per core, like every static the draw writes. */
 #ifdef LK_STATS
 #define ST_LIST(X) X(PX) X(RAYS) X(STEPS) X(R_MISS) X(R_LEAF) X(R_WATER) X(R_SOLID) X(C4) X(F4) X(S4_LIGHT) X(S4_LOOK) X(S4_SAMEBLK) X(S4_BLOCK) X(S4_LEAFWALL) X(S4_MISS) X(S4_WATER) X(S4_CROSS) X(S4_FAR) X(S4_TCAP) \
-    X(SUN_RAYS) X(SUN_SKIP) X(SUN_BAD) X(SM_BUILD) X(SUN_H0) X(SUN_H1) X(SUN_H2) X(SUN_H3) X(SUN_H4) X(SUN_H5) X(SUN_H6) X(SUN_N) X(AO_RAYS) X(E4_MIDS) X(E4_SKIP) X(E2_INNER) X(E2_SKIP) X(C2) X(C2_FAST) X(C2_LERP) X(C2_FLATSLOW) X(C2_TRACED) X(T2_LIGHT) X(T2_LOOK) X(T2_SAMEBLK) X(T2_BLOCK) X(T2_LEAFWALL) X(T2_MISS) X(T2_WATER) X(T2_CROSS) X(T2_FAR) X(T2_TCAP)
+    X(SUN_RAYS) X(SUN_SKIP) X(SUN_BAD) X(SM_BUILD) X(SUN_H0) X(SUN_H1) X(SUN_H2) X(SUN_H3) X(SUN_H4) X(SUN_H5) X(SUN_H6) X(SUN_N) X(AO_RAYS) X(AO_HIT) X(E4_MIDS) X(E4_SKIP) X(E2_INNER) X(E2_SKIP) X(C2) X(C2_FAST) X(C2_LERP) X(C2_FLATSLOW) X(C2_TRACED) X(T2_LIGHT) X(T2_LOOK) X(T2_SAMEBLK) X(T2_BLOCK) X(T2_LEAFWALL) X(T2_MISS) X(T2_WATER) X(T2_CROSS) X(T2_FAR) X(T2_TCAP)
 #define ST_ENUM(n) ST_##n,
 enum { ST_LIST(ST_ENUM) ST_N };
 #define ST_NAME(n) #n,
@@ -2369,18 +2371,31 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
         ST(AO_RAYS);
         int ua = h->side == 0 ? 2 : 0, va = h->side == 1 ? 2 : 1;       /* the face's two axes (0 x, 1 y, 2 z) */
         int fu = (int)((u - (float)ffloor(u)) * 256.0f), fv = (int)((v - (float)ffloor(v)) * 256.0f);
-        int sl[3][3];
-        for (int du = -1; du <= 1; du++)
-            for (int dv = -1; dv <= 1; dv++) {
-                if (!du && !dv) continue;
-                sl[du + 1][dv + 1] = (bflag[get(qx + (ua == 0 ? du : 0) + (va == 0 ? dv : 0), qy + (ua == 1 ? du : 0) + (va == 1 ? dv : 0), qz + (ua == 2 ? du : 0) + (va == 2 ? dv : 0))] & F_SOLID) != 0;
-            }
-        int cr[2][2];
-        for (int cu = 0; cu < 2; cu++)
-            for (int cv = 0; cv < 2; cv++) {
-                int s1 = sl[cu * 2][1], s2 = sl[1][cv * 2], c = sl[cu * 2][cv * 2];
-                cr[cu][cv] = s1 && s2 ? 3 : s1 + s2 + c;
-            }
+        int cr[2][2];                                       /* each corner's shut-ness 0..3, from the 3x3 cells in the face's plane: kept per core (the rays of a cell share a face) */
+        uint32_t *ae = NULL, ak = 0, ap = 0;
+        bool ahit = false;
+        if (in_window(qx, qz) && (unsigned)qy < WH) {
+            ak = (uint32_t)(col_of(qx, qz) * WH + qy) * 3 + (uint32_t)h->side + 1;
+            ae = &aomemo[CORE][(qx * 5 + qy * 3 + qz * 7 + h->side) & (AO_N - 1)];
+            if ((*ae & 0xFFFFFFu) == ak) { ap = *ae >> 24; ahit = true; ST(AO_HIT); }
+        }
+        if (!ahit) {
+            int sl[3][3];
+            for (int du = -1; du <= 1; du++)
+                for (int dv = -1; dv <= 1; dv++) {
+                    if (!du && !dv) continue;
+                    sl[du + 1][dv + 1] = (bflag[get(qx + (ua == 0 ? du : 0) + (va == 0 ? dv : 0), qy + (ua == 1 ? du : 0) + (va == 1 ? dv : 0), qz + (ua == 2 ? du : 0) + (va == 2 ? dv : 0))] & F_SOLID) != 0;
+                }
+            for (int cu = 0; cu < 2; cu++)
+                for (int cv = 0; cv < 2; cv++) {
+                    int s1 = sl[cu * 2][1], s2 = sl[1][cv * 2], c = sl[cu * 2][cv * 2];
+                    cr[cu][cv] = s1 && s2 ? 3 : s1 + s2 + c;
+                    ap |= (uint32_t)cr[cu][cv] << (cu * 4 + cv * 2);
+                }
+            if (ae) *ae = ak | ap << 24;
+        } else
+            for (int cu = 0; cu < 2; cu++)
+                for (int cv = 0; cv < 2; cv++) cr[cu][cv] = (int)(ap >> (cu * 4 + cv * 2) & 3);
         int d = (cr[0][0] * (256 - fu) * (256 - fv) + cr[1][0] * fu * (256 - fv) + cr[0][1] * (256 - fu) * fv + cr[1][1] * fu * fv) >> 8;   /* 0..768 */
         int fade = (int)((1.0f - tf * (1.0f / AO_NEAR)) * 256.0f), k16 = s->k * (256 - ((d * AO_STEP >> 8) * fade >> 8)), thr = ((s->u >> (FX - 1)) * 7 + (s->v >> (FX - 1)) * 13 & 15) * 16;   /* k has 32 steps: a fade would band, so the part between two steps goes to one or the other by a pattern in the texels (a dither) */
         s->k = (k16 >> 8) + ((k16 & 255) > thr);
@@ -3224,7 +3239,7 @@ int render_stats(uint32_t *out, const char *const **names)
 size_t render_ram(void)
 {
     return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_q + sizeof wall_col + sizeof wall_hot + sizeof wall_breath + sizeof wall_drawn + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof fixed_pool + sizeof fixed_at + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
-           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens + sizeof sm_tab + sizeof sm + sizeof sm_uses;
+           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens + sizeof aomemo + sizeof sm_tab + sizeof sm + sizeof sm_uses;
 }
 
 void render_init(void) { tex_init(); sprites_init(); }
