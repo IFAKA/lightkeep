@@ -147,7 +147,7 @@ LK_HOT int vnoise2(int x, int z, int sh, uint32_t salt)
 #define RIV_REACH 64                                /* field units (of 128) past which no valley is looked for */
 /* The lattice values round a point, kept by the caller: river_at asks the field at five points 2 blocks apart, which
  * sit in the same lattice cells nearly always, so the corners (hash4 calls) are made once for all five. */
-typedef struct { int gx[3], gz[3]; uint32_t v[3]; } rf_t;      /* the cells of the two warps and the field */
+typedef struct { int gx[8], gz[8]; uint32_t v[8]; } rf_t;      /* the cells of the two warps and the field (0-2), and of the land's four noises (3-6) */
 static LK_HOT uint32_t rf_corners(rf_t *c, int i, int gx, int gz, uint32_t salt)   /* a, b, c, d in the bytes from the low one up */
 {
     if (c->gx[i] != gx || c->gz[i] != gz) {
@@ -177,12 +177,25 @@ static LK_HOT int river_field(rf_t *rc, int x, int z)    /* -32768..32767, 0 a r
     int ab = a * 65536 + (b - a) * fx, cd = c * 65536 + (d - c) * fx;
     return ((ab + (int)(((int64_t)(cd - ab) * fz) >> 16)) >> 8) - 32768;
 }
+/* The cells are kept from one column to the next (a column's neighbour is nearly always in the same cells: a warp's lattice is 64 blocks, the
+ * field's 256, the land's 8 to 128), so a row of columns makes few corners: the corners are a pure function of the cell and the world's seed. */
+static rf_t rfk;
+static uint32_t rfk_seed;
+static bool rfk_ok;
+static rf_t *rf_kept(void)
+{
+    if (!rfk_ok || rfk_seed != wseed) {
+        for (int i = 0; i < 8; i++) { rfk.gx[i] = 0x7fffffff; rfk.gz[i] = 0; rfk.v[i] = 0; }
+        rfk_seed = wseed; rfk_ok = true;
+    }
+    return &rfk;
+}
 int river_at(int x, int z, int cont)                /* blocks from a river's water (0 in it), 255 none near */
 {
-    rf_t rc = {{0x7fffffff, 0x7fffffff, 0x7fffffff}, {0, 0, 0}, {0, 0, 0}};
-    int r = river_field(&rc, x, z), t = r < 0 ? -r : r;
+    rf_t *rc = rf_kept();
+    int r = river_field(rc, x, z), t = r < 0 ? -r : r;
     if (t >= RIV_REACH * 256) return 255;
-    int gx = river_field(&rc, x + 2, z) - river_field(&rc, x - 2, z), gz = river_field(&rc, x, z + 2) - river_field(&rc, x, z - 2);
+    int gx = river_field(rc, x + 2, z) - river_field(rc, x - 2, z), gz = river_field(rc, x, z + 2) - river_field(rc, x, z - 2);
     gx = gx < 0 ? -gx : gx; gz = gz < 0 ? -gz : gz;
     int g = (gx > gz ? gx + gz / 2 : gz + gx / 2) / 4;        /* the slope a block (|grad|, near enough) */
     if (g < 16) g = 16;
@@ -191,8 +204,9 @@ int river_at(int x, int z, int cont)                /* blocks from a river's wat
 }
 static int land_at(int x, int z, int *cont)                /* the land before rivers */
 {
-    *cont = vnoise2(x, z, 7, 11);
-    int hills = vnoise2(x, z, 5, 12), det = vnoise2(x, z, 3, 13), mnt = vnoise2(x, z, 6, 14) - 150;
+    rf_t *rc = rf_kept();                                       /* (vnoise2 on the kept cells: the same values, 256x the precision shifted off) */
+    *cont = vnoise2f(rc, 3, x, z, 7, 11) >> 8;
+    int hills = vnoise2f(rc, 4, x, z, 5, 12) >> 8, det = vnoise2f(rc, 5, x, z, 3, 13) >> 8, mnt = (vnoise2f(rc, 6, x, z, 6, 14) >> 8) - 150;
     if (mnt < 0) mnt = 0;                                      /* 0..105: mountain ranges */
     return 12 + *cont * 14 / 256 + hills * 9 / 256 + det * 3 / 256 + mnt * mnt / 400;
 }
@@ -1049,31 +1063,33 @@ static void update_colh(int col)
     colh[col] = (uint8_t)(y + 1);
 }
 
-static int near_h(int r, int x, int z)     /* colh (r = 0) or colhd at r; outside the window: covered */
-{
-    if (!in_window(x, z)) return WH;
-    int c = col_of(x, z);
-    return r ? colhd[c][r - 1] : colh[c];
-}
-
 /* The columns in a box (world coords, inclusive, may lie outside the window)
  * changed height or left the window: update colhd within SKY_R of them. The
  * columns within r of a column are it and those within r - 1 of its four
- * neighbours, so each level is built from the one before. */
+ * neighbours, so each level is built from the one before. (A neighbour outside the window
+ * counts as covered, WH, which never lowers the minimum: it is skipped, and the slots are
+ * walked, not found by col_of for each of the five reads: a third of the work of a frame that streams.) */
 static void update_near(int x0, int z0, int x1, int z1)
 {
     for (int r = 1; r <= SKY_R; r++) {
+        const uint8_t *lv = r > 1 ? &colhd[0][r - 2] : colh;       /* the level below, by column */
+        const int st = r > 1 ? SKY_R : 1;
         int a0 = x0 - r < ox ? ox : x0 - r, a1 = x1 + r > ox + WIN - 1 ? ox + WIN - 1 : x1 + r;
         int b0 = z0 - r < oz ? oz : z0 - r, b1 = z1 + r > oz + WIN - 1 ? oz + WIN - 1 : z1 + r;
-        for (int z = b0; z <= b1; z++)
+        for (int z = b0; z <= b1; z++) {
+            const int sz = slot_z(z) * WIN;
+            const int sn = z + 1 < oz + WIN ? slot_z(z + 1) * WIN : -1, ss = z > oz ? slot_z(z - 1) * WIN : -1;
+            int sx = slot_x(a0);
             for (int x = a0; x <= a1; x++) {
-                int m = near_h(r - 1, x, z), v;
-                if ((v = near_h(r - 1, x + 1, z)) < m) m = v;
-                if ((v = near_h(r - 1, x - 1, z)) < m) m = v;
-                if ((v = near_h(r - 1, x, z + 1)) < m) m = v;
-                if ((v = near_h(r - 1, x, z - 1)) < m) m = v;
-                colhd[col_of(x, z)][r - 1] = (uint8_t)m;
+                int m = lv[(sz + sx) * st], v;
+                if (x + 1 < ox + WIN && (v = lv[(sz + (sx + 1 == WIN ? 0 : sx + 1)) * st]) < m) m = v;
+                if (x > ox && (v = lv[(sz + (sx ? sx - 1 : WIN - 1)) * st]) < m) m = v;
+                if (sn >= 0 && (v = lv[(sn + sx) * st]) < m) m = v;
+                if (ss >= 0 && (v = lv[(ss + sx) * st]) < m) m = v;
+                colhd[sz + sx][r - 1] = (uint8_t)m;
+                if (++sx == WIN) sx = 0;
             }
+        }
     }
 }
 
@@ -1141,7 +1157,13 @@ static void near_later(int x0, int z0, int x1, int z1)
  * raider's feet). Its light and sky distances follow when it is done. A jump of more than two rows (a teleport)
  * makes them all at once. */
 #define ROW_SLICE 12
-#define PEND_Q    4
+#ifndef ROW_MIN
+#define ROW_MIN   3
+#endif
+#ifndef ROW_DIV
+#define ROW_DIV   8
+#endif
+#define PEND_Q    6
 static struct { int8_t z, d; int16_t k; int c, lo; } pend[PEND_Q];   /* z: a row of z; d: the inward step; k: columns made */
 static int pend_n;
 
@@ -1206,8 +1228,16 @@ void world_stream(float px, float pz)
         near_later(ox, oz + WIN, ox + WIN - 1, oz + WIN);
     }
     if (rows > 2) world_stream_flush();        /* a teleport: all at once */
-    else if (pend_n) { int n = ROW_SLICE; while (pend_n && n > 0) n = row_run(0, n); }
-    else near_run(1);                          /* not on a frame that makes columns: that one is heavy enough */
+    else {
+        /* The work is paced by the backlog, so that a fast walker or a flier (a row every 2 to 3 frames, a row being 4 frames of ROW_SLICE) gets a steady
+           0.5 to 1 M a frame and never the 2 to 5 M of a full queue flushed at once (a row made whole, 8 skylight rectangles at once): more columns while
+           rows wait, and a skylight rectangle a frame (two when many wait) even on a frame that makes columns. */
+        int left = 0;
+        for (int i = 0; i < pend_n; i++) left += WIN - pend[i].k;
+        int n = ROW_MIN + left / ROW_DIV;                       /* (a row at once: ROW_MIN + WIN / ROW_DIV columns, fewer as it comes) */
+        while (pend_n && n > 0) n = row_run(0, n);
+        near_run(near_n > NEAR_Q / 2 ? 2 : 1);
+    }
     if (rows) { recompute_top(); world_ver++; }
 }
 

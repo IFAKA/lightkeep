@@ -71,7 +71,12 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #if LK_GOV
 __attribute__((weak)) uint32_t svc_update_insns(void) { return 0; }
 static uint32_t gov_upd;                   /* the update's instructions, peak held, decaying over 30 frames */
-#define LK_GOV_BUDGET ((2u * 33333u * LK_MHZ - 2u * (LK_UPD_INSNS + gov_upd) * 44u / 10u) * 10u / 15u)   /* (the update runs on core 0 while core 1 waits: its cycles count twice) */
+static uint32_t gov_budget(void)             /* (unsigned: an update of over 1.9 M instructions leaves no budget, 0, and the coarsest level; it must not wrap round to 4 G) */
+{
+    const uint32_t have = 2u * 33333u * LK_MHZ, spent = 2u * (LK_UPD_INSNS + gov_upd) * 44u / 10u;
+    return spent >= have ? 0u : (have - spent) * 10u / 15u;   /* (the update runs on core 0 while core 1 waits: its cycles count twice) */
+}
+#define LK_GOV_BUDGET gov_budget()
 #endif
 #ifndef LK_GOV_BASE
 #define LK_GOV_BASE 4710000u               /* instructions of a frame that do not follow the rays (sky, fill, colouring, sprites): the fit over the 5 scenes */

@@ -1151,8 +1151,8 @@ void game_init(void)
     diary_init();
     frame = entropy = 0;
     if (LK_AUTOSTART) {
-        entropy = 1;
-        start_world(-1, MODE_SURVIVAL);
+        entropy = LK_AUTO_ENTROPY;
+        start_world(-1, LK_AUTO_MODE);
     } else {
         load_title_world();
         menu_open(SC_TITLE, 0);

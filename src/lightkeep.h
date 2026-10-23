@@ -45,6 +45,12 @@
 #ifndef LK_START_TOD                       /* time of day a new world starts at */
 #define LK_START_TOD (LK_DAY_LEN / 15)
 #endif
+#ifndef LK_AUTO_ENTROPY                    /* (tests) the world an autostart makes: its seed's entropy and its mode */
+#define LK_AUTO_ENTROPY 1
+#endif
+#ifndef LK_AUTO_MODE
+#define LK_AUTO_MODE MODE_SURVIVAL
+#endif
 #ifndef LK_AUTOSTART                       /* 1: skip the title, start survival (CPU estimate) */
 #define LK_AUTOSTART 0
 #endif
