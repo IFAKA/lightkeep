@@ -788,7 +788,7 @@ int far_empty(void) { int n = 0; for (int i = 0; i < FAR_C * FAR_C; i++) n += fa
 void far_step(float px, float pz, int on)
 {
     static bool stale;                                     /* the far view was off: the grid did not follow the player */
-    static uint8_t burst, lag, tick;                           /* frames of a faster fill after it comes back on; rows the ring moved while the last was not made yet */
+    static uint8_t burst, lag;                           /* frames of a faster fill after it comes back on; rows the ring moved while the last was not made yet */
     if (!on) { stale = true; return; }                     /* (the governor dropped it: no update cost either) */
     int ncx = ffloor(px) >> 2, ncz = ffloor(pz) >> 2;      /* (FAR_S is 4) */
     int nx0 = ncx - FAR_C / 2, nz0 = ncz - FAR_C / 2;
@@ -830,9 +830,9 @@ void far_step(float px, float pz, int on)
             seen++;
         }
         if (seen == FAR_C * FAR_C) { far_busy = false; far_full = true; lag = 0; }       /* (a whole turn of the scan found fewer than the budget: none left) */
-    } else if ((++tick & 7) == 0) {                        /* nothing new: one cell in eight frames made again (the snow and the shore move with the days: a pass takes 3 minutes; a cell is 66 k insns, a frame's worth of the budget's slack) */
-        far_make(&rc, far_age);
-        if (++far_age == FAR_C * FAR_C) far_age = 0;
+    } else {                                               /* nothing new: one cell in eight frames made again (far_age counts frames, 8 to a cell) */
+        if ((far_age & 7) == 0) far_make(&rc, far_age >> 3);
+        if (++far_age == 8 * FAR_C * FAR_C) far_age = 0;
     }
 }
 #endif
@@ -2410,6 +2410,6 @@ bool edits_overlaid(void) { return ov_base >= 0; }
 size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof ctop_dirty + sizeof ctop_nd + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
                               sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld + sizeof ar + sizeof ar_walls + sizeof ar_catch + sizeof world_fog + sizeof world_progressive
 #if LK_FAR
-    + sizeof far_g + sizeof far_cx0 + sizeof far_cz0 + sizeof far_top + sizeof far_made + sizeof far_busy + sizeof far_cur + sizeof far_age + sizeof far_seed + 3 /* far_step: stale, burst, lag */
+    + sizeof far_g + sizeof far_cx0 + sizeof far_cz0 + sizeof far_top + sizeof far_made + sizeof far_busy + sizeof far_cur + sizeof far_age + sizeof far_seed + 2 /* far_step: stale, burst, lag */
 #endif
     ; }
