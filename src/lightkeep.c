@@ -1988,6 +1988,7 @@ void game_plan(dirty_t *dirty)
             int ring1 = dirty->n;
             if (!rect_empty(mr)) add_rect(dirty, mr);   /* (opaque: it covers itself) */
             if (scr != shown_scr) {                  /* (the marker, old and new place: only what the panel does not cover) */
+                push_outside(dirty, (rect_t){VX, 44, LK_VIEW_W, 48}, mr);   /* (the old chip band, kept: marches frame 727 shows a flower sway the view signature misses there) */
                 if (!rect_empty(shown_grect)) push_outside(dirty, shown_grect, mr);
                 rect_t gn = guide_rect();
                 if (!rect_empty(gn)) push_outside(dirty, gn, mr);
