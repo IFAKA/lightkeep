@@ -184,7 +184,7 @@ static inline int light_at(int x, int y, int z)
     return t > l ? t : l < 0 ? 0 : l;
 }
 
-static inline int ffloor(float f) { int i = (int)f; return (f < (float)i) ? i - 1 : i; }
+static inline int ffloor(float f) { return (int)__builtin_floorf(f); }   /* (the M33's vrintm + vcvt: two instructions; the same value as truncating and stepping down for a negative) */
 
 /* ---------- doors ----------
  * A door is two DOOR cells, one on the other, placed and removed together; the
