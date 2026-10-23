@@ -268,12 +268,18 @@ bool den_sign(int x, int z, uint32_t h, sign_see_t *o)
     return false;
 }
 
-bool cave_sign(int x, int z, uint32_t h, sign_see_t *o)
+static int cave_floor(int x, int z)        /* the floor of the cave at this column nearest the player's height (a few steps down), else -1 */
 {
     static const int8_t order[6] = {0, 1, -1, 2, -2, -3};
-    int py = ffloor(P.y + 0.5f), y = -1;
-    if (!in_window(x, z)) return false;
-    for (int k = 0; k < 6 && y < 0; k++) if (floor_at(x, py + order[k], z)) y = py + order[k];
+    int py = ffloor(P.y + 0.5f);
+    if (!in_window(x, z)) return -1;
+    for (int k = 0; k < 6; k++) if (floor_at(x, py + order[k], z)) return py + order[k];
+    return -1;
+}
+
+bool cave_sign(int x, int z, uint32_t h, sign_see_t *o)
+{
+    int y = cave_floor(x, z);
     if (y < 0) return false;
     int zn = cave_zone(x, y, z), life = zn ? cave_life(x, y, z) : 0, roll = (int)(h & 0xFFFF);
     if (life < 12) return false;
@@ -282,5 +288,34 @@ bool cave_sign(int x, int z, uint32_t h, sign_see_t *o)
     else if (zn != CZ_MOUTH && roll < 4000 + 40 * life) { kind = SG_PALE; look = (int)(h >> 16 & 3); }   /* pale fungus on what drifts in */
     if (kind == SG_NONE) return false;
     *o = (sign_see_t){(float)x + 0.25f + (float)(h >> 18 & 7) * (0.5f / 8), (float)y + 0.04f, (float)z + 0.25f + (float)(h >> 21 & 7) * (0.5f / 8), (uint8_t)kind, (uint8_t)look, (uint8_t)(h >> 24 & 7)};
+    return true;
+}
+
+/* ---------- webs ---------- */
+
+int web_prey(int x, int z)                 /* what flies and crawls there: the cell's plants x soil (cave_food's), more where it is warm (insects, R12) */
+{
+    int f = clampi(eco_plants(x, z) * (96 + eco_soil(x, z) / 2) / 256, 0, 255);
+    return f * (4 + place_warm(climate_at(x, z))) / 19;
+}
+
+bool cave_web(int x, int z, uint32_t h, sign_see_t *o)   /* roll: h's low 16 bits against the life (a cave's own share); the rest of h: its looks */
+{
+    static const int8_t d4[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    int y = cave_floor(x, z);
+    if (y < 0) return false;
+    int zn = cave_zone(x, y, z);
+    if (!zn) return false;
+    int life = cave_life(x, y, z);
+    if (life < 12 || (int)(h & 0xFFFF) >= WEB_K_CAVE * life / (life + 60)) return false;
+    int a = -1;
+    for (int k = 0; k < 4 && a < 0; k++) {                      /* it hangs on a wall: a solid beside it at the height of the web */
+        int q = (int)(h >> 18 & 3);
+        if (bflag[get(x + d4[(k + q) & 3][0], y + 1, z + d4[(k + q) & 3][1])] & F_SOLID) a = (k + q) & 3;
+    }
+    if (a < 0) return false;
+    bool tangle = zn != CZ_MOUTH;                               /* an orb at the mouth (moths and flies fly in), a sheet in the roost and the deep */
+    uint8_t look = (uint8_t)((tangle ? WEB_TANGLE : 0) | ((h >> 20 & 7) < 3 ? WEB_SPIDER : 0) | (zn != CZ_DEEP && (h >> 23 & 7) == 0 ? WEB_MOTH : 0));
+    *o = (sign_see_t){(float)x + 0.5f + 0.42f * (float)d4[a][0], (float)y + (tangle ? 0.62f : 0.92f), (float)z + 0.5f + 0.42f * (float)d4[a][1], SG_WEB, look, (uint8_t)(h >> 26 & 7)};
     return true;
 }

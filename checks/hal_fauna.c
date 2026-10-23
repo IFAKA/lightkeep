@@ -30,6 +30,10 @@
  *            (WCAG 1.4.11, the flare scaled to the view's light) or as much by contrast times area (Ricco)
  *   cave     step 10 (LIFE.md 10), the same bar under the ground: a cave cricket, a blind white fish, guano, pale fungus, a den's
  *            bones, a sleeping den hunter, each in the zone that shows it, 3 sites, against the view without it
+ *   webs     step 10, spiders: found at a glance (an orb at a cave's mouth, a tangle in a deep room, a web in a wood at dawn with dew
+ *            and by day, a spider on its web) by the same bar; and the rules: prey 0 gives no web and more prey more, in caves none
+ *            under life 12 and more with life, an orb only at a mouth, dew only at dawn and never in rain, a broken web stays gone and
+ *            returns, a walk through a web ends where it would without it
  *
  * usage: build/fauna [DIR]   (exit status 1 on a failure; DIR: lineup.ppm, wild ones of 0.5 to 100 kg side by side;
  *        birds0..2a/b.ppm, the eight ways of life sitting, and four passing over, in a cold, a middling and a warm wet land;
@@ -576,7 +580,7 @@ static void cave_found(const char *dir)
             int bx, bz, gy, rf = 0, cand, start = site * 5, tries = 0;
         retry:
             chosen_seed = 4242; start_world(1, MODE_SURVIVAL); S.nights = NIGHTS_NONE;
-            for (cand = start; cand < 81; cand++) {
+            for (cand = start; cand < 150; cand++) {
                 if (!cave_site(spawn_x, spawn_z, cand, &bx, &bz, &gy)) continue;
                 carve(bx, bz, gy, s == CF_GUANO, &rf);
                 if (cave_zone(bx + 3, rf, bz) == (s == CF_GUANO ? CZ_ROOST : CZ_DEEP)) break;
@@ -692,6 +696,322 @@ static void cave_found(const char *dir)
         CHECK(ns[s] == SITES && px[s] / n >= FOUND_PX && across[s] / n >= 2 && (pop[s] / n >= 0.25 || pop[s] / n * px[s] / n >= 2 * FOUND_PX),
               "a %s in %s is found, not a speck (%.1f px of %d, %.1f across of 2, %.0f%% at 3:1 of 25%%)", cf_name[s], cf_where[s], px[s] / n, FOUND_PX, across[s] / n, 100 * pop[s] / n);
     }
+}
+
+/* ---------- webs (LIFE.md step 10): found at a glance, and the rules they keep ---------- */
+enum { WF_ORB, WF_TANGLE, WF_DEW, WF_DAY, WF_SPIDER, WF_N };
+static const char *const wf_name[WF_N] = {"orb web", "tangle web", "dewy web", "web", "spider on its web"};
+static const char *const wf_where[WF_N] = {"a cave's mouth by day", "a deep room by torch", "a wood at dawn", "a wood by day", "a wood by day"};
+static bool web_pick(float *tx, float *ty, float *tz, int want, int *gxo, int *gzo)   /* a web (kind want: 0 orb, 1 tangle, 2 any outside, 3 outside with a spider) 2 to 7 blocks off, a clear line */
+{
+    sign_see_t o;
+    float best = 1e9f;
+    bool got = false;
+    for (int i = 0; i < WEB_GRID; i++) {
+        if (!webs_see(i, &o)) continue;
+        bool tang = o.look & WEB_TANGLE, surf = o.look & WEB_SURF;
+        if (want == 0 ? (tang || surf) : want == 1 ? !tang || surf : want == 2 ? !surf : !(surf && (o.look & WEB_SPIDER))) continue;
+        float d2 = (o.x - P.x) * (o.x - P.x) + (o.z - P.z) * (o.z - P.z);
+        if (d2 < 6.0f || d2 > 40.0f || !clear_line(P.x, P.y + 1.6f, P.z, o.x, o.y, o.z)) continue;
+        if (d2 < best) { best = d2; *tx = o.x; *ty = o.y; *tz = o.z; *gxo = (int)floorf(o.x / SIGN_G); *gzo = (int)floorf(o.z / SIGN_G); got = true; }
+    }
+    return got;
+}
+static void web_settle(uint32_t tod, int frames)
+{
+    for (int i = 0; i < frames; i++) { input_t in = {0}; M.tod = tod; runner_sim(in); }
+    M.tod = tod;
+}
+static void web_found(const char *dir)
+{
+    static uint16_t fa[SCREEN_W * SCREEN_H], fb[SCREEN_W * SCREEN_H];
+    enum { SITES = 3 };
+    chosen_seed = 4242; start_world(1, MODE_SURVIVAL); S.nights = NIGHTS_NONE;
+    float spawn_x = P.x, spawn_z = P.z;
+    double px[WF_N] = {0}, across[WF_N] = {0}, pop[WF_N] = {0};
+    int ns[WF_N] = {0};
+    const uint32_t dawn = LK_DAY_LEN / 60, noon = LK_DAY_LEN / 3;
+    int next_cand[2] = {0, 0};
+    for (int s = 0; s < WF_N; s++) for (int site = 0; site < SITES; site++) {
+        float tx = 0, ty = 0, tz = 0;
+        int gx = 0, gz = 0;
+        bool got = false;
+        uint32_t tod = s == WF_DEW ? dawn : noon;
+        climate_hold(0, 0); soil_hold = SOIL_FREE;
+        chosen_seed = 4242; start_world(1, MODE_SURVIVAL); S.nights = NIGHTS_NONE;
+        webs_nospider = 1;
+        if (s <= WF_TANGLE) {
+            int bx, bz, gy, rf = 0, cand;
+            for (cand = next_cand[s]; cand < 150 && !got; cand++) {
+                if (!cave_site(spawn_x, spawn_z, cand, &bx, &bz, &gy)) continue;
+                carve(bx, bz, gy, s == WF_ORB, &rf);
+                if (s == WF_ORB) for (int dz = -3; dz <= 3; dz++) for (int dx = 8; dx <= 20; dx++) for (int y = rf; y < rf + 3; y++) put(bx + dx, y, bz + dz, AIR);   /* a wide hall to the opening: more mouth */
+                mobs_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear(); toast_clear();
+                P.x = (float)bx + (s == WF_ORB ? 10.5f : 0.5f); P.z = (float)bz + 0.5f; P.y = (float)rf; P.yaw = 0; P.pitch = -0.2f; P.vx = P.vy = P.vz = 0;
+                web_settle(noon, 30);
+                got = web_pick(&tx, &ty, &tz, s == WF_ORB ? 0 : 1, &gx, &gz);
+                if (!got) { start_world(1, MODE_SURVIVAL); S.nights = NIGHTS_NONE; webs_nospider = 1; }
+            }
+            next_cand[s] = cand;
+        } else {
+            for (int k = site * 60; k < site * 60 + 300 && !got; k++) {
+                float cx = spawn_x + (float)((k % 17) - 8) * 53.0f + (float)(site * 400), cz = spawn_z + (float)(k / 17 - 8) * 53.0f;
+                world_load(cx, cz); world_stream_flush();
+                int ix = (int)cx, iz = (int)cz;
+                if (tree_share(ix, iz) < 12) continue;
+                P.x = cx + 0.5f; P.z = cz + 0.5f; P.y = (float)colh_at(ix, iz); P.vx = P.vy = P.vz = 0;
+                web_settle(tod, 6);
+                float wx, wy, wz;
+                int wgx, wgz;
+                webs_nospider = s != WF_SPIDER;
+                sign_see_t o;
+                bool any = false;
+                for (int i = 0; i < WEB_GRID && !any; i++) any = webs_see(i, &o) && (o.look & WEB_SURF) && (s != WF_SPIDER || (o.look & WEB_SPIDER));
+                if (!any) continue;
+                for (int i = 0; i < WEB_GRID && !got; i++) {
+                    if (!webs_see(i, &o) || !(o.look & WEB_SURF) || (s == WF_SPIDER && !(o.look & WEB_SPIDER))) continue;
+                    float lx, lz;
+                    if (!see_spot(o.x, o.y, o.z, 3.0f, &lx, &lz)) continue;
+                    P.x = lx; P.z = lz; P.y = (float)colh_at((int)floorf(lx), (int)floorf(lz)); P.vx = P.vy = P.vz = 0;
+                    web_settle(tod, 4);
+                    got = web_pick(&wx, &wy, &wz, s == WF_SPIDER ? 3 : 2, &wgx, &wgz);
+                    if (got) { tx = wx; ty = wy; tz = wz; gx = wgx; gz = wgz; }
+                }
+            }
+        }
+        if (!got) { webs_nospider = 0; continue; }
+        aim_at(tx, ty, tz, 0.25f);
+        web_settle(tod, 2);
+        webs_nospider = s != WF_SPIDER ? 1 : 0;
+        game_render_full(fb);
+        if (s == WF_SPIDER) { webs_nospider = 1; game_render_full(fa); }
+        else { webs_break(gx, gz); game_render_full(fa); }
+        webs_nospider = 0;
+        int cx, cy;
+        if (!render_project(tx, ty, tz, &cx, &cy)) continue;
+        found_t f;
+        found(fa, fb, cx, cy, &f);
+        px[s] += f.px; across[s] += f.across; pop[s] += f.pop; ns[s]++;
+        if (dir && site == 0) {
+            char path[256];
+            snprintf(path, sizeof path, "%s/found_web_%d.ppm", dir, s);
+            ppm_pair(path, fa, fb, cx, cy);
+            snprintf(path + strlen(path) - 4, 16, "_full.ppm"); ppm(path, fb);
+        }
+    }
+    webs_nospider = 0; climate_hold(-1, -1);
+    for (int s = 0; s < WF_N; s++) {
+        double n = ns[s] ? ns[s] : 1;
+        printf("found: %s in %s: %.1f px, %.1f across, %.0f%% at 3:1 (%d views)\n", wf_name[s], wf_where[s], px[s] / n, across[s] / n, 100 * pop[s] / n, ns[s]);
+        CHECK(ns[s] == SITES && px[s] / n >= FOUND_PX && across[s] / n >= 2 && (pop[s] / n >= 0.25 || pop[s] / n * px[s] / n >= 2 * FOUND_PX),
+              "a %s in %s is found, not a speck (%.1f px of %d, %.1f across of 2, %.0f%% at 3:1 of 25%%)", wf_name[s], wf_where[s], px[s] / n, FOUND_PX, across[s] / n, 100 * pop[s] / n);
+    }
+}
+
+/* What the webs keep to (LIFE.md step 10). More prey, more webs, none where there is none (a web is an insect's sign:
+   web_prey outside, cave_life under a roof); an orb only at a cave's mouth; dew only from dawn to about nine and never in
+   rain; a broken web stays gone, then comes back; a web never holds a walker up. */
+static void web_adv(uint32_t d64)             /* time on by d64 64ths of a day */
+{
+    uint64_t t = (uint64_t)M.tod + (uint64_t)LK_DAY_LEN * d64 / 64;
+    M.day = (uint16_t)(M.day + t / LK_DAY_LEN); M.tod = (uint32_t)(t % LK_DAY_LEN);
+}
+static bool web_spot(int skip, uint32_t tod, float *sx, float *sz, float *wx, float *wy, float *wz, int *gx, int *gz)   /* a wood with a web in it and ground to stand on 3 blocks off */
+{
+    float x0 = P.x, z0 = P.z;
+    int found_n = 0;
+    for (int k = 0; k < 600; k++) {
+        float cx = x0 + (float)((k % 25) - 12) * 47.0f, cz = z0 + (float)(k / 25 - 12) * 47.0f;
+        world_load(cx, cz); world_stream_flush();
+        int ix = (int)cx, iz = (int)cz;
+        if (tree_share(ix, iz) < 12) continue;
+        P.x = cx + 0.5f; P.z = cz + 0.5f; P.y = (float)colh_at(ix, iz); P.vx = P.vy = P.vz = 0;
+        web_settle(tod, 6);
+        sign_see_t o;
+        for (int i = 0; i < WEB_GRID; i++) {
+            if (!webs_see(i, &o) || !(o.look & WEB_SURF)) continue;
+            float lx, lz;
+            if (!see_spot(o.x, o.y, o.z, 3.0f, &lx, &lz)) continue;
+            if (found_n++ < skip) continue;
+            *sx = lx; *sz = lz; *wx = o.x; *wy = o.y; *wz = o.z; *gx = (int)floorf(o.x / SIGN_G); *gz = (int)floorf(o.z / SIGN_G);
+            return true;
+        }
+    }
+    return false;
+}
+static void webs_model(void)
+{
+    const uint32_t noon = LK_DAY_LEN / 3;
+    chosen_seed = 4242; start_world(1, MODE_SURVIVAL); S.nights = NIGHTS_NONE;
+    const float spawn_x = P.x, spawn_z = P.z;
+    climate_hold(0, 0); soil_hold = SOIL_FREE;
+
+    /* ---- outside: the chance follows the prey, and is none with none (the same squares at each prey) ---- */
+    {
+        static const int preys[6] = {0, 15, 40, 80, 160, 255};
+        long sq = 0, wb[6] = {0};
+        int on_pos = 0;
+        for (int k = 0; k < 150; k++) {
+            float cx = (float)((k % 15) - 7) * 700.0f + 11.0f, cz = (float)(k / 15 - 5) * 700.0f + 5.0f;
+            world_load(cx, cz); world_stream_flush();
+            P.x = cx + 0.5f; P.z = cz + 0.5f; P.y = (float)colh_at((int)cx, (int)cz); P.vx = P.vy = P.vz = 0;
+            web_settle(noon, 6);
+            if (webs_on() != 1) continue;
+            on_pos++;
+            sign_see_t o;
+            int gx0 = (int)floorf(P.x / SIGN_G), gz0 = (int)floorf(P.z / SIGN_G);
+            for (int dz = -10; dz <= 10; dz++) for (int dx = -10; dx <= 10; dx++) {
+                if (!in_window((gx0 + dx) * SIGN_G, (gz0 + dz) * SIGN_G)) continue;
+                sq++;
+                for (int q = 0; q < 6; q++) { webs_prey_force = preys[q]; wb[q] += webs_square(gx0 + dx, gz0 + dz, &o); }
+            }
+        }
+        webs_prey_force = -1;
+        double r[6];
+        for (int q = 0; q < 6; q++) r[q] = sq ? 1000.0 * (double)wb[q] / (double)sq : 0;
+        printf("webs outside: %d places, %ld squares; webs per 1000 squares at prey 0 %.1f, 15 %.1f, 40 %.1f, 80 %.1f, 160 %.1f, 255 %.1f\n", on_pos, sq, r[0], r[1], r[2], r[3], r[4], r[5]);
+        CHECK(sq >= 5000 && wb[0] == 0, "no prey, no web (%ld webs in %ld squares at prey 0)", wb[0], sq);
+        CHECK(r[1] > 0 && r[2] > r[1] && r[3] > r[2] && r[4] > r[3] && r[5] >= r[4], "more prey, more webs (%.1f, %.1f, %.1f, %.1f, %.1f per 1000 squares)", r[1], r[2], r[3], r[4], r[5]);
+    }
+
+    /* ---- in the caves: the same by life; an orb only at the mouth ---- */
+    {
+        long cl[4] = {0}, cw[4] = {0}, orb_off = 0, tan_mouth = 0, orb_mouth = 0, tang = 0;
+        int cand = 0, cand2 = 0, rooms = 0;
+        for (int r = 0; r < 10; r++) {
+            int bx, bz, gy, rf = 0;
+            bool roost = (r & 1) && r < 8;
+            chosen_seed = 4242; start_world(1, MODE_SURVIVAL); S.nights = NIGHTS_NONE;
+            int *cp = r < 8 ? &cand : &cand2;
+            for (; *cp < 150; (*cp)++) {
+                if (r < 8) { if (cave_site(spawn_x, spawn_z, cand, &bx, &bz, &gy)) break; }
+                else {                                         /* the last two: a cave under a poor cell, little to eat */
+                    float cx = (float)((cand2 % 15) - 7) * 800.0f + 3.0f, cz = (float)(cand2 / 15 - 5) * 800.0f + 9.0f;
+                    world_load(cx, cz); world_stream_flush();
+                    P.x = cx + 0.5f; P.z = cz + 0.5f; P.y = (float)colh_at((int)cx, (int)cz); P.vx = P.vy = P.vz = 0;
+                    { input_t in0 = {0}; runner_sim(in0); }
+                    bx = (int)cx; bz = (int)cz; gy = colh_at(bx, bz);
+                    if (gy >= 24 && gy < 44 && cave_food(bx, bz) < 40) break;
+                }
+            }
+            if (*cp >= 150) break;
+            (*cp)++;
+            carve(bx, bz, gy, roost, &rf);
+            if (roost) for (int dz = -3; dz <= 3; dz++) for (int dx = 8; dx <= 20; dx++) for (int y = rf; y < rf + 3; y++) put(bx + dx, y, bz + dz, AIR);
+            mobs_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear(); toast_clear();
+            P.x = (float)bx + 6.5f; P.z = (float)bz + 0.5f; P.y = (float)rf; P.vx = P.vy = P.vz = 0;
+            web_settle(noon, 30);
+            rooms++;
+            for (int dz = -5; dz <= 5; dz++) for (int dx = -2; dx <= 16; dx++) {
+                int x = bx + dx, z = bz + dz, y = rf;
+                if (get(x, y, z) != AIR || !(bflag[get(x, y - 1, z)] & F_SOLID)) continue;
+                int zn = cave_zone(x, y, z);
+                if (!zn) continue;
+                int life = cave_life(x, y, z), b = life < 12 ? 0 : life < 30 ? 1 : life < 60 ? 2 : 3;
+                for (int k = 0; k < 8; k++) {
+                    uint32_t h = hash4(x, 0x57 + k, z, 0x5750 + k);
+                    sign_see_t o;
+                    cl[b]++;
+                    if (!cave_web(x, z, h, &o)) continue;
+                    cw[b]++;
+                    bool tangle = o.look & WEB_TANGLE;
+                    tang += tangle;
+                    if (!tangle) { orb_mouth += zn == CZ_MOUTH; orb_off += zn != CZ_MOUTH; } else tan_mouth += zn == CZ_MOUTH;
+                }
+            }
+        }
+        double r[4];
+        for (int b = 0; b < 4; b++) r[b] = cl[b] ? 1000.0 * (double)cw[b] / (double)cl[b] : 0;
+        printf("webs in caves (%d rooms): per 1000 cells by life: under 12 %.1f (%ld), 12-29 %.1f (%ld), 30-59 %.1f (%ld), 60+ %.1f (%ld); orbs at a mouth %ld, off it %ld; tangles %ld (at a mouth %ld)\n",
+               rooms, r[0], cl[0], r[1], cl[1], r[2], cl[2], r[3], cl[3], orb_mouth, orb_off, tang, tan_mouth);
+        CHECK(cl[0] >= 200 && cw[0] == 0, "no life, no web (%ld webs in %ld cells where life is under 12)", cw[0], cl[0]);
+        CHECK(cl[1] >= 200 && cl[3] >= 200 && r[3] > 1.2 * r[1] && r[3] >= r[2] && r[2] >= r[1], "more life, more webs (%.1f, %.1f, %.1f per 1000 cells)", r[1], r[2], r[3]);
+        CHECK(orb_off == 0 && orb_mouth > 0, "an orb only where the sky shows (%ld at a mouth, %ld off it)", orb_mouth, orb_off);
+        CHECK(tang > 0 && tan_mouth == 0, "a tangle only from the roost in (%ld, %ld at a mouth)", tang, tan_mouth);
+    }
+
+    /* ---- dew: dawn only, never in rain ---- */
+    chosen_seed = 4242; start_world(1, MODE_SURVIVAL); S.nights = NIGHTS_NONE;
+    float sx, sz, wx, wy, wz;
+    int gx, gz;
+    if (!web_spot(0, noon, &sx, &sz, &wx, &wy, &wz, &gx, &gz)) { CHECK(0, "a wood with a web to test on"); climate_hold(-1, -1); return; }
+    {
+        int dewy = 0, late = 0, wet_dew = 0, steps = 48, dawn_n = 0;
+        int h13 = night_start() / 13;
+        for (int i = 0; i < steps; i++) {
+            uint32_t tod = (uint32_t)((uint64_t)LK_DAY_LEN * (uint64_t)i / (uint64_t)steps);
+            P.x = sx; P.z = sz; P.y = (float)colh_at((int)floorf(sx), (int)floorf(sz));
+            web_settle(tod, 5);
+            bool in_dawn = tod < (uint32_t)(3 * h13);
+            dawn_n += in_dawn;
+            if (webs_dewy()) { if (in_dawn) dewy++; else late++; }
+            climate_hold(200, 0);
+            web_settle(tod, 5);
+            wet_dew += webs_dewy();
+            climate_hold(0, 0);
+        }
+        printf("dew: wet in %d of %d dawn samples, %d of the other %d; in rain %d\n", dewy, dawn_n, late, steps - dawn_n, wet_dew);
+        CHECK(dawn_n > 0 && dewy == dawn_n && late == 0, "dew from dawn to about nine only (%d of %d dawn, %d later)", dewy, dawn_n, late);
+        CHECK(wet_dew == 0, "no dew in rain (%d)", wet_dew);
+    }
+
+    /* ---- a broken web stays gone, then returns ---- */
+    {
+        sign_see_t o;
+        P.x = sx; P.z = sz; P.y = (float)colh_at((int)floorf(sx), (int)floorf(sz));
+        M.tod = noon;
+        web_settle(noon, 6);
+        bool up0 = webs_square(gx, gz, &o);
+        webs_nospider = 1;
+        webs_break(gx, gz);
+        bool gone0 = !webs_square(gx, gz, &o);
+        web_adv(WEB_REBUILD / 2);
+        bool gone1 = !webs_square(gx, gz, &o);
+        web_adv(WEB_REBUILD / 2 - 4);
+        bool gone2 = !webs_square(gx, gz, &o);
+        web_adv(4 + 32 + 2);
+        bool back = webs_square(gx, gz, &o);
+        webs_nospider = 0;
+        printf("broken web: up %d, gone at once %d, gone half a rebuild on %d, gone just before %d, back after %d (64ths of a day)\n", up0, gone0, gone1, gone2, WEB_REBUILD + 32);
+        CHECK(up0 && gone0 && gone1 && gone2, "a broken web stays gone for its rebuild time");
+        CHECK(back, "and comes back after (a day and a bit)");
+    }
+
+    /* ---- never in the way: the same walk with the web there and with it gone ends in the same place ---- */
+    {
+        int tried = 0, ok = 0, same = 0, walked = 0;
+        double worst = 0, dist = 0;
+        for (int skip = 0; skip < 6; skip++) {
+            if (!web_spot(skip, noon, &sx, &sz, &wx, &wy, &wz, &gx, &gz)) break;
+            float end[2][3];
+            int broke = 0;
+            for (int run = 0; run < 2; run++) {                      /* 0: web gone first; 1: web there */
+                signs_clear();
+                P.x = sx; P.z = sz; P.y = (float)colh_at((int)floorf(sx), (int)floorf(sz)); P.vx = P.vy = P.vz = 0;
+                P.yaw = atan2f(wz - sz, wx - sx);
+                web_settle(noon, 6);
+                webs_nospider = 1;
+                if (run == 0) webs_break(gx, gz);
+                int b0 = webs_broken;
+                mobs_clear();
+                for (int i = 0; i < 36; i++) { input_t in = {0}; in.ly = 127; M.tod = noon; runner_sim(in); }
+                end[run][0] = P.x; end[run][1] = P.y; end[run][2] = P.z;
+                if (run == 1) broke = webs_broken - b0;
+                webs_nospider = 0;
+            }
+            tried++;
+            float tw = sqrtf((end[0][0] - sx) * (end[0][0] - sx) + (end[0][2] - sz) * (end[0][2] - sz));
+            if (tw < 2.5f || !broke) continue;                       /* a trunk in the way, or it did not reach the web */
+            ok++;
+            float e = fabsf(end[0][0] - end[1][0]) + fabsf(end[0][1] - end[1][1]) + fabsf(end[0][2] - end[1][2]);
+            if (e > worst) worst = e;
+            dist += tw; walked += broke;
+            same += e < 0.01f;
+        }
+        printf("walking through webs: %d of %d walks reached the web (avg %.1f blocks), %d broke it; ended in the same place %d, worst difference %.3f\n", ok, tried, ok ? dist / ok : 0, walked, same, worst);
+        CHECK(ok >= 2 && same == ok, "a web never holds a walker (%d of %d walks ended where they would without it, worst %.3f)", same, ok, worst);
+    }
+    climate_hold(-1, -1);
 }
 
 int main(int argc, char **argv)
@@ -857,6 +1177,8 @@ int main(int argc, char **argv)
     small_read(argc > 1 ? argv[1] : NULL);
     tiny_found(argc > 1 ? argv[1] : NULL);
     cave_found(argc > 1 ? argv[1] : NULL);
+    web_found(argc > 1 ? argv[1] : NULL);
+    webs_model();
     if (argc > 1) lineup(argv[1]);
     printf("fauna: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

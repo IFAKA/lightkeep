@@ -13,7 +13,7 @@
 #define SIGN_R    6                        /* grid squares out from the player's (12 blocks) */
 #define SIGN_GRID ((2 * SIGN_R + 1) * (2 * SIGN_R + 1))
 #define SIGN_SEE  (SIGN_GRID + 1)          /* and the kill */
-enum { SG_NONE, SG_DUNG, SG_SCAT, SG_PRINTS, SG_HOLE, SG_NEST, SG_KILL, SG_WORM, SG_BONES, SG_MUSK, SG_GUANO, SG_PALE };   /* BONES, MUSK: at a den's mouth (dens.c); GUANO, PALE: on a cave floor */
+enum { SG_NONE, SG_DUNG, SG_SCAT, SG_PRINTS, SG_HOLE, SG_NEST, SG_KILL, SG_WORM, SG_BONES, SG_MUSK, SG_GUANO, SG_PALE, SG_WEB };   /* BONES, MUSK: at a den's mouth (dens.c); GUANO, PALE: on a cave floor; WEB: a spider's (webs, below) */
 typedef struct { float x, y, z; uint8_t kind, look, dir; } sign_see_t;   /* look: DUNG a big one's, PRINTS in snow, KILL a boar's; dir: PRINTS 0..7 */
 void   signs_clear(void);
 void   signs_tick(uint32_t frame);
@@ -40,5 +40,28 @@ int    worms_wet(void);                    /* where the player is: 0 none come u
 bool   worm_take(int x, int y, int z);     /* the break press on block x, y, z: a worm on it picked up (the caller gives I_WORM) */
 bool   worm_dig(int b, int x, int y, int z);   /* a dug ground block b at x, y, z turned up a worm (the caller gives it) */
 bool   worms_near(int lo, int hi, int *x, int *y, int *z);   /* worm ground lo..hi blocks off the player: where one is, y the ground's top (small.c's birds) */
+
+/* ---------- webs (signs.c, dens.c; LIFE.md 5.1, step 10) ----------
+ * A web is a sign of the insects a place holds: orb webs where the air is full of them (a cave's mouth; a wood's edge, between leaf
+ * and branch; low in grass), sheet and tangle webs in a cave's roost and deep. The density follows the prey: the food of the cell above
+ * (cave_life under a roof, web_prey outside) is its share of the squares, none where there is none. A field like the worms: a hash of a
+ * grid square, nothing stored but the last few broken. Walking through one breaks it (the spider drops on its thread and runs off); it
+ * is back after a day and a bit (64ths of a day, a hash of the square on top). Never solid, never harmful. look: WEB_* bits; dir: its size. */
+#define WEB_R      4                       /* grid squares out (8 blocks) they show in */
+#define WEB_GRID   ((2 * WEB_R + 1) * (2 * WEB_R + 1))
+#define WEB_TANGLE 1                       /* look: a sheet/tangle web (the deep's), else an orb */
+#define WEB_SPIDER 2                       /* its spider sits at the hub */
+#define WEB_MOTH   4                       /* a moth caught in it */
+#define WEB_SURF   8                       /* outside (dew can wet it) */
+#define WEB_LOW    16                      /* low in grass: small */
+#define WEB_REBUILD 64                     /* 64ths of a day a broken web stays gone (and up to 31 more, by its square's hash) */
+bool   webs_square(int gx, int gz, sign_see_t *o);   /* the web in a grid square now (any place with webs on: tests) */
+bool   webs_see(int i, sign_see_t *o);    /* i < WEB_GRID: one there now round the player */
+bool   webs_run(sign_see_t *o, float *top);   /* a startled spider: look 0 on its thread (top: where the thread hangs from), 1 running; dir its legs' step */
+bool   webs_dewy(void);                    /* the outside webs are wet: dawn, no rain */
+bool   webs_night(void);                   /* a moth stays caught outside only at night */
+int    webs_on(void);                      /* where the player is: 0 none (too cold, rain), 1 outside, 2 in a cave */
+void   webs_break(int gx, int gz);         /* (tests) the web there broken now, as walking through it */
+extern int webs_seen, webs_broken, webs_nospider, webs_prey_force;   /* (tests) webs walked by; webs walked through; 1: no spider at any hub; the prey outside, 0..255, -1 the place's own */
 
 #endif /* LK_SIGNS_H */

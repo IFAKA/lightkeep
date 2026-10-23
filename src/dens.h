@@ -34,6 +34,10 @@ bool den_harms(float kg);                  /* a hunter this heavy can hurt you: 
 int  dens_peek(const den_t **d);           /* the same, read only (for the drawing: it never sweeps) */
 int  dens_list(const den_t **d);           /* the dens in the window now (the last pass's); returns how many */
 bool den_sign(int x, int z, uint32_t h, sign_see_t *o);   /* a den's sign at this column (bones, prints, a musk stain): signs.c asks for each square */
+#define WEB_K_CAVE 12000                   /* of 65536: a cave square's chance of a web is this x life / (life + 60) (a mouth's best about 0.8 of it) */
+#define WEB_K_SURF 6000                    /* the same outside, x prey / (prey + 60) */
+int  web_prey(int x, int z);               /* outside: the insects a place holds, 0..255 (its plants x soil x warmth), none from a bare or cold one */
+bool cave_web(int x, int z, uint32_t h, sign_see_t *o);   /* a cave floor's web round you: an orb at the mouth, a tangle in the roost and deep, by the life; h's low 16 bits the roll */
 bool cave_sign(int x, int z, uint32_t h, sign_see_t *o);  /* a cave floor's sign round you (guano, guano life, pale fungus): only when under */
 bool den_bed(const den_t *d, float *x, float *y, float *z);   /* where its hunter lies: a few blocks into the roofed floor beside the mouth (true), else the mouth */
 void dens_tick(uint32_t frame);

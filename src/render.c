@@ -1791,6 +1791,121 @@ static __attribute__((noinline)) void add_cave_sign(const sign_see_t *o)
     }
 }
 
+/* Webs (signs.c, LIFE.md 5.1): thin pale threads, see-through (a texel mask, no rim: a rim would fill the gaps), an orb's
+   spokes and wheel or a tangle's crossed lines, 21 texels near and 11 far (a texel is never under a ray pixel, so a far one
+   would be too wide at 21). Dew beads the outside ones at dawn (bright white dots on the wheel); a torch lights the cave's by
+   the ground's own light (add_pal). A spider sits at some hubs, a dark rimmed body with a pale mark; one startled drops on its
+   thread and runs. Cold: a function of its own. Reads only (signs.c does the breaking). */
+static __attribute__((noinline)) void add_webs(void)
+{
+    static const uint8_t orb21[441] = {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0,
+        0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0,
+        0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0,
+        0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0,
+        0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 1, 0, 1, 0, 0, 1, 0, 0, 0,
+        0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0,
+        0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0,
+        0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0,
+        0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0,
+        0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0,
+        0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 1, 0, 1, 0, 0, 1, 0, 0, 0,
+        0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0,
+        0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0,
+        0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0,
+        0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+};
+        static const uint8_t orb11[121] = {
+        0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0,
+        0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0,
+        0, 0, 1, 0, 1, 1, 1, 0, 1, 0, 0,
+        0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0,
+        0, 0, 1, 0, 1, 1, 1, 0, 1, 0, 0,
+        1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1,
+        0, 0, 1, 0, 1, 1, 1, 0, 1, 0, 0,
+        0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0,
+        0, 0, 1, 0, 1, 1, 1, 0, 1, 0, 0,
+        0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0,
+        0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0,
+};
+        static const uint8_t tan21[273] = {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0,
+        1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1,
+        0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+};
+        static const uint8_t tan21b[273] = {
+        0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        1, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0,
+        1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0,
+        1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1,
+};
+        static const uint8_t tan11[77] = {
+        0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0,
+        0, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0,
+        0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0,
+        0, 1, 0, 0, 0, 0, 2, 1, 1, 1, 1,
+        1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0,
+        0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1,
+        1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+};
+    static const uint8_t spider[2][35] = {
+        {1, 0, 0, 0, 0, 0, 1,  0, 1, 2, 2, 2, 1, 0,  1, 1, 2, 3, 2, 1, 1,  0, 1, 2, 2, 2, 1, 0,  1, 0, 0, 2, 0, 0, 1},
+        {0, 1, 0, 0, 0, 1, 0,  1, 0, 2, 2, 2, 0, 1,  1, 1, 2, 3, 2, 1, 1,  1, 0, 2, 2, 2, 0, 1,  0, 1, 0, 2, 0, 1, 0}},
+        moth[6] = {1, 2, 1, 1, 0, 1}, thread[8] = {1, 1, 1, 1, 1, 1, 1, 1};
+    const uint16_t sp[3] = {RGB565(40, 30, 22), RGB565(122, 82, 44), RGB565(232, 206, 134)}, mc[2] = {RGB565(214, 204, 180), RGB565(120, 100, 84)};
+    sign_see_t o;
+    const bool dew = webs_dewy();
+    for (int i = 0; i < WEB_GRID; i++) {
+        if (!webs_see(i, &o)) continue;
+        float ex = o.x - cam.ex, ez = o.z - cam.ez, d2 = ex * ex + ez * ez;
+        bool low = o.look & WEB_LOW, wet = dew && (o.look & WEB_SURF);
+        if (d2 > (low ? 5.5f : 8.0f) * (low ? 5.5f : 8.0f)) continue;
+        bool near = d2 < 4.5f * 4.5f && !low;
+        const uint16_t tc[2] = {wet ? RGB565(238, 244, 255) : RGB565(214, 218, 226), wet ? RGB565(255, 255, 255) : RGB565(214, 218, 226)};
+        if (o.look & WEB_TANGLE) {
+            float sw = 0.9f + 0.06f * (float)o.dir;
+            add_pal(o.x, o.y, o.z, sw, sw * (near ? 13.0f / 21.0f : 7.0f / 11.0f), near ? (o.dir & 1 ? tan21b : tan21) : tan11, near ? 21 : 11, near ? 13 : 7, tc, 2, wet, 0);   /* dew takes the low sun: it shines whatever the light there */
+        } else {
+            float sw = low ? 0.5f : 0.8f + 0.05f * (float)o.dir;
+            add_pal(o.x, o.y, o.z, sw, sw, near ? orb21 : orb11, near ? 21 : 11, near ? 21 : 11, tc, 2, wet, 0);
+        }
+        float il = 1.0f / sqrtf(d2 + 0.01f), tx = -ex * il * 0.06f, tz = -ez * il * 0.06f;   /* what sits on it is a little toward you */
+        if (o.look & WEB_SPIDER) add_pal(o.x + tx, o.y + ((o.look & WEB_TANGLE) ? -0.05f : 0.0f), o.z + tz, 0.2f, 0.15f, spider[0], 7, 5, sp, 3, false, RGB565(20, 15, 11));
+        if (o.look & WEB_MOTH) add_pal(o.x + tx + 0.14f, o.y - 0.12f, o.z + tz, 0.16f, 0.1f, moth, 3, 2, mc, 2, false, RGB565(40, 34, 28));
+    }
+    float top;
+    if (webs_run(&o, &top)) {                      /* a startled spider: on its thread, then over the floor */
+        float ex = o.x - cam.ex, ez = o.z - cam.ez;
+        if (o.look == 0) add_pal(o.x, (top + o.y) * 0.5f, o.z, 0.02f, top - o.y, thread, 1, 8, &sp[2], 1, false, 0);
+        if (ex * ex + ez * ez < 8.0f * 8.0f) add_pal(o.x, o.y + 0.07f, o.z, 0.2f, 0.15f, spider[o.dir & 1], 7, 5, sp, 3, false, RGB565(20, 15, 11));
+    }
+}
+
 /* Signs of life (signs.c): one small shape each (the list holds 32: a sign never takes two), on the ground, under a
    crown or in a slope's foot. After small life in the list: dropped before it. */
 static void add_signs(void)
@@ -1833,6 +1948,7 @@ static void add_signs(void)
         float len = o.look ? 0.42f : 0.24f;
         add_rim(o.x, o.y + 0.03f, o.z, len * (0.6f + 0.4f * across), 0.08f, worm[o.dir & 1], 6, 2, RGB565(236, 136, 146), RGB565(255, 214, 220));
     }
+    add_webs();
 }
 
 static void sky_rows(void);

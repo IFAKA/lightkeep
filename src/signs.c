@@ -30,9 +30,13 @@ static uint8_t wwet;                       /* worms (below): where the player is
 static struct { int16_t gx, gz; uint16_t t; } took[4];   /* worm squares picked bare: when (now64, 0 none) */
 static int16_t wmx = INT16_MIN, wmz;       /* the last worm square walked by (trail) */
 static size_t worms_ram(void);
+static size_t webs_ram(void);
+static void webs_tick(uint32_t frame);
+static uint32_t webs_sig(void);
+static void webs_clear(void);
 
-size_t signs_ram(void) { return sizeof bx + sizeof bz + sizeof wet + sizeof cave_on + sizeof kx + sizeof kz + sizeof kt + sizeof kboar + sizeof mx + sizeof mz + worms_ram(); }
-void signs_clear(void) { bx = mx = wmx = INT16_MIN; kt = 0; wwet = 0; cave_on = 0; memset(took, 0, sizeof took); }
+size_t signs_ram(void) { return sizeof bx + sizeof bz + sizeof wet + sizeof cave_on + sizeof kx + sizeof kz + sizeof kt + sizeof kboar + sizeof mx + sizeof mz + worms_ram() + webs_ram(); }
+void signs_clear(void) { bx = mx = wmx = INT16_MIN; kt = 0; wwet = 0; cave_on = 0; memset(took, 0, sizeof took); webs_clear(); }
 
 static uint16_t now64(void) { return (uint16_t)(1 + (uint32_t)nature_day() * 64 + (uint32_t)((uint64_t)M.tod * 64 / LK_DAY_LEN)); }
 static bool ground(int b) { return b == GRASS || b == DIRT || b == SAND || b == SNOW || b == GRAVEL; }
@@ -135,6 +139,7 @@ void signs_tick(uint32_t frame)
     }
     bx = (int16_t)gx; bz = (int16_t)gz;
     if (frame % 4 == 0) cave_on = cave_under();
+    webs_tick(frame);
     if (frame % 8) return;
     sign_see_t o;                                  /* a sign the player walks by: on the trail, once a square */
     for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
@@ -161,6 +166,7 @@ uint32_t signs_sig(void)                   /* the squares' place, the wet, the k
     uint32_t h = (uint32_t)(uint16_t)bx * 2654435761u ^ (uint32_t)(uint16_t)bz * 40503u ^ wet * 977u ^ (uint32_t)(kill_age() < 64) * 7u ^ (uint32_t)(kill_age() < 128) * 13u ^ kt * 31u
                ^ (cave_on ? 0x2545F491u * (uint32_t)(ffloor(P.y) + 1) : 0u);   /* (under a roof the floor's signs go with your height) */
     if (wwet) h ^= (wwet * 0x9E3779B1u ^ (uint32_t)(now64() / WORM_SLOT) * 2246822519u ^ took[0].t ^ took[1].t * 3u ^ took[2].t * 5u ^ took[3].t * 7u);
+    h ^= webs_sig();
     int x = bx * SIGN_G, z = bz * SIGN_G, r = SIGN_R * SIGN_G, sx, sy, sz;
     if (eco_store_near(&sx, &sy, &sz)) h = (h ^ (uint32_t)(sx * 31 + sz) ^ (uint32_t)eco_mice(sx, sz) << 16) * 16777619u;   /* (the droppings round your food) */
     for (int k = 0; k < 4; k++) {
@@ -281,4 +287,149 @@ bool worms_near(int lo, int hi, int *x, int *y, int *z)   /* a worm square lo..h
         if (worms_square(gx, gz, &o)) { *x = ffloor(o.x); *y = ffloor(o.y); *z = ffloor(o.z); return true; }
     }
     return false;
+}
+
+/* ---------- webs (LIFE.md 5.1 and step 10) ----------
+ * Orb-weavers hang their wheels where flying insects cross: a cave's mouth (moths, flies, midges come in at dusk), a wood's
+ * edge between a leaf and a branch, low in grass; cave spiders (Meta, Nesticus) hang sheets and tangles in the roost and the
+ * deep, on the flies and springtails that guano and drift feed (Culver & Pipan 2009; Ferreira & Martins 1999). Both are the
+ * insects' sign: a square's chance is the prey there (cave_life under a roof, web_prey outside), none where there is none;
+ * no orb in the deep. A spider sits at the hub of some (3 in 8), an old moth is caught in some. Dew beads an outside web
+ * from dawn to about nine, if it has not rained. It breaks as you walk through it and the spider drops on its thread and runs;
+ * the square is bare for a day and a bit (64 to 95 64ths of a day, by its hash), the last four broken kept. Webs never block. */
+static uint8_t web_on, web_dew, web_nite;  /* where the player is: 0 none, 1 outside (warm enough, no rain), 2 in a cave; dew; night */
+static struct { int16_t gx, gz; uint16_t t; } wbrk[4];   /* squares broken: when (now64, 0 none) */
+static struct { float x, y, z, y0, gy, vx, vz; uint8_t age, on; } wrun;   /* a startled spider: where it is, where it hung, the floor, its way, frames, on */
+static int16_t wsx = INT16_MIN, wsz;       /* the last web walked by (trail) */
+static uint8_t wgen;                       /* changes whenever one breaks: the view redraws */
+int webs_seen, webs_broken, webs_nospider, webs_prey_force = -1;   /* (tests) webs_nospider: no spider at any hub; webs_prey_force: the prey outside, 0..255 (-1: the place's own) */
+static size_t webs_ram(void) { return sizeof web_on + sizeof web_dew + sizeof web_nite + sizeof wbrk + sizeof wrun + sizeof wsx + sizeof wsz + sizeof wgen + sizeof webs_seen + sizeof webs_broken + sizeof webs_nospider + sizeof webs_prey_force; }
+static void webs_clear(void) { web_on = web_dew = web_nite = 0; memset(wbrk, 0, sizeof wbrk); wrun.on = 0; wsx = INT16_MIN; wgen = 0; }
+bool webs_dewy(void) { return web_dew; }
+bool webs_night(void) { return web_nite; }
+int webs_on(void) { return bx == INT16_MIN ? 0 : web_on; }
+
+static uint32_t webs_sig(void)             /* the web state the picture follows */
+{
+    uint32_t h = (uint32_t)web_on * 7u ^ (uint32_t)web_dew * 13u ^ (uint32_t)web_nite * 29u ^ (uint32_t)wgen * 61u;
+    for (int k = 0; k < 4; k++) if (wbrk[k].t && (uint16_t)(now64() - wbrk[k].t) < WEB_REBUILD + 32) { h ^= (uint32_t)(now64() >> 1) * 2654435761u; break; }   /* (a broken one is back some half a slot) */
+    if (wrun.on) h ^= (uint32_t)wrun.age * 40503u + 977u;
+    return h;
+}
+
+static bool web_surface(int x, int z, uint32_t h, int roll, sign_see_t *o)   /* outside: between leaf and branch, under a crown's edge, low in grass */
+{
+    static const int8_t d4[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    int prey = webs_prey_force >= 0 ? webs_prey_force : web_prey(x, z);
+    if (roll >= WEB_K_SURF * prey / (prey + 60)) return false;
+    int y = colh_at(x, z);
+    if (y <= 2 || y >= WH - 4) return false;
+    int top = get(x, y - 1, z);
+    float cx = (float)x + 0.5f, cz = (float)z + 0.5f, cy;
+    int look = WEB_SURF | ((h >> 18 & 7) < 3 ? WEB_SPIDER : 0) | ((h >> 21 & 7) == 0 && web_nite ? WEB_MOTH : 0);
+    if (top == LEAVES) {                           /* hung under the crown's lowest leaf, a person's height or less above the ground */
+        int k = y - 1, n = 0;
+        while (k > 2 && get(x, k - 1, z) == LEAVES && n++ < 8) k--;
+        int j = k - 1;
+        while (j > 2 && get(x, j, z) == AIR) j--;
+        if (get(x, k - 1, z) != AIR || k - 1 - j < 1 || k - 1 - j > 4 || !ground(get(x, j, z))) return false;
+        cy = (float)k - 0.5f;
+    } else if (top == GRASS || top == DIRT) {
+        if (get(x, y, z) != AIR || get(x, y + 1, z) != AIR) return false;
+        int a = -1, ak = 0;
+        for (int k = 0; k < 4 && a < 0; k++)
+            for (int q = 1; q <= 2; q++) {
+                int b = get(x + d4[k][0], y + q, z + d4[k][1]);
+                if (b == LEAVES || b == LOG) { a = k; ak = q; break; }
+            }
+        if (a >= 0) { cx += 0.42f * (float)d4[a][0]; cz += 0.42f * (float)d4[a][1]; cy = (float)(y + ak) + 0.5f; }
+        else if (top == GRASS && (h >> 29 & 1) && prey >= 64) { cy = (float)y + 0.3f; look |= WEB_LOW; }   /* in the grass: low, small */
+        else return false;
+    } else return false;
+    *o = (sign_see_t){cx, cy, cz, SG_WEB, (uint8_t)look, (uint8_t)(h >> 26 & 7)};
+    return true;
+}
+
+bool webs_square(int gx, int gz, sign_see_t *o)
+{
+    if (!web_on || bx == INT16_MIN) return false;
+    uint32_t h = hash4(gx, 0x57, gz, 0x5750);
+    int roll = (int)(h & 0xFFFF);
+    if (roll >= WEB_K_CAVE) return false;          /* more than any square's: done without a look */
+    int x = gx * SIGN_G + (int)(h >> 16 & 1), z = gz * SIGN_G + (int)(h >> 17 & 1);
+    if (!in_window(x, z)) return false;
+    if (!(web_on == 2 ? cave_web(x, z, h, o) : web_surface(x, z, h, roll, o))) return false;
+    uint16_t t = now64();
+    for (int k = 0; k < 4; k++)
+        if (wbrk[k].t && wbrk[k].gx == gx && wbrk[k].gz == gz && (uint16_t)(t - wbrk[k].t) < WEB_REBUILD + (h >> 29 & 7) * 4) return false;
+    if (webs_nospider) o->look &= (uint8_t)~WEB_SPIDER;
+    return true;
+}
+
+bool webs_see(int i, sign_see_t *o)
+{
+    int dx = i % (2 * WEB_R + 1) - WEB_R, dz = i / (2 * WEB_R + 1) - WEB_R;
+    if (!web_on || dx * dx + dz * dz > WEB_R * WEB_R + WEB_R) return false;
+    return webs_square(bx + dx, bz + dz, o);
+}
+
+bool webs_run(sign_see_t *o, float *top)
+{
+    if (!wrun.on) return false;
+    *o = (sign_see_t){wrun.x, wrun.y, wrun.z, SG_WEB, wrun.age > 24, (uint8_t)(wrun.age >> 2 & 1)};
+    *top = wrun.y0;
+    return true;
+}
+
+void webs_break(int gx, int gz)
+{
+    sign_see_t o;
+    if (!webs_square(gx, gz, &o)) return;
+    int k = 0;
+    for (int i = 1; i < 4; i++) if (wbrk[i].t < wbrk[k].t || !wbrk[i].t) k = i;
+    wbrk[k].gx = (int16_t)gx; wbrk[k].gz = (int16_t)gz; wbrk[k].t = now64();
+    wgen++; webs_broken++;
+    if (o.look & WEB_SPIDER) {                     /* it drops on its thread and runs from you */
+        float ex = o.x - P.x, ez = o.z - P.z, d = sqrtf(ex * ex + ez * ez + 0.0001f);
+        int fx = ffloor(o.x), fz = ffloor(o.z), gy = ffloor(o.y);
+        while (gy > 1 && !(bflag[get(fx, gy - 1, fz)] & F_SOLID)) gy--;
+        wrun.x = o.x; wrun.y = wrun.y0 = o.y; wrun.z = o.z; wrun.gy = (float)gy + 0.05f;
+        wrun.vx = ex / d * 0.05f; wrun.vz = ez / d * 0.05f;
+        wrun.age = 0; wrun.on = 1;
+    }
+    trail(TK_WEB, 1 | (o.look & WEB_SPIDER ? 1 : 0) << 2 | (o.look & WEB_SURF ? 1 : 0) << 3 | (o.look & WEB_TANGLE ? 1 : 0) << 4);
+}
+
+#define WRUN_DROP 24                           /* frames it takes to drop on its thread */
+#define WRUN_END  110                          /* frames till it is under cover and gone */
+static void webs_tick(uint32_t frame)
+{
+    if (frame % 4 == 0) {                      /* where webs are: in a cave; outside if warm enough and not raining */
+        int px = ffloor(P.x), pz = ffloor(P.z);
+        bool rain = climate_wet() >= 48 || climate_snowing();
+        web_on = bx == INT16_MIN ? 0 : cave_on ? 2 : rain || snow_at(px, pz) || climate_temp_now(px, pz) < T_FREEZE + 6 * 10 ? 0 : 1;
+        int t = (int)M.tod, h = night_start() / 13;
+        web_dew = web_on == 1 && t < 3 * h && climate_temp_now(px, pz) > T_FREEZE + 2 * 10;
+        web_nite = t >= night_start() || t < h;
+    }
+    if (wrun.on) {                             /* a spider startled: down its thread, then off over the floor till it is gone */
+        if (++wrun.age >= WRUN_END) wrun.on = 0;
+        else if (wrun.age <= WRUN_DROP) wrun.y = wrun.y0 + (wrun.gy - wrun.y0) * (float)wrun.age / WRUN_DROP;
+        else {
+            float nx = wrun.x + wrun.vx, nz = wrun.z + wrun.vz;
+            if (get(ffloor(nx), ffloor(wrun.gy + 0.2f), ffloor(nz)) == AIR && (bflag[get(ffloor(nx), ffloor(wrun.gy - 0.2f), ffloor(nz))] & F_SOLID)) { wrun.x = nx; wrun.z = nz; }
+        }
+    }
+    if (!web_on || frame % 2) return;
+    int gx = ffloor(P.x / SIGN_G), gz = ffloor(P.z / SIGN_G);
+    sign_see_t o;
+    for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+        if (!webs_square(gx + dx, gz + dz, &o)) continue;
+        float ex = o.x - P.x, ez = o.z - P.z;
+        if (ex * ex + ez * ez < 0.55f * 0.55f && o.y + 0.4f > P.y && o.y - 0.4f < P.y + 1.7f) { webs_break(gx + dx, gz + dz); continue; }   /* walked through */
+        if (frame % 8 == 0 && ex * ex + ez * ez < 2.5f * 2.5f && (gx + dx != wsx || gz + dz != wsz)) {   /* walked by: once a square */
+            wsx = (int16_t)(gx + dx); wsz = (int16_t)(gz + dz); webs_seen++;
+            trail(TK_WEB, 0 | (o.look & WEB_SPIDER ? 1 : 0) << 2 | (o.look & WEB_SURF ? 1 : 0) << 3 | (o.look & WEB_TANGLE ? 1 : 0) << 4 | (web_dew && o.look & WEB_SURF ? 1 : 0) << 5);
+        }
+    }
 }

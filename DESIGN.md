@@ -170,7 +170,9 @@ many the cell holds and whether a pet is in it.
 
 Caves and dens (LIFE.md 10, dens.c): a cave is zoned by the sky, never stored: MOUTH (open sky within 6 blocks sideways, under a roof),
 ROOST (a high dark chamber with a mouth within 14 blocks), DEEP (the rest). Its life is fed from the cell above (plants x soil): none
-without that food, and the share is mouth 8, roost 5, deep 2 of 8. Shown before told: guano on a roost floor (bats), pale fungus and
+without that food, and the share is mouth 8, roost 5, deep 2 of 8. Webs (signs.c, SG_WEB, a tier-4 field, no save data): thin pale orb wheels at a cave's mouth and in woods
+(under the lowest leaf, on a trunk, low in grass), sheets and tangles in the roost and deep, more where there is more to eat, none where there is none; a small spider sits in
+some, dew makes outside ones bright at dawn; walking through breaks one (its spider drops and runs) and it is rebuilt after about a day; never blocks, never harms. Shown before told: guano on a roost floor (bats), pale fungus and
 pale cave crickets that hop from your light in the deep (SK_CRICKET), a blind white fish in deep cave water (fish.c, FV_BLIND). A mouth
 in a wood (2 or more trees round it, warmer and a smaller mouth likelier) may be a den: bones, big prints and a dark musk stain at the
 mouth first. In winter its hunter lies asleep a few blocks in (a curled shape, eyes shut); in spring it is out, hungry; summer and
