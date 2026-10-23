@@ -1009,15 +1009,20 @@ bool photo_pending_view(uint16_t *fb, int y0, int y1)
     if (!pending || grid || shown < 0) return true;        /* (the grid fills the screen; the live world coming back has no picture) */
     int vw = GRAB_VH * SW / SH;
     rect_t r = {(int16_t)(VX + (LK_VIEW_W - vw) / 2), VY + 6, (int16_t)vw, GRAB_VH};
-    if (small_has(cur_serial)) { kit_picture(fb, r, SW, SH, small_row); return true; }
+    int pct = world_loading_done();
+    if (small_has(cur_serial)) {
+        kit_picture(fb, r, SW, SH, small_row);
+        kit_progress(fb, (rect_t){r.x, (int16_t)(r.y + r.h - 3), r.w, 3}, pct);   /* thin: the wait is seen, not loud */
+        return true;
+    }
     char t[24];
     ui_fmt(t, sizeof t, "PHOTO %d", shown + 1);
     kit_text_c(fb, r, r.y + r.h / 2 - 8, t, K_TITLE);
-    kit_text_c(fb, r, r.y + r.h / 2 + 8, "...", K_MUTED);
+    kit_progress(fb, (rect_t){(int16_t)(r.x + r.w / 4), (int16_t)(r.y + r.h / 2 + 12), (int16_t)(r.w / 2), 8}, pct);
     return true;
 }
 
-uint32_t photo_pending_sig(void) { return world_loading() ? (pending ? cur_serial + 1 : 0xffffffu) * 2654435761u + (uint32_t)grid : 0; }
+uint32_t photo_pending_sig(void) { return world_loading() ? (pending ? cur_serial + 1 : 0xffffffu) * 2654435761u + (uint32_t)grid + (uint32_t)world_loading_done() * 40503u : 0; }
 
 void photo_render(uint16_t *fb)
 {

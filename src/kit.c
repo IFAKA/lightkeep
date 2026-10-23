@@ -127,6 +127,13 @@ void kit_picture(uint16_t *fb, rect_t r, int w, int h, kit_rows_fn rows)
 }
 void kit_stage(uint16_t *fb, rect_t r) { ui_fill(fb, r.x, r.y, r.w, r.h, RGB565(40, 40, 58)); }
 void kit_bar(uint16_t *fb, rect_t r) { ui_fill(fb, r.x, r.y, r.w, r.h, C_PANEL); }
+void kit_progress(uint16_t *fb, rect_t r, int pct)
+{
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    ui_fill(fb, r.x, r.y, r.w, r.h, C_PANEL);
+    ui_fill(fb, r.x, r.y, r.w * pct / 100, r.h, C_GOOD);
+}
 void kit_flash(uint16_t *fb, rect_t r) { ui_fill(fb, r.x, r.y, r.w, r.h, C_TEXT); }
 void kit_letterbox(uint16_t *fb) { ui_fill(fb, 0, 0, SCREEN_W, SCREEN_H, RGB565(24, 24, 30)); }
 

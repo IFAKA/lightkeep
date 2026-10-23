@@ -278,13 +278,25 @@ int main(int argc, char **argv)
     tap(BTN_A);                                         /* the newest */
     step(0, 0, 0, 0, 0); step(0, 0, 0, 0, 0);
     shot("42-photo-making");                            /* its small picture stands in while the world is made */
+    for (int i = 0; i < 30; i++) step(0, 0, 0, 0, 0);
+    shot("42-photo-making-late");                       /* the same, the bar part way along */
     wait_ph(); idle(2);
     shot("42-photo-wall");
     printf("  photo shows the wall: %s\n", get(wx[0], wy, wz[0]) == PAINT0 && get(wx[3], wy + 3, wz[3]) == AIR ? "yes" : "NO  <-- FAIL");
     eye_t pe;
     view_eye(&pe);
     printf("  eyes photo shows no player, 2x lens: %s\n", !pe.me && pe.th < 0.36f && pe.th > 0.34f ? "yes" : "NO  <-- FAIL");
+    uint32_t keep[SVC_SLOTS][4] = {{0}};
+    for (int s = 1; s < SVC_SLOTS; s++)                 /* (the stored small pictures forgotten for a moment: an album whose pictures were not made) */
+        for (int n = 0; n < 4; n++) {
+            size_t o = (size_t)n * (4 + 48 * 40 * 2); uint32_t z = 0;
+            if (svc_blob_size(3 * SVC_SLOTS + s) > o && svc_blob_read(3 * SVC_SLOTS + s, o, &keep[s][n], 4)) svc_blob_write(3 * SVC_SLOTS + s, o, &z, 4);
+        }
     tap(BTN_LEFT);                                      /* the free view photo before it */
+    for (int i = 0; i < 12; i++) step(0, 0, 0, 0, 0);
+    shot("42c-photo-making-b");                         /* (a photo with no small picture shows the bar on the dark panel) */
+    for (int s = 1; s < SVC_SLOTS; s++)
+        for (int n = 0; n < 4; n++) if (keep[s][n]) svc_blob_write(3 * SVC_SLOTS + s, (size_t)n * (4 + 48 * 40 * 2), &keep[s][n], 4);
     idle(2); wait_ph();
     shot("42b-photo-free");
     view_eye(&pe);
