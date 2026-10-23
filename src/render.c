@@ -25,6 +25,18 @@
 #include "lightkeep.h"
 #include "render_int.h"
 #include "cloudtex.h"
+
+/* This file is built twice from this one source (render_rec.c is the second build, with RENDER_REC set and the world.h read hooks
+ * on): the shipping copy is the one that draws every frame; the other, whose functions all carry a _rec suffix, runs only the one-shot
+ * pass that records a photo's visible shell (shell.c). The copies share every mutable object, so they cost no RAM twice: RSH is
+ * their definition here and a declaration in the other copy; RINIT is an initialiser that only the defining copy has. */
+#ifdef RENDER_REC
+#define RSH extern
+#define RINIT(...)
+#else
+#define RSH
+#define RINIT(...) = __VA_ARGS__
+#endif
 #ifdef LK_GOV_DEBUG
 #include <stdio.h>
 #endif
@@ -129,9 +141,9 @@ static uint32_t gov_farw;                  /* what the far view added to a level
 #endif
 #define FOG_START 30                       /* the air's fog begins here, in % of the view distance (the old straight ramp began at 50) */
 
-uint8_t  tex[NBLOCK - 1][4][8][8];         /* [block - 1][face: x, top, bottom, z][v from the bottom][u]: an index into the block's palette */
-uint16_t tex_pal[TEX_PAL];                 /* the blocks' palettes, each a run from tex_off (a block has 256 texels: 256 colours at most) */
-uint16_t tex_off[NBLOCK - 1];
+RSH uint8_t  tex[NBLOCK - 1][4][8][8];         /* [block - 1][face: x, top, bottom, z][v from the bottom][u]: an index into the block's palette */
+RSH uint16_t tex_pal[TEX_PAL];                 /* the blocks' palettes, each a run from tex_off (a block has 256 texels: 256 colours at most) */
+RSH uint16_t tex_off[NBLOCK - 1];
 
 static const uint8_t lk[8] = {5, 7, 10, 13, 17, 21, 26, 32};   /* light level -> brightness / 32: even steps, no cliff at 0 */
 /* Shade is blue, not grey: a pixel below full light adds a little blue after its scale (film's day-for-night,
@@ -167,8 +179,8 @@ static const uint16_t sun_add[33] = {
 };
 static const uint16_t dark_add[33];          /* no light at all (level 0, no torch, no sky): no tint, the dark is the dark */
 static const uint16_t *const tint_of[4] = {moon_add, fire_add, dark_add, sun_add};   /* by a sample's `fire`: 0 the sky's light, 1 a torch's, 2 none, 3 the low sun */
-static uint16_t hemi_nows[NCORES];             /* the shaded face's ambient (cam.hemi by its face), 0 off: tinted() sets it with tint_now */
-static const uint16_t *tint_nows[NCORES] = {[0 ... NCORES - 1] = moon_add};   /* the shade's add the next colour() uses: tinted() sets it by the sample's light */
+RSH uint16_t hemi_nows[NCORES];             /* the shaded face's ambient (cam.hemi by its face), 0 off: tinted() sets it with tint_now */
+RSH const uint16_t *tint_nows[NCORES] RINIT({[0 ... NCORES - 1] = moon_add});   /* the shade's add the next colour() uses: tinted() sets it by the sample's light */
 #define hemi_now hemi_nows[CORE]                /* (a core's own: both cores colour rays at once) */
 #define tint_now tint_nows[CORE]
 
@@ -342,10 +354,10 @@ static bool twig_hit(int x, int y, int z, float ox_, float oy, float oz_, float 
    frame, or whenever the world changes: pc_sync). Keyed by the cell's place in the ring, so only for cells in the window. */
 #define PC_N 8
 typedef struct { uint32_t k, v; } pcell_t;                 /* k: the cell's ring index + 1 (0: empty); v: the shape, the form over it */
-static pcell_t pcells[NCORES][PC_N];
+RSH pcell_t pcells[NCORES][PC_N];
 #define AO_N 32                                            /* ambient occlusion's corners of a face: key = the air cell in front and the face's axis, + 1 (24 bits), the four corners 0..3 (8 bits); same flush as the plants' */
-static uint32_t aomemo[NCORES][AO_N];
-static uint32_t pc_gens[NCORES];
+RSH uint32_t aomemo[NCORES][AO_N];
+RSH uint32_t pc_gens[NCORES];
 static void pc_sync(uint32_t gen)
 {
     if (pc_gens[CORE] != gen) { pc_gens[CORE] = gen; memset(pcells[CORE], 0, sizeof pcells[CORE]); memset(aomemo[CORE], 0, sizeof aomemo[CORE]); }
@@ -499,7 +511,7 @@ static __attribute__((noinline)) bool glass_pane(int ix, int iy, int iz, int sid
 
 #ifdef LK_VISREC                                           /* measurement only (hal_visset.c): every cell a camera ray tests (kind 0) and the one it ends on (kind 1) */
 void (*vis_hook)(int kind, int x, int y, int z, int side, int b);
-int vis_ctx;                                               /* 0: not a camera ray (sun, AO, picks); 1: the primary ray; 2: the look under water; 3: low water */
+RSH int vis_ctx;                                               /* 0: not a camera ray (sun, AO, picks); 1: the primary ray; 2: the look under water; 3: low water */
 #define VISCTX(n) (vis_ctx = (n))
 #define VISFACE(s) ((s) < 3 ? (s) * 2 + (((s) == 0 ? sx : (s) == 1 ? sy : sz) < 0) : 6)   /* 0..5: x-, x+... by the ray's step; 6: a cross picture */
 #define VISHOOK(k, x, y, z, s, b) do { if (vis_ctx && vis_hook) vis_hook(k, x, y, z, s, b); } while (0)
@@ -653,7 +665,7 @@ float ray_free(float x, float y, float z, float dx, float dy, float dz, float ma
 
 typedef struct { int key, u, v, t; uint16_t po, under; uint8_t b, face, k, tg, wa, wd, wk, wu, cov, fire; } samp_t;   /* (32 bytes: the row buffers hold 2 x 81 x NCORES of them; po < 2^15, k <= 32) */   /* po: its palette (the land's look) */   /* wa < 32: water over `under`; a dry sample's top byte is the fog's scatter tint (the ray's nearness to the sun) */
 
-static struct {
+RSH struct {
     float ex, ey, ez, fx, fy, fz, rx, rz, ux, uy, uz, th, tv, bx, bz;
     int skip;
     uint16_t hemi[4];                       /* the ambient a shaded face takes by its way (face 0..3: a side, up, down, a side): the sky's blue above, the ground's warm bounce below (day only) */
@@ -667,13 +679,14 @@ static struct {
     uint8_t bloom[4];                      /* a bloom's look in each of them (lands.c; a call in shade costs 0.25% a frame) */
     int tu0[4], tv0[4];                    /* each face's (u, v) texel 0 in the world's texels: bx, bz times 8 (see wtex) */
 } cam;
-const eye_t *eye_over;
-static int wet_k = 256;                     /* rain on the open land: what is under the sky drawn darker (of 256) */
+RSH const eye_t *eye_over;
+RSH bool still;                                        /* a photo is up (photo.c): no live effects, fish, small creatures or signs in it, and its rain held (render_hold) */
+RSH int wet_k RINIT(256);                     /* rain on the open land: what is under the sky drawn darker (of 256) */
 void render_wet(int w) { wet_k = 256 - (w >> 5) * 72 / 7; }   /* soaked: 28% darker, as wet soil, sand, stone (water in the pores); 8 steps, as the view's sig */
-static bool wflow_seen;                    /* this frame: some window column holds flowing water */
-static bool flow_drawn;                    /* moving water in the view (since the last whole-view draw) */
-uint8_t gov_far = 1;                       /* the far view is drawn (the governor drops it before any other level) */
-uint8_t gov_lvl;                           /* the governor's level now (0: the full picture); set between frames, read by every core */
+RSH bool wflow_seen;                    /* this frame: some window column holds flowing water */
+RSH bool flow_drawn;                    /* moving water in the view (since the last whole-view draw) */
+RSH uint8_t gov_far RINIT(1);                       /* the far view is drawn (the governor drops it before any other level) */
+RSH uint8_t gov_lvl;                           /* the governor's level now (0: the full picture); set between frames, read by every core */
 #if LK_GOV
 static uint8_t gov_lt, gov_res;            /* the level's light drops (LT_*) and resolution step */
 static uint32_t gov_far_t;                 /* when the governor last dropped the far view (it is not tried again for 600 frames, 20 s) */
@@ -682,7 +695,7 @@ static uint32_t gov_seen[LK_GOV_MAX + 1];  /* the cost the last whole frame impl
 static uint32_t gov_at[LK_GOV_MAX + 1], gov_t;
 static bool gov_whole;                     /* the last frame drew all of the view: its rays are the cost of a view */
 #endif
-static uint32_t rgen, cam_gen = ~0u;       /* a frame's number (render_frame); the frame cam was set up for */
+RSH uint32_t rgen, cam_gen RINIT(~0u);       /* a frame's number (render_frame); the frame cam was set up for */
 
 #define FLOW_FALL 10                       /* hit_t.flow: 0 none, 1 + (fx + 1) * 3 + (fz + 1) downhill, falling */
 #define WSEE      4                        /* blocks of water a ray sees through: solid by then */
@@ -700,8 +713,8 @@ typedef struct {
 #define NFX 5                              /* bits in the air: a broken block's, a gift's, glints, smoke (MAX_VIS's room) */
 #define MAX_VIS ((MAX_MOBS + 1) * 3 + NFX) /* a mob (or the player in a photo), its hat, its hearts; the bits */
 _Static_assert(MAX_VIS <= 32, "the row and cell masks are 32 bits");
-static vis_t vis[MAX_VIS];
-static int   nvis;
+RSH vis_t vis[MAX_VIS];
+RSH int   nvis;
 
 /* Sprite art: '.' transparent, letters a..e index the colours. Creatures face
  * right; hx, hy is where a hat goes (texels, hy < 0 above the top row). */
@@ -766,17 +779,17 @@ static const art_t puff_art[2] = {                       /* a dead mob's smoke: 
 
 #define NFIXED 2                           /* the drawn ones: the player, the owl */
 static int fixed_of(int type) { return type == MOB_OWL ? 1 : type; }
-static uint8_t gen_px[MAX_MOBS + 1][KIND_W * KIND_H / 2];   /* this frame's painted wild ones (kinds.c), one a mob, two texels a byte (0..6 each) */
+RSH uint8_t gen_px[MAX_MOBS + 1][KIND_W * KIND_H / 2];   /* this frame's painted wild ones (kinds.c), one a mob, two texels a byte (0..6 each) */
 /* The drawn ones' frames, packed: the player one (it has no gait), the owl four of its 6 x 6. */
 #define FIXED_PX (16 * 8 + 4 * 6 * 6)
-static uint8_t fixed_pool[FIXED_PX];
-static uint16_t fixed_at[NFIXED];          /* where each one's frames start in the pool */
+RSH uint8_t fixed_pool[FIXED_PX];
+RSH uint16_t fixed_at[NFIXED];          /* where each one's frames start in the pool */
 static const uint8_t *fixed_px(int q, int frame)
 {
     const art_t *a = &creature_art[q == 1 ? MOB_OWL : q];
     return fixed_pool + fixed_at[q] + (creature_walk[q == 1 ? MOB_OWL : q].n ? frame * a->w * a->h : 0);
 }
-static uint8_t back_px[16 * 8], side_px[16 * 8], hat_px[NHAT][4 * 6], heart_px[4 * 5], drop_px[1 * 2], puff_px[2][5 * 5];
+RSH uint8_t back_px[16 * 8], side_px[16 * 8], hat_px[NHAT][4 * 6], heart_px[4 * 5], drop_px[1 * 2], puff_px[2][5 * 5];
 
 static void art_px(const art_t *a, uint8_t *px)
 {
@@ -806,7 +819,7 @@ static void sprites_init(void)
             art_px(&s, px + (1 + f) * n);
         }
         {                                                   /* the blink: the still one, its eyes ('c') shut */
-            static char rows[16][17];
+            char rows[16][17];
             art_t s = *a;
             for (int r = 0; r < a->h; r++) {
                 for (int x = 0; x <= a->w; x++) rows[r][x] = a->rows[r][x] == 'c' ? 'a' : a->rows[r][x];
@@ -1044,12 +1057,12 @@ static void add_sprite(const mob_t *m)
  * when it first shows. */
 #define BEAM_H 120
 static bool pl_project(float x, float y, float z, float *i, float *j, float *zc);
-static uint16_t beam_c[RW];                /* a ray column's pillar colour, 0 = none */
-static uint8_t  beam_a[RW];                /* its strength at the foot, 0..32 */
-static uint8_t  beam_top[RW];              /* its first ray row (the top: lower) */
-static uint8_t  beam_bot[RW];              /* its last ray row (the foot) */
-static bool     beam_any;
-static bool     sky_any;                   /* this frame: a pillar, the moon or stars to paint over the sky */
+RSH uint16_t beam_c[RW];                /* a ray column's pillar colour, 0 = none */
+RSH uint8_t  beam_a[RW];                /* its strength at the foot, 0..32 */
+RSH uint8_t  beam_top[RW];              /* its first ray row (the top: lower) */
+RSH uint8_t  beam_bot[RW];              /* its last ray row (the foot) */
+RSH bool     beam_any;
+RSH bool     sky_any;                   /* this frame: a pillar, the moon or stars to paint over the sky */
 
 static void beams_setup(void)
 {
@@ -1112,9 +1125,9 @@ static void beams_setup(void)
  * spreading as it rises (as a real plume: blown over, widening as it mixes), grey lit by the day, thinner the day
  * after. Near one (its puffs show it) draws none. */
 #define PL_H 120
-static uint16_t pl_c[RW];
-static uint8_t  pl_top[RW], pl_bot[RW], pl_a[RW];
-static bool     pl_any;
+RSH uint16_t pl_c[RW];
+RSH uint8_t  pl_top[RW], pl_bot[RW], pl_a[RW];
+RSH bool     pl_any;
 
 static bool pl_project(float x, float y, float z, float *i, float *j, float *zc)
 {
@@ -1206,13 +1219,13 @@ int render_plume_cols(void) { int n = 0; if (pl_any) for (int i = 0; i < RW; i++
 #define WALL_SEE   48.0f                   /* blocks: farther sides are not followed (the loaded ground ends before) */
 #define WALL_SEAM  (22 * ONE / 100)        /* 0.22 block: the lit core */
 #define WALL_GLOW  (90 * ONE / 100)        /* 0.90 block: its light on the ground */
-static int      wall_t[RW];                /* the side's depth along the view (ONE = a block), 0 = none in this column */
-static uint8_t  wall_a[RW];                /* its strength, 10..28: fades with distance */
-static uint8_t  wall_q[RW];                /* |the ray . the side's normal| in 1/128: the ground's distance a depth step buys */
-static bool     walls_any;
-static uint16_t wall_col, wall_hot;        /* the region's colour, and its lit core */
-static uint8_t  wall_breath;               /* the breath's step, 0..7 */
-static uint32_t wall_drawn;                /* seam pixels drawn (tests) */
+RSH int      wall_t[RW];                /* the side's depth along the view (ONE = a block), 0 = none in this column */
+RSH uint8_t  wall_a[RW];                /* its strength, 10..28: fades with distance */
+RSH uint8_t  wall_q[RW];                /* |the ray . the side's normal| in 1/128: the ground's distance a depth step buys */
+RSH bool     walls_any;
+RSH uint16_t wall_col, wall_hot;        /* the region's colour, and its lit core */
+RSH uint8_t  wall_breath;               /* the breath's step, 0..7 */
+RSH uint32_t wall_drawn;                /* seam pixels drawn (tests) */
 
 static void walls_setup(void)
 {
@@ -1289,14 +1302,14 @@ static uint16_t wall_seam(int i, int t, uint16_t col)
 uint32_t render_wall_px(void) { return wall_drawn; }
 
 /* ---------- bits of a broken block: a puff of its own colours, falling ---------- */
-static struct { float x, y, z, vx, vy, vz; uint8_t life; uint16_t c; } fx[NFX];
-static uint8_t fxg[NFX];                                   /* 1: a pet's gift on its way to you (homes in); 2: a glint (rises, no fall); 3: smoke (rises, drifts, wide); 4: your breath (drifts out, spreads); 5: a drip off you (falls); 6: food's glint (its own light, seen in a crown's shade); 0: a bit of a block */
+RSH struct { float x, y, z, vx, vy, vz; uint8_t life; uint16_t c; } fx[NFX];
+RSH uint8_t fxg[NFX];                                   /* 1: a pet's gift on its way to you (homes in); 2: a glint (rises, no fall); 3: smoke (rises, drifts, wide); 4: your breath (drifts out, spreads); 5: a drip off you (falls); 6: food's glint (its own light, seen in a crown's shade); 0: a bit of a block */
 static const uint8_t dot_px[1] = {1},
     ring8[24] = {0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0};   /* a ring (a fish's rise, a heron's ripple) */
 
 /* ---------- weather: rain and snow over the view while a front is over the player under the sky (climate.c) ---------- */
-static uint16_t wx_t;                                      /* the fall's frame */
-static uint8_t wx_on, wx_snow;                             /* how heavy (0: none drawn), and snow */
+RSH uint16_t wx_t;                                      /* the fall's frame */
+RSH uint8_t wx_on, wx_snow;                             /* how heavy (0: none drawn), and snow */
 
 /* A pet hands over an item: its colour in a few bits that hop up and fly to your chest (about 14 frames). */
 void fx_gift(float x, float y, float z, uint16_t c)
@@ -1390,8 +1403,13 @@ void fx_break(int x, int y, int z, int b)
     }
 }
 
+RSH struct { bool on; float x, y, z; } wx_hold;           /* a photo's rain: where the player stood in it (the drops fall round them); on: the photo's numbers are in wx_on, wx_snow, wx_t and the weather stands still */
+static inline float wx_x(void) { return wx_hold.on ? wx_hold.x : P.x; }
+static inline float wx_y(void) { return wx_hold.on ? wx_hold.y : P.y; }
+static inline float wx_z(void) { return wx_hold.on ? wx_hold.z : P.z; }
 static void weather_tick(void)
 {
+    if (wx_hold.on) return;
     int px = ffloor(P.x), pz = ffloor(P.z);
     bool open = sky_at(px, ffloor(P.y) + 1, pz) <= SKY_R;   /* sky within reach: under a roof the rain is still seen falling outside; deep in a cave it is not */
     wx_on = open ? (uint8_t)climate_wet() : 0;
@@ -1403,8 +1421,8 @@ uint32_t weather_sig(void) { return wx_on ? (uint32_t)wx_t * 2654435761u ^ (uint
 
 /* A farmland's look is its soil food (world.c soil_tired): the edit table looked up once a block, as a view of a field
    asks for the same block's pixels in a row. */
-static int farm_x, farm_y = -1, farm_z, farm_t;
-static uint32_t farm_ver;
+RSH int farm_x, farm_y RINIT(-1), farm_z, farm_t;
+RSH uint32_t farm_ver;
 static int farm_look(int x, int y, int z)
 {
     if (x != farm_x || y != farm_y || z != farm_z || farm_ver != world_ver) { farm_x = x; farm_y = y; farm_z = z; farm_ver = world_ver; farm_t = soil_tired(x, y, z); }
@@ -1459,9 +1477,9 @@ static void rain_px(uint16_t *fb, int x, int y, int y0, int y1, uint16_t c, int 
  * furthest it can be, 1.1: the 4 px margin), is not drawn, so it is not worked out; nor is a drop that no row of the view shows, or
  * that a block hides. A strip then looks only at the drops whose rows reach it. */
 #define WX_LIST 112
-static uint8_t wx_mask[((2 * RAIN_R + 1) * (2 * RAIN_R + 1) * 2 + 7) / 8];
-static uint8_t wx_rows[WX_LIST];                           /* low nibble: the first step, high: the last */
-static bool wx_masked;                                     /* the above are this frame's */
+RSH uint8_t wx_mask[((2 * RAIN_R + 1) * (2 * RAIN_R + 1) * 2 + 7) / 8];
+RSH uint8_t wx_rows[WX_LIST];                           /* low nibble: the first step, high: the last */
+RSH bool wx_masked;                                     /* the above are this frame's */
 
 /* One drop of column (x, z), its q-th: drawn over rows y0..y1 when fb is not 0 (else only whether it shows at all, and which
  * rows: *r0..*r1). The finished picture is what it always was: the order of the tests changed, not what they test. */
@@ -1510,7 +1528,7 @@ static void weather_prep(void)
     wx_masked = false;
     if (!wx_on || cam.map) return;
     int dens = wx_snow ? wx_on * 120 / 255 : wx_on * 200 / 255;
-    int top = ffloor(P.y) + RAIN_TOP, px = ffloor(P.x), pz = ffloor(P.z);
+    int top = ffloor(wx_y()) + RAIN_TOP, px = ffloor(wx_x()), pz = ffloor(wx_z());
     float lean = (float)climate_wind(pz) * (0.05f + 0.1f * (float)wx_on / 255.0f);
     float lean_a = lean < 0 ? -lean : lean, fxa = cam.fx < 0 ? -cam.fx : cam.fx, fza = cam.fz < 0 ? -cam.fz : cam.fz;
     float rxa = cam.rx < 0 ? -cam.rx : cam.rx, rza = cam.rz < 0 ? -cam.rz : cam.rz;
@@ -1541,11 +1559,18 @@ static void weather_prep(void)
     wx_masked = true;
 }
 
+void render_hold(bool on, int wet, int snow, int t, float x, float y, float z)   /* photo.c: the weather of the photo on screen (on false: live again) */
+{
+    wx_hold.on = on; wx_hold.x = x; wx_hold.y = y; wx_hold.z = z;
+    if (on || wet >= 0) { wx_on = (uint8_t)wet; wx_snow = (uint8_t)snow; wx_t = (uint16_t)t; wx_masked = false; }
+}
+void render_hold_get(int *wet, int *snow, int *t) { *wet = wx_on; *snow = wx_snow; *t = wx_t; }   /* (what a photo takes with it) */
+
 void view_weather(uint16_t *fb, int y0, int y1)
 {
     if (!wx_on || cam.map) return;
     if (!wx_masked) weather_prep();
-    int top = ffloor(P.y) + RAIN_TOP, px = ffloor(P.x), pz = ffloor(P.z);
+    int top = ffloor(wx_y()) + RAIN_TOP, px = ffloor(wx_x()), pz = ffloor(wx_z());
     float lean = (float)climate_wind(pz) * (0.05f + 0.1f * (float)wx_on / 255.0f);   /* blocks across for each block fallen */
     int s0 = wx_step(y0), s1 = wx_step(y1 - 1), mi = 0, li = 0;
     for (int dz = -RAIN_R; dz <= RAIN_R; dz++) for (int dx = -RAIN_R; dx <= RAIN_R; dx++, mi += 2) {
@@ -1606,7 +1631,7 @@ static void add_rim(float x, float y, float z, float sw, float sh, const uint8_t
     const uint16_t pal[2] = {c, c2};
     add_pal(x, y, z, sw, sh, px, w, h, pal, 2, false, scale565(c, 4));
 }
-static bool pal_half;                      /* the next add_pal is see-through (add_webs) */
+RSH bool pal_half;                      /* the next add_pal is see-through (add_webs) */
 static void add_pal(float x, float y, float z, float sw, float sh, const uint8_t *px, int w, int h, const uint16_t *c, int nc, bool glow, uint16_t rim)   /* texel i + 1 in colour c[i]; a rim if not 0 */
 {
     float cx = x - cam.ex, cy = y - cam.ey, cz = z - cam.ez;
@@ -2314,10 +2339,10 @@ static void sky_rows(void);
 /* ---------- clouds (climate.c's map): drawn on the sky at CL_Y, their shadows on the sunlit ground ---------- */
 #define CL_Y     100.0f                    /* their base: over the highest ground */
 #define CL_SHADE 190                       /* a shadow: 26% darker (the sun's direct light gone, the sky's left) */
-static bool cl_on, cl_shade;               /* this frame: clouds in the sky; their shadows (by day) */
-static float cl_ox, cl_oz;                 /* the map's corner in world blocks this frame */
-static uint16_t cl_lit, cl_dark;           /* a cloud's sunlit top colour, a rain cloud's grey underside (sky_rows) */
-static uint16_t sky_row[RH];               /* the sky by elevation: the zenith deeper and bluer, the horizon paler and warmer (sunset: orange under a violet sky; night: a lighter band the hills stand against), from the hour's one colour (sky_col); the fog's colour is the horizon's, so distance and sky agree. One colour per ray row, set up with the camera (sky_rows, and the water's mirror reads it) */
+RSH bool cl_on, cl_shade;               /* this frame: clouds in the sky; their shadows (by day) */
+RSH float cl_ox, cl_oz;                 /* the map's corner in world blocks this frame */
+RSH uint16_t cl_lit, cl_dark;           /* a cloud's sunlit top colour, a rain cloud's grey underside (sky_rows) */
+RSH uint16_t sky_row[RH];               /* the sky by elevation: the zenith deeper and bluer, the horizon paler and warmer (sunset: orange under a violet sky; night: a lighter band the hills stand against), from the hour's one colour (sky_col); the fog's colour is the horizon's, so distance and sky agree. One colour per ray row, set up with the camera (sky_rows, and the water's mirror reads it) */
 
 static inline __attribute__((always_inline)) int cl_dens(float cx, float cz)   /* the map, bilinear, at cell coordinates */
 {
@@ -2360,9 +2385,9 @@ static inline bool cl_shades(float cx, float cz)          /* a cloud over this g
 /* The clouds on one row of grid corners: each corner's cover al (0-30) and grey mx (0 a fair cloud's white, 32 a rain
    cloud's underside), from the map's thickness and the kind there, its texture, and a veil's halo; the pixels between
    blend, as the view's own samples do. A row is worked out once a frame (a block row's bottom is the next one's top). */
-static uint8_t cl_al[NCORES][2][RW / G + 1], cl_mx[NCORES][2][RW / G + 1];
-static uint32_t cl_gen[NCORES][2];
-static int16_t cl_j[NCORES][2];
+RSH uint8_t cl_al[NCORES][2][RW / G + 1], cl_mx[NCORES][2][RW / G + 1];
+RSH uint32_t cl_gen[NCORES][2];
+RSH int16_t cl_j[NCORES][2];
 static inline void cl_look(int k, int d, float u0, float v0, float foot, int *al, int *mx)   /* kind k at thickness d, at (u0, v0) cells in the air's frame */
 {
     int A = cloud_al(k, d), X = cloud_mx(k, d);
@@ -2522,7 +2547,7 @@ void cam_setup(void)
     nvis = 0;
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type) add_sprite(&mobs[i]);
     static const uint8_t twinkle[9] = {0, 1, 0, 1, 1, 1, 0, 1, 0};   /* food's glint: a small star of its own light */
-    if (!eye_over) for (int k = 0; k < NFX; k++) {
+    if (!eye_over && !still) for (int k = 0; k < NFX; k++) {
         if (!fx[k].life) continue;
         if (fxg[k] == 6) { add_shape(fx[k].x, fx[k].y, fx[k].z, 0.4f, 0.4f, twinkle, 3, 3, fx[k].c, true); continue; }
         add_dot(fx[k].x, fx[k].y, fx[k].z, fxg[k] == 3 ? 0.3f + (130 - fx[k].life) * 0.004f : fxg[k] == 4 ? 0.02f + (24 - fx[k].life) * 0.003f : fxg[k] == 5 ? 0.025f : fxg[k] ? 0.15f : 0.11f, fx[k].c);
@@ -2533,7 +2558,7 @@ void cam_setup(void)
         me.mx = fcos(e.myaw); me.mz = fsin(e.myaw);
         add_sprite(&me);
     }
-    if (!eye_over) { add_fish(); add_small(); add_signs(); }
+    if (!eye_over && !still) { add_fish(); add_small(); add_signs(); }
 }
 
 /* ---------- sampling ---------- */
@@ -2547,11 +2572,16 @@ void cam_setup(void)
 /* Levels of flowing water already looked up (until the world changes): a view
  * of it asks for the same few hundred cells again and again, each an edit-table lookup. */
 #define WLC_N 128
-static struct { int16_t x, z; uint8_t y, lvl, flow, cn[4]; } wlcs[NCORES][WLC_N];   /* flow 0: flow and cn not worked out yet */
-static uint32_t wlc_vers[NCORES];
+RSH struct { int16_t x, z; uint8_t y, lvl, flow, cn[4]; } wlcs[NCORES][WLC_N];   /* flow 0: flow and cn not worked out yet */
+RSH uint32_t wlc_vers[NCORES];
 #define wlc     wlcs[CORE]                  /* (each core fills its own: drawing on two cores) */
 #define wlc_ver wlc_vers[CORE]
 
+#ifdef RENDER_REC
+#define WLC_REC 1                                  /* (the recording copy shares this cache with the drawing copy but must ask the world of every water cell it meets, to record the reads) */
+#else
+#define WLC_REC 0
+#endif
 static int wlc_slot(int x, int y, int z)       /* the cache entry of a WATER cell, filled with its level */
 {
     if (wlc_ver != world_ver) {
@@ -2559,7 +2589,7 @@ static int wlc_slot(int x, int y, int z)       /* the cache entry of a WATER cel
         wlc_ver = world_ver;
     }
     unsigned k = ((unsigned)x * 7u + (unsigned)z * 13u + (unsigned)y * 3u) & (WLC_N - 1);
-    if (wlc[k].x != x || wlc[k].z != z || wlc[k].y != y) {
+    if (WLC_REC || wlc[k].x != x || wlc[k].z != z || wlc[k].y != y) {
         wlc[k].x = (int16_t)x; wlc[k].z = (int16_t)z; wlc[k].y = (uint8_t)y;
         wlc[k].lvl = (uint8_t)water_level(x, y, z); wlc[k].flow = 0;
     }
@@ -2644,7 +2674,7 @@ static __attribute__((noinline)) void low_water(float ox, float oy, float oz, fl
         else if (!lvl) h->flow = 0;
         else {                                              /* worked out once per cell */
             int k = wlc_slot(c[0], c[1], c[2]);
-            if (!wlc[k].flow) {
+            if (WLC_REC || !wlc[k].flow) {
                 uint8_t cn[4];
                 int f = flow_of(c[0], c[1], c[2], wh);
                 corners_of(c[0], c[1], c[2], cn);
@@ -2762,14 +2792,19 @@ static __attribute__((noinline)) void grass_patch(float wx, float wz, int lv, sa
    sun_L), of any ctop or of the window (render_frame, before the cores split), only read by the draw. A face the map clears skips
    the march; any other is marched as always. */
 #define SM_E 0.015f
-static uint8_t sm_tab[WIN * WIN / 2];
+RSH uint8_t sm_tab[WIN * WIN / 2];
 #if LK_GOV
 static bool gov_smb;                       /* the sun map was rebuilt since the governor last looked (render_gov_step) */
 #endif
-static struct { int ox, oz, rox, roz; uint32_t ver; float L[3]; bool ok; } sm;
-static bool sm_uses[NCORES];                              /* this frame's check (rows) said the map is current */
+RSH struct { int ox, oz, rox, roz; uint32_t ver; float L[3]; bool ok; } sm;
+RSH bool sm_uses[NCORES];                              /* this frame's check (rows) said the map is current */
+RSH bool sm_off;                                       /* a photo drawn from its shell: the shell holds no ctop, so no map (shell.c) */
+void render_photo(bool on, bool shell) { still = on; sm_off = shell; }   /* photo.c: a photo is up (on); drawn from its shell (no sun map) */
 static inline bool sm_current(void)
 {
+#ifdef RENDER_REC
+    return false;                                      /* (the recording copy neither reads nor builds the shared map) */
+#endif
     return sm.ok && sun_on && sm.ox == ox && sm.oz == oz && sm.rox == rox && sm.roz == roz && sm.ver == ctop_ver &&
            fabsf(sun_L[0] - sm.L[0]) <= SM_E && fabsf(sun_L[1] - sm.L[1]) <= SM_E && fabsf(sun_L[2] - sm.L[2]) <= SM_E;
 }
@@ -2991,7 +3026,7 @@ static __attribute__((noinline, cold)) void shade_m(const hit_t *h, float ox, fl
 #endif
 
 static inline uint16_t miss_fog(int t) { int w = TCAP - 1 - t; return w <= 0 ? cam.fogu : w >= 32 ? cam.fogc : blend565(cam.fogu, cam.fogc, w); }   /* a fog miss: t says the daylight there */
-static uint16_t fog_nows[NCORES];   /* the fog colour the next colour() fades to: tinted() sets it by whether rock is overhead */
+RSH uint16_t fog_nows[NCORES];   /* the fog colour the next colour() fades to: tinted() sets it by whether rock is overhead */
 #define fog_now fog_nows[CORE]
 static inline uint16_t color(int b, int po, int face, int k, int tg, int u, int v, int t);
 
@@ -3331,7 +3366,7 @@ static __attribute__((noinline, cold)) void trace_m(int i, int j, samp_t *s) { t
 #endif
 #define trace_call trace_raw
 
-static int plot_ys0[NCORES], plot_ys1[NCORES];   /* the screen rows rows() may write (a strip's: no others exist) */
+RSH int plot_ys0[NCORES], plot_ys1[NCORES];   /* the screen rows rows() may write (a strip's: no others exist) */
 #define plot_y0 plot_ys0[CORE]
 #define plot_y1 plot_ys1[CORE]
 
@@ -3491,9 +3526,9 @@ void render_creature_info(int type, int *tw, int *th, float *bw, float *bh, int 
 }
 
 /* Per core (drawing on two cores): */
-static samp_t row_bufs[NCORES][2][RW / G + 1];   /* two rows of grid corners */
-static uint32_t cont_gens[NCORES];               /* the frame cont_gj is from */
-static int cont_gjs[NCORES] = {[0 ... NCORES - 1] = -1}, cont_ats[NCORES];   /* the last grid row traced (in row_buf[cont_at]): the next strip starts there */
+RSH samp_t row_bufs[NCORES][2][RW / G + 1];   /* two rows of grid corners */
+RSH uint32_t cont_gens[NCORES];               /* the frame cont_gj is from */
+RSH int cont_gjs[NCORES] RINIT({[0 ... NCORES - 1] = -1}), cont_ats[NCORES];   /* the last grid row traced (in row_buf[cont_at]): the next strip starts there */
 
 /* A new frame (or a full redraw) starts: strips drawn from here on may share the grid row between
    them. whole: all of the view is drawn this time, so moving water in it is found again. */
@@ -3547,6 +3582,10 @@ static void sm_entry(const uint8_t *M, const sm_steps_t *S, int u, int v)   /* t
 
 static void sm_build(void)
 {
+#ifdef RENDER_REC
+    return;
+#endif
+    if (sm_off) { sm.ok = false; return; }
 #ifdef LK_NOSUNMAP                                         /* measurement only (hal_shell.c): every face marches, so every cell its march reads is known */
     sm.ok = false; return;
 #endif

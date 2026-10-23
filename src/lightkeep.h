@@ -266,6 +266,7 @@ typedef struct {
 #include "lands.h"
 #include "album.h"
 #include "photo.h"
+#include "shell.h"
 #include "title.h"
 #include "guide.h"
 #include "plan.h"

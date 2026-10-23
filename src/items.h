@@ -30,6 +30,8 @@ int  food_stock(void);                                /* the stomach and the foo
 int  wild_food_k(int stock);                          /* wild food's odds, in 256ths (16 .. 1024) */
 void apple_set(uint32_t hour);                        /* the ripe apples' share from the stock, once a game hour (and on a new hour key) */
 bool leaf_apple(int x, int y, int z);                 /* this leaf holds a ripe apple: drawn on it, given when it breaks */
+void apple_get(uint16_t *cut, uint8_t *salt);           /* the crop now, and held as a photo's (or live again) */
+void apple_hold(bool on, uint16_t cut, uint8_t salt);
 uint32_t apple_sig(void);                             /* changes when the apples shown change */
 size_t food_ram(void);
 int  wild_meat(uint32_t r);                           /* a boar's meat, r random */

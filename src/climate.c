@@ -974,6 +974,13 @@ static void clouds_work(void)                              /* one frame's share 
     }
 }
 
+static void clouds_step(void);
+void clouds_settle(void)                                   /* the clouds of the time now, whole (a photo's hour just set: its sky in its first frame) */
+{
+    clouds_step();
+    while (cj.live) clouds_work();
+}
+
 static void clouds_step(void)
 {
     int drift = drift_now(), w = climate_wind(ffloor(P.z));
@@ -1022,6 +1029,8 @@ int climate_fog_at(int x, int z)
     return k * (deep > 6 ? 6 : deep) * 255 / (256 * 6);
 }
 int climate_fog(void) { return fog_now; }
+void climate_feel(int *wet, int *snow, int *fog) { *wet = wet_now; *snow = snow_now; *fog = fog_now; }   /* (a photo takes the air with it) */
+void climate_feel_set(int wet, int snow, int fog) { wet_now = (uint8_t)wet; snow_now = (uint8_t)snow; fog_now = fog_aim = (uint8_t)fog; }
 
 uint32_t cover_sig(void)
 {

@@ -13,6 +13,7 @@
  * edits, so light sources are found by scanning the edit table; light is
  * flooded through non-opaque cells.
  */
+#define LK_WORLD_C 1                       /* (world.h: under LK_SHELLREC edit_find is hooked inside here) */
 #include "lightkeep.h"
 
 uint8_t  vox[WIN * WIN * WH];
@@ -892,6 +893,7 @@ bool edit_pack(edit_t *e, int x, int y, int z, int b)
 }
 
 static int  nwater;                        /* edits holding water: flowing, or a source */
+static int ov_base = -1;                   /* a shell photo's edits are appended from here (edits_overlay) */
 static bool wet_edit(int b) { return b == WATER || b > WFLOW; }
 
 /* Every change to an edit goes through here or edit_changed: the next save writes what changed. */
@@ -918,9 +920,6 @@ static bool edit_set(int x, int y, int z, int b)
     return true;
 }
 
-#ifdef LK_SHELLREC
-void (*sh_rd)(int kind, int a, int b, int c);
-#endif
 edit_t *edit_find(int x, int y, int z)
 {
     SH_RD(SHK_EDIT, x, y, z);
@@ -988,7 +987,7 @@ void world_reset(uint32_t seed)
 #if LK_FAR
     far_reset();
 #endif
-    nedits = nwater = 0;
+    nedits = nwater = 0; ov_base = -1;
     memset(ebucket, 0, sizeof ebucket);
     edit_chunks_free();
     edits_saved();
@@ -1625,6 +1624,7 @@ void world_load_begin(float px, float pz)
 }
 
 bool world_loading(void) { return ld.on; }
+void world_load_cancel(void) { ld.on = false; pend_n = 0; job_n = 0; job_made = false; }   /* (a shell photo fills the window) */
 int world_loading_done(void) { return ld.on ? ld.n0 * 100 / (WIN * WIN) : 100; }
 
 static void ld_apply(void)                                 /* the batch the job made is finished; the next is picked */
@@ -2233,6 +2233,60 @@ void world_waiting(int *crops, int *saplings)
         else if (e->b == SAPLING && in_window(edit_x(e), edit_z(e)) && tree_room(edit_x(e), e->y, edit_z(e))) ++*saplings;
     }
 }
+
+
+/* ---------- a photo's visible shell (shell.c) ---------- */
+
+/* Nothing of the window is pending (a window being made, rows streaming, light work): false while one is being made. Else all of it is
+ * finished here, at once, so the camera's world is the whole one (the photo's recorder keeps its tables in the light flood's scratch,
+ * which nothing uses while the camera is up). */
+bool world_quiet(void)
+{
+    if (ld.on) return false;
+    if (pend_n || job_n || pa_n || ld_n || lt_on) world_stream_flush();
+    return true;
+}
+
+void world_scratch(uint8_t **q, size_t *qn, uint8_t **v, size_t *vn)
+{
+    *q = (uint8_t *)lq; *qn = sizeof lq; *v = lvis; *vn = sizeof lvis;
+}
+
+/* A shown shell photo's edits: the table is swapped for the edits the shell holds (the live ones are hidden by an empty hash, the
+ * shell's are appended after them); the photo's drawing asks edit_find as it did when the photo was taken. */
+bool edits_overlay(const sedit_t *l, int n, uint16_t *save)
+{
+    if (ov_base >= 0 || nedits + n > LK_EDIT_CAP) return false;
+    int base = nedits;
+    for (int i = 0; i < n; i++) {
+        if (!edit_pack(&edits[nedits], ox + l[i].x, l[i].y, oz + l[i].z, l[i].b)) {
+            for (int j = base; j < nedits; j++) ecn[edits[j].ch]--;
+            nedits = base;
+            return false;
+        }
+        nedits++;
+    }
+    memcpy(save, ebucket, sizeof ebucket);
+    memset(ebucket, 0, sizeof ebucket);
+    for (int i = base; i < nedits; i++) {
+        unsigned k = ebucket_of(edit_x(&edits[i]), edit_z(&edits[i]));
+        edits[i].next = ebucket[k];
+        ebucket[k] = (uint16_t)(i + 1);
+    }
+    ov_base = base;
+    edit_gen++; world_ver++;
+    return true;
+}
+
+void edits_overlay_end(const uint16_t *save)
+{
+    if (ov_base < 0) return;
+    for (int j = ov_base; j < nedits; j++) ecn[edits[j].ch]--;
+    nedits = ov_base; ov_base = -1;
+    memcpy(ebucket, save, sizeof ebucket);
+    edit_gen++; world_ver++;
+}
+bool edits_overlaid(void) { return ov_base >= 0; }
 
 size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof ctop_dirty + sizeof ctop_nd + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
                               sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld

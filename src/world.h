@@ -36,6 +36,10 @@ extern void (*sh_rd)(int kind, int a, int b, int c);   /* VOX: a = the cell's in
 #else
 #define SH_RD(k, a, b, c) ((void)0)
 #endif
+#if defined(LK_SHELLREC) && !defined(LK_WORLD_C)
+static inline edit_t *edit_find_h(int x, int y, int z) { SH_RD(SHK_EDIT, x, y, z); return edit_find(x, y, z); }
+#define edit_find edit_find_h              /* (the recording copy of the drawing asks of every edit; world.c's own are asked inside) */
+#endif
 #define SKY_R  6                           /* skylight reaches this far sideways (blocks) */
 extern uint8_t  colh[WIN * WIN], colhd[WIN * WIN][SKY_R], ctop[WIN * WIN];   /* ctop: highest block of any kind + 1 */
 extern uint32_t ctop_ver;
@@ -349,6 +353,15 @@ bool crop_flooded(int x, int y, int z);    /* a crop there (y its cell) under a 
 #define AWAY_MAX    20                      /* world years at most for one return (a quarter of the ages' swing) */
 void world_waiting(int *crops, int *saplings);   /* growing now: crops anywhere, saplings in the window */
 size_t world_ram(void);
+/* a photo's visible shell (shell.c) */
+typedef struct { uint8_t x, z, y, b; } sedit_t;         /* an edit: x, z from the window's first column */
+bool world_quiet(void);
+void world_load_cancel(void);
+void world_scratch(uint8_t **q, size_t *qn, uint8_t **v, size_t *vn);
+#define EDIT_BUCKETS_N 1024                                /* (world.c's hash heads: the overlay's save is this many uint16) */
+bool edits_overlay(const sedit_t *l, int n, uint16_t *save);
+void edits_overlay_end(const uint16_t *save);
+bool edits_overlaid(void);
 
 /* How high the water in a WATER cell stands, in 1/16: flowing water drops 2/16
  * a level (level 1 14/16 .. level 7 2/16), sources and falling water are full.

@@ -108,9 +108,10 @@ int block_drop(int b, uint32_t r, int *n)
 static uint16_t apple_cut;
 static uint8_t apple_salt;                  /* the season's: a new crop each season */
 static uint32_t apple_hr = ~0u;
+static bool apple_held;                     /* a photo on screen: the crop it was taken with (apple_hold) */
 void apple_set(uint32_t hour)
 {
-    if (hour == apple_hr) return;
+    if (apple_held || hour == apple_hr) return;
     apple_hr = hour;
     apple_salt = (uint8_t)season_now();
     uint32_t den = season_now() == AUTUMN ? 5 : 20, c = 256u * 11 * (uint32_t)wild_food_k(food_stock()) / (den * 12);
@@ -120,8 +121,14 @@ bool leaf_apple(int x, int y, int z)
 {
     return (hash4(x, y, z, 97 + apple_salt) & 0xFFFF) < apple_cut;
 }
+void apple_get(uint16_t *cut, uint8_t *salt) { *cut = apple_cut; *salt = apple_salt; }
+void apple_hold(bool on, uint16_t cut, uint8_t salt)   /* photo.c: the crop of a photo shown (on), then the live one again (off) */
+{
+    apple_held = on;
+    if (on) { apple_cut = cut; apple_salt = salt; } else apple_hr = ~0u;
+}
 uint32_t apple_sig(void) { return apple_cut | (uint32_t)apple_salt << 16; }
-size_t food_ram(void) { return sizeof apple_cut + sizeof apple_salt + sizeof apple_hr; }
+size_t food_ram(void) { return sizeof apple_cut + sizeof apple_salt + sizeof apple_hr + sizeof apple_held; }
 
 /* Food on hand, in points: the stomach and every food carried (raw meat at what it gives raw). */
 int food_stock(void)

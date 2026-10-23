@@ -64,6 +64,7 @@ extern const ck_look_t ck_look[NCK];
 static inline int cloud_al(int k, int d) { const ck_look_t *l = &ck_look[k]; int a = (d - l->d0) * l->ag >> 6; return a < 0 ? 0 : a > l->amax ? l->amax : a; }
 static inline int cloud_mx(int k, int d) { const ck_look_t *l = &ck_look[k]; int m = (d - l->e0) * l->mg >> 6; return m < l->mlo ? l->mlo : m > l->mhi ? l->mhi : m; }
 #define CL_SHADOW 18                        /* a cloud this covering shades the ground (not a thin high one) */
+void clouds_settle(void);                 /* finish the cloud map for the time now (a photo's hour) */
 uint32_t clouds_sig(void);                /* changes when the clouds seen move */
 int  tree_share(int x, int z);            /* of 96 tree cells, how many hold a tree here (0: none) */
 #define WARMEST 13                          /* the world day of its year summer peaks: late in summer (8..16), the sea's lag */
@@ -105,6 +106,8 @@ uint32_t climate_plume_sig(void);
 void climate_plumes_clear(void);            /* (a world loaded, a test) */
 int  climate_ground_wet(void);              /* the open ground there: wets in rain over seconds, dries over a minute */
 int  climate_fog_at(int x, int z);         /* the fog it is coming to there now: 0 none .. 255 thick (TFC's rule) */
+void climate_feel(int *wet, int *snow, int *fog);      /* the eased weather and fog where the player is, and put back (a photo shows the air it was taken in) */
+void climate_feel_set(int wet, int snow, int fog);
 int  climate_fog(void);                     /* where the player is, eased over a minute */
 int  climate_wet(void);                     /* where the player is, eased: 0 clear .. 255 */
 void climate_hold(int wet, int snow);       /* a test fixes the weather where the player is, and snow or rain (-1: free again) */

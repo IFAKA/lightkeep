@@ -94,7 +94,19 @@ static union {
         uint8_t  applied[(LK_EDIT_CAP + 7) / 8];
     } r;
     uint32_t serial[MAX_PHOTOS];           /* while an album loads: the number of the photo in each place */
+    struct {                               /* a shell photo on screen: the live edits' hash heads, then (while it opens) its bytes */
+        uint16_t save[EDIT_BUCKETS_N];
+        uint8_t  blob[SHELL_CAP];
+    } s;
+    uint16_t sink[8 * SCREEN_W];           /* while a shell is recorded: eight rows of the picture (nothing reads them) */
 } sc;
+_Static_assert(sizeof sc.s <= sizeof sc.r, "a shell open fits the scratch");
+static bool shell_up;                                      /* the photo on screen is drawn from its shell: its edits are over the table */
+static void air_back(void);
+static int      lfeel[3];                                  /* the live wet, snow and fog, and mood, while a photo's air is on */
+static uint8_t  lmood_cave, lmood_tense;
+static uint8_t  lwx_on, lwx_snow;                          /* the live weather, while a photo's is held */
+static uint16_t lwx_t;
 static int      nrest;
 
 static photo_t cur;                        /* the photo on screen */
@@ -111,6 +123,7 @@ static struct { float yaw, pitch; int flash, saved, failed, zoom; bool replaced,
 static bool     caption = true;
 static mob_t    live_mobs[MAX_MOBS];
 static uint32_t live_tod;
+static uint32_t live_day;                      /* (its day too: the sky, the clouds and the fog are of the day a photo was taken)*/
 static bool     live_saved;                /* the live world's mobs and time are in live_mobs / live_tod (a photo's world is up or coming) */
 static bool     pending;                   /* the world of the photo on screen is still being made (a job, world_load_begin) */
 static bool     returning;                 /* ... the live world is coming back the same way */
@@ -156,6 +169,7 @@ static bool thumb_gave_up;                 /* a tile's grab failed: not again un
 #define MEDS 16
 #endif
 #define MOFF(i) ((size_t)(i) * MENT)
+#define SHELL_FLAG 0x80000000u             /* in an entry's head: the entry is a photo's shell (shell.c), not a picture; the rest of the head is the same number + 1 */
 _Static_assert(LK_VIEW_W == 2 * MW && LK_VIEW_H == 2 * MH && VX == 0, "the medium picture is half the view");
 _Static_assert((size_t)MEDS * MENT <= 72u * 3840u, "a blob of the flash store holds the ring");
 #define G_COLS 5
@@ -184,17 +198,18 @@ static bool small_ok(uint32_t n)                           /* worth grabbing: in
     return cur_slot > 0 && hd.next - n <= SMALLS && !(small_bad[n % SMALLS >> 3] >> (n % SMALLS & 7) & 1) && !small_has(n);
 }
 
-static int med_find(uint32_t n)                           /* the place of photo n's medium picture (complete: its head is written last), -1 none */
+static int ring_find(uint32_t n, bool shell)             /* the place of photo n's medium picture, or its shell (complete: its head is written last), -1 none */
 {
     int b = MDB(cur_slot);
     if (cur_slot < 1) return -1;
     size_t size = svc_blob_size(b);
-    for (int i = 0; i < MEDS && MOFF(i) + MENT <= size; i++) {
+    for (int i = 0; i < MEDS && MOFF(i) + (shell ? 4 + sizeof(shell_hd_t) : MENT) <= size; i++) {
         uint32_t m;
-        if (svc_blob_read(b, MOFF(i), &m, 4) && m == n + 1) return i;
+        if (svc_blob_read(b, MOFF(i), &m, 4) && m == (n + 1 | (shell ? SHELL_FLAG : 0))) return i;
     }
     return -1;
 }
+static int med_find(uint32_t n) { return ring_find(n, false); }
 
 static int med_pick(void)                                  /* where the next one goes: a place with nothing (or cut short), else the next, else the oldest's */
 {
@@ -203,6 +218,7 @@ static int med_pick(void)                                  /* where the next one
     for (int i = 0; i < n; i++) {
         uint32_t m = 0;
         if (!svc_blob_read(b, MOFF(i), &m, 4) || m == 0) return i;
+        m &= ~SHELL_FLAG;
         if (m < low) { low = m; old = i; }
     }
     return n < MEDS ? n : old;
@@ -571,6 +587,9 @@ static void album_reset(void)
     confirm_del = false;
     grid = false;
     pending = returning = leaving = live_saved = false;     /* (a world start made its own world) */
+    if (shell_up) { shell_up = false; render_hold(false, lwx_on, lwx_snow, lwx_t, 0, 0, 0); air_back(); }
+    render_photo(false, false);
+    photo_rec_cancel();
     memset(small_bad, 0, sizeof small_bad);
     med_due = false;
 }
@@ -659,6 +678,7 @@ static void unapply_old(void)
     nrest = 0;
 }
 
+static unsigned new_at;                                    /* the place the last photo went to */
 /* The photo is written first, then the header that counts it: a cut in between loses the photo, not the album. */
 static bool commit_photo(const photo_t *p)
 {
@@ -681,6 +701,7 @@ static bool commit_photo(const photo_t *p)
     if (lost) { memmove(order, order + 1, (size_t)(nlive - 1) * sizeof *order); nlive--; }
     order[nlive++] = (uint16_t)at;                         /* the newest photo has the biggest number */
     set_taken((unsigned)at, true);
+    new_at = (unsigned)at;
     return true;
 }
 
@@ -703,6 +724,132 @@ static void snap(photo_t *p, uint8_t eyes)                 /* what view_eye sees
     }
 }
 
+
+/* ---------- a photo's visible shell, recorded when it is taken ----------
+ * The drawing's second copy (render_rec.c) draws the photo once, a few rows a frame after the click, and shell.c notes every cell, column and
+ * edit it reads. Then the shell is written to a place of the medium ring (a head that has SHELL_FLAG), a piece a frame, the head last. A photo
+ * with a shell needs no medium picture, and opens at once with no world to make. Anything in the way (a window being made, a photo on the
+ * wall under the camera, a shell over its cap, a camera left before it is written, a failed write) leaves the photo as it was before: the
+ * medium picture is grabbed after all, or not (as when the camera is left early) and it opens by making its world. */
+#define REC_ROWS 8                                         /* view rows a chunk (a grid row of the coarse picture) */
+#ifndef REC_CHUNKS
+#define REC_CHUNKS 1                                       /* chunks a frame */
+#endif
+enum { R_OFF, R_DRAW, R_WRITE };
+static struct { uint8_t st, wx_on, wx_snow, fog, cave, tense, wetn, snown, asalt; uint16_t acut; uint16_t row, wlen, woff, wx_t; bool opened; uint32_t serial; unsigned place; int at; } rec;
+static bool ring_open(int b, size_t off);
+static void place_mobs_of(const photo_t *p);
+
+static bool med_grabbing(void);
+
+static void rec_fail(void)                                 /* the shell is not made: the medium picture (grabbed as before) stays */
+{
+    rec.st = R_OFF;
+}
+
+static void rec_begin(uint32_t serial)
+{
+    rec.st = R_OFF;
+    if (cur_slot < 1 || shown >= 0 || live_saved || pending || returning || grid || scr != SC_CAMERA) return;
+    rec.st = R_DRAW; rec.row = 0; rec.serial = serial; rec.place = new_at;
+    int w, sn, t;
+    render_hold_get(&w, &sn, &t);
+    rec.wx_on = (uint8_t)w; rec.wx_snow = (uint8_t)sn; rec.wx_t = (uint16_t)t;
+    { int a, b, c; climate_feel(&a, &b, &c); rec.wetn = (uint8_t)a; rec.snown = (uint8_t)b; rec.fog = (uint8_t)c; }
+    rec.cave = mood.cave; rec.tense = mood.tense;
+    apple_get(&rec.acut, &rec.asalt);
+}
+
+static void rec_write(void);
+
+void photo_rec_cancel(void)                                /* the camera was left, or the album reset */
+{
+    if (!rec.st) return;
+    sh_rd = NULL;
+    for (int k = 0; rec.st == R_WRITE && k < 5; k++) rec_write();   /* (what is made is written out now: a head already cleared would lose the medium picture) */
+    rec.st = R_OFF;
+}
+
+static void rec_draw(void)
+{
+    photo_t p;
+    uint32_t sn;
+    if (!pload(rec.place, &p, &sn) || sn != rec.serial) { rec_fail(); return; }
+    if (!rec.row) {
+        if (!world_quiet()) { rec_fail(); return; }
+        shell_rec_begin();
+        if (!shell_rec_ok()) { rec_fail(); return; }
+    }
+    eye_t e;
+    memset(&e, 0, sizeof e);
+    e.th = TH;
+    photo_eye(&p, &e);
+    int w0, s0, t0;
+    render_hold_get(&w0, &s0, &t0);
+    uint8_t g0 = gov_lvl;
+    gfx_stats_t gfx0 = g_gfx;
+    memcpy(live_mobs, mobs, sizeof mobs);                  /* (in the camera the live creatures are kept in live_mobs; the photo's stand for the drawing) */
+    mobs_clear();
+    place_mobs_of(&p);
+    uint32_t tod0 = M.tod;
+    M.tod = p.tod;                                         /* (the sky and the sun of the moment it was taken, not of the frames since) */
+    update_sky();
+    eye_over = &e;
+    gov_lvl = 0;
+    render_photo(true, false);
+    render_hold(true, rec.wx_on, rec.wx_snow, rec.wx_t, p.px, p.py, p.pz);
+    shell_rec_hook(true);
+    render_rec_frame();
+    for (int k = 0; k < REC_CHUNKS && rec.row < LK_VIEW_H; k++, rec.row += REC_ROWS) {
+        uint16_t *fb = (uint16_t *)((uintptr_t)sc.sink - (uintptr_t)(rec.row + VY) * SCREEN_W * 2 - (uintptr_t)VX * 2);
+        render_rec_band(fb, VY + rec.row, VY + rec.row + REC_ROWS);
+    }
+    shell_rec_hook(false);
+    render_hold(false, w0, s0, t0, 0, 0, 0);
+    render_photo(false, false);
+    eye_over = NULL;
+    M.tod = tod0;
+    update_sky();
+    gov_lvl = g0;
+    g_gfx = gfx0;
+    memcpy(mobs, live_mobs, sizeof mobs);
+    if (rec.row < LK_VIEW_H) return;
+    size_t n = shell_pack((uint8_t *)&sc, SHELL_CAP, rec.wx_on, rec.wx_snow, rec.wx_t);
+    if (!n || !shell_rec_ok()) { rec_fail(); return; }
+    { shell_hd_t *hd = (shell_hd_t *)&sc; hd->fog = rec.fog; hd->cave = rec.cave; hd->tense = rec.tense; hd->wetn = rec.wetn; hd->snown = rec.snown; hd->acut = rec.acut; hd->asalt = rec.asalt; }
+    rec.wlen = (uint16_t)n; rec.woff = 0;
+    rec.at = med_find(rec.serial);                         /* (the medium picture's place: the shell goes over it) */
+    if (rec.at < 0) rec.at = med_pick();
+    rec.opened = false;
+    rec.st = R_WRITE;
+}
+
+static void rec_write(void)                                /* a piece a frame, none across a flash sector's end: one erase a frame */
+{
+    if (thumb_due || small_ok(rec.serial) || C.flash || med_due || med_grabbing()) return;   /* (the small pictures first: one blob at a time) */
+    int b = MDB(cur_slot);
+    if (!rec.opened) {                                     /* (its place cleared only now: till then the medium picture there stands) */
+        if (!ring_open(b, MOFF(rec.at))) { rec_fail(); return; }
+        rec.opened = true;
+        return;
+    }
+    size_t at = MOFF(rec.at) + 4 + rec.woff, end = (at / 3840 + 1) * 3840, n = rec.wlen - rec.woff;
+    if (n > end - at) n = end - at;
+    if (!svc_blob_write(b, at, (uint8_t *)&sc + rec.woff, n)) { rec_fail(); return; }
+    rec.woff = (uint16_t)(rec.woff + n);
+    if (rec.woff < rec.wlen) return;
+    uint32_t m = (rec.serial + 1) | SHELL_FLAG;
+    if (svc_blob_write(b, MOFF(rec.at), &m, 4) && svc_blob_sync(b)) rec.st = R_OFF;
+    else rec_fail();
+}
+
+static void rec_step(void)
+{
+    if (!rec.st) return;
+    if (scr != SC_CAMERA) { photo_rec_cancel(); return; }
+    if (rec.st == R_DRAW) rec_draw(); else rec_write();
+}
+
 static void take_photo(void)
 {
     photo_t p;
@@ -712,6 +859,7 @@ static void take_photo(void)
     C.flash = 3; C.saved = 2 * TARGET_FPS; C.failed = 0;
     thumb_due = true; thumb_serial = hd.next - 1; thumb_gave_up = false;
     med_due = true; med_serial = hd.next - 1;
+    rec_begin(med_serial);   /* (the shell, if it can be made, goes over the medium picture's place once that is written) */
     sfx(SFX_SHUTTER);
     SES.photos++;
     save_world(cur_slot);
@@ -719,16 +867,18 @@ static void take_photo(void)
 
 /* ---------- the photo wall ---------- */
 
-static void place_mobs(void)                               /* the photo's creatures, once its world is there */
+static void place_mobs_of(const photo_t *p)                /* the photo's creatures, once its world is there */
 {
     for (int i = 0; i < MAX_MOBS; i++) {
-        const pmob_t *q = &cur.mob[i];
+        const pmob_t *q = &p->mob[i];
         mob_t *m = &mobs[i];
         if (!q->type) continue;
         m->type = q->type; m->hat = q->hat; m->love = q->love; m->hurt = q->hurt;
         m->x = q->x; m->y = q->y; m->z = q->z; m->mx = q->mx; m->mz = q->mz;
     }
 }
+
+static void place_mobs(void) { place_mobs_of(&cur); }
 
 /* The world being made is in: its creatures stand. True on the call that found it done. */
 static bool settle(void)
@@ -740,32 +890,96 @@ static bool settle(void)
     return true;
 }
 
+static void air_back(void) { climate_feel_set(lfeel[0], lfeel[1], lfeel[2]); mood.cave = lmood_cave; mood.tense = lmood_tense; apple_hold(false, 0, 0); }
+
+static void undo_shown(void)                               /* the photo on screen goes: its edits (or the table's) back */
+{
+    if (shell_up) {
+        shell_close(sc.s.save);
+        shell_up = false;
+        render_hold(false, lwx_on, lwx_snow, lwx_t, 0, 0, 0);
+        air_back();
+        render_photo(false, false);
+    } else {
+        unapply_old();
+        render_photo(false, false);
+    }
+}
+
+/* Photo p's shell, if it has one that opens: the window holds only it (no world is made), the weather is held as it was. */
+#ifdef LK_DEV
+bool photo_noshell;
+int photo_shells(void)
+{
+    int k = 0;
+    for (int i = 0; i < MEDS && cur_slot > 0; i++) {
+        uint32_t m = 0;
+        if (MOFF(i) + 4 <= svc_blob_size(MDB(cur_slot)) && svc_blob_read(MDB(cur_slot), MOFF(i), &m, 4) && (m & SHELL_FLAG)) k++;
+    }
+    return k;
+}
+bool photo_rec_busy(void) { return rec.st != R_OFF; }
+#endif
+
+static bool open_shell(const photo_t *p, uint32_t serial)
+{
+#ifdef LK_DEV
+    if (photo_noshell) return false;
+#endif
+    int at = ring_find(serial, true);
+    if (at < 0) return false;
+    shell_hd_t h;
+    int b = MDB(cur_slot);
+    if (!svc_blob_read(b, MOFF(at) + 4, &h, sizeof h) || sizeof h + h.nbytes > SHELL_CAP) return false;
+    size_t n = sizeof h + h.nbytes;
+    if (!svc_blob_read(b, MOFF(at) + 4, sc.s.blob, n)) return false;
+    world_load_cancel();
+    int w, sn, t;
+    render_hold_get(&w, &sn, &t);
+    if (!shell_open(sc.s.blob, n, sc.s.save, &h)) return false;   /* (the window is then air: the caller makes the world) */
+    lwx_on = (uint8_t)w; lwx_snow = (uint8_t)sn; lwx_t = (uint16_t)t;
+    climate_feel(&lfeel[0], &lfeel[1], &lfeel[2]); lmood_cave = mood.cave; lmood_tense = mood.tense;
+    climate_feel_set(h.wetn, h.snown, h.fog); mood.cave = h.cave; mood.tense = h.tense;   /* (the air it was taken in) */
+    apple_hold(true, h.acut, h.asalt);                     /* (and its crop of apples) */
+    shell_up = true;
+    render_photo(true, true);
+    render_hold(true, h.wx_on, h.wx_snow, h.wx_t, p->px, p->py, p->pz);
+    return true;
+}
+
 static bool show(int k)
 {
     photo_t p;
     uint32_t serial;
     if (!pload(order[k], &p, &serial)) return false;
-    if (!live_saved) { memcpy(live_mobs, mobs, sizeof mobs); live_tod = M.tod; live_saved = true; }
-    if (shown >= 0) unapply_old();
+    if (!live_saved) { memcpy(live_mobs, mobs, sizeof mobs); live_tod = M.tod; live_day = M.day; live_saved = true; }
+    if (shown >= 0) undo_shown();
     held_light(0, 0, 0, 0);                                    /* the player's torch is not in the photo */
     shown = k;
     cur = p; cur_serial = serial;
-    apply_old(serial);
-    M.tod = p.tod;
+    M.tod = p.tod; M.day = p.day;
     update_sky();
     lands_asof(true, p.rday, p.day);                       /* its lands as they were that day */
-    world_load_begin(p.x, p.z);                            /* made over the next frames; the view shows its small picture meanwhile */
-    pending = true; returning = false;
     mobs_clear();
     tgt_y = -1; crack_stage = 0;
+    if (open_shell(&p, serial)) {                          /* at once: nothing to make */
+        { float x0 = P.x, z0 = P.z; P.x = p.px; P.z = p.pz; clouds_settle(); P.x = x0; P.z = z0; }   /* (the sky of where and when it was taken, not of where and when you stand) */
+        place_mobs_of(&p);
+        pending = returning = false;
+        return true;
+    }
+    render_photo(false, false);
+    apply_old(serial);
+    world_load_begin(p.x, p.z);                            /* made over the next frames; the view shows its small picture meanwhile */
+    pending = true; returning = false;
     return true;
 }
 
 static void live_begin(void)                               /* the live world starts coming back (shown: a photo's is up) */
 {
-    unapply_old();
+    undo_shown();
     shown = -1;
-    M.tod = live_tod;
+    M.tod = live_tod; M.day = live_day;
     update_sky();
     lands_asof(false, 0, 0);
     world_load_begin(P.x, P.z);
@@ -776,7 +990,7 @@ static void leave(void)                                    /* B, or no photo lef
 {
     confirm_del = false;
     if (!in_world) {                                       /* the title's world is made again by title_back: only the state goes back */
-        if (shown >= 0) { unapply_old(); shown = -1; M.tod = live_tod; update_sky(); lands_asof(false, 0, 0); }
+        if (shown >= 0) { undo_shown(); shown = -1; M.tod = live_tod; M.day = live_day; update_sky(); lands_asof(false, 0, 0); }
         if (live_saved) { memcpy(mobs, live_mobs, sizeof mobs); live_saved = false; }
         pending = returning = leaving = false;
         menu_pop();
@@ -939,6 +1153,7 @@ static void grid_update(const input_t *in, int dx, int dy)
 void photo_update(const input_t *in, int dx, int dy)
 {
     if (scr == SC_CAMERA) {
+        rec_step();
         int z = !!(in->pressed & BTN_Y) - !!(in->pressed & BTN_X);   /* the mouse wheel */
         if (C.flash) C.flash--;
         if (C.saved) C.saved--;
@@ -1024,10 +1239,12 @@ static bool ring_open(int b, size_t off)
     return ok && svc_blob_write(b, off, &m, 4);
 }
 
+static bool med_grabbing(void) { return gr.med; }
+
 bool photo_grab_begin(void)
 {
     gr.small = gr.thumb = gr.med = false;
-    if (scr != SC_CAMERA) med_due = false;                 /* (a camera left: the view is no longer the photo's) */
+    if (scr != SC_CAMERA) { med_due = false; photo_rec_cancel(); }   /* (a camera left: the view is no longer the photo's) */
     if (world_loading()) return false;                     /* no picture yet: the view is the placeholder */
     if (cur_slot <= 0 || (scr != SC_CAMERA && scr != SC_PHOTOS) || (scr == SC_CAMERA && C.flash)) return false;
     if (thumb_due && scr == SC_CAMERA && small_ok(thumb_serial)) { gr.small = true; gr.n = thumb_serial; }
@@ -1317,5 +1534,5 @@ void photos_read(void)
 
 size_t photos_ram(void)
 {
-    return sizeof hd + sizeof jh + sizeof tail + sizeof sc + sizeof order + sizeof taken + sizeof cur + sizeof C + sizeof live_mobs + sizeof live_tod + 8 + 16 + 16;
+    return sizeof hd + sizeof jh + sizeof tail + sizeof sc + sizeof order + sizeof taken + sizeof cur + sizeof C + sizeof live_mobs + sizeof live_tod + sizeof live_day + sizeof lfeel + 2 + 8 + 16 + 16 + sizeof rec + 8 + shell_ram();
 }
