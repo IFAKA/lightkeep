@@ -1180,7 +1180,11 @@ void game_init(void)
 #ifdef LK_AUTO_SEED
         chosen_seed = LK_AUTO_SEED;
 #endif
+#ifdef LK_AUTO_SLOT
+        start_world(LK_AUTO_SLOT, LK_AUTO_MODE);           /* (tests) a numbered slot: photos need one */
+#else
         start_world(-1, LK_AUTO_MODE);
+#endif
     } else {
         load_title_world();
         menu_open(SC_TITLE, 0);
