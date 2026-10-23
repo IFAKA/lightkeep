@@ -40,6 +40,7 @@
 #define LK_FAR      1
 #endif
 #define FAR_S       4                      /* the far grid: one sample per FAR_S x FAR_S blocks, */
+#define FAR_JOB_MAX 6                      /* cells the job makes a frame at most (a cell is 60 k insns on the other core, counted in the governor's budget) */
 #define FAR_PER_FRAME 3                    /* cells of the far grid made a frame when the ring moved (a cell is 66 k insns: 6 a frame was a 0.4 M spike that pushed frames past 33.3 ms; twice that when the ring is a row behind) */
 #define FAR_C       28                     /* FAR_C x FAR_C of them around the player (a ring), so it reaches FAR_C / 2 * FAR_S = 56 blocks */
 #ifndef LK_ADAPT

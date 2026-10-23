@@ -88,7 +88,7 @@ __attribute__((weak)) uint32_t svc_update_insns(void) { return 0; }
 static uint32_t gov_upd;                   /* the update's instructions, peak held, decaying over 30 frames */
 static uint32_t gov_budget(void)             /* (unsigned: an update of over 1.9 M instructions leaves no budget, 0, and the coarsest level; it must not wrap round to 4 G) */
 {
-    const uint32_t have = 2u * 33333u * LK_MHZ, spent = 2u * (LK_UPD_INSNS + gov_upd) * 44u / 10u + (uint32_t)world_job_n() * LK_JOB_COL * 44u / 10u;   /* (the job's columns run on the other core during the draw: their cycles count once) */
+    const uint32_t have = 2u * 33333u * LK_MHZ, spent = 2u * (LK_UPD_INSNS + gov_upd) * 44u / 10u + ((uint32_t)world_job_n() * LK_JOB_COL + (uint32_t)far_job_n() * 60000u) * 44u / 10u;   /* (the job's columns run on the other core during the draw: their cycles count once) */
     return spent >= have ? 0u : (have - spent) * 10u / 15u;   /* (the update runs on core 0 while core 1 waits: its cycles count twice) */
 }
 #define LK_GOV_BUDGET gov_budget()
