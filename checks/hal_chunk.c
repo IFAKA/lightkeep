@@ -29,7 +29,7 @@ void hal_present_rect(const uint16_t *fb, rect_t r) { (void)fb; (void)r; }
 void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 uint32_t svc_update_insns(void) { return 300000u; }
 
-extern uint32_t render_edge_ends, render_stray_ends;
+extern uint32_t render_edge_ends, render_stray_ends, render_far_calls, render_far_steps, render_far_hits;
 static uint16_t fb[SCREEN_W * SCREEN_H], fb2[SCREEN_W * SCREEN_H];
 
 static void ppm(const char *dir, const char *sc, int f, const uint16_t *px, const char *tag)
@@ -63,6 +63,7 @@ int main(int argc, char **argv)
     int bad = 0, badpx = 0, worst = 0, worst_all = 0, first = -1, last = -1, shown = 0, rows_late = 0, prevhole = 0, run = 0, longest = 0;
     long sum = 0; int edge_frames = 0; uint32_t edge_max = 0, stray_max = 0; int stray_frames = 0, stray_first = -1; int edge_at = -1;
     uint16_t prev = 0;
+    unsigned long far_calls = 0, far_steps = 0, far_hits = 0; int far_fr = 0, far_hit_frames = 0;
     for (int f = 0; f < frames; f++) {
         input_t in; memset(&in, 0, sizeof in);
         if (fly && (f == 4 || f == 8)) in.held |= BTN_A;
@@ -79,8 +80,9 @@ int main(int argc, char **argv)
         int un, pk, un2, pk2;
         world_unmade(P.x, P.z, LK_MAX_DIST, &un, &pk);
         world_unmade(P.x, P.z, WIN, &un2, &pk2);
-        render_edge_ends = render_stray_ends = 0;
+        render_edge_ends = render_stray_ends = render_far_calls = render_far_steps = render_far_hits = 0;
         game_render_full(fb);
+        if (f >= 30) { far_calls += render_far_calls; far_steps += render_far_steps; far_hits += render_far_hits; far_fr++; if (render_far_hits) far_hit_frames++; }
         if (f >= 30 && render_stray_ends) { stray_frames++; if (render_stray_ends > stray_max) stray_max = render_stray_ends; if (stray_first < 0) stray_first = f; }
         if (f >= 30) { if (render_edge_ends) edge_frames++; if (render_edge_ends > edge_max) { edge_max = render_edge_ends; edge_at = f; if (dir) ppm(dir, sc, 0, fb, "edgemax"); } }
         if (f >= 30) {
@@ -104,10 +106,18 @@ int main(int argc, char **argv)
         }
         if (dir && ((getenv("CHUNK_STRAY") && render_stray_ends > (unsigned)atoi(getenv("CHUNK_STRAY")) && f % 5 == 0) || (getenv("CHUNK_AT") && f == atoi(getenv("CHUNK_AT"))) || (un && shown < 8) || f % (getenv("CHUNK_EVERY") ? atoi(getenv("CHUNK_EVERY")) : 60) == 0 || (diff && shown < 8))) { if (un || diff) shown++; ppm(dir, sc, f, fb, un || diff ? "hole" : "f"); if (diff) ppm(dir, sc, f, fb2, "done"); }
     }
-    int ok = !bad && !badpx && !stray_frames;
+#if LK_FAR
+    /* the far view: rays that leave the made window over land must end on its ground, not in sky (some frames of every scene do), and the grid is full */
+    int far_bad = !far_hit_frames || far_empty() != 0;
+    if (far_bad) printf("far view: no ray ended on its ground, or cells still empty (%d)\n", far_empty());
+#else
+    int far_bad = 0;
+#endif
+    int ok = !bad && !badpx && !stray_frames && !far_bad;
     printf("chunk %s: %d frames, %d (frames from 30) with a column inside %d blocks not made (first %d, last %d, longest run %d frames, %d separate), worst %d columns, mean %.1f; "
            "anywhere in the window worst %d", sc, frames, bad, LK_MAX_DIST, first, last, longest, rows_late, worst, (double)sum / (frames > 30 ? frames - 30 : 1), worst_all);
     printf("; rays that ended at the window edge before the view distance: %d frames, most %u a frame (frame %d); rays that ended short NOT at the window edge (the ring seam): %d frames, most %u a frame, first at frame %d", edge_frames, (unsigned)edge_max, edge_at, stray_frames, (unsigned)stray_max, stray_first);
+    printf("; far view: %d of %d frames end rays on its ground, a frame %lu rays on (%lu ended on ground, %lu cells stepped)", far_hit_frames, far_fr, far_fr ? far_calls / (unsigned long)far_fr : 0, far_fr ? far_hits / (unsigned long)far_fr : 0, far_fr ? far_steps / (unsigned long)far_fr : 0);
     if (truth) printf("; frames that differ from the finished window: %d", badpx);
     if (ref) printf("; against the larger window: %d frames differ, most %d pixels (frame %d)", refd, refmax, refat);
     printf("\n");

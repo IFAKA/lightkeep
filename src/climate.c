@@ -85,27 +85,29 @@ void climate_job(bool on) { job_core = on ? (uint8_t)(CORE + 1) : 0; }
 /* The heights a climate reads (the column, its slope, the land upwind): a row's columns share most of them (the
    upwind points 16-72 blocks away are the next columns' too), so a row made costs a few heights a column, not eight */
 #define HC 512
-static struct { int16_t x, z; uint8_t h; } hcache[HC];
+static struct { int16_t x, z; } hcache[HC];      /* (the height in a byte array of its own: 5 B an entry, not 6 with a pad) */
+static uint8_t hcache_h[HC];
 static uint32_t hc_seed;
 static int hgt(int x, int z)
 {
-    if (hc_seed != wseed) { memset(hcache, 0xff, sizeof hcache); hc_seed = wseed; }
+    if (hc_seed != wseed) { memset(hcache, 0xff, sizeof hcache); memset(hcache_h, 0xff, sizeof hcache_h); hc_seed = wseed; }
     unsigned i = (unsigned)(x * 7 + z * 13) & (HC - 1);
     /* Both drawing cores use the cache: an entry is good when h reads the same, not 0xff, before and after its x and z
        (the writer clears h first and writes it last). */
-    volatile struct { int16_t x, z; uint8_t h; } *e = (void *)&hcache[i];
-    uint8_t h1 = e->h;
+    volatile struct { int16_t x, z; } *e = (void *)&hcache[i];
+    volatile uint8_t *eh = &hcache_h[i];
+    uint8_t h1 = *eh;
     __atomic_signal_fence(__ATOMIC_SEQ_CST);
     bool same = e->x == (int16_t)x && e->z == (int16_t)z;
     __atomic_signal_fence(__ATOMIC_SEQ_CST);
-    if (same && h1 != 0xff && e->h == h1) return h1;
+    if (same && h1 != 0xff && *eh == h1) return h1;
     uint8_t h = (uint8_t)height_at(x, z);
     if (!PUB_JOB) return h;
-    e->h = 0xff;
+    *eh = 0xff;
     __atomic_thread_fence(__ATOMIC_RELEASE);
     e->x = (int16_t)x; e->z = (int16_t)z;
     __atomic_thread_fence(__ATOMIC_RELEASE);
-    e->h = h;
+    *eh = h;
     return h;
 }
 
@@ -1136,4 +1138,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0; redo_x = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof redo_x + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof fog_now + sizeof fog_aim + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cj + sizeof cl_hold + sizeof cl_hour + sizeof sky_kind + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + sizeof scrub_grows + sizeof ptile + sizeof pt_seed + sizeof pt_xs + sizeof pt_zs + sizeof pt_ts + sizeof pt_mine + sizeof overlap + sizeof job_core + 1; }
+size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hcache_h + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof redo_x + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof fog_now + sizeof fog_aim + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cj + sizeof cl_hold + sizeof cl_hour + sizeof sky_kind + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + sizeof scrub_grows + sizeof ptile + sizeof pt_seed + sizeof pt_xs + sizeof pt_zs + sizeof pt_ts + sizeof pt_mine + sizeof overlap + sizeof job_core + 1; }

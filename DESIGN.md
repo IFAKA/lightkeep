@@ -517,6 +517,8 @@ the bottleneck line, a region's HELD n OF 3 NIGHTS), LIGHTS, NIGHTS (the book, t
   `build/report` reads them (`--tally`, `--trail`; `--hex` for the Pico's USB dump). Every new feature gets a hook.
 - **alloc.c**: which driver a visit leads with, tuned on a model of players; real play decides.
 
+- **Far view (render.c far_trace, world.c far_step; LK_FAR)**: the world no longer ends in sky 20 blocks out. A grid of 28 x 28 cells, one per 4 x 4 blocks round the player (784 B: height, and a kind: grass, sand, snow, dry, cold, lush), is made from the terrain's own formula (no stored blocks), a ring that moves a row or column as you cross a 4-block line and fills 6 cells a frame in the update. A ray that leaves the made window without a hit walks the grid (a DDA, a cell a step; out at once when it climbs above the highest ground) to 56 blocks, and where it meets ground paints that kind's flat colour, lit by the sun and ambient, in the fog: fog now ends at 56 blocks (it starts where it did), so there is no seam but a haze. No trees or blocks in it, by design. The governor drops it first, before any lighting level (its rays are in the cost model as their own sum), back only when a finer level is not possible and 600 frames have passed; while off the update spends nothing on it. `-DLK_FAR=0` and the governor's off state draw today's picture. Measured: build/chunk (every scene has frames that end rays on far ground, the grid is full), build/prof, `./scenes.sh --check`. On the Pico model the governor is already at its coarsest level in walk scenes, so the far view is mostly dropped there: a real board decides.
+
 ## Budgets (now)
 | | Used | Limit | Checked by |
 |---|---|---|---|

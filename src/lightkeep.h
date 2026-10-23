@@ -36,6 +36,12 @@
 #ifndef LK_MAX_DIST
 #define LK_MAX_DIST 20
 #endif
+#ifndef LK_FAR                             /* 1: a far view past the real blocks, a height grid (world.c far_*, render.c far_trace); 0: the world ends at LK_MAX_DIST as before */
+#define LK_FAR      1
+#endif
+#define FAR_S       4                      /* the far grid: one sample per FAR_S x FAR_S blocks, */
+#define FAR_PER_FRAME 6                    /* cells of the far grid made a frame when the ring moved */
+#define FAR_C       28                     /* FAR_C x FAR_C of them around the player (a ring), so it reaches FAR_C / 2 * FAR_S = 56 blocks */
 #ifndef LK_ADAPT
 #define LK_ADAPT    2
 #endif

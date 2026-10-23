@@ -292,6 +292,19 @@ void world_unmade(float px, float pz, int r, int *unpicked, int *picked);   /* (
 #endif
 void world_relight_all(void);               /* (a check) every cell's light made again from the sources */
 uint32_t world_cells_hash(void);            /* (a check) a hash of every cell with its light */
+#if LK_FAR
+/* The far view's grid (world.c): the ground's height and kind, one byte a FAR_S x FAR_S cell, no blocks (the same land noise gen_column uses). A byte is
+   height << 3 | kind: height 0 an empty cell (not made yet), 1 water (sea level), 2..31 the ground's top block y - 19; kind FAR_GRASS... Read by the draw, written only by far_step (the update). */
+enum { FAR_GRASS, FAR_SAND, FAR_SNOW, FAR_DRY, FAR_COLD, FAR_LUSH };
+extern uint8_t gov_far;                    /* render.c: the governor draws the far view (1) or has dropped it */
+extern uint8_t far_g[FAR_C * FAR_C];
+extern int far_cx0, far_cz0;               /* the grid's first cell (cell = floor(block / FAR_S)) */
+extern int far_top;                        /* the highest ground top (y) in it (a ray above it and not falling sees nothing) */
+void far_step(float px, float pz, int on);     /* (on: the governor draws the far view; off, it does nothing) */         /* the update: shift the ring to the player, make a few cells; a new world or a jump makes all of them */
+int  far_empty(void);                      /* (test) cells not made yet */
+void far_reset(void);                      /* forget the grid (a new world) */
+static inline int far_slot(int cx, int cz) { int a = cx % FAR_C, b = cz % FAR_C; return (b < 0 ? b + FAR_C : b) * FAR_C + (a < 0 ? a + FAR_C : a); }
+#endif
 void world_stream_flush(void);              /* the rows still being made, made now (a test, a save, a teleport) */
 void world_job(void);                       /* make the columns the update picked (game_job: any core, while the frame draws; touches only the window's edge) */
 void world_job_apply(void);                 /* the update's first step: finish them (made now if the host did not) */

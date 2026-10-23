@@ -734,6 +734,101 @@ void gen_column(int x, int z, uint8_t *c)
     lands_column(&w, x, z, h, c);
 }
 
+
+#if LK_FAR
+/* ---------- the far view's grid ----------
+ * The ground past the real blocks (the window keeps only LK_MAX_DIST + 4 of them): one byte per FAR_S x FAR_S blocks, from the same land noise
+ * gen_column uses (ground_at_rc, the coast, the climate's kind of surface) and no stored blocks: 784 B for 56 blocks around the player. A ring like the
+ * window: a cell keeps its slot (cell mod FAR_C) and the ring moves one row of cells when the player crosses a cell's edge, the cells that came
+ * (set to 0) made a few a frame by far_step; the draw (render.c far_trace) skips an empty cell. Written only in the update, with a cache of its own
+ * (never the kept one the column job on the other core uses). */
+uint8_t far_g[FAR_C * FAR_C];
+int far_cx0, far_cz0, far_top;
+static bool far_made, far_busy;                            /* a grid exists; some cell may be empty */
+static uint16_t far_cur, far_age;                          /* the scan for empty cells; the cell the slow refresh (the season's snow, the coast) is at */
+static uint32_t far_seed;
+
+static uint8_t far_cell(rf_t *rc, int cx, int cz)
+{
+    int x = cx * FAR_S + FAR_S / 2, z = cz * FAR_S + FAR_S / 2, land, d, h0 = ground_at_rc(rc, x, z, &land, &d), h = coast_of(x, z, h0, land, d);
+    if (h < SEA) return 1 << 3;                            /* water over it: the sea's level */
+    int kind;
+    if (desert_at(x, z) || h <= SEA + 1) kind = FAR_SAND;
+    else if (snow_at(x, z)) kind = FAR_SNOW;
+    else {
+        int lk = climate_look(x, z, 1) & 3;
+        if (!lk && h > SEA + 22) lk = LOOK_COLD;           /* (a high ridge, as gen_column) */
+        kind = lk == LOOK_DRY ? FAR_DRY : lk == LOOK_COLD ? FAR_COLD : lk == LOOK_LUSH ? FAR_LUSH : FAR_GRASS;
+    }
+    int v = h - 19;
+    if (v > 31) v = 31;
+    if (h + 1 > far_top) far_top = h + 1;
+    return (uint8_t)(v << 3 | kind);
+}
+
+static void far_make(rf_t *rc, int slot)                   /* the cell now in a slot */
+{
+    int sx = slot % FAR_C, sz = slot / FAR_C;
+    int cx = far_cx0 + (((sx - far_cx0) % FAR_C) + FAR_C) % FAR_C, cz = far_cz0 + (((sz - far_cz0) % FAR_C) + FAR_C) % FAR_C;
+    far_g[slot] = far_cell(rc, cx, cz);
+}
+
+static void far_rc(rf_t *rc) { for (int i = 0; i < 8; i++) { rc->gx[i] = 0x7fffffff; rc->gz[i] = 0; rc->v[i] = 0; } }
+
+void far_reset(void) { memset(far_g, 0, sizeof far_g); far_made = false; far_busy = false; far_top = SEA + 1; far_cur = far_age = 0; }
+
+int far_empty(void) { int n = 0; for (int i = 0; i < FAR_C * FAR_C; i++) n += far_g[i] == 0; return n; }
+
+void far_step(float px, float pz, int on)
+{
+    static bool stale;                                     /* the far view was off: the grid did not follow the player */
+    static uint8_t burst;                                  /* frames of a faster fill after it comes back on */
+    if (!on) { stale = true; return; }                     /* (the governor dropped it: no update cost either) */
+    int ncx = ffloor(px) >> 2, ncz = ffloor(pz) >> 2;      /* (FAR_S is 4) */
+    int nx0 = ncx - FAR_C / 2, nz0 = ncz - FAR_C / 2;
+    rf_t rc;
+    far_rc(&rc);
+    if (far_seed != wseed) { far_seed = wseed; far_reset(); }
+    if (stale && far_made) {                               /* back on: the ring where the player is, empty, filled 48 cells a frame (16 frames) */
+        stale = false; far_cx0 = nx0; far_cz0 = nz0;
+        for (int i = 0; i < FAR_C * FAR_C; i++) far_g[i] = 0;
+        far_busy = true; burst = 17;
+    }
+    stale = false;
+    if (!far_made || nx0 - far_cx0 >= FAR_C || far_cx0 - nx0 >= FAR_C || nz0 - far_cz0 >= FAR_C || far_cz0 - nz0 >= FAR_C) {   /* a new world or a jump: all at once */
+        far_reset();
+        far_cx0 = nx0; far_cz0 = nz0; far_made = true;
+        for (int i = 0; i < FAR_C * FAR_C; i++) far_make(&rc, i);
+        return;
+    }
+    while (far_cx0 != nx0) {                               /* the ring moves a cell column: the slots of the column that came are empty */
+        int cx = far_cx0 < nx0 ? far_cx0 + FAR_C : far_cx0 - 1;
+        far_cx0 += far_cx0 < nx0 ? 1 : -1;
+        for (int z = 0; z < FAR_C; z++) far_g[far_slot(cx, far_cz0 + z)] = 0;
+        far_busy = true;
+    }
+    while (far_cz0 != nz0) {
+        int cz = far_cz0 < nz0 ? far_cz0 + FAR_C : far_cz0 - 1;
+        far_cz0 += far_cz0 < nz0 ? 1 : -1;
+        for (int x = 0; x < FAR_C; x++) far_g[far_slot(far_cx0 + x, cz)] = 0;
+        far_busy = true;
+    }
+    if (far_busy) {                                        /* a few cells a frame, nearest the player's row first is not needed: the far edge is fog */
+        int n = 0, seen = 0;
+        if (burst) burst--;
+        while (n < (burst ? 48 : FAR_PER_FRAME) && seen < FAR_C * FAR_C) {
+            if (far_g[far_cur] == 0) { far_make(&rc, far_cur); n++; }
+            if (++far_cur == FAR_C * FAR_C) far_cur = 0;
+            seen++;
+        }
+        if (seen == FAR_C * FAR_C) far_busy = false;       /* (a whole turn of the scan found fewer than the budget: none left) */
+    } else {                                               /* nothing new: one cell a frame made again (the snow and the shore move with the days) */
+        far_make(&rc, far_age);
+        if (++far_age == FAR_C * FAR_C) far_age = 0;
+    }
+}
+#endif
+
 /* Where a new world starts: the first grassy, tree-friendly land along +x (z = 0). */
 int world_spawn_x(void)
 {
@@ -881,6 +976,9 @@ void world_reset(uint32_t seed)
 {
     for (int k = 0; k <= BM; k++) cflag[k] = bflag[cmap[k]];
     wseed = seed;
+#if LK_FAR
+    far_reset();
+#endif
     nedits = nwater = 0;
     memset(ebucket, 0, sizeof ebucket);
     edit_chunks_free();
@@ -1417,6 +1515,9 @@ void world_stream(float px, float pz)
     if (!lw_jobbed) lw_used = 0;                           /* (a host that never calls world_job_apply: a frame is a call of this) */
     lw_jobbed = false;
     light_run();
+#if LK_FAR
+    far_step(px, pz, gov_far);
+#endif
 }
 
 bool world_streaming(void) { return pend_n > 0; }
@@ -2125,4 +2226,8 @@ void world_waiting(int *crops, int *saplings)
 }
 
 size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof ctop_dirty + sizeof ctop_nd + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
-                              sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld; }
+                              sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld
+#if LK_FAR
+    + sizeof far_g + sizeof far_cx0 + sizeof far_cz0 + sizeof far_top + sizeof far_made + sizeof far_busy + sizeof far_cur + sizeof far_age + sizeof far_seed
+#endif
+    ; }

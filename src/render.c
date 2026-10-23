@@ -99,9 +99,14 @@ static uint32_t gov_w[NCORES];             /* the cost of the rays this core tra
 #define GOV_W_SOLID 2019                   /* instructions a ray that hits a solid block costs, one that hits leaves, one that hits water: a fit (render_gov_step) */
 #define GOV_W_LEAF  1823
 #define GOV_W_WATER 2970
+#define GOV_W_FAR_CELL 20
+#define GOV_W_FAR_HIT 400
+#define GOV_W_FAR   100                    /* instructions a ray that goes on into the far view costs (build/prof: far_trace 174 k a frame over about 420 rays; the far layer is on at level 0 only) */
+static uint32_t gov_wf[NCORES];            /* the same sum for the far rays alone, kept out of gov_w so the coarser levels (far view off) are priced without it */
+static uint32_t gov_farw;                  /* what the far view added to a level 0 frame lately (a running mean), priced again when a finer level is judged */
 #define GOV_LVL gov_res
 #define GOV_LT(b) (gov_lt & (b))
-#define GOV_RAM (sizeof gov_w + sizeof gov_hold + sizeof gov_whole + sizeof gov_seen + sizeof gov_at + sizeof gov_t + sizeof gov_lt + sizeof gov_res)
+#define GOV_RAM (sizeof gov_w + sizeof gov_wf + sizeof gov_far_t + sizeof gov_farw + sizeof gov_hold + sizeof gov_whole + sizeof gov_seen + sizeof gov_at + sizeof gov_t + sizeof gov_lt + sizeof gov_res)
 #else
 #define GOV_LVL 0
 #define GOV_LT(b) 0
@@ -119,6 +124,9 @@ static uint32_t gov_w[NCORES];             /* the cost of the rays this core tra
 #endif
 
 #define DEEP   RGB565(24, 52, 96)          /* fog colour under water (the water, deeper) */
+#ifndef FAR_FOG
+#define FAR_FOG 56                         /* blocks: the fog is whole here (the far view's edge) */
+#endif
 #define FOG_START 30                       /* the air's fog begins here, in % of the view distance (the old straight ramp began at 50) */
 
 uint8_t  tex[NBLOCK - 1][4][8][8];         /* [block - 1][face: x, top, bottom, z][v from the bottom][u]: an index into the block's palette */
@@ -648,6 +656,7 @@ static struct {
     uint16_t sky, fogc, fogu, fogs, sunc;   /* fogc: the view's (a cave's dark when in one); fogu: the dark where rock covers and no daylight reaches; fogs: the scatter's golden fog (the ray toward the sun); sunc: the sun's glare for the water's streak */
     float fog_mul, fog_sub;
     int fog_t0;                            /* depth where the fog starts */
+    bool far;                              /* the far view is drawn (open air, not the map, not in a cave) */
     bool map;                              /* the map view: ex, ey, ez the middle of the picture's plane */
     float lo[3], hi[3], inv[3];            /* its box, and 1 / the rays' direction */
     int bloom_x, bloom_z;                  /* where the window's second wonder cells start */
@@ -659,9 +668,11 @@ static int wet_k = 256;                     /* rain on the open land: what is un
 void render_wet(int w) { wet_k = 256 - (w >> 5) * 72 / 7; }   /* soaked: 28% darker, as wet soil, sand, stone (water in the pores); 8 steps, as the view's sig */
 static bool wflow_seen;                    /* this frame: some window column holds flowing water */
 static bool flow_drawn;                    /* moving water in the view (since the last whole-view draw) */
+uint8_t gov_far = 1;                       /* the far view is drawn (the governor drops it before any other level) */
 uint8_t gov_lvl;                           /* the governor's level now (0: the full picture); set between frames, read by every core */
 #if LK_GOV
 static uint8_t gov_lt, gov_res;            /* the level's light drops (LT_*) and resolution step */
+static uint32_t gov_far_t;                 /* when the governor last dropped the far view (it is not tried again for 600 frames, 20 s) */
 static uint8_t gov_hold;                   /* frames before the level may change again */
 static uint32_t gov_seen[LK_GOV_MAX + 1];  /* the cost the last whole frame implied at each level, and when (gov_t): a finer level that cost too much a moment ago is not tried again at once */
 static uint32_t gov_at[LK_GOV_MAX + 1], gov_t;
@@ -2460,10 +2471,17 @@ void cam_setup(void)
         cam.fog_mul = 32.0f / (10.0f * ONE); cam.fog_sub = 4.0f;          /* murky after ~1 block */
     } else {
         cam.skip = AIR; cam.sky = sky_col; cam.fogc = sky_col;
+#if LK_FAR
+        /* the fog starts where it always did (FOG_START% of LK_MAX_DIST) and ends at the far view's edge (FAR_FOG blocks): the ground past the real blocks is in it */
+        cam.fog_mul = 32.0f / ((float)FAR_FOG - 0.01f * FOG_START * LK_MAX_DIST) / (float)ONE / (1.0f - 0.15f / 16.0f * (float)mood.tense);
+        cam.fog_sub = 32.0f * 0.01f * FOG_START * LK_MAX_DIST / ((float)FAR_FOG - 0.01f * FOG_START * LK_MAX_DIST);
+#else
         cam.fog_mul = 32.0f / ((100 - FOG_START) * 0.01f * LK_MAX_DIST * ONE) / (1.0f - 0.15f / 16.0f * (float)mood.tense);   /* fog from FOG_START% of the view to its end, */
         cam.fog_sub = 32.0f * FOG_START / (100 - FOG_START);              /* up to 15% nearer when tense */
+#endif
         if (!mood.cave) cam.fog_mul *= 1.0f + 1.5f / 256.0f * (float)(climate_fog() >> 5 << 5);   /* a morning fog: to 2.5x nearer (in steps, as sky_sig sees it) */
     }
+    cam.far = LK_FAR && gov_far && !cam.map && cam.skip != WATER && !mood.cave;
     cam.fog_t0 = cam.map ? TCAP : (int)(cam.fog_sub / cam.fog_mul);
     cam.fogs = cam.fogc;                                   /* the scatter's fog: only the open day's air takes it */
     cam.sunc = RGB565(255, 234, 192);                      /* the sun's glare in the water (the streak): white-gold at noon, gold the lower the sun */
@@ -3184,6 +3202,89 @@ static int st_why(const samp_t *A, const samp_t *B, const samp_t *C, const samp_
 #define ST_WHY(base, A, B, C, D) ((void)0)
 #endif
 
+
+#if LK_FAR
+/* The far view: a ray that left the real blocks without a hit goes on over the height grid (world.c far_g, one column per FAR_S x FAR_S blocks):
+   stepped cell by cell (a DDA on the ground plan), it ends on the first column it is under the top of, and the sample is that column's flat
+   colour: a top (or a side facing the ray) of grass, sand, snow, dirt or water, lit by the sky as an open top is, and in the same fog as the near
+   ground (the fog is whole at FAR_FOG). Most far rays are the sky: a ray that does not fall and is over the highest ground ends at once. */
+#ifdef LK_PROBE
+uint32_t render_far_calls, render_far_steps, render_far_hits;   /* (test only: rays that went on into the far view, the cells they stepped, the ones that ended on ground) */
+#define FARP(x) (x)
+#else
+#define FARP(x) ((void)0)
+#endif
+#if LK_GOV
+#define FAR_COST_ADD(n, hit) (gov_wf[CORE] += GOV_W_FAR + GOV_W_FAR_CELL * (n) + GOV_W_FAR_HIT * (hit))   /* (the cost model: a ray, the cells it walked, a ground hit's colour) */
+#else
+#define FAR_COST_ADD(n, hit) ((void)0)
+#endif
+static const uint8_t far_blk[6] = {GRASS, SAND, SNOW, GRASS, GRASS, GRASS};
+static __attribute__((noinline)) bool far_trace(float ox, float oy, float oz, float dx, float dy, float dz, samp_t *s)
+{
+    const float t0 = (float)LK_MAX_DIST - 0.02f, top = (float)far_top;
+    float y0 = oy + dy * t0, tin = t0;
+    if (dy >= 0 ? y0 >= top : false) { FAR_COST_ADD(0, 0); return false; }
+    if (y0 > top) tin = t0 + (y0 - top) / -dy;                      /* (falling, over the highest ground: on to where it meets it) */
+    float x = ox + dx * tin, z = oz + dz * tin;
+    int cx = ffloor(x * (1.0f / FAR_S)), cz = ffloor(z * (1.0f / FAR_S));
+    int sx = dx < 0 ? -1 : 1, sz = dz < 0 ? -1 : 1;
+    float idx = dx != 0 ? 1.0f / dx : 1e30f, idz = dz != 0 ? 1.0f / dz : 1e30f;
+    float tnx = ((float)((cx + (sx > 0)) * FAR_S) - ox) * idx, tnz = ((float)((cz + (sz > 0)) * FAR_S) - oz) * idz;
+    float tdx = (float)FAR_S * (idx < 0 ? -idx : idx), tdz = (float)FAR_S * (idz < 0 ? -idz : idz);
+    int ax = cx - far_cx0, az = cz - far_cz0;                       /* the cell in the ring: 0..FAR_C - 1; its slot's column and row (a step wraps them) */
+    int mx = far_slot(cx, 0), mz = far_slot(0, cz);
+    int face = 1, g;
+    float yin = oy + dy * tin;
+    const bool down = dy < 0;
+    uint32_t nsteps = 0;
+    (void)nsteps;
+    FARP(render_far_calls++);
+    for (;;) {
+        FARP(render_far_steps++);
+        nsteps++;
+        if ((unsigned)ax >= FAR_C || (unsigned)az >= FAR_C) { FAR_COST_ADD(nsteps, 0); return false; }
+        const bool xs = tnx < tnz;
+        const float tout = xs ? tnx : tnz;
+        const float yout = oy + dy * tout;
+        if ((g = far_g[mz + mx]) != 0) {
+            float H = g >> 3 == 1 ? (float)SEA + 0.9f : (float)((g >> 3) + 20);
+            if ((down ? yout : yin) <= H) {                        /* under the top somewhere in the cell */
+                if (yin <= H) break;                                /* in at the side (or at the start) */
+                tin += (yin - H) / -dy; face = 1; break;            /* down onto the top */
+            }
+        }
+        if (!down && yout > top) { FAR_COST_ADD(nsteps, 0); return false; }  /* rising out over the ground */
+        yin = yout; tin = tout;
+        if (xs) { ax += sx; mx += sx; mx = mx < 0 ? mx + FAR_C : mx >= FAR_C ? mx - FAR_C : mx; tnx += tdx; face = 0; }
+        else    { az += sz; mz += sz * FAR_C; mz = mz < 0 ? mz + FAR_C * FAR_C : mz >= FAR_C * FAR_C ? mz - FAR_C * FAR_C : mz; tnz += tdz; face = 3; }
+    }
+    FARP(render_far_hits++);
+    FAR_COST_ADD(nsteps, 1);
+    int kind = g & 7, water = g >> 3 == 1, tb = water ? WATER : far_blk[kind];     /* (a side is the top's own kind, darker: a hill seen from far is one colour, not its dirt's steps) */
+    if (water) face = 1;
+    int lv = kind == FAR_DRY ? LOOK_DRY : kind == FAR_COLD ? LOOK_COLD : kind == FAR_LUSH ? LOOK_LUSH : 0;
+    int lvl = sky_S > 7 ? 7 : sky_S, row = look_row[tb] - 1;
+    if (tb == WATER || tb == SAND || tb == SNOW) lv = 0;
+    s->b = tb; s->face = face; s->k = lk[lvl];
+    if (wet_k < 256 && lvl >= sky_S && !water) s->k = s->k * wet_k >> 8;
+    if (face != 1) s->k = s->k * 7 >> 3;
+    s->tg = 0; s->t = (int)(tin * (float)ONE); s->wa = 32; s->wd = s->wk = s->wu = 0; s->cov = 32;
+    s->u = s->v = 4 << FX;                                          /* (one texel for the whole class: the picture is flat) */
+    s->under = 0;
+    if (sun_on && !water) {
+        float fd = dx * sun_L[0] + dy * sun_L[1] + dz * sun_L[2];
+        if (fd > 0.f) s->under = (uint16_t)((int)(fd * 255.f) << 8);
+    }
+    s->po = row < 0 ? tex_off[tb - 1] : (uint16_t)(look_po[row][lv] | (row < 2 ? lv << 12 : 0));
+    s->key = tb | face << 6 | lvl << 8 | (0xF000 | tb) << 12;
+    s->key ^= lv << (tb == WATER ? 26 : 28);
+    s->fire = lvl ? 0 : 2;
+    if (sun_warm && !s->fire && face == 1 && sun_L[1] > 0.25f) s->fire = 3;
+    return true;
+}
+#endif
+
 static inline __attribute__((always_inline)) void trace(int i, int j, bool map, samp_t *s)
 {
     ST(RAYS);
@@ -3193,9 +3294,18 @@ static inline __attribute__((always_inline)) void trace(int i, int j, bool map, 
 #ifdef LK_STATS
     uint32_t st0 = g_gfx.steps;
 #endif
-    sample(cam.ex, cam.ey, cam.ez, cam.fx + cam.rx * b + cam.ux * a, cam.fy + cam.uy * a, cam.fz + cam.rz * b + cam.uz * a, LK_MAX_DIST * ONE, false, s);
+    float rdx = cam.fx + cam.rx * b + cam.ux * a, rdy = cam.fy + cam.uy * a, rdz = cam.fz + cam.rz * b + cam.uz * a;
+    sample(cam.ex, cam.ey, cam.ez, rdx, rdy, rdz, LK_MAX_DIST * ONE, false, s);
+    bool went_far = false;
+#if LK_FAR
+    if (cam.far && !s->key && s->t >= TCAP) {              /* (a sky miss: on over the far ground; its own count in the cost model, level 0 only) */
+        far_trace(cam.ex, cam.ey, cam.ez, rdx, rdy, rdz, s);
+        went_far = true;
+    }
+    (void)went_far;
+#endif
 #if LK_GOV
-    gov_w[CORE] += !s->key ? 0u : s->b == LEAVES ? GOV_W_LEAF : s->b == WATER ? GOV_W_WATER : GOV_W_SOLID;   /* (a sky or fog miss is nearly free) */
+    if (!went_far) gov_w[CORE] += !s->key ? 0u : s->b == LEAVES ? GOV_W_LEAF : s->b == WATER ? GOV_W_WATER : GOV_W_SOLID;   /* (a sky or fog miss is nearly free) */
 #endif
 #ifdef LK_STATS
     STADD(STEPS, g_gfx.steps - st0);
@@ -3552,24 +3662,33 @@ void render_gov_step(void)
     const int cur = gov_lvl;
     gov_smr = gov_smr - gov_smr / 4 + (gov_smb ? GOV_SM_COST / 4 : 0);   /* (the rebuilds come in runs, as columns stream in at the window's edge: a run lasts, so what it cost lately is expected again) */
     gov_smb = false;
-    uint32_t est = gov_cost(cur, n) + gov_smr;
+    { uint32_t f = 0; for (int c = 0; c < NCORES; c++) { f += gov_wf[c]; gov_wf[c] = 0; }
+      if (gov_far && f) { f = (uint32_t)((uint64_t)f * 1000u / gov_rw[cur]); gov_farw = gov_farw - gov_farw / 4 + f / 4; } }   /* (what the far view adds to a frame, as at level 0: a running mean, kept while it is off; its rays fall with the level's, as the others) */
+#define FAR_COST(l) (gov_far ? (uint32_t)((uint64_t)gov_farw * gov_rw[l] / 1000u) : 0u)
+    uint32_t est = gov_cost(cur, n) + FAR_COST(cur) + gov_smr;
     gov_last_est = est;
     gov_seen[cur] = est; gov_at[cur] = gov_t;
     if (gov_hold) { gov_hold--; if (est <= LK_GOV_BUDGET + LK_GOV_BUDGET / 8) return; else gov_hold = 0; }   /* (a try that turns out well over the budget is not waited out) */
 #ifdef LK_GOV_DEBUG
-    fprintf(stderr, "gov t=%u lvl=%d w=%u est=%u bud=%u smr=%u\n", (unsigned)gov_t, cur, (unsigned)n, (unsigned)est, (unsigned)LK_GOV_BUDGET, (unsigned)gov_smr);
+    fprintf(stderr, "gov t=%u lvl=%d far=%d w=%u est=%u bud=%u smr=%u\n", (unsigned)gov_t, cur, gov_far, (unsigned)n, (unsigned)est, (unsigned)LK_GOV_BUDGET, (unsigned)gov_smr);
 #endif
     const uint32_t bud = LK_GOV_BUDGET;
-    if (est + LK_GOV_MARGIN > bud) {                       /* too dear: the first coarser level predicted to fit, or the coarsest, at once */
+    if (est + LK_GOV_MARGIN > bud) {                       /* too dear: the far view goes first (it is the least a frame has to give up); then the first coarser level predicted to fit, or the coarsest, at once */
+        if (gov_far) {
+            const uint32_t fc = FAR_COST(cur);
+            gov_far = 0; gov_far_t = gov_t;
+            if (est - fc + LK_GOV_MARGIN <= bud) { gov_hold = 3; return; }
+        }
         int t = cur + 1;
         while (t < LK_GOV_MAX && gov_cost(t, (uint32_t)((uint64_t)n * gov_rw[t] / gov_rw[cur])) + gov_smr + LK_GOV_MARGIN > bud) t++;
         if (t <= LK_GOV_MAX) { gov_set(t); gov_hold = 3; }
-    } else if (cur > 0 && est + 3 * LK_GOV_MARGIN <= bud) {   /* well under: finer (one level at a time, the ray counts of far levels are a guess), if that level did not turn out too dear a moment ago */
+    } else if ((cur > 0 || !gov_far) && est + 3 * LK_GOV_MARGIN <= bud) {   /* well under: finer (one level at a time, the ray counts of far levels are a guess), if that level did not turn out too dear a moment ago */
         int t = cur;
-        while (t > 0 && cur - t < 1 && gov_cost(t - 1, (uint32_t)((uint64_t)n * gov_rw[t - 1] / gov_rw[cur])) + gov_smr + 3 * LK_GOV_MARGIN <= bud &&
+        while (t > 0 && cur - t < 1 && gov_cost(t - 1, (uint32_t)((uint64_t)n * gov_rw[t - 1] / gov_rw[cur])) + FAR_COST(t - 1) + gov_smr + 3 * LK_GOV_MARGIN <= bud &&
                !(gov_at[t - 1] && gov_t - gov_at[t - 1] < 150 && gov_seen[t - 1] + LK_GOV_MARGIN > bud)) t--;
-        if (t == cur && t - 1 < 12 && !(gov_at[t - 1] && gov_t - gov_at[t - 1] < 150 && gov_seen[t - 1] + LK_GOV_MARGIN > bud)) t--;   /* (the table is for the mean scene and may be too dear for this one: try one level; not from 13 to 12, the saving there is big and the scene's own) */
+        if (t == cur && t > 0 && t - 1 < 12 && !(gov_at[t - 1] && gov_t - gov_at[t - 1] < 150 && gov_seen[t - 1] + LK_GOV_MARGIN > bud)) t--;   /* (the table is for the mean scene and may be too dear for this one: try one level; not from 13 to 12, the saving there is big and the scene's own) */
         if (t < cur) { gov_set(t); gov_hold = 8; }
+        else if (!gov_far && gov_t - gov_far_t >= 600 && est + (uint32_t)((uint64_t)gov_farw * gov_rw[cur] / 1000u) + 6 * LK_GOV_MARGIN <= bud) { gov_far = 1; gov_hold = 8; }   /* (no finer level now: the far view back, last of all) */
     }
 #endif
 }
@@ -4070,7 +4189,7 @@ int render_stats(uint32_t *out, const char *const **names)
 size_t render_ram(void)
 {
     return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_q + sizeof wall_col + sizeof wall_hot + sizeof wall_breath + sizeof wall_drawn + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof fixed_pool + sizeof fixed_at + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
-           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_mask + sizeof wx_rows + sizeof wx_masked + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens + sizeof aomemo + sizeof gov_lvl + GOV_RAM + sizeof sm_tab + sizeof sm + sizeof sm_uses;
+           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_mask + sizeof wx_rows + sizeof wx_masked + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens + sizeof aomemo + sizeof gov_lvl + sizeof gov_far + GOV_RAM + sizeof sm_tab + sizeof sm + sizeof sm_uses;
 }
 
 void render_init(void) { tex_init(); sprites_init(); }
