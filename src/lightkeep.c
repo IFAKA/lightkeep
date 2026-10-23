@@ -231,6 +231,7 @@ int night_start(void)
 
 mood_t mood;
 static int arrive_t;                       /* frames of a world's arrival left: it comes up out of the dark */
+static bool set_new;                       /* the settings' write (last world played) waits too */
 static bool save_new;                      /* a new world's first save waits for the fade-in (a flash erase stops the chip ~45 ms) */
 #define ARRIVE_F 10
 
@@ -537,9 +538,9 @@ static void auto_lit(int n, int blk)
 void start_world(int slot, int mode)
 {
     arrive_t = ARRIVE_F;
-    save_new = false;
+    save_new = set_new = false;
     cur_slot = mode == MODE_DAILY ? -1 : slot;
-    if (cur_slot > 0 && S.last_slot != cur_slot) { S.last_slot = (uint8_t)cur_slot; settings_save(); }
+    if (cur_slot > 0 && S.last_slot != cur_slot) { S.last_slot = (uint8_t)cur_slot; set_new = true; }
     in_world = true;
     toast_clear();
     memset(&SES, 0, sizeof SES);
@@ -625,7 +626,7 @@ void start_world(int slot, int mode)
     dev_start();
 #endif
     scr = SC_PLAY;
-    save_new = cur_slot > 0;
+    save_new = set_new = cur_slot > 0;                     /* (a new world's name too) */
     if (IS_CREATIVE(mode)) toast("CREATIVE MODE", "UP / F: FLY  E: BLOCKS");
     else if (mode == MODE_DAILY) toast("TODAY'S RACE: GO!", "GET AN IRON PICKAXE");
     /* survival: no word on day 1; the world is the first thing said (PLAN.md, learned by playing) */
@@ -1716,7 +1717,11 @@ void game_update(const input_t *in)
     mood_tick();
     menu_tick();
     if (arrive_t && scr == SC_PLAY) arrive_t--;            /* (held, like the mood, under a menu) */
-    if (save_new && arrive_t <= ARRIVE_F / 2) { save_new = false; if (cur_slot > 0) save_world(cur_slot); }
+    if ((save_new || set_new) && arrive_t <= ARRIVE_F / 2) {
+        if (set_new) settings_save();
+        if (save_new && cur_slot > 0) save_world(cur_slot);
+        save_new = set_new = false;
+    }
     music_tick(mood.night, ss >= 0 ? ss : season_shown());
     ambience_tick(frame);
 }

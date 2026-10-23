@@ -628,8 +628,7 @@ static void list_select(int i)
         break;
     case SC_MODE:
         if (i < MODE_ROWS) {
-            memcpy(S.wname[del_slot], new_name, 8);
-            settings_save();
+            memcpy(S.wname[del_slot], new_name, 8);   /* (start_world's deferred settings write saves the name) */
             start_world(del_slot, i == 0 ? MODE_SURVIVAL : MODE_CREATIVE);   /* (i == 1 only in a LK_DEV_MENU build) */
         }
         if (i == MODE_ROWS) names_open(E_WORLD_NAME, 0);
