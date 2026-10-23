@@ -39,7 +39,7 @@ void photo_rec_cancel(void);               /* the camera was left (or the album 
 bool photo_has_thumb(int slot);
 int  photos_in(int slot);                  /* a saved world's photos, read from flash (none loaded) */
 void photo_note(int x, int y, int z, int old);      /* a block is about to change */
-bool photo_pending_view(uint16_t *fb, int y0, int y1);   /* a photo's world is being made: the view rows y0..y1 drawn as its small picture (true) */
+bool photo_pending_view(uint16_t *fb, int y0, int y1);   /* a photo's world is being made, or the live one comes back: the view rows y0..y1 drawn as its picture (true) */
 uint32_t photo_pending_sig(void);          /* what that picture is (0: the world is drawn) */
 #ifdef LK_DEV
 extern bool photo_noshell;                 /* tests: open every photo the old way (its journal, a world made over frames) */

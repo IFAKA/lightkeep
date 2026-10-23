@@ -1503,9 +1503,20 @@ static void small_row(int j, uint16_t *out)
 bool photo_pending_view(uint16_t *fb, int y0, int y1)
 {
     if (!world_loading()) return false;
-    int at = pending && !grid && shown >= 0 ? med_find(cur_serial) : -1;
+    /* The live world coming back (the wall still up after its photo): the last photo's medium picture stays behind the
+       wall, with no text, so the view is never a blank panel. A live frame would need 153 KB of RAM: not kept. */
+    bool back = returning && !pending && shown < 0;        /* (the album's grid may be up over it: its margins show it) */
+    int at = (pending && !grid && shown >= 0) || back ? med_find(cur_serial) : -1;
     bool med = at >= 0;
     if (!med) kit_blank(fb, VX, y0, LK_VIEW_W, y1 - y0);
+    if (back) {
+        if (med) for (int y = y0; y < y1; y++) {
+            uint16_t *d = fb + y * SCREEN_W + VX;
+            if ((y - VY) & 1 && y > y0) memcpy(d, d - SCREEN_W, LK_VIEW_W * 2);
+            else if (!med_line(at, (y - VY) >> 1, d)) memset(d, 0, LK_VIEW_W * 2);
+        }
+        return true;
+    }
     if (!pending || grid || shown < 0) return true;        /* (the grid fills the screen; the live world coming back has no picture) */
     int vw = GRAB_VH * SW / SH;
     rect_t r = {(int16_t)(VX + (LK_VIEW_W - vw) / 2), VY + 6, (int16_t)vw, GRAB_VH};
