@@ -540,7 +540,7 @@ float ray_free(float x, float y, float z, float dx, float dy, float dz, float ma
 
 /* ---------- camera and sprites ---------- */
 
-typedef struct { int key, b, po, face, k, tg, u, v, t; uint16_t under; uint8_t wa, wd, wk, wu, cov, fire; } samp_t;   /* po: its palette (the land's look) */   /* wa < 32: water over `under`; a dry sample's top byte is the fog's scatter tint (the ray's nearness to the sun) */
+typedef struct { int key, u, v, t; uint16_t po, under; uint8_t b, face, k, tg, wa, wd, wk, wu, cov, fire; } samp_t;   /* (32 bytes: the row buffers hold 2 x 81 x NCORES of them; po < 2^15, k <= 32) */   /* po: its palette (the land's look) */   /* wa < 32: water over `under`; a dry sample's top byte is the fog's scatter tint (the ray's nearness to the sun) */
 
 static struct {
     float ex, ey, ez, fx, fy, fz, rx, rz, ux, uy, uz, th, tv, bx, bz;
