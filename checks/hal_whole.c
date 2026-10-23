@@ -885,6 +885,27 @@ int main(int argc, char **argv)
         CHECK(worst[1] <= worst[0] + 24 * 3, "water's zone edge steps %d between pixels (one zone's own texture: %d)", worst[1], worst[0]);
     }
 
+    {
+        /* a little cave mood in the open (beside a tree or a hill: a few of 16): the far sky and the far end of the world stay the day's, not the cave's black (render.c, a ray that leaves the loaded window) */
+        M.tod = (uint32_t)(night_start() / 2);
+        stand((float)bx + 0.5f, (float)by + 14, (float)bz + 0.5f);
+        P.flying = true; P.pitch = 0;
+        long dark = 0, frames_n = 0;
+        for (int k = 0; k < 8; k++) {
+            P.yaw = k * PI_F / 4;
+            for (int f = 0; f < 3; f++) {
+                idle(1); mood.cave = 3;                 /* (mood_tick steps it one toward 0 before the next frame draws) */
+                idle(1);
+                for (int y = VY; y < VY + LK_VIEW_H; y++)
+                    for (int x = 0; x < SCREEN_W; x++) dark += lcd[y * SCREEN_W + x] == RGB565(14, 16, 24);
+                frames_n++;
+            }
+        }
+        printf("a few of 16 in the open: %ld cave-dark pixels in %ld frames (mood %d)\n", dark, frames_n, mood.cave);
+        CHECK(dark == 0, "in the open, a small cave mood leaves no black at the world's far edge (%ld pixels)", dark);
+        P.flying = false;
+    }
+
     printf("whole: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches,
            fails || mismatches ? "FAIL" : "PASS");
     return fails || mismatches ? 1 : 0;
