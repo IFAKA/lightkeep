@@ -43,6 +43,12 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #define LK_FLAT_FAR 8                      /* a coarse cell is filled from its corners only up to this many blocks (camera depth) */
 #endif
 #define CG  (2 * G)                        /* a coarse cell's rays */
+#ifndef LK_EDGE2
+#define LK_EDGE2 1                         /* in a cell of G rays that is not flat, a ray midway between two corners that share a key is not traced: the edge's value between them (cell()) */
+#endif
+#ifndef LK_EDGE4
+#define LK_EDGE4 0                         /* the same for the rays midway along the edges of a coarse cell that splits (coarse_row()) */
+#endif
 #ifndef LK_PERSP
 #define LK_PERSP 1                         /* a coarse cell's texel by the plane's own perspective, not a straight line between the corners */
 #endif
@@ -2244,6 +2250,23 @@ static __attribute__((noinline)) void water_mirror(float dx, float dy, float dz,
         s->under = (uint16_t)(sj << 8 | gw << 5 | wrf);    /* (tinted() reads it: bit 32 the streak of seven, the low bits the mirror's strength; the scatter byte is gone, the sun in it comes through the sky row) */
 }
 
+/* LK_STATS (prof.sh --stats): counts of how a frame's cells were drawn and why the coarse ones split, printed by the picoplay host at
+   the end of a run (hal/hal_picoplay.c). Off: no code. Per core, like every static the draw writes. */
+#ifdef LK_STATS
+#define ST_LIST(X) X(PX) X(RAYS) X(STEPS) X(R_MISS) X(R_LEAF) X(R_WATER) X(R_SOLID) X(C4) X(F4) X(S4_LIGHT) X(S4_LOOK) X(S4_SAMEBLK) X(S4_BLOCK) X(S4_LEAFWALL) X(S4_MISS) X(S4_WATER) X(S4_CROSS) X(S4_FAR) X(S4_TCAP) \
+    X(SUN_RAYS) X(SUN_H0) X(SUN_H1) X(SUN_H2) X(SUN_H3) X(SUN_H4) X(SUN_H5) X(SUN_H6) X(SUN_N) X(AO_RAYS) X(E4_MIDS) X(E4_SKIP) X(E2_INNER) X(E2_SKIP) X(C2) X(C2_FAST) X(C2_LERP) X(C2_FLATSLOW) X(C2_TRACED) X(T2_LIGHT) X(T2_LOOK) X(T2_SAMEBLK) X(T2_BLOCK) X(T2_LEAFWALL) X(T2_MISS) X(T2_WATER) X(T2_CROSS) X(T2_FAR) X(T2_TCAP)
+#define ST_ENUM(n) ST_##n,
+enum { ST_LIST(ST_ENUM) ST_N };
+#define ST_NAME(n) #n,
+static const char *const st_names[] = {ST_LIST(ST_NAME)};
+static uint32_t st_n[NCORES][ST_N];
+#define ST(x) (st_n[CORE][ST_##x]++)
+#define STADD(x, n) (st_n[CORE][ST_##x] += (uint32_t)(n))
+#else
+#define ST(x) ((void)0)
+#define STADD(x, n) ((void)0)
+#endif
+
 static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox, float oy, float oz, float dx, float dy, float dz, bool map, samp_t *s)
 {
     float tf = (float)h->t * (1.0f / ONE);
@@ -2299,10 +2322,15 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
         float px = hx + cam.bx + nx * 0.02f, py = hy + ny * 0.02f, pz = hz + cam.bz + nz * 0.02f;
         bool sh = false;
         if (fd > 0.f) {                                    /* the sun over the face's horizon: no march to waste */
+            ST(SUN_RAYS);
             float tt = 0.8f;                                   /* first sample a short block's length out (the own block's corner must not shade its face) */
             for (int i = 0; i < SUN_STEPS; i++) {
                 int cx = ffloor(px + sun_L[0] * tt), cy = ffloor(py + sun_L[1] * tt), cz = ffloor(pz + sun_L[2] * tt);
                 if (cy >= WH || tt > SUN_FAR) break;
+                ST(SUN_N);
+#ifdef LK_STATS
+                if (bflag[get(cx, cy, cz)] & F_SOLID) st_n[CORE][ST_SUN_H0 + i]++;
+#endif
                 if (bflag[get(cx, cy, cz)] & F_SOLID) { sh = true; break; }
                 tt = i < 4 ? tt + 0.8f : tt * SUN_GROW;
             }
@@ -2311,6 +2339,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
         else if (sun_warm && !s->fire && !(s->key & 1 << 30) && fd > 0.25f) s->fire = 3;   /* the low sun's beam: the face the sun lights leans gold, the shade keeps the sky's blue; no key bit (the grid dithers the seam) */
     }
     if (tf < AO_NEAR && s->k >= 13 && !sub && h->side != 3 && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW | F_CROSS))) {   /* ambient occlusion: a face is darker toward a corner where blocks meet (0fps's vertex AO, read here at the sample's own spot, so the grid's blend makes it smooth) */
+        ST(AO_RAYS);
         int ua = h->side == 0 ? 2 : 0, va = h->side == 1 ? 2 : 1;       /* the face's two axes (0 x, 1 y, 2 z) */
         int fu = (int)((u - (float)ffloor(u)) * 256.0f), fv = (int)((v - (float)ffloor(v)) * 256.0f);
         int sl[3][3];
@@ -2532,22 +2561,6 @@ static void map_trace(float b, float a, samp_t *s)
     if (s->key) s->t += (int)(tn * ONE);                   /* depth from the plane, as the sprites' */
 }
 
-/* LK_STATS (prof.sh --stats): counts of how a frame's cells were drawn and why the coarse ones split, printed by the picoplay host at
-   the end of a run (hal/hal_picoplay.c). Off: no code. Per core, like every static the draw writes. */
-#ifdef LK_STATS
-#define ST_LIST(X) X(PX) X(RAYS) X(STEPS) X(R_MISS) X(R_LEAF) X(R_WATER) X(R_SOLID) X(C4) X(F4) X(S4_LIGHT) X(S4_LOOK) X(S4_SAMEBLK) X(S4_BLOCK) X(S4_LEAFWALL) X(S4_MISS) X(S4_WATER) X(S4_CROSS) X(S4_FAR) X(S4_TCAP) \
-    X(E4_MIDS) X(E4_SKIP) X(E2_INNER) X(E2_SKIP) X(C2) X(C2_FAST) X(C2_LERP) X(C2_FLATSLOW) X(C2_TRACED) X(T2_LIGHT) X(T2_LOOK) X(T2_SAMEBLK) X(T2_BLOCK) X(T2_LEAFWALL) X(T2_MISS) X(T2_WATER) X(T2_CROSS) X(T2_FAR) X(T2_TCAP)
-#define ST_ENUM(n) ST_##n,
-enum { ST_LIST(ST_ENUM) ST_N };
-#define ST_NAME(n) #n,
-static const char *const st_names[] = {ST_LIST(ST_NAME)};
-static uint32_t st_n[NCORES][ST_N];
-#define ST(x) (st_n[CORE][ST_##x]++)
-#define STADD(x, n) (st_n[CORE][ST_##x] += (uint32_t)(n))
-#else
-#define ST(x) ((void)0)
-#define STADD(x, n) ((void)0)
-#endif
 
 #ifdef LK_STATS
 static inline bool st_eq(const samp_t *a, const samp_t *b) { return a->key == b->key && (a->key ? a->b != WATER && !(bflag[a->b] & F_CROSS) : (a->t >= TCAP) == (b->t >= TCAP)); }
@@ -2769,6 +2782,29 @@ void render_frame(bool whole)
     if (whole) flow_drawn = false;
 }
 
+/* Two corners that share a key (one face of one block, lit alike; a sky or fog miss of the same kind) and are not water or a plant: the ray
+   between them is taken to hit the same face (the same call flat cells make of four corners). */
+static inline bool edge_eq(const samp_t *a, const samp_t *b)
+{
+    if (a->key != b->key) return false;
+    if (!a->key) return (a->t >= TCAP) == (b->t >= TCAP);
+    return a->b != WATER && !(bflag[a->b] & F_CROSS) && a->t < TCAP && b->t < TCAP;
+}
+
+/* The sample midway between two corners of one key, as a ray there would give it: a plane's 1/t, u/t, v/t are straight lines of the screen. */
+static inline void mid_samp(const samp_t *a, const samp_t *b, samp_t *m)
+{
+    *m = *a;
+    if (!a->key) { m->t = (a->t + b->t) >> 1; return; }
+    float ia = 1.0f / (float)(a->t > 0 ? a->t : 1), ib = 1.0f / (float)(b->t > 0 ? b->t : 1);
+    float ft = 2.0f / (ia + ib);
+    m->t = (int)ft;
+    m->u = (int)(((float)a->u * ia + (float)b->u * ib) * 0.5f * ft);
+    m->v = (int)(((float)a->v * ia + (float)b->v * ib) * 0.5f * ft);
+    m->k = (uint8_t)((a->k + b->k + 1) >> 1);
+    m->cov = (uint8_t)((a->cov + b->cov + 1) >> 1);
+}
+
 /* One cell of S x S rays (S = G, or the coarse cell's 2 G) with its corners A, B, C, D: the pixels between them. part: a constant,
    the row sticks out of the rows being drawn (each pixel row is tested then). coarse: a constant, the corners share a face and a
    light (flat4) and the cell is not water: its rays are never traced. ci: the cloud corners' index of the cell's left corner
@@ -2860,15 +2896,18 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
             int i = i0 + ii, j = j0 + jj, t;
             uint16_t col;
             bool on_top;
+            const samp_t *Q = ii ? B : C;                  /* (the far corner of the edge a ray midway between corners lies on) */
+            const bool eq2 = LK_EDGE2 && !flat && !map && S == 2 && ii + jj == 1 && edge_eq(A, Q);   /* (not flat, but this ray's edge is) */
+            const bool lerp_e = eq2 && (A->k != Q->k || A->wd != Q->wd || A->wu != Q->wu || A->wk != Q->wk);
             if (ii == 0 && jj == 0) { col = A->key ? color_of(A) : A->t < TCAP ? miss_fog(A->t) : sky_row[j]; t = A->t; on_top = A->key && A->face == 1; }
-            else if (flat && !A->key) { col = A->t < TCAP ? miss_fog(A->t) : sky_row[j]; t = A->t; on_top = false; }
-            else if (flat) {
+            else if ((flat || eq2) && !A->key) { col = A->t < TCAP ? miss_fog(A->t) : sky_row[j]; t = A->t; on_top = false; }
+            else if (flat || eq2) {
                 on_top = A->face == 1;
                 int wa = (S - ii) * (S - jj), wb = ii * (S - jj), wc = (S - ii) * jj, wd = ii * jj;
                 t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> (2 * LS);
                 int pu = (A->u * wa + B->u * wb + C->u * wc + D->u * wd) >> (2 * LS),
                     pv = (A->v * wa + B->v * wb + C->v * wc + D->v * wd) >> (2 * LS);
-                if (lerp) {
+                if (lerp || lerp_e) {
                     samp_t m = *A;
                     int k = A->k * wa + B->k * wb + C->k * wc + D->k * wd, f = ((k & (S * S - 1)) << 4) >> (2 * LS);
                     m.k = (k >> (2 * LS)) + (f > ((i * 7 + j * 13) & 15));   /* (k has 32 steps: the part between two goes to one or the other by a dither) */
@@ -2971,8 +3010,14 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
 #ifdef LK_STATS
             { const samp_t *a = &top_row[2 * k], *b = &top_row[2 * k + 2], *c = &bot_row[2 * k], *d = &bot_row[2 * k + 2]; STADD(E4_MIDS, 4); STADD(E4_SKIP, st_eq(a, b) + st_eq(c, d) + st_eq(a, c) + st_eq(b, d)); }
 #endif
-            if (top_row[2 * k + 1].t < 0) trace_call(k * CG + G, ja, map, &top_row[2 * k + 1]);
-            if (bot_row[2 * k + 1].t < 0) trace_call(k * CG + G, jc, map, &bot_row[2 * k + 1]);
+            if (top_row[2 * k + 1].t < 0) {
+                if (LK_EDGE4 && !map && edge_eq(&top_row[2 * k], &top_row[2 * k + 2])) mid_samp(&top_row[2 * k], &top_row[2 * k + 2], &top_row[2 * k + 1]);
+                else trace_call(k * CG + G, ja, map, &top_row[2 * k + 1]);
+            }
+            if (bot_row[2 * k + 1].t < 0) {
+                if (LK_EDGE4 && !map && edge_eq(&bot_row[2 * k], &bot_row[2 * k + 2])) mid_samp(&bot_row[2 * k], &bot_row[2 * k + 2], &bot_row[2 * k + 1]);
+                else trace_call(k * CG + G, jc, map, &bot_row[2 * k + 1]);
+            }
         }
     }
     uint8_t sw[NF + 1];                                          /* water's clearness at the corners, spread over ~5 corners (a drop in the floor fades, not steps) */
@@ -2999,9 +3044,13 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
             mv = false;
             continue;
         }
-        if (mv) Mc[0] = Mc[2]; else trace_call(k * CG, jb, map, &Mc[0]);
+        const samp_t *cA = &top_row[2 * k], *cB = &top_row[2 * k + 2], *cC = &bot_row[2 * k], *cD = &bot_row[2 * k + 2];
+        if (mv) Mc[0] = Mc[2];
+        else if (LK_EDGE4 && !map && edge_eq(cA, cC)) mid_samp(cA, cC, &Mc[0]);
+        else trace_call(k * CG, jb, map, &Mc[0]);
         trace_call(k * CG + G, jb, map, &Mc[1]);
-        trace_call(k * CG + CG, jb, map, &Mc[2]);
+        if (LK_EDGE4 && !map && edge_eq(cB, cD)) mid_samp(cB, cD, &Mc[2]);
+        else trace_call(k * CG + CG, jb, map, &Mc[2]);
         mv = true;
         if (cl_on && !mready) { for (int n = 0; n <= NF; n++) { mal[n] = (uint8_t)((cat[n] + cab[n] + 1) >> 1); mmx[n] = (uint8_t)((cmt[n] + cmb[n] + 1) >> 1); } mready = true; }
         const samp_t *ln[3][3] = {{&top_row[2 * k], &top_row[2 * k + 1], &top_row[2 * k + 2]}, {&Mc[0], &Mc[1], &Mc[2]},
