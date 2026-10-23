@@ -11,7 +11,7 @@
  * and flowers are boxes smaller than a cell, tested only when a ray enters such
  * a cell; glass is seen through except for its frame.
  *
- * The eye is the player's, or the selfie camera's or a photo's (photo.c), which
+ * The eye is the player's, or the camera's or a photo's (photo.c), which
  * also puts the player in the picture as one more sprite. The camera's map view
  * is isometric: every ray goes the same way from its own point of the picture's
  * plane, and only the cells of a box are drawn (a piece of world cut out, its

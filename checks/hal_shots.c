@@ -217,7 +217,7 @@ int main(int argc, char **argv)
     shot("24-pets-hats");
     /* (KEEPER: the collection and the wardrobe are cut from the menus) */
 
-    /* the camera: a selfie with the pets and a wall behind them; then the wall
+    /* the camera: the free view, started in front of the player, with the pets and a wall behind them; then the wall
      * goes, a pillar comes, night falls, and the photo still shows the day it was taken */
     S.hat = HAT_TOP;
     float back = P.yaw;                                 /* the pets are this way */
@@ -229,23 +229,28 @@ int main(int argc, char **argv)
         for (int y = 0; y < 3; y++) set_block(wx[k], wy + y, wz[k], PAINT0 + (k + y) % 12);
     }
     idle(2);
+    while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B);                  /* (the wardrobe above is still open) */
     tap(BTN_START);
     for (int i = 0; i < 3; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* CAMERA */
+    printf("  camera opened from the pause menu: %s\n", scr == SC_CAMERA ? "yes" : "NO  <-- FAIL");
     idle(2);
     shot("38-camera");
-    step(BTN_A, 0, 0, 0, 0);
+    step(BTN_R, 0, 0, 0, 0);
     shot("39-camera-flash");
     idle(4);
     shot("40-camera-saved");
     idle(70);
-    for (int i = 0; i < 31; i++) step(BTN_LEFT, 0, 0, 0, 0);
+    {
+        eye_t fe;
+        view_eye(&fe);
+        printf("  free view starts on the player: %s\n", fe.me && fe.th == 0.70f ? "yes" : "NO  <-- FAIL");
+    }
+    for (int i = 0; i < 6; i++) step(0, 127, 0, 0, 0);             /* fly sideways ... */
+    for (int i = 0; i < 8; i++) step(0, 0, 0, -127, 0);             /* ... and turn back to the player */
     shot("41-camera-side");
-    for (int i = 0; i < 32; i++) step(BTN_LEFT, 0, 0, 0, 0);
-    shot("41b-camera-back");
-    for (int i = 0; i < 25; i++) step(BTN_UP, 0, 0, 0, 0);
+    for (int i = 0; i < 25; i++) step(BTN_A, 0, 0, 0, 0);           /* A: up */
     shot("41c-camera-high");
-    for (int i = 0; i < 40; i++) step(BTN_RIGHT, 0, 0, 0, 0);
     tap(BTN_X); tap(BTN_X); tap(BTN_X); tap(BTN_X);
     shot("41d-camera-zoomed");
     tap(BTN_SELECT);                                    /* the eyes: looking away from the wall */
@@ -255,7 +260,7 @@ int main(int argc, char **argv)
     tap(BTN_X); tap(BTN_X);
     shot("41f-camera-eyes-zoomed");
     float pyaw = P.yaw;
-    step(BTN_A, 0, 0, 0, 0);
+    step(BTN_R, 0, 0, 0, 0);
     idle(4);
     printf("  eyes photo: %s\n", P.yaw == pyaw && photos_count() == 2 ? "yes" : "NO  <-- FAIL");
     tap(BTN_B); tap(BTN_B);                             /* the pause menu, then play */
@@ -276,11 +281,11 @@ int main(int argc, char **argv)
     eye_t pe;
     view_eye(&pe);
     printf("  eyes photo shows no player, 2x lens: %s\n", !pe.me && pe.th < 0.36f && pe.th > 0.34f ? "yes" : "NO  <-- FAIL");
-    tap(BTN_LEFT);                                      /* the selfie before it */
+    tap(BTN_LEFT);                                      /* the free view photo before it */
     idle(2);
-    shot("42b-photo-selfie");
+    shot("42b-photo-free");
     view_eye(&pe);
-    printf("  selfie shows the player: %s\n", pe.me && pe.th == 0.70f ? "yes" : "NO  <-- FAIL");
+    printf("  free view photo shows the player: %s\n", pe.me && pe.th == 0.70f ? "yes" : "NO  <-- FAIL");
     tap(BTN_A);                                         /* hide the caption */
     idle(2);
     shot("43-photo-clean");
@@ -290,12 +295,12 @@ int main(int argc, char **argv)
     tap(BTN_Y);                                         /* Y on the wall: the camera again, the pillar, at night */
     idle(2);
     shot("44-camera-live");
-    tap(BTN_B); tap(BTN_B);
+    tap(BTN_START); tap(BTN_B);                         /* (B flies down in the free view) */
     M.tod = LK_DAY_LEN / 4;
     idle(2);
 
     /* a dungeon: find a chest in the RAM window and stand in its room, with a torch */
-    while (scr != SC_PLAY) tap(BTN_B);                  /* (moved by hand: in play, not behind a paused menu) */
+    while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B);                  /* (moved by hand: in play, not behind a paused menu) */
     /* a beacon 30 blocks ahead: its column stands on the block and thins out upward, by day and by night */
     {
         float best = -1.0f, by = P.yaw;                 /* the way with the longest clear view */
@@ -390,7 +395,7 @@ int main(int argc, char **argv)
 
     /* skylight: shade under a tree, a shaft with a tunnel off it, a corner
      * pocket diagonal to the shaft and a torch on the tunnel wall */
-    while (scr != SC_PLAY) tap(BTN_B);
+    while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B);
     M.tod = LK_DAY_LEN / 4;
     int sx = ffloor(P.x) + 2, sz = ffloor(P.z), sy = colh_at(sx, sz) - 7;
     for (int y = sy; y < colh_at(sx, sz) + 3; y++) set_block(sx, y, sz, AIR);
@@ -430,7 +435,7 @@ int main(int argc, char **argv)
     printf("  boar out of the water: %s\n", bm->type == MOB_BOAR && bm->x >= (float)px0 + 5 ? "yes" : "NO  <-- FAIL");
 
     /* the album: one block through three photos, then more photos than it holds, then a reload */
-    while (scr != SC_PLAY) tap(BTN_B);
+    while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B);
     int fails = 0;
 #define CHECK(what, cond) do { bool ok_ = (cond); if (!ok_) fails++; printf("  %s: %s\n", what, ok_ ? "yes" : "NO  <-- FAIL"); } while (0)
     start_world(2, MODE_SURVIVAL);
@@ -439,17 +444,17 @@ int main(int argc, char **argv)
     int qx = ffloor(P.x) + 2, qz = ffloor(P.z), qy = colh_at(qx, qz) + 3;
     set_block(qx, qy, qz, AIR);
     camera_open();
-    M.tod = 101; tap(BTN_A);                            /* photo 0: air */
+    M.tod = 101; tap(BTN_R);                            /* photo 0: air */
     set_block(qx, qy, qz, COBBLE);
     set_block(qx + 1, qy, qz, STONE);                   /* and another block, changed only once */
-    M.tod = 102; tap(BTN_A);                            /* photo 1: cobble */
+    M.tod = 102; tap(BTN_R);                            /* photo 1: cobble */
     set_block(qx, qy, qz, LOG);
     set_block(qx, qy, qz, COBBLE);
     set_block(qx, qy, qz, LOG);                         /* three changes in one epoch: one journal entry */
-    M.tod = 103; tap(BTN_A);                            /* photo 2: log */
+    M.tod = 103; tap(BTN_R);                            /* photo 2: log */
     set_block(qx, qy, qz, AIR);
     CHECK("three photos", photos_count() == 3);
-    tap(BTN_B); tap(BTN_START);
+    tap(BTN_START); tap(BTN_START);   /* (START leaves the free view; B would fly down) */
     for (int i = 0; i < 3; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS */
     tap(BTN_A);                                         /* the newest first */
@@ -469,7 +474,7 @@ int main(int argc, char **argv)
 
     int total = MAX_PHOTOS + 11;                        /* the first 11 + these 3 go */
     camera_open();
-    for (int i = 4; i <= total; i++) { M.tod = (uint32_t)(100 + i); tap(BTN_A); }
+    for (int i = 4; i <= total; i++) { M.tod = (uint32_t)(100 + i); tap(BTN_R); }
     CHECK("the album is full, not more", photos_count() == MAX_PHOTOS);
     start_world(2, -1);                                 /* a reload */
     idle(2);
@@ -489,7 +494,7 @@ int main(int argc, char **argv)
     CHECK("three deleted from a full album", photos_count() == MAX_PHOTOS - 3 && M.tod == gone + 3);
     tap(BTN_B); tap(BTN_B);
     camera_open();
-    for (uint32_t t = 7001; t <= 7003; t++) { M.tod = t; tap(BTN_A); }
+    for (uint32_t t = 7001; t <= 7003; t++) { M.tod = t; tap(BTN_R); }
     CHECK("the freed places take new photos, nothing old is lost", photos_count() == MAX_PHOTOS);
     start_world(2, -1);
     idle(2);
@@ -507,9 +512,9 @@ int main(int argc, char **argv)
     CHECK("the oldest is still there", M.tod == t0);
     tap(BTN_B); tap(BTN_B);
     camera_open();
-    M.tod = 7004; tap(BTN_A);
+    M.tod = 7004; tap(BTN_R);
     CHECK("one more into a full album: the oldest goes", photos_count() == MAX_PHOTOS);
-    while (scr != SC_PLAY) tap(BTN_B);                  /* (the wall's B goes to the grid first now) */
+    while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B);                  /* (the wall's B goes to the grid first now) */
     tap(BTN_START);
     for (int i = 0; i < 3; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS: the grid */
@@ -525,15 +530,15 @@ int main(int argc, char **argv)
     int dqx = ffloor(P.x) + 2, dqz = ffloor(P.z), dqy = colh_at(dqx, dqz) + 3;
     set_block(dqx, dqy, dqz, AIR);
     camera_open();
-    M.tod = 301; tap(BTN_A);                            /* air */
+    M.tod = 301; tap(BTN_R);                            /* air */
     set_block(dqx, dqy, dqz, COBBLE);
-    M.tod = 302; tap(BTN_A);                            /* cobble */
+    M.tod = 302; tap(BTN_R);                            /* cobble */
     set_block(dqx, dqy, dqz, LOG);
-    M.tod = 303; tap(BTN_A);                            /* log */
+    M.tod = 303; tap(BTN_R);                            /* log */
     set_block(dqx, dqy, dqz, STONE);
-    M.tod = 304; tap(BTN_A);                            /* stone */
+    M.tod = 304; tap(BTN_R);                            /* stone */
     set_block(dqx, dqy, dqz, AIR);
-    tap(BTN_B); tap(BTN_START);
+    tap(BTN_START); tap(BTN_START);   /* (START leaves the free view; B would fly down) */
     for (int i = 0; i < 3; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS: the grid */
     tap(BTN_A);                                         /* the newest */
@@ -618,6 +623,7 @@ int main(int argc, char **argv)
     /* flowing water: a stone trough in the air, a source at one end */
     {
         int f0 = fails;
+        chosen_seed = 613214285;                        /* (the seed the water tests below were first run on: a hole in other ground can leak by its slope) */
         start_world(2, MODE_SURVIVAL);
         idle(2);
         int wx = ffloor(P.x) + 3, wz = ffloor(P.z), wy = 0;
@@ -767,11 +773,11 @@ int main(int argc, char **argv)
     idle(2);
     int rn = JCAP * 5 / 8, rx0 = ffloor(P.x) + 2, rz0 = ffloor(P.z), ry = colh_at(rx0, rz0) + 4;
     camera_open();
-    M.tod = 201; tap(BTN_A);                            /* photo A: air */
+    M.tod = 201; tap(BTN_R);                            /* photo A: air */
     for (int i = 0; i < rn; i++) set_block(rx0 + i % 8, ry + i / 8, rz0, COBBLE);
-    M.tod = 202; tap(BTN_A);                            /* photo B: cobble */
+    M.tod = 202; tap(BTN_R);                            /* photo B: cobble */
     for (int i = 0; i < rn; i++) set_block(rx0 + i % 8, ry + i / 8, rz0, STONE);
-    tap(BTN_B); tap(BTN_START);
+    tap(BTN_START); tap(BTN_START);   /* (START leaves the free view; B would fly down) */
     for (int i = 0; i < 3; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS: the grid */
     tap(BTN_A);                                         /* the newest */

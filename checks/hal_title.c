@@ -183,14 +183,14 @@ int main(int argc, char **argv)
     P.yaw = 0.3f;
     camera_open();
     idle(2);
-    step(BTN_A);                                           /* a selfie */
+    step(BTN_R);                                           /* the free view: the player */
     idle(TARGET_FPS * 3);
     tap(BTN_SELECT);                                       /* the eyes: at the house */
     idle(2);
     step(BTN_A);
     idle(TARGET_FPS * 3);
     check(photos_count() == 2, "two photos taken");
-    while (scr != SC_PLAY) tap(BTN_B);
+    while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B);   /* (B flies down in the camera) */
     float px = P.x, pz = P.z;
     int edits_before = nedits;
     quit_to_title();
@@ -284,7 +284,7 @@ int main(int argc, char **argv)
     check(scr == SC_PLACES, "creative pause: PLACES after PLAN");
     tap(BTN_B); tap(BTN_DOWN); tap(BTN_A);                 /* then CAMERA (KEEPER: no wardrobe) */
     check(scr == SC_CAMERA, "creative pause: CAMERA right after PLACES");
-    while (scr != SC_PLAY) tap(BTN_B);
+    while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B);   /* (B flies down in the camera) */
     quit_to_title();
     tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A); tap(BTN_A);  /* (CONTINUE, PLAY,) PHOTOS, the creative world: none */
     check(scr == SC_GALLERY && !in_world, "a world with no photos does not open");

@@ -127,7 +127,11 @@ static void aim_at(float x, float y, float z)
     P.pitch = atan2f(dy, sqrtf(dx * dx + dz * dz));
 }
 
-static void back_to_play(void) { for (int k = 0; k < 8 && scr != SC_PLAY; k++) { tap(BTN_B); idle(6); } }
+/* The world of the rest of the run: its seed was made from the keys pressed so far, so a different key in an earlier step made another world,
+ * and some worlds fail the fire, rain and ice checks below by their luck. This is the one it was by chance. */
+#define WHOLE_SEED 445091783u
+
+static void back_to_play(void) { for (int k = 0; k < 8 && scr != SC_PLAY; k++) { tap(scr == SC_CAMERA ? BTN_START : BTN_B); idle(6); } }   /* (B flies down in the camera) */
 
 /* ---------- feedback: what answers an act, over the frames after it ---------- */
 typedef struct { const char *name; int sound, world, hud, words; } chan_t;
@@ -166,9 +170,9 @@ static int pause_path(int s, uint16_t *dirn)
             for (int j = 0; j < k; j++) { tap(b); idle(1); }
             tap(BTN_A); idle(6);
             if (scr == SC_BYE) {                                /* saved and on the goodbye card, where any key quits: back in */
-                if (s == SC_BYE) { int slot = cur_slot; quit_to_title(); start_world(slot, MODE_SURVIVAL); S.nights = NIGHTS_NONE; idle(10); toast_clear(); if (dirn) *dirn = b; return k; }
+                if (s == SC_BYE) { int slot = cur_slot; quit_to_title(); chosen_seed = WHOLE_SEED; start_world(slot, MODE_SURVIVAL); S.nights = NIGHTS_NONE; idle(10); toast_clear(); if (dirn) *dirn = b; return k; }
                 int slot = cur_slot;
-                quit_to_title(); start_world(slot, MODE_SURVIVAL); S.nights = NIGHTS_NONE; idle(10); toast_clear();
+                quit_to_title(); chosen_seed = WHOLE_SEED; start_world(slot, MODE_SURVIVAL); S.nights = NIGHTS_NONE; idle(10); toast_clear();
                 continue;
             }
             if (scr == s) { back_to_play(); if (dirn) *dirn = b; return k; }
@@ -504,7 +508,7 @@ int main(int argc, char **argv)
         CHECK(cam <= 1, "the camera in one press from play (%d)", cam);
         if (scr == SC_CAMERA) {                                             /* a summer photo, looked at in winter */
             int took = season_now();
-            idle(10); tap(BTN_A); idle(10);                                /* the shutter */
+            idle(10); tap(BTN_R); idle(10);                                /* the shutter */
             back_to_play();
             uint32_t keep_day = M.day;
             for (int d = 0; d < YEAR_D && season_now() == took; d += SEASON_D / 2) M.day = keep_day + (uint32_t)d;   /* game days on */

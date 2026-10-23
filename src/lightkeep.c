@@ -10,7 +10,7 @@
  * same world today and times the race to an iron pickaxe. Along the way:
  * pets (feed a boar or a bunny), an album of everything there is to find,
  * hats it unlocks, painted blocks, glass and lamps to build with, world codes
- * to share, a selfie camera and photo wall, and a daily play-time limit parents can set.
+ * to share, a photo camera and photo wall, and a daily play-time limit parents can set.
  *
  * Files:
  *   world.c   endless terrain, the RAM ring of columns, edits, torch light, growth
@@ -25,7 +25,7 @@
  *   travel.c  travel by light: between the lights the player lit and their beacons
  *   alloc.c   the allocator: which driver the goodbye card and the welcome lead with, learned from what the player takes up
  *   album.c   the album, hat unlocks, world and race codes
- *   photo.c   the selfie camera and the photo wall (photos are redrawn, not stored)
+ *   photo.c   the camera and the photo wall (photos are redrawn, not stored)
  *   ui.c      font, icons, HUD, toasts
  *   menus.c   title, slots, race, settings, parents, pause, album, wardrobe, endings
  *             (menus_entry.c letter entry, menus_inv.c inventory + crafting, menus_goals.c the PLAN tabs)

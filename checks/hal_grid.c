@@ -76,9 +76,9 @@ int main(int argc, char **argv)
     start_world(2, MODE_SURVIVAL);
     idle(2);
     camera_open();
-    for (int i = 0; i < 20; i++) { M.tod = (uint32_t)(1000 + i * 700); tap(BTN_A); idle(4); }
+    for (int i = 0; i < 20; i++) { M.tod = (uint32_t)(1000 + i * 700); tap(BTN_R); idle(4); }
     CHECK("twenty photos", photos_count() == 20);
-    tap(BTN_B); tap(BTN_B);
+    tap(BTN_START); tap(BTN_B);                           /* (START leaves the free view) */
     idle(2);
     tap(BTN_START);
     for (int i = 0; i < 3; i++) tap(BTN_DOWN);        /* RESUME, PLAN, PLACES, PHOTOS */

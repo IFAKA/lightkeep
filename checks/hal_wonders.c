@@ -90,7 +90,7 @@ static void step_in(uint16_t held, int8_t ly)            /* a button and the lef
     if (memcmp(ref, lcd, sizeof lcd) != 0) { mismatches++; memcpy(lcd, ref, sizeof lcd); }
 }
 static void tap(uint16_t b) { step(b); step(0); }
-static void close_all(void) { for (int i = 0; i < 12 && scr != SC_PLAY; i++) tap(BTN_B); }
+static void close_all(void) { for (int i = 0; i < 12 && scr != SC_PLAY; i++) tap(scr == SC_CAMERA ? BTN_START : BTN_B); }   /* (B flies down in the camera) */
 
 static void stand(float x, float y, float z)
 {
@@ -432,11 +432,11 @@ int main(int argc, char **argv)
     stand(M.sx, M.sy, M.sz);
     P.yaw = 0; P.pitch = 0;
     idle(60);                                               /* the owl comes to the shoulder */
-    tap(BTN_START); for (int i = 0; i < 3; i++) tap(BTN_DOWN); tap(BTN_A);   /* RESUME, PLAN, PLACES, CAMERA: the selfie */
+    tap(BTN_START); for (int i = 0; i < 3; i++) tap(BTN_DOWN); tap(BTN_A);   /* RESUME, PLAN, PLACES, CAMERA: the free view, the player in it */
     CHECK(scr == SC_CAMERA, "the camera (scr %d)", scr);
     idle(3);
-    shot("35-selfie-with-owl");
-    tap(BTN_A); idle(3);
+    shot("35-owl-in-photo");
+    tap(BTN_R); idle(3);
     close_all();
     tap(BTN_START); tap(BTN_DOWN); tap(BTN_A); tap(BTN_R); tap(BTN_R);   /* PLAN (it remembers LIGHTS): R to NIGHTS, R back to the plan */
     CHECK(scr == SC_GOALS, "four tabs: R from the lights, R again, back to the plan");
@@ -476,7 +476,7 @@ int main(int argc, char **argv)
         int gk;
         { int ng = lands_growing(&gk); CHECK(SES.land && ng >= 1 && gk == best, "walking in it: GROW taken up; it grows, the nearest is this one: the card can say so (%d growing)", ng); }
         M.tod = LK_DAY_LEN / 4;
-        tap(BTN_UP); idle(2); tap(BTN_A); idle(5); close_all();   /* a photo on the first day of blooms */
+        tap(BTN_UP); idle(2); tap(BTN_R); idle(5); close_all();   /* a photo on the first day of blooms */
         CHECK(save_world(1), "saved");
         svc_day = 9003;
         start_world(1, -1);
@@ -621,7 +621,7 @@ int main(int argc, char **argv)
     CHECK(scr == SC_CAMERA, "the camera (scr %d)", scr);
     int nph = photos_count(), ph_season = season_shown();   /* (the land's own: here still summer on the calendar's autumn, its warmest day 13) */
     uint16_t leaf_ph[2] = {TEXC(LEAVES, 0, 3, 3), TEXC(LEAVES, 0, 4, 4)};
-    tap(BTN_A); idle(5);
+    tap(BTN_R); idle(5);
     close_all();
     CHECK(photos_count() == nph + 1, "a photo on the calendar's autumn");
     S.seasons = SEASONS_SOUTH; svc_day = 9054;             /* 2024-10-15 */

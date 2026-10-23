@@ -42,7 +42,7 @@
 #define NUDGE    0.24f                     /* a photo turns this much in all (radians) */
 #define PUSH     0.06f                     /* the camera ends this much nearer */
 #define LOW      0.62f                     /* the subject this far down the lower half of the view: under the panel */
-#define CHEST    0.95f                     /* a selfie circles this point above the feet (as photo.c) */
+#define CHEST    0.95f                     /* the player's shot looks at this point above the feet (as photo.c) */
 #define NSHOT    5                         /* the newest photo, the build, the player, two more photos */
 
 enum { SH_PHOTO, SH_HOME, SH_ME, SH_VISTA };
@@ -102,7 +102,7 @@ static void add_me(uint32_t tod)
 {
     shot_t *s = add(SH_ME, P.x, P.y + 0.8f, P.z, tod);
     if (!s) return;
-    s->d = 6; s->el = 0.2f; s->ang = wrap(P.yaw);          /* in front, looking back, as the selfie camera starts */
+    s->d = 6; s->el = 0.2f; s->ang = wrap(P.yaw);          /* in front, looking back, as the photo camera's free view starts */
     s->me = true; s->mx = P.x; s->my = P.y; s->mz = P.z; s->myaw = wrap(P.yaw); s->hat = S.hat;
 }
 
@@ -110,7 +110,7 @@ static void add_photo(const eye_t *e, uint32_t tod)
 {
     float cp = fcos(e->pitch), fx = fcos(e->yaw) * cp, fy = fsin(e->pitch), fz = fsin(e->yaw) * cp;
     float x, y, z;
-    if (e->me) { x = e->mx; y = e->my + CHEST; z = e->mz; }   /* a selfie: the player */
+    if (e->me) { x = e->mx; y = e->my + CHEST; z = e->mz; }   /* the player in the shot */
     else {                                                     /* from the eyes: what it looked at */
         float h = ray_free(e->x, e->y, e->z, fx, fy, fz, 12.0f);
         if (h >= 12.0f) h = 8.0f;

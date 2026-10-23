@@ -20,7 +20,7 @@ typedef struct {
 void view_eye(eye_t *e);                   /* the player's eyes, the camera, or a photo's */
 void map_eye(eye_t *e, float cx, float cz, int half, float yaw, float el);   /* the map view of the cells around cx, cz */
 extern const eye_t *eye_over;              /* set (the map tool): the view instead of view_eye's */
-void camera_open(void);                    /* the camera: selfie, eyes or map (pause menu) */
+void camera_open(void);                    /* the camera: the free view or the eyes (pause menu) */
 void photos_open(void);                    /* the album: a grid of its photos (pause menu) */
 void photos_open_newest(void);             /* the photo wall, on the newest */
 void photo_update(const input_t *in, int dx, int dy);

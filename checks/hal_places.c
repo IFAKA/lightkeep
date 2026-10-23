@@ -102,7 +102,7 @@ static void aim_at(float x, float y, float z)
 static int hd(int x, int z) { float dx = (float)x + 0.5f - P.x, dz = (float)z + 0.5f - P.z; return (int)sqrtf(dx * dx + dz * dz); }
 
 static void open_places(void) { tap(BTN_START); downs(2); tap(BTN_A); }   /* RESUME, PLAN, PLACES */
-static void close_all(void) { while (scr != SC_PLAY) tap(BTN_B); }
+static void close_all(void) { while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B); }   /* (B flies down in the camera) */
 
 #define CHIP_BG RGB565(30, 30, 50)
 static bool chip_shown(void) { return lcd[(GUIDE_Y + 1) * SCREEN_W + VX + LK_VIEW_W - 6] == CHIP_BG; }
@@ -341,7 +341,7 @@ int main(int argc, char **argv)
     /* ---------- the photo wall: R points the arrow to where a photo was taken ---------- */
     tap(BTN_UP);                                           /* the camera: D-pad up in play */
     idle(2);
-    tap(BTN_A);                                            /* a photo, here */
+    tap(BTN_R);                                            /* a photo, here */
     idle(10);
     close_all();
     CHECK(photos_count() == ph + 1, "a photo taken with the camera");
