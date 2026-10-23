@@ -2595,7 +2595,7 @@ void cam_setup(void)
 /* Levels of flowing water already looked up (until the world changes): a view
  * of it asks for the same few hundred cells again and again, each an edit-table lookup. */
 #define WLC_N 128
-RSH struct { int16_t x, z; uint8_t y, lvl, flow, cn[4]; } wlcs[NCORES][WLC_N];   /* flow 0: flow and cn not worked out yet */
+RSH struct { int16_t x, z; uint8_t y, lvl : 4, flow : 4, cn[4]; } wlcs[NCORES][WLC_N];   /* flow 0: flow and cn not worked out yet (lvl 0..8 and flow 0..9 share a byte: 11 B an entry, not 12) */
 RSH uint32_t wlc_vers[NCORES];
 #define wlc     wlcs[CORE]                  /* (each core fills its own: drawing on two cores) */
 #define wlc_ver wlc_vers[CORE]

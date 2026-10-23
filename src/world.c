@@ -751,7 +751,9 @@ static uint32_t far_seed;
 
 static uint8_t far_cell(rf_t *rc, int cx, int cz)
 {
-    int x = cx * FAR_S + FAR_S / 2, z = cz * FAR_S + FAR_S / 2, land, d, h0 = ground_at_rc(rc, x, z, &land, &d), h = coast_of(x, z, h0, land, d);
+    int x = cx * FAR_S + FAR_S / 2, z = cz * FAR_S + FAR_S / 2, land, d, h0 = ground_at_rc(rc, x, z, &land, &d), h;
+    climate_hgt_prime(x, z, h0);                          /* (the height the climate reads at this cell and, from the next cells, upwind of them) */
+    h = coast_of(x, z, h0, land, d);
     if (h < SEA) return 1 << 3;                            /* water over it: the sea's level */
     int kind;
     if (desert_at(x, z) || h <= SEA + 1) kind = FAR_SAND;

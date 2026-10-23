@@ -111,6 +111,18 @@ static int hgt(int x, int z)
     return h;
 }
 
+void climate_hgt_prime(int x, int z, int h)      /* the far view made this ground height already: the climates that read it (compute: the cell, the ground upwind) need not make it again */
+{
+    if (hc_seed != wseed) { memset(hcache, 0xff, sizeof hcache); memset(hcache_h, 0xff, sizeof hcache_h); hc_seed = wseed; }
+    unsigned i = (unsigned)(x * 7 + z * 13) & (HC - 1);
+    if (!PUB_JOB || h < 0 || h > 254) return;
+    hcache_h[i] = 0xff;
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    hcache[i].x = (int16_t)x; hcache[i].z = (int16_t)z;
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    hcache_h[i] = (uint8_t)h;
+}
+
 static clim_t compute(int x, int z)
 {
     int side, side0, h = hgt(x, z), hs = h > SEA ? h : SEA, lat = lat_of(z, &side);

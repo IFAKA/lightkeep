@@ -108,6 +108,7 @@ int  climate_ground_wet(void);              /* the open ground there: wets in ra
 int  climate_fog_at(int x, int z);         /* the fog it is coming to there now: 0 none .. 255 thick (TFC's rule) */
 void climate_feel(int *wet, int *snow, int *fog);      /* the eased weather and fog where the player is, and put back (a photo shows the air it was taken in) */
 void climate_feel_set(int wet, int snow, int fog);
+void climate_hgt_prime(int x, int z, int h);   /* world.c far_cell: the ground height it made, into the height cache the climates read */
 int  climate_fog(void);                     /* where the player is, eased over a minute */
 int  climate_wet(void);                     /* where the player is, eased: 0 clear .. 255 */
 void climate_hold(int wet, int snow);       /* a test fixes the weather where the player is, and snow or rain (-1: free again) */
