@@ -40,6 +40,7 @@ static inline void ctop_mark(int col)
     if (ctop_nd < CTOP_DIRTY) ctop_dirty[ctop_nd++] = (uint16_t)col; else ctop_nd = CTOP_DIRTY + 1;
 }
 extern int      ox, oz, rox, roz, top;
+extern int8_t   win_cut[4];                /* rows being made at the window's low x, high x, low z, high z side (rays end before them) */
 extern uint32_t wseed, world_ver;
 extern edit_t   edits[LK_EDIT_CAP];
 extern int      nedits;
@@ -286,6 +287,9 @@ void world_regen(int x0, int z0, int x1, int z1);   /* the window's columns in a
 void world_stream(float px, float pz);     /* keep it centred, one row per block walked */
 extern uint32_t world_work;                 /* the streaming's cost so far, in thousands of instructions (render.c's frame governor takes the difference) */
 bool world_streaming(void);                 /* a row is still being made (the work a frame is spread over) */
+#ifdef LK_PROBE
+void world_unmade(float px, float pz, int r, int *unpicked, int *picked);   /* (test only) columns near (px, pz) not made yet */
+#endif
 void world_relight_all(void);               /* (a check) every cell's light made again from the sources */
 uint32_t world_cells_hash(void);            /* (a check) a hash of every cell with its light */
 void world_stream_flush(void);              /* the rows still being made, made now (a test, a save, a teleport) */

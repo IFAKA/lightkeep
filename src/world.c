@@ -1302,12 +1302,19 @@ static void near_later(int x0, int z0, int x1, int z1)
 #define PEND_Q    12
 static struct { int8_t z, d; int16_t k; int c, lo; } pend[PEND_Q];   /* z: a row of z; d: the inward step; k: columns made */
 static int pend_n;
+int8_t win_cut[4];                                         /* rows still being made at the window's low x, high x, low z, high z side: a ray ends before them (render.c march) */
+static void cut_count(void)
+{
+    win_cut[0] = win_cut[1] = win_cut[2] = win_cut[3] = 0;
+    for (int i = 0; i < pend_n; i++) win_cut[(pend[i].z ? 2 : 0) + (pend[i].d < 0)]++;
+}
 
 static void row_done(int i)
 {
     if (pend[i].z) relight_z(pend[i].c); else relight_x(pend[i].c);
     if (pend[i].z) near_later(ox, pend[i].c, ox + WIN - 1, pend[i].c); else near_later(pend[i].c, oz, pend[i].c, oz + WIN - 1);
     memmove(&pend[i], &pend[i + 1], (size_t)(--pend_n - i) * sizeof pend[0]);
+    cut_count();
     world_ver++;
 }
 
@@ -1367,6 +1374,7 @@ static void row_came(int zrow, int c, int d)               /* the row at c came 
     }
     pend[pend_n].z = (int8_t)zrow; pend[pend_n].d = (int8_t)d; pend[pend_n].k = 0; pend[pend_n].c = c; pend[pend_n].lo = lo;
     pend_n++;
+    cut_count();
 }
 
 /* Keep the window centred on the player: one row of WIN columns per block walked. */
@@ -1412,6 +1420,22 @@ void world_stream(float px, float pz)
 }
 
 bool world_streaming(void) { return pend_n > 0; }
+#ifdef LK_PROBE
+/* Test only (build/chunk): how many columns inside r blocks (a square) of (px, pz) are not made: in a row that came whose columns are not picked
+ * (*unpicked) or picked and not yet made by the job (*picked). */
+void world_unmade(float px, float pz, int r, int *unpicked, int *picked)
+{
+    int ix = ffloor(px), iz = ffloor(pz);
+    *unpicked = *picked = 0;
+    for (int i = 0; i < pend_n; i++)
+        for (int k = pend[i].k; k < WIN; k++) {
+            int x = pend[i].z ? pend[i].lo + k : pend[i].c, z = pend[i].z ? pend[i].c : pend[i].lo + k;
+            if (in_window(x, z) && x >= ix - r && x <= ix + r && z >= iz - r && z <= iz + r) (*unpicked)++;
+        }
+    for (int i = 0; i < job_n; i++)
+        if (!job_made && in_window(job[i].x, job[i].z) && job[i].x >= ix - r && job[i].x <= ix + r && job[i].z >= iz - r && job[i].z <= iz + r) (*picked)++;
+}
+#endif
 void world_stream_flush(void) { job_apply(true); while (pend_n) row_run(0, WIN); light_flush(); }
 
 /* A column made again where the same cells stop light and none gains or loses a place for light's bits: the light in it
@@ -1464,7 +1488,7 @@ void world_regen(int x0, int z0, int x1, int z1)
 void world_load(float px, float pz)
 {
     ld.on = false;
-    ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; pend_n = 0; job_n = 0; job_made = false;
+    ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; pend_n = 0; cut_count(); job_n = 0; job_made = false;
     climate_plumes_clear();
     for (int k = 0; k < WIN; k++)
         for (int i = 0; i < WIN; i++) load_column(ox + i, oz + k, i, k);
@@ -1484,7 +1508,7 @@ static void ld_plan(void)
 
 void world_load_begin(float px, float pz)
 {
-    ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; pend_n = 0; job_n = 0; job_made = false;
+    ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; pend_n = 0; cut_count(); job_n = 0; job_made = false;
     climate_plumes_clear();
     ld.on = true; ld.k = 0; ld_plan();
     world_ver++;

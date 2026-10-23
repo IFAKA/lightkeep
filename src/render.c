@@ -399,7 +399,7 @@ static inline __attribute__((always_inline)) int walk_body(walk_t *w, int maxd, 
             t = tmx; tmx += tdx;
             if (t > maxd) { c = -3; break; }
             xp += SX * XS; pc += SX * XS;
-            if (SX > 0 ? xp >= WIN * XS : xp < 0) { c = -6; break; }   /* the window's edge: the ray ends (it never reads the far edge's columns, which may be being made) */
+            if (SX > 0 ? xp >= WIN * XS : xp < 0) { xp -= SX * WIN * XS; pc -= SX * WIN * XS; }   /* the ring's seam: the window goes on (march ends a ray at the window's edge, which is somewhere else) */
             c = pc[iy];                                      /* y = 0 is bedrock: never below */
             if (c & BM) { side = 0; break; }
         } else if (tmy < tmz) {
@@ -412,7 +412,7 @@ static inline __attribute__((always_inline)) int walk_body(walk_t *w, int maxd, 
             t = tmz; tmz += tdz;
             if (t > maxd) { c = -5; break; }
             zp += SZ * ZS; pc += SZ * ZS;
-            if (SZ > 0 ? zp >= WIN * ZS : zp < 0) { c = -7; break; }
+            if (SZ > 0 ? zp >= WIN * ZS : zp < 0) { zp -= SZ * WIN * ZS; pc -= SZ * WIN * ZS; }
             c = pc[iy];
             if (c & BM) { side = 2; break; }
         }
@@ -498,6 +498,9 @@ int vis_ctx;                                               /* 0: not a camera ra
 #define VISHOOK(k, x, y, z, s, b) ((void)0)
 #define VISFACE(s) 0
 #endif
+#ifdef LK_PROBE
+uint32_t render_edge_ends, render_stray_ends;   /* (test only: rays that ended before the view distance; and of them those not at the made window's edge) */
+#endif
 static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy, float dz, int maxd,
                          int skip, bool see_glass, hit_t *h)
 {
@@ -514,6 +517,15 @@ static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy
     walk_t w = {tmx, tmy, tmz, tdx, tdy, tdz, xp, zp, iy, 0};
     int (*walk)(walk_t *, int, int) = walks[(sx < 0) | (sy < 0) << 1 | (sz < 0) << 2];
 
+    /* The ray ends where it would leave the made window (past a corner ray's reach, 20 blocks of depth are up to 24 of walk): as at the view distance,
+       not as a wrap onto the far side, which is not the next block (the ring's seam is anywhere in the view). win_cut: the rows still being made at each side. */
+    int maxw = maxd;
+    {
+        int nx = sx > 0 ? ox + WIN - 1 - win_cut[1] - ix : ix - ox - win_cut[0], nz = sz > 0 ? oz + WIN - 1 - win_cut[3] - iz : iz - oz - win_cut[2];
+        long long lx = (long long)tmx + (long long)(nx < 0 ? 0 : nx) * tdx - 1, lz = (long long)tmz + (long long)(nz < 0 ? 0 : nz) * tdz - 1;   /* (the last t a step may be taken at) */
+        if (lx < maxw) maxw = (int)lx;
+        if (lz < maxw) maxw = (int)lz;
+    }
     h->b = AIR; h->t = TCAP;                                 /* (a miss: TCAP is the sky; TCAP - 1, the dark fog of a ray that ran out of distance under rock, less than that: the daylight there, 0 to 32) */
     if ((unsigned)iy < WH && (vox[zp + xp + iy] & BM) == DCODE) {   /* standing in a doorway: its door is in the eye's own cell */
         int st, ss;
@@ -532,10 +544,18 @@ static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy
         }
     }
     for (;;) {
-        int r = walk(&w, maxd, ylim);
+        int r = walk(&w, maxw, ylim);
         if (r < 0) {
+#ifdef LK_PROBE
+            if (r <= -3 && w.t <= maxd) {                    /* (the view distance not reached: the ray must be at the made window's edge, not at the ring's seam) */
+                int px = ix0 + sx * ((w.tmx - tmx0) / tdx - (r == -3)), pz = iz0 + sz * ((w.tmz - tmz0) / tdz - (r == -5));
+                int bx = sx > 0 ? ox + WIN - 1 - win_cut[1] : ox + win_cut[0], bz = sz > 0 ? oz + WIN - 1 - win_cut[3] : oz + win_cut[2];
+                render_edge_ends++;
+                if (px != bx && pz != bz && (unsigned)(px - ox) < WIN && (unsigned)(pz - oz) < WIN) render_stray_ends++;
+            }
+#endif
             if (r <= -3) {                                   /* out of distance: with rock overhead at the ray's end (a cave seen from out or in) it is fog, not the sky */
-                int ex2 = ix0 + sx * ((w.tmx - tmx0) / tdx - (r == -3 || r == -6)), ez2 = iz0 + sz * ((w.tmz - tmz0) / tdz - (r == -5 || r == -7));   /* (the step that ran out was counted, not taken) */
+                int ex2 = ix0 + sx * ((w.tmx - tmx0) / tdx - (r == -3)), ez2 = iz0 + sz * ((w.tmz - tmz0) / tdz - (r == -5));   /* (the step that ran out was counted, not taken) */
                 if (!in_window(ex2, ez2)) { if (mood.cave >= 16) h->t = TCAP - 1; }   /* (a whole cave's dark only: beside a tree or a hill mood.cave is a few of 16, and the far end of the world is the sky, not black) */
                 else {
                     int ey2 = w.iy - (r == -4 ? sy : 0);

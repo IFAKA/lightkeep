@@ -56,6 +56,7 @@ V_cover := -DLK_EDIT_CAP=65000 -DWIN=176 -DLK_MAX_DIST=64 $(LKD) $(LK)
 V_cores := -DTEST_MENU_BUTTONS -DGAME_CORES=2 $(V_t)
 # the frame governor on, in a world at once (build/gov); and at dusk (build/gov-night: prof.sh's night)
 V_gov   = $(GOV) -DLK_AUTOSTART=1 $(V_t)
+V_chunk = -DLK_PROBE -DLK_AUTO_MODE=MODE_CREATIVE $(V_gov)
 V_govn  = -DLK_START_TOD='(LK_DAY_LEN*17/20)' $(V_gov)
 V_tmf   := -DTEST_MENU_BUTTONS -DSVC_FLASHSIM $(V_t)
 V_tf    := -DSVC_FLASHSIM $(V_t)
@@ -67,7 +68,7 @@ V_lksdldev := -DLK_DEV -DLK_DEV_MENU $(V_lksdl)
 V_map   := -DLK_SCALE=1 -DLK_ADAPT=1 -DWIN=176
 V_vis   := -DLK_VISREC $(V_t)
 V_vis1  := -DLK_SCALE=1 -DLK_ADAPT=1 $(V_vis)
-VARIANTS := vis vis1 plain sdl fp fpsdl t gov govn tm tn p cover cores tmf tf lksdl lksdldev map
+VARIANTS := vis vis1 plain sdl fp fpsdl t gov govn chunk tm tn p cover cores tmf tf lksdl lksdldev map
 
 define VARIANT
 $(O)/$(1)/%.o: %.c $(STAMP)
@@ -129,6 +130,8 @@ $(call tool,title,t,$(LKT_) hal/hal_title.c)
 # build/gov SCENE: the frame governor holds the budget and does not flicker (hal/hal_gov.c)
 $(call game,gov,gov,$(LKT_) hal/hal_gov.c)
 $(call game,gov-night,govn,$(LKT_) hal/hal_gov.c)
+# build/chunk SCENE [frames] [dir]: a walk or flight never shows a column inside the view that is not made yet (hal/hal_chunk.c)
+$(call game,chunk,chunk,$(LKT_) hal/hal_chunk.c)
 # build/places [dir]: getting home (places, the arrow, the way back, beds)
 $(call tool,places,t,$(LKT_) hal/hal_places.c)
 # build/names [dir]: names (ideas, the letter entry completing words, a keyboard typing)
@@ -276,10 +279,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 # build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
-BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid photoview doors grave title gov gov-night places \
+BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid photoview doors grave title gov gov-night chunk places \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
-LK_CHECKS := light headless-lk headless-lk-night caves shots grid photoview doors grave title gov gov-night places names balance wonders diary trail \
+LK_CHECKS := light headless-lk headless-lk-night caves shots grid photoview doors grave title gov gov-night chunk places names balance wonders diary trail \
         report alloc night craft tiles sound whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless

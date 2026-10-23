@@ -27,6 +27,7 @@ light    build/light | tail -3
 grave    build/grave
 title    build/title
 gov      for s in still walk turn tree heavy; do build/gov $s || exit 1; done; echo gov: 5 scenes hold the budget
+chunk    for s in walkdiag flyturn; do build/chunk $s 300 || exit 1; done; echo chunk: no hole ahead in a walk or a flight
 govnight build/gov-night still
 places   build/places
 names    build/names | tail -1
