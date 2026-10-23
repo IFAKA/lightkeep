@@ -54,7 +54,6 @@ V_tn    := -DTEST_MENU_BUTTONS -DLK_DAY_LEN=1200 -DLK_START_TOD=650 $(V_t)
 V_p     := $(LKD) $(LK)
 V_cover := -DLK_EDIT_CAP=65000 -DWIN=176 -DLK_MAX_DIST=64 $(LKD) $(LK)
 V_cores := -DTEST_MENU_BUTTONS -DGAME_CORES=2 $(V_t)
-V_tb    := -DLK_TITLE_BANDS $(V_t)
 # the frame governor on, in a world at once (build/gov); and at dusk (build/gov-night: prof.sh's night)
 V_gov   = $(GOV) -DLK_AUTOSTART=1 $(V_t)
 V_govn  = -DLK_START_TOD='(LK_DAY_LEN*17/20)' $(V_gov)
@@ -66,7 +65,7 @@ V_lksdl := -DSDL_STICKS $(LKD) $(LKW) $(LK) $(SDLC)
 V_lksdldev := -DLK_DEV -DLK_DEV_MENU $(V_lksdl)
 # one ray per pixel and a 176-column window: map pieces up to 160 blocks across
 V_map   := -DLK_SCALE=1 -DLK_ADAPT=1 -DWIN=176
-VARIANTS := plain sdl fp fpsdl t tb gov govn tm tn p cover cores tmf tf lksdl lksdldev map
+VARIANTS := plain sdl fp fpsdl t gov govn tm tn p cover cores tmf tf lksdl lksdldev map
 
 define VARIANT
 $(O)/$(1)/%.o: %.c $(STAMP)
@@ -124,8 +123,6 @@ $(call tool,title,t,$(LKT_) hal/hal_title.c)
 # build/gov SCENE: the frame governor holds the budget and does not flicker (hal/hal_gov.c)
 $(call game,gov,gov,$(LKT_) hal/hal_gov.c)
 $(call game,gov-night,govn,$(LKT_) hal/hal_gov.c)
-# build/title-bands: the same on the board's title, drawn a band of rows a frame (LK_TITLE_BANDS)
-$(call tool,title-bands,tb,$(LKT_) hal/hal_title.c)
 # build/places [dir]: getting home (places, the arrow, the way back, beds)
 $(call tool,places,t,$(LKT_) hal/hal_places.c)
 # build/names [dir]: names (ideas, the letter entry completing words, a keyboard typing)
@@ -273,10 +270,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 # build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
-BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid photoview doors grave title title-bands gov gov-night places \
+BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid photoview doors grave title gov gov-night places \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
-LK_CHECKS := light headless-lk headless-lk-night caves shots grid photoview doors grave title title-bands gov gov-night places names balance wonders diary trail \
+LK_CHECKS := light headless-lk headless-lk-night caves shots grid photoview doors grave title gov gov-night places names balance wonders diary trail \
         report alloc night craft tiles sound whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless
@@ -332,17 +329,17 @@ $(B)/qemu-iso.elf: core/gfx.c $(ISO) hal/hal_qemu.c
 # window at the speed the Pico 2 would run it (hal/picoplay_view.c; PICO.md, "Play at the Pico's speed").
 # picoplay-auto.elf starts straight in a world (as qemu-lk.elf does), for the check against cpu-lk.
 $(B)/picoplay.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
-	$(ARMCC) $(ARMFLAGS) $(GOV) -DLK_TITLE_BANDS $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
+	$(ARMCC) $(ARMFLAGS) $(GOV) $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
 
 # make pico-play PHOTOS=1: real blob storage for the first save slot's photos (hal_picoplay.c PP_PHOTOS; the plain build's blobs are 1 KB, so no
 # small picture fits and the photo grid shows none) and SMALLS=16 small pictures, so the album can be tried at the Pico's speed (ram: 79 KB more, and 154 KB for the medium pictures, hal_picoplay.c PP_MDB_CAP; the model has 2 MB).
 $(B)/picoplay-photos.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
-	$(ARMCC) $(ARMFLAGS) $(GOV) -DLK_TITLE_BANDS -DPP_PHOTOS -DSMALLS=16 $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
+	$(ARMCC) $(ARMFLAGS) $(GOV) -DPP_PHOTOS -DSMALLS=16 $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
 
 # make pico-play-dev: the same window with the developer tooling (games/lightkeep/dev.h): LK_DEV_* variables of the window's environment
 # reach the guest through a file (PP_DEV_ENV), F3 toggles the readout, the new-world screen has the creative row.
 $(B)/picoplay-dev.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
-	$(ARMCC) $(ARMFLAGS) $(GOV) -DLK_TITLE_BANDS -DPP_PHOTOS -DSMALLS=16 -DLK_DEV -DLK_DEV_MENU -DPP_DEV_ENV $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
+	$(ARMCC) $(ARMFLAGS) $(GOV) -DPP_PHOTOS -DSMALLS=16 -DLK_DEV -DLK_DEV_MENU -DPP_DEV_ENV $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
 
 $(B)/picoplay-auto.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
 	$(ARMCC) $(ARMFLAGS) $(GOV) -DLK_AUTOSTART=1 $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc

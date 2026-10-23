@@ -28,7 +28,6 @@ grave    build/grave
 title    build/title
 gov      for s in still walk turn tree heavy; do build/gov $s || exit 1; done; echo gov: 5 scenes hold the budget
 govnight build/gov-night still
-title-bands build/title-bands
 places   build/places
 names    build/names | tail -1
 grid     build/grid build/out/grid | tail -1

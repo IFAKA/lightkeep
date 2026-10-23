@@ -8,8 +8,8 @@
 void title_begin(bool saved);              /* the title world is in (saved: the last one played): plan its shots */
 void title_tick(void);                     /* every frame while the title is up */
 bool title_eye(eye_t *e);                  /* the title's camera; false: not on the title */
-bool title_band(rect_t *r);                /* the rows to draw this frame behind the title menus: false = none (still, or not filming) */
-void title_dim(uint16_t *fb, int y0, int y1);   /* the fade of the view's rows (none with LK_TITLE_BANDS) */
+bool title_band(rect_t *r);                /* the rows to draw this frame behind the title menus: always false now (the whole view is drawn every frame) */
+void title_dim(uint16_t *fb, int y0, int y1);   /* the fade of the view's rows  */
 size_t title_ram(void);
 
 #endif /* LK_TITLE_H */

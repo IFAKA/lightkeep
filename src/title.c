@@ -28,16 +28,8 @@
 
 #define SHOT_S   16                        /* seconds per shot */
 #define SHOT_LEN (SHOT_S * TARGET_FPS)
-#ifdef LK_TITLE_BANDS
-/* On a slow board (pico-play, the Pico: LK_TITLE_BANDS) the turn is drawn a band of rows a frame, so no frame is
- * over budget (a whole view is ~30 M insns, 0.44 s on the Pico model) and a menu key is answered at once. A fade
- * would need the whole view redrawn at each step: a shot change is a wipe, the new shot's bands drawn over the old. */
-#define BAND_H   8                         /* rows a frame (a band is ~1 M insns, 30 ms on the Pico model) */
-#define BANDS    (LK_VIEW_H / BAND_H)      /* so the whole picture is renewed in a second */
-#else
 #define FADE_IN  (TARGET_FPS * 2 / 3)      /* frames up from black */
 #define FADE_OUT (TARGET_FPS / 2)          /* frames down to black at the end */
-#endif
 #define SPIN     0.05f                     /* radians a second round the subject */
 #define NUDGE    0.24f                     /* a photo turns this much in all (radians) */
 #define PUSH     0.06f                     /* the camera ends this much nearer */
@@ -58,9 +50,6 @@ typedef struct {
 
 static shot_t sh[NSHOT];
 static int    nsh, at = -1, t, round_n;
-#ifdef LK_TITLE_BANDS
-static int    band;                        /* the band of view rows drawn this frame */
-#endif
 
 static float fsqrt(float v)
 {
@@ -276,22 +265,9 @@ void title_tick(void)
 {
     if (!filming() || S.still_title || menu_full()) return;   /* (the turn waits under a full-screen submenu: nothing to redraw) */
     if (++t >= SHOT_LEN) go((at + 1) % nsh);
-#ifdef LK_TITLE_BANDS
-    if (++band >= BANDS) band = 0;
-#endif
 }
 
-bool title_band(rect_t *r)
-{
-#ifdef LK_TITLE_BANDS
-    if (!filming() || S.still_title || menu_full()) return false;   /* (a full-screen submenu hides the band) */
-    *r = (rect_t){VX, (int16_t)(VY + band * BAND_H), LK_VIEW_W, BAND_H};
-    return true;
-#else
-    (void)r;
-    return false;
-#endif
-}
+bool title_band(rect_t *r) { (void)r; return false; }   /* (kept for lightkeep.c: the whole view is drawn every frame, on the board too) */
 
 bool title_eye(eye_t *e)
 {
@@ -310,9 +286,6 @@ bool title_eye(eye_t *e)
 
 size_t title_ram(void) { return sizeof sh + 16; }
 
-#ifdef LK_TITLE_BANDS
-void title_dim(uint16_t *fb, int y0, int y1) { (void)fb; (void)y0; (void)y1; }   /* (no fade: a wipe) */
-#else
 static int light(void)                     /* 32 = full, 0 = black */
 {
     if (!filming() || S.still_title) return 32;
@@ -330,4 +303,3 @@ void title_dim(uint16_t *fb, int y0, int y1)
         for (int x = 0; x < LK_VIEW_W; x++) row[x] = k ? scale565(row[x], k) : 0;
     }
 }
-#endif
