@@ -66,6 +66,7 @@ In the world click the window to capture the mouse. Closing the window saves.
 `--food lean` has 2, `--moon new|full`, `--seed N`, `--at dx,y,dz`, `--heal`). F3 shows a readout of real numbers: night, moon,
 the cell's food, hunger and boldness, hunters near, last bite or loss. `./dev.sh run --seed 3 --night 3 --food rich --frames 3000 --report`
 runs headless and prints one line (`--shot PATH.ppm` also saves the last frame); the log is build/log/dev.log. Shipping builds
+`./dev.sh play --pico --night 3 --food rich` (or `LK_DEV_NIGHT=3 LK_DEV_START=1 make pico-play-dev`) is the same on the Pico 2 model window. Shipping builds
 contain none of it (`strings build/sdl-lk | grep -c LK_DEV` is 0).
 
 ## CPU estimate without a board (`make cpu-fp`)

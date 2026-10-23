@@ -6,9 +6,14 @@
 #include "kit.h"
 
 #ifdef LK_DEV
-#include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
+#ifdef PP_DEV_ENV                              /* the pico-play guest has no environment (and no libc): hal_picoplay.c holds the window's LK_DEV_* values */
+const char *pp_dev_env(const char *name);
+#define DEV_GETENV pp_dev_env
+#else
+#include <stdlib.h>
+#define DEV_GETENV getenv
+#endif
 
 int dev_days;
 
@@ -16,8 +21,15 @@ static bool panel;
 static uint32_t now, last_bite, last_loss;     /* frames since the world began; when the last bite and the last crop eaten were (0: none) */
 static uint16_t bites, losses;
 
-static const char *env(const char *n) { const char *e = getenv(n); return e && *e ? e : 0; }
-static int env_int(const char *n, int d) { const char *e = env(n); return e ? atoi(e) : d; }
+static const char *env(const char *n) { const char *e = DEV_GETENV(n); return e && *e ? e : 0; }
+static int num(const char **s)                 /* an optionally signed decimal number, the string moved past it (no libc atoi/sscanf: the freestanding build) */
+{
+    int neg = 0, v = 0;
+    if (**s == '-') { neg = 1; (*s)++; }
+    while (**s >= '0' && **s <= '9') v = v * 10 + (*(*s)++ - '0');
+    return neg ? -v : v;
+}
+static int env_int(const char *n, int d) { const char *e = env(n); return e ? num(&e) : d; }
 
 bool dev_autostart(void) { return env_int("LK_DEV_START", 0) != 0; }
 uint32_t dev_seed(void) { return (uint32_t)env_int("LK_DEV_SEED", 0); }
@@ -74,7 +86,11 @@ void dev_at(void)
 {
     const char *at = env("LK_DEV_AT");
     int dx = 0, y = (int)P.y, dz = 0;
-    if (at && sscanf(at, "%d,%d,%d", &dx, &y, &dz) == 3) { P.x += (float)dx; P.y = (float)y; P.z += (float)dz; }
+    if (at) {                                                  /* "dx,y,dz" */
+        dx = num(&at); if (*at == ',') at++; else at = 0;
+        if (at) { y = num(&at); if (*at == ',') at++; else at = 0; }
+        if (at) { dz = num(&at); P.x += (float)dx; P.y = (float)y; P.z += (float)dz; }
+    }
     if (env("LK_DEV_FOOD")) snap_house();
 }
 

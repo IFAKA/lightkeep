@@ -337,6 +337,11 @@ $(B)/picoplay.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
 $(B)/picoplay-photos.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
 	$(ARMCC) $(ARMFLAGS) $(GOV) -DLK_TITLE_BANDS -DPP_PHOTOS -DSMALLS=16 $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
 
+# make pico-play-dev: the same window with the developer tooling (games/lightkeep/dev.h): LK_DEV_* variables of the window's environment
+# reach the guest through a file (PP_DEV_ENV), F3 toggles the readout, the new-world screen has the creative row.
+$(B)/picoplay-dev.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
+	$(ARMCC) $(ARMFLAGS) $(GOV) -DLK_TITLE_BANDS -DPP_PHOTOS -DSMALLS=16 -DLK_DEV -DLK_DEV_MENU -DPP_DEV_ENV $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
+
 $(B)/picoplay-auto.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
 	$(ARMCC) $(ARMFLAGS) $(GOV) -DLK_AUTOSTART=1 $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
 
@@ -348,6 +353,10 @@ $(B)/pico-play: hal/picoplay_view.c hal/picoplay.h
 PPELF = $(if $(PLAIN),$(B)/picoplay.elf,$(B)/picoplay-photos.elf)
 pico-play: $(PPELF) $(B)/pico-play
 	$(B)/pico-play --elf $(PPELF) $(PICO_ARGS)
+
+# make pico-play-dev (LK_DEV_NIGHT=3 LK_DEV_FOOD=rich LK_DEV_START=1 make pico-play-dev, or ./dev.sh play --pico --night 3 --food rich).
+pico-play-dev: $(B)/picoplay-dev.elf $(B)/pico-play
+	$(B)/pico-play --elf $(B)/picoplay-dev.elf $(PICO_ARGS)
 
 # make pico-play-native: the same window at the Pico's original 320x240 (= pico-play PICO_ARGS=--native).
 pico-play-native: $(PPELF) $(B)/pico-play
@@ -399,5 +408,5 @@ clean:
 	rm -rf build build.noindex frame.ppm
 
 # The ARM builds take their flags from the command line, so they always rebuild.
-.PHONY: all pico-play $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
+.PHONY: all pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-iso.elf

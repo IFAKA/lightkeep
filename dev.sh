@@ -5,26 +5,27 @@
 #   ./dev.sh run  [FLAGS] --frames N [--shot PATH.ppm] [--report] [--nocache]
 #                                           headless, N frames of build/loop's player (an hour at the house, the store, the far end),
 #                                           ONE line: seed 3 night 3 rich: hunters met 2, crops eaten 40%, bites 0, hunter-hours 2.4
-# FLAGS: --seed N  --night N  --moon new|full  --food rich|lean  --at dx,y,dz  (play only: --heal  --no-panel)
+# FLAGS: --seed N  --night N  --moon new|full  --food rich|lean  --at dx,y,dz  (play only: --heal  --no-panel  --pico: the Pico 2 model window, make pico-play-dev)
 # run writes the full output to build/log/dev.log; --shot also writes PATH as a PNG beside the PPM (sips) and ends the line with its path.
 # A run is deterministic, so its line is cached under the hash of build/dev and the flags (a run with --shot is cached while PATH exists).
-# Example: ./dev.sh play --night 3 --food rich      ./dev.sh run --seed 3 --night 3 --food lean --frames 3000 --report
+# Example: ./dev.sh play --pico --night 3 --food rich (the Pico 2 model window)   ./dev.sh play --night 3 --food rich      ./dev.sh run --seed 3 --night 3 --food lean --frames 3000 --report
 cd "$(dirname "$0")" || exit 1
 mode=$1; [ $# -gt 0 ] && shift
 L=build/log; C=build/cache; mkdir -p $L $C
 usage() { sed -n 2,13p "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
-seed=; night=; moon=; food=; at=; heal=; panel=1; frames=3000; shot=; report=; nocache=
+seed=; night=; moon=; food=; at=; heal=; pico=; panel=1; frames=3000; shot=; report=; nocache=
 while [ $# -gt 0 ]; do
     case $1 in
         --seed) seed=$2; shift;; --night) night=$2; shift;; --moon) moon=$2; shift;; --food) food=$2; shift;; --at) at=$2; shift;;
-        --frames) frames=$2; shift;; --shot) shot=$2; shift;; --heal) heal=1;; --no-panel) panel=;; --report) report=1;; --nocache) nocache=1;;
+        --frames) frames=$2; shift;; --shot) shot=$2; shift;; --heal) heal=1;; --no-panel) panel=;; --pico) pico=1;; --report) report=1;; --nocache) nocache=1;;
         *) echo "dev.sh: unknown flag $1" >&2; usage;;
     esac
     shift
 done
 case $mode in
 play)
-    make -s build/sdl-lk-dev > $L/dev.log 2>&1 || { echo "dev.sh: build failed, see $L/dev.log"; exit 1; }
+    bin=build/sdl-lk-dev; [ -n "$pico" ] && bin=build/picoplay-dev.elf
+    make -s $bin${pico:+ build/pico-play} > $L/dev.log 2>&1 || { echo "dev.sh: build failed, see $L/dev.log"; exit 1; }
     export LK_DEV_START=1
     [ -n "$seed" ] && export LK_DEV_SEED=$seed
     [ -n "$night" ] && export LK_DEV_NIGHT=$night
@@ -34,6 +35,7 @@ play)
     [ -n "$heal" ] && export LK_DEV_HEAL=1
     [ -n "$panel" ] && export LK_DEV_PANEL=1
     echo "dev.sh play: seed ${seed:-random} night ${night:-1} ${moon:+$moon moon }${food:+$food food}${at:+ at $at} (F3: readout)"
+    [ -n "$pico" ] && exec build/pico-play --elf build/picoplay-dev.elf
     exec build/sdl-lk-dev;;
 run)
     make -s build/dev > $L/dev.log 2>&1 || { echo "dev.sh: build failed, see $L/dev.log"; exit 1; }
