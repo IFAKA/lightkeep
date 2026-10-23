@@ -759,7 +759,6 @@ static bool settle(void)
 {
     if (cl_due) { cl_due = false; float x0 = P.x, z0 = P.z; P.x = cur.px; P.z = cur.pz; clouds_settle(); P.x = x0; P.z = z0; }
     if (world_load_active() || !returning) return false;
-    memcpy(mobs, live_mobs, sizeof mobs); live_saved = false;
     returning = false;
     return true;
 }
@@ -857,6 +856,7 @@ static void live_begin(void)                               /* the live world sta
 {
     undo_shown();
     shown = -1;
+    if (live_saved) { memcpy(mobs, live_mobs, sizeof mobs); live_saved = false; }   /* (the creatures stand at once, play runs while the window grows, as in a new world) */
     M.tod = live_tod; M.day = live_day;
     update_sky();
     lands_asof(false, 0, 0);
@@ -885,7 +885,7 @@ void photos_tick(void)                                     /* every update: the 
     if (returning && scr != SC_PHOTOS && scr != SC_CAMERA) settle();
 }
 
-bool photos_hold(void) { return returning && scr == SC_PLAY; }   /* play waits for the world (the window holds nothing yet) */
+bool photos_hold(void) { return world_loading() && scr == SC_PLAY; }   /* play waits only while the window holds nothing at all (a test host that makes it whole over frames) */
 
 /* The record gets a flag and its place is free for the next photo. */
 static void delete_shown(void)

@@ -133,6 +133,10 @@ int main(int argc, char **argv)
     step(BTN_B, 0, 0, 0, 0);
     while (scr == SC_PHOTOS && fr < 60) { step(0, 0, 0, 0, 0); fr++; }
     CHECK("B, B at once: out of the album within 8 frames, no words", scr != SC_PHOTOS && fr <= 8);
+    tap(BTN_B);                                        /* close the menu while the world still grows: play runs at once (no freeze) */
+    float px = P.x, pz = P.z;
+    for (int i = 0; i < 20; i++) step(0, 0, -100, 0, 0);
+    CHECK("closing the menu: you walk at once while the world grows", scr == SC_PLAY && (P.x != px || P.z != pz));
     int dark = 0, panel = 0;                           /* the menu stands over the world as far as it is made (far fog beyond), never a dark panel; settled by the tick under any screen */
     shot("g6-menu-after-quick-back");
     for (int i = 0; i < 200 && (world_loading() || photos_loading()); i++) { step(0, 0, 0, 0, 0); if (photo_coming_back()) dark++; if (world_loading()) panel++; if (i == 5) shot("g7-menu-growing"); }
