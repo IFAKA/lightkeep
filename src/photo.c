@@ -1040,6 +1040,7 @@ void photo_update(const input_t *in, int dx, int dy)
     }
     settle();
     if (leaving) { if (!returning) { leaving = false; menu_pop(); } return; }   /* waiting for the live world: the picture stays */
+    if (grid && returning) world_load_more(3);             /* the grid is a still screen: the live world is made 4 batches a frame behind it, so B out finds it in */
     if (grid) { grid_update(in, dx, dy); return; }
     if (shown < 0) { leave(); return; }                    /* a save put the live world back */
     if (confirm_del) {                                     /* SELECT again deletes; anything else keeps it */
