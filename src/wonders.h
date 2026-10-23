@@ -20,7 +20,7 @@ typedef struct {                           /* everything a save holds besides th
     uint16_t lit, golden;                  /* lights lit in this world, golden ones among them */
     uint8_t  fav[MAX_PETS];                /* each pet's favourite block (what you build near it): id | sureness << 6 */
     uint32_t tame_magic;                   /* tame.c: the bytes the pets' photo requests had (cut in milestone 13) */
-    uint8_t  tame[TAME_MAX][2];            /* a tame creature: its town, on | nest << 5 | job << 3 | kind */
+    uint8_t  tame[TAME_MAX][2];            /* a tame one: its town, on | way << 4 | job << 2 | kind */
     uint8_t  plan, plan_pet, plan_y, plan_told;   /* the player's plan (plan.c): its kind (0 none), pet, spot; told: the hint was given */
     int16_t  plan_x, plan_z;
     char     plan_own[8];                  /* MY OWN WORDS, space padded */

@@ -31,7 +31,7 @@
 
 const char *const keep_kind_name[NKD] = {"GUARD", "FARM", "MINE", "ROAD"};
 const char *const keep_kind_does[NKD] = {
-    "NO GLOOMS WITHIN 96 BLOCKS", "ITS LAND'S CROPS 2X", "ITS LAND'S ORE AND STONE 2X", "LATER TOWNS NEAR IT COST 25% LESS",
+    "ITS LIGHTS HOLD BOLDER HUNTERS", "ITS LAND'S CROPS 2X", "ITS LAND'S ORE AND STONE 2X", "LATER TOWNS NEAR IT COST 25% LESS",
 };
 const uint8_t keep_res_item[NKR] = {LOG, COBBLE, I_IRON, I_WHEAT};
 const char *const keep_res_name[NKR] = {"LOG", "COBBLE", "IRON", "WHEAT"};
@@ -292,7 +292,7 @@ int keep_bite(int i, int n)
     if (!st) return -1;
     int r = 0;
     for (int q = 1; q < NKR; q++) if (st[q] > st[r]) r = q;
-    if (st[KR_ORE]) r = KR_ORE;            /* the dark takes the iron first: what the gates are made of */
+    if (st[KR_CROP]) r = KR_CROP;          /* a hunter takes the food first: what it came for */
     st[r] = (uint16_t)(st[r] > n ? st[r] - n : 0);
     return r;
 }
@@ -323,7 +323,7 @@ bool keep_hud(char l[3][48], int *col)
     if (cx != hud_cx || cz != hud_cz) { hud_cx = cx; hud_cz = cz; keep_site(ffloor(P.x), ffloor(P.z), hud_site, &hud_shared); }
     hud_on = 1;
     ui_fmt(l[0], 48, "A DAY HERE: %d LOG %d COBBLE %d IRON %d WHEAT", hud_site[0], hud_site[1], hud_site[2], hud_site[3]);
-    ui_fmt(l[1], 48, "HELD BY YOUR TOWNS: %d%%   NIGHT: +%d GLOOMS", hud_shared, keep_danger_add(P.x, P.z));
+    ui_fmt(l[1], 48, "HELD BY YOUR TOWNS: %d%%   HUNTERS: A PACK OF %d", hud_shared, dark_pack_at(ffloor(P.x), ffloor(P.z)));
     ui_fmt(l[2], 48, "PLACE IT TO BUILD TOWN %d (COSTS X%d)", keeps_n() + 1, keeps_n() + 1);
     *col = hud_shared >= 50;
     return true;
@@ -333,7 +333,7 @@ uint32_t keep_sig(void)
 {
     if (!hud_on) return 0;
     uint32_t h = 2166136261u;
-    int v[7] = {hud_site[0], hud_site[1], hud_site[2], hud_site[3], hud_shared, keeps_n(), keep_danger_add(P.x, P.z)};
+    int v[7] = {hud_site[0], hud_site[1], hud_site[2], hud_site[3], hud_shared, keeps_n(), dark_pack_at(ffloor(P.x), ffloor(P.z))};
     for (int i = 0; i < 7; i++) h = (h ^ (uint32_t)v[i]) * 16777619u;
     return h | 1u;
 }

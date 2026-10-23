@@ -299,16 +299,14 @@ int main(void)
     int mk = keep_at(bx, by, bz);
     CHECK(mk >= MAX_KEEPS && keep_get(mk)->kind == KD_ROAD, "its first keep: a ROAD (slot %d)", mk);
     CHECK(keeps_n() == 2, "the home keeps: still 2");
-    {   /* milestone 13: the region's night is its land's (siege.c dark_land, build/dark --lands) */
-        dark_land_t l; int n = 0;
-        CHECK(dark_land_at(bx, bz, &l) == 1 && l.base4 > 0, "a region town's land: ring 1, raiders from its table (%d)", l.base4);
-        for (int s = 0; s < 4; s++) n += dark_r_side(bx, bz, s);
-        CHECK(n == l.base4 && dark_r(bx, bz) == n, "its raiders a night: the table's %d (%d)", l.base4, n);
-        CHECK(!l.deep || dark_mouth(keep_get(mk), 0) == DEF_OPEN, "DEEP: the north nest has no mouth to close");
-        CHECK(l.push10 == (march_rules(bx, bz) >> MR_WILD & 1 ? 6 : 3), "WILD pushes 6 in 10, else 3");
+    {   /* the region's night is its land's (siege.c dark_land): its rules take an answer */
+        dark_land_t l; const char *c[8];
+        CHECK(dark_land_at(bx, bz, &l) == 1, "a region town's land: ring 1");
+        int want = dark_land_card(bx, bz, c);
         char nl[16][48]; int nn = dark_lines(nl, 16), card = 0;
-        for (int i = 0; i < nn; i++) { card += !strncmp(nl[i], "DEEP:", 5) || !strncmp(nl[i], "RICH:", 5); if (i == nn - 1) printf("NIGHTS tab, last: %s\n", nl[i]); }
-        CHECK(card == 2, "the NIGHTS tab shows the land's rule card at its town (%d of 2)", card);
+        for (int i = 0; i < nn; i++) for (int j = 0; j < want; j++) card += !strcmp(nl[i], c[j]);
+        printf("NIGHTS tab: %d land lines (%s)\n", want, want ? c[0] : "none");
+        CHECK(card == want, "the NIGHTS tab shows the land's rule card at its town (%d of %d)", card, want);
     }
     go(x2, z2);
     idle(20);

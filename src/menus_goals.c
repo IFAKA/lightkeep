@@ -104,8 +104,8 @@ static void draw_lights(uint16_t *fb, rect_t r)
     kit_text_c(fb, r, r.y + 178, help, K_INFO);
 }
 
-/* NIGHTS: the book's sums, the edge, this town's mouths, what was seen of each nest and its ripe eggs if scouted (siege.c).
-   Under them, the town's tame creatures, one a row: A sets the selected one's job, X its scout's nest or its guard's mouth (tame.c). */
+/* NIGHTS: the book's sums, this town's pack, its eight ways by darkness and their answers, its land (siege.c).
+   Under them, the town's tame, one a row: A sets the selected one's job, X a warding dog's way (tame.c). */
 int nt_sel;
 static void draw_nights(uint16_t *fb, rect_t r)
 {
@@ -119,11 +119,9 @@ static void draw_nights(uint16_t *fb, rect_t r)
         bool on = i == nt_sel;
         char w[48];
         if (on) kit_row(fb, r.x + 6, y - 2, r.w - 12, 12);
-        ui_fmt(w, sizeof w, "TAME %s", dark_kind_name[tame_kind(q)]);
+        ui_fmt(w, sizeof w, "TAME %s", tame_kind_name[tame_kind(q)]);
         kit_text(fb, r.x + 10, y, w, on ? K_GOOD : K_INFO);
-        int gm = 0;
-        if (j == TJ_GUARD && dark_guarded(t, NULL, &gm)) ui_fmt(w, sizeof w, "WARDS %s: %s", dark_side_name[tame_nest(q)], dark_def_name[gm >> (tame_nest(q) * 4) & 15]);   /* the mouth it set */
-        else if (j == TJ_SCOUT || j == TJ_GUARD) ui_fmt(w, sizeof w, "%s %s", tame_job_name[j], dark_side_name[tame_nest(q)]);
+        if (j == TJ_WARD) ui_fmt(w, sizeof w, "%s THE %s WAY", tame_job_name[j], dark_side_name[tame_way(q)]);
         else ui_fmt(w, sizeof w, "%s", tame_job_name[j]);
         kit_text_r(fb, r.x + r.w - 10, y, w, on ? K_GOOD : j == TJ_CARRY && t < MAX_KEEPS ? K_MUTED : K_INFO);   /* (carrying: only a region's road) */
     }
@@ -133,10 +131,11 @@ static void nights_tab_key(const input_t *in, int dy)
 {
     int idx[TAME_TOWN], t = dark_town(), nt = t >= 0 ? tame_of(t, idx) : 0;
     if (!nt) return;
+    if (in->pressed & BTN_X) dy = 0;         /* (X here is a dog's way, not the wheel's scroll) */
     nt_sel = (nt_sel + dy + nt) % nt;
     if (in->pressed & BTN_A) { tame_next_job(idx[nt_sel]); sfx(SFX_CLICK); }
     else if (in->pressed & BTN_X) {
-        if (tame_job(idx[nt_sel]) == TJ_SCOUT || tame_job(idx[nt_sel]) == TJ_GUARD) { tame_next_nest(idx[nt_sel]); sfx(SFX_CLICK); } else sfx(SFX_NO);
+        if (tame_job(idx[nt_sel]) == TJ_WARD) { tame_next_way(idx[nt_sel]); sfx(SFX_CLICK); } else sfx(SFX_NO);
     }
 }
 
@@ -393,7 +392,7 @@ static void found_text(kit_flow_t *f)
     res_line(t, sizeof t, "THIS LAND A DAY:", land);
     if (!strchr(t + 15, ' ')) ui_fmt(t, sizeof t, "THIS LAND A DAY: NOTHING");
     kit_flow(f, K_INFO, t);
-    ui_fmt(t, sizeof t, "HELD BY YOUR OTHER TOWNS: %d%%   NIGHTS HERE: +%d GLOOMS", kf_shared, keep_danger_add((float)kf_x, (float)kf_z));
+    ui_fmt(t, sizeof t, "HELD BY YOUR OTHER TOWNS: %d%%   HUNTERS: A PACK OF %d", kf_shared, dark_pack_at(kf_x, kf_z));
     kit_flow(f, kf_shared >= 50 ? K_BAD : K_MUTED, t);
     uint16_t h[NKR];
     for (int q = 0; q < NKR; q++) { int v = keep_have_at(q, kf_x, kf_z); h[q] = (uint16_t)(v > 9999 ? 9999 : v); }
@@ -502,7 +501,7 @@ void draw_goals(uint16_t *fb)
     const char *h = goal_tab == TAB_PLAN ? HINT("A: CHOOSE   L/R: TABS   B: BACK", "SPACE: CHOOSE  Q/R: TABS  ESC") :
                     goal_tab == TAB_LIGHTS ? HINT("A: GUIDE ME   L/R: TABS   B: BACK", "SPACE: GUIDE ME  Q/R: TABS  ESC") :
                     goal_tab == TAB_KEEPS ? HINT("A: SET JOB OR PAY  L/R: TABS  B: BACK", "SPACE: SET JOB OR PAY  Q/R: TABS  ESC") :
-                    goal_tab == TAB_NIGHTS && dark_town() >= 0 && tame_of(dark_town(), NULL) ? HINT("A: SET JOB X: NEST L/R: TABS B: BACK", "SPACE: SET JOB X: NEST Q/R: TABS") :
+                    goal_tab == TAB_NIGHTS && dark_town() >= 0 && tame_of(dark_town(), NULL) ? HINT("A: SET JOB X: WAY L/R: TABS B: BACK", "SPACE: SET JOB X: WAY Q/R: TABS") :
                                              HINT("L/R: TABS   B: BACK", "Q/R: TABS   ESC: BACK");
     kit_text_c(fb, r, r.y + r.h - 22, h, K_MUTED);
 }

@@ -328,9 +328,9 @@ static void sweep(void)
     }
 }
 
-int eco_mousers(int cx, int cz)            /* pets in the cell (x >> 5, z >> 5) that take mice (an owl, a fox: R9; a cat when the game has one) */
+int eco_mousers(int cx, int cz)            /* pets in the cell (x >> 5, z >> 5) that take mice (an owl, a fox: R9), and its towns' cats (tame.c) */
 {
-    int n = 0;
+    int n = tame_cats(cx, cz);
     for (int i = 0; i < MAX_PETS; i++) {
         const pet_t *pt = &M.pets[i];
         n += (pt->type == MOB_FOX || pt->type == MOB_OWL) && (ffloor(pt->x) >> 5) == cx && (ffloor(pt->z) >> 5) == cz;

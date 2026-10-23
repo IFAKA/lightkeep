@@ -754,7 +754,7 @@ bool march_hud(char l[3][48], int *col)
     if (s == MS_LOCKED) {
         ui_fmt(l[0], 48, "A REGION YOU CANNOT REACH YET");
         ui_fmt(l[1], 48, "OWN A REGION IN CIRCLE %d FIRST", ring - 1);
-        ui_fmt(l[2], 48, "NIGHTS HERE: +%d GLOOMS", keep_danger_add(P.x, P.z));
+        ui_fmt(l[2], 48, "HUNTERS HERE: A PACK OF %d", dark_pack_at(ffloor(P.x), ffloor(P.z)));
         *col = 1;
         return true;
     }

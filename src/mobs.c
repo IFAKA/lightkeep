@@ -1124,16 +1124,9 @@ void mobs_update(uint32_t frame)
         float sp = 0, wx = 0, wz = 0;
         if (m->dying) {
             /* no mind left: only the blow and the fall below move it */
-        } else if (m->type == MOB_GLOOM && m->pad3) {             /* a raider: its trail, its mouth, the store (siege.c) */
+        } else if (m->pad3 && !m->pet) {                          /* a hunter come for a town's food: its way, its mouth, the store (siege.c) */
             int w = siege_raider(m, &wx, &wz, &sp);
-            if (w == DKW_GONE) { m->type = 0; continue; }
-            if (w == DKW_DIE) { kill(m, false); continue; }
-            if (d2 < 1.1f && P.hp > 0 && !m->cd && P.y + 1.0f > m->y && P.y < m->y + 1.6f
-                && !box_blocked(P.x, m->y, m->z, 0.05f, 1.6f) && !box_blocked(m->x, m->y, P.z, 0.05f, 1.6f)) {   /* in its way: it hits */
-                float inv = isqrt_f(d2 + 0.001f);
-                player_hurt(S.nights == NIGHTS_GENTLE ? 1 : 3, dx * inv, dz * inv, HC_GLOOM);
-                m->cd = 30;
-            }
+            if (w == DKW_GONE || w == DKW_FREE) { if (w == DKW_GONE) m->type = 0; else m->pad3 = 0; if (!m->type) continue; }
             if (sp > 0 && m->stuck++ > 60) {                 /* caught on a tree or a cliff: a block on along its way, over what is there */
                 m->stuck = 0;
                 int up = 1;
