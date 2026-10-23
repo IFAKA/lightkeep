@@ -24,7 +24,7 @@ void render_hold_get(int *wet, int *snow, int *t);
 void render_photo(bool on, bool shell);    /* a photo is up: no live fish, small creatures, signs; shell: no sun map (the window holds no ctop) */
 void render_rec_frame(void);               /* render_rec.c: the drawing's second copy, for a photo's shell (shell.c) */
 void render_rec_band(uint16_t *fb, int y0, int y1);
-int render_rec_slice(uint16_t *fb, int y0, int ka, int budget, int cd, int cw, int *nd, int *nw);   /* render_rec.c: one row of cells from cell ka on, as many as fit budget; returns the next cell */
+int render_rec_slice(uint16_t *fb, int y0, int ka, int budget, int cd, int cw, int *nd, int *nw, bool must);   /* render_rec.c: one row of cells from cell ka on, as many as fit budget (at least one if must); returns the next cell */
 void render_rec_band_end(uint16_t *fb, int y0, int y1);   /* the weather over a band drawn in slices */
 void view_weather(uint16_t *fb, int y0, int y1);   /* rain or snow over those rows, while a front is over you */
 void view_hurt(uint16_t *fb, int y0, int y1, int k);   /* a hit: those rows' edges toward red, k of 32 at the rim */

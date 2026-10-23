@@ -452,17 +452,24 @@ static void snap(photo_t *p, uint8_t eyes)                 /* what view_eye sees
  * header), the camera is not left before the photo is stored, the shell fits its place whatever it read (shell.c's limits), and a write
  * the flash refuses is tried again the next frame. DESIGN.md, Photos; HISTORY.md, milestone 17. */
 #define REC_ROWS 8                                         /* view rows a chunk (a grid row of the coarse picture) */
-#ifndef REC_ROOM
-#define REC_ROOM 700000                                    /* instructions of a slice a frame (the update's room: 1.9 M is a frame at 250 MHz) */
+#ifndef REC_STILL
+#define REC_STILL 1250000                                  /* the update's instructions by the end of a recording frame with the camera held still (1.9 M is a frame at 250 MHz; a last slice may be dearer than guessed) */
 #endif
+#ifndef REC_MOVE
+#define REC_MOVE 800000                                    /* ... and with the camera moving (the view is drawn again by the cores meanwhile) */
+#endif
+#define REC_HOLD 250000                                    /* ... and the first frames, when the held view is drawn (7 M instructions) */
+#define REC_CHUNK 300000                                   /* the most one call of a slice is given: the clock is read between calls */
 #define REC_PACK 6000                                     /* probes of the shell's pack a frame (about 30 instructions each) */
 #define REC_BASE 100000                                    /* what the update takes of its own, at a walk */
-#define REC_DRY 120000                                     /* a dry cell of 8 x 8 view pixels, as first guessed (learnt on) */
-#define REC_WET 450000                                     /* a cell with water */
-__attribute__((weak)) uint32_t svc_update_insns(void) { return 0; }   /* (hosts that count the update's instructions have it) */
+#define REC_DRY 40000                                     /* a dry cell of 8 x 8 view pixels, as first guessed (learnt on) */
+#define REC_DRYMIN 30000                                  /* no dry cell is learnt cheaper (a sky cell is 7 k, a ground one 50 k, and the estimate must not fall behind the ground) */
+#define REC_WET 900000                                     /* a cell with water */
+__attribute__((weak)) uint32_t svc_update_insns(void) { return 0; }
+__attribute__((weak)) uint32_t svc_update_so_far(void) { return 0; }   /* (hosts that count the update's instructions have it) */
 enum { R_OFF, R_DRAW, R_PACK, R_WRITE };
 enum { W_FREE, W_BODY, W_HEAD, W_RECORD };                  /* the write's steps: the oldest photo's place freed (a full album), the shell, its number, the record */
-static struct { uint32_t serial; int16_t at;   /* (the photo's number and place) */ uint16_t cd, cw, acut, wlen, wx_t; uint8_t row, col, lastn, lastw, st, ws, wx_on, wx_snow, fog, cave, tense, wetn, snown, asalt; bool pred : 1, feed : 1, leave : 1; } rec;   /* (leave: the camera is left when the photo is stored) */
+static struct { uint32_t serial, cw; int16_t at;   /* (the photo's number and place) */ uint16_t cd, acut, wlen, wx_t; uint16_t lastn, lastw; uint8_t row, col, age, st, ws, wx_on, wx_snow, fog, cave, tense, wetn, snown, asalt; bool pred : 1, feed : 1, leave : 1; } rec;   /* (leave: the camera is left when the photo is stored) */
 static void place_mobs_of(const photo_t *p);
 static void rec_feed_begin(void);
 static void rec_feed_rows(const uint16_t *fb, int y0, int y1);
@@ -480,7 +487,7 @@ static void rec_reset(void) { rec.st = R_OFF; rec.leave = rec.feed = false; }
 
 static void rec_begin(void)                                /* cur is the photo (as its record will hold it), rec.serial and rec.at are its number and place */
 {
-    rec.st = R_DRAW; rec.row = 0; rec.col = 0; rec.pred = 0; rec.lastn = rec.lastw = 0; rec.cd = REC_DRY / 8; rec.cw = REC_WET / 8; rec.ws = W_FREE;
+    rec.st = R_DRAW; rec.row = 0; rec.col = 0; rec.age = 0; rec.pred = 0; rec.lastn = rec.lastw = 0; rec.cd = REC_DRY / 8; rec.cw = REC_WET / 8; rec.ws = W_FREE;
     int w, sn, t;
     render_hold_get(&w, &sn, &t);
     rec.wx_on = (uint8_t)w; rec.wx_snow = (uint8_t)sn; rec.wx_t = (uint16_t)t;
@@ -489,7 +496,7 @@ static void rec_begin(void)                                /* cur is the photo (
     apple_get(&rec.acut, &rec.asalt);
 }
 
-static void rec_draw(void)
+static void rec_draw(bool rec_still)
 {
     const photo_t *pp = &cur;
     if (!rec.row && !rec.pred) {                          /* (the first slice) */
@@ -523,26 +530,46 @@ static void rec_draw(void)
         if (rec.lastn + rec.lastw && u) {                             /* (what the last slice took, over what the update takes without it: each kind of cell is learnt from it) */
             uint32_t x = u > REC_BASE ? u - REC_BASE : 0;
             if (rec.lastw) {                               /* (the wet cells take what the dry ones do not) */
-                uint32_t dry = rec.cd * 8 * rec.lastn, wet = x > dry ? (x - dry) / rec.lastw / 8 : 0;   /* (costs kept in eights of an instruction: 16 bits) */
-                if (wet > 65535) wet = 65535;
-                rec.cw = (uint16_t)(wet > rec.cw ? wet : rec.cw - (rec.cw - wet) / 16);
+                uint32_t dry = rec.cd * 8 * rec.lastn, wet = x > dry ? (x - dry) / rec.lastw / 8 : 0;   /* (costs kept in eights of an instruction) */
+                if (wet > 1000000) wet = 1000000;
+                rec.cw = (uint32_t)(wet > rec.cw ? wet : rec.cw - (rec.cw - wet) / 16);
             } else {
                 uint32_t dry = x / rec.lastn / 8;
                 if (dry > 65535) dry = 65535;
+                if (dry < REC_DRYMIN / 8) dry = REC_DRYMIN / 8;
                 rec.cd = (uint16_t)(dry > rec.cd ? dry : rec.cd - (rec.cd - dry) / 16);   /* (dearer at once, cheaper slowly: a frame over costs more than a frame under) */
             }
         }
-        int budget = rec.leave ? 2 * REC_ROOM : REC_ROOM;   /* (the camera is being left and nothing else is drawn: twice the room) */
-        uint16_t *fb = (uint16_t *)((uintptr_t)sc.sink - (uintptr_t)(rec.row + VY) * SCREEN_W * 2 - (uintptr_t)VX * 2);
-        int nd, nw;
-        int kb = render_rec_slice(fb, VY + rec.row, rec.col, budget, (int)rec.cd * 8, (int)rec.cw * 8, &nd, &nw);
-        rec.pred = 1; rec.lastn = (uint16_t)nd; rec.lastw = (uint16_t)nw;
-        rec.col = (uint16_t)kb;
-        if (kb >= LK_VIEW_W / REC_ROWS) {
-            render_rec_band_end(fb, VY + rec.row, VY + rec.row + REC_ROWS);
-            rec_feed_rows(fb, VY + rec.row, VY + rec.row + REC_ROWS);
-            rec.row += REC_ROWS; rec.col = 0;
+        /* The room: what the update may have taken by the end of this frame (svc_update_so_far, measured: a slice dearer than the cells' guess costs one
+           slice, not the frame; a host that does not measure counts the guessed costs instead). A camera held still draws nothing else, so it has the frame;
+           a moving one redraws the view this frame. */
+        if (rec.age < 255) rec.age++;
+        const int cap = rec.age <= 6 ? REC_HOLD : rec_still && rec.age > 8 ? REC_STILL : REC_MOVE;   /* (the first frames draw the held view again as well: it arrives with the hold) */
+        const bool meas = svc_update_so_far() != 0;
+        int est = 0, tn = 0, tw = 0;
+        bool did = false;
+        for (;;) {
+            int left = cap - (meas ? (int)svc_update_so_far() : est);
+            if (did && left < (int)rec.cd * 8) break;
+            const int chunk = REC_CHUNK + (rec.lastw || tw ? (int)rec.cw * 8 : 0);   /* (a wet cell must fit in a call) */
+            if (left > chunk) left = chunk;
+            uint16_t *fb = (uint16_t *)((uintptr_t)sc.sink - (uintptr_t)(rec.row + VY) * SCREEN_W * 2 - (uintptr_t)VX * 2);
+            int nd, nw;
+            int kb = render_rec_slice(fb, VY + rec.row, rec.col, left, (int)rec.cd * 8, (int)rec.cw * 8, &nd, &nw, !did);
+            if (kb == rec.col) break;                       /* (the room is too small for the next cell) */
+            did = true;
+            tn += nd; tw += nw;
+            est += nd * (int)rec.cd * 8 + nw * (int)rec.cw * 8;
+            rec.col = (uint16_t)kb;
+            if (kb >= LK_VIEW_W / REC_ROWS) {
+                render_rec_band_end(fb, VY + rec.row, VY + rec.row + REC_ROWS);
+                rec_feed_rows(fb, VY + rec.row, VY + rec.row + REC_ROWS);
+                rec.row += REC_ROWS; rec.col = 0;
+                if (rec.row >= LK_VIEW_H) break;
+            }
         }
+        rec.pred = 1;
+        rec.lastn = (uint16_t)tn; rec.lastw = (uint16_t)tw;
     }
     shell_rec_hook(false);
     render_hold(false, w0, s0, t0, 0, 0, 0);
@@ -652,13 +679,31 @@ bool photo_dev_clone(uint32_t tod)
 }
 #endif
 
-static void rec_step(void)
+#ifdef LK_TAKELOG                                          /* (scenes.sh take scenes: one line a photo, frames in each step of its recording, on the board's model) */
+void pp_note(const char *s);
+static void take_log(void)
 {
+    static int f[4];
+    f[rec.st]++;
+    if (rec.st != R_WRITE || rec.ws != W_RECORD) return;
+    char b[64] = "TAKE draw/pack/write frames:";
+    int n = 28;
+    for (int k = 1; k < 4; k++) { char t[8]; int m = 0, x = f[k]; do { t[m++] = (char)('0' + x % 10); x /= 10; } while (x); b[n++] = ' '; while (m) b[n++] = t[--m]; f[k] = 0; }
+    b[n++] = '\n'; b[n] = 0;
+    pp_note(b);
+}
+#else
+#define take_log() ((void)0)
+#endif
+
+static void rec_step(bool still)
+{
+    if (rec.st) take_log();
     if (!rec.st) {
         if (rec.leave) { rec.leave = false; menu_pop(); }
         return;
     }
-    if (rec.st == R_DRAW) rec_draw(); else if (rec.st == R_PACK) rec_pack(); else rec_write();
+    if (rec.st == R_DRAW) rec_draw(still); else if (rec.st == R_PACK) rec_pack(); else rec_write();
 }
 
 /* The shutter: ready when nothing is being stored, no world is arriving under the picture (the click would find an unmade window), and
@@ -981,11 +1026,13 @@ static void grid_update(const input_t *in, int dx, int dy)
 void photo_update(const input_t *in, int dx, int dy)
 {
     if (scr == SC_CAMERA) {
-        rec_step();
         int z = !!(in->pressed & BTN_Y) - !!(in->pressed & BTN_X);   /* the mouse wheel */
         if (C.flash) C.flash--;
         if (C.saved) C.saved--;
+        const float eye0[5] = {C.fx, C.fy, C.fz, C.yaw, C.pitch};
+        const int zoom0 = C.zoom;
         fly(in, z);
+        rec_step(!memcmp(eye0, (float[5]){C.fx, C.fy, C.fz, C.yaw, C.pitch}, sizeof eye0) && zoom0 == C.zoom);   /* (a held camera draws no view: the recording has the frame) */
         if (in->pressed & SHOT) take_photo();              /* a click; A flies up */
         else if (in->pressed & BTN_START) { if (rec.st) rec.leave = true; else menu_pop(); }   /* (a photo still being stored is finished first) */   /* B flies down */
         return;
@@ -1020,9 +1067,21 @@ void photo_update(const input_t *in, int dx, int dy)
     }
 }
 
+/* How far the photo has come, 0 .. 100, from the click to the shell stored; 100 as it is stored (the camera shows that till C.saved ends), 0 when none. */
+int photo_develop_pct(void)
+{
+    if (rec.st == R_DRAW) return rec.row * 85 / LK_VIEW_H;
+    if (rec.st == R_PACK) return 88;
+    if (rec.st == R_WRITE) return 90 + 2 * rec.ws;
+    return scr == SC_CAMERA && C.saved ? 100 : 0;
+}
+
+#define DEV_H 70                                           /* the camera's panel while a photo develops: words, the bar, the film, the controls */
+
 rect_t photo_rect(void)
 {
     if (scr == SC_CAMERA && C.flash) return (rect_t){VX, VY, LK_VIEW_W, LK_VIEW_H};
+    if (scr == SC_CAMERA && photo_develop_pct()) return (rect_t){VX, (int16_t)(VY + LK_VIEW_H - DEV_H), LK_VIEW_W, DEV_H};
     if (scr == SC_PHOTOS && grid) return G_R;
     if (scr == SC_PHOTOS && !caption) return (rect_t){0, 0, 0, 0};
     int h = 2 * BAR_H - 6;                                 /* two lines */
@@ -1199,6 +1258,15 @@ bool photo_pending_view(uint16_t *fb, int y0, int y1)
 
 uint32_t photo_pending_sig(void) { return world_loading() ? 0xffffffu * 2654435761u + (uint32_t)grid : 0; }
 
+/* The film: the small picture as far as the recorder's bands have made it, top to bottom (rows not yet made are dark). */
+static uint32_t film_n;
+static int film_rows;
+static void film_row(int j, uint16_t *out)
+{
+    if (j < film_rows && svc_blob_read(TGB(cur_slot), SOFF(film_n) + 4 + (size_t)j * SW * 2, out, SW * 2)) return;
+    for (int i = 0; i < SW; i++) out[i] = 0;
+}
+
 void photo_render(uint16_t *fb)
 {
     rect_t r = photo_rect();
@@ -1208,12 +1276,26 @@ void photo_render(uint16_t *fb)
     kit_bar(fb, r);
     char t[40];
     if (scr == SC_CAMERA) {
-        if (rec.st) ui_fmt(t, sizeof t, "SAVING THE PHOTO %d%%", rec.st == R_DRAW ? rec.row * 90 / LK_VIEW_H : 92 + 2 * rec.ws);   /* (the shutter is not ready) */
-        else if (C.saved) ui_fmt(t, sizeof t, C.replaced ? "SAVED! (OLDEST ONE REMOVED)" : "PHOTO SAVED!  %d/%d", NPH, MAX_PHOTOS);
-        else if (cur_slot < 1) ui_fmt(t, sizeof t, "NO PHOTOS IN THIS WORLD");
+        if (photo_develop_pct()) {                         /* developing: words and the bar, the film growing, the controls under */
+            int pct = photo_develop_pct();
+            if (rec.st) ui_fmt(t, sizeof t, "DEVELOPING THE PHOTO  %d%%", pct);
+            else ui_fmt(t, sizeof t, C.replaced ? "SAVED! (OLDEST ONE REMOVED)" : "PHOTO SAVED!  %d/%d", NPH, MAX_PHOTOS);
+            kit_text(fb, r.x + 8, r.y + 8, t, K_TITLE);
+            const int fw = SW + 6, fh = SH + 6, fx = r.x + r.w - 8 - fw;
+            rect_t track = {r.x + 8, r.y + 22, fx - 12 - (r.x + 8), 12};
+            kit_tile(fb, track, KT_IDLE);
+            kit_progress(fb, (rect_t){track.x + 2, track.y + 2, track.w - 4, track.h - 4}, pct);
+            if (!world_quiet()) kit_text(fb, r.x + 8, r.y + 38, "WAIT: THE WORLD IS COMING IN", K_MUTED);
+            kit_tile(fb, (rect_t){fx, r.y + 6, fw, fh}, KT_IDLE);
+            film_n = rec.serial; film_rows = small_has(rec.serial) ? SH : rec.feed ? gr.sj : 0;
+            kit_picture(fb, (rect_t){fx + 3, r.y + 9, SW, SH}, SW, SH, film_row);
+            kit_text_c(fb, r, r.y + DEV_H - 14, HINT("STICKS: FLY, LOOK  A/B: UP, DOWN", "WASD, MOUSE  SPACE/SHIFT: UP, DOWN"), K_MUTED);
+            return;
+        }
+        if (cur_slot < 1) ui_fmt(t, sizeof t, "NO PHOTOS IN THIS WORLD");
         else if (!world_quiet()) ui_fmt(t, sizeof t, "WAIT: THE WORLD IS COMING IN");
         else ui_fmt(t, sizeof t, HINT("R: PHOTO  START: BACK", "CLICK: PHOTO  ENTER: BACK"));
-        kit_text_c(fb, r, r.y + 6, t, C.saved || rec.st ? K_TITLE : cur_slot < 1 || !world_quiet() ? K_MUTED : K_TEXT);
+        kit_text_c(fb, r, r.y + 6, t, cur_slot < 1 || !world_quiet() ? K_MUTED : K_TEXT);
         const char *h = HINT("STICKS: FLY, LOOK  A/B: UP, DOWN", "WASD, MOUSE  SPACE/SHIFT: UP, DOWN");
         kit_text_c(fb, r, r.y + 23, h, K_MUTED);
         return;
@@ -1238,8 +1320,8 @@ void photo_render(uint16_t *fb)
 
 uint32_t photo_sig(void)
 {
-    int v[13] = {NPH, shown, caption, C.saved != 0, C.flash != 0, C.replaced, scr == SC_PHOTOS && shown >= 0 ? (int)cur.day : 0, at_head(), confirm_del,
-                 grid, gsel, (int)small_ver, returning << 1 | leaving << 2 | (rec.st ? 1 + rec.row / 8 + rec.st * 64 + rec.ws * 256 : 0) << 3 | (scr == SC_CAMERA && !world_quiet()) << 20};
+    int v[14] = {NPH, shown, caption, C.saved != 0, C.flash != 0, C.replaced, scr == SC_PHOTOS && shown >= 0 ? (int)cur.day : 0, at_head(), confirm_del,
+                 grid, gsel, (int)small_ver, returning << 1 | leaving << 2 | (rec.st ? 1 + rec.row / 8 + rec.st * 64 + rec.ws * 256 : 0) << 3 | (scr == SC_CAMERA && !world_quiet()) << 20, photo_develop_pct() << 8 | gr.sj};
     uint32_t h = 2166136261u;
     const uint8_t *b = (const uint8_t *)v;
     for (size_t i = 0; i < sizeof v; i++) h = (h ^ b[i]) * 16777619u;

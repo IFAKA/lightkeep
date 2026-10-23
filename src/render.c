@@ -4359,9 +4359,9 @@ LK_HOT void render_rows(uint16_t *fb, int y0, int y1)
 #ifdef RENDER_REC
 /* The recorder's slice of one row of coarse cells (8 view rows): from cell ka on, as many cells as fit `budget` instructions when a cell with water costs
    `cw` and a dry one `cd` (water at the finest level is 50 times dearer: a band can take 15 M instructions, a frame holds 1.9 M). The cells' corners are
-   traced as the slice grows, then the two each side the clearness taps read. At least one cell is drawn. Returns the cell after the last; *nd and *nw
+   traced as the slice grows, then the two each side the clearness taps read. At least one cell is drawn when `must` (else none, if the room is too small for the first). Returns the cell after the last; *nd and *nw
    count the dry and the wet cells drawn. The picture and the cells read are those of the whole row (render_rows): the same rays, only fewer at a time. */
-int render_rec_slice(uint16_t *fb, int y0, int ka, int budget, int cd, int cw, int *nd, int *nw)
+int render_rec_slice(uint16_t *fb, int y0, int ka, int budget, int cd, int cw, int *nd, int *nw, bool must)
 {
     enum { NC = RW / CG };
     cam_setup();
@@ -4383,7 +4383,7 @@ int render_rec_slice(uint16_t *fb, int y0, int ka, int budget, int cd, int cw, i
         if (kb >= NC) break;
         bool wet = top_row[2 * kb].wa < 32 || top_row[2 * kb + 2].wa < 32 || bot_row[2 * kb].wa < 32 || bot_row[2 * kb + 2].wa < 32;
         int c = wet ? cw : cd;
-        if (kb > ka && cost + c > budget) break;
+        if ((kb > ka || !must) && cost + c > budget) break;
         cost += c; kb++; if (wet) ++*nw; else ++*nd;
     }
     for (; tc <= (kb + 2 < NC ? kb + 2 : NC); tc++) {
@@ -4391,6 +4391,7 @@ int render_rec_slice(uint16_t *fb, int y0, int ka, int budget, int cd, int cw, i
         trace_call(tc * CG, (gj + 1) * CG, false, &bot_row[2 * tc]);
         if (tc < NC) top_row[2 * tc + 1].t = bot_row[2 * tc + 1].t = -1;
     }
+    if (kb == ka) return ka;                                    /* (must false and the room too small for even one cell: nothing drawn) */
     unsigned rmask = 0;
     for (int k = 0; k < nvis; k++)
         if (vis[k].jj1 > gj * CG && vis[k].jj0 < (gj + 1) * CG) rmask |= 1u << k;

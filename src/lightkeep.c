@@ -504,20 +504,6 @@ static bool auto_seek(int want, int mode, int rad)
     return true;
 }
 
-/* stand in the first vault found within 6 cells of the origin (room k's door side, on the floor) */
-static bool auto_vault(int k)
-{
-    vault_t v;
-    for (int r = 0; r <= 6; r++)
-        for (int cz = -r; cz <= r; cz++)
-            for (int cx = -r; cx <= r; cx++) {
-                if ((cx < 0 ? -cx : cx) != r && (cz < 0 ? -cz : cz) != r) continue;
-                if (!vault_in_cell(cx, cz, &v) || v.n <= k) continue;
-                P.x = (float)v.rx[k] + 3.5f; P.z = (float)v.rz[k] + 3.5f; P.y = (float)v.y0 + 1.0f;
-                return true;
-            }
-    return false;
-}
 /* n test mobs of a kind on the ground round the player, 4 to 14 blocks off, spread in front and round */
 static void auto_mobs(int type, int n, int first)
 {

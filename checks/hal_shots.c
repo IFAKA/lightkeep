@@ -245,6 +245,10 @@ int main(int argc, char **argv)
     step(BTN_R, 0, 0, 0, 0);
     shot("39-camera-flash");
     idle(4);
+    for (int i = 0; i < 3000 && photo_rec_busy() && photo_develop_pct() < 30; i++) step(0, 0, 0, 0, 0);
+    shot("39b-camera-developing");                      /* (the bar, the film's top rows) */
+    for (int i = 0; i < 3000 && photo_rec_busy() && photo_develop_pct() < 70; i++) step(0, 0, 0, 0, 0);
+    shot("39c-camera-developing-late");
     rec_wait();
     shot("40-camera-saved");
     idle(70);
