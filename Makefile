@@ -76,7 +76,9 @@ V_lksdldev := -DLK_DEV -DLK_DEV_MENU $(V_lksdl)
 V_map   := -DLK_SCALE=1 -DLK_ADAPT=1 -DWIN=176
 V_vis   := -DLK_VISREC $(V_t)
 V_vis1  := -DLK_SCALE=1 -DLK_ADAPT=1 $(V_vis)
-VARIANTS := vis vis1 plain sdl fp fpsdl t gov govn chunk tm tn p cover cores tmf tf lksdl lksdldev map
+V_shell := -DLK_SHELLREC -DLK_NOSUNMAP $(V_t)
+V_shellm := -DLK_SHELLREC $(V_t)
+VARIANTS := vis vis1 shell shellm plain sdl fp fpsdl t gov govn chunk tm tn p cover cores tmf tf lksdl lksdldev map
 
 define VARIANT
 $(O)/$(1)/%.o: %.c $(STAMP)
@@ -131,6 +133,10 @@ $(call tool,photoview,t,$(LKT_) hal/hal_photoview.c)
 $(call tool,visset,vis,$(LKT_) hal/hal_visset.c)
 # build/visset1: the same with one ray per pixel (an upper bound: every pixel's own first hit)
 $(call tool,visset1,vis1,$(LKT_) hal/hal_visset.c)
+# build/shell: a photo as its visible shell (every cell, column and edit the drawing reads), drawn again from only that: pixel for pixel
+$(call tool,shell,shell,$(LKT_) hal/hal_shell.c)
+# build/shellm: the same with the sun map on (what the game ships): only to prove the sun map changes no pixel
+$(call tool,shellm,shellm,$(LKT_) hal/hal_shell.c)
 $(call tool,doors,t,$(LKT_) hal/hal_doors.c)
 $(call tool,grave,t,$(LKT_) hal/hal_grave.c)
 # build/title [dir]: the picture behind the title menus

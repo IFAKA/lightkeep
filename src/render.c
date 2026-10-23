@@ -268,6 +268,7 @@ static bool branch_hit(int r, int x, int y, int z, float ox_, float oy, float oz
     for (int k = 0; k < 6; k++) {
         int nx = x + nb[k][0], ny = y + nb[k][1], nz = z + nb[k][2];
         if (ny < 0 || ny >= WH || !in_window(nx, nz)) continue;
+        SH_RD(SHK_VOX, col_of(nx, nz) * WH + ny, 0, 0);
         int c = vox[col_of(nx, nz) * WH + ny];
         if ((c & BM) != LOG && (c & BM) != LEAVES) continue;
         int nr = (c & BM) == LEAVES ? (r > 3 ? r >> 1 : 1) : c >> LSH, a = k >> 1;
@@ -322,6 +323,7 @@ static bool twig_hit(int x, int y, int z, float ox_, float oy, float oz_, float 
     for (int k = 0; k < 6; k++) {
         int nx = x + nb[k][0], ny = y + nb[k][1], nz = z + nb[k][2];
         if (ny < 0 || ny >= WH || !in_window(nx, nz)) continue;
+        SH_RD(SHK_VOX, col_of(nx, nz) * WH + ny, 0, 0);
         int c = vox[col_of(nx, nz) * WH + ny], r = c >> LSH, a = k >> 1;
         if ((c & BM) != LOG) continue;
         float w = (float)(r > 3 ? r >> 1 : 1) * (1.0f / 16);
@@ -535,6 +537,7 @@ static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy
         if (lz < maxw) maxw = (int)lz;
     }
     h->b = AIR; h->t = TCAP;                                 /* (a miss: TCAP is the sky; TCAP - 1, the dark fog of a ray that ran out of distance under rock, less than that: the daylight there, 0 to 32) */
+    if ((unsigned)iy < WH) SH_RD(SHK_VOX, zp + xp + iy, 0, 0);
     if ((unsigned)iy < WH && (vox[zp + xp + iy] & BM) == DCODE) {   /* standing in a doorway: its door is in the eye's own cell */
         int st, ss;
         float cx = ex - (float)ix, cy = ey - (float)iy, cz = ez - (float)iz, tf;
@@ -575,6 +578,7 @@ static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy
         int c = r & 0xFF, b = c & BM;
         side = r >> 8; t = w.t; iy = w.iy;
         ix = ix0 + sx * ((w.tmx - tmx0) / tdx); iz = iz0 + sz * ((w.tmz - tmz0) / tdz);   /* steps taken on x, z */
+        if (in_window(ix, iz)) SH_RD(SHK_VOX, col_of(ix, iz) * WH + iy, 0, 0);
         if (b != skip) {
             VISHOOK(0, ix, iy, iz, VISFACE(side), b);
             if (b == DCODE) b = DOOR; else if (b == COBBLE) b = BLOOM;   /* the door's and the swapped code's ids (lightkeep.h) */
@@ -2858,6 +2862,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     int face, plane, qx = h->x, qy = h->y, qz = h->z, tb = h->b, wild = -1;
     uint32_t wsh = 0;                                      /* the wild form's shape (plant_cell) */
       /* q: the air cell in front of the face; tb: the block whose picture it is; wild: a wild form's (form_px) */
+    if (h->y >= 0 && h->y < WH && in_window(h->x, h->z)) SH_RD(SHK_VOX, col_of(h->x, h->z) * WH + h->y, 0, 0);
     bool thin = (h->b == LOG || h->b == LOG_X || h->b == LOG_Z) && h->y >= 0 && h->y < WH && in_window(h->x, h->z) && (branch_r(vox[col_of(h->x, h->z) * WH + h->y]) || (vox[col_of(h->x, h->z) * WH + h->y] & BM) == LEAVES);   /* a branch, or a twig in a leaf */
     bool sub = (bflag[h->b] & F_SUB) || is_bed(h->b) || thin || h->wh < 16;   /* small boxes (and low water) are lit by their own cell */
     if (h->side == 0)      { u = hz; v = hy; face = 0; plane = h->x; if (!sub) qx -= dx < 0 ? -1 : 1; }
@@ -2886,11 +2891,13 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     s->key = (tb | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12) ^ wtone << 21;   /* (a tone: on the plane's bits) */
     s->fire = lvl ? 0 : 2;                                 /* (level 0 is in the key: no key bit for it) */
     if (lvl && lvl < 7 && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && qy >= 0 && qy < WH && in_window(qx, qz)) {   /* the torch, not the sky, gives this light: its warm shade */
+        SH_RD(SHK_VOX, col_of(qx, qz) * WH + qy, 0, 0);
         int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
         if ((hl > tl ? hl : tl) >= lvl) { s->fire = 1; s->key = (int)((unsigned)s->key | 1u << 31); }   /* (in the key: a patch is all firelit or all not) */
     }
     if (cl_shade && !GOV_LT(LT_CLOUD) && lvl >= sky_S && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && cl_shades((hx + cam.bx - cl_ox) * (1.0f / CLC) - 0.5f, (hz + cam.bz - cl_oz) * (1.0f / CLC) - 0.5f)) {
         s->k = s->k * CL_SHADE >> 8; s->key |= 1 << 30;     /* a cloud's shadow: the sun's light off, the sky's left */
+        SH_RD(SHK_VOX, col_of(qx, qz) * WH + qy, 0, 0);
         int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
         if (hl > tl) tl = hl;
         if (tl) { int k2 = s->k + lk[tl] * 3 / 4; s->k = k2 > lk[7] ? lk[7] : k2; s->key |= 1 << 29; }   /* a torch fills the shade back in, its own warm light shows */
@@ -3540,6 +3547,9 @@ static void sm_entry(const uint8_t *M, const sm_steps_t *S, int u, int v)   /* t
 
 static void sm_build(void)
 {
+#ifdef LK_NOSUNMAP                                         /* measurement only (hal_shell.c): every face marches, so every cell its march reads is known */
+    sm.ok = false; return;
+#endif
     if (!sun_on) { sm.ok = false; return; }
     if (sm_current()) { ctop_nd = 0; return; }
     _Static_assert(sizeof row_bufs[0] >= WIN * WIN, "the sun map's scratch");

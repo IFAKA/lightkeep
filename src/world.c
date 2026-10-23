@@ -918,8 +918,12 @@ static bool edit_set(int x, int y, int z, int b)
     return true;
 }
 
+#ifdef LK_SHELLREC
+void (*sh_rd)(int kind, int a, int b, int c);
+#endif
 edit_t *edit_find(int x, int y, int z)
 {
+    SH_RD(SHK_EDIT, x, y, z);
     for (int i = ebucket[ebucket_of(x, z)]; i; i = edits[i - 1].next)
         if (edit_x(&edits[i - 1]) == x && edit_z(&edits[i - 1]) == z && edits[i - 1].y == y) return &edits[i - 1];
     return 0;
