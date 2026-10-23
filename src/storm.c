@@ -149,7 +149,9 @@ static void shock(int dmg, float fx, float fz)
 {
     if (dmg < 1) return;
     cnt[ST_HURT]++;
-    player_hurt(dmg, P.x - fx, P.z - fz, HC_OTHER);
+    float dx = P.x - fx, dz = P.z - fz, n = (dx < 0 ? -dx : dx) + (dz < 0 ? -dz : dz);   /* thrown away from it, a step or two: not as far as it was (a throw of the distance away streamed the whole window in a frame) */
+    float k = n > 2.0f ? 2.0f / n : 1.0f;
+    player_hurt(dmg, dx * k, dz * k, HC_OTHER);
 }
 
 static void land(int cx, int cz, uint32_t h)                /* a bolt that came down inside the window */
