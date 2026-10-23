@@ -255,6 +255,31 @@ static bool twig_hit(int x, int y, int z, float ox_, float oy, float oz_, float 
     return true;
 }
 
+/* A plant cell's form and shape (world.h plant_form, climate.c plant_shape: what the place makes of the plant) are worked out
+   from the ground it stands on, a few hundred instructions, and a ray of the view asks for them at each plant cell it crosses,
+   its neighbours' rays at the same cells; so the last few are kept (per core, direct-mapped by the cell; forgotten at each
+   frame, or whenever the world changes: pc_sync). Keyed by the cell's place in the ring, so only for cells in the window. */
+#define PC_N 8
+typedef struct { uint32_t k, v; } pcell_t;                 /* k: the cell's ring index + 1 (0: empty); v: the shape, the form over it */
+static pcell_t pcells[NCORES][PC_N];
+static uint32_t pc_gens[NCORES];
+static void pc_sync(uint32_t gen)
+{
+    if (pc_gens[CORE] != gen) { pc_gens[CORE] = gen; memset(pcells[CORE], 0, sizeof pcells[CORE]); }
+}
+/* The form of the flower block at (x, y, z) and, unless it is a mushroom (drawn from a picture), its shape. */
+static inline void plant_cell(int b, int x, int y, int z, int *pf, uint32_t *sh)
+{
+    if (!in_window(x, z) || (unsigned)y >= WH) { *pf = plant_form(b, x, y, z); *sh = *pf == PF_MUSH ? 0 : plant_shape(*pf, x, y, z); return; }
+    pcell_t *e = &pcells[CORE][(x + z * 3 + y * 5) & (PC_N - 1)];
+    uint32_t k = (uint32_t)(col_of(x, z) * WH + y) + 1;
+    if (e->k != k) {
+        int f = plant_form(b, x, y, z);
+        e->k = k; e->v = (f == PF_MUSH ? 0 : plant_shape(f, x, y, z)) | (uint32_t)f << 24;
+    }
+    *pf = (int)(e->v >> 24); *sh = e->v & 0xFFFFFFu;
+}
+
 /* Ray against a plant's two crossed pictures (the cell's diagonals), skipping
  * their see-through texels (m: the picture's mask; none: a wild form pf of shape sh, drawn by form_px). */
 static bool cross_hit(const uint8_t *m, int pf, uint32_t sh, float ox_, float oy, float oz_, float dx, float dy, float dz, int *t)
@@ -457,9 +482,11 @@ static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy
             } else if (b == BEDPAGE && is_bed(bed = cell_id(c))) {  /* paged, so a full cell to the map: its box is half high */
                 if (!sub_hit(bed, ix, iy, iz, ex - (float)ix, ey - (float)iy, ez - (float)iz, dx, dy, dz, &t, &side)) continue;
             } else if ((f & F_CROSS) && see_glass) {
-                int pf = b >= FLOWER_R && b <= FLOWER_W ? plant_form(b, ix, iy, iz) : -1;   /* a wild form: drawn from its place */
+                int pf = -1;
+                uint32_t sh = 0;
+                if (b >= FLOWER_R && b <= FLOWER_W) plant_cell(b, ix, iy, iz, &pf, &sh);   /* a wild form: drawn from its place */
                 const uint8_t *m = pf < 0 ? cutm[cut_of[b]] : pf == PF_MUSH ? cutm[CM_FORM + PF_MUSH] : NULL;
-                if (!cross_hit(m, pf, m ? 0 : plant_shape(pf, ix, iy, iz), ex - (float)ix, ey - (float)iy, ez - (float)iz, dx, dy, dz, &t)) continue;
+                if (!cross_hit(m, pf, sh, ex - (float)ix, ey - (float)iy, ez - (float)iz, dx, dy, dz, &t)) continue;
                 side = 3;
             } else if (f & F_SUB) {
                 int st, ss;
@@ -2190,9 +2217,8 @@ static __attribute__((noinline)) int bed_light(int qx, int qy, int qz)
     return lvl;
 }
 
-static __attribute__((noinline)) void wild_form(const hit_t *h, int wild, int tg, samp_t *s, int *tb, int *wpo, int *wtone)
+static __attribute__((noinline)) void wild_form(int wild, uint32_t sh, int tg, samp_t *s, int *tb, int *wpo, int *wtone)
 {
-        uint32_t sh = plant_shape(wild, h->x, h->y, h->z);
         int tu = s->u >> FX & 7, tv = s->v >> FX & 7, pt = form_px(wild, sh, tu, tv);
         if (tg) { int fu = (s->u >> (FX - 2)) & 31, fv = (s->v >> (FX - 2)) & 31; s->tg = 2 + (fu == 0 || fu == 31 || fv == 0 || fv == 31); }   /* (aimed: its outline from where on the block, not the part) */
         if (pt < 0) pt = 0;
@@ -2239,14 +2265,16 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     }
     float hx = ox + dx * tf - cam.bx, hy = oy + dy * tf, hz = oz + dz * tf - cam.bz;
     float u, v;
-    int face, plane, qx = h->x, qy = h->y, qz = h->z, tb = h->b, wild = -1;   /* q: the air cell in front of the face; tb: the block whose picture it is; wild: a wild form's (form_px) */
+    int face, plane, qx = h->x, qy = h->y, qz = h->z, tb = h->b, wild = -1;
+    uint32_t wsh = 0;                                      /* the wild form's shape (plant_cell) */
+      /* q: the air cell in front of the face; tb: the block whose picture it is; wild: a wild form's (form_px) */
     bool thin = (h->b == LOG || h->b == LOG_X || h->b == LOG_Z) && h->y >= 0 && h->y < WH && in_window(h->x, h->z) && (branch_r(vox[col_of(h->x, h->z) * WH + h->y]) || (vox[col_of(h->x, h->z) * WH + h->y] & BM) == LEAVES);   /* a branch, or a twig in a leaf */
     bool sub = (bflag[h->b] & F_SUB) || is_bed(h->b) || thin || h->wh < 16;   /* small boxes (and low water) are lit by their own cell */
     if (h->side == 0)      { u = hz; v = hy; face = 0; plane = h->x; if (!sub) qx -= dx < 0 ? -1 : 1; }
     else if (h->side == 1) { u = hx; v = hz; face = dy < 0 ? 1 : 2; plane = (h->y * 16 + h->wh) | (h->wh < 16 ? ((h->x & 1) | (h->z & 1) << 1) << 11 : 0);   /* sloped: each cell its own */ if (!sub) qy -= dy < 0 ? -1 : 1; }
     else if (h->side == 2) { u = hx; v = hy; face = 3; plane = h->z; if (!sub) qz -= dz < 0 ? -1 : 1; }
     else                   { u = hx; v = hy; face = h->b == BLOOM ? cam.bloom[(h->x >= cam.bloom_x) | (h->z >= cam.bloom_z) << 1] : 0; plane = h->x;   /* a plant picture (a bloom: its land's look; a wild one: its form's, world.h plant_form) */
-                             if (h->b >= FLOWER_R && h->b <= FLOWER_W) { int pf = plant_form(h->b, h->x, h->y, h->z); face = form_face[pf]; if (!form_own[pf]) tb = SAPLING; if (pf != PF_MUSH) wild = pf; } }
+                             if (h->b >= FLOWER_R && h->b <= FLOWER_W) { int pf; plant_cell(h->b, h->x, h->y, h->z, &pf, &wsh); face = form_face[pf]; if (!form_own[pf]) tb = SAPLING; if (pf != PF_MUSH) wild = pf; } }
     if (h->b == DOOR) face = h->side == 1 ? 2 : get(h->x, h->y - 1, h->z) == DOOR;   /* its own faces: lower, upper half, edges */
     int lvl = 7;
     if (!(bflag[h->b] & (F_LIGHT | F_GLOW))) lvl = light_at(qx, qy, qz);
@@ -2262,7 +2290,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     s->u = (int)(u * (8.0f * ONE)); s->v = (int)(v * (8.0f * ONE));
     int wpo = -1, wtone = 0;
     if (wild >= 0) {                                       /* a wild form: its part's column, a grain down it by the texel */
-        wild_form(h, wild, tg, s, &tb, &wpo, &wtone);
+        wild_form(wild, wsh, tg, s, &tb, &wpo, &wtone);
     }
     s->key = (tb | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12) ^ wtone << 21;   /* (a tone: on the plane's bits) */
     s->fire = lvl ? 0 : 2;                                 /* (level 0 is in the key: no key bit for it) */
@@ -2834,6 +2862,7 @@ static inline __attribute__((always_inline)) void rows(uint16_t *fb, int y0, int
     if (gj1 > RH / G) gj1 = RH / G;
     if (gj0 >= gj1) return;
     plot_y0 = y0; plot_y1 = y1;
+    pc_sync(rgen + world_ver * 0x9E3779B1u);
 
     const int core = CORE;
     samp_t (*row_buf)[RW / G + 1] = row_bufs[core];
@@ -2878,7 +2907,7 @@ uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
 size_t render_ram(void)
 {
     return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_q + sizeof wall_col + sizeof wall_hot + sizeof wall_breath + sizeof wall_drawn + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof fixed_pool + sizeof fixed_at + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
-           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows;
+           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens;
 }
 
 void render_init(void) { tex_init(); sprites_init(); }
