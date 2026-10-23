@@ -1012,13 +1012,18 @@ bool photo_pending_view(uint16_t *fb, int y0, int y1)
     int pct = world_loading_done();
     if (small_has(cur_serial)) {
         kit_picture(fb, r, SW, SH, small_row);
-        kit_progress(fb, (rect_t){r.x, (int16_t)(r.y + r.h - 3), r.w, 3}, pct);   /* thin: the wait is seen, not loud */
+        char s[24];
+        ui_fmt(s, sizeof s, "SHARPENING %d%%", pct);
+        kit_progress(fb, (rect_t){r.x, (int16_t)(r.y + r.h - 5), r.w, 5}, pct);
+        kit_badge(fb, (rect_t){r.x, r.y, r.w, (int16_t)(r.h - 5)}, s, K_TITLE, 1);   /* how far, in words: the blurry picture is the stand-in */
         return true;
     }
     char t[24];
     ui_fmt(t, sizeof t, "PHOTO %d", shown + 1);
     kit_text_c(fb, r, r.y + r.h / 2 - 8, t, K_TITLE);
     kit_progress(fb, (rect_t){(int16_t)(r.x + r.w / 4), (int16_t)(r.y + r.h / 2 + 12), (int16_t)(r.w / 2), 8}, pct);
+    ui_fmt(t, sizeof t, "OPENING %d%%", pct);
+    kit_text_c(fb, r, r.y + r.h / 2 + 26, t, K_MUTED);
     return true;
 }
 

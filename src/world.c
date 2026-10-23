@@ -1078,7 +1078,7 @@ int world_job_n(void) { return job_n; }
 /* A window made over frames (a photo's, or the live one coming back): world_load_begin sets where it is, then LD_B columns a frame are made by
  * the job (on core 1, while core 0 draws) and finished by the next update (world_job_apply), the same split as the streaming rows; when the
  * last is in, the skylight and the light follow. Till then the window holds the old world's cells, which nothing may draw (world_loading). */
-#define LD_B 32
+#define LD_B 40
 static struct { bool on, made; int k, n0, n1; uint8_t look[LD_B], wet[LD_B]; } ld;   /* k: the next column to pick; n0 .. n1: the batch picked */
 static void ld_apply(void);
 static void ld_make(void)
