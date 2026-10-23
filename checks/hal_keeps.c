@@ -21,12 +21,17 @@
  * ways as last read, 2 from the store, wheat first), so each town's crops are cut by its own raid. A raided night
  * eats RAID_OPEN = 57% of the ripe crops of an unguarded field (build/loop --bands, rich, 6 lands x 5 nights: 136 of
  * 240) and RAID_WALL = 8% behind a wall (20 of 240; 3 across and 2 high at each of the 8 mouths, 48 blocks, WALL_H hours
- * of the player's, paid at each keep founded; in the 3 cold lands 50 kg hunters break it: 28% against 38%, not modelled).
+ * of the player's, paid at each keep founded).
  * That was a rich field (F_RICH = 160 food units); a smaller town draws fewer hunters, life_raid_share(F) = F/(F+8)
  * against the rich one's. The ripe crops are a third of the day's growing (crops regrow in minutes), so a town loses
- * NIGHT_FRAC x its loss of its crop income. A WATCH town's own lights (siege.c light_bold_of: DK_DOG_BOLD = 160, not its
- * neighbours') hold the 26% of the pack under 160 (a fed cell's 183 +- DK_SPREAD 48; build/dark: lights at every way, a fed
- * cell 4.00 of 5 bites, a shy one 1.00). A light alone (112) does nothing (build/loop: rich+light 55% against 57%). Dogs are
+ * NIGHT_FRAC x its loss of its crop income. But those two rates are build/loop's small spawn lands (2-17 kg); each site
+ * reads its own land's hunters from the game's functions (land_hunters: dark_pack_at, eco_trait, kind_kg, dark_bold): the
+ * share `big` heavy enough to break a wall (DK_BREAK_KG, 40 kg) goes through at RAID_OPEN, the rest at RAID_WALL. A WATCH
+ * town's own lights (siege.c light_bold_of: DK_DOG_BOLD = 160, not its neighbours') hold the share `wcut` of the hunters that
+ * come with a boldness under 160, whatever their mass (build/dark: lights at every way, a fed cell 4.00 of 5 bites, a shy one 1.00).
+ * So a watch is for lands whose hunters a wall does not hold; in a land of foxes a wall is enough. That is the world's truth,
+ * not a balance choice, so WATCH's effect band is held only where the chosen site has wall-breakers (big >= BREAK_MIN, 10%);
+ * over all lands it is printed, not banded. A light alone (112) does nothing (build/loop: rich+light 55% against 57%). Dogs are
  * no kind here. The store (2 wheat a bite) is not in the model: it has no store.
  *
  * The kinds (HISTORY.md, milestone 10): WATCH (its own lights hold the bolder hunters;
@@ -88,7 +93,8 @@ static double PRICE[NKD] = {0.81, 1.63, 1.44, 0.52};          /* each kind's cos
 static double SCALE     = 2.04;     /* every cost (--fit: the planner's 80th percentile and the intuitive's median about 15 h; hand-damped, the fit alternates two answers) */
 static double BONUS     = 2;        /* what a GRANARY or MINE makes of its land's crops, ore and stone */
 static double RAID_WALL = 0.08;     /* and behind a wall at each mouth (the same run) */
-static double WATCH_CUT = 0.26;     /* the share of the pack watched lights hold: boldness under 160 of 183 +- 48 */
+static double RAID_OPEN = 0.57;     /* the share of the ripe crops a raided night eats of an unwalled rich field (build/loop --bands, 136 of 240) */
+static double BREAK_MIN = 0.10;     /* a land has wall-breakers when this share of its hunters weigh DK_BREAK_KG or more */
 static double F_RICH    = 160;      /* food units of build/loop's rich field (40 ripe crops of 4): where RAID_WALL was measured */
 static double NIGHT_FRAC = 1.0 / 3; /* the ripe crops at dusk, as a share of a day's growing */
 static double WALL_H    = 0.1;      /* hours to quarry and set a wall of 48 blocks at a new town (about 7 s a block) */
@@ -99,7 +105,7 @@ static double WALK      = 6000;     /* blocks per hour (100 a minute, laden) */
 static double FLOOR     = 0.3;      /* income with no land for it: the walk to find some */
 
 typedef struct { int16_t x, z; uint8_t r[NR]; uint64_t cover; } cell_t;   /* cover: the sites whose land holds it */
-typedef struct { int x, z, c0, nc; } site_t;
+typedef struct { int x, z, c0, nc; float big, wcut; int pack; } site_t;   /* big: share of the land's hunters that break a wall; wcut: share of the coming ones a WATCH's lights hold */
 
 static site_t site[NSITE];
 static cell_t cell[MAXCELL];
@@ -143,6 +149,26 @@ static void cell_read(int x, int z, uint8_t *r)
     r[R_CROP] = (uint8_t)(grass ? wet ? 4 : 1 : 0);          /* dry grass farms too, by the bucket */
 }
 
+/* the site's land's hunters, from the game's own functions (siege.c: shares(), dark_bold, dark_comes): the share heavy enough to
+   break a wall (DK_BREAK_KG; 16 draws of the cell's traits as siege.c does), and of the pack that comes the share under a
+   WATCH's lights (DK_DOG_BOLD) */
+static void land_hunters(site_t *s)
+{
+    int b = 0, pack = dark_pack_at(s->x, s->z), cb = eco_bold_usual(s->x, s->z), come = 0, held = 0;
+    for (int i = 0; i < 16; i++) b += kind_kg(eco_trait(s->x, s->z, EK_HUNTER, hash4(s->x, s->z, i, 63)) & 255) >= DK_BREAK_KG;
+    for (int ph = 0; ph < 1024; ph += 256) {                  /* the hunger of the month's four quarters */
+        float hu = life_hunger(false, eco_count(s->x, s->z, EK_GRAZER), ph);
+        for (int i = 0; i < pack; i++) {
+            int bo = dark_bold(cb, hu, i, pack);
+            if (!dark_comes(bo, 1)) continue;
+            come++;
+            held += bo < DK_DOG_BOLD;
+        }
+    }
+    s->big = b / 16.0f, s->pack = pack;
+    s->wcut = come ? (float)held / come : 0;
+}
+
 static void site_add(int x, int z)
 {
     x = x / LAT * LAT, z = z / LAT * LAT;
@@ -156,6 +182,7 @@ static void site_add(int x, int z)
                 cell_read(x + dx, z + dz, c->r);
             }
     s->nc = ncell - s->c0;
+    land_hunters(s);
     nsite++;
 }
 
@@ -224,7 +251,7 @@ static void state_home(state_t *s)
     double l[NR], cells;
     site_land(0, 0, l, &cells);
     for (int r = 0; r < NR; r++) s->land[r] = l[r], s->kl[0][r] = (float)l[r];
-    s->kkind[0] = -1, s->nk = 1;
+    s->kkind[0] = -1, s->ksite[0] = 0, s->nk = 1;
     s->used = 1;
 }
 
@@ -239,8 +266,10 @@ static double raid_cut(const state_t *s)
     double cut = 0, share0 = life_raid_share(F_RICH);
     for (int a = 0; a < s->nk; a++) {
         if (s->kl[a][R_CROP] <= 0) continue;
-        double loss = RAID_WALL * life_raid_share((float)(F_RICH * s->kl[a][R_CROP] / med[R_CROP])) / share0;
-        if (s->kkind[a] == KD_WATCH && dead != KD_WATCH) loss *= 1 - WATCH_CUT;   /* siege.c light_bold_of: a WATCH town's own lights */
+        const site_t *st = &site[s->ksite[a]];
+        double through = RAID_WALL * (1 - st->big) + RAID_OPEN * st->big;      /* the small ones stopped by the wall, the heavy break it */
+        double loss = through * life_raid_share((float)(F_RICH * s->kl[a][R_CROP] / med[R_CROP])) / share0;
+        if (s->kkind[a] == KD_WATCH && dead != KD_WATCH) loss *= 1 - st->wcut;   /* siege.c light_bold_of: a WATCH town's own lights hold what is under DK_DOG_BOLD, whatever its mass */
         cut += loss * s->kl[a][R_CROP];
     }
     return NIGHT_FRAC * cut / s->land[R_CROP];
@@ -350,13 +379,15 @@ static void band(const char *what, double v, double lo, double hi)
 }
 static int cmpd(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return x < y ? -1 : x > y; }
 
-static int best_kind[NKD], situations, lose_near, lose_rich, win[2], runs;
+static int best_kind[NKD], breaker_kind[NKD], breaker_sit, situations, lose_near, lose_rich, win[2], runs;
 static double per_keep[2][GOAL][1000], total[2][1000], second;
 
 static void play(int seeds, bool verbose)
 {
     memset(best_kind, 0, sizeof best_kind);
     situations = lose_near = lose_rich = runs = win[0] = win[1] = 0;
+    memset(breaker_kind, 0, sizeof breaker_kind);
+    breaker_sit = 0;
     second = 0;
     for (int s = 1; s <= seeds && s <= 1000; s++) {
         uint32_t seed = (uint32_t)(s + 1000) * 2654435761u & 0x3FFFFFFFu;   /* new seeds: not the prepass's */
@@ -385,6 +416,7 @@ static void play(int seeds, bool verbose)
                         }
                     situations++;
                     best_kind[bk]++;
+                    if (site[bi].big >= BREAK_MIN) breaker_kind[bk]++, breaker_sit++;
                     double next = 1e18;                    /* the best other kind, anywhere on offer */
                     for (int k = 0; k < NKD; k++) if (k != bk && kv[k] < next) next = kv[k];
                     second += (next - best) * 60;
@@ -458,14 +490,23 @@ int keeps_model(int seeds, bool verbose, bool fit)
             printf("  fit %2d: price %.2f %.2f %.2f %.2f, scale %.3f (intuitive median %.1f h)\n", it, PRICE[0], PRICE[1], PRICE[2], PRICE[3], SCALE, total[1][runs / 2]);
         }
     }
-    double alone[NKD];                                    /* each kind's share with its effect off, at the same price */
+    double alone[NKD], alone_b[NKD];                      /* each kind's share with its effect off, at the same price (_b: where the chosen site's land has wall-breakers) */
+    int alone_bn[NKD];
     for (int k = 0; k < NKD; k++) {
         dead = k;
         play(seeds / 2, false);
         alone[k] = 100.0 * best_kind[k] / situations;
+        alone_b[k] = breaker_sit ? 100.0 * breaker_kind[k] / breaker_sit : 0;
+        alone_bn[k] = breaker_sit;
     }
     dead = -1;
     play(seeds, verbose);
+    {
+        int ns = 0, nb = 0;                               /* the share of the worlds' sites with wall-breakers (the last world's) */
+        for (int i = 0; i < nsite; i++) ns++, nb += site[i].big >= BREAK_MIN;
+        printf("wall-breaker land (>= %.0f%% of the hunters weigh %d kg or more): %d of %d sites in the last world; the planner's chosen site in %.0f%% of %d situations\n",
+               100 * BREAK_MIN, (int)DK_BREAK_KG, nb, ns, 100.0 * breaker_sit / situations, situations);
+    }
     printf("keeps (model: %d new seeds, %d situations, the planner and the intuitive player)\n", runs, situations);
     printf("  the planner's kind:");
     for (int k = 0; k < NKD; k++) printf("  %s %d%%", kd_name[k], 100 * best_kind[k] / situations);
@@ -480,6 +521,13 @@ int keeps_model(int seeds, bool verbose, bool fit)
     for (int k = 0; k < NKD; k++) {
         char b[64];
         snprintf(b, sizeof b, "%s's effect: its share without it (%% of with)", kd_name[k]);
+        if (k == KD_WATCH) {                                /* a watch is for lands whose hunters a wall does not hold: banded there only */
+            printf("  %-44s %9.1f   (all lands: no band; a land of foxes needs only a wall)\n", b, 100 * alone[k] / (100.0 * best_kind[k] / situations));
+            snprintf(b, sizeof b, "WATCH's effect in wall-breaker land (%% of with)");
+            double with_b = breaker_sit ? 100.0 * breaker_kind[k] / breaker_sit : 0;
+            printf("  (wall-breaker situations: %d with, %d without; WATCH %.1f%% with, %.1f%% without)\n", breaker_sit, alone_bn[k], with_b, alone_b[k]);
+            band(b, with_b > 0 ? 100 * alone_b[k] / with_b : 100, 0, 67);
+        } else
         band(b, 100 * alone[k] / (100.0 * best_kind[k] / situations), 0, 67);
     }
     band("most chosen kind (% of situations)", most, 0, 40);
