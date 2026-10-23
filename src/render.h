@@ -15,6 +15,7 @@ void cam_setup(void);
 void render_rows(uint16_t *fb, int y0, int y1);   /* screen rows of the 3D view */
 void render_gov_step(void);                /* before a frame is planned: the governor reads the last frame's rays and may change the picture's level (LK_GOV) */
 extern uint8_t gov_lvl;                    /* the picture's level now: 0 is the full one (it is part of the view's signature: a change redraws it) */
+void render_gov_back(void);                /* a whole redraw is coming that nothing looked at (the camera's flash): back to the level that last fitted */
 void render_frame(bool whole);             /* a frame starts drawing (whole: all of the view) */
 void view_fade(uint16_t *fb, int y0, int y1, int k);   /* those rows toward black: k of 30 is how much is left (0 = black) */
 void render_hold(bool on, int wet, int snow, int t, float x, float y, float z);   /* a photo's weather held (on), or live again (off; wet >= 0: those numbers back) */
@@ -22,6 +23,8 @@ void render_hold_get(int *wet, int *snow, int *t);
 void render_photo(bool on, bool shell);    /* a photo is up: no live fish, small creatures, signs; shell: no sun map (the window holds no ctop) */
 void render_rec_frame(void);               /* render_rec.c: the drawing's second copy, for a photo's shell (shell.c) */
 void render_rec_band(uint16_t *fb, int y0, int y1);
+int render_rec_slice(uint16_t *fb, int y0, int ka, int budget, int cd, int cw, int *nd, int *nw);   /* render_rec.c: one row of cells from cell ka on, as many as fit budget; returns the next cell */
+void render_rec_band_end(uint16_t *fb, int y0, int y1);   /* the weather over a band drawn in slices */
 void view_weather(uint16_t *fb, int y0, int y1);   /* rain or snow over those rows, while a front is over you */
 void view_hurt(uint16_t *fb, int y0, int y1, int k);   /* a hit: those rows' edges toward red, k of 32 at the rim */
 void pick(float reach, hit_t *h);                 /* the block under the crosshair */

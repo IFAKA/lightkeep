@@ -16,6 +16,8 @@ void   shell_rec_hook(bool on);                 /* the drawing's reads are noted
 int    shell_rec_cells(void);                  /* cells recorded (tests) */
 bool   shell_rec_ok(void);                      /* nothing was over a limit */
 size_t shell_pack(uint8_t *out, size_t cap, int wx_on, int wx_snow, int wx_t);   /* the bytes (0: too big, or a limit passed) */
+void   shell_pack_begin(uint8_t *out, size_t cap, int wx_on, int wx_snow, int wx_t);   /* the same in steps: begin, then step until it is not SIZE_MAX */
+size_t shell_pack_step(int work);               /* about that many probes of the cell table; the bytes when done, 0 failed, SIZE_MAX more to do */
 /* The shell put into the window (every other cell is air) and its edits over the table; hd is the header. False: not a shell, or the edits
  * do not fit (the window is then unchanged only if nothing was done yet: the caller makes the world again). */
 bool   shell_open(const uint8_t *blob, size_t n, uint16_t *ebsave, shell_hd_t *hd);

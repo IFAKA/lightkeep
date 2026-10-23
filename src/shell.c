@@ -113,7 +113,7 @@ int shell_rec_cells(void) { return over ? -1 : n_cells; }
 
 /* ---------- bits ---------- */
 
-typedef struct { uint8_t *p; size_t cap, n; uint32_t acc; int nb; bool bad; } bw_t;
+typedef struct { uint8_t *p; uint32_t cap, n, acc; uint8_t nb; bool bad; } bw_t;
 static void bw_put(bw_t *w, uint32_t v, int n)             /* n <= 24 */
 {
     if (!n) return;
@@ -168,73 +168,105 @@ static int col_flags(int c)
     return f;
 }
 
-size_t shell_pack(uint8_t *out, size_t cap, int wx_on, int wx_snow, int wx_t)
+/* The pack in steps (a step is a few thousand probes of the cell table: the whole at once was 3 M instructions, 58 ms on the board): the state
+   between steps is the bit writer, the header, the phase and the column it is at. */
+static struct { bw_t w; int16_t c, last, ncols; uint8_t phase; bool any_w : 1, w_read : 1; } pk;
+#define PH ((shell_hd_t *)(pk.w.p - sizeof(shell_hd_t)))   /* (the header is written in place, in front of the bytes) */
+
+void shell_pack_begin(uint8_t *out, size_t cap, int wx_on, int wx_snow, int wx_t)
 {
-    if (over || cap <= sizeof(shell_hd_t)) return 0;
-    shell_hd_t h = {0};
-    h.ver = SHELL_VER;
-    h.ox = (int16_t)ox; h.oz = (int16_t)oz; h.rox = (uint8_t)rox; h.roz = (uint8_t)roz; h.top = (uint8_t)top;
-    h.wx_on = (uint8_t)wx_on; h.wx_snow = (uint8_t)wx_snow; h.wx_t = (uint16_t)wx_t;
-    h.ncells = n_cells; h.nedits = n_edits; h.wdummy = 0xFFFF;
-    bw_t w = {out + sizeof h, cap - sizeof h, 0, 0, 0, false};
-    int last = -1, ncols = 0;
-    for (int c = 0; c < NCOLS; c++) {                      /* the cells, column by column */
-        if (!plane_get(P_CELL, c)) continue;
-        uint8_t ys[WH];
-        int n = 0;
-        for (int y = 0; y < WH; y++) if (h_has((uint32_t)(c * WH + y))) ys[n++] = (uint8_t)y;
-        bw_gamma(&w, (uint32_t)(c - last - 1)); last = c;
-        bw_gamma(&w, (uint32_t)(n - 1));
-        for (int i = 0; i < n; i++) {
-            bw_gamma(&w, (uint32_t)(ys[i] - (i ? ys[i - 1] + 1 : 0)));
-            bw_put(&w, vox[c * WH + ys[i]], 8);
+    memset(&pk, 0, sizeof pk);
+    if (over || cap <= sizeof(shell_hd_t)) { pk.phase = 9; return; }
+    pk.w = (bw_t){out + sizeof(shell_hd_t), (uint32_t)(cap - sizeof(shell_hd_t)), 0, 0, 0, false};
+    shell_hd_t *h = PH;
+    memset(h, 0, sizeof *h);
+    h->ver = SHELL_VER;
+    h->ox = (int16_t)ox; h->oz = (int16_t)oz; h->rox = (uint8_t)rox; h->roz = (uint8_t)roz; h->top = (uint8_t)top;
+    h->wx_on = (uint8_t)wx_on; h->wx_snow = (uint8_t)wx_snow; h->wx_t = (uint16_t)wx_t;
+    h->ncells = n_cells; h->nedits = n_edits; h->wdummy = 0xFFFF;
+    pk.last = -1;
+}
+
+/* Up to `work` probes more. Returns the bytes when done, 0 when it failed (too big, or a limit passed), SIZE_MAX when it goes on. */
+size_t shell_pack_step(int work)
+{
+    bw_t *w = &pk.w;
+    if (pk.phase == 9) return 0;
+    if (pk.phase == 0) {                                   /* the cells, column by column */
+        for (; pk.c < NCOLS; pk.c++) {
+            if (work <= 0) return SIZE_MAX;
+            work--;
+            int c = pk.c;
+            if (!plane_get(P_CELL, c)) continue;
+            work -= WH;
+            uint8_t ys[WH];
+            int n = 0;
+            for (int y = 0; y < WH; y++) if (h_has((uint32_t)(c * WH + y))) ys[n++] = (uint8_t)y;
+            bw_gamma(w, (uint32_t)(c - pk.last - 1)); pk.last = c;
+            bw_gamma(w, (uint32_t)(n - 1));
+            for (int i = 0; i < n; i++) {
+                bw_gamma(w, (uint32_t)(ys[i] - (i ? ys[i - 1] + 1 : 0)));
+                bw_put(w, vox[c * WH + ys[i]], 8);
+            }
+            if (w->bad) return 0;
         }
-        if (w.bad) return 0;
+        for (size_t i = 0; i < sizeof wcol; i++) pk.any_w |= wcol[i] != 0;
+        pk.phase = 1; pk.c = 0; pk.last = -1;
     }
-    bool any_w = false;
-    for (size_t i = 0; i < sizeof wcol; i++) any_w |= wcol[i] != 0;
-    bool w_read = false;
-    last = -1;
-    for (int c = 0; c < NCOLS; c++) {                      /* the columns */
-        int f = col_flags(c);
-        if (!f) continue;
-        ncols++;
-        bw_gamma(&w, (uint32_t)(c - last - 1)); last = c;
-        bw_put(&w, (uint32_t)f, 5);
-        if (f & 3) bw_put(&w, colh[c], 7);
-        if (f & 2) { int prev = colh[c]; for (int r = 0; r < SKY_R; r++) { bw_zig(&w, prev - colhd[c][r]); prev = colhd[c][r]; } }
-        if (f & 4) bw_put(&w, (uint32_t)(clook[c >> 1] >> ((c & 1) << 2) & 15), 4);
-        if (f & 8) bw_put(&w, (uint32_t)(cwet[c >> 2] >> ((c & 3) << 1) & 3), 2);
-        if (f & 16) { int b = wcol[c >> 3] >> (c & 7) & 1; bw_put(&w, (uint32_t)b, 1); w_read |= b; }
-        if (w.bad) return 0;
-    }
-    if (any_w && !w_read) {                                /* "some column holds flowing water" is read as a whole: a column nothing reads has the bit */
-        for (int c = NCOLS - 1; c >= 0; c--) if (!col_flags(c) && !plane_get(P_CELL, c)) { h.wdummy = (uint16_t)c; break; }
-        if (h.wdummy == 0xFFFF) return 0;
+    if (pk.phase == 1) {                                   /* the columns */
+        for (; pk.c < NCOLS; pk.c++) {
+            if (work <= 0) return SIZE_MAX;
+            work -= 2;
+            int c = pk.c, f = col_flags(c);
+            if (!f) continue;
+            pk.ncols++;
+            bw_gamma(w, (uint32_t)(c - pk.last - 1)); pk.last = c;
+            bw_put(w, (uint32_t)f, 5);
+            if (f & 3) bw_put(w, colh[c], 7);
+            if (f & 2) { int prev = colh[c]; for (int r = 0; r < SKY_R; r++) { bw_zig(w, prev - colhd[c][r]); prev = colhd[c][r]; } }
+            if (f & 4) bw_put(w, (uint32_t)(clook[c >> 1] >> ((c & 1) << 2) & 15), 4);
+            if (f & 8) bw_put(w, (uint32_t)(cwet[c >> 2] >> ((c & 3) << 1) & 3), 2);
+            if (f & 16) { int b = wcol[c >> 3] >> (c & 7) & 1; bw_put(w, (uint32_t)b, 1); pk.w_read |= b; }
+            if (w->bad) return 0;
+        }
+        if (pk.any_w && !pk.w_read) {                      /* "some column holds flowing water" is read as a whole: a column nothing reads has the bit */
+            for (int c = NCOLS - 1; c >= 0; c--) if (!col_flags(c) && !plane_get(P_CELL, c)) { PH->wdummy = (uint16_t)c; break; }
+            if (PH->wdummy == 0xFFFF) return 0;
+        }
+        pk.phase = 2;
+        return SIZE_MAX;
     }
     for (int i = 0; i < n_edits; i++) {
-        bw_put(&w, he[i].x, 6); bw_put(&w, he[i].z, 6); bw_put(&w, he[i].y, 6); bw_put(&w, he[i].b, 8);
+        bw_put(w, he[i].x, 6); bw_put(w, he[i].z, 6); bw_put(w, he[i].y, 6); bw_put(w, he[i].b, 8);
     }
 #if LK_FAR
     if (fseen) {                                           /* the far ground the rays that left the window walked: the ring's corner and top, then each cell it read */
-        h.flags |= 1;
-        bw_zig(&w, fcx0); bw_zig(&w, fcz0); bw_put(&w, (uint32_t)ftop, 7);
+        PH->flags |= 1;
+        bw_zig(w, fcx0); bw_zig(w, fcz0); bw_put(w, (uint32_t)ftop, 7);
         int nf = 0;
         for (int i = 0; i < FAR_C * FAR_C; i++) nf += hf[i >> 3] >> (i & 7) & 1;
-        bw_gamma(&w, (uint32_t)nf);
+        bw_gamma(w, (uint32_t)nf);
         int lastf = -1;
         for (int i = 0; i < FAR_C * FAR_C; i++) {
             if (!(hf[i >> 3] >> (i & 7) & 1)) continue;
-            bw_gamma(&w, (uint32_t)(i - lastf - 1)); lastf = i;
-            bw_put(&w, far_g[i], 8);
+            bw_gamma(w, (uint32_t)(i - lastf - 1)); lastf = i;
+            bw_put(w, far_g[i], 8);
         }
     }
 #endif
-    bw_end(&w);
-    if (w.bad) return 0;
-    h.ncols = (uint16_t)ncols; h.nbytes = (uint16_t)w.n;
-    memcpy(out, &h, sizeof h);
-    return sizeof h + w.n;
+    bw_end(w);
+    pk.phase = 9;
+    if (w->bad) return 0;
+    PH->ncols = (uint16_t)pk.ncols; PH->nbytes = (uint16_t)w->n;
+    return sizeof(shell_hd_t) + w->n;
+}
+
+size_t shell_pack(uint8_t *out, size_t cap, int wx_on, int wx_snow, int wx_t)
+{
+    shell_pack_begin(out, cap, wx_on, wx_snow, wx_t);
+    size_t n;
+    while ((n = shell_pack_step(1 << 30)) == SIZE_MAX) {}
+    return n;
 }
 
 /* ---------- open ---------- */
@@ -305,7 +337,7 @@ void shell_close(const uint16_t *ebsave)
 #endif
 }
 
-size_t shell_ram(void) { return sizeof recent + sizeof hq + sizeof hv + sizeof he + sizeof n_cells + sizeof n_edits + 2
+size_t shell_ram(void) { return sizeof pk + sizeof recent + sizeof hq + sizeof hv + sizeof he + sizeof n_cells + sizeof n_edits + 2
 #if LK_FAR
          + sizeof hf + sizeof fcx0 + sizeof fcz0 + sizeof ftop + sizeof fseen
 #endif

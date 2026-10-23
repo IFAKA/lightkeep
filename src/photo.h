@@ -46,6 +46,8 @@ extern bool photo_noshell;                 /* tests: open every photo the old wa
 int photo_shells(void);                    /* tests: photos whose shell is stored; photo_rec_busy: one is being recorded or written */
 bool photo_rec_busy(void);
 extern int photo_shell_last, photo_shell_cells;   /* tests: the last shell's bytes (0: too big or over a table) and the cells it holds */
+extern bool photo_no_rec;                  /* tests: set, a photo is taken with no shell (its medium picture is grabbed live) */
+int photo_smalls(void);                    /* tests: photos with a small picture */
 #endif
 void photos_settle(void);                  /* the world being made, now (tests) */
 bool photos_loading(void);                 /* a photo's (or the live) world is being made */

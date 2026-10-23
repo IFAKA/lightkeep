@@ -122,7 +122,7 @@ static uint32_t gov_wf[NCORES];            /* the same sum for the far rays alon
 static uint16_t gov_farw8;                 /* (in units of 8 insns) what the far view added to a level 0 frame lately (a running mean), priced again when a finer level is judged */
 #define GOV_LVL gov_res
 #define GOV_LT(b) (gov_lt & (b))
-#define GOV_RAM (sizeof gov_w + sizeof gov_wf + sizeof gov_far_t + sizeof gov_far_over + sizeof gov_farw8 + sizeof gov_hold + sizeof gov_whole + sizeof gov_seen + sizeof gov_at + sizeof gov_t + sizeof gov_lt + sizeof gov_res)
+#define GOV_RAM (sizeof gov_w + sizeof gov_wf + sizeof gov_far_t + sizeof gov_far_over + sizeof gov_farw8 + sizeof gov_hold + sizeof gov_whole + sizeof gov_seen + sizeof gov_at + sizeof gov_t + sizeof gov_lt + sizeof gov_res + sizeof gov_drawn)
 #else
 #define GOV_LVL 0
 #define GOV_LT(b) 0
@@ -3719,6 +3719,7 @@ static uint32_t gov_last_est, gov_smr;
 /* (tests, build/gov) the level, the cost the last whole frame implied at it, and the budget */
 uint32_t render_gov_farw(void) { return (uint32_t)gov_farw8 * 8u; }
 void render_gov_info(int *lvl, uint32_t *est, uint32_t *bud) { *lvl = gov_lvl; *est = gov_last_est; *bud = LK_GOV_BUDGET; }
+static uint8_t gov_drawn;                   /* the level the last whole frame was drawn at: the last that is known to fit */
 static void gov_set(int l) { gov_lvl = (uint8_t)l; gov_lt = gov_tab[l].lt; gov_res = gov_tab[l].res; }
 #endif
 
@@ -3732,6 +3733,16 @@ __attribute__((unused)) static const uint16_t gov_k[LK_GOV_MAX + 1] = { 1132, 10
 __attribute__((unused)) static const uint16_t gov_rw[LK_GOV_MAX + 1] = { 1000, 1000, 1000, 1000, 1007, 993, 965, 918, 885, 684, 566, 451, 451, 290 };
 /* (level 12 colours a quarter of the flat cells' pixels: a fixed saving, 1.0 to 1.8 M in the scenes, taken at the least; level 13's cost hardly follows the rays: 4.7 M and 36/1000 of them, rms 0.38 M) */
 __attribute__((unused)) static uint32_t gov_cost(int lvl, uint32_t w) { return LK_GOV_BASE + (uint32_t)((uint64_t)gov_k[lvl] * w / 1000u) - (lvl == 12 ? 1000000u : 0u); }
+
+void render_gov_back(void)                 /* a whole redraw is coming that nothing looked at (after the camera's flash): at the level that last fitted, not at a finer one the governor stepped to since */
+{
+#if LK_GOV
+    int t = gov_drawn;
+    if (t < LK_GOV_MAX) t++;                               /* (the estimate is a few ms off, and a whole frame nobody saw coming must not be over: a level coarser, which the next move may take back) */
+    if (t != gov_lvl) gov_set(t);
+    gov_hold = 4;                                          /* (the flash's three frames draw no rays: they must not read as a light frame and step finer) */
+#endif
+}
 
 void render_gov_step(void)
 {
@@ -3773,6 +3784,7 @@ void render_gov_step(void)
     if (!gov_whole) return;
     gov_whole = false;
     const int cur = gov_lvl;
+    gov_drawn = (uint8_t)cur;
     gov_smr = gov_smr - gov_smr / 4 + (gov_smb ? GOV_SM_COST / 4 : 0);   /* (the rebuilds come in runs, as columns stream in at the window's edge: a run lasts, so what it cost lately is expected again) */
     gov_smb = false;
     { uint32_t f = 0; for (int c = 0; c < NCORES; c++) { f += gov_wf[c]; gov_wf[c] = 0; }
@@ -4130,12 +4142,22 @@ static inline __attribute__((always_inline)) int wat(const samp_t *row, int n)  
     return row[n].t >= 0 ? row[n].wa : (row[n - 1].wa + row[n + 1].wa + 1) >> 1;
 }
 
+#ifdef RENDER_REC
+static int rec_ka, rec_kb = RW / CG;                             /* the cells of a row of coarse cells drawn now (render_rec_slice): [ka, kb) */
+#define COARSE_K0 rec_ka
+#define COARSE_K1 rec_kb
+#else
+#define COARSE_K0 0
+#define COARSE_K1 (RW / CG)
+#endif
+
 static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int gc, samp_t *top_row, samp_t *bot_row, unsigned rmask, bool map, bool part)
 {
     enum { NC = RW / CG, NF = RW / G };
+    const int k0 = COARSE_K0, k1 = COARSE_K1;                    /* (the shipping copy draws the whole row: constants) */
     const int ja = gc * CG, jb = ja + G, jc = ja + CG;           /* the rays' lines: top, middle, bottom */
     uint8_t split[NC];
-    for (int k = 0; k < NC; k++) {
+    for (int k = k0 > 2 ? k0 - 2 : 0; k < (k1 + 2 < NC ? k1 + 2 : NC); k++) {   /* (a slice: the two cells each side too, the clearness taps below read their middles) */
         split[k] = map || !flat4(&top_row[2 * k], &top_row[2 * k + 2], &bot_row[2 * k], &bot_row[2 * k + 2]);
         ST(C4);
         if (!split[k]) ST(F4); else if (!map) ST_WHY(S4, &top_row[2 * k], &top_row[2 * k + 2], &bot_row[2 * k], &bot_row[2 * k + 2]);
@@ -4154,6 +4176,13 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
         }
     }
     uint8_t sw[NF + 1];                                          /* water's clearness at the corners, spread over ~5 corners (a drop in the floor fades, not steps) */
+#ifdef RENDER_REC
+    for (int n = 2 * k0; n <= 2 * k1; n++) {                     /* the same taps, read where they are (the ends repeated), for the corners of the cells drawn only */
+        int t[5];
+        for (int d = -2; d <= 2; d++) { int m = n + d; m = m < 0 ? 0 : m > NF ? NF : m; t[d + 2] = wat(top_row, m) + wat(bot_row, m); }
+        sw[n] = (uint8_t)((t[0] + 2 * (t[1] + t[2] + t[3]) + t[4]) >> 4);
+    }
+#else
     {
         uint8_t wsp[NF + 1 + 4];                                 /* both lines' clearness at each corner, the ends repeated twice: the five taps (weights 1 2 2 2 1) are then plain reads */
         int lo = 64;
@@ -4164,13 +4193,14 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
             for (int n = 0; n <= NF; n++) sw[n] = (uint8_t)((wsp[n] + 2 * (wsp[n + 1] + wsp[n + 2] + wsp[n + 3]) + wsp[n + 4]) >> 4);   /* (weights sum 8; two lines) */
         }
     }
+#endif
     const uint8_t *cat = 0, *cab = 0, *cmt = 0, *cmb = 0;       /* the clouds at the corners (top line, bottom line), and the middle line's: the mean of the two */
     uint8_t mal[NF + 1], mmx[NF + 1];
     bool mready = false;
     if (cl_on) { cl_corners(ja, &cat, &cmt); cl_corners(jc, &cab, &cmb); }
     samp_t Mc[3];                                                /* the middle line's corners of a split cell: left, centre, right */
     bool mv = false;                                             /* Mc[2] is the right edge of the cell before, the next one's left */
-    for (int k = 0; k < NC; k++) {
+    for (int k = k0; k < k1; k++) {
         if (!split[k]) {
             cell(fb, CG, LG2 + 1, true, k * CG, ja, 2 * k, CG / G, &top_row[2 * k], &top_row[2 * k + 2], &bot_row[2 * k], &bot_row[2 * k + 2],
                  GOV_LVL >= 3 ? sw[2 * k] : 32, GOV_LVL >= 3 ? sw[2 * k + 2] : 32, GOV_LVL >= 3 ? sw[2 * k] : 32, GOV_LVL >= 3 ? sw[2 * k + 2] : 32, rmask, map, part, cat, cmt, cab, cmb);
@@ -4284,6 +4314,53 @@ LK_HOT void render_rows(uint16_t *fb, int y0, int y1)
     if (cam.map) rows(fb, y0, y1, true); else rows(fb, y0, y1, false);
 #endif
 }
+
+#ifdef RENDER_REC
+/* The recorder's slice of one row of coarse cells (8 view rows): from cell ka on, as many cells as fit `budget` instructions when a cell with water costs
+   `cw` and a dry one `cd` (water at the finest level is 50 times dearer: a band can take 15 M instructions, a frame holds 1.9 M). The cells' corners are
+   traced as the slice grows, then the two each side the clearness taps read. At least one cell is drawn. Returns the cell after the last; *nd and *nw
+   count the dry and the wet cells drawn. The picture and the cells read are those of the whole row (render_rows): the same rays, only fewer at a time. */
+int render_rec_slice(uint16_t *fb, int y0, int ka, int budget, int cd, int cw, int *nd, int *nw)
+{
+    enum { NC = RW / CG };
+    cam_setup();
+    const int ch = LK_SCALE * CG, gj = (y0 - VY) / ch;
+    plot_y0 = y0; plot_y1 = y0 + ch;
+    pc_sync(rgen + world_ver * 0x9E3779B1u);
+    const int core = CORE;
+    sm_uses[core] = sm_current();
+    samp_t (*row_buf)[RW / G + 1] = row_bufs[core];
+    samp_t *top_row = row_buf[0], *bot_row = row_buf[1];
+    int tc = ka > 2 ? ka - 2 : 0, kb = ka, cost = 0;
+    *nd = *nw = 0;
+    for (;;) {
+        for (; tc <= (kb + 1 < NC ? kb + 1 : NC); tc++) {      /* (the corners of cell kb) */
+            trace_call(tc * CG, gj * CG, false, &top_row[2 * tc]);
+            trace_call(tc * CG, (gj + 1) * CG, false, &bot_row[2 * tc]);
+            if (tc < NC) top_row[2 * tc + 1].t = bot_row[2 * tc + 1].t = -1;
+        }
+        if (kb >= NC) break;
+        bool wet = top_row[2 * kb].wa < 32 || top_row[2 * kb + 2].wa < 32 || bot_row[2 * kb].wa < 32 || bot_row[2 * kb + 2].wa < 32;
+        int c = wet ? cw : cd;
+        if (kb > ka && cost + c > budget) break;
+        cost += c; kb++; if (wet) ++*nw; else ++*nd;
+    }
+    for (; tc <= (kb + 2 < NC ? kb + 2 : NC); tc++) {
+        trace_call(tc * CG, gj * CG, false, &top_row[2 * tc]);
+        trace_call(tc * CG, (gj + 1) * CG, false, &bot_row[2 * tc]);
+        if (tc < NC) top_row[2 * tc + 1].t = bot_row[2 * tc + 1].t = -1;
+    }
+    unsigned rmask = 0;
+    for (int k = 0; k < nvis; k++)
+        if (vis[k].jj1 > gj * CG && vis[k].jj0 < (gj + 1) * CG) rmask |= 1u << k;
+    rec_ka = ka; rec_kb = kb;
+    coarse_row(fb, gj, top_row, bot_row, rmask, false, false);
+    rec_ka = 0; rec_kb = NC;
+    cont_gens[core] = rgen - 1;                                 /* (the row buffers hold a slice: no strip continues from them) */
+    g_gfx.px += (uint32_t)(LK_VIEW_W * ch * (kb - ka) / NC);
+    return kb;
+}
+#endif
 
 /* While moving water is in view, its texture's step: the view redraws as it moves. */
 uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }

@@ -733,26 +733,43 @@ static void snap(photo_t *p, uint8_t eyes)                 /* what view_eye sees
  * wall under the camera, a shell over its cap, a camera left before it is written, a failed write) leaves the photo as it was before: the
  * medium picture is grabbed after all, or not (as when the camera is left early) and it opens by making its world. */
 #define REC_ROWS 8                                         /* view rows a chunk (a grid row of the coarse picture) */
-#ifndef REC_CHUNKS
-#define REC_CHUNKS 1                                       /* chunks a frame */
+#ifndef REC_ROOM
+#define REC_ROOM 700000                                    /* instructions of a slice a frame (the update's room: 1.9 M is a frame at 250 MHz) */
 #endif
-enum { R_OFF, R_DRAW, R_WRITE };
-static struct { uint8_t st, wx_on, wx_snow, fog, cave, tense, wetn, snown, asalt; uint16_t acut; uint16_t row, wlen, woff, wx_t; bool opened; uint32_t serial; unsigned place; int at; } rec;
+#define REC_PACK 6000                                     /* probes of the shell's pack a frame (about 30 instructions each) */
+#define REC_BASE 100000                                    /* what the update takes of its own, at a walk */
+#define REC_DRY 120000                                     /* a dry cell of 8 x 8 view pixels, as first guessed (learnt on) */
+#define REC_WET 450000                                     /* a cell with water */
+__attribute__((weak)) uint32_t svc_update_insns(void) { return 0; }   /* (hosts that count the update's instructions have it) */
+enum { R_OFF, R_DRAW, R_PACK, R_WRITE };
+static struct { uint32_t serial; unsigned place; int at; uint16_t cd, cw, acut, row, col, wlen, woff, wx_t, lastn, lastw; uint8_t st, wx_on, wx_snow, fog, cave, tense, wetn, snown, asalt; bool pred, opened, feed, needmed; } rec;
 static bool ring_open(int b, size_t off);
 static void place_mobs_of(const photo_t *p);
 
 static bool med_grabbing(void);
+static void rec_feed_begin(void);
+static void rec_feed_rows(const uint16_t *fb, int y0, int y1);
+static void rec_feed_end(bool done);
 
-static void rec_fail(void)                                 /* the shell is not made: the medium picture (grabbed as before) stays */
+static void rec_fail(void)                                 /* the shell is not made: the medium picture is grabbed after all (the camera still up) */
 {
+    rec_feed_end(false);
+    if (rec.needmed && scr == SC_CAMERA) med_due = true;
+    rec.needmed = false;
     rec.st = R_OFF;
 }
 
+#ifdef LK_DEV
+bool photo_no_rec;
+#define NO_REC photo_no_rec
+#else
+#define NO_REC false
+#endif
 static void rec_begin(uint32_t serial)
 {
     rec.st = R_OFF;
-    if (cur_slot < 1 || shown >= 0 || live_saved || pending || returning || grid || scr != SC_CAMERA) return;
-    rec.st = R_DRAW; rec.row = 0; rec.serial = serial; rec.place = new_at;
+    if (NO_REC || cur_slot < 1 || shown >= 0 || live_saved || pending || returning || grid || scr != SC_CAMERA) return;
+    rec.st = R_DRAW; rec.row = 0; rec.col = 0; rec.pred = 0; rec.lastn = rec.lastw = 0; rec.cd = REC_DRY / 8; rec.cw = REC_WET / 8; rec.serial = serial; rec.place = new_at;
     int w, sn, t;
     render_hold_get(&w, &sn, &t);
     rec.wx_on = (uint8_t)w; rec.wx_snow = (uint8_t)sn; rec.wx_t = (uint16_t)t;
@@ -767,6 +784,7 @@ void photo_rec_cancel(void)                                /* the camera was lef
 {
     if (!rec.st) return;
     sh_rd = NULL;
+    rec_feed_end(false);
     for (int k = 0; rec.st == R_WRITE && k < 5; k++) rec_write();   /* (what is made is written out now: a head already cleared would lose the medium picture) */
     rec.st = R_OFF;
 }
@@ -776,10 +794,11 @@ static void rec_draw(void)
     photo_t p;
     uint32_t sn;
     if (!pload(rec.place, &p, &sn) || sn != rec.serial) { rec_fail(); return; }
-    if (!rec.row) {
+    if (!rec.row && !rec.pred) {                          /* (the first slice) */
         if (!world_quiet()) { rec_fail(); return; }
         shell_rec_begin();
         if (!shell_rec_ok()) { rec_fail(); return; }
+        rec_feed_begin();
     }
     eye_t e;
     memset(&e, 0, sizeof e);
@@ -801,9 +820,33 @@ static void rec_draw(void)
     render_hold(true, rec.wx_on, rec.wx_snow, rec.wx_t, p.px, p.py, p.pz);
     shell_rec_hook(true);
     render_rec_frame();
-    for (int k = 0; k < REC_CHUNKS && rec.row < LK_VIEW_H; k++, rec.row += REC_ROWS) {
+    {   /* A slice of a row of cells a frame, as many cells as the update's room allows: a cell with water costs about 10 dry ones (the water at the finest level),
+           and a whole row of water is 15 M instructions, a frame holds 1.5 M. The cost of a cell is learnt from the update's own count (svc_update_insns:
+           the last frame's, which had the last slice in it). */
+        uint32_t u = svc_update_insns();
+        if (rec.lastn + rec.lastw && u) {                             /* (what the last slice took, over what the update takes without it: each kind of cell is learnt from it) */
+            uint32_t x = u > REC_BASE ? u - REC_BASE : 0;
+            if (rec.lastw) {                               /* (the wet cells take what the dry ones do not) */
+                uint32_t dry = rec.cd * 8 * rec.lastn, wet = x > dry ? (x - dry) / rec.lastw / 8 : 0;   /* (costs kept in eights of an instruction: 16 bits) */
+                if (wet > 65535) wet = 65535;
+                rec.cw = (uint16_t)(wet > rec.cw ? wet : rec.cw - (rec.cw - wet) / 16);
+            } else {
+                uint32_t dry = x / rec.lastn / 8;
+                if (dry > 65535) dry = 65535;
+                rec.cd = (uint16_t)(dry > rec.cd ? dry : rec.cd - (rec.cd - dry) / 16);   /* (dearer at once, cheaper slowly: a frame over costs more than a frame under) */
+            }
+        }
+        int budget = REC_ROOM;
         uint16_t *fb = (uint16_t *)((uintptr_t)sc.sink - (uintptr_t)(rec.row + VY) * SCREEN_W * 2 - (uintptr_t)VX * 2);
-        render_rec_band(fb, VY + rec.row, VY + rec.row + REC_ROWS);
+        int nd, nw;
+        int kb = render_rec_slice(fb, VY + rec.row, rec.col, budget, (int)rec.cd * 8, (int)rec.cw * 8, &nd, &nw);
+        rec.pred = 1; rec.lastn = (uint16_t)nd; rec.lastw = (uint16_t)nw;
+        rec.col = (uint16_t)kb;
+        if (kb >= LK_VIEW_W / REC_ROWS) {
+            render_rec_band_end(fb, VY + rec.row, VY + rec.row + REC_ROWS);
+            rec_feed_rows(fb, VY + rec.row, VY + rec.row + REC_ROWS);
+            rec.row += REC_ROWS; rec.col = 0;
+        }
     }
     shell_rec_hook(false);
     render_hold(false, w0, s0, t0, 0, 0, 0);
@@ -815,7 +858,15 @@ static void rec_draw(void)
     g_gfx = gfx0;
     memcpy(mobs, live_mobs, sizeof mobs);
     if (rec.row < LK_VIEW_H) return;
-    size_t n = shell_pack((uint8_t *)&sc, SHELL_CAP, rec.wx_on, rec.wx_snow, rec.wx_t);
+    rec_feed_end(true);
+    shell_pack_begin((uint8_t *)&sc, SHELL_CAP, rec.wx_on, rec.wx_snow, rec.wx_t);
+    rec.st = R_PACK;
+}
+
+static void rec_pack(void)                                 /* the shell's bytes, a few thousand probes a frame */
+{
+    size_t n = shell_pack_step(REC_PACK);
+    if (n == (size_t)-1) return;
 #ifdef LK_DEV
     photo_shell_last = (int)n; photo_shell_cells = shell_rec_cells();
 #endif
@@ -851,19 +902,23 @@ static void rec_step(void)
 {
     if (!rec.st) return;
     if (scr != SC_CAMERA) { photo_rec_cancel(); return; }
-    if (rec.st == R_DRAW) rec_draw(); else rec_write();
+    if (rec.st == R_DRAW) rec_draw(); else if (rec.st == R_PACK) rec_pack(); else rec_write();
 }
 
 static void take_photo(void)
 {
     photo_t p;
+    photo_rec_cancel();   /* (a click while the last photo's shell is still being made: the click is never lost; the last photo keeps what it has, a shell being written is finished, one half drawn is dropped and it opens by making its world) */
     snap(&p, (uint8_t)(C.eyes ? 1 | C.zoom << 1 : FREE_BIT | C.zoom << 1));
     C.replaced = is_taken((unsigned)free_place());          /* a photo goes */
     if (!commit_photo(&p)) { C.failed = 2 * TARGET_FPS; C.saved = 0; sfx(SFX_NO); return; }
     C.flash = 3; C.saved = 2 * TARGET_FPS; C.failed = 0;
+    render_gov_back();   /* (the view is drawn whole again once the flash is over: not at a finer level the governor has only just stepped to) */
     thumb_due = true; thumb_serial = hd.next - 1; thumb_gave_up = false;
     med_due = true; med_serial = hd.next - 1;
-    rec_begin(med_serial);   /* (the shell, if it can be made, goes over the medium picture's place once that is written) */
+    rec_begin(med_serial);   /* (the shell, if it can be made, is drawn by the next frames: the small, title and medium pictures come from its bands, and it goes over the medium picture's place) */
+    rec.needmed = rec.st == R_DRAW;
+    if (rec.needmed) med_due = false;   /* (grabbed after all only if the shell fails) */
     sfx(SFX_SHUTTER);
     SES.photos++;
     save_world(cur_slot);
@@ -925,6 +980,12 @@ int photo_shells(void)
     return k;
 }
 bool photo_rec_busy(void) { return rec.st != R_OFF; }
+int photo_smalls(void)
+{
+    int k = 0;
+    for (uint32_t n = 0; n < hd.next; n++) k += cur_slot > 0 && hd.next - n <= SMALLS && small_has(n);
+    return k;
+}
 #endif
 
 static bool open_shell(const photo_t *p, uint32_t serial)
@@ -1218,7 +1279,7 @@ rect_t photo_rect(void)
  * grabbed from the frame's view: the frame redraws all of it (photo_grab_begin says so) and each
  * strip hands over its rows (photo_grab_rows, top to bottom, before the bars go over them). The
  * grid's picture is the average of 4 pixels; the title's tile is 1 pixel in every few. */
-static struct {
+typedef struct {
     bool     small, thumb, med;            /* grabbing into these this frame */
     bool     ok, tok, mok;                 /* no write failed */
     uint32_t n;                            /* the photo whose small picture it is (the medium's: med_serial, in place mat) */
@@ -1226,7 +1287,8 @@ static struct {
     int      sj, tj, mj;                   /* the next row of each (the medium's: of blocks) */
     bool     upper;                        /* small: row sj's upper pixels are in pa, pb */
     uint16_t pa[SW], pb[SW];
-} gr;
+} grab_t;
+static grab_t gr;
 
 #define GRAB_VH (LK_VIEW_H - (2 * BAR_H - 6) - 12) /* a little off the top and the bar; the middle of it, the picture's shape */
 
@@ -1249,6 +1311,7 @@ static bool med_grabbing(void) { return gr.med; }
 
 bool photo_grab_begin(void)
 {
+    if (rec.feed && scr == SC_CAMERA) return false;        /* (the recorder's bands are filling the small pictures: gr is theirs) */
     gr.small = gr.thumb = gr.med = false;
     if (scr != SC_CAMERA) { med_due = false; photo_rec_cancel(); }   /* (a camera left: the view is no longer the photo's) */
     if (world_loading()) return false;                     /* no picture yet: the view is the placeholder */
@@ -1341,6 +1404,37 @@ void photo_grab_end(void)
         svc_blob_erase(THB(cur_slot));
         thumb_gave_up = true;
     }
+    gr.small = gr.thumb = gr.med = false;
+}
+
+/* The recorder's bands hand the small and the title pictures over (the same hooks as the live strips, in the grab's own state, which the live
+   photo_grab_begin leaves alone meanwhile). They are the photo's own picture, drawn at the full level, so the live view needs no grab after
+   the flash (a whole view drawn again in one frame, on water 60 ms on the board). */
+static void rec_feed_begin(void)
+{
+    memset(&gr, 0, sizeof gr);
+    if (thumb_due && small_ok(thumb_serial)) { gr.small = true; gr.n = thumb_serial; }
+    gr.thumb = thumb_due;
+    if (gr.thumb) thumb_due = false;
+    gr.med = med_find(med_serial) < 0;
+    if (gr.med) gr.mat = med_pick();
+    gr.ok = gr.tok = gr.mok = true;
+    if (gr.small) gr.ok = ring_open(TGB(cur_slot), SOFF(gr.n));
+    if (gr.med) gr.mok = ring_open(MDB(cur_slot), MOFF(gr.mat));
+    rec.feed = gr.small || gr.thumb || gr.med;
+}
+
+static void rec_feed_rows(const uint16_t *fb, int y0, int y1)
+{
+    if (rec.feed) photo_grab_rows(fb, y0, y1);
+}
+
+static void rec_feed_end(bool done)                        /* not done: what is half made is dropped, and the wall regrabs it when the photo is seen */
+{
+    if (!rec.feed) return;
+    rec.feed = false;
+    if (done) { photo_grab_end(); rec.needmed = false; }
+    else if (gr.thumb) svc_blob_erase(THB(cur_slot));
     gr.small = gr.thumb = gr.med = false;
 }
 

@@ -24,3 +24,4 @@ void render_rec_band(uint16_t *fb, int y0, int y1)
     render_rows_rec(fb, y0, y1);
     view_weather_rec(fb, y0, y1);
 }
+void render_rec_band_end(uint16_t *fb, int y0, int y1) { view_weather_rec(fb, y0, y1); }

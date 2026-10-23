@@ -215,6 +215,7 @@ int main(int argc, char **argv)
     printf("shell: %d photos taken (%d in the album), %d with a shell stored (mean %ld B, longest %ld B, cap %d); recording took %.1f frames a photo (longest %ld)\n", n, photos_count(), photo_shells(), shell_sum / n, shell_max, SHELL_CAP, (double)rec_frames / n, rec_max);
     CHECK(photos_count() == n, "all photos taken (%d)", photos_count());
     CHECK(photo_shells() == n, "every photo has its shell (%d of %d)", photo_shells(), n);
+    CHECK(photo_smalls() == n, "every photo has its small picture, from the recorder's bands (%d of %d)", photo_smalls(), n);
     /* the live time is another: nothing of the hour or the day it is now may leak into a photo (sky, fog, clouds, light). (Where the player
        stands does leak into the look of the leaves, and is not tested away: see HISTORY.) */
     M.tod = 6000; M.day += 3;
