@@ -1404,44 +1404,109 @@ static void rain_px(uint16_t *fb, int x, int y, int y0, int y1, uint16_t c, int 
     *q = blend565(*q, c, a > 32 ? 32 : a);   /* blend565 wraps to black past 32: near snow asked for 42 */
 }
 
+/* Which drops can show this frame, worked out once for all the frame's strips (cam_setup), as the screen draws a strip at a time and
+ * each strip used to walk every drop: 2 bits a column of the square (wx_mask), and for the first WX_LIST of the drops that are left
+ * the rows they touch, in 16-row steps (a nibble each, last 15 and over: wx_rows). A column wholly behind the eye (none of its
+ * drops or splash is further than 0.4 along the view), or wholly to one side of it (its sideways pull beyond the half-width times the
+ * furthest it can be, 1.1: the 4 px margin), is not drawn, so it is not worked out; nor is a drop that no row of the view shows, or
+ * that a block hides. A strip then looks only at the drops whose rows reach it. */
+#define WX_LIST 112
+static uint8_t wx_mask[((2 * RAIN_R + 1) * (2 * RAIN_R + 1) * 2 + 7) / 8];
+static uint8_t wx_rows[WX_LIST];                           /* low nibble: the first step, high: the last */
+static bool wx_masked;                                     /* the above are this frame's */
+
+/* One drop of column (x, z), its q-th: drawn over rows y0..y1 when fb is not 0 (else only whether it shows at all, and which
+ * rows: *r0..*r1). The finished picture is what it always was: the order of the tests changed, not what they test. */
+static bool rain_drop(uint16_t *fb, int x, int z, int q, int y0, int y1, int top, float lean, int *r0, int *r1)
+{
+    uint32_t h = hash4(x, z, 7 + q, 0x4A1);
+    int g = colh_at(x, z), d16 = (top - g) * 16;
+    if (d16 <= 0) return false;
+    int sp16 = wx_snow ? 1 : 9;                            /* sixteenths of a block a frame: rain 0.56, snow 0.06 */
+    int cyc = d16 + (wx_snow ? 0 : 40), u = (int)(((uint32_t)wx_t * (uint32_t)sp16 + (h >> 8 & 1023) * 16u) % (uint32_t)cyc);
+    int sx, sy, sx2, sy2;
+    float zc, zc2;
+    if (u < d16) {                                         /* falling */
+        float y = (float)top - (float)u / 16.0f, off = lean * (y - (float)g), len = wx_snow ? 0.12f : 0.9f;
+        float fx = (float)x + 0.5f + off + (wx_snow ? 0.4f * fsin((float)(wx_t + (int)(h >> 4 & 255)) * 0.07f) : 0.0f), fz = (float)z + 0.5f;
+        if (!rain_proj(fx, y + len, fz, &sx, &sy, &zc) || sy >= y1) return false;           /* (its head under these rows: the tail is not worked out) */
+        if (!rain_proj(fx + (wx_snow ? 0.0f : lean * len), y, fz, &sx2, &sy2, &zc2) || sy2 < y0) return false;
+        if (!rain_seen(fx, y + len * 0.5f, fz)) return false;
+        if (!fb) { *r0 = sy < sy2 ? sy : sy2; *r1 = (sy > sy2 ? sy : sy2) + 2; return true; }
+        uint16_t c = scale565(wx_snow ? RGB565(244, 246, 255) : RGB565(150, 172, 205), lk[sky_lit(light_at(ffloor(fx), ffloor(y), z))]);
+        int a = zc < 5.0f ? 28 : zc < 11.0f ? 21 : 15;
+        if (wx_snow) { rain_px(fb, sx, sy, y0, y1, c, a + 14); if (zc < 7.0f) rain_px(fb, sx + 1, sy, y0, y1, c, a + 14); return true; }
+        int n = sy2 - sy < 2 ? 2 : sy2 - sy;
+        for (int k = 0; k < n; k++) rain_px(fb, sx + (sx2 - sx) * k / n, sy + k, y0, y1, c, a);
+        return true;
+    }
+    if (wx_snow) return false;
+    {                                                      /* it strikes: a splash on the top of what is under it */
+        int st = (u - d16) / 10;
+        float fx = (float)x + 0.5f, fz = (float)z + 0.5f, gy = (float)g + 0.03f;
+        if (!rain_proj(fx, gy, fz, &sx, &sy, &zc) || zc > 12.0f || sy + 1 < y0 || sy - 4 >= y1) return false;
+        if (!rain_seen(fx, gy + 0.1f, fz)) return false;
+        if (!fb) { *r0 = sy - 4; *r1 = sy + 1; return true; }
+        uint16_t c = scale565(RGB565(170, 190, 215), lk[sky_lit(light_at(x, g, z))]);
+        int w = zc < 6.0f ? 2 : 1;
+        rain_px(fb, sx, sy - st, y0, y1, c, 20);
+        if (st) { rain_px(fb, sx - w * st, sy, y0, y1, c, 14); rain_px(fb, sx + w * st, sy, y0, y1, c, 14); }
+        return true;
+    }
+}
+
+static inline int wx_step(int row) { row -= VY; return row < 0 ? 0 : row >> 4 > 15 ? 15 : row >> 4; }
+
+static void weather_prep(void)
+{
+    wx_masked = false;
+    if (!wx_on || cam.map) return;
+    int dens = wx_snow ? wx_on * 120 / 255 : wx_on * 200 / 255;
+    int top = ffloor(P.y) + RAIN_TOP, px = ffloor(P.x), pz = ffloor(P.z);
+    float lean = (float)climate_wind(pz) * (0.05f + 0.1f * (float)wx_on / 255.0f);
+    float lean_a = lean < 0 ? -lean : lean, fxa = cam.fx < 0 ? -cam.fx : cam.fx, fza = cam.fz < 0 ? -cam.fz : cam.fz;
+    float rxa = cam.rx < 0 ? -cam.rx : cam.rx, rza = cam.rz < 0 ? -cam.rz : cam.rz;
+    int i = 0, li = 0;
+    for (int dz = -RAIN_R; dz <= RAIN_R; dz++) for (int dx = -RAIN_R; dx <= RAIN_R; dx++, i += 2) {
+        int x = px + dx, z = pz + dz;
+        int m = 0;
+        if (in_window(x, z)) {
+            int g0 = colh_at(x, z);
+            float lo = (float)g0, hi = (float)(top + 1);
+            float slack = 0.9f + lean_a * (hi - lo + 1.0f);   /* (its width, the snow's sway, the wind's lean) */
+            float cx = (float)x + 0.5f - cam.ex, cz = (float)z + 0.5f - cam.ez;
+            float dmax = cx * cam.fx + cz * cam.fz + slack * (fxa + fza) + ((cam.fy > 0 ? hi : lo) - cam.ey) * cam.fy;
+            float uc = cx * cam.rx + cz * cam.rz, su = slack * (rxa + rza), lim = cam.th * 1.1f * dmax;
+            if (dmax >= 0.4f && uc - su <= lim && uc + su >= -lim)
+                for (int q = 0; q < 2; q++) {
+                    if ((int)(hash4(x, z, 7 + q, 0x4A1) & 255) >= dens) continue;
+                    int r0, r1;
+                    if (!rain_drop(0, x, z, q, -100000, 100000, top, lean, &r0, &r1)) continue;
+                    if (r1 < VY || r0 >= VY + LK_VIEW_H) continue;    /* no row of the view */
+                    m |= 1 << q;
+                    if (li < WX_LIST) wx_rows[li] = (uint8_t)(wx_step(r0) | wx_step(r1) << 4);
+                    li++;
+                }
+        }
+        for (int q = 0; q < 2; q++) { if (m >> q & 1) wx_mask[(i + q) >> 3] |= (uint8_t)(1 << ((i + q) & 7)); else wx_mask[(i + q) >> 3] &= (uint8_t)~(1 << ((i + q) & 7)); }
+    }
+    wx_masked = true;
+}
+
 void view_weather(uint16_t *fb, int y0, int y1)
 {
     if (!wx_on || cam.map) return;
-    int dens = wx_snow ? wx_on * 120 / 255 : wx_on * 200 / 255;
-    int sp16 = wx_snow ? 1 : 9;                            /* sixteenths of a block a frame: rain 0.56, snow 0.06 */
+    if (!wx_masked) weather_prep();
     int top = ffloor(P.y) + RAIN_TOP, px = ffloor(P.x), pz = ffloor(P.z);
     float lean = (float)climate_wind(pz) * (0.05f + 0.1f * (float)wx_on / 255.0f);   /* blocks across for each block fallen */
-    for (int dz = -RAIN_R; dz <= RAIN_R; dz++) for (int dx = -RAIN_R; dx <= RAIN_R; dx++) {
+    int s0 = wx_step(y0), s1 = wx_step(y1 - 1), mi = 0, li = 0;
+    for (int dz = -RAIN_R; dz <= RAIN_R; dz++) for (int dx = -RAIN_R; dx <= RAIN_R; dx++, mi += 2) {
+        if (!(wx_mask[mi >> 3] >> (mi & 7) & 3)) continue;
         int x = px + dx, z = pz + dz;
         for (int q = 0; q < 2; q++) {                      /* two drops a column, out of step */
-        uint32_t h = hash4(x, z, 7 + q, 0x4A1);
-        if ((int)(h & 255) >= dens || !in_window(x, z)) continue;
-        int g = colh_at(x, z), d16 = (top - g) * 16;
-        if (d16 <= 0) continue;
-        int cyc = d16 + (wx_snow ? 0 : 40), u = (int)(((uint32_t)wx_t * (uint32_t)sp16 + (h >> 8 & 1023) * 16u) % (uint32_t)cyc);
-        int sx, sy, sx2, sy2;
-        float zc, zc2;
-        if (u < d16) {                                     /* falling */
-            float y = (float)top - (float)u / 16.0f, off = lean * (y - (float)g), len = wx_snow ? 0.12f : 0.9f;
-            float fx = (float)x + 0.5f + off + (wx_snow ? 0.4f * fsin((float)(wx_t + (int)(h >> 4 & 255)) * 0.07f) : 0.0f), fz = (float)z + 0.5f;
-            if (!rain_proj(fx, y + len, fz, &sx, &sy, &zc) || !rain_proj(fx + (wx_snow ? 0.0f : lean * len), y, fz, &sx2, &sy2, &zc2)) continue;
-            if (sy2 < y0 || sy >= y1) continue;
-            if (!rain_seen(fx, y + len * 0.5f, fz)) continue;
-            uint16_t c = scale565(wx_snow ? RGB565(244, 246, 255) : RGB565(150, 172, 205), lk[sky_lit(light_at(ffloor(fx), ffloor(y), z))]);
-            int a = zc < 5.0f ? 28 : zc < 11.0f ? 21 : 15;
-            if (wx_snow) { rain_px(fb, sx, sy, y0, y1, c, a + 14); if (zc < 7.0f) rain_px(fb, sx + 1, sy, y0, y1, c, a + 14); continue; }
-            int n = sy2 - sy < 2 ? 2 : sy2 - sy;
-            for (int k = 0; k < n; k++) rain_px(fb, sx + (sx2 - sx) * k / n, sy + k, y0, y1, c, a);
-        } else if (!wx_snow) {                             /* it strikes: a splash on the top of what is under it */
-            int st = (u - d16) / 10;
-            float fx = (float)x + 0.5f, fz = (float)z + 0.5f, gy = (float)g + 0.03f;
-            if (!rain_proj(fx, gy, fz, &sx, &sy, &zc) || zc > 12.0f || sy + 1 < y0 || sy - 4 >= y1) continue;
-            if (!rain_seen(fx, gy + 0.1f, fz)) continue;
-            uint16_t c = scale565(RGB565(170, 190, 215), lk[sky_lit(light_at(x, g, z))]);
-            int w = zc < 6.0f ? 2 : 1;
-            rain_px(fb, sx, sy - st, y0, y1, c, 20);
-            if (st) { rain_px(fb, sx - w * st, sy, y0, y1, c, 14); rain_px(fb, sx + w * st, sy, y0, y1, c, 14); }
-        }
+            if (!(wx_mask[(mi + q) >> 3] >> ((mi + q) & 7) & 1)) continue;
+            if (li < WX_LIST) { int r = wx_rows[li++]; if ((r >> 4) < s0 || (r & 15) > s1) continue; } else li++;
+            rain_drop(fb, x, z, q, y0, y1, top, lean, 0, 0);
         }
     }
 }
@@ -2398,6 +2463,7 @@ void cam_setup(void)
     plumes_setup();
     walls_setup();
     sky_any = sky_on || beam_any || pl_any;        /* after all: this frame's flag */
+    weather_prep();                                /* (once for the frame's strips) */
     nvis = 0;
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type) add_sprite(&mobs[i]);
     static const uint8_t twinkle[9] = {0, 1, 0, 1, 1, 1, 0, 1, 0};   /* food's glint: a small star of its own light */
@@ -3896,7 +3962,7 @@ int render_stats(uint32_t *out, const char *const **names)
 size_t render_ram(void)
 {
     return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_q + sizeof wall_col + sizeof wall_hot + sizeof wall_breath + sizeof wall_drawn + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof fixed_pool + sizeof fixed_at + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
-           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens + sizeof aomemo + sizeof gov_lvl + GOV_RAM + sizeof sm_tab + sizeof sm + sizeof sm_uses;
+           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_mask + sizeof wx_rows + sizeof wx_masked + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens + sizeof aomemo + sizeof gov_lvl + GOV_RAM + sizeof sm_tab + sizeof sm + sizeof sm_uses;
 }
 
 void render_init(void) { tex_init(); sprites_init(); }
