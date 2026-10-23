@@ -61,6 +61,13 @@ In the world click the window to capture the mouse. Closing the window saves.
   Map pictures to share, from a saved world (reads `./saves`, never writes): `make isomap && build/isomap -n 64 -p 12 map.png`
   (up to 160 blocks across; `-photo K` draws the album's map photo K big; `build/isomap -h` for the rest).
 
+### Dev mode: a night or a camp, fast (developer only)
+`./dev.sh play --night 3 --food rich` opens the window game in real survival, no title, at night 3 beside a rich camp (8 crops;
+`--food lean` has 2, `--moon new|full`, `--seed N`, `--at dx,y,dz`, `--heal`). F3 shows a readout of real numbers: night, moon,
+the cell's food, hunger and boldness, hunters near, last bite or loss. `./dev.sh run --seed 3 --night 3 --food rich --frames 3000 --report`
+runs headless and prints one line (`--shot PATH.ppm` also saves the last frame); the log is build/log/dev.log. Shipping builds
+contain none of it (`strings build/sdl-lk | grep -c LK_DEV` is 0).
+
 ## CPU estimate without a board (`make cpu-fp`)
 Needs `brew install qemu arm-none-eabi-gcc`. Builds the game for the Pico 2's CPU core (Cortex-M33),
 runs it in QEMU, counts instructions per frame (exact) and converts to ms with an ASSUMED
