@@ -97,8 +97,8 @@ static double COST[NKD][NR] = {                                /* tier 0, in hou
     /* MINE    */ {0.5, 0, 0.5, 0},
     /* ROAD    */ {0, 0.5, 0, 0.5},
 };
-static double PRICE[NKD] = {0.87, 1.38, 1.66, 0.50};          /* each kind's cost, all of it (build/balance --keeps --fit, averaged over its two-cycle: the game's keeps.c PRICE) */
-static double SCALE     = 2.227;     /* every cost (--fit: the planner's 80th percentile and the intuitive's median about 15 h; hand-damped, the fit alternates two answers) */
+static double PRICE[NKD] = {0.78, 1.59, 1.49, 0.54};          /* each kind's cost, all of it (build/balance --keeps --fit, averaged over its two-cycle: the game's keeps.c PRICE) */
+static double SCALE     = 1.884;     /* every cost (--fit: the planner's 80th percentile and the intuitive's median about 15 h; hand-damped, the fit alternates two answers) */
 static double BONUS     = 2;        /* what a GRANARY or MINE makes of its land's crops, ore and stone */
 static double RAID_WALL = 0.08;     /* and behind a wall at each mouth (the same run) */
 static double RAID_OPEN = 0.57;     /* the share of the ripe crops a raided night eats of an unwalled rich field (build/loop --bands, 136 of 240) */
@@ -107,8 +107,8 @@ static double F_RICH    = 160;      /* food units of build/loop's rich field (40
 static double NIGHT_FRAC = 1.0 / 3; /* the ripe crops at dusk, as a share of a day's growing */
 static double WALL_H    = 0.1;      /* hours to quarry and set a wall of 48 blocks at a new town (about 7 s a block) */
 static double HARVEST   = 0.5;      /* hours of hand work per hour of a median site's crops */
-static double FIRST     = 0.8;      /* the first keep's cost factor (a pricing knob, fitted by hal/keeps_fit_tier.sh with the tier power; FIRST=x holds it) */
-static double TIER      = 0.8;      /* the tier's power: costs rise as (keeps + 1)^TIER; fitted by scan (hal/keeps_fit_tier.sh, TIER=x holds it while --fit fits prices and scale) */
+static double FIRST     = 1.0;      /* the first keep's cost factor (a pricing knob, fitted by hal/keeps_fit_tier.sh with the tier power; FIRST=x holds it) */
+static double TIER      = 1.0;      /* the tier's power: costs rise as (keeps + 1)^TIER; fitted by scan (hal/keeps_fit_tier.sh, TIER=x holds it while --fit fits prices and scale) */
 static double BUILD_H   = 0.15;
 static double WALK      = 6000;     /* blocks per hour (100 a minute, laden) */
 static double FLOOR     = 0.3;      /* income with no land for it: the walk to find some */
@@ -344,6 +344,7 @@ static double winter_loss(const state_t *s)
 static double town_eats(const state_t *s, int a, double raid, double *fed)
 {
     const site_t *st = &site[s->ksite[a]];
+    if (s->kkind[a] < 0) { *fed = 1; return 0; }       /* home is no town: nobody eats from its fields (keeps_dawn walks founded towns only) */
     double made = DAY_MED_WHEAT * s->kl[a][R_CROP] / med[R_CROP] * (1 - st->fw) * (1 - raid);
     double take = s->kkind[a] == KD_WATCH && dead != KD_WATCH ? st->take_watch : st->take_wall;
     double net = made - st->fw * take * life_raid_share((float)F_RICH);
