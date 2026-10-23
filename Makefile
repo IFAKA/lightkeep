@@ -12,6 +12,10 @@ FP      ?=
 # Block-world game knobs, e.g.  make sdl-lk LK="-DLK_VIEW_W=240 -DLK_VIEW_H=160"
 LK      ?=
 # LIGHTKEEP draws in strips: no framebuffer (the LCD keeps the picture), see GAME_STRIPS in include/game.h
+# The board's clock (pico/CMakeLists.txt CPU_MHZ): pico-play's default --mhz follows it.
+BOARD_MHZ := 250
+# The frame governor (render.c, PICO.md) is on for the board and its models: its budget follows the clock.
+GOV     := -DLK_GOV=1 -DLK_MHZ=$(BOARD_MHZ)
 LKD     := -DGAME_STRIPS
 # the window's (and the web page's) title: the game's name, as GAME_TITLE in games/lightkeep/lightkeep.h
 LKW     := -DWINDOW_TITLE='"LIGHTKEEP"'
@@ -49,13 +53,16 @@ V_p     := $(LKD) $(LK)
 V_cover := -DLK_EDIT_CAP=65000 -DWIN=176 -DLK_MAX_DIST=64 $(LKD) $(LK)
 V_cores := -DTEST_MENU_BUTTONS -DGAME_CORES=2 $(V_t)
 V_tb    := -DLK_TITLE_BANDS $(V_t)
+# the frame governor on, in a world at once (build/gov); and at dusk (build/gov-night: prof.sh's night)
+V_gov   = $(GOV) -DLK_AUTOSTART=1 $(V_t)
+V_govn  = -DLK_START_TOD='(LK_DAY_LEN*17/20)' $(V_gov)
 V_tmf   := -DTEST_MENU_BUTTONS -DSVC_FLASHSIM $(V_t)
 V_tf    := -DSVC_FLASHSIM $(V_t)
 # keyboard + mouse mapped onto the two sticks (SDL_STICKS), plus any gamepad
 V_lksdl := -DSDL_STICKS $(LKD) $(LKW) $(LK) $(SDLC)
 # one ray per pixel and a 176-column window: map pieces up to 160 blocks across
 V_map   := -DLK_SCALE=1 -DLK_ADAPT=1 -DWIN=176
-VARIANTS := plain sdl fp fpsdl t tb tm tn p cover cores tmf tf lksdl map
+VARIANTS := plain sdl fp fpsdl t tb gov govn tm tn p cover cores tmf tf lksdl map
 
 define VARIANT
 $(O)/$(1)/%.o: %.c $(STAMP)
@@ -102,6 +109,9 @@ $(call tool,doors,t,$(LKT_) hal/hal_doors.c)
 $(call tool,grave,t,$(LKT_) hal/hal_grave.c)
 # build/title [dir]: the picture behind the title menus
 $(call tool,title,t,$(LKT_) hal/hal_title.c)
+# build/gov SCENE: the frame governor holds the budget and does not flicker (hal/hal_gov.c)
+$(call game,gov,gov,$(LKT_) hal/hal_gov.c)
+$(call game,gov-night,govn,$(LKT_) hal/hal_gov.c)
 # build/title-bands: the same on the board's title, drawn a band of rows a frame (LK_TITLE_BANDS)
 $(call tool,title-bands,tb,$(LKT_) hal/hal_title.c)
 # build/places [dir]: getting home (places, the arrow, the way back, beds)
@@ -245,10 +255,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 # build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
-BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title title-bands places \
+BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title title-bands gov gov-night places \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter dark vaults keeps marches ruins climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
-LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title title-bands places names balance wonders diary trail \
+LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title title-bands gov gov-night places names balance wonders diary trail \
         report alloc night craft tiles sound whole pets food hunger fish dark vaults keeps marches ruins climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless
@@ -300,17 +310,14 @@ $(B)/qemu-lk-water.elf: core/gfx.c $(LKG) hal/hal_qemu.c
 $(B)/qemu-iso.elf: core/gfx.c $(ISO) hal/hal_qemu.c
 	$(ARMCC) $(ARMFLAGS) $(INC) $^ -o $@ -lgcc
 
-# The board's clock (pico/CMakeLists.txt CPU_MHZ): pico-play's default --mhz follows it.
-BOARD_MHZ := 250
-
 # make pico-play: play LIGHTKEEP on the Mac with the real Pico 2 binary (Cortex-M33 code under QEMU), shown in a
 # window at the speed the Pico 2 would run it (hal/picoplay_view.c; PICO.md, "Play at the Pico's speed").
 # picoplay-auto.elf starts straight in a world (as qemu-lk.elf does), for the check against cpu-lk.
 $(B)/picoplay.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
-	$(ARMCC) $(ARMFLAGS) -DLK_TITLE_BANDS $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
+	$(ARMCC) $(ARMFLAGS) $(GOV) -DLK_TITLE_BANDS $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
 
 $(B)/picoplay-auto.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
-	$(ARMCC) $(ARMFLAGS) -DLK_AUTOSTART=1 $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
+	$(ARMCC) $(ARMFLAGS) $(GOV) -DLK_AUTOSTART=1 $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
 
 $(B)/pico-play: hal/picoplay_view.c hal/picoplay.h
 	$(CC) $(CFLAGS) -DCPU_MHZ=$(BOARD_MHZ) $(INC) $(SDLC) $< -o $@ $(SDLL)

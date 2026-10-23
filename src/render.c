@@ -3126,6 +3126,9 @@ static const struct { uint8_t lt, res; } gov_tab[LK_GOV_MAX + 1] = {
     {31, 4},                                              /* 8 a sun shadow's edge across a cell does not split it */
     {31, 5}, {31, 6}, {31, 7},                            /* 9-11 flat wherever four hits are at depths within 1/8, 1/4, 1/2 */
 };
+static uint32_t gov_last_est;
+/* (tests, build/gov) the level, the cost the last whole frame implied at it, and the budget */
+void render_gov_info(int *lvl, uint32_t *est, uint32_t *bud) { *lvl = gov_lvl; *est = gov_last_est; *bud = LK_GOV_BUDGET; }
 static void gov_set(int l) { gov_lvl = (uint8_t)l; gov_lt = gov_tab[l].lt; gov_res = gov_tab[l].res; }
 #endif
 
@@ -3172,6 +3175,7 @@ void render_gov_step(void)
     gov_whole = false;
     const int cur = gov_lvl;
     uint32_t est = gov_cost(cur, n);
+    gov_last_est = est;
     gov_seen[cur] = est; gov_at[cur] = gov_t;
     if (gov_hold) { gov_hold--; return; }
 #ifdef LK_GOV_DEBUG

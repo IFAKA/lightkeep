@@ -26,6 +26,8 @@ caves    build/caves | tail -2
 doors    build/doors
 grave    build/grave
 title    build/title
+gov      for s in still walk turn tree; do build/gov $s || exit 1; done; echo gov: 4 scenes hold the budget
+govnight build/gov-night still
 title-bands build/title-bands
 places   build/places
 names    build/names | tail -1

@@ -1,0 +1,78 @@
+/*
+ * hal_gov.c - the frame governor on the Mac (build/gov SCENE): the prof.sh scenes (still, walk, turn, tree; the night build is
+ * build/gov-night) with LK_GOV=1 at the board's clock, 260 frames each from a fresh world, and what the governor does with them.
+ * The cost is the governor's own model (render.c: 4.7 M plus the weighted rays, per level), the same on every host, so no board
+ * or QEMU is needed; ./prof.sh measures the real instructions. It must hold:
+ *   - budget: of the whole frames after the first SKIP, at most 5% cost more than the budget, none more than 10% over;
+ *   - no flicker: a level change that turns the direction of the one before it, within 8 whole frames, is rare (the settling at the start, then
+ *     at most 1 in 4 of the changes), and the level changes at most once every 3 whole frames.
+ * usage: build/gov SCENE   (exit 1 on a failure)
+ */
+#define _POSIX_C_SOURCE 199309L
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include "hal.h"
+#include "runner.h"
+#include "game.h"
+#include "gfx.h"
+#include "svc_mem.h"
+
+extern void render_gov_info(int *lvl, uint32_t *est, uint32_t *bud);
+
+uint32_t hal_time_us(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint32_t)(ts.tv_sec * 1000000u + ts.tv_nsec / 1000u);
+}
+void hal_present_rect(const uint16_t *fb, rect_t r) { (void)fb; (void)r; }
+void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
+
+#define FRAMES 260
+
+int main(int argc, char **argv)
+{
+    if (argc > 1 && !strcmp(argv[1], "--ram-check")) return runner_ram_check();
+    const char *sc = argc > 1 ? argv[1] : "walk";
+    int skip = 60;
+    if (!strcmp(sc, "still")) skip = 170;
+    else if (strcmp(sc, "walk") && strcmp(sc, "turn") && strcmp(sc, "tree")) { fprintf(stderr, "scene: still walk turn tree\n"); return 2; }
+    runner_init();
+    int whole = 0, over = 0, over10 = 0, changes = 0, reversals = 0, quick = 0, hist[16] = {0};
+    int prev_lvl = 0, last_dir = 0, last_change = -1000;
+    uint32_t worst = 0, bud = 0, sum = 0;
+    for (int f = 0; f < FRAMES; f++) {
+        input_t in; memset(&in, 0, sizeof in);
+        if (!strcmp(sc, "walk") || (!strcmp(sc, "still") && f < 160)) in.ly = 127;
+        if (!strcmp(sc, "turn")) in.rx = 100;
+        if (!strcmp(sc, "tree") && f < 15) in.rx = -127;
+        runner_step(in);
+        int lvl; uint32_t est;
+        render_gov_info(&lvl, &est, &bud);
+        static uint32_t last_est;
+        if (est == last_est && lvl == prev_lvl) { /* (not a new whole frame, or nothing changed) */ }
+        if (f >= skip && est) {
+            whole++; sum += est;
+            if (est > worst) worst = est;
+            if (est > bud) over++;
+            if (est > bud + bud / 10) over10++;
+        }
+        hist[lvl & 15]++;
+        if (lvl != prev_lvl) {
+            int dir = lvl > prev_lvl ? 1 : -1;
+            changes++;
+            if (f - last_change < 3) quick++;
+            if (last_dir && dir != last_dir && f - last_change < 8) reversals++;
+            last_dir = dir; last_change = f; prev_lvl = lvl;
+        }
+        last_est = est;
+    }
+    int ok = over * 20 <= whole && over10 == 0 && quick == 0 && reversals <= 1 + changes / 4;
+    printf("gov %s: %d frames measured, model cost mean %.2f M, worst %.2f M, budget %.2f M; over budget %d, over by 10%% %d; "
+           "%d level changes, %d reversals, %d too quick; frames per level:",
+           sc, whole, whole ? sum / 1e6 / whole : 0.0, worst / 1e6, bud / 1e6, over, over10, changes, reversals, quick);
+    for (int l = 0; l < 12; l++) if (hist[l]) printf(" %d:%d", l, hist[l]);
+    printf("  %s\n", ok ? "(PASS)" : "<-- FAIL");
+    return ok ? 0 : 1;
+}
