@@ -326,8 +326,9 @@ $(B)/picoplay-auto.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
 $(B)/pico-play: hal/picoplay_view.c hal/picoplay.h
 	$(CC) $(CFLAGS) -DCPU_MHZ=$(BOARD_MHZ) $(INC) $(SDLC) $< -o $@ $(SDLL)
 
+# make pico-play PICO_ARGS=--native: the window at the Pico's original 320x240 (any picoplay_view.c option works).
 pico-play: $(B)/picoplay.elf $(B)/pico-play
-	$(B)/pico-play
+	$(B)/pico-play $(PICO_ARGS)
 
 cpu-fp: $(B)/qemu-fp.elf
 	$(QEMU) $<
