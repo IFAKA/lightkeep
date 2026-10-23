@@ -169,8 +169,15 @@ pale cave crickets that hop from your light in the deep (SK_CRICKET), a blind wh
 in a wood (2 or more trees round it, warmer and a smaller mouth likelier) may be a den: bones, big prints and a dark musk stain at the
 mouth first. In winter its hunter lies asleep a few blocks in (a curled shape, eyes shut); in spring it is out, hungry; summer and
 autumn it is away. It is a mob only when you come within 14 blocks (den_wanted), and it wakes if you come within 2.5 blocks walking,
-1.2 creeping. Whether it can hurt you is its mass against the prey window (life.h, den_harms); the hunters of today's worlds are 50 kg
-at most, so none can yet (the bite is in, not reached). TK_CAVE logs a den walked up to, a den hunter met, and cave life seen.
+1.2 creeping. TK_CAVE logs a den walked up to, a den hunter met, and cave life seen.
+
+Harm from hunters (LIFE.md 12, mobs.c hunter_harm, life.h): a hunter of 25 kg or more can hurt you only if its mass window, widened by its pack
+(5 hunters the usual, 12 at most), its hunger (a spring wake, thin grazers, the hungry days after full moon) holds your 70 kg, and its boldness
+(eco_bold) plus its hunger is high enough. A lone 50 kg fox never; a pack of five may. It comes by night: in the dark hours before the moon is
+up (the full moon's evenings none, three days after full moon 2.5 hours) every hour, else one hour in seven. It shows first: it watches from 22
+blocks, follows at 9 with a growl, and only then closes in (3 seconds at least before a bite). A light of 4 or more at your cell drives it off
+for the hour, and while a Gloom is within 12 blocks it waits. Days 2-4 after full moon are about 2 to 4 times as dangerous as the nights round it.
+TK_HARM logs watched, followed, bit, driven off and held back.
 
 Mob slots by need (LIFE.md 4.1, mobs.c mob_slot): the 8 slots go, lowest to go first, to a grazer sent to cover, a grazer out of your sight,
 a grazer in it, a pet, a hunter; a vault's guards, a ruin's and a march's raiders are never taken. A new hunter (a night's Gloom, a fox, a

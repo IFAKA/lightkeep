@@ -506,6 +506,22 @@ void eco_poke(int x, int z, int dp, int rot)
     if (rot >= 0) e->F = (uint8_t)rot;
 }
 
+static uint8_t code_for_count(int count, float mean)   /* the code whose amount makes eco_count answer count */
+{
+    float a = (float)count / 128.0f * mean;
+    return a <= 0 ? 0 : (uint8_t)(log2f(a) * 16 + 224.5f);
+}
+
+void eco_poke_life(int x, int z, int hunters, int ktrait, int grazers, int bold)
+{
+    int cx = x >> 5, cz = z >> 5;
+    if (!is_live(cx, cz)) return;
+    ecell_t *e = &live[cx - lcx + 1][cz - lcz + 1];
+    e->kn[0] = code_for_count(hunters, ECO_K_MEAN); e->kn[1] = 0; e->kt[0] = (uint8_t)ktrait;
+    e->hn[0] = code_for_count(grazers, ECO_H_MEAN); e->hn[1] = 0;
+    e->bold = (uint8_t)bold; e->tame = 15 << 4;
+}
+
 void eco_killed(int x, int z, int kind, int trait)
 {
     int cx = x >> 5, cz = z >> 5;

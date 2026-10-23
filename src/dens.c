@@ -23,7 +23,7 @@ static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v;
 #define DEN_FLOOR  40                      /* a den gives the cave round it this much life where its cell has none */
 #define MOUTH_R    14                      /* blocks a roost's mouth may be along a clear line */
 #define DEN_BIG_KG 8.0f                    /* kg a hunter must be to hold a den (a fox of 6 kg does not: R14 names the bears and wolves) */
-#define PLAYER_KG  70.0f
+#define PLAYER_KG  LIFE_PLAYER_KG
 
 static uint32_t now;   /* the frame dens_tick last saw */
 static struct { int16_t ox, oz; uint32_t ver, at; int8_t n; den_t d[DEN_N]; uint8_t fl[DEN_N]; } cache = {.n = -1};   /* fl: 1 its hunter put in, 2 found (trail) */

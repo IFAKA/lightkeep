@@ -975,6 +975,71 @@ static void wary(mob_t *m, uint32_t frame, float dx, float dz, float d2, float p
     if (m->pad2 & 127) { *sp = 0; m->mx = dx; m->mz = dz; }   /* head up, facing you, still */
 }
 
+/* A hunter that could take you (LIFE.md 12, life.h): its window tonight, widened by its pack, its hunger and the moon's hungry week, holds your
+   70 kg, and its boldness (eco_bold) plus its hunger reaches LIFE_ATTACK_BOLD; a small or timid one is an ordinary fox and keeps off. */
+#define HARM_MIN_KG  25.0f                 /* under this no pack, however hungry, reaches 70 kg (life_takes): not asked */
+#define HARM_SEE     22.0f                 /* blocks: it watches from here */
+#define HARM_RING    9.0f                  /* and follows at this distance, until it has followed long enough */
+#define HARM_FOLLOW  60                    /* pad2's count (a step each 2 frames) when it has followed you: a growl */
+#define HARM_CLOSE   127                   /* and when it closes in */
+static bool hunter_harm(const mob_t *m)
+{
+    float kg = kind_kg(m->gene);
+    if (kg < HARM_MIN_KG) return false;
+    int cx = ffloor(m->x), cz = ffloor(m->z), ph = moon_phase();
+    bool spring = (m->pad0 & 8) && season_at(cx, cz, -1) == SPRING;
+    float hu = life_hunger(spring, eco_count(cx, cz, EK_GRAZER), ph);
+    return life_takes(kg, LIFE_PLAYER_KG, life_pack(eco_count(cx, cz, EK_HUNTER)), hu) && life_drive(eco_bold(cx, cz), hu);
+}
+
+static bool hunter_mind(mob_t *m, uint32_t frame, float dx, float dz, float d2, float *wx, float *wz, float *sp)
+{
+    if (d2 > HARM_SEE * HARM_SEE || m->flee || P.hp <= 0 || M.mode == MODE_CREATIVE || S.nights == NIGHTS_NONE || (m->pad0 & 4)) return false;
+    if (kind_kg(m->gene) < HARM_MIN_KG || !hunter_harm(m)) return false;
+    bool woken = m->pad0 & 32;                                  /* (woken in its den: provoked, no hour and no moon asked) */
+    int ph = moon_phase(), n = m->pad2 & 127;
+    float inv = isqrt_f(d2 + 0.001f), dark_h = life_dark_hours(ph);
+    int pack = life_pack(eco_count(ffloor(m->x), ffloor(m->z), EK_HUNTER));
+    if (!woken) {
+        if (!mood.night) { m->pad2 = 0; return false; }
+        int L = LK_DAY_LEN, ns = night_start(), hs = (int)M.tod >= ns ? (int)M.tod - ns : (int)M.tod + L - ns, hr = (int)M.tod / (L / 24) + 1;
+        if (m->best != (float)hr) {                              /* each game hour it decides again whether it comes */
+            m->best = (float)hr;
+            if (life_comes(ph, (float)hs * 24.0f / (float)L, (int)(hash4((int)M.day, hr, ffloor(m->x), ffloor(m->z)) & 255))) m->pad0 |= 128;
+            else m->pad0 &= (uint8_t)~128;
+        }
+        if (!(m->pad0 & 128)) { m->pad2 = 0; return false; }
+    }
+    int arg = (int)(dark_h > 0) << 3 | (pack - 1) << 4;
+    bool lit = mood.night && light_at(ffloor(P.x), ffloor(P.y + 0.5f), ffloor(P.z)) >= LIFE_LIGHT_OFF;
+    if (lit) {                                                   /* your light drives it back: it goes off and does not come again this hour */
+        m->pad2 = 0; trail(TK_HARM, 3 | arg);
+        m->flee = 90; m->pad0 &= (uint8_t)~(128 | 32);
+        return false;
+    }
+    for (int j = 0; j < MAX_MOBS; j++)
+        if (mobs[j].type == MOB_GLOOM && !mobs[j].pet && !mobs[j].dying && (mobs[j].x - P.x) * (mobs[j].x - P.x) + (mobs[j].z - P.z) * (mobs[j].z - P.z) < 12.0f * 12.0f) {
+            if (n == 0 || (frame & 63) == 0) trail(TK_HARM, 4 | arg);                  /* a Gloom has you: it waits, and watches */
+            *wx = dx * inv; *wz = dz * inv; *sp = 0; m->mx = dx; m->mz = dz;
+            return true;
+        }
+    if (n == 0) { trail(TK_HARM, 0 | arg); if (!woken) call(m, 0); }
+    if (n < HARM_CLOSE && !woken) {
+        if (frame % 2 == 0) { n++; m->pad2 = (uint8_t)n; }
+        if (n == HARM_FOLLOW) { sfx_at(SFX_GROWL, m->x, m->y + 1.0f, m->z); trail(TK_HARM, 1 | arg); }
+        if (d2 > HARM_RING * HARM_RING) { *wx = dx * inv; *wz = dz * inv; *sp = 0.06f; }   /* follows at a distance */
+        else { *wx = dx * inv; *wz = dz * inv; *sp = 0; }                                    /* and watches */
+        return true;
+    }
+    *wx = dx * inv; *wz = dz * inv; *sp = d2 > 0.8f ? 0.09f : 0;
+    if (d2 < 1.1f && !m->cd && P.y + 1.0f > m->y && P.y < m->y + 1.6f) {
+        player_hurt(S.nights == NIGHTS_GENTLE ? 1 : 3, dx * inv, dz * inv, HC_OTHER);
+        trail(TK_HARM, 2 | arg);
+        m->cd = 30;
+    }
+    return true;
+}
+
 /* The fox: shy of you (it keeps FOX_SHY blocks off, and runs when hurt), it stalks the nearest grazer it can take (a
    bunny, a boar no bigger than itself by much, or a young or old one: predators take the weak), slowly while far,
    then a dash; a dash that has not caught it in FOX_DASH_T gives up and rests. A catch is the cell's own predation
@@ -982,21 +1047,16 @@ static void wary(mob_t *m, uint32_t frame, float dx, float dz, float d2, float p
 static void fox_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float d2, bool wet, float *wx, float *wz, float *sp)
 {
     if (m->pad0 & 8) {                                         /* a den's hunter (dens.c) */
-        bool harm = den_harms(kind_kg(m->gene)), walk = P.vx * P.vx + P.vz * P.vz >= 0.08f * 0.08f;
+        bool harm = hunter_harm(m), walk = P.vx * P.vx + P.vz * P.vz >= 0.08f * 0.08f;
         if (m->pad0 & 4) {                                     /* asleep: it wakes as you come near (a walk 2.5 blocks, a creep 1.2) */
             if (d2 > (walk ? 6.25f : 1.44f) || P.hp <= 0) { *sp = 0; *wx = *wz = 0; return; }
-            m->pad0 = (uint8_t)((m->pad0 & ~4) | 32);                  /* (woken: it will not let you off, if it can hurt you) */
+            m->pad0 = (uint8_t)((m->pad0 & ~4) | 32);                  /* (woken: if it can take you and is bold enough it will not let you off) */
             sfx_at(SFX_GROWL, m->x, m->y + 1.0f, m->z);
-            m->flee = harm ? 0 : 60;                           /* one that cannot hurt you runs; one that can does not */
+            m->flee = harm ? 0 : 60;                           /* one that cannot take you, or is too timid to, runs */
         }
         if (!(m->pad0 & 16)) { m->pad0 |= 16; trail(TK_CAVE, 1 | (season_at(ffloor(m->x), ffloor(m->z), -1) == WINTER ? DS_ASLEEP : DS_OUT) << 2 | harm << 4 | (m->gene >> 5) << 5); }
-        if (harm && (eco_bold(ffloor(m->x), ffloor(m->z)) >= 64 || (m->pad0 & 32)) && P.hp > 0 && M.mode != MODE_CREATIVE && d2 < 12.0f * 12.0f) {   /* a hunter that takes your size: it comes, and bites at 1 block */
-            float inv = isqrt_f(d2 + 0.001f);
-            *wx = dx * inv; *wz = dz * inv; *sp = d2 > 0.8f ? 0.09f : 0;
-            if (d2 < 1.1f && !m->cd && P.y + 1.0f > m->y && P.y < m->y + 1.6f) { player_hurt(S.nights == NIGHTS_GENTLE ? 1 : 3, dx * inv, dz * inv, HC_OTHER); m->cd = 30; }
-            return;
-        }
     }
+    if (hunter_mind(m, frame, dx, dz, d2, wx, wz, sp)) return;
     if (m->flee || (d2 < FOX_SHY * FOX_SHY && P.hp > 0)) {    /* away from you */
         if (m->flee) m->flee--;
         float inv = isqrt_f(d2 + 0.001f);

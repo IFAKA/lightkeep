@@ -135,4 +135,65 @@ static inline float life_bold(float fed, int age, float gene, float light)   /* 
     return b < 0 ? 0 : b > 255 ? 255 : b;
 }
 
+/* ---------- harm: when a hunter may take you (LIFE.md step 12; mobs.c fox_mind, build/harm) ----------
+ * A hunter harms you only if the prey window it has tonight holds your 70 kg. The window is the lone hunter's (life_window), widened by
+ * three causes. PACK: hunters that hunt together take prey several times one hunter's mass, wolves of 30-50 kg taking elk and moose of
+ * 200-500 kg (Mech & Peterson 2003, Wolf-prey relations; the benefit of more hunters levels off at 4 wolves on elk and 12 on bison,
+ * MacNulty et al. 2012 and 2014), so the pack is the cell's hunters over LIFE_PACK_USUAL for the usual count, to LIFE_PACK_MAX (Isle Royale
+ * packs run 3 to 8, 10-12 in deep snow). HUNGER: a hunter just out of its winter sleep or in a cell with thin prey takes bigger, riskier
+ * prey, and lions are hungriest in the week after a full moon, after bright nights of poor hunting (Packer et al. 2011); no source gives how
+ * much a window widens, so LIFE_HUNGER_DEC is a model choice, small enough that a lone hunter of 30-50 kg never reaches 70 kg. BOLDNESS: attacks
+ * on people come mostly from rabid, food-conditioned or habituated animals (Linnell et al. 2002), so a hunter that can take you still
+ * keeps off, watching or following, unless its boldness (eco_bold) plus its hunger reaches LIFE_ATTACK_BOLD. THE MOON: the moon rises about
+ * 50 minutes later each night, so in the days after full the first hours after dusk are dark while people are still out; attacks come
+ * 2-4 times as often then (Packer et al. 2011, R8), and a hunter whose hour is lit by the moon comes a seventh as often. */
+#define LIFE_PLAYER_KG    70.0f             /* your mass: dens.c, mobs.c */
+#define LIFE_PACK_USUAL   5                 /* hunters together where the cell's count is the usual (128) */
+#define LIFE_PACK_MAX     12                /* the largest pack (MacNulty 2014: bison hunting levels off at 12) */
+#define LIFE_HUNGER_DEC   0.15f             /* decades a full hunger raises the window's top (x1.4) */
+#define LIFE_HUNGER_SPRING 0.6f             /* just out of its winter sleep */
+#define LIFE_HUNGER_THIN  0.4f              /* a cell with no grazers at all */
+#define LIFE_HUNGER_MOON  0.5f              /* at the peak, 3 days after full (lions: Packer 2011) */
+#define LIFE_ATTACK_BOLD  64                /* boldness (with hunger) a hunter needs to close in on you */
+#define LIFE_HUNGER_BOLD  32.0f             /* what a full hunger adds to its boldness */
+#define LIFE_LIGHT_OFF    4                 /* your cell's light (0..7) that keeps a hunter back */
+#define LIFE_LIT_SHARE    0.15f             /* the share of hours it comes when the moon is up or it is not yet dusk-dark, /1 (dark hours: 1) */
+#define LIFE_MOONRISE_H   0.84f             /* the moon rises this many hours later each night (50 minutes) */
+#define LIFE_SYNODIC      29.530588f
+static inline int life_pack(int count)      /* hunters together from the cell's count of its hunters (128 the usual) */
+{
+    int n = (count * LIFE_PACK_USUAL + 64) / 128;
+    return n < 1 ? 1 : n > LIFE_PACK_MAX ? LIFE_PACK_MAX : n;
+}
+static inline float life_moon_age(int phase)    /* days since full, 0 at full .. 29.5 */
+{
+    return (float)((phase - 512) & 1023) * (LIFE_SYNODIC / 1024.0f);
+}
+static inline float life_moon_hunger(int phase) /* 0 .. LIFE_HUNGER_MOON: a rise from 1 day after full to 3 days, down to nothing at 7 */
+{
+    float d = life_moon_age(phase);
+    return d < 1 || d > 7 ? 0 : LIFE_HUNGER_MOON * (d < 3 ? (d - 1) * 0.5f : (7 - d) * 0.25f);
+}
+static inline float life_hunger(bool spring, int grazers, int phase)   /* 0 fed .. 1 starving */
+{
+    float h = (spring ? LIFE_HUNGER_SPRING : 0) + LIFE_HUNGER_THIN * (grazers >= 128 ? 0 : 1 - (float)grazers / 128) + life_moon_hunger(phase);
+    return h > 1 ? 1 : h;
+}
+static inline bool life_takes(float kg, float prey_kg, int group, float hunger)   /* its window tonight holds prey_kg (LM_GROUND) */
+{
+    float lo, hi, p = log10f(prey_kg);
+    life_window(kg, LM_GROUND, group, false, &lo, &hi);
+    return p >= lo && p <= hi + LIFE_HUNGER_DEC * hunger;
+}
+static inline bool life_drive(int bold, float hunger) { return (float)bold + LIFE_HUNGER_BOLD * hunger >= (float)LIFE_ATTACK_BOLD; }
+static inline float life_dark_hours(int phase)  /* hours after dusk before the moon is up: 0 from a waxing moon and at full, 0.84 a day after full, at most 8 */
+{
+    float d = life_moon_age(phase), h = d * LIFE_MOONRISE_H;
+    return d > 14.77f ? 0 : h > 8 ? 8 : h;
+}
+static inline bool life_comes(int phase, float hours_since_dusk, int roll)   /* this hour it comes (roll 0..255): always in the dark hours, a share of the lit ones */
+{
+    return hours_since_dusk < life_dark_hours(phase) || (float)roll < LIFE_LIT_SHARE * 256.0f;
+}
+
 #endif
