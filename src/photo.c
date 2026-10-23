@@ -123,6 +123,7 @@ static struct { float yaw, pitch; int flash, saved, failed, zoom; bool replaced,
 static bool     caption = true;
 static mob_t    live_mobs[MAX_MOBS];
 static uint32_t live_tod;
+static bool     cl_due;                    /* a shell photo is up and its clouds are not yet made (the frame after the open: one frame's work split in two) */
 static uint32_t live_day;                      /* (its day too: the sky, the clouds and the fog are of the day a photo was taken)*/
 static bool     live_saved;                /* the live world's mobs and time are in live_mobs / live_tod (a photo's world is up or coming) */
 static bool     pending;                   /* the world of the photo on screen is still being made (a job, world_load_begin) */
@@ -883,6 +884,7 @@ static void place_mobs(void) { place_mobs_of(&cur); }
 /* The world being made is in: its creatures stand. True on the call that found it done. */
 static bool settle(void)
 {
+    if (cl_due) { cl_due = false; float x0 = P.x, z0 = P.z; P.x = cur.px; P.z = cur.pz; clouds_settle(); P.x = x0; P.z = z0; }
     if (world_loading() || !(pending || returning)) return false;
     if (pending) place_mobs();
     else { memcpy(mobs, live_mobs, sizeof mobs); live_saved = false; }
@@ -890,7 +892,7 @@ static bool settle(void)
     return true;
 }
 
-static void air_back(void) { climate_feel_set(lfeel[0], lfeel[1], lfeel[2]); mood.cave = lmood_cave; mood.tense = lmood_tense; apple_hold(false, 0, 0); }
+static void air_back(void) { cl_due = false; climate_feel_set(lfeel[0], lfeel[1], lfeel[2]); mood.cave = lmood_cave; mood.tense = lmood_tense; apple_hold(false, 0, 0); }
 
 static void undo_shown(void)                               /* the photo on screen goes: its edits (or the table's) back */
 {
@@ -963,7 +965,7 @@ static bool show(int k)
     mobs_clear();
     tgt_y = -1; crack_stage = 0;
     if (open_shell(&p, serial)) {                          /* at once: nothing to make */
-        { float x0 = P.x, z0 = P.z; P.x = p.px; P.z = p.pz; clouds_settle(); P.x = x0; P.z = z0; }   /* (the sky of where and when it was taken, not of where and when you stand) */
+        cl_due = true;                                     /* (its clouds are worked out the next frame: the sky of where and when it was taken, not of where and when you stand) */
         place_mobs_of(&p);
         pending = returning = false;
         return true;
@@ -1534,5 +1536,5 @@ void photos_read(void)
 
 size_t photos_ram(void)
 {
-    return sizeof hd + sizeof jh + sizeof tail + sizeof sc + sizeof order + sizeof taken + sizeof cur + sizeof C + sizeof live_mobs + sizeof live_tod + sizeof live_day + sizeof lfeel + 2 + 8 + 16 + 16 + sizeof rec + 8 + shell_ram();
+    return sizeof hd + sizeof jh + sizeof tail + sizeof sc + sizeof order + sizeof taken + sizeof cur + sizeof C + sizeof live_mobs + sizeof live_tod + sizeof live_day + sizeof lfeel + sizeof cl_due + 2 + 8 + 16 + 16 + sizeof rec + 8 + shell_ram();
 }
