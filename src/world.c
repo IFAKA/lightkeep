@@ -21,6 +21,8 @@ uint8_t  cwet[WIN * WIN / 4], gen_wet;           /* per slot: how wet its ground
 uint8_t  clook[WIN * WIN / 2], gen_look;    /* per slot: its look (LOOK_*), two a byte; the column gen_column made last */
 uint8_t  ctop[WIN * WIN];                  /* per slot: highest block that is not air (water counts) + 1: top is their largest */
 uint32_t ctop_ver;                         /* counts each change of a column's blocks (render.c's sun map is built from them) */
+uint16_t ctop_dirty[CTOP_DIRTY];
+uint8_t ctop_nd;
 uint8_t  colhd[WIN * WIN][SKY_R];          /* lowest colh within 1..SKY_R columns (sky_at) */
 int      ox, oz, rox, roz;                 /* window: first world column and its ring slot */
 int      top;                              /* every y >= top is air in the window */
@@ -1153,7 +1155,7 @@ static void update_colh(int col)
     int y = WH - 1;
     while (y >= 0 && (c[y] & BM) == AIR) y--;              /* (the highest block of any kind first, then the highest opaque one) */
     ctop[col] = (uint8_t)(y + 1);
-    ctop_ver++;                                            /* (a column was made or a block in it changed: render.c's sun map) */
+    ctop_mark(col);                                        /* (a column was made or a block in it changed: render.c's sun map) */
     while (y >= 0 && !(code_flags(c[y]) & F_OPAQUE)) y--;
     colh[col] = (uint8_t)(y + 1);
 }
@@ -1781,12 +1783,12 @@ static void water_set(int x, int y, int z, int b, int eb)
     if (eb > WFLOW) wcol_set(col_of(x, z), true);
     uint8_t *v = &vox[col_of(x, z) * WH + y];
     int old = cell_id(*v);
-    if (old != b) { photo_note(x, y, z, old); ctop_ver++; }   /* (the sun map: a block of any kind came or went) */
+    if (old != b) { photo_note(x, y, z, old); ctop_mark(col_of(x, z)); }   /* (the sun map: a block of any kind came or went) */
     *v = (uint8_t)((*v & ~BM) | b);
     if (b != AIR && y + 1 > top) top = y + 1;
     if (old != b) {                                        /* water came or went: the column's highest block */
         int col = col_of(x, z);
-        if (b != AIR) { if (y + 1 > ctop[col]) { ctop[col] = (uint8_t)(y + 1); ctop_ver++; } }
+        if (b != AIR) { if (y + 1 > ctop[col]) { ctop[col] = (uint8_t)(y + 1); ctop_mark(col); } }
         else if (y + 1 == ctop[col]) update_colh(col);
        
     }
@@ -2098,5 +2100,5 @@ void world_waiting(int *crops, int *saplings)
     }
 }
 
-size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
+size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof ctop_dirty + sizeof ctop_nd + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
                               sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld; }

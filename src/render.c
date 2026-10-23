@@ -3338,51 +3338,97 @@ static int cont_gjs[NCORES] = {[0 ... NCORES - 1] = -1}, cont_ats[NCORES];   /* 
 
 /* A new frame (or a full redraw) starts: strips drawn from here on may share the grid row between
    them. whole: all of the view is drawn this time, so moving water in it is found again. */
+#ifdef LK_SM_CHECK
+#include <stdio.h>
+#include <stdlib.h>
+#endif
+typedef struct { int ulo[SUN_STEPS], uhi[SUN_STEPS], vlo[SUN_STEPS], vhi[SUN_STEPS], fl[SUN_STEPS], ns; } sm_steps_t;
+
+static void sm_steps(sm_steps_t *S)
+{
+    S->ns = 0;
+    float tt = 0.8f, lymin = sm.L[1] - SM_E;
+    for (int i = 0; i < SUN_STEPS && tt <= SUN_FAR; i++) {  /* (the march's own steps) */
+        float ex = SM_E * tt + 0.01f;                      /* the sun's slack over this distance, and the float's */
+        int ns = S->ns++;
+        S->ulo[ns] = ffloor(sm.L[0] * tt - ex); S->uhi[ns] = ffloor(1.0f + sm.L[0] * tt + ex);
+        S->vlo[ns] = ffloor(sm.L[2] * tt - ex); S->vhi[ns] = ffloor(1.0f + sm.L[2] * tt + ex);
+        S->fl[ns] = ffloor(lymin * tt - 0.03f);
+        tt = i < 4 ? tt + 0.8f : tt * SUN_GROW;
+    }
+}
+
+static void sm_highest(uint8_t *M)                         /* M: ctop by window place, then the 3x3 highest (255 where the 3x3 leaves the window: it is rock there) */
+{
+    for (int v = 0; v < WIN; v++)
+        for (int u = 0; u < WIN; u++) {
+            int c = col_of(ox + u, oz + v), y = ctop[c] - 1;
+            while (y > 0 && !(bflag[cell_id(vox[c * WH + y])] & F_SOLID)) y--;   /* (the highest block that shades: a plant or water on top is not one) */
+            M[v * WIN + u] = (uint8_t)(y + 1);
+        }
+}
+
+static void sm_entry(const uint8_t *M, const sm_steps_t *S, int u, int v)   /* the nibble of the column at window place (u, v) */
+{
+    int c = col_of(ox + u, oz + v), thr = -1000, lim = ctop[c] + 10, n = 15;   /* (lim: above it the nibble says 15) */
+    for (int k = S->ns - 1; k >= 0; k--) {                 /* (the far steps first: they end most) */
+        if (u + S->ulo[k] < 0 || u + S->uhi[k] >= WIN || v + S->vlo[k] < 0 || v + S->vhi[k] >= WIN) { thr = 1000; break; }
+        const uint8_t *r = M + (v + S->vlo[k]) * WIN + u + S->ulo[k];
+        int m = 0, w = S->uhi[k] - S->ulo[k];
+        for (int dv = S->vlo[k]; dv <= S->vhi[k]; dv++, r += WIN) {
+            int q = r[0] > r[1] ? r[0] : r[1];
+            if (w > 1 && r[2] > q) q = r[2];
+            if (q > m) m = q;
+        }
+        if (m - S->fl[k] > thr) { thr = m - S->fl[k]; if (thr > lim) { thr = 1000; break; } }
+    }
+    if (thr < 1000) { n = thr - ctop[c] + 4; n = n < 0 ? 0 : n; }
+    sm_tab[c >> 1] = (uint8_t)((sm_tab[c >> 1] & ~(15 << ((c & 1) << 2))) | n << ((c & 1) << 2));
+}
+
 static void sm_build(void)
 {
     if (!sun_on) { sm.ok = false; return; }
-    if (sm_current()) return;
+    if (sm_current()) { ctop_nd = 0; return; }
     _Static_assert(sizeof row_bufs[0] >= WIN * WIN, "the sun map's scratch");
     uint8_t *M = (uint8_t *)row_bufs[0];                  /* (the strips' row buffers are free till the frame's first strip) */
     ST(SM_BUILD);
 #if LK_GOV
     gov_smb = true;
 #endif
+    /* Only blocks came or went (same window, same sun): an entry is a function of the columns the sun's steps reach from it, and of its own
+     * column, so only the entries up-sun of a changed column (and its own) are made again; the rest are as a whole build would make them. */
+    bool part = sm.ok && ctop_nd <= CTOP_DIRTY && sm.ox == ox && sm.oz == oz && sm.rox == rox && sm.roz == roz &&
+                fabsf(sun_L[0] - sm.L[0]) <= SM_E && fabsf(sun_L[1] - sm.L[1]) <= SM_E && fabsf(sun_L[2] - sm.L[2]) <= SM_E;
     sm.ox = ox; sm.oz = oz; sm.rox = rox; sm.roz = roz; sm.ver = ctop_ver;
-    for (int i = 0; i < 3; i++) sm.L[i] = sun_L[i];
-    for (int v = 0; v < WIN; v++)                         /* M: ctop by window place, then the 3x3 highest (255 where the 3x3 leaves the window: it is rock there) */
-        for (int u = 0; u < WIN; u++) {
-            int c = col_of(ox + u, oz + v), y = ctop[c] - 1;
-            while (y > 0 && !(bflag[cell_id(vox[c * WH + y])] & F_SOLID)) y--;   /* (the highest block that shades: a plant or water on top is not one) */
-            M[v * WIN + u] = (uint8_t)(y + 1);
+    if (!part) for (int i = 0; i < 3; i++) sm.L[i] = sun_L[i];
+    sm_steps_t S;
+    sm_steps(&S);
+    sm_highest(M);
+    if (part) {
+        for (int i = 0; i < ctop_nd; i++) {
+            int u = ctop_dirty[i] % WIN - rox, v = ctop_dirty[i] / WIN - roz;
+            if (u < 0) u += WIN;
+            if (v < 0) v += WIN;
+            sm_entry(M, &S, u, v);
+            for (int k = 0; k < S.ns; k++)
+                for (int vv = v - S.vhi[k]; vv <= v - S.vlo[k]; vv++)
+                    for (int uu = u - S.uhi[k]; uu <= u - S.ulo[k]; uu++)
+                        if ((unsigned)uu < WIN && (unsigned)vv < WIN) sm_entry(M, &S, uu, vv);
         }
-    int ulo[SUN_STEPS], uhi[SUN_STEPS], vlo[SUN_STEPS], vhi[SUN_STEPS], fl[SUN_STEPS], ns = 0;
-    float tt = 0.8f, lymin = sm.L[1] - SM_E;
-    for (int i = 0; i < SUN_STEPS && tt <= SUN_FAR; i++) {  /* (the march's own steps) */
-        float ex = SM_E * tt + 0.01f;                      /* the sun's slack over this distance, and the float's */
-        ulo[ns] = ffloor(sm.L[0] * tt - ex); uhi[ns] = ffloor(1.0f + sm.L[0] * tt + ex);
-        vlo[ns] = ffloor(sm.L[2] * tt - ex); vhi[ns] = ffloor(1.0f + sm.L[2] * tt + ex);
-        fl[ns] = ffloor(lymin * tt - 0.03f); ns++;
-        tt = i < 4 ? tt + 0.8f : tt * SUN_GROW;
-    }
-    for (int v = 0; v < WIN; v++)
-        for (int u = 0; u < WIN; u++) {
-            int c = col_of(ox + u, oz + v), thr = -1000, lim = ctop[c] + 10, n = 15;   /* (lim: above it the nibble says 15) */
-            for (int k = ns - 1; k >= 0; k--) {            /* (the far steps first: they end most) */
-                if (u + ulo[k] < 0 || u + uhi[k] >= WIN || v + vlo[k] < 0 || v + vhi[k] >= WIN) { thr = 1000; break; }
-                const uint8_t *r = M + (v + vlo[k]) * WIN + u + ulo[k];
-                int m = 0, w = uhi[k] - ulo[k];
-                for (int dv = vlo[k]; dv <= vhi[k]; dv++, r += WIN) {
-                    int q = r[0] > r[1] ? r[0] : r[1];
-                    if (w > 1 && r[2] > q) q = r[2];
-                    if (q > m) m = q;
-                }
-                if (m - fl[k] > thr) { thr = m - fl[k]; if (thr > lim) { thr = 1000; break; } }
-            }
-            if (thr < 1000) { n = thr - ctop[c] + 4; n = n < 0 ? 0 : n; }
-            sm_tab[c >> 1] = (uint8_t)((sm_tab[c >> 1] & ~(15 << ((c & 1) << 2))) | n << ((c & 1) << 2));
-        }
+    } else
+        for (int v = 0; v < WIN; v++)
+            for (int u = 0; u < WIN; u++) sm_entry(M, &S, u, v);
+    ctop_nd = 0;
     sm.ok = true;
+#ifdef LK_SM_CHECK                                         /* (a test build: the map made in part is the map made whole) */
+    if (part) {
+        static uint8_t keep[sizeof sm_tab];
+        memcpy(keep, sm_tab, sizeof sm_tab);
+        for (int v = 0; v < WIN; v++) for (int u = 0; u < WIN; u++) sm_entry(M, &S, u, v);
+        if (memcmp(keep, sm_tab, sizeof sm_tab)) { fprintf(stderr, "sun map: the part made differs from the whole\n"); abort(); }
+    }
+#endif
 }
 
 void render_frame(bool whole)
