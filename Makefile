@@ -330,6 +330,10 @@ $(B)/pico-play: hal/picoplay_view.c hal/picoplay.h
 pico-play: $(B)/picoplay.elf $(B)/pico-play
 	$(B)/pico-play $(PICO_ARGS)
 
+# make pico-play-native: the same window at the Pico's original 320x240 (= pico-play PICO_ARGS=--native).
+pico-play-native: $(B)/picoplay.elf $(B)/pico-play
+	$(B)/pico-play --native
+
 cpu-fp: $(B)/qemu-fp.elf
 	$(QEMU) $<
 
