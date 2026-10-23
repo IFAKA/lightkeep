@@ -737,7 +737,7 @@ static void snap(photo_t *p, uint8_t eyes)                 /* what view_eye sees
 #define REC_CHUNKS 1                                       /* chunks a frame */
 #endif
 enum { R_OFF, R_DRAW, R_WRITE };
-static struct { uint8_t st, wx_on, wx_snow, fog, cave, tense, wetn, snown, asalt; uint16_t acut; uint16_t row, wlen, woff, wx_t; uint8_t wait; bool opened; uint32_t serial; unsigned place; int at; } rec;
+static struct { uint8_t st, wx_on, wx_snow, fog, cave, tense, wetn, snown, asalt; uint16_t acut; uint16_t row, wlen, woff, wx_t; bool opened; uint32_t serial; unsigned place; int at; } rec;
 static bool ring_open(int b, size_t off);
 static void place_mobs_of(const photo_t *p);
 
