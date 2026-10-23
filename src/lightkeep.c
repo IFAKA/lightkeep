@@ -1847,7 +1847,8 @@ static void draw_band(uint16_t *fb, int y0, int y1, rect_t clip)
 {
     rect_t band = {VX, (int16_t)y0, LK_VIEW_W, (int16_t)(y1 - y0)};
     cam_setup();
-    if (!photo_pending_view(fb, y0, y1)) {                  /* (a photo's world still being made: its picture instead) */
+    if (!grabbing && photo_wall()) kit_blank(fb, VX, y0, LK_VIEW_W, y1 - y0);   /* (the album's grid: its wall) */
+    else if (!photo_pending_view(fb, y0, y1)) {                  /* (a photo's world still being made: its picture instead) */
         render_rows(fb, y0, y1);
         view_weather(fb, y0, y1);
     }

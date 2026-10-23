@@ -1275,7 +1275,9 @@ bool photo_pending_view(uint16_t *fb, int y0, int y1)
     return true;
 }
 
-uint32_t photo_pending_sig(void) { return world_loading() ? 0xffffffu * 2654435761u + (uint32_t)grid : 0; }
+bool photo_wall(void) { return scr == SC_PHOTOS && grid; }   /* the album's grid stands on a flat wall, whatever the window holds (a photo's cells, the live world half made): the same from the menu, from a photo and back */
+
+uint32_t photo_pending_sig(void) { return (world_loading() ? 0xffffffu * 2654435761u : 0) + (photo_wall() ? 0x9e3779b9u : 0); }
 
 /* The film: the small picture as far as the recorder's bands have made it, top to bottom (rows not yet made are dark). */
 #define SAVED_FLASH 4                                      /* frames the film's frame flashes as the photo is stored */

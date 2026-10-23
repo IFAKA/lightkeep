@@ -50,6 +50,7 @@ bool photo_dev_clone(uint32_t tod);        /* tests: a photo like the newest (it
 int photo_smalls(void);                    /* tests: photos with a small picture */
 #endif
 void photos_settle(void);                  /* the world being made, now (tests) */
+bool photo_wall(void);                                  /* the grid is up: the view behind it is a flat wall */
 bool photos_loading(void);                 /* the live world is coming back (settles it when it is in: update only) */
 bool photo_coming_back(void);              /* the same question, read only (the draw's screen fade) */
 void photos_live(void);                    /* the live world back, if a photo is showing */
