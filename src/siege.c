@@ -16,7 +16,9 @@
  *
  * The trap: a dry pit 2 deep in a mouth's middle; the first hunter there falls in. At dawn, if the pit is lit, a small
  * one (under 8 kg, after the mice) is a CAT, a middle one (8-60 kg) a DOG (tame.c); a bigger one climbs out.
- * A town with a dog has its nights while you are away too: the same rules on its ways as last read (guards_*).
+ * Every town has its night while you are away too (the world runs without you): the same draw and rules on its ways as
+ * last read (guards_*; a town never read: its ways open), through it takes 2 from the store, wheat first; a dog's town
+ * pays a day when held. What it lost shows as the store's number and the tracks at its ways at dawn.
  *
  * The rules themselves are the pure dark_* functions at the end, shared with build/dark (hal_dark.c).
  */
@@ -242,22 +244,29 @@ static void flood_dusk(const keep_t *k)
     }
 }
 
-/* ---------- the towns a dog wards: their nights while you are away ---------- */
+/* ---------- every town's night while you are away (the world runs without you; a dog only makes it likelier held) ---------- */
 #define GU_N 6
 static struct { uint16_t day; uint8_t e[GU_N][8]; } GU;   /* e: town + 1 | held << 7, 8 ways' answers (4 bits each), their order (3 bits each) */
 _Static_assert(sizeof GU == 50, "the guarded towns' tail: 50 B");
-static struct { int8_t n, town[GU_N]; uint8_t bites[GU_N]; } GN;   /* tonight's, for the book at dawn (RAM) */
+static struct { int8_t n, town[KEEPS_ALL]; uint8_t bites[KEEPS_ALL], used[KEEPS_ALL]; } GN;   /* tonight's, for the news at dawn: bites, the ways crossed (RAM) */
 static void guards_dusk(void), guards_dawn(void);
 
 static int gu_find(int t) { for (int i = 0; i < GU_N; i++) if ((GU.e[i][0] & 127) == t + 1) return i; return -1; }
 static int pack4(int d) { return (d & 7) | (d & DEF_IRON ? 8 : 0); }
 static int unpack4(int v) { return (v & 7) | (v & 8 ? DEF_IRON | DEF_WALL : 0); }
 
-/* a town's ways as read now, kept for its nights away (a town with no dog: its entry is free) */
+/* a town's ways as read now, kept for its nights away; with all 6 entries taken, the farthest town's is given up (a town never
+   read plays its night with its ways open, in the order N..NW: the blocks there are not in reach to read) */
 static void gu_read(int t, const keep_t *k, const uint8_t order[DK_WAYS])
 {
     int i = gu_find(t);
-    for (int j = 0; j < GU_N && i < 0; j++) { int o = (GU.e[j][0] & 127) - 1; if (o < 0 || !tame_wards(o)) i = j; }
+    float far = -1;
+    for (int j = 0; j < GU_N && i < 0; j++) if (!(GU.e[j][0] & 127)) i = j;
+    for (int j = 0; j < GU_N && i < 0; j++) {
+        const keep_t *o = keep_get((GU.e[j][0] & 127) - 1);
+        float d = o ? (float)((o->x - k->x) * (o->x - k->x) + (o->z - k->z) * (o->z - k->z)) : 1e30f;
+        if (d > far) far = d, i = j;
+    }
     if (i < 0) return;
     uint8_t held = gu_find(t) == i ? GU.e[i][0] & 128 : 0;
     memset(GU.e[i], 0, 8);
@@ -280,7 +289,7 @@ static void start(int t)
     if (l.flood) flood_dusk(k);
     dark_ways(k, N.order);
     for (int w = 0; w < DK_WAYS; w++) N.def[w] = (uint8_t)dark_mouth(k, w);
-    if (t >= 0 && tame_wards(t)) gu_read(t, k, N.order);
+    if (t >= 0) gu_read(t, k, N.order);
     int p, b, food;
     cell_night(k, &p, &b, &N.hunger, &food);
     N.pack = (int16_t)p; N.cbold = (int16_t)b; N.food = (int16_t)(food > 9999 ? 9999 : food);
@@ -431,9 +440,9 @@ void siege_tick(uint32_t f)
         for (int i = 0; i < MAX_MOBS; i++)
             if ((mobs[i].pad3 & DKR_HELD) && mobs[i].type) fx_glint(ffloor(mobs[i].x), ffloor(mobs[i].y) + 1, ffloor(mobs[i].z), 0);
     if (mood.night && M.tod >= (uint32_t)night_start() && GU.day != (uint16_t)M.day && P.hp > 0) guards_dusk();
-    if (!N.on && f % 600 == 0) {           /* at a town with dogs: its ways read for its nights while you are away */
+    if (!N.on && f % 600 == 0) {           /* at a town: its ways read for its night while you are away */
         int t = town_near(P.x, P.z, SIEGE_R);
-        if (t >= 0 && tame_wards(t)) { uint8_t o[DK_WAYS]; dark_ways(keep_get(t), o); gu_read(t, keep_get(t), o); }
+        if (t >= 0) { uint8_t o[DK_WAYS]; dark_ways(keep_get(t), o); gu_read(t, keep_get(t), o); }
     }
     if (!N.on) {
         if (!mood.night || M.tod < (uint32_t)night_start() || SG.day == M.day || P.hp <= 0) return;
@@ -765,15 +774,16 @@ bool dark_save(void) { uint8_t b[DK_TAIL]; memset(b, 0, sizeof b); return svc_sa
 void dark_load(bool there) { uint8_t b[DK_TAIL]; tame_fix(); if (there) svc_load_read(b, sizeof b); }
 
 /* One town's night while you are away, on its ways as last read with its dogs as now: its bites. */
-static int guard_night(int t, int i)
+static int guard_night(int t, int i, int *used)
 {
     const keep_t *k = keep_get(t);
     uint8_t order[DK_WAYS];
     int defs[DK_WAYS], wards = tame_wards(t);
-    uint32_t o = GU.e[i][5] | (uint32_t)GU.e[i][6] << 8 | (uint32_t)GU.e[i][7] << 16;
+    uint32_t o = GU.e[i < 0 ? 0 : i][5] | (uint32_t)GU.e[i < 0 ? 0 : i][6] << 8 | (uint32_t)GU.e[i < 0 ? 0 : i][7] << 16;
+    *used = 0;
     for (int w = 0; w < DK_WAYS; w++) {
-        order[w] = (uint8_t)(o >> (w * 3) & 7);
-        defs[w] = unpack4(GU.e[i][1 + w / 2] >> (w & 1) * 4 & 15) | (wards >> w & 1 ? DEF_DOG : 0);
+        order[w] = (uint8_t)(i < 0 ? w : o >> (w * 3) & 7);
+        defs[w] = (i < 0 ? 0 : unpack4(GU.e[i][1 + w / 2] >> (w & 1) * 4 & 15)) | (wards >> w & 1 ? DEF_DOG : 0);
     }
     nraider_t r[DK_RMAX];
     uint32_t rng = hash4(k->x ^ (int)M.seed, k->z, (int)M.day, 81);
@@ -782,12 +792,15 @@ static int guard_night(int t, int i)
         dark_raider_t rr = { (float)r[q].kg, r[q].bold, r[q].swim };
         int first = 0;
         while (first < DK_WAYS - 1 && order[first] != r[q].way) first++;
-        if (dark_try(&rr, first, order, defs, lb) < 0 && dark_try(&rr, dark_pick(DK_WAYS, &rng), order, defs, lb) < 0) continue;   /* held: once more, later */
+        int by = dark_try(&rr, first, order, defs, lb);
+        if (by < 0) by = dark_try(&rr, dark_pick(DK_WAYS, &rng), order, defs, lb);   /* held: once more, later */
+        if (by < 0) continue;
+        *used |= 1 << by;
         bites++;
-        keep_bite(t, 2);
+        keep_bite(t, 2);                       /* the store: wheat first, as on screen */
     }
     bool held = bites <= DK_HELD;
-    GU.e[i][0] = (uint8_t)((GU.e[i][0] & 127) | held << 7);
+    if (i >= 0) GU.e[i][0] = (uint8_t)((GU.e[i][0] & 127) | held << 7);
     trail(TK_GUARD, (uint8_t)(held << 7 | (bites > 127 ? 127 : bites)));
     return bites;
 }
@@ -798,38 +811,46 @@ static void guards_dusk(void)
     GN.n = 0;
     for (int t = 0; t < KEEPS_ALL; t++) {
         const keep_t *k = keep_get(t);
-        if (!k || !tame_wards(t)) continue;
+        if (!k) continue;
         float dx = (float)k->x + 0.5f - P.x, dz = (float)k->z + 0.5f - P.z;
         if (dx * dx + dz * dz < (float)(SIEGE_R * SIEGE_R)) continue;   /* the player is here: it is the player's night */
         if (in_window(k->x, k->z)) { uint8_t o[DK_WAYS]; dark_ways(k, o); gu_read(t, k, o); }   /* in sight: read now */
-        int i = gu_find(t);
-        if (i < 0 || GN.n >= GU_N) continue;   /* never read: no night away yet */
-        GN.town[GN.n] = (int8_t)t; GN.bites[GN.n] = (uint8_t)guard_night(t, i); GN.n++;
+        int i = gu_find(t), used;
+        if (GN.n >= KEEPS_ALL) continue;
+        GN.town[GN.n] = (int8_t)t; GN.bites[GN.n] = (uint8_t)guard_night(t, i, &used); GN.used[GN.n] = (uint8_t)used; GN.n++;
     }
 }
 
 static void guards_dawn(void)
 {
     if (!GN.n) return;
-    int held = 0, worst = 0;
+    int held = 0, worst = 0, dogs = 0;
     for (int q = 0; q < GN.n; q++) {
+        const keep_t *k = keep_get(GN.town[q]);
+        if (!k) continue;
+        for (int w = 0; w < DK_WAYS; w++)       /* the ways crossed wear to gravel where the ground is in reach: tracks, seen and not told */
+            if (GN.used[q] >> w & 1)
+                for (int t = 2; t <= 12; t++) { int x, z; dark_mouth_xz(k, w, 0, t, &x, &z); if (in_window(x, z)) wear(x, z, GRAVEL); }
+        if (!tame_wards(GN.town[q])) continue;  /* a town with no dog: its news is its store and its tracks */
         bool h = GN.bites[q] <= DK_HELD;
+        dogs++;
         held += h;
-        if (h && keep_get(GN.town[q])) keep_pay(GN.town[q], 1);
+        if (h) keep_pay(GN.town[q], 1);
         if (GN.bites[q] > worst) worst = GN.bites[q];
     }
+    GN.n = 0;
+    if (!dogs) return;
     char a[48], b[48];
-    ui_fmt(a, sizeof a, "DOGS HELD %d OF %d TOWN%s", held, GN.n, GN.n == 1 ? "" : "S");
-    if (held == GN.n) ui_fmt(b, sizeof b, "EACH HELD TOWN: +1 DAY'S WORTH");
+    ui_fmt(a, sizeof a, "DOGS HELD %d OF %d TOWN%s", held, dogs, dogs == 1 ? "" : "S");
+    if (held == dogs) ui_fmt(b, sizeof b, "EACH HELD TOWN: +1 DAY'S WORTH");
     else ui_fmt(b, sizeof b, "THE WORST: %d BITES (SEE NIGHTS)", worst);
     toast(a, b);
-    GN.n = 0;
 }
 
 int dark_guarded(int t, int *held)
 {
     int i = gu_find(t);
-    if (i < 0 || !tame_wards(t)) return 0;
+    if (i < 0) return 0;
     if (held) *held = GU.e[i][0] >> 7;
     return GU.day ? 1 : 0;
 }

@@ -16,21 +16,20 @@
  * per hour outside a WATCH's light and halved night work (NIGHT_EFF). Today's night is the land's hunters coming
  * to FOOD (siege.c): work at night is not deadly (build/loop: bites on the player 0 in every land, even with
  * 50 kg cold-land hunters, 0.73 a night able to take you and none doing it; build/dark likewise), so night work
- * is as good as day work and DEATH_RATE is gone. What the night costs is crops. The player sleeps and works
- * at one town, the BASE, the keep holding the most crop land; only that town is raided (a town the player is
- * away from is raided only if it has a dog, which is no kind here and costs a trap and a taming: not modelled).
- * A raided night eats RAID_OPEN = 57% of the ripe crops of an unguarded field (build/loop --bands, rich, 6
- * lands x 5 nights: 136 of 240) and RAID_WALL = 8% behind a wall (20 of 240; a wall of 3 across and 2 high at
- * each of the 8 mouths, 48 blocks, WALL_H hours of the player's, paid at each keep founded; in the 3 cold lands
- * 50 kg hunters break it: 28% against 38%, not modelled, the temperate lands are the game's usual case). The ripe
- * crops are a third of the day's growing (the night is a third of the time; crops regrow in minutes), so the base
- * loses RAID x 1/3 of its share of the crop income. A WATCH within WATCH_R of the base holds the hunters its
- * lights frighten: boldness under DK_DOG_BOLD = 160, against a fed cell's 183 spread +-48 (DK_SPREAD): 26% of
- * the pack, WATCH_CUT (build/dark: lights at every way, a fed cell 4.00 of 5 bites, a shy one 1.00). A light
- * alone (112) does nothing (build/loop: rich+light 55% against 57%). Raids come every night where there is food
- * (build/loop: camp nights 30 of 30). The store (wheat taken, 2 a bite) is not in the model: it has no store.
+ * is as good as day work and DEATH_RATE is gone. What the night costs is crops. Every town is raided, the one the
+ * player is at and, in the night it plays away, each other (siege.c guards_dusk: the same draw and mouth tests on its
+ * ways as last read, 2 from the store, wheat first), so each town's crops are cut by its own raid. A raided night
+ * eats RAID_OPEN = 57% of the ripe crops of an unguarded field (build/loop --bands, rich, 6 lands x 5 nights: 136 of
+ * 240) and RAID_WALL = 8% behind a wall (20 of 240; 3 across and 2 high at each of the 8 mouths, 48 blocks, WALL_H hours
+ * of the player's, paid at each keep founded; in the 3 cold lands 50 kg hunters break it: 28% against 38%, not modelled).
+ * That was a rich field (F_RICH = 160 food units); a smaller town draws fewer hunters, life_raid_share(F) = F/(F+8)
+ * against the rich one's. The ripe crops are a third of the day's growing (crops regrow in minutes), so a town loses
+ * NIGHT_FRAC x its loss of its crop income. A WATCH town's own lights (siege.c light_bold_of: DK_DOG_BOLD = 160, not its
+ * neighbours') hold the 26% of the pack under 160 (a fed cell's 183 +- DK_SPREAD 48; build/dark: lights at every way, a fed
+ * cell 4.00 of 5 bites, a shy one 1.00). A light alone (112) does nothing (build/loop: rich+light 55% against 57%). Dogs are
+ * no kind here. The store (2 wheat a bite) is not in the model: it has no store.
  *
- * The kinds (HISTORY.md, milestone 10): WATCH (the hunters at a keep within 96 blocks meet watched lights;
+ * The kinds (HISTORY.md, milestone 10): WATCH (its own lights hold the bolder hunters;
  * costs stone, ore), GRANARY (crops 2x in its land, planted and cut by the keep; wood, crops), MINE (ore and stone 2x in its land; wood, ore),
  * ROAD (every later keep within 64 blocks costs 25% less; stone, crops).
  *
@@ -88,9 +87,9 @@ static double COST[NKD][NR] = {                                /* tier 0, in hou
 static double PRICE[NKD] = {0.81, 1.63, 1.44, 0.52};          /* each kind's cost, all of it (build/balance --keeps --fit, averaged over its two-cycle: the game's keeps.c PRICE) */
 static double SCALE     = 2.04;     /* every cost (--fit: the planner's 80th percentile and the intuitive's median about 15 h; hand-damped, the fit alternates two answers) */
 static double BONUS     = 2;        /* what a GRANARY or MINE makes of its land's crops, ore and stone */
-static double WATCH_R   = 96;       /* a WATCH's light: the base within it is watched at night */
 static double RAID_WALL = 0.08;     /* and behind a wall at each mouth (the same run) */
 static double WATCH_CUT = 0.26;     /* the share of the pack watched lights hold: boldness under 160 of 183 +- 48 */
+static double F_RICH    = 160;      /* food units of build/loop's rich field (40 ripe crops of 4): where RAID_WALL was measured */
 static double NIGHT_FRAC = 1.0 / 3; /* the ripe crops at dusk, as a share of a day's growing */
 static double WALL_H    = 0.1;      /* hours to quarry and set a wall of 48 blocks at a new town (about 7 s a block) */
 static double HARVEST   = 0.5;      /* hours of hand work per hour of a median site's crops */
@@ -231,20 +230,20 @@ static void state_home(state_t *s)
 
 static int dead = -1;                /* a kind whose effect is off (the test that each effect is why it is chosen) */
 
-/* the share of the crop income the night's raid takes: the base (most crop land) is the town raided */
+/* the share of the crop income the nights' raids take: every town is raided (siege.c: the one you are at, and the others
+   in the night they play away), each by its land's pack share (life_raid_share of the food it holds, against the
+   rich field build/loop measured, F_RICH units), cut by its wall and, in a WATCH town, by its watched lights (siege.c light_bold_of: the town's own, not its neighbours') */
 static double raid_cut(const state_t *s)
 {
     if (s->land[R_CROP] <= 0) return 0;
-    int base = 0;
-    for (int a = 1; a < s->nk; a++) if (s->kl[a][R_CROP] > s->kl[base][R_CROP]) base = a;
-    double loss = RAID_WALL;
-    for (int b = 0; b < s->nk; b++)
-        if (s->kkind[b] == KD_WATCH && dead != KD_WATCH &&
-            hypot(site[s->ksite[base]].x - site[s->ksite[b]].x, site[s->ksite[base]].z - site[s->ksite[b]].z) <= WATCH_R) {
-            loss *= 1 - WATCH_CUT;
-            break;
-        }
-    return NIGHT_FRAC * loss * s->kl[base][R_CROP] / s->land[R_CROP];
+    double cut = 0, share0 = life_raid_share(F_RICH);
+    for (int a = 0; a < s->nk; a++) {
+        if (s->kl[a][R_CROP] <= 0) continue;
+        double loss = RAID_WALL * life_raid_share((float)(F_RICH * s->kl[a][R_CROP] / med[R_CROP])) / share0;
+        if (s->kkind[a] == KD_WATCH && dead != KD_WATCH) loss *= 1 - WATCH_CUT;   /* siege.c light_bold_of: a WATCH town's own lights */
+        cut += loss * s->kl[a][R_CROP];
+    }
+    return NIGHT_FRAC * cut / s->land[R_CROP];
 }
 
 static double income(const state_t *s, int r)

@@ -31,10 +31,10 @@ size_t siege_ram(void);
 size_t dark_size(void);                   /* a save's tail, kept for its place (the old nests'; unused now: 276 B free) */
 bool dark_save(void);
 void dark_load(bool there);
-size_t guards_size(void);                 /* the towns a dog wards: their ways as last read, a save's tail */
+size_t guards_size(void);                 /* every town's ways as last read (nights away), a save's tail */
 bool guards_save(void);
 void guards_load(bool there);
-int  dark_guarded(int town, int *held);   /* 1 if a town with a dog has had a night while you were away; held: that night's */
+int  dark_guarded(int town, int *held);   /* 1 if a town has had a night away and its ways were read; held: that night's */
 typedef struct { uint8_t defs, flood; } dark_land_t;   /* defs: DEF_* a region's land lets count; flood: its lowest mouth fills at dusk */
 void dark_land(int rules, dark_land_t *o);              /* a region's rules (march_rules bits) as the night's */
 int  dark_land_at(int x, int z, dark_land_t *l);        /* a town's land; returns its ring (0 home) */

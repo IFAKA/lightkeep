@@ -452,9 +452,20 @@ int main(void)
         start_world(1, -1);
         idle(4);
         CHECK(tame_total() == t0 && tame_wards(r3), "a reload keeps the tame (%d)", tame_total());
-        /* a town with dogs: read while you are there; with you away at dusk its night is played on its ways as read */
+        /* every town is read while you are there (a dog or not); with you away at dusk its night is played on its ways as read */
+        {   /* the town has its night away, dogs or not (the world runs without you) */
+            go(k->x + 3, k->z);
+            idle(601);
+            M.day++;
+            M.tod = (uint32_t)(night_start() + 600);
+            update_sky();
+            k->store[KR_CROP] = 60;
+            go(k->x + 90, k->z + 90);
+            idle(40);
+            CHECK(dark_guarded(r3, NULL) == 1, "a town has its night away (wheat %d of 60)", k->store[KR_CROP]);
+            siege_dawn();
+        }
         while (tame_of(r3, NULL) < TAME_TOWN) tame_add(r3, TA_DOG);
-        CHECK(!dark_guarded(r3, NULL), "no night away yet");
         go(k->x + 3, k->z);
         idle(601);                                 /* (a town with dogs is read every 10 s you are at it) */
         M.day++;
