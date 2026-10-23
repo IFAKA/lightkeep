@@ -9,12 +9,28 @@
  *
  * The economy, in hours of model play. Each keep's land yields to it (linear in the land, so a
  * median site gives K per hour): wood, stone and ore by the player's work, gathered one after the
- * other; crops grow on their own but are planted and cut by hand (HARVEST). Nights are a third of
- * the time: the player works in a WATCH's land (safe) or anywhere at NIGHT_EFF, dying at
- * DEATH_RATE per night hour, each death costing DEATH_H. Founding needs the cost, the walk to the
- * site from the nearest keep (keeps are travel hubs), and BUILD_H. Costs rise with the tier.
+ * other; crops grow on their own but are planted and cut by hand (HARVEST). Founding needs the cost,
+ * the walk to the site from the nearest keep (keeps are travel hubs), and BUILD_H. Costs rise with the tier.
  *
- * The kinds (HISTORY.md, milestone 10): WATCH (the keeps within 96 blocks are safe at night;
+ * The night (re-derived 2026-10-23: the Gloom is gone). The first model's night killed the player at DEATH_RATE
+ * per hour outside a WATCH's light and halved night work (NIGHT_EFF). Today's night is the land's hunters coming
+ * to FOOD (siege.c): work at night is not deadly (build/loop: bites on the player 0 in every land, even with
+ * 50 kg cold-land hunters, 0.73 a night able to take you and none doing it; build/dark likewise), so night work
+ * is as good as day work and DEATH_RATE is gone. What the night costs is crops. The player sleeps and works
+ * at one town, the BASE, the keep holding the most crop land; only that town is raided (a town the player is
+ * away from is raided only if it has a dog, which is no kind here and costs a trap and a taming: not modelled).
+ * A raided night eats RAID_OPEN = 57% of the ripe crops of an unguarded field (build/loop --bands, rich, 6
+ * lands x 5 nights: 136 of 240) and RAID_WALL = 8% behind a wall (20 of 240; a wall of 3 across and 2 high at
+ * each of the 8 mouths, 48 blocks, WALL_H hours of the player's, paid at each keep founded; in the 3 cold lands
+ * 50 kg hunters break it: 28% against 38%, not modelled, the temperate lands are the game's usual case). The ripe
+ * crops are a third of the day's growing (the night is a third of the time; crops regrow in minutes), so the base
+ * loses RAID x 1/3 of its share of the crop income. A WATCH within WATCH_R of the base holds the hunters its
+ * lights frighten: boldness under DK_DOG_BOLD = 160, against a fed cell's 183 spread +-48 (DK_SPREAD): 26% of
+ * the pack, WATCH_CUT (build/dark: lights at every way, a fed cell 4.00 of 5 bites, a shy one 1.00). A light
+ * alone (112) does nothing (build/loop: rich+light 55% against 57%). Raids come every night where there is food
+ * (build/loop: camp nights 30 of 30). The store (wheat taken, 2 a bite) is not in the model: it has no store.
+ *
+ * The kinds (HISTORY.md, milestone 10): WATCH (the hunters at a keep within 96 blocks meet watched lights;
  * costs stone, ore), GRANARY (crops 2x in its land, planted and cut by the keep; wood, crops), MINE (ore and stone 2x in its land; wood, ore),
  * ROAD (every later keep within 64 blocks costs 25% less; stone, crops).
  *
@@ -69,15 +85,16 @@ static double COST[NKD][NR] = {                                /* tier 0, in hou
     /* MINE    */ {0.5, 0, 0.5, 0},
     /* ROAD    */ {0, 0.5, 0, 0.5},
 };
-static double PRICE[NKD] = {1.11, 1.12, 1.07, 0.75};          /* each kind's cost, all of it (build/balance --keeps --fit) */
-static double SCALE     = 1.575;     /* every cost (--fit: the planner's 80th percentile and the intuitive's median about 15 h) */
+static double PRICE[NKD] = {0.81, 1.63, 1.44, 0.52};          /* each kind's cost, all of it (build/balance --keeps --fit, averaged over its two-cycle: the game's keeps.c PRICE) */
+static double SCALE     = 2.04;     /* every cost (--fit: the planner's 80th percentile and the intuitive's median about 15 h; hand-damped, the fit alternates two answers) */
 static double BONUS     = 2;        /* what a GRANARY or MINE makes of its land's crops, ore and stone */
-static double WATCH_R   = 96;       /* a WATCH's light: the keeps within it are safe at night */
+static double WATCH_R   = 96;       /* a WATCH's light: the base within it is watched at night */
+static double RAID_WALL = 0.08;     /* and behind a wall at each mouth (the same run) */
+static double WATCH_CUT = 0.26;     /* the share of the pack watched lights hold: boldness under 160 of 183 +- 48 */
+static double NIGHT_FRAC = 1.0 / 3; /* the ripe crops at dusk, as a share of a day's growing */
+static double WALL_H    = 0.1;      /* hours to quarry and set a wall of 48 blocks at a new town (about 7 s a block) */
 static double HARVEST   = 0.5;      /* hours of hand work per hour of a median site's crops */
 static double TIER      = 1.0;      /* the tier's power: costs rise as (keeps + 1)^TIER */
-static double NIGHT_EFF = 0.6;      /* work at night outside a WATCH, against by day */
-static double DEATH_RATE = 0.06;    /* deaths per night hour of work outside a WATCH: rare, */
-static double DEATH_H   = 2.0;      /* and heavy: the trek back for the bag, and the night it costs */
 static double BUILD_H   = 0.15;
 static double WALK      = 6000;     /* blocks per hour (100 a minute, laden) */
 static double FLOOR     = 0.3;      /* income with no land for it: the walk to find some */
@@ -212,15 +229,33 @@ static void state_home(state_t *s)
     s->used = 1;
 }
 
+static int dead = -1;                /* a kind whose effect is off (the test that each effect is why it is chosen) */
+
+/* the share of the crop income the night's raid takes: the base (most crop land) is the town raided */
+static double raid_cut(const state_t *s)
+{
+    if (s->land[R_CROP] <= 0) return 0;
+    int base = 0;
+    for (int a = 1; a < s->nk; a++) if (s->kl[a][R_CROP] > s->kl[base][R_CROP]) base = a;
+    double loss = RAID_WALL;
+    for (int b = 0; b < s->nk; b++)
+        if (s->kkind[b] == KD_WATCH && dead != KD_WATCH &&
+            hypot(site[s->ksite[base]].x - site[s->ksite[b]].x, site[s->ksite[base]].z - site[s->ksite[b]].z) <= WATCH_R) {
+            loss *= 1 - WATCH_CUT;
+            break;
+        }
+    return NIGHT_FRAC * loss * s->kl[base][R_CROP] / s->land[R_CROP];
+}
+
 static double income(const state_t *s, int r)
 {
     double x = s->land[r] / med[r];
-    return K[r] * (FLOOR + x);
+    double v = K[r] * (FLOOR + x);
+    return r == R_CROP ? v * (1 - raid_cut(s)) : v;
 }
 
 static int shown = 0;                /* SHOWN=1: the game shows each site and kind's hours to found, and the intuitive player takes the soonest */
 static bool glance = true;           /* the intuitive player glances at the site numbers (GLANCE=0: nearest only) */
-static int dead = -1;                /* a kind whose effect is off (the test that each effect is why it is chosen) */
 
 static bool road_near(const state_t *s, int i)      /* a ROAD within 64: this site costs less */
 {
@@ -236,42 +271,21 @@ static void cost_of(const state_t *s, int i, int k, double *c)
     for (int r = 0; r < NR; r++) c[r] = COST[k][r] * m;
 }
 
-/* found keep k at site i: returns the hours it took; noisy play draws deaths and stretches.
-   Labour by day at the land's rate; by night either in the lands a WATCH lights (safe) or
-   anywhere at NIGHT_EFF with deaths, whichever gathers more. */
+/* found keep k at site i: returns the hours it took; noisy play draws the stretches. Labour at the land's
+   rate, night and day alike (the night is not deadly; its cost is the raid on the crops, in income()). */
 static double found(state_t *s, int i, int k, bool noisy)
 {
     double c[NR];
     cost_of(s, i, k, c);
-    double work = 0, unsafe = 0, wl[NR] = {0};
-    for (int a = 0; a < s->nk; a++)                           /* the lands in a WATCH's light */
-        for (int b = 0; b < s->nk; b++)
-            if (s->kkind[b] == KD_WATCH && dead != KD_WATCH &&
-                hypot(site[s->ksite[a]].x - site[s->ksite[b]].x, site[s->ksite[a]].z - site[s->ksite[b]].z) <= WATCH_R) {
-                for (int r = 0; r < NR; r++) wl[r] += s->kl[a][r];
-                break;
-            }
+    double work = 0;
     for (int r = 0; r < NR; r++)
-        if (labour[r] && c[r] > s->stock[r]) {
-            double day = income(s, r), safe = K[r] * wl[r] / med[r];
-            double risky = NIGHT_EFF * day / (1 + DEATH_RATE * DEATH_H);
-            double h = (c[r] - s->stock[r]) / (2.0 / 3 * day + 1.0 / 3 * (safe > risky ? safe : risky));
-            work += h;
-            if (safe <= risky) unsafe += h / 3;
-        }
+        if (labour[r] && c[r] > s->stock[r]) work += (c[r] - s->stock[r]) / income(s, r);
     double grow = c[R_CROP] > s->stock[R_CROP] ? (c[R_CROP] - s->stock[R_CROP]) / income(s, R_CROP) : 0;
     double by_hand = s->land[R_CROP] > 0 ? 1 - s->gcrop / s->land[R_CROP] : 1;
     work += c[R_CROP] * HARVEST * by_hand / K[R_CROP];        /* the crops grow alone, but are planted and cut by hand, but in a GRANARY's land */
-    double walk = site_dist(i, s->used) / WALK, deaths = unsafe * DEATH_RATE;
-    if (noisy) {
-        work *= 0.8 + 0.45 * frand();
-        double mean = deaths * (0.5 + frand() * 1.5);        /* some nights are worse: the danger number says which */
-        int n = 0;                                            /* Poisson, by inversion */
-        double p = exp(-mean), u = frand(), f = p;
-        while (u > f && n < 20) { n++; p *= mean / n; f += p; }
-        deaths = n;
-    }
-    double h = (work > grow ? work : grow) + walk + BUILD_H + deaths * DEATH_H;
+    double walk = site_dist(i, s->used) / WALK;
+    if (noisy) work *= 0.8 + 0.45 * frand();
+    double h = (work > grow ? work : grow) + walk + BUILD_H + WALL_H;
     for (int r = 0; r < NR; r++) {
         if (labour[r]) s->stock[r] = s->stock[r] > c[r] ? s->stock[r] - c[r] : 0;
         else s->stock[r] += income(s, r) * h - c[r];
