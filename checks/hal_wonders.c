@@ -633,10 +633,11 @@ int main(int argc, char **argv)
     idle(2);
     shot("41-winter");
     CHECK(TEXC(GRASS, 1, 2, 2) != grass_summer || TEXC(GRASS, 1, 3, 3) != grass_summer, "winter: snow on the grass");
+    int land_season = season_shown();                       /* (the shell open pins the photo's day while it is open, so the land's is read before) */
     photos_open_newest();
     photos_settle();
     idle(2);
-    CHECK(scr == SC_PHOTOS && photo_season() == ph_season && ph_season != season_shown(), "the photo keeps the season the land showed (%d, %d, now %d)", photo_season(), ph_season, season_shown());
+    CHECK(scr == SC_PHOTOS && photo_season() == ph_season && ph_season != land_season, "the photo keeps the season the land showed (%d, %d, now %d)", photo_season(), ph_season, land_season);
     CHECK(TEXC(LEAVES, 0, 3, 3) == leaf_ph[0] && TEXC(LEAVES, 0, 4, 4) == leaf_ph[1], "and shows its leaves");
     shot("42-autumn-photo-in-winter");
     close_all();

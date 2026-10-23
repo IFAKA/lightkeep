@@ -512,14 +512,15 @@ int main(int argc, char **argv)
             back_to_play();
             uint32_t keep_day = M.day;
             for (int d = 0; d < YEAR_D && season_now() == took; d += SEASON_D / 2) M.day = keep_day + (uint32_t)d;   /* game days on */
+            int later = season_now();                                       /* (a shell photo pins its own day while open: today's is read before) */
             photos_open_newest(); photos_settle(); idle(6);                                  /* (the way there is not what is counted here) */
             int t0, m0, tp, mp, tn, mn;
             audio_init(); step(0); audio_key(&t0, &m0);                     /* between pieces: the key the game asks for */
             audio_init(); music_tick(false, photo_season()); audio_key(&tp, &mp);
-            audio_init(); music_tick(false, season_now()); audio_key(&tn, &mn);
+            audio_init(); music_tick(false, later); audio_key(&tn, &mn);
             printf("a photo of season %d on screen in season %d: the music's mode %d (the photo's %d, today's %d)\n",
-                   photo_season(), season_now(), m0, mp, mn);
-            CHECK(photo_season() == took && took != season_now(), "the photo shows another season (%d, now %d)", photo_season(), season_now());
+                   photo_season(), later, m0, mp, mn);
+            CHECK(photo_season() == took && took != later, "the photo shows another season (%d, now %d)", photo_season(), later);
             CHECK(m0 == mp && mp != mn, "with a photo on screen the music is in its season (mode %d, the photo's %d, today's %d)", m0, mp, mn);
             M.day = keep_day;
             back_to_play();

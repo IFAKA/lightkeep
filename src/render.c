@@ -521,7 +521,11 @@ RSH int vis_ctx;                                               /* 0: not a camer
 #define VISFACE(s) 0
 #endif
 #ifdef LK_PROBE
-uint32_t render_edge_ends, render_stray_ends;   /* (test only: rays that ended before the view distance; and of them those not at the made window's edge) */
+#ifdef RENDER_REC
+extern uint32_t render_edge_ends, render_stray_ends;
+#else
+uint32_t render_edge_ends, render_stray_ends;
+#endif   /* (test only: rays that ended before the view distance; and of them those not at the made window's edge) */
 #endif
 static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy, float dz, int maxd,
                          int skip, bool see_glass, hit_t *h)

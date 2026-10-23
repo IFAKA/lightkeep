@@ -2237,14 +2237,12 @@ void world_waiting(int *crops, int *saplings)
 
 /* ---------- a photo's visible shell (shell.c) ---------- */
 
-/* Nothing of the window is pending (a window being made, rows streaming, light work): false while one is being made. Else all of it is
- * finished here, at once, so the camera's world is the whole one (the photo's recorder keeps its tables in the light flood's scratch,
- * which nothing uses while the camera is up). */
+/* The window is not being made (a load): else the recorder waits. Light work and streaming rows pending stay as they are, the world as the live
+ * view shows it (nothing runs them in the camera; a flush would change the world under a picture that is not redrawn). The recorder keeps its
+ * tables in the light flood's scratch, which nothing uses while the camera is up. */
 bool world_quiet(void)
 {
-    if (ld.on) return false;
-    if (pend_n || job_n || pa_n || ld_n || lt_on) world_stream_flush();
-    return true;
+    return !ld.on;
 }
 
 void world_scratch(uint8_t **q, size_t *qn, uint8_t **v, size_t *vn)
