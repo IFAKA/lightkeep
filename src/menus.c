@@ -880,7 +880,10 @@ void menu_update(const input_t *in)
     if (open_t) open_t--;
     if (scr == SC_CAMERA) { photo_update(in, 0, 0); return; }   /* moves while held: no key repeat */
     nav(in, &dx, &dy);
-    if (scr == SC_PHOTOS && mig_slot) { mig_slot = 0; photos_leave(); return; }   /* drawn once: that was its preview */
+    if (scr == SC_PHOTOS && mig_slot) {                    /* drawn once, its world made: that was its preview */
+        if (photos_loading()) return;                      /* (true on the frame it came in: that frame's draw grabs it) */
+        mig_slot = 0; photos_leave(); return;
+    }
     if (scr == SC_PHOTOS) { photo_update(in, dx, dy); return; }
     if (scr == SC_INV) { inv_update(in, dx, dy); return; }
     if (scr == SC_ENTRY) { entry_update(in, dx, dy); return; }

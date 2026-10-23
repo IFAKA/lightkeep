@@ -74,7 +74,8 @@ static void step(uint16_t held, int8_t lx, int8_t ly, int8_t rx, int8_t ry)
     if (memcmp(ref, lcd, sizeof lcd) != 0) { mismatches++; memcpy(lcd, ref, sizeof lcd); }
 }
 
-static void idle(int n) { while (n--) step(0, 0, 0, 0, 0); }
+static void wait_ph(void) { for (int i = 0; i < 600 && photos_loading(); i++) step(0, 0, 0, 0, 0); }   /* a photo's world is made over frames */
+static void idle(int n) { while (n--) step(0, 0, 0, 0, 0); wait_ph(); }   /* (and a photo's world is made over frames) */
 static void tap(uint16_t b) { step(b, 0, 0, 0, 0); step(0, 0, 0, 0, 0); }
 
 int main(int argc, char **argv)
@@ -275,14 +276,16 @@ int main(int argc, char **argv)
     idle(2);
     shot("42a-photo-grid");
     tap(BTN_A);                                         /* the newest */
-    idle(2);
+    step(0, 0, 0, 0, 0); step(0, 0, 0, 0, 0);
+    shot("42-photo-making");                            /* its small picture stands in while the world is made */
+    wait_ph(); idle(2);
     shot("42-photo-wall");
     printf("  photo shows the wall: %s\n", get(wx[0], wy, wz[0]) == PAINT0 && get(wx[3], wy + 3, wz[3]) == AIR ? "yes" : "NO  <-- FAIL");
     eye_t pe;
     view_eye(&pe);
     printf("  eyes photo shows no player, 2x lens: %s\n", !pe.me && pe.th < 0.36f && pe.th > 0.34f ? "yes" : "NO  <-- FAIL");
     tap(BTN_LEFT);                                      /* the free view photo before it */
-    idle(2);
+    idle(2); wait_ph();
     shot("42b-photo-free");
     view_eye(&pe);
     printf("  free view photo shows the player: %s\n", pe.me && pe.th == 0.70f ? "yes" : "NO  <-- FAIL");
@@ -290,6 +293,7 @@ int main(int argc, char **argv)
     idle(2);
     shot("43-photo-clean");
     tap(BTN_B);                                         /* back: the live world again */
+    wait_ph();
     printf("  live world back: %s\n", get(wx[0], wy, wz[0]) == AIR && get(wx[3], wy + 3, wz[3]) == COBBLE &&
                                       nedits == saved_edits && sky_S <= 2 ? "yes" : "NO  <-- FAIL");
     tap(BTN_Y);                                         /* Y on the wall: the camera again, the pillar, at night */
@@ -385,10 +389,10 @@ int main(int argc, char **argv)
     for (int i = 0; i < 3; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS */
     tap(BTN_A);
-    idle(2);
+    idle(2); wait_ph();
     shot("45-photo-after-load");
     printf("  photo after loading: %s\n", scr == SC_PHOTOS && get(wx[0], wy, wz[0]) == PAINT0 ? "yes" : "NO  <-- FAIL");
-    tap(BTN_B);
+    tap(BTN_B); wait_ph();
     edit_t *we = edit_find(wx[0], wy, wz[0]);
     printf("  live world after loading: %s\n", we && we->b == AIR ? "yes" : "NO  <-- FAIL");
     printf("  full air after loading: %s\n", P.air == 300 ? "yes" : "NO  <-- FAIL");
@@ -458,17 +462,17 @@ int main(int argc, char **argv)
     for (int i = 0; i < 3; i++) tap(BTN_DOWN);
     tap(BTN_A);                                         /* PHOTOS */
     tap(BTN_A);                                         /* the newest first */
-    idle(2);
+    idle(2); wait_ph();
     CHECK("newest photo shows its log", M.tod == 103 && get(qx, qy, qz) == LOG && get(qx + 1, qy, qz) == STONE);
-    tap(BTN_LEFT); idle(2);
+    tap(BTN_LEFT); idle(2); wait_ph();
     CHECK("the one before shows cobble", M.tod == 102 && get(qx, qy, qz) == COBBLE && get(qx + 1, qy, qz) == STONE);
-    tap(BTN_LEFT); idle(2);
+    tap(BTN_LEFT); idle(2); wait_ph();
     CHECK("the first shows air", M.tod == 101 && get(qx, qy, qz) == AIR && get(qx + 1, qy, qz) == AIR);
-    tap(BTN_LEFT); idle(2);
+    tap(BTN_LEFT); idle(2); wait_ph();
     CHECK("wraps to the newest", M.tod == 103 && get(qx, qy, qz) == LOG);
-    tap(BTN_DOWN); idle(2);
+    tap(BTN_DOWN); idle(2); wait_ph();
     CHECK("down 10 wraps too", M.tod == 102);
-    tap(BTN_B);
+    tap(BTN_B); wait_ph();
     CHECK("live world back after browsing", get(qx, qy, qz) == AIR && get(qx + 1, qy, qz) == STONE);
     tap(BTN_B);
 
@@ -824,8 +828,9 @@ int main(int argc, char **argv)
         save_world(3);
         int n2 = nedits;
         start_world(3, -1);
+        int nl = nedits;   /* (before any frame: a spring may flow into the dug place a tick later, which is no save fault) */
         idle(2);
-        CHECK("and after digging some out", nedits == n2 && get(bx + 5, by + 5, bz) == AIR && get(bx + 39, by + 9, bz + 4) == COBBLE);
+        CHECK("and after digging some out", nl == n2 && get(bx + 5, by + 5, bz) == AIR && get(bx + 39, by + 9, bz + 4) == COBBLE);
         printf("  append-only saves: %s\n", fails > f0 ? "FAIL" : "PASS");
     }
     /* the inventory: craft all, sort the bag (not the hotbar), trash and undo, a full bag

@@ -114,6 +114,8 @@ $(call game,sdl-lk-dev,lksdldev,$(LKT_) hal/hal_sdl.c,$(SDLL))
 $(call tool,shots,t,$(LKT_) hal/hal_shots.c)
 # build/grid: the photo album's grid
 $(call tool,grid,t,$(LKT_) hal/hal_grid.c)
+# build/photoview: a photo's world made over frames (the job) gives the picture the whole window gives; the live world back the same
+$(call tool,photoview,t,$(LKT_) hal/hal_photoview.c)
 # build/doors, build/grave: door and grave rules
 $(call tool,doors,t,$(LKT_) hal/hal_doors.c)
 $(call tool,grave,t,$(LKT_) hal/hal_grave.c)
@@ -269,10 +271,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 # build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
-BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title title-bands gov gov-night places \
+BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid photoview doors grave title title-bands gov gov-night places \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
-LK_CHECKS := headless-lk headless-lk-night caves shots grid doors grave title title-bands gov gov-night places names balance wonders diary trail \
+LK_CHECKS := headless-lk headless-lk-night caves shots grid photoview doors grave title title-bands gov gov-night places names balance wonders diary trail \
         report alloc night craft tiles sound whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless

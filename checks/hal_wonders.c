@@ -90,7 +90,7 @@ static void step_in(uint16_t held, int8_t ly)            /* a button and the lef
     if (memcmp(ref, lcd, sizeof lcd) != 0) { mismatches++; memcpy(lcd, ref, sizeof lcd); }
 }
 static void tap(uint16_t b) { step(b); step(0); }
-static void close_all(void) { for (int i = 0; i < 12 && scr != SC_PLAY; i++) tap(scr == SC_CAMERA ? BTN_START : BTN_B); }   /* (B flies down in the camera) */
+static void close_all(void) { for (int i = 0; i < 12 && scr != SC_PLAY; i++) { tap(scr == SC_CAMERA ? BTN_START : BTN_B); photos_settle(); idle(1); } }   /* (a world made over frames is finished at once) */   /* (B flies down in the camera) */
 
 static void stand(float x, float y, float z)
 {
@@ -519,6 +519,7 @@ int main(int argc, char **argv)
         int nr = blooms_in(w, &bad, &g);
         CHECK(nf == 2 && get(bx, by, bz) != BLOOM && get(cx, cy, cz) != BLOOM && nr == n7 - 2, "after a reload: a picked one stays picked, none on a dug column (%d of %d)", nr, n7);
         photos_open_newest();
+        photos_settle();
         idle(2);
         int np = blooms_r(w, 16, &bad, &g);                 /* (the camera's window is not quite the player's: the middle of it) */
         CHECK(scr == SC_PHOTOS && np == n1in, "the photo of the first day shows that day's blooms (%d, then %d)", np, n1in);
@@ -632,6 +633,7 @@ int main(int argc, char **argv)
     shot("41-winter");
     CHECK(TEXC(GRASS, 1, 2, 2) != grass_summer || TEXC(GRASS, 1, 3, 3) != grass_summer, "winter: snow on the grass");
     photos_open_newest();
+    photos_settle();
     idle(2);
     CHECK(scr == SC_PHOTOS && photo_season() == ph_season && ph_season != season_shown(), "the photo keeps the season the land showed (%d, %d, now %d)", photo_season(), ph_season, season_shown());
     CHECK(TEXC(LEAVES, 0, 3, 3) == leaf_ph[0] && TEXC(LEAVES, 0, 4, 4) == leaf_ph[1], "and shows its leaves");

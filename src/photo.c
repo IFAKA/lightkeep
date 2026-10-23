@@ -111,6 +111,10 @@ static struct { float yaw, pitch; int flash, saved, failed, zoom; bool replaced,
 static bool     caption = true;
 static mob_t    live_mobs[MAX_MOBS];
 static uint32_t live_tod;
+static bool     live_saved;                /* the live world's mobs and time are in live_mobs / live_tod (a photo's world is up or coming) */
+static bool     pending;                   /* the world of the photo on screen is still being made (a job, world_load_begin) */
+static bool     returning;                 /* ... the live world is coming back the same way */
+static bool     leaving;                   /* the wall closes when the live world is back */
 
 #define JRB(s)  ((s) * 2 + 1)              /* a world's blobs: the journal, the album */
 #define PHB(s)  (2 * SVC_SLOTS + (s))
@@ -330,6 +334,7 @@ static void free_start(void)                               /* the free view: in 
 
 void camera_open(void)
 {
+    photos_live();                                         /* (the grid's background photo is not the camera's world) */
     C.flash = C.saved = 0; C.replaced = false;
     free_start();
     tgt_y = -1; crack_stage = 0;                           /* no block outline in photos */
@@ -443,6 +448,7 @@ static void album_reset(void)
     shown = -1;
     confirm_del = false;
     grid = false;
+    pending = returning = leaving = live_saved = false;     /* (a world start made its own world) */
     memset(small_bad, 0, sizeof small_bad);
 }
 
@@ -589,13 +595,34 @@ static void take_photo(void)
 
 /* ---------- the photo wall ---------- */
 
+static void place_mobs(void)                               /* the photo's creatures, once its world is there */
+{
+    for (int i = 0; i < MAX_MOBS; i++) {
+        const pmob_t *q = &cur.mob[i];
+        mob_t *m = &mobs[i];
+        if (!q->type) continue;
+        m->type = q->type; m->hat = q->hat; m->love = q->love; m->hurt = q->hurt;
+        m->x = q->x; m->y = q->y; m->z = q->z; m->mx = q->mx; m->mz = q->mz;
+    }
+}
+
+/* The world being made is in: its creatures stand. True on the call that found it done. */
+static bool settle(void)
+{
+    if (world_loading() || !(pending || returning)) return false;
+    if (pending) place_mobs();
+    else { memcpy(mobs, live_mobs, sizeof mobs); live_saved = false; }
+    pending = returning = false;
+    return true;
+}
+
 static bool show(int k)
 {
     photo_t p;
     uint32_t serial;
     if (!pload(order[k], &p, &serial)) return false;
-    if (shown < 0) { memcpy(live_mobs, mobs, sizeof mobs); live_tod = M.tod; }
-    else unapply_old();
+    if (!live_saved) { memcpy(live_mobs, mobs, sizeof mobs); live_tod = M.tod; live_saved = true; }
+    if (shown >= 0) unapply_old();
     held_light(0, 0, 0, 0);                                    /* the player's torch is not in the photo */
     shown = k;
     cur = p; cur_serial = serial;
@@ -603,25 +630,38 @@ static bool show(int k)
     M.tod = p.tod;
     update_sky();
     lands_asof(true, p.rday, p.day);                       /* its lands as they were that day */
-    world_load(p.x, p.z);
+    world_load_begin(p.x, p.z);                            /* made over the next frames; the view shows its small picture meanwhile */
+    pending = true; returning = false;
     mobs_clear();
-    for (int i = 0; i < MAX_MOBS; i++) {
-        const pmob_t *q = &p.mob[i];
-        mob_t *m = &mobs[i];
-        if (!q->type) continue;
-        m->type = q->type; m->hat = q->hat; m->love = q->love; m->hurt = q->hurt;
-        m->x = q->x; m->y = q->y; m->z = q->z; m->mx = q->mx; m->mz = q->mz;
-    }
     tgt_y = -1; crack_stage = 0;
     return true;
 }
 
+static void live_begin(void)                               /* the live world starts coming back (shown: a photo's is up) */
+{
+    unapply_old();
+    shown = -1;
+    M.tod = live_tod;
+    update_sky();
+    lands_asof(false, 0, 0);
+    world_load_begin(P.x, P.z);
+    pending = false; returning = true;
+}
+
 static void leave(void)                                    /* B, or no photo left */
 {
-    photos_live();
     confirm_del = false;
-    menu_pop();
-    if (!in_world) title_back();                           /* the title's PHOTOS: the title's own world again */
+    if (!in_world) {                                       /* the title's world is made again by title_back: only the state goes back */
+        if (shown >= 0) { unapply_old(); shown = -1; M.tod = live_tod; update_sky(); lands_asof(false, 0, 0); }
+        if (live_saved) { memcpy(mobs, live_mobs, sizeof mobs); live_saved = false; }
+        pending = returning = leaving = false;
+        menu_pop();
+        title_back();
+        return;
+    }
+    if (shown >= 0) live_begin();
+    if (!returning) { leaving = false; menu_pop(); return; }   /* the live world was never left, or is in */
+    leaving = true;                                        /* the wall stays up, keys live, till the world is back (photo_update) */
 }
 
 /* The record gets a flag and its place is free for the next photo; the journal keeps what other photos need. */
@@ -640,16 +680,21 @@ static void delete_shown(void)
     if (!show(k)) leave();
 }
 
-void photos_live(void)
+void photos_live(void)                                     /* now, all of it (a save, a guide arrow) */
 {
-    if (shown < 0) return;
-    unapply_old();
-    shown = -1;
-    M.tod = live_tod;
-    update_sky();
-    lands_asof(false, 0, 0);
-    world_load(P.x, P.z);
-    memcpy(mobs, live_mobs, sizeof mobs);
+    if (shown >= 0) live_begin();
+    if (!returning && !pending) return;
+    world_load_finish();
+    settle();
+}
+
+void photos_settle(void) { world_load_finish(); settle(); }   /* a photo's world, now (tests) */
+
+bool photos_loading(void)                                  /* a world is being made; true also on the frame it came in (the picture of it is not drawn yet) */
+{
+    if (!(pending || returning)) return false;
+    settle();
+    return true;
 }
 
 void photos_leave(void) { leave(); }                       /* the title's PHOTOS, left without a key */
@@ -754,7 +799,9 @@ static void grid_update(const input_t *in, int dx, int dy)
     }
     if (in_world && (in->pressed & BTN_Y)) { sfx(SFX_OK); camera_open(); return; }   /* a new photo: the pause menu has one row for both */
     if (in->pressed & (BTN_B | BTN_START | BTN_SELECT)) { leave(); return; }
-    int first = gsel / G_PER * G_PER;                      /* a picture missing on this page: its photo is shown for a frame, the render grabs it */
+    if (pending) return;                                   /* a photo's world is coming for a picture: keys stay live, it is not restarted */
+    if (shown >= 0 && small_ok(cur_serial)) return;        /* it is in: this frame's render grabs its picture */
+    int first = gsel / G_PER * G_PER;                      /* a picture missing on this page: its photo is made in the background, the render grabs it */
     for (int p = first; p < first + G_PER && p < NPH; p++) {
         uint32_t id;
         int k = NPH - 1 - p;
@@ -762,7 +809,7 @@ static void grid_update(const input_t *in, int dx, int dy)
         if (!show(k)) small_bad[id % SMALLS >> 3] |= (uint8_t)(1u << (id % SMALLS & 7));
         return;
     }
-    if (shown >= 0) photos_live();                         /* all there: the live world behind the grid again */
+    if (shown >= 0) live_begin();                          /* all there: the live world behind the grid again (made in the background too) */
 }
 
 void photo_update(const input_t *in, int dx, int dy)
@@ -782,6 +829,8 @@ void photo_update(const input_t *in, int dx, int dy)
         else if ((in->pressed & BTN_START) || ((in->pressed & BTN_B) && C.eyes)) menu_pop();   /* B flies down there */
         return;
     }
+    settle();
+    if (leaving) { if (!returning) { leaving = false; menu_pop(); } return; }   /* waiting for the live world: the picture stays */
     if (grid) { grid_update(in, dx, dy); return; }
     if (shown < 0) { leave(); return; }                    /* a save put the live world back */
     if (confirm_del) {                                     /* SELECT again deletes; anything else keeps it */
@@ -838,6 +887,7 @@ static struct {
 bool photo_grab_begin(void)
 {
     gr.small = gr.thumb = false;
+    if (world_loading()) return false;                     /* no picture yet: the view is the placeholder */
     if (cur_slot <= 0 || (scr != SC_CAMERA && scr != SC_PHOTOS) || (scr == SC_CAMERA && C.flash)) return false;
     if (thumb_due && scr == SC_CAMERA && small_ok(thumb_serial)) { gr.small = true; gr.n = thumb_serial; }
     else if (scr == SC_PHOTOS && shown >= 0 && small_ok(cur_serial)) { gr.small = true; gr.n = cur_serial; }   /* a photo seen without its small picture */
@@ -944,6 +994,31 @@ static void draw_grid(uint16_t *fb)
     kit_text_c(fb, r, r.y + r.h - 20, h, K_MUTED);
 }
 
+/* While a photo's world is being made the view is its small picture, stretched, or a dark panel with its number; no world is drawn
+ * (the cells are the last window's). The picture is what the wall's grab took of the finished view, so the switch is the same
+ * view sharpening. */
+static void small_row(int j, uint16_t *out)
+{
+    if (!svc_blob_read(TGB(cur_slot), SOFF(cur_serial) + 4 + (size_t)j * SW * 2, out, SW * 2)) memset(out, 0, SW * 2);
+}
+
+bool photo_pending_view(uint16_t *fb, int y0, int y1)
+{
+    if (!world_loading()) return false;
+    kit_blank(fb, VX, y0, LK_VIEW_W, y1 - y0);
+    if (!pending || grid || shown < 0) return true;        /* (the grid fills the screen; the live world coming back has no picture) */
+    int vw = GRAB_VH * SW / SH;
+    rect_t r = {(int16_t)(VX + (LK_VIEW_W - vw) / 2), VY + 6, (int16_t)vw, GRAB_VH};
+    if (small_has(cur_serial)) { kit_picture(fb, r, SW, SH, small_row); return true; }
+    char t[24];
+    ui_fmt(t, sizeof t, "PHOTO %d", shown + 1);
+    kit_text_c(fb, r, r.y + r.h / 2 - 8, t, K_TITLE);
+    kit_text_c(fb, r, r.y + r.h / 2 + 8, "...", K_MUTED);
+    return true;
+}
+
+uint32_t photo_pending_sig(void) { return world_loading() ? (pending ? cur_serial + 1 : 0xffffffu) * 2654435761u + (uint32_t)grid : 0; }
+
 void photo_render(uint16_t *fb)
 {
     rect_t r = photo_rect();
@@ -983,8 +1058,8 @@ void photo_render(uint16_t *fb)
 
 uint32_t photo_sig(void)
 {
-    int v[12] = {NPH, shown, caption, C.saved != 0, C.flash != 0, C.replaced, scr == SC_PHOTOS && shown >= 0 ? (int)cur.day : 0, C.eyes, C.failed != 0 || confirm_del,
-                 grid, gsel, (int)small_ver};
+    int v[13] = {NPH, shown, caption, C.saved != 0, C.flash != 0, C.replaced, scr == SC_PHOTOS && shown >= 0 ? (int)cur.day : 0, C.eyes, C.failed != 0 || confirm_del,
+                 grid, gsel, (int)small_ver, pending | returning << 1 | leaving << 2};
     uint32_t h = 2166136261u;
     const uint8_t *b = (const uint8_t *)v;
     for (size_t i = 0; i < sizeof v; i++) h = (h ^ b[i]) * 16777619u;
@@ -1039,5 +1114,5 @@ void photos_read(void)
 
 size_t photos_ram(void)
 {
-    return sizeof hd + sizeof jh + sizeof tail + sizeof sc + sizeof order + sizeof taken + sizeof cur + sizeof C + sizeof live_mobs + 16;
+    return sizeof hd + sizeof jh + sizeof tail + sizeof sc + sizeof order + sizeof taken + sizeof cur + sizeof C + sizeof live_mobs + sizeof live_tod + 8 + 16;
 }

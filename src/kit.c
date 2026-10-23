@@ -92,6 +92,39 @@ void kit_tile(uint16_t *fb, rect_t r, tile_t s)
 
 void kit_row(uint16_t *fb, int x, int y, int w, int h) { ui_fill(fb, x, y, w, h, C_SEL); }
 void kit_blank(uint16_t *fb, int x, int y, int w, int h) { ui_fill(fb, x, y, w, h, RGB565(34, 34, 48)); }
+/* (565 pulled apart so a blend of two is one multiply: the fields have gaps for the carries) */
+static uint32_t px_ex(uint16_t c) { return (c | (uint32_t)c << 16) & 0x07E0F81Fu; }
+static uint16_t px_mix(uint32_t a, uint32_t b, int f)       /* f 0 .. 32: a to b */
+{
+    uint32_t r = ((a * (uint32_t)(32 - f) + b * (uint32_t)f) >> 5) & 0x07E0F81Fu;
+    return (uint16_t)(r | r >> 16);
+}
+void kit_picture(uint16_t *fb, rect_t r, int w, int h, kit_rows_fn rows)
+{
+    rect_t c = ui_get_clip();
+    int x0 = r.x > c.x ? r.x : c.x, x1 = r.x + r.w < c.x + c.w ? r.x + r.w : c.x + c.w;
+    int y0 = r.y > c.y ? r.y : c.y, y1 = r.y + r.h < c.y + c.h ? r.y + r.h : c.y + c.h;
+    if (x0 >= x1 || y0 >= y1 || w > 64 || w < 1 || h < 1) return;
+    uint16_t a[64], b[64];
+    int ra = -1, rb = -1;                                   /* the source rows held */
+    for (int y = y0; y < y1; y++) {
+        int fy = ((2 * (y - r.y) + 1) * h * 128) / r.h - 128, i0 = fy >> 8, f = (fy & 255) >> 3;
+        if (fy < 0) { i0 = 0; f = 0; }
+        int i1 = i0 + 1 < h ? i0 + 1 : h - 1;
+        if (i0 >= h) { i0 = h - 1; f = 0; }
+        if (ra != i0) { if (rb == i0) { memcpy(a, b, sizeof a); ra = rb; } else { rows(i0, a); ra = i0; } }
+        if (rb != i1) { rows(i1, b); rb = i1; }
+        uint16_t *d = fb + y * SCREEN_W;
+        for (int x = x0; x < x1; x++) {
+            int fx = ((2 * (x - r.x) + 1) * w * 128) / r.w - 128, j0 = fx >> 8, g = (fx & 255) >> 3;
+            if (fx < 0) { j0 = 0; g = 0; }
+            int j1 = j0 + 1 < w ? j0 + 1 : w - 1;
+            if (j0 >= w) { j0 = w - 1; g = 0; }
+            uint16_t top = px_mix(px_ex(a[j0]), px_ex(a[j1]), g), bot = px_mix(px_ex(b[j0]), px_ex(b[j1]), g);
+            d[x] = f ? px_mix(px_ex(top), px_ex(bot), f) : top;
+        }
+    }
+}
 void kit_stage(uint16_t *fb, rect_t r) { ui_fill(fb, r.x, r.y, r.w, r.h, RGB565(40, 40, 58)); }
 void kit_bar(uint16_t *fb, rect_t r) { ui_fill(fb, r.x, r.y, r.w, r.h, C_PANEL); }
 void kit_flash(uint16_t *fb, rect_t r) { ui_fill(fb, r.x, r.y, r.w, r.h, C_TEXT); }

@@ -1650,6 +1650,7 @@ typedef struct {
     int season;
     uint16_t skyc;
     uint8_t gov;                           /* the governor's level */
+    uint32_t ph;                           /* a photo's world being made: which picture stands in */
 } vsig_t;
 
 static vsig_t shown_v;
@@ -1682,6 +1683,7 @@ static void make_vsig(vsig_t *v)
     if (fish_line(&(float){0}, &(float){0}, &(float){0}, &(float){0}, &(float){0})) v->fx ^= hand_sig() * 1031u;   /* the line runs from the rod in hand */
     v->season = (photo_season() * 8 + season_shown() + (climate_ground_wet() >> 5 << 6)) ^ (int)(apple_sig() << 9);   /* (the wet ground darkens in 8 steps; the ripe apples shown) */
     v->sky = sky_sig();
+    v->ph = photo_pending_sig();
 }
 
 static uint32_t hud_sig(void)
@@ -1717,8 +1719,10 @@ static void draw_band(uint16_t *fb, int y0, int y1, rect_t clip)
 {
     rect_t band = {VX, (int16_t)y0, LK_VIEW_W, (int16_t)(y1 - y0)};
     cam_setup();
-    render_rows(fb, y0, y1);
-    view_weather(fb, y0, y1);
+    if (!photo_pending_view(fb, y0, y1)) {                  /* (a photo's world still being made: its picture instead) */
+        render_rows(fb, y0, y1);
+        view_weather(fb, y0, y1);
+    }
     if (scr == SC_PLAY && P.hurt_t) view_hurt(fb, y0, y1, P.hurt_t * 2);   /* fades over the 10 frames */
     int fade = sleep_t ? sleep_t : travel_fade();           /* sleeping or travelling: through black */
     if (fade) view_fade(fb, y0, y1, fade > SLEEP_FRAMES / 2 ? fade - SLEEP_FRAMES / 2 : SLEEP_FRAMES / 2 - fade);
@@ -1871,7 +1875,7 @@ void game_plan(dirty_t *dirty)
             dirty->r[j--] = dirty->r[--dirty->n];
             i--; break;
         }
-    render_frame(whole);
+    if (!world_loading()) render_frame(whole);             /* (the sun map reads the world) */
 }
 
 #ifdef GAME_CORES

@@ -64,6 +64,7 @@ static void step(uint16_t held, int8_t lx, int8_t ly, int8_t rx, int8_t ry)
 }
 
 static void idle(int n) { while (n--) step(0, 0, 0, 0, 0); }
+static void wait_loaded(void) { for (int i = 0; i < 600 && photos_loading(); i++) step(0, 0, 0, 0, 0); }   /* (a world made over frames) */
 static void tap(uint16_t b) { step(b, 0, 0, 0, 0); step(0, 0, 0, 0, 0); }
 
 int main(int argc, char **argv)
@@ -84,7 +85,7 @@ int main(int argc, char **argv)
     for (int i = 0; i < 3; i++) tap(BTN_DOWN);        /* RESUME, PLAN, PLACES, PHOTOS */
     tap(BTN_A);                                         /* PHOTOS */
     CHECK("PHOTOS opens", scr == SC_PHOTOS);
-    idle(60);                                           /* a picture per frame or two */
+    idle(1300);                                         /* a picture per photo made over ~70 frames, one photo at a time */
     shot("g1-grid");
     CHECK("the grid, not a photo", photo_rect().w == 296);
     tap(BTN_RIGHT); tap(BTN_DOWN); idle(2);
@@ -92,14 +93,14 @@ int main(int argc, char **argv)
     tap(BTN_R); idle(2);
     shot("g3-page2");
     tap(BTN_L); idle(2);
-    tap(BTN_A); idle(2);                                /* open the one under the cursor */
+    tap(BTN_A); wait_loaded(); idle(2);                                /* open the one under the cursor */
     CHECK("a photo opens", photo_rect().w != 296 && scr == SC_PHOTOS);
     shot("g4-photo");
     uint32_t t = M.tod;
     CHECK("the cursor: 0, right, down (6), page on (19), page back (4): the 16th photo", t == 1000 + 15 * 700);
     tap(BTN_B); idle(2);
     CHECK("B: the grid again", photo_rect().w == 296);
-    tap(BTN_B); idle(2);
+    tap(BTN_B); idle(120);                             /* (the live world comes back over ~70 frames; the wall stays up till then) */
     CHECK("B again: out of the album", scr != SC_PHOTOS);
     printf("grid: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches, fails || mismatches ? "FAIL" : "PASS");
     return fails || mismatches ? 1 : 0;

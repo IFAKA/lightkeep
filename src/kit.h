@@ -60,6 +60,8 @@ void kit_panel(uint16_t *fb, rect_t r);                         /* a screen's wi
 void kit_tile(uint16_t *fb, rect_t r, tile_t state);            /* a framed cell, card or field */
 void kit_row(uint16_t *fb, int x, int y, int w, int h);         /* the row under the cursor */
 void kit_blank(uint16_t *fb, int x, int y, int w, int h);       /* a picture not there yet */
+typedef void (*kit_rows_fn)(int row, uint16_t *out);                 /* row `row` of a w x h picture, w pixels */
+void kit_picture(uint16_t *fb, rect_t r, int w, int h, kit_rows_fn rows);   /* a small picture (w <= 64) stretched smooth over r, inside the clip */
 void kit_stage(uint16_t *fb, rect_t r);                         /* where a character is shown */
 void kit_bar(uint16_t *fb, rect_t r);                           /* a strip of text over the view */
 void kit_flash(uint16_t *fb, rect_t r);                         /* the camera's flash */

@@ -512,7 +512,7 @@ int main(int argc, char **argv)
             back_to_play();
             uint32_t keep_day = M.day;
             for (int d = 0; d < YEAR_D && season_now() == took; d += SEASON_D / 2) M.day = keep_day + (uint32_t)d;   /* game days on */
-            photos_open_newest(); idle(6);                                  /* (the way there is not what is counted here) */
+            photos_open_newest(); photos_settle(); idle(6);                                  /* (the way there is not what is counted here) */
             int t0, m0, tp, mp, tn, mn;
             audio_init(); step(0); audio_key(&t0, &m0);                     /* between pieces: the key the game asks for */
             audio_init(); music_tick(false, photo_season()); audio_key(&tp, &mp);

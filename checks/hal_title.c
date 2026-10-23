@@ -230,7 +230,7 @@ int main(int argc, char **argv)
     /* the title's PHOTOS: world 1's album over the title, deleting there, then the title again */
     svc_blob_erase(2);                                     /* world 1's preview: as a world photographed before previews */
     tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);              /* (CONTINUE, PLAY,) PHOTOS */
-    idle(6);
+    idle(200);                                             /* (its newest photo's world is made over ~70 frames, then its preview grabbed) */
     check(scr == SC_GALLERY && photo_has_thumb(1), "the title's PHOTOS lists the worlds, and makes the missing preview itself");
     shot("t21-gallery");
     tap(BTN_A);                                            /* world 1 */
@@ -238,6 +238,7 @@ int main(int argc, char **argv)
     check(scr == SC_PHOTOS && photos_count() == 2 && cur_slot == 1, "world 1's photos, from the title");
     shot("t21b-grid");
     tap(BTN_A);                                            /* the newest */
+    for (int i = 0; i < 400 && photos_loading(); i++) idle(1);   /* (a world made over frames) */
     idle(2);
     view_eye(&e0);
     idle(TARGET_FPS * 2);

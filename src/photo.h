@@ -38,6 +38,10 @@ void photos_leave(void);                   /* close the photo wall (the title's:
 bool photo_has_thumb(int slot);
 int  photos_in(int slot);                  /* a saved world's photos, read from flash (none loaded) */
 void photo_note(int x, int y, int z, int old);      /* a block is about to change */
+bool photo_pending_view(uint16_t *fb, int y0, int y1);   /* a photo's world is being made: the view rows y0..y1 drawn as its small picture (true) */
+uint32_t photo_pending_sig(void);          /* what that picture is (0: the world is drawn) */
+void photos_settle(void);                  /* the world being made, now (tests) */
+bool photos_loading(void);                 /* a photo's (or the live) world is being made */
 void photos_live(void);                    /* the live world back, if a photo is showing */
 void photos_clear(void);                   /* forget the album in RAM (not on flash) */
 void photos_erase(int slot);               /* the world in this slot is gone: so are its photos */

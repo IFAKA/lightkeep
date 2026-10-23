@@ -194,6 +194,7 @@ int main(int argc, char **argv)
     if (photo) {                                           /* as the wall shows it: its blocks, time, creatures */
         if (photo > photos_count()) { fprintf(stderr, "the album of slot %d has %d photos\n", slot, photos_count()); return 1; }
         photos_open_newest();
+        photos_settle();
         input_t in;
         memset(&in, 0, sizeof in);
         photo_update(&in, photo - photos_count(), 0);         /* from the newest */

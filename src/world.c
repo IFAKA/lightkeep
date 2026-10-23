@@ -1075,6 +1075,21 @@ static int job_n;                                          /* columns picked */
 static bool job_made;                                      /* ... and made */
 int world_job_n(void) { return job_n; }
 
+/* A window made over frames (a photo's, or the live one coming back): world_load_begin sets where it is, then LD_B columns a frame are made by
+ * the job (on core 1, while core 0 draws) and finished by the next update (world_job_apply), the same split as the streaming rows; when the
+ * last is in, the skylight and the light follow. Till then the window holds the old world's cells, which nothing may draw (world_loading). */
+#define LD_B 32
+static struct { bool on, made; int k, n0, n1; uint8_t look[LD_B], wet[LD_B]; } ld;   /* k: the next column to pick; n0 .. n1: the batch picked */
+static void ld_apply(void);
+static void ld_make(void)
+{
+    for (int k = ld.n0; k < ld.n1; k++) {
+        gen_column(ox + k % WIN, oz + k / WIN, &vox[k * WH]);
+        ld.look[k - ld.n0] = gen_look; ld.wet[k - ld.n0] = gen_wet;
+    }
+    ld.made = true;
+}
+
 void world_job(void)
 {
     for (int i = 0; i < job_n; i++) {
@@ -1082,6 +1097,7 @@ void world_job(void)
         job[i].look = gen_look; job[i].wet = gen_wet;
     }
     job_made = true;
+    if (ld.on && !ld.made && ld.n1 > ld.n0) ld_make();     /* (a window being made: its batch) */
 }
 
 static void recompute_top(void)
@@ -1183,7 +1199,7 @@ static void job_apply(bool inline_ok)
 }
 
 /* The first thing of an update: the job of the last frame is applied (made here, in line, on a host that never calls game_job). */
-void world_job_apply(void) { job_apply(true); }
+void world_job_apply(void) { job_apply(true); ld_apply(); }
 
 static void row_came(int zrow, int c, int d)               /* the row at c came (d: towards the window's inside) */
 {
@@ -1266,6 +1282,7 @@ void world_regen(int x0, int z0, int x1, int z1)
 
 void world_load(float px, float pz)
 {
+    ld.on = false;
     ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; pend_n = 0; job_n = 0; job_made = false;
     climate_plumes_clear();
     for (int k = 0; k < WIN; k++)
@@ -1277,6 +1294,45 @@ void world_load(float px, float pz)
     if (light_near(ox, oz, ox + WIN - 1, oz + WIN - 1)) relight(ox, 0, oz, ox + WIN - 1, WH - 1, oz + WIN - 1);
     world_ver++;
 }
+
+static void ld_plan(void)
+{
+    ld.n0 = ld.k; ld.n1 = ld.k + LD_B < WIN * WIN ? ld.k + LD_B : WIN * WIN; ld.k = ld.n1; ld.made = false;
+}
+
+void world_load_begin(float px, float pz)
+{
+    ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; pend_n = 0; job_n = 0; job_made = false;
+    climate_plumes_clear();
+    ld.on = true; ld.k = 0; ld_plan();
+    world_ver++;
+}
+
+bool world_loading(void) { return ld.on; }
+int world_loading_done(void) { return ld.on ? ld.n0 * 100 / (WIN * WIN) : 100; }
+
+static void ld_apply(void)                                 /* the batch the job made is finished; the next is picked */
+{
+    if (!ld.on) return;
+    if (ld.n1 > ld.n0) {
+        if (!ld.made) ld_make();                           /* (a host that never calls game_job) */
+        for (int k = ld.n0; k < ld.n1; k++) {
+            world_work += 30;
+            gen_look = ld.look[k - ld.n0]; gen_wet = ld.wet[k - ld.n0];
+            column_tail(ox + k % WIN, oz + k / WIN, k);
+        }
+        ld.n0 = ld.n1;
+    }
+    if (ld.k < WIN * WIN) { ld_plan(); return; }
+    ld.on = false;
+    update_near(ox, oz, ox + WIN - 1, oz + WIN - 1);
+    near_n = 0;
+    recompute_top();
+    if (light_near(ox, oz, ox + WIN - 1, oz + WIN - 1)) relight(ox, 0, oz, ox + WIN - 1, WH - 1, oz + WIN - 1);
+    world_ver++;
+}
+
+void world_load_finish(void) { while (ld.on) ld_apply(); }
 
 static void water_wake(int x, int y, int z, int old, int b);
 
@@ -1855,4 +1911,4 @@ void world_waiting(int *crops, int *saplings)
 }
 
 size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof hl + sizeof wq + sizeof wcol +
-                              sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed; }
+                              sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld; }

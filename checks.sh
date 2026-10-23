@@ -31,6 +31,7 @@ title-bands build/title-bands
 places   build/places
 names    build/names | tail -1
 grid     build/grid build/out/grid | tail -1
+photoview build/photoview | tail -3
 wonders  build/wonders
 diary    build/diary build/out/diary.bin && build/report build/out/diary.bin | head -3
 trail    build/trail build/out/trail.bin
