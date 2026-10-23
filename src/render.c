@@ -47,7 +47,7 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #define LK_EDGE2 1                         /* in a cell of G rays that is not flat, a ray midway between two corners that share a key is not traced: the edge's value between them (cell()) */
 #endif
 #ifndef LK_EDGE4
-#define LK_EDGE4 0                         /* the same for the rays midway along the edges of a coarse cell that splits (coarse_row()) */
+#define LK_EDGE4 1                         /* the same for the rays midway along the edges of a coarse cell that splits (coarse_row()) */
 #endif
 #ifndef LK_PERSP
 #define LK_PERSP 1                         /* a coarse cell's texel by the plane's own perspective, not a straight line between the corners */
@@ -2878,6 +2878,10 @@ static inline bool edge_eq(const samp_t *a, const samp_t *b)
     return a->b != WATER && !(bflag[a->b] & F_CROSS) && a->t < TCAP && b->t < TCAP;
 }
 
+/* The same for the middle of a coarse cell's edge (twice as far between corners): only a solid face, not a leaf's see-through wall (a gap
+   between its corners shows) or a plant. */
+static inline bool edge_eq4(const samp_t *a, const samp_t *b) { return edge_eq(a, b) && (!a->key || (a->b != LEAVES && (bflag[a->b] & F_SOLID))); }
+
 /* The sample midway between two corners of one key, as a ray there would give it: a plane's 1/t, u/t, v/t are straight lines of the screen. */
 static inline void mid_samp(const samp_t *a, const samp_t *b, samp_t *m)
 {
@@ -3103,11 +3107,11 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
             { const samp_t *a = &top_row[2 * k], *b = &top_row[2 * k + 2], *c = &bot_row[2 * k], *d = &bot_row[2 * k + 2]; STADD(E4_MIDS, 4); STADD(E4_SKIP, st_eq(a, b) + st_eq(c, d) + st_eq(a, c) + st_eq(b, d)); }
 #endif
             if (top_row[2 * k + 1].t < 0) {
-                if (LK_EDGE4 && !map && edge_eq(&top_row[2 * k], &top_row[2 * k + 2])) mid_samp(&top_row[2 * k], &top_row[2 * k + 2], &top_row[2 * k + 1]);
+                if (LK_EDGE4 && !map && edge_eq4(&top_row[2 * k], &top_row[2 * k + 2])) mid_samp(&top_row[2 * k], &top_row[2 * k + 2], &top_row[2 * k + 1]);
                 else trace_call(k * CG + G, ja, map, &top_row[2 * k + 1]);
             }
             if (bot_row[2 * k + 1].t < 0) {
-                if (LK_EDGE4 && !map && edge_eq(&bot_row[2 * k], &bot_row[2 * k + 2])) mid_samp(&bot_row[2 * k], &bot_row[2 * k + 2], &bot_row[2 * k + 1]);
+                if (LK_EDGE4 && !map && edge_eq4(&bot_row[2 * k], &bot_row[2 * k + 2])) mid_samp(&bot_row[2 * k], &bot_row[2 * k + 2], &bot_row[2 * k + 1]);
                 else trace_call(k * CG + G, jc, map, &bot_row[2 * k + 1]);
             }
         }
@@ -3138,10 +3142,10 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
         }
         const samp_t *cA = &top_row[2 * k], *cB = &top_row[2 * k + 2], *cC = &bot_row[2 * k], *cD = &bot_row[2 * k + 2];
         if (mv) Mc[0] = Mc[2];
-        else if (LK_EDGE4 && !map && edge_eq(cA, cC)) mid_samp(cA, cC, &Mc[0]);
+        else if (LK_EDGE4 && !map && edge_eq4(cA, cC)) mid_samp(cA, cC, &Mc[0]);
         else trace_call(k * CG, jb, map, &Mc[0]);
         trace_call(k * CG + G, jb, map, &Mc[1]);
-        if (LK_EDGE4 && !map && edge_eq(cB, cD)) mid_samp(cB, cD, &Mc[2]);
+        if (LK_EDGE4 && !map && edge_eq4(cB, cD)) mid_samp(cB, cD, &Mc[2]);
         else trace_call(k * CG + CG, jb, map, &Mc[2]);
         mv = true;
         if (cl_on && !mready) { for (int n = 0; n <= NF; n++) { mal[n] = (uint8_t)((cat[n] + cab[n] + 1) >> 1); mmx[n] = (uint8_t)((cmt[n] + cmb[n] + 1) >> 1); } mready = true; }
