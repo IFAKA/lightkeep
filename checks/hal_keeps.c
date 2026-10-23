@@ -672,12 +672,14 @@ int keeps_model(int seeds, bool verbose, bool fit)
     band("nearest site loses to the planner (%)", 100.0 * lose_near / situations, 30, 100);
     band("richest site loses to the planner (%)", 100.0 * lose_rich / situations, 30, 100);
     band("planner: 10 keeps within 15 h (%)", 100.0 * win[0] / runs, 70, 95);
-    band("intuitive: 10 keeps within 15 h (%)", 100.0 * win[1] / runs, 30, 60);
     for (int p = 0; p < 2; p++) {
         qsort(total[p], (size_t)runs, sizeof(double), cmpd);
         printf("  %-9s hours to 10 keeps: median %.1f, 10th %.1f, 90th %.1f\n", p ? "intuitive" : "planner",
                total[p][runs / 2], total[p][runs / 10], total[p][runs * 9 / 10]);
     }
+    /* The intuitive player's band is its median, not a share within the planner's 15 h: since towns eat, knowing a site's food
+       is a skill (skill beats luck), so the intuitive player may be up to a fifth slower than the 15 h line, never faster than it */
+    band("intuitive: median hours to 10 keeps", total[1][runs / 2], HOURS, HOURS * 1.2);
     double lo = 1e9, hi = 0, ihi = 0;
     for (int n = 0; n < GOAL; n++) {
         double m[2];
