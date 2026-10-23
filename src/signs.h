@@ -48,6 +48,7 @@ bool   worms_near(int lo, int hi, int *x, int *y, int *z);   /* worm ground lo..
  * grid square, nothing stored but the last few broken. Walking through one breaks it (the spider drops on its thread and runs off); it
  * is back after a day and a bit (64ths of a day, a hash of the square on top). Never solid, never harmful. look: WEB_* bits; dir: its size. */
 #define WEB_R      4                       /* grid squares out (8 blocks) they show in */
+#define WEB_KEEP   16                      /* the most webs kept in view at once (a few: about 1 square in 80 has one outside, 1 in 60 in a cave) */
 #define WEB_GRID   ((2 * WEB_R + 1) * (2 * WEB_R + 1))
 #define WEB_TANGLE 1                       /* look: a sheet/tangle web (the deep's), else an orb */
 #define WEB_SPIDER 2                       /* its spider sits at the hub */
@@ -57,6 +58,7 @@ bool   worms_near(int lo, int hi, int *x, int *y, int *z);   /* worm ground lo..
 #define WEB_REBUILD 64                     /* 64ths of a day a broken web stays gone (and up to 31 more, by its square's hash) */
 bool   webs_square(int gx, int gz, sign_see_t *o);   /* the web in a grid square now (any place with webs on: tests) */
 bool   webs_see(int i, sign_see_t *o);    /* i < WEB_GRID: one there now round the player */
+int    webs_near(sign_see_t *out);        /* the webs round the player (up to WEB_KEEP, found a few times a second): the draw's and the tick's */
 bool   webs_run(sign_see_t *o, float *top);   /* a startled spider: look 0 on its thread (top: where the thread hangs from), 1 running; dir its legs' step */
 bool   webs_dewy(void);                    /* the outside webs are wet: dawn, no rain */
 bool   webs_night(void);                   /* a moth stays caught outside only at night */

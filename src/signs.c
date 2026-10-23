@@ -328,11 +328,14 @@ bool worms_near(int lo, int hi, int *x, int *y, int *z)   /* a worm square lo..h
 static uint8_t web_on, web_dew, web_nite;  /* where the player is: 0 none, 1 outside (warm enough, no rain), 2 in a cave; dew; night */
 static struct { int16_t gx, gz; uint16_t t; } wbrk[4];   /* squares broken: when (now64, 0 none) */
 static struct { float x, y, z, y0, gy, vx, vz; uint8_t age, on; } wrun;   /* a startled spider: where it is, where it hung, the floor, its way, frames, on */
+static sign_see_t wlist[WEB_KEEP];         /* the webs found round the player (webs_refresh) */
+static uint8_t wn, wage, wkon, wkgen;      /* how many; frames since; what they were found for */
+static int16_t wkx, wkz;
 static int16_t wsx = INT16_MIN, wsz;       /* the last web walked by (trail) */
 static uint8_t wgen;                       /* changes whenever one breaks: the view redraws */
 int webs_seen, webs_broken, webs_nospider, webs_prey_force = -1;   /* (tests) webs_nospider: no spider at any hub; webs_prey_force: the prey outside, 0..255 (-1: the place's own) */
-static size_t webs_ram(void) { return sizeof web_on + sizeof web_dew + sizeof web_nite + sizeof wbrk + sizeof wrun + sizeof wsx + sizeof wsz + sizeof wgen + sizeof webs_seen + sizeof webs_broken + sizeof webs_nospider + sizeof webs_prey_force; }
-static void webs_clear(void) { web_on = web_dew = web_nite = 0; memset(wbrk, 0, sizeof wbrk); wrun.on = 0; wsx = INT16_MIN; wgen = 0; }
+static size_t webs_ram(void) { return sizeof web_on + sizeof web_dew + sizeof web_nite + sizeof wbrk + sizeof wrun + sizeof wsx + sizeof wsz + sizeof wgen + sizeof wlist + sizeof wn + sizeof wage + sizeof wkon + sizeof wkgen + sizeof wkx + sizeof wkz + sizeof webs_seen + sizeof webs_broken + sizeof webs_nospider + sizeof webs_prey_force; }
+static void webs_clear(void) { web_on = web_dew = web_nite = 0; memset(wbrk, 0, sizeof wbrk); wrun.on = 0; wsx = INT16_MIN; wgen = 0; wn = 0; wage = 255; }
 bool webs_dewy(void) { return web_dew; }
 bool webs_night(void) { return web_nite; }
 int webs_on(void) { return bx == INT16_MIN ? 0 : web_on; }
@@ -378,20 +381,48 @@ static bool web_surface(int x, int z, uint32_t h, int roll, sign_see_t *o)   /* 
     return true;
 }
 
-bool webs_square(int gx, int gz, sign_see_t *o)
+static bool webs_raw(int gx, int gz, sign_see_t *o)
 {
     if (!web_on || bx == INT16_MIN) return false;
     uint32_t h = hash4(gx, 0x57, gz, 0x5750);
     int roll = (int)(h & 0xFFFF);
-    if (roll >= WEB_K_CAVE) return false;          /* more than any square's: done without a look */
+    if (roll >= (web_on == 2 ? WEB_K_CAVE : WEB_K_SURF)) return false;   /* more than any square's: done without a look */
     int x = gx * SIGN_G + (int)(h >> 16 & 1), z = gz * SIGN_G + (int)(h >> 17 & 1);
     if (!in_window(x, z)) return false;
     if (!(web_on == 2 ? cave_web(x, z, h, o) : web_surface(x, z, h, roll, o))) return false;
     uint16_t t = now64();
     for (int k = 0; k < 4; k++)
         if (wbrk[k].t && wbrk[k].gx == gx && wbrk[k].gz == gz && (uint16_t)(t - wbrk[k].t) < WEB_REBUILD + (h >> 29 & 7) * 4) return false;
+    return true;
+}
+
+bool webs_square(int gx, int gz, sign_see_t *o)
+{
+    if (!webs_raw(gx, gz, o)) return false;
     if (webs_nospider) o->look &= (uint8_t)~WEB_SPIDER;
     return true;
+}
+
+/* The webs round the player, found once in a while (a sweep of the window costs a hash and a prey look a square: a draw
+   and a tick each did it a frame). Found again after 16 frames, a step to another square, a web broken, or a change of
+   place (outside or in a cave): a web broken or built is seen within half a second. */
+static void webs_refresh(void)
+{
+    sign_see_t o;
+    wn = 0; wage = 0; wkx = (int16_t)bx; wkz = (int16_t)bz; wkon = web_on; wkgen = wgen;
+    for (int i = 0; i < WEB_GRID && wn < WEB_KEEP; i++) {
+        int dx = i % (2 * WEB_R + 1) - WEB_R, dz = i / (2 * WEB_R + 1) - WEB_R;
+        if (dx * dx + dz * dz > WEB_R * WEB_R + WEB_R) continue;
+        if (webs_raw(bx + dx, bz + dz, &o)) wlist[wn++] = o;
+    }
+}
+
+int webs_near(sign_see_t *out)
+{
+    if (!web_on || bx == INT16_MIN) return 0;
+    if (wage >= 16 || wkx != bx || wkz != bz || wkon != web_on || wkgen != wgen) webs_refresh();
+    for (int i = 0; i < wn; i++) { out[i] = wlist[i]; if (webs_nospider) out[i].look &= (uint8_t)~WEB_SPIDER; }
+    return wn;
 }
 
 bool webs_see(int i, sign_see_t *o)
@@ -448,16 +479,18 @@ static void webs_tick(uint32_t frame)
             if (get(ffloor(nx), ffloor(wrun.gy + 0.2f), ffloor(nz)) == AIR && (bflag[get(ffloor(nx), ffloor(wrun.gy - 0.2f), ffloor(nz))] & F_SOLID)) { wrun.x = nx; wrun.z = nz; }
         }
     }
+    if (wage < 255) wage++;
     if (!web_on || frame % 2) return;
-    int gx = ffloor(P.x / SIGN_G), gz = ffloor(P.z / SIGN_G);
-    sign_see_t o;
-    for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
-        if (!webs_square(gx + dx, gz + dz, &o)) continue;
-        float ex = o.x - P.x, ez = o.z - P.z;
-        if (ex * ex + ez * ez < 0.55f * 0.55f && o.y + 0.4f > P.y && o.y - 0.4f < P.y + 1.7f) { webs_break(gx + dx, gz + dz); continue; }   /* walked through */
-        if (frame % 8 == 0 && ex * ex + ez * ez < 2.5f * 2.5f && (gx + dx != wsx || gz + dz != wsz)) {   /* walked by: once a square */
-            wsx = (int16_t)(gx + dx); wsz = (int16_t)(gz + dz); webs_seen++;
-            trail(TK_WEB, 0 | (o.look & WEB_SPIDER ? 1 : 0) << 2 | (o.look & WEB_SURF ? 1 : 0) << 3 | (o.look & WEB_TANGLE ? 1 : 0) << 4 | (web_dew && o.look & WEB_SURF ? 1 : 0) << 5);
+    sign_see_t l[WEB_KEEP];
+    int n = webs_near(l);
+    for (int k = 0; k < n; k++) {
+        const sign_see_t *o = &l[k];
+        float ex = o->x - P.x, ez = o->z - P.z;
+        int gx = ffloor(o->x / SIGN_G), gz = ffloor(o->z / SIGN_G);
+        if (ex * ex + ez * ez < 0.55f * 0.55f && o->y + 0.4f > P.y && o->y - 0.4f < P.y + 1.7f) { webs_break(gx, gz); continue; }   /* walked through */
+        if (frame % 8 == 0 && ex * ex + ez * ez < 2.5f * 2.5f && (gx != wsx || gz != wsz)) {   /* walked by: once a square */
+            wsx = (int16_t)gx; wsz = (int16_t)gz; webs_seen++;
+            trail(TK_WEB, 0 | (o->look & WEB_SPIDER ? 1 : 0) << 2 | (o->look & WEB_SURF ? 1 : 0) << 3 | (o->look & WEB_TANGLE ? 1 : 0) << 4 | (web_dew && o->look & WEB_SURF ? 1 : 0) << 5);
         }
     }
 }
