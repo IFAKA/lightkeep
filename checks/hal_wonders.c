@@ -21,6 +21,7 @@
 #include "svc_mem.h"
 #include "../games/lightkeep/lightkeep.h"
 
+#define VIEW_PX0 (SCREEN_W * 190)                          /* the picture without the bar of the "album keys" */
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
 static int frames, mismatches, checks, fails;
 static const char *dir;
@@ -59,8 +60,10 @@ static void shot(const char *name)
 
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
+static int freeze_tod = -1;                                /* the hour kept still while a photo is taken (live and shell pictures are of one sky) */
 static void step(uint16_t held)
 {
+    if (freeze_tod >= 0) M.tod = (uint32_t)freeze_tod;
     input_t in = {0};
     in.held = held;
     runner_step(in);
@@ -148,6 +151,41 @@ static int blooms_r(const wonder_t *w, int r, int *bad, int *grass)
         }
     return n;
 }
+
+/* Blooms in the window within r of a column. */
+static int blooms_near(int cx, int cz, int r)
+{
+    int n = 0;
+    for (int z = cz - r; z <= cz + r; z++)
+        for (int x = cx - r; x <= cx + r; x++) {
+            if (!in_window(x, z)) continue;
+            for (int yy = 1; yy < WH - 1; yy++) if (get(x, yy, z) == BLOOM) n++;
+        }
+    return n;
+}
+
+/* The picture the camera (a photo's own settings) gives now, its view rows only. */
+static uint16_t pic_buf[SCREEN_W * SCREEN_H];
+static void camera_pic(uint16_t *out)
+{
+    clouds_settle();
+    held_light(0, 0, 0, 0);
+    render_photo(true, true);
+    game_render_full(pic_buf);
+    render_photo(false, false);
+    memcpy(out, pic_buf, (size_t)VIEW_PX0 * 2);
+}
+static int pic_diff(const uint16_t *a, const uint16_t *b)    /* pixels that differ by more than a creature's edge */
+{
+    int bad = 0;
+    for (int i = 0; i < VIEW_PX0; i++) {
+        if (a[i] == b[i]) continue;
+        int dr = abs((a[i] >> 11) * 255 / 31 - (b[i] >> 11) * 255 / 31), dg = abs((a[i] >> 5 & 63) * 255 / 63 - (b[i] >> 5 & 63) * 255 / 63), db = abs((a[i] & 31) * 255 / 31 - (b[i] & 31) * 255 / 31);
+        if (dr > 24 || dg > 24 || db > 24) bad++;
+    }
+    return bad;
+}
+static uint16_t pic_click[VIEW_PX0], pic_today[VIEW_PX0], pic_open[VIEW_PX0];
 
 /* Crops on these cells, from seeds: the mean frames to ripe (cap: not all were). */
 static bool water_near(int x, int y, int z)               /* water within 4 blocks: a crop there never feels a drought */
@@ -472,13 +510,33 @@ int main(int argc, char **argv)
         int n0 = blooms_in(w, &bad, &g);
         CHECK(land_stage(w->x, w->z) == 0 && n0 == 0, "%s's land: no bloom on the day of lighting (%d, stage %d)", kind_file[best], n0, land_stage(w->x, w->z));
         svc_day = 9001; idle(TARGET_FPS + 2);
-        int n1 = blooms_in(w, &bad, &g), n1in = blooms_r(w, 16, &bad, &g);
+        int n1 = blooms_in(w, &bad, &g);
+        int nA = 0;
         blooms_in(w, &bad, &g);
         CHECK(n1 > 0 && !bad, "the next day: the first blooms (%d of %d grass, %d astray)", n1, g, bad);
         int gk;
         { int ng = lands_growing(&gk); CHECK(SES.land && ng >= 1 && gk == best, "walking in it: GROW taken up; it grows, the nearest is this one: the card can say so (%d growing)", ng); }
         M.tod = LK_DAY_LEN / 4;
-        tap(BTN_UP); idle(2); tap(BTN_R); for (int w_ = 0; w_ < 3000 && photo_rec_busy(); w_++) step(0); close_all();   /* a photo on the first day of blooms */
+        int fx = 0, fy = 0, fz = 0, fnd = 0;               /* a first-day bloom, and a camera 3.5 blocks off looking at it (its cell is read by the picture) */
+        for (int z = w->z - 16; z <= w->z + 16 && !fnd; z++)
+            for (int x = w->x - 16; x <= w->x + 16 && !fnd; x++) {
+                if (!in_window(x, z)) continue;
+                int y = colh_at(x, z);
+                if (get(x, y, z) == BLOOM && in_window(x, z - 4) && get(x, colh_at(x, z - 4), z - 4) == AIR) { fx = x; fy = y; fz = z; fnd = 1; }
+            }
+        CHECK(fnd, "a first-day bloom with room to stand before it");
+        float cx_ = (float)fx + 0.5f, cz_ = (float)fz - 3.5f;
+        stand(cx_, (float)colh_at(fx, fz - 4), cz_);
+        aim_at((float)fx + 0.5f, (float)fy + 0.5f, (float)fz + 0.5f);
+        M.tod = LK_DAY_LEN / 4; freeze_tod = (int)M.tod; idle(2);
+        nA = blooms_near(fx, fz, 8);
+        tap(BTN_UP);                                         /* D-pad up in play: the camera */
+        CHECK(scr == SC_CAMERA, "the camera before the first blooms (scr %d)", scr);
+        idle(3);
+        camera_pic(pic_click);                              /* the live picture at the click: the first day's blooms in it */
+        tap(BTN_R); for (int w_ = 0; w_ < 3000 && photo_rec_busy(); w_++) step(0); close_all();   /* a photo on the first day of blooms */
+        freeze_tod = -1;
+        stand(sx, (float)colh_at(w->x, w->z), sz);          /* (and back in the middle of its land) */
         CHECK(save_world(1), "saved");
         svc_day = 9003;
         start_world(1, -1);
@@ -520,11 +578,23 @@ int main(int argc, char **argv)
         idle(TARGET_FPS + 2);
         int nr = blooms_in(w, &bad, &g);
         CHECK(nf == 2 && get(bx, by, bz) != BLOOM && get(cx, cy, cz) != BLOOM && nr == n7 - 2, "after a reload: a picked one stays picked, none on a dug column (%d of %d)", nr, n7);
+        int nT = blooms_near(fx, fz, 8);                    /* today's, round the same spot */
+        stand(cx_, (float)colh_at(fx, fz - 4), cz_); aim_at((float)fx + 0.5f, (float)fy + 0.5f, (float)fz + 0.5f);
+        M.tod = LK_DAY_LEN / 4; freeze_tod = (int)M.tod;
+        tap(BTN_UP);
+        idle(3); camera_pic(pic_today); freeze_tod = -1;                     /* today's picture from the same place: the full crop */
+        close_all();
+        stand(sx, (float)colh_at(w->x, w->z), sz);
         photos_open_newest();
         photos_settle();
         idle(2);
-        int np = blooms_r(w, 16, &bad, &g);                 /* (the camera's window is not quite the player's: the middle of it) */
-        CHECK(scr == SC_PHOTOS && np <= n1in, "the photo of the first day holds no more than that day's blooms, never today's full crop (%d of at most %d)", np, n1in);
+        int np = blooms_near(fx, fz, 8);                    /* (what the opened photo's window holds: only the shell) */
+        game_render_full(pic_buf); memcpy(pic_open, pic_buf, (size_t)VIEW_PX0 * 2);
+        int d_click = pic_diff(pic_open, pic_click), d_today = pic_diff(pic_open, pic_today);
+        CHECK(scr == SC_PHOTOS && nA > 0 && np > 0 && np <= nA && np < nT, "the photo of the first day holds that day's blooms in view, never today's crop (%d in the photo, %d that day round it, %d today)", np, nA, nT);
+        CHECK(d_click <= VIEW_PX0 / 100, "and shows the picture of the click, blooms and all (%d pixels off)", d_click);
+        CHECK(d_today > VIEW_PX0 / 100 && d_today > 4 * d_click, "not today's picture from the same place (%d pixels off today's, %d off the click's)", d_today, d_click);
+        printf("wonders: photo blooms %d (that day %d, today %d), pixels off the click %d, off today %d\n", np, nA, nT, d_click, d_today);
         close_all();
         CHECK(blooms_in(w, &bad, &g) == nr, "back from the photos: today's again");
         CHECK(save_world(1), "saved");
