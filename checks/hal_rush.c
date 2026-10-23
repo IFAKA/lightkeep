@@ -139,7 +139,7 @@ int main(void)
     /* 2b: a click every 2 frames while it is stored : one photo, the rest refused */
     move_to(sx + 5, sz + 30, 12000);
     camera_open(); idle(20);
-    for (int i = 0; i < 3000 && (i < 2 || (photo_develop_pct() > 0 && photo_develop_pct() < 88)); i++) { step(BTN_R); step(0); if (i == 1) { live_shot(1); n++; } }
+    for (int i = 0; i < 3000 && (i < 2 || (photo_develop_pct() > 0 && photo_develop_pct() < 95)); i++) { step(BTN_R); step(0); if (i == 1) { live_shot(1); n++; } }
     idle(3);
     leave_camera();
     idle(3);
@@ -166,7 +166,7 @@ int main(void)
        after the start (the shutter may be not ready: the click then waits and is tried again), the camera left at once, and the album opened. */
     {
         static const int waits[] = {0, 3, 12, 30, 90};
-        int bar_back = 0, bar_early = 0, bar_full = 0, bars = 0, bar_last = 0, scenes = 0, taken = 0, refused0 = photo_refused, worst = 0, cut = 0, wait_max = 0;
+        int film_last = 0; int bar_back = 0, bar_early = 0, bar_full = 0, film_off = 0, film_late = 0, film_back = 0, flashes = 0, bars = 0, bar_last = 0, scenes = 0, taken = 0, refused0 = photo_refused, worst = 0, cut = 0, wait_max = 0;
         for (int prog = 0; prog < 2; prog++)
             for (int mode = 0; mode < 2; mode++)
                 for (int slot = 1; slot <= 3; slot++)
@@ -184,9 +184,14 @@ int main(void)
                         for (int i = 0; i < 3000 && photo_rec_busy(); i++) {
                             int pc = photo_develop_pct();
                             bar_back += pc < bar_last; bar_early += pc >= 100; bar_last = pc;
+                            int fr = photo_film_rows();
+                            if (pc < 95) film_off += pc != (fr * 95 / 40 ? fr * 95 / 40 : 1);      /* (the bar is the film's rows, 0 .. 95) */
+                            else film_late += fr != 40;                                          /* (the film is whole when the draw is: pack and write) */
+                            film_back += fr < film_last; film_last = fr;
                             step(0);
                         }
-                        bar_full += photo_develop_pct() == 100 && !photo_rec_busy(); bars++; bar_last = 0;
+                        bar_full += photo_develop_pct() == 100 && !photo_rec_busy(); bars++; bar_last = 0; film_last = 0;
+                        film_late += photo_film_rows() != 40;
                         leave_camera();
                         f = 0;
                         while (photo_rec_busy() && f < 3000) { step(0); f++; }
@@ -208,6 +213,7 @@ int main(void)
         printf("rush: %d scenes, %d photos, each with its shell; the shutter refused %d clicks, the longest wait %d frames; longest shell %d B of %d, %d cut\n", scenes, taken, photo_refused - refused0, wait_max, worst, SHELL_CAP, cut);
         CHECK(photo_shows == photo_shell_opens, "every photo shown was opened by a shell (%d shows, %d from a shell)", photo_shows, photo_shell_opens);
         CHECK(bar_back == 0 && bar_early == 0 && bar_full == bars && bars > 0, "the developing bar never goes back, is under 100 till the shell is stored and 100 then (%d scenes: %d back, %d early, %d full)", bars, bar_back, bar_early, bar_full);
+        CHECK(film_off == 0 && film_late == 0 && film_back == 0, "the film shows exactly the bar's rows while it is drawn, is whole from the draw's end to the store and never loses a row (%d off, %d not whole later, %d back)", film_off, film_late, film_back);
         CHECK(cut == 0, "no ordinary scene needed its shell cut (%d cuts)", cut);
     }
     printf("rush: %d checks, %d failed  (%s)\n", checks, fails, fails ? "FAIL" : "PASS");

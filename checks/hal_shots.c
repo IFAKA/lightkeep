@@ -249,8 +249,10 @@ int main(int argc, char **argv)
     shot("39b-camera-developing");                      /* (the bar, the film's top rows) */
     for (int i = 0; i < 3000 && photo_rec_busy() && photo_develop_pct() < 70; i++) step(0, 0, 0, 0, 0);
     shot("39c-camera-developing-late");
+    for (int i = 0; i < 3000 && photo_rec_busy() && photo_develop_pct() < 95; i++) step(0, 0, 0, 0, 0);
+    shot("39d-camera-saving");                          /* (the draw is done: the film whole, the bar at 95 and the words SAVING) */
     rec_wait();
-    shot("40-camera-saved");
+    shot("40-camera-saved");                            /* (the film's frame flashes in the first frames) */
     idle(70);
     {
         eye_t fe;

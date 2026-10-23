@@ -1069,12 +1069,21 @@ void photo_update(const input_t *in, int dx, int dy)
     }
 }
 
-/* How far the photo has come, 0 .. 100, from the click to the shell stored; 100 as it is stored (the camera shows that till C.saved ends), 0 when none. */
+static int film_made(void);
+
+/* The rows of the film the camera shows now (SH when whole). */
+int photo_film_rows(void)
+{
+    return rec.st == R_DRAW ? film_made() : small_has(rec.serial) ? SH : 0;
+}
+
+/* How far the photo has come, 0 .. 100, from the click to the shell stored: the draw is 0 .. 95 (film_made rows of SH), the pack 95, the write 96 .. 99
+   (its steps); 100 as it is stored (the camera shows that till C.saved ends), 0 when none. It never goes back. */
 int photo_develop_pct(void)
 {
-    if (rec.st == R_DRAW) return rec.row * 85 / LK_VIEW_H;
-    if (rec.st == R_PACK) return 88;
-    if (rec.st == R_WRITE) return 90 + 2 * rec.ws;
+    if (rec.st == R_DRAW) { int v = film_made() * 95 / SH; return v ? v : rec.row > 0; }   /* (1 once a band is drawn: the panel is up from then, as the bar's first step is a few bands in) */
+    if (rec.st == R_PACK) return 95;
+    if (rec.st == R_WRITE) return 96 + rec.ws;
     return scr == SC_CAMERA && C.saved ? 100 : 0;
 }
 
@@ -1104,6 +1113,14 @@ typedef struct {
     uint16_t pa[SW], pb[SW];
 } grab_t;
 static grab_t gr;
+
+/* The film's rows made so far in the draw: the share of the view's rows the recorder has drawn, of the small picture's SH, and no more than its bands have handed over
+   (the first few bands hand over none yet). The bar is these rows, so the film and the bar say the same thing; both are whole as the last band is drawn. */
+static int film_made(void)
+{
+    int n = rec.row * SH / LK_VIEW_H;
+    return rec.feed && gr.sj < n ? gr.sj : n;
+}
 
 #define GRAB_VH (LK_VIEW_H - (2 * BAR_H - 6) - 12) /* a little off the top and the bar; the middle of it, the picture's shape */
 
@@ -1261,6 +1278,7 @@ bool photo_pending_view(uint16_t *fb, int y0, int y1)
 uint32_t photo_pending_sig(void) { return world_loading() ? 0xffffffu * 2654435761u + (uint32_t)grid : 0; }
 
 /* The film: the small picture as far as the recorder's bands have made it, top to bottom (rows not yet made are dark). */
+#define SAVED_FLASH 4                                      /* frames the film's frame flashes as the photo is stored */
 static uint32_t film_n;
 static int film_rows;
 static void film_row(int j, uint16_t *out)
@@ -1280,7 +1298,8 @@ void photo_render(uint16_t *fb)
     if (scr == SC_CAMERA) {
         if (photo_develop_pct()) {                         /* developing: words and the bar, the film growing, the controls under */
             int pct = photo_develop_pct();
-            if (rec.st) ui_fmt(t, sizeof t, "DEVELOPING THE PHOTO  %d%%", pct);
+            if (rec.st == R_DRAW) ui_fmt(t, sizeof t, "DEVELOPING THE PHOTO  %d%%", pct);
+            else if (rec.st) ui_fmt(t, sizeof t, "SAVING THE PHOTO  %d%%", pct);
             else ui_fmt(t, sizeof t, C.replaced ? "SAVED! (OLDEST ONE REMOVED)" : "PHOTO SAVED!  %d/%d", NPH, MAX_PHOTOS);
             kit_text(fb, r.x + 8, r.y + 8, t, K_TITLE);
             const int fw = SW + 6, fh = SH + 6, fx = r.x + r.w - 8 - fw;
@@ -1288,8 +1307,9 @@ void photo_render(uint16_t *fb)
             kit_tile(fb, track, KT_IDLE);
             kit_progress(fb, (rect_t){track.x + 2, track.y + 2, track.w - 4, track.h - 4}, pct);
             if (!world_quiet()) kit_text(fb, r.x + 8, r.y + 38, "WAIT: THE WORLD IS COMING IN", K_MUTED);
-            kit_tile(fb, (rect_t){fx, r.y + 6, fw, fh}, KT_IDLE);
-            film_n = rec.serial; film_rows = small_has(rec.serial) ? SH : rec.feed ? gr.sj : 0;
+            if (C.saved > 2 * TARGET_FPS - SAVED_FLASH) kit_flash(fb, (rect_t){fx, r.y + 6, fw, fh});   /* (stored: the film's frame flashes) */
+            else kit_tile(fb, (rect_t){fx, r.y + 6, fw, fh}, KT_IDLE);
+            film_n = rec.serial; film_rows = photo_film_rows();
             kit_picture(fb, (rect_t){fx + 3, r.y + 9, SW, SH}, SW, SH, film_row);
             kit_text_c(fb, r, r.y + DEV_H - 14, HINT("STICKS: FLY, LOOK  A/B: UP, DOWN", "WASD, MOUSE  SPACE/SHIFT: UP, DOWN"), K_MUTED);
             return;
@@ -1322,7 +1342,7 @@ void photo_render(uint16_t *fb)
 
 uint32_t photo_sig(void)
 {
-    int v[14] = {NPH, shown, caption, C.saved != 0, C.flash != 0, C.replaced, scr == SC_PHOTOS && shown >= 0 ? (int)cur.day : 0, at_head(), confirm_del,
+    int v[14] = {NPH, shown, caption, (C.saved != 0) | (C.saved > 2 * TARGET_FPS - SAVED_FLASH) << 1, C.flash != 0, C.replaced, scr == SC_PHOTOS && shown >= 0 ? (int)cur.day : 0, at_head(), confirm_del,
                  grid, gsel, (int)small_ver, returning << 1 | leaving << 2 | (rec.st ? 1 + rec.row / 8 + rec.st * 64 + rec.ws * 256 : 0) << 3 | (scr == SC_CAMERA && !world_quiet()) << 20, photo_develop_pct() << 8 | gr.sj};
     uint32_t h = 2166136261u;
     const uint8_t *b = (const uint8_t *)v;

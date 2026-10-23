@@ -42,6 +42,7 @@ uint32_t photo_pending_sig(void);          /* what that picture is (0: the world
 #ifdef LK_DEV
 int photo_shells(void);                    /* tests: photos whose shell is stored; photo_rec_busy: one is being recorded or written */
 bool photo_rec_busy(void);
+int photo_film_rows(void);                 /* the rows of the camera's film (the small picture, SH = 40 when whole) shown now; tests */
 int photo_develop_pct(void);               /* the camera's bar: 0 .. 100 from the click to the shell stored (100 while "saved" shows); tests */
 extern int photo_shell_last, photo_shell_cells, photo_shell_cut;   /* tests: the last shell's bytes, the cells it holds, the items its limits left out (0 for an ordinary picture) */
 extern int photo_retries, photo_refused, photo_shows, photo_shell_opens;   /* tests: flash writes tried again, clicks the shutter was not ready for, photos shown, of them opened from a shell (all) */
