@@ -300,6 +300,9 @@ $(B)/qemu-lk-water.elf: core/gfx.c $(LKG) hal/hal_qemu.c
 $(B)/qemu-iso.elf: core/gfx.c $(ISO) hal/hal_qemu.c
 	$(ARMCC) $(ARMFLAGS) $(INC) $^ -o $@ -lgcc
 
+# The board's clock (pico/CMakeLists.txt CPU_MHZ): pico-play's default --mhz follows it.
+BOARD_MHZ := 250
+
 # make pico-play: play LIGHTKEEP on the Mac with the real Pico 2 binary (Cortex-M33 code under QEMU), shown in a
 # window at the speed the Pico 2 would run it (hal/picoplay_view.c; PICO.md, "Play at the Pico's speed").
 # picoplay-auto.elf starts straight in a world (as qemu-lk.elf does), for the check against cpu-lk.
@@ -310,7 +313,7 @@ $(B)/picoplay-auto.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
 	$(ARMCC) $(ARMFLAGS) -DLK_AUTOSTART=1 $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
 
 $(B)/pico-play: hal/picoplay_view.c hal/picoplay.h
-	$(CC) $(CFLAGS) $(INC) $(SDLC) $< -o $@ $(SDLL)
+	$(CC) $(CFLAGS) -DCPU_MHZ=$(BOARD_MHZ) $(INC) $(SDLC) $< -o $@ $(SDLL)
 
 pico-play: $(B)/picoplay.elf $(B)/pico-play
 	$(B)/pico-play
