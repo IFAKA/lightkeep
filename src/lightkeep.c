@@ -506,6 +506,28 @@ void start_world(int slot, int mode)
 #ifdef LK_AUTO_AT                                          /* (tests) start somewhere else: {dx, y, dz} from the spawn */
     { static const int at[3] = LK_AUTO_AT; P.x += (float)at[0]; P.y = (float)at[1]; P.z += (float)at[2]; }
 #endif
+#ifdef LK_AUTO_CAVE                                        /* (tests) start in a cave room near the spawn: the first spot, in a spiral of 3-block steps, with 5 blocks of air between a floor and a roof, over a 7 x 7 plus */
+    {
+        uint8_t col[5][WH];
+        static const int8_t o[5][2] = {{0, 0}, {3, 0}, {-3, 0}, {0, 3}, {0, -3}};
+        bool found = false;
+        for (int r = 0; r <= 12 && !found; r++)
+            for (int dz = -r; dz <= r && !found; dz++)
+                for (int dx = -r; dx <= r && !found; dx++) {
+                    if ((dx < 0 ? -dx : dx) != r && (dz < 0 ? -dz : dz) != r) continue;
+                    int x = ffloor(P.x) + dx * 3, z = ffloor(P.z) + dz * 3;
+                    for (int k = 0; k < 5; k++) gen_column(x + o[k][0], z + o[k][1], col[k]);
+                    for (int y = 6; y < WH - 12 && !found; y++) {
+                        bool ok = true;
+                        for (int k = 0; k < 5 && ok; k++) {
+                            for (int h = 0; h < 5 && ok; h++) ok = cell_id(col[k][y + h]) == AIR;
+                            ok = ok && cell_id(col[k][y - 1]) != AIR && cell_id(col[k][y + 5]) != AIR;
+                        }
+                        if (ok) { P.x = (float)x + 0.5f; P.y = (float)y + 1.0f; P.z = (float)z + 0.5f; found = true; }
+                    }
+                }
+    }
+#endif
     M.sx = P.x; M.sy = P.y; M.sz = P.z;
     if (mode == MODE_CREATIVE) {
         static const uint8_t kit[9] = {GRASS, DIRT, STONE, COBBLE, PLANKS, LOG, STONEBRICK, TORCH, SAND};
@@ -1583,6 +1605,8 @@ static void play_update(const input_t *in)
     update_sky();
 }
 
+void game_job(void) { world_job(); }
+
 void game_update(const input_t *in)
 {
     input_t k = *in;                       /* keyboard Q / R: the pad's L / R in menus, nothing in play */
@@ -1596,6 +1620,7 @@ void game_update(const input_t *in)
     }
     k.held &= (uint16_t)~keys; k.pressed &= (uint16_t)~keys;
     in = &k;
+    world_job_apply();                     /* (the columns the last frame's job made) */
     frame++;
     diary_input(in);
     ui_kbm = in->kbm;

@@ -164,7 +164,15 @@ static void sweep(void)
 
 int dens_list(const den_t **d)
 {
-    if (cache.n < 0 || cache.ox != ox || cache.oz != oz || (cache.ver != world_ver && now - cache.at >= 48)) sweep();   /* (a moved window at once; an edit or a streamed row only once in 48 frames: a sweep is most of this file's cost) */
+    /* A window that moved a block or two sweeps again at once only when the last sweep is 8 frames old (a flier moves a row every 3 to 7 frames, and a
+       sweep is most of this file's cost: a spike of 0.7 M insns); in between the dens that left the window are dropped (a mouth needs the 9 blocks round
+       it in the window), and the ones that came wait at the window's edge, 24 blocks off. An edit or a streamed row: once in 48 frames. */
+    bool moved = cache.ox != ox || cache.oz != oz, far = iab(cache.ox - ox) > 6 || iab(cache.oz - oz) > 6;
+    if (cache.n < 0 || far || (moved && now - cache.at >= 8) || (cache.ver != world_ver && now - cache.at >= 48)) sweep();
+    else if (moved)
+        for (int i = 0; i < cache.n;)
+            if (in_window(cache.d[i].x - 9, cache.d[i].z - 9) && in_window(cache.d[i].x + 9, cache.d[i].z + 9)) i++;
+            else { cache.n--; memmove(&cache.d[i], &cache.d[i + 1], (size_t)(cache.n - i) * sizeof cache.d[0]); memmove(&cache.fl[i], &cache.fl[i + 1], (size_t)(cache.n - i)); }
     *d = cache.d;
     return cache.n;
 }

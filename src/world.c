@@ -1105,16 +1105,39 @@ static void set_look(int col)
 static void water_spring_wake(int x, int y, int z);
 
 uint32_t world_work;                       /* what the streaming has cost since render.c's governor last read it, in thousands of instructions (a column made: 30; a row came: 300) */
-static void load_column(int x, int z, int sx, int sz)
+static void column_tail(int x, int z, int col)             /* what a made column needs on core 0 (the update): its look, edits, height, a spring */
 {
-    world_work += 30;
-    int col = sz * WIN + sx;
-    gen_column(x, z, &vox[col * WH]);
     set_look(col);
     edits_apply(x, z, col);
     update_colh(col);
     for (int y = ctop[col] - 1; y > SEA + 3 && y > ctop[col] - 12; y--)   /* (a tree may stand over it) */
         if (cell_id(vox[col * WH + y]) == WATER) { water_spring_wake(x, y, z); break; }   /* a generated spring has no edit to wake it */
+}
+static void load_column(int x, int z, int sx, int sz)
+{
+    world_work += 30;
+    int col = sz * WIN + sx;
+    gen_column(x, z, &vox[col * WH]);
+    column_tail(x, z, col);
+}
+
+/* The columns of the rows that came are made by a job (game_job) while the frame is drawn, on the board's idle core: the update only picks
+ * them (job_plan, the end of world_stream), the job makes them into the window's slots (the window's edge, where nothing is drawn: a draw
+ * never reads a pending row's columns), and the next update finishes them (job_apply: look, edits, heights, rows done). A host that
+ * does not call game_job gets the same world: job_apply makes them then, in the update. */
+#define JOB_MAX 16
+static struct { int x, z; uint8_t look, wet; } job[JOB_MAX];
+static int job_n;                                          /* columns picked */
+static bool job_made;                                      /* ... and made */
+int world_job_n(void) { return job_n; }
+
+void world_job(void)
+{
+    for (int i = 0; i < job_n; i++) {
+        gen_column(job[i].x, job[i].z, &vox[col_of(job[i].x, job[i].z) * WH]);
+        job[i].look = gen_look; job[i].wet = gen_wet;
+    }
+    job_made = true;
 }
 
 static void recompute_top(void)
@@ -1158,12 +1181,12 @@ static void near_later(int x0, int z0, int x1, int z1)
  * makes them all at once. */
 #define ROW_SLICE 12
 #ifndef ROW_MIN
-#define ROW_MIN   3
+#define ROW_MIN   2
 #endif
 #ifndef ROW_DIV
 #define ROW_DIV   8
 #endif
-#define PEND_Q    6
+#define PEND_Q    12
 static struct { int8_t z, d; int16_t k; int c, lo; } pend[PEND_Q];   /* z: a row of z; d: the inward step; k: columns made */
 static int pend_n;
 
@@ -1188,6 +1211,36 @@ static int row_run(int i, int n)                           /* up to n of row i's
     return n;
 }
 
+static void job_plan(int n)                                 /* up to n columns of the oldest rows picked for the job */
+{
+    for (int i = 0; i < pend_n && n > 0 && job_n < JOB_MAX; i++)
+        while (n > 0 && pend[i].k < WIN && job_n < JOB_MAX) {
+            int k = pend[i].k++, x = pend[i].z ? pend[i].lo + k : pend[i].c, z = pend[i].z ? pend[i].c : pend[i].lo + k;
+            if (!in_window(x, z)) continue;                    /* (gone again, or made by a later row) */
+            job[job_n].x = x; job[job_n].z = z; job_n++; n--;
+        }
+}
+
+static void job_apply(bool inline_ok)
+{
+    if (!job_n) return;
+    if (!job_made) { if (!inline_ok) return; world_job(); }
+    for (int i = 0; i < job_n; i++) {
+        int x = job[i].x, z = job[i].z;
+        if (!in_window(x, z)) continue;
+        world_work += 12;
+        gen_look = job[i].look; gen_wet = job[i].wet;
+        column_tail(x, z, col_of(x, z));
+        world_ver++;                                       /* (the map shows the window's edge) */
+    }
+    job_n = 0; job_made = false;
+    for (int i = 0; i < pend_n;) if (pend[i].k == WIN) row_done(i); else i++;
+    recompute_top();
+}
+
+/* The first thing of an update: the job of the last frame is applied (made here, in line, on a host that never calls game_job). */
+void world_job_apply(void) { job_apply(true); }
+
 static void row_came(int zrow, int c, int d)               /* the row at c came (d: towards the window's inside) */
 {
     world_work += 300;
@@ -1206,6 +1259,7 @@ static void row_came(int zrow, int c, int d)               /* the row at c came 
 /* Keep the window centred on the player: one row of WIN columns per block walked. */
 void world_stream(float px, float pz)
 {
+    job_apply(false);              /* (a second call in one update: the job planned by the first is not made yet, and waits) */
     int wx = ffloor(px) - WIN / 2, wz = ffloor(pz) - WIN / 2, rows = 0;
     while (ox < wx) {                          /* drop column x = ox, load x = ox + WIN */
         ox++; rox = (rox + 1) % WIN; rows++;
@@ -1235,14 +1289,14 @@ void world_stream(float px, float pz)
         int left = 0;
         for (int i = 0; i < pend_n; i++) left += WIN - pend[i].k;
         int n = ROW_MIN + left / ROW_DIV;                       /* (a row at once: ROW_MIN + WIN / ROW_DIV columns, fewer as it comes) */
-        while (pend_n && n > 0) n = row_run(0, n);
+        job_plan(n);
         near_run(near_n > NEAR_Q / 2 ? 2 : 1);
     }
     if (rows) { recompute_top(); world_ver++; }
 }
 
 bool world_streaming(void) { return pend_n > 0; }
-void world_stream_flush(void) { while (pend_n) row_run(0, WIN); }
+void world_stream_flush(void) { job_apply(true); while (pend_n) row_run(0, WIN); }
 
 /* The window's columns in a box (world coords, inclusive) made again (a land's new day). Plants only:
  * no column's opaque top changes, so the sky distances stand. */
@@ -1268,7 +1322,7 @@ void world_regen(int x0, int z0, int x1, int z1)
 
 void world_load(float px, float pz)
 {
-    ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; pend_n = 0;
+    ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; pend_n = 0; job_n = 0; job_made = false;
     climate_plumes_clear();
     for (int k = 0; k < WIN; k++)
         for (int i = 0; i < WIN; i++) load_column(ox + i, oz + k, i, k);
@@ -1856,5 +1910,5 @@ void world_waiting(int *crops, int *saplings)
     }
 }
 
-size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof ctop + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof hl + sizeof wq + sizeof wcol +
+size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof hl + sizeof wq + sizeof wcol +
                               sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed; }

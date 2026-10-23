@@ -68,12 +68,15 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
    the update's and the sound's cycles (x 4.4) first; the drawing runs at about 1.5 cycles an instruction (PICO.md). The update is what the host
    measured (svc_update_insns: 30 k when still, 0.3 M at a walk as rows stream in, 0.6 M in its spikes, 2 M at night with hunters about); the
    budget keeps the largest of the last 30 frames (peak held), so it does not move with every spike. At 250 MHz: 10.6 M with a still update, 6.2 M at a walk. */
+#ifndef LK_JOB_COL
+#define LK_JOB_COL 75000                   /* instructions a streamed column takes in the job (gen_column; measured 40-75 k) */
+#endif
 #if LK_GOV
 __attribute__((weak)) uint32_t svc_update_insns(void) { return 0; }
 static uint32_t gov_upd;                   /* the update's instructions, peak held, decaying over 30 frames */
 static uint32_t gov_budget(void)             /* (unsigned: an update of over 1.9 M instructions leaves no budget, 0, and the coarsest level; it must not wrap round to 4 G) */
 {
-    const uint32_t have = 2u * 33333u * LK_MHZ, spent = 2u * (LK_UPD_INSNS + gov_upd) * 44u / 10u;
+    const uint32_t have = 2u * 33333u * LK_MHZ, spent = 2u * (LK_UPD_INSNS + gov_upd) * 44u / 10u + (uint32_t)world_job_n() * LK_JOB_COL * 44u / 10u;   /* (the job's columns run on the other core during the draw: their cycles count once) */
     return spent >= have ? 0u : (have - spent) * 10u / 15u;   /* (the update runs on core 0 while core 1 waits: its cycles count twice) */
 }
 #define LK_GOV_BUDGET gov_budget()
