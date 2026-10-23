@@ -32,6 +32,7 @@ gov      for s in still walk turn tree heavy; do build/gov $s || exit 1; done; e
 chunk    for s in walkdiag flyturn; do build/chunk $s 300 || exit 1; CHUNK_FAROFF=1 build/chunk $s 300 >/dev/null || exit 1; done; if CHUNK_FAROFF=1 CHUNK_FOG56=1 build/chunk flyturn 300 >/dev/null; then echo chunk: the hard-edge check passed the old far-off look; exit 1; fi; echo chunk: no hole ahead in a walk or a flight, no hard ground/sky edge with the far view on or off
 govnight build/gov-night still
 places   build/places
+marker   build/marker | tail -1
 arrive   build/arrive
 names    build/names | tail -1
 grid     build/grid build/out/grid | tail -1

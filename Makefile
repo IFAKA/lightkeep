@@ -148,6 +148,8 @@ $(call game,chunk,chunk,$(LKT_) hal/hal_chunk.c)
 $(call game,farpic,chunk,$(LKT_) hal/hal_farpic.c)
 # build/places [dir]: getting home (places, the arrow, the way back, beds)
 $(call tool,places,t,$(LKT_) hal/hal_places.c)
+# build/marker: where the guide's marker sits on the screen, and three wrong rules that must fail (hal/hal_marker.c)
+$(call tool,marker,plain,hal/hal_marker.c games/lightkeep/marker.c)
 # build/names [dir]: names (ideas, the letter entry completing words, a keyboard typing)
 $(call tool,names,t,$(LKT_) hal/hal_names.c)
 # build/spring [dir]: a picture of a spring after it has run (hal_spring.c)
@@ -295,10 +297,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 # build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
-BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid photoview shell doors grave title gov gov-night chunk places arrive \
+BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid photoview shell doors grave title gov gov-night chunk places marker arrive \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
-LK_CHECKS := light headless-lk headless-lk-night caves shots grid photoview shell doors grave title gov gov-night chunk places arrive names balance wonders diary trail \
+LK_CHECKS := light headless-lk headless-lk-night caves shots grid photoview shell doors grave title gov gov-night chunk places marker arrive names balance wonders diary trail \
         report alloc night craft tiles sound whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless
