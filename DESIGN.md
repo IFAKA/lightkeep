@@ -11,11 +11,13 @@ simulated on the Mac (`make sdl-lk`, `make web-lk`). Own code, art and names. Th
 Clash Royale for ten years. Fun is real decisions, where skill beats luck and beats stats, and progress means
 building abstractions (a layer that does a solved chore for good) rather than bigger numbers. No endgame.
 
-**Creative is the same world.** Only the player's powers differ: flight, no harm, hunger or air, every block
-and recipe free and never used up, a block breaks at once and drops nothing, a ruin's walls and a dungeon's locks
-give way, and the night's hunters come as ever but let you be (build/moon). Everything else runs as in
-survival: the night's hunters and its danger, the lights and their beams, towns and their raids, regions,
-dungeons, ruins' traps, thin ice, the living land, the plan, goals and the album.
+**There is no creative mode for players.** The game is one game, one loop: the world's hungry animals answer what you grow and
+store (PLAN.md 17.3), and a mode with no stakes (flight, no harm, free blocks, hunters that let you be) is not part of that loop.
+A build with `LK_DEV` has one for testing, the same world with only the player's powers differ: flight, no harm, hunger or air,
+every block and recipe free and never used up, a block breaks at once and drops nothing, a ruin's walls and a dungeon's locks give
+way, and the night's hunters come as ever but let you be (build/moon). `LK_DEV_MENU` adds its row to the new-world screen
+(`make sdl-lk DEV=1`); every check builds with `LK_DEV` and still runs creative worlds. A creative save loaded in a build without
+it is played as survival.
 
 **The yardstick** (HISTORY.md, "What the best game means"): a player's lifetime return, judged like a
 portfolio. Each driver of fun decays with exposure. The allocator (alloc.c) picks the one each visit leads

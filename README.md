@@ -38,9 +38,9 @@ In the world click the window to capture the mouse. Closing the window saves.
 | Hotbar | wheel or Z / C | bumpers or D-pad left/right |
 | Inventory + crafting | E or Tab | Back / View |
 | Pause (saves) | Esc (also frees the mouse) | Start |
-| Fly (creative) | double-tap Space | double-tap A |
+| Fly (creative; developer build only, `make sdl-lk DEV=1`) | double-tap Space | double-tap A |
 
-- Modes: Survival and Creative worlds (3 save slots, optional 6-letter world code to share a world),
+- Modes: Survival worlds (Creative only in a developer build, `make sdl-lk DEV=1`) (3 save slots, optional 6-letter world code to share a world),
   Today's Race (in the world list: same world for everyone today, race to an iron pickaxe, the time
   comes with a proof code a friend's console can check).
 - Built for kids 7-12 (parents buy it): pets (feed a boar apples or a bunny seeds twice, name it,
