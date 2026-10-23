@@ -646,7 +646,7 @@ void ui_overlays(uint16_t *fb)
     }
     char vl[3][48];
     int vc;
-    if (vault_hud(vl, &vc) || ruin_hud(vl, &vc) || siege_hud(vl, &vc) || march_hud(vl, &vc) || keep_hud(vl, &vc)) {         /* (or a BEACON in hand: the site here, before placing it) */                              /* a vault's door: the room's hunters, the torches' calm, the chest */
+    if (siege_hud(vl, &vc) || march_hud(vl, &vc) || keep_hud(vl, &vc)) {         /* (or a BEACON in hand: the site here, before placing it) */                              /* a door panel: three lines and a colour */
         int sc = 2, w = 0;                                 /* the toast size: the body size, like every reading text */
         for (int i = 0; i < 3; i++) if (ui_text_w(vl[i], sc) > w) w = ui_text_w(vl[i], sc);
         int lh = sc * 8 + 2, ph = 3 * lh + 4, x = VX + (LK_VIEW_W - w) / 2 - 5, y = HUD_TOP - 3 - ph;

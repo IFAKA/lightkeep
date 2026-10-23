@@ -14,8 +14,6 @@ mkdir -p $L $C $T
 CHECKS='
 lint     games/lightkeep/lint-ui.sh
 balance  build/balance | tail -1
-ruinsbal build/balance --ruins | tail -1 | grep PASS
-vaultsbal build/balance --vaults | tail -1 | grep PASS
 keepsbal build/balance --keeps | tail -1 | grep PASS
 seed1    build/headless-lk 3000 1
 seed2    build/headless-lk 3000 2 > /dev/null && echo "seed 2 ok"
@@ -50,9 +48,7 @@ otter    build/otter
 lives    build/lives
 dark     build/dark | tail -1 | grep PASS
 lands    build/dark --lands | tail -1 | grep PASS
-vaults   build/vaults
 keeps    build/keeps
-ruins    build/ruins
 climate  build/climate
 body     build/body
 wild     build/wild

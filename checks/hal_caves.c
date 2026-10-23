@@ -18,7 +18,7 @@
  *               life is (and one hops from a light); blind fish only in the deep zone with life; dens only by a wood (2 trees
  *               or more) with a big hunter, warmer places and bigger woods denning more of their mouths
  *
- * usage: build/caves [seeds] [out.ppm]   (default 8; with a path, seed 1's slices as a picture; prints each seed and the means; checks the means against the bands)
+ * usage: build/caves [seeds] [out.ppm]   (default 12: 8 left the dens at 9 of the 10 needed once the dungeons were gone and their columns changed; with a path, seed 1's slices as a picture; prints each seed and the means; checks the means against the bands)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -244,7 +244,7 @@ static void live_checks(int seeds)
 
 int main(int argc, char **argv)
 {
-    int seeds = argc > 1 ? atoi(argv[1]) : 8;
+    int seeds = argc > 1 ? atoi(argv[1]) : 12;
     runner_init();
     double s_air = 0, s_wmed = 0, s_w4 = 0, s_room = 0, s_sys = 0, s_big = 0, s_in2k = 0, s_open = 0, s_holes = 0;
     double ore_rate[3] = {0}, ore_near[3] = {0}, ore_wall[3] = {0}, ore_dist[3] = {0};

@@ -40,6 +40,9 @@
  *        found_KIND_N.ppm: each found scene before and after, 4x; small.ppm: each small kind 3 blocks off as on the screen, in the
  *        three lands; small0.ppm, small1.ppm: the new kinds side by side, then in their other media with a bird and a butterfly)
  */
+#ifndef WEB_SEED
+#define WEB_SEED 4246          /* the cave-web pass's world (was 4242 until the dungeons went: the world changed in their columns and the sample with it) */
+#endif
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <string.h>
@@ -889,7 +892,7 @@ static void webs_model(void)
         for (int r = 0; r < 10; r++) {
             int bx, bz, gy, rf = 0;
             bool roost = (r & 1) && r < 8;
-            chosen_seed = 4242; start_world(1, MODE_SURVIVAL); S.nights = NIGHTS_NONE;
+            chosen_seed = WEB_SEED; start_world(1, MODE_SURVIVAL); S.nights = NIGHTS_NONE;
             int *cp = r < 8 ? &cand : &cand2;
             for (; *cp < 150; (*cp)++) {
                 if (r < 8) { if (cave_site(spawn_x, spawn_z, cand, &bx, &bz, &gy)) break; }

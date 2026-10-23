@@ -15,10 +15,8 @@ enum { HC_OTHER, HC_BITE, HC_FALL, HC_DROWN, HC_STARVE, NHC };   /* what hurt (B
 #define HC_COLD NHC                        /* the cold (body.c): in the trail only, the tally's record is full */
 enum { TE_CRAFT, TE_CRAFT_ALL, TE_CRAFT_NONE, TE_MOVE, TE_SORT, TE_TRASH, TE_UNTRASH, TE_FULL,
        TE_TOAST, TE_SEL, TE_JUMP, TE_TRAVEL, TE_PLAN, TE_SLEEP, NTE };   /* things done, counted */
-enum { TR_SEEN, TR_WOKE, TR_CLEARED, TR_BY_ROOM, TR_BY_PIT, TR_BY_GATE, TR_FELL, TR_PAID, TR_TRAPPED, TR_DISARMED, TR_DIED, NTR };   /* in ruins: visits, rooms woken and cleared, the way to the chest, falls, gates paid, traps taken or disarmed, deaths */
 enum { TS_SET, TS_CAME, TS_BEATEN, TS_PASSED, NTS };   /* the storyteller's sieges (before milestone 13): announced, met, beaten, passed */
 enum { TD_NIGHT, TD_HELD, TD_BITES, TD_STOP_WALL, TD_STOP_WATER, TD_STOP_LIGHT, TD_KILL, TD_PUSH, TD_PUSH_STOP, NTD };   /* the dark (milestone 13): nights, held, bites, stops by defence, raiders killed, pushes, pushes met at the other mouth (mouths changed, nests scouted, walls broken: the trail's TK_MOUTH, TK_SCOUT) */
-enum { TV_TRIP, TV_ROOM, TV_CLEAR, TV_TORCH, TV_MEAL, TV_DIED, NTV };   /* in vaults (milestone 11: the kit the player really brings) */
 typedef struct {
     uint32_t seq;                          /* the diary record's: 0 = empty */
     uint8_t  ver, pad_[3];
@@ -37,9 +35,7 @@ typedef struct {
     uint16_t first_craft;                  /* seconds in when the first thing was crafted, 0 none */
     uint16_t first_menu;                   /* seconds in when a screen first opened, 0 none */
     uint16_t first_lit;                    /* seconds in when the first light was lit, 0 none (the diary says 0 lights lit in an hour's play) */
-    uint8_t  vault[NTV];                   /* TV_*: trips, rooms woken, cleared, torches lit and meals eaten inside, deaths inside */
-    uint8_t  kit_t[8], kit_f[8];           /* at each trip's start, torches and food carried: 0 1 2 3 4 5-6 7-9 10+ */
-    uint8_t  ruin[NTR];                    /* TR_* */
+    uint8_t  gone_[33];                    /* the dungeon (6), kit (16) and ruin (11) counters, removed with them: kept so records keep their layout */
     uint8_t  dark[NTD];                    /* TD_* (version 2; version 1 had siege[NTS] and a pad here: build/report moves its tail) */
     uint16_t swings[3];                    /* attacks on a creature: at full charge, too soon; swings that missed (0 in older records) */
     uint8_t  food_s[8];                    /* each minute in play, the food stock (food_stock): 0-9 10-19 20-29 30-39 40-45 46-59 60-79 80+ */
@@ -66,8 +62,6 @@ void tally_kill(int type);
 void tally_swing(bool full);               /* an attack on a creature, at full charge or not */
 void tally_miss(void);                     /* a swing at nothing */
 void tally_tamed(int type);
-void tally_vault(int e);                   /* TV_*; TV_TRIP also counts the kit carried */
-void tally_ruin(int e);                    /* TR_* */
 void tally_dark(int e);                    /* TD_* */
 bool tally_get(uint32_t seq, tally_t *t);  /* the record kept beside diary record seq */
 const tally_t *tally_now(void);            /* tests: this visit's record so far */

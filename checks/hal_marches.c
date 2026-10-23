@@ -454,6 +454,23 @@ int main(void)
     CHECK(marches_claimed() == 9 && net_have(NKR + NP_TORCH) == nt && net_have(NKR + NP_LANTERN) == nl, "after a reload: 9 claimed, the products kept");
     CHECK(keep_get(live) && !memcmp(keep_get(live)->site, site, sizeof site), "a march keep's land, recomputed");
     CHECK(march_at(mx, mz, &ring, &sector) == MS_SETTLED && march_record(set) == day0 && march_mastered(u < 0 ? 0 : u) >= (u < 0 ? 0 : 1), "settled, the record, the mastery kept");
+    /* a VXH3 slot still loads: the removed dungeon (164 B), kit (136 B) and ruin (132 B) records sit between keeps, siege and marches */
+    {
+        CHECK(save_world(1), "saved again");
+        size_t end = svc_len[1], pm = end - (marches_size() + dark_size() + guards_size() + fish_size() + eco_size()), ps = pm - siege_size(), pk = ps - keeps_size();
+        static uint8_t old[SVC_MEM_CAP + 512];
+        size_t n = 0;
+        memcpy(old, svc_mem[1], pk); n = pk;       memset(old + n, 0, 164); n += 164;
+        memcpy(old + n, svc_mem[1] + pk, ps - pk); n += ps - pk; memset(old + n, 0, 136); n += 136;
+        memcpy(old + n, svc_mem[1] + ps, pm - ps); n += pm - ps; memset(old + n, 0, 132); n += 132;
+        memcpy(old + n, svc_mem[1] + pm, end - pm); n += end - pm;
+        old[3] = '3';                              /* "VXH4" read as bytes: V X H 4 */
+        memcpy(svc_mem[1], old, n); svc_len[1] = n;
+        start_world(1, -1);
+        idle(4);
+        CHECK(marches_claimed() == 9 && net_have(NKR + NP_TORCH) == nt && net_have(NKR + NP_LANTERN) == nl, "an old (VXH3) slot: its records read past the removed ones (9 claimed, products kept)");
+        CHECK(march_at(mx, mz, &ring, &sector) == MS_SETTLED && march_record(set) == day0, "an old (VXH3) slot: marches after the removed records are the right bytes");
+    }
     open_keeps_tab();
     idle(8); shot("marches-8-late");
     back_to_play();

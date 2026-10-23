@@ -4,7 +4,7 @@
  *
  * The loop: punch trees -> craft planks, sticks, a crafting table -> wooden,
  * stone, iron tools (each tier mines the next ore) -> survive nights when
- * the land's hungry hunters come out -> farm, hunt boars, loot dungeon chests ->
+ * the land's hungry hunters come out -> farm, hunt boars ->
  * find Sky Gems deep down -> craft the Beacon and light it under the open sky
  * (the ending). Creative mode builds freely; Today's Race gives everyone the
  * same world today and times the race to an iron pickaxe. Along the way:
@@ -112,7 +112,7 @@ bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a 
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + climate_ram() + body_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + vaults_ram() + keeps_ram() + marches_ram() + siege_ram() + ruins_ram() + travel_ram() + alloc_ram() + audio_ram() + eco_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + fish_ram() + dens_ram() + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + climate_ram() + body_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + keeps_ram() + marches_ram() + siege_ram() + travel_ram() + alloc_ram() + audio_ram() + eco_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + fish_ram() + dens_ram() + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
@@ -495,7 +495,7 @@ void start_world(int slot, int mode)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
-    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); marches_clear(); siege_clear(); ruins_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
+    lands_clear(); sky_clear(); keeps_clear(); marches_clear(); siege_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
     photos_clear();
     if (cur_slot > 0) photos_erase(cur_slot);              /* a new world has no photos, whatever was in the slot */
     M.seed = seed; M.mode = (uint8_t)mode; M.day = 1; M.tod = LK_START_TOD; M.start = (uint8_t)(season_of_date() + 1); M.season = M.start;
@@ -550,14 +550,14 @@ static void load_title_world(void)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
-    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); marches_clear(); siege_clear(); ruins_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
+    lands_clear(); sky_clear(); keeps_clear(); marches_clear(); siege_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
     cur_slot = S.last_slot;                                /* behind the title: the world played last */
     bool saved = cur_slot > 0 && load_world(cur_slot);
     if (!saved) {                                          /* none (or it was deleted): the stock one */
         memset(&M, 0, sizeof M);
         memset(graves, 0, sizeof graves);
         guide_clear();
-    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); marches_clear(); siege_clear(); ruins_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
+    lands_clear(); sky_clear(); keeps_clear(); marches_clear(); siege_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
         photos_clear();
         M.tod = LK_DAY_LEN / 4; M.day = 1;
         world_reset(TITLE_SEED);
@@ -578,7 +578,7 @@ void title_photos(int slot, bool grid)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
-    lands_clear(); sky_clear(); vaults_clear(); keeps_clear(); marches_clear(); siege_clear(); ruins_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
+    lands_clear(); sky_clear(); keeps_clear(); marches_clear(); siege_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
     cur_slot = slot;                                       /* the wall reads and deletes this world's photos; nothing else saves */
     if (load_world(slot)) { if (grid) photos_open(); else photos_open_newest(); }
     if (scr != SC_PHOTOS) load_title_world();              /* unreadable: the title as it was */
@@ -629,13 +629,6 @@ static void wear(void)
     }
 }
 void tool_wear(int n) { while (n-- > 0 && held_slot()->n) wear(); }
-
-/* A ruin's trapped chest, opened or hit: the trap goes off, or the pickaxe in hand disarms it. */
-static void ruin_trap(int x, int y, int z)
-{
-    slot_t *s = held_slot();
-    ruin_touch(x, y, z, s->n && items[s->id].kind == K_PICK);
-}
 
 /* A pickup is a quiet tick under the break sound that made it, the same pitch every time (no rising ladder). */
 static uint32_t pick_at;
@@ -857,7 +850,7 @@ static void break_block(int x, int y, int z, int b, bool drops)
     drop_unheld(x, y, z + 1); drop_unheld(x, y, z - 1);
     if (CREATIVE()) return;
     if (drops) give_drop(b, x, y, z);
-    if (b == CHEST) { vault_touch(x, y, z); ruin_trap(x, y, z); loot_chest(x, y, z); }   /* broken unopened: the loot still comes out */
+    if (b == CHEST) { loot_chest(x, y, z); }   /* broken unopened: the loot still comes out */
     wear();
     if (b == LOG || b == LOG_X || b == LOG_Z) goal(G_LOG);
     if ((b == STONE || b == COBBLE) && drops) goal(G_STONE);
@@ -869,12 +862,10 @@ static void eat(void)
 {
     slot_t *s = held_slot();
     if (P.food >= 20 && M.mode != MODE_DAILY && P.hp >= 20) { toast("YOU ARE NOT HUNGRY", "FEED A BOAR OR BUNNY?"); return; }
-    if (vault_room_in(ffloor(P.x), ffloor(P.y), ffloor(P.z)) >= 0 && !vault_kit_take(1)) return;
     if (s->id == I_RAW_MEAT && !meat_told) { meat_told = true; toast("RAW MEAT FILLS YOU A LITTLE", "COOKED IN A FURNACE: MORE"); }   /* answer */
     P.food += items[s->id].food;
     if (P.food > 20) P.food = 20;
     tally_spent(s->id, 1); trail(TK_EAT, s->id);
-    if (vault_room_in(ffloor(P.x), ffloor(P.y), ffloor(P.z)) >= 0) tally_vault(TV_MEAL);
     if (--s->n == 0) s->id = 0;
     sfx(SFX_EAT);
     P.swing_t = 10;                                        /* the hand brings it up */
@@ -1048,7 +1039,6 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
 {
     if (door_press) return;
     int id = held_id();
-    if (ruin_gate_use(h->x, h->y, h->z)) { door_press = true; return; }   /* a ruin's gate: pay and open, or its price */
     if (!(sneak && id)) {                                   /* sneak with something in hand: skip the block, like Minecraft */
         if (h->b == TABLE) { menu_open(SC_INV, ST_TABLE); sfx(SFX_OK); return; }
         if (h->b == FURNACE) { menu_open(SC_INV, ST_FURNACE); sfx(SFX_OK); return; }
@@ -1056,11 +1046,6 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
             int free = 0;
             for (int i = 0; i < INV_N; i++) free += !P.inv[i].n;
             if (free < 4) { door_press = true; toast_now("YOUR BAG IS NEARLY FULL", "MAKE ROOM, THEN OPEN IT"); return; }   /* answer: nothing lost */
-            if (vault_locked(h->x, h->y, h->z)) {          /* a vault's chest: its room's hunters first */
-                door_press = true; sfx(SFX_NO); toast_now("HUNTERS GUARD THIS CHEST", "A TORCH HOLDS ONLY THE SHY"); return;   /* answer */
-            }
-            vault_touch(h->x, h->y, h->z);                 /* a vault's chest wakes its room */
-            ruin_trap(h->x, h->y, h->z);                   /* a ruin's may be trapped */
             if (set_block(h->x, h->y, h->z, CHEST_OPEN)) loot_chest(h->x, h->y, h->z);
             return;
         }
@@ -1139,8 +1124,6 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         vox[col * WH + qy] = (uint8_t)keep;
         if (trap) return;
     }
-    if (ruin_no_place(qx, qy, qz)) return;
-    if (place == TORCH && vault_room_in(qx, qy, qz) >= 0 && !vault_kit_take(0)) return;
     if (!(wall ? set_wall_torch(qx, qy, qz, wall) : set_block(qx, qy, qz, place))) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return; }
     sfx_ground(ground_at(place, qx, qy, qz)); sfx_block(place, 2, hash4(qx, qy, qz, 6));
     P.swing_t = 10;                                        /* the hand swings as it places */
@@ -1151,7 +1134,6 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
     pets_saw_place(place);
     if (!CREATIVE()) { slot_t *s = held_slot(); if (--s->n == 0) s->id = 0; }
     if (place == TORCH) goal(G_TORCH);
-    if (place == TORCH && vault_room_in(qx, qy, qz) >= 0) tally_vault(TV_TORCH);
     if (place == BEACON) {
         wonders_refresh();                                  /* its own pillar */
         if (sky_at(qx, qy + 1, qz) == 0) {
@@ -1359,7 +1341,7 @@ static void play_update(const input_t *in)
     if (P.pitch < -1.45f) P.pitch = -1.45f;
 
     if ((pressed & BTN_UP) && cur_slot > 0) { camera_open(); sfx(SFX_OK); return; }   /* D-pad up: the camera, one press */
-    if ((pressed & BTN_DOWN) && !vault_kit_next()) guide_next();                     /* D-pad down: the arrow to the next thing */
+    if (pressed & BTN_DOWN) guide_next();                     /* D-pad down: the arrow to the next thing */
     if (pressed & (BTN_Y | BTN_RIGHT)) P.sel = (P.sel + 1) % 9, P.atk_t = 0;   /* a new hand starts its charge over */
     if (pressed & (BTN_X | BTN_LEFT))  P.sel = (P.sel + 8) % 9, P.atk_t = 0;
     if ((pressed & BTN_A) && CREATIVE()) {         /* double-tap jump toggles flight, as in Minecraft */
@@ -1512,12 +1494,6 @@ static void play_update(const input_t *in)
         } else if (h.b == GRAVE) {                             /* no digging: it opens at once, no tool wears */
             if (!grave_hit) grave_open(h.x, h.y, h.z);
             grave_hit = true;
-            mine_y = -1; mine_prog = 0;
-        } else if (h.b == CHEST && vault_locked(h.x, h.y, h.z)) {   /* guarded: not opened, not broken */
-            if (pressed & BTN_R) toast_now("HUNTERS GUARD THIS CHEST", "A TORCH HOLDS ONLY THE SHY");   /* answer */
-            mine_y = -1; mine_prog = 0;
-        } else if (h.b && ruin_holds(h.x, h.y, h.z)) {        /* a ruin's shell: its ways in are the call */
-            if (pressed & BTN_R) toast_now("RUIN STONE HOLDS", NULL);
             mine_y = -1; mine_prog = 0;
         } else if (h.b && (pressed & BTN_R) && worm_take(h.x, h.y, h.z)) {   /* a worm up on it: picked up, the block untouched */
             give(I_WORM, 1);
@@ -1705,7 +1681,7 @@ static uint32_t hud_sig(void)
 static void remember(void)
 {
     make_vsig(&shown_v);
-    shown_hud = hud_sig(); shown_vault = vault_sig() ^ keep_sig() ^ march_sig() ^ siege_sig() ^ ruin_sig(); shown_toast = toast_sig(); shown_menu = menu_sig(); shown_guide = guide_sig(); shown_scr = scr;
+    shown_hud = hud_sig(); shown_vault = keep_sig() ^ march_sig() ^ siege_sig(); shown_toast = toast_sig(); shown_menu = menu_sig(); shown_guide = guide_sig(); shown_scr = scr;
     shown_rect = menu_panel();
     shown_ingame = menu_in_game();
 }
@@ -1848,7 +1824,7 @@ void game_plan(dirty_t *dirty)
             if (scr != shown_scr && scr != SC_PLAY && world > LK_VIEW_W * LK_VIEW_H / 10) { dirty->n = 0; dirty->r[dirty->n++] = (rect_t){VX, VY, LK_VIEW_W, LK_VIEW_H}; whole = true; }
         }
         if (hud_sig() != shown_hud) push_outside(dirty, (rect_t){VX, HUD_TOP, LK_VIEW_W, VY + LK_VIEW_H - HUD_TOP}, mr);
-        if ((vault_sig() ^ keep_sig() ^ march_sig() ^ siege_sig() ^ ruin_sig()) != shown_vault) push_outside(dirty, (rect_t){VX, VAULT_Y, LK_VIEW_W, VAULT_H}, mr);
+        if ((keep_sig() ^ march_sig() ^ siege_sig()) != shown_vault) push_outside(dirty, (rect_t){VX, VAULT_Y, LK_VIEW_W, VAULT_H}, mr);
         if (toast_sig() != shown_toast) push_outside(dirty, (rect_t){VX, VY, LK_VIEW_W, TOAST_H + 4}, mr);
         if (guide_sig() != shown_guide) push_outside(dirty, (rect_t){VX, GUIDE_Y, LK_VIEW_W, GUIDE_H}, mr);
         if (!over && !rect_empty(mr) && menu_sig() != shown_menu) add_rect(dirty, mr);

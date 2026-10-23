@@ -20,7 +20,7 @@
  * Players see what the game would show (site numbers, rules, costs, stores, rates) and nothing else:
  *   planner: every option on offer, each followed for LOOK hours by the gut rule; the best score
  *   gut:     the first affordable option in the list's order (nearest, first-listed kind)
- * With nothing affordable the player takes a vault or ruin trip (a quarter hour, ore by hand):
+ * With nothing affordable the player takes a trip (a quarter hour, ore by hand):
  * there is no waiting, by construction; the bands check what the decisions are like.
  *
  * usage: build/balance --works [seeds=60] [-v]

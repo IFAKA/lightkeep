@@ -33,6 +33,7 @@ bool leaf_apple(int x, int y, int z);                 /* this leaf holds a ripe 
 uint32_t apple_sig(void);                             /* changes when the apples shown change */
 size_t food_ram(void);
 int  wild_meat(uint32_t r);                           /* a boar's meat, r random */
+typedef struct { uint8_t id, n; } loot_t;      /* one kind and how many a chest gave */
 #define LOOT_N 10
 int  chest_loot(int x, int y, int z, loot_t *out, int *hat, bool *jackpot);   /* what it gave: how many kinds */
 int  weapon_damage(int held);                  /* at full charge */

@@ -1,7 +1,7 @@
 /*
  * items.c - what things are: item names and kinds, how long a block takes to
  * break with which tool and what it drops, the recipes, the inventory, and
- * dungeon chest loot.
+ * chest loot.
  */
 #include "lightkeep.h"
 
@@ -402,7 +402,7 @@ void craft(int r)
 }
 
 /* ---------- chests: loot is a function of the chest's position ----------
- * A dungeon chest: coal, iron, food, seeds, sometimes a gem or a sword, and 1 in 16
+ * A plain chest: coal, iron, food, seeds, sometimes a gem or a sword, and 1 in 16
  * a jackpot (three sky gems). A wonder's chest: richer, with what its place is
  * known for, and 1 in 3 a hat not had yet (a golden wonder's always): a surprise,
  * never promised, so finding hats stays a find. What it gave is listed (out). */
@@ -429,20 +429,6 @@ int chest_loot(int x, int y, int z, loot_t *out, int *hat, bool *jackpot)
     wonder_t w;
     lo = out; nlo = 0; *hat = 0; *jackpot = false;
     bool wonder = wonder_at(x, z, &w) && !w.nochest && x == w.ax + w.kx && y == w.ky && z == w.az + w.kz;
-    vault_t v;
-    int k;
-    if (!wonder && vault_chest(x, y, z, &v, &k)) {         /* a vault's chest: what its door showed */
-        loot_t vl[3];
-        int n = vault_loot(&v, k, vl, jackpot);
-        for (int i = 0; i < n; i++) take(vl[i].id, vl[i].n);
-        return nlo;
-    }
-    loot_t rl[3];
-    int rn;
-    if (!wonder && ruin_chest(x, y, z, rl, &rn)) {         /* a ruin's: what its HUD showed */
-        for (int i = 0; i < rn; i++) take(rl[i].id, rl[i].n);
-        return nlo;
-    }
     if (!wonder) {
         take(I_COAL, 2 + (int)(r % 5));
         take(I_IRON, 1 + (int)((r >> 4) % 3));

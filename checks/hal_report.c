@@ -40,9 +40,6 @@ void tally_crafted(int id) { (void)id; }
 void tally_got(int id, int n, int left) { (void)id; (void)n; (void)left; }
 void tally_spent(int id, int n) { (void)id; (void)n; }
 void trail(int kind, int arg) { (void)kind; (void)arg; }
-bool vault_chest(int x, int y, int z, vault_t *v, int *k) { (void)x; (void)y; (void)z; (void)v; (void)k; return false; }
-int  vault_loot(const vault_t *v, int k, loot_t *out, bool *rare) { (void)v; (void)k; (void)out; (void)rare; return 0; }
-bool ruin_chest(int x, int y, int z, loot_t *out, int *n) { (void)x; (void)y; (void)z; (void)out; (void)n; return false; }
 
 static const char *const act_name[NDA] = {"move", "dig", "build", "fight", "photo", "menu", "still", "idle"};
 static const char *const end_name[] = {"switched off", "goodbye card", "time limit", "title", "window closed"};
@@ -195,7 +192,7 @@ static void tally_report(void)
     if (!nt) { printf("\nTALLY: no visits counted yet\n"); return; }
     uint32_t sec[TY_SCR] = {0}, prs[TY_SCR] = {0}, opn[TY_SCR] = {0}, btn[16] = {0}, hb[9] = {0}, ev[NTE] = {0}, hp[NHC] = {0};
     uint32_t it[7][TY_ID] = {{0}}, hu[NHC] = {0}, di[NHC] = {0}, ki[8] = {0}, ta[8] = {0}, walked = 0, wet = 0, deep = 0;
-    uint32_t va[NTV] = {0}, kt[8] = {0}, kf[8] = {0}, ru[NTR] = {0}, dk[NTD] = {0}, sw[3] = {0}, fs[8] = {0}, wi[2] = {0};
+    uint32_t dk[NTD] = {0}, sw[3] = {0}, fs[8] = {0}, wi[2] = {0};
     for (int i = 0; i < nt; i++) {
         const tally_t *t = &TV[i];
         const uint8_t *a[7] = {t->mined, t->placed, t->crafted, t->got, t->lost, t->spent, t->broke};
@@ -206,11 +203,9 @@ static void tally_report(void)
         for (int e = 0; e < NTE; e++) ev[e] += t->ev[e];
         for (int h = 0; h < NHC; h++) { hu[h] += t->hurt_by[h]; di[h] += t->died_by[h]; hp[h] += t->hp_by[h]; }
         for (int m = 0; m < 8; m++) { ki[m] += t->kills[m]; ta[m] += t->tamed[m]; }
-        for (int e = 0; e < NTV; e++) va[e] += t->vault[e];
-        for (int e = 0; e < NTR; e++) ru[e] += t->ruin[e];
         for (int e = 0; e < NTD; e++) dk[e] += t->dark[e];
         sw[0] += t->swings[0]; sw[1] += t->swings[1]; sw[2] += t->swings[2];
-        for (int b = 0; b < 8; b++) { kt[b] += t->kit_t[b]; kf[b] += t->kit_f[b]; fs[b] += t->food_s[b]; }
+        for (int b = 0; b < 8; b++) fs[b] += t->food_s[b];
         wi[0] += t->wild[0]; wi[1] += t->wild[1];
         walked += t->walked; wet += t->wet;
         if (t->deepest > deep) deep = t->deepest;
@@ -265,9 +260,6 @@ static void tally_report(void)
     printf("\nCREATURES          defeated  tamed\n");
     for (int m = 1; m < 8; m++) if (ki[m] || ta[m]) printf("  %-16s %8u %6u\n", kind_name[m], ki[m], ta[m]);
 
-    printf("\nRUINS              %u visits; to the chest by the room %u, the pit %u, the gate %u; %u rooms woken, %u cleared\n",
-           ru[TR_SEEN], ru[TR_BY_ROOM], ru[TR_BY_PIT], ru[TR_BY_GATE], ru[TR_WOKE], ru[TR_CLEARED]);
-    printf("  %u falls, %u gates paid, traps %u taken %u disarmed, %u deaths\n", ru[TR_FELL], ru[TR_PAID], ru[TR_TRAPPED], ru[TR_DISARMED], ru[TR_DIED]);
     if (sg_old[TS_SET] | sg_old[TS_CAME] | sg_old[TS_BEATEN] | sg_old[TS_PASSED])
         printf("SIEGES (OLD)       %u announced, %u met, %u beaten, %u passed\n", sg_old[TS_SET], sg_old[TS_CAME], sg_old[TS_BEATEN], sg_old[TS_PASSED]);
     printf("NIGHTS             %u played, %u held (%d%%), %u bites (%.1f a night)\n", dk[TD_NIGHT], dk[TD_HELD],
@@ -275,20 +267,6 @@ static void tally_report(void)
     printf("  stopped by a wall %u, water %u, light %u; killed %u; pushed round %u, met at the other mouth %u (mouths, nests: --trail)\n",
            dk[TD_STOP_WALL], dk[TD_STOP_WATER], dk[TD_STOP_LIGHT], dk[TD_KILL], dk[TD_PUSH], dk[TD_PUSH_STOP]);
     printf("ATTACKS            %u at full charge, %u too soon, %u missed\n", sw[0], sw[1], sw[2]);
-
-    printf("\nVAULTS             %u trips, %u rooms woken, %u cleared; inside: %u torches lit, %u meals, %u deaths\n",
-           va[TV_TRIP], va[TV_ROOM], va[TV_CLEAR], va[TV_TORCH], va[TV_MEAL], va[TV_DIED]);
-    if (va[TV_TRIP]) {                                     /* milestone 11: a kit of 6 at the door, or none? the player's habit decides */
-        static const char *const bin[8] = {"0", "1", "2", "3", "4", "5-6", "7-9", "10+"};
-        printf("  kit at the start  ");
-        for (int b = 0; b < 8; b++) printf("%5s", bin[b]);
-        printf("\n  torches carried  ");
-        for (int b = 0; b < 8; b++) printf("%4d%%", pct(kt[b], va[TV_TRIP]));
-        printf("\n  food carried     ");
-        for (int b = 0; b < 8; b++) printf("%4d%%", pct(kf[b], va[TV_TRIP]));
-        printf("\n  used a trip      %.1f torches, %.1f meals (a kit of 6 would bind above 6)\n",
-               (double)va[TV_TORCH] / va[TV_TRIP], (double)va[TV_MEAL] / va[TV_TRIP]);
-    }
 
     uint32_t fm = 0;
     for (int b = 0; b < 8; b++) fm += fs[b];

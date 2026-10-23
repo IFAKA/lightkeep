@@ -53,7 +53,7 @@ In the world click the window to capture the mouse. Closing the window saves.
   ~240-byte recipe and keep showing the world as it was, even after you change it.
   Gentle nights by default. Parents: a daily play-time limit behind a PIN (Settings -> Parents).
 - Loop: wood -> crafting table -> wood/stone/iron tools -> torches, furnace, farming, boars for food,
-  the land's hungry hunters at night, dungeon chests, Sky Gems deep down -> craft and light the Beacon (ending).
+  the land's hungry hunters at night, Sky Gems deep down -> craft and light the Beacon (ending).
 - 16 goals guide new players (pause -> Goals shows how to do the next one). Saves at dawn, on pause and on close
   (`./saves/`). Crops planted keep growing on real days you are away.
 - Test: `make test-lk` (menus and nights included, plus the scripted session below). CPU estimate: `make cpu-lk`.

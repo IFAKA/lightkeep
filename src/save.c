@@ -9,7 +9,8 @@
  */
 #include "lightkeep.h"
 
-#define SAVE_MAGIC  0x33485856u            /* "VXH3": the edits in the world's log */
+#define SAVE_MAGIC  0x34485856u            /* "VXH4": the edits in the world's log; no dungeon, ruin or kit records */
+#define SAVE_MAGIC3 0x33485856u            /* "VXH3": the same, with the dungeon (164 B), kit (136 B) and ruin (132 B) records (still read, skipped) */
 #define SAVE_MAGIC2 0x32485856u            /* "VXH2": the edits inside (still read) */
 #define SET_MAGIC   0x32545356u            /* "VST2": album, parents */
 
@@ -138,7 +139,7 @@ bool save_world(int slot)
     memcpy(h.h.inv, P.inv, sizeof h.h.inv);
     if (!write_log(slot, &h.log, &h.snap, &h.len)) return false;
     if (!svc_save_open(slot)) return false;
-    if (!svc_save_write(&h, sizeof h) || !svc_save_write(graves, sizeof graves) || !guide_save() || !lands_save() || !sky_save() || !vaults_save() || !keeps_save() || !vaults_kit_save() || !siege_save() || !ruins_save() || !marches_save() || !dark_save() || !guards_save() || !fish_save() || !eco_save()) {
+    if (!svc_save_write(&h, sizeof h) || !svc_save_write(graves, sizeof graves) || !guide_save() || !lands_save() || !sky_save() || !keeps_save() || !siege_save() || !marches_save() || !dark_save() || !guards_save() || !fish_save() || !eco_save()) {
         svc_save_close();
         return false;
     }
@@ -172,7 +173,7 @@ static size_t read_hdr(int slot, save_hdr_t *h, size_t *n)
     if (*n < sizeof h->h || !svc_load_read(&h->h, sizeof h->h) || h->h.nedits > LK_EDIT_CAP) return 0;
     if (h->h.magic == SAVE_MAGIC2 && h->h.size == sizeof h->h && *n >= sizeof h->h + h->h.nedits * sizeof(edit2_t))
         return sizeof h->h + h->h.nedits * sizeof(edit2_t);
-    if (h->h.magic == SAVE_MAGIC && h->h.size == sizeof *h && *n >= sizeof *h &&
+    if ((h->h.magic == SAVE_MAGIC || h->h.magic == SAVE_MAGIC3) && h->h.size == sizeof *h && *n >= sizeof *h &&
         svc_load_read(&h->log, sizeof *h - sizeof h->h)) return sizeof *h;
     return 0;
 }
@@ -184,6 +185,20 @@ bool slot_info(int slot, meta_t *m)
     if (!read_hdr(slot, &h, &n)) return false;
     *m = h.h.m;
     return true;
+}
+
+/* A removed record's bytes in an old slot: read past (there: the slot holds them); returns their size either way. */
+#define OLD_VAULTS 164u                    /* the dungeon kills */
+#define OLD_KIT    136u                    /* the dungeon kit */
+#define OLD_RUINS  132u                    /* the ruins' kills */
+static size_t skip_old(bool there, size_t len)
+{
+    uint8_t b[32];
+    for (size_t i = 0; there && i < len; i += sizeof b) {
+        size_t k = len - i < sizeof b ? len - i : sizeof b;
+        if (!svc_load_read(b, k)) break;
+    }
+    return len;
 }
 
 bool load_world(int slot)
@@ -205,23 +220,25 @@ bool load_world(int slot)
     guide_load(n >= at + sizeof graves + guide_size());    /* older saves: only the start */
     lands_load(n >= at + sizeof graves + guide_size() + lands_size());
     sky_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size());
-    vaults_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size());
-    keeps_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size());
-    vaults_kit_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size() + vaults_kit_size());
-    siege_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size() + vaults_kit_size() + siege_size());
-    ruins_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size() + vaults_kit_size() + siege_size() + ruins_size());
-    marches_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size() + vaults_kit_size() + siege_size() + ruins_size() + marches_size());
-    dark_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size() + vaults_kit_size() + siege_size() + ruins_size() + marches_size() + dark_size());
-    guards_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size() + vaults_kit_size() + siege_size() + ruins_size() + marches_size() + dark_size() + guards_size());
-    fish_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size() + vaults_kit_size() + siege_size() + ruins_size() + marches_size() + dark_size() + guards_size() + fish_size());
+    size_t pos = at + sizeof graves + guide_size() + lands_size() + sky_size();   /* where the next record ends */
+    bool old3 = h.magic == SAVE_MAGIC3;    /* VXH3 slots hold the removed dungeon, kit and ruin records between these: read past them */
+    if (old3) pos += skip_old(n >= pos + OLD_VAULTS, OLD_VAULTS);
+    keeps_load(n >= (pos += keeps_size()));
+    if (old3) pos += skip_old(n >= pos + OLD_KIT, OLD_KIT);
+    siege_load(n >= (pos += siege_size()));
+    if (old3) pos += skip_old(n >= pos + OLD_RUINS, OLD_RUINS);
+    marches_load(n >= (pos += marches_size()));
+    dark_load(n >= (pos += dark_size()));
+    guards_load(n >= (pos += guards_size()));
+    fish_load(n >= (pos += fish_size()));
     eco_clear();                           /* (the living land is not saved: every cell its climate's, but the home cell's boldness) */
-    eco_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size() + vaults_kit_size() + siege_size() + ruins_size() + marches_size() + dark_size() + guards_size() + fish_size() + eco_size());
+    eco_load(n >= (pos += eco_size()));
     M = h.m;
     if (!IS_CREATIVE(MODE_CREATIVE) && M.mode == MODE_CREATIVE) M.mode = MODE_SURVIVAL;   /* a creative save in a build without it: played as survival */
     world_reset(M.seed);                   /* clears the edit count, not the array just read */
     nedits = (int)h.nedits;
     edits_rebuild();
-    L.log = hh.log; L.snap = hh.snap; L.len = h.magic == SAVE_MAGIC ? hh.len : 0;   /* an old save: a snapshot at its next save */
+    L.log = hh.log; L.snap = hh.snap; L.len = h.magic != SAVE_MAGIC2 ? hh.len : 0;   /* an old save: a snapshot at its next save */
     photos_read();
     memset(&P, 0, sizeof P);
     P.x = h.x; P.y = h.y; P.z = h.z; P.yaw = h.yaw; P.pitch = h.pitch;

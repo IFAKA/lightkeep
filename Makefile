@@ -163,13 +163,10 @@ $(call tool,otter,t,$(LKT_) hal/hal_otter.c)
 $(call tool,lives,t,$(LKT_) hal/hal_lives.c)
 # build/dark [flags]: the dark (siege.c's dark_* rules): bands for every policy, or one line per policy for a question
 $(call tool,dark,t,$(LKT_) hal/hal_dark.c)
-# build/vaults, build/keeps: the minutes and hours layers (vaults.c, keeps.c)
-$(call tool,vaults,t,$(LKT_) hal/hal_vault_play.c)
+# build/keeps: the hours layer (keeps.c)
 $(call tool,keeps,t,$(LKT_) hal/hal_keep_play.c)
 # build/marches: the forever layers (marches.c): works, the deal, claims, roads, charters, settling, the save
 $(call tool,marches,t,$(LKT_) hal/hal_marches.c)
-# build/ruins: the frontier's ruins (ruins.c): the fork, the pit, the room, the trap
-$(call tool,ruins,t,$(LKT_) hal/hal_ruins.c)
 # build/climate [seeds] [out.ppm]: the climate (climate.c) against a real map: belts, altitude, rain shadow, trees, a zone's edge as a belt (-e: one desert rim, a block a character)
 $(call tool,climate,p,$(LKT_) hal/hal_climate.c)
 # build/body [dir]: your body's heat and wetness (body.c) against the real body's: the model, the year at the start, the game
@@ -239,8 +236,8 @@ $(call tool,caves,p,$(LKT_) hal/hal_caves.c)
 # build/gencost [seeds]: ns and hash4 calls a generated column (gen_column), on the Mac; the Pico's own count is ./prof.sh --update
 $(call tool,gencost,p,$(LKT_) hal/hal_gencost.c)
 $(call tool,mine,p,$(LKT_) hal/hal_mine.c)
-# build/balance [seeds] [-v] [--ruins|--works]: hundreds of seeds through world generation, against bands
-$(call tool,balance,p,$(LKT_) hal/hal_balance.c hal/hal_keeps.c hal/hal_vaults.c hal/hal_frontier.c hal/hal_works.c)
+# build/balance [seeds] [-v] [--keeps|--works]: hundreds of seeds through world generation, against bands
+$(call tool,balance,p,$(LKT_) hal/hal_balance.c hal/hal_keeps.c hal/hal_works.c)
 
 # ---------- the album (ALBUM.md) ----------
 # build/album [dir]: the soundtrack as 12 tracks at 44.1 kHz with its bands (default soundtrack/)
@@ -268,10 +265,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title title-bands gov gov-night places \
-        names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark vaults keeps marches ruins climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
+        names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
 LK_CHECKS := headless-lk headless-lk-night caves shots grid doors grave title title-bands gov gov-night places names balance wonders diary trail \
-        report alloc night craft tiles sound whole pets food hunger fish otter lives dark vaults keeps marches ruins climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
+        report alloc night craft tiles sound whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless
 

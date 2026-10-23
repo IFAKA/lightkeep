@@ -2,8 +2,7 @@
  * mobs.c - creatures, all from the cells round you (eco.c): grazers on grass by
  * their hours, hunters by their cell's count, a den's hunter at its den. The
  * night's danger is a hungry hunter that could take you (hunter_mind); nothing
- * is sent at you. A dungeon's, a ruin's and a raid's are the land's hunters
- * too (vaults.c, ruins.c, siege.c).
+ * is sent at you. A raid's are the land's hunters too (siege.c).
  *
  * Pets: two treats a boar likes (apple, wheat) or a bunny likes (seeds,
  * flowers) make it a pet. A pet gets a name and a hat, follows the player or
@@ -199,7 +198,7 @@ int wild_cap(int season, int grazers, bool land, bool rain, int hour, int dice)
 static bool graze_on(int b) { return b == GRASS || b == SNOW; }   /* grazers stand on grass, and on the snow over it */
 
 /* ---------- the slots, by need (LIFE.md 4.1) ---------- */
-/* Out of your sight: you in a cave or a dungeon sees none out in the open; else far, or off to the side or behind. */
+/* Out of your sight: you in a cave sees none out in the open; else far, or off to the side or behind. */
 bool mob_unseen(const mob_t *o)
 {
     int ps = sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));
@@ -213,7 +212,7 @@ static bool mob_grazer(const mob_t *m) { return (m->type == MOB_BUNNY || m->type
 int mob_need(const mob_t *m)
 {
     if (m->pet) return MN_PET;
-    if (m->room || m->pad3 || (m->type == MOB_FOX && m->pad4)) return MN_GUARD;   /* a vault's, a town's night, a ruin's */
+    if (m->pad3) return MN_GUARD;                          /* a town's night */
     if (m->type == MOB_FOX) return MN_HUNTER;
     return (m->pad0 & 64) ? MN_COVER : mob_unseen(m) ? MN_FAR : MN_SEEN;
 }
@@ -286,7 +285,7 @@ static void spawn(uint32_t frame)
     int np = 0, free_i = -1;
     for (int i = 0; i < MAX_MOBS; i++) {
         if (!mobs[i].type) { if (free_i < 0) free_i = i; continue; }
-        if (!mobs[i].pet && !mobs[i].room && !mobs[i].pad3 && !(mobs[i].pad4 && mobs[i].type == MOB_FOX)) np++;   /* (a vault's, a ruin's, a raid's own are not the wild's) */
+        if (!mobs[i].pet && !mobs[i].pad3) np++;   /* (a raid's own are not the wild's) */
     }
     mob_t spare;                                                /* slots full: a hunter is made here, then given a slot by need */
     bool full = free_i < 0;
@@ -303,7 +302,7 @@ static void spawn(uint32_t frame)
     bool moonlit = mood.night && moon_light() > 0;        /* the grazers come out by a full moon, half as many */
     if (moonlit) cap /= 2;
     int ps = sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));
-    bool deep = ps != 0 && (P.y < SEA - 4 || ps > SKY_R);   /* you in a cave or a dungeon: none out to be seen, and their room is the dark's */
+    bool deep = ps != 0 && (P.y < SEA - 4 || ps > SKY_R);   /* you in a cave: none out to be seen, and their room is the dark's */
     if (deep) cap = 0;
     int ng = 0;                                            /* groups out: a wild grazer more than 5 blocks from every one before it */
     for (int i = 0; i < MAX_MOBS; i++) {
@@ -419,9 +418,7 @@ static void kill(mob_t *m, bool by_player)
         SES.kills++;
         if (++M.kills >= 5) goal(G_KILL);
     }
-    if (m->room) { vault_killed(m->room); m->room = 0; }
     if (m->pad3) { if (by_player) siege_killed(m); m->pad3 = 0; }
-    if (m->pad4 && m->type == MOB_FOX) { if (by_player) ruin_killed(); m->pad4 = 0; }   /* a ruin's room: its kills kept (and a vault's, by its room) */
     call(m, 0);                                            /* a hare caught screams (its own voice) */
     m->dying = DIE_T;
 }
@@ -851,26 +848,6 @@ static bool hunter_mind(mob_t *m, uint32_t frame, float dx, float dz, float d2, 
     return true;
 }
 
-/* A den's guard (a vault's or a ruin's room, LIFE.md 15): it defends its den from you, however small (a den is
-   defended, not hunted from), and bites by its size: a tooth's depth goes as its length, M^1/3, so a 40 kg one bites
-   for 3 hearts, a 2 kg one for 1, a 300 kg one for 5. */
-int mob_bite(int gene) { int h = (int)(3.0f * cbrtf(kind_kg(gene) / 40.0f) + 0.5f); return h < 1 ? 1 : h > 5 ? 5 : h; }
-
-static void guard_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float d2, float *wx, float *wz, float *sp)
-{
-    if (d2 >= 16.0f * 16.0f || CREATIVE() || P.hp <= 0) { *sp = 0; if (d2 > 20.0f * 20.0f) m->pad0 = 0; return; }   /* creative: it lets you be */
-    float inv = isqrt_f(d2 + 0.001f);
-    *wx = dx * inv; *wz = dz * inv; *sp = d2 > 0.8f ? 0.07f : 0;
-    if (d2 < 1.1f && P.y + 1.0f > m->y && P.y < m->y + 1.6f && !m->cd
-        && ray_free(m->x, m->y + 1.0f, m->z, *wx, 0, *wz, 1.2f) >= 1.0f / isqrt_f(d2 + 0.001f) - 0.2f
-        && !box_blocked(P.x, m->y, m->z, 0.05f, 1.6f) && !box_blocked(m->x, m->y, P.z, 0.05f, 1.6f)) {   /* not through a wall, nor across a corner */
-        player_hurt(S.nights == NIGHTS_GENTLE ? 1 : mob_bite(m->gene), *wx, *wz, HC_BITE);
-        m->cd = 30;
-    }
-    if (!m->pad0 || hash4((int)frame, i, 0, 94) % 90 == 0) sfx_at(SFX_GROWL, m->x, m->y + 1.0f, m->z);   /* heard first: a growl as it wakes, then every 2-4 s */
-    m->pad0 = 1;
-}
-
 /* The fox: shy of you (it keeps FOX_SHY blocks off, and runs when hurt), it stalks the nearest grazer it can take (a
    bunny, a boar no bigger than itself by much, or a young or old one: predators take the weak), slowly while far,
    then a dash; a dash that has not caught it in FOX_DASH_T gives up and rests. A catch is the cell's own predation
@@ -940,9 +917,7 @@ static void fox_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float 
 void mobs_update(uint32_t frame)
 {
     director_tick();
-    vault_tick(frame);
     siege_tick(frame);
-    ruin_tick(frame);
     marches_tick(frame);
     eco_tick();
     if (frame % 40 == 0) spawn(frame);
@@ -1010,8 +985,6 @@ void mobs_update(uint32_t frame)
                 else if ((m->pad3 >> 4 & 3) == DKP_GO) { m->type = 0; continue; }   /* walled in on its way home: it is gone */
                 else { m->x += wx; m->z += wz; m->y = (float)colh_at(ffloor(m->x), ffloor(m->z)); }
             }
-        } else if ((m->room || m->pad4) && m->type == MOB_FOX && !m->pet && !m->pad3) {   /* a vault's or a ruin's den */
-            guard_mind(m, i, frame, dx, dz, d2, &wx, &wz, &sp);
         } else if (m->type == MOB_FOX && !m->pet) {
             fox_mind(m, i, frame, dx, dz, d2, wet, &wx, &wz, &sp);
         } else if (m->pet && !M.pets[m->pet - 1].sit) {

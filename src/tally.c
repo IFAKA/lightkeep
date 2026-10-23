@@ -116,27 +116,12 @@ void tally_hurt(int cause, int hp, bool died)
     add8(&T.hurt_by[cause], 1);
     add16(&T.hp_by[cause], hp);
     if (died) add8(&T.died_by[cause], 1);
-    if (died && vault_room_in(ffloor(P.x), ffloor(P.y), ffloor(P.z)) >= 0) tally_vault(TV_DIED);
-    if (died && ruin_in(ffloor(P.x), ffloor(P.y), ffloor(P.z)) >= 0) tally_ruin(TR_DIED);
 }
 
 const tally_t *tally_now(void) { return &T; }
 
-void tally_ruin(int e) { if (on && e >= 0 && e < NTR) add8(&T.ruin[e], 1); }
 void tally_dark(int e) { if (on && e >= 0 && e < NTD) add8(&T.dark[e], 1); }
 
-static int kit_bin(int n) { return n <= 4 ? n : n <= 6 ? 5 : n <= 9 ? 6 : 7; }
-
-void tally_vault(int e)
-{
-    if (!on || e < 0 || e >= NTV) return;
-    add8(&T.vault[e], 1);
-    if (e != TV_TRIP) return;
-    int food = 0;
-    for (int id = 1; id < NITEM; id++) if (items[id].kind == K_FOOD) food += inv_count(id);
-    add8(&T.kit_t[kit_bin(inv_count(TORCH))], 1);
-    add8(&T.kit_f[kit_bin(food)], 1);
-}
 
 bool tally_get(uint32_t seq, tally_t *t)
 {
