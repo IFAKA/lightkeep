@@ -1273,7 +1273,7 @@ void ambience_tick(uint32_t frame)
     bool open = mood.space == SP_OPEN;
     if (frame % 8 == 0) audio_space(mood.space);
     if (!S.sound) return;
-    { int cz = cave_zone(px, py, pz); cave_ambience(cz, cz ? cave_life(px, py, pz) : 0, frame); }
+    { int cz = cave_zone(px, py, pz); cave_ambience(cz, cz && mood.night && climate_temp_now(px, pz) >= T_FREEZE + 13 * DEG ? cave_life(px, py, pz) : 0, frame); }   /* chirps keep the surface cricket's gate: a warm night */
     if (mood.space == SP_CAVE && light_at(px, py, pz) <= 2) { if (amb_mood < MOOD_FULL) amb_mood += 2; }
     else if (amb_mood) amb_mood--;
     if (amb_mood >= MOOD_FULL) { amb_mood = 0; amb_n[AMB_MOOD]++; sfx(SFX_MOOD); return; }
