@@ -458,6 +458,81 @@ static void welcome_back(int crops, int trees)
         toast("LAST TIME:", last_words[r.last]);           /* what the visit before ended on (its peaks, never its pits) */
 }
 
+#if defined(LK_AUTO_INIT) || defined(LK_AUTO_TICK)
+/* (tests, scenes.sh) put the player somewhere by what is there: a spiral of 4-block steps round the spawn, columns made with gen_column.
+   want 1: the nearest water at least 4 deep (mode 0: its shore, the nearest dry column on the way back; 1: swimming at its top; 2: 3 blocks down);
+   want 2: the highest column within r (stand on it). Returns false if nothing was found. */
+static bool auto_seek(int want, int mode, int rad)
+{
+    uint8_t col[WH];
+    int sx = ffloor(P.x), sz = ffloor(P.z), bx = 0, bz = 0, by = -1, wx = 0, wz = 0;
+    for (int r = 0; r <= rad && !(want == 1 && by >= 0); r++)
+        for (int dz = -r; dz <= r; dz++)
+            for (int dx = -r; dx <= r; dx++) {
+                if ((dx < 0 ? -dx : dx) != r && (dz < 0 ? -dz : dz) != r) continue;
+                int x = sx + dx * 4, z = sz + dz * 4, top = WH - 1;
+                gen_column(x, z, col);
+                while (top > 0 && cell_id(col[top]) == AIR) top--;
+                if (want == 1) {
+                    int d = 0;
+                    if (cell_id(col[top]) == WATER) while (top - d > 0 && cell_id(col[top - d]) == WATER) d++;
+                    if (d >= 4 && by < 0) { bx = wx = x; bz = wz = z; by = top; }
+                } else if (top > by && cell_id(col[top]) != WATER) { bx = x; bz = z; by = top; }
+            }
+    if (by < 0) return false;
+    if (want == 1 && mode == 0) {                           /* back toward the spawn, 2 blocks at a time, to dry ground */
+        for (int k = 1; k <= 40; k++) {
+            int x = bx + (sx - bx) * k / 40, z = bz + (sz - bz) * k / 40, top = WH - 1;
+            gen_column(x, z, col);
+            while (top > 0 && cell_id(col[top]) == AIR) top--;
+            if (cell_id(col[top]) != WATER && top + 1 >= by) { bx = x; bz = z; by = top; break; }
+            if (cell_id(col[top]) != WATER) { bx = x; bz = z; by = top; break; }
+        }
+    }
+    if (want == 1) P.yaw = atan2f((float)(wz - bz), (float)(wx - bx));   /* facing the water */
+    P.x = (float)bx + 0.5f; P.z = (float)bz + 0.5f;
+    P.y = (float)(by + 1) - (want == 1 && mode == 1 ? 1.0f : want == 1 && mode == 2 ? 4.0f : 0.0f);
+    return true;
+}
+
+/* stand in the first vault found within 6 cells of the origin (room k's door side, on the floor) */
+static bool auto_vault(int k)
+{
+    vault_t v;
+    for (int r = 0; r <= 6; r++)
+        for (int cz = -r; cz <= r; cz++)
+            for (int cx = -r; cx <= r; cx++) {
+                if ((cx < 0 ? -cx : cx) != r && (cz < 0 ? -cz : cz) != r) continue;
+                if (!vault_in_cell(cx, cz, &v) || v.n <= k) continue;
+                P.x = (float)v.rx[k] + 3.5f; P.z = (float)v.rz[k] + 3.5f; P.y = (float)v.y0 + 1.0f;
+                return true;
+            }
+    return false;
+}
+/* n test mobs of a kind on the ground round the player, 4 to 14 blocks off, spread in front and round */
+static void auto_mobs(int type, int n, int first)
+{
+    for (int i = 0; i < n && first + i < MAX_MOBS; i++) {
+        float a = P.yaw + ((float)i - (float)n / 2) * 0.7f, d = 4.0f + (float)(i * 5 % 11);
+        int x = ffloor(P.x + fcos(a) * d), z = ffloor(P.z + fsin(a) * d);
+        if (!in_window(x, z)) continue;
+        mob_t *m = &mobs[first + i];
+        memset(m, 0, sizeof *m);
+        m->type = (uint8_t)type; m->gene = (uint8_t)(100 + i * 9); m->hp = (int16_t)kind_hp(type, m->gene); m->home = (uint8_t)kind_home(x, z);
+        m->x = (float)x + 0.5f; m->y = (float)colh[col_of(x, z)]; m->z = (float)z + 0.5f;
+    }
+}
+/* torches on a 3-block grid, n x n, on the ground round the player */
+static void auto_lit(int n, int blk)
+{
+    for (int i = -n / 2; i <= n / 2; i++)
+        for (int j = -n / 2; j <= n / 2; j++) {
+            int x = ffloor(P.x) + i * 3, z = ffloor(P.z) + j * 3;
+            if (in_window(x, z)) set_block(x, colh[col_of(x, z)], z, blk);
+        }
+}
+#endif
+
 void start_world(int slot, int mode)
 {
     arrive_t = ARRIVE_F;
@@ -508,6 +583,9 @@ void start_world(int slot, int mode)
     world_spawn(&P.x, &P.y, &P.z);
 #ifdef LK_AUTO_AT                                          /* (tests) start somewhere else: {dx, y, dz} from the spawn */
     { static const int at[3] = LK_AUTO_AT; P.x += (float)at[0]; P.y = (float)at[1]; P.z += (float)at[2]; }
+#endif
+#ifdef LK_AUTO_INIT
+    LK_AUTO_INIT;                                          /* (tests, scenes.sh) any statements after the spawn: set the clock, the weather, the player */
 #endif
 #ifdef LK_AUTO_CAVE                                        /* (tests) start in a cave room near the spawn: the first spot, in a spiral of 3-block steps, with 5 blocks of air between a floor and a roof, over a 7 x 7 plus */
     {
@@ -1617,6 +1695,9 @@ void game_update(const input_t *in)
     frame++;
 #ifdef LK_DEV
     dev_frame();
+#endif
+#ifdef LK_AUTO_TICK
+    LK_AUTO_TICK;                          /* (tests, scenes.sh) any statements each update, with `frame` and `in` */
 #endif
     diary_input(in);
     ui_kbm = in->kbm;
