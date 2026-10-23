@@ -231,6 +231,7 @@ int main(int argc, char **argv)
     idle(4);
     CHECK(M.day == 2 && M.awake, "morning of day 2: the lights are awake (day %u)", M.day);
     wonder_t nx;
+    for (int i = 0; i < 120 && !wonders_next(&nx); i++) idle(1);   /* (the search for it takes a second or two of frames, not one) */
     CHECK(wonders_next(&nx) && !guide_on(&k, &gx, &gz), "a next light, and no arrow: the pillar is the guide (arrow kind %d)", k);
     CHECK(wonders_pillars(&pl) >= 1 && pl[0].kind == PIL_NEXT, "its pillar is in the list");
     CHECK(wonders_rise() > 0, "and rising");

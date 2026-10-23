@@ -143,7 +143,8 @@ bool wonder_in_cell(int cx, int cz, wonder_t *w)
 bool wonder_at(int x, int z, wonder_t *w) { return wonder_in_cell(fdivw(x, WCELL), fdivw(z, WCELL), w); }
 int  wonder_cell(int v) { return fdivw(v, WCELL); }
 int  wonder_cell_size(void) { return WCELL; }
-size_t wonders_ram(void) { return sizeof wc + sizeof wc_next; }
+size_t wonders_ram(void);
+
 
 /* ---------- building them, a column at a time ---------- */
 
@@ -373,6 +374,21 @@ static int hd(float dx, float dz)          /* the straight line, within 8% (guid
 }
 int wonder_dist(const wonder_t *w) { return hd((float)w->x + 0.5f - P.x, (float)w->z + 0.5f - P.z); }
 
+/* The search for the next light done a few cells a frame (the whole search is 13 M instructions on the board, with the
+ * cells cold: a second of frames over budget every two seconds): the same cells in the same order, the nearest by the
+ * same score; the player's place is read as each cell is reached. */
+#define SCAN_CELLS 3                       /* cells looked at a frame */
+static struct { bool on, wake, has; int cx, cz, pcx, pcz, bs; wonder_t best; } scan;
+
+size_t wonders_ram(void) { return sizeof wc + sizeof wc_next + sizeof scan; }
+
+static void scan_start(bool wake)
+{
+    scan.on = true; scan.wake = wake; scan.has = false; scan.bs = 0;
+    scan.pcx = wonder_cell(ffloor(P.x)); scan.pcz = wonder_cell(ffloor(P.z));
+    scan.cx = scan.pcx - LSEARCH; scan.cz = scan.pcz - LSEARCH;
+}
+
 /* The unlit wonders near the player, nearest (by the score) first; returns how many. */
 int wonders_near(wonder_t *out, int max)
 {
@@ -403,9 +419,12 @@ static uint32_t pil_hash(void)
     return (h ^ (uint32_t)npil) * 16777619u;
 }
 
+static void pillars(bool was, int16_t ocx, int16_t ocz);
+
 /* The next light and the pillars, again. */
 void wonders_refresh(void)
 {
+    scan.on = false;                                       /* (a search under way is not wanted now) */
     bool was = next_on;
     int16_t ocx = nextw.cx, ocz = nextw.cz;
     next_on = false;
@@ -417,6 +436,12 @@ void wonders_refresh(void)
             next_on = wonders_near(&nextw, 1) > 0;
         }
     }
+    pillars(was, ocx, ocz);
+}
+
+/* The pillars again, after next_on and nextw were set. */
+static void pillars(bool was, int16_t ocx, int16_t ocz)
+{
     uint32_t before = pil_hash();
     npil = 0;
     if (next_on) pil[npil++] = (pillar_t){nextw.x, nextw.z, -1, PIL_NEXT};
@@ -473,27 +498,70 @@ static void arrow_next(void)
     guide_to(SP_LIGHT, 0, nextw.x, nextw.y, nextw.z);
 }
 
+/* Whether the next light is already chosen (a target set), so that no search is needed. */
+static bool target_set(void)
+{
+    wonder_t w;
+    return M.tgt_on && wonder_in_cell(M.tgt_cx, M.tgt_cz, &w) && !wonder_lit(&w);
+}
+
+/* The search ended: the next light and the pillars, and (a nearer one came into reach) the arrow. */
+static void scan_done(void)
+{
+    bool was = next_on, wake = scan.wake;
+    int16_t ocx = nextw.cx, ocz = nextw.cz;
+    scan.on = false;
+    M.tgt_on = 0;
+    next_on = scan.has;
+    if (scan.has) nextw = scan.best;
+    pillars(was, ocx, ocz);
+    if (!next_on) return;
+    if (wake) {
+        toast("A BEAM RISES IN THE SKY!", "");
+        sfx(SFX_WONDER);
+        arrow_next();
+    } else if (!was || nextw.cx != ocx || nextw.cz != ocz) arrow_next();
+}
+
+/* A few cells of the search a frame. */
+static void scan_step(void)
+{
+    for (int n = 0; n < SCAN_CELLS && scan.on; n++) {
+        wonder_t w;
+        if (wonder_in_cell(scan.cx, scan.cz, &w) && !wonder_lit(&w)) {
+            int d = wonder_dist(&w), s = d * (has_gift(w.kind) ? 2 : 1);
+            if (d <= LSEARCH * WCELL && (!scan.has || s < scan.bs)) { scan.has = true; scan.bs = s; scan.best = w; }
+        }
+        if (++scan.cx > scan.pcx + LSEARCH) { scan.cx = scan.pcx - LSEARCH; if (++scan.cz > scan.pcz + LSEARCH) { scan_done(); return; } }
+    }
+}
+
 /* The lights wake (the first morning, or the first one found and lit). */
 void wonders_wake(void)
 {
     if (M.awake) return;
     M.awake = 1;
-    wonders_refresh();
-    if (!next_on) return;
-    toast("A BEAM RISES IN THE SKY!", "");
-    sfx(SFX_WONDER);
-    arrow_next();
+    if (target_set()) {
+        wonders_refresh();
+        if (!next_on) return;
+        toast("A BEAM RISES IN THE SKY!", "");
+        sfx(SFX_WONDER);
+        arrow_next();
+    } else scan_start(true);                               /* (the beam is told when the search ends, a second on) */
 }
 
 /* Every frame of play: the pillar rising. A few times a second: come upon a wonder. Every 2 s: refresh. */
 void wonders_tick(uint32_t frame)
 {
     if (grow_t) grow_t--;
-    if (frame % 60 == 0) {
-        bool was = next_on;
-        int16_t ocx = nextw.cx, ocz = nextw.cz;
-        wonders_refresh();
-        if (next_on && (!was || nextw.cx != ocx || nextw.cz != ocz)) arrow_next();   /* a nearer one came into reach */
+    if (scan.on) scan_step();
+    if (frame % 60 == 0 && !scan.on) {
+        if (!M.awake || target_set()) {
+            bool was = next_on;
+            int16_t ocx = nextw.cx, ocz = nextw.cz;
+            wonders_refresh();
+            if (next_on && (!was || nextw.cx != ocx || nextw.cz != ocz)) arrow_next();   /* a nearer one came into reach */
+        } else scan_start(false);
     }
     if (frame % 15) return;
     wonder_t w;
