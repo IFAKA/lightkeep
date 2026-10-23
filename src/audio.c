@@ -1393,7 +1393,7 @@ void cave_ambience(int zone, int life, uint32_t frame)
         if (!(amb_n[AMB_DRIP] & 15)) trail(TK_CAVE, 3 | 0 << 2 | 3 << 4);
     } else drip_wait = TARGET_FPS;
     if (crik_wait) crik_wait--;
-    else if (zone >= 2 && life >= 6) {                   /* where the cave's life is (dens.c; small.c puts its crickets there): chirps now and then, more where more */
+    else if ((zone == 1 || zone == 2) && life >= 6) {    /* a mouth or a roost where life is (dens.c): a field cricket sheltering, not a cave cricket (those are silent); the deep has drips only: chirps now and then, more where more */
         crik_wait = (uint16_t)((6 + rnd32() % 10) * TARGET_FPS * 8 / (8 + life / 32));
         amb_n[AMB_CAVECRIK]++; play(SFX_CAVECRIK, cave_g, 0.6f);
         if (!(amb_n[AMB_CAVECRIK] & 7)) trail(TK_CAVE, 3 | 1 << 2 | zone << 4);

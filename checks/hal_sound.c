@@ -716,7 +716,8 @@ int main(int argc, char **argv)
         CHECK(cnt[0][0] + cnt[0][1] + cnt[0][2] == 0, "no cave sound at the surface (%d)", cnt[0][0] + cnt[0][1] + cnt[0][2]);
         CHECK(cnt[3][0] >= 6 && cnt[1][0] == 0 && cnt[2][0] == 0, "drips only in the deep (%d deep, %d mouth, %d roost)", cnt[3][0], cnt[1][0], cnt[2][0]);
         CHECK(cnt[1][2] >= 4 && cnt[0][2] + cnt[2][2] + cnt[3][2] == 0, "the hollow air tone only at a mouth (%d there, %d elsewhere)", cnt[1][2], cnt[0][2] + cnt[2][2] + cnt[3][2]);
-        CHECK(cnt[2][1] >= 3 && cnt[3][1] >= 3 && cnt[1][1] == 0, "cave crickets in the roost and the deep where life is (%d, %d; %d at the mouth)", cnt[2][1], cnt[3][1], cnt[1][1]);
+        CHECK(cnt[2][1] >= 3 && cnt[1][1] >= 3, "crickets chirp at a mouth and in a roost where life is (%d, %d)", cnt[1][1], cnt[2][1]);
+        CHECK(cnt[3][1] == 0 && cnt[0][1] == 0, "no chirp in the deep or at the surface (%d, %d)", cnt[3][1], cnt[0][1]);
         ambience_reset(); audio_init();
         int cl = 0;
         for (int f = 0; f < 60 * TARGET_FPS; f++) { cave_ambience(3, 0, (uint32_t)f); }

@@ -128,7 +128,7 @@ Three more sounds come from where the creature is (audio.c, small.c, SOUNDS.md):
 (a harsh falling note of 0.4 s) and, at dusk and dawn, one standing within 16 blocks now and then does (about once in two
 minutes); bats in the air at night tick (very high, faint) and flutter, a few times a minute each, more near their roost;
 under a roof the cave has its own sounds by zone (dens.c): a drip every 3-8 s in the deep with a long echo, a cricket's
-chirps in the roost and the deep where cave_life is, a low air tone at a mouth. They fade in as you go under and out as you
+chirps at a mouth and in a roost where cave_life is (none in the deep), a low air tone at a mouth. They fade in as you go under and out as you
 come up (about 2 s) and sit under the music (ambience band; the tone is in the key). TK_HERON 9, TK_BAT 4, TK_CAVE 3 log them.
 Bats and moths (LIFE.md 7): on dry evenings of 5 C up (more toward 12 C) bats come out 20-35 game minutes after
 sunset, two near at most, fewer after the first two hours, home half an hour before dawn. Each comes from the roost
