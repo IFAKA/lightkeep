@@ -47,8 +47,8 @@ int hal_audio_want(void) { return 0; }                         /* no sound is ma
 static bool bands;
 #define BAND(c, ...) do { if (!(c)) { if (bands) { checks++; fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } else { printf("band not met (not checked without --bands): "); printf(__VA_ARGS__); printf("\n"); } } else if (bands) checks++; } while (0)
 
-enum { P_RICH, P_LEAN, P_LIGHT, P_WALL, NPOL };
-static const char *pname[NPOL] = {"rich", "lean", "rich+light", "rich+wall"};
+enum { P_RICH, P_LEAN, P_LIGHT, P_WALL, P_DEN, NPOL };
+static const char *pname[NPOL] = {"rich", "lean", "rich+light", "rich+wall", "rich+den"};
 #define NIGHTS 5
 #define NSITE 3
 
@@ -122,6 +122,10 @@ static void play(run_t *r, int policy, int seed, bool wolves)
     if (wolves) for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {   /* a cold land's hunters instead: 50 kg, the usual count, the land's boldness */
         int x = hx + 32 * i, z = hz + 32 * j;
         eco_poke_life(x, z, 128, wolf_gene(), eco_count(x, z, EK_GRAZER), eco_bold_usual(x, z));
+    }
+    if (policy == P_DEN) {                                             /* the cell's cave den cleared before the first night: its one hunter killed, by the call mobs.c's kill() makes */
+        int x = hx + 8, z = hz;
+        eco_killed(x, z, EK_HUNTER, eco_trait(x, z, EK_HUNTER, hash4(x, z, 0, 99)) & 255);
     }
     int L = LK_DAY_LEN, ns = night_start(), hmax = (L - L / 25 - ns) * 24 / L, hour = L / 24;
     uint32_t day0 = svc_day;                                           /* a day for the moon: each land its own */
@@ -235,6 +239,12 @@ static void report(const char *label, bool checked, int lands, int seed0, bool w
         printf("%-10s at your food (the siege, no town): camp nights %d of %d; crops eaten %d times (%.2f a night), %.0f%% of the %d ripe at the dusks (a bitten crop is CROP0 and regrows in minutes)\n",
                pname[p], camps, nights_run[p], ate, (double)ate / nights_run[p], crp ? 100.0 * ate / crp : 0.0, crp);
     }
+    { int ar = 0, ad = 0, pr = 0, pd = 0, nr = 0, nd = 0;           /* the den cleared against not, paired by land: what a cleared den does to raids on the farm */
+      for (int s = 0; s < lands; s++) { ar += R[P_RICH][s].ate; ad += R[P_DEN][s].ate; pr += R[P_RICH][s].crop_put; pd += R[P_DEN][s].crop_put;
+                                        nr += R[P_RICH][s].camps; nd += R[P_DEN][s].camps; }
+      printf("den cleared (one hunter of the cell killed before night 1): crops eaten %d -> %d (%.1f%% -> %.1f%% of the ripe), camp nights %d -> %d, hunters in the cell after night %d: ", ar, ad, pr ? 100.0 * ar / pr : 0.0, pd ? 100.0 * ad / pd : 0.0, nr, nd, NIGHTS);
+      int hr = 0, hd = 0; for (int s = 0; s < lands; s++) { hr += R[P_RICH][s].hunters_end; hd += R[P_DEN][s].hunters_end; }
+      printf("%d -> %d (128 the usual)\n", hr / lands, hd / lands); }
     CHECK(uncaused == 0, "%s: %d creature-frames of a kind no cell makes (a Gloom)", label, uncaused);
     CHECK(early == 0, "%s: %d bites came with no watch and follow before them", label, early);
 
