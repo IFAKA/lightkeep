@@ -1905,7 +1905,7 @@ static rect_t draw_menu_rect(void) { return menu_panel(); }
 /* The whole screen's brightness 0..32: out to black when a world (or the title) is asked for, in again as it comes up (menus, HUD and all). */
 static int screen_fade(void)
 {
-    int k = go_t ? go_t * 32 / GO_F : photos_loading() ? 0 : arrive_t && (scr == SC_PLAY || !in_world) ? (ARRIVE_F - arrive_t) * 32 / ARRIVE_F : 32;   /* (the album's live world coming back: black till it is in, no half-made picture) */
+    int k = go_t ? go_t * 32 / GO_F : photo_coming_back() ? 0 : arrive_t && (scr == SC_PLAY || !in_world) ? (ARRIVE_F - arrive_t) * 32 / ARRIVE_F : 32;   /* (the album's live world coming back: black till it is in, no half-made picture) */
     return k * k * (96 - 2 * k) >> 10;                     /* smooth-step */
 }
 

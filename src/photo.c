@@ -862,6 +862,8 @@ void photos_live(void)                                     /* now, all of it (a 
 
 void photos_settle(void) { world_load_finish(); settle(); }   /* a photo's world, now (tests) */
 
+bool photo_coming_back(void) { return returning; }        /* read only: the screen's draw asks it (photos_loading settles, which only the update may do) */
+
 bool photos_loading(void)                                  /* the live world is coming back; true also on the frame it came in (the picture of it is not drawn yet) */
 {
     if (!returning) return false;

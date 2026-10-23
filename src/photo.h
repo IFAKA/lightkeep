@@ -48,7 +48,8 @@ bool photo_dev_clone(uint32_t tod);        /* tests: a photo like the newest (it
 int photo_smalls(void);                    /* tests: photos with a small picture */
 #endif
 void photos_settle(void);                  /* the world being made, now (tests) */
-bool photos_loading(void);                 /* the live world is coming back */
+bool photos_loading(void);                 /* the live world is coming back (settles it when it is in: update only) */
+bool photo_coming_back(void);              /* the same question, read only (the draw's screen fade) */
 void photos_live(void);                    /* the live world back, if a photo is showing */
 void photos_clear(void);                   /* forget the album in RAM (not on flash) */
 void photos_erase(int slot);               /* the world in this slot is gone: so are its photos */
