@@ -1176,7 +1176,11 @@ void game_init(void)
 #else
         start_world(-1, LK_AUTO_MODE);
 #endif
-    } else {
+    }
+#ifdef LK_DEV
+    else if (dev_autostart()) start_world(-1, MODE_SURVIVAL);   /* developer: LK_DEV_START=1 skips the title (./dev.sh play): an unsaved survival world */
+#endif
+    else {
         load_title_world();
         menu_open(SC_TITLE, 0);
     }

@@ -19,6 +19,7 @@ static uint16_t bites, losses;
 static const char *env(const char *n) { const char *e = getenv(n); return e && *e ? e : 0; }
 static int env_int(const char *n, int d) { const char *e = env(n); return e ? atoi(e) : d; }
 
+bool dev_autostart(void) { return env_int("LK_DEV_START", 0) != 0; }
 uint32_t dev_seed(void) { return (uint32_t)env_int("LK_DEV_SEED", 0); }
 
 void dev_crops(int bx, int hz, int gy, int n)

@@ -135,7 +135,9 @@ int main(int argc, char **argv)
     }
     char nb[24];
     if (night > 0) snprintf(nb, sizeof nb, "night %d", night); else snprintf(nb, sizeof nb, "day %u", (unsigned)M.day);
-    printf("seed %d %s %s%s%s: hunters met %d, crops eaten %d%%, bites %d, hunter-hours %.1f\n", seed, nb, moon ? moon : "", moon ? " moon " : "", crops ? food : "no food",
-           foxes, crops ? 100 * ate / crops : 0, bites, (double)on_frames / hour);
+    char cell[96] = "";
+    if (report) snprintf(cell, sizeof cell, " | store cell: food %d, hunters %d, bold %d, hunger %d%%", eco_food(cx, cz), eco_count(cx, cz, EK_HUNTER), eco_bold(cx, cz), (int)(hunger * 100.0f + 0.5f));
+    printf("seed %d %s %s%s%s: hunters met %d, crops eaten %d%%, bites %d, hunter-hours %.1f%s\n", seed, nb, moon ? moon : "", moon ? " moon " : "", crops ? food : "no food",
+           foxes, crops ? 100 * ate / crops : 0, bites, (double)on_frames / hour, cell);
     return 0;
 }

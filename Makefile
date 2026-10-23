@@ -106,6 +106,8 @@ $(call game,sdl-lk,lksdldev,$(LKT_) hal/hal_sdl.c,$(SDLL))
 else
 $(call game,sdl-lk,lksdl,$(LKT_) hal/hal_sdl.c,$(SDLL))
 endif
+# build/sdl-lk-dev: the same window game with the developer tooling, beside the shipping build/sdl-lk (./dev.sh play)
+$(call game,sdl-lk-dev,lksdldev,$(LKT_) hal/hal_sdl.c,$(SDLL))
 
 # ---------- LIGHTKEEP's checks, each through the real input path; each exits 1 on a failure ----------
 # build/shots [dir]: PPM screenshots of a scripted session (every screen)
@@ -267,7 +269,7 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 # build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
-BINS := dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title title-bands gov gov-night places \
+BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title title-bands gov gov-night places \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
 LK_CHECKS := headless-lk headless-lk-night caves shots grid doors grave title title-bands gov gov-night places names balance wonders diary trail \

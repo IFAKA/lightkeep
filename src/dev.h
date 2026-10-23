@@ -4,6 +4,7 @@
  * a shipping build contains none of it. Everything is real survival, creative is not touched. Read by lightkeep.h.
  *
  * Environment, read when a NEW world starts (a loaded slot is left alone):
+ *   LK_DEV_START=1      (at launch) skip the title: start an unsaved survival world at once (./dev.sh play)
  *   LK_DEV_SEED=n       the world's seed (a number)
  *   LK_DEV_NIGHT=n      the clock at dusk of night n (day n)
  *   LK_DEV_MOON=new|full  the moon's phase for that night (the calendar's moon is moved by the days it takes; sky.c moon_phase)
@@ -19,6 +20,7 @@
 
 #ifdef LK_DEV
 extern int dev_days;                       /* days the moon is moved on (sky.c moon_phase) */
+bool dev_autostart(void);                  /* LK_DEV_START=1: the window skips the title and starts an unsaved survival world */
 uint32_t dev_seed(void);                   /* LK_DEV_SEED, or 0 */
 void dev_at(void);                         /* a new world: LK_DEV_AT moves the player from the spawn (before the world is shown) */
 void dev_start(void);                      /* the world is shown: the clock, the moon, the food, heal */
