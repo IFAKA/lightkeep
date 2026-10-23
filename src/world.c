@@ -1786,6 +1786,7 @@ void world_arrive(float px, float pz)
     ld_plan();
 }
 bool world_arriving(void) { return ar.on; }
+bool world_load_active(void) { return ld.on; }             /* (the whole window is not made yet, drawn or not) */
 
 static void ld_apply(void)                                 /* the batch the job made is finished; the next is picked */
 {

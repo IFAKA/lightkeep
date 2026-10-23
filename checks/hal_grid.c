@@ -81,6 +81,7 @@ int main(int argc, char **argv)
     for (int i = 0; i < 3000 && photo_rec_busy(); i++) step(0, 0, 0, 0, 0);
     for (int i = 1; i < 20; i++) photo_dev_clone((uint32_t)(1000 + i * 700));
     CHECK("twenty photos", photos_count() == 20);
+    world_progressive = true;                          /* (as the window: the world grows over frames) */
     tap(BTN_START); tap(BTN_B);                           /* (START leaves the free view) */
     idle(2);
     tap(BTN_START);
@@ -132,8 +133,10 @@ int main(int argc, char **argv)
     step(BTN_B, 0, 0, 0, 0);
     while (scr == SC_PHOTOS && fr < 60) { step(0, 0, 0, 0, 0); fr++; }
     CHECK("B, B at once: out of the album within 8 frames, no words", scr != SC_PHOTOS && fr <= 8);
-    int dark = 0;                                      /* the menu stands over a dark panel, then the world, settled by the tick under any screen */
-    for (int i = 0; i < 200 && (world_loading() || photos_loading()); i++) { step(0, 0, 0, 0, 0); if (photo_coming_back()) dark++; }
+    int dark = 0, panel = 0;                           /* the menu stands over the world as far as it is made (far fog beyond), never a dark panel; settled by the tick under any screen */
+    shot("g6-menu-after-quick-back");
+    for (int i = 0; i < 200 && (world_loading() || photos_loading()); i++) { step(0, 0, 0, 0, 0); if (photo_coming_back()) dark++; if (world_loading()) panel++; if (i == 5) shot("g7-menu-growing"); }
+    CHECK("no dark panel while the world grows back", panel == 0);
     CHECK("the world comes back under the menu and settles", !world_loading() && !photos_loading() && scr != SC_PHOTOS && dark == 0);
     printf("grid: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches, fails || mismatches ? "FAIL" : "PASS");
     return fails || mismatches ? 1 : 0;

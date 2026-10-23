@@ -304,6 +304,7 @@ extern bool world_progressive;             /* set by the playing hosts: world_ar
 extern int16_t world_fog;                  /* arrival fog: its end in quarter blocks, 0 when none (render.c) */
 void world_arrive(float px, float pz);     /* world_load, or (progressive) a small made square: the rest ring by ring by the load job, a batch a frame */
 bool world_arriving(void);
+bool world_load_active(void);              /* a load or arrival job still runs */
 void world_load(float px, float pz);       /* fill the RAM window around a point */
 void world_load_begin(float px, float pz); /* ... over the next frames (a job a batch of columns a frame); */
 bool world_loading(void);                  /* ... true till the last is in: the window holds nothing to draw or read */

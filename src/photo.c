@@ -758,7 +758,7 @@ static void place_mobs_of(const photo_t *p)                /* the photo's creatu
 static bool settle(void)
 {
     if (cl_due) { cl_due = false; float x0 = P.x, z0 = P.z; P.x = cur.px; P.z = cur.pz; clouds_settle(); P.x = x0; P.z = z0; }
-    if (world_loading() || !returning) return false;
+    if (world_load_active() || !returning) return false;
     memcpy(mobs, live_mobs, sizeof mobs); live_saved = false;
     returning = false;
     return true;
@@ -860,7 +860,8 @@ static void live_begin(void)                               /* the live world sta
     M.tod = live_tod; M.day = live_day;
     update_sky();
     lands_asof(false, 0, 0);
-    world_load_begin(P.x, P.z);
+    if (world_progressive) world_arrive(P.x, P.z);         /* a small square at once, the rest ring by ring: the world shows, never a dark panel */
+    else world_load_begin(P.x, P.z);
     returning = true;
 }
 
