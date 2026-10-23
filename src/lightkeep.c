@@ -605,6 +605,9 @@ void start_world(int slot, int mode)
 #ifdef LK_AUTO_AT                                          /* (tests) start somewhere else: {dx, y, dz} from the spawn */
     { static const int at[3] = LK_AUTO_AT; P.x += (float)at[0]; P.y = (float)at[1]; P.z += (float)at[2]; }
 #endif
+#ifdef LK_AUTO_GUIDE                                        /* (scenes.sh) the guide's marker on, that many blocks ahead and a sixth of it aside: the marker moves every frame while turning */
+    guide_to(SP_LIGHT, 0, ffloor(P.x) + LK_AUTO_GUIDE, ffloor(P.y) + 2, ffloor(P.z) + LK_AUTO_GUIDE / 6);
+#endif
 #ifdef LK_AUTO_INIT
     LK_AUTO_INIT;                                          /* (tests, scenes.sh) any statements after the spawn: set the clock, the weather, the player */
 #endif
