@@ -228,6 +228,8 @@ $(call tool,storm,t,$(LKT_) hal/hal_storm.c)
 $(call tool,sound,t,$(LKT_) hal/hal_sound.c)
 # build/caves [seeds]: the caves as a player meets them
 $(call tool,caves,p,$(LKT_) hal/hal_caves.c)
+# build/gencost [seeds]: ns and hash4 calls a generated column (gen_column), on the Mac; the Pico's own count is ./prof.sh --update
+$(call tool,gencost,p,$(LKT_) hal/hal_gencost.c)
 $(call tool,mine,p,$(LKT_) hal/hal_mine.c)
 # build/balance [seeds] [-v] [--ruins|--works]: hundreds of seeds through world generation, against bands
 $(call tool,balance,p,$(LKT_) hal/hal_balance.c hal/hal_keeps.c hal/hal_vaults.c hal/hal_frontier.c hal/hal_works.c)
