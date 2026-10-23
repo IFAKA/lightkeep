@@ -907,6 +907,10 @@ int main(int argc, char **argv)
         shot("61-album-lives");                         /* on the frog: found */
         tap(BTN_RIGHT); tap(BTN_RIGHT); idle(4);
         shot("61b-album-lives-unfound");                /* on the moth: not found, its hint only */
+        album_find(AL_LIFE, LV_TADPOLE);
+        for (int i = 0; i < LV_TADPOLE - LV_MOTH; i++) tap(BTN_RIGHT);
+        idle(4);
+        shot("61c-album-tadpole");                      /* on the last entry, the tadpole: found */
         tap(BTN_B);
         idle(30);
     }

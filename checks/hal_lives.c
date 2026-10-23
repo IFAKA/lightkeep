@@ -62,7 +62,7 @@ static const life_t lives[NLV] = {
     {LV_FROG, "frog", 8, 0}, {LV_BAT, "bat", 12, 0}, {LV_MOTH, "moth", 8, 3}, {LV_DRAGONFLY, "dragonfly", 10, 1}, {LV_HERON, "heron", 18, 0},
     {LV_MOUSE, "mouse", 8, 0}, {LV_OTTER, "otter", 16, 0}, {LV_STRIDER, "water strider", 8, 1}, {LV_CRAYFISH, "crayfish", 8, 1},
     {LV_WORM, "worm", 3, 2}, {LV_CRICKET, "cave cricket", 7, 0}, {LV_BLIND, "blind white fish", 8, 1}, {LV_SPIDER, "spider", 4, 1},
-    {LV_FISH, "fish", 7, 1},
+    {LV_FISH, "fish", 7, 1}, {LV_TADPOLE, "tadpole", 8, 1},
 };
 static float tx, ty, tz;                       /* where the life is (its sight line's end) */
 static int tix, tiz;
@@ -91,6 +91,7 @@ static bool put(int lv)
     case LV_STRIDER: fish_pin(tix, tiz, 2); break;
     case LV_CRAYFISH: fish_pin(tix, tiz, 3); break;
     case LV_BLIND: fish_pin(tix, tiz, 4); break;
+    case LV_TADPOLE: fish_pin(tix, tiz, 1); break;
     case LV_MOTH: sb(tix, gy, tiz, TORCH); small_put_moths(tix, gy, tiz, 3); break;
     default: break;                            /* worms, spiders and fish are the field's own (found below) */
     }
@@ -128,7 +129,7 @@ static bool trial(const life_t *l, float d, float yawadd, bool wall, bool *had)
     small_clear(); fish_pin(0, 0, 0);
     bool nat = l->lv == LV_WORM || l->lv == LV_SPIDER || l->lv == LV_FISH;
     if (!nat) {
-        bool lake = l->lv == LV_HERON || l->lv == LV_OTTER || l->lv == LV_STRIDER || l->lv == LV_CRAYFISH || l->lv == LV_BLIND || l->lv == LV_DRAGONFLY;
+        bool lake = l->lv == LV_HERON || l->lv == LV_OTTER || l->lv == LV_STRIDER || l->lv == LV_CRAYFISH || l->lv == LV_BLIND || l->lv == LV_DRAGONFLY || l->lv == LV_TADPOLE;
         tix = sx; tiz = sz + (lake ? 20 : 2);
         tx = (float)tix + 0.5f; tz = (float)tiz + 0.5f; ty = (float)gy;
         put(l->lv);

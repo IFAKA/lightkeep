@@ -35,7 +35,7 @@ const album_t album[] = {
     {AL_MOB, MOB_FOX},                         /* the land's hunter, seen at dusk */
     {AL_LIFE, LV_FROG}, {AL_LIFE, LV_BAT}, {AL_LIFE, LV_MOTH}, {AL_LIFE, LV_DRAGONFLY}, {AL_LIFE, LV_HERON}, {AL_LIFE, LV_MOUSE},
     {AL_LIFE, LV_OTTER}, {AL_LIFE, LV_STRIDER}, {AL_LIFE, LV_CRAYFISH}, {AL_LIFE, LV_WORM}, {AL_LIFE, LV_CRICKET},
-    {AL_LIFE, LV_BLIND}, {AL_LIFE, LV_SPIDER}, {AL_LIFE, LV_FISH},   /* small life seen close (life_seen): these NLV go last, in LV_ order */
+    {AL_LIFE, LV_BLIND}, {AL_LIFE, LV_SPIDER}, {AL_LIFE, LV_FISH}, {AL_LIFE, LV_TADPOLE},   /* small life seen close (life_seen): these NLV go last, in LV_ order */
 };
 const int nalbum = (int)(sizeof album / sizeof album[0]);
 
@@ -58,12 +58,12 @@ static int place_icon_of(int id) { return id == PL_GIFT ? CHEST : id >= PL_LAND0
 /* ---------- life seen (LIFE.md 9): found by seeing it close ---------- */
 
 static const char *const life_name[NLV] = {"FROG", "BAT", "MOTH", "DRAGONFLY", "HERON", "MOUSE", "OTTER", "WATER STRIDER", "CRAYFISH", "WORM",
-                                           "CAVE CRICKET", "BLIND WHITE FISH", "SPIDER", "FISH"};
+                                           "CAVE CRICKET", "BLIND WHITE FISH", "SPIDER", "FISH", "TADPOLE"};
 static const char *const life_hint[NLV] = {
     "ON A POND BANK, WARM AND WET", "AT DUSK, NEAR A CAVE OR AN OLD TREE", "AT A LIGHT ON A WARM NIGHT", "OVER WATER IN THE WARM SUN",
     "BY WATER WITH FISH, AT DAWN", "BY OPEN FOOD, AT NIGHT", "BY A RIVER FULL OF FISH", "ON STILL WATER, WARM AND SUNNY",
     "ON STONES IN CLEAR SHALLOWS", "ON WET GROUND, AFTER RAIN", "DEEP IN A CAVE WITH LIFE", "IN THE DEEP WATER OF A CAVE",
-    "A WEB AT A CAVE'S MOUTH", "LOOK INTO CLEAR WATER",
+    "A WEB AT A CAVE'S MOUTH", "LOOK INTO CLEAR WATER", "IN A WARM, SHALLOW POND",
 };
 static const char *const life_art[NLV][16] = {
     {"................", "................", "...oo......oo...", "..osso....osso..", "..oeso....oseo..", ".ommmmmmmmmmmmo.", ".mmmmmmmmmmmmmm.", ".mmmmeeeeeemmmm.", "..mmmmmmmmmmmm..", "..mlmmmmmmmmlm..", ".mmlmmmmmmmmlmm.", ".mmmmmmmmmmmmmm.", "mmm.mmmmmmmm.mmm", "mmm..oooooo..mmm", "oo............oo", "................"},   /* frog */
@@ -80,6 +80,7 @@ static const char *const life_art[NLV][16] = {
     {"................", "................", "................", "................", "................", "......pppp......", "....pwwwwwp.....", "..pwwwwwwwwwp.pp", ".pwwwwwwwwwwwppp", ".pqwwwwwwwwwwppp", "..pwwwwwwwwwp.pp", "...ppwwwwwp.....", ".....pppppp.....", "................", "................", "................"},   /* blind */
     {"................", "................", ".k............k.", "k.k..........k.k", "k..k.kkkkkk.k..k", ".k.kkkekkekkk.k.", "k.kkkkkkkkkkkk.k", "..kkkkkkkkkkkk..", "k.kkkkkkkkkkkk.k", ".k.kkkkkkkkkk.k.", "k..kkkkkkkkkk..k", "k...kkk..kkk...k", "k..............k", "................", "................", "................"},   /* spider */
     {"................", "................", "................", "................", "................", ".....cccc.......", "...cccccccc.....", "..cccwcccccc..c.", ".ccecwcccccc.ccc", ".cccccccccccccc.", "..cccccccccc.cc.", "...ccwwwwcc...c.", ".....cccc.......", "................", "................", "................"},   /* fish */
+    {"................", "................", "................", "................", "................", "...lllll........", "..lllllll.......", ".llellllll......", ".lllllllllll....", ".lllllllllllll..", "..lllllll..lllll", "...lllll......ll", "................", "................", "................", "................"},   /* tadpole */
 };   /* 16 x 16, a letter a colour (kit.c): drawn so each tells from the others small, and dark when not found */
 _Static_assert(sizeof album / sizeof album[0] >= NLV, "the life entries");
 
