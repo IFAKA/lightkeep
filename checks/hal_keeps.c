@@ -322,6 +322,8 @@ static double raid_cut(const state_t *s)
    a model crop unit (an hour of a median site's crops) is DAY_MED x 5 = 20 wheat (keeps.c). */
 #define WHEAT_UNIT 20.0
 #define DAYS_HOUR  5.0
+#define DAY_MED_WHEAT 4        /* keeps.c DAY_MED[KR_CROP]: a median site's wheat a day */
+#define UPKEEP     3           /* keeps.c UPKEEP: wheat a town's people eat a day (the median winter's break-even, printed by -v) */
 static double winter_loss(const state_t *s)
 {
     double loss = 0, share = life_raid_share((float)F_RICH);        /* a town stocked for the winter: like the rich field */
@@ -542,6 +544,10 @@ int keeps_model(int seeds, bool verbose, bool fit)
             for (int i = 0; i < nfw; i++) { z += fwall[i] == 0; q1 += fwall[i] > 0 && fwall[i] <= 0.25; q2 += fwall[i] > 0.25 && fwall[i] <= 0.5; q3 += fwall[i] > 0.5; }
             printf("wall-breaker sites (%d): %d with any winter, frozen %.2f of the year, a winter night takes %.1f wheat through a wall, %.1f through a WATCH's lights\n", nbk, bkw0, nbk ? bkfw / nbk : 0, nbk ? bkw / nbk : 0, nbk ? bkl / nbk : 0);
             printf("frozen share of the year over %d sites in 40 worlds: none %d, up to a quarter %d, to a half %d, over half %d\n", nfw, z, q1, q2, q3);
+            double wv[40 * NSITE]; int nw = 0;
+            for (int i = 0; i < nfw; i++) if (fwall[i] > 0) wv[nw++] = fwall[i];
+            qsort(wv, (size_t)nw, sizeof(double), cmpd);
+            printf("median winter (sites with any): frozen %.3f of the year; break-even upkeep = %d wheat/day x (1 - %.3f) = %.2f a day (game: UPKEEP %d)\n", wv[nw / 2], DAY_MED_WHEAT, wv[nw / 2], DAY_MED_WHEAT * (1 - wv[nw / 2]), UPKEEP);
         }
         for (int r = 0; r < NR; r++) { qsort(v[r], (size_t)n, sizeof(double), cmpd); med[r] = v[r][n / 2] > 0 ? v[r][n / 2] : 1; }
         if (verbose) {

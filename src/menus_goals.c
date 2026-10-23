@@ -170,7 +170,9 @@ static void keeps_detail(kit_flow_t *f, int n, int nk)
         const keep_t *kp = keep_get(s);
         uint16_t y[NKR];
         keep_land_yield(s, y);
-        if (kp->work) {
+        if (keep_hungry(s)) {
+            kit_flow(f, K_BAD, "HUNGRY: NO WHEAT TO EAT, SO IT GATHERS AND MAKES NOTHING TODAY");
+        } else if (kp->work) {
             tenths(u, sizeof u, works_rate(s));
             res_line(t, sizeof t, "", works_in[kp->work - 1]);
             char v[80];
@@ -259,7 +261,7 @@ static void draw_keeps(uint16_t *fb, rect_t r)
         if (i < nk) {
             int s = keep_slot(i);
             const keep_t *kp = keep_get(s);
-            ui_fmt(t, sizeof t, "%d %s%s, %s", i + 1, s >= MAX_KEEPS ? "REGION " : "", keep_kind_name[kp->kind], work_name[kp->work]);
+            ui_fmt(t, sizeof t, "%d %s%s, %s", i + 1, s >= MAX_KEEPS ? "REGION " : "", keep_kind_name[kp->kind], keep_hungry(s) ? "HUNGRY" : work_name[kp->work]);
             kit_text(fb, r.x + 10, y, t, on ? K_TEXT : K_MUTED);
             ui_fmt(t, sizeof t, "%d %s", (int)(fdist(kp->x, kp->z)), way_word(kp->x, kp->z));
         } else {

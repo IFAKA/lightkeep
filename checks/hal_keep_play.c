@@ -247,12 +247,28 @@ int main(void)
     int days = 1 + (dn1 > dn0 ? (dh1 > dh0 ? 3 : 1) : 0);   /* a day of its land, and what the dark's night paid (siege.c) */
     printf("the first night at the WATCH: %s\n", dn1 > dn0 ? (dh1 > dh0 ? "held" : "lost") : "no dark");
     for (int r = 0; r < NKR; r++) y1[r] = (uint16_t)(y1[r] * days);
+    y1[KR_CROP] = (uint16_t)(y1[KR_CROP] - UPKEEP);        /* (its people ate their wheat at the dawn) */
     for (int r = 0; r < NKR; r++) CHECK(k1->store[r] == y1[r], "dawn: its %s store is a day of its land and the night's pay (%d, want %d)", keep_res_name[r], k1->store[r], y1[r]);
     hold(BEACON);                                          /* (over whatever slot 0 held: counted after) */
     for (int r = 0; r < NKR; r++) before[r] = inv_count(keep_res_item[r]);
     press_on(bx, by, bz);
     for (int r = 0; r < NKR; r++) CHECK(inv_count(keep_res_item[r]) - before[r] == y1[r] && k1->store[r] == 0, "A on it: its %s into the bag (%d of %d, %d left)", keep_res_name[r], inv_count(keep_res_item[r]) - before[r], y1[r], k1->store[r]);
     back_to_play();
+
+    /* ---------- hunger: a town at its works has no fields; with no wheat in its store its people are HUNGRY and the works stand still ---------- */
+    {
+        int slot = keep_at(bx, by, bz);
+        keep_set_work(slot, KW_TORCH);
+        keeps_dawn();
+        CHECK(keep_hungry(slot) && k1->store[KR_CROP] == 0, "no wheat in the store: the town is HUNGRY");
+        keep_store_add(slot, KR_CROP, UPKEEP + 2);
+        keeps_dawn();
+        CHECK(!keep_hungry(slot) && k1->store[KR_CROP] == 2, "UPKEEP wheat in the store: they eat it (%d left of %d)", k1->store[KR_CROP], UPKEEP + 2);
+        keeps_dawn();
+        CHECK(keep_hungry(slot) && k1->store[KR_CROP] == 0, "too little for another day: HUNGRY, the store reads 0");
+        keep_set_work(slot, KW_GATHER);
+        for (int r = 0; r < NKR; r++) keep_draw(r, 9999, false);
+    }
 
     /* ---------- a second keep next to it: the land it holds is shared, not counted twice ---------- */
     go(bx + 12, bz);
@@ -294,6 +310,21 @@ int main(void)
     CHECK(scr == SC_GOALS, "PLAN opens");
     tap(BTN_R);
     idle(12); shot("keeps-4-tab");
+    {   /* the same row with no wheat: the first town at its works, its store empty, HUNGRY after a dawn (put back after) */
+        int s0 = -1;
+        for (int i = 0; i < MAX_KEEPS && s0 < 0; i++) if (keep_get(i)) s0 = i;
+        uint16_t save[NKR];
+        memcpy(save, keep_get(s0)->store, sizeof save);
+        keep_set_work(s0, KW_TORCH);
+        for (int r = 0; r < NKR; r++) keep_draw(r, 9999, false);
+        keeps_dawn();
+        CHECK(keep_hungry(s0), "the first town, empty and at its works: HUNGRY");
+        tap(BTN_L); tap(BTN_DOWN); tap(BTN_UP); idle(12); shot("keeps-5-hungry");
+        tap(BTN_R);
+        keep_set_work(s0, KW_GATHER);
+        for (int r = 0; r < NKR; r++) keep_store_add(s0, r, save[r]);
+        keeps_dawn();
+    }
     tap(BTN_DOWN);
     tap(BTN_B);
     CHECK(scr == SC_PAUSE, "back from KEEPS");

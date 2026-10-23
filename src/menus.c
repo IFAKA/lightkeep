@@ -995,7 +995,7 @@ uint32_t menu_sig(void)
     h = (h ^ (uint32_t)keeps_n()) * 16777619u;
     h = fnv(h, &kf_state, sizeof kf_state);
     if (scr == SC_KEEP || (scr == SC_GOALS && goal_tab == TAB_KEEPS)) {   /* the works, the network, the marches */
-        for (int i = 0; i < KEEPS_ALL; i++) { const keep_t *k = keep_get(i); int v = k ? k->work + 4 * (k->kind + 1) : 0; h = fnv(h, &v, sizeof v); }
+        for (int i = 0; i < KEEPS_ALL; i++) { const keep_t *k = keep_get(i); int v = k ? k->work + 4 * (k->kind + 1) + 64 * keep_hungry(i) : 0; h = fnv(h, &v, sizeof v); }
         for (int r = 0; r < NKR + NPROD; r++) { int v = r < NKR ? keep_have(r) : net_have(r); h = fnv(h, &v, sizeof v); }
         int v[3] = {marches_rows(), marches_claimed(), (int)M.day};
         h = fnv(h, v, sizeof v);

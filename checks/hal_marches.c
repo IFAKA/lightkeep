@@ -114,7 +114,12 @@ static void centre(int ring, int sector, int *x, int *z)   /* as marches.c deals
     *x = (int)(M.sx + cosf(a) * d); *z = (int)(M.sz + sinf(a) * d);
 }
 static void topup(void) { for (int r = 0; r < NKR; r++) if (net_raw(r) < works_reserve(r) + 400) net_add_raw(r, 1000); }
-static void produce(int p, int n) { for (int g = 0; g < 3000 && net_have(NKR + p) < n; g++) { topup(); keeps_dawn(); } }
+static void dawn(void)                                     /* a day: the towns' people are fed first (UPKEEP: they stop when the store has no wheat) */
+{
+    for (int i = 0; i < KEEPS_ALL; i++) if (keep_get(i)) keep_store_add(i, KR_CROP, 10);
+    keeps_dawn();
+}
+static void produce(int p, int n) { for (int g = 0; g < 3000 && net_have(NKR + p) < n; g++) { topup(); dawn(); } }
 static int tab_r;                                          /* PLAN remembers its tab: R once, from the PLAN tab */
 static void open_keeps_tab(void) { back_to_play(); tap(BTN_START); tap(BTN_DOWN); tap(BTN_A); if (!tab_r++) tap(BTN_R); idle(6); }
 static void flat(int x, int z)                             /* a spot where the ground two blocks east is level */
@@ -177,7 +182,7 @@ int main(void)
     for (int r = 0; r < NKR; r++) net_add_raw(r, 3000);
     int raw0[NKR];
     for (int r = 0; r < NKR; r++) raw0[r] = net_raw(r);
-    for (int d = 0; d < 10; d++) keeps_dawn();
+    for (int d = 0; d < 10; d++) dawn();
     int T = net_have(NKR + NP_TORCH), L = net_have(NKR + NP_LANTERN);
     CHECK(T == 10 * rt / 100 && L == 10 * rl / 100, "ten dawns: %d torches (rate %d), %d lanterns (rate %d)", T, rt, L, rl);
     for (int r = 0; r < NKR; r++)
@@ -324,7 +329,7 @@ int main(void)
     for (int r = 0; r < NKR; r++) { net_add_raw(r, -60000); net_add_raw(r, works_reserve(r)); }
     for (int i = 0; i < KEEPS_ALL; i++) { const keep_t *k = keep_get(i); if (k && i < MAX_KEEPS) for (int r = 0; r < NKR; r++) ((keep_t *)k)->store[r] = 0; }
     T = net_have(NKR + NP_TORCH); L = net_have(NKR + NP_LANTERN);
-    keeps_dawn();
+    dawn();
     bool kept = true;
     for (int r = 0; r < NKR; r++) kept &= net_raw(r) >= works_reserve(r);
     CHECK(kept && net_have(NKR + NP_TORCH) == T && net_have(NKR + NP_LANTERN) == L, "only the charter's raw: the works wait");
@@ -363,7 +368,8 @@ int main(void)
     for (int d = 0; d < 6; d++) {
         for (int r = 0; r < NKR; r++) raw0[r] = net_raw(r), s0[r] = st[r], ys[r] = 0;
         for (int q = 0; q < 2; q++) { keep_land_yield(q ? mk2 : mk, y); for (int r = 0; r < NKR; r++) ys[r] += y[r]; }
-        keeps_dawn();
+        ys[KR_CROP] += 2 * (10 - UPKEEP);              /* (dawn() fed each of the two towns 10 wheat and they ate UPKEEP) */
+        dawn();
         int moved = 0;
         bool sum = true;
         for (int r = 0; r < NKR; r++) {
@@ -430,7 +436,7 @@ int main(void)
     int carried[NKR];
     for (int r = 0; r < NKR; r++) carried[r] = net_raw(r);
     keep_set_work(k0, KW_GATHER); keep_set_work(k1, KW_GATHER);
-    keeps_dawn();
+    dawn();
     int got = 0;
     for (int r = 0; r < NKR; r++) got += net_raw(r) - carried[r];
     CHECK(got > 0, "the network still grows at dawn (%d)", got);

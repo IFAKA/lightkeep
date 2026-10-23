@@ -463,10 +463,18 @@ void marches_dawn(void)
             roads += (MK[l * 4 + j].kind == KD_ROAD) + tame_carry(i);   /* a tame SWIMMER carries as a ROAD town does */
             if (MK[l * 4 + j].work) continue;
             uint16_t y[NKR];
-            keep_land_yield(i, y);
-            for (int r = 0; r < NKR; r++) { int v = m->store[r] + y[r]; m->store[r] = (uint16_t)(v > 9999 ? 9999 : v); }
+            keep_land_yield(i, y);                 /* (its wheat first: the people eat it) */
+            m->store[KR_CROP] = (uint16_t)(m->store[KR_CROP] + y[KR_CROP] > 9999 ? 9999 : m->store[KR_CROP] + y[KR_CROP]);
         }
-        for (int j = 0; j < m->nk; j++) if (MK[l * 4 + j].work) work_march(MAX_KEEPS + l * 4 + j, MK[l * 4 + j].work - 1, m->store);
+        for (int j = 0; j < m->nk; j++) {
+            int i = MAX_KEEPS + l * 4 + j;
+            bool fed = keep_eat(i, m->store);
+            if (MK[l * 4 + j].work) continue;
+            uint16_t y[NKR];
+            keep_land_yield(i, y);
+            for (int r = 0; r < NKR; r++) if (fed && r != KR_CROP) { int v = m->store[r] + y[r]; m->store[r] = (uint16_t)(v > 9999 ? 9999 : v); }
+        }
+        for (int j = 0; j < m->nk; j++) if (MK[l * 4 + j].work && keep_fed_today(MAX_KEEPS + l * 4 + j)) work_march(MAX_KEEPS + l * 4 + j, MK[l * 4 + j].work - 1, m->store);
         uint32_t tot = 0, cap = (uint32_t)(CARRY * roads);
         for (int r = 0; r < NKR; r++) tot += m->store[r] * 100u / UNIT[r];
         for (int p = 0; p < NPROD; p++) tot += m->store[NKR + p] * 100u;
@@ -479,7 +487,7 @@ void marches_dawn(void)
     }
     for (int i = 0; i < MAX_KEEPS; i++) {  /* the home works, after the day's gathering */
         const keep_t *k = keep_get(i);
-        if (k && k->work) work_home(i, k->work - 1);
+        if (k && k->work && keep_fed_today(i)) work_home(i, k->work - 1);
     }
     for (int r = 0; r < NKR + NPROD; r++) { /* the settled marches' gifts */
         uint32_t v = MR.gift_acc[r] + MR.gift[r];

@@ -12,6 +12,7 @@ enum { KD_WATCH, KD_GRANARY, KD_MINE, KD_ROAD, NKD };
 typedef struct keep_s { int16_t x, z; uint8_t y, kind, on, work; uint16_t site[NKR], store[NKR]; } keep_t;   /* site: its land's yield a day, no kind; work: KW_*; on: 1 + days till its land is grown (0: no keep) */
 #define TEND_D SEASON_D                    /* a new town's land grows green (and its nests' land bare) over a season */
 int  keep_grown(const keep_t *k);         /* days its land has grown, 0..TEND_D (TEND_D: all) */
+#define UPKEEP  3                          /* wheat a town eats each dawn: DAY_MED wheat x (1 - the median winter's frozen share 0.312) = 2.75, to 3 (hal_keeps.c prints it with -v) */
 enum { KW_GATHER, KW_TORCH, KW_LANTERN, NKW };
 #define KEEPS_ALL (MAX_KEEPS + MARCH_KEEPS)   /* the home keeps, then the live marches' (keep_get's slots) */
 extern const char *const keep_kind_name[NKD], *const keep_kind_does[NKD], *const keep_res_name[NKR];
@@ -29,6 +30,9 @@ bool keep_found(int x, int y, int z, int kind);   /* pays: the bag first, then t
 void keep_take(int i);                     /* its store into the bag (a march keep: its march's store) */
 void keep_set_work(int i, int work);       /* KW_*: gather, or make torches or lanterns at its land's rate */
 int  keep_land_yield(int i, uint16_t out[NKR]);   /* what keep i's land gives a day as it gathers (a march's rules, its ring) */
+bool keep_eat(int i, uint16_t *st);        /* town i's people eat their dawn's wheat from store st: false, short (hungry today) */
+bool keep_hungry(int i);                   /* the town ate nothing at the last dawn: its other yields and its works stopped */
+bool keep_fed_today(int i);                /* (the dawn's works ask) */
 void keeps_dawn(void);                     /* each land yields into its keep */
 int  keep_bite(int i, int n);              /* a raider takes n of its store's ore, else its fullest kind (siege.c); the kind, -1 none */
 void keep_pay(int i, int days);            /* days of its yield into its store, any town (a held night) */

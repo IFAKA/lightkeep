@@ -10,7 +10,9 @@
  *
  * Each keep's land yields into its store at dawn (in play, not by the real clock: no reward for being
  * away). Founding pays from the bag first, then from the keeps' stores; pressing A on a keep's beacon
- * takes its store into the bag. Nothing decays: keeps never dim, lands never shrink, no upkeep.
+ * takes its store into the bag. Nothing decays: keeps never dim, lands never shrink. A town's people eat UPKEEP
+ * wheat from its store each dawn (build/balance --keeps: the median winter's break-even); a town that cannot is
+ * HUNGRY that day: its wood, stone and ore stop and its works stand still, until the store holds wheat again.
  *
  * Effects (HISTORY.md): WATCH, its lights are watched (siege.c: they hold back hunters up to a dog's
  * boldness); GRANARY, its land's crops 2x; MINE, its land's ore and stone 2x; ROAD, every later keep
@@ -47,6 +49,7 @@ static struct {
 } KP;
 #define KEEPS_MAGIC 0x4B455031u            /* "KEP1" */
 
+static uint8_t unfed[KEEPS_ALL];           /* 1: the town ate nothing at the last dawn (not saved: a loaded town is fed till the next dawn) */
 static int hud_cx = 1 << 30, hud_cz;       /* the site the HUD shows: cached by lattice cell */
 static uint16_t hud_site[NKR];
 static int hud_shared, hud_on;
@@ -199,6 +202,7 @@ void keep_take(int i)
     }
     ui_fmt(a, sizeof a, "YOUR %s TOWN", keep_kind_name[k->kind]);
     if (got) toast(a, b);
+    else if (unfed[i]) toast(a, "NO WHEAT: ITS PEOPLE ARE HUNGRY");   /* answer */
     else toast(a, inv_room(LOG) || inv_room(COBBLE) ? "ITS STORAGE FILLS AT DAWN" : "YOUR BAG IS FULL");
 }
 
@@ -229,14 +233,30 @@ int keep_land_yield(int i, uint16_t out[NKR])
     return 1;
 }
 
+/* A town eats UPKEEP wheat from its store (st: its own, a region town's its region's). Fed: true. Short: it eats what there is
+   and is HUNGRY today: no wood, stone or ore, no works. */
+bool keep_eat(int i, uint16_t *st)
+{
+    bool fed = st[KR_CROP] >= UPKEEP;
+    st[KR_CROP] = fed ? (uint16_t)(st[KR_CROP] - UPKEEP) : 0;
+    if (i >= 0 && i < KEEPS_ALL) unfed[i] = !fed;
+    return fed;
+}
+bool keep_hungry(int i) { return i >= 0 && i < KEEPS_ALL && unfed[i] && keep_get(i); }
+bool keep_fed_today(int i) { return !(i >= 0 && i < KEEPS_ALL && unfed[i]); }
+
 void keeps_dawn(void)
 {
     for (int i = 0; i < MAX_KEEPS; i++) {
-        if (KP.k[i].on > 1 && --KP.k[i].on == 1) trail(TK_LIFE, LF_TENDED);   /* its land grown */
-        if (!KP.k[i].on || KP.k[i].work) continue;         /* a keep at its works makes, it does not gather */
-        uint16_t y[NKR];
-        keep_land_yield(i, y);
-        for (int r = 0; r < NKR; r++) { int v = KP.k[i].store[r] + y[r]; KP.k[i].store[r] = (uint16_t)(v > 9999 ? 9999 : v); }
+        keep_t *k = &KP.k[i];
+        if (k->on > 1 && --k->on == 1) trail(TK_LIFE, LF_TENDED);   /* its land grown */
+        if (!k->on) { unfed[i] = 0; continue; }
+        uint16_t y[NKR] = {0};
+        if (!k->work) keep_land_yield(i, y);               /* a keep at its works makes, it does not gather */
+        int w = k->store[KR_CROP] + y[KR_CROP];
+        k->store[KR_CROP] = (uint16_t)(w > 9999 ? 9999 : w);
+        bool fed = keep_eat(i, k->store);
+        for (int r = 0; r < NKR; r++) if (fed && r != KR_CROP) { int v = k->store[r] + y[r]; k->store[r] = (uint16_t)(v > 9999 ? 9999 : v); }
     }
     tame_dawn();                           /* the tame miners, before the roads carry */
     marches_dawn();
@@ -311,12 +331,13 @@ uint32_t keep_sig(void)
     return h | 1u;
 }
 
-void keeps_clear(void) { memset(&KP, 0, sizeof KP); hud_cx = 1 << 30; hud_on = 0; }
+void keeps_clear(void) { memset(&KP, 0, sizeof KP); memset(unfed, 0, sizeof unfed); hud_cx = 1 << 30; hud_on = 0; }
 bool keeps_save(void) { KP.magic = KEEPS_MAGIC; return svc_save_write(&KP, sizeof KP); }
 size_t keeps_size(void) { return sizeof KP; }
 void keeps_load(bool there)
 {
     if (!there || !svc_load_read(&KP, sizeof KP) || KP.magic != KEEPS_MAGIC) memset(&KP, 0, sizeof KP);
+    memset(unfed, 0, sizeof unfed);
     hud_cx = 1 << 30; hud_on = 0;
 }
-size_t keeps_ram(void) { return sizeof KP + sizeof hud_site + 4 * sizeof(int); }   /* (the march keeps: marches_ram) */
+size_t keeps_ram(void) { return sizeof KP + sizeof unfed + sizeof hud_site + 4 * sizeof(int); }   /* (the march keeps: marches_ram) */
