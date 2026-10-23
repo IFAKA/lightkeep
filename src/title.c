@@ -263,7 +263,7 @@ static bool filming(void) { return !in_world && at >= 0 && scr != SC_PHOTOS; }  
 
 void title_tick(void)
 {
-    if (!filming() || S.still_title || menu_full()) return;   /* (the turn waits under a full-screen submenu: nothing to redraw) */
+    if (!filming() || S.still_title) return;
     if (++t >= SHOT_LEN) go((at + 1) % nsh);
 }
 
