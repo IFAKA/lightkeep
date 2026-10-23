@@ -1555,10 +1555,12 @@ void world_stream(float px, float pz)
     job_apply(false);              /* (a second call in one update: the job planned by the first is not made yet, and waits) */
     int wx = ffloor(px) - WIN / 2, wz = ffloor(pz) - WIN / 2, rows = 0;
     if (ar_catch) {                            /* the window is whole but you walked while it was made: it follows a row at a time, not as a teleport */
-        if (pend_n) return;
-        int tx = wx, tz = wz;
-        wx = tx > ox + 1 ? ox + 1 : tx < ox - 1 ? ox - 1 : tx; wz = tz > oz + 1 ? oz + 1 : tz < oz - 1 ? oz - 1 : tz;
-        if (wx == tx && wz == tz) ar_catch = false;
+        if (pend_n) wx = ox, wz = oz;              /* (the row came is made first, below: returning here left it unmade for good, a wall) */
+        else {
+            int tx = wx, tz = wz;
+            wx = tx > ox + 1 ? ox + 1 : tx < ox - 1 ? ox - 1 : tx; wz = tz > oz + 1 ? oz + 1 : tz < oz - 1 ? oz - 1 : tz;
+            if (wx == tx && wz == tz) ar_catch = false;
+        }
     }
     while (ox < wx) {                          /* drop column x = ox, load x = ox + WIN */
         ox++; rox = (rox + 1) % WIN; rows++;

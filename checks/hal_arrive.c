@@ -91,6 +91,10 @@ int main(int argc, char **argv)
         if (world_arriving() || steps < 20) { printf("arrive: seed %d: %d steps and still arriving %d\n", s, steps, world_arriving()); bad++; }
         if (win_cut[0] || win_cut[1] || win_cut[2] || win_cut[3]) { printf("arrive: seed %d: a cut is left\n", s); bad++; }
         if (window_crc() != whole) { printf("arrive: seed %d: the window differs from world_load's\n", s); bad++; }
+        /* walked 40 blocks while it arrived (the player was told nothing): the window follows, a row at a time, and ends on the player (a stall was a wall) */
+        int fr = 0;
+        for (; fr < 600 && (ox != ffloor(qx) - WIN / 2 || world_streaming()); fr++) { world_job_apply(); world_stream(qx, pz); world_job(); }
+        if (fr == 600) { printf("arrive: seed %d: walked during the arrival, the window never caught up (ox %d, want %d, %d rows pending)\n", s, ox, ffloor(qx) - WIN / 2, world_streaming()); bad++; }
     }
     if (dir) {                                                 /* a start as played: the frames from the key to the whole window */
         world_progressive = true;
