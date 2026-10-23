@@ -490,6 +490,8 @@ static void bats(void)                     /* every 32 frames: a bat moves on, g
         int age = (uint16_t)(now - s->t);
         if (s->look & BL_HOME) { if (age >= BAT_GO) { s->kind = 0; f = s; } continue; }
         nb++;
+        if (k && !(s->look & BL_HOME) && (hash4((int)now, i, s->x, 0xBA5) & 7) == 0)   /* about every 8 s a bat in the air ticks and flutters; more at its roost */
+            sfx_bat((float)s->x + 0.5f, (float)s->y + 1, (float)s->z + 0.5f, rk && (rx - px) * (rx - px) + (rz - pz) * (rz - pz) <= 12 * 12);
         if (!k) {                                  /* dawn near, cold or rain: home, the way it came or to the roost */
             int hx = rk ? rx : s->x + bat_dx(s) * 3, hz = rk ? rz : s->z + bat_dz(s) * 3, dx = clampi((hx - s->x) / 3, -8, 7), dz = clampi((hz - s->z) / 3, -8, 7);
             s->dir = (uint8_t)((dx & 15) | (dz & 15) << 4); s->t = (uint16_t)(now | 1); s->look |= BL_HOME | (rk ? BL_ROOST : 0);
@@ -575,6 +577,8 @@ static void herons(void)                   /* every 32 frames: a heron strikes, 
             s->look = (uint8_t)((s->look & ~(3 << 3)) | LM_AIR << 3);
             continue;
         }
+        if (k == 256 && (hash4((int)now, i, s->x, 0x4E20) & 127) == 0)   /* at dusk and dawn, now and then, about once in two minutes: a croak */
+            sfx_heron((float)s->x + 0.5f, (float)s->y + 1, (float)s->z + 0.5f, false);
         if (!strike_now(s)) continue;
         int top, d = fish_depth(s->x, s->z, &top);
         bool frog = false;
@@ -704,6 +708,7 @@ static void heron_flush(sm_t *s, bool walk)    /* it lifts off, away from you, s
     s->look = (uint8_t)((s->look & ~(3 << 3)) | LM_AIR << 3);
     hflush.x = s->x; hflush.z = s->z; hflush.t = (uint16_t)(now | 1);
     sfx_at_pitch(SFX_WINGS, -9, (float)s->x + 0.5f, (float)s->y + 1, (float)s->z + 0.5f);
+    sfx_heron((float)s->x + 0.5f, (float)s->y + 1, (float)s->z + 0.5f, true);   /* and it croaks, once */
     small_hflush[walk ? 0 : 1]++;
     trail(TK_HERON, walk ? 1 : 2);
 }

@@ -391,6 +391,7 @@ static void life8(void)
     /* herons: the hour, the place, the flush */
     {
         long n[3] = {0}, here[3] = {0}, rate_sum = 0, sp = 0, shal_sum = 0, shal = 0, wrong = 0;
+        long hcalls = 0, hflushes = 0;                 /* croaks heard at a flush: exactly one each */
         long flushed[2] = {0}; float fd[2] = {0, 0}, fmin[2] = {99, 99}, fmax[2] = {0, 0};
         long strikes = 0, nb[2] = {0}, nh[2] = {0}, looks = 0, onwater = 0;   /* shallow blocks and heron looks in the low / high take shallows */
         double rs[2] = {0, 0}; double cs[2] = {0, 0};   /* the rule's chances summed */
@@ -446,6 +447,7 @@ static void life8(void)
                 float dx = (float)hx + 0.5f - P.x, dz = (float)hz + 0.5f - P.z, dd = sqrtf(dx * dx + dz * dz);
                 if (dd < 16) continue;
                 int fl0 = small_hflush[0] + small_hflush[1];
+                int hc0 = ambience_played(AMB_HERON);
                 float sp_ = mode ? 0.03f : 0.12f, x = P.x, zz = P.z;
                 for (int g = 0; g < 600 && small_heron(&hx, &hz); g++) {
                     x += dx / dd * sp_; zz += dz / dd * sp_;
@@ -453,7 +455,7 @@ static void life8(void)
                     P.x = x; P.z = zz; P.vx = dx / dd * sp_; P.vz = dz / dd * sp_;
                     small_tick(fr++);
                     float rx = (float)hx + 0.5f - x, rz = (float)hz + 0.5f - zz, r = sqrtf(rx * rx + rz * rz);
-                    if (small_hflush[0] + small_hflush[1] > fl0) { flushed[mode]++; fd[mode] += r; fmin[mode] = fminf(fmin[mode], r); fmax[mode] = fmaxf(fmax[mode], r); break; }
+                    if (small_hflush[0] + small_hflush[1] > fl0) { hflushes += small_hflush[0] + small_hflush[1] - fl0; hcalls += ambience_played(AMB_HERON) - hc0; flushed[mode]++; fd[mode] += r; fmin[mode] = fminf(fmin[mode], r); fmax[mode] = fmaxf(fmax[mode], r); break; }
                 }
             }
         }
@@ -461,6 +463,7 @@ static void life8(void)
         double hr = sp ? (double)rate_sum / sp : 0, sr = shal ? (double)shal_sum / shal : 0;
         printf("herons that came in 150 s at each of the stands: dawn %ld, noon %ld, night %ld (stood there at %ld, %ld, %ld looks); strikes %ld; their spots' bite rate %.0f of 256 vs %.0f for the shallows round (%ld spots); flush at a walk %ld (%.1f blocks, %.1f-%.1f), at a creep %ld (%.1f, %.1f-%.1f)\n",
                n[0], n[1], n[2], here[0], here[1], here[2], strikes, hr, sr, sp, flushed[0], flushed[0] ? fd[0] / flushed[0] : 0, fmin[0], fmax[0], flushed[1], flushed[1] ? fd[1] / flushed[1] : 0, fmin[1], fmax[1]);
+        CHECK(hflushes > 0 && hcalls <= hflushes && hcalls * 20 >= hflushes * 19, "a heron flushed gives one croak, never two (%ld croaks heard at %ld flushes; a heron far above you, over 16 blocks off, is out of earshot)", hcalls, hflushes);
         CHECK(n[0] >= 10 && n[0] * 2 >= n[1] * 3 && n[2] * 2 <= n[0], "herons mostly at dawn and dusk (%ld came, %ld by day, %ld by night)", n[0], n[1], n[2]);
         /* the place rule (input matching: a heron's chance in a cell goes with the take there, up to a full one; Gwiazda & Amirowicz 2006
            found herons where the reward was, not where the fish were most): the mean chance of a cell in the good shallows (take 100+) over
@@ -1313,6 +1316,7 @@ int main(int argc, char **argv)
         int L = LK_DAY_LEN, M1 = L / 1440, nev = 0, early = 0, late = 0, none = 0, cold_n = 0, cold_b = 0, day_b = 0, rain_b = 0, rk_n[3] = {0}, out_n = 0, out_roost = 0;
         uint32_t fr = 3000000;
         long spots = 0, wet_spots = 0;
+        long bat_snd = 0, pre_snd = 0;                 /* bat sounds heard on the evenings; heard before the first bat came out */
         double share = 0;                              /* the water's share of the ground round each land, by its bat sightings */
         hold_hour = true;
         for (int z = 0; z < 4; z++) {
@@ -1334,10 +1338,12 @@ int main(int argc, char **argv)
                 P.x = (float)px + 0.5f; P.z = (float)pz + 0.5f; P.y = (float)colh_at(px, pz); P.vx = P.vy = P.vz = 0;
                 M.tod = (uint32_t)(night_start() + 30 * M1);
                 int c = (climate_temp_now(px, pz) - T_FREEZE) / DEG, b0 = small_bats, bn = small_bats, first = -1;   /* (the warmth as the bats come out) */
-                small_clear(); climate_hold(0, 0);
+                small_clear(); climate_hold(0, 0); mood.night = true;
+                int snd0 = ambience_played(AMB_BAT);
                 for (int t = night_start() - 30 * M1; t < night_start() + 240 * M1; t++) {
                     M.tod = (uint32_t)t;
                     small_tick(fr++);
+                    if (small_bats == b0 && ambience_played(AMB_BAT) > snd0) pre_snd++;
                     if (first < 0 && small_bats > b0) first = (t - night_start()) / M1;
                     if (small_bats > bn) {                 /* one came out: from the roost, where one is near */
                         int rx, rz, rk = small_roost(&rx, &rz);
@@ -1356,6 +1362,7 @@ int main(int argc, char **argv)
                     for (int i = 0; i < SMALL_N * 3; i++)
                         if (small_see(i, &o) && o.kind == SK_BAT && fr % 96 == 0) { int top; spots++; wet_spots += fish_depth(o.hx, o.hz, &top) > 0; }
                 }
+                bat_snd += ambience_played(AMB_BAT) - snd0;
                 if (e == 0) {                              /* the ground round: the share of water among the columns a bat may feed over */
                     for (int k = 0; k < 4000; k++) {
                         uint32_t g = hash4(k, z, 7, 0xBA0);
@@ -1387,6 +1394,8 @@ int main(int argc, char **argv)
         printf("bats on %d warm summer evenings: the first before 20 min %d, after 40 %d, none %d; %d on %d cold evenings, %d by day, %d in rain\n",
                nev, early, late, none, cold_b, cold_n, day_b, rain_b);
         CHECK(nev >= 24 && early == 0 && late + none <= nev / 8, "the first bat 20-40 game minutes after sunset on a warm evening (%d of %d, %d early)", nev - late - none - early, nev, early);
+        printf("bat sounds heard on the evenings: %ld, before the first bat came out: %ld\n", bat_snd, pre_snd);
+        CHECK(bat_snd > 0 && pre_snd == 0, "a bat in the air is heard at night and none before one is out (%ld heard, %ld before)", bat_snd, pre_snd);
         CHECK(cold_n > 0 && cold_b == 0 && day_b == 0 && rain_b == 0, "none under 5 C, by day or in rain (%d, %d, %d)", cold_b, day_b, rain_b);
         float ws = spots ? (float)wet_spots / spots : 0, wr = spots ? (float)(share / spots) : 0;
         printf("bats over water: %.0f%% of %ld sightings, water %.0f%% of the open ground round\n", 100 * ws, spots, 100 * wr);

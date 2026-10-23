@@ -52,6 +52,7 @@ static const char *const sfx_name[NSFX] = {
     "step_dirt", "step_sand", "step_snow", "step_ice", "dig_grass", "dig_sand", "dig_gravel", "dig_snow", "dig_ice",
     "break_grass", "break_sand", "break_gravel", "break_snow", "break_leaf", "break_ice", "swim", "stream",
     "yip", "wings", "scold", "plip", "plunk", "reel", "cast", "snap", "frog",
+    "heron", "bat", "drip", "cave_cricket", "hollow",
 };
 
 /* the spec: each sound's category, so its loudness band */
@@ -77,6 +78,7 @@ static const uint8_t sfx_cat[NSFX] = {
     [SFX_SWIM] = STP, [SFX_STREAM] = AMB,
     [SFX_YIP] = CRE, [SFX_WINGS] = CRE, [SFX_SCOLD] = CRE,
     [SFX_PLIP] = CRE, [SFX_PLUNK] = ACT, [SFX_REEL] = STP, [SFX_CAST] = ACT, [SFX_SNAP] = ACT, [SFX_FROG] = AMB,
+    [SFX_HERON] = CRE, [SFX_BAT] = AMB, [SFX_DRIP] = AMB, [SFX_CAVECRIK] = AMB, [SFX_HOLLOW] = AMB,
 };
 
 static void wav(const char *path, const int16_t *s, int n)
@@ -626,6 +628,113 @@ int main(int argc, char **argv)
             prev = spy_n ? spy_f0[0] : 0;
         }
         CHECK(same == 0, "steps never the same twice running (%d repeats)", same);
+    }
+
+    /* ---------- the animals' and the cave's sounds (SOUNDS.md: heron, bat, cave) ----------
+       Each is measured against the real animal: a heron's croak 0.3-0.5 s, rough, its energy 0.8-3.5 kHz (centroid); a bat's
+       ticks high (centroid over 3 kHz, a third of the energy over 5 kHz) and fainter than the creatures; a drip short with a
+       tail the cave's echo lengthens; the cave sounds in the ambience's band. And the rules that decide when they play. */
+    {
+        struct { int id; const char *nm; } an[5] = {{SFX_HERON, "heron"}, {SFX_BAT, "bat"}, {SFX_DRIP, "drip"}, {SFX_CAVECRIK, "cave cricket"}, {SFX_HOLLOW, "hollow"}};
+        double cen[5], hi5[5], len[5];
+        for (int a = 0; a < 5; a++) {
+            double cs = 0, hs = 0, ls = 0, pk = 0;
+            for (int r = 0; r < 4; r++) {
+                audio_init(); audio_space(0); audio_dice(0xA11CE5u + 7919u * (uint32_t)r);
+                sfx(an[a].id);
+                game_audio(buf, AUDIO_HZ * 4);
+                int n = AUDIO_HZ * 4, f0 = 0, f1;
+                double peak = 0;
+                for (int i = 0; i < n; i++) if (abs(buf[i]) > peak) peak = abs(buf[i]);
+                while (f0 < n && abs(buf[f0]) < peak * 0.05) f0++;
+                for (f1 = n - 1; f1 > f0 && abs(buf[f1]) < peak * 0.05; f1--) ;
+                static double P[512];
+                spectrum(buf, n, P);
+                double tot = 0, wsum = 0, hi = 0;
+                for (int k = 1; k < 512; k++) { double fr = (double)k * AUDIO_HZ / 1024; tot += P[k]; wsum += P[k] * fr; if (fr > 5000) hi += P[k]; }
+                cs += wsum / tot / 4; hs += hi / tot / 4; ls += (double)(f1 - f0) / AUDIO_HZ / 4; pk += peak / 4;
+                if (dir && r == 0) { snprintf(path, sizeof path, "%s/life_%s.wav", dir, an[a].id == SFX_CAVECRIK ? "cave_cricket" : an[a].nm); wav(path, buf, f1 + AUDIO_HZ / 5); }
+            }
+            cen[a] = cs; hi5[a] = hs * 100; len[a] = ls;
+            printf("%-13s length %.2f s, centroid %5.0f Hz, %2.0f%% over 5 kHz\n", an[a].nm, len[a], cen[a], hi5[a]);
+        }
+        CHECK(len[0] >= 0.3 && len[0] <= 0.55, "a heron's croak lasts 0.3-0.5 s (%.2f)", len[0]);
+        CHECK(cen[0] >= 800 && cen[0] <= 3500, "a heron's croak: harsh, its energy between 0.8 and 3.5 kHz (centroid %.0f Hz)", cen[0]);
+        CHECK(cen[1] >= 3000 && hi5[1] >= 25, "a bat's ticks are high: centroid over 3 kHz, a quarter of the energy over 5 kHz (%.0f Hz, %.0f%%)", cen[1], hi5[1]);
+        CHECK(len[2] <= 0.15, "a drip is short (%.2f s)", len[2]);
+        CHECK(cen[3] >= 2500 && cen[3] <= 6500, "a cricket's chirps at 2-6 kHz (%.0f Hz)", cen[3]);
+        /* a drip in the cave rings on: the echo's tail twice the open air's */
+        double tail[2] = {0, 0};
+        for (int sp = 0; sp < 2; sp++) {
+            audio_init(); audio_space(sp * 2); audio_dice(0xD21Bu);
+            S.sound = 1; sfx_soft(SFX_DRIP, 1.0f);
+            game_audio(buf, AUDIO_HZ * 3);
+            for (int i = AUDIO_HZ / 4; i < AUDIO_HZ * 3; i++) tail[sp] += fabs((double)buf[i]);
+        }
+        audio_space(0);
+        printf("a drip's tail: cave %.1fx the open air's\n", tail[1] / (tail[0] + 1));
+        CHECK(tail[1] > 2 * tail[0], "a drip in a cave has a tail (%.1fx the open air's)", tail[1] / (tail[0] + 1));
+        /* near a roost: louder than elsewhere (more ticks, more wings) */
+        double lr[2];
+        for (int roost = 0; roost < 2; roost++) {
+            double mx = 0, mean;
+            for (int r = 0; r < 4; r++) {
+                audio_init(); audio_space(0); audio_dice(0xBA70u + 7919u * (uint32_t)r);
+                mood.night = true; sfx_bat(P.x, P.y + 1.0f, P.z, roost);
+                game_audio(buf, AUDIO_HZ * 2);
+                double m1; loudness(buf, AUDIO_HZ * 2, 200, &m1, &mean); mx += m1 / 4;
+            }
+            lr[roost] = mx;
+        }
+        printf("a bat's sound: %.1f LUFS away from a roost, %.1f near it\n", lr[0], lr[1]);
+        CHECK(lr[1] >= lr[0] + 1.5 && lr[1] <= cat_target[CRE] + cat_tol[CRE], "a bat's sound is louder near a roost (%.1f, %.1f LUFS), yet under the creatures' band", lr[0], lr[1]);
+
+        /* when they play */
+        ambience_reset(); audio_init();
+        mood.night = false;
+        int b0 = ambience_played(AMB_BAT);
+        for (int i = 0; i < 200; i++) sfx_bat(P.x, P.y + 1.0f, P.z, i & 1);
+        CHECK(ambience_played(AMB_BAT) == b0, "no bat sound by day (%d)", ambience_played(AMB_BAT) - b0);
+        mood.night = true;
+        for (int i = 0; i < 200; i++) sfx_bat(P.x, P.y + 1.0f, P.z, i & 1);
+        CHECK(ambience_played(AMB_BAT) - b0 == 200, "a bat near at night is heard (%d of 200)", ambience_played(AMB_BAT) - b0);
+        int h0 = ambience_played(AMB_HERON);
+        sfx_heron(P.x + 30, P.y, P.z, true);
+        CHECK(ambience_played(AMB_HERON) == h0, "a heron 30 blocks off is not heard");
+        sfx_heron(P.x + 5, P.y, P.z, true);
+        CHECK(ambience_played(AMB_HERON) == h0 + 1, "a heron flushed near gives one call (%d)", ambience_played(AMB_HERON) - h0);
+
+        /* the cave: by zone, 60 s each (CZ_OPEN surface, MOUTH, ROOST, DEEP; life 0 / 200) */
+        static const char *const zn[4] = {"surface", "mouth", "roost", "deep"};
+        int cnt[4][3];
+        for (int z = 0; z < 4; z++) {
+            ambience_reset(); audio_init(); audio_dice(0xCAFEu + (uint32_t)z);
+            for (int f = 0; f < 60 * TARGET_FPS; f++) cave_ambience(z, 200, (uint32_t)f);
+            cnt[z][0] = ambience_played(AMB_DRIP); cnt[z][1] = ambience_played(AMB_CAVECRIK); cnt[z][2] = ambience_played(AMB_HOLLOW);
+            printf("cave %-7s in 60 s: %2d drips, %2d cricket chirps, %2d hollow tones\n", zn[z], cnt[z][0], cnt[z][1], cnt[z][2]);
+        }
+        CHECK(cnt[0][0] + cnt[0][1] + cnt[0][2] == 0, "no cave sound at the surface (%d)", cnt[0][0] + cnt[0][1] + cnt[0][2]);
+        CHECK(cnt[3][0] >= 6 && cnt[1][0] == 0 && cnt[2][0] == 0, "drips only in the deep (%d deep, %d mouth, %d roost)", cnt[3][0], cnt[1][0], cnt[2][0]);
+        CHECK(cnt[1][2] >= 4 && cnt[0][2] + cnt[2][2] + cnt[3][2] == 0, "the hollow air tone only at a mouth (%d there, %d elsewhere)", cnt[1][2], cnt[0][2] + cnt[2][2] + cnt[3][2]);
+        CHECK(cnt[2][1] >= 3 && cnt[3][1] >= 3 && cnt[1][1] == 0, "cave crickets in the roost and the deep where life is (%d, %d; %d at the mouth)", cnt[2][1], cnt[3][1], cnt[1][1]);
+        ambience_reset(); audio_init();
+        int cl = 0;
+        for (int f = 0; f < 60 * TARGET_FPS; f++) { cave_ambience(3, 0, (uint32_t)f); }
+        cl = ambience_played(AMB_CAVECRIK);
+        CHECK(cl == 0, "no cave cricket where the cave has no life (%d)", cl);
+        /* fades in as you go under, out as you come up */
+        ambience_reset();
+        for (int f = 0; f < 10; f++) cave_ambience(3, 200, (uint32_t)f);
+        float g1 = cave_level();
+        for (int f = 0; f < 4 * TARGET_FPS; f++) cave_ambience(3, 200, (uint32_t)f);
+        float g2 = cave_level();
+        for (int f = 0; f < 10; f++) cave_ambience(0, 0, (uint32_t)f);
+        float g3 = cave_level();
+        for (int f = 0; f < 5 * TARGET_FPS; f++) cave_ambience(0, 0, (uint32_t)f);
+        float g4 = cave_level();
+        printf("cave level: 10 frames under %.2f, 4 s under %.2f, 10 frames up %.2f, 5 s up %.2f\n", g1, g2, g3, g4);
+        CHECK(g1 > 0 && g1 < 0.5f && g2 > 0.9f && g3 > 0.5f && g3 < g2 && g4 == 0.0f, "the cave sound fades in under and out above (%.2f %.2f %.2f %.2f)", g1, g2, g3, g4);
+        ambience_reset();
     }
 
     printf("RAM: %zu B of %d (the mix's %zu)\n", runner_ram(), RAM_BUDGET_BYTES, audio_ram());

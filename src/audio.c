@@ -307,6 +307,8 @@ static const snd_t SND[NSFX] = {
     [SFX_PLIP] = {C_CREATURE, 0, -4},         [SFX_PLUNK] = {C_ACT, 0, -7},              [SFX_REEL] = {C_STEP, 0, -11},
     [SFX_CAST] = {C_ACT, 0, 13},              [SFX_SNAP] = {C_ACT, 0, 2},
     [SFX_FROG] = {C_AMB, 0, -25},
+    [SFX_HERON] = {C_CREATURE, 0, -25},         [SFX_BAT] = {C_AMB, 0, -34},                 [SFX_DRIP] = {C_AMB, 0, -41},
+    [SFX_CAVECRIK] = {C_AMB, 0, -18},           [SFX_HOLLOW] = {C_AMB, F_PITCHED, -34},
 };
 
 /* The settings' levels: 0 OFF, 1 HIGH (what ON was, so old saves keep it), 2 LOW, 3 MID. */
@@ -658,6 +660,27 @@ static void recipe(int id)
         else cricket(2200, 70, 4.5f, 0.0f, 700, 1500, 0, 30);   /* a tree frog of the wet land: a fast crek-crek-crek */
         break;
     }
+    case SFX_HERON:                                      /* a grey heron's "fraank": a grit onset ("fr"), then one rough, falling note ~0.4 s, a thin pulse (rich in harmonics) through a nasal band, noise in it */
+        end_log2 = -2.5f;                                /* held, like a throat's call: -15 dB over the note, not a pluck's -50 */
+        vx(W_GRIT, 0.5f, 2600, 1800, 60, 900, 0, 8);
+        vx(W_PULSE, 0.125f, 640, 400, 400, 2200, 30, 25); BND(1900, 1200, 380, 1500, 30); GRT(3000, 2000, 300, 450, 40);
+        break;
+    case SFX_BAT: {                                      /* what an ear gets near bats: faint high social ticks (a down-sweep from ~9 kHz) and a soft flutter of wings; cur.open: 1 at a roost, more of both */
+        int m = cur.open > 0.5f ? 5 : 3;
+        for (int i = 0; i < m; i++) { SIN(9200, 6600, 14, 1100, i * 85 + (i & 1) * 30); if (i < 3) BND(520, 380, 55, 500, i * 85 + 20); }
+        if (m > 3) BND(480, 360, 60, 500, 340);
+        break;
+    }
+    case SFX_DRIP:                                       /* a drop into a pool: the bubble it traps rings, rising (Minnaert), and a tick of the hit; the cave's echo is its tail */
+        SIN(1500, 2500, 55, 2400, 0); GRT(5000, 3000, 6, 700, 0); SIN(2300, 3300, 30, 500, 70);
+        break;
+    case SFX_CAVECRIK:                                   /* a cricket's chirps from the dark (true crickets stridulate at 2-8 kHz, ~5: a pure tone pulsed ~30 a second), three or so */
+        cricket(4300, 30, 2.2f, 0.0f, 360, 1500, 0, 150);
+        break;
+    case SFX_HOLLOW:                                     /* air across a mouth: a breath swelling and fading with a faint pipe tone in the key's tonic */
+        end_log2 = -2.0f;
+        gust(320, 480, 300, 2600, 900, 0, 900); vx(W_SINE, 0.5f, nt(0, 1), nt(0, 1), 2400, 500, 100, 900);
+        break;
     case SFX_LAP:                                        /* a wave on the shore: a slow swell of wash (up 1 s, down 1.5 s), foam hissing at its crest, the foam's fine bubbles */
         vx(W_BAND, 0.5f, 700, 1100, 2600, 1200, 0, 1000); vx(W_BAND, 0.5f, 3500, 2500, 1600, 500, 900, 300);
         grains(2500, 5500, 8, 0.9f, 1.0f, 5, 1.3f, 1500, 400, 1000, 200);
@@ -1066,16 +1089,17 @@ void sfx_thunder(float gain, int semi)   /* the storm's (storm.c): lower and sof
 }
 
 /* A sound from a place: full within 2 blocks, silent from 16 (Minecraft's linear fall-off), more echo when far. */
-void sfx_at(int id, float x, float y, float z)
+bool sfx_at(int id, float x, float y, float z)
 {
     float dx = x - P.x, dy = y - (P.y + 1.0f), dz = z - P.z, d2 = dx * dx + dy * dy + dz * dz;
     fbits u = { d2 };
     u.i = 0x1FBD1DF5 + (u.i >> 1);                      /* sqrt: a first guess from the bits, two Newton steps */
     float d = d2 > 0.0f ? u.f : 0.0f;
     if (d > 0.0f) { d = 0.5f * (d + d2 / d); d = 0.5f * (d + d2 / d); }
-    if (d >= 16.0f) return;
+    if (d >= 16.0f) return false;
     float g = d <= 2.0f ? 1.0f : (16.0f - d) * (1.0f / 14.0f);
     play(id, g, 1.0f - g);
+    return true;
 }
 
 /* From a place, semi semitones off (a creature's mood in the same voice). */
@@ -1180,6 +1204,8 @@ void audio_init(void)
  * is full a low breath plays and it starts over (about a minute and a half in the dark). Never in a menu
  * or on the title. It also tells the echo what space the player is in. */
 static uint32_t amb_wait = 6 * TARGET_FPS, amb_mood, rain_wait, stream_wait;
+static float cave_g;                                     /* how far under: 0 the surface .. 1, ~2 s to come under */
+static uint16_t drip_wait, crik_wait, hollow_wait;
 static uint16_t song_wait, frog_wait;
 static uint8_t song_last;
 static bool stream_near;
@@ -1247,6 +1273,7 @@ void ambience_tick(uint32_t frame)
     bool open = mood.space == SP_OPEN;
     if (frame % 8 == 0) audio_space(mood.space);
     if (!S.sound) return;
+    { int cz = cave_zone(px, py, pz); cave_ambience(cz, cz ? cave_life(px, py, pz) : 0, frame); }
     if (mood.space == SP_CAVE && light_at(px, py, pz) <= 2) { if (amb_mood < MOOD_FULL) amb_mood += 2; }
     else if (amb_mood) amb_mood--;
     if (amb_mood >= MOOD_FULL) { amb_mood = 0; amb_n[AMB_MOOD]++; sfx(SFX_MOOD); return; }
@@ -1329,8 +1356,55 @@ void ambience_tick(uint32_t frame)
 }
 
 int  ambience_played(int kind) { return kind >= 0 && kind < NAMB ? amb_n[kind] : 0; }
-void ambience_reset(void) { song_wait = 0; amb_wait = 6 * TARGET_FPS; amb_mood = 0; rain_wait = stream_wait = frog_wait = 0; memset(amb_n, 0, sizeof amb_n); }
+void ambience_reset(void) { cave_g = 0; drip_wait = crik_wait = hollow_wait = 0; song_wait = 0; amb_wait = 6 * TARGET_FPS; amb_mood = 0; rain_wait = stream_wait = frog_wait = 0; memset(amb_n, 0, sizeof amb_n); }
 int  ambience_mood(void) { return (int)amb_mood; }
+
+/* ---------- the animals' sounds from small.c, and the cave's own (SOUNDS.md) ---------- */
+bool sfx_heron(float x, float y, float z, bool flushed)
+{
+    if (!S.sound || !sfx_at(SFX_HERON, x, y, z)) return false;
+    amb_n[flushed ? AMB_HERON : AMB_HERON_CALL]++;
+    trail(TK_HERON, 9 | (flushed ? 0 : 1) << 4);
+    return true;
+}
+bool sfx_bat(float x, float y, float z, bool roost)
+{
+    if (!S.sound || !mood.night) return false;           /* a bat's sound is a night's */
+    cur.open = roost ? 1.0f : 0.0f; cur.vgain = roost ? 1.6f : 1.0f;
+    bool heard = sfx_at(SFX_BAT, x, y, z);
+    cur.open = 0.5f; cur.vgain = 1.0f;
+    if (!heard) return false;
+    if (!(amb_n[AMB_BAT]++ & 7)) trail(TK_BAT, 4 | (roost ? 1 : 0) << 3);
+    return true;
+}
+
+float cave_level(void) { return cave_g; }
+void cave_ambience(int zone, int life, uint32_t frame)
+{
+    (void)frame;
+    float to = zone != 0 ? 1.0f : 0.0f;                  /* CZ_OPEN is 0: not under a roof */
+    cave_g += (to - cave_g) * 0.03f;
+    if (cave_g < 0.05f) { if (cave_g < 0.01f) cave_g = 0.0f; return; }
+    if (!S.sound) return;
+    if (drip_wait) drip_wait--;
+    else if (zone == 3) {                                /* the deep: a drop every 3 to 8 s, its echo long */
+        drip_wait = (uint16_t)((3 + rnd32() % 6) * TARGET_FPS);
+        amb_n[AMB_DRIP]++; play(SFX_DRIP, cave_g, 1.0f);
+        if (!(amb_n[AMB_DRIP] & 15)) trail(TK_CAVE, 3 | 0 << 2 | 3 << 4);
+    } else drip_wait = TARGET_FPS;
+    if (crik_wait) crik_wait--;
+    else if (zone >= 2 && life >= 6) {                   /* where the cave's life is (dens.c; small.c puts its crickets there): chirps now and then, more where more */
+        crik_wait = (uint16_t)((6 + rnd32() % 10) * TARGET_FPS * 8 / (8 + life / 32));
+        amb_n[AMB_CAVECRIK]++; play(SFX_CAVECRIK, cave_g, 0.6f);
+        if (!(amb_n[AMB_CAVECRIK] & 7)) trail(TK_CAVE, 3 | 1 << 2 | zone << 4);
+    } else crik_wait = TARGET_FPS;
+    if (hollow_wait) hollow_wait--;
+    else if (zone == 1) {                                /* a mouth: air moves across it */
+        hollow_wait = (uint16_t)((5 + rnd32() % 6) * TARGET_FPS);
+        amb_n[AMB_HOLLOW]++; play(SFX_HOLLOW, cave_g, 0.5f);
+        if (!(amb_n[AMB_HOLLOW] & 7)) trail(TK_CAVE, 3 | 2 << 2 | 1 << 4);
+    } else hollow_wait = TARGET_FPS;
+}
 
 #define CH 64
 static float b_mus[CH], b_sfx[CH], b_send[CH];
@@ -1338,7 +1412,7 @@ static float b_mus[CH], b_sfx[CH], b_send[CH];
 size_t audio_ram(void)
 {
     return sizeof V + sizeof cur + sizeof eb + sizeof b_mus + sizeof b_sfx + sizeof b_send + sizeof mel + sizeof bass + sizeof PH +
-           sizeof amb_wait + sizeof amb_mood + sizeof rain_wait + sizeof stream_wait + sizeof stream_near + sizeof song_wait + sizeof frog_wait + sizeof song_last + sizeof amb_n + sizeof gnd + sizeof wq + 136;   /* the mix's, the echo's and the composer's scalars */
+           sizeof amb_wait + sizeof amb_mood + sizeof rain_wait + sizeof stream_wait + sizeof stream_near + sizeof song_wait + sizeof frog_wait + sizeof song_last + sizeof amb_n + sizeof cave_g + sizeof drip_wait * 3 + sizeof gnd + sizeof wq + 136;   /* the mix's, the echo's and the composer's scalars */
 }
 
 void audio_test_chord(int vol)                     /* six triangles at once, straight to the mix (tests: the limiter) */

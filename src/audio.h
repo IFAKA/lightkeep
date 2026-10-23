@@ -26,6 +26,8 @@ enum {
     SFX_SCOLD,                                   /* a bird's alarm at a hunter: a harsh chatter (small.c) */
     SFX_PLIP, SFX_PLUNK, SFX_REEL, SFX_CAST, SFX_SNAP,   /* fishing (fish.c): a rise or a nibble; the take; the reel's click; a cast; the line breaking */
     SFX_FROG,                                    /* the ambience: a frog calling from water near on a warm night (small.c small_pond) */
+    SFX_HERON, SFX_BAT,                          /* a heron's croak (small.c: flushed, or at dusk); a bat's ticks and wing flutter (small.c, at night) */
+    SFX_DRIP, SFX_CAVECRIK, SFX_HOLLOW,          /* under the ground (cave_ambience): a drip, a cave cricket's chirps, the air's tone at a mouth */
     NSFX
 };
 void sfx_block(int b, int what, uint32_t r);   /* a block's own sound: what 0 dig, 1 break, 2 place; r: a little variety */
@@ -34,7 +36,7 @@ void sfx_pitch(int id, int semi);          /* the same sound, semi semitones hig
 void sfx_degree(int id, int steps);        /* a pitched sound, steps up the key's scale (runs, the bell's nearness) */
 void sfx_thunder(float gain, int semi);    /* a thunder at gain, semi semitones off (storm.c: delayed by distance) */
 void sfx_soft(int id, float gain);          /* a sound at a fraction of its level: a pickup under the break that made it */
-void sfx_at(int id, float x, float y, float z);   /* from a place: full within 2 blocks, silent from 16 */
+bool sfx_at(int id, float x, float y, float z);   /* from a place: full within 2 blocks, silent from 16 */
 void sfx_at_pitch(int id, int semi, float x, float y, float z);   /* from a place, semi semitones off */
 /* What the ground is like where a block's next sounds are made (bits): its own sound changes with it. */
 enum { G_WET = 1, G_SOAK = 2, G_DRY = 4, G_FROZEN = 8, G_BITTER = 16, G_DEAD = 32, G_SNOWED = 64 };
@@ -59,7 +61,7 @@ void audio_test_tone(int wave, float duty, float hz, int ms, int vol);
 extern void (*audio_spy)(int wave, float f0, float f1, int pitched);
 const uint8_t *music_scale(int season, bool night);   /* the five steps of the moment's pentatonic */
 void music_welcome(void);                  /* a world opened again: three rising notes */
-enum { AMB_BIRD, AMB_CRICKET, AMB_LAP, AMB_WIND, AMB_MOOD, AMB_RAIN, AMB_THUNDER, AMB_ROOF, AMB_STREAM, AMB_SWIM, AMB_FROG, NAMB };
+enum { AMB_BIRD, AMB_CRICKET, AMB_LAP, AMB_WIND, AMB_MOOD, AMB_RAIN, AMB_THUNDER, AMB_ROOF, AMB_STREAM, AMB_SWIM, AMB_FROG, AMB_HERON, AMB_HERON_CALL, AMB_BAT, AMB_DRIP, AMB_CAVECRIK, AMB_HOLLOW, NAMB };
 void ambience_tick(uint32_t frame);        /* the world's own sounds now and then: birds, crickets, water, wind, the cave's mood */
 int  ambience_played(int kind);            /* how many times (tests) */
 enum { SONG_SWEEP, SONG_WHISTLE, SONG_TRILL, SONG_COO, SONG_DRUM, SONG_LARK, SONG_CROAK, SONG_FEEBEE, NSONG };   /* the birds' songs */
@@ -69,6 +71,10 @@ int  chorus_rate(int x, int z);            /* the songs a minute there now (ALIV
 float chorus_place(int x, int z);         /* the same at a usual hour: the land, season, plants, trees, weather (small.c: its birds seen) */
 int  ambience_song(void);                  /* the last bird's song (tests) */
 void sfx_song(int song, int semi, float x, float y, float z);   /* a bird of the place sings from there */
+bool sfx_heron(float x, float y, float z, bool flushed);   /* a heron's croak from there (heard: within 16 blocks); flushed: it took off, else a call at dusk */
+bool sfx_bat(float x, float y, float z, bool roost);       /* a bat's ticks and wing flutter from there, at night only; roost: near its roost, more of them */
+void cave_ambience(int zone, int life, uint32_t frame);    /* every frame: the cave's own sounds for the dens.c zone (CZ_*) and cave_life you are in; it fades in under and out above */
+float cave_level(void);                    /* how far under you are, 0 the surface .. 1 (tests) */
 void ambience_reset(void);
 int  ambience_mood(void);
 void audio_test_chord(int vol);            /* six voices at once (tests) */
