@@ -100,6 +100,10 @@ static uint32_t gov_budget(void)             /* (unsigned: an update of over 1.9
 #define LK_GOV_MARGIN 700000u              /* a finer level is tried only if it is predicted this far under the budget (the model is off by 0.55 M rms; a wrong try costs a few frames and is not repeated for 150) */
 #endif
 #define LK_GOV_MAX 13
+#define GOV_FAR_WAIT 30                    /* frames (1 s) a dropped far view waits before it may come back */
+#define GOV_FAR_SLACK 500000u              /* at the coarsest level the far view stays while the frame is under the budget by no more than this: nothing else is left to give, the model is off by 0.55 M, and the far view's own 0.1-0.3 M would not bring the frame under anyway (build/scenes: far view always on at level 13, walk 0 of 380 frames over 33.3 ms with the model at 6.1 M for a 5.9 M budget) */
+#define GOV_FAR_OVER 20                    /* whole frames of that in a row (about a second) before the far view goes */
+#define GOV_FAR_BACK 150000u               /* it comes back when the frame with it fits this far under the budget */
 /* What the governor's light levels drop (gov_lt), apart from the resolution's (gov_res, GOV_LVL below). */
 #define LT_AO    1                         /* ambient occlusion */
 #define LT_CLOUD 2                         /* a cloud's shadow on the ground */
@@ -118,7 +122,7 @@ static uint32_t gov_wf[NCORES];            /* the same sum for the far rays alon
 static uint32_t gov_farw;                  /* what the far view added to a level 0 frame lately (a running mean), priced again when a finer level is judged */
 #define GOV_LVL gov_res
 #define GOV_LT(b) (gov_lt & (b))
-#define GOV_RAM (sizeof gov_w + sizeof gov_wf + sizeof gov_far_t + sizeof gov_farw + sizeof gov_hold + sizeof gov_whole + sizeof gov_seen + sizeof gov_at + sizeof gov_t + sizeof gov_lt + sizeof gov_res)
+#define GOV_RAM (sizeof gov_w + sizeof gov_wf + sizeof gov_far_t + sizeof gov_far_over + sizeof gov_farw + sizeof gov_hold + sizeof gov_whole + sizeof gov_seen + sizeof gov_at + sizeof gov_t + sizeof gov_lt + sizeof gov_res)
 #else
 #define GOV_LVL 0
 #define GOV_LT(b) 0
@@ -523,8 +527,10 @@ RSH int vis_ctx;                                               /* 0: not a camer
 #ifdef LK_PROBE
 #ifdef RENDER_REC
 extern uint32_t render_edge_ends, render_stray_ends;
+extern int render_nofar;
 #else
 uint32_t render_edge_ends, render_stray_ends;
+int render_nofar;                                   /* (test only: no far view whatever the fog says, as the build before this fix looked when it dropped it) */
 #endif   /* (test only: rays that ended before the view distance; and of them those not at the made window's edge) */
 #endif
 static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy, float dz, int maxd,
@@ -685,14 +691,17 @@ RSH struct {
 } cam;
 RSH const eye_t *eye_over;
 RSH bool still;                                        /* a photo is up (photo.c): no live effects, fish, small creatures or signs in it, and its rain held (render_hold) */
+#define FFOG (still ? LK_MAX_DIST : far_fog)   /* (a photo keeps the window's fog: it must draw the same each time it is opened) */
 RSH int wet_k RINIT(256);                     /* rain on the open land: what is under the sky drawn darker (of 256) */
 void render_wet(int w) { wet_k = 256 - (w >> 5) * 72 / 7; }   /* soaked: 28% darker, as wet soil, sand, stone (water in the pores); 8 steps, as the view's sig */
 RSH bool wflow_seen;                    /* this frame: some window column holds flowing water */
 RSH bool flow_drawn;                    /* moving water in the view (since the last whole-view draw) */
 RSH uint8_t gov_far RINIT(1);                       /* the far view is drawn (the governor drops it before any other level) */
+RSH uint8_t far_fog RINIT(LK_MAX_DIST);            /* where the fog is whole now (blocks): LK_MAX_DIST while the far view is off or filling, FAR_FOG when it is on; it moves 1 block every 2 frames (render_gov_step), so a far view that comes or goes is a haze that opens or closes, never a pop */
 RSH uint8_t gov_lvl;                           /* the governor's level now (0: the full picture); set between frames, read by every core */
 #if LK_GOV
 static uint8_t gov_lt, gov_res;            /* the level's light drops (LT_*) and resolution step */
+static uint8_t gov_far_over;               /* whole frames in a row at the floor over the budget by more than the slack */
 static uint32_t gov_far_t;                 /* when the governor last dropped the far view (it is not tried again for 600 frames, 20 s) */
 static uint8_t gov_hold;                   /* frames before the level may change again */
 static uint32_t gov_seen[LK_GOV_MAX + 1];  /* the cost the last whole frame implied at each level, and when (gov_t): a finer level that cost too much a moment ago is not tried again at once */
@@ -2506,12 +2515,13 @@ void cam_setup(void)
         cam.skip = AIR; cam.sky = sky_col; cam.fogc = sky_col;
 #if LK_FAR
         /* the fog starts where it always did (FOG_START% of LK_MAX_DIST) and ends at the far view's edge (FAR_FOG blocks): the ground past the real blocks is in it */
-        cam.fog_mul = 32.0f / ((float)FAR_FOG - 0.01f * FOG_START * LK_MAX_DIST) / (float)ONE / (1.0f - 0.15f / 16.0f * (float)mood.tense);
-        cam.fog_sub = 32.0f * 0.01f * FOG_START * LK_MAX_DIST / ((float)FAR_FOG - 0.01f * FOG_START * LK_MAX_DIST);
+        const float fe = (float)LK_MAX_DIST + (float)(FFOG - LK_MAX_DIST) * (float)(16 - (mood.cave > 16 ? 16 : mood.cave)) * (1.0f / 16.0f);   /* (a cave's air closes the view in again over its eight seconds; a whole cave sees the window only) */
+        cam.fog_mul = 32.0f / (fe - 0.01f * FOG_START * LK_MAX_DIST) / (float)ONE / (1.0f - 0.15f / 16.0f * (float)mood.tense);
+        cam.fog_sub = 32.0f * 0.01f * FOG_START * LK_MAX_DIST / (fe - 0.01f * FOG_START * LK_MAX_DIST);
         if (world_fog) {                           /* an arrival: the fog closes the made world in (its edge is whole fog), the same curve scaled down; it opens as the world grows */
-            float fe = (float)world_fog * 0.25f - 1.0f;
-            float sc = (fe > 3.0f ? fe : 3.0f) / (float)FAR_FOG;
-            cam.fog_mul /= sc;                     /* (start and end both scale by sc: the depth is divided by it) */
+            float wf = (float)world_fog * 0.25f - 1.0f;
+            float sc = (wf > 3.0f ? wf : 3.0f) / fe;
+            if (sc < 1.0f) cam.fog_mul /= sc;      /* (start and end both scale by sc: the depth is divided by it; past the fog's own end nothing to close) */
         }
 #else
         cam.fog_mul = 32.0f / ((100 - FOG_START) * 0.01f * LK_MAX_DIST * ONE) / (1.0f - 0.15f / 16.0f * (float)mood.tense);   /* fog from FOG_START% of the view to its end, */
@@ -2519,7 +2529,11 @@ void cam_setup(void)
 #endif
         if (!mood.cave) cam.fog_mul *= 1.0f + 1.5f / 256.0f * (float)(climate_fog() >> 5 << 5);   /* a morning fog: to 2.5x nearer (in steps, as sky_sig sees it) */
     }
-    cam.far = LK_FAR && gov_far && !cam.map && cam.skip != WATER && !mood.cave;
+    cam.far = LK_FAR && !still && (gov_far || far_fog > LK_MAX_DIST) && !cam.map && cam.skip != WATER && mood.cave < 16
+#ifdef LK_PROBE
+        && !render_nofar
+#endif
+        ;
     cam.fog_t0 = cam.map ? TCAP : (int)(cam.fog_sub / cam.fog_mul);
     cam.fogs = cam.fogc;                                   /* the scatter's fog: only the open day's air takes it */
     cam.sunc = RGB565(255, 234, 192);                      /* the sun's glare in the water (the streak): white-gold at noon, gold the lower the sun */
@@ -3257,8 +3271,12 @@ static int st_why(const samp_t *A, const samp_t *B, const samp_t *C, const samp_
 #ifdef LK_PROBE
 #ifdef RENDER_REC
 extern uint32_t render_far_calls, render_far_steps, render_far_hits;
+extern int32_t render_pr_t[RW * RH];
+extern uint8_t render_pr_k[RW * RH];
 #else
 uint32_t render_far_calls, render_far_steps, render_far_hits;
+int32_t render_pr_t[RW * RH];                       /* (test only, one per ray of the last frame: where it ended, in blocks * ONE) and what it was: */
+uint8_t render_pr_k[RW * RH];                       /* 0 not traced, 1 ground, 2 sky from a ray that rises or is level, 3 sky from a ray that falls, 5 fog (a dark roofed end, a cave), 4 sky from a ray that falls so steeply it is under the lowest ground before the fog is whole (a hard edge: the made world's end with ground beyond it) */
 #endif
 /* (test only: rays that went on into the far view, the cells they stepped, the ones that ended on ground) */
 #endif
@@ -3278,6 +3296,8 @@ uint32_t render_far_calls, render_far_steps, render_far_hits;
 #define FAR_COST_ADD(n, hit) ((void)0)
 #endif
 static const uint8_t far_blk[6] = {GRASS, SAND, SNOW, GRASS, GRASS, GRASS};
+#define FH(v) (float)((v) + 20)
+static const float far_hf[32] = {0, SEA + 0.9f, FH(2), FH(3), FH(4), FH(5), FH(6), FH(7), FH(8), FH(9), FH(10), FH(11), FH(12), FH(13), FH(14), FH(15), FH(16), FH(17), FH(18), FH(19), FH(20), FH(21), FH(22), FH(23), FH(24), FH(25), FH(26), FH(27), FH(28), FH(29), FH(30), FH(31)};   /* (the top of a cell's column by its byte's height: no int to float and no test in the loop) */
 static __attribute__((noinline)) bool far_trace(float ox, float oy, float oz, float dx, float dy, float dz, samp_t *s)
 {
     const float t0 = (float)LK_MAX_DIST - 0.02f, top = (float)far_top;
@@ -3308,7 +3328,7 @@ static __attribute__((noinline)) bool far_trace(float ox, float oy, float oz, fl
         const float yout = oy + dy * tout;
         if ((g = far_g[mz + mx]) != 0) {
             SH_RD(SHK_FAR, mz + mx, 0, 0);
-            float H = g >> 3 == 1 ? (float)SEA + 0.9f : (float)((g >> 3) + 20);
+            const float H = far_hf[g >> 3];
             if ((down ? yout : yin) <= H) {                        /* under the top somewhere in the cell */
                 if (yin <= H) break;                                /* in at the side (or at the start) */
                 tin += (yin - H) / -dy; face = 1; break;            /* down onto the top */
@@ -3358,11 +3378,29 @@ static inline __attribute__((always_inline)) void trace(int i, int j, bool map, 
     sample(cam.ex, cam.ey, cam.ez, rdx, rdy, rdz, LK_MAX_DIST * ONE, false, s);
     bool went_far = false;
 #if LK_FAR
-    if (cam.far && !s->key && s->t >= TCAP) {              /* (a sky miss: on over the far ground; its own count in the cost model, level 0 only) */
-        far_trace(cam.ex, cam.ey, cam.ez, rdx, rdy, rdz, s);
+    if (cam.far && !s->key && s->t >= TCAP) {              /* (a sky miss: on over the far ground; its own count in the cost model) */
+        SH_RD(SHK_FARB, far_cx0, far_cz0, far_top);
+        if (rdy >= 0.0f && cam.ey + rdy * ((float)LK_MAX_DIST - 0.02f) >= (float)far_top) FAR_COST_ADD(0, 0);   /* (rising, and over the highest ground at the window's edge: the sky, without the call; half of a frame's far rays) */
+        else far_trace(cam.ex, cam.ey, cam.ez, rdx, rdy, rdz, s);
         went_far = true;
     }
     (void)went_far;
+#endif
+#ifdef LK_PROBE
+    if (!map && (unsigned)i < RW && (unsigned)j < RH) {
+        float hl = sqrtf(rdx * rdx + rdz * rdz);
+        bool steep = false;                                /* (the ray is under the grid's ground at 85% of the fog's end, over the ring: ground it must have met) */
+        if (rdy < 0 && hl > 1e-6f) {
+            float D = 0.85f * ((float)LK_MAX_DIST + (float)(FFOG - LK_MAX_DIST) * (float)(16 - (mood.cave > 16 ? 16 : mood.cave)) * (1.0f / 16.0f));
+            int cx = ffloor((cam.ex + rdx / hl * D) * (1.0f / FAR_S)), cz = ffloor((cam.ez + rdz / hl * D) * (1.0f / FAR_S));
+            if ((unsigned)(cx - far_cx0) < FAR_C && (unsigned)(cz - far_cz0) < FAR_C && D > (float)LK_MAX_DIST) {
+                int g = far_g[far_slot(cx, 0) + far_slot(0, cz)];
+                float H = g >> 3 == 1 ? (float)SEA + 0.9f : (float)((g >> 3) + 20);
+                steep = g != 0 && cam.ey + rdy / hl * D < H - 1.0f;
+            } else steep = cam.ey + rdy / hl * D < 18.0f;
+        }
+        render_pr_k[j * RW + i] = s->key ? 1 : s->t < TCAP ? 5 : steep ? 4 : rdy < 0 ? 3 : 2; render_pr_t[j * RW + i] = s->key ? s->t : 0;
+    }
 #endif
 #if LK_GOV
     if (!went_far) gov_w[CORE] += !s->key ? 0u : s->b == LEAVES ? GOV_W_LEAF : s->b == WATER ? GOV_W_WATER : GOV_W_SOLID;   /* (a sky or fog miss is nearly free) */
@@ -3679,6 +3717,7 @@ static const struct { uint8_t lt, res; } gov_tab[LK_GOV_MAX + 1] = {
 static uint32_t gov_last_est, gov_smr;
 #define GOV_SM_COST 1100000u               /* a sun map rebuild, in instructions */
 /* (tests, build/gov) the level, the cost the last whole frame implied at it, and the budget */
+uint32_t render_gov_farw(void) { return gov_farw; }
 void render_gov_info(int *lvl, uint32_t *est, uint32_t *bud) { *lvl = gov_lvl; *est = gov_last_est; *bud = LK_GOV_BUDGET; }
 static void gov_set(int l) { gov_lvl = (uint8_t)l; gov_lt = gov_tab[l].lt; gov_res = gov_tab[l].res; }
 #endif
@@ -3696,6 +3735,13 @@ __attribute__((unused)) static uint32_t gov_cost(int lvl, uint32_t w) { return L
 
 void render_gov_step(void)
 {
+#if LK_FAR
+    {   /* the fog's end follows the far view: out to FAR_FOG once it is on and its grid whole, back in to the made window's edge when it is off (it stays drawn, fading, until then) */
+        const int want = gov_far && far_ready() ? FAR_FOG : LK_MAX_DIST;
+        static uint8_t tick;
+        if (far_fog != want && (tick ^= 1) == 0) far_fog = (uint8_t)(far_fog < want ? far_fog + 1 : far_fog - 1);
+    }
+#endif
 #if LK_GOV
 #if defined(LK_GOV_FIX_LT) || defined(LK_GOV_FIX_RES)
 #ifndef LK_GOV_FIX_LT
@@ -3730,8 +3776,8 @@ void render_gov_step(void)
     gov_smr = gov_smr - gov_smr / 4 + (gov_smb ? GOV_SM_COST / 4 : 0);   /* (the rebuilds come in runs, as columns stream in at the window's edge: a run lasts, so what it cost lately is expected again) */
     gov_smb = false;
     { uint32_t f = 0; for (int c = 0; c < NCORES; c++) { f += gov_wf[c]; gov_wf[c] = 0; }
-      if (gov_far && f) { f = (uint32_t)((uint64_t)f * 1000u / gov_rw[cur]); gov_farw = gov_farw - gov_farw / 4 + f / 4; } }   /* (what the far view adds to a frame, as at level 0: a running mean, kept while it is off; its rays fall with the level's, as the others) */
-#define FAR_COST(l) (gov_far ? (uint32_t)((uint64_t)gov_farw * gov_rw[l] / 1000u) : 0u)
+      if (gov_far && f) gov_farw = gov_farw - gov_farw / 4 + f / 4; }   /* (what the far view adds to a frame: a running mean, kept while it is off. The same at every level: its rays are the corners of the flat 4x4 cells of the sky, which stay when the picture goes coarse; measured on the Pico model, walk: +0.31 M at level 13, 0.30 at level 0) */
+#define FAR_COST(l) (gov_far ? gov_farw : 0u)
     uint32_t est = gov_cost(cur, n) + FAR_COST(cur) + gov_smr;
     gov_last_est = est;
     gov_seen[cur] = est; gov_at[cur] = gov_t;
@@ -3740,23 +3786,22 @@ void render_gov_step(void)
     fprintf(stderr, "gov t=%u lvl=%d far=%d w=%u est=%u bud=%u smr=%u\n", (unsigned)gov_t, cur, gov_far, (unsigned)n, (unsigned)est, (unsigned)LK_GOV_BUDGET, (unsigned)gov_smr);
 #endif
     const uint32_t bud = LK_GOV_BUDGET;
-    if (est + LK_GOV_MARGIN > bud) {                       /* too dear: the far view goes first (it is the least a frame has to give up); then the first coarser level predicted to fit, or the coarsest, at once */
-        if (gov_far) {
-            const uint32_t fc = FAR_COST(cur);
-            gov_far = 0; gov_far_t = gov_t;
-            if (est - fc + LK_GOV_MARGIN <= bud) { gov_hold = 3; return; }
-        }
+    if (est <= bud + GOV_FAR_SLACK) gov_far_over = 0;      /* (the far view goes only after a run of such frames: the budget is 0 for the first frames of a world, a spike is not a reason) */
+    if (est + LK_GOV_MARGIN > bud) {                       /* too dear: a coarser level first, the first predicted to fit with the far view in it, or the coarsest at once; the far view is part of the floor and goes only when even that does not fit */
         int t = cur + 1;
-        while (t < LK_GOV_MAX && gov_cost(t, (uint32_t)((uint64_t)n * gov_rw[t] / gov_rw[cur])) + gov_smr + LK_GOV_MARGIN > bud) t++;
+        while (t < LK_GOV_MAX && gov_cost(t, (uint32_t)((uint64_t)n * gov_rw[t] / gov_rw[cur])) + FAR_COST(t) + gov_smr + LK_GOV_MARGIN > bud) t++;
         if (t <= LK_GOV_MAX) { gov_set(t); gov_hold = 3; }
-    } else if ((cur > 0 || !gov_far) && est + 3 * LK_GOV_MARGIN <= bud) {   /* well under: finer (one level at a time, the ray counts of far levels are a guess), if that level did not turn out too dear a moment ago */
+        if (gov_far && cur >= LK_GOV_MAX && est > bud + GOV_FAR_SLACK && ++gov_far_over >= GOV_FAR_OVER) {
+            gov_far = 0; gov_far_t = gov_t;                /* (already at the floor and over the budget by more than the slack, far view and all: it goes, and is back once it fits) */
+        }
+    } else if (cur > 0 && est + 3 * LK_GOV_MARGIN <= bud) {   /* well under: finer (one level at a time, the ray counts of far levels are a guess), if that level did not turn out too dear a moment ago */
         int t = cur;
         while (t > 0 && cur - t < 1 && gov_cost(t - 1, (uint32_t)((uint64_t)n * gov_rw[t - 1] / gov_rw[cur])) + FAR_COST(t - 1) + gov_smr + 3 * LK_GOV_MARGIN <= bud &&
                !(gov_at[t - 1] && gov_t - gov_at[t - 1] < 150 && gov_seen[t - 1] + LK_GOV_MARGIN > bud)) t--;
         if (t == cur && t > 0 && t - 1 < 12 && !(gov_at[t - 1] && gov_t - gov_at[t - 1] < 150 && gov_seen[t - 1] + LK_GOV_MARGIN > bud)) t--;   /* (the table is for the mean scene and may be too dear for this one: try one level; not from 13 to 12, the saving there is big and the scene's own) */
         if (t < cur) { gov_set(t); gov_hold = 8; }
-        else if (!gov_far && gov_t - gov_far_t >= 600 && est + (uint32_t)((uint64_t)gov_farw * gov_rw[cur] / 1000u) + 6 * LK_GOV_MARGIN <= bud) { gov_far = 1; gov_hold = 8; }   /* (no finer level now: the far view back, last of all) */
     }
+    if (!gov_far && gov_lvl == cur && gov_t - gov_far_t >= GOV_FAR_WAIT && est + gov_farw + GOV_FAR_BACK <= bud + (cur == LK_GOV_MAX ? GOV_FAR_SLACK : 0u)) { gov_far = 1; gov_hold = 8; }   /* (the far view back, at any level, once it fits with a little to spare: the gap between GOV_FAR_BACK and dropping it is its hysteresis) */
 #endif
 }
 
@@ -4256,7 +4301,7 @@ int render_stats(uint32_t *out, const char *const **names)
 size_t render_ram(void)
 {
     return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_q + sizeof wall_col + sizeof wall_hot + sizeof wall_breath + sizeof wall_drawn + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof fixed_pool + sizeof fixed_at + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
-           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_mask + sizeof wx_rows + sizeof wx_masked + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens + sizeof aomemo + sizeof gov_lvl + sizeof gov_far + GOV_RAM + sizeof sm_tab + sizeof sm + sizeof sm_uses;
+           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_mask + sizeof wx_rows + sizeof wx_masked + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens + sizeof aomemo + sizeof gov_lvl + sizeof gov_far + sizeof far_fog + GOV_RAM + sizeof sm_tab + sizeof sm + sizeof sm_uses;
 }
 
 void render_init(void) { tex_init(); sprites_init(); }

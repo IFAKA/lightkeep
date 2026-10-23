@@ -1765,6 +1765,7 @@ typedef struct {
     int season;
     uint16_t skyc;
     uint8_t gov;                           /* the governor's level */
+    uint8_t fog;                           /* the fog's end (render.c far_fog) */
     uint32_t ph;                           /* a photo's world being made: which picture stands in */
 } vsig_t;
 
@@ -1788,6 +1789,7 @@ static void make_vsig(vsig_t *v)
 #if LK_FAR
     v->gov |= gov_far << 7;                                  /* (the far view on or off, and any change of its grid) */
     v->ph = far_ver;
+    v->fog = far_fog;                                        /* (the fog's end moves a block at a time while the far view comes or goes) */
 #endif
     v->ver = world_ver; v->mobs = mobs_sig(); v->held = hl_ver; v->sky_S = sky_S; v->crack = crack_stage;
     v->mood = mood.cave | mood.tense << 8;

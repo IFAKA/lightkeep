@@ -322,10 +322,12 @@ uint32_t world_cells_hash(void);            /* (a check) a hash of every cell wi
 enum { FAR_GRASS, FAR_SAND, FAR_SNOW, FAR_DRY, FAR_COLD, FAR_LUSH };
 extern uint32_t far_ver;                   /* changes whenever a cell does */
 extern uint8_t gov_far;                    /* render.c: the governor draws the far view (1) or has dropped it */
+extern uint8_t far_fog;                    /* render.c: where the fog is whole (blocks): LK_MAX_DIST with the far view off or filling, FAR_FOG on; it moves a block every 2 frames */
 extern uint8_t far_g[FAR_C * FAR_C];
 extern int far_cx0, far_cz0;               /* the grid's first cell (cell = floor(block / FAR_S)) */
 extern int far_top;                        /* the highest ground top (y) in it (a ray above it and not falling sees nothing) */
 void far_step(float px, float pz, int on);     /* (on: the governor draws the far view; off, it does nothing) */         /* the update: shift the ring to the player, make a few cells; a new world or a jump makes all of them */
+int  far_ready(void);                      /* the grid is whole (since it was last made from nothing: a moving ring's new row does not undo it) */
 int  far_empty(void);                      /* (test) cells not made yet */
 void far_reset(void);                      /* forget the grid (a new world) */
 void far_shell(int cx0, int cz0, int top);  /* a photo's shell: an empty grid at this corner (its cells are put in far_g; far_reset after: the update makes it again) */

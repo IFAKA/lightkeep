@@ -745,7 +745,7 @@ void gen_column(int x, int z, uint8_t *c)
  * (never the kept one the column job on the other core uses). */
 uint8_t far_g[FAR_C * FAR_C];
 int far_cx0, far_cz0, far_top;
-static bool far_made, far_busy;                            /* a grid exists; some cell may be empty */
+static bool far_made, far_busy, far_full;                  /* a grid exists; some cell may be empty; it has been whole since it was last made from nothing (the ring's moving row does not clear this) */
 static uint16_t far_cur, far_age;                          /* the scan for empty cells; the cell the slow refresh (the season's snow, the coast) is at */
 static uint32_t far_seed;
 
@@ -778,27 +778,28 @@ static void far_make(rf_t *rc, int slot)                   /* the cell now in a 
 
 static void far_rc(rf_t *rc) { for (int i = 0; i < 8; i++) { rc->gx[i] = 0x7fffffff; rc->gz[i] = 0; rc->v[i] = 0; } }
 
-void far_reset(void) { far_ver++; memset(far_g, 0, sizeof far_g); far_made = false; far_busy = false; far_top = SEA + 1; far_cur = far_age = 0; }
+void far_reset(void) { far_ver++; memset(far_g, 0, sizeof far_g); far_made = far_busy = far_full = false; far_top = SEA + 1; far_cur = far_age = 0; }
 
 void far_shell(int cx0, int cz0, int top) { far_reset(); far_cx0 = cx0; far_cz0 = cz0; far_top = top; }
 
+int far_ready(void) { return far_full || (far_made && !far_busy); }
 int far_empty(void) { int n = 0; for (int i = 0; i < FAR_C * FAR_C; i++) n += far_g[i] == 0; return n; }
 
 void far_step(float px, float pz, int on)
 {
     static bool stale;                                     /* the far view was off: the grid did not follow the player */
-    static uint8_t burst;                                  /* frames of a faster fill after it comes back on */
+    static uint8_t burst, lag, tick;                           /* frames of a faster fill after it comes back on; rows the ring moved while the last was not made yet */
     if (!on) { stale = true; return; }                     /* (the governor dropped it: no update cost either) */
     int ncx = ffloor(px) >> 2, ncz = ffloor(pz) >> 2;      /* (FAR_S is 4) */
     int nx0 = ncx - FAR_C / 2, nz0 = ncz - FAR_C / 2;
     rf_t rc;
     far_rc(&rc);
     if (far_seed != wseed) { far_seed = wseed; far_reset(); }
-    if (stale && far_made) {                               /* back on: the ring where the player is, empty, filled 48 cells a frame (16 frames) */
-        stale = false; far_cx0 = nx0; far_cz0 = nz0;
+    if (stale && far_made) {                               /* back on: the ring where the player is, empty, filled 12 cells a frame (66 frames: 48 at once was a 3 M insn frame) */
+        stale = false; far_full = false; far_cx0 = nx0; far_cz0 = nz0;
         for (int i = 0; i < FAR_C * FAR_C; i++) far_g[i] = 0;
         far_ver++;
-        far_busy = true; burst = 17;
+        far_busy = true; burst = 67; lag = 0;
     }
     stale = false;
     if (!far_made || nx0 - far_cx0 >= FAR_C || far_cx0 - nx0 >= FAR_C || nz0 - far_cz0 >= FAR_C || far_cz0 - nz0 >= FAR_C) {   /* a new world or a jump: all at once */
@@ -812,25 +813,25 @@ void far_step(float px, float pz, int on)
         far_cx0 += far_cx0 < nx0 ? 1 : -1;
         for (int z = 0; z < FAR_C; z++) far_g[far_slot(cx, far_cz0 + z)] = 0;
         far_ver++;
-        far_busy = true;
+        lag += far_busy; far_busy = true;
     }
     while (far_cz0 != nz0) {
         int cz = far_cz0 < nz0 ? far_cz0 + FAR_C : far_cz0 - 1;
         far_cz0 += far_cz0 < nz0 ? 1 : -1;
         for (int x = 0; x < FAR_C; x++) far_g[far_slot(far_cx0 + x, cz)] = 0;
         far_ver++;
-        far_busy = true;
+        lag += far_busy; far_busy = true;
     }
     if (far_busy) {                                        /* a few cells a frame, nearest the player's row first is not needed: the far edge is fog */
         int n = 0, seen = 0;
         if (burst) burst--;
-        while (n < (burst ? 48 : FAR_PER_FRAME) && seen < FAR_C * FAR_C) {
+        while (n < (burst ? 12 : lag >= 2 ? 2 * FAR_PER_FRAME : FAR_PER_FRAME) && seen < FAR_C * FAR_C) {
             if (far_g[far_cur] == 0) { far_make(&rc, far_cur); n++; }
             if (++far_cur == FAR_C * FAR_C) far_cur = 0;
             seen++;
         }
-        if (seen == FAR_C * FAR_C) far_busy = false;       /* (a whole turn of the scan found fewer than the budget: none left) */
-    } else {                                               /* nothing new: one cell a frame made again (the snow and the shore move with the days) */
+        if (seen == FAR_C * FAR_C) { far_busy = false; far_full = true; lag = 0; }       /* (a whole turn of the scan found fewer than the budget: none left) */
+    } else if ((++tick & 7) == 0) {                        /* nothing new: one cell in eight frames made again (the snow and the shore move with the days: a pass takes 3 minutes; a cell is 66 k insns, a frame's worth of the budget's slack) */
         far_make(&rc, far_age);
         if (++far_age == FAR_C * FAR_C) far_age = 0;
     }
@@ -2410,6 +2411,6 @@ bool edits_overlaid(void) { return ov_base >= 0; }
 size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof ctop_dirty + sizeof ctop_nd + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
                               sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld + sizeof ar + sizeof ar_walls + sizeof ar_catch + sizeof world_fog + sizeof world_progressive
 #if LK_FAR
-    + sizeof far_g + sizeof far_cx0 + sizeof far_cz0 + sizeof far_top + sizeof far_made + sizeof far_busy + sizeof far_cur + sizeof far_age + sizeof far_seed
+    + sizeof far_g + sizeof far_cx0 + sizeof far_cz0 + sizeof far_top + sizeof far_made + sizeof far_busy + sizeof far_cur + sizeof far_age + sizeof far_seed + 3 /* far_step: stale, burst, lag */
 #endif
     ; }

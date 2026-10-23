@@ -11,6 +11,7 @@
 #define _POSIX_C_SOURCE 199309L
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include <time.h>
 #include "hal.h"
 #include "runner.h"
@@ -19,6 +20,8 @@
 #include "svc_mem.h"
 
 extern void render_gov_info(int *lvl, uint32_t *est, uint32_t *bud);
+extern uint8_t gov_far, far_fog;
+extern uint32_t render_gov_farw(void);
 
 uint32_t hal_time_us(void)
 {
@@ -46,8 +49,8 @@ int main(int argc, char **argv)
     else if (strcmp(sc, "walk") && strcmp(sc, "turn") && strcmp(sc, "tree")) { fprintf(stderr, "scene: still walk turn tree heavy\n"); return 2; }
     runner_init();
     int whole = 0, floor_n = 0, over = 0, over10 = 0, changes = 0, reversals = 0, quick = 0, hist[16] = {0};
-    int prev_lvl = 0, last_dir = 0, last_change = -1000;
-    uint32_t worst = 0, bud = 0, sum = 0;
+    int prev_lvl = 0, last_dir = 0, last_change = -1000, far_on = 0, far_flips = 0, prev_far = 1;
+    uint32_t worst = 0, bud = 0, sum = 0; uint64_t farw = 0;
     for (int f = 0; f < FRAMES; f++) {
         input_t in; memset(&in, 0, sizeof in);
         if (!strcmp(sc, "walk") || !strcmp(sc, "heavy") || (!strcmp(sc, "still") && f < 160)) in.ly = 127;
@@ -66,6 +69,7 @@ int main(int argc, char **argv)
             if (est > bud && lvl == 13) floor_n++;
         }
         hist[lvl & 15]++;
+        if (f >= skip) { far_on += gov_far; farw += render_gov_farw(); far_flips += gov_far != prev_far; } prev_far = gov_far;
         if (lvl != prev_lvl) {
             int dir = lvl > prev_lvl ? 1 : -1;
             changes++;
@@ -77,10 +81,10 @@ int main(int argc, char **argv)
     }
     /* (heavy: the budget was once unsigned arithmetic that wrapped past 0, so the governor saw 4 G to spend and drew at level 0: 15-27 M a frame) */
     int wrapped = heavy && (bud > 1000000u || hist[13] < whole / 2);
-    int ok = !wrapped && over * 20 <= whole && over10 == 0 && quick == 0 && reversals <= 1 + changes / 4;
+    int ok = !wrapped && (heavy || far_on * 10 >= (FRAMES - skip) * 9) && far_flips <= 2 && over * 20 <= whole && over10 == 0 && quick == 0 && reversals <= 1 + changes / 4;
     printf("gov %s: %d frames measured, model cost mean %.2f M, worst %.2f M, budget %.2f M; over budget %d, over by 10%% %d, at the coarsest level and still over %d; "
-           "%d level changes, %d reversals, %d too quick; frames per level:",
-           sc, whole, whole ? sum / 1e6 / whole : 0.0, worst / 1e6, bud / 1e6, over, over10, floor_n, changes, reversals, quick);
+           "%d level changes, %d reversals, %d too quick; far view on %d of %d frames (%d switches), its cost %.2f M, fog end %d; frames per level:",
+           sc, whole, whole ? sum / 1e6 / whole : 0.0, worst / 1e6, bud / 1e6, over, over10, floor_n, changes, reversals, quick, far_on, FRAMES - skip, far_flips, farw / 1e6 / (FRAMES - skip), far_fog);
     for (int l = 0; l < 14; l++) if (hist[l]) printf(" %d:%d", l, hist[l]);
     printf("  %s\n", ok ? "(PASS)" : "<-- FAIL");
     return ok ? 0 : 1;
