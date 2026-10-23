@@ -67,9 +67,12 @@ typedef struct {
     int foxes, big, harmful;           /* wild hunters that came out, of 25 kg or more, that could take you (window, bold) at some frame */
     int hunters_end, bold_end, food_end;   /* the store's cell after the last night: its hunters (128 the usual), their boldness, your food in it */
     int lit[NSITE];                    /* light at each site at the last night */
+    int camps, ate, ate_chest, chest_dawn, chest_put, crop_lost, crop_put;   /* camp nights begun, food blocks a raider ate (TK_NIGHT 126), chests standing at the dawns and chests put (sums over the nights), ripe crops lost and put */
 } run_t;
 
 static int wolf_gene(void) { int best = 0; for (int g = 0; g < 256; g++) if (fabsf(kind_kg(g) - 50.0f) < fabsf(kind_kg(best) - 50.0f)) best = g; return best; }
+
+static int put_chests, put_crops;
 
 static void put_store(int policy, int day)
 {
@@ -78,6 +81,7 @@ static void put_store(int policy, int day)
     for (int i = 0; i < crops; i++) { int x = bx - 3 + i % 4, z = hz - 2 + i / 4 * 4; set_block(x, gy - 1, z, FARMLAND); set_block(x, gy, z, CROP2); }
     for (int i = 0; i < chests; i++) set_block(bx + 2 + i % 4, gy, hz - 2 + i / 4 * 2, CHEST_OPEN);
     if (policy == P_LIGHT) { set_block(bx + 1, gy, hz + 1, TORCH); set_block(bx - 1, gy, hz + 1, TORCH); }
+    put_chests = chests; put_crops = crops;
 }
 
 static void play(run_t *r, int policy, int seed, bool wolves)
@@ -112,7 +116,9 @@ static void play(run_t *r, int policy, int seed, bool wolves)
         put_store(policy, n);
         mobs_clear();
         tod = (uint32_t)(ns - 240);                                     /* a few frames before dusk to settle */
+        uint32_t tpre = trail_at();
         for (int f = 0; f < 240; f++, tod++) step(0);
+        for (uint32_t i = tpre, te = trail_at(); i < te; i++) { trail_ev_t e = {0}; if (trail_ev(i, &e) == TK_NIGHT && e.arg == 127) r->camps++; }   /* (the night begins at dusk) */
         bool fox_before = false, seen_fox[MAX_MOBS] = {false};
         for (int h = 0; h < hmax; h++) {
             int site = h % NSITE;
@@ -138,6 +144,7 @@ static void play(run_t *r, int policy, int seed, bool wolves)
                             }
                         }
                     } else seen_fox[i] = false;
+                    if (m->type && !m->pet && (m->pad3 & DKR_ON)) on = true;     /* a raider out for your food: a hunter on you, in the siege's own word */
                     r->uncaused += m->type && m->type != MOB_FOX && m->type != MOB_BUNNY && m->type != MOB_BOAR && !m->pet;
                     if (P.hp < 20 && m->type == MOB_FOX && m->cd == 30) m->type = 0;     /* the biter is beaten off or tires */
                 }
@@ -154,19 +161,30 @@ static void play(run_t *r, int policy, int seed, bool wolves)
                 if (st == 2) { bites++; if (sb < 0) sb = (int)(i - t0); }
                 if (st == 3) { r->driven[site]++; on = true; }
             }
+            for (uint32_t i = t0; i < t1; i++) {                     /* the siege's own events: a camp night, a raider that ate */
+                trail_ev_t e = {0};
+                if (trail_ev(i, &e) != TK_NIGHT) continue;
+                if (e.arg == 127) r->camps++;
+                if (e.arg == 126 || e.arg == 125) { r->ate++; r->ate_chest += e.arg == 125; on = true; }
+            }
             if (sb >= 0 && !(sw >= 0 && sf >= 0 && sw < sf && sf < sb)) r->early++;
             if (on) { r->hh[n]++; r->site_hh[site]++; if (!r->met_night) r->met_night = n + 1; }
             r->bites[n] += bites; r->site_bite[site] += bites; r->hour_bite[h < 24 ? h : 23] += bites;
         }
+        { int ch = 0, cr = 0;                                           /* what stands at the dawn */
+          for (int dz = -4; dz <= 4; dz++) for (int dx = 4; dx <= 16; dx++) { int b = get(hx + dx, gy, hz + dz); ch += b == CHEST_OPEN; cr += b == CROP2; }
+          r->chest_dawn += ch; r->chest_put += put_chests; r->crop_lost += put_crops - cr; r->crop_put += put_crops; }
         if (n == NIGHTS - 1) { r->hunters_end = eco_count(hx + 8, hz, EK_HUNTER); r->bold_end = eco_bold(hx + 8, hz); r->food_end = eco_food(hx + 8, hz); }
         if (n == NIGHTS - 1) for (int s = 0; s < NSITE; s++) r->lit[s] = light_at(ffloor(sx_of(s)), gy, hz);
         /* the day: the cells catch up a few days, the player eats (the farm plot gives the day's food) */
+        siege_dawn();                                                   /* (the game's clock wrap does this at sunrise; the test sets the clock itself) */
         tod = (uint32_t)(L / 3);
         for (int f = 0; f < 12; f++) step(0);
     }
     int chests = 0;
     for (int dz = -4; dz <= 4; dz++) for (int dx = 8; dx <= 16; dx++) chests += get(hx + dx, gy, hz + dz) == CHEST_OPEN;
-    r->kept = chests * 8;
+    r->kept = r->chest_dawn * 8 / NIGHTS;                              /* the chests standing at a dawn, on average over the nights (units) */
+    (void)chests;
 }
 
 static int cmp_int(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
@@ -203,6 +221,12 @@ static void report(const char *label, bool checked, int lands, int seed0, bool w
                "", site_hh[p][0], site_hh[p][1], site_hh[p][2], site_bite[p][0], site_bite[p][1], site_bite[p][2], driven[p][0], driven[p][1], driven[p][2], dusk[p], dawn[p],
                R[p][0].lit[0], R[p][0].lit[1], R[p][0].lit[2]);
     }
+    for (int p = 0; p < NPOL; p++) {                             /* the siege's own: nights at the food (no town), what was eaten */
+        int camps = 0, ate = 0, ac = 0, cd = 0, cp = 0, cl = 0, crp = 0;
+        for (int s = 0; s < lands; s++) { run_t *r = &R[p][s]; camps += r->camps; ate += r->ate; ac += r->ate_chest; cd += r->chest_dawn; cp += r->chest_put; cl += r->crop_lost; crp += r->crop_put; }
+        printf("%-10s at your food (the siege, no town): camp nights %d of %d; food eaten %d times (%.2f a night: %d ripe crops, %d chests knocked over); chests standing at the dawns %d of %d put; ripe crops still ripe at the dawns %d of %d (they regrow in minutes)\n",
+               pname[p], camps, nights_run[p], ate, (double)ate / nights_run[p], ate - ac, ac, cd, cp, crp - cl, crp);
+    }
     CHECK(uncaused == 0, "%s: %d creature-frames of a kind no cell makes (a Gloom)", label, uncaused);
     CHECK(early == 0, "%s: %d bites came with no watch and follow before them", label, early);
 
@@ -218,7 +242,7 @@ static void report(const char *label, bool checked, int lands, int seed0, bool w
         if (pl > pr) wins_lean += 1; else if (pr > pl) wins_rich += 1; else { wins_lean += 0.5; wins_rich += 0.5; }
     }
     double top = (wins_lean > wins_rich ? wins_lean : wins_rich) / lands;
-    printf("outcome (food kept in chests at 8 units a point, 3 at most, minus a point a bite): rich keeps %d units a land; lean wins %.1f of %d pairs, rich %.1f (better side %.0f%%); nights unhurt: rich %d of %d, lean %d of %d\n",
+    printf("outcome (chests standing at the dawns, 8 units a point, 3 at most, minus a point a bite): rich keeps %d units a land; lean wins %.1f of %d pairs, rich %.1f (better side %.0f%%); nights unhurt: rich %d of %d, lean %d of %d\n",
            kept_rich / lands, wins_lean, lands, wins_rich, top * 100, unhurt[0], nights_run[P_RICH], unhurt[1], nights_run[P_LEAN]);
 
     int mets[64], nm = 0;

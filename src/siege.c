@@ -31,6 +31,10 @@
 #define DK_CAT_KG  8.0f                    /* a trapped hunter under this is a cat */
 #define DK_DOG_KG  60.0f                   /* and under this a dog; over it, it climbs out */
 #define DK_LIT     6                       /* a placed light this strong at the mouth lights it */
+#define CAMP       (-2)                    /* N.keep of a night at a camp: no town, only open food (camp_find) */
+#define CAMP_R     8                       /* a camp's border: blocks from its centre to each way's mouth (a town's: DK_TOWN_R) */
+#define CAMP_MIN   4                       /* food units (a ripe crop 4) a camp needs to be one */
+#define CAMP_ARG   127                     /* TK_NIGHT arg: a night began at a camp; 126: a raider ate a crop there, 125: knocked over a chest */
 
 static const int8_t sdx[DK_WAYS] = { 0, 1, 1, 1, 0, -1, -1, -1 }, sdz[DK_WAYS] = { -1, -1, 0, 1, 1, 1, 0, -1 };
 const char *const dark_side_name[DK_WAYS] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
@@ -79,9 +83,13 @@ int dark_land_at(int x, int z, dark_land_t *l)
     return ring;
 }
 
+static keep_t C;                           /* tonight's camp (RAM, rebuilt each dusk from the blocks; never saved) */
+static const keep_t *night_keep(void) { return N.keep == CAMP ? &C : keep_get(N.keep); }
+static int kr(const keep_t *k) { return k == &C ? CAMP_R : DK_TOWN_R; }
+
 void dark_mouth_xz(const keep_t *k, int w, int o, int out, int *x, int *z)
 {
-    int d = DK_TOWN_R + out, n = sdx[w] && sdz[w] ? (d * 5 + 3) / 7 : d;   /* a diagonal's steps: d / sqrt 2 */
+    int d = kr(k) + out, n = sdx[w] && sdz[w] ? (d * 5 + 3) / 7 : d;   /* a diagonal's steps: d / sqrt 2 */
     *x = k->x + sdx[w] * n - sdz[w] * o;
     *z = k->z + sdz[w] * n + sdx[w] * o;
 }
@@ -184,7 +192,7 @@ static int draw_night(const keep_t *k, const uint8_t order[DK_WAYS], nraider_t *
         int b = dark_bold(bold, hu, i, pack);
         if (!dark_comes(b, food)) continue;
         int g = eco_trait(k->x, k->z, EK_HUNTER, dark_rand(&rng)), w = order[dark_pick(DK_WAYS, &rng)], x, z;
-        dark_mouth_xz(k, w, 0, DK_SPAWN - DK_TOWN_R, &x, &z);
+        dark_mouth_xz(k, w, 0, DK_SPAWN - kr(k), &x, &z);
         float kg = kind_kg(g & 255);
         memset(&r[n], 0, sizeof r[n]);
         r[n].gene = (uint16_t)g; r[n].kg = (uint8_t)(kg > 254 ? 254 : kg + 0.5f); r[n].bold = (uint8_t)b; r[n].way = (uint8_t)w;
@@ -202,7 +210,7 @@ static void shares(const keep_t *k, const uint8_t order[DK_WAYS], float *big, fl
     *big = b / 16.0f;
     float s = 0, p = 0.5f;
     for (int i = 0; i < DK_WAYS; i++, p *= 0.5f) {
-        int x, z; dark_mouth_xz(k, order[i], 0, DK_SPAWN - DK_TOWN_R, &x, &z);
+        int x, z; dark_mouth_xz(k, order[i], 0, DK_SPAWN - kr(k), &x, &z);
         s += (i < DK_WAYS - 1 ? p : p * 2) * ((kind_home(x, z) & 15) >= DK_SWIM_WET);
     }
     *swim = s;
@@ -259,7 +267,7 @@ static void gu_read(int t, const keep_t *k, const uint8_t order[DK_WAYS])
 
 static void start(int t)
 {
-    const keep_t *k = keep_get(t);
+    const keep_t *k = t == CAMP ? &C : keep_get(t);
     memset(&N, 0, sizeof N);
     N.keep = (int8_t)t; N.on = 1;
     SG.day = M.day;
@@ -267,7 +275,7 @@ static void start(int t)
     if (l.flood) flood_dusk(k);
     dark_ways(k, N.order);
     for (int w = 0; w < DK_WAYS; w++) N.def[w] = (uint8_t)dark_mouth(k, w);
-    if (tame_wards(t)) gu_read(t, k, N.order);
+    if (t >= 0 && tame_wards(t)) gu_read(t, k, N.order);
     int p, b, food;
     cell_night(k, &p, &b, &N.hunger, &food);
     N.pack = (int16_t)p; N.cbold = (int16_t)b; N.food = (int16_t)(food > 9999 ? 9999 : food);
@@ -279,7 +287,60 @@ static void start(int t)
     else ui_fmt(N.msg, sizeof N.msg, N.food ? "THE HUNTERS STAY AWAY TONIGHT" : "NO FOOD HERE: THE HUNTERS STAY AWAY");
     if (N.n) sfx_at(SFX_GROWL, (float)k->x + 12 * sdx[N.order[0]], (float)k->y + 1, (float)k->z + 12 * sdz[N.order[0]]);   /* from the darkest way */
     tally_dark(TD_NIGHT);
-    trail(TK_NIGHT, t);
+    trail(TK_NIGHT, t == CAMP ? CAMP_ARG : t);
+}
+
+/* ---------- the night at your food, no town (PLAN 17.8 step 3): the same siege, a camp for a centre ----------
+ * Open food on the ground is what the cell's hunters smell: a ripe crop 4 units, a young one 1-2, a chest with its lid up 8
+ * (eco.c's sweep counts the same). With no town within SIEGE_R, the food within SIEGE_R of you is a camp: its centre the
+ * food-weighted centroid of those blocks, its border CAMP_R. The rest is the town's night (ways by darkness, mouths tested,
+ * go round, home and once more); only the bite differs: a raider walks to the nearest ripe crop or open chest and eats it
+ * (a crop falls back to young, a chest is knocked over). Sealed chests (lid down) are not food a raider reaches. */
+static struct { int16_t x, z; uint8_t y; } T = { 0, 0, 255 };   /* the block a raider is going to eat (y 255: none picked) */
+static int food_w(int b) { return b == CROP0 ? 1 : b == CROP1 ? 2 : b == CROP2 ? 4 : b == CHEST_OPEN ? 8 : 0; }
+static bool food_block(int x, int y, int z) { int b = get(x, y, z); return b == CROP1 || b == CROP2 || b == CHEST_OPEN; }
+
+static bool camp_find(void)
+{
+    int px = ffloor(P.x), pz = ffloor(P.z), tot = 0;
+    long sx = 0, sz = 0, sy = 0;
+    for (int i = 0; i < nedits; i++) {
+        const edit_t *e = &edits[i];
+        int w = food_w(edit_block(e->b));
+        if (!w) continue;
+        int x = edit_x(e), z = edit_z(e);
+        if ((x - px) * (x - px) + (z - pz) * (z - pz) >= SIEGE_R * SIEGE_R) continue;
+        tot += w; sx += (long)w * x; sz += (long)w * z; sy += (long)w * e->y;
+    }
+    if (tot < CAMP_MIN) return false;
+    C = (keep_t){ .x = (int16_t)(sx / tot), .z = (int16_t)(sz / tot), .y = (uint8_t)(sy / tot), .kind = KD_GRANARY, .on = 1 };
+    T.y = 255;
+    return eco_food(C.x, C.z) > 0;         /* the cell must hold the food too (its sweep has seen the blocks) */
+}
+
+static bool camp_target(float fx, float fz)   /* the open food nearest a raider (kept while it stands) */
+{
+    if (T.y != 255 && food_block(T.x, T.y, T.z)) return true;
+    float bd = 1e9f;
+    T.y = 255;
+    for (int i = 0; i < nedits; i++) {
+        const edit_t *e = &edits[i];
+        int b = edit_block(e->b);
+        if (b != CROP1 && b != CROP2 && b != CHEST_OPEN) continue;
+        int x = edit_x(e), z = edit_z(e);
+        if ((x - C.x) * (x - C.x) + (z - C.z) * (z - C.z) > 24 * 24) continue;
+        float dx = (float)x + 0.5f - fx, dz = (float)z + 0.5f - fz, d = dx * dx + dz * dz;
+        if (d < bd) { bd = d; T.x = (int16_t)x; T.z = (int16_t)z; T.y = e->y; }
+    }
+    return T.y != 255;
+}
+
+static void camp_bite(void)
+{
+    bool chest = get(T.x, T.y, T.z) == CHEST_OPEN;
+    set_block(T.x, T.y, T.z, chest ? AIR : CROP0);
+    T.y = 255;
+    trail(TK_NIGHT, chest ? CAMP_ARG - 2 : CAMP_ARG - 1);
 }
 
 static bool open_at(int x, int y, int z) { return get(x, y, z) == AIR && get(x, y + 1, z) == AIR && (bflag[get(x, y - 1, z)] & F_SOLID); }
@@ -292,7 +353,7 @@ static void spawn_one(const keep_t *k)
     nraider_t *R = &N.r[i];
     int x = 0, z = 0, y = 0, t = 0;
     for (; t < 16; t++) {                  /* the way's end, or the nearest open ground on it (a tree in the way) */
-        dark_mouth_xz(k, R->way, t < 15 ? t % 5 - 2 : 0, DK_SPAWN - DK_TOWN_R + (t < 15 ? t / 5 * 2 : 0), &x, &z);
+        dark_mouth_xz(k, R->way, t < 15 ? t % 5 - 2 : 0, DK_SPAWN - kr(k) + (t < 15 ? t / 5 * 2 : 0), &x, &z);
         if (!in_window(x, z)) return;      /* out of sight: it waits */
         y = colh_at(x, z);
         if (open_at(x, y, z)) break;
@@ -366,9 +427,10 @@ void siege_tick(uint32_t f)
         if (!mood.night || M.tod < (uint32_t)night_start() || SG.day == M.day || P.hp <= 0) return;
         int t = town_near(P.x, P.z, SIEGE_R);
         if (t >= 0) start(t);
+        else if (f % 120 == 0 && camp_find()) start(CAMP);   /* no town near: the night comes to the food itself */
         return;
     }
-    const keep_t *k = keep_get(N.keep);
+    const keep_t *k = night_keep();
     if (!k) { N.on = 0; return; }
     if (f % 30 == 0)                       /* the player's changes tonight */
         for (int w = 0; w < DK_WAYS; w++) {
@@ -384,7 +446,7 @@ static void set_phase(mob_t *m, int ph) { m->pad3 = (uint8_t)((m->pad3 & ~0x30) 
 /* A raider's walk (mobs.c asks each frame): where to, and whether it is done. */
 int siege_raider(mob_t *m, float *wx, float *wz, float *sp)
 {
-    const keep_t *k = N.on ? keep_get(N.keep) : NULL;
+    const keep_t *k = N.on ? night_keep() : NULL;
     if (!k || m->pad2 < 1 || m->pad2 > N.n) { m->pad3 = 0; m->pad2 = 0; return DKW_FREE; }
     nraider_t *R = &N.r[m->pad2 - 1];
     int w = R->way, ph = m->pad3 >> 4 & 3;
@@ -398,7 +460,7 @@ int siege_raider(mob_t *m, float *wx, float *wz, float *sp)
         while (da > PI_F) da -= 2 * PI_F;
         while (da < -PI_F) da += 2 * PI_F;
         if (da < 0.2f && da > -0.2f) { set_phase(m, DKP_COME); return DKW_WALK; }
-        float na = a + (da > 0 ? 0.5f : -0.5f), rr = DK_TOWN_R + 5.0f;
+        float na = a + (da > 0 ? 0.5f : -0.5f), rr = kr(k) + 5.0f;
         tx = bx + fcos(na) * rr; tz = bz + fsin(na) * rr;
     } else if (ph == DKP_COME) {
         int x, z; dark_mouth_xz(k, w, 0, 1, &x, &z);
@@ -406,7 +468,7 @@ int siege_raider(mob_t *m, float *wx, float *wz, float *sp)
         float ex = tx - m->x, ez = tz - m->z;
         if (ex * ex + ez * ez < 0.8f * 0.8f) {   /* at the mouth: tested */
             int px, py, pz;
-            if (!N.trap[w] && trap_at(k, w, &px, &py, &pz)) {   /* the first to come falls in: held */
+            if (N.keep != CAMP && !N.trap[w] && trap_at(k, w, &px, &py, &pz)) {   /* the first to come falls in: held */
                 N.trap[w] = (uint8_t)(R->kg + 1 > 254 ? 254 : R->kg + 1); N.stopped++;
                 R->st = R_DONE;
                 m->x = (float)px + 0.5f; m->z = (float)pz + 0.5f; m->y = (float)py; m->vy = 0;
@@ -457,14 +519,27 @@ int siege_raider(mob_t *m, float *wx, float *wz, float *sp)
             return DKW_WALK;
         }
     } else if (ph == DKP_IN) {             /* to the store (by the beacon), a bite, then home */
-        tx = bx; tz = bz;
-        if (rd < 1.6f) {
-            int r = keep_bite(N.keep, 2);
-            N.bites++; tally_dark(TD_BITES);
-            R->st = R_DONE;
-            ui_fmt(N.msg, sizeof N.msg, "A %s TOOK 2 %s", who, r >= 0 ? keep_res_name[r] : "");
-            set_phase(m, DKP_GO);
-            return DKW_WALK;
+        if (N.keep == CAMP) {              /* a camp's food is on the ground: to the nearest, and eat it */
+            if (!camp_target(m->x, m->z)) { R->st = R_DONE; set_phase(m, DKP_GO); return DKW_WALK; }   /* (eaten or gone: home) */
+            tx = (float)T.x + 0.5f; tz = (float)T.z + 0.5f;
+            float ex = tx - m->x, ez = tz - m->z;
+            if (ex * ex + ez * ez < 1.6f * 1.6f) {
+                camp_bite();
+                N.bites++; tally_dark(TD_BITES);
+                R->st = R_DONE;
+                set_phase(m, DKP_GO);
+                return DKW_WALK;
+            }
+        } else {
+            tx = bx; tz = bz;
+            if (rd < 1.6f) {
+                int r = keep_bite(N.keep, 2);
+                N.bites++; tally_dark(TD_BITES);
+                R->st = R_DONE;
+                ui_fmt(N.msg, sizeof N.msg, "A %s TOOK 2 %s", who, r >= 0 ? keep_res_name[r] : "");
+                set_phase(m, DKP_GO);
+                return DKW_WALK;
+            }
         }
     } else {                               /* home: out the way it came */
         if (rd > DK_GONE) {
@@ -539,7 +614,7 @@ static void traps_dawn(const keep_t *k)
 void siege_dawn(void)
 {
     guards_dawn();
-    const keep_t *k = N.on ? keep_get(N.keep) : NULL;
+    const keep_t *k = N.on ? night_keep() : NULL;
     if (k) traps_dawn(k);
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].pad3) { mobs[i].pad3 = 0; mobs[i].pad2 = 0; }   /* the sun sends them home as any hunter */
     if (!N.on) return;
@@ -548,6 +623,7 @@ void siege_dawn(void)
         for (int w = 0; w < DK_WAYS; w++)
             if (N.used >> w & 1)
                 for (int t = 2; t <= 12; t++) { int x, z; dark_mouth_xz(k, w, 0, t, &x, &z); if (in_window(x, z)) wear(x, z, GRAVEL); }
+    if (N.keep == CAMP) { trail(TK_NIGHT, 128 | N.bites); return; }   /* a camp is no town: no book, no pay, no toast (the bitten crops and the tracks are the news) */
     dark_raider_t rr[DK_RMAX];
     for (int i = 0; i < N.n; i++) rr[i] = (dark_raider_t){ (float)N.r[i].kg, N.r[i].bold, N.r[i].swim };
     dark_land_t l; if (k) dark_land_at(k->x, k->z, &l); else l.defs = DEF_WALL | DEF_WATER | DEF_LIGHT;
@@ -611,7 +687,7 @@ int dark_trap(int w) { return N.on && N.trap[w] != TRAP_SPENT ? N.trap[w] : 0; }
 
 bool dark_night(int *keep, int *bites, int *left)
 {
-    if (!N.on) return false;
+    if (!N.on || N.keep == CAMP) return false;
     *keep = N.keep; *bites = N.bites; *left = 0;
     for (int i = 0; i < N.n; i++) *left += N.r[i].st != R_DONE;
     return true;
@@ -661,13 +737,13 @@ int dark_lines(char l[][48], int max)
     return n;
 }
 
-void siege_clear(void) { tame_fix(); memset(&GU, 0, sizeof GU); memset(&GN, 0, sizeof GN); memset(&SG, 0, sizeof SG); memset(&N, 0, sizeof N); hud_h = 0; }
+void siege_clear(void) { tame_fix(); memset(&GU, 0, sizeof GU); memset(&GN, 0, sizeof GN); memset(&SG, 0, sizeof SG); memset(&N, 0, sizeof N); memset(&C, 0, sizeof C); T.y = 255; hud_h = 0; }
 bool siege_save(void) { SG.magic = SIEGE_MAGIC; return svc_save_write(&SG, sizeof SG); }
 size_t siege_size(void) { return sizeof SG; }
 void siege_load(bool there)
 {
     if (!there || !svc_load_read(&SG, sizeof SG) || SG.magic != SIEGE_MAGIC) memset(&SG, 0, sizeof SG);
-    memset(&N, 0, sizeof N); hud_h = 0;
+    memset(&N, 0, sizeof N); memset(&C, 0, sizeof C); T.y = 255; hud_h = 0;
 }
 
 /* The old nests' tail: kept for its place in the save (the tails after it keep theirs), written as zeros. */
@@ -755,7 +831,7 @@ void guards_load(bool there)
     for (int i = 0; i < GU_N; i++) if ((GU.e[i][0] & 127) > KEEPS_ALL) memset(GU.e[i], 0, 8);   /* an old save's (12 towns, 4 B each): free */
 }
 
-size_t siege_ram(void) { return sizeof SG + sizeof N + sizeof hud_h + sizeof GU + sizeof GN; }
+size_t siege_ram(void) { return sizeof SG + sizeof N + sizeof C + sizeof T + sizeof hud_h + sizeof GU + sizeof GN; }
 
 /* The rule card: what a town's land does to its night, a line a rule in play (none at home). */
 int dark_land_card(int x, int z, const char *out[8])
