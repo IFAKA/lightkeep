@@ -802,11 +802,10 @@ void far_step(float px, float pz, int on)
         far_busy = true; burst = 67; lag = 0;
     }
     stale = false;
-    if (!far_made || nx0 - far_cx0 >= FAR_C || far_cx0 - nx0 >= FAR_C || nz0 - far_cz0 >= FAR_C || far_cz0 - nz0 >= FAR_C) {   /* a new world or a jump: all at once */
+    if (!far_made || nx0 - far_cx0 >= FAR_C || far_cx0 - nx0 >= FAR_C || nz0 - far_cz0 >= FAR_C || far_cz0 - nz0 >= FAR_C) {   /* a new world or a jump: the ring made again from nothing */
         far_reset();
-        far_cx0 = nx0; far_cz0 = nz0; far_made = true;
-        for (int i = 0; i < FAR_C * FAR_C; i++) far_make(&rc, i);
-        return;
+        far_cx0 = nx0; far_cz0 = nz0; far_made = true;     /* (not all at once: 784 cells in one frame stalled the first frame after an arrival by 100 ms; filled 12 a frame, the fog opens when it is whole) */
+        far_busy = true; burst = 67; lag = 0;
     }
     while (far_cx0 != nx0) {                               /* the ring moves a cell column: the slots of the column that came are empty */
         int cx = far_cx0 < nx0 ? far_cx0 + FAR_C : far_cx0 - 1;

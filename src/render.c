@@ -119,10 +119,10 @@ static uint32_t gov_w[NCORES];             /* the cost of the rays this core tra
 #define GOV_W_FAR_HIT 400
 #define GOV_W_FAR   100                    /* instructions a ray that goes on into the far view costs (build/prof: far_trace 174 k a frame over about 420 rays; the far layer is on at level 0 only) */
 static uint32_t gov_wf[NCORES];            /* the same sum for the far rays alone, kept out of gov_w so the coarser levels (far view off) are priced without it */
-static uint32_t gov_farw;                  /* what the far view added to a level 0 frame lately (a running mean), priced again when a finer level is judged */
+static uint16_t gov_farw8;                 /* (in units of 8 insns) what the far view added to a level 0 frame lately (a running mean), priced again when a finer level is judged */
 #define GOV_LVL gov_res
 #define GOV_LT(b) (gov_lt & (b))
-#define GOV_RAM (sizeof gov_w + sizeof gov_wf + sizeof gov_far_t + sizeof gov_far_over + sizeof gov_farw + sizeof gov_hold + sizeof gov_whole + sizeof gov_seen + sizeof gov_at + sizeof gov_t + sizeof gov_lt + sizeof gov_res)
+#define GOV_RAM (sizeof gov_w + sizeof gov_wf + sizeof gov_far_t + sizeof gov_far_over + sizeof gov_farw8 + sizeof gov_hold + sizeof gov_whole + sizeof gov_seen + sizeof gov_at + sizeof gov_t + sizeof gov_lt + sizeof gov_res)
 #else
 #define GOV_LVL 0
 #define GOV_LT(b) 0
@@ -3717,7 +3717,7 @@ static const struct { uint8_t lt, res; } gov_tab[LK_GOV_MAX + 1] = {
 static uint32_t gov_last_est, gov_smr;
 #define GOV_SM_COST 1100000u               /* a sun map rebuild, in instructions */
 /* (tests, build/gov) the level, the cost the last whole frame implied at it, and the budget */
-uint32_t render_gov_farw(void) { return gov_farw; }
+uint32_t render_gov_farw(void) { return (uint32_t)gov_farw8 * 8u; }
 void render_gov_info(int *lvl, uint32_t *est, uint32_t *bud) { *lvl = gov_lvl; *est = gov_last_est; *bud = LK_GOV_BUDGET; }
 static void gov_set(int l) { gov_lvl = (uint8_t)l; gov_lt = gov_tab[l].lt; gov_res = gov_tab[l].res; }
 #endif
@@ -3776,8 +3776,8 @@ void render_gov_step(void)
     gov_smr = gov_smr - gov_smr / 4 + (gov_smb ? GOV_SM_COST / 4 : 0);   /* (the rebuilds come in runs, as columns stream in at the window's edge: a run lasts, so what it cost lately is expected again) */
     gov_smb = false;
     { uint32_t f = 0; for (int c = 0; c < NCORES; c++) { f += gov_wf[c]; gov_wf[c] = 0; }
-      if (gov_far && f) gov_farw = gov_farw - gov_farw / 4 + f / 4; }   /* (what the far view adds to a frame: a running mean, kept while it is off. The same at every level: its rays are the corners of the flat 4x4 cells of the sky, which stay when the picture goes coarse; measured on the Pico model, walk: +0.31 M at level 13, 0.30 at level 0) */
-#define FAR_COST(l) (gov_far ? gov_farw : 0u)
+      if (gov_far && f) gov_farw8 = (uint16_t)(gov_farw8 - gov_farw8 / 4 + f / 32); }   /* (what the far view adds to a frame: a running mean, kept while it is off. The same at every level: its rays are the corners of the flat 4x4 cells of the sky, which stay when the picture goes coarse; measured on the Pico model, walk: +0.31 M at level 13, 0.30 at level 0) */
+#define FAR_COST(l) (gov_far ? (uint32_t)gov_farw8 * 8u : 0u)
     uint32_t est = gov_cost(cur, n) + FAR_COST(cur) + gov_smr;
     gov_last_est = est;
     gov_seen[cur] = est; gov_at[cur] = gov_t;
@@ -3801,7 +3801,7 @@ void render_gov_step(void)
         if (t == cur && t > 0 && t - 1 < 12 && !(gov_at[t - 1] && gov_t - gov_at[t - 1] < 150 && gov_seen[t - 1] + LK_GOV_MARGIN > bud)) t--;   /* (the table is for the mean scene and may be too dear for this one: try one level; not from 13 to 12, the saving there is big and the scene's own) */
         if (t < cur) { gov_set(t); gov_hold = 8; }
     }
-    if (!gov_far && gov_lvl == cur && gov_t - gov_far_t >= GOV_FAR_WAIT && est + gov_farw + GOV_FAR_BACK <= bud + (cur == LK_GOV_MAX ? GOV_FAR_SLACK : 0u)) { gov_far = 1; gov_hold = 8; }   /* (the far view back, at any level, once it fits with a little to spare: the gap between GOV_FAR_BACK and dropping it is its hysteresis) */
+    if (!gov_far && gov_lvl == cur && gov_t - gov_far_t >= GOV_FAR_WAIT && est + (uint32_t)gov_farw8 * 8u + GOV_FAR_BACK <= bud + (cur == LK_GOV_MAX ? GOV_FAR_SLACK : 0u)) { gov_far = 1; gov_hold = 8; }   /* (the far view back, at any level, once it fits with a little to spare: the gap between GOV_FAR_BACK and dropping it is its hysteresis) */
 #endif
 }
 
