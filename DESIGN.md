@@ -40,12 +40,21 @@ The game is learned from the world, not from text (HISTORY.md, Learned by playin
   trap) at its nearest mouth, so its first hunter falls in where it is seen.
 - **Told only after a try** (`/* answer */`: a pick too weak says so once the block has crumbled; the unlit trap at
   dawn) or **for a rule with no body** (`/* told: */`: a region's rule card, the parents' time limit).
-- **Hints only when stuck**: a goal's how-to line shows after 10 minutes of play with no goal reached; the arrow to a
+- **Hints only when stuck**: a goal's how-to line shows after 10 minutes of play with no goal reached; the marker to a
   wonder's light only after 3 minutes there unlit. Recipes show by possession: once their result or an ingredient
   is in the bag or the collection.
 - **Nothing lives only in a menu**: the player does not pause to look for features. D-pad down in play is the one
-  guide: its arrow goes to the plan, a star, a present, the next light, an open region (or, short of lanterns inside
+  guide: its marker goes to the plan, a star, a present, the next light, an open region (or, short of lanterns inside
   one, a town to set), home, the start.
+- **The guide is one marker in the world** (guide.c, marker.c, kit_pin; PLAN 18): the same for every kind (a grave, a
+  bed, a mark, the start, the way back's next point, a photo, a light, the plan, a star, a present, a region). Where the
+  place is on the screen, by the renderer's own camera (yaw, pitch, lens), its icon (16 px, one size at any distance:
+  a block is 46 px wide at 5 blocks, 4 at 60 and under 1 at 300) stands on a dark plate with a gold ring (so it reads
+  over snow, sand, grass, water and cave dark alike) with the blocks to go on a label under it. Out of view (aside, behind,
+  above, below) it is pinned to the edge of the free box (x 16-304, y 52-162 for its centre: clear of the toasts, the
+  hearts, the hotbar) on the line from the view's centre toward the place, with a chevron on each edge it sits on, so
+  the edge says left, right, up or down. Low on the screen its label goes over the icon, off the HUD. It clears on arrival
+  (3 blocks, and under 4 up or down); a way back's target is the next point; no band at the top is reserved for it.
   A spot the player marked is also a candidate; a pet just named opens its wardrobe.
   A town's beacon opens that town's job (the TOWNS tab), or a THIS TOWN'S JOB row in the travel list.
 - `lint-ui.sh` refuses an instructing toast (PRESS, USE, DIG, FIND, LOOK...) not marked as an answer or told.
