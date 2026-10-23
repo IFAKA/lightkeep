@@ -234,7 +234,7 @@ static bool mob_grazer(const mob_t *m) { return (m->type == MOB_BUNNY || m->type
 int mob_need(const mob_t *m)
 {
     if (m->pet) return MN_PET;
-    if (m->room || m->pad3 || (m->type == MOB_GLOOM && m->pad4)) return MN_GUARD;   /* a vault's, a march's, a ruin's */
+    if (m->room || m->pad3 || (m->type == MOB_FOX && m->pad4)) return MN_GUARD;   /* a vault's, a town's night, a ruin's */
     if (m->type == MOB_GLOOM || m->type == MOB_FOX) return MN_HUNTER;
     return (m->pad0 & 64) ? MN_COVER : mob_unseen(m) ? MN_FAR : MN_SEEN;
 }
@@ -446,7 +446,7 @@ static void kill(mob_t *m, bool by_player)
     }
     if (m->room) { vault_killed(m->room); m->room = 0; }
     if (m->pad3) { if (by_player) siege_killed(m); m->pad3 = 0; }
-    if (m->pad4 && m->type == MOB_GLOOM) { if (by_player) ruin_killed(); m->pad4 = 0; }   /* a ruin's room: its kills kept */   /* nothing respawns: the vault keeps the count */
+    if (m->pad4 && m->type == MOB_FOX) { if (by_player) ruin_killed(); m->pad4 = 0; }   /* a ruin's room: its kills kept (and a vault's, by its room) */
     if (m->type == MOB_GLOOM) sfx_at(SFX_VANISH, m->x, m->y + 0.5f, m->z); else call(m, 0);   /* a hare caught screams (its own voice) */
     m->dying = DIE_T;
 }
@@ -997,6 +997,26 @@ static bool hunter_mind(mob_t *m, uint32_t frame, float dx, float dz, float d2, 
     return true;
 }
 
+/* A den's guard (a vault's or a ruin's room, LIFE.md 15): it defends its den from you, however small (a den is
+   defended, not hunted from), and bites by its size: a tooth's depth goes as its length, M^1/3, so a 40 kg one bites
+   for 3 hearts (a Gloom's old hit), a 2 kg one for 1, a 300 kg one for 5. */
+int mob_bite(int gene) { int h = (int)(3.0f * cbrtf(kind_kg(gene) / 40.0f) + 0.5f); return h < 1 ? 1 : h > 5 ? 5 : h; }
+
+static void guard_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float d2, float *wx, float *wz, float *sp)
+{
+    if (d2 >= 16.0f * 16.0f || M.mode == MODE_CREATIVE || P.hp <= 0) { *sp = 0; if (d2 > 20.0f * 20.0f) m->pad0 = 0; return; }   /* creative: it lets you be */
+    float inv = isqrt_f(d2 + 0.001f);
+    *wx = dx * inv; *wz = dz * inv; *sp = d2 > 0.8f ? 0.07f : 0;
+    if (d2 < 1.1f && P.y + 1.0f > m->y && P.y < m->y + 1.6f && !m->cd
+        && ray_free(m->x, m->y + 1.0f, m->z, *wx, 0, *wz, 1.2f) >= 1.0f / isqrt_f(d2 + 0.001f) - 0.2f
+        && !box_blocked(P.x, m->y, m->z, 0.05f, 1.6f) && !box_blocked(m->x, m->y, P.z, 0.05f, 1.6f)) {   /* not through a wall, nor across a corner */
+        player_hurt(S.nights == NIGHTS_GENTLE ? 1 : mob_bite(m->gene), *wx, *wz, HC_OTHER);
+        m->cd = 30;
+    }
+    if (!m->pad0 || hash4((int)frame, i, 0, 94) % 90 == 0) sfx_at(SFX_GROWL, m->x, m->y + 1.0f, m->z);   /* heard first: a growl as it wakes, then every 2-4 s */
+    m->pad0 = 1;
+}
+
 /* The fox: shy of you (it keeps FOX_SHY blocks off, and runs when hurt), it stalks the nearest grazer it can take (a
    bunny, a boar no bigger than itself by much, or a young or old one: predators take the weak), slowly while far,
    then a dash; a dash that has not caught it in FOX_DASH_T gives up and rests. A catch is the cell's own predation
@@ -1136,6 +1156,8 @@ void mobs_update(uint32_t frame)
                 else if ((m->pad3 >> 4 & 3) == DKP_GO) { m->type = 0; continue; }   /* walled in on its way home: it is gone */
                 else { m->x += wx; m->z += wz; m->y = (float)colh_at(ffloor(m->x), ffloor(m->z)); }
             }
+        } else if ((m->room || m->pad4) && m->type == MOB_FOX && !m->pet && !m->pad3) {   /* a vault's or a ruin's den */
+            guard_mind(m, i, frame, dx, dz, d2, &wx, &wz, &sp);
         } else if (m->type == MOB_GLOOM) {
             if (d2 < 16.0f * 16.0f && M.mode != MODE_CREATIVE && P.hp > 0) {   /* creative: they walk the night as ever, but let you be */
                 float inv = isqrt_f(d2 + 0.001f);

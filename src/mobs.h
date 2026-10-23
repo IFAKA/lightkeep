@@ -10,7 +10,7 @@ typedef struct mob_s {
     uint8_t type, hurt, flee, pet;         /* pet: 1..MAX_PETS = stands for M.pets[pet - 1] */
     uint8_t wett, shake, pad0, pad1;       /* pets: wet-fur timer (frames), shake-dry timer; pad0: a pet soaking, a Gloom on the trail; a raider: its leg and (pad1) the nearest it came, for stuck */
     uint8_t fed, love, hat, dying;         /* treats given (taming; a pet: lying by its favourite block), hearts timer, hat (not pets: photos), death timer */
-    uint8_t room, pad2, pad3, pad4;        /* a vault's Gloom: 1 + its room (vaults.c), 0 not; pad2: 1 + a raider's kind (trait bits); pad3: a raider's walk (DKR_ON | ..., siege.h); pad4: a ruin's room's */
+    uint8_t room, pad2, pad3, pad4;        /* a vault's hunter: 1 + its room (vaults.c; pad1 its place in the pack), 0 not; pad2: 1 + a raider's kind (trait bits); pad3: a raider's walk (DKR_ON | ..., siege.h); pad4: a ruin's room's */
     float   x, y, z, vy, mx, mz, kx, kz;   /* position, fall speed, walk and knockback per frame */
     int16_t hp, cd, think, stuck;          /* stuck: frames without getting on (a Gloom, a raider, a fox's dash, a pet) */
     uint8_t gene, home, body;              /* a wild one's: its mass (eco.c, log 0.1..500 kg), its birthplace's cold << 4 | wet (0..15 each),
@@ -62,6 +62,7 @@ extern mob_t mobs[MAX_MOBS];
    sight is taken at once; a grazer in sight is sent to cover (it walks off, taken once out of sight) and -1 is returned until it has gone. */
 enum { MN_COVER, MN_FAR, MN_SEEN, MN_PET, MN_HUNTER, MN_GUARD };
 int  mob_need(const mob_t *m);
+int  mob_bite(int gene);                          /* hearts a hunter of this kind bites for, guarding its den: 3 x (kg / 40)^(1/3), 1..5 */
 bool mob_unseen(const mob_t *o);                 /* out of your sight: far, off to the side or behind, or you in a cave (mobs.c) */
 int  mob_slot(int need);
 extern bool gloom_ways;                    /* a Gloom steers round what is in its way (mobs.c); tests: false = the straight chase */

@@ -1041,7 +1041,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
             for (int i = 0; i < INV_N; i++) free += !P.inv[i].n;
             if (free < 4) { door_press = true; toast_now("YOUR BAG IS NEARLY FULL", "MAKE ROOM, THEN OPEN IT"); return; }   /* answer: nothing lost */
             if (vault_locked(h->x, h->y, h->z)) {          /* a vault's chest: its room's Glooms first */
-                door_press = true; sfx(SFX_NO); toast_now("THE GLOOMS GUARD THIS CHEST", "DEFEAT OR CALM THEM FIRST"); return;   /* answer */
+                door_press = true; sfx(SFX_NO); toast_now("HUNTERS GUARD THIS CHEST", "A TORCH HOLDS ONLY THE SHY"); return;   /* answer */
             }
             vault_touch(h->x, h->y, h->z);                 /* a vault's chest wakes its room */
             ruin_trap(h->x, h->y, h->z);                   /* a ruin's may be trapped */
@@ -1491,7 +1491,7 @@ static void play_update(const input_t *in)
             grave_hit = true;
             mine_y = -1; mine_prog = 0;
         } else if (h.b == CHEST && vault_locked(h.x, h.y, h.z)) {   /* guarded: not opened, not broken */
-            if (pressed & BTN_R) toast_now("THE GLOOMS GUARD THIS CHEST", "DEFEAT OR CALM THEM FIRST");   /* answer */
+            if (pressed & BTN_R) toast_now("HUNTERS GUARD THIS CHEST", "A TORCH HOLDS ONLY THE SHY");   /* answer */
             mine_y = -1; mine_prog = 0;
         } else if (h.b && ruin_holds(h.x, h.y, h.z)) {        /* a ruin's shell: its ways in are the call */
             if (pressed & BTN_R) toast_now("RUIN STONE HOLDS", NULL);

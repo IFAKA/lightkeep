@@ -462,6 +462,15 @@ int eco_count(int x, int z, int kind)
     return v > 255 ? 255 : (int)v;
 }
 
+int eco_usual(int x, int z, int kind)
+{
+    ecell_t e;
+    settled(x >> 5, z >> 5, &e);
+    const uint8_t *n = kind == EK_HUNTER ? e.kn : e.hn;
+    float v = (amt(n[0]) + amt(n[1])) / (kind == EK_HUNTER ? ECO_K_MEAN : ECO_H_MEAN) * 128;
+    return v > 255 ? 255 : (int)v;
+}
+
 int eco_trait(int x, int z, int kind, uint32_t r)
 {
     ecell_t e;
@@ -562,6 +571,13 @@ int eco_bold(int x, int z)
     cell_at(cx, cz, &e);
     float light = is_live(cx, cz) ? (float)llight[cx - lcx + 1][cz - lcz + 1] : 0;   /* (a cell not in sight shows no fright) */
     return (int)(life_bold((float)(e.tame & 15), e.tame >> 4, (float)e.bold, light) + 0.5f);
+}
+
+int eco_bold_usual(int x, int z)
+{
+    ecell_t e;
+    settled(x >> 5, z >> 5, &e);
+    return (int)(life_bold((float)(e.tame & 15), e.tame >> 4, (float)e.bold, 0) + 0.5f);
 }
 
 bool eco_store_near(int *x, int *y, int *z)

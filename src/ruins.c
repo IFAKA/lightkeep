@@ -2,7 +2,8 @@
  * ruins.c - the frontier (milestone 10's phase 2, milestone 11): a decision on the way, every ~50 blocks.
  *
  * A ruin stands on the land one a region of 8x8 cells (192 blocks, as Minecraft spreads its temples; where the land allows). Its hall forks to one chest chamber:
- *   the ROOM   a guarded room, its Glooms counted at the door (and a small chest of its own): fight;
+ *   the ROOM   a roofed room the land's hunters den in (LIFE.md 15: the pack of the cell, vaults.c's
+ *              den_member), counted at the door (and a small chest of its own): fight;
  *   the PIT    a pit crossed on one-block pillars, its fall shown in damage: jump (a fall costs the
  *              hearts and a climb out; there are no stairs: pillar up or dig, as in Minecraft).
  *   the GATE   a straight way, its price in iron shown: pay it at the gate (use it) and walk through.
@@ -69,12 +70,11 @@ bool ruin_in_cell(int cx, int cz, ruin_t *r)
     r->prow = (uint8_t)(7 + ((h >> 16) & 1));
     r->gap = (uint8_t)(1 + ((h >> 17) & 1));               /* one-block gaps (two pillars) or two (one) */
     r->trap = (h >> 18) % 3 != 0 ? (uint8_t)(8 + hash4(cx, 2, cz, 67) % 9) : 0;   /* two in three trapped: 8..16 damage */
-    int n = 1 + (int)((h >> 26) % 4) + hub_dist((float)mx, (float)mz) / 160;
-    r->glooms = (uint8_t)(n > 6 ? 6 : n);
+    r->den = (uint8_t)den_pack_at(mx, mz);                  /* the land's pack dens in its room */
     int fell = (int)(hash4(cx, 3, cz, 67) % 10);   /* one ruin in 10 each has a way fallen in (never two) */
     r->open = (uint8_t)(fell == 6 ? RW_PIT | RW_GATE : fell == 7 ? RW_ROOM | RW_GATE : fell == 8 ? RW_ROOM | RW_PIT : RW_ROOM | RW_PIT | RW_GATE);
     r->flip = (uint8_t)(hash4(cx, 4, cz, 67) & 1);
-    if (!(r->open & RW_ROOM)) r->glooms = 0;
+    if (!(r->open & RW_ROOM)) r->den = 0;
     r->price = (uint8_t)(1 + hash4(cx, 1, cz, 67) % 3);    /* the gate: 1..3 iron (the chest holds 3..10) */
     /* these numbers are build/balance --ruins's: each way and each answer at the trap a real call */
     return true;
@@ -177,7 +177,7 @@ static int rec_i(const ruin_t *r, bool make)
 
 int ruin_left(const ruin_t *r)
 {
-    int i = rec_i(r, false), n = r->glooms - (i >= 0 ? RR.r[i].killed : 0);
+    int i = rec_i(r, false), n = r->den - (i >= 0 ? RR.r[i].killed : 0);
     return n > 0 ? n : 0;
 }
 
@@ -229,7 +229,7 @@ void ruin_touch(int x, int y, int z, bool pick)
 
 static bool open_floor(int x, int y, int z) { return get(x, y, z) == AIR && get(x, y + 1, z) == AIR && (bflag[get(x, y - 1, z)] & F_SOLID); }
 
-static void spawn_one(uint32_t f)
+static void spawn_one(int q, uint32_t f)   /* the room's q-th (the boldest alive first) */
 {
     int bx = 0, bz = 0, bd = -1;
     for (int j = 0; j < 15; j++) {         /* the free spot farthest from the player */
@@ -242,9 +242,14 @@ static void spawn_one(uint32_t f)
     if (bd < 0) return;
     int free_i = mob_slot(MN_PET);                         /* a guard takes a free slot, or a grazer's (never a pet's or a hunter's), by need (mobs.h) */
     if (free_i < 0) return;
+    int mx, mz, gene, bold;
+    ruin_world(&cur, 7, 2, &mx, &mz);
+    den_member(mx, mz, q, cur.den, &gene, &bold);
     mob_t *m = &mobs[free_i];
     memset(m, 0, sizeof *m);
-    m->type = MOB_GLOOM; m->hp = 20; m->pad4 = 1;
+    m->type = MOB_FOX; m->gene = (uint8_t)gene; m->hp = (int16_t)kind_hp(MOB_FOX, gene); m->home = (uint8_t)kind_home(mx, mz);
+    m->body = (uint8_t)(1 + kind_trait_in(MOB_FOX, m->gene, m->home, eco_body(mx, mz, 2)));   /* one of its cell's kinds */
+    m->pad4 = 1;
     m->x = (float)bx + 0.5f; m->y = (float)(cur.y0 + 1); m->z = (float)bz + 0.5f;
 }
 
@@ -262,7 +267,7 @@ void ruin_tick(uint32_t f)
         lx = lz = -1;
     }
     if (!near || !cur_on || cur.cx != r.cx || cur.cz != r.cz) {
-        if (cur_on) for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM) mobs[i].pad4 = 0;   /* left: its Glooms are ordinary now */
+        if (cur_on) for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].pad4 && mobs[i].type == MOB_FOX && !mobs[i].pet) mobs[i].type = 0;   /* left: its hunters go back in */
         cur_on = near; woke = fell = reached = false; via = 0;
         if (near) { cur = r; tally_ruin(TR_SEEN); }
     }
@@ -282,8 +287,8 @@ void ruin_tick(uint32_t f)
     if (part == RP_PIT && P.y < (float)cur.y0 - 0.5f && !fell) { fell = true; tally_ruin(TR_FELL); }
     if (woke) {
         int out = 0;
-        for (int i = 0; i < MAX_MOBS; i++) out += mobs[i].type == MOB_GLOOM && mobs[i].pad4 && !mobs[i].dying;
-        if (out < ruin_left(&cur)) spawn_one(f);
+        for (int i = 0; i < MAX_MOBS; i++) out += mobs[i].type == MOB_FOX && mobs[i].pad4 && !mobs[i].pet && !mobs[i].dying;
+        if (out < ruin_left(&cur)) spawn_one(ruin_left(&cur) - 1 - out, f);
     }
 }
 
@@ -348,7 +353,7 @@ bool ruin_hud(char l[3][48], int *col)
     if (!hud_on || !cur_on) return false;
     int left = ruin_left(&cur), x, z;
     char room[24];
-    if (left) ui_fmt(room, sizeof room, "%d GLOOM%s", left, left == 1 ? "" : "S");
+    if (left) ui_fmt(room, sizeof room, "%d HUNTER%s", left, left == 1 ? "" : "S");
     else ui_fmt(room, sizeof room, "CLEAR");
     if (!(cur.open & RW_ROOM)) ui_fmt(l[0], 48, "RUIN: NO ROOM, PIT FALL %d", cur.depth - 3);
     else if (!(cur.open & RW_PIT)) ui_fmt(l[0], 48, "RUIN: ROOM %s, NO PIT", room);

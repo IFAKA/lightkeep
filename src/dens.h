@@ -25,6 +25,8 @@ typedef struct { int16_t x, z; uint8_t y, t, warm, trees; } den_t;   /* its mout
 bool dens_square(int gx, int gz, den_t *d);   /* the den in a grid square (any place with the window round it: tests) */
 bool dens_mouth(int x, int z, int *size);  /* a cave mouth at this column: cut open 3 or more under the land; *size: the columns of its 5x5 that are open */
 int  den_p(int trees, int warm, int size);   /* the chance (of 256) a mouth with a big hunter in its cell is a den: wood, warmth, a small mouth (R14) */
+#define DEN_BIG_KG 8.0f                    /* kg a hunter must be to hold a den, a cave's or a dungeon's (a fox of 6 kg does not: R14 names the bears and wolves) */
+int  den_big_trait(int x, int z, uint32_t h);   /* the cell's bigger hunter kind's trait (the biggest of 6 met: a den goes to the strongest), 0 none */
 bool den_hunter(den_t *d);                 /* the big hunter (8 kg or more) the den's cell holds now: its trait into d->t (the den is the place's; its hunter the cell's, which changes by the day) */
 float den_kg(const den_t *d);              /* its hunter's mass */
 int  den_state(const den_t *d);            /* DS_* by the place's season now */

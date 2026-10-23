@@ -10,7 +10,7 @@
 typedef struct {
     int16_t cx, cz;                        /* its cell (DCELL) */
     int     x0, z0, y0;                    /* the footprint's corner; y0: the floor */
-    uint8_t rot, depth, prow, gap, trap, glooms, price, open, flip;   /* trap: its damage, 0 none; price: the gate's iron */
+    uint8_t rot, depth, prow, gap, trap, den, price, open, flip;   /* trap: its damage, 0 none; price: the gate's iron */
     uint32_t h;
 } ruin_t;
 enum { RW_ROOM = 1, RW_PIT = 2, RW_GATE = 4 };   /* the ways standing (ruin_t.open); the rest fell in */
@@ -22,7 +22,7 @@ bool ruin_local(const ruin_t *r, int x, int z, int *lx, int *lz);  /* the world 
 int  ruin_part(const ruin_t *r, int lx, int lz);                   /* an RP_ */
 void ruin_column(int x, int z, uint8_t *c);                        /* world.c: built into a column */
 int  ruin_in(int x, int y, int z);                                 /* the part at a block, -1: not in a ruin */
-int  ruin_left(const ruin_t *r);                                   /* its room's Glooms still to beat */
+int  ruin_left(const ruin_t *r);                                   /* its room's hunters still to beat (den: the land's pack there) */
 bool ruin_sprung(const ruin_t *r);                                 /* its trap gone (or none) */
 bool ruin_chest(int x, int y, int z, loot_t *out, int *n);         /* a ruin's chest: its loot */
 void ruin_touch(int x, int y, int z, bool pick);   /* opened or hit: the trap goes off, or a pickaxe disarms it (the richer half breaks) */

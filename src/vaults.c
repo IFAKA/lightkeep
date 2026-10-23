@@ -1,20 +1,17 @@
 /*
- * vaults.c - the minutes layer (milestone 10, KEEPER): a vault's rooms, their Glooms and chests.
+ * vaults.c - the minutes layer (milestone 10, KEEPER): a vault's rooms, the hunters that den in them, their chests.
  *
- * world.c carves the rooms (vault_in_cell); this file runs them. At each door the HUD shows what is
- * inside: the Glooms left (the count after kills and calm), how many the torches inside calm, and the
- * chest. The answers are the player's: go in, light torches first (each calms one, at most half the
- * room), eat first, or leave. A room wakes when the player steps into it (its walls and doorway too)
- * or touches its chest; its Glooms come all at once, or as fast as there is room for them. Nothing
- * respawns: each kill is kept in the save, so a bag dropped in a room is guarded by the ones left.
- *
- * The numbers are build/balance --vaults' fitted curve: a room's count is Poisson(0.9 + 1.2 d + 0.4 d^2
- * + distance / 160), its chest 0.8 (d + 1) x (3..9) minutes, the last room's 2.5x. Distance is from the
- * nearest hub (spawn or a light the player lit), so lighting lights near a vault lowers its count.
+ * world.c carves the rooms (vault_in_cell); this file runs them. A vault is a dark refuge, and the land's hunters
+ * den in it (LIFE.md 15): the pack, its kinds and its boldness are the cell's above. At each door the HUD shows
+ * what is inside: the hunters left and the biggest, how many a torch in the room holds back (the ones shier than
+ * DK_LIGHT_BOLD, the same light rule as a town's way in), and the chest. The answers are the player's: go in, light
+ * the room first, eat first, or leave. A room wakes when the player steps into it (its walls and doorway too) or
+ * touches its chest; its hunters defend it, however small (a den is defended, not hunted from: a bite by size,
+ * mobs.c). Each kill is kept in the save, so a bag dropped in a room is guarded by the ones left, and thins the
+ * cell above too. The chest is 0.8 (d + 1) x (3..9) minutes, the last room's 2.5x (build/balance --vaults).
  */
 #include "lightkeep.h"
 
-#define HUB_MAX  320                       /* blocks: the distance term stops growing here */
 #define IRON_MIN 0.5f                      /* minutes of gathering an iron ingot saves (build/mine: 0.3-0.5 in a tunnel, hal_frontier the same) */
 #define GEM_MIN  10                        /* and a sky gem */
 
@@ -54,23 +51,50 @@ static int hdist(float dx, float dz)       /* the straight line, within 8% */
 
 static float unit(uint32_t h) { return (float)(h >> 8) * (1.0f / 16777216.0f); }
 
-static float exp_neg(float l)              /* e^-l for l in 0..16: (1 - l/64)^64 */
+/* The den (LIFE.md 15): a vault is a dark refuge, and the hunters of the land above den in it. Its pack is the
+ * land's usual (life_pack of eco_usual: the settled cell, so a kill counts once, in the record, though it also thins
+ * the live cell above: a cleared den, quieter nights round it). The pack lies deepest first, DEN_ROOM a room at
+ * most; the boldest deepest. Each one is the cell's: its kind by the heads (eco_trait), its boldness the pack's
+ * spread round the cell's (dark_bold, as at a town's way in), so a land lit and kept shy has shyer dens. */
+#define DEN_ROOM 3
+
+int den_pack_at(int x, int z)
 {
-    float x = 1.0f - l / 64.0f;
-    if (x <= 0) return 0;
-    for (int i = 0; i < 6; i++) x *= x;
-    return x;
+    int t = den_big_trait(x, z, hash4(x, 0xDE, z, 0xB16)) & 255;   /* a den is held by the land's bigger hunter, as a cave's (dens.c) */
+    return t && kind_kg(t) >= DEN_BIG_KG ? life_pack(eco_usual(x, z, EK_HUNTER)) : 0;
 }
 
-/* Blocks from the nearest hub: spawn, or a light the player lit. */
+void den_member(int x, int z, int j, int pack, int *gene, int *bold)
+{
+    float hu = life_hunger(false, eco_usual(x, z, EK_GRAZER), moon_phase());   /* (the land's usual: steady while you look) */
+    *gene = den_big_trait(x, z, hash4(x, j, z, 72)) & 255;   /* each one of that kind, a little unlike the next */
+    *bold = dark_bold(eco_bold_usual(x, z), hu, j, pack);
+}
+
+static int vx(const vault_t *v) { return v->x0 + 9; }
+static int vz(const vault_t *v) { return v->z0 + 6; }
+
+static int room_first(const vault_t *v, int k, int pack, int *n)   /* room k's first member (its index in the pack) and how many */
+{
+    int deeper = 0, c;
+    for (int r = v->n - 1; r > k; r--) { c = pack - deeper; deeper += c < 0 ? 0 : c > DEN_ROOM ? DEN_ROOM : c; }
+    c = pack - deeper;
+    *n = c < 0 ? 0 : c > DEN_ROOM ? DEN_ROOM : c;
+    return pack - deeper - *n;
+}
 
 int vault_count(const vault_t *v, int k)
 {
-    float l = 0.9f + 1.2f * (float)k + 0.4f * (float)(k * k) + (float)hub_dist((float)(v->x0 + 9), (float)(v->z0 + 6)) / 160.0f;
-    float u = unit(hash4(v->cx, k, v->cz, 70)), p = exp_neg(l), f = p;   /* the inverse CDF: one draw, more as l grows */
-    int n = 0;
-    while (u > f && n < 20) { n++; p *= l / (float)n; f += p; }
+    int n;
+    room_first(v, k, den_pack_at(vx(v), vz(v)), &n);
     return n;
+}
+
+/* room k's q-th (0 the shyest); the ones out are the boldest first */
+void vault_member(const vault_t *v, int k, int q, int *gene, int *bold)
+{
+    int n, pack = den_pack_at(vx(v), vz(v)), f = room_first(v, k, pack, &n);
+    den_member(vx(v), vz(v), f + q, pack, gene, bold);
 }
 
 static vrec_t *rec(const vault_t *v, bool make)
@@ -107,12 +131,21 @@ static int torches_in(const vault_t *v, int k)
 void vault_state(const vault_t *v, int k, int *left, int *calm, int *calm_max)
 {
     const vrec_t *r = rec(v, false);
-    int c = vault_count(v, k), dead = r ? r->killed[k] : 0;
-    *calm_max = c / 2;
-    *calm = torches_in(v, k);
-    if (*calm > *calm_max) *calm = *calm_max;
+    int c = vault_count(v, k), dead = r ? r->killed[k] : 0, shy = 0, g, b;
+    for (int q = 0; q < c; q++) { vault_member(v, k, q, &g, &b); shy += b < DK_LIGHT_BOLD; }   /* a torch in the room holds these back */
+    if (dead > c) dead = c;
+    *calm_max = shy < c - dead ? shy : c - dead;           /* (the bold go first: the ones left are the shyest) */
+    *calm = torches_in(v, k) ? *calm_max : 0;
     *left = c - dead - *calm;
-    if (*left < 0) *left = 0;
+}
+
+int vault_biggest(const vault_t *v, int k)
+{
+    const vrec_t *r = rec(v, false);
+    int left, calm, cm, g, b, top = 0, c = vault_count(v, k), dead = r ? r->killed[k] : 0;
+    vault_state(v, k, &left, &calm, &cm);
+    for (int q = c - dead - left; q < c - dead; q++) { vault_member(v, k, q, &g, &b); if (g > top) top = g; }   /* (the ones left awake: the boldest of those alive) */
+    return left ? (int)(kind_kg(top) + 0.5f) : 0;
 }
 
 /* The chest: iron and gems worth its minutes, coal for torches; one in 16 a rare one (+3 gems). */
@@ -231,8 +264,8 @@ static void wake(int k)
     if (left) sfx_at(SFX_GROWL, (float)cur.rx[k] + 3.5f, (float)cur.y0 + 2, (float)cur.rz[k] + 3.5f);
 }
 
-/* Another vault is now the one played. The last one's Glooms still out go back to their rooms: they were
- * not killed, so they are still its count (left as ordinary Glooms, a room woken again sent them twice). */
+/* Another vault is now the one played. The last one's hunters still out go back to their rooms: they were
+ * not killed, so they are still its count (left as ordinary hunters, a room woken again sent them twice). */
 static void vault_switch(const vault_t *v)
 {
     if (cur_on && tripped) trip_end();
@@ -240,7 +273,7 @@ static void vault_switch(const vault_t *v)
     cur = *v; cur_on = true; woke = -1; tripped = false; door_t = -1;
 }
 
-/* A vault's chest is locked while its room has Glooms left (after kills and calm); trying it wakes the room. */
+/* A vault's chest is locked while its room has hunters left (after kills and calm); trying it wakes the room. */
 bool vault_locked(int x, int y, int z)
 {
     vault_t v;
@@ -265,8 +298,8 @@ static bool open_floor(int x, int y, int z)
     return get(x, y, z) == AIR && get(x, y + 1, z) == AIR && (bflag[get(x, y - 1, z)] & F_SOLID);
 }
 
-/* One more of room k's Glooms, at the free spot farthest from the player. */
-static bool spawn_one(int k, uint32_t f)
+/* One more of room k's hunters (the boldest not yet out), at the free spot farthest from the player. */
+static bool spawn_one(int k, int q, uint32_t f)
 {
     int bx = 0, bz = 0, bd = -1, y = cur.y0 + 1;
     uint32_t h = hash4(cur.cx, k, cur.cz, f);
@@ -282,9 +315,13 @@ static bool spawn_one(int k, uint32_t f)
     if (bd < 0) return false;
     int free_i = mob_slot(MN_PET);                         /* a guard takes a free slot, or a grazer's (never a pet's or a hunter's), by need (mobs.h) */
     if (free_i < 0) return false;
+    int gene, bold;
+    vault_member(&cur, k, q, &gene, &bold);
     mob_t *m = &mobs[free_i];
     memset(m, 0, sizeof *m);
-    m->type = MOB_GLOOM; m->hp = 20; m->room = (uint8_t)(k + 1);
+    m->type = MOB_FOX; m->gene = (uint8_t)gene; m->hp = (int16_t)kind_hp(MOB_FOX, gene); m->home = (uint8_t)kind_home(vx(&cur), vz(&cur));
+    m->body = (uint8_t)(1 + kind_trait_in(MOB_FOX, m->gene, m->home, eco_body(vx(&cur), vz(&cur), 2)));   /* one of its cell's kinds */
+    m->room = (uint8_t)(k + 1); m->pad1 = (uint8_t)q;
     m->x = (float)bx + 0.5f; m->y = (float)y; m->z = (float)bz + 0.5f;
     return true;
 }
@@ -319,12 +356,15 @@ void vault_tick(uint32_t f)
     int in = py >= cur.y0 && py <= cur.y0 + 3 ? vault_room_col(&cur, px, pz, &wall, &door) : -1;
     if (in >= 0) wake(in);
     if (woke >= 0) {                                       /* the awake room: as many out as are left */
-        int left, calm, cm, out = 0;
+        int left, calm, cm, out = 0, shy = -1, low = 256, g, b;
+        const vrec_t *r = rec(&cur, false);
         vault_state(&cur, woke, &left, &calm, &cm);
-        for (int i = 0; i < MAX_MOBS; i++) out += mobs[i].type == MOB_GLOOM && mobs[i].room == woke + 1 && !mobs[i].dying;
-        if (out < left) spawn_one(woke, f);
+        for (int i = 0; i < MAX_MOBS; i++)
+            if (mobs[i].type && mobs[i].room == woke + 1 && !mobs[i].dying) { out++; if (mobs[i].pad1 < low) { low = mobs[i].pad1; shy = i; } }
+        if (out < left) spawn_one(woke, vault_count(&cur, woke) - (r ? r->killed[woke] : 0) - 1 - out, f);
+        else if (out > left && shy >= 0 && (vault_member(&cur, woke, low, &g, &b), b < DK_LIGHT_BOLD)) mobs[shy].type = 0;   /* a torch lit: the shyest goes back into the dark */
     }
-    /* the HUD: the room the player is in while Glooms are left in it, else the next door's room */
+    /* the HUD: the room the player is in while hunters are left in it, else the next door's room */
     int show = -1;
     if (in >= 0) {
         int left, calm, cm;
@@ -342,10 +382,10 @@ void vault_tick(uint32_t f)
 bool vault_hud(char l[3][48], int *col)
 {
     if (hud_room < 0 || !cur_on) return false;
-    if (hud_left) ui_fmt(l[0], 48, "ROOM %d OF %d: %d GLOOM%s", hud_room + 1, cur.n, hud_left, hud_left == 1 ? "" : "S");
+    if (hud_left) ui_fmt(l[0], 48, "ROOM %d OF %d: %d HUNTER%s, %d KG", hud_room + 1, cur.n, hud_left, hud_left == 1 ? "" : "S", vault_biggest(&cur, hud_room));
     else ui_fmt(l[0], 48, "ROOM %d OF %d: CLEAR", hud_room + 1, cur.n);
-    if (hud_max) ui_fmt(l[1], 48, "TORCHES CALM %d OF %d,", hud_calm, hud_max);
-    else ui_fmt(l[1], 48, "TOO FEW TO CALM,");
+    if (hud_max) ui_fmt(l[1], 48, "LIGHT HOLDS %d OF %d,", hud_max, hud_left + hud_calm);
+    else ui_fmt(l[1], 48, hud_left ? "TOO BOLD FOR A TORCH," : "CLEAR,");
     int i = kit_find(), len = (int)strlen(l[1]);
     if (i >= 0 && (tripped || kit_today())) ui_fmt(l[1] + len, 48 - len, " LEFT: %d TORCH %d MEAL", VK.k[i].t - VK.k[i].ut, VK.k[i].f - VK.k[i].uf);
     else ui_fmt(l[1] + len, 48 - len, " TAKE %d TORCH %d MEAL (DOWN)", kit_split(), KIT - kit_split());

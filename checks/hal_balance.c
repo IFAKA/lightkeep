@@ -118,6 +118,34 @@ static void check_struct(const wonder_t *w, bool verbose)
 
 static double dist2(double ax, double az, double bx, double bz) { return sqrt((ax - bx) * (ax - bx) + (az - bz) * (az - bz)); }
 
+/* hal_vaults.c's dens: real vaults near spawn over seeds, each room's members as the game makes them (vaults.c's
+   pack and light rule, kinds.c's hp, mobs.c's bite). Per vault 1 + 9 rooms x 3 x (hp, bite, shy) ints. */
+int real_dens(int max, int *out)
+{
+    int n = 0;
+    runner_init();
+    for (int s = 0; s < 64 && n < max; s++) {
+        chosen_seed = 1000 + (uint32_t)s * 77;
+        start_world(1, MODE_SURVIVAL);
+        int scx = ffloor(M.sx) / DCELL, scz = ffloor(M.sz) / DCELL;
+        for (int a = -5; a <= 5 && n < max; a++)
+            for (int b = -5; b <= 5 && n < max; b++) {
+                vault_t v;
+                if (!vault_in_cell(scx + a, scz + b, &v) || v.n > 9) continue;
+                int *o = out + n++ * 82;
+                memset(o, 0, 82 * sizeof *o);
+                o[0] = v.n;
+                for (int k = 0; k < v.n; k++)
+                    for (int q = 0, c = vault_count(&v, k); q < c && q < 3; q++) {
+                        int g, bo, *m = o + 1 + (k * 3 + q) * 3;
+                        vault_member(&v, k, q, &g, &bo);
+                        m[0] = kind_hp(MOB_FOX, g); m[1] = mob_bite(g); m[2] = bo < DK_LIGHT_BOLD;
+                    }
+            }
+    }
+    return n;
+}
+
 int keeps_model(int seeds, bool verbose, bool fit);   /* hal_keeps.c: milestone 10's keeps, on paper */
 int vaults_model(int n, bool verbose);                /* hal_vaults.c: the vaults' doors, on paper */
 int works_model(int seeds, bool v);                   /* hal_works.c: milestone 12's layers */

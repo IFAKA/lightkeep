@@ -16,6 +16,7 @@ enum { EK_GRAZER, EK_HUNTER };
 void eco_clear(void);                      /* a new world or one loaded: every cell its climate's */
 void eco_tick(void);                       /* the live cells: a model day each 4 game days / 15 */
 int  eco_count(int x, int z, int kind);    /* the cell's grazers or hunters: 128 the land's usual (over every climate) */
+int  eco_usual(int x, int z, int kind);    /* the same, as the land holds them this time of year (settled: a kill does not count, a fire does) */
 int  eco_trait(int x, int z, int kind, uint32_t r);   /* a trait drawn from the cell's kinds by their heads (r: random); | 256: the bigger kind */
 float eco_mass_kg(float t);                /* a trait (0..1) as a body mass: 0.1 kg to 500 kg on a log scale */
 int  eco_plants(int x, int z);             /* its plants against its climate's settled ones today: 128 the same */
@@ -35,6 +36,7 @@ int  eco_body(int x, int z, int role);     /* how far the cell's share of its la
 int  eco_food(int x, int z);               /* the cell's food term, in open food units (a ripe crop 4, a chest with its lid up 8): 0..1024 */
 int  eco_mice(int x, int z);               /* its store eaters, a count 0..255 (0 where there is no food) */
 int  eco_bold(int x, int z);               /* its hunters' boldness: 0 shy .. 255 bold, as they are now (gene + learned - light's fright) */
+int  eco_bold_usual(int x, int z);         /* the same as the land holds them (settled, no light seen): a den's, steady while you look */
 int  eco_mousers(int cx, int cz);          /* pets in the cell cx, cz (block >> 5) that take mice (a pet fox or owl) */
 bool eco_store_near(int *x, int *y, int *z);   /* the nearest open store within 24 blocks of you (a crop or a chest with its lid up); the last whole pass's */
 void eco_harm(int x, int z);               /* a live cell's hunters met harm: they forget your food and the bold gene thins (R7) */

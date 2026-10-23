@@ -22,7 +22,6 @@ static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v;
 
 #define DEN_FLOOR  40                      /* a den gives the cave round it this much life where its cell has none */
 #define MOUTH_R    14                      /* blocks a roost's mouth may be along a clear line */
-#define DEN_BIG_KG 8.0f                    /* kg a hunter must be to hold a den (a fox of 6 kg does not: R14 names the bears and wolves) */
 #define PLAYER_KG  LIFE_PLAYER_KG
 
 static uint32_t now;   /* the frame dens_tick last saw */
@@ -118,7 +117,7 @@ static int woods(int x, int z)             /* crowns in the 17x17 round: samples
     return n;
 }
 
-static int big_trait(int x, int z, uint32_t h)   /* the cell's bigger hunter kind's trait, 0 none */
+int den_big_trait(int x, int z, uint32_t h)
 {
     if (eco_count(x, z, EK_HUNTER) < 8) return 0;
     int best = 0;
@@ -180,7 +179,7 @@ static int den_near(int x, int z)         /* a den within 12 blocks of this colu
 
 bool den_hunter(den_t *d)
 {
-    int t = big_trait(d->x, d->z, hash4(d->x, 0xDE, d->z, 0xB16));
+    int t = den_big_trait(d->x, d->z, hash4(d->x, 0xDE, d->z, 0xB16));
     if (t == 0 || eco_mass_kg((float)t / 255.0f) < DEN_BIG_KG) return false;
     d->t = (uint8_t)t;
     return true;
