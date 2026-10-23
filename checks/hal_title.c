@@ -259,7 +259,7 @@ int main(int argc, char **argv)
 
     /* play on: the player's own eyes again, where they left */
     tap(BTN_UP); tap(BTN_A); tap(BTN_A);                   /* PLAY, world 1: continue */
-    idle(3);
+    idle(3 + 6);                                           /* (the title fades out first, 6 frames) */
     eye_t pe;
     view_eye(&pe);
     check(in_world && cur_slot == 1, "world 1 continues from the title");

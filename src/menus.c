@@ -609,7 +609,7 @@ static void list_select(int i)
     switch (scr) {
     case SC_TITLE:
         if (title_cont()) {                                /* the world played last, in one press */
-            if (i == 0) { if (play_time_up()) menu_open(SC_REST, 0); else start_world(shown[0], -1); break; }
+            if (i == 0) { if (play_time_up()) menu_open(SC_REST, 0); else start_world_fade(shown[0], -1); break; }
             i--;
         }
         if (i == 0) { if (play_time_up()) menu_open(SC_REST, 0); else menu_push(SC_SLOTS, 0); }
@@ -617,19 +617,19 @@ static void list_select(int i)
         if (i == 2) menu_push(SC_SETTINGS, 0);
         break;
     case SC_SLOTS:
-        if (i < nshown) start_world(shown[i], -1);
+        if (i < nshown) start_world_fade(shown[i], -1);
         if (i == nshown && new_row()) new_world();
         if (i == nshown + new_row()) menu_pop();
         break;
     case SC_RACE:
-        if (i == 0) start_world(-1, MODE_DAILY);
+        if (i == 0) start_world_fade(-1, MODE_DAILY);
         if (i == 1) entry_open(E_CHECK, 0);
         if (i == 2) menu_pop();
         break;
     case SC_MODE:
         if (i < MODE_ROWS) {
             memcpy(S.wname[del_slot], new_name, 8);   /* (start_world's deferred settings write saves the name) */
-            start_world(del_slot, i == 0 ? MODE_SURVIVAL : MODE_CREATIVE);   /* (i == 1 only in a LK_DEV_MENU build) */
+            start_world_fade(del_slot, i == 0 ? MODE_SURVIVAL : MODE_CREATIVE);   /* (i == 1 only in a LK_DEV_MENU build) */
         }
         if (i == MODE_ROWS) names_open(E_WORLD_NAME, 0);
         if (i == MODE_ROWS + 1) entry_open(E_WORLD_CODE, 0);

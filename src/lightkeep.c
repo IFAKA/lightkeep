@@ -231,6 +231,8 @@ int night_start(void)
 
 mood_t mood;
 static int arrive_t;                       /* frames of a world's arrival left: it comes up out of the dark */
+#define GO_F 6
+static int go_t, go_slot, go_mode;        /* a world asked for from a menu: the title fades to black over GO_F frames, then it is made (the load stops the frame ~60 ms) */
 static bool set_new;                       /* the settings' write (last world played) waits too */
 static bool save_new;                      /* a new world's first save waits for the fade-in (a flash erase stops the chip ~45 ms) */
 #define ARRIVE_F 10
@@ -535,8 +537,11 @@ static void auto_lit(int n, int blk)
 }
 #endif
 
+void start_world_fade(int slot, int mode) { if (!go_t) { go_slot = slot; go_mode = mode; go_t = GO_F; } }
+
 void start_world(int slot, int mode)
 {
+    go_t = 0;
     arrive_t = ARRIVE_F;
     save_new = set_new = false;
     cur_slot = mode == MODE_DAILY ? -1 : slot;
@@ -1705,7 +1710,8 @@ void game_update(const input_t *in)
     diary_input(in);
     ui_kbm = in->kbm;
     entropy = entropy * 31u + in->held + (uint32_t)(uint8_t)in->lx * 7u + (uint32_t)(uint8_t)in->rx * 13u + frame;
-    if (scr == SC_PLAY) play_update(in);
+    if (go_t) { if (--go_t == 0) start_world(go_slot, go_mode); }   /* (the menu waits, its press answered) */
+    else if (scr == SC_PLAY) play_update(in);
     else menu_update(in);
     if (in_world && frame % TARGET_FPS == 0) play_clock_tick();
     shown_tick();
@@ -1765,7 +1771,7 @@ static void make_vsig(vsig_t *v)
     v->hurt = scr == SC_PLAY ? P.hurt_t : 0;
     v->charge = charge_bar();                                /* the bar under the cross fills in the view */
     v->use = aim_use;                                        /* the use mark round the cross */
-    v->sleep = (sleep_t ? sleep_t : travel_fade()) | arrive_t << 16;
+    v->sleep = (sleep_t ? sleep_t : travel_fade()) | arrive_t << 16 | go_t << 24;
     v->water = render_water_sig();
     v->beams = wonders_sig() + march_wall_sig() * 0x10001u + climate_plume_sig() * 977u + keep_smoke_sig() * 40503u;
     v->fx = fx_sig() ^ weather_sig() * 31u ^ small_sig() * 131u ^ signs_sig() * 257u ^ fish_sig() * 521u;
@@ -1821,6 +1827,7 @@ static void draw_band(uint16_t *fb, int y0, int y1, rect_t clip)
     if ((CORE ? snap_play : scr == SC_PLAY) && P.hurt_t) view_hurt(fb, y0, y1, P.hurt_t * 2);   /* fades over the 10 frames */
     int fade = sleep_t ? sleep_t : travel_fade();           /* sleeping or travelling: through black */
     if (fade) view_fade(fb, y0, y1, fade > SLEEP_FRAMES / 2 ? fade - SLEEP_FRAMES / 2 : SLEEP_FRAMES / 2 - fade);
+    else if (go_t) view_fade(fb, y0, y1, go_t * 30 / GO_F);   /* a world asked for: the title goes dark first */
     else if (arrive_t) view_fade(fb, y0, y1, (ARRIVE_F - arrive_t) * 30 / ARRIVE_F);   /* a world comes up out of the dark */
     if (!in_world) title_dim(fb, y0, y1);
     if (CORE ? snap_world : menu_in_game()) { ui_set_clip(rect_clip(band, clip)); ui_overlays(fb); }
