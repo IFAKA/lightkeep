@@ -40,6 +40,7 @@ void dark_land(int rules, dark_land_t *o);              /* a region's rules (mar
 int  dark_land_at(int x, int z, dark_land_t *l);        /* a town's land; returns its ring (0 home) */
 int  dark_land_card(int x, int z, const char *out[8]);  /* the land's rules as lines for the screen; how many */
 void dark_mouth_xz(const struct keep_s *k, int way, int across, int out, int *x, int *z);   /* a block of a way: across -1..1, out past the border */
+bool dark_camp_xz(int way, int across, int out, int *x, int *z);   /* the same for the camp the food would make now (false: none) */
 int  dark_mouth(const struct keep_s *k, int way);       /* DEF_* mask read from the mouth's blocks */
 int  dark_cover(const struct keep_s *k, int way);       /* the way's darkness: trees and leaves along it, less the light at its mouth */
 int  dark_ways(const struct keep_s *k, uint8_t order[DK_WAYS]);   /* the ways darkest first; returns the darkest's cover */

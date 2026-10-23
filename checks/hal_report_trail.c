@@ -94,7 +94,7 @@ static const char *what(trail_ev_t e, char *b, size_t n)
     else if (k == TK_WORK && a & 16) snprintf(b, n, "a tame scout's nest: %s", (const char *const[]){"NORTH", "EAST", "SOUTH", "WEST"}[a & 3]);
     else if (k == TK_WORK && a & 8) snprintf(b, n, "a tame creature's job: %s", (const char *const[]){"MINES", "CARRIES", "SCOUTS", "RESTS", "WARDS", "?", "?", "?"}[a & 7]);
     else if (k == TK_WORK) snprintf(b, n, "%s: %s", tk_name[k], a < NKW ? (const char *const[]){"gather", "torches", "lanterns"}[a] : "?");
-    else if (k == TK_NIGHT) snprintf(b, n, a & 128 ? "dawn: %d bites" : (a & 127) == 127 ? "night at a camp (food, no town)" : (a & 127) == 126 ? "a raider ate a crop at the camp" : (a & 127) == 125 ? "a raider knocked over a chest at the camp" : "night at town %d", a & 127);
+    else if (k == TK_NIGHT) snprintf(b, n, a & 128 ? "dawn: %d bites" : (a & 127) == 127 ? "night at a camp (food, no town)" : (a & 127) == 126 ? "a raider ate a crop at the camp" : "night at town %d", a & 127);
     else if (k == TK_SCOUT) snprintf(b, n, a & 8 ? "%s nests by a tame SHADE" : a == 4 ? "%s four nests (RICH)" : "%s %s nest", tk_name[k], (const char *const[]){"north", "east", "south", "west"}[a & 3]);
     else if (k == TK_MOUTH) snprintf(b, n, "%s %s %s %s", tk_name[k], (const char *const[]){"north", "east", "south", "west"}[a & 3],
                                      (const char *const[]){"open", "wall", "water", "wall+water (a gate)", "light", "wall+light (a gate)", "water+light (a gate)", "all three (a gate)"}[a >> 2 & 7], a & 64 ? "(a HULK broke it)" : a & 32 ? "at night" : "by day");

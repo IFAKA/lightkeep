@@ -282,8 +282,9 @@ static void mix_in(eslot_t *s, float t, float m)               /* newcomers join
 }
 
 /* ---------- your food in the cells (LIFE.md step 9) ----------
- * The game has no item containers yet, so a store is a block you placed: a crop (a ripe one 4 food units, a young one 1-2),
- * a chest with its lid up (8, open food) or shut (8, sealed: life.h LIFE_SEALED of its units count). The sweep reads the
+ * The game has no item containers yet, so your food in the world is your fields: a crop (a ripe one 4 food units, a young
+ * one 1-2). A chest is a loot chest that holds nothing of yours, so it is no food; a place to store food (a granary, a
+ * barn: the sealed answer, life.h LIFE_SEALED) is not built yet. The sweep reads the
  * edits (the blocks you placed) SWEEP_N a frame; a whole pass gives each live cell its food code and its lights (a placed
  * light counts 4 steps, up to 15: the fright of a new light, life.h) and the nearest open store to you. When the 3x3
  * moves the pass starts again. The cell's days then run life.h's rules (store_day). */
@@ -319,9 +320,8 @@ static void sweep(void)
         int x = edit_x(e), z = edit_z(e), i = (x >> 5) - lcx + 1, j = (z >> 5) - lcz + 1, b = edit_block(e->b), open;
         if ((unsigned)i > 2 || (unsigned)j > 2 || b >= NBLOCK) continue;
         if (bflag[b] & F_LIGHT) { int l = swl[i][j] + 4; swl[i][j] = (uint8_t)(l > 15 ? 15 : l); continue; }
-        if (b == CROP0) open = 16; else if (b == CROP1) open = 32; else if (b == CROP2) open = 64; else if (b == CHEST_OPEN) open = 128;
-        else if (b == CHEST) { swf[i][j] = (uint16_t)(swf[i][j] < 65535 - 8 ? swf[i][j] + 8 : 65535); continue; }   /* sealed: 8 units x 1/16 */
-        else continue;
+        if (b == CROP0) open = 16; else if (b == CROP1) open = 32; else if (b == CROP2) open = 64;
+        else continue;                                          /* (a chest here holds nothing: an emptied loot chest is no food) */
         swf[i][j] = (uint16_t)(swf[i][j] < 65535 - open ? swf[i][j] + open : 65535);
         int d = (x - px) * (x - px) + (z - pz) * (z - pz);
         if (d <= SWEEP_R2 && d < swb.d) { swb.x = (int16_t)x; swb.z = (int16_t)z; swb.y = e->y; swb.d = (uint16_t)d; }

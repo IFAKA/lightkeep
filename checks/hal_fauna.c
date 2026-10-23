@@ -264,7 +264,7 @@ static void small_read(const char *dir)
         {   /* store.ppm: your open food at night after two years (LIFE.md 9): chests with the lid up, a mouse or two, droppings round them */
             small_clear(); set_block(bx + 3, gy - 1, bz - 1, GRASS);
             eco_clear();
-            for (int i = 0; i < 6; i++) set_block(bx + 4 + i % 3, gy, bz - 1 + i / 3, CHEST_OPEN);
+            for (int i = 0; i < 6; i++) set_block(bx + 4 + i % 3, gy, bz - 1 + i / 3, CROP2);
             int64_t base = (int64_t)M.day * 15 / 4;
             for (int d = 0; d < 700; d++) {
                 int64_t f = ((base + d) * 4 * LK_DAY_LEN + 14) / 15;

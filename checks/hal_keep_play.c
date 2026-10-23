@@ -506,7 +506,7 @@ int main(void)
                     if (day) changed += st != st0[i][j]; else st0[i][j] = st;
                     if (st < 0 || abs(tx - sx) > 22 || abs(tz - sz) > 22) continue;   /* (in the window) */
                     int g = height_at(tx, tz), b = get(tx, g + 1, tz);
-                    bool ok = st == TS_SAPLING ? b == SAPLING : b == LOG;
+                    bool ok = st == TS_SAPLING ? b == SAPLING : b == LOG || (st == TS_FALLEN && (b == LOG_X || b == LOG_Z));   /* (a fallen one lies: its rings at the ends) */
                     if (day) { n1++; ok1 += ok; } else { n0++; ok0 += ok; }
                 }
         }

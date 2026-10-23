@@ -34,7 +34,7 @@
 #define CAMP       (-2)                    /* N.keep of a night at a camp: no town, only open food (camp_find) */
 #define CAMP_R     8                       /* a camp's border: blocks from its centre to each way's mouth (a town's: DK_TOWN_R) */
 #define CAMP_MIN   4                       /* food units (a ripe crop 4) a camp needs to be one */
-#define CAMP_ARG   127                     /* TK_NIGHT arg: a night began at a camp; 126: a raider ate a crop there, 125: knocked over a chest */
+#define CAMP_ARG   127                     /* TK_NIGHT arg: a night began at a camp; 126: a raider ate a crop there */
 
 static const int8_t sdx[DK_WAYS] = { 0, 1, 1, 1, 0, -1, -1, -1 }, sdz[DK_WAYS] = { -1, -1, 0, 1, 1, 1, 0, -1 };
 const char *const dark_side_name[DK_WAYS] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
@@ -173,12 +173,16 @@ static void cell_night(const keep_t *k, int *pack, int *bold, float *hunger, int
     *food = eco_food(k->x, k->z) + k->store[KR_CROP];
 }
 
+static int draw_night(const keep_t *k, const uint8_t order[DK_WAYS], nraider_t *r, uint32_t rng);
+static uint32_t night_rng(const keep_t *k) { return hash4(k->x ^ (int)M.seed, k->z, (int)M.day, 70); }
+
+/* how many come tonight: the night's own draw (the same dice as the night, so the number shown is the number that comes) */
 int dark_tonight(const keep_t *k, int *pack, int *bold, float *hunger)
 {
-    int food, n = 0;
+    int food; nraider_t r[DK_RMAX]; uint8_t order[DK_WAYS];
     cell_night(k, pack, bold, hunger, &food);
-    for (int i = 0; i < *pack; i++) n += dark_comes(dark_bold(*bold, *hunger, i, *pack), food);
-    return n;
+    for (int w = 0; w < DK_WAYS; w++) order[w] = (uint8_t)w;
+    return draw_night(k, order, r, night_rng(k));
 }
 
 static int light_bold_of(const keep_t *k) { return k->kind == KD_WATCH ? DK_DOG_BOLD : DK_LIGHT_BOLD; }   /* a GUARD town's lights are watched */
@@ -191,6 +195,7 @@ static int draw_night(const keep_t *k, const uint8_t order[DK_WAYS], nraider_t *
     for (int i = 0; i < pack && n < DK_RMAX; i++) {
         int b = dark_bold(bold, hu, i, pack);
         if (!dark_comes(b, food)) continue;
+        if (dark_unit(&rng) >= life_raid_share((float)food)) continue;   /* the food draws only a share of the bold ones (life.h) */
         int g = eco_trait(k->x, k->z, EK_HUNTER, dark_rand(&rng)), w = order[dark_pick(DK_WAYS, &rng)], x, z;
         dark_mouth_xz(k, w, 0, DK_SPAWN - kr(k), &x, &z);
         float kg = kind_kg(g & 255);
@@ -281,7 +286,7 @@ static void start(int t)
     N.pack = (int16_t)p; N.cbold = (int16_t)b; N.food = (int16_t)(food > 9999 ? 9999 : food);
     N.lbold = (int16_t)light_bold_of(k);
     shares(k, N.order, &N.big, &N.swim);
-    N.n = (uint8_t)draw_night(k, N.order, N.r, hash4(k->x ^ (int)M.seed, k->z, (int)M.day, 70));
+    N.n = (uint8_t)draw_night(k, N.order, N.r, night_rng(k));
     N.came = N.n;
     if (N.n) ui_fmt(N.msg, sizeof N.msg, "HUNTERS NEAR: %d OF THE PACK OF %d", N.n, N.pack);
     else ui_fmt(N.msg, sizeof N.msg, N.food ? "THE HUNTERS STAY AWAY TONIGHT" : "NO FOOD HERE: THE HUNTERS STAY AWAY");
@@ -291,14 +296,15 @@ static void start(int t)
 }
 
 /* ---------- the night at your food, no town (PLAN 17.8 step 3): the same siege, a camp for a centre ----------
- * Open food on the ground is what the cell's hunters smell: a ripe crop 4 units, a young one 1-2, a chest with its lid up 8
- * (eco.c's sweep counts the same). With no town within SIEGE_R, the food within SIEGE_R of you is a camp: its centre the
- * food-weighted centroid of those blocks, its border CAMP_R. The rest is the town's night (ways by darkness, mouths tested,
- * go round, home and once more); only the bite differs: a raider walks to the nearest ripe crop or open chest and eats it
- * (a crop falls back to young, a chest is knocked over). Sealed chests (lid down) are not food a raider reaches. */
+ * Open food on the ground is what the cell's hunters smell: a ripe crop 4 units, a young one 1-2 (eco.c's sweep counts the
+ * same; a chest holds nothing, so it is no food, and a place to store food, a granary or barn, is not built yet). With no
+ * town within SIEGE_R, the food within SIEGE_R of you is a camp: its centre the food-weighted centroid of those blocks, its
+ * border CAMP_R. The rest is the town's night (ways by darkness, mouths tested, go round, home and once more); only the
+ * bite differs: a raider walks to the nearest ripe or growing crop and bites it down to CROP0 (it grows again). How many
+ * come follows the food (life_raid_share). */
 static struct { int16_t x, z; uint8_t y; } T = { 0, 0, 255 };   /* the block a raider is going to eat (y 255: none picked) */
-static int food_w(int b) { return b == CROP0 ? 1 : b == CROP1 ? 2 : b == CROP2 ? 4 : b == CHEST_OPEN ? 8 : 0; }
-static bool food_block(int x, int y, int z) { int b = get(x, y, z); return b == CROP1 || b == CROP2 || b == CHEST_OPEN; }
+static int food_w(int b) { return b == CROP0 ? 1 : b == CROP1 ? 2 : b == CROP2 ? 4 : 0; }
+static bool food_block(int x, int y, int z) { int b = get(x, y, z); return b == CROP1 || b == CROP2; }   /* (a young crop, CROP0, is bitten to the ground already: nothing left to eat) */
 
 static bool camp_find(void)
 {
@@ -318,6 +324,13 @@ static bool camp_find(void)
     return eco_food(C.x, C.z) > 0;         /* the cell must hold the food too (its sweep has seen the blocks) */
 }
 
+bool dark_camp_xz(int w, int o, int out, int *x, int *z)      /* a block of tonight's camp's way (the camp as it stands now: for the checks) */
+{
+    if (!camp_find()) return false;
+    dark_mouth_xz(&C, w, o, out, x, z);
+    return true;
+}
+
 static bool camp_target(float fx, float fz)   /* the open food nearest a raider (kept while it stands) */
 {
     if (T.y != 255 && food_block(T.x, T.y, T.z)) return true;
@@ -326,7 +339,7 @@ static bool camp_target(float fx, float fz)   /* the open food nearest a raider 
     for (int i = 0; i < nedits; i++) {
         const edit_t *e = &edits[i];
         int b = edit_block(e->b);
-        if (b != CROP1 && b != CROP2 && b != CHEST_OPEN) continue;
+        if (b != CROP1 && b != CROP2) continue;
         int x = edit_x(e), z = edit_z(e);
         if ((x - C.x) * (x - C.x) + (z - C.z) * (z - C.z) > 24 * 24) continue;
         float dx = (float)x + 0.5f - fx, dz = (float)z + 0.5f - fz, d = dx * dx + dz * dz;
@@ -337,10 +350,9 @@ static bool camp_target(float fx, float fz)   /* the open food nearest a raider 
 
 static void camp_bite(void)
 {
-    bool chest = get(T.x, T.y, T.z) == CHEST_OPEN;
-    set_block(T.x, T.y, T.z, chest ? AIR : CROP0);
+    set_block(T.x, T.y, T.z, CROP0);      /* bitten to the ground: it grows again */
     T.y = 255;
-    trail(TK_NIGHT, chest ? CAMP_ARG - 2 : CAMP_ARG - 1);
+    trail(TK_NIGHT, CAMP_ARG - 1);
 }
 
 static bool open_at(int x, int y, int z) { return get(x, y, z) == AIR && get(x, y + 1, z) == AIR && (bflag[get(x, y - 1, z)] & F_SOLID); }
@@ -917,7 +929,7 @@ float dark_expect(int cell_bold, float hunger, int pack, int food, float big, fl
             e += (c & 1 ? big : 1 - big) * (c >> 1 ? swim : 1 - swim) * dark_pass(&r, def, light_bold);
         }
     }
-    return e;
+    return e * life_raid_share((float)food);
 }
 
 void dark_book(const dark_raider_t *r, int n, const int *defs, const float *expect, int ndefs, int bites, int light_bold, float *luck, float *choices)

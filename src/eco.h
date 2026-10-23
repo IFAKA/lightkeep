@@ -29,11 +29,10 @@ void eco_killed(int x, int z, int kind, int trait);   /* the player took one: th
 int  eco_body(int x, int z, int role);     /* how far the cell's share of its land's second body kind has moved (quarter
                                               logits, 0 the land's; role 0 small grazer, 1 big, 2 hunter): kinds.c kind_trait_in */
 /* ---- the player's food in the cells (LIFE.md step 9, eco.c): store eaters and the hunters' boldness ----
- * Your food is a term in the cell: crops you planted and chests you placed (a lid up is open food, a lid down sealed, which counts
- * 1/16). Mice come to it and breed to a share of it; a pet owl or fox keeps them down. Boldness is the hunters' gene plus
+ * Your food is a term in the cell: crops you planted (a store to shut food away is not built yet, so nothing is sealed). Mice come to it and breed to a share of it; a pet owl or fox keeps them down. Boldness is the hunters' gene plus
  * what they learned of your food minus the fright of a light they are not yet used to. Hunters can read these to come
  * to your food (PLAN 17); nothing here moves a hunter yet. */
-int  eco_food(int x, int z);               /* the cell's food term, in open food units (a ripe crop 4, a chest with its lid up 8): 0..1024 */
+int  eco_food(int x, int z);               /* the cell's food term, in open food units (a ripe crop 4, a young one 1-2): 0..1024 */
 int  eco_mice(int x, int z);               /* its store eaters, a count 0..255 (0 where there is no food) */
 int  eco_bold(int x, int z);               /* its hunters' boldness: 0 shy .. 255 bold, as they are now (gene + learned - light's fright) */
 int  eco_bold_usual(int x, int z);         /* the same as the land holds them (settled, no light seen): a den's, steady while you look */

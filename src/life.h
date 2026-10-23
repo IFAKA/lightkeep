@@ -86,8 +86,8 @@ static inline bool life_eats(float hkg, int hmedia, int hhour, int group, bool i
 }
 
 /* ---------- the player's food and the ones that come to it (LIFE.md step 9; eco.c's cell, build/eco and build/life) ----------
- * A cell's food term F is your open food in food units (a ripe crop 4, a young one 1-2, a chest with its lid up 8) plus a
- * sealed store's share LIFE_SEALED of its units: shutting food away is the one lasting answer (R7: WCS 2020, Lewis 2015;
+ * A cell's food term F is your open food in food units (a ripe crop 4, a young one 1-2; chests hold nothing, so they are not food) plus a
+ * sealed store's share LIFE_SEALED of its units (no store is built yet, so none is sealed now): shutting food away is the one lasting answer (R7: WCS 2020, Lewis 2015;
  * exclusion works, Beckmann 2004's scaring and moving do not). Store eaters (mice) come to F and breed to a share of it,
  * LIFE_MICE_PER_FOOD a unit, from LIFE_MICE_R a model day, a few arriving from round about; a cat or a pet that takes
  * mice (R9: house mice are 56% of a cat's prey, Floyd & Underhill-Day 2013) takes LIFE_CAT of them a day and leaves
@@ -118,6 +118,9 @@ static inline float life_mice_day(float m, float food, float cats)   /* the stor
 #define LIFE_FRIGHT    10.0f                /* boldness lost for each step of light not yet worn off */
 #define LIFE_BOLD_UP   0.01f                /* the gene moves up with feeding, a model day, and back to its land's */
 #define LIFE_BOLD_BACK 0.004f
+/* How many of a pack come: the aggregative response (Holling type II; predators gather where food is dense): the share of the
+ * pack whose boldness would bring it that food F makes, F / (F + LIFE_FED_HALF). A small field draws few, a rich one most. */
+static inline float life_raid_share(float F) { return F <= 0 ? 0 : F / (F + LIFE_FED_HALF); }
 static inline void life_bold_day(float *fed, float *gene, float food, float base)
 {
     float tgt = LIFE_FED_MAX * food / (food + LIFE_FED_HALF);

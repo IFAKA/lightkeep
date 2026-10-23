@@ -225,7 +225,7 @@ static int write_table(const char *path)
  * Innes 1992, Brose, Williams & Martinez 2006): each kind breathes at x = a M^-1/4, eats up to y x of its prey with a
  * Hill exponent 1 + q, so a hunter's share of a prey grows faster than that prey's share (switching, R5: q 0 is the
  * control); seasons swing the plants; a trickle from the next land (rescue). The player's food is one more food: a
- * store (fields and open chests) the plant-eaters of the ground take; WEB_STORE=1 adds it. */
+ * store (fields) the plant-eaters of the ground take; WEB_STORE=1 adds it. */
 #include "../games/lightkeep/life.h"
 enum { SRC_SUN, SRC_DEAD, SRC_LIVE };
 enum { T_INV, T_ECTO, T_ENDO };                  /* invertebrate, cold-blooded vertebrate, warm-blooded */
