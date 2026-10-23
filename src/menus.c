@@ -571,6 +571,7 @@ static rect_t list_rect(void)
 {
     const char *t;
     int n = build_options(&t), ni = ninfo();
+    if (scr == SC_SETTINGS && !ni) ni = 1;   /* the info line comes and goes with the row: keep its room, so the panel never resizes (a resize is a whole redraw) */
     int h = 10 + (foot[0] ? 16 : 0) + (t[0] ? LINE + 2 : 0) + ni * 16 + (ni ? 4 : 0) + n * LINE + 4;
     int y = on_title() ? 80 : (SCREEN_H - h) / 2;
     if (y + h > SCREEN_H - 2) y = SCREEN_H - 2 - h;
