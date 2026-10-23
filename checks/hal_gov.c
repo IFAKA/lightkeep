@@ -31,6 +31,10 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 
 #define FRAMES 260
 
+/* (the Mac has no clock for the update: a model, 30 k and 30 k a column the window's streaming made, 300 k a row that came) */
+extern uint32_t world_work;
+uint32_t svc_update_insns(void) { static uint32_t last; uint32_t d = world_work - last; last = world_work; return 30000u + d * 1000u; }
+
 int main(int argc, char **argv)
 {
     if (argc > 1 && !strcmp(argv[1], "--ram-check")) return runner_ram_check();
@@ -39,7 +43,7 @@ int main(int argc, char **argv)
     if (!strcmp(sc, "still")) skip = 170;
     else if (strcmp(sc, "walk") && strcmp(sc, "turn") && strcmp(sc, "tree")) { fprintf(stderr, "scene: still walk turn tree\n"); return 2; }
     runner_init();
-    int whole = 0, over = 0, over10 = 0, changes = 0, reversals = 0, quick = 0, hist[16] = {0};
+    int whole = 0, floor_n = 0, over = 0, over10 = 0, changes = 0, reversals = 0, quick = 0, hist[16] = {0};
     int prev_lvl = 0, last_dir = 0, last_change = -1000;
     uint32_t worst = 0, bud = 0, sum = 0;
     for (int f = 0; f < FRAMES; f++) {
@@ -55,8 +59,9 @@ int main(int argc, char **argv)
         if (f >= skip && est) {
             whole++; sum += est;
             if (est > worst) worst = est;
-            if (est > bud) over++;
-            if (est > bud + bud / 10) over10++;
+            if (est > bud && lvl < 12) over++;                 /* (at the coarsest level there is nothing left to give up: counted apart) */
+            if (est > bud + bud / 10 && lvl < 12) over10++;
+            if (est > bud && lvl == 12) floor_n++;
         }
         hist[lvl & 15]++;
         if (lvl != prev_lvl) {
@@ -69,10 +74,10 @@ int main(int argc, char **argv)
         last_est = est;
     }
     int ok = over * 20 <= whole && over10 == 0 && quick == 0 && reversals <= 1 + changes / 4;
-    printf("gov %s: %d frames measured, model cost mean %.2f M, worst %.2f M, budget %.2f M; over budget %d, over by 10%% %d; "
+    printf("gov %s: %d frames measured, model cost mean %.2f M, worst %.2f M, budget %.2f M; over budget %d, over by 10%% %d, at the coarsest level and still over %d; "
            "%d level changes, %d reversals, %d too quick; frames per level:",
-           sc, whole, whole ? sum / 1e6 / whole : 0.0, worst / 1e6, bud / 1e6, over, over10, changes, reversals, quick);
-    for (int l = 0; l < 12; l++) if (hist[l]) printf(" %d:%d", l, hist[l]);
+           sc, whole, whole ? sum / 1e6 / whole : 0.0, worst / 1e6, bud / 1e6, over, over10, floor_n, changes, reversals, quick);
+    for (int l = 0; l < 13; l++) if (hist[l]) printf(" %d:%d", l, hist[l]);
     printf("  %s\n", ok ? "(PASS)" : "<-- FAIL");
     return ok ? 0 : 1;
 }

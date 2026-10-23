@@ -1039,8 +1039,10 @@ static void set_look(int col)
 
 static void water_spring_wake(int x, int y, int z);
 
+uint32_t world_work;                       /* what the streaming has cost since render.c's governor last read it, in thousands of instructions (a column made: 30; a row came: 300) */
 static void load_column(int x, int z, int sx, int sz)
 {
+    world_work += 30;
     int col = sz * WIN + sx;
     gen_column(x, z, &vox[col * WH]);
     set_look(col);
@@ -1117,6 +1119,7 @@ static int row_run(int i, int n)                           /* up to n of row i's
 
 static void row_came(int zrow, int c, int d)               /* the row at c came (d: towards the window's inside) */
 {
+    world_work += 300;
     if (pend_n == PEND_Q) row_run(0, WIN);
     int lo = zrow ? ox : oz;
     for (int k = 0; k < WIN; k++) {

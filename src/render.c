@@ -62,12 +62,16 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #define LK_MHZ 250                         /* the chip's clock: the governor's budget follows it */
 #endif
 #ifndef LK_UPD_INSNS
-#define LK_UPD_INSNS 150000                /* instructions a frame's update, plan and sound take on core 0 (measured: 110 k in the five scenes), at 4.4 cycles each */
+#define LK_UPD_INSNS 130000                /* instructions a frame's sound takes on core 0 after the drawing (measured: 75 to 200 k), at 4.4 cycles each */
 #endif
 /* The budget, in instructions the drawing may take in a 30 fps frame (33.3 ms): the two cores give 2 x 33.3 ms x MHz cycles; core 0 spends
-   the update's cycles (LK_UPD_INSNS x 4.4) first; the drawing runs at about 1.5 cycles an instruction (PICO.md). At 250 MHz: 10.7 M. */
-#ifndef LK_GOV_BUDGET
-#define LK_GOV_BUDGET ((2u * 33333u * LK_MHZ - LK_UPD_INSNS * 44u / 10u) * 10u / 15u)
+   the update's and the sound's cycles (x 4.4) first; the drawing runs at about 1.5 cycles an instruction (PICO.md). The update is what the host
+   measured (svc_update_insns: 30 k when still, 0.3 M at a walk as rows stream in, 0.6 M in its spikes, 2 M at night with hunters about); the
+   budget keeps the largest of the last 30 frames (peak held), so it does not move with every spike. At 250 MHz: 10.6 M with a still update, 6.2 M at a walk. */
+#if LK_GOV
+__attribute__((weak)) uint32_t svc_update_insns(void) { return 0; }
+static uint32_t gov_upd;                   /* the update's instructions, peak held, decaying over 30 frames */
+#define LK_GOV_BUDGET ((2u * 33333u * LK_MHZ - 2u * (LK_UPD_INSNS + gov_upd) * 44u / 10u) * 10u / 15u)   /* (the update runs on core 0 while core 1 waits: its cycles count twice) */
 #endif
 #ifndef LK_GOV_BASE
 #define LK_GOV_BASE 4710000u               /* instructions of a frame that do not follow the rays (sky, fill, colouring, sprites): the fit over the 5 scenes */
@@ -2930,6 +2934,17 @@ static LK_HOT void plot_part(uint16_t *fb, int i, int j, uint16_t col)
             for (int x = 0; x < LK_SCALE; x++) p[y * SCREEN_W + x] = col;
 }
 
+#if LK_GOV
+/* The four rays (i, j) to (i + 1, j + 1) in one colour (governor level 12): one copy of the code, not one for each of the four. */
+static LK_HOT __attribute__((noinline)) void plot4(uint16_t *fb, int i, int j, uint16_t col, bool part)
+{
+    for (int y = 0; y < 2; y++)
+        for (int x = 0; x < 2; x++) {
+            if (part) plot_part(fb, i + x, j + y, col); else plot(fb, i + x, j + y, col);
+        }
+}
+#endif
+
 /* Vis v's texel at ray point (fi, fj), 0 if none. */
 static LK_HOT int vis_at(const vis_t *v, float fi, float fj)
 {
@@ -2958,7 +2973,7 @@ static LK_HOT uint16_t mob_px(int i, int j, int t, uint16_t col, unsigned mask)
 }
 
 /* The red flash of a hit: the view's rim blends toward red, fading inward over E pixels. */
-LK_HOT void view_fade(uint16_t *fb, int y0, int y1, int k)
+void view_fade(uint16_t *fb, int y0, int y1, int k)
 {
     int s = k >= 30 ? 32 : k * 32 / 30;
     s = s * s * (96 - 2 * s) >> 10;                        /* smooth-step: eases out of the light and into it */
@@ -3149,7 +3164,7 @@ static void gov_set(int l) { gov_lvl = (uint8_t)l; gov_lt = gov_tab[l].lt; gov_r
 static const uint16_t gov_k[LK_GOV_MAX + 1] = { 1132, 1099, 1064, 917, 886, 884, 888, 890, 892, 939, 963, 986, 986 };
 static const uint16_t gov_rw[LK_GOV_MAX + 1] = { 1000, 1000, 1000, 1000, 1007, 993, 965, 918, 885, 684, 566, 451, 451 };
 /* (level 12 colours a quarter of the flat cells' pixels: a fixed saving, 1.0 to 1.8 M in the scenes, taken at the least) */
-static uint32_t gov_cost(int lvl, uint32_t w) { return LK_GOV_BASE + (uint32_t)((uint64_t)gov_k[lvl] * w / 1000u) - (lvl == 12 ? 1000000u : 0u); }
+__attribute__((unused)) static uint32_t gov_cost(int lvl, uint32_t w) { return LK_GOV_BASE + (uint32_t)((uint64_t)gov_k[lvl] * w / 1000u) - (lvl == 12 ? 1000000u : 0u); }
 
 void render_gov_step(void)
 {
@@ -3179,6 +3194,7 @@ void render_gov_step(void)
 #ifdef LK_GOV_FIX
     gov_set(LK_GOV_FIX); return;                           /* (tests: one level for good) */
 #endif
+    { uint32_t u = svc_update_insns(); if (!u) u = 30000; gov_upd = u > gov_upd ? u : gov_upd - (gov_upd + 31) / 32; if (gov_upd > 2500000u) gov_upd = 2500000u; }
     gov_t++;                                               /* (every frame: a level seen too dear is not tried for 150 frames, 5 s, whether or not the view was redrawn) */
     if (!gov_whole) return;
     gov_whole = false;
@@ -3306,10 +3322,7 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
                     }
 #endif
                     uint16_t col = tinted_body(A, pu, pv, t);
-                    for (int y = 0; y < 2; y++)
-                        for (int x = 0; x < 2; x++) {
-                            if (part) plot_part(fb, i0 + ii + x, j0 + jj + y, col); else plot(fb, i0 + ii + x, j0 + jj + y, col);
-                        }
+                    plot4(fb, i0 + ii, j0 + jj, col, part);
                 }
             return;
         }
