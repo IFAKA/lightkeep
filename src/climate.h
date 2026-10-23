@@ -83,6 +83,9 @@ int  season_at(int x, int z, int was);     /* the season the place shows by its 
 int  climate_day_heat(void);               /* the day's heat: 0 at night, rising to 256 mid-afternoon, 0 at dusk */
 bool snow_at(int x, int z);               /* snow on the ground now */
 int  fire_odds(int x, int z);              /* of 1024: a 64-block patch's chance of a fire a world year */
+void climate_overlap(bool on);              /* both cores are drawing (game_serial_rect .. game_drawn): the shared caches are read only but the job's */
+void climate_job(bool on);                  /* this core is making columns (game_job) */
+void climate_warm(int x, int z);            /* fill the caches a window around (x, z) reads, before the cores start */
 int  fire_since(int x, int z);             /* game days since a fire burnt here (in the last 7 world years), -1 none */
 #define SHORE_TH  96                        /* the wet year past this (of 256): the sea's edge moves */
 #define BURN_SNAG 3                         /* days a burnt wood stands dead, then lies fallen as long, then grows again */

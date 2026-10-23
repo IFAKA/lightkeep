@@ -1678,7 +1678,7 @@ static void play_update(const input_t *in)
     update_sky();
 }
 
-void game_job(void) { world_job(); }
+void game_job(void) { climate_job(true); world_job(); climate_job(false); }
 
 void game_update(const input_t *in)
 {
@@ -1796,6 +1796,12 @@ static void remember(void)
 
 static const rect_t FULL = {0, 0, SCREEN_W, SCREEN_H};
 
+#ifdef GAME_CORES
+static bool snap_play, snap_world;         /* scr == SC_PLAY, menu_in_game() as the frame started (game_serial_rect): core 0 sets scr to the closing panel's for a moment as it draws it, so core 1 reads these */
+#else
+#define snap_play false
+#define snap_world false
+#endif
 static bool grabbing;                      /* this frame's view is grabbed for a photo's small pictures (game_plan) */
 
 /* View rows y0..y1 (all the view's width) and the overlays inside clip. */
@@ -1807,12 +1813,12 @@ static void draw_band(uint16_t *fb, int y0, int y1, rect_t clip)
         render_rows(fb, y0, y1);
         view_weather(fb, y0, y1);
     }
-    if (scr == SC_PLAY && P.hurt_t) view_hurt(fb, y0, y1, P.hurt_t * 2);   /* fades over the 10 frames */
+    if ((CORE ? snap_play : scr == SC_PLAY) && P.hurt_t) view_hurt(fb, y0, y1, P.hurt_t * 2);   /* fades over the 10 frames */
     int fade = sleep_t ? sleep_t : travel_fade();           /* sleeping or travelling: through black */
     if (fade) view_fade(fb, y0, y1, fade > SLEEP_FRAMES / 2 ? fade - SLEEP_FRAMES / 2 : SLEEP_FRAMES / 2 - fade);
     else if (arrive_t) view_fade(fb, y0, y1, (ARRIVE_F - arrive_t) * 30 / ARRIVE_F);   /* a world comes up out of the dark */
     if (!in_world) title_dim(fb, y0, y1);
-    if (menu_in_game()) { ui_set_clip(rect_clip(band, clip)); ui_overlays(fb); }
+    if (CORE ? snap_world : menu_in_game()) { ui_set_clip(rect_clip(band, clip)); ui_overlays(fb); }
     ui_set_clip(FULL);
 }
 
@@ -1969,6 +1975,10 @@ void game_plan(dirty_t *dirty)
 rect_t game_serial_rect(void)
 {
     serial_mr = menu_panel();
+    keep_hud_prep();                                      /* (the BEACON's site: worked out here, not by both cores as they draw it) */
+    snap_play = scr == SC_PLAY; snap_world = menu_in_game();
+    if (in_world) climate_warm(ffloor(P.x), ffloor(P.z));   /* (the shared climate caches are filled here; then only the job writes them) */
+    climate_overlap(true);
     if (grabbing) return FULL;
     cam_setup();
     return serial_mr;
@@ -1978,6 +1988,7 @@ rect_t game_serial_rect(void)
 /* Every part of every rectangle is out. */
 void game_drawn(void)
 {
+    climate_overlap(false);
     if (grabbing) photo_grab_end();                        /* (nothing was drawn: cannot happen, the frame redraws all) */
     grabbing = false;
     remember();

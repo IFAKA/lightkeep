@@ -20,6 +20,7 @@ extern const uint8_t keep_res_item[NKR];
 int  keeps_n(void);
 const keep_t *keep_get(int i);             /* NULL: no keep in slot i (0..MAX_KEEPS-1) */
 int  keep_at(int x, int y, int z);         /* the keep founded at this beacon, or -1 */
+void keep_hud_prep(void);                              /* the HUD's site worked out now (before the parts are drawn) */
 void keep_site(int x, int z, uint16_t site[NKR], int *shared);   /* a site's yield a day; shared: % of its land other keeps hold */
 void keep_yield(int kind, const uint16_t site[NKR], uint16_t out[NKR]);   /* with its kind's effect */
 void keep_cost(int kind, int x, int z, uint16_t out[NKR]);       /* the next keep's, there (a march's: its own tier, paid from its store) */

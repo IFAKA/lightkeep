@@ -66,6 +66,22 @@ static int band_m(int lat)
 static struct { int16_t x, z; clim_t c; } cache[CC];
 static uint32_t cc_seed;
 
+/* The two drawing cores share these caches, so one core writes them while the other may read (HISTORY.md, The torn
+   climate): while both run (climate_overlap) only the column job's core writes the cache and hcache, and nobody
+   writes ptile or fcache (climate_warm filled them in the serial phase); a core that misses works the answer out for
+   itself. A reader checks an entry did not change under it (writer: key off, body, key on). */
+static bool overlap;                       /* both cores are running (game_serial_rect to game_drawn) */
+static uint8_t job_core;                   /* 1 + the core that is making columns, 0 when none */
+#ifdef GAME_CORES
+#define PUB_JOB (!overlap || job_core == CORE + 1)   /* may this core write the cache and hcache */
+#define PUB_ALL (!overlap)                           /* may it write ptile and fcache */
+#else
+#define PUB_JOB 1
+#define PUB_ALL 1
+#endif
+void climate_overlap(bool on) { overlap = on; }
+void climate_job(bool on) { job_core = on ? (uint8_t)(CORE + 1) : 0; }
+
 /* The heights a climate reads (the column, its slope, the land upwind): a row's columns share most of them (the
    upwind points 16-72 blocks away are the next columns' too), so a row made costs a few heights a column, not eight */
 #define HC 512
@@ -84,6 +100,7 @@ static int hgt(int x, int z)
     __atomic_signal_fence(__ATOMIC_SEQ_CST);
     if (same && h1 != 0xff && e->h == h1) return h1;
     uint8_t h = (uint8_t)height_at(x, z);
+    if (!PUB_JOB) return h;
     e->h = 0xff;
     __atomic_thread_fence(__ATOMIC_RELEASE);
     e->x = (int16_t)x; e->z = (int16_t)z;
@@ -121,9 +138,19 @@ static clim_t base_at(int x, int z)          /* the land's own climate, as the w
 {
     unsigned i = (unsigned)(x * 31 + z * 17) & (CC - 1);
     if (cc_seed != wseed) { memset(cache, 0, sizeof cache); cache[0].x = 1; cc_seed = wseed; }   /* (none is 0,0 but slot 0's) */
-    if (cache[i].x == (int16_t)x && cache[i].z == (int16_t)z) return cache[i].c;
+    volatile int16_t *ex = &cache[i].x;
+    if (*ex == (int16_t)x && cache[i].z == (int16_t)z) {
+        clim_t c = cache[i].c;
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+        if (*ex == (int16_t)x && cache[i].z == (int16_t)z) return c;
+    }
     clim_t c = compute(x, z);
-    cache[i].x = (int16_t)x; cache[i].z = (int16_t)z; cache[i].c = c;
+    if (!PUB_JOB) return c;
+    *ex = INT16_MIN;
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    cache[i].z = (int16_t)z; cache[i].c = c;
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    *ex = (int16_t)x;
     return c;
 }
 
@@ -140,6 +167,7 @@ typedef struct { uint8_t kx, kz, c, vd, g; } ptile_t;   /* plant_class's tiles: 
 static ptile_t ptile[49];
 static int pt_xs[NCORES] = {[0 ... NCORES - 1] = INT32_MIN}, pt_zs[NCORES];   /* the last tile asked for, a core's own (the two drawing cores share ptile) */
 static const ptile_t *pt_ts[NCORES];
+static ptile_t pt_mine[NCORES];                        /* a tile a core worked out for itself while both run */
 #define pt_x pt_xs[CORE]
 #define pt_z pt_zs[CORE]
 #define pt_t pt_ts[CORE]
@@ -404,12 +432,17 @@ int fire_since(int x, int z)
     if (!in_world) return -1;
     int px = x >> 6, pz = z >> 6, d = nature_day();          /* (FIRE_P 64: a floor)*/
     unsigned i = (unsigned)(px * 7 + pz * 3) & (FC - 1);
+    burn_t mine[FIRE_BACK];                                /* (while both cores run the cache is read only: a miss is worked out here) */
+    const burn_t *bs = fcache[i].b;
+    int n = fcache[i].n;
     if (fcache[i].px != px || fcache[i].pz != pz || fcache[i].day != d || fcache[i].seed != wseed) {
-        fcache[i].px = px; fcache[i].pz = pz; fcache[i].day = d; fcache[i].seed = wseed;
-        fcache[i].n = (uint8_t)burns_of(px, pz, fcache[i].b);
+        if (PUB_ALL) {
+            fcache[i].px = px; fcache[i].pz = pz; fcache[i].day = d; fcache[i].seed = wseed;
+            n = fcache[i].n = (uint8_t)burns_of(px, pz, fcache[i].b);
+        } else { n = burns_of(px, pz, mine); bs = mine; }
     }
-    for (int k = 0; k < fcache[i].n; k++) {                /* the latest first */
-        const burn_t *b = &fcache[i].b[k];
+    for (int k = 0; k < n; k++) {                          /* the latest first */
+        const burn_t *b = &bs[k];
         int dx = x - b->cx, dz = z - b->cz, r = b->r + (vnoise2(x, z, 3, 72) - 128) / 20;   /* a ragged edge */
         if (dx * dx + dz * dz <= r * r) return tended(x, z) || desert_at(x, z) ? -1 : d - b->d;   /* (nothing to burn on a desert)*/
     }
@@ -454,6 +487,7 @@ static const ptile_t *ptile_at(int x, int z)            /* the tile of (x, z), w
     uint8_t kx = (uint8_t)((tx - sx) / 7), kz = (uint8_t)((tz - sz) / 7);
     ptile_t *t = &ptile[sz * 7 + sx];
     if (!(t->c & 0x80) || t->kx != kx || t->kz != kz) {
+        if (!PUB_ALL) t = &pt_mine[CORE];
         int cx = tx * 8 + 4, cz = tz * 8 + 4;
         clim_t k = climate_at(cx, cz);
         t->c = 0;                                           /* (the other core may read this tile: not done until all of it is written) */
@@ -469,6 +503,15 @@ static const ptile_t *ptile_at(int x, int z)            /* the tile of (x, z), w
     }
     pt_x = tx; pt_z = tz; pt_t = t;
     return t;
+}
+
+void climate_warm(int x, int z)                         /* the serial phase: the window's tiles and fire patches, so the two cores only read */
+{
+    (void)climate_at(x, z);
+    for (int tx = (x - 24) >> 3; tx < ((x - 24) >> 3) + 7; tx++)
+        for (int tz = (z - 24) >> 3; tz < ((z - 24) >> 3) + 7; tz++) (void)ptile_at(tx * 8, tz * 8);
+    for (int dx = -24; dx <= 24; dx += 48)
+        for (int dz = -24; dz <= 24; dz += 48) (void)fire_since(x + dx, z + dz);
 }
 
 int plant_class(int x, int y, int z)
@@ -1093,4 +1136,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0; redo_x = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof redo_x + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof fog_now + sizeof fog_aim + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cj + sizeof cl_hold + sizeof cl_hour + sizeof sky_kind + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + sizeof scrub_grows + sizeof ptile + sizeof pt_seed + sizeof pt_xs + sizeof pt_zs + sizeof pt_ts + 1; }
+size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof redo_x + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof fog_now + sizeof fog_aim + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cj + sizeof cl_hold + sizeof cl_hour + sizeof sky_kind + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + sizeof scrub_grows + sizeof ptile + sizeof pt_seed + sizeof pt_xs + sizeof pt_zs + sizeof pt_ts + sizeof pt_mine + sizeof overlap + sizeof job_core + 1; }

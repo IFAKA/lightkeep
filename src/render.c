@@ -399,7 +399,7 @@ static inline __attribute__((always_inline)) int walk_body(walk_t *w, int maxd, 
             t = tmx; tmx += tdx;
             if (t > maxd) { c = -3; break; }
             xp += SX * XS; pc += SX * XS;
-            if (SX > 0 ? xp >= WIN * XS : xp < 0) { xp -= SX * WIN * XS; pc -= SX * WIN * XS; }
+            if (SX > 0 ? xp >= WIN * XS : xp < 0) { c = -6; break; }   /* the window's edge: the ray ends (it never reads the far edge's columns, which may be being made) */
             c = pc[iy];                                      /* y = 0 is bedrock: never below */
             if (c & BM) { side = 0; break; }
         } else if (tmy < tmz) {
@@ -412,7 +412,7 @@ static inline __attribute__((always_inline)) int walk_body(walk_t *w, int maxd, 
             t = tmz; tmz += tdz;
             if (t > maxd) { c = -5; break; }
             zp += SZ * ZS; pc += SZ * ZS;
-            if (SZ > 0 ? zp >= WIN * ZS : zp < 0) { zp -= SZ * WIN * ZS; pc -= SZ * WIN * ZS; }
+            if (SZ > 0 ? zp >= WIN * ZS : zp < 0) { c = -7; break; }
             c = pc[iy];
             if (c & BM) { side = 2; break; }
         }
@@ -535,7 +535,7 @@ static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy
         int r = walk(&w, maxd, ylim);
         if (r < 0) {
             if (r <= -3) {                                   /* out of distance: with rock overhead at the ray's end (a cave seen from out or in) it is fog, not the sky */
-                int ex2 = ix0 + sx * ((w.tmx - tmx0) / tdx - (r == -3)), ez2 = iz0 + sz * ((w.tmz - tmz0) / tdz - (r == -5));   /* (the step that ran out was counted, not taken) */
+                int ex2 = ix0 + sx * ((w.tmx - tmx0) / tdx - (r == -3 || r == -6)), ez2 = iz0 + sz * ((w.tmz - tmz0) / tdz - (r == -5 || r == -7));   /* (the step that ran out was counted, not taken) */
                 if (!in_window(ex2, ez2)) { if (mood.cave >= 16) h->t = TCAP - 1; }   /* (a whole cave's dark only: beside a tree or a hill mood.cave is a few of 16, and the far end of the world is the sky, not black) */
                 else {
                     int ey2 = w.iy - (r == -4 ? sy : 0);

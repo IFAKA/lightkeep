@@ -325,15 +325,30 @@ void keep_store_add(int i, int r, int n)
     if (st) { int v = st[r] + n; st[r] = (uint16_t)(v > 9999 ? 9999 : v); }
 }
 
-/* Holding a BEACON in survival: the site where the player stands, before placing it. */
-bool keep_hud(char l[3][48], int *col)
+/* Holding a BEACON in survival: the site where the player stands, before placing it. The site's yield is
+   worked out once per lattice cell: keep_hud_prep does it before the frame's parts are drawn (the board's
+   cores would both find it stale, and make the world's columns for it on top of each other). */
+static bool hud_cell(int *cx, int *cz)
 {
-    hud_on = 0;
     if (!P.inv[P.sel].n || P.inv[P.sel].id != BEACON) return false;
     int ring, sector;
     if (march_at(ffloor(P.x), ffloor(P.z), &ring, &sector) != MS_HOME) return false;   /* (a march's HUD instead) */
-    int cx = ffloor(P.x) / LAT, cz = ffloor(P.z) / LAT;
-    if (cx != hud_cx || cz != hud_cz) { hud_cx = cx; hud_cz = cz; keep_site(ffloor(P.x), ffloor(P.z), hud_site, &hud_shared); }
+    *cx = ffloor(P.x) / LAT, *cz = ffloor(P.z) / LAT;
+    return true;
+}
+
+void keep_hud_prep(void)
+{
+    int cx, cz;
+    if (hud_cell(&cx, &cz) && (cx != hud_cx || cz != hud_cz)) { keep_site(ffloor(P.x), ffloor(P.z), hud_site, &hud_shared); hud_cx = cx; hud_cz = cz; }
+}
+
+bool keep_hud(char l[3][48], int *col)
+{
+    hud_on = 0;
+    int cx, cz;
+    if (!hud_cell(&cx, &cz)) return false;
+    keep_hud_prep();
     hud_on = 1;
     ui_fmt(l[0], 48, "A DAY HERE: %d LOG %d COBBLE %d IRON %d WHEAT", hud_site[0], hud_site[1], hud_site[2], hud_site[3]);
     ui_fmt(l[1], 48, "HELD BY YOUR TOWNS: %d%%   HUNTERS: A PACK OF %d", hud_shared, dark_pack_at(ffloor(P.x), ffloor(P.z)));
