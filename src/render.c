@@ -79,7 +79,7 @@ static uint32_t gov_upd;                   /* the update's instructions, peak he
 #ifndef LK_GOV_MARGIN
 #define LK_GOV_MARGIN 700000u              /* a finer level is tried only if it is predicted this far under the budget (the model is off by 0.55 M rms; a wrong try costs a few frames and is not repeated for 150) */
 #endif
-#define LK_GOV_MAX 12
+#define LK_GOV_MAX 13
 /* What the governor's light levels drop (gov_lt), apart from the resolution's (gov_res, GOV_LVL below). */
 #define LT_AO    1                         /* ambient occlusion */
 #define LT_CLOUD 2                         /* a cloud's shadow on the ground */
@@ -3316,6 +3316,7 @@ static const struct { uint8_t lt, res; } gov_tab[LK_GOV_MAX + 1] = {
     {31, 4},                                              /* 8 a sun shadow's edge across a cell does not split it */
     {31, 5}, {31, 6}, {31, 7},                            /* 9-11 flat wherever four hits are at depths within 1/8, 1/4, 1/2 */
     {31, 8},                                              /* 12 the colour of a flat 4x4 cell once for each 2x2 rays (a quarter of the colouring) */
+    {31, 9},                                              /* 13 the same for a cell with a blended light, and a cell that splits is four 2x2 quads of one ray each (three rays, not nine to twelve) */
 };
 static uint32_t gov_last_est, gov_smr;
 #define GOV_SM_COST 1100000u               /* a sun map rebuild, in instructions */
@@ -3330,9 +3331,9 @@ static void gov_set(int l) { gov_lvl = (uint8_t)l; gov_lt = gov_tab[l].lt; gov_r
    scene's mean off by more than 0.25 M (a ray count alone: 0.99 M; the cells a ray walks added nothing). A sun map rebuild (1.1 M) comes in runs while the window
    streams columns in, so its recent mean (gov_smr) is added to the estimate. gov_rw: the weighted rays at a level against level 0's, in 1/1000 (mean of the scenes; a scene with more flat ground drops less, so
    a finer level is predicted too dear, never too cheap). */
-__attribute__((unused)) static const uint16_t gov_k[LK_GOV_MAX + 1] = { 1132, 1099, 1064, 917, 886, 884, 888, 890, 892, 939, 963, 986, 986 };
-__attribute__((unused)) static const uint16_t gov_rw[LK_GOV_MAX + 1] = { 1000, 1000, 1000, 1000, 1007, 993, 965, 918, 885, 684, 566, 451, 451 };
-/* (level 12 colours a quarter of the flat cells' pixels: a fixed saving, 1.0 to 1.8 M in the scenes, taken at the least) */
+__attribute__((unused)) static const uint16_t gov_k[LK_GOV_MAX + 1] = { 1132, 1099, 1064, 917, 886, 884, 888, 890, 892, 939, 963, 986, 986, 36 };
+__attribute__((unused)) static const uint16_t gov_rw[LK_GOV_MAX + 1] = { 1000, 1000, 1000, 1000, 1007, 993, 965, 918, 885, 684, 566, 451, 451, 290 };
+/* (level 12 colours a quarter of the flat cells' pixels: a fixed saving, 1.0 to 1.8 M in the scenes, taken at the least; level 13's cost hardly follows the rays: 4.7 M and 36/1000 of them, rms 0.38 M) */
 __attribute__((unused)) static uint32_t gov_cost(int lvl, uint32_t w) { return LK_GOV_BASE + (uint32_t)((uint64_t)gov_k[lvl] * w / 1000u) - (lvl == 12 ? 1000000u : 0u); }
 
 void render_gov_step(void)
@@ -3375,7 +3376,7 @@ void render_gov_step(void)
     gov_seen[cur] = est; gov_at[cur] = gov_t;
     if (gov_hold) { gov_hold--; if (est <= LK_GOV_BUDGET + LK_GOV_BUDGET / 8) return; else gov_hold = 0; }   /* (a try that turns out well over the budget is not waited out) */
 #ifdef LK_GOV_DEBUG
-    fprintf(stderr, "gov t=%u lvl=%d w=%u est=%u\n", (unsigned)gov_t, cur, (unsigned)n, (unsigned)est);
+    fprintf(stderr, "gov t=%u lvl=%d w=%u est=%u bud=%u smr=%u\n", (unsigned)gov_t, cur, (unsigned)n, (unsigned)est, (unsigned)LK_GOV_BUDGET, (unsigned)gov_smr);
 #endif
     const uint32_t bud = LK_GOV_BUDGET;
     if (est + LK_GOV_MARGIN > bud) {                       /* too dear: the first coarser level predicted to fit, or the coarsest, at once */
@@ -3386,7 +3387,7 @@ void render_gov_step(void)
         int t = cur;
         while (t > 0 && cur - t < 1 && gov_cost(t - 1, (uint32_t)((uint64_t)n * gov_rw[t - 1] / gov_rw[cur])) + gov_smr + 3 * LK_GOV_MARGIN <= bud &&
                !(gov_at[t - 1] && gov_t - gov_at[t - 1] < 150 && gov_seen[t - 1] + LK_GOV_MARGIN > bud)) t--;
-        if (t == cur && !(gov_at[t - 1] && gov_t - gov_at[t - 1] < 150 && gov_seen[t - 1] + LK_GOV_MARGIN > bud)) t--;   /* (the table is for the mean scene and may be too dear for this one: try one level) */
+        if (t == cur && t - 1 < 12 && !(gov_at[t - 1] && gov_t - gov_at[t - 1] < 150 && gov_seen[t - 1] + LK_GOV_MARGIN > bud)) t--;   /* (the table is for the mean scene and may be too dear for this one: try one level; not from 13 to 12, the saving there is big and the scene's own) */
         if (t < cur) { gov_set(t); gov_hold = 8; }
     }
 #endif
@@ -3417,6 +3418,21 @@ static inline void mid_samp(const samp_t *a, const samp_t *b, samp_t *m)
     m->v = (int)(((float)a->v * ia + (float)b->v * ib) * 0.5f * ft);
     m->k = (uint8_t)((a->k + b->k + 1) >> 1);
     m->cov = (uint8_t)((a->cov + b->cov + 1) >> 1);
+}
+
+/* What lies over a sky pixel (ray i, j): the moon and stars (mark), the clouds (al, mx: their cover and shade there), then a light's beam and a smoke pillar. */
+static inline __attribute__((always_inline)) uint16_t sky_over(int i, int j, uint16_t col, bool mark, int al, int mx)
+{
+    if (mark && sky_on) col = sky_px(i, j, col);
+    if (al) col = blend565(col, mx ? blend565(cl_lit, cl_dark, mx) : cl_lit, al);
+    if (beam_any && beam_c[i] && j >= beam_top[i] && j <= beam_bot[i])   /* thins out toward the top, never to nothing */
+        col = blend565(col, beam_c[i], beam_a[i] * (40 + 60 * (j - beam_top[i] + 1) / (beam_bot[i] - beam_top[i] + 1)) / 100);
+    if (pl_any && pl_c[i] && j >= pl_top[i] && j <= pl_bot[i]) {   /* the top half thins out, as smoke mixes away */
+        int t = (j - pl_top[i]) * 2, span = pl_bot[i] - pl_top[i] + 1, b = (pl_bot[i] - j) * 3;   /* the top half thins out, the foot hazes into the land */
+        int a = t < span ? pl_a[i] * t / span : pl_a[i];
+        col = blend565(col, pl_c[i], b < span ? a * b / span * b / span : a);   /* the lowest third fades out, eased: no cut-off foot hanging over ground that is not drawn */
+    }
+    return col;
 }
 
 /* One cell of S x S rays (S = G, or the coarse cell's 2 G) with its corners A, B, C, D: the pixels between them. part: a constant,
@@ -3473,7 +3489,7 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
         }
 #endif
 #if LK_GOV
-        if (coarse && GOV_LVL >= 8 && !lerp && !cmask && !walls_any) {   /* the last level: the colour once for each 2x2 rays, at their middle */
+        if (coarse && GOV_LVL >= 8 && (!lerp || GOV_LVL >= 9) && !cmask && !walls_any) {   /* the last levels: the colour once for each 2x2 rays, at their middle (from level 13 a blended light too: its blend taken there) */
             const int S2 = 2 * S;
             for (int jj = 0; jj < S; jj += 2)
                 for (int ii = 0; ii < S; ii += 2) {
@@ -3490,7 +3506,15 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
                         t = (int)ft; pu = (int)(fu * ft); pv = (int)(fv * ft);
                     }
 #endif
-                    uint16_t col = tinted_body(A, pu, pv, t);
+                    uint16_t col;
+                    if (lerp) {
+                        int k = A->k * wa + B->k * wb + C->k * wc + D->k * wd, f = ((k & (4 * S * S - 1)) << 4) >> (2 * LS + 2);
+                        m.k = (k >> (2 * LS + 2)) + (f > (((i0 + ii) * 7 + (j0 + jj) * 13) & 15));
+                        m.wd = (uint8_t)((A->wd * wa + B->wd * wb + C->wd * wc + D->wd * wd) >> (2 * LS + 2));
+                        m.wk = (uint8_t)((A->wk * wa + B->wk * wb + C->wk * wc + D->wk * wd) >> (2 * LS + 2));
+                        m.wu = (uint8_t)((A->wu * wa + B->wu * wb + C->wu * wc + D->wu * wd) >> (2 * LS + 2));
+                        col = tinted_body(&m, pu, pv, t);
+                    } else col = tinted_body(A, pu, pv, t);
                     plot4(fb, i0 + ii, j0 + jj, col, part);
                 }
             return;
@@ -3574,27 +3598,49 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
             }
             if (walls_any && wall_t[i] && on_top) col = wall_seam(i, t, col);   /* the region's light lies on the ground here */
             if ((mark || cl_cell) && t >= TCAP) {                    /* the sky: the moon and stars, the clouds over them, then a pillar */
-                if (mark && sky_on) col = sky_px(i, j, col);
+                int al = 0, mx = 0;
                 if (cl_cell) {
                     int wa = (S - ii) * (S - jj), wb = ii * (S - jj), wc = (S - ii) * jj, wd = ii * jj;
-                    int al = (cat[ci] * wa + cat[ci + cs] * wb + cab[ci] * wc + cab[ci + cs] * wd) >> (2 * LS);
-                    if (al) {
-                        int mx = (cmt[ci] * wa + cmt[ci + cs] * wb + cmb[ci] * wc + cmb[ci + cs] * wd) >> (2 * LS);
-                        col = blend565(col, mx ? blend565(cl_lit, cl_dark, mx) : cl_lit, al);
-                    }
+                    al = (cat[ci] * wa + cat[ci + cs] * wb + cab[ci] * wc + cab[ci + cs] * wd) >> (2 * LS);
+                    if (al) mx = (cmt[ci] * wa + cmt[ci + cs] * wb + cmb[ci] * wc + cmb[ci + cs] * wd) >> (2 * LS);
                 }
-                if (beam_any && beam_c[i] && j >= beam_top[i] && j <= beam_bot[i])   /* thins out toward the top, never to nothing */
-                    col = blend565(col, beam_c[i], beam_a[i] * (40 + 60 * (j - beam_top[i] + 1) / (beam_bot[i] - beam_top[i] + 1)) / 100);
-                if (pl_any && pl_c[i] && j >= pl_top[i] && j <= pl_bot[i]) {   /* the top half thins out, as smoke mixes away */
-                    int t = (j - pl_top[i]) * 2, span = pl_bot[i] - pl_top[i] + 1, b = (pl_bot[i] - j) * 3;   /* the top half thins out, the foot hazes into the land */
-                    int a = t < span ? pl_a[i] * t / span : pl_a[i];
-                    col = blend565(col, pl_c[i], b < span ? a * b / span * b / span : a);   /* the lowest third fades out, eased: no cut-off foot hanging over ground that is not drawn */
-                }
+                col = sky_over(i, j, col, mark, al, mx);
             }
             if (cmask) col = mob_px(i, j, t, col, cmask);
             if (part) plot_part(fb, i, j, col); else plot(fb, i, j, col);   /* part: a constant */
         }
 }
+
+#if LK_GOV
+/* Level 13: the 2x2 rays (i0, j0) to (i0 + 1, j0 + 1) of a cell that splits, in the colour of the one ray A traced at their top left corner. */
+static inline __attribute__((always_inline)) void quad(uint16_t *fb, int i0, int j0, int ci, const samp_t *A, unsigned rmask, bool part,
+                                                       const uint8_t *cat, const uint8_t *cmt, const uint8_t *cab, const uint8_t *cmb)
+{
+    unsigned cmask = 0;
+    for (int k = 0; rmask && k < nvis; k++)
+        if ((rmask & (1u << k)) && vis[k].ii1 > i0 && vis[k].ii0 < i0 + 2) cmask |= 1u << k;
+    const int t = A->t;
+    uint16_t col = A->key ? color_of(A) : t < TCAP ? miss_fog(t) : sky_row[j0];
+    if (walls_any && wall_t[i0] && A->key && A->face == 1) col = wall_seam(i0, t, col);
+    if (t >= TCAP) {
+        bool mark = sky_any;
+        if (mark && !beam_any && !pl_any) mark = sky_ci[i0] != 0 || sky_ci[i0 + 1] != 0;
+        int al = 0, mx = 0;
+        if (cl_on) {
+            al = (cat[ci] + cat[ci + 1] + cab[ci] + cab[ci + 1] + 2) >> 2;
+            if (al) mx = (cmt[ci] + cmt[ci + 1] + cmb[ci] + cmb[ci + 1] + 2) >> 2;
+        }
+        if (mark || al || beam_any || pl_any) col = sky_over(i0, j0, col, mark, al, mx);
+    }
+    if (cmask) {                                        /* a creature or a thing in hand: at the rays' own size */
+        for (int y = 0; y < 2; y++)
+            for (int x = 0; x < 2; x++) {
+                uint16_t c = mob_px(i0 + x, j0 + y, t, col, cmask);
+                if (part) plot_part(fb, i0 + x, j0 + y, c); else plot(fb, i0 + x, j0 + y, c);
+            }
+    } else plot4(fb, i0, j0, col, part);
+}
+#endif
 
 #if !LK_COARSE
 /* One row of grid cells: the corners in top_row and bot_row, the pixels between them. */
@@ -3664,7 +3710,7 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
                 if (LK_EDGE4 && !map && edge_eq4(&top_row[2 * k], &top_row[2 * k + 2])) mid_samp(&top_row[2 * k], &top_row[2 * k + 2], &top_row[2 * k + 1]);
                 else trace_call(k * CG + G, ja, map, &top_row[2 * k + 1]);
             }
-            if (bot_row[2 * k + 1].t < 0) {
+            if (bot_row[2 * k + 1].t < 0 && GOV_LVL < 9) {   /* (level 13 uses the top middle only: the bottom one is the next row's) */
                 if (LK_EDGE4 && !map && edge_eq4(&bot_row[2 * k], &bot_row[2 * k + 2])) mid_samp(&bot_row[2 * k], &bot_row[2 * k + 2], &bot_row[2 * k + 1]);
                 else trace_call(k * CG + G, jc, map, &bot_row[2 * k + 1]);
             }
@@ -3695,6 +3741,22 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
             continue;
         }
         const samp_t *cA = &top_row[2 * k], *cB = &top_row[2 * k + 2], *cC = &bot_row[2 * k], *cD = &bot_row[2 * k + 2];
+#if LK_GOV
+        if (GOV_LVL >= 9) {                                      /* level 13: four quads of one ray each: this cell's corner, its top middle, its left middle, its centre */
+            trace_call(k * CG, jb, map, &Mc[0]);
+            trace_call(k * CG + G, jb, map, &Mc[1]);
+            mv = false;
+            if (cl_on && !mready) { for (int n = 0; n <= NF; n++) { mal[n] = (uint8_t)((cat[n] + cab[n] + 1) >> 1); mmx[n] = (uint8_t)((cmt[n] + cmb[n] + 1) >> 1); } mready = true; }
+            const samp_t *qs[4] = {cA, &top_row[2 * k + 1], &Mc[0], &Mc[1]};
+            for (int b = 0; b < 2; b++)
+                for (int a = 0; a < 2; a++) {
+                    int n = 2 * k + a;
+                    quad(fb, n * G, ja + b * G, n, qs[2 * b + a], rmask, part, b ? mal : cat, b ? mmx : cmt, b ? cab : mal, b ? cmb : mmx);
+                }
+            (void)cB; (void)cC; (void)cD;
+            continue;
+        }
+#endif
         if (mv) Mc[0] = Mc[2];
         else if (LK_EDGE4 && !map && edge_eq4(cA, cC)) mid_samp(cA, cC, &Mc[0]);
         else trace_call(k * CG, jb, map, &Mc[0]);
