@@ -508,6 +508,7 @@ fails the build if an old word is on screen (words.c's name ideas may use any wo
 | iron ingot, smelt, spawn, respawn, loot | IRON BAR, MELT, THE START, WAKE UP, OPEN |
 
 ## Screens
+Entering a world from a menu and leaving it to the title use one animation: the whole screen (panel, logo, HUD) and the sound fade out over 6 frames, the world is made or the save and title load run under the black (about 60 ms on the Pico model, the sound queue topped up first), then it all comes back over 10 frames. The first save and the settings write of a new world wait for the fade-in's middle (a flash erase stops the chip ~45 ms).
 All UI goes through the component library (kit.h, games/lightkeep/UI.md). Screens are in menus*.c. PLAN
 (the pause menu's main screen) has tabs: PLAN (the player's goal), KEEPS (keeps and marches, works, charters,
 the bottleneck line, a region's HELD n OF 3 NIGHTS), LIGHTS, NIGHTS (the book, the town's pack and how many are bold enough, its 8 ways two a line with each one's darkness rank and answer, a region's rule card, the town's tame: A: SET JOB, X: a warding dog's WAY; a guarded town's last night away). Every menu action has a button; menus never need the mouse.
