@@ -216,7 +216,8 @@ int tree_share(int x, int z)
 #define TOWN0_R   4                         /* the day it is founded: round its beacon, */
 
 static uint32_t made_sig, made_seed;        /* the cover the loaded columns were made with, and in which world */
-static int      redo_z = -1;
+static int      redo_z = -1, redo_x;
+#define REDO_COLS 12                       /* columns a frame when the season's cover is made again */
 static int      felt = -1;                  /* the zone, snow and season the player last walked in (the trail's) */                /* the window made again, a few rows a frame (-1: not) */
 
 int climate_season(void)
@@ -874,25 +875,34 @@ int cloud_kind(int x, int z)
     return k;
 }
 
-static void clouds_step(void)
-{
-    int drift = drift_now(), w = climate_wind(ffloor(P.z));
-    int ax = ffloor(P.x) - w * drift, az = ffloor(P.z) + drift / 4;
-    int ax0 = (ax >= 0 ? ax / CLC : -((CLC - 1 - ax) / CLC)) * CLC - CLM / 2 * CLC, az0 = (az >= 0 ? az / CLC : -((CLC - 1 - az) / CLC)) * CLC - CLM / 2 * CLC;
-    clouds.drift = drift; clouds.wind = w;
-    int hour = (int)(M.tod * 48 / LK_DAY_LEN);             /* (the kinds turn with the day: the map is made again each half hour) */
-    if (ax0 == clouds.ax0 && az0 == clouds.az0 && hold == cl_hold && (M.day < 2) == clouds.first && hour == cl_hour) return;
-    clouds.ax0 = ax0; clouds.az0 = az0; cl_hold = hold; clouds.first = M.day < 2; cl_hour = (int8_t)hour; clouds.ver++;
+/* The cloud map is made over about ten frames in a staging copy (4 rows of the land's 8, then 4 of the cloud map's 32 rows, a
+   frame): a whole map was 1.3-1.7 M insns on the board in one frame, each time the player crossed a cell or the half hour
+   turned. The shown map stays till the new one is whole, then is replaced at once; a first map, or a jump of more than half
+   the map, is made whole at once. */
+static struct {
+    int ax0, az0, step;
+    bool live, any;
     int8_t dm[CLM / 4][CLM / 4];                           /* the land's wetness and warmth under each 4 x 4 cells (they change over hundreds of blocks) */
     uint8_t tw[CLM / 4][CLM / 4];
-    for (int j = 0; j < CLM / 4; j++)
-        for (int i = 0; i < CLM / 4; i++) {
-            clim_t c = climate_at(ax0 + (i * 4 + 2) * CLC + w * drift, az0 + (j * 4 + 2) * CLC - drift / 4);
-            int m = hold >= 0 ? 0 : c.m - 128;
-            dm[j][i] = (int8_t)(m < -127 ? -127 : m > 127 ? 127 : m); tw[j][i] = (uint8_t)c.t;
-        }
-    clouds.any = 0;
-    for (int j = 0; j < CLM; j++)
+    uint8_t m[CLM][CLM], k[CLM][CLM / 2];
+} cj;
+#define CJ_ROWS 4
+
+static void clouds_work(void)                              /* one frame's share of the job */
+{
+    int w = clouds.wind, drift = clouds.drift;
+    if (cj.step < CLM / 4) {
+        for (int j = cj.step; j < cj.step + CJ_ROWS && j < CLM / 4; j++)
+            for (int i = 0; i < CLM / 4; i++) {
+                clim_t c = climate_at(cj.ax0 + (i * 4 + 2) * CLC + w * drift, cj.az0 + (j * 4 + 2) * CLC - drift / 4);
+                int m = hold >= 0 ? 0 : c.m - 128;
+                cj.dm[j][i] = (int8_t)(m < -127 ? -127 : m > 127 ? 127 : m); cj.tw[j][i] = (uint8_t)c.t;
+            }
+        cj.step += CJ_ROWS;
+        return;
+    }
+    int j0 = cj.step - CLM / 4;
+    for (int j = j0; j < j0 + CJ_ROWS && j < CLM; j++)
         for (int i = 0; i < CLM; i += 2) {
             uint8_t d[2], k[2];
             for (int e = 0; e < 2; e++) {
@@ -903,13 +913,36 @@ static void clouds_step(void)
                 if (h0 > CLM / 4 - 2) h0 = CLM / 4 - 2;
                 int fu = gu - g0 * 256, fv = gv - h0 * 256;
                 fu = fu < 0 ? 0 : fu > 256 ? 256 : fu; fv = fv < 0 ? 0 : fv > 256 ? 256 : fv;
-                int m = ((dm[h0][g0] * (256 - fu) + dm[h0][g0 + 1] * fu) * (256 - fv) + (dm[h0 + 1][g0] * (256 - fu) + dm[h0 + 1][g0 + 1] * fu) * fv) >> 16;
-                int t = ((tw[h0][g0] * (256 - fu) + tw[h0][g0 + 1] * fu) * (256 - fv) + (tw[h0 + 1][g0] * (256 - fu) + tw[h0 + 1][g0 + 1] * fu) * fv) >> 16;
-                d[e] = cloud_d(ax0 + (i + e) * CLC + CLC / 2, az0 + j * CLC + CLC / 2, m, t, &k[e]);
+                int m = ((cj.dm[h0][g0] * (256 - fu) + cj.dm[h0][g0 + 1] * fu) * (256 - fv) + (cj.dm[h0 + 1][g0] * (256 - fu) + cj.dm[h0 + 1][g0 + 1] * fu) * fv) >> 16;
+                int t = ((cj.tw[h0][g0] * (256 - fu) + cj.tw[h0][g0 + 1] * fu) * (256 - fv) + (cj.tw[h0 + 1][g0] * (256 - fu) + cj.tw[h0 + 1][g0 + 1] * fu) * fv) >> 16;
+                d[e] = cloud_d(cj.ax0 + (i + e) * CLC + CLC / 2, cj.az0 + j * CLC + CLC / 2, m, t, &k[e]);
             }
-            for (int e = 0; e < 2; e++) { clouds.m[j][i + e] = d[e]; clouds.any |= cloud_al(k[e], d[e]) > 0; }
-            clouds.k[j][i / 2] = (uint8_t)(k[0] | k[1] << 4);
+            for (int e = 0; e < 2; e++) { cj.m[j][i + e] = d[e]; cj.any |= cloud_al(k[e], d[e]) > 0; }
+            cj.k[j][i / 2] = (uint8_t)(k[0] | k[1] << 4);
         }
+    cj.step += CJ_ROWS;
+    if (cj.step - CLM / 4 >= CLM) {                        /* whole: shown */
+        clouds.ax0 = cj.ax0; clouds.az0 = cj.az0; clouds.any = cj.any;
+        memcpy(clouds.m, cj.m, sizeof clouds.m); memcpy(clouds.k, cj.k, sizeof clouds.k);
+        clouds.ver++; cj.live = false;
+    }
+}
+
+static void clouds_step(void)
+{
+    int drift = drift_now(), w = climate_wind(ffloor(P.z));
+    clouds.drift = drift; clouds.wind = w;
+    if (!cj.live) {
+        int ax = ffloor(P.x) - w * drift, az = ffloor(P.z) + drift / 4;
+        int ax0 = (ax >= 0 ? ax / CLC : -((CLC - 1 - ax) / CLC)) * CLC - CLM / 2 * CLC, az0 = (az >= 0 ? az / CLC : -((CLC - 1 - az) / CLC)) * CLC - CLM / 2 * CLC;
+        int hour = (int)(M.tod * 48 / LK_DAY_LEN);         /* (the kinds turn with the day: the map is made again each half hour) */
+        if (ax0 == clouds.ax0 && az0 == clouds.az0 && hold == cl_hold && (M.day < 2) == clouds.first && hour == cl_hour) return;
+        bool whole = clouds.ax0 == -(1 << 30) || hold != cl_hold || (M.day < 2) != clouds.first || ax0 - clouds.ax0 > CLM / 2 * CLC || clouds.ax0 - ax0 > CLM / 2 * CLC || az0 - clouds.az0 > CLM / 2 * CLC || clouds.az0 - az0 > CLM / 2 * CLC;
+        cl_hold = hold; clouds.first = M.day < 2; cl_hour = (int8_t)hour;
+        cj.ax0 = ax0; cj.az0 = az0; cj.step = 0; cj.any = false; cj.live = true;
+        if (whole) { while (cj.live) clouds_work(); return; }
+    }
+    clouds_work();
 }
 
 uint32_t clouds_sig(void) { return clouds.any ? clouds.ver * 2654435761u ^ (uint32_t)clouds.drift * 40503u ^ (uint32_t)clouds.wind * 977u : 0; }   /* they move a block at a time */
@@ -1016,11 +1049,14 @@ void climate_tick(uint32_t frame)
     if (wet_now > 96 && !snow_now) { if (ground_wet < wet_now) ground_wet++; }   /* rain soaks the ground in seconds; it dries over a minute */
     else if (ground_wet && frame % 8 == 0) ground_wet--;
     if (frame % 8 == 0 && fog_now != fog_aim) fog_now += fog_now < fog_aim ? 1 : -1;   /* fog comes in and lifts over a minute */
-    if (redo_z >= 0) {
-        world_regen(ox, oz + redo_z, ox + WIN - 1, oz + redo_z);   /* one row a frame: a scroll's cost */
+    if (made_seed != wseed) redo_z = -1;                   /* (a world just put in: a pass of the old one stops) */
+    bool redoing = redo_z >= 0;
+    if (redoing && !world_streaming()) {                   /* a row in REDO_COLS-column slices, one a frame: the update stays light (a slice is 0.3 M insns on the board; a whole row 1.2-1.9 M, which put a night's 48 frames over budget); a row being streamed in goes first */
+        int n = WIN - redo_x < REDO_COLS ? WIN - redo_x : REDO_COLS;
+        world_regen(ox + redo_x, oz + redo_z, ox + redo_x + n - 1, oz + redo_z);
         if (oz + redo_z >= ffloor(P.z) - 1 && oz + redo_z <= ffloor(P.z) + 1) player_unbury();   /* the land rose where you stand: on top of it */
-        redo_z = redo_z + 1 >= WIN ? -1 : redo_z + 1;
-        return;
+        redo_x += n;
+        if (redo_x >= WIN) { redo_x = 0; redo_z = redo_z + 1 >= WIN ? -1 : redo_z + 1; }
     }
     if (frame % TARGET_FPS) return;
     int px = ffloor(P.x), pz = ffloor(P.z);
@@ -1046,11 +1082,12 @@ void climate_tick(uint32_t frame)
         if ((unsigned)(scrub_at(bx, bz, eco_plants(bx, bz)) - 1) < 2 && get(bx, ffloor(P.y), bz) == LEAVES) edge = 12;
     }
     if (edge != on_edge) { if (edge) trail(TK_LIFE, LF_LAND | (edge - 1) << 3); on_edge = (int8_t)edge; }   /* and the moving land: a flood, a bare floor, a dune, a coast moved, ice, scree; a river; the soil's water; the cells; a thicket */
+    if (redoing) return;                                   /* (the season's pass is not judged anew till it is done) */
     uint32_t s = cover_sig();
     if (made_seed != wseed) { made_sig = s; made_seed = wseed; return; }   /* a world just put in: made with this cover */
     if (s == made_sig) return;
     made_sig = s;
-    redo_z = 0;
+    redo_z = 0; redo_x = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof fog_now + sizeof fog_aim + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cl_hold + sizeof cl_hour + sizeof sky_kind + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + sizeof scrub_grows + sizeof ptile + sizeof pt_seed + sizeof pt_xs + sizeof pt_zs + sizeof pt_ts + 1; }
+size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof redo_x + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof fog_now + sizeof fog_aim + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cj + sizeof cl_hold + sizeof cl_hour + sizeof sky_kind + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + sizeof scrub_grows + sizeof ptile + sizeof pt_seed + sizeof pt_xs + sizeof pt_zs + sizeof pt_ts + 1; }

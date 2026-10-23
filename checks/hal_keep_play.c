@@ -513,7 +513,7 @@ int main(void)
         int st0[11][11];
         idle(TARGET_FPS + 2);                                  /* (the climate's first look: the window as made) */
         for (int day = 0; day < 2; day++) {
-            if (day) { M.day += 9; idle(TARGET_FPS * 2 + WIN + 4); }   /* nine days on: the window made again, a row a frame */
+            if (day) { M.day += 9; idle(TARGET_FPS * 2 + WIN * 4 + 8); }   /* nine days on: the window made again, a row in four frames (12 columns a frame) */
             for (int i = 0; i < 11; i++)
                 for (int j = 0; j < 11; j++) {
                     int cx = cell6(sx) + i - 5, cz = cell6(sz) + j - 5, tx, tz, st = -1;
@@ -532,12 +532,12 @@ int main(void)
         for (int i = 0; i < 64 && st < TS_YOUNG; i++) { cx = cell6(sx) + i % 8 - 4; cz = cell6(sz) + i / 8 - 4; if (!tree_of_cell(cx, cz, &tx, &tz, &st) || abs(tx - sx) > 20 || abs(tz - sz) > 20) st = -1; }   /* (in the window, where a block can be put) */
         int g = height_at(tx, tz);
         set_block(tx, g + 9, tz, PLANKS);                      /* a roof over its trunk */
-        M.day++; idle(TARGET_FPS * 2 + WIN + 4);
+        M.day++; idle(TARGET_FPS * 2 + WIN * 4 + 8);
         CHECK(st >= TS_YOUNG && !tree_of_cell(cx, cz, &tx, &tz, &st) && get(tx, g + 1, tz) != LOG, "a trunk under a block the player put grows no tree");
         set_block(tx, g + 9, tz, AIR);
         int top = colh_at(ffloor(P.x), ffloor(P.z));          /* the land made again rose into you (a dune, a trunk): you stand on it */
         P.y = (float)(top - 2); P.vy = 0;
-        M.day++; idle(TARGET_FPS * 2 + WIN + 4);
+        M.day++; idle(TARGET_FPS * 2 + WIN * 4 + 8);
         CHECK(P.y >= (float)top - 0.01f, "the land made again round you: you are on it, not in it (%.1f, top %d)", P.y, top);
     }
 
