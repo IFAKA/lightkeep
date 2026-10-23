@@ -503,6 +503,9 @@ void start_world(int slot, int mode)
     world_reset(seed);
     reset_player();
     world_spawn(&P.x, &P.y, &P.z);
+#ifdef LK_AUTO_AT                                          /* (tests) start somewhere else: {dx, y, dz} from the spawn */
+    { static const int at[3] = LK_AUTO_AT; P.x += (float)at[0]; P.y = (float)at[1]; P.z += (float)at[2]; }
+#endif
     M.sx = P.x; M.sy = P.y; M.sz = P.z;
     if (mode == MODE_CREATIVE) {
         static const uint8_t kit[9] = {GRASS, DIRT, STONE, COBBLE, PLANKS, LOG, STONEBRICK, TORCH, SAND};
@@ -1152,6 +1155,9 @@ void game_init(void)
     frame = entropy = 0;
     if (LK_AUTOSTART) {
         entropy = LK_AUTO_ENTROPY;
+#ifdef LK_AUTO_SEED
+        chosen_seed = LK_AUTO_SEED;
+#endif
         start_world(-1, LK_AUTO_MODE);
     } else {
         load_title_world();
