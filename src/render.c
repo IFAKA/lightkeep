@@ -2508,6 +2508,10 @@ void cam_setup(void)
         /* the fog starts where it always did (FOG_START% of LK_MAX_DIST) and ends at the far view's edge (FAR_FOG blocks): the ground past the real blocks is in it */
         cam.fog_mul = 32.0f / ((float)FAR_FOG - 0.01f * FOG_START * LK_MAX_DIST) / (float)ONE / (1.0f - 0.15f / 16.0f * (float)mood.tense);
         cam.fog_sub = 32.0f * 0.01f * FOG_START * LK_MAX_DIST / ((float)FAR_FOG - 0.01f * FOG_START * LK_MAX_DIST);
+        if (world_fog) {                           /* an arrival: the fog closes the made world in (its edge is whole fog), the same curve scaled down; it opens as the world grows */
+            float sc = (float)(world_fog > 3 ? world_fog - 1 : 3) / (float)FAR_FOG;
+            cam.fog_mul /= sc;                     /* (start and end both scale by sc: the depth is divided by it) */
+        }
 #else
         cam.fog_mul = 32.0f / ((100 - FOG_START) * 0.01f * LK_MAX_DIST * ONE) / (1.0f - 0.15f / 16.0f * (float)mood.tense);   /* fog from FOG_START% of the view to its end, */
         cam.fog_sub = 32.0f * FOG_START / (100 - FOG_START);              /* up to 15% nearer when tense */

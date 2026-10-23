@@ -1342,6 +1342,7 @@ int world_job_n(void) { return job_n; }
 #define LD_B 40
 static struct { bool on, made; int k, done, nb; uint16_t slot[LD_B]; uint8_t lw[LD_B]; } ld;   /* lw: the look (4 bits) and the wet (2) of a made column */   /* k: the next column to pick (raster); done: made; slot: the batch picked (the window's slots), nb of them */
 static void ld_apply(void);
+static void fog_open(void);
 static void ld_make(void)
 {
     for (int i = 0; i < ld.nb; i++) {
@@ -1472,7 +1473,7 @@ static void job_apply(bool inline_ok)
 }
 
 /* The first thing of an update: the job of the last frame is applied (made here, in line, on a host that never calls game_job). */
-void world_job_apply(void) { lw_used = 0; lw_jobbed = true; job_apply(true); ld_apply(); }
+void world_job_apply(void) { lw_used = 0; lw_jobbed = true; job_apply(true); ld_apply(); fog_open(); }
 
 static void row_came(int zrow, int c, int d)               /* the row at c came (d: towards the window's inside) */
 {
@@ -1534,7 +1535,7 @@ void world_stream(float px, float pz)
         near_run(near_n > NEAR_Q / 2 ? 2 : 1);
     }
     if (rows) { recompute_top(); world_ver++; }
-    if (!lw_jobbed) lw_used = 0;                           /* (a host that never calls world_job_apply: a frame is a call of this) */
+    if (!lw_jobbed) { lw_used = 0; fog_open(); }                           /* (a host that never calls world_job_apply: a frame is a call of this) */
     lw_jobbed = false;
     light_run();
 #if LK_FAR
@@ -1610,7 +1611,7 @@ void world_regen(int x0, int z0, int x1, int z1)
 
 void world_load(float px, float pz)
 {
-    ld.on = ar.on = ar_walls = ar_catch = false;
+    ld.on = ar.on = ar_walls = ar_catch = false; world_fog = 0;
     ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; pend_n = 0; cut_count(); job_n = 0; job_made = false;
     climate_plumes_clear();
     for (int k = 0; k < WIN; k++)
@@ -1642,7 +1643,7 @@ void world_load_begin(float px, float pz)
 }
 
 bool world_loading(void) { return ld.on && !ar.on; }       /* (an arrival is drawn: its unmade ring is far fog) */
-void world_load_cancel(void) { ld.on = ar.on = ar_walls = ar_catch = false; ld.nb = 0; pend_n = 0; job_n = 0; job_made = false; cut_count(); }   /* (a shell photo fills the window) */
+void world_load_cancel(void) { ld.on = ar.on = ar_walls = ar_catch = false; world_fog = 0; ld.nb = 0; pend_n = 0; job_n = 0; job_made = false; cut_count(); }   /* (a shell photo fills the window) */
 int world_loading_done(void) { return ld.on ? ld.done * 100 / (WIN * WIN) : 100; }
 
 /* Arrival, the eyes adjusting: a new world's window is made small first (a square of AR_R0 columns each side of the player, in the key's
@@ -1652,7 +1653,10 @@ int world_loading_done(void) { return ld.on ? ld.done * 100 / (WIN * WIN) : 100;
  * streams till it is whole. */
 bool world_progressive;                                    /* the playing hosts set it; a test's world is whole at once */
 #define AR_R0 5
-static void ar_cut(void) { win_cut[0] = win_cut[1] = win_cut[2] = win_cut[3] = (int8_t)(ar.on ? WIN / 2 - ar.r : 0); }
+int8_t world_fog;                                          /* an arrival's fog end in blocks (0: the normal fog): the made square's edge, then opening to the far view (render.c) */
+#define FOG_OPEN 60
+static void ar_cut(void) { win_cut[0] = win_cut[1] = win_cut[2] = win_cut[3] = (int8_t)(ar.on ? WIN / 2 - ar.r : 0); world_fog = (int8_t)(ar.on ? ar.r : WIN / 2); }
+static void fog_open(void) { if (world_fog && !ar.on && ++world_fog >= FOG_OPEN) world_fog = 0; if (world_fog) world_ver++; }
 static void ar_done_box(void)                              /* the square ar.r is made: its sky distances, top, light */
 {
     int x0 = ox + WIN / 2 - ar.r, z0 = oz + WIN / 2 - ar.r, x1 = ox + WIN / 2 + ar.r - 1, z1 = oz + WIN / 2 + ar.r - 1;
@@ -2374,7 +2378,7 @@ void edits_overlay_end(const uint16_t *save)
 bool edits_overlaid(void) { return ov_base >= 0; }
 
 size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof ctop_dirty + sizeof ctop_nd + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
-                              sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld + sizeof ar + sizeof ar_walls + sizeof ar_catch + sizeof world_progressive
+                              sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld + sizeof ar + sizeof ar_walls + sizeof ar_catch + sizeof world_fog + sizeof world_progressive
 #if LK_FAR
     + sizeof far_g + sizeof far_cx0 + sizeof far_cz0 + sizeof far_top + sizeof far_made + sizeof far_busy + sizeof far_cur + sizeof far_age + sizeof far_seed
 #endif
