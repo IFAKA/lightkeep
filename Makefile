@@ -260,10 +260,10 @@ web-lk: $(CORE) $(LKG) hal/hal_sdl.c
 test-pico:
 	@$(MAKE) -s -j$(NPROC) $(B)/cores $(B)/flash $(B)/headless-lk-flash $(B)/shots-flash
 	build/flash
-	build/cores 3000 1 | tail -2
-	build/cores 3000 2 | tail -1
-	build/headless-lk-flash 3000 1 | head -1
-	build/shots-flash $(B)/out/shots-flash | tail -1
+	set -o pipefail; build/cores 3000 1 | tail -2
+	set -o pipefail; build/cores 3000 2 | tail -1
+	set -o pipefail; build/headless-lk-flash 3000 1 | head -1
+	set -o pipefail; build/shots-flash $(B)/out/shots-flash | tail -1
 
 # CPU estimate: same game built for the Pico 2's core (Cortex-M33), run under QEMU.
 # brew install qemu arm-none-eabi-gcc     (see hal/hal_qemu.c for what is measured)

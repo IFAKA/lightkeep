@@ -88,8 +88,10 @@ static const uint16_t sun_add[33] = {
 };
 static const uint16_t dark_add[33];          /* no light at all (level 0, no torch, no sky): no tint, the dark is the dark */
 static const uint16_t *const tint_of[4] = {moon_add, fire_add, dark_add, sun_add};   /* by a sample's `fire`: 0 the sky's light, 1 a torch's, 2 none, 3 the low sun */
-static uint16_t hemi_now;                      /* the shaded face's ambient (cam.hemi by its face), 0 off: tinted() sets it with tint_now */
-static const uint16_t *tint_now = moon_add;   /* the shade's add the next colour() uses: tinted() sets it by the sample's light */
+static uint16_t hemi_nows[NCORES];             /* the shaded face's ambient (cam.hemi by its face), 0 off: tinted() sets it with tint_now */
+static const uint16_t *tint_nows[NCORES] = {[0 ... NCORES - 1] = moon_add};   /* the shade's add the next colour() uses: tinted() sets it by the sample's light */
+#define hemi_now hemi_nows[CORE]                /* (a core's own: both cores colour rays at once) */
+#define tint_now tint_nows[CORE]
 
 /* Boxes inside a cell, in 1/16: x0, x1 (also z), y0, y1. Plants are drawn as
  * crossed pictures; their box is what the crosshair aims at. */
@@ -2272,7 +2274,8 @@ static __attribute__((noinline, cold)) void shade_m(const hit_t *h, float ox, fl
 #endif
 
 static inline uint16_t miss_fog(int t) { int w = TCAP - 1 - t; return w <= 0 ? cam.fogu : w >= 32 ? cam.fogc : blend565(cam.fogu, cam.fogc, w); }   /* a fog miss: t says the daylight there */
-static uint16_t fog_now;   /* the fog colour the next colour() fades to: tinted() sets it by whether rock is overhead */
+static uint16_t fog_nows[NCORES];   /* the fog colour the next colour() fades to: tinted() sets it by whether rock is overhead */
+#define fog_now fog_nows[CORE]
 static inline uint16_t color(int b, int po, int face, int k, int tg, int u, int v, int t);
 
 static __attribute__((noinline)) void sample_water(hit_t *h, float ox, float oy, float oz, float dx, float dy, float dz, int maxd, bool map, samp_t *s)   /* (the water's moving texture and what shows through it: out of the hot loop) */
@@ -2771,7 +2774,7 @@ uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
 size_t render_ram(void)
 {
     return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_q + sizeof wall_col + sizeof wall_hot + sizeof wall_breath + sizeof wall_drawn + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof fixed_pool + sizeof fixed_at + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
-           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow;
+           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows;
 }
 
 void render_init(void) { tex_init(); sprites_init(); }

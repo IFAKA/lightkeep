@@ -75,10 +75,21 @@ static int hgt(int x, int z)
 {
     if (hc_seed != wseed) { memset(hcache, 0xff, sizeof hcache); hc_seed = wseed; }
     unsigned i = (unsigned)(x * 7 + z * 13) & (HC - 1);
-    if (hcache[i].x != (int16_t)x || hcache[i].z != (int16_t)z || hcache[i].h == 0xff) {
-        hcache[i].x = (int16_t)x; hcache[i].z = (int16_t)z; hcache[i].h = (uint8_t)height_at(x, z);
-    }
-    return hcache[i].h;
+    /* Both drawing cores use the cache: an entry is good when h reads the same, not 0xff, before and after its x and z
+       (the writer clears h first and writes it last). */
+    volatile struct { int16_t x, z; uint8_t h; } *e = (void *)&hcache[i];
+    uint8_t h1 = e->h;
+    __atomic_signal_fence(__ATOMIC_SEQ_CST);
+    bool same = e->x == (int16_t)x && e->z == (int16_t)z;
+    __atomic_signal_fence(__ATOMIC_SEQ_CST);
+    if (same && h1 != 0xff && e->h == h1) return h1;
+    uint8_t h = (uint8_t)height_at(x, z);
+    e->h = 0xff;
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    e->x = (int16_t)x; e->z = (int16_t)z;
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    e->h = h;
+    return h;
 }
 
 static clim_t compute(int x, int z)
@@ -127,9 +138,12 @@ static int age_on(int d) { return d ? (int)(256 * fsin((float)(d % AGE_D) * (2 *
 
 typedef struct { uint8_t kx, kz, c, vd, g; } ptile_t;   /* plant_class's tiles: c the class | warmth << 2, 0x80 once worked out; vd, g plant_shape's (g: plants | soil << 4) */
 static ptile_t ptile[49];
-static int pt_x = INT32_MIN, pt_z;                        /* the last tile asked for */
-static const ptile_t *pt_t;
-static void ptile_clear(void) { memset(ptile, 0, sizeof ptile); pt_x = INT32_MIN; }
+static int pt_xs[NCORES] = {[0 ... NCORES - 1] = INT32_MIN}, pt_zs[NCORES];   /* the last tile asked for, a core's own (the two drawing cores share ptile) */
+static const ptile_t *pt_ts[NCORES];
+#define pt_x pt_xs[CORE]
+#define pt_z pt_zs[CORE]
+#define pt_t pt_ts[CORE]
+static void ptile_clear(void) { memset(ptile, 0, sizeof ptile); for (int i = 0; i < NCORES; i++) pt_xs[i] = INT32_MIN; }
 
 int climate_age(void)
 {
@@ -449,13 +463,16 @@ static const ptile_t *ptile_at(int x, int z)            /* the tile of (x, z), w
     if (!(t->c & 0x80) || t->kx != kx || t->kz != kz) {
         int cx = tx * 8 + 4, cz = tz * 8 + 4;
         clim_t k = climate_at(cx, cz);
+        t->c = 0;                                           /* (the other core may read this tile: not done until all of it is written) */
+        __atomic_signal_fence(__ATOMIC_SEQ_CST);
         t->kx = kx; t->kz = kz;
         int m = (k.m - 60) * 15 / 140, w = place_warm(k), d = place_dry(k);
         m = m < 0 ? 0 : m > 15 ? 15 : m;
-        t->c = (uint8_t)(0x80 | (k.t < T_COLD + 20 ? LOOK_COLD : k.m < M_DESERT + 30 ? LOOK_DRY : k.m > M_WET ? LOOK_LUSH : 0) | w << 2);
         t->vd = (uint8_t)((m * 3 + w * 2) / 5 | d << 4);    /* vigour: the rain first, then the warmth (Moles et al. 2009); dryness */
         int nu = (eco_soil(cx, cz) - 176) >> 2;             /* its soil: the world's cells span 176 .. 239 */
         t->g = (uint8_t)(eco_plants(cx, cz) >> 4 | (nu < 0 ? 0 : nu > 15 ? 15 : nu) << 4);   /* the cell's plants, 8 its own: grazed below; its soil */
+        __atomic_thread_fence(__ATOMIC_RELEASE);
+        t->c = (uint8_t)(0x80 | (k.t < T_COLD + 20 ? LOOK_COLD : k.m < M_DESERT + 30 ? LOOK_DRY : k.m > M_WET ? LOOK_LUSH : 0) | w << 2);   /* last: done */
     }
     pt_x = tx; pt_z = tz; pt_t = t;
     return t;
@@ -1044,4 +1061,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof fog_now + sizeof fog_aim + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cl_hold + sizeof cl_hour + sizeof sky_kind + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + sizeof scrub_grows + sizeof ptile + sizeof pt_seed + sizeof pt_x + sizeof pt_z + sizeof pt_t + 1; }
+size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof fog_now + sizeof fog_aim + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cl_hold + sizeof cl_hour + sizeof sky_kind + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + sizeof scrub_grows + sizeof ptile + sizeof pt_seed + sizeof pt_xs + sizeof pt_zs + sizeof pt_ts + 1; }
