@@ -363,7 +363,7 @@ int main(void)
         CHECK(o1[DK_WAYS - 1] == o0[3] || dark_cover(k, o0[3]) < dark_cover(k, o0[4]), "a light at a mouth makes its way less dark (%s)", dark_side_name[o0[3]]);
         /* tonight's pack: the town's cell made known (eco_poke_life): many hunters of about 30 kg, boldness 150 */
         eco_poke_life(k->x, k->z, 320, 171, 128, 150);
-        k->store[KR_CROP] = 40;
+        k->store[KR_CROP] = 400;
         M.tod = (uint32_t)(night_start() + 600);           /* dusk */
         update_sky();
         int pack, bold; float hu;
@@ -383,7 +383,11 @@ int main(void)
         CHECK(left == 0, "every hunter came and went before dawn (%d left, %d frames)", left, nf);
         CHECK(caught > 0, "the trap at the darkest way holds the first there (%d)", caught);
         CHECK(bites < come, "the answers held some (%d bites of %d)", bites, come);
-        CHECK(k->store[KR_CROP] == 40 - 2 * bites, "each bite takes 2 wheat: the food it came for (%d, %d bites)", k->store[KR_CROP], bites);
+        {   /* each bite takes the hunter's night's food by its mass (life_intake): 30 kg at this hunger, give or take the pack's sizes */
+            int took = 400 - k->store[KR_CROP], one = life_intake(30.0f, hu);
+            printf("wheat taken: %d in %d bites (a 30 kg hunter takes %d)\n", took, bites, one);
+            CHECK(took >= bites * life_intake(5.0f, hu) && took <= bites * life_intake(60.0f, 1.0f), "each bite takes the food it came for, by its mass (%d, %d bites)", took, bites);
+        }
         CHECK(dark_mouth(k, wall_w) & DEF_WALL, "a 30 kg hunter does not break a wall");
         int nights0, held0, nights, held; float luck, choices;
         dark_book_sums(&nights0, &held0, &luck, &choices);

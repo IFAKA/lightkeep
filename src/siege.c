@@ -10,14 +10,14 @@
  * way by rank (half the darkest), and is tested at the mouth (dark_pass): a wall holds what is too light to break it,
  * water what does not swim (born where the land is wet), light what is not bold enough, a dog all but the boldest.
  * Held, it goes round to the darkest way it has not tried, up to 3; then home, and once more later in the night.
- * Through, it takes 2 from the store, wheat first. So an answer moves the problem (to another way, to later); it
+ * Through, it takes its night's food from the store, wheat first (life_intake: by its mass, more when hungry). So an answer moves the problem (to another way, to later); it
  * does not delete it. A hunter you kill harms its cell (eco_harm: it forgets your food, the bold gene thins); the
  * fed ones grow bolder in eco (store_day). At dawn the ways crossed wear to gravel: tracks, seen and not told.
  *
  * The trap: a dry pit 2 deep in a mouth's middle; the first hunter there falls in. At dawn, if the pit is lit, a small
  * one (under 8 kg, after the mice) is a CAT, a middle one (8-60 kg) a DOG (tame.c); a bigger one climbs out.
  * Every town has its night while you are away too (the world runs without you): the same draw and rules on its ways as
- * last read (guards_*; a town never read: its ways open), through it takes 2 from the store, wheat first; a dog's town
+ * last read (guards_*; a town never read: its ways open), through it takes the same from the store, wheat first; a dog's town
  * pays a day when held. What it lost shows as the store's number and the tracks at its ways at dawn.
  *
  * The rules themselves are the pure dark_* functions at the end, shared with build/dark (hal_dark.c).
@@ -554,10 +554,10 @@ int siege_raider(mob_t *m, float *wx, float *wz, float *sp)
         } else {
             tx = bx; tz = bz;
             if (rd < 1.6f) {
-                int r = keep_bite(N.keep, 2);
+                int take = life_intake((float)R->kg, N.hunger), r = keep_bite(N.keep, take);
                 N.bites++; tally_dark(TD_BITES);
                 R->st = R_DONE;
-                ui_fmt(N.msg, sizeof N.msg, "A %s TOOK 2 %s", who, r >= 0 ? keep_res_name[r] : "");
+                ui_fmt(N.msg, sizeof N.msg, "A %s TOOK %d %s", who, take, r >= 0 ? keep_res_name[r] : "");
                 set_phase(m, DKP_GO);
                 return DKW_WALK;
             }
@@ -787,7 +787,8 @@ static int guard_night(int t, int i, int *used)
     }
     nraider_t r[DK_RMAX];
     uint32_t rng = hash4(k->x ^ (int)M.seed, k->z, (int)M.day, 81);
-    int n = draw_night(k, order, r, rng), bites = 0, lb = light_bold_of(k);
+    int n = draw_night(k, order, r, rng), bites = 0, lb = light_bold_of(k), pk, cb, fd; float hu;
+    cell_night(k, &pk, &cb, &hu, &fd);
     for (int q = 0; q < n; q++) {
         dark_raider_t rr = { (float)r[q].kg, r[q].bold, r[q].swim };
         int first = 0;
@@ -797,7 +798,7 @@ static int guard_night(int t, int i, int *used)
         if (by < 0) continue;
         *used |= 1 << by;
         bites++;
-        keep_bite(t, 2);                       /* the store: wheat first, as on screen */
+        keep_bite(t, life_intake((float)r[q].kg, hu));   /* the store: wheat first, by its mass and hunger, as on screen */
     }
     bool held = bites <= DK_HELD;
     if (i >= 0) GU.e[i][0] = (uint8_t)((GU.e[i][0] & 127) | held << 7);

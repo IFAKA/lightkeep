@@ -120,6 +120,19 @@ static inline float life_mice_day(float m, float food, float cats)   /* the stor
 #define LIFE_BOLD_BACK 0.004f
 /* How many of a pack come: the aggregative response (Holling type II; predators gather where food is dense): the share of the
  * pack whose boldness would bring it that food F makes, F / (F + LIFE_FED_HALF). A small field draws few, a rich one most. */
+/* What a hunter takes from a store through a night: its food by its mass. Field metabolic rate goes as M^0.75 (Kleiber 1932;
+ * Nagy 1987, Nagy et al. 1999 for the wild: 0.73 in mammals), so a night's food is LIFE_INTAKE_FOX units for a 5 kg fox (the
+ * 2 a raider took before) times (kg/5)^0.75: a 40 kg wolf 10, a 300 kg bear 43. Hunger scales it up to double (a starved pack
+ * eats what it can carry off). Whole units, 1 to LIFE_INTAKE_MAX. */
+#define LIFE_INTAKE_FOX 2.0f
+#define LIFE_INTAKE_FOX_KG 5.0f
+#define LIFE_INTAKE_MAX 60
+static inline int life_intake(float kg, float hunger)
+{
+    float u = LIFE_INTAKE_FOX * powf((kg < 0.1f ? 0.1f : kg) / LIFE_INTAKE_FOX_KG, 0.75f) * (1 + (hunger < 0 ? 0 : hunger > 1 ? 1 : hunger));
+    int n = (int)(u + 0.5f);
+    return n < 1 ? 1 : n > LIFE_INTAKE_MAX ? LIFE_INTAKE_MAX : n;
+}
 static inline float life_raid_share(float F) { return F <= 0 ? 0 : F / (F + LIFE_FED_HALF); }
 static inline void life_bold_day(float *fed, float *gene, float food, float base)
 {

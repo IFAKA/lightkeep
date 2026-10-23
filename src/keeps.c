@@ -211,17 +211,21 @@ void keep_set_work(int i, int work)
     trail(TK_WORK, work);
 }
 
+/* Winter: on a day the town's soil is frozen (world.c soil_frozen) its fields give no crop; the store is what the town lives on. */
 int keep_land_yield(int i, uint16_t out[NKR])
 {
     const keep_t *k = keep_get(i);
     if (!k) { memset(out, 0, sizeof(uint16_t) * NKR); return 0; }
-    if (i < MAX_KEEPS) { keep_yield(k->kind, k->site, out); return 1; }
-    int ring, sector;
-    uint16_t mul[NKR], s[NKR];
-    march_at(k->x, k->z, &ring, &sector);
-    march_land(march_rules(k->x, k->z), ring, mul);
-    for (int r = 0; r < NKR; r++) { uint32_t v = (uint32_t)k->site[r] * mul[r] / 100; s[r] = (uint16_t)(v > 9999 ? 9999 : v); }
-    keep_yield(k->kind, s, out);
+    if (i < MAX_KEEPS) keep_yield(k->kind, k->site, out);
+    else {
+        int ring, sector;
+        uint16_t mul[NKR], s[NKR];
+        march_at(k->x, k->z, &ring, &sector);
+        march_land(march_rules(k->x, k->z), ring, mul);
+        for (int r = 0; r < NKR; r++) { uint32_t v = (uint32_t)k->site[r] * mul[r] / 100; s[r] = (uint16_t)(v > 9999 ? 9999 : v); }
+        keep_yield(k->kind, s, out);
+    }
+    if (soil_frozen(k->x, k->z)) out[KR_CROP] = 0;
     return 1;
 }
 
@@ -231,7 +235,7 @@ void keeps_dawn(void)
         if (KP.k[i].on > 1 && --KP.k[i].on == 1) trail(TK_LIFE, LF_TENDED);   /* its land grown */
         if (!KP.k[i].on || KP.k[i].work) continue;         /* a keep at its works makes, it does not gather */
         uint16_t y[NKR];
-        keep_yield(KP.k[i].kind, KP.k[i].site, y);
+        keep_land_yield(i, y);
         for (int r = 0; r < NKR; r++) { int v = KP.k[i].store[r] + y[r]; KP.k[i].store[r] = (uint16_t)(v > 9999 ? 9999 : v); }
     }
     tame_dawn();                           /* the tame miners, before the roads carry */
@@ -242,7 +246,7 @@ void keep_add_days(int i, int days)
 {
     if (i < 0 || i >= MAX_KEEPS || !KP.k[i].on) return;
     uint16_t y[NKR];
-    keep_yield(KP.k[i].kind, KP.k[i].site, y);
+    keep_land_yield(i, y);
     for (int r = 0; r < NKR; r++) { int v = KP.k[i].store[r] + y[r] * days; KP.k[i].store[r] = (uint16_t)(v > 9999 ? 9999 : v); }
 }
 
@@ -271,7 +275,7 @@ void keep_pay(int i, int days)
     uint16_t *st = store_of(i);
     if (!st) return;
     uint16_t y[NKR];
-    if (i < MAX_KEEPS) keep_yield(K(i)->kind, K(i)->site, y); else keep_land_yield(i, y);
+    keep_land_yield(i, y);
     for (int r = 0; r < NKR; r++) { int v = st[r] + y[r] * days; st[r] = (uint16_t)(v > 9999 ? 9999 : v); }
 }
 

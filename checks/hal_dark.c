@@ -267,6 +267,13 @@ int main(int argc, char **argv)
               (double)luck, (double)ch);
     }
 
+    {   /* what a raider takes by its mass and hunger (life.h life_intake: Kleiber 1932, Nagy 1987; a 5 kg fox fed takes the old 2) */
+        int fox = life_intake(5.0f, 0), wolf = life_intake(40.0f, 0), bear = life_intake(300.0f, 0), fox_h = life_intake(5.0f, 1), wolf_h = life_intake(40.0f, 1);
+        printf("a night's food from the store: fox 5 kg %d (starved %d), wolf 40 kg %d (starved %d), bear 300 kg %d\n", fox, fox_h, wolf, wolf_h, bear);
+        CHECK(fox == 2 && wolf > fox && bear > wolf && fox_h > fox && wolf_h > wolf, "a bigger or hungrier raider takes more, a fed fox the old 2");
+        CHECK(wolf >= 8 && wolf <= 11 && bear >= 40 && bear <= 47, "intake goes as mass^0.75 (wolf %d of 9, bear %d of 43)", wolf, bear);
+    }
+
     /* ---------- the bands: DK_HELD from the model ---------- */
     float held[3], bites[3];
     bands(DK_HELD, 4, DEF_WALL | DEF_WATER | DEF_LIGHT, nights, held, bites);
