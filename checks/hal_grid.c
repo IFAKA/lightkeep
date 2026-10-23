@@ -102,7 +102,19 @@ int main(int argc, char **argv)
     CHECK("the cursor: 0, right, down (6), page on (19), page back (4): the 16th photo", t == 1000 + 15 * 700);
     tap(BTN_B); idle(2);
     CHECK("B: the grid again", photo_rect().w == 296);
-    tap(BTN_B); idle(120);                             /* (the live world comes back over ~70 frames; the wall stays up till then) */
+    tap(BTN_B);                                        /* the live world comes back over ~70 frames; the screen is black till it is in */
+    int back = 0, lit = 0;
+    for (int i = 0; i < 120 && scr == SC_PHOTOS; i++) {
+        step(0, 0, 0, 0, 0);
+        if (!photos_loading()) continue;
+        back++;
+        for (int p = 0; p < SCREEN_W * SCREEN_H; p++) {
+            uint16_t c = lcd[p];
+            if (((c >> 11) & 31) > 2 || ((c >> 5) & 63) > 4 || (c & 31) > 2) { lit++; break; }
+        }
+    }
+    CHECK("the album's live world comes back (frames)", back > 10);
+    CHECK("while it comes back the screen is black (no grid, no half-made picture)", back > 0 && lit == 0);
     CHECK("B again: out of the album", scr != SC_PHOTOS);
     printf("grid: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches, fails || mismatches ? "FAIL" : "PASS");
     return fails || mismatches ? 1 : 0;
