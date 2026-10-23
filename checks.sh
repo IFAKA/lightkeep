@@ -32,6 +32,7 @@ gov      for s in still walk turn tree heavy; do build/gov $s || exit 1; done; e
 chunk    for s in walkdiag flyturn; do build/chunk $s 300 || exit 1; done; echo chunk: no hole ahead in a walk or a flight
 govnight build/gov-night still
 places   build/places
+arrive   build/arrive
 names    build/names | tail -1
 grid     build/grid build/out/grid | tail -1
 photoview build/photoview | tail -3

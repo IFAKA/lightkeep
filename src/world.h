@@ -53,6 +53,7 @@ static inline void ctop_mark(int col)
     if (ctop_nd < CTOP_DIRTY) ctop_dirty[ctop_nd++] = (uint16_t)col; else ctop_nd = CTOP_DIRTY + 1;
 }
 extern int      ox, oz, rox, roz, top;
+extern bool     ar_walls;                  /* an arrival's unmade ring: get() reads it as bedrock (world_arrive) */
 extern int8_t   win_cut[4];                /* rows being made at the window's low x, high x, low z, high z side (rays end before them) */
 extern uint32_t wseed, world_ver;
 extern edit_t   edits[LK_EDIT_CAP];
@@ -68,6 +69,7 @@ static inline int get(int x, int y, int z)
     if (y < 0) return BEDROCK;
     if (y >= WH) return AIR;
     if (!in_window(x, z)) return BEDROCK;
+    if (ar_walls && ((unsigned)(x - ox - win_cut[0]) >= (unsigned)(WIN - win_cut[0] - win_cut[1]) || (unsigned)(z - oz - win_cut[2]) >= (unsigned)(WIN - win_cut[2] - win_cut[3]))) return BEDROCK;
     SH_RD(SHK_VOX, col_of(x, z) * WH + y, 0, 0);
     return cell_id(vox[col_of(x, z) * WH + y]);
 }
@@ -296,6 +298,9 @@ bool tree_col(const tree_t *t, int x, int z, uint8_t *c);
 int  tree_at(int x, int z, tree_t *t);    /* the wild tree whose wood is in this column today: its stage, -1 none; *t its shape */   /* its wood and leaves in column (x, z) of c; true if it put wood there */
 void gen_column(int x, int z, uint8_t *c);   /* a column as generated (cell codes: cell_id them), WH of them */
 void world_spawn(float *x, float *y, float *z);
+extern bool world_progressive;             /* set by the playing hosts: world_arrive makes the window in rings over frames (a test's is whole at once) */
+void world_arrive(float px, float pz);     /* world_load, or (progressive) a small made square: the rest ring by ring by the load job, a batch a frame */
+bool world_arriving(void);
 void world_load(float px, float pz);       /* fill the RAM window around a point */
 void world_load_begin(float px, float pz); /* ... over the next frames (a job a batch of columns a frame); */
 bool world_loading(void);                  /* ... true till the last is in: the window holds nothing to draw or read */

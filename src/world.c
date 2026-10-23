@@ -1340,13 +1340,14 @@ int world_job_n(void) { return job_n; }
  * the job (on core 1, while core 0 draws) and finished by the next update (world_job_apply), the same split as the streaming rows; when the
  * last is in, the skylight and the light follow. Till then the window holds the old world's cells, which nothing may draw (world_loading). */
 #define LD_B 40
-static struct { bool on, made; int k, n0, n1; uint8_t look[LD_B], wet[LD_B]; } ld;   /* k: the next column to pick; n0 .. n1: the batch picked */
+static struct { bool on, made; int k, done, nb; uint16_t slot[LD_B]; uint8_t lw[LD_B]; } ld;   /* lw: the look (4 bits) and the wet (2) of a made column */   /* k: the next column to pick (raster); done: made; slot: the batch picked (the window's slots), nb of them */
 static void ld_apply(void);
 static void ld_make(void)
 {
-    for (int k = ld.n0; k < ld.n1; k++) {
+    for (int i = 0; i < ld.nb; i++) {
+        int k = ld.slot[i];
         gen_column(ox + k % WIN, oz + k / WIN, &vox[k * WH]);
-        ld.look[k - ld.n0] = gen_look; ld.wet[k - ld.n0] = gen_wet;
+        ld.lw[i] = (uint8_t)(gen_look | gen_wet << 4);
     }
     ld.made = true;
 }
@@ -1358,7 +1359,7 @@ void world_job(void)
         job[i].look = gen_look; job[i].wet = gen_wet;
     }
     job_made = true;
-    if (ld.on && !ld.made && ld.n1 > ld.n0) ld_make();     /* (a window being made: its batch) */
+    if (ld.on && !ld.made && ld.nb) ld_make();     /* (a window being made: its batch) */
 }
 
 static void recompute_top(void)
@@ -1410,6 +1411,10 @@ static void near_later(int x0, int z0, int x1, int z1)
 #define PEND_Q    12
 static struct { int8_t z, d; int16_t k; int c, lo; } pend[PEND_Q];   /* z: a row of z; d: the inward step; k: columns made */
 static int pend_n;
+static struct { bool on; int8_t r, nr, k, i; } ar;             /* the arrival's window (world_arrive): the square of r columns each side of the centre is made; ring nr is being made, scan at row k, column i */
+bool ar_walls;                                             /* the unmade ring is a wall for get() (world.h) */
+static bool ar_catch;                                      /* an arrival ended: the window follows the player a row at a time */
+#define AR_B 24                                            /* columns a frame while it grows (a photo's window: LD_B): the frames stay near the budget */
 int8_t win_cut[4];                                         /* rows still being made at the window's low x, high x, low z, high z side: a ray ends before them (render.c march) */
 static void cut_count(void)
 {
@@ -1488,8 +1493,15 @@ static void row_came(int zrow, int c, int d)               /* the row at c came 
 /* Keep the window centred on the player: one row of WIN columns per block walked. */
 void world_stream(float px, float pz)
 {
+    if (ar.on) { ar_catch = true; return; }    /* (the window is still being made round the player) */
     job_apply(false);              /* (a second call in one update: the job planned by the first is not made yet, and waits) */
     int wx = ffloor(px) - WIN / 2, wz = ffloor(pz) - WIN / 2, rows = 0;
+    if (ar_catch) {                            /* the window is whole but you walked while it was made: it follows a row at a time, not as a teleport */
+        if (pend_n) return;
+        int tx = wx, tz = wz;
+        wx = tx > ox + 1 ? ox + 1 : tx < ox - 1 ? ox - 1 : tx; wz = tz > oz + 1 ? oz + 1 : tz < oz - 1 ? oz - 1 : tz;
+        if (wx == tx && wz == tz) ar_catch = false;
+    }
     while (ox < wx) {                          /* drop column x = ox, load x = ox + WIN */
         ox++; rox = (rox + 1) % WIN; rows++;
         row_came(0, ox + WIN - 1, -1);
@@ -1598,7 +1610,7 @@ void world_regen(int x0, int z0, int x1, int z1)
 
 void world_load(float px, float pz)
 {
-    ld.on = false;
+    ld.on = ar.on = ar_walls = ar_catch = false;
     ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; pend_n = 0; cut_count(); job_n = 0; job_made = false;
     climate_plumes_clear();
     for (int k = 0; k < WIN; k++)
@@ -1612,34 +1624,106 @@ void world_load(float px, float pz)
     world_ver++;
 }
 
+static void ar_plan(void);
 static void ld_plan(void)
 {
-    ld.n0 = ld.k; ld.n1 = ld.k + LD_B < WIN * WIN ? ld.k + LD_B : WIN * WIN; ld.k = ld.n1; ld.made = false;
+    ld.nb = 0; ld.made = false;
+    if (ar.on) { ar_plan(); return; }
+    for (; ld.nb < LD_B && ld.k < WIN * WIN; ld.k++) ld.slot[ld.nb++] = (uint16_t)ld.k;
 }
 
 void world_load_begin(float px, float pz)
 {
     ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; pend_n = 0; cut_count(); job_n = 0; job_made = false;
     climate_plumes_clear();
-    ld.on = true; ld.k = 0; ld_plan();
+    ar.on = ar_walls = ar_catch = false;
+    ld.on = true; ld.k = 0; ld.done = 0; ld_plan();
     world_ver++;
 }
 
-bool world_loading(void) { return ld.on; }
-void world_load_cancel(void) { ld.on = false; pend_n = 0; job_n = 0; job_made = false; }   /* (a shell photo fills the window) */
-int world_loading_done(void) { return ld.on ? ld.n0 * 100 / (WIN * WIN) : 100; }
+bool world_loading(void) { return ld.on && !ar.on; }       /* (an arrival is drawn: its unmade ring is far fog) */
+void world_load_cancel(void) { ld.on = ar.on = ar_walls = ar_catch = false; ld.nb = 0; pend_n = 0; job_n = 0; job_made = false; cut_count(); }   /* (a shell photo fills the window) */
+int world_loading_done(void) { return ld.on ? ld.done * 100 / (WIN * WIN) : 100; }
+
+/* Arrival, the eyes adjusting: a new world's window is made small first (a square of AR_R0 columns each side of the player, in the key's
+ * frame), then grown ring by ring, LD_B columns a frame by the same job as a photo's window, while the screen fades in (lightkeep.c
+ * arrive_t). The renderer already ends a ray where the made window ends (win_cut: the rows still to make at each side), so the unmade
+ * ring is far fog, as at the view's edge; get() reads the unmade ring as bedrock, a wall that walks away as the square grows; nothing
+ * streams till it is whole. */
+bool world_progressive;                                    /* the playing hosts set it; a test's world is whole at once */
+#define AR_R0 5
+static void ar_cut(void) { win_cut[0] = win_cut[1] = win_cut[2] = win_cut[3] = (int8_t)(ar.on ? WIN / 2 - ar.r : 0); }
+static void ar_done_box(void)                              /* the square ar.r is made: its sky distances, top, light */
+{
+    int x0 = ox + WIN / 2 - ar.r, z0 = oz + WIN / 2 - ar.r, x1 = ox + WIN / 2 + ar.r - 1, z1 = oz + WIN / 2 + ar.r - 1;
+    if (ar.r == AR_R0) update_near(x0, z0, x1, z1);
+    else {                                                 /* (the new ring only: its four strips, not the square again) */
+        update_near(x0, z0, x1, z0);
+        update_near(x0, z1, x1, z1);
+        update_near(x0, z0 + 1, x0, z1 - 1);
+        update_near(x1, z0 + 1, x1, z1 - 1);
+    }
+    near_n = 0;
+    recompute_top();
+    if (ar.r == WIN / 2) ar.on = ar_walls = false;
+    if ((ar.r == AR_R0 || !ar.on) && light_near(x0, z0, x1, z1)) relight(x0, 0, z0, x1, WH - 1, z1);
+    ar_cut();
+    world_ver++;
+}
+static bool ar_pick(uint16_t *slot)                        /* the next column of ring nr, in rows */
+{
+    int lo = WIN / 2 - ar.nr, hi = WIN / 2 + ar.nr, in0 = WIN / 2 - ar.r, in1 = WIN / 2 + ar.r;
+    for (; ar.k < hi; ar.k++, ar.i = lo)
+        for (; ar.i < hi; ar.i++)
+            if (ar.k < in0 || ar.k >= in1 || ar.i < in0 || ar.i >= in1) { *slot = (uint16_t)(ar.k * WIN + ar.i++); return true; }
+    return false;
+}
+static void ar_plan(void)
+{
+    uint16_t sl;
+    while (ld.nb < AR_B && ar_pick(&sl)) ld.slot[ld.nb++] = sl;
+}
+
+void world_arrive(float px, float pz)
+{
+    if (!world_progressive) { world_load(px, pz); return; }
+    ld.on = false;
+    ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; pend_n = 0; job_n = 0; job_made = false;
+    climate_plumes_clear();
+    light_forget();
+    for (int k = WIN / 2 - AR_R0; k < WIN / 2 + AR_R0; k++)
+        for (int i = WIN / 2 - AR_R0; i < WIN / 2 + AR_R0; i++) load_column(ox + i, oz + k, i, k);
+    ar.on = ar_walls = true; ar.r = AR_R0; ar.nr = AR_R0 + 1; ar.k = WIN / 2 - ar.nr; ar.i = ar.k;
+    ld.on = true; ld.k = 0; ld.done = 0; ld.nb = 0; ld.made = false;
+    ar_done_box();
+    ld_plan();
+}
+bool world_arriving(void) { return ar.on; }
 
 static void ld_apply(void)                                 /* the batch the job made is finished; the next is picked */
 {
     if (!ld.on) return;
-    if (ld.n1 > ld.n0) {
+    if (ld.nb) {
         if (!ld.made) ld_make();                           /* (a host that never calls game_job) */
-        for (int k = ld.n0; k < ld.n1; k++) {
+        for (int i = 0; i < ld.nb; i++) {
+            int k = ld.slot[i];
             world_work += 30;
-            gen_look = ld.look[k - ld.n0]; gen_wet = ld.wet[k - ld.n0];
+            gen_look = ld.lw[i] & 15; gen_wet = ld.lw[i] >> 4;
             column_tail(ox + k % WIN, oz + k / WIN, k);
         }
-        ld.n0 = ld.n1;
+        ld.done += ld.nb; ld.nb = 0;
+    }
+    if (ar.on) {
+        uint16_t sl = 0;
+        int k0 = ar.k, i0 = ar.i;
+        if (!ar_pick(&sl)) {                               /* the ring is all in: the square is one ring larger */
+            ar.r = ar.nr++;
+            ar_done_box();
+            if (!ar.on) { ld.on = false; return; }
+            ar.k = WIN / 2 - ar.nr; ar.i = ar.k;
+        } else { ar.k = k0; ar.i = i0; }
+        ld_plan();
+        return;
     }
     if (ld.k < WIN * WIN) { ld_plan(); return; }
     ld.on = false;
@@ -1651,6 +1735,7 @@ static void ld_apply(void)                                 /* the batch the job 
 }
 
 void world_load_finish(void) { while (ld.on) ld_apply(); }
+
 
 static void water_wake(int x, int y, int z, int old, int b);
 
@@ -2289,7 +2374,7 @@ void edits_overlay_end(const uint16_t *save)
 bool edits_overlaid(void) { return ov_base >= 0; }
 
 size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof ctop_dirty + sizeof ctop_nd + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
-                              sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld
+                              sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld + sizeof ar + sizeof ar_walls + sizeof ar_catch + sizeof world_progressive
 #if LK_FAR
     + sizeof far_g + sizeof far_cx0 + sizeof far_cz0 + sizeof far_top + sizeof far_made + sizeof far_busy + sizeof far_cur + sizeof far_age + sizeof far_seed
 #endif

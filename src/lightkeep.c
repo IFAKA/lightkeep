@@ -406,7 +406,7 @@ static void reset_player(void)
 
 static void show_world(void)
 {
-    world_load(P.x, P.z);
+    world_arrive(P.x, P.z);
     apple_set(~1u - M.day);                                /* a new world or a load: the apples from its stock now */
     while (blocked(P.x, P.y, P.z) && P.y < BUILD_TOP) P.y += 1.0f;
     mobs_clear();

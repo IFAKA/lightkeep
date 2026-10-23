@@ -260,6 +260,8 @@ $(call tool,sound,t,$(LKT_) hal/hal_sound.c)
 $(call tool,caves,p,$(LKT_) hal/hal_caves.c)
 # build/gencost [seeds]: ns and hash4 calls a generated column (gen_column), on the Mac; the Pico's own count is ./prof.sh --update
 $(call tool,gencost,p,$(LKT_) hal/hal_gencost.c)
+# build/arrive [seeds]: a new world's window made small first and grown ring by ring ends as world_load's (hal/hal_arrive.c)
+$(call tool,arrive,t,$(LKT_) hal/hal_arrive.c)
 # build/light: the light is exact: after every change to it, the window's light made again from the sources must be the same
 $(call tool,light,t,$(LKT_) hal/hal_light.c)
 $(call tool,mine,p,$(LKT_) hal/hal_mine.c)
@@ -291,10 +293,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 # build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
-BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid photoview shell doors grave title gov gov-night chunk places \
+BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid photoview shell doors grave title gov gov-night chunk places arrive \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
-LK_CHECKS := light headless-lk headless-lk-night caves shots grid photoview shell doors grave title gov gov-night chunk places names balance wonders diary trail \
+LK_CHECKS := light headless-lk headless-lk-night caves shots grid photoview shell doors grave title gov gov-night chunk places arrive names balance wonders diary trail \
         report alloc night craft tiles sound whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless
