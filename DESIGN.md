@@ -62,7 +62,10 @@ The game is learned from the world, not from text (HISTORY.md, Learned by playin
 | always | The night sky of the real date (moon phase, stars, a falling star to find); one soundtrack in one key | sky.c, audio.c |
 
 Around them: pets (a bond that grows, mobs.c; milestone 13 cut their requests and finds), the collection
-and hats (album.c), the camera and photo wall (photo.c), places and the way home (guide.c), the player's own
+and hats (album.c; its last 14 entries are the **lives** of LIFE.md: frog, bat, moth, dragonfly, heron, mouse, otter, water strider, crayfish, worm, cave
+cricket, blind white fish, spider, fish. A life is found by SEEING it: close (its reach, 3 to 18 blocks), in front of you (within 60 degrees of where you
+look) and not behind a block that stops light, checked where the life is ticked, never in the draw; a hint says where to look, never a button; an
+unfound one shows as a shadow of its picture; their bits are the profile's last word, so an older profile loads with every old find), the camera and photo wall (photo.c), places and the way home (guide.c), the player's own
 plan, said back at goodbye and welcome (plan.c), the title's moving picture (title.c), name ideas (words.c),
 saves (save.c).
 

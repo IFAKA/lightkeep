@@ -274,6 +274,14 @@ static uint16_t art_col(char c)
     case 'g': return RGB565(140, 142, 150);
     case 'm': return RGB565(80, 150, 60);
     case 'k': return RGB565(70, 70, 80);
+    case 'o': return RGB565(45, 90, 40);
+    case 'e': return RGB565(15, 15, 20);
+    case 'n': return RGB565(190, 150, 100);
+    case 'q': return RGB565(230, 150, 160);
+    case 'c': return RGB565(100, 200, 215);
+    case 'l': return RGB565(150, 205, 90);
+    case 'h': return RGB565(110, 120, 135);
+    case 'a': return RGB565(170, 60, 40);
     default:  return RGB565(80, 140, 230);
     }
 }
@@ -283,6 +291,13 @@ void kit_pixmap(uint16_t *fb, int x, int y, const char *const rows[8])
     for (int v = 0; v < 8; v++)
         for (int u = 0; u < 8; u++)
             if (rows[v][u] != '.') ui_fill(fb, x + u * 2, y + v * 2, 2, 2, art_col(rows[v][u]));
+}
+
+void kit_pixmap16(uint16_t *fb, int x, int y, const char *const rows[16], look_t look)
+{
+    for (int v = 0; v < 16; v++)
+        for (int u = 0; u < 16; u++)
+            if (rows[v][u] != '.') ui_fill(fb, x + u, y + v, 1, 1, look == KI_SHADOW ? RGB565(34, 28, 44) : look == KI_DIM ? RGB565(100, 100, 110) : art_col(rows[v][u]));
 }
 
 /* The arrow, in 2 px pixels: drawn straight up, a little right and half right;

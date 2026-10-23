@@ -5,7 +5,9 @@
 #define LK_ALBUM_H
 
 /* ---------- album and codes (album.c) ---------- */
-enum { AL_ITEM, AL_MOB, AL_PLACE };
+enum { AL_ITEM, AL_MOB, AL_PLACE, AL_LIFE };
+enum { LV_FROG, LV_BAT, LV_MOTH, LV_DRAGONFLY, LV_HERON, LV_MOUSE, LV_OTTER, LV_STRIDER, LV_CRAYFISH, LV_WORM, LV_CRICKET, LV_BLIND, LV_SPIDER,
+       LV_FISH, NLV };                                            /* life seen (AL_LIFE ids), the album's last NLV entries in this order */
 enum { PL_DUNGEON, PL_DEEP, PL_PEAK, PL_DESERT, PL_SEA, PL_PET, PL_BEACON, PL_SPRING, PL_SUMMER, PL_AUTUMN, PL_WINTER, PL_STAR,
        PL_ISLAND, PL_GEODE, PL_RUIN, PL_TREE, PL_TEMPLE, PL_SPIRE, PL_TOWER,   /* the wonders in WK_ order */
        PL_LAND0, PL_GIFT = PL_LAND0 + NWK, NPLACE };                         /* their lands in bloom, in WK_ order; a present */
@@ -15,6 +17,8 @@ extern const int nalbum;
 int  album_count(void);
 bool album_has(int k);
 bool album_item(int id);                   /* item id found (an item not in the collection: false) */
+bool life_known(int lv);                   /* this life already seen */
+void life_seen(int lv, float x, float y, float z, float reach);   /* it is at x, y, z now: found if it is within reach, in front of you and in the clear (the update's, never a draw's) */
 void album_find(int kind, int id);         /* discovered: toast, sound, hat unlocks */
 const char *album_name(int k);
 const char *album_hint(int k);

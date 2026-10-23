@@ -151,6 +151,8 @@ $(call tool,hunger,t,$(LKT_) hal/hal_hunger.c)
 $(call tool,fish,t,$(LKT_) hal/hal_fish.c)
 # build/otter [dir]: the otter (small.c otters, fish.c fish_stock, signs.c otter_sign): its place by the take, its hour, its flight, the bites round it, a landed fish, its signs
 $(call tool,otter,t,$(LKT_) hal/hal_otter.c)
+# build/lives: the album's life entries (album.c life_seen, its hooks in small.c fish.c signs.c): found near and in view, not behind, far or walled off; an old profile keeps its finds; the pictures
+$(call tool,lives,t,$(LKT_) hal/hal_lives.c)
 # build/dark [flags]: the dark (siege.c's dark_* rules): bands for every policy, or one line per policy for a question
 $(call tool,dark,t,$(LKT_) hal/hal_dark.c)
 # build/vaults, build/keeps: the minutes and hours layers (vaults.c, keeps.c)
@@ -256,10 +258,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title title-bands gov gov-night places \
-        names wonders diary trail report alloc night craft whole pets food hunger fish otter dark vaults keeps marches ruins climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
+        names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark vaults keeps marches ruins climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
 LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title title-bands gov gov-night places names balance wonders diary trail \
-        report alloc night craft tiles sound whole pets food hunger fish otter dark vaults keeps marches ruins climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
+        report alloc night craft tiles sound whole pets food hunger fish otter lives dark vaults keeps marches ruins climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless
 

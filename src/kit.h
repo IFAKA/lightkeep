@@ -81,6 +81,7 @@ void kit_slot_pop(uint16_t *fb, int x, int y, const slot_t *s, bool hi, int lift
 void kit_count(uint16_t *fb, int x, int y, int n);              /* a count in a 22 x 22 cell's corner */
 int  kit_chip(uint16_t *fb, int x, int y, int id, const char *s, tone_t t);   /* icon + text; width (fb 0: only that) */
 void kit_pixmap(uint16_t *fb, int x, int y, const char *const rows[8]);       /* 8 x 8 art at 2 px: letters name colours */
+void kit_pixmap16(uint16_t *fb, int x, int y, const char *const rows[16], look_t look);   /* 16 x 16 art at 1 px; KI_SHADOW: its dark outline (not found) */
 void kit_compass(uint16_t *fb, int x, int y, int way, tone_t t);              /* an arrow in 18 x 18; way 0..15 clockwise from up */
 void kit_label(uint16_t *fb, int x, int y, int w, int h);       /* the dark plate of a HUD chip, with its gold line */
 void kit_logo(uint16_t *fb, int x, int w, int y, const char *s);   /* the game's name in block letters, centred in x .. x + w */

@@ -46,7 +46,8 @@ typedef struct {
 enum { AR_LIGHTS, AR_PETS, AR_GROW, AR_BUILD, AR_DEEP, AR_RACE, AR_STAR, NARM };
 
 /* The player profile (slot 0): shared by all worlds. */
-#define ALBUM_WORDS 3
+#define ALBUM_WORDS 3                      /* the profile's first words of album bits (its middle: they cannot grow) */
+#define ALBUM_MORE  1                      /* more words at the profile's end (older files end before them: all 0): finds 96 .. 127 */
 enum { NIGHTS_GENTLE, NIGHTS_NORMAL, NIGHTS_NONE };
 typedef struct {
     uint8_t  music, sound, nights, hat;    /* hat: the player's own (wardrobe) */
@@ -65,6 +66,7 @@ typedef struct {
     uint16_t arm_a[NARM], arm_b[NARM];     /* each arm's discounted successes and failures, in 1/256 */
     uint16_t visits;                       /* visits settled */
     uint8_t  motion;                       /* VIEW MOTION: 0 full (the step's bob and sway), 1 calm (none: easier on some eyes) */
+    uint32_t album_more[ALBUM_MORE];       /* album entries 96 on (life seen, album.c) */
 } settings_t;
 enum { SEASONS_NORTH, SEASONS_SOUTH, SEASONS_OFF };
 enum { SPRING, SUMMER, AUTUMN, WINTER };

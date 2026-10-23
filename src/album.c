@@ -33,10 +33,13 @@ const album_t album[] = {
     {AL_PLACE, PL_LAND0 + 4}, {AL_PLACE, PL_LAND0 + 5}, {AL_PLACE, PL_LAND0 + 6},
     {AL_PLACE, PL_GIFT},                       /* a present that came down by day, opened */
     {AL_MOB, MOB_FOX},                         /* the land's hunter, seen at dusk */
+    {AL_LIFE, LV_FROG}, {AL_LIFE, LV_BAT}, {AL_LIFE, LV_MOTH}, {AL_LIFE, LV_DRAGONFLY}, {AL_LIFE, LV_HERON}, {AL_LIFE, LV_MOUSE},
+    {AL_LIFE, LV_OTTER}, {AL_LIFE, LV_STRIDER}, {AL_LIFE, LV_CRAYFISH}, {AL_LIFE, LV_WORM}, {AL_LIFE, LV_CRICKET},
+    {AL_LIFE, LV_BLIND}, {AL_LIFE, LV_SPIDER}, {AL_LIFE, LV_FISH},   /* small life seen close (life_seen): these NLV go last, in LV_ order */
 };
 const int nalbum = (int)(sizeof album / sizeof album[0]);
 
-_Static_assert(sizeof album / sizeof album[0] <= ALBUM_WORDS * 32, "album bits");
+_Static_assert(sizeof album / sizeof album[0] <= (ALBUM_WORDS + ALBUM_MORE) * 32, "album bits");
 
 static const char *const place_name[PL_ISLAND] = {
     "A DUNGEON", "THE DEEP CAVES", "A MOUNTAIN TOP", "THE DESERT", "THE DEEP SEA", "A PET FRIEND",
@@ -51,6 +54,52 @@ static const uint8_t place_icon[PL_ISLAND] = {MOSSY, GEM_ORE, SNOW, SAND, WATER,
 _Static_assert(PL_LAND0 == PL_ISLAND + NWK && PL_GIFT == PL_LAND0 + NWK && NPLACE == PL_GIFT + 1, "the wonders, then their lands, then the present");
 static const char *place_of(int id) { return id == PL_GIFT ? "A PRESENT" : id >= PL_LAND0 ? land_name[id - PL_LAND0] : id >= PL_ISLAND ? wonder_name[id - PL_ISLAND] : place_name[id]; }
 static int place_icon_of(int id) { return id == PL_GIFT ? CHEST : id >= PL_LAND0 ? BLOOM : id >= PL_ISLAND ? wonder_icon[id - PL_ISLAND] : place_icon[id]; }
+
+/* ---------- life seen (LIFE.md 9): found by seeing it close ---------- */
+
+static const char *const life_name[NLV] = {"FROG", "BAT", "MOTH", "DRAGONFLY", "HERON", "MOUSE", "OTTER", "WATER STRIDER", "CRAYFISH", "WORM",
+                                           "CAVE CRICKET", "BLIND WHITE FISH", "SPIDER", "FISH"};
+static const char *const life_hint[NLV] = {
+    "ON A POND BANK, WARM AND WET", "AT DUSK, NEAR A CAVE OR AN OLD TREE", "AT A LIGHT ON A WARM NIGHT", "OVER WATER IN THE WARM SUN",
+    "BY WATER WITH FISH, AT DAWN", "BY OPEN FOOD, AT NIGHT", "BY A RIVER FULL OF FISH", "ON STILL WATER, WARM AND SUNNY",
+    "ON STONES IN CLEAR SHALLOWS", "ON WET GROUND, AFTER RAIN", "DEEP IN A CAVE WITH LIFE", "IN THE DEEP WATER OF A CAVE",
+    "A WEB AT A CAVE'S MOUTH", "LOOK INTO CLEAR WATER",
+};
+static const char *const life_art[NLV][16] = {
+    {"................", "................", "...oo......oo...", "..osso....osso..", "..oeso....oseo..", ".ommmmmmmmmmmmo.", ".mmmmmmmmmmmmmm.", ".mmmmeeeeeemmmm.", "..mmmmmmmmmmmm..", "..mlmmmmmmmmlm..", ".mmlmmmmmmmmlmm.", ".mmmmmmmmmmmmmm.", "mmm.mmmmmmmm.mmm", "mmm..oooooo..mmm", "oo............oo", "................"},   /* frog */
+    {"................", "................", "......h..h......", "h.....hhhh.....h", "hh...hwhhwh...hh", "hhh.hhhhhhhh.hhh", "hhhhhhhhhhhhhhhh", "hhhhhhhhhhhhhhhh", "hh.hhhhhhhhhh.hh", "h..h.hhhhhh.h..h", "...h..hhhh..h...", "................", "................", "................", "................", "................"},   /* bat */
+    {"................", ".....d....d.....", "......d..d......", "..nn..dddd..nn..", ".nwwn.dddd.nwwn.", "nwwdwnddddnwdwwn", "nwdwwnnddnnwwdwn", "nwwwwwnnnnwwwwwn", ".nwwwwnnnnwwwwn.", ".nnwwwnnnnwwwnn.", "..nnnnn..nnnnn..", "...nnn....nnn...", "................", "................", "................", "................"},   /* moth */
+    {"................", "......eeee......", ".......ff.......", "cccccc.ff.cccccc", "ccccccwffwcccccc", ".cccc..ff..cccc.", "cccccccffccccccc", "cccccc.ff.cccccc", ".ccc...ff...ccc.", ".......ff.......", ".......ff.......", ".......ff.......", ".......ff.......", ".......ee.......", "................", "................"},   /* dragonfly */
+    {"................", "...gg...........", "..gegg..........", "sssgg...........", "..gg............", "..gg............", "...gg...........", "...gggg.........", "..ggggggg.......", ".pggggggggk.....", "..pgggggggkk....", "...pppggggk.....", "....ggggk.......", ".....s..s.......", ".....s..s.......", "....ss..ss......"},   /* heron */
+    {"................", "................", "................", "................", "....nn..........", "...nqqn.........", "..nnnnnnn.......", ".nnenndnnn......", "nnnnnnnnnnn.....", "qnnnnnnnnnnn....", ".nnnnnnnnnnnn...", "..nnnnnnnnnnnq..", "...dnnnnnndn..q.", "....dd...dd..qq.", "................", "................"},   /* mouse */
+    {"................", "................", "................", "................", "................", "...dd...........", "..dddd..........", ".ddedddd........", ".dnnnddddd......", "..nnnddddddd....", "...ddddddddddd..", "....dddddddddddd", "....nndddddddddd", ".....nn.ddd..dd.", "................", "................"},   /* otter */
+    {".......kk.......", ".......kk.......", "hh.....kk.....hh", ".hhhh..kk..hhhh.", ".....hhkkhh.....", "hhhhhhhkkhhhhhhh", ".....hhkkhh.....", ".hhhh..kk..hhhh.", "hh.....kk.....hh", ".......kk.......", ".......kk.......", "..cccccccccccc..", ".c............c.", "................", "................", "................"},   /* strider */
+    {"................", "..aa........aa..", ".aaaa......aaaa.", ".aa.aa....aa.aa.", ".aa..a....a..aa.", "..a..........a..", "..aaaa....aaaa..", "...aaaaaaaaaa...", "..aaaaaaaaaaaa..", "..aeaaaaaaaaea..", "...aaaaaaaaaa...", "..aaaaaaaaaaaa..", "...aaaaaaaaaa...", "....aaaaaaaa....", ".....aaaaaa.....", "......aaaa......"},   /* crayfish */
+    {"................", "................", "................", "................", "................", "................", "................", "...qqqq.........", "..qqqqqqq.......", ".qqeqqqqqq......", ".qqqqqq.qqq.....", "..qqq....qqq....", "..........qqq...", "...........qq...", "................", "................"},   /* worm */
+    {"................", "h...............", ".h..............", "..h.............", "...hhh..........", "..hhehh.........", "..hhhhhhhh......", "...hhhhhhhhh....", "....hhhhhhhhh...", "...h.hhhhhhhhh..", "..h..h...h..hh..", ".h..h.....h..h..", "h..h.......h..h.", "................", "................", "................"},   /* cricket */
+    {"................", "................", "................", "................", "................", "......pppp......", "....pwwwwwp.....", "..pwwwwwwwwwp.pp", ".pwwwwwwwwwwwppp", ".pqwwwwwwwwwwppp", "..pwwwwwwwwwp.pp", "...ppwwwwwp.....", ".....pppppp.....", "................", "................", "................"},   /* blind */
+    {"................", "................", ".k............k.", "k.k..........k.k", "k..k.kkkkkk.k..k", ".k.kkkekkekkk.k.", "k.kkkkkkkkkkkk.k", "..kkkkkkkkkkkk..", "k.kkkkkkkkkkkk.k", ".k.kkkkkkkkkk.k.", "k..kkkkkkkkkk..k", "k...kkk..kkk...k", "k..............k", "................", "................", "................"},   /* spider */
+    {"................", "................", "................", "................", "................", ".....cccc.......", "...cccccccc.....", "..cccwcccccc..c.", ".ccecwcccccc.ccc", ".cccccccccccccc.", "..cccccccccc.cc.", "...ccwwwwcc...c.", ".....cccc.......", "................", "................", "................"},   /* fish */
+};   /* 16 x 16, a letter a colour (kit.c): drawn so each tells from the others small, and dark when not found */
+_Static_assert(sizeof album / sizeof album[0] >= NLV, "the life entries");
+
+bool life_known(int lv) { return album_has(nalbum - NLV + lv); }
+
+/* A life at x, y, z: found when within reach of the eye, in front (60 degrees of the look) and with nothing opaque between. */
+void life_seen(int lv, float x, float y, float z, float reach)
+{
+    if (life_known(lv) || !in_world) return;
+    float dx = x - P.x, dy = y - (P.y + 1.6f), dz = z - P.z, h2 = dx * dx + dz * dz, d2 = h2 + dy * dy;
+    if (d2 > reach * reach) return;
+    float dot = dx * fcos(P.yaw) + dz * fsin(P.yaw);
+    if (h2 > 1.0f && (dot <= 0 || dot * dot < 0.25f * h2)) return;
+    int n = (int)(sqrtf(d2) * 2) + 1;
+    for (int i = 1; i < n; i++) {                          /* half a block at a time, eye to it */
+        float f = (float)i / (float)n;
+        if (bflag[get(ffloor(P.x + dx * f), ffloor(P.y + 1.6f + dy * f), ffloor(P.z + dz * f))] & F_OPAQUE) return;
+    }
+    album_find(AL_LIFE, lv);
+}
 
 /* ---------- hats ---------- */
 
@@ -79,7 +128,8 @@ bool hat_unlocked(int h)
 
 /* ---------- the album ---------- */
 
-bool album_has(int k) { return (S.album[k >> 5] >> (k & 31)) & 1; }
+static uint32_t *album_word(int k) { return k >> 5 < ALBUM_WORDS ? &S.album[k >> 5] : &S.album_more[(k >> 5) - ALBUM_WORDS]; }
+bool album_has(int k) { return (*album_word(k) >> (k & 31)) & 1; }
 bool album_item(int id) { for (int k = 0; k < nalbum; k++) if (album[k].kind == AL_ITEM && album[k].id == id) return album_has(k); return false; }
 
 /* Known by possession (Minecraft's recipe book, Valheim): a recipe shows once its result or one of its ingredients
@@ -104,6 +154,7 @@ const char *album_name(int k)
 {
     if (album[k].kind == AL_ITEM) return items[album[k].id].name;
     if (album[k].kind == AL_MOB) return mob_name(album[k].id);
+    if (album[k].kind == AL_LIFE) return life_name[album[k].id];
     return place_of(album[k].id);
 }
 
@@ -112,6 +163,7 @@ const char *album_hint(int k)
 {
     if (album[k].kind == AL_PLACE) return album[k].id == PL_GIFT ? "BY DAY, A LANTERN BRINGS ONE" : album[k].id >= PL_LAND0 ? "LIGHT ITS WONDER, COME BACK TOMORROW" :
                                           album[k].id >= PL_ISLAND ? wonder_hint[album[k].id - PL_ISLAND] : place_hint[album[k].id];
+    if (album[k].kind == AL_LIFE) return life_hint[album[k].id];
     if (album[k].kind == AL_MOB) return album[k].id == MOB_OWL ? "LIGHT A GIANT TREE" : album[k].id == MOB_FOX ? "WATCH THE GRASS AT DUSK" : "GO NEAR ONE ON GRASS";
     int id = album[k].id;
     for (int r = 0; r < nrecipes; r++)
@@ -127,7 +179,7 @@ void album_find(int kind, int id)
     int k = 0;
     while (k < nalbum && !(album[k].kind == kind && album[k].id == id)) k++;
     if (k == nalbum || album_has(k)) return;
-    S.album[k >> 5] |= 1u << (k & 31);                    /* kept and measured, not announced: the lists are muted */
+    *album_word(k) |= 1u << (k & 31);                    /* kept and measured, not announced: the lists are muted */
     SES.finds++;
     trail(TK_FIND, k);
     settings_save();
@@ -139,6 +191,8 @@ void album_icon(uint16_t *fb, int x, int y, int k, bool found)
     if (a->kind == AL_ITEM) {
         if (found) kit_item(fb, x, y, a->id, KI_NORMAL);
         else kit_item(fb, x, y, a->id, KI_SHADOW);
+    } else if (a->kind == AL_LIFE) {
+        kit_pixmap16(fb, x, y, life_art[a->id], found ? KI_NORMAL : KI_SHADOW);
     } else if (a->kind == AL_MOB) {
         draw_creature(fb, x + (a->id == MOB_BOAR || a->id == MOB_FOX ? 2 : 4), y + 4,
                       1, a->id, NULL, HAT_NONE, !found);

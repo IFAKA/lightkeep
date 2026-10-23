@@ -409,6 +409,12 @@ static void scan(void)                     /* the nearest FISH_SHOW squares with
     if (cn && !(life_on & 2)) trail(TK_HERON, 4);
     if (bn && !(life_on & 4)) trail(TK_CAVE, 2 | 1 << 2 | CZ_DEEP << 4);
     life_on = (uint8_t)((sn > 0) | (cn > 0) << 1 | (bn > 0) << 2);
+    static const uint8_t lv[5] = {LV_FISH, 0, LV_STRIDER, LV_CRAYFISH, LV_BLIND};   /* what the album holds of them (a tadpole cloud: none) */
+    for (int k = 0; k < nshow; k++) {                      /* the nearest first: the first one close in view (album.c) */
+        int p = show[k].pad;
+        if (p == 1 || life_known(lv[p])) continue;
+        life_seen(lv[p], (float)show[k].x + 0.5f, (float)show[k].y - 0.3f, (float)show[k].z + 0.5f, p == 0 ? 7 : 8);
+    }
 }
 
 void fish_pin(int x, int z, int pad)       /* (tests) a strider (2) or crayfish (3) kept at this water; 0 none */

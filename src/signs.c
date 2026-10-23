@@ -181,7 +181,9 @@ void signs_tick(uint32_t frame)
     if (kill_age() < 128 && (float)(kx - ffloor(P.x)) * (float)(kx - ffloor(P.x)) + (float)(kz - ffloor(P.z)) * (float)(kz - ffloor(P.z)) < 4.0f
         && (mx != kx || mz != kz)) { mx = kx; mz = kz; trail(TK_SIGN, SG_KILL | kboar << 3); }
     if (wwet) for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {   /* worms walked by: once a square */
-        if (!worms_square(gx + dx, gz + dz, &o) || (gx + dx == wmx && gz + dz == wmz)) continue;
+        if (!worms_square(gx + dx, gz + dz, &o)) continue;
+        life_seen(LV_WORM, o.x, o.y, o.z, 3);                  /* (seen at a few blocks, in view: album.c) */
+        if (gx + dx == wmx && gz + dz == wmz) continue;
         float ex = o.x - P.x, ez = o.z - P.z;
         if (ex * ex + ez * ez > 2.0f * 2.0f) continue;
         wmx = (int16_t)(gx + dx); wmz = (int16_t)(gz + dz);
@@ -488,6 +490,7 @@ static void webs_tick(uint32_t frame)
         const sign_see_t *o = &l[k];
         float ex = o->x - P.x, ez = o->z - P.z;
         int gx = ffloor(o->x / SIGN_G), gz = ffloor(o->z / SIGN_G);
+        if (o->look & WEB_SPIDER) life_seen(LV_SPIDER, o->x, o->y, o->z, 4);   /* its spider at the hub, in view */
         if (ex * ex + ez * ez < 0.55f * 0.55f && o->y + 0.4f > P.y && o->y - 0.4f < P.y + 1.7f) { webs_break(gx, gz); continue; }   /* walked through */
         if (frame % 8 == 0 && ex * ex + ez * ez < 2.5f * 2.5f && (gx != wsx || gz != wsz)) {   /* walked by: once a square */
             wsx = (int16_t)gx; wsz = (int16_t)gz; webs_seen++;

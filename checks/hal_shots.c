@@ -190,6 +190,7 @@ int main(int argc, char **argv)
 
     /* pets: tame a bunny with seeds, name it, give it a hat */
     S.album[0] = 0xFFFFFFFFu; S.album[1] = 0x3FFFFFu;    /* most of the album: hats unlocked */
+    S.album[2] |= 0x80000000u; S.album_more[0] = 0x2555u;   /* some of the lives found (frog, moth, ...), the rest in shadow */
     mobs_clear();
     P.pitch = -0.5f; P.yaw += PI_F;
     mobs[0] = (mob_t){.type = MOB_BUNNY, .hp = 10, .mx = 1};
@@ -896,6 +897,18 @@ int main(int argc, char **argv)
             tap(BTN_B);
             idle(30);
         }
+    }
+    {                                                   /* the album: the lives are its last rows, some found, the rest in shadow */
+        menu_open(SC_ALBUM, 0);
+        idle(10);
+        for (int i = 0; i < 9; i++) tap(BTN_DOWN);
+        for (int i = 0; i < 5; i++) tap(BTN_RIGHT);
+        idle(4);
+        shot("61-album-lives");                         /* on the frog: found */
+        tap(BTN_RIGHT); tap(BTN_RIGHT); idle(4);
+        shot("61b-album-lives-unfound");                /* on the moth: not found, its hint only */
+        tap(BTN_B);
+        idle(30);
     }
     {                                                   /* the TOWNS tab: its detail wraps and scrolls */
         menu_open(SC_GOALS, 1);
