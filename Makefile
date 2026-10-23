@@ -171,6 +171,9 @@ $(call tool,slots,t,$(LKT_) hal/hal_slots.c)
 # build/harm: harm from hunters (mobs.c hunter_mind, life.h, LIFE.md 12): only a hunter whose window (pack, hunger) holds 70 kg and who is bold;
 # signs before every bite; light drives it off; 2-4 days after full moon 2-6x the nights round it (R8); a Gloom's night plus theirs is bounded
 $(call tool,harm,t,$(LKT_) hal/hal_harm.c)
+# build/loop: the Minecraft-only test (PLAN 17.5 3-4): a farming, storing player over 6 nights through the game's own spawn: rich meets hungry hunters by night 1-4, lean fewer,
+# neither wins over 60%; light at the store, baseline (bands with --bands)
+$(call tool,loop,t,$(LKT_) hal/hal_loop.c)
 # build/fauna: wild ones made by their land, no fixed species: masses by cold and openness, every plan and hunter's
 # name somewhere, the small met more (heads), speed (Hirt), flight and blows, prey (Carbone), herds (Jarman) by mass
 $(call tool,fauna,t,$(LKT_) hal/hal_fauna.c)
@@ -241,10 +244,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title title-bands places \
-        names wonders diary trail report alloc night craft whole pets food hunger fish dark vaults keeps marches ruins climate body wild life kinds hunt slots harm floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
+        names wonders diary trail report alloc night craft whole pets food hunger fish dark vaults keeps marches ruins climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
 LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title title-bands places names balance wonders diary trail \
-        report alloc night craft tiles sound whole pets food hunger fish dark vaults keeps marches ruins climate body wild life kinds hunt slots harm floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
+        report alloc night craft tiles sound whole pets food hunger fish dark vaults keeps marches ruins climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless
 

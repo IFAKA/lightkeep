@@ -58,6 +58,7 @@ bodies   build/bodies
 hunt     build/hunt
 slots    build/slots
 harm     build/harm
+loop     build/loop
 floor    build/floor
 storm    build/storm
 water    build/water
