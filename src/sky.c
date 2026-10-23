@@ -107,6 +107,9 @@ void sky_init(void)
 int moon_phase(void)                                        /* 0..1023 round the month: 0 new, 512 full */
 {
     uint32_t d = svc_today();
+#ifdef LK_DEV
+    if (d) d += (uint32_t)dev_days;                         /* a developer moved the moon (dev.h) */
+#endif
     if (!d) return 512;
     float f = ((float)d - NEWMOON_2000 + 0.5f) / SYNODIC;
     f -= (float)(int)f;

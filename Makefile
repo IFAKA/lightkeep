@@ -193,6 +193,9 @@ $(call tool,harm,t,$(LKT_) hal/hal_harm.c)
 # build/loop: the Minecraft-only test (PLAN 17.5 3-4): a farming, storing player over 6 nights through the game's own spawn: rich meets hungry hunters by night 1-4, lean fewer,
 # neither wins over 60%; light at the store, baseline (bands with --bands)
 $(call tool,loop,t,$(LKT_) hal/hal_loop.c)
+
+# build/dev: one night or camp in real survival, fast (./dev.sh run; games/lightkeep/dev.c). Not in the checks: a developer tool
+$(call tool,dev,t,$(LKT_) hal/hal_dev.c)
 # build/fauna: wild ones made by their land, no fixed species: masses by cold and openness, every plan and hunter's
 # name somewhere, the small met more (heads), speed (Hirt), flight and blows, prey (Carbone), herds (Jarman) by mass
 $(call tool,fauna,t,$(LKT_) hal/hal_fauna.c)
@@ -264,7 +267,7 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 # build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
-BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title title-bands gov gov-night places \
+BINS := dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title title-bands gov gov-night places \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
 LK_CHECKS := headless-lk headless-lk-night caves shots grid doors grave title title-bands gov gov-night places names balance wonders diary trail \

@@ -93,7 +93,7 @@ static void put_mouths(int policy)
 static void put_store(int policy)
 {
     int bx = hx + 8, crops = policy == P_LEAN ? 2 : 8;
-    for (int i = 0; i < crops; i++) { int x = bx - 3 + i % 4, z = hz - 2 + i / 4 * 4; set_block(x, gy - 1, z, FARMLAND); set_block(x, gy, z, CROP2); }
+    dev_crops(bx, hz, gy, crops);                                      /* (dev.c: the same plot ./dev.sh puts beside you) */
     put_crops = crops;
     put_mouths(policy);
 }

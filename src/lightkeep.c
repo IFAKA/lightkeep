@@ -112,7 +112,7 @@ bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a 
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + climate_ram() + body_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + keeps_ram() + marches_ram() + siege_ram() + travel_ram() + alloc_ram() + audio_ram() + eco_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + fish_ram() + dens_ram() + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + climate_ram() + body_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + keeps_ram() + marches_ram() + siege_ram() + travel_ram() + alloc_ram() + audio_ram() + eco_ram() + dev_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + fish_ram() + dens_ram() + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
@@ -487,6 +487,9 @@ void start_world(int slot, int mode)
     }
     if (mode < 0) mode = MODE_SURVIVAL;
     uint32_t today = svc_today();
+#ifdef LK_DEV
+    if (dev_seed() && mode != MODE_DAILY) chosen_seed = dev_seed();     /* developer: LK_DEV_SEED (dev.h) */
+#endif
     uint32_t seed = mode == MODE_DAILY ? today * 2654435761u + 0x5EEDu
                     : chosen_seed ? chosen_seed : (entropy * 2246822519u) ^ (today * 3266489917u) ^ 0x9E3779B9u;
     seed &= 0x3FFFFFFFu;                                       /* 30 bits: a 6-letter world code */
@@ -528,6 +531,9 @@ void start_world(int slot, int mode)
                 }
     }
 #endif
+#ifdef LK_DEV
+    dev_at();
+#endif
     M.sx = P.x; M.sy = P.y; M.sz = P.z;
     if (IS_CREATIVE(mode)) {
         static const uint8_t kit[9] = {GRASS, DIRT, STONE, COBBLE, PLANKS, LOG, STONEBRICK, TORCH, SAND};
@@ -535,6 +541,9 @@ void start_world(int slot, int mode)
         P.flying = false;
     }
     show_world();
+#ifdef LK_DEV
+    dev_start();
+#endif
     scr = SC_PLAY;
     if (cur_slot > 0) save_world(cur_slot);
     if (IS_CREATIVE(mode)) toast("CREATIVE MODE", "UP / F: FLY  E: BLOCKS");
@@ -1602,6 +1611,9 @@ void game_update(const input_t *in)
     in = &k;
     world_job_apply();                     /* (the columns the last frame's job made) */
     frame++;
+#ifdef LK_DEV
+    dev_frame();
+#endif
     diary_input(in);
     ui_kbm = in->kbm;
     entropy = entropy * 31u + in->held + (uint32_t)(uint8_t)in->lx * 7u + (uint32_t)(uint8_t)in->rx * 13u + frame;

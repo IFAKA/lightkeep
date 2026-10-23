@@ -268,6 +268,7 @@ typedef struct {
 #include "trail.h"
 #include "diary.h"
 #include "tally.h"
+#include "dev.h"
 #include "alloc.h"
 
 /* ---------- game flow and player (lightkeep.c) ---------- */
