@@ -3069,9 +3069,14 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
    is not water or a plant (flat4) is filled from them alone; any other splits into four cells of G rays, which trace what they
    always did: the edges' middles, the centre and the middle of the left and right edges, then flat cells interpolate, others
    trace their inner rays. */
+#ifndef LK_L4MASK
+#define LK_L4MASK (7u << 8 | 1u << 30 | 1u << 31)   /* the key bits that are light only (level, cloud shadow, torch; the sun shadow, bit 27, below): corners that differ in no others are one face, and the cell blends the light */
+#endif
 static inline bool flat4(const samp_t *A, const samp_t *B, const samp_t *C, const samp_t *D)
 {
-    if (A->key != B->key || A->key != C->key || A->key != D->key) return false;
+    if ((((unsigned)(A->key ^ B->key) | (unsigned)(A->key ^ C->key) | (unsigned)(A->key ^ D->key)) & ~(unsigned)(LK_L4MASK | 1u << 27)) != 0) return false;
+    { int n27 = ((A->key >> 27) & 1) + ((B->key >> 27) & 1) + ((C->key >> 27) & 1) + ((D->key >> 27) & 1); if (n27 == 2) return false; }   /* (a sun shadow's edge across the cell, two against two: the cell splits; one against three it blends, the odd corner's spot) */
+    if (A->key != B->key || A->key != C->key || A->key != D->key) { if (!A->key || !B->key || !C->key || !D->key) return false; }
     if (!A->key) return (A->t >= TCAP) == (B->t >= TCAP) && (A->t >= TCAP) == (C->t >= TCAP) && (A->t >= TCAP) == (D->t >= TCAP);   /* (sky and fog misses never share a patch) */
     if (!(A->b != WATER && !(bflag[A->b] & F_CROSS) && A->t < TCAP && B->t < TCAP && C->t < TCAP && D->t < TCAP)) return false;
     int tx = A->t > B->t ? A->t : B->t; if (C->t > tx) tx = C->t; if (D->t > tx) tx = D->t;
