@@ -767,13 +767,16 @@ static void add_puff(const vis_t *body, int left, int lvl, int fog)
 static void add_pal(float x, float y, float z, float sw, float sh, const uint8_t *px, int w, int h, const uint16_t *c, int nc, bool glow, uint16_t rim);
 static __attribute__((noinline)) void add_den_sleeper(const mob_t *m, float w)
 {
-    static const uint8_t curl[40] = {0, 0, 1, 1, 1, 1, 1, 1, 0, 0,
-                                     0, 1, 1, 1, 1, 1, 1, 1, 1, 0,
-                                     2, 1, 1, 1, 1, 1, 1, 1, 2, 2,
-                                     2, 2, 1, 1, 1, 1, 1, 1, 1, 0};
-    const uint16_t pal[2] = {RGB565(158, 110, 70), RGB565(232, 214, 184)};
-    float sw = w * 1.05f, sh = sw * 0.42f;
-    add_pal(m->x, m->y + sh * 0.5f, m->z, sw, sh, curl, 10, 4, pal, 2, false, scale565(pal[0], 4));
+    /* 1 the coat, 2 the tail's pale tip, 3 the closed eye (a dark line), 4 the shadow in the ring of the body; head to the left, ears up */
+    static const uint8_t curl[72] = {0, 1, 0, 1, 0, 0, 1, 1, 1, 1, 0, 0,
+                                     1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0,
+                                     1, 3, 3, 1, 2, 2, 1, 4, 4, 1, 1, 1,
+                                     1, 1, 1, 2, 2, 1, 4, 4, 4, 4, 1, 1,
+                                     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0,
+                                     0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0};
+    const uint16_t pal[4] = {RGB565(170, 112, 66), RGB565(240, 224, 196), RGB565(30, 20, 14), RGB565(96, 62, 38)};
+    float sw = w * 1.15f, sh = sw * 0.5f;
+    add_pal(m->x, m->y + sh * 0.5f, m->z, sw, sh, curl, 12, 6, pal, 4, false, RGB565(24, 16, 10));
 }
 
 /* A sprite stands upright and turns only around its vertical axis: its top and
@@ -1488,7 +1491,7 @@ static void add_fish(void)
             add_shape(o.x, o.y + h * 0.5f + o.s * 0.06f, o.z, o.s * 0.8f, h * 0.9f, cray[o.dir & 1], 8, 3, RGB565(176, 70, 40), false);
         }
         else if (o.kind == FV_SWIM || o.kind == FV_SCHOOL || o.kind == FV_BLIND) {   /* fish seen in clear water: dark, paler the deeper (a cave's blind ones: white) */
-            uint16_t c = o.kind == FV_BLIND ? RGB565(214, 226, 228) : (o.look & 15) == 1 ? RGB565(20, 30, 32) : RGB565(34, 50, 56);
+            uint16_t c = o.kind == FV_BLIND ? RGB565(238, 212, 214) : (o.look & 15) == 1 ? RGB565(20, 30, 32) : RGB565(34, 50, 56);
             float a = (float)o.dir * (6.2832f / 256), hx = fcos(a), hz = fsin(a);
             float side = hx * cam.rx + hz * cam.rz;   /* its heading across the view: +1 swimming right */
             if (o.kind == FV_SCHOOL) {
@@ -1510,7 +1513,12 @@ static void add_fish(void)
                 float across = fabsf(side), w = o.s * (0.35f + 0.65f * across), h = o.s * 0.5f * (el > 0.45f ? el : 0.45f);
                 float px = w / d * (RW * 0.5f) / cam.th;
                 if (px < 2.5f) continue;
-                if (across < 0.4f) add_shape(o.x, o.y + h * 0.5f, o.z, w, h, shade, 6, 2, c, false);   /* end on */
+                if (across < 0.4f && o.kind != FV_BLIND) add_shape(o.x, o.y + h * 0.5f, o.z, w, h, shade, 6, 2, c, false);   /* end on */
+                else if (px >= 6 * (o.kind == FV_BLIND ? 0.6f : 1.0f) && o.kind == FV_BLIND) {   /* a spindle with a forked tail, pale pink-white, no eye */
+                    static const uint8_t blindr[36] = {1, 1, 0, 0, 1, 1, 1, 0, 0,  0, 1, 1, 1, 1, 1, 1, 1, 1,  0, 1, 1, 1, 1, 1, 1, 1, 1,  1, 1, 0, 0, 1, 1, 1, 0, 0},
+                        blindl[36] = {0, 0, 1, 1, 1, 0, 0, 1, 1,  1, 1, 1, 1, 1, 1, 1, 1, 0,  1, 1, 1, 1, 1, 1, 1, 1, 0,  0, 0, 1, 1, 1, 0, 0, 1, 1};
+                    add_shape(o.x, o.y + h * 0.5f, o.z, (w < o.s * 0.8f ? o.s * 0.8f : w) * 1.15f, h * 1.2f, side < 0 ? blindl : blindr, 9, 4, c, false);
+                }
                 else if (px >= 6) add_shape(o.x, o.y + h * 0.5f, o.z, w, h, fish7[side < 0], 7, 3, c, false);
                 else add_shape(o.x, o.y + h * 0.5f, o.z, w, h * 0.6f, dash, 3, 1, c, false);
             }
@@ -1659,11 +1667,21 @@ static void add_small(void)
 /* The signs of a den and of a cave floor (dens.c): bones, a musk stain, guano and what lives on it, pale fungus. Cold: a function of its own. */
 static __attribute__((noinline)) void add_cave_sign(const sign_see_t *o)
 {
-    static const uint8_t bone[12] = {1, 1, 1, 1, 0, 1,  0, 1, 0, 0, 1, 0}, ribs[12] = {1, 0, 1, 0, 1, 0,  1, 1, 1, 1, 1, 1},
-        stain[12] = {0, 1, 0, 1,  1, 1, 1, 1,  0, 1, 1, 0}, guano[8] = {0, 1, 1, 0, 1, 1, 1, 1}, specks[10] = {1, 0, 0, 1, 0,  0, 1, 0, 0, 1},
+    static const uint8_t stain[12] = {0, 1, 0, 1,  1, 1, 1, 1,  0, 1, 1, 0}, guano[8] = {0, 1, 1, 0, 1, 1, 1, 1}, specks[10] = {1, 0, 0, 1, 0,  0, 1, 0, 0, 1},
         cap[12] = {0, 1, 0, 0, 1, 0,  1, 1, 1, 1, 1, 1}, stalk[6] = {0, 1, 0, 0, 1, 0};
     switch (o->kind) {
-    case SG_BONES: add_shape(o->x, o->y + 0.03f, o->z, 0.5f, 0.12f, o->look & 1 ? ribs : bone, 6, 2, RGB565(214, 206, 186), false); break;
+    case SG_BONES: {                               /* a small skull, a long bone with knobbed ends (a second one by the look), a few paw prints leading in; all with a dark rim */
+        static const uint8_t skull[25] = {0, 1, 1, 1, 0,  1, 1, 1, 1, 1,  1, 2, 1, 2, 1,  0, 1, 1, 1, 0,  0, 1, 2, 1, 0},
+            lbone[24] = {1, 1, 0, 0, 0, 0, 1, 1,  0, 1, 1, 1, 1, 1, 1, 0,  1, 1, 0, 0, 0, 0, 1, 1}, paw[20] = {0, 1, 0, 1, 0,  1, 0, 0, 0, 1,  0, 1, 1, 1, 0,  0, 1, 1, 1, 0};
+        const uint16_t bp[2] = {RGB565(226, 218, 196), RGB565(20, 16, 12)}, pp[1] = {RGB565(52, 40, 30)};
+        uint16_t rim = RGB565(22, 18, 14);
+        add_pal(o->x - 0.16f, o->y + 0.11f, o->z, 0.22f, 0.22f, skull, 5, 5, bp, 2, false, rim);
+        add_pal(o->x + 0.2f, o->y + 0.07f, o->z + 0.02f, 0.46f, 0.14f, lbone, 8, 3, bp, 1, false, rim);
+        if (o->look & 1) add_pal(o->x + 0.02f, o->y + 0.04f, o->z - 0.03f, 0.4f, 0.12f, lbone, 8, 3, bp, 1, false, rim);
+        for (int k = 0; k < 2; k++)
+            add_pal(o->x - 0.55f - 0.4f * (float)k, o->y + 0.07f, o->z + (k & 1 ? 0.08f : -0.06f), 0.16f, 0.14f, paw, 5, 4, pp, 1, false, rim);
+        break;
+    }
     case SG_MUSK: add_shape(o->x, o->y + 0.02f, o->z, 0.5f, 0.2f, stain, 4, 3, RGB565(34, 26, 18), false); break;   /* a dark wet stain, a few coarse hairs caught in it */
     case SG_GUANO:
         add_shape(o->x, o->y + 0.04f, o->z, 0.44f, 0.16f, guano, 4, 2, RGB565(30, 24, 18), false);

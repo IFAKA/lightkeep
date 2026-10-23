@@ -25,10 +25,11 @@ static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v;
 #define DEN_BIG_KG 8.0f                    /* kg a hunter must be to hold a den (a fox of 6 kg does not: R14 names the bears and wolves) */
 #define PLAYER_KG  70.0f
 
-static struct { int16_t ox, oz; uint32_t ver; int8_t n; den_t d[DEN_N]; uint8_t fl[DEN_N]; } cache = {.n = -1};   /* fl: 1 its hunter put in, 2 found (trail) */
+static uint32_t now;   /* the frame dens_tick last saw */
+static struct { int16_t ox, oz; uint32_t ver, at; int8_t n; den_t d[DEN_N]; uint8_t fl[DEN_N]; } cache = {.n = -1};   /* fl: 1 its hunter put in, 2 found (trail) */
 int dens_seen, dens_hunters;
 
-size_t dens_ram(void) { return sizeof cache + sizeof dens_seen + sizeof dens_hunters; }
+size_t dens_ram(void) { return sizeof cache + sizeof now + sizeof dens_seen + sizeof dens_hunters; }
 void dens_clear(void) { cache.n = -1; }
 
 bool cave_under(void)
@@ -64,6 +65,12 @@ int cave_food(int x, int z)
 {
     int f = eco_plants(x, z) * (96 + eco_soil(x, z) / 2) / 256;     /* (the cell's plants against its own settled ones: a burnt or grazed cell gives less) */
     return clampi(f * clampi(eco_count(x, z, EK_GRAZER), 0, 128) / 128, 0, 255);   /* x the place's own: a bare land's cells carry fewer */
+}
+
+int dens_peek(const den_t **d)           /* the same list, read only: the drawing (either core) never sweeps; dens_tick does, in the update */
+{
+    *d = cache.d;
+    return cache.n > 0 ? cache.n : 0;
 }
 
 static int den_near(int x, int z);          /* a den's reach: the life its mouth gives */
@@ -149,7 +156,7 @@ bool dens_square(int gx, int gz, den_t *d)
 
 static void sweep(void)
 {
-    cache.ox = (int16_t)ox; cache.oz = (int16_t)oz; cache.ver = world_ver; cache.n = 0;
+    cache.ox = (int16_t)ox; cache.oz = (int16_t)oz; cache.ver = world_ver; cache.at = now; cache.n = 0;
     for (int i = 0; i < DEN_N; i++) cache.fl[i] = 0;
     for (int gz = oz / DEN_G - 1; gz <= (oz + WIN) / DEN_G + 1 && cache.n < DEN_N; gz++)
         for (int gx = ox / DEN_G - 1; gx <= (ox + WIN) / DEN_G + 1 && cache.n < DEN_N; gx++)
@@ -158,7 +165,7 @@ static void sweep(void)
 
 int dens_list(const den_t **d)
 {
-    if (cache.n < 0 || cache.ox != ox || cache.oz != oz || cache.ver != world_ver) sweep();
+    if (cache.n < 0 || cache.ox != ox || cache.oz != oz || (cache.ver != world_ver && now - cache.at >= 48)) sweep();   /* (a moved window at once; an edit or a streamed row only once in 48 frames: a sweep is most of this file's cost) */
     *d = cache.d;
     return cache.n;
 }
@@ -228,9 +235,10 @@ bool den_bed(const den_t *d, float *x, float *y, float *z)   /* where its hunter
 
 void dens_tick(uint32_t frame)
 {
-    if (frame % 16) return;
+    now = frame;
     const den_t *d;
-    int n = dens_list(&d);
+    int n = dens_list(&d);   /* every frame: a moved window is swept at once, in the update, so that the drawing only reads */
+    if (frame % 16) return;
     for (int i = 0; i < n; i++) {
         float dx = (float)d[i].x + 0.5f - P.x, dz = (float)d[i].z + 0.5f - P.z;
         if (dx * dx + dz * dz > 7.0f * 7.0f || cache.fl[i] & 2) continue;
@@ -246,7 +254,7 @@ static bool ground(int b) { return b == GRASS || b == DIRT || b == SAND || b == 
 bool den_sign(int x, int z, uint32_t h, sign_see_t *o)
 {
     const den_t *d;
-    int n = dens_list(&d);
+    int n = dens_peek(&d);
     for (int i = 0; i < n; i++) {
         int ex = x - d[i].x, ez = z - d[i].z;
         if (ex * ex + ez * ez > 36 || (ex == 0 && ez == 0)) continue;

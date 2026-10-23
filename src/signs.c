@@ -55,7 +55,7 @@ bool signs_square(int gx, int gz, sign_see_t *o)
         }
     }
     if (cave_on && cave_sign(x, z, h, o)) return true;   /* under a roof: guano, its life, pale fungus on the floor (dens.c) */
-    { const den_t *dn; if (dens_list(&dn) && den_sign(x, z, h, o)) return true; }   /* at a den's mouth: bones, prints, a musk stain */
+    { const den_t *dn; if (dens_peek(&dn) && den_sign(x, z, h, o)) return true; }   /* at a den's mouth: bones, prints, a musk stain */
     if (roll >= 26000) return false;               /* more than any place's share: done without a look */
     if (!in_window(x, z)) return false;
     int y = colh_at(x, z);

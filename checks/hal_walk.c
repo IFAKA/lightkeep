@@ -590,7 +590,7 @@ static void cave_walk(void)
                         input_t in = {0};
                         if (dd > 1.0f) in.ly = 127;
                         in.held = BTN_SNEAK;
-                        runner_step(in);
+                        runner_sim(in);   /* (nobody looks at these frames: the update alone) */
                         sign_see_t o;
                         for (int q = 0; q < SIGN_SEE; q++)
                             if (signs_see(q, &o) && (o.kind == SG_BONES || o.kind == SG_MUSK || o.kind == SG_PRINTS)) {

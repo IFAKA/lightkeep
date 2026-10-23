@@ -29,6 +29,7 @@ bool den_hunter(den_t *d);                 /* the big hunter (8 kg or more) the 
 float den_kg(const den_t *d);              /* its hunter's mass */
 int  den_state(const den_t *d);            /* DS_* by the place's season now */
 bool den_harms(float kg);                  /* a hunter this heavy can hurt you: your mass (70 kg) is in its prey window (life.h) */
+int  dens_peek(const den_t **d);           /* the same, read only (for the drawing: it never sweeps) */
 int  dens_list(const den_t **d);           /* the dens in the window now (the last pass's); returns how many */
 bool den_sign(int x, int z, uint32_t h, sign_see_t *o);   /* a den's sign at this column (bones, prints, a musk stain): signs.c asks for each square */
 bool cave_sign(int x, int z, uint32_t h, sign_see_t *o);  /* a cave floor's sign round you (guano, guano life, pale fungus): only when under */
