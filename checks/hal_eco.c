@@ -455,6 +455,51 @@ static int web(int days, int verbose)
     return fails;
 }
 
+
+/* ---------- your food's mice and the hunters' boldness (LIFE.md 9; life.h's rules, the ones eco.c steps) ----------
+ * R9 (house mice are 56% of a cat's prey, Floyd & Underhill-Day 2013) and R7 (shutting food away is the lasting answer;
+ * a light's scare wears off in about a month: Beckmann et al. 2004; WCS 2020, Lewis 2015) are the targets. */
+static float mice_run(float food, float cats, int days)
+{
+    float m = 0;
+    for (int d = 0; d < days; d++) m = life_mice_day(m, food, cats);
+    return m;
+}
+static int store_model(void)
+{
+    int fails = 0;
+    #define CHS(c, ...) do { int ok_ = (c); fails += !ok_; printf("%s  ", ok_ ? "PASS" : "FAIL"); printf(__VA_ARGS__); printf("\n"); } while (0)
+    float open = mice_run(32, 0, 1500), sealed = mice_run(32 * LIFE_SEALED, 0, 1500), none = mice_run(0, 0, 1500);
+    float cat = mice_run(32, 1, 1500), small = mice_run(4, 0, 1500);
+    printf("store: mice at 32 open food units %.1f, sealed %.2f, none %.2f, with a cat %.1f, at 4 units %.1f\n", open, sealed, none, cat, small);
+    CHS(open > 4 * small * 0.9f && open > 2 * small, "numbers rise with open food (%.1f at 32, %.1f at 4)", open, small);
+    CHS(sealed < 0.10f * open, "sealed food gives under 10%% of open (%.2f of %.1f = %.1f%%)", sealed, open, 100 * sealed / open);
+    CHS(none < 0.01f, "no food, no mice (%.3f)", none);
+    CHS(cat < 0.30f * open && cat > 0.05f * open, "a cat keeps them under 30%% of open and not to none (%.1f of %.1f = %.0f%%)", cat, open, 100 * cat / open);
+    /* boldness: a hunter by a store gets bolder; a light scares it, and it gets used to the light in under 30 game days */
+    float fa = 0, ga = 100, fb = 0, gb = 100, fc = 0, gc = 100;
+    int agec = LIFE_AGE_MAX;
+    float fear0 = 0, fear30 = 0, fear5 = 0;
+    for (int d = 0; d < 600; d++) {
+        life_bold_day(&fa, &ga, 0, 100);                     /* no food, no light */
+        life_bold_day(&fb, &gb, 4, 100);                     /* a little food (a gene near the top hides a light) */
+        float l = d >= 300 ? 4.0f : 0;                       /* a light on from model day 300 (the food stays) */
+        life_bold_day(&fc, &gc, 4, 100);
+        agec = life_age_day(agec, d, d == 300);
+        float bb = life_bold(fb, LIFE_AGE_MAX, gb, 0), bc = life_bold(fc, agec, gc, l);
+        if (d == 299) printf("boldness: no food %.0f, by food %.0f after 300 model days\n", life_bold(fa, 15, ga, 0), bb);
+        if (d == 300) fear0 = bb - bc;
+        if (d == 300 + 20) fear5 = bb - bc;                  /* 5 game days on */
+        if (d == 300 + 112) fear30 = bb - bc;                /* 30 game days on */
+    }
+    float b_none = life_bold(fa, 15, ga, 0), b_food = life_bold(fb, 15, gb, 0);
+    printf("boldness: a light lowers it %.0f at first, %.0f after 5 game days, %.1f after 30\n", fear0, fear5, fear30);
+    CHS(b_food > b_none + 40, "food makes the hunters bolder (%.0f over %.0f)", b_food, b_none);
+    CHS(fear0 > 20, "a new light scares them (%.0f lower at first)", fear0);
+    CHS(fear5 > 5 && fear5 < fear0 && fear30 < 0.1f * fear0 + 1, "and wears off in under 30 game days (%.0f, %.1f of %.0f)", fear5, fear30, fear0);
+    return fails;
+}
+
 int main(int argc, char **argv)
 {
     int days = argc > 1 ? atoi(argv[1]) : 3000;
@@ -574,6 +619,7 @@ int main(int argc, char **argv)
     for (int z = G - 1; z >= 0; z -= 3) { for (int x = 0; x < G; x++) { cell_t *c = &A[x][z]; int j = c->h[0].n >= c->h[1].n ? 0 : 1; printf("%c", c->h[j].n > 0.01f ? "0123456789"[(int)(c->h[j].t * 9.99f)] : '.'); } printf("   wet %.2f\n", (float)z / (G - 1)); }
     printf("cold ->\n");
     if (!getenv("NOWEB")) fails += web(days, getenv("WEB") != NULL);
+    if (!getenv("NOSTORE")) fails += store_model();
     printf("%d failed\n", fails);
     return fails ? 1 : 0;
 }

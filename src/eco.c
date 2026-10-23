@@ -2,13 +2,15 @@
  * eco.c - the living land (ECOLOGY.md): plants, litter, fungus and two kinds each of grazers and hunters in cells of
  * 32x32 blocks; the 3x3 round the player live by build/eco's rules, the rest is the climate's settled year.
  *
- * A cell is 12 bytes (ECOLOGY.md gap 2): an amount is a code on a log scale, 2^((code - 224) / 16), 0 none; a trait
- * is t * 255. Each day's change is rounded up or down at random in proportion (stochastic rounding), so a drift
+ * A cell is 16 bytes (ECOLOGY.md gap 2; LIFE.md step 9): 12 of the land (eco_year.h's order) and four of the player's
+ * mark on it: the food it holds of yours, the store eaters that come to it, the hunters' boldness gene and what they
+ * learned. An amount is a code on a log scale, 2^((code - 224) / 16), 0 none; a trait is t * 255. Each day's change is rounded up or down at random in proportion (stochastic rounding), so a drift
  * smaller than a step still happens on average (plain rounding loses it: build/eco Q=1). A far cell is the settled
  * year of its climate (eco_year.h, made by build/eco), set back by a fire there (climate.c fire_since) and growing
  * back from it; a cell the player left is kept as it was and fades back to that over the days (a place forgets its
- * start, ECOLOGY.md gap 3). Not saved: the save's sector is full (10 B free); a world loaded is every cell its
- * climate's, as a left one is in a few weeks anyway. The rules and their numbers are build/eco's, so its checks hold here (build/life).
+ * start, ECOLOGY.md gap 3). Saved: only the home cell's boldness (2 B, the end of the slot; eco_save); the rest of a world
+ * loaded is every cell its climate's, as a left one is in a few weeks anyway, and the food and the mice come back from
+ * the blocks you placed. The rules and their numbers are build/eco's, so its checks hold here (build/life).
  */
 #include "lightkeep.h"
 #include <math.h>
@@ -16,8 +18,11 @@
 #include "eco_plans.h"
 #include "eco_fit.h"
 
-typedef struct { uint8_t P, L, N, F, hn[2], ht[2], kn[2], kt[2]; } ecell_t;   /* eco_year.h's order */
-_Static_assert(sizeof(ecell_t) == 12, "a cell is 12 bytes");
+typedef struct { uint8_t P, L, N, F, hn[2], ht[2], kn[2], kt[2], food, mice, bold, tame; } ecell_t;   /* eco_year.h's order, then yours:
+                                              food, mice: codes of amount / FOOD_DIV; bold: the gene; tame: learned steps | the age of the newest light's fright << 4 (15: worn off) */
+_Static_assert(sizeof(ecell_t) == 16, "a cell is 16 bytes");
+#define LAND_B 12                          /* the bytes eco_year.h gives */
+#define FOOD_DIV 256.0f                    /* a food or mouse amount of this is code 224 (the range goes to 4x) */
 typedef struct { int16_t cx, cz; uint16_t day; ecell_t c; uint16_t b; } emem_t;   /* a left cell, the game day it was left; its bodies */
 #define NONE INT16_MIN
 
@@ -28,6 +33,7 @@ static uint16_t lbody[3][3];               /* each live cell's bodies: per role 
 static int16_t lcx = NONE, lcz;
 static int32_t md = -1;                    /* the last model day stepped */
 static emem_t mem[ECO_MEM];
+static struct { uint8_t bold, tame; bool pend; } home;   /* a loaded home cell's boldness, given to it when it comes alive */
 
 /* build/eco's knobs (hal/hal_eco.c), the same numbers */
 #define rP 0.08f
@@ -95,13 +101,18 @@ static void cell_clim(int cx, int cz, float *c, float *w)
     *w = clamp01((float)(k.m - 60) / 140.0f);
 }
 
+/* The hunters' inherited boldness in a land with no food of yours: shy, each place a little different (R6: a temper is
+   inherited and repeatable, Reale et al. 2007) */
+static uint8_t bold_base(int cx, int cz) { return (uint8_t)(56 + (hash4(cx, cz, 0, 65) & 63)); }
+
 /* The settled cell of its climate today, set back by a fire and growing back (a burn takes 95% of the plants, 70% of
    the grazers, half the hunters: build/eco's fire; back two-thirds of the way in about 25 model days) */
 static void settled(int cx, int cz, ecell_t *e)
 {
     float c, w;
     cell_clim(cx, cz, &c, &w);
-    memcpy(e, eco_year[(int)(c * 7 + 0.5f)][(int)(w * 7 + 0.5f)][year_day() / 4], sizeof *e);
+    memcpy(e, eco_year[(int)(c * 7 + 0.5f)][(int)(w * 7 + 0.5f)][year_day() / 4], LAND_B);
+    e->food = e->mice = 0; e->tame = LIFE_AGE_MAX << 4; e->bold = bold_base(cx, cz);
     int fs = fire_since(cx * ECO_C + ECO_C / 2, cz * ECO_C + ECO_C / 2);
     if (fs < 0) return;
     float k = expf(-(float)fs * 3.75f / 25.0f);
@@ -126,7 +137,8 @@ static void faded(const emem_t *m, ecell_t *e)
     float k = expf(-(float)days / ECO_FADE);
     const uint8_t *a = &c.P, *b = &s.P;
     uint8_t *o = &e->P;
-    for (int i = 0; i < 12; i++) o[i] = (uint8_t)((float)b[i] + (float)(a[i] - b[i]) * k + 0.5f);
+    for (int i = 0; i < LAND_B + 3; i++) o[i] = (uint8_t)((float)b[i] + (float)(a[i] - b[i]) * k + 0.5f);   /* (food, mice, bold: after the land's) */
+    e->tame = (uint8_t)((LIFE_AGE_MAX - (int)((float)(LIFE_AGE_MAX - (c.tame >> 4)) * k + 0.5f)) << 4 | (int)((c.tame & 15) * k + 0.5f));
 }
 
 /* ---------- bodies: the land's two kinds of each role, and how far a live cell's share has moved ----------
@@ -269,6 +281,75 @@ static void mix_in(eslot_t *s, float t, float m)               /* newcomers join
     s[b].t = (s[b].t * s[b].n + t * m) / tot; s[b].n = tot;
 }
 
+/* ---------- your food in the cells (LIFE.md step 9) ----------
+ * The game has no item containers yet, so a store is a block you placed: a crop (a ripe one 4 food units, a young one 1-2),
+ * a chest with its lid up (8, open food) or shut (8, sealed: life.h LIFE_SEALED of its units count). The sweep reads the
+ * edits (the blocks you placed) SWEEP_N a frame; a whole pass gives each live cell its food code and its lights (a placed
+ * light counts 4 steps, up to 15: the fright of a new light, life.h) and the nearest open store to you. When the 3x3
+ * moves the pass starts again. The cell's days then run life.h's rules (store_day). */
+#define SWEEP_N  128
+#define SWEEP_R2 (24 * 24)                 /* the nearest open store is looked for within 24 blocks of you */
+static uint16_t swi;                       /* the sweep's place in the edits */
+static uint16_t swf[3][3];                 /* this pass's food, in 1/16 units (open ones 16 a unit, a sealed one 1) */
+static bool lvalid;                        /* a whole pass since the cells moved (before it, a light is not new) */
+static uint8_t swl[3][3], llight[3][3];    /* this pass's lights and the last whole pass's */
+static struct { int16_t x, z; uint8_t y; uint16_t d; } swb, nst;   /* the nearest open store this pass and the last (d 0xFFFF: none) */
+
+static void sweep_reset(void)
+{
+    swi = 0; memset(swf, 0, sizeof swf); memset(swl, 0, sizeof swl); swb.d = 0xFFFF;
+}
+
+static void sweep(void)
+{
+    if (lcx == NONE) return;
+    int px = ffloor(P.x), pz = ffloor(P.z);
+    for (int k = 0; k < SWEEP_N; k++) {
+        if (swi >= nedits) {                                    /* a whole pass: the cells get it */
+            for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
+                live[i][j].food = code_of((float)swf[i][j] * (1.0f / 16) / FOOD_DIV, 0x8000);
+                if (lvalid && swl[i][j] > llight[i][j]) live[i][j].tame &= 0x0F;   /* a light newer than the last pass's: the fright is new */
+                llight[i][j] = swl[i][j];
+            }
+            nst = swb; lvalid = true;
+            sweep_reset();
+            return;
+        }
+        const edit_t *e = &edits[swi++];
+        int x = edit_x(e), z = edit_z(e), i = (x >> 5) - lcx + 1, j = (z >> 5) - lcz + 1, b = edit_block(e->b), open;
+        if ((unsigned)i > 2 || (unsigned)j > 2 || b >= NBLOCK) continue;
+        if (bflag[b] & F_LIGHT) { int l = swl[i][j] + 4; swl[i][j] = (uint8_t)(l > 15 ? 15 : l); continue; }
+        if (b == CROP0) open = 16; else if (b == CROP1) open = 32; else if (b == CROP2) open = 64; else if (b == CHEST_OPEN) open = 128;
+        else if (b == CHEST) { swf[i][j] = (uint16_t)(swf[i][j] < 65535 - 8 ? swf[i][j] + 8 : 65535); continue; }   /* sealed: 8 units x 1/16 */
+        else continue;
+        swf[i][j] = (uint16_t)(swf[i][j] < 65535 - open ? swf[i][j] + open : 65535);
+        int d = (x - px) * (x - px) + (z - pz) * (z - pz);
+        if (d <= SWEEP_R2 && d < swb.d) { swb.x = (int16_t)x; swb.z = (int16_t)z; swb.y = e->y; swb.d = (uint16_t)d; }
+    }
+}
+
+int eco_mousers(int cx, int cz)            /* pets in the cell (x >> 5, z >> 5) that take mice (an owl, a fox: R9; a cat when the game has one) */
+{
+    int n = 0;
+    for (int i = 0; i < MAX_PETS; i++) {
+        const pet_t *pt = &M.pets[i];
+        n += (pt->type == MOB_FOX || pt->type == MOB_OWL) && (ffloor(pt->x) >> 5) == cx && (ffloor(pt->z) >> 5) == cz;
+    }
+    return n;
+}
+static int nib(float x, uint32_t r) { int c = (int)floorf(x < 0 ? 0 : x > 15 ? 15 : x), f = c + (x > 15 ? 0 : unit(r) < x - (float)c); return f > 15 ? 15 : f; }
+
+static void store_day(ecell_t *e, int cx, int cz, uint32_t r)   /* a model day of the mice, the learning and the gene */
+{
+    float food = amt(e->food) * FOOD_DIV, fed = (float)(e->tame & 15), gene = (float)e->bold;
+    int age = e->tame >> 4;
+    e->mice = code_of(life_mice_day(amt(e->mice) * FOOD_DIV, food, (float)eco_mousers(cx, cz)) / FOOD_DIV, hash4((int)r, 30, 0, 62));
+    life_bold_day(&fed, &gene, food, (float)bold_base(cx, cz));
+    e->tame = (uint8_t)(life_age_day(age, md, false) << 4 | nib(fed, hash4((int)r, 32, 0, 62)));
+    e->bold = trait_of(gene / 255.0f, hash4((int)r, 33, 0, 62));
+    if (!e->bold) e->bold = 1;
+}
+
 /* One model day of the live cells: each by its rules, then a share moves to each neighbour (the far ones give
    theirs too), then floors, the merge of two close kinds and a new one from an empty slot. */
 static void live_day(int day)
@@ -320,6 +401,7 @@ static void live_day(int day)
         e->P = code_of(c->P < 0 ? 0 : c->P, R(20)); e->L = code_of(c->L < 0 ? 0 : c->L, R(21));
         e->N = code_of(c->N < 0 ? 0 : c->N, R(22)); e->F = code_of(c->F < 0 ? 0 : c->F, R(23));
         lbody[i][j] = body_day(lcx + i - 1, lcz + j - 1, lbody[i][j], e, R(24));
+        store_day(e, lcx + i - 1, lcz + j - 1, R(25));
         #undef R
     }
 }
@@ -333,8 +415,13 @@ static void recentre(int cx, int cz)
         int x = cx + i - 1, z = cz + j - 1, k;
         if (is_live(x, z)) { n[i][j] = live[x - lcx + 1][z - lcz + 1]; nb[i][j] = lbody[x - lcx + 1][z - lcz + 1]; }
         else if ((k = find_mem(x, z)) >= 0) { faded(&mem[k], &n[i][j]); nb[i][j] = body_faded(&mem[k]); mem[k].cx = NONE; }
-        else settled(x, z, &n[i][j]);
+        else {
+            int hx, hy, hz;
+            settled(x, z, &n[i][j]);
+            if (home.pend && guide_home(&hx, &hy, &hz) && hx >> 5 == x && hz >> 5 == z) { n[i][j].bold = home.bold; n[i][j].tame = home.tame; home.pend = false; }
+        }
     }
+    sweep_reset(); memset(llight, 0, sizeof llight); lvalid = false;
     if (lcx != NONE)
         for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
             int x = lcx + i - 1, z = lcz + j - 1;
@@ -349,6 +436,7 @@ void eco_clear(void)
     memset(mem, 0, sizeof mem);
     for (int i = 0; i < ECO_MEM; i++) mem[i].cx = NONE;
     lcx = NONE; md = -1;
+    home.pend = false; nst.d = 0xFFFF; sweep_reset(); memset(llight, 0, sizeof llight); lvalid = false;
 }
 
 void eco_tick(void)
@@ -361,6 +449,7 @@ void eco_tick(void)
         lcx = NONE; md = d;
     }
     if (lcx != cx || lcz != cz) recentre(cx, cz);
+    sweep();
     if (md < d) live_day(++md);                                 /* one model day a frame, until caught up */
 }
 
@@ -435,4 +524,60 @@ int eco_body(int x, int z, int role)
     return (i = find_mem(cx, cz)) >= 0 ? bget(body_faded(&mem[i]), role) : 0;
 }
 
-size_t eco_ram(void) { return sizeof live + sizeof lbody + sizeof lcx + sizeof lcz + sizeof md + sizeof mem; }
+int eco_food(int x, int z)
+{
+    ecell_t e;
+    cell_at(x >> 5, z >> 5, &e);
+    return (int)(amt(e.food) * FOOD_DIV + 0.5f);
+}
+
+int eco_mice(int x, int z)
+{
+    ecell_t e;
+    cell_at(x >> 5, z >> 5, &e);
+    float m = amt(e.mice) * FOOD_DIV;
+    return m > 255 ? 255 : (int)(m + 0.5f);
+}
+
+int eco_bold(int x, int z)
+{
+    int cx = x >> 5, cz = z >> 5;
+    ecell_t e;
+    cell_at(cx, cz, &e);
+    float light = is_live(cx, cz) ? (float)llight[cx - lcx + 1][cz - lcz + 1] : 0;   /* (a cell not in sight shows no fright) */
+    return (int)(life_bold((float)(e.tame & 15), e.tame >> 4, (float)e.bold, light) + 0.5f);
+}
+
+bool eco_store_near(int *x, int *y, int *z)
+{
+    if (nst.d == 0xFFFF) return false;
+    *x = nst.x; *y = nst.y; *z = nst.z;
+    return true;
+}
+
+void eco_harm(int x, int z)
+{
+    int cx = x >> 5, cz = z >> 5;
+    if (!is_live(cx, cz)) return;
+    ecell_t *e = &live[cx - lcx + 1][cz - lcz + 1];
+    e->tame &= 0xF0;                                           /* what it learned of your food, gone (R7: harm) */
+    e->bold = (uint8_t)(e->bold > 40 ? e->bold - 40 : 1);       /* and the gene of those that were bold and met it */
+}
+
+size_t eco_size(void) { return 2; }
+bool eco_save(void)
+{
+    uint8_t b[2] = {0, 0};
+    int hx, hy, hz;
+    if (home.pend) { b[0] = home.bold; b[1] = home.tame; }
+    else if (guide_home(&hx, &hy, &hz)) { ecell_t e; cell_at(hx >> 5, hz >> 5, &e); b[0] = e.bold; b[1] = e.tame; }
+    return svc_save_write(b, sizeof b);
+}
+void eco_load(bool there)
+{
+    uint8_t b[2];
+    if (!there || !svc_load_read(b, sizeof b) || !b[0]) return;
+    home.bold = b[0]; home.tame = b[1]; home.pend = true;
+}
+
+size_t eco_ram(void) { return sizeof live + sizeof lbody + sizeof lcx + sizeof lcz + sizeof md + sizeof mem + sizeof home + sizeof swi + sizeof swf + sizeof swl + sizeof llight + sizeof lvalid + sizeof swb + sizeof nst; }

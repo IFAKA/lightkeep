@@ -110,7 +110,7 @@ int small_bats;
 #define DART_FLEE  3.5f
 #define DART_CREEP 2.0f
 static struct { int16_t x, z; uint16_t t; } hflush;   /* where a heron flew off from and when (t | 1; 0 none) */
-int small_herons, small_darts, small_strikes, small_hflush[2];
+int small_mice, small_herons, small_darts, small_strikes, small_hflush[2];
 
 size_t small_ram(void) { return sizeof sm + sizeof now + sizeof small_flushes + sizeof pond + sizeof small_plops * 3 + sizeof lit + sizeof lit_i + 2 + sizeof hflush; }
 void small_clear(void) { memset(sm, 0, sizeof sm); memset(&pond, 0, sizeof pond); memset(lit, 0, sizeof lit); memset(&hflush, 0, sizeof hflush); moth_k = held_n = 0; }
@@ -605,6 +605,34 @@ static void herons(void)                   /* every 32 frames: a heron strikes, 
     }
 }
 
+#define MOUSE_R   3                        /* a mouse lives within 3 blocks of the store */
+static void mice(void)                     /* every 32 frames: the mice at your nearest open store: as many as the cell holds (3 at most), out at night, at their hole by day */
+{
+    int sx, sy, sz, want = 0, have = 0;
+    bool store = eco_store_near(&sx, &sy, &sz);
+    if (store) { want = eco_mice(sx, sz); if (want > 3) want = 3; }
+    bool night = M.tod >= (uint32_t)night_start();
+    sm_t *f = NULL;
+    for (int i = SMALL_OLD; i < SMALL_N; i++) {
+        sm_t *s = &sm[i];
+        if (!s->kind) { f = s; continue; }
+        if (s->kind != SK_MOUSE || !(s->look & HL_WILD)) continue;
+        if (!store || have >= want || iab(s->x - sx) > MOUSE_R + 1 || iab(s->z - sz) > MOUSE_R + 1) { s->kind = 0; f = s; continue; }
+        have++;
+        s->look = (uint8_t)((s->look & ~(3 << 3)) | (night ? LM_GROUND : LM_SOIL) << 3);   /* (a day mouse is at its hole) */
+    }
+    if (!store || !f || have >= want) return;
+    for (int n = 0; n < 4; n++) {
+        uint32_t g = hash4(sx, sz, have * 4 + n, 0x4D0);
+        int x = sx + (int)(g % (2 * MOUSE_R + 1)) - MOUSE_R, z = sz + (int)(g >> 8) % (2 * MOUSE_R + 1) - MOUSE_R, top = colh_at(x, z);
+        if (!in_window(x, z) || top <= 1 || top >= WH - 2 || (x == sx && z == sz) || get(x, top - 1, z) == WATER) continue;
+        *f = (sm_t){(int16_t)x, (int16_t)z, (uint8_t)top, SK_MOUSE, (uint8_t)((g >> 20 & 1) | (night ? LM_GROUND : LM_SOIL) << 3 | HL_WILD), 0, 0};
+        small_mice++;
+        trail(TK_STORE, (want < 15 ? want : 15) << 2 | (eco_mousers(sx >> 5, sz >> 5) > 0) << 6);
+        return;
+    }
+}
+
 static void heron_flush(sm_t *s, bool walk)    /* it lifts off, away from you, slowly */
 {
     float dx = (float)s->x + 0.5f - P.x, dz = (float)s->z + 0.5f - P.z, best = -1e9f;
@@ -795,6 +823,7 @@ void small_tick(uint32_t frame)
     if (M.tod >= (uint32_t)night_start()) pond_step(), lights_step(); else pond.k = pond.bk = pond.rk = pond.rbk = 0;
     if (frame % 32 == 16) frogs();
     if (frame % 32 == 24) herons();
+    if (frame % 32 == 4) mice();
     if (frame % 32 == 12) darts();
     if (frame % 32 == 0) bats();
     if (frame % 32 == 8) moths();

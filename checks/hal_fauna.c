@@ -255,6 +255,27 @@ static void small_read(const char *dir)
         small_put_as(bx + 3, bz + 1, SONG_SWEEP, false); small_put_fly(bx + 3, bz - 2, 0);
         game_render_full(fb);
         snprintf(path, sizeof path, "%s/small1.ppm", dir); ppm(path, fb);
+        {   /* store.ppm: your open food at night after two years (LIFE.md 9): chests with the lid up, a mouse or two, droppings round them */
+            small_clear(); set_block(bx + 3, gy - 1, bz - 1, GRASS);
+            eco_clear();
+            for (int i = 0; i < 6; i++) set_block(bx + 4 + i % 3, gy, bz - 1 + i / 3, CHEST_OPEN);
+            int64_t base = (int64_t)M.day * 15 / 4;
+            for (int d = 0; d < 700; d++) {
+                int64_t f = ((base + d) * 4 * LK_DAY_LEN + 14) / 15;
+                M.day = (uint32_t)(f / LK_DAY_LEN); M.tod = (uint32_t)(f % LK_DAY_LEN);
+                for (int i = 0; i < 200; i++) eco_tick();
+            }
+            M.tod = (uint32_t)night_start() + LK_DAY_LEN / 1440 * 8;
+            for (uint32_t fr = 0; fr < 160; fr++) small_tick(fr);
+            for (int i = 0; i < 4; i++) { input_t in = {0}; runner_step(in); }
+            P.x = (float)bx - 1.5f; P.z = (float)bz + 0.5f; P.y = (float)gy; P.yaw = 0.0f; P.pitch = -0.5f;
+            toast_clear();
+            game_render_full(fb);
+            snprintf(path, sizeof path, "%s/store.ppm", dir); ppm(path, fb);
+            printf("store.ppm: 6 open chests, %d mice came\n", small_mice);
+            for (int i = 0; i < 6; i++) set_block(bx + 4 + i % 3, gy, bz - 1 + i / 3, AIR);
+            eco_clear(); small_clear();
+        }
         snprintf(path, sizeof path, "%s/small.ppm", dir);   /* each kind 3 blocks off in the cold, the middling and the warm wet land, as on the screen */
         FILE *f = fopen(path, "wb");
         if (f) {

@@ -11,8 +11,12 @@
  *   bodies   a cell's share of its land's second body kind moves with the cell (eco_body): its hunters all taken for
  *            2 years, the small grazers' digger kind gains (+2 quarter logits or more); its plants cut low, the stalker
  *            kind loses; an untouched cell stays within 1.5 of its land's on average; a left cell's fades back
- *   load     a world loaded is every cell its climate's (not saved: the save's sector is full)
- *   cost     RAM under 300 B, a model day well under 1 ms on this computer
+ *   load     a world loaded is every cell its climate's, except the home cell's boldness (2 B, LIFE.md 9)
+ *   store    your food (open chests and crops, sealed chests) is a cell's food term; mice come, up with open food, sealed
+ *            gives under 10% of open, a pet fox in the cell keeps them under 30%; they show (a mouse, droppings) before any text
+ *   bold     the hunters by your food get bolder, a new light lowers it and wears off in under 30 game days, harm clears
+ *            what they learned; the home cell's boldness is saved (an older save loads without it)
+ *   cost     RAM under 450 B, a model day well under 1 ms on this computer
  *
  * usage: build/life   (exit status 1 on a failure)
  */
@@ -46,6 +50,15 @@ static void at_day(int d)
 static void run_to(int d) { at_day(d); for (int i = 0; i < 200; i++) eco_tick(); }
 
 static int px, pz;
+/* the dung-or-droppings squares within 4 blocks of (sx, sz) */
+static int droppings(int sx, int sz)
+{
+    int n = 0;
+    for (int gx = (sx - 6) / SIGN_G; gx <= (sx + 6) / SIGN_G; gx++) for (int gz = (sz - 6) / SIGN_G; gz <= (sz + 6) / SIGN_G; gz++) {
+        sign_see_t o; if (signs_square(gx, gz, &o) && o.kind == SG_DUNG && abs((int)o.x - sx) <= 4 && abs((int)o.z - sz) <= 4) n++;
+    }
+    return n;
+}
 static void stand(int x, int z) { P.x = (float)x + 0.5f; P.z = (float)z + 0.5f; }
 
 /* the cell's grazers each model day from d0 to d1 (the player standing in it), into g[] */
@@ -200,12 +213,128 @@ int main(void)
     printf("load: a hunted cell %d before a save, %d after a load, its climate's %d\n", before, after, fresh);
     CHECK(after == fresh && before < fresh, "a world loaded: the cell its climate's (%d, %d)", after, fresh);
 
+    /* ---------- store: your food, its mice, the hunters' boldness (LIFE.md 9) ---------- */
+    {
+        /* chests set 8 blocks east of the player, lids up (open) or down (sealed), 16 of them: 128 food units open */
+        int mice_open, mice_sealed, mice_cat, food_open, food_sealed;
+        const int N = 16;
+        for (int pass = 0; pass < 4; pass++) {
+            eco_clear(); stand(px, pz);
+            for (int i = 0; i < N; i++) {
+                int x = px + 4 + i % 4, z = pz + i / 4, y = colh_at(x, z);
+                set_block(x, y, z, pass == 0 || pass == 2 ? CHEST_OPEN : CHEST);
+            }
+            if (pass == 2) M.pets[0] = (pet_t){.type = MOB_FOX, .x = (float)px, .y = P.y, .z = (float)pz};
+            run_to(1000);
+            for (int d = 1000; d < 1000 + 600; d++) run_to(d);
+            int f = eco_food(px, pz), m = eco_mice(px, pz);
+            if (pass == 0) { food_open = f; mice_open = m; }
+            if (pass == 1) { food_sealed = f; mice_sealed = m; }
+            if (pass == 2) mice_cat = m;
+            if (pass == 3) { M.pets[0].type = 0; }
+            for (int i = 0; i < N; i++) { int x = px + 4 + i % 4, z = pz + i / 4; set_block(x, colh_at(x, z) - 1, z, AIR); }
+            M.pets[0].type = 0;
+        }
+        printf("store: %d open chests: food %d, mice %d; sealed: food %d, mice %d; with a pet fox: mice %d\n", N, food_open, mice_open, food_sealed, mice_sealed, mice_cat);
+        CHECK(food_open >= N * 8 * 3 / 4 && food_open <= N * 8 * 5 / 4, "open food counts fully (%d of %d)", food_open, N * 8);
+        CHECK(food_sealed > 0 && food_sealed * 10 < food_open, "sealed food counts far less (%d against %d)", food_sealed, food_open);
+        CHECK(mice_open >= 10, "mice come to open food (%d)", mice_open);
+        CHECK(mice_sealed * 10 < mice_open, "sealed food gives under 10%% of the mice (%d against %d)", mice_sealed, mice_open);
+        CHECK(mice_cat * 10 < mice_open * 3 && mice_cat > 0, "a pet fox keeps them under 30%% and not to none (%d against %d)", mice_cat, mice_open);
+    }
+    {
+        /* shown before told: a mouse and droppings at an open store at night, none with the food shut away or none */
+        eco_clear(); stand(px, pz);
+        for (int i = 0; i < 8; i++) { int x = px + 4 + i % 4, z = pz + i / 4; set_block(x, colh_at(x, z), z, CHEST_OPEN); }
+        for (int d = 1000; d < 1600; d++) run_to(d);
+        int sx, sy, sz, sx0, sz0;
+        CHECK(eco_store_near(&sx, &sy, &sz) && abs(sx - px - 5) <= 2 && abs(sz - pz) <= 4, "the nearest open store is known (%d,%d,%d)", sx, sy, sz);
+        M.tod = (uint32_t)night_start() + 100;
+        int seen = 0, drop = 0, before = small_mice;
+        for (uint32_t f = 0; f < 256; f++) {
+            small_tick(f);
+            for (int i = 0; i < SMALL_SEE; i++) { small_see_t o; if (small_see(i, &o) && o.kind == SK_MOUSE && fabsf(o.x - (float)sx) < 5 && fabsf(o.z - (float)sz) < 5) seen = 1; }
+        }
+        drop = droppings(sx, sz);
+        printf("store: a night at the store: %d mice came, seen %d, %d dropping squares\n", small_mice - before, seen, drop);
+        CHECK(small_mice > before && seen, "a mouse comes out at the open store at night");
+        CHECK(drop >= 8, "droppings lie round it (%d squares)", drop);
+        for (int i = 0; i < 8; i++) { int x = px + 4 + i % 4, z = pz + i / 4; set_block(x, colh_at(x, z) - 1, z, AIR); }
+        for (int k = 0; k < 40; k++) { stand(px, pz); run_to(1700 + k); }
+        CHECK(!eco_store_near(&sx0, &sy, &sz0), "a store taken away is not known any more");
+        int drop_after = droppings(sx, sz);
+        printf("store: dropping squares round it %d with the food, %d after it is taken away\n", drop, drop_after);
+        CHECK(drop >= 8 && drop >= drop_after + 6, "the droppings are the store's: %d with the food, %d without", drop, drop_after);
+        small_clear();
+        eco_clear();
+    }
+    {
+        /* boldness: food, a light, harm */
+        int hx = px, hz = pz;
+        int bare, fed, lit0, lit5, lit30, harmed;
+        eco_clear(); stand(px, pz); run_to(1000);
+        for (int d = 1000; d < 1300; d++) run_to(d);
+        bare = eco_bold(hx, hz);
+        eco_clear(); stand(px, pz);
+        set_block(px + 4, colh_at(px + 4, pz), pz, CROP2);
+        for (int d = 1000; d < 1300; d++) run_to(d);
+        fed = eco_bold(hx, hz);
+        set_block(px + 2, colh_at(px + 2, pz), pz, TORCH);
+        run_to(1300); lit0 = eco_bold(hx, hz);
+        run_to(1320); lit5 = eco_bold(hx, hz);
+        for (int d = 1320; d < 1412; d++) run_to(d);
+        lit30 = eco_bold(hx, hz);
+        eco_harm(hx, hz);
+        harmed = eco_bold(hx, hz);
+        printf("bold: no food %d; crops %d; a light %d, %d after 5 game days, %d after 30; after harm %d\n", bare, fed, lit0, lit5, lit30, harmed);
+        CHECK(fed >= bare + 20, "hunters by your crops get bolder (%d, bare %d)", fed, bare);
+        CHECK(lit0 <= fed - 20, "a new light lowers it (%d, was %d)", lit0, fed);
+        CHECK(lit5 > lit0 && lit5 < fed - 5, "and it wears off (%d after 5 game days)", lit5);
+        CHECK(lit30 >= fed - 5, "gone in under 30 game days (%d, was %d)", lit30, fed);
+        CHECK(harmed < lit30 - 20, "harm: what they learned is gone (%d from %d)", harmed, lit30);
+        set_block(px + 2, colh_at(px + 2, pz) - 1, pz, AIR);
+        set_block(px + 4, colh_at(px + 4, pz) - 1, pz, AIR);
+    }
+    {
+        /* the home cell's boldness is saved: 2 B at the end of the slot; an older save loads */
+        int hy = colh_at(px, pz);
+        eco_clear(); stand(px, pz);
+        guide_bed(px, hy, pz);
+        set_block(px + 4, colh_at(px + 4, pz), pz, CROP2);
+        for (int d = 1000; d < 1400; d++) run_to(d);
+        int b0 = eco_bold(px, pz);
+        CHECK(save_world(1), "saved with a home");
+        eco_clear(); CHECK(load_world(1), "loaded"); stand(px, pz);
+        set_block(px + 4, colh_at(px + 4, pz) - 1, pz, AIR);
+        run_to(1400);
+        int b1 = eco_bold(px, pz);
+        eco_clear(); stand(px, pz); run_to(1400);
+        int b2 = eco_bold(px, pz);
+        printf("save: the home cell's boldness %d before a save, %d after a load (a fresh cell %d), tail %zu B\n", b0, b1, b2, eco_size());
+        CHECK(b1 > b2 + 20 && abs(b1 - b0) <= 40, "the home cell's boldness comes back with the save (%d, %d, fresh %d)", b1, b0, b2);
+        CHECK(eco_size() <= 4, "the tail is %zu B", eco_size());
+        /* an older save (without the tail) loads, and its home cell is its climate's */
+        eco_clear(); stand(px, pz);
+        set_block(px + 4, colh_at(px + 4, pz), pz, CROP2);
+        for (int d = 1000; d < 1400; d++) run_to(d);
+        CHECK(save_world(1), "saved again");
+        size_t full = svc_len[1];
+        svc_len[1] -= eco_size();
+        eco_clear(); CHECK(load_world(1), "a save from before the tail loads (%zu of %zu B)", svc_len[1], full); stand(px, pz);
+        set_block(px + 4, colh_at(px + 4, pz) - 1, pz, AIR);
+        run_to(1400);
+        int b3 = eco_bold(px, pz);
+        printf("save: from before the tail the home cell's boldness is %d (fresh %d)\n", b3, b2);
+        CHECK(abs(b3 - b2) <= 8, "an older save: the home cell is its climate's (%d, fresh %d)", b3, b2);
+        CHECK(full <= 3840, "the slot fits one sector (%zu)", full);
+    }
+
     /* ---------- cost ---------- */
     uint32_t t0 = hal_time_us();
     for (int d = 2000; d < 2400; d++) { at_day(d); eco_tick(); }
     double us = (hal_time_us() - t0) / 400.0;
     printf("cost: %zu B of RAM, %.1f us a model day here\n", eco_ram(), us);
-    CHECK(eco_ram() < 300, "RAM under 300 B (%zu)", eco_ram());
+    CHECK(eco_ram() < 450, "RAM under 450 B (%zu)", eco_ram());
     CHECK(us < 1000, "a model day well under 1 ms here (%.1f us)", us);
 
     printf("%d checks, %d failed\n", checks, fails);

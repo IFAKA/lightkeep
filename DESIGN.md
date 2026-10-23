@@ -146,6 +146,21 @@ still water in the warm season, never on a river. A crayfish (hashed) sits in cl
 sand; the break press catches it by hand into I_CRAYFISH, food and a bait that bites 2.4 times as fast as nothing;
 herons and fish eat it. TK_HERON logs herons seen, flushes (walking, creeping), strikes, crayfish seen, caught, on the
 hook, striders and dragonflies seen.
+Your food and its mice (LIFE.md 9): a cell is 16 B now and holds a food term, store eaters and the hunters' boldness. The game has
+no item containers yet, so your food is the blocks you placed: a crop (a ripe one 4 units, young 1-2) or a chest with its lid up
+(8, open food); a chest with its lid down is sealed food and counts a sixteenth (R7: shutting food away is the lasting
+answer; scaring and moving do not work). eco.c sweeps the edits 128 a frame and gives each of the nine live cells its food and
+its lights (a placed light 4, up to 15). Mice (store eaters, R9) breed to 0.4 of a food unit each, so a store of 128 units
+holds about 52, a sealed one 3 (6%), and a pet fox or owl in the cell leaves a fifth (21%, under 30%; a cat when the game
+has one). Before any text: a mouse (SK_MOUSE, up to 3, out at night, at its hole by day) within 3 blocks of your nearest
+open store, and droppings (SG_DUNG pellets) round it, more with more mice. A hunter's boldness is its land's gene (a byte, 56-119) that
+rises with feeding, plus what it learned of your food (up to 15 steps of 8), minus a fright of 10 for each step of a light that is new
+(4 a placed torch), which wears off in 15 steps of 7 model days (28 game days: under the month Beckmann et al. 2004 found
+the effect lasts), so a torch frightens at first and not long after. Nothing moves a hunter by it yet; PLAN 17 reads it:
+eco_food, eco_mice, eco_bold (0-255), eco_store_near (the nearest open store within 24 blocks), eco_harm (a hunter met harm: it
+forgets your food and the gene thins), eco_mousers. The home cell's gene and learning (2 B, the end of the save) are saved; every
+other cell is its climate's on a load, and a save from before has no tail. TK_STORE logs a mouse coming to a store with how
+many the cell holds and whether a pet is in it.
 
 Body heat (body.c, milestone 16): what you feel sets a heat your body drifts to, half the way in 30 game minutes, as
 Cataclysm: DDA's: the air (the climate with its season, 5 C either side by the hour, under ground the year's mean as a
@@ -194,7 +209,7 @@ feed litter, fungi turn it to nutrient; a share moves to the next cells; a trait
 kinds merge, and an empty slot is refilled by a slightly different one. A far cell is its climate's settled year
 (eco_year.h, made by build/eco), set back by a fire there and growing back; a cell you leave is kept as you left it
 and fades back to that (two-thirds in 17 game days; 8 are kept, not saved: a loaded world's cells are their
-climate's). How many grazers and owls are out near you is
+climate's, except the home cell's boldness, below). How many grazers and owls are out near you is
 the cell's count (128 the land's usual): up to twice as many where they are many; a boar you kill is one fewer there,
 and the cell grows back (build/life: 13 checks; the live cell 0.97x its settled year, the grazers swing 68% round
 their mean in a year, size against cold r 0.90, a hunted cell back to 80% in 12 model days, 260 B of RAM, 15 us a
@@ -452,7 +467,7 @@ the bottleneck line, a region's HELD n OF 3 NIGHTS), LIGHTS, NIGHTS (the edge, t
 | | Used | Limit | Checked by |
 |---|---|---|---|
 | RAM | 395,941 B | 409,600 B | every game build (`--ram-check`) |
-| World save slot | 3,830 B | 3,840 B (one flash sector) | save.c, `build/marches` |
+| World save slot | 3,836 B | 3,840 B (one flash sector) | save.c, `build/marches` |
 | Block edits per world | | 16,384 (128 KB) | |
 | Frame | see `make cpu-lk` (QEMU estimate); never run on a board | 33.3 ms | |
 

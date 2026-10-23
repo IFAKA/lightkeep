@@ -26,6 +26,20 @@ void eco_poke(int x, int z, int dp, int rot);   /* a test: a live cell's plants 
 void eco_killed(int x, int z, int kind, int trait);   /* the player took one: the cell has one fewer of the nearest kind */
 int  eco_body(int x, int z, int role);     /* how far the cell's share of its land's second body kind has moved (quarter
                                               logits, 0 the land's; role 0 small grazer, 1 big, 2 hunter): kinds.c kind_trait_in */
+/* ---- the player's food in the cells (LIFE.md step 9, eco.c): store eaters and the hunters' boldness ----
+ * Your food is a term in the cell: crops you planted and chests you placed (a lid up is open food, a lid down sealed, which counts
+ * 1/16). Mice come to it and breed to a share of it; a pet owl or fox keeps them down. Boldness is the hunters' gene plus
+ * what they learned of your food minus the fright of a light they are not yet used to. Hunters can read these to come
+ * to your food (PLAN 17); nothing here moves a hunter yet. */
+int  eco_food(int x, int z);               /* the cell's food term, in open food units (a ripe crop 4, a chest with its lid up 8): 0..1024 */
+int  eco_mice(int x, int z);               /* its store eaters, a count 0..255 (0 where there is no food) */
+int  eco_bold(int x, int z);               /* its hunters' boldness: 0 shy .. 255 bold, as they are now (gene + learned - light's fright) */
+int  eco_mousers(int cx, int cz);          /* pets in the cell cx, cz (block >> 5) that take mice (a pet fox or owl) */
+bool eco_store_near(int *x, int *y, int *z);   /* the nearest open store within 24 blocks of you (a crop or a chest with its lid up); the last whole pass's */
+void eco_harm(int x, int z);               /* a live cell's hunters met harm: they forget your food and the bold gene thins (R7) */
+size_t eco_size(void);                     /* the save's tail: 2 B, the home cell's boldness gene and learning (0 gene: none) */
+bool eco_save(void);
+void eco_load(bool there);                 /* after eco_clear (older saves have no tail: there false) */
 size_t eco_ram(void);
 
 #endif /* LK_ECO_H */

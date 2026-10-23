@@ -45,8 +45,15 @@ bool signs_square(int gx, int gz, sign_see_t *o)
 {
     uint32_t h = hash4(gx, 0x51, gz, 0x5160);
     int roll = (int)(h & 0xFFFF);                  /* of 65536 */
+    int x = gx * SIGN_G + (int)(h >> 16 & 1), z = gz * SIGN_G + (int)(h >> 17 & 1), sx, sy, sz;
+    if (eco_store_near(&sx, &sy, &sz) && (x - sx) * (x - sx) <= 16 && (z - sz) * (z - sz) <= 16 && in_window(x, z)) {   /* mice at your food: their droppings round it (LIFE.md 9) */
+        int m = eco_mice(sx, sz), y = colh_at(x, z);
+        if (m > 0 && (int)(hash4(gx, 0x4D, gz, 0x4D1) & 31) < (m > 31 ? 31 : m) && y > 1 && y < WH - 2 && ground(get(x, y - 1, z))) {
+            *o = (sign_see_t){(float)x + 0.25f + (float)(h >> 18 & 7) * (0.5f / 8), (float)y + 0.04f, (float)z + 0.25f + (float)(h >> 21 & 7) * (0.5f / 8), SG_DUNG, 0, 0};
+            return true;
+        }
+    }
     if (roll >= 26000) return false;               /* more than any place's share: done without a look */
-    int x = gx * SIGN_G + (int)(h >> 16 & 1), z = gz * SIGN_G + (int)(h >> 17 & 1);
     if (!in_window(x, z)) return false;
     int y = colh_at(x, z);
     if (y <= 1 || y >= WH - 2) return false;
@@ -149,7 +156,8 @@ uint32_t signs_sig(void)                   /* the squares' place, the wet, the k
     if (bx == INT16_MIN) return 0;
     uint32_t h = (uint32_t)(uint16_t)bx * 2654435761u ^ (uint32_t)(uint16_t)bz * 40503u ^ wet * 977u ^ (uint32_t)(kill_age() < 64) * 7u ^ (uint32_t)(kill_age() < 128) * 13u ^ kt * 31u;
     if (wwet) h ^= (wwet * 0x9E3779B1u ^ (uint32_t)(now64() / WORM_SLOT) * 2246822519u ^ took[0].t ^ took[1].t * 3u ^ took[2].t * 5u ^ took[3].t * 7u);
-    int x = bx * SIGN_G, z = bz * SIGN_G, r = SIGN_R * SIGN_G;
+    int x = bx * SIGN_G, z = bz * SIGN_G, r = SIGN_R * SIGN_G, sx, sy, sz;
+    if (eco_store_near(&sx, &sy, &sz)) h = (h ^ (uint32_t)(sx * 31 + sz) ^ (uint32_t)eco_mice(sx, sz) << 16) * 16777619u;   /* (the droppings round your food) */
     for (int k = 0; k < 4; k++) {
         int cx = x + (k & 1 ? r : -r), cz = z + (k & 2 ? r : -r);
         h = (h ^ (uint32_t)eco_count(cx, cz, EK_GRAZER) ^ (uint32_t)eco_count(cx, cz, EK_HUNTER) << 8) * 16777619u;

@@ -85,4 +85,54 @@ static inline bool life_eats(float hkg, int hmedia, int hhour, int group, bool i
     return p >= lo && p <= hi;
 }
 
+/* ---------- the player's food and the ones that come to it (LIFE.md step 9; eco.c's cell, build/eco and build/life) ----------
+ * A cell's food term F is your open food in food units (a ripe crop 4, a young one 1-2, a chest with its lid up 8) plus a
+ * sealed store's share LIFE_SEALED of its units: shutting food away is the one lasting answer (R7: WCS 2020, Lewis 2015;
+ * exclusion works, Beckmann 2004's scaring and moving do not). Store eaters (mice) come to F and breed to a share of it,
+ * LIFE_MICE_PER_FOOD a unit, from LIFE_MICE_R a model day, a few arriving from round about; a cat or a pet that takes
+ * mice (R9: house mice are 56% of a cat's prey, Floyd & Underhill-Day 2013) takes LIFE_CAT of them a day and leaves
+ * them a fifth, not none (a cat moves the problem; the immigrants come back). A hunter's boldness is its inherited
+ * gene (R6) plus what it learned of your food (R7: food-conditioned bears, Beckmann & Berger 2003) minus a fright from
+ * light that wears off in under a month (Beckmann et al. 2004: little effect past about a month, 92% came back): a newly
+ * placed light lowers boldness at first, less each week, and not at all after 28 game days. A model day is 4/15 of a game day. */
+#define LIFE_SEALED        0.0625f          /* a sealed store's share of an open one's food (under the 10% R7 asks) */
+#define LIFE_MICE_PER_FOOD 0.4f             /* mice a food unit feeds */
+#define LIFE_MICE_R        0.04f            /* their growth a model day (about 5 game days to double) */
+#define LIFE_MICE_IMM      0.001f           /* the share of the carrying number that comes in each model day */
+#define LIFE_MICE_GONE     0.10f            /* with no food, the share that leave or starve each model day */
+#define LIFE_CAT           0.036f           /* the share a cat takes each model day */
+static inline float life_mice_day(float m, float food, float cats)   /* the store eaters after a model day */
+{
+    float K = LIFE_MICE_PER_FOOD * food;
+    if (K <= 0) return m * (1 - LIFE_MICE_GONE);
+    m += LIFE_MICE_R * m * (1 - m / K) + LIFE_MICE_IMM * K - LIFE_CAT * cats * m;
+    return m < 0 ? 0 : m;
+}
+#define LIFE_FED_MAX   15.0f                /* learned boldness steps (each LIFE_FED_STEP of boldness) */
+#define LIFE_FED_STEP  8.0f
+#define LIFE_FED_HALF  8.0f                 /* food units that feed a hunter's learning half way */
+#define LIFE_FED_UP    0.08f                /* learning a food a model day (fast) and forgetting it (slow) */
+#define LIFE_FED_DOWN  0.015f
+#define LIFE_AGE_MAX   15                   /* a light's fright wears off in this many steps ... */
+#define LIFE_AGE_DAYS  7                    /* ... of this many model days: 105, 28 game days (under the 30 of Beckmann 2004) */
+#define LIFE_FRIGHT    10.0f                /* boldness lost for each step of light not yet worn off */
+#define LIFE_BOLD_UP   0.01f                /* the gene moves up with feeding, a model day, and back to its land's */
+#define LIFE_BOLD_BACK 0.004f
+static inline void life_bold_day(float *fed, float *gene, float food, float base)
+{
+    float tgt = LIFE_FED_MAX * food / (food + LIFE_FED_HALF);
+    *fed += (tgt > *fed ? LIFE_FED_UP : LIFE_FED_DOWN) * (tgt - *fed);
+    *gene += LIFE_BOLD_UP * (*fed / LIFE_FED_MAX) * (255 - *gene) - LIFE_BOLD_BACK * (*gene - base);
+}
+static inline int life_age_day(int age, int day, bool newer)   /* the days since the newest light: 0 when a light is new, up a step each LIFE_AGE_DAYS */
+{
+    if (newer) return 0;
+    return age < LIFE_AGE_MAX && day % LIFE_AGE_DAYS == 0 ? age + 1 : age;
+}
+static inline float life_bold(float fed, int age, float gene, float light)   /* 0 shy .. 255 bold; light: a placed light 4, up to 15 */
+{
+    float fright = light * (float)(LIFE_AGE_MAX - age) / LIFE_AGE_MAX, b = gene + LIFE_FED_STEP * fed - LIFE_FRIGHT * fright;
+    return b < 0 ? 0 : b > 255 ? 255 : b;
+}
+
 #endif
