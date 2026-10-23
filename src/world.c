@@ -109,8 +109,10 @@ float fsin(float x)
 }
 float fcos(float x) { return fsin(x + PI_F / 2); }
 
+unsigned long hash4_calls;               /* (build/gencost counts the noise) */
 uint32_t hash4(int x, int y, int z, uint32_t salt)
 {
+    hash4_calls++;
     uint32_t h = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u + (uint32_t)z * 2246822519u +
                  (salt + wseed * 7919u) * 3266489917u;
     h = (h ^ (h >> 13)) * 1274126177u;
@@ -143,31 +145,44 @@ LK_HOT int vnoise2(int x, int z, int sh, uint32_t salt)
 #define RIV_SLOPE_N 3                               /* banks rise 3 blocks in 4 */
 #define RIV_SLOPE_D 4
 #define RIV_REACH 64                                /* field units (of 128) past which no valley is looked for */
-static LK_HOT int vnoise2f(int x, int z, int sh, uint32_t salt)   /* vnoise2 at 256x the precision */
+/* The lattice values round a point, kept by the caller: river_at asks the field at five points 2 blocks apart, which
+ * sit in the same lattice cells nearly always, so the corners (hash4 calls) are made once for all five. */
+typedef struct { int gx[3], gz[3]; uint32_t v[3]; } rf_t;      /* the cells of the two warps and the field */
+static LK_HOT uint32_t rf_corners(rf_t *c, int i, int gx, int gz, uint32_t salt)   /* a, b, c, d in the bytes from the low one up */
+{
+    if (c->gx[i] != gx || c->gz[i] != gz) {
+        c->gx[i] = gx; c->gz[i] = gz;
+        c->v[i] = (hash4(gx, 0, gz, salt) & 255) | (hash4(gx + 1, 0, gz, salt) & 255) << 8 |
+                  (hash4(gx, 0, gz + 1, salt) & 255) << 16 | (hash4(gx + 1, 0, gz + 1, salt) & 255) << 24;
+    }
+    return c->v[i];
+}
+static LK_HOT int vnoise2f(rf_t *rc, int i, int x, int z, int sh, uint32_t salt)   /* vnoise2 at 256x the precision */
 {
     int gx = x >> sh, gz = z >> sh, m = (1 << sh) - 1;
     int fx = smooth8((x & m) << (8 - sh)), fz = smooth8((z & m) << (8 - sh));
-    int a = (int)(hash4(gx, 0, gz, salt) & 255), b = (int)(hash4(gx + 1, 0, gz, salt) & 255);
-    int c = (int)(hash4(gx, 0, gz + 1, salt) & 255), d = (int)(hash4(gx + 1, 0, gz + 1, salt) & 255);
+    uint32_t l = rf_corners(rc, i, gx, gz, salt);
+    int a = (int)(l & 255), b = (int)(l >> 8 & 255), c = (int)(l >> 16 & 255), d = (int)(l >> 24);
     int ab = a * 256 + (b - a) * fx, cd = c * 256 + (d - c) * fx;
     return (ab * 256 + (cd - ab) * fz) >> 8;
 }
-static LK_HOT int river_field(int x, int z)                /* -32768..32767, 0 a river's middle */
+static LK_HOT int river_field(rf_t *rc, int x, int z)    /* -32768..32767, 0 a river's middle */
 {
-    int X = x * 256 + (vnoise2f(x, z, 6, 16) - 32768) / 3, Z = z * 256 + (vnoise2f(x, z, 6, 17) - 32768) / 3;   /* warped, in 1/256 blocks */
+    int X = x * 256 + (vnoise2f(rc, 0, x, z, 6, 16) - 32768) / 3, Z = z * 256 + (vnoise2f(rc, 1, x, z, 6, 17) - 32768) / 3;   /* warped, in 1/256 blocks */
     int gx = X >> 16, gz = Z >> 16;                 /* lattice 256 blocks; smoothstep at full precision, so the field is smooth to a block's part */
     int64_t ux = X & 0xFFFF, uz = Z & 0xFFFF;
     int fx = (int)((ux * ux * (196608 - 2 * ux)) >> 32), fz = (int)((uz * uz * (196608 - 2 * uz)) >> 32);
-    int a = (int)(hash4(gx, 0, gz, 15) & 255), b = (int)(hash4(gx + 1, 0, gz, 15) & 255);
-    int c = (int)(hash4(gx, 0, gz + 1, 15) & 255), d = (int)(hash4(gx + 1, 0, gz + 1, 15) & 255);
+    uint32_t l = rf_corners(rc, 2, gx, gz, 15);
+    int a = (int)(l & 255), b = (int)(l >> 8 & 255), c = (int)(l >> 16 & 255), d = (int)(l >> 24);
     int ab = a * 65536 + (b - a) * fx, cd = c * 65536 + (d - c) * fx;
     return ((ab + (int)(((int64_t)(cd - ab) * fz) >> 16)) >> 8) - 32768;
 }
 int river_at(int x, int z, int cont)                /* blocks from a river's water (0 in it), 255 none near */
 {
-    int r = river_field(x, z), t = r < 0 ? -r : r;
+    rf_t rc = {{0x7fffffff, 0x7fffffff, 0x7fffffff}, {0, 0, 0}, {0, 0, 0}};
+    int r = river_field(&rc, x, z), t = r < 0 ? -r : r;
     if (t >= RIV_REACH * 256) return 255;
-    int gx = river_field(x + 2, z) - river_field(x - 2, z), gz = river_field(x, z + 2) - river_field(x, z - 2);
+    int gx = river_field(&rc, x + 2, z) - river_field(&rc, x - 2, z), gz = river_field(&rc, x, z + 2) - river_field(&rc, x, z - 2);
     gx = gx < 0 ? -gx : gx; gz = gz < 0 ? -gz : gz;
     int g = (gx > gz ? gx + gz / 2 : gz + gx / 2) / 4;        /* the slope a block (|grad|, near enough) */
     if (g < 16) g = 16;
@@ -182,18 +197,26 @@ static int land_at(int x, int z, int *cont)                /* the land before ri
     return 12 + *cont * 14 / 256 + hills * 9 / 256 + det * 3 / 256 + mnt * mnt / 400;
 }
 
-int river_bed(int x, int z) { int c, h = land_at(x, z, &c); return h > SEA - 2 && river_at(x, z, c) == 0; }
-int river_cut(int x, int z) { int c, h = land_at(x, z, &c); if (h > BUILD_TOP - 8) h = BUILD_TOP - 8; return h - height_at(x, z); }
-
-int height_at(int x, int z)
+/* The ground at a column in one pass: the land before rivers, the river's distance (255 none near; not asked under the
+ * sea's floor), and the height (the land cut down by a river, to the build limit). height_at, river_cut and river_bed
+ * are cuts of it; the code that needs two of them (gen_column, coast_at) asks once. */
+static int ground_at(int x, int z, int *land, int *d)
 {
     int cont, h = land_at(x, z, &cont);
+    *land = h; *d = 255;
     if (h > SEA - 2) {
-        int d = river_at(x, z, cont), cap = SEA - 2 + d * RIV_SLOPE_N / RIV_SLOPE_D;
-        if (d < 255 && h > cap) h = cap;
+        *d = river_at(x, z, cont);
+        int cap = SEA - 2 + *d * RIV_SLOPE_N / RIV_SLOPE_D;
+        if (*d < 255 && h > cap) h = cap;
     }
     return h > BUILD_TOP - 8 ? BUILD_TOP - 8 : h;
 }
+static bool river_bed_of(int land, int d) { return land > SEA - 2 && d == 0; }
+static bool river_cut_of(int land, int h) { return (land > BUILD_TOP - 8 ? BUILD_TOP - 8 : land) - h > 0; }
+int river_bed(int x, int z) { int land, d; ground_at(x, z, &land, &d); return river_bed_of(land, d); }
+int river_cut(int x, int z) { int land, d, h = ground_at(x, z, &land, &d); return (land > BUILD_TOP - 8 ? BUILD_TOP - 8 : land) - h; }
+
+int height_at(int x, int z) { int land, d; return ground_at(x, z, &land, &d); }
 
 #ifndef CAVE_TSH                           /* the caves' shape: measured with build/caves */
 #define CAVE_TSH   4                       /* tunnels: lattice 16 across */
@@ -613,17 +636,18 @@ int dune_at(int x, int z) { return climate_zone(x, z) == Z_DESERT && height_at(x
 /* A coast wears back and builds out: the land within two blocks of the sea stands up to two higher or lower, by a field
    64 blocks across that turns over every COAST_D game days (a beach's swing, a soft shore's retreat: real ones move
    0.5-2 m a year, a few blocks a decade; here half a world decade). The land above it (trees, towns) is untouched. */
-int coast_at(int x, int z)
+static int coast_of(int x, int z, int h, int land, int d)   /* coast_at, given the column's ground_at */
 {
-    int h = height_at(x, z), d = nature_day(), k = d / COAST_D, f = smooth8((d % COAST_D) * 256 / COAST_D);
+    int dn = nature_day(), k = dn / COAST_D, f = smooth8((dn % COAST_D) * 256 / COAST_D);
     if (h < SEA - 2 || h > SEA + 1 || built_col(x, z)) return h;
-    if (river_cut(x, z) > 0 || river_bed(x, z))           /* a river's banks are not the sea's coast: they stay (no steps to trap) */
+    if (river_cut_of(land, h) || river_bed_of(land, d))   /* a river's banks are not the sea's coast: they stay (no steps to trap) */
         return h < SEA && climate_shore_year() <= 0 && desert_at(x, z) ? SEA : h;   /* a desert's river: a dry wadi (it runs in a wet spring) */
     int a = vnoise2(x, z, 6, 60u + (uint32_t)k), b = vnoise2(x, z, 6, 61u + (uint32_t)k);
     int n = (a + ((b - a) * f >> 8)) - 128, s = n > 0 ? n / COAST_STEP : -(-n / COAST_STEP);
     h += s < -2 ? -2 : s > 2 ? 2 : s;
     return h < SEA - 2 ? SEA - 2 : h > SEA + 1 ? SEA + 1 : h;
 }
+int coast_at(int x, int z) { int land, d, h = ground_at(x, z, &land, &d); return coast_of(x, z, h, land, d); }
 
 /* The lowest ground of the 4 columns beside (x, z), as gen_column makes the sea's edge: under SEA, water stands over it. */
 static int side_water(int x, int z)
@@ -639,15 +663,40 @@ static int side_water(int x, int z)
     return lo - 1;
 }
 
+/* Is the land at (x, z) above SEA + 1? (then coast_at there is that height, and no water: the wet-ground probes of the
+ * next columns skip it.) A column makes 12 probes, and a row of columns asks about the same few hundred places again
+ * and again (each place is a probe of the columns 3, 4 and 6 blocks away on each side), so the answer is kept: one
+ * bit a place in a 64 x 64 square that wraps, valid while the place's column and row tags are its own. Only
+ * gen_column uses it (the update, one core). A place near the sea's level is not answered (the caller asks coast_at). */
+static int16_t hi_tx[64], hi_tz[64];             /* (a world is not 65,000 blocks wide: two places that far apart do not meet) */
+static uint64_t hi_known[64], hi_bit[64];                   /* a row of z (z & 63) a word, a bit per x & 63 */
+static uint32_t hi_seed;
+static bool land_high(int x, int z)
+{
+    int xi = x & 63, zi = z & 63;
+    if (hi_seed != wseed) { hi_seed = wseed; for (int i = 0; i < 64; i++) hi_tx[i] = hi_tz[i] = INT16_MIN; }
+    if (hi_tz[zi] != (int16_t)z) { hi_tz[zi] = (int16_t)z; hi_known[zi] = hi_bit[zi] = 0; }
+    if (hi_tx[xi] != (int16_t)x) {
+        hi_tx[xi] = (int16_t)x;
+        for (int i = 0; i < 64; i++) { hi_known[i] &= ~(1ull << xi); hi_bit[i] &= ~(1ull << xi); }
+    }
+    if (!(hi_known[zi] >> xi & 1)) {
+        hi_known[zi] |= 1ull << xi;
+        if (height_at(x, z) > SEA + 1) hi_bit[zi] |= 1ull << xi;
+    }
+    return hi_bit[zi] >> xi & 1;
+}
+
 void gen_column(int x, int z, uint8_t *c)
 {
-    int h = coast_at(x, z);
+    int land0, d0, h0 = ground_at(x, z, &land0, &d0), h = coast_of(x, z, h0, land0, d0);
     bool sandy = desert_at(x, z) || h <= SEA + 1, cold = cold_at(x, z), snow = snow_at(x, z);
     gen_look = (uint8_t)climate_look(x, z, h >= SEA);   /* water's look has no grain: one water, one colour */
     gen_wet = 0;                                       /* how wet the ground is: water within 3 blocks 3, within 6 blocks 2, else a lush land 1 */
     if (h >= SEA) {
         static const int8_t sd[12][2] = {{3, 0}, {-3, 0}, {0, 3}, {0, -3}, {6, 0}, {-6, 0}, {0, 6}, {0, -6}, {4, 4}, {-4, 4}, {4, -4}, {-4, -4}};
-        for (int k = 0; k < 12 && gen_wet < 3; k++) if (coast_at(x + sd[k][0], z + sd[k][1]) < SEA) gen_wet = (uint8_t)(k < 4 ? 3 : 2);   /* (the diagonals too: wet ground spreads every way, not along the axes only) */
+        for (int k = 0; k < 12 && gen_wet < 3; k++)
+            if (!land_high(x + sd[k][0], z + sd[k][1]) && coast_at(x + sd[k][0], z + sd[k][1]) < SEA) gen_wet = (uint8_t)(k < 4 ? 3 : 2);   /* (the diagonals too: wet ground spreads every way, not along the axes only) */
         if (!gen_wet && (gen_look & 3) == LOOK_LUSH) gen_wet = 1;
         if (!(gen_look & 3)) gen_look |= (uint8_t)(h > SEA + 22 ? LOOK_COLD : gen_wet >= 2 ? LOOK_LUSH : 0);   /* the spot, not only the region: a shore is lush, a high ridge cold */
     }
@@ -706,7 +755,7 @@ void gen_column(int x, int z, uint8_t *c)
         if (g && !built_col(x, z)) for (int k = 1; k <= g; k++) c[h + k] = cell_of(ICE);
         else if (h > SEA + SCREE_H && scree_at(x, z, h)) c[h] = GRAVEL;   /* frost-broken scree on steep high faces in a cold age */
     }
-    bool river = river_cut(x, z) > 0 || river_bed(x, z);
+    bool river = river_cut_of(land0, h0) || river_bed_of(land0, d0);
     if (river && !desert_at(x, z) && h == SEA + 1 && c[h] != AIR && c[h] != WATER) {   /* a river's water by the past days' rain (climate.c) */
         if (climate_river(x, z) > 0) { c[h] = AIR; c[SEA] = WATER; h = SEA; }   /* over its low banks */
     } else if (river && !desert_at(x, z) && h == SEA - 1 && climate_river(x, z) < 0) c[SEA] = c[h];   /* off its shallow bed */
@@ -1162,6 +1211,7 @@ void world_stream(float px, float pz)
     if (rows) { recompute_top(); world_ver++; }
 }
 
+bool world_streaming(void) { return pend_n > 0; }
 void world_stream_flush(void) { while (pend_n) row_run(0, WIN); }
 
 /* The window's columns in a box (world coords, inclusive) made again (a land's new day). Plants only:
@@ -1777,4 +1827,4 @@ void world_waiting(int *crops, int *saplings)
 }
 
 size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof ctop + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof hl + sizeof wq + sizeof wcol +
-                              sizeof wmemo + sizeof wseen + sizeof wwhen; }
+                              sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed; }
