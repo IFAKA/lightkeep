@@ -67,7 +67,7 @@ void tally_tick(void)
     int under = height_at(ffloor(P.x), ffloor(P.z)) - ffloor(P.y);
     if (under > T.deepest) T.deepest = (uint16_t)under;
     if (P.air < 300) add16(&T.wet, 1);
-    if (scr == SC_PLAY && M.mode != MODE_CREATIVE && T.scr_secs[SC_PLAY] % 60 == 0) {   /* the food stock, once a minute */
+    if (scr == SC_PLAY && !CREATIVE() && T.scr_secs[SC_PLAY] % 60 == 0) {   /* the food stock, once a minute */
         int f = food_stock();
         add8(&T.food_s[f < 40 ? f / 10 : f <= 45 ? 4 : f < 60 ? 5 : f < 80 ? 6 : 7], 1);
     }

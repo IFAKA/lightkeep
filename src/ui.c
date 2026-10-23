@@ -584,7 +584,7 @@ uint32_t gain_sig(void) { uint32_t h = 0; for (int i = 0; i < 9; i++) h = h * 8 
 int charge_bar(void)
 {
     int need = weapon_charge(P.inv[P.sel].n ? P.inv[P.sel].id : 0);
-    return P.atk_t < need && M.mode != MODE_CREATIVE ? 1 + 8 * P.atk_t / need : 0;
+    return P.atk_t < need && !CREATIVE() ? 1 + 8 * P.atk_t / need : 0;
 }
 
 
@@ -622,7 +622,7 @@ void ui_overlays(uint16_t *fb)
         }
     }
 
-    if (M.mode != MODE_CREATIVE && ui_visible(HB_X, HB_Y - 21, HB_W, 20)) {   /* hearts, food, air */
+    if (!CREATIVE() && ui_visible(HB_X, HB_Y - 21, HB_W, 20)) {   /* hearts, food, air */
         int shake = P.hurt_t > 5 && !S.motion ? (P.hurt_t & 1 ? -1 : 1) : 0;   /* a hit: the hearts jolt, the lost ones blink */
         uint16_t lost = (P.hurt_t + 1) & 2 ? RGB565(255, 255, 255) : RGB565(60, 40, 40);
         for (int i = 0; i < 10; i++) {

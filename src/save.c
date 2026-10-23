@@ -217,6 +217,7 @@ bool load_world(int slot)
     eco_clear();                           /* (the living land is not saved: every cell its climate's, but the home cell's boldness) */
     eco_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size() + vaults_size() + keeps_size() + vaults_kit_size() + siege_size() + ruins_size() + marches_size() + dark_size() + guards_size() + fish_size() + eco_size());
     M = h.m;
+    if (!IS_CREATIVE(MODE_CREATIVE) && M.mode == MODE_CREATIVE) M.mode = MODE_SURVIVAL;   /* a creative save in a build without it: played as survival */
     world_reset(M.seed);                   /* clears the edit count, not the array just read */
     nedits = (int)h.nedits;
     edits_rebuild();

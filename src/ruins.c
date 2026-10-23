@@ -297,7 +297,7 @@ bool ruin_holds(int x, int y, int z)
 {
     ruin_t r;
     int lx, lz;
-    if (M.mode == MODE_CREATIVE || !ruin_at(x, z, &r) || !ruin_local(&r, x, z, &lx, &lz) || y < r.y0 || y > r.y0 + 5) return false;
+    if (CREATIVE() || !ruin_at(x, z, &r) || !ruin_local(&r, x, z, &lx, &lz) || y < r.y0 || y > r.y0 + 5) return false;
     int p = ruin_part(&r, lx, lz);
     if (y == r.y0 + 5 || p == RP_WALL || p == RP_GATE) return true;
     return y == r.y0 && p != RP_PIT;
@@ -308,7 +308,7 @@ bool ruin_no_place(int x, int y, int z)
 {
     ruin_t r;
     int lx, lz;
-    if (M.mode == MODE_CREATIVE || !ruin_at(x, z, &r) || !ruin_local(&r, x, z, &lx, &lz)) return false;
+    if (CREATIVE() || !ruin_at(x, z, &r) || !ruin_local(&r, x, z, &lx, &lz)) return false;
     if (ruin_part(&r, lx, lz) != RP_PIT || y <= r.y0 - r.depth || y > r.y0 + 4) return false;
     toast_now("THE PIT TAKES NO BLOCKS", "OUT: DIG THROUGH ITS SIDE");   /* answer */
     return true;
@@ -319,7 +319,7 @@ bool ruin_gate_use(int x, int y, int z)
 {
     ruin_t r;
     int lx, lz;
-    if (M.mode == MODE_CREATIVE || !ruin_at(x, z, &r) || !ruin_local(&r, x, z, &lx, &lz) || ruin_part(&r, lx, lz) != RP_GATE
+    if (CREATIVE() || !ruin_at(x, z, &r) || !ruin_local(&r, x, z, &lx, &lz) || ruin_part(&r, lx, lz) != RP_GATE
         || y <= r.y0 || y > r.y0 + 4) return false;
     char a[40], b[40];
     int have = inv_count(I_IRON);

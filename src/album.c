@@ -139,7 +139,7 @@ static bool item_seen(int id) { return inv_count(id) > 0 || album_item(id); }
 bool recipe_known(int r)
 {
     if (recipes[r].out == SUNSTONE) return has_gift(GF_SUN);
-    if (M.mode == MODE_CREATIVE || item_seen(recipes[r].out)) return true;
+    if (CREATIVE() || item_seen(recipes[r].out)) return true;
     for (int k = 0; k < 3; k++) if (recipes[r].in[k][1] && item_seen(recipes[r].in[k][0])) return true;
     return false;
 }

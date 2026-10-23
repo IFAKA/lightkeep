@@ -275,7 +275,7 @@ int main(int argc, char **argv)
     shot("t30-deleted");
 
     /* creative: the same pause menu as survival (the same world, the same plan); no photos to open */
-    tap(BTN_A); tap(BTN_Y); tap(BTN_DOWN); tap(BTN_A);     /* PLAY, Y: a new world, CREATIVE */
+    start_world(1, MODE_CREATIVE);                         /* (the new-world screen has no CREATIVE row: a developer world) */
     idle(3);
     check(in_world && M.mode == MODE_CREATIVE, "a creative world");
     tap(BTN_START); tap(BTN_DOWN); tap(BTN_A);             /* RESUME, then PLAN, as in survival */

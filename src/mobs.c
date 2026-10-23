@@ -464,7 +464,7 @@ static bool likes(int type, int id)
 static void use_up_held(void)
 {
     slot_t *s = &P.inv[P.sel];
-    if (M.mode == MODE_CREATIVE) return;
+    if (CREATIVE()) return;
     if (--s->n == 0) s->id = 0;
 }
 
@@ -810,7 +810,7 @@ static bool hunter_harm(const mob_t *m)
 
 static bool hunter_mind(mob_t *m, uint32_t frame, float dx, float dz, float d2, float *wx, float *wz, float *sp)
 {
-    if (d2 > HARM_SEE * HARM_SEE || m->flee || P.hp <= 0 || M.mode == MODE_CREATIVE || S.nights == NIGHTS_NONE || (m->pad0 & 4)) return false;
+    if (d2 > HARM_SEE * HARM_SEE || m->flee || P.hp <= 0 || CREATIVE() || S.nights == NIGHTS_NONE || (m->pad0 & 4)) return false;
     if (kind_kg(m->gene) < HARM_MIN_KG || !hunter_harm(m)) return false;
     bool woken = m->pad0 & 32;                                  /* (woken in its den: provoked, no hour and no moon asked) */
     int ph = moon_phase(), n = m->pad2 & 127;
@@ -858,7 +858,7 @@ int mob_bite(int gene) { int h = (int)(3.0f * cbrtf(kind_kg(gene) / 40.0f) + 0.5
 
 static void guard_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float d2, float *wx, float *wz, float *sp)
 {
-    if (d2 >= 16.0f * 16.0f || M.mode == MODE_CREATIVE || P.hp <= 0) { *sp = 0; if (d2 > 20.0f * 20.0f) m->pad0 = 0; return; }   /* creative: it lets you be */
+    if (d2 >= 16.0f * 16.0f || CREATIVE() || P.hp <= 0) { *sp = 0; if (d2 > 20.0f * 20.0f) m->pad0 = 0; return; }   /* creative: it lets you be */
     float inv = isqrt_f(d2 + 0.001f);
     *wx = dx * inv; *wz = dz * inv; *sp = d2 > 0.8f ? 0.07f : 0;
     if (d2 < 1.1f && P.y + 1.0f > m->y && P.y < m->y + 1.6f && !m->cd

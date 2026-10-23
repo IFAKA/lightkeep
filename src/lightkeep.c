@@ -373,7 +373,7 @@ static void teleport(float x, float y, float z)
 
 void player_hurt(int dmg, float kx, float kz, int cause)
 {
-    if (M.mode == MODE_CREATIVE || P.hp <= 0 || P.hurt_t) return;
+    if (CREATIVE() || P.hp <= 0 || P.hurt_t) return;
     hearts_hit(P.hp);
     tally_hurt(cause, dmg < P.hp ? dmg : P.hp, dmg >= P.hp);
     trail(dmg >= P.hp ? TK_DIED : TK_HURT, cause | trail_where());
@@ -529,7 +529,7 @@ void start_world(int slot, int mode)
     }
 #endif
     M.sx = P.x; M.sy = P.y; M.sz = P.z;
-    if (mode == MODE_CREATIVE) {
+    if (IS_CREATIVE(mode)) {
         static const uint8_t kit[9] = {GRASS, DIRT, STONE, COBBLE, PLANKS, LOG, STONEBRICK, TORCH, SAND};
         for (int i = 0; i < 9; i++) P.inv[i] = (slot_t){kit[i], 64, 0};
         P.flying = false;
@@ -537,7 +537,7 @@ void start_world(int slot, int mode)
     show_world();
     scr = SC_PLAY;
     if (cur_slot > 0) save_world(cur_slot);
-    if (mode == MODE_CREATIVE) toast("CREATIVE MODE", "UP / F: FLY  E: BLOCKS");
+    if (IS_CREATIVE(mode)) toast("CREATIVE MODE", "UP / F: FLY  E: BLOCKS");
     else if (mode == MODE_DAILY) toast("TODAY'S RACE: GO!", "GET AN IRON PICKAXE");
     /* survival: no word on day 1; the world is the first thing said (PLAN.md, learned by playing) */
 }
@@ -620,7 +620,7 @@ static int held_id(void) { return held_slot()->n ? held_slot()->id : 0; }
 static void wear(void)
 {
     slot_t *s = held_slot();
-    if (M.mode == MODE_CREATIVE || !s->n || !tool_max(s->id)) return;
+    if (CREATIVE() || !s->n || !tool_max(s->id)) return;
     if (--s->dur == 0) {
         tally_broke(s->id); trail(TK_BROKE, s->id);
         toast("YOUR TOOL BROKE", items[s->id].name);
@@ -683,7 +683,7 @@ size_t food_signs_ram(void) { return sizeof sign_from + sizeof meat_told; }
 
 bool food_signs(void)
 {
-    return M.mode != MODE_CREATIVE && M.mode != MODE_DAILY && P.hp > 0 && P.food <= 13 && food_stock() - P.food < 4;   /* (an apple's worth carried: not empty-handed) */
+    return !CREATIVE() && M.mode != MODE_DAILY && P.hp > 0 && P.food <= 13 && food_stock() - P.food < 4;   /* (an apple's worth carried: not empty-handed) */
 }
 
 static void food_glint(int x, int y, int z) { fx_glint(x, y, z, 2); }
@@ -825,13 +825,13 @@ void drop_unheld(int x, int y, int z)                      /* a torch, plant or 
         bool whole = get(x, lo + 1, z) == DOOR;
         if (whole && (bflag[get(x, lo - 1, z)] & F_SOLID)) return;
         door_remove(x, lo, z);                             /* both halves: one door, and none for a lone half */
-        if (whole && M.mode != MODE_CREATIVE) give_drop(DOOR, x, lo, z);
+        if (whole && !CREATIVE()) give_drop(DOOR, x, lo, z);
         return;
     }
     if (b == TORCH ? torch_wall(x, y, z) >= 0 : (bflag[get(x, y - 1, z)] & F_SOLID) != 0) return;
     set_block(x, y, z, AIR);
     if (is_bed(b)) guide_bed_gone(x, y, z);
-    if (M.mode != MODE_CREATIVE) give_drop(b, x, y, z);
+    if (!CREATIVE()) give_drop(b, x, y, z);
 }
 
 static void break_block(int x, int y, int z, int b, bool drops)
@@ -846,8 +846,8 @@ static void break_block(int x, int y, int z, int b, bool drops)
     if (is_bed(b)) guide_bed_gone(x, y, z);                 /* its base goes from the places */
     if (b == BEACON) wonders_refresh();                     /* its pillar goes */
     sfx_ground(ground_at(b, x, y, z)); sfx_block(b, 1, hash4(x, y, z, 5));
-    if (drops && (b == COAL_ORE || b == IRON_ORE || b == GEM_ORE) && M.mode != MODE_CREATIVE) { sfx(b == GEM_ORE ? SFX_ORE_GEM : SFX_ORE); if (SES.ores < 255) SES.ores++; }
-    if (b == CROP2 && M.mode != MODE_CREATIVE && SES.harvest < 255) SES.harvest++;
+    if (drops && (b == COAL_ORE || b == IRON_ORE || b == GEM_ORE) && !CREATIVE()) { sfx(b == GEM_ORE ? SFX_ORE_GEM : SFX_ORE); if (SES.ores < 255) SES.ores++; }
+    if (b == CROP2 && !CREATIVE() && SES.harvest < 255) SES.harvest++;
     fx_break(x, y, z, b);
     M.mined++;
     SES.mined++;
@@ -855,7 +855,7 @@ static void break_block(int x, int y, int z, int b, bool drops)
     drop_unheld(x, y + 1, z);                              /* torches and crops fall with their support */
     drop_unheld(x + 1, y, z); drop_unheld(x - 1, y, z);    /* wall torches too */
     drop_unheld(x, y, z + 1); drop_unheld(x, y, z - 1);
-    if (M.mode == MODE_CREATIVE) return;
+    if (CREATIVE()) return;
     if (drops) give_drop(b, x, y, z);
     if (b == CHEST) { vault_touch(x, y, z); ruin_trap(x, y, z); loot_chest(x, y, z); }   /* broken unopened: the loot still comes out */
     wear();
@@ -924,7 +924,7 @@ static void scoop(void)
     if (!water_is_source(w.x, w.y, w.z)) { toast("ONLY STILL WATER FILLS A BUCKET", "TRY THE SPOT WHERE IT STARTS"); return; }   /* answer */
     if (!set_block(w.x, w.y, w.z, AIR)) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return; }
     sfx(SFX_SCOOP);
-    if (M.mode != MODE_CREATIVE) swap_held(I_WATER_BUCKET);
+    if (!CREATIVE()) swap_held(I_WATER_BUCKET);
 }
 
 /* ---------- doors ---------- */
@@ -1077,7 +1077,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         }
         if (h->b == LIT || h->b == BEACON) { door_press = true; travel_open(h->x, h->y, h->z); return; }   /* travel by light */
     }
-    if (items[id].kind == K_FOOD && M.mode != MODE_CREATIVE) { eat(); return; }
+    if (items[id].kind == K_FOOD && !CREATIVE()) { eat(); return; }
     if (id == I_BUCKET) { scoop(); return; }
     if (!h->b || h->b == DOOR) return;                     /* nothing goes against a door (its faces are inside its cell) */
     bool top_face = h->side == 1 && dy < 0;
@@ -1090,7 +1090,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
     if (id == I_COAL && h->b == FARMLAND && top_face && soil_tired(h->x, h->y, h->z)) {   /* ash spread on a tired field: rich again */
         soil_tire(h->x, h->y, h->z, 0); sfx(SFX_PLACE); fx_body((float)h->x + 0.5f, (float)h->y + 1.1f, (float)h->z + 0.5f, 0);
         trail(TK_CROP, 4); P.swing_t = 10;
-        if (M.mode != MODE_CREATIVE) { slot_t *s = held_slot(); if (--s->n == 0) s->id = 0; }
+        if (!CREATIVE()) { slot_t *s = held_slot(); if (--s->n == 0) s->id = 0; }
         return;
     }
     int qx = h->x, qy = h->y, qz = h->z;                    /* the cell in front of the hit face */
@@ -1105,7 +1105,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         bucket_used = true;
         if (!set_block(qx, qy, qz, WATER)) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return; }
         sfx(SFX_POUR);
-        if (M.mode != MODE_CREATIVE) swap_held(I_BUCKET);
+        if (!CREATIVE()) swap_held(I_BUCKET);
         return;
     }
     int place = id;
@@ -1121,7 +1121,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         sfx(SFX_PLACE);
         SES.placed++;
         tally_placed(DOOR); trail(TK_PLACE, DOOR);
-        if (M.mode != MODE_CREATIVE) { slot_t *s = held_slot(); if (--s->n == 0) s->id = 0; }
+        if (!CREATIVE()) { slot_t *s = held_slot(); if (--s->n == 0) s->id = 0; }
         return;
     }
     bool plant = place == SAPLING || place == BLOOM || (place >= FLOWER_R && place <= FLOWER_W);
@@ -1149,7 +1149,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
     else SES.placed++;
     tally_placed(id); trail(TK_PLACE, id);
     pets_saw_place(place);
-    if (M.mode != MODE_CREATIVE) { slot_t *s = held_slot(); if (--s->n == 0) s->id = 0; }
+    if (!CREATIVE()) { slot_t *s = held_slot(); if (--s->n == 0) s->id = 0; }
     if (place == TORCH) goal(G_TORCH);
     if (place == TORCH && vault_room_in(qx, qy, qz) >= 0) tally_vault(TV_TORCH);
     if (place == BEACON) {
@@ -1276,7 +1276,7 @@ static void thin_ice(void)
 
 static void survival_rules(bool moving)
 {
-    bool creative = M.mode == MODE_CREATIVE;
+    bool creative = CREATIVE();
     if (P.hurt_t) P.hurt_t--;
     thin_ice();
     body_tick(moving, in_water(1.0f) ? 2 : in_water(0.0f));
@@ -1311,7 +1311,7 @@ static void gem_bell(void)
     wait = 20;
     bell_dist = -1;
     int px = ffloor(P.x), py = ffloor(P.y + 1.0f), pz = ffloor(P.z);
-    if (!has_gift(GF_BELL) || M.mode == MODE_CREATIVE || sky_at(px, py, pz) <= SKY_R / 2) return;
+    if (!has_gift(GF_BELL) || CREATIVE() || sky_at(px, py, pz) <= SKY_R / 2) return;
     int best = 99, gem = 0;
     for (int dy = -6; dy <= 6; dy++)
         for (int dz = -6; dz <= 6; dz++)
@@ -1362,7 +1362,7 @@ static void play_update(const input_t *in)
     if ((pressed & BTN_DOWN) && !vault_kit_next()) guide_next();                     /* D-pad down: the arrow to the next thing */
     if (pressed & (BTN_Y | BTN_RIGHT)) P.sel = (P.sel + 1) % 9, P.atk_t = 0;   /* a new hand starts its charge over */
     if (pressed & (BTN_X | BTN_LEFT))  P.sel = (P.sel + 8) % 9, P.atk_t = 0;
-    if ((pressed & BTN_A) && M.mode == MODE_CREATIVE) {         /* double-tap jump toggles flight, as in Minecraft */
+    if ((pressed & BTN_A) && CREATIVE()) {         /* double-tap jump toggles flight, as in Minecraft */
         static uint32_t last_jump = 0;
         if (last_jump && frame - last_jump <= 10) { P.flying = !P.flying; P.vy = 0; last_jump = 0; }
         else last_jump = frame;
@@ -1371,7 +1371,7 @@ static void play_update(const input_t *in)
     /* movement */
     bool water = in_water(0.0f) || in_water(0.4f), sneak = (held & (BTN_B | BTN_SNEAK)) && !P.flying;
     float speed = 0.143f;                                      /* 4.3 blocks/s, Minecraft walking */
-    bool boots = has_gift(GF_BOOTS) && M.mode != MODE_CREATIVE;
+    bool boots = has_gift(GF_BOOTS) && !CREATIVE();
     if (P.flying) { }                                          /* flight is walking speed (4.3 blocks/s): the world streams in no faster than a walker's, which the Pico's update can carry (PICO.md) */
     else if (water) speed *= boots ? 0.6f : 0.47f;             /* ~2 blocks/s swimming (2.6 with the boots) */
     else if (sneak) speed *= 0.3f;
@@ -1418,7 +1418,7 @@ static void play_update(const input_t *in)
         if ((held & BTN_A) && P.on_ground) P.vy = JUMP_V;
         P.vy -= 0.032f;
         if (P.vy < -0.8f) P.vy = -0.8f;
-        gliding = has_gift(GF_WINGS) && M.mode != MODE_CREATIVE && !P.on_ground && (held & BTN_A) && P.vy < 0;
+        gliding = has_gift(GF_WINGS) && !CREATIVE() && !P.on_ground && (held & BTN_A) && P.vy < 0;
         if (gliding && P.vy < -0.06f) P.vy = -0.06f;           /* the wings: 1.8 blocks a second down */
     }
     if (water || P.flying) gliding = false;
@@ -1492,7 +1492,7 @@ static void play_update(const input_t *in)
     int amob = mob >= 0 && mobs[mob].pet ? -1 : mob;           /* a pet in the crosshair never stops you mining */
     if (h.b && amob < 0) { tgt_x = h.x; tgt_y = h.y; tgt_z = h.z; } else tgt_y = -1;
     aim_use = h.b && amob < 0 && (h.b == TABLE || h.b == FURNACE || h.b == CHEST || h.b == DOOR || is_bed(h.b) ||
-                                  h.b == LIGHT || h.b == GOLDLIGHT || h.b == LIT || (h.b == BEACON && M.mode != MODE_CREATIVE));
+                                  h.b == LIGHT || h.b == GOLDLIGHT || h.b == LIT || (h.b == BEACON && !CREATIVE()));
 
     /* break / attack */
     if (P.swing_t) P.swing_t--;
@@ -1529,7 +1529,7 @@ static void play_update(const input_t *in)
             give(I_CRAYFISH, 1);
             P.swing_t = 10; mine_y = -1; mine_prog = 0;
         } else if (h.b) {
-            if (M.mode == MODE_CREATIVE) {
+            if (CREATIVE()) {
                 if (!P.act_t && h.b != BEDROCK) { break_block(h.x, h.y, h.z, h.b, false); P.act_t = 6; }
             } else {
                 if (h.x != mine_x || h.y != mine_y || h.z != mine_z) {
@@ -1543,7 +1543,7 @@ static void play_update(const input_t *in)
                     if (mine_prog >= mine_need) {
                         static uint8_t crumbled;            /* the answer once a visit per kind: stone, coal, iron, gem */
                         int ck = h.b == STONE ? 0 : h.b == COAL_ORE ? 1 : h.b == IRON_ORE ? 2 : h.b == GEM_ORE ? 3 : -1;
-                        if (!mine_drop && ck >= 0 && M.mode != MODE_CREATIVE && !(crumbled >> ck & 1)) {
+                        if (!mine_drop && ck >= 0 && !CREATIVE() && !(crumbled >> ck & 1)) {
                             crumbled |= (uint8_t)(1 << ck);
                             toast_now("IT CRUMBLED TO NOTHING", "A BETTER PICKAXE SAVES IT");   /* answer: a pick too weak */
                         }

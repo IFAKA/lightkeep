@@ -216,7 +216,7 @@ bool vault_kit_next(void)
 
 bool vault_kit_take(int meal)
 {
-    if (!cur_on || M.mode == MODE_CREATIVE) return true;
+    if (!cur_on || CREATIVE()) return true;
     trip_begin();
     int i = kit_i();
     uint8_t *u = meal ? &VK.k[i].uf : &VK.k[i].ut, n = meal ? VK.k[i].f : VK.k[i].t;
@@ -278,7 +278,7 @@ bool vault_locked(int x, int y, int z)
 {
     vault_t v;
     int k, left, calm, cm;
-    if (M.mode == MODE_CREATIVE || !vault_chest(x, y, z, &v, &k)) return false;
+    if (CREATIVE() || !vault_chest(x, y, z, &v, &k)) return false;
     vault_touch(x, y, z);
     vault_state(&v, k, &left, &calm, &cm);
     return left > 0;

@@ -44,7 +44,9 @@ V_plain :=
 V_sdl   := $(SDLC)
 V_fp    := $(FP)
 V_fpsdl := $(FP) $(SDLC)
-V_t     := $(LKD) $(LKT) $(LK)
+# (LK_DEV: the developer capabilities, creative worlds; the checks start them. Not LK_DEV_MENU: build/title and
+# build/shots still look at the shipping new-world screen)
+V_t     := -DLK_DEV $(LKD) $(LKT) $(LK)
 # the test build also taps START / SELECT now and then, so menus are exercised
 V_tm    := -DTEST_MENU_BUTTONS $(V_t)
 # same, with 40-second days starting at dusk: nights, monsters and torches get tested
@@ -60,9 +62,11 @@ V_tmf   := -DTEST_MENU_BUTTONS -DSVC_FLASHSIM $(V_t)
 V_tf    := -DSVC_FLASHSIM $(V_t)
 # keyboard + mouse mapped onto the two sticks (SDL_STICKS), plus any gamepad
 V_lksdl := -DSDL_STICKS $(LKD) $(LKW) $(LK) $(SDLC)
+# make sdl-lk DEV=1: the window game with creative (own objects; the shipping ones stay)
+V_lksdldev := -DLK_DEV -DLK_DEV_MENU $(V_lksdl)
 # one ray per pixel and a 176-column window: map pieces up to 160 blocks across
 V_map   := -DLK_SCALE=1 -DLK_ADAPT=1 -DWIN=176
-VARIANTS := plain sdl fp fpsdl t tb gov govn tm tn p cover cores tmf tf lksdl map
+VARIANTS := plain sdl fp fpsdl t tb gov govn tm tn p cover cores tmf tf lksdl lksdldev map
 
 define VARIANT
 $(O)/$(1)/%.o: %.c $(STAMP)
@@ -97,7 +101,11 @@ $(call game,headless-fp,fp,$(CORE) $(FPG) hal/hal_headless.c)
 $(call game,sdl-fp,fpsdl,$(CORE) $(FPG) hal/hal_sdl.c,$(SDLL))
 $(call game,headless-lk,tm,$(LKT_) hal/hal_headless.c)
 $(call game,headless-lk-night,tn,$(LKT_) hal/hal_headless.c)
+ifeq ($(DEV),1)
+$(call game,sdl-lk,lksdldev,$(LKT_) hal/hal_sdl.c,$(SDLL))
+else
 $(call game,sdl-lk,lksdl,$(LKT_) hal/hal_sdl.c,$(SDLL))
+endif
 
 # ---------- LIGHTKEEP's checks, each through the real input path; each exits 1 on a failure ----------
 # build/shots [dir]: PPM screenshots of a scripted session (every screen)

@@ -201,7 +201,16 @@ typedef struct { uint8_t id, n; uint16_t dur; } slot_t;
 #define INV_N  36                          /* 0..8: hotbar */
 
 /* ---------- game state shared between files ---------- */
-enum { MODE_SURVIVAL, MODE_CREATIVE, MODE_DAILY };
+enum { MODE_SURVIVAL, MODE_CREATIVE, MODE_DAILY };   /* (MODE_CREATIVE keeps its number: it is in old saves) */
+/* Creative (flight, no harm, free blocks) is a developer capability: only a build with -DLK_DEV has it, every
+   other build compiles it away (the game is one loop, DESIGN.md). Tests build with LK_DEV; LK_DEV_MENU adds the
+   CREATIVE row to the new-world screen (make sdl-lk DEV=1). */
+#ifdef LK_DEV
+#define IS_CREATIVE(m) ((m) == MODE_CREATIVE)
+#else
+#define IS_CREATIVE(m) 0
+#endif
+#define CREATIVE() IS_CREATIVE(M.mode)
 
 /* A tame creature. It lives in the save; while it is near, a mob stands for it. */
 typedef struct {

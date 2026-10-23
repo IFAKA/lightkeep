@@ -33,6 +33,11 @@ static uint16_t gal_n[SVC_SLOTS];          /* the title's PHOTOS: each world's p
 static int rep_t, rep_dir;
 int rename_slot = -1;              /* the world being renamed from CHOOSE A WORLD, else -1 */
 char new_name[8];                   /* the name of the world being made, space padded */
+#ifdef LK_DEV_MENU
+#define MODE_ROWS 2                        /* the new-world screen: SURVIVAL, CREATIVE (a developer build only) */
+#else
+#define MODE_ROWS 1                        /* SURVIVAL: the game is one loop, no creative choice (DESIGN.md) */
+#endif
 int list[64], nlist;                /* recipes (or creative items) shown */
 char race_msg[32];                  /* the answer of "check a friend's time" */
 static int wait_crops, wait_saplings;      /* growing in the world when the goodbye card opened */
@@ -91,7 +96,7 @@ static int new_row(void) { return free_slot() > 0; }   /* the slots list shows N
 static void build_list(void)
 {
     nlist = 0;
-    if (M.mode == MODE_CREATIVE) {
+    if (CREATIVE()) {
         for (int id = 1; id < NITEM && nlist < 64; id++)
             if ((items[id].kind == K_BLOCK && id != CHEST_OPEN && id != BEDROCK && !(id >= BED_NX && id <= BED_NZ) && id != LIGHT && id != GOLDLIGHT && id != LIT) || id == I_PICK3 ||
                 id == I_SWORD3 || id == I_HOE || id == I_WATER_BUCKET || id == I_SEEDS || id == I_BREAD || id == I_APPLE || id == I_MUSHROOM || id == I_ROD)
@@ -141,7 +146,7 @@ static void enter(int s, int arg)
     if (s == SC_INV) {
         station = arg; area = 0; gx = P.sel; gy = 3;
         build_list();
-        if (M.mode != MODE_CREATIVE) { cur = 0; for (int k = 0; k < nlist; k++) if (list[k] == st_cur[station]) cur = k; }
+        if (!CREATIVE()) { cur = 0; for (int k = 0; k < nlist; k++) if (list[k] == st_cur[station]) cur = k; }
         scroll = cur / 9 > 2 ? cur / 9 - 2 : 0;
         if (!nlist) area = 1;
     }
@@ -373,7 +378,7 @@ static int build_options(const char **title)
         }
         if (new_row()) ui_fmt(opt[n++], 32, "NEW WORLD");      /* a row, not only Y: with no world yet the cursor starts on it */
         ui_fmt(opt[n++], 32, "BACK");
-        if (cur < nshown) ui_fmt(info[0], 40, "DAY %u %s", slot_m[shown[cur]].day, slot_m[shown[cur]].mode == MODE_CREATIVE ? "CREATIVE" : "SURVIVAL");
+        if (cur < nshown) ui_fmt(info[0], 40, "DAY %u %s", slot_m[shown[cur]].day, IS_CREATIVE(slot_m[shown[cur]].mode) ? "CREATIVE" : "SURVIVAL");
         else if (cur == nshown && new_row()) ui_fmt(info[0], 40, "YOUR OWN WORLD, KEPT");
         else if (cur == nshown + new_row()) ui_fmt(info[0], 40, "A NEW RACE EVERY DAY");
         if (cur < nshown) ui_fmt(foot, sizeof foot, HINT("X: RENAME  SELECT: DELETE", "X: RENAME  E: DELETE"));
@@ -397,7 +402,9 @@ static int build_options(const char **title)
     case SC_MODE:
         *title = "NEW WORLD";
         ui_fmt(opt[n++], 32, "SURVIVAL");
+#ifdef LK_DEV_MENU
         ui_fmt(opt[n++], 32, "CREATIVE");
+#endif
         {
             char w[9]; int k = 0;
             for (int i = 0; i < 8; i++) w[k++] = new_name[i];
@@ -408,8 +415,8 @@ static int build_options(const char **title)
         if (chosen_seed) { code_text(chosen_seed, 6, t); ui_fmt(opt[n++], 32, "WORLD CODE: %s", t); }
         else ui_fmt(opt[n++], 32, "WORLD CODE: RANDOM");
         ui_fmt(opt[n++], 32, "BACK");
-        ui_fmt(info[0], 40, cur == 0 ? "GATHER, CRAFT, SURVIVE" : cur == 1 ? "BUILD ANYTHING, FLY" :
-                            cur == 2 ? "WHAT THE WORLD IS CALLED" : cur == 3 ? "SAME CODE = SAME WORLD" : "");
+        ui_fmt(info[0], 40, cur == 0 ? "GATHER, CRAFT, SURVIVE" : MODE_ROWS > 1 && cur == 1 ? "BUILD ANYTHING, FLY" :
+                            cur == MODE_ROWS ? "WHAT THE WORLD IS CALLED" : cur == MODE_ROWS + 1 ? "SAME CODE = SAME WORLD" : "");
         break;
     case SC_DELETE:
         *title = "DELETE THIS WORLD?";
@@ -460,7 +467,7 @@ static int build_options(const char **title)
         pause_act[n] = PA_SETTINGS; ui_fmt(opt[n++], 32, "SETTINGS");
         pause_act[n] = PA_QUIT; ui_fmt(opt[n++], 32, cur_slot > 0 ? "SAVE AND QUIT" : "QUIT");
         ui_fmt(info[0], 40, "DAY %u - %s - %s", M.day, M.mode == MODE_DAILY ? "RACE" :
-                 M.mode == MODE_CREATIVE ? "CREATIVE" : "SURVIVAL", season_name[season_now()]);
+                 CREATIVE() ? "CREATIVE" : "SURVIVAL", season_name[season_now()]);
         if (M.mode != MODE_DAILY) { code_text(M.seed, 6, t); ui_fmt(info[1], 40, "WORLD CODE: %s", t); }
         break;
     case SC_WARDROBE:
@@ -620,14 +627,14 @@ static void list_select(int i)
         if (i == 2) menu_pop();
         break;
     case SC_MODE:
-        if (i < 2) {
+        if (i < MODE_ROWS) {
             memcpy(S.wname[del_slot], new_name, 8);
             settings_save();
-            start_world(del_slot, i == 0 ? MODE_SURVIVAL : MODE_CREATIVE);
+            start_world(del_slot, i == 0 ? MODE_SURVIVAL : MODE_CREATIVE);   /* (i == 1 only in a LK_DEV_MENU build) */
         }
-        if (i == 2) names_open(E_WORLD_NAME, 0);
-        if (i == 3) entry_open(E_WORLD_CODE, 0);
-        if (i == 4) menu_pop();
+        if (i == MODE_ROWS) names_open(E_WORLD_NAME, 0);
+        if (i == MODE_ROWS + 1) entry_open(E_WORLD_CODE, 0);
+        if (i == MODE_ROWS + 2) menu_pop();
         break;
     case SC_DELETE:
         if (i == 1) { save_erase(del_slot); photos_erase(del_slot); memset(S.wname[del_slot], 0, 8); settings_save(); }

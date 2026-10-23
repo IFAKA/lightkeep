@@ -32,7 +32,7 @@ static void rec_show(void)                 /* scroll so the recipe under the cur
 
 static void craft_some(bool all)
 {
-    if (M.mode == MODE_CREATIVE) {
+    if (CREATIVE()) {
         int id = list[cur];
         inv_add(id, items[id].kind >= K_PICK ? 1 : 64);
         sfx(SFX_PICKUP);
@@ -101,7 +101,7 @@ void inv_update(const input_t *in, int dx, int dy)
     }
     if ((in->pressed & (BTN_X | BTN_Y)) && !(in->held & BTN_WHEEL) && nlist) area = !area;   /* one key toggles; each half keeps its place */
     if (nlist) rec_show();
-    if (area == 0 && M.mode != MODE_CREATIVE) st_cur[station] = (int8_t)list[cur];
+    if (area == 0 && !CREATIVE()) st_cur[station] = (int8_t)list[cur];
 
     if (area == 0) {
         if (in->pressed & BTN_A) craft_some(false);
@@ -125,7 +125,7 @@ static bool rec_ok(int k)                  /* recipe k of the list can be made n
    makes); the rest dimmed, frameless. */
 static void rec_cell(uint16_t *fb, int x, int y, int k, bool hi)
 {
-    if (M.mode == MODE_CREATIVE) {
+    if (CREATIVE()) {
         slot_t s = {(uint8_t)list[k], 1, 0};
         kit_slot(fb, x, y, &s, hi);
         return;
@@ -146,7 +146,7 @@ static void draw_info(uint16_t *fb)
     int y = INFO_Y;
     kit_row(fb, INV_X + 6, y, INV_W - 12, INFO_H);
     if (area == 0 && nlist) {
-        if (M.mode == MODE_CREATIVE) { kit_text(fb, INV_X + 10, y + 4, items[list[cur]].name, K_TEXT); return; }
+        if (CREATIVE()) { kit_text(fb, INV_X + 10, y + 4, items[list[cur]].name, K_TEXT); return; }
         const recipe_t *r = &recipes[list[cur]];
         bool ok = can_craft(list[cur]), room = inv_room(r->out) >= r->n;
         char name[24];
@@ -186,12 +186,12 @@ static void draw_info(uint16_t *fb)
 void draw_inv(uint16_t *fb)
 {
     kit_panel(fb, (rect_t){INV_X, INV_Y, INV_W, INV_H});
-    const char *head = M.mode == MODE_CREATIVE ? "CREATIVE: TAKE ANYTHING" : station == ST_TABLE ? "CRAFTING TABLE" :
+    const char *head = CREATIVE() ? "CREATIVE: TAKE ANYTHING" : station == ST_TABLE ? "CRAFTING TABLE" :
                        station == ST_FURNACE ? "FURNACE" : "INVENTORY";
     char top[16];                                          /* how many recipes can be made now, or how full the bag is */
     int used = 0, can = 0;
     for (int i = 0; i < INV_N; i++) used += P.inv[i].n > 0;
-    if (area == 0 && M.mode != MODE_CREATIVE && nlist) {
+    if (area == 0 && !CREATIVE() && nlist) {
         for (int k = 0; k < nlist; k++) can += can_craft(list[k]);
         ui_fmt(top, (int)sizeof top, "CAN MAKE %d", can);
     } else ui_fmt(top, (int)sizeof top, "BAG %d/%d", used, INV_N);
@@ -226,8 +226,8 @@ void draw_inv(uint16_t *fb)
     }
 
     /* two lines: what the buttons do here, then how to get around and out */
-    bool can_act = area == 1 || M.mode == MODE_CREATIVE || (nlist && rec_ok(cur));
-    const char *act = area == 0 ? (M.mode == MODE_CREATIVE ? HINT("A: TAKE", "SPACE: TAKE") :
+    bool can_act = area == 1 || CREATIVE() || (nlist && rec_ok(cur));
+    const char *act = area == 0 ? (CREATIVE() ? HINT("A: TAKE", "SPACE: TAKE") :
                                                             HINT("A: CRAFT  R: ALL", "SPACE: CRAFT  R: ALL")) :
                                   HINT("A: MOVE  R: SORT  L: TRASH", "SPACE: MOVE  R: SORT  Q: TRASH");
     const char *go = !nlist ? HINT("B: CLOSE", "E: CLOSE") :
