@@ -58,7 +58,8 @@
  * the skill is investing for later keeps, so even showing each choice's hours to found (SHOWN=1)
  * does not narrow it (the soonest is the casual answer). Showing the payback would hand over the
  * answer (an obvious best). So the game shows the inputs, the gap stays, and the bands say so.
- * The intuitive player glances at the biggest numbers of the nearest three (GLANCE=0: nearest).
+ * The intuitive player glances at the biggest numbers of the nearest three (GLANCE=0: nearest). Once a town of its own has a
+ * hungry share (it has seen a cold hearth) the glance weighs wheat net of the winter and the people's table (SIGN=0: never).
  *
  * The players see the same numbers the game would show (site numbers, costs, bag, income,
  * danger), and nothing else:
@@ -353,6 +354,30 @@ static double town_eats(const state_t *s, int a, double raid, double *fed)
     return eaten;
 }
 
+/* The sign (SIGN=1, the default; SIGN=0: the player never learns from a cold hearth). A town whose people are not fed all year smokes
+   less: its hearth is cold in the cooking hours, and a player who has seen one (st.cold: once any of its towns has a hungry share,
+   town_eats' fed < 1) knows a site's wheat is not its plain sum: the winter takes some and the people eat three a day. From then on
+   its glance weighs a site's wheat net of that (what town_eats would leave: made on the site's land, less the winter's take, up to
+   the day's UPKEEP) and its other numbers by the fed share, instead of the plain sum. The planner's score is unchanged. */
+static int sign_on = 1;
+static double site_rich_net(const state_t *s, int i, uint64_t used)
+{
+    double l[NR], cells, sum = 0, raid = raid_cut(s);
+    site_land(i, used, l, &cells);
+    const site_t *st = &site[i];
+    double made = DAY_MED_WHEAT * l[R_CROP] / med[R_CROP] * (1 - st->fw) * (1 - raid);
+    double net = made - st->fw * st->take_wall * life_raid_share((float)F_RICH);
+    double eaten = net < 0 ? 0 : net < UPKEEP ? net : UPKEEP, fed = eaten / UPKEEP;
+    for (int r = 0; r < NR; r++) if (r != R_CROP) sum += fed * l[r] / med[r];
+    return sum + (net < 0 ? 0 : net) / DAY_MED_WHEAT;
+}
+static bool saw_cold(const state_t *s)        /* any town of the state has a hungry share */
+{
+    double raid = raid_cut(s), fed;
+    for (int a = 0; a < s->nk; a++) { town_eats(s, a, raid, &fed); if (s->kkind[a] >= 0 && fed < 1) return true; }
+    return false;
+}
+
 static double income(const state_t *s, int r)
 {
     double raid = raid_cut(s);
@@ -479,6 +504,7 @@ static void play(int seeds, bool verbose)
         world_sites(seed);
         for (int p = 0; p < 2; p++) {
             state_t st;
+            bool cold = false;                                 /* the intuitive player has seen a cold hearth */
             state_home(&st);
             rs = seed * 7 + 1;
             while (st.n < GOAL && st.t < 40) {
@@ -517,7 +543,11 @@ static void play(int seeds, bool verbose)
                     }
                     bi = near[0];
                     int bi2 = bi;
-                    if (glance) for (int a = 1; a < nn; a++) if (site_rich(near[a], st.used) > site_rich(bi, st.used)) bi = near[a];
+                    if (glance) {
+                        if (sign_on && !cold) cold = saw_cold(&st);
+                        for (int a = 1; a < nn; a++)
+                            if (cold ? site_rich_net(&st, near[a], st.used) > site_rich_net(&st, bi, st.used) : site_rich(near[a], st.used) > site_rich(bi, st.used)) bi = near[a];
+                    }
                     double best = 1e18;
                     for (int a = 0; a < no; a++)                /* the game shows each pair's hours to found: the soonest */
                         for (int k = 0; k < NKD; k++) {
@@ -549,6 +579,7 @@ int keeps_model(int seeds, bool verbose, bool fit)
     if (getenv("TIER")) TIER = atof(getenv("TIER"));
     if (getenv("FIRST")) FIRST = atof(getenv("FIRST"));
     if (getenv("SHOWN")) shown = atoi(getenv("SHOWN"));
+    if (getenv("SIGN")) sign_on = atoi(getenv("SIGN"));
     /* the prepass: the median site's land, per resource */
     {
         static double v[NR][40 * NSITE], fwall[40 * NSITE];
