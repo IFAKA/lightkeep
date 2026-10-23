@@ -2,12 +2,13 @@
  * hal_shell.c - developer test for a photo's visible shell as the game stores and opens it (shell.c, photo.c): photos are taken in the
  * camera (the second drawing, render_rec.c, records the shell over extra frames and writes it into the medium ring), then opened from the
  * album from the shell (one frame, no world made, the window holds only the shell). Each picture must be the live camera's at the take
- * (a creature a pixel off is allowed, a hundredth of the pixels), for land, shore, cave, torches, built huts with running water, creatures,
+ * (a creature a pixel off is allowed, a hundredth of the pixels; the live camera is drawn with the sun map off and on: it is exact, both are the same), for land,
+ * low-sun shadows of huts and trees, shore, cave, torches, built huts with running water, creatures,
  * rain and snow, edits made after the photo, a free camera and the eye's lenses, with the player standing elsewhere, on another day. Opened
  * twice the picture is the same; the old way (photo_noshell, the journal) still opens; a sensitivity pass leaves cells out of an open shell and
  * the picture must change. Also: the live world comes back as the whole window makes it.
  *
- * usage: build/shell   (exit status 1 on a failure)
+ * usage: build/shell [0|1]   (two parts of the scenes, the medium ring holds about 14 pictures; SHELL_DUMP=dir writes each live and shell picture as PPM; exit status 1 on a failure)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -25,11 +26,9 @@ static int frames, mismatches, checks, fails;
 #undef CHECK
 #define CHECK(ok, ...) do { checks++; if (!(ok)) { fails++; printf("FAIL: " __VA_ARGS__); printf("\n"); } } while (0)
 
-uint32_t hal_time_us(void)
+uint32_t hal_time_us(void)                                 /* a clock that ticks by frames: the governor (it lowers the detail of a slow frame) must not see the machine's load */
 {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint32_t)(ts.tv_sec * 1000000u + ts.tv_nsec / 1000u);
+    return (uint32_t)frames * 20000u;
 }
 void hal_present_rect(const uint16_t *fb, rect_t r)
 {
@@ -37,10 +36,11 @@ void hal_present_rect(const uint16_t *fb, rect_t r)
 }
 void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 
+static uint32_t freeze_day;                                /* the game day kept still with the hour: a day that turns over remakes the land's cover (a season's pass over the window) while a photo is taken */
 static int freeze_tod = -1;                                /* the hour kept still while taking (the live pictures to compare with are of the same sky) */
 static void step(uint16_t held)
 {
-    if (freeze_tod >= 0) M.tod = (uint32_t)freeze_tod;
+    if (freeze_tod >= 0) { M.tod = (uint32_t)freeze_tod; M.day = freeze_day; }
     input_t in = {held, 0, 0, 0, 0, 0, 0, 0, 0};
     runner_step(in);
     game_render_full(ref);
@@ -99,7 +99,9 @@ static void put_player(float x, float z, int where)       /* where: 0 land, 1 a 
 
 typedef struct { float x, z; int where; uint32_t tod; bool mob; int wet, snow; bool edit; int cam; const char *name; } spot_t;
 #define VIEW_PX (SCREEN_W * 190)                           /* the picture without the bar of the album's or the camera's keys */
-static uint16_t live_pic[32][VIEW_PX];                     /* the live camera at each take */
+static uint16_t live_pic[24][VIEW_PX];                     /* the live camera at each take, drawn without the sun map */
+static uint16_t live_map[24][VIEW_PX];                     /* the same with the sun map on (what the player saw: the map is exact, so the same picture) */
+static int map_diff[24];
 
 /* How far a picture is from the live one: the pixels with a channel more than 24 of 255 off (a creature stands a pixel off, a star's one bit
    does not count), and the worst channel. */
@@ -115,15 +117,26 @@ static void compare(const uint16_t *a, const uint16_t *b, int *bad, int *worst)
         if (m > 24) ++*bad;
     }
 }
+static void dump_ppm(const char *dir, int k, const char *what, const uint16_t *px)   /* SHELL_DUMP=dir: a picture as a PPM (the 190 rows of the view) */
+{
+    char path[256];
+    snprintf(path, sizeof path, "%s/%02d_%s.ppm", dir, k, what);
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    fprintf(f, "P6\n%d %d\n255\n", SCREEN_W, VIEW_PX / SCREEN_W);
+    for (int i = 0; i < VIEW_PX; i++) { uint16_t c = px[i]; fputc((c >> 11) * 255 / 31, f); fputc((c >> 5 & 63) * 255 / 63, f); fputc((c & 31) * 255 / 31, f); }
+    fclose(f);
+}
 #define BAD_MAX (VIEW_PX / 100)                            /* a picture may be off in a hundredth of its pixels */
 
-int main(void)
+int main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
     runner_init();
     idle(5);
     start_world(2, MODE_SURVIVAL);
     idle(90);                                              /* (the world's coming up out of the dark is over) */
+    freeze_day = M.day;
     float sx = P.x, sz = P.z, wx = sx, wz = sz;
     for (int d = 0; d < 600; d += 3) { if (height_at((int)sx + d, (int)sz) <= SEA + 1) { wx = sx + (float)d; wz = sz; break; } }
     spot_t spot[] = {
@@ -143,9 +156,15 @@ int main(void)
         {sx - 60, sz - 40, 0, 6000, false, 0, 0, false, 1, "eyes, lens x3"},
         {sx - 70, sz + 60, 0, 6000, false, 0, 0, false, 2, "free camera moved"},
         {wx + 9, wz + 9, 0, 9000, false, 0, 0, false, 3, "eyes, lens x1, shore"},
+        {sx - 20, sz - 30, 3, 1800, false, 0, 0, false, 0, "shadows: huts, low sun, morning"},
+        {sx + 55, sz + 40, 3, 15500, true, 0, 0, false, 0, "shadows: huts, low sun, afternoon"},
+        {sx + 33, sz - 55, 0, 2600, false, 0, 0, false, 0, "shadows: trees, low sun"},
     };
     int n = (int)(sizeof spot / sizeof *spot);
-    long rec_frames = 0, rec_max = 0;
+    /* the medium ring holds about 14 pictures: the scenes are run in two parts (build/shell [0|1]; no argument: both, one process each) */
+    int part = argc > 1 ? atoi(argv[1]) : 0, nsplit = 10;
+    if (part == 0) n = nsplit; else { memmove(spot, spot + nsplit, (size_t)(n - nsplit) * sizeof *spot); n -= nsplit; }
+    long rec_frames = 0, rec_max = 0, shell_sum = 0, shell_max = 0;
     for (int i = 0; i < n; i++) {
         put_player(spot[i].x, spot[i].z, spot[i].where);
         if (spot[i].mob) { mobs[0].type = MOB_BOAR; mobs[0].x = P.x + 2; mobs[0].y = P.y; mobs[0].z = P.z + 1; mobs[1].type = MOB_BUNNY; mobs[1].x = P.x - 1; mobs[1].y = P.y; mobs[1].z = P.z + 3; }
@@ -167,9 +186,15 @@ int main(void)
         render_photo(true, true);
         render_crc();
         memcpy(live_pic[i], shotbuf, sizeof live_pic[i]);
+        render_photo(true, false);                         /* the same view with the sun map on */
+        render_crc();
+        memcpy(live_map[i], shotbuf, sizeof live_map[i]);
+        { int bd, wd; compare(live_pic[i], live_map[i], &bd, &wd); map_diff[i] = bd; }
         render_photo(false, false);
         int f = 0;
         while (scr == SC_CAMERA && photo_rec_busy() && f < 600) { step(0); f++; }
+        printf("  take %2d %-34s shell %4d B, %4d cells%s\n", i, spot[i].name, photo_shell_last, photo_shell_cells, photo_shell_last ? "" : "  (no shell: over a limit)");
+        shell_sum += photo_shell_last; if (photo_shell_last > shell_max) shell_max = photo_shell_last;
         rec_frames += f; if (f > rec_max) rec_max = f;
         idle(4);
         render_photo(false, false);
@@ -187,7 +212,7 @@ int main(void)
             idle(2);
         }
     }
-    printf("shell: %d photos taken (%d in the album), %d with a shell stored; recording took %.1f frames a photo (longest %ld)\n", n, photos_count(), photo_shells(), (double)rec_frames / n, rec_max);
+    printf("shell: %d photos taken (%d in the album), %d with a shell stored (mean %ld B, longest %ld B, cap %d); recording took %.1f frames a photo (longest %ld)\n", n, photos_count(), photo_shells(), shell_sum / n, shell_max, SHELL_CAP, (double)rec_frames / n, rec_max);
     CHECK(photos_count() == n, "all photos taken (%d)", photos_count());
     CHECK(photo_shells() == n, "every photo has its shell (%d of %d)", photo_shells(), n);
     /* the live time is another: nothing of the hour or the day it is now may leak into a photo (sky, fog, clouds, light). (Where the player
@@ -197,8 +222,8 @@ int main(void)
     idle(3);
     /* pass 0: from the shell, one picture each; pass 1: the shell again (nothing may depend on when it is opened); pass 2: the old way (journal
        and a world made over frames), which must still open; the sensitivity pass leaves cells out of a shell and the picture must change */
-    uint32_t crc_a[32], crc_b[32];
-    int bad_a[32] = {0};
+    uint32_t crc_a[40], crc_b[40];
+    int bad_a[40] = {0};
     for (int pass = 0; pass < 3; pass++) {
         photo_noshell = pass == 2;
         photos_open_newest();
@@ -214,8 +239,14 @@ int main(void)
                 int bad, worst;
                 compare(live_pic[k], shotbuf, &bad, &worst);
                 bad_a[k] = bad;
+                if (getenv("SHELL_DUMP")) { dump_ppm(getenv("SHELL_DUMP"), k, "live", live_pic[k]); dump_ppm(getenv("SHELL_DUMP"), k, "shell", shotbuf); }
                 printf("  photo %2d %-34s %5d pixels off the live camera (worst %3d of 255)\n", k, spot[k].name, bad, worst);
                 CHECK(bad <= BAD_MAX, "photo %d (%s): the shell's picture is not the live camera at take (%d pixels off)", k, spot[k].name, bad);
+                int badm, worstm;
+                compare(live_map[k], shotbuf, &badm, &worstm);
+                printf("          against the live camera with the sun map on: %d pixels off (worst %d); map on vs off: %d\n", badm, worstm, map_diff[k]);
+                CHECK(badm <= BAD_MAX, "photo %d (%s): the shell's picture is not the live camera with the sun map on (%d pixels off)", k, spot[k].name, badm);
+                CHECK(map_diff[k] <= BAD_MAX, "photo %d (%s): the sun map changes the live picture (%d pixels)", k, spot[k].name, map_diff[k]);
             } else if (pass == 1) {
                 crc_b[k] = c;
                 CHECK(c == crc_a[k], "photo %d (%s): opened twice from its shell, two pictures (%08x vs %08x)", k, spot[k].name, crc_a[k], c);

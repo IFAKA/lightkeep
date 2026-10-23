@@ -1,7 +1,7 @@
 /* shell.h - a photo's visible shell (shell.c): the cells, columns and edits its picture reads, recorded when it is taken and put back to show it. */
 #ifndef SHELL_H
 #define SHELL_H
-#define SHELL_CAP 2400                     /* bytes a shell may take (header included); more: the photo keeps its medium picture */
+#define SHELL_CAP 3072                     /* bytes a shell may take (header included); more: the photo keeps its medium picture */
 #define SHELL_VER 1
 typedef struct {
     uint8_t  ver, flags;
@@ -13,6 +13,7 @@ extern void (*sh_rd)(int kind, int a, int b, int c);   /* render_rec.c */
 
 void   shell_rec_begin(void);                   /* empty tables */
 void   shell_rec_hook(bool on);                 /* the drawing's reads are noted while on */
+int    shell_rec_cells(void);                  /* cells recorded (tests) */
 bool   shell_rec_ok(void);                      /* nothing was over a limit */
 size_t shell_pack(uint8_t *out, size_t cap, int wx_on, int wx_snow, int wx_t);   /* the bytes (0: too big, or a limit passed) */
 /* The shell put into the window (every other cell is air) and its edits over the table; hd is the header. False: not a shell, or the edits

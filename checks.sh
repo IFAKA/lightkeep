@@ -36,7 +36,8 @@ arrive   build/arrive
 names    build/names | tail -1
 grid     build/grid build/out/grid | tail -1
 photoview build/photoview | tail -3
-shell    build/shell | tail -3
+shell    build/shell 0 | tail -3
+shell2   build/shell 1 | tail -3
 wonders  build/wonders
 diary    build/diary build/out/diary.bin && build/report build/out/diary.bin | head -3
 trail    build/trail build/out/trail.bin

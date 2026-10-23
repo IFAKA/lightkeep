@@ -109,6 +109,7 @@ void shell_rec_begin(void)
 
 void shell_rec_hook(bool on) { sh_rd = on ? rec_hook : NULL; }
 bool shell_rec_ok(void) { return !over; }
+int shell_rec_cells(void) { return over ? -1 : n_cells; }
 
 /* ---------- bits ---------- */
 

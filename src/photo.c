@@ -816,6 +816,9 @@ static void rec_draw(void)
     memcpy(mobs, live_mobs, sizeof mobs);
     if (rec.row < LK_VIEW_H) return;
     size_t n = shell_pack((uint8_t *)&sc, SHELL_CAP, rec.wx_on, rec.wx_snow, rec.wx_t);
+#ifdef LK_DEV
+    photo_shell_last = (int)n; photo_shell_cells = shell_rec_cells();
+#endif
     if (!n || !shell_rec_ok()) { rec_fail(); return; }
     { shell_hd_t *hd = (shell_hd_t *)&sc; hd->fog = rec.fog; hd->cave = rec.cave; hd->tense = rec.tense; hd->wetn = rec.wetn; hd->snown = rec.snown; hd->acut = rec.acut; hd->asalt = rec.asalt; }
     rec.wlen = (uint16_t)n; rec.woff = 0;
@@ -911,6 +914,7 @@ static void undo_shown(void)                               /* the photo on scree
 /* Photo p's shell, if it has one that opens: the window holds only it (no world is made), the weather is held as it was. */
 #ifdef LK_DEV
 bool photo_noshell;
+int photo_shell_last, photo_shell_cells;
 int photo_shells(void)
 {
     int k = 0;

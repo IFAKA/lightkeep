@@ -45,6 +45,7 @@ uint32_t photo_pending_sig(void);          /* what that picture is (0: the world
 extern bool photo_noshell;                 /* tests: open every photo the old way (its journal, a world made over frames) */
 int photo_shells(void);                    /* tests: photos whose shell is stored; photo_rec_busy: one is being recorded or written */
 bool photo_rec_busy(void);
+extern int photo_shell_last, photo_shell_cells;   /* tests: the last shell's bytes (0: too big or over a table) and the cells it holds */
 #endif
 void photos_settle(void);                  /* the world being made, now (tests) */
 bool photos_loading(void);                 /* a photo's (or the live) world is being made */
