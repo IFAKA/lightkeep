@@ -706,6 +706,7 @@ static void recipe(int id)
 
 /* ---------- the mix ---------- */
 static uint8_t duck_on;
+static float fade_t = 1.0f, fade_g = 1.0f;         /* the whole mix follows the screen's fade (audio_fade): out and in with the picture */
 static float duck_g = 1.0f;                        /* the music's gain: -9 dB under a jingle, back in about 0.6 s */
 static float dc_x1, dc_y1, lim_env;
 static uint32_t aclock;                            /* samples made since boot: the sequencer's clock */
@@ -1187,12 +1188,14 @@ void sfx_step(int b)
     cur.pitch = 1.0f; gnd = 0;
 }
 
+void audio_fade(int k32) { fade_t = (float)k32 / 32.0f; }
+
 void audio_init(void)
 {
     memset(V, 0, sizeof V);
     memset(eb, 0, sizeof eb);
     e_acc = e_prev = e_cur = e_lp = 0; e_tail = 0; e_ph = 0;
-    dc_x1 = dc_y1 = lim_env = 0; duck_g = 1.0f; duck_on = 0;
+    dc_x1 = dc_y1 = lim_env = 0; duck_g = 1.0f; duck_on = 0; fade_t = fade_g = 1.0f;
     p_on = false; nmel = nbass = 0; was_title = false;
     next_piece = aclock + 20u * AUDIO_HZ;
 }
@@ -1450,10 +1453,13 @@ static void chunk(int16_t *out, int n)
         v->send = send;
     }
     duck_on = 0;
+    bool fade_busy = fade_t != 1.0f || fade_g != 1.0f;
+    if (fade_busy && fade_g > 0.9995f && fade_t == 1.0f) { fade_g = 1.0f; fade_busy = false; }
     float dt = duck ? 0.3548f : 1.0f, dc = duck ? 0.0045f : 0.00023f;
     for (int i = 0; i < n; i++) {
         duck_g += (dt - duck_g) * dc;
         float x = b_mus[i] * duck_g + b_sfx[i] + echo(b_send[i]);
+        if (fade_busy) { fade_g += (fade_t - fade_g) * 0.002f; x *= fade_g; }   /* about 20 ms; off (no cost) while the screen is settled */
         float y = x - dc_x1 + 0.99145f * dc_y1;          /* DC out (30 Hz) */
         dc_x1 = x; dc_y1 = y;
         float a = y < 0 ? -y : y;                        /* a peak limiter: instant attack, 80 ms release */

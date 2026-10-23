@@ -53,6 +53,7 @@ void audio_space(int sp);                  /* the echo's space: 0 open, 1 room, 
 void audio_key(int *tonic, int *mode);     /* the key of the moment: MIDI tonic, mode (0 major, 1 mixolydian, 2 dorian, 3 minor) */
 uint8_t audio_level_next(uint8_t s);       /* the settings' MUSIC / SOUND levels: OFF, LOW, MID, HIGH */
 const char *audio_level_name(uint8_t s);
+void audio_fade(int k32);                  /* the whole mix at k32 / 32 (the screen's fade: sound goes dark with the picture) */
 void music_tick(bool night, int season);   /* season: the one shown */
 int  music_notes(int8_t *idx, uint8_t *dur, uint8_t *first, int max, int *tonic);   /* tests: the piece composed (first: a phrase starts) */
 int  music_test_piece(bool night, bool tense, uint32_t seed);

@@ -230,6 +230,8 @@ int night_start(void)
 /* ---------- time of day ---------- */
 
 mood_t mood;
+static int screen_fade(void);
+__attribute__((weak)) void hal_before_stall(void) {}   /* (a host with a sound queue defines it: pico/hal_pico.c) */
 static int arrive_t;                       /* frames of a world's arrival left: it comes up out of the dark */
 #define GO_F 6
 #define GO_QUIT (-99)
@@ -544,6 +546,7 @@ void quit_to_title_fade(void) { start_world_fade(GO_QUIT, 0); }
 void start_world(int slot, int mode)
 {
     go_t = 0;
+    hal_before_stall();                                    /* the sound queue full: the load stops the frame ~60 ms */
     arrive_t = ARRIVE_F;
     save_new = set_new = false;
     cur_slot = mode == MODE_DAILY ? -1 : slot;
@@ -685,6 +688,7 @@ void title_back(void) { load_title_world(); }
 
 void quit_to_title(void)
 {
+    hal_before_stall();                                    /* (the same: the save and the title's load) */
     arrive_t = ARRIVE_F;                                   /* the title comes up out of the dark too */
     go_t = 0;
     diary_end(DE_TITLE);                                   /* (already over if the goodbye card said so) */
@@ -1732,6 +1736,7 @@ void game_update(const input_t *in)
         if (save_new && cur_slot > 0) save_world(cur_slot);
         save_new = set_new = false;
     }
+    audio_fade(screen_fade());                             /* the sound goes dark and comes back with the picture */
     music_tick(mood.night, ss >= 0 ? ss : season_shown());
     ambience_tick(frame);
 }
