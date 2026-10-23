@@ -335,7 +335,7 @@ $(B)/picoplay.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
 	$(ARMCC) $(ARMFLAGS) $(GOV) -DLK_TITLE_BANDS $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
 
 # make pico-play PHOTOS=1: real blob storage for the first save slot's photos (hal_picoplay.c PP_PHOTOS; the plain build's blobs are 1 KB, so no
-# small picture fits and the photo grid shows none) and SMALLS=16 small pictures, so the album can be tried at the Pico's speed (ram: 79 KB more).
+# small picture fits and the photo grid shows none) and SMALLS=16 small pictures, so the album can be tried at the Pico's speed (ram: 79 KB more, and 154 KB for the medium pictures, hal_picoplay.c PP_MDB_CAP; the model has 2 MB).
 $(B)/picoplay-photos.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h
 	$(ARMCC) $(ARMFLAGS) $(GOV) -DLK_TITLE_BANDS -DPP_PHOTOS -DSMALLS=16 $(LKD) $(LK) $(INC) $(filter %.c,$^) -o $@ -lm -lgcc
 

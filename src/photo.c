@@ -137,6 +137,27 @@ static bool thumb_gave_up;                 /* a tile's grab failed: not again un
 #endif
 #define SENT    (4 + SW * SH * 2)
 #define SOFF(n) ((size_t)((n) % SMALLS) * SENT)
+/* The medium picture: half the view (160 x 120) of each of the newest MEDS photos, taken once with the photo (never rewritten
+ * as a cache), in a blob of its own (MDB), a ring by the photo's number like the small ones. Each 4 x 4 block is 8 bytes (two
+ * 565 colours and 2 bits a pixel between them: the colour block of S3TC, 4 bits a pixel), so an entry is a fixed 9,604 B (its
+ * number + 1, written last, and 30 rows of 320 B) and 16 of them are 150 KB, 40 sectors, in a blob (limit 276 KB): the first
+ * sixteen photos fill it in order, then each new one takes the place of the oldest (no gap to fill, whatever the numbers are). Opening a
+ * photo shows it at once (doubled across and down) while the world is made for the exact picture. A photo without one (taken
+ * before this, or older than the ring) opens as before, on its small picture. The blob ids are slot 0's photo blobs that nothing
+ * uses (there is no album in slot 0): 0, 1 and 12 for the slots 1, 2, 3. */
+#define MDB(s)  ((s) == 3 ? 12 : (s) - 1)
+#define MW 160
+#define MH 120
+#define MBW (MW / 4)
+#define MBH (MH / 4)
+#define MROW (MBW * 8)                     /* a row of blocks: 4 picture rows */
+#define MENT (4 + MBH * MROW)
+#ifndef MEDS
+#define MEDS 16
+#endif
+#define MOFF(i) ((size_t)(i) * MENT)
+_Static_assert(LK_VIEW_W == 2 * MW && LK_VIEW_H == 2 * MH && VX == 0, "the medium picture is half the view");
+_Static_assert((size_t)MEDS * MENT <= 72u * 3840u, "a blob of the flash store holds the ring");
 #define G_COLS 5
 #define G_ROWS 3
 #define G_PER  (G_COLS * G_ROWS)
@@ -145,6 +166,8 @@ static bool    grid;                       /* the album's grid is on screen (no 
 static int     gsel;                       /* the cursor, 0 = the newest photo */
 static uint8_t small_bad[(SMALLS + 7) / 8];    /* the grab failed: not again */
 static unsigned small_ver;                 /* counts the pictures grabbed (the grid redraws) */
+static bool    med_due;                    /* a photo was just taken: its medium picture is grabbed the frame after the small ones (one blob at a time: the flash store holds one sector) */
+static uint32_t med_serial;
 #define PREC(n)  (sizeof(phdr_t) + (size_t)(n) * sizeof(prec_t))
 #define JENT(i) (sizeof(jhdr_t) + (size_t)((i) % JCAP) * sizeof(jent_t))
 
@@ -159,6 +182,105 @@ static bool small_has(uint32_t n)
 static bool small_ok(uint32_t n)                           /* worth grabbing: in the ring, newer than what it would overwrite, not failed */
 {
     return cur_slot > 0 && hd.next - n <= SMALLS && !(small_bad[n % SMALLS >> 3] >> (n % SMALLS & 7) & 1) && !small_has(n);
+}
+
+static int med_find(uint32_t n)                           /* the place of photo n's medium picture (complete: its head is written last), -1 none */
+{
+    int b = MDB(cur_slot);
+    if (cur_slot < 1) return -1;
+    size_t size = svc_blob_size(b);
+    for (int i = 0; i < MEDS && MOFF(i) + MENT <= size; i++) {
+        uint32_t m;
+        if (svc_blob_read(b, MOFF(i), &m, 4) && m == n + 1) return i;
+    }
+    return -1;
+}
+
+static int med_pick(void)                                  /* where the next one goes: a place with nothing (or cut short), else the next, else the oldest's */
+{
+    int b = MDB(cur_slot), n = (int)((svc_blob_size(b) + MENT - 1) / MENT), old = 0;
+    uint32_t low = 0xffffffffu;
+    for (int i = 0; i < n; i++) {
+        uint32_t m = 0;
+        if (!svc_blob_read(b, MOFF(i), &m, 4) || m == 0) return i;
+        if (m < low) { low = m; old = i; }
+    }
+    return n < MEDS ? n : old;
+}
+
+/* The four colours of a block: its two ends and the two a third and two thirds between (the encoder and the picture agree). */
+static void bc_pal(uint16_t c0, uint16_t c1, uint16_t p[4])
+{
+    int r0 = c0 >> 11, g0 = c0 >> 5 & 63, b0 = c0 & 31, r1 = c1 >> 11, g1 = c1 >> 5 & 63, b1 = c1 & 31;
+    p[0] = c0;
+    p[1] = (uint16_t)(((2 * r0 + r1 + 1) / 3) << 11 | ((2 * g0 + g1 + 1) / 3) << 5 | (2 * b0 + b1 + 1) / 3);
+    p[2] = (uint16_t)(((r0 + 2 * r1 + 1) / 3) << 11 | ((g0 + 2 * g1 + 1) / 3) << 5 | (b0 + 2 * b1 + 1) / 3);
+    p[3] = c1;
+}
+
+static int bc_luma(uint16_t c) { return 5 * (c >> 11) + 5 * (c >> 5 & 63) + 2 * (c & 31); }
+
+static int bc_dist(uint16_t a, uint16_t b)            /* squared, in 8-bit steps, weighted for the eye */
+{
+    int dr = ((a >> 11) - (b >> 11)) * 8, dg = ((a >> 5 & 63) - (b >> 5 & 63)) * 4, db = ((a & 31) - (b & 31)) * 8;
+    return 3 * dr * dr + 5 * dg * dg + db * db;
+}
+
+static uint32_t bc_assign(const uint16_t px[16], const uint16_t pal[4], int *err)   /* each pixel's nearest of the four: 2 bits each */
+{
+    uint32_t ix = 0;
+    int e = 0;
+    for (int i = 0; i < 16; i++) {
+        int best = 0, bd = bc_dist(px[i], pal[0]);
+        for (int k = 1; k < 4; k++) {
+            int d = bc_dist(px[i], pal[k]);
+            if (d < bd) { bd = d; best = k; }
+        }
+        ix |= (uint32_t)best << (2 * i);
+        e += bd;
+    }
+    *err = e;
+    return ix;
+}
+
+/* 16 pixels (row by row) into 8 bytes: the darkest and the lightest are the first ends, each pixel takes the nearest of the four; then
+ * one least-squares step moves the ends to where those picks fit best (kept only if it is nearer: +2.5 dB over the plain ends). */
+static void bc_enc(const uint16_t px[16], uint8_t out[8])
+{
+    int lo = 0, hi = 0;
+    for (int i = 1; i < 16; i++) {
+        if (bc_luma(px[i]) < bc_luma(px[lo])) lo = i;
+        if (bc_luma(px[i]) > bc_luma(px[hi])) hi = i;
+    }
+    uint16_t c0 = px[hi], c1 = px[lo], pal[4];
+    int err;
+    bc_pal(c0, c1, pal);
+    uint32_t ix = bc_assign(px, pal, &err);
+    int A = 0, B = 0, C = 0, ra[3] = {0, 0, 0}, rb[3] = {0, 0, 0};          /* the normal equations of  pixel = a x al/3 + b x (3 - al)/3 */
+    for (int i = 0; i < 16; i++) {
+        int al = 3 - (int)(ix >> (2 * i) & 3), be = 3 - al, c[3] = {px[i] >> 11, px[i] >> 5 & 63, px[i] & 31};
+        A += al * al; B += be * be; C += al * be;
+        for (int k = 0; k < 3; k++) { ra[k] += al * c[k]; rb[k] += be * c[k]; }
+    }
+    int det = A * B - C * C;
+    if (det > 0) {
+        static const int top[3] = {31, 63, 31};
+        int na[3], nb[3];
+        for (int k = 0; k < 3; k++) {
+            int u = 3 * (ra[k] * B - rb[k] * C), v = 3 * (rb[k] * A - ra[k] * C);
+            na[k] = u <= 0 ? 0 : (2 * u + det) / (2 * det);
+            nb[k] = v <= 0 ? 0 : (2 * v + det) / (2 * det);
+            if (na[k] > top[k]) na[k] = top[k];
+            if (nb[k] > top[k]) nb[k] = top[k];
+        }
+        uint16_t d0 = (uint16_t)(na[0] << 11 | na[1] << 5 | na[2]), d1 = (uint16_t)(nb[0] << 11 | nb[1] << 5 | nb[2]), q[4];
+        int e2;
+        bc_pal(d0, d1, q);
+        uint32_t x2 = bc_assign(px, q, &e2);
+        if (e2 < err) { c0 = d0; c1 = d1; ix = x2; }
+    }
+    out[0] = (uint8_t)c0; out[1] = (uint8_t)(c0 >> 8); out[2] = (uint8_t)c1; out[3] = (uint8_t)(c1 >> 8);
+    out[4] = (uint8_t)ix; out[5] = (uint8_t)(ix >> 8); out[6] = (uint8_t)(ix >> 16); out[7] = (uint8_t)(ix >> 24);
 }
 
 static uint16_t avg4(uint16_t a, uint16_t b, uint16_t c, uint16_t d)
@@ -450,6 +572,7 @@ static void album_reset(void)
     grid = false;
     pending = returning = leaving = live_saved = false;     /* (a world start made its own world) */
     memset(small_bad, 0, sizeof small_bad);
+    med_due = false;
 }
 
 /* The journal: entries ever appended, number i in ring place i % JCAP; the RAM tail follows the written ones. */
@@ -588,6 +711,7 @@ static void take_photo(void)
     if (!commit_photo(&p)) { C.failed = 2 * TARGET_FPS; C.saved = 0; sfx(SFX_NO); return; }
     C.flash = 3; C.saved = 2 * TARGET_FPS; C.failed = 0;
     thumb_due = true; thumb_serial = hd.next - 1; thumb_gave_up = false;
+    med_due = true; med_serial = hd.next - 1;
     sfx(SFX_SHUTTER);
     SES.photos++;
     save_world(cur_slot);
@@ -874,19 +998,36 @@ rect_t photo_rect(void)
  * strip hands over its rows (photo_grab_rows, top to bottom, before the bars go over them). The
  * grid's picture is the average of 4 pixels; the title's tile is 1 pixel in every few. */
 static struct {
-    bool     small, thumb;                 /* grabbing into these this frame */
-    bool     ok, tok;                      /* no write failed */
-    uint32_t n;                            /* the photo whose small picture it is */
-    int      sj, tj;                       /* the next row of each */
+    bool     small, thumb, med;            /* grabbing into these this frame */
+    bool     ok, tok, mok;                 /* no write failed */
+    uint32_t n;                            /* the photo whose small picture it is (the medium's: med_serial, in place mat) */
+    int      mat;
+    int      sj, tj, mj;                   /* the next row of each (the medium's: of blocks) */
     bool     upper;                        /* small: row sj's upper pixels are in pa, pb */
     uint16_t pa[SW], pb[SW];
 } gr;
 
 #define GRAB_VH (LK_VIEW_H - (2 * BAR_H - 6) - 12) /* a little off the top and the bar; the middle of it, the picture's shape */
 
+/* The entry of a ring in its blob: zeros up to it, then a 0 head (nothing yet). */
+static bool ring_open(int b, size_t off)
+{
+    static const uint8_t zero[256];
+    size_t size = svc_blob_size(b);
+    bool ok = true;
+    while (ok && size < off) {
+        size_t k = off - size < sizeof zero ? off - size : sizeof zero;
+        ok = svc_blob_write(b, size, zero, k);
+        size += k;
+    }
+    uint32_t m = 0;
+    return ok && svc_blob_write(b, off, &m, 4);
+}
+
 bool photo_grab_begin(void)
 {
-    gr.small = gr.thumb = false;
+    gr.small = gr.thumb = gr.med = false;
+    if (scr != SC_CAMERA) med_due = false;                 /* (a camera left: the view is no longer the photo's) */
     if (world_loading()) return false;                     /* no picture yet: the view is the placeholder */
     if (cur_slot <= 0 || (scr != SC_CAMERA && scr != SC_PHOTOS) || (scr == SC_CAMERA && C.flash)) return false;
     if (thumb_due && scr == SC_CAMERA && small_ok(thumb_serial)) { gr.small = true; gr.n = thumb_serial; }
@@ -894,22 +1035,17 @@ bool photo_grab_begin(void)
     gr.thumb = (thumb_due && scr == SC_CAMERA) ||          /* a photo just taken; or an older world's newest, seen on its wall */
                (scr == SC_PHOTOS && shown == NPH - 1 && !photo_has_thumb(cur_slot) && !thumb_gave_up);
     if (gr.thumb) thumb_due = false;
-    gr.ok = gr.tok = true;
-    gr.sj = gr.tj = 0;
-    gr.upper = false;
-    if (gr.small) {                                        /* the entry: zeros up to it, then a 0 head (nothing yet) */
-        int b = TGB(cur_slot);
-        size_t off = SOFF(gr.n), size = svc_blob_size(b);
-        static const uint8_t zero[256];
-        while (gr.ok && size < off) {
-            size_t k = off - size < sizeof zero ? off - size : sizeof zero;
-            gr.ok = svc_blob_write(b, size, zero, k);
-            size += k;
-        }
-        uint32_t m = 0;
-        gr.ok = gr.ok && svc_blob_write(b, off, &m, 4);
+    if (med_due && scr == SC_CAMERA && !gr.small && !gr.thumb) {   /* the frame after the small ones */
+        med_due = false;
+        gr.med = cur_slot > 0 && med_find(med_serial) < 0;
+        if (gr.med) gr.mat = med_pick();
     }
-    return gr.small || gr.thumb;
+    gr.ok = gr.tok = gr.mok = true;
+    gr.sj = gr.tj = gr.mj = 0;
+    gr.upper = false;
+    if (gr.small) gr.ok = ring_open(TGB(cur_slot), SOFF(gr.n));
+    if (gr.med) gr.mok = ring_open(MDB(cur_slot), MOFF(gr.mat));
+    return gr.small || gr.thumb || gr.med;
 }
 
 void photo_grab_rows(const uint16_t *fb, int y0, int y1)
@@ -936,6 +1072,25 @@ void photo_grab_rows(const uint16_t *fb, int y0, int y1)
             gr.sj++;
         }
     }
+    if (gr.med) {                                          /* 8 view rows (2 x 2 pixels averaged, 4 picture rows) a row of blocks */
+        while (gr.mj < MBH && gr.mok) {
+            int ys = VY + gr.mj * 8;
+            if (ys + 8 > y1) break;                        /* in the next strip */
+            if (ys < y0) { gr.mok = false; break; }        /* (a strip that does not start on 8 rows: its rows are gone) */
+            uint8_t row[MROW];
+            for (int b = 0; b < MBW; b++) {
+                uint16_t px[16];
+                for (int r = 0; r < 4; r++)
+                    for (int i = 0; i < 4; i++) {
+                        const uint16_t *q = fb + (ys + 2 * r) * SCREEN_W + VX + (b * 4 + i) * 2;
+                        px[r * 4 + i] = avg4(q[0], q[1], q[SCREEN_W], q[SCREEN_W + 1]);
+                    }
+                bc_enc(px, row + b * 8);
+            }
+            gr.mok = svc_blob_write(MDB(cur_slot), MOFF(gr.mat) + 4 + (size_t)gr.mj * MROW, row, MROW);
+            gr.mj++;
+        }
+    }
     if (gr.thumb) {
         int vw = GRAB_VH * THW / THH, vx = VX + (LK_VIEW_W - vw) / 2;
         for (; gr.tj < THH && gr.tok; gr.tj++) {
@@ -955,11 +1110,15 @@ void photo_grab_end(void)
         bool ok = gr.ok && gr.sj == SH && svc_blob_write(TGB(cur_slot), SOFF(gr.n), &m, 4) && svc_blob_sync(TGB(cur_slot));
         if (ok) small_ver++; else small_bad[gr.n % SMALLS >> 3] |= (uint8_t)(1u << (gr.n % SMALLS & 7));
     }
+    if (gr.med) {
+        uint32_t m = med_serial + 1;
+        if (gr.mok && gr.mj == MBH && svc_blob_write(MDB(cur_slot), MOFF(gr.mat), &m, 4)) svc_blob_sync(MDB(cur_slot));
+    }
     if (gr.thumb && (!gr.tok || gr.tj < THH || !svc_blob_sync(THB(cur_slot)))) {
         svc_blob_erase(THB(cur_slot));
         thumb_gave_up = true;
     }
-    gr.small = gr.thumb = false;
+    gr.small = gr.thumb = gr.med = false;
 }
 
 static void draw_grid(uint16_t *fb)
@@ -997,6 +1156,24 @@ static void draw_grid(uint16_t *fb)
 /* While a photo's world is being made the view is its small picture, stretched, or a dark panel with its number; no world is drawn
  * (the cells are the last window's). The picture is what the wall's grab took of the finished view, so the switch is the same
  * view sharpening. */
+/* Picture row m of the medium picture across a view row, each pixel twice, the pixels between them the mean of their two sides. */
+static bool med_line(int at, int m, uint16_t *d)
+{
+    uint8_t blk[MROW];
+    if (!svc_blob_read(MDB(cur_slot), MOFF(at) + 4 + (size_t)(m >> 2) * MROW, blk, MROW)) return false;
+    int sh = (m & 3) * 8;
+    for (int b = 0; b < MBW; b++) {
+        const uint8_t *q = blk + b * 8;
+        uint16_t pal[4];
+        bc_pal((uint16_t)(q[0] | q[1] << 8), (uint16_t)(q[2] | q[3] << 8), pal);
+        uint32_t ix = (q[4] | q[5] << 8 | (uint32_t)q[6] << 16 | (uint32_t)q[7] << 24) >> sh;
+        for (int i = 0; i < 4; i++) d[(b * 4 + i) * 2] = pal[ix >> (2 * i) & 3];
+    }
+    for (int x = 1; x < LK_VIEW_W - 1; x += 2) d[x] = (uint16_t)(((d[x - 1] & 0xF7DE) >> 1) + ((d[x + 1] & 0xF7DE) >> 1));
+    d[LK_VIEW_W - 1] = d[LK_VIEW_W - 2];
+    return true;
+}
+
 static void small_row(int j, uint16_t *out)
 {
     if (!svc_blob_read(TGB(cur_slot), SOFF(cur_serial) + 4 + (size_t)j * SW * 2, out, SW * 2)) memset(out, 0, SW * 2);
@@ -1005,11 +1182,26 @@ static void small_row(int j, uint16_t *out)
 bool photo_pending_view(uint16_t *fb, int y0, int y1)
 {
     if (!world_loading()) return false;
-    kit_blank(fb, VX, y0, LK_VIEW_W, y1 - y0);
+    int at = pending && !grid && shown >= 0 ? med_find(cur_serial) : -1;
+    bool med = at >= 0;
+    if (!med) kit_blank(fb, VX, y0, LK_VIEW_W, y1 - y0);
     if (!pending || grid || shown < 0) return true;        /* (the grid fills the screen; the live world coming back has no picture) */
     int vw = GRAB_VH * SW / SH;
     rect_t r = {(int16_t)(VX + (LK_VIEW_W - vw) / 2), VY + 6, (int16_t)vw, GRAB_VH};
     int pct = world_loading_done();
+    if (med) {                                             /* the medium picture over the whole view, as the exact one will fill it */
+        for (int y = y0; y < y1; y++) {
+            uint16_t *d = fb + y * SCREEN_W + VX;
+            if ((y - VY) & 1 && y > y0) memcpy(d, d - SCREEN_W, LK_VIEW_W * 2);
+            else if (!med_line(at, (y - VY) >> 1, d)) memset(d, 0, LK_VIEW_W * 2);
+        }
+        char s[24];
+        rect_t m = {VX, VY, LK_VIEW_W, (int16_t)(LK_VIEW_H - (2 * BAR_H - 6))};   /* (above the caption bar) */
+        ui_fmt(s, sizeof s, "SHARPENING %d%%", pct);
+        kit_progress(fb, (rect_t){m.x, (int16_t)(m.y + m.h - 5), m.w, 5}, pct);
+        kit_badge(fb, (rect_t){m.x, m.y, m.w, (int16_t)(m.h - 5)}, s, K_TITLE, 1);
+        return true;
+    }
     if (small_has(cur_serial)) {
         kit_picture(fb, r, SW, SH, small_row);
         char s[24];
@@ -1086,6 +1278,7 @@ void photos_erase(int slot)                                /* the world in this 
     svc_blob_erase(JRB(slot));
     svc_blob_erase(THB(slot));
     svc_blob_erase(TGB(slot));
+    if (slot > 0) svc_blob_erase(MDB(slot));
     if (slot == cur_slot) album_reset();
 }
 
@@ -1124,5 +1317,5 @@ void photos_read(void)
 
 size_t photos_ram(void)
 {
-    return sizeof hd + sizeof jh + sizeof tail + sizeof sc + sizeof order + sizeof taken + sizeof cur + sizeof C + sizeof live_mobs + sizeof live_tod + 8 + 16;
+    return sizeof hd + sizeof jh + sizeof tail + sizeof sc + sizeof order + sizeof taken + sizeof cur + sizeof C + sizeof live_mobs + sizeof live_tod + 8 + 16 + 16;
 }
