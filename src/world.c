@@ -190,9 +190,8 @@ static rf_t *rf_kept(void)
     }
     return &rfk;
 }
-int river_at(int x, int z, int cont)                /* blocks from a river's water (0 in it), 255 none near */
+static int river_at_rc(rf_t *rc, int x, int z, int cont)   /* blocks from a river's water (0 in it), 255 none near */
 {
-    rf_t *rc = rf_kept();
     int r = river_field(rc, x, z), t = r < 0 ? -r : r;
     if (t >= RIV_REACH * 256) return 255;
     int gx = river_field(rc, x + 2, z) - river_field(rc, x - 2, z), gz = river_field(rc, x, z + 2) - river_field(rc, x, z - 2);
@@ -202,9 +201,8 @@ int river_at(int x, int z, int cont)                /* blocks from a river's wat
     int d = t / g, w = 2 + (255 - cont) * 3 / 256;          /* half the water's width: 2-4 blocks, wider toward the coast */
     return d < w ? 0 : d - w > 254 ? 255 : d - w + 1;
 }
-static int land_at(int x, int z, int *cont)                /* the land before rivers */
+static int land_at(rf_t *rc, int x, int z, int *cont)      /* the land before rivers (vnoise2 on the kept cells rc: the same values, 256x the precision shifted off) */
 {
-    rf_t *rc = rf_kept();                                       /* (vnoise2 on the kept cells: the same values, 256x the precision shifted off) */
     *cont = vnoise2f(rc, 3, x, z, 7, 11) >> 8;
     int hills = vnoise2f(rc, 4, x, z, 5, 12) >> 8, det = vnoise2f(rc, 5, x, z, 3, 13) >> 8, mnt = (vnoise2f(rc, 6, x, z, 6, 14) >> 8) - 150;
     if (mnt < 0) mnt = 0;                                      /* 0..105: mountain ranges */
@@ -214,23 +212,32 @@ static int land_at(int x, int z, int *cont)                /* the land before ri
 /* The ground at a column in one pass: the land before rivers, the river's distance (255 none near; not asked under the
  * sea's floor), and the height (the land cut down by a river, to the build limit). height_at, river_cut and river_bed
  * are cuts of it; the code that needs two of them (gen_column, coast_at) asks once. */
-static int ground_at(int x, int z, int *land, int *d)
+static int ground_at_rc(rf_t *rc, int x, int z, int *land, int *d)
 {
-    int cont, h = land_at(x, z, &cont);
+    int cont, h = land_at(rc, x, z, &cont);
     *land = h; *d = 255;
     if (h > SEA - 2) {
-        *d = river_at(x, z, cont);
+        *d = river_at_rc(rc, x, z, cont);
         int cap = SEA - 2 + *d * RIV_SLOPE_N / RIV_SLOPE_D;
         if (*d < 255 && h > cap) h = cap;
     }
     return h > BUILD_TOP - 8 ? BUILD_TOP - 8 : h;
 }
+static int ground_at(int x, int z, int *land, int *d) { return ground_at_rc(rf_kept(), x, z, land, d); }
 static bool river_bed_of(int land, int d) { return land > SEA - 2 && d == 0; }
 static bool river_cut_of(int land, int h) { return (land > BUILD_TOP - 8 ? BUILD_TOP - 8 : land) - h > 0; }
 int river_bed(int x, int z) { int land, d; ground_at(x, z, &land, &d); return river_bed_of(land, d); }
 int river_cut(int x, int z) { int land, d, h = ground_at(x, z, &land, &d); return (land > BUILD_TOP - 8 ? BUILD_TOP - 8 : land) - h; }
 
 int height_at(int x, int z) { int land, d; return ground_at(x, z, &land, &d); }
+/* The same, for the drawing: with cells of its own, so that it never touches the kept ones while the other core makes columns (game_job). */
+int height_view(int x, int z)
+{
+    rf_t rc;
+    for (int i = 0; i < 8; i++) { rc.gx[i] = 0x7fffffff; rc.gz[i] = 0; rc.v[i] = 0; }
+    int land, d;
+    return ground_at_rc(&rc, x, z, &land, &d);
+}
 
 #ifndef CAVE_TSH                           /* the caves' shape: measured with build/caves */
 #define CAVE_TSH   4                       /* tunnels: lattice 16 across */

@@ -241,6 +241,7 @@ int  vnoise2(int x, int z, int sh, uint32_t salt);   /* 2D value noise, lattice 
 float fsin(float x);
 float fcos(float x);
 int  height_at(int x, int z);
+int  height_view(int x, int z);            /* height_at for the drawing: cells of its own (the other core may be making columns) */
 void world_reset(uint32_t seed);           /* new seed, no edits */
 enum { TS_SAPLING, TS_YOUNG, TS_GROWN, TS_OLD, TS_SNAG, TS_FALLEN, NTS_TREE };   /* a wild tree's life (world.c) */
 int  tree_stage_at(int x, int z);

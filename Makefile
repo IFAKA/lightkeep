@@ -335,6 +335,11 @@ cpu-fp: $(B)/qemu-fp.elf
 cpu-lk: $(B)/qemu-lk.elf
 	$(QEMU) $<
 
+# Real play on the Pico 2 model (pico-play, headless): walk+turn, fly+turn, diagonal flight; at most 5 % of each one's frames over 33.3 ms.
+# ./scenes.sh (no --check) also runs the plain walk and flight and the cave rooms of seeds 2 and 4. Needs qemu and the Arm toolchain, like cpu-lk.
+scenes-lk:
+	./scenes.sh --check
+
 # The same build on arcsim-gem5's Pico 2 model (flash cache, banked SRAM, M33 timing): cycles, not
 # instructions. GEM5=<gem5 build dir>/gem5.opt GEM5CFG=<arcsim-gem5>/configs/example/rp2350/run.py
 GEM5FRAMES ?= 600
@@ -370,5 +375,5 @@ clean:
 	rm -rf build build.noindex frame.ppm
 
 # The ARM builds take their flags from the command line, so they always rebuild.
-.PHONY: all pico-play $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk cpu-lk-water \
+.PHONY: all pico-play $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-iso.elf
