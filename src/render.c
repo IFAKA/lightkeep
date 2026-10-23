@@ -2687,14 +2687,11 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
                                                            unsigned rmask, bool map, bool part)
 {
     uint8_t swt[RW / G + 1], swb[RW / G + 1];       /* water's clearness at the corners, spread over ~5 corners (a drop in the floor fades, not steps) */
-    for (int gi = 0; gi <= RW / G; gi++) {
-        int t = 0, b = 0;
-        for (int d = -2; d <= 2; d++) {
-            int n = gi + d < 0 ? 0 : gi + d > RW / G ? RW / G : gi + d, w = d == 0 ? 2 : d == 1 || d == -1 ? 2 : 1;
-            t += top_row[n].wa * w; b += bot_row[n].wa * w;
-        }
-        swt[gi] = swb[gi] = (uint8_t)((t + b) >> 4);   /* (weights sum 8; two rows) */
-    }
+    uint8_t wsp[RW / G + 1 + 4];                    /* both rows' clearness at each corner, the ends repeated twice: the five taps (weights 1 2 2 2 1) are then plain reads */
+    for (int n = 0; n <= RW / G; n++) wsp[n + 2] = (uint8_t)(top_row[n].wa + bot_row[n].wa);
+    wsp[0] = wsp[1] = wsp[2]; wsp[RW / G + 3] = wsp[RW / G + 4] = wsp[RW / G + 2];
+    for (int gi = 0; gi <= RW / G; gi++)
+        swt[gi] = swb[gi] = (uint8_t)((wsp[gi] + 2 * (wsp[gi + 1] + wsp[gi + 2] + wsp[gi + 3]) + wsp[gi + 4]) >> 4);   /* (weights sum 8; two rows) */
     const uint8_t *cat = 0, *cab = 0, *cmt = 0, *cmb = 0;   /* the clouds at the corners (top row, bottom row) */
     if (cl_on) { cl_corners(gj * G, &cat, &cmt); cl_corners(gj * G + G, &cab, &cmb); }
     for (int gi = 0; gi < RW / G; gi++) {
