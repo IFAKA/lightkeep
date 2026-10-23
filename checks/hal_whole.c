@@ -246,9 +246,9 @@ int main(int argc, char **argv)
         idle(4);
         int t0lo, t0mid, t0hi; uint16_t clo, cmid, chi;
         render_fog_info(&t0lo, &clo);
-        director_step(3000); idle(40);
+        director_set(3000); idle(40);
         render_fog_info(&t0mid, &cmid);
-        director_step(10000); idle(40);
+        director_set(10000); idle(40);
         render_fog_info(&t0hi, &chi);
         printf("fog start at tension ~0 / ~3,000 / %d: %d / %d / %d\n", director_tension(), t0lo, t0mid, t0hi);
         CHECK(t0hi < t0lo, "tension high: the fog comes nearer (start %d vs %d)", t0hi, t0lo);

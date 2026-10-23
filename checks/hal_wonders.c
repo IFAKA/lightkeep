@@ -607,13 +607,9 @@ int main(int argc, char **argv)
         CHECK(fx_sig() == 0, "and soon gone");
     }
 
-    /* ---------- the night's director: a death brings a calm, calm nights build ---------- */
-    director_event(2);
-    CHECK(director_cap(5) == 0 && director_tension() == 0, "after a death: a calm (cap %d)", director_cap(5));
-    for (int i = 0; i < 2 * 60 * 30; i++) director_step(0);
-    CHECK(director_cap(5) == 1, "the calm over: one at a time (cap %d)", director_cap(5));
-    for (int i = 0; i < 60 * 30; i++) director_step(6);
-    CHECK(director_cap(5) == 5, "a strong player's quiet night builds to the full five (cap %d)", director_cap(5));
+    /* ---------- the night's danger is the world's: with no hungry hunter on you, no tension and no number ---------- */
+    idle(30);
+    CHECK(director_tension() == 0 && director_danger(&(int){0}) == 0, "no hunter on you: tension %d, the HUD's number %d", director_tension(), director_danger(&(int){0}));
 
     /* ---------- the year: the world's own, begun in the real date's season, on game days ---------- */
     CHECK(season_of_date() == SUMMER, "day 9000 (August 2024): summer in the north");

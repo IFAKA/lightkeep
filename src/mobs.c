@@ -1,8 +1,9 @@
 /*
- * mobs.c - creatures. Glooms (hostile) appear where it is dark (light level
- * 0-1: night outside, caves, unlit rooms) and walk at the player; sunlight
- * burns them. Boars and Bunnies (passive) appear on grass in daylight and
- * wander; boars flee when hit and drop meat, bunnies just hop away.
+ * mobs.c - creatures, all from the cells round you (eco.c): grazers on grass by
+ * their hours, hunters by their cell's count, a den's hunter at its den. The
+ * night's danger is a hungry hunter that could take you (hunter_mind); nothing
+ * is sent at you. Glooms are left only in dungeons, ruins and raids (LIFE.md
+ * 14-15 take those too); sunlight burns them.
  *
  * Pets: two treats a boar likes (apple, wheat) or a bunny likes (seeds,
  * flowers) make it a pet. A pet gets a name and a hat, follows the player or
@@ -147,67 +148,44 @@ static bool standable(int x, int y, int z)
            !(bflag[get(x, y + 1, z)] & F_SOLID) && get(x, y + 1, z) != DOOR;   /* never in a doorway */
 }
 
-/* ---------- the night's pacing (a director, as Left 4 Dead's, RimWorld's storytellers) ----------
- * Tension 0..10000 builds (a calm night peaks in ~3 minutes for a weak player, ~1 for a strong one) while nothing happens in the dark (faster when you are strong: full
- * hearts, a good sword), and drops when something does: a Gloom defeated (a breather), a hit taken
- * (more), a death (all of it, then a calm). How many Glooms may be out follows it, from one to the
- * setting's most: nights come in waves with pauses between, not a flat stream, and a player who
- * keeps losing gets room to breathe. */
-#define TMAX 10000
-static int tension = 3000, calm_t;
+/* ---------- the night's danger, read from the world (PLAN 17.4 2) ----------
+ * Nothing paces the night: what comes is the cells' own hunters (hunter_mind). Tension 0..10000 is how near the
+ * nearest hungry one is, from last frame's hunter_mind: watching you 4,000, following after its growl 7,000, closing
+ * in 10,000; with none it eases off at 4 a frame (about 40 s from the top). The music and the picture turn tense at
+ * 6,000 (audio.c, lightkeep.c mood_tick): the growl comes first, then the music. */
+static int tension;
+static uint8_t hunt_stage, hunt_n, hunt_pack, hunt_seen[2];   /* this frame's nearest stage, hunters on you, their pack; hunt_seen: last frame's [on you, pack] */
 
-void director_event(int what)              /* 0 a Gloom defeated, 1 hurt, 2 died */
+static void hunt_saw(int stage, int pack)  /* hunter_mind: one hunter on you this frame, at this stage (1 watch, 2 follow, 3 close) */
 {
-    static const int drop[3] = {600, 1500, TMAX};          /* a win: a breather; a hit: real relief */
-    tension -= drop[what];
-    if (tension < 0) tension = 0;
-    if (what == 2) calm_t = 2 * 60 * TARGET_FPS;           /* two minutes without new ones */
+    if (stage > hunt_stage) hunt_stage = stage;
+    hunt_n++;
+    if (pack > hunt_pack) hunt_pack = pack;
 }
 
-int director_cap(int most)
+static void director_tick(void)
 {
-    if (calm_t) return 0;
-    int c = 1 + (most - 1) * tension / TMAX;
-    return c < 1 ? 1 : c;
+    static const int at[4] = {0, 4000, 7000, 10000};
+    hunt_seen[0] = hunt_n; hunt_seen[1] = hunt_pack;
+    int want = at[hunt_stage];
+    tension = want > tension ? want : tension > 4 ? tension - 4 : 0;
+    hunt_stage = hunt_n = hunt_pack = 0;
 }
 
-void director_step(int rate)               /* a frame: calm runs out, tension builds at rate (0: daylight) */
-{
-    if (calm_t) calm_t--;
-    tension += rate;
-    if (tension > TMAX) tension = TMAX;
-}
+int director_tension(void) { return tension; }
+void director_set(int t) { tension = t; }
 
-/* The most a night may send: more the farther the player is from a hub (spawn, a lit light, a keep). */
-static int night_most(void) { return (S.nights == NIGHTS_GENTLE ? 2 : 5) + keep_danger_add(P.x, P.z) + (climate_wet() >= SHELTER_RAIN) - (mood.night ? moon_light() : 0); }   /* a rainy night: no moon or stars, one more; a full moon one fewer, a new moon one more */
+/* The HUD's danger number: hungry hunters on you now, of the pack that hunts with them (0 0: none, the box is not
+   shown). Shown, not hidden: a loss should trace back to a choice the player saw. */
+int director_danger(int *out)
+{
+    *out = S.nights == NIGHTS_NONE ? 0 : hunt_seen[0];
+    return !*out ? 0 : hunt_seen[1] > *out ? hunt_seen[1] : *out;
+}
 
 static uint8_t wave_log = 255;              /* the grazers' wave last logged (TK_WILD) */
 static bool rain_night;                    /* the last frame was a rainy night (TK_WILD's once a night) */
 static int8_t moon_night;                  /* the last frame's night moon (moon_light; TK_WILD's once a night) */
-static bool dark;                          /* last frame: tension was building where the player stands */
-
-static void director_tick(void)
-{
-    bool day = !mood.night && sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z)) == 0;   /* daylight in the open: nothing builds */
-    int held = P.inv[P.sel].n ? P.inv[P.sel].id : 0, rate = 2;
-    if (P.hp >= 18) rate++;
-    if (items[held].kind == K_SWORD) rate += items[held].tier;
-    dark = !day;
-    director_step(day ? 0 : rate);
-}
-
-int director_tension(void) { return tension; }
-
-/* The HUD's danger number: Glooms out now and how many the night may send (the director's own cap);
-   0 where none can come. Shown, not hidden: a loss should trace back to a choice the player saw. */
-int director_danger(int *out)
-{
-    *out = 0;
-    if (!dark || S.nights == NIGHTS_NONE) return 0;
-    for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM && !mobs[i].pet && !mobs[i].dying && !mobs[i].room && !mobs[i].pad4) (*out)++;   /* a dungeon's own are not the night's */
-    if (keep_watched(P.x, P.z)) return 0;                  /* a WATCH's light: none come */
-    return calm_t ? 0 : director_cap(night_most());
-}
 
 /* The food chain: grazers (bunnies, boars) grow on the plants and are eaten by hunters (owls), who grow on them;
    how many there are is the living land's (eco.c): its rules near you, its climate's settled year far off. */
@@ -326,11 +304,10 @@ static void give_hunter(const mob_t *h)
 
 static void spawn(uint32_t frame)
 {
-    int nh = 0, np = 0, free_i = -1;
+    int np = 0, free_i = -1;
     for (int i = 0; i < MAX_MOBS; i++) {
         if (!mobs[i].type) { if (free_i < 0) free_i = i; continue; }
-        if (mobs[i].pet) continue;
-        if (mobs[i].type == MOB_GLOOM) nh++; else np++;
+        if (!mobs[i].pet && mobs[i].type != MOB_GLOOM) np++;   /* (a vault's, a ruin's, a raid's own are not the wild's) */
     }
     mob_t spare;                                                /* slots full: a hunter is made here, then given a slot by need */
     bool full = free_i < 0;
@@ -339,26 +316,12 @@ static void spawn(uint32_t frame)
     float a = (float)(r & 1023) * (2 * PI_F / 1024), d = 12.0f + (float)((r >> 10) % 13);   /* 12-24 blocks: out where a herd is seen grazing before it sees you */
     int x = ffloor(P.x + fcos(a) * d), z = ffloor(P.z + fsin(a) * d);
     if (!in_window(x, z)) return;
-    bool hostile = (r >> 14) % 3 != 0, land = land_stage(x, z) >= 0;
+    bool land = land_stage(x, z) >= 0;                          /* (no Gloom: every try is the cells' own, by night as by day) */
     mob_t *m = full ? &spare : &mobs[free_i];
-    if (hostile) {
-        int cap = director_cap(night_most());
-        if (S.nights != NIGHTS_NONE && nh < cap && !sun_near((float)x + 0.5f, (float)z + 0.5f, 12) &&   /* a sun stone keeps them away, */
-            !keep_watched((float)x, (float)z))                                                                                       /* and a WATCH's light */
-            for (int y = (int)((r >> 16) % (unsigned)(top > 2 ? top : 2)); y > 0; y--)
-                if (standable(x, y, z) && light_at(x, y, z) <= 1 && vault_room_in(x, y, z) < 0 && ruin_in(x, y, z) < 0) {   /* a vault's rooms hold only their own */
-                    memset(m, 0, sizeof *m);
-                    m->type = MOB_GLOOM; m->hp = 20;
-                    m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
-                    if (full) give_hunter(&spare);
-                    return;
-                }
-        if (mood.night && (!land || !((r >> 26) & 1))) return;   /* by day (no Gloom in the open) or in a woken land: a try for a grazer */
-    }
     int y = colh[col_of(x, z)], ssn = season_now();
     if (spawn_fox(m, x, y, z, r)) { if (full) give_hunter(&spare); return; }
     int g = wild_grazers(x, z), cap = wild_cap(ssn, g, land, climate_wet() >= SHELTER_RAIN, wild_hour(), (int)(hash4((int)frame, 3, 17, 95) & 255));
-    bool moonlit = mood.night && moon_light() > 0;        /* fewer Glooms out: the grazers come out by a full moon, half as many */
+    bool moonlit = mood.night && moon_light() > 0;        /* the grazers come out by a full moon, half as many */
     if (moonlit) cap /= 2;
     int ps = sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));
     bool deep = ps != 0 && (P.y < SEA - 4 || ps > SKY_R);   /* you in a cave or a dungeon: none out to be seen, and their room is the dark's */
@@ -385,7 +348,7 @@ static void spawn(uint32_t frame)
         return;
     }
     if (full) return;                                                   /* (a grazer takes only a free slot) */
-    if (ng >= cap || np >= MAX_MOBS - 2 || (sky_S < 2 && !moonlit) || !graze_on(get(x, y - 1, z)) || !standable(x, y, z)) return;   /* room for a fox and a Gloom */
+    if (ng >= cap || np >= MAX_MOBS - 2 || (sky_S < 2 && !moonlit) || !graze_on(get(x, y - 1, z)) || !standable(x, y, z)) return;   /* room for two hunters: a fox and a den's */
     memset(m, 0, sizeof *m);
     int gk = eco_trait(x, z, EK_GRAZER, hash4((int)frame, x, z, 92)) & 255;   /* one of the cell's two kinds, by heads: its mass makes it what it is */
     m->type = (uint8_t)kind_type(gk); m->hp = (int8_t)kind_hp(m->type, gk);
@@ -476,7 +439,6 @@ static void kill(mob_t *m, bool by_player)
         tally_kill(MOB_FOX); trail(TK_KILL, MOB_FOX);
     }
     if (by_player && m->type == MOB_GLOOM) {
-        director_event(0);
         album_find(AL_MOB, MOB_GLOOM);
         SES.kills++;
         tally_kill(MOB_GLOOM); trail(TK_KILL, MOB_GLOOM);
@@ -1017,13 +979,8 @@ static bool hunter_mind(mob_t *m, uint32_t frame, float dx, float dz, float d2, 
         m->flee = 90; m->pad0 &= (uint8_t)~(128 | 32);
         return false;
     }
-    for (int j = 0; j < MAX_MOBS; j++)
-        if (mobs[j].type == MOB_GLOOM && !mobs[j].pet && !mobs[j].dying && (mobs[j].x - P.x) * (mobs[j].x - P.x) + (mobs[j].z - P.z) * (mobs[j].z - P.z) < 12.0f * 12.0f) {
-            if (n == 0 || (frame & 63) == 0) trail(TK_HARM, 4 | arg);                  /* a Gloom has you: it waits, and watches */
-            *wx = dx * inv; *wz = dz * inv; *sp = 0; m->mx = dx; m->mz = dz;
-            return true;
-        }
     if (n == 0) { trail(TK_HARM, 0 | arg); if (!woken) call(m, 0); }
+    hunt_saw(woken || n >= HARM_CLOSE ? 3 : n >= HARM_FOLLOW ? 2 : 1, pack);
     if (n < HARM_CLOSE && !woken) {
         if (frame % 2 == 0) { n++; m->pad2 = (uint8_t)n; }
         if (n == HARM_FOLLOW) { sfx_at(SFX_GROWL, m->x, m->y + 1.0f, m->z); trail(TK_HARM, 1 | arg); }
@@ -1404,4 +1361,4 @@ uint32_t mobs_sig(void)
     return h;
 }
 
-size_t mobs_ram(void) { return sizeof mobs + sizeof mobs_calls + sizeof sun_xz + sizeof nsun + sizeof sun_ver + sizeof tension + sizeof rain_night + sizeof moon_night + sizeof wave_log + sizeof wave_hold + sizeof calm_t + sizeof pf_n + sizeof pf_at + sizeof pf_path; }
+size_t mobs_ram(void) { return sizeof mobs + sizeof mobs_calls + sizeof sun_xz + sizeof nsun + sizeof sun_ver + sizeof tension + sizeof hunt_stage + sizeof hunt_n + sizeof hunt_pack + sizeof hunt_seen + sizeof rain_night + sizeof moon_night + sizeof wave_log + sizeof wave_hold + sizeof pf_n + sizeof pf_at + sizeof pf_path; }

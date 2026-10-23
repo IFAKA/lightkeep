@@ -7,8 +7,8 @@
  *   moon     harm in the nights 2-4 days after full is 2 to 5 times that of the nights round full (R8, Packer et al. 2011)
  *   light    with a light at your feet no hunter closes in, and each is driven off (TK_HARM 3)
  *   signs    every bite is preceded by the hunter watching (TK_HARM 0) and following (1), and at least 2 s go between
- *   gloom    with a Gloom on you a hunter waits (TK_HARM 4); a night's harm with both is under 1.5x the Gloom's alone, and the nights
- *            with a bite from each are under a third of the nights
+ *   night    no Gloom (no creature a cell did not make, PLAN 17.5 2): through the game's own spawn a timid land's hunters never bite, a bold land's hungry pack does; a
+ *            hunter closing in takes the tension (music, fog) to the top and shows on the HUD's number
  *
  * usage: build/harm   (exit status 1 on a failure)
  */
@@ -191,52 +191,34 @@ int main(void)
     CHECK(lit.driven > 0, "no hunter was driven off by the light (%d)", lit.driven);
     set_block(sx + 1, gy, sz, AIR);
 
-    /* ---------- the Gloom: a night's danger with both ---------- */
+    /* ---------- the night is the cells' own: the game's spawn, a timid land against a bold one ---------- */
     wave_hold = -1; wild_rest = true;
-    int NN = 40, g_only_total = 0, with_total = 0, both = 0, hh = 0, held = 0, h_near = 0;
+    int NN = 40, bites[2] = {0, 0}, uncaused = 0, tense_top = 0, shown = 0, shown_calm = 0;
     for (int nt = 0; nt < NN; nt++) {   /* (a night with the timid hunters, then the same night with the bold: paired) */
         for (int variant = 0; variant < 2; variant++) {
             cells(128, g50, 128, variant ? 220 : 0);
-            {
             mobs_clear();
             int ns = night_start(), L = LK_DAY_LEN, frames = L - ns - L / 25;
-            int night_g = 0, night_h = 0;
             for (int f = 0; f < frames; f++) {
                 tod = (uint32_t)(ns + f);
                 step();
-                for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM && (mobs[i].y < (float)gy - 1 || fabsf(mobs[i].x - P.x) > 28 || fabsf(mobs[i].z - P.z) > 28)) {   /* (a Gloom under the field is in a cave it cannot leave: put it on the grass) */
-                    float a = (float)(f + i * 7) * 0.7f; mobs[i].x = P.x + 16 * cosf(a); mobs[i].z = P.z + 16 * sinf(a); mobs[i].y = (float)gy; }
-                if (P.hp < 20) for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type && mobs[i].cd == 30 && (mobs[i].type == MOB_GLOOM || mobs[i].type == MOB_FOX)) {
-                    if (mobs[i].type == MOB_GLOOM) night_g++;
-                    else {
-                        night_h++;
-                        for (int j = 0; j < MAX_MOBS; j++) if (mobs[j].type == MOB_GLOOM && (mobs[j].x - P.x) * (mobs[j].x - P.x) + (mobs[j].z - P.z) * (mobs[j].z - P.z) < 144.0f) { h_near++; break; }
-                    }
-                    mobs[i].type = 0;
-                }
+                int out = 0, pk = director_danger(&out);
+                if (variant && director_tension() > tense_top) tense_top = director_tension();
+                if (pk) shown++;
+                for (int i = 0; i < MAX_MOBS; i++) uncaused += mobs[i].type && mobs[i].type != MOB_FOX && mobs[i].type != MOB_BUNNY && mobs[i].type != MOB_BOAR && !mobs[i].pet;   /* (no cell makes a Gloom or an owl here) */
+                if (!variant) shown_calm += pk != 0;
+                if (P.hp < 20) for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_FOX && mobs[i].cd == 30) { bites[variant]++; mobs[i].type = 0; }
                 if (f % 120 == 0) cells(128, g50, 128, variant ? 220 : 0);   /* (a cell's dynamics may move; the test holds them) */
-            }
-            if (variant) { with_total += night_g + night_h; hh += night_h; both += night_g > 0 && night_h > 0; }
-            else { g_only_total += night_g; }
             }
         }
     }
-    {
-        trail_flush();
-        uint32_t t1 = trail_at();
-        for (uint32_t i = 0; i < t1 && i < TRAIL_CAP; i++) { trail_ev_t e = {0}; if (trail_ev(i, &e) == TK_HARM && (e.arg & 7) == 4) held++; }
-    }
-    printf("double danger over %d nights: Gloom alone %d bites (%.1f a night); with hunters %d bites (%.1f a night, %d of them a hunter's); nights with both %d; hunters held back by a Gloom %d times\n",
-           NN, g_only_total, (float)g_only_total / NN, with_total, (float)with_total / NN, hh, both, held);
-    printf("  %d of the hunter's %d bites came with a Gloom within 12 blocks\n", h_near, hh);
-    /* the band (HISTORY.md, step 12): the hunters add a little to a night, not a second night's worth. The Gloom alone is the baseline of the
-       nights before step 12; with the hunters a night's harm stays under 1.3 times it, a hunter's bites stay under 1 a night, and the hunter
-       that waits while a Gloom has you (stage 4) is the reason: its bites with a Gloom near are under a quarter of its bites. */
-    CHECK(g_only_total >= 4 * NN, "the Gloom alone bit only %d times in %d nights: no baseline", g_only_total, NN);
-    CHECK(with_total * 10 <= g_only_total * 13, "a night's harm with hunters is %.1f against %.1f for the Gloom alone (band: under 1.3 times)", (float)with_total / NN, (float)g_only_total / NN);
-    CHECK(hh <= NN, "hunters bit %d times in %d nights (band: under 1 a night)", hh, NN);
-    CHECK(held > 0, "no hunter ever held back for a Gloom");
-    CHECK(h_near * 4 <= hh, "%d of %d hunter bites came with a Gloom near (band: under a quarter)", h_near, hh);
+    printf("the night without a Gloom, over %d nights: a timid land %d bites, a bold one %d (%.1f a night); tension at most %d; the HUD's number shown %d frames (%d in the timid land)\n",
+           NN, bites[0], bites[1], (float)bites[1] / NN, tense_top, shown, shown_calm);
+    CHECK(uncaused == 0, "%d mob-frames of a creature no cell made (a Gloom sent at the night)", uncaused);
+    CHECK(bites[0] == 0, "a timid land's hunters bit %d times: the danger is the world's boldness, not a spawn's", bites[0]);
+    CHECK(bites[1] > 0, "a bold land's hungry pack never bit in %d nights", NN);
+    CHECK(tense_top == 10000, "a hunter closing in did not bring the tension to the top (%d)", tense_top);
+    CHECK(shown > 0, "the HUD's number never showed the hunters on you");
 
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

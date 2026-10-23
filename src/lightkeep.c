@@ -378,7 +378,6 @@ void player_hurt(int dmg, float kx, float kz, int cause)
     tally_hurt(cause, dmg < P.hp ? dmg : P.hp, dmg >= P.hp);
     trail(dmg >= P.hp ? TK_DIED : TK_HURT, cause | trail_where());
     P.hp -= dmg;
-    director_event(P.hp <= 0 ? 2 : 1);
     P.hurt_t = 10;
     slide(kx * 0.5f, kz * 0.5f, false, false);
     if (P.on_ground) P.vy = 0.2f;

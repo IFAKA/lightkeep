@@ -641,7 +641,7 @@ void ui_overlays(uint16_t *fb)
         ui_fmt(b, sizeof b, "%d/%d", out, cap);
         uint16_t c = out >= cap ? RGB565(255, 90, 80) : RGB565(255, 255, 255);
         ui_fill(fb, VX + 3, HB_Y - 6, 54, 30, RGB565(30, 30, 50));
-        ui_text(fb, VX + 30 - ui_text_w("GLOOMS", 2) / 2, HB_Y - 3, "GLOOMS", RGB565(200, 200, 220), 2);
+        ui_text(fb, VX + 30 - ui_text_w("HUNTERS", 2) / 2, HB_Y - 3, "HUNTERS", RGB565(200, 200, 220), 2);
         ui_text(fb, VX + 30 - ui_text_w(b, 2) / 2, HB_Y + 10, b, c, 2);
     }
     char vl[3][48];

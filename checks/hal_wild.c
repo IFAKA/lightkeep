@@ -5,7 +5,6 @@
  *   shelter  a bunny and a boar in the open, a tree's leaves 5 blocks off: in heavy rain both are under them within
  *            30 s (real: deer, hares and cattle take to trees and hedges in heavy rain); in dry weather they wander
  *   storm    a Gloom in the open at noon: a storm's dark makes the sun take 2.5x as long or more to burn it
- *   night    the most a night may send (the HUD's number) is one more in the rain (no moon, no stars)
  *   many     where the grazers are many (wild_grazers, from the living land: build/life) twice or more as many may
  *            be out as where they are few
  *
@@ -92,20 +91,6 @@ int main(void)
     }
     printf("a Gloom in the noon sun: burnt in %d frames, in a storm %d\n", life[0], life[1]);
     CHECK(life[1] * 2 >= life[0] * 5, "a storm: the sun takes 2.5x as long to burn a Gloom (%d, %d)", life[0], life[1]);
-
-    /* ---------- a rainy night ---------- */
-    int most[2];
-    while (moon_light() || moon_phase() < 200 || moon_phase() > 320) svc_day++;   /* a half moon's night: the moon neither lights nor darkens it (build/moon) */
-    for (int rain = 0; rain < 2; rain++) {
-        mobs_clear();
-        climate_hold(rain ? 200 : 0, 0);
-        M.tod = LK_DAY_LEN - 10;
-        for (int i = 0; i < 3; i++) { M.tod = LK_DAY_LEN - 10; director_step(1 << 20); step(); }
-        most[rain] = director_danger(&(int){0});
-    }
-    printf("the most a night may send: dry %d, rain %d\n", most[0], most[1]);
-    CHECK(most[1] == most[0] + 1, "a rainy night sends one more (%d, %d)", most[0], most[1]);
-    climate_hold(-1, -1);
 
     /* ---------- the grazers' numbers (how many there are: build/life) ---------- */
     float hi = 0, lo = 0;                                  /* groups out at dawn, averaged over the rounding's dice */

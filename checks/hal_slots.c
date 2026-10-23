@@ -6,7 +6,8 @@
  *            never a guard, and a guard (a vault's, a march's) asks only for a free slot or a grazer's
  *   cover    a grazer in your sight, the lowest, is sent to cover: it walks off and its slot is given only once it is out of sight; no mob is
  *            taken in sight, in any frame
- *   hunter   at night with every slot held by grazers (out of sight, then in sight) a Gloom still comes, and no mob in sight is taken for it
+ *   hunter   at night with every slot held by grazers (out of sight, then in sight) a hunter of the cells (many of them there) still
+ *            comes, and no mob in sight is taken for it
  *   trail    each slot given by need is on the trail (TK_SLOT)
  *
  * usage: build/slots   (exit status 1 on a failure)
@@ -57,7 +58,7 @@ static void put(int i, int type, float dx, float dz)           /* dx, dz: from y
 }
 
 static int count_if(bool (*f)(const mob_t *)) { int n = 0; for (int i = 0; i < MAX_MOBS; i++) n += mobs[i].type && f(&mobs[i]); return n; }
-static bool is_hunter(const mob_t *m) { return !m->pet && (m->type == MOB_FOX || (m->type == MOB_GLOOM && !m->room && !m->pad3 && !m->pad4)); }
+static bool is_hunter(const mob_t *m) { return !m->pet && m->type == MOB_FOX; }
 static bool is_guard(const mob_t *m) { return m->room || m->pad3 || (m->type == MOB_GLOOM && m->pad4); }
 
 int main(void)
@@ -134,6 +135,7 @@ int main(void)
     for (int view = 0; view < 2; view++) {
         mobs_clear();
         tod = LK_DAY_LEN * 17 / 20;
+        wave_hold = 255;                                       /* a land of many hunters (and grazers, who take only a free slot) */
         for (int i = 0; i < MAX_MOBS; i++)
             put(i, i & 1 ? MOB_BOAR : MOB_BUNNY, view ? 5.0f + (float)(i % 4) * 2.0f : -10.0f - (float)(i % 4) * 2.0f, (float)(i / 4) * 3.0f - 1.5f);
         mob_t prev[MAX_MOBS];
@@ -145,8 +147,8 @@ int main(void)
             for (int i = 0; i < MAX_MOBS; i++) if (is_hunter(&mobs[i]) && mobs[i].type && came[view] < 0) came[view] = k / TARGET_FPS;
         }
         for (int i = 0; i < MAX_MOBS; i++) left[view] += mobs[i].type && !is_hunter(&mobs[i]);
-        printf("night, 8 grazers %s: a Gloom came after %d s, %d taken in sight, %d grazers left\n", view ? "in sight" : "out of sight", came[view], gone_in_view[view], left[view]);
-        CHECK(came[view] >= 0, "a Gloom comes though every slot is a grazer's (%s)", view ? "in sight" : "out of sight");
+        printf("night, 8 grazers %s: a hunter came after %d s, %d taken in sight, %d grazers left\n", view ? "in sight" : "out of sight", came[view], gone_in_view[view], left[view]);
+        CHECK(came[view] >= 0, "a hunter comes though every slot is a grazer's (%s)", view ? "in sight" : "out of sight");
         CHECK(gone_in_view[view] == 0, "no mob is taken while you can see it (%d)", gone_in_view[view]);
     }
 

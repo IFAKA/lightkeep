@@ -87,11 +87,9 @@ void pet_bond(int p, int n);                      /* pet p grows closer by n */
 void pets_saw_place(int id);                      /* a block was placed: pets near learn a favourite */
 _Static_assert(MAX_PETS == 4, "meta_t: fav[] took a uint32_t's place");
 bool sun_near(float x, float z, int r);           /* a sun stone within r blocks (sideways) */
-void director_event(int what);                    /* the night's pacing: 0 a Gloom defeated, 1 hurt, 2 died */
-int  director_cap(int most);                      /* Glooms that may be out now, of the setting's most */
-int  director_tension(void);                      /* 0..10000 */
-int  director_danger(int *out);                    /* Glooms the night may send now (0: none can), *out: out now */
-void director_step(int rate);                     /* one frame of it (the backtest drives it too) */
+int  director_tension(void);                      /* 0..10000: how near the nearest hungry hunter is (none: easing to 0) */
+void director_set(int t);                         /* (the checks set it; it eases off from there) */
+int  director_danger(int *out);                    /* *out: hungry hunters on you now; returns their pack (0: none) */
 const char *mob_name(int type);
 void pet_name(const pet_t *p, char *out);         /* 0-terminated, up to 8 letters */
 size_t mobs_ram(void);

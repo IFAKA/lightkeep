@@ -13,8 +13,8 @@ building abstractions (a layer that does a solved chore for good) rather than bi
 
 **Creative is the same world.** Only the player's powers differ: flight, no harm, hunger or air, every block
 and recipe free and never used up, a block breaks at once and drops nothing, a ruin's walls and a dungeon's locks
-give way, and the Glooms walk the night as ever but let you be (build/moon). Everything else runs as in
-survival: the night's Glooms and its danger, the lights and their beams, towns and their raids, regions,
+give way, and the night's hunters come as ever but let you be (build/moon). Everything else runs as in
+survival: the night's hunters and its danger, the lights and their beams, towns and their raids, regions,
 dungeons, ruins' traps, thin ice, the living land, the plan, goals and the album.
 
 **The yardstick** (HISTORY.md, "What the best game means"): a player's lifetime return, judged like a
@@ -52,7 +52,7 @@ The game is learned from the world, not from text (HISTORY.md, Learned by playin
 ## The layers, from seconds to forever
 | Scale | Piece | Files |
 |---|---|---|
-| seconds | Mine, place, craft (wood, stone, iron tools, torches that light 13 blocks, fading a level every 2 (Minecraft's torch halved), coal in clumps of about 6, furnace, farming); Glooms in the dark; water; caves | world.c, items.c, mobs.c, render.c, lightkeep.c |
+| seconds | Mine, place, craft (wood, stone, iron tools, torches that light 13 blocks, fading a level every 2 (Minecraft's torch halved), coal in clumps of about 6, furnace, farming); the cells' hungry hunters by night; water; caves | world.c, items.c, mobs.c, render.c, lightkeep.c |
 | minutes | **Vaults**: a dungeon's rooms, their Glooms and chest shown at the door; a kit of 6 torches and meals a vault a day; a room's chest stays locked (not opened, not broken) while its Glooms are left, kills and torch calm both count | vaults.c |
 | minutes | **Ruins** (the frontier, one a region of 192 blocks as Minecraft spreads its temples, about every 250 blocks and never within 72 of another: a find, built of the biome's stone: sandstone in a desert, frost in a cold land): fork to one chest by a guarded room, a pit of timed jumps or an iron gate; a trapped chest (take the hit or disarm with a pickaxe) | ruins.c |
 | hours | **Keeps**: founded BEACONs; site numbers, four kinds (WATCH, GRANARY, MINE, ROAD), a cost tier that rises with each keep | keeps.c |
@@ -66,7 +66,7 @@ and hats (album.c), the camera and photo wall (photo.c), places and the way home
 plan, said back at goodbye and welcome (plan.c), the title's moving picture (title.c), name ideas (words.c),
 saves (save.c).
 
-KEEPER also means: no hunger damage, the night's danger as a HUD number (GLOOMS out / the night's cap; a dungeon's or a ruin's own Glooms are not counted), and a death drops the bag where the
+KEEPER also means: no hunger damage, the night's danger as a HUD number (HUNTERS on you / their pack, shown only while one is; nothing is sent at you: the night's danger is the cells' own hungry hunters, LIFE.md 13), and a death drops the bag where the
 player fell, marked in PLACES.
 
 Food: hunger takes 2 points a minute in play and only stops healing (under 16). Wild food (apples from leaves,
@@ -176,11 +176,11 @@ Harm from hunters (LIFE.md 12, mobs.c hunter_harm, life.h): a hunter of 25 kg or
 (eco_bold) plus its hunger is high enough. A lone 50 kg fox never; a pack of five may. It comes by night: in the dark hours before the moon is
 up (the full moon's evenings none, three days after full moon 2.5 hours) every hour, else one hour in seven. It shows first: it watches from 22
 blocks, follows at 9 with a growl, and only then closes in (3 seconds at least before a bite). A light of 4 or more at your cell drives it off
-for the hour, and while a Gloom is within 12 blocks it waits. Days 2-4 after full moon are about 2 to 4 times as dangerous as the nights round it.
+for the hour. Days 2-4 after full moon are about 2 to 4 times as dangerous as the nights round it.
 TK_HARM logs watched, followed, bit, driven off and held back.
 
 Mob slots by need (LIFE.md 4.1, mobs.c mob_slot): the 8 slots go, lowest to go first, to a grazer sent to cover, a grazer out of your sight,
-a grazer in it, a pet, a hunter; a vault's guards, a ruin's and a march's raiders are never taken. A new hunter (a night's Gloom, a fox, a
+a grazer in it, a pet, a hunter; a vault's guards, a ruin's and a march's raiders are never taken. A new hunter (a fox, a
 den's) with no slot free takes the lowest need's; a pet takes a grazer's; a guard takes a free slot or a grazer's. A mob out of sight is
 taken at once (as if it had walked off); a grazer in sight is sent to cover instead: it trots away from you and its slot is given once it is
 out of sight, so nothing vanishes in view. TK_SLOT logs each (taken, or sent to cover, with the need asked and the need given up).
@@ -198,14 +198,12 @@ when wet. Snow on open ground walks a fifth slower. Not saved: a loaded world st
 logs each change of the body's state (TK_BODY) and a heart lost to the cold (TK_HURT "cold").
 The wild and the weather (mobs.c, milestone 16): in heavy rain a wild bunny or boar goes under cover (a tree's
 leaves or a roof within 6 blocks) and stays there until the rain eases, as deer and hares take to trees; one fewer
-comes out. The dark comes out more on dark rainy days: a rainy night (no moon, no stars) sends one more Gloom (the
-HUD's number shows it), and a storm's dark makes the noon sun take three times as long to burn a Gloom in the open
+comes out. A storm's dark makes the noon sun take three times as long to burn a Gloom in the open
 (build/wild). Trail TK_WILD.
 
 Moonlight (sky.c, mobs.c, milestone 16): the real date's moon lights the night. In the week round full moon a clear
-night is a step lighter (daylight 2, a lighter blue sky, only the brightest stars), the most Glooms a night may send
-is one fewer and half as many come out in the open, and the grazers come out to graze; in the week round new moon the
-night is darker and sends one more. Cloud hides the moon; a world with no date has no moonlight (build/moon; trail
+night is a step lighter (daylight 2, a lighter blue sky, only the brightest stars), and the grazers come out to graze; in the week round new moon the
+night is darker, and the hungry hunters' dark hours follow it (above). Cloud hides the moon; a world with no date has no moonlight (build/moon; trail
 TK_WILD marks a full and a new moon's night).
 
 The rainbow (sky.c, milestone 16): when the rain stops where you stand while the sun is low (morning or afternoon,
@@ -453,8 +451,7 @@ Fights: an attack charges (a bar under the cross); one too soon does less (damag
 the button swings at full charge. A swing at nothing is a miss and starts the charge over too, so the bar shows it. Sword 0.6 s for 5 / 7 / 10 (wood, stone, iron), axe 1 s for 7 / 10 / 14,
 pickaxe 0.8 s, hand 0.27 s for 1 (items.c). Each sword tier saves a hit on a Gloom (20 hp: 4, 3, 2 hits).
 A Gloom walks straight at you; stuck 1 s it steps aside, stuck 3 s it searches a way round (A* over a 25 x 25 window, 250 nodes, 6 a frame; a wall or a cup does not hold it, a player walled in does: it rests 6 s between searches). Raiders keep their own trail (mobs.c, gloom_steer).
-Iron is the top tier on purpose: past it the night gets harder for a strong player (the director builds faster
-with full hearts and a better sword), and a raid's raiders are 20 hp (GLOOM, one trait), 10 (two) or 5 (three):
+Iron is the top tier on purpose: past it the night does not soften (a hunter reads your light, not your sword), and a raid's raiders are 20 hp (GLOOM, one trait), 10 (two) or 5 (three):
 the night is won at the mouths, so what grows next is lights, towns and regions, not the sword.
 
 ## Words on screen

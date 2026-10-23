@@ -504,8 +504,7 @@ static void chain_moon(void)
     uint32_t svc0 = svc_day;
     int mx = ffloor(P.x), mz = ffloor(P.z), my = colh_at(mx, mz), deep = night_start() + LK_DAY_LEN / 25 + 60;
     uint32_t day[2] = {phase_day(500, 524, 9000), phase_day(1012, 12, 9000)};   /* full, new */
-    int light[2], most[2], born[2] = {0}, graze[2] = {0};
-    long out[2] = {0};
+    int light[2], graze[2] = {0};
     for (int k = 0; k < 2; k++) {
         svc_day = day[k];
         mobs_clear();
@@ -515,22 +514,17 @@ static void chain_moon(void)
             step(0);
             for (int i = 0; i < MAX_MOBS; i++) {
                 const mob_t *m = &mobs[i];
-                if (m->type == MOB_GLOOM && !m->dying) out[k]++;
-                if (m->type && m->type != was[i]) { if (m->type == MOB_GLOOM) born[k]++; else if (!m->pet) graze[k]++; }
+                if (m->type && m->type != was[i] && !m->pet && m->type != MOB_FOX) graze[k]++;
                 was[i] = m->type;
             }
             if (M.tod == (uint32_t)deep + 300) light[k] = sky_S;
         }
         mobs_clear();
-        for (int i = 0; i < 3; i++) { M.tod = LK_DAY_LEN - 10; director_step(1 << 20); step(0); }
-        most[k] = director_danger(&(int){0});
     }
     svc_day = svc0; mobs_clear(); M.tod = LK_DAY_LEN / 3;
     S.nights = NIGHTS_NONE;
-    printf("4 moon: deep night daylight full %d, new %d; the most a night may send %d, %d; Gloom-frames %ld, %ld (came %d, %d); grazers came %d, %d\n",
-           light[0], light[1], most[0], most[1], out[0], out[1], born[0], born[1], graze[0], graze[1]);
+    printf("4 moon: deep night daylight full %d, new %d; grazers came %d, %d\n", light[0], light[1], graze[0], graze[1]);
     CHECK(light[0] > light[1], "a full moon's night is brighter (daylight %d against %d)", light[0], light[1]);
-    CHECK(most[0] < most[1] && out[0] < out[1], "fewer Glooms by a full moon (the most %d against %d; out %ld against %ld)", most[0], most[1], out[0], out[1]);
     CHECK(graze[0] > graze[1], "more grazers out on a full moon's night (%d against %d)", graze[0], graze[1]);
 }
 
