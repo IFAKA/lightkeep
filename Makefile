@@ -260,7 +260,7 @@ $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title title-bands gov gov-night places \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark vaults keeps marches ruins climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
-LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title title-bands gov gov-night places names balance wonders diary trail \
+LK_CHECKS := headless-lk headless-lk-night caves shots grid doors grave title title-bands gov gov-night places names balance wonders diary trail \
         report alloc night craft tiles sound whole pets food hunger fish otter lives dark vaults keeps marches ruins climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless

@@ -31,6 +31,7 @@ govnight build/gov-night still
 title-bands build/title-bands
 places   build/places
 names    build/names | tail -1
+grid     build/grid build/out/grid | tail -1
 wonders  build/wonders
 diary    build/diary build/out/diary.bin && build/report build/out/diary.bin | head -3
 trail    build/trail build/out/trail.bin

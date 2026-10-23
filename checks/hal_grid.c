@@ -81,7 +81,7 @@ int main(int argc, char **argv)
     tap(BTN_B); tap(BTN_B);
     idle(2);
     tap(BTN_START);
-    for (int i = 0; i < 6; i++) tap(BTN_DOWN);
+    for (int i = 0; i < 3; i++) tap(BTN_DOWN);        /* RESUME, PLAN, PLACES, PHOTOS */
     tap(BTN_A);                                         /* PHOTOS */
     CHECK("PHOTOS opens", scr == SC_PHOTOS);
     idle(60);                                           /* a picture per frame or two */
