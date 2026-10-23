@@ -296,6 +296,7 @@ uint32_t world_cells_hash(void);            /* (a check) a hash of every cell wi
 /* The far view's grid (world.c): the ground's height and kind, one byte a FAR_S x FAR_S cell, no blocks (the same land noise gen_column uses). A byte is
    height << 3 | kind: height 0 an empty cell (not made yet), 1 water (sea level), 2..31 the ground's top block y - 19; kind FAR_GRASS... Read by the draw, written only by far_step (the update). */
 enum { FAR_GRASS, FAR_SAND, FAR_SNOW, FAR_DRY, FAR_COLD, FAR_LUSH };
+extern uint32_t far_ver;                   /* changes whenever a cell does */
 extern uint8_t gov_far;                    /* render.c: the governor draws the far view (1) or has dropped it */
 extern uint8_t far_g[FAR_C * FAR_C];
 extern int far_cx0, far_cz0;               /* the grid's first cell (cell = floor(block / FAR_S)) */

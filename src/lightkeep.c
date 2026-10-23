@@ -1774,6 +1774,10 @@ static void make_vsig(vsig_t *v)
     rect_t tb;
     if (!title_band(&tb)) { v->x = e.x; v->y = e.y; v->z = e.z; v->yaw = e.yaw; v->pitch = e.pitch; v->th = e.th; }   /* (the title's turn is drawn a band a frame, not by a view change) */
     v->gov = gov_lvl;
+#if LK_FAR
+    v->gov |= gov_far << 7;                                  /* (the far view on or off, and any change of its grid) */
+    v->ph = far_ver;
+#endif
     v->ver = world_ver; v->mobs = mobs_sig(); v->held = hl_ver; v->sky_S = sky_S; v->crack = crack_stage;
     v->mood = mood.cave | mood.tense << 8;
     v->tx = tgt_x; v->ty = tgt_y; v->tz = tgt_z; v->skyc = sky_col;
@@ -1787,7 +1791,7 @@ static void make_vsig(vsig_t *v)
     if (fish_line(&(float){0}, &(float){0}, &(float){0}, &(float){0}, &(float){0})) v->fx ^= hand_sig() * 1031u;   /* the line runs from the rod in hand */
     v->season = (photo_season() * 8 + season_shown() + (climate_ground_wet() >> 5 << 6)) ^ (int)(apple_sig() << 9);   /* (the wet ground darkens in 8 steps; the ripe apples shown) */
     v->sky = sky_sig();
-    v->ph = photo_pending_sig();
+    v->ph ^= photo_pending_sig();
 }
 
 static uint32_t hud_sig(void)

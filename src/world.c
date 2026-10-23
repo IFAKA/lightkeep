@@ -766,16 +766,18 @@ static uint8_t far_cell(rf_t *rc, int cx, int cz)
     return (uint8_t)(v << 3 | kind);
 }
 
+uint32_t far_ver;                                         /* counts every change of the grid: the view is drawn again when it moves (lightkeep.c make_vsig) */
 static void far_make(rf_t *rc, int slot)                   /* the cell now in a slot */
 {
     int sx = slot % FAR_C, sz = slot / FAR_C;
     int cx = far_cx0 + (((sx - far_cx0) % FAR_C) + FAR_C) % FAR_C, cz = far_cz0 + (((sz - far_cz0) % FAR_C) + FAR_C) % FAR_C;
-    far_g[slot] = far_cell(rc, cx, cz);
+    uint8_t g = far_cell(rc, cx, cz);
+    if (far_g[slot] != g) { far_g[slot] = g; far_ver++; }
 }
 
 static void far_rc(rf_t *rc) { for (int i = 0; i < 8; i++) { rc->gx[i] = 0x7fffffff; rc->gz[i] = 0; rc->v[i] = 0; } }
 
-void far_reset(void) { memset(far_g, 0, sizeof far_g); far_made = false; far_busy = false; far_top = SEA + 1; far_cur = far_age = 0; }
+void far_reset(void) { far_ver++; memset(far_g, 0, sizeof far_g); far_made = false; far_busy = false; far_top = SEA + 1; far_cur = far_age = 0; }
 
 int far_empty(void) { int n = 0; for (int i = 0; i < FAR_C * FAR_C; i++) n += far_g[i] == 0; return n; }
 
@@ -792,6 +794,7 @@ void far_step(float px, float pz, int on)
     if (stale && far_made) {                               /* back on: the ring where the player is, empty, filled 48 cells a frame (16 frames) */
         stale = false; far_cx0 = nx0; far_cz0 = nz0;
         for (int i = 0; i < FAR_C * FAR_C; i++) far_g[i] = 0;
+        far_ver++;
         far_busy = true; burst = 17;
     }
     stale = false;
@@ -805,12 +808,14 @@ void far_step(float px, float pz, int on)
         int cx = far_cx0 < nx0 ? far_cx0 + FAR_C : far_cx0 - 1;
         far_cx0 += far_cx0 < nx0 ? 1 : -1;
         for (int z = 0; z < FAR_C; z++) far_g[far_slot(cx, far_cz0 + z)] = 0;
+        far_ver++;
         far_busy = true;
     }
     while (far_cz0 != nz0) {
         int cz = far_cz0 < nz0 ? far_cz0 + FAR_C : far_cz0 - 1;
         far_cz0 += far_cz0 < nz0 ? 1 : -1;
         for (int x = 0; x < FAR_C; x++) far_g[far_slot(far_cx0 + x, cz)] = 0;
+        far_ver++;
         far_busy = true;
     }
     if (far_busy) {                                        /* a few cells a frame, nearest the player's row first is not needed: the far edge is fog */

@@ -3203,13 +3203,15 @@ static int st_why(const samp_t *A, const samp_t *B, const samp_t *C, const samp_
 #endif
 
 
+#ifdef LK_PROBE
+uint32_t render_far_calls, render_far_steps, render_far_hits;   /* (test only: rays that went on into the far view, the cells they stepped, the ones that ended on ground) */
+#endif
 #if LK_FAR
 /* The far view: a ray that left the real blocks without a hit goes on over the height grid (world.c far_g, one column per FAR_S x FAR_S blocks):
    stepped cell by cell (a DDA on the ground plan), it ends on the first column it is under the top of, and the sample is that column's flat
    colour: a top (or a side facing the ray) of grass, sand, snow, dirt or water, lit by the sky as an open top is, and in the same fog as the near
    ground (the fog is whole at FAR_FOG). Most far rays are the sky: a ray that does not fall and is over the highest ground ends at once. */
 #ifdef LK_PROBE
-uint32_t render_far_calls, render_far_steps, render_far_hits;   /* (test only: rays that went on into the far view, the cells they stepped, the ones that ended on ground) */
 #define FARP(x) (x)
 #else
 #define FARP(x) ((void)0)
