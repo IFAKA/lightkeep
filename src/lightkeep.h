@@ -268,6 +268,7 @@ typedef struct {
 #include "photo.h"
 #include "shell.h"
 #include "title.h"
+#include "marker.h"
 #include "guide.h"
 #include "plan.h"
 #include "sky.h"

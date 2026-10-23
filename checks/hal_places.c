@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <stdlib.h>
 #include <time.h>
 #include <sys/stat.h>
 #include "hal.h"
@@ -104,8 +105,13 @@ static int hd(int x, int z) { float dx = (float)x + 0.5f - P.x, dz = (float)z + 
 static void open_places(void) { tap(BTN_START); downs(2); tap(BTN_A); }   /* RESUME, PLAN, PLACES */
 static void close_all(void) { while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B); }   /* (B flies down in the camera) */
 
-#define CHIP_BG RGB565(30, 30, 50)
-static bool chip_shown(void) { return lcd[(GUIDE_Y + 1) * SCREEN_W + VX + LK_VIEW_W - 6] == CHIP_BG; }
+#define PIN_RING RGB565(240, 200, 60)                        /* the marker's plate ring (kit.c kit_pin) */
+static bool chip_shown(void)                                  /* the marker's plate is drawn where guide_marker says */
+{
+    marker_t m;
+    int d;
+    return guide_marker(&m, &d) && lcd[m.y * SCREEN_W + m.x - 10] == PIN_RING && lcd[m.y * SCREEN_W + m.x + 9] == PIN_RING;
+}
 
 static bool die(void)                                      /* through the real path: hurt, death screen, RESPAWN */
 {
@@ -177,6 +183,7 @@ int main(int argc, char **argv)
     shot("03b-marked");
     tap(BTN_A);
     CHECK(places_count(SP_MARK) == 1 && scr == SC_PLACES, "the same spot again: still one mark");
+    int mark_y = ffloor(P.y + 0.1f);
     close_all();
 
     /* ---------- the way back: points as you walk, the loop cut when you come back ---------- */
@@ -199,12 +206,45 @@ int main(int argc, char **argv)
     tap(BTN_A);                                            /* A: guide me, no other menu */
     CHECK(scr == SC_PLAY && guide_on(&k, &gx, &gz) && k == SP_MARK && hd(gx, gz) > 40, "the arrow points to MARK 1 (kind %d)", k);
     idle(2);
-    CHECK(chip_shown(), "the arrow's chip is on the screen");
-    shot("06-arrow-behind");
+    CHECK(chip_shown(), "the marker is on the screen");
+    marker_t mk;
+    int md;
+    CHECK(guide_marker(&mk, &md) && !mk.in && mk.edge, "the mark is behind: the marker is pinned to an edge");
+    shot("06-marker-behind");
     P.yaw = PI_F; idle(2);
-    shot("07-arrow-ahead");
+    int rx, ry;
+    CHECK(guide_marker(&mk, &md) && mk.in, "facing it: the marker is on the mark");
+    CHECK(render_project((float)gx + 0.5f, (float)mark_y + 1.5f, (float)gz + 0.5f, &rx, &ry) && abs(rx - mk.x) <= 2 && abs(ry - mk.y) <= 2,
+          "the marker (%d,%d) is where the renderer draws the mark (%d,%d)", mk.x, mk.y, rx, ry);
+    CHECK(chip_shown(), "and its plate is drawn there");
+    shot("07-marker-ahead");
     P.yaw = PI_F / 2; idle(2);
-    shot("08-arrow-left");
+    CHECK(guide_marker(&mk, &md) && !mk.in && (mk.edge & MK_R), "the mark is off to the right: pinned to the right edge (edge %d)", mk.edge);
+    shot("08-marker-right");
+    P.yaw = PI_F; P.pitch = -0.6f; idle(2);                 /* the head down: the mark is higher in the view, by the pitch too */
+    CHECK(guide_marker(&mk, &md) && render_project((float)gx + 0.5f, (float)mark_y + 1.5f, (float)gz + 0.5f, &rx, &ry) && (!mk.in || (abs(rx - mk.x) <= 2 && abs(ry - mk.y) <= 2)),
+          "pitched: the marker still sits on the mark (%d,%d) vs (%d,%d)", mk.x, mk.y, rx, ry);
+    P.pitch = 0;
+    {   /* the cases of PLAN.md 18 in the real game: a light high over the head, far away, to the left, close by, low */
+        int fx = ffloor(P.x), fz = ffloor(P.z), fy = ffloor(P.y + 0.1f);
+        P.yaw = 0; P.pitch = 0;
+        guide_to(SP_LIGHT, 0, fx + 20, fy + 60, fz); idle(2);
+        CHECK(guide_marker(&mk, &md) && !mk.in && mk.edge == MK_U && mk.y == MK_Y0 && chip_shown(), "a light high over the way: pinned to the top edge (edge %d)", mk.edge);
+        shot("08c-marker-up");
+        guide_to(SP_LIGHT, 0, fx + 250, fy + 2, fz + 20); idle(2);
+        CHECK(guide_marker(&mk, &md) && mk.in && md > 200 && chip_shown(), "a light 250 blocks ahead: marked on itself, %d blocks", md);
+        shot("08d-marker-far");
+        guide_to(SP_LIGHT, 0, fx + 5, fy, fz - 40); idle(2);
+        CHECK(guide_marker(&mk, &md) && !mk.in && (mk.edge & MK_L) && mk.x == MK_X0 && chip_shown(), "a light off to the left: pinned to the left edge (edge %d)", mk.edge);
+        shot("08b-marker-left");
+        guide_to(SP_LIGHT, 0, fx + 6, fy, fz + 1); idle(2);
+        CHECK(guide_marker(&mk, &md) && mk.in && md <= 8 && chip_shown(), "a light 6 blocks ahead: marked on itself, %d blocks", md);
+        shot("08e-marker-near");
+        guide_to(SP_LIGHT, 0, fx + 3, fy - 30, fz); idle(2);
+        CHECK(guide_marker(&mk, &md) && !mk.in && (mk.edge & MK_D) && mk.y == MK_Y1 && chip_shown(), "a light far below: pinned to the bottom edge (edge %d)", mk.edge);
+        shot("08f-marker-low");
+        guide_to(SP_MARK, 1, gx, mark_y, gz); idle(2);
+    }
     walk_to(gx, gz);
     CHECK(!guide_on(&k, &gx, &gz), "arrived: the arrow is off");
     idle(2);
@@ -279,7 +319,7 @@ int main(int argc, char **argv)
     CHECK(guide_on(&k, &gx, &gz) && k == SP_GRAVE && gx == gr->x && gz == gr->z, "the arrow points to the new grave");
     CHECK(guide_trail() <= 1, "a new way back from the bed");
     idle(2);
-    shot("12-arrow-to-grave");
+    shot("12-marker-to-grave");
     walk_to(gr->x + 1, gr->z);
     CHECK(!guide_on(&k, &gx, &gz), "arrived at the grave");
 

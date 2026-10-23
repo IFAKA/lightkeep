@@ -1,5 +1,5 @@
 /*
- * guide.c - getting home: the places, the arrow that points to one, the way
+ * guide.c - getting home: the places, the marker that points to one, the way
  * back, and the PLACES screen (pause menu). Built so that no way of playing
  * gets lost: what you never marked still has the start, your bed, your grave
  * and the way back. A mark gets a name: the one that fits the spot is offered
@@ -11,14 +11,15 @@
  * from the PLACES screen, and the graves (lightkeep.c). Only bases and marks are kept
  * here: slots 0 .. MAX_BASES-1 are bases, the rest marks, num 0 = free.
  *
- * The arrow: one place at a time, in a chip at the top right below the
- * toasts. It turns with the player (up = straight ahead), counts the blocks
- * and goes away on arrival, or when its place goes (a grave emptied, a mark
+ * The marker: one place at a time, in the world: its icon on a plate where the
+ * place is on the screen (the renderer's camera, marker.c), the blocks under it;
+ * out of view (behind, above, below, aside) it is pinned to the edge of the free
+ * box toward it, with a chevron on that edge. It goes away on arrival, or when its place goes (a grave emptied, a mark
  * removed). After dying it points to the new grave by itself.
  *
  * The way back: while playing, a point every STEP blocks (the newest TRAIL_N
  * kept). Coming back near an older point cuts the loop out, so the trail is
- * the shortest way walked. BACK THE WAY I CAME makes the arrow follow it point by point
+ * the shortest way walked. BACK THE WAY I CAME makes the marker follow it point by point
  * to where it began: where the world was opened or where you woke up.
  */
 #define KIT_SCREEN                          /* RGB and raw drawing are off limits here: see UI.md */
@@ -40,7 +41,7 @@ static struct {                            /* all of it is saved */
     uint8_t  home, nt, pad[2];             /* home: 1 + the home base's slot, 0 = the start; nt: trail points */
     spot_t   s[MAX_SPOTS];
     int16_t  t[TRAIL_N][2];                /* the trail, oldest first: x, z */
-    target_t g;                            /* what the arrow points to */
+    target_t g;                            /* what the marker points to */
     char     name[MAX_MARKS][8];           /* a mark's name, padded with spaces */
 } W;
 
@@ -162,7 +163,7 @@ bool guide_home(int *x, int *y, int *z)
 
 void guide_home_lost(void) { if (W.home) spot_remove(W.home - 1); }
 
-/* ---------- the arrow ---------- */
+/* ---------- the marker ---------- */
 
 void guide_off(void) { W.g.on = 0; }
 
@@ -176,8 +177,8 @@ bool guide_to(int kind, int num, int x, int y, int z)
 }
 
 static void say(const char *s);
-/* D-pad down in play: the arrow to the next thing (the plan's spot, a fallen star, the next light, home,
-   the start), in one press; again: no arrow. */
+/* D-pad down in play: the marker to the next thing (the plan's spot, a fallen star, the next light, home,
+   the start), in one press; again: no marker. */
 void guide_next(void)
 {
     int kind, x, y, z, n = 0, k[9][5];
@@ -188,7 +189,7 @@ void guide_next(void)
     if (sky_gift_where(&x, &y, &z)) { int c[5] = {SP_GIFT, 0, x, y, z}; memcpy(k[n++], c, sizeof c); }
     { int tw; if (march_goal(&x, &z, &tw)) { int c[5] = {SP_REGION, tw, x, feet_y(), z}; memcpy(k[n++], c, sizeof c); } }
     if (wonders_next(&w)) { int c[5] = {SP_LIGHT, 0, w.x, w.y, w.z}; memcpy(k[n++], c, sizeof c); }
-    {   /* the nearest spot the player marked: PLACES keeps them, the arrow finds them */
+    {   /* the nearest spot the player marked: PLACES keeps them, the marker finds them */
         int best = -1;
         for (int i = MAX_BASES; i < MAX_SPOTS; i++)
             if (W.s[i].num && (best < 0 || dist_to(W.s[i].x, W.s[i].z) < dist_to(W.s[best].x, W.s[best].z))) best = i;
@@ -201,7 +202,7 @@ void guide_next(void)
         char b[40];
         name_of(k[i][0], k[i][1], b, sizeof b);
         sfx(SFX_OK);
-        toast_now("FOLLOW THE ARROW TO", b);   /* answer */
+        toast_now("FOLLOW THE MARKER TO", b);   /* answer */
         return;
     }
     sfx(SFX_NO);
@@ -214,8 +215,8 @@ static void follow(int kind, int num, int x, int y, int z)   /* from the PLACES 
     if (!guide_to(kind, num, x, y, z)) { say("YOU ARE ALREADY THERE"); return; }
     name_of(kind, num, b, sizeof b);
     menu_open(SC_PLAY, 0);
-    if (kind == SP_TRAIL) toast_now("FOLLOW THE ARROW", "BACK THE WAY YOU CAME");   /* answer */
-    else toast_now("FOLLOW THE ARROW TO", b);   /* answer */
+    if (kind == SP_TRAIL) toast_now("FOLLOW THE MARKER", "BACK THE WAY YOU CAME");   /* answer */
+    else toast_now("FOLLOW THE MARKER TO", b);   /* answer */
 }
 
 static void arrived(void)
@@ -304,58 +305,56 @@ static const char *const icon_art[NSP][8] = {
 
 static void icon(uint16_t *fb, int x, int y, int kind) { kit_pixmap(fb, x, y, icon_art[kind]); }
 
-static int arrow_way(float sx, float sy)              /* 0 = up, clockwise in 16ths */
-{
-    int best = 0;
-    float most = -2.0f;
-    for (int k = 0; k < 16; k++) {
-        float a = (float)k * (PI_F / 8.0f), dot = fsin(a) * sx - fcos(a) * sy;
-        if (dot > most) { most = dot; best = k; }
-    }
-    return best;
-}
-
-/* What the chip shows; false: no chip. */
-static bool chip(int *d, int *dy, float *sx, float *sy)
+/* Where the marker is this frame, by the camera the renderer draws with (yaw and pitch, the lens), and the blocks to go.
+   False: none. A trail's target is the next point and a region's has no known ground, so both are taken level with the
+   player's feet; the rest stand 1.5 blocks over their ground (a head high over the block). */
+bool guide_marker(marker_t *m, int *d)
 {
     const target_t *g = &W.g;
     if (!g->on || !in_world) return false;
-    float dx = (float)g->x + 0.5f - P.x, dz = (float)g->z + 0.5f - P.z, fx = fcos(P.yaw), fz = fsin(P.yaw);
-    float f = dx * fx + dz * fz, r = dz * fx - dx * fz, a = (f < 0 ? -f : f) + (r < 0 ? -r : r);
-    float len = a * 0.75f;                                 /* a rough length, made exact below */
-    if (len < 0.01f) { *sx = 0; *sy = -1; }
-    else {
-        for (int k = 0; k < 3; k++) len = 0.5f * (len + (f * f + r * r) / len);   /* Newton: sqrt */
-        *sx = r / len; *sy = -f / len;
-    }
+    eye_t e;
+    view_eye(&e);
+    if (e.map) return false;
+    mk_cam_t c;
+    marker_cam(&c, fsin(e.yaw), fcos(e.yaw), fsin(e.pitch), fcos(e.pitch), e.th);
+    bool level = g->kind == SP_TRAIL || g->kind == SP_REGION;
+    marker_place(&c, (float)g->x + 0.5f - e.x, (float)(level ? feet_y() : g->y) + 1.5f - e.y, (float)g->z + 0.5f - e.z, m);
     *d = g->kind == SP_TRAIL ? trail_left() : dist_to(g->x, g->z);
-    *dy = g->kind == SP_TRAIL ? 0 : g->y - feet_y();
     return true;
+}
+
+static bool marker_now(marker_t *m, char *t, int n, rect_t *r)
+{
+    int d;
+    if (!guide_marker(m, &d)) return false;
+    ui_fmt(t, n, "%d", d);
+    *r = kit_pin(NULL, m->x, m->y, icon_art[W.g.kind], t, m->in ? 0 : m->edge);
+    return true;
+}
+
+rect_t guide_rect(void)
+{
+    marker_t m;
+    char t[8];
+    rect_t r;
+    return marker_now(&m, t, sizeof t, &r) ? r : (rect_t){0, 0, 0, 0};
 }
 
 void guide_hud(uint16_t *fb)
 {
-    int d, dy;
-    float sx, sy;
-    if (!chip(&d, &dy, &sx, &sy)) return;
+    marker_t m;
     char t[8];
-    ui_fmt(t, sizeof t, "%d", d);
-    bool vert = dy >= 4 || dy <= -4;
-    int tw = kit_width(t), w = 4 + 16 + 4 + 18 + 5 + tw + (vert ? 14 : 0) + 6;
-    int x = VX + LK_VIEW_W - w - 4, y = GUIDE_Y;
-    kit_label(fb, x, y, w, GUIDE_H);
-    icon(fb, x + 4, y + 3, W.g.kind);
-    kit_compass(fb, x + 24, y + 2, arrow_way(sx, sy), K_TITLE);
-    kit_text(fb, x + 47, y + 4, t, K_TEXT);
-    if (vert) kit_more(fb, x + 47 + tw + 4, y + 8, dy > 0, K_TITLE);
+    rect_t r;
+    if (!marker_now(&m, t, sizeof t, &r)) return;
+    kit_pin(fb, m.x, m.y, icon_art[W.g.kind], t, m.in ? 0 : m.edge);
 }
 
 uint32_t guide_sig(void)
 {
-    int d = 0, dy = 0;
-    float sx = 0, sy = 0;
-    bool on = chip(&d, &dy, &sx, &sy);
-    int v[7] = {on, W.g.kind, d, dy >= 4 ? 1 : dy <= -4 ? -1 : 0, on ? arrow_way(sx, sy) : 0, 0, ui_kbm};
+    marker_t m = {0, 0, false, 0, 0};
+    int d = 0;
+    bool on = guide_marker(&m, &d);
+    int v[8] = {on, W.g.kind, d, m.x, m.y, m.in ? 16 : m.way, m.edge, ui_kbm};
     uint32_t h = 2166136261u;
     const uint8_t *b = (const uint8_t *)v;
     for (size_t i = 0; i < sizeof v; i++) h = (h ^ b[i]) * 16777619u;
@@ -550,7 +549,7 @@ static bool deletable(const place_t *p) { return p->kind == SP_BASE || p->kind =
 static void choose(int row)
 {
     place_t p;
-    if (row == R_STOP) { W.g.on = 0; say("THE ARROW IS OFF"); sel = 0; build_rows(); return; }
+    if (row == R_STOP) { W.g.on = 0; say("THE MARKER IS OFF"); sel = 0; build_rows(); return; }
     if (row == R_MARK) { mark_here(); return; }
     if (row == R_TRAIL) {
         follow(SP_TRAIL, 0, W.t[W.nt - 1][0], feet_y(), W.t[W.nt - 1][1]);
@@ -615,7 +614,7 @@ static void where_text(const place_t *p, char *b, int n)
 static const char *help_of(int row)
 {
     place_t p;
-    if (row == R_STOP) return "HIDE THE ARROW";
+    if (row == R_STOP) return "HIDE THE MARKER";
     if (row == R_MARK) return "SAVE THIS SPOT TO FIND IT AGAIN";
     if (row == R_TRAIL) return "YOUR PATH BACK TO WHERE YOU BEGAN";
     if (row == R_LIGHT) return "A WONDER: FOLLOW ITS BEAM";
@@ -637,7 +636,7 @@ static void draw_list(uint16_t *fb, rect_t r)
     kit_text(fb, r.x + 8, r.y + 6, "PLACES", K_TITLE);
     if (W.g.on) {
         name_of(W.g.kind, W.g.num, nm, sizeof nm);
-        ui_fmt(t, sizeof t, "ARROW: %s", nm);
+        ui_fmt(t, sizeof t, "MARKER: %s", nm);
         kit_text_r(fb, r.x + r.w - 8, r.y + 6, t, K_MUTED);
     }
     for (int k = 0; k < VIS && view_top + k < nrows; k++) {
@@ -647,7 +646,7 @@ static void draw_list(uint16_t *fb, rect_t r)
         if (on) kit_row(fb, r.x + 6, y - 3, r.w - 12, 17);
         place_t p;
         t[0] = 0;
-        if (row == R_STOP) { kit_text(fb, r.x + 32, y, "TURN THE ARROW OFF", c); continue; }
+        if (row == R_STOP) { kit_text(fb, r.x + 32, y, "TURN THE MARKER OFF", c); continue; }
         if (row == R_MARK) {
             icon(fb, r.x + 10, y - 2, SP_MARK);
             kit_text(fb, r.x + 32, y, "MARK THIS SPOT", c);

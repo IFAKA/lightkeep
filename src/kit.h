@@ -86,6 +86,7 @@ int  kit_chip(uint16_t *fb, int x, int y, int id, const char *s, tone_t t);   /*
 void kit_pixmap(uint16_t *fb, int x, int y, const char *const rows[8]);       /* 8 x 8 art at 2 px: letters name colours */
 void kit_pixmap16(uint16_t *fb, int x, int y, const char *const rows[16], look_t look);   /* 16 x 16 art at 1 px; KI_SHADOW: its dark outline (not found) */
 void kit_compass(uint16_t *fb, int x, int y, int way, tone_t t);              /* an arrow in 18 x 18; way 0..15 clockwise from up */
+rect_t kit_pin(uint16_t *fb, int cx, int cy, const char *const art[8], const char *label, int edge);   /* a marker in the world centred on cx, cy: art on a plate, a label, chevrons on the edges (MK_L|R|U|D bits); returns what it covers (fb 0: only that) */
 void kit_label(uint16_t *fb, int x, int y, int w, int h);       /* the dark plate of a HUD chip, with its gold line */
 void kit_logo(uint16_t *fb, int x, int w, int y, const char *s);   /* the game's name in block letters, centred in x .. x + w */
 

@@ -555,7 +555,7 @@ void goals_update(const input_t *in, int dy)
     if (in->pressed & BTN_A) {
         wonder_t w;
         if (row == LT_NEXT && wonders_next(&w)) {
-            if (guide_to(SP_LIGHT, 0, w.x, w.y, w.z)) { sfx(SFX_OK); menu_open(SC_PLAY, 0); toast_now("FOLLOW THE ARROW TO", wonder_name[w.kind]); }   /* answer */
+            if (guide_to(SP_LIGHT, 0, w.x, w.y, w.z)) { sfx(SFX_OK); menu_open(SC_PLAY, 0); toast_now("FOLLOW THE MARKER TO", wonder_name[w.kind]); }   /* answer */
             return;
         }
         if (row < LT_NEXT) { wonders_choose(&lt_near[row]); lt_sel = 0; sfx(SFX_OK); return; }

@@ -670,7 +670,7 @@ void ui_overlays(uint16_t *fb)
         ui_text(fb, VX + (LK_VIEW_W - ui_text_w(nm, 2)) / 2, HUD_TOP + 2, nm, RGB565(255, 255, 255), 2);
     }
 
-    if (ui_visible(VX, GUIDE_Y, LK_VIEW_W, GUIDE_H)) guide_hud(fb);   /* below the toasts, top right */
+    { rect_t gr = guide_rect(); if (!rect_empty(gr) && ui_visible(gr.x, gr.y, gr.w, gr.h)) guide_hud(fb); }   /* the guide's marker, in the world */
 #ifdef LK_DEV
     if (dev_sig()) { rect_t dr = dev_rect(); if (ui_visible(dr.x, dr.y, dr.w, dr.h)) dev_hud(fb); }   /* the developer readout (dev.c) */
 #endif

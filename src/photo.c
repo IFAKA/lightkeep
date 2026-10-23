@@ -1256,7 +1256,7 @@ void photo_update(const input_t *in, int dx, int dy)
     if (in_world && (in->pressed & BTN_R)) {               /* the arrow, to where the player stood in it */
         if (guide_to(SP_PHOTO, 0, ffloor(cur.px), ffloor(cur.py + 0.1f), ffloor(cur.pz))) {
             photos_live(); confirm_del = false; menu_open(SC_PLAY, 0);
-            toast_now("FOLLOW THE ARROW TO", "WHERE THE PHOTO WAS");   /* answer */
+            toast_now("FOLLOW THE MARKER TO", "WHERE THE PHOTO WAS");   /* answer */
         }
         return;
     }

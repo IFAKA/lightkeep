@@ -22,7 +22,7 @@ static const char *const idea_text[NPK] = {
     "A PHOTO FOR", "FIND A SKY GEM", "MAKE A HOME HERE", "EXPLORE THAT WAY", "MY OWN WORDS",
 };
 static const char *const idea_help[NPK] = {
-    "", "THIS SPOT, KEPT FOR NEXT TIME", "A MINE STARTS HERE", "THE ARROW BRINGS YOU BACK AFTER DARK",
+    "", "THIS SPOT, KEPT FOR NEXT TIME", "A MINE STARTS HERE", "THE MARKER BRINGS YOU BACK AFTER DARK",
     "PLANT, WATER, HARVEST", "FOLLOW ITS BEAM IN THE SKY", "WHAT YOUR PET ASKED FOR", "DEEP DOWN, IRON PICKAXE",
     "A BED HERE: YOU WAKE UP HERE", "100 BLOCKS THE WAY YOU FACE", "UP TO 8 LETTERS",
 };
@@ -207,7 +207,7 @@ bool plan_tab_update(const input_t *in, int dy)
         if (plan_spot(&x, &y, &z)) {
             char b[40];
             plan_text(b, sizeof b);
-            if (guide_to(SP_PLAN, 0, x, y, z)) { sfx(SFX_OK); toast_now("FOLLOW THE ARROW:", b); return true; }   /* answer */
+            if (guide_to(SP_PLAN, 0, x, y, z)) { sfx(SFX_OK); toast_now("FOLLOW THE MARKER:", b); return true; }   /* answer */
             toast_now("YOU ARE THERE", b);
         }
         return false;
@@ -251,7 +251,7 @@ void plan_tab_draw(uint16_t *fb, rect_t r)
     plan_where(t, sizeof t);
     kit_text_r(fb, r.x + r.w - 8, r.y + 28, t, K_MUTED);
     help = sel == PR_PLAN ? "WHAT YOU WANTED TO DO NEXT" : sel == PR_DONE ? "YOUR WORD: NOTHING CHECKS IT" :
-           sel == PR_CHANGE ? "PICK ANOTHER IDEA" : "THE ARROW POINTS TO ITS SPOT";
+           sel == PR_CHANGE ? "PICK ANOTHER IDEA" : "THE MARKER SHOWS ITS SPOT";
     kit_text_c(fb, r, r.y + 178, help, K_INFO);
 }
 

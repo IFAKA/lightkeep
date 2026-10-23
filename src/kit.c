@@ -366,6 +366,56 @@ void kit_compass(uint16_t *fb, int x, int y, int way, tone_t tn)
             }
 }
 
+/* A marker standing in the world: an 8 x 8 picture at 2 px on a dark plate with a gold ring (so it reads over snow,
+ * sand, grass, water and cave dark alike), a small label under it (over it low on the screen, so it stays off the
+ * HUD) and, when it is pinned to a screen edge, a chevron on each edge it sits on, pointing out. */
+#define PIN_PLATE 20
+#define PIN_LABEL 16
+static void pin_chevron(uint16_t *fb, int x, int y, int dir)       /* 7 x 4, 1 px; dir 0 up, 1 right, 2 down, 3 left; (x, y) its top left */
+{
+    uint16_t c = tone(K_TITLE);
+    for (int pass = 0; pass < 2; pass++)
+        for (int r = 0; r < 4; r++) {
+            int n = 1 + 2 * r, a = 3 - r;                          /* row r of a point up: n wide, from a */
+            int o = pass ? 0 : 1;
+            uint16_t col = pass ? c : RGB565(20, 20, 24);
+            switch (dir) {
+            case 0: ui_fill(fb, x + o + a, y + o + r, n, 1, col); break;
+            case 2: ui_fill(fb, x + o + a, y + o + 3 - r, n, 1, col); break;
+            case 1: ui_fill(fb, x + o + 3 - r, y + o + a, 1, n, col); break;
+            default: ui_fill(fb, x + o + r, y + o + a, 1, n, col); break;
+            }
+        }
+}
+
+rect_t kit_pin(uint16_t *fb, int cx, int cy, const char *const art[8], const char *label, int edge)
+{
+    int lw = ui_text_w(label, KIT_BODY) + 6;
+    int lx = cx - lw / 2;
+    if (lx < 2) lx = 2;
+    if (lx > SCREEN_W - 2 - lw) lx = SCREEN_W - 2 - lw;
+    int px = cx - PIN_PLATE / 2, py = cy - PIN_PLATE / 2;
+    int ly = cy > 145 ? py - 1 - PIN_LABEL : py + PIN_PLATE + 1;
+    int x0 = px - ((edge & 1) ? 6 : 0), x1 = px + PIN_PLATE + ((edge & 2) ? 6 : 0);
+    int y0 = py - ((edge & 4) ? 6 : 0), y1 = py + PIN_PLATE + ((edge & 8) ? 6 : 0);
+    if (lx < x0) x0 = lx;
+    if (lx + lw > x1) x1 = lx + lw;
+    if (ly < y0) y0 = ly;
+    if (ly + PIN_LABEL > y1) y1 = ly + PIN_LABEL;
+    rect_t r = {(int16_t)x0, (int16_t)y0, (int16_t)(x1 - x0), (int16_t)(y1 - y0)};
+    if (!fb) return r;
+    if (edge & 4) pin_chevron(fb, cx - 3, py - 4, 0);
+    if (edge & 8) pin_chevron(fb, cx - 3, py + PIN_PLATE, 2);
+    if (edge & 1) pin_chevron(fb, px - 4, cy - 3, 3);
+    if (edge & 2) pin_chevron(fb, px + PIN_PLATE, cy - 3, 1);
+    ui_fill(fb, px, py, PIN_PLATE, PIN_PLATE, RGB565(240, 200, 60));
+    ui_fill(fb, px + 1, py + 1, PIN_PLATE - 2, PIN_PLATE - 2, RGB565(30, 30, 50));
+    kit_pixmap(fb, px + 2, py + 2, art);
+    ui_fill(fb, lx, ly, lw, PIN_LABEL, RGB565(30, 30, 50));
+    ui_text(fb, lx + 3, ly + 1, label, tone(K_TEXT), KIT_BODY);
+    return r;
+}
+
 void kit_label(uint16_t *fb, int x, int y, int w, int h)
 {
     ui_fill(fb, x, y, w, h - 2, RGB565(30, 30, 50));

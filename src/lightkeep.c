@@ -1776,6 +1776,7 @@ static uint32_t shown_dev;                 /* the developer readout (dev.c) */
 #endif
 static int shown_scr = -1;
 static rect_t shown_rect;                  /* the menu panel last drawn */
+static rect_t shown_grect;                 /* the guide's marker last drawn (it moves every frame while turning: its old place is redrawn too) */
 static bool shown_ingame;                  /* ... and whether the world was under it (menu_in_game) */
 
 static void make_vsig(vsig_t *v)
@@ -1823,7 +1824,7 @@ static uint32_t hud_sig(void)
 static void remember(void)
 {
     make_vsig(&shown_v);
-    shown_hud = hud_sig(); shown_vault = keep_sig() ^ march_sig() ^ siege_sig(); shown_toast = toast_sig(); shown_menu = menu_sig(); shown_guide = guide_sig(); shown_scr = scr;
+    shown_hud = hud_sig(); shown_vault = keep_sig() ^ march_sig() ^ siege_sig(); shown_toast = toast_sig(); shown_menu = menu_sig(); shown_guide = guide_sig(); shown_grect = guide_rect(); shown_scr = scr;
 #ifdef LK_DEV
     shown_dev = dev_sig();
 #endif
@@ -1983,7 +1984,11 @@ void game_plan(dirty_t *dirty)
             }
             int ring1 = dirty->n;
             if (!rect_empty(mr)) add_rect(dirty, mr);   /* (opaque: it covers itself) */
-            if (scr != shown_scr) push_outside(dirty, (rect_t){VX, GUIDE_Y, LK_VIEW_W, 48}, mr);   /* (the chip's band: only what the panel does not cover) */
+            if (scr != shown_scr) {                  /* (the marker, old and new place: only what the panel does not cover) */
+                if (!rect_empty(shown_grect)) push_outside(dirty, shown_grect, mr);
+                rect_t gn = guide_rect();
+                if (!rect_empty(gn)) push_outside(dirty, gn, mr);
+            }
             int world = 0;                           /* strips cost ~10 times a full view's march per pixel (rays for far rows, a setup a rect): past ~10% of the view, the view in one go is cheaper (79 M insns against 37 M) */
             for (int i = ring0; i < ring1; i++) world += dirty->r[i].w * dirty->r[i].h;
             if (scr != shown_scr && scr != SC_PLAY && world > LK_VIEW_W * LK_VIEW_H / 10) { dirty->n = 0; dirty->r[dirty->n++] = (rect_t){VX, VY, LK_VIEW_W, LK_VIEW_H}; whole = true; }
@@ -1991,7 +1996,11 @@ void game_plan(dirty_t *dirty)
         if (hud_sig() != shown_hud) push_outside(dirty, (rect_t){VX, HUD_TOP, LK_VIEW_W, VY + LK_VIEW_H - HUD_TOP}, mr);
         if ((keep_sig() ^ march_sig() ^ siege_sig()) != shown_vault) push_outside(dirty, (rect_t){VX, VAULT_Y, LK_VIEW_W, VAULT_H}, mr);
         if (toast_sig() != shown_toast) push_outside(dirty, (rect_t){VX, VY, LK_VIEW_W, TOAST_H + 4}, mr);
-        if (guide_sig() != shown_guide) push_outside(dirty, (rect_t){VX, GUIDE_Y, LK_VIEW_W, GUIDE_H}, mr);
+        if (guide_sig() != shown_guide) {            /* the marker moved, changed or went: both its old and its new place */
+            rect_t gn = guide_rect();
+            if (!rect_empty(shown_grect)) push_outside(dirty, shown_grect, mr);
+            if (!rect_empty(gn)) push_outside(dirty, gn, mr);
+        }
 #ifdef LK_DEV
         if (dev_sig() != shown_dev) push_outside(dirty, dev_rect(), mr);
 #endif

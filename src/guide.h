@@ -6,10 +6,11 @@
 
 /* ---------- getting home (guide.c) ----------
  * Places: the start, a base for every bed slept in, marks the player saves
- * (with a photo when the world is saved), the graves. One arrow at the top
- * right points to the one chosen and counts the blocks; there it clears.
+ * (with a photo when the world is saved), the graves. One marker in the world
+ * sits on the one chosen and counts the blocks (pinned to the screen's edge,
+ * toward it, when it is out of view); there it clears.
  * The way back: a trail of points 16 blocks apart (loops cut out) that the
- * arrow follows back to where it began. Saved after the graves. */
+ * marker follows back to where it began. Saved after the graves. */
 enum { SP_BASE, SP_MARK, SP_START, SP_GRAVE, SP_TRAIL, SP_PHOTO, SP_LIGHT, SP_PLAN, SP_STAR, SP_GIFT, SP_REGION, NSP };
 const char *guide_look(int x, int y, int z);   /* what a spot looks like: "THE LAKE", "THE HOUSE", "MY SPOT" */
 int  guide_bed(int x, int y, int z);       /* a bed slept in: its base (new if need be) is home; its number, 0 = no room */
@@ -23,10 +24,10 @@ const char *way_word(int x, int z);        /* which way it is from where the pla
 void guide_respawned(void);                /* a new trail starts here */
 void guide_clear(void);                    /* a new world: only the start */
 void guide_tick(void);                     /* a few times a second while playing */
-void guide_hud(uint16_t *fb);              /* the arrow (in the band below the toasts) */
+void guide_hud(uint16_t *fb);              /* the marker (on the target, or pinned to the screen's edge toward it) */
 uint32_t guide_sig(void);
-#define GUIDE_Y  (VY + TOAST_H + 4)        /* the arrow's band */
-#define GUIDE_H  26
+rect_t guide_rect(void);                   /* what the marker covers now (empty: none) */
+bool guide_marker(marker_t *m, int *d);    /* where it is and the blocks to go (tests); false: none */
 bool guide_save(void);                     /* inside save_world's open file */
 void guide_load(bool there);               /* inside load_world's; older saves: false */
 size_t guide_size(void);
