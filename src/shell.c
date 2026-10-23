@@ -15,10 +15,21 @@
 #define HMAX   1536                        /* cells it holds */
 #define EMAX   96                          /* edits */
 #define PL     ((NCOLS + 7) / 8)           /* a plane of column bits */
+#if LK_FAR
+#define FAR_BYTES (((FAR_C * FAR_C + 7) / 8))
+#else
+#define FAR_BYTES 0
+#endif
 enum { P_CELL, P_COLH, P_COLHD, P_LOOK, P_WET, P_WCOL, NPLANE };
 
 static uint8_t *hq, *hv;                   /* the scratch: the hash, the planes then the edits */
 static sedit_t *he;
+#if LK_FAR
+#define FARB ((FAR_C * FAR_C + 7) / 8)
+static uint8_t *hf;                        /* the far grid's slots read (bits), after the edits in the scratch */
+static int fcx0, fcz0, ftop;               /* the ring's corner and top, as the drawing saw them */
+static bool fseen;
+#endif
 static uint16_t n_cells, n_edits;
 static bool over, in_hook;
 
@@ -72,6 +83,10 @@ static void rec_hook(int kind, int a, int b, int c)
         he[n_edits++] = (sedit_t){(uint8_t)x, (uint8_t)z, (uint8_t)b, e->b};
         break;
     }
+#if LK_FAR
+    case SHK_FAR: hf[a >> 3] |= (uint8_t)(1 << (a & 7)); break;
+    case SHK_FARB: fseen = true; fcx0 = a; fcz0 = b; ftop = c; break;
+#endif
     default: break;                                        /* (SHK_CTOP: the sun map is not drawn from a shell) */
     }
 }
@@ -80,12 +95,15 @@ void shell_rec_begin(void)
 {
     size_t qn, vn;
     world_scratch(&hq, &qn, &hv, &vn);
-    bool small = qn < HSLOTS * 3 || vn < NPLANE * PL + EMAX * sizeof(sedit_t);    /* (the flood's queue and seen-bits are the room) */
+    bool small = qn < HSLOTS * 3 || vn < NPLANE * PL + EMAX * sizeof(sedit_t) + FAR_BYTES;    /* (the flood's queue and seen-bits are the room) */
     if (small) { over = true; return; }
     over = false;
     memset(hq, 0xFF, HSLOTS * 3);
     memset(hv, 0, NPLANE * PL);
     he = (sedit_t *)(hv + NPLANE * PL);
+#if LK_FAR
+    hf = (uint8_t *)(he + EMAX); memset(hf, 0, FARB); fseen = false;
+#endif
     n_cells = n_edits = 0; in_hook = false; memset(recent, 0, sizeof recent);
 }
 
@@ -196,6 +214,21 @@ size_t shell_pack(uint8_t *out, size_t cap, int wx_on, int wx_snow, int wx_t)
     for (int i = 0; i < n_edits; i++) {
         bw_put(&w, he[i].x, 6); bw_put(&w, he[i].z, 6); bw_put(&w, he[i].y, 6); bw_put(&w, he[i].b, 8);
     }
+#if LK_FAR
+    if (fseen) {                                           /* the far ground the rays that left the window walked: the ring's corner and top, then each cell it read */
+        h.flags |= 1;
+        bw_zig(&w, fcx0); bw_zig(&w, fcz0); bw_put(&w, (uint32_t)ftop, 7);
+        int nf = 0;
+        for (int i = 0; i < FAR_C * FAR_C; i++) nf += hf[i >> 3] >> (i & 7) & 1;
+        bw_gamma(&w, (uint32_t)nf);
+        int lastf = -1;
+        for (int i = 0; i < FAR_C * FAR_C; i++) {
+            if (!(hf[i >> 3] >> (i & 7) & 1)) continue;
+            bw_gamma(&w, (uint32_t)(i - lastf - 1)); lastf = i;
+            bw_put(&w, far_g[i], 8);
+        }
+    }
+#endif
     bw_end(&w);
     if (w.bad) return 0;
     h.ncols = (uint16_t)ncols; h.nbytes = (uint16_t)w.n;
@@ -245,12 +278,34 @@ bool shell_open(const uint8_t *blob, size_t n, uint16_t *ebsave, shell_hd_t *hd)
     for (int i = 0; i < h.nedits; i++) {
         el[i].x = (uint8_t)br_get(&r, 6); el[i].z = (uint8_t)br_get(&r, 6); el[i].y = (uint8_t)br_get(&r, 6); el[i].b = (uint8_t)br_get(&r, 8);
     }
+#if LK_FAR
+    if (h.flags & 1) {                                     /* the far ground: an empty grid with only the cells the picture read */
+        int cx0 = br_zig(&r), cz0 = br_zig(&r), ft = (int)br_get(&r, 7), nf = (int)br_gamma(&r), lf = -1;
+        if (r.bad || nf > FAR_C * FAR_C) return false;
+        far_shell(cx0, cz0, ft);
+        for (int i = 0; i < nf; i++) {
+            lf += 1 + (int)br_gamma(&r);
+            if (lf >= FAR_C * FAR_C || r.bad) return false;
+            far_g[lf] = (uint8_t)br_get(&r, 8);
+        }
+    } else far_shell(0, 0, 0);
+#endif
     if (r.bad || !edits_overlay(el, h.nedits, ebsave)) return false;
     world_ver += 7; ctop_ver++;
     *hd = h;
     return true;
 }
 
-void shell_close(const uint16_t *ebsave) { edits_overlay_end(ebsave); }
+void shell_close(const uint16_t *ebsave)
+{
+    edits_overlay_end(ebsave);
+#if LK_FAR
+    far_reset();                                           /* (the live far ground is made again by the update) */
+#endif
+}
 
-size_t shell_ram(void) { return sizeof recent + sizeof hq + sizeof hv + sizeof he + sizeof n_cells + sizeof n_edits + 2; }
+size_t shell_ram(void) { return sizeof recent + sizeof hq + sizeof hv + sizeof he + sizeof n_cells + sizeof n_edits + 2
+#if LK_FAR
+         + sizeof hf + sizeof fcx0 + sizeof fcz0 + sizeof ftop + sizeof fseen
+#endif
+         ; }

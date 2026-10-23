@@ -780,6 +780,8 @@ static void far_rc(rf_t *rc) { for (int i = 0; i < 8; i++) { rc->gx[i] = 0x7ffff
 
 void far_reset(void) { far_ver++; memset(far_g, 0, sizeof far_g); far_made = false; far_busy = false; far_top = SEA + 1; far_cur = far_age = 0; }
 
+void far_shell(int cx0, int cz0, int top) { far_reset(); far_cx0 = cx0; far_cz0 = cz0; far_top = top; }
+
 int far_empty(void) { int n = 0; for (int i = 0; i < FAR_C * FAR_C; i++) n += far_g[i] == 0; return n; }
 
 void far_step(float px, float pz, int on)

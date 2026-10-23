@@ -29,7 +29,7 @@ edit_t *edit_find(int x, int y, int z);
 extern uint8_t  vox[WIN * WIN * WH];
 /* Measurement only (hal_shell.c, LK_SHELLREC): every read of the world's cells and columns by the drawing is reported, so the cells a
    photo's picture needs are known exactly. Compiled away in every other build. */
-enum { SHK_VOX, SHK_COLH, SHK_COLHD, SHK_LOOK, SHK_WET, SHK_EDIT, SHK_WCOL, SHK_CTOP };
+enum { SHK_VOX, SHK_COLH, SHK_COLHD, SHK_LOOK, SHK_WET, SHK_EDIT, SHK_WCOL, SHK_CTOP, SHK_FAR, SHK_FARB };   /* FAR: a = the far grid's slot read with something in it; FARB: the ring's corner and top (once a ray goes far) */
 #ifdef LK_SHELLREC
 extern void (*sh_rd)(int kind, int a, int b, int c);   /* VOX: a = the cell's index (column * WH + y); EDIT: a, b, c = x, y, z; the others: a = the column */
 #define SH_RD(k, a, b, c) ((void)(sh_rd ? (sh_rd(k, a, b, c), 0) : 0))
@@ -322,6 +322,7 @@ extern int far_top;                        /* the highest ground top (y) in it (
 void far_step(float px, float pz, int on);     /* (on: the governor draws the far view; off, it does nothing) */         /* the update: shift the ring to the player, make a few cells; a new world or a jump makes all of them */
 int  far_empty(void);                      /* (test) cells not made yet */
 void far_reset(void);                      /* forget the grid (a new world) */
+void far_shell(int cx0, int cz0, int top);  /* a photo's shell: an empty grid at this corner (its cells are put in far_g; far_reset after: the update makes it again) */
 static inline int far_slot(int cx, int cz) { int a = cx % FAR_C, b = cz % FAR_C; return (b < 0 ? b + FAR_C : b) * FAR_C + (a < 0 ? a + FAR_C : a); }
 #endif
 void world_stream_flush(void);              /* the rows still being made, made now (a test, a save, a teleport) */

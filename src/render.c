@@ -3250,7 +3250,12 @@ static int st_why(const samp_t *A, const samp_t *B, const samp_t *C, const samp_
 
 
 #ifdef LK_PROBE
-uint32_t render_far_calls, render_far_steps, render_far_hits;   /* (test only: rays that went on into the far view, the cells they stepped, the ones that ended on ground) */
+#ifdef RENDER_REC
+extern uint32_t render_far_calls, render_far_steps, render_far_hits;
+#else
+uint32_t render_far_calls, render_far_steps, render_far_hits;
+#endif
+/* (test only: rays that went on into the far view, the cells they stepped, the ones that ended on ground) */
 #endif
 #if LK_FAR
 /* The far view: a ray that left the real blocks without a hit goes on over the height grid (world.c far_g, one column per FAR_S x FAR_S blocks):
@@ -3271,6 +3276,7 @@ static const uint8_t far_blk[6] = {GRASS, SAND, SNOW, GRASS, GRASS, GRASS};
 static __attribute__((noinline)) bool far_trace(float ox, float oy, float oz, float dx, float dy, float dz, samp_t *s)
 {
     const float t0 = (float)LK_MAX_DIST - 0.02f, top = (float)far_top;
+    SH_RD(SHK_FARB, far_cx0, far_cz0, far_top);
     float y0 = oy + dy * t0, tin = t0;
     if (dy >= 0 ? y0 >= top : false) { FAR_COST_ADD(0, 0); return false; }
     if (y0 > top) tin = t0 + (y0 - top) / -dy;                      /* (falling, over the highest ground: on to where it meets it) */
@@ -3296,6 +3302,7 @@ static __attribute__((noinline)) bool far_trace(float ox, float oy, float oz, fl
         const float tout = xs ? tnx : tnz;
         const float yout = oy + dy * tout;
         if ((g = far_g[mz + mx]) != 0) {
+            SH_RD(SHK_FAR, mz + mx, 0, 0);
             float H = g >> 3 == 1 ? (float)SEA + 0.9f : (float)((g >> 3) + 20);
             if ((down ? yout : yin) <= H) {                        /* under the top somewhere in the cell */
                 if (yin <= H) break;                                /* in at the side (or at the start) */
