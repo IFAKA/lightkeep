@@ -859,19 +859,17 @@ static void add_puff(const vis_t *body, int left, int lvl, int fog)
 static void add_pal(float x, float y, float z, float sw, float sh, const uint8_t *px, int w, int h, const uint16_t *c, int nc, bool glow, uint16_t rim);
 static __attribute__((noinline)) void add_den_sleeper(const mob_t *m, float w)
 {
-    /* 1 the coat, 2 the tail's pale tip and muzzle, 3 the shut eye (a dark line), 4 the shadow: the tail wrapped along the belly and the neck;
-       head to the left, tucked low on the body with its ears up, the back a long low dome */
-    static const uint8_t curl[112] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0,
-                                      0, 0, 1, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1, 0,
-                                      0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0,
-                                      0, 1, 1, 3, 3, 1, 4, 1, 1, 1, 1, 1, 1, 1,
-                                      2, 2, 1, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 4,
-                                      0, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
-                                      0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0, 0,
-                                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-    const uint16_t pal[4] = {RGB565(176, 118, 70), RGB565(240, 224, 196), RGB565(24, 14, 10), RGB565(112, 72, 44)};
-    float sw = w * 1.3f, sh = sw * 0.5f;
-    add_pal(m->x, m->y + sh * 0.5f, m->z, sw, sh, curl, 14, 8, pal, 4, false, RGB565(24, 16, 10));
+    /* 1 the coat, 2 the tail's pale tip, 3 the shut eye (a short slanted line) and the nose, 4 the shade: the tail wrapped round the front along the
+       floor; a long low lump, the head at the left end low on the floor with one ear, nothing centred */
+    static const uint8_t curl[96] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0,
+                                     0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0,
+                                     0, 1, 1, 3, 1, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                                     3, 1, 3, 1, 1, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                                     2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 1,
+                                     0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0, 0};
+    const uint16_t pal[4] = {RGB565(206, 142, 84), RGB565(244, 230, 204), RGB565(24, 14, 10), RGB565(134, 88, 52)};
+    float sw = w * 1.4f, sh = sw * 0.4f;
+    add_pal(m->x, m->y + sh * 0.5f, m->z, sw, sh, curl, 16, 6, pal, 4, false, RGB565(24, 16, 10));
 }
 
 /* A sprite stands upright and turns only around its vertical axis: its top and
@@ -1576,31 +1574,15 @@ static void add_fish(void)
             if (px < 5) continue;
             add_pal(o.x, o.y + h * 2.0f, o.z, o.s * 1.4f, h * 4.0f, legs[o.dir & 1], 13, 9, spal, 2, false, 0);
         } else if (o.kind == FV_CRAY) {    /* a crayfish on the bed by its stone: a rust body, two claws (one lifted now and then) */
-            static const uint8_t cray[2][135] = {   /* seen from behind, claws forward: 1 body, 2 claws and tail fan, 3 feelers, 4 the segment lines (one claw lifted in the second) */
-                {0, 2, 0, 2, 0, 3, 0, 0, 0, 3, 0, 2, 0, 2, 0,
-                 0, 2, 2, 2, 0, 3, 0, 0, 0, 3, 0, 2, 2, 2, 0,
-                 0, 2, 2, 2, 0, 3, 1, 1, 1, 3, 0, 2, 2, 2, 0,
-                 0, 0, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, 0, 0,
-                 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0,
-                 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0,
-                 0, 0, 0, 0, 0, 4, 4, 4, 4, 4, 0, 0, 0, 0, 0,
-                 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0,
-                 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0},
-                {2, 0, 2, 0, 0, 0, 3, 0, 0, 3, 0, 2, 0, 2, 0,
-                 2, 2, 2, 0, 0, 0, 3, 0, 0, 3, 0, 2, 2, 2, 0,
-                 0, 2, 2, 2, 0, 3, 1, 1, 1, 0, 3, 2, 2, 2, 0,
-                 0, 0, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, 0, 0,
-                 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0,
-                 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0,
-                 0, 0, 0, 0, 0, 4, 4, 4, 4, 4, 0, 0, 0, 0, 0,
-                 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0,
-                 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0}},
+            static const uint8_t cray[2][102] = {   /* seen from the side, claws forward (left): 1 body, 2 claws and tail fan, 3 feelers, 4 the segment lines and legs (a claw opens in the second) */
+                {3, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 2, 0, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 4, 1, 4, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 4, 1, 4, 1, 2, 2, 2, 2, 0, 2, 0, 4, 0, 4, 0, 4, 0, 4, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                {0, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 4, 1, 4, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 4, 1, 4, 1, 2, 2, 2, 2, 0, 2, 0, 4, 0, 4, 0, 4, 0, 4, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
                 stone[10] = {0, 1, 1, 1, 0,  1, 1, 1, 1, 1};
             static const uint16_t cpal[4] = {RGB565(176, 70, 40), RGB565(212, 100, 54), RGB565(214, 170, 130), RGB565(112, 40, 24)};
             float px = o.s / d * (RW * 0.5f) / cam.th, h = o.s * 0.5f * (el > 0.45f ? el : 0.45f);
             if (px < 5) continue;
             add_shape(o.x - cam.rx * o.s * 0.9f, o.y + h * 0.35f, o.z - cam.rz * o.s * 0.9f, o.s * 0.7f, h * 0.7f, stone, 5, 2, RGB565(150, 160, 160), false);
-            add_pal(o.x, o.y + h * 0.7f + o.s * 0.03f, o.z, o.s, h * 1.4f, cray[o.dir & 1], 15, 9, cpal, 4, false, RGB565(40, 16, 10));
+            add_pal(o.x, o.y + o.s * 0.35f, o.z, o.s * 1.8f, o.s * 0.7f, cray[o.dir & 1], 17, 6, cpal, 4, false, 0);
         }
         else if (o.kind == FV_SWIM || o.kind == FV_SCHOOL || o.kind == FV_BLIND) {   /* fish seen in clear water: dark, paler the deeper (a cave's blind ones: white) */
             uint16_t c = o.kind == FV_BLIND ? RGB565(238, 212, 214) : (o.look & 15) == 1 ? RGB565(20, 30, 32) : RGB565(34, 50, 56);
@@ -1785,13 +1767,13 @@ static __attribute__((noinline)) void add_cave_sign(const sign_see_t *o)
     case SG_BONES: {                               /* a small skull, a long bone with knobbed ends (a second one by the look), a few paw prints leading in; all with a dark rim */
         static const uint8_t skull[25] = {0, 1, 1, 1, 0,  1, 1, 1, 1, 1,  1, 2, 1, 2, 1,  0, 1, 1, 1, 0,  0, 1, 2, 1, 0},
             lbone[24] = {1, 1, 0, 0, 0, 0, 1, 1,  0, 1, 1, 1, 1, 1, 1, 0,  1, 1, 0, 0, 0, 0, 1, 1}, paw[42] = {0, 0, 1, 0, 1, 0, 0,  1, 0, 0, 0, 0, 0, 1,  0, 0, 0, 0, 0, 0, 0,  0, 0, 1, 1, 1, 0, 0,  0, 1, 1, 1, 1, 1, 0,  0, 0, 1, 1, 1, 0, 0};
-        const uint16_t bp[2] = {RGB565(226, 218, 196), RGB565(20, 16, 12)}, pp[1] = {RGB565(52, 40, 30)};
+        const uint16_t bp[2] = {RGB565(226, 218, 196), RGB565(20, 16, 12)}, pp[1] = {RGB565(30, 22, 16)};
         uint16_t rim = RGB565(22, 18, 14);
         add_pal(o->x - 0.16f, o->y + 0.11f, o->z, 0.22f, 0.22f, skull, 5, 5, bp, 2, false, rim);
         add_pal(o->x + 0.2f, o->y + 0.07f, o->z + 0.02f, 0.46f, 0.14f, lbone, 8, 3, bp, 1, false, rim);
         if (o->look & 1) add_pal(o->x + 0.02f, o->y + 0.04f, o->z - 0.03f, 0.4f, 0.12f, lbone, 8, 3, bp, 1, false, rim);
-        for (int k = 0; k < 3; k++)   /* no rim: its pixel would fill the gaps between the toes; the dark of a print on the floor is the contrast */
-            add_pal(o->x - 0.55f - 0.34f * (float)k, o->y + 0.09f, o->z + (k & 1 ? 0.09f : -0.07f), 0.2f, 0.2f, paw, 7, 6, pp, 1, false, 0);
+        for (int k = 0; k < 4; k++)   /* a staggered trail into the den: dark, no rim (its pixel would fill the gaps between the toes), 2 texels of floor between prints */
+            add_pal(o->x - 0.5f - 0.3f * (float)k, o->y + 0.1f, o->z + (k & 1 ? 0.1f : -0.1f), 0.18f, 0.18f, paw, 7, 6, pp, 1, false, 0);
         break;
     }
     case SG_MUSK: add_shape(o->x, o->y + 0.02f, o->z, 0.5f, 0.2f, stain, 4, 3, RGB565(34, 26, 18), false); break;   /* a dark wet stain, a few coarse hairs caught in it */
