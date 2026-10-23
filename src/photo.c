@@ -927,7 +927,7 @@ static void take_photo(void)
     C.replaced = is_taken((unsigned)free_place());          /* a photo goes */
     if (!commit_photo(&p)) { C.failed = 2 * TARGET_FPS; C.saved = 0; sfx(SFX_NO); return; }
     C.flash = 3; C.saved = 2 * TARGET_FPS; C.failed = 0;
-    if (busy) { render_gov_back(); rec.q++; sfx(SFX_SHUTTER); SES.photos++; save_world(cur_slot); return; }
+    if (busy) { render_gov_back(); rec.q++; sfx(SFX_SHUTTER); SES.photos++; save_now(false); return; }
     render_gov_back();   /* (the view is drawn whole again once the flash is over: not at a finer level the governor has only just stepped to) */
     thumb_due = true; thumb_serial = hd.next - 1; thumb_gave_up = false;
     med_due = true; med_serial = hd.next - 1;
@@ -936,7 +936,7 @@ static void take_photo(void)
     if (rec.needmed) med_due = false;   /* (grabbed after all only if the shell fails) */
     sfx(SFX_SHUTTER);
     SES.photos++;
-    save_world(cur_slot);
+    save_now(false);
 }
 
 /* ---------- the photo wall ---------- */

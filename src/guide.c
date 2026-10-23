@@ -513,7 +513,7 @@ static void mark_save(const char *nm8)
     naming = false;
     if (i < 0) return;
     memcpy(W.name[i - MAX_BASES], nm8, 8);
-    if (cur_slot > 0) save_world(cur_slot);
+    save_now(false);
     char b[32], nm[16];
     mark_label(i, nm, sizeof nm);
     ui_fmt(b, sizeof b, "SAVED: %s", nm);

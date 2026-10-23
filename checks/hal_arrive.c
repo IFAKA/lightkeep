@@ -120,6 +120,27 @@ int main(int argc, char **argv)
         if (P.x != sx || P.z != sz) { printf("arrive: continue puts the player at %.1f,%.1f, saved at %.1f,%.1f\n", P.x, P.z, sx, sz); bad++; }
         else printf("arrive: continue ok at %.1f,%.1f (walked %.1f from the start)\n", sx, sz, sx - world_spawn_x());
     }
+    {                                                          /* a refused save is never silent: quitting stays in the world (the player's lost progress) */
+        input_t none = {0};
+        #define TAP(b) do { input_t t_ = {0}; t_.pressed = (b); t_.held = (b); runner_step(t_); runner_step(none); runner_step(none); } while (0)
+        start_world(1, MODE_SURVIVAL);
+        for (int f = 0; f < 60; f++) runner_step(none);
+        set_block((int)P.x + 2, (int)P.y + 3, (int)P.z, STONE);
+        svc_refuse = true;
+        TAP(BTN_START);                                        /* the pause screen (its own save is refused too) */
+        if (scr != SC_PAUSE) { printf("arrive: START did not open the pause screen (%d)\n", scr); bad++; }
+        TAP(BTN_UP); TAP(BTN_A);                               /* the last row: SAVE AND QUIT */
+        if (scr != SC_PAUSE || !save_bad) { printf("arrive: a refused save left the world (screen %d, save_bad %d)\n", scr, save_bad); bad++; }
+        TAP(BTN_A);                                            /* it now reads QUIT WITHOUT SAVING */
+        if (scr != SC_BYE) { printf("arrive: the second press did not quit without saving (screen %d)\n", scr); bad++; }
+        svc_refuse = false;
+        start_world(1, MODE_SURVIVAL);
+        for (int f = 0; f < 60; f++) runner_step(none);
+        TAP(BTN_START);
+        TAP(BTN_UP); TAP(BTN_A);
+        if (scr != SC_BYE || save_bad) { printf("arrive: a normal save did not quit (screen %d, save_bad %d)\n", scr, save_bad); bad++; }
+        else printf("arrive: a refused quit stays, a normal one leaves\n");
+    }
     printf("arrive: %s; first square %.0f us, a step at most %.0f us on the Mac (%d seeds)\n", bad ? "FAIL" : "ok", first / seeds, step_max, seeds);
     return bad ? 1 : 0;
 }

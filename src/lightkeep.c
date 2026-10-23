@@ -697,13 +697,24 @@ void title_photos(int slot, bool grid)
 
 void title_back(void) { load_title_world(); }
 
+bool save_bad;                                             /* the last save of the world was refused (slot full, flash fault) */
+bool save_now(bool say)                                    /* every save of the world: a refusal is counted, shown, and never taken for a save */
+{
+    if (cur_slot <= 0) return true;
+    if (save_world(cur_slot)) { save_bad = false; return true; }
+    trail(TK_SAVE, say);
+    if (say || !save_bad) toast("COULD NOT SAVE", "FREE SPACE AND TRY AGAIN");   /* told: a refused save has no body in the world (once, not each try) */
+    save_bad = true;
+    return false;
+}
+
 void quit_to_title(void)
 {
     hal_before_stall();                                    /* (the same: the save and the title's load) */
     arrive_t = ARRIVE_F;                                   /* the title comes up out of the dark too */
     go_t = 0;
     diary_end(DE_TITLE);                                   /* (already over if the goodbye card said so) */
-    if (cur_slot > 0) save_world(cur_slot);
+    save_now(false);
     settings_save();
     load_title_world();
     menu_open(SC_TITLE, 0);
@@ -1146,7 +1157,7 @@ static void sleep_tick(void)
     update_sky();
     ui_fmt(b, sizeof b, "GOOD MORNING! DAY %u", M.day);
     toast_now(b, sleep_sub);
-    if (cur_slot > 0) save_world(cur_slot);
+    save_now(false);
 }
 
 static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
@@ -1294,7 +1305,7 @@ void game_init(void)
 void game_suspend(void)
 {
     if (in_world) diary_end(DE_CLOSED);
-    if (cur_slot > 0 && in_world) save_world(cur_slot);
+    if (in_world) save_now(false);
     settings_save();
 }
 
@@ -1324,7 +1335,7 @@ void play_clock_tick(void)
     if (!S.limit_min || scr == SC_REST) return;
     if (S.play_secs + 300 == limit_secs()) toast("5 MINUTES OF PLAY LEFT", "FIND A SAFE SPOT");   /* told: the time limit has no body in the world */
     if (S.play_secs >= limit_secs()) {
-        if (cur_slot > 0) save_world(cur_slot);
+        save_now(false);
         settings_save();
         diary_end(DE_REST);
         menu_open(SC_REST, 0);
@@ -1435,7 +1446,7 @@ static void play_update(const input_t *in)
     uint16_t held = in->held, pressed = in->pressed;
     hotbar_tick();
     if (pressed & BTN_START) {
-        if (cur_slot > 0) save_world(cur_slot);
+        save_now(false);
         menu_open(SC_PAUSE, 0);
         sfx(SFX_OK);
         return;
@@ -1694,7 +1705,7 @@ static void play_update(const input_t *in)
         season_turn();
         if (M.day == 2 && P.hp > 0) goal(G_NIGHT);
         wonders_wake(); keeps_dawn(); siege_dawn();
-        if (cur_slot > 0 && save_world(cur_slot)) {
+        if (cur_slot > 0 && save_now(false)) {
             char b[24];
             ui_fmt(b, sizeof b, "DAY %u", M.day);
             toast(b, "GAME SAVED");
@@ -1747,7 +1758,7 @@ void game_update(const input_t *in)
     if (arrive_t && (scr == SC_PLAY || !in_world)) arrive_t--;   /* (held, like the mood, under a menu in a world) */
     if ((save_new || set_new) && arrive_t <= ARRIVE_F / 2) {
         if (set_new) settings_save();
-        if (save_new && cur_slot > 0) save_world(cur_slot);
+        if (save_new) save_now(false);
         save_new = set_new = false;
     }
     audio_fade(screen_fade());                             /* the sound goes dark and comes back with the picture */

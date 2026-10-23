@@ -20,6 +20,7 @@
 int scr = SC_TITLE;
 int cur, scroll, area, gx, gy, station, del_slot;
 static bool bye_q2;                                       /* the goodbye card's second question is up */
+static bool quit_bare;                                     /* the pause quit's save was refused: its row now leaves without saving */
 static struct { int8_t scr, cur; } stack[8];
 static int nst;
 slot_t hand;                        /* the stack carried by the inventory cursor */
@@ -141,6 +142,7 @@ static void enter(int s, int arg)
         if (goal_tab >= NTAB_SHOWN) goal_tab = TAB_PLAN;   /* KEEPER: the goal list and the pets' tab are cut */
         if (goal_tab == TAB_PLAN) plan_tab_open();
     }
+    if (s == SC_PAUSE) quit_bare = false;
     if (s == SC_BYE) bye_q2 = false;
     if (s == SC_BYE || s == SC_REST) { world_waiting(&wait_crops, &wait_saplings); toast_clear(); alloc_choose(wait_crops, wait_saplings); }
     if (s == SC_INV) {
@@ -465,7 +467,8 @@ static int build_options(const char **title)
             else ui_fmt(opt[n++], 32, "CAMERA");
         }
         pause_act[n] = PA_SETTINGS; ui_fmt(opt[n++], 32, "SETTINGS");
-        pause_act[n] = PA_QUIT; ui_fmt(opt[n++], 32, cur_slot > 0 ? "SAVE AND QUIT" : "QUIT");
+        pause_act[n] = PA_QUIT; ui_fmt(opt[n++], 32, cur_slot <= 0 ? "QUIT" : quit_bare ? "QUIT WITHOUT SAVING" : "SAVE AND QUIT");
+        if (quit_bare) ui_fmt(info[2], 40, "COULD NOT SAVE: FREE SPACE");
         ui_fmt(info[0], 40, "DAY %u - %s - %s", M.day, M.mode == MODE_DAILY ? "RACE" :
                  CREATIVE() ? "CREATIVE" : "SURVIVAL", season_name[season_now()]);
         if (M.mode != MODE_DAILY) { code_text(M.seed, 6, t); ui_fmt(info[1], 40, "WORLD CODE: %s", t); }
@@ -671,8 +674,11 @@ static void list_select(int i)
         case PA_PHOTOS: if (photos_count()) photos_open(); else camera_open(); break;
         case PA_SETTINGS: menu_push(SC_SETTINGS, 0); break;
         case PA_QUIT:
-            if (cur_slot > 0) { save_world(cur_slot); diary_end(DE_QUIT); menu_open(SC_BYE, 0); }
-            else quit_to_title_fade();
+            if (cur_slot > 0) {
+                if (quit_bare) trail(TK_SAVE, 2);                  /* the second press, the row says WITHOUT SAVING: leave */
+                else if (!save_now(true)) { quit_bare = true; sfx(SFX_NO); break; }   /* refused: stay in the world; the row now quits bare */
+                diary_end(DE_QUIT); menu_open(SC_BYE, 0);
+            } else quit_to_title_fade();
             break;
         }
         break;
