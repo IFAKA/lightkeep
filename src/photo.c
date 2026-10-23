@@ -744,7 +744,7 @@ static void snap(photo_t *p, uint8_t eyes)                 /* what view_eye sees
 #define REC_WET 450000                                     /* a cell with water */
 __attribute__((weak)) uint32_t svc_update_insns(void) { return 0; }   /* (hosts that count the update's instructions have it) */
 enum { R_OFF, R_DRAW, R_PACK, R_WRITE };
-static struct { uint32_t serial; uint16_t place; int16_t at; uint16_t cd, cw, acut, wlen, woff, wx_t; uint8_t row, col, lastn, lastw, st, wx_on, wx_snow, fog, cave, tense, wetn, snown, asalt; bool pred : 1, opened : 1, feed : 1, needmed : 1; } rec;
+static struct { uint32_t serial; int16_t at;   /* (a photo's place while it is drawn, then the medium picture's place for the write) */ uint16_t cd, cw, acut, wlen, woff, wx_t; uint8_t row, col, lastn, lastw, st, wx_on, wx_snow, fog, cave, tense, wetn, snown, asalt; bool pred : 1, opened : 1, feed : 1, needmed : 1; } rec;
 static bool ring_open(int b, size_t off);
 static void place_mobs_of(const photo_t *p);
 
@@ -771,7 +771,7 @@ static void rec_begin(uint32_t serial)
 {
     rec.st = R_OFF;
     if (NO_REC || cur_slot < 1 || shown >= 0 || live_saved || pending || returning || grid || scr != SC_CAMERA) return;
-    rec.st = R_DRAW; rec.row = 0; rec.col = 0; rec.pred = 0; rec.lastn = rec.lastw = 0; rec.cd = REC_DRY / 8; rec.cw = REC_WET / 8; rec.serial = serial; rec.place = new_at;
+    rec.st = R_DRAW; rec.row = 0; rec.col = 0; rec.pred = 0; rec.lastn = rec.lastw = 0; rec.cd = REC_DRY / 8; rec.cw = REC_WET / 8; rec.serial = serial; rec.at = (int16_t)new_at;
     int w, sn, t;
     render_hold_get(&w, &sn, &t);
     rec.wx_on = (uint8_t)w; rec.wx_snow = (uint8_t)sn; rec.wx_t = (uint16_t)t;
@@ -795,7 +795,7 @@ static void rec_draw(void)
 {
     photo_t p;
     uint32_t sn;
-    if (!pload(rec.place, &p, &sn) || sn != rec.serial) { rec_fail(); return; }
+    if (!pload(rec.at, &p, &sn) || sn != rec.serial) { rec_fail(); return; }
     if (!rec.row && !rec.pred) {                          /* (the first slice) */
         if (!world_quiet()) { rec_fail(); return; }
         shell_rec_begin();
