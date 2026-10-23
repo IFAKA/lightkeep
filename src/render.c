@@ -3628,7 +3628,7 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
     bool flat = coarse || (A->key == B->key && A->key == C->key && A->key == D->key &&
                 (A->key || ((A->t >= TCAP) == (B->t >= TCAP) && (A->t >= TCAP) == (C->t >= TCAP) && (A->t >= TCAP) == (D->t >= TCAP))) &&   /* (sky and fog misses never share a patch) */
                 !(A->key && (bflag[A->b] & F_CROSS)));  /* gaps between corners */
-    if (!flat && A->key && A->b == WATER && B->b == WATER && C->b == WATER && D->b == WATER &&
+    if (!flat && A->key && B->key && C->key && D->key && A->b == WATER && B->b == WATER && C->b == WATER && D->b == WATER &&
         A->face == B->face && A->face == C->face && A->face == D->face && !A->tg && !B->tg && !C->tg && !D->tg &&
         (wA < 32 || wB < 32 || wC < 32 || wD < 32))
         flat = true;                                    /* water's shelf edge (its own flow, light or depth keys differ): blended across, not stepped per pixel */
