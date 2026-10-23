@@ -73,9 +73,9 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #define LK_GOV_BASE 4710000u               /* instructions of a frame that do not follow the rays (sky, fill, colouring, sprites): the fit over the 5 scenes */
 #endif
 #ifndef LK_GOV_MARGIN
-#define LK_GOV_MARGIN 400000u              /* a finer level is tried only if it is predicted this far under the budget (the model is off by 0.55 M rms; a wrong try costs a few frames and is not repeated for 150) */
+#define LK_GOV_MARGIN 700000u              /* a finer level is tried only if it is predicted this far under the budget (the model is off by 0.55 M rms; a wrong try costs a few frames and is not repeated for 150) */
 #endif
-#define LK_GOV_MAX 11
+#define LK_GOV_MAX 12
 /* What the governor's light levels drop (gov_lt), apart from the resolution's (gov_res, GOV_LVL below). */
 #define LT_AO    1                         /* ambient occlusion */
 #define LT_CLOUD 2                         /* a cloud's shadow on the ground */
@@ -2439,6 +2439,9 @@ static __attribute__((noinline)) void grass_patch(float wx, float wz, int lv, sa
    the march; any other is marched as always. */
 #define SM_E 0.015f
 static uint8_t sm_tab[WIN * WIN / 2];
+#if LK_GOV
+static bool gov_smb;                       /* the sun map was rebuilt since the governor last looked (render_gov_step) */
+#endif
 static struct { int ox, oz, rox, roz; uint32_t ver; float L[3]; bool ok; } sm;
 static bool sm_uses[NCORES];                              /* this frame's check (rows) said the map is current */
 static inline bool sm_current(void)
@@ -2645,7 +2648,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     s->po = look_po[row][lv] | (row < 2 ? lv << 12 : 0);   /* (a leaf's or grass's pattern rides in po's top bits: see color) */
     s->key ^= lv << (h->b == WATER ? 26 : 28);              /* (water's: under its flow bits, on its plane's) */
     if (row < 2 && !GOV_LT(LT_MIX)) look_mix(h->x, h->z, row, lv, s);
-    if (row == 0 && !look_winter) grass_patch(hx + cam.bx, hz + cam.bz, lv, s);
+    if (row == 0 && !look_winter && !GOV_LT(LT_MIX)) grass_patch(hx + cam.bx, hz + cam.bz, lv, s);
     if (h->b == LEAVES && leaf_apple(h->x, h->y, h->z)) { s->po |= 1 << 14; s->key ^= 1 << 26; }   /* a ripe apple on it (color() draws it; a patch never spans a leaf with and one without) */
 }
 
@@ -3063,6 +3066,9 @@ static void sm_build(void)
     _Static_assert(sizeof row_bufs[0] >= WIN * WIN, "the sun map's scratch");
     uint8_t *M = (uint8_t *)row_bufs[0];                  /* (the strips' row buffers are free till the frame's first strip) */
     ST(SM_BUILD);
+#if LK_GOV
+    gov_smb = true;
+#endif
     sm.ox = ox; sm.oz = oz; sm.rox = rox; sm.roz = roz; sm.ver = ctop_ver;
     for (int i = 0; i < 3; i++) sm.L[i] = sun_L[i];
     for (int v = 0; v < WIN; v++)                         /* M: ctop by window place, then the 3x3 highest (255 where the 3x3 leaves the window: it is rock there) */
@@ -3120,13 +3126,15 @@ static const struct { uint8_t lt, res; } gov_tab[LK_GOV_MAX + 1] = {
     {0, 0},
     {LT_AO, 0},                                           /* 1 no ambient occlusion */
     {LT_AO | LT_WATER, 0},                                /* 2 the water in its column's own palette, no mirror */
-    {LT_AO | LT_WATER | LT_MIX | LT_CLOUD, 0},            /* 3 no blend of looks, no cloud shadows */
+    {LT_AO | LT_WATER | LT_MIX | LT_CLOUD, 0},            /* 3 no blend of looks (nor the grass's patches of straw and lush: each is one more colouring of the pixel), no cloud shadows */
     {31, 0},                                              /* 4 far water opaque */
     {31, 1}, {31, 2}, {31, 3},                            /* 5-7 resolution: flat 4x4 at any distance; coarse edges on leaves too; water, leaves and plants flat */
     {31, 4},                                              /* 8 a sun shadow's edge across a cell does not split it */
     {31, 5}, {31, 6}, {31, 7},                            /* 9-11 flat wherever four hits are at depths within 1/8, 1/4, 1/2 */
+    {31, 8},                                              /* 12 the colour of a flat 4x4 cell once for each 2x2 rays (a quarter of the colouring) */
 };
-static uint32_t gov_last_est;
+static uint32_t gov_last_est, gov_smr;
+#define GOV_SM_COST 1100000u               /* a sun map rebuild, in instructions */
 /* (tests, build/gov) the level, the cost the last whole frame implied at it, and the budget */
 void render_gov_info(int *lvl, uint32_t *est, uint32_t *bud) { *lvl = gov_lvl; *est = gov_last_est; *bud = LK_GOV_BUDGET; }
 static void gov_set(int l) { gov_lvl = (uint8_t)l; gov_lt = gov_tab[l].lt; gov_res = gov_tab[l].res; }
@@ -3135,12 +3143,13 @@ static void gov_set(int l) { gov_lvl = (uint8_t)l; gov_lt = gov_tab[l].lt; gov_r
 /* The cost model. A frame's instructions are a base the rays do not change (sky, fill, sprites, the strips: 4.7 M) plus the weighted rays W
    (gov_w: 2019 instructions a ray that hits a block, 1823 leaves, 2970 water, a miss nothing) times a factor per level, gov_k in 1/1000 (the lighting
    it drops makes each ray cheaper; level 0's includes the ambient occlusion). Fitted on the 5 scenes at every level, 8,700 frames: rms 0.55 M, no
-   scene's mean off by more than 0.25 M (a ray count alone: 0.99 M; the cells a ray walks added nothing). A sun map rebuild (1.1 M) is left out: it
-   is not repeated. gov_rw: the weighted rays at a level against level 0's, in 1/1000 (mean of the scenes; a scene with more flat ground drops less, so
+   scene's mean off by more than 0.25 M (a ray count alone: 0.99 M; the cells a ray walks added nothing). A sun map rebuild (1.1 M) comes in runs while the window
+   streams columns in, so its recent mean (gov_smr) is added to the estimate. gov_rw: the weighted rays at a level against level 0's, in 1/1000 (mean of the scenes; a scene with more flat ground drops less, so
    a finer level is predicted too dear, never too cheap). */
-static const uint16_t gov_k[LK_GOV_MAX + 1] = { 1125, 1091, 1050, 972, 935, 934, 940, 947, 949, 1010, 1042, 1078 };
-static const uint16_t gov_rw[LK_GOV_MAX + 1] = { 1000, 1000, 1000, 1000, 1007, 993, 965, 918, 885, 684, 566, 451 };
-static uint32_t gov_cost(int lvl, uint32_t w) { return LK_GOV_BASE + (uint32_t)((uint64_t)gov_k[lvl] * w / 1000u); }
+static const uint16_t gov_k[LK_GOV_MAX + 1] = { 1132, 1099, 1064, 917, 886, 884, 888, 890, 892, 939, 963, 986, 986 };
+static const uint16_t gov_rw[LK_GOV_MAX + 1] = { 1000, 1000, 1000, 1000, 1007, 993, 965, 918, 885, 684, 566, 451, 451 };
+/* (level 12 colours a quarter of the flat cells' pixels: a fixed saving, 1.0 to 1.8 M in the scenes, taken at the least) */
+static uint32_t gov_cost(int lvl, uint32_t w) { return LK_GOV_BASE + (uint32_t)((uint64_t)gov_k[lvl] * w / 1000u) - (lvl == 12 ? 1000000u : 0u); }
 
 void render_gov_step(void)
 {
@@ -3174,21 +3183,23 @@ void render_gov_step(void)
     if (!gov_whole) return;
     gov_whole = false;
     const int cur = gov_lvl;
-    uint32_t est = gov_cost(cur, n);
+    gov_smr = gov_smr - gov_smr / 4 + (gov_smb ? GOV_SM_COST / 4 : 0);   /* (the rebuilds come in runs, as columns stream in at the window's edge: a run lasts, so what it cost lately is expected again) */
+    gov_smb = false;
+    uint32_t est = gov_cost(cur, n) + gov_smr;
     gov_last_est = est;
     gov_seen[cur] = est; gov_at[cur] = gov_t;
-    if (gov_hold) { gov_hold--; return; }
+    if (gov_hold) { gov_hold--; if (est <= LK_GOV_BUDGET + LK_GOV_BUDGET / 8) return; else gov_hold = 0; }   /* (a try that turns out well over the budget is not waited out) */
 #ifdef LK_GOV_DEBUG
     fprintf(stderr, "gov t=%u lvl=%d w=%u est=%u\n", (unsigned)gov_t, cur, (unsigned)n, (unsigned)est);
 #endif
     const uint32_t bud = LK_GOV_BUDGET;
     if (est + LK_GOV_MARGIN > bud) {                       /* too dear: the first coarser level predicted to fit, or the coarsest, at once */
         int t = cur + 1;
-        while (t < LK_GOV_MAX && gov_cost(t, (uint32_t)((uint64_t)n * gov_rw[t] / gov_rw[cur])) + LK_GOV_MARGIN > bud) t++;
+        while (t < LK_GOV_MAX && gov_cost(t, (uint32_t)((uint64_t)n * gov_rw[t] / gov_rw[cur])) + gov_smr + LK_GOV_MARGIN > bud) t++;
         if (t <= LK_GOV_MAX) { gov_set(t); gov_hold = 3; }
-    } else if (cur > 0 && est + 2 * LK_GOV_MARGIN <= bud) {   /* well under: finer, if that level did not turn out too dear a moment ago */
+    } else if (cur > 0 && est + 3 * LK_GOV_MARGIN <= bud) {   /* well under: finer (one level at a time, the ray counts of far levels are a guess), if that level did not turn out too dear a moment ago */
         int t = cur;
-        while (t > 0 && gov_cost(t - 1, (uint32_t)((uint64_t)n * gov_rw[t - 1] / gov_rw[cur])) + 2 * LK_GOV_MARGIN <= bud &&
+        while (t > 0 && cur - t < 1 && gov_cost(t - 1, (uint32_t)((uint64_t)n * gov_rw[t - 1] / gov_rw[cur])) + gov_smr + 3 * LK_GOV_MARGIN <= bud &&
                !(gov_at[t - 1] && gov_t - gov_at[t - 1] < 150 && gov_seen[t - 1] + LK_GOV_MARGIN > bud)) t--;
         if (t == cur && !(gov_at[t - 1] && gov_t - gov_at[t - 1] < 150 && gov_seen[t - 1] + LK_GOV_MARGIN > bud)) t--;   /* (the table is for the mean scene and may be too dear for this one: try one level) */
         if (t < cur) { gov_set(t); gov_hold = 8; }
@@ -3274,6 +3285,33 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
         if (coarse) {
             const samp_t *q[4] = {A, B, C, D};
             for (int c = 0; c < 4; c++) { float iw = 1.0f / (float)(q[c]->t > 0 ? q[c]->t : 1); pw[c] = iw; pU[c] = (float)q[c]->u * iw; pV[c] = (float)q[c]->v * iw; }
+        }
+#endif
+#if LK_GOV
+        if (coarse && GOV_LVL >= 8 && !lerp && !cmask && !walls_any) {   /* the last level: the colour once for each 2x2 rays, at their middle */
+            const int S2 = 2 * S;
+            for (int jj = 0; jj < S; jj += 2)
+                for (int ii = 0; ii < S; ii += 2) {
+                    int wa = (S2 - 2 * ii - 1) * (S2 - 2 * jj - 1), wb = (2 * ii + 1) * (S2 - 2 * jj - 1), wc = (S2 - 2 * ii - 1) * (2 * jj + 1), wd = (2 * ii + 1) * (2 * jj + 1);
+                    int t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> (2 * LS + 2);
+                    int pu = (A->u * wa + B->u * wb + C->u * wc + D->u * wd) >> (2 * LS + 2),
+                        pv = (A->v * wa + B->v * wb + C->v * wc + D->v * wd) >> (2 * LS + 2);
+#if LK_PERSP
+                    {
+                        float fw = (pw[0] * (float)wa + pw[1] * (float)wb + pw[2] * (float)wc + pw[3] * (float)wd) * (1.0f / (S2 * S2));
+                        float fu = (pU[0] * (float)wa + pU[1] * (float)wb + pU[2] * (float)wc + pU[3] * (float)wd) * (1.0f / (S2 * S2));
+                        float fv = (pV[0] * (float)wa + pV[1] * (float)wb + pV[2] * (float)wc + pV[3] * (float)wd) * (1.0f / (S2 * S2));
+                        float ft = 1.0f / fw;
+                        t = (int)ft; pu = (int)(fu * ft); pv = (int)(fv * ft);
+                    }
+#endif
+                    uint16_t col = tinted_body(A, pu, pv, t);
+                    for (int y = 0; y < 2; y++)
+                        for (int x = 0; x < 2; x++) {
+                            if (part) plot_part(fb, i0 + ii + x, j0 + jj + y, col); else plot(fb, i0 + ii + x, j0 + jj + y, col);
+                        }
+                }
+            return;
         }
 #endif
 #pragma GCC unroll 4
