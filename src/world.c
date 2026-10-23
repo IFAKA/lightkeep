@@ -994,6 +994,16 @@ static void relight(int x0, int y0, int z0, int x1, int y1, int z1)
     world_ver++;
 }
 
+/* The check's reference (hal_light.c): the whole window's light made from nothing, and a hash of every cell,
+ * so a faster way to keep the light must leave the hash as this leaves it. */
+void world_relight_all(void) { relight(ox, 0, oz, ox + WIN - 1, WH - 1, oz + WIN - 1); }
+uint32_t world_cells_hash(void)
+{
+    uint32_t h = 2166136261u;
+    for (int i = 0; i < WIN * WIN * WH; i++) h = (h ^ vox[i]) * 16777619u;
+    return h;
+}
+
 /* ---------- the RAM window (ring of columns) ---------- */
 
 static void update_colh(int col)

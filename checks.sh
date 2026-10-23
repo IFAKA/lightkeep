@@ -23,6 +23,7 @@ night5   build/headless-lk-night 6000 5 | head -1
 shots    build/shots build/out/shots | tail -1
 caves    build/caves | tail -2
 doors    build/doors
+light    build/light | tail -3
 grave    build/grave
 title    build/title
 gov      for s in still walk turn tree heavy; do build/gov $s || exit 1; done; echo gov: 5 scenes hold the budget

@@ -242,6 +242,8 @@ $(call tool,sound,t,$(LKT_) hal/hal_sound.c)
 $(call tool,caves,p,$(LKT_) hal/hal_caves.c)
 # build/gencost [seeds]: ns and hash4 calls a generated column (gen_column), on the Mac; the Pico's own count is ./prof.sh --update
 $(call tool,gencost,p,$(LKT_) hal/hal_gencost.c)
+# build/light: the light is exact: after every change to it, the window's light made again from the sources must be the same
+$(call tool,light,t,$(LKT_) hal/hal_light.c)
 $(call tool,mine,p,$(LKT_) hal/hal_mine.c)
 # build/balance [seeds] [-v] [--keeps|--works]: hundreds of seeds through world generation, against bands
 $(call tool,balance,p,$(LKT_) hal/hal_balance.c hal/hal_keeps.c hal/hal_works.c)
@@ -274,7 +276,7 @@ $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid photoview doors grave title title-bands gov gov-night places \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
-LK_CHECKS := headless-lk headless-lk-night caves shots grid photoview doors grave title title-bands gov gov-night places names balance wonders diary trail \
+LK_CHECKS := light headless-lk headless-lk-night caves shots grid photoview doors grave title title-bands gov gov-night places names balance wonders diary trail \
         report alloc night craft tiles sound whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless

@@ -277,6 +277,8 @@ void world_regen(int x0, int z0, int x1, int z1);   /* the window's columns in a
 void world_stream(float px, float pz);     /* keep it centred, one row per block walked */
 extern uint32_t world_work;                 /* the streaming's cost so far, in thousands of instructions (render.c's frame governor takes the difference) */
 bool world_streaming(void);                 /* a row is still being made (the work a frame is spread over) */
+void world_relight_all(void);               /* (a check) every cell's light made again from the sources */
+uint32_t world_cells_hash(void);            /* (a check) a hash of every cell with its light */
 void world_stream_flush(void);              /* the rows still being made, made now (a test, a save, a teleport) */
 void world_job(void);                       /* make the columns the update picked (game_job: any core, while the frame draws; touches only the window's edge) */
 void world_job_apply(void);                 /* the update's first step: finish them (made now if the host did not) */
