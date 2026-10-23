@@ -25,6 +25,9 @@
 #include "lightkeep.h"
 #include "render_int.h"
 #include "cloudtex.h"
+#ifdef LK_GOV_DEBUG
+#include <stdio.h>
+#endif
 #include <math.h>
 
 #ifdef LK_HOT_SRAM
@@ -48,6 +51,23 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #endif
 #ifndef LK_EDGE4
 #define LK_EDGE4 1                         /* the same for the rays midway along the edges of a coarse cell that splits (coarse_row()) */
+#endif
+#ifndef LK_GOV
+#define LK_GOV 0                           /* 1: a frame governor (render_gov_step): when the last whole frame traced more than LK_GOV_HI rays the picture steps down one of LK_GOV_MAX levels (1 flat fill at any distance, 2 coarse edges everywhere, 3 water, leaves and plants flat, 4 flat past a change of plane, 5 flat wherever the four depths are alike), back up under LK_GOV_LO */
+#endif
+#ifndef LK_GOV_HI
+#define LK_GOV_HI 3200                     /* rays a frame: the walk, turn and tree scenes cost 15-20 M insns at 4.7-6.7k, still and night 10-11 M at 3.6-4.2k (an 8 M floor of filling and colouring, 1.5-2k a ray over it) */
+#endif
+#ifndef LK_GOV_LO
+#define LK_GOV_LO 2400                     /* (to go finer: under this, and the finer level's last count, if recent, under HI) */
+#endif
+#define LK_GOV_MAX 5
+#if LK_GOV
+#define GOV_LVL gov_lvl
+#define GOV_RAM (sizeof gov_rays + sizeof gov_hold + sizeof gov_whole + sizeof gov_seen + sizeof gov_at + sizeof gov_t)
+#else
+#define GOV_LVL 0
+#define GOV_RAM 0
 #endif
 #ifndef LK_PERSP
 #define LK_PERSP 1                         /* a coarse cell's texel by the plane's own perspective, not a straight line between the corners */
@@ -568,6 +588,14 @@ static int wet_k = 256;                     /* rain on the open land: what is un
 void render_wet(int w) { wet_k = 256 - (w >> 5) * 72 / 7; }   /* soaked: 28% darker, as wet soil, sand, stone (water in the pores); 8 steps, as the view's sig */
 static bool wflow_seen;                    /* this frame: some window column holds flowing water */
 static bool flow_drawn;                    /* moving water in the view (since the last whole-view draw) */
+uint8_t gov_lvl;                           /* the governor's level now (0: the full picture); set between frames, read by every core */
+#if LK_GOV
+static uint32_t gov_rays[NCORES];          /* rays this core traced since the last render_gov_step */
+static uint8_t gov_hold;                   /* frames before the level may change again */
+static uint32_t gov_seen[LK_GOV_MAX + 1];  /* the rays of the last whole frame at each level, and when (gov_t): a finer level that cost too much a moment ago is not tried again at once */
+static uint32_t gov_at[LK_GOV_MAX + 1], gov_t;
+static bool gov_whole;                     /* the last frame drew all of the view: its rays are the cost of a view */
+#endif
 static uint32_t rgen, cam_gen = ~0u;       /* a frame's number (render_frame); the frame cam was set up for */
 
 #define FLOW_FALL 10                       /* hit_t.flow: 0 none, 1 + (fx + 1) * 3 + (fz + 1) downhill, falling */
@@ -2641,6 +2669,9 @@ static int st_why(const samp_t *A, const samp_t *B, const samp_t *C, const samp_
 static inline __attribute__((always_inline)) void trace(int i, int j, bool map, samp_t *s)
 {
     ST(RAYS);
+#if LK_GOV
+    gov_rays[CORE]++;
+#endif
     float a = cam.tv * (1.0f - (2.0f * (float)j + 1.0f) * (1.0f / RH));
     float b = cam.th * ((2.0f * (float)i + 1.0f) * (1.0f / RW) - 1.0f);
     if (map) { map_trace(b, a, s); return; }
@@ -2867,6 +2898,32 @@ void render_frame(bool whole)
     rgen++;
     sm_build();
     if (whole) flow_drawn = false;
+#if LK_GOV
+    gov_whole = whole;
+#endif
+}
+
+/* The governor: before a frame is planned, from the rays the last one traced (the same count on every host: no clock). Only a frame that
+   drew the whole view says what a view costs; one level a step, and a wait after it, so the picture does not flicker between two. */
+void render_gov_step(void)
+{
+#if LK_GOV
+#ifdef LK_GOV_FIX
+    gov_lvl = LK_GOV_FIX; return;                         /* (tests: one level for good) */
+#endif
+    uint32_t n = 0;
+    for (int c = 0; c < NCORES; c++) { n += gov_rays[c]; gov_rays[c] = 0; }
+    if (!gov_whole) return;
+    gov_whole = false;
+    gov_t++;
+    gov_seen[gov_lvl] = n; gov_at[gov_lvl] = gov_t;
+    if (gov_hold) { gov_hold--; return; }
+#ifdef LK_GOV_DEBUG
+    fprintf(stderr, "gov t=%u lvl=%d rays=%u\n", (unsigned)gov_t, gov_lvl, (unsigned)n);
+#endif
+    if (n > LK_GOV_HI && gov_lvl < LK_GOV_MAX) { gov_lvl++; gov_hold = 3; }
+    else if (n < LK_GOV_LO && gov_lvl > 0 && !(gov_at[gov_lvl - 1] && gov_t - gov_at[gov_lvl - 1] < 150 && gov_seen[gov_lvl - 1] > LK_GOV_HI)) { gov_lvl--; gov_hold = 8; }
+#endif
 }
 
 /* Two corners that share a key (one face of one block, lit alike; a sky or fog miss of the same kind) and are not water or a plant: the ray
@@ -2880,7 +2937,7 @@ static inline bool edge_eq(const samp_t *a, const samp_t *b)
 
 /* The same for the middle of a coarse cell's edge (twice as far between corners): only a solid face, not a leaf's see-through wall (a gap
    between its corners shows) or a plant. */
-static inline bool edge_eq4(const samp_t *a, const samp_t *b) { return edge_eq(a, b) && (!a->key || (a->b != LEAVES && (bflag[a->b] & F_SOLID))); }
+static inline bool edge_eq4(const samp_t *a, const samp_t *b) { return edge_eq(a, b) && (GOV_LVL >= 2 || !a->key || (a->b != LEAVES && (bflag[a->b] & F_SOLID))); }
 
 /* The sample midway between two corners of one key, as a ray there would give it: a plane's 1/t, u/t, v/t are straight lines of the screen. */
 static inline void mid_samp(const samp_t *a, const samp_t *b, samp_t *m)
@@ -3078,13 +3135,20 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
 #endif
 static inline bool flat4(const samp_t *A, const samp_t *B, const samp_t *C, const samp_t *D)
 {
-    if ((((unsigned)(A->key ^ B->key) | (unsigned)(A->key ^ C->key) | (unsigned)(A->key ^ D->key)) & ~(unsigned)(LK_L4MASK | 1u << 27)) != 0) return false;
-    { int n27 = ((A->key >> 27) & 1) + ((B->key >> 27) & 1) + ((C->key >> 27) & 1) + ((D->key >> 27) & 1); if (n27 == 2) return false; }   /* (a sun shadow's edge across the cell, two against two: the cell splits; one against three it blends, the odd corner's spot) */
+    const int gl = GOV_LVL;                                     /* (the governor's level: 0 is the full picture, 4 flat wherever a block and its face match) */
+    const unsigned ign = (unsigned)(LK_L4MASK | 1u << 27) | (gl >= 5 ? ~0u : gl >= 4 ? 0x07FFF800u : 0u);   /* (key bits that may differ: light, a sun shadow; at 4 the plane and texture too) */
+    if ((((unsigned)(A->key ^ B->key) | (unsigned)(A->key ^ C->key) | (unsigned)(A->key ^ D->key)) & ~ign) != 0) return false;
+    if (gl < 4) { int n27 = ((A->key >> 27) & 1) + ((B->key >> 27) & 1) + ((C->key >> 27) & 1) + ((D->key >> 27) & 1); if (n27 == 2) return false; }   /* (a sun shadow's edge across the cell, two against two: the cell splits; one against three it blends, the odd corner's spot) */
     if (A->key != B->key || A->key != C->key || A->key != D->key) { if (!A->key || !B->key || !C->key || !D->key) return false; }
+    if (gl >= 5 && A->key && B->key && C->key && D->key) {          /* last resort: any four hits at alike depths are one patch of A's block */
+        int tl = A->t < B->t ? A->t : B->t, th = A->t > B->t ? A->t : B->t;
+        if (C->t < tl) tl = C->t; if (C->t > th) th = C->t; if (D->t < tl) tl = D->t; if (D->t > th) th = D->t;
+        return th < TCAP && th * 2 <= tl * 3;
+    }
     if (!A->key) return (A->t >= TCAP) == (B->t >= TCAP) && (A->t >= TCAP) == (C->t >= TCAP) && (A->t >= TCAP) == (D->t >= TCAP);   /* (sky and fog misses never share a patch) */
-    if (!(A->b != WATER && !(bflag[A->b] & F_CROSS) && A->t < TCAP && B->t < TCAP && C->t < TCAP && D->t < TCAP)) return false;
+    if (!((gl >= 3 || (A->b != WATER && !(bflag[A->b] & F_CROSS))) && A->t < TCAP && B->t < TCAP && C->t < TCAP && D->t < TCAP)) return false;
     int tx = A->t > B->t ? A->t : B->t; if (C->t > tx) tx = C->t; if (D->t > tx) tx = D->t;
-    if (tx > LK_FLAT_FAR * ONE) return false;                   /* (near the camera a texel is many pixels: a corner's miss shows; measured on 60 frames: no guard 0.49% of pixels visibly off and 6209 rays a frame, 8 blocks 0.44% and 6304, 6 blocks 0.40% and 6408) */
+    if (gl < 1 && tx > LK_FLAT_FAR * ONE) return false;                   /* (near the camera a texel is many pixels: a corner's miss shows; measured on 60 frames: no guard 0.49% of pixels visibly off and 6209 rays a frame, 8 blocks 0.44% and 6304, 6 blocks 0.40% and 6408) */
     return true;
 }
 
@@ -3136,7 +3200,7 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
     for (int k = 0; k < NC; k++) {
         if (!split[k]) {
             cell(fb, CG, LG2 + 1, true, k * CG, ja, 2 * k, CG / G, &top_row[2 * k], &top_row[2 * k + 2], &bot_row[2 * k], &bot_row[2 * k + 2],
-                 32, 32, 32, 32, rmask, map, part, cat, cmt, cab, cmb);
+                 GOV_LVL >= 3 ? sw[2 * k] : 32, GOV_LVL >= 3 ? sw[2 * k + 2] : 32, GOV_LVL >= 3 ? sw[2 * k] : 32, GOV_LVL >= 3 ? sw[2 * k + 2] : 32, rmask, map, part, cat, cmt, cab, cmb);
             mv = false;
             continue;
         }
@@ -3248,7 +3312,7 @@ int render_stats(uint32_t *out, const char *const **names)
 size_t render_ram(void)
 {
     return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_q + sizeof wall_col + sizeof wall_hot + sizeof wall_breath + sizeof wall_drawn + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof fixed_pool + sizeof fixed_at + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
-           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens + sizeof aomemo + sizeof sm_tab + sizeof sm + sizeof sm_uses;
+           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens + sizeof aomemo + sizeof gov_lvl + GOV_RAM + sizeof sm_tab + sizeof sm + sizeof sm_uses;
 }
 
 void render_init(void) { tex_init(); sprites_init(); }

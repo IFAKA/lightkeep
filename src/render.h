@@ -13,6 +13,8 @@ void render_creature_tones(int type, uint8_t lit[3], uint8_t shade[3]);   /* tes
 void render_creature_info(int type, int *tw, int *th, float *bw, float *bh, int *frames);   /* tests: texels, blocks, frames */                    /* textures and sprites */
 void cam_setup(void);
 void render_rows(uint16_t *fb, int y0, int y1);   /* screen rows of the 3D view */
+void render_gov_step(void);                /* before a frame is planned: the governor reads the last frame's rays and may change the picture's level (LK_GOV) */
+extern uint8_t gov_lvl;                    /* the picture's level now: 0 is the full one (it is part of the view's signature: a change redraws it) */
 void render_frame(bool whole);             /* a frame starts drawing (whole: all of the view) */
 void view_fade(uint16_t *fb, int y0, int y1, int k);   /* those rows toward black: k of 30 is how much is left (0 = black) */
 void view_weather(uint16_t *fb, int y0, int y1);   /* rain or snow over those rows, while a front is over you */

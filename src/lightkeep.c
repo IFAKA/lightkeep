@@ -1622,6 +1622,7 @@ typedef struct {
     uint32_t sky;                          /* the moon's place, a falling star */
     int season;
     uint16_t skyc;
+    uint8_t gov;                           /* the governor's level */
 } vsig_t;
 
 static vsig_t shown_v;
@@ -1637,6 +1638,7 @@ static void make_vsig(vsig_t *v)
     memset(v, 0, sizeof *v);
     rect_t tb;
     if (!title_band(&tb)) { v->x = e.x; v->y = e.y; v->z = e.z; v->yaw = e.yaw; v->pitch = e.pitch; v->th = e.th; }   /* (the title's turn is drawn a band a frame, not by a view change) */
+    v->gov = gov_lvl;
     v->ver = world_ver; v->mobs = mobs_sig(); v->held = hl_ver; v->sky_S = sky_S; v->crack = crack_stage;
     v->mood = mood.cave | mood.tense << 8;
     v->tx = tgt_x; v->ty = tgt_y; v->tz = tgt_z; v->skyc = sky_col;
@@ -1778,6 +1780,7 @@ void game_plan(dirty_t *dirty)
 {
     dirty->n = 0;
     grabbing = photo_grab_begin();
+    render_gov_step();
     rect_t mr = menu_panel();
     vsig_t v;
     make_vsig(&v);
