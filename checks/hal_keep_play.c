@@ -535,6 +535,7 @@ int main(void)
     }
 
     /* ---------- trees' lives, in a new world ---------- */
+    chosen_seed = 221398116;                               /* (a fixed world: the random one comes from the frames and keys so far, and a poor-wood one has under 10 trees in the window) */
     start_world(3, MODE_SURVIVAL);
     idle(3);
     sx = ffloor(M.sx); sz = ffloor(M.sz);
