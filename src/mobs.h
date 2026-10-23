@@ -5,25 +5,24 @@
 #define LK_MOBS_H
 
 /* ---------- mobs (mobs.c) ---------- */
-enum { MOB_GLOOM = 1, MOB_BOAR, MOB_BUNNY, MOB_OWL, MOB_FOX, NMOB };   /* the owl: only as the giant tree's gift; the fox: the land's hunter */
+enum { MOB_BOAR = 2, MOB_BUNNY, MOB_OWL, MOB_FOX, NMOB };   /* (1 was the Gloom: the ids are kept, saves hold them) the owl: only as the giant tree's gift; the fox: the land's hunter */
 typedef struct mob_s {
     uint8_t type, hurt, flee, pet;         /* pet: 1..MAX_PETS = stands for M.pets[pet - 1] */
-    uint8_t wett, shake, pad0, pad1;       /* pets: wet-fur timer (frames), shake-dry timer; pad0: a pet soaking, a Gloom on the trail; a raider: its leg and (pad1) the nearest it came, for stuck */
+    uint8_t wett, shake, pad0, pad1;       /* pets: wet-fur timer (frames), shake-dry timer; pad0: a pet soaking; a raider: its leg and (pad1) the nearest it came, for stuck */
     uint8_t fed, love, hat, dying;         /* treats given (taming; a pet: lying by its favourite block), hearts timer, hat (not pets: photos), death timer */
     uint8_t room, pad2, pad3, pad4;        /* a vault's hunter: 1 + its room (vaults.c; pad1 its place in the pack), 0 not; pad2: 1 + a raider's kind (trait bits); pad3: a raider's walk (DKR_ON | ..., siege.h); pad4: a ruin's room's */
     float   x, y, z, vy, mx, mz, kx, kz;   /* position, fall speed, walk and knockback per frame */
-    int16_t hp, cd, think, stuck;          /* stuck: frames without getting on (a Gloom, a raider, a fox's dash, a pet) */
+    int16_t hp, cd, think, stuck;          /* stuck: frames without getting on (a raider, a fox's dash, a pet) */
     uint8_t gene, home, body;              /* a wild one's: its mass (eco.c, log 0.1..500 kg), its birthplace's cold << 4 | wet (0..15 each),
                                               1 + its body trait as born (kinds.c kind_trait; 0 none: its land's) */
-    float   best;                          /* a chasing Gloom: the nearest it has come (squared); stuck: frames without getting nearer; think: rest after a failed search (mobs.c, gloom_steer) */
+    float   best;                          /* a wild one: 1 gone under cover from the rain; a hunter: the game hour it last decided whether it comes (hunter_mind) */
 } mob_t;
 #define MAX_MOBS 8
 #define YOUNG_K  0.6f                      /* a wild one's young: its size beside a grown one */
 #define DIE_WINTER 30                       /* a grown wild one grows old: one minute in this in winter, */
 #define DIE_YEAR 200                        /* one in this the rest of the year */
 #define OLD_DIE  4                          /* an old one dies of its age: one minute in this (in winter, OLD_DIE / 2) */
-#define SHELTER_RAIN 96                    /* rain this heavy (climate_wet): wild ones go under cover, one fewer comes out; at night one more Gloom */
-#define STORM_RAIN 160                     /* a storm this dark: the sun burns a Gloom a third as fast */
+#define SHELTER_RAIN 96                    /* rain this heavy (climate_wet): wild ones go under cover, one fewer comes out */
 #define FOX_RATE 12                        /* a fox's chance on a spawn's try, /1024 where hunters are the usual (3x at dusk) */
 #define WILD_LAMBDA 531                    /* groups of grazers out near you at dawn where they are the usual, /256: 2.1, so the model's 0.69 in sight (P = 1 - e^-0.69 = 50%, an open grassland's dawn) with a third of those out in the open line of sight (build/walk) */
 #define WILD_NOON  32                       /* grazers out at midday, per 256 of dawn's (an eighth: the model's midday 0.14 against dawn's 0.69, and the third in sight more at dawn) */
@@ -65,7 +64,6 @@ int  mob_need(const mob_t *m);
 int  mob_bite(int gene);                          /* hearts a hunter of this kind bites for, guarding its den: 3 x (kg / 40)^(1/3), 1..5 */
 bool mob_unseen(const mob_t *o);                 /* out of your sight: far, off to the side or behind, or you in a cave (mobs.c) */
 int  mob_slot(int need);
-extern bool gloom_ways;                    /* a Gloom steers round what is in its way (mobs.c); tests: false = the straight chase */
 extern bool wild_rest;                     /* more grazers out than the hour holds: one goes to rest (mobs.c); tests that place their own: false */
 void mobs_clear(void);
 void mobs_update(uint32_t frame);
@@ -87,9 +85,9 @@ enum { PA_TRICK, PA_REST, PA_DIG, PA_HEAR };      /* what a pet did on its own (
 void pet_bond(int p, int n);                      /* pet p grows closer by n */
 void pets_saw_place(int id);                      /* a block was placed: pets near learn a favourite */
 _Static_assert(MAX_PETS == 4, "meta_t: fav[] took a uint32_t's place");
-bool sun_near(float x, float z, int r);           /* a sun stone within r blocks (sideways) */
 int  director_tension(void);                      /* 0..10000: how near the nearest hungry hunter is (none: easing to 0) */
 void director_set(int t);                         /* (the checks set it; it eases off from there) */
+void director_hunted(int on);                    /* tests: hunters on you (director_danger), until the next frame's look */
 int  director_danger(int *out);                    /* *out: hungry hunters on you now; returns their pack (0: none) */
 const char *mob_name(int type);
 void pet_name(const pet_t *p, char *out);         /* 0-terminated, up to 8 letters */

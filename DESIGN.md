@@ -198,8 +198,7 @@ when wet. Snow on open ground walks a fifth slower. Not saved: a loaded world st
 logs each change of the body's state (TK_BODY) and a heart lost to the cold (TK_HURT "cold").
 The wild and the weather (mobs.c, milestone 16): in heavy rain a wild bunny or boar goes under cover (a tree's
 leaves or a roof within 6 blocks) and stays there until the rain eases, as deer and hares take to trees; one fewer
-comes out. A storm's dark makes the noon sun take three times as long to burn a Gloom in the open
-(build/wild). Trail TK_WILD.
+comes out (build/wild). Trail TK_WILD.
 
 Moonlight (sky.c, mobs.c, milestone 16): the real date's moon lights the night. In the week round full moon a clear
 night is a step lighter (daylight 2, a lighter blue sky, only the brightest stars), and the grazers come out to graze; in the week round new moon the
@@ -449,8 +448,8 @@ rises, so a shaded side is no longer a flat grey of the same hue. None in caves,
 
 Fights: an attack charges (a bar under the cross); one too soon does less (damage x 0.2 + 0.8 c²), and holding
 the button swings at full charge. A swing at nothing is a miss and starts the charge over too, so the bar shows it. Sword 0.6 s for 5 / 7 / 10 (wood, stone, iron), axe 1 s for 7 / 10 / 14,
-pickaxe 0.8 s, hand 0.27 s for 1 (items.c). Each sword tier saves a hit on a Gloom (20 hp: 4, 3, 2 hits).
-A Gloom walks straight at you; stuck 1 s it steps aside, stuck 3 s it searches a way round (A* over a 25 x 25 window, 250 nodes, 6 a frame; a wall or a cup does not hold it, a player walled in does: it rests 6 s between searches). Raiders keep their own trail (mobs.c, gloom_steer).
+pickaxe 0.8 s, hand 0.27 s for 1 (items.c). Each sword tier saves a hit on a 20-hp beast (4, 3, 2 hits).
+No creature is sent at you (LIFE.md 13-16): every danger is one of the land's hunters, by its mass, hunger, pack and boldness. So a bed sleeps you to the morning unless hungry hunters are on you (the HUD's danger box: HUNTERS ARE WATCHING); the giant tree's owl hoots at a hunter that could take you; the desert's sun stone is a light that needs no fuel (the shy keep off a light, as from a torch); the goal DEFEAT 5 HUNTERS counts hunters you killed (each leaves its cell's grazers more room). A hunter's bite is logged as its own cause (HC_BITE, build/report).
 Iron is the top tier on purpose: past it the night does not soften (a hunter reads your light, not your sword), and a town's hunters are the cell's own (their hp by their mass):
 the night is won at the mouths, so what grows next is lights, towns and regions, not the sword.
 

@@ -537,7 +537,7 @@ static void recipe(int id)
         else grains(1500, 4000, 3, 0.9f, 1.04f, 2, 1, 120, 480, 0, 10);
         break;
     /* creatures */
-    case SFX_MOB_HURT:    grains(700, 1300, 5.5f, 0.2f, 1.02f, 10, 0.9f, 180, 1800, 0, 5); BND(700, 500, 80, 1200, 0); break;   /* a Gloom's yelp: the growl's throat, high and short */
+    case SFX_MOB_HURT:    grains(700, 1300, 5.5f, 0.2f, 1.02f, 10, 0.9f, 180, 1800, 0, 5); BND(700, 500, 80, 1200, 0); break;   /* a yelp: the growl's throat, high and short (no caller since the Gloom went) */
     case SFX_GROWL:                                      /* a throat: uneven pulses at 75 Hz, each rings the mouth at its own pitch (rough), the breath under it */
         end_log2 = -2.5f;
         grains(500, 1100, 13.3f, 0.15f, 1.004f, 20, 0.9f, 600, 2200, 0, 150); vx(W_BAND, 0.5f, 640, 500, 600, 1100, 0, 150);

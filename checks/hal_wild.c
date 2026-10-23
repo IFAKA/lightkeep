@@ -36,7 +36,7 @@ static int put(int type, float x, float z)
 {
     for (int i = 0; i < MAX_MOBS; i++) if (!mobs[i].type) {
         memset(&mobs[i], 0, sizeof mobs[i]);
-        mobs[i].type = (uint8_t)type; mobs[i].hp = type == MOB_GLOOM ? 20 : 10; mobs[i].gene = type == MOB_BOAR ? 160 : 100;   /* a bunny's 3.4 kg, a boar's 27 */
+        mobs[i].type = (uint8_t)type; mobs[i].hp = 10; mobs[i].gene = type == MOB_BOAR ? 160 : 100;   /* a bunny's 3.4 kg, a boar's 27 */
         mobs[i].x = x; mobs[i].y = (float)gy; mobs[i].z = z;
         return i;
     }
@@ -79,18 +79,6 @@ int main(void)
             CHECK(covered(&mobs[b]) && covered(&mobs[o]), "... and stay there while it rains");
         }
     }
-
-    /* ---------- a storm's dark ---------- */
-    int life[2];
-    for (int storm = 0; storm < 2; storm++) {
-        mobs_clear();
-        climate_hold(storm ? 220 : 0, 0);
-        int g = put(MOB_GLOOM, (float)sx - 3.5f, (float)sz + 4.5f), t = 0;
-        while (t < 120 * TARGET_FPS && mobs[g].type == MOB_GLOOM && !mobs[g].dying) { M.tod = LK_DAY_LEN / 3; P.hp = 20; step(); t++; }
-        life[storm] = t;
-    }
-    printf("a Gloom in the noon sun: burnt in %d frames, in a storm %d\n", life[0], life[1]);
-    CHECK(life[1] * 2 >= life[0] * 5, "a storm: the sun takes 2.5x as long to burn a Gloom (%d, %d)", life[0], life[1]);
 
     /* ---------- the grazers' numbers (how many there are: build/life) ---------- */
     float hi = 0, lo = 0;                                  /* groups out at dawn, averaged over the rounding's dice */

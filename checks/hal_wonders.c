@@ -179,7 +179,7 @@ static double passives(int n)
     for (int f = 0; f < n; f++) {
         M.tod = LK_DAY_LEN / 4;
         sim();
-        for (int i = 0; i < MAX_MOBS; i++) sum += mobs[i].type && !mobs[i].pet && mobs[i].type != MOB_GLOOM;
+        for (int i = 0; i < MAX_MOBS; i++) sum += mobs[i].type && !mobs[i].pet;
     }
     return sum / n;
 }
@@ -279,7 +279,6 @@ int main(int argc, char **argv)
         CHECK(!guide_on(&k, &gx, &gz) && !toast_has("FIND THE"), "come upon a tower: no arrow, no words on its light");
         for (int t = 0; t < (int)ARRIVE_STUCK + 30; t += 30) {   /* looking about, kept safe (the night would end it) */
             P.hp = 20; P.food = 20; P.air = 300; P.flying = true;
-            for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM) mobs[i].type = 0;
             idle(30);
         }
         P.flying = false;
@@ -397,21 +396,13 @@ int main(int argc, char **argv)
     bell_dist = -1;
     for (int i = 0; i < 60 && bell_dist < 0; i++) idle(1);
     CHECK(bell_dist >= 0, "the gem bell rang (%d)", bell_dist);
-    /* a sun stone: a Gloom near it burns */
+    /* a sun stone: a light (the shy hunters keep off a light: eco_bold, build/harm) */
     stand(M.sx, M.sy, M.sz);
-    S.nights = NIGHTS_NORMAL;
-    M.tod = LK_DAY_LEN * 3 / 4;
-    int fx0 = ffloor(P.x) + 2, fz0 = ffloor(P.z);
-    set_block(fx0, colh_at(fx0, fz0), fz0, SUNSTONE);
-    mobs[MAX_MOBS - 1] = (mob_t){0};
-    mobs[MAX_MOBS - 1].type = MOB_GLOOM; mobs[MAX_MOBS - 1].hp = 20;
-    mobs[MAX_MOBS - 1].x = P.x + 5; mobs[MAX_MOBS - 1].y = P.y; mobs[MAX_MOBS - 1].z = P.z;
-    idle(40);
-    CHECK(mobs[MAX_MOBS - 1].type != MOB_GLOOM || mobs[MAX_MOBS - 1].hp < 20, "a Gloom near a sun stone burns (hp %d)", mobs[MAX_MOBS - 1].hp);
-    CHECK(sun_near(P.x, P.z, 12), "and Glooms are not made within 12 blocks of it");
-    S.nights = NIGHTS_NONE;
-    M.tod = LK_DAY_LEN / 4;
-    for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_GLOOM) mobs[i].type = 0;
+    int fx0 = ffloor(P.x) + 2, fz0 = ffloor(P.z), fy0 = colh_at(fx0, fz0);
+    set_block(fx0, fy0, fz0, SUNSTONE);
+    idle(2);
+    int sl = cell_light(vox[col_of(fx0, fz0) * WH + fy0 + 1]);
+    CHECK(sl >= 6, "a sun stone shines (its light %d of 7 over it, not the sky's)", sl);
 
     /* ---------- the LIGHTS tab: A guides to the next; the star chart picks another ---------- */
     guide_off();

@@ -103,7 +103,7 @@ enum {
     LIGHT, GOLDLIGHT,                      /* a wonder's old light, asleep (a golden one: richer); use it to light it */
     LIT,                                   /* an old light that was lit: shines, and stands in the sky as a pillar */
     CRYSTAL, SANDSTONE, ICE,               /* what the geodes, desert temples and frost shrines are made of */
-    SUNSTONE,                              /* the desert's gift: shines, and no Gloom comes near it */
+    SUNSTONE,                              /* the desert's gift: a light that keeps the shy hunters off */
     BLOOM,                                 /* a woken land's flower (lands.c): glows; its look is its land's (faces 0..3) */
     NBLOCK
 };

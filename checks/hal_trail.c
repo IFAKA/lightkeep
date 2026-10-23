@@ -122,11 +122,11 @@ int main(int argc, char **argv)
     begin(1, -1);
     secs(6);
     float y0 = P.y;
-    P.hurt_t = 0; P.y -= 12; player_hurt(1, 0, 0, HC_GLOOM); P.y = y0;      /* a Gloom, underground by day */
+    P.hurt_t = 0; P.y -= 12; player_hurt(1, 0, 0, HC_BITE); P.y = y0;       /* a bite, underground by day */
     idle(TARGET_FPS);
     quit_card();
     uint32_t n2 = written();
-    CHECK(find(n1, n2, TK_HURT, HC_GLOOM | TW_UNDER) > 0, "a hurt keeps where: underground, by day");
+    CHECK(find(n1, n2, TK_HURT, HC_BITE | TW_UNDER) > 0, "a hurt keeps where: underground, by day");
     CHECK(n2 > n1 && ev_at(n1).kind == TK_VISIT && ev_at(n1).t == 2 && ev_at(n2 - 1).kind == TK_END, "after a restart: visit 2 from %u to %u", n1, n2);
 
     if (argc > 1) {

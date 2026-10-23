@@ -47,7 +47,7 @@ bool ruin_chest(int x, int y, int z, loot_t *out, int *n) { (void)x; (void)y; (v
 static const char *const act_name[NDA] = {"move", "dig", "build", "fight", "photo", "menu", "still", "idle"};
 static const char *const end_name[] = {"switched off", "goodbye card", "time limit", "title", "window closed"};
 static const char *const why_name[NDW] = {"no answer", "it's late", "did what I wanted", "nothing new", "too hard", "didn't know what to do"};
-static const char *const ev_name[NDV] = {"nothing", "mined", "placed", "Gloom defeated", "photo", "find", "goal", "pet tamed",
+static const char *const ev_name[NDV] = {"nothing", "mined", "placed", "hunter defeated", "photo", "find", "goal", "pet tamed",
                                          "pet's photo", "light lit", "hurt", "died"};
 
 static int cmp_seq(const void *a, const void *b)
@@ -177,8 +177,8 @@ static const char *const btn_name[16] = {"up", "down", "left", "right", "A", "B"
                                          "sneak", "key Q", "key R", "wheel"};
 static const char *const te_name[NTE] = {"crafts", "craft all", "nothing to craft", "bag moves", "sorts", "trashed", "untrashed",
                                          "bag full", "toasts", "hotbar picks", "jumps", "trips by light", "plans", "sleeps"};
-const char *const hc_name[NHC] = {"other", "Gloom", "falls", "drowning", "hunger"};
-const char *const kind_name[8] = {"-", "Gloom", "boar", "bunny", "owl", "fox", "?", "?"};
+const char *const hc_name[NHC] = {"other", "bites", "falls", "drowning", "hunger"};
+const char *const kind_name[8] = {"-", "Gloom (old)", "boar", "bunny", "owl", "fox", "?", "?"};
 
 static int med16(const tally_t *t, int n, size_t off)      /* the median of a uint16 field over the visits that have it */
 {

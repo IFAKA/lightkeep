@@ -600,9 +600,6 @@ static const art_t creature_art[NMOB] = {
     [0] = {{"..aaaa..", ".aaaaaa.", ".abbbba.", ".bcbbcb.", ".bbbbbb.", "..bbbb..", ".dddddd.", "dddddddd",
             "bddddddb", "bddddddb", "b.dddd.b", "..eeee..", "..e..e..", "..e..e..", "..e..e..", ".cc..cc."},
            8, 16, {{90, 55, 30}, {235, 190, 150}, {30, 30, 35}, {60, 160, 220}, {50, 60, 120}}, 0.9f, 1.8f, 1, -3},
-    [MOB_GLOOM] = {{"..aaaa..", ".aaaaaa.", ".acaaca.", ".aaaaaa.", "..aaaa..", "..bbbb..", "bbbbbbbb", "b.bbbb.b",
-                    "b.bbbb.b", "b.bbbb.b", "a.bbbb.a", "..bbbb..", "..b..b..", "..b..b..", "..b..b..", ".aa..aa."},
-                   8, 16, {{50, 40, 70}, {85, 75, 105}, {120, 255, 230}, {0, 0, 0}, {0, 0, 0}}, 0.9f, 1.8f, 1, -3},
     /* Milestone 8: every creature at the world's 8 texels a block (a block's face is 8 x 8), shadows
        shifted cool and toward purple, not just darker ('f'), and a walk of two frames (creature_walk).
        The wild grazers are not here: each is painted from its genes (kinds.c, kind_drawn). */
@@ -612,7 +609,6 @@ static const art_t creature_art[NMOB] = {
 /* The walk: the bottom rows of its two frames (it steps as it goes: the frame follows the ground it covers). */
 typedef struct { uint8_t n; const char *rows[2][4]; } gait_t;
 static const gait_t creature_walk[NMOB] = {
-    [MOB_GLOOM] = {4, {{"..b..b..", ".b....b.", ".b....b.", "aa....aa"}, {"..b..b..", "...bb...", "...bb...", "..aaaa.."}}},
     [MOB_OWL]   = {1, {{"d...d."}, {".d...d"}}},
 };
 static const uint8_t creature_legs[NMOB] = {[MOB_OWL] = 1};   /* bottom rows a sitting pet tucks under */
@@ -651,17 +647,17 @@ static const art_t puff_art[2] = {                       /* a dead mob's smoke: 
     {{"..a..", ".a.a.", "a...a", ".a.a.", "..a.."}, 5, 5, {{215, 215, 225}}, 0, 0, 0, 0},
 };
 
-#define NFIXED 3                           /* the drawn ones: the player, the Gloom, the owl */
-static int fixed_of(int type) { return type == MOB_OWL ? 2 : type; }
+#define NFIXED 2                           /* the drawn ones: the player, the owl */
+static int fixed_of(int type) { return type == MOB_OWL ? 1 : type; }
 static uint8_t gen_px[MAX_MOBS + 1][KIND_W * KIND_H / 2];   /* this frame's painted wild ones (kinds.c), one a mob, two texels a byte (0..6 each) */
-/* The drawn ones' frames, packed: the player one (it has no gait), the Gloom four, the owl four of its 6 x 6. */
-#define FIXED_PX (16 * 8 + 4 * 16 * 8 + 4 * 6 * 6)
+/* The drawn ones' frames, packed: the player one (it has no gait), the owl four of its 6 x 6. */
+#define FIXED_PX (16 * 8 + 4 * 6 * 6)
 static uint8_t fixed_pool[FIXED_PX];
 static uint16_t fixed_at[NFIXED];          /* where each one's frames start in the pool */
 static const uint8_t *fixed_px(int q, int frame)
 {
-    const art_t *a = &creature_art[q == 2 ? MOB_OWL : q];
-    return fixed_pool + fixed_at[q] + (creature_walk[q == 2 ? MOB_OWL : q].n ? frame * a->w * a->h : 0);
+    const art_t *a = &creature_art[q == 1 ? MOB_OWL : q];
+    return fixed_pool + fixed_at[q] + (creature_walk[q == 1 ? MOB_OWL : q].n ? frame * a->w * a->h : 0);
 }
 static uint8_t back_px[16 * 8], side_px[16 * 8], hat_px[NHAT][4 * 6], heart_px[4 * 5], drop_px[1 * 2], puff_px[2][5 * 5];
 
@@ -678,7 +674,7 @@ static void sprites_init(void)
 {
     int at = 0;
     for (int t = 0; t < NMOB; t++) {
-        if (kind_drawn(t)) continue;
+        if (kind_drawn(t) || !creature_art[t].w) continue;   /* (1: none, it was the Gloom) */
         const art_t *a = &creature_art[t];
         const gait_t *w = &creature_walk[t];
         int q = fixed_of(t), n = a->w * a->h;
@@ -887,11 +883,11 @@ static void add_sprite(const mob_t *m)
     v.t = (int)(zc * ONE);
     /* side view: face the way it walks (the player: only in profile), seen from the camera */
     float side = m->mx * cam.rx + m->mz * cam.rz;
-    v.flip = (m->type == 0 ? profile && side < 0 : m->type != MOB_GLOOM && side < 0) | (nib ? VIS_NIB : 0);
+    v.flip = (m->type == 0 ? profile && side < 0 : side < 0) | (nib ? VIS_NIB : 0);
     int lvl = light_at(ffloor(m->x), ffloor(m->y + 0.5f), ffloor(m->z)), fog = fog_of(v.t);
     bool glow = m->pet && M.pets[m->pet - 1].bond >= BOND_GLOW && lvl < 4;   /* a close pet glows faintly in the dark */
     if (glow) lvl = 4;
-    set_pal(&v, a, lvl, fog, m->hurt != 0 || (m->dying && !mob_old(m)), m->type == MOB_GLOOM ? 2 : -1);   /* glowing eyes ignore the dark */
+    set_pal(&v, a, lvl, fog, m->hurt != 0 || (m->dying && !mob_old(m)), -1);
     if (mob_old(m)) for (int i = 1; i <= 6; i++) {           /* old: its coat greys */
         uint16_t c = v.pal[i];
         int l = ((c >> 11) * 8 * 77 + (c >> 5 & 63) * 4 * 150 + (c & 31) * 8 * 29) >> 8;
@@ -2754,7 +2750,7 @@ void render_fog_info(int *t0, uint16_t *c) { *t0 = cam.fog_t0; *c = cam.fogc; } 
 
 void render_creature_tones(int type, uint8_t lit[3], uint8_t shade[3])
 {
-    static const uint8_t tone[NMOB][2] = {{0, 4}, {1, 0}, {0, 5}, {0, 5}, {0, 5}, {0, 5}};   /* the body's colour, its shadow side's ('f'; the gloom's dark 'a') */
+    static const uint8_t tone[NMOB][2] = {{0, 4}, {0, 0}, {0, 5}, {0, 5}, {0, 5}, {0, 5}};   /* the body's colour, its shadow side's ('f'; 1: none) */
     const art_t *a = &creature_art[type];
     art_t g; uint8_t gp[KIND_W * KIND_H];
     if (kind_drawn(type)) { kind_art(type, 128, kind_typical(type), false, 0, &g, gp); a = &g; }   /* a typical one */

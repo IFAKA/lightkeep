@@ -4,7 +4,7 @@
  *
  * A visit is from opening a world to leaving it. Each second in it counts as one
  * kind of play, the first that fits: IDLE (nothing touched for 20 s), PHOTO (the
- * camera or the photos), MENU (any other screen), FIGHT (hurt, or a Gloom
+ * camera or the photos), MENU (any other screen), FIGHT (hurt, or a hunter
  * defeated), BUILD (a block placed), DIG (a block mined or being mined), MOVE (a
  * block and a half or more from a second ago), STILL (the rest: looking around,
  * waiting). After dark and underground are counted beside it. The record also has

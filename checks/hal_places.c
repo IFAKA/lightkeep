@@ -256,11 +256,12 @@ int main(int argc, char **argv)
     }
     CHECK(P.x > (float)bx + 0.3f && P.y >= (float)by + 0.5f - 1e-3f && maxy < (float)by + 0.6f, "stepped onto the bed without a jump (%.2f %.2f, highest %.2f)", P.x, P.y, maxy);
 
-    /* ---------- at night: a Gloom near stops sleep; alone, morning comes ---------- */
+    /* ---------- at night: hungry hunters on you stop sleep; alone, morning comes ---------- */
     M.tod = LK_DAY_LEN * 7 / 10;
-    mobs[0] = (mob_t){.type = MOB_GLOOM, .x = P.x + 3, .y = P.y, .z = P.z, .hp = 10};
+    director_hunted(1);
     use_bed(bx, by, bz);
-    CHECK((int)M.day == d0 && M.tod >= (uint32_t)LK_DAY_LEN * 7 / 10, "a Gloom near: no sleep (day %u)", M.day);
+    CHECK((int)M.day == d0 && M.tod >= (uint32_t)LK_DAY_LEN * 7 / 10, "a hunter on you: no sleep (day %u)", M.day);
+    director_hunted(0);
     mobs_clear();
     use_bed(bx, by, bz);
     idle(70);                                              /* asleep: the screen fades to black and back */

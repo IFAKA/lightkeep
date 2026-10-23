@@ -21,7 +21,7 @@ const album_t album[] = {
     IT(I_GEM), IT(BEACON),
     IT(PAINT0), IT(PAINT0 + 1), IT(PAINT0 + 2), IT(PAINT0 + 3), IT(PAINT0 + 4), IT(PAINT0 + 5),
     IT(PAINT0 + 6), IT(PAINT0 + 7), IT(PAINT0 + 8), IT(PAINT0 + 9), IT(PAINT0 + 10), IT(PAINT0 + 11),
-    {AL_MOB, MOB_BOAR}, {AL_MOB, MOB_BUNNY}, {AL_MOB, MOB_GLOOM},
+    {AL_MOB, MOB_BOAR}, {AL_MOB, MOB_BUNNY},
     {AL_PLACE, PL_PET}, {AL_PLACE, PL_DUNGEON}, {AL_PLACE, PL_DEEP}, {AL_PLACE, PL_PEAK},
     {AL_PLACE, PL_DESERT}, {AL_PLACE, PL_SEA}, {AL_PLACE, PL_BEACON},
     IT(DOOR), IT(BED),                         /* newer finds go last: a find is its place's bit in the profile */
@@ -112,7 +112,7 @@ const char *album_hint(int k)
 {
     if (album[k].kind == AL_PLACE) return album[k].id == PL_GIFT ? "BY DAY, A LANTERN BRINGS ONE" : album[k].id >= PL_LAND0 ? "LIGHT ITS WONDER, COME BACK TOMORROW" :
                                           album[k].id >= PL_ISLAND ? wonder_hint[album[k].id - PL_ISLAND] : place_hint[album[k].id];
-    if (album[k].kind == AL_MOB) return album[k].id == MOB_GLOOM ? "DEFEAT ONE AT NIGHT" : album[k].id == MOB_OWL ? "LIGHT A GIANT TREE" : album[k].id == MOB_FOX ? "WATCH THE GRASS AT DUSK" : "GO NEAR ONE ON GRASS";
+    if (album[k].kind == AL_MOB) return album[k].id == MOB_OWL ? "LIGHT A GIANT TREE" : album[k].id == MOB_FOX ? "WATCH THE GRASS AT DUSK" : "GO NEAR ONE ON GRASS";
     int id = album[k].id;
     for (int r = 0; r < nrecipes; r++)
         if (recipes[r].out == id)
@@ -140,7 +140,7 @@ void album_icon(uint16_t *fb, int x, int y, int k, bool found)
         if (found) kit_item(fb, x, y, a->id, KI_NORMAL);
         else kit_item(fb, x, y, a->id, KI_SHADOW);
     } else if (a->kind == AL_MOB) {
-        draw_creature(fb, x + (a->id == MOB_BOAR || a->id == MOB_FOX ? 2 : 4), y + (a->id == MOB_GLOOM ? 0 : 4),
+        draw_creature(fb, x + (a->id == MOB_BOAR || a->id == MOB_FOX ? 2 : 4), y + 4,
                       1, a->id, NULL, HAT_NONE, !found);
     } else if (a->id == PL_PET) {
         draw_creature(fb, x + 2, y + 4, 1, MOB_BOAR, NULL, HAT_PARTY, !found);

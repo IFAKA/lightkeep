@@ -3,7 +3,7 @@
  * went, this says what with. Per item: mined, placed, crafted, got (picked up, looted,
  * crafted: whatever went into the bag), lost (did not fit), spent (into a recipe,
  * eaten), broken (tools). Per screen: opened, seconds, presses. The buttons in play,
- * the hotbar slot held each second, hurts and deaths by cause, Gloom defeated and pets
+ * the hotbar slot held each second, hurts and deaths by cause, hunters defeated and pets
  * tamed by kind, the blocks walked, the deepest dig, the time under water, and when
  * the first screen opened and the first thing was crafted. build/report --tally reads it.
  *

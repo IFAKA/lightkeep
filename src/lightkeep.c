@@ -4,7 +4,7 @@
  *
  * The loop: punch trees -> craft planks, sticks, a crafting table -> wooden,
  * stone, iron tools (each tier mines the next ore) -> survive nights when
- * Glooms come out of the dark -> farm, hunt boars, loot dungeon chests ->
+ * the land's hungry hunters come out -> farm, hunt boars, loot dungeon chests ->
  * find Sky Gems deep down -> craft the Beacon and light it under the open sky
  * (the ending). Creative mode builds freely; Today's Race gives everyone the
  * same world today and times the race to an iron pickaxe. Along the way:
@@ -16,7 +16,7 @@
  *   world.c   endless terrain, the RAM ring of columns, edits, torch light, growth
  *   render.c  ray-marched view, light, small blocks, mob sprites (render_tex.c: the textures)
  *   items.c   items, mining speeds and drops, recipes, inventory, chest loot
- *   mobs.c    Glooms, Boars, Bunnies, pets
+ *   mobs.c    the wild ones from the cells round you, pets
  *   wonders.c the seven kinds of wonder, their old lights, the pillars in the sky, the gifts
  *   requests.c the pets' photo ideas (checked from a photo's recipe) and what they find while you are away
  *   diary.c   the play diary: a record of each visit on flash, for build/report
@@ -94,7 +94,7 @@ static int  use_t;
 const char *const goal_name[NGOAL] = {
     "GET WOOD", "MAKE A CRAFTING TABLE", "WOODEN PICKAXE", "MINE STONE", "STONE PICKAXE",
     "LIGHT A TORCH", "SURVIVE THE FIRST NIGHT", "EAT SOMETHING", "BUILD A FURNACE", "MELT IRON",
-    "IRON PICKAXE", "HARVEST WHEAT", "DEFEAT 5 GLOOMS", "OPEN A DUNGEON CHEST", "FIND A SKY GEM",
+    "IRON PICKAXE", "HARVEST WHEAT", "DEFEAT 5 HUNTERS", "OPEN A DUNGEON CHEST", "FIND A SKY GEM",
     "LIGHT THE BEACON",
 };
 const char *const goal_hint[NGOAL] = {
@@ -102,7 +102,7 @@ const char *const goal_hint[NGOAL] = {
     "DIG DOWN WITH THE PICKAXE", "3 COBBLESTONE + 2 STICKS", "COAL ORE + A STICK = TORCHES",
     "HIDE OR FIGHT UNTIL DAWN", "BOARS, APPLES OR BREAD", "8 COBBLESTONE AT THE TABLE",
     "IRON ORE + COAL IN A FURNACE", "3 IRON BARS + 2 STICKS", "HOE GRASS, PLANT SEEDS, WAIT",
-    "SWORDS HELP. THEY HATE TORCHES", "DUNGEONS HIDE IN CAVES", "DEEP DOWN, IRON PICKAXE",
+    "THEY HUNT AT DUSK. USE A SWORD", "DUNGEONS HIDE IN CAVES", "DEEP DOWN, IRON PICKAXE",
     "3 GEMS + 5 IRON + TORCH, OPEN SKY",
 };
 
@@ -450,7 +450,7 @@ static void welcome_back(int crops, int trees)
         ui_fmt(b, sizeof b, "A %s, %d BLOCKS", wonder_name[wn.kind], wonder_dist(&wn));
         toast("THE NEXT WONDER WAITS:", b);
     }
-    static const char *const last_words[NDV] = {"", "YOU WERE MINING", "YOU WERE BUILDING", "YOU DEFEATED A GLOOM", "YOU TOOK A PHOTO",
+    static const char *const last_words[NDV] = {"", "YOU WERE MINING", "YOU WERE BUILDING", "YOU DEFEATED A HUNTER", "YOU TOOK A PHOTO",
                                                 "YOU FOUND SOMETHING NEW", "YOU REACHED A GOAL", "YOU MADE A FRIEND", "A PET LOVED YOUR PHOTO",
                                                 "YOU LIT A WONDER", "", ""};
     diary_t r;
@@ -970,18 +970,8 @@ static void light_use(int x, int y, int z)
 
 /* ---------- beds ---------- */
 
-static bool glooms_near(void)
-{
-    for (int i = 0; i < MAX_MOBS; i++) {
-        const mob_t *m = &mobs[i];
-        float dx = m->x - P.x, dy = m->y - P.y, dz = m->z - P.z;
-        if (m->type == MOB_GLOOM && !m->dying && dx * dx + dz * dz < 10.0f * 10.0f && dy * dy < 5.0f * 5.0f) return true;
-    }
-    return false;
-}
-
-/* A bed: its base is home (you wake up here after dying); at night, with no Gloom
-   near, sleep skips to the morning. */
+/* A bed: its base is home (you wake up here after dying); at night, with no hungry hunter
+   on you (the HUD's danger box, director_danger), sleep skips to the morning. */
 #define SLEEP_FRAMES 60                                    /* 2 s: 1 s to black, 1 s back */
 static int sleep_t;                                        /* frames of sleep left, 0 = awake */
 static char sleep_sub[32];                                 /* the toast's second line, for the morning */
@@ -1001,8 +991,9 @@ static void bed_use(int x, int y, int z)
         else toast_now(a, "YOU WILL WAKE UP HERE");
         return;
     }
-    if (glooms_near()) {
-        toast_now("YOU CAN'T SLEEP NOW", "GLOOMS ARE NEARBY");
+    int on;
+    if (director_danger(&on) > 0) {
+        toast_now("YOU CAN'T SLEEP NOW", "HUNTERS ARE WATCHING");
         if (!was) toast(a, "YOU WILL WAKE UP HERE");
         return;
     }
@@ -1040,7 +1031,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
             int free = 0;
             for (int i = 0; i < INV_N; i++) free += !P.inv[i].n;
             if (free < 4) { door_press = true; toast_now("YOUR BAG IS NEARLY FULL", "MAKE ROOM, THEN OPEN IT"); return; }   /* answer: nothing lost */
-            if (vault_locked(h->x, h->y, h->z)) {          /* a vault's chest: its room's Glooms first */
+            if (vault_locked(h->x, h->y, h->z)) {          /* a vault's chest: its room's hunters first */
                 door_press = true; sfx(SFX_NO); toast_now("HUNTERS GUARD THIS CHEST", "A TORCH HOLDS ONLY THE SHY"); return;   /* answer */
             }
             vault_touch(h->x, h->y, h->z);                 /* a vault's chest wakes its room */
@@ -1795,7 +1786,7 @@ void game_plan(dirty_t *dirty)
     bool over = moved && !grabbing && menu_in_game() && shown_ingame && memcmp(&v, &shown_v, sizeof v) == 0;   /* the same screen's panel over an unchanged world (a screen change still draws all: some change goes unseen by the view's signature, marches frame 727) */
     if (grabbing || (moved && !over))               /* screen or panel changed: everything */
         add_rect(dirty, FULL);
-    else if (memcmp(&v, &shown_v, sizeof v) != 0)   /* the view moved: in play, the title's, or behind a menu (a Gloom by your body) */
+    else if (memcmp(&v, &shown_v, sizeof v) != 0)   /* the view moved: in play, the title's, or behind a menu (a hunter by your body) */
         add_rect(dirty, (rect_t){VX, VY, LK_VIEW_W, LK_VIEW_H});   /* the whole view */
     else {
         whole = false;

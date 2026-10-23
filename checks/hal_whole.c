@@ -397,8 +397,9 @@ int main(int argc, char **argv)
     /* ================= creatures ================= */
     printf("--- creatures\n");
     {
-        static const char *nm[NMOB] = {"player", "gloom", "boar", "bunny", "owl", "fox"};
+        static const char *nm[NMOB] = {"player", "-", "boar", "bunny", "owl", "fox"};
         for (int t = 0; t < NMOB; t++) {
+            if (t == 1) continue;                                           /* (1 was the Gloom) */
             int tw, th, fr; float bw, bh;
             render_creature_info(t, &tw, &th, &bw, &bh, &fr);
             float dx = tw / bw, dy = th / bh;
@@ -416,7 +417,7 @@ int main(int argc, char **argv)
             printf("        its shadow: B/R %.2f (in the light %.2f), value %d (%d)\n", sbr, lbr, sv, lv);
             CHECK(sbr > lbr && sv < lv, "%s: its shadow cooler (B/R %.2f vs %.2f) and darker (%d vs %d)", nm[t], sbr, lbr, sv, lv);
         }
-        /* a gloom at midnight under the open sky, 5 blocks ahead: how much of it can be seen? */
+        /* a hunter at midnight under the open sky, 5 blocks ahead: how much of it can be seen? */
         fill(bx - 4, by, bz - 4, bx + 4, by + 6, bz + 4, AIR);
         M.tod = (uint32_t)(night_start() + (LK_DAY_LEN - night_start()) / 2);
         stand((float)bx + 0.5f, (float)by, (float)bz + 0.5f);
@@ -430,21 +431,21 @@ int main(int argc, char **argv)
         mobs_clear(); step(0);
         memcpy(without, lcd, sizeof lcd);
         mobs[0] = (mob_t){0};
-        mobs[0].type = MOB_GLOOM; mobs[0].hp = 10;
+        mobs[0].type = MOB_FOX; mobs[0].hp = 10; mobs[0].gene = 200;   /* wolf-sized */
         mobs[0].x = (float)bx + 0.5f; mobs[0].y = (float)by; mobs[0].z = (float)bz + 5.5f;
         P.pitch = 0; P.yaw = PI_F / 2;
         step(0);
         int seen = 0, diff = 0;
         for (int i = 0; i < SCREEN_W * SCREEN_H; i++)
             if (lcd[i] != without[i]) { diff++; seen += lum(lcd[i]) >= 8; }
-        shot("20-gloom-midnight");
+        shot("20-hunter-midnight");
         printf("(a frame to the next without it: %d pixels change)\n", noise);
-        printf("a gloom at midnight, 5 blocks: %d pixels drawn, %d of them seen (luminance >= 8)\n", diff, seen);
-        CHECK(seen >= 40, "a gloom at night reads as a body, not two eyes (%d pixels seen)", seen);
+        printf("a hunter at midnight, 5 blocks: %d pixels drawn, %d of them seen (luminance >= 8)\n", diff, seen);
+        CHECK(seen >= 40, "a hunter at night reads as a body (%d pixels seen)", seen);
         mobs_clear();
         /* the four by day, side by side three blocks ahead (a picture to look at, not a check) */
         M.tod = LK_DAY_LEN / 2 + LK_DAY_LEN / 8;
-        static const int line[4] = {MOB_GLOOM, MOB_BOAR, MOB_BUNNY, MOB_OWL};
+        static const int line[4] = {MOB_FOX, MOB_BOAR, MOB_BUNNY, MOB_OWL};
         P.pitch = -0.15f; idle(1);
         for (int k = 0; k < 4; k++) {
             mobs[k] = (mob_t){0};

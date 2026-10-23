@@ -129,11 +129,11 @@ int main(int argc, char **argv)
     M.tod = LK_DAY_LEN * 7 / 10;
     idle(3);
     shot("11-torch-night");
-    mobs[0] = (mob_t){.type = MOB_GLOOM, .hp = 20};
+    mobs[0] = (mob_t){.type = MOB_FOX, .hp = 20, .gene = 200};   /* a wolf-sized hunter */
     mobs[0].x = P.x + fcos(P.yaw) * 5.0f + fsin(P.yaw) * 1.5f; mobs[0].z = P.z + fsin(P.yaw) * 5.0f - fcos(P.yaw) * 1.5f;
     mobs[0].y = (float)colh_at(ffloor(mobs[0].x), ffloor(mobs[0].z));
     step(0, 0, 0, 0, 0);
-    shot("12-gloom-night");
+    shot("12-hunter-night");
     M.tod = LK_DAY_LEN / 4;
     mobs[0].type = 0;
     mobs[1] = (mob_t){.type = MOB_BOAR, .hp = 10, .mx = 1};

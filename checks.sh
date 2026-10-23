@@ -39,7 +39,6 @@ tiles    build/tiles | tail -1 | grep PASS
 sound    build/sound
 whole    build/whole build/out/whole | tail -1
 pets     build/pets
-ways     build/ways
 food     build/food | tail -1 | grep PASS
 hunger   build/hunger build/out/hunger
 fish     build/fish

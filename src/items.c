@@ -159,7 +159,7 @@ int tool_max(int id)
 }
 
 /* A hit's damage at full charge and the frames to charge it (Minecraft's attack speed: a swing too soon
-   does less, damage x (0.2 + 0.8 c^2)). Each sword tier saves a hit on a 20-hp Gloom (hand 20, wood 4,
+   does less, damage x (0.2 + 0.8 c^2)). Each sword tier saves a hit on a 20-hp beast (hand 20, wood 4,
    stone 3, iron 2): every upgrade is felt. An axe hits harder and slower: fewer swings, each a longer wait. */
 int weapon_damage(int held)
 {

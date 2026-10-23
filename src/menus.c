@@ -323,7 +323,7 @@ static int day_card(int k)
     LINE_IF(SES.seeds, "YOU PLANTED %u SEED%s", SES.seeds, plural(SES.seeds));
     LINE_IF(SES.saplings, "YOU PLANTED %u SAPLING%s", SES.saplings, plural(SES.saplings));
     LINE_IF(SES.photos, "%u PHOTO%s TAKEN", SES.photos, plural(SES.photos));
-    LINE_IF(SES.kills, "%u GLOOM%s DEFEATED", SES.kills, plural(SES.kills));
+    LINE_IF(SES.kills, "%u HUNTER%s DEFEATED", SES.kills, plural(SES.kills));
     LINE_IF(SES.placed, "YOU BUILT WITH %u BLOCK%s", SES.placed, plural(SES.placed));
     LINE_IF(SES.mined, "YOU MINED %u BLOCK%s", SES.mined, plural(SES.mined));
     LINE_IF(k == k0, "A QUIET VISIT TO YOUR WORLD");
@@ -427,7 +427,7 @@ static int build_options(const char **title)
         ui_fmt(opt[n++], 32, "SEASONS: %s", S.seasons == SEASONS_NORTH ? "NORTH" : S.seasons == SEASONS_SOUTH ? "SOUTH" : "OFF");
         ui_fmt(opt[n++], 32, "PARENTS");
         ui_fmt(opt[n++], 32, "BACK");
-        if (cur == 2) ui_fmt(info[0], 40, S.nights == NIGHTS_GENTLE ? "FEWER, WEAKER GLOOMS" :
+        if (cur == 2) ui_fmt(info[0], 40, S.nights == NIGHTS_GENTLE ? "SOFTER BITES, SLOWER HUNGER" :
                                           S.nights == NIGHTS_NORMAL ? "THE FULL SPOOKY NIGHT" : "PEACEFUL NIGHTS");
         if (cur == 3) ui_fmt(info[0], 40, S.still_title ? "ONE PICTURE: SAVES BATTERY" : "YOUR LAST WORLD, FILMED");
         if (cur == 4) ui_fmt(info[0], 40, S.motion ? "NO SWAY: EASIER ON SOME EYES" : "THE STEP'S BOB AND SWAY");
@@ -482,7 +482,7 @@ static int build_options(const char **title)
         ui_fmt(opt[n++], 32, "KEEP PLAYING");
         info_col[0] = K_TEXT;
         ui_fmt(info[0], 40, "YOUR HOME SHINES IN THE SKY");
-        ui_fmt(info[1], 40, "DAYS: %u  MINED: %u  GLOOMS: %u", M.day, M.mined, M.kills);
+        ui_fmt(info[1], 40, "DAYS: %u  MINED: %u  HUNTERS: %u", M.day, M.mined, M.kills);
         ui_fmt(info[2], 40, "WONDERS LIT: %u  GIFTS: %d/%d", M.lit, ngifts(), NWK);
         info_col[3] = K_INFO;
         if (ngifts() < NWK) ui_fmt(info[3], 40, "THE WONDERS HOLD MORE GIFTS");

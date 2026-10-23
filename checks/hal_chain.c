@@ -147,7 +147,7 @@ static int new_grazers(int frames, int *on_bare)            /* wild grazers that
                 *on_bare += bx >= -FR && bx <= FR && bz >= -FR && bz <= FR && burn_mask[bz + FR][bx + FR];
             }
             was[i] = m->type;
-            if (m->type && m->type != MOB_GLOOM && !m->pet) { mobs[i] = (mob_t){0}; was[i] = 0; }   /* (counted, then gone: room for the next) */
+            if (m->type && !m->pet) { mobs[i] = (mob_t){0}; was[i] = 0; }   /* (counted, then gone: room for the next) */
         }
     }
     return n;

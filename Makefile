@@ -133,8 +133,6 @@ $(call tool,meadow,t,$(LKT_) hal/hal_meadow.c)
 $(call tool,whole,t,$(LKT_) hal/hal_whole.c)
 # build/pets: the pets' bond (mobs.c)
 $(call tool,pets,t,$(LKT_) hal/hal_pets.c)
-# build/ways: a Gloom goes round a wall and out of a cup (mobs.c, gloom_steer)
-$(call tool,ways,t,$(LKT_) hal/hal_ways.c)
 # build/food: wild food (items.c wild_food_k): the stock settles in its band however hard the player forages
 $(call tool,food,t,$(LKT_) hal/hal_food.c)
 # build/hunger [dir]: the food signs (lightkeep.c food_signs, items.c leaf_apple): a hungry player sees where food is; apples drawn are the roll's odds
@@ -243,10 +241,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid doors grave title title-bands places \
-        names wonders diary trail report alloc night craft whole pets ways food hunger fish dark vaults keeps marches ruins climate body wild life kinds hunt slots harm floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
+        names wonders diary trail report alloc night craft whole pets food hunger fish dark vaults keeps marches ruins climate body wild life kinds hunt slots harm floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles
 LK_CHECKS := headless-lk headless-lk-night caves shots doors grave title title-bands places names balance wonders diary trail \
-        report alloc night craft tiles sound whole pets ways food hunger fish dark vaults keeps marches ruins climate body wild life kinds hunt slots harm floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
+        report alloc night craft tiles sound whole pets food hunger fish dark vaults keeps marches ruins climate body wild life kinds hunt slots harm floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless
 
@@ -331,13 +329,6 @@ cpu-lk-gem5: $(B)/gem5-lk.elf
 cpu-lk-water: $(B)/qemu-lk-water.elf
 	$(QEMU) $<
 
-# The cost of a Gloom's way round alone (see ways_bench in hal/hal_qemu.c).
-$(B)/qemu-lk-ways.elf: core/gfx.c $(LKG) hal/hal_qemu.c
-	$(ARMCC) $(ARMFLAGS) -DLK_AUTOSTART=1 -DLK_WAYS_BENCH $(LKD) $(LK) $(INC) $^ -o $@ -lm -lgcc
-
-cpu-lk-ways: $(B)/qemu-lk-ways.elf
-	$(QEMU) $<
-
 cpu: $(B)/qemu-iso.elf
 	$(QEMU) $<
 
@@ -360,5 +351,5 @@ clean:
 	rm -rf build build.noindex frame.ppm
 
 # The ARM builds take their flags from the command line, so they always rebuild.
-.PHONY: all pico-play $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk cpu-lk-water cpu-lk-ways \
-        $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-lk-ways.elf $(B)/qemu-iso.elf
+.PHONY: all pico-play $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk cpu-lk-water \
+        $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-iso.elf

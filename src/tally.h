@@ -8,10 +8,10 @@
  * Beside each diary record, one of these with the same seq: per item what was mined,
  * placed, crafted, got, lost to a full bag, used up and broken; per screen how often it
  * opened, its seconds and its presses; the buttons pressed in play, the hotbar, hurts and
- * deaths by cause, Gloom and pets by kind, the walk. Read with build/report --tally. */
+ * deaths by cause, hunters and pets by kind, the walk. Read with build/report --tally. */
 #define TY_ID  96                          /* item ids kept (NITEM fits) */
 #define TY_SCR 32                          /* screens kept (SC_* fit) */
-enum { HC_OTHER, HC_GLOOM, HC_FALL, HC_DROWN, HC_STARVE, NHC };   /* what hurt */
+enum { HC_OTHER, HC_BITE, HC_FALL, HC_DROWN, HC_STARVE, NHC };   /* what hurt (BITE: a hunter's) */
 #define HC_COLD NHC                        /* the cold (body.c): in the trail only, the tally's record is full */
 enum { TE_CRAFT, TE_CRAFT_ALL, TE_CRAFT_NONE, TE_MOVE, TE_SORT, TE_TRASH, TE_UNTRASH, TE_FULL,
        TE_TOAST, TE_SEL, TE_JUMP, TE_TRAVEL, TE_PLAN, TE_SLEEP, NTE };   /* things done, counted */

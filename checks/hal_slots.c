@@ -59,7 +59,7 @@ static void put(int i, int type, float dx, float dz)           /* dx, dz: from y
 
 static int count_if(bool (*f)(const mob_t *)) { int n = 0; for (int i = 0; i < MAX_MOBS; i++) n += mobs[i].type && f(&mobs[i]); return n; }
 static bool is_hunter(const mob_t *m) { return !m->pet && m->type == MOB_FOX; }
-static bool is_guard(const mob_t *m) { return m->room || m->pad3 || (m->type == MOB_GLOOM && m->pad4); }
+static bool is_guard(const mob_t *m) { return m->room || m->pad3 || (m->type == MOB_FOX && m->pad4); }
 
 int main(void)
 {
@@ -120,8 +120,8 @@ int main(void)
     CHECK(pd >= 4 && pd <= 6 && !mobs[pd].type && count_if(is_hunter) == 5, "with no grazer left a hunter takes a pet out of sight (%d)", pd);
 
     mobs_clear();                                              /* guards keep theirs */
-    for (int i = 0; i < 4; i++) { put(i, MOB_GLOOM, -12.0f - (float)i, 0); mobs[i].room = 1; }
-    for (int i = 4; i < 8; i++) { put(i, MOB_GLOOM, -12.0f - (float)i, 3); mobs[i].pad3 = 1; }
+    for (int i = 0; i < 4; i++) { put(i, MOB_FOX, -12.0f - (float)i, 0); mobs[i].room = 1; }
+    for (int i = 4; i < 8; i++) { put(i, MOB_FOX, -12.0f - (float)i, 3); mobs[i].pad3 = 1; }
     CHECK(mob_slot(MN_HUNTER) == -1 && mob_slot(MN_PET) == -1 && count_if(is_guard) == 8, "a vault's guards and a march's raiders are never taken (%d of 8 left)", count_if(is_guard));
     put(7, MOB_BUNNY, -14, 0);
     CHECK(mob_slot(MN_PET) == 7, "a guard asking takes a grazer out of sight");

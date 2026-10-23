@@ -2,8 +2,8 @@
  * mobs.c - creatures, all from the cells round you (eco.c): grazers on grass by
  * their hours, hunters by their cell's count, a den's hunter at its den. The
  * night's danger is a hungry hunter that could take you (hunter_mind); nothing
- * is sent at you. Glooms are left only in dungeons, ruins and raids (LIFE.md
- * 14-15 take those too); sunlight burns them.
+ * is sent at you. A dungeon's, a ruin's and a raid's are the land's hunters
+ * too (vaults.c, ruins.c, siege.c).
  *
  * Pets: two treats a boar likes (apple, wheat) or a bunny likes (seeds,
  * flowers) make it a pet. A pet gets a name and a hat, follows the player or
@@ -17,14 +17,13 @@
 #include "lightkeep.h"
 
 mob_t mobs[MAX_MOBS];
-bool gloom_ways = true;                    /* tests turn it off to compare with the straight chase (build/ways) */
 bool wild_rest = true;
 
 #define FLEE_FIRE 10                                       /* a grazer runs from a fire this many blocks off */
 
 void mobs_clear(void) { memset(mobs, 0, sizeof mobs); }
 
-const char *mob_name(int type) { return type == MOB_GLOOM ? "GLOOM" : type == MOB_BOAR ? "BOAR" : type == MOB_OWL ? "OWL" : type == MOB_FOX ? "FOX" : "BUNNY"; }
+const char *mob_name(int type) { return type == MOB_BOAR ? "BOAR" : type == MOB_OWL ? "OWL" : type == MOB_FOX ? "FOX" : "BUNNY"; }
 
 void pet_name(const pet_t *p, char *out)
 {
@@ -47,7 +46,7 @@ int mobs_calls;                                                /* calls made (te
 static void call(const mob_t *m, int mood)
 {
     mobs_calls++;
-    if (!kind_drawn(m->type)) { sfx_at_pitch(m->type == MOB_GLOOM ? SFX_MOB_HURT : SFX_OINK, mood, m->x, m->y + 0.5f, m->z); return; }
+    if (!kind_drawn(m->type)) { sfx_at_pitch(SFX_OINK, mood, m->x, m->y + 0.5f, m->z); return; }
     int open, semi = kind_voice(m->type, gene_of(m), home_of(m), mob_young(m), &open);
     sfx_voice(m->type == MOB_BUNNY ? SFX_SQUEAK : m->type == MOB_FOX ? SFX_YIP : SFX_OINK, semi + mood, open, m->x, m->y + 0.5f, m->z);
 }
@@ -56,35 +55,14 @@ static float mob_w(const mob_t *m)                             /* half width: a 
 {
     float bw = 0.75f, bh;
     if (kind_drawn(m->type)) kind_size(m->type, gene_of(m), home_of(m), &bw, &bh);
-    float w = m->type == MOB_GLOOM ? 0.3f : kind_drawn(m->type) ? (bw * 0.32f < 0.42f ? bw * 0.32f : 0.42f) : 0.25f;
+    float w = kind_drawn(m->type) ? (bw * 0.32f < 0.42f ? bw * 0.32f : 0.42f) : 0.25f;
     return w * (mob_young(m) ? YOUNG_K : 1.0f);
 }
 static float mob_h(const mob_t *m)
 {
     float bw, bh = 0.7f;
     if (kind_drawn(m->type)) kind_size(m->type, gene_of(m), home_of(m), &bw, &bh);
-    return (m->type == MOB_GLOOM ? 1.8f : m->type == MOB_OWL ? 0.6f : bh * 0.8f) * (mob_young(m) ? YOUNG_K : 1.0f);
-}
-
-/* ---------- sun stones: where they are (the edit table), looked up again when the world changes ---------- */
-#define NSUN 16
-static int16_t sun_xz[NSUN][2];
-static int nsun;
-static uint32_t sun_ver = ~0u;
-
-bool sun_near(float x, float z, int r)
-{
-    if (sun_ver != world_ver) {
-        sun_ver = world_ver;
-        nsun = 0;
-        for (int i = 0; i < nedits && nsun < NSUN; i++)
-            if (edits[i].b == SUNSTONE && in_window(edit_x(&edits[i]), edit_z(&edits[i]))) { sun_xz[nsun][0] = edit_x(&edits[i]); sun_xz[nsun][1] = edit_z(&edits[i]); nsun++; }
-    }
-    for (int i = 0; i < nsun; i++) {
-        float dx = (float)sun_xz[i][0] + 0.5f - x, dz = (float)sun_xz[i][1] + 0.5f - z;
-        if (dx * dx + dz * dz < (float)(r * r)) return true;
-    }
-    return false;
+    return (m->type == MOB_OWL ? 0.6f : bh * 0.8f) * (mob_young(m) ? YOUNG_K : 1.0f);
 }
 
 static bool mob_blocked(const mob_t *m, float x, float y, float z) { return box_blocked(x, y, z, mob_w(m), mob_h(m)); }
@@ -174,6 +152,7 @@ static void director_tick(void)
 
 int director_tension(void) { return tension; }
 void director_set(int t) { tension = t; }
+void director_hunted(int on) { hunt_seen[0] = hunt_seen[1] = (uint8_t)on; }   /* tests: hungry hunters on you, as last frame saw them */
 
 /* The HUD's danger number: hungry hunters on you now, of the pack that hunts with them (0 0: none, the box is not
    shown). Shown, not hidden: a loss should trace back to a choice the player saw. */
@@ -235,7 +214,7 @@ int mob_need(const mob_t *m)
 {
     if (m->pet) return MN_PET;
     if (m->room || m->pad3 || (m->type == MOB_FOX && m->pad4)) return MN_GUARD;   /* a vault's, a town's night, a ruin's */
-    if (m->type == MOB_GLOOM || m->type == MOB_FOX) return MN_HUNTER;
+    if (m->type == MOB_FOX) return MN_HUNTER;
     return (m->pad0 & 64) ? MN_COVER : mob_unseen(m) ? MN_FAR : MN_SEEN;
 }
 
@@ -307,7 +286,7 @@ static void spawn(uint32_t frame)
     int np = 0, free_i = -1;
     for (int i = 0; i < MAX_MOBS; i++) {
         if (!mobs[i].type) { if (free_i < 0) free_i = i; continue; }
-        if (!mobs[i].pet && mobs[i].type != MOB_GLOOM) np++;   /* (a vault's, a ruin's, a raid's own are not the wild's) */
+        if (!mobs[i].pet && !mobs[i].room && !mobs[i].pad3 && !(mobs[i].pad4 && mobs[i].type == MOB_FOX)) np++;   /* (a vault's, a ruin's, a raid's own are not the wild's) */
     }
     mob_t spare;                                                /* slots full: a hunter is made here, then given a slot by need */
     bool full = free_i < 0;
@@ -316,7 +295,7 @@ static void spawn(uint32_t frame)
     float a = (float)(r & 1023) * (2 * PI_F / 1024), d = 12.0f + (float)((r >> 10) % 13);   /* 12-24 blocks: out where a herd is seen grazing before it sees you */
     int x = ffloor(P.x + fcos(a) * d), z = ffloor(P.z + fsin(a) * d);
     if (!in_window(x, z)) return;
-    bool land = land_stage(x, z) >= 0;                          /* (no Gloom: every try is the cells' own, by night as by day) */
+    bool land = land_stage(x, z) >= 0;                          /* (every try is the cells' own, by night as by day) */
     mob_t *m = full ? &spare : &mobs[free_i];
     int y = colh[col_of(x, z)], ssn = season_now();
     if (spawn_fox(m, x, y, z, r)) { if (full) give_hunter(&spare); return; }
@@ -437,17 +416,13 @@ static void kill(mob_t *m, bool by_player)
     if (by_player && m->type == MOB_FOX) {                  /* one hunter fewer in its cell: its grazers grow */
         eco_killed(ffloor(m->x), ffloor(m->z), EK_HUNTER, m->gene);
         tally_kill(MOB_FOX); trail(TK_KILL, MOB_FOX);
-    }
-    if (by_player && m->type == MOB_GLOOM) {
-        album_find(AL_MOB, MOB_GLOOM);
         SES.kills++;
-        tally_kill(MOB_GLOOM); trail(TK_KILL, MOB_GLOOM);
         if (++M.kills >= 5) goal(G_KILL);
     }
     if (m->room) { vault_killed(m->room); m->room = 0; }
     if (m->pad3) { if (by_player) siege_killed(m); m->pad3 = 0; }
     if (m->pad4 && m->type == MOB_FOX) { if (by_player) ruin_killed(); m->pad4 = 0; }   /* a ruin's room: its kills kept (and a vault's, by its room) */
-    if (m->type == MOB_GLOOM) sfx_at(SFX_VANISH, m->x, m->y + 0.5f, m->z); else call(m, 0);   /* a hare caught screams (its own voice) */
+    call(m, 0);                                            /* a hare caught screams (its own voice) */
     m->dying = DIE_T;
 }
 
@@ -548,7 +523,6 @@ void pets_saw_place(int id)
 void mob_use(int i, int held)
 {
     mob_t *m = &mobs[i];
-    if (m->type == MOB_GLOOM) return;
     if (m->pet) {
         pet_t *pt = &M.pets[m->pet - 1];
         char nm[9];
@@ -663,7 +637,8 @@ void pets_show(void) { pets_sync(); }
 
 /* The owl: flies after you to just over your right shoulder (no ground needed), rises over what is in
    its way, comes straight to you when it falls far behind; perches when it waits (then it walks and
-   falls like the others). At night or under ground it hoots when a Gloom comes within 12 blocks. */
+   falls like the others). At night or under ground it hoots when a hunter that could take you comes within 12 blocks. */
+static bool hunter_harm(const mob_t *m);
 static bool owl_fly(mob_t *m, uint32_t frame)
 {
     pet_t *pt = &M.pets[m->pet - 1];
@@ -691,11 +666,11 @@ static bool owl_fly(mob_t *m, uint32_t frame)
         for (int i = 0; i < MAX_MOBS; i++) {
             const mob_t *g = &mobs[i];
             float gx = g->x - P.x, gy = g->y - P.y, gz = g->z - P.z;
-            if (g->type != MOB_GLOOM || g->dying || gx * gx + gz * gz > 12.0f * 12.0f || gy * gy > 36.0f) continue;
+            if (g->type != MOB_FOX || g->pet || g->dying || gx * gx + gz * gz > 12.0f * 12.0f || gy * gy > 36.0f || !hunter_harm(g)) continue;
             sfx_at(SFX_HOOT, g->x, g->y + 1.0f, g->z);
             m->love = 20;
             hoot_at = frame;
-            if (hoots++ < 3) { char nm[9]; pet_name(pt, nm); toast_now("HOOT! A GLOOM IS NEAR", nm); }
+            if (hoots++ < 3) { char nm[9]; pet_name(pt, nm); toast_now("HOOT! A HUNTER IS NEAR", nm); }
             break;
         }
     pt->x = m->x; pt->y = m->y; pt->z = m->z;
@@ -731,127 +706,6 @@ static bool rest_find(int p)
     if (best == 1 << 30) { rest[p] = 2; return false; }  /* none near: not looked for again until you move */
     rest[p] = 1; rest_t[p] = 0;
     return true;
-}
-
-/* A Gloom's way round. It walks straight at you; when it has got no nearer for a while it steps aside (a wall's
-   corner, a tree), and when that does not help either it searches a way: A* over the columns round it (weighted
-   twice towards you, as Minecraft's is), at most PF_NODES nodes in a PF_W x PF_W window. A search is spread over
-   frames, PF_SLICE nodes a frame, one at a time; a Gloom that finds none rests PF_REST frames. The path is PF_STEPS
-   cells at most; reaching its end, the chase goes on and a longer way is searched if it is stuck again.
-   Raiders have their own trail (siege.c). */
-#define PF_R     12
-#define PF_W     (2 * PF_R + 1)
-#define PF_NODES 250
-#define PF_STEPS 24
-#define PF_SLICE 6
-#define PF_REST  180
-typedef struct { int8_t x, y, z; uint8_t parent, g; bool done; } pf_node_t;
-typedef struct { int sx, sz; int8_t x[PF_STEPS], z[PF_STEPS]; uint8_t n, i, t; } pf_path_t;
-static pf_node_t pf_n[PF_NODES];
-static uint8_t   pf_at[PF_W * PF_W];                           /* a column's node + 1, 0 not reached */
-static pf_path_t pf_path[MAX_MOBS];
-static struct { int owner, n, best, bh, it, tx, tz, sx, sy, sz; uint32_t frame; } pf = {.owner = -1};
-
-static int pf_abs(int a) { return a < 0 ? -a : a; }
-
-static bool pf_stand(const mob_t *m, int x, int y, int z)
-{
-    float cx = (float)x + 0.5f, cz = (float)z + 0.5f;
-    return !mob_blocked(m, cx, (float)y, cz) && mob_blocked(m, cx, (float)y - 0.05f, cz);
-}
-
-static bool pf_busy(uint32_t frame) { return pf.owner >= 0 && frame - pf.frame <= 2; }   /* an owner that went away is let go */
-
-static void pf_begin(const mob_t *m, int i, uint32_t frame, int gx, int gz)
-{
-    pf.owner = i; pf.frame = frame; pf.it = 0;
-    pf.sx = ffloor(m->x); pf.sy = ffloor(m->y + 0.01f); pf.sz = ffloor(m->z);
-    int tx = gx - pf.sx, tz = gz - pf.sz;                       /* a goal out of the window: the nearest edge of it */
-    pf.tx = tx < -PF_R ? -PF_R : tx > PF_R ? PF_R : tx; pf.tz = tz < -PF_R ? -PF_R : tz > PF_R ? PF_R : tz;
-    memset(pf_at, 0, sizeof pf_at);
-    pf_n[0] = (pf_node_t){0, 0, 0, 0, 0, false};
-    pf_at[PF_R * PF_W + PF_R] = 1;
-    pf.n = 1; pf.best = 0; pf.bh = 1 << 20;
-}
-
-/* PF_SLICE more nodes: 0 still searching, 1 a path is in out, 2 none (no node nearer to you than where it stands) */
-static int pf_run(const mob_t *m, uint32_t frame, pf_path_t *out)
-{
-    static const int8_t dir[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-    pf.frame = frame;
-    bool end = false;
-    for (int s = 0; s < PF_SLICE && !end; s++) {
-        int c = -1, cf = 1 << 20;
-        for (int k = 0; k < pf.n; k++) {
-            if (pf_n[k].done) continue;
-            int f = pf_n[k].g + 2 * (pf_abs(pf_n[k].x - pf.tx) + pf_abs(pf_n[k].z - pf.tz));
-            if (f < cf) { cf = f; c = k; }
-        }
-        if (c < 0 || ++pf.it > PF_NODES) { end = true; break; }
-        pf_n[c].done = true;
-        int h = pf_abs(pf_n[c].x - pf.tx) + pf_abs(pf_n[c].z - pf.tz);
-        if (h < pf.bh) { pf.bh = h; pf.best = c; }
-        if (h <= 1) { end = true; break; }                      /* next to you */
-        for (int d = 0; d < 4 && pf.n < PF_NODES; d++) {
-            int nx = pf_n[c].x + dir[d][0], nz = pf_n[c].z + dir[d][1];
-            if (nx < -PF_R || nx > PF_R || nz < -PF_R || nz > PF_R || pf_at[(nz + PF_R) * PF_W + nx + PF_R]) continue;
-            for (int dy = 1; dy >= -2; dy--) {                  /* up a block, level, down one or two */
-                int ny = pf_n[c].y + dy;
-                if (!pf_stand(m, pf.sx + nx, pf.sy + ny, pf.sz + nz)) continue;
-                if (dy > 0 && mob_blocked(m, (float)(pf.sx + pf_n[c].x) + 0.5f, (float)(pf.sy + pf_n[c].y + 1), (float)(pf.sz + pf_n[c].z) + 0.5f)) continue;
-                if (dy < 0 && mob_blocked(m, (float)(pf.sx + nx) + 0.5f, (float)(pf.sy + pf_n[c].y), (float)(pf.sz + nz) + 0.5f)) continue;
-                pf_n[pf.n] = (pf_node_t){(int8_t)nx, (int8_t)ny, (int8_t)nz, (uint8_t)c, (uint8_t)(pf_n[c].g + 1), false};
-                pf_at[(nz + PF_R) * PF_W + nx + PF_R] = (uint8_t)(pf.n + 1);
-                pf.n++;
-                break;
-            }
-        }
-    }
-    if (!end) return 0;
-    if (pf.best == 0) return 2;
-    uint8_t rev[PF_NODES];
-    int len = 0;
-    for (int k = pf.best; k != 0; k = pf_n[k].parent) rev[len++] = (uint8_t)k;
-    out->sx = pf.sx; out->sz = pf.sz; out->i = 0; out->t = 0;
-    out->n = (uint8_t)(len < PF_STEPS ? len : PF_STEPS);
-    for (int j = 0; j < out->n; j++) { out->x[j] = pf_n[rev[len - 1 - j]].x; out->z[j] = pf_n[rev[len - 1 - j]].z; }
-    return 1;
-}
-
-/* Bends the walk of Gloom i (not a raider) that is chasing: aside, or along a searched path. d2: its distance to you. */
-static void gloom_steer(mob_t *m, int i, uint32_t frame, float d2, float *wx, float *wz)
-{
-    pf_path_t *p = &pf_path[i];
-    if (m->think > 0) m->think--;
-    if (p->n) {                                                 /* along a path */
-        float ex = (float)(p->sx + p->x[p->i]) + 0.5f - m->x, ez = (float)(p->sz + p->z[p->i]) + 0.5f - m->z, e2 = ex * ex + ez * ez;
-        if (e2 > (float)(PF_R + 3) * (float)(PF_R + 3) || ++p->t > 90) { p->n = 0; m->think = PF_REST; }   /* lost it, or the way is shut */
-        else {
-            if (e2 < 0.12f) { p->t = 0; if (++p->i >= p->n) p->n = 0; }
-            if (p->n) { float inv = isqrt_f(e2 + 0.001f); *wx = ex * inv; *wz = ez * inv; return; }
-        }
-        m->best = 0; m->stuck = 0;
-        return;
-    }
-    if (d2 < 1.21f) { m->best = 0; m->stuck = 0; return; }      /* in reach of a blow: it fights, it is not stuck (at 2 blocks a bush between can hold it) */
-    if (m->best <= 0 || d2 < m->best - 1.0f || d2 > m->best + 4.0f) { m->best = d2; m->stuck = 0; return; }
-    m->stuck++;
-    if (pf.owner == i && pf_busy(frame)) {                      /* its search goes on, a slice a frame */
-        int r = pf_run(m, frame, p);
-        if (r) { pf.owner = -1; trail(TK_STUCK, r == 1 ? 4 : 5); if (r == 2) m->think = PF_REST; }
-    } else if (m->stuck >= 90 && !m->think && !pf_busy(frame)) pf_begin(m, i, frame, ffloor(P.x), ffloor(P.z));
-    if (m->pad1 & 63) {                                         /* aside, for a few frames */
-        float px = -*wz, pz = *wx, s = m->pad1 & 128 ? -1.0f : 1.0f;
-        if (mob_blocked(m, m->x + px * s * 0.6f, m->y, m->z + pz * s * 0.6f)) m->pad1 ^= 128;   /* shut that side: the other */
-        s = m->pad1 & 128 ? -1.0f : 1.0f;
-        *wx = px * s; *wz = pz * s;
-        m->pad1--;
-        return;
-    }
-    if (m->stuck >= 30 && m->stuck % 30 == 0) {                 /* the first time, and again if it did not help */
-        if (m->stuck == 30) trail(TK_STUCK, 3);
-        m->pad1 = (uint8_t)((i & 1 ? 128 : 0) | 40);
-    }
 }
 
 /* a wild one in heavy rain goes under cover (a tree's leaves, a roof), as animals do: stays if covered, else walks
@@ -990,7 +844,7 @@ static bool hunter_mind(mob_t *m, uint32_t frame, float dx, float dz, float d2, 
     }
     *wx = dx * inv; *wz = dz * inv; *sp = d2 > 0.8f ? 0.09f : 0;
     if (d2 < 1.1f && !m->cd && P.y + 1.0f > m->y && P.y < m->y + 1.6f) {
-        player_hurt(S.nights == NIGHTS_GENTLE ? 1 : 3, dx * inv, dz * inv, HC_OTHER);
+        player_hurt(S.nights == NIGHTS_GENTLE ? 1 : 3, dx * inv, dz * inv, HC_BITE);
         trail(TK_HARM, 2 | arg);
         m->cd = 30;
     }
@@ -999,7 +853,7 @@ static bool hunter_mind(mob_t *m, uint32_t frame, float dx, float dz, float d2, 
 
 /* A den's guard (a vault's or a ruin's room, LIFE.md 15): it defends its den from you, however small (a den is
    defended, not hunted from), and bites by its size: a tooth's depth goes as its length, M^1/3, so a 40 kg one bites
-   for 3 hearts (a Gloom's old hit), a 2 kg one for 1, a 300 kg one for 5. */
+   for 3 hearts, a 2 kg one for 1, a 300 kg one for 5. */
 int mob_bite(int gene) { int h = (int)(3.0f * cbrtf(kind_kg(gene) / 40.0f) + 0.5f); return h < 1 ? 1 : h > 5 ? 5 : h; }
 
 static void guard_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float d2, float *wx, float *wz, float *sp)
@@ -1010,7 +864,7 @@ static void guard_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, floa
     if (d2 < 1.1f && P.y + 1.0f > m->y && P.y < m->y + 1.6f && !m->cd
         && ray_free(m->x, m->y + 1.0f, m->z, *wx, 0, *wz, 1.2f) >= 1.0f / isqrt_f(d2 + 0.001f) - 0.2f
         && !box_blocked(P.x, m->y, m->z, 0.05f, 1.6f) && !box_blocked(m->x, m->y, P.z, 0.05f, 1.6f)) {   /* not through a wall, nor across a corner */
-        player_hurt(S.nights == NIGHTS_GENTLE ? 1 : mob_bite(m->gene), *wx, *wz, HC_OTHER);
+        player_hurt(S.nights == NIGHTS_GENTLE ? 1 : mob_bite(m->gene), *wx, *wz, HC_BITE);
         m->cd = 30;
     }
     if (!m->pad0 || hash4((int)frame, i, 0, 94) % 90 == 0) sfx_at(SFX_GROWL, m->x, m->y + 1.0f, m->z);   /* heard first: a growl as it wakes, then every 2-4 s */
@@ -1137,7 +991,7 @@ void mobs_update(uint32_t frame)
             }
         }
         float seen = m->type == MOB_FOX ? 10.0f * 10.0f : 16.0f;   /* a fox is seen, never near */
-        if (!m->pet && m->type != MOB_GLOOM && d2 < seen && frame % 15 == 0) album_find(AL_MOB, m->type);
+        if (!m->pet && d2 < seen && frame % 15 == 0) album_find(AL_MOB, m->type);
         if (!m->pet && kind_drawn(m->type) && d2 < seen && !(m->pad0 & 1)) { m->pad0 |= 1; trail(TK_WILD, WA_MET | (m->gene >> 6 | plan_of(m) << 2) << 3); }   /* pad0: 1 met, 2 looked up at you (wary) */
 
         /* where to walk */
@@ -1158,25 +1012,6 @@ void mobs_update(uint32_t frame)
             }
         } else if ((m->room || m->pad4) && m->type == MOB_FOX && !m->pet && !m->pad3) {   /* a vault's or a ruin's den */
             guard_mind(m, i, frame, dx, dz, d2, &wx, &wz, &sp);
-        } else if (m->type == MOB_GLOOM) {
-            if (d2 < 16.0f * 16.0f && M.mode != MODE_CREATIVE && P.hp > 0) {   /* creative: they walk the night as ever, but let you be */
-                float inv = isqrt_f(d2 + 0.001f);
-                wx = dx * inv; wz = dz * inv; sp = d2 > 0.8f ? 0.07f : 0;
-                if (d2 < 1.1f && P.y + 1.0f > m->y && P.y < m->y + 1.6f && !m->cd
-                    && ray_free(m->x, m->y + 1.0f, m->z, wx, 0, wz, 1.2f) >= 1.0f / isqrt_f(d2 + 0.001f) - 0.2f
-                    && !box_blocked(P.x, m->y, m->z, 0.05f, 1.6f) && !box_blocked(m->x, m->y, P.z, 0.05f, 1.6f)) {   /* not through a wall, nor across a corner */
-                    player_hurt(S.nights == NIGHTS_GENTLE ? 1 : 3, wx, wz, HC_GLOOM);
-                    m->cd = 30;
-                }
-                /* heard before it is seen: a growl as it takes the trail, then every 2-4 s on it */
-                if (!m->pad0 || hash4((int)frame, i, 0, 94) % 90 == 0) sfx_at(SFX_GROWL, m->x, m->y + 1.0f, m->z);
-                m->pad0 = 1;
-            } else if (d2 > 20.0f * 20.0f) m->pad0 = 0;
-            /* sunlight burns, and so does a sun stone's light */
-            if (frame % (rain >= STORM_RAIN ? 30 : 10) == 0 && ((sky_S >= 6 && sky_at(ffloor(m->x), ffloor(m->y + 1.0f), ffloor(m->z)) == 0) || sun_near(m->x, m->z, 8))) {
-                m->hp--; m->hurt = 4;
-                if (m->hp <= 0) { kill(m, false); continue; }
-            }
         } else if (m->type == MOB_FOX && !m->pet) {
             fox_mind(m, i, frame, dx, dz, d2, wet, &wx, &wz, &sp);
         } else if (m->pet && !M.pets[m->pet - 1].sit) {
@@ -1285,7 +1120,6 @@ void mobs_update(uint32_t frame)
             }
         }
         if (m->pet && m->shake) sp = 0;                        /* stands still while shaking */
-        if (gloom_ways && sp > 0 && m->type == MOB_GLOOM && !m->pad3 && !m->pet && !m->dying) gloom_steer(m, i, frame, d2, &wx, &wz);
         if (sp > 0) { m->mx = wx; m->mz = wz; }
         if (m->type == MOB_BUNNY && plan_of(m) == KP_HOPPER && sp > 0 && ground && m->vy == 0) m->vy = 0.17f;   /* hoppers hop; a digger scurries */
         float ox = m->x, oz = m->z;
@@ -1376,4 +1210,4 @@ uint32_t mobs_sig(void)
     return h;
 }
 
-size_t mobs_ram(void) { return sizeof mobs + sizeof mobs_calls + sizeof sun_xz + sizeof nsun + sizeof sun_ver + sizeof tension + sizeof hunt_stage + sizeof hunt_n + sizeof hunt_pack + sizeof hunt_seen + sizeof rain_night + sizeof moon_night + sizeof wave_log + sizeof wave_hold + sizeof pf_n + sizeof pf_at + sizeof pf_path; }
+size_t mobs_ram(void) { return sizeof mobs + sizeof mobs_calls + sizeof tension + sizeof hunt_stage + sizeof hunt_n + sizeof hunt_pack + sizeof hunt_seen + sizeof rain_night + sizeof moon_night + sizeof wave_log + sizeof wave_hold; }
