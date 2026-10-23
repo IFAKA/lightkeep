@@ -75,7 +75,7 @@ static void quit_card(void)                              /* pause, SAVE AND QUIT
 {
     tap(BTN_START); idle(2);
     tap(BTN_UP); tap(BTN_A); idle(2);
-    tap(BTN_A); idle(2);
+    tap(BTN_A); idle(10);                                    /* (the fade out first) */
 }
 
 int main(int argc, char **argv)
@@ -145,7 +145,9 @@ int main(int argc, char **argv)
     for (int i = 0; i < 10 * TARGET_FPS; i++) step(i % 20 == 0 ? BTN_X : 0);   /* the hotbar, again and again */
     quit_card();
     uint32_t n3 = written();
-    CHECK(n3 > TRAIL_CAP + 5 && ev_at(TRAIL_CAP - 3).kind == TK_VISIT && ev_at(TRAIL_CAP).kind == TK_SEL && ev_at(n3 - 1).kind == TK_END &&
+    bool sel3 = false;                                     /* (a hotbar choice just past the cap: where it lands depends on the frames before) */
+    for (uint32_t i = TRAIL_CAP; i < TRAIL_CAP + 40; i++) sel3 = sel3 || ev_at(i).kind == TK_SEL;
+    CHECK(n3 > TRAIL_CAP + 5 && ev_at(TRAIL_CAP - 3).kind == TK_VISIT && sel3 && ev_at(n3 - 1).kind == TK_END &&
           svc_blob_size(TRAIL_BLOB) == sizeof h + sizeof zero, "across the end: %u written, the blob %zu B", n3, svc_blob_size(TRAIL_BLOB));
 
     /* ---------- a header that does not add up: started again ---------- */

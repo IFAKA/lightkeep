@@ -278,6 +278,7 @@ void start_world_fade(int slot, int mode); /* the same from a menu: fades the ti
 void start_world(int slot, int mode);      /* slot 1..3 (load or new), -1 = daily / unsaved */
 void tool_wear(int n);                     /* the tool in hand wears n uses (breaks at none left) */
 void quit_to_title(void);
+void quit_to_title_fade(void);             /* the same from a menu: fades out first */
 void title_photos(int slot, bool grid);               /* the title's PHOTOS: this world's photo wall, the world loaded behind it */
 void title_back(void);                     /* ... and leaving it: the title's own world again */
 void respawn(void);

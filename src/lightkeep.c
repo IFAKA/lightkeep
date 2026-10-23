@@ -232,7 +232,8 @@ int night_start(void)
 mood_t mood;
 static int arrive_t;                       /* frames of a world's arrival left: it comes up out of the dark */
 #define GO_F 6
-static int go_t, go_slot, go_mode;        /* a world asked for from a menu: the title fades to black over GO_F frames, then it is made (the load stops the frame ~60 ms) */
+#define GO_QUIT (-99)
+static int go_t, go_slot, go_mode;        /* a world (or the title, go_slot GO_QUIT) asked for from a menu: the screen fades to black over GO_F frames, then it is made (the load stops the frame ~60 ms) */
 static bool set_new;                       /* the settings' write (last world played) waits too */
 static bool save_new;                      /* a new world's first save waits for the fade-in (a flash erase stops the chip ~45 ms) */
 #define ARRIVE_F 10
@@ -538,6 +539,7 @@ static void auto_lit(int n, int blk)
 #endif
 
 void start_world_fade(int slot, int mode) { if (!go_t) { go_slot = slot; go_mode = mode; go_t = GO_F; } }
+void quit_to_title_fade(void) { start_world_fade(GO_QUIT, 0); }
 
 void start_world(int slot, int mode)
 {
@@ -683,6 +685,8 @@ void title_back(void) { load_title_world(); }
 
 void quit_to_title(void)
 {
+    arrive_t = ARRIVE_F;                                   /* the title comes up out of the dark too */
+    go_t = 0;
     diary_end(DE_TITLE);                                   /* (already over if the goodbye card said so) */
     if (cur_slot > 0) save_world(cur_slot);
     settings_save();
@@ -1710,7 +1714,7 @@ void game_update(const input_t *in)
     diary_input(in);
     ui_kbm = in->kbm;
     entropy = entropy * 31u + in->held + (uint32_t)(uint8_t)in->lx * 7u + (uint32_t)(uint8_t)in->rx * 13u + frame;
-    if (go_t) { if (--go_t == 0) start_world(go_slot, go_mode); }   /* (the menu waits, its press answered) */
+    if (go_t) { if (--go_t == 0) { if (go_slot == GO_QUIT) quit_to_title(); else start_world(go_slot, go_mode); } }   /* (the menu waits, its press answered) */
     else if (scr == SC_PLAY) play_update(in);
     else menu_update(in);
     if (in_world && frame % TARGET_FPS == 0) play_clock_tick();
@@ -1722,7 +1726,7 @@ void game_update(const input_t *in)
     toast_tick();
     mood_tick();
     menu_tick();
-    if (arrive_t && scr == SC_PLAY) arrive_t--;            /* (held, like the mood, under a menu) */
+    if (arrive_t && (scr == SC_PLAY || !in_world)) arrive_t--;   /* (held, like the mood, under a menu in a world) */
     if ((save_new || set_new) && arrive_t <= ARRIVE_F / 2) {
         if (set_new) settings_save();
         if (save_new && cur_slot > 0) save_world(cur_slot);
@@ -1827,8 +1831,6 @@ static void draw_band(uint16_t *fb, int y0, int y1, rect_t clip)
     if ((CORE ? snap_play : scr == SC_PLAY) && P.hurt_t) view_hurt(fb, y0, y1, P.hurt_t * 2);   /* fades over the 10 frames */
     int fade = sleep_t ? sleep_t : travel_fade();           /* sleeping or travelling: through black */
     if (fade) view_fade(fb, y0, y1, fade > SLEEP_FRAMES / 2 ? fade - SLEEP_FRAMES / 2 : SLEEP_FRAMES / 2 - fade);
-    else if (go_t) view_fade(fb, y0, y1, go_t * 30 / GO_F);   /* a world asked for: the title goes dark first */
-    else if (arrive_t) view_fade(fb, y0, y1, (ARRIVE_F - arrive_t) * 30 / ARRIVE_F);   /* a world comes up out of the dark */
     if (!in_world) title_dim(fb, y0, y1);
     if (CORE ? snap_world : menu_in_game()) { ui_set_clip(rect_clip(band, clip)); ui_overlays(fb); }
     ui_set_clip(FULL);
@@ -1863,6 +1865,13 @@ static rect_t draw_menu_rect(void) { return CORE ? serial_mr : menu_panel(); }
 static rect_t draw_menu_rect(void) { return menu_panel(); }
 #endif
 
+/* The whole screen's brightness 0..32: out to black when a world (or the title) is asked for, in again as it comes up (menus, HUD and all). */
+static int screen_fade(void)
+{
+    int k = go_t ? go_t * 32 / GO_F : arrive_t && (scr == SC_PLAY || !in_world) ? (ARRIVE_F - arrive_t) * 32 / ARRIVE_F : 32;
+    return k * k * (96 - 2 * k) >> 10;                     /* smooth-step */
+}
+
 /* What a full redraw puts inside clip (a dirty rect, or a strip of one). */
 void game_draw(uint16_t *fb, rect_t clip)
 {
@@ -1883,6 +1892,8 @@ void game_draw(uint16_t *fb, rect_t clip)
         ui_set_clip(m); menu_render(fb);
         if (menu_fade() < 32) ui_dim(fb, m, menu_fade());   /* a panel comes up over a few frames, not at once */
     }
+    int sf = screen_fade();
+    if (sf < 32) ui_dim(fb, clip, sf);
     ui_set_clip(FULL);
 }
 
@@ -1926,7 +1937,11 @@ void game_plan(dirty_t *dirty)
     bool whole = true;
     bool moved = scr != shown_scr || memcmp(&mr, &shown_rect, sizeof mr) != 0;
     bool over = moved && !grabbing && menu_in_game() && shown_ingame && memcmp(&v, &shown_v, sizeof v) == 0;   /* the same screen's panel over an unchanged world (a screen change still draws all: some change goes unseen by the view's signature, marches frame 727) */
-    if (grabbing || (moved && !over))               /* screen or panel changed: everything */
+    static int planned_sf = 32;                      /* last frame's screen brightness: the frame it ends redraws all too */
+    int sf = screen_fade();
+    bool fading = sf < 32 || planned_sf < 32;
+    planned_sf = sf;
+    if (grabbing || fading || (moved && !over))     /* screen or panel changed, or the whole screen fading: everything */
         add_rect(dirty, FULL);
     else if (memcmp(&v, &shown_v, sizeof v) != 0)   /* the view moved: in play, the title's, or behind a menu (a hunter by your body) */
         add_rect(dirty, (rect_t){VX, VY, LK_VIEW_W, LK_VIEW_H});   /* the whole view */

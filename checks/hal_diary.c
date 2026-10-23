@@ -138,7 +138,7 @@ int main(int argc, char **argv)
     tap(BTN_A);
     CHECK(scr == SC_BYE, "a fall hurt: the second question (%d)", scr);   /* KEEPER: whose fault, asked after a hit */
     tap(BTN_DOWN);                                                       /* MY CHOICES */
-    tap(BTN_A);
+    tap(BTN_A); idle(8);                                                 /* (the fade out first) */
     CHECK(scr == SC_TITLE && !in_world, "back at the title (%d)", scr);
     CHECK(on_flash(1, &r) && r.why == DW_BORED && r.end == DE_QUIT, "the answer is kept (why %d)", r.why);
     CHECK((r.flags & (DF_MINE | DF_UNFAIR)) == DF_MINE, "the second answer is kept (flags %u)", r.flags);

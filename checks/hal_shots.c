@@ -608,7 +608,7 @@ int main(int argc, char **argv)
         idle(2);
         shot("49-goodbye-card");
         CHECK("save and quit shows the card", scr == SC_BYE);
-        tap(BTN_A);
+        tap(BTN_A); idle(8);                            /* (the fade out first) */
         CHECK("then the title", scr == SC_TITLE);
         svc_day++;                                      /* the next day */
         start_world(2, -1);

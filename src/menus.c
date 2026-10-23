@@ -672,7 +672,7 @@ static void list_select(int i)
         case PA_SETTINGS: menu_push(SC_SETTINGS, 0); break;
         case PA_QUIT:
             if (cur_slot > 0) { save_world(cur_slot); diary_end(DE_QUIT); menu_open(SC_BYE, 0); }
-            else quit_to_title();
+            else quit_to_title_fade();
             break;
         }
         break;
@@ -693,14 +693,14 @@ static void list_select(int i)
         else close_menu();
         break;
     case SC_BYE:                                       /* row i is the answer: 0 OK (none), then DW_LATE.. (DS_ on the second) */
-        if (bye_q2) { diary_struggle(i); quit_to_title(); break; }
+        if (bye_q2) { diary_struggle(i); quit_to_title_fade(); break; }
         diary_why(i);
         if (i && diary_struggled()) {                  /* (OK is a quick goodbye: no second card) */ bye_q2 = true; cur = scroll = 0; open_t = MENU_IN; }
-        else quit_to_title();
+        else quit_to_title_fade();
         break;
-    case SC_DAILY: quit_to_title(); break;
+    case SC_DAILY: quit_to_title_fade(); break;
     case SC_REST:
-        if (i == 0) { if (in_world) quit_to_title(); else menu_open(SC_TITLE, 0); }
+        if (i == 0) { if (in_world) quit_to_title_fade(); else menu_open(SC_TITLE, 0); }
         if (i == 1) entry_open(E_PIN_BONUS, 0);
         break;
     }
@@ -715,7 +715,7 @@ static void list_back(void)
         menu_pop();
         break;
     case SC_PAUSE: case SC_GIFT: case SC_TRAVEL: close_menu(); break;
-    case SC_BYE: quit_to_title(); break;
+    case SC_BYE: quit_to_title_fade(); break;
     default: break;
     }
 }
