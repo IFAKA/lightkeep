@@ -1650,6 +1650,9 @@ typedef struct {
 
 static vsig_t shown_v;
 static uint32_t shown_hud, shown_vault, shown_toast, shown_menu, shown_guide;
+#ifdef LK_DEV
+static uint32_t shown_dev;                 /* the developer readout (dev.c) */
+#endif
 static int shown_scr = -1;
 static rect_t shown_rect;                  /* the menu panel last drawn */
 static bool shown_ingame;                  /* ... and whether the world was under it (menu_in_game) */
@@ -1694,6 +1697,9 @@ static void remember(void)
 {
     make_vsig(&shown_v);
     shown_hud = hud_sig(); shown_vault = keep_sig() ^ march_sig() ^ siege_sig(); shown_toast = toast_sig(); shown_menu = menu_sig(); shown_guide = guide_sig(); shown_scr = scr;
+#ifdef LK_DEV
+    shown_dev = dev_sig();
+#endif
     shown_rect = menu_panel();
     shown_ingame = menu_in_game();
 }
@@ -1839,6 +1845,9 @@ void game_plan(dirty_t *dirty)
         if ((keep_sig() ^ march_sig() ^ siege_sig()) != shown_vault) push_outside(dirty, (rect_t){VX, VAULT_Y, LK_VIEW_W, VAULT_H}, mr);
         if (toast_sig() != shown_toast) push_outside(dirty, (rect_t){VX, VY, LK_VIEW_W, TOAST_H + 4}, mr);
         if (guide_sig() != shown_guide) push_outside(dirty, (rect_t){VX, GUIDE_Y, LK_VIEW_W, GUIDE_H}, mr);
+#ifdef LK_DEV
+        if (dev_sig() != shown_dev) push_outside(dirty, dev_rect(), mr);
+#endif
         if (!over && !rect_empty(mr) && menu_sig() != shown_menu) add_rect(dirty, mr);
     }
     rect_t tb;

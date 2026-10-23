@@ -671,6 +671,9 @@ void ui_overlays(uint16_t *fb)
     }
 
     if (ui_visible(VX, GUIDE_Y, LK_VIEW_W, GUIDE_H)) guide_hud(fb);   /* below the toasts, top right */
+#ifdef LK_DEV
+    if (dev_sig()) { rect_t dr = dev_rect(); if (ui_visible(dr.x, dr.y, dr.w, dr.h)) dev_hud(fb); }   /* the developer readout (dev.c) */
+#endif
 
     /* top band: toasts */
     if (T.t && ui_visible(VX, VY, LK_VIEW_W, TOAST_H)) {

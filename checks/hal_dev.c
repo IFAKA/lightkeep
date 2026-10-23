@@ -4,14 +4,15 @@
  * the house, an hour at the store (the plot's east edge), an hour at the far end, round and round, health and hunger kept full. The same
  * counters as build/loop (hal_loop.c): the game's own update and spawn, nothing forced.
  *
- *   build/dev [--seed N] [--night N] [--moon new|full] [--food rich|lean|none] [--at dx,y,dz] [--frames N] [--shot PATH.ppm] [--report]
+ *   build/dev [--seed N] [--night N] [--moon new|full] [--food rich|lean|none] [--at dx,y,dz] [--frames N] [--shot PATH.ppm] [--panel] [--report]
  *
  * prints ONE last line, e.g.   seed 3 night 3 rich: hunters met 2, crops eaten 40%, bites 0, hunter-hours 2.4
  *   hunters met   wild hunters that came out (a hunter mob appeared) during the frames
  *   crops eaten   times a raider ate a crop (TK_NIGHT 126) over the ripe crops put at the start
  *   bites         TK_HARM 2
  *   hunter-hours  hours (LK_DAY_LEN / 24 frames) in which a hunter was on you (director_danger, TK_HARM 0/1/3, a raider out for your food)
- * --report prints the detail before it; --shot writes the last frame as a PPM (the player at the house, looking at the plot).
+ * --report prints the detail before it; --shot writes the last frame as a PPM (the player at the house, looking at the plot);
+ * --panel puts the developer readout (F3 in the window) on that picture.
  * Deterministic: the same flags, the same line. Developer tool: no tally hook.
  */
 #define _POSIX_C_SOURCE 200809L
@@ -70,6 +71,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--frames")) { frames = atoi(v); i++; }
         else if (!strcmp(a, "--shot")) { shotp = v; i++; }
         else if (!strcmp(a, "--report")) report = true;
+        else if (!strcmp(a, "--panel")) setenv("LK_DEV_PANEL", "1", 1);
         else { fprintf(stderr, "build/dev: unknown flag %s\n", a); return 2; }
     }
     if (frames < 1) frames = 1;

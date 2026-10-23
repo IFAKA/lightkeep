@@ -2,7 +2,8 @@
  * dev.c - developer tooling for the loop: see dev.h. The whole file is LK_DEV only; a shipping build compiles it to nothing.
  * Developer-only: it has no tally hook or trail kind on purpose (it measures the game, it is not played).
  */
-#include "lightkeep.h"
+#define KIT_SCREEN                          /* RGB and raw drawing are off limits here: see UI.md */
+#include "kit.h"
 
 #ifdef LK_DEV
 #include <stdio.h>
@@ -10,6 +11,10 @@
 #include <string.h>
 
 int dev_days;
+
+static bool panel;
+static uint32_t now, last_bite, last_loss;     /* frames since the world began; when the last bite and the last crop eaten were (0: none) */
+static uint16_t bites, losses;
 
 static const char *env(const char *n) { const char *e = getenv(n); return e && *e ? e : 0; }
 static int env_int(const char *n, int d) { const char *e = env(n); return e ? atoi(e) : d; }
@@ -96,13 +101,80 @@ void dev_start(void)
     }
     eco_clear();                                                   /* every cell its climate's, at this day */
     heal = env_int("LK_DEV_HEAL", 0) != 0;
+    panel = env_int("LK_DEV_PANEL", 0) != 0;
+    now = last_bite = last_loss = bites = losses = 0;
     dev_frame();
 }
 
 void dev_frame(void)
 {
+    now++;
     if (heal) { P.hp = 20; P.food = 20; }
 }
 
-size_t dev_ram(void) { return 0; }
+/* ---------- the readout (F3, or LK_DEV_PANEL=1): real numbers from the game's own state, drawn through the kit ---------- */
+
+void dev_toggle(void) { panel = !panel; }
+
+void dev_hint(int kind, int arg)
+{
+    if (kind == TK_HARM && (arg & 7) == 2) { bites++; last_bite = now + 1; }
+    if (kind == TK_NIGHT && arg == 126) { losses++; last_loss = now + 1; }     /* siege.c: a raider ate a crop */
+}
+
+#define DEV_LINES 6
+#define DEV_W 232
+#define DEV_H (DEV_LINES * KIT_LINE + 8)
+
+static void ago(char *b, int n, uint32_t at)
+{
+    if (!at) { ui_fmt(b, n, "NONE"); return; }
+    uint32_t h = (now + 1 - at) / (uint32_t)(LK_DAY_LEN / 24);
+    ui_fmt(b, n, h ? "%uH AGO" : "NOW", (unsigned)h);
+}
+
+static void lines(char l[DEV_LINES][28])
+{
+    int x = ffloor(P.x), z = ffloor(P.z), p = moon_phase(), d = p > 512 ? p - 512 : 512 - p;
+    const char *moon = !svc_today() ? "FULL" : d <= 64 ? "FULL" : d >= 448 ? "NEW" : p < 512 ? "WAXING" : "WANING";
+    int near = 0;
+    for (int i = 0; i < MAX_MOBS; i++)
+        if (mobs[i].type == MOB_FOX && !mobs[i].pet) {
+            float dx = mobs[i].x - P.x, dz = mobs[i].z - P.z;
+            near += dx * dx + dz * dz < 32.0f * 32.0f;
+        }
+    int hunger = (int)(life_hunger(false, eco_count(x, z, EK_GRAZER), p) * 100.0f + 0.5f);
+    char a[16], b[16];
+    ui_fmt(l[0], 28, "%s %u  %s MOON", mood.night ? "NIGHT" : "DAY", (unsigned)M.day, moon);
+    ui_fmt(l[1], 28, "FOOD %d  MICE %d", eco_food(x, z), eco_mice(x, z));
+    ui_fmt(l[2], 28, "HUNGER %d%%  BOLD %d", hunger, eco_bold(x, z));
+    ui_fmt(l[3], 28, "HUNTERS %d  NEAR %d", eco_count(x, z, EK_HUNTER), near);
+    ago(a, sizeof a, last_bite); ago(b, sizeof b, last_loss);
+    ui_fmt(l[4], 28, "BITES %u  LAST %s", (unsigned)bites, a);
+    ui_fmt(l[5], 28, "LOST %u  LAST %s", (unsigned)losses, b);
+}
+
+rect_t dev_rect(void) { return (rect_t){VX + 2, VY + 2, DEV_W, DEV_H}; }
+
+uint32_t dev_sig(void)
+{
+    if (!panel) return 0;
+    char l[DEV_LINES][28];
+    lines(l);
+    uint32_t h = 2166136261u;
+    for (int i = 0; i < DEV_LINES; i++) for (const char *c = l[i]; *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
+    return h | 1;
+}
+
+void dev_hud(uint16_t *fb)
+{
+    if (!panel) return;
+    char l[DEV_LINES][28];
+    lines(l);
+    rect_t r = dev_rect();
+    kit_label(fb, r.x, r.y, r.w, r.h);
+    for (int i = 0; i < DEV_LINES; i++) kit_text_clip(fb, r.x + 6, r.y + 3 + i * KIT_LINE, r.w - 12, l[i], i == 0 ? K_TITLE : i == 4 ? (bites ? K_BAD : K_MUTED) : i == 5 ? (losses ? K_BAD : K_MUTED) : K_TEXT);
+}
+
+size_t dev_ram(void) { return sizeof panel + sizeof now + sizeof last_bite + sizeof last_loss + sizeof bites + sizeof losses; }
 #endif

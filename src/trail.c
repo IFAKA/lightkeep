@@ -64,7 +64,13 @@ static void put(uint16_t t, int kind, int arg)
     next++;
 }
 
-void trail(int kind, int arg) { if (on) put(secs, kind, arg); }
+void trail(int kind, int arg)
+{
+#ifdef LK_DEV
+    dev_hint(kind, arg);                                    /* the developer readout (dev.c) */
+#endif
+    if (on) put(secs, kind, arg);
+}
 
 int trail_where(void)
 {

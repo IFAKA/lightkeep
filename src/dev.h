@@ -11,7 +11,8 @@
  *                       (the player moves to the house spot of its cell so the plot lies in one cell; the plot is 8 blocks east)
  *   LK_DEV_AT=dx,y,dz   start there, from the spawn point
  *   LK_DEV_HEAL=1       health and hunger stay full
- *   LK_DEV_PANEL=1      the readout is on from the start (key F3 toggles it in the window)
+ *   LK_DEV_PANEL=1      the readout is on from the start (key F3 toggles it in the window): night, moon, the cell's food, hunger, boldness,
+ *                       hunters, hunters near, bites and crops eaten with how long ago
  */
 #ifndef LK_DEV_H
 #define LK_DEV_H
@@ -25,6 +26,9 @@ void dev_frame(void);                      /* every game frame: heal */
 void dev_crops(int bx, int hz, int gy, int n);   /* n ripe crops on farmland in a plot round bx, hz, ground at gy (shared with build/loop) */
 void dev_hint(int kind, int arg);          /* trail hook: bites and eaten crops, for the readout */
 void dev_toggle(void);                     /* the readout on or off */
+uint32_t dev_sig(void);                    /* 0 when the readout is off, else a hash of what it shows (the frame redraws it when it changes) */
+rect_t dev_rect(void);                     /* where it is */
+void dev_hud(uint16_t *fb);                /* draw it (through the kit) */
 size_t dev_ram(void);
 #else
 static inline size_t dev_ram(void) { return 0; }
