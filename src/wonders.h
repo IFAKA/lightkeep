@@ -131,6 +131,7 @@ int  wonder_cell(int v);                           /* the cell a world x or z is
 int  wonder_cell_size(void);
 void wonder_column(const wonder_t *w, int x, int z, int h, uint8_t *c);   /* gen_column's last steps, for the column's cell's wonder */
 int  world_spawn_x(void);                          /* where world_spawn puts a new world's start, along x (z = 0) */
+bool world_spawn_step(int budget);                 /* the same search in pieces: up to budget height_at calls; true when the start is found (world_spawn_x then answers at once) */
 size_t wonders_ram(void);
 /* The lights at play: the next one, the pillars in the sky, coming upon one, lighting it. */
 enum { PIL_NEXT, PIL_LIT, PIL_GOLD, PIL_BEACON };

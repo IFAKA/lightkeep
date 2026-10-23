@@ -160,7 +160,7 @@ int main(int argc, char **argv)
 
     /* play a world: a plank house by the spawn, a pet, two photos; quit to the title */
     tap(BTN_A); tap(BTN_Y); tap(BTN_A);                    /* PLAY, Y: a new world (1), survival */
-    idle(5);
+    for (int i = 0; i < 30 && !in_world; i++) idle(1);       /* (the fade, then the start's search in pieces) */
     check(in_world && cur_slot == 1, "world 1 started");
     float hx = P.x + 8, hz = P.z + 3;
     int bx = ffloor(hx), bz = ffloor(hz), by = colh_at(bx, bz);

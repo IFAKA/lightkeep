@@ -41,14 +41,29 @@ static uint64_t window_crc(void)
     return c;
 }
 
+/* the start the plain search finds (world_spawn_x without its shortcut) */
+static int spawn_plain(void)
+{
+    int sx;
+    for (sx = 0; sx < 4000; sx++) {
+        int h = height_at(sx, 0);
+        if (h <= SEA + 2 || h > 36 || climate_zone0(sx, 0) != Z_PLAIN) continue;
+        int d = 8;
+        while (d <= 160 && height_at(sx + d, 0) > SEA + 1 && climate_zone0(sx + d, 0) != Z_DESERT) d += 8;
+        if (d > 160) break;
+    }
+    return sx;
+}
+
 int main(int argc, char **argv)
 {
-    int seeds = argc > 1 ? atoi(argv[1]) : 3, bad = 0;
+    int seeds = argc > 1 ? atoi(argv[1]) : 40, bad = 0;
     const char *dir = argc > 2 ? argv[2] : NULL;
     double first = 0, step_max = 0;
     runner_init();
     for (int s = 1; s <= seeds; s++) {
         world_reset((uint32_t)s * 2654435761u & 0x3FFFFFFFu);
+        { int want = spawn_plain(), got = world_spawn_x(); if (want != got) { printf("arrive: seed %d: the start is %d, the plain search finds %d\n", s, got, want); bad++; } }
         float px, py, pz;
         world_spawn(&px, &py, &pz);
         world_progressive = false;

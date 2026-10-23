@@ -694,7 +694,7 @@ void gen_column(int x, int z, uint8_t *c)
             int tt = y < h - CAVE_TAPER ? CAVE_TT : CAVE_TTS + (CAVE_TT - CAVE_TTS) * (h - y) / CAVE_TAPER;   /* narrower near the land */
             bool hole = false;
             if (a > -tt && a < tt && b > -tt && b < tt) hole = true;
-            else if (y >= 3 && y <= room_top) {
+            else if (y >= 3 && y <= room_top && room_top > 3) {   /* (l3 is made only then: a room_top of 3 read it unmade, so a column's floor was whatever the stack held) */
                 int edge = (y < 6 ? (6 - y) * 12 : 0) + (room_top - y < 4 ? (4 - (room_top - y)) * 12 : 0);   /* domed: a floor and a roof */
                 hole = lerp_level(l3, y, CAVE_RVS) - 128 > CAVE_RT + edge;
             }
@@ -837,21 +837,44 @@ void far_step(float px, float pz, int on)
 }
 #endif
 
-/* Where a new world starts: the first grassy, tree-friendly land along +x (z = 0). */
+/* Where a new world starts: the first grassy, tree-friendly land along +x (z = 0). The search can run in pieces
+ * (world_spawn_step: a budget of height_at calls a call), so the frames that make a world can share it. */
+static struct {
+    uint32_t seed;                                         /* the world this search is for */
+    int sx, d;                                             /* the candidate start, and how far its scan along +x has got (0: not started) */
+    int fail[8];                                           /* per residue of x mod 8: a place the land was seen to end at on a scan along that lattice */
+    bool on, have;                                         /* a search has begun for seed / it is done (sx is the start) */
+} sp;
+
+bool world_spawn_step(int budget)
+{
+    if (sp.have && sp.seed == wseed) return true;
+    if (!sp.on || sp.seed != wseed) {
+        sp.on = true; sp.have = false; sp.seed = wseed; sp.sx = 0; sp.d = 0;
+        for (int r = 0; r < 8; r++) sp.fail[r] = -1;
+    }
+    while (budget > 0) {
+        if (!sp.d) {
+            if (sp.sx >= 4000) break;
+            budget--;
+            int h = height_at(sp.sx, 0);
+            if (h <= SEA + 2 || h > 36 || climate_zone0(sp.sx, 0) != Z_PLAIN || sp.fail[sp.sx & 7] >= sp.sx + 8) { sp.sx++; continue; }   /* plains: temperate, open; (an earlier start's scan met the land's end past the points this one would pass: it ends there too) */
+            sp.d = 8;
+        }
+        if (sp.d > 160) break;                             /* land for 160 blocks on: a start on a continent */
+        budget--;
+        if (height_at(sp.sx + sp.d, 0) > SEA + 1 && climate_zone0(sp.sx + sp.d, 0) != Z_DESERT) { sp.d += 8; continue; }
+        sp.fail[sp.sx & 7] = sp.sx + sp.d;
+        sp.sx++; sp.d = 0;
+    }
+    if (budget > 0 || sp.d > 160 || sp.sx >= 4000) sp.have = true;
+    return sp.have;
+}
+
 int world_spawn_x(void)
 {
-    static uint32_t for_seed = 0;
-    static int sx;
-    if (for_seed == wseed && sx >= 0) return sx;
-    for (sx = 0; sx < 4000; sx++) {
-        int h = height_at(sx, 0);
-        if (h <= SEA + 2 || h > 36 || climate_zone0(sx, 0) != Z_PLAIN) continue;   /* plains: temperate, open */
-        int d = 8;
-        while (d <= 160 && height_at(sx + d, 0) > SEA + 1 && climate_zone0(sx + d, 0) != Z_DESERT) d += 8;
-        if (d > 160) break;                                    /* and land for 160 blocks on: a start on a continent */
-    }
-    for_seed = wseed;
-    return sx;
+    world_spawn_step(INT32_MAX);
+    return sp.sx;
 }
 
 void world_spawn(float *x, float *y, float *z)
@@ -1655,8 +1678,19 @@ bool world_progressive;                                    /* the playing hosts 
 #define AR_R0 5
 int8_t world_fog;                                          /* an arrival's fog end in blocks (0: the normal fog): the made square's edge, then opening to the far view (render.c) */
 #define FOG_OPEN 60
-static void ar_cut(void) { win_cut[0] = win_cut[1] = win_cut[2] = win_cut[3] = (int8_t)(ar.on ? WIN / 2 - ar.r : 0); world_fog = (int8_t)(ar.on ? ar.r : WIN / 2); }
-static void fog_open(void) { if (world_fog && !ar.on && ++world_fog >= FOG_OPEN) world_fog = 0; if (world_fog) world_ver++; }
+static void ar_cut(void) { win_cut[0] = win_cut[1] = win_cut[2] = win_cut[3] = (int8_t)(ar.on ? WIN / 2 - ar.r : 0); world_fog = (int8_t)(ar.on ? ar.r : WIN / 2); world_ver++; }
+static void fog_open(void)                                 /* opening: 2 blocks every other frame (half the redraws of 1 a frame, the same speed) */
+{
+    static bool odd;
+    if (!world_fog) return;
+    if (!ar.on) {
+        odd = !odd;
+        if (!odd) return;
+        world_fog += 2;
+        if (world_fog >= FOG_OPEN) world_fog = 0;
+        world_ver++;
+    }
+}
 static void ar_done_box(void)                              /* the square ar.r is made: its sky distances, top, light */
 {
     int x0 = ox + WIN / 2 - ar.r, z0 = oz + WIN / 2 - ar.r, x1 = ox + WIN / 2 + ar.r - 1, z1 = oz + WIN / 2 + ar.r - 1;

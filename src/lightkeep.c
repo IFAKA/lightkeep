@@ -235,7 +235,9 @@ __attribute__((weak)) void hal_before_stall(void) {}   /* (a host with a sound q
 static int arrive_t;                       /* frames of a world's arrival left: it comes up out of the dark */
 #define GO_F 6
 #define GO_QUIT (-99)
-static int go_t, go_slot, go_mode;        /* a world (or the title, go_slot GO_QUIT) asked for from a menu: the screen fades to black over GO_F frames, then it is made (the load stops the frame ~60 ms) */
+static int go_t, go_slot, go_mode;
+#define SPAWN_B 400                       /* height_at calls of the start's search in one frame */
+static bool go_prep;                      /* (a new world's seed is fixed and its start is being searched, a piece a frame, in the dark) */        /* a world (or the title, go_slot GO_QUIT) asked for from a menu: the screen fades to black over GO_F frames, then it is made (the load stops the frame ~60 ms) */
 static bool set_new;                       /* the settings' write (last world played) waits too */
 static bool save_new;                      /* a new world's first save waits for the fade-in (a flash erase stops the chip ~45 ms) */
 #define ARRIVE_F 10
@@ -543,9 +545,22 @@ static void auto_lit(int n, int blk)
 void start_world_fade(int slot, int mode) { if (!go_t) { go_slot = slot; go_mode = mode; go_t = GO_F; } }
 void quit_to_title_fade(void) { start_world_fade(GO_QUIT, 0); }
 
+/* The seed a new world of this mode gets (the same answer twice once chosen_seed is set). */
+static uint32_t start_seed(int mode)
+{
+    uint32_t today = svc_today();
+#ifdef LK_DEV
+    if (dev_seed() && mode != MODE_DAILY) chosen_seed = dev_seed();     /* developer: LK_DEV_SEED (dev.h) */
+#endif
+    uint32_t seed = mode == MODE_DAILY ? today * 2654435761u + 0x5EEDu
+                    : chosen_seed ? chosen_seed : (entropy * 2246822519u) ^ (today * 3266489917u) ^ 0x9E3779B9u;
+    seed &= 0x3FFFFFFFu;                                       /* 30 bits: a 6-letter world code */
+    return seed ? seed : 1;
+}
+
 void start_world(int slot, int mode)
 {
-    go_t = 0;
+    go_t = 0; go_prep = false;
     hal_before_stall();                                    /* the sound queue full: the load stops the frame ~60 ms */
     arrive_t = ARRIVE_F;
     save_new = set_new = false;
@@ -574,14 +589,7 @@ void start_world(int slot, int mode)
         return;
     }
     if (mode < 0) mode = MODE_SURVIVAL;
-    uint32_t today = svc_today();
-#ifdef LK_DEV
-    if (dev_seed() && mode != MODE_DAILY) chosen_seed = dev_seed();     /* developer: LK_DEV_SEED (dev.h) */
-#endif
-    uint32_t seed = mode == MODE_DAILY ? today * 2654435761u + 0x5EEDu
-                    : chosen_seed ? chosen_seed : (entropy * 2246822519u) ^ (today * 3266489917u) ^ 0x9E3779B9u;
-    seed &= 0x3FFFFFFFu;                                       /* 30 bits: a 6-letter world code */
-    if (!seed) seed = 1;
+    uint32_t today = svc_today(), seed = start_seed(mode);
     chosen_seed = 0;
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
@@ -1718,7 +1726,10 @@ void game_update(const input_t *in)
     diary_input(in);
     ui_kbm = in->kbm;
     entropy = entropy * 31u + in->held + (uint32_t)(uint8_t)in->lx * 7u + (uint32_t)(uint8_t)in->rx * 13u + frame;
-    if (go_t) { if (--go_t == 0) { if (go_slot == GO_QUIT) quit_to_title(); else start_world(go_slot, go_mode); } }   /* (the menu waits, its press answered) */
+    if (go_t == 1 && go_slot != GO_QUIT && go_mode >= 0) {      /* black: the start's search (13M instructions on the Pico) runs in pieces, not as one stalled frame */
+        if (!go_prep) { chosen_seed = start_seed(go_mode); world_reset(chosen_seed); go_prep = true; }
+    }
+    if (go_t) { if (!go_prep || world_spawn_step(SPAWN_B)) { if (--go_t == 0) { if (go_slot == GO_QUIT) quit_to_title(); else start_world(go_slot, go_mode); } } }   /* (the menu waits, its press answered) */
     else if (scr == SC_PLAY) play_update(in);
     else menu_update(in);
     if (in_world && frame % TARGET_FPS == 0) play_clock_tick();
