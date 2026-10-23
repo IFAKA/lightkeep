@@ -46,6 +46,33 @@ static int kill_age(void) { return kt ? (uint16_t)(now64() - kt) : 1 << 20; }
 bool signs_kill_at(int *x, int *z) { int a = kill_age(); if (a < 2 || a >= 64) return false;   /* after 45 game minutes (crows find a carcass in hours) */
     *x = kx; *z = kz; return true; }
 
+/* An otter's signs (LIFE.md 8b): its spraint, a small dark dropping with fish scales in it, left on a stone or a tuft by the water where it
+   fishes, and its slide, a smooth wet groove down a soft bank to the water. A square by water with real fish (the take an otter needs,
+   fish_stock: OTTER_RATE and over) rolls up to 25 in 100 (spraint) in proportion to the take, full from twice the otter's need; the slide needs a bank a block over the
+   water, dirt, sand or grass, and is half the soft-bank ones. They show where an otter could be, so a walker learns to look. Cold: no storage. */
+static __attribute__((noinline)) bool otter_sign(int x, int z, uint32_t h, sign_see_t *o)
+{
+    static const int8_t d4[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    uint32_t ro = hash4(x >> 1, 0x07, z >> 1, 0x0773) & 0xFFFF;
+    if (ro >= 16384 || !in_window(x, z)) return false;
+    int y = colh_at(x, z), top, wt = -1;
+    if (y <= 1 || y >= WH - 2) return false;
+    int b = get(x, y - 1, z);
+    if (b != STONE && b != GRAVEL && b != GRASS && b != DIRT && b != SAND) return false;
+    for (int k = 0; k < 4 && wt < 0; k++) {
+        int wx = x + d4[k][0], wz = z + d4[k][1];
+        if (fish_depth(wx, wz, &top) >= 1 && top + 1 >= y - 1 && top + 1 <= y) wt = k;
+    }
+    if (wt < 0) return false;
+    int r = fish_stock(x + d4[wt][0], z + d4[wt][1]);
+    if (r < OTTER_RATE || (int)ro * 2 * OTTER_RATE >= 16384 * (r > 2 * OTTER_RATE ? 2 * OTTER_RATE : r)) return false;
+    bool slide = (b == DIRT || b == SAND || b == GRASS) && ro % 2 == 0;
+    *o = (sign_see_t){(float)x + 0.25f + (float)(h >> 18 & 7) * (0.5f / 8), (float)y + 0.04f, (float)z + 0.25f + (float)(h >> 21 & 7) * (0.5f / 8),
+                      (uint8_t)(slide ? SG_SLIDE : SG_SPRAINT), (uint8_t)(b == STONE || b == GRAVEL), (uint8_t)wt};
+    if (slide) { o->x = (float)x + 0.5f + (float)d4[wt][0] * 0.3f; o->z = (float)z + 0.5f + (float)d4[wt][1] * 0.3f; }
+    return true;
+}
+
 bool signs_square(int gx, int gz, sign_see_t *o)
 {
     uint32_t h = hash4(gx, 0x51, gz, 0x5160);
@@ -60,6 +87,7 @@ bool signs_square(int gx, int gz, sign_see_t *o)
     }
     if (cave_on && cave_sign(x, z, h, o)) return true;   /* under a roof: guano, its life, pale fungus on the floor (dens.c) */
     { const den_t *dn; if (dens_peek(&dn) && den_sign(x, z, h, o)) return true; }   /* at a den's mouth: bones, prints, a musk stain */
+    if (otter_sign(x, z, h, o)) return true;       /* by fish water: an otter's spraint, or its slide down the bank */
     if (roll >= 26000) return false;               /* more than any place's share: done without a look */
     if (!in_window(x, z)) return false;
     int y = colh_at(x, z);

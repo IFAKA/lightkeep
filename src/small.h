@@ -8,13 +8,13 @@
  * A few small lives at once round the player, drawn from the place and not saved: the land's birds (the chorus's
  * own, as many as its songs) on the ground or in a tree, flying up as you come; butterflies over flowers on a warm
  * day; fireflies over the grass on a warm summer evening. */
-#define SMALL_N    12                      /* at most at once */
+#define SMALL_N    13                      /* at most at once */
 #define SMALL_OLD  6                       /* slots 0..5 the birds', butterflies' and fireflies'; 6..11 the kinds of LIFE.md
                                               step 3 on (frog, bat, dragonfly, heron, mouse, cricket), so they never crowd the birds */
 #define SMALL_FLEE 10                      /* blocks: a bird flies up as you come this near (a town's land: half) */
 #define SMALL_SCOLD 10.0f                  /* a bird scolds a fox this near, and flies */
 #define SMALL_HEED  14.0f                  /* the grazers this near the scold heed it */
-enum { SK_NONE, SK_BIRD, SK_FLY, SK_GLOW, SK_FROG, SK_BAT, SK_DART, SK_HERON, SK_MOUSE, SK_MOTH, SK_CRICKET, SK_N };
+enum { SK_NONE, SK_BIRD, SK_FLY, SK_GLOW, SK_FROG, SK_BAT, SK_DART, SK_HERON, SK_MOUSE, SK_MOTH, SK_CRICKET, SK_OTTER, SK_N };
                                         /* a bird; a butterfly; a firefly; a frog; a bat; a dragonfly; a heron; a mouse; a moth (at a light, no slot); a cave cricket (dens.c's zones) */
 #define SMALL_MED(look) ((look) >> 3 & 3)  /* a LIFE.md kind's medium (LM_*, kinds.h) in its look's bits 3-4; bits 0-2 which one */
 typedef struct { float x, y, z; int16_t hx, hz; uint8_t kind, look, wing, who, trunk, medium; } small_see_t;   /* look: a bird's song, a butterfly's colour,
@@ -29,6 +29,7 @@ void   small_put_as(int x, int z, int song, bool fly);   /* (tests) a bird of th
 #define MOTH_PER  4                        /* moths at a light at most */
 #define SMALL_SEE (SMALL_N * 3 + 4 * MOTH_PER)   /* what may show: a firefly's place holds three; then the moths at three placed lights and your own */
 void   small_put_fly(int x, int z, int look);   /* (tests) a butterfly round here */
+void   small_put_otter(int x, int y, int z, int state, int dir, int look);   /* (tests) an otter: state 0 swimming, 1 under, 2 on the bank */
 void   small_put_kind(int x, int y, int z, int kind, int medium, int look);   /* (tests) one of a LIFE.md kind here (SK_FROG..) */
 void   small_put_moths(int x, int y, int z, int n);   /* (tests) n moths at the light there */
 bool   small_see(int i, small_see_t *s);   /* i < SMALL_SEE: one there and showing now */
@@ -55,6 +56,14 @@ extern int small_bats;                     /* (tests) bats that came out */
 int    heron_k(void);                      /* a heron's hour now, of 256: dawn and dusk most, none in the dark; 0 for no water life */
 uint32_t small_heron_chance(int x, int z, int k);   /* (tests) a cell's chance of a heron in a slot at this spot, of 65536, with the hour's k */
 bool   small_heron(int *x, int *z);        /* (tests) the heron standing now: where */
+#define OTTER_BASE  4500                   /* a cell's chance a slot, per 65536, at the best hour and a full take (a heron's 3000 and half again: one at a time, shy) */
+#define OTTER_RATE  140                    /* fish_stock under which no otter comes: the heron's 40 x (8 kg / 1.5 kg)^0.75 (Kleiber, LIFE.md 6) */
+#define OTTER_FULL  700                    /* fish_stock at which a spot is as good as it gets: the heron's 200 x the same */
+uint32_t small_otter_chance(int x, int z, int k);   /* (tests) a cell's chance of an otter in a slot at this spot, of 65536, with the hour's k */
+int    otter_k(void);                      /* (tests) an otter's hour, of 256 */
+int    small_otter(int *x, int *z);        /* (tests) the otter now: 0 none, else 1 swimming, 2 under, 3 on the bank; where */
+bool   small_otter_takes(int x, int z, float kg);   /* fish.c: a fish landed here; an otter near takes it */
+extern int small_otters, small_odives, small_ocatch, small_ohaul, small_otook, small_oflee[2];   /* (tests) otters that came, dives, fish caught, haul-outs, landed fish taken, flees: walked / crept */
 extern int small_mice, small_herons, small_darts, small_strikes, small_hflush[2];   /* (tests) mice that came to a store, herons that came, dragonflies that came, strikes that took a fish, flushes: walked / crept */
 /* Cave crickets (LIFE.md step 10): under a roof, in the roost and the deep of a cave where its life (dens.c cave_life) is, one to three
    within 3-9 blocks of you on the floor; one hops away 2-3 blocks from your light as you come within 4.5 blocks (2 in the dark). Pale,

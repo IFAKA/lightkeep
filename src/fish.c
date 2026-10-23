@@ -179,7 +179,7 @@ int fish_rise_k(void)                      /* the evening rise four times the da
     return t >= set ? 384 : 256;
 }
 
-static int spot_k(int x, int z, int *top, int *d)   /* the fish a spot holds, per 256 of a usual one's (not the hour) */
+static int spot_k2(int x, int z, int *top, int *d, bool scared)   /* the fish a spot holds, per 256 of a usual one's (not the hour); scared: with the scared spots counted */
 {
     *d = fish_depth(x, z, top);
     if (!*d) return 0;
@@ -190,11 +190,14 @@ static int spot_k(int x, int z, int *top, int *d)   /* the fish a spot holds, pe
     for (int k = 0; k < 4; k++)
         if (fished[k].day == (uint16_t)(M.day + 1) && iab(fished[k].x - x) <= 3 && iab(fished[k].z - z) <= 3) r >>= 1;
     for (int k = 0; k < 4; k++)
-        if (spooked[k].t && iab(spooked[k].x - x) <= 4 && iab(spooked[k].z - z) <= 4) { r >>= 2; break; }
+        if (scared && spooked[k].t && iab(spooked[k].x - x) <= 4 && iab(spooked[k].z - z) <= 4) { r >>= 2; break; }
     return r;
 }
+static int spot_k(int x, int z, int *top, int *d) { return spot_k2(x, z, top, d, true); }
 
 int fish_rate(int x, int z) { int top, d, r = spot_k(x, z, &top, &d); return r * bite_hour() >> 8; }
+/* the take a spot holds with no fish scared off it: what an otter or a heron comes for (their own taking must not drive them off, LIFE.md 9 step 8b) */
+int fish_stock(int x, int z) { int top, d, r = spot_k2(x, z, &top, &d, false); return r * bite_hour() >> 8; }
 
 /* ---------- what shows ---------- */
 
@@ -237,6 +240,13 @@ static void spook_at(int x, int z)         /* fish scared there: a free entry or
     int k = 0;
     for (int i = 1; i < 4; i++) if (spooked[i].t < spooked[k].t) k = i;
     spooked[k].x = (int16_t)x; spooked[k].z = (int16_t)z; spooked[k].t = SPOOK_T;
+}
+
+void fish_otter_at(int x, int z)           /* an otter fishing there: the fish round it are scared as by a strike too soon (a quarter of the bites within 4 blocks), kept so while it is */
+{
+    for (int k = 0; k < 4; k++)
+        if (spooked[k].t && iab(spooked[k].x - x) <= 2 && iab(spooked[k].z - z) <= 2) { spooked[k].x = (int16_t)x; spooked[k].z = (int16_t)z; spooked[k].t = SPOOK_T; return; }
+    spook_at(x, z);
 }
 
 static int half(int v) { return (v - (v & 1)) / 2; }   /* a block's grid square (the floor of v / 2) */
@@ -642,13 +652,16 @@ static void landed(void)
 {
     float kg = fish_kg(F.gene);
     int g = (int)(kg * 1000), kept = fish_keep(F.gene, roll(9));
-    bool best = g > fish_best_g;
+    bool stolen = small_otter_takes(ffloor(F.fx), ffloor(F.fz), kg);   /* an otter at this water takes the landed fish (LIFE.md 9 step 8b) */
+    bool best = !stolen && g > fish_best_g;
     if (best) fish_best_g = (uint16_t)(g > 65535 ? 65535 : g);
-    if (fish_count < 65535) fish_count++;
-    fish_caught++;
+    if (!stolen && fish_count < 65535) fish_count++;
+    if (!stolen) fish_caught++;
+    if (stolen) kept = 0;
     char a[24], b[24];
     if (g < 1000) ui_fmt(a, sizeof a, "A FISH, %d G", g); else ui_fmt(a, sizeof a, "A FISH, %d.%d KG", g / 1000, g % 1000 / 100);
-    if (kept) {
+    if (stolen) toast("AN OTTER TOOK IT", "IT FISHES THIS WATER");   /* answer */
+    else if (kept) {
         inv_add(I_RAW_FISH, kept);
         food_got(FS_FISH);
         if (best) ui_fmt(b, sizeof b, "YOUR BEST YET"); else if (fish_best_g >= 1000) ui_fmt(b, sizeof b, "BEST %d.%d KG", fish_best_g / 1000, fish_best_g % 1000 / 100);

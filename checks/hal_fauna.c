@@ -367,9 +367,9 @@ static bool found(const uint16_t *a, const uint16_t *b, int cx, int cy, found_t 
     f->pop = (double)pop / n;
     return true;
 }
-enum { FK_FROG, FK_MOUSE, FK_HERON, FK_DART, FK_BIRD, FK_WORM, FK_BAT, FK_MOTH, FK_HERONW, FK_HERONF, FK_DARTW, FK_STRIDER, FK_CRAY, FK_N };
-static const char *const fk_name[FK_N] = {"frog", "mouse", "heron", "dragonfly", "sitting bird", "worm", "bat", "moths", "wading heron", "flying heron", "dragonfly over water", "water strider", "crayfish"};
-static void tiny_found(const char *dir)
+enum { FK_FROG, FK_MOUSE, FK_HERON, FK_DART, FK_BIRD, FK_WORM, FK_BAT, FK_MOTH, FK_HERONW, FK_HERONF, FK_DARTW, FK_STRIDER, FK_CRAY, FK_OTTERW, FK_OTTERB, FK_N };
+static const char *const fk_name[FK_N] = {"frog", "mouse", "heron", "dragonfly", "sitting bird", "worm", "bat", "moths", "wading heron", "flying heron", "dragonfly over water", "water strider", "crayfish", "swimming otter", "otter on the bank"};
+static void tiny_found(const char *dir, int part)   /* part 0: the first kinds; 1: the otter's (run last: what a scene leaves behind moves the next one's luck) */
 {
     static const struct { int kind, ground, when; const char *name; } sc[] = {   /* when: 0 day, 1 dawn rain, 2 soaked night by a held torch, 3 dusk, 4 night */
         {FK_FROG, GRASS, 0, "grass by day"}, {FK_FROG, SAND, 0, "sand by day"}, {FK_MOUSE, GRASS, 0, "grass by day"}, {FK_MOUSE, SAND, 0, "sand by day"}, {FK_MOUSE, GRASS, 4, "grass at night"},
@@ -379,6 +379,7 @@ static void tiny_found(const char *dir)
         {FK_BAT, GRASS, 3, "the dusk sky"}, {FK_MOTH, GRASS, 4, "a torch at night"},
         {FK_HERONW, WATER, 0, "shallows by day"}, {FK_HERONW, WATER, 3, "shallows at dusk"}, {FK_HERONF, GRASS, 0, "the sky by day"}, {FK_DARTW, WATER, 0, "water by day"},
         {FK_STRIDER, WATER, 0, "water by day"}, {FK_CRAY, WATER, 0, "a stream bed by day"},
+        {FK_OTTERW, WATER, 3, "water at dusk"}, {FK_OTTERW, WATER, 0, "water by day"}, {FK_OTTERB, GRASS, 3, "grass at dusk"}, {FK_OTTERB, GRASS, 0, "grass by day"},
     };
     enum { NSC = sizeof sc / sizeof sc[0] };
     static uint16_t fa[SCREEN_W * SCREEN_H], fb[SCREEN_W * SCREEN_H];
@@ -394,6 +395,7 @@ static void tiny_found(const char *dir)
             if ((l == 0 && c >= 12) || (l == 1 && c >= 6 && c <= 9) || (l == 2 && c <= 4 && w >= 9)) { bx = x; bz = z; break; }
         }
         for (int s = 0; s < NSC; s++) {
+            if ((sc[s].kind >= FK_OTTERW) != part) continue;
             world_load((float)bx + 0.5f, (float)bz + 0.5f);
             int gy = colh_at(bx, bz);
             for (int dz = -8; dz <= 8; dz++) for (int dx = -2; dx <= 12; dx++) {
@@ -412,17 +414,19 @@ static void tiny_found(const char *dir)
                 int x = bx + 3, z = bz + (v ? 1 : -1);
                 sign_see_t w = {(float)x + 0.5f, (float)gy + 0.02f, (float)z + 0.5f, SG_WORM, (uint8_t)(sc[s].when == 1), (uint8_t)(v ? 2 : 5)};
                 mobs_clear(); small_clear(); worms_only(NULL); toast_clear();
-                if (sc[s].kind == FK_BAT || sc[s].kind == FK_HERONW || sc[s].kind == FK_HERONF || sc[s].kind == FK_DARTW) {   /* the eye follows it: looking at where it is now, a little under it (the region's card covers the lower middle) */
+                if (sc[s].kind == FK_BAT || sc[s].kind == FK_HERONW || sc[s].kind == FK_HERONF || sc[s].kind == FK_DARTW || sc[s].kind == FK_OTTERW || sc[s].kind == FK_OTTERB) {   /* the eye follows it: looking at where it is now, a little under it (the region's card covers the lower middle) */
                     small_see_t b;
                     switch (sc[s].kind) {
                     case FK_BAT: small_put_kind(x + 3, gy, z, SK_BAT, LM_AIR, v); break;
                     case FK_HERONW: small_put_kind(x, gy - 1, z, SK_HERON, LM_WATER, v); break;
                     case FK_HERONF: small_put_kind(x + 2, gy + 1, z, SK_HERON, LM_AIR, v); break;
+                    case FK_OTTERW: small_put_otter(x, gy - 1, z, 0, 1 | 2 << 2, v); break;   /* swimming across the view */
+                    case FK_OTTERB: small_put_otter(x, gy, z, 2, 3, v); break;
                     default: small_put_kind(x, gy, z, SK_DART, LM_AIR, v);
                     }
                     if (small_see(SMALL_OLD * 3, &b)) {
                         float dx = b.x - P.x, dy = b.y - (P.y + 1.6f), dz = b.z - P.z;
-                        P.yaw = atan2f(dz, dx); P.pitch = atan2f(dy, sqrtf(dx * dx + dz * dz)) - (sc[s].kind == FK_HERONW ? 0.08f : sc[s].kind == FK_BAT || sc[s].kind == FK_HERONF ? 0.2f : 0.25f);
+                        P.yaw = atan2f(dz, dx); P.pitch = atan2f(dy, sqrtf(dx * dx + dz * dz)) - (sc[s].kind == FK_HERONW || sc[s].kind == FK_OTTERW || sc[s].kind == FK_OTTERB ? 0.08f : sc[s].kind == FK_BAT || sc[s].kind == FK_HERONF ? 0.2f : 0.25f);
                     }
                     small_clear();
                 }
@@ -434,6 +438,8 @@ static void tiny_found(const char *dir)
                 switch (sc[s].kind) {
                 case FK_HERONW: small_put_kind(x, gy - 1, z, SK_HERON, LM_WATER, v); break;
                 case FK_HERONF: small_put_kind(x + 2, gy + 1, z, SK_HERON, LM_AIR, v); break;
+                case FK_OTTERW: small_put_otter(x, gy - 1, z, 0, 1 | 2 << 2, v); break;
+                case FK_OTTERB: small_put_otter(x, gy, z, 2, 3, v); break;
                 case FK_DARTW: small_put_kind(x, gy, z, SK_DART, LM_AIR, v); break;
                 case FK_STRIDER: case FK_CRAY:
                     fish_pin(x, z, sc[s].kind == FK_CRAY ? 3 : 2);
@@ -474,6 +480,7 @@ static void tiny_found(const char *dir)
         }
     }
     for (int s = 0; s < NSC; s++) {
+        if ((sc[s].kind >= FK_OTTERW) != part) continue;
         double n = ns[s] ? ns[s] : 1;
         printf("found 3 blocks off: %s on %s: %.1f px, %.1f across, %.0f%% at 3:1\n", fk_name[sc[s].kind], sc[s].name, px[s] / n, across[s] / n, 100 * pop[s] / n);
         CHECK(ns[s] == 6 && px[s] / n >= FOUND_PX && across[s] / n >= 2 && (pop[s] / n >= 0.25 || pop[s] / n * px[s] / n >= 2 * FOUND_PX),
@@ -1175,11 +1182,12 @@ int main(int argc, char **argv)
     }
 
     small_read(argc > 1 ? argv[1] : NULL);
-    tiny_found(argc > 1 ? argv[1] : NULL);
+    tiny_found(argc > 1 ? argv[1] : NULL, 0);
     cave_found(argc > 1 ? argv[1] : NULL);
     web_found(argc > 1 ? argv[1] : NULL);
     webs_model();
     if (argc > 1) lineup(argv[1]);
+    tiny_found(argc > 1 ? argv[1] : NULL, 1);
     printf("fauna: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

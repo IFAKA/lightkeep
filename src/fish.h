@@ -37,6 +37,8 @@ bool   crayfish_take(int x, int y, int z); /* the break press on block x, y, z: 
 #define FISH_BAIT_K 512                    /* a worm on the hook: bites per 256 of a bare one's (fish.c) */
 int    fish_depth(int x, int z, int *top); /* water blocks under the surface (0: none, ice on it), the surface's y */
 int    fish_rate(int x, int z);            /* bites there now, per 256 of a usual spot's */
+int    fish_stock(int x, int z);           /* the same with no scared spot counted (an otter's or heron's own taking does not drive them off) */
+void   fish_otter_at(int x, int z);        /* an otter fishing there: the bites within 4 blocks drop to a quarter for SPOOK_T (40 s) after the last dive */
 int    fish_rise_k(void);                  /* rises by the hour, per 256 of the day's */
 float  fish_kg(int gene);                  /* a fish's mass by its size (gene 0..255: 20 g .. 10 kg) */
 bool   fish_see(int i, fish_see_t *o);     /* i < FISH_SEE */

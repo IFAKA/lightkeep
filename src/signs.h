@@ -13,7 +13,7 @@
 #define SIGN_R    6                        /* grid squares out from the player's (12 blocks) */
 #define SIGN_GRID ((2 * SIGN_R + 1) * (2 * SIGN_R + 1))
 #define SIGN_SEE  (SIGN_GRID + 1)          /* and the kill */
-enum { SG_NONE, SG_DUNG, SG_SCAT, SG_PRINTS, SG_HOLE, SG_NEST, SG_KILL, SG_WORM, SG_BONES, SG_MUSK, SG_GUANO, SG_PALE, SG_WEB };   /* BONES, MUSK: at a den's mouth (dens.c); GUANO, PALE: on a cave floor; WEB: a spider's (webs, below) */
+enum { SG_NONE, SG_DUNG, SG_SCAT, SG_PRINTS, SG_HOLE, SG_NEST, SG_KILL, SG_WORM, SG_BONES, SG_MUSK, SG_GUANO, SG_PALE, SG_WEB, SG_SPRAINT, SG_SLIDE };   /* SPRAINT, SLIDE: an otter's, on a bank by fish water; BONES, MUSK: at a den's mouth (dens.c); GUANO, PALE: on a cave floor; WEB: a spider's (webs, below) */
 typedef struct { float x, y, z; uint8_t kind, look, dir; } sign_see_t;   /* look: DUNG a big one's, PRINTS in snow, KILL a boar's; dir: PRINTS 0..7 */
 void   signs_clear(void);
 void   signs_tick(uint32_t frame);

@@ -151,7 +151,13 @@ blocks. Wind is not modelled: calm means no rain and little cloud. Water strider
 still water in the warm season, never on a river. A crayfish (hashed) sits in clear shallows over stone, gravel or
 sand; the break press catches it by hand into I_CRAYFISH, food and a bait that bites 2.4 times as fast as nothing;
 herons and fish eat it. TK_HERON logs herons seen, flushes (walking, creeping), strikes, crayfish seen, caught, on the
-hook, striders and dragonflies seen.
+hook, striders and dragonflies seen, and the otter (codes 10-15).
+
+Otter (SK_OTTER, 8 kg): on water with fish take of 140 and over (a heron's 40 times (8/1.5)^0.75), most at dusk, then night, shy and never a
+danger. It swims with head and back out and a wake, dives (rings, bubbles), comes up 3-6 blocks on, and hauls out onto the bank to eat a
+fish; it dives away at 12 blocks of a walker and 6 of a creeper. Bites within 4 blocks of a fishing otter drop to a quarter for 40 s. A fish
+you land within 6 blocks of one may be taken (half the time, "AN OTTER TOOK IT"): no ground items exist, so it is decided at the landing.
+Signs on the banks of fish water: spraints and a muddy slide (signs.c, no stored data). No save data added.
 Your food and its mice (LIFE.md 9): a cell is 16 B now and holds a food term, store eaters and the hunters' boldness. The game has
 no item containers yet, so your food is the blocks you placed: a crop (a ripe one 4 units, young 1-2) or a chest with its lid up
 (8, open food); a chest with its lid down is sealed food and counts a sixteenth (R7: shutting food away is the lasting

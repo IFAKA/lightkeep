@@ -111,10 +111,12 @@ int small_bats;
 #define DART_CREEP 2.0f
 static struct { int16_t x, z; uint16_t t; } hflush;   /* where a heron flew off from and when (t | 1; 0 none) */
 int small_crickets, small_hops;
+static struct { int16_t x, z; uint16_t t; } oflush;   /* where an otter fled from and when (t | 1; 0 none) */
+int small_otters, small_odives, small_ocatch, small_ohaul, small_otook, small_oflee[2];
 int small_mice, small_herons, small_darts, small_strikes, small_hflush[2];
 
-size_t small_ram(void) { return sizeof sm + sizeof now + sizeof small_flushes + sizeof pond + sizeof small_plops * 3 + sizeof lit + sizeof lit_i + 2 + sizeof hflush; }
-void small_clear(void) { memset(sm, 0, sizeof sm); memset(&pond, 0, sizeof pond); memset(lit, 0, sizeof lit); memset(&hflush, 0, sizeof hflush); moth_k = held_n = 0; }
+size_t small_ram(void) { return sizeof sm + sizeof now + sizeof small_flushes + sizeof pond + sizeof small_plops * 3 + sizeof lit + sizeof lit_i + 2 + sizeof hflush + sizeof oflush; }
+void small_clear(void) { memset(sm, 0, sizeof sm); memset(&pond, 0, sizeof pond); memset(lit, 0, sizeof lit); memset(&hflush, 0, sizeof hflush); memset(&oflush, 0, sizeof oflush); moth_k = held_n = 0; }
 
 static int n_of(int k) { int n = 0; for (int i = 0; i < SMALL_N; i++) n += sm[i].kind == k; return n; }
 static int n_worm(void) { int n = 0; for (int i = 0; i < SMALL_N; i++) n += sm[i].kind == SK_BIRD && (sm[i].look & L_WORM); return n; }
@@ -610,6 +612,228 @@ static void herons(void)                   /* every 32 frames: a heron strikes, 
     }
 }
 
+/* Otter (LIFE.md step 8b). A Eurasian otter (8 kg) lives on water with real fish and goes where the take is, as the heron does, but a
+   hunter of 8 kg needs more: a need goes as M^0.75 (Kleiber), so the take at which a spot is worth its time, and the take at which
+   it is as good as it gets, are the heron's times (8 / 1.5)^0.75 = 3.5 (OTTER_RATE, OTTER_FULL; hal_otter checks the ratio). A cell's
+   chance of one in a slot is in proportion to fish_stock (the bites with no scared spot counted: its own taking must not drive it off).
+   Shy and mostly out at dusk and in the night (otter_k; day a tenth). It swims with head and back out, then dives (rings, bubbles) and
+   comes up 3-6 blocks on; with a fish (the window of 8 kg holds it) and a bank within 3 blocks of where it comes up, it hauls out to
+   eat and slides back in. A walker within OTTER_FLEE (12 blocks, 6 creeping) and it dives away and is gone. Where it fishes the
+   bites drop to a quarter for 40 s after its last dive (fish.c fish_otter_at: the fish are scared by the same rule as a strike too
+   soon), so a player learns that an otter means fish here, but being taken now. A fish a player lands at its water may be taken (half
+   the time, if the window holds it). Never a danger. Nothing stored: the state is the slot's look bits and its frame. */
+#define OTTER_KG    8.0f
+#define OTTER_SLOT  (150 * 30)             /* frames a cell keeps its otter */
+#define OTTER_MIN   10                     /* blocks off: none nearer come (no pop-in) */
+#define OTTER_R     22
+#define OTTER_FLEE  12.0f
+#define OTTER_CREEP 6.0f
+#define OTTER_REST  (120 * 30)             /* frames the water it left is left alone */
+#define OTTER_DIVE  120                    /* frames under: bubbles, 3-6 blocks on */
+#define OTTER_STEAL 6                      /* blocks: a landed fish this near its water may be taken */
+#define OS_SWIM 0
+#define OS_DIVE 1
+#define OS_HAUL 2                          /* look bits 6-7: its state; bit 2: leaving (fled); bits 3-4 medium; 5 the place's own */
+#define OL_FLED 4
+
+int otter_k(void)                          /* an otter's hour, of 256: dusk most, then night and dawn, the day a tenth */
+{
+    int t = (int)M.tod, set = night_start(), h = set / 13;
+    if (t >= set - h * 3 / 2 && t < set + h * 3 / 2) return 256;
+    if (t >= set) return t >= LK_DAY_LEN - h * 3 / 2 ? 110 : 160;
+    return t < h * 3 / 2 ? 110 : 24;
+}
+
+uint32_t small_otter_chance(int x, int z, int k)   /* a cell's chance of an otter in a slot (of 65536) at this spot, in proportion to the take there */
+{
+    int r = fish_stock(x, z);
+    if (r < OTTER_RATE) return 0;
+    if (r > OTTER_FULL) r = OTTER_FULL;
+    return (uint32_t)(OTTER_BASE * k >> 8) * (uint32_t)r / OTTER_FULL;
+}
+
+static bool otter_holds(int x, int z, int k)
+{
+    uint32_t sl = (now + hash4(x >> 2, 0, z >> 2, 0x07E2) % OTTER_SLOT) / OTTER_SLOT;
+    uint32_t g = hash4(x >> 2, (int)sl, z >> 2, 0x07E0) & 65535;
+    return g < (uint32_t)(OTTER_BASE * k >> 8) && g < small_otter_chance(x, z, k);
+}
+
+static bool otter_stays(const sm_t *o, int k)     /* an otter already here goes when the take drops, or by chance (about 150 s, sooner by day) */
+{
+    uint32_t g = hash4(o->x >> 3, (int)(now >> 5), o->z >> 3, 0x07EC);
+    return fish_stock(o->x, o->z) >= OTTER_RATE && g % 140 != 0 && (g >> 8 & 255) * 20 >= (uint32_t)(256 - k);
+}
+
+static sm_t *otter_now(void)
+{
+    for (int i = SMALL_OLD; i < SMALL_N; i++) if (sm[i].kind == SK_OTTER) return &sm[i];
+    return NULL;
+}
+int small_otter(int *x, int *z)            /* (tests) the otter now: 0 none, else its state + 1 (1 swimming, 2 under, 3 on the bank) */
+{
+    const sm_t *s = otter_now();
+    if (!s) return 0;
+    *x = s->x; *z = s->z;
+    return (s->look & HL_WILD) ? (s->look >> 6) + 1 : 1;
+}
+
+static bool otter_water(int x, int z, int need, int *top) { int d = fish_depth(x, z, top); return d >= need; }
+
+static void otter_swim(sm_t *s)            /* a new swim: a heading of eight and as far as the water goes (5 at most), in dir */
+{
+    uint32_t g = hash4(s->x, s->z, (int)now, 0x07E5);
+    int dx = (int)(g % 3) - 1, dz = (int)(g / 3 % 3) - 1, n = 0, top;
+    if (!dx && !dz) dx = 1;
+    while (n < 5 && otter_water(s->x + dx * (n + 1), s->z + dz * (n + 1), 1, &top)) n++;
+    s->dir = (uint8_t)((dx + 1) | (dz + 1) << 2 | n << 4);
+    s->t = (uint16_t)(now | 1);
+    s->look = (uint8_t)((s->look & 7 & ~OL_FLED) | (s->look & OL_FLED) | HL_WILD | LM_WATER << 3 | OS_SWIM << 6);
+}
+static int swim_dur(const sm_t *s) { return (s->look & OL_FLED) ? 60 : 150 + (int)(hash4(s->x, s->z, s->t, 0x07E6) % 240); }
+
+static void otter_dive(sm_t *s, bool fled)   /* under: rings where it went, bubbles on the way, up 3-6 blocks on (7 fleeing, away from you) */
+{
+    int ox = s->x, oz = s->z, top, nx = ox, nz = oz;
+    uint32_t g = hash4(ox, oz, (int)now, 0x07E7);
+    float base = fled ? atan2f((float)oz + 0.5f - P.z, (float)ox + 0.5f - P.x) : (float)(g & 1023) * (6.2832f / 1024);
+    for (int n = 0; n < 8; n++) {
+        float a = base + (fled ? ((float)(n % 4) - 1.5f) * 0.5f : (float)n * 0.785f), r = fled ? 7.0f : (float)(3 + (g >> 10) % 4);
+        int x = ox + (int)(fcos(a) * r + (fcos(a) < 0 ? -0.5f : 0.5f)), z = oz + (int)(fsin(a) * r + (fsin(a) < 0 ? -0.5f : 0.5f));
+        if (in_window(x, z) && otter_water(x, z, fled ? 1 : 2, &top) && iab(x - ox) <= 7 && iab(z - oz) <= 7) { nx = x; nz = z; break; }
+    }
+    fish_ring_at((float)ox + 0.5f, (float)oz + 0.5f, 0);
+    fish_otter_at(ox, oz);
+    sfx_at_pitch(SFX_PLIP, -7, (float)ox + 0.5f, (float)s->y, (float)oz + 0.5f);
+    s->x = (int16_t)nx; s->z = (int16_t)nz;
+    s->dir = (uint8_t)(((ox - nx) & 15) | ((oz - nz) & 15) << 4);
+    s->t = (uint16_t)(now | 1);
+    s->look = (uint8_t)((s->look & 7) | (fled ? OL_FLED : 0) | HL_WILD | LM_WATER << 3 | OS_DIVE << 6);
+    small_odives++;
+    trail(TK_HERON, 11);
+}
+
+static bool otter_bank(int x, int z, int *bx, int *bz, int *dir)   /* a bank within 3 blocks of this water on an axis: ground level with the water or a block over, water beside it */
+{
+    int top;
+    if (!fish_depth(x, z, &top)) return false;
+    for (int k = 0; k < 4; k++)
+        for (int n = 1; n <= 3; n++) {
+            int lx = x + d4[k][0] * n, lz = z + d4[k][1] * n;
+            if (!in_window(lx, lz)) break;
+            int ly = colh_at(lx, lz), b = ly > 1 ? get(lx, ly - 1, lz) : AIR;
+            if (b == WATER) continue;
+            if (ly >= top + 1 && ly <= top + 2 && (b == GRASS || b == DIRT || b == SAND || b == GRAVEL || b == STONE)) {
+                int wx = lx - d4[k][0], wz = lz - d4[k][1], wt;
+                if (fish_depth(wx, wz, &wt)) { *bx = lx; *bz = lz; *dir = k ^ 1; return true; }
+            }
+            break;
+        }
+    return false;
+}
+
+static void otter_up(sm_t *s)              /* the dive's end: a ring where it comes up; a fish if it took one, and then the bank if there is one */
+{
+    int top, bx, bz, bd;
+    fish_ring_at((float)s->x + 0.5f, (float)s->z + 0.5f, 0);
+    if (s->look & OL_FLED) { otter_swim(s); s->look |= OL_FLED; return; }
+    bool fish = false;
+    if (fish_depth(s->x, s->z, &top)) {            /* a fish the dice give, if the window holds it, in a third of the dives (the take makes the rest a miss) */
+        int d = fish_depth(s->x, s->z, &top);
+        float lo, hi, kg = fish_kg(fish_gene(d, hash4(s->x, s->z, (int)now, 0x07E8)));
+        life_window(OTTER_KG, LM_WATER, 1, false, &lo, &hi);
+        fish = log10f(kg) >= lo && log10f(kg) <= hi && hash4(s->x, (int)now, s->z, 0x07E9) % 3 == 0;
+    }
+    if (fish) {
+        small_ocatch++;
+        trail(TK_HERON, 12);
+        if (otter_bank(s->x, s->z, &bx, &bz, &bd)) {   /* to the bank to eat it */
+            s->x = (int16_t)bx; s->z = (int16_t)bz; s->y = (uint8_t)colh_at(bx, bz); s->dir = (uint8_t)bd;
+            s->t = (uint16_t)(now | 1);
+            s->look = (uint8_t)((s->look & 7) | HL_WILD | LM_GROUND << 3 | OS_HAUL << 6);
+            small_ohaul++;
+            trail(TK_HERON, 14);
+            return;
+        }
+    }
+    otter_swim(s);
+}
+
+static void otter_flee(sm_t *s, bool walk)
+{
+    if ((s->look >> 6) == OS_HAUL) { s->x = (int16_t)(s->x + d4[s->dir & 3][0]); s->z = (int16_t)(s->z + d4[s->dir & 3][1]); }   /* slides in */
+    int top;
+    if (fish_depth(s->x, s->z, &top)) s->y = (uint8_t)(top + 1);
+    oflush.x = s->x; oflush.z = s->z; oflush.t = (uint16_t)(now | 1);
+    small_oflee[walk ? 0 : 1]++;
+    trail(TK_HERON, 13);
+    otter_dive(s, true);
+}
+
+bool small_otter_takes(int x, int z, float kg)   /* a fish landed at x, z: an otter within OTTER_STEAL blocks takes it, half the time, if its window holds it */
+{
+    const sm_t *s = otter_now();
+    if (!s || (s->look & OL_FLED)) return false;
+    float lo, hi;
+    life_window(OTTER_KG, LM_WATER, 1, false, &lo, &hi);
+    if (log10f(kg) < lo || log10f(kg) > hi || iab(s->x - x) > OTTER_STEAL || iab(s->z - z) > OTTER_STEAL) return false;
+    if (hash4(x, z, (int)now, 0x07EA) & 1) return false;
+    small_otook++;
+    trail(TK_HERON, 15);
+    return true;
+}
+
+static void otters(void)                   /* every 32 frames: the state moves on; fish scared where it swims; a new one in a cell near */
+{
+    int px = ffloor(P.x), pz = ffloor(P.z), k = otter_k();
+    sm_t *f = NULL, *o = NULL;
+    for (int i = SMALL_OLD; i < SMALL_N; i++) {
+        sm_t *s = &sm[i];
+        if (!s->kind) { f = s; continue; }
+        if (s->kind == SK_OTTER && (s->look & HL_WILD)) o = s;
+    }
+    if (o) {
+        int st = o->look >> 6, age = (int)(uint16_t)(now - o->t);
+        if (st != OS_DIVE && !(o->look & OL_FLED) && !otter_stays(o, k)) {   /* its slot over, or the hour: it goes, unhurried */
+            if (st == OS_HAUL) { o->x = (int16_t)(o->x + d4[o->dir & 3][0]); o->z = (int16_t)(o->z + d4[o->dir & 3][1]); }
+            int top;
+            if (fish_depth(o->x, o->z, &top)) { o->y = (uint8_t)(top + 1); otter_dive(o, true); }
+            else o->kind = 0;
+            return;
+        }
+        if (st == OS_SWIM) {
+            if (!(o->look & OL_FLED)) fish_otter_at(o->x, o->z);   /* where it fishes, the bites drop */
+            if (age >= swim_dur(o)) {
+                if (o->look & OL_FLED) { o->kind = 0; return; }   /* surfaced a moment, and gone */
+                int dx = (int)(o->dir & 3) - 1, dz = (int)(o->dir >> 2 & 3) - 1, n = o->dir >> 4;
+                o->x = (int16_t)(o->x + dx * n); o->z = (int16_t)(o->z + dz * n);
+                otter_dive(o, false);
+            }
+        } else if (st == OS_DIVE) { if (age >= OTTER_DIVE) otter_up(o); }
+        else if (age >= 300 + (int)(hash4(o->x, o->z, o->t, 0x07EB) % 200)) {   /* done eating: slides back in */
+            o->x = (int16_t)(o->x + d4[o->dir & 3][0]); o->z = (int16_t)(o->z + d4[o->dir & 3][1]);
+            int top;
+            if (fish_depth(o->x, o->z, &top)) { o->y = (uint8_t)(top + 1); fish_ring_at((float)o->x + 0.5f, (float)o->z + 0.5f, 0); otter_swim(o); }
+            else o->kind = 0;
+        }
+        return;
+    }
+    if (!k || !f || P.y < (float)colh_at(px, pz) - 3) return;
+    if (oflush.t && (uint16_t)(now - oflush.t) < OTTER_REST && iab(oflush.x - px) < 16 && iab(oflush.z - pz) < 16) return;
+    for (int n = 0; n < 8; n++) {                  /* eight columns a call, 10 to 22 blocks off */
+        uint32_t g = hash4((int)now, n, px, 0x07E4 + pz);
+        float a = (float)(g & 1023) * (6.2832f / 1024), r = (float)(OTTER_MIN + (g >> 10) % (OTTER_R - OTTER_MIN + 1));
+        int x = ffloor(P.x + fcos(a) * r), z = ffloor(P.z + fsin(a) * r), top;
+        if (!in_window(x, z) || !otter_water(x, z, 2, &top) || fish_stock(x, z) < OTTER_RATE || !otter_holds(x, z, k)) continue;
+        if (oflush.t && (uint16_t)(now - oflush.t) < OTTER_REST && iab(oflush.x - x) < 16 && iab(oflush.z - z) < 16) continue;
+        *f = (sm_t){(int16_t)x, (int16_t)z, (uint8_t)(top + 1), SK_OTTER, (uint8_t)(hash4(x >> 2, z >> 2, 0, 0x07E6) & 1), 0, 0};
+        otter_swim(f);
+        small_otters++;
+        trail(TK_HERON, 10);
+        return;
+    }
+}
+
 #define MOUSE_R   3                        /* a mouse lives within 3 blocks of the store */
 static void mice(void)                     /* every 32 frames: the mice at your nearest open store: as many as the cell holds (3 at most), out at night, at their hole by day */
 {
@@ -835,6 +1059,14 @@ void small_put_kind(int x, int y, int z, int kind, int medium, int look)
             return;
         }
 }
+void small_put_otter(int x, int y, int z, int state, int dir, int look)   /* (tests) an otter here: state 0 swimming, 1 under, 2 on the bank; dir as the code keeps it (swim: dx+1 | dz+1 << 2; bank: the way to the water) */
+{
+    for (int i = SMALL_OLD; i < SMALL_N; i++)
+        if (!sm[i].kind) {
+            sm[i] = (sm_t){(int16_t)x, (int16_t)z, (uint8_t)y, SK_OTTER, (uint8_t)((look & 1) | (state == OS_HAUL ? LM_GROUND : LM_WATER) << 3 | HL_WILD | state << 6), (uint8_t)dir, (uint16_t)(now | 1)};
+            return;
+        }
+}
 void small_put_moths(int x, int y, int z, int n)   /* (tests) n moths at the light there */
 {
     lit[0].x = (int16_t)x; lit[0].y = (uint8_t)y; lit[0].z = (int16_t)z; lit[0].n = (uint8_t)(n < MOTH_PER ? n : MOTH_PER);
@@ -872,6 +1104,11 @@ void small_tick(uint32_t frame)
             float fr = walk ? HERON_FLEE : HERON_CREEP;
             if (dx * dx + dz * dz < fr * fr && dy * dy < 100) heron_flush(s, walk);
         }
+        else if (s->kind == SK_OTTER && (s->look & HL_WILD) && (s->look >> 6) != OS_DIVE && !(s->look & OL_FLED)) {   /* a walker near: it dives away (a creeping one gets closer) */
+            bool walk = P.vx * P.vx + P.vz * P.vz >= 0.08f * 0.08f;
+            float fr = walk ? OTTER_FLEE : OTTER_CREEP;
+            if (dx * dx + dz * dz < fr * fr && dy * dy < 100) otter_flee(s, walk);
+        }
         else if (s->kind == SK_CRICKET) {              /* your light: it hops off 2-3 blocks, then keeps still a second */
             float r = hl_on ? 4.5f : 2.0f;
             if ((uint16_t)(frame - s->t) > 2 * CRICKET_HOP && dx * dx + dz * dz < r * r && dy * dy < 9) cricket_hop(s, ffloor(P.y + 0.5f));
@@ -892,6 +1129,7 @@ void small_tick(uint32_t frame)
     if (M.tod >= (uint32_t)night_start()) pond_step(), lights_step(); else pond.k = pond.bk = pond.rk = pond.rbk = 0;
     if (frame % 32 == 16) frogs();
     if (frame % 32 == 24) herons();
+    if (frame % 32 == 28) otters();
     if (frame % 32 == 4) mice();
     if (frame % 32 == 12) darts();
     if (frame % 32 == 20) crickets();
@@ -1010,6 +1248,22 @@ bool small_see(int i, small_see_t *o)
             x = (float)s->x + 0.5f + ((float)(h & 3) - 1.5f) * 0.1f; z = (float)s->z + 0.5f + ((float)(h >> 2 & 3) - 1.5f) * 0.1f;
             if (strike_now(s) && (now & 31) < 10) o->wing = 3;   /* the strike: the neck out and down */
         }
+    } else if (s->kind == SK_OTTER) {                  /* swimming: head and back out, drifting along its heading; under: nothing to see; on the bank: lying low */
+        int st = s->look >> 6, age = (int)(uint16_t)(now - s->t);
+        o->look = s->look & 1; o->medium = st == OS_HAUL ? LM_GROUND : LM_WATER;
+        if (st == OS_DIVE) return false;
+        if (st == OS_SWIM) {
+            int dx = (int)(s->dir & 3) - 1, dz = (int)(s->dir >> 2 & 3) - 1, n = s->dir >> 4, dur = swim_dur(s);
+            float f = age >= dur ? 1.0f : (float)age / (float)dur, bob = 0.04f * fsin((float)q * 0.2f);
+            if (s->look & OL_FLED) { dx = dz = 0; n = 0; }
+            x += (float)(dx * n) * f; z += (float)(dz * n) * f;
+            { int top; y = fish_depth(s->x, s->z, &top) ? (float)top + 0.88f + bob : y; }   /* its back at the water's top */
+            o->wing = (uint8_t)(1 + (now >> 3 & 1));
+        } else {                                       /* on the bank, facing the water; the head lifts now and then (eating) */
+            x += (float)d4[s->dir & 3][0] * 0.1f; z += (float)d4[s->dir & 3][1] * 0.1f;
+            o->wing = (uint8_t)(1 + ((now >> 4 & 3) == 0));
+        }
+        o->look |= (uint8_t)((s->dir & 15) << 4);   /* its heading (swim: dx+1 | dz+1 << 2; bank: the way to the water, d4) */
     } else if (s->kind == SK_CRICKET) {                /* still, a feeler's twitch; a hop is an arc from where it was */
         int age = (int16_t)(uint16_t)(now - s->t);
         if (s->t && age >= 0 && age < CRICKET_HOP) {

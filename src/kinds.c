@@ -418,6 +418,7 @@ void small_body(int kind, int look, int x, int z, unsigned who, small_body_t *b)
         [SK_DART]  = {1, 7,   {{40, 110, 210}, {50, 160, 70}}, {200, 220, 230}},    /* a dragonfly: blue or green, glassy wings */
         [SK_HERON] = {1500, 95, {{150, 155, 165}, {140, 148, 160}}, {45, 45, 55}},  /* a grey heron: 95 cm standing */
         [SK_MOUSE] = {20, 9,  {{176, 156, 128}, {110, 94, 78}}, {200, 170, 160}},    /* a wood mouse: grey-brown, paler in the dry open, dark where wet */
+        [SK_OTTER] = {8000.0f, 90, {{104, 76, 52}, {84, 62, 44}}, {222, 204, 172}},   /* a Eurasian otter: dark brown, a pale throat, long and low (about 90 cm without the tail) */
         [SK_CRICKET] = {1.5f, 6, {{226, 208, 168}, {214, 200, 170}}, {132, 108, 74}},   /* a cave cricket: pale straw, long hind legs and feelers (6 cm with them), no colour of the day in it */
         [SK_MOTH]  = {0.15f, 4, {{205, 190, 160}, {175, 165, 140}}, {120, 105, 85}}, /* a noctuid moth: 4 cm wing to wing, buff, a darker band */
     };

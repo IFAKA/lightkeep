@@ -743,7 +743,7 @@ int main(int argc, char **argv)
     CHECK(glow >= 0.03f, "fireflies on a summer evening (%.0f%% of the time in view)", 100 * glow);
     CHECK(glow_w == 0, "none on a winter evening (%.0f%%)", 100 * glow_w);
     float newk = 0, frog_w = 0;                             /* LIFE.md step 3: the four new slots are theirs, and none come yet (steps 7-9) */
-    for (int z = 0; z < 4; z++) for (int k = SK_FROG + 1; k < SK_N; k++) if (k != SK_BAT && k != SK_MOTH && k != SK_DART && k != SK_HERON) newk += s[z].sk[k] + su[z].sk[k] + ev[z].sk[k] + wi[z].sk[k];
+    for (int z = 0; z < 4; z++) for (int k = SK_FROG + 1; k < SK_N; k++) if (k != SK_BAT && k != SK_MOTH && k != SK_DART && k != SK_HERON && k != SK_OTTER) newk += s[z].sk[k] + su[z].sk[k] + ev[z].sk[k] + wi[z].sk[k];
     for (int z = 0; z < 4; z++) frog_w += wi[z].sk[SK_FROG];
     printf("frogs in view on the walks: a spring morning %.1f%%, a summer day %.1f%%, a summer evening %.1f%%, a winter evening %.1f%%\n",
            25 * (s[0].sk[SK_FROG] + s[1].sk[SK_FROG] + s[2].sk[SK_FROG] + s[3].sk[SK_FROG]), 25 * (su[0].sk[SK_FROG] + su[1].sk[SK_FROG] + su[2].sk[SK_FROG] + su[3].sk[SK_FROG]),

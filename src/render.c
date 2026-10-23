@@ -1625,6 +1625,37 @@ static void add_fish(void)
     }
 }
 
+/* An otter (small.c): swimming, only its head and back out, a V of wake behind; hauled out on the bank, long and low, a fish in its mouth.
+   Texels: 1 the brown coat, 2 the pale throat, 3 the eye, 4 the wake, 5 the darker tail and legs, 6 the fish. Two frames and both ways round
+   (it faces where it goes). Cold: a function of its own. */
+static const int8_t d4o[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+static __attribute__((noinline)) void add_otter(const small_see_t *o, float L, uint16_t c, uint16_t c2)
+{
+    static const uint8_t swim[2][2][126] = {   /* [facing right, left][frame] */
+        {{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 3, 1, 0, 0, 5, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0, 4, 0, 0, 0, 4, 0, 0, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 0, 4, 0, 0, 0, 4, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+ {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 3, 1, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 4, 4, 4, 4, 4, 4, 4, 4, 0, 4, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 4, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0}},
+        {{0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 5, 5, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 4, 0, 0, 0, 4, 0, 0},
+ {0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 5, 5, 0, 4, 0, 4, 4, 4, 4, 4, 4, 4, 4, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 4, 0, 0, 0, 4, 0, 0, 0}}},
+        bank[2][2][147] = {
+        {{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 0, 0, 5, 5, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 0, 6, 6, 0, 0, 5, 5, 0, 5, 0, 5, 0, 0, 0, 0, 0, 0, 5, 0, 5, 0, 6, 6, 0, 0, 0, 0, 0, 5, 0, 5, 0, 0, 0, 0, 0, 0, 5, 0, 5, 0, 0, 0},
+ {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 1, 0, 0, 0, 0, 0, 0, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 0, 1, 0, 0, 0, 5, 5, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 0, 6, 6, 0, 0, 5, 5, 0, 5, 0, 5, 0, 0, 0, 0, 0, 0, 5, 0, 5, 0, 6, 6, 0, 0, 0, 0, 0, 0, 5, 0, 5, 0, 0, 0, 0, 0, 0, 5, 0, 5, 0, 0, 0, 0}},
+        {{0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 3, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 5, 0, 0, 0, 6, 6, 0, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 5, 5, 5, 5, 0, 6, 6, 0, 5, 0, 5, 0, 0, 0, 0, 0, 0, 5, 0, 5, 0, 5, 5, 0, 0, 0, 0, 0, 5, 0, 5, 0, 0, 0, 0, 0, 0, 5, 0, 5, 0, 0, 0, 0, 0},
+ {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 5, 0, 0, 0, 6, 6, 0, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 5, 5, 5, 5, 0, 0, 6, 6, 0, 5, 0, 5, 0, 0, 0, 0, 0, 0, 5, 0, 5, 0, 5, 5, 0, 0, 0, 0, 0, 0, 5, 0, 5, 0, 0, 0, 0, 0, 0, 5, 0, 5, 0, 0, 0, 0, 0}}};
+    const uint16_t pal[6] = {c, c2, RGB565(14, 10, 8), RGB565(206, 222, 232), scale565(c, 24), RGB565(196, 204, 212)};
+    float hx, hz;
+    int d = o->look >> 4;
+    if (o->medium == LM_GROUND) { hx = (float)(d4o[d & 3][0]); hz = (float)(d4o[d & 3][1]); }
+    else { hx = (float)((d & 3) - 1); hz = (float)((d >> 2 & 3) - 1); }
+    int fl = hx * cam.rx + hz * cam.rz < -0.01f, fr = o->wing == 2;
+    if (o->medium == LM_GROUND) {
+        float sw = L * 1.5f, sh = sw * 7.0f / 21.0f;
+        add_pal(o->x, o->y + sh * 0.5f, o->z, sw, sh, bank[fl][fr], 21, 7, pal, 6, false, scale565(c, 4));
+    } else {
+        float sw = L * 1.6f, sh = sw * 7.0f / 18.0f;
+        add_pal(o->x, o->y + sh * 0.5f + 0.02f, o->z, sw, sh, swim[fl][fr], 18, 7, pal, 6, false, scale565(c, 4));
+    }
+}
+
 /* Small life (small.c): a bird by its body (kinds.c bird_body: its way of life and land), sitting as long as its
    tail, upright on a trunk, or in the air a V or a caret of round or long pointed wings; a butterfly two wings or
    one edge-on, by its land's colours; a firefly a lit dot. What sits on the ground or a trunk has a rim (add_rim).
@@ -1687,6 +1718,7 @@ static void add_small(void)
                 add_pal(o.x, o.y + L * 0.5f, o.z, L * 1.2f, L * 0.75f, o.wing ? hop : sit, 8, 5, cc, 2, false, scale565(c2, 4));
                 break;
             }
+            case SK_OTTER: add_otter(&o, L, c, c2); break;
             case SK_BAT: add_rim(o.x, o.y, o.z, L, L * 0.4f, bat[o.wing == 2], 7, 3, c, c); break;   /* its rim parts it from a dusk sky */
             case SK_MOTH:                              /* in the light's glow: wings open, then a dot as they close */
                 if (o.wing == 1) add_rim(o.x, o.y, o.z, L, L * 0.5f, moth, 3, 1, c, c2);
@@ -1906,6 +1938,17 @@ static __attribute__((noinline)) void add_webs(void)
     }
 }
 
+/* An otter's signs (signs.c): a spraint, small dark droppings with pale fish scales in them, on a stone or a tuft by the water; its slide, a
+   smooth dark wet groove down the bank with a shine on it. Cold: a function of its own. */
+static __attribute__((noinline)) void add_otter_sign(const sign_see_t *o)
+{
+    static const uint8_t spraint[18] = {1, 0, 1, 2, 1, 0,  0, 1, 1, 0, 1, 1,  2, 0, 1, 1, 0, 1},
+        slide[24] = {0, 0, 1, 1, 1, 1, 1, 1,  1, 1, 1, 2, 1, 1, 1, 0,  0, 1, 1, 1, 2, 1, 0, 0};
+    const uint16_t sp[2] = {RGB565(38, 30, 22), RGB565(214, 218, 210)}, sl[2] = {RGB565(56, 44, 34), RGB565(132, 146, 144)};
+    if (o->kind == SG_SPRAINT) add_pal(o->x, o->y + 0.03f, o->z, 0.3f, 0.12f, spraint, 6, 3, sp, 2, false, 0);
+    else add_pal(o->x, o->y + 0.04f, o->z, 0.7f, 0.2f, slide, 8, 3, sl, 2, false, 0);
+}
+
 /* Signs of life (signs.c): one small shape each (the list holds 32: a sign never takes two), on the ground, under a
    crown or in a slope's foot. After small life in the list: dropped before it. */
 static void add_signs(void)
@@ -1932,6 +1975,7 @@ static void add_signs(void)
         case SG_HOLE: add_shape(o.x, o.y, o.z, 0.4f, 0.22f, hole, 4, 2, RGB565(22, 16, 12), false); break;
         case SG_NEST: add_shape(o.x, o.y, o.z, 0.38f, 0.2f, nest, 3, 2, RGB565(92, 68, 44), false); break;
         case SG_BONES: case SG_MUSK: case SG_GUANO: case SG_PALE: add_cave_sign(&o); break;
+        case SG_SPRAINT: case SG_SLIDE: add_otter_sign(&o); break;
         case SG_KILL:
             add_shape(o.x, o.y + 0.05f, o.z, 1.4f, 0.15f, fur, 8, 2, o.look ? RGB565(88, 72, 60) : o.dir ? RGB565(170, 160, 146) : RGB565(196, 184, 166), false);
             break;
