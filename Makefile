@@ -65,7 +65,9 @@ V_lksdl := -DSDL_STICKS $(LKD) $(LKW) $(LK) $(SDLC)
 V_lksdldev := -DLK_DEV -DLK_DEV_MENU $(V_lksdl)
 # one ray per pixel and a 176-column window: map pieces up to 160 blocks across
 V_map   := -DLK_SCALE=1 -DLK_ADAPT=1 -DWIN=176
-VARIANTS := plain sdl fp fpsdl t gov govn tm tn p cover cores tmf tf lksdl lksdldev map
+V_vis   := -DLK_VISREC $(V_t)
+V_vis1  := -DLK_SCALE=1 -DLK_ADAPT=1 $(V_vis)
+VARIANTS := vis vis1 plain sdl fp fpsdl t gov govn tm tn p cover cores tmf tf lksdl lksdldev map
 
 define VARIANT
 $(O)/$(1)/%.o: %.c $(STAMP)
@@ -116,6 +118,10 @@ $(call tool,grid,t,$(LKT_) hal/hal_grid.c)
 # build/photoview: a photo's world made over frames (the job) gives the picture the whole window gives; the live world back the same
 $(call tool,photoview,t,$(LKT_) hal/hal_photoview.c)
 # build/doors, build/grave: door and grave rules
+# build/visset: how many blocks a photo's rays touch (what a sparse 'visible shell' would store); measurement only
+$(call tool,visset,vis,$(LKT_) hal/hal_visset.c)
+# build/visset1: the same with one ray per pixel (an upper bound: every pixel's own first hit)
+$(call tool,visset1,vis1,$(LKT_) hal/hal_visset.c)
 $(call tool,doors,t,$(LKT_) hal/hal_doors.c)
 $(call tool,grave,t,$(LKT_) hal/hal_grave.c)
 # build/title [dir]: the picture behind the title menus

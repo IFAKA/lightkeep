@@ -487,6 +487,17 @@ static __attribute__((noinline)) bool glass_pane(int ix, int iy, int iz, int sid
     return true;
 }
 
+#ifdef LK_VISREC                                           /* measurement only (hal_visset.c): every cell a camera ray tests (kind 0) and the one it ends on (kind 1) */
+void (*vis_hook)(int kind, int x, int y, int z, int side, int b);
+int vis_ctx;                                               /* 0: not a camera ray (sun, AO, picks); 1: the primary ray; 2: the look under water; 3: low water */
+#define VISCTX(n) (vis_ctx = (n))
+#define VISFACE(s) ((s) < 3 ? (s) * 2 + (((s) == 0 ? sx : (s) == 1 ? sy : sz) < 0) : 6)   /* 0..5: x-, x+... by the ray's step; 6: a cross picture */
+#define VISHOOK(k, x, y, z, s, b) do { if (vis_ctx && vis_hook) vis_hook(k, x, y, z, s, b); } while (0)
+#else
+#define VISCTX(n) ((void)0)
+#define VISHOOK(k, x, y, z, s, b) ((void)0)
+#define VISFACE(s) 0
+#endif
 static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy, float dz, int maxd,
                          int skip, bool see_glass, hit_t *h)
 {
@@ -537,6 +548,7 @@ static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy
         side = r >> 8; t = w.t; iy = w.iy;
         ix = ix0 + sx * ((w.tmx - tmx0) / tdx); iz = iz0 + sz * ((w.tmz - tmz0) / tdz);   /* steps taken on x, z */
         if (b != skip) {
+            VISHOOK(0, ix, iy, iz, VISFACE(side), b);
             if (b == DCODE) b = DOOR; else if (b == COBBLE) b = BLOOM;   /* the door's and the swapped code's ids (lightkeep.h) */
             int f = bflag[b];                                /* paged codes: plain solid blocks */
             int bed;
@@ -575,6 +587,7 @@ static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy
                 if (!glass_pane(ix, iy, iz, side, t, ex, ey, ez, dx, dy, dz, sx, sy, sz)) continue;
             }
             h->b = cell_id(c); h->x = ix; h->y = iy; h->z = iz; h->side = side; h->t = t;
+            VISHOOK(1, ix, iy, iz, VISFACE(side), h->b);
             break;
         }
     }
@@ -2624,7 +2637,9 @@ static __attribute__((noinline)) void low_water(float ox, float oy, float oz, fl
         if (get(c[0], c[1], c[2]) == WATER) continue;
         float r = out - 1.0f / 512;                         /* the march tests the cells it steps into */
         int t0 = (int)(r * ONE);
+        VISCTX(3);
         march(e[0] + dx * r, e[1] + dy * r, e[2] + dz * r, dx, dy, dz, maxd - t0, cam.skip, true, h);
+        VISCTX(0);
         h->wh = 16; h->flow = 0;
         if (h->b != AIR) h->t += t0;
         if (h->b != WATER) return;
@@ -2951,7 +2966,9 @@ static __attribute__((noinline)) void sample_water(hit_t *h, float ox, float oy,
     float r = (float)h->t * (1.0f / ONE) + 1.0f / 256;
     int see = maxd - (int)(r * ONE);
     hit_t g;
+    VISCTX(2);
     march(ox + dx * r, oy + dy * r, oz + dz * r, dx, dy, dz, see < WSEE * ONE ? see : WSEE * ONE, WATER, true, &g);
+    VISCTX(0);
     int wl = (s->wu - s->wd) / 8;   /* dry land's clearer, wet land's murkier */
     int wa = g.b == AIR ? 32 : 20 + wl + (g.t * 3 >> FX);    /* 20/32 water at the surface, solid ~4 blocks down */
     if (wa >= 32) return;
@@ -2967,7 +2984,10 @@ static __attribute__((noinline)) void sample_water(hit_t *h, float ox, float oy,
 static inline __attribute__((always_inline)) void sample(float ox, float oy, float oz, float dx, float dy, float dz, int maxd, bool map, samp_t *s)
 {
     hit_t h;
+    VISCTX(1);
     march(ox, oy, oz, dx, dy, dz, maxd, cam.skip, true, &h);
+    if (h.b == AIR) VISHOOK(2, 0, 0, 0, 0, AIR);
+    VISCTX(0);
     h.wh = 16; h.flow = 0;
     if (h.b == WATER && wflow_seen) low_water(ox, oy, oz, dx, dy, dz, maxd, &h);
     if (h.b == AIR) { s->key = 0; s->t = map ? TCAP : h.t; s->wa = 32; return; }
