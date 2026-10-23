@@ -364,7 +364,7 @@ int main(int argc, char **argv)
     quit_to_title();
     idle(3);
     menu_push(SC_MODE, 2);
-    downs(1); tap(BTN_A);                                  /* NAME (after SURVIVAL) */
+    downs(1); tap(BTN_A);                                  /* NAME (after START) */
     CHECK(scr == SC_NAMES, "a world's name: its ideas (scr %d)", scr);
     shot("07-world-ideas");
     tap(BTN_A);                                            /* AS IT IS */
@@ -382,7 +382,7 @@ int main(int argc, char **argv)
     tap(BTN_START);
     kbm = false;
     CHECK(scr == SC_MODE, "typed: back to the new world (scr %d)", scr);
-    tap(BTN_UP); tap(BTN_A);                               /* NAME, SURVIVAL */
+    tap(BTN_UP); tap(BTN_A);                               /* NAME, START */
     CHECK(in_world && !memcmp(S.wname[2], "CASTLE 2", 8), "the world is called %.8s", S.wname[2]);
 
     printf("names: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches,

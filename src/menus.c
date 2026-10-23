@@ -34,9 +34,9 @@ static int rep_t, rep_dir;
 int rename_slot = -1;              /* the world being renamed from CHOOSE A WORLD, else -1 */
 char new_name[8];                   /* the name of the world being made, space padded */
 #ifdef LK_DEV_MENU
-#define MODE_ROWS 2                        /* the new-world screen: SURVIVAL, CREATIVE (a developer build only) */
+#define MODE_ROWS 2                        /* the new-world screen: START, START CREATIVE (a developer build only) */
 #else
-#define MODE_ROWS 1                        /* SURVIVAL: the game is one loop, no creative choice (DESIGN.md) */
+#define MODE_ROWS 1                        /* START: the game is one loop, no creative choice (DESIGN.md) */
 #endif
 int list[64], nlist;                /* recipes (or creative items) shown */
 char race_msg[32];                  /* the answer of "check a friend's time" */
@@ -401,9 +401,9 @@ static int build_options(const char **title)
         break;
     case SC_MODE:
         *title = "NEW WORLD";
-        ui_fmt(opt[n++], 32, "SURVIVAL");
+        ui_fmt(opt[n++], 32, "START");
 #ifdef LK_DEV_MENU
-        ui_fmt(opt[n++], 32, "CREATIVE");
+        ui_fmt(opt[n++], 32, "START CREATIVE");
 #endif
         {
             char w[9]; int k = 0;
