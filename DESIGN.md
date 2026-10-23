@@ -185,7 +185,7 @@ pale cave crickets that hop from your light in the deep (SK_CRICKET), a blind wh
 in a wood (2 or more trees round it, warmer and a smaller mouth likelier) may be a den: bones, big prints and a dark musk stain at the
 mouth first. In winter its hunter lies asleep a few blocks in (a curled shape, eyes shut); in spring it is out, hungry; summer and
 autumn it is away. It is a mob only when you come within 14 blocks (den_wanted), and it wakes if you come within 2.5 blocks walking,
-1.2 creeping. TK_CAVE logs a den walked up to, a den hunter met, and cave life seen.
+1.2 creeping. TK_CAVE logs a den walked up to, a den hunter met, and cave life seen. Kill a den's hunter and the meat it laid by is there (den_cache: up to 4 pieces from a cell with the usual grazers, none from a poor one; fewer when you carry plenty, as with a boar); logged as TK_WILD WA_HUNT|32.
 
 Harm from hunters (LIFE.md 12, mobs.c hunter_harm, life.h): a hunter of 25 kg or more can hurt you only if its mass window, widened by its pack
 (5 hunters the usual, 12 at most), its hunger (a spring wake, thin grazers, the hungry days after full moon) holds your 70 kg, and its boldness

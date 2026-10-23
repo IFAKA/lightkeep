@@ -240,6 +240,23 @@ static void live_checks(int seeds)
     CHECK(pools[0] >= 100 && blind > 0, "blind fish %ld in %ld cells of pools dug in a deep floor (some)", blind, pools[0]);
     CHECK(pools[1] >= 50 && blind_mouth == 0, "blind fish %ld in %ld cells of pools dug at a mouth (none: they are the deep's)", blind_mouth, pools[1]);
     CHECK(blind_free == 0, "blind fish %ld in pools under no food (none)", blind_free);
+    {   /* the cache a den's hunter lays by follows its cell's grazers: none from a poor cell, more from a richer, never over the cap */
+        long poor_bad = 0, mono_bad = 0, over = 0, rich = 0, cells = 0;
+        int lo_g = 1 << 30, hi_g = -1, lo_c = 0, hi_c = 0;
+        for (int cx = -40; cx < 40; cx++)
+            for (int cz = -40; cz < 40; cz++) {
+                int x = cx * 32 + 5, z = cz * 32 + 5, g = eco_usual(x, z, EK_GRAZER), c = den_cache(x, z);
+                cells++; rich += c > 0;
+                if (g < 16 && c != 0) poor_bad++;
+                if (c > 2 * DEN_CACHE_MAX) over++;
+                if (g < lo_g) { lo_g = g; lo_c = c; }
+                if (g > hi_g) { hi_g = g; hi_c = c; }
+                int x2 = x + 32, g2 = eco_usual(x2, z, EK_GRAZER), c2 = den_cache(x2, z);
+                if ((g2 > g && c2 < c) || (g2 < g && c2 > c)) mono_bad++;
+            }
+        CHECK(poor_bad == 0 && over == 0 && mono_bad == 0, "den cache: from a poor cell %ld wrong, over the cap %ld, out of order against the grazers %ld, in %ld cells", poor_bad, over, mono_bad, cells);
+        CHECK(rich > 0 && hi_c > lo_c, "den cache follows the grazers: %d at %d grazers, %d at %d (some cells give, richer more)", lo_c, lo_g, hi_c, hi_g);
+    }
 }
 
 int main(int argc, char **argv)

@@ -28,6 +28,8 @@ int  den_p(int trees, int warm, int size);   /* the chance (of 256) a mouth with
 #define DEN_BIG_KG 8.0f                    /* kg a hunter must be to hold a den, a cave's (a fox of 6 kg does not: R14 names the bears and wolves) */
 int  den_big_trait(int x, int z, uint32_t h);   /* the cell's bigger hunter kind's trait (the biggest of 6 met: a den goes to the strongest), 0 none */
 bool den_hunter(den_t *d);                 /* the big hunter (8 kg or more) the den's cell holds now: its trait into d->t (the den is the place's; its hunter the cell's, which changes by the day) */
+int  den_cache(int x, int z);              /* the meat a den's hunter laid by (0..DEN_CACHE_MAX): the cell's usual grazers x DEN_CACHE_MAX, none from a poor cell; found when it falls */
+#define DEN_CACHE_MAX 4                    /* pieces of raw meat in a den of a cell with the usual grazers (a boar gives 1-3): a hunter feeds on its cell, the cache is that feeding */
 float den_kg(const den_t *d);              /* its hunter's mass */
 int  den_state(const den_t *d);            /* DS_* by the place's season now */
 bool den_harms(float kg);                  /* a hunter this heavy can hurt you: your mass (70 kg) is in its prey window (life.h) */

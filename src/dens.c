@@ -197,6 +197,12 @@ bool den_hunter(den_t *d)
     return true;
 }
 
+int den_cache(int x, int z)
+{
+    int g = eco_usual(x, z, EK_GRAZER);                    /* (128 the usual: what its hunter had to eat in the cell, steady while you look) */
+    return g < 16 ? 0 : (g * DEN_CACHE_MAX + 64) / 128 > 2 * DEN_CACHE_MAX ? 2 * DEN_CACHE_MAX : (g * DEN_CACHE_MAX + 64) / 128;
+}
+
 float den_kg(const den_t *d) { return eco_mass_kg((float)d->t / 255.0f); }
 
 int den_state(const den_t *d)

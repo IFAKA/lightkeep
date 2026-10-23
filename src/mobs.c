@@ -415,6 +415,16 @@ static void kill(mob_t *m, bool by_player)
     if (by_player && m->type == MOB_FOX) {                  /* one hunter fewer in its cell: its grazers grow */
         eco_killed(ffloor(m->x), ffloor(m->z), EK_HUNTER, m->gene);
         tally_kill(MOB_FOX); trail(TK_KILL, MOB_FOX);
+        if (m->pad0 & 8) {                                      /* a den's hunter fell: what it had laid by in its den is there */
+            int n = (den_cache(ffloor(m->x), ffloor(m->z)) * wild_food_k(food_stock()) + 128) >> 8, got = n ? n - inv_add(I_RAW_MEAT, n) : 0;
+            if (n) {
+                char a[24];
+                ui_fmt(a, sizeof a, "+%d %s", got, items[I_RAW_MEAT].name);
+                toast(got ? a : "INVENTORY FULL", got < n ? "SOME MEAT WAS LOST" : "IT LAID THIS BY FOR WINTER");   /* answer */
+                if (got) food_got(FS_MEAT);
+            }
+            if (n) trail(TK_WILD, WA_HUNT | 32 | (got > 0) << 6 | (n > 3) << 7);
+        }
         SES.kills++;
         if (++M.kills >= 5) goal(G_KILL);
     }
