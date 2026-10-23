@@ -382,6 +382,7 @@ static void tiny_found(const char *dir, int part)   /* part 0: the first kinds; 
         {FK_OTTERW, WATER, 3, "water at dusk"}, {FK_OTTERW, WATER, 0, "water by day"}, {FK_OTTERB, GRASS, 3, "grass at dusk"}, {FK_OTTERB, GRASS, 0, "grass by day"},
     };
     enum { NSC = sizeof sc / sizeof sc[0] };
+    if (part) { chosen_seed = 4242; start_world(1, MODE_CREATIVE); }   /* (the cave pass ended in a survival world: a fresh creative one, as the first pass had) */
     static uint16_t fa[SCREEN_W * SCREEN_H], fb[SCREEN_W * SCREEN_H];
     static const int lands[3][2] = {{0, -5000}, {0, 0}, {3000, 3000}};
     const uint32_t when_tod[5] = {LK_DAY_LEN / 3, LK_DAY_LEN / 60, LK_DAY_LEN * 85 / 100, (uint32_t)night_start() + LK_DAY_LEN / 1440 * 25, LK_DAY_LEN * 85 / 100};
