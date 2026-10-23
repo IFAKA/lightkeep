@@ -40,8 +40,8 @@ const char *const keep_res_name[NKR] = {"LOG", "COBBLE", "IRON", "WHEAT"};
 static const uint16_t DAY_MED[NKR] = {4, 12, 2, 4};
 static const uint16_t RATE[NKR] = {250, 27, 44, 47};   /* per 1000 of the land's raw count (fitted to DAY_MED) */
 static const uint8_t  USES[NKD][NKR] = {{0, 1, 1, 0}, {1, 0, 0, 1}, {1, 0, 1, 0}, {0, 1, 0, 1}};
-static const uint16_t PRICE[NKD] = {81, 163, 144, 52};   /* hundredths of a tier's cost (build/balance --keeps --fit on the night of the hunters at your food) */
-#define COST_H  102                        /* hundredths of an hour: half of each mix at the fitted scale (0.5 x 2.04) */
+static const uint16_t PRICE[NKD] = {87, 138, 166, 50};   /* hundredths of a tier's cost (build/balance --keeps --fit on the night of the hunters at your food) */
+#define COST_H  82                         /* hundredths of an hour: half of each mix at the fitted scale (0.5 x 1.645) */
 
 static struct {
     uint32_t magic;

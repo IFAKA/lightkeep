@@ -97,8 +97,8 @@ static double COST[NKD][NR] = {                                /* tier 0, in hou
     /* MINE    */ {0.5, 0, 0.5, 0},
     /* ROAD    */ {0, 0.5, 0, 0.5},
 };
-static double PRICE[NKD] = {0.81, 1.63, 1.44, 0.52};          /* each kind's cost, all of it (build/balance --keeps --fit, averaged over its two-cycle: the game's keeps.c PRICE) */
-static double SCALE     = 2.04;     /* every cost (--fit: the planner's 80th percentile and the intuitive's median about 15 h; hand-damped, the fit alternates two answers) */
+static double PRICE[NKD] = {0.87, 1.38, 1.66, 0.50};          /* each kind's cost, all of it (build/balance --keeps --fit, averaged over its two-cycle: the game's keeps.c PRICE) */
+static double SCALE     = 1.645;     /* every cost (--fit: the planner's 80th percentile and the intuitive's median about 15 h; hand-damped, the fit alternates two answers) */
 static double BONUS     = 2;        /* what a GRANARY or MINE makes of its land's crops, ore and stone */
 static double RAID_WALL = 0.08;     /* and behind a wall at each mouth (the same run) */
 static double RAID_OPEN = 0.57;     /* the share of the ripe crops a raided night eats of an unwalled rich field (build/loop --bands, 136 of 240) */
@@ -335,12 +335,33 @@ static double winter_loss(const state_t *s)
     return loss;
 }
 
+/* A town eats UPKEEP wheat a day (keeps.c keeps_dawn). The model has no store, so over the year its people eat what the town
+   makes net of the raids (the fields' thawed share, less the hunters' winter take): eaten = min(UPKEEP, that, a day's mean), and the
+   share of days it is fed is eaten / UPKEEP (the store carries a summer's surplus over the winter and a shortfall is the same days
+   hungry). A hungry day gives no wood, stone or ore, so a town's other yields count by its fed share; its eating is taken from the
+   crop currency (a game day is 1/5 hour, a model crop unit 20 wheat). */
+static double town_eats(const state_t *s, int a, double raid, double *fed)
+{
+    const site_t *st = &site[s->ksite[a]];
+    double made = DAY_MED_WHEAT * s->kl[a][R_CROP] / med[R_CROP] * (1 - st->fw) * (1 - raid);
+    double take = s->kkind[a] == KD_WATCH && dead != KD_WATCH ? st->take_watch : st->take_wall;
+    double net = made - st->fw * take * life_raid_share((float)F_RICH);
+    double eaten = net < 0 ? 0 : net < UPKEEP ? net : UPKEEP;
+    *fed = eaten / UPKEEP;
+    return eaten;
+}
+
 static double income(const state_t *s, int r)
 {
-    if (r != R_CROP) return K[r] * (FLOOR + s->land[r] / med[r]);
-    double thawed = 0;
-    for (int a = 0; a < s->nk; a++) thawed += s->kl[a][R_CROP] * (1 - site[s->ksite[a]].fw);
-    double v = K[r] * (FLOOR + thawed / med[r]) * (1 - raid_cut(s)) - winter_loss(s);
+    double raid = raid_cut(s);
+    if (r != R_CROP) {
+        double land = 0, fed;
+        for (int a = 0; a < s->nk; a++) town_eats(s, a, raid, &fed), land += fed * s->kl[a][r];
+        return K[r] * (FLOOR + land / med[r]);
+    }
+    double thawed = 0, eaten = 0, fed;
+    for (int a = 0; a < s->nk; a++) thawed += s->kl[a][R_CROP] * (1 - site[s->ksite[a]].fw), eaten += town_eats(s, a, raid, &fed);
+    double v = K[r] * (FLOOR + thawed / med[r]) * (1 - raid) - winter_loss(s) - eaten * DAYS_HOUR / WHEAT_UNIT;
     return v > 0.05 ? v : 0.05;
 }
 
