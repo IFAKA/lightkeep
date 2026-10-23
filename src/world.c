@@ -806,7 +806,7 @@ static void far_job_apply(bool inline_ok)
 
 static void far_rc(rf_t *rc) { for (int i = 0; i < 8; i++) { rc->gx[i] = 0x7fffffff; rc->gz[i] = 0; rc->v[i] = 0; } }
 
-void far_reset(void) { fj_n = 0; fj_made = 0; far_ver++; memset(far_g, 0, sizeof far_g); far_made = far_busy = far_full = false; far_top = SEA + 1; far_cur = far_age = 0; }
+void far_reset(void) { render_gov_forget(); fj_n = 0; fj_made = 0; far_ver++; memset(far_g, 0, sizeof far_g); far_made = far_busy = far_full = false; far_top = SEA + 1; far_cur = far_age = 0; }
 
 void far_shell(int cx0, int cz0, int top) { far_reset(); far_cx0 = cx0; far_cz0 = cz0; far_top = top; }
 

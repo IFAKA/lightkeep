@@ -88,6 +88,7 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #endif
 #if LK_GOV
 __attribute__((weak)) uint32_t svc_update_insns(void) { return 0; }
+__attribute__((weak)) uint32_t svc_draw_insns(void) { return 0; }   /* (hosts that measure the draw have it: services.h) */
 static uint32_t gov_upd;                   /* the update's instructions, peak held, decaying over 30 frames */
 static uint32_t gov_budget(void)             /* (unsigned: an update of over 1.9 M instructions leaves no budget, 0, and the coarsest level; it must not wrap round to 4 G) */
 {
@@ -125,7 +126,7 @@ static uint32_t gov_wf[NCORES];            /* the same sum for the far rays alon
 static uint16_t gov_farw8;                 /* (in units of 8 insns) what the far view added to a level 0 frame lately (a running mean), priced again when a finer level is judged */
 #define GOV_LVL gov_res
 #define GOV_LT(b) (gov_lt & (b))
-#define GOV_RAM (sizeof gov_w + sizeof gov_wf + sizeof gov_far_t + sizeof gov_far_over + sizeof gov_farw8 + sizeof gov_hold + sizeof gov_whole + sizeof gov_seen + sizeof gov_at + sizeof gov_slack + sizeof gov_t + sizeof gov_lt + sizeof gov_res + sizeof gov_drawn)
+#define GOV_RAM (sizeof gov_w + sizeof gov_wf + sizeof gov_far_t + sizeof gov_far_over + sizeof gov_farw8 + sizeof gov_hold + sizeof gov_whole + sizeof gov_seen + sizeof gov_at + sizeof gov_corr + sizeof gov_cm + sizeof gov_meas + sizeof gov_slack + sizeof gov_t + sizeof gov_lt + sizeof gov_res + sizeof gov_drawn)
 #else
 #define GOV_LVL 0
 #define GOV_LT(b) 0
@@ -713,6 +714,9 @@ static uint32_t gov_far_t;                 /* when the governor last dropped the
 static uint8_t gov_hold;                   /* frames before the level may change again */
 static uint32_t gov_seen[LK_GOV_MAX + 1];  /* the cost the last whole frame implied at each level, and when (gov_t): a finer level that cost too much a moment ago is not tried again at once */
 static uint32_t gov_at[LK_GOV_MAX + 1], gov_t;
+static int16_t gov_corr[LK_GOV_MAX + 1];   /* what a whole frame really took at each level over what the model said, in 1024 instructions (measured by the host, svc_draw_insns), smoothed: the model is for the mean scene, a view of a wide land is 2.5 M dearer at levels 0-4 */
+static bool gov_meas;                      /* the host measures the draw: the estimate of a whole frame is its own cost, not a model's (no 1/8 of slack in a wait) */
+static uint16_t gov_cm;                    /* the levels that have a gov_corr (bit n) */
 static int32_t gov_slack;                  /* the budget less the last whole frame's estimate: what is left for a job (the arrival's ring) */
 static bool gov_whole;                     /* the last frame drew all of the view: its rays are the cost of a view */
 #endif
@@ -3773,7 +3777,20 @@ __attribute__((unused)) static const uint16_t gov_k[LK_GOV_MAX + 1] = { 1132, 10
 __attribute__((unused)) static const uint16_t gov_rw[LK_GOV_MAX + 1] = { 1000, 1000, 1000, 1000, 1007, 993, 965, 918, 885, 684, 566, 451, 451, 290 };
 /* (level 12 colours a quarter of the flat cells' pixels: a fixed saving, 1.0 to 1.8 M in the scenes, taken at the least; level 13's cost hardly follows the rays: 4.7 M and 36/1000 of them, rms 0.38 M) */
 __attribute__((unused)) static uint32_t gov_cost(int lvl, uint32_t w) { return LK_GOV_BASE + (uint32_t)((uint64_t)gov_k[lvl] * w / 1000u) - (lvl == 12 ? 1000000u : 0u); }
+#if LK_GOV
+#define GOV_CORR_LIFE 900                  /* frames (30 s) a level's measured correction is kept after the level was last drawn */
+/* The model's error for this view at a level, as the host measured it the last time that level was drawn; a level not drawn lately takes the current level's
+   (the view is the same; the error is mostly the view's), else none. */
+static bool gov_known(int t) { return (gov_cm >> t & 1) && gov_at[t] && gov_t - gov_at[t] < GOV_CORR_LIFE; }
+static int32_t gov_cf(int t, int cur) { return gov_known(t) ? (int32_t)gov_corr[t] * 1024 : gov_known(cur) ? (int32_t)gov_corr[cur] * 1024 : 0; }
+static uint32_t gov_costc(int t, int cur, uint32_t w) { int32_t c = (int32_t)gov_cost(t, w) + gov_cf(t, cur); return c > 0 ? (uint32_t)c : 0u; }
+#endif
 
+void render_gov_forget(void) {
+#if LK_GOV
+    gov_cm = 0;
+#endif
+}   /* (a new world or a jump: the view is not the one the corrections were learnt on) */
 void render_gov_back(void)                 /* a whole redraw is coming that nothing looked at (after the camera's flash): at the level that last fitted, not at a finer one the governor stepped to since */
 {
 #if LK_GOV
@@ -3831,10 +3848,22 @@ void render_gov_step(void)
       if (gov_far && f) gov_farw8 = (uint16_t)(gov_farw8 - gov_farw8 / 4 + f / 32); }   /* (what the far view adds to a frame: a running mean, kept while it is off. The same at every level: its rays are the corners of the flat 4x4 cells of the sky, which stay when the picture goes coarse; measured on the Pico model, walk: +0.31 M at level 13, 0.30 at level 0) */
 #define FAR_COST(l) (gov_far ? (uint32_t)gov_farw8 * 8u : 0u)
     uint32_t est = gov_cost(cur, n) + FAR_COST(cur) + gov_smr;
+    {   /* what the host measured the whole frame to cost, against the model: kept per level (the error is the view's, and it is not the same at every level) */
+        const uint32_t m = svc_draw_insns();
+        gov_meas = m != 0;
+        if (m) {
+            int32_t e = ((int32_t)m - (int32_t)est) / 1024;
+            if (e < -2000) e = -2000; else if (e > 5000) e = 5000;
+            if (gov_known(cur)) gov_corr[cur] = (int16_t)(gov_corr[cur] + (e - gov_corr[cur]) / 4);
+            else gov_corr[cur] = (int16_t)e;
+            gov_cm |= (uint16_t)(1u << cur);
+            est += (uint32_t)((int32_t)gov_corr[cur] * 1024);   /* (clamped: an est below 0 is nothing) */
+        }
+    }
     gov_last_est = est;
     gov_slack = (int32_t)LK_GOV_BUDGET - (int32_t)est;
     gov_seen[cur] = est; gov_at[cur] = gov_t;
-    if (gov_hold) { gov_hold--; if (est <= LK_GOV_BUDGET + LK_GOV_BUDGET / 8) return; else gov_hold = 0; }   /* (a try that turns out well over the budget is not waited out) */
+    if (gov_hold) { gov_hold--; if (est <= LK_GOV_BUDGET + (gov_meas ? 0u : LK_GOV_BUDGET / 8)) return; else gov_hold = 0; }   /* (a try that turns out well over the budget is not waited out) */
 #ifdef LK_GOV_DEBUG
     fprintf(stderr, "gov t=%u lvl=%d far=%d w=%u est=%u bud=%u smr=%u\n", (unsigned)gov_t, cur, gov_far, (unsigned)n, (unsigned)est, (unsigned)LK_GOV_BUDGET, (unsigned)gov_smr);
 #endif
@@ -3842,16 +3871,16 @@ void render_gov_step(void)
     if (est <= bud + GOV_FAR_SLACK) gov_far_over = 0;      /* (the far view goes only after a run of such frames: the budget is 0 for the first frames of a world, a spike is not a reason) */
     if (est + LK_GOV_MARGIN > bud) {                       /* too dear: a coarser level first, the first predicted to fit with the far view in it, or the coarsest at once; the far view is part of the floor and goes only when even that does not fit */
         int t = cur + 1;
-        while (t < LK_GOV_MAX && gov_cost(t, (uint32_t)((uint64_t)n * gov_rw[t] / gov_rw[cur])) + FAR_COST(t) + gov_smr + LK_GOV_MARGIN > bud) t++;
+        while (t < LK_GOV_MAX && gov_costc(t, cur, (uint32_t)((uint64_t)n * gov_rw[t] / gov_rw[cur])) + FAR_COST(t) + gov_smr + LK_GOV_MARGIN > bud) t++;
         if (t <= LK_GOV_MAX) { gov_set(t); gov_hold = 3; }
         if (gov_far && cur >= LK_GOV_MAX && est > bud + GOV_FAR_SLACK && ++gov_far_over >= GOV_FAR_OVER) {
             gov_far = 0; gov_far_t = gov_t;                /* (already at the floor and over the budget by more than the slack, far view and all: it goes, and is back once it fits) */
         }
     } else if (cur > 0 && est + 3 * LK_GOV_MARGIN <= bud) {   /* well under: finer (one level at a time, the ray counts of far levels are a guess), if that level did not turn out too dear a moment ago */
         int t = cur;
-        while (t > 0 && cur - t < 1 && gov_cost(t - 1, (uint32_t)((uint64_t)n * gov_rw[t - 1] / gov_rw[cur])) + FAR_COST(t - 1) + gov_smr + 3 * LK_GOV_MARGIN <= bud &&
+        while (t > 0 && cur - t < 1 && gov_costc(t - 1, cur, (uint32_t)((uint64_t)n * gov_rw[t - 1] / gov_rw[cur])) + FAR_COST(t - 1) + gov_smr + 3 * LK_GOV_MARGIN <= bud &&
                !(gov_at[t - 1] && gov_t - gov_at[t - 1] < 150 && gov_seen[t - 1] + LK_GOV_MARGIN > bud)) t--;
-        if (t == cur && t > 0 && t - 1 < 12 && !(gov_at[t - 1] && gov_t - gov_at[t - 1] < 150 && gov_seen[t - 1] + LK_GOV_MARGIN > bud)) t--;   /* (the table is for the mean scene and may be too dear for this one: try one level; not from 13 to 12, the saving there is big and the scene's own) */
+        if (t == cur && t > 0 && t - 1 < 12 && !gov_known(t - 1) && !(gov_at[t - 1] && gov_t - gov_at[t - 1] < 150 && gov_seen[t - 1] + LK_GOV_MARGIN > bud)) t--;   /* (the table is for the mean scene and may be too dear for this one: try one level; not from 13 to 12, the saving there is big and the scene's own) */
         if (t < cur) { gov_set(t); gov_hold = 8; }
     }
     if (!gov_far && gov_lvl == cur && gov_t - gov_far_t >= GOV_FAR_WAIT && est + (uint32_t)gov_farw8 * 8u + GOV_FAR_BACK <= bud + (cur == LK_GOV_MAX ? GOV_FAR_SLACK : 0u)) { gov_far = 1; gov_hold = 8; }   /* (the far view back, at any level, once it fits with a little to spare: the gap between GOV_FAR_BACK and dropping it is its hysteresis) */

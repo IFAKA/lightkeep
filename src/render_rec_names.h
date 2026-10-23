@@ -20,6 +20,7 @@
 #define render_gov_back render_gov_back_rec
 #define render_gov_cols render_gov_cols_rec
 #define render_gov_farw render_gov_farw_rec
+#define render_gov_forget render_gov_forget_rec
 #define render_gov_info render_gov_info_rec
 #define render_gov_step render_gov_step_rec
 #define render_hold render_hold_rec
@@ -35,6 +36,7 @@
 #define render_water_sig render_water_sig_rec
 #define render_wet render_wet_rec
 #define scale565 scale565_rec
+#define svc_draw_insns svc_draw_insns_rec
 #define svc_update_insns svc_update_insns_rec
 #define view_fade view_fade_rec
 #define view_hurt view_hurt_rec
