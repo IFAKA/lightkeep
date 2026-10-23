@@ -32,7 +32,15 @@
  * So a watch is for lands whose hunters a wall does not hold; in a land of foxes a wall is enough. That is the world's truth,
  * not a balance choice, so WATCH's effect band is held only where the chosen site has wall-breakers (big >= BREAK_MIN, 10%);
  * over all lands it is printed, not banded. A light alone (112) does nothing (build/loop: rich+light 55% against 57%). Dogs are
- * no kind here. The store (2 wheat a bite) is not in the model: it has no store.
+ * no kind here.
+ *
+ * Winter (2026-10-23): the game's fields give no crop on a day the soil is frozen (keeps.c keep_land_yield), so each site
+ * has its frozen share of the year fw (climate_at over YEAR_D days against soil_frozen's line), its crop land counts only
+ * (1 - fw), and in its frozen nights a hunter through takes life_intake(kg, hunger) wheat from the store (Kleiber's
+ * kg^0.75): through a wall only a heavy one, through a WATCH's lights only a bold one that is heavy. The model has no
+ * store and no upkeep, only the crop currency the keeps are founded with, so that loss is taken from it, as an hourly
+ * rate (a model crop unit is 20 wheat, a game day 1/5 hour). It matters only to a kind that costs crops (GRANARY, ROAD);
+ * a WATCH costs stone and ore, so its winter saving shows in the income, not in what it is founded with.
  *
  * The kinds (HISTORY.md, milestone 10): WATCH (its own lights hold the bolder hunters;
  * costs stone, ore), GRANARY (crops 2x in its land, planted and cut by the keep; wood, crops), MINE (ore and stone 2x in its land; wood, ore),
@@ -105,7 +113,8 @@ static double WALK      = 6000;     /* blocks per hour (100 a minute, laden) */
 static double FLOOR     = 0.3;      /* income with no land for it: the walk to find some */
 
 typedef struct { int16_t x, z; uint8_t r[NR]; uint64_t cover; } cell_t;   /* cover: the sites whose land holds it */
-typedef struct { int x, z, c0, nc; float big, wcut; int pack; } site_t;   /* big: share of the land's hunters that break a wall; wcut: share of the coming ones a WATCH's lights hold */
+typedef struct { int x, z, c0, nc; float big, wcut; int pack; float fw, take_wall, take_watch; } site_t;   /* big: share of the land's hunters that break a wall; wcut: share of the coming ones a WATCH's lights hold;
+    fw: the share of the year its soil is frozen; take_*: wheat a hunter-night takes through a wall (and through a WATCH's lights too) from the store */
 
 static site_t site[NSITE];
 static cell_t cell[MAXCELL];
@@ -167,6 +176,36 @@ static void land_hunters(site_t *s)
     }
     s->big = b / 16.0f, s->pack = pack;
     s->wcut = come ? (float)held / come : 0;
+    /* a winter night's take from the store: each hunter that comes, as one of the cell's 16 kinds (its mass), through a wall
+       (only a heavy one) or through a wall and a WATCH's lights, at the phase's hunger: life_intake wheat (siege.c) */
+    double tw = 0, tl = 0;
+    for (int ph = 0; ph < 1024; ph += 256) {
+        float hu = life_hunger(false, eco_count(s->x, s->z, EK_GRAZER), ph);
+        for (int i = 0; i < pack; i++) {
+            int bo = dark_bold(cb, hu, i, pack);
+            if (!dark_comes(bo, 1)) continue;
+            for (int j = 0; j < 16; j++) {
+                float kg = kind_kg(eco_trait(s->x, s->z, EK_HUNTER, hash4(s->x, s->z, j, 63)) & 255);
+                dark_raider_t r = { kg, (uint8_t)bo, 0 };
+                int take = life_intake(kg, hu);
+                tw += dark_pass(&r, DEF_WALL, DK_LIGHT_BOLD) * take / 16.0;
+                tl += dark_pass(&r, DEF_WALL | DEF_LIGHT, DK_DOG_BOLD) * take / 16.0;
+            }
+        }
+    }
+    s->take_wall = (float)(tw / 4), s->take_watch = (float)(tl / 4);
+}
+
+/* the share of the year the site's soil is frozen (world.c soil_frozen over the world's YEAR_D days: climate.c climate_season) */
+static float frozen_share(int x, int z)
+{
+    clim_t c = climate_at(x, z);
+    int n = 0;
+    for (int d = 0; d < YEAR_D; d++) {
+        int season = (int)(256 * cos(((double)d + 0.5 - WARMEST) * (2 * 3.14159265358979 / YEAR_D)));
+        n += c.t + c.a * season / 256 < T_FREEZE - 3 * DEG;
+    }
+    return (float)n / YEAR_D;
 }
 
 static void site_add(int x, int z)
@@ -183,6 +222,7 @@ static void site_add(int x, int z)
             }
     s->nc = ncell - s->c0;
     land_hunters(s);
+    s->fw = frozen_share(x, z);
     nsite++;
 }
 
@@ -275,11 +315,31 @@ static double raid_cut(const state_t *s)
     return NIGHT_FRAC * cut / s->land[R_CROP];
 }
 
+/* Winter (the game's keeps.c keep_land_yield: no crop on a day the soil is frozen). A site's fields give crops only the
+   thawed share (1 - fw) of the year; in its frozen nights the town lives on its store, and a hunter through takes
+   life_intake wheat from it (nothing regrows). The model has no store but the crop currency the keeps are founded
+   with, so that is what a winter raid takes, spread over the year as an hourly loss: a game day is 1/5 of an hour,
+   a model crop unit (an hour of a median site's crops) is DAY_MED x 5 = 20 wheat (keeps.c). */
+#define WHEAT_UNIT 20.0
+#define DAYS_HOUR  5.0
+static double winter_loss(const state_t *s)
+{
+    double loss = 0, share = life_raid_share((float)F_RICH);        /* a town stocked for the winter: like the rich field */
+    for (int a = 0; a < s->nk; a++) {
+        const site_t *st = &site[s->ksite[a]];
+        double take = s->kkind[a] == KD_WATCH && dead != KD_WATCH ? st->take_watch : st->take_wall;
+        loss += DAYS_HOUR * st->fw * take * share / WHEAT_UNIT;
+    }
+    return loss;
+}
+
 static double income(const state_t *s, int r)
 {
-    double x = s->land[r] / med[r];
-    double v = K[r] * (FLOOR + x);
-    return r == R_CROP ? v * (1 - raid_cut(s)) : v;
+    if (r != R_CROP) return K[r] * (FLOOR + s->land[r] / med[r]);
+    double thawed = 0;
+    for (int a = 0; a < s->nk; a++) thawed += s->kl[a][R_CROP] * (1 - site[s->ksite[a]].fw);
+    double v = K[r] * (FLOOR + thawed / med[r]) * (1 - raid_cut(s)) - winter_loss(s);
+    return v > 0.05 ? v : 0.05;
 }
 
 static int shown = 0;                /* SHOWN=1: the game shows each site and kind's hours to found, and the intuitive player takes the soonest */
@@ -464,17 +524,31 @@ int keeps_model(int seeds, bool verbose, bool fit)
     if (getenv("SHOWN")) shown = atoi(getenv("SHOWN"));
     /* the prepass: the median site's land, per resource */
     {
-        static double v[NR][40 * NSITE];
+        static double v[NR][40 * NSITE], fwall[40 * NSITE];
+        int nfw = 0, nbk = 0, bkw0 = 0; double bkfw = 0, bkw = 0, bkl = 0;
         int n = 0;
         for (int s = 1; s <= 40; s++) {
             world_sites((uint32_t)s * 2246822519u & 0x3FFFFFFFu);
             for (int i = 0; i < nsite; i++, n++) {
+                fwall[nfw++] = site[i].fw;
+                if (site[i].big >= BREAK_MIN) { nbk++; bkfw += site[i].fw; bkw += site[i].take_wall; bkl += site[i].take_watch; bkw0 += site[i].fw > 0; }
                 double l[NR], cells;
                 site_land(i, 0, l, &cells);
                 for (int r = 0; r < NR; r++) v[r][n] = l[r];
             }
         }
+        if (verbose) {
+            int z = 0, q1 = 0, q2 = 0, q3 = 0;
+            for (int i = 0; i < nfw; i++) { z += fwall[i] == 0; q1 += fwall[i] > 0 && fwall[i] <= 0.25; q2 += fwall[i] > 0.25 && fwall[i] <= 0.5; q3 += fwall[i] > 0.5; }
+            printf("wall-breaker sites (%d): %d with any winter, frozen %.2f of the year, a winter night takes %.1f wheat through a wall, %.1f through a WATCH's lights\n", nbk, bkw0, nbk ? bkfw / nbk : 0, nbk ? bkw / nbk : 0, nbk ? bkl / nbk : 0);
+            printf("frozen share of the year over %d sites in 40 worlds: none %d, up to a quarter %d, to a half %d, over half %d\n", nfw, z, q1, q2, q3);
+        }
         for (int r = 0; r < NR; r++) { qsort(v[r], (size_t)n, sizeof(double), cmpd); med[r] = v[r][n / 2] > 0 ? v[r][n / 2] : 1; }
+        if (verbose) {
+            int nf = 0, nw = 0; double sf = 0, st = 0, sl = 0;
+            for (int i = 0; i < nsite; i++) { sf += site[i].fw; nf += site[i].fw > 0; nw += site[i].fw > 0.5; st += site[i].take_wall; sl += site[i].take_watch; }
+            printf("winter (last prepass world, %d sites): frozen share of the year %.2f mean, %d with any winter, %d frozen over half; a winter night takes %.1f wheat through a wall, %.1f through a WATCH\n", nsite, sf / nsite, nf, nw, st / nsite, sl / nsite);
+        }
         if (verbose) printf("median site: wood %.0f stone %.0f ore %.0f farmland %.0f (lattice cells x counts)\n", med[0], med[1], med[2], med[3]);
     }
 
