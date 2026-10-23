@@ -1021,7 +1021,7 @@ static void grid_update(const input_t *in, int dx, int dy)
         if (!show(k)) small_bad[id % SMALLS >> 3] |= (uint8_t)(1u << (id % SMALLS & 7));
         return;
     }
-    if (shown >= 0) live_begin();                          /* all there: the live world is made behind the grid (a dark margin) while it is looked at; B out finds it in */
+    if (shown >= 0) { live_begin(); world_load_finish(); }   /* the live world is made at once behind the grid (one slow frame, a still screen: no dark margin to see), so B out finds it in */
 }
 
 void photo_update(const input_t *in, int dx, int dy)
@@ -1040,7 +1040,6 @@ void photo_update(const input_t *in, int dx, int dy)
     }
     settle();
     if (leaving) { if (!returning) { leaving = false; menu_pop(); } return; }   /* waiting for the live world: the picture stays */
-    if (grid && returning) world_load_more(3);             /* the grid is a still screen: the live world is made 4 batches a frame behind it, so B out finds it in */
     if (grid) { grid_update(in, dx, dy); return; }
     if (shown < 0) { leave(); return; }                    /* a save put the live world back */
     if (confirm_del) {                                     /* SELECT again deletes; anything else keeps it */

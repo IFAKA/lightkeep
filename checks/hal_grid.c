@@ -114,7 +114,7 @@ int main(int argc, char **argv)
             for (int p = 1; p < g.y * SCREEN_W; p++)   /* the rows above the grid: nothing of the half-made world */
                 if (lcd[p] != lcd[0]) { lit++; break; }
     }
-    CHECK("the live world is made behind the grid (frames)", back > 5);
+    CHECK("the live world is made at once behind the grid (no dark frames)", back <= 2);
     CHECK("the grid stays up and the screen is never black", grid_up == 150 && black == 0);
     CHECK("nothing of the half-made world shows around the grid", g.y > 0 && lit == 0);
     CHECK("the world is in by the time B is pressed", !photos_loading());
