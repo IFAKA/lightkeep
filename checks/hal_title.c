@@ -67,9 +67,10 @@ static void check(bool ok, const char *what)
     if (!ok) { fails++; printf("FAIL: %s\n", what); }
 }
 
+static int8_t fly_rx;                                      /* the camera's right stick held by step */
 static void step(uint16_t held)
 {
-    input_t in = {.held = held};
+    input_t in = {.held = held, .rx = fly_rx};
     runner_step(in);
     game_render_full(ref);
     frames++;
@@ -182,11 +183,11 @@ int main(int argc, char **argv)
     P.yaw = 0.3f;
     camera_open();
     idle(2);
-    step(BTN_R);                                           /* the free view: the player */
+    step(BTN_R);                                           /* from the eyes: the house */
     idle(TARGET_FPS * 3);
-    tap(BTN_SELECT);                                       /* the eyes: at the house */
-    idle(2);
-    step(BTN_A);
+    for (int i = 0; i < 12; i++) step(BTN_A);              /* up, and turned a little: a second view of the house */
+    fly_rx = 127; idle(8); fly_rx = 0;
+    step(BTN_R);
     idle(TARGET_FPS * 3);
     check(photos_count() == 2, "two photos taken");
     while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B);   /* (B flies down in the camera) */

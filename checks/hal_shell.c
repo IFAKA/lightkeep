@@ -38,10 +38,11 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 
 static uint32_t freeze_day;                                /* the game day kept still with the hour: a day that turns over remakes the land's cover (a season's pass over the window) while a photo is taken */
 static int freeze_tod = -1;                                /* the hour kept still while taking (the live pictures to compare with are of the same sky) */
+static int8_t stick_lx, stick_ly, stick_rx;                          /* the left stick held by step (the camera flies) */
 static void step(uint16_t held)
 {
     if (freeze_tod >= 0) { M.tod = (uint32_t)freeze_tod; M.day = freeze_day; }
-    input_t in = {held, 0, 0, 0, 0, 0, 0, 0, 0};
+    input_t in = {held, 0, stick_lx, stick_ly, stick_rx, 0, 0, 0};
     runner_step(in);
     game_render_full(ref);
     frames++;
@@ -173,9 +174,13 @@ int main(int argc, char **argv)
         if (spot[i].where == 3) idle(150);                  /* the water runs */
         camera_open();
         idle(60);                                          /* (the light of torches just set down has spread, the sky's clouds have come) */
-        if (spot[i].cam == 1) { tap(BTN_SELECT); idle(2); for (int z = 0; z < 4; z++) { tap(BTN_X); idle(1); } }
-        if (spot[i].cam == 3) { tap(BTN_SELECT); idle(2); }
-        if (spot[i].cam == 2) for (int z = 0; z < 30; z++) step(BTN_UP);
+        if (spot[i].cam != 1 && spot[i].cam != 3) {        /* out in front of the player and turned round to them (cam 1, 3: in the eyes) */
+            stick_ly = 127; for (int f = 0; f < 17; f++) step(0);
+            stick_ly = 0; stick_rx = 127; for (int f = 0; f < 32; f++) step(0);
+            stick_rx = 0;
+        }
+        if (spot[i].cam == 1) { for (int z = 0; z < 4; z++) { tap(BTN_X); idle(1); } }
+        if (spot[i].cam == 2) { stick_ly = 127; for (int z = 0; z < 30; z++) step(0); stick_ly = 0; }
         if (spot[i].wet) render_hold(true, spot[i].wet, spot[i].snow, 4000 + 37 * i, P.x, P.y, P.z);
         tap(BTN_R);
         idle(3);                                           /* (the shutter's flash) */

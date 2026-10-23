@@ -218,7 +218,7 @@ int main(int argc, char **argv)
     shot("24-pets-hats");
     /* (KEEPER: the collection and the wardrobe are cut from the menus) */
 
-    /* the camera: the free view, started in front of the player, with the pets and a wall behind them; then the wall
+    /* the camera: one free camera, started in the player's eyes (looking away from the pets and a wall), flown out and round; then the wall
      * goes, a pillar comes, night falls, and the photo still shows the day it was taken */
     S.hat = HAT_TOP;
     float back = P.yaw;                                 /* the pets are this way */
@@ -245,26 +245,26 @@ int main(int argc, char **argv)
     {
         eye_t fe;
         view_eye(&fe);
-        printf("  free view starts on the player: %s\n", fe.me && fe.th == 0.70f ? "yes" : "NO  <-- FAIL");
+        printf("  camera starts in the player's eyes: %s\n", !fe.me && fe.th == 0.70f && fe.yaw == P.yaw ? "yes" : "NO  <-- FAIL");
     }
-    for (int i = 0; i < 6; i++) step(0, 127, 0, 0, 0);             /* fly sideways ... */
-    for (int i = 0; i < 8; i++) step(0, 0, 0, -127, 0);             /* ... and turn back to the player */
+    for (int i = 0; i < 17; i++) step(0, 0, 127, 0, 0);            /* fly out in front of the player ... */
+    for (int i = 0; i < 32; i++) step(0, 0, 0, 127, 0);            /* ... and turn round to them and the wall */
+    {
+        eye_t fe;
+        view_eye(&fe);
+        printf("  the player is in the picture once the camera is off their head: %s\n", fe.me ? "yes" : "NO  <-- FAIL");
+    }
+    for (int i = 0; i < 6; i++) step(0, 127, 0, 0, 0);             /* fly sideways */
     shot("41-camera-side");
     for (int i = 0; i < 25; i++) step(BTN_A, 0, 0, 0, 0);           /* A: up */
     shot("41c-camera-high");
     tap(BTN_X); tap(BTN_X); tap(BTN_X); tap(BTN_X);
     shot("41d-camera-zoomed");
-    tap(BTN_SELECT);                                    /* the eyes: looking away from the wall */
-    idle(2);
-    shot("41e-camera-eyes");
-    for (int i = 0; i < 79; i++) step(BTN_LEFT, 0, 0, 0, 0);   /* turn round to the wall; the player does not */
-    tap(BTN_X); tap(BTN_X);
-    shot("41f-camera-eyes-zoomed");
     float pyaw = P.yaw;
     step(BTN_R, 0, 0, 0, 0);
     idle(4);
-    printf("  eyes photo: %s\n", P.yaw == pyaw && photos_count() == 2 ? "yes" : "NO  <-- FAIL");
-    tap(BTN_B); tap(BTN_B);                             /* the pause menu, then play */
+    printf("  second photo, the player does not turn: %s\n", P.yaw == pyaw && photos_count() == 2 ? "yes" : "NO  <-- FAIL");
+    tap(BTN_START); tap(BTN_B);                         /* the pause menu, then play */
     for (int k = 0; k < 7; k++) for (int y = 0; y < 3; y++) set_block(wx[k], wy + y, wz[k], AIR);
     for (int y = 0; y < 4; y++) set_block(wx[3], wy + y, wz[3], COBBLE);
     M.tod = LK_DAY_LEN * 7 / 10;
@@ -285,14 +285,14 @@ int main(int argc, char **argv)
     printf("  photo shows the wall: %s\n", get(wx[0], wy, wz[0]) == PAINT0 && get(wx[3], wy + 3, wz[3]) == AIR ? "yes" : "NO  <-- FAIL");
     eye_t pe;
     view_eye(&pe);
-    printf("  eyes photo shows no player, 2x lens: %s\n", !pe.me && pe.th < 0.36f && pe.th > 0.34f ? "yes" : "NO  <-- FAIL");
+    printf("  the photo off the head shows the player, 3x lens: %s\n", pe.me && pe.th < 0.24f && pe.th > 0.22f ? "yes" : "NO  <-- FAIL");
     uint32_t keep[SVC_SLOTS][4] = {{0}};
     for (int s = 1; s < SVC_SLOTS; s++)                 /* (the stored small pictures forgotten for a moment: an album whose pictures were not made) */
         for (int n = 0; n < 4; n++) {
             size_t o = (size_t)n * (4 + 48 * 40 * 2); uint32_t z = 0;
             if (svc_blob_size(3 * SVC_SLOTS + s) > o && svc_blob_read(3 * SVC_SLOTS + s, o, &keep[s][n], 4)) svc_blob_write(3 * SVC_SLOTS + s, o, &z, 4);
         }
-    tap(BTN_LEFT);                                      /* the free view photo before it */
+    tap(BTN_LEFT);                                      /* the photo from the eyes before it */
     for (int i = 0; i < 12; i++) step(0, 0, 0, 0, 0);
     shot("42c-photo-making-b");                         /* (a photo with no small picture shows the bar on the dark panel) */
     for (int s = 1; s < SVC_SLOTS; s++)
@@ -300,7 +300,7 @@ int main(int argc, char **argv)
     idle(2); wait_ph();
     shot("42b-photo-free");
     view_eye(&pe);
-    printf("  free view photo shows the player: %s\n", pe.me && pe.th == 0.70f ? "yes" : "NO  <-- FAIL");
+    printf("  the photo from the eyes shows no player, normal lens: %s\n", !pe.me && pe.th == 0.70f ? "yes" : "NO  <-- FAIL");
     tap(BTN_A);                                         /* hide the caption */
     idle(2);
     shot("43-photo-clean");

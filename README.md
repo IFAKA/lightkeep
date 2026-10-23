@@ -46,9 +46,8 @@ In the world click the window to capture the mouse. Closing the window saves.
 - Built for kids 7-12 (parents buy it): pets (feed a boar apples or a bunny seeds twice, name it,
   it follows or waits), an album of 68 things to find (dark outlines until found), hats it unlocks
   for you and your pets (wardrobe), painted blocks mixed from flowers, glass, lamps, bricks.
-  A camera (pause -> Camera: it starts in the free view, in front of you, looking back at you and your pets; fly with the
-  left stick / WASD, A up, B down, turn with the right stick or mouse, X / Y zoom; Select: through your own eyes, X / Y a
-  telephoto lens up to 3x; Select again: the free view) and a
+  A camera (pause -> Camera: one free camera that starts in your eyes, looking where you look; fly with the
+  left stick / WASD, A up, B down, turn with the right stick or mouse, X / Y zoom up to 3x; a step away shows you and your pets) and a
   photo wall (pause -> Photos): photos are redrawn from a
   ~240-byte recipe and keep showing the world as it was, even after you change it.
   Gentle nights by default. Parents: a daily play-time limit behind a PIN (Settings -> Parents).

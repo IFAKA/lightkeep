@@ -1,14 +1,13 @@
 /*
  * photo.c - the camera and the photo wall.
  *
- * The camera (pause > CAMERA) starts in the free view: a ghost that flies as in
+ * The camera (pause > CAMERA) is one free camera: a ghost that flies as in
  * creative (left stick or WASD, A up, B down, the right stick or the mouse turn
- * it, X / Y zoom), through blocks, up to FREE_R from the player. It starts in
- * front of the player, as far out as a wall lets it, looking back, so the player
- * and the pets are in the picture; fly round them for any side. SELECT puts the
- * camera in the player's eyes: the arrows look around (the player does not turn)
- * and X / Y change the lens, from the normal view to 3x. SELECT again: back to
- * the free view. In both a click (L / R) takes the photo.
+ * it, X / Y zoom from the normal view to 3x), through blocks, up to FREE_R from
+ * the player. It starts in the player's eyes, looking where the player looks,
+ * so the first picture is the player's view; fly away for any other side. The
+ * player is drawn once the camera is off their head, so a step back shows them
+ * and the pets. A click (L / R) takes the photo.
  *
  * A photo is not pixels (150 KB): it is what it takes to draw it again, the
  * camera, the time of day, the player and the creatures in it with their hats
@@ -35,13 +34,12 @@
 #include "kit.h"
 
 #define PR    23                           /* "near" a photo: within this of its camera in x and z */
-#define CHEST 0.95f                        /* the free view starts looking at this point, above the player's feet */
-#define FAR   6.0f                         /* ... this far out in front of the player */
-#define START_EL 0.15f                     /* ... and this high (radians) */
+#define EYE_H 1.6f                         /* the player's eyes, above the feet: where the camera starts */
 #define TH    0.70f                        /* the normal lens: tan of half the view's width */
-#define ZOOMS 5                            /* lenses for the eyes: TH / 1, 1.5, 2, 2.5, 3 */
+#define ZOOMS 5                            /* lenses: TH / 1, 1.5, 2, 2.5, 3 */
 #define MAP_DEEP 6                         /* the map's cut goes this far under its lowest ground */
-#define FREE_BIT 0x20                      /* ... a free view: the lens in bits 1-3, the player drawn in it */
+#define HEAD_R   0.7f                      /* the camera is "in the eyes" (the player not drawn) within this of the head */
+#define FREE_BIT 0x20                      /* ... a view off the head: the lens in bits 1-3, the player drawn in it */
 #define FREE_R   20.0f                     /* the free camera goes this far from the player (the RAM window is 48 across) */
 #define FREE_V   0.36f                     /* ... this fast, blocks a frame: creative flight (lightkeep.c) */
 #ifndef JCAP
@@ -120,8 +118,8 @@ static int     nlive;                      /* how many photos: what the wall sho
 static bool    confirm_del;                /* the wall asks whether to delete the photo on screen */
 #define NPH nlive
 
-static struct { float yaw, pitch; int flash, saved, failed, zoom; bool replaced, eyes;
-                float fx, fy, fz; } C;   /* the camera (f...: the free view) */
+static struct { float yaw, pitch; int flash, saved, failed, zoom; bool replaced;
+                float fx, fy, fz; } C;   /* the camera (f...: where it is) */
 static bool     caption = true;
 static mob_t    live_mobs[MAX_MOBS];
 static uint32_t live_tod;
@@ -439,6 +437,12 @@ static void photo_eye(const photo_t *p, eye_t *e)         /* (e cleared, the nor
     else if (p->eyes & FREE_BIT) e->th = lens(p->eyes >> 1 & 7);
 }
 
+static bool at_head(void)                                  /* the camera is in the player's eyes (it starts there) */
+{
+    float dx = C.fx - P.x, dy = C.fy - (P.y + EYE_H), dz = C.fz - P.z;
+    return dx * dx + dy * dy + dz * dz < HEAD_R * HEAD_R;
+}
+
 void view_eye(eye_t *e)
 {
     memset(e, 0, sizeof *e);
@@ -446,12 +450,12 @@ void view_eye(eye_t *e)
     if (title_eye(e)) return;                              /* behind the title menus (title.c) */
     if (shown >= 0) {
         photo_eye(&cur, e);
-    } else if (scr == SC_CAMERA && C.eyes) {
-        e->x = P.x; e->y = P.y + 1.6f; e->z = P.z; e->yaw = C.yaw; e->pitch = C.pitch; e->th = lens(C.zoom);
-    } else if (scr == SC_CAMERA) {                         /* the free view */
+    } else if (scr == SC_CAMERA) {
         e->x = C.fx; e->y = C.fy; e->z = C.fz; e->yaw = C.yaw; e->pitch = C.pitch; e->th = lens(C.zoom);
-        e->me = true; e->mx = P.x; e->my = P.y; e->mz = P.z; e->hat = S.hat;
-        e->myaw = (float)yaw16(P.yaw) * (1.0f / 10000);
+        if (!at_head()) {                                  /* off the head: the player is in the picture */
+            e->me = true; e->mx = P.x; e->my = P.y; e->mz = P.z; e->hat = S.hat;
+            e->myaw = (float)yaw16(P.yaw) * (1.0f / 10000);
+        }
     } else {
         e->x = P.x; e->y = P.y + 1.6f + P.bob_y; e->z = P.z; e->yaw = P.yaw; e->pitch = P.pitch;
         e->th = TH * view_widen;
@@ -460,17 +464,11 @@ void view_eye(eye_t *e)
 
 /* ---------- the camera ---------- */
 
-static void free_start(void)                               /* the free view: in front of the player, looking back (a wall pulls it in) */
+static void free_start(void)                               /* the camera starts in the player's eyes, looking where they look */
 {
-    float ce = fcos(START_EL), dy = fsin(START_EL), dx = fcos(P.yaw) * ce, dz = fsin(P.yaw) * ce;
-    float d = ray_free(P.x, P.y + CHEST, P.z, dx, dy, dz, FAR + 0.3f) - 0.3f;
-    if (d > FAR) d = FAR;
-    if (d < 0.4f) d = 0.4f;
-    C.eyes = false; C.zoom = 0;
-    C.fx = P.x + dx * d; C.fy = P.y + CHEST + dy * d; C.fz = P.z + dz * d;
-    if (C.fy > (float)WH - 2.0f) C.fy = (float)WH - 2.0f;
-    C.yaw = P.yaw + PI_F; if (C.yaw > PI_F) C.yaw -= 2 * PI_F;
-    C.pitch = -START_EL;
+    C.zoom = 0;
+    C.fx = P.x; C.fy = P.y + EYE_H; C.fz = P.z;
+    C.yaw = P.yaw; C.pitch = P.pitch;
 }
 
 void camera_open(void)
@@ -911,7 +909,7 @@ static void take_photo(void)
 {
     photo_t p;
     photo_rec_cancel();   /* (a click while the last photo's shell is still being made: the click is never lost; the last photo keeps what it has, a shell being written is finished, one half drawn is dropped and it opens by making its world) */
-    snap(&p, (uint8_t)(C.eyes ? 1 | C.zoom << 1 : FREE_BIT | C.zoom << 1));
+    snap(&p, (uint8_t)(at_head() ? 1 | C.zoom << 1 : FREE_BIT | C.zoom << 1));
     C.replaced = is_taken((unsigned)free_place());          /* a photo goes */
     if (!commit_photo(&p)) { C.failed = 2 * TARGET_FPS; C.saved = 0; sfx(SFX_NO); return; }
     C.flash = 3; C.saved = 2 * TARGET_FPS; C.failed = 0;
@@ -1162,12 +1160,6 @@ static void zoom(int z)                                    /* X (wheel up): in *
     if (C.zoom > ZOOMS - 1) C.zoom = ZOOMS - 1;
 }
 
-static void look(const input_t *in, int z)                 /* the eyes: the player does not turn */
-{
-    aim(in, true, true);
-    zoom(z);
-}
-
 static void fly(const input_t *in, int z)                  /* the free view: creative flight, through everything */
 {
     aim(in, false, false);                                 /* (W is also the D-pad's up: only the stick and the mouse turn it) */
@@ -1227,14 +1219,9 @@ void photo_update(const input_t *in, int dx, int dy)
         if (C.flash) C.flash--;
         if (C.saved) C.saved--;
         if (C.failed) C.failed--;
-        if (in->pressed & BTN_SELECT) {                    /* the free view <-> the eyes */
-            if (C.eyes) free_start();
-            else { C.eyes = true; C.zoom = 0; C.yaw = P.yaw; C.pitch = P.pitch; }
-            sfx(SFX_CLICK);
-        } else if (C.eyes) look(in, z);
-        else fly(in, z);
-        if ((in->pressed & SHOT) || ((in->pressed & BTN_A) && C.eyes)) take_photo();   /* a click; A flies up in the free view */
-        else if ((in->pressed & BTN_START) || ((in->pressed & BTN_B) && C.eyes)) menu_pop();   /* B flies down there */
+        fly(in, z);
+        if (in->pressed & SHOT) take_photo();              /* a click; A flies up */
+        else if (in->pressed & BTN_START) menu_pop();      /* B flies down */
         return;
     }
     settle();
@@ -1551,11 +1538,9 @@ void photo_render(uint16_t *fb)
     if (scr == SC_CAMERA) {
         if (C.failed) ui_fmt(t, sizeof t, "NOT SAVED: NO SPACE?");
         else if (C.saved) ui_fmt(t, sizeof t, C.replaced ? "SAVED! (OLDEST ONE REMOVED)" : "PHOTO SAVED!  %d/%d", NPH, MAX_PHOTOS);
-        else if (C.eyes) ui_fmt(t, sizeof t, HINT("R: PHOTO  B: BACK  SELECT: FREE", "CLICK: PHOTO  ESC: BACK  E: FREE"));
-        else ui_fmt(t, sizeof t, HINT("R: PHOTO  START: BACK  SELECT: EYES", "CLICK: PHOTO  ENTER: BACK  E: EYES"));
+        else ui_fmt(t, sizeof t, HINT("R: PHOTO  START: BACK", "CLICK: PHOTO  ENTER: BACK"));
         kit_text_c(fb, r, r.y + 6, t, C.failed ? K_BAD : C.saved ? K_TITLE : K_TEXT);
-        const char *h = C.eyes ? HINT("STICK, MOUSE: LOOK    X/Y: ZOOM", "MOUSE: LOOK    Z/C: ZOOM") :
-                        HINT("STICKS: FLY, LOOK  A/B: UP, DOWN", "WASD, MOUSE  SPACE/SHIFT: UP, DOWN");
+        const char *h = HINT("STICKS: FLY, LOOK  A/B: UP, DOWN", "WASD, MOUSE  SPACE/SHIFT: UP, DOWN");
         kit_text_c(fb, r, r.y + 23, h, K_MUTED);
         return;
     }
@@ -1579,7 +1564,7 @@ void photo_render(uint16_t *fb)
 
 uint32_t photo_sig(void)
 {
-    int v[13] = {NPH, shown, caption, C.saved != 0, C.flash != 0, C.replaced, scr == SC_PHOTOS && shown >= 0 ? (int)cur.day : 0, C.eyes, C.failed != 0 || confirm_del,
+    int v[13] = {NPH, shown, caption, C.saved != 0, C.flash != 0, C.replaced, scr == SC_PHOTOS && shown >= 0 ? (int)cur.day : 0, at_head(), C.failed != 0 || confirm_del,
                  grid, gsel, (int)small_ver, pending | returning << 1 | leaving << 2};
     uint32_t h = 2166136261u;
     const uint8_t *b = (const uint8_t *)v;
