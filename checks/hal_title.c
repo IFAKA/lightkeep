@@ -184,11 +184,11 @@ int main(int argc, char **argv)
     camera_open();
     idle(2);
     step(BTN_R);                                           /* from the eyes: the house */
-    idle(TARGET_FPS * 3);
+    for (int w_ = 0; w_ < 3000 && photo_rec_busy(); w_++) step(0);
     for (int i = 0; i < 12; i++) step(BTN_A);              /* up, and turned a little: a second view of the house */
     fly_rx = 127; idle(8); fly_rx = 0;
     step(BTN_R);
-    idle(TARGET_FPS * 3);
+    for (int w_ = 0; w_ < 3000 && photo_rec_busy(); w_++) step(0);
     check(photos_count() == 2, "two photos taken");
     while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B);   /* (B flies down in the camera) */
     float px = P.x, pz = P.z;
@@ -220,7 +220,7 @@ int main(int argc, char **argv)
     S.still_title = 1;
     idle(2);
     view_eye(&e0);
-    idle(TARGET_FPS * 3);
+    for (int w_ = 0; w_ < 3000 && photo_rec_busy(); w_++) step(0);
     view_eye(&e1);
     check(e0.x == e1.x && e0.y == e1.y && e0.z == e1.z && e0.yaw == e1.yaw, "STILL holds one picture");
     check(band_light() > 4, "STILL is not black");

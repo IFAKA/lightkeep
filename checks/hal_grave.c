@@ -557,14 +557,14 @@ int main(int argc, char **argv)
     no_graves();
     stand((float)Gx + 0.5f, (float)fy, (float)Gz + 0.5f);
     idle(2);
-    for (int y = WH - 1; y > WH - 9; y--)                  /* 8 layers of the window: more cells than LK_EDIT_CAP */
-        for (int x = ox; x < ox + WIN && nedits < LK_EDIT_CAP; x++)
-            for (int z = oz; z < oz + WIN && nedits < LK_EDIT_CAP; z++)
+    for (int y = WH - 1; y > WH - 9; y--)                  /* 8 layers of the window: more cells than the cap */
+        for (int x = ox; x < ox + WIN && nedits < (LK_EDIT_CAP - EDIT_SPARE); x++)
+            for (int z = oz; z < oz + WIN && nedits < (LK_EDIT_CAP - EDIT_SPARE); z++)
                 if (!edit_find(x, y, z)) set_block(x, y, z, AIR);
-    CHECK(nedits == LK_EDIT_CAP, "edit table full (%d)", nedits);
+    CHECK(nedits == (LK_EDIT_CAP - EDIT_SPARE), "edit table full (%d)", nedits);
     give_kit();
     die_at((float)Gx + 0.5f, (float)fy, (float)Gz + 0.5f, false);
-    CHECK(nedits == LK_EDIT_CAP && grave_count() == 1 && newest()->edit && get(newest()->x, newest()->y, newest()->z) == GRAVE,
+    CHECK(nedits == (LK_EDIT_CAP - EDIT_SPARE) && grave_count() == 1 && newest()->edit && get(newest()->x, newest()->y, newest()->z) == GRAVE,
           "full: the grave went into a dug-out cell");
     press(BTN_A);
 

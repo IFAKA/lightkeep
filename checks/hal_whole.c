@@ -508,7 +508,7 @@ int main(int argc, char **argv)
         CHECK(cam <= 1, "the camera in one press from play (%d)", cam);
         if (scr == SC_CAMERA) {                                             /* a summer photo, looked at in winter */
             int took = season_now();
-            idle(10); tap(BTN_R); idle(10);                                /* the shutter */
+            idle(10); tap(BTN_R); for (int w_ = 0; w_ < 3000 && photo_rec_busy(); w_++) step(0);   /* the shutter, then the store */
             back_to_play();
             uint32_t keep_day = M.day;
             for (int d = 0; d < YEAR_D && season_now() == took; d += SEASON_D / 2) M.day = keep_day + (uint32_t)d;   /* game days on */
