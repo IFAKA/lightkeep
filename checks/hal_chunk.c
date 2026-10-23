@@ -34,7 +34,8 @@ extern uint32_t render_edge_ends, render_stray_ends, render_far_calls, render_fa
 extern int32_t render_pr_t[RW * RH];
 extern uint8_t render_pr_k[RW * RH];
 extern uint8_t far_fog, gov_far;
-extern int render_nofar;
+extern int render_nofar, render_cave_old;
+extern uint32_t render_far_cave_lit;
 static uint16_t fb[SCREEN_W * SCREEN_H], fb2[SCREEN_W * SCREEN_H];
 
 static void ppm(const char *dir, const char *sc, int f, const uint16_t *px, const char *tag)
@@ -70,6 +71,7 @@ int main(int argc, char **argv)
     long sum = 0; int edge_frames = 0; uint32_t edge_max = 0, stray_max = 0; int stray_frames = 0, stray_first = -1; int edge_at = -1;
     uint16_t prev = 0;
     int sky_cols = 0, sky_frames = 0, sky_first = -1, sky_fog = 0;   /* (a hard edge: ground that ends under a sky the ray of which must have met ground before the fog is whole) */
+    int cave_lit_frames = 0, cave_lit_first = -1; uint32_t cave_lit_max = 0;   /* (far ground drawn, lit, for a ray that starts under rock) */
     int cave_sky_frames = 0, cave_sky_max = 0, cave_sky_first = -1;
     int faroff = getenv("CHUNK_FAROFF") != NULL;
     unsigned long far_calls = 0, far_steps = 0, far_hits = 0; int far_fr = 0, far_hit_frames = 0;
@@ -83,6 +85,7 @@ int main(int argc, char **argv)
         float bx = P.x, bz = P.z;
         game_update(&in);
         if (boost > 1.0f && f > 20) { P.x += (P.x - bx) * (boost - 1.0f); P.z += (P.z - bz) * (boost - 1.0f); }   /* (CHUNK_BOOST=1.9: a glider's 8 blocks/s, 2.5: 10.8; no collision, the world's stream only) */
+        if (getenv("CHUNK_MOOD") && f >= 20) mood.cave = (uint8_t)atoi(getenv("CHUNK_MOOD"));   /* (a cave with a shaft or a ravine in reach: the far view is on) */
         dirty_t d; d.n = 0;
         game_plan(&d);
         game_job();
@@ -91,6 +94,8 @@ int main(int argc, char **argv)
         world_unmade(P.x, P.z, WIN, &un2, &pk2);
         if (faroff && f >= 60) { gov_far = 0; if (getenv("CHUNK_FOG56")) { far_fog = 56; render_nofar = 1; } }   /* (the far view dropped for good: the fog must close in to the window's edge by itself) */
         memset(render_pr_k, 0, sizeof render_pr_k);
+        render_far_cave_lit = 0;
+        render_cave_old = getenv("CHUNK_CAVEOLD") != NULL;   /* (the far ground lit from under rock, as before) */
         render_edge_ends = render_stray_ends = render_far_calls = render_far_steps = render_far_hits = 0;
         game_render_full(fb);
         if (f >= 30) { far_calls += render_far_calls; far_steps += render_far_steps; far_hits += render_far_hits; far_fr++; if (render_far_hits) far_hit_frames++; }
@@ -112,6 +117,8 @@ int main(int argc, char **argv)
             if (getenv("CHUNK_SKYLOG")) printf("f%d cave %d y %.1f sky rays %d\n", f, mood.cave, (double)P.y, sk);
             if (mood.cave >= 16 && sk) { cave_sky_frames++; if (sk > cave_sky_max) cave_sky_max = sk; if (cave_sky_first < 0) cave_sky_first = f; if (dir && cave_sky_frames <= 4) ppm(dir, sc, f, fb, "cavesky"); }
         }
+        if (f >= 30 && getenv("CHUNK_CAVE") && getenv("CHUNK_FARLOG")) printf("f%d cave %d y %.1f farhits %u\n", f, mood.cave, (double)P.y, (unsigned)render_far_hits);
+        if (f >= 30 && getenv("CHUNK_CAVE") && render_far_cave_lit) { cave_lit_frames++; if (render_far_cave_lit > cave_lit_max) cave_lit_max = render_far_cave_lit; if (cave_lit_first < 0) cave_lit_first = f; if (dir && cave_lit_frames <= 4) ppm(dir, sc, f, fb, "cavelit"); }
         if (f >= 30 && render_stray_ends) { stray_frames++; if (render_stray_ends > stray_max) stray_max = render_stray_ends; if (stray_first < 0) stray_first = f; }
         if (f >= 30) { if (render_edge_ends) edge_frames++; if (render_edge_ends > edge_max) { edge_max = render_edge_ends; edge_at = f; if (dir) ppm(dir, sc, 0, fb, "edgemax"); } }
         if (f >= 30) {
@@ -142,13 +149,14 @@ int main(int argc, char **argv)
 #else
     int far_bad = 0;
 #endif
-    int ok = !bad && !badpx && !stray_frames && !far_bad && !sky_frames && !cave_sky_frames;
+    int ok = !bad && !badpx && !stray_frames && !far_bad && !sky_frames && !cave_sky_frames && !cave_lit_frames;
     printf("chunk %s: %d frames, %d (frames from 30) with a column inside %d blocks not made (first %d, last %d, longest run %d frames, %d separate), worst %d columns, mean %.1f; "
            "anywhere in the window worst %d", sc, frames, bad, LK_MAX_DIST, first, last, longest, rows_late, worst, (double)sum / (frames > 30 ? frames - 30 : 1), worst_all);
     printf("; rays that ended at the window edge before the view distance: %d frames, most %u a frame (frame %d); rays that ended short NOT at the window edge (the ring seam): %d frames, most %u a frame, first at frame %d", edge_frames, (unsigned)edge_max, edge_at, stray_frames, (unsigned)stray_max, stray_first);
     printf("; far view: %d of %d frames end rays on its ground, a frame %lu rays on (%lu ended on ground, %lu cells stepped)", far_hit_frames, far_fr, far_fr ? far_calls / (unsigned long)far_fr : 0, far_fr ? far_hits / (unsigned long)far_fr : 0, far_fr ? far_steps / (unsigned long)far_fr : 0);
     printf("; hard ground/sky edges (ground ends under sky that must have met ground before the fog is whole): %d frames (%d columns, first %d at fog end %d)", sky_frames, sky_cols, sky_first, sky_fog);
     if (getenv("CHUNK_CAVE")) printf("; sky rays in a whole cave (mood.cave 16): %d frames, most %d rays (first %d)", cave_sky_frames, cave_sky_max, cave_sky_first);
+    if (getenv("CHUNK_CAVE")) printf("; far ground lit from under rock: %d frames, most %u rays (first %d)", cave_lit_frames, (unsigned)cave_lit_max, cave_lit_first);
     if (truth) printf("; frames that differ from the finished window: %d", badpx);
     if (ref) printf("; against the larger window: %d frames differ, most %d pixels (frame %d)", refd, refmax, refat);
     printf("\n");

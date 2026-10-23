@@ -530,10 +530,13 @@ RSH int vis_ctx;                                               /* 0: not a camer
 #ifdef LK_PROBE
 #ifdef RENDER_REC
 extern uint32_t render_edge_ends, render_stray_ends;
-extern int render_nofar;
+extern int render_nofar, render_cave_old;
+extern uint32_t render_far_cave_lit;
 #else
 uint32_t render_edge_ends, render_stray_ends;
 int render_nofar;                                   /* (test only: no far view whatever the fog says, as the build before this fix looked when it dropped it) */
+int render_cave_old;                                /* (test only: a far ray that starts under rock is lit as the far ground, as before the cave's dark; render_far_cave_lit counts the far ground hits from under rock) */
+uint32_t render_far_cave_lit;
 #endif   /* (test only: rays that ended before the view distance; and of them those not at the made window's edge) */
 #endif
 static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy, float dz, int maxd,
@@ -3303,12 +3306,30 @@ uint8_t render_pr_k[RW * RH];                       /* 0 not traced, 1 ground, 2
 static const uint8_t far_blk[6] = {GRASS, SAND, SNOW, GRASS, GRASS, GRASS};
 #define FH(v) (float)((v) + 20)
 static const float far_hf[32] = {0, SEA + 0.9f, FH(2), FH(3), FH(4), FH(5), FH(6), FH(7), FH(8), FH(9), FH(10), FH(11), FH(12), FH(13), FH(14), FH(15), FH(16), FH(17), FH(18), FH(19), FH(20), FH(21), FH(22), FH(23), FH(24), FH(25), FH(26), FH(27), FH(28), FH(29), FH(30), FH(31)};   /* (the top of a cell's column by its byte's height: no int to float and no test in the loop) */
+static inline bool under_rock(int x, int z, int y)     /* any solid block (not a tree) over the cell: the ray is in a cave under the ground, whatever grows on top */
+{
+    for (int c = y + 1, g = colh_at(x, z); c < g; c++) {
+        int b = get(x, c, z) & BM;
+        if ((bflag[b] & F_OPAQUE) && b != LEAVES && b != LOG && b != LOG_X && b != LOG_Z) return true;
+    }
+    return false;
+}
 static __attribute__((noinline)) bool far_trace(float ox, float oy, float oz, float dx, float dy, float dz, samp_t *s)
 {
     const float t0 = (float)LK_MAX_DIST - 0.02f, top = (float)far_top;
     SH_RD(SHK_FARB, far_cx0, far_cz0, far_top);
     float y0 = oy + dy * t0, tin = t0;
     if (dy >= 0 ? y0 >= top : false) { FAR_COST_ADD(0, 0); return false; }
+    bool ucave = false;                                             /* (probe: the ray starts under rock) */
+    {   /* a ray that ran out of distance in the made window's air under rock is in a cave, not looking out over the land: the dark, never the far ground's sunlit flat colour (a pale lit shape in a cave's far dark that is pitch dark when walked to; this view is on in a cave with a shaft or a ravine in reach, mood.cave under 16) */
+        const int fx = ffloor(ox + dx * t0), fy = ffloor(y0), fz = ffloor(oz + dz * t0);
+        if (in_window(fx, fz) && (unsigned)fy < WH && under_rock(fx, fz, fy)) {
+#ifdef LK_PROBE
+            if (render_cave_old) ucave = true; else
+#endif
+            { FAR_COST_ADD(0, 0); s->t = TCAP - 1 - day_w(fx, fy, fz); return false; }
+        }
+    }
     if (y0 > top) tin = t0 + (y0 - top) / -dy;                      /* (falling, over the highest ground: on to where it meets it) */
     float x = ox + dx * tin, z = oz + dz * tin;
     int cx = ffloor(x * (1.0f / FAR_S)), cz = ffloor(z * (1.0f / FAR_S));
@@ -3345,6 +3366,10 @@ static __attribute__((noinline)) bool far_trace(float ox, float oy, float oz, fl
         else    { az += sz; mz += sz * FAR_C; mz = mz < 0 ? mz + FAR_C * FAR_C : mz >= FAR_C * FAR_C ? mz - FAR_C * FAR_C : mz; tnz += tdz; face = 3; }
     }
     FARP(render_far_hits++);
+    (void)ucave;
+#ifdef LK_PROBE
+    if (ucave) render_far_cave_lit++;
+#endif
     FAR_COST_ADD(nsteps, 1);
     int kind = g & 7, water = g >> 3 == 1, tb = water ? WATER : far_blk[kind];     /* (a side is the top's own kind, darker: a hill seen from far is one colour, not its dirt's steps) */
     if (water) face = 1;
