@@ -976,8 +976,7 @@ static void grid_update(const input_t *in, int dx, int dy)
         if (!show(k)) small_bad[id % SMALLS >> 3] |= (uint8_t)(1u << (id % SMALLS & 7));
         return;
     }
-    if (shown >= 0) live_begin();                          /* all there: the live world behind the grid again (made over the next frames) */
-}
+}                                                          /* (the grid's background is the photo it came from: no rebuild here; B out rebuilds the live world) */
 
 void photo_update(const input_t *in, int dx, int dy)
 {

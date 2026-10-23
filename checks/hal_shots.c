@@ -298,7 +298,7 @@ int main(int argc, char **argv)
     tap(BTN_A);                                         /* hide the caption */
     idle(2);
     shot("43-photo-clean");
-    tap(BTN_B);                                         /* back: the live world again */
+    tap(BTN_B); tap(BTN_B);                             /* back: the grid, then out: the live world again */
     wait_ph();
     printf("  live world back: %s\n", get(wx[0], wy, wz[0]) == AIR && get(wx[3], wy + 3, wz[3]) == COBBLE &&
                                       nedits == saved_edits && sky_S <= 2 ? "yes" : "NO  <-- FAIL");
@@ -398,7 +398,7 @@ int main(int argc, char **argv)
     idle(2); wait_ph();
     shot("45-photo-after-load");
     printf("  photo after loading: %s\n", scr == SC_PHOTOS && wall_seen(wx, wy, wz) >= 2 ? "yes" : "NO  <-- FAIL");
-    tap(BTN_B); wait_ph();
+    tap(BTN_B); tap(BTN_B); wait_ph();                  /* the grid, then out */
     edit_t *we = edit_find(wx[0], wy, wz[0]);
     printf("  live world after loading: %s\n", we && we->b == AIR ? "yes" : "NO  <-- FAIL");
     printf("  full air after loading: %s\n", P.air == 300 ? "yes" : "NO  <-- FAIL");
@@ -478,9 +478,8 @@ int main(int argc, char **argv)
     CHECK("wraps to the newest", M.tod == 103 && get(qx, qy, qz) == LOG);
     tap(BTN_DOWN); idle(2); wait_ph();
     CHECK("down 10 wraps too", M.tod == 102);
-    tap(BTN_B); wait_ph();
+    tap(BTN_B); tap(BTN_B); wait_ph();                  /* the grid, then out */
     CHECK("live world back after browsing", get(qx, qy, qz) == AIR && get(qx + 1, qy, qz) == STONE);
-    tap(BTN_B);
 
     int total = MAX_PHOTOS + 11;                        /* the first 11 + these 3 go */
     camera_open();

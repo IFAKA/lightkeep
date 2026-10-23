@@ -102,6 +102,13 @@ int main(int argc, char **argv)
     CHECK("the cursor: 0, right, down (6), page on (19), page back (4): the 16th photo", t == 1000 + 15 * 700);
     tap(BTN_B); idle(2);
     CHECK("B: the grid again", photo_rect().w == 296);
+    int entry_black = 0;                               /* the grid over its photo: no rebuild, so no black frame while it stays up */
+    for (int i = 0; i < 120; i++) {
+        step(0, 0, 0, 0, 0);
+        if (photos_loading() || photo_coming_back()) entry_black++;
+    }
+    CHECK("the grid's background is the photo: no rebuild or black while the grid is up", entry_black == 0 && photo_rect().w == 296);
+    shot("g5-grid-over-photo");
     tap(BTN_B);                                        /* the live world comes back over ~70 frames; the screen is black till it is in */
     int back = 0, lit = 0;
     for (int i = 0; i < 120 && scr == SC_PHOTOS; i++) {
