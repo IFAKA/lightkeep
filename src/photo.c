@@ -862,7 +862,7 @@ void photos_live(void)                                     /* now, all of it (a 
 
 void photos_settle(void) { world_load_finish(); settle(); }   /* a photo's world, now (tests) */
 
-bool photo_coming_back(void) { return returning; }        /* read only: the screen's draw asks it (photos_loading settles, which only the update may do) */
+bool photo_coming_back(void) { return returning && !grid; }   /* read only: the screen's draw asks it (photos_loading settles, which only the update may do); the grid stays up while the world comes back, so no black for it */
 
 bool photos_loading(void)                                  /* the live world is coming back; true also on the frame it came in (the picture of it is not drawn yet) */
 {
@@ -1185,6 +1185,7 @@ static void draw_grid(uint16_t *fb)
                                              HINT("A: OPEN   B: BACK", "SPACE: OPEN   ESC: BACK")) :
                     pages > 1 ? HINT("A: OPEN  L/R: PAGE  Y: NEW  B: BACK", "SPACE: OPEN  Q/R: PAGE  C: NEW  ESC") :
                                 HINT("A: OPEN   Y: NEW PHOTO   B: BACK", "SPACE: OPEN   C: NEW PHOTO   ESC: BACK");
+    if (returning) h = "THE WORLD IS COMING BACK";           /* (B was pressed: the grid stays, its keys wait, till the world is in) */
     kit_text_c(fb, r, r.y + r.h - 20, h, K_MUTED);
 }
 
