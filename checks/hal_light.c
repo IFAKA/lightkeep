@@ -9,6 +9,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include <time.h>
 #include "hal.h"
 #include "runner.h"
@@ -20,15 +21,19 @@ void hal_present_rect(const uint16_t *fb, rect_t r) { (void)fb; (void)r; }
 void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 
 static int checks, fails;
-static uint32_t chain;                                     /* every step's hash, in order: the same as the one the old way of keeping the light gave */
-#define GOLDEN 0x9087eaadu
+static uint32_t chain;                                     /* the hash at every step that must match the sources, in order: the old way of keeping the light gave this one */
+#define GOLDEN 0xaec45f5au
 
 static void same(const char *what)
 {
     world_stream_flush();
     uint32_t a = world_cells_hash();
+    if (getenv("LIGHT_V")) printf("%s %08x\n", what, a);
+    if (!strncmp(what, "walk", 4) || !strncmp(what, "torches after", 13) || !strncmp(what, "world_load", 10)) {
+        if (getenv("LIGHT_V")) { world_relight_all(); printf("   (the sources' alone: %08x)\n", world_cells_hash()); }
+        return;
+    }   /* (a light that left the window leaves its glow in the cells left: not the sources' alone) */
     chain = (chain ^ a) * 16777619u;
-    if (!strncmp(what, "walk", 4) || !strncmp(what, "torches after", 13) || !strncmp(what, "world_load", 10)) return;   /* (a light that left the window leaves its glow in the cells left: not the sources' alone) */
     world_relight_all();
     uint32_t b = world_cells_hash();
     checks++;

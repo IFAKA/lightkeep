@@ -28,6 +28,7 @@ uint32_t wseed = 1, world_ver;
 edit_t   edits[LK_EDIT_CAP];
 uint8_t  wcol[(WIN * WIN + 7) / 8];        /* window columns that may hold flowing water */
 int      nedits;
+static uint32_t edit_gen;                   /* moves when an edit is forgotten (the edits' places change: the light job starts its tile again) */
 
 #define WQ_N 256                           /* cells waiting for a water update */
 typedef struct { int16_t x, z; uint8_t y, want; } wcell_t;   /* want: what a step's first pass found (W_...) */
@@ -826,6 +827,7 @@ edit_t *edit_find(int x, int y, int z)
 static void edit_drop(edit_t *e)
 {
     int i = (int)(e - edits), last = nedits - 1;
+    edit_gen++;
     nwater -= wet_edit(e->b);
     ecn[e->ch]--;
     uint16_t *p = &ebucket[ebucket_of(edit_x(e), edit_z(e))];
@@ -871,6 +873,8 @@ void edits_rebuild(void)
 
 uint8_t cflag[BM + 1];
 
+static void light_forget(void);
+
 void world_reset(uint32_t seed)
 {
     for (int k = 0; k <= BM; k++) cflag[k] = bflag[cmap[k]];
@@ -881,6 +885,8 @@ void world_reset(uint32_t seed)
     edits_saved();
     save_forget();
     wq_n = 0;
+    light_forget();
+    edit_gen++;
     world_ver++;
 }
 
@@ -896,6 +902,12 @@ static bool light_near(int x0, int z0, int x1, int z1)    /* any source within L
     return false;
 }
 
+/* The light as a job (see "light as a job" below): a tile of columns whose light is being made, its levels kept apart
+ * (4 bits a cell) till it is whole, then written into the cells in one go. */
+#define LT_S 4                              /* a tile is LT_S x LT_S columns, aligned to the world */
+static uint8_t lt_buf[LT_S * LT_S * WH / 2];
+static int     lt_x0, lt_z0;                /* its first column */
+
 /* A light fades a level every two steps (Minecraft's torch, 14 a step, reaches as far); the queue holds a
  * cell's offset in the box, 5 bits an axis, and goes ring by ring, so a cell's steps are the ring's. */
 static uint16_t lq[3304];                  /* cells within LIGHT_R steps: at most 3303 */
@@ -903,35 +915,64 @@ static uint8_t  lvis[(LIGHT_N * LIGHT_N * LIGHT_N + 7) / 8];
 static inline int light_fade(int d) { return 7 - d / 2; }
 #define LQ(x, y, z) ((uint16_t)((x) << 10 | (y) << 5 | (z)))
 
-/* Breadth-first flood from one source; writes only inside the box. */
-static void flood(int sx, int sy, int sz, int x0, int y0, int z0, int x1, int y1, int z1)
+/* Breadth-first flood from one source; writes only inside the box. The cube's columns and rows are looked up once
+ * (a column's place in the ring, how far from the box), and a cell too far from the box to reach it in the steps left
+ * is not queued: a cell's light is the best of its sources', so what is left out never changes a cell of the box.
+ * Returns the cells taken from the queue (the work). */
+static int flood(int sx, int sy, int sz, int x0, int y0, int z0, int x1, int y1, int z1, bool tile)
 {
-    static const int8_t nb[6][3] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+    enum { N = LIGHT_N, DX = N * N, DY = N, DZ = 1 };      /* (the cube's cells numbered (x * N + y) * N + z) */
+    int32_t xw[N], zw[N];                                  /* the ring's cell of the column, times WH; -1 outside the window */
+    int8_t  xd[N], zd[N], yd[N];                           /* steps to the box: 0 inside */
+    bool    prune = false;
+    for (int i = 0; i < N; i++) {
+        int x = sx + i - LIGHT_R, z = sz + i - LIGHT_R, y = sy + i - LIGHT_R;
+        xw[i] = in_window(x, oz) ? slot_x(x) * WH : -1;
+        zw[i] = in_window(ox, z) ? slot_z(z) * WIN * WH : -1;
+        xd[i] = (int8_t)(x < x0 ? x0 - x : x > x1 ? x - x1 : 0);
+        zd[i] = (int8_t)(z < z0 ? z0 - z : z > z1 ? z - z1 : 0);
+        yd[i] = (int8_t)(y < y0 ? y0 - y : y > y1 ? y - y1 : 0);
+        prune |= (xd[i] | zd[i] | yd[i]) != 0;
+    }
+    const int aymin = sy < LIGHT_R ? LIGHT_R - sy : 0, aymax = WH - 1 - sy + LIGHT_R < N - 1 ? WH - 1 - sy + LIGHT_R : N - 1;   /* the cube's rows inside the world */
     memset(lvis, 0, sizeof lvis);
-    int n = 0, h = 0, ring = 1, d = 0, v0 = (LIGHT_R * LIGHT_N + LIGHT_R) * LIGHT_N + LIGHT_R;
+    int n = 0, h = 0, ring = 1, d = 0, v0 = (LIGHT_R * N + LIGHT_R) * N + LIGHT_R;
     lvis[v0 >> 3] |= (uint8_t)(1 << (v0 & 7));
     lq[n++] = LQ(LIGHT_R, LIGHT_R, LIGHT_R);
+#define VIS(v) (lvis[(v) >> 3] & (1 << ((v) & 7)))
+#define SEEN(v) (lvis[(v) >> 3] |= (uint8_t)(1 << ((v) & 7)))
     while (h < n) {
         if (h == ring) { d++; ring = n; }
         unsigned q = lq[h++];
         int ax = (int)(q >> 10), ay = (int)(q >> 5) & 31, az = (int)q & 31, l = light_fade(d);
-        int x = sx + ax - LIGHT_R, y = sy + ay - LIGHT_R, z = sz + az - LIGHT_R;
-        if (x >= x0 && x <= x1 && y >= y0 && y <= y1 && z >= z0 && z <= z1) {
-            uint8_t *c = &vox[col_of(x, z) * WH + y];
-            if ((*c & BM) <= DCODE && (*c >> LSH) < l) *c = (uint8_t)((*c & BM) | l << LSH);   /* (a paged light's own cell keeps its page) */
+        int col = xw[ax] + zw[az], y = sy + ay - LIGHT_R;
+        if (!(xd[ax] | zd[az] | yd[ay])) {
+            if (tile) {
+                int i = ((sz + az - LIGHT_R - lt_z0) * LT_S + (sx + ax - LIGHT_R - lt_x0)) * WH + y, sh = (i & 1) * 4;
+                if ((lt_buf[i >> 1] >> sh & 15) < l) lt_buf[i >> 1] = (uint8_t)((lt_buf[i >> 1] & ~(15 << sh)) | l << sh);
+            } else {
+                uint8_t *c = &vox[col + y];
+                if ((*c & BM) <= DCODE && (*c >> LSH) < l) *c = (uint8_t)((*c & BM) | l << LSH);   /* (a paged light's own cell keeps its page) */
+            }
         }
         if (d >= LIGHT_R) continue;
-        for (int k = 0; k < 6; k++) {
-            int bx = ax + nb[k][0], by = ay + nb[k][1], bz = az + nb[k][2];
-            int wx = x + nb[k][0], wy = y + nb[k][1], wz = z + nb[k][2];
-            if (wy < 0 || wy >= WH || !in_window(wx, wz)) continue;
-            int vi = (bx * LIGHT_N + by) * LIGHT_N + bz;
-            if (lvis[vi >> 3] & (1 << (vi & 7))) continue;
-            lvis[vi >> 3] |= (uint8_t)(1 << (vi & 7));
-            if (code_flags(vox[col_of(wx, wz) * WH + wy]) & F_OPAQUE) continue;
-            lq[n++] = LQ(bx, by, bz);
-        }
+        const int left = LIGHT_R - d - 1, vi = (ax * N + ay) * N + az;   /* steps a neighbour has left */
+#define NB(bx, by, bz, dv, cexpr, y2) do { int v2 = vi + (dv); \
+            if (!VIS(v2)) { int c2 = (cexpr); \
+                if (c2 >= 0 && (!prune || xd[bx] + zd[bz] + yd[by] <= left)) { \
+                    SEEN(v2); \
+                    if (!(cflag[vox[c2 + (y2)] & BM] & F_OPAQUE)) lq[n++] = LQ(bx, by, bz); } } } while (0)
+        NB(ax + 1, ay, az, DX, xw[ax + 1] < 0 || zw[az] < 0 ? -1 : xw[ax + 1] + zw[az], y);
+        NB(ax - 1, ay, az, -DX, xw[ax - 1] < 0 || zw[az] < 0 ? -1 : xw[ax - 1] + zw[az], y);
+        NB(ax, ay, az + 1, DZ, xw[ax] < 0 || zw[az + 1] < 0 ? -1 : xw[ax] + zw[az + 1], y);
+        NB(ax, ay, az - 1, -DZ, xw[ax] < 0 || zw[az - 1] < 0 ? -1 : xw[ax] + zw[az - 1], y);
+        if (ay + 1 <= aymax) NB(ax, ay + 1, az, DY, col, y + 1);
+        if (ay - 1 >= aymin) NB(ax, ay - 1, az, -DY, col, y - 1);
     }
+#undef NB
+#undef VIS
+#undef SEEN
+    return n;
 }
 
 uint8_t  hl[(HL_N * HL_N * HL_N + 1) / 2], hl_on;
@@ -989,14 +1030,114 @@ static void relight(int x0, int y0, int z0, int x1, int y1, int z1)
         if (!(bflag[edit_block(e->b)] & F_LIGHT) || !in_window(edit_x(e), edit_z(e))) continue;
         if (edit_x(e) < x0 - LIGHT_R || edit_x(e) > x1 + LIGHT_R || edit_z(e) < z0 - LIGHT_R || edit_z(e) > z1 + LIGHT_R ||
             e->y < y0 - LIGHT_R || e->y > y1 + LIGHT_R) continue;
-        flood(edit_x(e), e->y, edit_z(e), x0, y0, z0, x1, y1, z1);
+        flood(edit_x(e), e->y, edit_z(e), x0, y0, z0, x1, y1, z1, false);
     }
     world_ver++;
 }
 
+/* ---------- light as a job ----------
+ * A change that may move light over many columns (a land made again, a row come, a block with several lights near)
+ * marks the 4 x 4-column tiles it can reach; a frame makes tiles as far as its budget goes (the nearest the player first),
+ * each by its own levels, and writes a tile into the cells only when every source near it has been flooded in:
+ * so the light a frame shows is the old one or the new one, never half. A mark on a tile being made starts it again.
+ * The marks are a grid of 16 x 16 tiles by the world's tile number (the window is 13 across). Once all are made the
+ * cells are as relight() of the whole window would leave them (build/light). */
+#define LT_G      16
+#define LW_BUDGET 400                      /* cells flooded a frame (about 1 M instructions on the board) */
+static uint16_t ld_bits[LT_G];              /* a row of tiles a word */
+static int      ld_n;                       /* tiles marked */
+static bool     lt_on;                      /* a tile is being made */
+static int      lt_tx, lt_tz, lt_i;         /* its tile number; the next edit to flood */
+static uint32_t lt_gen;
+static int      lw_used;                    /* cells flooded this frame */
+static bool     lw_jobbed;
+
+static void ld_mark(int x0, int z0, int x1, int z1)   /* world coords, inclusive */
+{
+    if (x0 < ox) x0 = ox;
+    if (z0 < oz) z0 = oz;
+    if (x1 > ox + WIN - 1) x1 = ox + WIN - 1;
+    if (z1 > oz + WIN - 1) z1 = oz + WIN - 1;
+    for (int tz = z0 >> 2; tz <= z1 >> 2; tz++)
+        for (int tx = x0 >> 2; tx <= x1 >> 2; tx++) {
+            uint16_t b = (uint16_t)(1 << (tx & 15));
+            if (!(ld_bits[tz & 15] & b)) { ld_bits[tz & 15] |= b; ld_n++; }
+            if (lt_on && tx == lt_tx && tz == lt_tz) lt_on = false;
+        }
+}
+
+static bool ld_pick(void)
+{
+    int bx0 = ox >> 2, bx1 = (ox + WIN - 1) >> 2, bz0 = oz >> 2, bz1 = (oz + WIN - 1) >> 2, best = 1 << 30;
+    int ptx = ffloor(P.x) >> 2, ptz = ffloor(P.z) >> 2;
+    for (int tz = bz0; tz <= bz1; tz++)
+        for (int tx = bx0; tx <= bx1; tx++) {
+            if (!(ld_bits[tz & 15] & (1 << (tx & 15)))) continue;
+            int d = (tx > ptx ? tx - ptx : ptx - tx) + (tz > ptz ? tz - ptz : ptz - tz);
+            if (d < best) { best = d; lt_tx = tx; lt_tz = tz; }
+        }
+    if (best == 1 << 30) { memset(ld_bits, 0, sizeof ld_bits); ld_n = 0; return false; }   /* (only tiles the window has left) */
+    lt_on = true; lt_i = 0; lt_gen = edit_gen;
+    lt_x0 = lt_tx * LT_S > ox ? lt_tx * LT_S : ox;
+    lt_z0 = lt_tz * LT_S > oz ? lt_tz * LT_S : oz;
+    memset(lt_buf, 0, sizeof lt_buf);
+    return true;
+}
+
+static void ld_step(void)
+{
+    int cx0 = lt_tx * LT_S > ox ? lt_tx * LT_S : ox, cz0 = lt_tz * LT_S > oz ? lt_tz * LT_S : oz;
+    int x1 = lt_tx * LT_S + LT_S - 1 < ox + WIN - 1 ? lt_tx * LT_S + LT_S - 1 : ox + WIN - 1;
+    int z1 = lt_tz * LT_S + LT_S - 1 < oz + WIN - 1 ? lt_tz * LT_S + LT_S - 1 : oz + WIN - 1;
+    if (cx0 != lt_x0 || cz0 != lt_z0 || lt_gen != edit_gen) { lt_x0 = cx0; lt_z0 = cz0; lt_gen = edit_gen; lt_i = 0; memset(lt_buf, 0, sizeof lt_buf); }   /* (the window moved or an edit was forgotten: again) */
+    if (x1 < lt_x0 || z1 < lt_z0) x1 = lt_x0 - 1;           /* (the tile has left the window: nothing to make) */
+    for (; lt_i < nedits && x1 >= lt_x0 && z1 >= lt_z0; lt_i++) {
+        const edit_t *e = &edits[lt_i];
+        if (!(bflag[edit_block(e->b)] & F_LIGHT) || !in_window(edit_x(e), edit_z(e))) continue;
+        if (edit_x(e) < lt_x0 - LIGHT_R || edit_x(e) > x1 + LIGHT_R || edit_z(e) < lt_z0 - LIGHT_R || edit_z(e) > z1 + LIGHT_R) continue;
+        if (lw_used >= LW_BUDGET) return;
+        lw_used += 8 + flood(edit_x(e), e->y, edit_z(e), lt_x0, 0, lt_z0, x1, WH - 1, z1, true);
+    }
+    for (int z = lt_z0; z <= z1; z++)
+        for (int x = lt_x0; x <= x1; x++) {
+            uint8_t *c = &vox[col_of(x, z) * WH];
+            int base = ((z - lt_z0) * LT_S + (x - lt_x0)) * WH;
+            for (int y = 0; y < WH; y++)
+                if ((c[y] & BM) <= DCODE && (c[y] & BM) != LOG) c[y] = (uint8_t)((c[y] & BM) | (lt_buf[(base + y) >> 1] >> ((base + y) & 1) * 4 & 15) << LSH);
+        }
+    ld_bits[lt_tz & 15] &= (uint16_t)~(1 << (lt_tx & 15));
+    ld_n--;
+    lt_on = false;
+    lw_used += 64;
+    world_ver++;
+}
+
+/* Lights lit while the frame's budget was spent: each floods its own light into the cells later (a light added only adds). */
+#define PA_N 24
+static struct { int16_t x, y, z; } pa[PA_N];
+static int pa_n;
+
+static void light_run(void)                                /* the waiting lights, then tiles, till the frame's budget is spent */
+{
+    while (pa_n > 0 && lw_used < LW_BUDGET) {
+        int x = pa[0].x, y = pa[0].y, z = pa[0].z;
+        memmove(&pa[0], &pa[1], (size_t)(--pa_n) * sizeof pa[0]);
+        if (in_window(x, z) && (bflag[get(x, y, z)] & F_LIGHT))
+            lw_used += flood(x, y, z, x - LIGHT_R, y - LIGHT_R, z - LIGHT_R, x + LIGHT_R, y + LIGHT_R, z + LIGHT_R, false), world_ver++;
+    }
+    while (lw_used < LW_BUDGET && (lt_on || ld_n > 0)) {
+        if (!lt_on && !ld_pick()) break;
+        ld_step();
+    }
+}
+
+static void light_flush(void) { int b = lw_used; lw_used = -(1 << 30); light_run(); lw_used = b > 0 ? b : 0; }
+
+static void light_forget(void) { memset(ld_bits, 0, sizeof ld_bits); ld_n = 0; lt_on = false; pa_n = 0; }
+
 /* The check's reference (hal_light.c): the whole window's light made from nothing, and a hash of every cell,
  * so a faster way to keep the light must leave the hash as this leaves it. */
-void world_relight_all(void) { relight(ox, 0, oz, ox + WIN - 1, WH - 1, oz + WIN - 1); }
+void world_relight_all(void) { light_forget(); relight(ox, 0, oz, ox + WIN - 1, WH - 1, oz + WIN - 1); }
 uint32_t world_cells_hash(void)
 {
     uint32_t h = 2166136261u;
@@ -1118,8 +1259,8 @@ static void recompute_top(void)
 }
 
 /* A new row of columns at x (or z): light from torches near it. */
-static void relight_x(int x) { if (light_near(x, oz, x, oz + WIN - 1)) relight(x - LIGHT_R, 0, oz, x + LIGHT_R, WH - 1, oz + WIN - 1); }
-static void relight_z(int z) { if (light_near(ox, z, ox + WIN - 1, z)) relight(ox, 0, z - LIGHT_R, ox + WIN - 1, WH - 1, z + LIGHT_R); }
+static void relight_x(int x) { if (light_near(x, oz, x, oz + WIN - 1)) ld_mark(x - LIGHT_R, oz, x + LIGHT_R, oz + WIN - 1); }
+static void relight_z(int z) { if (light_near(ox, z, ox + WIN - 1, z)) ld_mark(ox, z - LIGHT_R, ox + WIN - 1, z + LIGHT_R); }
 
 /* The skylight distances beside a row that came or left are for columns at the window's edge, 24 blocks
  * away, where nothing is drawn or lit: they wait their turn, one rectangle a frame, so the frame that
@@ -1209,7 +1350,7 @@ static void job_apply(bool inline_ok)
 }
 
 /* The first thing of an update: the job of the last frame is applied (made here, in line, on a host that never calls game_job). */
-void world_job_apply(void) { job_apply(true); ld_apply(); }
+void world_job_apply(void) { lw_used = 0; lw_jobbed = true; job_apply(true); ld_apply(); }
 
 static void row_came(int zrow, int c, int d)               /* the row at c came (d: towards the window's inside) */
 {
@@ -1251,7 +1392,7 @@ void world_stream(float px, float pz)
         row_came(1, oz, 1);
         near_later(ox, oz + WIN, ox + WIN - 1, oz + WIN);
     }
-    if (rows > 2) world_stream_flush();        /* a teleport: all at once */
+    if (rows > 2) { job_apply(true); while (pend_n) row_run(0, WIN); }   /* a teleport: all at once (its light follows by the budget) */
     else {
         /* The work is paced by the backlog, so that a fast walker or a flier (a row every 2 to 3 frames, a row being 4 frames of ROW_SLICE) gets a steady
            0.5 to 1 M a frame and never the 2 to 5 M of a full queue flushed at once (a row made whole, 8 skylight rectangles at once): more columns while
@@ -1263,10 +1404,28 @@ void world_stream(float px, float pz)
         near_run(near_n > NEAR_Q / 2 ? 2 : 1);
     }
     if (rows) { recompute_top(); world_ver++; }
+    if (!lw_jobbed) lw_used = 0;                           /* (a host that never calls world_job_apply: a frame is a call of this) */
+    lw_jobbed = false;
+    light_run();
 }
 
 bool world_streaming(void) { return pend_n > 0; }
-void world_stream_flush(void) { job_apply(true); while (pend_n) row_run(0, WIN); }
+void world_stream_flush(void) { job_apply(true); while (pend_n) row_run(0, WIN); light_flush(); }
+
+/* A column made again where the same cells stop light and none gains or loses a place for light's bits: the light in it
+ * is what it was (the sources and the paths between them are the same), so the old bits go back in and no light is
+ * made again. False if any cell differs in that: then the light of its box is made again. */
+static bool light_kept(const uint8_t *was, uint8_t *now)
+{
+    bool same = true;
+    for (int y = 0; y < WH; y++) {
+        int a = was[y], b = now[y];
+        bool pa = (a & BM) <= DCODE && (a & BM) != LOG, pb = (b & BM) <= DCODE && (b & BM) != LOG;
+        if (((code_flags(a) ^ code_flags(b)) & F_OPAQUE) || pa != pb) same = false;
+        if (pa && pb) now[y] = (uint8_t)((b & BM) | (a & ~BM));   /* (what is shown till the light is made again) */
+    }
+    return same;
+}
 
 /* The window's columns in a box (world coords, inclusive) made again (a land's new day). Plants only:
  * no column's opaque top changes, so the sky distances stand. */
@@ -1277,16 +1436,26 @@ void world_regen(int x0, int z0, int x1, int z1)
     if (x1 > ox + WIN - 1) x1 = ox + WIN - 1;
     if (z1 > oz + WIN - 1) z1 = oz + WIN - 1;
     if (x0 > x1 || z0 > z1) return;
+    bool lit = light_near(x0, z0, x1, z1);
+    int bx0 = x1 + 1, bz0 = z1 + 1, bx1 = x0 - 1, bz1 = z0 - 1;     /* the columns whose light is not as it was */
     for (int z = z0; z <= z1; z++)
         for (int x = x0; x <= x1; x++) {
             int col = col_of(x, z);
+            uint8_t was[WH];
+            if (lit) memcpy(was, &vox[col * WH], WH);
             gen_column(x, z, &vox[col * WH]);
             set_look(col);
             edits_apply(x, z, col);
             update_colh(col);
+            if (lit && !light_kept(was, &vox[col * WH])) {
+                if (x < bx0) bx0 = x;
+                if (x > bx1) bx1 = x;
+                if (z < bz0) bz0 = z;
+                if (z > bz1) bz1 = z;
+            }
         }
     recompute_top();
-    if (light_near(x0, z0, x1, z1)) relight(x0 - LIGHT_R, 0, z0 - LIGHT_R, x1 + LIGHT_R, WH - 1, z1 + LIGHT_R);
+    if (bx0 <= bx1) ld_mark(bx0 - LIGHT_R, bz0 - LIGHT_R, bx1 + LIGHT_R, bz1 + LIGHT_R);   /* (the rest of the light stands) */
     world_ver++;
 }
 
@@ -1301,6 +1470,7 @@ void world_load(float px, float pz)
     near_n = 0;                                            /* (all of it is done) */
    
     recompute_top();
+    light_forget();
     if (light_near(ox, oz, ox + WIN - 1, oz + WIN - 1)) relight(ox, 0, oz, ox + WIN - 1, WH - 1, oz + WIN - 1);
     world_ver++;
 }
@@ -1352,7 +1522,7 @@ bool set_block(int x, int y, int z, int b)
     const edit_t *pe = edit_find(x, y, z);
     int was = pe ? pe->b : 0;
     if (!edit_set(x, y, z, b)) return false;
-    int col = col_of(x, z), old = cell_id(vox[col * WH + y]);
+    int col = col_of(x, z), old = cell_id(vox[col * WH + y]), was_cell = vox[col * WH + y];
     if (old != b) photo_note(x, y, z, door_edit(was) ? was : old);   /* photos near keep the old block (a door its state) */
     vox[col * WH + y] = cell_of(b);
     int h = colh[col];
@@ -1360,8 +1530,16 @@ bool set_block(int x, int y, int z, int b)
    
     if (colh[col] != h) update_near(x, z, x, z);
     if (b != AIR && y + 1 > top) top = y + 1;              /* keeps the sky early-out exact */
-    if (((bflag[old] | bflag[b]) & F_LIGHT) || light_near(x, z, x, z))   /* the write cleared its light */
-        relight(x - LIGHT_R, y - LIGHT_R, z - LIGHT_R, x + LIGHT_R, y + LIGHT_R, z + LIGHT_R);
+    if (((bflag[old] | bflag[b]) & F_LIGHT) || light_near(x, z, x, z)) {   /* the write cleared its light */
+        if (!(bflag[old] & F_LIGHT) && (bflag[b] & F_LIGHT) && !((code_flags(was_cell) ^ code_flags(vox[col * WH + y])) & F_OPAQUE) && (lw_used < LW_BUDGET || pa_n < PA_N)) {
+            /* a light lit where the light passed as it does now: it adds its own and takes nothing from the others' */
+            if (lw_used < LW_BUDGET) lw_used += flood(x, y, z, x - LIGHT_R, y - LIGHT_R, z - LIGHT_R, x + LIGHT_R, y + LIGHT_R, z + LIGHT_R, false);
+            else { pa[pa_n].x = (int16_t)x; pa[pa_n].y = (int16_t)y; pa[pa_n].z = (int16_t)z; pa_n++; }
+        } else {
+            ld_mark(x - LIGHT_R, z - LIGHT_R, x + LIGHT_R, z + LIGHT_R);                  /* tile by tile as the frames' budgets allow */
+            light_run();
+        }
+    }
     world_ver++;
     water_wake(x, y, z, old, b);
     return true;
@@ -1920,5 +2098,5 @@ void world_waiting(int *crops, int *saplings)
     }
 }
 
-size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof hl + sizeof wq + sizeof wcol +
+size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
                               sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld; }
