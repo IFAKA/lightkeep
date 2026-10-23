@@ -269,6 +269,20 @@ static void small_read(const char *dir)
             for (uint32_t fr = 0; fr < 160; fr++) small_tick(fr);
             for (int i = 0; i < 4; i++) { input_t in = {0}; runner_step(in); }
             P.x = (float)bx - 1.5f; P.z = (float)bz + 0.5f; P.y = (float)gy; P.yaw = 0.0f; P.pitch = -0.5f;
+            {   /* the eye stands west of the chests and looks between the mouse nearest them and the chest it came to, a little under it (the region's card covers the lower middle) */
+                small_see_t m, best = {0};
+                float bd = 1e9f;
+                for (int k = 0; k < SMALL_N * 3; k++) {
+                    if (!small_see(k, &m) || m.kind != SK_MOUSE || m.medium != LM_GROUND) continue;
+                    float d = fabsf(m.x - ((float)bx + 5.5f)) + fabsf(m.z - ((float)bz + 0.5f));
+                    if (d < bd) { bd = d; best = m; }
+                }
+                if (bd < 1e8f) {
+                    float tx = (best.x + (float)bx + 5.5f) * 0.5f, tz = (best.z + (float)bz + 0.5f) * 0.5f;
+                    P.x = tx - 6.0f; P.z = tz; P.y = (float)colh_at(ffloor(P.x), ffloor(P.z)); P.yaw = 0.0f;
+                    P.pitch = atan2f(best.y - (P.y + 1.6f), 6.0f) - 0.2f;
+                }
+            }
             toast_clear();
             game_render_full(fb);
             snprintf(path, sizeof path, "%s/store.ppm", dir); ppm(path, fb);
@@ -352,7 +366,7 @@ static const char *const fk_name[FK_N] = {"frog", "mouse", "heron", "dragonfly",
 static void tiny_found(const char *dir)
 {
     static const struct { int kind, ground, when; const char *name; } sc[] = {   /* when: 0 day, 1 dawn rain, 2 soaked night by a held torch, 3 dusk, 4 night */
-        {FK_FROG, GRASS, 0, "grass by day"}, {FK_FROG, SAND, 0, "sand by day"}, {FK_MOUSE, GRASS, 0, "grass by day"}, {FK_MOUSE, SAND, 0, "sand by day"},
+        {FK_FROG, GRASS, 0, "grass by day"}, {FK_FROG, SAND, 0, "sand by day"}, {FK_MOUSE, GRASS, 0, "grass by day"}, {FK_MOUSE, SAND, 0, "sand by day"}, {FK_MOUSE, GRASS, 4, "grass at night"},
         {FK_HERON, GRASS, 0, "grass by day"}, {FK_DART, GRASS, 0, "grass by day"}, {FK_BIRD, GRASS, 0, "grass by day"},
         {FK_WORM, GRASS, 1, "grass at dawn in rain"}, {FK_WORM, DIRT, 1, "dirt at dawn in rain"},
         {FK_WORM, GRASS, 2, "grass on a soaked night, torch in hand"}, {FK_WORM, DIRT, 2, "dirt on a soaked night, torch in hand"},

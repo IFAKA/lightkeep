@@ -1382,9 +1382,9 @@ static void add_pal(float x, float y, float z, float sw, float sh, const uint8_t
     v.ii0 = ffloor(v.i0); v.ii1 = ffloor(v.i1) + 1; v.jj0 = ffloor(v.j0); v.jj1 = ffloor(v.j1) + 1;
     v.w = w; v.h = h; v.px = px; v.su = (float)w / (v.i1 - v.i0); v.sv = (float)h / (v.j1 - v.j0);
     v.t = (int)(zc * ONE);
-    int fog = fog_of(v.t), l = lk[light_at(ffloor(x), ffloor(y), ffloor(z))];
+    int fog = fog_of(v.t), lv = light_at(ffloor(x), ffloor(y), ffloor(z)), l = lk[lv]; if (lv > 0 && l < 18) l = 18;   /* an eye in the dark takes a small thing at the least the ground's light (the sprite at lk 5 was blacker than its ground) */
     for (int i = 0; i < nc; i++) {
-        uint16_t col = glow ? c[i] : scale565(c[i], l);
+        uint16_t col = glow ? c[i] : (uint16_t)(scale565(c[i], l) + (lv > 0 ? moon_add[l] : 0));   /* in the dim a small one takes the same moon-blue add the ground does, so a dark body is not blacker than its ground */
         v.pal[i + 1] = fog ? blend565(col, cam.fogc, fog) : col;
     }
     if (rim) {
@@ -1544,7 +1544,7 @@ static void add_small(void)
                               {0, 0, 0, 1, 0, 0, 0,  0, 1, 1, 1, 1, 1, 0,  1, 1, 0, 1, 0, 1, 1}},
                 dart[2][77] = {{0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0,  0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0,  0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0,  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0,  0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0,  0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0},
                                {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0,  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-                mouse[10] = {0, 0, 1, 1, 1,  1, 1, 1, 1, 0},   /* body, and the tail behind */
+                mouse8[32] = {0, 0, 0, 0, 0, 1, 0, 1,   0, 0, 0, 1, 1, 1, 1, 1,   2, 2, 1, 1, 1, 1, 3, 1,   0, 2, 0, 1, 1, 1, 1, 0},   /* a mouse facing right: ears, body (1), a dark eye (3), the pink tail (2) behind */
                 moth[3] = {1, 2, 1};   /* wings, the body */
             small_body_t b;
             small_body(o.kind, o.look, o.hx, o.hz, o.who, &b);
@@ -1623,7 +1623,10 @@ static void add_small(void)
             }
             default:
                 if (o.medium == LM_SOIL) add_rim(o.x, o.y + L * 0.12f, o.z, L * 0.4f, L * 0.25f, two, 2, 1, c, c);   /* its head at the hole */
-                else add_rim(o.x, o.y + L * 0.22f, o.z, L * 1.6f, L * 0.45f, mouse, 5, 2, c, c);
+                else {                                  /* a grey-brown body, round ears, a dark eye, a pink tail trailing behind; the rim parts it from the grass */
+                    const uint16_t mc[3] = {c, RGB565(226, 150, 160), RGB565(24, 18, 16)};
+                    add_pal(o.x, o.y + L * 0.62f, o.z, L * 2.5f, L * 1.25f, mouse8, 8, 4, mc, 3, false, scale565(c, 4));
+                }
             }
         }
     }
