@@ -1,0 +1,28 @@
+{
+  "name": "lightkeep-showcase",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "placeholder": "node scripts/make-placeholder-data.mjs",
+    "guard": "node scripts/guard-placeholder.mjs",
+    "build": "node scripts/guard-placeholder.mjs && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "check": "tsc --noEmit && node scripts/smoke.mjs",
+    "og": "node scripts/make-og.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.2.0",
+    "@fontsource/jetbrains-mono": "^5.2.0",
+    "gsap": "^3.12.0",
+    "lenis": "^1.3.0",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.180.0",
+    "typescript": "^5.6.0",
+    "vite": "^7.0.0",
+    "playwright": "^1.50.0"
+  }
+}
