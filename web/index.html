@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LIGHTKEEP: a real 3D world on a Pico 2 chip</title>
-<meta name="description" content="A real 3D block world with light, shadow and a far horizon, running in 400 KB of RAM on a Raspberry Pi Pico 2. Recorded from the real engine. Not out yet: get launch news and the build log.">
+<title>LIGHTKEEP: a game for Pico-class handhelds</title>
+<meta name="description" content="LIGHTKEEP is a game for Pico-class handhelds: a 3D block world with light, shadow and a far horizon in 400 KB of RAM. Recorded from the real engine. Not out yet: be first to play.">
 <meta name="theme-color" content="#101018">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/data/clips/showreel.jpg" as="image" fetchpriority="high">
 <link rel="canonical" href="__SITE_URL__/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="LIGHTKEEP: a living 3D block world in 400 KB, 30 times a second">
-<meta property="og:description" content="Take one real frame apart, pass by pass: light, shadow, far view, streamed world. Costs measured on a model of a Raspberry Pi Pico 2.">
+<meta property="og:title" content="LIGHTKEEP: a game for Pico-class handhelds">
+<meta property="og:description" content="A living 3D block world in 400 KB of RAM, aimed at 30 frames a second. Recorded from the real engine. Not out yet: be first to play.">
+<meta property="og:url" content="__SITE_URL__/">
 <meta property="og:image" content="__SITE_URL__/og.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -25,6 +26,7 @@
 <header class="bar" id="bar">
   <a class="brand" href="#top" aria-label="LIGHTKEEP, top"><i aria-hidden="true"></i><span data-brand>LIGHTKEEP</span></a>
   <nav aria-label="Sections"><ol id="nav"></ol></nav>
+  <template id="nav-extra"><li><a href="/how">How it works</a></li></template>
   <a class="notify" data-mailto href="#notify">Get notified</a>
   <span class="progress" id="progress" aria-hidden="true"></span>
 </header>
@@ -32,8 +34,10 @@
 <section id="top" class="hero" data-mod="hero" data-nav="Watch" aria-labelledby="hero-h">
   <div class="copy">
     <h1 id="hero-h">LIGHTKEEP</h1>
-    <p class="lede">A real 3D world on a Pico&nbsp;2 chip. No GPU. 400&nbsp;KB of RAM. Not out yet.</p>
-    <div class="acts"><a class="cta" data-mailto href="#notify">Get notified</a><a class="cta second" href="#believe">Is it real?</a></div>
+    <p class="lede">A game for Pico-class handhelds.</p>
+    <p class="lede sub">A real 3D world on a Pico&nbsp;2 chip. No GPU. 400&nbsp;KB of RAM. Not out yet.</p>
+    <div class="acts"><a class="cta" data-mailto href="#notify">Be first to play</a><a class="cta second" href="#believe">Is it real?</a></div>
+    <a class="hlink" href="/how">How is this possible?</a>
   </div>
   <div class="vis"><div class="fit" style="--ar:1.3333">
     <img id="hero-poster" src="/data/clips/showreel.jpg" width="960" height="720" alt="A walk through the world, a frame from the real engine" fetchpriority="high" decoding="async">
@@ -55,9 +59,8 @@
         <div><dd>30</dd><dt>frames a second, the target</dt></div>
         <div><dd>400 KB</dd><dt>of RAM, the whole game</dt></div>
         <div><dd>33.3 ms</dd><dt>to draw each frame</dt></div>
-        <div><dd>160x120</dd><dt>rays traced, per frame</dt></div>
+        <div><dd>160x120</dd><dt>grid of rays, per frame</dt></div>
       </dl>
-      <a class="cta second" href="#teardown">See how it fits</a>
     </div>
   </div>
 </section>
@@ -83,27 +86,7 @@
 </section>
 
 <section class="mod cta-sec" id="mid" aria-labelledby="mid-h">
-  <div><h2 id="mid-h">Want to play it?</h2><p>Not out yet. Launch news and the build log.</p><div class="acts"><a class="cta big" data-mailto href="#notify">Get notified</a><a class="cta second" href="#teardown">How it fits in 400 KB</a></div></div>
-</section>
-
-<section class="mod" id="teardown" data-mod="teardown" data-nav="Under the hood" aria-labelledby="teardown-h">
-  <header class="mh reveal"><p class="eyebrow">Under the hood</p><h2 id="teardown-h">Peel a frame.</h2><p>Drag across the picture, pass by pass.</p></header>
-  <div class="stage"></div>
-</section>
-
-<section class="mod" id="dirty" data-mod="dirty" data-nav-as="teardown" aria-labelledby="dirty-h">
-  <header class="mh reveal"><p class="eyebrow">Under the hood</p><h2 id="dirty-h">Draw less.</h2><p>Only what changed is redrawn.</p></header>
-  <div class="stage"></div>
-</section>
-
-<section class="mod" id="textures" data-mod="textures" data-nav-as="teardown" aria-labelledby="textures-h">
-  <header class="mh reveal"><p class="eyebrow">Under the hood</p><h2 id="textures-h">Grown tiles.</h2><p>Press Grow and watch one appear.</p></header>
-  <div class="stage"></div>
-</section>
-
-<section class="mod" id="budget" data-mod="budget" data-nav-as="teardown" aria-labelledby="budget-h">
-  <header class="mh reveal"><p class="eyebrow">Under the hood</p><h2 id="budget-h">33.3 ms.</h2><p>Every frame must fit.</p></header>
-  <div class="stage"></div>
+  <div><h2 id="mid-h">Want to play it?</h2><p>Not out yet. Launch news and the build log.</p><div class="acts"><a class="cta big" data-mailto href="#notify">Get notified</a></div></div>
 </section>
 
 <section class="mod" id="limits" data-nav="Limits" aria-labelledby="limits-h">
@@ -135,7 +118,7 @@
   </div>
   <div class="foot-in">
     <h2 id="notify-h">Get notified.</h2>
-    <p>Launch news and the build log. Nothing else.</p>
+    <p>Be first to play. Launch news and the build log. Nothing else.</p>
     <form id="notify-form" novalidate>
       <label class="sr" for="notify-email">Your email</label>
       <div class="row">
@@ -144,6 +127,7 @@
       </div>
     </form>
     <p class="small">Opens your mail app. Nothing is sent from this page. No analytics, no cookies.</p>
+    <p class="small"><a href="/how">How is this possible?</a></p>
     <p class="small">Type: Bricolage Grotesque (SIL OFL), and a pixel font drawn from the game&rsquo;s own letters.</p>
   </div>
 </footer>

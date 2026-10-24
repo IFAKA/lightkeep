@@ -24,6 +24,15 @@ if (existsSync(join(dist, 'assets'))) {
   ok(/<h1/.test(html) && /<main/.test(html), 'semantic h1 + main');
   ok(!/google-analytics|gtag|segment\.com|plausible|fbq/.test(html), 'no tracking snippets');
 }
+ok(existsSync(join(dist, 'how', 'index.html')), 'dist/how/index.html exists (page 2)');
+if (existsSync(join(dist, 'how', 'index.html'))) {
+  const hh = readFileSync(join(dist, 'how', 'index.html'), 'utf8'), home = readFileSync(join(dist, 'index.html'), 'utf8');
+  ok(/<h1/.test(hh) && /<main/.test(hh) && /<title>[^<]+/.test(hh) && /name="description"/.test(hh), 'how: h1, main, title, description');
+  for (let i = 1; i <= 10; i++) ok(new RegExp(`id="c${i}"`).test(hh), `how: chapter c${i} present`);
+  ok(/id="recap"/.test(hh) && /id="notify"/.test(hh), 'how: recap and notify present');
+  ok(!/id="(speed|proof|dirty|textures|teardown|budget)"/.test(home) && /href="\/how"/.test(home), 'game page has no under-the-hood modules and links to /how');
+  ok(!/google-analytics|gtag|segment\.com|plausible|fbq/.test(hh), 'how: no tracking snippets');
+}
 const data = join(dist, 'data');
 if (existsSync(data)) {
   for (const f of ['budget.json', 'world.json', 'distance.json', 'textures.json', 'clips/meadow_walk.mp4', 'clips/meadow_walk.jpg', 'clips/night_torches.mp4', 'clips/vista_turn.mp4', 'clips/budget_walk.mp4']) ok(existsSync(join(data, f)), f + ' present in dist');

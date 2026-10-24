@@ -87,6 +87,8 @@ export default async function init(stage: HTMLElement) {
   cv.addEventListener('pointerup', () => (cv.onpointermove = null));
   play.addEventListener('click', () => { playing = !playing; play.setAttribute('aria-pressed', String(playing)); play.textContent = playing ? 'Pause' : 'Replay'; });
   loop(stage, (_t, dt) => { if (!playing) return; acc += dt; while (acc >= 33.3) { acc -= 33.3; set((cur + 1) % N); } });
-  set(0);
+  // open on a typical frame (the one nearest the median), never on a spike: the worst frames are one drag away
+  const med = [...b.frames.map((f) => f.cpu_ms)].sort((x, y) => x - y)[Math.floor(N / 2)];
+  set(b.frames.reduce((best, f, i) => (Math.abs(f.cpu_ms - med) < Math.abs(b.frames[best].cpu_ms - med) ? i : best), 0));
   return true;
 }

@@ -65,7 +65,9 @@ export default async function init(stage: HTMLElement) {
     }
     return p;
   };
-  const defs = (): PassDef[] => (cur ? PASSES.filter((d) => cur!.px.has(d.id)) : []);
+  // a chapter may show only some passes, in its own order: data-passes="final,rays" on the stage
+  const only = stage.dataset.passes?.split(',');
+  const defs = (): PassDef[] => (cur ? (only ? only.map((id) => PASSES.find((d) => d.id === id)!).filter(Boolean) : PASSES).filter((d) => cur!.px.has(d.id)) : []);
 
   // ---- DOM ----
   const divEl = h('div', { class: 'div' }), tagA = h('span', { class: 'tag a' }), tagB = h('span', { class: 'tag b' }), cross = h('div', { class: 'cross' });
