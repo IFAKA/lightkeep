@@ -5,7 +5,7 @@
   "player": {"x": 1452.50, "y": 7.00, "z": 0.50, "yaw": 1.571, "pitch": -0.050},
   "frame": 1810,
   "render_ms_pico_model": null,
-  "counts": {"rays": 3623, "ray_grid": [160, 120], "steps": 44429, "far_rays": 0, "far_steps": 0, "shadow_marches": 221, "shadowed_rays": 221,
+  "counts": {"rays": 3499, "ray_grid": [160, 120], "steps": 43112, "far_rays": 0, "far_steps": 0, "shadow_marches": 0, "shadowed_rays": 0,
              "pixels_by_kind": {"sky": 0, "blocks": 76380, "far": 0, "sprite": 420, "water": 0}, "dirty_pixels": 14080,
              "dirty_frames_of_300": {"none": 257, "partial": 0, "whole_view": 43}},
   "dirty_event": "a toast came up over a still view: only its strip was redrawn",
