@@ -2975,7 +2975,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     }
     s->key = (tb | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12) ^ wtone << 21;   /* (a tone: on the plane's bits) */
     s->fire = lvl ? 0 : 2;                                 /* (level 0 is in the key: no key bit for it) */
-    if (lvl && lvl < 7 && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && qy >= 0 && qy < WH && in_window(qx, qz)) {   /* the torch, not the sky, gives this light: its warm shade */
+    if (lvl && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && qy >= 0 && qy < WH && in_window(qx, qz)) {   /* the torch, not the sky, gives this light: its warm shade */
         SH_RD(SHK_VOX, col_of(qx, qz) * WH + qy, 0, 0);
         int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
         if ((hl > tl ? hl : tl) >= lvl) { s->fire = 1; s->key = (int)((unsigned)s->key | 1u << 31); }   /* (in the key: a patch is all firelit or all not) */
