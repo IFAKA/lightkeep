@@ -60,13 +60,32 @@ int main(int argc, char **argv)
     const float hour = vista ? 10.0f : night ? 22.5f : 11.0f;
     /* no teleport: a moved player outside the made window stands still (the stream is not recentred), so the walk starts where the world put the player */
     float x = P.x, z = P.z, yaw = vista ? 2.356f : 0.6f;
+    if (!vista) {                                          /* pick the heading whose 40-block line has no pit, cliff or water, so the walk never falls */
+        float best = 1e9f, by = yaw;
+        for (int a = 0; a < 72; a++) {
+            float ya = (float)a * 0.0873f, cost = 0; int prev = height_at((int)x, (int)z);
+            for (int k = 1; k <= 40; k++) {
+                int tx = (int)(x + cosf(ya) * (float)k), tz = (int)(z + sinf(ya) * (float)k);
+                if (!in_window(tx, tz)) { cost += 100; break; }
+                int h = height_at(tx, tz), d = h - prev; prev = h;
+                if (d < 0) d = -d;
+                if (d > 1) cost += (float)d * 10.0f;
+                cost += (float)d;
+                for (int dy = 1; dy <= 3; dy++) if (get(tx, h + dy, tz) != AIR) cost += 30;   /* a tree or wall in the way */
+                if (get(tx, h, tz) != GRASS) cost += 6.0f;                                  /* keep to green ground */
+                if (get(tx, h, tz) == WATER || get(tx, h + 1, tz) == WATER) cost += 50;
+            }
+            if (cost < best) { best = cost; by = ya; }
+        }
+        yaw = by;
+    }
     if (vista) P.y += 16.0f;
     P.vx = P.vz = P.vy = 0; P.hop = false; P.fall_top = P.y; P.flying = vista;
     P.yaw = yaw; P.pitch = vista ? -0.45f : -0.08f;
     if (night) {                                           /* two rows of torches along the way, set by the game's own set_block */
-        for (int k = 2; k < 40; k += 5) {
+        for (int k = 2; k < 40; k += 3) {
             for (int s = -1; s <= 1; s += 2) {
-                int tx = (int)(x + cosf(yaw) * (float)k - sinf(yaw) * (float)s * 3.0f), tz = (int)(z + sinf(yaw) * (float)k + cosf(yaw) * (float)s * 3.0f);
+                int tx = (int)(x + cosf(yaw) * (float)k - sinf(yaw) * (float)s * 2.0f), tz = (int)(z + sinf(yaw) * (float)k + cosf(yaw) * (float)s * 2.0f);
                 if (in_window(tx, tz)) set_block(tx, height_at(tx, tz), tz, TORCH);
             }
         }
@@ -77,7 +96,7 @@ int main(int argc, char **argv)
         input_t in = {0};
         at_hour(hour);
         if (vista) { P.vy = 0; P.vx = P.vz = 0; P.fall_top = P.y; P.flying = true; P.yaw = yaw + (float)f * 0.0105f; }   /* a slow turn on the spot: 2.5 rad over 8 s */
-        else { in.ly = 127; P.yaw = yaw + (float)sinf((float)f * 0.02f) * 0.35f; }        /* forward, the head swaying a little */
+        else { in.ly = 127; P.yaw = yaw + (float)sinf((float)f * 0.02f) * 0.12f; }        /* forward, the head swaying a little */
         runner_step(in);
         grab();
     }
