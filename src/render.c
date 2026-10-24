@@ -2949,7 +2949,8 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
       /* q: the air cell in front of the face; tb: the block whose picture it is; wild: a wild form's (form_px) */
     if (h->y >= 0 && h->y < WH && in_window(h->x, h->z)) SH_RD(SHK_VOX, col_of(h->x, h->z) * WH + h->y, 0, 0);
     bool thin = (h->b == LOG || h->b == LOG_X || h->b == LOG_Z) && h->y >= 0 && h->y < WH && in_window(h->x, h->z) && (branch_r(vox[col_of(h->x, h->z) * WH + h->y]) || (vox[col_of(h->x, h->z) * WH + h->y] & BM) == LEAVES);   /* a branch, or a twig in a leaf */
-    bool sub = (bflag[h->b] & F_SUB) || is_bed(h->b) || thin || h->wh < 16;   /* small boxes (and low water) are lit by their own cell */
+    const uint8_t bf = bflag[h->b]; const bool bl = (bf & (F_LIGHT | F_GLOW)) != 0;
+    bool sub = (bf & F_SUB) || is_bed(h->b) || thin || h->wh < 16;   /* small boxes (and low water) are lit by their own cell */
     if (h->side == 0)      { u = hz; v = hy; face = 0; plane = h->x; if (!sub) qx -= dx < 0 ? -1 : 1; }
     else if (h->side == 1) { u = hx; v = hz; face = dy < 0 ? 1 : 2; plane = (h->y * 16 + h->wh) | (h->wh < 16 ? ((h->x & 1) | (h->z & 1) << 1) << 11 : 0);   /* sloped: each cell its own */ if (!sub) qy -= dy < 0 ? -1 : 1; }
     else if (h->side == 2) { u = hx; v = hy; face = 3; plane = h->z; if (!sub) qz -= dz < 0 ? -1 : 1; }
@@ -2957,7 +2958,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
                              if (h->b >= FLOWER_R && h->b <= FLOWER_W) { int pf; plant_cell(h->b, h->x, h->y, h->z, &pf, &wsh); face = form_face[pf]; if (!form_own[pf]) tb = SAPLING; if (pf != PF_MUSH) wild = pf; } }
     if (h->b == DOOR) face = h->side == 1 ? 2 : get(h->x, h->y - 1, h->z) == DOOR;   /* its own faces: lower, upper half, edges */
     int lvl = 7;
-    if (!(bflag[h->b] & (F_LIGHT | F_GLOW))) lvl = light_at(qx, qy, qz);
+    if (!bl) lvl = light_at(qx, qy, qz);
     if (thin || is_bed(get(qx, qy, qz))) {                 /* the lit cell is a bed or a branch (solid, so dark): take the brightest air around it; the bed's own faces, and a wall behind it */
         lvl = bed_light(qx, qy, qz);
     }
@@ -2966,7 +2967,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     if (h->b == GRAVE && lvl < 3) lvl = 3;                 /* a grave shows faintly in the dark; it lights nothing */
     int tg = h->x == tgt_x && h->y == tgt_y && h->z == tgt_z;
     s->b = tb; s->face = face; s->k = lk[lvl];
-    if (wet_k < 256 && lvl >= sky_S && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW))) s->k = s->k * wet_k >> 8;   /* (lvl in the key: the same) */
+    if (wet_k < 256 && lvl >= sky_S && h->b != WATER && !bl) s->k = s->k * wet_k >> 8;   /* (lvl in the key: the same) */
     s->tg = tg; s->t = h->t; s->wa = 32; s->wd = s->wk = s->wu = 0; s->cov = rock_over(qx, qz, qy + 1) ? day_w(qx, qy, qz) : 32;   /* (rock overhead: its distance is the dark, not the day's air) */
     s->u = (int)(u * (8.0f * ONE)); s->v = (int)(v * (8.0f * ONE));
     int wpo = -1, wtone = 0;
@@ -2975,19 +2976,19 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     }
     s->key = (tb | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12) ^ wtone << 21;   /* (a tone: on the plane's bits) */
     s->fire = lvl ? 0 : 2;                                 /* (level 0 is in the key: no key bit for it) */
-    if (lvl && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && qy >= 0 && qy < WH && in_window(qx, qz)) {   /* the torch, not the sky, gives this light: its warm shade */
+    if (lvl && !bl && qy >= 0 && qy < WH && in_window(qx, qz)) {   /* the torch, not the sky, gives this light: its warm shade */
         SH_RD(SHK_VOX, col_of(qx, qz) * WH + qy, 0, 0);
         int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
         if ((hl > tl ? hl : tl) >= lvl) { s->fire = 1; s->key = (int)((unsigned)s->key | 1u << 31); }   /* (in the key: a patch is all firelit or all not) */
     }
-    if (cl_shade && !GOV_LT(LT_CLOUD) && lvl >= sky_S && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && cl_shades((hx + cam.bx - cl_ox) * (1.0f / CLC) - 0.5f, (hz + cam.bz - cl_oz) * (1.0f / CLC) - 0.5f)) {
+    if (cl_shade && !GOV_LT(LT_CLOUD) && lvl >= sky_S && !bl && cl_shades((hx + cam.bx - cl_ox) * (1.0f / CLC) - 0.5f, (hz + cam.bz - cl_oz) * (1.0f / CLC) - 0.5f)) {
         s->k = s->k * CL_SHADE >> 8; s->key |= 1 << 30;     /* a cloud's shadow: the sun's light off, the sky's left */
         SH_RD(SHK_VOX, col_of(qx, qz) * WH + qy, 0, 0);
         int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
         if (hl > tl) tl = hl;
         if (tl) { int k2 = s->k + lk[tl] * 3 / 4; s->k = k2 > lk[7] ? lk[7] : k2; s->key |= 1 << 29; }   /* a torch fills the shade back in, its own warm light shows */
     }
-    if (sun_on && lvl >= sky_S && s->fire != 1 && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && h->side != 3) {   /* the sun's face work, one dot for all of it: the cast shadow below, the low sun's gold through fd */
+    if (sun_on && lvl >= sky_S && s->fire != 1 && !bl && h->side != 3) {   /* the sun's face work, one dot for all of it: the cast shadow below, the low sun's gold through fd */
         float nx = h->side == 0 ? (dx < 0 ? 1.f : -1.f) : 0.f, ny = h->side == 1 ? (dy < 0 ? 1.f : -1.f) : 0.f, nz = h->side == 2 ? (dz < 0 ? 1.f : -1.f) : 0.f;
         float fd = nx * sun_L[0] + ny * sun_L[1] + nz * sun_L[2];   /* the face toward the sun: 0 face on, 1 square in it */
         float px = hx + cam.bx + nx * 0.02f, py = hy + ny * 0.02f, pz = hz + cam.bz + nz * 0.02f;
@@ -3018,7 +3019,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
         if (sh) { s->k = s->k * SUN_K >> 8; s->key ^= 1 << 27; }
         else if (sun_warm && !s->fire && !(s->key & 1 << 30) && fd > 0.25f) s->fire = 3;   /* the low sun's beam: the face the sun lights leans gold, the shade keeps the sky's blue; no key bit (the grid dithers the seam) */
     }
-    if (tf < AO_NEAR && !GOV_LT(LT_AO) && s->k >= 13 && !sub && h->side != 3 && h->b != WATER && !(bflag[h->b] & (F_LIGHT | F_GLOW | F_CROSS))) {   /* ambient occlusion: a face is darker toward a corner where blocks meet (0fps's vertex AO, read here at the sample's own spot, so the grid's blend makes it smooth) */
+    if (tf < AO_NEAR && !GOV_LT(LT_AO) && s->k >= 13 && !sub && h->side != 3 && h->b != WATER && !(bf & (F_LIGHT | F_GLOW | F_CROSS))) {   /* ambient occlusion: a face is darker toward a corner where blocks meet (0fps's vertex AO, read here at the sample's own spot, so the grid's blend makes it smooth) */
         ST(AO_RAYS);
         int ua = h->side == 0 ? 2 : 0, va = h->side == 1 ? 2 : 1;       /* the face's two axes (0 x, 1 y, 2 z) */
         int fu = (int)((u - (float)ffloor(u)) * 256.0f), fv = (int)((v - (float)ffloor(v)) * 256.0f);
