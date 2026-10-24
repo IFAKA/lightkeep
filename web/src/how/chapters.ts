@@ -61,8 +61,8 @@ export const CHAPTERS: Chapter[] = [
       { say: 'Read what each level gives up.' },
       { say: 'Bars above the 33.3 line are too slow. Watch them sink under it as detail goes.' }] },
   { pic: 'forecast', caption: 'A thermometer you read, a forecast you only trust so far, and a socket where the real chip is not plugged in yet.',
-    guess: { q: 'In the model, does one still frame of the shipped game fit in 33.3 ms?', opts: () => ['Well under it', 'A little over it', 'Double it'], right: 1,
-      why: (v) => `A little over: ${g(v, 'far.on', '34.3')} ms median, ${g(v, 'far.p95', '45.0')} ms at the 95th percentile. And no real board has run it, so this is a model.` },
+    guess: { q: 'In the model, does one still frame of the shipped game fit in 33.3 ms?', opts: () => ['Well under it', 'About at it, over on the worst frames', 'Double it'], right: 1,
+      why: (v) => `About at it: ${g(v, 'far.on', '33.0')} ms median, but ${g(v, 'far.p95', '42.2')} ms at the 95th percentile, so the worst frames are over. And no real board has run it, so this is a model.` },
     steps: [{ say: 'Read the three boxes: what was measured, what is modelled, and what was never done.' },
       { say: 'The gauge is the model&rsquo;s still frame against the 33.3 ms target.'.replace('&rsquo;', '’') }] },
 ];

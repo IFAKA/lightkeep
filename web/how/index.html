@@ -92,7 +92,7 @@
   <div class="src">
     <ul class="plain"><li>With blocks it cannot: real blocks are only marched out to 20.</li><li>Past that a second, coarse map takes over: one height per 4 x 4 blocks, in a grid of 28 x 28 cells, drawn as flat colour.</li><li><b>Fog</b> fades far things toward the sky&rsquo;s colour and hides the seam. It is whole at 56 blocks.</li></ul>
     <p class="remember"><span class="lbl">Remember</span> Twenty blocks of real blocks, then cardboard out to 56.</p>
-    <p class="cost"><span class="lbl">What that cost</span><span class="statchip">784<small>bytes of memory</small></span><span class="costt">One still frame costs <span data-fill="far.on">34.3</span> ms with the far view and <span data-fill="far.off">29.6</span> ms without: the horizon is worth about <span data-fill="far.diff">4.7</span> ms, in the model.</span></p>
+    <p class="cost"><span class="lbl">What that cost</span><span class="statchip">784<small>bytes of memory</small></span><span class="costt">One still frame costs <span data-fill="far.on">33.0</span> ms with the far view and <span data-fill="far.off">31.8</span> ms without: the horizon is worth about <span data-fill="far.diff">1.2</span> ms, in the model.</span></p>
     <details class="more"><summary>Details</summary><div class="more-in"><p>28 x 28 = 784 cells at one byte each; 28 / 2 x 4 = 56 blocks. The code refuses a real-block reach bigger than 20. Fog costs nothing extra to draw. The two times are model figures for one still camera, not a walk.</p></div></details>
   </div>
 </section>
@@ -119,7 +119,7 @@
   <div class="src">
     <ul class="plain"><li>A busy frame, like a night full of torches, can cost more than 33.3 ms.</li><li>A small controller, the <b>governor</b>, looks at what the last frame cost and picks one of 14 detail levels. Cheap-to-lose things go first (corner shade, the water mirror), resolution last.</li><li>When the frame is light again it climbs back one level at a time.</li></ul>
     <p class="remember"><span class="lbl">Remember</span> Too slow: drop detail a notch. Fast again: climb back.</p>
-    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="gov.l0">55.7</b> to <b data-fill="gov.l13">24.7</b><small>ms, level 0 to level 13 (model)</small></span><span class="costt">One fixed camera, in the model. The price is a blockier picture for a few frames.</span></p>
+    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="gov.l0">56.4</b> to <b data-fill="gov.l13">25.1</b><small>ms, level 0 to level 13 (model)</small></span><span class="costt">One fixed camera, in the model. The price is a blockier picture for a few frames.</span></p>
     <details class="more"><summary>Details</summary><div class="more-in"><p>These bars come from builds with the governor compiled in. The 34.3 ms of the shipped setting in the next question is a different build with the governor off, so do not subtract one from the other.</p><p>Not verified: the order of levels 5, 6 and 7 is inferred from the table row in PICO.md.</p></div></details>
   </div>
 </section>
@@ -128,7 +128,7 @@
   <div class="src">
     <ul class="plain"><li>What is <b>measured</b>: the pictures, counts and checks come from the real engine running on a Mac.</li><li>What is <b>modelled</b>: every time on the Pico 2. An emulator (QEMU) counts the instructions the chip would run, and they are turned into milliseconds at 250 MHz.</li><li>No board has run the game.</li></ul>
     <p class="remember"><span class="lbl">Remember</span> Counts are measured. Times are a model. No board has run it yet.</p>
-    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="far.on">34.3</b><small>ms median, still frame (model)</small></span><span class="costt">The target is 33.3 ms and the 95th percentile is <span data-fill="far.p95">45.0</span> ms. The governor exists to close that gap, and it too is only tested in the model.</span></p>
+    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="far.on">33.0</b><small>ms median, still frame (model)</small></span><span class="costt">The target is 33.3 ms and the 95th percentile is <span data-fill="far.p95">42.2</span> ms. The governor exists to close that gap, and it too is only tested in the model.</span></p>
     <details class="more"><summary>Details</summary><div class="more-in"><p>The model: QEMU Cortex-M33 instruction counts, with drawing at 1.5 cycles an instruction (code in fast RAM) and the rest at 4.4 (code in flash). PICO.md says the model likely under-counts flash stalls. The 250 MHz is an overclock; stock is 150 and nothing here was measured at 150.</p></div></details>
   </div>
 </section>
