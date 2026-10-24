@@ -45,14 +45,13 @@ static inline edit_t *edit_find_h(int x, int y, int z) { SH_RD(SHK_EDIT, x, y, z
 #define SKY_R  6                           /* skylight reaches this far sideways (blocks) */
 extern uint8_t  colh[WIN * WIN], colhd[WIN * WIN][SKY_R], ctop[WIN * WIN];   /* ctop: highest block of any kind + 1 */
 extern uint32_t ctop_ver;
-#define CTOP_DIRTY 10                      /* the columns (ring slots) changed since the sun map last looked, if few: it makes only their share again */
-extern uint16_t ctop_dirty[CTOP_DIRTY];
-extern uint8_t  ctop_nd;                   /* how many; more than CTOP_DIRTY: too many to list, the map is made whole */
+extern uint8_t  ctop_bits[WIN * WIN / 8];  /* the columns (ring slots) changed since the sun map last looked, a bit each: it makes only their share again */
+extern bool     ctop_any;                  /* any bit set */
 static inline void ctop_mark(int col)
 {
     ctop_ver++;
-    if (ctop_nd && ctop_nd <= CTOP_DIRTY && ctop_dirty[ctop_nd - 1] == col) return;
-    if (ctop_nd < CTOP_DIRTY) ctop_dirty[ctop_nd++] = (uint16_t)col; else ctop_nd = CTOP_DIRTY + 1;
+    ctop_bits[col >> 3] |= (uint8_t)(1 << (col & 7));
+    ctop_any = true;
 }
 extern int      ox, oz, rox, roz, top;
 extern bool     ar_walls;                  /* an arrival's unmade ring: get() reads it as bedrock (world_arrive) */

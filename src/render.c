@@ -3730,7 +3730,7 @@ static void sm_build(void)
     sm.ok = false; return;
 #endif
     if (!sun_on) { sm.ok = false; return; }
-    if (sm_current()) { ctop_nd = 0; return; }
+    if (sm_current()) { if (ctop_any) { memset(ctop_bits, 0, sizeof ctop_bits); ctop_any = false; } return; }
     _Static_assert(sizeof row_bufs[0] >= WIN * WIN, "the sun map's scratch");
     uint8_t *M = (uint8_t *)row_bufs[0];                  /* (the strips' row buffers are free till the frame's first strip) */
     ST(SM_BUILD);
@@ -3739,28 +3739,52 @@ static void sm_build(void)
 #endif
     /* Only blocks came or went (same window, same sun): an entry is a function of the columns the sun's steps reach from it, and of its own
      * column, so only the entries up-sun of a changed column (and its own) are made again; the rest are as a whole build would make them. */
-    bool part = sm.ok && ctop_nd <= CTOP_DIRTY && sm.ox == ox && sm.oz == oz && sm.rox == rox && sm.roz == roz &&
-                fabsf(sun_L[0] - sm.L[0]) <= SM_E && fabsf(sun_L[1] - sm.L[1]) <= SM_E && fabsf(sun_L[2] - sm.L[2]) <= SM_E;
+    bool part = sm.ok && fabsf(sun_L[0] - sm.L[0]) <= SM_E && fabsf(sun_L[1] - sm.L[1]) <= SM_E && fabsf(sun_L[2] - sm.L[2]) <= SM_E;
+    const int oox = sm.ox, ooz = sm.oz;                    /* (the window the map was made for) */
     sm.ox = ox; sm.oz = oz; sm.rox = rox; sm.roz = roz; sm.ver = ctop_ver;
     if (!part) for (int i = 0; i < 3; i++) sm.L[i] = sun_L[i];
     sm_steps_t S;
     sm_steps(&S);
     sm_highest(M);
     if (part) {
-        for (int i = 0; i < ctop_nd; i++) {
-            int u = ctop_dirty[i] % WIN - rox, v = ctop_dirty[i] / WIN - roz;
-            if (u < 0) u += WIN;
-            if (v < 0) v += WIN;
-            sm_entry(M, &S, u, v);
-            for (int k = 0; k < S.ns; k++)
-                for (int vv = v - S.vhi[k]; vv <= v - S.vlo[k]; vv++)
-                    for (int uu = u - S.uhi[k]; uu <= u - S.ulo[k]; uu++)
-                        if ((unsigned)uu < WIN && (unsigned)vv < WIN) sm_entry(M, &S, uu, vv);
+        /* An entry is a function of the world columns its steps reach, of its own column, and of whether every step is inside the window. So
+         * the ones to make again are: those up-sun of a changed column or of a column that came into the window (and those columns' own),
+         * and those whose "every step is inside" turned over with the window's move. Each once. */
+        uint8_t need[WIN * WIN / 8], dirty[WIN * WIN / 8];
+        memset(need, 0, sizeof need);
+        if (ctop_any) { memcpy(dirty, ctop_bits, sizeof dirty); memset(ctop_bits, 0, sizeof ctop_bits); ctop_any = false; } else memset(dirty, 0, sizeof dirty);
+        #define SM_NEED(u, v) (need[((v) * WIN + (u)) >> 3] |= (uint8_t)(1 << (((v) * WIN + (u)) & 7)))
+        #define SM_NEED_REACH(u, v) do { SM_NEED(u, v); \
+            for (int k = 0; k < S.ns; k++) \
+                for (int vv = (v) - S.vhi[k]; vv <= (v) - S.vlo[k]; vv++) \
+                    for (int uu = (u) - S.uhi[k]; uu <= (u) - S.ulo[k]; uu++) \
+                        if ((unsigned)uu < WIN && (unsigned)vv < WIN) SM_NEED(uu, vv); } while (0)
+        for (int c = 0; c < WIN * WIN; c++)
+            if (dirty[c >> 3] && (dirty[c >> 3] >> (c & 7) & 1)) {
+                int u = c % WIN - rox, v = c / WIN - roz;
+                if (u < 0) u += WIN;
+                if (v < 0) v += WIN;
+                SM_NEED_REACH(u, v);
+            }
+        if (ox != oox || oz != ooz) for (int v = 0; v < WIN; v++) {
+            const bool zin = (unsigned)(oz + v - ooz) < WIN, vin = v >= S.v0 && v <= S.v1;
+            const int dv = oz + v - ooz;
+            for (int u = 0; u < WIN; u++) {
+                const int du = ox + u - oox;
+                if (!zin || (unsigned)du >= WIN) { SM_NEED_REACH(u, v); continue; }   /* (came into the window) */
+                bool now = vin && u >= S.u0 && u <= S.u1, was = dv >= S.v0 && dv <= S.v1 && du >= S.u0 && du <= S.u1;
+                if (now != was) SM_NEED(u, v);
+            }
         }
-    } else
+        for (int e = 0; e < WIN * WIN; e++)
+            if (need[e >> 3] && (need[e >> 3] >> (e & 7) & 1)) sm_entry(M, &S, e % WIN, e / WIN);
+        #undef SM_NEED_REACH
+        #undef SM_NEED
+    } else {
+        memset(ctop_bits, 0, sizeof ctop_bits); ctop_any = false;
         for (int v = 0; v < WIN; v++)
             for (int u = 0; u < WIN; u++) sm_entry(M, &S, u, v);
-    ctop_nd = 0;
+    }
     sm.ok = true;
 #ifdef LK_SM_CHECK                                         /* (a test build: the map made in part is the map made whole) */
     if (part) {
