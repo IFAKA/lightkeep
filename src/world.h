@@ -336,6 +336,8 @@ int  far_empty(void);                      /* (test) cells not made yet */
 void far_reset(void);                      /* forget the grid (a new world) */
 void far_shell(int cx0, int cz0, int top);  /* a photo's shell: an empty grid at this corner (its cells are put in far_g; far_reset after: the update makes it again) */
 static inline int far_slot(int cx, int cz) { int a = cx % FAR_C, b = cz % FAR_C; return (b < 0 ? b + FAR_C : b) * FAR_C + (a < 0 ? a + FAR_C : a); }
+#else
+int  far_job_n(void);                       /* (LK_FAR=0: world.c has a stub; the governor's budget still asks) */
 #endif
 void world_stream_flush(void);              /* the rows still being made, made now (a test, a save, a teleport) */
 void world_job(void);                       /* make the columns the update picked (game_job: any core, while the frame draws; touches only the window's edge) */
