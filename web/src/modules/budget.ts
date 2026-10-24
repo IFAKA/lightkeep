@@ -4,15 +4,15 @@ import { h, loop, fmt, fmtI, fitCanvas, clamp, more, hasFile, fit } from '../lib
 import { PHASES } from '../lib/phases';
 import { pal } from '../lib/pal';
 
-export default async function init(stage: HTMLElement) {
-  const b = await json<Budget>('budget.json');
+export default async function init(stage: HTMLElement, hard = false) {
+  const b = await json<Budget>(hard ? 'budget_hard.json' : 'budget.json');
   if (!b || !b.frames?.length) return false;
   const N = b.frames.length, LIM = b.frame_budget_ms || FACTS.frameMs, OVER = LIM + 0.1;
   const over = b.frames.filter((f) => f.frame_ms > OVER).length;
   const cpuMax = Math.max(...b.frames.map((f) => f.cpu_ms));
-  let cur = 0, playing = false, acc = 0;
+  let cur = 0, playing = false, acc = 0, dead = false;
   /* clips/budget_walk.mp4: the same run's own frames (pico-play --rawseq), budget frame i = video frame i, so the picture follows the playhead */
-  const vurl = dataUrl('clips/budget_walk.mp4'), VFPS = 30;
+  const vurl = dataUrl(hard ? 'clips/budget_hard.mp4' : 'clips/budget_walk.mp4'), VFPS = 30;
   const hasVideo = await hasFile(vurl, 'video');
   let vid: HTMLVideoElement | null = null;
   if (hasVideo) {
@@ -30,6 +30,8 @@ export default async function init(stage: HTMLElement) {
     legend.append(h('li', { title: p.note }, h('b', { style: `background:${p.color}` }), h('span', { class: 'pn', text: p.label }), h('span', { class: 'pt' }, i), v));
     return { p, i, v };
   });
+  const swap = h('button', { class: 'chip', type: 'button', text: hard ? 'Back to the walk' : 'Show me the hardest place' });
+  swap.addEventListener('click', () => { dead = true; stage.replaceChildren(); stage.classList.remove('bud'); void init(stage, !hard); });
   const slider = h('input', { type: 'range', min: 0, max: N - 1, value: 0, 'aria-label': 'Frame number' }) as HTMLInputElement;
   const cv = h('canvas', { class: 'spark', 'aria-hidden': 'true' });
 
@@ -42,10 +44,10 @@ export default async function init(stage: HTMLElement) {
     h('div', { class: 'bud-top' },
       h('div', {}, h('div', { class: 'lbl', text: 'CPU time, this frame' }), ms),
       h('div', {}, h('div', { class: 'lbl', text: 'RAM budget' }), h('div', { class: 'bigms ram', text: fmtI(FACTS.ramBudget), 'aria-label': `${fmtI(FACTS.ramBudget)} bytes` }, h('small', { text: 'B' }))),
-      h('div', { class: 'bud-side' }, status, spare, play)),
+      h('div', { class: 'bud-side' }, status, spare, play, swap)),
     h('div', { class: 'vis fill' }, cv), slider,
     legend,
-    more(`${over} of ${N} recorded frames took longer than ${LIM} ms (walking forward while turning). Red line: ${LIM} ms. Bars: the model's CPU time per frame; red where the frame took longer.`,
+    more(`${over} of ${N} recorded frames took longer than ${LIM} ms (${hard ? 'swimming and turning against a cliff under water, the worst of the places tried' : 'walking forward while turning'}). Red line: ${LIM} ms. Bars: the model's CPU time per frame; red where the frame took longer.`,
       'The phase bars overlap in time, so they do not add up to the frame, and each is shown against 33.3 ms.',
       'Drag the graph, or use the arrow keys on the slider.',
       vid ? 'The numbers and the picture are one recorded run on a model of the Pico 2: the picture is that run’s own frames, one for each bar, taken from the model’s screen. It is not a live feed and not a real board.' : 'The numbers are replayed from a recorded walk on a model of the Pico 2. They are not a live feed and not a real board.',
@@ -86,7 +88,7 @@ export default async function init(stage: HTMLElement) {
   cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); scrub(e); cv.onpointermove = scrub; });
   cv.addEventListener('pointerup', () => (cv.onpointermove = null));
   play.addEventListener('click', () => { playing = !playing; play.setAttribute('aria-pressed', String(playing)); play.textContent = playing ? 'Pause' : 'Replay'; });
-  loop(stage, (_t, dt) => { if (!playing) return; acc += dt; while (acc >= 33.3) { acc -= 33.3; set((cur + 1) % N); } });
+  loop(stage, (_t, dt) => { if (dead || !playing) return; acc += dt; while (acc >= 33.3) { acc -= 33.3; set((cur + 1) % N); } });
   // open on a typical frame (the one nearest the median), never on a spike: the worst frames are one drag away
   const med = [...b.frames.map((f) => f.cpu_ms)].sort((x, y) => x - y)[Math.floor(N / 2)];
   set(b.frames.reduce((best, f, i) => (Math.abs(f.cpu_ms - med) < Math.abs(b.frames[best].cpu_ms - med) ? i : best), 0));

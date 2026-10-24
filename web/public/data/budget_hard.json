@@ -1,0 +1,5432 @@
+{
+ "scene": "cavet8",
+ "frame_budget_ms": 33.33,
+ "frames": [
+  {
+   "frame": 1,
+   "sim": 2.562,
+   "stream": 3.627,
+   "draw": 33.996,
+   "cpu_ms": 21.37,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 36400,
+    "audio": 109150,
+    "draw": 5665950,
+    "job": 206100
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 2,
+   "sim": 2.274,
+   "stream": 3.0,
+   "draw": 33.989,
+   "cpu_ms": 20.77,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 48900,
+    "audio": 80300,
+    "draw": 5664850,
+    "job": 170450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 3,
+   "sim": 2.902,
+   "stream": 3.308,
+   "draw": 34.027,
+   "cpu_ms": 21.57,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 80550,
+    "audio": 84350,
+    "draw": 5671200,
+    "job": 187950
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 4,
+   "sim": 3.176,
+   "stream": 2.027,
+   "draw": 33.822,
+   "cpu_ms": 21.1,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 64950,
+    "audio": 115500,
+    "draw": 5637050,
+    "job": 115150
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 5,
+   "sim": 3.721,
+   "stream": 3.357,
+   "draw": 33.783,
+   "cpu_ms": 22.29,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 106150,
+    "audio": 105250,
+    "draw": 5630550,
+    "job": 190750
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 6,
+   "sim": 3.435,
+   "stream": 4.509,
+   "draw": 33.141,
+   "cpu_ms": 22.26,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 115150,
+    "audio": 80000,
+    "draw": 5523450,
+    "job": 256200
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 7,
+   "sim": 3.631,
+   "stream": 3.71,
+   "draw": 33.26,
+   "cpu_ms": 22.12,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 118750,
+    "audio": 87550,
+    "draw": 5543350,
+    "job": 210800
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 8,
+   "sim": 3.848,
+   "stream": 3.705,
+   "draw": 33.118,
+   "cpu_ms": 22.26,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 103400,
+    "audio": 115250,
+    "draw": 5519650,
+    "job": 210500
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 9,
+   "sim": 3.652,
+   "stream": 2.809,
+   "draw": 26.042,
+   "cpu_ms": 18.08,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 92100,
+    "audio": 115400,
+    "draw": 4340400,
+    "job": 159600
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 10,
+   "sim": 3.817,
+   "stream": 3.314,
+   "draw": 26.115,
+   "cpu_ms": 18.53,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 101450,
+    "audio": 115400,
+    "draw": 4352550,
+    "job": 188300
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 11,
+   "sim": 2.702,
+   "stream": 1.62,
+   "draw": 26.236,
+   "cpu_ms": 16.63,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 38150,
+    "audio": 115400,
+    "draw": 4372650,
+    "job": 92050
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 12,
+   "sim": 3.123,
+   "stream": 3.337,
+   "draw": 26.197,
+   "cpu_ms": 17.89,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 63850,
+    "audio": 113600,
+    "draw": 4366100,
+    "job": 189600
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 13,
+   "sim": 4.917,
+   "stream": 5.488,
+   "draw": 26.468,
+   "cpu_ms": 20.89,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 174450,
+    "audio": 104900,
+    "draw": 4411400,
+    "job": 311800
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 14,
+   "sim": 4.137,
+   "stream": 3.728,
+   "draw": 26.041,
+   "cpu_ms": 19.02,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 159050,
+    "audio": 76000,
+    "draw": 4340100,
+    "job": 211800
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 15,
+   "sim": 4.606,
+   "stream": 3.923,
+   "draw": 26.351,
+   "cpu_ms": 19.74,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 185700,
+    "audio": 76000,
+    "draw": 4391750,
+    "job": 222900
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 16,
+   "sim": 3.3,
+   "stream": 3.168,
+   "draw": 26.33,
+   "cpu_ms": 18.05,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 111500,
+    "audio": 76000,
+    "draw": 4388300,
+    "job": 180000
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 17,
+   "sim": 2.183,
+   "stream": 3.168,
+   "draw": 26.704,
+   "cpu_ms": 17.12,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 48000,
+    "audio": 76050,
+    "draw": 4450600,
+    "job": 180000
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 18,
+   "sim": 3.231,
+   "stream": 3.884,
+   "draw": 26.601,
+   "cpu_ms": 18.47,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 107550,
+    "audio": 76050,
+    "draw": 4433450,
+    "job": 220700
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 19,
+   "sim": 4.243,
+   "stream": 1.851,
+   "draw": 26.869,
+   "cpu_ms": 18.6,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 165100,
+    "audio": 76000,
+    "draw": 4478200,
+    "job": 105150
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 20,
+   "sim": 2.468,
+   "stream": 3.082,
+   "draw": 26.575,
+   "cpu_ms": 17.3,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 64250,
+    "audio": 75950,
+    "draw": 4429200,
+    "job": 175100
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 21,
+   "sim": 6.643,
+   "stream": 4.761,
+   "draw": 26.469,
+   "cpu_ms": 22.26,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 191750,
+    "audio": 185700,
+    "draw": 4411500,
+    "job": 270500
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 22,
+   "sim": 5.812,
+   "stream": 3.366,
+   "draw": 26.459,
+   "cpu_ms": 20.72,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 156850,
+    "audio": 173400,
+    "draw": 4409750,
+    "job": 191250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 23,
+   "sim": 5.85,
+   "stream": 2.563,
+   "draw": 25.824,
+   "cpu_ms": 20.04,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 184150,
+    "audio": 148250,
+    "draw": 4303950,
+    "job": 145650
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 24,
+   "sim": 4.186,
+   "stream": 2.664,
+   "draw": 25.468,
+   "cpu_ms": 18.25,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 142300,
+    "audio": 95550,
+    "draw": 4244750,
+    "job": 151350
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 25,
+   "sim": 2.52,
+   "stream": 2.79,
+   "draw": 25.393,
+   "cpu_ms": 16.61,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 66800,
+    "audio": 76400,
+    "draw": 4232250,
+    "job": 158500
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 26,
+   "sim": 3.252,
+   "stream": 2.585,
+   "draw": 26.092,
+   "cpu_ms": 17.59,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 108700,
+    "audio": 76100,
+    "draw": 4348600,
+    "job": 146850
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 27,
+   "sim": 3.744,
+   "stream": 3.752,
+   "draw": 27.026,
+   "cpu_ms": 19.13,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 136100,
+    "audio": 76600,
+    "draw": 4504250,
+    "job": 213200
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 28,
+   "sim": 2.299,
+   "stream": 1.834,
+   "draw": 27.181,
+   "cpu_ms": 16.81,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 53950,
+    "audio": 76700,
+    "draw": 4530100,
+    "job": 104200
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 29,
+   "sim": 4.257,
+   "stream": 3.45,
+   "draw": 27.408,
+   "cpu_ms": 19.69,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 165150,
+    "audio": 76750,
+    "draw": 4568000,
+    "job": 196050
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 30,
+   "sim": 3.983,
+   "stream": 4.455,
+   "draw": 27.125,
+   "cpu_ms": 19.77,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 149550,
+    "audio": 76750,
+    "draw": 4520800,
+    "job": 253100
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 31,
+   "sim": 4.463,
+   "stream": 4.517,
+   "draw": 27.347,
+   "cpu_ms": 20.4,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 176850,
+    "audio": 76750,
+    "draw": 4557900,
+    "job": 256650
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 32,
+   "sim": 4.241,
+   "stream": 3.506,
+   "draw": 27.434,
+   "cpu_ms": 19.71,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 164250,
+    "audio": 76700,
+    "draw": 4572400,
+    "job": 199200
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 33,
+   "sim": 4.07,
+   "stream": 3.746,
+   "draw": 27.984,
+   "cpu_ms": 19.93,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 154500,
+    "audio": 76750,
+    "draw": 4663950,
+    "job": 212850
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 34,
+   "sim": 3.541,
+   "stream": 4.408,
+   "draw": 27.98,
+   "cpu_ms": 19.73,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 124450,
+    "audio": 76750,
+    "draw": 4663300,
+    "job": 250450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 35,
+   "sim": 4.434,
+   "stream": 4.239,
+   "draw": 28.464,
+   "cpu_ms": 20.79,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 175200,
+    "audio": 76750,
+    "draw": 4744050,
+    "job": 240850
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 36,
+   "sim": 2.434,
+   "stream": 5.213,
+   "draw": 28.856,
+   "cpu_ms": 19.47,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 61600,
+    "audio": 76700,
+    "draw": 4809300,
+    "job": 296200
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 37,
+   "sim": 3.889,
+   "stream": 4.511,
+   "draw": 29.039,
+   "cpu_ms": 20.66,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 144250,
+    "audio": 76700,
+    "draw": 4839850,
+    "job": 256300
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 38,
+   "sim": 4.723,
+   "stream": 8.304,
+   "draw": 28.843,
+   "cpu_ms": 23.3,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 191600,
+    "audio": 76750,
+    "draw": 4807150,
+    "job": 471800
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 39,
+   "sim": 4.823,
+   "stream": 6.576,
+   "draw": 29.57,
+   "cpu_ms": 22.9,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 197300,
+    "audio": 76750,
+    "draw": 4928250,
+    "job": 373650
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 40,
+   "sim": 4.204,
+   "stream": 5.19,
+   "draw": 29.206,
+   "cpu_ms": 21.4,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 162150,
+    "audio": 76700,
+    "draw": 4867750,
+    "job": 294900
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 41,
+   "sim": 4.349,
+   "stream": 4.961,
+   "draw": 29.583,
+   "cpu_ms": 21.62,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 170350,
+    "audio": 76750,
+    "draw": 4930450,
+    "job": 281850
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 42,
+   "sim": 3.504,
+   "stream": 5.878,
+   "draw": 30.07,
+   "cpu_ms": 21.48,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 122350,
+    "audio": 76750,
+    "draw": 5011600,
+    "job": 333950
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 43,
+   "sim": 3.986,
+   "stream": 5.394,
+   "draw": 29.638,
+   "cpu_ms": 21.5,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 149700,
+    "audio": 76750,
+    "draw": 4939600,
+    "job": 306450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 44,
+   "sim": 4.32,
+   "stream": 5.161,
+   "draw": 29.952,
+   "cpu_ms": 21.88,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 168750,
+    "audio": 76700,
+    "draw": 4991950,
+    "job": 293250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 45,
+   "sim": 4.659,
+   "stream": 7.783,
+   "draw": 29.392,
+   "cpu_ms": 23.25,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 187950,
+    "audio": 76750,
+    "draw": 4898700,
+    "job": 442200
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 46,
+   "sim": 5.225,
+   "stream": 12.501,
+   "draw": 28.8,
+   "cpu_ms": 25.88,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 220150,
+    "audio": 76750,
+    "draw": 4799950,
+    "job": 710300
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 47,
+   "sim": 5.891,
+   "stream": 7.488,
+   "draw": 28.268,
+   "cpu_ms": 23.77,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 258000,
+    "audio": 76700,
+    "draw": 4711300,
+    "job": 425450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 48,
+   "sim": 4.696,
+   "stream": 5.807,
+   "draw": 28.207,
+   "cpu_ms": 21.7,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 190100,
+    "audio": 76700,
+    "draw": 4701200,
+    "job": 329950
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 49,
+   "sim": 3.522,
+   "stream": 9.258,
+   "draw": 27.675,
+   "cpu_ms": 21.99,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 123350,
+    "audio": 76750,
+    "draw": 4612450,
+    "job": 526050
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 50,
+   "sim": 4.446,
+   "stream": 3.035,
+   "draw": 27.228,
+   "cpu_ms": 19.58,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 175850,
+    "audio": 76750,
+    "draw": 4538000,
+    "job": 172450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 51,
+   "sim": 3.318,
+   "stream": 9.505,
+   "draw": 27.599,
+   "cpu_ms": 21.87,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 111800,
+    "audio": 76750,
+    "draw": 4599850,
+    "job": 540050
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 52,
+   "sim": 5.482,
+   "stream": 14.795,
+   "draw": 27.51,
+   "cpu_ms": 26.64,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 234800,
+    "audio": 76700,
+    "draw": 4585050,
+    "job": 840650
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 53,
+   "sim": 5.314,
+   "stream": 15.466,
+   "draw": 27.062,
+   "cpu_ms": 26.58,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 225200,
+    "audio": 76750,
+    "draw": 4510350,
+    "job": 878750
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 54,
+   "sim": 4.639,
+   "stream": 10.861,
+   "draw": 26.777,
+   "cpu_ms": 23.46,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 186850,
+    "audio": 76750,
+    "draw": 4462900,
+    "job": 617100
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 55,
+   "sim": 4.981,
+   "stream": 9.424,
+   "draw": 30.907,
+   "cpu_ms": 25.15,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 206250,
+    "audio": 76750,
+    "draw": 5151150,
+    "job": 535450
+   },
+   "dirty_rects": 1,
+   "governor_level": 268
+  },
+  {
+   "frame": 56,
+   "sim": 3.451,
+   "stream": 3.935,
+   "draw": 29.956,
+   "cpu_ms": 20.4,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 119450,
+    "audio": 76650,
+    "draw": 4992600,
+    "job": 223600
+   },
+   "dirty_rects": 1,
+   "governor_level": 268
+  },
+  {
+   "frame": 57,
+   "sim": 3.982,
+   "stream": 6.758,
+   "draw": 30.76,
+   "cpu_ms": 22.74,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 149500,
+    "audio": 76750,
+    "draw": 5126700,
+    "job": 383950
+   },
+   "dirty_rects": 1,
+   "governor_level": 268
+  },
+  {
+   "frame": 58,
+   "sim": 5.454,
+   "stream": 13.877,
+   "draw": 31.346,
+   "cpu_ms": 28.07,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 233150,
+    "audio": 76750,
+    "draw": 5224350,
+    "job": 788450
+   },
+   "dirty_rects": 1,
+   "governor_level": 268
+  },
+  {
+   "frame": 59,
+   "sim": 7.101,
+   "stream": 16.127,
+   "draw": 31.093,
+   "cpu_ms": 30.71,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 242700,
+    "audio": 160750,
+    "draw": 5182100,
+    "job": 916300
+   },
+   "dirty_rects": 1,
+   "governor_level": 268
+  },
+  {
+   "frame": 60,
+   "sim": 5.271,
+   "stream": 11.674,
+   "draw": 31.261,
+   "cpu_ms": 26.74,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 179400,
+    "audio": 120100,
+    "draw": 5210200,
+    "job": 663300
+   },
+   "dirty_rects": 1,
+   "governor_level": 268
+  },
+  {
+   "frame": 61,
+   "sim": 7.164,
+   "stream": 9.219,
+   "draw": 30.899,
+   "cpu_ms": 27.22,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 250300,
+    "audio": 156750,
+    "draw": 5149900,
+    "job": 523800
+   },
+   "dirty_rects": 1,
+   "governor_level": 268
+  },
+  {
+   "frame": 62,
+   "sim": 4.662,
+   "stream": 10.589,
+   "draw": 30.904,
+   "cpu_ms": 25.41,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 125950,
+    "audio": 138950,
+    "draw": 5150650,
+    "job": 601650
+   },
+   "dirty_rects": 1,
+   "governor_level": 268
+  },
+  {
+   "frame": 63,
+   "sim": 4.074,
+   "stream": 2.149,
+   "draw": 30.256,
+   "cpu_ms": 20.28,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 119200,
+    "audio": 112250,
+    "draw": 5042600,
+    "job": 122100
+   },
+   "dirty_rects": 1,
+   "governor_level": 268
+  },
+  {
+   "frame": 64,
+   "sim": 4.203,
+   "stream": 6.623,
+   "draw": 37.764,
+   "cpu_ms": 26.4,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 140450,
+    "audio": 98350,
+    "draw": 6293950,
+    "job": 376300
+   },
+   "dirty_rects": 1,
+   "governor_level": 267
+  },
+  {
+   "frame": 65,
+   "sim": 6.778,
+   "stream": 14.428,
+   "draw": 37.899,
+   "cpu_ms": 32.94,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 300800,
+    "audio": 84300,
+    "draw": 6316500,
+    "job": 819750
+   },
+   "dirty_rects": 1,
+   "governor_level": 267
+  },
+  {
+   "frame": 66,
+   "sim": 6.486,
+   "stream": 6.27,
+   "draw": 39.104,
+   "cpu_ms": 29.17,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 171700,
+    "audio": 196800,
+    "draw": 6517300,
+    "job": 356250
+   },
+   "dirty_rects": 1,
+   "governor_level": 267
+  },
+  {
+   "frame": 67,
+   "sim": 5.497,
+   "stream": 9.555,
+   "draw": 40.193,
+   "cpu_ms": 30.37,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 170200,
+    "audio": 142150,
+    "draw": 6698750,
+    "job": 542900
+   },
+   "dirty_rects": 1,
+   "governor_level": 267
+  },
+  {
+   "frame": 68,
+   "sim": 6.134,
+   "stream": 8.161,
+   "draw": 40.116,
+   "cpu_ms": 30.27,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 219350,
+    "audio": 129200,
+    "draw": 6686050,
+    "job": 463700
+   },
+   "dirty_rects": 1,
+   "governor_level": 267
+  },
+  {
+   "frame": 69,
+   "sim": 4.203,
+   "stream": 7.038,
+   "draw": 43.597,
+   "cpu_ms": 29.52,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 92150,
+    "audio": 146650,
+    "draw": 7266200,
+    "job": 399900
+   },
+   "dirty_rects": 1,
+   "governor_level": 267
+  },
+  {
+   "frame": 70,
+   "sim": 4.223,
+   "stream": 6.249,
+   "draw": 44.191,
+   "cpu_ms": 29.44,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 119950,
+    "audio": 120000,
+    "draw": 7365250,
+    "job": 355050
+   },
+   "dirty_rects": 1,
+   "governor_level": 267
+  },
+  {
+   "frame": 71,
+   "sim": 5.1,
+   "stream": 5.955,
+   "draw": 47.248,
+   "cpu_ms": 31.7,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 169650,
+    "audio": 120100,
+    "draw": 7874750,
+    "job": 338350
+   },
+   "dirty_rects": 1,
+   "governor_level": 267
+  },
+  {
+   "frame": 72,
+   "sim": 5.618,
+   "stream": 6.114,
+   "draw": 46.592,
+   "cpu_ms": 31.97,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 199200,
+    "audio": 120000,
+    "draw": 7765250,
+    "job": 347400
+   },
+   "dirty_rects": 1,
+   "governor_level": 267
+  },
+  {
+   "frame": 73,
+   "sim": 5.02,
+   "stream": 2.298,
+   "draw": 43.05,
+   "cpu_ms": 27.69,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 165300,
+    "audio": 119950,
+    "draw": 7174950,
+    "job": 130550
+   },
+   "dirty_rects": 1,
+   "governor_level": 268
+  },
+  {
+   "frame": 74,
+   "sim": 3.69,
+   "stream": 4.717,
+   "draw": 43.582,
+   "cpu_ms": 27.84,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 89600,
+    "audio": 120050,
+    "draw": 7263600,
+    "job": 268000
+   },
+   "dirty_rects": 1,
+   "governor_level": 268
+  },
+  {
+   "frame": 75,
+   "sim": 3.561,
+   "stream": 5.689,
+   "draw": 43.163,
+   "cpu_ms": 27.99,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 82300,
+    "audio": 120050,
+    "draw": 7193800,
+    "job": 323250
+   },
+   "dirty_rects": 1,
+   "governor_level": 268
+  },
+  {
+   "frame": 76,
+   "sim": 4.143,
+   "stream": 3.212,
+   "draw": 43.012,
+   "cpu_ms": 27.25,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 115500,
+    "audio": 119900,
+    "draw": 7168650,
+    "job": 182500
+   },
+   "dirty_rects": 1,
+   "governor_level": 268
+  },
+  {
+   "frame": 77,
+   "sim": 4.449,
+   "stream": 4.957,
+   "draw": 44.858,
+   "cpu_ms": 29.36,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 132800,
+    "audio": 120000,
+    "draw": 7476350,
+    "job": 281650
+   },
+   "dirty_rects": 1,
+   "governor_level": 268
+  },
+  {
+   "frame": 78,
+   "sim": 5.798,
+   "stream": 2.225,
+   "draw": 44.197,
+   "cpu_ms": 29.01,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 209500,
+    "audio": 119950,
+    "draw": 7366250,
+    "job": 126400
+   },
+   "dirty_rects": 1,
+   "governor_level": 268
+  },
+  {
+   "frame": 79,
+   "sim": 7.556,
+   "stream": 5.833,
+   "draw": 36.394,
+   "cpu_ms": 28.67,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 309350,
+    "audio": 119950,
+    "draw": 6065600,
+    "job": 331400
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 80,
+   "sim": 12.968,
+   "stream": 7.289,
+   "draw": 36.795,
+   "cpu_ms": 35.01,
+   "frame_ms": 35.01,
+   "insns": {
+    "update": 616900,
+    "audio": 119900,
+    "draw": 6132450,
+    "job": 414150
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 81,
+   "sim": 12.133,
+   "stream": 6.532,
+   "draw": 36.427,
+   "cpu_ms": 33.61,
+   "frame_ms": 33.61,
+   "insns": {
+    "update": 569450,
+    "audio": 119950,
+    "draw": 6071100,
+    "job": 371150
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 82,
+   "sim": 4.593,
+   "stream": 7.894,
+   "draw": 35.462,
+   "cpu_ms": 26.27,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 141000,
+    "audio": 119950,
+    "draw": 5910300,
+    "job": 448550
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 83,
+   "sim": 8.484,
+   "stream": 8.986,
+   "draw": 39.589,
+   "cpu_ms": 32.77,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 155150,
+    "audio": 326900,
+    "draw": 6598100,
+    "job": 510550
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 84,
+   "sim": 8.674,
+   "stream": 7.963,
+   "draw": 39.873,
+   "cpu_ms": 32.59,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 230000,
+    "audio": 262850,
+    "draw": 6645550,
+    "job": 452450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 85,
+   "sim": 7.811,
+   "stream": 6.537,
+   "draw": 39.573,
+   "cpu_ms": 30.87,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 250400,
+    "audio": 193400,
+    "draw": 6595450,
+    "job": 371400
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 86,
+   "sim": 6.763,
+   "stream": 4.767,
+   "draw": 39.207,
+   "cpu_ms": 28.75,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 190100,
+    "audio": 194150,
+    "draw": 6534500,
+    "job": 270850
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 87,
+   "sim": 6.758,
+   "stream": 6.141,
+   "draw": 38.706,
+   "cpu_ms": 29.18,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 215500,
+    "audio": 168500,
+    "draw": 6451000,
+    "job": 348900
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 88,
+   "sim": 6.869,
+   "stream": 6.152,
+   "draw": 39.127,
+   "cpu_ms": 29.51,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 251850,
+    "audio": 138450,
+    "draw": 6521200,
+    "job": 349550
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 89,
+   "sim": 7.096,
+   "stream": 2.116,
+   "draw": 38.77,
+   "cpu_ms": 27.54,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 326750,
+    "audio": 76450,
+    "draw": 6461750,
+    "job": 120250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 90,
+   "sim": 4.423,
+   "stream": 4.858,
+   "draw": 38.827,
+   "cpu_ms": 26.27,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 174700,
+    "audio": 76600,
+    "draw": 6471150,
+    "job": 276000
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 91,
+   "sim": 3.465,
+   "stream": 5.803,
+   "draw": 38.074,
+   "cpu_ms": 25.4,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 120150,
+    "audio": 76750,
+    "draw": 6345650,
+    "job": 329700
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 92,
+   "sim": 4.387,
+   "stream": 3.534,
+   "draw": 33.131,
+   "cpu_ms": 22.72,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 172600,
+    "audio": 76650,
+    "draw": 5521900,
+    "job": 200800
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 93,
+   "sim": 5.068,
+   "stream": 5.02,
+   "draw": 33.169,
+   "cpu_ms": 24.16,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 211200,
+    "audio": 76750,
+    "draw": 5528200,
+    "job": 285200
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 94,
+   "sim": 5.246,
+   "stream": 2.586,
+   "draw": 32.213,
+   "cpu_ms": 22.65,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 221300,
+    "audio": 76750,
+    "draw": 5368850,
+    "job": 146950
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 95,
+   "sim": 8.586,
+   "stream": 5.846,
+   "draw": 31.792,
+   "cpu_ms": 27.41,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 306600,
+    "audio": 181250,
+    "draw": 5298700,
+    "job": 332150
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 96,
+   "sim": 8.981,
+   "stream": 6.859,
+   "draw": 31.296,
+   "cpu_ms": 28.06,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 288550,
+    "audio": 221750,
+    "draw": 5216050,
+    "job": 389700
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 97,
+   "sim": 9.957,
+   "stream": 6.413,
+   "draw": 31.383,
+   "cpu_ms": 28.86,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 359300,
+    "audio": 206450,
+    "draw": 5230550,
+    "job": 364350
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 98,
+   "sim": 8.111,
+   "stream": 6.479,
+   "draw": 31.539,
+   "cpu_ms": 27.12,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 250950,
+    "audio": 209900,
+    "draw": 5256550,
+    "job": 368100
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 99,
+   "sim": 7.183,
+   "stream": 10.82,
+   "draw": 31.025,
+   "cpu_ms": 28.11,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 167150,
+    "audio": 241000,
+    "draw": 5170800,
+    "job": 614750
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 100,
+   "sim": 5.694,
+   "stream": 10.205,
+   "draw": 30.927,
+   "cpu_ms": 26.26,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 93050,
+    "audio": 230500,
+    "draw": 5154500,
+    "job": 579850
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 101,
+   "sim": 7.88,
+   "stream": 8.086,
+   "draw": 31.201,
+   "cpu_ms": 27.52,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 242100,
+    "audio": 205600,
+    "draw": 5200250,
+    "job": 459450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 102,
+   "sim": 5.523,
+   "stream": 9.863,
+   "draw": 31.037,
+   "cpu_ms": 25.97,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 117300,
+    "audio": 196500,
+    "draw": 5172750,
+    "job": 560400
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 103,
+   "sim": 5.872,
+   "stream": 8.471,
+   "draw": 30.532,
+   "cpu_ms": 25.37,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 177600,
+    "audio": 156050,
+    "draw": 5088700,
+    "job": 481300
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 104,
+   "sim": 6.176,
+   "stream": 8.467,
+   "draw": 30.177,
+   "cpu_ms": 25.5,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 199350,
+    "audio": 151550,
+    "draw": 5029450,
+    "job": 481100
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 105,
+   "sim": 6.355,
+   "stream": 8.261,
+   "draw": 29.856,
+   "cpu_ms": 25.41,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 249200,
+    "audio": 111900,
+    "draw": 4975950,
+    "job": 469350
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 106,
+   "sim": 5.765,
+   "stream": 7.403,
+   "draw": 28.891,
+   "cpu_ms": 23.91,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 215700,
+    "audio": 111850,
+    "draw": 4815100,
+    "job": 420650
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 107,
+   "sim": 6.888,
+   "stream": 12.83,
+   "draw": 28.164,
+   "cpu_ms": 27.38,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 279450,
+    "audio": 111900,
+    "draw": 4693950,
+    "job": 728950
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 108,
+   "sim": 6.926,
+   "stream": 12.15,
+   "draw": 27.61,
+   "cpu_ms": 26.81,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 288500,
+    "audio": 105000,
+    "draw": 4601700,
+    "job": 690350
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 109,
+   "sim": 5.2,
+   "stream": 14.959,
+   "draw": 26.983,
+   "cpu_ms": 26.17,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 219400,
+    "audio": 76050,
+    "draw": 4497250,
+    "job": 849950
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 110,
+   "sim": 6.611,
+   "stream": 12.298,
+   "draw": 26.85,
+   "cpu_ms": 26.19,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 299650,
+    "audio": 76000,
+    "draw": 4474950,
+    "job": 698750
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 111,
+   "sim": 4.503,
+   "stream": 14.9,
+   "draw": 26.767,
+   "cpu_ms": 25.34,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 179850,
+    "audio": 76000,
+    "draw": 4461150,
+    "job": 846600
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 112,
+   "sim": 5.54,
+   "stream": 8.745,
+   "draw": 26.91,
+   "cpu_ms": 23.37,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 238800,
+    "audio": 76000,
+    "draw": 4485000,
+    "job": 496850
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 113,
+   "sim": 5.599,
+   "stream": 13.461,
+   "draw": 26.994,
+   "cpu_ms": 25.83,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 242150,
+    "audio": 76000,
+    "draw": 4499000,
+    "job": 764850
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 114,
+   "sim": 5.124,
+   "stream": 8.867,
+   "draw": 27.112,
+   "cpu_ms": 23.11,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 215150,
+    "audio": 76000,
+    "draw": 4518650,
+    "job": 503800
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 115,
+   "sim": 6.559,
+   "stream": 22.294,
+   "draw": 27.247,
+   "cpu_ms": 31.33,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 296650,
+    "audio": 76000,
+    "draw": 4541250,
+    "job": 1266700
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 116,
+   "sim": 6.374,
+   "stream": 13.44,
+   "draw": 27.1,
+   "cpu_ms": 26.64,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 286200,
+    "audio": 75950,
+    "draw": 4516650,
+    "job": 763650
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 117,
+   "sim": 6.378,
+   "stream": 13.446,
+   "draw": 27.262,
+   "cpu_ms": 26.73,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 237500,
+    "audio": 124900,
+    "draw": 4543700,
+    "job": 763950
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 118,
+   "sim": 7.977,
+   "stream": 14.89,
+   "draw": 27.375,
+   "cpu_ms": 29.11,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 291100,
+    "audio": 162150,
+    "draw": 4562550,
+    "job": 846000
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 119,
+   "sim": 8.263,
+   "stream": 13.733,
+   "draw": 27.188,
+   "cpu_ms": 28.72,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 306900,
+    "audio": 162600,
+    "draw": 4531400,
+    "job": 780300
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 120,
+   "sim": 7.218,
+   "stream": 7.658,
+   "draw": 27.047,
+   "cpu_ms": 24.57,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 247450,
+    "audio": 162650,
+    "draw": 4507850,
+    "job": 435100
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 121,
+   "sim": 8.25,
+   "stream": 7.176,
+   "draw": 26.977,
+   "cpu_ms": 25.33,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 306100,
+    "audio": 162650,
+    "draw": 4496150,
+    "job": 407700
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 122,
+   "sim": 7.716,
+   "stream": 8.749,
+   "draw": 27.079,
+   "cpu_ms": 25.63,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 247800,
+    "audio": 190600,
+    "draw": 4513200,
+    "job": 497100
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 123,
+   "sim": 9.377,
+   "stream": 16.772,
+   "draw": 27.369,
+   "cpu_ms": 31.45,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 326500,
+    "audio": 206300,
+    "draw": 4561450,
+    "job": 952950
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 124,
+   "sim": 7.99,
+   "stream": 12.761,
+   "draw": 27.059,
+   "cpu_ms": 27.9,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 281150,
+    "audio": 172800,
+    "draw": 4509900,
+    "job": 725050
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 125,
+   "sim": 7.107,
+   "stream": 15.917,
+   "draw": 27.311,
+   "cpu_ms": 28.72,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 239400,
+    "audio": 164400,
+    "draw": 4551850,
+    "job": 904350
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 126,
+   "sim": 7.087,
+   "stream": 13.322,
+   "draw": 27.557,
+   "cpu_ms": 27.53,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 281950,
+    "audio": 120700,
+    "draw": 4592900,
+    "job": 756950
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 127,
+   "sim": 5.151,
+   "stream": 17.129,
+   "draw": 27.686,
+   "cpu_ms": 27.56,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 172100,
+    "audio": 120550,
+    "draw": 4614350,
+    "job": 973250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 128,
+   "sim": 6.655,
+   "stream": 10.984,
+   "draw": 28.137,
+   "cpu_ms": 26.21,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 257700,
+    "audio": 120400,
+    "draw": 4689450,
+    "job": 624100
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 129,
+   "sim": 5.551,
+   "stream": 9.294,
+   "draw": 28.974,
+   "cpu_ms": 24.68,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 195200,
+    "audio": 120200,
+    "draw": 4828950,
+    "job": 528050
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 130,
+   "sim": 6.02,
+   "stream": 8.904,
+   "draw": 29.663,
+   "cpu_ms": 25.3,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 221600,
+    "audio": 120450,
+    "draw": 4943800,
+    "job": 505900
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 131,
+   "sim": 7.344,
+   "stream": 13.868,
+   "draw": 30.17,
+   "cpu_ms": 29.36,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 322750,
+    "audio": 94500,
+    "draw": 5028350,
+    "job": 787950
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 132,
+   "sim": 6.64,
+   "stream": 11.163,
+   "draw": 30.547,
+   "cpu_ms": 27.5,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 300600,
+    "audio": 76700,
+    "draw": 5091200,
+    "job": 634250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 133,
+   "sim": 5.547,
+   "stream": 13.37,
+   "draw": 31.096,
+   "cpu_ms": 27.78,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 238400,
+    "audio": 76750,
+    "draw": 5182750,
+    "job": 759650
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 134,
+   "sim": 7.886,
+   "stream": 12.74,
+   "draw": 31.678,
+   "cpu_ms": 30.09,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 371300,
+    "audio": 76750,
+    "draw": 5279700,
+    "job": 723850
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 135,
+   "sim": 3.901,
+   "stream": 9.931,
+   "draw": 31.728,
+   "cpu_ms": 24.73,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 144900,
+    "audio": 76750,
+    "draw": 5288050,
+    "job": 564250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 136,
+   "sim": 5.205,
+   "stream": 11.224,
+   "draw": 31.971,
+   "cpu_ms": 26.8,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 219050,
+    "audio": 76700,
+    "draw": 5328500,
+    "job": 637750
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 137,
+   "sim": 6.772,
+   "stream": 12.963,
+   "draw": 32.713,
+   "cpu_ms": 29.61,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 308050,
+    "audio": 76750,
+    "draw": 5452100,
+    "job": 736550
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 138,
+   "sim": 6.154,
+   "stream": 3.773,
+   "draw": 32.936,
+   "cpu_ms": 24.51,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 272900,
+    "audio": 76750,
+    "draw": 5489300,
+    "job": 214400
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 139,
+   "sim": 5.369,
+   "stream": 5.558,
+   "draw": 33.967,
+   "cpu_ms": 25.13,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 180200,
+    "audio": 124850,
+    "draw": 5661150,
+    "job": 315800
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 140,
+   "sim": 5.756,
+   "stream": 4.517,
+   "draw": 34.302,
+   "cpu_ms": 25.17,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 164950,
+    "audio": 162100,
+    "draw": 5717050,
+    "job": 256650
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 141,
+   "sim": 4.918,
+   "stream": 7.139,
+   "draw": 34.763,
+   "cpu_ms": 25.87,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 116800,
+    "audio": 162650,
+    "draw": 5793900,
+    "job": 405600
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 142,
+   "sim": 9.151,
+   "stream": 3.938,
+   "draw": 35.43,
+   "cpu_ms": 28.84,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 357300,
+    "audio": 162650,
+    "draw": 5905050,
+    "job": 223750
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 143,
+   "sim": 9.481,
+   "stream": 7.694,
+   "draw": 35.124,
+   "cpu_ms": 30.89,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 376050,
+    "audio": 162650,
+    "draw": 5853950,
+    "job": 437150
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 144,
+   "sim": 8.06,
+   "stream": 7.51,
+   "draw": 35.733,
+   "cpu_ms": 29.68,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 267400,
+    "audio": 190550,
+    "draw": 5955450,
+    "job": 426700
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 145,
+   "sim": 10.095,
+   "stream": 4.971,
+   "draw": 36.307,
+   "cpu_ms": 30.73,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 367200,
+    "audio": 206400,
+    "draw": 6051100,
+    "job": 282450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 146,
+   "sim": 7.927,
+   "stream": 4.762,
+   "draw": 36.641,
+   "cpu_ms": 28.63,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 277550,
+    "audio": 172850,
+    "draw": 6106800,
+    "job": 270550
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 147,
+   "sim": 6.212,
+   "stream": 5.078,
+   "draw": 36.989,
+   "cpu_ms": 27.25,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 188500,
+    "audio": 164450,
+    "draw": 6164850,
+    "job": 288500
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 148,
+   "sim": 3.762,
+   "stream": 7.313,
+   "draw": 37.588,
+   "cpu_ms": 26.21,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 93500,
+    "audio": 120250,
+    "draw": 6264600,
+    "job": 415500
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 149,
+   "sim": 6.8,
+   "stream": 6.6,
+   "draw": 37.955,
+   "cpu_ms": 29.08,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 266000,
+    "audio": 120350,
+    "draw": 6325800,
+    "job": 375000
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 150,
+   "sim": 4.11,
+   "stream": 6.076,
+   "draw": 38.105,
+   "cpu_ms": 26.2,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 112900,
+    "audio": 120650,
+    "draw": 6350850,
+    "job": 345250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 151,
+   "sim": 4.996,
+   "stream": 6.274,
+   "draw": 39.417,
+   "cpu_ms": 27.84,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 163500,
+    "audio": 120350,
+    "draw": 6569550,
+    "job": 356450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 152,
+   "sim": 5.012,
+   "stream": 5.362,
+   "draw": 41.362,
+   "cpu_ms": 28.37,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 164200,
+    "audio": 120600,
+    "draw": 6893650,
+    "job": 304650
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 153,
+   "sim": 5.959,
+   "stream": 6.683,
+   "draw": 39.491,
+   "cpu_ms": 29.05,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 243950,
+    "audio": 94650,
+    "draw": 6581900,
+    "job": 379700
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 154,
+   "sim": 5.042,
+   "stream": 7.528,
+   "draw": 39.868,
+   "cpu_ms": 28.74,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 209750,
+    "audio": 76750,
+    "draw": 6644600,
+    "job": 427700
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 155,
+   "sim": 5.072,
+   "stream": 7.591,
+   "draw": 39.991,
+   "cpu_ms": 28.86,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 211500,
+    "audio": 76700,
+    "draw": 6665200,
+    "job": 431300
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 156,
+   "sim": 4.737,
+   "stream": 6.702,
+   "draw": 40.159,
+   "cpu_ms": 28.17,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 143550,
+    "audio": 125600,
+    "draw": 6693150,
+    "job": 380800
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 157,
+   "sim": 6.294,
+   "stream": 2.123,
+   "draw": 40.288,
+   "cpu_ms": 27.5,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 231950,
+    "audio": 125650,
+    "draw": 6714600,
+    "job": 120600
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 158,
+   "sim": 3.949,
+   "stream": 3.612,
+   "draw": 39.964,
+   "cpu_ms": 25.74,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 98750,
+    "audio": 125650,
+    "draw": 6660600,
+    "job": 205200
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 159,
+   "sim": 5.595,
+   "stream": 3.173,
+   "draw": 39.812,
+   "cpu_ms": 27.09,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 192250,
+    "audio": 125650,
+    "draw": 6635350,
+    "job": 180300
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 160,
+   "sim": 4.876,
+   "stream": 4.638,
+   "draw": 39.992,
+   "cpu_ms": 27.19,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 151450,
+    "audio": 125600,
+    "draw": 6665350,
+    "job": 263500
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 161,
+   "sim": 7.619,
+   "stream": 1.22,
+   "draw": 39.635,
+   "cpu_ms": 28.05,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 258200,
+    "audio": 174700,
+    "draw": 6605750,
+    "job": 69300
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 162,
+   "sim": 7.302,
+   "stream": 4.371,
+   "draw": 39.48,
+   "cpu_ms": 29.23,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 208900,
+    "audio": 206000,
+    "draw": 6579950,
+    "job": 248350
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 163,
+   "sim": 7.352,
+   "stream": 4.961,
+   "draw": 39.407,
+   "cpu_ms": 29.54,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 211250,
+    "audio": 206500,
+    "draw": 6567900,
+    "job": 281850
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 164,
+   "sim": 8.654,
+   "stream": 2.63,
+   "draw": 39.023,
+   "cpu_ms": 29.48,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 285250,
+    "audio": 206450,
+    "draw": 6503850,
+    "job": 149450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 165,
+   "sim": 8.027,
+   "stream": 6.738,
+   "draw": 39.08,
+   "cpu_ms": 30.94,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 249500,
+    "audio": 206600,
+    "draw": 6513250,
+    "job": 382850
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 166,
+   "sim": 8.044,
+   "stream": 6.821,
+   "draw": 39.068,
+   "cpu_ms": 30.99,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 222450,
+    "audio": 234600,
+    "draw": 6511400,
+    "job": 387550
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 167,
+   "sim": 9.072,
+   "stream": 7.407,
+   "draw": 39.162,
+   "cpu_ms": 32.36,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 265350,
+    "audio": 250100,
+    "draw": 6526950,
+    "job": 420850
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 168,
+   "sim": 7.176,
+   "stream": 6.816,
+   "draw": 39.053,
+   "cpu_ms": 30.11,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 191200,
+    "audio": 216550,
+    "draw": 6508750,
+    "job": 387300
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 169,
+   "sim": 7.711,
+   "stream": 5.511,
+   "draw": 39.322,
+   "cpu_ms": 30.13,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 230050,
+    "audio": 208100,
+    "draw": 6553650,
+    "job": 313150
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 170,
+   "sim": 7.089,
+   "stream": 4.866,
+   "draw": 39.706,
+   "cpu_ms": 29.38,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 238950,
+    "audio": 163850,
+    "draw": 6617750,
+    "job": 276450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 171,
+   "sim": 5.519,
+   "stream": 7.88,
+   "draw": 40.245,
+   "cpu_ms": 29.58,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 149700,
+    "audio": 163900,
+    "draw": 6707500,
+    "job": 447750
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 172,
+   "sim": 6.448,
+   "stream": 6.723,
+   "draw": 40.57,
+   "cpu_ms": 30.09,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 202650,
+    "audio": 163700,
+    "draw": 6761650,
+    "job": 382000
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 173,
+   "sim": 5.439,
+   "stream": 6.152,
+   "draw": 40.831,
+   "cpu_ms": 28.93,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 145150,
+    "audio": 163900,
+    "draw": 6805200,
+    "job": 349550
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 174,
+   "sim": 5.554,
+   "stream": 6.714,
+   "draw": 40.975,
+   "cpu_ms": 29.4,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 151450,
+    "audio": 164100,
+    "draw": 6829150,
+    "job": 381450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 175,
+   "sim": 6.508,
+   "stream": 6.323,
+   "draw": 41.246,
+   "cpu_ms": 30.29,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 232100,
+    "audio": 137650,
+    "draw": 6874300,
+    "job": 359250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 176,
+   "sim": 5.609,
+   "stream": 6.646,
+   "draw": 41.248,
+   "cpu_ms": 29.56,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 198950,
+    "audio": 119750,
+    "draw": 6874600,
+    "job": 377600
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 177,
+   "sim": 6.445,
+   "stream": 7.963,
+   "draw": 41.696,
+   "cpu_ms": 31.27,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 246450,
+    "audio": 119750,
+    "draw": 6949350,
+    "job": 452450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 178,
+   "sim": 5.944,
+   "stream": 6.69,
+   "draw": 41.544,
+   "cpu_ms": 30.06,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 217900,
+    "audio": 119800,
+    "draw": 6924050,
+    "job": 380100
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 179,
+   "sim": 7.024,
+   "stream": 8.809,
+   "draw": 40.833,
+   "cpu_ms": 31.84,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 279300,
+    "audio": 119800,
+    "draw": 6805450,
+    "job": 500500
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 180,
+   "sim": 4.735,
+   "stream": 2.245,
+   "draw": 40.653,
+   "cpu_ms": 26.18,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 100300,
+    "audio": 168750,
+    "draw": 6775500,
+    "job": 127550
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 181,
+   "sim": 5.413,
+   "stream": 2.851,
+   "draw": 40.419,
+   "cpu_ms": 27.05,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 138700,
+    "audio": 168850,
+    "draw": 6736450,
+    "job": 162000
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 182,
+   "sim": 5.33,
+   "stream": 3.566,
+   "draw": 40.159,
+   "cpu_ms": 27.19,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 134050,
+    "audio": 168800,
+    "draw": 6693100,
+    "job": 202600
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 183,
+   "sim": 9.208,
+   "stream": 4.495,
+   "draw": 39.973,
+   "cpu_ms": 31.44,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 305350,
+    "audio": 217850,
+    "draw": 6662150,
+    "job": 255400
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 184,
+   "sim": 10.343,
+   "stream": 3.309,
+   "draw": 38.968,
+   "cpu_ms": 31.48,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 259500,
+    "audio": 328150,
+    "draw": 6494650,
+    "job": 188000
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 185,
+   "sim": 10.359,
+   "stream": 4.193,
+   "draw": 39.034,
+   "cpu_ms": 31.97,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 259900,
+    "audio": 328700,
+    "draw": 6505650,
+    "job": 238250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 186,
+   "sim": 10.945,
+   "stream": 4.939,
+   "draw": 38.969,
+   "cpu_ms": 32.9,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 292900,
+    "audio": 328950,
+    "draw": 6494800,
+    "job": 280600
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 187,
+   "sim": 11.371,
+   "stream": 5.198,
+   "draw": 39.415,
+   "cpu_ms": 33.68,
+   "frame_ms": 33.68,
+   "insns": {
+    "update": 317400,
+    "audio": 328700,
+    "draw": 6569100,
+    "job": 295350
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 188,
+   "sim": 9.515,
+   "stream": 7.25,
+   "draw": 39.378,
+   "cpu_ms": 32.83,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 184000,
+    "audio": 356650,
+    "draw": 6563000,
+    "job": 411950
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 189,
+   "sim": 11.158,
+   "stream": 6.87,
+   "draw": 39.985,
+   "cpu_ms": 34.59,
+   "frame_ms": 34.59,
+   "insns": {
+    "update": 261550,
+    "audio": 372450,
+    "draw": 6664100,
+    "job": 390350
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 190,
+   "sim": 8.167,
+   "stream": 7.271,
+   "draw": 40.302,
+   "cpu_ms": 31.95,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 125100,
+    "audio": 338950,
+    "draw": 6716950,
+    "job": 413150
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 191,
+   "sim": 10.097,
+   "stream": 6.165,
+   "draw": 40.36,
+   "cpu_ms": 33.36,
+   "frame_ms": 33.36,
+   "insns": {
+    "update": 243400,
+    "audio": 330300,
+    "draw": 6726650,
+    "job": 350300
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 192,
+   "sim": 8.327,
+   "stream": 5.589,
+   "draw": 39.946,
+   "cpu_ms": 31.09,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 186850,
+    "audio": 286300,
+    "draw": 6657700,
+    "job": 317550
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 193,
+   "sim": 8.981,
+   "stream": 5.555,
+   "draw": 39.793,
+   "cpu_ms": 31.66,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 224400,
+    "audio": 285900,
+    "draw": 6632100,
+    "job": 315650
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 194,
+   "sim": 12.146,
+   "stream": 5.728,
+   "draw": 39.56,
+   "cpu_ms": 34.79,
+   "frame_ms": 34.79,
+   "insns": {
+    "update": 403900,
+    "audio": 286200,
+    "draw": 6593400,
+    "job": 325450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 195,
+   "sim": 9.228,
+   "stream": 7.698,
+   "draw": 39.971,
+   "cpu_ms": 33.06,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 238300,
+    "audio": 286000,
+    "draw": 6661900,
+    "job": 437400
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 196,
+   "sim": 6.561,
+   "stream": 6.948,
+   "draw": 39.654,
+   "cpu_ms": 29.86,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 86650,
+    "audio": 286150,
+    "draw": 6609000,
+    "job": 394800
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 197,
+   "sim": 7.706,
+   "stream": 5.306,
+   "draw": 39.77,
+   "cpu_ms": 30.24,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 177750,
+    "audio": 260100,
+    "draw": 6628400,
+    "job": 301500
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 198,
+   "sim": 6.682,
+   "stream": 8.314,
+   "draw": 40.052,
+   "cpu_ms": 30.86,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 137650,
+    "audio": 242000,
+    "draw": 6675300,
+    "job": 472400
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 199,
+   "sim": 8.989,
+   "stream": 6.636,
+   "draw": 40.226,
+   "cpu_ms": 32.42,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 268850,
+    "audio": 241900,
+    "draw": 6704300,
+    "job": 377050
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 200,
+   "sim": 7.696,
+   "stream": 5.837,
+   "draw": 40.619,
+   "cpu_ms": 30.92,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 195200,
+    "audio": 242050,
+    "draw": 6769900,
+    "job": 331650
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 201,
+   "sim": 8.344,
+   "stream": 8.033,
+   "draw": 41.069,
+   "cpu_ms": 32.9,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 232150,
+    "audio": 241950,
+    "draw": 6844850,
+    "job": 456400
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 202,
+   "sim": 10.246,
+   "stream": 8.649,
+   "draw": 41.076,
+   "cpu_ms": 35.11,
+   "frame_ms": 35.11,
+   "insns": {
+    "update": 340150,
+    "audio": 242000,
+    "draw": 6845950,
+    "job": 491400
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 203,
+   "sim": 8.011,
+   "stream": 8.308,
+   "draw": 41.562,
+   "cpu_ms": 32.95,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 213250,
+    "audio": 241900,
+    "draw": 6926950,
+    "job": 472050
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 204,
+   "sim": 7.073,
+   "stream": 2.417,
+   "draw": 41.975,
+   "cpu_ms": 29.27,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 160000,
+    "audio": 241900,
+    "draw": 6995850,
+    "job": 137350
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 205,
+   "sim": 6.749,
+   "stream": 3.48,
+   "draw": 42.441,
+   "cpu_ms": 29.71,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 92400,
+    "audio": 291050,
+    "draw": 7073500,
+    "job": 197750
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 206,
+   "sim": 8.557,
+   "stream": 3.241,
+   "draw": 43.098,
+   "cpu_ms": 31.73,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 157850,
+    "audio": 328350,
+    "draw": 7183050,
+    "job": 184150
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 207,
+   "sim": 9.602,
+   "stream": 6.379,
+   "draw": 42.926,
+   "cpu_ms": 34.25,
+   "frame_ms": 34.25,
+   "insns": {
+    "update": 168400,
+    "audio": 377150,
+    "draw": 7154400,
+    "job": 362450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 208,
+   "sim": 11.367,
+   "stream": 1.883,
+   "draw": 42.743,
+   "cpu_ms": 33.68,
+   "frame_ms": 33.68,
+   "insns": {
+    "update": 268650,
+    "audio": 377200,
+    "draw": 7123900,
+    "job": 107000
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 209,
+   "sim": 14.144,
+   "stream": 7.898,
+   "draw": 43.666,
+   "cpu_ms": 39.93,
+   "frame_ms": 39.93,
+   "insns": {
+    "update": 426400,
+    "audio": 377250,
+    "draw": 7277650,
+    "job": 448750
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 210,
+   "sim": 14.264,
+   "stream": 14.372,
+   "draw": 42.401,
+   "cpu_ms": 42.65,
+   "frame_ms": 42.65,
+   "insns": {
+    "update": 411200,
+    "audio": 399250,
+    "draw": 7066800,
+    "job": 816600
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 211,
+   "sim": 13.94,
+   "stream": 13.212,
+   "draw": 43.153,
+   "cpu_ms": 42.12,
+   "frame_ms": 42.12,
+   "insns": {
+    "update": 377050,
+    "audio": 415000,
+    "draw": 7192100,
+    "job": 750700
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 212,
+   "sim": 12.786,
+   "stream": 12.046,
+   "draw": 43.474,
+   "cpu_ms": 40.55,
+   "frame_ms": 40.55,
+   "insns": {
+    "update": 345300,
+    "audio": 381150,
+    "draw": 7245650,
+    "job": 684450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 213,
+   "sim": 9.685,
+   "stream": 6.504,
+   "draw": 24.937,
+   "cpu_ms": 25.41,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 177550,
+    "audio": 372750,
+    "draw": 4156100,
+    "job": 369550
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 214,
+   "sim": 8.813,
+   "stream": 10.484,
+   "draw": 25.201,
+   "cpu_ms": 26.66,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 172550,
+    "audio": 328200,
+    "draw": 4200150,
+    "job": 595700
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 215,
+   "sim": 12.958,
+   "stream": 10.605,
+   "draw": 25.873,
+   "cpu_ms": 31.2,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 407800,
+    "audio": 328450,
+    "draw": 4312200,
+    "job": 602550
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 216,
+   "sim": 11.252,
+   "stream": 13.334,
+   "draw": 24.889,
+   "cpu_ms": 30.36,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 316850,
+    "audio": 322450,
+    "draw": 4148150,
+    "job": 757600
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 217,
+   "sim": 11.916,
+   "stream": 10.635,
+   "draw": 25.004,
+   "cpu_ms": 29.74,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 354650,
+    "audio": 322400,
+    "draw": 4167400,
+    "job": 604250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 218,
+   "sim": 13.338,
+   "stream": 9.746,
+   "draw": 25.684,
+   "cpu_ms": 31.05,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 435200,
+    "audio": 322650,
+    "draw": 4280650,
+    "job": 553750
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 219,
+   "sim": 12.498,
+   "stream": 8.136,
+   "draw": 24.94,
+   "cpu_ms": 29.04,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 413900,
+    "audio": 296200,
+    "draw": 4156600,
+    "job": 462250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 220,
+   "sim": 8.19,
+   "stream": 10.948,
+   "draw": 24.84,
+   "cpu_ms": 26.08,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 187100,
+    "audio": 278250,
+    "draw": 4140000,
+    "job": 622050
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 221,
+   "sim": 9.558,
+   "stream": 9.403,
+   "draw": 25.648,
+   "cpu_ms": 27.08,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 264800,
+    "audio": 278250,
+    "draw": 4274700,
+    "job": 534250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 222,
+   "sim": 8.979,
+   "stream": 7.914,
+   "draw": 24.917,
+   "cpu_ms": 25.39,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 231900,
+    "audio": 278250,
+    "draw": 4152850,
+    "job": 449650
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 223,
+   "sim": 8.035,
+   "stream": 10.587,
+   "draw": 24.895,
+   "cpu_ms": 25.78,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 178350,
+    "audio": 278200,
+    "draw": 4149200,
+    "job": 601550
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 224,
+   "sim": 13.638,
+   "stream": 5.299,
+   "draw": 25.576,
+   "cpu_ms": 29.08,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 496650,
+    "audio": 278250,
+    "draw": 4262750,
+    "job": 301100
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 225,
+   "sim": 9.258,
+   "stream": 4.66,
+   "draw": 24.975,
+   "cpu_ms": 24.08,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 247800,
+    "audio": 278250,
+    "draw": 4162450,
+    "job": 264800
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 226,
+   "sim": 9.786,
+   "stream": 2.814,
+   "draw": 25.006,
+   "cpu_ms": 23.7,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 277750,
+    "audio": 278250,
+    "draw": 4167600,
+    "job": 159900
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 227,
+   "sim": 10.205,
+   "stream": 3.693,
+   "draw": 25.38,
+   "cpu_ms": 24.74,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 248000,
+    "audio": 331850,
+    "draw": 4229950,
+    "job": 209850
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 228,
+   "sim": 9.515,
+   "stream": 4.327,
+   "draw": 25.573,
+   "cpu_ms": 24.47,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 165800,
+    "audio": 374850,
+    "draw": 4262250,
+    "job": 245850
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 229,
+   "sim": 7.998,
+   "stream": 4.55,
+   "draw": 25.628,
+   "cpu_ms": 23.09,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 99500,
+    "audio": 354950,
+    "draw": 4271250,
+    "job": 258550
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 230,
+   "sim": 9.866,
+   "stream": 3.121,
+   "draw": 25.909,
+   "cpu_ms": 24.38,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 207900,
+    "audio": 352650,
+    "draw": 4318150,
+    "job": 177350
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 231,
+   "sim": 8.853,
+   "stream": 2.565,
+   "draw": 26.291,
+   "cpu_ms": 23.28,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 150400,
+    "audio": 352600,
+    "draw": 4381800,
+    "job": 145750
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 232,
+   "sim": 11.95,
+   "stream": 3.307,
+   "draw": 26.472,
+   "cpu_ms": 26.84,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 326250,
+    "audio": 352700,
+    "draw": 4412000,
+    "job": 187900
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 233,
+   "sim": 10.534,
+   "stream": 2.4,
+   "draw": 29.366,
+   "cpu_ms": 26.42,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 245750,
+    "audio": 352750,
+    "draw": 4894250,
+    "job": 136350
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 234,
+   "sim": 10.231,
+   "stream": 2.943,
+   "draw": 26.914,
+   "cpu_ms": 25.16,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 236800,
+    "audio": 344500,
+    "draw": 4485700,
+    "job": 167200
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 235,
+   "sim": 8.955,
+   "stream": 1.597,
+   "draw": 27.317,
+   "cpu_ms": 23.41,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 198600,
+    "audio": 310200,
+    "draw": 4552850,
+    "job": 90750
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 236,
+   "sim": 9.361,
+   "stream": 0.687,
+   "draw": 27.5,
+   "cpu_ms": 23.45,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 225800,
+    "audio": 306050,
+    "draw": 4583300,
+    "job": 39050
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 237,
+   "sim": 6.138,
+   "stream": 0.959,
+   "draw": 27.523,
+   "cpu_ms": 20.38,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 82300,
+    "audio": 266450,
+    "draw": 4587250,
+    "job": 54500
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 238,
+   "sim": 7.158,
+   "stream": 0.723,
+   "draw": 28.062,
+   "cpu_ms": 21.55,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 140350,
+    "audio": 266350,
+    "draw": 4677000,
+    "job": 41100
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 239,
+   "sim": 10.801,
+   "stream": 0.66,
+   "draw": 28.584,
+   "cpu_ms": 25.42,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 347300,
+    "audio": 266400,
+    "draw": 4764050,
+    "job": 37500
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 240,
+   "sim": 8.857,
+   "stream": 0.69,
+   "draw": 28.688,
+   "cpu_ms": 23.55,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 236900,
+    "audio": 266350,
+    "draw": 4781250,
+    "job": 39200
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 241,
+   "sim": 10.859,
+   "stream": 8.564,
+   "draw": 30.43,
+   "cpu_ms": 30.36,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 350600,
+    "audio": 266400,
+    "draw": 5071650,
+    "job": 486600
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 242,
+   "sim": 9.496,
+   "stream": 8.622,
+   "draw": 29.498,
+   "cpu_ms": 28.56,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 273100,
+    "audio": 266450,
+    "draw": 4916300,
+    "job": 489900
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 243,
+   "sim": 8.393,
+   "stream": 3.186,
+   "draw": 29.967,
+   "cpu_ms": 24.97,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 210450,
+    "audio": 266400,
+    "draw": 4994450,
+    "job": 181000
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 244,
+   "sim": 6.502,
+   "stream": 2.214,
+   "draw": 30.097,
+   "cpu_ms": 22.66,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 103100,
+    "audio": 266350,
+    "draw": 5016100,
+    "job": 125800
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 245,
+   "sim": 7.344,
+   "stream": 2.234,
+   "draw": 30.329,
+   "cpu_ms": 23.63,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 150850,
+    "audio": 266400,
+    "draw": 5054900,
+    "job": 126950
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 246,
+   "sim": 7.334,
+   "stream": 3.557,
+   "draw": 30.493,
+   "cpu_ms": 24.36,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 150300,
+    "audio": 266400,
+    "draw": 5082150,
+    "job": 202100
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 247,
+   "sim": 10.577,
+   "stream": 2.387,
+   "draw": 30.802,
+   "cpu_ms": 27.17,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 334450,
+    "audio": 266500,
+    "draw": 5133600,
+    "job": 135600
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 248,
+   "sim": 8.192,
+   "stream": 2.644,
+   "draw": 30.907,
+   "cpu_ms": 24.97,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 199100,
+    "audio": 266350,
+    "draw": 5151150,
+    "job": 150200
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 249,
+   "sim": 10.071,
+   "stream": 3.642,
+   "draw": 30.873,
+   "cpu_ms": 27.33,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 252300,
+    "audio": 319900,
+    "draw": 5145550,
+    "job": 206950
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 250,
+   "sim": 10.228,
+   "stream": 2.736,
+   "draw": 30.869,
+   "cpu_ms": 27.03,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 218050,
+    "audio": 363100,
+    "draw": 5144800,
+    "job": 155450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 251,
+   "sim": 11.259,
+   "stream": 4.269,
+   "draw": 31.207,
+   "cpu_ms": 29.0,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 234950,
+    "audio": 404750,
+    "draw": 5201250,
+    "job": 242550
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 252,
+   "sim": 8.913,
+   "stream": 2.542,
+   "draw": 31.429,
+   "cpu_ms": 25.9,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 104100,
+    "audio": 402300,
+    "draw": 5238100,
+    "job": 144450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 253,
+   "sim": 10.927,
+   "stream": 0.829,
+   "draw": 31.353,
+   "cpu_ms": 27.02,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 218400,
+    "audio": 402450,
+    "draw": 5225500,
+    "job": 47100
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 254,
+   "sim": 10.768,
+   "stream": 0.693,
+   "draw": 30.679,
+   "cpu_ms": 26.45,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 209150,
+    "audio": 402650,
+    "draw": 5113200,
+    "job": 39350
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 255,
+   "sim": 9.107,
+   "stream": 0.81,
+   "draw": 30.107,
+   "cpu_ms": 24.57,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 157300,
+    "audio": 360150,
+    "draw": 5017800,
+    "job": 46050
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 256,
+   "sim": 9.608,
+   "stream": 0.988,
+   "draw": 29.604,
+   "cpu_ms": 24.9,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 193950,
+    "audio": 351950,
+    "draw": 4933950,
+    "job": 56150
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 257,
+   "sim": 9.79,
+   "stream": 0.809,
+   "draw": 29.146,
+   "cpu_ms": 24.77,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 244100,
+    "audio": 312150,
+    "draw": 4857600,
+    "job": 45950
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 258,
+   "sim": 7.816,
+   "stream": 0.871,
+   "draw": 28.86,
+   "cpu_ms": 22.68,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 178700,
+    "audio": 265400,
+    "draw": 4809950,
+    "job": 49500
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 259,
+   "sim": 8.065,
+   "stream": 8.772,
+   "draw": 30.711,
+   "cpu_ms": 27.81,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 232900,
+    "audio": 225350,
+    "draw": 5118550,
+    "job": 498400
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 260,
+   "sim": 6.589,
+   "stream": 5.733,
+   "draw": 29.64,
+   "cpu_ms": 24.28,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 148800,
+    "audio": 225550,
+    "draw": 4940050,
+    "job": 325750
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 261,
+   "sim": 7.529,
+   "stream": 3.134,
+   "draw": 29.522,
+   "cpu_ms": 23.86,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 202250,
+    "audio": 225550,
+    "draw": 4920400,
+    "job": 178050
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 262,
+   "sim": 7.784,
+   "stream": 2.404,
+   "draw": 29.421,
+   "cpu_ms": 23.7,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 216900,
+    "audio": 225400,
+    "draw": 4903450,
+    "job": 136600
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 263,
+   "sim": 7.206,
+   "stream": 2.433,
+   "draw": 29.643,
+   "cpu_ms": 23.24,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 183900,
+    "audio": 225550,
+    "draw": 4940550,
+    "job": 138250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 264,
+   "sim": 7.626,
+   "stream": 3.565,
+   "draw": 29.884,
+   "cpu_ms": 24.35,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 207850,
+    "audio": 225450,
+    "draw": 4980650,
+    "job": 202550
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 265,
+   "sim": 9.823,
+   "stream": 6.102,
+   "draw": 30.473,
+   "cpu_ms": 28.11,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 332550,
+    "audio": 225550,
+    "draw": 5078900,
+    "job": 346700
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 266,
+   "sim": 7.826,
+   "stream": 8.273,
+   "draw": 30.303,
+   "cpu_ms": 27.11,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 219100,
+    "audio": 225550,
+    "draw": 5050450,
+    "job": 470050
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 267,
+   "sim": 8.431,
+   "stream": 5.335,
+   "draw": 30.434,
+   "cpu_ms": 26.32,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 253600,
+    "audio": 225450,
+    "draw": 5072400,
+    "job": 303150
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 268,
+   "sim": 6.599,
+   "stream": 3.259,
+   "draw": 30.191,
+   "cpu_ms": 23.32,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 149450,
+    "audio": 225500,
+    "draw": 5031800,
+    "job": 185150
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 269,
+   "sim": 8.679,
+   "stream": 2.873,
+   "draw": 30.314,
+   "cpu_ms": 25.27,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 267600,
+    "audio": 225500,
+    "draw": 5052300,
+    "job": 163250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 270,
+   "sim": 6.483,
+   "stream": 5.188,
+   "draw": 30.528,
+   "cpu_ms": 24.34,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 142900,
+    "audio": 225450,
+    "draw": 5088050,
+    "job": 294750
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 271,
+   "sim": 8.925,
+   "stream": 4.176,
+   "draw": 30.797,
+   "cpu_ms": 26.41,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 228050,
+    "audio": 279050,
+    "draw": 5132850,
+    "job": 237250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 272,
+   "sim": 9.779,
+   "stream": 4.305,
+   "draw": 31.002,
+   "cpu_ms": 27.43,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 233450,
+    "audio": 322150,
+    "draw": 5166950,
+    "job": 244600
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 273,
+   "sim": 10.965,
+   "stream": 2.891,
+   "draw": 31.235,
+   "cpu_ms": 28.03,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 308350,
+    "audio": 314650,
+    "draw": 5205800,
+    "job": 164250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 274,
+   "sim": 7.332,
+   "stream": 3.766,
+   "draw": 31.541,
+   "cpu_ms": 24.99,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 210500,
+    "audio": 206100,
+    "draw": 5256850,
+    "job": 213950
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 275,
+   "sim": 6.428,
+   "stream": 1.881,
+   "draw": 31.657,
+   "cpu_ms": 23.2,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 159100,
+    "audio": 206100,
+    "draw": 5276200,
+    "job": 106850
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 276,
+   "sim": 8.265,
+   "stream": 1.95,
+   "draw": 32.096,
+   "cpu_ms": 25.29,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 146100,
+    "audio": 323500,
+    "draw": 5349400,
+    "job": 110800
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 277,
+   "sim": 9.384,
+   "stream": 1.228,
+   "draw": 32.206,
+   "cpu_ms": 26.1,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 209750,
+    "audio": 323450,
+    "draw": 5367600,
+    "job": 69750
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 278,
+   "sim": 9.404,
+   "stream": 0.829,
+   "draw": 31.983,
+   "cpu_ms": 25.81,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 146050,
+    "audio": 388250,
+    "draw": 5330450,
+    "job": 47100
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 279,
+   "sim": 12.115,
+   "stream": 0.247,
+   "draw": 32.0,
+   "cpu_ms": 28.24,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 338150,
+    "audio": 350200,
+    "draw": 5333350,
+    "job": 14050
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 280,
+   "sim": 9.18,
+   "stream": 0.286,
+   "draw": 31.009,
+   "cpu_ms": 24.83,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 175600,
+    "audio": 346000,
+    "draw": 5168200,
+    "job": 16250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 281,
+   "sim": 9.522,
+   "stream": 0.239,
+   "draw": 30.602,
+   "cpu_ms": 24.94,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 235000,
+    "audio": 306050,
+    "draw": 5100250,
+    "job": 13600
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 282,
+   "sim": 10.97,
+   "stream": 9.838,
+   "draw": 32.219,
+   "cpu_ms": 32.0,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 317300,
+    "audio": 306000,
+    "draw": 5369850,
+    "job": 558950
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 283,
+   "sim": 10.102,
+   "stream": 6.09,
+   "draw": 30.458,
+   "cpu_ms": 28.38,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 267800,
+    "audio": 306150,
+    "draw": 5076300,
+    "job": 346000
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 284,
+   "sim": 9.61,
+   "stream": 6.527,
+   "draw": 30.421,
+   "cpu_ms": 28.08,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 240050,
+    "audio": 306000,
+    "draw": 5070150,
+    "job": 370850
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 285,
+   "sim": 7.843,
+   "stream": 5.276,
+   "draw": 30.187,
+   "cpu_ms": 25.57,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 139700,
+    "audio": 305900,
+    "draw": 5031150,
+    "job": 299800
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 286,
+   "sim": 7.998,
+   "stream": 5.295,
+   "draw": 30.239,
+   "cpu_ms": 25.77,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 148550,
+    "audio": 305900,
+    "draw": 5039850,
+    "job": 300850
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 287,
+   "sim": 10.633,
+   "stream": 3.488,
+   "draw": 30.345,
+   "cpu_ms": 27.55,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 298350,
+    "audio": 305800,
+    "draw": 5057500,
+    "job": 198200
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 288,
+   "sim": 9.559,
+   "stream": 3.751,
+   "draw": 30.747,
+   "cpu_ms": 26.81,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 237200,
+    "audio": 305900,
+    "draw": 5124500,
+    "job": 213100
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 289,
+   "sim": 11.184,
+   "stream": 2.468,
+   "draw": 30.581,
+   "cpu_ms": 27.71,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 344150,
+    "audio": 291300,
+    "draw": 5096900,
+    "job": 140200
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 290,
+   "sim": 8.54,
+   "stream": 1.948,
+   "draw": 30.411,
+   "cpu_ms": 24.72,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 204200,
+    "audio": 281050,
+    "draw": 5068500,
+    "job": 110700
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 291,
+   "sim": 7.44,
+   "stream": 1.387,
+   "draw": 30.371,
+   "cpu_ms": 23.32,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 141650,
+    "audio": 281050,
+    "draw": 5061900,
+    "job": 78800
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 292,
+   "sim": 7.931,
+   "stream": 1.651,
+   "draw": 29.921,
+   "cpu_ms": 23.72,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 169750,
+    "audio": 280900,
+    "draw": 4986850,
+    "job": 93800
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 293,
+   "sim": 7.791,
+   "stream": 4.629,
+   "draw": 29.474,
+   "cpu_ms": 24.84,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 125200,
+    "audio": 317450,
+    "draw": 4912300,
+    "job": 263000
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 294,
+   "sim": 8.545,
+   "stream": 2.894,
+   "draw": 29.27,
+   "cpu_ms": 24.63,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 151450,
+    "audio": 334050,
+    "draw": 4878300,
+    "job": 164450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 295,
+   "sim": 8.949,
+   "stream": 1.721,
+   "draw": 28.876,
+   "cpu_ms": 24.25,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 182600,
+    "audio": 325850,
+    "draw": 4812600,
+    "job": 97800
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 296,
+   "sim": 9.893,
+   "stream": 2.597,
+   "draw": 28.489,
+   "cpu_ms": 25.44,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 238750,
+    "audio": 323350,
+    "draw": 4748150,
+    "job": 147550
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 297,
+   "sim": 10.652,
+   "stream": 1.952,
+   "draw": 28.275,
+   "cpu_ms": 25.76,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 281650,
+    "audio": 323550,
+    "draw": 4712450,
+    "job": 110900
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 298,
+   "sim": 10.373,
+   "stream": 0.221,
+   "draw": 28.307,
+   "cpu_ms": 24.64,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 265850,
+    "audio": 323550,
+    "draw": 4717850,
+    "job": 12550
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 299,
+   "sim": 9.706,
+   "stream": 0.302,
+   "draw": 27.246,
+   "cpu_ms": 23.48,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 228000,
+    "audio": 323500,
+    "draw": 4540950,
+    "job": 17150
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 300,
+   "sim": 9.336,
+   "stream": 4.668,
+   "draw": 29.143,
+   "cpu_ms": 26.24,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 214950,
+    "audio": 315500,
+    "draw": 4857250,
+    "job": 265250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 301,
+   "sim": 7.553,
+   "stream": 3.421,
+   "draw": 27.89,
+   "cpu_ms": 23.21,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 148000,
+    "audio": 281150,
+    "draw": 4648400,
+    "job": 194400
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 302,
+   "sim": 8.038,
+   "stream": 3.757,
+   "draw": 27.667,
+   "cpu_ms": 23.75,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 179750,
+    "audio": 276950,
+    "draw": 4611200,
+    "job": 213450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 303,
+   "sim": 7.485,
+   "stream": 2.951,
+   "draw": 27.477,
+   "cpu_ms": 22.7,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 188000,
+    "audio": 237300,
+    "draw": 4579500,
+    "job": 167650
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 304,
+   "sim": 8.152,
+   "stream": 1.631,
+   "draw": 27.128,
+   "cpu_ms": 22.53,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 225950,
+    "audio": 237250,
+    "draw": 4521250,
+    "job": 92650
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 305,
+   "sim": 7.653,
+   "stream": 1.646,
+   "draw": 27.168,
+   "cpu_ms": 22.06,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 197750,
+    "audio": 237100,
+    "draw": 4527950,
+    "job": 93500
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 306,
+   "sim": 8.884,
+   "stream": 2.931,
+   "draw": 26.739,
+   "cpu_ms": 23.72,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 267550,
+    "audio": 237250,
+    "draw": 4456550,
+    "job": 166550
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 307,
+   "sim": 8.734,
+   "stream": 3.55,
+   "draw": 26.214,
+   "cpu_ms": 23.62,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 258850,
+    "audio": 237400,
+    "draw": 4369000,
+    "job": 201700
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 308,
+   "sim": 9.104,
+   "stream": 8.513,
+   "draw": 27.243,
+   "cpu_ms": 26.98,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 280000,
+    "audio": 237250,
+    "draw": 4540450,
+    "job": 483700
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 309,
+   "sim": 7.97,
+   "stream": 5.664,
+   "draw": 25.661,
+   "cpu_ms": 23.63,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 215650,
+    "audio": 237200,
+    "draw": 4276800,
+    "job": 321800
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 310,
+   "sim": 7.367,
+   "stream": 4.65,
+   "draw": 25.541,
+   "cpu_ms": 22.46,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 181350,
+    "audio": 237250,
+    "draw": 4256900,
+    "job": 264200
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 311,
+   "sim": 9.646,
+   "stream": 5.851,
+   "draw": 25.522,
+   "cpu_ms": 25.33,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 310700,
+    "audio": 237350,
+    "draw": 4253700,
+    "job": 332450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 312,
+   "sim": 9.112,
+   "stream": 5.656,
+   "draw": 25.572,
+   "cpu_ms": 24.73,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 280550,
+    "audio": 237200,
+    "draw": 4262000,
+    "job": 321350
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 313,
+   "sim": 7.49,
+   "stream": 3.494,
+   "draw": 25.482,
+   "cpu_ms": 21.98,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 188300,
+    "audio": 237250,
+    "draw": 4246950,
+    "job": 198500
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 314,
+   "sim": 10.482,
+   "stream": 3.135,
+   "draw": 27.999,
+   "cpu_ms": 26.05,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 358300,
+    "audio": 237250,
+    "draw": 4666500,
+    "job": 178150
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 315,
+   "sim": 9.697,
+   "stream": 5.054,
+   "draw": 25.427,
+   "cpu_ms": 24.94,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 260000,
+    "audio": 290950,
+    "draw": 4237850,
+    "job": 287150
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 316,
+   "sim": 8.751,
+   "stream": 4.464,
+   "draw": 25.235,
+   "cpu_ms": 23.6,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 163250,
+    "audio": 333950,
+    "draw": 4205850,
+    "job": 253650
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 317,
+   "sim": 7.734,
+   "stream": 3.434,
+   "draw": 25.245,
+   "cpu_ms": 22.07,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 113800,
+    "audio": 325650,
+    "draw": 4207500,
+    "job": 195100
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 318,
+   "sim": 7.946,
+   "stream": 1.958,
+   "draw": 25.187,
+   "cpu_ms": 21.52,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 127900,
+    "audio": 323550,
+    "draw": 4197800,
+    "job": 111250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 319,
+   "sim": 9.203,
+   "stream": 2.974,
+   "draw": 25.307,
+   "cpu_ms": 23.34,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 199400,
+    "audio": 323500,
+    "draw": 4217800,
+    "job": 169000
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 320,
+   "sim": 10.324,
+   "stream": 2.032,
+   "draw": 25.54,
+   "cpu_ms": 24.11,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 263150,
+    "audio": 323450,
+    "draw": 4256600,
+    "job": 115450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 321,
+   "sim": 10.149,
+   "stream": 0.553,
+   "draw": 25.393,
+   "cpu_ms": 23.12,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 264900,
+    "audio": 311750,
+    "draw": 4232150,
+    "job": 31400
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 322,
+   "sim": 13.282,
+   "stream": 0.64,
+   "draw": 24.696,
+   "cpu_ms": 25.95,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 333650,
+    "audio": 421000,
+    "draw": 4116000,
+    "job": 36350
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 323,
+   "sim": 9.852,
+   "stream": 0.84,
+   "draw": 24.897,
+   "cpu_ms": 22.72,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 173150,
+    "audio": 386650,
+    "draw": 4149450,
+    "job": 47750
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 324,
+   "sim": 9.089,
+   "stream": 0.801,
+   "draw": 25.388,
+   "cpu_ms": 22.18,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 133800,
+    "audio": 382600,
+    "draw": 4231300,
+    "job": 45500
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 325,
+   "sim": 7.466,
+   "stream": 0.804,
+   "draw": 25.404,
+   "cpu_ms": 20.57,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 81350,
+    "audio": 342850,
+    "draw": 4234000,
+    "job": 45700
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 326,
+   "sim": 9.785,
+   "stream": 9.535,
+   "draw": 26.772,
+   "cpu_ms": 27.94,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 213050,
+    "audio": 342900,
+    "draw": 4461950,
+    "job": 541750
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 327,
+   "sim": 9.743,
+   "stream": 4.323,
+   "draw": 25.906,
+   "cpu_ms": 24.86,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 210750,
+    "audio": 342850,
+    "draw": 4317650,
+    "job": 245600
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 328,
+   "sim": 11.062,
+   "stream": 6.305,
+   "draw": 26.357,
+   "cpu_ms": 27.39,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 285350,
+    "audio": 343150,
+    "draw": 4392750,
+    "job": 358250
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 329,
+   "sim": 10.073,
+   "stream": 5.186,
+   "draw": 26.71,
+   "cpu_ms": 26.02,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 273250,
+    "audio": 299100,
+    "draw": 4451650,
+    "job": 294650
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 330,
+   "sim": 9.686,
+   "stream": 4.884,
+   "draw": 26.903,
+   "cpu_ms": 25.58,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 251200,
+    "audio": 299150,
+    "draw": 4483850,
+    "job": 277500
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 331,
+   "sim": 9.005,
+   "stream": 4.044,
+   "draw": 26.855,
+   "cpu_ms": 24.45,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 212700,
+    "audio": 298950,
+    "draw": 4475750,
+    "job": 229800
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 332,
+   "sim": 8.508,
+   "stream": 3.971,
+   "draw": 27.112,
+   "cpu_ms": 24.05,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 184350,
+    "audio": 299050,
+    "draw": 4518600,
+    "job": 225650
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 333,
+   "sim": 7.109,
+   "stream": 4.228,
+   "draw": 27.546,
+   "cpu_ms": 23.0,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 104800,
+    "audio": 299100,
+    "draw": 4590950,
+    "job": 240200
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 334,
+   "sim": 7.469,
+   "stream": 3.901,
+   "draw": 27.783,
+   "cpu_ms": 23.31,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 125350,
+    "audio": 299000,
+    "draw": 4630500,
+    "job": 221650
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 335,
+   "sim": 9.302,
+   "stream": 2.454,
+   "draw": 28.174,
+   "cpu_ms": 24.62,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 229300,
+    "audio": 299200,
+    "draw": 4695750,
+    "job": 139450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 336,
+   "sim": 9.332,
+   "stream": 3.334,
+   "draw": 28.848,
+   "cpu_ms": 25.42,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 231350,
+    "audio": 298850,
+    "draw": 4808000,
+    "job": 189450
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 337,
+   "sim": 11.083,
+   "stream": 1.991,
+   "draw": 29.542,
+   "cpu_ms": 26.85,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 277150,
+    "audio": 352550,
+    "draw": 4923600,
+    "job": 113150
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 338,
+   "sim": 12.9,
+   "stream": 0.935,
+   "draw": 29.583,
+   "cpu_ms": 28.16,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 337150,
+    "audio": 395800,
+    "draw": 4930500,
+    "job": 53150
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  },
+  {
+   "frame": 339,
+   "sim": 10.015,
+   "stream": 0.865,
+   "draw": 29.089,
+   "cpu_ms": 24.99,
+   "frame_ms": 33.33,
+   "insns": {
+    "update": 181400,
+    "audio": 387650,
+    "draw": 4848150,
+    "job": 49150
+   },
+   "dirty_rects": 1,
+   "governor_level": 269
+  }
+ ],
+ "functions": [],
+ "notes": "The hardest place found: ./scenes.sh cavet8 (flying and turning in the cave of seed 8, the worst of 10 cave seeds tried). Same model and columns as budget.json; no function table. Frame 0 left out."
+}
