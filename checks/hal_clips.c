@@ -110,13 +110,16 @@ static void trunk_set(float x, float z, float yaw)
 /* the cave of the showreel: a flat approach (open to the sky), a ramp down one block in two, and a chamber 9 wide; a torch on the wall at each side every
    few blocks, none on the walking line. The site is where the land rises most straight ahead, within 30 blocks of (x, z), so the ramp goes under a hill;
    the walk's start (a point on the approach, ground block *ey) and heading come back in *ex, *ez, *ey, *eyaw */
+static bool cave_dry;                                         /* the flow take: only a site well above the sea (a low one floods) */
 static void cave_set(float x0, float z0, float *ex, float *ez, int *ey, float *eyaw)
 {
     float bs = -1e9f, bx = x0, bz = z0, by = 0;
     for (int dx = -30; dx <= 30; dx += 5) for (int dz = -30; dz <= 30; dz += 5) for (int d = 0; d < 4; d++) {
         float a = (float)d * 1.5708f, ax = x0 + (float)dx, az = z0 + (float)dz, sc = 0;
-        if (!in_window((int)(ax + cosf(a) * 32 + 8), (int)(az + sinf(a) * 32 + 8)) || !in_window((int)(ax + cosf(a) * 32 - 8), (int)(az + sinf(a) * 32 - 8)) || !in_window((int)(ax - 8), (int)(az - 8)) || !in_window((int)(ax + 8), (int)(az + 8))) continue;
+        if (cave_dry) { if (!in_window((int)(ax + cosf(a) * 30 + 4), (int)(az + sinf(a) * 30 + 4)) || !in_window((int)(ax + cosf(a) * 30 - 4), (int)(az + sinf(a) * 30 - 4)) || !in_window((int)(ax - 4), (int)(az - 4)) || !in_window((int)(ax + 4), (int)(az + 4))) continue; }
+        else if (!in_window((int)(ax + cosf(a) * 32 + 8), (int)(az + sinf(a) * 32 + 8)) || !in_window((int)(ax + cosf(a) * 32 - 8), (int)(az + sinf(a) * 32 - 8)) || !in_window((int)(ax - 8), (int)(az - 8)) || !in_window((int)(ax + 8), (int)(az + 8))) continue;
         int h0 = height_at((int)ax, (int)az);
+        if (cave_dry && h0 < SEA + 1) continue;
         for (int k = -4; k <= 28; k += 4)
             for (int b = -6; b <= 6; b += 3) {                                  /* no water anywhere near the way in; hill enough over the ramp and the chamber */
                 int tx = (int)(ax + cosf(a) * (float)k - sinf(a) * (float)b), tz = (int)(az + sinf(a) * (float)k + cosf(a) * (float)b), h = height_at(tx, tz);
@@ -125,6 +128,7 @@ static void cave_set(float x0, float z0, float *ex, float *ez, int *ey, float *e
             }
         if (sc > bs) { bs = sc; bx = ax; bz = az; by = a; }
     }
+    if (getenv("CLIPS_SUN")) fprintf(stderr, "cave site score %.0f at %.0f %.0f\n", (double)bs, (double)bx, (double)bz);
     float x = bx, z = bz, yaw = by;
     float fx = cosf(yaw), fz = sinf(yaw), rx = -fz, rz = fx;
     const float a0 = 0.0f; int gh = height_at((int)x, (int)z);
@@ -420,7 +424,7 @@ int main(int argc, char **argv)
     if (!strcmp(scene, "defend_night")) return scene_defend(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 3, argc > 5 ? atoi(argv[5]) : 3);
     if (!strcmp(scene, "wildlife")) return scene_wildlife(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242, argc > 5 ? atoi(argv[5]) : -1);
     if (!strcmp(scene, "title")) return scene_title(frames);
-    const bool vista = !strcmp(scene, "vista_turn"), night = !strcmp(scene, "night_torches"), one = !strcmp(scene, "showreel_oneshot"), reel = !strcmp(scene, "showreel") || one;
+    const bool vista = !strcmp(scene, "vista_turn"), night = !strcmp(scene, "night_torches"), one = !strcmp(scene, "showreel_oneshot"), flow = !strcmp(scene, "showreel_flow"), reel = !strcmp(scene, "showreel") || one || flow;
     runner_init();
     chosen_seed = argc > 4 ? (uint32_t)atoi(argv[4]) : 4242;
     start_world(1, MODE_CREATIVE);
@@ -468,7 +472,98 @@ int main(int argc, char **argv)
     if (night) { S.motion = 1; P.sel = 7; far_torches(x, z, yaw, 14.0f, -3.6f); }                                  /* the torch in the hand: the game lights the way with it */
     for (int i = 0; i < 300; i++) { P.vy = 0; P.vx = P.vz = 0; P.fall_top = P.y; P.flying = vista; at_hour(hour); input_t in = {0}; runner_step(in); }
     toast_clear();
-    if (reel) {
+    if (flow) {
+        /* showreel_flow: ONE place, NO swap, NO teleport. The land at the start, then the eye flies poleward over the same ground (a crane, a pan, eased) to the latitude
+           where the game's northern lights shine; the sunrise is met with the eye tilted up (the game's light changes step at the day's start, out of frame) and the
+           cave is built then, beside where the eye will come down. CLIPS_LOG=file: yaw pitch x y z hour per frame. */
+        cur_slot = -1;
+        FILE *lg = getenv("CLIPS_LOG") ? fopen(getenv("CLIPS_LOG"), "w") : NULL;
+        const float TS = 12.0f, TF = 15.0f, TF1 = 26.0f;                     /* storm from 12; the flight 15..26; hover and tilt after */
+        const float AH = 26.0f;                                              /* the eye's height over the land in flight */
+        int day = 1; for (; day < 4000; day++) if ((hash4(day, 0, 0, 91) & 255) >= 245) break;
+        M.day = (uint32_t)day;
+        float pz = climate_lat((int)P.z + 8) > climate_lat((int)P.z - 8) ? 1.0f : -1.0f;
+        float D = 0; for (int k = 0; k < 4000; k++) if (climate_lat((int)(P.z + pz * (float)k)) >= 190) { D = (float)k; break; }
+        float y0 = P.yaw, x0 = P.x, z0 = P.z, polyaw = pz > 0 ? 1.5708f : -1.5708f;
+        float fyaw = 0, fp = 0, fx = 0, fy = 0, fz = 0, ysm = 0, cvx = 0, cvz = 0, cvyaw = 0, hx = 0, hz = 0, hy = 0, hyaw = 0, hp = 0; int cvy = 0, cave_done = 0;
+        const float TH = 26.0f, TC = 28.3f, TG0 = 30.8f, TG1 = 37.0f, TEND = 45.5f;   /* hover end, the tilt up, cave built, the descent begins, arrival */
+        for (int f = 0; f < frames; f++) {
+            input_t in = {0}; float t = (float)f / 30.0f;
+            /* the hour */
+            float h;
+            if (t < 2.5f) h = 6.7f;
+            else if (t < 7.5f) h = 6.7f + (t - 2.5f) / 5.0f * 12.8f;
+            else if (t < 8.5f) h = 19.5f + (t - 7.5f) * 3.5f;
+            else if (t < TC) h = 23.0f;
+            else if (t < TC + 0.6f) h = 23.0f + sm((t - TC) / 0.6f) * 6.8f;                      /* dark: quickly to the small hours (5.8) */
+            else if (t < TC + 3.0f) h = 29.8f + (t - TC - 0.6f) * (1.4f / 2.4f);                  /* the dawn: 5.8 to 7.2, slowly (the sun is up at 6.9) */
+            else h = 31.2f + (t - TC - 3.0f) * 0.5f;
+            if (h > 36.0f) h = 36.0f;
+            at_hour(h >= 24 ? h - 24 : h);
+            if (f == (int)(7.5f * 30)) { P.sel = 7; far_torches(P.x, P.z, P.yaw, 9.0f, 3.6f); }
+            if (t < TF) {
+                if (t < 7.5f) { float u = t / 7.5f; P.x = x0 + cosf(y0) * 0.9f * u; P.z = z0 + sinf(y0) * 0.9f * u; P.vx = P.vz = 0; }
+                else { float r = (t - 7.5f) / 1.2f; if (r > 1) r = 1; float q = t < TS ? 1.0f : 1.0f - (t - TS) / 2.5f; if (q < 0) q = 0; in.ly = (int8_t)(90.0f * r * r * (3 - 2 * r) * q * q * (3 - 2 * q)); }
+                P.yaw = y0; P.pitch = -0.15f;
+                if (t >= TS) {
+                    float u = (t - TS) / 5.0f, w = (t - TS) / 1.5f; if (w > 1) w = 1;
+                    climate_hold((int)(255.0f * w), 0);
+                    P.pitch = -0.15f + 0.17f * (u * u * (3 - 2 * u));
+                    if (f == (int)((TS + 2.0f) * 30)) storm_strike((int)(P.x + cosf(y0) * 70.0f), (int)(P.z + sinf(y0) * 70.0f), 70, 0x1234567u);
+                    if (f == (int)((TS + 3.6f) * 30)) storm_strike((int)(P.x + cosf(y0) * 600.0f), (int)(P.z + sinf(y0) * 600.0f), 600, 0x7654321u);
+                }
+                if (f == (int)(TF * 30) - 1) { fx = P.x; fy = P.y; fz = P.z; fp = P.pitch; ysm = P.y; }
+            } else if (t < TH) {                                    /* the flight poleward: a crane up, the eye turns to the pole, the rain clears, the lights come up ahead */
+                float u = (t - TF) / (TF1 - TF); if (u > 1) u = 1;
+                float k = u * u * u * (u * (u * 6 - 15) + 10);
+                float rr = 255.0f * (1.0f - sm((t - TF - 1.0f) / 2.5f)); climate_hold((int)rr, rr > 0 ? 0 : -1);
+                P.flying = true; P.vx = P.vz = P.vy = 0;
+                P.x = fx + 14.0f * k; P.z = fz + pz * D * k;
+                int g = 0; for (int a = 0; a <= 16; a += 4) { int tx = (int)P.x, tz = (int)(P.z + pz * (float)a); if (in_window(tx, tz)) { int hh = height_at(tx, tz); if (hh > g) g = hh; } }
+                float want = (float)g + 3.0f + (AH - 3.0f) * sm((t - TF) / 3.5f);
+                ysm += (want - ysm) * 0.07f; if (ysm < want - 1.0f && t > TF + 2.0f) ysm = want - 1.0f;
+                P.y = ysm; P.fall_top = P.y;
+                float d = polyaw - y0; while (d > 3.14159f) d -= 6.28318f; while (d < -3.14159f) d += 6.28318f;
+                P.yaw = y0 + d * sm((t - TF) / 3.5f);
+                P.pitch = fp + (-0.40f - fp) * sm((t - TF) / 2.5f) + 0.70f * sm((t - 19.3f) / 6.7f);   /* eyes down on the land while the sky changes its colours and the lights switch on, then up */
+                if (f == 528) storm_strike((int)(P.x + cosf(polyaw) * 0.0f), (int)(P.z + pz * 250.0f), 250, 0x2468aceu);   /* a last bolt covers the rain-fade's sky step */
+                toast_clear();
+                hx = P.x; hz = P.z; hy = P.y; hyaw = P.yaw; hp = P.pitch;
+            } else if (t < TG0) {                                   /* hover over the pole's land: the eye tilts up and turns its back on the lights toward the sunrise; the cave is built meanwhile */
+                float u = sm((t - TH) / (TC - TH)), uy = sm((t - TH) / (TC - TH));
+                P.flying = true; P.vx = P.vz = P.vy = 0; P.x = hx + 2.0f * u; P.z = hz + pz * 2.0f * u; P.y = hy + 8.0f * uy; P.fall_top = P.y;
+                { float d = polyaw + 3.14159f - hyaw; while (d > 3.14159f) d -= 6.28318f; while (d < -3.14159f) d += 6.28318f; P.yaw = hyaw + d * sm((t - TH) / (TC - TH - 0.3f)); }
+                P.pitch = hp + (1.0f - hp) * sm((t - TH) / (TC - TH));
+                if (!cave_done && t >= TC - 0.2f) {
+                    if (getenv("CLIPS_SUN")) { for (int zz = -80; zz <= 80; zz += 10) { for (int xx = -80; xx <= 80; xx += 10) fprintf(stderr, in_window((int)P.x + xx, (int)P.z + zz) ? "%3d" : "  .", height_at((int)P.x + xx, (int)P.z + zz)); fprintf(stderr, "\n"); } }
+                    cave_dry = true; cave_set(P.x, P.z, &cvx, &cvz, &cvy, &cvyaw);
+                    cave_done = 1; if (getenv("CLIPS_SUN")) fprintf(stderr, "cave mouth %.1f %.1f y %d yaw %.2f\n", (double)cvx, (double)cvz, cvy, (double)cvyaw); fx = P.x; fy = P.y; fz = P.z; fyaw = P.yaw;
+                }
+            } else {                                                /* the descent from the sunrise sky: pitch down to the far view, the eye glides to the mouth of the cave (a glide in from behind and above), then the walk in */
+                float u = sm((t - TG0) / (TG1 - TG0));
+                P.flying = u < 1.0f; if (u < 1.0f) P.vx = P.vz = P.vy = 0;
+                float bx = cvx - cosf(cvyaw) * 14.0f, bz = cvz - sinf(cvyaw) * 14.0f;        /* a point behind the mouth, at height */
+                float e1 = sm((t - TG0) / 3.2f);                        /* first to above the approach ... */
+                float ex = fx + (bx - fx) * e1, ez = fz + (bz - fz) * e1, ey = fy + ((float)cvy + 14.0f - fy) * e1;
+                float e2 = sm((t - TG0 - 2.4f) / (TG1 - TG0 - 2.4f));   /* ... then down and in along the heading */
+                if (u < 1.0f) { P.x = ex + (cvx - bx) * e2; P.z = ez + (cvz - bz) * e2; P.y = ey + ((float)cvy + 1.0f - ((float)cvy + 14.0f)) * e2; }
+                { float d = cvyaw - fyaw; while (d > 3.14159f) d -= 6.28318f; while (d < -3.14159f) d += 6.28318f; P.yaw = fyaw + d * sm((t - TG0) / 3.0f); }
+                P.pitch = 1.0f + (-0.30f - 1.0f) * sm((t - TG0) / 2.0f); if (t > TG0 + 2.4f) P.pitch = -0.30f + (-0.12f + 0.30f) * e2;
+                if (u >= 1.0f) {
+                    static bool landed = false;
+                    if (!landed) { landed = true; P.flying = false; P.x = cvx; P.z = cvz; P.y = (float)cvy + 1.0f; P.vx = P.vz = P.vy = 0; P.fall_top = P.y; }
+                    P.yaw = cvyaw; P.pitch = -0.12f; float r = (t - TG1) / 0.8f; if (r > 1) r = 1;
+                    float q = 1.0f - sm((t - (TEND - 2.0f)) / 2.0f);                        /* the walk eases to a stop at the end */
+                    in.ly = (int8_t)(80.0f * r * r * (3 - 2 * r) * q); if (getenv("CLIPS_SUN") && f % 15 == 0) { fprintf(stderr, "walk f %d ly %d z %.2f y %.2f fl %d col:", f, in.ly, (double)P.z, (double)P.y, P.flying); for (int dz = 0; dz >= -4; dz--) fprintf(stderr, " [%d %d %d]", get((int)P.x, (int)P.y - 1, (int)floorf(P.z) + dz), get((int)P.x, (int)P.y, (int)floorf(P.z) + dz), get((int)P.x, (int)P.y + 1, (int)floorf(P.z) + dz)); fprintf(stderr, "\n"); }
+                }
+            }
+            runner_step(in);
+            if (lg) fprintf(lg, "%d %.4f %.4f %.1f %.1f %.1f %.2f\n", f, (double)P.yaw, (double)P.pitch, (double)P.x, (double)P.y, (double)P.z, (double)h);
+            grab();
+        }
+        if (lg) fclose(lg);
+    }
+    if (reel && !flow) {
         /* one take, 30 fps, 30 s, a steady film: no steering (one clear heading chosen before the take), CALM view (no bob), the eye eased and never steered.
            0-2.5 s Shadows (morning, low sun, a bare trunk in the foreground, a very slow push-in), 2.5-7.5 s Day to night (the camera nearly still while the
            hour sweeps 7.5 -> 19.5, then into dark), 7.5-12 s Torchlight (a walk between two torch posts, torch in hand), 12-17 s Storm (the
