@@ -3,3 +3,4 @@ dist
 .vite
 shots
 public/og.png
+.vercel
