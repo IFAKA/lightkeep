@@ -71,4 +71,14 @@ bool hat_unlocked(int h);
 int  hat_need(int h);
 void draw_creature(uint16_t *fb, int x, int y, int sc, int type, const pet_t *pet, int hat, bool shadow);   /* type 0 = the player; pet: a pet's own looks, NULL a typical wild one */
 
+#ifdef LK_DEV
+/* Frame capture (developer builds only; hal/hal_capture.c). Set render_cap_ray and every ray the draw traces reports itself; render_cap_sprite
+   gets each ray a creature or a thing in hand covers. path: 0 sky or fog (nothing hit), 1 real blocks, 2 far view's height grid, 4 water;
+   t: hit distance in blocks * ONE; k: light 0..32 (sun shadow, ambient occlusion, cloud shade in it); shadow: 0 no sun march, 1 lit, 2 shadowed. */
+typedef struct { int i, j, path, t, k, shadow, steps, far_steps, marches; uint16_t raw; } cap_ray_t;
+extern void (*render_cap_ray)(const cap_ray_t *r);
+extern void (*render_cap_sprite)(int i, int j);
+extern bool render_cap_nohud;              /* the frame without the HUD, the crosshair and the toasts */
+#endif
+
 #endif /* LK_RENDER_H */

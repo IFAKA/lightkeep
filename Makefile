@@ -169,6 +169,9 @@ $(call tool,report,plain,hal/hal_report.c hal/hal_report_trail.c games/lightkeep
 $(call tool,alloc,t,$(LKT_) hal/hal_alloc.c)
 # build/night [dir]: the night sky, travel by light, the music's scales, the welcome's LAST TIME line
 $(call tool,night,t,$(LKT_) hal/hal_night.c)
+# build/framecap [dir [scene...]]: one frozen frame split into passes (depth, kind, light, shadow, raw tile colour, dirty rects) read out of the
+# real renderer by its LK_DEV capture hooks (render.c); make capture-lk OUT=dir writes PNG + meta.json (default build/capture), see hal/hal_capture.c
+$(call tool,framecap,t,$(LKT_) hal/hal_capture.c)
 # build/craft [dir]: the craft pass (milestone 6) against HISTORY.md's bands
 $(call tool,craft,t,$(LKT_) hal/hal_craft.c)
 # build/tiles [FILE.ppm [SEASON]]: every grown tile (grow.c) checked for what grew it (beds, moss in cracks, ripples,
@@ -302,7 +305,7 @@ $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
-        album cover cores flash headless-lk-flash shots-flash isomap tiles
+        album cover cores flash headless-lk-flash shots-flash isomap tiles framecap
 LK_CHECKS := light headless-lk headless-lk-night caves shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive names balance wonders diary trail \
         report alloc night craft tiles sound whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
@@ -467,9 +470,13 @@ build-lk:
 test-lk: build-lk
 	@./checks.sh
 
+# make capture-lk [OUT=dir]: the frame-capture passes of the scenes as PNG (hal/capture_png.py), for the explainer site
+capture-lk: $(B)/framecap
+	@rm -rf $(or $(OUT),build/capture) && $(B)/framecap $(or $(OUT),build/capture) && python3 -I hal/capture_png.py $(or $(OUT),build/capture)
+
 clean:
 	rm -rf build build.noindex frame.ppm
 
 # The ARM builds take their flags from the command line, so they always rebuild.
-.PHONY: all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
+.PHONY: capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-iso.elf

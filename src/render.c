@@ -2902,6 +2902,21 @@ static __attribute__((noinline)) void water_mirror(float dx, float dy, float dz,
         s->under = (uint16_t)(sj << 8 | gw << 5 | wrf);    /* (tinted() reads it: bit 32 the streak of seven, the low bits the mirror's strength; the scatter byte is gone, the sun in it comes through the sky row) */
 }
 
+/* LK_DEV only: the frame-capture hooks (hal/hal_capture.c, `make capture-lk`). A ray that ends reports what ended it, how far, the light it
+   was given, whether the sun-shadow march shadowed it and its tile's raw colour; a shipping build compiles all of it away. */
+#ifdef LK_DEV
+#define CAPX(...) __VA_ARGS__
+#ifndef RENDER_REC                                        /* (render_rec.c includes this file: one copy of the hooks) */
+void (*render_cap_ray)(const cap_ray_t *r);
+void (*render_cap_sprite)(int i, int j);
+bool render_cap_nohud;
+#endif
+static int cap_sun, cap_marches, cap_far_steps;           /* this ray: 0 sun march not made, 1 lit, 2 shadowed; sun marches walked; far-grid cells walked */
+static bool cap_far;                                      /* this ray ended on the far view's grid */
+#else
+#define CAPX(...)
+#endif
+
 /* LK_STATS (prof.sh --stats): counts of how a frame's cells were drawn and why the coarse ones split, printed by the picoplay host at
    the end of a run (hal/hal_picoplay.c). Off: no code. Per core, like every static the draw writes. */
 #ifdef LK_STATS
@@ -2998,6 +3013,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
                 tt = i < 4 ? tt + 0.8f : tt * SUN_GROW;
             }
             if (lit) { if (sh) ST(SUN_BAD); sh = false; }
+            CAPX(cap_sun = sh ? 2 : 1; if (marched) cap_marches++;)
         }
         if (sh) { s->k = s->k * SUN_K >> 8; s->key ^= 1 << 27; }
         else if (sun_warm && !s->fire && !(s->key & 1 << 30) && fd > 0.25f) s->fire = 3;   /* the low sun's beam: the face the sun lights leans gold, the shade keeps the sky's blue; no key bit (the grid dithers the seam) */
@@ -3107,7 +3123,11 @@ static inline __attribute__((always_inline)) void sample(float ox, float oy, flo
     if (h.b == WATER && wflow_seen) low_water(ox, oy, oz, dx, dy, dz, maxd, &h);
     if (h.b == AIR) { s->key = 0; s->t = map ? TCAP : h.t; s->wa = 32; return; }
     shade_call(&h, ox, oy, oz, dx, dy, dz, map, s);
-    if (h.b == WATER) sample_water(&h, ox, oy, oz, dx, dy, dz, maxd, map, s);
+    if (h.b == WATER) {
+        CAPX(int sun0 = cap_sun;)
+        sample_water(&h, ox, oy, oz, dx, dy, dz, maxd, map, s);
+        CAPX(cap_sun = sun0;)                                /* (the water's own face, not what shows through it) */
+    }
 }
 
 /* The aimed block's outline: near black on a bright pixel, pale on a dark one
@@ -3351,6 +3371,7 @@ static __attribute__((noinline)) bool far_trace(float ox, float oy, float oz, fl
     FARP(render_far_calls++);
     for (;;) {
         FARP(render_far_steps++);
+        CAPX(cap_far_steps++;)
         nsteps++;
         if ((unsigned)ax >= FAR_C || (unsigned)az >= FAR_C) { FAR_COST_ADD(nsteps, 0); return false; }
         const bool xs = tnx < tnz;
@@ -3399,6 +3420,22 @@ static __attribute__((noinline)) bool far_trace(float ox, float oy, float oz, fl
 }
 #endif
 
+#ifdef LK_DEV
+static __attribute__((noinline)) void cap_emit(int i, int j, const samp_t *s, uint32_t steps)
+{
+    cap_ray_t r = {.i = i, .j = j, .path = 0, .t = s->t, .k = 0, .shadow = cap_sun, .steps = (int)steps, .far_steps = cap_far_steps, .marches = cap_marches, .raw = 0};
+    if (s->key || cap_far) {                               /* a hit: the tile's colour at full light, no tint, no fog (t 0) */
+        r.path = cap_far ? 2 : s->b == WATER ? 4 : 1;
+        r.k = s->k;
+        const uint16_t *t0 = tint_now; const uint16_t h0 = hemi_now;
+        tint_now = dark_add; hemi_now = 0;
+        r.raw = color(s->b, s->po, s->face, 32, 0, s->u, s->v, 0);
+        tint_now = t0; hemi_now = h0;
+    }
+    render_cap_ray(&r);
+}
+#endif
+
 static inline __attribute__((always_inline)) void trace(int i, int j, bool map, samp_t *s)
 {
     ST(RAYS);
@@ -3409,16 +3446,25 @@ static inline __attribute__((always_inline)) void trace(int i, int j, bool map, 
     uint32_t st0 = g_gfx.steps;
 #endif
     float rdx = cam.fx + cam.rx * b + cam.ux * a, rdy = cam.fy + cam.uy * a, rdz = cam.fz + cam.rz * b + cam.uz * a;
+    CAPX(const uint32_t cap_s0 = g_gfx.steps; cap_sun = 0; cap_marches = 0; cap_far_steps = 0; cap_far = false;)
     sample(cam.ex, cam.ey, cam.ez, rdx, rdy, rdz, LK_MAX_DIST * ONE, false, s);
     bool went_far = false;
 #if LK_FAR
     if (cam.far && !s->key && s->t >= TCAP) {              /* (a sky miss: on over the far ground; its own count in the cost model) */
         SH_RD(SHK_FARB, far_cx0, far_cz0, far_top);
         if (rdy >= 0.0f && cam.ey + rdy * ((float)LK_MAX_DIST - 0.02f) >= (float)far_top) FAR_COST_ADD(0, 0);   /* (rising, and over the highest ground at the window's edge: the sky, without the call; half of a frame's far rays) */
-        else far_trace(cam.ex, cam.ey, cam.ez, rdx, rdy, rdz, s);
+        else {
+#ifdef LK_DEV
+            cap_far =
+#endif
+            far_trace(cam.ex, cam.ey, cam.ez, rdx, rdy, rdz, s);
+        }
         went_far = true;
     }
     (void)went_far;
+#endif
+#ifdef LK_DEV
+    if (render_cap_ray) cap_emit(i, j, s, g_gfx.steps - cap_s0);
 #endif
 #ifdef LK_PROBE
     if (!map && (unsigned)i < RW && (unsigned)j < RH) {
@@ -3511,9 +3557,9 @@ static LK_HOT uint16_t mob_px(int i, int j, int t, uint16_t col, unsigned mask)
         const vis_t *v = &vis[k];
         if (v->t >= t) break;                                   /* sorted: the rest are farther */
         int idx = vis_at(v, fi, fj);
-        if (idx) return v->flip & VIS_HALF ? blend565(col, v->pal[idx], 20) : v->pal[idx];
+        if (idx) { CAPX(if (render_cap_sprite) render_cap_sprite(i, j);) return v->flip & VIS_HALF ? blend565(col, v->pal[idx], 20) : v->pal[idx]; }
         if ((v->flip & VIS_RIM) && (vis_at(v, fi - 1, fj) || vis_at(v, fi + 1, fj) || vis_at(v, fi, fj - 1) || vis_at(v, fi, fj + 1)))
-            return v->pal[7];
+            { CAPX(if (render_cap_sprite) render_cap_sprite(i, j);) return v->pal[7]; }
     }
     return col;
 }
