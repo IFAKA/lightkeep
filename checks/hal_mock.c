@@ -47,12 +47,19 @@ static void stand(float x, float y, float z, float yaw, float pitch)
     P.x = x; P.y = y; P.z = z; P.vx = P.vz = P.vy = 0; P.hop = false; P.fall_top = y; P.flying = false; P.yaw = yaw; P.pitch = pitch;
     world_load(P.x, P.z); world_load_finish();
 }
+static cap_ray_t rays_[RW * RH];                                           /* the depth pass for the visor mock: what each traced ray hit */
+static uint8_t traced_[RW * RH], spr_[RW * RH];
+static void on_ray_(const cap_ray_t *r) { if ((unsigned)r->i < RW && (unsigned)r->j < RH) { rays_[r->j * RW + r->i] = *r; traced_[r->j * RW + r->i] = 1; } }
+static void on_sprite_(int i, int j) { if ((unsigned)i < RW && (unsigned)j < RH) spr_[j * RW + i] = 1; }
 static void snap(const char *name)
 {
+    eye_t eye; if (eye_over) eye = *eye_over; else view_eye(&eye);
     static uint16_t fb[SCREEN_W * SCREEN_H];
+    memset(traced_, 0, sizeof traced_); memset(spr_, 0, sizeof spr_);
+    render_cap_ray = on_ray_; render_cap_sprite = on_sprite_;
     render_cap_nohud = true; tgt_y = -1;
     game_render_full(fb);
-    render_cap_nohud = false;
+    render_cap_nohud = false; render_cap_ray = NULL; render_cap_sprite = NULL;
     char path[512]; snprintf(path, sizeof path, "%s/%s.ppm", out, name);
     FILE *f = fopen(path, "wb");
     if (!f) { perror(path); exit(1); }
@@ -64,6 +71,51 @@ static void snap(const char *name)
     }
     fclose(f);
     printf("%s\n", path);
+    snprintf(path, sizeof path, "%s/%s_dep.ppm", out, name);              /* R,G: distance in 1/64 blocks (65535 none); B: 0 sky, 1 block, 2 far view, 4 water, +8 a creature */
+    f = fopen(path, "wb");
+    if (!f) { perror(path); exit(1); }
+    fprintf(f, "P6\n%d %d\n255\n", SCREEN_W, SCREEN_H);
+    static unsigned char pos[SCREEN_W * SCREEN_H * 3];
+    for (int y = 0; y < SCREEN_H; y++) for (int x = 0; x < SCREEN_W; x++) {
+        int i = x / LK_SCALE, j = y / LK_SCALE, q = -1, bd = 1 << 30;
+        for (int r = 0; r <= 8 && q < 0; r++)
+            for (int dj = -r; dj <= r; dj++) for (int di = -r; di <= r; di++) {
+                int ii = i + di, jj = j + dj;
+                if ((unsigned)ii >= RW || (unsigned)jj >= RH || !traced_[jj * RW + ii]) continue;
+                int d = di * di + dj * dj;
+                if (d < bd) { bd = d; q = jj * RW + ii; }
+            }
+        int dv = 65535, kd = 0;
+        if (q >= 0 && rays_[q].path) { dv = (int)((float)rays_[q].t / (float)ONE * 64.0f + 0.5f); if (dv > 65534) dv = 65534; kd = rays_[q].path; }
+        if (spr_[j * RW + i]) kd |= 8;
+        fputc(dv >> 8, f); fputc(dv & 255, f); fputc(kd, f);
+        pos[(y * SCREEN_W + x) * 3] = (unsigned char)255; pos[(y * SCREEN_W + x) * 3 + 1] = pos[(y * SCREEN_W + x) * 3 + 2] = 0;
+        if (dv < 65535) {                                                 /* where the ray hit, as fractions of a block: the edges of the blocks are where two of them are 0 */
+            float cyw = cosf(eye.yaw), syw = sinf(eye.yaw), cp = cosf(eye.pitch), sp = sinf(eye.pitch);
+            float fx = cyw * cp, fy = sp, fz = syw * cp, rx = -syw, rz = cyw, ux = -cyw * sp, uy = cp, uz = -syw * sp;
+            float tv = eye.th * (float)RH / (float)RW;
+            float b = eye.th * ((2.0f * (float)x + 1.0f) * (1.0f / SCREEN_W) - 1.0f), a = tv * (1.0f - (2.0f * (float)y + 1.0f) * (1.0f / SCREEN_H));
+            float s = (float)dv / 64.0f;
+            float dx_ = fx + rx * b + ux * a, dy_ = fy + uy * a, dz_ = fz + rz * b + uz * a;
+            float hx = eye.x + dx_ * s, hy = eye.y + dy_ * s, hz = eye.z + dz_ * s;
+            {                                                              /* the face the ray hit lies in a whole-number plane: put the hit exactly on it (a ray's distance is only known per 2x2 rays) */
+                float h3[3] = {hx, hy, hz}, e3[3] = {eye.x, eye.y, eye.z}, d3[3] = {dx_, dy_, dz_}; int bk = 0; float bf = 2;
+                for (int k = 0; k < 3; k++) { float fr = fabsf(h3[k] - roundf(h3[k])); if (fr < bf) { bf = fr; bk = k; } }
+                if (bf < 0.3f && fabsf(d3[bk]) > 1e-3f) {
+                    float s2 = (roundf(h3[bk]) - e3[bk]) / d3[bk];
+                    if (s2 > 0 && fabsf(s2 - s) < 0.25f * s + 0.3f) { hx = eye.x + dx_ * s2; hy = eye.y + dy_ * s2; hz = eye.z + dz_ * s2; }
+                }
+            }
+            unsigned char *o = &pos[(y * SCREEN_W + x) * 3];
+            o[0] = (unsigned char)((hx - floorf(hx)) * 255.0f); o[1] = (unsigned char)((hy - floorf(hy)) * 255.0f); o[2] = (unsigned char)((hz - floorf(hz)) * 255.0f);
+            if (getenv("MOCK_POSDBG") && x % 40 == 0 && y % 40 == 0) fprintf(stderr, "px %d,%d d=%.1f hit %.2f %.2f %.2f\n", x, y, s, hx, hy, hz);
+        }
+    }
+    fclose(f);
+    snprintf(path, sizeof path, "%s/%s_pos.ppm", out, name);              /* R,G,B: the fractional parts of the hit's x, y, z (0 = a block boundary) */
+    f = fopen(path, "wb");
+    if (!f) { perror(path); exit(1); }
+    fprintf(f, "P6\n%d %d\n255\n", SCREEN_W, SCREEN_H); fwrite(pos, 1, sizeof pos, f); fclose(f);
 }
 
 /* a flat green square around (cx, cz): grass at gy-1, air above; the land beyond is the seed's own */
@@ -171,10 +223,26 @@ static void scene_dusk(void)                                                 /* 
     settle();
     eye_t e; view_eye(&e); e.th *= 1.5f; eye_over = &e;                                     /* a wide lens, so a near camera still holds the whole bend */
     snap("dusk");
-    static const int sx[6] = { -12, -10, -8, -6, -4, -2 };
-    for (int i = 0; i < 6; i++) blk(2, 0, sx[i], 2, 0, sx[i], LOG);                         /* the stake line on the near bank */
+    static const int sx[6] = { -3, -1, 1, 3, 5, 7 };
+    {   /* where the posts are on the screen (the visor mock draws them as ghosts itself): 6 pixels of x, y, size per post, as dusk_posts.ppm */
+        eye_t pe = *eye_over;
+        float cyw = cosf(pe.yaw), syw = sinf(pe.yaw), cp = cosf(pe.pitch), sp = sinf(pe.pitch), tv = pe.th * (float)RH / (float)RW;
+        float fx = cyw * cp, fy = sp, fz = syw * cp, rx = -syw, rz = cyw, ux = -cyw * sp, uy = cp, uz = -syw * sp;
+        char pp[512]; snprintf(pp, sizeof pp, "%s/dusk_posts.ppm", out); FILE *pf = fopen(pp, "wb");
+        if (pf) {
+            fprintf(pf, "P6\n12 1\n255\n");
+            for (int i = 0; i < 6; i++) {
+                float wx = (float)(cx + sx[i]) + 0.5f - pe.x, wy = (float)gy + 0.5f - pe.y, wz = (float)(cz - 3) + 0.5f - pe.z;
+                float zc = wx * fx + wy * fy + wz * fz, b = (wx * rx + wz * rz) / zc, a = (wx * ux + wy * uy + wz * uz) / zc;
+                int px_ = (int)((b / pe.th + 1.0f) * 0.5f * SCREEN_W), py_ = (int)((1.0f - a / tv) * 0.5f * SCREEN_H), sz = (int)(SCREEN_W * 0.5f / pe.th / zc * 4.0f);
+                fputc(px_ >> 8, pf); fputc(px_ & 255, pf); fputc(sz > 255 ? 255 : sz, pf); fputc(py_ >> 8, pf); fputc(py_ & 255, pf); fputc(0, pf);
+            }
+            fclose(pf);
+        }
+    }
+    for (int i = 0; i < 6; i++) blk(sx[i], 0, -3, sx[i], 0, -3, LOG);                         /* the stake line, across the trail */
     settle(); snap("dusk_stakes");
-    for (int i = 0; i < 6; i++) blk(2, 0, sx[i], 2, 0, sx[i], AIR);
+    for (int i = 0; i < 6; i++) blk(sx[i], 0, -3, sx[i], 0, -3, AIR);
     for (int z = -10; z <= 8; z += 2) { set_block(cx, gy - 1, cz + z, GRAVEL); set_block(cx + 1, gy - 1, cz + z + 1, GRAVEL); }   /* the hoof-prints */
     settle(); snap("dusk_trail");
     eye_over = NULL;
