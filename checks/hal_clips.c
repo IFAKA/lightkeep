@@ -33,21 +33,22 @@ static void at_hour(float h)
     if (h >= 6 && h < 19) M.tod = (uint32_t)((h - 6) / 13 * (float)set0);
     else { float n = h >= 19 ? h - 19 : h + 5; M.tod = (uint32_t)(set0 + n / 11 * (float)(L - set0)); }
 }
-/* torches scattered 12-35 blocks ahead and to the sides of (x, z) heading yaw, a fixed pattern, on dry open ground; returns how many were set */
+/* two posts with a torch on top, one each side of the line of the walk (1.6 and 1.8 blocks off it, 6 and 9 blocks ahead), never on it: the light and shadow of
+   two lamps reads better than a crowd, and nothing stands in the player's way. A spot that is not dry open ground is nudged along the line until one is. Returns how many were set */
 static int far_torches(float x, float z, float yaw, int want)
 {
-    int n = 0; uint32_t r = 12345u;
-    for (int tries = 0; tries < 400 && n < want; tries++) {
-        r = r * 1664525u + 1013904223u; float d = 10.0f + (float)((r >> 8) & 1023) / 1023.0f * 25.0f;
-        r = r * 1664525u + 1013904223u; float a = yaw + ((float)((r >> 8) & 1023) / 1023.0f - 0.5f) * 0.9f;     /* within about 31 degrees either side: in the view */
-        int tx = (int)(x + cosf(a) * d), tz = (int)(z + sinf(a) * d);
-        if (!in_window(tx, tz) || !in_window(tx - 2, tz - 2) || !in_window(tx + 2, tz + 2)) continue;
-        int h = height_at(tx, tz), b = get(tx, h, tz);
-        if (b == WATER || get(tx, h + 1, tz) != AIR || b == AIR) continue;
-        bool clear = true;
-        for (int dy = 1; dy <= 3; dy++) if (get(tx, h + dy, tz) != AIR) clear = false;
-        if (clear) { set_block(tx, h + 1, tz, LOG); set_block(tx, h + 2, tz, LOG); set_block(tx, h + 3, tz, TORCH); n++; }   /* a post with a torch on top: a lamp-post that reads from afar */
-    }
+    int n = 0; const float ahead[2] = {6.0f, 9.0f}, side[2] = {-1.6f, 1.8f};
+    for (int i = 0; i < 2 && n < want; i++)
+        for (int k = 0; k < 12; k++) {
+            float d = ahead[i] + (float)((k + 1) / 2) * (k & 1 ? 1.0f : -1.0f), s = side[i];
+            int tx = (int)(x + cosf(yaw) * d - sinf(yaw) * s), tz = (int)(z + sinf(yaw) * d + cosf(yaw) * s);
+            if (!in_window(tx, tz) || !in_window(tx - 2, tz - 2) || !in_window(tx + 2, tz + 2)) continue;
+            int h = height_at(tx, tz), b = get(tx, h, tz);
+            if (b == WATER || get(tx, h + 1, tz) != AIR || b == AIR) continue;
+            bool clear = true;
+            for (int dy = 1; dy <= 3; dy++) if (get(tx, h + dy, tz) != AIR) clear = false;
+            if (clear) { set_block(tx, h + 1, tz, LOG); set_block(tx, h + 2, tz, LOG); set_block(tx, h + 3, tz, TORCH); n++; break; }
+        }
     return n;
 }
 /* the walk steers: of the headings within 1 rad of `want`, the one whose next 9 blocks (and a block to each side) have the fewest steps, trees, walls and
@@ -168,7 +169,7 @@ int main(int argc, char **argv)
     P.vx = P.vz = P.vy = 0; P.hop = false; P.fall_top = P.y; P.flying = vista;
     P.yaw = yaw; P.pitch = vista ? -0.5f : -0.08f;
     if (reel) { S.motion = 1; trunk_set(x, z, yaw); }
-    if (night) { P.sel = 7; far_torches(x, z, yaw, 14); }                                  /* the torch in the hand: the game lights the way with it */
+    if (night) { P.sel = 7; far_torches(x, z, yaw, 2); }                                  /* the torch in the hand: the game lights the way with it */
     for (int i = 0; i < 300; i++) { P.vy = 0; P.vx = P.vz = 0; P.fall_top = P.y; P.flying = vista; at_hour(hour); input_t in = {0}; runner_step(in); }
     toast_clear();
     if (reel) {
@@ -186,7 +187,7 @@ int main(int argc, char **argv)
             else if (t < 8.5f) at_hour(19.5f + (t - 7.5f) * 3.5f);                                        /* dusk into dark in a second, then night */
             else if (t < 10.5f) at_hour(23.0f);
             else { float h = t < 11.0f ? 23.0f + (t - 10.5f) * 10.0f : 5.2f + (t - 11.0f) * 2.2f; if (t >= 11.0f && h > 10.0f) h = 10.0f; at_hour(h >= 24 ? h - 24 : h); }
-            if (f == (int)(7.5f * 30)) { P.sel = 7; far_torches(P.x, P.z, P.yaw, 14); }
+            if (f == (int)(7.5f * 30)) { P.sel = 7; int nt = far_torches(P.x, P.z, P.yaw, 2); if (getenv("CLIPS_SUN")) fprintf(stderr, "posts %d\n", nt); }
             if (t < 10.5f) {
                 float sp = t < 7.5f ? 0.0f : 127.0f;                                                       /* the push-in is a creep; the night walk a gentle step */
                 if (t < 7.5f) { float u = t / 7.5f; P.x = x0 + cosf(y0) * 0.9f * u; P.z = z0 + sinf(y0) * 0.9f * u; P.vx = P.vz = 0; }   /* 0.12 blocks/s */
