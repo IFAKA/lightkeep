@@ -2938,7 +2938,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
 {
     float tf = (float)h->t * (1.0f / ONE);
     s->under = 0;                                          /* a dry sample's top byte carries the fog's scatter tint (the water's colour sits there only when it is water) */
-    if (sun_on && !cam.map && cam.skip != WATER && !mood.cave && tf > (float)cam.fog_t0 * (1.0f / ONE)) {
+    if (sun_on && !cam.map && cam.skip != WATER && !mood.cave && h->t > cam.fog_t0) {   /* (ONE is a power of two: the same test in ints) */
         float fd = dx * sun_L[0] + dy * sun_L[1] + dz * sun_L[2];
         if (fd > 0.f) s->under = (uint16_t)((int)(fd * 255.f) << 8);
     }
