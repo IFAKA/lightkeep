@@ -3,7 +3,7 @@
  *
  * A creative world (seed 4242) is played through the real runner with scripted input: the frames written are what the game presented to the LCD
  * (the whole screen, HUD included), one per game frame at the game's own 30 fps. The clock is held at the scene's hour, as the capture scenes do.
- * usage: build/clips SCENE OUT.raw [FRAMES [SEED]]   scene: meadow_walk | night_torches | vista_turn | showreel;  OUT.raw: 320x240 RGB24 frames
+ * usage: build/clips SCENE OUT.raw [FRAMES [SEED]]   scene: meadow_walk | night_torches | vista_turn | showreel | build_town [FRAMES SEED] | defend_night [FRAMES SEED NIGHT] | wildlife [FRAMES SEED ZONE] | title;  OUT.raw: 320x240 RGB24 frames
  * showreel is one take: a morning walk, the hour swept to dusk on the spot, a night walk with a torch in hand and far torches set ahead, a climb to
  * the high ground and a slow turn. Placed torches are real blocks the game lights; nothing is drawn but by the game.
  */
@@ -159,6 +159,254 @@ static void grab(void)
     }
     fwrite(rgb, 1, sizeof rgb, out);
 }
+/* ---- scenes of the public page's story: build_town, defend_night, wildlife, title (additive: they share grab() and nothing else of the scenes above) ---- */
+static float lerp_ang(float a, float b, float k) { float d = b - a; while (d > 3.14159f) d -= 6.28318f; while (d < -3.14159f) d += 6.28318f; return a + d * k; }
+static void aim_to(float x, float y, float z, float k)      /* the eye turns toward a point, eased (k 1: at once) */
+{
+    float dx = x - P.x, dz = z - P.z, dy = y - (P.y + 1.6f);
+    P.yaw = lerp_ang(P.yaw, atan2f(dz, dx), k);
+    P.pitch += (atan2f(dy, sqrtf(dx * dx + dz * dz)) - P.pitch) * k;
+}
+static void fly_hold(void) { P.flying = true; P.vx = P.vz = P.vy = 0; P.fall_top = P.y; }
+
+/* build_town: a 4x4 hut raised with the game's own placing (the L button on the face the cross-hair is on, one block a press), the eye flying round it:
+   the south wall (a door gap), the east, north and west walls two high, then from above the ring of the roof, a torch on the floor, the roof's middle.
+   A block the press did not land (the cross-hair on a face it did not mean) is counted and set by hand; the count goes to stderr. */
+static float bt_tx, bt_ty, bt_tz; static int bt_hand, bt_n;
+static void bt_frame(bool press)
+{
+    input_t in = {0};
+    if (press) { in.held = BTN_L; in.pressed = BTN_L; }
+    P.x += (bt_tx - P.x) * 0.16f; P.z += (bt_tz - P.z) * 0.16f; P.y += (bt_ty - P.y) * 0.16f;
+    fly_hold();
+    runner_step(in); grab();
+}
+static void bt_move(float x, float y, float z, int n, float cx, float cy, float cz)   /* fly there in n frames, the eye on (cx, cy, cz) */
+{
+    bt_tx = x; bt_ty = y; bt_tz = z;
+    for (int i = 0; i < n; i++) { aim_to(cx, cy, cz, 0.15f); bt_frame(false); }
+}
+static void bt_put(int sel, int cx, int cy, int cz, int sx, int sy, int sz)     /* block in the held slot at (cx, cy, cz), its face against (sx, sy, sz) */
+{
+    float fx = ((float)cx + (float)sx) * 0.5f + 0.5f, fy = ((float)cy + (float)sy) * 0.5f + 0.5f, fz = ((float)cz + (float)sz) * 0.5f + 0.5f;
+    P.sel = sel;
+    aim_to(fx, fy, fz, 0.6f); bt_frame(false);                                     /* (the pick reads the view of the last frame drawn: the aim must stand one frame before the press) */
+    aim_to(fx, fy, fz, 1.0f); bt_frame(false);
+    aim_to(fx, fy, fz, 1.0f);
+    if (getenv("CLIPS_SUN")) { hit_t h; pick(5.0f, &h); fprintf(stderr, "press at %d %d %d: hit %d (%d %d %d) side %d\n", cx, cy, cz, h.b, h.x, h.y, h.z, h.side); }
+    bt_frame(true);
+    bt_n++;
+    if (get(cx, cy, cz) == AIR) { set_block(cx, cy, cz, P.inv[sel].id); bt_hand++; if (getenv("CLIPS_SUN")) fprintf(stderr, "by hand: %d %d %d (support %d %d %d)\n", cx, cy, cz, sx, sy, sz); }
+}
+static int scene_build_town(int frames, uint32_t seed)
+{
+    runner_init(); chosen_seed = seed;
+    start_world(1, MODE_CREATIVE); toast_clear(); climate_hold(0, -1);
+    M.start = M.season = 1 + SUMMER; svc_day = 9056; S.motion = 1;
+    for (int i = 0; i < 10; i++) { input_t in = {0}; runner_step(in); }
+    memset(P.inv, 0, sizeof P.inv);
+    P.inv[0] = (slot_t){PLANKS, 64, 0}; P.inv[1] = (slot_t){COBBLE, 64, 0}; P.inv[2] = (slot_t){TORCH, 64, 0};
+    int hx = (int)floorf(P.x) + 6, hz = (int)floorf(P.z) - 2, gh = height_at((int)P.x, (int)P.z);
+    for (int dx = -9; dx <= 12; dx++) for (int dz = -9; dz <= 12; dz++) {      /* a level lawn, the air above it clear */
+        int x = hx + dx, z = hz + dz; if (!in_window(x, z)) continue;
+        for (int y = gh - 3; y < gh; y++) set_block(x, y, z, DIRT);
+        set_block(x, gh, z, GRASS);
+        for (int y = gh + 1; y < gh + 14; y++) if (get(x, y, z) != AIR) set_block(x, y, z, AIR);
+    }
+    float cx = (float)hx + 2.0f, cz = (float)hz + 2.0f, cy = (float)gh + 2.0f, feet = (float)gh + 1.0f;
+    P.x = (float)hx + 2.0f; P.z = (float)hz - 9.0f; P.y = feet + 1.4f; P.yaw = atan2f(cz - P.z, cx - P.x); P.pitch = -0.3f; fly_hold();
+    for (int i = 0; i < 60; i++) { at_hour(15.0f); fly_hold(); P.x = (float)hx + 2.0f; P.z = (float)hz - 9.0f; input_t in = {0}; runner_step(in); }
+    toast_clear();
+    int n0 = 0;
+    #define HOUR() at_hour(15.0f)
+    /* start wide, the lawn empty, then in to the south side */
+    HOUR(); bt_tx = P.x; bt_ty = P.y; bt_tz = P.z; for (int i = 0; i < 4; i++) { HOUR(); aim_to(cx, cy - 0.6f, cz, 0.2f); bt_frame(false); }
+    struct { float px, pz; int u0, v0, du, dv, n; } side[4] = {
+        {(float)hx + 2.0f, (float)hz - 3.0f, 0, 0, 1, 0, 4},                       /* south: the door gap at u = 1 */
+        {(float)hx + 7.0f, (float)hz + 2.0f, 3, 1, 0, 1, 3},                       /* east */
+        {(float)hx + 2.0f, (float)hz + 7.0f, 2, 3, -1, 0, 3},                      /* north (from the east corner to the west) */
+        {(float)hx - 3.0f, (float)hz + 2.0f, 0, 2, 0, -1, 2}                       /* west (v = 2, 1) */
+    };
+    for (int s = 0; s < 4; s++) {
+        HOUR(); bt_move(side[s].px, feet + 0.8f, side[s].pz, s ? 12 : 22, cx, cy, cz);
+        for (int l = 1; l <= 2; l++)
+            for (int k = 0; k < side[s].n; k++) {
+                int u = side[s].u0 + side[s].du * k, v = side[s].v0 + side[s].dv * k;
+                if (s == 0 && u == 1) continue;                                     /* the door */
+                HOUR(); bt_put(0, hx + u, gh + l, hz + v, hx + u, gh + l - 1, hz + v);
+            }
+    }
+    HOUR(); bt_move(cx, (float)gh + 3.2f, cz, 12, cx, (float)gh + 1.0f, cz + 0.01f);   /* over the middle, low, looking down at the floor */
+    HOUR(); bt_put(2, hx + 1, gh + 1, hz + 1, hx + 1, gh, hz + 1);                  /* the torch, on the floor inside, behind the door */
+    HOUR(); bt_move(cx, (float)gh + 5.0f, cz, 12, cx, (float)gh + 3.0f, cz + 0.01f);   /* up a little, looking down at the walls' tops */
+    static const int ring[12][3] = {{0,0,-1},{1,0,0},{2,0,-1},{3,0,-1},{3,1,-1},{3,2,-1},{3,3,-1},{2,3,-1},{1,3,-1},{0,3,-1},{0,2,-1},{0,1,-1}};
+    for (int i = 0; i < 12; i++) {                                                  /* the ring of the roof: on the wall below, over the door on its neighbour */
+        int u = ring[i][0], v = ring[i][1];
+        HOUR();
+        if (ring[i][2] == 0) bt_put(1, hx + u, gh + 3, hz + v, hx + u - 1, gh + 3, hz + v);
+        else bt_put(1, hx + u, gh + 3, hz + v, hx + u, gh + 2, hz + v);
+    }
+    static const int mid[4][4] = {{1,1,0,1},{2,1,3,1},{1,2,0,2},{2,2,3,2}};
+    for (int i = 0; i < 4; i++) { HOUR(); bt_put(1, hx + mid[i][0], gh + 3, hz + mid[i][1], hx + mid[i][2], gh + 3, hz + mid[i][3]); }
+    /* pull back: out and round to a three-quarter view of the finished hut, the door toward the lens */
+    for (int f = 0; f < frames; f++) {
+        float u = (float)f / (float)(frames - 20); if (u > 1) u = 1;
+        float e = u * u * (3 - 2 * u), a = -1.5708f + 0.7f * e, r = 2.6f + 6.4f * e;   /* from the south, a third of a quarter turn east */
+        HOUR(); bt_tx = cx + cosf(a) * r; bt_tz = cz + sinf(a) * r; bt_ty = (float)gh + 1.6f + 2.2f * e;
+        aim_to(cx, cy + 0.4f, cz, 0.15f);
+        bt_frame(false);
+        n0++;
+    }
+    fprintf(stderr, "build_town: %d blocks pressed, %d set by hand\n", bt_n, bt_hand);
+    fclose(out);
+    printf("clips: build_town: seed %u, house at %d,%d ground %d\n", seed, hx, hz, gh);
+    return 0;
+}
+
+/* a frame ring: the last RING_N frames kept, so a clip can open on what led to the moment found (the run is the game's own, not replayed) */
+#define RING_N 90
+static uint8_t *ring; static int rh, rn;
+static void to_rgb(uint8_t *rgb)
+{
+    for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
+        uint16_t c = lcd[i];
+        rgb[i * 3] = (uint8_t)((c >> 11) * 255 / 31); rgb[i * 3 + 1] = (uint8_t)(((c >> 5) & 63) * 255 / 63); rgb[i * 3 + 2] = (uint8_t)((c & 31) * 255 / 31);
+    }
+}
+static void ring_push(void) { if (!ring) ring = malloc((size_t)RING_N * SCREEN_W * SCREEN_H * 3); to_rgb(ring + (size_t)rh * SCREEN_W * SCREEN_H * 3); rh = (rh + 1) % RING_N; if (rn < RING_N) rn++; }
+static void ring_flush(int pre)                      /* write the last `pre` frames, oldest first */
+{
+    if (pre > rn) pre = rn;
+    for (int i = pre; i > 0; i--) fwrite(ring + (size_t)((rh - i + 2 * RING_N) % RING_N) * SCREEN_W * SCREEN_H * 3, 1, (size_t)SCREEN_W * SCREEN_H * 3, out);
+}
+static bool seen_from_eye(float x, float y, float z, float maxd, float cone)  /* a point ahead of the eye (within cone rad of the heading), in the open, within maxd */
+{
+    float ex = P.x, ey = P.y + 1.6f, ez = P.z, dx = x - ex, dy = y - ey, dz = z - ez, d = sqrtf(dx * dx + dy * dy + dz * dz);
+    if (d > maxd || d < 0.5f) return false;
+    float a = atan2f(dz, dx) - P.yaw; while (a > 3.14159f) a -= 6.28318f; while (a < -3.14159f) a += 6.28318f;
+    return fabsf(a) < cone && ray_free(ex, ey, ez, dx / d, dy / d, dz / d, d) >= d - 0.6f;
+}
+
+/* defend_night: the dev camp (a plot of 8 ripe crops, a torch at the house; dev.c) in real survival at the dusk of night N, a torch on a post at each of the camp's 8
+   ways in (what build/loop calls the light policy), the player standing at the plot. The game's own spawn and siege run; the eye turns slowly to the nearest hunter in
+   sight. The clip opens 3 s before the first hunter comes within 14 blocks in the open ahead and runs 7 s from there. Nothing is placed but the torches. */
+static int scene_defend(int frames, uint32_t seed, int night)
+{
+    char sb[16]; snprintf(sb, sizeof sb, "%u", seed); setenv("LK_DEV_SEED", sb, 1);
+    snprintf(sb, sizeof sb, "%d", night); setenv("LK_DEV_NIGHT", sb, 1); setenv("LK_DEV_FOOD", "rich", 1);
+    svc_day = 9000 + 31u * seed % 29;
+    runner_init(); start_world(1, MODE_SURVIVAL); toast_clear();
+    S.nights = NIGHTS_NORMAL; S.motion = 1; wave_hold = -1; wild_rest = true; climate_hold(0, 0); trail_begin(1, MODE_SURVIVAL);
+    int hx = ffloor(P.x), hz = ffloor(P.z);
+    M.tod = (uint32_t)night_start();
+    for (int f = 0; f < 12; f++) { input_t in = {0}; P.hp = 20; P.food = 20; runner_step(in); }
+    int lit = 0; float mx = 0, mz = 0;
+    for (int w = 0; w < DK_WAYS; w++) {
+        int x, z;
+        if (!dark_camp_xz(w, 0, 0, &x, &z)) break;
+        int y0 = height_at(x, z) + 1; set_block(x, y0, z, TORCH); lit++; mx += (float)x; mz += (float)z;
+    }
+    float px = lit ? mx / (float)lit : (float)hx + 8.0f, pz = lit ? mz / (float)lit : (float)hz;
+    float ty = 0;
+    P.sel = 0;
+    int rec = -1, total = 0, dmin = 99, bites = 0, hunters_seen = 0;
+    float yaw = 0.0f;
+    for (int f = 0; f < 11 * (LK_DAY_LEN / 24) && (rec < 0 || total < 210); f++) {
+        input_t in = {0};
+        P.x = px; P.z = pz; P.y = (float)height_at((int)px, (int)pz) + 1.0f; P.vx = P.vz = P.vy = 0; P.hp = 20; P.food = 20; P.fall_top = P.y; P.pitch = -0.04f;
+        float bd = 1e9f, bx = 0, bz = 0; int near_hunter = 0;
+        for (int i = 0; i < MAX_MOBS; i++) {
+            mob_t *m = &mobs[i];
+            if (!m->type || m->pet || m->type != MOB_FOX) continue;
+            float d = hypotf(m->x - P.x, m->z - P.z);
+            if (d < bd && d < 30.0f) { bd = d; bx = m->x; bz = m->z; }
+            if (d < 14.0f && seen_from_eye(m->x, m->y + 0.4f, m->z, 14.0f, 0.55f)) near_hunter = 1;
+        }
+        if (getenv("CLIPS_SUN") && rec >= 0 && f % 15 == 0) for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_FOX && !mobs[i].pet) fprintf(stderr, "t+%.1fs hunter %d: %.1f blocks, raider %s phase %d, flee %d\n", (double)(f - rec) / 30.0, i, (double)hypotf(mobs[i].x - P.x, mobs[i].z - P.z), mobs[i].pad3 & DKR_ON ? "yes" : "no", mobs[i].pad3 >> 4 & 3, mobs[i].flee);
+        if (bd < 1e8f) yaw = lerp_ang(yaw, atan2f(bz - P.z, bx - P.x), 0.03f);
+        P.yaw = yaw;
+        runner_step(in);
+        ring_push();
+        if (rec < 0 && near_hunter && f > 90) { rec = f; ring_flush(90); total = 90; fprintf(stderr, "defend_night: hunter in sight at frame %d (%.0f%% of the night), %d torches\n", f, 100.0 * f / (11.0 * (LK_DAY_LEN / 24)), lit); }
+        else if (rec >= 0) { fwrite(ring + (size_t)((rh - 1 + RING_N) % RING_N) * SCREEN_W * SCREEN_H * 3, 1, (size_t)SCREEN_W * SCREEN_H * 3, out); total++; if (bd < dmin) dmin = (int)bd; }
+        (void)bites; (void)hunters_seen; (void)ty; (void)frames;
+    }
+    fprintf(stderr, "defend_night: %s, %d frames, nearest hunter %d blocks\n", rec >= 0 ? "recorded" : "NO HUNTER IN SIGHT", total, dmin);
+    fclose(out);
+    return rec >= 0 ? 0 : 3;
+}
+
+/* wildlife: a spring morning in survival, the game's own wild life (no staging), one steady heading chosen so the walk never falls, a slow walk with the eye level.
+   The clip opens 2 s before the first wild grazer is in sight within 24 blocks ahead and runs 5 s from there (the walker slows to a stop as it sees one). */
+static int scene_wildlife(int frames, uint32_t seed, int zone)
+{
+    svc_day = 9000 + 31u * seed % 29;
+    runner_init(); chosen_seed = seed;
+    start_world(1, MODE_SURVIVAL); toast_clear();
+    S.nights = NIGHTS_NORMAL; S.motion = 1; wave_hold = -1; wild_rest = false; climate_hold(-1, -1);
+    M.start = M.season = 1 + SPRING;
+    cur_slot = -1;
+    for (int i = 0; i < 10; i++) { input_t in = {0}; runner_step(in); }
+    if (zone >= 0) {                                       /* as build/walk: the nearest dry land of climate zone `zone`, the world loaded there */
+        int x0 = ffloor(P.x), z0 = ffloor(P.z), lx = -1, lz = 0;
+        for (int r = 0; r < 3000 && lx < 0; r += 24)
+            for (int a = 0; a < 32 && lx < 0; a++) {
+                int x = x0 + (int)((float)r * cosf((float)a * 0.19635f)), zz = z0 + (int)((float)r * sinf((float)a * 0.19635f));
+                if (climate_zone(x, zz) == zone && height_at(x, zz) > SEA + 1) { lx = x; lz = zz; }
+            }
+        if (lx < 0) { fprintf(stderr, "wildlife: no land of zone %d\n", zone); return 4; }
+        world_load((float)lx + 0.5f, (float)lz + 0.5f);
+        P.x = (float)lx + 0.5f; P.z = (float)lz + 0.5f; P.y = (float)height_at(lx, lz) + 1.0f; P.vx = P.vz = P.vy = 0; P.fall_top = P.y;
+        for (int i = 0; i < 30; i++) { input_t in = {0}; runner_step(in); }
+    }
+    float x = P.x, z = P.z, best = 1e9f, yaw = 0;
+    for (int a = 0; a < 72; a++) {
+        float ya = (float)a * 0.0873f, cost = 0; int prev = height_at((int)x, (int)z);
+        for (int k = 1; k <= 120; k++) {
+            int tx = (int)(x + cosf(ya) * (float)k), tz = (int)(z + sinf(ya) * (float)k);
+            if (!in_window(tx, tz)) { cost += 100; break; }
+            int h = height_at(tx, tz), d = h - prev; prev = h;
+            if (d < 0) d = -d;
+            if (d > 1) cost += (float)d * 10.0f;
+            for (int dy = 1; dy <= 3; dy++) if (get(tx, h + dy, tz) != AIR) cost += 12;
+            if (get(tx, h, tz) == WATER || get(tx, h + 1, tz) == WATER) cost += 50;
+        }
+        if (cost < best) { best = cost; yaw = ya; }
+    }
+    P.vx = P.vz = P.vy = 0; P.yaw = yaw; P.pitch = -0.05f;
+    for (int i = 0; i < 120; i++) { at_hour(7.0f); P.hp = 20; P.food = 20; input_t in = {0}; runner_step(in); }
+    toast_clear();
+    int rec = -1, total = 0, kinds = 0, vis_frames = 0; uint32_t kseen = 0; float cyaw = yaw; const float wl_d = getenv("CLIPS_D") ? (float)atof(getenv("CLIPS_D")) : 8.0f;
+    for (int f = 0; f < 3600 && (rec < 0 || total < 210); f++) {
+        input_t in = {0};
+        at_hour(7.0f + (float)f / 3600.0f); P.hp = 20; P.food = 20; in.ly = (int8_t)(rec < 0 ? 70 : 70 * (1.0f - (float)(f - rec) / 45.0f > 0 ? 1.0f - (float)(f - rec) / 45.0f : 0)); cyaw = steer(cyaw, yaw); P.yaw = cyaw; P.pitch = -0.05f;
+        runner_step(in);
+        ring_push();
+        bool see = false;
+        for (int i = 0; i < MAX_MOBS; i++) {
+            mob_t *m = &mobs[i];
+            if (!m->type || m->pet || m->type == MOB_FOX) continue;
+            if (seen_from_eye(m->x, m->y + 0.4f, m->z, wl_d, 0.3f)) { see = true; if (rec >= 0) { kseen |= 1u << (m->type & 15); vis_frames++; } }
+        }
+        if (rec < 0 && see && f > 60) { rec = f; ring_flush(60); total = 60; fprintf(stderr, "wildlife: first grazer in sight at frame %d\n", f); }
+        else if (rec >= 0) { fwrite(ring + (size_t)((rh - 1 + RING_N) % RING_N) * SCREEN_W * SCREEN_H * 3, 1, (size_t)SCREEN_W * SCREEN_H * 3, out); total++; }
+    }
+    for (int k = 0; k < 16; k++) kinds += (kseen >> k) & 1;
+    fprintf(stderr, "wildlife: %s, %d frames, %d with a grazer within 13 blocks in view, mob types seen mask %x (2 boar, 3 bunny)\n", rec >= 0 ? "recorded" : "NOTHING IN SIGHT", total, vis_frames, kseen);
+    (void)frames; (void)kinds;
+    fclose(out);
+    return rec >= 0 ? 0 : 3;
+}
+
+/* title: the game's own title screen as it opens (title.c films the world behind the menu), no input */
+static int scene_title(int frames)
+{
+    runner_init();
+    for (int i = 0; i < 6; i++) { input_t in = {0}; runner_step(in); }
+    for (int f = 0; f < frames; f++) { input_t in = {0}; runner_step(in); grab(); }
+    fclose(out);
+    return 0;
+}
 
 int main(int argc, char **argv)
 {
@@ -166,6 +414,10 @@ int main(int argc, char **argv)
     out = fopen(argc > 2 ? argv[2] : "clip.raw", "wb");
     int frames = argc > 3 ? atoi(argv[3]) : 240;
     if (!out) return 1;
+    if (!strcmp(scene, "build_town")) return scene_build_town(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242);
+    if (!strcmp(scene, "defend_night")) return scene_defend(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 3, argc > 5 ? atoi(argv[5]) : 3);
+    if (!strcmp(scene, "wildlife")) return scene_wildlife(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242, argc > 5 ? atoi(argv[5]) : -1);
+    if (!strcmp(scene, "title")) return scene_title(frames);
     const bool vista = !strcmp(scene, "vista_turn"), night = !strcmp(scene, "night_torches"), reel = !strcmp(scene, "showreel");
     runner_init();
     chosen_seed = argc > 4 ? (uint32_t)atoi(argv[4]) : 4242;

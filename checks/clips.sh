@@ -2,6 +2,9 @@
 # clips.sh OUTDIR [SCENE...] - clips of real play for the explainer site (build/clips, LK_DEV; build/worldrec for world_walk), H.264 yuv420p + a .jpg poster each.
 # meadow_walk, night_torches, vista_turn: 8 s at 30 fps, 320x240 scaled 3x nearest-neighbour (960x720), crf 29.
 # showreel: one 21.5 s take (seed 2), 640x480 (2x), crf 30, poster = frame 20.  world_walk: the 20 s walk of world.json (same run, frame n = tick n), 640x480, crf 30.
+# Story clips (name them to make them; not in the default list, so the clips above stay as they are), all 640x480 at 30 fps, crf 30, poster = a frame of the finished moment:
+#   build_town (seed 4242): a hut raised with the game's own placing, 39 presses of L.  defend_night (seed 1, night 3): the dev camp with a torch at each of its 8 ways in, the first siege hunter in sight.
+#   wildlife (seed 4242, climate zone 1): a spring morning on a wet wood's meadow, the first grazer in sight.  title: the real title screen, 6 s.  (hal_clips.c header)
 # Run from the repo root. world.json is written to OUTDIR too (the same run as world_walk).
 set -e
 out=${1:-clips}; mkdir -p "$out"; shift || true
@@ -17,6 +20,10 @@ for sc in $scenes; do
   case $sc in
     showreel) build/clips showreel "$out/showreel.raw" 645 2 >/dev/null; enc showreel 640:480 30 20 ;;
     world_walk) build/worldrec "$out/world.json" 600 "$out/world_walk.raw" >/dev/null; enc world_walk 640:480 30 100 ;;
+    build_town) build/clips build_town "$out/build_town.raw" 62 4242 2>&1 >/dev/null | tail -1; enc build_town 640:480 30 255 ;;
+    defend_night) build/clips defend_night "$out/defend_night.raw" 0 1 3 2>&1 >/dev/null | tail -1; enc defend_night 640:480 30 120 ;;
+    wildlife) build/clips wildlife "$out/wildlife.raw" 210 4242 1 2>&1 >/dev/null | tail -1; enc wildlife 640:480 30 70 ;;
+    title) build/clips title "$out/title.raw" 180; enc title 640:480 30 60; ffmpeg -y -loglevel error -i "$out/title.jpg" "$out/title.png" ;;
     *) build/clips $sc "$out/$sc.raw" 240 >/dev/null; enc $sc 960:720 29 60 ;;
   esac
 done
