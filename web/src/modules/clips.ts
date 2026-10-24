@@ -2,9 +2,9 @@ import { dataUrl } from '../lib/data';
 import { h, clamp, reduced } from '../lib/dom';
 
 const CLIPS = [
-  { id: 'meadow_walk', label: 'Meadow walk', cap: 'A walk across a meadow by day: grass, trees, the far view fading into fog.' },
-  { id: 'night_torches', label: 'Night, torches', cap: 'The same engine at night: torches are the only warm light on the ground.' },
-  { id: 'vista_turn', label: 'Far vista', cap: 'Standing high and turning: most of the view is the coarse far grid, not real blocks.' },
+  { id: 'meadow_walk', label: 'Meadow walk', cap: 'Eight seconds of walking across a meadow by day. Watch the far hills fade into fog.' },
+  { id: 'night_torches', label: 'Night, torches', cap: 'The same engine at night. Torches are the only warm light on the ground.' },
+  { id: 'vista_turn', label: 'Far vista', cap: 'Standing high and turning. Most of what you see is the coarse far grid, not real blocks.' },
 ] as const;
 const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 

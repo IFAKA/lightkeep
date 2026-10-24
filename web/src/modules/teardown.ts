@@ -90,7 +90,7 @@ export default async function init(stage: HTMLElement) {
     h('div', { class: 'grid2' },
       h('div', {}, view, h('div', { class: 'scrub' }, slider, ticks), desc, metaEl,
         h('p', { class: 'hint' }, h('span', { class: 'kbd', text: '←' }), ' ', h('span', { class: 'kbd', text: '→' }), ' step passes · ', h('span', { class: 'kbd', text: '1-9' }), ' solo · ', h('span', { class: 'kbd', text: 'I' }), ' inspector · drag the picture to wipe · shift+arrows move the inspector'),
-        h('p', { class: 'hint', text: 'Honest note: the renderer does not trace all 76,800 pixels. It traces a coarse lattice of rays (160 x 120 positions, 2 x 2 pixels each, corners every 4 rays and split to 2 where a cell needs it) and fills the cells between. The passes hold what the traced rays found, copied to the nearest pixels; the Traced rays pass shows which pixels were really traced.' })),
+        h('p', { class: 'hint', text: 'Good to know: the renderer does not trace all 76,800 pixels. It traces a coarse lattice of rays (160 x 120 positions, 2 x 2 pixels each, corners every 4 rays and split to 2 where a cell needs it) and fills the cells between. The passes hold what the traced rays found, copied to the nearest pixels; the Traced rays pass shows which pixels were really traced.' })),
       h('div', {}, h('div', { class: 'lbl', text: 'layers' }), list, h('div', { style: 'margin-top:10px' }, h('div', { class: 'lbl', text: 'stack opacity' }), mix), h('div', { style: 'margin-top:14px' }, inspBtn), insp)),
   );
 

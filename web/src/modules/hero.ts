@@ -25,7 +25,7 @@ export default async function init(root: HTMLElement) {
   const track = h('div', { class: 'bartrack', 'aria-hidden': 'true' }, fill);
   const ro = h('dl', { class: 'readout', 'aria-label': 'One recorded walk on the Pico 2 model' },
     dd('r-f', 'frame', '0'), dd('r-t', `CPU ms of ${fmt(LIM)}`, '0.0'), dd('r-r', 'RAM budget', fmtI(FACTS.ramBudget) + ' B'), track);
-  copy.append(ro, h('p', { class: 'tag', text: 'Recorded frames of a walk on a model of the Pico 2, replayed. Not a live feed, not a board.' }));
+  copy.append(ro, h('p', { class: 'tag', text: 'The numbers come from a separate recorded walk on a model of the Pico 2, replayed here. Not synced to the video, not a live feed, not a real board.' }));
   const q = (id: string) => ro.querySelector<HTMLElement>('#' + id)!;
   let acc = 0, idx = 0;
   const show = () => {

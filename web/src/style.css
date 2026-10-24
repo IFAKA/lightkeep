@@ -38,6 +38,7 @@ button,input,select{font:inherit;color:inherit}
 .notify{font:600 12px var(--mono);letter-spacing:.04em;color:var(--bg);background:var(--amber);padding:8px 12px;text-decoration:none;white-space:nowrap;transition:transform var(--d2) var(--ease)}
 .notify:hover{color:var(--bg);transform:translateY(-1px)}
 .progress{position:absolute;left:0;bottom:-1px;height:2px;width:100%;background:var(--amber);transform:scaleX(0);transform-origin:0 50%}
+.bar ol a{white-space:nowrap}
 @media (max-width:1100px){.bar nav{display:none}.bar{justify-content:space-between}}
 @media (max-width:420px){.notify{font-size:11px;padding:8px}}
 
@@ -231,3 +232,6 @@ dl.insp{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:8px 0;fo
 .phases .pt i{display:block;height:100%}
 .phases .val{text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}
 @media (max-width:520px){.phases li{grid-template-columns:12px 96px minmax(0,1fr) 84px;gap:6px}}
+
+.midcta{max-width:960px;margin:28px auto 0;color:var(--mute);font-size:16px}
+.midcta a{color:var(--amber);text-underline-offset:3px}

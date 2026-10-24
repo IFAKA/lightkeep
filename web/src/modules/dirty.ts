@@ -28,7 +28,7 @@ export default async function init(stage: HTMLElement) {
     h('div', { class: 'dr-grid' },
       h('div', {}, h('div', { class: 'td-top' }, modeSeg, h('label', { class: 'lbl' }, 'skin ', sl)), cv),
       h('div', {}, h('div', { class: 'lbl', text: 'pixels redrawn this frame' }), stat, sub, h('div', { class: 'lbl', style: 'margin:22px 0 8px', text: 'by scene (click to switch)' }), rows,
-        h('p', { class: 'hint', text: 'Honest finding: in these 300-frame runs a partial redraw never happened. A still view redraws nothing; anything moving in the view redraws all of it. The amber shows the one step where a toast came up in a still view.' }), note)));
+        h('p', { class: 'hint', text: 'Surprise: in these 300-frame runs a partial redraw never happened. A still view redraws nothing; anything moving in the view redraws all of it. The amber shows the one step where a toast came up in a still view.' }), note)));
   const off = document.createElement('canvas'), offM = document.createElement('canvas');
   const x = cv.getContext('2d')!;
   function draw() {
