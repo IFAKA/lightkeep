@@ -1,11 +1,11 @@
-import { json, meta, type Budget, type Dist } from './data';
+import { json, meta, type Budget, type Dist, type World, type Textures } from './data';
 import { fmt, fmtI } from './dom';
 
 /**
  * Numbers inside the chapter text come from the same data files the modules read, not from the page's words:
  * <span data-fill="bud.median">24.8</span> keeps its written value only if the data cannot be loaded.
  */
-export async function fill() {
+export async function values(): Promise<Record<string, string>> {
   const [b, m, d] = await Promise.all([json<Budget>('budget.json'), meta('meadow_day'), json<Dist>('distance.json')]);
   const v: Record<string, string> = {};
   if (b?.frames?.length) {
@@ -25,5 +25,13 @@ export async function fill() {
   if (s('far_off_d20')) v['far.off'] = fmt(s('far_off_d20')!.median);
   if (s('gov_l0')) v['gov.l0'] = fmt(s('gov_l0')!.median);
   if (s('gov_l13')) v['gov.l13'] = fmt(s('gov_l13')!.median);
+  const w = await json<World>('world.json'), tx = await json<Textures>('textures.json');
+  if (w?.constants) v['world.bytes'] = fmtI(w.constants.WIN * w.constants.WIN * w.constants.WH);
+  if (tx?.tiles?.length) v['tex.n'] = fmtI(tx.tiles.length);
+  return v;
+}
+
+export async function fill() {
+  const v = await values();
   document.querySelectorAll<HTMLElement>('[data-fill]').forEach((e) => { const t = v[e.dataset.fill!]; if (t) e.textContent = t; });
 }

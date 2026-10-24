@@ -1,0 +1,170 @@
+/* ==========================================================================================================
+   /how, the guided lesson. Loaded only by src/how.ts; every rule is under body.how so the game page (one shared CSS file
+   in the build) is untouched. Same kit as style.css: 2 px edges, no radius, no blur, motion in steps() or none.
+   A question = header, four tabs, ONE stage shown in the panel (picture, guess, try it, in plain words), then Back / Next.
+   ========================================================================================================== */
+.how .bar{gap:var(--s3)}
+.how .bar .rail{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:var(--s4)}
+.how .rail ol{display:flex;gap:2px;list-style:none;margin:0;padding:0}
+.how .rail ol a{display:block;padding:7px 4px;text-decoration:none}
+.how .rail ol i{display:block;width:12px;height:12px;background:var(--slot-in);box-shadow:0 -2px 0 var(--slot-edge),0 2px 0 var(--slot-edge),-2px 0 0 var(--slot-edge),2px 0 0 var(--slot-edge)}
+.how .rail ol a.seen i{background:var(--sel);box-shadow:0 -2px 0 var(--ghost),0 2px 0 var(--ghost),-2px 0 0 var(--ghost),2px 0 0 var(--ghost)}
+.how .rail ol a.known i{background:var(--good);box-shadow:0 -2px 0 var(--logo-top),0 2px 0 var(--logo-top),-2px 0 0 var(--logo-top),2px 0 0 var(--logo-top)}
+.how .rail ol a[aria-current] i{box-shadow:0 -2px 0 var(--text),0 2px 0 var(--text),-2px 0 0 var(--text),2px 0 0 var(--text),0 0 0 4px var(--panel),0 -6px 0 0 var(--title)}
+.how .rail ol a:hover i{background:var(--title)}
+.how .rail-t{font:16px/1 var(--pixel);text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.how .rail-t b{color:var(--good);font-weight:400}
+.how .bar .snd{padding:8px 10px;margin:0 2px}
+.how .bar .notify{flex:none}
+@media (max-width:700px){
+  .how .bar .brand span{display:none}
+  .how .rail-t{display:none}
+  .how .rail ol i{width:10px;height:10px}
+  .how .bar .snd{font-size:12px;padding:8px 6px}
+  .how .bar .notify{padding:8px 8px;font-size:12px}
+}
+.how .keys{margin-top:var(--s3)}
+@media (max-width:820px){.how .keys{display:none}}
+
+/* ---- a question ---- */
+.how .lesson{height:100svh;min-height:560px;overflow:hidden;grid-template-rows:auto auto minmax(0,1fr) auto;gap:var(--s2);padding-bottom:var(--s3)}
+.how .lesson .ch-h{gap:var(--s1)}
+.how .lesson .ch-h h2{font-size:clamp(20px,min(3.2vw,4.2vh),40px)}
+.how .tabs{display:flex;gap:var(--s2);flex-wrap:wrap;padding:2px}
+.how .tab{display:inline-flex;align-items:center;gap:var(--s2);font:16px/1 var(--pixel);text-transform:uppercase;color:var(--muted);background:var(--slot-in);border:0;border-radius:0;padding:8px 12px;margin:2px;cursor:pointer;
+  box-shadow:0 -2px 0 var(--slot-edge),0 2px 0 var(--slot-edge),-2px 0 0 var(--slot-edge),2px 0 0 var(--slot-edge)}
+.how .tab b{font-weight:400;color:var(--ghost)}
+.how .tab:hover{color:var(--text)}
+.how .tab[aria-selected=true]{background:var(--sel);color:var(--title);box-shadow:0 -2px 0 var(--text),0 2px 0 var(--text),-2px 0 0 var(--text),2px 0 0 var(--text)}
+.how .tab[aria-selected=true] b{color:var(--title)}
+@media (max-width:560px){.how .tab span{display:none}.how .tab[aria-selected=true] span{display:inline}.how .tabs{flex-wrap:nowrap}}
+.how .panel{min-height:0;position:relative}
+.how .st{height:100%;min-height:0;min-width:0}
+.how .st[hidden]{display:none}
+.how .lnav{display:flex;align-items:center;justify-content:space-between;gap:var(--s3)}
+.how .lnav .hint{font:14px/1 var(--pixel);text-transform:uppercase;color:var(--dim)}
+.how .lnav .cta{margin-bottom:6px}
+@media (max-width:700px){.how .lnav .hint{display:none}}
+
+/* 1 picture */
+.how .st1{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:var(--s3)}
+.how .picwrap{min-height:0;display:grid}
+.how .picv{image-rendering:pixelated}
+.how .pic-cap{margin:0;text-align:center;font-size:clamp(16px,2.6vh,22px);line-height:1.3;color:var(--text);text-wrap:balance;max-width:62ch;justify-self:center}
+
+/* 2 guess */
+.how .st2{display:grid;align-content:center;justify-items:center}
+.how .guess{width:min(780px,100%);display:grid;gap:var(--s3)}
+.how .guess .q{margin:0;font-weight:600;font-size:clamp(19px,3.2vh,28px);line-height:1.25;color:var(--text);text-wrap:balance}
+.how .opts{display:grid;gap:var(--s3)}
+.how .opt{display:flex;align-items:center;gap:var(--s4);text-align:left;font:600 clamp(16px,2.6vh,21px)/1.2 var(--sans);color:var(--text);background:var(--slot-in);border:0;border-radius:0;padding:12px 16px;margin:2px;cursor:pointer;
+  box-shadow:0 -2px 0 var(--slot-edge),0 2px 0 var(--slot-edge),-2px 0 0 var(--slot-edge),2px 0 0 var(--slot-edge)}
+.how .opt kbd{font:16px/1 var(--pixel);color:var(--dark);background:var(--muted);padding:6px 9px;flex:none}
+.how .opt:hover:not(:disabled){background:var(--sel);box-shadow:0 -2px 0 var(--text),0 2px 0 var(--text),-2px 0 0 var(--text),2px 0 0 var(--text)}
+.how .opt:active:not(:disabled){transform:translateY(2px)}
+.how .opt:disabled{cursor:default}
+.how .opt.right{background:var(--sel);box-shadow:0 -2px 0 var(--good),0 2px 0 var(--good),-2px 0 0 var(--good),2px 0 0 var(--good)}
+.how .opt.right kbd{background:var(--good)}
+.how .opt.wrong{box-shadow:0 -2px 0 var(--bad),0 2px 0 var(--bad),-2px 0 0 var(--bad),2px 0 0 var(--bad)}
+.how .opt.wrong kbd{background:var(--bad)}
+.how .opt.dim{color:var(--ghost)}
+.how .reveal{min-height:7.6em;display:grid;align-content:start;gap:var(--s2)}
+.how .reveal p{margin:0}
+.how .react{font:16px/1.2 var(--pixel);text-transform:uppercase}
+.how .react.ok{color:var(--good)}.how .react.no{color:var(--title)}
+.how .why{font-size:clamp(15px,2.3vh,19px);line-height:1.4;color:var(--muted)}
+@media (prefers-reduced-motion:no-preference){.how .reveal>*{animation:pop .3s steps(3) both}}
+@keyframes pop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* 3 try it */
+.how .st3{display:grid;grid-template-rows:auto minmax(0,1fr);gap:var(--s2)}
+.how .narr{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);padding:var(--s2) var(--s3);background:var(--panel);box-shadow:0 -2px 0 var(--edge),0 2px 0 var(--edge),-2px 0 0 var(--edge),2px 0 0 var(--edge);margin:2px}
+.how .lesson:nth-of-type(odd) .narr{background:var(--dark)}
+.how .stepno{font:16px/1 var(--pixel);text-transform:uppercase;color:var(--dark);background:var(--title);padding:6px 8px;flex:none}
+.how .steptxt{flex:1 1 220px;font-size:clamp(15px,2.3vh,19px);line-height:1.3;color:var(--text)}
+.how .narr-b{display:flex;gap:var(--s2);flex:none}
+.how .narr-b .chip{padding:7px 10px}
+.how .demo{min-height:0;min-width:0;display:grid;padding:2px}
+.how .demo>.stage{min-height:0;min-width:0}
+.how .lesson .stage.split{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto}
+.how .lesson .stage.split>.side{grid-column:1;grid-row:2;gap:var(--s2)}
+.how .lesson .stage.split>.more{grid-row:3}
+.how .nudge{outline:3px dashed var(--title);outline-offset:4px}
+@media (prefers-reduced-motion:no-preference){.how .nudge{animation:nudge .9s steps(2) infinite}}
+@keyframes nudge{50%{outline-color:transparent}}
+@media (max-width:820px){
+  .how .lesson{height:100svh}
+  .how .lesson .stage{height:auto}
+  .how .lesson .stage.proof{gap:var(--s3)}
+  .how .st3 .stage .more{display:none}
+  .how .st3{overflow-y:auto;overscroll-behavior:contain}
+}
+
+/* 4 in plain words */
+.how .st4{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:var(--s5);align-content:center;align-items:center}
+.how .plain-box{display:grid;gap:var(--s3)}
+.how ul.plain{list-style:none;margin:0;padding:0;display:grid;gap:var(--s4)}
+.how ul.plain li{position:relative;padding-left:var(--s5);font-size:clamp(16px,2.7vh,22px);line-height:1.35;color:var(--text)}
+.how ul.plain li::before{content:"";position:absolute;left:0;top:.45em;width:12px;height:12px;background:var(--title);box-shadow:inset -3px -3px 0 var(--logo-side)}
+.how ul.plain b{color:var(--title);font-weight:600}
+.how .after{display:grid;gap:var(--s4);align-content:center}
+.how .remember{margin:0;padding:var(--s3) var(--s4);border-left:6px solid var(--title);background:var(--panel);font-weight:600;font-size:clamp(17px,2.8vh,23px);line-height:1.3;color:var(--shout)}
+.how .lesson:nth-of-type(odd) .remember{background:var(--dark)}
+.how .remember .lbl{display:block;margin-bottom:var(--s1);color:var(--ghost);font-weight:400}
+.how .cost{display:grid;gap:var(--s2);justify-items:start}
+.how .cost .costt{font-size:clamp(14px,2.1vh,17px);line-height:1.4;color:var(--muted)}
+.how .cost .costt [data-fill]{color:var(--text)}
+.how .statchip{display:inline-flex;align-items:baseline;flex-wrap:wrap;gap:var(--s2) var(--s3);padding:var(--s2) var(--s4);background:var(--slot-in);margin:2px;box-shadow:0 -2px 0 var(--slot-edge),0 2px 0 var(--slot-edge),-2px 0 0 var(--slot-edge),2px 0 0 var(--slot-edge)}
+.how .statchip b{font:400 clamp(28px,5.4vh,48px)/1 var(--pixel);color:var(--title);text-shadow:0 3px 0 var(--logo-side)}
+.how .statchip small{font:16px/1.2 var(--pixel);text-transform:uppercase;color:var(--ghost)}
+.how .after .more{justify-self:start}
+.how .after .more-in{left:0;transform:none;width:min(560px,calc(100vw - 32px))}
+@media (max-width:820px){
+  .how .st4{grid-template-columns:minmax(0,1fr);gap:var(--s3);align-content:start;overflow:auto}
+  .how ul.plain{gap:var(--s2)}
+  .how ul.plain li{font-size:16px}
+  .how .after{gap:var(--s2)}
+  .how .remember{font-size:16px;padding:var(--s2) var(--s3)}
+  .how .statchip b{font-size:26px}
+  .how .statchip small{font-size:12px}
+  .how .cost .costt{font-size:14px}
+}
+
+/* ---- flashcards ---- */
+.how .recap{grid-template-rows:auto minmax(0,1fr)}
+.how .recap .stage{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:var(--s4);align-content:stretch}
+.how .cards{list-style:none;margin:0;padding:2px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:var(--s4);min-height:0}
+.how .cards li{min-height:0;display:grid}
+.how .card{display:grid;align-items:stretch;text-align:left;font:inherit;color:var(--text);background:var(--panel);border:0;border-radius:0;padding:0;margin:2px;cursor:pointer;min-height:0;
+  box-shadow:0 -2px 0 var(--edge),0 2px 0 var(--edge),-2px 0 0 var(--edge),2px 0 0 var(--edge)}
+.how .card:hover{box-shadow:0 -2px 0 var(--text),0 2px 0 var(--text),-2px 0 0 var(--text),2px 0 0 var(--text)}
+.how .card:active{transform:translateY(2px)}
+.how .card .face{display:grid;align-content:center;gap:var(--s2);padding:var(--s4);min-height:0}
+.how .card .back{display:none;background:var(--sel)}
+.how .card.flipped .front{display:none}
+.how .card.flipped .back{display:grid}
+.how .card.flipped{box-shadow:0 -2px 0 var(--good),0 2px 0 var(--good),-2px 0 0 var(--good),2px 0 0 var(--good)}
+.how .card .lbl{color:var(--ghost)}
+.how .card.flipped .lbl{color:var(--good)}
+.how .card .front .ct{font-weight:600;font-size:clamp(17px,3.1vh,26px);line-height:1.25}
+.how .card .back .ct{font-size:clamp(15px,2.5vh,20px);line-height:1.35}
+@media (prefers-reduced-motion:no-preference){.how .card.flipped .face{animation:flip .24s steps(3) both}}
+@keyframes flip{from{transform:scaleX(.1)}to{transform:none}}
+.how .cards-foot{display:flex;flex-wrap:wrap;gap:var(--s3) var(--s4);align-items:center;justify-content:center}
+.how .cards-foot .cta{margin-bottom:6px}
+@media (max-width:700px){
+  .how .cards{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:var(--s2)}
+  .how .card .face{padding:var(--s2) var(--s3);gap:var(--s1)}
+  .how .card .front .ct{font-size:15px}
+  .how .card .back .ct{font-size:13px}
+  .how .recap{height:100svh}
+}
+
+/* a picture is drawn on a 192 x 108 grid: on a wide screen show it at a whole-number scale so every pixel is the same size (uneven pixels garble the 8 px text);
+   on a phone there is no room for a whole step, so it fills the width and is smoothed */
+@supports (width:round(down,100px,10px)) and selector(:has(a)){
+  @media (min-width:821px){
+    .how .fit:has(>.picv){width:max(192px,round(down,min(100cqw,calc(100cqh * var(--ar,1.7778))),192px))}
+  }
+}
+@media (max-width:820px){.how .picv{image-rendering:auto}}

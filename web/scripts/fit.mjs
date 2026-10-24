@@ -29,11 +29,16 @@ const PARTS = {
 };
 const VISSEL = '.stage .fit, .stage .pair, .stage .ladwrap, .stage .limits, .stage .six, .stage canvas';
 const CHAP = (ctl) => ({ head: 'h2', say: '.ans', cost: '.cost', vis: VISSEL, ctl });
+// /how chapters are lessons: four stages, one shown at a time; each stage's parts must sit inside the viewport and nothing may be clipped
+const STAGE = {
+  1: { head: 'h2', tabs: '.tabs', vis: '.picv', cap: '.pic-cap', nav: '.lnav .cta' },
+  2: { head: 'h2', tabs: '.tabs', q: '.guess .q', opts: '.opts', nav: '.lnav .cta' },
+  3: { head: 'h2', tabs: '.tabs', narr: '.narr', vis: '.demo canvas, .demo .fit, .demo .six, .demo .pair, .demo .ladwrap, .demo .limits', nav: '.lnav .cta' },
+  4: { head: 'h2', tabs: '.tabs', plain: 'ul.plain', rem: '.remember', cost: '.statchip', nav: '.lnav .cta' },
+};
 const HOW = {
   top: { head: 'h1', vis: '.acts', ctl: '.cta' },
-  c1: CHAP('input[type=range]'), c2: CHAP('input[type=range]'), c3: CHAP('input[type=range]'), c4: CHAP('input[type=range]'), c5: CHAP('input[type=range]'),
-  c6: CHAP('input[type=range]'), c7: CHAP('.chip, .scenecards button'), c8: CHAP('input[type=range]'), c9: CHAP('input[type=range]'), c10: CHAP('summary'),
-  recap: { head: 'h2', vis: '.six', ctl: '.six' },
+  recap: { head: 'h2', vis: '.cards', ctl: '.cards-foot' },
   notify: PARTS.notify,
 };
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -52,6 +57,31 @@ for (const pg of PAGES) for (const [W, H] of SIZES) {
     if (!vis) { rows.push([pg.tag + ':' + id, `${W}x${H}`, 'hidden']); bad++; continue; }
     await p.evaluate((i) => window.scrollTo(0, document.getElementById(i).offsetTop), id);
     await p.waitForTimeout(700);
+    if (pg.chapters && /^c\d+$/.test(id)) {
+      for (const st of [1, 2, 3, 4]) {
+        await p.click(`#${id} .tab[data-s="${st}"]`); await p.waitForTimeout(600);
+        const r = await p.evaluate(([i, st, parts]) => {
+          const s = document.getElementById(i), bar = document.getElementById('bar').getBoundingClientRect().bottom, vw = innerWidth, vh = innerHeight, f = [];
+          const stg0 = s.querySelector(`.st${st}`), scrolls = !!stg0 && /auto|scroll/.test(getComputedStyle(stg0).overflowY); // a stage that scrolls on its own may be taller than the screen
+          for (const [k, sel] of Object.entries(parts)) {
+            if (scrolls && k === 'vis') continue;
+            const e = [...s.querySelectorAll(sel)].filter((x) => x.getClientRects().length && !x.closest('[hidden]'))[0];
+            if (!e) { f.push(`${k}:missing`); continue; }
+            const q = e.getBoundingClientRect();
+            if (q.top < bar - 1 || q.bottom > vh + 1 || q.left < -1 || q.right > vw + 1) f.push(`${k}:out(${Math.round(q.top)}..${Math.round(q.bottom)} of ${Math.round(bar)}..${vh})`);
+            if (q.width < 4 || q.height < 4) f.push(`${k}:empty`);
+          }
+          const sec = s.getBoundingClientRect(); if (sec.height > vh + 1) f.push(`section>${vh}`);
+          const stg = s.querySelector(`.st${st}`); if (stg && !scrolls && stg.scrollHeight > stg.clientHeight + 2) f.push(`stage-clipped(${stg.scrollHeight}>${stg.clientHeight})`);
+          if (st === 3 && !scrolls) for (const c of s.querySelectorAll('.demo button, .demo input')) { if (!c.getClientRects().length || c.closest('.more-in')) continue; const q = c.getBoundingClientRect(); if (q.bottom > vh + 1 || q.top < bar - 1) { f.push('demo-control-cut'); break; } }
+          if (document.documentElement.scrollWidth > vw) f.push('h-overflow');
+          return f;
+        }, [id, st, STAGE[st]]);
+        await p.screenshot({ path: `${out}/${pg.tag}-${W}x${H}-${id}-s${st}.png` });
+        rows.push([`${pg.tag}:${id}.${st}`, `${W}x${H}`, r.length ? 'NO ' + r.join(' ') : 'yes']); if (r.length) bad++;
+      }
+      continue;
+    }
     const tall = await p.evaluate(([i, ch]) => ch && document.getElementById(i).getBoundingClientRect().height > innerHeight + 1, [id, pg.chapters]);
     // one viewport (or, on a narrow screen, a tall chapter): every part must sit between the bar and the bottom edge, once scrolled to
     const r = await p.evaluate(async ([i, parts, tall]) => {
