@@ -172,6 +172,12 @@ $(call tool,night,t,$(LKT_) hal/hal_night.c)
 # build/framecap [dir [scene...]]: one frozen frame split into passes (depth, kind, light, shadow, raw tile colour, dirty rects) read out of the
 # real renderer by its LK_DEV capture hooks (render.c); make capture-lk OUT=dir writes PNG + meta.json (default build/capture), see hal/hal_capture.c
 $(call tool,framecap,t,$(LKT_) hal/hal_capture.c)
+# build/worldrec OUT.json [TICKS]: the window's and the far grid's growth during a scripted walk, read from the game's own state (hal/hal_worldrec.c)
+$(call tool,worldrec,t,$(LKT_) hal/hal_worldrec.c)
+# build/textures OUT.json: the grown tiles with their growth steps (grow.c stopped early under LK_DEV), for the explainer site
+$(call tool,textures,t,$(LKT_) hal/hal_textures.c)
+# build/clips SCENE OUT.raw [FRAMES]: raw frames of scripted real play for the explainer site's clips (hal/clips.sh runs ffmpeg)
+$(call tool,clips,t,$(LKT_) hal/hal_clips.c)
 # build/craft [dir]: the craft pass (milestone 6) against HISTORY.md's bands
 $(call tool,craft,t,$(LKT_) hal/hal_craft.c)
 # build/tiles [FILE.ppm [SEASON]]: every grown tile (grow.c) checked for what grew it (beds, moss in cracks, ripples,
@@ -305,7 +311,7 @@ $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
-        album cover cores flash headless-lk-flash shots-flash isomap tiles framecap
+        album cover cores flash headless-lk-flash shots-flash isomap tiles framecap worldrec textures clips
 LK_CHECKS := light headless-lk headless-lk-night caves shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive names balance wonders diary trail \
         report alloc night craft tiles sound whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
@@ -368,6 +374,18 @@ armvar: $(ARMVSRC) $(ARMDEPS)
 	@mkdir -p $(ARMVDIR) $(dir $(OUT))
 	@printf '%s\n' $(ARMVSRC) | ARMVF_X=$(call sq,$(ARMVF)) xargs -n1 -P$(NPROC) sh -c 'o=$(ARMVDIR)/$$(echo $$1 | tr / _).o; eval "$(CCACHE) $(ARMCC) $(ARMCFLAGS) $$ARMVF_X $(INC) -c $$1 -o $$o.$$$$.tmp" && mv $$o.$$$$.tmp $$o' _ || { rm -f $(ARMVDIR)/*.tmp; exit 1; }
 	@$(ARMCC) $(subst hal/qemu/link.ld,$(or $(ARMLD),hal/qemu/link.ld),$(ARMFLAGS)) $(foreach s,$(ARMVSRC),$(ARMVDIR)/$(subst /,_,$(s)).o) -o $(OUT).$$$$.tmp -lm -lgcc && mv $(OUT).$$$$.tmp $(OUT)
+
+# make hostvar SRC=hal/hal_x.c OUT=path DVF='-DLK_FAR=0 ...': a developer-build tool (V_t) with extra compile flags, objects in a directory keyed by the flags
+# (build/obj/host/fNNN; ccache makes a repeat free), for measuring one knob at several settings (hal/distance.sh).
+DVSRC   := $(CORE) $(LKG) $(SRC)
+DVF2    := $(V_t) $(DVF)
+DVDIR   := $(O)/host/f$(shell printf '%s' $(call sq,$(DVF2)) | cksum | cut -d' ' -f1)
+.PHONY: hostvar
+hostvar: $(DVSRC)
+	@test -n '$(OUT)' -a -n '$(SRC)' || { echo "make hostvar SRC=hal/hal_x.c OUT=path [DVF=flags]"; exit 1; }
+	@mkdir -p $(DVDIR) $(dir $(OUT))
+	@printf '%s\n' $(DVSRC) | DVF_X=$(call sq,$(DVF2)) xargs -n1 -P$(NPROC) sh -c 'o=$(DVDIR)/$$(echo $$1 | tr / _).o; eval "$(CCACHE) $(CC) $(CFLAGS) $$DVF_X $(INC) -c $$1 -o $$o.$$$$.tmp" && mv $$o.$$$$.tmp $$o' _ || { rm -f $(DVDIR)/*.tmp; exit 1; }
+	@$(CC) $(foreach s,$(DVSRC),$(DVDIR)/$(subst /,_,$(s)).o) -o $(OUT).$$$$.tmp -lm && mv $(OUT).$$$$.tmp $(OUT)
 
 QEMU    := qemu-system-arm -M mps2-an505 -display none -monitor none -serial none \
            -semihosting-config enable=on,target=native -icount shift=0 -kernel
