@@ -12,7 +12,8 @@ scene = sys.argv[5] if len(sys.argv) > 5 else "walkturn"
 MHZ, CPI, CPID = 250.0, 4.4, 1.5
 ms = lambda n, c: n * c / (MHZ * 1000.0)
 frames = []
-for l in open(csvp):
+SKIP = 1   # frame 0 is the cold start of the run (first draw of every row, 65.7 ms); scenes.sh's own check skips the first 60 frames
+for l in list(open(csvp))[SKIP:]:
     f, up, au, dr, nd, cpu, fr, job, gov = l.split()
     up, au, dr, job = int(up), int(au), int(dr), int(job)
     frames.append({"frame": int(f), "sim": round(ms(up + au, CPI), 3), "stream": round(ms(job, CPI), 3),
@@ -30,5 +31,5 @@ json.dump({"scene": scene, "frame_budget_ms": 33.33, "frames": frames, "function
            "notes": "Pico 2 model (QEMU Cortex-M33 + the board's timing model, PICO.md). frames: ./scenes.sh scene '%s' (walk forward while turning), sim = update+audio, "
                     "stream = game_job on core 1, draw = drawing; ms from instruction counts at 250 MHz (CPI 4.4 flash, 1.5 SRAM), cpu_ms/frame_ms are the model's own (frame_ms is floored at 33.3 and by the LCD bus). "
                     "functions: ./prof.sh --flame walk scene (walk forward), self cycles per drawn frame by leaf function, share of the drawing's cycles, median over %d frames. "
-                    "The two scenes are not the capture cameras (meadow_day etc.); those frames are drawn on the host and have no model time." % (scene, nfr)},
+                    "Frame 0 (the cold first frame of the run, 65.7 ms) is left out; frame numbers are the run's own. The two scenes are not the capture cameras (meadow_day etc.); those frames are drawn on the host and have no model time." % (scene, nfr)},
           open(out, "w"), indent=1)
