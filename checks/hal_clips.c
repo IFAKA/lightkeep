@@ -376,10 +376,10 @@ static int scene_wildlife(int frames, uint32_t seed, int zone)
     P.vx = P.vz = P.vy = 0; P.yaw = yaw; P.pitch = -0.05f;
     for (int i = 0; i < 120; i++) { at_hour(7.0f); P.hp = 20; P.food = 20; input_t in = {0}; runner_step(in); }
     toast_clear();
-    int rec = -1, total = 0, kinds = 0, vis_frames = 0; uint32_t kseen = 0; float cyaw = yaw; const float wl_d = getenv("CLIPS_D") ? (float)atof(getenv("CLIPS_D")) : 8.0f;
-    for (int f = 0; f < 3600 && (rec < 0 || total < 210); f++) {
+    int rec = -1, total = 0, kinds = 0, vis_frames = 0; uint32_t kseen = 0; float cyaw = yaw, wtgt = yaw; const int wl_frames = getenv("CLIPS_N") ? atoi(getenv("CLIPS_N")) : 210; const float wl_d = getenv("CLIPS_D") ? (float)atof(getenv("CLIPS_D")) : 8.0f;
+    for (int f = 0; f < 3600 && (rec < 0 || total < wl_frames); f++) {
         input_t in = {0};
-        at_hour(7.0f + (float)f / 3600.0f); P.hp = 20; P.food = 20; in.ly = (int8_t)(rec < 0 ? 70 : 70 * (1.0f - (float)(f - rec) / 45.0f > 0 ? 1.0f - (float)(f - rec) / 45.0f : 0)); cyaw = steer(cyaw, yaw); P.yaw = cyaw; P.pitch = -0.05f;
+        at_hour(7.0f + (float)f / 3600.0f); P.hp = 20; P.food = 20; in.ly = (int8_t)(rec < 0 ? 70 : 70 * (1.0f - (float)(f - rec) / 45.0f > 0 ? 1.0f - (float)(f - rec) / 45.0f : 0)); if (f % 20 == 0) wtgt = steer(cyaw, yaw); cyaw += (wtgt - cyaw) * 0.08f; P.yaw = cyaw; P.pitch = -0.05f;   /* re-aim every 2/3 s and ease: no sideways shake */
         runner_step(in);
         ring_push();
         bool see = false;

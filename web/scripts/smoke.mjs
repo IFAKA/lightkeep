@@ -19,7 +19,7 @@ if (existsSync(join(dist, 'assets'))) {
   ok(total < 200 * 1024, `initial JS ${(total / 1024).toFixed(1)} KB gzip < 200 KB`);
   const js = readdirSync(join(dist, 'assets')).filter((f) => f.endsWith('.js'));
   ok(js.length >= 1 && !js.some((f) => /three/i.test(f)), 'no 3D library in the build (' + js.join(', ') + ')');
-  ok(/<img[^>]+src="\/data\/clips\/title\.jpg"/.test(html) && /rel="preload"[^>]+title\.jpg/.test(html), 'hero poster is static HTML and preloaded');
+  ok(/<img[^>]+src="\/data\/clips\/showreel\.jpg"/.test(html) && /rel="preload"[^>]+showreel\.jpg/.test(html), 'hero poster is static HTML and preloaded');
   ok(/<title>[^<]+/.test(html) && /og:image/.test(html) && /name="description"/.test(html) && /rel="icon"/.test(html), 'title, description, og:image, favicon present');
   ok(/<h1/.test(html) && /<main/.test(html), 'semantic h1 + main');
   ok(!/google-analytics|gtag|segment\.com|plausible|fbq/.test(html), 'no tracking snippets');
