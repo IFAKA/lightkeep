@@ -353,7 +353,7 @@ bool shell_open(const uint8_t *blob, size_t n, uint16_t *ebsave, shell_hd_t *hd)
 #endif
     if (r.bad) return false;
     edits_overlay(el, h.nedits, ebsave);
-    world_ver += 7; ctop_ver++;
+    world_ver += 7; ctop_ver++; memset(ctop_bits, 0xFF, sizeof ctop_bits); ctop_any = true;   /* (every column may be new) */
     *hd = h;
     return true;
 }

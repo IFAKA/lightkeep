@@ -46,7 +46,8 @@ static inline edit_t *edit_find_h(int x, int y, int z) { SH_RD(SHK_EDIT, x, y, z
 extern uint8_t  colh[WIN * WIN], colhd[WIN * WIN][SKY_R], ctop[WIN * WIN];   /* ctop: highest block of any kind + 1 */
 extern uint32_t ctop_ver;
 extern uint8_t  ctop_bits[WIN * WIN / 8];  /* the columns (ring slots) changed since the sun map last looked, a bit each: it makes only their share again */
-extern bool     ctop_any;                  /* any bit set */
+extern bool     ctop_any;
+void ctop_pending(void);                  /* any bit set */
 static inline void ctop_mark(int col)
 {
     ctop_ver++;

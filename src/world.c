@@ -1408,6 +1408,13 @@ static void ld_make(void)
     ld.made = true;
 }
 
+void ctop_pending(void)                                    /* the columns a job may be making now are changed as far as the sun map is concerned (their blocks are written before the update marks them) */
+{
+    for (int i = 0; i < job_n; i++)
+        if (in_window(job[i].x, job[i].z)) { int c = col_of(job[i].x, job[i].z); ctop_bits[c >> 3] |= (uint8_t)(1 << (c & 7)); ctop_any = true; }
+    for (int i = 0; i < ld.nb; i++) { int c = ld.slot[i]; ctop_bits[c >> 3] |= (uint8_t)(1 << (c & 7)); ctop_any = true; }
+}
+
 void world_job(void)
 {
     for (int i = 0; i < job_n; i++) {
@@ -1676,7 +1683,7 @@ void world_regen(int x0, int z0, int x1, int z1)
 void world_load(float px, float pz)
 {
     ld.on = ar.on = ar_walls = ar_catch = false; world_fog = 0;
-    ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; pend_n = 0; cut_count(); job_n = 0; job_made = false;
+    ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; memset(ctop_bits, 0xFF, sizeof ctop_bits); ctop_any = true; pend_n = 0; cut_count(); job_n = 0; job_made = false;
     climate_plumes_clear();
     for (int k = 0; k < WIN; k++)
         for (int i = 0; i < WIN; i++) load_column(ox + i, oz + k, i, k);
@@ -1699,7 +1706,7 @@ static void ld_plan(void)
 
 void world_load_begin(float px, float pz)
 {
-    ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; pend_n = 0; cut_count(); job_n = 0; job_made = false;
+    ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; memset(ctop_bits, 0xFF, sizeof ctop_bits); ctop_any = true; pend_n = 0; cut_count(); job_n = 0; job_made = false;
     climate_plumes_clear();
     ar.on = ar_walls = ar_catch = false; ar_strip = 0;
     ld.on = true; ld.k = 0; ld.done = 0; ld_plan();
@@ -1775,7 +1782,7 @@ void world_arrive(float px, float pz)
 {
     if (!world_progressive) { world_load(px, pz); return; }
     ld.on = false; ar_strip = 0;
-    ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; pend_n = 0; job_n = 0; job_made = false;
+    ox = ffloor(px) - WIN / 2; oz = ffloor(pz) - WIN / 2; rox = roz = 0; memset(ctop_bits, 0xFF, sizeof ctop_bits); ctop_any = true; pend_n = 0; job_n = 0; job_made = false;
     climate_plumes_clear();
     light_forget();
     for (int k = WIN / 2 - AR_R0; k < WIN / 2 + AR_R0; k++)

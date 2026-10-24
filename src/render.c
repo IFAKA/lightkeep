@@ -3745,6 +3745,7 @@ static void sm_build(void)
     if (!part) for (int i = 0; i < 3; i++) sm.L[i] = sun_L[i];
     sm_steps_t S;
     sm_steps(&S);
+    ctop_pending();
     sm_highest(M);
     if (part) {
         /* An entry is a function of the world columns its steps reach, of its own column, and of whether every step is inside the window. So
