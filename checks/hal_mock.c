@@ -158,22 +158,26 @@ static void scene_meeting(void)
 
 /* ---- dusk: a river bend, a hut, and (variants) the stakes and the trail really placed ---- */
 static void water_cell(int x, int z) { set_block(cx + x, gy - 1, cz + z, WATER); set_block(cx + x, gy - 2, cz + z, WATER); set_block(cx + x, gy - 3, cz + z, SAND); }
-static void scene_dusk(void)
+static void scene_dusk(void)                                                 /* the view looks +x from above; the river runs away from us (x) and bends right (z); the trail crosses it */
 {
-    start(19.2f, 0, 14);
+    start(getenv("MOCK_HOUR") ? (float)atof(getenv("MOCK_HOUR")) : 19.3f, 0, 14);
+    stand((float)cx - 8.5f, (float)gy + 8.0f, (float)cz + 1.0f, 0.0f, -0.52f); hover = true;
     flat_field(18);
-    for (int z = -17; z <= 2; z++) for (int x = 9; x <= 14; x++) water_cell(x, z);         /* the river comes from the far left of the view */
-    for (int z = 3; z <= 8; z++) for (int x = 9; x <= 22; x++) water_cell(x, z);           /* and bends away to the right, into the distance */
-    blk(-3, 0, -13, 2, 3, -9, PLANKS); blk(-2, 0, -12, 1, 2, -10, AIR); blk(-3, 4, -13, 2, 4, -9, LOG);   /* the hut */
-    blk(1, 0, -8, 1, 0, -8, TORCH);
-    stand((float)cx - 1.5f, (float)gy + 3.5f, (float)cz - 7.5f, 0.55f, -0.3f); hover = true;
+    for (int x = -8; x <= 4; x++) for (int z = 0; z <= 2; z++) water_cell(x, z);            /* the river comes toward us ... */
+    for (int x = 2; x <= 4; x++) for (int z = 3; z <= 9; z++) water_cell(x, z);            /* ... and bends away to the right */
+    for (int x = -1; x <= 1; x++) for (int z = 0; z <= 2; z++) set_block(cx + x, gy - 1, cz + z, SAND);   /* the ford */
+    blk(4, 0, -9, 7, 3, -6, PLANKS); blk(5, 0, -8, 6, 2, -7, AIR); blk(4, 4, -9, 7, 4, -6, LOG);   /* the hut */
+    blk(3, 0, -5, 3, 0, -5, TORCH); blk(3, 1, -5, 3, 1, -5, TORCH);
     settle();
+    eye_t e; view_eye(&e); e.th *= 1.5f; eye_over = &e;                                     /* a wide lens, so a near camera still holds the whole bend */
     snap("dusk");
-    for (int z = -8; z <= 0; z += 2) blk(7, 0, z, 7, 1, z, LOG);                           /* the stake line on the bank at the bend (the mock tints what changed) */
+    static const int sx[6] = { -12, -10, -8, -6, -4, -2 };
+    for (int i = 0; i < 6; i++) blk(2, 0, sx[i], 2, 0, sx[i], LOG);                         /* the stake line on the near bank */
     settle(); snap("dusk_stakes");
-    for (int z = -8; z <= 0; z += 2) blk(7, 0, z, 7, 1, z, AIR);
-    for (int x = 0; x <= 8; x++) { set_block(cx + x, gy - 1, cz - 4 - (x & 1), GRAVEL); set_block(cx + x, gy - 1, cz - 3 - (x & 1), GRAVEL); }   /* the trail: down to the bank at the bend */
+    for (int i = 0; i < 6; i++) blk(2, 0, sx[i], 2, 0, sx[i], AIR);
+    for (int z = -10; z <= 8; z += 2) { set_block(cx, gy - 1, cz + z, GRAVEL); set_block(cx + 1, gy - 1, cz + z + 1, GRAVEL); }   /* the hoof-prints */
     settle(); snap("dusk_trail");
+    eye_over = NULL;
 }
 static void scene_lineup(void)
 {
