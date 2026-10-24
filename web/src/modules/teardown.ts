@@ -12,8 +12,6 @@ uniform sampler2D t; uniform int mode; uniform vec3 tint; uniform float alpha; u
 vec3 ramp(float x){ // near: warm white, mid: green, far: deep teal
   vec3 a=vec3(1.,.93,.7), b=vec3(.35,.78,.5), c=vec3(.05,.2,.26);
   return x<.5? mix(a,b,x*2.) : mix(b,c,(x-.5)*2.); }
-vec3 heat(float x){ vec3 a=vec3(.08,.06,.05), b=vec3(.8,.18,.12), c=vec3(1.,.7,.27), d=vec3(1.,.97,.85);
-  return x<.33? mix(a,b,x*3.) : x<.66? mix(b,c,(x-.33)*3.) : mix(c,d,(x-.66)*3.); }
 void main(){
   vec4 s=texture(t,uv); vec3 v=s.rgb*255.; vec3 c=s.rgb; float a=alpha;
   if(mode==1){ float d=(v.r*256.+v.g)/64.; if(v.r*256.+v.g>=65534.) c=vec3(.1,.13,.17); else c=ramp(clamp(sqrt(d/60.),0.,1.)); }
@@ -21,7 +19,6 @@ void main(){
   else if(mode==3){ c=tint*s.r; }
   else if(mode==4){ if(v.r>200.){ c=vec3(1.,.35,.29); } else if(v.r<40.){ c=vec3(.93,.9,.8); if(ov==1) a=0.; } else { c=vec3(.2,.18,.16); if(ov==1) a=0.; } }
   else if(mode==5){ if(v.r>128.){ c=tint; } else { c=vec3(.07,.06,.05); if(ov==1) a=0.; } }
-  else if(mode==6){ c=heat(s.r); }
   o=vec4(c,a);
 }`;
 
@@ -92,7 +89,8 @@ export default async function init(stage: HTMLElement) {
     h('div', { class: 'td-top' }, sceneSeg, modeSeg),
     h('div', { class: 'grid2' },
       h('div', {}, view, h('div', { class: 'scrub' }, slider, ticks), desc, metaEl,
-        h('p', { class: 'hint' }, h('span', { class: 'kbd', text: '←' }), ' ', h('span', { class: 'kbd', text: '→' }), ' step passes · ', h('span', { class: 'kbd', text: '1-9' }), ' solo · ', h('span', { class: 'kbd', text: 'I' }), ' inspector · drag the picture to wipe · shift+arrows move the inspector')),
+        h('p', { class: 'hint' }, h('span', { class: 'kbd', text: '←' }), ' ', h('span', { class: 'kbd', text: '→' }), ' step passes · ', h('span', { class: 'kbd', text: '1-9' }), ' solo · ', h('span', { class: 'kbd', text: 'I' }), ' inspector · drag the picture to wipe · shift+arrows move the inspector'),
+        h('p', { class: 'hint', text: 'Honest note: the renderer does not trace all 76,800 pixels. It traces a coarse lattice of rays (160 x 120 positions, 2 x 2 pixels each, corners every 4 rays and split to 2 where a cell needs it) and fills the cells between. The passes hold what the traced rays found, copied to the nearest pixels; the Traced rays pass shows which pixels were really traced.' })),
       h('div', {}, h('div', { class: 'lbl', text: 'layers' }), list, h('div', { style: 'margin-top:10px' }, h('div', { class: 'lbl', text: 'stack opacity' }), mix), h('div', { style: 'margin-top:14px' }, inspBtn), insp)),
   );
 
@@ -201,14 +199,13 @@ export default async function init(stage: HTMLElement) {
     const dl = h('dl'); const row = (k: string, v: string, sw?: number[]) => { dl.append(h('dt', { text: k }), h('dd', {}, sw ? h('i', { class: 'sw', style: `background:${hex(sw)}` }) : null, v)); };
     row('pixel', `${S.cx}, ${S.cy}`);
     const f = P.get('final'); if (f) row('final', hex(rgb(f, i)), rgb(f, i));
-    const d = P.get('depth'); if (d) { const b = depthBlocks(d, i); row('depth', b === null ? 'sky (no hit)' : `${fmt(b, 2)} blocks`); }
+    const d = P.get('depth'); if (d) { const b = depthBlocks(d, i); row('depth', b === null ? 'sky or fog (no hit)' : `${fmt(b, 2)} blocks`); }
     const k = P.get('kind'); if (k) row('path', NAMES[gray(k, i)] ?? `kind ${gray(k, i)}`);
-    const l = P.get('light'); if (l) row('light', `${gray(l, i)} / 255`);
-    for (const id of ['sun', 'torch', 'ambient']) { const p = P.get(id); if (p) row(id, `${gray(p, i)} / 255`); }
-    const s = P.get('shadow'); if (s) { const v = gray(s, i); row('sun shadow', v > 200 ? 'shadowed (keeps 150/256)' : v < 40 ? 'lit' : 'not tested'); }
+    const l = P.get('light'); if (l) row('light', `level ${Math.round((gray(l, i) * 32) / 255)} of 32 (${gray(l, i)} / 255)`);
+    const s = P.get('shadow'); if (s) { const v = gray(s, i); row('sun shadow', v > 200 ? 'shadowed (keeps 150/256 of its light)' : v < 40 ? 'lit (march found open sky)' : 'no march for this ray'); }
     const t = P.get('tile'); if (t) row('raw tile', hex(rgb(t, i)), rgb(t, i));
+    const ry = P.get('rays'); if (ry) row('ray', gray(ry, i) > 128 ? 'traced here' : 'filled from a traced ray nearby');
     const di = P.get('dirty'); if (di) row('redrawn', gray(di, i) > 128 ? 'yes (in a dirty rect)' : 'no');
-    const he = P.get('heat'); if (he) row('heat', `${fmt((gray(he, i) / 255) * 100, 0)}% of max`);
     insp.replaceChildren(dl);
   }
   inspBtn.addEventListener('click', () => { S.insp = !S.insp; if (!S.has) { S.cx = 160; S.cy = 120; S.has = true; } readout(); });
@@ -236,8 +233,9 @@ export default async function init(stage: HTMLElement) {
     buildList();
     const keep = defs().findIndex((d) => d.id === prevId); S.pos = keep >= 0 ? keep : 0;
     S.show = new Set([...S.show].filter((x) => sd.px.has(x))); if (S.solo && !sd.px.has(S.solo)) S.solo = null;
-    const m = a.m;
-    metaEl.replaceChildren(...[['scene', m.scene], ['seed', String(m.seed)], ['time', m.time_of_day], ['frame', String(m.frame)], ['model render', `${fmt(m.render_ms_pico_model)} ms`], ['rays', fmtI(m.counts.rays)], ['march steps', fmtI(m.counts.steps)], ['far rays', fmtI(m.counts.far_rays)], ['shadow marches', fmtI(m.counts.shadow_marches)]].map(([k, v]) => h('span', {}, k + ' ', h('b', { text: v }))));
+    const m = a.m, hr = m.time_of_day.hour, hh = Math.floor(hr), mm = Math.round((hr - hh) * 60);
+    const lattice = m.counts.ray_grid[0] * m.counts.ray_grid[1];
+    metaEl.replaceChildren(...[['scene', m.scene], ['seed', String(m.seed)], ['hour', `${String(hh).padStart(2, '0')}:${String(mm % 60).padStart(2, '0')}`], ['rays traced', `${fmtI(m.counts.rays)} of ${fmtI(lattice)}`], ['march steps', fmtI(m.counts.steps)], ['far-view rays', fmtI(m.counts.far_rays)], ['sun marches', fmtI(m.counts.shadow_marches)]].map(([k, v]) => h('span', {}, k + ' ', h('b', { text: v }))));
     sync();
   }
   await setScene(curId);

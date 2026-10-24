@@ -1,18 +1,9 @@
 import type { Budget } from './data';
-export const PHASE_COLORS = ['#62d2c0', '#ff7a8a', '#ffb347', '#a6d86e', '#d9c9a3'];
-export interface Phase { key: string; label: string; color: string }
-export const BASE_PHASES: Phase[] = [
-  { key: 'sim', label: 'Update', color: PHASE_COLORS[0] },
-  { key: 'stream', label: 'World streaming', color: PHASE_COLORS[1] },
-  { key: 'draw', label: 'Draw', color: PHASE_COLORS[2] },
+export interface Phase { key: 'draw' | 'sim' | 'stream'; label: string; color: string; note: string }
+// Work by phase from the model's instruction counts (see budget.json notes). They are not additive: drawing is split over both cores and streaming runs on core 1.
+export const PHASES: Phase[] = [
+  { key: 'draw', label: 'Draw', color: '#ffb347', note: 'drawing, 1.5 cycles per instruction (hot code in SRAM), at 250 MHz' },
+  { key: 'sim', label: 'Update + sound', color: '#62d2c0', note: 'the game update and audio, 4.4 cycles per instruction (code in flash), at 250 MHz' },
+  { key: 'stream', label: 'World streaming', color: '#ff7a8a', note: 'making the next row of columns on the second core, 4.4 cycles per instruction, at 250 MHz' },
 ];
-/** Phases present in the data: the three known ones, then any other numeric key (audio, present, ...). */
-export function phasesOf(b: Budget): Phase[] {
-  const skip = new Set(['frame', 'gov_level', 'over', 't']);
-  const out = BASE_PHASES.filter((p) => b.frames.some((f) => typeof f[p.key] === 'number'));
-  const extra = new Set<string>();
-  for (const f of b.frames.slice(0, 50)) for (const [k, v] of Object.entries(f)) if (typeof v === 'number' && !skip.has(k) && !out.some((p) => p.key === k)) extra.add(k);
-  [...extra].forEach((k, i) => out.push({ key: k, label: k[0].toUpperCase() + k.slice(1), color: PHASE_COLORS[3 + (i % 2)] }));
-  return out;
-}
-export const frameTotal = (f: Budget['frames'][number], ph: Phase[]) => ph.reduce((a, p) => a + (typeof f[p.key] === 'number' ? (f[p.key] as number) : 0), 0);
+export type Frame = Budget['frames'][number];

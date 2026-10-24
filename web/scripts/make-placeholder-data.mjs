@@ -1,15 +1,14 @@
 // Generates CLEARLY PLACEHOLDER data in the exact contract of DATA.md (every meta/budget has "placeholder": true).
-// Usage: node scripts/make-placeholder-data.mjs [--force]   (refuses to overwrite real data unless --force)
+// Usage: node scripts/make-placeholder-data.mjs [--force]   (refuses to overwrite real data, always)
 import { deflateSync } from 'node:zlib';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'data');
-const force = process.argv.includes('--force');
-if (existsSync(join(root, 'budget.json')) && !force) {
+if (existsSync(join(root, 'budget.json'))) {
   const b = JSON.parse(readFileSync(join(root, 'budget.json'), 'utf8'));
-  if (!b.placeholder) { console.error('public/data holds REAL data; use --force to overwrite'); process.exit(1); }
+  if (!b.placeholder) { console.error('public/data holds REAL data: this dev generator never overwrites it'); process.exit(1); }
 }
 const W = 320, H = 240;
 

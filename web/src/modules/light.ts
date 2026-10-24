@@ -3,8 +3,8 @@ import { meta, pix, toCanvas, type Meta, type Pix } from '../lib/data';
 import { h, clamp, fitCanvas, fmt, loop, reduced } from '../lib/dom';
 import { PASSES } from '../lib/passes';
 
-const STEPS = [0.8, 1.6, 2.4, 3.2, 4.0, 9.5, 23];
-const PARTS = ['light', 'sun', 'torch', 'ambient', 'shadow'] as const;
+const STEPS: number[] = [...FACTS.sunMarks];
+const PARTS = ['light', 'shadow'] as const;
 
 function colorize(id: string, p: Pix): HTMLCanvasElement {
   const d = PASSES.find((x) => x.id === id)!, o = new ImageData(p.w, p.h);
@@ -41,9 +41,9 @@ export default async function init(stage: HTMLElement) {
     h('div', { class: 'lt-block' }, h('div', { class: 'lt-row' }, sceneSeg, partSeg), wbox, h('div', { class: 'lt-help' }, sl), cap),
     h('div', { class: 'lt-block' },
       h('h3', { class: 'lbl', style: 'max-width:960px;margin:0 auto 10px', text: 'The sun shadow, step by step' }),
-      h('div', { class: 'lt-row' }, h('p', { style: 'margin:0;max-width:56ch;color:var(--mute);font-size:15px', text: `From a lit face the sun march takes growing steps toward the sun. A shadowed face keeps ${FACTS.shadowKeep[0]}/${FACTS.shadowKeep[1]} of its light (${fmt((FACTS.shadowKeep[0] / FACTS.shadowKeep[1]) * 100, 0)}%).` }), h('div', { style: 'display:flex;gap:12px;align-items:center' }, playB)),
+      h('div', { class: 'lt-row' }, h('p', { style: 'margin:0;max-width:56ch;color:var(--mute);font-size:15px', text: `From a lit face the sun march looks toward the sun. The renderer looks at seven marks along the way: four short ones to 4 blocks, then 9.5 and 23. A shadowed face keeps ${FACTS.shadowKeep[0]}/${FACTS.shadowKeep[1]} of its light (${fmt((FACTS.shadowKeep[0] / FACTS.shadowKeep[1]) * 100, 0)}%).` }), h('div', { style: 'display:flex;gap:12px;align-items:center' }, playB)),
       mbox, h('div', { class: 'lt-help' }, h('label', { class: 'lbl' }, 'steps shown ', stepSl), info,
-        h('p', { class: 'hint', text: 'Click or use arrow keys (shift: 1 px) to pick a pixel. Schematic: step distances are exact, the direction and spacing on screen are drawn, not projected.' }))));
+        h('p', { class: 'hint', text: 'Click or use arrow keys (shift: 1 px) to pick a pixel. Schematic: the seven distances are the renderer\'s own; the direction and spacing on screen are drawn, not projected.' }))));
 
   const partsAvail = () => PARTS.filter((p) => px.has(p));
   const wx = wcv.getContext('2d')!, mx = mcv.getContext('2d')!;

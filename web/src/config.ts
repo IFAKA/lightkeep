@@ -19,11 +19,14 @@ export const FACTS = {
   farGridBytes: 784,
   torchBlocks: 13,
   shadowKeep: [150, 256] as const,
+  sunMarks: [0.8, 1.6, 2.4, 3.2, 4.0, 9.5, 23] as const,
+  rayGrid: [160, 120] as const,
+  worldWindow: 48,
   saveSector: 3840,
   checkedFrames: 3000,
 };
 
-export const SCENES = ['meadow_day', 'forest_dusk', 'cave_torch', 'shore_night', 'vista'] as const;
+export const SCENES = ['meadow_day', 'forest_dusk', 'cave_torch', 'shore_night', 'vista_far'] as const;
 export const SCENE_LABEL: Record<string, string> = {
-  meadow_day: 'Meadow, day', forest_dusk: 'Forest, dusk', cave_torch: 'Cave, torch', shore_night: 'Shore, night', vista: 'Vista',
+  meadow_day: 'Meadow, day', forest_dusk: 'Forest, dusk', cave_torch: 'Cave, torch', shore_night: 'Shore, night', vista_far: 'Far vista',
 };

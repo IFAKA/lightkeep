@@ -41,7 +41,7 @@ export default async function init(stage: HTMLElement) {
         h('li', { text: `Every frame's dirty rectangles are checked against a full render over ${fmtI(FACTS.checkedFrames)} frames.` }),
         h('li', { text: 'The shadow march costs +3.3% of a frame on average and +9.2% on the worst, on that model.' }),
         h('li', { text: `RAM is held under ${fmtI(FACTS.ramBudget)} B by the build itself: over it, the binary is deleted.` }),
-        h('li', { text: `Profile total: ${fmt(total / 1e6, 1)} M cycles over the profiled run.` }))))));
+        h('li', { text: `The listed functions total ${fmt(total / 1e6, 1)} M cycles in a drawn frame of the walk scene (self cycles, median over 200 frames).` }))))));
 
   const x = cv.getContext('2d')!;
   const layout = () => { const n = path[path.length - 1]; const W = cv.width, H = cv.height; rects = squarify(n.children ?? [n], 0, 0, W, H); sel = clamp(sel, 0, Math.max(0, rects.length - 1)); };

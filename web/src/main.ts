@@ -20,6 +20,7 @@ form.addEventListener('submit', (e) => {
 type Init = (stage: HTMLElement) => Promise<boolean | void>;
 const loaders: Record<string, () => Promise<{ default: Init }>> = {
   hero: () => import('./modules/hero'),
+  clips: () => import('./modules/clips'),
   budget: () => import('./modules/budget'),
   teardown: () => import('./modules/teardown'),
   world: () => import('./modules/world'),

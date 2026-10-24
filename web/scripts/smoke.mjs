@@ -18,20 +18,19 @@ if (existsSync(join(dist, 'assets'))) {
   const total = initial + preload.reduce((a, b) => a + b, 0);
   ok(total < 200 * 1024, `initial JS ${(total / 1024).toFixed(1)} KB gzip < 200 KB`);
   const js = readdirSync(join(dist, 'assets')).filter((f) => f.endsWith('.js'));
-  const three = js.filter((f) => /three/i.test(f));
-  ok(three.length > 0 || js.length > 1, 'three.js lives in a lazy chunk (' + js.join(', ') + ')');
-  ok(!/(src|href)="[^"]*three/i.test(html), 'three.js is not referenced from index.html');
+  ok(js.length >= 1 && !js.some((f) => /three/i.test(f)), 'no 3D library in the build (' + js.join(', ') + ')');
+  ok(/<video[^>]+poster=/.test(html) && /rel="preload"[^>]+poster|rel="preload"[^>]+meadow_walk/.test(html), 'hero poster is static HTML and preloaded');
   ok(/<title>[^<]+/.test(html) && /og:image/.test(html) && /name="description"/.test(html) && /rel="icon"/.test(html), 'title, description, og:image, favicon present');
   ok(/<h1/.test(html) && /<main/.test(html), 'semantic h1 + main');
   ok(!/google-analytics|gtag|segment\.com|plausible|fbq/.test(html), 'no tracking snippets');
 }
 const data = join(dist, 'data');
 if (existsSync(data)) {
-  for (const f of ['budget.json', 'world.json', 'distance.json', 'textures.json']) ok(existsSync(join(data, f)), f + ' present in dist');
+  for (const f of ['budget.json', 'world.json', 'distance.json', 'textures.json', 'clips/meadow_walk.mp4', 'clips/meadow_walk.jpg', 'clips/night_torches.mp4', 'clips/vista_turn.mp4']) ok(existsSync(join(data, f)), f + ' present in dist');
   const b = JSON.parse(readFileSync(join(data, 'budget.json'), 'utf8'));
   ok(Array.isArray(b.frames) && b.frames.length > 0 && Array.isArray(b.functions), 'budget.json has frames[] and functions[]');
   const sum = b.functions.reduce((a, f) => a + f.share, 0);
-  ok(Math.abs(sum - 1) < 0.05, `function shares sum to ${sum.toFixed(3)} (~1)`);
+  ok(sum > 0.5 && sum <= 1.001, `listed function shares sum to ${sum.toFixed(3)} (top functions only, <= 1)`);
   const dirs = readdirSync(data).filter((n) => statSync(join(data, n)).isDirectory() && existsSync(join(data, n, 'meta.json')));
   ok(dirs.length > 0, 'scenes: ' + dirs.join(', '));
   for (const d of dirs) { const m = JSON.parse(readFileSync(join(data, d, 'meta.json'), 'utf8')); ok(m.passes.every((p) => existsSync(join(data, d, p + '.png'))), `${d}: every listed pass has its png`); }

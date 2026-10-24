@@ -3,19 +3,13 @@ const BASE = import.meta.env.BASE_URL;
 export const dataUrl = (p: string) => `${BASE}data/${p}`;
 const cache = new Map<string, Promise<unknown>>();
 
-export function markPlaceholder(v: unknown) {
-  if (v && typeof v === 'object' && (v as { placeholder?: unknown }).placeholder === true) {
-    document.getElementById('ph')?.removeAttribute('hidden');
-  }
-}
-
 export function json<T>(path: string): Promise<T | null> {
   let p = cache.get(path) as Promise<T | null> | undefined;
   if (!p) {
     p = fetch(dataUrl(path))
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null)
-      .then((v) => { markPlaceholder(v); return v as T | null; });
+      .then((v) => v as T | null);
     cache.set(path, p);
   }
   return p;
@@ -49,17 +43,33 @@ export function toCanvas(p: Pix, into?: HTMLCanvasElement): HTMLCanvasElement {
 }
 
 export interface Meta {
-  placeholder?: boolean; scene: string; seed: number; time_of_day: string; player: unknown; frame: number; render_ms_pico_model: number;
-  counts: { rays: number; steps: number; far_rays: number; shadow_marches: number }; passes: string[]; notes?: string;
+  scene: string; seed: number; frame: number; passes: string[]; notes?: string; dirty_event?: string;
+  time_of_day: { hour: number; tod_frames: number; day_len_frames: number };
+  player: { x: number; y: number; z: number; yaw: number; pitch: number };
+  counts: {
+    rays: number; ray_grid: [number, number]; steps: number; far_rays: number; far_steps: number; shadow_marches: number; shadowed_rays: number;
+    pixels_by_kind: Record<string, number>; dirty_pixels: number; dirty_frames_of_300: { none: number; partial: number; whole_view: number };
+  };
 }
 export interface Budget {
-  placeholder?: boolean; budget_ms?: number; scene?: string;
-  frames: { sim: number; stream: number; draw: number; [k: string]: number | boolean }[];
+  scene: string; frame_budget_ms: number; notes?: string;
+  frames: { frame: number; sim: number; stream: number; draw: number; cpu_ms: number; frame_ms: number; dirty_rects: number; insns: { update: number; audio: number; draw: number; job: number } }[];
   functions: { name: string; cycles: number; share: number; group?: string }[];
-  ram?: { total: number; regions: { name: string; bytes: number }[] };
 }
-export interface World { placeholder?: boolean; seed: number; chunk: number; fog_start?: number; fog_end?: number; ticks: { t: number; player: [number, number]; made: [number, number][] }[] }
-export interface Dist { placeholder?: boolean; near_blocks?: number; far_blocks?: number; settings: { view_blocks: number; frame_ms: number; far_share: number }[] }
-export interface Textures { placeholder?: boolean; tiles: { name: string; size: number; steps: { label?: string; rgb: number[] }[] }[] }
+export interface World {
+  seed: number; mode: string; ticks: number; tick_hz: number; notes: string; encoding: string;
+  constants: { WIN: number; WH: number; FAR_C: number; FAR_S: number; LK_MAX_DIST: number; FAR_PER_FRAME: number; FAR_JOB_MAX: number; far_reach_blocks: number };
+  d_player_x100: number[]; d_player_z100: number[]; d_window_ox: number[]; d_window_oz: number[];
+  cut_xlo: number[]; cut_xhi: number[]; cut_zlo: number[]; cut_zhi: number[];
+  d_far_cx0: number[]; d_far_cz0: number[]; far_empty: number[]; fog_end: number[]; governor_far: number[];
+  window_percent_made: number[]; arriving: number[]; row_in_progress: number[];
+}
+export interface SceneCounts { scene: string; rays: number; real_block_rays: number; steps: number; far_rays: number; far_steps: number; shadow_marches: number; shadowed_rays: number; fog_end: number; max_dist: number; win: number; far_on: number; gov_level: number }
+export interface DistSetting { id: string; label: string; group: string; flags: string; meadow: SceneCounts; vista: SceneCounts; pico_still_draw_ms: { min: number; median: number; p95: number; max: number } }
+export interface Dist { settings: DistSetting[]; notes: string[] }
+export interface Textures {
+  tile_size: number; encoding: string; notes: string;
+  tiles: { name: string; block: number; unit: string; process: string; steps: { step: number; label?: string; rgb: number[] }[]; size?: number; final: number[] }[];
+}
 
 export const meta = (s: string) => json<Meta>(`${s}/meta.json`);

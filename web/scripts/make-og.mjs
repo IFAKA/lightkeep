@@ -1,5 +1,5 @@
 // Builds public/og.png (1200x630) from a real captured final.png plus type, rendered by headless Chromium (playwright).
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -18,13 +18,10 @@ h1 em{font-style:normal;color:#ffb347}
 p{font:22px/1.4 M;margin:0;color:#cdbfa8}
 .k{font:18px M;color:#ffb347;letter-spacing:.12em;text-transform:uppercase}
 img{image-rendering:pixelated;width:640px;height:480px;margin:75px 40px 0 0;border:2px solid #ffb347;align-self:flex-start;box-shadow:12px 12px 0 #2a221b}
-</style><div class=t><div class=k>Frame teardown</div><h1>LIGHTKEEP<br><em>400 KB.</em><br>30 fps.</h1><p>${meta.counts.rays} rays, one 320x240 frame, 33.3 ms.</p></div><img src="${img}">`;
+</style><div class=t><div class=k>Frame teardown</div><h1>LIGHTKEEP<br><em>400 KB.</em><br>33.3 ms.</h1><p>${meta.counts.rays.toLocaleString('en-US')} rays traced for this one 320x240 frame.</p></div><img src="${img}">`;
 const { chromium } = await import('playwright');
 const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1200, height: 630 } });
 await p.setContent(html); await p.evaluate(() => document.fonts.ready);
 writeFileSync(join(root, 'public/og.png'), await p.screenshot({ type: 'png' }));
 await b.close();
-const ph = meta.placeholder === true;
-const marker = join(root, 'public/og.placeholder');
-if (ph) writeFileSync(marker, 'og.png was generated from placeholder data; rerun npm run og with real data\n'); else if (existsSync(marker)) (await import('node:fs')).unlinkSync(marker);
-console.log('public/og.png written' + (ph ? ' (PLACEHOLDER)' : ''));
+console.log('public/og.png written from ' + scene);
