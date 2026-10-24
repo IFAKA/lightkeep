@@ -3003,8 +3003,9 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
 #else
             bool marched = !lit;
 #endif
+            const float sLx = sun_L[0], sLy = sun_L[1], sLz = sun_L[2];
             for (int i = 0; marched && i < SUN_STEPS; i++) {
-                int cx = ffloor(px + sun_L[0] * tt), cy = ffloor(py + sun_L[1] * tt), cz = ffloor(pz + sun_L[2] * tt);
+                int cx = ffloor(px + sLx * tt), cy = ffloor(py + sLy * tt), cz = ffloor(pz + sLz * tt);
                 if (cy >= WH || tt > SUN_FAR) break;
                 ST(SUN_N);
 #ifdef LK_STATS
