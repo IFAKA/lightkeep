@@ -1,5 +1,6 @@
 import { json, type Textures } from '../lib/data';
-import { h, loop, hexOf, reduced, clamp, more } from '../lib/dom';
+import { h, loop, hexOf, reduced, clamp, more, fit } from '../lib/dom';
+import { pal } from '../lib/pal';
 
 export default async function init(stage: HTMLElement) {
   const t = await json<Textures>('textures.json');
@@ -8,17 +9,15 @@ export default async function init(stage: HTMLElement) {
   const tiles = t.tiles, S = () => t.tile_size || 16;
 
   const big = h('canvas', { class: 'txbig px', tabindex: 0, role: 'img', 'aria-label': 'Tile at the current growth step. Arrow keys move the pixel cursor.' });
-  const pv = h('canvas', { class: 'tilepv px', 'aria-hidden': 'true' });
   const list = h('div', { class: 'tiles', role: 'group', 'aria-label': 'Tiles' });
   const sl = h('input', { type: 'range', min: 0, max: 1, step: 1, value: 0, 'aria-label': 'Growth step' }) as HTMLInputElement;
-  const play = h('button', { class: 'btn', type: 'button', text: 'Grow it' });
-  const dbtn = h('button', { class: 'btn', type: 'button', 'aria-pressed': 'false', text: 'What changed' });
-  const info = h('div', { class: 'val', role: 'status', 'aria-live': 'polite' }), proc = h('p', { text: '' }), px = h('div', { class: 'hint', 'aria-live': 'off' });
-  const thumbs = tiles.map((tl, i) => { const c = h('canvas', { width: t.tile_size || 16, height: t.tile_size || 16, 'aria-hidden': 'true' }); const b = h('button', { type: 'button', 'aria-pressed': String(i === 0) }, c, tl.name); b.addEventListener('click', () => { ti = i; si = 0; playing = false; upd(); }); list.append(b); return { b, c }; });
-  stage.append(h('div', { class: 'tx-grid' }, big, h('div', {}, list, h('div', { style: 'margin-top:22px' }, sl,
-    h('div', { style: 'display:flex;gap:10px;margin:10px 0;flex-wrap:wrap' }, play, dbtn), info, px),
-    h('div', { class: 'lbl', style: 'margin-top:22px', text: 'In the world' }), pv)),
-    more(proc, 'Hover the tile, or use the arrow keys on it, for a pixel colour. "What changed" dims the pixels that did not change in the last step. The tile is shown 3 x 3, as it lies in the world.'));
+  const play = h('button', { class: 'cta', type: 'button', text: 'Grow it' });
+  const dbtn = h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', text: 'Changed' });
+  const info = h('div', { class: 'val', role: 'status', 'aria-live': 'polite' }), proc = h('p', { text: '' }), px = h('div', { class: 'small', 'aria-live': 'off' });
+  const thumbs = tiles.map((tl, i) => { const c = h('canvas', { width: t.tile_size || 16, height: t.tile_size || 16, 'aria-hidden': 'true' }); const b = h('button', { type: 'button', 'aria-pressed': String(i === 0), 'aria-label': tl.name }, c); b.addEventListener('click', () => { ti = i; si = 0; playing = false; upd(); }); list.append(b); return { b, c }; });
+  stage.classList.add('split');
+  stage.append(fit(1, big).vis, h('div', { class: 'side' }, list, sl, h('div', { class: 'seg' }, play, dbtn), info, px),
+    more(proc, 'Hover the tile, or use the arrow keys on it, for a pixel colour. "Changed" dims the pixels that did not change in the last step.'));
 
   const img = (tl: Textures['tiles'][number], s: number, mark: Textures['tiles'][number]['steps'][number] | null) => {
     const n = t.tile_size || 16, d = new ImageData(n, n), cur = tl.steps[s].rgb;
@@ -34,9 +33,8 @@ export default async function init(stage: HTMLElement) {
     const tl = tiles[ti], n = S(), W = big.width = 512, c = big.getContext('2d')!; big.height = W;
     c.imageSmoothingEnabled = false; tmp.width = n; tmp.height = n;
     tmp.getContext('2d')!.putImageData(img(tl, si, diff && si > 0 ? tl.steps[si - 1] : null), 0, 0); c.drawImage(tmp, 0, 0, W, W);
-    if (hover >= 0) { const cs = W / n, x = (hover % n) * cs, y = Math.floor(hover / n) * cs; c.strokeStyle = '#ffb347'; c.lineWidth = 3; c.strokeRect(x + 1.5, y + 1.5, cs - 3, cs - 3); }
-    const p = pv.getContext('2d')!; pv.width = pv.height = 96; p.imageSmoothingEnabled = false;
-    tmp.getContext('2d')!.putImageData(img(tl, si, null), 0, 0); for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) p.drawImage(tmp, a * 32, b * 32, 32, 32);
+    if (hover >= 0) { const cs = W / n, x = (hover % n) * cs, y = Math.floor(hover / n) * cs; c.strokeStyle = pal().text; c.lineWidth = 4; c.strokeRect(x + 1.5, y + 1.5, cs - 3, cs - 3); }
+    tmp.getContext('2d')!.putImageData(img(tl, si, null), 0, 0);
     thumbs.forEach((th, i) => { th.c.getContext('2d')!.putImageData(img(tiles[i], i === ti ? si : tiles[i].steps.length - 1, null), 0, 0); th.b.setAttribute('aria-pressed', String(i === ti)); });
   }
   function upd() {

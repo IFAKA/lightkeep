@@ -8,17 +8,19 @@ const dir = join(root, 'public', 'data', scene);
 const img = 'data:image/png;base64,' + readFileSync(join(dir, 'final.png')).toString('base64');
 const meta = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'));
 const font = (f) => 'data:font/woff2;base64,' + readFileSync(join(root, 'src/fonts', f)).toString('base64');
+const ttf = 'data:font/ttf;base64,' + readFileSync(join(root, 'src/fonts/lk-pixel.ttf')).toString('base64');
+// colours: the game's kit.c roles (see the table at the top of src/style.css)
 const html = `<style>
 @font-face{font-family:B;src:url(${font('bricolage-grotesque-latin-wght-normal.woff2')});font-weight:200 800}
-@font-face{font-family:M;src:url(${font('jetbrains-mono-latin-400-normal.woff2')})}
-body{margin:0;width:1200px;height:630px;background:#14110f;color:#f1ebe0;font-family:B;display:flex;overflow:hidden}
+@font-face{font-family:P;src:url(${ttf})}
+body{margin:0;width:1200px;height:630px;background:#101018;color:#fff;font-family:P;display:flex;overflow:hidden}
 .t{padding:64px 0 56px 64px;width:520px;display:flex;flex-direction:column;justify-content:space-between}
-h1{font-size:76px;line-height:.95;margin:0;font-weight:700;letter-spacing:-.02em}
-h1 em{font-style:normal;color:#ffb347}
-p{font:22px/1.4 M;margin:0;color:#cdbfa8}
-.k{font:18px M;color:#ffb347;letter-spacing:.12em;text-transform:uppercase}
-img{image-rendering:pixelated;width:640px;height:480px;margin:75px 40px 0 0;border:2px solid #ffb347;align-self:flex-start;box-shadow:12px 12px 0 #2a221b}
-</style><div class=t><div class=k>Frame teardown</div><h1>LIGHTKEEP<br><em>400 KB.</em><br>33.3 ms.</h1><p>${meta.counts.rays.toLocaleString('en-US')} rays traced for this one 320x240 frame.</p></div><img src="${img}">`;
+h1{font-size:72px;line-height:1.15;margin:0;font-weight:400;color:#ffeb8c;text-shadow:0 -4px 0 #fffbd6,0 4px 0 #8c6529,0 8px 0 #8c6529}
+h1 em{font-style:normal;color:#ffdf6b}
+p{font:22px/1.4 B;margin:0;color:#adaebd}
+.k{font-size:24px;color:#7b82a5;text-transform:uppercase}
+img{image-rendering:pixelated;width:640px;height:480px;margin:75px 40px 0 0;border:4px solid #5a597b;align-self:flex-start}
+</style><div class=t><div class=k>Frame teardown</div><h1>LIGHTKEEP<br><em>400 KB.</em><br>33.3 MS.</h1><p>${meta.counts.rays.toLocaleString('en-US')} rays traced for this one 320x240 frame.</p></div><img src="${img}">`;
 const { chromium } = await import('playwright');
 const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1200, height: 630 } });
 await p.setContent(html); await p.evaluate(() => document.fonts.ready);

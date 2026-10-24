@@ -2,6 +2,7 @@ import { FACTS } from '../config';
 import { json, type Budget } from '../lib/data';
 import { h, loop, fmt, fmtI, fitCanvas, clamp, more } from '../lib/dom';
 import { PHASES } from '../lib/phases';
+import { pal } from '../lib/pal';
 
 export default async function init(stage: HTMLElement) {
   const b = await json<Budget>('budget.json');
@@ -13,7 +14,7 @@ export default async function init(stage: HTMLElement) {
 
   const ms = h('div', { class: 'bigms', 'aria-hidden': 'true' });
   const status = h('div', { class: 'val', role: 'status', 'aria-live': 'polite' });
-  const play = h('button', { class: 'btn', type: 'button', 'aria-pressed': 'false', text: 'Replay' });
+  const play = h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', text: 'Replay' });
   const legend = h('ul', { class: 'phases' });
   const rows = PHASES.map((p) => {
     const i = h('i'); i.style.background = p.color;
@@ -25,13 +26,13 @@ export default async function init(stage: HTMLElement) {
   const cv = h('canvas', { class: 'spark', 'aria-hidden': 'true' });
 
   const spare = h('div', { class: 'val', role: 'status', 'aria-live': 'polite' });
+  stage.classList.add('bud');
   stage.append(
     h('div', { class: 'bud-top' },
       h('div', {}, h('div', { class: 'lbl', text: 'CPU time, this frame' }), ms),
       h('div', {}, h('div', { class: 'lbl', text: 'RAM budget' }), h('div', { class: 'bigms ram', text: fmtI(FACTS.ramBudget), 'aria-label': `${fmtI(FACTS.ramBudget)} bytes` }, h('small', { text: 'B' }))),
       h('div', { class: 'bud-side' }, status, spare, play)),
-    cv, slider,
-    h('div', { class: 'lbl', style: 'margin-top:26px', text: 'Work by phase' }),
+    h('div', { class: 'vis fill' }, cv), slider,
     legend,
     more(`${over} of ${N} recorded frames took longer than ${LIM} ms (walking forward while turning). Red line: ${LIM} ms. Bars: the model's CPU time per frame; red where the frame took longer.`,
       'The phase bars overlap in time, so they do not add up to the frame, and each is shown against 33.3 ms.',
@@ -45,23 +46,24 @@ export default async function init(stage: HTMLElement) {
 
   const x = cv.getContext('2d')!;
   const draw = () => {
-    const W = cv.width, H = cv.height, dpr = W / cv.getBoundingClientRect().width || 1;
+    const P = pal(), W = cv.width, H = cv.height, dpr = W / cv.getBoundingClientRect().width || 1;
+    x.imageSmoothingEnabled = false;
     x.clearRect(0, 0, W, H);
     const maxT = Math.max(LIM * 1.25, cpuMax), bw = W / N;
     for (let i = 0; i < N; i++) {
       const f = b.frames[i], hh = (f.cpu_ms / maxT) * H;
-      x.fillStyle = f.frame_ms > OVER ? '#ff5a4a' : '#ffb347'; x.globalAlpha = i === cur ? 1 : 0.75;
+      x.fillStyle = f.frame_ms > OVER ? P.bad : P.title; x.globalAlpha = i === cur ? 1 : 0.75;
       x.fillRect(i * bw, H - hh, Math.max(1, bw - 0.5 * dpr), hh);
     }
     x.globalAlpha = 1;
-    x.fillStyle = '#f3ecdf'; x.fillRect(0, H - (LIM / maxT) * H, W, Math.max(1, dpr));
-    x.fillRect(cur * bw - dpr, 0, Math.max(2, bw) + dpr, H); x.globalAlpha = 0.25; x.fillRect(cur * bw - dpr, 0, Math.max(2, bw) + dpr, H); x.globalAlpha = 1;
+    x.fillStyle = P.text; x.fillRect(0, H - (LIM / maxT) * H, W, Math.max(2, 2 * dpr));
+    x.globalAlpha = 0.35; x.fillRect(cur * bw - dpr, 0, Math.max(2, bw) + dpr, H); x.globalAlpha = 1;
   };
   const set = (i: number) => {
     cur = clamp(Math.round(i), 0, N - 1); slider.value = String(cur);
     const f = b.frames[cur], late = f.frame_ms > OVER;
-    ms.innerHTML = `${fmt(f.cpu_ms)}<small>ms</small>`; ms.style.color = late ? 'var(--red)' : 'var(--ink)';
-    status.textContent = `Frame ${f.frame}`; spare.textContent = late ? `Over: ${fmt(f.frame_ms)} ms` : `${fmt(LIM - f.cpu_ms)} ms to spare`; spare.style.color = late ? 'var(--red)' : 'var(--green)';
+    ms.innerHTML = `${fmt(f.cpu_ms)}<small>ms</small>`; ms.style.color = late ? 'var(--bad)' : 'var(--text)';
+    status.textContent = `Frame ${f.frame}`; spare.textContent = late ? `Over: ${fmt(f.frame_ms)} ms` : `${fmt(LIM - f.cpu_ms)} ms to spare`; spare.style.color = late ? 'var(--bad)' : 'var(--good)';
     rows.forEach((r) => { const v = f[r.p.key]; r.i.style.width = Math.min(100, (v / LIM) * 100) + '%'; r.v.textContent = fmt(v, 1) + ' ms' + (v > LIM ? ' (over)' : ''); });
     draw();
   };

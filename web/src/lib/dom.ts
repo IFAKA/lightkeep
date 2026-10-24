@@ -44,6 +44,12 @@ export function fitCanvas(c: HTMLCanvasElement, onResize: () => void) {
 export const css = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 export const hexOf = (c: number[]) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
 
+/** A picture box that scales to the room it is given: .vis fills its grid cell, .fit is the largest box of aspect ratio `ar` inside it. */
+export function fit(ar: number, ...kids: (Node | null | undefined)[]): { vis: HTMLDivElement; box: HTMLDivElement } {
+  const box = h('div', { class: 'fit', style: `--ar:${ar}` }, ...kids);
+  return { vis: h('div', { class: 'vis' }, box), box };
+}
+
 /** Closed-by-default disclosure for the long notes and honesty statements. Strings become paragraphs; arrays of strings become a list. */
 export function more(...items: (string | string[] | Node | null | undefined)[]): HTMLDetailsElement {
   const body = h('div', { class: 'more-in' });

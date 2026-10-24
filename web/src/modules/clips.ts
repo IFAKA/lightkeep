@@ -1,5 +1,5 @@
 import { dataUrl } from '../lib/data';
-import { h, clamp, reduced, more } from '../lib/dom';
+import { h, clamp, reduced, more, fit } from '../lib/dom';
 
 const CLIPS = [
   { id: 'meadow_walk', label: 'Meadow walk', cap: 'Morning sun. Watch the trees throw shadows.' },
@@ -11,17 +11,17 @@ const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).
 export default async function init(stage: HTMLElement) {
   const v = h('video', { playsinline: true, muted: true, loop: true, preload: 'none', width: 960, height: 720, 'aria-label': 'Recording of the real engine' }) as HTMLVideoElement;
   v.muted = true;
-  const view = h('div', { class: 'cl-view' }, v, h('span', { class: 'rec', text: 'Recording of the real engine' }));
-  const play = h('button', { class: 'btn', type: 'button', 'aria-pressed': 'false', text: 'Play' });
+  const cap = h('p', { class: 'toast', role: 'status', 'aria-live': 'polite' });
+  const { vis, box: view } = fit(4 / 3, v, h('span', { class: 'rec', text: 'Real engine' }), cap);
+  const play = h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', text: 'Play' });
   const sl = h('input', { type: 'range', min: 0, max: 1000, step: 1, value: 0, 'aria-label': 'Scrub the recording' }) as HTMLInputElement;
   const time = h('span', { class: 'time', text: '0:00 / 0:08' });
-  const cap = h('p', { class: 'cl-cap', role: 'status', 'aria-live': 'polite' });
   const tabs = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Recording' });
-  const tb = CLIPS.map((c, i) => { const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(i === 0), text: c.label }); b.addEventListener('click', () => pick(i, true)); tabs.append(b); return b; });
-  stage.append(h('div', { class: 'clips' }, h('div', { class: 'cl-tabs' }, tabs), view, h('div', { class: 'cl-bar' }, play, sl, time), cap,
+  const tb = CLIPS.map((c, i) => { const b = h('button', { class: 'chip', type: 'button', role: 'radio', 'aria-checked': String(i === 0), text: c.label }); b.addEventListener('click', () => pick(i, true)); tabs.append(b); return b; });
+  stage.append(vis, tabs, h('div', { class: 'ctl-row' }, play, sl, time),
     more('Eight seconds each, the frames the game drew, looping. Recordings, not a live feed.',
       'On the hilltop, most of what you see is the coarse far grid: land out to 56 blocks from a 784-byte grid.',
-      'Keys: Space plays or pauses, the arrow keys step one second, 1 to 3 switch recording.')));
+      'Keys: Space plays or pauses, the arrow keys step one second, 1 to 3 switch recording.'));
   view.tabIndex = 0; view.setAttribute('role', 'group'); view.setAttribute('aria-label', 'Recording player. Space plays or pauses, arrows step a second, 1 to 3 switch recording.'); view.title = 'Space: play or pause · arrows: 1 s · 1-3: switch';
 
   const dur = () => (isFinite(v.duration) && v.duration > 0 ? v.duration : 8);

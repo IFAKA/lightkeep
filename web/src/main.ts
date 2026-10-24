@@ -75,10 +75,10 @@ later(async () => {
     gsap.ticker.lagSmoothing(0);
     document.querySelectorAll<HTMLAnchorElement>('a[href^="#"]').forEach((a) => a.addEventListener('click', (e) => {
       const t = document.querySelector<HTMLElement>(a.getAttribute('href')!);
-      if (t) { e.preventDefault(); lenis.scrollTo(t, { offset: -56 }); history.replaceState(null, '', a.getAttribute('href')); }
+      if (t) { e.preventDefault(); lenis.scrollTo(t, { offset: 0 }); history.replaceState(null, '', a.getAttribute('href')); }
     }));
     document.querySelectorAll('.mh').forEach((el) => {
-      gsap.from(el, { opacity: 0, y: 18, duration: 0.48, ease: 'power3.out', scrollTrigger: { trigger: el, start: 'top 88%', once: true } });
+      gsap.from(el, { opacity: 0, y: 18, duration: 0.4, ease: 'steps(4)', scrollTrigger: { trigger: el, start: 'top 88%', once: true } });
     });
   }
   gsap.to('#progress', { scaleX: 1, ease: 'none', scrollTrigger: { start: 0, end: 'max', scrub: 0.2 } });

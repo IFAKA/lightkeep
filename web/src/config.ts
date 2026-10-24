@@ -19,7 +19,6 @@ export const FACTS = {
   farGridBytes: 784,
   torchBlocks: 13,
   shadowKeep: [150, 256] as const,
-  sunMarks: [0.8, 1.6, 2.4, 3.2, 4.0, 9.5, 23] as const,
   rayGrid: [160, 120] as const,
   worldWindow: 48,
   saveSector: 3840,

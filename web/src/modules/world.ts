@@ -1,5 +1,6 @@
 import { dataUrl, json, type World } from '../lib/data';
-import { h, loop, fitCanvas, clamp, fmt, fmtI, reduced, more, hasFile, whenVisible } from '../lib/dom';
+import { h, loop, fitCanvas, clamp, fmt, fmtI, reduced, more, hasFile, whenVisible, fit } from '../lib/dom';
+import { pal } from '../lib/pal';
 
 const cum = (a: number[]) => { let s = 0; return a.map((v) => (s += v)); };
 
@@ -20,53 +21,52 @@ export default async function init(stage: HTMLElement) {
 
   const cv = h('canvas', { class: 'wlcv', role: 'img', 'aria-label': 'Top-down map of the made window of columns, the far grid and the fog ring around the player' });
   const slider = h('input', { type: 'range', min: 0, max: N - 1, value: 0, 'aria-label': 'Position in the walk' }) as HTMLInputElement;
-  const play = h('button', { class: 'btn', type: 'button', 'aria-pressed': 'false', text: 'Pause' });
-  const stats = h('dl', { class: 'bigstats' });
+  const play = h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', text: 'Pause' });
+  const hud = h('span', { class: 'toast' });
   const read = h('dl', { class: 'insp' });
+  const P = pal();
+  const sw = (bg: string, extra = '') => h('b', { style: `background:${bg};${extra}` });
   const key = h('ul', { class: 'keyrow' },
-    h('li', {}, h('b', { style: 'background:#ffb347' }), 'Made'),
-    h('li', {}, h('b', { style: 'background:#62d2c0' }), 'Far grid'),
-    h('li', {}, h('b', { style: 'background:transparent;border:1px dashed #b7aa95;border-radius:50%' }), 'Fog'),
-    h('li', {}, h('b', { style: 'background:#f3ecdf;border-radius:50%' }), 'You'));
+    h('li', {}, sw(P.title), 'Made'), h('li', {}, sw(P.info), 'Far grid'),
+    h('li', {}, sw('transparent', `box-shadow:0 0 0 2px ${P.muted}`), 'Fog'), h('li', {}, sw(P.text), 'You'));
 
   let v: HTMLVideoElement | null = null;
-  const pair = h('div', { class: hasVideo ? 'wl-pair' : 'wl-pair solo' });
+  const pair = h('div', { class: 'pair' });
   if (hasVideo) {
     v = h('video', { playsinline: true, muted: true, loop: true, preload: 'metadata', width: 960, height: 720, 'aria-label': 'Recording of the real engine: the walk the map follows', src: vurl }) as HTMLVideoElement;
     v.muted = true;
-    pair.append(h('figure', {}, h('div', { class: 'wl-view' }, v, h('span', { class: 'rec', text: 'Game view' })), h('figcaption', { class: 'lbl', text: 'What you see' })));
+    pair.append(fit(4 / 3, v, h('span', { class: 'rec', text: 'What you see' })).vis);
   }
-  pair.append(h('figure', {}, h('div', { class: 'wl-view' }, cv), h('figcaption', { class: 'lbl', text: 'What is made' })));
+  pair.append(fit(hasVideo ? 4 / 3 : 1.6, cv, hud, h('span', { class: 'tag b', text: 'What is made' })).vis);
   stage.append(pair, key,
-    h('div', { class: 'ctl' }, play, slider), stats,
+    h('div', { class: 'ctl-row' }, play, slider),
     more('The engine keeps no stored blocks and no world file: terrain is worked out from the seed and the column. What is in memory is one ' + WIN + ' x ' + WIN + ' window of columns.',
       'Walk a block and one row of ' + WIN + ' is made on the second core while the row left behind is dropped. At the start the window is made as a growing square while the fog hides the unmade ring.',
-      `Orange: the made columns inside the ${WIN} x ${WIN} window (its frame is outlined; inside it, the unmade ring). Teal: the far grid, ${C.FAR_C} x ${C.FAR_C} cells of ${C.FAR_S} x ${C.FAR_S} blocks. Dashed circle: where the fog is whole. White: the player and the last 60 ticks of path.`,
+      `Gold: the made columns inside the ${WIN} x ${WIN} window (its frame is outlined; inside it, the unmade ring). Blue: the far grid, ${C.FAR_C} x ${C.FAR_C} cells of ${C.FAR_S} x ${C.FAR_S} blocks. Dashed circle: where the fog is whole. White: the player and the last 60 ticks of path.`,
       `Recording: seed ${w.seed}, ${N} ticks at ${HZ} per second, read straight from the game's own state each tick. The map is drawn from the video's time, so the two stay in step.`,
       read));
 
   const x = cv.getContext('2d')!;
   const draw = () => {
-    const W = cv.width, H = cv.height; x.clearRect(0, 0, W, H);
+    const W = cv.width, H = cv.height; x.clearRect(0, 0, W, H); x.imageSmoothingEnabled = false;
     const span = 66, s = Math.min(W, H) / (span * 2), k = W / 900 + 0.5;
     const X = (bx: number) => W / 2 + (bx - px[cur]) * s, Z = (bz: number) => H / 2 + (bz - pz[cur]) * s;
     const gx = fx[cur] * C.FAR_S, gz = fz[cur] * C.FAR_S, madeFar = 1 - w.far_empty[cur] / (C.FAR_C * C.FAR_C);
-    x.fillStyle = '#62d2c0'; x.globalAlpha = 0.1 + 0.3 * madeFar; x.fillRect(X(gx), Z(gz), FARB * s, FARB * s); x.globalAlpha = 1;
-    x.strokeStyle = '#62d2c0'; x.lineWidth = 1; x.strokeRect(X(gx) + 0.5, Z(gz) + 0.5, FARB * s, FARB * s);
+    x.fillStyle = P.info; x.globalAlpha = 0.1 + 0.3 * madeFar; x.fillRect(X(gx), Z(gz), FARB * s, FARB * s); x.globalAlpha = 1;
+    x.strokeStyle = P.info; x.lineWidth = 1; x.strokeRect(X(gx) + 0.5, Z(gz) + 0.5, FARB * s, FARB * s);
     const wx = ox[cur], wz = oz[cur];
-    x.fillStyle = '#ffb347'; x.globalAlpha = 0.82;
+    x.fillStyle = P.title; x.globalAlpha = 0.82;
     const mx0 = wx + w.cut_xlo[cur], mx1 = wx + WIN - w.cut_xhi[cur], mz0 = wz + w.cut_zlo[cur], mz1 = wz + WIN - w.cut_zhi[cur];
     x.fillRect(X(mx0), Z(mz0), Math.max(0, (mx1 - mx0) * s), Math.max(0, (mz1 - mz0) * s)); x.globalAlpha = 1;
-    x.strokeStyle = '#ffb347'; x.lineWidth = 2; x.strokeRect(X(wx), Z(wz), WIN * s, WIN * s);
-    x.strokeStyle = '#b7aa95'; x.lineWidth = 1.5; x.setLineDash([6, 5]); x.beginPath(); x.arc(W / 2, H / 2, w.fog_end[cur] * s, 0, 7); x.stroke(); x.setLineDash([]);
-    x.strokeStyle = '#f3ecdf'; x.lineWidth = 2 * k; x.beginPath();
+    x.strokeStyle = P.title; x.lineWidth = 2; x.strokeRect(X(wx), Z(wz), WIN * s, WIN * s);
+    x.strokeStyle = P.muted; x.lineWidth = 1.5; x.setLineDash([6, 5]); x.beginPath(); x.arc(W / 2, H / 2, w.fog_end[cur] * s, 0, 7); x.stroke(); x.setLineDash([]);
+    x.strokeStyle = P.text; x.lineWidth = 2 * k; x.beginPath();
     const a0 = Math.max(0, cur - 60); for (let i = a0; i <= cur; i++) i === a0 ? x.moveTo(X(px[i]), Z(pz[i])) : x.lineTo(X(px[i]), Z(pz[i]));
-    x.stroke(); x.fillStyle = '#f3ecdf'; x.beginPath(); x.arc(W / 2, H / 2, 4.5 * k, 0, 7); x.fill();
+    x.stroke(); x.fillStyle = P.text; x.fillRect(W / 2 - 4 * k, H / 2 - 4 * k, 8 * k, 8 * k);
   };
-  const stat = (label: string, val: string) => h('div', {}, h('dd', { text: val }), h('dt', { text: label }));
   const set = (i: number) => {
     cur = clamp(Math.round(i), 0, N - 1); slider.value = String(cur);
-    stats.replaceChildren(stat('window made', `${w.window_percent_made[cur]}%`), stat('fog ends (blocks)', String(w.fog_end[cur])));
+    hud.textContent = `Made ${w.window_percent_made[cur]}%`;
     const rows: [string, string][] = [
       ['tick', `${cur} / ${N - 1}`], ['player', `${fmt(px[cur])}, ${fmt(pz[cur])}`],
       ['window made', `${w.window_percent_made[cur]}%${w.arriving[cur] ? ' (arriving)' : ''}`],

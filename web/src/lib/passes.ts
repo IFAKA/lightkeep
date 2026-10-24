@@ -12,7 +12,6 @@ export const PASSES: PassDef[] = [
   { id: 'dirty', label: 'Dirty rects', mode: 5, tint: [0.38, 0.82, 0.75], what: 'the rectangles the game redrew in the step before this frame', short: 'What was redrawn' },
 ];
 export const KIND_NAMES = ['sky', 'real blocks (ray march)', 'far view (height grid)', 'sprite (creature or hand)', 'water'];
-export const KIND_COLORS: [number, number, number][] = [[30, 38, 52], [255, 179, 71], [98, 210, 192], [255, 122, 138], [90, 160, 240]];
 
 export function depthBlocks(p: Pix, i: number): number | null {
   const v = p.d[i * 4] * 256 + p.d[i * 4 + 1];
