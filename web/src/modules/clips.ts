@@ -3,7 +3,7 @@ import { h, clamp, reduced } from '../lib/dom';
 
 const CLIPS = [
   { id: 'meadow_walk', label: 'Meadow walk', cap: 'Eight seconds of walking through a meadow in the morning sun. Watch the trees throw their shadows.' },
-  { id: 'night_torches', label: 'Night, torches', cap: 'Night, with one torch in the player's hand. The light moves with them and shows the ground and the trees.' },
+  { id: 'night_torches', label: 'Night, torches', cap: 'Night, with one torch in the player’s hand. The light moves with them and shows the ground and the trees.' },
   { id: 'vista_turn', label: 'Far vista', cap: 'From a hilltop, turning slowly. Most of what you see is the coarse far grid, land out to 56 blocks from a 784-byte grid.' },
 ] as const;
 const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
