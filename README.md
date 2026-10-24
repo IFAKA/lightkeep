@@ -1,5 +1,7 @@
 # console-core
 
+> **Pico 2 W arrived? Run `pico/bench.sh` in this folder and follow what it says** (plain steps: `pico/FIRST_RUN.md`).
+
 Shared game core + demo game + test host for the console platform. See SPEC.md.
 
 ## Run it on your Mac (exact steps)
