@@ -3,9 +3,8 @@ import { h, loop } from '../lib/dom';
 import { sfx } from './audio';
 
 interface Showreel { duration: number; chapters: { id: string; label: string; start: number; end: number }[] }
-// the hour of the in-game day at the start and end of each chapter, from the clip's notes (DATA.md): the hour is swept 6.7 to 19.5
-// in "Day to night"; Torchlight carries on from 19.5 (after dusk), the storm is at 23, the aurora at 1 (night); the far view sweeps from 1 to sunrise and on to noon, and the cave is at noon.
-const HOURS: Record<string, [number, number]> = { shadows: [6.7, 6.7], daynight: [6.7, 19.5], torchlight: [19.5, 19.5], storm: [23, 23], aurora: [1, 1], farview: [1, 12], cave: [12, 12] };
+// the hour of the in-game day at the start and end of each chapter (the showreel's own log): swept 6.7 to 23 across Day to night, night through the storm and torchlight, the aurora's hour runs on past midnight (24+ = after midnight) to 5.86, then sunrise to noon.
+const HOURS: Record<string, [number, number]> = { shadows: [6.7, 6.7], daynight: [6.7, 23], torchlight: [23, 23], storm: [23, 23], aurora: [23, 29.86], farview: [5.86, 9.55], cave: [9.55, 12] };
 const WORD = (hr: number) => (hr < 5 ? 'Night' : hr < 11 ? 'Morning' : hr < 15 ? 'Midday' : hr < 18 ? 'Afternoon' : hr < 19.2 ? 'Dusk' : 'Night');
 
 const css = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();

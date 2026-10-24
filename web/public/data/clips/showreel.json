@@ -1,9 +1,47 @@
-{"duration": 35, "chapters": [
-  {"id": "shadows", "label": "Shadows", "start": 0, "end": 2.5},
-  {"id": "daynight", "label": "Day to night", "start": 2.5, "end": 7.5},
-  {"id": "torchlight", "label": "Torchlight", "start": 7.5, "end": 12},
-  {"id": "storm", "label": "Storm", "start": 12, "end": 17.5},
-  {"id": "aurora", "label": "Aurora", "start": 17.5, "end": 22},
-  {"id": "farview", "label": "Far view", "start": 22, "end": 26.5},
-  {"id": "cave", "label": "Cave", "start": 26.5, "end": 35}
-]}
+{
+ "duration": 45.5,
+ "chapters": [
+  {
+   "id": "shadows",
+   "label": "Shadows",
+   "start": 0.0,
+   "end": 2.5
+  },
+  {
+   "id": "daynight",
+   "label": "Day to night",
+   "start": 2.5,
+   "end": 8.5
+  },
+  {
+   "id": "torchlight",
+   "label": "Torchlight",
+   "start": 8.5,
+   "end": 12.0
+  },
+  {
+   "id": "storm",
+   "label": "Storm",
+   "start": 12.0,
+   "end": 18.3
+  },
+  {
+   "id": "aurora",
+   "label": "Aurora",
+   "start": 18.3,
+   "end": 29.0
+  },
+  {
+   "id": "farview",
+   "label": "Far view",
+   "start": 29.0,
+   "end": 36.0
+  },
+  {
+   "id": "cave",
+   "label": "Cave",
+   "start": 36.0,
+   "end": 45.5
+  }
+ ]
+}
