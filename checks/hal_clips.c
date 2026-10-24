@@ -480,7 +480,7 @@ int main(int argc, char **argv)
         float peakx = x, peakz = z, peaky = 0, sx = 0, sy = 0, sz = 0, syaw = 0, spit = 0, y0 = P.yaw, x0 = P.x, z0 = P.z;
         /* showreel_oneshot: no cut. Each world swap is hidden in a crane move: the eye lifts to the empty sky (TL..TA, yaw and hour eased), the swap is made while only sky is in frame, and the eye comes down at the new place (yaw eased to the new heading). Storm 12-16, lift 16-17.5, aurora 17.5-22, far view 22-26.5 (ends tilting up), cave 26.5-32 */
         const float TS = 12.0f, TL = 16.0f, TA = one ? 17.5f : 17.0f, T1 = one ? 22.0f : 21.5f, T2 = one ? 26.5f : 25.0f; const float WALK = 90.0f, CAVEWALK = 80.0f;
-        const float SKY = 1.5f; float lyaw0 = 0, lp0 = 0, fy1 = 0, cyaw0 = 0;   /* storm 12-17, aurora 17-21.5, far view 21.5-25, cave 25-30 */
+        const float SKY = 1.5f; float lyaw0 = 0, lp0 = 0, lpy = 0, fy1 = 0, cyaw0 = 0, gr = 0, apz = 1; const float AH = 30.0f, CD = 3.6f, BK = 26.0f;   /* a crane: the eye is lifted AH blocks too, so no tree or slope is in frame at either side of a swap */   /* storm 12-17, aurora 17-21.5, far view 21.5-25, cave 25-30 */
         float auyaw = 0; int au_ok = 0;
         for (int f = 0; f < frames; f++) {
             input_t in = {0}; float t = (float)f / 30.0f;
@@ -508,10 +508,11 @@ int main(int argc, char **argv)
                 }
             }
             if (one && t >= TL && t < TA) {                    /* the lift: rain fades, the eye tilts up to the sky and turns to the heading it will have at the pole */
-                if (t < TL + 1.0f / 30.0f) { lp0 = P.pitch; }
+                if (f == (int)(TL * 30)) { lp0 = P.pitch; lpy = P.y; apz = climate_lat((int)P.z + 8) > climate_lat((int)P.z - 8) ? 1.0f : -1.0f; }
                 float u = sm((t - TL) / (TA - TL));
                 climate_hold((int)(255.0f * (1.0f - u)), 0);
-                P.pitch = lp0 + (SKY - lp0) * u; P.yaw = y0; P.vx = P.vz = 0; P.fall_top = P.y;
+                P.pitch = lp0 + (SKY - lp0) * u; P.flying = true; P.y = lpy + AH * u; P.vy = 0;
+                { float aw = (apz > 0 ? 1.5708f : -1.5708f) + 3.14159f, d = aw - y0; while (d > 3.14159f) d -= 6.28318f; while (d < -3.14159f) d += 6.28318f; P.yaw = y0 + d * u; lyaw0 = P.yaw; }   /* turn the back to the pole: the curtain is not in frame at the swap */ P.vx = P.vz = 0; P.fall_top = P.y;
             }
             if (f == (int)(TA * 30)) {                          /* a cut to a polar night: the sky cleared, a night of the northern lights (a day whose roll is high), the land at the pole's latitude.
                                                                    The eye is flown there unseen (the window streams with it, as the far view's flight does), then set down facing the pole */
@@ -538,14 +539,15 @@ int main(int argc, char **argv)
                     P.x = (float)bx + 0.5f; P.z = (float)bz + 0.5f;
                 }
                 int gh2 = height_at((int)P.x, (int)P.z);
-                P.flying = false; P.y = (float)gh2 + 1.0f; P.vx = P.vz = P.vy = 0; P.fall_top = P.y;
-                auyaw = pz > 0 ? 1.5708f : -1.5708f; lyaw0 = y0; if (one) { P.yaw = y0; P.pitch = SKY; } else { P.yaw = auyaw; P.pitch = -0.02f; } sx = P.x;
-                for (int i = 0; i < 60; i++) { P.vy = 0; P.vx = P.vz = 0; P.fall_top = P.y; P.yaw = one ? y0 : auyaw; if (one) P.pitch = SKY; at_hour(1.0f); input_t zi = {0}; runner_step(zi); toast_clear(); }
+                gr = (float)gh2 + 1.0f; P.flying = one; P.y = gr + (one ? AH : 0.0f); P.vx = P.vz = P.vy = 0; P.fall_top = P.y;
+                auyaw = pz > 0 ? 1.5708f : -1.5708f; if (one) { P.yaw = lyaw0; P.pitch = SKY; } else { P.yaw = auyaw; P.pitch = -0.02f; } sx = P.x;
+                for (int i = 0; i < 60; i++) { P.vy = 0; P.vx = P.vz = 0; P.fall_top = P.y; P.yaw = one ? lyaw0 : auyaw; if (one) P.pitch = SKY; at_hour(1.0f); input_t zi = {0}; runner_step(zi); toast_clear(); }
                 au_ok = sky_aurora(); if (getenv("CLIPS_SUN")) fprintf(stderr, "wet %d space %d tod %u aurora %d lat %d day %d at %.1f %.1f ground %d\n", climate_wet(), (int)mood.space, (unsigned)M.tod, au_ok, climate_lat((int)P.z), day, (double)P.x, (double)P.z, gh2);
             }
             if (t >= TA && t < T1) {                            /* the aurora: the eye tilts up to the curtains, eased */
                 float u = (t - TA) / (T1 - TA); u = u * u * u * (u * (u * 6 - 15) + 10);
-                if (one) { float d = auyaw - lyaw0; while (d > 3.14159f) d -= 6.28318f; while (d < -3.14159f) d += 6.28318f; P.yaw = lyaw0 + d * u; P.pitch = SKY + (0.32f - SKY) * u; }
+                if (one) { float v = (t - TA) / (T1 - TA), w = sm((v - 0.3f) / 0.7f), dn = sm(v / 0.55f);     /* down first (the back to the pole), then the pan round to the curtains */
+                    P.yaw = auyaw + 3.14159f * (1.0f - w); P.pitch = SKY + (0.32f - SKY) * sm(v / 0.8f); P.flying = dn < 1.0f; P.y = gr + AH * (1.0f - dn); }
                 else { P.yaw = auyaw; P.pitch = -0.02f + 0.34f * u; } toast_clear(); P.vx = P.vz = 0; P.fall_top = P.y;
             }
             if (f == (int)(T1 * 30)) {                         /* find the highest ground in the made window and fly there */
@@ -566,12 +568,12 @@ int main(int argc, char **argv)
             }
             if (f == (int)(T2 * 30)) {                            /* the window has moved with the flight: the cave is made here, in it, and settles unseen for a second */
                 cave_set(P.x, P.z, &cvx, &cvz, &cvy, &cvyaw);
-                P.flying = false; P.x = cvx; P.z = cvz; P.y = (float)cvy + 1.0f; P.vx = P.vz = P.vy = 0; P.fall_top = P.y; P.yaw = one ? fy1 : cvyaw; P.pitch = one ? SKY : -0.12f; cyaw0 = fy1;
+                P.flying = one; P.x = cvx - (one ? cosf(cvyaw) * BK : 0.0f); P.z = cvz - (one ? sinf(cvyaw) * BK : 0.0f); P.y = (float)cvy + 1.0f + (one ? AH : 0.0f); P.vx = P.vz = P.vy = 0; P.fall_top = P.y; P.yaw = one ? fy1 : cvyaw; P.pitch = one ? SKY : -0.12f; cyaw0 = fy1;
                 for (int i = 0; i < 40; i++) { P.vy = 0; P.vx = P.vz = 0; P.fall_top = P.y; P.yaw = one ? fy1 : cvyaw; if (one) P.pitch = SKY; at_hour(12.0f); input_t z0i = {0}; runner_step(z0i); }
             }
             if (t >= T2) {
-                float r = (t - T2 - (one ? 1.2f : 0.0f)) / 0.8f; if (r < 0) r = 0; if (r > 1) r = 1; in.ly = (int8_t)(CAVEWALK * r * r * (3 - 2 * r)); P.yaw = cvyaw; P.pitch = -0.12f;
-                if (one) { float u = sm((t - T2) / 1.8f), d = cvyaw - cyaw0; while (d > 3.14159f) d -= 6.28318f; while (d < -3.14159f) d += 6.28318f; P.yaw = cyaw0 + d * u; P.pitch = SKY + (-0.12f - SKY) * u; }
+                float r = (t - T2 - (one ? CD - 0.2f : 0.0f)) / 0.8f; if (r < 0) r = 0; if (r > 1) r = 1; in.ly = (int8_t)(CAVEWALK * r * r * (3 - 2 * r)); P.yaw = cvyaw; P.pitch = -0.12f;
+                if (one) { float u = sm((t - T2) / CD), d = cvyaw - cyaw0; P.flying = u < 1.0f; P.y = (float)cvy + 1.0f + AH * (1.0f - u); P.x = cvx - cosf(cvyaw) * BK * (1.0f - u); P.z = cvz - sinf(cvyaw) * BK * (1.0f - u); while (d > 3.14159f) d -= 6.28318f; while (d < -3.14159f) d += 6.28318f; P.yaw = cyaw0 + d * u; P.pitch = SKY + (-0.12f - SKY) * u; }
             }
             runner_step(in);
             if (getenv("CLIPS_SUN") && f % 30 == 0) fprintf(stderr, "t=%.1f sun %.2f %.2f %.2f az %.2f yaw %.2f\n", (double)t, (double)sun_L[0], (double)sun_L[1], (double)sun_L[2], (double)atan2f(sun_L[2], sun_L[0]), (double)P.yaw);
