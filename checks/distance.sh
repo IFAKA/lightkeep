@@ -43,5 +43,9 @@ done < "$T/list"
 python3 -I - "$T/rows" "$OUT" <<'PY'
 import json, sys
 rows = [json.loads(l) for l in open(sys.argv[1])]
+# the draw runs from SRAM at CPI 1.5 (PICO.md), so one M insns is 6 ms at 250 MHz; the site shows ms
+for r in rows:
+    m = r.get("pico_still_draw_minsns")
+    r["pico_still_draw_ms"] = {k: round(m[k] * 1.5 * 4, 1) for k in ("min", "median", "p95", "max")} if m else None
 json.dump({"settings": rows}, open(sys.argv[2], "w"), separators=(",", ":"))
 PY
