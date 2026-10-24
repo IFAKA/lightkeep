@@ -35,9 +35,9 @@ static void at_hour(float h)
 }
 /* two posts with a torch on top, one each side of the line of the walk (4.2 and 3.4 blocks off it, 13 and 7 blocks ahead), never on it: the light and shadow of
    two lamps reads better than a crowd, and nothing stands in the player's way. A spot that is not dry open ground is nudged along the line until one is. Returns how many were set */
-static int far_torches(float x, float z, float yaw, int want)
+static int far_torches(float x, float z, float yaw, int want, bool walk)
 {
-    int n = 0; const float ahead[2] = {13.0f, 7.0f}, side[2] = {-4.2f, 3.4f};
+    int n = 0; const float ahead[2] = {walk ? 6.0f : 13.0f, walk ? 12.0f : 7.0f}, side[2] = {walk ? -2.8f : -4.2f, walk ? 2.8f : 3.4f};   /* walk: the long straight walk of night_torches */
     for (int i = 0; i < 2 && n < want; i++)
         for (int k = 0; k < 12; k++) {
             float d = ahead[i] + (float)((k + 1) / 2) * (k & 1 ? 1.0f : -1.0f), s = side[i];
@@ -116,7 +116,7 @@ static void cave_set(float x0, float z0, float *ex, float *ez, int *ey, float *e
     float bs = -1e9f, bx = x0, bz = z0, by = 0;
     for (int dx = -30; dx <= 30; dx += 5) for (int dz = -30; dz <= 30; dz += 5) for (int d = 0; d < 8; d++) {
         float a = (float)d * 0.7854f, ax = x0 + (float)dx, az = z0 + (float)dz, sc = 0;
-        if (!in_window((int)(ax + cosf(a) * 28), (int)(az + sinf(a) * 28)) || !in_window((int)(ax - cosf(a) * 4), (int)(az - sinf(a) * 4))) continue;
+        if (!in_window((int)(ax + cosf(a) * 32 + 8), (int)(az + sinf(a) * 32 + 8)) || !in_window((int)(ax + cosf(a) * 32 - 8), (int)(az + sinf(a) * 32 - 8)) || !in_window((int)(ax - 8), (int)(az - 8)) || !in_window((int)(ax + 8), (int)(az + 8))) continue;
         int h0 = height_at((int)ax, (int)az);
         for (int k = -4; k <= 28; k += 4)
             for (int b = -6; b <= 6; b += 3) {                                  /* no water anywhere near the way in; hill enough over the ramp and the chamber */
@@ -211,8 +211,8 @@ int main(int argc, char **argv)
     P.vx = P.vz = P.vy = 0; P.hop = false; P.fall_top = P.y; P.flying = vista;
     P.yaw = yaw; P.pitch = vista ? -0.5f : -0.08f;
     float cvx = 0, cvz = 0, cvyaw = 0; int cvy = 0;
-    if (reel) { S.motion = 1; trunk_set(x, z, yaw); cave_set(x, z, &cvx, &cvz, &cvy, &cvyaw); }
-    if (night) { P.sel = 7; far_torches(x, z, yaw, 2); }                                  /* the torch in the hand: the game lights the way with it */
+    if (reel) { S.motion = 1; trunk_set(x, z, yaw); }
+    if (night) { P.sel = 7; far_torches(x, z, yaw, 2, true); }                                  /* the torch in the hand: the game lights the way with it */
     for (int i = 0; i < 300; i++) { P.vy = 0; P.vx = P.vz = 0; P.fall_top = P.y; P.flying = vista; at_hour(hour); input_t in = {0}; runner_step(in); }
     toast_clear();
     if (reel) {
@@ -232,7 +232,7 @@ int main(int argc, char **argv)
             else if (t < T1) at_hour(23.0f);
             else if (t >= T2) at_hour(12.0f);
             else { float h = t < T1 + 0.5f ? 23.0f + (t - T1) * 10.0f : 5.2f + (t - T1 - 0.5f) * 2.2f; if (t >= T1 + 0.5f && h > 10.0f) h = 10.0f; at_hour(h >= 24 ? h - 24 : h); }
-            if (f == (int)(7.5f * 30)) { P.sel = 7; int nt = far_torches(P.x, P.z, P.yaw, 2); if (getenv("CLIPS_SUN")) fprintf(stderr, "posts %d\n", nt); }
+            if (f == (int)(7.5f * 30)) { P.sel = 7; int nt = far_torches(P.x, P.z, P.yaw, 2, false); if (getenv("CLIPS_SUN")) fprintf(stderr, "posts %d\n", nt); }
             if (t < T1) {
                 float sp = t < 7.5f ? 0.0f : 127.0f;                                                       /* the push-in is a creep; the night walk a gentle step */
                 if (t < 7.5f) { float u = t / 7.5f; P.x = x0 + cosf(y0) * 0.9f * u; P.z = z0 + sinf(y0) * 0.9f * u; P.vx = P.vz = 0; }   /* 0.12 blocks/s */
@@ -253,7 +253,11 @@ int main(int argc, char **argv)
                 P.x = sx + (peakx - sx) * k; P.z = sz + (peakz - sz) * k; P.y = sy + (peaky - sy) * ky;
                 P.yaw = syaw + e * 1.3f; P.pitch = spit + (-0.5f - spit) * ky;
             }
-            if (f == (int)(T2 * 30)) { P.flying = false; P.x = cvx; P.z = cvz; P.y = (float)cvy + 1.0f; P.vx = P.vz = P.vy = 0; P.fall_top = P.y; P.yaw = cvyaw; P.pitch = -0.12f; if (getenv("CLIPS_SUN")) { fprintf(stderr, "cave at %.1f %.1f gh %d yaw %.2f:", (double)cvx, (double)cvz, cvy, (double)cvyaw); for (int yy = cvy - 2; yy <= cvy + 4; yy++) fprintf(stderr, " %d", get((int)floorf(cvx), yy, (int)floorf(cvz))); fprintf(stderr, "\n"); } }
+            if (f == (int)(T2 * 30)) {                            /* the window has moved with the flight: the cave is made here, in it, and settles unseen for a second */
+                cave_set(P.x, P.z, &cvx, &cvz, &cvy, &cvyaw);
+                P.flying = false; P.x = cvx; P.z = cvz; P.y = (float)cvy + 1.0f; P.vx = P.vz = P.vy = 0; P.fall_top = P.y; P.yaw = cvyaw; P.pitch = -0.12f;
+                for (int i = 0; i < 40; i++) { P.vy = 0; P.vx = P.vz = 0; P.fall_top = P.y; P.yaw = cvyaw; at_hour(12.0f); input_t z0i = {0}; runner_step(z0i); }
+            }
             if (t >= T2) { float r = (t - T2) / 0.8f; if (r > 1) r = 1; in.ly = (int8_t)(CAVEWALK * r * r * (3 - 2 * r)); P.yaw = cvyaw; P.pitch = -0.12f; }
             runner_step(in);
             if (getenv("CLIPS_SUN") && f % 30 == 0) fprintf(stderr, "t=%.1f sun %.2f %.2f %.2f az %.2f yaw %.2f\n", (double)t, (double)sun_L[0], (double)sun_L[1], (double)sun_L[2], (double)atan2f(sun_L[2], sun_L[0]), (double)P.yaw);
