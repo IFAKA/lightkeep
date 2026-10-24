@@ -19,6 +19,7 @@ export default async function init(stage: HTMLElement) {
   const cards = h('div', { class: 'scenecards', role: 'group', 'aria-label': 'Scene' });
   const stat = h('div', { class: 'small', role: 'status' });
   const note = h('p', { text: '' });
+  const tip = h('p', { class: 'small' });
   const counts: string[] = [];
   const btns = new Map<string, HTMLButtonElement>();
   for (const id of have) {
@@ -29,7 +30,7 @@ export default async function init(stage: HTMLElement) {
     const c = e.m.counts.dirty_frames_of_300; counts.push(`${SCENE_LABEL[id] ?? id}: ${c.none} still, ${c.partial} partial, ${c.whole_view} whole view, of 300 frames.`);
   }
   stage.classList.add('split');
-  stage.append(fit(4 / 3, cv).vis, h('div', { class: 'side' }, modeSeg, h('span', { class: 'lbl', text: 'Pixels redrawn' }), cards, stat),
+  stage.append(fit(4 / 3, cv).vis, h('div', { class: 'side' }, modeSeg, h('span', { class: 'lbl', text: 'Pixels redrawn' }), cards, stat, tip),
     more(`Checked: ${fmtI(FACTS.checkedFrames)} frames, every frame's dirty rectangles are compared with a full render by the game's own check.`,
       'Surprise: in these 300-frame runs a partial redraw never happened. A still view redraws nothing; anything moving in the view redraws all of it. The gold shows the one step where a toast came up in a still view.',
       counts, note));
@@ -50,7 +51,7 @@ export default async function init(stage: HTMLElement) {
       offM.width = m.w; offM.height = m.h; offM.getContext('2d')!.putImageData(id, 0, 0); x.drawImage(offM, 0, 0, W, H);
     }
   }
-  function upd() { const e = data.get(cur)!; const n = Math.round(e.cov * e.d.w * e.d.h); note.textContent = e.m.dirty_event ?? ''; stat.textContent = `${fmt(e.cov * 100, 1)}%: ${fmtI(n)} of ${fmtI(e.d.w * e.d.h)} pixels, ${SCENE_LABEL[cur] ?? cur}`; btns.forEach((b, k) => b.setAttribute('aria-pressed', String(k === cur))); draw(); }
+  function upd() { const e = data.get(cur)!; const n = Math.round(e.cov * e.d.w * e.d.h); note.textContent = e.m.dirty_event ?? ''; stat.textContent = `${fmt(e.cov * 100, 1)}%: ${fmtI(n)} of ${fmtI(e.d.w * e.d.h)} pixels, ${SCENE_LABEL[cur] ?? cur}`; tip.textContent = e.cov < 0.5 ? 'The gold hides the toast banner that came up. Press Only redrawn to see it.' : 'Something here is always moving, so the whole view is redrawn.'; btns.forEach((b, k) => b.setAttribute('aria-pressed', String(k === cur))); draw(); }
   fitCanvas(cv, draw); upd();
   let acc = 0;
   if (!reduced()) loop(cv, (_t, dt) => { if (mode !== 'blink') return; acc += dt; if (acc > 600) { acc = 0; blink = !blink; draw(); } });

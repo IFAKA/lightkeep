@@ -45,7 +45,7 @@ export const CHAPTERS: Chapter[] = [
   { pic: 'flipbook', caption: 'A flip-book where you redraw only the part that moved, and send only the strips it touches.',
     guess: { q: 'How long does it take just to send one whole picture to the screen?', opts: () => ['About 3 ms', 'About 330 ms', 'About 33 ms'], right: 2,
       why: () => '32.8 ms: nearly a whole frame, on its own. So the game sends only the patches that changed.' },
-    steps: [{ say: 'The gold pixels are the ones redrawn in this step.' },
+    steps: [{ say: 'The gold pixels are the ones redrawn in this one frame. Here it is a toast message (a short banner) in a still view.' },
       { say: 'Switch to Only redrawn, to see just them.', nudge: '.seg button' },
       { say: 'Pick another scene and compare how much was redrawn.', nudge: '.scenecards button' }] },
   { pic: 'crystal', caption: 'A pattern that grows like a crystal: same seeds, same recipe, same result every time.',
