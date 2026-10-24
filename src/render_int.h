@@ -44,6 +44,11 @@ extern const uint8_t grown_face[4];          /* a face's light, of 256 */
 void tex_put(int blk, int row, int i, uint16_t c);   /* texel i of tile row (tex's first index), a colour of block blk's palette */
 void grow_tiles(int season);               /* grow.c: every grown tile */
 void grow_season(int season);              /* grow.c: the ones a season changes (grass, leaves) */
+#ifdef LK_DEV
+typedef struct { const char *name; int blk, row, max; const char *unit; void (*fn)(void); } grow_dev_t;   /* grow.c: a tile grown alone, a step at a time (hal_textures.c) */
+extern const grow_dev_t grow_dev[];
+void grow_dev_run(const grow_dev_t *g, int lim);
+#endif
 uint16_t leaf_gap_565(void);               /* grow.c: the colour of a leaf tile's gaps between leaves */
 extern uint8_t leaf_gap;                   /* its texel value in the leaf tile (0xFF: none): the drawing sees through it */
 void tex_init(void);                       /* render_tex.c: make every block's texture */

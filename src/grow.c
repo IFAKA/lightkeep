@@ -13,6 +13,15 @@
    thick with joints 0.3-1.2 times a bed's thickness apart (Bai and Pollard 2000), ripples about 25 cm apart, crests
    across the wind (Anderson 1987), gravel stones 1-3 texels, bark plates 2-4 texels wide. */
 
+#ifdef LK_DEV
+/* Growth stages for the explainer site (hal/hal_textures.c): grow_lim >= 0 stops a tile's process early (fewer pebbles, leaves or stones thrown, fewer
+   wind steps, fewer bark rows, fewer layers of shading); -1, the default and what every game build has, runs it whole. Shipping builds compile it away. */
+int grow_lim = -1;
+#define GLIM(n) (grow_lim >= 0 && grow_lim < (n) ? grow_lim : (n))
+#else
+#define GLIM(n) (n)
+#endif
+
 static uint32_t gh(int a, int b, int k) { return hash4(a, b, k, 7); }
 
 static int clampc(int x) { return x < 0 ? 0 : x > 255 ? 255 : x; }
@@ -101,7 +110,7 @@ static int soil_pebbles(float *px, float *py, int key) { return darts(px, py, 7,
 static void grow_dirt(void)
 {
     float px[8], py[8];
-    int n = soil_pebbles(px, py, 41);
+    int n = darts(px, py, GLIM(7), 4.5f, 41);
     for (int i = 0; i < 256; i++) soil_texel(DIRT, DIRT - 1, i, i & 15, i >> 4, 1, px, py, n);
 }
 
@@ -129,6 +138,8 @@ static const uint8_t grass_rgb[4][3] = {{110, 185, 70}, {105, 183, 67}, {150, 16
 static void grass_texel(int b, int row, int i, int h, int s, int x, int y, const float *px, const float *py, int np)
 {
     const uint8_t *c = grass_rgb[s];
+    const int gs = GLIM(3);                                /* stages: 0 the ground, 1 blades in one green, 2 lit and shaded, 3 the season's details */
+    if (gs < 1) { soil_texel(b, row, i, x, y, 0, px, py, np); return; }
     if (s == WINTER && h < 190) {                          /* snow lies between the blades; the tallest show through */
         put(b, row, i, 232, 238, 246, (h - 190) / 6);
         return;
@@ -139,6 +150,8 @@ static void grass_texel(int b, int row, int i, int h, int s, int x, int y, const
         return;
     }
     int l = (h - 170) / 3;
+    if (gs < 2) l = 0;
+    if (gs < 3) { put(b, row, i, c[0], c[1], c[2], l); return; }
     if (s == AUTUMN && h > 200) { put(b, row, i, 185, 160, 80, l / 2); return; }   /* cured from the tips */
     if (s == SPRING && h > 250 && gh(x, y, 54) % 4 == 0) { put(b, row, i, 245, 240, 200, 10); return; }   /* first flowers */
     put(b, row, i, c[0], c[1], c[2], l);
@@ -197,8 +210,11 @@ static void grow_stone(void)
     }
     for (int i = 0; i < 256; i++) {
         int x = i & 15, v = i >> 4, n = bed[v] & 15, k = bed[v] >> 4 & 15, t = bed[v] >> 8;
-        int l = btone[n] + (vnoise(x, v, 8, 62) - 128) / 5 + (vnoise(x, v, 4, 60) - 128) / 9 + (int)(gh(x, v, 63) % 7) - 3;
+        const int gs = GLIM(3);                            /* stages: 0 beds of their own tone, 1 + grain, 2 + bedding planes, 3 + joints */
+        int l = btone[n] + (gs < 1 ? 0 : (vnoise(x, v, 8, 62) - 128) / 5 + (vnoise(x, v, 4, 60) - 128) / 9 + (int)(gh(x, v, 63) % 7) - 3);
         int warm = btone[n] > 6 ? 8 : 0;                   /* an iron-stained bed */
+        if (gs < 2) { put(STONE, STONE - 1, i, 125 + warm, 125, 125 - warm, l); continue; }
+        if (gs < 3) jt[v][x] = 0;
         if (k == 0 && vnoise(x, n * 4, 4, 64) > 120) l = -72 + (int)(gh(x, v, 70) % 7);   /* the bedding plane, weathered back in runs */
         else if (jt[v][x] == 1) l = -72 + (int)(gh(x, v, 70) % 7);   /* a joint */
         else if (jt[v][x] == 2 || (k == 1 && vnoise(x, n * 4, 4, 64) > 120)) l -= 14;         /* in the crack's shadow */
@@ -231,7 +247,7 @@ static void grow_sand(void)
     int16_t hgt[16][16], nx[16][16];                       /* (1 KB of the 16 KB stack, at start only) */
     for (int y = 0; y < 16; y++)
         for (int x = 0; x < 16; x++) hgt[y][x] = (int16_t)(256 + (gh(x, y, 81) & 63));
-    for (int step = 0; step < 200; step++) {
+    for (int step = 0; step < GLIM(200); step++) {
         for (int y = 0; y < 16; y++)
             for (int x = 0; x < 16; x++) nx[y][x] = hgt[y][x];
         for (int y = 0; y < 16; y++)
@@ -266,7 +282,7 @@ static void grow_sand(void)
 static void grow_gravel(void)
 {
     float px[40], py[40];
-    int n = darts(px, py, 40, 2.3f, 91);
+    int n = darts(px, py, GLIM(40), 2.3f, 91);
     static const uint8_t rock[4][3] = {{135, 130, 128}, {120, 108, 98}, {150, 146, 140}, {140, 112, 90}};
     for (int i = 0; i < 256; i++) {
         int k; float d1, d2, ox, oy;
@@ -283,7 +299,7 @@ static void grow_gravel(void)
 static void grow_leaves(int s)
 {
     float px[48], py[48];
-    int n = darts(px, py, 48, 1.75f, 101);
+    int n = darts(px, py, GLIM(48), 1.75f, 101);
     static const uint8_t fall[4][3] = {{215, 120, 40}, {190, 65, 40}, {220, 180, 60}, {120, 140, 50}};
     for (int i = 0; i < 256; i++) {
         int k; float d1, d2, ox, oy;
@@ -311,7 +327,7 @@ static void grow_bark(void)
 {
     int col[16] = {0}, nf = 0;
     for (int x = 0; x < 16; x += 3 + (int)(gh(x, 0, 111) & 1)) col[x] = 1, nf++;
-    for (int v = 0; v < 16; v++) {
+    for (int v = 0; v < GLIM(16); v++) {
         int nxt[16] = {0};
         for (int x = 0; x < 16; x++) {
             if (!col[x]) continue;
@@ -335,6 +351,9 @@ static void grow_bark(void)
         memcpy(col, nxt, sizeof col);
     }
     (void)nf;
+#ifdef LK_DEV
+    for (int i = GLIM(16) * 16; i < 256; i++) put(LOG, LOG - 1, i, 100, 76, 43, 0);   /* (rows the trunk has not grown yet: the bark's plain colour) */
+#endif
 }
 
 /* The log's end: a ring a year, pale spring wood then a dark band of summer wood; good years wide, droughts narrow
@@ -387,3 +406,17 @@ void grow_tiles(int s)
     grow_rings();
     grow_season(s);
 }
+
+#ifdef LK_DEV
+/* One tile grown alone, stopped after `lim` steps of its process (-1: whole): hal/hal_textures.c reads it back from the tile table. */
+static void grow_grass_summer(void) { grow_grass(SUMMER); }
+static void grow_leaves_summer(void) { grow_leaves(SUMMER); }
+const grow_dev_t grow_dev[] = {
+    {"grass", GRASS, GRASS - 1, 3, "grass_stage", grow_grass_summer}, {"dirt", DIRT, DIRT - 1, 7, "pebbles", grow_dirt},
+    {"stone", STONE, STONE - 1, 3, "stone_stage", grow_stone}, {"sand", SAND, SAND - 1, 200, "wind_steps", grow_sand},
+    {"gravel", GRAVEL, GRAVEL - 1, 40, "stones", grow_gravel}, {"leaves", LEAVES, LEAVES - 1, 48, "leaves", grow_leaves_summer},
+    {"bark", LOG, LOG - 1, 16, "rows_up_the_trunk", grow_bark}, {"log_end", LOG, TILE_RINGS, -1, "", grow_rings},
+    {0, 0, 0, 0, 0, 0},
+};
+void grow_dev_run(const grow_dev_t *g, int lim) { grow_lim = lim; g->fn(); grow_lim = -1; }
+#endif
