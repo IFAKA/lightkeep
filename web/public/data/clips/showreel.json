@@ -1,0 +1,6 @@
+{"duration": 24, "chapters": [
+  {"id": "shadows", "label": "Shadows", "start": 0, "end": 7},
+  {"id": "daynight", "label": "Day to night", "start": 7, "end": 13},
+  {"id": "torchlight", "label": "Torchlight", "start": 13, "end": 19},
+  {"id": "farview", "label": "Far view", "start": 19, "end": 24}
+]}

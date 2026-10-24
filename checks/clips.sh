@@ -1,13 +1,23 @@
 #!/bin/sh
-# clips.sh OUTDIR - three clips of real play for the explainer site (build/clips, LK_DEV): 8 s at 30 fps,
-# 320x240 scaled 3x nearest-neighbour to 960x720, H.264 yuv420p, plus a .jpg poster each. Run from the repo root.
+# clips.sh OUTDIR [SCENE...] - clips of real play for the explainer site (build/clips, LK_DEV; build/worldrec for world_walk), H.264 yuv420p + a .jpg poster each.
+# meadow_walk, night_torches, vista_turn: 8 s at 30 fps, 320x240 scaled 3x nearest-neighbour (960x720), crf 29.
+# showreel: one 24 s take (seed 2), 640x480 (2x), crf 30, poster = frame 45.  world_walk: the 20 s walk of world.json (same run, frame n = tick n), 640x480, crf 30.
+# Run from the repo root. world.json is written to OUTDIR too (the same run as world_walk).
 set -e
-out=${1:-clips}; mkdir -p "$out"; make -s build/clips
-for sc in meadow_walk night_torches vista_turn; do
-  build/clips $sc "$out/$sc.raw" 240 >/dev/null
-  ffmpeg -y -loglevel error -f rawvideo -pix_fmt rgb24 -s 320x240 -r 30 -i "$out/$sc.raw" \
-    -vf "scale=960:720:flags=neighbor,format=yuv420p" -c:v libx264 -crf 29 -preset slow -movflags +faststart "$out/$sc.mp4"
-  ffmpeg -y -loglevel error -i "$out/$sc.mp4" -vf "select=eq(n\,60)" -frames:v 1 -update 1 "$out/$sc.jpg"
-  rm "$out/$sc.raw"
+out=${1:-clips}; mkdir -p "$out"; shift || true
+scenes=${*:-meadow_walk night_torches vista_turn showreel world_walk}
+make -s build/clips build/worldrec
+enc() { # name scale crf poster_frame
+  ffmpeg -y -loglevel error -f rawvideo -pix_fmt rgb24 -s 320x240 -r 30 -i "$out/$1.raw" \
+    -vf "scale=$2:flags=neighbor,format=yuv420p" -c:v libx264 -crf $3 -preset slow -movflags +faststart "$out/$1.mp4"
+  ffmpeg -y -loglevel error -i "$out/$1.mp4" -vf "select=eq(n\,$4)" -frames:v 1 -update 1 "$out/$1.jpg"
+  rm "$out/$1.raw"
+}
+for sc in $scenes; do
+  case $sc in
+    showreel) build/clips showreel "$out/showreel.raw" 720 2 >/dev/null; enc showreel 640:480 30 45 ;;
+    world_walk) build/worldrec "$out/world.json" 600 "$out/world_walk.raw" >/dev/null; enc world_walk 640:480 30 100 ;;
+    *) build/clips $sc "$out/$sc.raw" 240 >/dev/null; enc $sc 960:720 29 60 ;;
+  esac
 done
 ls -l "$out"

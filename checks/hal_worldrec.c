@@ -7,7 +7,9 @@
  * rows of the window still to be made at each side: the made box is the window less these); the far grid's corner (far_cx0, far_cz0: the
  * 28 x 28 ring of 4 x 4 block cells), its empty cells; the fog's end. The streaming unit is a column (one block x one block x the full height),
  * a row of 48 at a time per block walked; the world has no chunks, so none are invented.
- * usage: build/worldrec OUT.json [TICKS]
+ * With a third argument the same run also writes the frame the game presented at each tick (320x240 RGB24, tick n = frame n), for the page's
+ * game view beside the map (hal/clips.sh world_walk); the frames are read after the step and change nothing.
+ * usage: build/worldrec OUT.json [TICKS [FRAMES.raw]]
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -34,6 +36,16 @@ void hal_present_rect(const uint16_t *fb, rect_t r)
 #define MAXT 4000
 static int T, px100[MAXT], pz100[MAXT], wox[MAXT], woz[MAXT], cut[MAXT][4], fcx[MAXT], fcz[MAXT], fempty[MAXT], fogv[MAXT], gfar[MAXT], done[MAXT], arr[MAXT], stream[MAXT];
 
+static void grab(FILE *fr)
+{
+    static uint8_t rgb[SCREEN_W * SCREEN_H * 3];
+    for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
+        uint16_t c = lcd[i];
+        rgb[i * 3] = (uint8_t)((c >> 11) * 255 / 31); rgb[i * 3 + 1] = (uint8_t)(((c >> 5) & 63) * 255 / 63); rgb[i * 3 + 2] = (uint8_t)((c & 31) * 255 / 31);
+    }
+    fwrite(rgb, 1, sizeof rgb, fr);
+}
+
 static void arr_out(FILE *f, const char *name, const int *a, int n, bool delta)
 {
     fprintf(f, "  \"%s\": [", name);
@@ -46,6 +58,8 @@ int main(int argc, char **argv)
     const char *path = argc > 1 ? argv[1] : "world.json";
     int ticks = argc > 2 ? atoi(argv[2]) : 600;
     if (ticks > MAXT) ticks = MAXT;
+    FILE *fr = argc > 3 ? fopen(argv[3], "wb") : NULL;
+    if (argc > 3 && !fr) { perror(argv[3]); return 1; }
     runner_init();
     world_progressive = true;
     chosen_seed = 4242;
@@ -57,6 +71,7 @@ int main(int argc, char **argv)
         if (t > 20) in.ly = 127;                           /* forward */
         if (t > 20) P.yaw += (t / 150) % 2 ? 0.004f : -0.003f;   /* a slow wander: turns left and right */
         runner_step(in);
+        if (fr) grab(fr);
         px100[T] = (int)(P.x * 100.0f + (P.x < 0 ? -0.5f : 0.5f)); pz100[T] = (int)(P.z * 100.0f + (P.z < 0 ? -0.5f : 0.5f));
         wox[T] = ox; woz[T] = oz;
         for (int k = 0; k < 4; k++) cut[T][k] = win_cut[k];
@@ -64,6 +79,7 @@ int main(int argc, char **argv)
         done[T] = world_loading_done(); arr[T] = world_arriving(); stream[T] = world_streaming();
         T++;
     }
+    if (fr) fclose(fr);
     FILE *f = fopen(path, "w");
     if (!f) { perror(path); return 1; }
     fprintf(f, "{\n  \"seed\": 4242,\n  \"mode\": \"creative world, started as the playing hosts start one (the window grows ring by ring), then a scripted walk\",\n"
