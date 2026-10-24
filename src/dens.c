@@ -26,9 +26,10 @@ static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v;
 
 static uint32_t now;   /* the frame dens_tick last saw */
 static struct { int16_t ox, oz; uint32_t ver, at; int8_t n; den_t d[DEN_N]; uint8_t fl[DEN_N]; } cache = {.n = -1};   /* fl: 1 its hunter put in, 2 found (trail) */
+static struct { bool on; int16_t gz, gx0, gx1, gz1; int8_t n; den_t d[DEN_N]; } sw;   /* a sweep made over frames, a row of grid squares a frame (dens_list): the dens found so far */
 int dens_seen, dens_hunters;
 
-size_t dens_ram(void) { return sizeof cache + sizeof now + sizeof dens_seen + sizeof dens_hunters; }
+size_t dens_ram(void) { return sizeof cache + sizeof sw + sizeof now + sizeof dens_seen + sizeof dens_hunters; }
 void dens_clear(void) { cache.n = -1; }
 
 bool cave_under(void)
@@ -153,8 +154,28 @@ bool dens_square(int gx, int gz, den_t *d)
     return true;
 }
 
+static void sweep_slice(void)                /* one row of grid squares of the sweep under way; the last publishes the list */
+{
+    for (int gx = sw.gx0; gx <= sw.gx1 && sw.n < DEN_N; gx++)
+        if (dens_square(gx, sw.gz, &sw.d[sw.n])) sw.n++;
+    if (++sw.gz <= sw.gz1 && sw.n < DEN_N) return;
+    sw.on = false;
+    cache.n = sw.n;
+    memcpy(cache.d, sw.d, sizeof cache.d);
+    for (int i = 0; i < DEN_N; i++) cache.fl[i] = 0;
+}
+
+static void sweep_begin(void)               /* the same sweep as sweep(), a row a frame: a whole one is 0.75 ms of the update, in the frames that also stream a row */
+{
+    cache.ox = (int16_t)ox; cache.oz = (int16_t)oz; cache.ver = world_ver; cache.at = now;
+    sw.on = true; sw.n = 0;
+    sw.gz = (int16_t)(oz / DEN_G - 1); sw.gz1 = (int16_t)((oz + WIN) / DEN_G + 1);
+    sw.gx0 = (int16_t)(ox / DEN_G - 1); sw.gx1 = (int16_t)((ox + WIN) / DEN_G + 1);
+}
+
 static void sweep(void)
 {
+    sw.on = false;
     cache.ox = (int16_t)ox; cache.oz = (int16_t)oz; cache.ver = world_ver; cache.at = now; cache.n = 0;
     for (int i = 0; i < DEN_N; i++) cache.fl[i] = 0;
     for (int gz = oz / DEN_G - 1; gz <= (oz + WIN) / DEN_G + 1 && cache.n < DEN_N; gz++)
@@ -168,8 +189,11 @@ int dens_list(const den_t **d)
        sweep is most of this file's cost: a spike of 0.7 M insns); in between the dens that left the window are dropped (a mouth needs the 9 blocks round
        it in the window), and the ones that came wait at the window's edge, 24 blocks off. An edit or a streamed row: once in 48 frames. */
     bool moved = cache.ox != ox || cache.oz != oz, far = iab(cache.ox - ox) > 6 || iab(cache.oz - oz) > 6;
-    if (cache.n < 0 || far || (moved && now - cache.at >= 8) || (cache.ver != world_ver && now - cache.at >= 48)) sweep();
-    else if (moved) {
+    if (sw.on && (cache.n < 0 || far)) sw.on = false;       /* (a jump: the half-made sweep is of another place) */
+    if (cache.n < 0 || far) sweep();
+    else if (sw.on) sweep_slice();
+    else if ((moved && now - cache.at >= 8) || (cache.ver != world_ver && now - cache.at >= 48)) { sweep_begin(); sweep_slice(); }
+    if (cache.n >= 0 && moved) {
         for (int i = 0; i < cache.n;) {
             if (in_window(cache.d[i].x - 9, cache.d[i].z - 9) && in_window(cache.d[i].x + 9, cache.d[i].z + 9)) { i++; continue; }
             cache.n--;

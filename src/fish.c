@@ -89,7 +89,7 @@ static struct { int16_t gx, gz; uint16_t slot; } cray_took[2];   /* crayfish squ
 int fish_caught, fish_lost;
 uint16_t fish_best_g, fish_count;
 
-size_t fish_ram(void) { return sizeof ring + sizeof F + sizeof fished + sizeof spooked + sizeof show + sizeof nshow + sizeof stage + sizeof stage_d + sizeof nstage + sizeof now + sizeof told + sizeof tads_on + sizeof life_on + sizeof cray_took + sizeof pin + sizeof fish_caught * 2 + sizeof fish_best_g * 2; }
+size_t fish_ram(void) { return sizeof ring + sizeof F + sizeof fished + sizeof spooked + sizeof show + sizeof nshow + sizeof stage + sizeof stage_d + sizeof nstage + sizeof now + sizeof told + sizeof tads_on + sizeof life_on + sizeof cray_took + sizeof pin + sizeof fish_caught * 2 + sizeof fish_best_g * 2 + sizeof(int) + 1; }   /* (+ scan's tk and cave) */
 static void calm(void) { memset(ring, 0, sizeof ring); memset(&F, 0, sizeof F); memset(fished, 0, sizeof fished); memset(spooked, 0, sizeof spooked); memset(cray_took, 0, sizeof cray_took); memset(&pin, 0, sizeof pin); nshow = 0; told = 0; life_on = 0; }
 void fish_clear(void) { calm(); fish_best_g = fish_count = 0; }
 size_t fish_size(void) { return 4; }
@@ -390,10 +390,10 @@ bool fish_square(int gx, int gz, int slot, int *x, int *z, int *gene)
 
 static void scan(int pass)                 /* the nearest FISH_SHOW squares with a fish seen */
 {
-    int pgx = half(ffloor(P.x)), pgz = half(ffloor(P.z)), tk = 0, tn = 0;
-    if (climate_warming(ffloor(P.x), ffloor(P.z))) tk = frog_k(ffloor(P.x), ffloor(P.z)) * TADS_K;   /* (the land's: one look a scan) */
-    bool cave = cave_under();
-    if (pass == 0) nstage = 0;
+    int pgx = half(ffloor(P.x)), pgz = half(ffloor(P.z)), tn = 0;
+    static int tk;                                         /* the land's tadpole chance, looked at once a scan (its first pass), not every pass: frog_k is a climate read */
+    static bool cave;
+    if (pass == 0) { nstage = 0; tk = climate_warming(ffloor(P.x), ffloor(P.z)) ? frog_k(ffloor(P.x), ffloor(P.z)) * TADS_K : 0; cave = cave_under(); }
     for (int dz = -SHOW_R + pass; dz <= SHOW_R; dz += SCAN_PASSES)
         for (int dx = -SHOW_R; dx <= SHOW_R; dx++) {
             show_t o;
