@@ -8,12 +8,16 @@ const [base = 'http://localhost:4793', out = '/tmp/fit'] = process.argv.slice(2)
 mkdirSync(out, { recursive: true });
 const SIZES = [[1440, 800], [1280, 720], [1920, 1080], [390, 844]];
 const PAGES = [
-  { path: '/', tag: 'game', ids: ['top', 'believe', 'world', 'clips', 'far', 'do', 'mid', 'limits', 'notify'], chapters: false },
+  { path: '/', tag: 'game', ids: ['top', 'live', 'build', 'answers', 'made', 'notify'], chapters: false },
   { path: '/how', tag: 'how', ids: ['top', ...Array.from({ length: 10 }, (_, i) => 'c' + (i + 1)), 'recap', 'notify'], chapters: true },
 ];
 // what must be fully visible, per section: heading, the visual, the control
 const PARTS = {
   top: { head: 'h1', vis: '.fit', ctl: '.acts' },
+  live: { head: 'h2', vis: '.fit', ctl: '.chap' },
+  build: { head: 'h2', vis: '.fit', ctl: '.stills' },
+  answers: { head: 'h2', vis: '.fit', ctl: '.fit' },
+  made: { head: 'h2', vis: '.hotbar', ctl: '.honest' },
   clips: { head: 'h2', vis: '.fit', ctl: '.ctl-row' },
   world: { head: 'h2', vis: '.pair', ctl: '.ctl-row' },
   believe: { head: 'h2', vis: '.fit', ctl: '.bigstats' },

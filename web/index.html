@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LIGHTKEEP: a game for Pico-class handhelds</title>
-<meta name="description" content="LIGHTKEEP is a game for Pico-class handhelds: a 3D block world with light, shadow and a far horizon in 400 KB of RAM. Recorded from the real engine. Not out yet: be first to play.">
+<title>LIGHTKEEP: a block world that lives, for Pico-class handhelds. Not out yet.</title>
+<meta name="description" content="LIGHTKEEP is a block world that lives, made for Pico-class handhelds. Build a town, hold the night, walk a world that is made as you go. Recorded from the real game. Not out yet: be first to play.">
 <meta name="theme-color" content="#101018">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/data/clips/showreel.jpg" as="image" fetchpriority="high">
+<link rel="preload" href="/data/clips/title.jpg" as="image" fetchpriority="high">
 <link rel="canonical" href="__SITE_URL__/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="LIGHTKEEP: a game for Pico-class handhelds">
-<meta property="og:description" content="A living 3D block world in 400 KB of RAM, aimed at 30 frames a second. Recorded from the real engine. Not out yet: be first to play.">
+<meta property="og:title" content="LIGHTKEEP: a block world that lives, for Pico-class handhelds. Not out yet.">
+<meta property="og:description" content="Build a town, hold the night, walk a world that is made as you go. Recorded from the real game. Not out yet: be first to play.">
 <meta property="og:url" content="__SITE_URL__/">
 <meta property="og:image" content="__SITE_URL__/og.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
@@ -21,116 +21,143 @@
 <link rel="preload" href="/src/fonts/bricolage-grotesque-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/src/fonts/lk-pixel.ttf" as="font" type="font/ttf" crossorigin>
 </head>
-<body>
+<body class="game">
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar" id="bar">
   <a class="brand" href="#top" aria-label="LIGHTKEEP, top"><i aria-hidden="true"></i><span data-brand>LIGHTKEEP</span></a>
   <nav aria-label="Sections"><ol id="nav"></ol></nav>
   <template id="nav-extra"><li><a href="/how">How it works</a></li></template>
-  <a class="notify" data-mailto href="#notify">Get notified</a>
+  <button class="chip snd" type="button" data-sound aria-pressed="false" aria-label="Sound"><i aria-hidden="true"></i><span>Sound off</span></button>
+  <a class="notify" data-mailto href="#notify">Be first to play</a>
   <span class="progress" id="progress" aria-hidden="true"></span>
 </header>
+<audio id="theme" src="/audio/theme.m4a" preload="none" loop></audio>
 <main id="main">
-<section id="top" class="hero" data-mod="hero" data-nav="Watch" aria-labelledby="hero-h">
+
+<!-- 1. HOOK: the real title screen, nothing laid over it -->
+<section id="top" class="gs g-hero" data-nav="Watch" aria-labelledby="hero-h">
   <div class="copy">
     <h1 id="hero-h">LIGHTKEEP</h1>
-    <p class="lede">A game for Pico-class handhelds.</p>
-    <p class="lede sub">A real 3D world on a Pico&nbsp;2 chip. No GPU. 400&nbsp;KB of RAM. Not out yet.</p>
-    <div class="acts"><a class="cta" data-mailto href="#notify">Be first to play</a><a class="cta second" href="#believe">Is it real?</a></div>
-    <a class="hlink" href="/how">How is this possible?</a>
+    <p class="lede">A block world that lives.<br>Made for Pico-class handhelds.</p>
+    <div class="acts">
+      <a class="cta big" data-mailto href="#notify">Be first to play</a>
+      <button class="chip snd" type="button" data-sound aria-pressed="false" aria-label="Sound"><i aria-hidden="true"></i><span>Sound off</span></button>
+    </div>
+    <p class="small">Not out yet. Recorded from the real game.</p>
   </div>
   <div class="vis"><div class="fit" style="--ar:1.3333">
-    <img id="hero-poster" src="/data/clips/showreel.jpg" width="960" height="720" alt="A walk through the world, a frame from the real engine" fetchpriority="high" decoding="async">
-    <video id="hero-video" muted loop playsinline preload="none" width="960" height="720" aria-label="Recording of the real engine" data-src="/data/clips/showreel.mp4" data-fallback="/data/clips/meadow_walk.mp4"></video>
-    <span class="rec">Real engine</span>
-    <div class="chapters" id="chapters" role="group" aria-label="Chapters" hidden></div>
+    <img id="hero-poster" class="px" src="/data/clips/title.jpg" width="640" height="480" alt="The title screen of LIGHTKEEP: the logo, a menu with Play, Photos and Settings, over a foggy block landscape" fetchpriority="high" decoding="async">
+    <video class="clip" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/title.jpg" data-src="/data/clips/title.mp4" aria-label="The real title screen, recorded from the game"></video>
   </div></div>
 </section>
 
-<section class="mod" id="believe" data-nav-as="top" aria-labelledby="believe-h">
-  <header class="mh reveal"><h2 id="believe-h">Not a mock-up.</h2><p>Every frame here was recorded from the game&rsquo;s own engine.</p></header>
-  <div class="stage split">
+<!-- 2. LIVE IN IT -->
+<section id="live" class="gs g-live" data-nav="Live" aria-labelledby="live-h">
+  <canvas class="ambient" id="ambient" width="64" height="48" aria-hidden="true"></canvas>
+  <header class="mh reveal"><h2 id="live-h">Live in it.</h2><p>Morning to night. Shadows turn. One torch holds the dark.</p></header>
+  <div class="live-grid">
+    <aside class="pnl clock" aria-label="Time of day">
+      <h3>Time</h3>
+      <canvas class="px" id="dial" width="48" height="28" role="img" aria-label="Sun and moon dial"></canvas>
+      <p class="val" id="dial-word">Morning</p>
+    </aside>
     <div class="vis"><div class="fit" style="--ar:1.3333">
-      <img class="px" src="/data/meadow_day/final.png" width="320" height="240" alt="One frame from the engine, 320 by 240 pixels" decoding="async">
-      <span class="rec">Real engine</span><span class="tag a">320 x 240</span>
+      <video class="clip" id="live-video" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/showreel.jpg" data-src="/data/clips/showreel.mp4" aria-label="One walk recorded from the real game: shadows, day turning to night, a torch, a far view, a cave"></video>
     </div></div>
-    <div class="side">
-      <dl class="bigstats" aria-label="The numbers">
-        <div><dd>30</dd><dt>frames a second, the target</dt></div>
-        <div><dd>400 KB</dd><dt>of RAM, the whole game</dt></div>
-        <div><dd>33.3 ms</dd><dt>to draw each frame</dt></div>
-        <div><dd>160x120</dd><dt>grid of rays, per frame</dt></div>
-      </dl>
-    </div>
+    <div class="pnl chapters" role="group" aria-label="Scenes"><h3>Scenes</h3><ol id="live-chaps"></ol></div>
   </div>
 </section>
 
-<section class="mod" id="world" data-mod="world" data-nav="World" aria-labelledby="world-h">
-  <header class="mh reveal"><h2 id="world-h">Keep walking.</h2><p>Made around you, drawn only where you look.</p></header>
-  <div class="stage"></div>
+<!-- 3. BUILD, then HOLD THE NIGHT -->
+<section id="build" class="gs g-build" data-nav="Build" aria-labelledby="build-h" data-tab="a">
+  <header class="mh reveal"><h2 id="build-h">Build. Hold the night.</h2><p>Place a block. Light a torch. Watch what the dark does.</p></header>
+  <div class="tabs" role="group" aria-label="Clip"><button class="chip" type="button" data-t="a" aria-pressed="true">Build</button><button class="chip" type="button" data-t="b" aria-pressed="false">Hold the night</button></div>
+  <div class="duo">
+    <figure class="pnl" data-p="a">
+      <div class="vis"><div class="fit" style="--ar:1.3333"><video class="clip" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/build_town.jpg" data-src="/data/clips/build_town.mp4" aria-label="A four by four hut built block by block, then the camera pulls back"></video></div></div>
+      <figcaption><b>Build</b><span>A hut, placed one block at a time: 39 presses, none set by hand. Recorded in a test world with free blocks.</span></figcaption>
+    </figure>
+    <figure class="pnl" data-p="b">
+      <div class="vis"><div class="fit" style="--ar:1.3333"><video class="clip" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/defend_night.jpg" data-src="/data/clips/defend_night.mp4" aria-label="At dusk a raider walks up to a line of torches, is held by the light and goes round"></video></div></div>
+      <figcaption><b>Hold the night</b><span>Dusk. A raider walks up to the torch line, is held by the light and goes round. No fight in this clip.</span></figcaption>
+    </figure>
+  </div>
+  <ul class="stills" aria-label="Stills from the game">
+    <li><img class="px" src="/data/cave_torch/final.png" width="320" height="240" alt="A brick tunnel lit by one wall torch" loading="lazy" decoding="async"><span>Underground</span></li>
+    <li><img class="px" src="/data/shore_night/final.png" width="320" height="240" alt="A shore at night" loading="lazy" decoding="async"><span>Shore, night</span></li>
+    <li><img class="px" src="/data/forest_dusk/final.png" width="320" height="240" alt="A forest at dusk" loading="lazy" decoding="async"><span>Forest, dusk</span></li>
+    <li><img class="px" src="/data/vista_far/final.png" width="320" height="240" alt="A far view from a hilltop" loading="lazy" decoding="async"><span>Far view</span></li>
+    <li class="note">Stills</li>
+  </ul>
 </section>
 
-<section class="mod" id="clips" data-mod="clips" data-nav-as="world" aria-labelledby="clips-h">
-  <header class="mh reveal"><h2 id="clips-h">Light the night.</h2><p>One torch. Real light, real shadow.</p></header>
-  <div class="stage"></div>
+<!-- 4. A WORLD THAT ANSWERS -->
+<section id="answers" class="gs g-answers" data-nav="World" aria-labelledby="answers-h" data-tab="a">
+  <header class="mh reveal"><h2 id="answers-h">A world that answers.</h2><p>It is made as you walk. The map shows it, step for step.</p></header>
+  <div class="tabs" role="group" aria-label="View"><button class="chip" type="button" data-t="a" aria-pressed="true">Life</button><button class="chip" type="button" data-t="b" aria-pressed="false">Made as you walk</button></div>
+  <div class="trio">
+    <figure class="pnl" data-p="a">
+      <div class="vis"><div class="fit" style="--ar:1.3333"><video class="clip" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/wildlife.jpg" data-src="/data/clips/wildlife.mp4" aria-label="A day walk: a boar and bunnies, some small or far away"></video></div></div>
+      <figcaption><b>Life</b><span>A day walk. A boar and bunnies, some small, some far.</span></figcaption>
+    </figure>
+    <figure class="pnl" data-p="b">
+      <div class="vis"><div class="fit" style="--ar:1.3333"><video class="clip" id="walk-video" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/world_walk.jpg" data-src="/data/clips/world_walk.mp4" aria-label="A walk, recorded from the real game"></video></div></div>
+      <figcaption><b>What you see</b><span>The same walk, as the player sees it.</span></figcaption>
+    </figure>
+    <figure class="pnl" data-p="b">
+      <div class="vis"><div class="fit" style="--ar:1.3333"><canvas id="walk-map" role="img" aria-label="Top-down map of the same walk: gold is the world made around the player, blue the far grid, the light wedge what is drawn"></canvas></div></div>
+      <figcaption><b>What is made</b><span id="walk-read">Gold: made. Blue: far. Light: drawn.</span></figcaption>
+    </figure>
+  </div>
 </section>
 
-<section class="mod" id="far" data-mod="far" data-nav-as="world" aria-labelledby="far-h">
-  <header class="mh reveal"><h2 id="far-h">See far.</h2><p>As far as 56 blocks. Every frame.</p></header>
-  <div class="stage"></div>
-</section>
-
-<section class="mod" id="do" data-mod="do" data-nav-as="world" aria-labelledby="do-h">
-  <header class="mh reveal"><h2 id="do-h">What you do.</h2><p>Build a town. Hold the night. Go underground. Fish the shore.</p></header>
-  <div class="stage"></div>
-</section>
-
-<section class="mod cta-sec" id="mid" aria-labelledby="mid-h">
-  <div><h2 id="mid-h">Want to play it?</h2><p>Not out yet. Launch news and the build log.</p><div class="acts"><a class="cta big" data-mailto href="#notify">Get notified</a></div></div>
-</section>
-
-<section class="mod" id="limits" data-nav="Limits" aria-labelledby="limits-h">
-  <header class="mh reveal"><h2 id="limits-h">The honest part.</h2><p>What is real today, and what is not yet.</p></header>
-  <div class="stage">
-    <div class="limits">
-      <div class="lim yes"><h3>Real today</h3><ul>
-        <li>Every frame and recording is the engine&rsquo;s own.</li>
-        <li>Rays, steps and bytes are counted from real runs.</li>
-        <li>The build refuses to go over 400&nbsp;KB of RAM.</li></ul></div>
-      <div class="lim no"><h3>Not yet</h3><ul>
-        <li>No board has run the full game yet.</li>
-        <li>Times come from a model of the Pico&nbsp;2: 34.3&nbsp;ms for one still frame, against a 33.3&nbsp;ms target.</li>
-        <li>No playable build and no source to try.</li></ul></div>
-    </div>
-    <details class="more"><summary>Details</summary><div class="more-in">
-      <p>Cost figures are instructions counted under QEMU and turned into time by a model of the Pico 2. The model under-counts flash stalls, so the real board may be slower.</p>
-      <p>The 34.3 ms is the median still draw of the shipped setting in that model; its 95th percentile is 45.0 ms. The frame governor lowers detail on heavy frames to hold 30 fps on the board, and that has not been seen on a board either.</p>
-      <p>The design rules (no timers, nothing decays while you are away) are the game&rsquo;s rules on paper; no one has played the game for long yet.</p>
-      <p>LIGHTKEEP is a working name.</p></div></details>
+<!-- 5. MADE TO FIT + the honest strip -->
+<section id="made" class="gs g-made" data-nav-as="answers" aria-labelledby="made-h">
+  <header class="mh reveal"><h2 id="made-h">Made to fit.</h2><p>A whole world in a chip the size of a fingernail.</p></header>
+  <div class="made-main">
+    <div class="vis frame"><div class="fit" style="--ar:1.3333"><img class="px" src="/data/meadow_day/final.png" width="320" height="240" alt="One real frame, 320 by 240 pixels" decoding="async" loading="lazy"></div></div>
+    <ul class="hotbar" aria-label="The numbers">
+      <li><a class="slot" href="/how#c1"><b>30</b><i>fps, the target</i><u>Why?</u></a></li>
+      <li><a class="slot" href="/how#c2"><b>400 KB</b><i>RAM, all of it</i><u>Why?</u></a></li>
+      <li><a class="slot" href="/how#c9"><b>33.3 ms</b><i>per frame</i><u>Why?</u></a></li>
+      <li><a class="slot" href="/how#c4"><b>160x120</b><i>rays per frame</i><u>Why?</u></a></li>
+    </ul>
+    <a class="cta second" href="/how">How is this possible?</a>
+  </div>
+  <div class="honest" aria-label="The honest part">
+    <div class="pnl yes"><h3>Real today</h3><ul>
+      <li>Every frame and clip here is recorded from the game&rsquo;s own engine.</li>
+      <li>Rays, steps and bytes are counted from real runs.</li>
+      <li>The build refuses to go over 400&nbsp;KB of RAM.</li></ul></div>
+    <div class="pnl no"><h3>Not yet</h3><ul>
+      <li>No board has run the full game yet.</li>
+      <li>Times come from a model of the Pico&nbsp;2: 34.3&nbsp;ms for one still frame, against a 33.3&nbsp;ms target.</li>
+      <li>Not playable yet. PC version first on itch.io, Steam later.</li></ul></div>
   </div>
 </section>
 </main>
 
+<!-- 7. ACT -->
 <footer class="foot" id="notify" data-mod="ending" data-nav="Notify" aria-labelledby="notify-h">
   <div class="bg" aria-hidden="true">
     <img class="px" src="/data/clips/ending.jpg" width="640" height="480" alt="" loading="lazy" decoding="async">
     <video muted playsinline preload="none" data-src="/data/clips/showreel.mp4" data-from="7.5" data-to="12"></video>
   </div>
   <div class="foot-in">
-    <h2 id="notify-h">Get notified.</h2>
-    <p>Be first to play. Launch news and the build log. Nothing else.</p>
+    <h2 id="notify-h">Be first to play.</h2>
+    <p>Launch news and the build log. Nothing else.</p>
     <form id="notify-form" novalidate>
       <label class="sr" for="notify-email">Your email</label>
       <div class="row">
         <input id="notify-email" type="email" autocomplete="email" placeholder="you@example.com">
-        <button type="submit">Get notified</button>
+        <button type="submit">Be first to play</button>
       </div>
     </form>
-    <p class="small">Opens your mail app. Nothing is sent from this page. No analytics, no cookies.</p>
-    <p class="small"><a href="/how">How is this possible?</a></p>
-    <p class="small">Type: Bricolage Grotesque (SIL OFL), and a pixel font drawn from the game&rsquo;s own letters.</p>
+    <p class="small">Not out yet. PC version first, on itch.io. Steam later. Opens your mail app; nothing is sent from this page. No analytics, no cookies.</p>
+    <p class="fine">LIGHTKEEP is a working name. Type: Bricolage Grotesque (SIL OFL) and a pixel font drawn from the game&rsquo;s own letters. <a href="/how">How is this possible?</a></p>
   </div>
 </footer>
 <script type="module" src="/src/main.ts"></script>
+<script type="module" src="/src/game.ts"></script>
 </body>
 </html>
