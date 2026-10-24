@@ -64,7 +64,7 @@ export default async function init(stage: HTMLElement) {
       x.strokeRect(X(st.x) + 2, Y(st.y + 1) + 2, s - 4, s - 4);
       x.fillStyle = st.solid ? P.bad : P.text; x.fillText(String(i + 1), X(st.x + 0.5), Y(st.y + 0.5));
     });
-    const a = (deg * Math.PI) / 180, tEnd = k === 0 ? 0 : path.steps[k - 1].t;
+    const a = (deg * Math.PI) / 180, tEnd = k === 0 ? Math.min(1, path.steps[0]?.t ?? 1) : path.steps[k - 1].t; // k=0: a short stub so the aim shows before any step
     const full = k >= path.steps.length ? (path.end === 'hit' ? tEnd : path.end === 'sky' ? Math.min(W, (H - EYE.y) / Math.sin(a)) : W) : tEnd;
     x.strokeStyle = P.title; x.lineWidth = 3; x.beginPath(); x.moveTo(X(EYE.x), Y(EYE.y)); x.lineTo(X(EYE.x + Math.cos(a) * full), Y(EYE.y + Math.sin(a) * full)); x.stroke();
     x.fillStyle = P.text; x.fillRect(X(EYE.x) - 5, Y(EYE.y) - 5, 10, 10);
