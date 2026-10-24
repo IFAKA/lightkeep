@@ -272,6 +272,8 @@ $(call tool,soil,t,$(LKT_) hal/hal_soil.c)
 $(call tool,storm,t,$(LKT_) hal/hal_storm.c)
 # build/sound [dir]: the soundtrack's loudness, key, DC, low end, aliasing, melodies, duck, echo, limiter
 $(call tool,sound,t,$(LKT_) hal/hal_sound.c)
+# build/sfxdump DIR: six UI sounds from audio.c as WAV (hal/sfx_dump.sh encodes them for the public page); not a check
+$(call tool,sfxdump,p,$(LKT_) hal/hal_sfxdump.c)
 # build/caves [seeds]: the caves as a player meets them
 $(call tool,caves,p,$(LKT_) hal/hal_caves.c)
 # build/gencost [seeds]: ns and hash4 calls a generated column (gen_column), on the Mac; the Pico's own count is ./prof.sh --update
