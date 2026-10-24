@@ -4,8 +4,8 @@
  * A creative world (seed 4242) is played through the real runner with scripted input: the frames written are what the game presented to the LCD
  * (the whole screen, HUD included), one per game frame at the game's own 30 fps. The clock is held at the scene's hour, as the capture scenes do.
  * usage: build/clips SCENE OUT.raw [FRAMES [SEED]]   scene: meadow_walk | night_torches | vista_turn | showreel | build_town [FRAMES SEED] | defend_night [FRAMES SEED NIGHT] | wildlife [FRAMES SEED ZONE] | title;  OUT.raw: 320x240 RGB24 frames
- * showreel is one take: a morning walk, the hour swept to dusk on the spot, a night walk with a torch in hand and far torches set ahead, a climb to
- * the high ground and a slow turn. Placed torches are real blocks the game lights; nothing is drawn but by the game.
+ * showreel is one take: a morning walk, the hour swept to dusk on the spot, a night walk with a torch in hand and far torches set ahead,
+ * a rain night with two bolts, the northern lights, the high ground at sunrise and a cave. Placed torches are real blocks the game lights; nothing is drawn but by the game.
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -467,28 +467,73 @@ int main(int argc, char **argv)
     for (int i = 0; i < 300; i++) { P.vy = 0; P.vx = P.vz = 0; P.fall_top = P.y; P.flying = vista; at_hour(hour); input_t in = {0}; runner_step(in); }
     toast_clear();
     if (reel) {
-        /* one take, 30 fps, 21.5 s, a steady film: no steering (one clear heading chosen before the take), CALM view (no bob), the eye eased and never steered.
+        /* one take, 30 fps, 30 s, a steady film: no steering (one clear heading chosen before the take), CALM view (no bob), the eye eased and never steered.
            0-2.5 s Shadows (morning, low sun, a bare trunk in the foreground, a very slow push-in), 2.5-7.5 s Day to night (the camera nearly still while the
-           hour sweeps 7.5 -> 19.5, then into dark), 7.5-12 s Torchlight (a walk between two torch posts, torch in hand), 12-15.5 s Far view
-           (up to the highest ground, one eased quarter turn, sunrise), 15.5-21.5 s Cave (a cut to the mouth of a cave at noon, a walk down into it past wall torches). CLIPS_LOG=file gets yaw, pitch, x, y, z per frame. */
+           hour sweeps 7.5 -> 19.5, then into dark), 7.5-12 s Torchlight (a walk between two torch posts, torch in hand), 12-17 s Storm (the
+           walk eases to a stop, rain comes up, two bolts forced with storm_strike: one 70 blocks off, one 600), 17-21.5 s Aurora (a cut to a polar night: the eye is flown
+           unseen to latitude 200+, a day whose roll is high, clear sky; a slow tilt up to the curtains; the game's own sky_aurora, no override), 21.5-25 s Far view
+           (up to the highest ground, one eased quarter turn, sunrise), 25-30 s Cave (a cut to the mouth of a cave at noon, a walk down into it past wall torches). CLIPS_LOG=file gets yaw, pitch, x, y, z per frame. */
         cur_slot = -1;                                             /* a take that is not saved: no "DAY 2, GAME SAVED" at the sunrise's day roll */
         FILE *lg = getenv("CLIPS_LOG") ? fopen(getenv("CLIPS_LOG"), "w") : NULL;
         float peakx = x, peakz = z, peaky = 0, sx = 0, sy = 0, sz = 0, syaw = 0, spit = 0, y0 = P.yaw, x0 = P.x, z0 = P.z;
-        const float T1 = 12.0f, T2 = 15.5f; const float WALK = 90.0f, CAVEWALK = 80.0f;
+        const float TS = 12.0f, TA = 17.0f, T1 = 21.5f, T2 = 25.0f; const float WALK = 90.0f, CAVEWALK = 80.0f;   /* storm 12-17, aurora 17-21.5, far view 21.5-25, cave 25-30 */
+        float auyaw = 0; int au_ok = 0;
         for (int f = 0; f < frames; f++) {
             input_t in = {0}; float t = (float)f / 30.0f;
             if (t < 2.5f) at_hour(6.7f);
             else if (t < 7.5f) { float u = (t - 2.5f) / 5.0f; at_hour(6.7f + u * 12.8f); }                 /* linear: the shadow turns at a steady rate */
             else if (t < 8.5f) at_hour(19.5f + (t - 7.5f) * 3.5f);                                        /* dusk into dark in a second, then night */
-            else if (t < T1) at_hour(23.0f);
+            else if (t < TA) at_hour(23.0f);
+            else if (t < T1) at_hour(1.0f);
             else if (t >= T2) at_hour(12.0f);
-            else { float h = t < T1 + 0.5f ? 23.0f + (t - T1) * 10.0f : 5.2f + (t - T1 - 0.5f) * 2.2f; if (t >= T1 + 0.5f && h > 10.0f) h = 10.0f; at_hour(h >= 24 ? h - 24 : h); }
+            else { float h = t < T1 + 0.5f ? 1.0f + (t - T1) * 8.4f : 5.2f + (t - T1 - 0.5f) * 2.2f; if (t >= T1 + 0.5f && h > 10.0f) h = 10.0f; at_hour(h >= 24 ? h - 24 : h); }
             if (f == (int)(7.5f * 30)) { P.sel = 7; int nt = far_torches(P.x, P.z, P.yaw, 9.0f, 3.6f); if (getenv("CLIPS_SUN")) fprintf(stderr, "posts %d\n", nt); }
-            if (t < T1) {
+            if (t < TA) {
                 float sp = t < 7.5f ? 0.0f : 127.0f;                                                       /* the push-in is a creep; the night walk a gentle step */
                 if (t < 7.5f) { float u = t / 7.5f; P.x = x0 + cosf(y0) * 0.9f * u; P.z = z0 + sinf(y0) * 0.9f * u; P.vx = P.vz = 0; }   /* 0.12 blocks/s */
-                else { float r = (t - 7.5f) / 1.2f; if (r > 1) r = 1; in.ly = (int8_t)(WALK * r * r * (3 - 2 * r)); }
+                else { float r = (t - 7.5f) / 1.2f; if (r > 1) r = 1; float q = t < TS ? 1.0f : 1.0f - (t - TS) / 2.5f; if (q < 0) q = 0; in.ly = (int8_t)(WALK * r * r * (3 - 2 * r) * q * q * (3 - 2 * q)); }
                 P.yaw = y0; P.pitch = -0.15f;
+                if (t >= TS) {                                  /* the storm: rain comes up over a second and a half; the walk eases to a stop; the eye lifts a little. Two bolts forced on cue */
+                    float u = (t - TS) / (TA - TS), w = (t - TS) / 1.5f; if (w > 1) w = 1;
+                    climate_hold((int)(255.0f * w), 0);
+                    P.pitch = -0.15f + 0.17f * (u * u * (3 - 2 * u));
+                    if (f == (int)((TS + 2.0f) * 30)) storm_strike((int)(P.x + cosf(y0) * 70.0f), (int)(P.z + sinf(y0) * 70.0f), 70, 0x1234567u);
+                    if (f == (int)((TS + 3.6f) * 30)) storm_strike((int)(P.x + cosf(y0) * 600.0f), (int)(P.z + sinf(y0) * 600.0f), 600, 0x7654321u);
+                }
+            }
+            if (f == (int)(TA * 30)) {                          /* a cut to a polar night: the sky cleared, a night of the northern lights (a day whose roll is high), the land at the pole's latitude.
+                                                                   The eye is flown there unseen (the window streams with it, as the far view's flight does), then set down facing the pole */
+                climate_hold(0, -1);
+                int day = 1; for (; day < 4000; day++) if ((hash4(day, 0, 0, 91) & 255) >= 240) break;
+                M.day = (uint32_t)day;
+                float pz = climate_lat((int)P.z + 8) > climate_lat((int)P.z - 8) ? 1.0f : -1.0f;
+                P.flying = true;
+                for (int i = 0; i < 6000 && climate_lat((int)P.z) < 200; i++) {
+                    P.z += pz * 2.0f; P.vx = P.vz = P.vy = 0; P.fall_top = P.y; P.flying = true; at_hour(1.0f);
+                    input_t zi = {0}; runner_step(zi);
+                    if (lg && i % 100 == 0) fprintf(lg, "# fly %d z %.1f lat %d\n", i, (double)P.z, climate_lat((int)P.z));
+                }
+                {                                               /* open ground: dry, nothing overhead, no tree or wall within 4 blocks that would crowd the sky toward the pole */
+                    int bx = (int)P.x, bz = (int)P.z, bc = 1 << 30;
+                    for (int dx = -14; dx <= 14; dx++) for (int dz = -14; dz <= 14; dz++) {
+                        int tx = (int)P.x + dx, tz = (int)P.z + dz;
+                        if (!in_window(tx - 5, tz - 5) || !in_window(tx + 5, tz + 5)) continue;
+                        int h = height_at(tx, tz), c = dx * dx + dz * dz;
+                        if (get(tx, h, tz) == WATER || get(tx, h + 1, tz) == WATER) c += 100000;
+                        for (int ax = -4; ax <= 4; ax++) for (int az = -4; az <= 4; az++) for (int y = h + 1; y <= h + 14; y++) if (get(tx + ax, y, tz + az) != AIR) c += 400;
+                        if (c < bc) { bc = c; bx = tx; bz = tz; }
+                    }
+                    P.x = (float)bx + 0.5f; P.z = (float)bz + 0.5f;
+                }
+                int gh2 = height_at((int)P.x, (int)P.z);
+                P.flying = false; P.y = (float)gh2 + 1.0f; P.vx = P.vz = P.vy = 0; P.fall_top = P.y;
+                auyaw = pz > 0 ? 1.5708f : -1.5708f; P.yaw = auyaw; P.pitch = -0.02f; sx = P.x;
+                for (int i = 0; i < 60; i++) { P.vy = 0; P.vx = P.vz = 0; P.fall_top = P.y; P.yaw = auyaw; at_hour(1.0f); input_t zi = {0}; runner_step(zi); toast_clear(); }
+                au_ok = sky_aurora(); if (getenv("CLIPS_SUN")) fprintf(stderr, "wet %d space %d tod %u aurora %d lat %d day %d at %.1f %.1f ground %d\n", climate_wet(), (int)mood.space, (unsigned)M.tod, au_ok, climate_lat((int)P.z), day, (double)P.x, (double)P.z, gh2);
+            }
+            if (t >= TA && t < T1) {                            /* the aurora: the eye tilts up to the curtains, eased */
+                float u = (t - TA) / (T1 - TA); u = u * u * u * (u * (u * 6 - 15) + 10);
+                P.yaw = auyaw; P.pitch = -0.02f + 0.34f * u; toast_clear(); P.vx = P.vz = 0; P.fall_top = P.y;
             }
             if (f == (int)(T1 * 30)) {                         /* find the highest ground in the made window and fly there */
                 int bh = 0;

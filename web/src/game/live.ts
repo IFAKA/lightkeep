@@ -4,9 +4,9 @@ import { sfx } from './audio';
 
 interface Showreel { duration: number; chapters: { id: string; label: string; start: number; end: number }[] }
 // the hour of the in-game day at the start and end of each chapter, from the clip's notes (DATA.md): the hour is swept 6.7 to 19.5
-// in "Day to night"; the far view is a sunrise and the cave is at noon. Torchlight carries on from 19.5 (after dusk).
-const HOURS: Record<string, [number, number]> = { shadows: [6.7, 6.7], daynight: [6.7, 19.5], torchlight: [19.5, 19.5], farview: [6.3, 6.3], cave: [12, 12] };
-const WORD = (hr: number) => (hr < 11 ? 'Morning' : hr < 15 ? 'Midday' : hr < 18 ? 'Afternoon' : hr < 19.2 ? 'Dusk' : 'Night');
+// in "Day to night"; Torchlight carries on from 19.5 (after dusk), the storm is at 23, the aurora at 1 (night); the far view is a sunrise and the cave is at noon.
+const HOURS: Record<string, [number, number]> = { shadows: [6.7, 6.7], daynight: [6.7, 19.5], torchlight: [19.5, 19.5], storm: [23, 23], aurora: [1, 1], farview: [6.3, 6.3], cave: [12, 12] };
+const WORD = (hr: number) => (hr < 5 ? 'Night' : hr < 11 ? 'Morning' : hr < 15 ? 'Midday' : hr < 18 ? 'Afternoon' : hr < 19.2 ? 'Dusk' : 'Night');
 
 const css = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
