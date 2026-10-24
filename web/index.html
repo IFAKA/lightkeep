@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LIGHTKEEP: a living 3D block world in 400 KB, 30 times a second</title>
+<title>LIGHTKEEP: a living 3D block world in 400 KB</title>
 <meta name="description" content="See how a block-world game with light, shadow and a far horizon fits in 400 KB of RAM and a 33.3 ms frame on a Raspberry Pi Pico 2. Real frames, pass by pass. Not released yet.">
 <meta name="theme-color" content="#15120f">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/data/clips/meadow_walk.jpg" as="image" fetchpriority="high">
+<link rel="preload" href="/data/clips/showreel.jpg" as="image" fetchpriority="high">
 <link rel="canonical" href="__SITE_URL__/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="LIGHTKEEP: a living 3D block world in 400 KB, 30 times a second">
@@ -25,67 +25,69 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar" id="bar">
   <a class="brand" href="#top" aria-label="LIGHTKEEP, top"><svg viewBox="0 0 32 32" width="18" height="18" aria-hidden="true"><path d="M16 3l10 10-10 16L6 13z" fill="currentColor"/></svg><span data-brand>LIGHTKEEP</span></a>
-  <nav aria-label="Modules"><ol id="nav"></ol></nav>
-  <a class="notify" data-mailto href="#notify">Tell me when it ships</a>
+  <nav aria-label="Sections"><ol id="nav"></ol></nav>
+  <a class="notify" data-mailto href="#notify">Get notified</a>
   <span class="progress" id="progress" aria-hidden="true"></span>
 </header>
 <main id="main">
 <section id="top" class="hero" data-mod="hero" aria-labelledby="hero-h">
-  <div class="media">
-    <video id="hero-video" muted loop playsinline preload="metadata" poster="/data/clips/meadow_walk.jpg" width="960" height="720" aria-label="Eight-second recording of the real engine: a walk across a meadow, no cuts" data-src="/data/clips/meadow_walk.mp4"></video>
-    <span class="rec">recording of the real engine</span>
-  </div>
   <div class="copy">
-    <p class="kicker"><span data-brand>LIGHTKEEP</span> · one frame, taken apart</p>
-    <h1 id="hero-h">400&nbsp;KB.<br><em>33.3&nbsp;ms.</em><br>One living world.</h1>
-    <p class="lede">A block world with sun, shadows, torchlight and a far horizon, drawn on a Raspberry Pi Pico 2. Below, one real frame taken apart pass by pass, so you can see where every millisecond goes. The game is not out yet.</p>
-    <div class="ro-slot"></div>
+    <p class="kicker"><span data-brand>LIGHTKEEP</span></p>
+    <h1 id="hero-h">A living world in 400&nbsp;KB.</h1>
+    <p class="lede">A 3D block world on a Raspberry Pi Pico 2. Not out yet.</p>
+    <p class="cta"><a class="notify big" data-mailto href="#notify">Get notified</a></p>
   </div>
+  <div class="media">
+    <img id="hero-poster" src="/data/clips/showreel.jpg" width="960" height="720" alt="A walk through the world, a frame from the real engine" fetchpriority="high" decoding="async">
+    <video id="hero-video" muted loop playsinline preload="none" width="960" height="720" aria-label="Recording of the real engine" data-src="/data/clips/showreel.mp4" data-fallback="/data/clips/meadow_walk.mp4"></video>
+    <span class="rec">Recording of the real engine</span>
+  </div>
+  <div class="chapters" id="chapters" role="group" aria-label="Chapters" hidden></div>
 </section>
 
 <section class="mod" id="clips" data-mod="clips" aria-labelledby="clips-h">
-  <header class="mh reveal"><span class="no">01</span><h2 id="clips-h" data-nav="Recordings">See it run</h2><p>Three short recordings straight from the engine: day, night, and the view from a hill. No mock-ups, no edits.</p></header>
+  <header class="mh reveal"><h2 id="clips-h" data-nav="Watch">See it run.</h2><p>Real recordings, straight from the engine.</p></header>
   <div class="stage"></div>
-</section>
-
-<section class="mod" id="budget" data-mod="budget" aria-labelledby="budget-h">
-  <header class="mh reveal"><span class="no">02</span><h2 id="budget-h" data-nav="Budget">Where does a frame's 33.3 ms go?</h2><p>30 frames a second leaves 33.3 ms per frame, and the RAM is 409,600 bytes. Scrub a recorded walk and watch the time spent, frame by frame.</p></header>
-  <div class="stage"></div>
-</section>
-
-<section class="mod" id="teardown" data-mod="teardown" aria-labelledby="teardown-h">
-  <header class="mh reveal"><span class="no">03</span><h2 id="teardown-h" data-nav="Teardown">Take one frame apart</h2><p>Drag the wipe to peel a real frame back to its passes. Solo a layer, inspect any pixel, see which rays were really traced.</p></header>
-  <div class="stage"></div>
-  <p class="midcta">That was one frame of thirty a second. <a data-mailto href="#notify">Tell me when the game ships</a>.</p>
 </section>
 
 <section class="mod" id="world" data-mod="world" aria-labelledby="world-h">
-  <header class="mh reveal"><span class="no">04</span><h2 id="world-h" data-nav="World">How the world appears as you walk</h2><p>Nothing is stored. The world is made one row at a time just ahead of the player, and fog hides the edge. Replay a walk and watch it grow.</p></header>
-  <div class="stage"></div>
-</section>
-
-<section class="mod" id="far" data-mod="far" aria-labelledby="far-h">
-  <header class="mh reveal"><span class="no">05</span><h2 id="far-h" data-nav="Far view">How far can it see, and at what price?</h2><p>Close up, rays step through real blocks. Farther out they cross a coarse height grid and end in fog. Try the real build settings and see what each costs.</p></header>
+  <header class="mh reveal"><h2 id="world-h" data-nav="World">World, made as you walk.</h2><p>Terrain appears just ahead of you.</p></header>
   <div class="stage"></div>
 </section>
 
 <section class="mod" id="light" data-mod="light" aria-labelledby="light-h">
-  <header class="mh reveal"><span class="no">06</span><h2 id="light-h" data-nav="Light">How light and shadow are made</h2><p>Every face gets one light level. The sun's shadow is a short march toward the sun, checked at seven marks. Pick a pixel and follow it.</p></header>
+  <header class="mh reveal"><h2 id="light-h">Every pixel, lit.</h2><p>Slide to compare, tap any pixel to follow its shadow.</p></header>
   <div class="stage"></div>
 </section>
 
+<section class="mod" id="far" data-mod="far" aria-labelledby="far-h">
+  <header class="mh reveal"><h2 id="far-h">See far.</h2><p>Pick a setting and see what distance costs.</p></header>
+  <div class="stage"></div>
+</section>
+
+<section class="mod bleed" id="teardown" data-mod="teardown" aria-labelledby="teardown-h">
+  <header class="mh reveal"><h2 id="teardown-h" data-nav="Frame">Peel a frame apart.</h2><p>Drag across the picture, pass by pass.</p></header>
+  <div class="stage"></div>
+  <p class="midcta">That was one frame of thirty a second. <a data-mailto href="#notify">Get notified</a>.</p>
+</section>
+
 <section class="mod" id="dirty" data-mod="dirty" aria-labelledby="dirty-h">
-  <header class="mh reveal"><span class="no">07</span><h2 id="dirty-h" data-nav="Redraw">The cheapest pixel is the one you skip</h2><p>Only what changed is redrawn. Stand still and almost nothing is; move and all of it is. See it per scene.</p></header>
+  <header class="mh reveal"><h2 id="dirty-h">Skip what stayed the same.</h2><p>Only changed pixels are redrawn.</p></header>
   <div class="stage"></div>
 </section>
 
 <section class="mod" id="textures" data-mod="textures" aria-labelledby="textures-h">
-  <header class="mh reveal"><span class="no">08</span><h2 id="textures-h" data-nav="Textures">Textures that are grown, not stored</h2><p>Every 16x16 tile is grown by a small process, so none is painted or saved. Press Grow it and watch one appear.</p></header>
+  <header class="mh reveal"><h2 id="textures-h">Grown, not stored.</h2><p>Press Grow it and watch a tile appear.</p></header>
+  <div class="stage"></div>
+</section>
+
+<section class="mod" id="budget" data-mod="budget" aria-labelledby="budget-h">
+  <header class="mh reveal"><h2 id="budget-h" data-nav="Budget">33.3 ms.</h2><p>Scrub a walk and watch every frame&rsquo;s cost.</p></header>
   <div class="stage"></div>
 </section>
 
 <section class="mod" id="proof" data-mod="proof" aria-labelledby="proof-h">
-  <header class="mh reveal"><span class="no">09</span><h2 id="proof-h" data-nav="Proof">What is measured, and what is not</h2><p>Where the cycles go on a model of the chip, and the limits of that model, stated plainly.</p></header>
+  <header class="mh reveal"><h2 id="proof-h" data-nav="Fine print">The fine print.</h2><p>Where the cycles go, and what we do not claim.</p></header>
   <div class="stage"></div>
 </section>
 </main>
@@ -93,16 +95,15 @@
 <footer class="foot" id="notify" aria-labelledby="notify-h">
   <div class="foot-in">
     <h2 id="notify-h">Want to play it?</h2>
-    <p>It is still being built, so there is nothing to play yet. Leave your address and you get one email when it ships. Nothing else, and no list I sell.</p>
+    <p>Not out yet. Get one email when it is.</p>
     <form id="notify-form" novalidate>
-      <label for="notify-email">Your email</label>
+      <label class="sr" for="notify-email">Your email</label>
       <div class="row">
         <input id="notify-email" type="email" autocomplete="email" placeholder="you@example.com">
-        <button type="submit">Tell me when it ships</button>
+        <button type="submit">Get notified</button>
       </div>
-      <p class="small">This opens your own mail app with the note written for you; nothing is sent from this page. Prefer to write yourself? <a data-mailto href="#notify" data-mailto-text></a></p>
+      <p class="small">Opens your mail app. Nothing is sent from this page.</p>
     </form>
-    <p class="small credits">Built with Vite, TypeScript, GSAP, Lenis, WebGL. Type: Bricolage Grotesque and JetBrains Mono (SIL OFL). No analytics, no cookies, no tracking. <span data-brand>LIGHTKEEP</span> is a working name.</p>
   </div>
 </footer>
 <script type="module" src="/src/main.ts"></script>

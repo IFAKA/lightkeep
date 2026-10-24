@@ -1,6 +1,6 @@
-import { FACTS } from '../config';
+import { FACTS, NAME } from '../config';
 import { json, type Budget } from '../lib/data';
-import { h, fitCanvas, fmt, fmtI, clamp } from '../lib/dom';
+import { h, fitCanvas, fmt, fmtI, clamp, more } from '../lib/dom';
 
 interface Node { name: string; value: number; cycles: number; children?: Node[]; color: string }
 interface Rect { n: Node; x: number; y: number; w: number; h: number }
@@ -32,16 +32,24 @@ export default async function init(stage: HTMLElement) {
   else root.children = groups.get('')!.map((c, i) => ({ ...c, color: COLORS[i % COLORS.length] }));
   let path: Node[] = [root], rects: Rect[] = [], sel = 0;
 
-  const cv = h('canvas', { class: 'tmcv', tabindex: 0, role: 'application', 'aria-label': 'Treemap of where the frame goes. Arrow keys move, Enter opens, Escape goes up.' });
+  const cv = h('canvas', { class: 'tmcv', tabindex: 0, role: 'application', 'aria-label': 'Treemap of where the frame goes. Arrow keys move, Enter opens, Escape goes up.', title: 'Click or press Enter to open, Escape to go up' });
   const crumb = h('div', { class: 'crumb' }); const info = h('div', { class: 'val', role: 'status', 'aria-live': 'polite' });
   const total = b.functions.reduce((a, f) => a + f.cycles, 0);
-  stage.append(h('div', { class: 'pf-grid' }, h('div', {}, crumb, cv, h('p', { class: 'hint' }, 'Area is share of the frame. Click or press Enter to open a group, Escape to go up.')),
-    h('div', {}, h('div', { class: 'lbl', text: 'selected' }), info, h('div', { class: 'methods', style: 'margin-top:26px' }, h('h3', { text: 'How this is known' }),
+  const limits = ['Timings come from a model of the Pico 2.', 'The game has never run on a real board.', 'Only 160 x 120 rays are traced; the rest is filled in.', 'Fog changes colour, not work: it saves nothing.', 'Light is one level per face: no sun, torch or ambient split.'];
+  stage.append(h('div', { class: 'pf-grid' },
+    h('div', {}, crumb, cv),
+    h('div', {}, h('div', { class: 'lbl', text: 'Selected' }), info,
+      h('ul', { class: 'limits' }, ...limits.map((t) => h('li', { text: t }))))),
+    more(h('div', { class: 'methods' }, h('h3', { text: 'How this is known' }),
       h('ul', {}, h('li', { text: 'Cost is counted in instructions under QEMU and turned into time by a model of the Pico 2 that is known to under-count flash stalls. The game has never run on a board; a real board decides.' }),
-        h('li', { text: `Every frame's dirty rectangles are checked against a full render over ${fmtI(FACTS.checkedFrames)} frames.` }),
+        h('li', { text: `Every frame's dirty rectangles are checked against a full render over ${fmtI(FACTS.checkedFrames)} frames. In the 300-frame runs a partial redraw never happened.` }),
         h('li', { text: 'The shadow march costs +3.3% of a frame on average and +9.2% on the worst, on that model.' }),
         h('li', { text: `RAM is held under ${fmtI(FACTS.ramBudget)} B by the build itself: over it, the binary is deleted.` }),
-        h('li', { text: `The listed functions total ${fmt(total / 1e6, 1)} M cycles in a drawn frame of the walk scene (self cycles, median over 200 frames).` }))))));
+        h('li', { text: `The listed functions total ${fmt(total / 1e6, 1)} M cycles in a drawn frame of the walk scene (self cycles, median over 200 frames).` }),
+        h('li', { text: 'The renderer traces a coarse lattice of rays (160 x 120 positions, 2 x 2 pixels each) and fills the cells between. The teardown passes hold what the traced rays found, copied to the nearest pixels. There is no heat pass and no per-sprite depth.' }),
+        h('li', { text: 'The numbers on this page come from recordings and captured frames, not a live feed.' }),
+        h('li', { text: 'Treemap: area is share of the frame. Click or press Enter to open a group, Escape to go up.' }))),
+      h('p', { class: 'small credits', text: 'Built with Vite, TypeScript, GSAP, Lenis, WebGL. Type: Bricolage Grotesque and JetBrains Mono (SIL OFL). No analytics, no cookies, no tracking. ' + NAME + ' is a working name.' })));
 
   const x = cv.getContext('2d')!;
   const layout = () => { const n = path[path.length - 1]; const W = cv.width, H = cv.height; rects = squarify(n.children ?? [n], 0, 0, W, H); sel = clamp(sel, 0, Math.max(0, rects.length - 1)); };

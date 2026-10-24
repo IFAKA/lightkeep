@@ -1,6 +1,6 @@
 import { FACTS, SCENES, SCENE_LABEL } from '../config';
 import { meta, pix, toCanvas, type Meta, type Pix } from '../lib/data';
-import { h, clamp, fitCanvas, fmt, loop, reduced } from '../lib/dom';
+import { h, clamp, fitCanvas, loop, reduced, more } from '../lib/dom';
 import { PASSES } from '../lib/passes';
 
 const STEPS: number[] = [...FACTS.sunMarks];
@@ -23,27 +23,30 @@ export default async function init(stage: HTMLElement) {
   let cur = sc[0], px = new Map<string, Pix>(), cols = new Map<string, HTMLCanvasElement>(), fin: HTMLCanvasElement = document.createElement('canvas');
   let part = 'light', split = 0.5, steps = 7, px0 = 160, py0 = 120, playing = false, acc = 0;
 
-  // block A: wipe
+  // left: wipe between the final frame and one light pass
   const wcv = h('canvas', { role: 'img', 'aria-label': 'Final frame against one light component' });
   const div = h('div', { class: 'div', style: 'left:0' });
-  const wbox = h('div', { class: 'lt-cv', tabindex: 0 }, wcv, div);
+  const tagL = h('span', { class: 'tag b' }), tagR = h('span', { class: 'tag a', text: 'Final' });
+  const wbox = h('div', { class: 'lt-cv', tabindex: 0, title: 'Drag, or use the arrow keys, to compare', 'aria-label': 'Wipe between the final frame and a light pass. Left and right arrow keys move it.' }, wcv, div, tagL, tagR);
   const sceneSeg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Scene' });
   const partSeg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Light component' });
   const sl = h('input', { type: 'range', min: 0, max: 1, step: 0.005, value: split, 'aria-label': 'Wipe position' }) as HTMLInputElement;
-  const cap = h('p', { class: 'hint lt-help', role: 'status' });
-  // block B: march
-  const mcv = h('canvas', { role: 'img', tabindex: 0, 'aria-label': 'Sun shadow march drawn over the frame. Arrow keys move the start pixel.', style: 'cursor:crosshair' });
+  // right: the sun march from a picked pixel
+  const mcv = h('canvas', { role: 'img', tabindex: 0, 'aria-label': 'Sun shadow march drawn over the frame. Arrow keys move the start pixel.', title: 'Tap a pixel, or use the arrow keys (shift: 1 px)', style: 'cursor:crosshair' });
   const mbox = h('div', { class: 'lt-cv' }, mcv);
   const stepSl = h('input', { type: 'range', min: 0, max: STEPS.length, step: 1, value: steps, 'aria-label': 'March steps shown' }) as HTMLInputElement;
-  const playB = h('button', { class: 'btn', type: 'button', text: 'Play the march' });
+  const playB = h('button', { class: 'btn', type: 'button', text: 'Play march' });
   const info = h('div', { class: 'val', role: 'status', 'aria-live': 'polite' });
+  const lightWhat = PASSES.find((p) => p.id === 'light')!.what, shWhat = PASSES.find((p) => p.id === 'shadow')!.what;
   stage.append(
-    h('div', { class: 'lt-block' }, h('div', { class: 'lt-row' }, sceneSeg, partSeg), wbox, h('div', { class: 'lt-help' }, sl), cap),
-    h('div', { class: 'lt-block' },
-      h('h3', { class: 'lbl', style: 'max-width:960px;margin:0 auto 10px', text: 'The sun shadow, step by step' }),
-      h('div', { class: 'lt-row' }, h('p', { style: 'margin:0;max-width:56ch;color:var(--mute);font-size:15px', text: `From a lit face the sun march looks toward the sun. The renderer looks at seven marks along the way: four short ones to 4 blocks, then 9.5 and 23. A shadowed face keeps ${FACTS.shadowKeep[0]}/${FACTS.shadowKeep[1]} of its light (${fmt((FACTS.shadowKeep[0] / FACTS.shadowKeep[1]) * 100, 0)}%).` }), h('div', { style: 'display:flex;gap:12px;align-items:center' }, playB)),
-      mbox, h('div', { class: 'lt-help' }, h('label', { class: 'lbl' }, 'steps shown ', stepSl), info,
-        h('p', { class: 'hint', text: 'Click or use arrow keys (shift: 1 px) to pick a pixel. Schematic: the seven distances are the renderer\'s own; the direction and spacing on screen are drawn, not projected.' }))));
+    h('div', { class: 'lt-row' }, sceneSeg),
+    h('div', { class: 'lt-pair' },
+      h('div', { class: 'lt-block' }, h('div', { class: 'lt-row' }, partSeg), wbox, h('div', { class: 'lt-help' }, sl)),
+      h('div', { class: 'lt-block' }, h('div', { class: 'lt-row' }, h('span', { class: 'lbl', text: 'Sun shadow, seven marks' }), playB), mbox, h('div', { class: 'lt-help' }, h('label', { class: 'lbl' }, 'Steps ', stepSl), info))),
+    more(`Light: ${lightWhat}. Sun shadow: ${shWhat}.`,
+      `From a lit face the sun march looks toward the sun. The renderer looks at seven marks along the way: four short ones to 4 blocks, then 9.5 and 23. A shadowed face keeps ${FACTS.shadowKeep[0]}/${FACTS.shadowKeep[1]} of its light (${Math.round((FACTS.shadowKeep[0] / FACTS.shadowKeep[1]) * 100)}%).`,
+      'The march is a schematic: the seven distances are the renderer\'s own; the direction and spacing on screen are drawn, not projected.',
+      'Keys: click or use the arrow keys to pick a pixel (shift: 1 px); the arrow keys also move the wipe.'));
 
   const partsAvail = () => PARTS.filter((p) => px.has(p));
   const wx = wcv.getContext('2d')!, mx = mcv.getContext('2d')!;
@@ -53,7 +56,7 @@ export default async function init(stage: HTMLElement) {
     wx.drawImage(c, 0, 0, W, H);
     wx.save(); wx.beginPath(); wx.rect(split * W, 0, W, H); wx.clip(); wx.drawImage(fin, 0, 0, W, H); wx.restore();
     div.style.left = split * 100 + '%'; div.hidden = false;
-    const l = PASSES.find((p) => p.id === part)!; cap.textContent = `Left: ${l.label} (${l.what}). Right: the final frame.`;
+    const l = PASSES.find((p) => p.id === part)!; tagL.textContent = l.label; tagL.hidden = split < 0.12; tagR.hidden = split > 0.88;
   }
   function drawM() {
     const W = mcv.width, H = mcv.height, k = W / 320; mx.imageSmoothingEnabled = false; mx.clearRect(0, 0, W, H); mx.drawImage(fin, 0, 0, W, H);
@@ -72,8 +75,8 @@ export default async function init(stage: HTMLElement) {
     // sun glyph at the far end
     const sx = X + ux * pos(23) + 30 * k, sy = Y + uy * pos(23) - 18 * k; if (steps === STEPS.length && sx < W - 12 && sy > 12) { mx.fillStyle = '#ffd08a'; mx.beginPath(); mx.arc(sx, sy, 8 * k, 0, 7); mx.fill(); }
     const s = px.get('shadow'); let st = 'not tested';
-    if (s) { const v = s.d[(py0 * 320 + px0) * 4]; st = v > 200 ? `shadowed: keeps ${FACTS.shadowKeep[0]}/${FACTS.shadowKeep[1]} of its light` : v < 40 ? 'lit: the march found open sky' : 'not tested (night, sky-lit, or torch-lit)'; }
-    info.textContent = `pixel ${px0}, ${py0} · ${steps ? `reach ${STEPS[steps - 1]} blocks in ${steps} step${steps > 1 ? 's' : ''}` : 'no steps yet'} · result at this pixel: ${st}`;
+    if (s) { const v = s.d[(py0 * 320 + px0) * 4]; st = v > 200 ? 'shadowed' : v < 40 ? 'lit' : 'not tested'; }
+    info.textContent = `${steps ? `${STEPS[steps - 1]} blocks` : 'no steps'} · ${st}`;
   }
   const redraw = () => { drawW(); drawM(); };
   fitCanvas(wcv, drawW); fitCanvas(mcv, drawM);
@@ -97,9 +100,9 @@ export default async function init(stage: HTMLElement) {
   const pickM = (e: PointerEvent) => { const r = mcv.getBoundingClientRect(); px0 = clamp(Math.floor(((e.clientX - r.left) / r.width) * 320), 0, 319); py0 = clamp(Math.floor(((e.clientY - r.top) / r.height) * 240), 0, 239); drawM(); };
   mcv.addEventListener('pointerdown', (e) => { mcv.setPointerCapture(e.pointerId); pickM(e); mcv.onpointermove = pickM; }); mcv.addEventListener('pointerup', () => (mcv.onpointermove = null));
   mcv.addEventListener('keydown', (e) => { const s = e.shiftKey ? 1 : 8; const m: Record<string, [number, number]> = { ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, -s], ArrowDown: [0, s] }; const v = m[e.key]; if (v) { px0 = clamp(px0 + v[0], 0, 319); py0 = clamp(py0 + v[1], 0, 239); drawM(); e.preventDefault(); } });
-  stepSl.addEventListener('input', () => { steps = +stepSl.value; playing = false; playB.textContent = 'Play the march'; drawM(); });
-  playB.addEventListener('click', () => { if (reduced()) { steps = steps === STEPS.length ? 0 : steps + 1; stepSl.value = String(steps); drawM(); return; } playing = !playing; if (playing && steps === STEPS.length) steps = 0; playB.textContent = playing ? 'Pause' : 'Play the march'; });
-  loop(mbox, (_t, dt) => { if (!playing) return; acc += dt; if (acc > 520) { acc = 0; steps++; if (steps >= STEPS.length) { steps = STEPS.length; playing = false; playB.textContent = 'Play the march'; } stepSl.value = String(steps); drawM(); } });
+  stepSl.addEventListener('input', () => { steps = +stepSl.value; playing = false; playB.textContent = 'Play march'; drawM(); });
+  playB.addEventListener('click', () => { if (reduced()) { steps = steps === STEPS.length ? 0 : steps + 1; stepSl.value = String(steps); drawM(); return; } playing = !playing; if (playing && steps === STEPS.length) steps = 0; playB.textContent = playing ? 'Pause' : 'Play march'; });
+  loop(mbox, (_t, dt) => { if (!playing) return; acc += dt; if (acc > 520) { acc = 0; steps++; if (steps >= STEPS.length) { steps = STEPS.length; playing = false; playB.textContent = 'Play march'; } stepSl.value = String(steps); drawM(); } });
   await load(cur);
   return true;
 }

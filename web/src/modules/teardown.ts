@@ -1,7 +1,7 @@
 import { gsap } from 'gsap';
 import { SCENES, SCENE_LABEL } from '../config';
 import { meta, pix, type Meta, type Pix } from '../lib/data';
-import { h, clamp, fmt, fmtI, reduced, whenVisible } from '../lib/dom';
+import { h, clamp, fmt, fmtI, reduced, whenVisible, more } from '../lib/dom';
 import { PASSES, KIND_NAMES, depthBlocks, gray, rgb, hex, type PassDef } from '../lib/passes';
 
 const VS = `#version 300 es
@@ -68,7 +68,7 @@ export default async function init(stage: HTMLElement) {
   const defs = (): PassDef[] => (cur ? PASSES.filter((d) => cur!.px.has(d.id)) : []);
 
   // ---- DOM ----
-  const view = h('div', { class: 'tdview', tabindex: 0, role: 'group', 'aria-label': 'Frame viewer. Arrow keys step passes, 1 to 9 solo a pass, I toggles the pixel inspector.' });
+  const view = h('div', { class: 'tdview', tabindex: 0, role: 'group', 'aria-label': 'Frame viewer. Arrow keys step passes, 1 to 9 solo a pass, I toggles the pixel inspector.', title: 'Drag to wipe · arrows: step passes · 1-9: solo · I: inspector' });
   const divEl = h('div', { class: 'div' }), tagA = h('span', { class: 'tag a' }), tagB = h('span', { class: 'tag b' }), cross = h('div', { class: 'cross' });
   cross.hidden = true;
   view.append(canvas, divEl, tagA, tagB, cross);
@@ -78,21 +78,29 @@ export default async function init(stage: HTMLElement) {
   const mBtn = (k: 'wipe' | 'stack', t: string) => { const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(S.mode === k), text: t }); b.addEventListener('click', () => { S.mode = k; sync(); }); modeSeg.append(b); return b; };
   const mWipe = mBtn('wipe', 'Wipe'), mStack = mBtn('stack', 'Stack');
   const slider = h('input', { type: 'range', min: 0, max: 1, step: 0.001, value: 0, 'aria-label': 'Pass scrubber', 'aria-valuetext': '' }) as HTMLInputElement;
-  const ticks = h('div', { class: 'ticks' });
-  const desc = h('p', { class: 'hint', role: 'status', 'aria-live': 'polite' });
+  const ticks = h('div', { class: 'chips', role: 'group', 'aria-label': 'Passes' });
+  const desc = h('p', { class: 'cap', role: 'status', 'aria-live': 'polite' });
   const metaEl = h('div', { class: 'meta' });
-  const list = h('ul', { class: 'stacklist' });
+  const mixWrap = h('label', { class: 'lbl' }, 'Blend ');
   const mix = h('input', { type: 'range', min: 0.1, max: 1, step: 0.05, value: S.mix, 'aria-label': 'Layer opacity in stack mode' }) as HTMLInputElement;
+  mixWrap.append(mix); mixWrap.hidden = true;
   const insp = h('div', { class: 'insp' });
-  const inspBtn = h('button', { class: 'btn', type: 'button', 'aria-pressed': 'false' }, 'Inspector ', h('span', { class: 'kbd', text: 'I' }));
+  const inspBtn = h('button', { class: 'btn', type: 'button', 'aria-pressed': 'false', title: 'Pixel inspector (I)', text: 'Inspect pixel' });
+  const passDocs = h('ul', {});
   stage.append(
-    h('div', { class: 'td-top' }, sceneSeg, modeSeg),
-    h('div', { class: 'grid2' },
-      h('div', {}, view, h('div', { class: 'scrub' }, slider, ticks), desc, metaEl,
-        h('p', { class: 'hint' }, h('span', { class: 'kbd', text: '←' }), ' ', h('span', { class: 'kbd', text: '→' }), ' step passes · ', h('span', { class: 'kbd', text: '1-9' }), ' solo · ', h('span', { class: 'kbd', text: 'I' }), ' inspector · drag the picture to wipe · shift+arrows move the inspector'),
-        h('p', { class: 'hint', text: 'Good to know: the renderer does not trace all 76,800 pixels. It traces a coarse lattice of rays (160 x 120 positions, 2 x 2 pixels each, corners every 4 rays and split to 2 where a cell needs it) and fills the cells between. The passes hold what the traced rays found, copied to the nearest pixels; the Traced rays pass shows which pixels were really traced.' })),
-      h('div', {}, h('div', { class: 'lbl', text: 'layers' }), list, h('div', { style: 'margin-top:10px' }, h('div', { class: 'lbl', text: 'stack opacity' }), mix), h('div', { style: 'margin-top:14px' }, inspBtn), insp)),
+    h('div', { class: 'td-top' }, sceneSeg),
+    view,
+    h('div', { class: 'scrub' }, slider),
+    ticks,
+    desc,
+    h('div', { class: 'td-top td-ctl' }, modeSeg, mixWrap, inspBtn),
+    insp,
+    more(metaEl,
+      'Keys: left and right arrows step passes, 1 to 9 solo a pass, I toggles the inspector, shift and the arrows move it. Drag the picture to wipe.',
+      'Good to know: the renderer does not trace all 76,800 pixels. It traces a coarse lattice of rays (160 x 120 positions, 2 x 2 pixels each, corners every 4 rays and split to 2 where a cell needs it) and fills the cells between. The passes hold what the traced rays found, copied to the nearest pixels; the Traced rays pass shows which pixels were really traced.',
+      passDocs),
   );
+  PASSES.forEach((d) => passDocs.append(h('li', { text: `${d.label}: ${d.what}.` })));
 
   // ---- drawing ----
   let raf = 0;
@@ -130,19 +138,16 @@ export default async function init(stage: HTMLElement) {
   new ResizeObserver(resize).observe(canvas);
 
   // ---- UI sync ----
-  const rows: { id: string; li: HTMLElement; eye: HTMLButtonElement; solo: HTMLButtonElement }[] = [];
+  const rows: { id: string; chip: HTMLButtonElement }[] = [];
   function buildList() {
-    list.replaceChildren(); ticks.replaceChildren(); rows.length = 0;
+    ticks.replaceChildren(); rows.length = 0;
     defs().forEach((d, i) => {
-      const eye = h('button', { class: 'mini', type: 'button', 'aria-pressed': 'false', 'aria-label': `on: show ${d.label} in the stack`, title: 'show in stack', text: 'on' });
-      const so = h('button', { class: 'mini', type: 'button', 'aria-pressed': 'false', 'aria-label': `S: solo ${d.label}`, title: 'solo (keys 1-9)', text: 'S' });
-      const nm = h('span', { class: 'nm' }, i < 9 ? h('kbd', { text: String(i + 1) }) : null, d.label);
-      const go = h('button', { class: 'btn', type: 'button', style: 'all:unset;cursor:pointer', title: d.what }); go.append(nm);
-      go.addEventListener('click', () => { S.mode = 'wipe'; S.solo = null; tweenTo(i); });
-      eye.addEventListener('click', () => { S.solo = null; S.mode = 'stack'; S.show.has(d.id) ? S.show.delete(d.id) : S.show.add(d.id); sync(); });
-      so.addEventListener('click', () => solo(i));
-      const li = h('li', {}, go, eye, so); list.append(li); rows.push({ id: d.id, li, eye, solo: so });
-      const t = h('button', { type: 'button', text: d.label.split(' ')[0], 'aria-label': `Go to pass ${d.label}` }); t.addEventListener('click', () => { S.mode = 'wipe'; S.solo = null; tweenTo(i); }); ticks.append(t);
+      const chip = h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', title: i < 9 ? `${d.what} (key ${i + 1} solos)` : d.what, text: d.label });
+      chip.addEventListener('click', () => {
+        if (S.mode === 'stack') { S.solo = null; S.show.has(d.id) ? S.show.delete(d.id) : S.show.add(d.id); sync(); }
+        else tweenTo(i);
+      });
+      ticks.append(chip); rows.push({ id: d.id, chip });
     });
     slider.max = String(Math.max(1, defs().length - 1));
   }
@@ -157,14 +162,11 @@ export default async function init(stage: HTMLElement) {
     slider.value = String(S.pos); slider.disabled = S.mode !== 'wipe';
     slider.setAttribute('aria-valuetext', `${ds[Math.min(ds.length - 1, Math.floor(S.pos))].label}${S.pos % 1 ? ' to ' + ds[Math.min(ds.length - 1, Math.ceil(S.pos))].label : ''}`);
     [mWipe, mStack].forEach((b, k) => b.setAttribute('aria-checked', String((k === 0) === (S.mode === 'wipe'))));
-    [...ticks.children].forEach((t, i) => t.toggleAttribute('aria-current', i === near && S.mode === 'wipe'));
     const vis = new Set(visible());
-    rows.forEach((r, i) => {
-      r.li.dataset.on = String(S.mode === 'wipe' ? i === near : vis.has(r.id)); r.li.classList.toggle('cur', S.mode === 'wipe' && i === near);
-      r.eye.setAttribute('aria-pressed', String(S.mode === 'stack' && !S.solo && S.show.has(r.id))); r.solo.setAttribute('aria-pressed', String(S.solo === r.id));
-    });
+    mixWrap.hidden = S.mode !== 'stack';
+    rows.forEach((r, i) => r.chip.setAttribute('aria-pressed', String(S.mode === 'wipe' ? i === near : vis.has(r.id))));
     const d = S.mode === 'wipe' ? ds[near] : S.solo ? ds.find((x) => x.id === S.solo)! : null;
-    desc.textContent = d ? `${d.label}: ${d.what}.` : 'Stack: the first shown layer is opaque, the others blend over it.';
+    desc.textContent = d ? `${d.label}. ${d.short}.` : 'Stack: tap passes to layer them.';
     redraw(); readout();
   }
   let tw: gsap.core.Tween | null = null;
@@ -193,7 +195,7 @@ export default async function init(stage: HTMLElement) {
   // ---- inspector ----
   function readout() {
     inspBtn.setAttribute('aria-pressed', String(S.insp)); cross.hidden = !(S.insp && S.has);
-    if (!S.insp || !cur) { insp.replaceChildren(h('p', { class: 'hint', text: 'Press I (or the button), then hover the picture.' })); return; }
+    insp.hidden = !S.insp; if (!S.insp || !cur) { insp.replaceChildren(); return; }
     const i = S.cy * 320 + S.cx, P = cur.px;
     cross.style.left = ((S.cx + 0.5) / 320) * 100 + '%'; cross.style.top = ((S.cy + 0.5) / 240) * 100 + '%';
     const dl = h('dl'); const row = (k: string, v: string, sw?: number[]) => { dl.append(h('dt', { text: k }), h('dd', {}, sw ? h('i', { class: 'sw', style: `background:${hex(sw)}` }) : null, v)); };
@@ -227,7 +229,7 @@ export default async function init(stage: HTMLElement) {
 
   async function setScene(id: string) {
     curId = id; scBtns.forEach((b, i) => b.setAttribute('aria-checked', String(avail[i].id === id)));
-    const a = avail.find((x) => x.id === id)!; desc.textContent = 'Loading passes...';
+    const a = avail.find((x) => x.id === id)!; desc.textContent = 'Loading...';
     const sd = await load(id, a.m); if (curId !== id) return;
     const prevId = defs()[Math.round(S.pos)]?.id; cur = sd;
     buildList();

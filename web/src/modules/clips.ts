@@ -1,17 +1,17 @@
 import { dataUrl } from '../lib/data';
-import { h, clamp, reduced } from '../lib/dom';
+import { h, clamp, reduced, more } from '../lib/dom';
 
 const CLIPS = [
-  { id: 'meadow_walk', label: 'Meadow walk', cap: 'Eight seconds of walking through a meadow in the morning sun. Watch the trees throw their shadows.' },
-  { id: 'night_torches', label: 'Night, torches', cap: 'Night, with one torch in the player’s hand. The light moves with them and shows the ground and the trees.' },
-  { id: 'vista_turn', label: 'Far vista', cap: 'From a hilltop, turning slowly. Most of what you see is the coarse far grid, land out to 56 blocks from a 784-byte grid.' },
+  { id: 'meadow_walk', label: 'Meadow walk', cap: 'Morning sun. Watch the trees throw shadows.' },
+  { id: 'night_torches', label: 'Night, torches', cap: 'One torch lights the night.' },
+  { id: 'vista_turn', label: 'Far vista', cap: 'The view from a hilltop.' },
 ] as const;
 const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 export default async function init(stage: HTMLElement) {
   const v = h('video', { playsinline: true, muted: true, loop: true, preload: 'none', width: 960, height: 720, 'aria-label': 'Recording of the real engine' }) as HTMLVideoElement;
   v.muted = true;
-  const view = h('div', { class: 'cl-view' }, v, h('span', { class: 'rec', text: 'recording of the real engine' }));
+  const view = h('div', { class: 'cl-view' }, v, h('span', { class: 'rec', text: 'Recording of the real engine' }));
   const play = h('button', { class: 'btn', type: 'button', 'aria-pressed': 'false', text: 'Play' });
   const sl = h('input', { type: 'range', min: 0, max: 1000, step: 1, value: 0, 'aria-label': 'Scrub the recording' }) as HTMLInputElement;
   const time = h('span', { class: 'time', text: '0:00 / 0:08' });
@@ -19,8 +19,10 @@ export default async function init(stage: HTMLElement) {
   const tabs = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Recording' });
   const tb = CLIPS.map((c, i) => { const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(i === 0), text: c.label }); b.addEventListener('click', () => pick(i, true)); tabs.append(b); return b; });
   stage.append(h('div', { class: 'clips' }, h('div', { class: 'cl-tabs' }, tabs), view, h('div', { class: 'cl-bar' }, play, sl, time), cap,
-    h('p', { class: 'hint' }, h('span', { class: 'kbd', text: 'Space' }), ' play/pause · ', h('span', { class: 'kbd', text: '←' }), ' ', h('span', { class: 'kbd', text: '→' }), ' 1 s · ', h('span', { class: 'kbd', text: '1' }), '-', h('span', { class: 'kbd', text: '3' }), ' switch · 8 seconds each, the frames the game drew, looping.')));
-  view.tabIndex = 0; view.setAttribute('role', 'group'); view.setAttribute('aria-label', 'Recording player. Space plays or pauses, arrows step a second, 1 to 3 switch recording.');
+    more('Eight seconds each, the frames the game drew, looping. Recordings, not a live feed.',
+      'On the hilltop, most of what you see is the coarse far grid: land out to 56 blocks from a 784-byte grid.',
+      'Keys: Space plays or pauses, the arrow keys step one second, 1 to 3 switch recording.')));
+  view.tabIndex = 0; view.setAttribute('role', 'group'); view.setAttribute('aria-label', 'Recording player. Space plays or pauses, arrows step a second, 1 to 3 switch recording.'); view.title = 'Space: play or pause · arrows: 1 s · 1-3: switch';
 
   const dur = () => (isFinite(v.duration) && v.duration > 0 ? v.duration : 8);
   const sync = () => { sl.value = String(Math.round((v.currentTime / dur()) * 1000)); time.textContent = `${mmss(v.currentTime)} / ${mmss(dur())}`; };

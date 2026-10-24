@@ -1,5 +1,5 @@
 import { json, type Textures } from '../lib/data';
-import { h, loop, hexOf, reduced, clamp } from '../lib/dom';
+import { h, loop, hexOf, reduced, clamp, more } from '../lib/dom';
 
 export default async function init(stage: HTMLElement) {
   const t = await json<Textures>('textures.json');
@@ -12,12 +12,13 @@ export default async function init(stage: HTMLElement) {
   const list = h('div', { class: 'tiles', role: 'group', 'aria-label': 'Tiles' });
   const sl = h('input', { type: 'range', min: 0, max: 1, step: 1, value: 0, 'aria-label': 'Growth step' }) as HTMLInputElement;
   const play = h('button', { class: 'btn', type: 'button', text: 'Grow it' });
-  const dbtn = h('button', { class: 'btn', type: 'button', 'aria-pressed': 'false', text: 'Show what changed' });
-  const info = h('div', { class: 'val', role: 'status', 'aria-live': 'polite' }), proc = h('p', { class: 'hint' }), px = h('div', { class: 'hint' });
+  const dbtn = h('button', { class: 'btn', type: 'button', 'aria-pressed': 'false', text: 'What changed' });
+  const info = h('div', { class: 'val', role: 'status', 'aria-live': 'polite' }), proc = h('p', { text: '' }), px = h('div', { class: 'hint', 'aria-live': 'off' });
   const thumbs = tiles.map((tl, i) => { const c = h('canvas', { width: t.tile_size || 16, height: t.tile_size || 16, 'aria-hidden': 'true' }); const b = h('button', { type: 'button', 'aria-pressed': String(i === 0) }, c, tl.name); b.addEventListener('click', () => { ti = i; si = 0; playing = false; upd(); }); list.append(b); return { b, c }; });
-  stage.append(h('div', { class: 'tx-grid' }, big, h('div', {}, h('div', { class: 'lbl', text: 'tile' }), list, h('div', { style: 'margin-top:22px' }, h('div', { class: 'lbl', text: 'growth step' }), sl,
-    h('div', { style: 'display:flex;gap:10px;margin:8px 0;flex-wrap:wrap' }, play, dbtn), info, proc, px),
-    h('div', { class: 'lbl', style: 'margin-top:22px', text: 'tiled 3x3, as it lies in the world' }), pv)));
+  stage.append(h('div', { class: 'tx-grid' }, big, h('div', {}, list, h('div', { style: 'margin-top:22px' }, sl,
+    h('div', { style: 'display:flex;gap:10px;margin:10px 0;flex-wrap:wrap' }, play, dbtn), info, px),
+    h('div', { class: 'lbl', style: 'margin-top:22px', text: 'In the world' }), pv)),
+    more(proc, 'Hover the tile, or use the arrow keys on it, for a pixel colour. "What changed" dims the pixels that did not change in the last step. The tile is shown 3 x 3, as it lies in the world.'));
 
   const img = (tl: Textures['tiles'][number], s: number, mark: Textures['tiles'][number]['steps'][number] | null) => {
     const n = t.tile_size || 16, d = new ImageData(n, n), cur = tl.steps[s].rgb;
@@ -41,15 +42,15 @@ export default async function init(stage: HTMLElement) {
   function upd() {
     const tl = tiles[ti], n = tl.steps.length; sl.max = String(n - 1); si = clamp(si, 0, n - 1); sl.value = String(si);
     let ch = 0; if (si > 0) for (let i = 0; i < S() * S(); i++) for (let k = 0; k < 3; k++) if (tl.steps[si].rgb[i * 3 + k] !== tl.steps[si - 1].rgb[i * 3 + k]) { ch++; break; }
-    info.textContent = `${tl.name} · ${tl.unit.replace(/_/g, ' ').trim() || 'step'} ${tl.steps[si].step} (${si + 1} of ${n}) · ${si ? ch + ' of ' + S() * S() + ' pixels changed' : 'the start'}`;
-    proc.textContent = tl.process + '. Recorded from the game\'s own grow code; the last step is the tile the game uses.';
+    info.textContent = `${tl.name} · step ${si + 1} of ${n}${si ? ' · ' + ch + ' pixels changed' : ''}`; info.title = `${tl.unit.replace(/_/g, ' ').trim() || 'step'} ${tl.steps[si].step}`;
+    proc.textContent = tl.name + ': ' + tl.process + '. Recorded from the game\'s own grow code; the last step is the tile the game uses.';
     play.textContent = playing ? 'Pause' : si === n - 1 ? 'Grow it again' : 'Grow it'; draw();
   }
   sl.addEventListener('input', () => { si = +sl.value; playing = false; upd(); });
   dbtn.addEventListener('click', () => { diff = !diff; dbtn.setAttribute('aria-pressed', String(diff)); draw(); });
   play.addEventListener('click', () => { if (reduced()) { si = (si + 1) % tiles[ti].steps.length; upd(); return; } playing = !playing; if (playing && si === tiles[ti].steps.length - 1) si = 0; upd(); });
   const at = (e: PointerEvent) => { const r = big.getBoundingClientRect(), n = S(); hover = clamp(Math.floor(((e.clientY - r.top) / r.height) * n), 0, n - 1) * n + clamp(Math.floor(((e.clientX - r.left) / r.width) * n), 0, n - 1); show(); };
-  const show = () => { const n = S(), v = tiles[ti].steps[si].rgb, i = hover; px.textContent = i < 0 ? 'Hover or use arrows on the tile for a pixel colour.' : `pixel ${i % n}, ${Math.floor(i / n)} · ${hexOf([v[i * 3], v[i * 3 + 1], v[i * 3 + 2]])}`; draw(); };
+  const show = () => { const n = S(), v = tiles[ti].steps[si].rgb, i = hover; px.textContent = i < 0 ? '' : `pixel ${i % n}, ${Math.floor(i / n)} · ${hexOf([v[i * 3], v[i * 3 + 1], v[i * 3 + 2]])}`; draw(); };
   big.addEventListener('pointermove', at); big.addEventListener('pointerleave', () => { hover = -1; show(); });
   big.addEventListener('keydown', (e) => { const n = S(), d: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -n, ArrowDown: n }; if (d[e.key] !== undefined) { hover = clamp((hover < 0 ? 0 : hover) + d[e.key], 0, n * n - 1); show(); e.preventDefault(); } });
   loop(stage, (_t, dt) => { if (!playing) return; acc += dt; if (acc > 650) { acc = 0; if (si < tiles[ti].steps.length - 1) si++; else playing = false; upd(); } });

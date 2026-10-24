@@ -34,8 +34,9 @@ const sections = [...document.querySelectorAll<HTMLElement>('[data-mod]')];
 for (const s of sections) {
   const id = s.dataset.mod!;
   if (id === 'hero') continue;
+  const h2 = s.querySelector('h2'); if (!h2?.dataset.nav) continue; // only sections with a short nav word get a link
   const li = document.createElement('li');
-  const a = document.createElement('a'); a.href = '#' + s.id; const h2 = s.querySelector('h2'); a.textContent = h2?.dataset.nav ?? h2?.textContent ?? id;
+  const a = document.createElement('a'); a.href = '#' + s.id; a.textContent = h2.dataset.nav;
   li.append(a); nav.append(li); navItem.set(s.id, li);
 }
 

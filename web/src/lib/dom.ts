@@ -43,3 +43,24 @@ export function fitCanvas(c: HTMLCanvasElement, onResize: () => void) {
 }
 export const css = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 export const hexOf = (c: number[]) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+
+/** Closed-by-default disclosure for the long notes and honesty statements. Strings become paragraphs; arrays of strings become a list. */
+export function more(...items: (string | string[] | Node | null | undefined)[]): HTMLDetailsElement {
+  const body = h('div', { class: 'more-in' });
+  for (const it of items) {
+    if (it == null) continue;
+    if (typeof it === 'string') body.append(h('p', { text: it }));
+    else if (Array.isArray(it)) body.append(h('ul', {}, ...it.map((t) => h('li', { text: t }))));
+    else body.append(it);
+  }
+  return h('details', { class: 'more' }, h('summary', { text: 'Details' }), body);
+}
+
+/** True when `path` (under /data) exists and is the given kind (checked by HEAD; a missing file on a host with an SPA fallback returns html). */
+export async function hasFile(url: string, kind: 'video' | 'json'): Promise<boolean> {
+  try {
+    const r = await fetch(url, { method: 'HEAD' });
+    const ct = r.headers.get('content-type') ?? '';
+    return r.ok && (kind === 'video' ? ct.startsWith('video') || /\.mp4$/.test(url) && !ct.includes('html') : !ct.includes('html'));
+  } catch { return false; }
+}
