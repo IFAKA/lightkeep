@@ -3624,11 +3624,11 @@ RSH int cont_gjs[NCORES] RINIT({[0 ... NCORES - 1] = -1}), cont_ats[NCORES];   /
 #include <stdio.h>
 #include <stdlib.h>
 #endif
-typedef struct { int ulo[SUN_STEPS], uhi[SUN_STEPS], vlo[SUN_STEPS], vhi[SUN_STEPS], fl[SUN_STEPS], ns; } sm_steps_t;
+typedef struct { int ulo[SUN_STEPS], uhi[SUN_STEPS], vlo[SUN_STEPS], vhi[SUN_STEPS], fl[SUN_STEPS], ns, u0, u1, v0, v1; } sm_steps_t;   /* u0..v1: the places whose every step is in the window */
 
 static void sm_steps(sm_steps_t *S)
 {
-    S->ns = 0;
+    S->ns = 0; S->u0 = S->v0 = 0; S->u1 = S->v1 = WIN - 1;
     float tt = 0.8f, lymin = sm.L[1] - SM_E;
     for (int i = 0; i < SUN_STEPS && tt <= SUN_FAR; i++) {  /* (the march's own steps) */
         float ex = SM_E * tt + 0.01f;                      /* the sun's slack over this distance, and the float's */
@@ -3636,6 +3636,10 @@ static void sm_steps(sm_steps_t *S)
         S->ulo[ns] = ffloor(sm.L[0] * tt - ex); S->uhi[ns] = ffloor(1.0f + sm.L[0] * tt + ex);
         S->vlo[ns] = ffloor(sm.L[2] * tt - ex); S->vhi[ns] = ffloor(1.0f + sm.L[2] * tt + ex);
         S->fl[ns] = ffloor(lymin * tt - 0.03f);
+        if (-S->ulo[ns] > S->u0) S->u0 = -S->ulo[ns];
+        if (-S->vlo[ns] > S->v0) S->v0 = -S->vlo[ns];
+        if (WIN - 1 - S->uhi[ns] < S->u1) S->u1 = WIN - 1 - S->uhi[ns];
+        if (WIN - 1 - S->vhi[ns] < S->v1) S->v1 = WIN - 1 - S->vhi[ns];
         tt = i < 4 ? tt + 0.8f : tt * SUN_GROW;
     }
 }
@@ -3653,8 +3657,8 @@ static void sm_highest(uint8_t *M)                         /* M: ctop by window 
 static void sm_entry(const uint8_t *M, const sm_steps_t *S, int u, int v)   /* the nibble of the column at window place (u, v) */
 {
     int c = col_of(ox + u, oz + v), thr = -1000, lim = ctop[c] + 10, n = 15;   /* (lim: above it the nibble says 15) */
-    for (int k = S->ns - 1; k >= 0; k--) {                 /* (the far steps first: they end most) */
-        if (u + S->ulo[k] < 0 || u + S->uhi[k] >= WIN || v + S->vlo[k] < 0 || v + S->vhi[k] >= WIN) { thr = 1000; break; }
+    if (u < S->u0 || u > S->u1 || v < S->v0 || v > S->v1) thr = 1000;   /* (a step leaves the window: rock there) */
+    else for (int k = S->ns - 1; k >= 0; k--) {            /* (the far steps first: they end most) */
         const uint8_t *r = M + (v + S->vlo[k]) * WIN + u + S->ulo[k];
         int m = 0, w = S->uhi[k] - S->ulo[k];
         for (int dv = S->vlo[k]; dv <= S->vhi[k]; dv++, r += WIN) {
