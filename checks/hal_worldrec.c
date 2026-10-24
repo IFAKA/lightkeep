@@ -34,7 +34,7 @@ void hal_present_rect(const uint16_t *fb, rect_t r)
 }
 
 #define MAXT 4000
-static int T, px100[MAXT], pz100[MAXT], wox[MAXT], woz[MAXT], cut[MAXT][4], fcx[MAXT], fcz[MAXT], fempty[MAXT], fogv[MAXT], gfar[MAXT], done[MAXT], arr[MAXT], stream[MAXT];
+static int T, px100[MAXT], pz100[MAXT], wox[MAXT], woz[MAXT], cut[MAXT][4], fcx[MAXT], fcz[MAXT], fempty[MAXT], fogv[MAXT], gfar[MAXT], done[MAXT], arr[MAXT], stream[MAXT], yawm[MAXT], thm[MAXT];
 
 static void grab(FILE *fr)
 {
@@ -77,6 +77,7 @@ int main(int argc, char **argv)
         for (int k = 0; k < 4; k++) cut[T][k] = win_cut[k];
         fcx[T] = far_cx0; fcz[T] = far_cz0; fempty[T] = far_empty(); fogv[T] = far_fog; gfar[T] = gov_far;
         done[T] = world_loading_done(); arr[T] = world_arriving(); stream[T] = world_streaming();
+        { eye_t e; view_eye(&e); float ym = e.yaw * 1000.0f; yawm[T] = (int)(ym + (ym < 0 ? -0.5f : 0.5f)); thm[T] = (int)(e.th * 1000.0f + 0.5f); }   /* the camera the renderer uses */
         T++;
     }
     if (fr) fclose(fr);
@@ -85,7 +86,7 @@ int main(int argc, char **argv)
     fprintf(f, "{\n  \"seed\": 4242,\n  \"mode\": \"creative world, started as the playing hosts start one (the window grows ring by ring), then a scripted walk\",\n"
                "  \"ticks\": %d, \"tick_hz\": %d,\n  \"constants\": {\"WIN\": %d, \"WH\": %d, \"FAR_C\": %d, \"FAR_S\": %d, \"LK_MAX_DIST\": %d, \"FAR_PER_FRAME\": %d, \"FAR_JOB_MAX\": %d, \"far_reach_blocks\": %d},\n",
             T, TARGET_FPS, WIN, WH, FAR_C, FAR_S, LK_MAX_DIST, FAR_PER_FRAME, FAR_JOB_MAX, FAR_C / 2 * FAR_S);
-    fprintf(f, "  \"encoding\": \"d_ = delta-coded (first value absolute, then the change per tick). player_x100/z100 are x,z * 100 rounded. window_ox/oz are the world column of the made window's first column (48 columns each way). cut_xlo,cut_xhi,cut_zlo,cut_zhi are the rows of the window still unmade at that side (the made box is [ox+cut_xlo, ox+47-cut_xhi] x [oz+cut_zlo, oz+47-cut_zhi]); all 0 once the window is whole. far_cx0/cz0 are the far grid's first cell (cell = floor(block/4)), the grid is 28 x 28 cells. far_empty = cells of the far grid not made yet. fog_end = blocks where the fog is whole. governor_far = 1 while the frame governor draws the far view.\",\n");
+    fprintf(f, "  \"encoding\": \"d_ = delta-coded (first value absolute, then the change per tick). player_x100/z100 are x,z * 100 rounded. window_ox/oz are the world column of the made window's first column (48 columns each way). cut_xlo,cut_xhi,cut_zlo,cut_zhi are the rows of the window still unmade at that side (the made box is [ox+cut_xlo, ox+47-cut_xhi] x [oz+cut_zlo, oz+47-cut_zhi]); all 0 once the window is whole. far_cx0/cz0 are the far grid's first cell (cell = floor(block/4)), the grid is 28 x 28 cells. far_empty = cells of the far grid not made yet. fog_end = blocks where the fog is whole. governor_far = 1 while the frame governor draws the far view. d_yaw_mrad = the camera's yaw (the eye the renderer uses, view_eye) in milliradians, delta-coded; the player looks along (cos yaw, sin yaw) in (x, z). half_width_tan_x1000 = the lens: tan of half the view's width x 1000 (700 = a 70 degree view); a ray column b in [-1, 1] goes along forward + right * b * tan, right = (-sin yaw, cos yaw). The renderer casts rays only inside this wedge; everything else is made and kept, not drawn.\",\n");
     arr_out(f, "d_player_x100", px100, T, true); fprintf(f, ",\n");
     arr_out(f, "d_player_z100", pz100, T, true); fprintf(f, ",\n");
     arr_out(f, "d_window_ox", wox, T, true); fprintf(f, ",\n");
@@ -96,6 +97,8 @@ int main(int argc, char **argv)
         for (int i = 0; i < T; i++) tmp[i] = cut[i][k];
         arr_out(f, cn[k], tmp, T, false); fprintf(f, ",\n");
     }
+    arr_out(f, "d_yaw_mrad", yawm, T, true); fprintf(f, ",\n");
+    arr_out(f, "half_width_tan_x1000", thm, T, false); fprintf(f, ",\n");
     arr_out(f, "d_far_cx0", fcx, T, true); fprintf(f, ",\n");
     arr_out(f, "d_far_cz0", fcz, T, true); fprintf(f, ",\n");
     arr_out(f, "far_empty", fempty, T, false); fprintf(f, ",\n");

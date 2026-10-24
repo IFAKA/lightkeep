@@ -61,6 +61,7 @@ export interface World {
   constants: { WIN: number; WH: number; FAR_C: number; FAR_S: number; LK_MAX_DIST: number; FAR_PER_FRAME: number; FAR_JOB_MAX: number; far_reach_blocks: number };
   d_player_x100: number[]; d_player_z100: number[]; d_window_ox: number[]; d_window_oz: number[];
   cut_xlo: number[]; cut_xhi: number[]; cut_zlo: number[]; cut_zhi: number[];
+  d_yaw_mrad: number[]; half_width_tan_x1000: number[];
   d_far_cx0: number[]; d_far_cz0: number[]; far_empty: number[]; fog_end: number[]; governor_far: number[];
   window_percent_made: number[]; arriving: number[]; row_in_progress: number[];
 }
