@@ -75,6 +75,38 @@ static float steer(float cur, float want)
     float d = by - cur; if (d > 0.04f) d = 0.04f; if (d < -0.04f) d = -0.04f;
     return cur + d;
 }
+/* the shadow set: a bare dead trunk (7 blocks tall) 7 ahead and 2 to the left of (x, z) heading yaw, a fallen log at its foot, two leafy trees behind it; the
+   ground around is made level grass and the air above it cleared, so the shadows fall on bare ground */
+static void trunk_set(float x, float z, float yaw)
+{
+    float fx = cosf(yaw), fz = sinf(yaw), rx = -fz, rz = fx;
+    int gh = height_at((int)x, (int)z);                            /* a level lawn at the player's ground, 10 blocks wide, 18 long */
+    for (int a = -2; a <= 46; a++)
+        for (int b = -16; b <= 16; b++) {
+            int tx = (int)floorf(x + fx * (float)a * 0.5f + rx * (float)b * 0.5f), tz = (int)floorf(z + fz * (float)a * 0.5f + rz * (float)b * 0.5f);
+            if (!in_window(tx, tz)) continue;
+            for (int y = gh - 3; y < gh; y++) set_block(tx, y, tz, DIRT);
+            set_block(tx, gh, tz, GRASS);
+            for (int y = gh + 1; y < gh + 16; y++) if (get(tx, y, tz) != AIR) set_block(tx, y, tz, AIR);
+        }
+    int tx = (int)floorf(x + fx * 9.0f + rx * -3.0f), tz = (int)floorf(z + fz * 9.0f + rz * -3.0f);
+    if (in_window(tx, tz)) {
+        int h = height_at(tx, tz);
+        for (int i = 1; i <= 7; i++) set_block(tx, h + i, tz, LOG);
+        for (int k = 0; k < 3; k++) {                                  /* the fallen log: three blocks across the foot of the trunk */
+            int lx = (int)floorf(x + fx * (8.0f + (float)k) + rx * -1.8f), lz = (int)floorf(z + fz * (8.0f + (float)k) + rz * -1.8f);
+            if (in_window(lx, lz)) set_block(lx, height_at(lx, lz) + 1, lz, LOG);
+        }
+        for (int t = 0; t < 2; t++) {
+            int ux = (int)floorf(x + fx * (14.0f + 5.0f * (float)t) + rx * (4.0f - 11.0f * (float)t)), uz = (int)floorf(z + fz * (14.0f + 5.0f * (float)t) + rz * (4.0f - 11.0f * (float)t));
+            if (!in_window(ux - 2, uz - 2) || !in_window(ux + 2, uz + 2)) continue;
+            int uh = height_at(ux, uz);
+            for (int i = 1; i <= 4; i++) set_block(ux, uh + i, uz, LOG);
+            for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = 3; dy <= 6; dy++)
+                if ((dx * dx + dz * dz + (dy - 5) * (dy - 5) * 2 <= 6) && get(ux + dx, uh + dy, uz + dz) == AIR) set_block(ux + dx, uh + dy, uz + dz, LEAVES);
+        }
+    }
+}
 static FILE *out;
 static void grab(void)
 {
@@ -101,9 +133,10 @@ int main(int argc, char **argv)
     M.start = M.season = 1 + SUMMER;
     svc_day = 9056;
     for (int i = 0; i < 10; i++) { input_t in = {0}; runner_step(in); }
-    const float hour = vista ? 10.0f : night ? 23.0f : 8.5f;
+    const float hour = vista ? 10.0f : night ? 23.0f : reel ? 6.7f : 8.5f;
     /* no teleport: a moved player outside the made window stands still (the stream is not recentred), so the walk starts where the world put the player */
     float x = P.x, z = P.z, yaw = vista ? 2.356f : 0.6f;
+    const bool reel0 = !strcmp(scene, "showreel");
     if (!vista) {                                          /* pick the heading whose 40-block line has no pit, cliff or water, so the walk never falls */
         float best = 1e9f, by = yaw;
         for (int a = 0; a < 72; a++) {
@@ -123,6 +156,7 @@ int main(int argc, char **argv)
         }
         yaw = by;
     }
+    if (reel0) yaw = 1.2f;                                 /* the sun sweeps az 0.4 -> 3.1: facing 1.2, the shadows come toward the lens and rotate across the frame */
     if (vista) {                                           /* the highest ground in the made window, seen from a little above, looking over the lower land */
         int bx = (int)x, bz = (int)z, bh = 0;
         for (int tx = ox + 6; tx < ox + WIN - 6; tx++)
@@ -133,40 +167,52 @@ int main(int argc, char **argv)
     }
     P.vx = P.vz = P.vy = 0; P.hop = false; P.fall_top = P.y; P.flying = vista;
     P.yaw = yaw; P.pitch = vista ? -0.5f : -0.08f;
+    if (reel) { S.motion = 1; trunk_set(x, z, yaw); }
     if (night) { P.sel = 7; far_torches(x, z, yaw, 14); }                                  /* the torch in the hand: the game lights the way with it */
     for (int i = 0; i < 300; i++) { P.vy = 0; P.vx = P.vz = 0; P.fall_top = P.y; P.flying = vista; at_hour(hour); input_t in = {0}; runner_step(in); }
     toast_clear();
     if (reel) {
-        /* one take, 30 fps: 0-7 s walk (morning), 7-13 s stand while the hour sweeps 8.5 -> 19.5, 13-19 s night walk, torch in hand, 19-24 s climb + turn */
+        /* one take, 30 fps, 14 s, a steady film: no steering (one clear heading chosen before the take), CALM view (no bob), the eye eased and never steered.
+           0-2.5 s Shadows (morning, low sun, a bare trunk in the foreground, a very slow push-in), 2.5-7.5 s Day to night (the camera nearly still while the
+           hour sweeps 7.5 -> 19.5, then into dark), 7.5-10.5 s Torchlight (a slow walk past the trunk, torch in hand, the far posts ahead), 10.5-14 s Far view
+           (up to the highest ground, one eased quarter turn, sunrise). CLIPS_LOG=file gets yaw, pitch, x, y, z per frame. */
         cur_slot = -1;                                             /* a take that is not saved: no "DAY 2, GAME SAVED" at the sunrise's day roll */
-        float want = yaw, peakx = x, peakz = z, peaky = 0, sx = 0, sy = 0, sz = 0, syaw = 0, spit = 0;
+        FILE *lg = getenv("CLIPS_LOG") ? fopen(getenv("CLIPS_LOG"), "w") : NULL;
+        float peakx = x, peakz = z, peaky = 0, sx = 0, sy = 0, sz = 0, syaw = 0, spit = 0, y0 = P.yaw, x0 = P.x, z0 = P.z;
         for (int f = 0; f < frames; f++) {
             input_t in = {0}; float t = (float)f / 30.0f;
-            if (t < 7) at_hour(8.5f);
-            else if (t < 13) { float u = (t - 7) / 6; u = u * u * (3 - 2 * u); at_hour(8.5f + u * 11.0f); }
-            else if (t < 14) at_hour(19.5f + (t - 13) * 3.5f);      /* dusk into dark in a second, then night */
-            else if (t < 19) at_hour(23.0f);
-            else { float h = t < 19.6f ? 23.0f + (t - 19) * 10.0f : 5.2f + (t - 19.6f) * 1.6f; if (t >= 19.6f && h > 10.0f) h = 10.0f; at_hour(h >= 24 ? h - 24 : h); }   /* the night ends in a sunrise as the camera climbs */
-            if (f == 13 * 30) { P.sel = 7; want = P.yaw; far_torches(P.x, P.z, P.yaw, 14); }
-            if (t < 7 || (t >= 13 && t < 19)) { in.ly = 127; P.yaw = steer(P.yaw, want); }
-            else if (t < 13) { P.vx = P.vz = 0; P.yaw += 0.004f; P.pitch = -0.08f - 0.14f * sinf((t - 7) / 6 * 3.14159f); }
-            if (f == 19 * 30) {                                   /* find the highest ground in the made window and fly there */
+            if (t < 2.5f) at_hour(6.7f);
+            else if (t < 7.5f) { float u = (t - 2.5f) / 5.0f; at_hour(6.7f + u * 12.8f); }                 /* linear: the shadow turns at a steady rate */
+            else if (t < 8.5f) at_hour(19.5f + (t - 7.5f) * 3.5f);                                        /* dusk into dark in a second, then night */
+            else if (t < 10.5f) at_hour(23.0f);
+            else { float h = t < 11.0f ? 23.0f + (t - 10.5f) * 10.0f : 5.2f + (t - 11.0f) * 2.2f; if (t >= 11.0f && h > 10.0f) h = 10.0f; at_hour(h >= 24 ? h - 24 : h); }
+            if (f == (int)(7.5f * 30)) { P.sel = 7; far_torches(P.x, P.z, P.yaw, 14); }
+            if (t < 10.5f) {
+                float sp = t < 7.5f ? 0.0f : 127.0f;                                                       /* the push-in is a creep; the night walk a gentle step */
+                if (t < 7.5f) { float u = t / 7.5f; P.x = x0 + cosf(y0) * 0.9f * u; P.z = z0 + sinf(y0) * 0.9f * u; P.vx = P.vz = 0; }   /* 0.12 blocks/s */
+                else { float r = (t - 7.5f) / 1.2f; if (r > 1) r = 1; in.ly = (int8_t)(60.0f * r * r * (3 - 2 * r)); }
+                P.yaw = y0; P.pitch = -0.15f;
+            }
+            if (f == (int)(10.5f * 30)) {                         /* find the highest ground in the made window and fly there */
                 int bh = 0;
                 for (int tx = ox + 6; tx < ox + WIN - 6; tx++)
                     for (int tz = oz + 6; tz < oz + WIN - 6; tz++) { int h = height_at(tx, tz); if (h > bh) { bh = h; peakx = (float)tx + 0.5f; peakz = (float)tz + 0.5f; } }
                 peaky = (float)bh + 10.0f; sx = P.x; sy = P.y; sz = P.z; syaw = P.yaw; spit = P.pitch;
             }
-            if (t >= 19) {
-                float u = (t - 19) / 5.0f, e = u * u * (3 - 2 * u);
-                float uy = u * 2.2f > 1 ? 1 : u * 2.2f, ux = (u - 0.25f) / 0.75f; if (ux < 0) ux = 0;       /* straight up first (clear of the trees), then over */
-                float ky = uy * uy * (3 - 2 * uy), k = ux * ux * (3 - 2 * ux);
+            if (t >= 10.5f) {
+                float u = (t - 10.5f) / 3.5f, e = u * u * u * (u * (u * 6 - 15) + 10);                    /* smootherstep: zero speed and acceleration at both ends */
+                float uy = u * 2.0f > 1 ? 1 : u * 2.0f, ux = (u - 0.2f) / 0.8f; if (ux < 0) ux = 0;       /* straight up first (clear of the trees), then over */
+                float ky = uy * uy * uy * (uy * (uy * 6 - 15) + 10), k = ux * ux * ux * (ux * (ux * 6 - 15) + 10);
                 P.flying = true; P.vy = 0; P.vx = P.vz = 0; P.fall_top = P.y;
                 P.x = sx + (peakx - sx) * k; P.z = sz + (peakz - sz) * k; P.y = sy + (peaky - sy) * ky;
-                P.yaw = syaw + e * 3.0f; P.pitch = spit + (-0.5f - spit) * ky;
+                P.yaw = syaw + e * 1.3f; P.pitch = spit + (-0.5f - spit) * ky;
             }
             runner_step(in);
+            if (getenv("CLIPS_SUN") && f % 30 == 0) fprintf(stderr, "t=%.1f sun %.2f %.2f %.2f az %.2f yaw %.2f\n", (double)t, (double)sun_L[0], (double)sun_L[1], (double)sun_L[2], (double)atan2f(sun_L[2], sun_L[0]), (double)P.yaw);
+            if (lg) fprintf(lg, "%d %.5f %.5f %.3f %.3f %.3f\n", f, (double)P.yaw, (double)P.pitch, (double)P.x, (double)P.y, (double)P.z);
             grab();
         }
+        if (lg) fclose(lg);
     }
     for (int f = 0; !reel && f < frames; f++) {
         input_t in = {0};

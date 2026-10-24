@@ -1,7 +1,7 @@
 #!/bin/sh
 # clips.sh OUTDIR [SCENE...] - clips of real play for the explainer site (build/clips, LK_DEV; build/worldrec for world_walk), H.264 yuv420p + a .jpg poster each.
 # meadow_walk, night_torches, vista_turn: 8 s at 30 fps, 320x240 scaled 3x nearest-neighbour (960x720), crf 29.
-# showreel: one 24 s take (seed 2), 640x480 (2x), crf 30, poster = frame 45.  world_walk: the 20 s walk of world.json (same run, frame n = tick n), 640x480, crf 30.
+# showreel: one 14 s take (seed 2), 640x480 (2x), crf 30, poster = frame 20.  world_walk: the 20 s walk of world.json (same run, frame n = tick n), 640x480, crf 30.
 # Run from the repo root. world.json is written to OUTDIR too (the same run as world_walk).
 set -e
 out=${1:-clips}; mkdir -p "$out"; shift || true
@@ -15,7 +15,7 @@ enc() { # name scale crf poster_frame
 }
 for sc in $scenes; do
   case $sc in
-    showreel) build/clips showreel "$out/showreel.raw" 720 2 >/dev/null; enc showreel 640:480 30 45 ;;
+    showreel) build/clips showreel "$out/showreel.raw" 420 2 >/dev/null; enc showreel 640:480 30 20 ;;
     world_walk) build/worldrec "$out/world.json" 600 "$out/world_walk.raw" >/dev/null; enc world_walk 640:480 30 100 ;;
     *) build/clips $sc "$out/$sc.raw" 240 >/dev/null; enc $sc 960:720 29 60 ;;
   esac

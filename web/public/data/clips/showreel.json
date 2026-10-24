@@ -1,6 +1,6 @@
-{"duration": 24, "chapters": [
-  {"id": "shadows", "label": "Shadows", "start": 0, "end": 7},
-  {"id": "daynight", "label": "Day to night", "start": 7, "end": 13},
-  {"id": "torchlight", "label": "Torchlight", "start": 13, "end": 19},
-  {"id": "farview", "label": "Far view", "start": 19, "end": 24}
+{"duration": 14, "chapters": [
+  {"id": "shadows", "label": "Shadows", "start": 0, "end": 2.5},
+  {"id": "daynight", "label": "Day to night", "start": 2.5, "end": 7.5},
+  {"id": "torchlight", "label": "Torchlight", "start": 7.5, "end": 10.5},
+  {"id": "farview", "label": "Far view", "start": 10.5, "end": 14}
 ]}
