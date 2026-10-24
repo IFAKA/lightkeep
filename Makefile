@@ -172,6 +172,8 @@ $(call tool,night,t,$(LKT_) hal/hal_night.c)
 # build/framecap [dir [scene...]]: one frozen frame split into passes (depth, kind, light, shadow, raw tile colour, dirty rects) read out of the
 # real renderer by its LK_DEV capture hooks (render.c); make capture-lk OUT=dir writes PNG + meta.json (default build/capture), see hal/hal_capture.c
 $(call tool,framecap,t,$(LKT_) hal/hal_capture.c)
+# build/mockland DIR [scene...]: the land under the design mock screens (blank/mock/mock.py), LK_DEV picture tool, not a check
+$(call tool,mockland,t,$(LKT_) hal/hal_mock.c)
 # build/worldrec OUT.json [TICKS]: the window's and the far grid's growth during a scripted walk, read from the game's own state (hal/hal_worldrec.c)
 $(call tool,worldrec,t,$(LKT_) hal/hal_worldrec.c)
 # build/textures OUT.json: the grown tiles with their growth steps (grow.c stopped early under LK_DEV), for the explainer site
@@ -313,7 +315,7 @@ $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
 BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
-        album cover cores flash headless-lk-flash shots-flash isomap tiles framecap worldrec textures clips
+        album cover cores flash headless-lk-flash shots-flash isomap tiles framecap mockland worldrec textures clips
 LK_CHECKS := light headless-lk headless-lk-night caves shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive names balance wonders diary trail \
         report alloc night craft tiles sound whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
