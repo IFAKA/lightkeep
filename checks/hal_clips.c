@@ -57,7 +57,7 @@ int main(int argc, char **argv)
     M.start = M.season = 1 + SUMMER;
     svc_day = 9056;
     for (int i = 0; i < 10; i++) { input_t in = {0}; runner_step(in); }
-    const float hour = vista ? 10.0f : night ? 22.5f : 11.0f;
+    const float hour = vista ? 10.0f : night ? 23.0f : 8.5f;
     /* no teleport: a moved player outside the made window stands still (the stream is not recentred), so the walk starts where the world put the player */
     float x = P.x, z = P.z, yaw = vista ? 2.356f : 0.6f;
     if (!vista) {                                          /* pick the heading whose 40-block line has no pit, cliff or water, so the walk never falls */
@@ -79,23 +79,23 @@ int main(int argc, char **argv)
         }
         yaw = by;
     }
-    if (vista) P.y += 16.0f;
-    P.vx = P.vz = P.vy = 0; P.hop = false; P.fall_top = P.y; P.flying = vista;
-    P.yaw = yaw; P.pitch = vista ? -0.45f : -0.08f;
-    if (night) {                                           /* two rows of torches along the way, set by the game's own set_block */
-        for (int k = 2; k < 40; k += 3) {
-            for (int s = -1; s <= 1; s += 2) {
-                int tx = (int)(x + cosf(yaw) * (float)k - sinf(yaw) * (float)s * 2.0f), tz = (int)(z + sinf(yaw) * (float)k + cosf(yaw) * (float)s * 2.0f);
-                if (in_window(tx, tz)) set_block(tx, height_at(tx, tz), tz, TORCH);
-            }
-        }
+    if (vista) {                                           /* the highest ground in the made window, seen from a little above, looking over the lower land */
+        int bx = (int)x, bz = (int)z, bh = 0;
+        for (int tx = ox + 6; tx < ox + WIN - 6; tx++)
+            for (int tz = oz + 6; tz < oz + WIN - 6; tz++) { int h = height_at(tx, tz); if (h > bh) { bh = h; bx = tx; bz = tz; } }
+        x = P.x = (float)bx + 0.5f; z = P.z = (float)bz + 0.5f; P.y = (float)bh + 10.0f;
+        float cx = (float)(ox + WIN / 2) - x, cz = (float)(oz + WIN / 2) - z;     /* face the middle of the window: the most land ahead */
+        yaw = atan2f(cz, cx) - 0.6f;
     }
+    P.vx = P.vz = P.vy = 0; P.hop = false; P.fall_top = P.y; P.flying = vista;
+    P.yaw = yaw; P.pitch = vista ? -0.5f : -0.08f;
+    if (night) P.sel = 7;                                  /* the torch in the hand: the game lights the way with it */
     for (int i = 0; i < 300; i++) { P.vy = 0; P.vx = P.vz = 0; P.fall_top = P.y; P.flying = vista; at_hour(hour); input_t in = {0}; runner_step(in); }
     toast_clear();
     for (int f = 0; f < frames; f++) {
         input_t in = {0};
         at_hour(hour);
-        if (vista) { P.vy = 0; P.vx = P.vz = 0; P.fall_top = P.y; P.flying = true; P.yaw = yaw + (float)f * 0.0105f; }   /* a slow turn on the spot: 2.5 rad over 8 s */
+        if (vista) { P.vy = 0; P.vx = P.vz = 0; P.fall_top = P.y; P.flying = true; P.yaw = yaw + (float)f * 0.0085f; }   /* a slow turn on the spot: 2.5 rad over 8 s */
         else { in.ly = 127; P.yaw = yaw + (float)sinf((float)f * 0.02f) * 0.12f; }        /* forward, the head swaying a little */
         runner_step(in);
         grab();
