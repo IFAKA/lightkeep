@@ -1,6 +1,6 @@
 import { FACTS } from '../config';
-import { json, type Budget } from '../lib/data';
-import { h, loop, fmt, fmtI, fitCanvas, clamp, more } from '../lib/dom';
+import { dataUrl, json, type Budget } from '../lib/data';
+import { h, loop, fmt, fmtI, fitCanvas, clamp, more, hasFile, fit } from '../lib/dom';
 import { PHASES } from '../lib/phases';
 import { pal } from '../lib/pal';
 
@@ -11,6 +11,14 @@ export default async function init(stage: HTMLElement) {
   const over = b.frames.filter((f) => f.frame_ms > OVER).length;
   const cpuMax = Math.max(...b.frames.map((f) => f.cpu_ms));
   let cur = 0, playing = false, acc = 0;
+  /* clips/budget_walk.mp4: the same run's own frames (pico-play --rawseq), budget frame i = video frame i, so the picture follows the playhead */
+  const vurl = dataUrl('clips/budget_walk.mp4'), VFPS = 30;
+  const hasVideo = await hasFile(vurl, 'video');
+  let vid: HTMLVideoElement | null = null;
+  if (hasVideo) {
+    vid = h('video', { playsinline: true, muted: true, preload: 'auto', width: 640, height: 480, 'aria-label': 'The game on the model, the frame under the playhead', src: vurl }) as HTMLVideoElement;
+    vid.muted = true;
+  }
 
   const ms = h('div', { class: 'bigms', 'aria-hidden': 'true' });
   const status = h('div', { class: 'val', role: 'status', 'aria-live': 'polite' });
@@ -27,7 +35,10 @@ export default async function init(stage: HTMLElement) {
 
   const spare = h('div', { class: 'val', role: 'status', 'aria-live': 'polite' });
   stage.classList.add('bud');
-  stage.append(
+  const main = h('div', { class: 'bud-main' });
+  if (vid) stage.append(h('div', { class: 'bud-vid' }, fit(4 / 3, vid, h('span', { class: 'rec', text: 'The same run' })).vis));
+  stage.append(main);
+  main.append(
     h('div', { class: 'bud-top' },
       h('div', {}, h('div', { class: 'lbl', text: 'CPU time, this frame' }), ms),
       h('div', {}, h('div', { class: 'lbl', text: 'RAM budget' }), h('div', { class: 'bigms ram', text: fmtI(FACTS.ramBudget), 'aria-label': `${fmtI(FACTS.ramBudget)} bytes` }, h('small', { text: 'B' }))),
@@ -37,7 +48,7 @@ export default async function init(stage: HTMLElement) {
     more(`${over} of ${N} recorded frames took longer than ${LIM} ms (walking forward while turning). Red line: ${LIM} ms. Bars: the model's CPU time per frame; red where the frame took longer.`,
       'The phase bars overlap in time, so they do not add up to the frame, and each is shown against 33.3 ms.',
       'Drag the graph, or use the arrow keys on the slider.',
-      'The numbers are replayed from a separate recorded walk on a model of the Pico 2. They are not synced to the video on this page, not a live feed, and not a real board.',
+      vid ? 'The numbers and the picture are one recorded run on a model of the Pico 2: the picture is that run’s own frames, one for each bar, taken from the model’s screen. It is not a live feed and not a real board.' : 'The numbers are replayed from a recorded walk on a model of the Pico 2. They are not a live feed and not a real board.',
       h('div', { class: 'methods' }, h('h3', { text: 'How this is known' }), h('ul', {},
         h('li', { text: `${N} frames of one scripted walk (walk forward while turning) on a model of the Pico 2: QEMU Cortex-M33 instruction counts plus the project’s timing model. The game has never run on a board.` }),
         h('li', { text: 'The headline number is the model’s own cpu_ms for the frame. Its frame time is floored at 33.3 ms (the display pace) and lengthened when the CPU runs over.' }),
@@ -65,8 +76,10 @@ export default async function init(stage: HTMLElement) {
     ms.innerHTML = `${fmt(f.cpu_ms)}<small>ms</small>`; ms.style.color = late ? 'var(--bad)' : 'var(--text)';
     status.textContent = `Frame ${f.frame}`; spare.textContent = late ? `Over: ${fmt(f.frame_ms)} ms` : `${fmt(LIM - f.cpu_ms)} ms to spare`; spare.style.color = late ? 'var(--bad)' : 'var(--good)';
     rows.forEach((r) => { const v = f[r.p.key]; r.i.style.width = Math.min(100, (v / LIM) * 100) + '%'; r.v.textContent = fmt(v, 1) + ' ms' + (v > LIM ? ' (over)' : ''); });
+    if (vid && vid.readyState > 0) vid.currentTime = (cur + 0.5) / VFPS;
     draw();
   };
+  if (vid) vid.addEventListener('loadedmetadata', () => set(cur), { once: true });
   fitCanvas(cv, draw);
   slider.addEventListener('input', () => set(+slider.value));
   const scrub = (e: PointerEvent) => { const r = cv.getBoundingClientRect(); set(((e.clientX - r.left) / r.width) * N - 0.5); };

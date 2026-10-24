@@ -26,7 +26,7 @@ if (existsSync(join(dist, 'assets'))) {
 }
 const data = join(dist, 'data');
 if (existsSync(data)) {
-  for (const f of ['budget.json', 'world.json', 'distance.json', 'textures.json', 'clips/meadow_walk.mp4', 'clips/meadow_walk.jpg', 'clips/night_torches.mp4', 'clips/vista_turn.mp4']) ok(existsSync(join(data, f)), f + ' present in dist');
+  for (const f of ['budget.json', 'world.json', 'distance.json', 'textures.json', 'clips/meadow_walk.mp4', 'clips/meadow_walk.jpg', 'clips/night_torches.mp4', 'clips/vista_turn.mp4', 'clips/budget_walk.mp4']) ok(existsSync(join(data, f)), f + ' present in dist');
   const b = JSON.parse(readFileSync(join(data, 'budget.json'), 'utf8'));
   ok(Array.isArray(b.frames) && b.frames.length > 0 && Array.isArray(b.functions), 'budget.json has frames[] and functions[]');
   const sum = b.functions.reduce((a, f) => a + f.share, 0);
