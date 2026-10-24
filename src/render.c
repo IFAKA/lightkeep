@@ -2987,7 +2987,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
         if (hl > tl) tl = hl;
         if (tl) { int k2 = s->k + lk[tl] * 3 / 4; s->k = k2 > lk[7] ? lk[7] : k2; s->key |= 1 << 29; }   /* a torch fills the shade back in, its own warm light shows */
     }
-    if (sun_on && lvl >= sky_S && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && h->side != 3) {   /* the sun's face work, one dot for all of it: the cast shadow below, the low sun's gold through fd */
+    if (sun_on && lvl >= sky_S && s->fire != 1 && !(bflag[h->b] & (F_LIGHT | F_GLOW)) && h->side != 3) {   /* the sun's face work, one dot for all of it: the cast shadow below, the low sun's gold through fd */
         float nx = h->side == 0 ? (dx < 0 ? 1.f : -1.f) : 0.f, ny = h->side == 1 ? (dy < 0 ? 1.f : -1.f) : 0.f, nz = h->side == 2 ? (dz < 0 ? 1.f : -1.f) : 0.f;
         float fd = nx * sun_L[0] + ny * sun_L[1] + nz * sun_L[2];   /* the face toward the sun: 0 face on, 1 square in it */
         float px = hx + cam.bx + nx * 0.02f, py = hy + ny * 0.02f, pz = hz + cam.bz + nz * 0.02f;
