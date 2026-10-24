@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 const [url = 'http://localhost:4173', out = 'shots', only] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
-const ids = ['top', 'clips', 'world', 'light', 'far', 'teardown', 'dirty', 'textures', 'budget', 'proof', 'notify'];
+const ids = ['top', 'believe', 'world', 'clips', 'far', 'do', 'mid', 'teardown', 'dirty', 'textures', 'budget', 'limits', 'notify'];
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 for (const [name, vp] of [['desk', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
   const p = await b.newPage({ viewport: vp, deviceScaleFactor: 1 });

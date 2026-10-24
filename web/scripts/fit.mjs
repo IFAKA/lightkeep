@@ -5,20 +5,21 @@ import { mkdirSync } from 'node:fs';
 const [url = 'http://localhost:4793', out = '/tmp/fit'] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const SIZES = [[1440, 800], [1280, 720], [1920, 1080], [390, 844]];
-const IDS = ['top', 'clips', 'world', 'light', 'far', 'teardown', 'mid', 'dirty', 'textures', 'budget', 'proof', 'notify'];
+const IDS = ['top', 'believe', 'world', 'clips', 'far', 'do', 'mid', 'teardown', 'dirty', 'textures', 'budget', 'limits', 'notify'];
 // what must be fully visible, per section: heading, the visual, the control
 const PARTS = {
   top: { head: 'h1', vis: '.fit', ctl: '.acts' },
   clips: { head: 'h2', vis: '.fit', ctl: '.ctl-row' },
   world: { head: 'h2', vis: '.pair', ctl: '.ctl-row' },
-  light: { head: 'h2', vis: '.fit', ctl: '.ctl-row' },
+  believe: { head: 'h2', vis: '.fit', ctl: '.cta' },
+  do: { head: 'h2', vis: '.fit', ctl: '.fit' },
+  limits: { head: 'h2', vis: '.limits', ctl: 'summary' },
   far: { head: 'h2', vis: '.fit', ctl: 'input[type=range]' },
   teardown: { head: 'h2', vis: '.fit', ctl: 'input[type=range]' },
   mid: { head: 'h2', vis: '.cta', ctl: '.cta' },
   dirty: { head: 'h2', vis: '.fit', ctl: '.seg' },
   textures: { head: 'h2', vis: '.fit', ctl: 'input[type=range]' },
   budget: { head: 'h2', vis: '.spark', ctl: 'input[type=range]' },
-  proof: { head: 'h2', vis: '.tmcv', ctl: '.crumb' },
   notify: { head: 'h2', vis: 'form', ctl: 'form button' },
 };
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });

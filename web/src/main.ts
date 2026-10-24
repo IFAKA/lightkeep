@@ -22,23 +22,22 @@ const loaders: Record<string, () => Promise<{ default: Init }>> = {
   teardown: () => import('./modules/teardown'),
   world: () => import('./modules/world'),
   far: () => import('./modules/far'),
-  light: () => import('./modules/light'),
+  do: () => import('./modules/do'),
+  ending: () => import('./modules/ending'),
   dirty: () => import('./modules/dirty'),
   textures: () => import('./modules/textures'),
-  proof: () => import('./modules/proof'),
 };
 
 const nav = document.getElementById('nav')!;
 const navItem = new Map<string, HTMLElement>();
 const sections = [...document.querySelectorAll<HTMLElement>('[data-mod]')];
-for (const s of sections) {
-  const id = s.dataset.mod!;
-  if (id === 'hero') continue;
-  const h2 = s.querySelector('h2'); if (!h2?.dataset.nav) continue; // only sections with a short nav word get a link
+// the nav follows the journey: a section with data-nav owns an item, one with data-nav-as belongs to that owner's item
+for (const s of document.querySelectorAll<HTMLElement>('[data-nav]')) {
   const li = document.createElement('li');
-  const a = document.createElement('a'); a.href = '#' + s.id; a.textContent = h2.dataset.nav;
+  const a = document.createElement('a'); a.href = '#' + s.id; a.textContent = s.dataset.nav!;
   li.append(a); nav.append(li); navItem.set(s.id, li);
 }
+const owner = (s: HTMLElement) => s.dataset.navAs ?? s.id;
 
 let refresh: (() => void) | undefined;
 const state = new Map<string, 'loading' | 'ready' | 'hidden'>();
@@ -46,7 +45,7 @@ async function mount(s: HTMLElement) {
   const id = s.dataset.mod!;
   if (state.has(id)) return;
   state.set(id, 'loading');
-  const stage = (s.matches('.hero') ? s : s.querySelector<HTMLElement>('.stage'))!;
+  const stage = (s.matches('.hero,.foot') ? s : s.querySelector<HTMLElement>('.stage'))!;
   try {
     const mod = await loaders[id]();
     const ok = await mod.default(stage);
@@ -56,7 +55,7 @@ async function mount(s: HTMLElement) {
   } catch (e) {
     console.info(`[${id}] hidden:`, (e as Error).message);
     state.set(id, 'hidden');
-    s.hidden = true; navItem.get(s.id)?.remove();
+    s.hidden = true; if (!s.dataset.navAs) navItem.get(s.id)?.remove();
   }
 }
 const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); void mount(e.target as HTMLElement); } }, { rootMargin: '300px 0px' });
@@ -82,9 +81,8 @@ later(async () => {
     });
   }
   gsap.to('#progress', { scaleX: 1, ease: 'none', scrollTrigger: { start: 0, end: 'max', scrub: 0.2 } });
-  sections.forEach((s) => ScrollTrigger.create({ trigger: s, start: 'top 45%', end: 'bottom 45%', onToggle: (self) => {
-    const a = navItem.get(s.id)?.firstElementChild; if (!a) return;
-    if (self.isActive) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
-  } }));
+  const active = new Set<HTMLElement>();
+  const mark = () => { const on = new Set([...active].map(owner)); navItem.forEach((li, id) => { const a = li.firstElementChild!; if (on.has(id)) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }); };
+  document.querySelectorAll<HTMLElement>('main>section,footer.foot').forEach((s) => ScrollTrigger.create({ trigger: s, start: 'top 45%', end: 'bottom 45%', onToggle: (self) => { if (self.isActive) active.add(s); else active.delete(s); mark(); } }));
   refresh = () => ScrollTrigger.refresh();
 });

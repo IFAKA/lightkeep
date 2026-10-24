@@ -1,63 +1,87 @@
 import { FACTS } from '../config';
-import { json, type Dist, type DistSetting } from '../lib/data';
-import { h, fitCanvas, fmt, fmtI, clamp, more, fit } from '../lib/dom';
-import { pal, PIXEL, fontReady } from '../lib/pal';
+import { json, pix, toCanvas, type Dist, type Pix } from '../lib/data';
+import { h, clamp, fitCanvas, more, fit, reduced } from '../lib/dom';
+import { depthBlocks } from '../lib/passes';
 
-const GROUP_ORDER = ['far', 'dist', 'fog', 'gov'];
+/**
+ * See far: one real frame from a hilltop (vista_far), wiped between "real blocks only" (every pixel the far view drew is
+ * replaced by the haze above it, so the world ends in fog) and the whole frame. Three pins sit on the pixels whose
+ * depth pass says 20, 40 and 56 blocks (found in the data, not placed by hand).
+ */
+const TARGETS = [{ b: 20, x: 0.4 }, { b: 40, x: 0.78 }, { b: 56, x: 0.62 }];
+const W = 320, H = 240;
+
+function nearOnly(fin: Pix, kind: Pix): HTMLCanvasElement {
+  const o = new Uint8ClampedArray(fin.d);
+  for (let x = 0; x < W; x++) {
+    let first = -1;
+    for (let y = 0; y < H; y++) if (kind.d[(y * W + x) * 4] !== 0) { first = y; break; }
+    if (first < 1) continue;
+    const s = ((first - 1) * W + x) * 4;
+    for (let y = first; y < H; y++) { const i = (y * W + x) * 4; if (kind.d[i] === 2) { o[i] = fin.d[s]; o[i + 1] = fin.d[s + 1]; o[i + 2] = fin.d[s + 2]; } }
+  }
+  return toCanvas({ w: W, h: H, d: o });
+}
 
 export default async function init(stage: HTMLElement) {
-  const d = await json<Dist>('distance.json');
-  if (!d?.settings?.length) return false;
-  const set = [...d.settings].sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
-  const maxSteps = Math.max(...set.map((s) => s.meadow.steps)), maxMs = Math.max(...set.map((s) => s.pico_still_draw_ms.median));
-  let idx = Math.max(0, set.findIndex((s) => s.id === 'far_on_d20'));
+  const [fin, kind, depth, d] = await Promise.all([pix('vista_far/final.png'), pix('vista_far/kind.png'), pix('vista_far/depth.png'), json<Dist>('distance.json')]);
+  if (!fin || !kind || !depth) return false;
+  const near = nearOnly(fin, kind), full = toCanvas(fin);
 
-  const cv = h('canvas', { class: 'farcv', role: 'img', 'aria-label': 'Top-down schematic of real-block distance, far grid reach and fog end for the chosen setting' });
-  const dial = h('input', { type: 'range', min: 0, max: set.length - 1, step: 1, value: idx, 'aria-label': 'Setting' }) as HTMLInputElement;
-  const name = h('div', { class: 'far-name', role: 'status', 'aria-live': 'polite' });
-  const nums = h('dl', { class: 'bigstats' });
-  const hostRows = h('dl', { class: 'insp' }), picoRows = h('dl', { class: 'insp' });
-  const list = h('ul', { class: 'covrows', 'aria-label': 'Cost of every setting, Pico model', style: 'list-style:none;margin:0;padding:0;display:grid;gap:4px' });
-  const btn = set.map((s, i) => { const b = h('button', { class: 'chip', type: 'button', text: s.label.replace(/ \(the shipped setting\)/, ''), 'aria-pressed': String(i === idx) }); b.addEventListener('click', () => pick(i)); list.append(h('li', { style: 'display:flex;gap:12px;align-items:center;justify-content:space-between' }, b, h('span', { class: 'val', text: fmt(s.pico_still_draw_ms.median) + ' ms' }))); return b; });
-  const { vis } = fit(1, cv);
-  stage.classList.add('split');
-  stage.append(vis, h('div', { class: 'side' }, name, nums, dial),
-    more(`Real-block distance tops out at ${FACTS.nearBlocks} blocks: a larger value does not compile (static assert).`,
-      'The Pico-model times are instruction counts at 250 MHz, 1.5 cycles each, for a still scene. The model under-counts flash stalls and no board has run the game. The shipped setting is 34.3 ms; the target frame is 33.3 ms.',
-      'Fog saves nothing: it changes colour, not work. Moving the fog end leaves the rays and steps identical to the shipped build.',
-      'The governor drops detail in fixed levels to hold the frame. Levels 2, 6, 7, 9, 10 and 12 were not built, so they are not shown. Level 0 here is a build with the governor compiled in, so it costs more than the shipped build above.',
-      `Bytes are the far grid: ${FACTS.farCellBlocks} x ${FACTS.farCellBlocks} blocks per cell, ${FACTS.farGrid} x ${FACTS.farGrid} cells, ${fmtI(FACTS.farGridBytes)} bytes; 0 when the far view is off. Blocks is where the fog is whole.`,
-      h('div', {}, h('div', { class: 'lbl', text: 'Every setting, Pico model' }), list),
-      h('div', {}, h('div', { class: 'lbl', text: `${set.length} real builds, one compile flag each` }), h('div', { class: 'lbl', style: 'margin-top:12px', text: 'Host counters: one frame, meadow camera, seed 4242' }), hostRows,
-        h('div', { class: 'lbl', style: 'margin-top:12px', text: 'Pico 2 model: a still scene, a different camera (never compare with the host counters)' }), picoRows)));
+  // pins: the ground pixel (not sky) whose depth is nearest the target, leaning toward a preferred x so the labels do not collide
+  const pins = TARGETS.map((t) => {
+    let best = -1, score = 1e9;
+    for (let y = 100; y < H - 30; y++) for (let x = 12; x < W - 12; x++) {
+      const i = y * W + x, b = depthBlocks(depth, i); if (b === null || kind.d[i * 4] === 0) continue;
+      const sc = Math.abs(b - t.b) * 4 + Math.abs(x - t.x * W) * 0.05;
+      if (sc < score) { score = sc; best = i; }
+    }
+    if (best < 0) return null;
+    const b = depthBlocks(depth, best)!;
+    return Math.abs(b - t.b) < 1.6 ? { x: best % W, y: Math.floor(best / W), b: t.b } : null; // the label is the target: the pixel's depth is within 1.6 blocks of it
+  }).filter((p): p is { x: number; y: number; b: number } => !!p);
+
+  let split = 0.28;
+  const cv = h('canvas', { class: 'px', role: 'img', 'aria-label': 'One real frame from a hilltop. Left of the line: only real blocks, the world ends in haze. Right: the far view as drawn, out to 56 blocks.' });
+  const div = h('div', { class: 'div', style: 'left:28%' });
+  const tagL = h('span', { class: 'tag b', text: 'Without far view' }), tagR = h('span', { class: 'tag a', text: 'With far view' });
+  const pinEls = pins.map((p) => h('span', { class: 'pin', style: `left:${((p.x + 0.5) / W) * 100}%;top:${((p.y + 0.5) / H) * 100}%` }, h('b', { text: `${p.b} blocks` }), h('i')));
+  const { vis, box } = fit(4 / 3, cv, ...pinEls, div, tagL, tagR);
+  box.classList.add('lt-cv', 'far-cv'); box.tabIndex = 0;
+  box.setAttribute('aria-label', 'Far view comparison. Left and right arrows move the line.');
+  const sl = h('input', { type: 'range', min: 0, max: 1, step: 0.005, value: split, 'aria-label': 'Move the line: without far view, with far view' }) as HTMLInputElement;
+  const on = d?.settings.find((s) => s.id === 'far_on_d20'), off = d?.settings.find((s) => s.id === 'far_off_d20');
+  stage.append(vis, h('div', { class: 'ctl-row' }, sl),
+    more(`Left of the line, every pixel the far view drew is replaced by the haze above it, so you see what the real blocks alone give: ${FACTS.nearBlocks} blocks, then the world ends. Right: the frame as the game drew it.`,
+      `The pins read the depth pass of this very frame: each sits on the pixel whose ray went about that many blocks. Real blocks reach ${FACTS.nearBlocks}; the far view is a coarse grid of ${FACTS.farGrid} x ${FACTS.farGrid} cells of ${FACTS.farCellBlocks} x ${FACTS.farCellBlocks} blocks (784 bytes) out to ${FACTS.farBlocks}.`,
+      on && off ? `Cost on the Pico 2 model, one still frame: ${off.pico_still_draw_ms.median} ms without the far view, ${on.pico_still_draw_ms.median} ms with it (the shipped setting). It is a model; no board has run the game.` : null,
+      `Real-block distance tops out at ${FACTS.nearBlocks} blocks: a larger value does not compile (static assert). Fog saves no work: it changes colour, not cost.`));
 
   const x = cv.getContext('2d')!;
   const draw = () => {
-    const P = pal(), s = set[idx], W = cv.width, H = cv.height, R = Math.min(W, H) * 0.45 / FACTS.farBlocks, u = Math.max(1, Math.round(W / 320));
-    x.clearRect(0, 0, W, H); x.fillStyle = P.stage; x.fillRect(0, 0, W, H); x.save(); x.translate(W / 2, H / 2);
-    const fe = s.meadow.fog_end, md = s.meadow.max_dist, fs = 8 * Math.max(2, Math.round(W / 360));
-    if (s.meadow.far_on) { x.fillStyle = P.info; x.globalAlpha = 0.3; x.beginPath(); x.arc(0, 0, fe * R, 0, 7); x.fill(); x.globalAlpha = 1; }
-    x.fillStyle = P.title; x.globalAlpha = 0.6; x.beginPath(); x.arc(0, 0, md * R, 0, 7); x.fill(); x.globalAlpha = 1;
-    x.strokeStyle = P.muted; x.setLineDash([6 * u, 5 * u]); x.lineWidth = 2 * u; x.beginPath(); x.arc(0, 0, fe * R, 0, 7); x.stroke(); x.setLineDash([]);
-    x.fillStyle = P.text; x.fillRect(-2 * u, -2 * u, 4 * u, 4 * u);
-    x.font = `${fs}px ${PIXEL}`; x.textBaseline = 'middle';
-    const lab = (t: string, col: string, y: number) => { x.fillStyle = P.dark; x.fillText(t, 7 * u + u, y + u); x.fillStyle = col; x.fillText(t, 7 * u, y); };
-    lab(`REAL ${md}`, P.text, -md * R * 0.5);
-    lab(`FOG ${fe}`, P.muted, fe * R * 0.8 + fs);
-    if (s.meadow.far_on) lab('FAR GRID', P.info, -(md + fe) * R * 0.5);
-    x.restore();
+    const cw = cv.width, ch = cv.height; x.imageSmoothingEnabled = false; x.clearRect(0, 0, cw, ch);
+    x.drawImage(near, 0, 0, cw, ch);
+    x.save(); x.beginPath(); x.rect(split * cw, 0, cw, ch); x.clip(); x.drawImage(full, 0, 0, cw, ch); x.restore();
+    pinEls.forEach((e, i) => { e.hidden = pins[i].b > 22 && (pins[i].x + 0.5) / W < split; });
+    div.style.left = split * 100 + '%'; tagL.hidden = split < 0.3; tagR.hidden = split > 0.7;
   };
-  function row(a: string, b: string, bar?: number, col = 'var(--title)') { return [h('dt', { text: a }), h('dd', {}, b, bar === undefined ? '' : (() => { const e = h('span', { class: 'dialbar', style: 'display:block' }, h('i', { style: `background:${col};transform:scaleX(${clamp(bar, 0, 1)});transform-origin:0 50%;width:100%` })); return e; })())]; }
-  function pick(i: number) {
-    idx = clamp(i, 0, set.length - 1); const s: DistSetting = set[idx], m = s.meadow, p = s.pico_still_draw_ms;
-    dial.value = String(idx); dial.setAttribute('aria-valuetext', s.label); btn.forEach((b, k) => b.setAttribute('aria-pressed', String(k === idx)));
-    name.textContent = s.label.replace(/ \(the shipped setting\)/, '');
-    nums.replaceChildren(...[[fmt(m.fog_end, 0), 'blocks'], [fmt(p.median), 'ms on the model'], [fmtI(m.far_on ? FACTS.farGridBytes : 0), 'bytes']].map(([v, l]) => h('div', {}, h('dd', { text: v }), h('dt', { text: l }))));
-    hostRows.replaceChildren(...row('flags', s.flags || 'none (the shipped build)'), ...row('rays cast', fmtI(m.rays)), ...row('steps taken', fmtI(m.steps), m.steps / maxSteps), ...row('far-grid steps', fmtI(m.far_steps)), ...row('shadow marches', fmtI(m.shadow_marches)));
-    picoRows.replaceChildren(...row('median still draw', fmt(p.median) + ' ms', p.median / maxMs, 'var(--info)'), ...row('95th percentile', fmt(p.p95) + ' ms'), ...row('worst', fmt(p.max) + ' ms'));
-    draw();
+  fitCanvas(cv, draw);
+  const at = (e: PointerEvent) => { const r = box.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1); };
+  let down = false;
+  const move = (f: number) => { split = f; sl.value = String(f); draw(); };
+  box.addEventListener('pointerdown', (e) => { down = true; box.setPointerCapture(e.pointerId); move(at(e)); });
+  box.addEventListener('pointermove', (e) => { if (down) move(at(e)); });
+  box.addEventListener('pointerup', () => { down = false; });
+  box.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { move(clamp(split + (e.key === 'ArrowRight' ? 0.04 : -0.04), 0, 1)); e.preventDefault(); } });
+  sl.addEventListener('input', () => move(+sl.value));
+  draw();
+  // once, when it first comes into view: the line sweeps from the right, in steps, so the picture teaches itself
+  if (!reduced()) {
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return; io.disconnect();
+      let n = 0; move(0.9); const t = setInterval(() => { n++; move(0.9 - (0.9 - 0.28) * (n / 10)); if (n >= 10) clearInterval(t); }, 90);
+    }, { threshold: 0.6 });
+    io.observe(stage);
   }
-  dial.addEventListener('input', () => pick(+dial.value));
-  void fontReady(16).then(draw); fitCanvas(cv, draw); pick(idx);
   return true;
 }

@@ -2,9 +2,8 @@ import { dataUrl } from '../lib/data';
 import { h, clamp, reduced, more, fit } from '../lib/dom';
 
 const CLIPS = [
-  { id: 'meadow_walk', label: 'Meadow walk', cap: 'Morning sun. Watch the trees throw shadows.' },
   { id: 'night_torches', label: 'Night, torches', cap: 'One torch lights the night.' },
-  { id: 'vista_turn', label: 'Far vista', cap: 'The view from a hilltop.' },
+  { id: 'meadow_walk', label: 'Day, shadows', cap: 'Morning sun. Watch the trees throw shadows.' },
 ] as const;
 const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
@@ -20,9 +19,8 @@ export default async function init(stage: HTMLElement) {
   const tb = CLIPS.map((c, i) => { const b = h('button', { class: 'chip', type: 'button', role: 'radio', 'aria-checked': String(i === 0), text: c.label }); b.addEventListener('click', () => pick(i, true)); tabs.append(b); return b; });
   stage.append(vis, tabs, h('div', { class: 'ctl-row' }, play, sl, time),
     more('Eight seconds each, the frames the game drew, looping. Recordings, not a live feed.',
-      'On the hilltop, most of what you see is the coarse far grid: land out to 56 blocks from a 784-byte grid.',
-      'Keys: Space plays or pauses, the arrow keys step one second, 1 to 3 switch recording.'));
-  view.tabIndex = 0; view.setAttribute('role', 'group'); view.setAttribute('aria-label', 'Recording player. Space plays or pauses, arrows step a second, 1 to 3 switch recording.'); view.title = 'Space: play or pause · arrows: 1 s · 1-3: switch';
+      'Keys: Space plays or pauses, the arrow keys step one second, 1 or 2 switch recording.'));
+  view.tabIndex = 0; view.setAttribute('role', 'group'); view.setAttribute('aria-label', 'Recording player. Space plays or pauses, arrows step a second, 1 or 2 switch recording.'); view.title = 'Space: play or pause · arrows: 1 s · 1-2: switch';
 
   const dur = () => (isFinite(v.duration) && v.duration > 0 ? v.duration : 8);
   const sync = () => { sl.value = String(Math.round((v.currentTime / dur()) * 1000)); time.textContent = `${mmss(v.currentTime)} / ${mmss(dur())}`; };
@@ -33,7 +31,8 @@ export default async function init(stage: HTMLElement) {
     v.poster = dataUrl(`clips/${c.id}.jpg`); v.src = dataUrl(`clips/${c.id}.mp4`); cap.textContent = c.cap; sync();
     if (auto && !reduced()) void v.play().catch(() => {}); setPlay();
   }
-  const toggle = () => { if (v.paused) void v.play().catch(() => {}); else v.pause(); };
+  let userPaused = false;
+  const toggle = () => { if (v.paused) { userPaused = false; void v.play().catch(() => {}); } else { userPaused = true; v.pause(); } };
   play.addEventListener('click', toggle); v.addEventListener('click', toggle);
   v.addEventListener('play', setPlay); v.addEventListener('pause', setPlay); v.addEventListener('timeupdate', sync); v.addEventListener('loadedmetadata', sync);
   sl.addEventListener('input', () => { v.currentTime = (+sl.value / 1000) * dur(); sync(); });
@@ -41,9 +40,9 @@ export default async function init(stage: HTMLElement) {
     if (e.key === ' ' || e.key === 'k') { toggle(); e.preventDefault(); }
     else if (e.key === 'ArrowRight') { v.currentTime = clamp(v.currentTime + 1, 0, dur()); e.preventDefault(); }
     else if (e.key === 'ArrowLeft') { v.currentTime = clamp(v.currentTime - 1, 0, dur()); e.preventDefault(); }
-    else if (/^[1-3]$/.test(e.key)) { pick(+e.key - 1, true); e.preventDefault(); }
+    else if (/^[1-2]$/.test(e.key)) { pick(+e.key - 1, true); e.preventDefault(); }
   });
-  new IntersectionObserver(([e]) => { if (!e.isIntersecting) v.pause(); }, { threshold: 0.1 }).observe(stage);
+  new IntersectionObserver(([e]) => { if (!e.isIntersecting) v.pause(); else if (!reduced() && !userPaused) void v.play().catch(() => {}); }, { threshold: 0.5 }).observe(stage);
   pick(0, false);
   v.preload = 'metadata';
   return true;
