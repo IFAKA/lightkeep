@@ -33,23 +33,22 @@ static void at_hour(float h)
     if (h >= 6 && h < 19) M.tod = (uint32_t)((h - 6) / 13 * (float)set0);
     else { float n = h >= 19 ? h - 19 : h + 5; M.tod = (uint32_t)(set0 + n / 11 * (float)(L - set0)); }
 }
-/* two posts with a torch on top, one each side of the line of the walk (4.2 and 3.4 blocks off it, 13 and 7 blocks ahead), never on it: the light and shadow of
-   two lamps reads better than a crowd, and nothing stands in the player's way. A spot that is not dry open ground is nudged along the line until one is. Returns how many were set */
-static int far_torches(float x, float z, float yaw, int want, bool walk)
+/* one post with a torch on top, `ahead` blocks ahead and `side` blocks to the right of the line of the walk (negative: left), never on it: one light, so its
+   glow and the shadows it throws read, and nothing stands in the player's way. A spot that is not dry open ground is nudged along the line until one is.
+   Returns how many were set (0 or 1) */
+static int far_torches(float x, float z, float yaw, float ahead, float side)
 {
-    int n = 0; const float ahead[2] = {walk ? 6.0f : 13.0f, walk ? 12.0f : 7.0f}, side[2] = {walk ? -2.8f : -4.2f, walk ? 2.8f : 3.4f};   /* walk: the long straight walk of night_torches */
-    for (int i = 0; i < 2 && n < want; i++)
-        for (int k = 0; k < 12; k++) {
-            float d = ahead[i] + (float)((k + 1) / 2) * (k & 1 ? 1.0f : -1.0f), s = side[i];
-            int tx = (int)(x + cosf(yaw) * d - sinf(yaw) * s), tz = (int)(z + sinf(yaw) * d + cosf(yaw) * s);
-            if (!in_window(tx, tz) || !in_window(tx - 2, tz - 2) || !in_window(tx + 2, tz + 2)) continue;
-            int h = height_at(tx, tz), b = get(tx, h, tz);
-            if (b == WATER || get(tx, h + 1, tz) != AIR || b == AIR) continue;
-            bool clear = true;
-            for (int dy = 1; dy <= 3; dy++) if (get(tx, h + dy, tz) != AIR) clear = false;
-            if (clear) { set_block(tx, h + 1, tz, LOG); set_block(tx, h + 2, tz, LOG); set_block(tx, h + 3, tz, TORCH); n++; break; }
-        }
-    return n;
+    for (int k = 0; k < 12; k++) {
+        float d = ahead + (float)((k + 1) / 2) * (k & 1 ? 1.0f : -1.0f);
+        int tx = (int)(x + cosf(yaw) * d - sinf(yaw) * side), tz = (int)(z + sinf(yaw) * d + cosf(yaw) * side);
+        if (!in_window(tx, tz) || !in_window(tx - 2, tz - 2) || !in_window(tx + 2, tz + 2)) continue;
+        int h = height_at(tx, tz), b = get(tx, h, tz);
+        if (b == WATER || get(tx, h + 1, tz) != AIR || b == AIR) continue;
+        bool clear = true;
+        for (int dy = 1; dy <= 3; dy++) if (get(tx, h + dy, tz) != AIR) clear = false;
+        if (clear) { set_block(tx, h + 1, tz, LOG); set_block(tx, h + 2, tz, LOG); set_block(tx, h + 3, tz, TORCH); return 1; }
+    }
+    return 0;
 }
 /* the walk steers: of the headings within 1 rad of `want`, the one whose next 9 blocks (and a block to each side) have the fewest steps, trees, walls and
    puddles, and the least turn from `want`; the player's yaw then eases to it, so the walk goes round what is in the way */
@@ -114,8 +113,8 @@ static void trunk_set(float x, float z, float yaw)
 static void cave_set(float x0, float z0, float *ex, float *ez, int *ey, float *eyaw)
 {
     float bs = -1e9f, bx = x0, bz = z0, by = 0;
-    for (int dx = -30; dx <= 30; dx += 5) for (int dz = -30; dz <= 30; dz += 5) for (int d = 0; d < 8; d++) {
-        float a = (float)d * 0.7854f, ax = x0 + (float)dx, az = z0 + (float)dz, sc = 0;
+    for (int dx = -30; dx <= 30; dx += 5) for (int dz = -30; dz <= 30; dz += 5) for (int d = 0; d < 4; d++) {
+        float a = (float)d * 1.5708f, ax = x0 + (float)dx, az = z0 + (float)dz, sc = 0;
         if (!in_window((int)(ax + cosf(a) * 32 + 8), (int)(az + sinf(a) * 32 + 8)) || !in_window((int)(ax + cosf(a) * 32 - 8), (int)(az + sinf(a) * 32 - 8)) || !in_window((int)(ax - 8), (int)(az - 8)) || !in_window((int)(ax + 8), (int)(az + 8))) continue;
         int h0 = height_at((int)ax, (int)az);
         for (int k = -4; k <= 28; k += 4)
@@ -129,23 +128,23 @@ static void cave_set(float x0, float z0, float *ex, float *ez, int *ey, float *e
     float x = bx, z = bz, yaw = by;
     float fx = cosf(yaw), fz = sinf(yaw), rx = -fz, rz = fx;
     const float a0 = 0.0f; int gh = height_at((int)x, (int)z);
-    for (int k2 = 0; k2 <= 2 * (3 + 6 + 14); k2++) {
+    for (int k2 = 0; k2 <= 2 * (3 + 6 + 19); k2++) {
         int k = k2 / 2, fy = k < 3 ? gh : k < 9 ? gh - (k - 3) / 2 : gh - 3, hw = k < 9 ? 2 : 4, hh = k < 3 ? 8 : k < 9 ? 3 : 4;
         for (int b2 = -2 * (hw + 1); b2 <= 2 * (hw + 1); b2++) {
             int tx = (int)floorf(x + fx * (a0 + (float)k2 * 0.5f) + rx * (float)b2 * 0.5f), tz = (int)floorf(z + fz * (a0 + (float)k2 * 0.5f) + rz * (float)b2 * 0.5f);
             if (!in_window(tx, tz)) continue;
-            bool wall = b2 < -2 * hw || b2 > 2 * hw || k >= 23;
-            for (int y = fy - 3; y <= fy; y++) if (get(tx, y, tz) == AIR || get(tx, y, tz) == WATER || y == fy) set_block(tx, y, tz, k < 3 ? GRASS : STONE);
-            for (int y = fy + 1; y <= fy + hh; y++) {
-                if (wall) { if (k >= 3 && get(tx, y, tz) == AIR) set_block(tx, y, tz, STONE); }
+            bool wall = b2 < -2 * hw || b2 > 2 * hw || k >= 28;
+            for (int y = fy - 3; y <= fy; y++) if (get(tx, y, tz) != (k < 3 ? GRASS : STONE) && (k >= 3 || y == fy || get(tx, y, tz) == AIR || get(tx, y, tz) == WATER)) set_block(tx, y, tz, k < 3 ? GRASS : STONE);
+            for (int y = fy + 1; y <= fy + hh + (k >= 3 ? 2 : 0); y++) {            /* past the approach: two layers of roof, and walls up to them, where the land is low */
+                if (wall || y > fy + hh) { if (k >= 3 && get(tx, y, tz) != STONE) set_block(tx, y, tz, STONE); }       /* sealed: no water or sand from the land round it gets in */
                 else if (get(tx, y, tz) != AIR) set_block(tx, y, tz, AIR);
             }
         }
-        if (k == 6 || k == 11 || k == 15)
-            for (int sd = -1; sd <= 1; sd += 2) {
-                float w = (float)(k < 9 ? 2 : 4) * (float)sd;
+        if (k == 16)
+            for (int sd = 1; sd <= 1; sd += 2) {
+                float w = (k < 9 ? 2.0f : 3.5f) * (float)sd;
                 int tx = (int)floorf(x + fx * (a0 + (float)k) + rx * w), tz = (int)floorf(z + fz * (a0 + (float)k) + rz * w);
-                if (in_window(tx, tz)) set_block(tx, fy + 1, tz, TORCH);
+                if (in_window(tx, tz)) { set_block(tx, fy + 1, tz, TORCH); if (getenv("CLIPS_SUN")) fprintf(stderr, "torch %d %d %d (start %.1f %.1f yaw %.2f) now %d\n", tx, fy + 1, tz, (double)x, (double)z, (double)yaw, get(tx, fy + 1, tz)); }
             }
     }
     *ex = x + fx * 1.0f; *ez = z + fz * 1.0f; *ey = gh; *eyaw = yaw;
@@ -212,7 +211,7 @@ int main(int argc, char **argv)
     P.yaw = yaw; P.pitch = vista ? -0.5f : -0.08f;
     float cvx = 0, cvz = 0, cvyaw = 0; int cvy = 0;
     if (reel) { S.motion = 1; trunk_set(x, z, yaw); }
-    if (night) { P.sel = 7; far_torches(x, z, yaw, 2, true); }                                  /* the torch in the hand: the game lights the way with it */
+    if (night) { S.motion = 1; P.sel = 7; far_torches(x, z, yaw, 14.0f, -3.6f); }                                  /* the torch in the hand: the game lights the way with it */
     for (int i = 0; i < 300; i++) { P.vy = 0; P.vx = P.vz = 0; P.fall_top = P.y; P.flying = vista; at_hour(hour); input_t in = {0}; runner_step(in); }
     toast_clear();
     if (reel) {
@@ -223,7 +222,7 @@ int main(int argc, char **argv)
         cur_slot = -1;                                             /* a take that is not saved: no "DAY 2, GAME SAVED" at the sunrise's day roll */
         FILE *lg = getenv("CLIPS_LOG") ? fopen(getenv("CLIPS_LOG"), "w") : NULL;
         float peakx = x, peakz = z, peaky = 0, sx = 0, sy = 0, sz = 0, syaw = 0, spit = 0, y0 = P.yaw, x0 = P.x, z0 = P.z;
-        const float T1 = 12.0f, T2 = 15.5f; const float WALK = 90.0f, CAVEWALK = 100.0f;
+        const float T1 = 12.0f, T2 = 15.5f; const float WALK = 90.0f, CAVEWALK = 80.0f;
         for (int f = 0; f < frames; f++) {
             input_t in = {0}; float t = (float)f / 30.0f;
             if (t < 2.5f) at_hour(6.7f);
@@ -232,7 +231,7 @@ int main(int argc, char **argv)
             else if (t < T1) at_hour(23.0f);
             else if (t >= T2) at_hour(12.0f);
             else { float h = t < T1 + 0.5f ? 23.0f + (t - T1) * 10.0f : 5.2f + (t - T1 - 0.5f) * 2.2f; if (t >= T1 + 0.5f && h > 10.0f) h = 10.0f; at_hour(h >= 24 ? h - 24 : h); }
-            if (f == (int)(7.5f * 30)) { P.sel = 7; int nt = far_torches(P.x, P.z, P.yaw, 2, false); if (getenv("CLIPS_SUN")) fprintf(stderr, "posts %d\n", nt); }
+            if (f == (int)(7.5f * 30)) { P.sel = 7; int nt = far_torches(P.x, P.z, P.yaw, 9.0f, 3.6f); if (getenv("CLIPS_SUN")) fprintf(stderr, "posts %d\n", nt); }
             if (t < T1) {
                 float sp = t < 7.5f ? 0.0f : 127.0f;                                                       /* the push-in is a creep; the night walk a gentle step */
                 if (t < 7.5f) { float u = t / 7.5f; P.x = x0 + cosf(y0) * 0.9f * u; P.z = z0 + sinf(y0) * 0.9f * u; P.vx = P.vz = 0; }   /* 0.12 blocks/s */
@@ -270,7 +269,7 @@ int main(int argc, char **argv)
         input_t in = {0};
         at_hour(hour);
         if (vista) { P.vy = 0; P.vx = P.vz = 0; P.fall_top = P.y; P.flying = true; P.yaw = yaw + (float)f * 0.0085f; }   /* a slow turn on the spot: 2.5 rad over 8 s */
-        else { in.ly = 100; P.yaw = steer(P.yaw, yaw); }                                   /* forward, steered round pits, trees and water */
+        else { in.ly = 100; P.yaw = yaw; }                                                  /* forward on the one heading chosen above (no pit, wall or water for 40 blocks), no steering, no sway: a steady film */
         runner_step(in);
         grab();
     }
