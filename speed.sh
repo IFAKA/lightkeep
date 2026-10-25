@@ -6,7 +6,7 @@
 #              sdl-lk, the Pico model (picoplay-photos.elf + pico-play), the check binaries
 #   --check    also time `make test-lk` with NOCACHE=1 (every check runs), then again with the pass cache (all cached)
 #   --measure  also time the measuring tools: prof.sh walk after touching one .c (elfs rebuild), prof.sh walk again (warm),
-#              scenes.sh walk warm, build/gencost
+#              scenes.sh walk warm, build/gencost, make pico-kyan (run, then cached)
 #   --save     write the numbers to speed.base (tracked; commit it so they survive)
 #   --vs-base  compare with speed.base: prints FAIL and exits 1 if a step's CPU is over 20% (and 1 s) slower
 # The machine is shared: CPU seconds are steadier than wall seconds, but repeat a surprising number.
@@ -49,6 +49,8 @@ if [ $MEAS = 1 ]; then
   step prof_walk_warm ./prof.sh walk
   step scenes_walk    ./scenes.sh walk
   step gencost        make -s build/gencost
+  step kyan_pico_run  env NOCACHE=1 make -s pico-kyan                # scenes-kyan + cpu-kyan, both really run, side by side (the .elf files are built)
+  step kyan_pico_hit  make -s pico-kyan                              # the same again: answered from the cache
 fi
 echo "load $(uptime | sed 's/.*averages*: //')" >> "$LOG"
 OUT=$(awk '{printf "%s=%.0fs wall/%.0fs cpu  ", $1,$2,$3}' "$RES")
