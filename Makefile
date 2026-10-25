@@ -157,6 +157,9 @@ $(call tool,hotelrun,plain,games/hotel/hotel.c games/hotel/senses.c games/hotel/
 # build/hotelteam: HOTEL for 1 to 4 players (games/hotel/team.c): the five jobs (hold, lure, parallel tests, split light, carry) on the real core, and a paper model of
 # the nights on real floors that judges them (team of 2 climbs 25-60% more floors than 1, 3 40-90%, 4 at most 3 + 25%; solo still climbs 2.5+). The model's numbers are one table.
 $(call tool,hotelteam,plain,games/hotel/hotel.c games/hotel/senses.c games/hotel/creature.c games/hotel/tools.c games/hotel/book.c games/hotel/look.c games/hotel/body.c games/hotel/team.c hal/hal_hotelteam.c)
+# build/hotelnet: HOTEL's net layer (games/hotel/net.c, NET.md) over a line with 100 ms delay, jitter, reordering and 5% loss: two peers end with the same creatures
+# (the host decides), bytes a second, late join, reconnect. No engine.
+$(call tool,hotelnet,plain,games/hotel/net.c hal/hal_hotelnet.c)
 # build/hotelmind: HOTEL's four laws and creature minds (games/hotel/senses.c, creature.c, play.c) in scripted scenes on a built floor, in the HOTEL flavour of
 # the engine whatever HOTEL is (variant hot): a sound-pull one goes to a far bell and tires of it, light fear/pull, memory, no catch before the sign,
 # the same frame hash twice, the kind mix at the paper model's odds (3 sigma)
@@ -357,10 +360,10 @@ $(call tool,$(HX)shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 # build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
-BINS := hotelteam hotellook hotelflow hotelrun hotelmind hotelgen headless-kyan sdl-kyan dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive \
+BINS := hotelnet hotelteam hotellook hotelflow hotelrun hotelmind hotelgen headless-kyan sdl-kyan dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles framecap mockland worldrec textures clips
-LK_CHECKS := hotelgen hotelmind hotelflow hotelrun hotelteam hotellook light headless-lk headless-lk-night caves shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive names balance wonders diary trail \
+LK_CHECKS := hotelgen hotelmind hotelflow hotelrun hotelteam hotelnet hotellook light headless-lk headless-lk-night caves shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive names balance wonders diary trail \
         report alloc night craft tiles sound whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless
