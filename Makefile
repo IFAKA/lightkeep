@@ -488,6 +488,12 @@ $(B)/kyan-notebook: hal/hal_kyan_notebook.c games/kyan/notebook.c games/kyan/not
 check-kyan-notebook: $(B)/kyan-notebook
 	@$(B)/kyan-notebook
 
+# make check-kyan-arc (PLAN P8): 200 simulated days (fast, slow, idle styles) on the real match: new-problem gaps, held-place loss rate, win share by quarter (definition and bands in hal/hal_kyan_arc.c; per-day log build/log/arc.log). One line; exit 1 on FAIL. Not part of test-lk.
+$(B)/kyan-arc: hal/hal_kyan_arc.c games/kyan/notebook.c games/kyan/held.c games/kyan/season.c games/kyan/pressure.c games/kyan/match.c games/kyan/match.h games/kyan/held.h games/kyan/notebook.h games/kyan/ladder_data.h
+	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_arc.c games/kyan/notebook.c games/kyan/held.c games/kyan/season.c games/kyan/pressure.c games/kyan/match.c -lm
+check-kyan-arc: $(B)/kyan-arc
+	@mkdir -p build/log && $(B)/kyan-arc
+
 # make check-kyan-board (PLAN P2): the strong player at FAIR on 40 boards x 10 seeds; stdev of the win share across boards (band in hal/hal_kyan_board.c). Not part of test-lk.
 $(B)/kyan-board: hal/hal_kyan_board.c games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
 	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_board.c games/kyan/match.c -lm
@@ -629,7 +635,7 @@ clean:
 	rm -rf build build.noindex frame.ppm
 
 # The ARM builds take their flags from the command line, so they always rebuild.
-.PHONY: check-kyan check-kyan-pressure check-kyan-held check-kyan-coop check-kyan-season check-kyan-ladder check-kyan-board check-kyan-notebook cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
+.PHONY: check-kyan check-kyan-pressure check-kyan-held check-kyan-coop check-kyan-season check-kyan-ladder check-kyan-board check-kyan-notebook check-kyan-arc cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-iso.elf
 .PHONY: capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/$(HX)qemu-lk.elf $(B)/$(HX)qemu-lk-water.elf $(B)/qemu-iso.elf
