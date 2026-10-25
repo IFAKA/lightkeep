@@ -1978,10 +1978,12 @@ static void remember(void)
 static const rect_t FULL = {0, 0, SCREEN_W, SCREEN_H};
 
 #ifdef GAME_CORES
+static int snap_fade;                     /* screen_fade() as the frame started: it reads scr too, which core 0 sets to the closing panel's for a moment */
 static bool snap_play, snap_world;         /* scr == SC_PLAY, menu_in_game() as the frame started (game_serial_rect): core 0 sets scr to the closing panel's for a moment as it draws it, so core 1 reads these */
 #else
 #define snap_play false
 #define snap_world false
+#define snap_fade 0
 #endif
 static bool grabbing;                      /* this frame's view is grabbed for a photo's small pictures (game_plan) */
 
@@ -2062,7 +2064,7 @@ void game_draw(uint16_t *fb, rect_t clip)
         ui_set_clip(m); menu_render(fb);
         if (menu_fade() < 32) ui_dim(fb, m, menu_fade());   /* a panel comes up over a few frames, not at once */
     }
-    int sf = screen_fade();
+    int sf = CORE ? snap_fade : screen_fade();
     if (sf < 32) ui_dim(fb, clip, sf);
     ui_set_clip(FULL);
 }
@@ -2182,7 +2184,7 @@ rect_t game_serial_rect(void)
 {
     serial_mr = menu_panel();
     keep_hud_prep();                                      /* (the BEACON's site: worked out here, not by both cores as they draw it) */
-    snap_play = scr == SC_PLAY; snap_world = menu_in_game();
+    snap_play = scr == SC_PLAY; snap_world = menu_in_game(); snap_fade = screen_fade();
     if (in_world) climate_warm(ffloor(P.x), ffloor(P.z));   /* (the shared climate caches are filled here; then only the job writes them) */
     climate_overlap(true);
     if (grabbing) return FULL;
