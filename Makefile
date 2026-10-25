@@ -514,6 +514,15 @@ $(B)/pico-play: hal/picoplay_view.c hal/picoplay.h
 # make pico-play PICO_ARGS=--native (PHOTOS=1 for the album, below): the window at the Pico's original 320x240 (any picoplay_view.c option works).
 # The window build has real photo storage by default (PLAIN=1: the 1 KB-blob build the scenes use).
 PPELF = $(if $(PLAIN),$(B)/$(HX)picoplay.elf,$(B)/$(HX)picoplay-photos.elf)
+# make hotel: play HOTEL in the window (same as make sdl-lk HOTEL=1, then runs it); make hotel-pico: HOTEL on the Pico model (make pico-play HOTEL=1).
+# Both write build/sdl-lk and the pico images of the HOTEL flavour, so run make sdl-lk (no flag) to get LIGHTKEEP's back.
+.PHONY: hotel hotel-pico
+hotel:
+	$(MAKE) HOTEL=1 sdl-lk
+	$(B)/sdl-lk
+hotel-pico:
+	$(MAKE) HOTEL=1 pico-play
+
 pico-play: $(PPELF) $(B)/pico-play
 	$(B)/pico-play --elf $(PPELF) $(PICO_ARGS)
 
