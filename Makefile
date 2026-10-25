@@ -475,6 +475,12 @@ $(B)/kyan-ladder: hal/hal_kyan_ladder.c games/kyan/match.c games/kyan/match.h ga
 check-kyan-ladder: $(B)/kyan-ladder
 	@$(B)/kyan-ladder
 
+# make check-kyan-notebook (PLAN P7): 20 boards, 3 watched matches fill the notebook; a plan from it vs random cells vs nothing over 40 matches each (measure in hal/hal_kyan_notebook.c). One line; exit 1 on FAIL. Not part of test-lk.
+$(B)/kyan-notebook: hal/hal_kyan_notebook.c games/kyan/notebook.c games/kyan/notebook.h games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
+	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_notebook.c games/kyan/notebook.c games/kyan/match.c -lm
+check-kyan-notebook: $(B)/kyan-notebook
+	@$(B)/kyan-notebook
+
 # make check-kyan-board (PLAN P2): the strong player at FAIR on 40 boards x 10 seeds; stdev of the win share across boards (band in hal/hal_kyan_board.c). Not part of test-lk.
 $(B)/kyan-board: hal/hal_kyan_board.c games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
 	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_board.c games/kyan/match.c -lm
