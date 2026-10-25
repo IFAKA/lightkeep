@@ -525,8 +525,8 @@ check-kyan-held: $(B)/kyan-held
 	@$(B)/kyan-held
 
 # make check-kyan-mistake (PLAN P3): the mistake line (games/kyan/mistake.c, hal/hal_kyan_mistake.c): a harmful place planted in 20 won matches is named; unplanted matches raise few false alarms. One line; exit 1 on a failure. Not part of test-lk.
-$(B)/kyan-mistake: hal/hal_kyan_mistake.c games/kyan/mistake.c games/kyan/mistake.h games/kyan/held.c games/kyan/held.h games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
-	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_mistake.c games/kyan/mistake.c games/kyan/held.c games/kyan/match.c -lm
+$(B)/kyan-mistake: hal/hal_kyan_mistake.c games/kyan/mistake.c games/kyan/mistake.h games/kyan/kcount.c games/kyan/kcount.h games/kyan/held.c games/kyan/held.h games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
+	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_mistake.c games/kyan/mistake.c games/kyan/kcount.c games/kyan/held.c games/kyan/match.c -lm
 check-kyan-mistake: $(B)/kyan-mistake
 	@$(B)/kyan-mistake
 
