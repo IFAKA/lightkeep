@@ -475,6 +475,12 @@ $(B)/kyan-ladder: hal/hal_kyan_ladder.c games/kyan/match.c games/kyan/match.h ga
 check-kyan-ladder: $(B)/kyan-ladder
 	@$(B)/kyan-ladder
 
+# make check-kyan-coop: two matches joined by a bad simulated cable (hal/hal_kyan_coop.c): same hashes as one device, no desync, short stalls; a dead line goes solo. One line.
+$(B)/kyan-coop: hal/hal_kyan_coop.c games/kyan/coop.c games/kyan/coop.h games/kyan/match.c games/kyan/match.h
+	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_coop.c games/kyan/coop.c games/kyan/match.c -lm
+check-kyan-coop: $(B)/kyan-coop
+	@$(B)/kyan-coop
+
 # make scenes-kyan: a scripted match on the Pico 2 model (picks, places, cursor moves): frames over 33.3 ms, one line (exit 1 over 5 %)
 scenes-kyan: $(B)/picoplay-kyan.elf $(B)/pico-play
 	@$(B)/pico-play --headless --frames 1500 --keys '30:RIGHT,60:RIGHT,90:A,120:R,150:DOWN,180:A,210:R,240:A,300:R,330:A,400:R,420:RIGHT,450:A,600:L,620:A,900:R,910:A,1000:DOWN,1020:A' --elf $< --log /dev/null --csv $(B)/log/scenes-kyan.csv --skip 60 >/dev/null 2>&1; \
@@ -586,7 +592,7 @@ clean:
 	rm -rf build build.noindex frame.ppm
 
 # The ARM builds take their flags from the command line, so they always rebuild.
-.PHONY: check-kyan check-kyan-ladder cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
+.PHONY: check-kyan check-kyan-coop check-kyan-ladder cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-iso.elf
 .PHONY: capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/$(HX)qemu-lk.elf $(B)/$(HX)qemu-lk-water.elf $(B)/qemu-iso.elf
