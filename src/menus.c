@@ -290,7 +290,7 @@ static char opt[LIST_N][32];
 static char info[NINFO][40];
 static char foot[40];                       /* the keys of this list, always on its last line */
 static tone_t info_col[NINFO];
-enum { PA_RESUME, PA_GOALS, PA_PLACES, PA_ALBUM, PA_WARDROBE, PA_PHOTOS, PA_SETTINGS, PA_QUIT, PA_NOTEBOOK };
+enum { PA_RESUME, PA_GOALS, PA_PLACES, PA_ALBUM, PA_WARDROBE, PA_PHOTOS, PA_SETTINGS, PA_QUIT, PA_NOTEBOOK, PA_CONTROLS };
 static int8_t pause_act[LIST_N];           /* what each pause row does (no camera in the race) */
 
 static const uint8_t limit_steps[6] = {0, 30, 45, 60, 90, 120};
@@ -368,6 +368,7 @@ static int build_options(const char **title)
         ui_fmt(opt[n++], 32, "ENTER");                     /* HOTEL: the calm title (hotel_saved: the one in the slot, else a new one) */
         if (hotel_saved(HOTEL_SLOT)) ui_fmt(opt[n++], 32, "NEW HOTEL");
         ui_fmt(opt[n++], 32, "SETTINGS");
+        ui_fmt(opt[n++], 32, "CONTROLS");
         break;
 #endif
         if (title_cont()) { char w[9]; world_label(shown[0], w); ui_fmt(opt[n++], 32, "CONTINUE: %s", w); }
@@ -471,6 +472,7 @@ static int build_options(const char **title)
         pause_act[n] = PA_RESUME; ui_fmt(opt[n++], 32, "CONTINUE");
         pause_act[n] = PA_NOTEBOOK; ui_fmt(opt[n++], 32, "NOTEBOOK");
         pause_act[n] = PA_SETTINGS; ui_fmt(opt[n++], 32, "SETTINGS");
+        pause_act[n] = PA_CONTROLS; ui_fmt(opt[n++], 32, "CONTROLS");
         pause_act[n] = PA_QUIT; ui_fmt(opt[n++], 32, "LEAVE");
         break;
 #endif
@@ -631,6 +633,7 @@ static void list_select(int i)
         if (play_time_up()) { menu_open(SC_REST, 0); break; }
         if (i == 0) { trail(TK_HOTELF, HF_ENTER); start_world_fade(HOTEL_SLOT, -1); }
         else if (i == 1 && hotel_saved(HOTEL_SLOT)) { trail(TK_HOTELF, HF_NEW); start_world_fade(HOTEL_SLOT, MODE_SURVIVAL); }
+        else if (i == (hotel_saved(HOTEL_SLOT) ? 3 : 2)) menu_push(SC_CONTROLS, 0);
         else menu_push(SC_SETTINGS, 0);
         break;
 #endif
@@ -697,6 +700,7 @@ static void list_select(int i)
         case PA_PHOTOS: if (photos_count()) photos_open(); else camera_open(); break;
         case PA_SETTINGS: menu_push(SC_SETTINGS, 0); break;
         case PA_NOTEBOOK: menu_push(SC_NOTEBOOK, 0); break;
+        case PA_CONTROLS: menu_push(SC_CONTROLS, 0); break;
         case PA_QUIT:
 #ifdef LK_HOTEL
             if (cur_slot > 0 && !save_now(true)) { sfx(SFX_NO); break; }
