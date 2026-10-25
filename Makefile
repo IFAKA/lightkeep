@@ -482,7 +482,12 @@ $(B)/kyan-ladder: hal/hal_kyan_ladder.c games/kyan/kcount.c games/kyan/kcount.h 
 check-kyan-ladder: $(B)/kyan-ladder
 	@$(B)/kyan-ladder
 
-# make check-kyan-notebook (PLAN P7): 20 boards, 3 watched matches fill the notebook; a plan from it vs random cells vs nothing over 40 matches each (measure in hal/hal_kyan_notebook.c). One line; exit 1 on FAIL. Not part of test-lk.
+# make check-kyan-places: the places of KYAN (games/kyan/places.c): hold on a win, fall on a loss, the save bytes, the settle between matches (hal/hal_kyan_places.c). One line; exit 1 on FAIL. Not part of test-lk.
+$(B)/kyan-places: hal/hal_kyan_places.c games/kyan/places.c games/kyan/places.h games/kyan/held.c games/kyan/held.h games/kyan/notebook.c games/kyan/notebook.h games/kyan/season.c games/kyan/pressure.c games/kyan/kcount.c games/kyan/kcount.h games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
+	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_places.c games/kyan/places.c games/kyan/held.c games/kyan/notebook.c games/kyan/season.c games/kyan/pressure.c games/kyan/kcount.c games/kyan/match.c -lm
+check-kyan-places: $(B)/kyan-places
+	@$(B)/kyan-places
+# make check-kyan-notebook check-kyan-places (PLAN P7): 20 boards, 3 watched matches fill the notebook; a plan from it vs random cells vs nothing over 40 matches each (measure in hal/hal_kyan_notebook.c). One line; exit 1 on FAIL. Not part of test-lk.
 $(B)/kyan-notebook: hal/hal_kyan_notebook.c games/kyan/kcount.c games/kyan/kcount.h games/kyan/notebook.c games/kyan/notebook.h games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
 	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_notebook.c games/kyan/kcount.c games/kyan/notebook.c games/kyan/match.c -lm
 check-kyan-notebook: $(B)/kyan-notebook
@@ -543,7 +548,7 @@ report-kyan: $(B)/kyan-arc $(B)/kyan-coop
 
 # make test-kyan: every KYAN check, one after the other (the longest first would not help: they are short); one line each, stops at the first failure.
 test-kyan:
-	@set -e; for t in check-kyan check-kyan-ladder check-kyan-board check-kyan-season check-kyan-pressure check-kyan-held check-kyan-notebook check-kyan-arc check-kyan-coop report-kyan; do $(MAKE) --no-print-directory $$t | cut -c1-600; done; echo "test-kyan: PASS"
+	@set -e; for t in check-kyan check-kyan-ladder check-kyan-board check-kyan-season check-kyan-pressure check-kyan-held check-kyan-notebook check-kyan-places check-kyan-arc check-kyan-coop report-kyan; do $(MAKE) --no-print-directory $$t | cut -c1-600; done; echo "test-kyan: PASS"
 
 # make scenes-kyan: a scripted match on the Pico 2 model (picks, places, cursor moves): frames over 33.3 ms, one line (exit 1 over 5 %)
 scenes-kyan: $(B)/picoplay-kyan.elf $(B)/pico-play
