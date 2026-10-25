@@ -316,6 +316,7 @@ static const snd_t SND[NSFX] = {
     [SFX_H_CLOCK] = {C_AMB, 0, -10},
     [SFX_H_PLATE] = {C_ACT, 0, -5},               [SFX_H_GATE] = {C_ACT, 0, -9},           [SFX_H_DOWN] = {C_ACT, 0, -8},
     [SFX_H_UP] = {C_ACT, 0, -5},                 [SFX_H_PAIR] = {C_ACT, 0, -8},          [SFX_H_LURE] = {C_AMB, 0, -7},
+    [SFX_H_LOCKER] = {C_AMB, 0, -40},
 #endif
 };
 
@@ -720,6 +721,10 @@ static void recipe(int id)
         break;
     case SFX_H_CLOCK:                                    /* a clock that runs too fast: six dry ticks in under a second */
         for (int i = 0; i < 6; i++) { GRT(3500, 2500, 4, 1000, i * 130); SIN(1700, 1500, 12, 500, i * 130); }
+        break;
+    case SFX_H_LOCKER:                                   /* the locker: a warm hum that swells and fades, a tone and a fifth-ish partner just off it (they beat), a bright thread over it */
+        end_log2 = -2.0f;
+        vx(W_SINE, 0.5f, 392, 392, 1300, 700, 0, 500); vx(W_SINE, 0.5f, 397, 397, 1300, 650, 0, 500); vx(W_SINE, 0.5f, 588, 588, 1300, 250, 120, 500);
         break;
     case SFX_H_PLATE:                                    /* a brass plate pressed in the floor: a dull click down, a short ring of metal under it */
         BND(420, 260, 60, 2000, 0); SIN(1180, 1150, 160, 1100, 10); SIN(1770, 1740, 90, 600, 10); GRT(3600, 2400, 5, 800, 0);
@@ -1345,7 +1350,7 @@ int ambience_song(void) { return song_last; }
 
 #ifdef LK_HOTEL
 int hotel_hum_hz(int floor) { return 300 + 24 * (floor < 1 ? 1 : floor > 9 ? 9 : floor); }   /* the mains hum's 3rd..9th harmonics: little speakers have nothing below 300 Hz */
-static uint16_t hum_wait, far_wait;
+static uint16_t hum_wait, far_wait, locker_wait;
 void hotel_ambience(uint32_t frame, int floor, bool roof)
 {
     (void)frame; (void)floor;
@@ -1354,6 +1359,11 @@ void hotel_ambience(uint32_t frame, int floor, bool roof)
     if (hum_wait) hum_wait--;
     else if (roof) { hum_wait = (uint16_t)((6 + rnd32() % 8) * TARGET_FPS); play(SFX_WIND_FAR, 0.8f, 1.0f); }
     else { hum_wait = (uint16_t)(TARGET_FPS * 3 / 2); play(SFX_H_HUM, 1.0f, 0.0f); }    /* each cast fades in as the last fades out */
+    if (locker_wait) locker_wait--;
+    else if (!roof) {                                    /* the locker hums, louder as you come near (silent past 9 blocks) */
+        float g = hotel_locker_hum(P.x, P.z);
+        if (g > 0.0f && hotel_locker_open()) { locker_wait = (uint16_t)(TARGET_FPS * 3 / 4); play(SFX_H_LOCKER, g, 0.0f); }
+    }
     if (far_wait) far_wait--;
     else if (!roof) {                                    /* a drop falls in a far room: now and then, from the floor's own hall */
         far_wait = (uint16_t)((9 + rnd32() % 14) * TARGET_FPS);

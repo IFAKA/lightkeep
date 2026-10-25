@@ -1762,6 +1762,10 @@ static void add_hotel_creatures(void)
             add_shape((float)HOTEL_UP_X + 0.5f, (float)HOTEL_FY + 1.5f, (float)HOTEL_UP_Z + 0.5f, 0.5f, 3.0f, dot_px, 1, 1, RGB565(255, 226, 150), true);
             pal_far = false;
         }
+        if (hotel_locker_open()) {                   /* the locker pulses, a warm glow over its block, until you leave the lobby: found by looking, never opens by itself */
+            int ph = hotel_frames() % 60, up = ph < 30 ? ph : 60 - ph;   /* (a breath a 2 s) */
+            add_shape(0.5f, (float)HOTEL_FY + 2.4f, -4.0f, 0.35f + 0.012f * (float)up, 0.35f + 0.012f * (float)up, dot_px, 1, 1, scale565(RGB565(255, 214, 120), 14 + up / 2), true);
+        }
         pal_half = false;
     }
     /* the loot on the floors: a small thing in the colour of the signal it gives (metal grey, food green, a shiny thing pale and glowing, a warm thing red) */

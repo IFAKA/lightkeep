@@ -33,6 +33,7 @@ enum {
     SFX_H_GLINT, SFX_H_FLASK, SFX_H_WARM,        /* the mirror, the flask, the warmer used (and the signs of light, smell and heat: the same voices, faint, from the creature's room) */
     SFX_H_LAMP, SFX_H_CLOCK,                     /* the wrong things: a lamp that hums off-colour; a clock that ticks too fast */
     SFX_H_PLATE, SFX_H_GATE, SFX_H_DOWN, SFX_H_UP, SFX_H_PAIR, SFX_H_LURE,   /* a team (party.c): the plate pressed; the heavy gate opening or shutting; a friend caught; a friend up again; a pair creature fleeing two lights; a decoy tended */
+    SFX_H_LOCKER,                                /* the lobby's locker: a soft hum that rises as you come near (play.c) */
 #endif
     NSFX
 };

@@ -545,7 +545,7 @@ static void hotel_new_night(void)
     hbook_floor(hotel_floor());
     world_reset(hotel_seed() + (uint32_t)hotel_floor());
     hotel_spawn(&P.x, &P.y, &P.z);
-    P.yaw = 0; P.vx = P.vy = P.vz = 0;
+    P.yaw = hotel_spawn_yaw(); P.vx = P.vy = P.vz = 0;
     hotel_lamp = true;
     hotel_cue_night();
     hparty_floor_begin();
@@ -568,7 +568,7 @@ static void hotel_climb(void)
     hbook_floor(f);
     world_reset(hotel_seed() + (uint32_t)f);
     hotel_spawn(&P.x, &P.y, &P.z);
-    P.yaw = 0; P.vx = P.vy = P.vz = 0;
+    P.yaw = hotel_spawn_yaw(); P.vx = P.vy = P.vz = 0;
     hotel_cue_night();                                     /* (rings gone, the stuck clock restarts on a new floor) */
     hparty_floor_begin();
     if (f == HOTEL_ROOF) {
@@ -596,7 +596,7 @@ void hotel_party_join(uint32_t seed, uint32_t night, int floor)
     hbook_floor(floor);
     world_reset(seed + (uint32_t)floor);
     hotel_spawn(&P.x, &P.y, &P.z);
-    P.yaw = 0; P.vx = P.vy = P.vz = 0;
+    P.yaw = hotel_spawn_yaw(); P.vx = P.vy = P.vz = 0;
     hotel_lamp = true;
     hparty_floor_begin();
     show_world();
@@ -834,6 +834,9 @@ void quit_to_title(void)
     go_t = 0;
     diary_end(DE_TITLE);                                   /* (already over if the goodbye card said so) */
     save_now(false);
+#ifdef LK_HOTEL
+    hotel_save_leaving(false);                             /* (a mid-night LEAVE set it in the pause menu: this save is the one it meant) */
+#endif
     settings_save();
     load_title_world();
     menu_open(SC_TITLE, 0);
@@ -1801,8 +1804,11 @@ static void play_update(const input_t *in)
     } else use_t = 0, bucket_used = door_press = false;
 #ifdef LK_HOTEL
     {   /* HOTEL: the lamp (lit unless a test or step 8 put it out), and a team's friends' lamps in the same light */
-        int16_t rem[3][3];
-        held_lights(hotel_lamp && hotel_cue_flash() != 2, ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z), hparty_active() ? hparty_lamps(rem) : 0, rem);
+        int16_t rem[3][3], fr[3][3];
+        int nr = 0;
+        if (hotel_floor() == 1) { rem[0][0] = 1; rem[0][1] = HOTEL_FY + 1; rem[0][2] = -4; rem[1][0] = 1; rem[1][1] = HOTEL_FY + 1; rem[1][2] = 4; nr = 2; }   /* the lobby's two lamps, at the locker and at the worn board: the first picture shows both lit */
+        for (int k = hparty_active() ? hparty_lamps(fr) : 0; k > 0 && nr < 3; k--, nr++) memcpy(rem[nr], fr[k - 1], sizeof rem[nr]);
+        held_lights(hotel_lamp && hotel_cue_flash() != 2, ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z), nr, rem);
     }
     P.food = 20;
     if (!hparty_active() && !hotel_roof() && hotel_at_up(P.x, P.y, P.z)) hotel_climb();   /* (a team climbs together: hparty_next) */

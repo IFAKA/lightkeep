@@ -736,8 +736,9 @@ static void list_select(int i)
         case PA_CONTROLS: menu_push(SC_CONTROLS, 0); break;
         case PA_QUIT:
 #ifdef LK_HOTEL
-            if (cur_slot > 0 && !save_now(true)) { sfx(SFX_NO); break; }
-            quit_to_title_fade();
+            hotel_save_leaving(!hotel_roof());                  /* (LEAVE mid-night: the night is not counted, the load is lost like a catch's) */
+            if (cur_slot > 0 && !save_now(true)) { hotel_save_leaving(false); sfx(SFX_NO); break; }
+            quit_to_title_fade();                                /* (the flag stays until quit_to_title's save has been written) */
             break;
 #endif
             if (cur_slot > 0) {
