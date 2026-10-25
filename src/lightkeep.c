@@ -547,12 +547,13 @@ static void hotel_new_night(void)
     hotel_spawn(&P.x, &P.y, &P.z);
     P.yaw = 0; P.vx = P.vy = P.vz = 0;
     hotel_lamp = true;
+    hparty_floor_begin();
     show_world();
 }
 /* HOTEL: the night ended, at dawn or by a catch: the shelter rule (tools.h hotel_end_night), then the next night, saved */
 static void hotel_home(bool caught)
 {
-    hotel_end_night(caught, P.x, P.z);
+    if (hparty_active()) hparty_end_night(); else hotel_end_night(caught, P.x, P.z);
     hotel_new_night();
     save_now(false);
 }
@@ -567,6 +568,7 @@ static void hotel_climb(void)
     world_reset(hotel_seed() + (uint32_t)f);
     hotel_spawn(&P.x, &P.y, &P.z);
     P.yaw = 0; P.vx = P.vy = P.vz = 0;
+    hparty_floor_begin();
     if (f == HOTEL_ROOF) {
         M.tod = (uint32_t)((night_start() + LK_DAY_LEN) / 2);
         P.pitch = 0.3f;                                    /* you arrive looking up at the sky */
@@ -576,6 +578,25 @@ static void hotel_climb(void)
         hotel_game_seed_set(hotel_next_seed(hotel_game_seed(), (uint32_t)hotel_nights()));
         save_now(false);
     }
+    show_world();
+}
+/* HOTEL, a team: a friend joining (or a bot test) begins at the host's hotel, night and floor, in the hub */
+void hotel_party_join(uint32_t seed, uint32_t night, int floor)
+{
+    hcamp_t c;
+    hotel_camp_get(&c);
+    c.nights = night > 0 ? night - 1 : 0;                  /* (night is the host's count now; a night's start adds one, and its signs use the count before) */
+    hotel_camp_set(&c);
+    hotel_game_seed_set(seed);
+    hotel_night_set(c.nights);
+    hotel_begin(seed, floor);
+    hotel_night_start();
+    hbook_floor(floor);
+    world_reset(seed + (uint32_t)floor);
+    hotel_spawn(&P.x, &P.y, &P.z);
+    P.yaw = 0; P.vx = P.vy = P.vz = 0;
+    hotel_lamp = true;
+    hparty_floor_begin();
     show_world();
 }
 /* HOTEL: ENTER NEW HOTEL on the roof: the first night of the hotel already made */
@@ -1773,12 +1794,20 @@ static void play_update(const input_t *in)
         else if (use_t-- <= 0) { use(&h, dx, dy, dz, held & (BTN_B | BTN_SNEAK)); use_t = 7; }
     } else use_t = 0, bucket_used = door_press = false;
 #ifdef LK_HOTEL
-    held_light(hotel_lamp, ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));   /* HOTEL: the lamp (lit unless a test or step 8 put it out) */
+    {   /* HOTEL: the lamp (lit unless a test or step 8 put it out), and a team's friends' lamps in the same light */
+        int16_t rem[3][3];
+        held_lights(hotel_lamp, ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z), hparty_active() ? hparty_lamps(rem) : 0, rem);
+    }
     P.food = 20;
-    if (!hotel_roof() && hotel_at_up(P.x, P.y, P.z)) hotel_climb();
+    if (!hparty_active() && !hotel_roof() && hotel_at_up(P.x, P.y, P.z)) hotel_climb();   /* (a team climbs together: hparty_next) */
     if (hotel_roof()) { if (hotel_roof_cell(P.x, P.y, P.z)) menu_open(SC_ROOF, 0); }   /* the roof: no night; its glowing cell offers a new hotel */
     else {
-        if (hotel_play()) hotel_home(true);                /* a creature caught you: the next night, loot lost */
+        bool caught = hotel_play();
+        if (hparty_active()) {                             /* a team: the host decides the night's end and the climb, a client follows */
+            int nx = hparty_next(caught);
+            if (nx == HPF_CLIMB) hotel_climb(); else if (nx == HPF_NIGHT) hotel_home(caught);
+        }
+        else if (caught) hotel_home(true);                 /* a creature caught you: the next night, loot lost */
         else if (hotel_dawn()) hotel_home(false);          /* dawn: kept where you shelter, else the last shelter floor */
     }
 #else

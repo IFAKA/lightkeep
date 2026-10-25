@@ -314,6 +314,8 @@ static const snd_t SND[NSFX] = {
     [SFX_H_WEDGE] = {C_ACT, 0, -10},              [SFX_H_BELL] = {C_ACT, 0, -20},          [SFX_H_GLINT] = {C_ACT, 0, -9},
     [SFX_H_FLASK] = {C_ACT, 0, -6},              [SFX_H_WARM] = {C_ACT, 0, 3},            [SFX_H_LAMP] = {C_AMB, 0, -37},
     [SFX_H_CLOCK] = {C_AMB, 0, -10},
+    [SFX_H_PLATE] = {C_ACT, 0, -8},               [SFX_H_GATE] = {C_ACT, 0, -4},           [SFX_H_DOWN] = {C_ACT, 0, 0},
+    [SFX_H_UP] = {C_ACT, 0, -10},                 [SFX_H_PAIR] = {C_ACT, 0, -14},          [SFX_H_LURE] = {C_AMB, 0, -12},
 #endif
 };
 
@@ -718,6 +720,24 @@ static void recipe(int id)
         break;
     case SFX_H_CLOCK:                                    /* a clock that runs too fast: six dry ticks in under a second */
         for (int i = 0; i < 6; i++) { GRT(3500, 2500, 4, 1000, i * 130); SIN(1700, 1500, 12, 500, i * 130); }
+        break;
+    case SFX_H_PLATE:                                    /* a brass plate pressed in the floor: a dull click down, a short ring of metal under it */
+        BND(420, 260, 60, 2000, 0); SIN(1180, 1150, 160, 1100, 10); SIN(1770, 1740, 90, 600, 10); GRT(3600, 2400, 5, 800, 0);
+        break;
+    case SFX_H_GATE:                                     /* a heavy iron gate on its track: a long low rumble, a rattle of bars, the bolt's clank at the end */
+        BND(180, 120, 520, 2600, 0); grains(900, 2400, 14, 0.9f, 1.05f, 4, 1, 400, 380, 0, 30); BND(700, 400, 110, 2600, 480); SIN(330, 310, 220, 1500, 480); GRT(2800, 1800, 8, 1400, 480);
+        break;
+    case SFX_H_DOWN:                                     /* a friend caught: a body on the floor, a soft thud and a breath going out */
+        BND(260, 120, 140, 3000, 0); SIN(110, 70, 140, 2600, 0); BND(900, 500, 260, 700, 40);
+        break;
+    case SFX_H_UP:                                       /* a friend up again: two rising notes, a breath in */
+        SIN(392, 392, 220, 1000, 0); SIN(587, 587, 360, 1100, 150); BND(1400, 2400, 220, 400, 0);
+        break;
+    case SFX_H_PAIR:                                     /* a creature that fled two lights: two glassy rings together, a fifth apart, and a scrape of retreat */
+        SIN(1760, 1750, 260, 900, 0); SIN(2637, 2620, 260, 800, 0); GRT(5200, 3200, 6, 500, 0); BND(600, 300, 200, 500, 120);
+        break;
+    case SFX_H_LURE:                                     /* a decoy kept alive by a friend standing by it: a low soft tone that breathes, two beating partials */
+        vx(W_SINE, 0.5f, 523, 523, 700, 500, 0, 300); vx(W_SINE, 0.5f, 529, 529, 700, 450, 0, 300); BND(800, 600, 200, 250, 100);
         break;
 #endif
     case SFX_HOLLOW:                                     /* air across a mouth: a breath swelling and fading with a faint pipe tone in the key's tonic */

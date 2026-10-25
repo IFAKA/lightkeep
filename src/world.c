@@ -1153,41 +1153,60 @@ uint8_t  hl[(HL_N * HL_N * HL_N + 1) / 2], hl_on;
 int      hl_x, hl_y, hl_z;
 uint32_t hl_ver;
 
-/* The held light's flood: like flood() but into hl, around the player. */
-void held_light(int on, int x, int y, int z)
+/* The held light's flood: like flood() but into hl, around the player. HOTEL's team: held_lights floods the friends' lamps into the same grid
+   (a lamp is a source; where two reach, the brighter wins). With no friend it is the one lamp, byte for byte. */
+void held_lights(int on, int x, int y, int z, int nrem, const int16_t (*rem)[3])
 {
     static const int8_t nb[6][3] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
-    static int kl, kx, ky, kz;
+    static int kl, kx, ky, kz, kn;
+    static int16_t kr[3][3];
     static uint32_t kv;
     on = on != 0;
-    if (on == kl && (!on || (x == kx && y == ky && z == kz && world_ver == kv))) return;   /* nothing changed */
-    kl = on; kx = x; ky = y; kz = z; kv = world_ver;
+    if (nrem > 3) nrem = 3;
+    if (!on) nrem = 0;
+    bool same = nrem == kn;
+    for (int r = 0; same && r < nrem; r++) same = rem[r][0] == kr[r][0] && rem[r][1] == kr[r][1] && rem[r][2] == kr[r][2];
+    if (on == kl && same && (!on || (x == kx && y == ky && z == kz && world_ver == kv))) return;   /* nothing changed */
+    kl = on; kx = x; ky = y; kz = z; kv = world_ver; kn = nrem;
+    for (int r = 0; r < nrem; r++) for (int c = 0; c < 3; c++) kr[r][c] = rem[r][c];
     hl_ver++;
     hl_on = 0;
     if (!on || y < 0 || y >= WH || !in_window(x, z) || (bflag[get(x, y, z)] & F_OPAQUE)) return;
     memset(hl, 0, sizeof hl);
     hl_on = 1; hl_x = x; hl_y = y; hl_z = z;
-    int n = 0, h = 0, ring = 1, d = 0, i0 = (HL_R * HL_N + HL_R) * HL_N + HL_R;
-    hl[i0 >> 1] |= (uint8_t)(7 << (i0 & 1) * 4);
-    lq[n++] = LQ(HL_R, HL_R, HL_R);
-    while (h < n) {
-        if (h == ring) { d++; ring = n; }
-        unsigned q = lq[h++];
-        int ax = (int)(q >> 10), ay = (int)(q >> 5) & 31, az = (int)q & 31;
+    for (int src = -1; src < nrem; src++) {
+        int sx = HL_R, sy = HL_R, sz = HL_R;
+        if (src >= 0) {
+            sx = HL_R + rem[src][0] - x; sy = HL_R + rem[src][1] - y; sz = HL_R + rem[src][2] - z;
+            int wx = rem[src][0], wy = rem[src][1], wz = rem[src][2];
+            if (sx < 0 || sx >= HL_N || sy < 0 || sy >= HL_N || sz < 0 || sz >= HL_N || wy < 0 || wy >= WH || !in_window(wx, wz) || (bflag[get(wx, wy, wz)] & F_OPAQUE)) continue;
+        }
+        int n = 0, h = 0, ring = 1, d = 0, i0 = (sx * HL_N + sy) * HL_N + sz;
+        hl[i0 >> 1] |= (uint8_t)(7 << (i0 & 1) * 4);
+        lq[n++] = LQ(sx, sy, sz);
+        while (h < n) {
+            if (h == ring) { d++; ring = n; }
+            unsigned q = lq[h++];
+            int ax = (int)(q >> 10), ay = (int)(q >> 5) & 31, az = (int)q & 31;
 #ifdef LK_HOTEL
-        if (d >= 6) continue;                          /* HOTEL: the lamp reaches 6 blocks */
+            if (d >= 6) continue;                          /* HOTEL: the lamp reaches 6 blocks */
 #else
-        if (d >= HL_R) continue;
+            if (d >= HL_R) continue;
 #endif
-        for (int k = 0; k < 6; k++) {
-            int bx = ax + nb[k][0], by = ay + nb[k][1], bz = az + nb[k][2];
-            int wx = x + bx - HL_R, wy = y + by - HL_R, wz = z + bz - HL_R, i = (bx * HL_N + by) * HL_N + bz;
-            if ((hl[i >> 1] >> (i & 1) * 4 & 15) || wy < 0 || wy >= WH || !in_window(wx, wz) || (bflag[get(wx, wy, wz)] & F_OPAQUE)) continue;
-            hl[i >> 1] |= (uint8_t)(HL_FADE(d + 1) << (i & 1) * 4);
-            lq[n++] = LQ(bx, by, bz);
+            for (int k = 0; k < 6; k++) {
+                int bx = ax + nb[k][0], by = ay + nb[k][1], bz = az + nb[k][2];
+                if (src >= 0 && (bx < 0 || bx >= HL_N || by < 0 || by >= HL_N || bz < 0 || bz >= HL_N)) continue;
+                int wx = x + bx - HL_R, wy = y + by - HL_R, wz = z + bz - HL_R, i = (bx * HL_N + by) * HL_N + bz;
+                int have = hl[i >> 1] >> (i & 1) * 4 & 15;
+                if (src < 0 ? have != 0 : have >= HL_FADE(d + 1)) continue;
+                if (wy < 0 || wy >= WH || !in_window(wx, wz) || (bflag[get(wx, wy, wz)] & F_OPAQUE)) continue;
+                hl[i >> 1] = (uint8_t)((hl[i >> 1] & ~(15 << (i & 1) * 4)) | HL_FADE(d + 1) << (i & 1) * 4);
+                lq[n++] = LQ(bx, by, bz);
+            }
         }
     }
 }
+void held_light(int on, int x, int y, int z) { held_lights(on, x, y, z, 0, 0); }
 
 /* Recompute torch light inside a box (world coords, inclusive). */
 static void relight(int x0, int y0, int z0, int x1, int y1, int z1)

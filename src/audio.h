@@ -32,6 +32,7 @@ enum {
     SFX_H_CARPET, SFX_H_HUM, SFX_H_DOOR, SFX_H_WEDGE, SFX_H_BELL,   /* a step on carpet; a floor's room hum; a door; the wedge driven in; the bell tool */
     SFX_H_GLINT, SFX_H_FLASK, SFX_H_WARM,        /* the mirror, the flask, the warmer used (and the signs of light, smell and heat: the same voices, faint, from the creature's room) */
     SFX_H_LAMP, SFX_H_CLOCK,                     /* the wrong things: a lamp that hums off-colour; a clock that ticks too fast */
+    SFX_H_PLATE, SFX_H_GATE, SFX_H_DOWN, SFX_H_UP, SFX_H_PAIR, SFX_H_LURE,   /* a team (party.c): the plate pressed; the heavy gate opening or shutting; a friend caught; a friend up again; a pair creature fleeing two lights; a decoy tended */
 #endif
     NSFX
 };

@@ -164,6 +164,9 @@ $(call tool,hotelnet,plain,games/hotel/net.c hal/hal_hotelnet.c)
 # the engine whatever HOTEL is (variant hot): a sound-pull one goes to a far bell and tires of it, light fear/pull, memory, no catch before the sign,
 # the same frame hash twice, the kind mix at the paper model's odds (3 sigma)
 $(call tool,hotelmind,hot,$(CORE) $(wildcard games/lightkeep/*.c) $(wildcard games/hotel/*.c) hal/hal_hotelmind.c)
+# build/hotelpair: two real HOTEL games (the whole engine each, two processes, a socket pair with delay, jitter and loss under games/hotel/net.c, bots on the real
+# buttons) as one team: late join, a gate held by one player for the other, the creatures in step, the bytes a second (games/hotel/party.c, NET.md)
+$(call tool,hotelpair,hot,$(CORE) $(wildcard games/lightkeep/*.c) $(wildcard games/hotel/*.c) hal/hal_hotelpair.c)
 # build/hotelflow: HOTEL's flow with the real buttons: title, ENTER, the locker, a night, dawn, the save and its load, the roof and a new hotel
 $(call tool,hotelflow,hot,$(CORE) $(wildcard games/lightkeep/*.c) $(wildcard games/hotel/*.c) hal/hal_hotelflow.c)
 # build/hotellook: HOTEL's look and sound (step 10: games/hotel/look.c, body.c, audio.c's hotel voices): the faces differ by seed and are the same twice, rooms
@@ -360,10 +363,10 @@ $(call tool,$(HX)shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 # build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
-BINS := hotelnet hotelteam hotellook hotelflow hotelrun hotelmind hotelgen headless-kyan sdl-kyan dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive \
+BINS := hotelpair hotelnet hotelteam hotellook hotelflow hotelrun hotelmind hotelgen headless-kyan sdl-kyan dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles framecap mockland worldrec textures clips
-LK_CHECKS := hotelgen hotelmind hotelflow hotelrun hotelteam hotelnet hotellook light headless-lk headless-lk-night caves shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive names balance wonders diary trail \
+LK_CHECKS := hotelgen hotelmind hotelflow hotelrun hotelteam hotelnet hotelpair hotellook light headless-lk headless-lk-night caves shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive names balance wonders diary trail \
         report alloc night craft tiles sound whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless
