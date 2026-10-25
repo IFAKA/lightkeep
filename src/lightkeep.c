@@ -1868,7 +1868,11 @@ void game_job(void) { climate_job(true); world_job(); climate_job(false); }
 void game_update(const input_t *in)
 {
     input_t k = *in;                       /* keyboard Q / R: the pad's L / R in menus, nothing in play */
+#ifdef LK_HOTEL
+    const uint16_t keys = BTN_KEY_L;       /* HOTEL: KEY_R is the controls key (H, F1): play and the screens read it (games/hotel/keys.c) */
+#else
     const uint16_t keys = BTN_KEY_L | BTN_KEY_R;
+#endif
     if (scr == SC_INV && in->kbm) {        /* the inventory: a click is not trash or sort, only Q / R are */
         k.held &= (uint16_t)~(BTN_L | BTN_R); k.pressed &= (uint16_t)~(BTN_L | BTN_R);
     }

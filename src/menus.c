@@ -919,6 +919,9 @@ void menu_update(const input_t *in)
 {
     int dx, dy;
     if (open_t) open_t--;
+#ifdef LK_HOTEL
+    if (hotel_toggle(scr, in)) return;                     /* the button that opened a screen closes it (before the screen reads its buttons) */
+#endif
     if (scr == SC_CAMERA) { photo_update(in, 0, 0); return; }   /* moves while held: no key repeat */
     nav(in, &dx, &dy);
     if (scr == SC_PHOTOS && mig_slot) {                    /* drawn once, its world made: that was its preview */
