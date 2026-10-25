@@ -1715,6 +1715,23 @@ static void add_hotel_creatures(void)
         uint16_t pale = scale565(RGB565(236, 232, 190), 31 - (int)(d * 2.0f));
         add_pal(x + dx * k, (float)HOTEL_FY + h * 0.5f, z + dz * k, w, h, hb->eye, HBODY_W, HBODY_H, &pale, 1, true, 0);
     }
+    /* the friends: a grown body at his place with his lamp over his head; down, he lies flat and his lamp is out; standing by a decoy (the lure),
+       a pale mote hangs over him */
+    for (int c = 1; c < hteam_n(); c++) {
+        hparty_view_t pv;
+        if (!hparty_view(c, &pv)) continue;
+        const hbody_t *fb = hotel_friend_body(hotel_seed(), hotel_floor(), pv.player);
+        uint16_t fp[3];
+        for (int k = 0; k < 3; k++) fp[k] = RGB565(fb->rgb[k + 1][0], fb->rgb[k + 1][1], fb->rgb[k + 1][2]);
+        float h = fb->ht * 0.1f, w = fb->wd * 0.1f;
+        uint16_t rimc = RGB565(fb->rgb[0][0], fb->rgb[0][1], fb->rgb[0][2]);
+        if (pv.down) add_pal(pv.x, (float)HOTEL_FY + w * 0.3f, pv.z, h, w * 0.6f, fb->px, HBODY_W, HBODY_H, fp, 3, false, rimc);
+        else {
+            add_pal(pv.x, (float)HOTEL_FY + h * 0.5f, pv.z, w, h, fb->px, HBODY_W, HBODY_H, fp, 3, false, rimc);
+            if (pv.lamp) add_dot(pv.x, (float)HOTEL_FY + h + 0.25f, pv.z, 0.28f, RGB565(255, 214, 120));
+            if (pv.tend) add_dot(pv.x, (float)HOTEL_FY + h + 0.65f, pv.z, 0.22f, RGB565(170, 230, 255));
+        }
+    }
     /* the loot on the floors: a small thing in the colour of the signal it gives (metal grey, food green, a shiny thing pale and glowing, a warm thing red) */
     static const uint8_t thing[16] = {0, 1, 1, 0,  1, 2, 1, 1,  1, 1, 1, 1,  0, 1, 1, 0};
     static const uint16_t pal[NSENSE][2] = {{RGB565(235, 225, 140), RGB565(255, 255, 230)}, {RGB565(150, 154, 166), RGB565(220, 224, 232)},

@@ -314,8 +314,8 @@ static const snd_t SND[NSFX] = {
     [SFX_H_WEDGE] = {C_ACT, 0, -10},              [SFX_H_BELL] = {C_ACT, 0, -20},          [SFX_H_GLINT] = {C_ACT, 0, -9},
     [SFX_H_FLASK] = {C_ACT, 0, -6},              [SFX_H_WARM] = {C_ACT, 0, 3},            [SFX_H_LAMP] = {C_AMB, 0, -37},
     [SFX_H_CLOCK] = {C_AMB, 0, -10},
-    [SFX_H_PLATE] = {C_ACT, 0, -8},               [SFX_H_GATE] = {C_ACT, 0, -4},           [SFX_H_DOWN] = {C_ACT, 0, 0},
-    [SFX_H_UP] = {C_ACT, 0, -10},                 [SFX_H_PAIR] = {C_ACT, 0, -14},          [SFX_H_LURE] = {C_AMB, 0, -12},
+    [SFX_H_PLATE] = {C_ACT, 0, -5},               [SFX_H_GATE] = {C_ACT, 0, -9},           [SFX_H_DOWN] = {C_ACT, 0, -8},
+    [SFX_H_UP] = {C_ACT, 0, -5},                 [SFX_H_PAIR] = {C_ACT, 0, -8},          [SFX_H_LURE] = {C_AMB, 0, -7},
 #endif
 };
 
@@ -725,10 +725,10 @@ static void recipe(int id)
         BND(420, 260, 60, 2000, 0); SIN(1180, 1150, 160, 1100, 10); SIN(1770, 1740, 90, 600, 10); GRT(3600, 2400, 5, 800, 0);
         break;
     case SFX_H_GATE:                                     /* a heavy iron gate on its track: a long low rumble, a rattle of bars, the bolt's clank at the end */
-        BND(180, 120, 520, 2600, 0); grains(900, 2400, 14, 0.9f, 1.05f, 4, 1, 400, 380, 0, 30); BND(700, 400, 110, 2600, 480); SIN(330, 310, 220, 1500, 480); GRT(2800, 1800, 8, 1400, 480);
+        BND(420, 300, 520, 2000, 0); grains(900, 2400, 14, 0.9f, 1.05f, 4, 1, 400, 380, 0, 30); BND(700, 400, 110, 2600, 480); SIN(330, 310, 220, 1500, 480); GRT(2800, 1800, 8, 1400, 480);
         break;
     case SFX_H_DOWN:                                     /* a friend caught: a body on the floor, a soft thud and a breath going out */
-        BND(260, 120, 140, 3000, 0); SIN(110, 70, 140, 2600, 0); BND(900, 500, 260, 700, 40);
+        BND(700, 420, 140, 2400, 0); SIN(340, 260, 140, 1500, 0); BND(1100, 700, 260, 900, 40);
         break;
     case SFX_H_UP:                                       /* a friend up again: two rising notes, a breath in */
         SIN(392, 392, 220, 1000, 0); SIN(587, 587, 360, 1100, 150); BND(1400, 2400, 220, 400, 0);
