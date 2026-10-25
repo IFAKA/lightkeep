@@ -616,11 +616,7 @@ clean:
 	rm -rf build build.noindex frame.ppm
 
 # The ARM builds take their flags from the command line, so they always rebuild.
-<<<<<<< HEAD
-.PHONY: check-kyan check-kyan-pressure check-kyan-coop check-kyan-season check-kyan-ladder check-kyan-board cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
-=======
-.PHONY: check-kyan check-kyan-held check-kyan-coop check-kyan-season check-kyan-ladder cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
->>>>>>> 0667f73 (kyan P6: a held place runs alone (held.c): plan = placements (frame, cell, job) 4 B each, settled headless against a fresh match; make check-kyan-held. Why: a place you won must be settled without you; same-seed settle is bit-exact, a plan moved to a new board is repaired off the river)
+.PHONY: check-kyan check-kyan-pressure check-kyan-held check-kyan-coop check-kyan-season check-kyan-ladder check-kyan-board cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-iso.elf
 .PHONY: capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/$(HX)qemu-lk.elf $(B)/$(HX)qemu-lk-water.elf $(B)/qemu-iso.elf
