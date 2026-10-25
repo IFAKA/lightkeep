@@ -1689,6 +1689,29 @@ static void add_pal(float x, float y, float z, float sw, float sh, const uint8_t
 }
 static void add_dot(float x, float y, float z, float s, uint16_t c) { add_shape(x, y, z, s, s, dot_px, 1, 1, c, false); }
 
+#ifdef LK_HOTEL
+/* HOTEL's creature, a placeholder body (step 10 gives it a look): a dark box 0.9 wide and 1.7 tall with two pale eyes. The eyes glow, so
+   it is found at the edge of the lamp's light; they fade out with distance, and none is drawn past 12 blocks. */
+static void add_hotel_creatures(void)
+{
+    static const uint8_t box[6 * 8] = {1, 1, 1, 1, 1, 1,  1, 1, 1, 1, 1, 1,  1, 1, 1, 1, 1, 1,  1, 1, 1, 1, 1, 1,
+                                       1, 1, 1, 1, 1, 1,  1, 1, 1, 1, 1, 1,  1, 1, 1, 1, 1, 1,  1, 1, 1, 1, 1, 1};
+    static const uint8_t eyes[6 * 8] = {0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0,  0, 1, 0, 0, 1, 0,  0, 1, 0, 0, 1, 0,
+                                        0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0};
+    const uint16_t body = RGB565(34, 30, 40);
+    for (int i = 0; i < hotel_ncreature(); i++) {
+        float x, z;
+        hotel_creature_view(i, &x, &z);
+        float dx = cam.ex - x, dz = cam.ez - z, d = sqrtf(dx * dx + dz * dz);
+        add_pal(x, (float)HOTEL_FY + 0.85f, z, 0.9f, 1.7f, box, 6, 8, &body, 1, false, RGB565(70, 64, 84));
+        if (d > 12.0f || d < 0.3f) continue;
+        float k = 0.12f / d;                                  /* the eyes a little toward you, so they are in front of the face */
+        uint16_t pale = scale565(RGB565(236, 232, 190), 31 - (int)(d * 2.0f));
+        add_pal(x + dx * k, (float)HOTEL_FY + 0.85f, z + dz * k, 0.9f, 1.7f, eyes, 6, 8, &pale, 1, true, 0);
+    }
+}
+#endif
+
 /* A point's place on the screen (ui.c: a fishing line's end): false if behind or off the view. */
 bool render_project(float x, float y, float z, int *sx, int *sy)
 {
@@ -2581,6 +2604,9 @@ void cam_setup(void)
     weather_prep();                                /* (once for the frame's strips) */
     nvis = 0;
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type) add_sprite(&mobs[i]);
+#ifdef LK_HOTEL
+    add_hotel_creatures();
+#endif
     static const uint8_t twinkle[9] = {0, 1, 0, 1, 1, 1, 0, 1, 0};   /* food's glint: a small star of its own light */
     if (!eye_over && !still) for (int k = 0; k < NFX; k++) {
         if (!fx[k].life) continue;

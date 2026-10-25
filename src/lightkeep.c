@@ -535,6 +535,16 @@ static void auto_lit(int n, int blk)
 #ifndef LK_HOTEL_SEED
 #define LK_HOTEL_SEED 20261025u
 #endif
+/* HOTEL: a creature caught the player (placeholder for step 9's shelter rule): floor 1's hub, the night's counters reset */
+static void hotel_home(void)
+{
+    hotel_begin(hotel_seed(), 1);
+    hotel_night_reset();
+    world_reset(hotel_seed());
+    hotel_spawn(&P.x, &P.y, &P.z);
+    P.yaw = 0; P.vx = P.vy = P.vz = 0;
+    show_world();
+}
 /* HOTEL: the stairs up were walked into: the next floor of the same hotel, at its hub (the floor number is kept in hotel.c) */
 static void hotel_climb(void)
 {
@@ -605,6 +615,7 @@ void start_world(int slot, int mode)
     M.daily_day = mode == MODE_DAILY ? today : 0;
 #ifdef LK_HOTEL
     hotel_begin(LK_HOTEL_SEED, 1);                         /* HOTEL: floor 1 of the hotel of that seed, the hub */
+    hotel_night_reset();
     world_reset(LK_HOTEL_SEED);
     reset_player();
     hotel_spawn(&P.x, &P.y, &P.z);
@@ -1687,9 +1698,10 @@ static void play_update(const input_t *in)
         else if (use_t-- <= 0) { use(&h, dx, dy, dz, held & (BTN_B | BTN_SNEAK)); use_t = 7; }
     } else use_t = 0, bucket_used = door_press = false;
 #ifdef LK_HOTEL
-    held_light(1, ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));   /* HOTEL: the lamp is always lit */
+    held_light(hotel_lamp, ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));   /* HOTEL: the lamp (lit unless a test or step 8 put it out) */
     P.food = 20;
     if (hotel_at_up(P.x, P.y, P.z)) hotel_climb();
+    if (hotel_play()) hotel_home();                        /* a creature caught you: back in the hub of floor 1 */
 #else
     int hid = held_id();                                       /* a torch in the hand lights the way */
     held_light(hid < NBLOCK && (bflag[hid] & F_LIGHT), ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));

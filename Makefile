@@ -8,7 +8,7 @@ LKG     := $(wildcard games/lightkeep/*.c)
 KYG     := $(wildcard games/kyan/*.c)
 # make sdl-lk HOTEL=1 (or headless-lk, pico-play): the HOTEL flavour of the engine (games/hotel, SPEC.md there): LK_HOTEL, and its generator is linked in
 ifeq ($(HOTEL),1)
-LKG     += games/hotel/hotel.c
+LKG     += $(wildcard games/hotel/*.c)
 endif
 
 # First-person knobs, e.g.  make sdl-fp FP="-DFP_VIEW_W=240 -DFP_VIEW_H=160"
@@ -93,7 +93,8 @@ V_shellm := -DLK_SHELLREC $(V_t)
 # KYAN (games/kyan): the match game forked from LIGHTKEEP's engine; ky = checks, kysdl = the window
 V_ky    := $(LKD) $(LK)
 V_kysdl := -DSDL_STICKS $(LKD) -DWINDOW_TITLE='"KYAN"' $(LK) $(SDLC)
-VARIANTS := ky kysdl vis vis1 shell shellm plain sdl fp fpsdl t gov govn chunk chunkcave tm tn p cover cores tmf tf lksdl lksdldev map
+VARIANTS := hot ky kysdl vis vis1 shell shellm plain sdl fp fpsdl t gov govn chunk chunkcave tm tn p cover cores tmf tf lksdl lksdldev map
+V_hot   := -DLK_HOTEL $(V_t)
 
 define VARIANT
 $(O)/$(1)/%.o: %.c $(STAMP)
@@ -146,7 +147,11 @@ $(call tool,shots,t,$(LKT_) hal/hal_shots.c)
 $(call tool,grid,t,$(LKT_) hal/hal_grid.c)
 # build/hotelgen: HOTEL's floor generator (games/hotel/hotel.c) over 100 seeds x floors 1..8: same blocks every run, each of the 3 lanes
 # walkable from the stairs down to the stairs up, no sky reachable, creature rooms at the SPEC chances (3 sigma)
-$(call tool,hotelgen,plain,games/hotel/hotel.c hal/hal_hotelgen.c)
+$(call tool,hotelgen,plain,games/hotel/hotel.c games/hotel/senses.c games/hotel/creature.c hal/hal_hotelgen.c)
+# build/hotelmind: HOTEL's four laws and creature minds (games/hotel/senses.c, creature.c, play.c) in scripted scenes on a built floor, in the HOTEL flavour of
+# the engine whatever HOTEL is (variant hot): a sound-pull one goes to a far bell and tires of it, light fear/pull, memory, no catch before the sign,
+# the same frame hash twice, the kind mix at the paper model's odds (3 sigma)
+$(call tool,hotelmind,hot,$(CORE) $(wildcard games/lightkeep/*.c) $(wildcard games/hotel/*.c) hal/hal_hotelmind.c)
 # make HOTEL=1 build/hotelwalk [dir]: the HOTEL start path by the real input path (boot into the hub, walk a lane, climb), PPM shots; not in test-lk
 ifeq ($(HOTEL),1)
 $(call tool,hotelwalk,t,$(LKT_) hal/hal_hotelwalk.c)
@@ -337,10 +342,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 # build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
-BINS := hotelgen headless-kyan sdl-kyan dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive \
+BINS := hotelmind hotelgen headless-kyan sdl-kyan dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles framecap mockland worldrec textures clips
-LK_CHECKS := hotelgen light headless-lk headless-lk-night caves shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive names balance wonders diary trail \
+LK_CHECKS := hotelgen hotelmind light headless-lk headless-lk-night caves shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive names balance wonders diary trail \
         report alloc night craft tiles sound whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless

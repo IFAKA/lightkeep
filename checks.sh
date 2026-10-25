@@ -26,6 +26,7 @@ shots    build/shots build/out/shots | tail -1
 caves    build/caves | tail -2
 doors    build/doors
 hotelgen build/hotelgen
+hotelmind build/hotelmind
 light    build/light | tail -3
 grave    build/grave
 title    build/title
