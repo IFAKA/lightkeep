@@ -28,6 +28,7 @@ void menu_backdrop(uint16_t *fb);          /* title text over the view (title sc
 bool menu_in_game(void);                   /* the HUD shows under this screen */
 rect_t menu_rect(void);
 uint32_t menu_sig(void);
+int menu_cursor(void);                     /* a list screen's chosen row (build/hotelkeys) */
 const char *menu_info(int k);              /* a list screen's info line k, as last built (tests) */
 size_t menus_ram(void);
 

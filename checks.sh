@@ -28,6 +28,7 @@ doors    build/doors
 hotelgen build/hotelgen
 hotelmind build/hotelmind
 hotelflow build/hotelflow
+hotelkeys build/hotelkeys
 hotellook build/hotellook
 hotelrun build/hotelrun
 hotelteam build/hotelteam

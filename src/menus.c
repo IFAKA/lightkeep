@@ -915,11 +915,14 @@ rect_t menu_rect(void)
     return list_rect();
 }
 
+int menu_cursor(void) { return cur; }
+
 void menu_update(const input_t *in)
 {
     int dx, dy;
     if (open_t) open_t--;
 #ifdef LK_HOTEL
+    hotel_key_pick_take();                                 /* (a key 1..5 pressed under a menu is not kept for later) */
     if (hotel_toggle(scr, in)) return;                     /* the button that opened a screen closes it (before the screen reads its buttons) */
 #endif
     if (scr == SC_CAMERA) { photo_update(in, 0, 0); return; }   /* moves while held: no key repeat */

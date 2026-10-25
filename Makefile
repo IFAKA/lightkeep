@@ -96,8 +96,10 @@ V_shellm := -DLK_SHELLREC $(V_t)
 # KYAN (games/kyan): the match game forked from LIGHTKEEP's engine; ky = checks, kysdl = the window
 V_ky    := $(LKD) $(LK)
 V_kysdl := -DSDL_STICKS $(LKD) -DWINDOW_TITLE='"KYAN"' $(LK) $(SDLC)
-VARIANTS := hot ky kysdl vis vis1 shell shellm plain sdl fp fpsdl t gov govn chunk chunkcave tm tn p cover cores tmf tf lksdl lksdldev map
+VARIANTS := hot hotkeys ky kysdl vis vis1 shell shellm plain sdl fp fpsdl t gov govn chunk chunkcave tm tn p cover cores tmf tf lksdl lksdldev map
 V_hot   := -DLK_HOTEL $(V_t)
+# the HOTEL keys check: hal/hal_sdl.c compiled into the driver with the test seam (HK_TEST), SDL's dummy video driver
+V_hotkeys := -DHK_TEST -DSDL_STICKS -DWINDOW_TITLE='"HOTEL"' $(V_hot) $(SDLC)
 
 define VARIANT
 $(O)/$(1)/%.o: %.c $(STAMP)
@@ -171,6 +173,11 @@ $(call tool,hotelmind,hot,$(CORE) $(wildcard games/lightkeep/*.c) $(wildcard gam
 $(call tool,hotelpair,hot,$(CORE) $(wildcard games/lightkeep/*.c) $(wildcard games/hotel/*.c) hal/hal_hotelpair.c)
 # build/hotelflow: HOTEL's flow with the real buttons: title, ENTER, the locker, a night, dawn, the save and its load, the roof and a new hotel
 $(call tool,hotelflow,hot,$(CORE) $(wildcard games/lightkeep/*.c) $(wildcard games/hotel/*.c) hal/hal_hotelflow.c)
+# build/hotelkeys: HOTEL's keyboard and mouse proved through the real SDL host (hal/hal_sdl.c with a test seam, SDL events pushed as in play, the dummy video
+# driver): every scancode and every pair of inputs builds what games/hotel/keys.c says; each row of the contract in play; in every menu the play keys, the wheel
+# and the clicks change nothing and the menu keys and the screen's opener work
+$(B)/hotelkeys: $(call o,hot,$(CORE) $(wildcard games/lightkeep/*.c) $(wildcard games/hotel/*.c)) $(call o,hotkeys,hal/hal_hotelkeys.c)
+	$(CC) $^ -o $@ -lm $(SDLL)
 # build/hotellook: HOTEL's look and sound (step 10: games/hotel/look.c, body.c, audio.c's hotel voices): the faces differ by seed and are the same twice, rooms
 # differ and each has its one wrong thing, the pictures differ by seed and floor, bodies differ by seed and are the same by seed and never say the sense, each
 # voice is not silent, not clipped, in its loudness band; no music (variant hot; --shots DIR: pictures)
@@ -365,10 +372,10 @@ $(call tool,$(HX)shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 # build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
-BINS := hotelcrew hotelpair hotelnet hotelteam hotellook hotelflow hotelrun hotelmind hotelgen headless-kyan sdl-kyan dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive \
+BINS := hotelkeys hotelcrew hotelpair hotelnet hotelteam hotellook hotelflow hotelrun hotelmind hotelgen headless-kyan sdl-kyan dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles framecap mockland worldrec textures clips
-LK_CHECKS := hotelgen hotelmind hotelflow hotelrun hotelteam hotelcrew hotelnet hotelpair hotellook light headless-lk headless-lk-night caves shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive names balance wonders diary trail \
+LK_CHECKS := hotelgen hotelmind hotelflow hotelkeys hotelrun hotelteam hotelcrew hotelnet hotelpair hotellook light headless-lk headless-lk-night caves shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive names balance wonders diary trail \
         report alloc night craft tiles sound whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless
