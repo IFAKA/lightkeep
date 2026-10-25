@@ -31,6 +31,7 @@ hotelflow build/hotelflow
 hotellook build/hotellook
 hotelrun build/hotelrun
 hotelteam build/hotelteam
+hotelcrew build/hotelcrew
 hotelnet build/hotelnet
 hotelpair build/hotelpair
 light    build/light | tail -3
