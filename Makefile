@@ -5,6 +5,7 @@ CORE    := core/gfx.c core/budget.c core/runner.c
 ISO     := games/iso/iso.c
 FPG     := games/fp/fp.c
 LKG     := $(wildcard games/lightkeep/*.c)
+KYG     := $(wildcard games/kyan/*.c)
 
 # First-person knobs, e.g.  make sdl-fp FP="-DFP_VIEW_W=240 -DFP_VIEW_H=160"
 # Faster display link:      make sdl-fp FP="-DSPI_HZ=62500000u"
@@ -79,7 +80,10 @@ V_vis   := -DLK_VISREC $(V_t)
 V_vis1  := -DLK_SCALE=1 -DLK_ADAPT=1 $(V_vis)
 V_shell := -DLK_SHELLREC -DLK_NOSUNMAP $(V_t)
 V_shellm := -DLK_SHELLREC $(V_t)
-VARIANTS := vis vis1 shell shellm plain sdl fp fpsdl t gov govn chunk chunkcave tm tn p cover cores tmf tf lksdl lksdldev map
+# KYAN (games/kyan): the match game forked from LIGHTKEEP's engine; ky = checks, kysdl = the window
+V_ky    := $(LKD) $(LK)
+V_kysdl := -DSDL_STICKS $(LKD) -DWINDOW_TITLE='"KYAN"' $(LK) $(SDLC)
+VARIANTS := ky kysdl vis vis1 shell shellm plain sdl fp fpsdl t gov govn chunk chunkcave tm tn p cover cores tmf tf lksdl lksdldev map
 
 define VARIANT
 $(O)/$(1)/%.o: %.c $(STAMP)
@@ -119,6 +123,9 @@ $(call game,sdl-lk,lksdldev,$(LKT_) hal/hal_sdl.c,$(SDLL))
 else
 $(call game,sdl-lk,lksdl,$(LKT_) hal/hal_sdl.c,$(SDLL))
 endif
+# KYAN: make sdl-kyan (window), make headless-kyan (scripted match, state hashes, dirty rects == full render)
+$(call game,headless-kyan,ky,$(CORE) $(KYG) hal/hal_kyan.c)
+$(call game,sdl-kyan,kysdl,$(CORE) $(KYG) hal/hal_sdl.c,$(SDLL))
 # build/sdl-lk-dev: the same window game with the developer tooling, beside the shipping build/sdl-lk (./dev.sh play)
 $(call game,sdl-lk-dev,lksdldev,$(LKT_) hal/hal_sdl.c,$(SDLL))
 
@@ -313,7 +320,7 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 # build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
-BINS := dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive \
+BINS := headless-kyan sdl-kyan dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles framecap mockland worldrec textures clips
 LK_CHECKS := light headless-lk headless-lk-night caves shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive names balance wonders diary trail \
