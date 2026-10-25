@@ -81,7 +81,11 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
    measured (svc_update_insns: 30 k when still, 0.3 M at a walk as rows stream in, 0.6 M in its spikes, 2 M at night with hunters about); the
    budget keeps the largest of the last 30 frames (peak held), so it does not move with every spike. At 250 MHz: 10.6 M with a still update, 6.2 M at a walk. */
 #ifndef LK_JOB_COL
+#ifdef LK_HOTEL
+#define LK_JOB_COL 6000                    /* HOTEL: a column of its generator (flat floors, no terrain) takes 1-6 k in the job: pico-play hhall, 31 k insns of job a frame at 4 to 16 planned columns */
+#else
 #define LK_JOB_COL 75000                   /* instructions a streamed column takes in the job (gen_column; measured 40-75 k) */
+#endif
 #endif
 #ifndef LK_LD_COL
 #define LK_LD_COL 45000                    /* instructions a column of the arrival's ring takes in the job (measured 40-50 k) */
@@ -116,7 +120,11 @@ static uint32_t gov_budget(void)             /* (unsigned: an update of over 1.9
 #define LT_SEE   16                        /* the water far off is opaque (no seeing the bottom) */
 #if LK_GOV
 static uint32_t gov_w[NCORES];             /* the cost of the rays this core traced since the last render_gov_step, in instructions (by what a ray hit) */
+#if defined(LK_HOTEL) && !defined(GOV_W_SOLID)
+#define GOV_W_SOLID 1300                   /* HOTEL: a ray ends on a wall a few blocks off, not 30, so it costs less than the outdoor fit says (pico-play hhall: a level 0 whole frame is 6.9 M insns, the outdoor weight predicts 13.5 M, and the governor sat at level 13). 650, 900, 1300 tried on the 6 hall scenes: hall levels 9.7, 9.7, 10.5 (12.4 before), frames over 33.3 ms 5 to 7 of 1140 (2 before); 1300 has the fewest and the lowest worst (34.6 ms) */
+#elif !defined(GOV_W_SOLID)
 #define GOV_W_SOLID 2019                   /* instructions a ray that hits a solid block costs, one that hits leaves, one that hits water: a fit (render_gov_step) */
+#endif
 #define GOV_W_LEAF  1823
 #define GOV_W_WATER 2970
 #define GOV_W_FAR_CELL 20
