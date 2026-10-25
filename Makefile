@@ -475,6 +475,12 @@ $(B)/kyan-ladder: hal/hal_kyan_ladder.c games/kyan/match.c games/kyan/match.h ga
 check-kyan-ladder: $(B)/kyan-ladder
 	@$(B)/kyan-ladder
 
+# make check-kyan-board (PLAN P2): the strong player at FAIR on 40 boards x 10 seeds; stdev of the win share across boards (band in hal/hal_kyan_board.c). Not part of test-lk.
+$(B)/kyan-board: hal/hal_kyan_board.c games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
+	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_board.c games/kyan/match.c -lm
+check-kyan-board: $(B)/kyan-board
+	@$(B)/kyan-board
+
 # make check-kyan-coop: two matches joined by a bad simulated cable (hal/hal_kyan_coop.c): same hashes as one device, no desync, short stalls; a dead line goes solo. One line.
 $(B)/kyan-coop: hal/hal_kyan_coop.c games/kyan/coop.c games/kyan/coop.h games/kyan/match.c games/kyan/match.h
 	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_coop.c games/kyan/coop.c games/kyan/match.c -lm
@@ -598,7 +604,7 @@ clean:
 	rm -rf build build.noindex frame.ppm
 
 # The ARM builds take their flags from the command line, so they always rebuild.
-.PHONY: check-kyan check-kyan-coop check-kyan-season check-kyan-ladder cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
+.PHONY: check-kyan check-kyan-coop check-kyan-season check-kyan-ladder check-kyan-board cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-iso.elf
 .PHONY: capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/$(HX)qemu-lk.elf $(B)/$(HX)qemu-lk-water.elf $(B)/qemu-iso.elf
