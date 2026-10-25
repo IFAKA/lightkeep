@@ -25,6 +25,7 @@ night5   build/headless-lk-night 6000 5 | head -1
 shots    build/shots build/out/shots | tail -1
 caves    build/caves | tail -2
 doors    build/doors
+hotelgen build/hotelgen
 light    build/light | tail -3
 grave    build/grave
 title    build/title

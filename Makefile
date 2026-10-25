@@ -6,6 +6,10 @@ ISO     := games/iso/iso.c
 FPG     := games/fp/fp.c
 LKG     := $(wildcard games/lightkeep/*.c)
 KYG     := $(wildcard games/kyan/*.c)
+# make sdl-lk HOTEL=1 (or headless-lk, pico-play): the HOTEL flavour of the engine (games/hotel, SPEC.md there): LK_HOTEL, and its generator is linked in
+ifeq ($(HOTEL),1)
+LKG     += games/hotel/hotel.c
+endif
 
 # First-person knobs, e.g.  make sdl-fp FP="-DFP_VIEW_W=240 -DFP_VIEW_H=160"
 # Faster display link:      make sdl-fp FP="-DSPI_HZ=62500000u"
@@ -18,8 +22,14 @@ BOARD_MHZ := 250
 # The frame governor (render.c, PICO.md) is on for the board and its models: its budget follows the clock.
 GOV     := -DLK_GOV=1 -DLK_MHZ=$(BOARD_MHZ)
 LKD     := -DGAME_STRIPS
+ifeq ($(HOTEL),1)
+LKD     += -DLK_HOTEL
+endif
 # the window's (and the web page's) title: the game's name, as GAME_TITLE in games/lightkeep/lightkeep.h
 LKW     := -DWINDOW_TITLE='"LIGHTKEEP"'
+ifeq ($(HOTEL),1)
+LKW     := -DWINDOW_TITLE='"HOTEL"'
+endif
 # test builds: every save is read back and compared with the edit table
 LKT     := -DSAVE_VERIFY
 
@@ -45,7 +55,7 @@ export CCACHE_COMPILERCHECK ?= string:$(shell $(CC) --version 2>&1 | tr '\n' ' '
 
 # A change of compiler or knobs (CC, CFLAGS, LK, FP) rebuilds everything: every object depends on this stamp.
 STAMP   := $(O)/flags
-FINGER  := $(CC) $(CFLAGS) | $(LK) | $(FP)
+FINGER  := $(CC) $(CFLAGS) | $(LK) | $(FP)$(if $(HOTEL), | HOTEL=$(HOTEL))
 $(shell mkdir -p $(O); echo '$(FINGER)' | cmp -s - $(STAMP) || echo '$(FINGER)' > $(STAMP))
 
 # The variants: a name and its flags.
@@ -134,6 +144,13 @@ $(call game,sdl-lk-dev,lksdldev,$(LKT_) hal/hal_sdl.c,$(SDLL))
 $(call tool,shots,t,$(LKT_) hal/hal_shots.c)
 # build/grid: the photo album's grid
 $(call tool,grid,t,$(LKT_) hal/hal_grid.c)
+# build/hotelgen: HOTEL's floor generator (games/hotel/hotel.c) over 100 seeds x floors 1..8: same blocks every run, each of the 3 lanes
+# walkable from the stairs down to the stairs up, no sky reachable, creature rooms at the SPEC chances (3 sigma)
+$(call tool,hotelgen,plain,games/hotel/hotel.c hal/hal_hotelgen.c)
+# make HOTEL=1 build/hotelwalk [dir]: the HOTEL start path by the real input path (boot into the hub, walk a lane, climb), PPM shots; not in test-lk
+ifeq ($(HOTEL),1)
+$(call tool,hotelwalk,t,$(LKT_) hal/hal_hotelwalk.c)
+endif
 # build/doors, build/grave: door and grave rules
 # build/visset: how many blocks a photo's rays touch (what a sparse 'visible shell' would store); measurement only
 $(call tool,visset,vis,$(LKT_) hal/hal_visset.c)
@@ -320,10 +337,10 @@ $(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 # build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
 
-BINS := headless-kyan sdl-kyan dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive \
+BINS := hotelgen headless-kyan sdl-kyan dev sdl-lk-dev headless sdl headless-fp sdl-fp headless-lk headless-lk-night sdl-lk shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive \
         names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles framecap mockland worldrec textures clips
-LK_CHECKS := light headless-lk headless-lk-night caves shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive names balance wonders diary trail \
+LK_CHECKS := hotelgen light headless-lk headless-lk-night caves shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive names balance wonders diary trail \
         report alloc night craft tiles sound whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 all: headless
