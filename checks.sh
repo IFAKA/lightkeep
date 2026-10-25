@@ -30,6 +30,7 @@ hotelmind build/hotelmind
 hotelflow build/hotelflow
 hotellook build/hotellook
 hotelrun build/hotelrun
+hotelteam build/hotelteam
 light    build/light | tail -3
 grave    build/grave
 title    build/title
