@@ -363,7 +363,7 @@ ARMFLAGS := -O2 -std=c11 -Wall -Wextra -mcpu=cortex-m33 -mthumb -mfloat-abi=hard
 # over all the sources, so the image is the same bytes (checked: cmp against the one-call build).
 # (-T is a link option; ccache takes the linker script for a second input file and gives up, so compiles go without it)
 ARMCFLAGS := $(subst -T hal/qemu/link.ld,,$(ARMFLAGS))
-ARMDEPS := $(wildcard include/*.h core/*.h hal/*.h hal/qemu/include/*.h games/lightkeep/*.h)
+ARMDEPS := $(wildcard include/*.h core/*.h hal/*.h hal/qemu/include/*.h games/lightkeep/*.h games/kyan/*.h)
 ARMOBJ   = $(O)/arm/$(basename $(notdir $@))
 ARMOBJS  = $(foreach s,$(filter %.c,$^),$(ARMOBJ)/$(subst /,_,$(s)).o)
 define ARMIMAGE
@@ -411,6 +411,24 @@ $(B)/qemu-lk.elf: core/gfx.c $(LKG) hal/hal_qemu.c $(ARMDEPS)
 # The cost of flowing water alone, during a flood (see water_bench in hal/hal_qemu.c).
 $(B)/qemu-lk-water.elf: core/gfx.c $(LKG) hal/hal_qemu.c $(ARMDEPS)
 	$(call ARMIMAGE,-DLK_AUTOSTART=1 -DLK_WATER_BENCH $(LKD) $(LK))
+
+# KYAN on the Pico 2 model: make cpu-kyan (instructions per frame, random buttons: hal_qemu.c) and make pico-play-kyan (a window at the Pico's speed).
+$(B)/qemu-kyan.elf: core/gfx.c $(KYG) hal/hal_qemu.c $(ARMDEPS)
+	$(call ARMIMAGE,$(LKD) $(LK))
+$(B)/picoplay-kyan.elf: core/gfx.c $(KYG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS)
+	$(call ARMIMAGE,$(GOV) $(LKD) $(LK))
+cpu-kyan: $(B)/qemu-kyan.elf
+	$(QEMU) $<
+# make check-kyan: the scripted match twice (3000 frames): no crash, dirty rects == full render, the same state hashes (frames 1000, 2000, 3000) both times
+check-kyan: $(B)/headless-kyan
+	@a=$$($(B)/headless-kyan 3000 1 | sed -n 1,7p) && b=$$($(B)/headless-kyan 3000 1 | sed -n 1,7p) && [ "$$a" = "$$b" ] && echo "$$a" | grep -q 'PASS: dirty' && echo "kyan: PASS (same state hashes twice: $$(echo "$$a" | sed -n 1,3p | sed 's/state hash at //' | tr '\n' ' '))" || { echo "kyan: FAIL"; exit 1; }
+
+# make scenes-kyan: a scripted match on the Pico 2 model (picks, places, cursor moves): frames over 33.3 ms, one line (exit 1 over 5 %)
+scenes-kyan: $(B)/picoplay-kyan.elf $(B)/pico-play
+	@$(B)/pico-play --headless --frames 1500 --keys '30:RIGHT,60:RIGHT,90:A,120:R,150:DOWN,180:A,210:R,240:A,300:R,330:A,400:R,420:RIGHT,450:A,600:L,620:A,900:R,910:A,1000:DOWN,1020:A' --elf $< --log /dev/null --csv $(B)/log/scenes-kyan.csv --skip 60 >/dev/null 2>&1; \
+	awk 'NR>60 { t++; if ($$7 > 33.4) o++; if ($$7 > m) m = $$7 } END { printf "kyan %d/%d frames over 33.3 ms, max %.1f ms\n", o, t, m; exit (o * 20 > t) }' $(B)/log/scenes-kyan.csv
+pico-play-kyan: $(B)/picoplay-kyan.elf $(B)/pico-play
+	$(B)/pico-play --elf $(B)/picoplay-kyan.elf $(PICO_ARGS)
 
 $(B)/qemu-iso.elf: core/gfx.c $(ISO) hal/hal_qemu.c
 	$(ARMCC) $(ARMFLAGS) $(INC) $^ -o $@ -lgcc
@@ -507,5 +525,5 @@ clean:
 	rm -rf build build.noindex frame.ppm
 
 # The ARM builds take their flags from the command line, so they always rebuild.
-.PHONY: capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
+.PHONY: check-kyan cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-iso.elf
