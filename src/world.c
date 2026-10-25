@@ -653,6 +653,10 @@ static bool land_high(int x, int z)
 
 void gen_column(int x, int z, uint8_t *c)
 {
+#ifdef LK_HOTEL
+    gen_look = 0; gen_wet = 0;
+    if (hotel_column(x, z, c)) return;                 /* HOTEL: the floor is a function of its seed (games/hotel/hotel.c) */
+#endif
     int land0, d0, h0 = ground_at(x, z, &land0, &d0), h = coast_of(x, z, h0, land0, d0);
     bool sandy = desert_at(x, z) || h <= SEA + 1, cold = cold_at(x, z), snow = snow_at(x, z);
     gen_look = (uint8_t)climate_look(x, z, h >= SEA);   /* water's look has no grain: one water, one colour */
@@ -1078,6 +1082,11 @@ static uint16_t lq[3304];                  /* cells within LIGHT_R steps: at mos
 static uint8_t  lvis[(LIGHT_N * LIGHT_N * LIGHT_N + 7) / 8];
 _Static_assert(sizeof lq >= SHELL_Q_NEED && sizeof lvis >= SHELL_V_NEED, "the light flood's scratch holds a shell photo's recording tables (shell.c)");
 static inline int light_fade(int d) { return 7 - d / 2; }
+#ifdef LK_HOTEL
+#define HL_FADE(d) (7 - (d))                       /* HOTEL's lamp: strong at the player, a level a block, 1 at 6 blocks */
+#else
+#define HL_FADE(d) light_fade(d)
+#endif
 #define LQ(x, y, z) ((uint16_t)((x) << 10 | (y) << 5 | (z)))
 
 /* Breadth-first flood from one source; writes only inside the box. The cube's columns and rows are looked up once
@@ -1165,12 +1174,16 @@ void held_light(int on, int x, int y, int z)
         if (h == ring) { d++; ring = n; }
         unsigned q = lq[h++];
         int ax = (int)(q >> 10), ay = (int)(q >> 5) & 31, az = (int)q & 31;
+#ifdef LK_HOTEL
+        if (d >= 6) continue;                          /* HOTEL: the lamp reaches 6 blocks */
+#else
         if (d >= HL_R) continue;
+#endif
         for (int k = 0; k < 6; k++) {
             int bx = ax + nb[k][0], by = ay + nb[k][1], bz = az + nb[k][2];
             int wx = x + bx - HL_R, wy = y + by - HL_R, wz = z + bz - HL_R, i = (bx * HL_N + by) * HL_N + bz;
             if ((hl[i >> 1] >> (i & 1) * 4 & 15) || wy < 0 || wy >= WH || !in_window(wx, wz) || (bflag[get(wx, wy, wz)] & F_OPAQUE)) continue;
-            hl[i >> 1] |= (uint8_t)(light_fade(d + 1) << (i & 1) * 4);
+            hl[i >> 1] |= (uint8_t)(HL_FADE(d + 1) << (i & 1) * 4);
             lq[n++] = LQ(bx, by, bz);
         }
     }

@@ -112,7 +112,7 @@ bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a 
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + climate_ram() + body_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + keeps_ram() + marches_ram() + siege_ram() + travel_ram() + alloc_ram() + audio_ram() + eco_ram() + dev_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + fish_ram() + dens_ram() + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + climate_ram() + body_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + keeps_ram() + marches_ram() + siege_ram() + travel_ram() + alloc_ram() + audio_ram() + eco_ram() + dev_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + fish_ram() + dens_ram() + HOTEL_RAM + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
@@ -285,6 +285,9 @@ void update_sky(void)
         r += (215 - r) * fl / 255; g += (222 - g) * fl / 255; b += (255 - b) * fl / 255;
     }
     sky_col = RGB565(r, g, b);
+#ifdef LK_HOTEL
+    sky_S = 1; sky_col = RGB565(0, 0, 0); mood.night = false;   /* HOTEL: no sky, no day, no night */
+#endif
     sun_refresh();
 }
 
@@ -528,6 +531,21 @@ static void auto_lit(int n, int blk)
 }
 #endif
 
+#ifdef LK_HOTEL
+#ifndef LK_HOTEL_SEED
+#define LK_HOTEL_SEED 20261025u
+#endif
+/* HOTEL: the stairs up were walked into: the next floor of the same hotel, at its hub (the floor number is kept in hotel.c) */
+static void hotel_climb(void)
+{
+    hotel_begin(hotel_seed(), hotel_floor() + 1);
+    world_reset(hotel_seed() + (uint32_t)hotel_floor());
+    hotel_spawn(&P.x, &P.y, &P.z);
+    P.yaw = 0; P.vx = P.vy = P.vz = 0;
+    show_world();
+}
+#endif
+
 void start_world_fade(int slot, int mode) { if (!go_t) { go_slot = slot; go_mode = mode; go_t = GO_F; } }
 void quit_to_title_fade(void) { start_world_fade(GO_QUIT, 0); }
 
@@ -585,9 +603,16 @@ void start_world(int slot, int mode)
     if (cur_slot > 0) photos_erase(cur_slot);              /* a new world has no photos, whatever was in the slot */
     M.seed = seed; M.mode = (uint8_t)mode; M.day = 1; M.tod = LK_START_TOD; M.start = (uint8_t)(season_of_date() + 1); M.season = M.start;
     M.daily_day = mode == MODE_DAILY ? today : 0;
+#ifdef LK_HOTEL
+    hotel_begin(LK_HOTEL_SEED, 1);                         /* HOTEL: floor 1 of the hotel of that seed, the hub */
+    world_reset(LK_HOTEL_SEED);
+    reset_player();
+    hotel_spawn(&P.x, &P.y, &P.z);
+#else
     world_reset(seed);
     reset_player();
     world_spawn(&P.x, &P.y, &P.z);
+#endif
 #ifdef LK_AUTO_AT                                          /* (tests) start somewhere else: {dx, y, dz} from the spawn */
     { static const int at[3] = LK_AUTO_AT; P.x += (float)at[0]; P.y = (float)at[1]; P.z += (float)at[2]; }
 #endif
@@ -1268,6 +1293,10 @@ void game_init(void)
     alloc_init();
     diary_init();
     frame = entropy = 0;
+#ifdef LK_HOTEL
+    start_world(-1, MODE_SURVIVAL);                        /* HOTEL: no title, no survival world: the lobby of floor 1 */
+    return;
+#endif
     if (LK_AUTOSTART) {
         entropy = LK_AUTO_ENTROPY;
 #ifdef LK_AUTO_SEED
@@ -1657,13 +1686,21 @@ static void play_update(const input_t *in)
         else if (mob >= 0) { if (pressed & BTN_L) mob_use(mob, held_id()); }
         else if (use_t-- <= 0) { use(&h, dx, dy, dz, held & (BTN_B | BTN_SNEAK)); use_t = 7; }
     } else use_t = 0, bucket_used = door_press = false;
+#ifdef LK_HOTEL
+    held_light(1, ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));   /* HOTEL: the lamp is always lit */
+    P.food = 20;
+    if (hotel_at_up(P.x, P.y, P.z)) hotel_climb();
+#else
     int hid = held_id();                                       /* a torch in the hand lights the way */
     held_light(hid < NBLOCK && (bflag[hid] & F_LIGHT), ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));
+#endif
     if (scr != SC_PLAY) return;                                /* a menu opened */
 
     survival_rules(moving);
     if (scr != SC_PLAY) return;
+#ifndef LK_HOTEL                                          /* HOTEL: no wild life; its creatures come with games/hotel */
     mobs_update(frame);
+#endif
     if (scr != SC_PLAY) return;
     world_tick(frame);
     if (frame % 15 == 0) { places_check(); guide_tick(); }
@@ -1676,9 +1713,11 @@ static void play_update(const input_t *in)
     bees_tick();
     food_signs_tick();
     apple_set(M.day * 24 + M.tod / (LK_DAY_LEN / 24));
+#ifndef LK_HOTEL
     small_tick(frame);
     signs_tick(frame);
     dens_tick(frame);
+#endif
     fish_tick(frame, held_id() == I_ROD);
     gem_bell();
     fx_tick();
