@@ -499,6 +499,12 @@ $(B)/kyan-season: hal/hal_kyan_season.c games/kyan/season.c games/kyan/season.h
 check-kyan-season: $(B)/kyan-season
 	@$(B)/kyan-season
 
+# make check-kyan-held: a held place settled without you (games/kyan/held.c, hal/hal_kyan_held.c): same-seed settle == played (bit-exact), new-seed hold rate within 0.25 of fresh play, an empty plan does worse. One line; exit 1 on a failure.
+$(B)/kyan-held: hal/hal_kyan_held.c games/kyan/held.c games/kyan/held.h games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
+	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_held.c games/kyan/held.c games/kyan/match.c -lm
+check-kyan-held: $(B)/kyan-held
+	@$(B)/kyan-held
+
 # make scenes-kyan: a scripted match on the Pico 2 model (picks, places, cursor moves): frames over 33.3 ms, one line (exit 1 over 5 %)
 scenes-kyan: $(B)/picoplay-kyan.elf $(B)/pico-play
 	@$(B)/pico-play --headless --frames 1500 --keys '30:RIGHT,60:RIGHT,90:A,120:R,150:DOWN,180:A,210:R,240:A,300:R,330:A,400:R,420:RIGHT,450:A,600:L,620:A,900:R,910:A,1000:DOWN,1020:A' --elf $< --log /dev/null --csv $(B)/log/scenes-kyan.csv --skip 60 >/dev/null 2>&1; \
@@ -610,7 +616,11 @@ clean:
 	rm -rf build build.noindex frame.ppm
 
 # The ARM builds take their flags from the command line, so they always rebuild.
+<<<<<<< HEAD
 .PHONY: check-kyan check-kyan-pressure check-kyan-coop check-kyan-season check-kyan-ladder check-kyan-board cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
+=======
+.PHONY: check-kyan check-kyan-held check-kyan-coop check-kyan-season check-kyan-ladder cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
+>>>>>>> 0667f73 (kyan P6: a held place runs alone (held.c): plan = placements (frame, cell, job) 4 B each, settled headless against a fresh match; make check-kyan-held. Why: a place you won must be settled without you; same-seed settle is bit-exact, a plan moved to a new board is repaired off the river)
         $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-iso.elf
 .PHONY: capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/$(HX)qemu-lk.elf $(B)/$(HX)qemu-lk-water.elf $(B)/qemu-iso.elf
