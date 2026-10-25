@@ -134,6 +134,14 @@ void kit_progress(uint16_t *fb, rect_t r, int pct)
     ui_fill(fb, r.x, r.y, r.w, r.h, C_PANEL);
     ui_fill(fb, r.x, r.y, r.w * pct / 100, r.h, C_GOOD);
 }
+void kit_meter(uint16_t *fb, rect_t r, int pct, tone_t t)
+{
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    ui_fill(fb, r.x - 1, r.y - 1, r.w + 2, r.h + 2, C_DARK);
+    ui_fill(fb, r.x, r.y, r.w, r.h, C_PANEL);
+    ui_fill(fb, r.x, r.y, r.w * pct / 100, r.h, tone(t));
+}
 void kit_flash(uint16_t *fb, rect_t r) { ui_fill(fb, r.x, r.y, r.w, r.h, C_TEXT); }
 void kit_letterbox(uint16_t *fb) { ui_fill(fb, 0, 0, SCREEN_W, SCREEN_H, RGB565(24, 24, 30)); }
 

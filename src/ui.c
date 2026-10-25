@@ -468,6 +468,9 @@ static void hud_icon(uint16_t *fb, int x, int y, const char *const *a, uint16_t 
     hud_icon_lost(fb, x, y, a, full, fill, 0, 0);
 }
 
+#ifdef LK_HOTEL                                            /* HOTEL draws its own HUD (hud.c): these are not used there */
+__attribute__((unused)) static void hotel_unused(void) { (void)hand_draw; (void)heart_art; (void)food_art; (void)bubble_art; (void)hud_icon; }
+#endif
 static struct { char a[40], b[40]; int t; uint32_t n; } T;
 static struct { char a[40], b[40]; } TQ[4];                /* toasts waiting their turn */
 static int tq_n;
@@ -603,8 +606,13 @@ void ui_overlays(uint16_t *fb)
         ui_fill(fb, cx - 4, cy + 7, bar, 2, RGB565(200, 200, 200));
     }
     fish_draw(fb, cx, cy);
-    hand_draw(fb);
+#ifndef LK_HOTEL
+    hand_draw(fb);                                          /* (HOTEL: no hand; the lamp lights the way) */
+#endif
 
+#ifdef LK_HOTEL
+    hotel_hud(fb);                                         /* HOTEL: the lamp, the dawn, the tools and the load, not hearts, food and a hotbar */
+#else
     /* hotbar (each group skipped whole when the strip being drawn misses it) */
     ui_fill(fb, HB_X, HB_Y, HB_W, HB_S + 2, RGB565(40, 40, 44));
     for (int i = 0; i < 9 && ui_visible(HB_X, HB_Y, HB_W, HB_S + 2); i++) {
@@ -635,6 +643,7 @@ void ui_overlays(uint16_t *fb)
             for (int i = 0; i < 10; i++)
                 if (P.air > i * 30) hud_icon(fb, HB_X + HB_W - 10 - i * 9, HB_Y - 20, bubble_art, RGB565(80, 150, 255), 2);
     }
+#endif
     int out, cap = director_danger(&out);
     if ((cap || out) && M.mode != MODE_DAILY && ui_visible(VX + 3, HB_Y - 6, 54, 30)) {   /* the danger number, left of the hotbar */
         char b[8];

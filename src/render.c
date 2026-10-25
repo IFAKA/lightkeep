@@ -1709,6 +1709,18 @@ static void add_hotel_creatures(void)
         uint16_t pale = scale565(RGB565(236, 232, 190), 31 - (int)(d * 2.0f));
         add_pal(x + dx * k, (float)HOTEL_FY + 0.85f, z + dz * k, 0.9f, 1.7f, eyes, 6, 8, &pale, 1, true, 0);
     }
+    /* the loot on the floors: a small thing in the colour of the signal it gives (metal grey, food green, a shiny thing pale and glowing, a warm thing red) */
+    static const uint8_t thing[16] = {0, 1, 1, 0,  1, 2, 1, 1,  1, 1, 1, 1,  0, 1, 1, 0};
+    static const uint16_t pal[NSENSE][2] = {{RGB565(235, 225, 140), RGB565(255, 255, 230)}, {RGB565(150, 154, 166), RGB565(220, 224, 232)},
+                                            {RGB565(120, 170, 70), RGB565(190, 220, 120)}, {RGB565(210, 80, 60), RGB565(255, 170, 110)}};
+    for (int sl = 0; sl < HOTEL_ROOMS; sl++)
+        for (int i = 0; i < hotel_loot_n(sl); i++) {
+            hloot_t l;
+            if (hotel_loot_taken(sl, i) || !hotel_loot(sl, i, &l)) continue;
+            float dx = cam.ex - l.x, dz = cam.ez - l.z;
+            if (dx * dx + dz * dz > 14.0f * 14.0f) continue;
+            add_pal(l.x, (float)HOTEL_FY + 0.18f, l.z, 0.36f, 0.36f, thing, 4, 4, pal[l.sense], 2, l.sense == SN_L, 0);
+        }
 }
 #endif
 

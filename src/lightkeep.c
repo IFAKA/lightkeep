@@ -535,15 +535,22 @@ static void auto_lit(int n, int blk)
 #ifndef LK_HOTEL_SEED
 #define LK_HOTEL_SEED 20261025u
 #endif
-/* HOTEL: a creature caught the player (placeholder for step 9's shelter rule): floor 1's hub, the night's counters reset */
-static void hotel_home(void)
+/* HOTEL: a night begins at the last shelter floor (floor 1 at first), in its hub: the clock, oil, loot and notebook are new, the loadout stays */
+static void hotel_new_night(void)
 {
-    hotel_begin(hotel_seed(), 1);
-    hotel_night_reset();
-    world_reset(hotel_seed());
+    hotel_begin(LK_HOTEL_SEED, hotel_start_floor());
+    hotel_night_start();
+    world_reset(hotel_seed() + (uint32_t)hotel_floor());
     hotel_spawn(&P.x, &P.y, &P.z);
     P.yaw = 0; P.vx = P.vy = P.vz = 0;
+    hotel_lamp = true;
     show_world();
+}
+/* HOTEL: the night ended, at dawn or by a catch: the shelter rule (tools.h hotel_end_night), then the next night */
+static void hotel_home(bool caught)
+{
+    hotel_end_night(caught, P.x, P.z);
+    hotel_new_night();
 }
 /* HOTEL: the stairs up were walked into: the next floor of the same hotel, at its hub (the floor number is kept in hotel.c) */
 static void hotel_climb(void)
@@ -614,11 +621,16 @@ void start_world(int slot, int mode)
     M.seed = seed; M.mode = (uint8_t)mode; M.day = 1; M.tod = LK_START_TOD; M.start = (uint8_t)(season_of_date() + 1); M.season = M.start;
     M.daily_day = mode == MODE_DAILY ? today : 0;
 #ifdef LK_HOTEL
-    hotel_begin(LK_HOTEL_SEED, 1);                         /* HOTEL: floor 1 of the hotel of that seed, the hub */
-    hotel_night_reset();
+    hotel_campaign_reset();                                /* HOTEL: floor 1 of the hotel of that seed, the hub */
+#ifdef LK_HOTEL_TOOLS
+    hotel_loadout_set((LK_HOTEL_TOOLS) / 10, (LK_HOTEL_TOOLS) % 10);   /* a start loadout from the build: -DLK_HOTEL_TOOLS=14 is the bell and the wedge; tools 0 mirror, 1 bell, 2 flask, 3 warmer, 4 wedge */
+#endif
+    hotel_begin(LK_HOTEL_SEED, 1);
+    hotel_night_start();
     world_reset(LK_HOTEL_SEED);
     reset_player();
     hotel_spawn(&P.x, &P.y, &P.z);
+    hotel_lamp = true;
 #else
     world_reset(seed);
     reset_player();
@@ -1469,6 +1481,11 @@ static float bob_walk, sneak_dip, land_dip;                 /* the parts of the 
 
 static void play_update(const input_t *in)
 {
+#ifdef LK_HOTEL
+    input_t hin = *in;
+    hotel_input(&hin);                                       /* the night's buttons are ours; the engine's use of them is taken out */
+    in = &hin;
+#endif
     uint16_t held = in->held, pressed = in->pressed;
     hotbar_tick();
     if (pressed & BTN_START) {
@@ -1701,7 +1718,8 @@ static void play_update(const input_t *in)
     held_light(hotel_lamp, ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));   /* HOTEL: the lamp (lit unless a test or step 8 put it out) */
     P.food = 20;
     if (hotel_at_up(P.x, P.y, P.z)) hotel_climb();
-    if (hotel_play()) hotel_home();                        /* a creature caught you: back in the hub of floor 1 */
+    if (hotel_play()) hotel_home(true);                    /* a creature caught you: the next night, loot lost */
+    else if (hotel_dawn()) hotel_home(false);              /* dawn: kept where you shelter, else the last shelter floor */
 #else
     int hid = held_id();                                       /* a torch in the hand lights the way */
     held_light(hid < NBLOCK && (bflag[hid] & F_LIGHT), ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));
@@ -1857,6 +1875,9 @@ static void make_vsig(vsig_t *v)
     if (fish_line(&(float){0}, &(float){0}, &(float){0}, &(float){0}, &(float){0})) v->fx ^= hand_sig() * 1031u;   /* the line runs from the rod in hand */
     v->season = (photo_season() * 8 + season_shown() + (climate_ground_wet() >> 5 << 6)) ^ (int)(apple_sig() << 9);   /* (the wet ground darkens in 8 steps; the ripe apples shown) */
     v->sky = sky_sig();
+#ifdef LK_HOTEL
+    v->fx ^= hotel_sig();                                    /* creatures, loot, the wedge and the HUD's gauges */
+#endif
     v->ph ^= photo_pending_sig();
 }
 

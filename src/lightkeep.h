@@ -65,7 +65,11 @@
 #define LK_MOUSE_SENS 0.0035f
 #endif
 #ifndef LK_EDIT_CAP                        /* player edits kept (8 B each, in RAM); saves append the changed ones */
+#ifdef LK_HOTEL
+#define LK_EDIT_CAP 1024                   /* HOTEL: the player changes no block (the floor is made from a seed), so ~92 KB of edits go to the senses, creatures and tools */
+#else
 #define LK_EDIT_CAP 16384
+#endif
 #endif
 _Static_assert(LK_EDIT_CAP < 65536, "edit indices are 16-bit (hash chains, the save's change records)");
 

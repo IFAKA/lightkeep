@@ -65,6 +65,7 @@ void kit_picture(uint16_t *fb, rect_t r, int w, int h, kit_rows_fn rows);   /* a
 void kit_stage(uint16_t *fb, rect_t r);                         /* where a character is shown */
 void kit_bar(uint16_t *fb, rect_t r);                           /* a strip of text over the view */
 void kit_progress(uint16_t *fb, rect_t r, int pct);             /* a work bar: r's track filled pct of 100 (two rects) */
+void kit_meter(uint16_t *fb, rect_t r, int pct, tone_t t);      /* a small gauge in a tone, on a dark edge (a HUD level: oil, dawn, load) */
 void kit_flash(uint16_t *fb, rect_t r);                         /* the camera's flash */
 void kit_letterbox(uint16_t *fb);                               /* around a view smaller than the screen */
 void kit_landscape(uint16_t *fb, rect_t r, uint32_t seed, bool empty);   /* a world's card picture, from its seed */
