@@ -477,52 +477,67 @@ check-kyan: $(B)/headless-kyan
 
 # make check-kyan-ladder: one fixed scripted player (hal/hal_kyan_ladder.c) plays 100 seeds against each of the 5 levels; one line, its win share per level.
 # Bands (hal/hal_kyan_ladder.c header): each level >= 0.05 below the last, SLOW >= 0.70, HARD <= 0.50; exit 1 if one fails. Not part of test-lk (it reports numbers).
-$(B)/kyan-ladder: hal/hal_kyan_ladder.c games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
-	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_ladder.c games/kyan/match.c -lm
+$(B)/kyan-ladder: hal/hal_kyan_ladder.c games/kyan/kcount.c games/kyan/kcount.h games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
+	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_ladder.c games/kyan/kcount.c games/kyan/match.c -lm
 check-kyan-ladder: $(B)/kyan-ladder
 	@$(B)/kyan-ladder
 
 # make check-kyan-notebook (PLAN P7): 20 boards, 3 watched matches fill the notebook; a plan from it vs random cells vs nothing over 40 matches each (measure in hal/hal_kyan_notebook.c). One line; exit 1 on FAIL. Not part of test-lk.
-$(B)/kyan-notebook: hal/hal_kyan_notebook.c games/kyan/notebook.c games/kyan/notebook.h games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
-	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_notebook.c games/kyan/notebook.c games/kyan/match.c -lm
+$(B)/kyan-notebook: hal/hal_kyan_notebook.c games/kyan/kcount.c games/kyan/kcount.h games/kyan/notebook.c games/kyan/notebook.h games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
+	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_notebook.c games/kyan/kcount.c games/kyan/notebook.c games/kyan/match.c -lm
 check-kyan-notebook: $(B)/kyan-notebook
 	@$(B)/kyan-notebook
 
 # make check-kyan-arc (PLAN P8): 200 simulated days (fast, slow, idle styles) on the real match: new-problem gaps, held-place loss rate, win share by quarter (definition and bands in hal/hal_kyan_arc.c; per-day log build/log/arc.log). One line; exit 1 on FAIL. Not part of test-lk.
-$(B)/kyan-arc: hal/hal_kyan_arc.c games/kyan/notebook.c games/kyan/held.c games/kyan/season.c games/kyan/pressure.c games/kyan/match.c games/kyan/match.h games/kyan/held.h games/kyan/notebook.h games/kyan/ladder_data.h
-	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_arc.c games/kyan/notebook.c games/kyan/held.c games/kyan/season.c games/kyan/pressure.c games/kyan/match.c -lm
+$(B)/kyan-arc: hal/hal_kyan_arc.c games/kyan/kcount.c games/kyan/kcount.h games/kyan/notebook.c games/kyan/held.c games/kyan/season.c games/kyan/pressure.c games/kyan/match.c games/kyan/match.h games/kyan/held.h games/kyan/notebook.h games/kyan/ladder_data.h
+	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_arc.c games/kyan/kcount.c games/kyan/notebook.c games/kyan/held.c games/kyan/season.c games/kyan/pressure.c games/kyan/match.c -lm
 check-kyan-arc: $(B)/kyan-arc
 	@mkdir -p build/log && $(B)/kyan-arc
 
 # make check-kyan-board (PLAN P2): the strong player at FAIR on 40 boards x 10 seeds; stdev of the win share across boards (band in hal/hal_kyan_board.c). Not part of test-lk.
-$(B)/kyan-board: hal/hal_kyan_board.c games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
-	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_board.c games/kyan/match.c -lm
+$(B)/kyan-board: hal/hal_kyan_board.c games/kyan/kcount.c games/kyan/kcount.h games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
+	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_board.c games/kyan/kcount.c games/kyan/match.c -lm
 check-kyan-board: $(B)/kyan-board
 	@$(B)/kyan-board
 
 # make check-kyan-pressure (PLAN P5): the strong player at footprints 0..40 with pressure_of(F); monotone, heals, level steps <= 1 (band in hal/hal_kyan_pressure.c). Not part of test-lk.
-$(B)/kyan-pressure: hal/hal_kyan_pressure.c games/kyan/pressure.c games/kyan/pressure.h games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
-	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_pressure.c games/kyan/pressure.c games/kyan/match.c -lm
+$(B)/kyan-pressure: hal/hal_kyan_pressure.c games/kyan/kcount.c games/kyan/kcount.h games/kyan/pressure.c games/kyan/pressure.h games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
+	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_pressure.c games/kyan/kcount.c games/kyan/pressure.c games/kyan/match.c -lm
 check-kyan-pressure: $(B)/kyan-pressure
 	@$(B)/kyan-pressure
 
 # make check-kyan-coop: two matches joined by a bad simulated cable (hal/hal_kyan_coop.c): same hashes as one device, no desync, short stalls; a dead line goes solo. One line.
-$(B)/kyan-coop: hal/hal_kyan_coop.c games/kyan/coop.c games/kyan/coop.h games/kyan/match.c games/kyan/match.h
-	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_coop.c games/kyan/coop.c games/kyan/match.c -lm
+$(B)/kyan-coop: hal/hal_kyan_coop.c games/kyan/kcount.c games/kyan/kcount.h games/kyan/coop.c games/kyan/coop.h games/kyan/match.c games/kyan/match.h
+	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_coop.c games/kyan/kcount.c games/kyan/coop.c games/kyan/match.c -lm
 check-kyan-coop: $(B)/kyan-coop
 	@$(B)/kyan-coop
 
 # make check-kyan-season: the food chain between matches (games/kyan/season.c, hal/hal_kyan_season.c): herd follows grass (Pearson >= 0.6), no collapse or blow-up in 20 seasons, soil recovers. One line; exit 1 on a failure.
-$(B)/kyan-season: hal/hal_kyan_season.c games/kyan/season.c games/kyan/season.h
-	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -o $@ hal/hal_kyan_season.c games/kyan/season.c
+$(B)/kyan-season: hal/hal_kyan_season.c games/kyan/kcount.c games/kyan/kcount.h games/kyan/season.c games/kyan/season.h
+	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -o $@ hal/hal_kyan_season.c games/kyan/season.c games/kyan/kcount.c
 check-kyan-season: $(B)/kyan-season
 	@$(B)/kyan-season
 
 # make check-kyan-held: a held place settled without you (games/kyan/held.c, hal/hal_kyan_held.c): same-seed settle == played (bit-exact), new-seed hold rate within 0.25 of fresh play, an empty plan does worse. One line; exit 1 on a failure.
-$(B)/kyan-held: hal/hal_kyan_held.c games/kyan/held.c games/kyan/held.h games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
-	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_held.c games/kyan/held.c games/kyan/match.c -lm
+$(B)/kyan-held: hal/hal_kyan_held.c games/kyan/kcount.c games/kyan/kcount.h games/kyan/held.c games/kyan/held.h games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
+	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_held.c games/kyan/kcount.c games/kyan/held.c games/kyan/match.c -lm
 check-kyan-held: $(B)/kyan-held
 	@$(B)/kyan-held
+
+# make report-kyan (PLAN P9): how KYAN is played, ONE line name=count for every counter (games/kyan/kcount.h): the arc campaign (3 styles x 3 reps x 200 days)
+# plus the co-op line test, counters added. Exit 1 if a MUST-FIRE counter is zero. Log: build/log/report-kyan.log.
+KY_MUST := won0 lost0 push place_post place_launch season_step pressure_step pressure_up held_won held_lost nb_plan
+report-kyan: $(B)/kyan-arc $(B)/kyan-coop
+	@mkdir -p build/log && { $(B)/kyan-arc report; $(B)/kyan-coop report; } | awk -v must="$(KY_MUST)" 'BEGIN { nm = split(must, M, " ") } \
+	  { for (i = 1; i <= NF; i++) { split($$i, kv, "="); if (!(kv[1] in v)) { o[++n] = kv[1] } v[kv[1]] += kv[2] } } \
+	  END { bad = ""; for (i = 1; i <= n; i++) printf("%s=%d%s", o[i], v[o[i]], (i < n) ? " " : "\n"); \
+	        for (i = 1; i <= nm; i++) if (v[M[i]] == 0) bad = bad " " M[i]; \
+	        if (bad != "") print "report-kyan: FAIL, never fired:" bad }' > $(B)/log/report-kyan.log; \
+	  cat $(B)/log/report-kyan.log; ! grep -q FAIL $(B)/log/report-kyan.log
+
+# make test-kyan: every KYAN check, one after the other (the longest first would not help: they are short); one line each, stops at the first failure.
+test-kyan:
+	@set -e; for t in check-kyan check-kyan-ladder check-kyan-board check-kyan-season check-kyan-pressure check-kyan-held check-kyan-notebook check-kyan-arc check-kyan-coop report-kyan; do $(MAKE) --no-print-directory $$t | cut -c1-600; done; echo "test-kyan: PASS"
 
 # make scenes-kyan: a scripted match on the Pico 2 model (picks, places, cursor moves): frames over 33.3 ms, one line (exit 1 over 5 %)
 scenes-kyan: $(B)/picoplay-kyan.elf $(B)/pico-play
@@ -625,7 +640,7 @@ build-lk:
 	@$(MAKE) -s -j$(NPROC) $(addprefix $(B)/,$(LK_CHECKS))
 
 test-lk: build-lk
-	@./checks.sh
+	@./checks.sh && $(MAKE) --no-print-directory test-kyan
 
 # make capture-lk [OUT=dir]: the frame-capture passes of the scenes as PNG (hal/capture_png.py), for the explainer site
 capture-lk: $(B)/framecap
@@ -635,7 +650,7 @@ clean:
 	rm -rf build build.noindex frame.ppm
 
 # The ARM builds take their flags from the command line, so they always rebuild.
-.PHONY: check-kyan check-kyan-pressure check-kyan-held check-kyan-coop check-kyan-season check-kyan-ladder check-kyan-board check-kyan-notebook check-kyan-arc cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
+.PHONY: test-kyan report-kyan check-kyan check-kyan-pressure check-kyan-held check-kyan-coop check-kyan-season check-kyan-ladder check-kyan-board check-kyan-notebook check-kyan-arc cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-iso.elf
 .PHONY: capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/$(HX)qemu-lk.elf $(B)/$(HX)qemu-lk-water.elf $(B)/qemu-iso.elf
