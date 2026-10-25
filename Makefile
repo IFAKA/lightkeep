@@ -524,6 +524,12 @@ $(B)/kyan-held: hal/hal_kyan_held.c games/kyan/kcount.c games/kyan/kcount.h game
 check-kyan-held: $(B)/kyan-held
 	@$(B)/kyan-held
 
+# make check-kyan-mistake (PLAN P3): the mistake line (games/kyan/mistake.c, hal/hal_kyan_mistake.c): a harmful place planted in 20 won matches is named; unplanted matches raise few false alarms. One line; exit 1 on a failure. Not part of test-lk.
+$(B)/kyan-mistake: hal/hal_kyan_mistake.c games/kyan/mistake.c games/kyan/mistake.h games/kyan/held.c games/kyan/held.h games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
+	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_mistake.c games/kyan/mistake.c games/kyan/held.c games/kyan/match.c -lm
+check-kyan-mistake: $(B)/kyan-mistake
+	@$(B)/kyan-mistake
+
 # make report-kyan (PLAN P9): how KYAN is played, ONE line name=count for every counter (games/kyan/kcount.h): the arc campaign (3 styles x 3 reps x 200 days)
 # plus the co-op line test, counters added. Exit 1 if a MUST-FIRE counter is zero. Log: build/log/report-kyan.log.
 KY_MUST := won0 lost0 push place_post place_launch season_step pressure_step pressure_up held_won held_lost nb_plan
@@ -650,7 +656,7 @@ clean:
 	rm -rf build build.noindex frame.ppm
 
 # The ARM builds take their flags from the command line, so they always rebuild.
-.PHONY: test-kyan report-kyan check-kyan check-kyan-pressure check-kyan-held check-kyan-coop check-kyan-season check-kyan-ladder check-kyan-board check-kyan-notebook check-kyan-arc cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
+.PHONY: test-kyan report-kyan check-kyan check-kyan-mistake check-kyan-pressure check-kyan-held check-kyan-coop check-kyan-season check-kyan-ladder check-kyan-board check-kyan-notebook check-kyan-arc cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-iso.elf
 .PHONY: capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/$(HX)qemu-lk.elf $(B)/$(HX)qemu-lk-water.elf $(B)/qemu-iso.elf
