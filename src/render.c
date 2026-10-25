@@ -1665,11 +1665,12 @@ static void add_rim(float x, float y, float z, float sw, float sh, const uint8_t
     add_pal(x, y, z, sw, sh, px, w, h, pal, 2, false, scale565(c, 4));
 }
 RSH bool pal_half;                      /* the next add_pal is see-through (add_webs) */
+RSH bool pal_far;                       /* HOTEL: the next add_pal may be past LK_MAX_DIST (the stairs-up beam) */
 static void add_pal(float x, float y, float z, float sw, float sh, const uint8_t *px, int w, int h, const uint16_t *c, int nc, bool glow, uint16_t rim)   /* texel i + 1 in colour c[i]; a rim if not 0 */
 {
     float cx = x - cam.ex, cy = y - cam.ey, cz = z - cam.ez;
     float zc = cx * cam.fx + cy * cam.fy + cz * cam.fz;
-    if (cam.map || zc < 0.3f || zc > (float)LK_MAX_DIST) return;
+    if (cam.map || zc < 0.3f || (zc > (float)LK_MAX_DIST && !pal_far)) return;
     float ic = ((cx * cam.rx + cz * cam.rz) / zc / cam.th + 1.0f) * (RW * 0.5f);
     float jc = (1.0f - (cx * cam.ux + cy * cam.uy + cz * cam.uz) / zc / cam.tv) * (RH * 0.5f);
     float hw = sw * 0.5f / zc * (RW * 0.5f) / cam.th, hh = sh * 0.5f / zc * (RW * 0.5f) / cam.th;
@@ -1706,6 +1707,12 @@ static void add_hotel_creatures(void)
         const hcreature_t *c = hotel_creature(i);
         const hbody_t *hb = hotel_body_get(hotel_seed(), hotel_floor(), c->slot, hotel_body_kind_key(c->k.n, c->k.sense, c->k.mode));
         float x = c->x, z = c->z, w = hb->wd * 0.1f, h = hb->ht * 0.1f;
+        float lx = 0.0f, lz = 0.0f;                           /* a creature that senses something leans to it (or from it); idle, it stands straight */
+        if (c->state == CS_PULL || c->state == CS_FEAR) {
+            float ax = c->tx - c->x, az = c->tz - c->z, al = sqrtf(ax * ax + az * az);
+            if (al > 0.3f) { lx = ax / al; lz = az / al; }
+        }
+        x += lx * 0.12f; z += lz * 0.12f;
         uint16_t pal[3];
         for (int k = 0; k < 3; k++) pal[k] = RGB565(hb->rgb[k + 1][0], hb->rgb[k + 1][1], hb->rgb[k + 1][2]);
         float dx = cam.ex - x, dz = cam.ez - z, d = sqrtf(dx * dx + dz * dz);
@@ -1713,7 +1720,7 @@ static void add_hotel_creatures(void)
         if (d > 12.0f || d < 0.3f) continue;
         float k = 0.12f / d;                                  /* the eyes a little toward you, so they are in front of the face */
         uint16_t pale = scale565(RGB565(236, 232, 190), 31 - (int)(d * 2.0f));
-        add_pal(x + dx * k, (float)HOTEL_FY + h * 0.5f, z + dz * k, w, h, hb->eye, HBODY_W, HBODY_H, &pale, 1, true, 0);
+        add_pal(x + dx * k + lx * 0.22f, (float)HOTEL_FY + h * 0.5f, z + dz * k + lz * 0.22f, w, h, hb->eye, HBODY_W, HBODY_H, &pale, 1, true, 0);   /* (and further the way it leans: it looks) */
     }
     /* the friends: a grown body at his place with his lamp over his head; down, he lies flat and his lamp is out; standing by a decoy (the lure),
        a pale mote hangs over him */
@@ -1731,6 +1738,31 @@ static void add_hotel_creatures(void)
             if (pv.lamp) add_dot(pv.x, (float)HOTEL_FY + h + 0.25f, pv.z, 0.28f, RGB565(255, 214, 120));
             if (pv.tend) add_dot(pv.x, (float)HOTEL_FY + h + 0.65f, pv.z, 0.22f, RGB565(170, 230, 255));
         }
+    }
+    /* cause and effect (games/hotel/cue.c): a ring on the floor where a tool landed, and a faint beam over the stairs up */
+    {
+        static const uint16_t rc[5][3] = {{255, 240, 170}, {170, 212, 255}, {150, 224, 110}, {244, 112, 70}, {214, 172, 100}};
+        for (int i = 0; i < HC_RINGS; i++) {
+            hcue_ring_t r;
+            if (!hotel_cue_ring_get(i, &r)) continue;
+            float rad = 0.4f + 0.075f * (float)r.age;
+            uint16_t col = scale565(RGB565(rc[r.kind][0], rc[r.kind][1], rc[r.kind][2]), 31 - r.age * 20 / HC_RING_LIFE);
+            for (int a = 0; a < 16; a++) {
+                float an = (float)a * (6.2831853f / 16.0f);
+                float qx = r.x + cosf(an) * rad, qz = r.z + sinf(an) * rad, qd = sqrtf((qx - cam.ex) * (qx - cam.ex) + (qz - cam.ez) * (qz - cam.ez));
+                float sz = 0.1f + 0.04f * qd;               /* a dot grows with its distance, so the ring is as thin near as far */
+                add_shape(qx, (float)HOTEL_FY + 0.1f, qz, sz > 0.5f ? 0.5f : sz, sz > 0.5f ? 0.5f : sz, dot_px, 1, 1, col, true);
+            }
+            float cd = sqrtf((r.x - cam.ex) * (r.x - cam.ex) + (r.z - cam.ez) * (r.z - cam.ez)), sw = 0.05f + 0.02f * cd;
+            if (r.age < HC_RING_LIFE / 2) add_shape(r.x, (float)HOTEL_FY + 0.4f + 0.03f * (float)r.age, r.z, sw > 0.35f ? 0.35f : sw, sw > 0.35f ? 0.8f : sw * 2.3f, dot_px, 1, 1, col, true);   /* a spark where it landed (a ring in a narrow hall is mostly wall) */
+        }
+        if (hotel_cue_beam()) {
+            pal_half = true;
+            pal_far = true;
+            add_shape((float)HOTEL_UP_X + 0.5f, (float)HOTEL_FY + 1.5f, (float)HOTEL_UP_Z + 0.5f, 0.5f, 3.0f, dot_px, 1, 1, RGB565(255, 226, 150), true);
+            pal_far = false;
+        }
+        pal_half = false;
     }
     /* the loot on the floors: a small thing in the colour of the signal it gives (metal grey, food green, a shiny thing pale and glowing, a warm thing red) */
     static const uint8_t thing[16] = {0, 1, 1, 0,  1, 2, 1, 1,  1, 1, 1, 1,  0, 1, 1, 0};

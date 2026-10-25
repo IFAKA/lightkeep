@@ -76,6 +76,8 @@ static const char *what(trail_ev_t e, char *b, size_t n)
     else if (k == TK_FOOD && !(a & 7)) snprintf(b, n, "%s came on, stomach %d", tk_name[k], a >> 3);
     else if (k == TK_FOOD) snprintf(b, n, "%s %s, %d min after they came", tk_name[k], (const char *const[]){"", "an apple", "a mushroom", "meat", "a fish", "gone (fed or food in the bag)", "?", "?"}[a & 7], a >> 3);
     else if (k == TK_FISH) snprintf(b, n, "%s %s, size class %d/8", tk_name[k], (const char *const[]){"cast", "struck too soon, it fled", "struck too late, it let go", "hooked one", "the line snapped", "it threw the hook", "landed one", "fish seen scattered"}[a & 7], (a >> 3) + 1);
+    else if (k == TK_HOTELF && (a & 31) == 31) snprintf(b, n, "%s catch line: %s", tk_name[k], (const char *const[]){"it saw the lamp", "it heard the steps", "it smelled you", "it felt the heat"}[a >> 5 & 3]);
+    else if (k == TK_HOTELF && (a & 31) == 15) snprintf(b, n, "%s hint shown: %s", tk_name[k], (const char *const[]){"loot is kept at dawn", "the pale light marks the stairs", "?", "?"}[a >> 5 & 3]);
     else if (k == TK_HOTELF) snprintf(b, n, "%s %s", tk_name[k], (const char *const[]){"entered the hotel", "began a new hotel", "picked two tools", "reached the roof", "new hotel from the roof", "team event", "stair gate", "pair fled two lights"}[a & 7]);
     else if (k == TK_HOTELG) snprintf(b, n, "%s %s", tk_name[k], hotel_gname(a));
     else if (k == TK_FROG) snprintf(b, n, "%s %s", tk_name[k], (const char *const[]){"one plopped in as you walked near", "one plopped in as you crept close", "caught one", "one on the hook", "a chorus heard", "tadpoles seen", "?", "?"}[a & 7]);

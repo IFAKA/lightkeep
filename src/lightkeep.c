@@ -547,6 +547,7 @@ static void hotel_new_night(void)
     hotel_spawn(&P.x, &P.y, &P.z);
     P.yaw = 0; P.vx = P.vy = P.vz = 0;
     hotel_lamp = true;
+    hotel_cue_night();
     hparty_floor_begin();
     show_world();
 }
@@ -568,6 +569,7 @@ static void hotel_climb(void)
     world_reset(hotel_seed() + (uint32_t)f);
     hotel_spawn(&P.x, &P.y, &P.z);
     P.yaw = 0; P.vx = P.vy = P.vz = 0;
+    hotel_cue_night();                                     /* (rings gone, the stuck clock restarts on a new floor) */
     hparty_floor_begin();
     if (f == HOTEL_ROOF) {
         M.tod = (uint32_t)((night_start() + LK_DAY_LEN) / 2);
@@ -1796,7 +1798,7 @@ static void play_update(const input_t *in)
 #ifdef LK_HOTEL
     {   /* HOTEL: the lamp (lit unless a test or step 8 put it out), and a team's friends' lamps in the same light */
         int16_t rem[3][3];
-        held_lights(hotel_lamp, ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z), hparty_active() ? hparty_lamps(rem) : 0, rem);
+        held_lights(hotel_lamp && hotel_cue_flash() != 2, ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z), hparty_active() ? hparty_lamps(rem) : 0, rem);
     }
     P.food = 20;
     if (!hparty_active() && !hotel_roof() && hotel_at_up(P.x, P.y, P.z)) hotel_climb();   /* (a team climbs together: hparty_next) */
@@ -1808,7 +1810,7 @@ static void play_update(const input_t *in)
             if (nx == HPF_CLIMB) hotel_climb(); else if (nx == HPF_NIGHT) hotel_home(caught);
         }
         else if (caught) hotel_home(true);                 /* a creature caught you: the next night, loot lost */
-        else if (hotel_dawn()) hotel_home(false);          /* dawn: kept where you shelter, else the last shelter floor */
+        else if (hotel_dawn() && !hotel_cue_catching()) hotel_home(false);          /* dawn: kept where you shelter, else the last shelter floor */
     }
 #else
     int hid = held_id();                                       /* a torch in the hand lights the way */

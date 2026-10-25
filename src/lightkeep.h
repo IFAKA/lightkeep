@@ -284,7 +284,7 @@ typedef struct {
 #include "dev.h"
 #include "../hotel/hotel.h"
 #ifdef LK_HOTEL
-#define HOTEL_RAM (hotel_ram() + hsave_ram() + screens_ram())           /* HOTEL build (games/hotel): its floor slots */
+#define HOTEL_RAM (hotel_ram() + hsave_ram() + cue_ram() + screens_ram())           /* HOTEL build (games/hotel): its floor slots */
 #else
 #define HOTEL_RAM 0
 #endif
