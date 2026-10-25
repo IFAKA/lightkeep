@@ -141,7 +141,8 @@ $(call game,sdl-lk,lksdl,$(LKT_) hal/hal_sdl.c,$(SDLL))
 endif
 # KYAN: make sdl-kyan (window), make headless-kyan (scripted match, state hashes, dirty rects == full render)
 $(call game,headless-kyan,ky,$(CORE) $(KYG) hal/hal_kyan.c)
-$(call game,sdl-kyan,kysdl,$(CORE) $(KYG) hal/hal_sdl.c,$(SDLL))
+$(call game,sdl-kyan,kysdl,$(CORE) $(KYG) hal/hal_sdl.c hal/hal_coopnet.c,$(SDLL))
+$(call game,kyan-pair,ky,$(CORE) $(KYG) hal/hal_kyancoop.c hal/hal_coopnet.c)
 # build/sdl-lk-dev: the same window game with the developer tooling, beside the shipping build/sdl-lk (./dev.sh play)
 $(call game,sdl-lk-dev,lksdldev,$(LKT_) hal/hal_sdl.c,$(SDLL))
 
@@ -519,6 +520,9 @@ check-kyan-pressure: $(B)/kyan-pressure
 # make check-kyan-coop: two matches joined by a bad simulated cable (hal/hal_kyan_coop.c): same hashes as one device, no desync, short stalls; a dead line goes solo. One line.
 $(B)/kyan-coop: hal/hal_kyan_coop.c games/kyan/kcount.c games/kyan/kcount.h games/kyan/coop.c games/kyan/coop.h games/kyan/match.c games/kyan/match.h
 	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_coop.c games/kyan/kcount.c games/kyan/coop.c games/kyan/match.c -lm
+# make check-kyan-pair: two real games (hal/hal_kyancoop.c) over a TCP socket on this computer: 3000 frames, same hashes on both and as one solo match fed both inputs; a touched state is caught (OUT OF SYNC); a leaving player gives LINK LOST. One line. `build/kyan-pair shots=DIR` writes the co-op screens.
+check-kyan-pair: $(B)/kyan-pair
+	@$(B)/kyan-pair | tail -1
 check-kyan-coop: $(B)/kyan-coop
 	@$(B)/kyan-coop
 
@@ -553,7 +557,7 @@ report-kyan: $(B)/kyan-arc $(B)/kyan-coop
 
 # make test-kyan: every KYAN check, one after the other (the longest first would not help: they are short); one line each, stops at the first failure.
 test-kyan:
-	@set -e; for t in check-kyan check-kyan-loop check-kyan-ladder check-kyan-board check-kyan-season check-kyan-pressure check-kyan-held check-kyan-notebook check-kyan-places check-kyan-arc check-kyan-coop report-kyan; do $(MAKE) --no-print-directory $$t | cut -c1-600; done; echo "test-kyan: PASS"
+	@set -e; for t in check-kyan check-kyan-loop check-kyan-ladder check-kyan-board check-kyan-season check-kyan-pressure check-kyan-held check-kyan-notebook check-kyan-places check-kyan-arc check-kyan-coop check-kyan-pair report-kyan; do $(MAKE) --no-print-directory $$t | cut -c1-600; done; echo "test-kyan: PASS"
 
 # make scenes-kyan: a scripted match on the Pico 2 model (picks, places, cursor moves): frames over 33.3 ms, one line (exit 1 over 5 %)
 scenes-kyan: $(B)/picoplay-kyan.elf $(B)/pico-play
@@ -669,7 +673,7 @@ clean:
 	rm -rf build build.noindex frame.ppm
 
 # The ARM builds take their flags from the command line, so they always rebuild.
-.PHONY: test-kyan report-kyan check-kyan check-kyan-loop check-kyan-mistake check-kyan-pressure check-kyan-held check-kyan-coop check-kyan-season check-kyan-ladder check-kyan-board check-kyan-notebook check-kyan-arc cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
+.PHONY: test-kyan report-kyan check-kyan check-kyan-pair check-kyan-loop check-kyan-mistake check-kyan-pressure check-kyan-held check-kyan-coop check-kyan-season check-kyan-ladder check-kyan-board check-kyan-notebook check-kyan-arc cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-iso.elf
 .PHONY: capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/$(HX)qemu-lk.elf $(B)/$(HX)qemu-lk-water.elf $(B)/qemu-iso.elf
