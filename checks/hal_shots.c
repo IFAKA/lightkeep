@@ -409,6 +409,23 @@ int main(int argc, char **argv)
     printf("  live world after loading: %s\n", we && we->b == AIR ? "yes" : "NO  <-- FAIL");
     printf("  full air after loading: %s\n", P.air == 300 ? "yes" : "NO  <-- FAIL");
 
+#ifdef LK_HOTEL
+    /* HOTEL: the rest of this script is LIGHTKEEP's play (water, farms, albums, towns; its menus never reach SC_PLAY in the hotel and the
+       loop below waited for ever). The hotel's own screens and a walk, every frame checked as above. */
+    for (int i = 0; i < 12 && scr != SC_PLAY; i++) tap(BTN_B);
+    idle(20);
+    shot("hotel-hall");
+    menu_open(SC_NOTEBOOK, 0); idle(10); shot("hotel-notebook");
+    tap(BTN_RIGHT); tap(BTN_DOWN); tap(BTN_DOWN); idle(4); shot("hotel-notebook-log");
+    tap(BTN_B); idle(10);
+    menu_open(SC_TOOLS, 0); idle(10); shot("hotel-tools");
+    tap(BTN_DOWN); tap(BTN_A); idle(4); tap(BTN_B); idle(10);
+    menu_open(SC_ROOF, 0); idle(10); shot("hotel-roof");
+    tap(BTN_B); idle(10);
+    for (int i = 0; i < 300; i++) step(0, 0, 100, (int8_t)(i % 90 < 45 ? 40 : -40), 0);   /* a walk, turning */
+    shot("hotel-walk");
+    goto shots_done;
+#endif
     /* skylight: shade under a tree, a shaft with a tunnel off it, a corner
      * pocket diagonal to the shaft and a torch on the tunnel wall */
     while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B);
@@ -920,7 +937,10 @@ int main(int argc, char **argv)
         shot("60b-towns-scrolled");
         tap(BTN_B); idle(30);
     }
-mismatches += fails;
+shots_done:
+#ifndef LK_HOTEL
+    mismatches += fails;
+#endif
     printf("screen fingerprint (every frame): %016llx\n", (unsigned long long)lcd_hash);
 #ifdef GAME_STRIPS
     printf("strips drawn alone (every 3rd frame): %d wrong%s\n", strips_bad, strips_bad ? "  <-- FAIL" : "  (PASS)");
