@@ -423,6 +423,13 @@ cpu-kyan: $(B)/qemu-kyan.elf
 check-kyan: $(B)/headless-kyan
 	@a=$$($(B)/headless-kyan 3000 1 | sed -n 1,7p) && b=$$($(B)/headless-kyan 3000 1 | sed -n 1,7p) && [ "$$a" = "$$b" ] && echo "$$a" | grep -q 'PASS: dirty' && echo "kyan: PASS (same state hashes twice: $$(echo "$$a" | sed -n 1,3p | sed 's/state hash at //' | tr '\n' ' '))" || { echo "kyan: FAIL"; exit 1; }
 
+# make check-kyan-ladder: one fixed scripted player (hal/hal_kyan_ladder.c) plays 100 seeds against each of the 5 levels; one line, its win share per level.
+# Bands (hal/hal_kyan_ladder.c header): each level >= 0.05 below the last, SLOW >= 0.70, HARD <= 0.50; exit 1 if one fails. Not part of test-lk (it reports numbers).
+$(B)/kyan-ladder: hal/hal_kyan_ladder.c games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
+	cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off -Iinclude -Icore -Ihal -o $@ hal/hal_kyan_ladder.c games/kyan/match.c -lm
+check-kyan-ladder: $(B)/kyan-ladder
+	@$(B)/kyan-ladder
+
 # make scenes-kyan: a scripted match on the Pico 2 model (picks, places, cursor moves): frames over 33.3 ms, one line (exit 1 over 5 %)
 scenes-kyan: $(B)/picoplay-kyan.elf $(B)/pico-play
 	@$(B)/pico-play --headless --frames 1500 --keys '30:RIGHT,60:RIGHT,90:A,120:R,150:DOWN,180:A,210:R,240:A,300:R,330:A,400:R,420:RIGHT,450:A,600:L,620:A,900:R,910:A,1000:DOWN,1020:A' --elf $< --log /dev/null --csv $(B)/log/scenes-kyan.csv --skip 60 >/dev/null 2>&1; \
@@ -525,5 +532,5 @@ clean:
 	rm -rf build build.noindex frame.ppm
 
 # The ARM builds take their flags from the command line, so they always rebuild.
-.PHONY: check-kyan cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
+.PHONY: check-kyan check-kyan-ladder cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-iso.elf
