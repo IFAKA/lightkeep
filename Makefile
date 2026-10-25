@@ -476,6 +476,10 @@ cpu-kyan: $(B)/qemu-kyan.elf
 check-kyan: $(B)/headless-kyan
 	@a=$$($(B)/headless-kyan 3000 1 | sed -n 1,7p) && b=$$($(B)/headless-kyan 3000 1 | sed -n 1,7p) && [ "$$a" = "$$b" ] && echo "$$a" | grep -q 'PASS: dirty' && echo "kyan: PASS (same state hashes twice: $$(echo "$$a" | sed -n 1,3p | sed 's/state hash at //' | tr '\n' ' '))" || { echo "kyan: FAIL"; exit 1; }
 
+# make check-kyan-loop: the whole game loop in RAM slots: boot, title, map, three places, the save, a reboot that loads it, the same state (a damaged save refused); pictures: build/headless-kyan --loop DIR
+check-kyan-loop: $(B)/headless-kyan
+	@$(B)/headless-kyan --loop | tail -1 | grep -q PASS && echo "kyan-loop: PASS ($$($(B)/headless-kyan --loop | sed -n 1p | cut -c1-120))" || { $(B)/headless-kyan --loop; echo "kyan-loop: FAIL"; exit 1; }
+
 # make check-kyan-ladder: one fixed scripted player (hal/hal_kyan_ladder.c) plays 100 seeds against each of the 5 levels; one line, its win share per level.
 # Bands (hal/hal_kyan_ladder.c header): each level >= 0.05 below the last, SLOW >= 0.70, HARD <= 0.50; exit 1 if one fails. Not part of test-lk (it reports numbers).
 $(B)/kyan-ladder: hal/hal_kyan_ladder.c games/kyan/kcount.c games/kyan/kcount.h games/kyan/match.c games/kyan/match.h games/kyan/ladder_data.h
@@ -549,7 +553,7 @@ report-kyan: $(B)/kyan-arc $(B)/kyan-coop
 
 # make test-kyan: every KYAN check, one after the other (the longest first would not help: they are short); one line each, stops at the first failure.
 test-kyan:
-	@set -e; for t in check-kyan check-kyan-ladder check-kyan-board check-kyan-season check-kyan-pressure check-kyan-held check-kyan-notebook check-kyan-places check-kyan-arc check-kyan-coop report-kyan; do $(MAKE) --no-print-directory $$t | cut -c1-600; done; echo "test-kyan: PASS"
+	@set -e; for t in check-kyan check-kyan-loop check-kyan-ladder check-kyan-board check-kyan-season check-kyan-pressure check-kyan-held check-kyan-notebook check-kyan-places check-kyan-arc check-kyan-coop report-kyan; do $(MAKE) --no-print-directory $$t | cut -c1-600; done; echo "test-kyan: PASS"
 
 # make scenes-kyan: a scripted match on the Pico 2 model (picks, places, cursor moves): frames over 33.3 ms, one line (exit 1 over 5 %)
 scenes-kyan: $(B)/picoplay-kyan.elf $(B)/pico-play
@@ -665,7 +669,7 @@ clean:
 	rm -rf build build.noindex frame.ppm
 
 # The ARM builds take their flags from the command line, so they always rebuild.
-.PHONY: test-kyan report-kyan check-kyan check-kyan-mistake check-kyan-pressure check-kyan-held check-kyan-coop check-kyan-season check-kyan-ladder check-kyan-board check-kyan-notebook check-kyan-arc cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
+.PHONY: test-kyan report-kyan check-kyan check-kyan-loop check-kyan-mistake check-kyan-pressure check-kyan-held check-kyan-coop check-kyan-season check-kyan-ladder check-kyan-board check-kyan-notebook check-kyan-arc cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-iso.elf
 .PHONY: capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/$(HX)qemu-lk.elf $(B)/$(HX)qemu-lk-water.elf $(B)/qemu-iso.elf
