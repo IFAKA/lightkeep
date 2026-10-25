@@ -28,6 +28,11 @@ enum {
     SFX_FROG,                                    /* the ambience: a frog calling from water near on a warm night (small.c small_pond) */
     SFX_HERON, SFX_BAT,                          /* a heron's croak (small.c: flushed, or at dusk); a bat's ticks and wing flutter (small.c, at night) */
     SFX_DRIP, SFX_CAVECRIK, SFX_HOLLOW,          /* under the ground (cave_ambience): a drip, a cave cricket's chirps, the air's tone at a mouth */
+#ifdef LK_HOTEL                                  /* HOTEL (games/hotel/play.c, audio.c hotel_ambience): no music; the building's own sounds */
+    SFX_H_CARPET, SFX_H_HUM, SFX_H_DOOR, SFX_H_WEDGE, SFX_H_BELL,   /* a step on carpet; a floor's room hum; a door; the wedge driven in; the bell tool */
+    SFX_H_GLINT, SFX_H_FLASK, SFX_H_WARM,        /* the mirror, the flask, the warmer used (and the signs of light, smell and heat: the same voices, faint, from the creature's room) */
+    SFX_H_LAMP, SFX_H_CLOCK,                     /* the wrong things: a lamp that hums off-colour; a clock that ticks too fast */
+#endif
     NSFX
 };
 void sfx_block(int b, int what, uint32_t r);   /* a block's own sound: what 0 dig, 1 break, 2 place; r: a little variety */
@@ -63,6 +68,10 @@ extern void (*audio_spy)(int wave, float f0, float f1, int pitched);
 const uint8_t *music_scale(int season, bool night);   /* the five steps of the moment's pentatonic */
 void music_welcome(void);                  /* a world opened again: three rising notes */
 enum { AMB_BIRD, AMB_CRICKET, AMB_LAP, AMB_WIND, AMB_MOOD, AMB_RAIN, AMB_THUNDER, AMB_ROOF, AMB_STREAM, AMB_SWIM, AMB_FROG, AMB_HERON, AMB_HERON_CALL, AMB_BAT, AMB_DRIP, AMB_CAVECRIK, AMB_HOLLOW, NAMB };
+#ifdef LK_HOTEL
+void hotel_ambience(uint32_t frame, int floor, bool roof);   /* the hotel's bed: its room hum (by floor), a far drip now and then; on the roof, wind */
+int  hotel_hum_hz(int floor);              /* the hum's pitch on a floor */
+#endif
 void ambience_tick(uint32_t frame);        /* the world's own sounds now and then: birds, crickets, water, wind, the cave's mood */
 int  ambience_played(int kind);            /* how many times (tests) */
 enum { SONG_SWEEP, SONG_WHISTLE, SONG_TRILL, SONG_COO, SONG_DRUM, SONG_LARK, SONG_CROAK, SONG_FEEBEE, NSONG };   /* the birds' songs */

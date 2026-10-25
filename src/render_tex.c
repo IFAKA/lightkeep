@@ -752,3 +752,29 @@ void render_season(int s)
     wseed = keep;
     tex_looks();
 }
+
+#ifdef LK_HOTEL
+/* HOTEL's surfaces (games/hotel/look.c): the blocks the hotel gives a second life are remade when a floor begins (the same way a season remakes
+   the grass): carpets, wallpapers, wood panel, tile, plaster, the ceiling and the wrong things. Only if the hotel's seed or the floor changed. */
+static uint32_t hot_seed;
+static int hot_floor = -1;
+
+void render_hotel(uint32_t seed, int floor)
+{
+    static const uint16_t fk[4][3] = {{216, 220, 230}, {256, 252, 244}, {190, 196, 214}, {176, 180, 200}};   /* lighter than the open world's: rooms are lit by lamps */
+    if (floor == hot_floor && seed == hot_seed) return;
+    hot_floor = floor; hot_seed = seed;
+    for (int i = 0; i < hotel_look_nblocks(); i++) {
+        int b = hotel_look_block(i);
+        for (int f = 0; f < 4; f++)
+            for (int v = 0; v < 8; v++)
+                for (int u = 0; u < 8; u++) {
+                    int r, g, bl, k;
+                    if (!hotel_look_texel(seed, floor, b, f, v, u, &r, &g, &bl, &k)) continue;
+                    int R = r * fk[f][0] * k >> 16, G = g * fk[f][1] * k >> 16, B = bl * fk[f][2] * k >> 16;
+                    tex_set(b, f, v, u, RGB565(R > 255 ? 255 : R, G > 255 ? 255 : G, B > 255 ? 255 : B));
+                }
+    }
+    tex_looks();
+}
+#endif

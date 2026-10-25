@@ -743,6 +743,7 @@ static void load_title_world(void)
     hotel_spawn(&P.x, &P.y, &P.z);
     memset(P.inv, 0, sizeof P.inv);
     show_world();
+    held_light(1, 5, HOTEL_FY + 2, 0);                     /* a lamp hung in the lobby: the title shows the hub lit, not the dark of a night (play lights it from the player again) */
     title_begin(false);
     return;
 #endif
@@ -1872,6 +1873,9 @@ void game_update(const input_t *in)
     shown_tick();
     int ss = photo_season();                               /* grass and leaves of the season shown */
     render_season(ss >= 0 ? ss : season_shown());
+#ifdef LK_HOTEL
+    render_hotel(hotel_seed(), hotel_floor());              /* HOTEL: this floor's carpets, papers and wrong things */
+#endif
     render_wet(climate_ground_wet());
     title_tick();
     toast_tick();

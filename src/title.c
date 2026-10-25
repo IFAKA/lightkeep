@@ -253,6 +253,10 @@ void title_begin(bool saved)
         add_me(tod);
         for (int k = 1; k < np; k++) add_photo(&e[k], et[k]);
     } else {
+#ifdef LK_HOTEL                                            /* HOTEL: the lobby, fixed: from the hub's west wall toward its doorway to the first hall (a slow turn, no orbit round the spawn) */
+        { shot_t *v = add(SH_VISTA, 6.5f, (float)HOTEL_FY + 1.0f, 0.5f, tod);
+          v->d = 5.0f; v->el = 0.08f; v->ang = PI_F; v->slack = 1.0f; go(0); return; }
+#endif
         shot_t *s = add(SH_VISTA, P.x, P.y + 1.5f, P.z, tod);
         s->d = 10; s->el = 0.35f; s->ang = 0.9f - PI_F; s->slack = 1.0f;
     }

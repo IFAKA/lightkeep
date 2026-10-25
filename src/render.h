@@ -48,6 +48,9 @@ uint16_t tex8(int b, int f, int v, int u);
 void tex_set(int b, int f, int v, int u, uint16_t c);
 uint16_t scale565(uint16_t c, int k);
 void render_wet(int w);                    /* the open land soaked by rain: 0 dry .. 255 (climate_ground_wet) */
+#ifdef LK_HOTEL
+void render_hotel(uint32_t seed, int floor);   /* HOTEL: remake the surfaces of that seed and floor (nothing if unchanged) */
+#endif
 void render_season(int s);                 /* grass and leaves as in that season (cheap; nothing if unchanged) */
 void fx_break(int x, int y, int z, int b);  /* bits of a broken block fly out */
 void fx_splash(float x, float y, float z);  /* drops thrown up from water (fish.c) */
