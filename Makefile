@@ -10,6 +10,9 @@ KYG     := $(wildcard games/kyan/*.c)
 ifeq ($(HOTEL),1)
 LKG     += $(wildcard games/hotel/*.c)
 endif
+# HX: HOTEL=1 gives the Pico-side images and test-pico's tools a name of their own (build/hotel-picoplay-auto.elf, build/hotel-cores), and its own
+# object directory, so the two flavours never share an output or flip each other's objects
+HX      := $(if $(HOTEL),hotel-)
 
 # First-person knobs, e.g.  make sdl-fp FP="-DFP_VIEW_W=240 -DFP_VIEW_H=160"
 # Faster display link:      make sdl-fp FP="-DSPI_HZ=62500000u"
@@ -37,7 +40,7 @@ LKT     := -DSAVE_VERIFY
 # Each source is compiled once per flag set (a variant, below) into build/obj/<variant>/, with its header
 # dependencies, so after an edit only what changed is rebuilt, and every build runs on all cores.
 B       := build
-O       := $(B)/obj
+O       := $(B)/obj$(if $(HOTEL),-hotel)
 # The files live in build.noindex, a folder Spotlight never indexes (by its name), and build links to it; a tree
 # that already has a plain build/ keeps it until `make clean`.
 $(shell [ -e $(B) ] || [ -L $(B) ] || { mkdir -p $(B).noindex && ln -s $(B).noindex $(B); })
@@ -334,9 +337,9 @@ $(call tool,cover,cover,$(LKT_) hal/hal_cover.c)
 
 # ---------- the Pico host, without a board (PICO.md) ----------
 # build/cores [frames] [seed]: the Pico's frame on two threads, exits 1 on a difference; --writes lists shared writes
-$(call tool,cores,cores,$(LKT_) hal/hal_cores.c)
+$(call tool,$(HX)cores,cores,$(LKT_) hal/hal_cores.c)
 # build/flash [rounds] [seed]: the board's save storage (core/flashstore.c) on a simulated NOR flash
-$(call tool,flash,plain,core/flashstore.c hal/hal_flash.c)
+$(call tool,$(HX)flash,plain,core/flashstore.c hal/hal_flash.c)
 # build/eco [days] [seed] [knob=value] (make build/eco): the emergent-ecology model (ECOLOGY.md): cells of plant, litter, fungus,
 # grazers and hunters with traits; persist, variety, fit to climate, two kinds, waves, recovery. Research, not in test-lk
 $(call tool,eco,plain,hal/hal_eco.c)
@@ -345,8 +348,8 @@ $(call tool,eco,plain,hal/hal_eco.c)
 # competition is narrower than the food, each plan where research puts it, each cause off takes its plan away
 $(call tool,bodies,plain,hal/hal_bodies.c)
 # the game's own tests on that storage instead of the RAM one (saves, albums, photos, journals): same pictures
-$(call tool,headless-lk-flash,tmf,$(LKT_) core/flashstore.c hal/hal_headless.c)
-$(call tool,shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
+$(call tool,$(HX)headless-lk-flash,tmf,$(LKT_) core/flashstore.c hal/hal_headless.c)
+$(call tool,$(HX)shots-flash,tf,$(LKT_) core/flashstore.c hal/hal_shots.c)
 
 # build/isomap -h: map pictures of a saved world, to share (reads ./saves, never writes)
 $(call tool,isomap,map,$(LKT_) hal/hal_isomap.c,-lz)
@@ -373,12 +376,12 @@ web-lk: $(CORE) $(LKG) hal/hal_sdl.c
 # Everything the Pico host rests on that can be tested without a board. The firmware itself:
 #   export PICO_SDK_PATH=...; cmake -S pico -B build-pico && cmake --build build-pico   (see PICO.md)
 test-pico:
-	@$(MAKE) -s -j$(NPROC) $(B)/cores $(B)/flash $(B)/headless-lk-flash $(B)/shots-flash
-	build/flash
-	set -o pipefail; build/cores 3000 1 | tail -2
-	set -o pipefail; build/cores 3000 2 | tail -1
-	set -o pipefail; build/headless-lk-flash 3000 1 | head -1
-	set -o pipefail; build/shots-flash $(B)/out/shots-flash | tail -1
+	@$(MAKE) -s -j$(NPROC) $(B)/$(HX)cores $(B)/$(HX)flash $(B)/$(HX)headless-lk-flash $(B)/$(HX)shots-flash
+	build/$(HX)flash
+	set -o pipefail; build/$(HX)cores 3000 1 | tail -2
+	set -o pipefail; build/$(HX)cores 3000 2 | tail -1
+	set -o pipefail; build/$(HX)headless-lk-flash 3000 1 | head -1
+	set -o pipefail; build/$(HX)shots-flash $(B)/out/$(HX)shots-flash | tail -1
 
 # CPU estimate: same game built for the Pico 2's core (Cortex-M33), run under QEMU.
 # brew install qemu arm-none-eabi-gcc     (see hal/hal_qemu.c for what is measured)
@@ -436,11 +439,11 @@ $(B)/qemu-fp.elf: core/gfx.c $(FPG) hal/hal_qemu.c
 	$(ARMCC) $(ARMFLAGS) $(FP) $(INC) $^ -o $@ -lgcc
 
 # Starts straight in a survival world (no title screen) so gameplay frames are measured.
-$(B)/qemu-lk.elf: core/gfx.c $(LKG) hal/hal_qemu.c $(ARMDEPS)
+$(B)/$(HX)qemu-lk.elf: core/gfx.c $(LKG) hal/hal_qemu.c $(ARMDEPS)
 	$(call ARMIMAGE,-DLK_AUTOSTART=1 $(LKD) $(LK))
 
 # The cost of flowing water alone, during a flood (see water_bench in hal/hal_qemu.c).
-$(B)/qemu-lk-water.elf: core/gfx.c $(LKG) hal/hal_qemu.c $(ARMDEPS)
+$(B)/$(HX)qemu-lk-water.elf: core/gfx.c $(LKG) hal/hal_qemu.c $(ARMDEPS)
 	$(call ARMIMAGE,-DLK_AUTOSTART=1 -DLK_WATER_BENCH $(LKD) $(LK))
 
 # KYAN on the Pico 2 model: make cpu-kyan (instructions per frame, random buttons: hal_qemu.c) and make pico-play-kyan (a window at the Pico's speed).
@@ -474,24 +477,24 @@ $(B)/qemu-iso.elf: core/gfx.c $(ISO) hal/hal_qemu.c
 # make pico-play: play LIGHTKEEP on the Mac with the real Pico 2 binary (Cortex-M33 code under QEMU), shown in a
 # window at the speed the Pico 2 would run it (hal/picoplay_view.c; PICO.md, "Play at the Pico's speed").
 # picoplay-auto.elf starts straight in a world (as qemu-lk.elf does), for the check against cpu-lk.
-$(B)/picoplay.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS)
+$(B)/$(HX)picoplay.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS)
 	$(call ARMIMAGE,$(GOV) $(LKD) $(LK))
 
 # make pico-play PHOTOS=1: real blob storage for the first save slot's photos (hal_picoplay.c PP_PHOTOS; the plain build's blobs are 1 KB, so no
 # small picture fits and the photo grid shows none) and SMALLS=16 small pictures, so the album can be tried at the Pico's speed (ram: 79 KB more, and 240 KB for the shells, hal_picoplay.c PP_SHB_CAP; the model has 2 MB).
-$(B)/picoplay-photos.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS)
+$(B)/$(HX)picoplay-photos.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS)
 	$(call ARMIMAGE,$(GOV) -DPP_PHOTOS -DSMALLS=16 $(LKD) $(LK))
 
 # make pico-play-dev: the same window with the developer tooling (games/lightkeep/dev.h): LK_DEV_* variables of the window's environment
 # reach the guest through a file (PP_DEV_ENV), F3 toggles the readout, the new-world screen has the creative row.
-$(B)/picoplay-dev.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS)
+$(B)/$(HX)picoplay-dev.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS)
 	$(call ARMIMAGE,$(GOV) -DPP_PHOTOS -DSMALLS=16 -DLK_DEV -DLK_DEV_MENU -DPP_DEV_ENV $(LKD) $(LK))
 
 # The album at the Pico's speed from the first frame (scripted with --keys): a numbered slot's world, real photo blobs (by hand: build/pico-play --headless --keys "100:UP,140:R,145:R,150:R,1100:START,..." --elf build/picoplay-albumauto.elf).
-$(B)/picoplay-albumauto.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS)
+$(B)/$(HX)picoplay-albumauto.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS)
 	$(call ARMIMAGE,$(GOV) -DLK_AUTOSTART=1 -DLK_AUTO_MODE=MODE_SURVIVAL -DLK_AUTO_SLOT=1 -DPP_PHOTOS -DSMALLS=16 $(LKD) $(LK))
 
-$(B)/picoplay-auto.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS)
+$(B)/$(HX)picoplay-auto.elf: core/gfx.c $(LKG) hal/hal_picoplay.c hal/picoplay.h $(ARMDEPS)
 	$(call ARMIMAGE,$(GOV) -DLK_AUTOSTART=1 $(LKD) $(LK))
 
 $(B)/pico-play: hal/picoplay_view.c hal/picoplay.h
@@ -499,13 +502,13 @@ $(B)/pico-play: hal/picoplay_view.c hal/picoplay.h
 
 # make pico-play PICO_ARGS=--native (PHOTOS=1 for the album, below): the window at the Pico's original 320x240 (any picoplay_view.c option works).
 # The window build has real photo storage by default (PLAIN=1: the 1 KB-blob build the scenes use).
-PPELF = $(if $(PLAIN),$(B)/picoplay.elf,$(B)/picoplay-photos.elf)
+PPELF = $(if $(PLAIN),$(B)/$(HX)picoplay.elf,$(B)/$(HX)picoplay-photos.elf)
 pico-play: $(PPELF) $(B)/pico-play
 	$(B)/pico-play --elf $(PPELF) $(PICO_ARGS)
 
 # make pico-play-dev (LK_DEV_NIGHT=3 LK_DEV_FOOD=rich LK_DEV_START=1 make pico-play-dev, or ./dev.sh play --pico --night 3 --food rich).
-pico-play-dev: $(B)/picoplay-dev.elf $(B)/pico-play
-	$(B)/pico-play --elf $(B)/picoplay-dev.elf $(PICO_ARGS)
+pico-play-dev: $(B)/$(HX)picoplay-dev.elf $(B)/pico-play
+	$(B)/pico-play --elf $(B)/$(HX)picoplay-dev.elf $(PICO_ARGS)
 
 # make pico-play-native: the same window at the Pico's original 320x240 (= pico-play PICO_ARGS=--native).
 pico-play-native: $(PPELF) $(B)/pico-play
@@ -514,7 +517,7 @@ pico-play-native: $(PPELF) $(B)/pico-play
 cpu-fp: $(B)/qemu-fp.elf
 	$(QEMU) $<
 
-cpu-lk: $(B)/qemu-lk.elf
+cpu-lk: $(B)/$(HX)qemu-lk.elf
 	$(QEMU) $<
 
 # Real play on the Pico 2 model (pico-play, headless): walk+turn, fly+turn, diagonal flight; at most 5 % of each one's frames over 33.3 ms.
@@ -526,13 +529,13 @@ scenes-lk:
 # instructions. GEM5=<gem5 build dir>/gem5.opt GEM5CFG=<arcsim-gem5>/configs/example/rp2350/run.py
 GEM5FRAMES ?= 600
 GEM5SEED ?= 1
-$(B)/gem5-lk.elf: core/gfx.c $(LKG) hal/hal_qemu.c hal/qemu/link_pico.ld
+$(B)/$(HX)gem5-lk.elf: core/gfx.c $(LKG) hal/hal_qemu.c hal/qemu/link_pico.ld
 	$(ARMCC) $(subst hal/qemu/link.ld,hal/qemu/link_pico.ld,$(ARMFLAGS)) -DLK_AUTOSTART=1 -DLK_GEM5=1 -DFRAMES=$(GEM5FRAMES) -DSEED=$(GEM5SEED) -DSVC_MEM_CAP=3840 $(LKD) $(LK) $(INC) core/gfx.c $(LKG) hal/hal_qemu.c -o $@ -lm -lgcc
 
-cpu-lk-gem5: $(B)/gem5-lk.elf
+cpu-lk-gem5: $(B)/$(HX)gem5-lk.elf
 	$(GEM5) $(GEM5CFG) --core arm-m4-proxy --model accurate --firmware $<
 
-cpu-lk-water: $(B)/qemu-lk-water.elf
+cpu-lk-water: $(B)/$(HX)qemu-lk-water.elf
 	$(QEMU) $<
 
 cpu: $(B)/qemu-iso.elf
@@ -565,3 +568,5 @@ clean:
 # The ARM builds take their flags from the command line, so they always rebuild.
 .PHONY: check-kyan check-kyan-ladder cpu-kyan scenes-kyan pico-play-kyan capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
         $(B)/qemu-fp.elf $(B)/qemu-lk.elf $(B)/qemu-lk-water.elf $(B)/qemu-iso.elf
+.PHONY: capture-lk all build-lk pico-play pico-play-dev $(BINS) web-lk test test-fp test-lk test-pico clean cpu cpu-fp cpu-lk scenes-lk cpu-lk-water \
+        $(B)/qemu-fp.elf $(B)/$(HX)qemu-lk.elf $(B)/$(HX)qemu-lk-water.elf $(B)/qemu-iso.elf
