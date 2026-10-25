@@ -557,7 +557,7 @@ test-kyan:
 
 # make scenes-kyan: a scripted match on the Pico 2 model (picks, places, cursor moves): frames over 33.3 ms, one line (exit 1 over 5 %)
 scenes-kyan: $(B)/picoplay-kyan.elf $(B)/pico-play
-	@hal/qcache.sh -n scenes-kyan -k $< -k $(B)/pico-play -f $(B)/log/scenes-kyan.csv -q -- $(B)/pico-play --headless --frames 1500 --keys '30:RIGHT,60:RIGHT,90:A,120:R,150:DOWN,180:A,210:R,240:A,300:R,330:A,400:R,420:RIGHT,450:A,600:L,620:A,900:R,910:A,1000:DOWN,1020:A' --elf $< --log /dev/null --csv $(B)/log/scenes-kyan.csv --skip 60 || { echo "scenes-kyan: FAIL (the run did not finish)"; exit 1; }; \
+	@hal/qcache.sh -n scenes-kyan -k $< -k $(B)/pico-play -f $(B)/log/scenes-kyan.csv -q -- $(B)/pico-play --headless --frames 1500 --keys '30:RIGHT,60:RIGHT,90:A,110:A,120:R,150:DOWN,180:A,210:R,240:A,300:R,330:A,400:R,420:RIGHT,450:A,600:L,620:A,900:R,910:A,1000:DOWN,1020:A' --elf $< --log /dev/null --csv $(B)/log/scenes-kyan.csv --skip 60 || { echo "scenes-kyan: FAIL (the run did not finish)"; exit 1; }; \
 	awk 'NR>60 { t++; if ($$7 > 33.4) o++; if ($$7 > m) m = $$7 } END { printf "kyan %d/%d frames over 33.3 ms, max %.1f ms\n", o, t, m; exit (o * 20 > t) }' $(B)/log/scenes-kyan.csv
 # make pico-kyan: both Pico-model checks at once (two cores: the two builds, then the two runs side by side)
 pico-kyan:
