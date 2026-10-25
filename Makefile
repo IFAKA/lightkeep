@@ -290,7 +290,7 @@ test-pico:
 # brew install qemu arm-none-eabi-gcc     (see $(CP)hal/hal_qemu.c for what is measured)
 # Homebrew's arm-none-eabi-gcc has no libc; the Arm GNU toolchain in ~/.local/armgnu is used when it is there.
 # Override: make ... ARMCC=/path/to/arm-none-eabi-gcc
-ARMDEPS := 
+ARMDEPS := $(wildcard $(CP)include/*.h $(CP)core/*.h $(CP)hal/*.h $(CP)hal/qemu/include/*.h src/*.h)
 $(call armvar,$(CP)core/gfx.c $(LKG) $(CP)hal/hal_picoplay.c,$(GOV) -DLK_AUTOSTART=1 $(LKD) $(LK),$(ARMDEPS))
 
 $(call hostvar,$(CORE) $(LKG),$(V_t))
