@@ -280,6 +280,8 @@ static void scene_match(void)
     static const float ux[4] = { 4.2f, 4.6f, 3.8f, 3.7f }, uz[4] = { -6.0f, 5.0f, 2.5f, -3.0f };   /* the hunters; the third is crouched */
     for (int i = 0; i < 4; i++) put_mob(3 + i, MOB_FOX, 70.0f, 1 << 4 | 1, (float)cx + ux[i], (float)cz + uz[i] + 0.5f, 3.3f, i == 2 ? 4 : 0);
     snap("match");
+    mobs[5].pad0 = 0; snap("match_stand");                                   /* the crouched hunter standing: the mock measures the pose difference */
+    mobs[5].pad0 = 4;
     FILE *f; char pp[512]; snprintf(pp, sizeof pp, "%s/match_meta.txt", out);
     if ((f = fopen(pp, "w"))) {
         fprintf(f, "eye %f %f %f %f %f %f\n", e.x, e.y, e.z, e.yaw, e.pitch, e.th);
