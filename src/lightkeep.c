@@ -1725,7 +1725,11 @@ static void play_update(const input_t *in)
     int mob = mob_aimed(3.5f, &mdist);
     if (mob >= 0 && mdist > bdist) mob = -1;
     int amob = mob >= 0 && mobs[mob].pet ? -1 : mob;           /* a pet in the crosshair never stops you mining */
+#ifdef LK_HOTEL                                            /* HOTEL: nothing is broken, so no block is outlined, except the two chests (the locker and the board) you can press E at */
+    if (h.b && amob < 0 && (h.b == CHEST || h.b == CHEST_OPEN)) { tgt_x = h.x; tgt_y = h.y; tgt_z = h.z; } else tgt_y = -1;
+#else
     if (h.b && amob < 0) { tgt_x = h.x; tgt_y = h.y; tgt_z = h.z; } else tgt_y = -1;
+#endif
     aim_use = h.b && amob < 0 && (h.b == TABLE || h.b == FURNACE || h.b == CHEST || h.b == DOOR || is_bed(h.b) ||
                                   h.b == LIGHT || h.b == GOLDLIGHT || h.b == LIT || (h.b == BEACON && !CREATIVE()));
 

@@ -438,6 +438,16 @@ static int build_options(const char **title)
         break;
     case SC_SETTINGS:
         *title = "SETTINGS";
+#ifdef LK_HOTEL                                            /* HOTEL: only what a hotel has (no monsters setting, no seasons, no moving title) */
+        ui_fmt(opt[n++], 32, "MUSIC: %s", audio_level_name(S.music));
+        ui_fmt(opt[n++], 32, "SOUND: %s", audio_level_name(S.sound));
+        ui_fmt(opt[n++], 32, "VIEW MOTION: %s", S.motion ? "CALM" : "FULL");
+        ui_fmt(opt[n++], 32, "PARENTS");
+        ui_fmt(opt[n++], 32, "BACK");
+        if (cur == 2) ui_fmt(info[0], 40, S.motion ? "NO SWAY: EASIER ON SOME EYES" : "THE STEP'S BOB AND SWAY");
+        if (cur == 3) ui_fmt(info[0], 40, S.pin ? "NEEDS THE PARENT PIN" : "PLAY TIME LIMIT, PIN");
+        break;
+#endif
         ui_fmt(opt[n++], 32, "MUSIC: %s", audio_level_name(S.music));
         ui_fmt(opt[n++], 32, "SOUND: %s", audio_level_name(S.sound));
         ui_fmt(opt[n++], 32, "MONSTERS: %s", S.nights == NIGHTS_GENTLE ? "GENTLE" : S.nights == NIGHTS_NORMAL ? "NORMAL" : "OFF");
@@ -458,6 +468,15 @@ static int build_options(const char **title)
         *title = "PARENTS";
         if (S.limit_min) ui_fmt(opt[n++], 32, "DAILY PLAY: %u MIN", S.limit_min);
         else ui_fmt(opt[n++], 32, "DAILY PLAY: NO LIMIT");
+#ifdef LK_HOTEL                                            /* HOTEL: no grave, so no ON DEATH row */
+        ui_fmt(opt[n++], 32, S.pin ? "CHANGE THE PIN" : "SET A PIN");
+        ui_fmt(opt[n++], 32, "BACK");
+        ui_fmt(info[0], 40, "PLAYED TODAY: %u MIN", (S.play_day == svc_today() ? S.play_secs : 0) / 60);
+        ui_fmt(info[1], 40, "AT THE LIMIT IT SAVES");
+        ui_fmt(info[2], 40, "AND RESTS UNTIL TOMORROW");
+        if (!S.pin) ui_fmt(info[3], 40, "SET A PIN TO LOCK THIS");
+        break;
+#endif
         ui_fmt(opt[n++], 32, "ON DEATH: %s", S.keep_items ? "KEEP ITEMS" : "GRAVE");
         ui_fmt(opt[n++], 32, S.pin ? "CHANGE THE PIN" : "SET A PIN");
         ui_fmt(opt[n++], 32, "BACK");
@@ -669,6 +688,15 @@ static void list_select(int i)
         menu_pop();
         break;
     case SC_SETTINGS:
+#ifdef LK_HOTEL
+        if (i == 0) S.music = audio_level_next(S.music);
+        if (i == 1) { S.sound = audio_level_next(S.sound); sfx(SFX_OK); }
+        if (i == 2) S.motion = !S.motion;
+        if (i < 3) settings_save();
+        if (i == 3) { if (S.pin) entry_open(E_PIN_UNLOCK, 0); else menu_push(SC_PARENT, 0); }
+        if (i == 4) menu_pop();
+        break;
+#endif
         if (i == 0) S.music = audio_level_next(S.music);
         if (i == 1) { S.sound = audio_level_next(S.sound); sfx(SFX_OK); }
         if (i == 2) S.nights = (uint8_t)((S.nights + 1) % 3);
@@ -680,6 +708,11 @@ static void list_select(int i)
         if (i == 7) menu_pop();
         break;
     case SC_PARENT:
+#ifdef LK_HOTEL
+        if (i == 1) entry_open(E_PIN_NEW, 0);
+        if (i == 2) menu_pop();
+        if (i != 0) break;
+#endif
         if (i == 0) {
             int k = 0;
             while (k < 5 && limit_steps[k] != S.limit_min) k++;
