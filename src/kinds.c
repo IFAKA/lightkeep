@@ -33,7 +33,7 @@ const char *const kind_plan_name[KP_N] = {"BUNNY", "MARMOT", "GAZELLE", "DEER", 
 bool kind_drawn(int type) { return type == MOB_BUNNY || type == MOB_BOAR || type == MOB_FOX; }
 
 /* The plan from the land (home: cold << 4 | wet): what that land's wild ones evolved into, made by build/bodies
- * (hal/hal_bodies.c: trait histograms under selection, competition and migration from one ancestor) into
+ * (checks/hal_bodies.c: trait histograms under selection, competition and migration from one ancestor) into
  * eco_plans.h. Open, dry ground favours the hopper, the runner and the pursuing hunter, a half-open wood the browser,
  * a wet wood the rooter, cover the stalker (McGowan & Collins 2018, hopping in open deserts; Polly 2010, ankle and
  * leg length with openness; Moore 2017, cats by habitat); a long winter the digger, which sleeps it out in a burrow

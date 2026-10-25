@@ -35,7 +35,7 @@ Nothing else in `games/lightkeep` may draw UI, pick a colour, or choose a font s
 * `kit.h` poisons `ui_fill ui_text ui_text_w ui_arrow ui_item* ui_slot ui_wrap`
   (and `RGB565` when a file defines `KIT_SCREEN`): a screen that includes it
   and reaches under the library **does not compile**.
-* `games/lightkeep/lint-ui.sh` (run by `make test-lk`) catches a new file that does not
+* `src/lint-ui.sh` (run by `make test-lk`) catches a new file that does not
   include `kit.h` at all.
 * Test shots (`make test-lk`) check every frame, dirty-rect vs full render.
 

@@ -19,7 +19,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/lightkeep/lightkeep.h"
+#include "lightkeep.h"
 
 #define VIEW_PX0 (SCREEN_W * 190)                          /* the picture without the bar of the "album keys" */
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];

@@ -1,5 +1,5 @@
 /*
- * hal_clips.c - clips of real play for the explainer site (LK_DEV only; hal/clips.sh turns the raw frames into H.264 with ffmpeg).
+ * hal_clips.c - clips of real play for the explainer site (LK_DEV only; checks/clips.sh turns the raw frames into H.264 with ffmpeg).
  *
  * A creative world (seed 4242) is played through the real runner with scripted input: the frames written are what the game presented to the LCD
  * (the whole screen, HUD included), one per game frame at the game's own 30 fps. The clock is held at the scene's hour, as the capture scenes do.
@@ -16,7 +16,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/lightkeep/lightkeep.h"
+#include "lightkeep.h"
 
 #ifndef LK_DEV
 #error "hal_clips.c needs an LK_DEV build"

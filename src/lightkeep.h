@@ -282,8 +282,8 @@ typedef struct {
 #include "diary.h"
 #include "tally.h"
 #include "dev.h"
-#include "../hotel/hotel.h"
 #ifdef LK_HOTEL
+#include "hotel.h"                      /* the HOTEL flavour (the hotel repo, found by -I: see its Makefile) */
 #define HOTEL_RAM (hotel_ram() + hsave_ram() + cue_ram() + screens_ram())           /* HOTEL build (games/hotel): its floor slots */
 #else
 #define HOTEL_RAM 0

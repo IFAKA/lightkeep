@@ -3002,7 +3002,7 @@ static __attribute__((noinline)) void water_mirror(float dx, float dy, float dz,
         s->under = (uint16_t)(sj << 8 | gw << 5 | wrf);    /* (tinted() reads it: bit 32 the streak of seven, the low bits the mirror's strength; the scatter byte is gone, the sun in it comes through the sky row) */
 }
 
-/* LK_DEV only: the frame-capture hooks (hal/hal_capture.c, `make capture-lk`). A ray that ends reports what ended it, how far, the light it
+/* LK_DEV only: the frame-capture hooks (checks/hal_capture.c, `make capture-lk`). A ray that ends reports what ended it, how far, the light it
    was given, whether the sun-shadow march shadowed it and its tile's raw colour; a shipping build compiles all of it away. */
 #ifdef LK_DEV
 #define CAPX(...) __VA_ARGS__

@@ -24,7 +24,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/lightkeep/lightkeep.h"
+#include "lightkeep.h"
 
 static uint16_t lcd[SCREEN_W * SCREEN_H];
 static int checks, fails;

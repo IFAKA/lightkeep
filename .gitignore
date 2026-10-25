@@ -1,0 +1,16 @@
+# build outputs (see Makefile): every binary goes to build/
+/build
+/build.noindex/
+build-web/
+build-pico/
+*.elf
+frame.ppm
+
+# player save slots written by the hosts
+/saves/
+
+# the rendered album (album.sh)
+/soundtrack/
+
+.DS_Store
+.opt/

@@ -19,7 +19,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/lightkeep/lightkeep.h"
+#include "lightkeep.h"
 
 /* a town's land as made now (climate.c's cover): flowers and young trees in 20 blocks of (cx, cz); grassy tops in 4
  * blocks of a nest, and how many of them died to bare dirt */

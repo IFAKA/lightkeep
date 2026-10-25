@@ -8,7 +8,7 @@
  * 28 x 28 ring of 4 x 4 block cells), its empty cells; the fog's end. The streaming unit is a column (one block x one block x the full height),
  * a row of 48 at a time per block walked; the world has no chunks, so none are invented.
  * With a third argument the same run also writes the frame the game presented at each tick (320x240 RGB24, tick n = frame n), for the page's
- * game view beside the map (hal/clips.sh world_walk); the frames are read after the step and change nothing.
+ * game view beside the map (checks/clips.sh world_walk); the frames are read after the step and change nothing.
  * usage: build/worldrec OUT.json [TICKS [FRAMES.raw]]
  */
 #define _POSIX_C_SOURCE 200809L
@@ -19,7 +19,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/lightkeep/lightkeep.h"
+#include "lightkeep.h"
 
 #ifndef LK_DEV
 #error "hal_worldrec.c needs an LK_DEV build"
@@ -107,7 +107,7 @@ int main(int argc, char **argv)
     arr_out(f, "window_percent_made", done, T, false); fprintf(f, ",\n");
     arr_out(f, "arriving", arr, T, false); fprintf(f, ",\n");
     arr_out(f, "row_in_progress", stream, T, false); fprintf(f, ",\n");
-    fprintf(f, "  \"notes\": \"Real engine output (games/lightkeep/world.c, read from the game's own state each tick, nothing changed). The world has no chunks: the streamed unit is a column, 48 x 48 of them live in RAM as a ring of slots; walking one block makes one row of 48 columns (on the second core) and drops the row left behind. At the start the window is made as a growing square (arrival) while the fog hides the unmade ring. The far view is a separate 28 x 28 ring of 4 x 4 block height-grid cells that moves when the player crosses a 4-block line. Per-tick count of made columns is not exported by the engine; the made box is given by the window corner and the cuts.\"\n}\n");
+    fprintf(f, "  \"notes\": \"Real engine output (src/world.c, read from the game's own state each tick, nothing changed). The world has no chunks: the streamed unit is a column, 48 x 48 of them live in RAM as a ring of slots; walking one block makes one row of 48 columns (on the second core) and drops the row left behind. At the start the window is made as a growing square (arrival) while the fog hides the unmade ring. The far view is a separate 28 x 28 ring of 4 x 4 block height-grid cells that moves when the player crosses a 4-block line. Per-tick count of made columns is not exported by the engine; the made box is given by the window corner and the cuts.\"\n}\n");
     fclose(f);
     printf("worldrec: %d ticks, end x %.1f z %.1f, window %d,%d\n", T, (double)P.x, (double)P.z, ox, oz);
     return 0;

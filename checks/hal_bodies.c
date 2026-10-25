@@ -1,5 +1,5 @@
 /* hal_bodies.c - body plans from evolution (ALIVE.md step 7): what each land's wild ones evolved into, by a model of
- * selection on a trait, not a hand table. Writes games/lightkeep/eco_plans.h, which kinds.c's kind_plan reads.
+ * selection on a trait, not a hand table. Writes src/eco_plans.h, which kinds.c's kind_plan reads.
  *
  * Each of the 256 lands (kinds.c kind_home: cold 0..15 x wet 0..15) holds three roles, each a histogram of a trait
  * over 0..1 that evolves (adaptive dynamics on a histogram, Dieckmann & Doebeli 1999): logistic growth against what
@@ -25,18 +25,18 @@
  *   - each cause, switched off, takes its plan away: no hunters, fewer hoppers; no winter, fewer diggers; no
  *     cover, no stalkers; no wet forest floor, fewer rooters
  *   - every plan holds some of the world (3%+ of the lands, weighted as kind_home finds them in a world: build/kinds)
- *   - games/lightkeep/eco_plans.h is this model's table
+ *   - src/eco_plans.h is this model's table
  *   and prints how many lands history (the neighbours and the ancestor) changes against a cold start.
  *
- * usage: build/bodies [-v]   TABLE=games/lightkeep/eco_plans.h build/bodies writes the table; -v prints the maps
+ * usage: build/bodies [-v]   TABLE=src/eco_plans.h build/bodies writes the table; -v prints the maps
  */
 #include <math.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../games/lightkeep/eco_plans.h"
-#include "../games/lightkeep/eco_fit.h"
+#include "eco_plans.h"
+#include "eco_fit.h"
 
 #define NB    24                          /* trait bins */
 #define NH    16                          /* cold and wet steps */
@@ -233,8 +233,8 @@ int main(int argc, char **argv)
     if (out) {
         FILE *f = fopen(out, "w");
         if (!f) { perror(out); return 1; }
-        fprintf(f, "/* eco_plans.h - made by build/bodies (TABLE=games/lightkeep/eco_plans.h build/bodies), not by hand: the body\n"
-                   " * plan each land's wild ones evolved (hal/hal_bodies.c), by home (kinds.c kind_home: cold << 4 | wet). */\n"
+        fprintf(f, "/* eco_plans.h - made by build/bodies (TABLE=src/eco_plans.h build/bodies), not by hand: the body\n"
+                   " * plan each land's wild ones evolved (checks/hal_bodies.c), by home (kinds.c kind_home: cold << 4 | wet). */\n"
                    "#ifndef LK_ECO_PLANS_H\n#define LK_ECO_PLANS_H\n"
                    "#define EP_DIG    1                        /* the small grazer digs (else it hops) */\n"
                    "#define EP_BIG    6                        /* the big grazer: */\n"
@@ -263,7 +263,7 @@ int main(int argc, char **argv)
             clus_t c = CL[r][i >> 4][i & 15];
             diff += c.a1 != eco_kinds[i][r][0] || c.a2 != eco_kinds[i][r][1] || c.s2 != eco_kinds[i][r][2];
         }
-        CHECK(diff == 0, "eco_plans.h is this model's (%d lands differ: TABLE=games/lightkeep/eco_plans.h build/bodies)", diff);
+        CHECK(diff == 0, "eco_plans.h is this model's (%d lands differ: TABLE=src/eco_plans.h build/bodies)", diff);
     }
 
     printf("%d checks, %d failed\n", checks, fails);

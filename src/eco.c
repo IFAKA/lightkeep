@@ -35,7 +35,7 @@ static int32_t md = -1;                    /* the last model day stepped */
 static emem_t mem[ECO_MEM];
 static struct { uint8_t bold, tame; bool pend; } home;   /* a loaded home cell's boldness, given to it when it comes alive */
 
-/* build/eco's knobs (hal/hal_eco.c), the same numbers */
+/* build/eco's knobs (checks/hal_eco.c), the same numbers */
 #define rP 0.08f
 #define KP 1.0f
 #define aH 0.25f

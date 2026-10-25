@@ -19,7 +19,7 @@
 #include <time.h>
 #include <zlib.h>
 #include "hal.h"
-#include "../games/lightkeep/lightkeep.h"
+#include "lightkeep.h"
 
 #define MAX_N  160                         /* blocks across: the window is WIN, and depths stay under TCAP */
 #define MARGIN 8                           /* pixels around the piece */

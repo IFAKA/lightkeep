@@ -21,7 +21,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/lightkeep/lightkeep.h"
+#include "lightkeep.h"
 
 #ifndef LK_DEV
 #error "hal_capture.c needs an LK_DEV build"
@@ -292,7 +292,7 @@ static void capture(int s)
             n_rays, RW, RH, n_steps, n_far, n_far_steps, n_marches, n_shadowed, px_kind[0], px_kind[1], px_kind[2], px_kind[3], px_kind[4], dpx, d_none, d_part, d_whole);
     fprintf(f, "  \"dirty_event\": \"%s\",\n", dpx < LK_VIEW_W * LK_VIEW_H ? "a toast came up over a still view: only its strip was redrawn" : "something in the view moved (no still frame found): the whole view was redrawn");
     fprintf(f, "  \"passes\": [\"final\", \"depth\", \"kind\", \"light\", \"shadow\", \"tile\", \"rays\", \"dirty\"],\n");
-    fprintf(f, "  \"notes\": \"Captured from the real renderer (games/lightkeep/render.c) in a developer build. The renderer traces a coarse lattice of rays "
+    fprintf(f, "  \"notes\": \"Captured from the real renderer (src/render.c) in a developer build. The renderer traces a coarse lattice of rays "
                "(%d x %d rays, 2x2 pixels each; corners every 4 rays, cells that need it split to 2) and fills the cells between; depth, kind, light, shadow and tile hold "
                "what the traced rays found, each copied to the pixels nearest to it, and rays.png marks the pixels whose ray was traced. depth: R,G = high,low byte of "
                "round(blocks*64), sky and fog 65535. light: the brightness after the sun shadow, ambient occlusion and cloud shade (k/32 * 255); sky is 0. "

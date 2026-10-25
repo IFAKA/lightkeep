@@ -42,7 +42,7 @@ static const uint16_t RATE[NKR] = {250, 27, 44, 47};   /* per 1000 of the land's
 static const uint8_t  USES[NKD][NKR] = {{0, 1, 1, 0}, {1, 0, 0, 1}, {1, 0, 1, 0}, {0, 1, 0, 1}};
 static const uint16_t PRICE[NKD] = {78, 159, 149, 54};   /* hundredths of a tier's cost (build/balance --keeps --fit on the night of the hunters at your food) */
 #define COST_H  94                         /* hundredths of an hour: half of each mix at the fitted scale (0.5 x 1.884) */
-static const uint16_t TIERP[17] = {0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600};   /* hundredths of tier^1.0, the first tier x 1.0: the tier curve's fitted power and first-keep factor (build/balance --keeps, hal/keeps_fit_tier.sh) */
+static const uint16_t TIERP[17] = {0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600};   /* hundredths of tier^1.0, the first tier x 1.0: the tier curve's fitted power and first-keep factor (build/balance --keeps, checks/keeps_fit_tier.sh) */
 
 static struct {
     uint32_t magic;

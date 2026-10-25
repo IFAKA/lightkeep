@@ -17,7 +17,7 @@
 #include "gfx.h"
 #include "svc_mem.h"
 #include "runner.h"
-#include "../games/lightkeep/lightkeep.h"
+#include "lightkeep.h"
 
 uint32_t hal_time_us(void)
 {

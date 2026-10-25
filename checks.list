@@ -1,0 +1,70 @@
+lint     src/lint-ui.sh
+balance  build/balance | tail -1
+keepsbal build/balance --keeps | tail -1 | grep PASS
+seed1    build/headless-lk 3000 1
+seed2    build/headless-lk 3000 2 > /dev/null && echo "seed 2 ok"
+seed3    build/headless-lk 3000 3 > /dev/null && echo "seed 3 ok"
+night4   build/headless-lk-night 6000 4 | head -1
+night5   build/headless-lk-night 6000 5 | head -1
+shots    build/shots build/out/shots | tail -1
+caves    build/caves | tail -2
+doors    build/doors
+light    build/light | tail -3
+grave    build/grave
+title    build/title
+gov      for s in still walk turn tree heavy; do build/gov $s || exit 1; done; echo gov: 5 scenes hold the budget
+chunk    for s in 7 10 14; do CHUNK_CAVE=1 CHUNK_SEED=$s build/chunkcave walkturn 200 >/dev/null || { echo chunk: sky in a cave world $s; exit 1; }; CHUNK_MOOD=8 CHUNK_CAVE=1 CHUNK_SEED=$s build/chunkcave walkturn 200 >/dev/null || { echo chunk: far ground lit in a cave world $s; exit 1; }; done; if CHUNK_CAVEOLD=1 CHUNK_MOOD=8 CHUNK_CAVE=1 CHUNK_SEED=14 build/chunkcave walkturn 200 >/dev/null; then echo chunk: the lit-far-ground check passed the old look; exit 1; fi; for s in walkdiag flyturn; do build/chunk $s 300 || exit 1; CHUNK_FAROFF=1 build/chunk $s 300 >/dev/null || exit 1; done; if CHUNK_FAROFF=1 CHUNK_FOG56=1 build/chunk flyturn 300 >/dev/null; then echo chunk: the hard-edge check passed the old far-off look; exit 1; fi; echo chunk: no hole ahead in a walk or a flight, no hard ground/sky edge with the far view on or off, no sky ray in a whole cave, no far ground lit from under rock in a cave with a shaft in reach, build/chunkcave
+govnight build/gov-night still
+places   build/places
+marker   build/marker | tail -1
+arrive   build/arrive
+names    build/names | tail -1
+grid     build/grid build/out/grid | tail -1
+shell    build/shell 0 | tail -3
+shell2   build/shell 1 | tail -3
+wonders  build/wonders
+diary    build/diary build/out/diary.bin && build/report build/out/diary.bin | head -3
+trail    build/trail build/out/trail.bin
+alloc    build/alloc | tail -1
+night    build/night
+craft    build/craft
+tiles    build/tiles | tail -1 | grep PASS
+sound    build/sound
+whole    build/whole build/out/whole | tail -1
+pets     build/pets
+food     build/food | tail -1 | grep PASS
+hunger   build/hunger build/out/hunger
+fish     build/fish
+otter    build/otter
+lives    build/lives
+dark     build/dark | tail -1 | grep PASS
+lands    build/dark --lands | tail -1 | grep PASS
+keeps    build/keeps
+climate  build/climate
+body     build/body
+wild     build/wild
+life     build/life
+kinds    build/kinds
+fauna    build/fauna
+flora    build/flora
+bodies   build/bodies
+hunt     build/hunt
+slots    build/slots
+harm     build/harm
+loop     build/loop
+floor    build/floor
+storm    build/storm
+water    build/water
+air      build/air
+moon     build/moon
+bow      build/bow
+eclipse  build/eclipse
+aurora   build/aurora
+plants   build/plants
+trees    build/trees
+seasons  build/seasons
+walk     build/walk
+chain    build/chain
+soil     build/soil
+marches  build/marches
+@key lint src/lint-ui.sh src/*.c

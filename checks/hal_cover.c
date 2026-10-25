@@ -18,7 +18,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/lightkeep/lightkeep.h"
+#include "lightkeep.h"
 
 #define SQ  SCREEN_H     /* the square: the view's middle */
 #define UP  17           /* each pixel this many in the file (4080: distributors want 3000 or more) */

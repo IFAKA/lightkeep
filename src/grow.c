@@ -14,7 +14,7 @@
    across the wind (Anderson 1987), gravel stones 1-3 texels, bark plates 2-4 texels wide. */
 
 #ifdef LK_DEV
-/* Growth stages for the explainer site (hal/hal_textures.c): grow_lim >= 0 stops a tile's process early (fewer pebbles, leaves or stones thrown, fewer
+/* Growth stages for the explainer site (checks/hal_textures.c): grow_lim >= 0 stops a tile's process early (fewer pebbles, leaves or stones thrown, fewer
    wind steps, fewer bark rows, fewer layers of shading); -1, the default and what every game build has, runs it whole. Shipping builds compile it away. */
 int grow_lim = -1;
 #define GLIM(n) (grow_lim >= 0 && grow_lim < (n) ? grow_lim : (n))
@@ -408,7 +408,7 @@ void grow_tiles(int s)
 }
 
 #ifdef LK_DEV
-/* One tile grown alone, stopped after `lim` steps of its process (-1: whole): hal/hal_textures.c reads it back from the tile table. */
+/* One tile grown alone, stopped after `lim` steps of its process (-1: whole): checks/hal_textures.c reads it back from the tile table. */
 static void grow_grass_summer(void) { grow_grass(SUMMER); }
 static void grow_leaves_summer(void) { grow_leaves(SUMMER); }
 const grow_dev_t grow_dev[] = {

@@ -1,8 +1,8 @@
 #!/bin/sh
-# distance.sh OUT.json - cost against view distance, from the real engine (hal/hal_distance.c on the host; the Pico model's instructions when
+# distance.sh OUT.json - cost against view distance, from the real engine (checks/hal_distance.c on the host; the Pico model's instructions when
 # qemu and the Arm toolchain exist and PICO=1). Each setting is a real compile flag of the game (LK_MAX_DIST with the WIN it needs, LK_FAR,
 # FAR_FOG, the governor's fixed level LK_GOV_FIX); one build per setting (make hostvar), one fixed camera each (meadow, vista).
-# usage: hal/distance.sh OUT.json [--pico]
+# usage: checks/distance.sh OUT.json [--pico]
 cd "$(dirname "$0")/.." || exit 1
 OUT=${1:-build/distance.json}; PICO=; [ "$2" = "--pico" ] && PICO=1
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
@@ -29,7 +29,7 @@ gov_l0|governor level 0 (finest, governor compiled in)|gov|$GOV -DLK_GOV_FIX=0
 LIST
 : > "$T/rows"
 while IFS='|' read -r id label group flags; do
-  make -s hostvar SRC=hal/hal_distance.c OUT="$T/b_$id" DVF="$flags" >"$T/mk.log" 2>&1 || { echo "distance: build of $id failed" >&2; tail -5 "$T/mk.log" >&2; continue; }
+  make -s hostvar SRC=checks/hal_distance.c OUT="$T/b_$id" DVF="$flags" >"$T/mk.log" 2>&1 || { echo "distance: build of $id failed" >&2; tail -5 "$T/mk.log" >&2; continue; }
   m=$("$T/b_$id" meadow); v=$("$T/b_$id" vista)
   pico=null
   if [ -n "$PICO" ]; then

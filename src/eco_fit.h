@@ -1,5 +1,5 @@
 /*
- * eco_fit.h - the body model's rules (hal/hal_bodies.c evolves each land's kinds by them; eco.c moves a live cell's
+ * eco_fit.h - the body model's rules (checks/hal_bodies.c evolves each land's kinds by them; eco.c moves a live cell's
  * kinds by them): what a body trait can eat in a land and what kills it there. Static functions: included by those two.
  * Roles: R_SMALL (the trait 0 dig .. 1 hop), R_BIG (0 root .. 0.5 run .. 1 browse), R_HUNT (0 pursue .. 1 stalk).
  */

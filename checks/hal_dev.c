@@ -1,6 +1,6 @@
 /*
  * hal_dev.c - build/dev: the loop in real survival, fast, for a person (./dev.sh run). One world started the way the
- * window game starts one with LK_DEV_* set (games/lightkeep/dev.c does the placing), then N frames of the build/loop player: an hour at
+ * window game starts one with LK_DEV_* set (src/dev.c does the placing), then N frames of the build/loop player: an hour at
  * the house, an hour at the store (the plot's east edge), an hour at the far end, round and round, health and hunger kept full. The same
  * counters as build/loop (hal_loop.c): the game's own update and spawn, nothing forced.
  *
@@ -23,7 +23,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/lightkeep/lightkeep.h"
+#include "lightkeep.h"
 
 uint32_t hal_time_us(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (uint32_t)(ts.tv_sec * 1000000u + ts.tv_nsec / 1000u); }
 static uint16_t lcd[SCREEN_W * SCREEN_H];

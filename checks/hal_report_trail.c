@@ -1,5 +1,5 @@
 /*
- * hal_report_trail.c - build/report --trail: the trail (games/lightkeep/trail.c) read in
+ * hal_report_trail.c - build/report --trail: the trail (src/trail.c) read in
  * order. The last visits as timelines (runs of the same event folded: MINE DIRT x12),
  * what follows what (and the seconds between), each time the inventory opened (what
  * was done in it, how long), what a craft led to, how visits end, and the systems
@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../games/lightkeep/lightkeep.h"
+#include "lightkeep.h"
 
 size_t read_blob(const char *path, bool hex, uint8_t *buf, size_t cap);   /* hal_report.c */
 int    pct(unsigned a, unsigned b);

@@ -1,6 +1,6 @@
 /*
  * life.h - one mass scale for all life and the rates and links that follow from it (LIFE.md sections 4 and 6).
- * Static inline, so the game (through kinds.h) and the offline web (hal/hal_eco.c) use the same rules.
+ * Static inline, so the game (through kinds.h) and the offline web (checks/hal_eco.c) use the same rules.
  *
  * Plant, fungus, worm, frog, fish, bird or deer: a living thing's mass is one byte m, 1 mg (0) to 500 kg (255) on a
  * log scale, about 8% a step; kind_kg's gene stays its window from 0.1 kg (life_m(kind_kg(g)) carries it over). Its

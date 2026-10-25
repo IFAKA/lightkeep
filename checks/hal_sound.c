@@ -25,7 +25,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/lightkeep/lightkeep.h"
+#include "lightkeep.h"
 #include "pwm_q11.h"
 
 uint32_t hal_time_us(void)

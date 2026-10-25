@@ -1,6 +1,6 @@
 #!/bin/sh
 # sfx_dump.sh - the game's own UI sounds (audio.c, via build/sfxdump) as small mono m4a files for the public page.
-# usage: sh hal/sfx_dump.sh [OUTDIR]   (default web/public/audio/sfx; needs ffmpeg)
+# usage: sh checks/sfx_dump.sh [OUTDIR]   (default web/public/audio/sfx; needs ffmpeg)
 set -e
 out=${1:-web/public/audio/sfx}
 make -s build/sfxdump

@@ -6,13 +6,13 @@
 #              sdl-lk, the Pico model (picoplay-photos.elf + pico-play), the check binaries
 #   --check    also time `make test-lk` with NOCACHE=1 (every check runs), then again with the pass cache (all cached)
 #   --measure  also time the measuring tools: prof.sh walk after touching one .c (elfs rebuild), prof.sh walk again (warm),
-#              scenes.sh walk warm, build/gencost, make pico-kyan (run, then cached)
+#              scenes.sh walk warm, build/gencost
 #   --save     write the numbers to speed.base (tracked; commit it so they survive)
 #   --vs-base  compare with speed.base: prints FAIL and exits 1 if a step's CPU is over 20% (and 1 s) slower
 # The machine is shared: CPU seconds are steadier than wall seconds, but repeat a surprising number.
 # ccache warm or cold matters: the numbers are only comparable at the same cache state .
 cd "$(dirname "$0")" || exit 1
-ROOT=$PWD; FRESH=0; CHECK=0; MEAS=0; SAVE=0; VS=0
+ROOT=$PWD; export CONSOLE=${CONSOLE:-$(make -s print-console)}; FRESH=0; CHECK=0; MEAS=0; SAVE=0; VS=0
 for a in "$@"; do case $a in --fresh) FRESH=1;; --check) CHECK=1;; --measure) MEAS=1;; --save) SAVE=1;; --vs-base) VS=1;;
   *) echo "usage: $0 [--fresh] [--check] [--measure] [--save] [--vs-base]"; exit 2;; esac; done
 LOG=$ROOT/build/log/speed.log; mkdir -p "$ROOT/build/log"; : > "$LOG"
@@ -39,18 +39,16 @@ if [ $FRESH = 1 ]; then
   step fresh_checks  make -s -j$N build-lk
 fi
 ( cd "$W" && make -s -j$N sdl-lk build-lk >/dev/null 2>&1 )          # make sure all is built before the incremental step
-touch "$W/games/lightkeep/fish.c"
+touch "$W/src/fish.c"
 step incr_one_c    make -s -j$N sdl-lk build-lk
 [ $CHECK = 1 ] && step test_lk env NOCACHE=1 make -s test-lk
 [ $CHECK = 1 ] && step test_lk_warm make -s test-lk                  # with the pass cache the checks just filled
 if [ $MEAS = 1 ]; then
-  touch "$W/games/lightkeep/fish.c"
+  touch "$W/src/fish.c"
   step prof_walk_cold ./prof.sh walk
   step prof_walk_warm ./prof.sh walk
   step scenes_walk    ./scenes.sh walk
   step gencost        make -s build/gencost
-  step kyan_pico_run  env NOCACHE=1 make -s pico-kyan                # scenes-kyan + cpu-kyan, both really run, side by side (the .elf files are built)
-  step kyan_pico_hit  make -s pico-kyan                              # the same again: answered from the cache
 fi
 echo "load $(uptime | sed 's/.*averages*: //')" >> "$LOG"
 OUT=$(awk '{printf "%s=%.0fs wall/%.0fs cpu  ", $1,$2,$3}' "$RES")

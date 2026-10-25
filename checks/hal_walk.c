@@ -30,8 +30,8 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/lightkeep/lightkeep.h"
-#include "../games/lightkeep/render_int.h"
+#include "lightkeep.h"
+#include "render_int.h"
 
 static int checks, fails;
 uint32_t hal_time_us(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (uint32_t)(ts.tv_sec * 1000000u + ts.tv_nsec / 1000u); }

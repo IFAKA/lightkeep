@@ -12,8 +12,8 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/lightkeep/lightkeep.h"
-#include "../games/lightkeep/render_int.h"
+#include "lightkeep.h"
+#include "render_int.h"
 
 #ifndef LK_DEV
 #error "hal_textures.c needs an LK_DEV build"
@@ -82,7 +82,7 @@ int main(int argc, char **argv)
         fprintf(f, "],\n   \"final\": "); put_tile(f, &whole); fputc('}', f);
         printf("textures: %-8s %d steps\n", g->name, wrote);
     }
-    fprintf(f, "\n ],\n \"notes\": \"Real engine output (games/lightkeep/grow.c): each tile is grown by its own process, stopped after N steps (a LK_DEV-only limit, grow_lim; the shipping build and the normal path run the whole process). The last step of each equals the tile the game grows (checked). Colours are the grown palette before a land's look is applied (the game tints grass and leaves by the place's warmth and the season; summer here). Steps that changed nothing are left out. The log's end (log_end) is one step: its rings are laid in one pass.\"\n}\n");
+    fprintf(f, "\n ],\n \"notes\": \"Real engine output (src/grow.c): each tile is grown by its own process, stopped after N steps (a LK_DEV-only limit, grow_lim; the shipping build and the normal path run the whole process). The last step of each equals the tile the game grows (checked). Colours are the grown palette before a land's look is applied (the game tints grass and leaves by the place's warmth and the season; summer here). Steps that changed nothing are left out. The log's end (log_end) is one step: its rings are laid in one pass.\"\n}\n");
     fclose(f);
     return bad != 0;
 }

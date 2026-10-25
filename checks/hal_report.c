@@ -1,15 +1,15 @@
 /*
- * hal_report.c - what the play diary says (games/lightkeep/diary.c): how often the player
+ * hal_report.c - what the play diary says (src/diary.c): how often the player
  * comes back, how long a visit is, how it ends and why, where the time goes, and
  * how all of it moves week by week (a driver that decays shows here first).
  *
  * usage: build/report [file]         the diary's blob (default saves/blob16.bin, the Mac's)
  *        build/report --hex [file]   the Pico's: what "blob 16" printed over USB, saved to a file
  *        build/report --csv [...]    one line per visit instead
- *        build/report --tally [file] what the visits did, counted (games/lightkeep/tally.c; default
+ *        build/report --tally [file] what the visits did, counted (src/tally.c; default
  *                                saves/blob17.bin, also shown after the diary when it is there)
  *
- *        build/report --trail [file] what the visits did in order (games/lightkeep/trail.c, hal_report_trail.c;
+ *        build/report --trail [file] what the visits did in order (src/trail.c, hal_report_trail.c;
  *                                default saves/blob8.bin; --hex before it for the Pico's "blob 8")
  *
  * Linked with items.c for the items' names; what it reaches for in the game is stubbed below.
@@ -19,7 +19,7 @@
 #include <string.h>
 #include <ctype.h>
 #include <stddef.h>
-#include "../games/lightkeep/lightkeep.h"
+#include "lightkeep.h"
 
 int trail_report(const char *path, bool hex);   /* hal_report_trail.c */
 

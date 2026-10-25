@@ -1,5 +1,5 @@
-/* eco_plans.h - made by build/bodies (TABLE=games/lightkeep/eco_plans.h build/bodies), not by hand: the body
- * plan each land's wild ones evolved (hal/hal_bodies.c), by home (kinds.c kind_home: cold << 4 | wet). */
+/* eco_plans.h - made by build/bodies (TABLE=src/eco_plans.h build/bodies), not by hand: the body
+ * plan each land's wild ones evolved (checks/hal_bodies.c), by home (kinds.c kind_home: cold << 4 | wet). */
 #ifndef LK_ECO_PLANS_H
 #define LK_ECO_PLANS_H
 #define EP_DIG    1                        /* the small grazer digs (else it hops) */

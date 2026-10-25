@@ -3,7 +3,7 @@
  * Each is the real sfx() of audio.c, run through game_audio() with the dice fixed, mono, 22,050 Hz
  * (the Pico's rate). Trailing silence is cut, a 10 ms fade ends each file.
  *
- * usage: build/sfxdump DIR   (writes DIR/click.wav select.wav place.wav torch.wav no.wav success.wav; hal/sfx_dump.sh encodes them)
+ * usage: build/sfxdump DIR   (writes DIR/click.wav select.wav place.wav torch.wav no.wav success.wav; checks/sfx_dump.sh encodes them)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -13,7 +13,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/lightkeep/lightkeep.h"
+#include "lightkeep.h"
 
 uint32_t hal_time_us(void)
 {

@@ -1,5 +1,5 @@
 #!/bin/sh
-# dev.sh - debug the loop (a night, a camp) fast, in real survival: the game with LK_DEV (games/lightkeep/dev.h). Developer only: the shipping
+# dev.sh - debug the loop (a night, a camp) fast, in real survival: the game with LK_DEV (src/dev.h). Developer only: the shipping
 # build has none of it.
 #   ./dev.sh play [FLAGS]                  the window game at once (no title), unsaved, the readout on (F3 toggles it)
 #   ./dev.sh run  [FLAGS] --frames N [--shot PATH.ppm] [--report] [--nocache]

@@ -1,5 +1,5 @@
 /*
- * hal_lives.c - the album's life entries (LIFE.md 9; games/lightkeep/album.c life_seen and its hooks in small.c, fish.c, signs.c). In the game itself,
+ * hal_lives.c - the album's life entries (LIFE.md 9; src/album.c life_seen and its hooks in small.c, fish.c, signs.c). In the game itself,
  * on a cleared field with a lake (x -10..10, z 8..30), the walker holds still and each of the NLV lives is set at a block's distance:
  *
  *   table    the last NLV entries of the album are the lives in LV_ order, each with a plain name and a hint that says where, not what to press
@@ -23,7 +23,7 @@
 #include "runner.h"
 #include "game.h"
 #include "svc_mem.h"
-#include "../games/lightkeep/lightkeep.h"
+#include "lightkeep.h"
 
 static int checks, fails;
 uint32_t hal_time_us(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (uint32_t)(ts.tv_sec * 1000000u + ts.tv_nsec / 1000u); }

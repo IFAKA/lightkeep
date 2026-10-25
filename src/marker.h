@@ -1,6 +1,6 @@
 /*
  * marker.h - where the guide's marker sits on the screen (marker.c, pure: numbers in, numbers out).
- * Included by lightkeep.h; the test driver hal/hal_marker.c includes it alone.
+ * Included by lightkeep.h; the test driver checks/hal_marker.c includes it alone.
  */
 #ifndef LK_MARKER_H
 #define LK_MARKER_H

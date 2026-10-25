@@ -1,4 +1,4 @@
-/* eco_year.h - made by build/eco (TABLE=games/lightkeep/eco_year.h build/eco), not by hand: the settled year of
+/* eco_year.h - made by build/eco (TABLE=src/eco_year.h build/eco), not by hand: the settled year of
  * each climate, the model's land with no fires, 10 years averaged. [cold 0..7][wet 0..7][day of the year / 4]:
  * P L N F, grazers' counts (2), their traits (2), hunters' counts (2), their traits (2); a count is a code on a
  * log scale (eco.c), a trait 0..255 log body mass, 0.1 kg .. 500 kg. ECOLOGY.md. */

@@ -49,8 +49,8 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/lightkeep/lightkeep.h"
-#include "../games/lightkeep/render_int.h"
+#include "lightkeep.h"
+#include "render_int.h"
 
 static int checks, fails;
 

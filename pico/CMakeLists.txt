@@ -1,0 +1,34 @@
+# LIGHTKEEP on the Raspberry Pi Pico 2 (RP2350). The board code is the console-core repo's (pico/board.cmake).
+#
+#   export PICO_SDK_PATH=~/pico-sdk          (SDK 2.2.0 or newer, with submodule lib/tinyusb)
+#   cmake -S pico -B build-pico -DCONSOLE=<console-core>      (default: ../../tools/console-core)
+#   cmake --build build-pico -j
+#   -> build-pico/lightkeep.uf2        the game: hold BOOTSEL, plug in USB, copy it to the RPI-RP2 drive
+#   -> build-pico/lightkeep_bench.uf2  the benchmark: starts a world, runs 600 scripted frames, prints the times on USB
+# Knobs (cmake -DNAME=value): see console-core pico/board.cmake.
+cmake_minimum_required(VERSION 3.13)
+set(CONSOLE "" CACHE PATH "the console-core folder")
+if(CONSOLE STREQUAL "")
+    foreach(c ${CMAKE_CURRENT_LIST_DIR}/../../../tools/console-core ${CMAKE_CURRENT_LIST_DIR}/../../../../../tools/console-core)
+        if(EXISTS ${c}/pico/board.cmake AND CONSOLE STREQUAL "")
+            get_filename_component(CONSOLE ${c} ABSOLUTE)
+        endif()
+    endforeach()
+endif()
+if(CONSOLE STREQUAL "")
+    message(FATAL_ERROR "console-core not found: cmake -DCONSOLE=<path of console-core>")
+endif()
+
+set(PICO_BOARD pico2 CACHE STRING "")
+include(${CONSOLE}/pico/pico_sdk_import.cmake)
+project(lightkeep C CXX ASM)
+set(CMAKE_C_STANDARD 11)
+pico_sdk_init()
+include(${CONSOLE}/pico/board.cmake)
+
+file(GLOB LK_SOURCES ${CMAKE_CURRENT_LIST_DIR}/../src/*.c)
+game_target(lightkeep GAME_DIR ${CMAKE_CURRENT_LIST_DIR}/../src SOURCES ${LK_SOURCES})
+
+# The benchmark: a survival world started at once (no title), the scripted input of make cpu-lk.
+game_target(lightkeep_bench GAME_DIR ${CMAKE_CURRENT_LIST_DIR}/../src SOURCES ${LK_SOURCES})
+target_compile_definitions(lightkeep_bench PRIVATE BENCH LK_AUTOSTART=1)

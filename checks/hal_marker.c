@@ -1,4 +1,4 @@
-/* hal_marker.c - the guide's marker (games/lightkeep/marker.c): where the one marker sits on the screen.
+/* hal_marker.c - the guide's marker (src/marker.c): where the one marker sits on the screen.
  * Puts a target at set places (front, left, right, behind, high, low, near, far; level and with the head pitched)
  * and proves, by arithmetic written here and not taken from marker.c: a target in view is marked on its own
  * pixel (inside the free box), any other is pinned to the box's edge it lies toward (never over the toast band,
@@ -11,7 +11,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include "../games/lightkeep/marker.h"
+#include "marker.h"
 
 #define TH 0.70f
 typedef void (*place_fn)(float yaw, float pitch, float dx, float dy, float dz, marker_t *m);

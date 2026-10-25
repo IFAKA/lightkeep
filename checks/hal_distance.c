@@ -1,5 +1,5 @@
 /*
- * hal_distance.c - what one view costs at one view-distance setting (LK_DEV only; hal/distance.sh builds it once per setting, `make hostvar`).
+ * hal_distance.c - what one view costs at one view-distance setting (LK_DEV only; checks/distance.sh builds it once per setting, `make hostvar`).
  *
  * A fixed camera (the capture scenes' meadow and vista: same seed, place, direction, hour) is drawn after the window and the far grid have settled,
  * with the capture hooks counting what the renderer does: rays traced, blocks stepped (the ray march), far-view rays and the height-grid cells they
@@ -15,7 +15,7 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/lightkeep/lightkeep.h"
+#include "lightkeep.h"
 
 #ifndef LK_DEV
 #error "hal_distance.c needs an LK_DEV build"

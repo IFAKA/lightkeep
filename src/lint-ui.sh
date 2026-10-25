@@ -13,7 +13,7 @@ for f in *.c; do
     if grep -nE '\bRGB565\(' "$f"; then bad=1; fi
 done
 if [ $bad = 1 ]; then
-    echo "lint-ui: FAIL: UI outside the component library (games/lightkeep/UI.md): add the part to kit.c / kit.h and use it" >&2
+    echo "lint-ui: FAIL: UI outside the component library (UI.md): add the part to kit.c / kit.h and use it" >&2
     exit 1
 fi
 # Plain words (DESIGN.md, Words on screen): the old names stay in the code, never on screen.

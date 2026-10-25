@@ -30,8 +30,8 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/lightkeep/lightkeep.h"
-#include "../games/lightkeep/eco_plans.h"
+#include "lightkeep.h"
+#include "eco_plans.h"
 
 static int checks, fails;
 

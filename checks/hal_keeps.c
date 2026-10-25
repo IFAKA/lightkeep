@@ -74,7 +74,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
-#include "../games/lightkeep/lightkeep.h"
+#include "lightkeep.h"
 
 enum { R_WOOD, R_STONE, R_ORE, R_CROP, NR };   /* (the same as lightkeep.h's KR_ and KD_: the game's keeps.c) */
 
@@ -108,8 +108,8 @@ static double F_RICH    = 160;      /* food units of build/loop's rich field (40
 static double NIGHT_FRAC = 1.0 / 3; /* the ripe crops at dusk, as a share of a day's growing */
 static double WALL_H    = 0.1;      /* hours to quarry and set a wall of 48 blocks at a new town (about 7 s a block) */
 static double HARVEST   = 0.5;      /* hours of hand work per hour of a median site's crops */
-static double FIRST     = 1.0;      /* the first keep's cost factor (a pricing knob, fitted by hal/keeps_fit_tier.sh with the tier power; FIRST=x holds it) */
-static double TIER      = 1.0;      /* the tier's power: costs rise as (keeps + 1)^TIER; fitted by scan (hal/keeps_fit_tier.sh, TIER=x holds it while --fit fits prices and scale) */
+static double FIRST     = 1.0;      /* the first keep's cost factor (a pricing knob, fitted by checks/keeps_fit_tier.sh with the tier power; FIRST=x holds it) */
+static double TIER      = 1.0;      /* the tier's power: costs rise as (keeps + 1)^TIER; fitted by scan (checks/keeps_fit_tier.sh, TIER=x holds it while --fit fits prices and scale) */
 static double BUILD_H   = 0.15;
 static double WALK      = 6000;     /* blocks per hour (100 a minute, laden) */
 static double FLOOR     = 0.3;      /* income with no land for it: the walk to find some */

@@ -11,8 +11,8 @@
 #include "hal.h"
 #include "runner.h"
 #include "svc_mem.h"
-#include "../games/lightkeep/lightkeep.h"
-#include "../games/lightkeep/render_int.h"
+#include "lightkeep.h"
+#include "render_int.h"
 extern uint16_t look_po[LOOK_ROWS][4];
 void render_season(int s);
 uint32_t hal_time_us(void) { return 0; }

@@ -158,7 +158,7 @@ static void step(int day)
     }
 }
 
-/* TABLE=file: the game's settled year (games/lightkeep/eco_year.h). With no fires (the game burns its own land:
+/* TABLE=file: the game's settled year (src/eco_year.h). With no fires (the game burns its own land:
  * climate.c), 3000 days to settle, then 10 years averaged by the day of the year in 30 steps of 4 days, the 16x16 map
  * pooled 2x2 into 8 cold x 8 wet. Slots are sorted by trait first (a slot is a kind, not a place in the array). */
 static int code_of(float n) { if (n <= 0) return 0; int c = (int)lrintf(log2f(n) * 16 + 224); return c < 1 ? 1 : c > 255 ? 255 : c; }
@@ -185,7 +185,7 @@ static int write_table(const char *path)
     FILE *f = fopen(path, "w");
     if (!f) return 1;
     double hm = 0, km = 0;
-    fprintf(f, "/* eco_year.h - made by build/eco (TABLE=games/lightkeep/eco_year.h build/eco), not by hand: the settled year of\n"
+    fprintf(f, "/* eco_year.h - made by build/eco (TABLE=src/eco_year.h build/eco), not by hand: the settled year of\n"
                " * each climate, the model's land with no fires, 10 years averaged. [cold 0..7][wet 0..7][day of the year / 4]:\n"
                " * P L N F, grazers' counts (2), their traits (2), hunters' counts (2), their traits (2); a count is a code on a\n"
                " * log scale (eco.c), a trait 0..255 log body mass, 0.1 kg .. 500 kg. ECOLOGY.md. */\n"
@@ -226,7 +226,7 @@ static int write_table(const char *path)
  * Hill exponent 1 + q, so a hunter's share of a prey grows faster than that prey's share (switching, R5: q 0 is the
  * control); seasons swing the plants; a trickle from the next land (rescue). The player's food is one more food: a
  * store (fields) the plant-eaters of the ground take; WEB_STORE=1 adds it. */
-#include "../games/lightkeep/life.h"
+#include "life.h"
 enum { SRC_SUN, SRC_DEAD, SRC_LIVE };
 enum { T_INV, T_ECTO, T_ENDO };                  /* invertebrate, cold-blooded vertebrate, warm-blooded */
 #define WN 32

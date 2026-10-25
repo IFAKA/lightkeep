@@ -8,5 +8,3 @@ prof_walk_cold 3.5 4.1
 prof_walk_warm 3.2 3.2
 scenes_walk 4.1 0.3
 gencost 0.3 0.4
-kyan_pico_run 17.4 36.0
-kyan_pico_hit 0.4 0.9
