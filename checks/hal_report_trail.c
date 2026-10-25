@@ -20,7 +20,7 @@ static const char *const tk_name[NTK] = {"-", "VISIT", "END", "mined", "placed",
     "ate", "broke", "opened", "back from", "hotbar", "went idle", "hurt by", "died to", "defeated", "tamed", "goal", "find",
     "photo asked done", "light lit", "arrived at a wonder", "land in bloom", "trip by light", "plan made", "plan done", "slept",
     "arrow set", "setting changed", "trashed", "sorted the bag", "pet grew closer", "pet did", "founded a keep", "set a keep's work", "claimed a march, ring",
-    "mastered a march, ring", "night", "scouted the", "mouth changed:", "took a region, ring", "in a region:", "trap caught", "guarded", "stuck, then", "a gate held", "crossed a region edge into ring", "walked into", "the weather turned to", "nature:", "a crop", "the sky:", "your body:", "the wild:", "the land shows", "small life:", "wood from a tree", "walked by", "a herd came out:", "picked a wild", "its colours:", "food signs:", "fishing:", "worms:", "frogs:", "bats:", "water life:", "store:", "cave:", "slot:", "hunter:", "web:", "save:", "hotel creature", "hotel night:"};
+    "mastered a march, ring", "night", "scouted the", "mouth changed:", "took a region, ring", "in a region:", "trap caught", "guarded", "stuck, then", "a gate held", "crossed a region edge into ring", "walked into", "the weather turned to", "nature:", "a crop", "the sky:", "your body:", "the wild:", "the land shows", "small life:", "wood from a tree", "walked by", "a herd came out:", "picked a wild", "its colours:", "food signs:", "fishing:", "worms:", "frogs:", "bats:", "water life:", "store:", "cave:", "slot:", "hunter:", "web:", "save:", "hotel creature", "hotel night:", "hotel flow:"};
 static const char *const end_name[] = {"power", "goodbye card", "time limit", "title", "window closed"};
 
 typedef struct { trail_ev_t e; int n; } run_t;            /* an event and how many times in a row */
@@ -47,7 +47,7 @@ static const char *hotel_gname(int a)
     case 3: snprintf(t, sizeof t, "too heavy to take"); break;
     case 4: snprintf(t, sizeof t, "dropped a thing (%s)", sense[d & 3]); break;
     case 5: snprintf(t, sizeof t, d ? "wedged a room" : "took the wedge back"); break;
-    case 6: snprintf(t, sizeof t, "%s at floor %d", (const char *const[]){"dawn, not sheltered", "dawn, sheltered", "caught", "?"}[d & 3], (d >> 2) + 1); break;
+    case 6: snprintf(t, sizeof t, "%s at floor %d", (const char *const[]){"dawn, not sheltered", "dawn, sheltered", "caught", "the roof"}[d & 3], (d >> 2) + 1); break;
     default: snprintf(t, sizeof t, "learned a creature's %s", sense[d & 3]); break;
     }
     return t;
@@ -57,7 +57,7 @@ static const char *what(trail_ev_t e, char *b, size_t n)
 {
     int k = e.kind < NTK ? e.kind : 0, a = e.arg;
     if (has_item(k)) snprintf(b, n, "%s %s", tk_name[k], a < NITEM ? items[a].name : "?");
-    else if (k == TK_SCREEN || k == TK_BACK) snprintf(b, n, "%s %s", tk_name[k], a <= SC_TRAVEL ? scr_name[a] : "?");
+    else if (k == TK_SCREEN || k == TK_BACK) snprintf(b, n, "%s %s", tk_name[k], a <= SC_ROOF ? scr_name[a] : "?");
     else if (k == TK_SEL) snprintf(b, n, "hotbar slot %d", a + 1);
     else if (k == TK_HURT || k == TK_DIED) snprintf(b, n, "%s %s%s%s", tk_name[k], (a & 0x3f) < NHC ? hc_name[a & 0x3f] : (a & 0x3f) == HC_COLD ? "cold" : "?",
                                                      a & TW_UNDER ? ", underground" : "", a & TW_NIGHT ? ", at night" : "");
@@ -76,6 +76,7 @@ static const char *what(trail_ev_t e, char *b, size_t n)
     else if (k == TK_FOOD && !(a & 7)) snprintf(b, n, "%s came on, stomach %d", tk_name[k], a >> 3);
     else if (k == TK_FOOD) snprintf(b, n, "%s %s, %d min after they came", tk_name[k], (const char *const[]){"", "an apple", "a mushroom", "meat", "a fish", "gone (fed or food in the bag)", "?", "?"}[a & 7], a >> 3);
     else if (k == TK_FISH) snprintf(b, n, "%s %s, size class %d/8", tk_name[k], (const char *const[]){"cast", "struck too soon, it fled", "struck too late, it let go", "hooked one", "the line snapped", "it threw the hook", "landed one", "fish seen scattered"}[a & 7], (a >> 3) + 1);
+    else if (k == TK_HOTELF) snprintf(b, n, "%s %s", tk_name[k], (const char *const[]){"entered the hotel", "began a new hotel", "picked two tools", "reached the roof", "new hotel from the roof", "?", "?", "?"}[a & 7]);
     else if (k == TK_HOTELG) snprintf(b, n, "%s %s", tk_name[k], hotel_gname(a));
     else if (k == TK_FROG) snprintf(b, n, "%s %s", tk_name[k], (const char *const[]){"one plopped in as you walked near", "one plopped in as you crept close", "caught one", "one on the hook", "a chorus heard", "tadpoles seen", "?", "?"}[a & 7]);
     else if (k == TK_SLOT) snprintf(b, n, "%s %s (a %s asked, a %s given up)", tk_name[k], a & 1 ? "a grazer in sight sent to cover" : "taken from one out of sight", (const char *const[]){"cover", "far grazer", "grazer", "pet", "hunter", "guard", "?", "?"}[a >> 1 & 7], (const char *const[]){"cover", "far grazer", "grazer", "pet", "hunter", "guard", "?", "?"}[a >> 4 & 7]);

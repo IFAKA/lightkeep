@@ -7,7 +7,8 @@
 /* ---------- screens (menus.c) ---------- */
 enum { SC_PLAY, SC_TITLE, SC_SLOTS, SC_MODE, SC_DELETE, SC_SETTINGS, SC_PAUSE, SC_INV, SC_GOALS,
        SC_DEAD, SC_END, SC_DAILY, SC_RACE, SC_ALBUM, SC_WARDROBE, SC_ENTRY, SC_PARENT, SC_REST,
-       SC_CAMERA, SC_PHOTOS, SC_BYE, SC_PLACES, SC_GALLERY, SC_NAMES, SC_GIFT, SC_TRAVEL, SC_KEEP };
+       SC_CAMERA, SC_PHOTOS, SC_BYE, SC_PLACES, SC_GALLERY, SC_NAMES, SC_GIFT, SC_TRAVEL, SC_KEEP,
+       SC_TOOLS, SC_NOTEBOOK, SC_ROOF };   /* (the last three are HOTEL's: games/hotel/screens.c) */
 enum { E_WORLD_CODE, E_PET_NAME, E_PIN_UNLOCK, E_PIN_NEW, E_CHECK, E_PIN_BONUS, E_MARK_NAME, E_WORLD_NAME, E_PLAN_NAME };
 extern int scr;
 void keep_spot(int x, int y, int z);       /* SC_KEEP: the beacon it founds */

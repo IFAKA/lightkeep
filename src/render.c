@@ -2577,6 +2577,9 @@ void cam_setup(void)
         if (!mood.cave) cam.fog_mul *= 1.0f + 1.5f / 256.0f * (float)(climate_fog() >> 5 << 5);   /* a morning fog: to 2.5x nearer (in steps, as sky_sig sees it) */
     }
     cam.far = LK_FAR && !still && (gov_far || far_fog > LK_MAX_DIST) && !cam.map && cam.skip != WATER && mood.cave < 16
+#ifdef LK_HOTEL
+        && false                                       /* HOTEL: no far ground (its hills are not the hotel's roof: the roof stands over the dark) */
+#endif
 #ifdef LK_PROBE
         && !render_nofar
 #endif

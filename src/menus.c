@@ -143,6 +143,9 @@ static void enter(int s, int arg)
         if (goal_tab == TAB_PLAN) plan_tab_open();
     }
     if (s == SC_PAUSE) quit_bare = false;
+#ifdef LK_HOTEL
+    if (hotel_screen(s)) hotel_screen_enter(s, arg);
+#endif
     if (s == SC_BYE) bye_q2 = false;
     if (s == SC_BYE || s == SC_REST) { world_waiting(&wait_crops, &wait_saplings); toast_clear(); alloc_choose(wait_crops, wait_saplings); }
     if (s == SC_INV) {
@@ -287,7 +290,7 @@ static char opt[LIST_N][32];
 static char info[NINFO][40];
 static char foot[40];                       /* the keys of this list, always on its last line */
 static tone_t info_col[NINFO];
-enum { PA_RESUME, PA_GOALS, PA_PLACES, PA_ALBUM, PA_WARDROBE, PA_PHOTOS, PA_SETTINGS, PA_QUIT };
+enum { PA_RESUME, PA_GOALS, PA_PLACES, PA_ALBUM, PA_WARDROBE, PA_PHOTOS, PA_SETTINGS, PA_QUIT, PA_NOTEBOOK };
 static int8_t pause_act[LIST_N];           /* what each pause row does (no camera in the race) */
 
 static const uint8_t limit_steps[6] = {0, 30, 45, 60, 90, 120};
@@ -361,6 +364,12 @@ static int build_options(const char **title)
     switch (scr) {
     case SC_TITLE:
         *title = "";
+#ifdef LK_HOTEL
+        ui_fmt(opt[n++], 32, "ENTER");                     /* HOTEL: the calm title (hotel_saved: the one in the slot, else a new one) */
+        if (hotel_saved(HOTEL_SLOT)) ui_fmt(opt[n++], 32, "NEW HOTEL");
+        ui_fmt(opt[n++], 32, "SETTINGS");
+        break;
+#endif
         if (title_cont()) { char w[9]; world_label(shown[0], w); ui_fmt(opt[n++], 32, "CONTINUE: %s", w); }
         ui_fmt(opt[n++], 32, "PLAY");
         ui_fmt(opt[n++], 32, "PHOTOS");
@@ -458,6 +467,13 @@ static int build_options(const char **title)
         break;
     case SC_PAUSE:
         *title = "PAUSED";
+#ifdef LK_HOTEL                                            /* HOTEL: continue, the notebook, settings, leave */
+        pause_act[n] = PA_RESUME; ui_fmt(opt[n++], 32, "CONTINUE");
+        pause_act[n] = PA_NOTEBOOK; ui_fmt(opt[n++], 32, "NOTEBOOK");
+        pause_act[n] = PA_SETTINGS; ui_fmt(opt[n++], 32, "SETTINGS");
+        pause_act[n] = PA_QUIT; ui_fmt(opt[n++], 32, "LEAVE");
+        break;
+#endif
         pause_act[n] = PA_RESUME; ui_fmt(opt[n++], 32, "RESUME");
         pause_act[n] = PA_GOALS; ui_fmt(opt[n++], 32, "PLAN");   /* the plan and the lights (no lists) */
         pause_act[n] = PA_PLACES; ui_fmt(opt[n++], 32, "PLACES");
@@ -611,6 +627,13 @@ static void list_select(int i)
     sfx(SFX_OK);
     switch (scr) {
     case SC_TITLE:
+#ifdef LK_HOTEL
+        if (play_time_up()) { menu_open(SC_REST, 0); break; }
+        if (i == 0) { trail(TK_HOTELF, HF_ENTER); start_world_fade(HOTEL_SLOT, -1); }
+        else if (i == 1 && hotel_saved(HOTEL_SLOT)) { trail(TK_HOTELF, HF_NEW); start_world_fade(HOTEL_SLOT, MODE_SURVIVAL); }
+        else menu_push(SC_SETTINGS, 0);
+        break;
+#endif
         if (title_cont()) {                                /* the world played last, in one press */
             if (i == 0) { if (play_time_up()) menu_open(SC_REST, 0); else start_world_fade(shown[0], -1); break; }
             i--;
@@ -673,7 +696,13 @@ static void list_select(int i)
         case PA_WARDROBE: menu_push(SC_WARDROBE, 0); break;
         case PA_PHOTOS: if (photos_count()) photos_open(); else camera_open(); break;
         case PA_SETTINGS: menu_push(SC_SETTINGS, 0); break;
+        case PA_NOTEBOOK: menu_push(SC_NOTEBOOK, 0); break;
         case PA_QUIT:
+#ifdef LK_HOTEL
+            if (cur_slot > 0 && !save_now(true)) { sfx(SFX_NO); break; }
+            quit_to_title_fade();
+            break;
+#endif
             if (cur_slot > 0) {
                 if (quit_bare) trail(TK_SAVE, 2);                  /* the second press, the row says WITHOUT SAVING: leave */
                 else if (!save_now(true)) { quit_bare = true; sfx(SFX_NO); break; }   /* refused: stay in the world; the row now quits bare */
@@ -867,6 +896,9 @@ static void draw_wardrobe(uint16_t *fb)
 
 rect_t menu_rect(void)
 {
+#ifdef LK_HOTEL
+    if (hotel_screen(scr)) return hotel_screen_rect(scr);
+#endif
     if (scr == SC_INV) return (rect_t){INV_X, INV_Y, INV_W, INV_H};
     if (scr == SC_GOALS || scr == SC_KEEP) return GOALS_R;
     if (scr == SC_ALBUM) return ALBUM_R;
@@ -890,6 +922,9 @@ void menu_update(const input_t *in)
         mig_slot = 0; photos_leave(); return;
     }
     if (scr == SC_PHOTOS) { photo_update(in, dx, dy); return; }
+#ifdef LK_HOTEL
+    if (hotel_screen(scr)) { hotel_screen_update(scr, in, dx, dy); return; }
+#endif
     if (scr == SC_INV) { inv_update(in, dx, dy); return; }
     if (scr == SC_ENTRY) { entry_update(in, dx, dy); return; }
     if (scr == SC_NAMES) { names_update(in, dy); return; }
@@ -948,6 +983,9 @@ void menu_render(uint16_t *fb)
 
 static void render_panel(uint16_t *fb)
 {
+#ifdef LK_HOTEL
+    if (hotel_screen(scr)) { hotel_screen_render(scr, fb); return; }
+#endif
     if (scr == SC_INV) { draw_inv(fb); return; }
     if (scr == SC_GOALS) { draw_goals(fb); return; }
     if (scr == SC_KEEP) { draw_keep_found(fb); return; }
@@ -976,6 +1014,10 @@ static void render_panel(uint16_t *fb)
 void menu_backdrop(uint16_t *fb)
 {
     if (!on_title()) return;
+#ifdef LK_HOTEL
+    kit_logo(fb, 0, SCREEN_W, 14, "HOTEL");                  /* HOTEL: the word, and nothing under it */
+    return;
+#endif
     const char *t = GAME_TITLE, *sub = "A BLOCK WORLD IN YOUR POCKET";
     kit_logo(fb, 0, SCREEN_W, 14, t);
     kit_text_cs(fb, 0, SCREEN_W, 54, sub, K_TEXT, 2);
@@ -994,6 +1036,9 @@ uint32_t menu_sig(void)
     int v[16] = {ui_kbm, scr, cur, scroll, area, gx, gy, station, del_slot, nlist, (int)in_world, goal_tab, lt_sel, lt_top,
                  scr == SC_GOALS && goal_tab == TAB_LIGHTS ? (int)(P.x / 2) * 7 + (int)(P.z / 2) + (int)(P.yaw * 4) : 0, open_t};
     uint32_t h = fnv(2166136261u, v, sizeof v);
+#ifdef LK_HOTEL
+    h = (h ^ hotel_screen_sig()) * 16777619u;
+#endif
     h = fnv(h, &hand, sizeof hand);
     h = fnv(h, &trashed, sizeof trashed);
     h = (h ^ (uint32_t)(tab_t | leave_t << 4)) * 16777619u;

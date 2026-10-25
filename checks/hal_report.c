@@ -169,7 +169,7 @@ static void kinds(int from, int to, unsigned out[NDA], unsigned *all)
 
 const char *const scr_name[] = {"play", "title", "worlds", "new world", "delete", "settings", "pause", "inventory", "goals",
     "dead", "the end", "daily", "race", "album", "wardrobe", "welcome", "parents", "rest", "camera", "photos", "goodbye",
-    "places", "gallery", "names", "gift", "travel"};
+    "places", "gallery", "names", "gift", "travel", "keep", "locker", "notebook", "roof"};
 static const char *const btn_name[16] = {"up", "down", "left", "right", "A", "B", "START", "SELECT", "X", "Y", "L", "R",
                                          "sneak", "key Q", "key R", "wheel"};
 static const char *const te_name[NTE] = {"crafts", "craft all", "nothing to craft", "bag moves", "sorts", "trashed", "untrashed",

@@ -503,8 +503,14 @@ static void toast_show(const char *a, const char *b)
 
 static bool held;                                          /* toast_hold: the queue waits, nothing shows */
 
+#ifdef LK_HOTEL
+static bool hotel_mute(const char *a) { return strncmp(a, "COULD NOT", 9) != 0; }   /* HOTEL: no survival toasts; only a refused save is told */
+#endif
 void toast(const char *a, const char *b)
 {
+#ifdef LK_HOTEL
+    if (hotel_mute(a)) return;
+#endif
     tally_ev(TE_TOAST);
     if (T.t || held) {                                             /* one is showing: queue (or replace the last) */
         int k = tq_n < 4 ? tq_n++ : 3;
@@ -516,7 +522,12 @@ void toast(const char *a, const char *b)
 }
 
 /* Feedback on what you just did: shown now, over whatever is showing; the queue keeps its place. */
-void toast_now(const char *a, const char *b) { if (held) toast(a, b); else { tally_ev(TE_TOAST); toast_show(a, b); } }
+void toast_now(const char *a, const char *b)
+{
+#ifdef LK_HOTEL
+    if (hotel_mute(a)) return;
+#endif
+    if (held) toast(a, b); else { tally_ev(TE_TOAST); toast_show(a, b); } }
 
 static void toast_next(void)                               /* the first waiting one, now */
 {

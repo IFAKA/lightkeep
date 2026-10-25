@@ -286,7 +286,7 @@ void update_sky(void)
     }
     sky_col = RGB565(r, g, b);
 #ifdef LK_HOTEL
-    sky_S = 1; sky_col = RGB565(0, 0, 0); mood.night = false;   /* HOTEL: no sky, no day, no night */
+    if (!hotel_roof()) { sky_S = 1; sky_col = RGB565(0, 0, 0); mood.night = false; }   /* HOTEL: no sky, no day, no night; the roof (hotel_climb sets a deep night) has the engine's own */
 #endif
     sun_refresh();
 }
@@ -535,31 +535,56 @@ static void auto_lit(int n, int blk)
 #ifndef LK_HOTEL_SEED
 #define LK_HOTEL_SEED 20261025u
 #endif
-/* HOTEL: a night begins at the last shelter floor (floor 1 at first), in its hub: the clock, oil, loot and notebook are new, the loadout stays */
+/* HOTEL: a night begins at the last shelter floor (floor 1 at first), in its hub: the clock, oil, loot and notebook are new, the loadout stays.
+   The layout is the hotel's (its seed); what each creature senses is the night's (the counter, hotel_night_set). */
 static void hotel_new_night(void)
 {
-    hotel_begin(LK_HOTEL_SEED, hotel_start_floor());
+    hotel_night_set((uint32_t)hotel_nights());             /* (night 1 has seed 0: the mixes the drivers were made on) */
+    hotel_begin(hotel_game_seed(), hotel_start_floor());
     hotel_night_start();
+    hbook_floor(hotel_floor());
     world_reset(hotel_seed() + (uint32_t)hotel_floor());
     hotel_spawn(&P.x, &P.y, &P.z);
     P.yaw = 0; P.vx = P.vy = P.vz = 0;
     hotel_lamp = true;
     show_world();
 }
-/* HOTEL: the night ended, at dawn or by a catch: the shelter rule (tools.h hotel_end_night), then the next night */
+/* HOTEL: the night ended, at dawn or by a catch: the shelter rule (tools.h hotel_end_night), then the next night, saved */
 static void hotel_home(bool caught)
 {
     hotel_end_night(caught, P.x, P.z);
     hotel_new_night();
+    save_now(false);
 }
-/* HOTEL: the stairs up were walked into: the next floor of the same hotel, at its hub (the floor number is kept in hotel.c) */
+/* HOTEL: the stairs up were walked into: the next floor of the same hotel, at its hub (the floor number is kept in hotel.c).
+   Above floor 8 is the roof: a deep night with the engine's sky, no creatures, no clock. The hotel ends there: the load is banked, the
+   roof is marked in the notebook, and the next hotel is already made (a new seed, a clear map; the log, loot and night counter stay). */
 static void hotel_climb(void)
 {
-    hotel_begin(hotel_seed(), hotel_floor() + 1);
-    world_reset(hotel_seed() + (uint32_t)hotel_floor());
+    int f = hotel_floor() + 1;
+    hotel_begin(hotel_seed(), f);
+    hbook_floor(f);
+    world_reset(hotel_seed() + (uint32_t)f);
     hotel_spawn(&P.x, &P.y, &P.z);
     P.yaw = 0; P.vx = P.vy = P.vz = 0;
+    if (f == HOTEL_ROOF) {
+        M.tod = (uint32_t)((night_start() + LK_DAY_LEN) / 2);
+        P.pitch = 0.3f;                                    /* you arrive looking up at the sky */
+        hotel_roof_reached();
+        trail(TK_HOTELF, HF_ROOF);
+        hotel_new_hotel();
+        hotel_game_seed_set(hotel_next_seed(hotel_game_seed(), (uint32_t)hotel_nights()));
+        save_now(false);
+    }
     show_world();
+}
+/* HOTEL: ENTER NEW HOTEL on the roof: the first night of the hotel already made */
+void hotel_new_game(void)
+{
+    trail(TK_HOTELF, HF_NEXT);
+    hotel_new_night();
+    menu_pop();
+    save_now(false);
 }
 #endif
 
@@ -592,6 +617,7 @@ void start_world(int slot, int mode)
     memset(&SES, 0, sizeof SES);
     SES.tamed = SES.dressed = -1;
     diary_begin();
+#ifndef LK_HOTEL                                           /* (HOTEL: the slot holds its own record, read below) */
     if (mode < 0 && slot > 0 && load_world(slot)) {          /* continue a saved world */
         SES.goal_f = M.frames;
         uint32_t today = svc_today(), away = today && M.last_today && today > M.last_today ? today - M.last_today : 0;
@@ -609,6 +635,10 @@ void start_world(int slot, int mode)
         music_welcome();
         return;
     }
+#endif
+#ifdef LK_HOTEL
+    bool cont = mode < 0;                                  /* (ENTER: the hotel in the slot; else NEW HOTEL) */
+#endif
     if (mode < 0) mode = MODE_SURVIVAL;
     uint32_t today = svc_today(), seed = start_seed(mode);
     chosen_seed = 0;
@@ -621,16 +651,23 @@ void start_world(int slot, int mode)
     M.seed = seed; M.mode = (uint8_t)mode; M.day = 1; M.tod = LK_START_TOD; M.start = (uint8_t)(season_of_date() + 1); M.season = M.start;
     M.daily_day = mode == MODE_DAILY ? today : 0;
 #ifdef LK_HOTEL
-    hotel_campaign_reset();                                /* HOTEL: floor 1 of the hotel of that seed, the hub */
+    hotel_campaign_reset();                                /* HOTEL: a night at the shelter floor of the hotel in the slot (a new one if none: floor 1) */
+    hotel_game_seed_set(LK_HOTEL_SEED);                    /* (no slot, the tests: the fixed hotel) */
+    hotel_night_set(0);
+    (void)welcome_back;                                    /* (a saved world's greeting: not here) */
+    if (slot == HOTEL_SLOT) {
+        bool had = hotel_load(slot);                       /* the seed, the night counter, the shelter floor, the tools, the notebook */
+        if (!had) hotel_game_seed_set(seed);
+        else if (!cont) {                                  /* NEW HOTEL: a new seed and a clear map; the log, the loot and the night counter stay */
+            hotel_new_hotel();
+            hotel_game_seed_set(hotel_next_seed(hotel_game_seed(), (uint32_t)hotel_nights()));
+        }
+    }
 #ifdef LK_HOTEL_TOOLS
     hotel_loadout_set((LK_HOTEL_TOOLS) / 10, (LK_HOTEL_TOOLS) % 10);   /* a start loadout from the build: -DLK_HOTEL_TOOLS=14 is the bell and the wedge; tools 0 mirror, 1 bell, 2 flask, 3 warmer, 4 wedge */
 #endif
-    hotel_begin(LK_HOTEL_SEED, 1);
-    hotel_night_start();
-    world_reset(LK_HOTEL_SEED);
     reset_player();
-    hotel_spawn(&P.x, &P.y, &P.z);
-    hotel_lamp = true;
+    hotel_new_night();
 #else
     world_reset(seed);
     reset_player();
@@ -689,6 +726,26 @@ void start_world(int slot, int mode)
 
 static void load_title_world(void)
 {
+#ifdef LK_HOTEL                                            /* HOTEL: the title is the lobby, still */
+    in_world = false;
+    toast_clear();
+    photos_clear();
+    memset(&M, 0, sizeof M);
+    memset(graves, 0, sizeof graves);
+    guide_clear();
+    lands_clear(); sky_clear(); keeps_clear(); marches_clear(); siege_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
+    M.tod = LK_DAY_LEN / 4; M.day = 1;
+    cur_slot = -1;
+    hotel_night_set(0);
+    hotel_begin(LK_HOTEL_SEED, 1);
+    world_reset(LK_HOTEL_SEED + 1u);
+    reset_player();
+    hotel_spawn(&P.x, &P.y, &P.z);
+    memset(P.inv, 0, sizeof P.inv);
+    show_world();
+    title_begin(false);
+    return;
+#endif
     in_world = false;
     toast_clear();
     photos_clear();
@@ -735,7 +792,11 @@ bool save_bad;                                             /* the last save of t
 bool save_now(bool say)                                    /* every save of the world: a refusal is counted, shown, and never taken for a save */
 {
     if (cur_slot <= 0) return true;
+#ifdef LK_HOTEL
+    if (hotel_save(cur_slot)) { save_bad = false; return true; }
+#else
     if (save_world(cur_slot)) { save_bad = false; return true; }
+#endif
     trail(TK_SAVE, say);
     if (say || !save_bad) toast("COULD NOT SAVE", "FREE SPACE AND TRY AGAIN");   /* told: a refused save has no body in the world (once, not each try) */
     save_bad = true;
@@ -1316,10 +1377,6 @@ void game_init(void)
     alloc_init();
     diary_init();
     frame = entropy = 0;
-#ifdef LK_HOTEL
-    start_world(-1, MODE_SURVIVAL);                        /* HOTEL: no title, no survival world: the lobby of floor 1 */
-    return;
-#endif
     if (LK_AUTOSTART) {
         entropy = LK_AUTO_ENTROPY;
 #ifdef LK_AUTO_SEED
@@ -1717,9 +1774,12 @@ static void play_update(const input_t *in)
 #ifdef LK_HOTEL
     held_light(hotel_lamp, ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));   /* HOTEL: the lamp (lit unless a test or step 8 put it out) */
     P.food = 20;
-    if (hotel_at_up(P.x, P.y, P.z)) hotel_climb();
-    if (hotel_play()) hotel_home(true);                    /* a creature caught you: the next night, loot lost */
-    else if (hotel_dawn()) hotel_home(false);              /* dawn: kept where you shelter, else the last shelter floor */
+    if (!hotel_roof() && hotel_at_up(P.x, P.y, P.z)) hotel_climb();
+    if (hotel_roof()) { if (hotel_roof_cell(P.x, P.y, P.z)) menu_open(SC_ROOF, 0); }   /* the roof: no night; its glowing cell offers a new hotel */
+    else {
+        if (hotel_play()) hotel_home(true);                /* a creature caught you: the next night, loot lost */
+        else if (hotel_dawn()) hotel_home(false);          /* dawn: kept where you shelter, else the last shelter floor */
+    }
 #else
     int hid = held_id();                                       /* a torch in the hand lights the way */
     held_light(hid < NBLOCK && (bflag[hid] & F_LIGHT), ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));
@@ -1755,7 +1815,11 @@ static void play_update(const input_t *in)
 
     /* the clock */
     M.frames++;
+#ifdef LK_HOTEL
+    if (false) {                                           /* HOTEL: no day, no season, no day toast (the night's clock is tools.c) */
+#else
     if (++M.tod >= LK_DAY_LEN) {
+#endif
         M.tod = 0; M.day++;
         season_turn();
         if (M.day == 2 && P.hp > 0) goal(G_NIGHT);
@@ -1796,9 +1860,11 @@ void game_update(const input_t *in)
     diary_input(in);
     ui_kbm = in->kbm;
     entropy = entropy * 31u + in->held + (uint32_t)(uint8_t)in->lx * 7u + (uint32_t)(uint8_t)in->rx * 13u + frame;
+#ifndef LK_HOTEL                                           /* (HOTEL's start makes its floor from a seed: no search) */
     if (go_t == 1 && go_slot != GO_QUIT && go_mode >= 0) {      /* black: the start's search (13M instructions on the Pico) runs in pieces, not as one stalled frame */
         if (!go_prep) { chosen_seed = start_seed(go_mode); world_reset(chosen_seed); go_prep = true; }
     }
+#endif
     if (go_t) { if (!go_prep || world_spawn_step(SPAWN_B)) { if (--go_t == 0) { if (go_slot == GO_QUIT) quit_to_title(); else start_world(go_slot, go_mode); } } }   /* (the menu waits, its press answered) */
     else if (scr == SC_PLAY) { if (!photos_hold()) play_update(in); }
     else menu_update(in);

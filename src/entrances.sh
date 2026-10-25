@@ -11,7 +11,7 @@ KNOWN=""                                           # gaps: none now
 screens=$(sed -n '/^enum { SC_PLAY/,/};/p' menus.h | grep -o 'SC_[A-Z]*')
 bad=0
 for s in $screens; do
-    play=$(grep -l "menu_\(open\|push\)($s\b" *.c | grep -v '^menus' | tr '\n' ' ')
+    play=$(grep -l "menu_\(open\|push\)($s\b" *.c ../hotel/*.c | grep -v '^menus' | tr '\n' ' ')
     [ "$s" = SC_PLACES ] && play=      # guide.c's places_open() is only called by the pause list
     [ "$s" = SC_WARDROBE ] && play=menus_entry.c   # a pet just named in the world: its wardrobe opens
     case " $SYSTEM " in *" $s "*) kind=system;; *) case " $ARCHIVE " in *" $s "*) kind=archive;; *) kind=;; esac;; esac
