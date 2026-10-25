@@ -247,6 +247,70 @@ static void scene_dusk(void)                                                 /* 
     settle(); snap("dusk_trail");
     eye_over = NULL;
 }
+
+/* ---- match: a river ford seen from above (about 45 degrees); what the player built, a herd and hunters are added in steps so the mock can diff them out ---- */
+static void put_mob(int i, int type, float kg, int home, float x, float z, float ang, int pad0)
+{
+    mob_t *m = &mobs[i]; memset(m, 0, sizeof *m);
+    m->gene = (uint8_t)lroundf(255.0f * log10f(kg / 0.1f) / 3.7f); m->home = (uint8_t)home;
+    m->type = (uint8_t)type; if (type != MOB_FOX) m->type = (uint8_t)kind_type(m->gene);
+    m->hp = 10; m->x = x; m->z = z; m->y = (float)gy; m->mx = cosf(ang); m->mz = sinf(ang); m->fed = 200; m->pad0 = (uint8_t)pad0;
+    if (type == MOB_FOX) m->body = (uint8_t)(1 + (i & 1));
+}
+static void scene_match(void)
+{
+    start(getenv("MOCK_HOUR") ? (float)atof(getenv("MOCK_HOUR")) : 19.5f, 0, 14);
+    flat_field(18);
+    for (int x = -1; x <= 1; x++) for (int z = -16; z <= 16; z++) water_cell(x, z);       /* the river, across the view */
+    for (int x = -1; x <= 1; x++) for (int z = -2; z <= 1; z++) set_block(cx + x, gy - 1, cz + z, SAND);   /* the ford */
+    for (int z = -16; z <= 16; z++) if (z < -3 || z > 2) { set_block(cx - 2, gy - 1, cz + z, SAND); set_block(cx + 2, gy - 1, cz + z, SAND); }
+    blk(5, 0, -3, 7, 0, 3, DIRT); blk(5, 1, -2, 7, 1, 2, DIRT); blk(6, 2, -1, 6, 2, 1, DIRT); blk(6, 3, 0, 6, 3, 0, DIRT);   /* their nest mound */
+    blk(7, 0, -5, 7, 0, -5, LEAVES); blk(8, 0, 4, 8, 0, 5, LEAVES);
+    stand((float)cx - 9.3f, (float)gy + 10.5f, (float)cz + 0.5f, 0.0f, -1.0f); hover = true;
+    settle();
+    eye_t e; view_eye(&e); e.th = 0.75f; eye_over = &e;
+    mobs_clear();
+    snap("match_base");
+    blk(-3, 0, -2, -3, 0, -2, LOG); blk(-3, 0, 3, -3, 0, 3, LOG); blk(-2, 0, 6, -2, 0, 6, LOG);   /* the posts */
+    blk(-4, 0, -7, -3, 1, -6, PLANKS); blk(-4, 2, -7, -3, 2, -6, LOG);    /* the hut */
+    settle(); mobs_clear();
+    snap("match_built");
+    static const float hx[3] = { 2.5f, 3.3f, 2.2f }, hz[3] = { -4.0f, -1.5f, 1.0f };      /* the herd, on the far bank */
+    for (int i = 0; i < 3; i++) put_mob(i, 0, 420.0f - 60.0f * (float)i, 140, (float)cx + hx[i], (float)cz + hz[i] + 0.5f, 3.4f - (float)i, 0);
+    static const float ux[4] = { 4.2f, 4.6f, 3.8f, 3.7f }, uz[4] = { -6.0f, 5.0f, 2.5f, -3.0f };   /* the hunters; the third is crouched */
+    for (int i = 0; i < 4; i++) put_mob(3 + i, MOB_FOX, 70.0f, 1 << 4 | 1, (float)cx + ux[i], (float)cz + uz[i] + 0.5f, 3.3f, i == 2 ? 4 : 0);
+    snap("match");
+    FILE *f; char pp[512]; snprintf(pp, sizeof pp, "%s/match_meta.txt", out);
+    if ((f = fopen(pp, "w"))) {
+        fprintf(f, "eye %f %f %f %f %f %f\n", e.x, e.y, e.z, e.yaw, e.pitch, e.th);
+        for (int i = 0; i < 7; i++) fprintf(f, "mob %d %f %f %f %d\n", mobs[i].type == MOB_FOX, mobs[i].x, mobs[i].y, mobs[i].z, mobs[i].pad0 & 4);
+        fclose(f);
+    }
+    eye_over = NULL;
+}
+
+/* ---- map: the planet from high above. The far fog (56 blocks) would hide it from a camera, so the mock reads the land's own functions: one pixel a 4x4-block cell,
+   R height x4, G flags (1 sea, 2 river, 4 sand, 8 snow, look << 4), B trees x? ---- */
+static void scene_map(void)
+{
+    start(17.0f, 0, 14);
+    int mx = getenv("MOCK_MAPX") ? atoi(getenv("MOCK_MAPX")) : cx - 248, mz = getenv("MOCK_MAPZ") ? atoi(getenv("MOCK_MAPZ")) : cz + 48;
+    char pp[512]; snprintf(pp, sizeof pp, "%s/map_world.ppm", out);
+    FILE *f = fopen(pp, "wb"); if (!f) return;
+    fprintf(f, "P6\n%d %d\n255\n", SCREEN_W, SCREEN_H);
+    for (int j = 0; j < SCREEN_H; j++) for (int i = 0; i < SCREEN_W; i++) {
+        int x = mx + (i - SCREEN_W / 2) * 4, z = mz + (j - SCREEN_H / 2) * 4;
+        int h = height_at(x, z), fl = 0, tr = 0;
+        if (h < SEA) fl |= 1;
+        if (river_bed(x, z)) fl |= 2;
+        if (desert_at(x, z) || h <= SEA + 1) fl |= 4;
+        if (snow_at(x, z)) fl |= 8;
+        fl |= (climate_look(x, z, 1) & 3) << 4;
+        { int tx, tz, st; if (tree_of_cell(x / 6, z / 6, &tx, &tz, &st) > 0) tr = 3; }
+        fputc(h * 4 > 255 ? 255 : h * 4, f); fputc(fl, f); fputc(tr > 3 ? 3 : tr, f);
+    }
+    fclose(f);
+}
 static void scene_lineup(void)
 {
     start(11.0f, 0, 14);
@@ -276,6 +340,8 @@ int main(int argc, char **argv)
         if (all || !strcmp(s, "morning")) scene_morning();
         if (all || !strcmp(s, "meeting")) scene_meeting();
         if (all || !strcmp(s, "dusk")) scene_dusk();
+        if (all || !strcmp(s, "match")) scene_match();
+        if (all || !strcmp(s, "map")) scene_map();
         if (!strcmp(s, "lineup")) scene_lineup();
         if (all) break;
     }
