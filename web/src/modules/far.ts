@@ -27,6 +27,8 @@ export default async function init(stage: HTMLElement) {
   const [fin, kind, depth, d] = await Promise.all([pix('vista_far/final.png'), pix('vista_far/kind.png'), pix('vista_far/depth.png'), json<Dist>('distance.json')]);
   if (!fin || !kind || !depth) return false;
   const near = nearOnly(fin, kind), full = toCanvas(fin);
+  const [oldPx, newPx] = await Promise.all([pix('compare/far_before.png'), pix('compare/far_after.png')]);
+  const then = oldPx && newPx ? { old: toCanvas(oldPx), now: toCanvas(newPx) } : null;
 
   // pins: the ground pixel (not sky) whose depth is nearest the target, leaning toward a preferred x so the labels do not collide
   const pins = TARGETS.map((t) => {
@@ -41,7 +43,7 @@ export default async function init(stage: HTMLElement) {
     return Math.abs(b - t.b) < 1.6 ? { x: best % W, y: Math.floor(best / W), b: t.b } : null; // the label is the target: the pixel's depth is within 1.6 blocks of it
   }).filter((p): p is { x: number; y: number; b: number } => !!p);
 
-  let split = 0.28;
+  let split = 0.28, mode: 'near' | 'then' = 'near';
   const cv = h('canvas', { class: 'px', role: 'img', 'aria-label': 'One real frame from a hilltop. Left of the line: only real blocks, the world ends in haze. Right: the far view as drawn, out to 56 blocks.' });
   const div = h('div', { class: 'div', style: 'left:28%' });
   const tagL = h('span', { class: 'tag b', text: 'Without far view' }), tagR = h('span', { class: 'tag a', text: 'With far view' });
@@ -51,18 +53,27 @@ export default async function init(stage: HTMLElement) {
   box.setAttribute('aria-label', 'Far view comparison. Left and right arrows move the line.');
   const sl = h('input', { type: 'range', min: 0, max: 1, step: 0.005, value: split, 'aria-label': 'Move the line: without far view, with far view' }) as HTMLInputElement;
   const on = d?.settings.find((s) => s.id === 'far_on_d20'), off = d?.settings.find((s) => s.id === 'far_off_d20');
-  stage.append(vis, h('div', { class: 'ctl-row' }, sl),
+  const seg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'What to compare' });
+  const mb = (k: typeof mode, t: string) => {
+    const e = h('button', { class: 'chip', type: 'button', role: 'radio', 'aria-checked': String(k === mode), text: t });
+    e.addEventListener('click', () => { mode = k; split = k === 'then' ? 0.5 : 0.28; sl.value = String(split); seg.querySelectorAll('button').forEach((q) => q.setAttribute('aria-checked', String(q === e))); draw(); }); seg.append(e);
+  };
+  mb('near', 'Far view on and off'); if (then) mb('then', 'Then and now');
+  stage.append(vis, h('div', { class: 'ctl-row' }, sl, then ? seg : null),
     more(`Left of the line, every pixel the far view drew is replaced by the haze above it, so you see what the real blocks alone give: ${FACTS.nearBlocks} blocks, then the world ends. Right: the frame as the game drew it.`,
       `The pins read the depth pass of this very frame: each sits on the pixel whose ray went about that many blocks. Real blocks reach ${FACTS.nearBlocks}; the far view is a coarse grid of ${FACTS.farGrid} x ${FACTS.farGrid} cells of ${FACTS.farCellBlocks} x ${FACTS.farCellBlocks} blocks (784 bytes) out to ${FACTS.farBlocks}.`,
       on && off ? `Cost on the Pico 2 model, one still frame: ${off.pico_still_draw_ms.median} ms without the far view, ${on.pico_still_draw_ms.median} ms with it (the shipped setting). It is a model; no board has run the game.` : null,
+      'Then and now: the same hilltop drawn by the real renderer (the capture path of the other pictures) with the four changes compiled out (LK_MIP_T=0, LK_FAR_RICH=0, LK_FOG_AERIAL=0, LK_FOVEA_PATCH=0) and as shipped. Now: far textures are the mean of 2 x 2 texels past 8 blocks, a steep far cell is rock (sandstone on sand) and a green cell may hold a tree top, and open-day haze is 0.28 at 30 blocks (was 0.47) and 0.56 at 45 (was 0.88), whole at 56. The relief costs no memory and about 0.1 percent of a frame.',
       `Real-block distance tops out at ${FACTS.nearBlocks} blocks: a larger value does not compile (static assert). Fog saves no work: it changes colour, not cost.`));
 
   const x = cv.getContext('2d')!;
   const draw = () => {
     const cw = cv.width, ch = cv.height; x.imageSmoothingEnabled = false; x.clearRect(0, 0, cw, ch);
-    x.drawImage(near, 0, 0, cw, ch);
-    x.save(); x.beginPath(); x.rect(split * cw, 0, cw, ch); x.clip(); x.drawImage(full, 0, 0, cw, ch); x.restore();
-    pinEls.forEach((e, i) => { e.hidden = pins[i].b > 22 && (pins[i].x + 0.5) / W < split; });
+    const th = mode === 'then' && then;
+    x.drawImage(th ? then.old : near, 0, 0, cw, ch);
+    x.save(); x.beginPath(); x.rect(split * cw, 0, cw, ch); x.clip(); x.drawImage(th ? then.now : full, 0, 0, cw, ch); x.restore();
+    pinEls.forEach((e, i) => { e.hidden = !!th || (pins[i].b > 22 && (pins[i].x + 0.5) / W < split); });
+    tagL.textContent = th ? 'Then' : 'Without far view'; tagR.textContent = th ? 'Now' : 'With far view';
     div.style.left = split * 100 + '%'; tagL.hidden = split < 0.3; tagR.hidden = split > 0.7;
   };
   fitCanvas(cv, draw);

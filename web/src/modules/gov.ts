@@ -53,7 +53,7 @@ export default async function init(stage: HTMLElement) {
   stage.append(big, wrap, h('div', { class: 'ctl-row' }, h('span', { class: 'lbl', text: 'Level' }), sl), h('div', { class: 'capbox' }, read),
     more('Bars: the median cost of one still frame (a fixed camera) with the governor pinned to that level, on the Pico 2 model: QEMU instruction counts at 250 MHz, 1.5 cycles each. Not the real board, and not a walk.',
       'Levels 2, 6, 7, 9, 10 and 12 were not built as fixed-level binaries, so they have no bar. The levels’ descriptions come from PICO.md.',
-      'These bars come from builds with the governor compiled in. The 33.0 ms of the shipped setting in the next chapter is a different build with the governor off, so do not subtract one from the other.',
+      'These bars come from builds with the governor compiled in. The 32.5 ms of the shipped setting in the next chapter is a different build with the governor off, so do not subtract one from the other.',
       'The levels give up the lighting first and the resolution last. What a player sees at the end of the ladder is a flat, blocky picture for a few frames, until the frame is light again.'));
 
   function set(i: number) {

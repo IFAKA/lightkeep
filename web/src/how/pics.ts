@@ -158,6 +158,24 @@ const cutout: Draw = (g, t) => {
   g.tag('real blocks: 20', 40, 94, P.dark, P.good); g.tag('flat cutouts in haze: out to 56', 118, 30, P.dark, P.shout);
 };
 
+/* 7. A camera that focuses on the cross: sharp there, soft at the edge */
+const camera: Draw = (g, t) => {
+  const P = g.P; g.r(0, 0, PW, PH, P.stage);
+  const fx = 96 + Math.round(Math.sin(t * 0.9) * 26), fy = 50 + Math.round(Math.cos(t * 0.7) * 10);
+  const sx = 8, sy = 8, sw = 176, sh = 92;
+  // a scene of small squares: fine where the focus is, coarse far from it
+  for (let y = 0; y < sh; y += 2) for (let x = 0; x < sw; x += 2) {
+    const d = Math.hypot((sx + x - fx) / 1.0, (sy + y - fy) * 1.4), cell = d < 24 ? 2 : d < 52 ? 4 : 8;
+    const cx = Math.floor(x / cell) * cell, cy = Math.floor(y / cell) * cell;
+    const v = hs(cx, cy), ground = cy > 52;
+    g.r(sx + x, sy + y, 2, 2, ground ? mix(P.good, P.dark, 0.2 + v * 0.5) : mix(P.info, P.text, v * 0.25));
+  }
+  g.box(sx - 1, sy - 1, sw + 2, sh + 2, P.text);
+  g.r(fx - 6, fy, 13, 1, P.title); g.r(fx, fy - 6, 1, 13, P.title);
+  g.r(fx - 1, fy - 1, 3, 3, P.dark);
+  g.tag('sharp at the cross', fx, sy + sh - 4, P.dark, P.title);
+};
+
 /* 7. A flip-book where you redraw only the part that moved */
 const flipbook: Draw = (g, t) => {
   const P = g.P; g.r(0, 0, PW, PH, P.stage);
@@ -255,6 +273,7 @@ const PICS: Record<string, { draw: Draw; still: number; alt: string }> = {
   mosaic: { draw: mosaic, still: 6.5, alt: 'A mosaic where one tile is laid in every two by two square and then copied to its three neighbours.' },
   lamp: { draw: lamp, still: 4, alt: 'A lamp lights the ground less and less with distance. A wall slides in and the hand behind it is in shadow.' },
   cutout: { draw: cutout, still: 4, alt: 'Real blocks in front, and behind them flat cardboard cutouts of hills in haze that slide slowly past.' },
+  camera: { draw: camera, still: 1, alt: 'A camera picture made of squares. Around a moving cross the squares are small and sharp; toward the edge they get bigger and coarser.' },
   flipbook: { draw: flipbook, still: 1.1, alt: 'A bouncing ball on a page; only the small gold patch around the ball is redrawn, and only the display strips it touches are sent.' },
   crystal: { draw: crystal, still: 5.5, alt: 'The same grass tile grows pixel by pixel from three seeds on two different devices and comes out identical.' },
   driver: { draw: driver, still: 3.6, alt: 'A car slows on a hill as the detail level climbs one notch at a time, and speeds up again afterwards.' },

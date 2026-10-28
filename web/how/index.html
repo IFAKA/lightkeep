@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>How LIGHTKEEP works: a 3D world in 400 KB, in ten questions</title>
-<meta name="description" content="Ten plain questions about how a 3D block world fits in 400 KB and 33.3 ms on a Pico 2 chip: streaming, rays, light, a far view, dirty rectangles, grown textures and the governor. Measured or modelled, always said.">
+<title>How LIGHTKEEP works: a 3D world in 400 KB, in eleven questions</title>
+<meta name="description" content="Eleven plain questions about how a 3D block world fits in 400 KB and 33.3 ms on a Pico 2 chip: streaming, rays, light, a far view, dirty rectangles, grown textures and the governor. Measured or modelled, always said.">
 <meta name="theme-color" content="#101018">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="canonical" href="__SITE_URL__/how">
 <meta property="og:type" content="article">
-<meta property="og:title" content="How LIGHTKEEP works: a 3D world in 400 KB, in ten questions">
-<meta property="og:description" content="Ten plain questions about how a 3D block world fits in 400 KB and 33.3 ms on a Pico 2 chip: streaming, rays, light, a far view, dirty rectangles, grown textures and the governor. Measured or modelled, always said.">
+<meta property="og:title" content="How LIGHTKEEP works: a 3D world in 400 KB, in eleven questions">
+<meta property="og:description" content="Eleven plain questions about how a 3D block world fits in 400 KB and 33.3 ms on a Pico 2 chip: streaming, rays, light, a far view, dirty rectangles, grown textures and the governor. Measured or modelled, always said.">
 <meta property="og:url" content="__SITE_URL__/how">
 <meta property="og:image" content="__SITE_URL__/og.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
@@ -24,7 +24,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar" id="bar">
   <a class="brand" href="/" aria-label="LIGHTKEEP, the game"><i aria-hidden="true"></i><span data-brand>LIGHTKEEP</span></a>
-  <div class="rail" id="rail"><ol id="pips" aria-label="Questions"></ol><span class="rail-t" id="rail-t" role="status" aria-live="polite">You know <b>0</b> of 10</span></div>
+  <div class="rail" id="rail"><ol id="pips" aria-label="Questions"></ol><span class="rail-t" id="rail-t" role="status" aria-live="polite">You know <b>0</b> of 11</span></div>
   <button class="chip snd" id="snd" type="button" aria-pressed="false" title="Tiny interface sounds. Off by default.">Sound: off</button>
   <a class="notify" data-mailto href="#notify">Get notified</a>
 </header>
@@ -32,7 +32,7 @@
 <section class="mod intro" id="top" aria-labelledby="how-h">
   <div class="intro-in">
     <p class="eyebrow">How it works</p>
-    <h1 id="how-h">Ten questions.</h1>
+    <h1 id="how-h">Eleven questions.</h1>
     <p class="lede">How does a 3D world fit in a chip with 400&nbsp;KB of memory and no graphics card? Each question gives you a picture from everyday life, asks you to guess, and then lets you try the real thing.</p>
     <p class="lede sub">Every number comes from the real game&rsquo;s files, or says it is a model.</p>
     <div class="acts"><a class="cta" href="#c1">Start</a><a class="cta second" href="/">Back to the game</a></div>
@@ -40,11 +40,11 @@
   </div>
 </section>
 <section class="mod qa lesson" id="c1" data-mod="budget" data-n="1" aria-labelledby="c1-h">
-  <header class="ch-h"><p class="eyebrow">Question 1 of 10</p><h2 id="c1-h">What are 400&nbsp;KB and 33.3&nbsp;ms?</h2></header>
+  <header class="ch-h"><p class="eyebrow">Question 1 of 11</p><h2 id="c1-h">What are 400&nbsp;KB and 33.3&nbsp;ms?</h2></header>
   <div class="src">
     <ul class="plain"><li><b>400 KB</b> is all the memory the game gets: world, creatures, sound and the workspace for the picture. (A byte is one letter; a KB is a thousand of them.)</li><li><b>33.3 ms</b> is how long one picture may take, because 30 pictures a second leaves a thirtieth of a second each.</li><li>That is about 8 million ticks on each of the chip&rsquo;s two brains (cores), and no graphics chip helps.</li></ul>
     <p class="remember"><span class="lbl">Remember</span> Everything else on this page is a way to stay inside 400&nbsp;KB and 33.3&nbsp;ms.</p>
-    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="bud.median">24.8</b><small>ms, a typical frame (model)</small></span><span class="costt">The build refuses to finish if the game needs more than 409,600 bytes. <span data-fill="bud.over">0</span> of <span data-fill="bud.n">439</span> frames of a recorded walk ran over 33.3.</span></p>
+    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="bud.median">25.1</b><small>ms, a typical frame (model)</small></span><span class="costt">The build refuses to finish if the game needs more than 409,600 bytes. <span data-fill="bud.over">0</span> of <span data-fill="bud.n">439</span> frames of a recorded walk ran over 33.3.</span></p>
     <details class="more"><summary>Details</summary><div class="more-in">
         <p><b>SRAM</b> is fast working memory on the chip. <b>Flash</b> is slower storage the program is read from. A <b>cache</b> is a small shelf (16 KB here) that keeps what was used lately, so the chip does not wait on flash every time.</p>
         <p>The chip ticks 250 million times a second (stock is 150). Each tick is a <b>cycle</b>. The busiest drawing code is copied into SRAM at start, which is why drawing is counted at 1.5 cycles an instruction and the rest at 4.4. Drawing runs on both cores, streaming on the second, so the bars overlap and do not add up.</p>
@@ -52,52 +52,61 @@
   </div>
 </section>
 <section class="mod qa lesson" id="c2" data-mod="world" data-n="2" aria-labelledby="c2-h">
-  <header class="ch-h"><p class="eyebrow">Question 2 of 10</p><h2 id="c2-h">Where does the world live if it is not stored?</h2></header>
+  <header class="ch-h"><p class="eyebrow">Question 2 of 11</p><h2 id="c2-h">Where does the world live if it is not stored?</h2></header>
   <div class="src">
     <ul class="plain"><li>Nowhere. It is worked out from a number (the <b>seed</b>) and a position, the way a song is played from sheet music.</li><li>Only a window of 48 by 48 columns around you is kept, one byte per block, 64 blocks tall.</li><li>Each step makes one new row of 48 columns and drops the row behind you. There are no chunks.</li></ul>
     <p class="remember"><span class="lbl">Remember</span> The world is never stored. Only the window around you is.</p>
-    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="world.bytes">147,456</b><small>bytes, 36% of the memory</small></span><span class="costt">Making the rows takes <span data-fill="bud.stream">3.5</span> ms a frame on the second core, in the model.</span></p>
+    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="world.bytes">147,456</b><small>bytes, 36% of the memory</small></span><span class="costt">Making the rows takes <span data-fill="bud.stream">3.4</span> ms a frame on the second core, in the model.</span></p>
     <details class="more"><summary>Details</summary><div class="more-in"><p>48 x 48 x 64 = 147,456 bytes at one byte a cell, against 409,600. The unit that is made is a single column, so the cost of walking is spread evenly, one row per step.</p><p>The 3.5 ms is the median of the streaming group in the budget data: a model, not a board.</p></div></details>
   </div>
 </section>
 <section class="mod qa lesson" id="c3" data-mod="ray" data-n="3" aria-labelledby="c3-h">
-  <header class="ch-h"><p class="eyebrow">Question 3 of 10</p><h2 id="c3-h">How is one pixel decided?</h2></header>
+  <header class="ch-h"><p class="eyebrow">Question 3 of 11</p><h2 id="c3-h">How is one pixel decided?</h2></header>
   <div class="src">
     <ul class="plain"><li>Shoot a line from the eye through that pixel and walk it block by block; the first solid block it enters is what the pixel shows. That is <b>ray marching</b>.</li><li>The walking loop is a <b>DDA</b>: it remembers how far the next block edge is in each direction and always steps across the nearest.</li><li>A step is a compare, an add and a one-byte read.</li></ul>
     <p class="remember"><span class="lbl">Remember</span> One pixel is one line, walked block by block until it hits something.</p>
-    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="ray.avg">15</b><small>blocks walked per ray, meadow frame</small></span><span class="costt"><span data-fill="ray.traced">6,005</span> rays took <span data-fill="ray.steps">92,263</span> steps. The game&rsquo;s own estimate for a ray that hits a block is about 2,000 instructions.</span></p>
+    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="ray.avg">16</b><small>blocks walked per ray, meadow frame</small></span><span class="costt"><span data-fill="ray.traced">5,118</span> rays took <span data-fill="ray.steps">81,383</span> steps. The game&rsquo;s own estimate for a ray that hits a block is about 2,000 instructions.</span></p>
     <details class="more"><summary>Details</summary><div class="more-in"><p>The demo is a drawing of the idea, not a recording: a flat side view with made-up hills and two directions where the game walks three. The counts are the meadow frame&rsquo;s.</p><p>In the game (render.c) the distances are whole numbers in 16.16 fixed point, not decimals. The 2,000 instructions is the game&rsquo;s own comment and was not re-measured here.</p></div></details>
   </div>
 </section>
 <section class="mod qa lesson" id="c4" data-mod="teardown" data-n="4" data-passes="final,rays,depth" aria-labelledby="c4-h">
-  <header class="ch-h"><p class="eyebrow">Question 4 of 10</p><h2 id="c4-h">Why only 160&nbsp;x&nbsp;120 rays?</h2></header>
+  <header class="ch-h"><p class="eyebrow">Question 4 of 11</p><h2 id="c4-h">Why only 160&nbsp;x&nbsp;120 rays?</h2></header>
   <div class="src">
     <ul class="plain"><li>The screen has 76,800 pixels. A ray for each would cost four times a grid of 160 x 120: one ray for every 2 x 2 pixels.</li><li>In smooth places the game traces fewer still: corners first, rays added only where a cell needs them.</li><li>The gaps are filled in from neighbours.</li></ul>
     <p class="remember"><span class="lbl">Remember</span> Trace a quarter of the pixels or fewer, and fill in the rest.</p>
-    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="ray.pct">31</b>%<small>of the grid got a real ray, meadow frame</small></span><span class="costt"><span data-fill="ray.traced">6,005</span> of <span data-fill="ray.lattice">19,200</span> grid spots. The price is fine detail: edges can be a pixel off.</span></p>
+    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="ray.pct">27</b>%<small>of the grid got a real ray, meadow frame</small></span><span class="costt"><span data-fill="ray.traced">5,118</span> of <span data-fill="ray.lattice">19,200</span> grid spots. The price is fine detail: edges can be a pixel off.</span></p>
     <details class="more"><summary>Details</summary><div class="more-in"><p>A cell whose four corners agree is interpolated; only the rest are traced. The picture is the engine&rsquo;s own frame, and the dots are read from its rays pass.</p></div></details>
   </div>
 </section>
 <section class="mod qa lesson" id="c5" data-mod="teardown" data-n="5" data-passes="final,light,shadow" aria-labelledby="c5-h">
-  <header class="ch-h"><p class="eyebrow">Question 5 of 10</p><h2 id="c5-h">How do light and shadow work with no graphics chip?</h2></header>
+  <header class="ch-h"><p class="eyebrow">Question 5 of 11</p><h2 id="c5-h">How do light and shadow work with no graphics chip?</h2></header>
   <div class="src">
     <ul class="plain"><li>Light is a small number kept on each block face. Sunlight comes from a height map (how high the first roof over a column is); a torch lights up to 13 blocks and fades.</li><li>Shadow is one more short march from the hit point toward the sun. If it bumps into a block, the pixel is in shadow.</li><li>Nothing bounces: it is all lookups.</li></ul>
     <p class="remember"><span class="lbl">Remember</span> Light is a lookup. A shadow is one more short ray.</p>
-    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="ray.shadowed">618</b><small>sun marches, of <span data-fill="ray.traced">6,005</span> rays</small></span><span class="costt"><span data-fill="ray.shadowed_rays">345</span> of them found shade. Corners get a little darker too (ambient occlusion).</span></p>
+    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="ray.shadowed">394</b><small>sun marches, of <span data-fill="ray.traced">5,118</span> rays</small></span><span class="costt"><span data-fill="ray.shadowed_rays">197</span> of them found shade. Corners get a little darker too (ambient occlusion).</span></p>
     <details class="more"><summary>Details</summary><div class="more-in"><p>The light pass shows one level per face; the data has no sun, torch and ambient split. The exact top of the light scale is left out of this page because the code mentions two ranges.</p></div></details>
   </div>
 </section>
 <section class="mod qa lesson" id="c6" data-mod="far" data-n="6" aria-labelledby="c6-h">
-  <header class="ch-h"><p class="eyebrow">Question 6 of 10</p><h2 id="c6-h">How can it see 56 blocks far?</h2></header>
+  <header class="ch-h"><p class="eyebrow">Question 6 of 11</p><h2 id="c6-h">How can it see 56 blocks far?</h2></header>
   <div class="src">
-    <ul class="plain"><li>With blocks it cannot: real blocks are only marched out to 20.</li><li>Past that a second, coarse map takes over: one height per 4 x 4 blocks, in a grid of 28 x 28 cells, drawn as flat colour.</li><li><b>Fog</b> fades far things toward the sky&rsquo;s colour and hides the seam. It is whole at 56 blocks.</li></ul>
-    <p class="remember"><span class="lbl">Remember</span> Twenty blocks of real blocks, then cardboard out to 56.</p>
-    <p class="cost"><span class="lbl">What that cost</span><span class="statchip">784<small>bytes of memory</small></span><span class="costt">One still frame costs <span data-fill="far.on">33.0</span> ms with the far view and <span data-fill="far.off">31.8</span> ms without: the horizon is worth about <span data-fill="far.diff">1.2</span> ms, in the model.</span></p>
+    <ul class="plain"><li>With blocks it cannot: real blocks are only marched out to 20.</li><li>Past that a second, coarse map takes over: one height per 4 x 4 blocks, in a grid of 28 x 28 cells. A steep cell is drawn as rock, and a green one may carry a tree top.</li><li><b>Fog</b> fades far things toward the sky&rsquo;s colour and hides the seam. By day in the open it is light at 30 blocks (28 percent) and whole at 56.</li></ul>
+    <p class="remember"><span class="lbl">Remember</span> Twenty blocks of real blocks, then a coarse map out to 56.</p>
+    <p class="cost"><span class="lbl">What that cost</span><span class="statchip">784<small>bytes of memory</small></span><span class="costt">One still frame costs <span data-fill="far.on">32.5</span> ms with the far view and <span data-fill="far.off">32.0</span> ms without: the horizon is worth about <span data-fill="far.diff">0.5</span> ms, in the model.</span></p>
     <details class="more"><summary>Details</summary><div class="more-in"><p>28 x 28 = 784 cells at one byte each; 28 / 2 x 4 = 56 blocks. The code refuses a real-block reach bigger than 20. Fog costs nothing extra to draw. The two times are model figures for one still camera, not a walk.</p></div></details>
   </div>
 </section>
-<section class="mod qa lesson" id="c7" data-mod="dirty" data-n="7" aria-labelledby="c7-h">
-  <header class="ch-h"><p class="eyebrow">Question 7 of 10</p><h2 id="c7-h">Why not redraw everything?</h2></header>
+<section class="mod qa lesson" id="c7" data-mod="fovea" data-n="7" aria-labelledby="c7-h">
+  <header class="ch-h"><p class="eyebrow">Question 7 of 11</p><h2 id="c7-h">Sharp where you look</h2></header>
+  <div class="src">
+    <ul class="plain"><li>Your eye sees fine detail only in a small spot, where you look. The edge of the eye sees blur, but it still sees things move.</li><li>So in the outer band of the screen, the game draws a 4 x 4 square from its four corner rays when they hit things at alike distances. The centre is drawn as before.</li><li>The fill is the same colours every frame, so the edge does not flicker when you turn.</li></ul>
+    <p class="remember"><span class="lbl">Remember</span> Full detail at the cross. A cheaper, steady picture at the edge.</p>
+    <p class="cost"><span class="lbl">What that cost</span><span class="statchip">4 to 11.5<small>percent fewer instructions a frame</small></span><span class="costt">Walking 4 percent, turning 7, among trees 11.5; a still view or night costs about 1.5 percent more. Measured with the governor off, on the Pico 2 model.</span></p>
+    <details class="more"><summary>Details</summary><div class="more-in"><p>The outer band is the ellipse past 30 percent of the half-diagonal squared. Water and swaying plants are left out of the fill. The extra shimmer in a turn of 1 degree a frame is 0.32 percent of the band&rsquo;s pixel steps, against a bound of 0.5 percent, checked against a build with the patch off.</p><p>On the Pico model two scenes have a frame over 33.3 ms with this change: 1 of 2,000 frames of the title and 2 of 380 of a walk (the build before it had none). Each is under 1 ms over. The model is not a board: a real board has to decide.</p><p>The game has no eye tracker, so the sharp spot is the middle of the screen. That fits play: in one study of a shooter, about 88 percent of gaze stops were near the screen centre.</p><p>Sources: <a href="https://www.microsoft.com/en-us/research/publication/foveated-3d-graphics/" rel="noopener">Guenter et al. 2012, Foveated 3D Graphics</a> (detail needed is about 1 arcminute plus about 1.5 arcminutes per degree off centre); <a href="https://scholar.google.com/scholar?q=Kenny+2005+A+preliminary+investigation+into+eye+gaze+data+in+a+first+person+shooter+game" rel="noopener">Kenny et al. 2005, eye gaze data in a first person shooter</a>; <a href="https://doi.org/10.1145/2980179.2980246" rel="noopener">Patney et al. 2016, Towards Foveated Rendering for Gaze-Tracked Virtual Reality</a> (the edge of the eye is most sensitive to flicker).</p></div></details>
+  </div>
+</section>
+<section class="mod qa lesson" id="c8" data-mod="dirty" data-n="8" aria-labelledby="c8-h">
+  <header class="ch-h"><p class="eyebrow">Question 8 of 11</p><h2 id="c8-h">Why not redraw everything?</h2></header>
   <div class="src">
     <ul class="plain"><li>Sending a whole picture to the screen takes 32.8 ms on its own: nearly the whole frame.</li><li>So the game tracks <b>dirty rectangles</b>, the patches that changed, and draws only those. Stand still and nothing is redrawn.</li><li>The 3D view is all or nothing: if anything in it moves, all of it is redrawn.</li></ul>
     <p class="remember"><span class="lbl">Remember</span> Stand still and nothing is redrawn.</p>
@@ -105,8 +114,8 @@
     <details class="more"><summary>Details</summary><div class="more-in"><p>The board has no <b>framebuffer</b> (a full copy of the screen in memory). It draws in strips of 16 rows and sends each.</p><p>In the recorded runs a partial 3D redraw never happened: that is read from the dirty data, not from the code.</p></div></details>
   </div>
 </section>
-<section class="mod qa lesson" id="c8" data-mod="textures" data-n="8" aria-labelledby="c8-h">
-  <header class="ch-h"><p class="eyebrow">Question 8 of 10</p><h2 id="c8-h">Where do textures come from?</h2></header>
+<section class="mod qa lesson" id="c9" data-mod="textures" data-n="9" aria-labelledby="c9-h">
+  <header class="ch-h"><p class="eyebrow">Question 9 of 11</p><h2 id="c9-h">Where do textures come from?</h2></header>
   <div class="src">
     <ul class="plain"><li>There are no image files.</li><li>At start, each 16 x 16 tile is grown by a small recipe: tufts of grass, pebbles in soil, rock in layers, wind ripples in sand.</li><li>The same recipe gives the same tile on every device.</li></ul>
     <p class="remember"><span class="lbl">Remember</span> The game stores the recipe, not the picture.</p>
@@ -114,21 +123,21 @@
     <details class="more"><summary>Details</summary><div class="more-in"><p>The tile steps in the demo are the real grown tiles, recorded step by step from the engine. Board time to grow is not measured.</p></div></details>
   </div>
 </section>
-<section class="mod qa lesson" id="c9" data-mod="gov" data-n="9" aria-labelledby="c9-h">
-  <header class="ch-h"><p class="eyebrow">Question 9 of 10</p><h2 id="c9-h">What happens when it is too slow?</h2></header>
+<section class="mod qa lesson" id="c10" data-mod="gov" data-n="10" aria-labelledby="c10-h">
+  <header class="ch-h"><p class="eyebrow">Question 10 of 11</p><h2 id="c10-h">What happens when it is too slow?</h2></header>
   <div class="src">
     <ul class="plain"><li>A busy frame, like a night full of torches, can cost more than 33.3 ms.</li><li>A small controller, the <b>governor</b>, looks at what the last frame cost and picks one of 14 detail levels. Cheap-to-lose things go first (corner shade, the water mirror), resolution last.</li><li>When the frame is light again it climbs back one level at a time.</li></ul>
     <p class="remember"><span class="lbl">Remember</span> Too slow: drop detail a notch. Fast again: climb back.</p>
-    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="gov.l0">56.4</b> to <b data-fill="gov.l13">25.1</b><small>ms, level 0 to level 13 (model)</small></span><span class="costt">One fixed camera, in the model. The price is a blockier picture for a few frames.</span></p>
-    <details class="more"><summary>Details</summary><div class="more-in"><p>These bars come from builds with the governor compiled in. The 34.3 ms of the shipped setting in the next question is a different build with the governor off, so do not subtract one from the other.</p><p>Not verified: the order of levels 5, 6 and 7 is inferred from the table row in PICO.md.</p></div></details>
+    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="gov.l0">56.8</b> to <b data-fill="gov.l13">25.3</b><small>ms, level 0 to level 13 (model)</small></span><span class="costt">One fixed camera, in the model. The price is a blockier picture for a few frames.</span></p>
+    <details class="more"><summary>Details</summary><div class="more-in"><p>These bars come from builds with the governor compiled in. The 32.5 ms of the shipped setting in the next question is a different build with the governor off, so do not subtract one from the other.</p><p>Not verified: the order of levels 5, 6 and 7 is inferred from the table row in PICO.md.</p></div></details>
   </div>
 </section>
-<section class="mod qa lesson" id="c10" data-mod="proof" data-n="10" aria-labelledby="c10-h">
-  <header class="ch-h"><p class="eyebrow">Question 10 of 10</p><h2 id="c10-h">How do we know any of this?</h2></header>
+<section class="mod qa lesson" id="c11" data-mod="proof" data-n="11" aria-labelledby="c11-h">
+  <header class="ch-h"><p class="eyebrow">Question 11 of 11</p><h2 id="c11-h">How do we know any of this?</h2></header>
   <div class="src">
     <ul class="plain"><li>What is <b>measured</b>: the pictures, counts and checks come from the real engine running on a Mac.</li><li>What is <b>modelled</b>: every time on the Pico 2. An emulator (QEMU) counts the instructions the chip would run, and they are turned into milliseconds at 250 MHz.</li><li>No board has run the game.</li></ul>
     <p class="remember"><span class="lbl">Remember</span> Counts are measured. Times are a model. No board has run it yet.</p>
-    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="far.on">33.0</b><small>ms median, still frame (model)</small></span><span class="costt">The target is 33.3 ms and the 95th percentile is <span data-fill="far.p95">42.2</span> ms. The governor exists to close that gap, and it too is only tested in the model.</span></p>
+    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="far.on">32.5</b><small>ms median, still frame (model)</small></span><span class="costt">The target is 33.3 ms and the 95th percentile is <span data-fill="far.p95">42.4</span> ms. The governor exists to close that gap, and it too is only tested in the model.</span></p>
     <details class="more"><summary>Details</summary><div class="more-in"><p>The model: QEMU Cortex-M33 instruction counts, with drawing at 1.5 cycles an instruction (code in fast RAM) and the rest at 4.4 (code in flash). PICO.md says the model likely under-counts flash stalls. The 250 MHz is an overclock; stock is 150 and nothing here was measured at 150.</p></div></details>
   </div>
 </section>

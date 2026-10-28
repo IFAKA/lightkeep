@@ -28,7 +28,7 @@ ok(existsSync(join(dist, 'how', 'index.html')), 'dist/how/index.html exists (pag
 if (existsSync(join(dist, 'how', 'index.html'))) {
   const hh = readFileSync(join(dist, 'how', 'index.html'), 'utf8'), home = readFileSync(join(dist, 'index.html'), 'utf8');
   ok(/<h1/.test(hh) && /<main/.test(hh) && /<title>[^<]+/.test(hh) && /name="description"/.test(hh), 'how: h1, main, title, description');
-  for (let i = 1; i <= 10; i++) ok(new RegExp(`id="c${i}"`).test(hh), `how: chapter c${i} present`);
+  for (let i = 1; i <= 11; i++) ok(new RegExp(`id="c${i}"`).test(hh), `how: chapter c${i} present`);
   ok(/id="recap"/.test(hh) && /id="notify"/.test(hh), 'how: recap and notify present');
   ok(!/id="(speed|proof|dirty|textures|teardown|budget)"/.test(home) && /href="\/how"/.test(home), 'game page has no under-the-hood modules and links to /how');
   ok(!/google-analytics|gtag|segment\.com|plausible|fbq/.test(hh), 'how: no tracking snippets');

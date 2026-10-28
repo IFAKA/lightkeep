@@ -9,7 +9,7 @@ mkdirSync(out, { recursive: true });
 const SIZES = [[1440, 800], [1280, 720], [1920, 1080], [390, 844]];
 const PAGES = [
   { path: '/', tag: 'game', ids: ['top', 'live', 'build', 'answers', 'made', 'notify'], chapters: false },
-  { path: '/how', tag: 'how', ids: ['top', ...Array.from({ length: 10 }, (_, i) => 'c' + (i + 1)), 'recap', 'notify'], chapters: true },
+  { path: '/how', tag: 'how', ids: ['top', ...Array.from({ length: 11 }, (_, i) => 'c' + (i + 1)), 'recap', 'notify'], chapters: true },
 ];
 // what must be fully visible, per section: heading, the visual, the control
 const PARTS = {

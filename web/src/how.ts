@@ -20,7 +20,7 @@ document.getElementById('notify-form')?.addEventListener('submit', (e) => {
 type Init = (stage: HTMLElement) => Promise<boolean | void>;
 const loaders: Record<string, () => Promise<{ default: Init }>> = {
   budget: () => import('./modules/budget'), teardown: () => import('./modules/teardown'), world: () => import('./modules/world'),
-  far: () => import('./modules/far'), ending: () => import('./modules/ending'), dirty: () => import('./modules/dirty'),
+  far: () => import('./modules/far'), fovea: () => import('./modules/fovea'), ending: () => import('./modules/ending'), dirty: () => import('./modules/dirty'),
   textures: () => import('./modules/textures'), ray: () => import('./modules/ray'), gov: () => import('./modules/gov'), proof: () => import('./modules/proof'),
 };
 
@@ -34,7 +34,7 @@ const seen = new Set<number>(), answered = new Set<number>(), done = new Set<num
 const pips: HTMLAnchorElement[] = [];
 const railT = document.getElementById('rail-t')!;
 const pipList = document.getElementById('pips')!;
-for (let i = 1; i <= 10; i++) {
+for (let i = 1; i <= 11; i++) {
   const a = h('a', { href: '#c' + i, 'aria-label': `Question ${i}`, title: `Question ${i}` }, h('i'));
   pipList.append(h('li', {}, a)); pips.push(a);
 }
@@ -45,7 +45,7 @@ function rail(cur: number) {
     a.classList.toggle('known', known.has(n)); a.classList.toggle('seen', !known.has(n) && seen.has(n));
     if (n === cur) a.setAttribute('aria-current', 'step'); else a.removeAttribute('aria-current');
   });
-  railT.innerHTML = `You know <b>${known.size}</b> of 10`;
+  railT.innerHTML = `You know <b>${known.size}</b> of 11`;
 }
 
 /* ---- the lessons ---- */
@@ -128,7 +128,7 @@ function build(sec: HTMLElement): Lesson {
     L.stage = k;
     [s1, s2, s3, s4].forEach((s, i) => { s.hidden = i + 1 !== k; });
     tabs.forEach((t, i) => t.setAttribute('aria-selected', String(i + 1 === k)));
-    bBack.disabled = k === 1; bFwd.textContent = n === 10 && k === 4 ? 'Explain it back' : NEXT[k - 1];
+    bBack.disabled = k === 1; bFwd.textContent = n === 11 && k === 4 ? 'Explain it back' : NEXT[k - 1];
     if (k === 1) pic.redraw();
     if (k === 3) void mount().then(() => go(step));
     if (k === 4) { done.add(n); rail(n); }
