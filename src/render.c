@@ -60,6 +60,12 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #ifndef LK_MIP_T
 #define LK_MIP_T 8                         /* blocks: past this a texel is under a pixel, so color() reads the mean of a 2x2 of texels (a mip level without a table: RAM is full), not one of them (a far field sparkled in motion); 0 or less: off */
 #endif
+#ifndef LK_FAR_RICH
+#define LK_FAR_RICH 1                      /* 1: the far view reads as land: a steep cell (a step of FAR_ROCK blocks or more to the cell the ray came from, or to a neighbour under a top) is rock, and a lush or grass cell may hold a tree's dark crown (a hash of the cell: no blocks stored); 0: one flat colour a kind */
+#endif
+#ifndef FAR_ROCK
+#define FAR_ROCK 3
+#endif
 #ifndef LK_FOVEA_PATCH
 #define LK_FOVEA_PATCH 1                   /* 1: in the outer band of the screen (an ellipse past LK_FOVEA_R percent of the half-diagonal squared) a coarse cell is filled from its corners wherever the four hits are of alike depth, as the governor's level 5 does for the whole picture: the eye sees little at the edge (Guenter 2012) and the fill is the same colours each frame, so it does not flicker; the centre keeps today's rule. 0: off. Not water or a swaying plant (a sway marks few rectangles dirty: marches frame 727). Measured without the governor (prof.sh --flags -DLK_GOV=0): still +1%, walk -4%, turn -7%, tree -11% */
 #endif
@@ -3485,7 +3491,7 @@ static __attribute__((noinline)) bool far_trace(float ox, float oy, float oz, fl
     float tdx = (float)FAR_S * (idx < 0 ? -idx : idx), tdz = (float)FAR_S * (idz < 0 ? -idz : idz);
     int ax = cx - far_cx0, az = cz - far_cz0;                       /* the cell in the ring: 0..FAR_C - 1; its slot's column and row (a step wraps them) */
     int mx = far_slot(cx, 0), mz = far_slot(0, cz);
-    int face = 1, g;
+    int face = 1, g, gp = 0;                                        /* (gp: the byte of the cell the ray came from) */
     float yin = oy + dy * tin;
     const bool down = dy < 0;
     uint32_t nsteps = 0;
@@ -3508,7 +3514,7 @@ static __attribute__((noinline)) bool far_trace(float ox, float oy, float oz, fl
             }
         }
         if (!down && yout > top) { FAR_COST_ADD(nsteps, 0); return false; }  /* rising out over the ground */
-        yin = yout; tin = tout;
+        yin = yout; tin = tout; gp = g;
         if (xs) { ax += sx; mx += sx; mx = mx < 0 ? mx + FAR_C : mx >= FAR_C ? mx - FAR_C : mx; tnx += tdx; face = 0; }
         else    { az += sz; mz += sz * FAR_C; mz = mz < 0 ? mz + FAR_C * FAR_C : mz >= FAR_C * FAR_C ? mz - FAR_C * FAR_C : mz; tnz += tdz; face = 3; }
     }
@@ -3521,11 +3527,35 @@ static __attribute__((noinline)) bool far_trace(float ox, float oy, float oz, fl
     int kind = g & 7, water = g >> 3 == 1, tb = water ? WATER : far_blk[kind];     /* (a side is the top's own kind, darker: a hill seen from far is one colour, not its dirt's steps) */
     if (water) face = 1;
     int lv = kind == FAR_DRY ? LOOK_DRY : kind == FAR_COLD ? LOOK_COLD : kind == FAR_LUSH ? LOOK_LUSH : 0;
+    bool rock = false;
+#if LK_FAR_RICH
+    if (!water && tb != SNOW) {
+        const int h0 = (g >> 3) + 20;
+        int step = 0;
+        if (face != 1) { if (gp && (gp >> 3) >= 2) { step = h0 - ((gp >> 3) + 20); if (step < 0) step = -step; } else if (gp == 0) step = 0; }
+        else {                                                      /* a top: the steepest way down to a neighbour, over a ring that wraps */
+            const int mxl = mx == 0 ? FAR_C - 1 : mx - 1, mxr = mx == FAR_C - 1 ? 0 : mx + 1, mzb = mz, mzu = mzb == 0 ? FAR_C * FAR_C - FAR_C : mzb - FAR_C, mzd = mzb == FAR_C * FAR_C - FAR_C ? 0 : mzb + FAR_C;
+            const int nb[4] = {far_g[mzb + mxl], far_g[mzb + mxr], far_g[mzu + mx], far_g[mzd + mx]};
+            for (int i = 0; i < 4; i++) if (nb[i] >> 3 >= 2) { int d = h0 - ((nb[i] >> 3) + 20); if (d < 0) d = -d; if (d > step) step = d; }
+        }
+        rock = step >= FAR_ROCK;
+        if (rock) { tb = STONE; lv = 0; }
+        else if (face == 1 && (kind == FAR_LUSH || kind == FAR_GRASS)) {   /* a tree's crown: a round of 2 blocks across at a place of the cell's own, in 1 cell of 2 (lush) or 1 of 4 */
+            const int wx = far_cx0 + ax, wz = far_cz0 + az;
+            uint32_t h = (uint32_t)wx * 0x9E3779B1u ^ (uint32_t)wz * 0x85EBCA77u; h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 13;
+            if ((h & (kind == FAR_LUSH ? 1u : 3u)) == 0) {
+                const float qx = ox + dx * tin - (float)(wx * FAR_S) - (1.0f + (float)(h >> 8 & 3) * (2.0f / 3.0f)), qz = oz + dz * tin - (float)(wz * FAR_S) - (1.0f + (float)(h >> 12 & 3) * (2.0f / 3.0f));
+                if (qx * qx + qz * qz < 1.0f) tb = LEAVES;
+            }
+        }
+    }
+#endif
     int lvl = sky_S > 7 ? 7 : sky_S, row = look_row[tb] - 1;
     if (tb == WATER || tb == SAND || tb == SNOW) lv = 0;
     s->b = tb; s->face = face; s->k = lk[lvl];
     if (wet_k < 256 && lvl >= sky_S && !water) s->k = s->k * wet_k >> 8;
     if (face != 1) s->k = s->k * 7 >> 3;
+    if (rock) s->k = s->k * 3 >> 2;                                 /* (a cliff and a steep slope: darker than the ground it stands on, so a hill has relief) */
     s->tg = 0; s->t = (int)(tin * (float)ONE); s->wa = 32; s->wd = s->wk = s->wu = 0; s->cov = 32;
     s->u = s->v = 4 << FX;                                          /* (one texel for the whole class: the picture is flat) */
     s->under = 0;
