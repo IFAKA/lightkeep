@@ -4438,7 +4438,7 @@ static inline bool flat4(const samp_t *A, const samp_t *B, const samp_t *C, cons
     const int gl = outer && GOV_LVL < 5 && A->key && B->key && C->key && D->key && A->b != WATER && B->b != WATER && C->b != WATER && D->b != WATER
                    && !((bflag[A->b] | bflag[B->b] | bflag[C->b] | bflag[D->b]) & F_CROSS) ? 5 : GOV_LVL;
 #else
-    const int gl = GOV_LVL;
+    const int gl = GOV_LVL; (void)outer;
 #endif
     /* (the governor's resolution step: 0 is the full picture, 4 a shadow's edge does not split a cell, 5 to 7 flat wherever the depths are alike) */
     const unsigned ign = (unsigned)(LK_L4MASK | 1u << 27) | (gl >= 5 ? ~0u : 0u);   /* (key bits that may differ: light, a sun shadow; from 5 all of them) */
