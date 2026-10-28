@@ -3546,7 +3546,7 @@ static __attribute__((noinline)) bool far_trace(float ox, float oy, float oz, fl
     int lv = kind == FAR_DRY ? LOOK_DRY : kind == FAR_COLD ? LOOK_COLD : kind == FAR_LUSH ? LOOK_LUSH : 0;
     bool rock = false;
 #if LK_FAR_RICH
-    if (!water && tb != SNOW) {
+    if (!water && tb != SNOW && tin < (float)(FAR_FOG - 10)) {   /* (the last 10 blocks are all haze: no relief to show) */
         const int h0 = (g >> 3) + 20;
         int step = 0;
         if (face != 1) { if (gp && (gp >> 3) >= 2) { step = h0 - ((gp >> 3) + 20); if (step < 0) step = -step; } else if (gp == 0) step = 0; }
@@ -3554,7 +3554,7 @@ static __attribute__((noinline)) bool far_trace(float ox, float oy, float oz, fl
             const int mxl = mx == 0 ? FAR_C - 1 : mx - 1, mxr = mx == FAR_C - 1 ? 0 : mx + 1, mzb = mz, mzu = mzb == 0 ? FAR_C * FAR_C - FAR_C : mzb - FAR_C, mzd = mzb == FAR_C * FAR_C - FAR_C ? 0 : mzb + FAR_C;
             const int nb[4] = {far_g[mzb + mxl], far_g[mzb + mxr], far_g[mzu + mx], far_g[mzd + mx]};
             int up = 0, dn = 0;                                      /* (a slope has a way up and a way down; the edge of a flat top has only a way down: still grass) */
-            for (int i = 0; i < 4; i++) if (nb[i] >> 3 >= 2) { int d = h0 - ((nb[i] >> 3) + 20); if (d < 0) { if (-d > up) up = -d; } else if (d > dn) dn = d; }
+            for (int i = 0; i < 4; i++) if (nb[i] >> 3 >= 2) { int d = h0 - ((nb[i] >> 3) + 20); if (d < 0) { if (-d > up) up = -d; } else if (d > dn) dn = d; if (up >= FAR_ROCK && dn >= FAR_ROCK) break; }
             step = up < dn ? up : dn;
         }
         rock = step >= FAR_ROCK;
