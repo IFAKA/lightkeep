@@ -60,6 +60,12 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #ifndef LK_MIP_T
 #define LK_MIP_T 8                         /* blocks: past this a texel is under a pixel, so color() reads the mean of a 2x2 of texels (a mip level without a table: RAM is full), not one of them (a far field sparkled in motion); 0 or less: off */
 #endif
+#ifndef LK_FOVEA_PATCH
+#define LK_FOVEA_PATCH 1                   /* 1: in the outer band of the screen (an ellipse past LK_FOVEA_R percent of the half-diagonal squared) a coarse cell is filled from its corners wherever the four hits are of alike depth, as the governor's level 5 does for the whole picture: the eye sees little at the edge (Guenter 2012) and the fill is the same colours each frame, so it does not flicker; the centre keeps today's rule. 0: off. Not water or a swaying plant (a sway marks few rectangles dirty: marches frame 727). Measured without the governor (prof.sh --flags -DLK_GOV=0): still +1%, walk -4%, turn -7%, tree -11% */
+#endif
+#ifndef LK_FOVEA_R
+#define LK_FOVEA_R 30
+#endif
 #define CG  (2 * G)                        /* a coarse cell's rays */
 #ifndef LK_EDGE2
 #define LK_EDGE2 1                         /* in a cell of G rays that is not flat, a ray midway between two corners that share a key is not traced: the edge's value between them (cell()) */
@@ -4376,9 +4382,16 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
 #ifndef LK_L4MASK
 #define LK_L4MASK (7u << 8 | 1u << 30 | 1u << 31)   /* the key bits that are light only (level, cloud shadow, torch; the sun shadow, bit 27, below): corners that differ in no others are one face, and the cell blends the light */
 #endif
-static inline bool flat4(const samp_t *A, const samp_t *B, const samp_t *C, const samp_t *D)
+static inline bool flat4(const samp_t *A, const samp_t *B, const samp_t *C, const samp_t *D, bool outer)
 {
-    const int gl = GOV_LVL;                                     /* (the governor's resolution step: 0 is the full picture, 4 a shadow's edge does not split a cell, 5 to 7 flat wherever the depths are alike) */
+#if LK_FOVEA_PATCH
+    /* (the outer band: the governor's level 5, any four hits of alike depth are one patch; not water or a swaying plant, whose frames change the picture past the rectangles a sway marks dirty: marches frame 727) */
+    const int gl = outer && GOV_LVL < 5 && A->key && B->key && C->key && D->key && A->b != WATER && B->b != WATER && C->b != WATER && D->b != WATER
+                   && !((bflag[A->b] | bflag[B->b] | bflag[C->b] | bflag[D->b]) & F_CROSS) ? 5 : GOV_LVL;
+#else
+    const int gl = GOV_LVL;
+#endif
+    /* (the governor's resolution step: 0 is the full picture, 4 a shadow's edge does not split a cell, 5 to 7 flat wherever the depths are alike) */
     const unsigned ign = (unsigned)(LK_L4MASK | 1u << 27) | (gl >= 5 ? ~0u : 0u);   /* (key bits that may differ: light, a sun shadow; from 5 all of them) */
     if ((((unsigned)(A->key ^ B->key) | (unsigned)(A->key ^ C->key) | (unsigned)(A->key ^ D->key)) & ~ign) != 0) return false;
     if (gl < 4) { int n27 = ((A->key >> 27) & 1) + ((B->key >> 27) & 1) + ((C->key >> 27) & 1) + ((D->key >> 27) & 1); if (n27 == 2) return false; }   /* (a sun shadow's edge across the cell, two against two: the cell splits; one against three it blends, the odd corner's spot) */
@@ -4419,7 +4432,9 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
     const int ja = gc * CG, jb = ja + G, jc = ja + CG;           /* the rays' lines: top, middle, bottom */
     uint8_t split[NC];
     for (int k = k0 > 2 ? k0 - 2 : 0; k < (k1 + 2 < NC ? k1 + 2 : NC); k++) {   /* (a slice: the two cells each side too, the clearness taps below read their middles) */
-        split[k] = map || !flat4(&top_row[2 * k], &top_row[2 * k + 2], &bot_row[2 * k], &bot_row[2 * k + 2]);
+        const int ex = 2 * k + 1 - NC, fy = 2 * gc + 1 - RH / CG;           /* (the cell from the centre, in half cells: outer when its ellipse is past LK_FOVEA_R percent) */
+        const bool outer = (ex * ex * (RH / CG) * (RH / CG) + fy * fy * NC * NC) * 100 > LK_FOVEA_R * NC * NC * (RH / CG) * (RH / CG);
+        split[k] = map || !flat4(&top_row[2 * k], &top_row[2 * k + 2], &bot_row[2 * k], &bot_row[2 * k + 2], outer);
         ST(C4);
         if (!split[k]) ST(F4); else if (!map) ST_WHY(S4, &top_row[2 * k], &top_row[2 * k + 2], &bot_row[2 * k], &bot_row[2 * k + 2]);
         if (split[k]) {
