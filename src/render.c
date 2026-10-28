@@ -3536,10 +3536,12 @@ static __attribute__((noinline)) bool far_trace(float ox, float oy, float oz, fl
         else {                                                      /* a top: the steepest way down to a neighbour, over a ring that wraps */
             const int mxl = mx == 0 ? FAR_C - 1 : mx - 1, mxr = mx == FAR_C - 1 ? 0 : mx + 1, mzb = mz, mzu = mzb == 0 ? FAR_C * FAR_C - FAR_C : mzb - FAR_C, mzd = mzb == FAR_C * FAR_C - FAR_C ? 0 : mzb + FAR_C;
             const int nb[4] = {far_g[mzb + mxl], far_g[mzb + mxr], far_g[mzu + mx], far_g[mzd + mx]};
-            for (int i = 0; i < 4; i++) if (nb[i] >> 3 >= 2) { int d = h0 - ((nb[i] >> 3) + 20); if (d < 0) d = -d; if (d > step) step = d; }
+            int up = 0, dn = 0;                                      /* (a slope has a way up and a way down; the edge of a flat top has only a way down: still grass) */
+            for (int i = 0; i < 4; i++) if (nb[i] >> 3 >= 2) { int d = h0 - ((nb[i] >> 3) + 20); if (d < 0) { if (-d > up) up = -d; } else if (d > dn) dn = d; }
+            step = up < dn ? up : dn;
         }
         rock = step >= FAR_ROCK;
-        if (rock) { tb = STONE; lv = 0; }
+        if (rock) { tb = tb == SAND ? SANDSTONE : STONE; lv = 0; }
         else if (face == 1 && (kind == FAR_LUSH || kind == FAR_GRASS)) {   /* a tree's crown: a round of 2 blocks across at a place of the cell's own, in 1 cell of 2 (lush) or 1 of 4 */
             const int wx = far_cx0 + ax, wz = far_cz0 + az;
             uint32_t h = (uint32_t)wx * 0x9E3779B1u ^ (uint32_t)wz * 0x85EBCA77u; h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 13;
