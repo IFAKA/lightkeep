@@ -170,6 +170,9 @@ static uint16_t gov_farw8;                 /* (in units of 8 insns) what the far
 #ifndef FAR_FOG
 #define FAR_FOG 56                         /* blocks: the fog is whole here (the far view's edge) */
 #endif
+#ifndef LK_FOG_AERIAL
+#define LK_FOG_AERIAL 1                    /* 1: the open day's haze closes late and fast (fog_ease), so the far land's relief shows; 0: the smoothstep everywhere */
+#endif
 #define FOG_START 30                       /* the air's fog begins here, in % of the view distance (the old straight ramp began at 50) */
 
 RSH uint8_t  tex[NBLOCK - 1][4][8][8];         /* [block - 1][face: x, top, bottom, z][v from the bottom][u]: an index into the block's palette */
@@ -713,6 +716,7 @@ RSH struct {
     uint16_t sky, fogc, fogu, fogs, sunc;   /* fogc: the view's (a cave's dark when in one); fogu: the dark where rock covers and no daylight reaches; fogs: the scatter's golden fog (the ray toward the sun); sunc: the sun's glare for the water's streak */
     float fog_mul, fog_sub;
     int fog_t0;                            /* depth where the fog starts */
+    int fog_soft;                          /* 16: open air, the haze's aerial curve (fog_ease); less as a cave takes over (mood.cave), 0 under water and on the map */
     bool far;                              /* the far view is drawn (open air, not the map, not in a cave) */
     bool map;                              /* the map view: ex, ey, ez the middle of the picture's plane */
     float lo[3], hi[3], inv[3];            /* its box, and 1 / the rays' direction */
@@ -923,7 +927,19 @@ void draw_creature(uint16_t *fb, int x, int y, int sc, int type, const pet_t *pe
 
 /* Fog from the ray's length: 0 to 32, eased in and out (smoothstep of the straight ramp), so it starts as a faint depth cue, no
  * step where it begins, and is whole where the drawing ends: the far land never shows it stops. */
-static inline int fog_ease(int f) { return f <= 0 ? 0 : f >= 32 ? 32 : f * f * (96 - 2 * f) >> 10; }
+static inline int fog_ease(int f)
+{
+    if (f <= 0) return 0;
+    if (f >= 32) return 32;
+    const int o = f * f * (96 - 2 * f) >> 10;
+#if LK_FOG_AERIAL
+    if (cam.fog_soft && f > 9) {      /* (open day: the smoothstep's first 9 steps (20 blocks: the window's edge, as it was), then a gentle slope and a steep close at the far view's edge: a hill 30 to 45 blocks off keeps its light and dark, 0.28 to 0.56 of the haze against 0.47 to 0.88; a cave's air takes over in 16 steps) */
+        const int d = f - 9, e = 6 + (d * 23 >> 6) + d * d * d * 3 / 2048;
+        return o + ((e > 32 ? 32 : e) - o) * cam.fog_soft / 16;
+    }
+#endif
+    return o;
+}
 
 static int fog_of(int t)
 {
@@ -2659,6 +2675,7 @@ void cam_setup(void)
 #endif
         ;
     cam.fog_t0 = cam.map ? TCAP : (int)(cam.fog_sub / cam.fog_mul);
+    cam.fog_soft = cam.map || cam.skip == WATER ? 0 : 16 - (mood.cave > 16 ? 16 : mood.cave);
     cam.fogs = cam.fogc;                                   /* the scatter's fog: only the open day's air takes it */
     cam.sunc = RGB565(255, 234, 192);                      /* the sun's glare in the water (the streak): white-gold at noon, gold the lower the sun */
     if (sun_on) {
@@ -3300,7 +3317,7 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
     if (ap && k < 32) k += (32 - k) / 3;              /* an apple's skin shines: its red still red in a crown's shade */
     uint16_t c;
     if (ap) c = (const uint16_t[]){0, RGB565(214, 40, 32), RGB565(255, 170, 140), RGB565(90, 60, 30)}[ap];
-    else if (mip) c = avg565(avg565(tex_pal[po + tx[0]], tex_pal[po + tx[1]]), avg565(tex_pal[po + tx[mstep]], tex_pal[po + tx[mstep + 1]]));
+    else if (mip) c = avg565(tex_pal[po + tx[0]], tex_pal[po + tx[mstep + 1]]);   /* (two taps on the diagonal) */
     else c = tex_pal[po + *tx];   /* a ripe apple: red, its shine, its stalk */
     bool line = false;
     if (tg) {
