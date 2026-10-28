@@ -57,6 +57,9 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #ifndef LK_FLAT_FAR
 #define LK_FLAT_FAR 8                      /* a coarse cell is filled from its corners only up to this many blocks (camera depth) */
 #endif
+#ifndef LK_MIP_T
+#define LK_MIP_T 8                         /* blocks: past this a texel is under a pixel, so color() reads the mean of a 2x2 of texels (a mip level without a table: RAM is full), not one of them (a far field sparkled in motion); 0 or less: off */
+#endif
 #define CG  (2 * G)                        /* a coarse cell's rays */
 #ifndef LK_EDGE2
 #define LK_EDGE2 1                         /* in a cell of G rays that is not flat, a ray midway between two corners that share a key is not traced: the edge's value between them (cell()) */
@@ -3246,12 +3249,16 @@ static inline uint16_t outline_of(uint16_t c)
    where the shape turns (light, ambient occlusion). */
 static const uint8_t wtex[NBLOCK] = {[SNOW] = 2};
 
+static inline uint16_t avg565(uint16_t a, uint16_t b) { return (uint16_t)((((a ^ b) & 0xF7DEu) >> 1) + (a & b)); }
+
 static inline __attribute__((always_inline)) uint16_t color(int b, int po, int face, int k, int tg, int u, int v, int t)
 {
     int tu = (u >> FX) & 7, tv = (v >> FX) & 7, cu = tu, cv = tv;   /* c: the block's own texel (its cracks) */
     int m = grown[b][face], pt = po >> 12 & 3, ap = po >> 14 & 1;    /* pt: the land's own layout (grass, leaves); ap: a ripe apple's texel */
     po &= 4095;
     const uint8_t *tx;
+    bool mip = false;
+    int mstep = 8;                                     /* (a 2x2 of texels: the row's stride) */
     if (m) {
         int U = (u >> (FX - 1)) + cam.tu0[face] * 2, V = (v >> (FX - 1)) + cam.tv0[face] * 2;
         if (ap) ap = apple_px(U, V);
@@ -3264,18 +3271,25 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
             else if (m == G_BEDS) V += (V >> 4) * 11;     /* each block's height its own beds */
             else if (m == G_UNDER) V = (V & 7) + (int)(h >> 4);
         } else if (m != G_RING) V += (U >> 4) * 5 + (V >> 4) * 11;   /* bark: each block's another stretch of the same fissures */
-        tx = &tex[grown_tile(b, m)][0][0][0] + ((V & 15) << 4) + (U & 15);
+        mip = LK_MIP_T > 0 && t > LK_MIP_T * ONE;
+        tx = &tex[grown_tile(b, m)][0][0][0] + ((V & (mip ? 14 : 15)) << 4) + (U & (mip ? 14 : 15));
+        mstep = 16;
     } else {
         if (wtex[b]) {
             uint32_t h = (uint32_t)((u >> FX) + cam.tu0[face]) * 0x9E3779B1u ^ (uint32_t)((v >> FX) + cam.tv0[face]) * 0x85EBCA77u;
             h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12;
             tu = (int)(h & 7); tv = (int)(h >> 3 & 7);
         }
+        mip = LK_MIP_T > 0 && t > LK_MIP_T * ONE;
+        if (mip) { tu &= 6; tv &= 6; }
         tx = &tex[b - 1][face][tv][tu];
         ap = 0;
     }
     if (ap && k < 32) k += (32 - k) / 3;              /* an apple's skin shines: its red still red in a crown's shade */
-    uint16_t c = ap ? (const uint16_t[]){0, RGB565(214, 40, 32), RGB565(255, 170, 140), RGB565(90, 60, 30)}[ap] : tex_pal[po + *tx];   /* a ripe apple: red, its shine, its stalk */
+    uint16_t c;
+    if (ap) c = (const uint16_t[]){0, RGB565(214, 40, 32), RGB565(255, 170, 140), RGB565(90, 60, 30)}[ap];
+    else if (mip) c = avg565(avg565(tex_pal[po + tx[0]], tex_pal[po + tx[1]]), avg565(tex_pal[po + tx[mstep]], tex_pal[po + tx[mstep + 1]]));
+    else c = tex_pal[po + *tx];   /* a ripe apple: red, its shine, its stalk */
     bool line = false;
     if (tg) {
         int fu = (u >> (FX - 2)) & 31, fv = (v >> (FX - 2)) & 31;   /* 1/32 of a block */
