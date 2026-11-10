@@ -35,3 +35,7 @@ The board: `pico/` in console-core (`pico/bench.sh`, `pico/FIRST_RUN.md`).
 
 ## Layout
 - `src/` the game, `checks/` one driver per check (`checks.list` says how each runs), `web/` the browser page.
+
+## Support
+
+If this project helps you, you can support it on Ko-fi: https://ko-fi.com/zfaka
