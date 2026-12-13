@@ -5,7 +5,7 @@ The game as it is now: DESIGN.md.
 
 This repo holds the game (`src/`), its checks (`checks/hal_*.c`, one driver each).
 The platform (`include/`, `core/`, the hosts in `hal/`, `pico/`, `console.mk`) is the **console-core** repo.
-It must sit at `../../tools/console-core` (from a lane: four folders further up), or pass `CONSOLE=<path>` to make.
+It must sit next to this repo, at `../console-core` (lanes find it from their own folders), or pass `CONSOLE=<path>` to make.
 
 ## Run it on your Mac
 1. `xcode-select --install` (compiler), `brew install sdl2` (window).
@@ -13,6 +13,7 @@ It must sit at `../../tools/console-core` (from a lane: four folders further up)
    In the world click the window to capture the mouse. Closing the window saves (`./saves/`).
    If the window opens but takes no keys or clicks (a program started from a terminal or tmux can get such a window),
    start it as a real macOS app instead: `make sdl-lk && ./play-mac.sh`.
+   On a real Pico 2 on USB with no screen: flash the `-DLINK=ON` build once (console-core PICO.md, "Play over USB"), then `./play-mac.sh pico`.
 3. Test: `make test-lk` (all checks in parallel, passes cached). Screens of a scripted session: `make shots && build/shots /tmp/s`.
 
 Game in short: wood, crafting table, wood/stone/iron tools, torches, furnace, farming, boars for food, the land's hungry
