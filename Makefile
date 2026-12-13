@@ -4,7 +4,7 @@
 # Run make from this folder; every binary goes to build/.
 
 # Where the console is: a repo sits at games/console/NAME, a lane at games/console/.lanes/NAME/LANE.
-CONSOLE ?= $(abspath $(or $(wildcard ../../tools/console-core),$(wildcard ../../../../tools/console-core),$(error console-core not found: make CONSOLE=<path of console-core>)))
+CONSOLE ?= $(abspath $(or $(wildcard ../console-core),$(wildcard ../../../console-core),$(wildcard ../../../../console-core),$(error console-core not found: make CONSOLE=<path of console-core>)))
 GAMEINC := -Isrc
 # Block-world game knobs, e.g.  make sdl-lk LK="-DLK_VIEW_W=240 -DLK_VIEW_H=160"
 LK      ?=
