@@ -4275,6 +4275,56 @@ static inline void fine_mark(int i0, int j0, int S, bool on)
 #define FINE_ON 0
 #endif
 
+#if FINE_ON
+/* The patch's flat cell, drawn per pixel. Out of line and out of the SRAM (not LK_HOT): inlined in each of cell()'s three callers it
+   was 2 KB of SRAM the USB-link build did not have. (tint_setup(A) was done by the caller.) */
+static __attribute__((noinline)) void fine_flat(uint16_t *fb, const int S, const int LS, const bool coarse, int i0, int j0,
+                                                const samp_t *A, const samp_t *B, const samp_t *C, const samp_t *D, const bool lerp)
+{
+    samp_t m;
+    if (lerp) m = *A;
+#if LK_PERSP
+    float pw[4], pU[4], pV[4];
+    if (coarse) {
+        const samp_t *q[4] = {A, B, C, D};
+        for (int c = 0; c < 4; c++) { float iw = 1.0f / (float)(q[c]->t > 0 ? q[c]->t : 1); pw[c] = iw; pU[c] = (float)q[c]->u * iw; pV[c] = (float)q[c]->v * iw; }
+    }
+#endif
+    fine_mark(i0, j0, S, false);
+            const int DN = 4 * S, SH = 2 * LS + 4;
+            for (int py = 0; py < 2 * S; py++) {
+                const int y = 2 * j0 + py + VY;            /* (the screen row) */
+                if (y < plot_y0 || y >= plot_y1) continue;
+                uint16_t *row = fb + y * SCREEN_W + VX + 2 * i0;
+                const int fy = 2 * py - 1 < 0 ? 0 : 2 * py - 1;
+                for (int px = 0; px < 2 * S; px++) {
+                    const int fx = 2 * px - 1 < 0 ? 0 : 2 * px - 1;
+                    const int wa = (DN - fx) * (DN - fy), wb = fx * (DN - fy), wc = (DN - fx) * fy, wd = fx * fy;
+                    int t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> SH;
+                    int pu = (A->u * wa + B->u * wb + C->u * wc + D->u * wd) >> SH,
+                        pv = (A->v * wa + B->v * wb + C->v * wc + D->v * wd) >> SH;
+#if LK_PERSP
+                    if (coarse) {
+                        float fw = (pw[0] * (float)wa + pw[1] * (float)wb + pw[2] * (float)wc + pw[3] * (float)wd) * (1.0f / (float)(DN * DN));
+                        float fu = (pU[0] * (float)wa + pU[1] * (float)wb + pU[2] * (float)wc + pU[3] * (float)wd) * (1.0f / (float)(DN * DN));
+                        float fv = (pV[0] * (float)wa + pV[1] * (float)wb + pV[2] * (float)wc + pV[3] * (float)wd) * (1.0f / (float)(DN * DN));
+                        float ft = 1.0f / fw;
+                        t = (int)ft; pu = (int)(fu * ft); pv = (int)(fv * ft);
+                    }
+#endif
+                    if (lerp) {
+                        int k = A->k * wa + B->k * wb + C->k * wc + D->k * wd, f = ((k & (DN * DN - 1)) << 4) >> SH;
+                        m.k = (k >> SH) + (f > (((2 * i0 + px) * 7 + (2 * j0 + py) * 13) & 15));
+                        m.wd = (uint8_t)((A->wd * wa + B->wd * wb + C->wd * wc + D->wd * wd) >> SH);
+                        m.wk = (uint8_t)((A->wk * wa + B->wk * wb + C->wk * wc + D->wk * wd) >> SH);
+                        m.wu = (uint8_t)((A->wu * wa + B->wu * wb + C->wu * wc + D->wu * wd) >> SH);
+                        row[px] = tinted_body(&m, pu, pv, t);
+                    } else row[px] = tinted_body(A, pu, pv, t);
+                }
+            }
+}
+#endif
+
 static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S, const int LS, const int gr, const bool coarse, int i0, int j0, int ci, const int cs,
                                                        const samp_t *A, const samp_t *B, const samp_t *C, const samp_t *D, int wA, int wB, int wC, int wD,
                                                        unsigned rmask, bool map, bool part,
@@ -4330,38 +4380,7 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
 #endif
 #if FINE_ON
         if (fine && !cmask && !walls_any) {                 /* the centre patch: each ray's four pixels from the corners at the pixel's own spot (quarters of a ray; the first column and row clamp to the corner) */
-            fine_mark(i0, j0, S, false);
-            const int DN = 4 * S, SH = 2 * LS + 4;
-            for (int py = 0; py < 2 * S; py++) {
-                const int y = 2 * j0 + py + VY;            /* (the screen row) */
-                if (y < plot_y0 || y >= plot_y1) continue;
-                uint16_t *row = fb + y * SCREEN_W + VX + 2 * i0;
-                const int fy = 2 * py - 1 < 0 ? 0 : 2 * py - 1;
-                for (int px = 0; px < 2 * S; px++) {
-                    const int fx = 2 * px - 1 < 0 ? 0 : 2 * px - 1;
-                    const int wa = (DN - fx) * (DN - fy), wb = fx * (DN - fy), wc = (DN - fx) * fy, wd = fx * fy;
-                    int t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> SH;
-                    int pu = (A->u * wa + B->u * wb + C->u * wc + D->u * wd) >> SH,
-                        pv = (A->v * wa + B->v * wb + C->v * wc + D->v * wd) >> SH;
-#if LK_PERSP
-                    if (coarse) {
-                        float fw = (pw[0] * (float)wa + pw[1] * (float)wb + pw[2] * (float)wc + pw[3] * (float)wd) * (1.0f / (float)(DN * DN));
-                        float fu = (pU[0] * (float)wa + pU[1] * (float)wb + pU[2] * (float)wc + pU[3] * (float)wd) * (1.0f / (float)(DN * DN));
-                        float fv = (pV[0] * (float)wa + pV[1] * (float)wb + pV[2] * (float)wc + pV[3] * (float)wd) * (1.0f / (float)(DN * DN));
-                        float ft = 1.0f / fw;
-                        t = (int)ft; pu = (int)(fu * ft); pv = (int)(fv * ft);
-                    }
-#endif
-                    if (lerp) {
-                        int k = A->k * wa + B->k * wb + C->k * wc + D->k * wd, f = ((k & (DN * DN - 1)) << 4) >> SH;
-                        m.k = (k >> SH) + (f > (((2 * i0 + px) * 7 + (2 * j0 + py) * 13) & 15));
-                        m.wd = (uint8_t)((A->wd * wa + B->wd * wb + C->wd * wc + D->wd * wd) >> SH);
-                        m.wk = (uint8_t)((A->wk * wa + B->wk * wb + C->wk * wc + D->wk * wd) >> SH);
-                        m.wu = (uint8_t)((A->wu * wa + B->wu * wb + C->wu * wc + D->wu * wd) >> SH);
-                        row[px] = tinted_body(&m, pu, pv, t);
-                    } else row[px] = tinted_body(A, pu, pv, t);
-                }
-            }
+            fine_flat(fb, S, LS, coarse, i0, j0, A, B, C, D, lerp);
             return;
         }
 #endif
