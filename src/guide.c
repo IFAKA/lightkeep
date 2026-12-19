@@ -88,12 +88,9 @@ static void mark_label(int i, char *b, int n)
 
 static void name_of(int kind, int num, char *b, int n)
 {
-    static const char *const nm[] = {"BASE", "MARK", "WORLD START", "GRAVE", "BACK THE WAY I CAME", "PHOTO", "NEXT WONDER", "MY PLAN", "THE FALLEN STAR", "A PRESENT", "A NEW REGION"};
+    static const char *const nm[] = {"BASE", "MARK", "WORLD START", "GRAVE", "BACK THE WAY I CAME", "PHOTO", "A SPOT", "MY PLAN", "THE FALLEN STAR", "A PRESENT"};
     int i;
-    wonder_t w;
-    if (kind == SP_LIGHT && wonders_next(&w)) ui_fmt(b, n, "%s", wonder_name[w.kind]);
-    else if (kind == SP_PLAN && plan_on()) plan_text(b, n);
-    else if (kind == SP_REGION && num) ui_fmt(b, n, "A TOWN TO SET FOR LANTERNS");
+    if (kind == SP_PLAN && plan_on()) plan_text(b, n);
     else if (kind == SP_MARK && (i = mark_slot(num)) >= 0) mark_label(i, b, n);
     else if (kind == SP_BASE || kind == SP_MARK) ui_fmt(b, n, "%s %d", nm[kind], num);
     else ui_fmt(b, n, "%s", nm[kind]);
@@ -171,7 +168,6 @@ bool guide_to(int kind, int num, int x, int y, int z)
 {
     if (kind != SP_TRAIL && dist_to(x, z) <= ARRIVE && y - feet_y() < 4 && feet_y() - y < 4) return false;
     W.g = (target_t){(int16_t)x, (int16_t)z, (uint8_t)y, (uint8_t)kind, (uint8_t)num, 1};
-    if (kind == SP_LIGHT) SES.went_light = 1;
     trail(TK_ARROW, kind);
     return true;
 }
@@ -181,14 +177,11 @@ static void say(const char *s);
    the start), in one press; again: no marker. */
 void guide_next(void)
 {
-    int kind, x, y, z, n = 0, k[9][5];
+    int kind, x, y, z, n = 0, k[8][5];
     if (guide_on(&kind, &x, &z)) { guide_off(); sfx(SFX_BACK); return; }
-    wonder_t w;
     if (plan_on() && plan_spot(&x, &y, &z)) { int c[5] = {SP_PLAN, 0, x, y, z}; memcpy(k[n++], c, sizeof c); }
     if (sky_star_where(&x, &y, &z)) { int c[5] = {SP_STAR, 0, x, y, z}; memcpy(k[n++], c, sizeof c); }
     if (sky_gift_where(&x, &y, &z)) { int c[5] = {SP_GIFT, 0, x, y, z}; memcpy(k[n++], c, sizeof c); }
-    { int tw; if (march_goal(&x, &z, &tw)) { int c[5] = {SP_REGION, tw, x, feet_y(), z}; memcpy(k[n++], c, sizeof c); } }
-    if (wonders_next(&w)) { int c[5] = {SP_LIGHT, 0, w.x, w.y, w.z}; memcpy(k[n++], c, sizeof c); }
     {   /* the nearest spot the player marked: PLACES keeps them, the marker finds them */
         int best = -1;
         for (int i = MAX_BASES; i < MAX_SPOTS; i++)
@@ -282,7 +275,6 @@ void guide_tick(void)
     if (g->kind == SP_PLAN && !plan_on()) { g->on = 0; return; }
     if (g->kind == SP_STAR && !M.star_on) { g->on = 0; return; }
     { int x, y, z; if (g->kind == SP_GIFT && !sky_gift_where(&x, &y, &z)) { g->on = 0; return; } }
-    if (g->kind == SP_REGION) { if (dist_to(g->x, g->z) <= (g->num ? 6 : 60)) arrived(); return; }   /* the ground there is unknown: no height test */
     int dy = g->y - feet_y();
     if (dist_to(g->x, g->z) <= ARRIVE && dy < 4 && dy > -4) arrived();
 }
@@ -300,13 +292,12 @@ static const char *const icon_art[NSP][8] = {
     {".wwwwww.", ".w....w.", ".w.ss.w.", ".w.ss.w.", ".w....w.", ".w.ss.w.", ".w....w.", ".wwwwww."},   /* the plan: a note */
     {"......w.", ".....w..", "s...w...", ".s.w....", "..ss....", ".ssss...", "..ss....", ".s..s..."},   /* a fallen star */
     {"..w..w..", "...ww...", "rrrwwrrr", "rrrwwrrr", "wwwwwwww", "rrrwwrrr", "rrrwwrrr", "rrrwwrrr"},   /* a present */
-    {"..wwww..", ".w....w.", "w..ss..w", "w.ssss.w", "w..ss..w", ".w....w.", "..wwww..", "........"},   /* a region: its edge round a beacon */
 };
 
 static void icon(uint16_t *fb, int x, int y, int kind) { kit_pixmap(fb, x, y, icon_art[kind]); }
 
 /* Where the marker is this frame, by the camera the renderer draws with (yaw and pitch, the lens), and the blocks to go.
-   False: none. A trail's target is the next point and a region's has no known ground, so both are taken level with the
+   False: none. A trail's target is the next point and a region's has no known ground, so it is taken level with the
    player's feet; the rest stand 1.5 blocks over their ground (a head high over the block). */
 bool guide_marker(marker_t *m, int *d)
 {
@@ -317,7 +308,7 @@ bool guide_marker(marker_t *m, int *d)
     if (e.map) return false;
     mk_cam_t c;
     marker_cam(&c, fsin(e.yaw), fcos(e.yaw), fsin(e.pitch), fcos(e.pitch), e.th);
-    bool level = g->kind == SP_TRAIL || g->kind == SP_REGION;
+    bool level = g->kind == SP_TRAIL;
     marker_place(&c, (float)g->x + 0.5f - e.x, (float)(level ? feet_y() : g->y) + 1.5f - e.y, (float)g->z + 0.5f - e.z, m);
     *d = g->kind == SP_TRAIL ? trail_left() : dist_to(g->x, g->z);
     return true;
@@ -383,7 +374,7 @@ const char *guide_look(int x, int y, int z) { return look_words[guess_name(x, y,
 
 #define PL_R  ((rect_t){8, 8, 304, 224})
 #define VIS   8                            /* rows shown */
-enum { R_GRAVE0 = 100, R_STOP = 200, R_MARK, R_TRAIL, R_START, R_LIGHT, R_PLAN, R_STAR, R_GIFT };   /* rows: 0.. spots, then these */
+enum { R_GRAVE0 = 100, R_STOP = 200, R_MARK, R_TRAIL, R_START, R_PLAN, R_STAR, R_GIFT };   /* rows: 0.. spots, then these */
 
 static uint8_t rows[8 + MAX_SPOTS + MAX_GRAVES];            /* stop, mark, the plan, way back, next light, start, then the spots and graves */
 static int nrows, sel, view_top;
@@ -419,8 +410,6 @@ static void build_rows(void)
     if (sky_star_where(&px, &py, &pz)) rows[nrows++] = R_STAR;
     if (sky_gift_where(&px, &py, &pz)) rows[nrows++] = R_GIFT;
     if (trail_ready()) rows[nrows++] = R_TRAIL;
-    wonder_t w;
-    if (wonders_next(&w)) rows[nrows++] = R_LIGHT;
     int first = nrows;
     rows[nrows++] = R_START;
     for (int i = 0; i < MAX_SPOTS; i++) if (W.s[i].num) rows[nrows++] = (uint8_t)i;
@@ -555,9 +544,7 @@ static void choose(int row)
         follow(SP_TRAIL, 0, W.t[W.nt - 1][0], feet_y(), W.t[W.nt - 1][1]);
         return;
     }
-    wonder_t w;
     int px, py, pz;
-    if (row == R_LIGHT && wonders_next(&w)) { follow(SP_LIGHT, 0, w.x, w.y, w.z); return; }
     if (row == R_PLAN && plan_spot(&px, &py, &pz)) { follow(SP_PLAN, 0, px, py, pz); return; }
     if (row == R_STAR && sky_star_where(&px, &py, &pz)) { follow(SP_STAR, 0, px, py, pz); return; }
     if (row == R_GIFT && sky_gift_where(&px, &py, &pz)) { follow(SP_GIFT, 0, px, py, pz); return; }
@@ -617,7 +604,6 @@ static const char *help_of(int row)
     if (row == R_STOP) return "HIDE THE MARKER";
     if (row == R_MARK) return "SAVE THIS SPOT TO FIND IT AGAIN";
     if (row == R_TRAIL) return "YOUR PATH BACK TO WHERE YOU BEGAN";
-    if (row == R_LIGHT) return "A WONDER: FOLLOW ITS BEAM";
     if (row == R_PLAN) return "WHAT YOU PLANNED TO DO NEXT";
     if (row == R_STAR) return "A STAR FELL THERE: GO AND SEE";
     if (row == R_GIFT) return "A PRESENT CAME DOWN THERE";
@@ -655,13 +641,6 @@ static void draw_list(uint16_t *fb, rect_t r)
             icon(fb, r.x + 10, y - 2, SP_TRAIL);
             kit_text(fb, r.x + 32, y, "BACK THE WAY I CAME", c);
             ui_fmt(t, sizeof t, "%d BLOCKS", trail_left());
-        } else if (row == R_LIGHT) {
-            wonder_t w;
-            icon(fb, r.x + 10, y - 2, SP_LIGHT);
-            if (wonders_next(&w)) {
-                kit_text(fb, r.x + 32, y, wonder_name[w.kind], c);
-                ui_fmt(t, sizeof t, "%d %s", wonder_dist(&w), way_word(w.x, w.z));
-            }
         } else if (row == R_PLAN) {
             int px, py, pz;
             icon(fb, r.x + 10, y - 2, SP_PLAN);

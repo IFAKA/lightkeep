@@ -207,12 +207,11 @@ bool mob_unseen(const mob_t *o)
     return deep || d2 > 16.0f * 16.0f || (d2 > 6.0f * 6.0f && (dx * fx + dz * fz < 0 || (dx * fx + dz * fz) * (dx * fx + dz * fz) < 0.09f * d2));
 }
 
-static bool mob_grazer(const mob_t *m) { return (m->type == MOB_BUNNY || m->type == MOB_BOAR) && !m->pet && !m->pad3; }
+static bool mob_grazer(const mob_t *m) { return (m->type == MOB_BUNNY || m->type == MOB_BOAR) && !m->pet; }
 
 int mob_need(const mob_t *m)
 {
     if (m->pet) return MN_PET;
-    if (m->pad3) return MN_GUARD;                          /* a town's night */
     if (m->type == MOB_FOX) return MN_HUNTER;
     return (m->pad0 & 64) ? MN_COVER : mob_unseen(m) ? MN_FAR : MN_SEEN;
 }
@@ -285,7 +284,7 @@ static void spawn(uint32_t frame)
     int np = 0, free_i = -1;
     for (int i = 0; i < MAX_MOBS; i++) {
         if (!mobs[i].type) { if (free_i < 0) free_i = i; continue; }
-        if (!mobs[i].pet && !mobs[i].pad3) np++;   /* (a raid's own are not the wild's) */
+        if (!mobs[i].pet) np++;
     }
     mob_t spare;                                                /* slots full: a hunter is made here, then given a slot by need */
     bool full = free_i < 0;
@@ -294,7 +293,7 @@ static void spawn(uint32_t frame)
     float a = (float)(r & 1023) * (2 * PI_F / 1024), d = 12.0f + (float)((r >> 10) % 13);   /* 12-24 blocks: out where a herd is seen grazing before it sees you */
     int x = ffloor(P.x + fcos(a) * d), z = ffloor(P.z + fsin(a) * d);
     if (!in_window(x, z)) return;
-    bool land = land_stage(x, z) >= 0;                          /* (every try is the cells' own, by night as by day) */
+    bool land = false;
     mob_t *m = full ? &spare : &mobs[free_i];
     int y = colh[col_of(x, z)], ssn = season_now();
     if (spawn_fox(m, x, y, z, r)) { if (full) give_hunter(&spare); return; }
@@ -428,7 +427,6 @@ static void kill(mob_t *m, bool by_player)
         SES.kills++;
         if (++M.kills >= 5) goal(G_KILL);
     }
-    if (m->pad3) { if (by_player) siege_killed(m); m->pad3 = 0; }
     call(m, 0);                                            /* a hare caught screams (its own voice) */
     m->dying = DIE_T;
 }
@@ -786,7 +784,7 @@ static void wary(mob_t *m, uint32_t frame, float dx, float dz, float d2, float p
     else if (!(m->pad2 & WARY_CALLED) || frame % 4 == 0) m->pad2--;   /* after a scold it stays watchful four times as long */
     int held = P.inv[P.sel].n ? P.inv[P.sel].id : 0;
     if (m->flee || m->fed || likes(m->type, held) || P.hp <= 0) return;
-    float fid = kind_wary(m->gene) * (0.5f + 0.5f * pace) * (keep_land_at(ffloor(m->x), ffloor(m->z)) ? 0.5f : 1.0f);
+    float fid = kind_wary(m->gene) * (0.5f + 0.5f * pace);
     if (d2 < fid * fid) { bolt(m, RC_YOU); return; }
     if (d2 < WARY_K * WARY_K * fid * fid) {
         if (!(m->pad0 & 2)) { m->pad0 |= 2; react(RC_LOOK, m->type); }   /* (on the trail once a creature) */
@@ -924,8 +922,6 @@ static void fox_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float 
 void mobs_update(uint32_t frame)
 {
     director_tick();
-    siege_tick(frame);
-    marches_tick(frame);
     eco_tick();
     if (frame % 40 == 0) spawn(frame);
     if (frame % (60u * TARGET_FPS) == 30) wild_year(frame);
@@ -952,8 +948,7 @@ void mobs_update(uint32_t frame)
         mob_t *m = &mobs[i];
         if (!m->type) continue;
         float dx = P.x - m->x, dz = P.z - m->z, d2 = dx * dx + dz * dz;
-        if (m->pad3 && !in_window(ffloor(m->x), ffloor(m->z))) { siege_lost(m); m->type = 0; continue; }   /* a raider: only the window's edge */
-        if (!m->pet && !m->pad3 && (d2 > 26.0f * 26.0f || !in_window(ffloor(m->x), ffloor(m->z)))) { m->type = 0; continue; }
+        if (!m->pet && (d2 > 26.0f * 26.0f || !in_window(ffloor(m->x), ffloor(m->z)))) { m->type = 0; continue; }
         if ((m->pad0 & 64) && !m->dying && mob_grazer(m) && mob_unseen(m)) { m->type = 0; continue; }   /* sent to cover (mob_slot): out of your sight now, its slot goes to the need */
         if (m->dying && --m->dying == 0) { m->type = 0; continue; }
         if (m->dying && m->dying <= PUFF_T) continue;          /* smoke now: it hangs where the body was */
@@ -980,18 +975,6 @@ void mobs_update(uint32_t frame)
         float sp = 0, wx = 0, wz = 0;
         if (m->dying) {
             /* no mind left: only the blow and the fall below move it */
-        } else if (m->pad3 && !m->pet) {                          /* a hunter come for a town's food: its way, its mouth, the store (siege.c) */
-            int w = siege_raider(m, &wx, &wz, &sp);
-            if (w == DKW_GONE || w == DKW_FREE) { if (w == DKW_GONE) m->type = 0; else m->pad3 = 0; if (!m->type) continue; }
-            if (sp > 0 && m->stuck++ > 60) {                 /* caught on a tree or a cliff: a block on along its way, over what is there */
-                m->stuck = 0;
-                int up = 1;
-                while (up <= 4 && box_blocked(m->x + wx, m->y + (float)up, m->z + wz, 0.3f, 1.8f)) up++;
-                trail(TK_STUCK, up <= 4 ? 0 : (m->pad3 >> 4 & 3) == DKP_GO ? 2 : 1);
-                if (up <= 4) { m->x += wx; m->z += wz; m->y += (float)up; }
-                else if ((m->pad3 >> 4 & 3) == DKP_GO) { m->type = 0; continue; }   /* walled in on its way home: it is gone */
-                else { m->x += wx; m->z += wz; m->y = (float)colh_at(ffloor(m->x), ffloor(m->z)); }
-            }
         } else if (m->type == MOB_FOX && !m->pet) {
             fox_mind(m, i, frame, dx, dz, d2, wet, &wx, &wz, &sp);
         } else if (m->pet && !M.pets[m->pet - 1].sit) {

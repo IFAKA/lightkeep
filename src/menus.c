@@ -39,9 +39,7 @@ char new_name[8];                   /* the name of the world being made, space p
 int list[64], nlist;                /* recipes (or creative items) shown */
 char race_msg[32];                  /* the answer of "check a friend's time" */
 static int wait_crops, wait_saplings;      /* growing in the world when the goodbye card opened */
-static int gift_k;                         /* SC_GIFT: which gift */
 int goal_tab = TAB_PLAN;           /* the screen remembers its tab; PLAN once every goal is done */
-int ngifts(void) { int n = 0; for (int k = 0; k < NWK; k++) n += has_gift(k); return n; }
 
 entry_t E;
 
@@ -124,10 +122,8 @@ static void enter(int s, int arg)
     if (s == SC_MODE || s == SC_DELETE) del_slot = arg;
     if (s == SC_MODE) { char d[9]; ui_fmt(d, sizeof d, "WORLD %d", arg); memset(new_name, ' ', 8); memcpy(new_name, d, strlen(d)); }
     if (s == SC_RACE) race_msg[0] = 0;
-    if (s == SC_GIFT) gift_k = arg;
-    if (s == SC_GOALS && arg > 0) towns_focus(arg - 1);    /* a town's beacon: its job */
-    else if (s == SC_GOALS) {                              /* every goal done: the player's plan is the first thing */
-        if (goal_tab >= NTAB_SHOWN) goal_tab = TAB_PLAN;   /* KEEPER: the goal list and the pets' tab are cut */
+    if (s == SC_GOALS) {                                   /* the player's plan is the first thing */
+        if (goal_tab >= NTAB_SHOWN) goal_tab = TAB_PLAN;   /* the goal list is cut */
         if (goal_tab == TAB_PLAN) plan_tab_open();
     }
     if (s == SC_PAUSE) quit_bare = false;
@@ -166,7 +162,6 @@ static void put_hand_back(void)
    while play already runs; a tab wipes in from the side it is on. Nothing cuts. */
 #define MENU_OUT 3
 static int leave_t, leave_scr;
-int tab_t, tab_from, tab_dir;
 
 void close_menu(void)
 {
@@ -179,8 +174,6 @@ void close_menu(void)
 void menu_tick(void)
 {
     if (leave_t) leave_t--;
-    if (tab_t) tab_t--;
-    toast_hold(scr == SC_END);                             /* the beacon is the peak: nothing over it, the news waits */
 }
 
 rect_t menu_panel(void)
@@ -302,10 +295,8 @@ static int day_card(int k)
     #define LINE_IF(cond, ...) if ((cond) && k < k0 + 3) { info_col[k] = K_TEXT; ui_fmt(info[k++], 40, __VA_ARGS__); }
     if (SES.tamed >= 0 && M.pets[SES.tamed].type) pet_name(&M.pets[SES.tamed], nm);
     LINE_IF(SES.tamed >= 0 && M.pets[SES.tamed].type, "NEW PET: %s", nm);
-    LINE_IF(SES.lit, "YOU LIT %u WONDER%s", SES.lit, plural(SES.lit));
     LINE_IF(SES.star_found, "YOU FOUND THE FALLEN STAR");
     LINE_IF(SES.gift_found, "YOU FOUND A PRESENT");
-    LINE_IF(SES.travels, "YOU FAST-TRAVELLED %u TIME%s", SES.travels, plural(SES.travels));
     LINE_IF(SES.seeds, "YOU PLANTED %u SEED%s", SES.seeds, plural(SES.seeds));
     LINE_IF(SES.saplings, "YOU PLANTED %u SAPLING%s", SES.saplings, plural(SES.saplings));
     LINE_IF(SES.kills, "%u HUNTER%s DEFEATED", SES.kills, plural(SES.kills));
@@ -314,7 +305,6 @@ static int day_card(int k)
     LINE_IF(k == k0, "A QUIET VISIT TO YOUR WORLD");
     #undef LINE_IF
     if (cur_slot <= 0) return k;                       /* the race world is not kept */
-    wonder_t nw;
     int gx, gy, gz;
     info_col[k] = K_TITLE;
     char lead[40];
@@ -325,7 +315,6 @@ static int day_card(int k)
     else if (sky_gift_where(&gx, &gy, &gz)) ui_fmt(info[k++], 40, "A PRESENT WAITS TO BE FOUND");
     else if (wait_crops) ui_fmt(info[k++], 40, "TOMORROW YOUR WHEAT IS RIPE!");
     else if (wait_saplings) ui_fmt(info[k++], 40, wait_saplings > 1 ? "TOMORROW: NEW TREES!" : "TOMORROW: A NEW TREE!");
-    else if (wonders_next(&nw)) ui_fmt(info[k++], 40, "THE NEXT WONDER: A %s", wonder_name[nw.kind]);
     else ui_fmt(info[k++], 40, "YOUR WORLD WILL BE WAITING");
     return k;
 }
@@ -486,31 +475,6 @@ static int build_options(const char **title)
         ui_fmt(info[1], 40, "%s", death_line(1));
         ui_fmt(info[2], 40, "%s", death_line(2));
         break;
-    case SC_END:
-        *title = "THE BEACON IS LIT!";
-        ui_fmt(opt[n++], 32, "KEEP PLAYING");
-        info_col[0] = K_TEXT;
-        ui_fmt(info[0], 40, "YOUR HOME SHINES IN THE SKY");
-        ui_fmt(info[1], 40, "DAYS: %u  MINED: %u  HUNTERS: %u", M.day, M.mined, M.kills);
-        ui_fmt(info[2], 40, "WONDERS LIT: %u  GIFTS: %d/%d", M.lit, ngifts(), NWK);
-        info_col[3] = K_INFO;
-        if (ngifts() < NWK) ui_fmt(info[3], 40, "THE WONDERS HOLD MORE GIFTS");
-        else ui_fmt(info[3], 40, "EVERY GIFT IS YOURS. WELL DONE!");
-        break;
-    case SC_GIFT: {
-        *title = "A GIFT FROM THE WONDER!";
-        ui_fmt(opt[n++], 32, "OK");
-        info_col[0] = K_TITLE; ui_fmt(info[0], 40, "%s", gift_name[gift_k]);
-        info_col[1] = K_TEXT;  ui_fmt(info[1], 40, "%s", gift_how[gift_k][0]);
-        info_col[2] = K_TEXT;  ui_fmt(info[2], 40, "%s", gift_how[gift_k][1]);
-        ui_fmt(info[3], 40, "WONDERS LIT: %u   GIFTS: %d/%d", M.lit, ngifts(), NWK);
-        char nx[40];
-        wonders_next_text(nx, sizeof nx);
-        info_col[4] = K_INFO;
-        if (ngifts() == NWK) ui_fmt(info[4], 40, "ALL SEVEN GIFTS: YOU DID IT!");
-        else if (nx[0]) ui_fmt(info[4], 40, "NEXT: %s", nx);
-        break;
-    }
     case SC_DAILY: {
         *title = "RACE DONE!";
         char c[8];
@@ -531,20 +495,6 @@ static int build_options(const char **title)
         int k = in_world ? day_card(0) : 0;
         ui_fmt(info[k++], 40, cur_slot > 0 || !in_world ? "YOUR WORLD IS SAVED" : "GOOD RACE!");
         ui_fmt(info[k], 40, "SEE YOU TOMORROW!");
-        break;
-    }
-    case SC_TRAVEL: {
-        *title = "FAST TRAVEL";
-        char nm[24], wh[24];
-        int nh = travel_hubs();
-        for (int k = 0; k < nh && n < LIST_N - 1; k++) {
-            travel_hub_text(k, nm, wh, sizeof nm);
-            ui_fmt(opt[n++], 32, "%s  %s", nm, wh);
-        }
-        if (travel_keep() >= 0) ui_fmt(opt[n++], 32, "THIS TOWN'S JOB");
-        ui_fmt(opt[n++], 32, "STAY HERE");
-        ui_fmt(info[0], 40, "JUMP BETWEEN THE WONDERS YOU LIT");
-        ui_fmt(info[1], 40, "YOUR PETS COME ALONG");
         break;
     }
     case SC_BYE:
@@ -693,17 +643,6 @@ static void list_select(int i)
         }
         break;
     case SC_DEAD: respawn(); break;
-    case SC_END: close_menu(); break;
-    case SC_GIFT:
-        close_menu();
-        if (ngifts() == NWK) toast("ALL SEVEN GIFTS!", "THE GOLDEN LIGHTS STILL WAIT");
-        if (gift_k == GF_OWL && SES.tamed >= 0 && M.pets[SES.tamed].type == MOB_OWL) names_open(E_PET_NAME, SES.tamed);   /* name it */
-        break;
-    case SC_TRAVEL:
-        if (i < travel_hubs() && i < LIST_N - 1) { close_menu(); travel_go(i); }
-        else if (i == travel_hubs() && travel_keep() >= 0) { int k = travel_keep(); close_menu(); menu_push(SC_GOALS, k + 1); }
-        else close_menu();
-        break;
     case SC_BYE:                                       /* row i is the answer: 0 OK (none), then DW_LATE.. (DS_ on the second) */
         if (bye_q2) { diary_struggle(i); quit_to_title_fade(); break; }
         diary_why(i);
@@ -725,7 +664,7 @@ static void list_back(void)
     case SC_SLOTS: case SC_RACE: case SC_MODE: case SC_DELETE: case SC_SETTINGS: case SC_PARENT:
         menu_pop();
         break;
-    case SC_PAUSE: case SC_GIFT: case SC_TRAVEL: close_menu(); break;
+    case SC_PAUSE: close_menu(); break;
     case SC_BYE: quit_to_title_fade(); break;
     default: break;
     }
@@ -739,7 +678,7 @@ rect_t menu_rect(void)
     if (hotel_screen(scr)) return hotel_screen_rect(scr);
 #endif
     if (scr == SC_INV) return (rect_t){INV_X, INV_Y, INV_W, INV_H};
-    if (scr == SC_GOALS || scr == SC_KEEP) return GOALS_R;
+    if (scr == SC_GOALS) return GOALS_R;
     if (scr == SC_ENTRY) return ENTRY_R;
     if (scr == SC_NAMES) return NP_R;
     if (scr == SC_PLACES) return places_rect();
@@ -766,7 +705,6 @@ void menu_update(const input_t *in)
     if (scr == SC_NAMES) { names_update(in, dy); return; }
     if (scr == SC_PLACES) { places_update(in, dx, dy); return; }
     if (scr == SC_GOALS) { goals_update(in, dy); return; }
-    if (scr == SC_KEEP) { keep_found_update(in, dy); return; }
     const char *t;
     int n = build_options(&t);
     cur += dy;
@@ -793,22 +731,9 @@ static void render_panel(uint16_t *fb);
 
 void menu_render(uint16_t *fb)
 {
-    rect_t clip = ui_get_clip();
     if (scr == SC_PLAY) {                                  /* a panel closing: its middle, as it folds */
         if (!leave_t) return;
         scr = leave_scr; render_panel(fb); scr = SC_PLAY;
-        return;
-    }
-    if (scr == SC_GOALS && tab_t) {                        /* a new tab wipes in from its side over the old */
-        rect_t r = GOALS_R;
-        int w = r.w * (TAB_WIPE + 1 - tab_t) / (TAB_WIPE + 1), t = goal_tab;
-        rect_t in = {(int16_t)(tab_dir > 0 ? r.x + r.w - w : r.x), r.y, (int16_t)w, r.h};
-        rect_t old = {(int16_t)(tab_dir > 0 ? r.x : r.x + w), r.y, (int16_t)(r.w - w), r.h};
-        goal_tab = tab_from;
-        ui_set_clip(rect_clip(clip, old)); if (!rect_empty(ui_get_clip())) render_panel(fb);
-        goal_tab = t;
-        ui_set_clip(rect_clip(clip, in)); if (!rect_empty(ui_get_clip())) render_panel(fb);
-        ui_set_clip(clip);
         return;
     }
     render_panel(fb);
@@ -821,7 +746,6 @@ static void render_panel(uint16_t *fb)
 #endif
     if (scr == SC_INV) { draw_inv(fb); return; }
     if (scr == SC_GOALS) { draw_goals(fb); return; }
-    if (scr == SC_KEEP) { draw_keep_found(fb); return; }
     if (scr == SC_ENTRY) { draw_entry(fb); return; }
     if (scr == SC_NAMES) { draw_names(fb); return; }
     if (scr == SC_PLACES) { places_render(fb); return; }
@@ -863,36 +787,17 @@ static uint32_t fnv(uint32_t h, const void *p, size_t n)
 /* Everything a panel shows: redraw it when this changes. */
 uint32_t menu_sig(void)
 {
-    int v[16] = {ui_kbm, scr, cur, scroll, area, gx, gy, station, del_slot, nlist, (int)in_world, goal_tab, lt_sel, lt_top,
-                 scr == SC_GOALS && goal_tab == TAB_LIGHTS ? (int)(P.x / 2) * 7 + (int)(P.z / 2) + (int)(P.yaw * 4) : 0, open_t};
+    int v[16] = {ui_kbm, scr, cur, scroll, area, gx, gy, station, del_slot, nlist, (int)in_world, goal_tab, open_t};
     uint32_t h = fnv(2166136261u, v, sizeof v);
 #ifdef LK_HOTEL
     h = (h ^ hotel_screen_sig()) * 16777619u;
 #endif
     h = fnv(h, &hand, sizeof hand);
     h = fnv(h, &trashed, sizeof trashed);
-    h = (h ^ (uint32_t)(tab_t | leave_t << 4)) * 16777619u;
+    h = (h ^ (uint32_t)(leave_t << 4)) * 16777619u;
     if (scr == SC_INV) for (int i = 0; i < INV_N; i++) h = (h ^ (uint32_t)slot_pop(i)) * 16777619u;
     h = fnv(h, &S, sizeof S);
     h = fnv(h, &M.goals, sizeof M.goals);
-    h = fnv(h, &M.gifts, 8 + sizeof M.lit + sizeof M.golden);
-    h = (h ^ wonders_sig()) * 16777619u;
-    h = fnv(h, lt_rows, sizeof lt_rows);
-    h = fnv(h, &kf_sel, sizeof kf_sel);
-    h = fnv(h, &kf_top, sizeof kf_top);
-    h = fnv(h, &kf_x, sizeof kf_x);
-    h = fnv(h, &kp_sel, sizeof kp_sel);
-    h = (h ^ (uint32_t)keeps_n()) * 16777619u;
-    h = fnv(h, &kf_state, sizeof kf_state);
-    if (scr == SC_KEEP || (scr == SC_GOALS && goal_tab == TAB_KEEPS)) {   /* the works, the network, the marches */
-        for (int i = 0; i < KEEPS_ALL; i++) { const keep_t *k = keep_get(i); int v = k ? k->work + 4 * (k->kind + 1) + 64 * keep_hungry(i) : 0; h = fnv(h, &v, sizeof v); }
-        for (int r = 0; r < NKR + NPROD; r++) { int v = r < NKR ? keep_have(r) : net_have(r); h = fnv(h, &v, sizeof v); }
-        int v[3] = {marches_rows(), marches_claimed(), (int)M.day};
-        h = fnv(h, v, sizeof v);
-        for (int i = MAX_KEEPS; i < KEEPS_ALL; i += 4) if (keep_get(i)) h = fnv(h, march_store_of(i - MAX_KEEPS), (NKR + NPROD) * sizeof(uint16_t));
-    }
-    h = fnv(h, &lt_n, sizeof lt_n);
-    for (int i = 0; i < lt_nnear; i++) h = fnv(h, &lt_near[i].cx, 4);
     h = fnv(h, M.pets, sizeof M.pets);
     h = fnv(h, P.inv, sizeof P.inv);
     h = fnv(h, &E, sizeof E);
@@ -901,8 +806,7 @@ uint32_t menu_sig(void)
     h = fnv(h, &chosen_seed, sizeof chosen_seed);
     h = fnv(h, new_name, sizeof new_name);
     h = (h ^ places_sig()) * 16777619u;
-    if (scr == SC_GOALS && goal_tab == TAB_PLAN) h = (h ^ plan_sig()) * 16777619u;
-    if (scr == SC_GOALS && goal_tab == TAB_NIGHTS) { char l[13][48]; memset(l, 0, sizeof l); h = fnv(h, l, (size_t)dark_lines(l, 13) * 48); h = fnv(h, M.tame, sizeof M.tame); h = fnv(h, &nt_sel, sizeof nt_sel); }
+    if (scr == SC_GOALS) h = (h ^ plan_sig()) * 16777619u;
     for (int i = 1; i < SVC_SLOTS; i++) h = (h ^ (slot_ok[i] ? slot_m[i].day + 7u * slot_m[i].mode : 0xFFu)) * 16777619u;
     return h;
 }
@@ -910,5 +814,5 @@ uint32_t menu_sig(void)
 size_t menus_ram(void)
 {
     return sizeof hand + sizeof trashed + sizeof st_cur + sizeof slot_m + sizeof slot_ok + sizeof shown + sizeof list + sizeof opt + sizeof info + sizeof E +
-           sizeof stack + sizeof race_msg + sizeof info_col + sizeof wait_crops * 2 + sizeof NP + sizeof kf_top + 64;
+           sizeof stack + sizeof race_msg + sizeof info_col + sizeof wait_crops * 2 + sizeof NP + 64;
 }

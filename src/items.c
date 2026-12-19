@@ -288,11 +288,10 @@ static void item_find(int id)
 }
 
 /* Known by possession (Minecraft's recipe book, Valheim): a recipe shows once its result or one of its ingredients
- * is in the bag or has been found. The sun stone: the desert's gift. */
+ * is in the bag or has been found. */
 static bool item_seen(int id) { return inv_count(id) > 0 || item_found(id); }
 bool recipe_known(int r)
 {
-    if (recipes[r].out == SUNSTONE) return has_gift(GF_SUN);
     if (CREATIVE() || item_seen(recipes[r].out)) return true;
     for (int k = 0; k < 3; k++) if (recipes[r].in[k][1] && item_seen(recipes[r].in[k][0])) return true;
     return false;
@@ -440,9 +439,7 @@ void craft(int r)
 
 /* ---------- chests: loot is a function of the chest's position ----------
  * A plain chest: coal, iron, food, seeds, sometimes a gem or a sword, and 1 in 16
- * a jackpot (three sky gems). A wonder's chest: richer, with what its place is
- * known for, and 1 in 3 a hat not had yet (a golden wonder's always): a surprise,
- * never promised, so finding hats stays a find. What it gave is listed (out). */
+ * a jackpot (three sky gems). What it gave is listed (out). */
 
 static int nlo;
 static loot_t *lo;
@@ -457,31 +454,15 @@ static void take(int id, int n)
 int chest_loot(int x, int y, int z, loot_t *out, bool *jackpot)
 {
     uint32_t r = hash4(x, y, z, 81);
-    wonder_t w;
     lo = out; nlo = 0; *jackpot = false;
-    bool wonder = wonder_at(x, z, &w) && !w.nochest && x == w.ax + w.kx && y == w.ky && z == w.az + w.kz;
-    if (!wonder) {
-        take(I_COAL, 2 + (int)(r % 5));
-        take(I_IRON, 1 + (int)((r >> 4) % 3));
-        take(I_BREAD, 1 + (int)((r >> 8) % 2));
-        if ((r >> 10) % 2) take(I_APPLE, 1 + (int)((r >> 11) % 2));
-        take(I_SEEDS, 2 + (int)((r >> 13) % 3));
-        if ((r >> 16) % 2) take(SAPLING, 1 + (int)((r >> 17) % 2));
-        if ((r >> 19) % 4 == 0) take(I_GEM, 1);
-        if ((r >> 22) % 3 == 0) take(I_SWORD2, 1);
-        if ((r >> 25) % 16 == 0) { take(I_GEM, 3); *jackpot = true; }
-        return nlo;
-    }
-    take(I_IRON, 3 + (int)(r % 4));
-    take(I_GEM, 1 + (int)((r >> 3) % 2) + (w.gold ? 2 : 0));
-    switch (w.kind) {                      /* what the place is known for */
-    case WK_ISLAND: take(SAPLING, 2); take(I_APPLE, 3); take(FLOWER_R + (int)(r >> 6) % 4, 4); break;
-    case WK_RUIN:   take(I_BUCKET, 1); take(STONEBRICK, 16); break;
-    case WK_TREE:   take(I_APPLE, 4); take(SAPLING, 3); take(I_SEEDS, 6); break;
-    case WK_TEMPLE: take(SANDSTONE, 16); take(GLASS, 8); break;
-    case WK_SPIRE:  take(ICE, 16); take(I_COOKED_MEAT, 3); break;
-    default:        take(TORCH, 12); take(I_BREAD, 3); break;
-    }
-    if ((r >> 12) % 16 == 0) { take(I_GEM, 3); *jackpot = true; }
+    take(I_COAL, 2 + (int)(r % 5));
+    take(I_IRON, 1 + (int)((r >> 4) % 3));
+    take(I_BREAD, 1 + (int)((r >> 8) % 2));
+    if ((r >> 10) % 2) take(I_APPLE, 1 + (int)((r >> 11) % 2));
+    take(I_SEEDS, 2 + (int)((r >> 13) % 3));
+    if ((r >> 16) % 2) take(SAPLING, 1 + (int)((r >> 17) % 2));
+    if ((r >> 19) % 4 == 0) take(I_GEM, 1);
+    if ((r >> 22) % 3 == 0) take(I_SWORD2, 1);
+    if ((r >> 25) % 16 == 0) { take(I_GEM, 3); *jackpot = true; }
     return nlo;
 }

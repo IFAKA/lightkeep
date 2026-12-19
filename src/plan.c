@@ -18,12 +18,12 @@
 #include "kit.h"
 
 static const char *const idea_text[NPK] = {
-    "", "BUILD HERE", "DIG DOWN HERE", "COME BACK HERE AT NIGHT", "FINISH THE FARM", "LIGHT THE NEXT WONDER",
+    "", "BUILD HERE", "DIG DOWN HERE", "COME BACK HERE AT NIGHT", "FINISH THE FARM", "",
     "A PHOTO FOR", "FIND A SKY GEM", "MAKE A HOME HERE", "EXPLORE THAT WAY", "MY OWN WORDS",
 };
 static const char *const idea_help[NPK] = {
     "", "THIS SPOT, KEPT FOR NEXT TIME", "A MINE STARTS HERE", "THE MARKER BRINGS YOU BACK AFTER DARK",
-    "PLANT, WATER, HARVEST", "FOLLOW ITS BEAM IN THE SKY", "WHAT YOUR PET ASKED FOR", "DEEP DOWN, IRON PICKAXE",
+    "PLANT, WATER, HARVEST", "", "WHAT YOUR PET ASKED FOR", "DEEP DOWN, IRON PICKAXE",
     "A BED HERE: YOU WAKE UP HERE", "100 BLOCKS THE WAY YOU FACE", "UP TO 8 LETTERS",
 };
 
@@ -66,7 +66,7 @@ void plan_text(char *b, int n)
     case PK_DIG:     ui_fmt(b, n, "DIG DOWN AT %s", w); break;
     case PK_NIGHT:   ui_fmt(b, n, "BE AT %s AT NIGHT", w); break;
     case PK_FARM:    ui_fmt(b, n, "FINISH THE FARM"); break;
-    case PK_LIGHT:   ui_fmt(b, n, "LIGHT THE NEXT WONDER"); break;
+    case PK_LIGHT:   ui_fmt(b, n, "MY PLAN"); break;                  /* (the wonders are cut: an old plan of it keeps its slot) */
     case PK_PHOTO:
         if (M.plan_pet < MAX_PETS && M.pets[M.plan_pet].type) { pet_name(&M.pets[M.plan_pet], nm); ui_fmt(b, n, "A PHOTO FOR %s", nm); }
         else ui_fmt(b, n, "A PHOTO FOR A PET");
@@ -88,10 +88,8 @@ void plan_text(char *b, int n)
 /* Where it is, if it has a spot (the next light's, for that plan). */
 bool plan_spot(int *x, int *y, int *z)
 {
-    wonder_t w;
     if (!plan_on()) return false;
-    if (M.plan == PK_LIGHT) { if (!wonders_next(&w)) return false; *x = w.x; *y = w.y; *z = w.z; return true; }
-    if (M.plan == PK_PHOTO || M.plan == PK_GEM) return false;
+    if (M.plan == PK_LIGHT || M.plan == PK_PHOTO || M.plan == PK_GEM) return false;
     *x = M.plan_x; *y = M.plan_y; *z = M.plan_z;
     return true;
 }
@@ -110,10 +108,9 @@ void plan_where(char *b, int n)
 static bool can(int k)
 {
     int x, y, z;
-    wonder_t w;
     switch (k) {
     case PK_FARM:    return has_farm();
-    case PK_LIGHT:   return M.awake && wonders_next(&w);
+    case PK_LIGHT:   return false;
     case PK_PHOTO:   return false;                         /* the pets' requests are cut (an old plan stays the player's) */
     case PK_GEM:     return !(M.goals >> G_GEM & 1);
     case PK_HOME:    return !guide_home(&x, &y, &z);

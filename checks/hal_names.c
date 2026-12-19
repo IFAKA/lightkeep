@@ -379,8 +379,8 @@ int main(int argc, char **argv)
     kbm = false;
     CHECK(scr == SC_MODE, "typed: back to the new world (scr %d)", scr);
     tap(BTN_UP); tap(BTN_A);                               /* NAME, START */
-    idle(8);                                               /* (the title fades out first, 6 frames) */
-    CHECK(in_world && !memcmp(S.wname[2], "CASTLE 2", 8), "the world is called %.8s", S.wname[2]);
+    { int f = 0; while (!in_world && f < 80) { idle(1); f++; } printf("started after %d frames\n", f); }
+    CHECK(in_world && !memcmp(S.wname[2], "CASTLE 2", 8), "the world is called %.8s (in_world %d, scr %d)", S.wname[2], in_world, scr);
 
     printf("names: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches,
            fails || mismatches ? "FAIL" : "PASS");

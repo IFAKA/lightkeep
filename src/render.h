@@ -28,7 +28,6 @@ float ray_free(float x, float y, float z, float dx, float dy, float dz, float ma
 size_t render_ram(void);
 int render_plume_cols(void);               /* (tests) the sky columns a smoke column (a fire's, a hearth's) covers in the last frame */
 uint32_t render_water_sig(void);           /* moving water in view: changes as it moves, else 0 */
-uint32_t render_wall_px(void);             /* the region's seam pixels drawn in the last view (tests) */
 /* Block textures: a palette per block (AIR has none), its texels 1-byte indices into it.
  * A made block's 256 texels are its four 8x8 faces; a grown one's (ground, leaves, wood: render_tex.c) are one 16x16
  * tile, laid by the world. Read with TEXC (any block's face as 8x8: icons, bits, tests), write with tex_set.
@@ -78,6 +77,7 @@ void draw_creature(uint16_t *fb, int x, int y, int sc, int type, const pet_t *pe
 typedef struct { int i, j, path, t, k, shadow, steps, far_steps, marches; uint16_t raw; } cap_ray_t;
 extern void (*render_cap_ray)(const cap_ray_t *r);
 extern void (*render_cap_sprite)(int i, int j);
+extern bool render_exact;                  /* every ray its own colour, no shared patches (tests that diff two frames) */
 extern bool render_cap_nohud;              /* the frame without the HUD, the crosshair and the toasts */
 #endif
 

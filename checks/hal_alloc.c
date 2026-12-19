@@ -258,19 +258,19 @@ int main(void)
         CHECK(alloc_pick(0) < 0, "nothing available: no lead");
         /* (5) NOTHING NEW TO DO after an engaged visit takes the reward back */
         alloc_reset();
-        float m0 = alloc_mean(AR_LIGHTS);
-        S.lead = AR_LIGHTS; S.lead_on = 1;
-        diary_t e; memset(&e, 0, sizeof e); e.lit = 1;
+        float m0 = alloc_mean(AR_DEEP);
+        S.lead = AR_DEEP; S.lead_on = 1;
+        diary_t e; memset(&e, 0, sizeof e); e.under = 130;
         alloc_settle(&e);
-        float m1 = alloc_mean(AR_LIGHTS);
+        float m1 = alloc_mean(AR_DEEP);
         alloc_why(DW_BORED);
-        float m2 = alloc_mean(AR_LIGHTS);
+        float m2 = alloc_mean(AR_DEEP);
         CHECK(m1 > m0 && m2 < m1 && m2 < m0 + 0.01f, "engaged raises the mean (%.2f -> %.2f), NOTHING NEW takes it back (%.2f)", m0, m1, m2);
         alloc_reset();
-        S.lead = AR_LIGHTS; S.lead_on = 1;
+        S.lead = AR_DEEP; S.lead_on = 1;
         alloc_settle(&e);
         alloc_why(DW_LOST);
-        CHECK(alloc_mean(AR_LIGHTS) < m0 + 0.01f, "I DIDN'T KNOW WHAT TO DO takes it back too (%.2f)", alloc_mean(AR_LIGHTS));
+        CHECK(alloc_mean(AR_DEEP) < m0 + 0.01f, "I DIDN'T KNOW WHAT TO DO takes it back too (%.2f)", alloc_mean(AR_DEEP));
         /* the dose: the pets' morning ideas follow the PETS arm */
         alloc_reset();
         S.arm_a[AR_PETS] = 3 * 256; S.arm_b[AR_PETS] = 2 * 256;
@@ -289,9 +289,7 @@ int main(void)
         start_world(1, -1);
         idle(2);
         M.plan = 0;
-        M.awake = 1; wonders_refresh();
-        wonder_t w;
-        CHECK(wonders_next(&w), "a next light");
+        CHECK(inv_add(I_PICK2, 1) == 0, "a stone pickaxe: the deep arm is on offer");
         int pet = pet_adopt(MOB_BOAR, P.x + 1, P.y, P.z + 1);
         CHECK(pet >= 0, "a pet (KEEPER: requests are cut)");
         M.day = 4;
@@ -299,7 +297,7 @@ int main(void)
         memcpy(a0, S.arm_a, sizeof a0); memcpy(b0, S.arm_b, sizeof b0);
         tap(BTN_START); tap(BTN_UP); tap(BTN_A);           /* SAVE AND QUIT: the card */
         int lead = -1;
-        CHECK(scr == SC_BYE && alloc_lead(&lead) && lead == AR_LIGHTS, "the card picked the lights (%d)", lead);
+        CHECK(scr == SC_BYE && alloc_lead(&lead) && lead == AR_DEEP, "the card picked the deep arm (%d)", lead);
         char line[40];
         alloc_card_line(line, sizeof line);
         CHECK(line[0] && info_has(line), "its gold line is the lead's: %s", line);
@@ -310,8 +308,8 @@ int main(void)
         /* the next visit: the welcome says it; the player takes it up; the end settles it */
         start_world(1, -1);
         idle(2);
-        CHECK(toast_has(lead == AR_LIGHTS ? "THE NEXT WONDER WAITS:" : "A PHOTO IDEA WAITS:"), "the welcome says the lead");
-        if (lead == AR_LIGHTS) guide_to(SP_LIGHT, 0, w.x, w.y, w.z); else SES.photos++;
+        CHECK(toast_has("SKY GEMS WAIT DEEP DOWN"), "the welcome says the lead");
+        SES.ores++;
         idle(TARGET_FPS + 2);
         tap(BTN_START); tap(BTN_UP); tap(BTN_A);
         CHECK(scr == SC_BYE, "the card (scr %d)", scr);

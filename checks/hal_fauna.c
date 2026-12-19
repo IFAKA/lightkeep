@@ -1028,6 +1028,7 @@ static void webs_model(void)
 int main(int argc, char **argv)
 {
     runner_init();
+    render_exact = true;                      /* (a drawing is the pixels it changes: with shared patches its neighbours move a few levels too) */
     chosen_seed = 4242;
     start_world(1, MODE_CREATIVE);
 

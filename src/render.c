@@ -707,8 +707,6 @@ struct {
     bool far;                              /* the far view is drawn (open air, not the map, not in a cave) */
     bool map;                              /* the map view: ex, ey, ez the middle of the picture's plane */
     float lo[3], hi[3], inv[3];            /* its box, and 1 / the rays' direction */
-    int bloom_x, bloom_z;                  /* where the window's second wonder cells start */
-    uint8_t bloom[4];                      /* a bloom's look in each of them (lands.c; a call in shade costs 0.25% a frame) */
     int tu0[4], tv0[4];                    /* each face's (u, v) texel 0 in the world's texels: bx, bz times 8 (see wtex) */
 } cam;
 const eye_t *eye_over;
@@ -1136,76 +1134,6 @@ static void add_sprite(const mob_t *m)
     if (m->love) add_part(&v, &heart_art, heart_px, (float)a->hx + 0.5f, (float)a->hy - 5.0f - (float)(m->love & 8) / 8.0f, 7, fog, 0);
 }
 
-/* ---------- pillars of light (wonders.c lists them) ----------
- * Each is a column standing on its light's ground and rising BEAM_H blocks (more from afar: 45 degrees over the sky), as wide as a block and a bit at that
- * distance (at least a ray), thinning out toward its top. It is painted only where a ray found nothing: whatever
- * stands in front hides it (a hill hides its foot), as it should. The next light's column grows up from its foot
- * when it first shows. */
-#define BEAM_H 120
-static bool pl_project(float x, float y, float z, float *i, float *j, float *zc);
-uint16_t beam_c[RW];                /* a ray column's pillar colour, 0 = none */
-uint8_t  beam_a[RW];                /* its strength at the foot, 0..32 */
-uint8_t  beam_top[RW];              /* its first ray row (the top: lower) */
-uint8_t  beam_bot[RW];              /* its last ray row (the foot) */
-bool     beam_any;
-bool     sky_any;                   /* this frame: a pillar, the moon or stars to paint over the sky */
-
-static void beams_setup(void)
-{
-    beam_any = false;
-    if (cam.map || cam.skip == WATER) return;
-    const pillar_t *p;
-    int n = wonders_pillars(&p);
-    if (!n) return;
-    float near[RW];
-    int8_t own[RW];                                        /* which pillar holds a column */
-    memset(beam_c, 0, sizeof beam_c);
-    bool night = mood.night;
-    for (int k = 0; k < n; k++) {
-        float dx = (float)p[k].x + 0.5f - cam.ex, dz = (float)p[k].z + 0.5f - cam.ez;
-        if (dx * dx + dz * dz < 9.0f) continue;                           /* standing at it */
-        float by = (float)(p[k].y >= 0 ? p[k].y : height_view(p[k].x, p[k].z)) + 1.0f - cam.ey;   /* from its block up, not from the ground under it */
-        float len = (float)BEAM_H + sqrtf(dx * dx + dz * dz);   /* tall enough to stand 45 degrees over the sky from any distance */
-        float rise = p[k].kind == PIL_NEXT ? (float)(32 - wonders_rise()) * (1.0f / 32.0f) : 1.0f;   /* the next one grows up from its foot */
-        enum { S = 12 };
-        float pi[S + 1], pj[S + 1], pz[S + 1];
-        bool ok[S + 1];
-        for (int s = 0; s <= S; s++) ok[s] = pl_project(dx, by + len * rise * (float)s / S, dz, &pi[s], &pj[s], &pz[s]);
-        static const uint8_t rgb[4][3] = {{150, 225, 255}, {255, 205, 90}, {255, 240, 165}, {255, 255, 255}};
-        const uint8_t *c = rgb[p[k].kind];
-        int a = night ? 22 : 14;
-        for (int s = 0; s < S; s++) {                      /* a vertical line leans on the screen when looking up or down: row by row */
-            if (!ok[s] || !ok[s + 1]) continue;
-            float j0 = pj[s], j1 = pj[s + 1];
-            int r0 = (int)(j1 < j0 ? j1 : j0), r1 = (int)(j1 < j0 ? j0 : j1) + 1;
-            for (int r = r0 < 0 ? 0 : r0; r <= r1 && r < RH; r++) {
-                float q = j1 == j0 ? 0.0f : ((float)r - j0) / (j1 - j0);
-                if (q < 0.0f) q = 0.0f; else if (q > 1.0f) q = 1.0f;
-                float ic = pi[s] + (pi[s + 1] - pi[s]) * q, zc = pz[s] + (pz[s + 1] - pz[s]) * q;
-                float hw = 0.65f / zc * (RW * 0.5f) / cam.th;      /* as wide as a block and a bit at that distance, at least a ray */
-                if (hw < 0.5f) hw = 0.5f;
-                int i0 = (int)(ic - hw + 0.5f), i1 = (int)(ic + hw - 0.5f);
-                if (i1 < i0) i1 = i0;
-                for (int i = i0 < 0 ? 0 : i0; i <= i1 && i < RW; i++) {
-                    if (beam_c[i] && own[i] != k && near[i] <= pz[0]) continue;   /* a nearer one is there */
-                    if (!beam_c[i] || own[i] != k) {
-                        uint16_t col = RGB565(c[0], c[1], c[2]);
-                        beam_c[i] = col ? col : 1;
-                        beam_top[i] = beam_bot[i] = (uint8_t)r;
-                        near[i] = pz[0];
-                        own[i] = (int8_t)k;
-                    }
-                    if (r < beam_top[i]) beam_top[i] = (uint8_t)r;
-                    if (r > beam_bot[i]) beam_bot[i] = (uint8_t)r;
-                    bool edge = i1 - i0 >= 2 && (i == i0 || i == i1);
-                    beam_a[i] = (uint8_t)(edge ? a * 3 / 5 : a);
-                    beam_any = true;
-                }
-            }
-        }
-    }
-}
-
 /* ---------- a fire's smoke column (climate.c lists them) ----------
  * Painted over the sky as the pillars are: a column from the burn's ground rising PL_H blocks, leaning downwind and
  * spreading as it rises (as a real plume: blown over, widening as it mixes), grey lit by the day, thinner the day
@@ -1213,6 +1141,7 @@ static void beams_setup(void)
 #define PL_H 120
 uint16_t pl_c[RW];
 uint8_t  pl_top[RW], pl_bot[RW], pl_a[RW];
+bool     sky_any;                   /* this frame: a smoke column, the moon or stars to paint over the sky */
 bool     pl_any;
 
 static bool pl_project(float x, float y, float z, float *i, float *j, float *zc)
@@ -1236,12 +1165,6 @@ static void plumes_setup(void)
     int n = climate_plumes(&p);
     pl_src_t src[PLUME_MAX + PL_HEARTHS];
     for (int k = 0; k < n; k++) src[k] = (pl_src_t){(float)p[k].x + 0.5f, (float)p[k].y + 1.0f, (float)p[k].z + 0.5f, p[k].wind, p[k].thin ? 9 : 17, 0};
-    for (int i = 0, h = 0; i < KEEPS_ALL && h < PL_HEARTHS; i++) {
-        const keep_t *kp = keep_smoke(i);
-        if (!kp) continue;
-        src[n++] = (pl_src_t){(float)kp->x + 4.5f, (float)kp->y + 1.0f, (float)kp->z + 3.5f, (int8_t)climate_wind(kp->z), 11, 1};   /* (a chimney by the beacon, not on its beam) */
-        h++;
-    }
     if (!n) return;
     float near[RW];
     int8_t own[RW];                                        /* which plume holds a column */
@@ -1294,98 +1217,6 @@ static void plumes_setup(void)
 }
 
 int render_plume_cols(void) { int n = 0; if (pl_any) for (int i = 0; i < RW; i++) n += pl_c[i] != 0; return n; }   /* (tests) sky columns a smoke column covers now */
-
-/* ---------- the region's edge, drawn in the floor (marches.c: march_region) ----------
- * The four sides of the region the player stands in, found per ray column (one crossing a column, 6 B).
- * The edge is a seam on the ground: a ray whose top face lies within WALL_GLOW blocks of the side, in the
- * world, takes the region's light, a core WALL_SEAM blocks wide and a glow thinning out to WALL_GLOW. Top
- * faces only, so it lies on soil, sand, snow, stone, a floor or a lake; a cliff, a tree, a plant or a mob hides it,
- * and so does a hill in front (the hit is nearer than the side). It fades into the air as the ground there
- * does, and breathes (marches.c). No new ray, no height lookup, nothing drawn in the sky. */
-#define WALL_SEE   48.0f                   /* blocks: farther sides are not followed (the loaded ground ends before) */
-#define WALL_SEAM  (22 * ONE / 100)        /* 0.22 block: the lit core */
-#define WALL_GLOW  (90 * ONE / 100)        /* 0.90 block: its light on the ground */
-int      wall_t[RW];                /* the side's depth along the view (ONE = a block), 0 = none in this column */
-uint8_t  wall_a[RW];                /* its strength, 10..28: fades with distance */
-uint8_t  wall_q[RW];                /* |the ray . the side's normal| in 1/128: the ground's distance a depth step buys */
-bool     walls_any;
-uint16_t wall_col, wall_hot;        /* the region's colour, and its lit core */
-uint8_t  wall_breath;               /* the breath's step, 0..7 */
-uint32_t wall_drawn;                /* seam pixels drawn (tests) */
-
-static void walls_setup(void)
-{
-    walls_any = false;
-    wall_drawn = 0;
-    region_t g;
-    if (cam.map || cam.skip == WATER || !march_region(&g)) return;
-    static const uint8_t wc[4][3] = {{150, 150, 170}, {255, 90, 190}, {150, 255, 110}, {180, 120, 255}};   /* out of reach, open to take, yours, home: none near the lights' pillars (cyan, gold, white) */
-    wall_col = RGB565(wc[g.state][0], wc[g.state][1], wc[g.state][2]);
-    wall_hot = blend565(wall_col, 0xFFFF, 5);           /* the core is paler: a lit seam, not a painted line */
-    wall_breath = (uint8_t)march_wall_phase();
-    memset(wall_t, 0, sizeof wall_t);
-    float wx = cam.ex - g.sx, wz = cam.ez - g.sz;
-    float c0 = cosf(g.a0), s0 = sinf(g.a0), c1 = cosf(g.a1), s1 = sinf(g.a1);
-    for (int i = 0; i < RW; i++) {
-        float b = cam.th * ((2.0f * (float)i + 1.0f) * (1.0f / RW) - 1.0f);
-        float dx = cam.fx + cam.rx * b, dz = cam.fz + cam.rz * b;
-        float best = WALL_SEE, nx = 0, nz = 0;
-        if (g.wedge)
-            for (int k = 0; k < 2; k++) {                                  /* the two straight sides */
-                float cx = k ? c1 : c0, cz = k ? s1 : s0;
-                float den = -cz * dx + cx * dz;
-                if (den > -1e-6f && den < 1e-6f) continue;
-                float s = -(-cz * wx + cx * wz) / den;
-                if (s < 0.05f || s >= best) continue;
-                float r = (wx + s * dx) * cx + (wz + s * dz) * cz;
-                if (r < g.r0 || r > g.r1) continue;
-                best = s; nx = -cz; nz = cx;                                /* its normal is across it */
-            }
-        float A = dx * dx + dz * dz, B = dx * wx + dz * wz, W = wx * wx + wz * wz;
-        for (int k = 0; k < 2; k++) {                                      /* the two arcs (the home disc: one) */
-            float R = k ? g.r1 : g.r0;
-            if (R <= 0) continue;
-            float disc = B * B - A * (W - R * R);
-            if (disc < 0) continue;
-            float sq = sqrtf(disc);
-            for (int h = 0; h < 2; h++) {
-                float s = (h ? -B + sq : -B - sq) / A;
-                if (s < 0.05f || s >= best) continue;
-                float qx = wx + s * dx, qz = wz + s * dz;
-                if (g.wedge && (c0 * qz - s0 * qx < 0 || qx * s1 - qz * c1 < 0)) continue;   /* outside the wedge */
-                best = s; nx = qx / R; nz = qz / R;                        /* out from the ring's centre */
-            }
-        }
-        if (best >= WALL_SEE) continue;
-        wall_t[i] = (int)(best * ONE);
-        float q = fabsf(dx * nx + dz * nz);
-        wall_q[i] = (uint8_t)(q * 128.0f + 0.5f);
-        wall_a[i] = (uint8_t)(10.0f + 18.0f * (1.0f - best / WALL_SEE));
-        walls_any = true;
-    }
-}
-
-/* A top face at depth t: the region's light on it, if the ground there is near the side. */
-static uint16_t wall_seam(int i, int t, uint16_t col)
-{
-    int dt = t - wall_t[i];
-    if (dt < 0) dt = -dt;
-    if (dt > 64 * ONE) return col;                     /* (a sky miss is TCAP: far beyond the loaded ground) */
-    int d = dt * wall_q[i] >> 7;                       /* blocks across, in 1/ONE */
-    if (d >= WALL_GLOW) return col;
-    int a = wall_a[i] * (WALL_GLOW - d) / WALL_GLOW;   /* the light thins out from the seam */
-    int br = wall_breath < 4 ? wall_breath : 7 - wall_breath;   /* the breath: a slow swell and fall */
-    a = a * (20 + 13 * br) / 60;                       /* 0.33 to 0.98 of its strength */
-    if (d < WALL_SEAM) a += 6;                         /* the core is brighter: a line, not a smear */
-    if (mood.night) a += a / 4;                        /* the dark shows it more */
-    if (t > cam.fog_t0) a = a * (32 - fog_ease((int)((float)t * cam.fog_mul - cam.fog_sub))) / 32;   /* it sits in the same air */
-    if (a > 30) a = 30;
-    if (a < 1) return col;
-    wall_drawn++;
-    return blend565(col, d < WALL_SEAM ? wall_hot : wall_col, a);
-}
-
-uint32_t render_wall_px(void) { return wall_drawn; }
 
 /* ---------- bits of a broken block: a puff of its own colours, falling ---------- */
 struct { float x, y, z, vx, vy, vz; uint8_t life; uint16_t c; } fx[NFX];
@@ -2644,11 +2475,6 @@ void cam_setup(void)
     cam.bx = (float)(ffloor(e.x) - 32); cam.bz = (float)(ffloor(e.z) - 32);   /* keeps u, v small */
     cam.tu0[0] = (ffloor(e.z) - 32) * 8; cam.tu0[1] = cam.tu0[2] = cam.tu0[3] = (ffloor(e.x) - 32) * 8;   /* (a side's v is its height: 0) */
     cam.tv0[0] = cam.tv0[3] = 0; cam.tv0[1] = cam.tv0[2] = (ffloor(e.z) - 32) * 8;
-    {                                              /* the window spans 2 x 2 wonder cells at most */
-        int cs = wonder_cell_size(), cx = wonder_cell(ox), cz = wonder_cell(oz);
-        cam.bloom_x = (cx + 1) * cs; cam.bloom_z = (cz + 1) * cs;
-        for (int k = 0; k < 4; k++) cam.bloom[k] = (uint8_t)lands_look((cx + (k & 1)) * cs, (cz + (k >> 1)) * cs);
-    }
     int ey_ = ffloor(cam.ey);
     wflow_seen = false;
     for (size_t i = 0; i < sizeof wcol; i++) wflow_seen |= wcol[i] != 0;
@@ -2716,10 +2542,8 @@ void cam_setup(void)
         float f[3] = {cam.fx, cam.fy, cam.fz}, r[3] = {cam.rx, 0, cam.rz}, u[3] = {cam.ux, cam.uy, cam.uz};
         sky_setup(f, r, u, cam.th, cam.tv, cam.sky, cam.map, cam.skip == WATER);
     }
-    beams_setup();
     plumes_setup();
-    walls_setup();
-    sky_any = sky_on || beam_any || pl_any;        /* after all: this frame's flag */
+    sky_any = sky_on || pl_any;        /* after all: this frame's flag */
     weather_prep();                                /* (once for the frame's strips) */
     nvis = 0;
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type) add_sprite(&mobs[i]);
@@ -3045,9 +2869,12 @@ static __attribute__((noinline)) void water_mirror(float dx, float dy, float dz,
 void (*render_cap_ray)(const cap_ray_t *r);
 void (*render_cap_sprite)(int i, int j);
 bool render_cap_nohud;
+bool render_exact;                                    /* every ray its own colour: no shared patches (a drawing's pixels measured against an empty frame) */
+#define EXACT() render_exact
 static int cap_sun, cap_marches, cap_far_steps;           /* this ray: 0 sun march not made, 1 lit, 2 shadowed; sun marches walked; far-grid cells walked */
 static bool cap_far;                                      /* this ray ended on the far view's grid */
 #else
+#define EXACT() 0
 #define CAPX(...)
 #endif
 
@@ -3087,7 +2914,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     if (h->side == 0)      { u = hz; v = hy; face = 0; plane = h->x; if (!sub) qx -= dx < 0 ? -1 : 1; }
     else if (h->side == 1) { u = hx; v = hz; face = dy < 0 ? 1 : 2; plane = (h->y * 16 + h->wh) | (h->wh < 16 ? ((h->x & 1) | (h->z & 1) << 1) << 11 : 0);   /* sloped: each cell its own */ if (!sub) qy -= dy < 0 ? -1 : 1; }
     else if (h->side == 2) { u = hx; v = hy; face = 3; plane = h->z; if (!sub) qz -= dz < 0 ? -1 : 1; }
-    else                   { u = hx; v = hy; face = h->b == BLOOM ? cam.bloom[(h->x >= cam.bloom_x) | (h->z >= cam.bloom_z) << 1] : 0; plane = h->x;   /* a plant picture (a bloom: its land's look; a wild one: its form's, world.h plant_form) */
+    else                   { u = hx; v = hy; face = 0; plane = h->x;   /* a plant picture (a bloom: its land's look; a wild one: its form's, world.h plant_form) */
                              if (h->b >= FLOWER_R && h->b <= FLOWER_W) { int pf; plant_cell(h->b, h->x, h->y, h->z, &pf, &wsh); face = form_face[pf]; if (!form_own[pf]) tb = SAPLING; if (pf != PF_MUSH) wild = pf; } }
     if (h->b == DOOR) face = h->side == 1 ? 2 : get(h->x, h->y - 1, h->z) == DOOR;   /* its own faces: lower, upper half, edges */
     int lvl = 7;
@@ -4182,13 +4009,11 @@ static inline void mid_samp(const samp_t *a, const samp_t *b, samp_t *m)
     m->cov = (uint8_t)((a->cov + b->cov + 1) >> 1);
 }
 
-/* What lies over a sky pixel (ray i, j): the moon and stars (mark), the clouds (al, mx: their cover and shade there), then a light's beam and a smoke pillar. */
+/* What lies over a sky pixel (ray i, j): the moon and stars (mark), the clouds (al, mx: their cover and shade there), then a smoke pillar. */
 static inline __attribute__((always_inline)) uint16_t sky_over(int i, int j, uint16_t col, bool mark, int al, int mx)
 {
     if (mark && sky_on) col = sky_px(i, j, col);
     if (al) col = blend565(col, mx ? blend565(cl_lit, cl_dark, mx) : cl_lit, al);
-    if (beam_any && beam_c[i] && j >= beam_top[i] && j <= beam_bot[i])   /* thins out toward the top, never to nothing */
-        col = blend565(col, beam_c[i], beam_a[i] * (40 + 60 * (j - beam_top[i] + 1) / (beam_bot[i] - beam_top[i] + 1)) / 100);
     if (pl_any && pl_c[i] && j >= pl_top[i] && j <= pl_bot[i]) {   /* the top half thins out, as smoke mixes away */
         int t = (j - pl_top[i]) * 2, span = pl_bot[i] - pl_top[i] + 1, b = (pl_bot[i] - j) * 3;   /* the top half thins out, the foot hazes into the land */
         int a = t < span ? pl_a[i] * t / span : pl_a[i];
@@ -4302,7 +4127,7 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
 #endif
     bool cl_cell = cl_on && (cat[ci] | cat[ci + cs] | cab[ci] | cab[ci + cs]);   /* a cloud in this block's sky? */
     bool mark = sky_any;                                /* this block's columns hold a pillar, the moon or a star? */
-    if (mark && !beam_any && !pl_any) { mark = false; for (int c = 0; c < S; c++) mark |= sky_ci[i0 + c] != 0; }
+    if (mark && !pl_any) { mark = false; for (int c = 0; c < S; c++) mark |= sky_ci[i0 + c] != 0; }
 #ifdef LK_STATS
     STADD(PX, S * S * LK_SCALE * LK_SCALE);
     if (!coarse) {
@@ -4318,7 +4143,6 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
            corners' weights are constants */
         samp_t m;
         if (lerp) m = *A;
-        const bool on_top = A->face == 1;
         tint_setup(A);
 #if LK_PERSP
         float pw[4], pU[4], pV[4];
@@ -4328,13 +4152,13 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
         }
 #endif
 #if FINE_ON
-        if (fine && !cmask && !walls_any) {                 /* the centre patch: each ray's four pixels from the corners at the pixel's own spot (quarters of a ray; the first column and row clamp to the corner) */
+        if (fine && !cmask && !EXACT()) {                 /* the centre patch: each ray's four pixels from the corners at the pixel's own spot (quarters of a ray; the first column and row clamp to the corner) */
             fine_flat(fb, S, LS, coarse, i0, j0, A, B, C, D, lerp);
             return;
         }
 #endif
 #if LK_GOV || LK_OUTER_CHEAP
-        if (coarse && ((gr >= 8 && (!lerp || gr >= 9)) || (LK_OUTER_CHEAP && cell_outer)) && !cmask && !walls_any) {   /* the last levels: the colour once for each 2x2 rays, at their middle (from level 13 a blended light too: its blend taken there) */
+        if (coarse && ((gr >= 8 && (!lerp || gr >= 9)) || (LK_OUTER_CHEAP && cell_outer)) && !cmask && !EXACT()) {   /* the last levels: the colour once for each 2x2 rays, at their middle (from level 13 a blended light too: its blend taken there) */
             const int S2 = 2 * S;
             for (int jj = 0; jj < S; jj += 2)
                 for (int ii = 0; ii < S; ii += 2) {
@@ -4392,7 +4216,6 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
                     m.wu = (uint8_t)((A->wu * wa + B->wu * wb + C->wu * wc + D->wu * wd) >> (2 * LS));
                     col = tinted_body(&m, pu, pv, t);
                 } else col = tinted_body(A, pu, pv, t);
-                if (walls_any && wall_t[i] && on_top) col = wall_seam(i, t, col);
                 if (cmask) col = mob_px(i, j, t, col, cmask);
                 if (part) plot_part(fb, i, j, col); else plot(fb, i, j, col);
             }
@@ -4401,7 +4224,6 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
     if (coarse && flat && A->key && A->wa < 32 && A->t < TCAP && B->t < TCAP && C->t < TCAP && D->t < TCAP) {
         /* a coarse patch of water seen through (what is under it shows at the corner A's pixel only): the pixels' colours as the loop below makes
            them (the cover, fire and ambient are A's for all of them, set once, and the weights are constants), without its tests for sky and mixes */
-        const bool on_top = A->face == 1;
         tint_setup(A);
 #pragma GCC unroll 4
         for (int jj = 0; jj < S; jj++)
@@ -4414,7 +4236,6 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
                     pv = (A->v * wa + B->v * wb + C->v * wc + D->v * wd) >> (2 * LS);
                 uint16_t col = tinted_body(A, pu, pv, t);
                 if (ii + jj == 0) col = blend565(A->under, col, A->wa);
-                if (walls_any && wall_t[i] && on_top) col = wall_seam(i, t, col);
                 if (cmask) col = mob_px(i, j, t, col, cmask);
                 if (part) plot_part(fb, i, j, col); else plot(fb, i, j, col);
             }
@@ -4424,14 +4245,12 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
         for (int ii = 0; ii < S; ii++) {
             int i = i0 + ii, j = j0 + jj, t;
             uint16_t col;
-            bool on_top;
             const samp_t *Q = ii ? B : C;                  /* (the far corner of the edge a ray midway between corners lies on) */
             const bool eq2 = LK_EDGE2 && !flat && !map && S == 2 && ii + jj == 1 && edge_eq(A, Q);   /* (not flat, but this ray's edge is) */
             const bool lerp_e = eq2 && (A->k != Q->k || A->wd != Q->wd || A->wu != Q->wu || A->wk != Q->wk);
-            if (ii == 0 && jj == 0) { col = A->key ? color_of(A) : A->t < TCAP ? miss_fog(A->t) : sky_row[j]; t = A->t; on_top = A->key && A->face == 1; }
-            else if ((flat || eq2) && !A->key) { col = A->t < TCAP ? miss_fog(A->t) : sky_row[j]; t = A->t; on_top = false; }
+            if (ii == 0 && jj == 0) { col = A->key ? color_of(A) : A->t < TCAP ? miss_fog(A->t) : sky_row[j]; t = A->t; }
+            else if ((flat || eq2) && !A->key) { col = A->t < TCAP ? miss_fog(A->t) : sky_row[j]; t = A->t; }
             else if (flat || eq2) {
-                on_top = A->face == 1;
                 int wa = (S - ii) * (S - jj), wb = ii * (S - jj), wc = (S - ii) * jj, wd = ii * jj;
                 t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> (2 * LS);
                 int pu = (A->u * wa + B->u * wb + C->u * wc + D->u * wd) >> (2 * LS),
@@ -4461,9 +4280,7 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
                 trace_call(i, j, map, &s);
                 col = s.key ? color_of(&s) : s.t < TCAP ? miss_fog(s.t) : sky_row[j];
                 t = s.t;
-                on_top = s.key && s.face == 1;
             }
-            if (walls_any && wall_t[i] && on_top) col = wall_seam(i, t, col);   /* the region's light lies on the ground here */
             if ((mark || cl_cell) && t >= TCAP) {                    /* the sky: the moon and stars, the clouds over them, then a pillar */
                 int al = 0, mx = 0;
                 if (cl_cell) {
@@ -4488,16 +4305,15 @@ static inline __attribute__((always_inline)) void quad(uint16_t *fb, int i0, int
         if ((rmask & (1u << k)) && vis[k].ii1 > i0 && vis[k].ii0 < i0 + 2) cmask |= 1u << k;
     const int t = A->t;
     uint16_t col = A->key ? color_of(A) : t < TCAP ? miss_fog(t) : sky_row[j0];
-    if (walls_any && wall_t[i0] && A->key && A->face == 1) col = wall_seam(i0, t, col);
     if (t >= TCAP) {
         bool mark = sky_any;
-        if (mark && !beam_any && !pl_any) mark = sky_ci[i0] != 0 || sky_ci[i0 + 1] != 0;
+        if (mark && !pl_any) mark = sky_ci[i0] != 0 || sky_ci[i0 + 1] != 0;
         int al = 0, mx = 0;
         if (cl_on) {
             al = (cat[ci] + cat[ci + 1] + cab[ci] + cab[ci + 1] + 2) >> 2;
             if (al) mx = (cmt[ci] + cmt[ci + 1] + cmb[ci] + cmb[ci + 1] + 2) >> 2;
         }
-        if (mark || al || beam_any || pl_any) col = sky_over(i0, j0, col, mark, al, mx);
+        if (mark || al || pl_any) col = sky_over(i0, j0, col, mark, al, mx);
     }
     if (cmask) {                                        /* a creature or a thing in hand: at the rays' own size */
         for (int y = 0; y < 2; y++)
@@ -4697,7 +4513,6 @@ static __attribute__((noinline)) void fine_pass(uint16_t *fb, int ja, int jb)
             if (vis[k].jj1 > jr - 1 && vis[k].jj0 < jr + 2) vm |= 1u << k;
         for (; bits; bits &= bits - 1) {
             const int ir = FRX0 + __builtin_ctzll(bits);
-            if (walls_any && wall_t[ir]) continue;
             bool skip = false;
             for (int k = 0; vm && k < nvis; k++)
                 if ((vm & (1u << k)) && vis[k].ii1 > ir - 1 && vis[k].ii0 < ir + 2) skip = true;
@@ -4844,7 +4659,7 @@ size_t render_ram(void)
 #else
     const size_t fine_ram = 0;
 #endif
-    return fine_ram + sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_q + sizeof wall_col + sizeof wall_hot + sizeof wall_breath + sizeof wall_drawn + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof fixed_pool + sizeof fixed_at + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
+    return fine_ram + sizeof fx + sizeof fxg + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof fixed_pool + sizeof fixed_at + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
            sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_mask + sizeof wx_rows + sizeof wx_masked + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens + sizeof aomemo + sizeof gov_lvl + sizeof gov_far + sizeof far_fog + GOV_RAM + sizeof sm_tab + sizeof sm + sizeof sm_uses;
 }
 

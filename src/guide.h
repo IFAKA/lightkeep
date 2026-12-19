@@ -11,7 +11,7 @@
  * toward it, when it is out of view); there it clears.
  * The way back: a trail of points 16 blocks apart (loops cut out) that the
  * marker follows back to where it began. Saved after the graves. */
-enum { SP_BASE, SP_MARK, SP_START, SP_GRAVE, SP_TRAIL, SP_PHOTO, SP_LIGHT, SP_PLAN, SP_STAR, SP_GIFT, SP_REGION, NSP };
+enum { SP_BASE, SP_MARK, SP_START, SP_GRAVE, SP_TRAIL, SP_PHOTO, SP_LIGHT, SP_PLAN, SP_STAR, SP_GIFT, NSP };   /* (SP_LIGHT: a bare spot; the wonders it once led to are cut) */
 const char *guide_look(int x, int y, int z);   /* what a spot looks like: "THE LAKE", "THE HOUSE", "MY SPOT" */
 int  guide_bed(int x, int y, int z);       /* a bed slept in: its base (new if need be) is home; its number, 0 = no room */
 void guide_bed_gone(int x, int y, int z);  /* a bed broken: its base goes */
@@ -19,7 +19,7 @@ bool guide_home(int *x, int *y, int *z);   /* the home bed, if any */
 void guide_home_lost(void);                /* the home bed was not there: its base goes */
 bool guide_to(int kind, int num, int x, int y, int z);   /* the arrow points there; false: already there */
 void guide_off(void);                      /* no arrow */
-void guide_next(void);                     /* D-pad down: the arrow to the next thing (plan, star, light, home, start), or off */
+void guide_next(void);                     /* D-pad down: the arrow to the next thing (plan, star, present, a mark, home, start), or off */
 const char *way_word(int x, int z);        /* which way it is from where the player faces: "AHEAD, LEFT" ("" = right here) */
 void guide_respawned(void);                /* a new trail starts here */
 void guide_clear(void);                    /* a new world: only the start */

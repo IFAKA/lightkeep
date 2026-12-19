@@ -45,8 +45,6 @@ uint32_t hand_sig(void);                   /* the hand's place and what it holds
 size_t ui_ram(void);
 #define HUD_TOP  (VY + LK_VIEW_H - 64)
 #define TOAST_H  40
-#define VAULT_Y  (HUD_TOP - 61)            /* a door panel: three toast-size lines, above the hearts */
-#define VAULT_H  58
 #define LINE     18                        /* a text line in menus: 10 px letters + gap */
 
 #endif /* LK_UI_H */

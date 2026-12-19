@@ -1075,7 +1075,7 @@ void small_put(int x, int z) { small_put_as(x, z, chorus_song(x, z, 0), false); 
 
 void small_scare(float x, float z)         /* something ran here: the birds sitting near fly up */
 {
-    bool town = keep_land_at(ffloor(P.x), ffloor(P.z));
+    bool town = false;
     for (int i = 0; i < SMALL_N; i++) {
         const sm_t *s = &sm[i];
         float dx = (float)s->x + 0.5f - x, dz = (float)s->z + 0.5f - z;
@@ -1087,7 +1087,7 @@ void small_tick(uint32_t frame)
 {
     now = frame;
     int px = ffloor(P.x), pz = ffloor(P.z);
-    bool town = keep_land_at(px, pz), day = M.tod < (uint32_t)night_start();
+    bool town = false, day = M.tod < (uint32_t)night_start();
     float flee = (float)(town ? SMALL_FLEE / 2 : SMALL_FLEE);
     for (int i = 0; i < SMALL_N; i++) {
         sm_t *s = &sm[i];

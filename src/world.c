@@ -732,10 +732,6 @@ void gen_column(int x, int z, uint8_t *c)
     } else if (h > SEA + 3 && c[h] == GRASS && spring_at(x, z, h, climate_wetyear())) c[h] = WATER;   /* a spring on a hill's falling side */
     add_trees(x, z, c);                                    /* (on a desert's rim too: its last trees stand in the sand) */
     cover_column(x, z, h, c);                              /* flowers, young trees, bare ground: by season and towns (climate.c) */
-    wonder_t w;
-    if (!wonder_at(x, z, &w)) return;
-    wonder_column(&w, x, z, h, c);
-    lands_column(&w, x, z, h, c);
 }
 
 
@@ -2348,7 +2344,7 @@ void world_tick(uint32_t frame)
         uint32_t r = hash4(edit_x(e), e->y + (int)frame, edit_z(e), 71);
         static const uint8_t tree_t[4] = {70, 120, 120, 240}, crop_t[4] = {60, 40, 60, 120};   /* by season: s a step */
         int s = season_now();
-        int f = land_stage(edit_x(e), edit_z(e)) >= 0 ? 2 : 1;    /* a woken land: twice as fast */
+        int f = 1;
         if (e->b == SAPLING) { if (r % (tree_t[s] / f) == 0) grow_tree(edit_x(e), e->y, edit_z(e)); continue; }
         bool rain;
         int x = edit_x(e), z = edit_z(e), so = crop_water(x, e->y, z, &rain), p = crop_t[s] / f;

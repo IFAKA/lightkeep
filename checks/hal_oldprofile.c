@@ -1,7 +1,8 @@
 /*
  * hal_oldprofile.c - an old player profile (written when the game had an album, hats and photos) still loads: the
  * slot-0 file that ends before album_more keeps every old "ever held" bit, its settings and its unused hat field; a new
- * find past bit 95 survives a save and a load; the profile fits its flash sector; a world saved and loaded again plays on.
+ * find past bit 95 survives a save and a load; the profile fits its flash sector; a world saved and loaded again plays on;
+ * a world saved when it had towns, regions and wonders (their bytes set in the header and in the cut records) still loads.
  *
  * usage: build/oldprofile   (exit status 1 on a failure)
  */
@@ -54,6 +55,23 @@ int main(void)
     CHECK(save_now(false), "a world saves");
     start_world(1, MODE_SURVIVAL);
     for (int i = 0; i < 30; i++) { input_t in = {0}; runner_sim(in); }
+    /* a world from before the cut (PLAN 19 step 3): the towns, sieges, regions, dark log and guards (and the lands) hold bytes,
+       the meta's wonder, tame and travel fields are set; it loads, the records after them (fish, eco) are read in place */
+    memset(M.cut_wonders, 0x5A, sizeof M.cut_wonders); memset(M.cut_lit, 3, sizeof M.cut_lit); memset(M.cut_tame, 7, sizeof M.cut_tame);
+    M.cut_travels = 9; M.cut_tame_magic = 1;
+    M.day = 12; P.x += 1; P.hp = 17;
+    CHECK(save_now(false), "a world saves (with the old fields set)");
+    {
+        size_t tail = fish_size() + eco_size(), cut2 = SAVE_CUT_BYTES - 136, at1 = svc_len[1] - tail - cut2 - sky_size() - 136, at2 = svc_len[1] - tail - cut2;
+        CHECK(svc_len[1] > tail + cut2 + sky_size() + 136, "the slot holds the cut records (%zu B)", svc_len[1]);
+        memset(&svc_mem[1][at1], 0xA5, 136);                     /* the lands' bloom days */
+        memset(&svc_mem[1][at2], 0xA5, cut2);                    /* the towns, raids, regions, dark log, guards */
+    }
+    float px = P.x; uint32_t day = M.day;
+    start_world(1, -1);                                          /* -1: load the slot */
+    CHECK(in_world && M.day == day && P.hp == 17 && fabsf(P.x - px) < 0.01f, "the old world loads with its bytes set (day %u, hp %d)", M.day, P.hp);
+    for (int i = 0; i < 60; i++) { input_t in = {0}; runner_sim(in); }
+    CHECK(in_world && P.hp > 0, "and plays on");
     printf("oldprofile: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

@@ -352,33 +352,6 @@ int main(int argc, char **argv)
         CHECK(mobs[0].fed == 1, "the bunny took the treat (fed %d)", mobs[0].fed);
         mobs_clear(); P.sel = 0;
 
-        wonder_t lw; bool have_w = false;                                   /* the nearest old light, lit by hand */
-        for (int r = 0; r <= 6 && !have_w; r++)
-            for (int cz = wonder_cell(bz) - r; cz <= wonder_cell(bz) + r && !have_w; cz++)
-                for (int cx = wonder_cell(bx) - r; cx <= wonder_cell(bx) + r && !have_w; cx++)
-                    if ((abs(cx - wonder_cell(bx)) == r || abs(cz - wonder_cell(bz)) == r) && wonder_in_cell(cx, cz, &lw) && !wonder_lit(&lw)) have_w = true;
-        CHECK(have_w, "an old light near the start");
-        if (have_w) {
-            set_block(bx + 2, by, bz - 2, BEACON);                          /* home: somewhere to travel to */
-            stand((float)lw.x + 0.5f, (float)lw.y, (float)lw.z - 1.5f);
-            fill(lw.x, lw.y, lw.z - 2, lw.x, lw.y + 1, lw.z - 1, AIR);
-            fill(lw.x, lw.y - 1, lw.z - 2, lw.x, lw.y - 1, lw.z - 1, STONE);
-            aim_at((float)lw.x + 0.5f, (float)lw.y + 0.5f, (float)lw.z + 0.5f);
-            idle(20); toast_clear();
-            c = act("light");
-            step(BTN_L); observe(c, 8, 0); act_end(c);
-            CHECK(get(lw.x, lw.y, lw.z) == LIT, "the light is lit");
-            back_to_play();
-            aim_at((float)lw.x + 0.5f, (float)lw.y + 0.5f, (float)lw.z + 0.5f);
-            idle(2);
-            tap(BTN_L); idle(8);                                            /* use the lit light: where to go */
-            CHECK(scr == SC_TRAVEL, "a lit light offers travel (screen %d)", scr);
-            c = act("travel");
-            step(BTN_A); observe(c, 8, 0); act_end(c);
-            for (k = 0; k < 120 && travel_fade(); k++) step(0);
-            back_to_play();
-        }
-
         printf("%-14s %6s %6s %6s %6s\n", "act", "sound", "world", "hud", "words");
         for (int i = 0; i < nacts; i++)
             printf("%-14s %6d %6d %6d %6d\n", acts[i].name, acts[i].sound, acts[i].world, acts[i].hud, acts[i].words);
@@ -808,7 +781,7 @@ int main(int argc, char **argv)
     {
         back_to_play();
         idle(10);
-        struct { const char *name; uint16_t b; } tr[] = {{"open pause", BTN_START}, {"push goals", BTN_A}, {"tab", BTN_R}, {"pop", BTN_B}, {"close", BTN_B}};
+        struct { const char *name; uint16_t b; } tr[] = {{"open pause", BTN_START}, {"push goals", BTN_A}, {"pop", BTN_B}, {"close", BTN_B}};
         uint16_t gd;
         int to_goals = pause_path(SC_GOALS, &gd);
         idle(10);
@@ -816,7 +789,7 @@ int main(int argc, char **argv)
             if (i == 1) for (int j = 0; j < to_goals; j++) { tap(gd); idle(1); }
             int mv, sh = cut_share(tr[i].b, &mv);
             printf("%-12s %3d%%  %d frames\n", tr[i].name, sh, mv);
-            int lim = i == 3 ? 60 : 50;                                    /* (a pop to the pause list, now 5 rows, shows the world under the goals panel's extra height at once: 54%, was 40% with 7 rows) */
+            int lim = i == 2 ? 60 : 50;                                    /* (a pop to the pause list, now 5 rows, shows the world under the goals panel's extra height at once: 54%, was 40% with 7 rows) */
             CHECK(sh <= lim && mv >= 3, "%s: moves or fades over 3+ frames (largest frame %d%%, %d frames)", tr[i].name, sh, mv);
         }
         uint16_t qd;

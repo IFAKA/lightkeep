@@ -5,6 +5,7 @@
 #define LK_SAVE_H
 
 /* ---------- saves (save.c) ---------- */
+#define SAVE_CUT_BYTES (136 + 388 + 28 + 1136 + 280 + 50)   /* the cut towns, wonders, regions, raids and guards: zeros in a new save */
 bool save_world(int slot);
 void save_erase(int slot);                 /* a world deleted: its slot and its edit logs */
 void save_forget(void);                    /* a new world in RAM: no log yet */

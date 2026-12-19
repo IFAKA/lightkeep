@@ -110,7 +110,7 @@ bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a 
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + guide_ram() + title_ram() + wonders_ram() + lands_ram() + climate_ram() + body_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + keeps_ram() + marches_ram() + siege_ram() + travel_ram() + alloc_ram() + audio_ram() + eco_ram() + dev_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + fish_ram() + dens_ram() + HOTEL_RAM + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + guide_ram() + title_ram() + climate_ram() + body_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + alloc_ram() + audio_ram() + eco_ram() + dev_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + fish_ram() + dens_ram() + HOTEL_RAM + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
@@ -416,7 +416,6 @@ static void show_world(void)
     pets_place_near_player();
     update_sky();
     mine_y = tgt_y = -1; crack_stage = 0; aim_use = 0;
-    wonders_reset();
     sky_reset();
 }
 
@@ -426,14 +425,12 @@ static void show_world(void)
 static void welcome_back(int crops, int trees)
 {
     char b[40], c[40] = "", w[40];
-    int np = 0, first = -1, lk, gx, gy, gz;
-    bool full;
+    int np = 0, first = -1, gx, gy, gz;
     for (int p = 0; p < MAX_PETS; p++) if (M.pets[p].type) { np++; if (first < 0) first = p; }
     ui_fmt(b, sizeof b, "WELCOME BACK! DAY %u", M.day);
     if (crops && trees) ui_fmt(c, sizeof c, trees > 1 ? "YOUR WHEAT AND TREES GREW!" : "YOUR WHEAT AND SAPLING GREW!");
     else if (crops) ui_fmt(c, sizeof c, "YOUR WHEAT IS RIPE!");
     else if (trees) ui_fmt(c, sizeof c, trees > 1 ? "YOUR SAPLINGS ARE TREES!" : "YOUR SAPLING IS A TREE!");
-    else if (lands_bloomed(M.last_today, &lk, &full)) ui_fmt(c, sizeof c, full ? "ALL IN FLOWER AT THE %s!" : "NEW FLOWERS AT THE %s!", wonder_name[lk]);
     else if (np) {
         char nm[9];
         pet_name(&M.pets[first], nm);
@@ -441,7 +438,6 @@ static void welcome_back(int crops, int trees)
     }
     toast(b, c);
     season_turn();
-    wonder_t wn; int mt;
     if (plan_on()) {                                       /* the player's own word: what they wanted to do next */
         plan_text(b, sizeof b);
         plan_where(w, sizeof w);
@@ -453,12 +449,6 @@ static void welcome_back(int crops, int trees)
     } else if (sky_gift_where(&gx, &gy, &gz)) {
         sky_gift_text(w, sizeof w);
         toast("A PRESENT WAITS:", w);
-    } else if (march_goal(&gx, &gz, &mt) && !mt) {
-        ui_fmt(b, sizeof b, "%d BLOCKS", (int)sqrtf((gx - P.x) * (gx - P.x) + (gz - P.z) * (gz - P.z)));
-        toast("A NEW REGION WAITS:", b);
-    } else if (wonders_next(&wn)) {
-        ui_fmt(b, sizeof b, "A %s, %d BLOCKS", wonder_name[wn.kind], wonder_dist(&wn));
-        toast("THE NEXT WONDER WAITS:", b);
     }
     static const char *const last_words[NDV] = {"", "YOU WERE MINING", "YOU WERE BUILDING", "YOU DEFEATED A HUNTER", "YOU TOOK A PHOTO",
                                                 "YOU FOUND SOMETHING NEW", "YOU REACHED A GOAL", "YOU MADE A FRIEND", "A PET LOVED YOUR PHOTO",
@@ -666,7 +656,7 @@ void start_world(int slot, int mode)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
-    lands_clear(); sky_clear(); keeps_clear(); marches_clear(); siege_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
+    sky_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
     M.seed = seed; M.mode = (uint8_t)mode; M.day = 1; M.tod = LK_START_TOD; M.start = (uint8_t)(season_of_date() + 1); M.season = M.start;
     M.daily_day = mode == MODE_DAILY ? today : 0;
 #ifdef LK_HOTEL
@@ -751,7 +741,7 @@ static void load_title_world(void)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
-    lands_clear(); sky_clear(); keeps_clear(); marches_clear(); siege_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
+    sky_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
     M.tod = LK_DAY_LEN / 4; M.day = 1;
     cur_slot = -1;
     hotel_night_set(0);
@@ -770,14 +760,14 @@ static void load_title_world(void)
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
-    lands_clear(); sky_clear(); keeps_clear(); marches_clear(); siege_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
+    sky_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
     cur_slot = S.last_slot;                                /* behind the title: the world played last */
     bool saved = cur_slot > 0 && load_world(cur_slot);
     if (!saved) {                                          /* none (or it was deleted): the stock one */
         memset(&M, 0, sizeof M);
         memset(graves, 0, sizeof graves);
         guide_clear();
-    lands_clear(); sky_clear(); keeps_clear(); marches_clear(); siege_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
+    sky_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
             M.tod = LK_DAY_LEN / 4; M.day = 1;
         world_reset(TITLE_SEED);
         reset_player();
@@ -1059,7 +1049,6 @@ static void break_block(int x, int y, int z, int b, bool drops)
     if (b == DOOR) door_remove(x, y, z);                   /* both halves; it drops once, below */
     else if (!set_block(x, y, z, AIR)) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return; }
     if (is_bed(b)) guide_bed_gone(x, y, z);                 /* its base goes from the places */
-    if (b == BEACON) wonders_refresh();                     /* its pillar goes */
     sfx_ground(ground_at(b, x, y, z)); sfx_block(b, 1, hash4(x, y, z, 5));
     if (drops && (b == COAL_ORE || b == IRON_ORE || b == GEM_ORE) && !CREATIVE()) { sfx(b == GEM_ORE ? SFX_ORE_GEM : SFX_ORE); if (SES.ores < 255) SES.ores++; }
     if (b == CROP2 && !CREATIVE() && SES.harvest < 255) SES.harvest++;
@@ -1189,23 +1178,6 @@ static bool place_door(int x, int y, int z)
     return true;
 }
 
-/* ---------- old lights ---------- */
-
-/* Use on a wonder's old light: it is lit, its gift (a screen to say what it does) or what it gave. */
-static void light_use(int x, int y, int z)
-{
-    door_press = true;
-    wonder_t w;
-    bool gold = wonder_at(x, z, &w) && w.gold;
-    int g = wonder_claim(x, y, z);
-    if (g == -2) { sfx(SFX_NO); return; }
-    if (g >= 0) { menu_open(SC_GIFT, g); return; }
-    char a[40], b[40];
-    ui_fmt(a, sizeof a, gold ? "A GOLDEN LIGHT! +2 GEMS +4 IRON" : "THE WONDER IS LIT! %u LIT", M.lit);
-    wonders_next_text(b, sizeof b);
-    toast_now(a, b[0] ? b : "THE SKY REMEMBERS IT");
-}
-
 /* ---------- beds ---------- */
 
 /* A bed: its base is home (you wake up here after dying); at night, with no hungry hunter
@@ -1250,7 +1222,6 @@ static void sleep_tick(void)
     M.day++;
     season_turn();
     if (M.day == 2) goal(G_NIGHT);
-    wonders_wake(); keeps_dawn(); siege_dawn();
     update_sky();
     ui_fmt(b, sizeof b, "GOOD MORNING! DAY %u", M.day);
     toast_now(b, sleep_sub);
@@ -1275,14 +1246,6 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         if (h->b == DOOR) { door_use(h->x, h->y, h->z); return; }
         if (h->b == GRAVE) { door_press = true; grave_open(h->x, h->y, h->z); return; }
         if (is_bed(h->b)) { door_press = true; bed_use(h->x, h->y, h->z); return; }
-        if (h->b == LIGHT || h->b == GOLDLIGHT) { if (!door_press) light_use(h->x, h->y, h->z); return; }
-        if (h->b == BEACON) {   /* a keep: its store, then travel; a beacon not founded: found it */
-            door_press = true;
-            int k = keep_at(h->x, h->y, h->z);
-            if (k < 0) { menu_open(SC_KEEP, 0); keep_spot(h->x, h->y, h->z); return; }
-            keep_take(k);
-        }
-        if (h->b == LIT || h->b == BEACON) { door_press = true; travel_open(h->x, h->y, h->z); return; }   /* travel by light */
     }
     if (items[id].kind == K_FOOD && !CREATIVE()) { eat(); return; }
     if (id == I_BUCKET) { scoop(); return; }
@@ -1356,14 +1319,6 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
     pets_saw_place(place);
     if (!CREATIVE()) { slot_t *s = held_slot(); if (--s->n == 0) s->id = 0; }
     if (place == TORCH) goal(G_TORCH);
-    if (place == BEACON) {
-        wonders_refresh();                                  /* its own pillar */
-        if (sky_at(qx, qy + 1, qz) == 0) {
-            goal(G_BEACON);
-            { menu_open(SC_KEEP, 0); keep_spot(qx, qy, qz); }   /* KEEPER: no end; found a keep */
-        }
-        else toast("THE BEACON NEEDS OPEN SKY", "PLACE IT OUTSIDE");   /* answer */
-    }
 }
 
 /* ---------- the game ---------- */
@@ -1501,15 +1456,13 @@ static void survival_rules(bool moving)
     /* (an empty stomach only stops healing: no loss from a clock) */
     /* air */
     if (in_water(EYE)) {
-        if (P.air > 0 && (!has_gift(GF_HELMET) || frame % 4 == 0)) P.air--;   /* the bubble helmet: four times as long */
+        if (P.air > 0 && 1) P.air--;   /* the bubble helmet: four times as long */
         else if (++P.drown_t >= 30) { P.drown_t = 0; P.hurt_t = 0; player_hurt(2, 0, 0, HC_DROWN); }
     } else if (P.air < 300) P.air = P.air + 5 > 300 ? 300 : P.air + 5;
 }
 
 static uint8_t stroke_t;                                    /* frames since the last swim stroke */
 static bool  was_wet;                                       /* feet in water last frame: edge for the splash */
-static bool  gliding;                                       /* the wings: falling with jump held */
-float        view_widen = 1.0f;                             /* the view's width, wider while gliding (view_eye) */
 
 void view_eye(eye_t *e)                                    /* the eye the view is drawn from: the title's camera, else the player's */
 {
@@ -1517,34 +1470,6 @@ void view_eye(eye_t *e)                                    /* the eye the view i
     e->th = 0.70f;                                         /* the normal lens: tan of half the view's width */
     if (title_eye(e)) return;                              /* behind the title menus (title.c) */
     e->x = P.x; e->y = P.y + 1.6f + P.bob_y; e->z = P.z; e->yaw = P.yaw; e->pitch = P.pitch;
-    e->th *= view_widen;
-}
-int          bell_dist = -1;                                /* the gem bell: blocks to the ore it rang for (-1: none) */
-
-/* The gem bell (the geode's gift): under ground, a ring when ore is near, higher and more often the closer it is. */
-static void gem_bell(void)
-{
-    static int wait, told;
-    if (wait-- > 0) return;
-    wait = 20;
-    bell_dist = -1;
-    int px = ffloor(P.x), py = ffloor(P.y + 1.0f), pz = ffloor(P.z);
-    if (!has_gift(GF_BELL) || CREATIVE() || sky_at(px, py, pz) <= SKY_R / 2) return;
-    int best = 99, gem = 0;
-    for (int dy = -6; dy <= 6; dy++)
-        for (int dz = -6; dz <= 6; dz++)
-            for (int dx = -6; dx <= 6; dx++) {
-                int b = get(px + dx, py + dy, pz + dz);
-                if (b != GEM_ORE && b != IRON_ORE) continue;
-                int d = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy) + (dz < 0 ? -dz : dz) - (b == GEM_ORE ? 3 : 0);   /* gems ring first */
-                if (d < best) { best = d; gem = b == GEM_ORE; }
-            }
-    if (best == 99) return;
-    if (best < 0) best = 0;
-    bell_dist = best;
-    sfx_degree(gem ? SFX_BELL_GEM : SFX_BELL, best > 18 ? -5 : 4 - best / 2);   /* a scale step nearer every 2 blocks */
-    wait = 24 + best * 6;                                   /* closer: higher and faster */
-    if (!told) { told = 1; toast(gem ? "THE GEM BELL RINGS: A SKY GEM!" : "THE GEM BELL RINGS: ORE NEAR", NULL); }
 }
 static float bob_walk, sneak_dip, land_dip;                 /* the parts of the eye's offset, summed into P.bob_y */
 
@@ -1565,7 +1490,6 @@ static void play_update(const input_t *in)
     }
     if (pressed & BTN_SELECT) { menu_open(SC_INV, ST_HAND); sfx(SFX_OK); return; }
     if (sleep_t) { sleep_tick(); return; }                  /* asleep: no moving, mining or placing */
-    if (travel_fade()) { travel_tick(); return; }           /* travelling by light: the fade */
 
     float lx = stick(in->lx), ly = stick(in->ly), rx = stick(in->rx), ry = stick(in->ry);
     float m2 = lx * lx + ly * ly;                            /* a diagonal (W+D, a stick's corner) walks no faster than straight */
@@ -1593,17 +1517,13 @@ static void play_update(const input_t *in)
     /* movement */
     bool water = in_water(0.0f) || in_water(0.4f), sneak = (held & (BTN_B | BTN_SNEAK)) && !P.flying;
     float speed = 0.143f;                                      /* 4.3 blocks/s, Minecraft walking */
-    bool boots = has_gift(GF_BOOTS) && !CREATIVE();
     if (P.flying) { }                                          /* flight is walking speed (4.3 blocks/s): the world streams in no faster than a walker's, which the Pico's update can carry (PICO.md) */
-    else if (water) speed *= boots ? 0.6f : 0.47f;             /* ~2 blocks/s swimming (2.6 with the boots) */
+    else if (water) speed *= 0.47f;                            /* ~2 blocks/s swimming */
     else if (sneak) speed *= 0.3f;
-    else if (gliding) speed *= 1.9f;                           /* the wings: ~8 blocks/s through the air */
-    else if (boots) speed *= 1.3f;                             /* the swift boots: 5.6 blocks/s */
     if (P.on_ground && !water && !P.flying && snow_at(ffloor(P.x), ffloor(P.z)) && sky_at(ffloor(P.x), ffloor(P.y), ffloor(P.z)) == 0)
         speed *= 0.8f;                                         /* snow on open ground: a fifth slower, as walking in 20 cm of it */
     float fx = fcos(P.yaw), fz = fsin(P.yaw);
     float tx = (fx * ly - fz * lx) * speed, tz = (fz * ly + fx * lx) * speed;
-    if (gliding && ly <= 0 && lx == 0) { tx = fx * speed * 0.6f; tz = fz * speed * 0.6f; }   /* wings carry you on, the way you face */
     bool moving = tx != 0 || tz != 0;
     if (water && moving && !P.flying && ++stroke_t >= 22) {   /* a stroke every 0.75 s: arms through the surface, or a muffled push under it */
         stroke_t = 0;
@@ -1618,7 +1538,7 @@ static void play_update(const input_t *in)
     bool ice = P.on_ground && !water && bmat[get(ffloor(P.x), ffloor(P.y - 0.05f), ffloor(P.z))] == MAT_ICE;
     float k = P.flying ? 0.3f : water ? 0.138f :        /* water: Minecraft keeps 80% per tick */
               ice ? 0.074f :                            /* ice: Minecraft keeps 0.98 x 0.91 = 89% a tick (93% a frame), pushes as much less: the same pace, slow to start and stop */
-              P.on_ground || P.hop ? 0.7f : gliding ? 0.09f : 0.061f;   /* air: Minecraft keeps 91% of its speed per 50 ms tick */
+              P.on_ground || P.hop ? 0.7f : 0.061f;   /* air: Minecraft keeps 91% of its speed per 50 ms tick */
     P.vx += (tx - P.vx) * k;
     P.vz += (tz - P.vz) * k;
     if (!moving && P.vx * P.vx + P.vz * P.vz < 1e-5f) P.vx = P.vz = 0;
@@ -1640,13 +1560,7 @@ static void play_update(const input_t *in)
         if ((held & BTN_A) && P.on_ground) P.vy = JUMP_V;
         P.vy -= 0.032f;
         if (P.vy < -0.8f) P.vy = -0.8f;
-        gliding = has_gift(GF_WINGS) && !CREATIVE() && !P.on_ground && (held & BTN_A) && P.vy < 0;
-        if (gliding && P.vy < -0.06f) P.vy = -0.06f;           /* the wings: 1.8 blocks a second down */
     }
-    if (water || P.flying) gliding = false;
-    view_widen += ((gliding ? 1.12f : 1.0f) - view_widen) * 0.12f;
-    if (view_widen < 1.002f && !gliding) view_widen = 1.0f;
-    if (gliding && frame % 12 == 0) sfx_pitch(SFX_WIND, (int)(-P.vy * 40));
     if (P.on_ground && !P.hop) {                               /* walking: a step every 11 frames at full pace, the eye dips with each */
         float sp = (P.vx < 0 ? -P.vx : P.vx), sz = (P.vz < 0 ? -P.vz : P.vz);
         sp = (sz > sp ? sz : sp) * (1.0f / 0.143f);
@@ -1696,7 +1610,7 @@ static void play_update(const input_t *in)
         if (!was_ground && P.on_ground && !water && !P.flying && P.fall_top - P.y > 3.5f)
             player_hurt((int)(P.fall_top - P.y - 3.0f), 0, 0, HC_FALL);
         P.fall_top = P.y;
-    } else if (P.y > P.fall_top || gliding) P.fall_top = P.y;   /* gliding: a soft landing */
+    } else if (P.y > P.fall_top) P.fall_top = P.y;
 
     if (P.x < -BORDER_XZ) P.x = -BORDER_XZ;
     if (P.x > BORDER_XZ) P.x = BORDER_XZ;
@@ -1823,11 +1737,8 @@ static void play_update(const input_t *in)
     if (scr != SC_PLAY) return;
     world_tick(frame);
     if (frame % 15 == 0) guide_tick();
-    wonders_tick(frame);
-    lands_tick(frame);
     climate_tick(frame);
     storm_tick(frame);
-    if (frame % 15 == 7) lands_find();
     sky_tick(frame);
     bees_tick();
     food_signs_tick();
@@ -1838,7 +1749,6 @@ static void play_update(const input_t *in)
     dens_tick(frame);
 #endif
     fish_tick(frame, held_id() == I_ROD);
-    gem_bell();
     fx_tick();
     if (scr != SC_PLAY) return;
 
@@ -1852,8 +1762,7 @@ static void play_update(const input_t *in)
         M.tod = 0; M.day++;
         season_turn();
         if (M.day == 2 && P.hp > 0) goal(G_NIGHT);
-        wonders_wake(); keeps_dawn(); siege_dawn();
-        if (cur_slot > 0 && save_now(false)) {
+            if (cur_slot > 0 && save_now(false)) {
             char b[24];
             ui_fmt(b, sizeof b, "DAY %u", M.day);
             toast(b, "GAME SAVED");
@@ -1940,7 +1849,7 @@ typedef struct {
 } vsig_t;
 
 static vsig_t shown_v;
-static uint32_t shown_hud, shown_vault, shown_toast, shown_menu, shown_guide;
+static uint32_t shown_hud, shown_toast, shown_menu, shown_guide;
 #ifdef LK_DEV
 static uint32_t shown_dev;                 /* the developer readout (dev.c) */
 #endif
@@ -1968,9 +1877,9 @@ static void make_vsig(vsig_t *v)
     v->hurt = scr == SC_PLAY ? P.hurt_t : 0;
     v->charge = charge_bar();                                /* the bar under the cross fills in the view */
     v->use = aim_use;                                        /* the use mark round the cross */
-    v->sleep = (sleep_t ? sleep_t : travel_fade()) | arrive_t << 16 | go_t << 24;
+    v->sleep = sleep_t | arrive_t << 16 | go_t << 24;
     v->water = render_water_sig();
-    v->beams = wonders_sig() + march_wall_sig() * 0x10001u + climate_plume_sig() * 977u + keep_smoke_sig() * 40503u;
+    v->beams = climate_plume_sig() * 977u;
     v->fx = fx_sig() ^ weather_sig() * 31u ^ small_sig() * 131u ^ signs_sig() * 257u ^ fish_sig() * 521u;
     if (fish_line(&(float){0}, &(float){0}, &(float){0}, &(float){0}, &(float){0})) v->fx ^= hand_sig() * 1031u;   /* the line runs from the rod in hand */
     v->season = (season_shown() + (climate_ground_wet() >> 5 << 6)) ^ (int)(apple_sig() << 9);   /* (the wet ground darkens in 8 steps; the ripe apples shown) */
@@ -1996,7 +1905,7 @@ static uint32_t hud_sig(void)
 static void remember(void)
 {
     make_vsig(&shown_v);
-    shown_hud = hud_sig(); shown_vault = keep_sig() ^ march_sig() ^ siege_sig(); shown_toast = toast_sig(); shown_menu = menu_sig(); shown_guide = guide_sig(); shown_grect = guide_rect(); shown_scr = scr;
+    shown_hud = hud_sig(); shown_toast = toast_sig(); shown_menu = menu_sig(); shown_guide = guide_sig(); shown_grect = guide_rect(); shown_scr = scr;
 #ifdef LK_DEV
     shown_dev = dev_sig();
 #endif
@@ -2022,7 +1931,7 @@ static void draw_band(uint16_t *fb, int y0, int y1, rect_t clip)
     render_rows(fb, y0, y1);
     view_weather(fb, y0, y1);
     if ((CORE ? snap_play : scr == SC_PLAY) && P.hurt_t) view_hurt(fb, y0, y1, P.hurt_t * 2);   /* fades over the 10 frames */
-    int fade = sleep_t ? sleep_t : travel_fade();           /* sleeping or travelling: through black */
+    int fade = sleep_t;                                     /* sleeping: through black */
     if (fade) view_fade(fb, y0, y1, fade > SLEEP_FRAMES / 2 ? fade - SLEEP_FRAMES / 2 : SLEEP_FRAMES / 2 - fade);
     if (!in_world) title_dim(fb, y0, y1);
 #ifdef LK_DEV
@@ -2147,7 +2056,6 @@ void game_plan(dirty_t *dirty)
             if (scr != shown_scr && scr != SC_PLAY && world > LK_VIEW_W * LK_VIEW_H / 10) { dirty->n = 0; dirty->r[dirty->n++] = (rect_t){VX, VY, LK_VIEW_W, LK_VIEW_H}; whole = true; }
         }
         if (hud_sig() != shown_hud) push_outside(dirty, (rect_t){VX, HUD_TOP, LK_VIEW_W, VY + LK_VIEW_H - HUD_TOP}, mr);
-        if ((keep_sig() ^ march_sig() ^ siege_sig()) != shown_vault) push_outside(dirty, (rect_t){VX, VAULT_Y, LK_VIEW_W, VAULT_H}, mr);
         if (toast_sig() != shown_toast) push_outside(dirty, (rect_t){VX, VY, LK_VIEW_W, TOAST_H + 4}, mr);
         if (guide_sig() != shown_guide) {            /* the marker moved, changed or went: both its old and its new place */
             rect_t gn = guide_rect();
@@ -2185,7 +2093,6 @@ void game_plan(dirty_t *dirty)
 rect_t game_serial_rect(void)
 {
     serial_mr = menu_panel();
-    keep_hud_prep();                                      /* (the BEACON's site: worked out here, not by both cores as they draw it) */
     snap_play = scr == SC_PLAY; snap_world = menu_in_game(); snap_fade = screen_fade();
     if (in_world) climate_warm(ffloor(P.x), ffloor(P.z));   /* (the shared climate caches are filled here; then only the job writes them) */
     climate_overlap(true);

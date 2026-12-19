@@ -8,7 +8,6 @@
 
 /* the cursor and the screen's state (menus.c) */
 extern int cur, scroll, area, gx, gy, station, del_slot;
-extern int tab_t, tab_from, tab_dir;       /* a tab change's wipe */
 extern slot_t hand, trashed;               /* the stack carried by the inventory cursor; the last thing trashed */
 extern int hand_from;
 extern int8_t st_cur[3];                   /* each station's last recipe */
@@ -18,7 +17,6 @@ extern int list[64], nlist;                /* recipes (or creative items) shown 
 extern char race_msg[32];                  /* the answer of "check a friend's time" */
 void close_menu(void);
 int npets(void);
-int ngifts(void);
 
 /* letter entry (menus.c opens it, menus_entry.c runs it) */
 typedef struct {
@@ -51,18 +49,11 @@ void inv_update(const input_t *in, int dx, int dy);
 void draw_inv(uint16_t *fb);
 
 /* the PLAN screen's tabs (menus_goals.c) */
-enum { TAB_PLAN, TAB_KEEPS, TAB_LIGHTS, TAB_NIGHTS, TAB_GOALS, NTAB };   /* (KEEPER: the goal list cut) */
-#define NTAB_SHOWN 4
-#define TAB_WIPE 3
+enum { TAB_PLAN, TAB_GOALS, NTAB };      /* (the goal list is cut, and the towns, wonders and nights tabs with the systems) */
+#define NTAB_SHOWN 1
 #define GOALS_R ((rect_t){8, 8, 304, 224})
 extern int goal_tab;                       /* the screen remembers its tab; PLAN once every goal is done */
-extern int lt_n, lt_sel, lt_top, lt_nnear, kp_sel, nt_sel, kf_x, kf_y, kf_z, kf_sel, kf_state, kf_top;
-extern uint8_t lt_rows[1 + 6 + NWK];
-extern wonder_t lt_near[6];
 void goals_update(const input_t *in, int dy);
-void towns_focus(int slot);                  /* the TOWNS tab with that keep slot selected */
 void draw_goals(uint16_t *fb);
-void keep_found_update(const input_t *in, int dy);
-void draw_keep_found(uint16_t *fb);
 
 #endif

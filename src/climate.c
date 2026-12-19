@@ -251,11 +251,9 @@ int tree_share(int x, int z)
  * The zone moves only with the ages; the cover moves too, by the real date (the game's seasons setting: the start's hemisphere
  * is the player's, the far side of an equator has the other season): the snow line comes down in winter and
  * goes up in summer, flowers come with the warmth and the rain, a desert blooms in a wet year (a slow cycle
- * like El Nino's). And by the player: a town's land is tended (more flowers, young trees). Cover is a pure function of the column, the day and the towns, applied when a column is made, never
- * where the player changed the ground (as lands.c's blooms). No clock or seasons off: the year's mean. */
+ * like El Nino's). Cover is a pure function of the column and the day, applied when a column is made, never
+ * where the player changed the ground. No clock or seasons off: the year's mean. */
 #define ENSO      ENSO_D
-#define TOWN_R    20                        /* a town's tended land */
-#define TOWN0_R   4                         /* the day it is founded: round its beacon, */
 
 static uint32_t made_sig, made_seed;        /* the cover the loaded columns were made with, and in which world */
 static int      redo_z = -1, redo_x;
@@ -378,22 +376,6 @@ bool snow_at(int x, int z)
     return d > EDGE_J / 2 || (d >= -EDGE_J / 2 && d + edge_j(x, z) / 2 > 0);   /* its line in patches, as the desert's */
 }
 
-/* 1 a town's land (tended), 0 not: it grows over the town's first season from its beacon out, ring by ring (a
-   garden's season to settle) */
-static int tended(int x, int z)
-{
-    int t = 0;
-    for (int i = 0; i < KEEPS_ALL; i++) {
-        const keep_t *k = keep_get(i);
-        if (!k) continue;
-        int dx = x - k->x, dz = z - k->z;
-        if (dx > TOWN_R || dx < -TOWN_R || dz > TOWN_R || dz < -TOWN_R) continue;
-        int g = keep_grown(k), tr = TOWN0_R + (TOWN_R - TOWN0_R) * g / TEND_D;
-        if (dx * dx + dz * dz <= tr * tr) t = 1;
-    }
-    return t;
-}
-
 /* ---------- fire: dry land burns, and comes back ----------
  * One 64x64 patch, one chance a world year, late in its summer: by the land's fuel and dryness (the fire-return
  * intervals of real lands: a dry grassland every few years, a wet forest once in a century or more, the tundra seldom,
@@ -458,7 +440,7 @@ int fire_since(int x, int z)
     for (int k = 0; k < n; k++) {                          /* the latest first */
         const burn_t *b = &bs[k];
         int dx = x - b->cx, dz = z - b->cz, r = b->r + (vnoise2(x, z, 3, 72) - 128) / 20;   /* a ragged edge */
-        if (dx * dx + dz * dz <= r * r) return tended(x, z) || desert_at(x, z) ? -1 : d - b->d;   /* (nothing to burn on a desert)*/
+        if (dx * dx + dz * dz <= r * r) return desert_at(x, z) ? -1 : d - b->d;   /* (nothing to burn on a desert)*/
     }
     return -1;
 }
@@ -709,7 +691,7 @@ void cover_column(int x, int z, int h, uint8_t *c)
         if (climate_wetyear() > 0 && me > M_DESERT - 12 && te > T_DESERT && (int)(r % 128) < (me - (M_DESERT - 12)) / 2) c[h + 1] = (uint8_t)colour;
         return;
     }
-    int t = tended(x, z), fs = fire_since(x, z);
+    int fs = fire_since(x, z);
     if (fs >= 0 && fs < BURN_BARE) gen_look |= LOOK_BURNT; /* black: ash */
     if (fs >= 0 && fs < BURN_BARE) { c[h] = DIRT; return; }   /* a fire's: black */
     int shade = 0, wood = 0;
@@ -721,7 +703,7 @@ void cover_column(int x, int z, int h, uint8_t *c)
         if (forms_grow && covered && pf != PF_MUSH && (int)(r % 128) < form_cover(pf, me, cls) * plants_share(p) / 128) c[h + 1] = (uint8_t)colour;
         return;
     }
-    if (!t && scrub_grows) {                             /* thorn scrub (a town cuts it): a bush, or a young tree inside one */
+    if (scrub_grows) {                                   /* thorn scrub: a bush, or a young tree inside one */
         int s = scrub_at(x, z, p);
         if (s == 3) { c[h + 1] = SAPLING; return; }
         if (s && h + 2 < BUILD_TOP) { c[h + 1] = LEAVES; if (s == 2) c[h + 2] = LEAVES; return; }
@@ -731,12 +713,12 @@ void cover_column(int x, int z, int h, uint8_t *c)
         if ((int)(r % 128) < form_cover(pf, me, cls) * plants_share(p) / 128) { c[h + 1] = (uint8_t)colour; return; }
     } else {
         if (te < T_GROW) return;                         /* too cold to grow (the cold months): no flowers */
-        int f = (me - 60) / 12 + (te - T_GROW) / 16 + t * 8 + (fs >= 0 && fs < BURN_BLOOM) * 40 * (BURN_BLOOM - fs) / BURN_BLOOM;   /* of 128: by the rain and the warmth, more where tended, thick after a fire, thinning as the land fills */
+        int f = (me - 60) / 12 + (te - T_GROW) / 16 + (fs >= 0 && fs < BURN_BLOOM) * 40 * (BURN_BLOOM - fs) / BURN_BLOOM;   /* of 128: by the rain and the warmth, thick after a fire, thinning as the land fills */
         if (forms_grow) f *= 2;                          /* the herbs fill the half of the open ground the grass leaves them: the land's flowers as many */
         if ((int)(r % 128) < f * p / 128) { c[h + 1] = (uint8_t)colour; return; }   /* and by the cell's plants */
     }
     if (te < T_GROW) return;
-    if ((t > 0 || me > M_WET) && (int)((r >> 12) % 256) < (3 + t * 6) * p / 128) c[h + 1] = SAPLING;   /* young trees: the forest's edge, a town's */
+    if (me > M_WET && (int)((r >> 12) % 256) < 3 * p / 128) c[h + 1] = SAPLING;   /* young trees: the forest's edge */
 }
 
 /* Thorn scrub, as grazing makes it (ALIVE.md step 6): grazers keep the open ground a lawn, but thorny bushes they leave
@@ -1045,13 +1027,9 @@ void climate_feel_set(int wet, int snow, int fog) { wet_now = (uint8_t)wet; snow
 
 uint32_t cover_sig(void)
 {
-    uint32_t h = 2166136261u;                /* the season (32 steps a year), the wet year, the day (trees' lives), where the towns stand */
+    uint32_t h = 2166136261u;                /* the season (32 steps a year), the wet year, the day (trees' lives) */
     int v[4] = {climate_season() >> 4, climate_wetyear() >> 4, nature_day(), climate_shore()};   /* (and the tide) */
     for (int i = 0; i < 4; i++) h = (h ^ (uint32_t)v[i]) * 16777619u;
-    for (int i = 0; i < KEEPS_ALL; i++) {
-        const keep_t *k = keep_get(i);
-        if (k) h = (h ^ (uint32_t)(k->x * 4099 + k->z + k->on * 7919)) * 16777619u;
-    }
     return h;
 }
 
@@ -1080,7 +1058,7 @@ static void plume_step(void)
     while (k < plume_n && (plume_px[k] != px || plume_pz[k] != pz)) k++;
     burn_t b[FIRE_BACK];
     int n = burns_of(px, pz, b), age = n ? d - b[0].d : 99;
-    if (age > 1 || tended(b[0].cx, b[0].cz) || desert_at(b[0].cx, b[0].cz)) { if (k < plume_n) plume_drop(k); return; }
+    if (age > 1 || desert_at(b[0].cx, b[0].cz)) { if (k < plume_n) plume_drop(k); return; }
     plume_t q = {b[0].cx, b[0].cz, (int16_t)height_at(b[0].cx, b[0].cz), (int8_t)climate_wind(b[0].cz), (uint8_t)age};
     if (k < plume_n && !memcmp(&plumes[k], &q, sizeof q)) return;
     if (k == plume_n) { if (plume_n == PL_N) return; plume_n++; trail(TK_LIFE, LF_BURN | (2 + age) << 3); }   /* measured: a smoke came in sight's reach */

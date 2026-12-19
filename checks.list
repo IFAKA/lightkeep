@@ -1,6 +1,5 @@
 lint     src/lint-ui.sh
 balance  build/balance | tail -1
-keepsbal build/balance --keeps | tail -1 | grep PASS
 seed1    build/headless-lk 3000 1
 seed2    build/headless-lk 3000 2 > /dev/null && echo "seed 2 ok"
 seed3    build/headless-lk 3000 3 > /dev/null && echo "seed 3 ok"
@@ -19,7 +18,6 @@ places   build/places
 marker   build/marker | tail -1
 arrive   build/arrive
 names    build/names | tail -1
-wonders  build/wonders
 diary    build/diary build/out/diary.bin && build/report build/out/diary.bin | head -3
 trail    build/trail build/out/trail.bin
 alloc    build/alloc | tail -1
@@ -34,9 +32,6 @@ hunger   build/hunger build/out/hunger
 fish     build/fish
 otter    build/otter
 oldprofile build/oldprofile
-dark     build/dark | tail -1 | grep PASS
-lands    build/dark --lands | tail -1 | grep PASS
-keeps    build/keeps
 climate  build/climate
 body     build/body
 wild     build/wild
@@ -63,5 +58,4 @@ seasons  build/seasons
 walk     build/walk
 chain    build/chain
 soil     build/soil
-marches  build/marches
 @key lint src/lint-ui.sh src/*.c

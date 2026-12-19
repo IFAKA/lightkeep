@@ -5,8 +5,7 @@
  *   rich       a farm plot of 8 ripe crops at the store, one torch at the house (a chest holds nothing here, so it is no food; a
  *              place to store food, a granary or barn, is not built yet: there is no sealed policy)
  *   lean       the same place, 2 crops
- *   light      rich with a torch at each of the camp's 8 mouths (light >= DK_LIT)
- *   wall       rich with a stone wall (3 across, 2 high) at each of the camp's 8 mouths
+ *   light, wall  (the camp's mouths went with the sieges, PLAN 19 step 3: these two now run as rich does)
  *   each night the player tends the plot: an hour at the house (torch), an hour at the store, an hour at the far end of the plot (dark in every
  *   policy), round and round from dusk to dawn. A land is one seed (the same lands for every policy: the runs are paired).
  *
@@ -77,25 +76,11 @@ static int wolf_gene(void) { int best = 0; for (int g = 0; g < 256; g++) if (fab
 
 static int put_crops;
 
-/* the camp's mouths: the game's own (siege.c asks the blocks), a wall 3 across and 2 high or a torch in each of the 8 ways */
-static void put_mouths(int policy)
-{
-    if (policy != P_WALL && policy != P_LIGHT) return;
-    for (int w = 0; w < DK_WAYS; w++) for (int o = -1; o <= 1; o++) {
-        int x, z;
-        if (!dark_camp_xz(w, o, 0, &x, &z)) return;
-        int y0 = height_at(x, z) + 1;                                  /* (the ground as the world made it: what dark_mouth reads) */
-        if (policy == P_WALL) { set_block(x, y0, z, STONE); set_block(x, y0 + 1, z, STONE); }
-        else if (o == 0) set_block(x, y0, z, TORCH);
-    }
-}
-
 static void put_store(int policy)
 {
     int bx = hx + 8, crops = policy == P_LEAN ? 2 : 8;
     dev_crops(bx, hz, gy, crops);                                      /* (dev.c: the same plot ./dev.sh puts beside you) */
     put_crops = crops;
-    put_mouths(policy);
 }
 
 static void play(run_t *r, int policy, int seed, bool wolves)
@@ -162,7 +147,6 @@ static void play(run_t *r, int policy, int seed, bool wolves)
                             }
                         }
                     } else seen_fox[i] = false;
-                    if (m->type && !m->pet && (m->pad3 & DKR_ON)) on = true;     /* a raider out for your food: a hunter on you, in the siege's own word */
                     r->uncaused += m->type && m->type != MOB_FOX && m->type != MOB_BUNNY && m->type != MOB_BOAR && !m->pet;
                     if (P.hp < 20 && m->type == MOB_FOX && m->cd == 30) m->type = 0;     /* the biter is beaten off or tires */
                 }
@@ -193,7 +177,6 @@ static void play(run_t *r, int policy, int seed, bool wolves)
         if (n == NIGHTS - 1) { r->hunters_end = eco_count(hx + 8, hz, EK_HUNTER); r->bold_end = eco_bold(hx + 8, hz); r->food_end = eco_food(hx + 8, hz); }
         if (n == NIGHTS - 1) for (int s = 0; s < NSITE; s++) r->lit[s] = light_at(ffloor(sx_of(s)), gy, hz);
         /* the day: the cells catch up a few days, the player eats (the farm plot gives the day's food) */
-        siege_dawn();                                                   /* (the game's clock wrap does this at sunrise; the test sets the clock itself) */
         tod = (uint32_t)(L / 3);
         for (int f = 0; f < 12; f++) step(0);
     }

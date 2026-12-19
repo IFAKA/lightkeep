@@ -3,11 +3,13 @@
 The current state, in one page. Why each piece is the way it is, with the research, models and bands.
 When the game changes, change this file in the same commit.
 
-**Where it is going (agreed 2026-12-19, not built):** a survival sandbox for a console that
+**Where it is going (agreed 2026-12-19):** a survival sandbox for a console that
 plays only this game, picked up in free moments. One in-game day is one sitting: power on into your world, a day
 of gathering and building, a night of real danger from creatures that hunt you, a dawn card at sleep to stop on.
-The photos, album and hats are cut (step 2, done: no photo, album, camera or wardrobe screen). Towns, regions, wonders and
-goal tabs are still to be cut (about 28% of the code in all); this page still describes them because they are still in the game.
+Cut so far: the photos, album and hats (step 2) and the towns, regions, wonders, locked rings, sieges, light travel and
+taming (step 3: the whole land is open from the start; pets are plain animals). Still to cut (step 4): tiny life, the goal tabs, the
+allocator and body heat. Parts of this page below still describe the cut systems (towns, regions, wonders, travel);
+where they do, the code no longer has them and the page is being cleaned up with step 4.
 
 ## What it is
 A block-world game for a Raspberry Pi Pico 2 console (320x240, 30 fps, 400 KB RAM, 8 buttons + 2 sticks),
@@ -62,17 +64,12 @@ The game is learned from the world, not from text (HISTORY.md, Learned by playin
   the edge says left, right, up or down. Low on the screen its label goes over the icon, off the HUD. It clears on arrival
   (3 blocks, and under 4 up or down); a way back's target is the next point; no band at the top is reserved for it.
   A spot the player marked is also a candidate; a pet just named goes back to play.
-  A town's beacon opens that town's job (the TOWNS tab), or a THIS TOWN'S JOB row in the travel list.
 - `lint-ui.sh` refuses an instructing toast (PRESS, USE, DIG, FIND, LOOK...) not marked as an answer or told.
 
 ## The layers, from seconds to forever
 | Scale | Piece | Files |
 |---|---|---|
 | seconds | Mine, place, craft (wood, stone, iron tools, torches that light 13 blocks, fading a level every 2 (Minecraft's torch halved), coal in clumps of about 6, furnace, farming); the cells' hungry hunters by night; water; caves | world.c, items.c, mobs.c, render.c, lightkeep.c |
-| hours | **Keeps**: founded BEACONs; site numbers, four kinds (WATCH, GRANARY, MINE, ROAD), a cost tier that rises with each keep. **A town eats its wheat**: each dawn its people eat 3 wheat from its store (the median winter's break-even, build/balance --keeps -v); with less it is HUNGRY that day, the store reads 0, its wood, stone and ore stop and its works stand still (the PLAN row says HUNGRY; A on its beacon answers NO WHEAT), until wheat is in the store again; a region's towns eat from their region's store. **The hearth** (the sign in the world): a fed town sends up a thin, pale smoke column a few blocks from its beacon in the cooking hours (the morning after sunrise, the evening before sunset), seen from up to 128 blocks like a wildfire's but thinner, paler and lower (at most 8 hearths painted); a hungry town's hearth is cold, no column | keeps.c, render.c |
-| nights | **The hunters come to a town** (LIFE.md 14): no raid of its own, the town's eco cell's hunters: its pack (life_pack of the cell's count), its boldness (the land's gene, what it has learned of your food, less what it learned of harm), its hunger (few grazers, a dark moon). With food at the town (its wheat, the cell's) the ones bold enough come at dusk, as many of them as the food draws (pack x F/(F+8), F the food units there: a small field sometimes sends one, a rich one most; life_raid_share) while you are within 32 blocks, up to 12, 4 out at once. A town has 8 ways in (N, NE, ... NW), each a mouth 10 blocks out; a way is as dark as the trees and leaves along it (a lit mouth less), and a hunter picks by darkness (half the darkest, a quarter the next), tries that mouth, goes round to the darkest it has not tried (3 at most) and comes once more later. A mouth's answers are physical tests, all counted: a WALL (2 high) holds what is under 40 kg (a bigger one breaks its top block, open for the rest) unless its top is all GATE (IRON); WATER holds what does not swim (a hunter born on wet land swims); LIGHT holds what is not bold enough (112; a GUARD town's lights 160); a DOG warding it holds all but the boldest (160). Through, a hunter bites its night's food from the store, wheat first (by its mass, Kleiber's kg^0.75: a 5 kg fox 2, a 40 kg wolf 10, a 300 kg bear 43; up to double when starved), and goes; the ways it came by wear to GRAVEL. The book splits bites into luck and choices against the cell's best single answer; a held night (2 bites or fewer, build/dark: a reader of the ways and the cell 74% of nights, a gut player 16%, none 0%) pays 3 days' yield. A region's land takes one answer (ASH water, BARE your blocks, DARK light; FLOOD floods the low mouth at dusk). A **trap** (the mouth's middle dug 2 deep; a torch in it is bait, not a light across the way) holds the first hunter there; lit at dawn it stays: a **CAT** (under 8 kg) MOUSES at its town's store (one more mouser in the cell: the mice eat less) or RESTS, a **DOG** (8-60 kg) WARDS a way, CARRIES a region's road or RESTS; 4 a town. **Every town has its night, you there or not**: at dusk each town you are not at plays it off screen, the same draw and mouth tests on its ways as last read (a town never read: its ways open), and what gets through takes the same from its store, wheat first (**a town lives on its store through winter**: on a day its soil is frozen its fields give no crop, so a raid then takes what cannot regrow; cold lands have long winters, warm lands none); a dog's town that holds pays a day. You see it as the store's number and the gravel tracks at its ways at dawn. **The night comes to your food, town or not**: with no town within 32 blocks at dusk, the open food around you (ripe crop 4 units, young 1-2, a chest with its lid up 8; 4 units at least) is a camp, centred on its food, its mouths 8 blocks out; the same pack, ways and mouth tests, but a raider walks to the nearest ripe crop or open chest and eats it (the crop falls back to young, the chest is knocked over); a sealed chest is safe; no dog, trap, book or pay at a camp; the signs are the growl, the gravel tracks at dawn and the eaten field (build/loop: every land meets hunters at its food by night 1) | siege.c, tame.c |
-| forever | **Marches** (milestone 12): past the home ring, land dealt from a deck of 8 rules (ASH, FEN, DEEP, BARE, RICH, WILD, DARK, FLOOD), claimed with lanterns, made SAFE by 3 held nights (a safe region opens the next circle); **works** (a keep makes TORCHES or LANTERNS); **roads** carry stores home; **charters** master a march and halve that rule's penalty everywhere; **records** per kind of land; after 8 live marches the oldest settles into a daily gift; **edges in the world**: the region you stand in is edged by a seam of light in the ground: on its four sides, a top face within 0.9 blocks of the side takes a bright core and a soft glow (soil, stone, snow, a floor or a lake; a cliff, a tree or a hill in front hides it), coloured by what the region is to you (grey out of reach, pink open to take, green yours, violet home), fading with distance and into the same fog as the ground, breathing over about 2 s (8 steps); seen where the ground is drawn (about 24 blocks; the side is followed to 48), nothing in the sky (render.c, one crossing per ray column, 6 B of column state, no new rays); crossing a side rings a bell (up going out, down coming in); the region's sign shows 3 s on each step in (the next step brings it back); its night is its land's: the sign and the TAKE screen show the land's hunters (their pack, the bigger kind's kg; siege.c dark_land_hunters), not a count added by distance or by a missing GUARD | marches.c |
-| days away | **Wonders**: 7 kinds with old lights; lit, each gives a gift and wakes its land (lands.c: grass blooms, crops ripen in half the time); travel by light between lit lights and beacons | wonders.c, lands.c, travel.c |
 | always | The night sky of the real date (moon phase, stars, a falling star to find); one soundtrack in one key | sky.c, audio.c |
 
 Around them: pets (a bond that grows, mobs.c; milestone 13 cut their requests and finds; no hats), finds (items.c: a life seen close, in front, not behind a block that stops light, checked where the life is ticked, never in the draw, is kept as a bit, the last 15 of the profile's found bits being the **lives** of LIFE.md; the bits are the profile's last word, so an older profile loads with every old find; there is no album screen, no camera and no photo wall: PLAN.md 19.5 step 2 cut them with the hats and the wardrobe)), places and the way home (guide.c), the player's own
@@ -497,7 +494,7 @@ and a dice roll (life.h, kinds.c, eco.c). Only the source differs (sun, dead, li
   thin grazers, the hungry week after full moon) and its boldness (what the cell inherited, what it learned of your food, less what it learned of harm), holds
   you (70 kg). It watches from 22 blocks, follows at 9 with a growl, and bites no sooner than 3 s later; a light of 4 or more at you sends it off; the moon
   sets its hours (the dark ones before moonrise, else a seventh as often). The signs come before every bite (build/harm).
-- **The night is the cells' own.** The Gloom is gone: hunters come to your food (a town's darkest way, a camp's open crops) by these rules (siege.c).
+- **The night is the cells' own.** The Gloom is gone: hunters come to your food (a camp's open crops) by these rules (mobs.c, eco.c).
 - **Caves and dens.** A cave's life comes from the sky above it (zones: mouth, roost, deep; dens.c): dens of the land's hunters at wood-edged mouths,
   bats and guano in a roost, pale life (cave crickets, blind white fish, spiders) deep, thin by design. A winter den sleeps, a spring one wakes hungry.
 - Found by sight: the last found bits are these lives (items.c; a find is a life seen close, in front, not behind a block; no album shows them).
@@ -508,24 +505,12 @@ fails the build if an old word is on screen (words.c's name ideas may use any wo
 
 | Code (files, types) | On screen |
 |---|---|
-| keep, found a keep, `keep_kind_name` WATCH / GRANARY / MINE / ROAD | TOWN, BUILD a town, GUARD / FARM / MINE / ROAD |
-| march, ring, claim, charter, settled; taken (3 held nights) | REGION, CIRCLE, TAKE, MASTER (TO MASTER: the cost), FINISHED; SAFE |
-| march rule FEN; the others (ASH DEEP BARE RICH WILD DARK FLOOD) | SWAMP; the same, always with REGION |
-| works (a keep's job), store | YOUR TOWNS MAKE, A: SET JOB; STORED, STORAGE |
-| siege; a way in and its mouth; a trap, a tame hunter and its job | HUNTERS, PACK, BOLD; WAY, MOUTH; TRAP, TAME, CAT, DOG, MOUSES / WARDS / CARRIES / RESTS (a guard's job: GUARD is a town) |
-| a mouth's answer | OPEN, WALL, IRON (its top all GATE), WATER, LIGHT, DOG |
-| the book, a held night, the rung | LUCK, YOUR CHOICES, HELD, BITES, EDGE |
-| wonder's light (as a place), pillar | WONDER (LIGHT THE NEXT WONDER, WONDERS tab), BEAM; the block itself is still OLD LIGHT |
-| travel by light | FAST TRAVEL |
-| CRYSTAL GEODE, FROST SHRINE; lands' bloom | CRYSTAL ROCK, ICE PALACE; A TREE OF FLOWERS, NEW FLOWERS AT |
 | iron ingot, smelt, spawn, respawn, loot | IRON BAR, MELT, THE START, WAKE UP, OPEN |
 
 ## Screens
 Entering a world from a menu and leaving it to the title use one animation: the whole screen (panel, logo, HUD) and the sound fade out over 6 frames, a small square of world round you is made under the black (5 blocks out, about 23M instructions), the sound queue topped up first, then it all comes back over 10 frames. The first save and the settings write of a new world wait for the fade-in's middle (a flash erase stops the chip ~45 ms). The world then grows outward ring by ring on the second core while the fade-in plays (the eyes adjusting): the renderer stops its rays at the edge of what is made, the unmade edge reads as a wall, and the window is whole in about 95 frames; walking is held until then and the window then catches up a row a step. Fog hides the unmade edge: the fog's end is the made square's edge and opens with it, then over about 35 frames to the far view's, so the world is not seen to grow. A new world's start place is searched in pieces (400 height reads a frame) while the screen is black, so no frame stalls more than about 100 ms (the one that makes the 5-block square); the fog end moves every frame in quarter blocks (no steps).
 All UI goes through the component library (kit.h, src/UI.md). Screens are in menus*.c. PLAN
-(the pause menu's main screen) has tabs: PLAN (the player's goal), KEEPS (keeps and marches, works, charters,
-the bottleneck line, a region's HELD n OF 3 NIGHTS), LIGHTS, NIGHTS (the book, the town's pack and how many are bold enough, its 8 ways two a line with each one's darkness rank and answer, a region's rule card, the town's tame: A: SET JOB, X: a warding dog's WAY; a guarded town's last night away). Every menu action has a button; menus never need the mouse.
-
+(the pause menu's main screen) is one tab of places to go (build here, dig down here, come back at night, a sky gem, a home, a direction, your own words) and the goals. Every menu action has a button; menus never need the mouse.
 ## Measured
 - **diary.c**: what each visit was. **tally.c**: what with, counted. **trail.c**: in what order (`TK_*`).
   `build/report` reads them (`--tally`, `--trail`; `--hex` for the Pico's USB dump). Every new feature gets a hook.
@@ -536,8 +521,8 @@ the bottleneck line, a region's HELD n OF 3 NIGHTS), LIGHTS, NIGHTS (the book, t
 ## Budgets (now)
 | | Used | Limit | Checked by |
 |---|---|---|---|
-| RAM | 395,941 B | 409,600 B | every game build (`--ram-check`) |
-| World save slot | 3,836 B | 3,840 B (one flash sector) | save.c, `build/marches` |
+| RAM | 394,187 B | 409,600 B | every game build (`--ram-check`) |
+| World save slot | 3,836 B | 3,840 B (one flash sector) | save.c, `build/oldprofile` |
 | Block edits per world | | 16,384 (128 KB) | |
 | Frame | real Pico 2 (2026-11-11, bench, full detail, no governor): avg 28.9 ms, worst 41.2 ms, 7.5% of frames over 33.3 ms (band: 1%); QEMU estimate: `make cpu-lk` | 33.3 ms | over |
 
@@ -554,15 +539,13 @@ the bottleneck line, a region's HELD n OF 3 NIGHTS), LIGHTS, NIGHTS (the book, t
 - **Open in the land**: gems have one sink (the beacon); food, HOE, DOOR, bricks and paints feed no goal; pets do not touch the night (the moon does: Moonlight above). PLAN.md 16.2 lists them with fills; none is built.
 - **Frame governor (render.c, board builds)**: on the board the picture coarsens on heavy frames (lighting detail first, then resolution) to hold 30 fps at 250 MHz; at rest it is full (PICO.md).
 - **First real board run (2026-11-11, a Pico 2, USB only)**: the benchmark ran: 599 frames, avg 28.9 ms, worst 41.2 ms, 45 over 33.3 ms (7.5%, none over 66.6 ms), 2.29 cycles per QEMU instruction. It fails the 1% band at full detail. Not measured on a board: the screen, audio, input, WiFi, and real play with the frame governor on (HISTORY.md, "The first real board run").
-- **The skill band**: gut 50.9 against planner 216 in the marches model, a skill share of 0.24.
 ## Blocks follow their place
 A block is its material plus the state of its spot, not one fixed picture. A column's look (grass and leaves: dry, cold, lush) comes from its climate and, in a neutral land, from the spot: lush within 4 blocks of water, cold more than 22 blocks above the sea. Living wood is dark and mossy in wet or cold land; soil is pale dry or dark damp; sand is bright dry, grey cold, dark wet; autumn leaves blaze in a wet land, dull in a dry one, and a cold land's conifers stay green. The sound follows the same state, by the process that makes it (SOUNDS.md, The ground and the water): each ground has its own step, dig and break (grass, soil, sand, gravel, snow, stone, wood, leaves, ice); rain or a wet land adds a film of small bubbles, a soaked one squelches as mud, a dry land and autumn's leaves crackle, frost hardens and brightens, ten degrees under freezing snow squeaks, wood rings longer dry and shorter wet, a snag's dead wood hardly rings, lying snow is stepped on as snow. Water sounds by its depth and the speed: a splash duller and with bigger bubbles the deeper, louder the faster; a swim stroke every 0.75 s, dull with the ear under; running water near (a river by its depth and flood, water spreading or falling) is a held bed like rain, and the shore's wave laps only by still water. Checks: build/sound (each state in its loudness band; 14 causes each move their sound their way, and all fail with the state ignored). Water's tint counts water columns only. Checks: build/whole (look and autumn bands).
 
 - **Real play only, learned by playing**: whether a new player finds the use mark, recipes, trails, eggs and the
   old pit without the cut text; the time to each first (the trail has it); whether 10 minutes (goals) and 3 minutes
   (a wonder's arrow) are the right stuck timers.
-- **Real play only**: whether a march's rules feel new or like a reskin; the allocator's judge; balance and pacing.
-- Tally counters for marches (only the trail has them now).
+- **Real play only**: the allocator's judge; balance and pacing.
 - An artist's hand on the art; a trademark check on the name; button remapping; text size on the real screen.
 - Two players (local, Pico 2 W): later.
 - The card game (games/cards/) follows the current game; rebuild it when the game changes.

@@ -37,7 +37,6 @@ static const char *const arm_name[NARM] = {"LIGHTS", "PETS", "GROW", "BUILD", "D
 static int settled_arm = -1, settled_r;    /* the last settle: the card's answer may move it */
 static int built_n;                        /* blocks the player built in this world, counted at the card */
 static int card_crops, card_saplings;      /* what waits to grow, as the card was opened */
-static int card_land = -1;                 /* the nearest land with more blooms tomorrow (its kind) */
 
 const char *alloc_arm_name(int k) { return k >= 0 && k < NARM ? arm_name[k] : "?"; }
 
@@ -119,8 +118,7 @@ static bool has_pick2(void)
 unsigned alloc_engaged(const diary_t *r)
 {
     unsigned m = 0;
-    if (r->lit || (r->flags & DF_WENT_LIGHT)) m |= 1u << AR_LIGHTS;
-    if (r->asked || r->photos) m |= 1u << AR_PETS;
+        if (r->asked || r->photos) m |= 1u << AR_PETS;
     if (r->flags & (DF_HARVEST | DF_PLANTED | DF_LAND)) m |= 1u << AR_GROW;
     if (r->placed >= 10) m |= 1u << AR_BUILD;
     if (r->under >= 120 || (r->flags & DF_ORES)) m |= 1u << AR_DEEP;
@@ -133,16 +131,13 @@ unsigned alloc_engaged(const diary_t *r)
 void alloc_choose(int crops, int saplings)
 {
     unsigned avail = 0;
-    wonder_t w;
     card_crops = crops; card_saplings = saplings;
     S.lead_on = 0;
     if (M.mode != MODE_SURVIVAL || cur_slot <= 0) return;
     built_n = 0;
     for (int i = 0; i < nedits; i++) built_n += built(edits[i].b);
-    if (M.awake && wonders_next(&w)) avail |= 1u << AR_LIGHTS;
     /* (KEEPER: no PETS, RACE or STAR arms: engagement levers, not decisions) */
-    int growing = lands_growing(&card_land);
-    if (crops || saplings || growing) avail |= 1u << AR_GROW;   /* a lit land growing: something growing too */
+    if (crops || saplings) avail |= 1u << AR_GROW;   /* a lit land growing: something growing too */
     if (built_n >= 20) avail |= 1u << AR_BUILD;
     if (has_pick2()) avail |= 1u << AR_DEEP;
 
@@ -157,14 +152,11 @@ bool alloc_lead(int *arm) { *arm = S.lead; return S.lead_on; }
 /* The card's gold line for the lead (40 chars); "" when there is none. */
 void alloc_card_line(char *b, int n)
 {
-    wonder_t w;
     b[0] = 0;
     if (!S.lead_on) return;
     switch (S.lead) {
-    case AR_LIGHTS: if (wonders_next(&w)) ui_fmt(b, n, "THE NEXT WONDER: A %s", wonder_name[w.kind]); break;
     case AR_GROW:
-        if (!card_crops && !card_saplings && card_land >= 0) ui_fmt(b, n, "MORE BLOOMS TOMORROW: %s", wonder_name[card_land]);
-        else ui_fmt(b, n, card_crops ? "TOMORROW YOUR WHEAT IS RIPE!" : card_saplings > 1 ? "TOMORROW: NEW TREES!" : "TOMORROW: A NEW TREE!");
+        ui_fmt(b, n, card_crops ? "TOMORROW YOUR WHEAT IS RIPE!" : card_saplings > 1 ? "TOMORROW: NEW TREES!" : "TOMORROW: A NEW TREE!");
         break;
     case AR_BUILD:  ui_fmt(b, n, "YOUR BUILD WAITS: %d BLOCKS SO FAR", built_n); break;
     case AR_DEEP:   ui_fmt(b, n, "SKY GEMS WAIT DEEP DOWN"); break;
@@ -177,15 +169,9 @@ void alloc_card_line(char *b, int n)
 bool alloc_welcome(void)
 {
     char a[40], b[40];
-    wonder_t w;
     int gx, gy, gz;
     if (!S.lead_on) return false;
     switch (S.lead) {
-    case AR_LIGHTS:
-        if (!wonders_next(&w)) return false;
-        ui_fmt(b, sizeof b, "A %s, %d BLOCKS", wonder_name[w.kind], wonder_dist(&w));
-        toast("THE NEXT WONDER WAITS:", b);
-        return true;
     case AR_BUILD:
         ui_fmt(b, sizeof b, "%d BLOCKS SO FAR. ADD SOME?", built_n);
         toast("YOUR BUILD WAITS", b);

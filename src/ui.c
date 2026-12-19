@@ -664,20 +664,6 @@ void ui_overlays(uint16_t *fb)
         ui_text(fb, VX + 30 - ui_text_w("HUNTERS", 2) / 2, HB_Y - 3, "HUNTERS", RGB565(200, 200, 220), 2);
         ui_text(fb, VX + 30 - ui_text_w(b, 2) / 2, HB_Y + 10, b, c, 2);
     }
-    char vl[3][48];
-    int vc;
-    if (siege_hud(vl, &vc) || march_hud(vl, &vc) || keep_hud(vl, &vc)) {         /* (or a BEACON in hand: the site here, before placing it) */                              /* a door panel: three lines and a colour */
-        int sc = 2, w = 0;                                 /* the toast size: the body size, like every reading text */
-        for (int i = 0; i < 3; i++) if (ui_text_w(vl[i], sc) > w) w = ui_text_w(vl[i], sc);
-        int lh = sc * 8 + 2, ph = 3 * lh + 4, x = VX + (LK_VIEW_W - w) / 2 - 5, y = HUD_TOP - 3 - ph;
-        if (ui_visible(x, y, w + 10, ph)) {
-            ui_fill(fb, x, y, w + 10, ph, RGB565(30, 30, 50));
-            ui_fill(fb, x, y, 2, ph, vc ? RGB565(255, 90, 80) : RGB565(120, 220, 140));
-            ui_text(fb, x + 5, y + 2, vl[0], vc ? RGB565(255, 200, 190) : RGB565(200, 255, 210), sc);
-            ui_text(fb, x + 5, y + 2 + lh, vl[1], RGB565(200, 200, 220), sc);
-            ui_text(fb, x + 5, y + 2 + 2 * lh, vl[2], RGB565(255, 230, 120), sc);
-        }
-    }
     if (M.mode == MODE_DAILY) {                            /* the race clock, left of the hotbar */
         char b[8];
         unsigned t = M.frames / TARGET_FPS;

@@ -230,7 +230,6 @@ int main(int argc, char **argv)
         P.yaw = by;
         int bx = ffloor(P.x + fcos(P.yaw) * 30.0f), bz = ffloor(P.z + fsin(P.yaw) * 30.0f);
         set_block(bx, colh_at(bx, bz), bz, BEACON);
-        wonders_refresh();
         P.pitch = 0.15f;
         idle(2);
         shot("45-beacon-day");
@@ -238,7 +237,6 @@ int main(int argc, char **argv)
         idle(2);
         shot("46-beacon-night");
         set_block(bx, colh_at(bx, bz) - 1, bz, AIR);
-        wonders_refresh();
         M.tod = LK_DAY_LEN / 4;
         idle(2);
     }
@@ -256,9 +254,6 @@ int main(int argc, char **argv)
     idle(2);
     if (found) shot("18-dungeon");
     M.mined = 1234; M.kills = 17; M.day = 9;
-    menu_open(SC_END, 0);
-    idle(2);
-    shot("19-ending");
     M.mode = MODE_DAILY; M.frames = 30 * 451; M.daily_day = 9000; S.best_frames = 30 * 402; S.best_day = 9000;
     menu_open(SC_DAILY, 0);
     idle(2);
@@ -655,33 +650,10 @@ int main(int argc, char **argv)
         CHECK("used up: the hotbar slot refills from the bag", P.inv[3].id == TORCH && P.inv[3].n == 9 && !P.inv[20].n);
         printf("  inventory tests: %s\n", fails > f0 ? "FAIL" : "PASS");
     }
-    {                                                   /* the town and region screens: long lines wrap, a tall one scrolls */
-        int px = (int)P.x, py = (int)P.y, pz = (int)P.z;
-        menu_open(SC_KEEP, 0);
-        keep_spot(px, py, pz);
+    {                                                   /* the PLAN screen (the only tab left) */
+        menu_open(SC_GOALS, 0);
         idle(30);
-        shot("59-keep-found");
-        for (int i = 0; i < 3; i++) tap(BTN_DOWN);
-        shot("59b-keep-found-last");
-        tap(BTN_B);
-        idle(30);
-        for (int k = 1; k <= 3; k++) {
-            menu_open(SC_KEEP, 0);
-            keep_spot(px + 700 * k, py, pz + 300 * k);
-            idle(30);
-            char nm[32];
-            snprintf(nm, sizeof nm, "59c-claim-%d", k);
-            shot(nm);
-            tap(BTN_B);
-            idle(30);
-        }
-    }
-    {                                                   /* the TOWNS tab: its detail wraps and scrolls */
-        menu_open(SC_GOALS, 1);
-        idle(30);
-        shot("60-towns-tab");
-        tap(BTN_Y); idle(4);
-        shot("60b-towns-scrolled");
+        shot("60-plan");
         tap(BTN_B); idle(30);
     }
 #ifndef LK_HOTEL

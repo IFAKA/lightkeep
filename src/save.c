@@ -124,6 +124,8 @@ static bool write_log(int slot, uint32_t *log, uint32_t *snap, uint32_t *len)
     return svc_blob_sync(b);
 }
 
+static bool zero_old(size_t len);
+
 bool save_world(int slot)
 {
     if (slot < 1 || slot >= SVC_SLOTS) return false;
@@ -136,7 +138,7 @@ bool save_world(int slot)
     memcpy(h.h.inv, P.inv, sizeof h.h.inv);
     if (!write_log(slot, &h.log, &h.snap, &h.len)) return false;
     if (!svc_save_open(slot)) return false;
-    if (!svc_save_write(&h, sizeof h) || !svc_save_write(graves, sizeof graves) || !guide_save() || !lands_save() || !sky_save() || !keeps_save() || !siege_save() || !marches_save() || !dark_save() || !guards_save() || !fish_save() || !eco_save()) {
+    if (!svc_save_write(&h, sizeof h) || !svc_save_write(graves, sizeof graves) || !guide_save() || !zero_old(136) || !sky_save() || !zero_old(388 + 28 + 1136 + 280 + 50) || !fish_save() || !eco_save()) {
         svc_save_close();
         return false;
     }
@@ -185,9 +187,22 @@ bool slot_info(int slot, meta_t *m)
 }
 
 /* A removed record's bytes in an old slot: read past (there: the slot holds them); returns their size either way. */
+#define OLD_LANDS  136u                    /* the lands' bloom days (cut: towns, wonders, rings) */
+#define OLD_KEEPS  388u                    /* the towns */
+#define OLD_SIEGE  28u                     /* the raids */
+#define OLD_MARCHES 1136u                  /* the regions */
+#define OLD_DARK   280u                    /* the nights' log of raids */
+#define OLD_GUARDS 50u                     /* the town guards */
 #define OLD_VAULTS 164u                    /* the dungeon kills */
 #define OLD_KIT    136u                    /* the dungeon kit */
 #define OLD_RUINS  132u                    /* the ruins' kills */
+static bool zero_old(size_t len)           /* a cut record's place in a new save: zeros, so the layout does not move */
+{
+    static const uint8_t z[32];
+    for (size_t i = 0; i < len; i += sizeof z)
+        if (!svc_save_write(z, len - i < sizeof z ? len - i : sizeof z)) return false;
+    return true;
+}
 static size_t skip_old(bool there, size_t len)
 {
     uint8_t b[32];
@@ -215,18 +230,18 @@ bool load_world(int slot)
         if (g.on == 1 && g.y < WH) graves[k++] = g;
     }
     guide_load(n >= at + sizeof graves + guide_size());    /* older saves: only the start */
-    lands_load(n >= at + sizeof graves + guide_size() + lands_size());
-    sky_load(n >= at + sizeof graves + guide_size() + lands_size() + sky_size());
-    size_t pos = at + sizeof graves + guide_size() + lands_size() + sky_size();   /* where the next record ends */
+    size_t pos = at + sizeof graves + guide_size();   /* where the next record ends */
+    pos += skip_old(n >= pos + OLD_LANDS, OLD_LANDS);
+    sky_load(n >= (pos += sky_size()));
     bool old3 = h.magic == SAVE_MAGIC3;    /* VXH3 slots hold the removed dungeon, kit and ruin records between these: read past them */
     if (old3) pos += skip_old(n >= pos + OLD_VAULTS, OLD_VAULTS);
-    keeps_load(n >= (pos += keeps_size()));
+    pos += skip_old(n >= pos + OLD_KEEPS, OLD_KEEPS);
     if (old3) pos += skip_old(n >= pos + OLD_KIT, OLD_KIT);
-    siege_load(n >= (pos += siege_size()));
+    pos += skip_old(n >= pos + OLD_SIEGE, OLD_SIEGE);
     if (old3) pos += skip_old(n >= pos + OLD_RUINS, OLD_RUINS);
-    marches_load(n >= (pos += marches_size()));
-    dark_load(n >= (pos += dark_size()));
-    guards_load(n >= (pos += guards_size()));
+    pos += skip_old(n >= pos + OLD_MARCHES, OLD_MARCHES);
+    pos += skip_old(n >= pos + OLD_DARK, OLD_DARK);
+    pos += skip_old(n >= pos + OLD_GUARDS, OLD_GUARDS);
     fish_load(n >= (pos += fish_size()));
     eco_clear();                           /* (the living land is not saved: every cell its climate's, but the home cell's boldness) */
     eco_load(n >= (pos += eco_size()));
