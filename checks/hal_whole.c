@@ -789,7 +789,7 @@ int main(int argc, char **argv)
             if (i == 1) for (int j = 0; j < to_places; j++) { tap(gd); idle(1); }
             int mv, sh = cut_share(tr[i].b, &mv);
             printf("%-12s %3d%%  %d frames\n", tr[i].name, sh, mv);
-            int lim = i == 2 ? 65 : 50;                                    /* (a pop from PLACES to the pause list, now 4 rows, shows the world under the taller PLACES panel at once: 61%, was 54% from the goals panel with 5 rows, 40% with 7) */
+            int lim = 50;                                    /* (a pop folds the screen left over POP_T frames under the one come back to, menus.c) */
             CHECK(sh <= lim && mv >= 3, "%s: moves or fades over 3+ frames (largest frame %d%%, %d frames)", tr[i].name, sh, mv);
         }
         uint16_t qd;

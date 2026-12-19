@@ -101,6 +101,7 @@ static void build_list(void)
 
 /* ---------- opening and closing ---------- */
 
+static int pop_t, pop_scr;                 /* a pop in the world: the screen left folds to its middle over MENU_OUT frames under the one come back to */
 static int open_t;                         /* frames of a panel's entrance left (it comes up over MENU_IN frames, ease-out) */
 #define MENU_IN 4
 int menu_fade(void)
@@ -114,6 +115,7 @@ static bool unfold;                        /* a panel opened from play unfolds f
 static void enter(int s, int arg)
 {
     unfold = scr == SC_PLAY && in_world;
+    pop_t = 0;
     scr = s;
     cur = scroll = 0;
     open_t = MENU_IN;
@@ -156,11 +158,13 @@ static void put_hand_back(void)
 /* Motion (milestone 8): a panel comes up over MENU_IN frames; one closing folds to its middle over MENU_OUT
    while play already runs; a tab wipes in from the side it is on. Nothing cuts. */
 #define MENU_OUT 3
+#define POP_T 6
 static int leave_t, leave_scr;
 
 void close_menu(void)
 {
     if (scr == SC_INV) put_hand_back();
+    pop_t = 0;
     if (in_world) { leave_scr = scr; leave_t = MENU_OUT + 1; }   /* (ticked before it is first drawn) */
     scr = SC_PLAY;
     nst = 0;
@@ -169,12 +173,21 @@ void close_menu(void)
 void menu_tick(void)
 {
     if (leave_t) leave_t--;
+    if (pop_t) pop_t--;
 }
 
 rect_t menu_panel(void)
 {
     if (scr != SC_PLAY) {
         rect_t r = menu_rect();
+        if (pop_t) {                                       /* the screen just left, folding: its ring is given back over frames, not at once */
+            int s0 = scr; scr = pop_scr; rect_t o = menu_rect(); scr = s0;
+            int h = o.h * pop_t / (POP_T + 1);
+            o.y = (int16_t)(o.y + (o.h - h) / 2); o.h = (int16_t)h;
+            int x0 = o.x < r.x ? o.x : r.x, y0 = o.y < r.y ? o.y : r.y;
+            int x1 = o.x + o.w > r.x + r.w ? o.x + o.w : r.x + r.w, y1 = o.y + o.h > r.y + r.h ? o.y + o.h : r.y + r.h;
+            return (rect_t){(int16_t)x0, (int16_t)y0, (int16_t)(x1 - x0), (int16_t)(y1 - y0)};
+        }
         if (!unfold || !open_t) return r;
         int h = r.h * (MENU_IN + 1 - open_t) / (MENU_IN + 1);
         r.y = (int16_t)(r.y + (r.h - h) / 2); r.h = (int16_t)h;
@@ -194,6 +207,7 @@ void menu_pop(void)
     if (scr == SC_INV) put_hand_back();
     if (!nst) { if (in_world) close_menu(); else enter(SC_TITLE, 0); return; }
     nst--;
+    pop_scr = scr; pop_t = in_world ? POP_T : 0;
     scr = stack[nst].scr;
     cur = stack[nst].cur;
     scroll = 0;
@@ -723,6 +737,7 @@ void menu_render(uint16_t *fb)
         scr = leave_scr; render_panel(fb); scr = SC_PLAY;
         return;
     }
+    if (pop_t) { int s0 = scr; scr = pop_scr; render_panel(fb); scr = s0; }
     render_panel(fb);
 }
 
@@ -780,7 +795,7 @@ uint32_t menu_sig(void)
 #endif
     h = fnv(h, &hand, sizeof hand);
     h = fnv(h, &trashed, sizeof trashed);
-    h = (h ^ (uint32_t)(leave_t << 4)) * 16777619u;
+    h = (h ^ (uint32_t)(leave_t << 4 | pop_t << 8)) * 16777619u;
     if (scr == SC_INV) for (int i = 0; i < INV_N; i++) h = (h ^ (uint32_t)slot_pop(i)) * 16777619u;
     h = fnv(h, &S, sizeof S);
     h = fnv(h, &M.goals, sizeof M.goals);
