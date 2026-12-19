@@ -2323,7 +2323,8 @@ bool set_wall_torch(int x, int y, int z, int wall)
 bool set_door(int x, int y, int z, int s)
 {
     if (y < 1 || y + 1 >= WH || !in_window(x, z)) return false;
-    if (nedits + !edit_find(x, y, z) + !edit_find(x, y + 1, z) > LK_EDIT_CAP) return false;
+    int need = !edit_find(x, y, z) + !edit_find(x, y + 1, z);
+    if (need && edits_unsaved() + need > DIRTY_MAX && (!ew || edits_flush(0) < 0)) return false;   /* both halves or none: the room for both first (one region goes to flash if need be) */
     for (int k = 0; k < 2; k++) {
         set_block(x, y + k, z, DOOR);
         edit_t *d = edit_find(x, y + k, z);

@@ -307,11 +307,13 @@ int main(int argc, char **argv)
     /* ---------- a full edit table: no half door, nothing used ---------- */
     toast_clear();
     set_block(Dx, fy, Dz - 2, AIR); set_block(Dx, fy + 1, Dz - 2, AIR);   /* the yard spot keeps its edits (drying water drops some) */
-    for (int y = WH - 1; y > WH - 9; y--)                  /* 8 layers of the window: more cells than the cap */
-        for (int x = ox; x < ox + WIN && nedits < LK_EDIT_CAP - 1; x++)
-            for (int z = oz; z < oz + WIN && nedits < LK_EDIT_CAP - 1; z++)
-                if (!edit_find(x, y, z)) set_block(x, y, z, AIR);
-    CHECK(nedits == LK_EDIT_CAP - 1, "edit table one short of full (%d)", nedits);
+    bool refused = false;                                  /* the store has no room (the test's pool fills): changes pile up unsaved to their limit, then set_block says no */
+    for (int y = WH - 1; y > 0 && !refused; y--)
+        for (int x = ox; x < ox + WIN && !refused; x++)
+            for (int z = oz; z < oz + WIN && !refused; z++)
+                if (!edit_find(x, y, z) && !set_block(x, y, z, AIR)) refused = true;
+    CHECK(refused, "the store refuses changes in the end (%d edits)", nedits);
+    int ne0 = nedits;
     int gx = 0, gy = 0, gz = 0;                            /* open ground nobody changed: a door there needs two new edits */
     for (int x = ox + 2; x < ox + WIN - 2 && !gy; x++)
         for (int z = oz + 2; z < oz + WIN - 2 && !gy; z++) {
@@ -321,8 +323,8 @@ int main(int argc, char **argv)
                 !edit_find(x, y, z) && !edit_find(x, y + 1, z)) { gx = x; gy = y; gz = z; }
         }
     CHECK(gy > 0, "found open ground");
-    CHECK(!set_door(gx, gy, gz, 1) && get(gx, gy, gz) == AIR && get(gx, gy + 1, gz) == AIR && nedits == LK_EDIT_CAP - 1,
-          "one edit left: no door and no half door");
+    CHECK(!set_door(gx, gy, gz, 1) && get(gx, gy, gz) == AIR && get(gx, gy + 1, gz) == AIR && nedits == ne0,
+          "store full: no door and no half door");
     /* in the yard every cell has its edit already: a door still goes in, using none */
     stand((float)px + 0.5f, (float)fy, (float)pz + 0.5f);
     idle(1);
@@ -332,10 +334,9 @@ int main(int argc, char **argv)
     CHECK(aimed(&bx, &by, &bz) == STONE && bz == Dz - 2 && get(Dx, fy, Dz - 2) == AIR && get(Dx, fy + 1, Dz - 2) == AIR,
           "aiming at an open spot in the yard");
     step(BTN_L, 0, 0); step(0, 0, 0);
-    CHECK(get(Dx, fy, Dz - 2) == DOOR && get(Dx, fy + 1, Dz - 2) == DOOR && doors_held() == n0 - 1 && nedits == LK_EDIT_CAP - 1,
+    CHECK(get(Dx, fy, Dz - 2) == DOOR && get(Dx, fy + 1, Dz - 2) == DOOR && doors_held() == n0 - 1 && nedits == ne0,
           "a door where the edits exist, memory full (held %d of %d, edits %d)", doors_held(), n0, nedits);
-    set_block(gx, gy, gz, STONE);                          /* the last edit goes */
-    CHECK(nedits == LK_EDIT_CAP && !set_door(gx, gy + 1, gz, 1) && get(gx, gy + 1, gz) == AIR, "full: still no half door");
+    CHECK(!set_block(gx, gy, gz, STONE) && !set_door(gx, gy + 1, gz, 1) && get(gx, gy + 1, gz) == AIR, "full: still no half door");
 
     /* the attack's charge bar fills under the cross while nothing else moves (it was drawn, then never redrawn) */
     idle(30);
