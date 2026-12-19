@@ -32,3 +32,10 @@ game_target(lightkeep GAME_DIR ${CMAKE_CURRENT_LIST_DIR}/../src SOURCES ${LK_SOU
 # The benchmark: a survival world started at once (no title), the scripted input of make cpu-lk.
 game_target(lightkeep_bench GAME_DIR ${CMAKE_CURRENT_LIST_DIR}/../src SOURCES ${LK_SOURCES})
 target_compile_definitions(lightkeep_bench PRIVATE BENCH LK_AUTOSTART=1)
+
+# The measuring build (src/measure.c, ./board-measure.sh): -DLK_MEASURE=ON adds target lightkeep_measure (keys: none, output: USB serial).
+option(LK_MEASURE "also build lightkeep_measure" OFF)
+if(LK_MEASURE)
+    game_target(lightkeep_measure GAME_DIR ${CMAKE_CURRENT_LIST_DIR}/../src SOURCES ${LK_SOURCES})
+    target_compile_definitions(lightkeep_measure PRIVATE LK_MEASURE)
+endif()
