@@ -3,6 +3,12 @@
 The current state, in one page. Why each piece is the way it is, with the research, models and bands.
 When the game changes, change this file in the same commit.
 
+**Where it is going (agreed 2026-12-19, not built):** a survival sandbox for a console that
+plays only this game, picked up in free moments. One in-game day is one sitting: power on into your world, a day
+of gathering and building, a night of real danger from creatures that hunt you, a dawn card at sleep to stop on.
+The photos, album, towns, regions, wonders and goal tabs are to be cut (about 28% of the code); this page still
+describes them because they are still in the game.
+
 ## What it is
 A block-world game for a Raspberry Pi Pico 2 console (320x240, 30 fps, 400 KB RAM, 8 buttons + 2 sticks),
 simulated on the Mac (`make sdl-lk`, `make web-lk`). Own code, art and names. The name: HISTORY.md, The name.
