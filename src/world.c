@@ -1297,29 +1297,25 @@ static bool tombed(int x, int y, int z)
     return false;
 }
 
-/* The regions' changes are read from flash into the table's free end (the room is scratch: the changes come out 4 B each and go in 6 B each,
- * from the end of the table, so the entries made never reach the ones still to read). */
+/* A region's changes come off the flash a chunk at a time and go into the table as clean edits: the region may hold more than the table has room
+ * for (then the clean ones of regions away from the window go first; if it is still too much, the rest stay on flash: edits_short). */
 static int blk_kept(int b) { return b == RETIRED_LIGHT || b == RETIRED_GOLDLIGHT || b == RETIRED_LIT ? STONE : b == RETIRED_BEACON ? AIR : b; }
+#define RS_CHUNK 64
+uint32_t edits_short;                      /* changes on flash that did not fit the table (the world shows fewer than it has: PLAN 19.9, LIMIT in DESIGN.md) */
 
 static void region_load(int rx, int rz)
 {
     if (nrload == RL_N) { memmove(rload, rload + 1, sizeof rload - sizeof rload[0]); nrload--; }
     rload[nrload].rx = (int16_t)rx; rload[nrload].rz = (int16_t)rz; nrload++;
-    if (!ew) return;
-    for (int tries = 0; tries < 3; tries++) {
-        int room = LK_EDIT_CAP - nedits, cap = room - 3;
-        if (cap < 8) { if (!evict_clean(rx, rz, false)) return; continue; }
-        svc_change_t *s = (svc_change_t *)((uint8_t *)&edits[LK_EDIT_CAP] - (size_t)cap * sizeof *s);
-        int n = svc_region_read(ew, rx, rz, s, cap);
-        if (n == SVC_REGION_FULL) { if (!evict_clean(rx, rz, false)) return; continue; }
+    if (!ew || !svc_region_open(ew, rx, rz)) return;
+    svc_change_t s[RS_CHUNK];
+    for (int n; (n = svc_region_next(s, RS_CHUNK)) > 0;)
         for (int j = 0; j < n; j++) {
-            svc_change_t c = s[j];
-            int x = rx * 32 + (c.xz & 31), z = rz * 32 + (c.xz >> 5);
-            if (edit_find(x, c.y, z) || tombed(x, c.y, z)) continue;     /* (the table's is newer) */
-            edit_new(x, c.y, z, blk_kept(c.block), false, true);
+            int x = rx * 32 + (s[j].xz & 31), z = rz * 32 + (s[j].xz >> 5);
+            if (edit_find(x, s[j].y, z) || tombed(x, s[j].y, z)) continue;     /* (the table's is newer) */
+            if (!edit_new(x, s[j].y, z, blk_kept(s[j].block), false, true) &&
+                (!evict_clean(rx, rz, false) || !edit_new(x, s[j].y, z, blk_kept(s[j].block), false, true))) edits_short++;
         }
-        return;
-    }
 }
 
 static void region_need(int x, int z)
@@ -1336,15 +1332,18 @@ static int chg_cmp(const void *a, const void *b)
     return kp < kq ? -1 : kp > kq;
 }
 
-/* Write one region: what the flash holds, with the table's dirty changes of it over it, minus the forgotten cells. 0 = written, -1 = not. */
+/* Write one region: what the flash holds, with the table's dirty changes of it over it, minus the forgotten cells, merged a chunk at a time
+ * (the room in RAM is the dirty list and two chunks, whatever the region's size). 0 = written, -1 = not. */
 static int region_save(int rx, int rz)
 {
     for (int attempt = 0; attempt < 3; attempt++) {
-        int nd = 0;
+        int nd = 0, nt = 0;
         for (int i = 0; i < nedits; i++) nd += edit_dirty(i) && edit_x(&edits[i]) >> 5 == rx && edit_z(&edits[i]) >> 5 == rz;
-        int avail = (LK_EDIT_CAP - nedits) * (int)sizeof(edit_t), cap_o = avail / 8 - nd;
-        if (cap_o < 8) { if (!evict_clean(rx, rz, attempt == 2)) return -1; continue; }
-        svc_change_t *D = (svc_change_t *)&edits[nedits], *O = D + nd, *M = O + cap_o;
+        if ((LK_EDIT_CAP - nedits) * (int)sizeof(edit_t) < (nd + 2 * RS_CHUNK) * (int)sizeof(svc_change_t)) {
+            if (!evict_clean(rx, rz, attempt == 2)) return -1;
+            continue;
+        }
+        svc_change_t *D = (svc_change_t *)&edits[nedits], *Ob = D + nd, *W = Ob + RS_CHUNK;
         int k = 0;
         for (int i = 0; i < nedits; i++) {
             const edit_t *e = &edits[i];
@@ -1352,28 +1351,28 @@ static int region_save(int rx, int rz)
                 D[k++] = (svc_change_t){(uint16_t)((edit_z(e) & 31) * 32 + (edit_x(e) & 31)), e->y, e->b};
         }
         qsort(D, (size_t)nd, sizeof *D, chg_cmp);
-        int no = svc_region_read(ew, rx, rz, O, cap_o);
-        if (no == SVC_REGION_FULL) { if (!evict_clean(rx, rz, attempt == 2)) return -1; continue; }
-        if (no < 0) no = 0;
-        int nt = 0;
         for (int i = 0; i < ntomb; i++) nt += tomb[i].x >> 5 == rx && tomb[i].z >> 5 == rz;
-        if (nt) {
-            int w = 0;
-            for (int i = 0; i < no; i++)
-                if (!tombed(rx * 32 + (O[i].xz & 31), O[i].y, rz * 32 + (O[i].xz >> 5))) O[w++] = O[i];
-            no = w;
-        }
-        int i = 0, j = 0, nm = 0;
-        while (i < no || j < nd) {
-            if (j >= nd) M[nm++] = O[i++];
-            else if (i >= no) M[nm++] = D[j++];
+        bool have = svc_region_open(ew, rx, rz);
+        if (!svc_region_begin(ew, rx, rz)) { edits_nostore = true; return -1; }
+        int no = 0, oi = 0, j = 0, nw = 0, nm = 0;
+        for (;;) {
+            while (have && oi >= no) { no = svc_region_next(Ob, RS_CHUNK); oi = 0; if (no <= 0) { have = false; no = 0; } }
+            if (have && nt && tombed(rx * 32 + (Ob[oi].xz & 31), Ob[oi].y, rz * 32 + (Ob[oi].xz >> 5))) { oi++; continue; }
+            if (!have && j >= nd) break;
+            if (!have) W[nw] = D[j++];
+            else if (j >= nd) W[nw] = Ob[oi++];
             else {
-                int c = chg_cmp(&O[i], &D[j]);
-                if (c < 0) M[nm++] = O[i++];
-                else { if (c == 0) i++; M[nm++] = D[j++]; }
+                int c = chg_cmp(&Ob[oi], &D[j]);
+                if (c < 0) W[nw] = Ob[oi++];
+                else { if (c == 0) oi++; W[nw] = D[j++]; }
+            }
+            nm++;
+            if (++nw == RS_CHUNK) {
+                if (!svc_region_put(W, nw)) { edits_nostore = true; return -1; }
+                nw = 0;
             }
         }
-        if (!svc_region_write(ew, rx, rz, M, nm)) { edits_nostore = true; return -1; }
+        if ((nw && !svc_region_put(W, nw)) || !svc_region_commit()) { svc_region_abort(); edits_nostore = true; return -1; }
         edits_nostore = false;
         for (int q = 0; q < nedits; q++)
             if (edit_dirty(q) && edit_x(&edits[q]) >> 5 == rx && edit_z(&edits[q]) >> 5 == rz) { bit_put(edirty, q, false); bit_put(esaved, q, true); }
@@ -1427,23 +1426,33 @@ void edits_bind(int slot)
 void edits_world(int slot) { ew = slot; }
 
 /* Changes of a world of an older save (the whole log), written into the slot's regions. T holds them. false: the flash refused. */
+static int imp_cmp(const void *a, const void *b)
+{
+    const edit_t *p = a, *q = b;
+    int px = edit_x(p), pz = edit_z(p), qx = edit_x(q), qz = edit_z(q);
+    if ((pz >> 5) != (qz >> 5)) return (pz >> 5) < (qz >> 5) ? -1 : 1;
+    if ((px >> 5) != (qx >> 5)) return (px >> 5) < (qx >> 5) ? -1 : 1;
+    int kp = ((pz & 31) * 32 + (px & 31)) << 8 | p->y, kq = ((qz & 31) * 32 + (qx & 31)) << 8 | q->y;
+    if (kp != kq) return kp < kq ? -1 : 1;
+    return p->next < q->next ? -1 : p->next > q->next;       /* (the same cell twice: the later index last, it won) */
+}
+
 bool edits_import(int slot, edit_t *t, int n)
 {
     svc_region_erase(slot);
-    for (int i = 0; i < n; i++) t[i].next = 0;               /* next: 0 = not written yet */
+    for (int i = 0; i < n; i++) t[i].next = (uint16_t)i;
+    qsort(t, (size_t)n, sizeof *t, imp_cmp);
     svc_change_t *c = (svc_change_t *)edits;
-    for (int i = 0; i < n; i++) {
-        if (t[i].next) continue;
-        int rx = edit_x(&t[i]) >> 5, rz = edit_z(&t[i]) >> 5, k = 0;
-        for (int j = i; j < n; j++) {
-            if (t[j].next || edit_x(&t[j]) >> 5 != rx || edit_z(&t[j]) >> 5 != rz) continue;
-            t[j].next = 1;
-            if (k < (int)(sizeof edits / (sizeof *c))) c[k++] = (svc_change_t){(uint16_t)((edit_z(&t[j]) & 31) * 32 + (edit_x(&t[j]) & 31)), t[j].y, t[j].b};
+    for (int i = 0; i < n;) {
+        int rx = edit_x(&t[i]) >> 5, rz = edit_z(&t[i]) >> 5;
+        if (!svc_region_begin(slot, rx, rz)) return false;
+        int k = 0;
+        for (; i < n && edit_x(&t[i]) >> 5 == rx && edit_z(&t[i]) >> 5 == rz; i++) {
+            if (i + 1 < n && imp_cmp(&t[i], &t[i + 1]) < 0 && edit_x(&t[i + 1]) == edit_x(&t[i]) && edit_z(&t[i + 1]) == edit_z(&t[i]) && t[i + 1].y == t[i].y) continue;
+            c[k++] = (svc_change_t){(uint16_t)((edit_z(&t[i]) & 31) * 32 + (edit_x(&t[i]) & 31)), t[i].y, t[i].b};
+            if (k == 256) { if (!svc_region_put(c, k)) return false; k = 0; }
         }
-        qsort(c, (size_t)k, sizeof *c, chg_cmp);
-        int w = 0;                                           /* (a cell twice: the later one won already, as the log was read by index) */
-        for (int q = 0; q < k; q++) if (!w || c[q].xz != c[w - 1].xz || c[q].y != c[w - 1].y) c[w++] = c[q]; else c[w - 1] = c[q];
-        if (!svc_region_write(slot, rx, rz, c, w)) return false;
+        if ((k && !svc_region_put(c, k)) || !svc_region_commit()) { svc_region_abort(); return false; }
     }
     return true;
 }

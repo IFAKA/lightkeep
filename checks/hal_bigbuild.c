@@ -166,15 +166,105 @@ static void run(uint32_t seed, long quota)
            seed, placed, nsite, nkeys, saves_clean + saves_cut, regions_cut, refused, full_hits, fails);
 }
 
+
+/* ONE region with more than 20,000 changes (a region is 32 x 32 columns of 64 cells: 65,536 cells). The list is written to the store, then rounds
+ * add 300 changes through the game (set_block, then save_world, a complete one or one the power cuts) so region_save merges the
+ * flash's whole list with the dirty ones a chunk at a time; after each round (and each cut) every change of the region is read back from the
+ * flash: all of the old list, with the same values, and the round's changes all there or all missing (a region is all or nothing). */
+#define BIGN 20000
+static svc_change_t bigC[BIGN + 4000], bigS[BIGN + 4000];
+static uint8_t bigbit[65536 / 8];
+static int bign;
+static bool big_in(int xz, int y) { int k = xz * 64 + y; return bigbit[k >> 3] >> (k & 7) & 1; }
+static void big_mark(int xz, int y) { int k = xz * 64 + y; bigbit[k >> 3] |= (uint8_t)(1 << (k & 7)); }
+static int big_read(svc_change_t *out, int max)       /* the region from flash, a random few at a time */
+{
+    int n = 0;
+    if (!svc_region_open(1, 50, 50)) return -1;
+    for (;;) {
+        int cap = 1 + (int)(rnd() % 300);
+        if (n + cap > max) cap = max - n;
+        if (cap <= 0) return -2;
+        int k = svc_region_next(out + n, cap);
+        if (k < 0) return -3;
+        if (!k) return n;
+        n += k;
+    }
+}
+static void bigregion(void)
+{
+    rng = 99991;
+    runner_init();
+    chosen_seed = 7000;
+    start_world(1, MODE_CREATIVE);
+    for (int i = 0; i < 60; i++) { input_t in; memset(&in, 0, sizeof in); runner_sim(in); }
+    const int RX = 50, RZ = 50, X0 = RX * 32, Z0 = RZ * 32;
+    settle(X0 + 16, Z0 + 16);
+    CHECK(save_world(1), "big: the first save");
+    while (bign < BIGN) { int xz = (int)(rnd() % 1024), y = (int)(rnd() % 64); if (!big_in(xz, y)) { big_mark(xz, y); bign++; } }
+    int n = 0;
+    for (int xz = 0; xz < 1024; xz++) for (int y = 0; y < 64; y++) if (big_in(xz, y)) bigC[n++] = (svc_change_t){(uint16_t)xz, (uint8_t)y, pal[rnd() % 8]};
+    CHECK(svc_region_begin(1, RX, RZ), "big: begin");
+    for (int at = 0; at < n;) { int k = 1 + (int)(rnd() % 700); if (at + k > n) k = n - at; CHECK(svc_region_put(bigC + at, k), "big: put at %d", at); at += k; }
+    CHECK(svc_region_commit(), "big: commit");
+    int m = big_read(bigS, BIGN + 4000);
+    CHECK(m == n && !memcmp(bigS, bigC, (size_t)n * sizeof bigC[0]), "big: %d changes in one region read back (%d)", n, m);
+    long cuts = 0, whole = 0;
+    for (int r = 0; r < 10; r++) {
+        static svc_change_t add[300];
+        int na = 0;
+        while (na < 300) {
+            int xz = (int)(rnd() % 1024), y = 1 + (int)(rnd() % 50), x = X0 + (xz & 31), z = Z0 + (xz >> 5);
+            if (big_in(xz, y)) continue;
+            int cur = get(x, y, z), b = pal[rnd() % 8];
+            if (b == cur) continue;
+            if (!set_block(x, y, z, b)) { CHECK(false, "big: set_block said no with room (round %d)", r); break; }
+            big_mark(xz, y);
+            add[na++] = (svc_change_t){(uint16_t)xz, (uint8_t)y, (uint8_t)b};
+        }
+        bool cut = r % 2 == 1;
+        if (cut) {
+            fsim_cut_after((long)(rnd() % 90));
+            for (int i = 0; i < 4 && !fsim_dead; i++) if (save_world_step(1) != 2) break;
+            if (fsim_dead) cuts++;
+            fsim_reboot();
+        } else CHECK(save_world(1), "big: round %d save", r);
+        int m2 = big_read(bigS, BIGN + 4000);
+        CHECK(m2 >= n, "big: round %d: %d changes read, %d before", r, m2, n);
+        int i = 0, lost = 0, missing_old = 0;
+        for (int q = 0; q < n && m2 > 0; q++) {                      /* every old change, same value */
+            while (i < m2 && (bigS[i].xz < bigC[q].xz || (bigS[i].xz == bigC[q].xz && bigS[i].y < bigC[q].y))) i++;
+            if (i >= m2 || bigS[i].xz != bigC[q].xz || bigS[i].y != bigC[q].y || bigS[i].block != bigC[q].block) missing_old++;
+        }
+        CHECK(!missing_old, "big: round %d: %d old changes missing or changed", r, missing_old);
+        for (int q = 0; q < na; q++) {
+            int lo = 0, hi = m2 - 1, f = 0;
+            while (lo <= hi) { int mid = (lo + hi) / 2; uint32_t a = (uint32_t)bigS[mid].xz << 8 | bigS[mid].y, b2 = (uint32_t)add[q].xz << 8 | add[q].y;
+                               if (a == b2) { f = bigS[mid].block == add[q].block; break; } if (a < b2) lo = mid + 1; else hi = mid - 1; }
+            lost += !f;
+        }
+        CHECK(cut ? (lost == 0 || lost == na) : lost == 0, "big: round %d (%s): %d of %d new changes missing", r, cut ? "cut" : "clean", lost, na);
+        whole += lost == 0;
+        n = m2;
+        memcpy(bigC, bigS, (size_t)n * sizeof bigC[0]);
+        memset(bigbit, 0, sizeof bigbit);
+        for (int q = 0; q < n; q++) big_mark(bigC[q].xz, bigC[q].y);
+    }
+    printf("one region: %d changes at the start, %d at the end, 10 merges of 300 (5 cut inside a save, %ld cut for real, %ld whole), %d fails\n", BIGN, n, cuts, whole, fails);
+}
+
 int main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
     int nseeds = 8; long per = 12500; int one = -1;
-    if (argc > 2 && !strcmp(argv[1], "--seed")) { one = atoi(argv[2]); if (argc > 3) per = atol(argv[3]); }
+    if (argc > 1 && !strcmp(argv[1], "--region")) one = -2;
+    else if (argc > 2 && !strcmp(argv[1], "--seed")) { one = atoi(argv[2]); if (argc > 3) per = atol(argv[3]); }
     else { if (argc > 1) nseeds = atoi(argv[1]); if (argc > 2) per = atol(argv[2]); }
+    if (one == -2) { bigregion(); return fails ? 1 : 0; }
     if (one >= 0) { run((uint32_t)one, per); return fails ? 1 : 0; }
     int nproc = (int)sysconf(_SC_NPROCESSORS_ONLN); if (nproc < 1) nproc = 1;
     int bad = 0, running = 0;
+    { pid_t p = fork(); if (p == 0) { bigregion(); _exit(fails ? 1 : 0); } running++; }
     for (int s = 1; s <= nseeds; s++) {
         if (running >= nproc) { int st; wait(&st); running--; if (!WIFEXITED(st) || WEXITSTATUS(st)) bad++; }
         pid_t p = fork();
