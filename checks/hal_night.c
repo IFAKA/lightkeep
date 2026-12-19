@@ -128,6 +128,7 @@ int main(int argc, char **argv)
     start_world(1, MODE_SURVIVAL);
     climate_hold(0, -1);                                   /* a clear sky: the sun, the moon, a quiet night (a front would grey them) */
     M.start = M.season = 1 + AUTUMN;                       /* an October world: the sky below was measured on its arcs */
+    M.day = 2;                                             /* (day 1's dusk is at 66 percent, PLAN 19.8: the sun's arc below is the other days') */
     S.nights = NIGHTS_NONE;
     toast_clear();
     svc_day = 9056;                                        /* full moon */

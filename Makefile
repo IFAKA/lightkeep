@@ -159,6 +159,8 @@ $(call tool,nights,t,$(LKT_) checks/hal_nights.c)
 $(call tool,dawn,t,$(LKT_) checks/hal_dawn.c)
 # build/signs: a sign for each sound that says "act" (PLAN 19.5 step 10, SOUNDS.md Signs): hunter growl, fox bark, bird scold, gush, bite, hunger each change the picture the frame they happen, sound on or off
 $(call tool,signs,t,$(LKT_) checks/hal_signs.c)
+# build/first: the first 10 minutes (PLAN 19.8 step 9): over 50 seeds the start's tree (in view), stone, fuel and food distances and the first dusk's minute are in their bands; a naive bot reaches wood, table, pick, stone, torch
+$(call tool,first,t,$(LKT_) checks/hal_first.c)
 
 # build/dev: one night or camp in real survival, fast (./dev.sh run; src/dev.c). Not in the checks: a developer tool
 $(call tool,dev,t,$(LKT_) checks/hal_dev.c)
@@ -241,12 +243,12 @@ $(call tool,isomap,map,$(LKT_) checks/hal_isomap.c,-lz)
 
 
 BINS := dev sdl-lk-dev headless-lk headless-lk-night sdl-lk shots doors grave title gov gov-night chunk chunkcave places marker arrive \
-        names diary trail report night craft whole pets food hunger fish otter oldprofile power climate wild life kinds hunt slots harm loop nights dawn signs floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
+        names diary trail report night craft whole pets food hunger fish otter oldprofile power climate wild life kinds hunt slots harm loop nights dawn signs first floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles framecap mockland worldrec textures clips
 $(call bins,$(BINS))
 
 LK_CHECKS := light headless-lk headless-lk-night caves shots doors grave title gov gov-night chunk chunkcave places marker arrive names balance diary trail \
-        report night craft tiles sound whole pets food hunger fish otter oldprofile power climate wild life kinds hunt slots harm loop nights dawn signs floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
+        report night craft tiles sound whole pets food hunger fish otter oldprofile power climate wild life kinds hunt slots harm loop nights dawn signs first floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 
 all: headless-lk

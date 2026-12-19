@@ -281,6 +281,11 @@ bool tree_col(const tree_t *t, int x, int z, uint8_t *c);
 int  tree_at(int x, int z, tree_t *t);    /* the wild tree whose wood is in this column today: its stage, -1 none; *t its shape */   /* its wood and leaves in column (x, z) of c; true if it put wood there */
 void gen_column(int x, int z, uint8_t *c);   /* a column as generated (cell codes: cell_id them), WH of them */
 void world_spawn(float *x, float *y, float *z);
+int  world_spawn_coal(float px, float pz);   /* no coal in the open within 24 of the start: one bare stone becomes ore (PLAN 19.8; edits made) */
+extern bool spawn_plain_only;                      /* (checks) the old start: no tree asked or planted, no ore placed */
+float world_spawn_yaw(void);                       /* the way a new world's player faces: at a tree 2-6 blocks off (else +x) */
+bool world_spawn_tree(int sx, float *yaw);         /* a grown tree stands 2-6 blocks from a start at sx (z = 0); *yaw the way to it (the search's test, for checks) */
+int  world_spawn_plant(float px, float pz, float *yaw);   /* a land with no tree near its start gets a small one planted (block-diff edits); returns the edits, *yaw the way to it; call once the window holds the start */
 int  world_spawn_x(void);                          /* where world_spawn puts a new world's start, along x (z = 0) */
 bool world_spawn_step(int budget);                 /* the same search in pieces: up to budget height_at calls; true when the start is found (world_spawn_x then answers at once) */
 extern bool world_progressive;             /* set by the playing hosts: world_arrive makes the window in rings over frames (a test's is whole at once) */

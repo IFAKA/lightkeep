@@ -75,6 +75,7 @@ static void track(int d0, int d1, int *g, bool hunt_at_d0)
 int main(void)
 {
     runner_init();
+    spawn_plain_only = true;                               /* the scene is the seed's old start (PLAN 19.8 moved the start to a tree) */
     chosen_seed = 4242;
     start_world(1, MODE_SURVIVAL);
     toast_clear();

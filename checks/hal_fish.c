@@ -219,6 +219,7 @@ int main(int argc, char **argv)
 {
     shots = argc > 1 ? argv[1] : NULL;
     runner_init();
+    spawn_plain_only = true;                               /* the scene is the seed's old start (PLAN 19.8 moved the start to a tree) */
     chosen_seed = 4545;
     start_world(1, MODE_SURVIVAL);
     S.nights = NIGHTS_NONE;

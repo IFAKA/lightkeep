@@ -103,10 +103,12 @@ static void sum(res_t *a, const res_t *b)
 int main(void)
 {
     runner_init();
+    spawn_plain_only = true;                               /* the scene is the seed's old start (PLAN 19.8 moved the start to a tree) */
     chosen_seed = 4242;
     start_world(1, MODE_SURVIVAL);
     sx = ffloor(P.x); sz = ffloor(P.z); gy = colh_at(sx, sz);
     toast_clear();
+    M.day = 2;                                             /* (day 1's dusk is at 66 percent, PLAN 19.8; the moon's nights are measured on the season's own) */
     S.nights = NIGHTS_NORMAL;
     for (int dz = -30; dz <= 30; dz++) for (int dx = -30; dx <= 30; dx++) {   /* a cleared, flat field */
         set_block(sx + dx, gy - 1, sz + dz, GRASS);

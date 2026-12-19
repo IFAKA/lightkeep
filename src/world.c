@@ -293,15 +293,15 @@ static bool built_col(int x, int z)          /* a block the player put in this c
 }
 
 /* The cell's tree's generation today: its dice, its life and age; *burnt the stage a fire left it in, -1 none. */
-static int tree_gen(int cx, int cz, uint32_t *r, int *life, int *burnt)
+static int tree_gen(int cx, int cz, uint32_t *r, int *life, int *burnt, int day)   /* day: the game day to ask for, -1 today */
 {
     uint32_t c0 = hash4(cx, 0, cz, 21);
     int lf = 24 + (int)(c0 % 25), per = lf + T_SNAG + T_FALL;
     int fs = fire_since(cx * TCELL + 3, cz * TCELL + 3);
     *burnt = -1;
     if (fs >= 4 * YEAR_D + (int)(hash4(cx, 1, cz, 22) % (2 * YEAR_D))) fs = -1;   /* the fire's wood mixes back into the wild's, a tree at a time, in its 5th-6th year */
-    uint32_t d = (uint32_t)nature_day() + (c0 >> 8) % (uint32_t)per, salt = 0;
-    if (fs >= 2 * BURN_SNAG) { d = (uint32_t)(fs - 2 * BURN_SNAG); salt = (uint32_t)(nature_day() - fs) * 131u; }   /* after a fire: a new wood, all of an age */
+    uint32_t d = (uint32_t)(day < 0 ? nature_day() : day) + (c0 >> 8) % (uint32_t)per, salt = 0;
+    if (fs >= 2 * BURN_SNAG) { d = (uint32_t)(fs - 2 * BURN_SNAG); salt = (uint32_t)((day < 0 ? nature_day() : day) - fs) * 131u; }   /* after a fire: a new wood, all of an age */
     else if (fs >= 0) { d -= (uint32_t)fs; *burnt = fs < BURN_SNAG ? TS_SNAG : TS_FALLEN; }   /* the tree the fire found: dead */
     *r = hash4(cx, (int)(d / (uint32_t)per) + (int)salt, cz, 23);   /* this generation's: whether, where, how tall */
     *life = lf;
@@ -316,10 +316,10 @@ static int tree_stage(int age, int life, int burnt)          /* -1: none (a sapl
 
 /* The cell's tree today: its trunk height (0 = none), spot, ground and stage (TS_*); *dir the way a fallen one lies.
    With near, none unless (nx, nz) is within TREE_REACH of its trunk (a column asking: the land's height not read). */
-static int tree_in_cell(int cx, int cz, int *tx, int *tz, int *ground, int *stage, int *dir, bool near, int nx, int nz)
+static int tree_in_cell(int cx, int cz, int *tx, int *tz, int *ground, int *stage, int *dir, bool near, int nx, int nz, int day)
 {
     uint32_t r;
-    int life, burnt, age = tree_gen(cx, cz, &r, &life, &burnt);
+    int life, burnt, age = tree_gen(cx, cz, &r, &life, &burnt, day);
     if ((int)(r % 96) >= tree_share(cx * TCELL, cz * TCELL)) return 0;   /* by the rain and the cold (climate.c) */
     *tx = cx * TCELL + 1 + (int)((r >> 4) % 4);
     *tz = cz * TCELL + 1 + (int)((r >> 8) % 4);
@@ -333,7 +333,7 @@ static int tree_in_cell(int cx, int cz, int *tx, int *tz, int *ground, int *stag
     return 4 + (int)((r >> 12) % 2);
 }
 
-int tree_of_cell(int cx, int cz, int *tx, int *tz, int *stage) { int g, dir; return tree_in_cell(cx, cz, tx, tz, &g, stage, &dir, false, 0, 0); }
+int tree_of_cell(int cx, int cz, int *tx, int *tz, int *stage) { int g, dir; return tree_in_cell(cx, cz, tx, tz, &g, stage, &dir, false, 0, 0, -1); }
 
 /* A tree's shape, as the world shapes a real one (measured by build/trees):
    - its neighbours: alone, a wide crown low down (an open-grown tree's crown is about 25 times its trunk across, a
@@ -353,7 +353,7 @@ int tree_of_cell(int cx, int cz, int *tx, int *tz, int *stage) { int g, dir; ret
 static bool tree_alive(int cx, int cz)
 {
     uint32_t r;
-    int life, burnt, age = tree_gen(cx, cz, &r, &life, &burnt), st = tree_stage(age, life, burnt);
+    int life, burnt, age = tree_gen(cx, cz, &r, &life, &burnt, -1), st = tree_stage(age, life, burnt);
     if (st < TS_YOUNG || st > TS_OLD || (int)(r % 96) >= tree_share(cx * TCELL, cz * TCELL)) return false;
     int h = height_at(cx * TCELL + 1 + (int)((r >> 4) % 4), cz * TCELL + 1 + (int)((r >> 8) % 4));
     return h > SEA + 1 && h <= BUILD_TOP - 12;
@@ -361,7 +361,7 @@ static bool tree_alive(int cx, int cz)
 
 static bool plan_tree(int cx, int cz, tree_t *t, bool near, int nx, int nz)
 {
-    int tx, tz, g, st, dir, n = tree_in_cell(cx, cz, &tx, &tz, &g, &st, &dir, near, nx, nz);
+    int tx, tz, g, st, dir, n = tree_in_cell(cx, cz, &tx, &tz, &g, &st, &dir, near, nx, nz, -1);
     if (!n) return false;
     *t = (tree_t){0};
     t->tx = (int16_t)tx; t->tz = (int16_t)tz; t->g = (uint8_t)g; t->st = (uint8_t)st; t->dir = (uint8_t)dir;
@@ -866,11 +866,38 @@ static void far_job_make_if(void) {}
 int far_job_n(void) { return 0; }
 #endif
 
-/* Where a new world starts: the first grassy, tree-friendly land along +x (z = 0). The search can run in pieces
- * (world_spawn_step: a budget of height_at calls a call), so the frames that make a world can share it. */
+/* Where a new world starts: the first grassy, tree-friendly land along +x (z = 0) with a grown tree's trunk within TREE_NEAR
+ * blocks (PLAN 19.8: the first thing to do is to punch a tree, so one stands in view; the player is turned to face it).
+ * The search can run in pieces (world_spawn_step: a budget of height_at calls a call), so the frames that make a world can
+ * share it. A land with no such tree within SPAWN_TREE_SPAN of its first plain start takes the plain one (no tree asked). */
+#define TREE_NEAR   6                                      /* the trunk's distance from the start, blocks (the nearest log is then within 8 of the eye) */
+#define TREE_FAR_OK 2                                      /* not nearer than this: the start is not in its crown */
+#define SPAWN_TREE_SPAN 600                                /* candidates past the first plain one after which the tree is not asked */
+#define SPAWN_TREE_COST 12                                 /* cells a candidate's look reads, counted in the budget */
+bool world_spawn_tree(int sx, float *yaw)                  /* a grown tree stands 2-6 blocks from the start sx (z = 0) on ground within 3 of it: the way to face it */
+{
+    int h0 = height_at(sx, 0), bx = 0, bz = 0, bd = 1 << 20;
+    for (int cz = fdiv(-TREE_NEAR, TCELL); cz <= fdiv(TREE_NEAR, TCELL); cz++)
+        for (int cx = fdiv(sx - TREE_NEAR, TCELL); cx <= fdiv(sx + TREE_NEAR, TCELL); cx++) {
+            int tx, tz, g, st, dir;
+            if (!tree_in_cell(cx, cz, &tx, &tz, &g, &st, &dir, false, 0, 0, 1) || st == TS_SAPLING || st == TS_SNAG || st == TS_FALLEN) continue;
+            tree_t pl;
+            if (!tree_plan(cx, cz, &pl) || pl.base < h0 + 3) continue;       /* the crown starts above the eye: the trunk shows under it */
+            int dx = tx - sx, d2 = dx * dx + tz * tz;
+            if (d2 < TREE_FAR_OK * TREE_FAR_OK || d2 > TREE_NEAR * TREE_NEAR || g - h0 > 3 || h0 - g > 3 || d2 >= bd) continue;
+            bd = d2; bx = tx; bz = tz;
+        }
+    if (bd == 1 << 20) return false;
+    if (yaw) *yaw = atan2f((float)bz + 0.5f - 0.5f, (float)bx - (float)sx);
+    return true;
+}
+
+bool spawn_plain_only;                                     /* (checks) the start of before PLAN 19.8: no tree asked, none planted, no ore placed; set before start_world */
+
 static struct {
     uint32_t seed;                                         /* the world this search is for */
     int sx, d;                                             /* the candidate start, and how far its scan along +x has got (0: not started) */
+    int first;                                             /* the first plain candidate (-1: none yet) */
     int fail[8];                                           /* per residue of x mod 8: a place the land was seen to end at on a scan along that lattice */
     bool on, have;                                         /* a search has begun for seed / it is done (sx is the start) */
 } sp;
@@ -879,7 +906,7 @@ bool world_spawn_step(int budget)
 {
     if (sp.have && sp.seed == wseed) return true;
     if (!sp.on || sp.seed != wseed) {
-        sp.on = true; sp.have = false; sp.seed = wseed; sp.sx = 0; sp.d = 0;
+        sp.on = true; sp.have = false; sp.seed = wseed; sp.sx = 0; sp.d = 0; sp.first = -1;
         for (int r = 0; r < 8; r++) sp.fail[r] = -1;
     }
     while (budget > 0) {
@@ -888,6 +915,8 @@ bool world_spawn_step(int budget)
             budget--;
             int h = height_at(sp.sx, 0);
             if (h <= SEA + 2 || h > 36 || climate_zone0(sp.sx, 0) != Z_PLAIN || sp.fail[sp.sx & 7] >= sp.sx + 8) { sp.sx++; continue; }   /* plains: temperate, open; (an earlier start's scan met the land's end past the points this one would pass: it ends there too) */
+            if (sp.first < 0) sp.first = sp.sx;
+            if (!spawn_plain_only && sp.sx - sp.first <= SPAWN_TREE_SPAN) { budget -= SPAWN_TREE_COST; if (!world_spawn_tree(sp.sx, NULL)) { sp.sx++; continue; } }
             sp.d = 8;
         }
         if (sp.d > 160) break;                             /* land for 160 blocks on: a start on a continent */
@@ -910,6 +939,114 @@ void world_spawn(float *x, float *y, float *z)
 {
     int sx = world_spawn_x();
     *x = (float)sx + 0.5f; *z = 0.5f; *y = (float)(height_at(sx, 0) + 1);
+}
+
+/* A land with no tree near its start (a plain too dry for one, SPAWN_TREE_SPAN candidates searched) gets one planted by the window's arrival:
+ * 4 logs and a small crown (3x3 under a plus), up to 2 more leaves where the crown holds an apple (items.c leaf_apple), on the first of a few
+ * spots 3-5 blocks off that is grass within 2 of the player's feet. A block-diff: 4 + 8 + 5 + up to 2 edits of 6 B (the save holds them).
+ * Returns the edits made (0: none needed, or no good spot); *yaw the way to face. Call after the window holds the start (world_arrive). */
+/* Is a log within 8 blocks, inside the 70 degrees the screen shows round yaw, and met first by a ray from the eye (nothing opaque between)? (*at: its bearing) */
+static bool log_in_view(float px, float pz, float yaw, bool anyway, float *at)
+{
+    int sx = ffloor(px), sz = ffloor(pz);
+    float ex = px, ey = (float)height_at(sx, sz) + 2.6f, ez = pz, bd = 1e9f;
+    for (int dz = -8; dz <= 8; dz++) for (int dx = -8; dx <= 8; dx++) {
+        int x = sx + dx, z = sz + dz, g = height_at(sx, sz);
+        for (int y = g - 4 > 1 ? g - 4 : 1; y < g + 10 && y < WH; y++) {
+            int b = get(x, y, z);
+            if (b != LOG) continue;
+            float fx = (float)x + 0.5f - ex, fy = (float)y + 0.5f - ey, fz = (float)z + 0.5f - ez, d = sqrtf(fx * fx + fy * fy + fz * fz);
+            if (d > 8.0f || d >= bd) continue;
+            float a = atan2f(fz, fx) - yaw;
+            while (a > 3.14159265f) a -= 6.2831853f;
+            while (a < -3.14159265f) a += 6.2831853f;
+            if (!anyway && fabsf(a) > 0.6f && dx * dx + dz * dz > 2) continue;
+            int n = (int)(d / 0.08f) + 1;
+            bool clear = true;
+            for (int i = 1; i <= n && clear; i++) {
+                float t = (float)i / (float)n;
+                int rx = ffloor(ex + fx * t), ry = ffloor(ey + fy * t), rz = ffloor(ez + fz * t), rb = get(rx, ry, rz);
+                if (rx == x && ry == y && rz == z) break;
+                if (rb != AIR && rb != WATER && rb != SAPLING && rb != TORCH && !(rb >= FLOWER_R && rb <= FLOWER_W)) clear = false;
+            }
+            if (!clear) continue;
+            bd = d; if (at) *at = atan2f(fz, fx);
+        }
+    }
+    return bd < 1e8f;
+}
+
+int world_spawn_plant(float px, float pz, float *yaw)
+{
+    static const int8_t spot[16][2] = {{4, 0}, {-4, 0}, {0, 4}, {0, -4}, {4, 2}, {4, -2}, {-4, 2}, {-4, -2}, {5, 3}, {5, -3}, {-5, 3}, {-5, -3}, {3, 4}, {-3, 4}, {3, -4}, {-3, -4}};
+    int sx = ffloor(px), sz = ffloor(pz), n = 0;
+    float at = 0;
+    if (log_in_view(px, pz, yaw ? *yaw : 0, false, &at)) return 0;
+    for (int k = 0; k < 16; k++) {
+        int x = sx + spot[k][0], z = sz + spot[k][1], g = colh_at(x, z), gb = get(x, g - 1, z);
+        if (g < 2 || g + 7 >= WH || (gb != GRASS && gb != DIRT && gb != SAND && gb != SNOW) || g - colh_at(sx, sz) > 2 || colh_at(sx, sz) - g > 2) continue;
+        bool free_ = true;
+        for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) for (int y = g; y < g + 6; y++) free_ = free_ && get(x + dx, y, z + dz) == AIR;
+        if (!free_) continue;
+        for (int y = g; y < g + 4; y++) n += set_block(x, y, z, LOG);
+        for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) if (dx || dz) n += set_block(x + dx, g + 3, z + dz, LEAVES);
+        n += set_block(x, g + 4, z, LEAVES) + set_block(x + 1, g + 4, z, LEAVES) + set_block(x - 1, g + 4, z, LEAVES) + set_block(x, g + 4, z + 1, LEAVES) + set_block(x, g + 4, z - 1, LEAVES);
+        if (yaw) *yaw = atan2f((float)z + 0.5f - pz, (float)x + 0.5f - px);
+        return n;
+    }
+    /* no room for a new tree: cut a sight line through the leaves to the nearest log within 8 (an edit per leaf, 6 B each in the save) */
+    int bx = 0, by = 0, bz = 0; float bd = 1e9f, ey = (float)height_at(sx, sz) + 2.6f;
+    for (int dz = -8; dz <= 8; dz++) for (int dx = -8; dx <= 8; dx++)
+        for (int y = height_at(sx, sz) - 4; y < height_at(sx, sz) + 10 && y < WH; y++) {
+            if (get(sx + dx, y, sz + dz) != LOG) continue;
+            float fx = (float)(sx + dx) + 0.5f - px, fy = (float)y + 0.5f - ey, fz = (float)(sz + dz) + 0.5f - pz, d = sqrtf(fx * fx + fy * fy + fz * fz);
+            if (d < bd && d <= 8.0f) { bd = d; bx = sx + dx; by = y; bz = sz + dz; }
+        }
+    if (bd < 1e8f) {
+        float fx = (float)bx + 0.5f - px, fy = (float)by + 0.5f - ey, fz = (float)bz + 0.5f - pz;
+        int steps = (int)(bd / 0.08f) + 1, cut = 0;
+        for (int i = 1; i <= steps; i++) {
+            float t = (float)i / (float)steps;
+            int rx = ffloor(px + fx * t), ry = ffloor(ey + fy * t), rz = ffloor(pz + fz * t), rb = get(rx, ry, rz);
+            if (rx == bx && ry == by && rz == bz) break;
+            if (rb == LEAVES) { cut += set_block(rx, ry, rz, AIR); }
+            else if (rb != AIR && rb != WATER && rb != SAPLING && rb != TORCH && !(rb >= FLOWER_R && rb <= FLOWER_W)) return n + cut;   /* a wall: leave it */
+        }
+        if (yaw) *yaw = atan2f(fz, fx);
+        n += cut;
+    }
+    return 0;
+}
+
+/* The land's torch fuel is coal in view (PLAN 19.8). Coal sits in clumps under y 48 and a land can have none open to air within 24 blocks of its start:
+ * then the nearest bare stone of 6-22 blocks becomes one coal ore (1 edit, 6 B in the save). Returns the edits made. Call after the window holds the start. */
+static bool bare(int x, int y, int z)
+{
+    return get(x + 1, y, z) == AIR || get(x - 1, y, z) == AIR || get(x, y + 1, z) == AIR || get(x, y, z + 1) == AIR || get(x, y, z - 1) == AIR;
+}
+int world_spawn_coal(float px, float pz)
+{
+    int sx = ffloor(px), sz = ffloor(pz), gy = height_at(sx, sz), bx = 0, by = 0, bz = 0;
+    float ey = (float)gy + 2.6f, bd = 1e9f;
+    for (int dz = -24; dz <= 24; dz++) for (int dx = -24; dx <= 24; dx++) {
+        int x = sx + dx, z = sz + dz;
+        if (!in_window(x, z)) continue;
+        for (int y = gy - 16 > 1 ? gy - 16 : 1; y < gy + 16 && y < WH; y++) {
+            int b = get(x, y, z);
+            if (b != COAL_ORE && b != STONE) continue;
+            float fx = (float)x + 0.5f - px, fy = (float)y + 0.5f - ey, fz = (float)z + 0.5f - pz, d = sqrtf(fx * fx + fy * fy + fz * fz);
+            if (d > 24.0f || !bare(x, y, z)) continue;
+            if (b == COAL_ORE) return 0;                   /* the land has its own */
+            if (d >= 6.0f && d <= 22.0f && d < bd) { bd = d; bx = x; by = y; bz = z; }
+        }
+    }
+    return bd < 1e8f ? set_block(bx, by, bz, COAL_ORE) : 0;
+}
+
+float world_spawn_yaw(void)                                /* where a new world's player looks: at the tree (else along +x) */
+{
+    float yaw = 0;
+    return !spawn_plain_only && world_spawn_tree(world_spawn_x(), &yaw) ? yaw : 0;
 }
 
 /* ---------- edits (what a save file holds) ---------- */

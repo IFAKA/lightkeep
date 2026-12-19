@@ -72,6 +72,7 @@ static void live_checks(int seeds)
     long crick_food = 0, crick_none = 0, crick_none_runs = 0, crick_food_runs = 0, hops = 0, hop_runs = 0;
     int windows = 0;
     for (int s = 1; s <= seeds; s++) {
+        spawn_plain_only = true;                          /* the old start (PLAN 19.8 moved it to a tree) */
         chosen_seed = ((uint32_t)s * 2654435761u & 0x3FFFFFFFu) | 1;
         start_world(1, MODE_SURVIVAL);                    /* (a world in play: its cells live, its small lives tick) */
         S.nights = NIGHTS_NONE;

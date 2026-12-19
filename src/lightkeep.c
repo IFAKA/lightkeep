@@ -201,11 +201,14 @@ static void season_turn(void)
     M.season = (uint8_t)(sn + 1);
 }
 
+#define DAY1_PCT 66                                        /* % of the day the first sunset is not before: 66% of 12 min less the 48 s start = minute 7.1 */
 /* Sunset: summer days are long, winter nights are (the frame of the day it starts). */
 int night_start(void)
 {
     static const uint8_t pct[4] = {58, 64, 54, 50};
-    return LK_DAY_LEN * pct[season_now()] / 100;
+    int p = pct[season_now()];
+    if (M.day <= 1 && p < DAY1_PCT) p = DAY1_PCT;          /* the first day of a world is never short (PLAN 19.8: the first dusk at minute 7-8 in any season) */
+    return LK_DAY_LEN * p / 100;
 }
 
 /* ---------- time of day ---------- */
@@ -657,6 +660,7 @@ void start_world(int slot, int mode)
     world_reset(seed);
     reset_player();
     world_spawn(&P.x, &P.y, &P.z);
+    P.yaw = world_spawn_yaw();                             /* facing the tree the start was chosen for (PLAN 19.8) */
 #endif
 #ifdef LK_AUTO_AT                                          /* (tests) start somewhere else: {dx, y, dz} from the spawn */
     { static const int at[3] = LK_AUTO_AT; P.x += (float)at[0]; P.y = (float)at[1]; P.z += (float)at[2]; }
@@ -699,6 +703,7 @@ void start_world(int slot, int mode)
         P.flying = false;
     }
     show_world();
+    if (!IS_CREATIVE(mode) && !spawn_plain_only) { float yw = P.yaw; world_spawn_plant(P.x, P.z, &yw); P.yaw = yw; world_spawn_coal(P.x, P.z); }   /* a land with no tree by its start gets one, no coal in the open one ore (PLAN 19.8) */
 #ifdef LK_DEV
     dev_start();
 #endif

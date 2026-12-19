@@ -43,13 +43,15 @@ static uint64_t window_crc(void)
     return c;
 }
 
-/* the start the plain search finds (world_spawn_x without its shortcut) */
+/* the start the plain search finds (world_spawn_x without its shortcut; PLAN 19.8 added the tree) */
 static int spawn_plain(void)
 {
-    int sx;
+    int sx, first = -1;
     for (sx = 0; sx < 4000; sx++) {
         int h = height_at(sx, 0);
         if (h <= SEA + 2 || h > 36 || climate_zone0(sx, 0) != Z_PLAIN) continue;
+        if (first < 0) first = sx;
+        if (sx - first <= 600 && !world_spawn_tree(sx, NULL)) continue;       /* PLAN 19.8: a tree 2-6 blocks off, asked of the first 600 candidates */
         int d = 8;
         while (d <= 160 && height_at(sx + d, 0) > SEA + 1 && climate_zone0(sx + d, 0) != Z_DESERT) d += 8;
         if (d > 160) break;
