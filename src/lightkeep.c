@@ -1989,14 +1989,29 @@ void game_render_full(uint16_t *fb)
 }
 
 /* Which rectangles change this frame. */
-/* One more dirty rectangle; past MAX_DIRTY it joins the last one (their bounding box). */
+/* One more dirty rectangle; past MAX_DIRTY the two rectangles whose bounding box adds the fewest extra pixels join (not the new one
+   and the last: a pin far from a toast made a view-sized rectangle, 37.6 ms of bus, headless-lk seed 1 frame 2557). */
 static void add_rect(dirty_t *d, rect_t r)
 {
     if (d->n < MAX_DIRTY) { d->r[d->n++] = r; return; }
-    rect_t *l = &d->r[MAX_DIRTY - 1];
-    int x0 = l->x < r.x ? l->x : r.x, y0 = l->y < r.y ? l->y : r.y;
-    int x1 = l->x + l->w > r.x + r.w ? l->x + l->w : r.x + r.w, y1 = l->y + l->h > r.y + r.h ? l->y + l->h : r.y + r.h;
-    *l = (rect_t){(int16_t)x0, (int16_t)y0, (int16_t)(x1 - x0), (int16_t)(y1 - y0)};
+    rect_t all[MAX_DIRTY + 1];
+    memcpy(all, d->r, sizeof(rect_t) * MAX_DIRTY);
+    all[MAX_DIRTY] = r;
+    int bi = 0, bj = 1, best = 0x7fffffff;
+    for (int i = 0; i <= MAX_DIRTY; i++)
+        for (int j = i + 1; j <= MAX_DIRTY; j++) {
+            rect_t a = all[i], b = all[j];
+            int x0 = a.x < b.x ? a.x : b.x, y0 = a.y < b.y ? a.y : b.y;
+            int x1 = a.x + a.w > b.x + b.w ? a.x + a.w : b.x + b.w, y1 = a.y + a.h > b.y + b.h ? a.y + a.h : b.y + b.h;
+            int extra = (x1 - x0) * (y1 - y0) - a.w * a.h - b.w * b.h;
+            if (extra < best) { best = extra; bi = i; bj = j; }
+        }
+    rect_t a = all[bi], b = all[bj];
+    int x0 = a.x < b.x ? a.x : b.x, y0 = a.y < b.y ? a.y : b.y;
+    int x1 = a.x + a.w > b.x + b.w ? a.x + a.w : b.x + b.w, y1 = a.y + a.h > b.y + b.h ? a.y + a.h : b.y + b.h;
+    all[bi] = (rect_t){(int16_t)x0, (int16_t)y0, (int16_t)(x1 - x0), (int16_t)(y1 - y0)};
+    all[bj] = all[MAX_DIRTY];
+    memcpy(d->r, all, sizeof(rect_t) * MAX_DIRTY);
 }
 
 /* The parts of b outside m, as up to four rectangles (above, below, left, right of m). */
