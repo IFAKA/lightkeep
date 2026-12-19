@@ -1224,7 +1224,7 @@ int render_plume_cols(void) { int n = 0; if (pl_any) for (int i = 0; i < RW; i++
 
 /* ---------- bits of a broken block: a puff of its own colours, falling ---------- */
 struct { float x, y, z, vx, vy, vz; uint8_t life; uint16_t c; } fx[NFX];
-uint8_t fxg[NFX];                                   /* 1: a pet's gift on its way to you (homes in); 2: a glint (rises, no fall); 3: smoke (rises, drifts, wide); 4: your breath (drifts out, spreads); 5: a drip off you (falls); 6: food's glint (its own light, seen in a crown's shade); 0: a bit of a block */
+uint8_t fxg[NFX];                                   /* 1: a pet's gift on its way to you (homes in); 2: a glint (rises, no fall); 3: smoke (rises, drifts, wide); 4: your breath (drifts out, spreads); 5: a drip off you (falls); 6: food's glint (its own light, seen in a crown's shade); 7: a leaf shaken loose (drifts down); 0: a bit of a block */
 static const uint8_t dot_px[1] = {1},
     ring8[24] = {0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0};   /* a ring (a fish's rise, a heron's ripple) */
 
@@ -1248,19 +1248,22 @@ void fx_gift(float x, float y, float z, uint16_t c)
 }
 
 /* A glint (the dark's trap and its tame): a few bits of light rise slowly from the cell and go out. tone 0: a trap's
-   pale light; 1: a tame creature's gold; 2: food a hungry player could eat (lightkeep.c food signs). Uses free bits only, so a break's puff is never cut short. */
+   pale light; 1: a tame creature's gold; 2: food a hungry player could eat (lightkeep.c food signs); 3: a leaf shaken loose (stuck.c: a player with no wood); 4: a stone face's
+   glint (stuck.c: a player with a pick and no stone). Uses free bits only, so a break's puff is never cut short. */
 void fx_glint(int x, int y, int z, int tone)
 {
-    static const uint16_t c[3] = {RGB565(230, 238, 255), RGB565(255, 204, 64), RGB565(255, 150, 90)};   /* a pale blue-white, a gold, a warm apricot (food, to a hungry eye) */
+    static const uint16_t c[5] = {RGB565(230, 238, 255), RGB565(255, 204, 64), RGB565(255, 150, 90), RGB565(120, 190, 60), RGB565(250, 250, 232)};   /* a pale blue-white, a gold, a warm apricot (food, to a hungry eye), a leaf's green, a stone's white */
     for (int k = 0, n = 0; k < NFX && n < 4; k++) {
         if (fx[k].life) continue;
         uint32_t h = hash4(x * 5 + k, y, z, 11 + tone);
         fx[k].x = (float)x + 0.2f + (float)(h & 15) * 0.04f; fx[k].y = (float)y + 0.3f; fx[k].z = (float)z + 0.2f + (float)(h >> 4 & 15) * 0.04f;
-        fx[k].vx = fx[k].vz = 0; fx[k].vy = tone == 2 ? 0.006f : 0.03f + (float)(h >> 8 & 7) * 0.004f;   /* food's twinkles in its open cell: a rising one would go into the crown that holds it */
-        if (tone == 2) fx[k].y += 0.2f + (float)(h >> 16 & 3) * 0.08f;
+        fx[k].vx = fx[k].vz = 0; fx[k].vy = tone == 2 || tone == 4 ? 0.006f : 0.03f + (float)(h >> 8 & 7) * 0.004f;   /* food's twinkles in its open cell: a rising one would go into the crown that holds it */
+        if (tone == 2 || tone == 4) fx[k].y += 0.2f + (float)(h >> 16 & 3) * 0.08f;
         fx[k].life = (uint8_t)(18 + (h >> 12) % 8);
-        fx[k].c = c[tone > 2 ? 1 : tone];
-        fxg[k] = tone == 2 ? 6 : 2; n++;
+        if (tone == 3) { fx[k].y = (float)y + 0.2f; fx[k].vx = (float)(int)(h >> 4 & 7) * 0.004f - 0.014f; fx[k].vy = -0.04f; fx[k].life = 40; }   /* a leaf lets go and drifts down */
+        fx[k].c = c[tone > 4 ? 1 : tone];
+        fxg[k] = tone == 2 || tone == 4 ? 6 : tone == 3 ? 7 : 2; n++;
+        if (tone == 3) break;                                       /* one leaf a call */
     }
 }
 
@@ -2558,7 +2561,7 @@ void cam_setup(void)
     if (!eye_over) for (int k = 0; k < NFX; k++) {
         if (!fx[k].life) continue;
         if (fxg[k] == 6) { add_shape(fx[k].x, fx[k].y, fx[k].z, 0.4f, 0.4f, twinkle, 3, 3, fx[k].c, true); continue; }
-        add_dot(fx[k].x, fx[k].y, fx[k].z, fxg[k] == 3 ? 0.3f + (130 - fx[k].life) * 0.004f : fxg[k] == 4 ? 0.02f + (24 - fx[k].life) * 0.003f : fxg[k] == 5 ? 0.025f : fxg[k] ? 0.15f : 0.11f, fx[k].c);
+        add_dot(fx[k].x, fx[k].y, fx[k].z, fxg[k] == 3 ? 0.3f + (130 - fx[k].life) * 0.004f : fxg[k] == 4 ? 0.02f + (24 - fx[k].life) * 0.003f : fxg[k] == 5 ? 0.025f : fxg[k] == 7 ? 0.09f : fxg[k] ? 0.15f : 0.11f, fx[k].c);
     }
     if (e.me) {                                    /* the player (type 0 art), facing myaw */
         mob_t me = {0};

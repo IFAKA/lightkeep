@@ -100,7 +100,7 @@ bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a 
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + guide_ram() + title_ram() + climate_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + sky_ram() + audio_ram() + eco_ram() + dev_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + fish_ram() + dens_ram() + HOTEL_RAM + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + guide_ram() + title_ram() + climate_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + sky_ram() + audio_ram() + eco_ram() + dev_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + stuck_ram() + fish_ram() + dens_ram() + HOTEL_RAM + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
@@ -136,6 +136,7 @@ void goal(int g)
 
 void craft_goals(int id)
 {
+    stuck_craft();
     if (id == TABLE) goal(G_TABLE);
     if (id == I_PICK1) goal(G_PICK1);
     if (id == I_PICK2) goal(G_PICK2);
@@ -256,6 +257,7 @@ void update_sky(void)
     mood.night = sky_S <= 3;
     int r = 12 + (120 - 12) * dl / 16, g = 16 + (170 - 16) * dl / 16, b = 40 + (240 - 40) * dl / 16;
     int dusk = dl > 0 && dl < 16 ? 8 - (dl > 8 ? dl - 8 : 8 - dl) : 0;   /* 0..8: orange at sunset */
+    if (dl > 0) { int am = stuck_amber(); if (am > dusk) dusk = am; }      /* (a player with no torch: amber a little early, stuck.c) */
     r += (235 - r) * dusk / 12; g += (130 - g) * dusk / 12; b += (80 - b) * dusk / 12;
     if (sky_S == 1) {                                       /* deep night: a full moon lights the land a step, a new one is darker */
         int ml = moon_light();
@@ -397,7 +399,7 @@ static void show_world(void)
     world_arrive(P.x, P.z);
     apple_set(~1u - M.day);                                /* a new world or a load: the apples from its stock now */
     while (blocked(P.x, P.y, P.z) && P.y < BUILD_TOP) P.y += 1.0f;
-    mobs_clear(); ping_clear();
+    mobs_clear(); ping_clear(); stuck_reset();
     pets_place_near_player();
     update_sky();
     mine_y = tgt_y = -1; crack_stage = 0; aim_use = 0;
@@ -1777,6 +1779,7 @@ static void play_update(const input_t *in)
     sky_tick(frame);
     bees_tick();
     food_signs_tick();
+    stuck_tick();
     apple_set(M.day * 24 + M.tod / (LK_DAY_LEN / 24));
 #ifndef LK_HOTEL
     small_tick(frame);

@@ -307,6 +307,16 @@ bool food_signs(void);                     /* hungry with nothing to eat: food i
 bool food_sign_at(int x, int y, int z);    /* a glint on food at the cell if the signs are on (for food not found by the signs' own look: a fish) */
 void food_got(int fs);                     /* food was got: the trail notes it if the signs were on */
 int  food_at(int x, int y, int z, int *gx, int *gy, int *gz); /* food the signs show in this cell (FS_APPLE, FS_MUSH, 0); g: the open cell its glint shows in */
+void stuck_tick(void);                     /* the "if stuck" signs of the first 10 minutes (stuck.c) */
+void stuck_reset(void);                    /* a new world or a load: their clocks start again */
+void stuck_craft(void);                    /* something was crafted: the wood sign's 60 s start again */
+int  stuck_amber(void);                    /* 0..5: the sky's early amber for a player with no torch at dusk (sky.c) */
+size_t stuck_ram(void);
+#ifdef LK_DEV
+extern bool stuck_off;                     /* tests: no sign is made */
+int stuck_shown(int h);                    /* times sign h (0 wood, 1 craft, 2 stone, 3 dusk) has shown this world */
+uint32_t stuck_held(int h);                /* frames the player has been stuck at h */
+#endif
 bool food_seen(int x, int y, int z);     /* an open cell in the eye's sight (no solid block between) */
 int  food_sign_pick(uint32_t frame, int *x, int *y, int *z);   /* where this frame's sign would go (FS_*, 0 none) */
 int  food_sign_period(void);               /* frames between the signs' looks: fewer the hungrier */

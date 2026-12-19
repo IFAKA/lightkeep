@@ -47,6 +47,7 @@ nights   build/nights
 dawn     build/dawn
 signs    build/signs
 first    build/first
+stuck    build/stuck
 floor    build/floor
 storm    build/storm
 water    build/water
