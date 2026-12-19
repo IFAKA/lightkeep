@@ -203,7 +203,6 @@ int main(int argc, char **argv)
         stand((float)sx + 0.5f, 60, (float)sz + 12.5f);
         hover(5);
         CHECK(M.star_made, "the crater is built once the land is in the window");
-        int found0 = album_count();
         int y0 = -1;
         for (int y = WH - 1; y > 0 && y0 < 0; y--) if (get(sx, y, sz) == GEM_ORE) y0 = y;
         CHECK(y0 > 0, "a gem ore in the middle (y %d)", y0);
@@ -215,9 +214,6 @@ int main(int argc, char **argv)
         stand((float)sx + 0.5f, (float)(y0 + 1), (float)sz + 2.5f);
         idle(3);
         CHECK(!M.star_on && M.stars_found == 1 && SES.star_found == 1, "found (on %d, found %u)", M.star_on, M.stars_found);
-        int ks = 0;
-        while (ks < nalbum && !(album[ks].kind == AL_PLACE && album[ks].id == PL_STAR)) ks++;
-        CHECK(ks < nalbum && album_has(ks) && album_count() == found0 + 1, "a find for the collection (entry %d of %d, has %d; count %d -> %d)", ks, nalbum, ks < nalbum && album_has(ks), found0, album_count());
         CHECK(toast_has("THE FALLEN STAR!"), "and said so");
         idle(20);
         CHECK(!guide_on(&k, &gx, &gz), "the arrow went");
@@ -438,7 +434,7 @@ int main(int argc, char **argv)
         idle(1);
         CHECK(sky_gift_where(&x2, &y2, &z2), "seven blocks off: not found yet");
         shot("11-present");
-        int found0 = album_count(), have0 = 0, have1 = 0;
+        int have0 = 0, have1 = 0;
         for (int i = 0; i < INV_N; i++) have0 += P.inv[i].n;
         stand((float)cx + 0.5f, (float)cy, (float)cz + 1.5f);
         idle(3);
@@ -447,10 +443,7 @@ int main(int argc, char **argv)
         idle(1);
         tap(BTN_L);
         for (int i = 0; i < INV_N; i++) have1 += P.inv[i].n;
-        int kg = 0;
-        while (kg < nalbum && !(album[kg].kind == AL_PLACE && album[kg].id == PL_GIFT)) kg++;
         CHECK(get(cx, cy, cz) == CHEST_OPEN && have1 > have0, "opened: what it held (%d -> %d things)", have0, have1);
-        CHECK(kg < nalbum && album_has(kg) && album_count() > found0, "a find for the collection (count %d -> %d)", found0, album_count());
         idle(20);
         CHECK(!guide_on(&k, &ax, &az), "the arrow went");
     }

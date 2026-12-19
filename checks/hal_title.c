@@ -1,13 +1,12 @@
 /*
  * hal_title.c - test host for the picture behind the LIGHTKEEP title menus: the stock
- * world with no save, then the world played last (a house, a pet, two photos)
+ * world with no save, then the world played last (a house, a pet)
  * after quitting to the title, then STILL, then a deleted world. Checks that
  * the camera moves slowly and never stands in a block or above the sky, that
  * shots change through black, that the title films the saved world (near what
  * was built), that STILL holds one picture, that playing on leaves the title
  * camera, and that nothing on the title saves. Every frame is also checked like
- * the selftest (dirty-rect LCD == full render). Then the title's PHOTOS (a
- * world's album over the title, deleting there) and the creative pause menu.
+ * the selftest (dirty-rect LCD == full render). Then the creative pause menu.
  *
  * usage: build/title [shot dir]   (exit status 1 on a failure; with a dir, PPM screenshots)
  */
@@ -160,7 +159,7 @@ int main(int argc, char **argv)
     }
     film(SHOT_LEN + 10, 0, 0, 0);
 
-    /* play a world: a plank house by the spawn, a pet, two photos; quit to the title */
+    /* play a world: a plank house by the spawn, a pet; quit to the title */
     tap(BTN_A); tap(BTN_Y); tap(BTN_A);                    /* PLAY, Y: a new world (1), survival */
     for (int i = 0; i < 30 && !in_world; i++) idle(1);       /* (the fade, then the start's search in pieces) */
     check(in_world && cur_slot == 1, "world 1 started");
@@ -182,16 +181,7 @@ int main(int argc, char **argv)
     M.pets[0] = (pet_t){.type = MOB_BOAR, .name = "BISCUIT", .x = P.x - 2, .y = P.y, .z = P.z};
     idle(5);
     P.yaw = 0.3f;
-    camera_open();
-    idle(2);
-    step(BTN_R);                                           /* from the eyes: the house */
-    for (int w_ = 0; w_ < 3000 && photo_rec_busy(); w_++) step(0);
-    for (int i = 0; i < 12; i++) step(BTN_A);              /* up, and turned a little: a second view of the house */
-    fly_rx = 127; idle(8); fly_rx = 0;
-    step(BTN_R);
-    for (int w_ = 0; w_ < 3000 && photo_rec_busy(); w_++) step(0);
-    check(photos_count() == 2, "two photos taken");
-    while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B);   /* (B flies down in the camera) */
+    while (scr != SC_PLAY) tap(BTN_B);
     float px = P.x, pz = P.z;
     int edits_before = nedits;
     quit_to_title();
@@ -211,7 +201,7 @@ int main(int argc, char **argv)
         char m[80];
         snprintf(m, sizeof m, "shot %d is of world 1 (%.0f from the house, %.0f from the player)", k, (double)sqrtf(dh), (double)sqrtf(dp));
         check(dh < 20 * 20 || dp < 20 * 20, m);
-        if (k == 1) {                                      /* the home shot looks at the bed, not the bigger pile */
+        if (k == 0) {                                      /* the home shot looks at the bed, not the bigger pile */
             float vx = (float)bx + 0.5f - mid.x, vz = (float)bz + 0.5f - mid.z, vl = sqrtf(vx * vx + vz * vz);
             float c = (cosf(mid.yaw) * vx + sinf(mid.yaw) * vz) / vl;
             snprintf(m, sizeof m, "the home shot looks at the home bed (cos %.2f)", (double)c);
@@ -224,46 +214,16 @@ int main(int argc, char **argv)
     S.still_title = 1;
     idle(2);
     view_eye(&e0);
-    for (int w_ = 0; w_ < 3000 && photo_rec_busy(); w_++) step(0);
     view_eye(&e1);
     check(e0.x == e1.x && e0.y == e1.y && e0.z == e1.z && e0.yaw == e1.yaw, "STILL holds one picture");
     check(band_light() > 4, "STILL is not black");
     shot("t20-still");
     S.still_title = 0;
 
-    /* the title's PHOTOS: world 1's album over the title, deleting there, then the title again */
-    svc_blob_erase(2);                                     /* world 1's preview: as a world photographed before previews */
-    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);              /* (CONTINUE, PLAY,) PHOTOS */
-    idle(200);                                             /* (its newest photo's world is made over ~70 frames, then its preview grabbed) */
-    check(scr == SC_GALLERY && photo_has_thumb(1), "the title's PHOTOS lists the worlds, and makes the missing preview itself");
-    shot("t21-gallery");
-    tap(BTN_A);                                            /* world 1 */
-    idle(2);
-    check(scr == SC_PHOTOS && photos_count() == 2 && cur_slot == 1, "world 1's photos, from the title");
-    shot("t21b-grid");
-    tap(BTN_A);                                            /* the newest */
-    for (int i = 0; i < 400 && photos_loading(); i++) idle(1);   /* (a world made over frames) */
-    idle(2);
-    view_eye(&e0);
-    idle(TARGET_FPS * 2);
-    view_eye(&e1);
-    check(e0.x == e1.x && e0.z == e1.z && e0.yaw == e1.yaw && band_light() > 4, "a photo holds still, not dimmed by the title");
-    shot("t22-gallery-photo");
-    tap(BTN_R);
-    check(scr == SC_PHOTOS, "no one to guide on the title: R does nothing");
-    tap(BTN_SELECT); tap(BTN_SELECT);                      /* delete one */
-    idle(2);
-    check(scr == SC_PHOTOS && photos_count() == 1 && photos_in(1) == 1, "a photo deleted from the title");
-    tap(BTN_B);                                            /* the grid */
-    tap(BTN_B);
-    idle(2);
-    check(scr == SC_GALLERY && !in_world && cur_slot == -1, "back to the list: nothing to save into");
-    tap(BTN_B);
-    check(scr == SC_TITLE && S.last_slot == 1 && nedits == edits_before, "the title again: world 1 behind it, unchanged");
     film(SHOT_LEN, 0, 0, 0);                               /* filmed again, from the first shot */
 
     /* play on: the player's own eyes again, where they left */
-    tap(BTN_UP); tap(BTN_A); tap(BTN_A);                   /* PLAY, world 1: continue */
+    tap(BTN_DOWN); tap(BTN_A); tap(BTN_A);                 /* PLAY, world 1: continue */
     idle(3 + 6);                                           /* (the title fades out first, 6 frames) */
     eye_t pe;
     view_eye(&pe);
@@ -272,14 +232,14 @@ int main(int argc, char **argv)
 
     /* the last world deleted: the stock title again */
     quit_and_press();
-    svc_erase(1); photos_erase(1);
+    svc_erase(1);
     quit_and_press();
     idle(TARGET_FPS * 4);
     view_eye(&e1);
     check(!in_world && nedits == 0, "a deleted last world: the stock title");
     shot("t30-deleted");
 
-    /* creative: the same pause menu as survival (the same world, the same plan); no photos to open */
+    /* creative: the same pause menu as survival (the same world, the same plan) */
     start_world(1, MODE_CREATIVE);                         /* (the new-world screen has no CREATIVE row: a developer world) */
     idle(3);
     check(in_world && M.mode == MODE_CREATIVE, "a creative world");
@@ -287,13 +247,9 @@ int main(int argc, char **argv)
     check(scr == SC_GOALS, "creative pause: PLAN right after RESUME");
     tap(BTN_B); tap(BTN_DOWN); tap(BTN_A);                 /* then PLACES */
     check(scr == SC_PLACES, "creative pause: PLACES after PLAN");
-    tap(BTN_B); tap(BTN_DOWN); tap(BTN_A);                 /* then CAMERA (KEEPER: no wardrobe) */
-    check(scr == SC_CAMERA, "creative pause: CAMERA right after PLACES");
-    while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B);   /* (B flies down in the camera) */
-    quit_and_press();
-    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A); tap(BTN_A);  /* (CONTINUE, PLAY,) PHOTOS, the creative world: none */
-    check(scr == SC_GALLERY && !in_world, "a world with no photos does not open");
     tap(BTN_B);
+    while (scr != SC_PLAY) tap(BTN_B);
+    quit_and_press();
 
     check(mismatches == 0, "dirty-rect LCD == full render");
     printf("title: %d checks, %d failed, %d frames, mismatches: %d  (%s)\n", checks, fails, frames, mismatches, fails ? "FAIL" : "PASS");

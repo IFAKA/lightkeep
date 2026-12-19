@@ -86,7 +86,7 @@ static bool grave_fits(int x, int y, int z)
     if (x == ffloor(M.sx) && z == ffloor(M.sz) && (y == ffloor(M.sy) || y == ffloor(M.sy) + 1)) return false;
     int below = get(x, y - 1, z);
     if (!(bflag[below] & F_SOLID) && below != WATER) return false;
-    if (nedits >= LK_EDIT_CAP - EDIT_SPARE && !edit_find(x, y, z)) return false;
+    if (nedits >= LK_EDIT_CAP && !edit_find(x, y, z)) return false;
     for (int i = 0; i < grave_count(); i++) if (graves[i].x == x && graves[i].y == y && graves[i].z == z) return false;
     return !mobs_in_box((float)x, (float)y, (float)z, (float)x + 1, (float)y + 1, (float)z + 1);
 }

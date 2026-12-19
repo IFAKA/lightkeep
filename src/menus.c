@@ -1,12 +1,10 @@
 /*
  * menus.c - every screen that is not the game itself: title, world slots,
  * today's race, new world (with a world code), delete, settings, parents,
- * pause, goals, album, wardrobe, name ideas, letter entry (codes, names, PIN;
+ * pause, goals, name ideas, letter entry (codes, names, PIN;
  * names complete from words.c, a keyboard types straight in),
- * the camera and photo wall (their input and bars are in photo.c),
  * inventory + crafting, death, the ending, the race result and the rest
- * screen of the play-time limit. The collection (album.c) used to be called the
- * album; the title's PHOTOS lists the worlds, each its own photo album.
+ * screen of the play-time limit.
  *
  * Menus are driven with the D-pad or the left stick (W/S on a keyboard),
  * A = OK, B or START = back. A screen is an opaque panel; while one is open
@@ -30,7 +28,6 @@ int8_t st_cur[3];                   /* each station's last recipe (the recipe, s
 static meta_t slot_m[SVC_SLOTS];
 static bool slot_ok[SVC_SLOTS];
 static int shown[SVC_SLOTS], nshown;       /* saved worlds in list order */
-static uint16_t gal_n[SVC_SLOTS];          /* the title's PHOTOS: each world's photos */
 static int rep_t, rep_dir;
 int rename_slot = -1;              /* the world being renamed from CHOOSE A WORLD, else -1 */
 char new_name[8];                   /* the name of the world being made, space padded */
@@ -51,8 +48,7 @@ entry_t E;
 names_t NP;
 
 
-bool menu_shows_view(void) { return scr == SC_CAMERA || scr == SC_PHOTOS; }
-bool menu_in_game(void) { return in_world && !menu_shows_view(); }
+bool menu_in_game(void) { return in_world; }
 
 /* Only saved worlds are listed: the one played last first, the rest in order. */
 static void refresh_slots(void)
@@ -77,12 +73,6 @@ static void world_label(int slot, char *out)
 }
 
 static bool title_cont(void) { return nshown && shown[0] == S.last_slot; }   /* the title offers CONTINUE */
-
-static void refresh_gallery(void)
-{
-    refresh_slots();
-    for (int k = 0; k < nshown; k++) gal_n[shown[k]] = (uint16_t)photos_in(shown[k]);
-}
 
 static int free_slot(void)
 {
@@ -131,12 +121,10 @@ static void enter(int s, int arg)
     cur = scroll = 0;
     open_t = MENU_IN;
     if (s == SC_SLOTS || s == SC_TITLE) refresh_slots();
-    if (s == SC_GALLERY) refresh_gallery();
     if (s == SC_MODE || s == SC_DELETE) del_slot = arg;
     if (s == SC_MODE) { char d[9]; ui_fmt(d, sizeof d, "WORLD %d", arg); memset(new_name, ' ', 8); memcpy(new_name, d, strlen(d)); }
     if (s == SC_RACE) race_msg[0] = 0;
     if (s == SC_GIFT) gift_k = arg;
-    if (s == SC_WARDROBE) cur = arg;                       /* from a pet just named: its row */
     if (s == SC_GOALS && arg > 0) towns_focus(arg - 1);    /* a town's beacon: its job */
     else if (s == SC_GOALS) {                              /* every goal done: the player's plan is the first thing */
         if (goal_tab >= NTAB_SHOWN) goal_tab = TAB_PLAN;   /* KEEPER: the goal list and the pets' tab are cut */
@@ -183,7 +171,7 @@ int tab_t, tab_from, tab_dir;
 void close_menu(void)
 {
     if (scr == SC_INV) put_hand_back();
-    if (in_world && !menu_shows_view()) { leave_scr = scr; leave_t = MENU_OUT + 1; }   /* (ticked before it is first drawn) */
+    if (in_world) { leave_scr = scr; leave_t = MENU_OUT + 1; }   /* (ticked before it is first drawn) */
     scr = SC_PLAY;
     nst = 0;
 }
@@ -199,7 +187,7 @@ rect_t menu_panel(void)
 {
     if (scr != SC_PLAY) {
         rect_t r = menu_rect();
-        if (!unfold || !open_t || menu_shows_view()) return r;
+        if (!unfold || !open_t) return r;
         int h = r.h * (MENU_IN + 1 - open_t) / (MENU_IN + 1);
         r.y = (int16_t)(r.y + (r.h - h) / 2); r.h = (int16_t)h;
         return r;
@@ -224,7 +212,6 @@ void menu_pop(void)
     open_t = MENU_IN;
     unfold = false;
     if (scr == SC_SLOTS) refresh_slots();
-    if (scr == SC_GALLERY) refresh_gallery();              /* (some may have been deleted) */
 }
 
 bool naming(void) { return E.kind == E_PET_NAME || E.kind == E_MARK_NAME || E.kind == E_WORLD_NAME || E.kind == E_PLAN_NAME; }
@@ -290,8 +277,8 @@ static char opt[LIST_N][32];
 static char info[NINFO][40];
 static char foot[40];                       /* the keys of this list, always on its last line */
 static tone_t info_col[NINFO];
-enum { PA_RESUME, PA_GOALS, PA_PLACES, PA_ALBUM, PA_WARDROBE, PA_PHOTOS, PA_SETTINGS, PA_QUIT, PA_NOTEBOOK, PA_CONTROLS };
-static int8_t pause_act[LIST_N];           /* what each pause row does (no camera in the race) */
+enum { PA_RESUME, PA_GOALS, PA_PLACES, PA_SETTINGS, PA_QUIT, PA_NOTEBOOK, PA_CONTROLS };
+static int8_t pause_act[LIST_N];           /* what each pause row does */
 
 static const uint8_t limit_steps[6] = {0, 30, 45, 60, 90, 120};
 
@@ -302,12 +289,6 @@ static void mmss(char *b, int n, uint32_t frames)
 }
 
 int npets(void) { int n = 0; for (int p = 0; p < MAX_PETS; p++) n += M.pets[p].type != 0; return n; }
-
-static int pet_of_row(int row)             /* wardrobe rows 1.. are the pets */
-{
-    for (int p = 0; p < MAX_PETS; p++) if (M.pets[p].type && --row == 0) return p;
-    return -1;
-}
 
 static const char *plural(unsigned n) { return n == 1 ? "" : "S"; }
 
@@ -325,14 +306,8 @@ static int day_card(int k)
     LINE_IF(SES.star_found, "YOU FOUND THE FALLEN STAR");
     LINE_IF(SES.gift_found, "YOU FOUND A PRESENT");
     LINE_IF(SES.travels, "YOU FAST-TRAVELLED %u TIME%s", SES.travels, plural(SES.travels));
-    LINE_IF(SES.asked, "%u PHOTO%s YOUR PETS LOVED", SES.asked, plural(SES.asked));
-    LINE_IF(SES.finds, "%u NEW FIND%s (%d/%d)", SES.finds, plural(SES.finds), album_count(), nalbum);
-    int d = SES.dressed;
-    if (d >= 0 && M.pets[d].type) pet_name(&M.pets[d], nm);
-    LINE_IF(d >= 0 && M.pets[d].type && M.pets[d].hat, "%s WORE THE %s", nm, hat_name[M.pets[d].hat]);
     LINE_IF(SES.seeds, "YOU PLANTED %u SEED%s", SES.seeds, plural(SES.seeds));
     LINE_IF(SES.saplings, "YOU PLANTED %u SAPLING%s", SES.saplings, plural(SES.saplings));
-    LINE_IF(SES.photos, "%u PHOTO%s TAKEN", SES.photos, plural(SES.photos));
     LINE_IF(SES.kills, "%u HUNTER%s DEFEATED", SES.kills, plural(SES.kills));
     LINE_IF(SES.placed, "YOU BUILT WITH %u BLOCK%s", SES.placed, plural(SES.placed));
     LINE_IF(SES.mined, "YOU MINED %u BLOCK%s", SES.mined, plural(SES.mined));
@@ -373,7 +348,6 @@ static int build_options(const char **title)
 #endif
         if (title_cont()) { char w[9]; world_label(shown[0], w); ui_fmt(opt[n++], 32, "CONTINUE: %s", w); }
         ui_fmt(opt[n++], 32, "PLAY");
-        ui_fmt(opt[n++], 32, "PHOTOS");
         ui_fmt(opt[n++], 32, "SETTINGS");
         if (S.limit_min) {
             uint32_t lim = S.limit_min * 60u + S.bonus_secs, used = S.play_day == svc_today() ? S.play_secs : 0;
@@ -498,24 +472,12 @@ static int build_options(const char **title)
         pause_act[n] = PA_RESUME; ui_fmt(opt[n++], 32, "RESUME");
         pause_act[n] = PA_GOALS; ui_fmt(opt[n++], 32, "PLAN");   /* the plan and the lights (no lists) */
         pause_act[n] = PA_PLACES; ui_fmt(opt[n++], 32, "PLACES");
-        if (cur_slot > 0) {                /* photos live in the world's save */
-            pause_act[n] = PA_PHOTOS;      /* one row for the camera and the photos: none yet opens the camera */
-            if (photos_count()) ui_fmt(opt[n++], 32, "PHOTOS  %d", photos_count());
-            else ui_fmt(opt[n++], 32, "CAMERA");
-        }
         pause_act[n] = PA_SETTINGS; ui_fmt(opt[n++], 32, "SETTINGS");
         pause_act[n] = PA_QUIT; ui_fmt(opt[n++], 32, cur_slot <= 0 ? "QUIT" : quit_bare ? "QUIT WITHOUT SAVING" : "SAVE AND QUIT");
         if (quit_bare) ui_fmt(info[2], 40, "COULD NOT SAVE: FREE SPACE");
         ui_fmt(info[0], 40, "DAY %u - %s - %s", M.day, M.mode == MODE_DAILY ? "RACE" :
                  CREATIVE() ? "CREATIVE" : "SURVIVAL", season_name[season_now()]);
         if (M.mode != MODE_DAILY) { code_text(M.seed, 6, t); ui_fmt(info[1], 40, "WORLD CODE: %s", t); }
-        break;
-    case SC_WARDROBE:
-        *title = "WARDROBE";
-        ui_fmt(opt[n++], 32, "YOU");
-        for (int p = 0; p < MAX_PETS; p++)
-            if (M.pets[p].type) pet_name(&M.pets[p], opt[n++]);
-        ui_fmt(opt[n++], 32, "BACK");
         break;
     case SC_DEAD:
         *title = "YOU DIED";
@@ -612,7 +574,7 @@ static int build_options(const char **title)
 static int ninfo(void) { int k = 0; while (k < NINFO && info[k][0]) k++; return k; }
 const char *menu_info(int k) { return k >= 0 && k < NINFO ? info[k] : ""; }   /* a list screen's info line, as last built (tests) */
 
-static bool on_title(void) { return !in_world && scr != SC_PHOTOS; }   /* (the title's PHOTOS: a photo, full screen) */
+static bool on_title(void) { return !in_world; }
 
 static rect_t list_rect(void)
 {
@@ -623,21 +585,6 @@ static rect_t list_rect(void)
     int y = on_title() ? 80 : (SCREEN_H - h) / 2;
     if (y + h > SCREEN_H - 2) y = SCREEN_H - 2 - h;
     return (rect_t){12, (int16_t)y, 296, (int16_t)h};
-}
-
-static void cycle_hat(uint8_t *h, int dir)
-{
-    for (int k = 0; k < NHAT; k++) {
-        *h = (uint8_t)((*h + NHAT + (dir < 0 ? -1 : 1)) % NHAT);
-        if (hat_unlocked(*h)) return;
-    }
-}
-
-static void wardrobe_change(int row, int dir)
-{
-    if (row == 0) { cycle_hat(&S.hat, dir); settings_save(); }
-    else { int p = pet_of_row(row); if (p >= 0) { cycle_hat(&M.pets[p].hat, dir); SES.dressed = (int8_t)p; } }
-    sfx(SFX_CLICK);
 }
 
 static void new_world(void) { chosen_seed = 0; menu_push(SC_MODE, free_slot()); }
@@ -661,8 +608,7 @@ static void list_select(int i)
             i--;
         }
         if (i == 0) { if (play_time_up()) menu_open(SC_REST, 0); else menu_push(SC_SLOTS, 0); }
-        if (i == 1) menu_push(SC_GALLERY, 0);
-        if (i == 2) menu_push(SC_SETTINGS, 0);
+        if (i == 1) menu_push(SC_SETTINGS, 0);
         break;
     case SC_SLOTS:
         if (i < nshown) start_world_fade(shown[i], -1);
@@ -684,7 +630,7 @@ static void list_select(int i)
         if (i == MODE_ROWS + 2) menu_pop();
         break;
     case SC_DELETE:
-        if (i == 1) { save_erase(del_slot); photos_erase(del_slot); memset(S.wname[del_slot], 0, 8); settings_save(); }
+        if (i == 1) { save_erase(del_slot); memset(S.wname[del_slot], 0, 8); settings_save(); }
         menu_pop();
         break;
     case SC_SETTINGS:
@@ -728,9 +674,6 @@ static void list_select(int i)
         case PA_RESUME: close_menu(); break;
         case PA_GOALS: menu_push(SC_GOALS, 0); break;
         case PA_PLACES: places_open(); break;
-        case PA_ALBUM: menu_push(SC_ALBUM, 0); break;
-        case PA_WARDROBE: menu_push(SC_WARDROBE, 0); break;
-        case PA_PHOTOS: if (photos_count()) photos_open(); else camera_open(); break;
         case PA_SETTINGS: menu_push(SC_SETTINGS, 0); break;
         case PA_NOTEBOOK: menu_push(SC_NOTEBOOK, 0); break;
         case PA_CONTROLS: menu_push(SC_CONTROLS, 0); break;
@@ -748,10 +691,6 @@ static void list_select(int i)
             } else quit_to_title_fade();
             break;
         }
-        break;
-    case SC_WARDROBE:
-        if (i == npets() + 1) menu_pop();
-        else wardrobe_change(i, 1);
         break;
     case SC_DEAD: respawn(); break;
     case SC_END: close_menu(); break;
@@ -784,150 +723,12 @@ static void list_back(void)
     sfx(SFX_BACK);
     switch (scr) {
     case SC_SLOTS: case SC_RACE: case SC_MODE: case SC_DELETE: case SC_SETTINGS: case SC_PARENT:
-    case SC_WARDROBE:
         menu_pop();
         break;
     case SC_PAUSE: case SC_GIFT: case SC_TRAVEL: close_menu(); break;
     case SC_BYE: quit_to_title_fade(); break;
     default: break;
     }
-}
-
-/* ---------- album ---------- */
-
-#define AL_COLS 10
-#define AL_ROWS 5
-#define ALBUM_R ((rect_t){4, 4, 312, 232})
-
-static void album_update(const input_t *in, int dx, int dy)
-{
-    cur += dx + dy * AL_COLS;
-    if (cur < 0) cur = 0;
-    if (cur >= nalbum) cur = nalbum - 1;
-    int row = cur / AL_COLS;
-    if (row < scroll) scroll = row;
-    if (row >= scroll + AL_ROWS) scroll = row - AL_ROWS + 1;
-    if (in->pressed & (BTN_A | BTN_B | BTN_START | BTN_SELECT)) menu_pop();
-}
-
-static void draw_album(uint16_t *fb)
-{
-    rect_t r = ALBUM_R;
-    kit_panel(fb, r);
-    char t[40];
-    ui_fmt(t, sizeof t, "COLLECTION  %d / %d", album_count(), nalbum);
-    kit_text(fb, r.x + 8, r.y + 5, t, K_TITLE);
-    int x0 = r.x + (r.w - AL_COLS * 24) / 2;
-    for (int row = 0; row < AL_ROWS; row++)
-        for (int c = 0; c < AL_COLS; c++) {
-            int k = (scroll + row) * AL_COLS + c, x = x0 + c * 24, y = r.y + 24 + row * 24;
-            if (k >= nalbum) break;
-            bool sel = k == cur, found = album_has(k);
-            kit_tile(fb, (rect_t){x, y, 22, 22}, sel ? KT_ON : found ? KT_IDLE : KT_COLD);
-            album_icon(fb, x + 3, y + 3, k, found);
-        }
-    if (scroll > 0) kit_more(fb, r.x + r.w - 14, r.y + 27, true, K_MUTED);
-    if ((scroll + AL_ROWS) * AL_COLS < nalbum) kit_more(fb, r.x + r.w - 14, r.y + 135, false, K_MUTED);
-    bool found = album_has(cur);
-    kit_text(fb, r.x + 8, r.y + 148, found ? album_name(cur) : "???", found ? K_TEXT : K_MUTED);
-    kit_paragraph(fb, r.x + 8, r.y + 168, r.w - 16, found ? "FOUND!" : album_hint(cur), found ? K_GOOD : K_MUTED);
-    int next = -1;
-    for (int h = 1; h < NHAT && next < 0; h++) if (hat_need(h) && !hat_unlocked(h)) next = h;
-    if (next > 0) ui_fmt(t, sizeof t, "NEXT HAT AT %d: %s", hat_need(next), hat_name[next]);
-    else ui_fmt(t, sizeof t, "HATS: SEE THE WARDROBE");
-    kit_footer(fb, r, r.y + 198, t, true, HINT("B: BACK", "ESC: BACK"));
-}
-
-/* ---------- photos: the worlds as a grid of albums ---------- */
-
-#define GAL_R ((rect_t){12, 36, 296, 168})
-#define GAL_COLS 3
-#define GAL_W 94
-#define GAL_H 104
-#define GAL_PH 70
-
-static int mig_slot;                       /* a world whose wall is open only to take its preview */
-static uint8_t mig_tried;                  /* (a bit per world, once each) */
-
-/* Worlds photographed before previews existed get theirs: open the wall for a frame, which grabs it, and come back. */
-static void gallery_migrate(void)
-{
-    for (int k = 0; k < nshown; k++) {
-        int i = shown[k];
-        if (!gal_n[i] || photo_has_thumb(i) || (mig_tried >> i & 1)) continue;
-        mig_tried |= (uint8_t)(1 << i);
-        mig_slot = i;
-        title_photos(i, false);
-        if (scr != SC_PHOTOS) mig_slot = 0;
-        return;
-    }
-}
-
-static void gallery_update(const input_t *in, int dx, int dy)
-{
-    (void)dy;
-    gallery_migrate();
-    if (mig_slot) return;
-    if (nshown) { cur += dx; if (cur < 0) cur = 0; if (cur >= nshown) cur = nshown - 1; }
-    if ((in->pressed & BTN_A) && cur < nshown && gal_n[shown[cur]]) { sfx(SFX_OK); title_photos(shown[cur], true); return; }
-    if (in->pressed & (BTN_B | BTN_START | BTN_SELECT)) { sfx(SFX_BACK); menu_pop(); }
-}
-
-static void draw_gallery(uint16_t *fb)
-{
-    rect_t r = GAL_R;
-    kit_panel(fb, r);
-    kit_text_c(fb, r, r.y + 8, "PHOTOS", K_TITLE);
-    if (!nshown) kit_text_c(fb, r, r.y + 60, "NO WORLDS YET", K_MUTED);
-    int x0 = r.x + (r.w - (nshown * GAL_W + (nshown - 1) * 4)) / 2;
-    for (int k = 0; k < nshown; k++) {
-        int i = shown[k], x = x0 + k * (GAL_W + 4), y = r.y + 30;
-        bool sel = k == cur;
-        kit_tile(fb, (rect_t){x, y, GAL_W, GAL_H}, sel ? KT_ON : KT_IDLE);
-        rect_t pic = {x + 4, y + 4, GAL_W - 8, GAL_PH};
-        kit_landscape(fb, pic, slot_m[i].seed, !gal_n[i]);
-        char t[16];
-        if (gal_n[i]) ui_fmt(t, sizeof t, "%u", gal_n[i]); else ui_fmt(t, sizeof t, "-");
-        if (gal_n[i] && photo_thumb(i, fb, pic.x, pic.y)) kit_badge(fb, pic, t, K_TEXT, 2);   /* its newest photo, the count in the corner */
-        else kit_text_cs(fb, pic.x, pic.w, y + 30, t, K_TEXT, 2);
-        char w[9];
-        world_label(i, w);
-        kit_text_cs(fb, x, GAL_W, y + 82, w, sel ? K_TEXT : K_MUTED, kit_width(w) <= GAL_W - 6 ? 2 : 1);
-    }
-    if (nshown && cur < nshown && !gal_n[shown[cur]]) kit_text_c(fb, r, r.y + 142, "TAKE SOME: PAUSE > CAMERA", K_MUTED);
-    else kit_text_c(fb, r, r.y + 142, HINT("A: OPEN   B: BACK", "SPACE: OPEN   ESC: BACK"), K_MUTED);
-}
-
-/* ---------- wardrobe ---------- */
-
-#define WARD_R ((rect_t){12, 30, 296, 180})
-
-static void draw_wardrobe(uint16_t *fb)
-{
-    rect_t r = WARD_R;
-    const char *t;
-    int n = build_options(&t);
-    kit_panel(fb, r);
-    kit_text(fb, r.x + 10, r.y + 8, t, K_TITLE);
-    for (int i = 0; i < n; i++) {
-        int y = r.y + 34 + i * 24;
-        if (i == cur) kit_row(fb, r.x + 6, y - 3, 120, 20);
-        kit_text(fb, r.x + 10, y, opt[i], i == cur ? K_TEXT : K_MUTED);
-    }
-    /* the one picked, wearing it */
-    int bx = r.x + 132, by = r.y + 30, hat = -1;
-    kit_stage(fb, (rect_t){bx, by, 154, 114});
-    if (cur == 0) { hat = S.hat; draw_creature(fb, bx + 61, by + 22, 4, 0, NULL, hat, false); }
-    else if (cur <= npets()) {
-        const pet_t *pt = &M.pets[pet_of_row(cur)];
-        hat = pt->hat;
-        if (pt->type == MOB_BOAR) draw_creature(fb, bx + 41, by + 46, 6, MOB_BOAR, pt, hat, false);
-        else draw_creature(fb, bx + 53, by + 40, 6, pt->type, pt, hat, false);
-    }
-    if (hat >= 0) {
-        kit_text_cs(fb, bx, 154, by + 94, hat_name[hat], K_TEXT, 2);
-    }
-    kit_footer(fb, r, r.y + r.h - 32, HINT("LEFT / RIGHT: CHANGE HAT", "ARROWS: CHANGE HAT"), true, HINT("B: BACK", "ESC: BACK"));
 }
 
 /* ---------- API ---------- */
@@ -939,13 +740,9 @@ rect_t menu_rect(void)
 #endif
     if (scr == SC_INV) return (rect_t){INV_X, INV_Y, INV_W, INV_H};
     if (scr == SC_GOALS || scr == SC_KEEP) return GOALS_R;
-    if (scr == SC_ALBUM) return ALBUM_R;
     if (scr == SC_ENTRY) return ENTRY_R;
     if (scr == SC_NAMES) return NP_R;
-    if (scr == SC_GALLERY) return GAL_R;
-    if (scr == SC_WARDROBE) return WARD_R;
     if (scr == SC_PLACES) return places_rect();
-    if (menu_shows_view()) return photo_rect();
     return list_rect();
 }
 
@@ -960,21 +757,13 @@ void menu_update(const input_t *in)
     if (hotel_toggle(scr, in)) return;                     /* the button that opened a screen closes it (before the screen reads its buttons) */
 #endif
     if (scr == SC_SEEYA) { if (in->pressed) menu_open(SC_TITLE, 0); return; }   /* after a quit: the wallpaper, any button leaves it */
-    if (scr == SC_CAMERA) { photo_update(in, 0, 0); return; }   /* moves while held: no key repeat */
     nav(in, &dx, &dy);
-    if (scr == SC_PHOTOS && mig_slot) {                    /* drawn once, its world made: that was its preview */
-        if (photos_loading()) return;                      /* (true on the frame it came in: that frame's draw grabs it) */
-        mig_slot = 0; photos_leave(); return;
-    }
-    if (scr == SC_PHOTOS) { photo_update(in, dx, dy); return; }
 #ifdef LK_HOTEL
     if (hotel_screen(scr)) { hotel_screen_update(scr, in, dx, dy); return; }
 #endif
     if (scr == SC_INV) { inv_update(in, dx, dy); return; }
     if (scr == SC_ENTRY) { entry_update(in, dx, dy); return; }
     if (scr == SC_NAMES) { names_update(in, dy); return; }
-    if (scr == SC_GALLERY) { gallery_update(in, dx, dy); return; }
-    if (scr == SC_ALBUM) { album_update(in, dx, dy); return; }
     if (scr == SC_PLACES) { places_update(in, dx, dy); return; }
     if (scr == SC_GOALS) { goals_update(in, dy); return; }
     if (scr == SC_KEEP) { keep_found_update(in, dy); return; }
@@ -983,7 +772,6 @@ void menu_update(const input_t *in)
     cur += dy;
     if (cur < 0) cur = n - 1;
     if (cur >= n) cur = 0;
-    if (scr == SC_WARDROBE && dx && cur < n - 1) { wardrobe_change(cur, dx); return; }
     if (in->pressed & BTN_A) { list_select(cur); return; }
     if (scr == SC_SLOTS && (in->pressed & BTN_SELECT) && cur < nshown) {
         menu_push(SC_DELETE, shown[cur]);
@@ -1034,13 +822,9 @@ static void render_panel(uint16_t *fb)
     if (scr == SC_INV) { draw_inv(fb); return; }
     if (scr == SC_GOALS) { draw_goals(fb); return; }
     if (scr == SC_KEEP) { draw_keep_found(fb); return; }
-    if (scr == SC_ALBUM) { draw_album(fb); return; }
     if (scr == SC_ENTRY) { draw_entry(fb); return; }
     if (scr == SC_NAMES) { draw_names(fb); return; }
-    if (scr == SC_GALLERY) { draw_gallery(fb); return; }
-    if (scr == SC_WARDROBE) { draw_wardrobe(fb); return; }
     if (scr == SC_PLACES) { places_render(fb); return; }
-    if (menu_shows_view()) { photo_render(fb); return; }
     if (scr == SC_SEEYA) return;                           /* the wallpaper: the title's picture and logo, no panel */
     const char *t;
     int n = build_options(&t);
@@ -1115,9 +899,7 @@ uint32_t menu_sig(void)
     h = fnv(h, &NP, sizeof NP);
     h = fnv(h, race_msg, sizeof race_msg);
     h = fnv(h, &chosen_seed, sizeof chosen_seed);
-    h = fnv(h, gal_n, sizeof gal_n);
     h = fnv(h, new_name, sizeof new_name);
-    h = (h ^ photo_sig()) * 16777619u;
     h = (h ^ places_sig()) * 16777619u;
     if (scr == SC_GOALS && goal_tab == TAB_PLAN) h = (h ^ plan_sig()) * 16777619u;
     if (scr == SC_GOALS && goal_tab == TAB_NIGHTS) { char l[13][48]; memset(l, 0, sizeof l); h = fnv(h, l, (size_t)dark_lines(l, 13) * 48); h = fnv(h, M.tame, sizeof M.tame); h = fnv(h, &nt_sel, sizeof nt_sel); }
@@ -1128,5 +910,5 @@ uint32_t menu_sig(void)
 size_t menus_ram(void)
 {
     return sizeof hand + sizeof trashed + sizeof st_cur + sizeof slot_m + sizeof slot_ok + sizeof shown + sizeof list + sizeof opt + sizeof info + sizeof E +
-           sizeof stack + sizeof gal_n + sizeof race_msg + sizeof info_col + sizeof wait_crops * 2 + sizeof NP + sizeof kf_top + 64;
+           sizeof stack + sizeof race_msg + sizeof info_col + sizeof wait_crops * 2 + sizeof NP + sizeof kf_top + 64;
 }

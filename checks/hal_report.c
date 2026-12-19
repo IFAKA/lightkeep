@@ -30,7 +30,7 @@ static int nt;
 
 /* items.c's reach into the game: never called by the report */
 meta_t M; player_t P; settings_t S;
-void album_find(int kind, int id) { (void)kind; (void)id; }
+bool in_world;
 uint32_t hash4(int x, int y, int z, uint32_t salt) { return (uint32_t)(x ^ y ^ z) ^ salt; }
 int  season_now(void) { return SUMMER; }
 void settings_save(void) {}
@@ -168,8 +168,8 @@ static void kinds(int from, int to, unsigned out[NDA], unsigned *all)
 }
 
 const char *const scr_name[] = {"play", "title", "worlds", "new world", "delete", "settings", "pause", "inventory", "goals",
-    "dead", "the end", "daily", "race", "album", "wardrobe", "welcome", "parents", "rest", "camera", "photos", "goodbye",
-    "places", "gallery", "names", "gift", "travel", "keep", "locker", "notebook", "roof"};
+    "dead", "the end", "daily", "race", "welcome", "parents", "rest", "goodbye",
+    "places", "names", "gift", "travel", "keep", "locker", "notebook", "roof"};
 static const char *const btn_name[16] = {"up", "down", "left", "right", "A", "B", "START", "SELECT", "X", "Y", "L", "R",
                                          "sneak", "key Q", "key R", "wheel"};
 static const char *const te_name[NTE] = {"crafts", "craft all", "nothing to craft", "bag moves", "sorts", "trashed", "untrashed",

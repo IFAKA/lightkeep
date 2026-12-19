@@ -19,9 +19,6 @@ places   build/places
 marker   build/marker | tail -1
 arrive   build/arrive
 names    build/names | tail -1
-grid     build/grid build/out/grid | tail -1
-shell    build/shell 0 | tail -3
-shell2   build/shell 1 | tail -3
 wonders  build/wonders
 diary    build/diary build/out/diary.bin && build/report build/out/diary.bin | head -3
 trail    build/trail build/out/trail.bin
@@ -36,7 +33,7 @@ food     build/food | tail -1 | grep PASS
 hunger   build/hunger build/out/hunger
 fish     build/fish
 otter    build/otter
-lives    build/lives
+oldprofile build/oldprofile
 dark     build/dark | tail -1 | grep PASS
 lands    build/dark --lands | tail -1 | grep PASS
 keeps    build/keeps

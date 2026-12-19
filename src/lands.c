@@ -124,7 +124,6 @@ void lands_find(void)
 {
     int k = land_kind(ffloor(P.x), ffloor(P.z));
     if (k < 0 || land_stage(ffloor(P.x), ffloor(P.z)) < 1) return;
-    album_find(AL_PLACE, PL_LAND0 + k);
     if (!SES.land) trail(TK_LAND, k);
     SES.land = 1;
 }

@@ -26,17 +26,6 @@
 #include "render_int.h"
 #include "cloudtex.h"
 
-/* This file is built twice from this one source (render_rec.c is the second build, with RENDER_REC set and the world.h read hooks
- * on): the shipping copy is the one that draws every frame; the other, whose functions all carry a _rec suffix, runs only the one-shot
- * pass that records a photo's visible shell (shell.c). The copies share every mutable object, so they cost no RAM twice: RSH is
- * their definition here and a declaration in the other copy; RINIT is an initialiser that only the defining copy has. */
-#ifdef RENDER_REC
-#define RSH extern
-#define RINIT(...)
-#else
-#define RSH
-#define RINIT(...) = __VA_ARGS__
-#endif
 #ifdef LK_GOV_DEBUG
 #include <stdio.h>
 #endif
@@ -191,9 +180,9 @@ static uint16_t gov_farw8;                 /* (in units of 8 insns) what the far
 #endif
 #define FOG_START 30                       /* the air's fog begins here, in % of the view distance (the old straight ramp began at 50) */
 
-RSH uint8_t  tex[NBLOCK - 1][4][8][8];         /* [block - 1][face: x, top, bottom, z][v from the bottom][u]: an index into the block's palette */
-RSH uint16_t tex_pal[TEX_PAL];                 /* the blocks' palettes, each a run from tex_off (a block has 256 texels: 256 colours at most) */
-RSH uint16_t tex_off[NBLOCK - 1];
+uint8_t  tex[NBLOCK - 1][4][8][8];         /* [block - 1][face: x, top, bottom, z][v from the bottom][u]: an index into the block's palette */
+uint16_t tex_pal[TEX_PAL];                 /* the blocks' palettes, each a run from tex_off (a block has 256 texels: 256 colours at most) */
+uint16_t tex_off[NBLOCK - 1];
 
 static const uint8_t lk[8] = {5, 7, 10, 13, 17, 21, 26, 32};   /* light level -> brightness / 32: even steps, no cliff at 0 */
 /* Shade is blue, not grey: a pixel below full light adds a little blue after its scale (film's day-for-night,
@@ -229,8 +218,8 @@ static const uint16_t sun_add[33] = {
 };
 static const uint16_t dark_add[33];          /* no light at all (level 0, no torch, no sky): no tint, the dark is the dark */
 static const uint16_t *const tint_of[4] = {moon_add, fire_add, dark_add, sun_add};   /* by a sample's `fire`: 0 the sky's light, 1 a torch's, 2 none, 3 the low sun */
-RSH uint16_t hemi_nows[NCORES];             /* the shaded face's ambient (cam.hemi by its face), 0 off: tinted() sets it with tint_now */
-RSH const uint16_t *tint_nows[NCORES] RINIT({[0 ... NCORES - 1] = moon_add});   /* the shade's add the next colour() uses: tinted() sets it by the sample's light */
+uint16_t hemi_nows[NCORES];             /* the shaded face's ambient (cam.hemi by its face), 0 off: tinted() sets it with tint_now */
+const uint16_t *tint_nows[NCORES] = {[0 ... NCORES - 1] = moon_add};   /* the shade's add the next colour() uses: tinted() sets it by the sample's light */
 #define hemi_now hemi_nows[CORE]                /* (a core's own: both cores colour rays at once) */
 #define tint_now tint_nows[CORE]
 
@@ -330,7 +319,6 @@ static bool branch_hit(int r, int x, int y, int z, float ox_, float oy, float oz
     for (int k = 0; k < 6; k++) {
         int nx = x + nb[k][0], ny = y + nb[k][1], nz = z + nb[k][2];
         if (ny < 0 || ny >= WH || !in_window(nx, nz)) continue;
-        SH_RD(SHK_VOX, col_of(nx, nz) * WH + ny, 0, 0);
         int c = vox[col_of(nx, nz) * WH + ny];
         if ((c & BM) != LOG && (c & BM) != LEAVES) continue;
         int nr = (c & BM) == LEAVES ? (r > 3 ? r >> 1 : 1) : c >> LSH, a = k >> 1;
@@ -385,7 +373,6 @@ static bool twig_hit(int x, int y, int z, float ox_, float oy, float oz_, float 
     for (int k = 0; k < 6; k++) {
         int nx = x + nb[k][0], ny = y + nb[k][1], nz = z + nb[k][2];
         if (ny < 0 || ny >= WH || !in_window(nx, nz)) continue;
-        SH_RD(SHK_VOX, col_of(nx, nz) * WH + ny, 0, 0);
         int c = vox[col_of(nx, nz) * WH + ny], r = c >> LSH, a = k >> 1;
         if ((c & BM) != LOG) continue;
         float w = (float)(r > 3 ? r >> 1 : 1) * (1.0f / 16);
@@ -404,10 +391,10 @@ static bool twig_hit(int x, int y, int z, float ox_, float oy, float oz_, float 
    frame, or whenever the world changes: pc_sync). Keyed by the cell's place in the ring, so only for cells in the window. */
 #define PC_N 8
 typedef struct { uint32_t k, v; } pcell_t;                 /* k: the cell's ring index + 1 (0: empty); v: the shape, the form over it */
-RSH pcell_t pcells[NCORES][PC_N];
+pcell_t pcells[NCORES][PC_N];
 #define AO_N 32                                            /* ambient occlusion's corners of a face: key = the air cell in front and the face's axis, + 1 (24 bits), the four corners 0..3 (8 bits); same flush as the plants' */
-RSH uint32_t aomemo[NCORES][AO_N];
-RSH uint32_t pc_gens[NCORES];
+uint32_t aomemo[NCORES][AO_N];
+uint32_t pc_gens[NCORES];
 static void pc_sync(uint32_t gen)
 {
     if (pc_gens[CORE] != gen) { pc_gens[CORE] = gen; memset(pcells[CORE], 0, sizeof pcells[CORE]); memset(aomemo[CORE], 0, sizeof aomemo[CORE]); }
@@ -559,28 +546,14 @@ static __attribute__((noinline)) bool glass_pane(int ix, int iy, int iz, int sid
     return true;
 }
 
-#ifdef LK_VISREC                                           /* measurement only (hal_visset.c): every cell a camera ray tests (kind 0) and the one it ends on (kind 1) */
-void (*vis_hook)(int kind, int x, int y, int z, int side, int b);
-RSH int vis_ctx;                                               /* 0: not a camera ray (sun, AO, picks); 1: the primary ray; 2: the look under water; 3: low water */
-#define VISCTX(n) (vis_ctx = (n))
-#define VISFACE(s) ((s) < 3 ? (s) * 2 + (((s) == 0 ? sx : (s) == 1 ? sy : sz) < 0) : 6)   /* 0..5: x-, x+... by the ray's step; 6: a cross picture */
-#define VISHOOK(k, x, y, z, s, b) do { if (vis_ctx && vis_hook) vis_hook(k, x, y, z, s, b); } while (0)
-#else
 #define VISCTX(n) ((void)0)
 #define VISHOOK(k, x, y, z, s, b) ((void)0)
 #define VISFACE(s) 0
-#endif
 #ifdef LK_PROBE
-#ifdef RENDER_REC
-extern uint32_t render_edge_ends, render_stray_ends;
-extern int render_nofar, render_cave_old;
-extern uint32_t render_far_cave_lit;
-#else
 uint32_t render_edge_ends, render_stray_ends;
 int render_nofar;                                   /* (test only: no far view whatever the fog says, as the build before this fix looked when it dropped it) */
 int render_cave_old;                                /* (test only: a far ray that starts under rock is lit as the far ground, as before the cave's dark; render_far_cave_lit counts the far ground hits from under rock) */
 uint32_t render_far_cave_lit;
-#endif   /* (test only: rays that ended before the view distance; and of them those not at the made window's edge) */
 #endif
 static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy, float dz, int maxd,
                          int skip, bool see_glass, hit_t *h)
@@ -608,7 +581,6 @@ static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy
         if (lz < maxw) maxw = (int)lz;
     }
     h->b = AIR; h->t = TCAP;                                 /* (a miss: TCAP is the sky; TCAP - 1, the dark fog of a ray that ran out of distance under rock, less than that: the daylight there, 0 to 32) */
-    if ((unsigned)iy < WH) SH_RD(SHK_VOX, zp + xp + iy, 0, 0);
     if ((unsigned)iy < WH && (vox[zp + xp + iy] & BM) == DCODE) {   /* standing in a doorway: its door is in the eye's own cell */
         int st, ss;
         float cx = ex - (float)ix, cy = ey - (float)iy, cz = ez - (float)iz, tf;
@@ -650,7 +622,6 @@ static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy
         int c = r & 0xFF, b = c & BM;
         side = r >> 8; t = w.t; iy = w.iy;
         ix = ix0 + sx * ((w.tmx - tmx0) / tdx); iz = iz0 + sz * ((w.tmz - tmz0) / tdz);   /* steps taken on x, z */
-        if (in_window(ix, iz)) SH_RD(SHK_VOX, col_of(ix, iz) * WH + iy, 0, 0);
         if (b != skip) {
             VISHOOK(0, ix, iy, iz, VISFACE(side), b);
             if (b == DCODE) b = DOOR; else if (b == COBBLE) b = BLOOM;   /* the door's and the swapped code's ids (lightkeep.h) */
@@ -725,7 +696,7 @@ float ray_free(float x, float y, float z, float dx, float dy, float dz, float ma
 
 typedef struct { int key, u, v, t; uint16_t po, under; uint8_t b, face, k, tg, wa, wd, wk, wu, cov, fire; } samp_t;   /* (32 bytes: the row buffers hold 2 x 81 x NCORES of them; po < 2^15, k <= 32) */   /* po: its palette (the land's look) */   /* wa < 32: water over `under`; a dry sample's top byte is the fog's scatter tint (the ray's nearness to the sun) */
 
-RSH struct {
+struct {
     float ex, ey, ez, fx, fy, fz, rx, rz, ux, uy, uz, th, tv, bx, bz;
     int skip;
     uint16_t hemi[4];                       /* the ambient a shaded face takes by its way (face 0..3: a side, up, down, a side): the sky's blue above, the ground's warm bounce below (day only) */
@@ -740,17 +711,58 @@ RSH struct {
     uint8_t bloom[4];                      /* a bloom's look in each of them (lands.c; a call in shade costs 0.25% a frame) */
     int tu0[4], tv0[4];                    /* each face's (u, v) texel 0 in the world's texels: bx, bz times 8 (see wtex) */
 } cam;
-RSH const eye_t *eye_over;
-RSH bool still;                                        /* a photo is up (photo.c): no live effects, fish, small creatures or signs in it, and its rain held (render_hold) */
-#define FFOG (still ? LK_MAX_DIST : far_fog)   /* (a photo keeps the window's fog: it must draw the same each time it is opened) */
-RSH int wet_k RINIT(256);                     /* rain on the open land: what is under the sky drawn darker (of 256) */
+const eye_t *eye_over;
+
+#define MAP_DEEP 6                         /* the map's cut goes this far under its lowest ground */
+#define BAR_H 24
+/* The map: the cells within half of cx, cz (in the RAM window), from MAP_DEEP under their lowest
+ * ground to the top of what stands on them, framed so that it fits the picture whichever way it turns. */
+void map_eye(eye_t *e, float cx, float cz, int half, float yaw, float el)
+{
+    static struct { int x0, z0, x1, z1, y0, y1; uint32_t ver; } k = {0, 0, 0, 0, 0, 0, 0xFFFFFFFFu};   /* the last box's heights */
+    int x = ffloor(cx), z = ffloor(cz);
+    int x0 = x - half, x1 = x + half, z0 = z - half, z1 = z + half;
+    if (x0 < ox) x0 = ox;
+    if (z0 < oz) z0 = oz;
+    if (x1 > ox + WIN) x1 = ox + WIN;
+    if (z1 > oz + WIN) z1 = oz + WIN;
+    if (k.ver != world_ver || k.x0 != x0 || k.z0 != z0 || k.x1 != x1 || k.z1 != z1) {
+        int lo = WH, hi = 1;
+        for (int i = x0; i < x1; i++)
+            for (int j = z0; j < z1; j++) {
+                const uint8_t *c = &vox[col_of(i, j) * WH];
+                int y = top;
+                while (y > hi && (c[y - 1] & BM) == AIR) y--;      /* the highest block + 1 (glass, torches too) */
+                if (y > hi) hi = y;
+                if (colh[col_of(i, j)] < lo) lo = colh[col_of(i, j)];
+            }
+        lo -= MAP_DEEP + 1;
+        k.x0 = x0; k.z0 = z0; k.x1 = x1; k.z1 = z1; k.ver = world_ver;
+        k.y0 = lo < 0 ? 0 : lo; k.y1 = hi;
+    }
+    e->map = true;
+    e->box[0] = (int16_t)x0; e->box[1] = (int16_t)k.y0; e->box[2] = (int16_t)z0;
+    e->box[3] = (int16_t)x1; e->box[4] = (int16_t)k.y1; e->box[5] = (int16_t)z1;
+    e->x = (float)(x0 + x1) * 0.5f; e->y = (float)(k.y0 + k.y1) * 0.5f; e->z = (float)(z0 + z1) * 0.5f;
+    e->yaw = yaw; e->pitch = -el;
+    float hw = (float)(x1 - x0 > z1 - z0 ? x1 - x0 : z1 - z0) * 0.5f * 1.4142f, hh = (float)(k.y1 - k.y0) * 0.5f;
+    float w = hw, h = hw * fsin(el) + hh * fcos(el);       /* the box's half width and height in the picture, at worst */
+    const float up = (float)(2 * BAR_H - 6) / LK_VIEW_H;   /* the bars cover the bottom: fit it above them */
+    if (h * (float)RW / ((float)RH * (1 - up)) > w) w = h * (float)RW / ((float)RH * (1 - up));
+    e->th = w * 1.05f;
+    float lift = e->th * (float)RH / (float)RW * up, se = fsin(el);
+    e->x -= fcos(yaw) * se * lift; e->y -= fcos(el) * lift; e->z -= fsin(yaw) * se * lift;
+}
+
+#define FFOG far_fog
+int wet_k = 256;                     /* rain on the open land: what is under the sky drawn darker (of 256) */
 void render_wet(int w) { wet_k = 256 - (w >> 5) * 72 / 7; }   /* soaked: 28% darker, as wet soil, sand, stone (water in the pores); 8 steps, as the view's sig */
-RSH bool wflow_seen;                    /* this frame: some window column holds flowing water */
-RSH bool flow_drawn;                    /* moving water in the view (since the last whole-view draw) */
-RSH uint8_t gov_far RINIT(1);                       /* the far view is drawn (the governor drops it before any other level) */
-RSH uint8_t far_fog RINIT(LK_MAX_DIST);            /* where the fog is whole now (blocks): LK_MAX_DIST while the far view is off or filling, FAR_FOG when it is on; it moves 1 block every 2 frames (render_gov_step), so a far view that comes or goes is a haze that opens or closes, never a pop */
-RSH uint8_t gov_patch RINIT(LK_FINE_GOV == 2);       /* LK_FINE_GOV: the centre patch is drawn finer than the level says (render_gov_step decides; 2: always, a test) */
-RSH uint8_t gov_lvl;                           /* the governor's level now (0: the full picture); set between frames, read by every core */
+bool wflow_seen;                    /* this frame: some window column holds flowing water */
+bool flow_drawn;                    /* moving water in the view (since the last whole-view draw) */
+uint8_t gov_far = 1;                       /* the far view is drawn (the governor drops it before any other level) */
+uint8_t far_fog = LK_MAX_DIST;            /* where the fog is whole now (blocks): LK_MAX_DIST while the far view is off or filling, FAR_FOG when it is on; it moves 1 block every 2 frames (render_gov_step), so a far view that comes or goes is a haze that opens or closes, never a pop */
+uint8_t gov_patch = LK_FINE_GOV == 2;       /* LK_FINE_GOV: the centre patch is drawn finer than the level says (render_gov_step decides; 2: always, a test) */
+uint8_t gov_lvl;                           /* the governor's level now (0: the full picture); set between frames, read by every core */
 #if LK_GOV
 static uint8_t gov_lt, gov_res;            /* the level's light drops (LT_*) and resolution step */
 #if LK_FINE_GOV == 1
@@ -781,7 +793,7 @@ static uint16_t gov_cm;                    /* the levels that have a gov_corr (b
 static int32_t gov_slack;                  /* the budget less the last whole frame's estimate: what is left for a job (the arrival's ring) */
 static bool gov_whole;                     /* the last frame drew all of the view: its rays are the cost of a view */
 #endif
-RSH uint32_t rgen, cam_gen RINIT(~0u);       /* a frame's number (render_frame); the frame cam was set up for */
+uint32_t rgen, cam_gen = ~0u;       /* a frame's number (render_frame); the frame cam was set up for */
 
 #define FLOW_FALL 10                       /* hit_t.flow: 0 none, 1 + (fx + 1) * 3 + (fz + 1) downhill, falling */
 #define WSEE      4                        /* blocks of water a ray sees through: solid by then */
@@ -799,8 +811,8 @@ typedef struct {
 #define NFX 5                              /* bits in the air: a broken block's, a gift's, glints, smoke (MAX_VIS's room) */
 #define MAX_VIS ((MAX_MOBS + 1) * 3 + NFX) /* a mob (or the player in a photo), its hat, its hearts; the bits */
 _Static_assert(MAX_VIS <= 32, "the row and cell masks are 32 bits");
-RSH vis_t vis[MAX_VIS];
-RSH int   nvis;
+vis_t vis[MAX_VIS];
+int   nvis;
 
 /* Sprite art: '.' transparent, letters a..e index the colours. Creatures face
  * right; hx, hy is where a hat goes (texels, hy < 0 above the top row). */
@@ -829,26 +841,6 @@ static const gait_t creature_walk[NMOB] = {
 };
 static const uint8_t creature_legs[NMOB] = {[MOB_OWL] = 1};   /* bottom rows a sitting pet tucks under */
 
-static const art_t hat_art[NHAT] = {
-    [HAT_CAP]     = {{"......", ".aaa..", "aaaaa.", "aaaabb"}, 6, 4, {{60, 110, 220}, {40, 80, 170}}, 0, 0, 0, 0},
-    [HAT_FLOWERS] = {{"......", "......", "abcabc", "dddddd"}, 6, 4,
-                     {{230, 60, 60}, {250, 220, 60}, {80, 120, 240}, {60, 150, 50}}, 0, 0, 0, 0},
-    [HAT_PARTY]   = {{"..ab..", "..ba..", ".abab.", "bababa"}, 6, 4, {{240, 80, 160}, {250, 220, 60}}, 0, 0, 0, 0},
-    [HAT_BOW]     = {{"......", "aa..aa", "aabbaa", "aa..aa"}, 6, 4, {{245, 130, 180}, {220, 60, 120}}, 0, 0, 0, 0},
-    [HAT_TOP]     = {{".aaaa.", ".aaaa.", ".bbbb.", "aaaaaa"}, 6, 4, {{35, 35, 40}, {200, 40, 40}}, 0, 0, 0, 0},
-    [HAT_CROWN]   = {{"......", "a.aa.a", "aaaaaa", "abaaba"}, 6, 4, {{250, 210, 60}, {90, 230, 220}}, 0, 0, 0, 0},
-    [HAT_BUBBLE]  = {{"......", ".aaaa.", "abbaba", "aaaaaa"}, 6, 4, {{60, 170, 220}, {230, 250, 255}}, 0, 0, 0, 0},
-    [HAT_FROST]   = {{"......", "a.ab.a", "aaaaaa", "bbbbbb"}, 6, 4, {{170, 225, 255}, {240, 250, 255}}, 0, 0, 0, 0},
-    [HAT_GOLD]    = {{"a.aa.a", "aaaaaa", "abaaba", "aaaaaa"}, 6, 4, {{255, 200, 40}, {255, 90, 120}}, 0, 0, 0, 0},
-    [HAT_BEANIE]  = {{"..b...", ".aaaa.", "aaaaaa", "cccccc"}, 6, 4, {{210, 50, 50}, {245, 245, 245}, {170, 35, 35}}, 0, 0, 0, 0},
-    [HAT_CHEF]    = {{".aaaa.", "aaaaaa", ".aaaa.", ".bbbb."}, 6, 4, {{250, 250, 250}, {205, 205, 210}}, 0, 0, 0, 0},
-    [HAT_PIRATE]  = {{"......", "..aa..", "aabbaa", "aaaaaa"}, 6, 4, {{35, 35, 40}, {240, 240, 240}}, 0, 0, 0, 0},
-    [HAT_SUNHAT]  = {{"......", "..aa..", ".abba.", "aaaaaa"}, 6, 4, {{225, 195, 110}, {200, 60, 60}}, 0, 0, 0, 0},
-    [HAT_VIKING]  = {{"b....b", "b.aa.b", ".aaaa.", "aaaaaa"}, 6, 4, {{150, 150, 160}, {245, 235, 210}}, 0, 0, 0, 0},
-    [HAT_LEAF]    = {{"...b..", "..aa..", ".aaa..", "aaa..."}, 6, 4, {{80, 170, 60}, {110, 80, 40}}, 0, 0, 0, 0},
-    [HAT_WIZARD]  = {{"..a...", "..aa..", ".abaa.", "aaaaaa"}, 6, 4, {{90, 60, 170}, {255, 220, 80}}, 0, 0, 0, 0},
-    [HAT_HALO]    = {{".aaaa.", "a....a", ".aaaa.", "......"}, 6, 4, {{255, 235, 120}}, 0, 0, 0, 0},
-};
 /* The player from behind and from the side (facing right), for photos; the front is creature_art[0]. */
 static const art_t player_back = {{"..aaaa..", ".aaaaaa.", ".aaaaaa.", ".aaaaaa.", ".aaaaaa.", "...bb...", ".dddddd.", "dddddddd",
                                    "bddddddb", "bddddddb", "b.dddd.b", "..eeee..", "..e..e..", "..e..e..", "..e..e..", ".cc..cc."},
@@ -865,17 +857,17 @@ static const art_t puff_art[2] = {                       /* a dead mob's smoke: 
 
 #define NFIXED 2                           /* the drawn ones: the player, the owl */
 static int fixed_of(int type) { return type == MOB_OWL ? 1 : type; }
-RSH uint8_t gen_px[MAX_MOBS + 1][KIND_W * KIND_H / 2];   /* this frame's painted wild ones (kinds.c), one a mob, two texels a byte (0..6 each) */
+uint8_t gen_px[MAX_MOBS + 1][KIND_W * KIND_H / 2];   /* this frame's painted wild ones (kinds.c), one a mob, two texels a byte (0..6 each) */
 /* The drawn ones' frames, packed: the player one (it has no gait), the owl four of its 6 x 6. */
 #define FIXED_PX (16 * 8 + 4 * 6 * 6)
-RSH uint8_t fixed_pool[FIXED_PX];
-RSH uint16_t fixed_at[NFIXED];          /* where each one's frames start in the pool */
+uint8_t fixed_pool[FIXED_PX];
+uint16_t fixed_at[NFIXED];          /* where each one's frames start in the pool */
 static const uint8_t *fixed_px(int q, int frame)
 {
     const art_t *a = &creature_art[q == 1 ? MOB_OWL : q];
     return fixed_pool + fixed_at[q] + (creature_walk[q == 1 ? MOB_OWL : q].n ? frame * a->w * a->h : 0);
 }
-RSH uint8_t back_px[16 * 8], side_px[16 * 8], hat_px[NHAT][4 * 6], heart_px[4 * 5], drop_px[1 * 2], puff_px[2][5 * 5];
+uint8_t back_px[16 * 8], side_px[16 * 8], heart_px[4 * 5], drop_px[1 * 2], puff_px[2][5 * 5];
 
 static void art_px(const art_t *a, uint8_t *px)
 {
@@ -916,7 +908,6 @@ static void sprites_init(void)
     }
     art_px(&player_back, back_px);
     art_px(&player_side, side_px);
-    for (int h = 1; h < NHAT; h++) art_px(&hat_art[h], hat_px[h]);
     art_px(&heart_art, heart_px);
     art_px(&drop_art, drop_px);
     for (int k = 0; k < 2; k++) art_px(&puff_art[k], puff_px[k]);
@@ -948,7 +939,7 @@ static int kind_art(int type, int gene, int home, bool pied, int frame, art_t *a
     return k.legs;
 }
 
-void draw_creature(uint16_t *fb, int x, int y, int sc, int type, const pet_t *pet, int hat, bool shadow)
+void draw_creature(uint16_t *fb, int x, int y, int sc, int type, const pet_t *pet, bool shadow)
 {
     const art_t *a = &creature_art[type];
     const uint8_t *px;
@@ -956,7 +947,6 @@ void draw_creature(uint16_t *fb, int x, int y, int sc, int type, const pet_t *pe
     if (kind_drawn(type)) { kind_art(type, pet ? pet_gene(pet) : 128, kind_typical(type), pet != NULL, 0, &g, gp); a = &g; px = gp; }   /* the album: a typical one */
     else px = fixed_px(fixed_of(type), 0);
     draw_art(fb, x, y, sc, a, px, shadow);
-    if (hat) draw_art(fb, x + a->hx * sc, y + a->hy * sc, sc, &hat_art[hat], hat_px[hat], shadow);
 }
 
 /* Fog from the ray's length: 0 to 32, eased in and out (smoothstep of the straight ramp), so it starts as a faint depth cue, no
@@ -1134,8 +1124,6 @@ static void add_sprite(const mob_t *m)
         v.ii0 = ffloor(v.i0); v.ii1 = ffloor(v.i1) + 1;
     }
     push_vis(&v);
-    int hat = m->pet ? M.pets[m->pet - 1].hat : m->hat;
-    if (hat) add_part(&v, &hat_art[hat], hat_px[hat], a->hx, a->hy, lvl, fog, -1);
     if (m->shake) {                                           /* drops fly off to the sides */
         float q = (float)(30 - m->shake) / 30.0f;
         for (int d = 0; d < 4; d++) {
@@ -1155,12 +1143,12 @@ static void add_sprite(const mob_t *m)
  * when it first shows. */
 #define BEAM_H 120
 static bool pl_project(float x, float y, float z, float *i, float *j, float *zc);
-RSH uint16_t beam_c[RW];                /* a ray column's pillar colour, 0 = none */
-RSH uint8_t  beam_a[RW];                /* its strength at the foot, 0..32 */
-RSH uint8_t  beam_top[RW];              /* its first ray row (the top: lower) */
-RSH uint8_t  beam_bot[RW];              /* its last ray row (the foot) */
-RSH bool     beam_any;
-RSH bool     sky_any;                   /* this frame: a pillar, the moon or stars to paint over the sky */
+uint16_t beam_c[RW];                /* a ray column's pillar colour, 0 = none */
+uint8_t  beam_a[RW];                /* its strength at the foot, 0..32 */
+uint8_t  beam_top[RW];              /* its first ray row (the top: lower) */
+uint8_t  beam_bot[RW];              /* its last ray row (the foot) */
+bool     beam_any;
+bool     sky_any;                   /* this frame: a pillar, the moon or stars to paint over the sky */
 
 static void beams_setup(void)
 {
@@ -1223,9 +1211,9 @@ static void beams_setup(void)
  * spreading as it rises (as a real plume: blown over, widening as it mixes), grey lit by the day, thinner the day
  * after. Near one (its puffs show it) draws none. */
 #define PL_H 120
-RSH uint16_t pl_c[RW];
-RSH uint8_t  pl_top[RW], pl_bot[RW], pl_a[RW];
-RSH bool     pl_any;
+uint16_t pl_c[RW];
+uint8_t  pl_top[RW], pl_bot[RW], pl_a[RW];
+bool     pl_any;
 
 static bool pl_project(float x, float y, float z, float *i, float *j, float *zc)
 {
@@ -1317,13 +1305,13 @@ int render_plume_cols(void) { int n = 0; if (pl_any) for (int i = 0; i < RW; i++
 #define WALL_SEE   48.0f                   /* blocks: farther sides are not followed (the loaded ground ends before) */
 #define WALL_SEAM  (22 * ONE / 100)        /* 0.22 block: the lit core */
 #define WALL_GLOW  (90 * ONE / 100)        /* 0.90 block: its light on the ground */
-RSH int      wall_t[RW];                /* the side's depth along the view (ONE = a block), 0 = none in this column */
-RSH uint8_t  wall_a[RW];                /* its strength, 10..28: fades with distance */
-RSH uint8_t  wall_q[RW];                /* |the ray . the side's normal| in 1/128: the ground's distance a depth step buys */
-RSH bool     walls_any;
-RSH uint16_t wall_col, wall_hot;        /* the region's colour, and its lit core */
-RSH uint8_t  wall_breath;               /* the breath's step, 0..7 */
-RSH uint32_t wall_drawn;                /* seam pixels drawn (tests) */
+int      wall_t[RW];                /* the side's depth along the view (ONE = a block), 0 = none in this column */
+uint8_t  wall_a[RW];                /* its strength, 10..28: fades with distance */
+uint8_t  wall_q[RW];                /* |the ray . the side's normal| in 1/128: the ground's distance a depth step buys */
+bool     walls_any;
+uint16_t wall_col, wall_hot;        /* the region's colour, and its lit core */
+uint8_t  wall_breath;               /* the breath's step, 0..7 */
+uint32_t wall_drawn;                /* seam pixels drawn (tests) */
 
 static void walls_setup(void)
 {
@@ -1400,14 +1388,14 @@ static uint16_t wall_seam(int i, int t, uint16_t col)
 uint32_t render_wall_px(void) { return wall_drawn; }
 
 /* ---------- bits of a broken block: a puff of its own colours, falling ---------- */
-RSH struct { float x, y, z, vx, vy, vz; uint8_t life; uint16_t c; } fx[NFX];
-RSH uint8_t fxg[NFX];                                   /* 1: a pet's gift on its way to you (homes in); 2: a glint (rises, no fall); 3: smoke (rises, drifts, wide); 4: your breath (drifts out, spreads); 5: a drip off you (falls); 6: food's glint (its own light, seen in a crown's shade); 0: a bit of a block */
+struct { float x, y, z, vx, vy, vz; uint8_t life; uint16_t c; } fx[NFX];
+uint8_t fxg[NFX];                                   /* 1: a pet's gift on its way to you (homes in); 2: a glint (rises, no fall); 3: smoke (rises, drifts, wide); 4: your breath (drifts out, spreads); 5: a drip off you (falls); 6: food's glint (its own light, seen in a crown's shade); 0: a bit of a block */
 static const uint8_t dot_px[1] = {1},
     ring8[24] = {0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0};   /* a ring (a fish's rise, a heron's ripple) */
 
 /* ---------- weather: rain and snow over the view while a front is over the player under the sky (climate.c) ---------- */
-RSH uint16_t wx_t;                                      /* the fall's frame */
-RSH uint8_t wx_on, wx_snow;                             /* how heavy (0: none drawn), and snow */
+uint16_t wx_t;                                      /* the fall's frame */
+uint8_t wx_on, wx_snow;                             /* how heavy (0: none drawn), and snow */
 
 /* A pet hands over an item: its colour in a few bits that hop up and fly to your chest (about 14 frames). */
 void fx_gift(float x, float y, float z, uint16_t c)
@@ -1501,13 +1489,11 @@ void fx_break(int x, int y, int z, int b)
     }
 }
 
-RSH struct { bool on; float x, y, z; } wx_hold;           /* a photo's rain: where the player stood in it (the drops fall round them); on: the photo's numbers are in wx_on, wx_snow, wx_t and the weather stands still */
-static inline float wx_x(void) { return wx_hold.on ? wx_hold.x : P.x; }
-static inline float wx_y(void) { return wx_hold.on ? wx_hold.y : P.y; }
-static inline float wx_z(void) { return wx_hold.on ? wx_hold.z : P.z; }
+static inline float wx_x(void) { return P.x; }
+static inline float wx_y(void) { return P.y; }
+static inline float wx_z(void) { return P.z; }
 static void weather_tick(void)
 {
-    if (wx_hold.on) return;
     int px = ffloor(P.x), pz = ffloor(P.z);
     bool open = sky_at(px, ffloor(P.y) + 1, pz) <= SKY_R;   /* sky within reach: under a roof the rain is still seen falling outside; deep in a cave it is not */
     wx_on = open ? (uint8_t)climate_wet() : 0;
@@ -1519,8 +1505,8 @@ uint32_t weather_sig(void) { return wx_on ? (uint32_t)wx_t * 2654435761u ^ (uint
 
 /* A farmland's look is its soil food (world.c soil_tired): the edit table looked up once a block, as a view of a field
    asks for the same block's pixels in a row. */
-RSH int farm_x, farm_y RINIT(-1), farm_z, farm_t;
-RSH uint32_t farm_ver;
+int farm_x, farm_y = -1, farm_z, farm_t;
+uint32_t farm_ver;
 static int farm_look(int x, int y, int z)
 {
     if (x != farm_x || y != farm_y || z != farm_z || farm_ver != world_ver) { farm_x = x; farm_y = y; farm_z = z; farm_ver = world_ver; farm_t = soil_tired(x, y, z); }
@@ -1575,9 +1561,9 @@ static void rain_px(uint16_t *fb, int x, int y, int y0, int y1, uint16_t c, int 
  * furthest it can be, 1.1: the 4 px margin), is not drawn, so it is not worked out; nor is a drop that no row of the view shows, or
  * that a block hides. A strip then looks only at the drops whose rows reach it. */
 #define WX_LIST 112
-RSH uint8_t wx_mask[((2 * RAIN_R + 1) * (2 * RAIN_R + 1) * 2 + 7) / 8];
-RSH uint8_t wx_rows[WX_LIST];                           /* low nibble: the first step, high: the last */
-RSH bool wx_masked;                                     /* the above are this frame's */
+uint8_t wx_mask[((2 * RAIN_R + 1) * (2 * RAIN_R + 1) * 2 + 7) / 8];
+uint8_t wx_rows[WX_LIST];                           /* low nibble: the first step, high: the last */
+bool wx_masked;                                     /* the above are this frame's */
 
 /* One drop of column (x, z), its q-th: drawn over rows y0..y1 when fb is not 0 (else only whether it shows at all, and which
  * rows: *r0..*r1). The finished picture is what it always was: the order of the tests changed, not what they test. */
@@ -1594,7 +1580,7 @@ static bool rain_drop(uint16_t *fb, int x, int z, int q, int y0, int y1, int top
         float y = (float)top - (float)u / 16.0f, off = lean * (y - (float)g), len = wx_snow ? 0.12f : 0.9f;
         float fx = (float)x + 0.5f + off + (wx_snow ? 0.4f * fsin((float)(wx_t + (int)(h >> 4 & 255)) * 0.07f) : 0.0f), fz = (float)z + 0.5f;
         if (!rain_proj(fx, y + len, fz, &sx, &sy, &zc) || sy >= y1) return false;           /* (its head under these rows: the tail is not worked out) */
-        if (!rain_proj(fx + (wx_snow ? 0.0f : lean * len), y, fz, &sx2, &sy2, &zc2) || sy2 < y0) return false;
+        if (!rain_proj(fx + (wx_snow ? 0.0f : lean * len), y, fz, &sx2, &sy2, &zc2) || (sy2 < y0 && sy + 1 < y0)) return false;   /* (a drop is two rows at least: its head's second row can reach a strip its tail is above) */
         if (!rain_seen(fx, y + len * 0.5f, fz)) return false;
         if (!fb) { *r0 = sy < sy2 ? sy : sy2; *r1 = (sy > sy2 ? sy : sy2) + 2; return true; }
         uint16_t c = scale565(wx_snow ? RGB565(244, 246, 255) : RGB565(150, 172, 205), lk[sky_lit(light_at(ffloor(fx), ffloor(y), z))]);
@@ -1656,13 +1642,6 @@ static void weather_prep(void)
     }
     wx_masked = true;
 }
-
-void render_hold(bool on, int wet, int snow, int t, float x, float y, float z)   /* photo.c: the weather of the photo on screen (on false: live again) */
-{
-    wx_hold.on = on; wx_hold.x = x; wx_hold.y = y; wx_hold.z = z;
-    if (on || wet >= 0) { wx_on = (uint8_t)wet; wx_snow = (uint8_t)snow; wx_t = (uint16_t)t; wx_masked = false; }
-}
-void render_hold_get(int *wet, int *snow, int *t) { *wet = wx_on; *snow = wx_snow; *t = wx_t; }   /* (what a photo takes with it) */
 
 void view_weather(uint16_t *fb, int y0, int y1)
 {
@@ -1729,8 +1708,8 @@ static void add_rim(float x, float y, float z, float sw, float sh, const uint8_t
     const uint16_t pal[2] = {c, c2};
     add_pal(x, y, z, sw, sh, px, w, h, pal, 2, false, scale565(c, 4));
 }
-RSH bool pal_half;                      /* the next add_pal is see-through (add_webs) */
-RSH bool pal_far;                       /* HOTEL: the next add_pal may be past LK_MAX_DIST (the stairs-up beam) */
+bool pal_half;                      /* the next add_pal is see-through (add_webs) */
+bool pal_far;                       /* HOTEL: the next add_pal may be past LK_MAX_DIST (the stairs-up beam) */
 static void add_pal(float x, float y, float z, float sw, float sh, const uint8_t *px, int w, int h, const uint16_t *c, int nc, bool glow, uint16_t rim)   /* texel i + 1 in colour c[i]; a rim if not 0 */
 {
     float cx = x - cam.ex, cy = y - cam.ey, cz = z - cam.ez;
@@ -2523,10 +2502,10 @@ static void sky_rows(void);
 /* ---------- clouds (climate.c's map): drawn on the sky at CL_Y, their shadows on the sunlit ground ---------- */
 #define CL_Y     100.0f                    /* their base: over the highest ground */
 #define CL_SHADE 190                       /* a shadow: 26% darker (the sun's direct light gone, the sky's left) */
-RSH bool cl_on, cl_shade;               /* this frame: clouds in the sky; their shadows (by day) */
-RSH float cl_ox, cl_oz;                 /* the map's corner in world blocks this frame */
-RSH uint16_t cl_lit, cl_dark;           /* a cloud's sunlit top colour, a rain cloud's grey underside (sky_rows) */
-RSH uint16_t sky_row[RH];               /* the sky by elevation: the zenith deeper and bluer, the horizon paler and warmer (sunset: orange under a violet sky; night: a lighter band the hills stand against), from the hour's one colour (sky_col); the fog's colour is the horizon's, so distance and sky agree. One colour per ray row, set up with the camera (sky_rows, and the water's mirror reads it) */
+bool cl_on, cl_shade;               /* this frame: clouds in the sky; their shadows (by day) */
+float cl_ox, cl_oz;                 /* the map's corner in world blocks this frame */
+uint16_t cl_lit, cl_dark;           /* a cloud's sunlit top colour, a rain cloud's grey underside (sky_rows) */
+uint16_t sky_row[RH];               /* the sky by elevation: the zenith deeper and bluer, the horizon paler and warmer (sunset: orange under a violet sky; night: a lighter band the hills stand against), from the hour's one colour (sky_col); the fog's colour is the horizon's, so distance and sky agree. One colour per ray row, set up with the camera (sky_rows, and the water's mirror reads it) */
 
 static inline __attribute__((always_inline)) int cl_dens(float cx, float cz)   /* the map, bilinear, at cell coordinates */
 {
@@ -2569,9 +2548,9 @@ static inline bool cl_shades(float cx, float cz)          /* a cloud over this g
 /* The clouds on one row of grid corners: each corner's cover al (0-30) and grey mx (0 a fair cloud's white, 32 a rain
    cloud's underside), from the map's thickness and the kind there, its texture, and a veil's halo; the pixels between
    blend, as the view's own samples do. A row is worked out once a frame (a block row's bottom is the next one's top). */
-RSH uint8_t cl_al[NCORES][2][RW / G + 1], cl_mx[NCORES][2][RW / G + 1];
-RSH uint32_t cl_gen[NCORES][2];
-RSH int16_t cl_j[NCORES][2];
+uint8_t cl_al[NCORES][2][RW / G + 1], cl_mx[NCORES][2][RW / G + 1];
+uint32_t cl_gen[NCORES][2];
+int16_t cl_j[NCORES][2];
 static inline void cl_look(int k, int d, float u0, float v0, float foot, int *al, int *mx)   /* kind k at thickness d, at (u0, v0) cells in the air's frame */
 {
     int A = cloud_al(k, d), X = cloud_mx(k, d);
@@ -2700,7 +2679,7 @@ void cam_setup(void)
 #endif
         if (!mood.cave) cam.fog_mul *= 1.0f + 1.5f / 256.0f * (float)(climate_fog() >> 5 << 5);   /* a morning fog: to 2.5x nearer (in steps, as sky_sig sees it) */
     }
-    cam.far = LK_FAR && !still && (gov_far || far_fog > LK_MAX_DIST) && !cam.map && cam.skip != WATER && mood.cave < 16
+    cam.far = LK_FAR && (gov_far || far_fog > LK_MAX_DIST) && !cam.map && cam.skip != WATER && mood.cave < 16
 #ifdef LK_HOTEL
         && false                                       /* HOTEL: no far ground (its hills are not the hotel's roof: the roof stands over the dark) */
 #endif
@@ -2748,18 +2727,18 @@ void cam_setup(void)
     add_hotel_creatures();
 #endif
     static const uint8_t twinkle[9] = {0, 1, 0, 1, 1, 1, 0, 1, 0};   /* food's glint: a small star of its own light */
-    if (!eye_over && !still) for (int k = 0; k < NFX; k++) {
+    if (!eye_over) for (int k = 0; k < NFX; k++) {
         if (!fx[k].life) continue;
         if (fxg[k] == 6) { add_shape(fx[k].x, fx[k].y, fx[k].z, 0.4f, 0.4f, twinkle, 3, 3, fx[k].c, true); continue; }
         add_dot(fx[k].x, fx[k].y, fx[k].z, fxg[k] == 3 ? 0.3f + (130 - fx[k].life) * 0.004f : fxg[k] == 4 ? 0.02f + (24 - fx[k].life) * 0.003f : fxg[k] == 5 ? 0.025f : fxg[k] ? 0.15f : 0.11f, fx[k].c);
     }
     if (e.me) {                                    /* the player (type 0 art), facing myaw */
         mob_t me = {0};
-        me.x = e.mx; me.y = e.my; me.z = e.mz; me.hat = e.hat;
+        me.x = e.mx; me.y = e.my; me.z = e.mz;
         me.mx = fcos(e.myaw); me.mz = fsin(e.myaw);
         add_sprite(&me);
     }
-    if (!eye_over && !still) { add_fish(); add_small(); add_signs(); }
+    if (!eye_over) { add_fish(); add_small(); add_signs(); }
 }
 
 /* ---------- sampling ---------- */
@@ -2773,16 +2752,12 @@ void cam_setup(void)
 /* Levels of flowing water already looked up (until the world changes): a view
  * of it asks for the same few hundred cells again and again, each an edit-table lookup. */
 #define WLC_N 128
-RSH struct { int16_t x, z; uint8_t y, lvl : 4, flow : 4, cn[4]; } wlcs[NCORES][WLC_N];   /* flow 0: flow and cn not worked out yet (lvl 0..8 and flow 0..9 share a byte: 11 B an entry, not 12) */
-RSH uint32_t wlc_vers[NCORES];
+struct { int16_t x, z; uint8_t y, lvl : 4, flow : 4, cn[4]; } wlcs[NCORES][WLC_N];   /* flow 0: flow and cn not worked out yet (lvl 0..8 and flow 0..9 share a byte: 11 B an entry, not 12) */
+uint32_t wlc_vers[NCORES];
 #define wlc     wlcs[CORE]                  /* (each core fills its own: drawing on two cores) */
 #define wlc_ver wlc_vers[CORE]
 
-#ifdef RENDER_REC
-#define WLC_REC 1                                  /* (the recording copy shares this cache with the drawing copy but must ask the world of every water cell it meets, to record the reads) */
-#else
 #define WLC_REC 0
-#endif
 static int wlc_slot(int x, int y, int z)       /* the cache entry of a WATER cell, filled with its level */
 {
     if (wlc_ver != world_ver) {
@@ -2993,19 +2968,14 @@ static __attribute__((noinline)) void grass_patch(float wx, float wz, int lv, sa
    sun_L), of any ctop or of the window (render_frame, before the cores split), only read by the draw. A face the map clears skips
    the march; any other is marched as always. */
 #define SM_E 0.015f
-RSH uint8_t sm_tab[WIN * WIN / 2];
+uint8_t sm_tab[WIN * WIN / 2];
 #if LK_GOV
 static bool gov_smb;                       /* the sun map was rebuilt since the governor last looked (render_gov_step) */
 #endif
-RSH struct { int ox, oz, rox, roz; uint32_t ver; float L[3]; bool ok; } sm;
-RSH bool sm_uses[NCORES];                              /* this frame's check (rows) said the map is current */
-RSH bool sm_off;                                       /* a photo drawn from its shell: the shell holds no ctop, so no map (shell.c) */
-void render_photo(bool on, bool shell) { still = on; sm_off = shell; }   /* photo.c: a photo is up (on); drawn from its shell (no sun map) */
+struct { int ox, oz, rox, roz; uint32_t ver; float L[3]; bool ok; } sm;
+bool sm_uses[NCORES];                              /* this frame's check (rows) said the map is current */
 static inline bool sm_current(void)
 {
-#ifdef RENDER_REC
-    return false;                                      /* (the recording copy neither reads nor builds the shared map) */
-#endif
     return sm.ok && sun_on && sm.ox == ox && sm.oz == oz && sm.rox == rox && sm.roz == roz && sm.ver == ctop_ver &&
            fabsf(sun_L[0] - sm.L[0]) <= SM_E && fabsf(sun_L[1] - sm.L[1]) <= SM_E && fabsf(sun_L[2] - sm.L[2]) <= SM_E;
 }
@@ -3072,11 +3042,9 @@ static __attribute__((noinline)) void water_mirror(float dx, float dy, float dz,
    was given, whether the sun-shadow march shadowed it and its tile's raw colour; a shipping build compiles all of it away. */
 #ifdef LK_DEV
 #define CAPX(...) __VA_ARGS__
-#ifndef RENDER_REC                                        /* (render_rec.c includes this file: one copy of the hooks) */
 void (*render_cap_ray)(const cap_ray_t *r);
 void (*render_cap_sprite)(int i, int j);
 bool render_cap_nohud;
-#endif
 static int cap_sun, cap_marches, cap_far_steps;           /* this ray: 0 sun march not made, 1 lit, 2 shadowed; sun marches walked; far-grid cells walked */
 static bool cap_far;                                      /* this ray ended on the far view's grid */
 #else
@@ -3113,7 +3081,6 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     int face, plane, qx = h->x, qy = h->y, qz = h->z, tb = h->b, wild = -1;
     uint32_t wsh = 0;                                      /* the wild form's shape (plant_cell) */
       /* q: the air cell in front of the face; tb: the block whose picture it is; wild: a wild form's (form_px) */
-    if (h->y >= 0 && h->y < WH && in_window(h->x, h->z)) SH_RD(SHK_VOX, col_of(h->x, h->z) * WH + h->y, 0, 0);
     bool thin = (h->b == LOG || h->b == LOG_X || h->b == LOG_Z) && h->y >= 0 && h->y < WH && in_window(h->x, h->z) && (branch_r(vox[col_of(h->x, h->z) * WH + h->y]) || (vox[col_of(h->x, h->z) * WH + h->y] & BM) == LEAVES);   /* a branch, or a twig in a leaf */
     const uint8_t bf = bflag[h->b]; const bool bl = (bf & (F_LIGHT | F_GLOW)) != 0;
     bool sub = (bf & F_SUB) || is_bed(h->b) || thin || h->wh < 16;   /* small boxes (and low water) are lit by their own cell */
@@ -3143,13 +3110,11 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     s->key = (tb | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12) ^ wtone << 21;   /* (a tone: on the plane's bits) */
     s->fire = lvl ? 0 : 2;                                 /* (level 0 is in the key: no key bit for it) */
     if (lvl && !bl && qy >= 0 && qy < WH && in_window(qx, qz)) {   /* the torch, not the sky, gives this light: its warm shade */
-        SH_RD(SHK_VOX, col_of(qx, qz) * WH + qy, 0, 0);
         int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
         if ((hl > tl ? hl : tl) >= lvl) { s->fire = 1; s->key = (int)((unsigned)s->key | 1u << 31); }   /* (in the key: a patch is all firelit or all not) */
     }
     if (cl_shade && !GOV_LT(LT_CLOUD) && lvl >= sky_S && !bl && cl_shades((hx + cam.bx - cl_ox) * (1.0f / CLC) - 0.5f, (hz + cam.bz - cl_oz) * (1.0f / CLC) - 0.5f)) {
         s->k = s->k * CL_SHADE >> 8; s->key |= 1 << 30;     /* a cloud's shadow: the sun's light off, the sky's left */
-        SH_RD(SHK_VOX, col_of(qx, qz) * WH + qy, 0, 0);
         int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
         if (hl > tl) tl = hl;
         if (tl) { int k2 = s->k + lk[tl] * 3 / 4; s->k = k2 > lk[7] ? lk[7] : k2; s->key |= 1 << 29; }   /* a torch fills the shade back in, its own warm light shows */
@@ -3245,7 +3210,7 @@ static __attribute__((noinline, cold)) void shade_m(const hit_t *h, float ox, fl
 #endif
 
 static inline uint16_t miss_fog(int t) { int w = TCAP - 1 - t; return w <= 0 ? cam.fogu : w >= 32 ? cam.fogc : blend565(cam.fogu, cam.fogc, w); }   /* a fog miss: t says the daylight there */
-RSH uint16_t fog_nows[NCORES];   /* the fog colour the next colour() fades to: tinted() sets it by whether rock is overhead */
+uint16_t fog_nows[NCORES];   /* the fog colour the next colour() fades to: tinted() sets it by whether rock is overhead */
 #define fog_now fog_nows[CORE]
 static inline uint16_t color(int b, int po, int face, int k, int tg, int u, int v, int t);
 
@@ -3480,15 +3445,9 @@ static int st_why(const samp_t *A, const samp_t *B, const samp_t *C, const samp_
 
 
 #ifdef LK_PROBE
-#ifdef RENDER_REC
-extern uint32_t render_far_calls, render_far_steps, render_far_hits;
-extern int32_t render_pr_t[RW * RH];
-extern uint8_t render_pr_k[RW * RH];
-#else
 uint32_t render_far_calls, render_far_steps, render_far_hits;
 int32_t render_pr_t[RW * RH];                       /* (test only, one per ray of the last frame: where it ended, in blocks * ONE) and what it was: */
 uint8_t render_pr_k[RW * RH];                       /* 0 not traced, 1 ground, 2 sky from a ray that rises or is level, 3 sky from a ray that falls, 5 fog (a dark roofed end, a cave), 4 sky from a ray that falls so steeply it is under the lowest ground before the fog is whole (a hard edge: the made world's end with ground beyond it) */
-#endif
 /* (test only: rays that went on into the far view, the cells they stepped, the ones that ended on ground) */
 #endif
 #if LK_FAR
@@ -3520,7 +3479,6 @@ static inline bool under_rock(int x, int z, int y)     /* any solid block (not a
 static __attribute__((noinline)) bool far_trace(float ox, float oy, float oz, float dx, float dy, float dz, samp_t *s)
 {
     const float t0 = (float)LK_MAX_DIST - 0.02f, top = (float)far_top;
-    SH_RD(SHK_FARB, far_cx0, far_cz0, far_top);
     float y0 = oy + dy * t0, tin = t0;
     if (dy >= 0 ? y0 >= top : false) { FAR_COST_ADD(0, 0); return false; }
     bool ucave = false;                                             /* (probe: the ray starts under rock) */
@@ -3557,7 +3515,6 @@ static __attribute__((noinline)) bool far_trace(float ox, float oy, float oz, fl
         const float tout = xs ? tnx : tnz;
         const float yout = oy + dy * tout;
         if ((g = far_g[mz + mx]) != 0) {
-            SH_RD(SHK_FAR, mz + mx, 0, 0);
             const float H = far_hf[g >> 3];
             if ((down ? yout : yin) <= H) {                        /* under the top somewhere in the cell */
                 if (yin <= H) break;                                /* in at the side (or at the start) */
@@ -3654,7 +3611,6 @@ static inline __attribute__((always_inline)) void trace_ab(int i, int j, float a
     bool went_far = false;
 #if LK_FAR
     if (cam.far && !s->key && s->t >= TCAP) {              /* (a sky miss: on over the far ground; its own count in the cost model) */
-        SH_RD(SHK_FARB, far_cx0, far_cz0, far_top);
         if (rdy >= 0.0f && cam.ey + rdy * ((float)LK_MAX_DIST - 0.02f) >= (float)far_top) FAR_COST_ADD(0, 0);   /* (rising, and over the highest ground at the window's edge: the sky, without the call; half of a frame's far rays) */
         else {
 #ifdef LK_DEV
@@ -3710,7 +3666,7 @@ static __attribute__((noinline, cold)) void trace_m(int i, int j, samp_t *s) { t
 #endif
 #define trace_call trace_raw
 
-RSH int plot_ys0[NCORES], plot_ys1[NCORES];   /* the screen rows rows() may write (a strip's: no others exist) */
+int plot_ys0[NCORES], plot_ys1[NCORES];   /* the screen rows rows() may write (a strip's: no others exist) */
 #define plot_y0 plot_ys0[CORE]
 #define plot_y1 plot_ys1[CORE]
 
@@ -3870,9 +3826,9 @@ void render_creature_info(int type, int *tw, int *th, float *bw, float *bh, int 
 }
 
 /* Per core (drawing on two cores): */
-RSH samp_t row_bufs[NCORES][2][RW / G + 1];   /* two rows of grid corners */
-RSH uint32_t cont_gens[NCORES];               /* the frame cont_gj is from */
-RSH int cont_gjs[NCORES] RINIT({[0 ... NCORES - 1] = -1}), cont_ats[NCORES];   /* the last grid row traced (in row_buf[cont_at]): the next strip starts there */
+samp_t row_bufs[NCORES][2][RW / G + 1];   /* two rows of grid corners */
+uint32_t cont_gens[NCORES];               /* the frame cont_gj is from */
+int cont_gjs[NCORES] = {[0 ... NCORES - 1] = -1}, cont_ats[NCORES];   /* the last grid row traced (in row_buf[cont_at]): the next strip starts there */
 
 /* A new frame (or a full redraw) starts: strips drawn from here on may share the grid row between
    them. whole: all of the view is drawn this time, so moving water in it is found again. */
@@ -3930,13 +3886,6 @@ static void sm_entry(const uint8_t *M, const sm_steps_t *S, int u, int v)   /* t
 
 static void sm_build(void)
 {
-#ifdef RENDER_REC
-    return;
-#endif
-    if (sm_off) { sm.ok = false; return; }
-#ifdef LK_NOSUNMAP                                         /* measurement only (hal_shell.c): every face marches, so every cell its march reads is known */
-    sm.ok = false; return;
-#endif
     if (!sun_on) { sm.ok = false; return; }
     if (sm_current()) { if (ctop_any) { memset(ctop_bits, 0, sizeof ctop_bits); ctop_any = false; } return; }
     _Static_assert(sizeof row_bufs[0] >= WIN * WIN, "the sun map's scratch");
@@ -4252,7 +4201,7 @@ static inline __attribute__((always_inline)) uint16_t sky_over(int i, int j, uin
    the row sticks out of the rows being drawn (each pixel row is tested then). coarse: a constant, the corners share a face and a
    light (flat4) and the cell is not water: its rays are never traced. ci: the cloud corners' index of the cell's left corner
    (they are every G rays), cs: their step across the cell. */
-#if LK_FINE && !defined(RENDER_REC)
+#if LK_FINE
 #define FINE_ON 1
 _Static_assert(LK_SCALE == 2, "LK_FINE: the patch is pixels of a 2x2-pixel ray");
 /* The centre patch, in rays: LK_FINE pixels wide (3/4 of that high) round the middle of the view, on coarse cells' edges. A cell inside it (when the
@@ -4264,7 +4213,7 @@ _Static_assert(LK_SCALE == 2, "LK_FINE: the patch is pixels of a 2x2-pixel ray")
 #define FRY0 (((RH / 2 - LK_FINE * 3 / 16) / CG) * CG)
 #define FRY1 (RH - FRY0)
 _Static_assert(FRX1 - FRX0 <= 64, "LK_FINE: a row of the patch is one 64-bit word");
-RSH uint64_t fine_bits[FRY1 - FRY0];                   /* by ray row from FRY0: bit n is ray FRX0 + n */
+uint64_t fine_bits[FRY1 - FRY0];                   /* by ray row from FRY0: bit n is ray FRX0 + n */
 static inline bool fine_cell(int i0, int j0, int S) { return i0 >= FRX0 && i0 + S <= FRX1 && j0 >= FRY0 && j0 + S <= FRY1 ; }
 static inline void fine_mark(int i0, int j0, int S, bool on)
 {
@@ -4627,14 +4576,8 @@ static inline __attribute__((always_inline)) int wat(const samp_t *row, int n)  
 #define FINE_GOV_BOX(k, gc) 0
 #endif
 
-#ifdef RENDER_REC
-static int rec_ka, rec_kb = RW / CG;                             /* the cells of a row of coarse cells drawn now (render_rec_slice): [ka, kb) */
-#define COARSE_K0 rec_ka
-#define COARSE_K1 rec_kb
-#else
 #define COARSE_K0 0
 #define COARSE_K1 (RW / CG)
-#endif
 
 static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int gc, samp_t *top_row, samp_t *bot_row, unsigned rmask, bool map, bool part)
 {
@@ -4676,13 +4619,6 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
         }
     }
     uint8_t sw[NF + 1];                                          /* water's clearness at the corners, spread over ~5 corners (a drop in the floor fades, not steps) */
-#ifdef RENDER_REC
-    for (int n = 2 * k0; n <= 2 * k1; n++) {                     /* the same taps, read where they are (the ends repeated), for the corners of the cells drawn only */
-        int t[5];
-        for (int d = -2; d <= 2; d++) { int m = n + d; m = m < 0 ? 0 : m > NF ? NF : m; t[d + 2] = wat(top_row, m) + wat(bot_row, m); }
-        sw[n] = (uint8_t)((t[0] + 2 * (t[1] + t[2] + t[3]) + t[4]) >> 4);
-    }
-#else
     {
         uint8_t wsp[NF + 1 + 4];                                 /* both lines' clearness at each corner, the ends repeated twice: the five taps (weights 1 2 2 2 1) are then plain reads */
         int lo = 64;
@@ -4693,7 +4629,6 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
             for (int n = 0; n <= NF; n++) sw[n] = (uint8_t)((wsp[n] + 2 * (wsp[n + 1] + wsp[n + 2] + wsp[n + 3]) + wsp[n + 4]) >> 4);   /* (weights sum 8; two lines) */
         }
     }
-#endif
     const uint8_t *cat = 0, *cab = 0, *cmt = 0, *cmb = 0;       /* the clouds at the corners (top line, bottom line), and the middle line's: the mean of the two */
     uint8_t mal[NF + 1], mmx[NF + 1];
     bool mready = false;
@@ -4888,53 +4823,6 @@ LK_HOT void render_rows(uint16_t *fb, int y0, int y1)
 #endif
 }
 
-#ifdef RENDER_REC
-/* The recorder's slice of one row of coarse cells (8 view rows): from cell ka on, as many cells as fit `budget` instructions when a cell with water costs
-   `cw` and a dry one `cd` (water at the finest level is 50 times dearer: a band can take 15 M instructions, a frame holds 1.9 M). The cells' corners are
-   traced as the slice grows, then the two each side the clearness taps read. At least one cell is drawn when `must` (else none, if the room is too small for the first). Returns the cell after the last; *nd and *nw
-   count the dry and the wet cells drawn. The picture and the cells read are those of the whole row (render_rows): the same rays, only fewer at a time. */
-int render_rec_slice(uint16_t *fb, int y0, int ka, int budget, int cd, int cw, int *nd, int *nw, bool must)
-{
-    enum { NC = RW / CG };
-    cam_setup();
-    const int ch = LK_SCALE * CG, gj = (y0 - VY) / ch;
-    plot_y0 = y0; plot_y1 = y0 + ch;
-    pc_sync(rgen + world_ver * 0x9E3779B1u);
-    const int core = CORE;
-    sm_uses[core] = sm_current();
-    samp_t (*row_buf)[RW / G + 1] = row_bufs[core];
-    samp_t *top_row = row_buf[0], *bot_row = row_buf[1];
-    int tc = ka > 2 ? ka - 2 : 0, kb = ka, cost = 0;
-    *nd = *nw = 0;
-    for (;;) {
-        for (; tc <= (kb + 1 < NC ? kb + 1 : NC); tc++) {      /* (the corners of cell kb) */
-            trace_call(tc * CG, gj * CG, false, &top_row[2 * tc]);
-            trace_call(tc * CG, (gj + 1) * CG, false, &bot_row[2 * tc]);
-            if (tc < NC) top_row[2 * tc + 1].t = bot_row[2 * tc + 1].t = -1;
-        }
-        if (kb >= NC) break;
-        bool wet = top_row[2 * kb].wa < 32 || top_row[2 * kb + 2].wa < 32 || bot_row[2 * kb].wa < 32 || bot_row[2 * kb + 2].wa < 32;
-        int c = wet ? cw : cd;
-        if ((kb > ka || !must) && cost + c > budget) break;
-        cost += c; kb++; if (wet) ++*nw; else ++*nd;
-    }
-    for (; tc <= (kb + 2 < NC ? kb + 2 : NC); tc++) {
-        trace_call(tc * CG, gj * CG, false, &top_row[2 * tc]);
-        trace_call(tc * CG, (gj + 1) * CG, false, &bot_row[2 * tc]);
-        if (tc < NC) top_row[2 * tc + 1].t = bot_row[2 * tc + 1].t = -1;
-    }
-    if (kb == ka) return ka;                                    /* (must false and the room too small for even one cell: nothing drawn) */
-    unsigned rmask = 0;
-    for (int k = 0; k < nvis; k++)
-        if (vis[k].jj1 > gj * CG && vis[k].jj0 < (gj + 1) * CG) rmask |= 1u << k;
-    rec_ka = ka; rec_kb = kb;
-    coarse_row(fb, gj, top_row, bot_row, rmask, false, false);
-    rec_ka = 0; rec_kb = NC;
-    cont_gens[core] = rgen - 1;                                 /* (the row buffers hold a slice: no strip continues from them) */
-    g_gfx.px += (uint32_t)(LK_VIEW_W * ch * (kb - ka) / NC);
-    return kb;
-}
-#endif
 
 /* While moving water is in view, its texture's step: the view redraws as it moves. */
 uint32_t render_water_sig(void) { return flow_drawn ? (wanim & 7) + 1 : 0; }
@@ -4956,7 +4844,7 @@ size_t render_ram(void)
 #else
     const size_t fine_ram = 0;
 #endif
-    return fine_ram + sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_q + sizeof wall_col + sizeof wall_hot + sizeof wall_breath + sizeof wall_drawn + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof fixed_pool + sizeof fixed_at + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
+    return fine_ram + sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_q + sizeof wall_col + sizeof wall_hot + sizeof wall_breath + sizeof wall_drawn + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof fixed_pool + sizeof fixed_at + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
            sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_mask + sizeof wx_rows + sizeof wx_masked + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens + sizeof aomemo + sizeof gov_lvl + sizeof gov_far + sizeof far_fog + GOV_RAM + sizeof sm_tab + sizeof sm + sizeof sm_uses;
 }
 

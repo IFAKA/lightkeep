@@ -13,7 +13,6 @@
  * edits, so light sources are found by scanning the edit table; light is
  * flooded through non-opaque cells.
  */
-#define LK_WORLD_C 1                       /* (world.h: under LK_SHELLREC edit_find is hooked inside here) */
 #include "lightkeep.h"
 
 uint8_t  vox[WIN * WIN * WH];
@@ -812,7 +811,6 @@ static void far_rc(rf_t *rc) { for (int i = 0; i < 8; i++) { rc->gx[i] = 0x7ffff
 
 void far_reset(void) { render_gov_forget(); fj_n = 0; fj_made = 0; far_ver++; memset(far_g, 0, sizeof far_g); far_made = far_busy = far_full = false; far_top = SEA + 1; far_cur = far_age = 0; }
 
-void far_shell(int cx0, int cz0, int top) { far_reset(); far_cx0 = cx0; far_cz0 = cz0; far_top = top; }
 
 int far_ready(void) { return far_full || (far_made && !far_busy); }
 int far_empty(void) { int n = 0; for (int i = 0; i < FAR_C * FAR_C; i++) n += far_g[i] == 0; for (int i = 0; i < fj_n; i++) n -= far_g[fj[i].slot] == 0;
@@ -940,8 +938,8 @@ bool edit_pack(edit_t *e, int x, int y, int z, int b)
     if (!ech_ready) edit_chunks_free();
     int cx = (x - (x & 15)) / 16, cz = (z - (z & 15)) / 16, free_ = -1;
     unsigned h = hash4(cx, 0, cz, 43);
-    for (int n = 0; n < EDIT_CHUNKS - EDIT_OVCH; n++) {
-        int i = (int)((h + (unsigned)n) % (EDIT_CHUNKS - EDIT_OVCH));
+    for (int n = 0; n < EDIT_CHUNKS; n++) {
+        int i = (int)((h + (unsigned)n) % (EDIT_CHUNKS));
         if (edit_cx[i] == cx && edit_cz[i] == cz) { free_ = i; break; }
         if (edit_cx[i] == CH_NEVER) { if (free_ < 0) free_ = i; break; }
         if (!ecn[i] && free_ < 0) free_ = i;
@@ -953,7 +951,6 @@ bool edit_pack(edit_t *e, int x, int y, int z, int b)
 }
 
 static int  nwater;                        /* edits holding water: flowing, or a source */
-static int ov_base = -1;                   /* a shell photo's edits are appended from here (edits_overlay) */
 static bool wet_edit(int b) { return b == WATER || b > WFLOW; }
 
 /* Every change to an edit goes through here or edit_changed: the next save writes what changed. */
@@ -972,7 +969,7 @@ static bool edit_set(int x, int y, int z, int b)
             return true;
         }
     }
-    if (nedits >= LK_EDIT_CAP - EDIT_SPARE || !edit_pack(&edits[nedits], x, y, z, b)) return false;   /* edit memory full (the spare is a photo's) */
+    if (nedits >= LK_EDIT_CAP || !edit_pack(&edits[nedits], x, y, z, b)) return false;   /* edit memory full (the spare is a photo's) */
     nwater += wet_edit(b);
     edits[nedits].next = ebucket[k];
     edit_changed(&edits[nedits]);
@@ -982,7 +979,6 @@ static bool edit_set(int x, int y, int z, int b)
 
 edit_t *edit_find(int x, int y, int z)
 {
-    SH_RD(SHK_EDIT, x, y, z);
     for (int i = ebucket[ebucket_of(x, z)]; i; i = edits[i - 1].next)
         if (edit_x(&edits[i - 1]) == x && edit_z(&edits[i - 1]) == z && edits[i - 1].y == y) return &edits[i - 1];
     return 0;
@@ -1047,7 +1043,7 @@ void world_reset(uint32_t seed)
 #if LK_FAR
     far_reset();
 #endif
-    nedits = nwater = 0; ov_base = -1;
+    nedits = nwater = 0;
     memset(ebucket, 0, sizeof ebucket);
     edit_chunks_free();
     edits_saved();
@@ -1080,7 +1076,6 @@ static int     lt_x0, lt_z0;                /* its first column */
  * cell's offset in the box, 5 bits an axis, and goes ring by ring, so a cell's steps are the ring's. */
 static uint16_t lq[3304];                  /* cells within LIGHT_R steps: at most 3303 */
 static uint8_t  lvis[(LIGHT_N * LIGHT_N * LIGHT_N + 7) / 8];
-_Static_assert(sizeof lq >= SHELL_Q_NEED && sizeof lvis >= SHELL_V_NEED, "the light flood's scratch holds a shell photo's recording tables (shell.c)");
 static inline int light_fade(int d) { return 7 - d / 2; }
 #ifdef LK_HOTEL
 #define HL_FADE(d) (7 - (d))                       /* HOTEL's lamp: strong at the player, a level a block, 1 at 6 blocks */
@@ -1905,7 +1900,7 @@ bool set_wall_torch(int x, int y, int z, int wall)
 bool set_door(int x, int y, int z, int s)
 {
     if (y < 1 || y + 1 >= WH || !in_window(x, z)) return false;
-    if (nedits + !edit_find(x, y, z) + !edit_find(x, y + 1, z) > LK_EDIT_CAP - EDIT_SPARE) return false;
+    if (nedits + !edit_find(x, y, z) + !edit_find(x, y + 1, z) > LK_EDIT_CAP) return false;
     for (int k = 0; k < 2; k++) {
         set_block(x, y + k, z, DOOR);
         edit_t *d = edit_find(x, y + k, z);
@@ -2444,52 +2439,6 @@ void world_waiting(int *crops, int *saplings)
     }
 }
 
-
-/* ---------- a photo's visible shell (shell.c) ---------- */
-
-/* The window is not being made (a load): else the recorder waits. Light work and streaming rows pending stay as they are, the world as the live
- * view shows it (nothing runs them in the camera; a flush would change the world under a picture that is not redrawn). The recorder keeps its
- * tables in the light flood's scratch, which nothing uses while the camera is up. */
-bool world_quiet(void)
-{
-    return !ld.on;
-}
-
-void world_scratch(uint8_t **q, size_t *qn, uint8_t **v, size_t *vn)
-{
-    *q = (uint8_t *)lq; *qn = sizeof lq; *v = lvis; *vn = sizeof lvis;
-}
-
-/* A shown shell photo's edits: the table is swapped for the edits the shell holds (the live ones are hidden by an empty hash, the
- * shell's are appended after them); the photo's drawing asks edit_find as it did when the photo was taken. */
-void edits_overlay(const sedit_t *l, int n, uint16_t *save)
-{
-    int base = nedits, nch = 0;                            /* (n <= EDIT_SPARE and the live edits stop EDIT_SPARE short of the table's end: it fits; the chunks are the reserved ones) */
-    for (int i = 0; i < n; i++) {
-        int x = ox + l[i].x, z = oz + l[i].z, cx = (x - (x & 15)) / 16, cz = (z - (z & 15)) / 16, k = 0;
-        while (k < nch && !(edit_cx[EDIT_CHUNKS - EDIT_OVCH + k] == cx && edit_cz[EDIT_CHUNKS - EDIT_OVCH + k] == cz)) k++;
-        if (k == nch) { edit_cx[EDIT_CHUNKS - EDIT_OVCH + k] = (int16_t)cx; edit_cz[EDIT_CHUNKS - EDIT_OVCH + k] = (int16_t)cz; nch++; }
-        edits[nedits++] = (edit_t){0, l[i].b, (uint8_t)((x & 15) << 4 | (z & 15)), l[i].y, (uint16_t)(EDIT_CHUNKS - EDIT_OVCH + k)};
-    }
-    memcpy(save, ebucket, sizeof ebucket);
-    memset(ebucket, 0, sizeof ebucket);
-    for (int i = base; i < nedits; i++) {
-        unsigned k = ebucket_of(edit_x(&edits[i]), edit_z(&edits[i]));
-        edits[i].next = ebucket[k];
-        ebucket[k] = (uint16_t)(i + 1);
-    }
-    ov_base = base;
-    edit_gen++; world_ver++;
-}
-
-void edits_overlay_end(const uint16_t *save)
-{
-    if (ov_base < 0) return;
-    nedits = ov_base; ov_base = -1;
-    memcpy(ebucket, save, sizeof ebucket);
-    edit_gen++; world_ver++;
-}
-bool edits_overlaid(void) { return ov_base >= 0; }
 
 size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof ctop_bits + sizeof ctop_any + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
                               sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld + sizeof ar + sizeof ar_walls + sizeof ar_catch + sizeof ar_strip + 4 * sizeof ar_sx0 + sizeof world_fog + sizeof world_progressive

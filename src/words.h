@@ -15,4 +15,11 @@ int  words_complete(int kind, const char *pre, int n, int alt, char *out, int *c
 int  words_rank(int kind, const char *pre, int n, const char *w);   /* w's alt among those, -1 = not one */
 char words_next(char prev);                /* the likeliest letter after prev (anything else: the first letter) */
 
+/* ---------- letter codes (words.c): 5 bits per letter, to share worlds and race times ---------- */
+void code_text(uint32_t v, int nchar, char *out);   /* 5 bits per letter */
+bool code_parse(const char *s, int nchar, uint32_t *v);
+extern const char code_chars[33];
+uint32_t race_code(uint32_t day, uint32_t secs);    /* 20-bit proof of a race time */
+#define RACE_GRACE 2                                /* days after the race a friend's console still accepts its code */
+
 #endif /* LK_WORDS_H */

@@ -1,11 +1,10 @@
 /*
- * save.c - world slots 1..3 and the player profile (slot 0: settings, album,
+ * save.c - world slots 1..3 and the player profile (slot 0: settings, found items,
  * parents' limit), through the host's storage service (files on the Mac,
  * littlefs on the board's flash). A world save is a header (meta with the
  * pets, player, inventory), the edit table, the graves, then the places and
  * the way back (guide.c; older saves end before either): the terrain itself
- * is regenerated from the seed. The photos are not in it: they have blobs of
- * their own (photo.c).
+ * is regenerated from the seed.
  */
 #include "lightkeep.h"
 
@@ -128,7 +127,6 @@ static bool write_log(int slot, uint32_t *log, uint32_t *snap, uint32_t *len)
 bool save_world(int slot)
 {
     if (slot < 1 || slot >= SVC_SLOTS) return false;
-    photos_live();                         /* never save a photo's blocks as the world's */
     save_hdr_t h;
     memset(&h, 0, sizeof h);
     h.h.magic = SAVE_MAGIC; h.h.size = sizeof h; h.h.nedits = (uint32_t)nedits;
@@ -169,7 +167,7 @@ static size_t read_hdr(int slot, save_hdr_t *h, size_t *n)
 {
     *n = svc_load_open(slot);
     memset(h, 0, sizeof *h);
-    if (*n < sizeof h->h || !svc_load_read(&h->h, sizeof h->h) || h->h.nedits > LK_EDIT_CAP - EDIT_SPARE) return 0;
+    if (*n < sizeof h->h || !svc_load_read(&h->h, sizeof h->h) || h->h.nedits > LK_EDIT_CAP) return 0;
     if (h->h.magic == SAVE_MAGIC2 && h->h.size == sizeof h->h && *n >= sizeof h->h + h->h.nedits * sizeof(edit2_t))
         return sizeof h->h + h->h.nedits * sizeof(edit2_t);
     if ((h->h.magic == SAVE_MAGIC || h->h.magic == SAVE_MAGIC3) && h->h.size == sizeof *h && *n >= sizeof *h &&
@@ -238,7 +236,6 @@ bool load_world(int slot)
     nedits = (int)h.nedits;
     edits_rebuild();
     L.log = hh.log; L.snap = hh.snap; L.len = h.magic != SAVE_MAGIC2 ? hh.len : 0;   /* an old save: a snapshot at its next save */
-    photos_read();
     memset(&P, 0, sizeof P);
     P.x = h.x; P.y = h.y; P.z = h.z; P.yaw = h.yaw; P.pitch = h.pitch;
     P.hp = h.hp; P.food = h.food;
@@ -266,7 +263,7 @@ void settings_load(void)
 
 void settings_save(void)
 {
-    if (scr == SC_SETTINGS || scr == SC_PARENT || scr == SC_WARDROBE) trail(TK_SETTING, scr);   /* a choice, not the game's own saves */
+    if (scr == SC_SETTINGS || scr == SC_PARENT) trail(TK_SETTING, scr);   /* a choice, not the game's own saves */
     struct { uint32_t magic; settings_t s; } f = {SET_MAGIC, S};
     if (svc_save_open(0)) { svc_save_write(&f, sizeof f); svc_save_close(); }
 }

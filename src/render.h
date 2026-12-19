@@ -20,13 +20,6 @@ void render_gov_forget(void);              /* the view is another one (a new wor
 void render_gov_back(void);                /* a whole redraw is coming that nothing looked at (the camera's flash): back to the level that last fitted */
 void render_frame(bool whole);             /* a frame starts drawing (whole: all of the view) */
 void view_fade(uint16_t *fb, int y0, int y1, int k);   /* those rows toward black: k of 30 is how much is left (0 = black) */
-void render_hold(bool on, int wet, int snow, int t, float x, float y, float z);   /* a photo's weather held (on), or live again (off; wet >= 0: those numbers back) */
-void render_hold_get(int *wet, int *snow, int *t);
-void render_photo(bool on, bool shell);    /* a photo is up: no live fish, small creatures, signs; shell: no sun map (the window holds no ctop) */
-void render_rec_frame(void);               /* render_rec.c: the drawing's second copy, for a photo's shell (shell.c) */
-void render_rec_band(uint16_t *fb, int y0, int y1);
-int render_rec_slice(uint16_t *fb, int y0, int ka, int budget, int cd, int cw, int *nd, int *nw, bool must);   /* render_rec.c: one row of cells from cell ka on, as many as fit budget (at least one if must); returns the next cell */
-void render_rec_band_end(uint16_t *fb, int y0, int y1);   /* the weather over a band drawn in slices */
 void view_weather(uint16_t *fb, int y0, int y1);   /* rain or snow over those rows, while a front is over you */
 void view_hurt(uint16_t *fb, int y0, int y1, int k);   /* a hit: those rows' edges toward red, k of 32 at the rim */
 void pick(float reach, hit_t *h);                 /* the block under the crosshair */
@@ -63,16 +56,20 @@ void fx_tick(void);                        /* every frame of play */
 uint32_t fx_sig(void);                     /* bits in the air: the view redraws */
 uint32_t weather_sig(void);                /* rain or snow falling over the view: it redraws */
 
-/* ---------- hats (render.c draws them on pets and in the wardrobe) ---------- */
-enum { HAT_NONE, HAT_CAP, HAT_FLOWERS, HAT_PARTY, HAT_BOW, HAT_TOP, HAT_CROWN,
-       HAT_BUBBLE, HAT_FROST, HAT_GOLD,                   /* gifts of the lights: the sunken ruin, the frost shrine, a golden light */
-       HAT_BEANIE, HAT_CHEF, HAT_PIRATE, HAT_SUNHAT, HAT_VIKING, HAT_LEAF, HAT_WIZARD, HAT_HALO,   /* photo requests, in this order */
-       NHAT };
-#define HAT_REQ0 HAT_BEANIE
-extern const char *const hat_name[NHAT];
-bool hat_unlocked(int h);
-int  hat_need(int h);
-void draw_creature(uint16_t *fb, int x, int y, int sc, int type, const pet_t *pet, int hat, bool shadow);   /* type 0 = the player; pet: a pet's own looks, NULL a typical wild one */
+/* ---------- the eye (render.c draws what it sees) ---------- */
+typedef struct {
+    float   x, y, z, yaw, pitch;           /* the eye */
+    bool    me;                            /* the player is in the picture: */
+    float   mx, my, mz, myaw;              /* standing here, facing this way */
+    float   th;                            /* the lens: tan of half the view's width (the map: half its width in blocks) */
+    bool    map;                           /* the map view: all rays one way (isometric), only the cells in box */
+    int16_t box[6];                        /* x0, y0, z0, x1, y1, z1 (x1, y1, z1 left out) */
+} eye_t;
+void view_eye(eye_t *e);                   /* the player's eyes, or the title's camera (lightkeep.c) */
+void map_eye(eye_t *e, float cx, float cz, int half, float yaw, float el);   /* the map view of the cells around cx, cz (render.c) */
+extern const eye_t *eye_over;              /* set (the map tool): the view instead of view_eye's */
+
+void draw_creature(uint16_t *fb, int x, int y, int sc, int type, const pet_t *pet, bool shadow);   /* type 0 = the player; pet: a pet's own looks, NULL a typical wild one */
 
 #ifdef LK_DEV
 /* Frame capture (developer builds only; checks/hal_capture.c). Set render_cap_ray and every ray the draw traces reports itself; render_cap_sprite

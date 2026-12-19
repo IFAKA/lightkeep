@@ -142,3 +142,37 @@ char words_next(char prev)
     if (prev >= 'A' && prev <= 'Z') return next_letter[prev - 'A' + 1];
     return next_letter[0];
 }
+
+/* ---------- letter codes: 5 bits per letter, no 0/O or 1/I to mix up ---------- */
+
+const char code_chars[33] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+void code_text(uint32_t v, int nchar, char *out)
+{
+    for (int i = nchar - 1; i >= 0; i--) { out[i] = code_chars[v & 31]; v >>= 5; }
+    out[nchar] = 0;
+}
+
+bool code_parse(const char *s, int nchar, uint32_t *v)
+{
+    uint32_t r = 0;
+    for (int i = 0; i < nchar; i++) {
+        int k = 0;
+        while (k < 32 && code_chars[k] != s[i]) k++;
+        if (k == 32) return false;
+        r = r << 5 | (uint32_t)k;
+    }
+    *v = r;
+    return true;
+}
+
+/* A race time comes with a code made from the day and the time, so a friend's
+ * console can tell a real time from a made-up one (offline, like the checksum
+ * in an old password). */
+uint32_t race_code(uint32_t day, uint32_t secs)
+{
+    uint32_t h = day * 2654435761u ^ (secs + 0x51u) * 2246822519u ^ 0xC0DE5EEDu;
+    h = (h ^ (h >> 15)) * 2246822519u;
+    h = (h ^ (h >> 13)) * 3266489917u;
+    return (h ^ (h >> 16)) & 0xFFFFFu;
+}

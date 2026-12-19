@@ -338,16 +338,6 @@ int main(int argc, char **argv)
     CHECK(moved == 0, "VIEW MOTION: CALM holds the hand still (%d changes)", moved);
     CHECK(P.bob_y > -0.01f, "and the eye level (bob %.3f)", P.bob_y);
     S.motion = 0;
-    /* the camera: no hand in a picture */
-    menu_open(SC_CAMERA, 0);
-    idle(3);
-    int skin3 = 0;
-    for (int y = VY + LK_VIEW_H - 48; y < VY + LK_VIEW_H; y++)
-        for (int x = VX + LK_VIEW_W - 48; x < VX + LK_VIEW_W; x++) skin3 += lcd[y * SCREEN_W + x] == skin;
-    CHECK(skin3 == 0, "no hand in the camera's picture (%d)", skin3);
-    menu_pop();
-    idle(2);
-
     /* ---------- the dark's glint: a full trap's pale bits and a tame creature's gold rise from the cell and go out ---------- */
     {
         int gx = ffloor(P.x + fcos(P.yaw) * 3), gz = ffloor(P.z + fsin(P.yaw) * 3), gy = ffloor(P.y + 1);

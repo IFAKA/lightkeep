@@ -401,7 +401,6 @@ void sky_tick(uint32_t frame)
         float dx = (float)M.star_x + 0.5f - P.x, dz = (float)M.star_z + 0.5f - P.z;
         if (M.star_made && dx * dx + dz * dz <= (float)(FIND_R * FIND_R)) {   /* found */
             M.star_on = 0; M.stars_found++; SES.star_found++;
-            album_find(AL_PLACE, PL_STAR);
             sfx(SFX_WONDER);
             toast_now("THE FALLEN STAR!", "A GEM INSIDE");
             int k, gx, gz;

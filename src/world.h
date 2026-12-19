@@ -10,8 +10,6 @@
 typedef struct { uint16_t next; uint8_t b, xz; uint16_t y : 6, ch : 10; } edit_t;
 _Static_assert(sizeof(edit_t) == 6 && WH <= 64, "an edit is 6 bytes: y in 6 bits");
 #define EDIT_CHUNKS 1024                   /* chunks holding edits at once (ch's 10 bits) */
-#define EDIT_SPARE  128                    /* edits and ... */
-#define EDIT_OVCH   16                     /* ... chunks (the last ones) the live world never takes: a shell photo's edits are laid there (shell.c EMAX <= EDIT_SPARE, a window of 48 is at most 4 x 4 chunks), so showing a photo cannot run out of room */
 extern int16_t edit_cx[EDIT_CHUNKS], edit_cz[EDIT_CHUNKS];
 static inline int edit_x(const edit_t *e) { return edit_cx[e->ch] * 16 + (e->xz >> 4); }
 static inline int edit_z(const edit_t *e) { return edit_cz[e->ch] * 16 + (e->xz & 15); }
@@ -29,19 +27,6 @@ static inline int edit_block(int b) { return b > WFLOW ? WATER : b > WTORCH && b
 edit_t *edit_find(int x, int y, int z);
 
 extern uint8_t  vox[WIN * WIN * WH];
-/* Measurement only (hal_shell.c, LK_SHELLREC): every read of the world's cells and columns by the drawing is reported, so the cells a
-   photo's picture needs are known exactly. Compiled away in every other build. */
-enum { SHK_VOX, SHK_COLH, SHK_COLHD, SHK_LOOK, SHK_WET, SHK_EDIT, SHK_WCOL, SHK_CTOP, SHK_FAR, SHK_FARB };   /* FAR: a = the far grid's slot read with something in it; FARB: the ring's corner and top (once a ray goes far) */
-#ifdef LK_SHELLREC
-extern void (*sh_rd)(int kind, int a, int b, int c);   /* VOX: a = the cell's index (column * WH + y); EDIT: a, b, c = x, y, z; the others: a = the column */
-#define SH_RD(k, a, b, c) ((void)(sh_rd ? (sh_rd(k, a, b, c), 0) : 0))
-#else
-#define SH_RD(k, a, b, c) ((void)0)
-#endif
-#if defined(LK_SHELLREC) && !defined(LK_WORLD_C)
-static inline edit_t *edit_find_h(int x, int y, int z) { SH_RD(SHK_EDIT, x, y, z); return edit_find(x, y, z); }
-#define edit_find edit_find_h              /* (the recording copy of the drawing asks of every edit; world.c's own are asked inside) */
-#endif
 #define SKY_R  6                           /* skylight reaches this far sideways (blocks) */
 extern uint8_t  colh[WIN * WIN], colhd[WIN * WIN][SKY_R], ctop[WIN * WIN];   /* ctop: highest block of any kind + 1 */
 extern uint32_t ctop_ver;
@@ -72,7 +57,6 @@ static inline int get(int x, int y, int z)
     if (y >= WH) return AIR;
     if (!in_window(x, z)) return BEDROCK;
     if (ar_walls && ((unsigned)(x - ox - win_cut[0]) >= (unsigned)(WIN - win_cut[0] - win_cut[1]) || (unsigned)(z - oz - win_cut[2]) >= (unsigned)(WIN - win_cut[2] - win_cut[3]))) return BEDROCK;
-    SH_RD(SHK_VOX, col_of(x, z) * WH + y, 0, 0);
     return cell_id(vox[col_of(x, z) * WH + y]);
 }
 
@@ -99,10 +83,10 @@ enum { LOOK_DRY = 1, LOOK_COLD = 2, LOOK_LUSH = 3 };       /* bits 0-1: its gras
                                                               flower on it is a mushroom (cover_column: the rot's fruit) */
 #define LOOK_BURNT 8                                       /* a fire's: the ground black, its dead wood charred */
 extern uint8_t clook[WIN * WIN / 2], gen_look, cwet[WIN * WIN / 4], gen_wet;
-static inline int col_wet(int x, int z) { int c = col_of(x, z); SH_RD(SHK_WET, c, 0, 0); return cwet[c >> 2] >> ((c & 3) << 1) & 3; }   /* 0 dry .. 3 at a shore */
-static inline int col_look(int x, int z) { int c = col_of(x, z); SH_RD(SHK_LOOK, c, 0, 0); return clook[c >> 1] >> ((c & 1) << 2) & 15; }
+static inline int col_wet(int x, int z) { int c = col_of(x, z);return cwet[c >> 2] >> ((c & 3) << 1) & 3; }   /* 0 dry .. 3 at a shore */
+static inline int col_look(int x, int z) { int c = col_of(x, z);return clook[c >> 1] >> ((c & 1) << 2) & 15; }
 static inline bool is_mushroom(int b, int x, int z) { return b >= FLOWER_R && b <= FLOWER_W && in_window(x, z) && (col_look(x, z) & LOOK_DEAD); }
-static inline int colh_at(int x, int z) { if (!in_window(x, z)) return WH; SH_RD(SHK_COLH, col_of(x, z), 0, 0); return colh[col_of(x, z)]; }
+static inline int colh_at(int x, int z) { if (!in_window(x, z)) return WH;return colh[col_of(x, z)]; }
 
 /* A wild plant's form, from its place (no block of its own: a flower block's picture, as the mushroom's). Plants vary
    along two axes, size and cheap-soft against costly-tough leaves (Diaz et al. 2016), and their life form follows the
@@ -151,7 +135,6 @@ static inline int plant_form(int b, int x, int y, int z)   /* PF_* of a flower b
 {
     if (b < FLOWER_R || b > FLOWER_W || !in_window(x, z)) return PF_FORB;
     int c = col_of(x, z);
-    SH_RD(SHK_LOOK, c, 0, 0); SH_RD(SHK_WET, c, 0, 0); SH_RD(SHK_COLH, c, 0, 0); if (y > 0) SH_RD(SHK_VOX, c * WH + y - 1, 0, 0);
     return plant_form_of(clook[c >> 1] >> ((c & 1) << 2) & 15, plant_class(x, y, z), cwet[c >> 2] >> ((c & 3) << 1) & 3, colh[c] > y,
                          y > 0 && cell_id(vox[c * WH + y - 1]) == SAND, x, z);
 }
@@ -166,11 +149,9 @@ static inline int plant_form(int b, int x, int y, int z)   /* PF_* of a flower b
  * under trees do not go black. */
 static inline int sky_side(int c, int y)    /* sideways only */
 {
-    SH_RD(SHK_COLH, c, 0, 0);
     if (y >= colh[c]) return 0;
     const uint8_t *d = colhd[c];
     int r = 0;
-    SH_RD(SHK_COLHD, c, 0, 0);
     while (r < SKY_R && y < d[r]) r++;
     return r + 1;
 }
@@ -180,7 +161,7 @@ static inline int sky_at(int x, int y, int z)
     if (!in_window(x, z)) return 0;
     int c = col_of(x, z), best = sky_side(c, y);
     const uint8_t *v = &vox[c * WH];
-    for (int k = 1; k < best && y + k < WH && (SH_RD(SHK_VOX, c * WH + y + k, 0, 0), !(code_flags(v[y + k]) & F_OPAQUE)); k++) {
+    for (int k = 1; k < best && y + k < WH && !(code_flags(v[y + k]) & F_OPAQUE); k++) {
         int s = sky_side(c, y + k) + k;
         if (s < best) best = s;
     }
@@ -211,7 +192,6 @@ static inline int held_at(int x, int y, int z)
 static inline int light_at(int x, int y, int z)
 {
     if (y < 0 || y >= WH || !in_window(x, z)) return 0;
-    SH_RD(SHK_VOX, col_of(x, z) * WH + y, 0, 0);
     int s = sky_at(x, y, z), t = cell_light(vox[col_of(x, z) * WH + y]), l = s > SKY_R ? 0 : sky_S - s;
     int h = held_at(x, y, z);
     if (h > t) t = h;
@@ -335,7 +315,6 @@ void far_step(float px, float pz, int on);     /* (on: the governor draws the fa
 int  far_ready(void);                      /* the grid is whole (since it was last made from nothing: a moving ring's new row does not undo it) */
 int  far_empty(void);                      /* (test) cells not made yet */
 void far_reset(void);                      /* forget the grid (a new world) */
-void far_shell(int cx0, int cz0, int top);  /* a photo's shell: an empty grid at this corner (its cells are put in far_g; far_reset after: the update makes it again) */
 static inline int far_slot(int cx, int cz) { int a = cx % FAR_C, b = cz % FAR_C; return (b < 0 ? b + FAR_C : b) * FAR_C + (a < 0 ? a + FAR_C : a); }
 #else
 int  far_job_n(void);                       /* (LK_FAR=0: world.c has a stub; the governor's budget still asks) */
@@ -370,15 +349,7 @@ bool crop_flooded(int x, int y, int z);    /* a crop there (y its cell) under a 
 #define AWAY_MAX    20                      /* world years at most for one return (a quarter of the ages' swing) */
 void world_waiting(int *crops, int *saplings);   /* growing now: crops anywhere, saplings in the window */
 size_t world_ram(void);
-/* a photo's visible shell (shell.c) */
-typedef struct { uint8_t x, z, y, b; } sedit_t;         /* an edit: x, z from the window's first column */
-bool world_quiet(void);
 void world_load_cancel(void);
-void world_scratch(uint8_t **q, size_t *qn, uint8_t **v, size_t *vn);
-#define EDIT_BUCKETS_N 1024                                /* (world.c's hash heads: the overlay's save is this many uint16) */
-void edits_overlay(const sedit_t *l, int n, uint16_t *save);   /* never fails: see EDIT_SPARE */
-void edits_overlay_end(const uint16_t *save);
-bool edits_overlaid(void);
 
 /* How high the water in a WATER cell stands, in 1/16: flowing water drops 2/16
  * a level (level 1 14/16 .. level 7 2/16), sources and falling water are full.
@@ -387,7 +358,6 @@ bool edits_overlaid(void);
 extern uint8_t wcol[(WIN * WIN + 7) / 8];
 static inline int water_h16_col(int col, int x, int y, int z)
 {
-    SH_RD(SHK_WCOL, col, 0, 0);
     if (!(wcol[col >> 3] >> (col & 7) & 1)) return 16;
     const edit_t *e = edit_find(x, y, z);
     int l = e && e->b > WFLOW ? e->b - WFLOW : 0;
@@ -398,7 +368,6 @@ static inline int water_level(int x, int y, int z)   /* of a WATER cell: 0 sourc
 {
     if (!in_window(x, z)) return 0;
     int col = col_of(x, z);
-    SH_RD(SHK_WCOL, col, 0, 0);
     if (!(wcol[col >> 3] >> (col & 7) & 1)) return 0;
     const edit_t *e = edit_find(x, y, z);
     return e && e->b > WFLOW ? e->b - WFLOW : 0;

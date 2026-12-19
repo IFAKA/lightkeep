@@ -103,7 +103,7 @@ static void aim_at(float x, float y, float z)
 static int hd(int x, int z) { float dx = (float)x + 0.5f - P.x, dz = (float)z + 0.5f - P.z; return (int)sqrtf(dx * dx + dz * dz); }
 
 static void open_places(void) { tap(BTN_START); downs(2); tap(BTN_A); }   /* RESUME, PLAN, PLACES */
-static void close_all(void) { while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B); }   /* (B flies down in the camera) */
+static void close_all(void) { while (scr != SC_PLAY) tap(BTN_B); }
 
 #define PIN_RING RGB565(240, 200, 60)                        /* the marker's plate ring (kit.c kit_pin) */
 static bool chip_shown(void)                                  /* the marker's plate is drawn where guide_marker says */
@@ -171,14 +171,13 @@ int main(int argc, char **argv)
     CHECK(!guide_way_back(), "no way back yet: its row is not listed");
 
     /* ---------- MARK THIS SPOT: names first, the best guess on top; the same spot twice is one mark ---------- */
-    int ph = photos_count();
     char nm[24];
     tap(BTN_A);
     CHECK(scr == SC_PLACES && places_count(SP_MARK) == 0, "MARK THIS SPOT: the names first, nothing saved yet");
     shot("03-names");
     tap(BTN_A);                                            /* the guess */
     places_name(SP_MARK, 1, nm, sizeof nm);
-    CHECK(places_count(SP_MARK) == 1 && photos_count() == ph && nm[0] && strcmp(nm, "MARK 1") != 0,
+    CHECK(places_count(SP_MARK) == 1 && nm[0] && strcmp(nm, "MARK 1") != 0,
           "marked with the guessed name \"%s\", no photo", nm);
     shot("03b-marked");
     tap(BTN_A);
@@ -378,20 +377,11 @@ int main(int argc, char **argv)
     CHECK(scr == SC_PLACES && places_count(SP_MARK) == 1, "SELECT on the spawn does nothing");
     close_all();
 
-    /* ---------- the photo wall: R points the arrow to where a photo was taken ---------- */
-    tap(BTN_UP);                                           /* the camera: D-pad up in play */
-    idle(2);
-    tap(BTN_R);                                            /* a photo, here */
-    idle(10);
-    close_all();
-    CHECK(photos_count() == ph + 1, "a photo taken with the camera");
+    /* ---------- an arrow set to a spot (a light) ---------- */
     walk_to(sx - 30, sz);
-    tap(BTN_START); downs(3); tap(BTN_A); tap(BTN_A);      /* PHOTOS: the grid, then the newest (KEEPER: no collection or wardrobe rows) */
-    CHECK(scr == SC_PHOTOS, "the photo wall");
-    shot("16-photo-wall-guide");
-    tap(BTN_KEY_R);                                        /* the keyboard's R */
-    CHECK(scr == SC_PLAY && guide_on(&k, &gx, &gz) && k == SP_PHOTO && hd(gx, gz) > 20 && gz - (sz + 30) <= 1 && sz + 30 - gz <= 1,
-          "the R key: the arrow points to the photo's spot");
+    guide_to(SP_LIGHT, 0, sx + 30, (int)P.y, sz + 30);
+    idle(2);
+    CHECK(guide_on(&k, &gx, &gz) && k == SP_LIGHT && gz - (sz + 30) <= 1 && sz + 30 - gz <= 1, "the arrow points to the spot");
 
     /* ---------- saves keep it all; older saves have none of it ---------- */
     int nb = places_count(SP_BASE), nmk = places_count(SP_MARK), nt = guide_trail();
@@ -400,7 +390,7 @@ int main(int argc, char **argv)
     idle(2);
     int k2, x2, z2;
     CHECK(places_count(SP_BASE) == nb && places_count(SP_MARK) == nmk && guide_trail() == nt, "reloaded: places and the way back");
-    CHECK(guide_on(&k2, &x2, &z2) && k2 == SP_PHOTO && x2 == gx && z2 == gz, "reloaded: the arrow");
+    CHECK(guide_on(&k2, &x2, &z2) && k2 == SP_LIGHT && x2 == gx && z2 == gz, "reloaded: the arrow");
     CHECK(save_world(1), "saved again");
     svc_len[1] -= guide_size() + lands_size() + sky_size() + keeps_size() + siege_size() + marches_size() + dark_size() + guards_size();   /* as a save from before the places (and all after) */
     start_world(1, -1);

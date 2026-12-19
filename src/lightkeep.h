@@ -269,9 +269,6 @@ typedef struct {
 #include "menus.h"
 #include "words.h"
 #include "lands.h"
-#include "album.h"
-#include "photo.h"
-#include "shell.h"
 #include "title.h"
 #include "marker.h"
 #include "guide.h"
@@ -300,7 +297,6 @@ bool save_now(bool say);                   /* save the world (slot > 0): false a
 extern bool save_bad;                      /* the last save was refused */
 void quit_to_title(void);
 void quit_to_title_fade(void);             /* the same from a menu: fades out first */
-void title_photos(int slot, bool grid);               /* the title's PHOTOS: this world's photo wall, the world loaded behind it */
 void title_back(void);                     /* ... and leaving it: the title's own world again */
 void respawn(void);
 void update_sky(void);                     /* sky colour and daylight from M.tod */

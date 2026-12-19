@@ -75,10 +75,7 @@ static void step(uint16_t held, char text)
 static void idle(int n) { while (n--) step(0, 0); }
 static void tap(uint16_t b) { step(b, 0); step(0, 0); presses++; }
 static void downs(int n) { while (n--) tap(BTN_DOWN); }
-/* A named pet opens its wardrobe (a hat for the new friend): leave it before the next name. */
-static void names_open_(int kind, int arg) { for (int i = 0; i < 3 && scr == SC_WARDROBE; i++) tap(BTN_B); names_open(kind, arg); }
-#define names_open names_open_
-#define IN_PLAY (scr == SC_PLAY || scr == SC_WARDROBE)   /* (a named pet's wardrobe is still the world) */
+#define IN_PLAY (scr == SC_PLAY)
 static void type(const char *s) { for (; *s; s++) { step(0, *s); step(0, 0); } }
 
 static void pet_now(char *nm) { pet_name(&M.pets[0], nm); }
@@ -331,8 +328,7 @@ int main(int argc, char **argv)
     kbm = false;
 
     /* ---------- a mark: its names first; TYPE A NAME completes places ---------- */
-    CHECK(scr == SC_WARDROBE, "a pet named in the world opens its wardrobe (scr %d)", scr);
-    while (scr == SC_WARDROBE) tap(BTN_B);
+    CHECK(scr == SC_PLAY, "a pet named in the world goes back to play (scr %d)", scr);
     tap(BTN_START); downs(2); tap(BTN_A);                  /* PLACES */
     CHECK(scr == SC_PLACES, "PLACES (scr %d)", scr);
     tap(BTN_A); downs(1); tap(BTN_A);                      /* MARK THIS SPOT, TYPE A NAME */

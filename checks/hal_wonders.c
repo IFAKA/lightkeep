@@ -93,7 +93,7 @@ static void step_in(uint16_t held, int8_t ly)            /* a button and the lef
     if (memcmp(ref, lcd, sizeof lcd) != 0) { mismatches++; memcpy(lcd, ref, sizeof lcd); }
 }
 static void tap(uint16_t b) { step(b); step(0); }
-static void close_all(void) { for (int i = 0; i < 12 && scr != SC_PLAY; i++) { tap(scr == SC_CAMERA ? BTN_START : BTN_B); photos_settle(); idle(1); } }   /* (a world made over frames is finished at once) */   /* (B flies down in the camera) */
+static void close_all(void) { for (int i = 0; i < 12 && scr != SC_PLAY; i++) { tap(BTN_B); idle(1); } }   /* (a world made over frames is finished at once) */   /* (B flies down in the camera) */
 
 static void stand(float x, float y, float z)
 {
@@ -151,41 +151,6 @@ static int blooms_r(const wonder_t *w, int r, int *bad, int *grass)
         }
     return n;
 }
-
-/* Blooms in the window within r of a column. */
-static int blooms_near(int cx, int cz, int r)
-{
-    int n = 0;
-    for (int z = cz - r; z <= cz + r; z++)
-        for (int x = cx - r; x <= cx + r; x++) {
-            if (!in_window(x, z)) continue;
-            for (int yy = 1; yy < WH - 1; yy++) if (get(x, yy, z) == BLOOM) n++;
-        }
-    return n;
-}
-
-/* The picture the camera (a photo's own settings) gives now, its view rows only. */
-static uint16_t pic_buf[SCREEN_W * SCREEN_H];
-static void camera_pic(uint16_t *out)
-{
-    clouds_settle();
-    held_light(0, 0, 0, 0);
-    render_photo(true, true);
-    game_render_full(pic_buf);
-    render_photo(false, false);
-    memcpy(out, pic_buf, (size_t)VIEW_PX0 * 2);
-}
-static int pic_diff(const uint16_t *a, const uint16_t *b)    /* pixels that differ by more than a creature's edge */
-{
-    int bad = 0;
-    for (int i = 0; i < VIEW_PX0; i++) {
-        if (a[i] == b[i]) continue;
-        int dr = abs((a[i] >> 11) * 255 / 31 - (b[i] >> 11) * 255 / 31), dg = abs((a[i] >> 5 & 63) * 255 / 63 - (b[i] >> 5 & 63) * 255 / 63), db = abs((a[i] & 31) * 255 / 31 - (b[i] & 31) * 255 / 31);
-        if (dr > 24 || dg > 24 || db > 24) bad++;
-    }
-    return bad;
-}
-static uint16_t pic_click[VIEW_PX0], pic_today[VIEW_PX0], pic_open[VIEW_PX0];
 
 /* Crops on these cells, from seeds: the mean frames to ripe (cap: not all were). */
 static bool water_near(int x, int y, int z)               /* water within 4 blocks: a crop there never feels a drought */
@@ -471,13 +436,6 @@ int main(int argc, char **argv)
     stand(M.sx, M.sy, M.sz);
     P.yaw = 0; P.pitch = 0;
     idle(60);                                               /* the owl comes to the shoulder */
-    tap(BTN_START); for (int i = 0; i < 3; i++) tap(BTN_DOWN); tap(BTN_A);   /* RESUME, PLAN, PLACES, CAMERA: the free view, the player in it */
-    CHECK(scr == SC_CAMERA, "the camera (scr %d)", scr);
-    idle(3);
-    shot("35-owl-in-photo");
-    tap(BTN_R); idle(3);
-    for (int w = 0; photo_rec_busy() && w < 3000; w++) idle(1);   /* (the camera stays up till the photo's shell is stored) */
-    close_all();
     tap(BTN_START); tap(BTN_DOWN); tap(BTN_A); tap(BTN_R); tap(BTN_R);   /* PLAN (it remembers LIGHTS): R to NIGHTS, R back to the plan */
     CHECK(scr == SC_GOALS, "four tabs: R from the lights, R again, back to the plan");
     close_all();
@@ -511,7 +469,6 @@ int main(int argc, char **argv)
         CHECK(land_stage(w->x, w->z) == 0 && n0 == 0, "%s's land: no bloom on the day of lighting (%d, stage %d)", kind_file[best], n0, land_stage(w->x, w->z));
         svc_day = 9001; idle(TARGET_FPS + 2);
         int n1 = blooms_in(w, &bad, &g);
-        int nA = 0;
         blooms_in(w, &bad, &g);
         CHECK(n1 > 0 && !bad, "the next day: the first blooms (%d of %d grass, %d astray)", n1, g, bad);
         int gk;
@@ -529,12 +486,6 @@ int main(int argc, char **argv)
         stand(cx_, (float)colh_at(fx, fz - 4), cz_);
         aim_at((float)fx + 0.5f, (float)fy + 0.5f, (float)fz + 0.5f);
         M.tod = LK_DAY_LEN / 4; freeze_tod = (int)M.tod; idle(2);
-        nA = blooms_near(fx, fz, 8);
-        tap(BTN_UP);                                         /* D-pad up in play: the camera */
-        CHECK(scr == SC_CAMERA, "the camera before the first blooms (scr %d)", scr);
-        idle(3);
-        camera_pic(pic_click);                              /* the live picture at the click: the first day's blooms in it */
-        tap(BTN_R); for (int w_ = 0; w_ < 3000 && photo_rec_busy(); w_++) step(0); close_all();   /* a photo on the first day of blooms */
         freeze_tod = -1;
         stand(sx, (float)colh_at(w->x, w->z), sz);          /* (and back in the middle of its land) */
         CHECK(save_world(1), "saved");
@@ -552,11 +503,6 @@ int main(int argc, char **argv)
         CHECK(!bad && n7 * 64 >= g * 10 * 6 / 10 && n7 * 64 <= g * 10 * 14 / 10, "full by day 7, about 10 in 64 of its grass, only there (%d of %d, %d astray)", n7, g, bad);
         CHECK(lands_look(w->x, w->z) == (best == WK_ISLAND || best == WK_TOWER ? 0 : best <= WK_RUIN ? 1 : best == WK_SPIRE ? 3 : 2),
               "the bloom's look is its land's (%d)", lands_look(w->x, w->z));
-        int ag = 0, nb = -1;
-        for (int k = 0; k <= 2; k++) ag += album_has(k + nalbum - NWK) && album[k + nalbum - NWK].id == PL_LAND0 + best;
-        for (int k = 0; k < nalbum; k++) if (album[k].kind == AL_PLACE && album[k].id == PL_LAND0 + best) nb = k;
-        CHECK(nb >= 0 && album_has(nb), "the collection: %s", land_name[best]);
-        (void)ag;
         svc_day = 9030; idle(TARGET_FPS + 2);
         CHECK(blooms_in(w, &bad, &g) == n7 && land_stage(w->x, w->z) == 7, "and stays full");
         int bx = 0, by = 0, bz = 0, cx = 0, cy = 0, cz = 0, nf = 0;   /* one picked, one with its grass dug */
@@ -578,25 +524,6 @@ int main(int argc, char **argv)
         idle(TARGET_FPS + 2);
         int nr = blooms_in(w, &bad, &g);
         CHECK(nf == 2 && get(bx, by, bz) != BLOOM && get(cx, cy, cz) != BLOOM && nr == n7 - 2, "after a reload: a picked one stays picked, none on a dug column (%d of %d)", nr, n7);
-        int nT = blooms_near(fx, fz, 8);                    /* today's, round the same spot */
-        stand(cx_, (float)colh_at(fx, fz - 4), cz_); aim_at((float)fx + 0.5f, (float)fy + 0.5f, (float)fz + 0.5f);
-        M.tod = LK_DAY_LEN / 4; freeze_tod = (int)M.tod;
-        tap(BTN_UP);
-        idle(3); camera_pic(pic_today); freeze_tod = -1;                     /* today's picture from the same place: the full crop */
-        close_all();
-        stand(sx, (float)colh_at(w->x, w->z), sz);
-        photos_open_newest();
-        photos_settle();
-        idle(2);
-        int np = blooms_near(fx, fz, 8);                    /* (what the opened photo's window holds: only the shell) */
-        game_render_full(pic_buf); memcpy(pic_open, pic_buf, (size_t)VIEW_PX0 * 2);
-        int d_click = pic_diff(pic_open, pic_click), d_today = pic_diff(pic_open, pic_today);
-        CHECK(scr == SC_PHOTOS && nA > 0 && np > 0 && np <= nA && np < nT, "the photo of the first day holds that day's blooms in view, never today's crop (%d in the photo, %d that day round it, %d today)", np, nA, nT);
-        CHECK(d_click <= VIEW_PX0 / 100, "and shows the picture of the click, blooms and all (%d pixels off)", d_click);
-        CHECK(d_today > VIEW_PX0 / 100 && d_today > 4 * d_click, "not today's picture from the same place (%d pixels off today's, %d off the click's)", d_today, d_click);
-        printf("wonders: photo blooms %d (that day %d, today %d), pixels off the click %d, off today %d\n", np, nA, nT, d_click, d_today);
-        close_all();
-        CHECK(blooms_in(w, &bad, &g) == nr, "back from the photos: today's again");
         CHECK(save_world(1), "saved");
         svc_len[1] -= lands_size() + sky_size() + keeps_size() + siege_size() + marches_size() + dark_size() + guards_size(); /* a save from before the lands */
         svc_day = 9001;
@@ -685,18 +612,8 @@ int main(int argc, char **argv)
     idle(16);
     CHECK(season_now() == AUTUMN && night_start() < night_summer, "eight game days on: autumn, the sun sets earlier");
     CHECK(TEXC(LEAVES, 0, 3, 3) != leaf_summer || TEXC(LEAVES, 0, 4, 4) != leaf_summer, "autumn leaves look different");
-    int k_aut = 0;
-    while (k_aut < nalbum && !(album[k_aut].kind == AL_PLACE && album[k_aut].id == PL_AUTUMN)) k_aut++;
-    CHECK(k_aut < nalbum && album_has(k_aut), "the collection: AUTUMN LEAVES");
     P.yaw = 0.3f; P.pitch = -0.2f; idle(2);
     shot("40-autumn");
-    tap(BTN_UP);                                            /* the camera: D-pad up in play */
-    CHECK(scr == SC_CAMERA, "the camera (scr %d)", scr);
-    int nph = photos_count(), ph_season = season_shown();   /* (the land's own: here still summer on the calendar's autumn, its warmest day 13) */
-    uint16_t leaf_ph[2] = {TEXC(LEAVES, 0, 3, 3), TEXC(LEAVES, 0, 4, 4)};
-    tap(BTN_R); for (int w_ = 0; w_ < 3000 && photo_rec_busy(); w_++) step(0);
-    close_all();
-    CHECK(photos_count() == nph + 1, "a photo on the calendar's autumn");
     S.seasons = SEASONS_SOUTH; svc_day = 9054;             /* 2024-10-15 */
     CHECK(season_of_date() == SPRING, "the south: a world begun in October starts in spring");
     S.seasons = SEASONS_NORTH; svc_day = 9000;
@@ -704,14 +621,6 @@ int main(int argc, char **argv)
     idle(2);
     shot("41-winter");
     CHECK(TEXC(GRASS, 1, 2, 2) != grass_summer || TEXC(GRASS, 1, 3, 3) != grass_summer, "winter: snow on the grass");
-    int land_season = season_shown();                       /* (the shell open pins the photo's day while it is open, so the land's is read before) */
-    photos_open_newest();
-    photos_settle();
-    idle(2);
-    CHECK(scr == SC_PHOTOS && photo_season() == ph_season && ph_season != land_season, "the photo keeps the season the land showed (%d, %d, now %d)", photo_season(), ph_season, land_season);
-    CHECK(TEXC(LEAVES, 0, 3, 3) == leaf_ph[0] && TEXC(LEAVES, 0, 4, 4) == leaf_ph[1], "and shows its leaves");
-    shot("42-autumn-photo-in-winter");
-    close_all();
     CHECK(save_world(1), "saved");
     svc_day = 9236;                                         /* 2025-04-15: spring outside, the next visit */
     start_world(1, -1);

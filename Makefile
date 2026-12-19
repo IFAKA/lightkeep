@@ -45,11 +45,7 @@ V_lksdl := -DSDL_STICKS $(LKD) $(LKW) $(LK) $(SDLC)
 V_lksdldev := -DLK_DEV -DLK_DEV_MENU $(V_lksdl)
 # one ray per pixel and a 176-column window: map pieces up to 160 blocks across
 V_map   := -DLK_SCALE=1 -DLK_ADAPT=1 -DWIN=176
-V_vis   := -DLK_VISREC $(V_t)
-V_vis1  := -DLK_SCALE=1 -DLK_ADAPT=1 $(V_vis)
-V_shell := -DLK_SHELLREC -DLK_NOSUNMAP $(V_t)
-V_shellm := -DLK_SHELLREC $(V_t)
-VARIANTS := plain t tm tn p cover cores gov govn chunk chunkcave tmf tf lksdl lksdldev map vis vis1 shell shellm
+VARIANTS := plain t tm tn p cover cores gov govn chunk chunkcave tmf tf lksdl lksdldev map
 $(call variants,$(VARIANTS))
 LKT_ = $(CORE) $(LKG)
 
@@ -67,17 +63,7 @@ $(call game,sdl-lk-dev,lksdldev,$(LKT_) $(CP)hal/hal_sdl.c,$(SDLL))
 # ---------- LIGHTKEEP's checks, each through the real input path; each exits 1 on a failure ----------
 # build/shots [dir]: PPM screenshots of a scripted session (every screen)
 $(call tool,shots,t,$(LKT_) checks/hal_shots.c)
-# build/grid: the photo album's grid
-$(call tool,grid,t,$(LKT_) checks/hal_grid.c)
 # build/doors, build/grave: door and grave rules
-# build/visset: how many blocks a photo's rays touch (what a sparse 'visible shell' would store); measurement only
-$(call tool,visset,vis,$(LKT_) checks/hal_visset.c)
-# build/visset1: the same with one ray per pixel (an upper bound: every pixel's own first hit)
-$(call tool,visset1,vis1,$(LKT_) checks/hal_visset.c)
-# build/shell: photos taken (the shell recorded by the second drawing, render_rec.c) and opened from the shell: pixel for pixel the old way's
-$(call tool,shell,t,$(LKT_) checks/hal_shell.c)
-# build/rush: every photo taken, in a hurry or in any scene (both modes, every slot, a window whole or arriving), has its shell and opens by it (and a click while one is stored is refused, not half taken)
-$(call tool,rush,t,$(LKT_) checks/hal_rush.c)
 $(call tool,doors,t,$(LKT_) checks/hal_doors.c)
 $(call tool,grave,t,$(LKT_) checks/hal_grave.c)
 # build/title [dir]: the picture behind the title menus
@@ -143,8 +129,8 @@ $(call tool,hunger,t,$(LKT_) checks/hal_hunger.c)
 $(call tool,fish,t,$(LKT_) checks/hal_fish.c)
 # build/otter [dir]: the otter (small.c otters, fish.c fish_stock, signs.c otter_sign): its place by the take, its hour, its flight, the bites round it, a landed fish, its signs
 $(call tool,otter,t,$(LKT_) checks/hal_otter.c)
-# build/lives: the album's life entries (album.c life_seen, its hooks in small.c fish.c signs.c): found near and in view, not behind, far or walled off; an old profile keeps its finds; the pictures
-$(call tool,lives,t,$(LKT_) checks/hal_lives.c)
+# build/oldprofile: an old profile (album bits, hat) still loads; finds survive a save; a world saves and plays on
+$(call tool,oldprofile,t,$(LKT_) checks/hal_oldprofile.c)
 # build/dark [flags]: the dark (siege.c's dark_* rules): bands for every policy, or one line per policy for a question
 $(call tool,dark,t,$(LKT_) checks/hal_dark.c)
 # build/keeps: the hours layer (keeps.c)
@@ -258,13 +244,13 @@ $(call tool,shots-flash,tf,$(LKT_) $(CP)core/flashstore.c checks/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) checks/hal_isomap.c,-lz)
 
 
-BINS := dev sdl-lk-dev headless-lk headless-lk-night sdl-lk shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive \
-        names wonders diary trail report alloc night craft whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
+BINS := dev sdl-lk-dev headless-lk headless-lk-night sdl-lk shots doors grave title gov gov-night chunk chunkcave places marker arrive \
+        names wonders diary trail report alloc night craft whole pets food hunger fish otter oldprofile dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles framecap mockland worldrec textures clips
 $(call bins,$(BINS))
 
-LK_CHECKS := light headless-lk headless-lk-night caves shots grid shell rush doors grave title gov gov-night chunk chunkcave places marker arrive names balance wonders diary trail \
-        report alloc night craft tiles sound whole pets food hunger fish otter lives dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
+LK_CHECKS := light headless-lk headless-lk-night caves shots doors grave title gov gov-night chunk chunkcave places marker arrive names balance wonders diary trail \
+        report alloc night craft tiles sound whole pets food hunger fish otter oldprofile dark keeps marches climate body wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 
 all: headless-lk
@@ -313,26 +299,17 @@ $(B)/qemu-lk-water.elf: $(CP)core/gfx.c $(LKG) $(CP)hal/hal_qemu.c $(ARMDEPS)
 $(B)/picoplay.elf: $(CP)core/gfx.c $(LKG) $(CP)hal/hal_picoplay.c $(CP)hal/picoplay.h $(ARMDEPS)
 	$(call ARMIMAGE,$(GOV) $(LKD) $(LK))
 
-# make pico-play PHOTOS=1: real blob storage for the first save slot's photos (hal_picoplay.c PP_PHOTOS; the plain build's blobs are 1 KB, so no
-# small picture fits and the photo grid shows none) and SMALLS=16 small pictures, so the album can be tried at the Pico's speed (ram: 79 KB more, and 240 KB for the shells, hal_picoplay.c PP_SHB_CAP; the model has 2 MB).
-$(B)/picoplay-photos.elf: $(CP)core/gfx.c $(LKG) $(CP)hal/hal_picoplay.c $(CP)hal/picoplay.h $(ARMDEPS)
-	$(call ARMIMAGE,$(GOV) -DPP_PHOTOS -DSMALLS=16 $(LKD) $(LK))
 
 # make pico-play-dev: the same window with the developer tooling (src/dev.h): LK_DEV_* variables of the window's environment
 # reach the guest through a file (PP_DEV_ENV), F3 toggles the readout, the new-world screen has the creative row.
 $(B)/picoplay-dev.elf: $(CP)core/gfx.c $(LKG) $(CP)hal/hal_picoplay.c $(CP)hal/picoplay.h $(ARMDEPS)
-	$(call ARMIMAGE,$(GOV) -DPP_PHOTOS -DSMALLS=16 -DLK_DEV -DLK_DEV_MENU -DPP_DEV_ENV $(LKD) $(LK))
-
-# The album at the Pico's speed from the first frame (scripted with --keys): a numbered slot's world, real photo blobs (by hand: build/pico-play --headless --keys "100:UP,140:R,145:R,150:R,1100:START,..." --elf build/picoplay-albumauto.elf).
-$(B)/picoplay-albumauto.elf: $(CP)core/gfx.c $(LKG) $(CP)hal/hal_picoplay.c $(CP)hal/picoplay.h $(ARMDEPS)
-	$(call ARMIMAGE,$(GOV) -DLK_AUTOSTART=1 -DLK_AUTO_MODE=MODE_SURVIVAL -DLK_AUTO_SLOT=1 -DPP_PHOTOS -DSMALLS=16 $(LKD) $(LK))
+	$(call ARMIMAGE,$(GOV) -DLK_DEV -DLK_DEV_MENU -DPP_DEV_ENV $(LKD) $(LK))
 
 $(B)/picoplay-auto.elf: $(CP)core/gfx.c $(LKG) $(CP)hal/hal_picoplay.c $(CP)hal/picoplay.h $(ARMDEPS)
 	$(call ARMIMAGE,$(GOV) -DLK_AUTOSTART=1 $(LKD) $(LK))
 
-# make pico-play PICO_ARGS=--native (PHOTOS=1 for the album, below): the window at the Pico's original 320x240 (any picoplay_view.c option works).
-# The window build has real photo storage by default (PLAIN=1: the 1 KB-blob build the scenes use).
-PPELF = $(if $(PLAIN),$(B)/picoplay.elf,$(B)/picoplay-photos.elf)
+# make pico-play PICO_ARGS=--native: the window at the Pico's original 320x240 (any picoplay_view.c option works).
+PPELF = $(B)/picoplay.elf
 pico-play: $(PPELF) $(B)/pico-play
 	$(B)/pico-play --elf $(PPELF) $(PICO_ARGS)
 

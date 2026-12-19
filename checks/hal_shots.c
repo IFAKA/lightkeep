@@ -4,7 +4,7 @@
  * It reaches into the game state directly (night, a torch, mobs in view):
  * this is a test tool, not a game host. Every frame is also checked like the
  * selftest (dirty-rect LCD == full render), which covers screens random
- * input rarely reaches (pets, album, wardrobe, letter entry, parents, camera, photos).
+ * input rarely reaches (pets, letter entry, parents).
  *
  * usage: build/shots [outdir=shots]
  */
@@ -74,13 +74,7 @@ static void step(uint16_t held, int8_t lx, int8_t ly, int8_t rx, int8_t ry)
     if (memcmp(ref, lcd, sizeof lcd) != 0) { mismatches++; memcpy(lcd, ref, sizeof lcd); }
 }
 
-static void wait_ph(void) { for (int i = 0; i < 600 && photos_loading(); i++) step(0, 0, 0, 0, 0); }   /* a photo's world is made over frames */
-static void rec_wait(void) { for (int i = 0; i < 3000 && photo_rec_busy(); i++) step(0, 0, 0, 0, 0); }   /* a photo is recorded over ~300 frames */
-static void snap(uint32_t tod) { M.tod = tod; step(BTN_R, 0, 0, 0, 0); step(0, 0, 0, 0, 0); rec_wait(); }   /* a real photo, finished before the next change */
-static void snapc(uint32_t tod) { photo_dev_clone(tod); }   /* a photo like the newest (its real shell), for albums of many */
-/* (a photo's window holds what the picture shows: the wall's blocks the picture reads are there, those out of its sight are not) */
-static int wall_seen(const int *x, int y, const int *z) { int k = 0; for (int i = 0; i < 7; i++) k += get(x[i], y, z[i]) >= PAINT0 && get(x[i], y, z[i]) < PAINT0 + 12; return k; }
-static void idle(int n) { while (n--) step(0, 0, 0, 0, 0); wait_ph(); }   /* (and a photo's world is made over frames) */
+static void idle(int n) { while (n--) step(0, 0, 0, 0, 0); }
 static void tap(uint16_t b) { step(b, 0, 0, 0, 0); step(0, 0, 0, 0, 0); }
 
 int main(int argc, char **argv)
@@ -194,9 +188,7 @@ int main(int argc, char **argv)
     shot("22c-snow");
     climate_hold(0, -1); idle(2);                          /* clear again for the rest: their checks look for one thing at a time */
 
-    /* pets: tame a bunny with seeds, name it, give it a hat */
-    S.album[0] = 0xFFFFFFFFu; S.album[1] = 0x3FFFFFu;    /* most of the album: hats unlocked */
-    S.album[2] |= 0x80000000u; S.album_more[0] = 0x2555u;   /* some of the lives found (frog, moth, ...), the rest in shadow */
+    /* pets: tame a bunny with seeds, name it */
     mobs_clear();
     P.pitch = -0.5f; P.yaw += PI_F;
     mobs[0] = (mob_t){.type = MOB_BUNNY, .hp = 10, .mx = 1};
@@ -208,10 +200,9 @@ int main(int argc, char **argv)
     idle(2);
     shot("23-name-pet");
     tap(BTN_START);
-    M.pets[0].hat = HAT_PARTY;
     mobs[0].love = 30;
     mobs[1] = (mob_t){.type = MOB_BOAR, .hp = 10, .mx = -1, .pet = 2};
-    M.pets[1] = (pet_t){.type = MOB_BOAR, .hat = HAT_CROWN, .name = "TRUFFLE"};
+    M.pets[1] = (pet_t){.type = MOB_BOAR, .name = "TRUFFLE"};
     mobs[1].x = P.x + fcos(P.yaw) * 3.2f + fsin(P.yaw) * 0.9f; mobs[1].z = P.z + fsin(P.yaw) * 3.2f - fcos(P.yaw) * 0.9f;
     mobs[1].y = (float)colh_at(ffloor(mobs[1].x), ffloor(mobs[1].z));
     M.pets[1].x = mobs[1].x; M.pets[1].y = mobs[1].y; M.pets[1].z = mobs[1].z;
@@ -220,103 +211,15 @@ int main(int argc, char **argv)
     toast_clear();
     mobs[0].love = 30;
     step(0, 0, 0, 0, 0);
-    shot("24-pets-hats");
+    shot("24-pets");
     /* (KEEPER: the collection and the wardrobe are cut from the menus) */
 
-    /* the camera: one free camera, started in the player's eyes (looking away from the pets and a wall), flown out and round; then the wall
-     * goes, a pillar comes, night falls, and the photo still shows the day it was taken */
-    S.hat = HAT_TOP;
-    float back = P.yaw;                                 /* the pets are this way */
-    P.yaw += PI_F;
-    int wx[7], wz[7], wy = ffloor(P.y);
-    for (int k = 0; k < 7; k++) {
-        wx[k] = ffloor(P.x + fcos(back) * 7.0f - fsin(back) * (float)(k - 3));
-        wz[k] = ffloor(P.z + fsin(back) * 7.0f + fcos(back) * (float)(k - 3));
-        for (int y = 0; y < 3; y++) set_block(wx[k], wy + y, wz[k], PAINT0 + (k + y) % 12);
-    }
-    idle(2);
-    while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B);                  /* (the wardrobe above is still open) */
-    tap(BTN_START);
-    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
-    tap(BTN_A);                                         /* CAMERA */
-    printf("  camera opened from the pause menu: %s\n", scr == SC_CAMERA ? "yes" : "NO  <-- FAIL");
-    idle(2);
-    shot("38-camera");
-    step(BTN_R, 0, 0, 0, 0);
-    shot("39-camera-flash");
-    idle(4);
-    for (int i = 0; i < 3000 && photo_rec_busy() && photo_develop_pct() < 30; i++) step(0, 0, 0, 0, 0);
-    shot("39b-camera-developing");                      /* (the bar, the film's top rows) */
-    for (int i = 0; i < 3000 && photo_rec_busy() && photo_develop_pct() < 70; i++) step(0, 0, 0, 0, 0);
-    shot("39c-camera-developing-late");
-    for (int i = 0; i < 3000 && photo_rec_busy() && photo_develop_pct() < 95; i++) step(0, 0, 0, 0, 0);
-    shot("39d-camera-saving");                          /* (the draw is done: the film whole, the bar at 95 and the words SAVING) */
-    rec_wait();
-    shot("40-camera-saved");                            /* (the film's frame flashes in the first frames) */
-    idle(70);
-    {
-        eye_t fe;
-        view_eye(&fe);
-        printf("  camera starts in the player's eyes: %s\n", !fe.me && fe.th == 0.70f && fe.yaw == P.yaw ? "yes" : "NO  <-- FAIL");
-    }
-    for (int i = 0; i < 17; i++) step(0, 0, 127, 0, 0);            /* fly out in front of the player ... */
-    for (int i = 0; i < 32; i++) step(0, 0, 0, 127, 0);            /* ... and turn round to them and the wall */
-    {
-        eye_t fe;
-        view_eye(&fe);
-        printf("  the player is in the picture once the camera is off their head: %s\n", fe.me ? "yes" : "NO  <-- FAIL");
-    }
-    for (int i = 0; i < 6; i++) step(0, 127, 0, 0, 0);             /* fly sideways */
-    shot("41-camera-side");
-    for (int i = 0; i < 25; i++) step(BTN_A, 0, 0, 0, 0);           /* A: up */
-    shot("41c-camera-high");
-    tap(BTN_X); tap(BTN_X); tap(BTN_X); tap(BTN_X);
-    shot("41d-camera-zoomed");
-    float pyaw = P.yaw;
-    step(BTN_R, 0, 0, 0, 0);
-    idle(4);
-    rec_wait();
-    printf("  second photo, the player does not turn: %s\n", P.yaw == pyaw && photos_count() == 2 ? "yes" : "NO  <-- FAIL");
-    tap(BTN_START); tap(BTN_B);                         /* the pause menu, then play */
-    for (int k = 0; k < 7; k++) for (int y = 0; y < 3; y++) set_block(wx[k], wy + y, wz[k], AIR);
-    for (int y = 0; y < 4; y++) set_block(wx[3], wy + y, wz[3], COBBLE);
-    M.tod = LK_DAY_LEN * 7 / 10;
-    int saved_edits = nedits;
-    idle(2);
-    tap(BTN_START);
-    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
-    tap(BTN_A);                                         /* PHOTOS: the grid */
-    idle(2);
-    shot("42a-photo-grid");
-    tap(BTN_A);                                         /* the newest */
-    step(0, 0, 0, 0, 0); step(0, 0, 0, 0, 0);
-    wait_ph(); idle(2);
-    shot("42-photo-wall");
-    printf("  photo shows the wall: %s\n", wall_seen(wx, wy, wz) >= 2 && get(wx[3], wy + 3, wz[3]) == AIR ? "yes" : "NO  <-- FAIL");
-    eye_t pe;
-    view_eye(&pe);
-    printf("  the photo off the head shows the player, 3x lens: %s\n", pe.me && pe.th < 0.24f && pe.th > 0.22f ? "yes" : "NO  <-- FAIL");
-    tap(BTN_LEFT);                                      /* the photo from the eyes before it */
-    idle(2); wait_ph();
-    shot("42b-photo-free");
-    view_eye(&pe);
-    printf("  the photo from the eyes shows no player, normal lens: %s\n", !pe.me && pe.th == 0.70f ? "yes" : "NO  <-- FAIL");
-    tap(BTN_A);                                         /* hide the caption */
-    idle(2);
-    shot("43-photo-clean");
-    tap(BTN_B); tap(BTN_B);                             /* back: the grid, then out: the live world again */
-    wait_ph();
-    printf("  live world back: %s\n", get(wx[0], wy, wz[0]) == AIR && get(wx[3], wy + 3, wz[3]) == COBBLE &&
-                                      nedits == saved_edits && sky_S <= 2 ? "yes" : "NO  <-- FAIL");
-    tap(BTN_Y);                                         /* Y on the wall: the camera again, the pillar, at night */
-    idle(2);
-    shot("44-camera-live");
-    tap(BTN_START); tap(BTN_B);                         /* (B flies down in the free view) */
+    while (scr != SC_PLAY) tap(BTN_B);                  /* (the name screen above may still be open) */
     M.tod = LK_DAY_LEN / 4;
     idle(2);
 
     /* a dungeon: find a chest in the RAM window and stand in its room, with a torch */
-    while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B);                  /* (moved by hand: in play, not behind a paused menu) */
+    while (scr != SC_PLAY) tap(BTN_B);                  /* (moved by hand: in play, not behind a paused menu) */
     /* a beacon 30 blocks ahead: its column stands on the block and thins out upward, by day and by night */
     {
         float best = -1.0f, by = P.yaw;                 /* the way with the longest clear view */
@@ -380,7 +283,7 @@ int main(int argc, char **argv)
     idle(2);
     shot("34-new-world");
     tap(BTN_B); tap(BTN_B);
-    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);                  /* SETTINGS (from the title, past PHOTOS) */
+    tap(BTN_DOWN); tap(BTN_A);                  /* SETTINGS (from the title) */
     tap(BTN_DOWN); tap(BTN_DOWN);
     idle(2);
     shot("35-settings");
@@ -395,25 +298,15 @@ int main(int argc, char **argv)
     idle(2);
     shot("37-rest");
 
-    /* photos come back with the world: load world 1 and open the wall */
+    /* a world comes back: load world 1 */
     S.limit_min = 0;
     chosen_seed = 0;                                   /* the code typed at 33 was never used: NEW WORLD clears it, start_world does not */
     start_world(1, -1);
     idle(2);
-    tap(BTN_START);
-    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
-    tap(BTN_A);                                         /* PHOTOS */
-    tap(BTN_A);
-    idle(2); wait_ph();
-    shot("45-photo-after-load");
-    printf("  photo after loading: %s\n", scr == SC_PHOTOS && wall_seen(wx, wy, wz) >= 2 ? "yes" : "NO  <-- FAIL");
-    tap(BTN_B); tap(BTN_B); wait_ph();                  /* the grid, then out */
-    edit_t *we = edit_find(wx[0], wy, wz[0]);
-    printf("  live world after loading: %s\n", we && we->b == AIR ? "yes" : "NO  <-- FAIL");
     printf("  full air after loading: %s\n", P.air == 300 ? "yes" : "NO  <-- FAIL");
 
 #ifdef LK_HOTEL
-    /* HOTEL: the rest of this script is LIGHTKEEP's play (water, farms, albums, towns; its menus never reach SC_PLAY in the hotel and the
+    /* HOTEL: the rest of this script is LIGHTKEEP's play (water, farms, towns; its menus never reach SC_PLAY in the hotel and the
        loop below waited for ever). The hotel's own screens and a walk, every frame checked as above. */
     for (int i = 0; i < 12 && scr != SC_PLAY; i++) tap(BTN_B);
     idle(20);
@@ -431,7 +324,7 @@ int main(int argc, char **argv)
 #endif
     /* skylight: shade under a tree, a shaft with a tunnel off it, a corner
      * pocket diagonal to the shaft and a torch on the tunnel wall */
-    while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B);
+    while (scr != SC_PLAY) tap(BTN_B);
     M.tod = LK_DAY_LEN / 4;
     int sx = ffloor(P.x) + 2, sz = ffloor(P.z), sy = colh_at(sx, sz) - 7;
     for (int y = sy; y < colh_at(sx, sz) + 3; y++) set_block(sx, y, sz, AIR);
@@ -470,147 +363,12 @@ int main(int argc, char **argv)
     idle(90);
     printf("  boar out of the water: %s\n", bm->type == MOB_BOAR && bm->x >= (float)px0 + 5 ? "yes" : "NO  <-- FAIL");
 
-    /* the album: one block through three photos, then more photos than it holds, then a reload */
-    while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B);
+    while (scr != SC_PLAY) tap(BTN_B);
     int fails = 0;
 #define CHECK(what, cond) do { bool ok_ = (cond); if (!ok_) fails++; printf("  %s: %s\n", what, ok_ ? "yes" : "NO  <-- FAIL"); } while (0)
-    start_world(2, MODE_SURVIVAL);
-    idle(2);
-    CHECK("new world has no photos", photos_count() == 0);
-    int qx = ffloor(P.x) + 2, qz = ffloor(P.z), qy = colh_at(qx, qz) + 3;
-    set_block(qx, qy, qz, AIR);
-    camera_open();
-    snap(101);                            /* photo 0: air */
-    set_block(qx, qy, qz, COBBLE);
-    set_block(qx + 1, qy, qz, STONE);                   /* and another block, changed only once */
-    snap(102);                            /* photo 1: cobble */
-    set_block(qx, qy, qz, LOG);
-    set_block(qx, qy, qz, COBBLE);
-    set_block(qx, qy, qz, LOG);                         /* three changes in one epoch: one journal entry */
-    snap(103);                            /* photo 2: log */
-    set_block(qx, qy, qz, AIR);
-    CHECK("three photos", photos_count() == 3);
-    tap(BTN_START); tap(BTN_START);   /* (START leaves the free view; B would fly down) */
-    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
-    tap(BTN_A);                                         /* PHOTOS */
-    tap(BTN_A);                                         /* the newest first */
-    idle(2); wait_ph();
-    CHECK("newest photo shows its log", M.tod == 103 && get(qx, qy, qz) == LOG && get(qx + 1, qy, qz) == STONE);
-    tap(BTN_LEFT); idle(2); wait_ph();
-    CHECK("the one before shows cobble", M.tod == 102 && get(qx, qy, qz) == COBBLE && get(qx + 1, qy, qz) == STONE);
-    tap(BTN_LEFT); idle(2); wait_ph();
-    CHECK("the first shows air", M.tod == 101 && get(qx, qy, qz) == AIR && get(qx + 1, qy, qz) == AIR);
-    tap(BTN_LEFT); idle(2); wait_ph();
-    CHECK("wraps to the newest", M.tod == 103 && get(qx, qy, qz) == LOG);
-    tap(BTN_DOWN); idle(2); wait_ph();
-    CHECK("down 10 wraps too", M.tod == 102);
-    tap(BTN_B); tap(BTN_B); wait_ph();                  /* the grid, then out */
-    CHECK("live world back after browsing", get(qx, qy, qz) == AIR && get(qx + 1, qy, qz) == STONE);
-
-    int total = MAX_PHOTOS + 11;                        /* the first 11 + these 3 go */
-    camera_open();
-    for (int i = 4; i <= total; i++) snapc((uint32_t)(100 + i));
-    CHECK("the album is full, not more", photos_count() == MAX_PHOTOS);
-    start_world(2, -1);                                 /* a reload */
-    idle(2);
-    CHECK("a full album comes back", photos_count() == MAX_PHOTOS);
-    tap(BTN_START);
-    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
-    tap(BTN_A);                                         /* PHOTOS: the grid */
-    tap(BTN_A);                                         /* the newest */
-    idle(2);
-    CHECK("newest after the reload", M.tod == (uint32_t)(100 + total));
-    tap(BTN_RIGHT); idle(2);
-    CHECK("oldest is the 12th taken", M.tod == (uint32_t)(100 + total - MAX_PHOTOS + 1));
-    uint32_t t0 = (uint32_t)(100 + total - MAX_PHOTOS + 1);
-    tap(BTN_RIGHT); tap(BTN_RIGHT);                    /* three photos from near the old end go */
-    uint32_t gone = M.tod;
-    for (int i = 0; i < 3; i++) { tap(BTN_SELECT); tap(BTN_SELECT); idle(1); }
-    CHECK("three deleted from a full album", photos_count() == MAX_PHOTOS - 3 && M.tod == gone + 3);
-    tap(BTN_B); tap(BTN_B);
-    camera_open();
-    for (uint32_t t = 7001; t <= 7003; t++) snapc(t);
-    CHECK("the freed places take new photos, nothing old is lost", photos_count() == MAX_PHOTOS);
-    start_world(2, -1);
-    idle(2);
-    tap(BTN_START);
-    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
-    tap(BTN_A);                                         /* PHOTOS: the grid */
-    tap(BTN_A);                                         /* the newest */
-    idle(2);
-    CHECK("the newest is the last one taken", M.tod == 7003);
-    tap(BTN_LEFT); tap(BTN_LEFT); idle(2);
-    CHECK("in the order taken, whatever the place", M.tod == 7001);
-    tap(BTN_LEFT); idle(2);
-    CHECK("and before them, what was newest", M.tod == (uint32_t)(100 + total));
-    tap(BTN_RIGHT); tap(BTN_RIGHT); tap(BTN_RIGHT); tap(BTN_RIGHT); idle(2);
-    CHECK("the oldest is still there", M.tod == t0);
-    tap(BTN_B); tap(BTN_B);
-    camera_open();
-    snapc(7004);
-    CHECK("one more into a full album: the oldest goes", photos_count() == MAX_PHOTOS);
-    while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B);                  /* (the wall's B goes to the grid first now) */
-    tap(BTN_START);
-    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
-    tap(BTN_A);                                         /* PHOTOS: the grid */
-    tap(BTN_A);                                         /* the newest */
-    idle(2);
-    tap(BTN_RIGHT); idle(2);
-    CHECK("the oldest is the next one", M.tod == t0 + 1);
-    tap(BTN_B); tap(BTN_B);
-
-    /* deleting: SELECT asks, SELECT again deletes, anything else keeps the photo */
-    start_world(3, MODE_SURVIVAL);
-    idle(2);
-    int dqx = ffloor(P.x) + 2, dqz = ffloor(P.z), dqy = colh_at(dqx, dqz) + 3;
-    set_block(dqx, dqy, dqz, AIR);
-    camera_open();
-    snap(301);                            /* air */
-    set_block(dqx, dqy, dqz, COBBLE);
-    snap(302);                            /* cobble */
-    set_block(dqx, dqy, dqz, LOG);
-    snap(303);                            /* log */
-    set_block(dqx, dqy, dqz, STONE);
-    snap(304);                            /* stone */
-    set_block(dqx, dqy, dqz, AIR);
-    tap(BTN_START); tap(BTN_START);   /* (START leaves the free view; B would fly down) */
-    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
-    tap(BTN_A);                                         /* PHOTOS: the grid */
-    tap(BTN_A);                                         /* the newest */
-    idle(2);
-    tap(BTN_LEFT); idle(2);                             /* 303 */
-    tap(BTN_SELECT); idle(2);
-    shot("48-photo-delete-ask");
-    tap(BTN_B); idle(2);                                /* any other key keeps it, and does nothing else */
-    CHECK("asking then B keeps the photo", photos_count() == 4 && scr == SC_PHOTOS && M.tod == 303);
-    tap(BTN_SELECT); tap(BTN_SELECT); idle(2);
-    CHECK("two SELECTs delete it", photos_count() == 3 && scr == SC_PHOTOS);
-    CHECK("the next one shows (the newest, as it was the last but one)", M.tod == 304 && get(dqx, dqy, dqz) == STONE);
-    tap(BTN_LEFT); idle(2);
-    CHECK("browsing skips the deleted", M.tod == 302 && get(dqx, dqy, dqz) == COBBLE);
-    tap(BTN_LEFT); idle(2);
-    CHECK("older blocks still right", M.tod == 301 && get(dqx, dqy, dqz) == AIR);
-    tap(BTN_B); tap(BTN_B);
-    start_world(3, -1);                                 /* a reload remembers */
-    idle(2);
-    CHECK("deleted photos stay deleted", photos_count() == 3);
-    tap(BTN_START);
-    for (int i = 0; i < 3; i++) tap(BTN_DOWN);
-    tap(BTN_A);                                         /* PHOTOS: the grid */
-    tap(BTN_A);                                         /* the newest */
-    idle(2);
-    tap(BTN_LEFT); tap(BTN_LEFT); idle(2);              /* the oldest: 301 */
-    CHECK("after the reload too", M.tod == 301);
-    tap(BTN_SELECT); tap(BTN_SELECT); idle(2);          /* delete the oldest */
-    CHECK("the oldest can go", photos_count() == 2 && M.tod == 302);
-    tap(BTN_SELECT); tap(BTN_SELECT); idle(2);
-    tap(BTN_SELECT); tap(BTN_SELECT); idle(2);
-    CHECK("the last one closes the wall", photos_count() == 0 && scr != SC_PHOTOS && get(dqx, dqy, dqz) == AIR);
-    tap(BTN_B);
-    printf("  album tests: %s\n", fails ? "FAIL" : "PASS");
 
     /* the goodbye card, then the welcome back the next day: wheat and a sapling grow while away,
-     * a pet in a hat is glad to see you */
+     * a pet is glad to see you */
     {
         int f0 = fails;
         start_world(2, MODE_SURVIVAL);
@@ -622,7 +380,7 @@ int main(int argc, char **argv)
         M.pets[0] = (pet_t){.type = MOB_BOAR, .name = "BISCUIT", .x = P.x - 2, .y = P.y, .z = P.z};
         SES.seeds = 3; SES.saplings = 1; SES.finds = 2; SES.tamed = 0;
         tap(BTN_START);
-        for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+        for (int i = 0; i < 4; i++) tap(BTN_DOWN);
         tap(BTN_A);                                     /* SAVE AND QUIT */
         idle(2);
         shot("49-goodbye-card");
@@ -641,7 +399,7 @@ int main(int argc, char **argv)
         idle(3 * TARGET_FPS);
         shot("51-welcome-pet");
         tap(BTN_START);
-        for (int i = 0; i < 5; i++) tap(BTN_DOWN);
+        for (int i = 0; i < 4; i++) tap(BTN_DOWN);
         tap(BTN_A);
         idle(2);
         shot("52-goodbye-quiet");
@@ -918,22 +676,6 @@ int main(int argc, char **argv)
             idle(30);
         }
     }
-    {                                                   /* the album: the lives are its last rows, some found, the rest in shadow */
-        menu_open(SC_ALBUM, 0);
-        idle(10);
-        for (int i = 0; i < 9; i++) tap(BTN_DOWN);
-        for (int i = 0; i < 5; i++) tap(BTN_RIGHT);
-        idle(4);
-        shot("61-album-lives");                         /* on the frog: found */
-        tap(BTN_RIGHT); tap(BTN_RIGHT); idle(4);
-        shot("61b-album-lives-unfound");                /* on the moth: not found, its hint only */
-        album_find(AL_LIFE, LV_TADPOLE);
-        for (int i = 0; i < LV_TADPOLE - LV_MOTH; i++) tap(BTN_RIGHT);
-        idle(4);
-        shot("61c-album-tadpole");                      /* on the last entry, the tadpole: found */
-        tap(BTN_B);
-        idle(30);
-    }
     {                                                   /* the TOWNS tab: its detail wraps and scrolls */
         menu_open(SC_GOALS, 1);
         idle(30);
@@ -942,7 +684,6 @@ int main(int argc, char **argv)
         shot("60b-towns-scrolled");
         tap(BTN_B); idle(30);
     }
-shots_done:
 #ifndef LK_HOTEL
     mismatches += fails;
 #endif

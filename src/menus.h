@@ -6,8 +6,8 @@
 
 /* ---------- screens (menus.c) ---------- */
 enum { SC_PLAY, SC_TITLE, SC_SLOTS, SC_MODE, SC_DELETE, SC_SETTINGS, SC_PAUSE, SC_INV, SC_GOALS,
-       SC_DEAD, SC_END, SC_DAILY, SC_RACE, SC_ALBUM, SC_WARDROBE, SC_ENTRY, SC_PARENT, SC_REST,
-       SC_CAMERA, SC_PHOTOS, SC_BYE, SC_PLACES, SC_GALLERY, SC_NAMES, SC_GIFT, SC_TRAVEL, SC_KEEP,
+       SC_DEAD, SC_END, SC_DAILY, SC_RACE, SC_ENTRY, SC_PARENT, SC_REST,
+       SC_BYE, SC_PLACES, SC_NAMES, SC_GIFT, SC_TRAVEL, SC_KEEP,
        SC_TOOLS, SC_NOTEBOOK, SC_ROOF, SC_CONTROLS, SC_SEEYA };   /* (the last four are HOTEL's: games/hotel/screens.c) */
 enum { E_WORLD_CODE, E_PET_NAME, E_PIN_UNLOCK, E_PIN_NEW, E_CHECK, E_PIN_BONUS, E_MARK_NAME, E_WORLD_NAME, E_PLAN_NAME };
 extern int scr;
@@ -17,7 +17,6 @@ extern bool ui_kbm;                        /* the keyboard / mouse was used last
 void menu_open(int s, int arg);            /* a new menu (forgets where it came from) */
 void menu_push(int s, int arg);            /* a menu on top: B comes back */
 void menu_pop(void);                       /* back to the screen below */
-bool menu_shows_view(void);                /* camera and photos: the view is the screen */
 void entry_open(int kind, int arg);        /* letter / digit entry (codes, names, PIN) */
 void names_open(int kind, int arg);        /* a pet's (E_PET_NAME, the pet) or the new world's name: ideas, then TYPE A NAME */
 void menu_update(const input_t *in);

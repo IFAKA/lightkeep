@@ -342,7 +342,7 @@ const char *const gift_name[NWK] = {"WINGS", "THE GEM BELL", "THE BUBBLE HELMET"
 const char *const gift_how[NWK][2] = {
     {"HOLD JUMP WHILE YOU FALL", "TO GLIDE FAR AND LAND SOFTLY"},
     {"UNDER GROUND IT RINGS", "WHEN ORE IS NEAR: CLOSER, HIGHER"},
-    {"BREATHE FOUR TIMES LONGER", "UNDER WATER. A NEW HAT TOO!"},
+    {"BREATHE FOUR TIMES LONGER", "UNDER WATER"},
     {"IT FOLLOWS YOU AND HOOTS", "WHEN A HUNTER COMES NEAR"},
     {"THE SHY STAY OUT OF ITS LIGHT", "MAKE MORE: 4 SANDSTONE + LAMP"},
     {"YOU WALK AND SWIM FASTER", "AND A FROST CROWN TO WEAR"},
@@ -578,7 +578,6 @@ void wonders_tick(uint32_t frame)
     told_cx = w.cx; told_cz = w.cz;
     bool lit = wonder_lit(&w), first = !(M.seen >> w.kind & 1);
     M.seen |= (uint8_t)(1 << w.kind);
-    album_find(AL_PLACE, PL_ISLAND + w.kind);
     char a[40];
     if (lit) { ui_fmt(a, sizeof a, "A %s YOU LIT", wonder_name[w.kind]); toast(a, w.gold ? "A GOLDEN ONE!" : ""); return; }
     ui_fmt(a, sizeof a, first ? "A %s!" : "ANOTHER %s!", wonder_name[w.kind]);
@@ -602,21 +601,15 @@ int wonder_claim(int x, int y, int z)
     if (auto_arrow) { auto_arrow = false; guide_off(); }   /* lit: the arrow the arrival turned on goes with it */
     lands_light(&w);
     M.seen |= (uint8_t)(1 << w.kind);
-    album_find(AL_PLACE, PL_ISLAND + w.kind);
     if (w.gold) {                                         /* golden: richer, and the first one a crown of gold */
         M.golden++;
         inv_add(I_GEM, 2);
         inv_add(I_IRON, 4);
-        if (!(S.hats >> HAT_GOLD & 1)) { S.hats |= 1u << HAT_GOLD; settings_save(); toast("NEW HAT UNLOCKED!", hat_name[HAT_GOLD]); }
     }
     int gift = -1;
     if (!has_gift(w.kind)) {
         gift = w.kind;
         M.gifts |= (uint8_t)(1 << gift);
-        if (gift == GF_HELMET || gift == GF_BOOTS) {
-            S.hats |= 1u << (gift == GF_HELMET ? HAT_BUBBLE : HAT_FROST);
-            settings_save();
-        }
         if (gift == GF_SUN) inv_add(SUNSTONE, 3);
         if (gift == GF_OWL) {                               /* the owl in the treehouse comes along */
             int p = pet_adopt(MOB_OWL, (float)w.ax + 0.5f, (float)w.lvl + 1, (float)w.az + 3.5f);

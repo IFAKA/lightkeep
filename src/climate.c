@@ -625,7 +625,6 @@ uint32_t plant_shape(int pf, int x, int y, int z)
         const ptile_t *t = ptile_at(x, z);
         int c = col_of(x, z);
         v = t->vd & 15; d = t->vd >> 4; g = t->g & 15; w = t->c >> 2 & 15; n = t->g >> 4;
-        SH_RD(SHK_WET, c, 0, 0); SH_RD(SHK_COLH, c, 0, 0);
         wet = cwet[c >> 2] >> ((c & 3) << 1) & 3;
         sh = colh[c] > y ? colh[c] - y : 0;
     }

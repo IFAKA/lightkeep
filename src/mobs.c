@@ -564,7 +564,6 @@ void mob_use(int i, int held)
     m->pet = (uint8_t)(p + 1); m->hp = 10; m->hurt = 0; m->fed = 0; m->pad0 = m->pad1 = m->pad2 = m->pad4 = 0;
     M.fav[p] = 0;
     SES.tamed = (int8_t)p;
-    album_find(AL_PLACE, PL_PET);
     names_open(E_PET_NAME, p);
 }
 
@@ -582,8 +581,6 @@ int pet_adopt(int type, float x, float y, float z)
     const char *nm = words_at(WL_PET_IDEAS, (int)(hash4(ffloor(x), (int)M.frames, ffloor(z), 98) % (uint32_t)words_n(WL_PET_IDEAS)));
     for (int k = 0; k < 8 && nm[k]; k++) pt->name[k] = nm[k];
     SES.tamed = (int8_t)p;
-    album_find(AL_MOB, type);
-    album_find(AL_PLACE, PL_PET);
     return p;
 }
 
@@ -976,7 +973,7 @@ void mobs_update(uint32_t frame)
             }
         }
         float seen = m->type == MOB_FOX ? 10.0f * 10.0f : 16.0f;   /* a fox is seen, never near */
-        if (!m->pet && d2 < seen && frame % 15 == 0) album_find(AL_MOB, m->type);
+       
         if (!m->pet && kind_drawn(m->type) && d2 < seen && !(m->pad0 & 1)) { m->pad0 |= 1; trail(TK_WILD, WA_MET | (m->gene >> 6 | plan_of(m) << 2) << 3); }   /* pad0: 1 met, 2 looked up at you (wary) */
 
         /* where to walk */

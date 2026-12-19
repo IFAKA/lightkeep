@@ -6,8 +6,8 @@ When the game changes, change this file in the same commit.
 **Where it is going (agreed 2026-12-19, not built):** a survival sandbox for a console that
 plays only this game, picked up in free moments. One in-game day is one sitting: power on into your world, a day
 of gathering and building, a night of real danger from creatures that hunt you, a dawn card at sleep to stop on.
-The photos, album, towns, regions, wonders and goal tabs are to be cut (about 28% of the code); this page still
-describes them because they are still in the game.
+The photos, album and hats are cut (step 2, done: no photo, album, camera or wardrobe screen). Towns, regions, wonders and
+goal tabs are still to be cut (about 28% of the code in all); this page still describes them because they are still in the game.
 
 ## What it is
 A block-world game for a Raspberry Pi Pico 2 console (320x240, 30 fps, 400 KB RAM, 8 buttons + 2 sticks),
@@ -53,7 +53,7 @@ The game is learned from the world, not from text (HISTORY.md, Learned by playin
   guide: its marker goes to the plan, a star, a present, the next light, an open region (or, short of lanterns inside
   one, a town to set), home, the start.
 - **The guide is one marker in the world** (guide.c, marker.c, kit_pin; PLAN 18): the same for every kind (a grave, a
-  bed, a mark, the start, the way back's next point, a photo, a light, the plan, a star, a present, a region). Where the
+  bed, a mark, the start, the way back's next point, a light, the plan, a star, a present, a region). Where the
   place is on the screen, by the renderer's own camera (yaw, pitch, lens), its icon (16 px, one size at any distance:
   a block is 46 px wide at 5 blocks, 4 at 60 and under 1 at 300) stands on a dark plate with a gold ring (so it reads
   over snow, sand, grass, water and cave dark alike) with the blocks to go on a label under it. Out of view (aside, behind,
@@ -61,7 +61,7 @@ The game is learned from the world, not from text (HISTORY.md, Learned by playin
   hearts, the hotbar) on the line from the view's centre toward the place, with a chevron on each edge it sits on, so
   the edge says left, right, up or down. Low on the screen its label goes over the icon, off the HUD. It clears on arrival
   (3 blocks, and under 4 up or down); a way back's target is the next point; no band at the top is reserved for it.
-  A spot the player marked is also a candidate; a pet just named opens its wardrobe.
+  A spot the player marked is also a candidate; a pet just named goes back to play.
   A town's beacon opens that town's job (the TOWNS tab), or a THIS TOWN'S JOB row in the travel list.
 - `lint-ui.sh` refuses an instructing toast (PRESS, USE, DIG, FIND, LOOK...) not marked as an answer or told.
 
@@ -75,11 +75,7 @@ The game is learned from the world, not from text (HISTORY.md, Learned by playin
 | days away | **Wonders**: 7 kinds with old lights; lit, each gives a gift and wakes its land (lands.c: grass blooms, crops ripen in half the time); travel by light between lit lights and beacons | wonders.c, lands.c, travel.c |
 | always | The night sky of the real date (moon phase, stars, a falling star to find); one soundtrack in one key | sky.c, audio.c |
 
-Around them: pets (a bond that grows, mobs.c; milestone 13 cut their requests and finds), the collection
-and hats (album.c; its last 15 entries are the **lives** of LIFE.md: frog, bat, moth, dragonfly, heron, mouse, otter, water strider, crayfish, worm, cave
-cricket, blind white fish, spider, fish, tadpole. A life is found by SEEING it: close (its reach, 3 to 18 blocks), in front of you (within 60 degrees of where you
-look) and not behind a block that stops light, checked where the life is ticked, never in the draw; a hint says where to look, never a button; an
-unfound one shows as a shadow of its picture; their bits are the profile's last word, so an older profile loads with every old find), the camera and photo wall (photo.c; a photo is its record and its **shell**, and it exists only with both (shell.c, render_rec.c: a second copy of the drawing records only the cells, columns and edits the picture reads, over about 40 (a plain view) to 160 (water) frames on the board's model, in slices of cells held to the update's room by its own count (`svc_update_so_far`: 1.25 M instructions with the camera held still, 0.8 M while it moves, a quarter of that on the flash's frames when the held view is drawn whole), so no frame is over 33.3 ms; packed a few thousand probes a frame; the small and title pictures are cut from its bands; the white flash, then the camera's DEVELOPING THE PHOTO n% bar with a little film beside it and the controls line under it, cover the wait; the bar and the film are one number: the film shows the share of its rows the recorder has drawn and the bar is that share of 0 to 95, so the film is whole exactly as the draw ends; then SAVING THE PHOTO n% (pack 95, write 96 to 99) and at the store the bar is 100, the film's frame flashes for 4 frames and the words are PHOTO SAVED!). A photo opens in one function with one path: the shell is read from its place in flash and put into a window that holds only it, exact in one frame, with no world made, no bar and no stand-in picture (the sun shadows are in it: the recording copy draws without the sun map, so it reads every cell a shadow march touches). There is no other way to open a photo (no medium picture, no world rebuilt, no SHARPENING or OPENING bar, no older photos: an album of an older build is not read). It cannot fail by construction: (1) the shell is bounded: each part has a byte budget and a count cap that sum to under 3,836 B (a static assert; a view that reads more has the farthest items left out and counted, `photo_shell_cut`, 0 in every test scene; the longest measured 2.7 KB), so a place is one 3,840 B flash sector (a number of 4 B and the shell) in a blob of its own, MAX_PHOTOS 64 places (240 KB of the blob's 276 KB); (2) the place is chosen at the click (a free one, else the oldest's) and the record is written last (shell, its number, then the record and the header), so there is never a photo without its shell; (3) the shutter is a state: it is ready only when no photo is being stored and no world is arriving under the view (the camera's bar reads WAIT: THE WORLD IS COMING IN), a click when it is not makes no photo and sounds no; (4) nothing cancels a recording: leaving the camera (START) waits for the photo to be stored (twice the recording room as nothing else is drawn, about 3 s for a plain view) and a flash write the flash refuses is tried again the next frame; (5) the edit table's overlay for an open photo has reserved room (EDIT_SPARE 128 edits and EDIT_OVCH 16 chunk slots that the world never uses), so laying a shell's edits over the table cannot fail. build/rush proves it over 60 scenes (both modes, every slot, a window whole and arriving, the first click 0-90 frames after the start): photos taken == shells stored == photos opened by a shell). The album is the 64 newest photos; the grid never waits (its small pictures, a ring of 64, are cut from the recording; no photo is kept in RAM)), places and the way home (guide.c), the player's own
+Around them: pets (a bond that grows, mobs.c; milestone 13 cut their requests and finds; no hats), finds (items.c: a life seen close, in front, not behind a block that stops light, checked where the life is ticked, never in the draw, is kept as a bit, the last 15 of the profile's found bits being the **lives** of LIFE.md; the bits are the profile's last word, so an older profile loads with every old find; there is no album screen, no camera and no photo wall: PLAN.md 19.5 step 2 cut them with the hats and the wardrobe)), places and the way home (guide.c), the player's own
 plan, said back at goodbye and welcome (plan.c), the title's moving picture (title.c), name ideas (words.c),
 saves (save.c).
 Every quit to the title (the pause QUIT, the goodbye card, REST) ends on a wallpaper (SC_SEEYA): the title's picture and logo, no menu; any button goes on to the title.
@@ -504,7 +500,7 @@ and a dice roll (life.h, kinds.c, eco.c). Only the source differs (sun, dead, li
 - **The night is the cells' own.** The Gloom is gone: hunters come to your food (a town's darkest way, a camp's open crops) by these rules (siege.c).
 - **Caves and dens.** A cave's life comes from the sky above it (zones: mouth, roost, deep; dens.c): dens of the land's hunters at wood-edged mouths,
   bats and guano in a roost, pale life (cave crickets, blind white fish, spiders) deep, thin by design. A winter den sleeps, a spring one wakes hungry.
-- Found by sight: the album's last entries are these lives (album.c; a find is a life seen close, in front, not behind a block).
+- Found by sight: the last found bits are these lives (items.c; a find is a life seen close, in front, not behind a block; no album shows them).
 
 ## Words on screen
 The code keeps its old names; the screen says the plain word. One word means one thing, and `lint-ui.sh`

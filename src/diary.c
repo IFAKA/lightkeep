@@ -85,11 +85,11 @@ static uint8_t sat8(unsigned v) { return (uint8_t)(v > 255 ? 255 : v); }
 static void fill(void)
 {
     R.mined = SES.mined; R.placed = (uint16_t)(SES.placed + SES.seeds + SES.saplings);
-    R.finds = sat8(SES.finds); R.goals = sat8(SES.goals); R.kills = sat8(SES.kills); R.photos = sat8(SES.photos);
+    R.finds = sat8(SES.finds); R.goals = sat8(SES.goals); R.kills = sat8(SES.kills);
     R.lit = sat8(SES.lit); R.asked = sat8(SES.asked);
     R.slot = (uint8_t)(cur_slot > 0 ? cur_slot : 0); R.mode = M.mode; R.season = (uint8_t)season_now();
     if (!R.wday) R.wday = (uint16_t)(M.day > 65535 ? 65535 : M.day);
-    R.lit_all = M.lit; R.gifts = M.gifts; R.album = sat8((unsigned)album_count());
+    R.lit_all = M.lit; R.gifts = M.gifts;
     int np = 0;
     for (int p = 0; p < MAX_PETS; p++) np += M.pets[p].type != 0;
     R.pets = (uint8_t)np;
@@ -126,7 +126,6 @@ void diary_tick(void)
     px = P.x; py = P.y; pz = P.z;
     int a;
     if (idle_f >= IDLE_F) a = DA_IDLE;
-    else if (scr == SC_CAMERA || scr == SC_PHOTOS || scr == SC_GALLERY) a = DA_PHOTO;
     else if (scr != SC_PLAY) a = DA_MENU;
     else if (ev[DV_HURT] || ev[DV_KILL]) a = DA_FIGHT;
     else if (ev[DV_PLACED]) a = DA_BUILD;

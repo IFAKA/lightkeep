@@ -1083,8 +1083,6 @@ void small_scare(float x, float z)         /* something ran here: the birds sitt
     }
 }
 
-static void album_seen(void);
-
 void small_tick(uint32_t frame)
 {
     now = frame;
@@ -1137,7 +1135,6 @@ void small_tick(uint32_t frame)
     if (frame % 32 == 20) crickets();
     if (frame % 32 == 0) bats();
     if (frame % 32 == 8) moths();
-    if (frame % 8 == 5) album_seen();
     if (frame % 8) return;
     sm_t *o = &sm[frame / 8 % SMALL_OLD];              /* one a step: gone if its weather went */
     if ((o->kind == SK_FLY && !fly_ok(o->x, o->z)) || (o->kind == SK_GLOW && !glow_ok(o->x, o->z))) o->kind = 0;
@@ -1155,22 +1152,6 @@ void small_tick(uint32_t frame)
     }
     case 1: if (n_of(SK_FLY) < 3) add_fly(f); break;
     default: add_glow(f); break;                   /* (at dusk the birds are gone: every place theirs) */
-    }
-}
-
-static void album_seen(void)               /* every 8 frames: the album's life in view (its find rule is album.c life_seen) */
-{
-    static const struct { uint8_t kind, lv, reach; } of[] = {   /* the kinds of LIFE.md that the album holds, and how close each must be */
-        {SK_FROG, LV_FROG, 8}, {SK_BAT, LV_BAT, 12}, {SK_DART, LV_DRAGONFLY, 10}, {SK_HERON, LV_HERON, 18}, {SK_MOUSE, LV_MOUSE, 8},
-        {SK_OTTER, LV_OTTER, 16}, {SK_CRICKET, LV_CRICKET, 7}
-    };
-    small_see_t o;
-    for (int i = SMALL_N * 3; i < SMALL_SEE; i++)       /* the moths at the lights (a slot of the others is read once, not a firefly's three) */
-        if (!life_known(LV_MOTH) && small_see(i, &o)) life_seen(LV_MOTH, o.x, o.y, o.z, 8);
-    for (int i = SMALL_OLD; i < SMALL_N; i++) {
-        if (!sm[i].kind || !small_see(i * 3, &o)) continue;
-        for (unsigned k = 0; k < sizeof of / sizeof of[0]; k++)
-            if (of[k].kind == o.kind) { life_seen(of[k].lv, o.x, o.y, o.z, of[k].reach); break; }
     }
 }
 

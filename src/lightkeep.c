@@ -10,7 +10,7 @@
  * same world today and times the race to an iron pickaxe. Along the way:
  * pets (feed a boar or a bunny), an album of everything there is to find,
  * hats it unlocks, painted blocks, glass and lamps to build with, world codes
- * to share, a photo camera and photo wall, and a daily play-time limit parents can set.
+ * to share, and a daily play-time limit parents can set.
  *
  * Files:
  *   world.c   endless terrain, the RAM ring of columns, edits, torch light, growth
@@ -18,16 +18,14 @@
  *   items.c   items, mining speeds and drops, recipes, inventory, chest loot
  *   mobs.c    the wild ones from the cells round you, pets
  *   wonders.c the seven kinds of wonder, their old lights, the pillars in the sky, the gifts
- *   requests.c the pets' photo ideas (checked from a photo's recipe) and what they find while you are away
+ *   requests.c what the pets find while you are away
  *   diary.c   the play diary: a record of each visit on flash, for build/report
  *   plan.c    the player's own plan ("next I want to..."), kept with its spot, said back at the goodbye and the welcome
  *   sky.c     the night sky of the real date: the moon's phase, stars, a star that falls and can be found
  *   travel.c  travel by light: between the lights the player lit and their beacons
  *   alloc.c   the allocator: which driver the goodbye card and the welcome lead with, learned from what the player takes up
- *   album.c   the album, hat unlocks, world and race codes
- *   photo.c   the camera and the photo wall (photos are redrawn, not stored)
  *   ui.c      font, icons, HUD, toasts
- *   menus.c   title, slots, race, settings, parents, pause, album, wardrobe, endings
+ *   menus.c   title, slots, race, settings, parents, pause, endings
  *             (menus_entry.c letter entry, menus_inv.c inventory + crafting, menus_goals.c the PLAN tabs)
  *   audio.c   synthesizer: sound effects and sparse music
  *   save.c    world slots and settings through the host's storage service
@@ -112,7 +110,7 @@ bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a 
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + photos_ram() + guide_ram() + title_ram() + wonders_ram() + lands_ram() + climate_ram() + body_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + keeps_ram() + marches_ram() + siege_ram() + travel_ram() + alloc_ram() + audio_ram() + eco_ram() + dev_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + fish_ram() + dens_ram() + HOTEL_RAM + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + guide_ram() + title_ram() + wonders_ram() + lands_ram() + climate_ram() + body_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + keeps_ram() + marches_ram() + siege_ram() + travel_ram() + alloc_ram() + audio_ram() + eco_ram() + dev_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + fish_ram() + dens_ram() + HOTEL_RAM + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
@@ -669,8 +667,6 @@ void start_world(int slot, int mode)
     memset(graves, 0, sizeof graves);
     guide_clear();
     lands_clear(); sky_clear(); keeps_clear(); marches_clear(); siege_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
-    photos_clear();
-    if (cur_slot > 0) photos_erase(cur_slot);              /* a new world has no photos, whatever was in the slot */
     M.seed = seed; M.mode = (uint8_t)mode; M.day = 1; M.tod = LK_START_TOD; M.start = (uint8_t)(season_of_date() + 1); M.season = M.start;
     M.daily_day = mode == MODE_DAILY ? today : 0;
 #ifdef LK_HOTEL
@@ -752,7 +748,6 @@ static void load_title_world(void)
 #ifdef LK_HOTEL                                            /* HOTEL: the title is the lobby, still */
     in_world = false;
     toast_clear();
-    photos_clear();
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
@@ -772,7 +767,6 @@ static void load_title_world(void)
 #endif
     in_world = false;
     toast_clear();
-    photos_clear();
     memset(&M, 0, sizeof M);
     memset(graves, 0, sizeof graves);
     guide_clear();
@@ -784,30 +778,15 @@ static void load_title_world(void)
         memset(graves, 0, sizeof graves);
         guide_clear();
     lands_clear(); sky_clear(); keeps_clear(); marches_clear(); siege_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
-        photos_clear();
-        M.tod = LK_DAY_LEN / 4; M.day = 1;
+            M.tod = LK_DAY_LEN / 4; M.day = 1;
         world_reset(TITLE_SEED);
         reset_player();
         world_spawn(&P.x, &P.y, &P.z);
     }
     memset(P.inv, 0, sizeof P.inv);
     show_world();
-    title_begin(saved);                                    /* (reads cur_slot's photos) */
-    photos_clear();
+    title_begin(saved);
     cur_slot = -1;
-}
-
-void title_photos(int slot, bool grid)
-{
-    toast_clear();
-    photos_clear();
-    memset(&M, 0, sizeof M);
-    memset(graves, 0, sizeof graves);
-    guide_clear();
-    lands_clear(); sky_clear(); keeps_clear(); marches_clear(); siege_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
-    cur_slot = slot;                                       /* the wall reads and deletes this world's photos; nothing else saves */
-    if (load_world(slot)) { if (grid) photos_open(); else photos_open_newest(); }
-    if (scr != SC_PHOTOS) load_title_world();              /* unreadable: the title as it was */
 }
 
 void title_back(void) { load_title_world(); }
@@ -1031,11 +1010,9 @@ static void give_drop(int b, int x, int y, int z)
 static void loot_chest(int x, int y, int z)
 {
     loot_t lo[LOOT_N];
-    int hat, n;
+    int n;
     bool jackpot;
-    wonder_t w;
-    bool at_wonder = wonder_at(x, z, &w) && !w.nochest && x == w.ax + w.kx && y == w.ky && z == w.az + w.kz;
-    n = chest_loot(x, y, z, lo, &hat, &jackpot);
+    n = chest_loot(x, y, z, lo, &jackpot);
     sfx(SFX_CHEST);
     if (jackpot) sfx(SFX_ALBUM);
     char line[3][40];
@@ -1049,11 +1026,9 @@ static void loot_chest(int x, int y, int z)
         ui_fmt(line[nl] + len, 40 - len, "%s%s", len ? "  " : "", one);
     }
     if (nl < 3 && line[nl][0]) nl++;
-    toast_now(hat ? "A HAT IN THE CHEST!" : jackpot ? "A RARE FIND: 3 SKY GEMS!" : "THE CHEST HELD:",
-              hat ? hat_name[hat] : n ? line[0] : "NOTHING YOUR BAG HAD ROOM FOR");
-    for (int i = hat || jackpot ? 0 : 1; i < nl; i++) toast(i == 0 && (hat || jackpot) ? "THE CHEST HELD:" : "AND:", line[i]);
+    toast_now(jackpot ? "A RARE FIND: 3 SKY GEMS!" : "THE CHEST HELD:", n ? line[0] : "NOTHING YOUR BAG HAD ROOM FOR");
+    for (int i = jackpot ? 0 : 1; i < nl; i++) toast(i == 0 && jackpot ? "THE CHEST HELD:" : "AND:", line[i]);
     goal(G_CHEST);
-    album_find(AL_PLACE, at_wonder ? PL_ISLAND + w.kind : sky_gift_chest(x, y, z) ? PL_GIFT : PL_DUNGEON);
 }
 
 void drop_unheld(int x, int y, int z)                      /* a torch, plant or door with nothing under it */
@@ -1385,7 +1360,6 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         wonders_refresh();                                  /* its own pillar */
         if (sky_at(qx, qy + 1, qz) == 0) {
             goal(G_BEACON);
-            album_find(AL_PLACE, PL_BEACON);
             { menu_open(SC_KEEP, 0); keep_spot(qx, qy, qz); }   /* KEEPER: no end; found a keep */
         }
         else toast("THE BEACON NEEDS OPEN SKY", "PLACE IT OUTSIDE");   /* answer */
@@ -1410,7 +1384,7 @@ void game_init(void)
         chosen_seed = LK_AUTO_SEED;
 #endif
 #ifdef LK_AUTO_SLOT
-        start_world(LK_AUTO_SLOT, LK_AUTO_MODE);           /* (tests) a numbered slot: photos need one */
+        start_world(LK_AUTO_SLOT, LK_AUTO_MODE);           /* (tests) a numbered slot */
 #else
         start_world(-1, LK_AUTO_MODE);
 #endif
@@ -1535,7 +1509,16 @@ static void survival_rules(bool moving)
 static uint8_t stroke_t;                                    /* frames since the last swim stroke */
 static bool  was_wet;                                       /* feet in water last frame: edge for the splash */
 static bool  gliding;                                       /* the wings: falling with jump held */
-float        view_widen = 1.0f;                             /* the view's width, wider while gliding (photo.c's view_eye) */
+float        view_widen = 1.0f;                             /* the view's width, wider while gliding (view_eye) */
+
+void view_eye(eye_t *e)                                    /* the eye the view is drawn from: the title's camera, else the player's */
+{
+    memset(e, 0, sizeof *e);
+    e->th = 0.70f;                                         /* the normal lens: tan of half the view's width */
+    if (title_eye(e)) return;                              /* behind the title menus (title.c) */
+    e->x = P.x; e->y = P.y + 1.6f + P.bob_y; e->z = P.z; e->yaw = P.yaw; e->pitch = P.pitch;
+    e->th *= view_widen;
+}
 int          bell_dist = -1;                                /* the gem bell: blocks to the ore it rang for (-1: none) */
 
 /* The gem bell (the geode's gift): under ground, a ring when ore is near, higher and more often the closer it is. */
@@ -1598,7 +1581,6 @@ static void play_update(const input_t *in)
     if (P.pitch > 1.45f) P.pitch = 1.45f;
     if (P.pitch < -1.45f) P.pitch = -1.45f;
 
-    if ((pressed & BTN_UP) && cur_slot > 0) { camera_open(); sfx(SFX_OK); return; }   /* D-pad up: the camera, one press */
     if (pressed & BTN_DOWN) guide_next();                     /* D-pad down: the arrow to the next thing */
     if (pressed & (BTN_Y | BTN_RIGHT)) P.sel = (P.sel + 1) % 9, P.atk_t = 0;   /* a new hand starts its charge over */
     if (pressed & (BTN_X | BTN_LEFT))  P.sel = (P.sel + 8) % 9, P.atk_t = 0;
@@ -1840,7 +1822,7 @@ static void play_update(const input_t *in)
 #endif
     if (scr != SC_PLAY) return;
     world_tick(frame);
-    if (frame % 15 == 0) { places_check(); guide_tick(); }
+    if (frame % 15 == 0) guide_tick();
     wonders_tick(frame);
     lands_tick(frame);
     climate_tick(frame);
@@ -1900,7 +1882,6 @@ void game_update(const input_t *in)
     k.held &= (uint16_t)~keys; k.pressed &= (uint16_t)~keys;
     in = &k;
     world_job_apply();                     /* (the columns the last frame's job made) */
-    photos_tick();
     frame++;
 #ifdef LK_DEV
     dev_frame();
@@ -1917,12 +1898,11 @@ void game_update(const input_t *in)
     }
 #endif
     if (go_t) { if (!go_prep || world_spawn_step(SPAWN_B)) { if (--go_t == 0) { if (go_slot == GO_QUIT) quit_to_title(); else start_world(go_slot, go_mode); } } }   /* (the menu waits, its press answered) */
-    else if (scr == SC_PLAY) { if (!photos_hold()) play_update(in); }
+    else if (scr == SC_PLAY) play_update(in);
     else menu_update(in);
     if (in_world && frame % TARGET_FPS == 0) play_clock_tick();
     shown_tick();
-    int ss = photo_season();                               /* grass and leaves of the season shown */
-    render_season(ss >= 0 ? ss : season_shown());
+    render_season(season_shown());
 #ifdef LK_HOTEL
     render_hotel(hotel_seed(), hotel_floor());              /* HOTEL: this floor's carpets, papers and wrong things */
 #endif
@@ -1938,7 +1918,7 @@ void game_update(const input_t *in)
         save_new = set_new = false;
     }
     audio_fade(screen_fade());                             /* the sound goes dark and comes back with the picture */
-    music_tick(mood.night, ss >= 0 ? ss : season_shown());
+    music_tick(mood.night, season_shown());
     ambience_tick(frame);
 }
 
@@ -1956,7 +1936,7 @@ typedef struct {
     uint16_t skyc;
     uint8_t gov;                           /* the governor's level */
     uint8_t fog;                           /* the fog's end (render.c far_fog) */
-    uint32_t ph;                           /* a photo's world being made: which picture stands in */
+    uint32_t ph;                           /* the far view's grid */
 } vsig_t;
 
 static vsig_t shown_v;
@@ -1993,12 +1973,11 @@ static void make_vsig(vsig_t *v)
     v->beams = wonders_sig() + march_wall_sig() * 0x10001u + climate_plume_sig() * 977u + keep_smoke_sig() * 40503u;
     v->fx = fx_sig() ^ weather_sig() * 31u ^ small_sig() * 131u ^ signs_sig() * 257u ^ fish_sig() * 521u;
     if (fish_line(&(float){0}, &(float){0}, &(float){0}, &(float){0}, &(float){0})) v->fx ^= hand_sig() * 1031u;   /* the line runs from the rod in hand */
-    v->season = (photo_season() * 8 + season_shown() + (climate_ground_wet() >> 5 << 6)) ^ (int)(apple_sig() << 9);   /* (the wet ground darkens in 8 steps; the ripe apples shown) */
+    v->season = (season_shown() + (climate_ground_wet() >> 5 << 6)) ^ (int)(apple_sig() << 9);   /* (the wet ground darkens in 8 steps; the ripe apples shown) */
     v->sky = sky_sig();
 #ifdef LK_HOTEL
     v->fx ^= hotel_sig();                                    /* creatures, loot, the wedge and the HUD's gauges */
 #endif
-    v->ph ^= photo_pending_sig();
 }
 
 static uint32_t hud_sig(void)
@@ -2035,18 +2014,13 @@ static bool snap_play, snap_world;         /* scr == SC_PLAY, menu_in_game() as 
 #define snap_world false
 #define snap_fade 0
 #endif
-static bool grabbing;                      /* this frame's view is grabbed for a photo's small pictures (game_plan) */
-
 /* View rows y0..y1 (all the view's width) and the overlays inside clip. */
 static void draw_band(uint16_t *fb, int y0, int y1, rect_t clip)
 {
     rect_t band = {VX, (int16_t)y0, LK_VIEW_W, (int16_t)(y1 - y0)};
     cam_setup();
-    if (!grabbing && photo_wall()) kit_blank(fb, VX, y0, LK_VIEW_W, y1 - y0);   /* (the album's grid: its wall) */
-    else if (!photo_pending_view(fb, y0, y1)) {                  /* (a photo's world still being made: its picture instead) */
-        render_rows(fb, y0, y1);
-        view_weather(fb, y0, y1);
-    }
+    render_rows(fb, y0, y1);
+    view_weather(fb, y0, y1);
     if ((CORE ? snap_play : scr == SC_PLAY) && P.hurt_t) view_hurt(fb, y0, y1, P.hurt_t * 2);   /* fades over the 10 frames */
     int fade = sleep_t ? sleep_t : travel_fade();           /* sleeping or travelling: through black */
     if (fade) view_fade(fb, y0, y1, fade > SLEEP_FRAMES / 2 ? fade - SLEEP_FRAMES / 2 : SLEEP_FRAMES / 2 - fade);
@@ -2060,25 +2034,6 @@ static void draw_band(uint16_t *fb, int y0, int y1, rect_t clip)
 
 static bool rect_inside(rect_t a, rect_t b) { return a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h; }
 
-/* A photo's small pictures, from the view as it is under the bars: a pass of its own before the
-   frame is drawn, so a grid showing the picture has it at once. The view goes through the rows
-   of clip, the only ones there are when drawing a strip, a chunk at a time. */
-static void grab_view(uint16_t *fb, rect_t clip)
-{
-    for (int y = VY; y < VY + LK_VIEW_H; y += clip.h) {
-        int y1 = y + clip.h < VY + LK_VIEW_H ? y + clip.h : VY + LK_VIEW_H;
-        uint16_t *cf = (uint16_t *)((intptr_t)fb + (intptr_t)(clip.y - y) * SCREEN_W * 2);   /* rows y.. land on clip's */
-        rect_t c = {VX, (int16_t)y, LK_VIEW_W, (int16_t)(y1 - y)};
-        draw_band(cf, y, y1, c);
-        ui_set_clip(c);
-        menu_backdrop(cf);
-        ui_set_clip(FULL);
-        photo_grab_rows(cf, y, y1);
-    }
-    photo_grab_end();
-    grabbing = false;
-}
-
 #ifdef GAME_CORES
 static rect_t serial_mr;                   /* the menu's rectangle this frame (game_serial_rect) */
 /* menu_rect builds the menu's lines (into variables all strips share): core 1 must not ask, it is told. */
@@ -2090,7 +2045,7 @@ static rect_t draw_menu_rect(void) { return menu_panel(); }
 /* The whole screen's brightness 0..32: out to black when a world (or the title) is asked for, in again as it comes up (menus, HUD and all). */
 static int screen_fade(void)
 {
-    int k = go_t ? go_t * 32 / GO_F : photo_coming_back() ? 0 : arrive_t && (scr == SC_PLAY || !in_world) ? (ARRIVE_F - arrive_t) * 32 / ARRIVE_F : 32;   /* (the album's live world coming back: black till it is in, no half-made picture) */
+    int k = go_t ? go_t * 32 / GO_F : arrive_t && (scr == SC_PLAY || !in_world) ? (ARRIVE_F - arrive_t) * 32 / ARRIVE_F : 32;   /* (the album's live world coming back: black till it is in, no half-made picture) */
     return k * k * (96 - 2 * k) >> 10;                     /* smooth-step */
 }
 
@@ -2099,7 +2054,6 @@ void game_draw(uint16_t *fb, rect_t clip)
 {
     clip = rect_clip(clip, FULL);
     if (rect_empty(clip)) return;
-    if (grabbing) grab_view(fb, clip);                    /* the frame's first part */
     rect_t mr = draw_menu_rect();
     if (rect_empty(mr) || !rect_inside(clip, mr)) {       /* else the opaque panel covers it all */
         ui_set_clip(clip);
@@ -2151,19 +2105,18 @@ static void push_outside(dirty_t *d, rect_t b, rect_t m)
 void game_plan(dirty_t *dirty)
 {
     dirty->n = 0;
-    grabbing = photo_grab_begin();
     render_gov_step();
     rect_t mr = menu_panel();
     vsig_t v;
     make_vsig(&v);
     bool whole = true;
     bool moved = scr != shown_scr || memcmp(&mr, &shown_rect, sizeof mr) != 0;
-    bool over = moved && !grabbing && menu_in_game() && shown_ingame && memcmp(&v, &shown_v, sizeof v) == 0;   /* the same screen's panel over an unchanged world (a screen change still draws all: some change goes unseen by the view's signature, marches frame 727) */
+    bool over = moved && !(scr == SC_PLAY && rect_empty(mr)) && menu_in_game() && shown_ingame && memcmp(&v, &shown_v, sizeof v) == 0;   /* the same screen's panel over an unchanged world (a screen change still draws all: some change goes unseen by the view's signature, marches frame 727) */
     static int planned_sf = 32;                      /* last frame's screen brightness: the frame it ends redraws all too */
     int sf = screen_fade();
     bool fading = sf < 32 || planned_sf < 32;
     planned_sf = sf;
-    if (grabbing || fading || (moved && !over))     /* screen or panel changed, or the whole screen fading: everything */
+    if (fading || (moved && !over))     /* screen or panel changed, or the whole screen fading: everything */
         add_rect(dirty, FULL);
     else if (memcmp(&v, &shown_v, sizeof v) != 0)   /* the view moved: in play, the title's, or behind a menu (a hunter by your body) */
         add_rect(dirty, (rect_t){VX, VY, LK_VIEW_W, LK_VIEW_H});   /* the whole view */
@@ -2227,8 +2180,7 @@ void game_plan(dirty_t *dirty)
 }
 
 #ifdef GAME_CORES
-/* What only core 0 draws: a menu (its lines are built as it is drawn, into variables all strips share), and
-   all of a frame that grabs a picture (photo_grab_rows adds up the rows it is shown in order). The camera
+/* What only core 0 draws: a menu (its lines are built as it is drawn, into variables all strips share). The camera
    is set up here, once, so neither core does it. */
 rect_t game_serial_rect(void)
 {
@@ -2237,7 +2189,6 @@ rect_t game_serial_rect(void)
     snap_play = scr == SC_PLAY; snap_world = menu_in_game(); snap_fade = screen_fade();
     if (in_world) climate_warm(ffloor(P.x), ffloor(P.z));   /* (the shared climate caches are filled here; then only the job writes them) */
     climate_overlap(true);
-    if (grabbing) return FULL;
     cam_setup();
     return serial_mr;
 }
@@ -2247,8 +2198,6 @@ rect_t game_serial_rect(void)
 void game_drawn(void)
 {
     climate_overlap(false);
-    if (grabbing) photo_grab_end();                        /* (nothing was drawn: cannot happen, the frame redraws all) */
-    grabbing = false;
     remember();
 }
 

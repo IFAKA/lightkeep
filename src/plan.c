@@ -100,7 +100,7 @@ bool plan_spot(int *x, int *y, int *z)
 void plan_where(char *b, int n)
 {
     int x, y, z;
-    if (!plan_spot(&x, &y, &z)) { ui_fmt(b, n, "%s", M.plan == PK_PHOTO ? "WITH THE CAMERA: PAUSE > CAMERA" : "DEEP DOWN, WITH AN IRON PICKAXE"); return; }
+    if (!plan_spot(&x, &y, &z)) { ui_fmt(b, n, "%s", "DEEP DOWN, WITH AN IRON PICKAXE"); return; }
     float dx = (float)x + 0.5f - P.x, dz = (float)z + 0.5f - P.z, a = dx < 0 ? -dx : dx, c = dz < 0 ? -dz : dz;
     int d = (int)((a > c ? a + c * 0.4f : c + a * 0.4f) + 0.5f);
     if (d <= 3) ui_fmt(b, n, "RIGHT HERE");

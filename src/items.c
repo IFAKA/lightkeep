@@ -108,10 +108,9 @@ int block_drop(int b, uint32_t r, int *n)
 static uint16_t apple_cut;
 static uint8_t apple_salt;                  /* the season's: a new crop each season */
 static uint32_t apple_hr = ~0u;
-static bool apple_held;                     /* a photo on screen: the crop it was taken with (apple_hold) */
 void apple_set(uint32_t hour)
 {
-    if (apple_held || hour == apple_hr) return;
+    if (hour == apple_hr) return;
     apple_hr = hour;
     apple_salt = (uint8_t)season_now();
     uint32_t den = season_now() == AUTUMN ? 5 : 20, c = 256u * 11 * (uint32_t)wild_food_k(food_stock()) / (den * 12);
@@ -121,14 +120,8 @@ bool leaf_apple(int x, int y, int z)
 {
     return (hash4(x, y, z, 97 + apple_salt) & 0xFFFF) < apple_cut;
 }
-void apple_get(uint16_t *cut, uint8_t *salt) { *cut = apple_cut; *salt = apple_salt; }
-void apple_hold(bool on, uint16_t cut, uint8_t salt)   /* photo.c: the crop of a photo shown (on), then the live one again (off) */
-{
-    apple_held = on;
-    if (on) { apple_cut = cut; apple_salt = salt; } else apple_hr = ~0u;
-}
 uint32_t apple_sig(void) { return apple_cut | (uint32_t)apple_salt << 16; }
-size_t food_ram(void) { return sizeof apple_cut + sizeof apple_salt + sizeof apple_hr + sizeof apple_held; }
+size_t food_ram(void) { return sizeof apple_cut + sizeof apple_salt + sizeof apple_hr; }
 
 /* Food on hand, in points: the stomach and every food carried (raw meat at what it gives raw). */
 int food_stock(void)
@@ -268,11 +261,48 @@ static int fill_empty(int i, int id, int n)
     return n - k;
 }
 
+/* ---------- what has been found (the recipe book) ----------
+ * The profile (slot 0) keeps one bit for each item the player has ever held, shared by every world. The bits sit where the old
+ * collection put them (its places, creatures and lives are gone, their bits unused), so an old profile keeps its finds. */
+#define NO 0xFFFF
+static const uint16_t found_id[] = {
+    LOG, PLANKS, I_STICK, TABLE, SAPLING, I_APPLE, DIRT, I_SEEDS, FLOWER_R, FLOWER_Y, FLOWER_B, FLOWER_W,
+    I_PICK1, I_AXE1, I_SHOVEL1, I_SWORD1, I_HOE, COBBLE, I_COAL, TORCH, I_PICK2, I_AXE2, I_SHOVEL2, I_SWORD2,
+    FURNACE, STONE, SAND, GLASS, LAMP, GRAVEL, SNOW, I_RAW_MEAT, I_COOKED_MEAT, I_WHEAT, I_BREAD, IRON_ORE,
+    I_IRON, I_PICK3, I_AXE3, I_SHOVEL3, I_SWORD3, STONEBRICK, BRICKS, MOSSY, I_GEM, BEACON, PAINT0, PAINT0 + 1,
+    PAINT0 + 2, PAINT0 + 3, PAINT0 + 4, PAINT0 + 5, PAINT0 + 6, PAINT0 + 7, PAINT0 + 8, PAINT0 + 9, PAINT0 + 10,
+    PAINT0 + 11, NO, NO, NO, NO, NO, NO, NO, NO, NO, DOOR, BED, NO, NO, NO, NO, NO, NO, NO, CRYSTAL, SANDSTONE,
+    ICE, SUNSTONE, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO,
+    NO, NO, NO, NO, NO, NO, NO,
+};
+_Static_assert(sizeof found_id / sizeof found_id[0] <= (ALBUM_WORDS + ALBUM_MORE) * 32, "found bits");
+static uint32_t *found_word(int k) { return k >> 5 < ALBUM_WORDS ? &S.album[k >> 5] : &S.album_more[(k >> 5) - ALBUM_WORDS]; }
+static int found_bit(int id) { for (int k = 0; k < (int)(sizeof found_id / sizeof found_id[0]); k++) if (found_id[k] == id) return k; return -1; }
+bool item_found(int id) { int k = found_bit(id); return k >= 0 && (*found_word(k) >> (k & 31) & 1); }
+static void item_find(int id)
+{
+    int k = found_bit(id);
+    if (k < 0 || !in_world || (*found_word(k) >> (k & 31) & 1)) return;
+    *found_word(k) |= 1u << (k & 31);
+    settings_save();
+}
+
+/* Known by possession (Minecraft's recipe book, Valheim): a recipe shows once its result or one of its ingredients
+ * is in the bag or has been found. The sun stone: the desert's gift. */
+static bool item_seen(int id) { return inv_count(id) > 0 || item_found(id); }
+bool recipe_known(int r)
+{
+    if (recipes[r].out == SUNSTONE) return has_gift(GF_SUN);
+    if (CREATIVE() || item_seen(recipes[r].out)) return true;
+    for (int k = 0; k < 3; k++) if (recipes[r].in[k][1] && item_seen(recipes[r].in[k][0])) return true;
+    return false;
+}
+
 /* Onto stacks of the same, then the hotbar slot that held it last, then empty
    slots: the bag first for materials, the hotbar first for the rest. */
 int inv_add(int id, int n)
 {
-    if (n) album_find(AL_ITEM, id);
+    if (n) item_find(id);
     int n0 = n;
     for (int i = 0; i < INV_N && n && stacks(id); i++) {
         slot_t *s = &P.inv[i];
@@ -424,17 +454,11 @@ static void take(int id, int n)
     if (got && nlo < LOOT_N) { lo[nlo].id = (uint8_t)id; lo[nlo].n = (uint8_t)got; nlo++; }
 }
 
-static int hat_surprise(void)              /* the first chest hat not had yet; 0: all had */
-{
-    for (int h = HAT_REQ0; h < NHAT; h++) if (!(S.hats >> h & 1)) return h;
-    return 0;
-}
-
-int chest_loot(int x, int y, int z, loot_t *out, int *hat, bool *jackpot)
+int chest_loot(int x, int y, int z, loot_t *out, bool *jackpot)
 {
     uint32_t r = hash4(x, y, z, 81);
     wonder_t w;
-    lo = out; nlo = 0; *hat = 0; *jackpot = false;
+    lo = out; nlo = 0; *jackpot = false;
     bool wonder = wonder_at(x, z, &w) && !w.nochest && x == w.ax + w.kx && y == w.ky && z == w.az + w.kz;
     if (!wonder) {
         take(I_COAL, 2 + (int)(r % 5));
@@ -458,7 +482,6 @@ int chest_loot(int x, int y, int z, loot_t *out, int *hat, bool *jackpot)
     case WK_SPIRE:  take(ICE, 16); take(I_COOKED_MEAT, 3); break;
     default:        take(TORCH, 12); take(I_BREAD, 3); break;
     }
-    if ((w.gold || (r >> 9) % 3 == 0) && (*hat = hat_surprise()) != 0) { S.hats |= 1u << *hat; settings_save(); }
     if ((r >> 12) % 16 == 0) { take(I_GEM, 3); *jackpot = true; }
     return nlo;
 }
