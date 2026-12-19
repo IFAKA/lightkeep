@@ -153,6 +153,20 @@ int main(int argc, char **argv)
     shot("15-pause");
     tap(BTN_B);
     idle(2);
+    /* pause right after dawn: the dawn card (three lines) is up; the paused screen must stand alone */
+    toast_clear();
+    toast("DAY 2: NIGHT 1 SURVIVED", "NO HUNTER CAME NEAR");
+    toast("2 CROPS RIPENED", "");
+    idle(2);
+    shot("15b-dawn");
+    tap(BTN_START);
+    idle(2);
+    shot("15c-pause-after-dawn-opening");           /* (the panel still unfolding, the card over the world above it) */
+    idle(20);
+    shot("15c-pause-after-dawn");
+    tap(BTN_B);
+    idle(2);
+    toast_clear();
 
     /* turn around */
     P.pitch = 0.0f;
