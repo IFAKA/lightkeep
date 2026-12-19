@@ -257,7 +257,7 @@ int tree_share(int x, int z)
 
 static uint32_t made_sig, made_seed;        /* the cover the loaded columns were made with, and in which world */
 static int      redo_z = -1, redo_x;
-#define REDO_COLS 12                       /* columns a frame when the season's cover is made again */
+#define REDO_COLS 1                        /* columns a frame when the season's cover is made again (a pass is 2304 frames, 77 s: on the board the frame is bound by the screen link and has 2.5 ms of room, and a column costs 0.5 ms of update) */
 static int      felt = -1;                  /* the zone, snow and season the player last walked in (the trail's) */                /* the window made again, a few rows a frame (-1: not) */
 
 int climate_season(void)
