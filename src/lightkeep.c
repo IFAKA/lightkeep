@@ -1460,6 +1460,7 @@ static void thin_ice(void)
     trail(TK_WILD, WA_ICE);
 }
 
+#define HUNGER_FLOOR 2                                     /* an empty stomach takes hp down to this */
 static void survival_rules(bool moving)
 {
     bool creative = CREATIVE();
@@ -1474,7 +1475,9 @@ static void survival_rules(bool moving)
         P.regen_t = 0; P.hp++;
         if (!peaceful) P.food_t += 300;
     }
-    /* (an empty stomach only stops healing: no loss from a clock) */
+    if (!peaceful && !P.food && P.hp > HUNGER_FLOOR) {         /* an empty stomach: 1 hp every 4 s (gentle 8 s), down to 2 hp: hunger alone never kills, it makes the night deadly */
+        if (++P.starve_t >= (S.nights == NIGHTS_GENTLE ? 8 : 4) * TARGET_FPS) { P.starve_t = 0; player_hurt(1, 0, 0, HC_STARVE); }
+    } else P.starve_t = 0;
     /* air */
     if (in_water(EYE)) {
         if (P.air > 0 && 1) P.air--;   /* the bubble helmet: four times as long */

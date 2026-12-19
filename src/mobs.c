@@ -236,6 +236,61 @@ int mob_slot(int need)
     return -1;
 }
 
+/* A night's hunter (PLAN 19.7): every survival night at least one stalks you, sized at or over the bite floor. The land's own hunter kind,
+   scaled up for the night (no new look): a gene of NH_GENE_MIN (30 kg) at least. It stays in the watch, follow, bite stages above. */
+#define NH_FLAG      64                    /* pad0 of a fox: a night's hunter */
+#define NH_SEE       25.0f                 /* it comes for you from this far (under the 26 where a wild one is let go) */
+#define NH_GENE_MIN 171                   /* the smallest gene a night's hunter has: eco_mass_kg 30 kg, hp 9 */
+#define NH_HP_MUL    25                    /* a night's hunter has this many quarters of the land's hp (6.25 times, about 56): a stone sword (7) needs 8 blows, and bites between; build/nights holds it at 40-80% for the sword */
+#define NH_FLEE      2                     /* frames a night's hunter backs off after a blow (the land's fox runs 100+): it is hunting, not shy; 3 and up make the sword win every night */
+#define NH_BRACE    0.2f                   /* the share of a blow's knockback a night's hunter takes */
+#define NH_FIRST     300                   /* frames after dusk before the first comes */
+#define NH_AGAIN     900                   /* frames before another comes when one is gone (killed, or fled out of reach) */
+#define NH_GAP       200                   /* frames between two of one night's hunters coming */
+bool night_hunt = true;                    /* tests of the cells' own life turn the night's hunters off */
+static uint8_t nh_night_n, nh_bites, nh_lit;   /* the night's number (the day it began), the bites and the drives-off of its hunters */
+static bool nh_met, nh_was;                /* a night's hunter watched you tonight; last frame was night */
+static int nh_wait, nh_had;                /* night_spawn: calls to wait before the next comes, and how many were here last call */
+
+static int nh_want(void)                   /* how many stalk you tonight: 1, from the third night 2, from the sixth 3 (gentle: 1) */
+{
+    if (!night_hunt || CREATIVE() || S.nights == NIGHTS_NONE || !mood.night || P.hp <= 0) return 0;
+    int ps = sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));
+    if (ps != 0 && (P.y < SEA - 4 || ps > SKY_R)) return 0;       /* you deep in a cave: it has no way to you */
+    return S.nights == NIGHTS_GENTLE || nh_night_n < 3 ? 1 : nh_night_n < 6 ? 2 : 3;
+}
+
+static bool night_spawn(uint32_t frame, int free_i)
+{
+    int want = nh_want(), have = 0;
+    if (!want) { nh_wait = NH_FIRST / 40; nh_had = 0; return false; }
+    for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_FOX && (mobs[i].pad0 & NH_FLAG) && !mobs[i].pet && !mobs[i].dying) have++;
+    if (have < nh_had) nh_wait = NH_AGAIN / 40;                         /* one is gone: the next takes its time */
+    nh_had = have;
+    if (nh_wait) { nh_wait--; return false; }
+    if (have >= want) return false;
+    for (int t = 0; t < 4; t++) {                                 /* a place 16-21 blocks off, where it can stand */
+        uint32_t r = hash4((int)frame, t, 5, 197);
+        float a = (float)(r & 1023) * (2 * PI_F / 1024), d = 16.0f + (float)((r >> 10) % 6);
+        int x = ffloor(P.x + fcos(a) * d), z = ffloor(P.z + fsin(a) * d);
+        if (!in_window(x, z)) continue;
+        int y = colh[col_of(x, z)];
+        if (!standable(x, y, z) || get(x, y - 1, z) == WATER) continue;
+        if (free_i < 0 && (free_i = mob_slot(MN_HUNTER)) < 0) return false;
+        mob_t *m = &mobs[free_i];
+        memset(m, 0, sizeof *m);
+        int gk = eco_trait(x, z, EK_HUNTER, hash4((int)r, x, z, 93)) & 255;
+        if (gk < NH_GENE_MIN) gk = NH_GENE_MIN;                   /* the land's kind, scaled up for the night */
+        m->type = MOB_FOX; m->hp = (int8_t)(NH_HP_MUL * kind_hp(MOB_FOX, gk) / 4); m->gene = (uint8_t)gk; m->home = (uint8_t)kind_home(x, z);
+        m->body = (uint8_t)(1 + kind_trait_in(MOB_FOX, m->gene, m->home, eco_body(x, z, 2)));
+        m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
+        m->pad0 = NH_FLAG;
+        nh_wait = NH_GAP / 40; nh_had = have + 1;
+        return true;
+    }
+    return false;
+}
+
 /* A hunter comes out where its cell has hunters: one at a time, most at dusk and dawn, when foxes hunt; at the usual
    count about one in three minutes near you (a spawn's try every 40 frames, a third of them for the wild). */
 static bool spawn_fox(mob_t *m, int x, int y, int z, uint32_t r)
@@ -289,6 +344,7 @@ static void spawn(uint32_t frame)
     mob_t spare;                                                /* slots full: a hunter is made here, then given a slot by need */
     bool full = free_i < 0;
     if (den_spawn(free_i)) return;                              /* (a den's hunter took a slot) */
+    if (night_spawn(frame, free_i)) return;                     /* (so did a night's hunter) */
     uint32_t r = hash4((int)frame, 7, 11, 91);
     float a = (float)(r & 1023) * (2 * PI_F / 1024), d = 12.0f + (float)((r >> 10) % 13);   /* 12-24 blocks: out where a herd is seen grazing before it sees you */
     int x = ffloor(P.x + fcos(a) * d), z = ffloor(P.z + fsin(a) * d);
@@ -435,11 +491,12 @@ void mob_hit(int i, int dmg, float dx, float dz)
 {
     mob_t *m = &mobs[i];
     m->kx = dx * 0.35f; m->kz = dz * 0.35f; m->vy = 0.22f;
+    if (m->type == MOB_FOX && (m->pad0 & NH_FLAG)) { m->kx *= NH_BRACE; m->kz *= NH_BRACE; }   /* a night's hunter keeps its feet */
     if (m->pet) { m->kx = m->kz = 0; m->vy = 0.15f; sfx_at(SFX_BOOP, m->x, m->y + 0.5f, m->z); return; }   /* pets: a boop */
     if (m->type == MOB_BUNNY) { m->flee = (uint8_t)kind_flee(m->type, m->gene); m->vy = 0.25f; call(m, 0); return; }   /* a small one: too quick to strike */
     m->hp -= dmg;
     m->hurt = 8;
-    if (m->type == MOB_BOAR || m->type == MOB_FOX) m->flee = (uint8_t)kind_flee(m->type, m->gene);
+    if (m->type == MOB_BOAR || m->type == MOB_FOX) m->flee = (uint8_t)(m->type == MOB_FOX && (m->pad0 & NH_FLAG) ? NH_FLEE : kind_flee(m->type, m->gene));
     if (m->type == MOB_FOX) m->pad1 = 0;
     call(m, 0);
     if (m->hp <= 0) { m->kx *= 1.6f; m->kz *= 1.6f; kill(m, true); }   /* the last blow sends it further */
@@ -812,13 +869,16 @@ static bool hunter_harm(const mob_t *m)
 
 static bool hunter_mind(mob_t *m, uint32_t frame, float dx, float dz, float d2, float *wx, float *wz, float *sp)
 {
-    if (d2 > HARM_SEE * HARM_SEE || m->flee || P.hp <= 0 || CREATIVE() || S.nights == NIGHTS_NONE || (m->pad0 & 4)) return false;
-    if (kind_kg(m->gene) < HARM_MIN_KG || !hunter_harm(m)) return false;
+    bool nh = m->pad0 & NH_FLAG;                                /* a night's hunter (night_spawn): it comes for you every night, sized for it */
+    float see = nh ? NH_SEE : HARM_SEE;
+    if (d2 > see * see || m->flee || P.hp <= 0 || CREATIVE() || S.nights == NIGHTS_NONE || (m->pad0 & 4)) return false;
+    if (!nh && (kind_kg(m->gene) < HARM_MIN_KG || !hunter_harm(m))) return false;
     bool woken = m->pad0 & 32;                                  /* (woken in its den: provoked, no hour and no moon asked) */
     int ph = moon_phase(), n = m->pad2 & 127;
     float inv = isqrt_f(d2 + 0.001f), dark_h = life_dark_hours(ph);
-    int pack = life_pack(eco_count(ffloor(m->x), ffloor(m->z), EK_HUNTER));
-    if (!woken) {
+    int pack = nh ? 1 : life_pack(eco_count(ffloor(m->x), ffloor(m->z), EK_HUNTER));
+    if (nh) { if (!mood.night) { m->pad2 = 0; return false; } }
+    else if (!woken) {
         if (!mood.night) { m->pad2 = 0; return false; }
         int L = LK_DAY_LEN, ns = night_start(), hs = (int)M.tod >= ns ? (int)M.tod - ns : (int)M.tod + L - ns, hr = (int)M.tod / (L / 24) + 1;
         if (m->best != (float)hr) {                              /* each game hour it decides again whether it comes */
@@ -833,9 +893,10 @@ static bool hunter_mind(mob_t *m, uint32_t frame, float dx, float dz, float d2, 
     if (lit) {                                                   /* your light drives it back: it goes off and does not come again this hour */
         m->pad2 = 0; trail(TK_HARM, 3 | arg);
         m->flee = 90; m->pad0 &= (uint8_t)~(128 | 32);
+        if (nh) nh_lit++;
         return false;
     }
-    if (n == 0) { trail(TK_HARM, 0 | arg); if (!woken) call(m, 0); }
+    if (n == 0) { trail(TK_HARM, 0 | arg); if (!woken) call(m, 0); if (nh) nh_met = true; }
     hunt_saw(woken || n >= HARM_CLOSE ? 3 : n >= HARM_FOLLOW ? 2 : 1, pack);
     if (n < HARM_CLOSE && !woken) {
         if (frame % 2 == 0) { n++; m->pad2 = (uint8_t)n; }
@@ -848,6 +909,7 @@ static bool hunter_mind(mob_t *m, uint32_t frame, float dx, float dz, float d2, 
     if (d2 < 1.1f && !m->cd && P.y + 1.0f > m->y && P.y < m->y + 1.6f) {
         player_hurt(S.nights == NIGHTS_GENTLE ? 1 : 3, dx * inv, dz * inv, HC_BITE);
         trail(TK_HARM, 2 | arg);
+        if (nh) nh_bites++;
         m->cd = 30;
     }
     return true;
@@ -933,6 +995,11 @@ void mobs_update(uint32_t frame)
     lx = P.x; lz = P.z;
     bool dark = sky_S <= 3 || sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z)) > 2;   /* night, or under ground */
     int rain = climate_wet();
+    if (mood.night != nh_was) {                                /* a night begins: its number; it ends: how it went (TK_HARM 4) */
+        if (mood.night) { nh_night_n = (uint8_t)(M.day > 255 ? 255 : M.day); nh_bites = nh_lit = 0; nh_met = false; }
+        else if (nh_met && P.hp > 0 && !CREATIVE()) trail(TK_HARM, 4 | (nh_bites > 3 ? 3 : nh_bites) << 3 | (nh_lit > 0) << 5 | (nh_night_n > 3 ? 3 : nh_night_n < 1 ? 0 : nh_night_n - 1) << 6);
+        nh_was = mood.night;
+    }
     if (mood.night && rain >= SHELTER_RAIN && !rain_night && S.nights != NIGHTS_NONE) trail(TK_WILD, WA_DARK);
     rain_night = mood.night && rain >= SHELTER_RAIN;
     int ml = mood.night ? moon_light() : 0;
@@ -951,6 +1018,7 @@ void mobs_update(uint32_t frame)
         if (!m->pet && (d2 > 26.0f * 26.0f || !in_window(ffloor(m->x), ffloor(m->z)))) { m->type = 0; continue; }
         if ((m->pad0 & 64) && !m->dying && mob_grazer(m) && mob_unseen(m)) { m->type = 0; continue; }   /* sent to cover (mob_slot): out of your sight now, its slot goes to the need */
         if (m->dying && --m->dying == 0) { m->type = 0; continue; }
+        if (m->type == MOB_FOX && (m->pad0 & NH_FLAG) && !mood.night && !m->dying) m->flee = 255;   /* dawn: it goes, and is let go out of reach */
         if (m->dying && m->dying <= PUFF_T) continue;          /* smoke now: it hangs where the body was */
         if (m->hurt) m->hurt--;
         if (m->cd) m->cd--;
@@ -1173,4 +1241,4 @@ uint32_t mobs_sig(void)
     return h;
 }
 
-size_t mobs_ram(void) { return sizeof mobs + sizeof mobs_calls + sizeof tension + sizeof hunt_stage + sizeof hunt_n + sizeof hunt_pack + sizeof hunt_seen + sizeof rain_night + sizeof moon_night + sizeof wave_log + sizeof wave_hold; }
+size_t mobs_ram(void) { return sizeof mobs + sizeof mobs_calls + sizeof tension + sizeof hunt_stage + sizeof hunt_n + sizeof hunt_pack + sizeof hunt_seen + sizeof rain_night + sizeof moon_night + sizeof wave_log + sizeof wave_hold + sizeof nh_night_n + sizeof nh_bites + sizeof nh_lit + sizeof nh_met + sizeof nh_was + sizeof nh_wait + sizeof nh_had + sizeof night_hunt; }

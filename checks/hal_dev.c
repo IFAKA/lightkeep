@@ -107,7 +107,6 @@ int main(int argc, char **argv)
             if (m->type == MOB_FOX && !m->pet) {
                 if (!seen[i]) { seen[i] = true; foxes++; big += kind_kg(m->gene) >= 25.0f; }
             } else seen[i] = false;
-            if (m->type && !m->pet && (m->pad3 & DKR_ON)) on = true;
             if (P.hp < 20 && m->type == MOB_FOX && m->cd == 30) m->type = 0;
         }
         for (uint32_t i = t0, te = trail_at(); i < te; i++) {

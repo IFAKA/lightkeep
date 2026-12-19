@@ -1104,7 +1104,11 @@ static void add_sprite(const mob_t *m)
     int lvl = light_at(ffloor(m->x), ffloor(m->y + 0.5f), ffloor(m->z)), fog = fog_of(v.t);
     bool glow = m->pet && M.pets[m->pet - 1].bond >= BOND_GLOW && lvl < 4;   /* a close pet glows faintly in the dark */
     if (glow) lvl = 4;
-    set_pal(&v, a, lvl, fog, m->hurt != 0 || (m->dying && !mob_old(m)), -1);
+    int eye = -1;
+    if (drawn && m->type == MOB_FOX && !m->pet && (m->pad0 & 64) && !m->dying && (m->pad2 & 127) && lvl < 4) {   /* a night's hunter watching you from the dark (PLAN 19.7): its eyes shine, the growl's sign */
+        g.rgb[2][0] = 255; g.rgb[2][1] = 226; g.rgb[2][2] = 96; eye = 2;
+    }
+    set_pal(&v, a, lvl, fog, m->hurt != 0 || (m->dying && !mob_old(m)), eye);
     if (mob_old(m)) for (int i = 1; i <= 6; i++) {           /* old: its coat greys */
         uint16_t c = v.pal[i];
         int l = ((c >> 11) * 8 * 77 + (c >> 5 & 63) * 4 * 150 + (c & 31) * 8 * 29) >> 8;

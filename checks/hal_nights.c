@@ -1,0 +1,124 @@
+/*
+ * hal_nights.c - the real night (PLAN 19.7, mobs.c night_spawn/hunter_mind, lightkeep.c survival_rules): one bot per policy lives one night on a land.
+ *
+ *   policies  nothing (stands in the open) | torch at its feet | a hole two deep with a block over its head | a stone sword swung at what comes
+ *   bands     night 1, survived = hp never reached 0: nothing <= 40%, torch >= 80%, hole >= 80%, sword 40-80%; every first bite came after a growl (TK_HARM 1) 100%
+ *   n         each policy runs on up to NMAX lands (a seed each), stops early when its 95% Wilson interval lies wholly in or wholly out of the band; n is printed
+ *   nights    nights 2 and 3 (the count of hunters grows) are printed, not banded
+ *
+ * usage: build/nights [NMAX]   (exit status 1 on a failure)
+ */
+#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+#include <stdlib.h>
+#include <time.h>
+#include "hal.h"
+#include "runner.h"
+#include "svc_mem.h"
+#include "lightkeep.h"
+
+uint32_t hal_time_us(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (uint32_t)(ts.tv_sec * 1000000u + ts.tv_nsec / 1000u); }
+void hal_present_rect(const uint16_t *fb, rect_t r) { (void)fb; (void)r; }
+void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
+
+enum { P_NOTHING, P_TORCH, P_HOLE, P_SWORD, NPOL };
+static const char *pname[NPOL] = {"nothing", "torch", "hole", "sword"};
+
+static uint32_t trail_at(void) { trail_flush(); trail_hdr_t h = {0}; svc_blob_read(TRAIL_BLOB, 0, &h, sizeof h); return h.next; }
+static int trail_ev(uint32_t i, trail_ev_t *e) { svc_blob_read(TRAIL_BLOB, sizeof(trail_hdr_t) + (size_t)(i % TRAIL_CAP) * sizeof *e, e, sizeof *e); return e->kind; }
+
+typedef struct { bool lived; int bites, early; } run_t;
+
+/* one night of one policy on the land of seed */
+static run_t night(int pol, int nightn, uint32_t seed)
+{
+    run_t r = {true, 0, 0};
+    chosen_seed = seed;
+    start_world(1, MODE_SURVIVAL);
+    int sx = ffloor(P.x), sz = ffloor(P.z), gy = colh_at(sx, sz);
+    toast_clear();
+    S.nights = NIGHTS_NORMAL;
+    for (int dz = -24; dz <= 24; dz++) for (int dx = -24; dx <= 24; dx++) {   /* a cleared, flat field */
+        set_block(sx + dx, gy - 1, sz + dz, GRASS);
+        for (int y = gy; y < gy + 9 && y < WH; y++) set_block(sx + dx, y, sz + dz, AIR);
+    }
+    wave_hold = 0; wild_rest = false;
+    climate_hold(0, 0);
+    mobs_clear();
+    trail_begin(1, MODE_SURVIVAL);
+    float px = (float)sx + 0.5f, pz = (float)sz + 0.5f, py = (float)gy;
+    for (int i = 0; i < INV_N; i++) P.inv[i] = (slot_t){0};
+    if (pol == P_TORCH) set_block(sx + 1, gy, sz, TORCH);
+    if (pol == P_HOLE) { set_block(sx, gy - 1, sz, AIR); set_block(sx, gy - 2, sz, AIR); set_block(sx, gy, sz, COBBLE); py = (float)(gy - 2); }
+    if (pol == P_SWORD) { P.inv[0] = (slot_t){I_SWORD2, 1, 0}; P.sel = 0; }
+    svc_day = 9000 + seed;
+    M.day = (uint32_t)nightn;
+    P.hp = 20; P.food = 20;
+    int L = LK_DAY_LEN, ns = night_start();
+    uint32_t t0 = trail_at();
+    for (int f = 0; f < L - ns; f++) {
+        M.tod = (uint32_t)(ns + f);
+        P.x = px; P.y = py; P.z = pz; P.vx = P.vz = P.vy = 0; P.food = 20;
+        input_t in = {0};
+        if (pol == P_SWORD) {                                  /* face the nearest hunter within 4 blocks and hold the swing (it waits for a full charge) */
+            float best = 16.0f; int bi = -1;
+            for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_FOX && !mobs[i].pet) {
+                float dx = mobs[i].x - P.x, dz = mobs[i].z - P.z, d2 = dx * dx + dz * dz;
+                if (d2 < best) { best = d2; bi = i; }
+            }
+            if (bi >= 0) { P.yaw = atan2f(mobs[bi].z - P.z, mobs[bi].x - P.x); float hd = sqrtf(best) + 0.01f; P.pitch = atan2f(mobs[bi].y + 0.3f - (P.y + 1.6f), hd); if (((uint32_t)(f / 18) * 2654435761u + seed * 40503u) >> 13 & 3) in.held = BTN_R; }   /* (a hand that misses a swing in four, by the clock) */
+        } else { P.yaw = 0; P.pitch = 0; }
+        runner_sim(in);
+        if (P.hp <= 0) { r.lived = false; break; }
+    }
+    uint32_t t1 = trail_at();
+    bool grow = false;
+    for (uint32_t i = t0; i < t1; i++) {
+        trail_ev_t e = {0};
+        if (trail_ev(i, &e) != TK_HARM) continue;
+        int st = e.arg & 7;
+        if (st == 1) grow = true;
+        if (st == 2) { r.bites++; if (!grow) r.early++; }
+    }
+    return r;
+}
+
+static void wilson(int k, int n, float *lo, float *hi)
+{
+    float z = 1.96f, p = (float)k / (float)n, d = 1 + z * z / (float)n;
+    float c = (p + z * z / (2 * (float)n)) / d, w = z * sqrtf(p * (1 - p) / (float)n + z * z / (4 * (float)n * (float)n)) / d;
+    *lo = c - w < 0 ? 0 : c - w; *hi = c + w > 1 ? 1 : c + w;
+}
+
+int main(int argc, char **argv)
+{
+    int NMAX = argc > 1 ? atoi(argv[1]) : 60, fails = 0, early_all = 0, bites_all = 0;
+    static const float blo[NPOL] = {0.0f, 0.8f, 0.8f, 0.4f}, bhi[NPOL] = {0.4f, 1.0f, 1.0f, 0.8f};
+    runner_init();
+    for (int pol = 0; pol < NPOL; pol++) {
+        int live[3] = {0}, n[3] = {0};
+        for (int nn = 1; nn <= 3; nn++) {
+            for (int k = 0; k < NMAX; k++) {
+                run_t r = night(pol, nn, 1000u + 37u * (uint32_t)k);
+                n[nn - 1]++; live[nn - 1] += r.lived; early_all += r.early; bites_all += r.bites;
+                if (nn == 1 && n[0] >= 8) {
+                    float lo, hi; wilson(live[0], n[0], &lo, &hi);
+                    if ((lo >= blo[pol] - 1e-4f && hi <= bhi[pol] + 1e-4f) || hi < blo[pol] || lo > bhi[pol]) break;   /* decided */
+                }
+                if (nn > 1 && k >= 19) break;
+            }
+        }
+        float lo, hi, p = (float)live[0] / (float)n[0]; wilson(live[0], n[0], &lo, &hi);
+        bool ok = p >= blo[pol] - 1e-4f && p <= bhi[pol] + 1e-4f;
+        printf("%-7s night 1: %3.0f%% survive (n %d, 95%% %.0f-%.0f%%) band %.0f-%.0f%% %s | night 2: %.0f%% (n %d) night 3: %.0f%% (n %d)\n", pname[pol],
+               100 * p, n[0], 100 * lo, 100 * hi, 100 * blo[pol], 100 * bhi[pol], ok ? "ok" : "FAIL",
+               100.0f * (float)live[1] / (float)n[1], n[1], 100.0f * (float)live[2] / (float)n[2], n[2]);
+        if (!ok) fails++;
+    }
+    printf("growl before the first bite: %d of %d bites came with no growl before them %s\n", early_all, bites_all, early_all ? "FAIL" : "ok");
+    if (early_all) fails++;
+    printf("%d failed\n", fails);
+    return fails ? 1 : 0;
+}

@@ -10,6 +10,8 @@
  *   night    no Gloom (no creature a cell did not make, PLAN 17.5 2): through the game's own spawn a timid land's hunters never bite, a bold land's hungry pack does; a
  *            hunter closing in takes the tension (music, fog) to the top and shows on the HUD's number
  *
+ * (the night's own hunters, mobs.c night_spawn, are off here: they are build/nights)
+ *
  * usage: build/harm   (exit status 1 on a failure)
  */
 #define _POSIX_C_SOURCE 200809L
@@ -111,6 +113,7 @@ int main(void)
         for (int y = gy; y < gy + 9 && y < WH; y++) set_block(sx + dx, y, sz + dz, AIR);
     }
     px = (float)sx + 0.5f; pz = (float)sz + 0.5f;
+    night_hunt = false;                                        /* this check is the cells' own hunters; the night's own are build/nights */
     wave_hold = 0;                                             /* no other life comes */
     wild_rest = false;
     climate_hold(0, 0);

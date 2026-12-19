@@ -129,9 +129,11 @@ int main(int argc, char **argv)
     M.tod = LK_DAY_LEN * 7 / 10;
     idle(3);
     shot("11-torch-night");
-    mobs[0] = (mob_t){.type = MOB_FOX, .hp = 20, .gene = 200};   /* a wolf-sized hunter */
-    mobs[0].x = P.x + fcos(P.yaw) * 5.0f + fsin(P.yaw) * 1.5f; mobs[0].z = P.z + fsin(P.yaw) * 5.0f - fcos(P.yaw) * 1.5f;
-    mobs[0].y = (float)colh_at(ffloor(mobs[0].x), ffloor(mobs[0].z));
+    set_block(tx, ty, tz, AIR);                                  /* (a lit player is never stalked: the torch comes up, the hunter watches from the dark) */
+    idle(6);
+    mobs[0] = (mob_t){.type = MOB_FOX, .hp = 20, .gene = 200, .pad0 = 64, .pad2 = 30};   /* a wolf-sized night hunter, watching: eyes in the dark */
+    mobs[0].x = P.x + fcos(P.yaw) * 3.5f - fsin(P.yaw) * 0.6f; mobs[0].z = P.z + fsin(P.yaw) * 3.5f + fcos(P.yaw) * 0.6f;
+    mobs[0].y = P.y; set_block(ffloor(mobs[0].x), ffloor(P.y) - 1, ffloor(mobs[0].z), STONE);   /* (on a stone, the shore here is the sea) */
     step(0, 0, 0, 0, 0);
     shot("12-hunter-night");
     M.tod = LK_DAY_LEN / 4;
