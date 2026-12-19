@@ -559,7 +559,7 @@ int main(int argc, char **argv)
         CHECK("the next save writes only what changed", one <= 3 * 4096);
         start_world(3, -1);
         idle(2);
-        CHECK("loaded back: the 2000 blocks and the one more", nedits == 2001 && get(bx, by + 12, bz) == STONE &&
+        CHECK("loaded back: the 2000 blocks and the one more", nedits == n + 1 && get(bx, by + 12, bz) == STONE &&
               get(bx + 39, by + 9, bz + 4) == COBBLE && get(bx + 17, by + 3, bz + 2) == COBBLE);
         for (int k = 0; k < 40; k++) set_block(bx + k, by + k % 10, bz, AIR);   /* some dug out again: edits go */
         save_world(3);

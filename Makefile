@@ -28,7 +28,7 @@ V_plain :=
 # The shipping table is 4,096 (the rest of a world is in flash, PLAN 19.9 12b): ts and tf are the builds that test it.
 V_tb    := -DLK_DEV $(LKD) $(LKT) $(LK)
 V_t     := -DLK_EDIT_CAP=16384 $(V_tb)
-V_ts    := -DLK_EDIT_CAP=4096 -DSVC_REG_POOL=4096 $(V_tb)
+V_ts    := -DLK_EDIT_CAP=4096 -DSVC_REG_POOL=16384 $(V_tb)
 # the test build also taps START / SELECT now and then, so menus are exercised
 V_tm    := -DTEST_MENU_BUTTONS $(V_t)
 # same, with 40-second days starting at dusk: nights, monsters and torches get tested

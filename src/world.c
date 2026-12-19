@@ -1332,6 +1332,19 @@ static void region_need(int x, int z)
     region_load(rx, rz);
 }
 
+/* The board's C library has no qsort: a shell sort (in place, no recursion, no memory) with the same comparator. */
+static void sort_in_place(void *base, size_t n, size_t w, int (*cmp)(const void *, const void *))
+{
+    uint8_t *b = base, tmp[16];
+    for (size_t gap = n / 2; gap; gap = gap == 2 ? 1 : gap * 5 / 11)
+        for (size_t i = gap; i < n; i++) {
+            memcpy(tmp, b + i * w, w);
+            size_t j = i;
+            for (; j >= gap && cmp(b + (j - gap) * w, tmp) > 0; j -= gap) memcpy(b + j * w, b + (j - gap) * w, w);
+            memcpy(b + j * w, tmp, w);
+        }
+}
+
 static int chg_cmp(const void *a, const void *b)
 {
     const svc_change_t *p = a, *q = b;
@@ -1357,7 +1370,7 @@ static int region_save(int rx, int rz)
             if (edit_dirty(i) && edit_x(e) >> 5 == rx && edit_z(e) >> 5 == rz)
                 D[k++] = (svc_change_t){(uint16_t)((edit_z(e) & 31) * 32 + (edit_x(e) & 31)), e->y, e->b};
         }
-        qsort(D, (size_t)nd, sizeof *D, chg_cmp);
+        sort_in_place(D, (size_t)nd, sizeof *D, chg_cmp);
         for (int i = 0; i < ntomb; i++) nt += tomb[i].x >> 5 == rx && tomb[i].z >> 5 == rz;
         bool have = svc_region_open(ew, rx, rz);
         if (!svc_region_begin(ew, rx, rz)) { edits_nostore = true; return -1; }
@@ -1448,7 +1461,7 @@ bool edits_import(int slot, edit_t *t, int n)
 {
     svc_region_erase(slot);
     for (int i = 0; i < n; i++) t[i].next = (uint16_t)i;
-    qsort(t, (size_t)n, sizeof *t, imp_cmp);
+    sort_in_place(t, (size_t)n, sizeof *t, imp_cmp);
     svc_change_t *c = (svc_change_t *)edits;
     for (int i = 0; i < n;) {
         int rx = edit_x(&t[i]) >> 5, rz = edit_z(&t[i]) >> 5;
