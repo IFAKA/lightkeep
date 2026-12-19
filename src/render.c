@@ -69,6 +69,10 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #ifndef LK_FOVEA_PATCH
 #define LK_FOVEA_PATCH 1                   /* 1: in the outer band of the screen (an ellipse past LK_FOVEA_R percent of the half-diagonal squared) a coarse cell is filled from its corners wherever the four hits are of alike depth, as the governor's level 5 does for the whole picture: the eye sees little at the edge (Guenter 2012) and the fill is the same colours each frame, so it does not flicker; the centre keeps today's rule. 0: off. Not water or a swaying plant (a sway marks few rectangles dirty: marches frame 727). Measured without the governor (prof.sh --flags -DLK_GOV=0): still +1%, walk -4%, turn -7%, tree -11% */
 #endif
+#ifndef LK_OUTER_CHEAP
+#define LK_OUTER_CHEAP 1                  /* 1: a flat coarse cell in the outer band (LK_FOVEA_R) takes its colour once for each 2x2 rays, at their middle, as the governor's level 8 does (no cloud, mob or wall seam in the cell): the per-pixel texel, tint and light blend are the biggest cost of the band. 0: off */
+#endif
+static bool cell_outer;                    /* coarse_row's word to cell(): the cell being drawn is in the outer band */
 #ifndef LK_FOVEA_R
 #define LK_FOVEA_R 30
 #endif
@@ -3697,7 +3701,7 @@ static LK_HOT void plot_part(uint16_t *fb, int i, int j, uint16_t col)
             for (int x = 0; x < LK_SCALE; x++) p[y * SCREEN_W + x] = col;
 }
 
-#if LK_GOV
+#if LK_GOV || LK_OUTER_CHEAP
 /* The four rays (i, j) to (i + 1, j + 1) in one colour (governor level 12): one copy of the code, not one for each of the four. */
 static LK_HOT __attribute__((noinline)) void plot4(uint16_t *fb, int i, int j, uint16_t col, bool part)
 {
@@ -4228,8 +4232,8 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
             for (int c = 0; c < 4; c++) { float iw = 1.0f / (float)(q[c]->t > 0 ? q[c]->t : 1); pw[c] = iw; pU[c] = (float)q[c]->u * iw; pV[c] = (float)q[c]->v * iw; }
         }
 #endif
-#if LK_GOV
-        if (coarse && GOV_LVL >= 8 && (!lerp || GOV_LVL >= 9) && !cmask && !walls_any) {   /* the last levels: the colour once for each 2x2 rays, at their middle (from level 13 a blended light too: its blend taken there) */
+#if LK_GOV || LK_OUTER_CHEAP
+        if (coarse && ((GOV_LVL >= 8 && (!lerp || GOV_LVL >= 9)) || (LK_OUTER_CHEAP && cell_outer)) && !cmask && !walls_any) {   /* the last levels: the colour once for each 2x2 rays, at their middle (from level 13 a blended light too: its blend taken there) */
             const int S2 = 2 * S;
             for (int jj = 0; jj < S; jj += 2)
                 for (int ii = 0; ii < S; ii += 2) {
@@ -4527,6 +4531,7 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
     bool mv = false;                                             /* Mc[2] is the right edge of the cell before, the next one's left */
     for (int k = k0; k < k1; k++) {
         if (!split[k]) {
+            cell_outer = LK_OUTER_CHEAP && ((2 * k + 1 - NC) * (2 * k + 1 - NC) * (RH / CG) * (RH / CG) + (2 * gc + 1 - RH / CG) * (2 * gc + 1 - RH / CG) * NC * NC) * 100 > LK_FOVEA_R * NC * NC * (RH / CG) * (RH / CG);
             cell(fb, CG, LG2 + 1, true, k * CG, ja, 2 * k, CG / G, &top_row[2 * k], &top_row[2 * k + 2], &bot_row[2 * k], &bot_row[2 * k + 2],
                  GOV_LVL >= 3 ? sw[2 * k] : 32, GOV_LVL >= 3 ? sw[2 * k + 2] : 32, GOV_LVL >= 3 ? sw[2 * k] : 32, GOV_LVL >= 3 ? sw[2 * k + 2] : 32, rmask, map, part, cat, cmt, cab, cmb);
             mv = false;
