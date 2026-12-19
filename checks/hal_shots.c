@@ -362,9 +362,10 @@ int main(int argc, char **argv)
     shot("20-daily-done");
 
     /* title side: slots, a world code, settings, parents, rest (KEEPER: today's race is cut) */
-    quit_to_title();
-    idle(60);                                                  /* (it comes up out of the dark) */
-    shot("27-seeya");
+    bool was_in = in_world;
+    game_suspend();                                            /* the Pico's window is gone: the board keeps running with no input */
+    idle(240);                                                 /* (8 s: it comes up out of the dark and stays) */
+    printf("  window gone: out of the world, the wallpaper stays: %s\n", was_in && !in_world && scr == SC_SEEYA ? "yes" : "NO  <-- FAIL");    shot("27-seeya");
     tap(BTN_A); idle(2);
     shot("28-title");
     tap(BTN_DOWN); tap(BTN_A);                                 /* PLAY (under CONTINUE) */
