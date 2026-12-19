@@ -49,6 +49,13 @@ void save_erase(int slot)
 }
 
 /* Edits 0..snap-1 from the snapshot, then the changes up to len, into t. */
+/* A block of a feature that is cut (the wonders' old lights, the beacon, PLAN 19.5) in an older save: the lights were solid stone, the
+ * beacon is air. Every other id is as saved. */
+static int kept_block(int b)
+{
+    return b == RETIRED_LIGHT || b == RETIRED_GOLDLIGHT || b == RETIRED_LIT ? STONE : b == RETIRED_BEACON ? AIR : b;
+}
+
 static bool read_log(int slot, uint32_t log, uint32_t snap, uint32_t len, edit_t *t)
 {
     int b = ELB(slot, log);
@@ -58,14 +65,14 @@ static bool read_log(int slot, uint32_t log, uint32_t snap, uint32_t len, edit_t
     for (uint32_t i = 0; i < snap; i += 64) {
         uint32_t k = snap - i < 64 ? snap - i : 64;
         if (!svc_blob_read(b, i * sizeof(erec_t), r, k * sizeof(erec_t))) return false;
-        for (uint32_t j = 0; j < k; j++) if (!edit_pack(&t[i + j], r[j].x, r[j].y, r[j].z, r[j].b)) return false;
+        for (uint32_t j = 0; j < k; j++) if (!edit_pack(&t[i + j], r[j].x, r[j].y, r[j].z, kept_block(r[j].b))) return false;
     }
     echg_t c[64];
     for (size_t off = snap * sizeof(erec_t); off < len; ) {
         size_t k = (len - off) / sizeof(echg_t) < 64 ? (len - off) / sizeof(echg_t) : 64;
         if (!svc_blob_read(b, off, c, k * sizeof(echg_t))) return false;
         for (size_t j = 0; j < k; j++)
-            if (c[j].i < LK_EDIT_CAP && !edit_pack(&t[c[j].i], c[j].e.x, c[j].e.y, c[j].e.z, c[j].e.b)) return false;
+            if (c[j].i < LK_EDIT_CAP && !edit_pack(&t[c[j].i], c[j].e.x, c[j].e.y, c[j].e.z, kept_block(c[j].e.b))) return false;
         off += k * sizeof(echg_t);
     }
     return true;
@@ -79,7 +86,7 @@ static void verify(int slot)
     static edit_t t[LK_EDIT_CAP];
     if (!read_log(slot, L.log, L.snap, L.len, t)) { fprintf(stderr, "save verify: the log does not read\n"); abort(); }
     for (int i = 0; i < nedits; i++)
-        if (edit_x(&t[i]) != edit_x(&edits[i]) || edit_z(&t[i]) != edit_z(&edits[i]) || t[i].y != edits[i].y || t[i].b != edits[i].b) {
+        if (edit_x(&t[i]) != edit_x(&edits[i]) || edit_z(&t[i]) != edit_z(&edits[i]) || t[i].y != edits[i].y || t[i].b != kept_block(edits[i].b)) {
             fprintf(stderr, "save verify: edit %d of %d saved wrong (a change not marked?)\n", i, nedits);
             abort();
         }
@@ -159,7 +166,7 @@ static bool read_edits2(uint32_t n)
     for (uint32_t i = 0; i < n; i += 64) {
         uint32_t k = n - i < 64 ? n - i : 64;
         if (!svc_load_read(r, k * sizeof r[0])) return false;
-        for (uint32_t j = 0; j < k; j++) if (!edit_pack(&edits[i + j], r[j].x, r[j].y, r[j].z, r[j].b)) return false;
+        for (uint32_t j = 0; j < k; j++) if (!edit_pack(&edits[i + j], r[j].x, r[j].y, r[j].z, kept_block(r[j].b))) return false;
     }
     return true;
 }

@@ -86,7 +86,7 @@ static void fill(void)
 {
     R.mined = SES.mined; R.placed = (uint16_t)(SES.placed + SES.seeds + SES.saplings);
     R.finds = sat8(SES.finds); R.goals = sat8(SES.goals); R.kills = sat8(SES.kills);
-    R.lit = sat8(SES.lit); R.asked = sat8(SES.asked);
+    R.lit = R.asked = 0;
     R.slot = (uint8_t)(cur_slot > 0 ? cur_slot : 0); R.mode = M.mode; R.season = (uint8_t)season_now();
     if (!R.wday) R.wday = (uint16_t)(M.day > 65535 ? 65535 : M.day);
     R.lit_all = 0; R.gifts = 0;
@@ -108,8 +108,8 @@ void diary_tick(void)
     if (R.secs == 65535) return;
     if (prev_hp < 0) { prev_hp = P.hp; px = P.x; py = P.y; pz = P.z; }
     /* what happened this second (the most telling wins within it) */
-    const uint16_t now[DV_LIT + 1] = {0, SES.mined, (uint16_t)(SES.placed + SES.seeds + SES.saplings), SES.kills, SES.photos,
-                                      SES.finds, SES.goals, 0, SES.asked, SES.lit};
+    const uint16_t now[DV_LIT + 1] = {0, SES.mined, (uint16_t)(SES.placed + SES.seeds + SES.saplings), SES.kills, 0,
+                                      SES.finds, SES.goals, 0, 0, 0};
     bool ev[NDV] = {0};
     for (int k = DV_MINED; k <= DV_LIT; k++) if (k != DV_TAMED && now[k] != prev[k]) ev[k] = true;
     if (SES.tamed >= 0 && SES.tamed != (int8_t)prev[DV_TAMED] - 1) { ev[DV_TAMED] = true; R.tamed = sat8(R.tamed + 1u); }

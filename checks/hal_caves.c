@@ -373,7 +373,7 @@ int main(int argc, char **argv)
                 }
             }
         CHECK(near[1] >= 100 && near[0] >= 200, "seed %d: %ld iron, %ld coal round the start (17 iron and 25 coal build and fuel everything: 100 and 200 or more)", s, near[1], near[0]);
-        CHECK(near[2] >= 15, "seed %d: %ld gems round the start (the beacon needs 3: 15 or more)", s, near[2]);
+        CHECK(near[2] >= 15, "seed %d: %ld gems round the start (15 or more)", s, near[2]);
         CHECK(nearest[1] <= 20 && nearest[2] <= 40, "seed %d: nearest iron %d, gem %d steps (20 and 40 at most)", s, nearest[1], nearest[2]);
         for (int k = 0; k < 3; k++) { ore_rate[k] += on[k] * 1000.0 / (stone ? stone : 1); ore_near[k] += (double)near[k]; ore_wall[k] += (double)wall[k]; ore_dist[k] += nearest[k]; }
         printf("seed %2d: ores/1000 stone %.1f %.1f %.1f  round start (coal iron gem) %ld %ld %ld, on a cave wall %ld %ld %ld, nearest iron %d gem %d\n",

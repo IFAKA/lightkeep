@@ -9,7 +9,7 @@
  * generated again; that table (plus a small header) is the save file.
  *
  * Each cell is one byte (see lightkeep.h): a block code and torch light 0..7, or for
- * solid opaque blocks a paged block id. Torches, lamps and beacons are always
+ * solid opaque blocks a paged block id. Torches and lamps are always
  * edits, so light sources are found by scanning the edit table; light is
  * flooded through non-opaque cells.
  */
@@ -51,28 +51,29 @@ const uint8_t bflag[NBLOCK] = {
     [LEAVES] = SO, [SAND] = SO, [SNOW] = SO, [GRAVEL] = SO,
     [TORCH] = F_SUB | F_LIGHT, [CROP0] = F_SUB | F_CROSS, [CROP1] = F_SUB | F_CROSS,
     [CROP2] = F_SUB | F_CROSS, [SAPLING] = F_SUB | F_CROSS,
-    [BEACON] = F_SOLID | F_LIGHT, [GLASS] = F_SOLID | F_GLASS, [LAMP] = F_SOLID | F_LIGHT,
+    [GLASS] = F_SOLID | F_GLASS, [LAMP] = F_SOLID | F_LIGHT,
     [FLOWER_R] = F_SUB | F_CROSS, [FLOWER_Y] = F_SUB | F_CROSS, [FLOWER_B] = F_SUB | F_CROSS,
     [FLOWER_W] = F_SUB | F_CROSS, [BLOOM] = F_SUB | F_CROSS | F_GLOW,
     [BEDROCK] = SO, [COAL_ORE] = SO, [IRON_ORE] = SO, [GEM_ORE] = SO, [TABLE] = SO, [FURNACE] = SO,
     [CHEST] = SO, [CHEST_OPEN] = SO, [MOSSY] = SO, [FARMLAND] = SO, [STONEBRICK] = SO, [BRICKS] = SO,
     [PAINT0] = P4, P4, P4, [GRAVE] = SO, [BED] = SO, [BED_NX] = SO, [BED_Z] = SO, [BED_NZ] = SO,      /* a bed is paged, so plain solid opaque for the cell; half a block high for rays and feet */
     [DOOR] = F_SUB,                        /* collides as its slab (box_blocked), not as a cell */
-    [LIGHT] = SO | F_GLOW, [GOLDLIGHT] = SO | F_GLOW, [LIT] = SO | F_LIGHT, [CRYSTAL] = SO | F_GLOW,
+    [CRYSTAL] = SO | F_GLOW,
     [SANDSTONE] = SO, [ICE] = SO, [SUNSTONE] = SO | F_LIGHT,   /* paged: lights are opaque, a face takes the light in front */
+    [RETIRED_BEACON] = SO, [RETIRED_LIGHT] = SO, [RETIRED_GOLDLIGHT] = SO, [RETIRED_LIT] = SO,   /* (never in a world: save.c reads them as air / stone) */
 };
 
 const uint8_t bmat[NBLOCK] = {
     [AIR] = MAT_AIR, [GRASS] = MAT_SOIL, [DIRT] = MAT_SOIL, [FARMLAND] = MAT_SOIL, [STONE] = MAT_STONE, [COBBLE] = MAT_STONE,
     [MOSSY] = MAT_STONE, [STONEBRICK] = MAT_STONE, [BRICKS] = MAT_STONE, [BEDROCK] = MAT_STONE, [COAL_ORE] = MAT_STONE,
     [IRON_ORE] = MAT_STONE, [GEM_ORE] = MAT_STONE, [FURNACE] = MAT_STONE, [GRAVE] = MAT_STONE, [SANDSTONE] = MAT_STONE,
+    [RETIRED_BEACON] = MAT_STONE, [RETIRED_LIGHT] = MAT_STONE, [RETIRED_GOLDLIGHT] = MAT_STONE, [RETIRED_LIT] = MAT_STONE,
     [PLANKS] = MAT_WOOD, [LOG] = MAT_WOOD, [LOG_X] = MAT_WOOD, [LOG_Z] = MAT_WOOD, [TABLE] = MAT_WOOD, [CHEST] = MAT_WOOD,
     [CHEST_OPEN] = MAT_WOOD, [DOOR] = MAT_WOOD, [LEAVES] = MAT_LEAF, [SAND] = MAT_SAND, [GRAVEL] = MAT_GRAVEL,
     [WATER] = MAT_WATER, [SNOW] = MAT_SNOW, [ICE] = MAT_ICE, [GLASS] = MAT_GLASS, [CRYSTAL] = MAT_GLASS,
     [CROP0] = MAT_PLANT, [CROP1] = MAT_PLANT, [CROP2] = MAT_PLANT, [SAPLING] = MAT_PLANT, [BLOOM] = MAT_PLANT,
     [FLOWER_R] = MAT_PLANT, [FLOWER_Y] = MAT_PLANT, [FLOWER_B] = MAT_PLANT, [FLOWER_W] = MAT_PLANT,
-    [TORCH] = MAT_LIGHT, [LAMP] = MAT_LIGHT, [BEACON] = MAT_LIGHT, [LIGHT] = MAT_LIGHT, [GOLDLIGHT] = MAT_LIGHT,
-    [LIT] = MAT_LIGHT, [SUNSTONE] = MAT_LIGHT, [GATE] = MAT_METAL,
+    [TORCH] = MAT_LIGHT, [LAMP] = MAT_LIGHT, [SUNSTONE] = MAT_LIGHT, [GATE] = MAT_METAL,
     [BED] = MAT_CLOTH, [BED_NX] = MAT_CLOTH, [BED_Z] = MAT_CLOTH, [BED_NZ] = MAT_CLOTH,
 #define PM(i) [PAINT0 + i] = MAT_WOOD
     PM(0), PM(1), PM(2), PM(3), PM(4), PM(5), PM(6), PM(7), PM(8), PM(9), PM(10),
@@ -652,10 +653,6 @@ static bool land_high(int x, int z)
 
 void gen_column(int x, int z, uint8_t *c)
 {
-#ifdef LK_HOTEL
-    gen_look = 0; gen_wet = 0;
-    if (hotel_column(x, z, c)) return;                 /* HOTEL: the floor is a function of its seed (games/hotel/hotel.c) */
-#endif
     int land0, d0, h0 = ground_at(x, z, &land0, &d0), h = coast_of(x, z, h0, land0, d0);
     bool sandy = desert_at(x, z) || h <= SEA + 1, cold = cold_at(x, z), snow = snow_at(x, z);
     gen_look = (uint8_t)climate_look(x, z, h >= SEA);   /* water's look has no grain: one water, one colour */
@@ -1282,11 +1279,7 @@ static int     lt_x0, lt_z0;                /* its first column */
 static uint16_t lq[3304];                  /* cells within LIGHT_R steps: at most 3303 */
 static uint8_t  lvis[(LIGHT_N * LIGHT_N * LIGHT_N + 7) / 8];
 static inline int light_fade(int d) { return 7 - d / 2; }
-#ifdef LK_HOTEL
-#define HL_FADE(d) (7 - (d))                       /* HOTEL's lamp: strong at the player, a level a block, 1 at 6 blocks */
-#else
 #define HL_FADE(d) light_fade(d)
-#endif
 #define LQ(x, y, z) ((uint16_t)((x) << 10 | (y) << 5 | (z)))
 
 /* Breadth-first flood from one source; writes only inside the box. The cube's columns and rows are looked up once
@@ -1353,7 +1346,7 @@ uint8_t  hl[(HL_N * HL_N * HL_N + 1) / 2], hl_on;
 int      hl_x, hl_y, hl_z;
 uint32_t hl_ver;
 
-/* The held light's flood: like flood() but into hl, around the player. HOTEL's team: held_lights floods the friends' lamps into the same grid
+/* The held light's flood: like flood() but into hl, around the player.
    (a lamp is a source; where two reach, the brighter wins). With no friend it is the one lamp, byte for byte. */
 void held_lights(int on, int x, int y, int z, int nrem, const int16_t (*rem)[3])
 {
@@ -1388,11 +1381,7 @@ void held_lights(int on, int x, int y, int z, int nrem, const int16_t (*rem)[3])
             if (h == ring) { d++; ring = n; }
             unsigned q = lq[h++];
             int ax = (int)(q >> 10), ay = (int)(q >> 5) & 31, az = (int)q & 31;
-#ifdef LK_HOTEL
-            if (d >= 6) continue;                          /* HOTEL: the lamp reaches 6 blocks */
-#else
             if (d >= HL_R) continue;
-#endif
             for (int k = 0; k < 6; k++) {
                 int bx = ax + nb[k][0], by = ay + nb[k][1], bz = az + nb[k][2];
                 if (src >= 0 && (bx < 0 || bx >= HL_N || by < 0 || by >= HL_N || bz < 0 || bz >= HL_N)) continue;

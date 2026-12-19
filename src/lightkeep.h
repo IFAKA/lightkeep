@@ -65,11 +65,7 @@
 #define LK_MOUSE_SENS 0.0035f
 #endif
 #ifndef LK_EDIT_CAP                        /* player edits kept (8 B each, in RAM); saves append the changed ones */
-#ifdef LK_HOTEL
-#define LK_EDIT_CAP 1024                   /* HOTEL: the player changes no block (the floor is made from a seed), so ~92 KB of edits go to the senses, creatures and tools */
-#else
 #define LK_EDIT_CAP 16384
-#endif
 #endif
 _Static_assert(LK_EDIT_CAP < 65536, "edit indices are 16-bit (hash chains, the save's change records)");
 
@@ -108,7 +104,7 @@ _Static_assert(LK_EDIT_CAP < 65536, "edit indices are 16-bit (hash chains, the s
  * lookups (code_flags) rely on it. */
 enum {
     AIR, GRASS, DIRT, STONE, COBBLE, PLANKS, LOG, LEAVES, SAND, WATER, SNOW, GRAVEL,
-    TORCH, CROP0, CROP1, CROP2, SAPLING, BEACON, GLASS, LAMP, FLOWER_R, FLOWER_Y, FLOWER_B, FLOWER_W,
+    TORCH, CROP0, CROP1, CROP2, SAPLING, RETIRED_BEACON, GLASS, LAMP, FLOWER_R, FLOWER_Y, FLOWER_B, FLOWER_W,
     BEDROCK, COAL_ORE, IRON_ORE, GEM_ORE, TABLE, FURNACE, CHEST, CHEST_OPEN,     /* solid opaque only */
     MOSSY, FARMLAND, STONEBRICK, BRICKS,
     PAINT0, PAINT11 = PAINT0 + 11,         /* painted blocks, 11 colours + the last id is the iron gate (GATE) */
@@ -117,7 +113,7 @@ enum {
     GRAVE,                                 /* what you carried when you died (see the grave below); never an item */
     BED,                                   /* sleep: your home (see getting home below) and the night skipped; its head (the pillow) is at +x */
     BED_NX, BED_Z, BED_NZ,                 /* the same bed with its head at -x, +z, -z (placed with the head away from you) */
-    LIGHT, GOLDLIGHT, LIT,                 /* a wonder's old lights (cut with the wonders; the blocks stay: HOTEL builds with them, old saves hold them) */
+    RETIRED_LIGHT, RETIRED_GOLDLIGHT, RETIRED_LIT,   /* the wonders' old lights (cut, PLAN 19.5): never made or placed; the ids stay so no other id moves (save.c maps one in an old save) */
     CRYSTAL, SANDSTONE, ICE,               /* what the geodes, desert temples and frost shrines are made of */
     SUNSTONE,                              /* the desert's gift: a light that keeps the shy hunters off */
     BLOOM,                                 /* a woken land's flower (lands.c): glows; its look is its land's (faces 0..3) */
@@ -271,12 +267,6 @@ typedef struct {
 #include "diary.h"
 #include "tally.h"
 #include "dev.h"
-#ifdef LK_HOTEL
-#include "hotel.h"                      /* the HOTEL flavour (the hotel repo, found by -I: see its Makefile) */
-#define HOTEL_RAM (hotel_ram() + hsave_ram() + cue_ram() + screens_ram())           /* HOTEL build (games/hotel): its floor slots */
-#else
-#define HOTEL_RAM 0
-#endif
 
 /* ---------- game flow and player (lightkeep.c) ---------- */
 extern int cur_slot;                       /* world slot being played, -1 = not saved */

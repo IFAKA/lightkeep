@@ -79,8 +79,8 @@ extern settings_t S;
 
 /* What happened since the world was opened (RAM only): the card shown when you stop. */
 typedef struct {
-    uint16_t finds, goals, mined, placed, seeds, saplings, kills, photos, lit, asked;   /* asked: requests done */
-    int8_t   tamed, dressed;               /* the newest pet tamed / given a hat this time, -1 none */
+    uint16_t finds, goals, mined, placed, seeds, saplings, kills;
+    int8_t   tamed;                        /* the newest pet tamed this time, -1 none */
     uint16_t split[16];                    /* the race: this run's time at each goal, seconds + 1 */
     uint8_t  plans, plans_done;            /* (always 0: the plan is cut; the diary keeps the columns) */
     uint8_t  star_found;                   /* a fallen star found this visit (sky.c) */

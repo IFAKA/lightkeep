@@ -267,12 +267,13 @@ int main(int argc, char **argv)
         toast_clear();
         pet_adopt(MOB_BOAR, P.x + 1, P.y, P.z + 1);
         pet_adopt(MOB_BUNNY, P.x - 1, P.y, P.z - 1);
-        SES.lit++;                                         /* as lighting a light does: the diary notes it */
+        idle(TARGET_FPS + 2);                              /* (the adoption is noted first: a pet tamed outranks a goal in one second) */
+        SES.goals++;                                       /* as a goal reached does: the diary notes it */
         idle(TARGET_FPS + 2);
         CHECK(save_world(1), "saved");
         quit_to_title();
         diary_t r;
-        CHECK(diary_last(&r) && r.last == DV_LIT, "the visit's last thing: a light lit (%d)", r.last);
+        CHECK(diary_last(&r) && r.last == DV_GOAL, "the visit's last thing: a goal (%d)", r.last);
         svc_day += 2;
         start_world(1, -1);
         idle(1);
@@ -282,7 +283,7 @@ int main(int argc, char **argv)
             if (toast_peek(k, a, b)) { nt += !starts(a, "COLLECTION"); finds += b[0] == '+'; }   /* (a find's toast: "+2 APPLE ...") */
         CHECK(nt <= 4, "the welcome's own lines: four at most (%d; a find's own toast does not count)", nt);
         CHECK(finds == 0, "no pets' finds while away (KEEPER: a daily reward, cut)");
-        CHECK(toast_has("LAST TIME:") && toast_has("YOU LIT A WONDER"), "LAST TIME: YOU LIT A WONDER");
+        CHECK(toast_has("LAST TIME:") && toast_has("YOU REACHED A GOAL"), "LAST TIME: YOU REACHED A GOAL");
         CHECK(toast_has("WELCOME BACK!"), "the welcome first");
         for (int f = 0; f < 12 * TARGET_FPS; f++) idle(1);
 

@@ -217,26 +217,8 @@ int main(int argc, char **argv)
 
     /* a dungeon: find a chest in the RAM window and stand in its room, with a torch */
     while (scr != SC_PLAY) tap(BTN_B);                  /* (moved by hand: in play, not behind a paused menu) */
-    /* a beacon 30 blocks ahead: its column stands on the block and thins out upward, by day and by night */
-    {
-        float best = -1.0f, by = P.yaw;                 /* the way with the longest clear view */
-        for (int k = 0; k < 8; k++) {
-            float yw = (float)k * PI_F / 4.0f, d = ray_free(P.x, P.y + 1.6f, P.z, fcos(yw), 0.0f, fsin(yw), 40.0f);
-            if (d > best) { best = d; by = yw; }
-        }
-        P.yaw = by;
-        int bx = ffloor(P.x + fcos(P.yaw) * 30.0f), bz = ffloor(P.z + fsin(P.yaw) * 30.0f);
-        set_block(bx, colh_at(bx, bz), bz, BEACON);
-        P.pitch = 0.15f;
-        idle(2);
-        shot("45-beacon-day");
-        M.tod = LK_DAY_LEN * 3 / 4;
-        idle(2);
-        shot("46-beacon-night");
-        set_block(bx, colh_at(bx, bz) - 1, bz, AIR);
-        M.tod = LK_DAY_LEN / 4;
-        idle(2);
-    }
+    M.tod = LK_DAY_LEN / 4;
+    idle(2);
     int found = 0;
     for (int z = oz + 4; z < oz + WIN - 4 && !found; z++)
         for (int x = ox + 4; x < ox + WIN - 4 && !found; x++)
@@ -297,23 +279,6 @@ int main(int argc, char **argv)
     idle(2);
     printf("  full air after loading: %s\n", P.air == 300 ? "yes" : "NO  <-- FAIL");
 
-#ifdef LK_HOTEL
-    /* HOTEL: the rest of this script is LIGHTKEEP's play (water, farms, towns; its menus never reach SC_PLAY in the hotel and the
-       loop below waited for ever). The hotel's own screens and a walk, every frame checked as above. */
-    for (int i = 0; i < 12 && scr != SC_PLAY; i++) tap(BTN_B);
-    idle(20);
-    shot("hotel-hall");
-    menu_open(SC_NOTEBOOK, 0); idle(10); shot("hotel-notebook");
-    tap(BTN_RIGHT); tap(BTN_DOWN); tap(BTN_DOWN); idle(4); shot("hotel-notebook-log");
-    tap(BTN_B); idle(10);
-    menu_open(SC_TOOLS, 0); idle(10); shot("hotel-tools");
-    tap(BTN_DOWN); tap(BTN_A); idle(4); tap(BTN_B); idle(10);
-    menu_open(SC_ROOF, 0); idle(10); shot("hotel-roof");
-    tap(BTN_B); idle(10);
-    for (int i = 0; i < 300; i++) step(0, 0, 100, (int8_t)(i % 90 < 45 ? 40 : -40), 0);   /* a walk, turning */
-    shot("hotel-walk");
-    goto shots_done;
-#endif
     /* skylight: shade under a tree, a shaft with a tunnel off it, a corner
      * pocket diagonal to the shaft and a torch on the tunnel wall */
     while (scr != SC_PLAY) tap(BTN_B);
@@ -647,9 +612,7 @@ int main(int argc, char **argv)
         CHECK("used up: the hotbar slot refills from the bag", P.inv[3].id == TORCH && P.inv[3].n == 9 && !P.inv[20].n);
         printf("  inventory tests: %s\n", fails > f0 ? "FAIL" : "PASS");
     }
-#ifndef LK_HOTEL
     mismatches += fails;
-#endif
     printf("screen fingerprint (every frame): %016llx\n", (unsigned long long)lcd_hash);
 #ifdef GAME_STRIPS
     printf("strips drawn alone (every 3rd frame): %d wrong%s\n", strips_bad, strips_bad ? "  <-- FAIL" : "  (PASS)");

@@ -8,7 +8,7 @@
 enum { SC_PLAY, SC_TITLE, SC_SLOTS, SC_MODE, SC_DELETE, SC_SETTINGS, SC_PAUSE, SC_INV,
        SC_DEAD, SC_DAILY, SC_RACE, SC_ENTRY, SC_PARENT, SC_REST,
        SC_BYE, SC_PLACES, SC_NAMES,
-       SC_TOOLS, SC_NOTEBOOK, SC_ROOF, SC_CONTROLS, SC_SEEYA };   /* (the last four are HOTEL's: games/hotel/screens.c) */
+       SC_SEEYA };
 enum { E_WORLD_CODE, E_PET_NAME, E_PIN_UNLOCK, E_PIN_NEW, E_CHECK, E_PIN_BONUS, E_MARK_NAME, E_WORLD_NAME };
 extern int scr;
 extern bool ui_kbm;                        /* the keyboard / mouse was used last: hints name their keys */
@@ -26,7 +26,7 @@ void menu_backdrop(uint16_t *fb);          /* title text over the view (title sc
 bool menu_in_game(void);                   /* the HUD shows under this screen */
 rect_t menu_rect(void);
 uint32_t menu_sig(void);
-int menu_cursor(void);                     /* a list screen's chosen row (build/hotelkeys) */
+int menu_cursor(void);                     /* a list screen's chosen row */
 const char *menu_info(int k);              /* a list screen's info line k, as last built (tests) */
 size_t menus_ram(void);
 

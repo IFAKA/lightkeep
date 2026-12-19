@@ -427,9 +427,9 @@ static const uint8_t base_rgb[NBLOCK][3] = {
     [CHEST] = {165, 115, 50}, [CHEST_OPEN] = {140, 95, 40}, [MOSSY] = {110, 110, 110},
     [FARMLAND] = {110, 75, 45}, [CROP0] = {80, 160, 50}, [CROP1] = {120, 175, 50},
     [CROP2] = {215, 185, 75}, [SAPLING] = {60, 150, 50}, [STONEBRICK] = {135, 135, 135},
-    [BEACON] = {110, 240, 230}, [GLASS] = {205, 230, 240}, [LAMP] = {255, 220, 130},
+    [GLASS] = {205, 230, 240}, [LAMP] = {255, 220, 130},
     [FLOWER_R] = {70, 150, 50}, [FLOWER_Y] = {70, 150, 50}, [FLOWER_B] = {70, 150, 50}, [FLOWER_W] = {70, 150, 50}, [BLOOM] = {70, 150, 50},
-    [LIGHT] = {150, 158, 172}, [GOLDLIGHT] = {205, 170, 85}, [LIT] = {215, 240, 255}, [CRYSTAL] = {165, 105, 215},
+    [CRYSTAL] = {165, 105, 215},
     [SANDSTONE] = {218, 196, 136}, [ICE] = {160, 205, 240}, [SUNSTONE] = {255, 190, 60},
     [BRICKS] = {165, 80, 60}, [DOOR] = {160, 115, 65}, [GRAVE] = {120, 122, 130}, [BED] = {200, 55, 60}, [BED_NX] = {200, 55, 60}, [BED_Z] = {200, 55, 60}, [BED_NZ] = {200, 55, 60},
 };
@@ -677,17 +677,6 @@ void tex_init(void)
                         else if (side && v == 3) k = 250;               /* the box is 8 high: rows 0..3 of the sides */
                         else if (f == 1 && edge) k = 185;
                         break;
-                    case LIGHT: case GOLDLIGHT: case LIT: {   /* an old light: a carved stone, a rune glowing in its middle */
-                        int du = u * 2 - 7, dv = v * 2 - 7, d = du * du + dv * dv;
-                        k = edge ? 170 : 225 + n / 2;
-                        if (d <= 10 || ((u == 3 || u == 4) && v >= 1 && v <= 6) || ((v == 3 || v == 4) && u >= 1 && u <= 6)) {
-                            if (b == LIGHT) set_rgb(&r, &g, &bl, 110, 225, 255);
-                            else if (b == GOLDLIGHT) set_rgb(&r, &g, &bl, 255, 235, 140);
-                            else set_rgb(&r, &g, &bl, 255, 255, 255);
-                            k = 256;
-                        }
-                        break;
-                    }
                     case CRYSTAL:                          /* facets: light streaks running across */
                         k = (u + v) % 4 == 0 ? 256 : (u + 2 * v) % 5 == 0 ? 175 : 205 + n;
                         if ((u + v) % 4 == 0) set_rgb(&r, &g, &bl, 230, 195, 255);
@@ -707,11 +696,6 @@ void tex_init(void)
                         else if (edge) set_rgb(&r, &g, &bl, 200, 120, 40);
                         break;
                     }
-                    case BEACON:
-                        k = 256;
-                        if (edge) set_rgb(&r, &g, &bl, 230, 250, 255);
-                        else if ((u == 3 || u == 4) && (v == 3 || v == 4)) set_rgb(&r, &g, &bl, 255, 255, 255);
-                        break;
                     case GATE:   /* iron bars: bright bars (every third column), dark gaps between */
                         if (u % 3 == 1 || v == 0 || v == 7) k = 250 + ns / 2;
                         else { set_rgb(&r, &g, &bl, 28, 30, 36); k = 200; }
@@ -753,28 +737,3 @@ void render_season(int s)
     tex_looks();
 }
 
-#ifdef LK_HOTEL
-/* HOTEL's surfaces (games/hotel/look.c): the blocks the hotel gives a second life are remade when a floor begins (the same way a season remakes
-   the grass): carpets, wallpapers, wood panel, tile, plaster, the ceiling and the wrong things. Only if the hotel's seed or the floor changed. */
-static uint32_t hot_seed;
-static int hot_floor = -1;
-
-void render_hotel(uint32_t seed, int floor)
-{
-    static const uint16_t fk[4][3] = {{216, 220, 230}, {256, 252, 244}, {190, 196, 214}, {176, 180, 200}};   /* lighter than the open world's: rooms are lit by lamps */
-    if (floor == hot_floor && seed == hot_seed) return;
-    hot_floor = floor; hot_seed = seed;
-    for (int i = 0; i < hotel_look_nblocks(); i++) {
-        int b = hotel_look_block(i);
-        for (int f = 0; f < 4; f++)
-            for (int v = 0; v < 8; v++)
-                for (int u = 0; u < 8; u++) {
-                    int r, g, bl, k;
-                    if (!hotel_look_texel(seed, floor, b, f, v, u, &r, &g, &bl, &k)) continue;
-                    int R = r * fk[f][0] * k >> 16, G = g * fk[f][1] * k >> 16, B = bl * fk[f][2] * k >> 16;
-                    tex_set(b, f, v, u, RGB565(R > 255 ? 255 : R, G > 255 ? 255 : G, B > 255 ? 255 : B));
-                }
-    }
-    tex_looks();
-}
-#endif

@@ -309,15 +309,6 @@ static const snd_t SND[NSFX] = {
     [SFX_FROG] = {C_AMB, 0, -25},
     [SFX_HERON] = {C_CREATURE, 0, -25},         [SFX_BAT] = {C_AMB, 0, -34},                 [SFX_DRIP] = {C_AMB, 0, -41},
     [SFX_CAVECRIK] = {C_AMB, 0, -18},           [SFX_HOLLOW] = {C_AMB, F_PITCHED, -34},
-#ifdef LK_HOTEL
-    [SFX_H_CARPET] = {C_STEP, 0, -22},          [SFX_H_HUM] = {C_AMB, 0, -44},           [SFX_H_DOOR] = {C_ACT, 0, -7},
-    [SFX_H_WEDGE] = {C_ACT, 0, -10},              [SFX_H_BELL] = {C_ACT, 0, -20},          [SFX_H_GLINT] = {C_ACT, 0, -9},
-    [SFX_H_FLASK] = {C_ACT, 0, -6},              [SFX_H_WARM] = {C_ACT, 0, 3},            [SFX_H_LAMP] = {C_AMB, 0, -37},
-    [SFX_H_CLOCK] = {C_AMB, 0, -10},
-    [SFX_H_PLATE] = {C_ACT, 0, -5},               [SFX_H_GATE] = {C_ACT, 0, -9},           [SFX_H_DOWN] = {C_ACT, 0, -8},
-    [SFX_H_UP] = {C_ACT, 0, -5},                 [SFX_H_PAIR] = {C_ACT, 0, -8},          [SFX_H_LURE] = {C_AMB, 0, -7},
-    [SFX_H_LOCKER] = {C_AMB, 0, -40},
-#endif
 };
 
 /* The settings' levels: 0 OFF, 1 HIGH (what ON was, so old saves keep it), 2 LOW, 3 MID. */
@@ -686,65 +677,6 @@ static void recipe(int id)
     case SFX_CAVECRIK:                                   /* a cricket's chirps from the dark (true crickets stridulate at 2-8 kHz, ~5: a pure tone pulsed ~30 a second), three or so */
         cricket(4300, 30, 2.2f, 0.0f, 360, 1500, 0, 150);
         break;
-#ifdef LK_HOTEL
-    case SFX_H_CARPET:                                   /* a foot on carpet: a dull pad, the pile's fibres brushing, nothing rings */
-        BND(480, 300, 70, 1800, 0); grains(900, 2200, 5, 0.9f, 1.05f, 3, 1, 70, 400, 4, 2);
-        break;
-    case SFX_H_HUM:                                      /* the building's mains hum, held like rain: a tone and a second just off it (they beat), a buzz over it; it never begins or ends */
-        end_log2 = -2.0f;
-        { float f = (float)hotel_hum_hz(hotel_floor());
-          vx(W_SINE, 0.5f, f, f, 3000, 800, 0, 1500); vx(W_SINE, 0.5f, f * 1.012f, f * 1.012f, 3000, 650, 0, 1500);
-          vx(W_TRI, 0.5f, f * 2.0f, f * 2.0f, 3000, 300, 0, 1500); }
-        break;
-    case SFX_H_DOOR:                                     /* a hotel door: the panel's knock, the latch */
-        BND(700, 420, 70, 2400, 0); wood(280, 160, 1500, 0); SIN(1800, 1700, 18, 800, 90); GRT(4500, 3000, 6, 500, 90);
-        break;
-    case SFX_H_WEDGE:                                    /* the wedge driven in under a door: a hard knock, wood on wood, it bites */
-        BND(900, 560, 120, 2800, 0); wood(380, 200, 1800, 0); GRT(3000, 1500, 8, 900, 0); BND(900, 600, 50, 1400, 110);
-        break;
-    case SFX_H_BELL:                                     /* the bell: a clear tone that carries (its law is sound): a sharp strike, a long ring of five partials */
-        GRT(5200, 3000, 8, 900, 0);
-        SIN(262, 262, 1300, 700, 0); SIN(523, 523, 1200, 2200, 0); SIN(628, 628, 800, 1000, 0); SIN(784, 784, 600, 800, 0); SIN(1046, 1046, 450, 900, 0);
-        break;
-    case SFX_H_GLINT:                                    /* the mirror: a flick of glass, two high rings */
-        GRT(6000, 4000, 5, 700, 0); SIN(2600, 2600, 120, 1400, 0); SIN(3300, 3300, 170, 1000, 140);
-        break;
-    case SFX_H_FLASK:                                    /* the flask: a cork's pop, then a soft bubbling */
-        BND(900, 500, 40, 2000, 0); SIN(420, 640, 70, 1600, 20); SIN(380, 560, 60, 1000, 130); SIN(450, 700, 55, 700, 230);
-        break;
-    case SFX_H_WARM:                                     /* the warmer: a breath of heat, a pipe ticking as it expands */
-        GRT(2500, 1500, 6, 700, 0); SIN(900, 850, 60, 1200, 0); SIN(760, 720, 60, 1000, 220); BND(500, 400, 300, 600, 0);
-        break;
-    case SFX_H_LAMP:                                     /* a lamp of the wrong colour: a thin hum that is not the building's, two tones beating, a buzz at the top */
-        end_log2 = -2.0f;
-        vx(W_SINE, 0.5f, 1180, 1180, 1800, 500, 0, 400); vx(W_SINE, 0.5f, 1241, 1241, 1800, 450, 0, 400); vx(W_TRI, 0.5f, 2420, 2420, 1800, 150, 0, 400);
-        break;
-    case SFX_H_CLOCK:                                    /* a clock that runs too fast: six dry ticks in under a second */
-        for (int i = 0; i < 6; i++) { GRT(3500, 2500, 4, 1000, i * 130); SIN(1700, 1500, 12, 500, i * 130); }
-        break;
-    case SFX_H_LOCKER:                                   /* the locker: a warm hum that swells and fades, a tone and a fifth-ish partner just off it (they beat), a bright thread over it */
-        end_log2 = -2.0f;
-        vx(W_SINE, 0.5f, 392, 392, 1300, 700, 0, 500); vx(W_SINE, 0.5f, 397, 397, 1300, 650, 0, 500); vx(W_SINE, 0.5f, 588, 588, 1300, 250, 120, 500);
-        break;
-    case SFX_H_PLATE:                                    /* a brass plate pressed in the floor: a dull click down, a short ring of metal under it */
-        BND(420, 260, 60, 2000, 0); SIN(1180, 1150, 160, 1100, 10); SIN(1770, 1740, 90, 600, 10); GRT(3600, 2400, 5, 800, 0);
-        break;
-    case SFX_H_GATE:                                     /* a heavy iron gate on its track: a long low rumble, a rattle of bars, the bolt's clank at the end */
-        BND(420, 300, 520, 2000, 0); grains(900, 2400, 14, 0.9f, 1.05f, 4, 1, 400, 380, 0, 30); BND(700, 400, 110, 2600, 480); SIN(330, 310, 220, 1500, 480); GRT(2800, 1800, 8, 1400, 480);
-        break;
-    case SFX_H_DOWN:                                     /* a friend caught: a body on the floor, a soft thud and a breath going out */
-        BND(700, 420, 140, 2400, 0); SIN(340, 260, 140, 1500, 0); BND(1100, 700, 260, 900, 40);
-        break;
-    case SFX_H_UP:                                       /* a friend up again: two rising notes, a breath in */
-        SIN(392, 392, 220, 1000, 0); SIN(587, 587, 360, 1100, 150); BND(1400, 2400, 220, 400, 0);
-        break;
-    case SFX_H_PAIR:                                     /* a creature that fled two lights: two glassy rings together, a fifth apart, and a scrape of retreat */
-        SIN(1760, 1750, 260, 900, 0); SIN(2637, 2620, 260, 800, 0); GRT(5200, 3200, 6, 500, 0); BND(600, 300, 200, 500, 120);
-        break;
-    case SFX_H_LURE:                                     /* a decoy kept alive by a friend standing by it: a low soft tone that breathes, two beating partials */
-        vx(W_SINE, 0.5f, 523, 523, 700, 500, 0, 300); vx(W_SINE, 0.5f, 529, 529, 700, 450, 0, 300); BND(800, 600, 200, 250, 100);
-        break;
-#endif
     case SFX_HOLLOW:                                     /* air across a mouth: a breath swelling and fading with a faint pipe tone in the key's tonic */
         end_log2 = -2.0f;
         gust(320, 480, 300, 2600, 900, 0, 900); vx(W_SINE, 0.5f, nt(0, 1), nt(0, 1), 2400, 500, 100, 900);
@@ -1073,11 +1005,6 @@ static uint8_t cue_wait, light_was = 2;            /* a dusk or dawn cue waiting
 
 void music_tick(bool night, int season)
 {
-#ifdef LK_HOTEL
-    (void)night; (void)season;                           /* HOTEL has no music: silence is a choice */
-    if (p_on) music_fade();
-    return;
-#endif
     m_season = (uint8_t)season;
     if (!S.music) { if (p_on) music_fade(); light_was = 2; cue_wait = 0; return; }
     if (in_world && light_was != 2 && night != light_was) cue_wait = night ? SFX_DUSK : SFX_DAWN;
@@ -1106,9 +1033,6 @@ void music_tick(bool night, int season)
 /* A world opened again: the theme (the welcome, in sound); a piece a while after. */
 void music_welcome(void)
 {
-#ifdef LK_HOTEL
-    return;
-#endif
     if (!S.music) return;
     start_piece(aclock, p_night, false, true);
 }
@@ -1253,9 +1177,6 @@ void sfx_step(int b)
     static const float var[4] = {-1.2f, -0.4f, 0.4f, 1.2f};
     static const uint8_t stp[NA] = {SFX_STEP_STONE, SFX_STEP_WOOD, SFX_STEP_DIRT, SFX_STEP_ICE, SFX_STEP_LEAF, SFX_STEP, SFX_STEP_SAND, SFX_STEP_GRAVEL, SFX_STEP_SNOW, SFX_STEP_ICE};
     int id = gnd & G_SNOWED ? SFX_STEP_SNOW : stp[acoustic(b)];
-#ifdef LK_HOTEL
-    if (b >= PAINT0 && b <= PAINT11) id = SFX_H_CARPET;      /* a carpet; the halls' wood and tile step as wood and stone */
-#endif
     last = (uint8_t)((last + 1 + rnd32() % 3) & 3);
     cur.pitch = exp2_fast(var[last] * (1.0f / 12.0f));
     if (!S.sound) { cur.pitch = 1.0f; gnd = 0; return; }
@@ -1348,37 +1269,9 @@ int chorus_rate(int x, int z)                           /* songs a minute there 
 }
 int ambience_song(void) { return song_last; }
 
-#ifdef LK_HOTEL
-int hotel_hum_hz(int floor) { return 300 + 24 * (floor < 1 ? 1 : floor > 9 ? 9 : floor); }   /* the mains hum's 3rd..9th harmonics: little speakers have nothing below 300 Hz */
-static uint16_t hum_wait, far_wait, locker_wait;
-void hotel_ambience(uint32_t frame, int floor, bool roof)
-{
-    (void)frame; (void)floor;
-    if (!in_world || scr != SC_PLAY || !S.sound) return;
-    audio_space(roof ? 0 : 1);                          /* open on the roof, a room below */
-    if (hum_wait) hum_wait--;
-    else if (roof) { hum_wait = (uint16_t)((6 + rnd32() % 8) * TARGET_FPS); play(SFX_WIND_FAR, 0.8f, 1.0f); }
-    else { hum_wait = (uint16_t)(TARGET_FPS * 3 / 2); play(SFX_H_HUM, 1.0f, 0.0f); }    /* each cast fades in as the last fades out */
-    if (locker_wait) locker_wait--;
-    else if (!roof) {                                    /* the locker hums, louder as you come near (silent past 9 blocks) */
-        float g = hotel_locker_hum(P.x, P.z);
-        if (g > 0.0f && hotel_locker_open()) { locker_wait = (uint16_t)(TARGET_FPS * 3 / 4); play(SFX_H_LOCKER, g, 0.0f); }
-    }
-    if (far_wait) far_wait--;
-    else if (!roof) {                                    /* a drop falls in a far room: now and then, from the floor's own hall */
-        far_wait = (uint16_t)((9 + rnd32() % 14) * TARGET_FPS);
-        float a = rndf() * 6.2832f, d = 9.0f + 5.0f * rndf();
-        sfx_at(SFX_DRIP, P.x + cosf(a) * d, P.y + 1.0f, P.z + sinf(a) * d);
-    }
-}
-#endif
 
 void ambience_tick(uint32_t frame)
 {
-#ifdef LK_HOTEL
-    hotel_ambience(frame, hotel_floor(), hotel_roof());     /* (no birds, crickets, rain: the building has its own) */
-    return;
-#endif
     if (!in_world || scr != SC_PLAY) return;
     int px = ffloor(P.x), py = ffloor(P.y + 1.0f), pz = ffloor(P.z);
     bool open = mood.space == SP_OPEN;

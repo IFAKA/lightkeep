@@ -56,7 +56,7 @@ void tally_spent(int id, int n);           /* used up: into a recipe, eaten */
 void tally_broke(int id);
 void tally_ev(int e);                      /* TE_* */
 void tally_lit(void);
-void tally_wild(bool meat);                /* a boar killed: it gave meat, or none (wild_food_k) */                      /* a light was lit (wonder_claim) */
+void tally_wild(bool meat);                /* a boar killed: it gave meat, or none (wild_food_k) */
 void tally_hurt(int cause, int hp, bool died);
 void tally_kill(int type);
 void tally_swing(bool full);               /* an attack on a creature, at full charge or not */

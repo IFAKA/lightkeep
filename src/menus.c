@@ -86,7 +86,7 @@ static void build_list(void)
     nlist = 0;
     if (CREATIVE()) {
         for (int id = 1; id < NITEM && nlist < 64; id++)
-            if ((items[id].kind == K_BLOCK && id != CHEST_OPEN && id != BEDROCK && !(id >= BED_NX && id <= BED_NZ) && id != LIGHT && id != GOLDLIGHT && id != LIT) || id == I_PICK3 ||
+            if ((items[id].kind == K_BLOCK && id != CHEST_OPEN && id != BEDROCK && !(id >= BED_NX && id <= BED_NZ)) || id == I_PICK3 ||
                 id == I_SWORD3 || id == I_HOE || id == I_WATER_BUCKET || id == I_SEEDS || id == I_BREAD || id == I_APPLE || id == I_MUSHROOM || id == I_ROD)
                 list[nlist++] = id;
         return;
@@ -124,9 +124,6 @@ static void enter(int s, int arg)
     if (s == SC_MODE) { char d[9]; ui_fmt(d, sizeof d, "WORLD %d", arg); memset(new_name, ' ', 8); memcpy(new_name, d, strlen(d)); }
     if (s == SC_RACE) race_msg[0] = 0;
     if (s == SC_PAUSE) quit_bare = false;
-#ifdef LK_HOTEL
-    if (hotel_screen(s)) hotel_screen_enter(s, arg);
-#endif
     if (s == SC_BYE) bye_q2 = false;
     if (s == SC_BYE || s == SC_REST) { world_waiting(&wait_crops, &wait_saplings); toast_clear(); }
     if (s == SC_INV) {
@@ -279,7 +276,7 @@ static char opt[LIST_N][32];
 static char info[NINFO][40];
 static char foot[40];                       /* the keys of this list, always on its last line */
 static tone_t info_col[NINFO];
-enum { PA_RESUME, PA_PLACES, PA_SETTINGS, PA_QUIT, PA_NOTEBOOK, PA_CONTROLS };
+enum { PA_RESUME, PA_PLACES, PA_SETTINGS, PA_QUIT };
 static int8_t pause_act[LIST_N];           /* what each pause row does */
 
 static const uint8_t limit_steps[6] = {0, 30, 45, 60, 90, 120};
@@ -333,13 +330,6 @@ static int build_options(const char **title)
     switch (scr) {
     case SC_TITLE:
         *title = "";
-#ifdef LK_HOTEL
-        ui_fmt(opt[n++], 32, "ENTER");                     /* HOTEL: the calm title (hotel_saved: the one in the slot, else a new one) */
-        if (hotel_saved(HOTEL_SLOT)) ui_fmt(opt[n++], 32, "NEW HOTEL");
-        ui_fmt(opt[n++], 32, "SETTINGS");
-        ui_fmt(opt[n++], 32, "CONTROLS");
-        break;
-#endif
         if (title_cont()) { char w[9]; world_label(shown[0], w); ui_fmt(opt[n++], 32, "CONTINUE: %s", w); }
         ui_fmt(opt[n++], 32, "PLAY");
         ui_fmt(opt[n++], 32, "SETTINGS");
@@ -406,16 +396,6 @@ static int build_options(const char **title)
         break;
     case SC_SETTINGS:
         *title = "SETTINGS";
-#ifdef LK_HOTEL                                            /* HOTEL: only what a hotel has (no monsters setting, no seasons, no moving title) */
-        ui_fmt(opt[n++], 32, "MUSIC: %s", audio_level_name(S.music));
-        ui_fmt(opt[n++], 32, "SOUND: %s", audio_level_name(S.sound));
-        ui_fmt(opt[n++], 32, "VIEW MOTION: %s", S.motion ? "CALM" : "FULL");
-        ui_fmt(opt[n++], 32, "PARENTS");
-        ui_fmt(opt[n++], 32, "BACK");
-        if (cur == 2) ui_fmt(info[0], 40, S.motion ? "NO SWAY: EASIER ON SOME EYES" : "THE STEP'S BOB AND SWAY");
-        if (cur == 3) ui_fmt(info[0], 40, S.pin ? "NEEDS THE PARENT PIN" : "PLAY TIME LIMIT, PIN");
-        break;
-#endif
         ui_fmt(opt[n++], 32, "MUSIC: %s", audio_level_name(S.music));
         ui_fmt(opt[n++], 32, "SOUND: %s", audio_level_name(S.sound));
         ui_fmt(opt[n++], 32, "MONSTERS: %s", S.nights == NIGHTS_GENTLE ? "GENTLE" : S.nights == NIGHTS_NORMAL ? "NORMAL" : "OFF");
@@ -436,15 +416,6 @@ static int build_options(const char **title)
         *title = "PARENTS";
         if (S.limit_min) ui_fmt(opt[n++], 32, "DAILY PLAY: %u MIN", S.limit_min);
         else ui_fmt(opt[n++], 32, "DAILY PLAY: NO LIMIT");
-#ifdef LK_HOTEL                                            /* HOTEL: no grave, so no ON DEATH row */
-        ui_fmt(opt[n++], 32, S.pin ? "CHANGE THE PIN" : "SET A PIN");
-        ui_fmt(opt[n++], 32, "BACK");
-        ui_fmt(info[0], 40, "PLAYED TODAY: %u MIN", (S.play_day == svc_today() ? S.play_secs : 0) / 60);
-        ui_fmt(info[1], 40, "AT THE LIMIT IT SAVES");
-        ui_fmt(info[2], 40, "AND RESTS UNTIL TOMORROW");
-        if (!S.pin) ui_fmt(info[3], 40, "SET A PIN TO LOCK THIS");
-        break;
-#endif
         ui_fmt(opt[n++], 32, "ON DEATH: %s", S.keep_items ? "KEEP ITEMS" : "GRAVE");
         ui_fmt(opt[n++], 32, S.pin ? "CHANGE THE PIN" : "SET A PIN");
         ui_fmt(opt[n++], 32, "BACK");
@@ -455,14 +426,6 @@ static int build_options(const char **title)
         break;
     case SC_PAUSE:
         *title = "PAUSED";
-#ifdef LK_HOTEL                                            /* HOTEL: continue, the notebook, settings, leave */
-        pause_act[n] = PA_RESUME; ui_fmt(opt[n++], 32, "CONTINUE");
-        pause_act[n] = PA_NOTEBOOK; ui_fmt(opt[n++], 32, "NOTEBOOK");
-        pause_act[n] = PA_SETTINGS; ui_fmt(opt[n++], 32, "SETTINGS");
-        pause_act[n] = PA_CONTROLS; ui_fmt(opt[n++], 32, "CONTROLS");
-        pause_act[n] = PA_QUIT; ui_fmt(opt[n++], 32, "LEAVE");
-        break;
-#endif
         pause_act[n] = PA_RESUME; ui_fmt(opt[n++], 32, "RESUME");
         pause_act[n] = PA_PLACES; ui_fmt(opt[n++], 32, "PLACES");
         pause_act[n] = PA_SETTINGS; ui_fmt(opt[n++], 32, "SETTINGS");
@@ -549,14 +512,6 @@ static void list_select(int i)
     sfx(SFX_OK);
     switch (scr) {
     case SC_TITLE:
-#ifdef LK_HOTEL
-        if (play_time_up()) { menu_open(SC_REST, 0); break; }
-        if (i == 0) { trail(TK_HOTELF, HF_ENTER); start_world_fade(HOTEL_SLOT, -1); }
-        else if (i == 1 && hotel_saved(HOTEL_SLOT)) { trail(TK_HOTELF, HF_NEW); start_world_fade(HOTEL_SLOT, MODE_SURVIVAL); }
-        else if (i == (hotel_saved(HOTEL_SLOT) ? 3 : 2)) menu_push(SC_CONTROLS, 0);
-        else menu_push(SC_SETTINGS, 0);
-        break;
-#endif
         if (title_cont()) {                                /* the world played last, in one press */
             if (i == 0) { if (play_time_up()) menu_open(SC_REST, 0); else start_world_fade(shown[0], -1); break; }
             i--;
@@ -588,15 +543,6 @@ static void list_select(int i)
         menu_pop();
         break;
     case SC_SETTINGS:
-#ifdef LK_HOTEL
-        if (i == 0) S.music = audio_level_next(S.music);
-        if (i == 1) { S.sound = audio_level_next(S.sound); sfx(SFX_OK); }
-        if (i == 2) S.motion = !S.motion;
-        if (i < 3) settings_save();
-        if (i == 3) { if (S.pin) entry_open(E_PIN_UNLOCK, 0); else menu_push(SC_PARENT, 0); }
-        if (i == 4) menu_pop();
-        break;
-#endif
         if (i == 0) S.music = audio_level_next(S.music);
         if (i == 1) { S.sound = audio_level_next(S.sound); sfx(SFX_OK); }
         if (i == 2) S.nights = (uint8_t)((S.nights + 1) % 3);
@@ -608,11 +554,6 @@ static void list_select(int i)
         if (i == 7) menu_pop();
         break;
     case SC_PARENT:
-#ifdef LK_HOTEL
-        if (i == 1) entry_open(E_PIN_NEW, 0);
-        if (i == 2) menu_pop();
-        if (i != 0) break;
-#endif
         if (i == 0) {
             int k = 0;
             while (k < 5 && limit_steps[k] != S.limit_min) k++;
@@ -628,15 +569,7 @@ static void list_select(int i)
         case PA_RESUME: close_menu(); break;
         case PA_PLACES: places_open(); break;
         case PA_SETTINGS: menu_push(SC_SETTINGS, 0); break;
-        case PA_NOTEBOOK: menu_push(SC_NOTEBOOK, 0); break;
-        case PA_CONTROLS: menu_push(SC_CONTROLS, 0); break;
         case PA_QUIT:
-#ifdef LK_HOTEL
-            hotel_save_leaving(!hotel_roof());                  /* (LEAVE mid-night: the night is not counted, the load is lost like a catch's) */
-            if (cur_slot > 0 && !save_now(true)) { hotel_save_leaving(false); sfx(SFX_NO); break; }
-            quit_to_title_fade();                                /* (the flag stays until quit_to_title's save has been written) */
-            break;
-#endif
             if (cur_slot > 0) {
                 if (quit_bare) trail(TK_SAVE, 2);                  /* the second press, the row says WITHOUT SAVING: leave */
                 else if (!save_now(true)) { quit_bare = true; sfx(SFX_NO); break; }   /* refused: stay in the world; the row now quits bare */
@@ -677,9 +610,6 @@ static void list_back(void)
 
 rect_t menu_rect(void)
 {
-#ifdef LK_HOTEL
-    if (hotel_screen(scr)) return hotel_screen_rect(scr);
-#endif
     if (scr == SC_INV) return (rect_t){INV_X, INV_Y, INV_W, INV_H};
     if (scr == SC_ENTRY) return ENTRY_R;
     if (scr == SC_NAMES) return NP_R;
@@ -693,15 +623,8 @@ void menu_update(const input_t *in)
 {
     int dx, dy;
     if (open_t) open_t--;
-#ifdef LK_HOTEL
-    hotel_key_pick_take();                                 /* (a key 1..5 pressed under a menu is not kept for later) */
-    if (hotel_toggle(scr, in)) return;                     /* the button that opened a screen closes it (before the screen reads its buttons) */
-#endif
     if (scr == SC_SEEYA) { if (in->pressed) menu_open(SC_TITLE, 0); return; }   /* after a quit: the wallpaper, any button leaves it */
     nav(in, &dx, &dy);
-#ifdef LK_HOTEL
-    if (hotel_screen(scr)) { hotel_screen_update(scr, in, dx, dy); return; }
-#endif
     if (scr == SC_INV) { inv_update(in, dx, dy); return; }
     if (scr == SC_ENTRY) { entry_update(in, dx, dy); return; }
     if (scr == SC_NAMES) { names_update(in, dy); return; }
@@ -743,9 +666,6 @@ void menu_render(uint16_t *fb)
 
 static void render_panel(uint16_t *fb)
 {
-#ifdef LK_HOTEL
-    if (hotel_screen(scr)) { hotel_screen_render(scr, fb); return; }
-#endif
     if (scr == SC_INV) { draw_inv(fb); return; }
     if (scr == SC_ENTRY) { draw_entry(fb); return; }
     if (scr == SC_NAMES) { draw_names(fb); return; }
@@ -769,10 +689,6 @@ static void render_panel(uint16_t *fb)
 void menu_backdrop(uint16_t *fb)
 {
     if (!on_title()) return;
-#ifdef LK_HOTEL
-    kit_logo(fb, 0, SCREEN_W, 14, "HOTEL");                  /* HOTEL: the word, and nothing under it */
-    return;
-#endif
     const char *t = GAME_TITLE, *sub = "A BLOCK WORLD IN YOUR POCKET";
     kit_logo(fb, 0, SCREEN_W, 14, t);
     kit_text_cs(fb, 0, SCREEN_W, 54, sub, K_TEXT, 2);
@@ -790,9 +706,6 @@ uint32_t menu_sig(void)
 {
     int v[16] = {ui_kbm, scr, cur, scroll, area, gx, gy, station, del_slot, nlist, (int)in_world, open_t};
     uint32_t h = fnv(2166136261u, v, sizeof v);
-#ifdef LK_HOTEL
-    h = (h ^ hotel_screen_sig()) * 16777619u;
-#endif
     h = fnv(h, &hand, sizeof hand);
     h = fnv(h, &trashed, sizeof trashed);
     h = (h ^ (uint32_t)(leave_t << 4 | pop_t << 8)) * 16777619u;

@@ -5,11 +5,9 @@
  * The loop: punch trees -> craft planks, sticks, a crafting table -> wooden,
  * stone, iron tools (each tier mines the next ore) -> survive nights when
  * the land's hungry hunters come out -> farm, hunt boars ->
- * find Sky Gems deep down -> craft the Beacon and light it under the open sky
- * (the ending). Creative mode builds freely; Today's Race gives everyone the
+ * find Sky Gems deep down and craft with them. Creative mode builds freely; Today's Race gives everyone the
  * same world today and times the race to an iron pickaxe. Along the way:
- * pets (feed a boar or a bunny), an album of everything there is to find,
- * hats it unlocks, painted blocks, glass and lamps to build with, world codes
+ * pets (feed a boar or a bunny), painted blocks, glass and lamps to build with, world codes
  * to share, and a daily play-time limit parents can set.
  *
  * Files:
@@ -17,12 +15,8 @@
  *   render.c  ray-marched view, light, small blocks, mob sprites (render_tex.c: the textures)
  *   items.c   items, mining speeds and drops, recipes, inventory, chest loot
  *   mobs.c    the wild ones from the cells round you, pets
- *   wonders.c the seven kinds of wonder, their old lights, the pillars in the sky, the gifts
- *   requests.c what the pets find while you are away
  *   diary.c   the play diary: a record of each visit on flash, for build/report
  *   sky.c     the night sky of the real date: the moon's phase, stars, a star that falls and can be found
- *   travel.c  travel by light: between the lights the player lit and their beacons
- *   alloc.c   the allocator: which driver the goodbye card and the welcome lead with, learned from what the player takes up
  *   ui.c      font, icons, HUD, toasts
  *   menus.c   title, slots, race, settings, parents, pause, endings
  *             (menus_entry.c letter entry, menus_inv.c inventory + crafting)
@@ -100,7 +94,7 @@ bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a 
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + guide_ram() + title_ram() + climate_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + sky_ram() + audio_ram() + eco_ram() + dev_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + stuck_ram() + fish_ram() + dens_ram() + HOTEL_RAM + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + guide_ram() + title_ram() + climate_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + sky_ram() + audio_ram() + eco_ram() + dev_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + stuck_ram() + fish_ram() + dens_ram() + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
@@ -271,9 +265,6 @@ void update_sky(void)
         r += (215 - r) * fl / 255; g += (222 - g) * fl / 255; b += (255 - b) * fl / 255;
     }
     sky_col = RGB565(r, g, b);
-#ifdef LK_HOTEL
-    if (!hotel_roof()) { sky_S = 1; sky_col = RGB565(0, 0, 0); mood.night = false; }   /* HOTEL: no sky, no day, no night; the roof (hotel_climb sets a deep night) has the engine's own */
-#endif
     sun_refresh();
 }
 
@@ -432,9 +423,9 @@ static void welcome_back(int crops, int trees)
         sky_gift_text(w, sizeof w);
         toast("A PRESENT WAITS:", w);
     }
-    static const char *const last_words[NDV] = {"", "YOU WERE MINING", "YOU WERE BUILDING", "YOU DEFEATED A HUNTER", "YOU TOOK A PHOTO",
-                                                "YOU FOUND SOMETHING NEW", "YOU REACHED A GOAL", "YOU MADE A FRIEND", "A PET LOVED YOUR PHOTO",
-                                                "YOU LIT A WONDER", "", ""};
+    static const char *const last_words[NDV] = {"", "YOU WERE MINING", "YOU WERE BUILDING", "YOU DEFEATED A HUNTER", "",
+                                                "YOU FOUND SOMETHING NEW", "YOU REACHED A GOAL", "YOU MADE A FRIEND", "",
+                                                "", "", ""};   /* (the photo, request and wonder rows: an older visit's last, cut: no text) */
     diary_t r;
     if (diary_last(&r) && r.slot == cur_slot && r.mode == M.mode && r.last < NDV && last_words[r.last][0])
         toast("LAST TIME:", last_words[r.last]);           /* what the visit before ended on (its peaks, never its pits) */
@@ -501,85 +492,6 @@ static void auto_lit(int n, int blk)
 }
 #endif
 
-#ifdef LK_HOTEL
-#ifndef LK_HOTEL_SEED
-#define LK_HOTEL_SEED 20261025u
-#endif
-/* HOTEL: a night begins at the last shelter floor (floor 1 at first), in its hub: the clock, oil, loot and notebook are new, the loadout stays.
-   The layout is the hotel's (its seed); what each creature senses is the night's (the counter, hotel_night_set). */
-static void hotel_new_night(void)
-{
-    hotel_night_set((uint32_t)hotel_nights());             /* (night 1 has seed 0: the mixes the drivers were made on) */
-    hotel_begin(hotel_game_seed(), hotel_start_floor());
-    hotel_night_start();
-    hbook_floor(hotel_floor());
-    world_reset(hotel_seed() + (uint32_t)hotel_floor());
-    hotel_spawn(&P.x, &P.y, &P.z);
-    P.yaw = hotel_spawn_yaw(); P.vx = P.vy = P.vz = 0;
-    hotel_lamp = true;
-    hotel_cue_night();
-    hparty_floor_begin();
-    show_world();
-}
-/* HOTEL: the night ended, at dawn or by a catch: the shelter rule (tools.h hotel_end_night), then the next night, saved */
-static void hotel_home(bool caught)
-{
-    if (hparty_active()) hparty_end_night(); else hotel_end_night(caught, P.x, P.z);
-    hotel_new_night();
-    save_now(false);
-}
-/* HOTEL: the stairs up were walked into: the next floor of the same hotel, at its hub (the floor number is kept in hotel.c).
-   Above floor 8 is the roof: a deep night with the engine's sky, no creatures, no clock. The hotel ends there: the load is banked, the
-   roof is marked in the notebook, and the next hotel is already made (a new seed, a clear map; the log, loot and night counter stay). */
-static void hotel_climb(void)
-{
-    int f = hotel_floor() + 1;
-    hotel_begin(hotel_seed(), f);
-    hbook_floor(f);
-    world_reset(hotel_seed() + (uint32_t)f);
-    hotel_spawn(&P.x, &P.y, &P.z);
-    P.yaw = hotel_spawn_yaw(); P.vx = P.vy = P.vz = 0;
-    hotel_cue_night();                                     /* (rings gone, the stuck clock restarts on a new floor) */
-    hparty_floor_begin();
-    if (f == HOTEL_ROOF) {
-        M.tod = (uint32_t)((night_start() + LK_DAY_LEN) / 2);
-        P.pitch = 0.3f;                                    /* you arrive looking up at the sky */
-        hotel_roof_reached();
-        trail(TK_HOTELF, HF_ROOF);
-        hotel_new_hotel();
-        hotel_game_seed_set(hotel_next_seed(hotel_game_seed(), (uint32_t)hotel_nights()));
-        save_now(false);
-    }
-    show_world();
-}
-/* HOTEL, a team: a friend joining (or a bot test) begins at the host's hotel, night and floor, in the hub */
-void hotel_party_join(uint32_t seed, uint32_t night, int floor)
-{
-    hcamp_t c;
-    hotel_camp_get(&c);
-    c.nights = night > 0 ? night - 1 : 0;                  /* (night is the host's count now; a night's start adds one, and its signs use the count before) */
-    hotel_camp_set(&c);
-    hotel_game_seed_set(seed);
-    hotel_night_set(c.nights);
-    hotel_begin(seed, floor);
-    hotel_night_start();
-    hbook_floor(floor);
-    world_reset(seed + (uint32_t)floor);
-    hotel_spawn(&P.x, &P.y, &P.z);
-    P.yaw = hotel_spawn_yaw(); P.vx = P.vy = P.vz = 0;
-    hotel_lamp = true;
-    hparty_floor_begin();
-    show_world();
-}
-/* HOTEL: ENTER NEW HOTEL on the roof: the first night of the hotel already made */
-void hotel_new_game(void)
-{
-    trail(TK_HOTELF, HF_NEXT);
-    hotel_new_night();
-    menu_pop();
-    save_now(false);
-}
-#endif
 
 void start_world_fade(int slot, int mode) { if (!go_t) { go_slot = slot; go_mode = mode; go_t = GO_F; } }
 void quit_to_title_fade(void) { start_world_fade(GO_QUIT, 0); }
@@ -608,9 +520,8 @@ void start_world(int slot, int mode)
     in_world = true;
     toast_clear();
     memset(&SES, 0, sizeof SES);
-    SES.tamed = SES.dressed = -1;
+    SES.tamed = -1;
     diary_begin();
-#ifndef LK_HOTEL                                           /* (HOTEL: the slot holds its own record, read below) */
     if (mode < 0 && slot > 0 && load_world(slot)) {          /* continue a saved world */
             uint32_t today = svc_today(), away = today && M.last_today && today > M.last_today ? today - M.last_today : 0;
         int crops = 0, trees = 0, grass, moss, yrs = world_away_years(away);
@@ -627,10 +538,6 @@ void start_world(int slot, int mode)
         music_welcome();
         return;
     }
-#endif
-#ifdef LK_HOTEL
-    bool cont = mode < 0;                                  /* (ENTER: the hotel in the slot; else NEW HOTEL) */
-#endif
     if (mode < 0) mode = MODE_SURVIVAL;
     uint32_t today = svc_today(), seed = start_seed(mode);
     chosen_seed = 0;
@@ -640,30 +547,10 @@ void start_world(int slot, int mode)
     sky_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
     M.seed = seed; M.mode = (uint8_t)mode; M.day = 1; M.tod = LK_START_TOD; M.start = (uint8_t)(season_of_date() + 1); M.season = M.start;
     M.daily_day = mode == MODE_DAILY ? today : 0;
-#ifdef LK_HOTEL
-    hotel_campaign_reset();                                /* HOTEL: a night at the shelter floor of the hotel in the slot (a new one if none: floor 1) */
-    hotel_game_seed_set(LK_HOTEL_SEED);                    /* (no slot, the tests: the fixed hotel) */
-    hotel_night_set(0);
-    (void)welcome_back;                                    /* (a saved world's greeting: not here) */
-    if (slot == HOTEL_SLOT) {
-        bool had = hotel_load(slot);                       /* the seed, the night counter, the shelter floor, the tools, the notebook */
-        if (!had) hotel_game_seed_set(seed);
-        else if (!cont) {                                  /* NEW HOTEL: a new seed and a clear map; the log, the loot and the night counter stay */
-            hotel_new_hotel();
-            hotel_game_seed_set(hotel_next_seed(hotel_game_seed(), (uint32_t)hotel_nights()));
-        }
-    }
-#ifdef LK_HOTEL_TOOLS
-    hotel_loadout_set((LK_HOTEL_TOOLS) / 10, (LK_HOTEL_TOOLS) % 10);   /* a start loadout from the build: -DLK_HOTEL_TOOLS=14 is the bell and the wedge; tools 0 mirror, 1 bell, 2 flask, 3 warmer, 4 wedge */
-#endif
-    reset_player();
-    hotel_new_night();
-#else
     world_reset(seed);
     reset_player();
     world_spawn(&P.x, &P.y, &P.z);
     P.yaw = world_spawn_yaw();                             /* facing the tree the start was chosen for (PLAN 19.8) */
-#endif
 #ifdef LK_AUTO_AT                                          /* (tests) start somewhere else: {dx, y, dz} from the spawn */
     { static const int at[3] = LK_AUTO_AT; P.x += (float)at[0]; P.y = (float)at[1]; P.z += (float)at[2]; }
 #endif
@@ -718,26 +605,6 @@ void start_world(int slot, int mode)
 
 static void load_title_world(void)
 {
-#ifdef LK_HOTEL                                            /* HOTEL: the title is the lobby, still */
-    in_world = false;
-    toast_clear();
-    memset(&M, 0, sizeof M);
-    memset(graves, 0, sizeof graves);
-    guide_clear();
-    sky_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
-    M.tod = LK_DAY_LEN / 4; M.day = 1;
-    cur_slot = -1;
-    hotel_night_set(0);
-    hotel_begin(LK_HOTEL_SEED, 1);
-    world_reset(LK_HOTEL_SEED + 1u);
-    reset_player();
-    hotel_spawn(&P.x, &P.y, &P.z);
-    memset(P.inv, 0, sizeof P.inv);
-    show_world();
-    held_light(1, 5, HOTEL_FY + 2, 0);                     /* a lamp hung in the lobby: the title shows the hub lit, not the dark of a night (play lights it from the player again) */
-    title_begin(false);
-    return;
-#endif
     in_world = false;
     toast_clear();
     memset(&M, 0, sizeof M);
@@ -792,11 +659,7 @@ uint32_t save_count;
 bool save_now(bool say)                                    /* every save of the world: a refusal is counted, shown, and never taken for a save */
 {
     if (cur_slot <= 0) return true;
-#ifdef LK_HOTEL
-    if (hotel_save(cur_slot)) { save_bad = false; auto_mark(); save_count++; return true; }
-#else
     if (save_world(cur_slot)) { save_bad = false; auto_mark(); save_count++; return true; }
-#endif
     trail(TK_SAVE, say);
     if (say || !save_bad) toast("COULD NOT SAVE", "FREE SPACE AND TRY AGAIN");   /* told: a refused save has no body in the world (once, not each try) */
     save_bad = true;
@@ -810,9 +673,6 @@ void quit_to_title(void)
     go_t = 0;
     diary_end(DE_TITLE);                                   /* (already over if the goodbye card said so) */
     save_now(false);
-#ifdef LK_HOTEL
-    hotel_save_leaving(false);                             /* (a mid-night LEAVE set it in the pause menu: this save is the one it meant) */
-#endif
     settings_save();
     load_title_world();
     menu_open(SC_SEEYA, 0);
@@ -1513,11 +1373,6 @@ static float bob_walk, sneak_dip, land_dip;                 /* the parts of the 
 
 static void play_update(const input_t *in)
 {
-#ifdef LK_HOTEL
-    input_t hin = *in;
-    hotel_input(&hin);                                       /* the night's buttons are ours; the engine's use of them is taken out */
-    in = &hin;
-#endif
     uint16_t held = in->held, pressed = in->pressed;
     hotbar_tick();
     if (pressed & BTN_START) {
@@ -1664,15 +1519,8 @@ static void play_update(const input_t *in)
     int mob = mob_aimed(3.5f, &mdist);
     if (mob >= 0 && mdist > bdist) mob = -1;
     int amob = mob >= 0 && mobs[mob].pet ? -1 : mob;           /* a pet in the crosshair never stops you mining */
-#ifdef LK_HOTEL                                            /* HOTEL: nothing is broken, so no block is outlined, except the two chests (the locker and the board) you can press E at */
-    if (h.b && amob < 0 && (hotel_aim_kind() == AIM_LOCKER || hotel_aim_kind() == AIM_BOARD) && (h.b == CHEST || h.b == CHEST_OPEN)) { tgt_x = h.x; tgt_y = h.y; tgt_z = h.z; } else tgt_y = -1;   /* (only the one a click opens) */
-#else
     if (h.b && amob < 0) { tgt_x = h.x; tgt_y = h.y; tgt_z = h.z; } else tgt_y = -1;
-#endif
     aim_use = h.b && amob < 0 && (h.b == TABLE || h.b == FURNACE || h.b == CHEST || h.b == DOOR || is_bed(h.b));
-#ifdef LK_HOTEL
-    aim_use = hotel_aim_kind() != AIM_NONE;                   /* HOTEL: the four corners round the cross mean a click does something here, not throws */
-#endif
 
     /* break / attack */
     if (P.swing_t) P.swing_t--;
@@ -1740,37 +1588,13 @@ static void play_update(const input_t *in)
         else if (mob >= 0) { if (pressed & BTN_L) mob_use(mob, held_id()); }
         else if (use_t-- <= 0) { use(&h, dx, dy, dz, held & (BTN_B | BTN_SNEAK)); use_t = 7; }
     } else use_t = 0, bucket_used = door_press = false;
-#ifdef LK_HOTEL
-    {   /* HOTEL: the lamp (lit unless a test or step 8 put it out), and a team's friends' lamps in the same light */
-        int16_t rem[3][3], fr[3][3];
-        int nr = 0;
-        if (hotel_floor() == 1) { rem[0][0] = 1; rem[0][1] = HOTEL_FY + 1; rem[0][2] = -4; rem[1][0] = 1; rem[1][1] = HOTEL_FY + 1; rem[1][2] = 4; nr = 2; }   /* the lobby's two lamps, at the locker and at the worn board: the first picture shows both lit */
-        for (int k = hparty_active() ? hparty_lamps(fr) : 0; k > 0 && nr < 3; k--, nr++) memcpy(rem[nr], fr[k - 1], sizeof rem[nr]);
-        held_lights(hotel_lamp && hotel_cue_flash() != 2, ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z), nr, rem);
-    }
-    P.food = 20;
-    if (!hparty_active() && !hotel_roof() && hotel_at_up(P.x, P.y, P.z)) hotel_climb();   /* (a team climbs together: hparty_next) */
-    if (hotel_roof()) { if (hotel_roof_cell(P.x, P.y, P.z)) menu_open(SC_ROOF, 0); }   /* the roof: no night; its glowing cell offers a new hotel */
-    else {
-        bool caught = hotel_play();
-        if (hparty_active()) {                             /* a team: the host decides the night's end and the climb, a client follows */
-            int nx = hparty_next(caught);
-            if (nx == HPF_CLIMB) hotel_climb(); else if (nx == HPF_NIGHT) hotel_home(caught);
-        }
-        else if (caught) hotel_home(true);                 /* a creature caught you: the next night, loot lost */
-        else if (hotel_dawn() && !hotel_cue_catching()) hotel_home(false);          /* dawn: kept where you shelter, else the last shelter floor */
-    }
-#else
     int hid = held_id();                                       /* a torch in the hand lights the way */
     held_light(hid < NBLOCK && (bflag[hid] & F_LIGHT), ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));
-#endif
     if (scr != SC_PLAY) return;                                /* a menu opened */
 
     survival_rules(moving);
     if (scr != SC_PLAY) return;
-#ifndef LK_HOTEL                                          /* HOTEL: no wild life; its creatures come with games/hotel */
     mobs_update(frame);
-#endif
     if (scr != SC_PLAY) return;
     world_tick(frame);
     if (frame % 15 == 0) guide_tick();
@@ -1781,22 +1605,16 @@ static void play_update(const input_t *in)
     food_signs_tick();
     stuck_tick();
     apple_set(M.day * 24 + M.tod / (LK_DAY_LEN / 24));
-#ifndef LK_HOTEL
     small_tick(frame);
     signs_tick(frame);
     dens_tick(frame);
-#endif
     fish_tick(frame, held_id() == I_ROD);
     fx_tick();
     if (scr != SC_PLAY) return;
 
     /* the clock */
     M.frames++;
-#ifdef LK_HOTEL
-    if (false) {                                           /* HOTEL: no day, no season, no day toast (the night's clock is tools.c) */
-#else
     if (++M.tod >= LK_DAY_LEN) {
-#endif
         M.tod = 0; M.day++;
         season_turn();
         if (M.day == 2 && P.hp > 0) goal(G_NIGHT);
@@ -1814,11 +1632,7 @@ void game_job(void) { climate_job(true); world_job(); climate_job(false); }
 void game_update(const input_t *in)
 {
     input_t k = *in;                       /* keyboard Q / R: the pad's L / R in menus, nothing in play */
-#ifdef LK_HOTEL
-    const uint16_t keys = BTN_KEY_L;       /* HOTEL: KEY_R is the controls key (H, F1): play and the screens read it (games/hotel/keys.c) */
-#else
     const uint16_t keys = BTN_KEY_L | BTN_KEY_R;
-#endif
     if (scr == SC_INV && in->kbm) {        /* the inventory: a click is not trash or sort, only Q / R are */
         k.held &= (uint16_t)~(BTN_L | BTN_R); k.pressed &= (uint16_t)~(BTN_L | BTN_R);
     }
@@ -1839,11 +1653,9 @@ void game_update(const input_t *in)
     diary_input(in);
     ui_kbm = in->kbm;
     entropy = entropy * 31u + in->held + (uint32_t)(uint8_t)in->lx * 7u + (uint32_t)(uint8_t)in->rx * 13u + frame;
-#ifndef LK_HOTEL                                           /* (HOTEL's start makes its floor from a seed: no search) */
     if (go_t == 1 && go_slot != GO_QUIT && go_mode >= 0) {      /* black: the start's search (13M instructions on the Pico) runs in pieces, not as one stalled frame */
         if (!go_prep) { chosen_seed = start_seed(go_mode); world_reset(chosen_seed); go_prep = true; }
     }
-#endif
     if (in->held || (in->lx > 15 || in->lx < -15) || (in->ly > 15 || in->ly < -15) || (in->rx > 15 || in->rx < -15) || (in->ry > 15 || in->ry < -15)) busy_f = frame;   /* (a stick's drift stays inside 12% of its range, stick()'s dead zone) */
     if (in_world && !go_t && (in->held & BTN_START)) { if (++start_hold == START_OFF_F) game_suspend(); }   /* START held 2 s: off. Saved, the wallpaper up, safe to unplug */
     else start_hold = 0;
@@ -1853,9 +1665,6 @@ void game_update(const input_t *in)
     if (in_world && frame % TARGET_FPS == 0) play_clock_tick();
     shown_tick();
     render_season(season_shown());
-#ifdef LK_HOTEL
-    render_hotel(hotel_seed(), hotel_floor());              /* HOTEL: this floor's carpets, papers and wrong things */
-#endif
     render_wet(climate_ground_wet());
     title_tick();
     toast_tick();
@@ -1925,9 +1734,6 @@ static void make_vsig(vsig_t *v)
     if (fish_line(&(float){0}, &(float){0}, &(float){0}, &(float){0}, &(float){0})) v->fx ^= hand_sig() * 1031u;   /* the line runs from the rod in hand */
     v->season = (season_shown() + (climate_ground_wet() >> 5 << 6)) ^ (int)(apple_sig() << 9);   /* (the wet ground darkens in 8 steps; the ripe apples shown) */
     v->sky = sky_sig();
-#ifdef LK_HOTEL
-    v->fx ^= hotel_sig();                                    /* creatures, loot, the wedge and the HUD's gauges */
-#endif
 }
 
 static uint32_t hud_sig(void)

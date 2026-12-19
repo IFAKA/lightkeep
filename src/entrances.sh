@@ -8,11 +8,9 @@ cd "$(dirname "$0")" || exit 1
 SYSTEM="SC_PLAY SC_TITLE SC_SLOTS SC_MODE SC_DELETE SC_SETTINGS SC_PAUSE SC_PARENT SC_ENTRY SC_NAMES SC_DAILY SC_RACE SC_BYE SC_DEAD SC_REST SC_SEEYA"
 ARCHIVE="SC_PLACES"            # lists of what is already done: nothing depends on opening them
 KNOWN=""                                           # gaps: none
-HOTEL="SC_TOOLS SC_NOTEBOOK SC_ROOF SC_CONTROLS"   # HOTEL's screens (menus.h): HOTEL is dropped (2026-12-19), not checked here
 screens=$(sed -n '/^enum { SC_PLAY/,/};/p' menus.h | grep -o 'SC_[A-Z]*')
 bad=0
 for s in $screens; do
-    case " $HOTEL " in *" $s "*) continue;; esac
     play=$(grep -l "menu_\(open\|push\)($s\b" *.c | grep -v '^menus' | tr '\n' ' ')
     [ "$s" = SC_PLACES ] && play=      # guide.c's places_open() is only called by the pause list
     case " $SYSTEM " in *" $s "*) kind=system;; *) case " $ARCHIVE " in *" $s "*) kind=archive;; *) kind=;; esac;; esac

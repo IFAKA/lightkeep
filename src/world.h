@@ -179,7 +179,7 @@ extern uint8_t  hl[(HL_N * HL_N * HL_N + 1) / 2], hl_on;   /* a level per nibble
 extern int      hl_x, hl_y, hl_z;                  /* the grid's centre */
 extern uint32_t hl_ver;                            /* changes when the grid does */
 void held_light(int on, int x, int y, int z);      /* on 0: none */
-void held_lights(int on, int x, int y, int z, int nrem, const int16_t (*rem)[3]);   /* HOTEL's team: the same, and up to 3 friends' lamps (x, y, z) flooded into the grid too */
+void held_lights(int on, int x, int y, int z, int nrem, const int16_t (*rem)[3]);   
 
 static inline int held_at(int x, int y, int z)
 {
