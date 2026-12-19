@@ -542,7 +542,9 @@ int main(int argc, char **argv)
         idle(2);
         int bx = ffloor(P.x) - 20, bz = ffloor(P.z) - 2, by = colh_at(bx, bz) + 8;
         if (by > BUILD_TOP - 14) by = BUILD_TOP - 14;          /* all of it under the top, the extra block too */
-        for (int i = 0; i < 2000; i++) set_block(bx + i % 40, by + i / 40 % 10, bz + i / 400, COBBLE);
+        int okc = 0, firstno = -1;
+        for (int i = 0; i < 2000; i++) { if (set_block(bx + i % 40, by + i / 40 % 10, bz + i / 400, COBBLE)) okc++; else if (firstno < 0) firstno = i; }
+        CHECK("2000 changes in a new world: every one is made (the flash has room)", okc == 2000);
         size_t w0 = svc_written;
         save_world(3);
         size_t all = svc_written - w0;
@@ -553,14 +555,11 @@ int main(int argc, char **argv)
         size_t one = svc_written - w0;
         printf("  a save of %d changed blocks: %zu bytes written; one block more, the next save: %zu bytes\n", n, all, one);
         printf("  (the old format rewrote all of them every time: %zu bytes)\n", (size_t)(n + 1) * sizeof(edit_t) + one);
-#ifdef SVC_FLASHSIM                                     /* flash writes whole 4 KB sectors: the log's last one and the slot's */
-        CHECK("the next save writes only what changed", one <= 3 * FS_SECTOR);
-#else
-        CHECK("the next save writes only what changed", one < all / 4);
-#endif
+        /* a save writes the regions that changed (one here, one sector's worth or two) and the slot, never the whole world: PLAN 19.9 12b */
+        CHECK("the next save writes only what changed", one <= 3 * 4096);
         start_world(3, -1);
         idle(2);
-        CHECK("loaded back: the 2000 blocks and the one more", nedits == n + 1 && get(bx, by + 12, bz) == STONE &&
+        CHECK("loaded back: the 2000 blocks and the one more", nedits == 2001 && get(bx, by + 12, bz) == STONE &&
               get(bx + 39, by + 9, bz + 4) == COBBLE && get(bx + 17, by + 3, bz + 2) == COBBLE);
         for (int k = 0; k < 40; k++) set_block(bx + k, by + k % 10, bz, AIR);   /* some dug out again: edits go */
         save_world(3);

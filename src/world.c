@@ -1252,6 +1252,13 @@ int edits_unsaved(void)                    /* changes (and forgotten cells) the 
     return n;
 }
 #define DIRTY_MAX (LK_EDIT_CAP / 4)       /* unsaved changes at most: a region save needs its changes, the flash's list and the merge in what is free (2 x (dirty + flash's) <= free), so over a quarter of the table dirty could not be written */
+/* Room for more: a bound world sends a region to flash; a world never saved yet (it owns no slot's regions) is saved whole once, which binds it. -1: the flash refused. */
+static int dirty_max(void) { return ew || cur_slot > 0 ? DIRTY_MAX : LK_EDIT_CAP; }   /* (a world with no slot, the daily one, cannot save: its changes stay in the table) */
+static int edits_room(int max)
+{
+    if (!ew) return cur_slot > 0 && save_world(cur_slot) && ew ? 0 : -1;
+    return edits_flush(max);
+}
 bool edits_pressure(void) { return edits_unsaved() >= DIRTY_MAX / 2; }   /* the buffer is half of its dirty limit: save sooner */
 
 static bool edit_set(int x, int y, int z, int b)
@@ -1265,7 +1272,7 @@ static bool edit_set(int x, int y, int z, int b)
             return true;
         }
     }
-    if (edits_unsaved() >= DIRTY_MAX && (!ew || edits_flush(1) < 0)) return false;   /* (too many unsaved: one region goes to flash now, a slow frame; if the flash refuses, the change is not made) */
+    if (edits_unsaved() >= dirty_max() && edits_room(1) < 0) return false;   /* (too many unsaved: one region goes to flash now, a slow frame; if the flash refuses, the change is not made) */
     if (!edit_new(x, y, z, b, true, false)) {      /* the buffer is full: the clean changes go first; else the flash must take the dirty ones */
         if (!evict_clean(x >> 5, z >> 5, false) || !edit_new(x, y, z, b, true, false)) return false;
     }
@@ -1340,7 +1347,7 @@ static int region_save(int rx, int rz)
         int nd = 0, nt = 0;
         for (int i = 0; i < nedits; i++) nd += edit_dirty(i) && edit_x(&edits[i]) >> 5 == rx && edit_z(&edits[i]) >> 5 == rz;
         if ((LK_EDIT_CAP - nedits) * (int)sizeof(edit_t) < (nd + 2 * RS_CHUNK) * (int)sizeof(svc_change_t)) {
-            if (!evict_clean(rx, rz, attempt == 2)) return -1;
+            if (!evict_clean(rx, rz, attempt >= 1) && attempt >= 1) return -1;   /* (1st: the far regions; then every clean change, the window's too: the caller reads them back) */
             continue;
         }
         svc_change_t *D = (svc_change_t *)&edits[nedits], *Ob = D + nd, *W = Ob + RS_CHUNK;
@@ -2333,7 +2340,12 @@ bool set_door(int x, int y, int z, int s)
 {
     if (y < 1 || y + 1 >= WH || !in_window(x, z)) return false;
     int need = !edit_find(x, y, z) + !edit_find(x, y + 1, z);
-    if (need && edits_unsaved() + need > DIRTY_MAX && (!ew || edits_flush(0) < 0)) return false;   /* both halves or none: the room for both first (one region goes to flash if need be) */
+    if (need && (edits_unsaved() + need > dirty_max() || nedits + need > LK_EDIT_CAP) && edits_room(0) < 0) return false;   /* both halves or none: the room for both first (one region goes to flash if need be) */
+    if (need && nedits + need > LK_EDIT_CAP) {             /* the table is full of saved changes: forget them (the flash has them), read the window's back */
+        evict_clean(0, 0, true);
+        window_regions_read();
+        if (nedits + need > LK_EDIT_CAP) return false;
+    }
     for (int k = 0; k < 2; k++) {
         set_block(x, y + k, z, DOOR);
         edit_t *d = edit_find(x, y + k, z);

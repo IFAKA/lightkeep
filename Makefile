@@ -24,7 +24,11 @@ LKT     := -DSAVE_VERIFY
 V_plain :=
 # (LK_DEV: the developer capabilities, creative worlds; the checks start them. Not LK_DEV_MENU: build/title and
 # build/shots still look at the shipping new-world screen)
-V_t     := -DLK_DEV $(LKD) $(LKT) $(LK)
+# The checks' world surgery (a pond dug over 30 x 30 columns) makes up to 16,000 changes at once: their table is the old 16,384.
+# The shipping table is 4,096 (the rest of a world is in flash, PLAN 19.9 12b): ts and tf are the builds that test it.
+V_tb    := -DLK_DEV $(LKD) $(LKT) $(LK)
+V_t     := -DLK_EDIT_CAP=16384 $(V_tb)
+V_ts    := -DLK_EDIT_CAP=4096 -DSVC_REG_POOL=4096 $(V_tb)
 # the test build also taps START / SELECT now and then, so menus are exercised
 V_tm    := -DTEST_MENU_BUTTONS $(V_t)
 # same, with 40-second days starting at dusk: nights, monsters and torches get tested
@@ -38,14 +42,14 @@ V_chunk = -DLK_PROBE -DLK_GOV_FIX=0 -DLK_AUTO_MODE=MODE_CREATIVE $(V_gov)
 V_chunkcave = -DLK_PROBE -DLK_GOV_FIX=0 -DLK_AUTO_MODE=MODE_SURVIVAL -DLK_AUTO_CAVE -include checks/chunk_seed.h -DLK_AUTO_SEED=lk_chunk_seed $(V_gov)
 V_govn  = -DLK_START_TOD='(LK_DAY_LEN*17/20)' $(V_gov)
 V_tmf   := -DTEST_MENU_BUTTONS -DSVC_FLASHSIM $(V_t)
-V_tf    := -DSVC_FLASHSIM $(V_t)
+V_tf    := -DSVC_FLASHSIM $(V_ts)
 # keyboard + mouse mapped onto the two sticks (SDL_STICKS), plus any gamepad
 V_lksdl := -DSDL_STICKS $(LKD) $(LKW) $(LK) $(SDLC)
 # make sdl-lk DEV=1: the window game with creative (own objects; the shipping ones stay)
 V_lksdldev := -DLK_DEV -DLK_DEV_MENU $(V_lksdl)
 # one ray per pixel and a 176-column window: map pieces up to 160 blocks across
 V_map   := -DLK_SCALE=1 -DLK_ADAPT=1 -DWIN=176
-VARIANTS := plain t tm tn p cover cores gov govn chunk chunkcave tmf tf lksdl lksdldev map
+VARIANTS := plain t ts tm tn p cover cores gov govn chunk chunkcave tmf tf lksdl lksdldev map
 $(call variants,$(VARIANTS))
 LKT_ = $(CORE) $(LKG)
 
@@ -64,8 +68,8 @@ $(call game,sdl-lk-dev,lksdldev,$(LKT_) $(CP)hal/hal_sdl.c,$(SDLL))
 # build/shots [dir]: PPM screenshots of a scripted session (every screen)
 $(call tool,shots,t,$(LKT_) checks/hal_shots.c)
 # build/doors, build/grave: door and grave rules
-$(call tool,doors,t,$(LKT_) checks/hal_doors.c)
-$(call tool,grave,t,$(LKT_) checks/hal_grave.c)
+$(call tool,doors,ts,$(LKT_) checks/hal_doors.c)
+$(call tool,grave,ts,$(LKT_) checks/hal_grave.c)
 # build/title [dir]: the picture behind the title menus
 $(call tool,title,t,$(LKT_) checks/hal_title.c)
 # build/gov SCENE: the frame governor holds the budget and does not flicker (checks/hal_gov.c)

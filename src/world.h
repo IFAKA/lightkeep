@@ -45,6 +45,7 @@ extern int8_t   win_cut[4];                /* rows being made at the window's lo
 extern uint32_t wseed, world_ver;
 extern edit_t   edits[LK_EDIT_CAP];
 extern int      nedits;
+extern uint32_t edits_short;                       /* changes read from flash that the table had no room for */
 
 static inline int slot_x(int x) { int s = x - ox + rox; return s >= WIN ? s - WIN : s; }
 static inline int slot_z(int z) { int s = z - oz + roz; return s >= WIN ? s - WIN : s; }
