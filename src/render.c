@@ -3588,6 +3588,92 @@ void view_hurt(uint16_t *fb, int y0, int y1, int k)
     }
 }
 
+/* ---------- pings: the sign of a sound that says "act" (PLAN 19 step 10) ----------
+ * A growl, a night bark, a bird's scold, the rush of water breaking through: each also puts a mark where it came from
+ * for about a second (PING_LIFE frames), sound on or off. Where it is in the view, a ring opens round it; where it is
+ * not (behind you, to a side) the edge of the screen toward it glows and the ring sits on the guide marker's free box
+ * (marker.c). All inside the view's rectangle, drawn after the picture: no new dirty rect (the view's signature
+ * carries ping_sig, so the view is redrawn each frame a ping lives). */
+#define PING_N    4
+#define PING_LIFE 36
+static struct { float x, y, z; uint8_t kind, life; } ping[PING_N];
+#ifdef LK_DEV
+bool ping_off;                                              /* tests: the picture without them */
+#endif
+
+void ping_at(int kind, float x, float y, float z)
+{
+    float dx = x - P.x, dy = y - (P.y + 1.0f), dz = z - P.z;
+    if (dx * dx + dy * dy + dz * dz >= 256.0f) return;      /* as far as its sound is heard (16 blocks) */
+    int k = 0;
+    for (int i = 0; i < PING_N; i++) { if (!ping[i].life) { k = i; break; } if (ping[i].life < ping[k].life) k = i; }
+    ping[k].x = x; ping[k].y = y; ping[k].z = z; ping[k].kind = (uint8_t)kind; ping[k].life = PING_LIFE;
+}
+void ping_tick(void) { for (int i = 0; i < PING_N; i++) if (ping[i].life) ping[i].life--; }
+void ping_clear(void) { memset(ping, 0, sizeof ping); }
+int ping_kinds(void) { int b = 0; for (int i = 0; i < PING_N; i++) if (ping[i].life) b |= 1 << ping[i].kind; return b; }
+int ping_live(void) { int n = 0; for (int i = 0; i < PING_N; i++) n += ping[i].life != 0; return n; }
+uint32_t ping_sig(void)
+{
+    uint32_t h = 0;
+    for (int i = 0; i < PING_N; i++) if (ping[i].life) h = (h * 31u + ping[i].life) * 7u + ping[i].kind + 1u;
+    return h;
+}
+
+/* The edge toward a ping glows: f is its strength 0..24 of 32; along the edge it tapers over SPAN from where the line to it meets it. */
+static void ping_glow(uint16_t *fb, int y0, int y1, const marker_t *m, uint16_t cl, int f)
+{
+    enum { E = 26, SPAN = 44 };
+    for (int y = y0; y < y1; y++) {
+        uint16_t *row = fb + y * SCREEN_W + VX;
+        int dy = y - m->y < 0 ? m->y - y : y - m->y, down = y - VY, up = VY + LK_VIEW_H - 1 - y;
+        if ((m->edge & (MK_L | MK_R)) && dy < SPAN)
+            for (int x = 0; x < E; x++) {
+                int w = f * (E - x) * (E - x) / (E * E) * (SPAN - dy) / SPAN;
+                if (!w) continue;
+                if (m->edge & MK_L) row[x] = blend565(row[x], cl, w);
+                if (m->edge & MK_R) row[LK_VIEW_W - 1 - x] = blend565(row[LK_VIEW_W - 1 - x], cl, w);
+            }
+        for (int s = 0; s < 2; s++) {
+            int r = s ? up : down;
+            if (!(m->edge & (s ? MK_D : MK_U)) || r >= E) continue;
+            for (int x = m->x - SPAN + 1; x < m->x + SPAN; x++) {
+                int dx = x < m->x ? m->x - x : x - m->x, w = f * (E - r) * (E - r) / (E * E) * (SPAN - dx) / SPAN;
+                if (w && x >= 0 && x < LK_VIEW_W) row[x] = blend565(row[x], cl, w);
+            }
+        }
+    }
+}
+
+void view_pings(uint16_t *fb, int y0, int y1)
+{
+    static const uint16_t col[NPING] = {RGB565(255, 64, 40), RGB565(255, 150, 50), RGB565(255, 230, 90), RGB565(70, 160, 255)};
+#ifdef LK_DEV
+    if (ping_off) return;
+#endif
+    eye_t e;
+    mk_cam_t c;
+    bool have = false;
+    for (int i = 0; i < PING_N; i++) {
+        if (!ping[i].life) continue;
+        if (!have) { view_eye(&e); if (e.map) return; marker_cam(&c, fsin(e.yaw), fcos(e.yaw), fsin(e.pitch), fcos(e.pitch), e.th); have = true; }
+        marker_t m;
+        marker_place(&c, ping[i].x - e.x, ping[i].y - e.y, ping[i].z - e.z, &m);
+        int life = ping[i].life;
+        uint16_t cl = col[ping[i].kind];
+        if (!m.in) ping_glow(fb, y0, y1, &m, cl, 4 + life * 20 / PING_LIFE);
+        int r = 3 + (PING_LIFE - life) * 7 / PING_LIFE;                    /* a ring that opens, and a dot while it is young */
+        for (int y = m.y - r < y0 ? y0 : m.y - r; y <= m.y + r && y < y1; y++) {
+            uint16_t *row = fb + y * SCREEN_W;
+            for (int x = m.x - r < VX ? VX : m.x - r; x <= m.x + r && x < VX + LK_VIEW_W; x++) {
+                int dx = x - m.x, dy = y - m.y, q = dx * dx + dy * dy;
+                bool ring = q <= r * r && q > (r - 1) * (r - 1) + 1, dot = life > PING_LIFE / 2 && q <= 2;
+                if (ring || dot) row[x] = blend565(row[x], cl, ring ? 26 : 32);
+            }
+        }
+    }
+}
+
 /* One colour per ray row, set up with the camera (sky_row is declared with the clouds above) */
 static void sky_rows(void)
 {
@@ -4664,7 +4750,7 @@ size_t render_ram(void)
     const size_t fine_ram = 0;
 #endif
     return fine_ram + sizeof fx + sizeof fxg + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof fixed_pool + sizeof fixed_at + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
-           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_mask + sizeof wx_rows + sizeof wx_masked + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens + sizeof aomemo + sizeof gov_lvl + sizeof gov_far + sizeof far_fog + GOV_RAM + sizeof sm_tab + sizeof sm + sizeof sm_uses;
+           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_mask + sizeof wx_rows + sizeof wx_masked + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens + sizeof aomemo + sizeof gov_lvl + sizeof gov_far + sizeof far_fog + GOV_RAM + sizeof sm_tab + sizeof sm + sizeof sm_uses + sizeof ping;
 }
 
 void render_init(void) { tex_init(); sprites_init(); }

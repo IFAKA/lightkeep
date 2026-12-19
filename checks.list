@@ -45,6 +45,7 @@ harm     build/harm
 loop     build/loop
 nights   build/nights
 dawn     build/dawn
+signs    build/signs
 floor    build/floor
 storm    build/storm
 water    build/water

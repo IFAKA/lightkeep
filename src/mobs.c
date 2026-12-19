@@ -42,10 +42,12 @@ static int plan_of(const mob_t *m) { return kind_body(m->type, gene_of(m), home_
 
 /* Its call, mood semitones off: a wild one's (or a pet's) from its body and land (kinds.c, kind_voice), the hopper's
    squeak, the rooter's grunt, the fox's bark; anything else as it was. */
+static bool night_now(void) { return mood.night; }            /* (call's own `mood` is a pitch) */
 int mobs_calls;                                                /* calls made (tests: build/walk hears them) */
 static void call(const mob_t *m, int mood)
 {
     mobs_calls++;
+    if (m->type == MOB_FOX && !m->pet && night_now()) ping_at(PING_BARK, m->x, m->y + 1.0f, m->z);   /* a bark in the dark: where it is, seen as well as heard */
     if (!kind_drawn(m->type)) { sfx_at_pitch(SFX_OINK, mood, m->x, m->y + 0.5f, m->z); return; }
     int open, semi = kind_voice(m->type, gene_of(m), home_of(m), mob_young(m), &open);
     sfx_voice(m->type == MOB_BUNNY ? SFX_SQUEAK : m->type == MOB_FOX ? SFX_YIP : SFX_OINK, semi + mood, open, m->x, m->y + 0.5f, m->z);
@@ -727,7 +729,7 @@ static bool owl_fly(mob_t *m, uint32_t frame)
             const mob_t *g = &mobs[i];
             float gx = g->x - P.x, gy = g->y - P.y, gz = g->z - P.z;
             if (g->type != MOB_FOX || g->pet || g->dying || gx * gx + gz * gz > 12.0f * 12.0f || gy * gy > 36.0f || !hunter_harm(g)) continue;
-            sfx_at(SFX_HOOT, g->x, g->y + 1.0f, g->z);
+            sfx_at(SFX_HOOT, g->x, g->y + 1.0f, g->z); ping_at(PING_HUNT, g->x, g->y + 1.0f, g->z);   /* (the owl's warning: a hunter that could take you is near) */
             m->love = 20;
             hoot_at = frame;
             if (hoots++ < 3) { char nm[9]; pet_name(pt, nm); toast_now("HOOT! A HUNTER IS NEAR", nm); }
@@ -901,7 +903,7 @@ static bool hunter_mind(mob_t *m, uint32_t frame, float dx, float dz, float d2, 
     hunt_saw(woken || n >= HARM_CLOSE ? 3 : n >= HARM_FOLLOW ? 2 : 1, pack);
     if (n < HARM_CLOSE && !woken) {
         if (frame % 2 == 0) { n++; m->pad2 = (uint8_t)n; }
-        if (n == HARM_FOLLOW) { sfx_at(SFX_GROWL, m->x, m->y + 1.0f, m->z); trail(TK_HARM, 1 | arg); }
+        if (n == HARM_FOLLOW) { sfx_at(SFX_GROWL, m->x, m->y + 1.0f, m->z); ping_at(PING_HUNT, m->x, m->y + 1.0f, m->z); trail(TK_HARM, 1 | arg); }
         if (d2 > HARM_RING * HARM_RING) { *wx = dx * inv; *wz = dz * inv; *sp = 0.06f; }   /* follows at a distance */
         else { *wx = dx * inv; *wz = dz * inv; *sp = 0; }                                    /* and watches */
         return true;
@@ -927,7 +929,7 @@ static void fox_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float 
         if (m->pad0 & 4) {                                     /* asleep: it wakes as you come near (a walk 2.5 blocks, a creep 1.2) */
             if (d2 > (walk ? 6.25f : 1.44f) || P.hp <= 0) { *sp = 0; *wx = *wz = 0; return; }
             m->pad0 = (uint8_t)((m->pad0 & ~4) | 32);                  /* (woken: if it can take you and is bold enough it will not let you off) */
-            sfx_at(SFX_GROWL, m->x, m->y + 1.0f, m->z);
+            sfx_at(SFX_GROWL, m->x, m->y + 1.0f, m->z); ping_at(PING_HUNT, m->x, m->y + 1.0f, m->z);
             m->flee = harm ? 0 : 60;                           /* one that cannot take you, or is too timid to, runs */
         }
         if (!(m->pad0 & 16)) { m->pad0 |= 16; trail(TK_CAVE, 1 | (season_at(ffloor(m->x), ffloor(m->z), -1) == WINTER ? DS_ASLEEP : DS_OUT) << 2 | harm << 4 | (m->gene >> 5) << 5); }

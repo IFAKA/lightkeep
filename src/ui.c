@@ -448,6 +448,7 @@ static const char *const bubble_art[8] = {
 
 /* One icon; fill: 2 full, 1 half (left), 0 empty. What was filled before (was) but no
  * longer is shows in lost instead of empty. */
+static uint16_t icon_edge = RGB565(15, 15, 18);             /* an icon's outline (red on the food icons when hunger shows) */
 static void hud_icon_lost(uint16_t *fb, int x, int y, const char *const *a, uint16_t full, int fill, int was, uint16_t lost)
 {
     if (!ui_visible(x, y, 9, 8)) return;
@@ -455,7 +456,7 @@ static void hud_icon_lost(uint16_t *fb, int x, int y, const char *const *a, uint
         for (int u = 0; u < 9; u++) {
             char c = a[v][u];
             if (c == '.') continue;
-            uint16_t col = RGB565(15, 15, 18);
+            uint16_t col = icon_edge;
             if (c == 'r') col = fill == 2 || (fill == 1 && u < 4) ? full : was == 2 || (was == 1 && u < 4) ? lost : RGB565(60, 40, 40);
             if (c == 'w') col = fill ? RGB565(240, 240, 235) : RGB565(60, 60, 60);
             ui_fill(fb, x + u, y + v, 1, 1, col);
@@ -466,6 +467,9 @@ static void hud_icon(uint16_t *fb, int x, int y, const char *const *a, uint16_t 
 {
     hud_icon_lost(fb, x, y, a, full, fill, 0, 0);
 }
+
+/* Hunger's sign (the sound of an empty stomach, shown): from 3 food down the food icons' outline turns red and, with motion on, they bob a pixel a quarter second. */
+int hunger_bob(void) { return P.food <= 3 && !CREATIVE() && P.hp > 0 && !S.motion ? (int)(M.frames >> 3 & 1) : 0; }
 
 #ifdef LK_HOTEL                                            /* HOTEL draws its own HUD (hud.c): these are not used there */
 __attribute__((unused)) static void hotel_unused(void) { (void)hand_draw; (void)heart_art; (void)food_art; (void)bubble_art; (void)hud_icon; }
@@ -642,12 +646,15 @@ void ui_overlays(uint16_t *fb)
 
     if (!CREATIVE() && ui_visible(HB_X, HB_Y - 21, HB_W, 20)) {   /* hearts, food, air */
         int shake = P.hurt_t > 5 && !S.motion ? (P.hurt_t & 1 ? -1 : 1) : 0;   /* a hit: the hearts jolt, the lost ones blink */
+        int bob = hunger_bob();
         uint16_t lost = (P.hurt_t + 1) & 2 ? RGB565(255, 255, 255) : RGB565(60, 40, 40);
         for (int i = 0; i < 10; i++) {
             int hp = P.hp - i * 2, fd = P.food - i * 2, was = P.hurt_t ? hit_from - i * 2 : 0;
             hud_icon_lost(fb, HB_X + 1 + i * 9, HB_Y - 10 + shake, heart_art, RGB565(220, 30, 30), hp >= 2 ? 2 : hp == 1,
                           was >= 2 ? 2 : was == 1, lost);
-            hud_icon(fb, HB_X + HB_W - 10 - i * 9, HB_Y - 10, food_art, RGB565(190, 120, 60), fd >= 2 ? 2 : fd == 1);
+            icon_edge = P.food <= 3 ? RGB565(230, 40, 30) : RGB565(15, 15, 18);
+            hud_icon(fb, HB_X + HB_W - 10 - i * 9, HB_Y - 10 - bob, food_art, RGB565(190, 120, 60), fd >= 2 ? 2 : fd == 1);
+            icon_edge = RGB565(15, 15, 18);
         }
         if (P.air < 300)
             for (int i = 0; i < 10; i++)

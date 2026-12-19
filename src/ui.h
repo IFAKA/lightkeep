@@ -40,6 +40,7 @@ void slot_gained(int i);                                  /* inventory slot i go
 #define POP_F 6
 int slot_pop(int i);                                      /* how far slot i's contents stand up this frame (0: still) */
 void hearts_hit(int from);                                /* about to lose hearts from this hp: they blink */
+int hunger_bob(void);                                      /* 1 on the beats the food icons bob a pixel while hunger shows (food 3 or less; calm view motion: 0) */
 uint32_t gain_sig(void);
 uint32_t hand_sig(void);                   /* the hand's place and what it holds (the HUD redraws when it changes) */
 size_t ui_ram(void);

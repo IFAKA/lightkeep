@@ -22,6 +22,17 @@ void render_frame(bool whole);             /* a frame starts drawing (whole: all
 void view_fade(uint16_t *fb, int y0, int y1, int k);   /* those rows toward black: k of 30 is how much is left (0 = black) */
 void view_weather(uint16_t *fb, int y0, int y1);   /* rain or snow over those rows, while a front is over you */
 void view_hurt(uint16_t *fb, int y0, int y1, int k);   /* a hit: those rows' edges toward red, k of 32 at the rim */
+enum { PING_HUNT, PING_BARK, PING_SCOLD, PING_GUSH, NPING };   /* what a ping says: a hunter's growl, hoot or waking; a fox's bark in the dark; a bird's scold; water breaking through */
+void ping_at(int kind, float x, float y, float z);   /* a sound that says "act" came from here: its sign is drawn about a second, sound on or off (within 16 blocks, as the sound is heard) */
+void ping_tick(void);                      /* a frame of play: they fade */
+void ping_clear(void);
+int  ping_kinds(void);                     /* (tests) bit k set: a ping of kind k showing */
+int  ping_live(void);                      /* (tests) pings showing now */
+uint32_t ping_sig(void);                   /* changes every frame a ping lives: the view is redrawn */
+void view_pings(uint16_t *fb, int y0, int y1);   /* the pings over those rows (the edge toward each glows; a ring where it is) */
+#ifdef LK_DEV
+extern bool ping_off;                      /* (tests) draw none */
+#endif
 void pick(float reach, hit_t *h);                 /* the block under the crosshair */
 void pick_wet(float reach, hit_t *h);             /* the same, but water counts as a block */
 float ray_free(float x, float y, float z, float dx, float dy, float dz, float maxd);   /* blocks to the first solid */

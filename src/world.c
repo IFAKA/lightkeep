@@ -2179,7 +2179,7 @@ static void water_apply(int x, int y, int z, int want)
     if (cur == 0 || want == cur) return;   /* sources stay; or done already (it was queued twice) */
     if (b == AIR && (want == 1 || (want == 8 && wlevel(x, y + 1, z) == 0)) && wstep - whoosh_step > 6) {
         float px = (float)x + 0.5f - P.x, py = (float)y - P.y, pz = (float)z + 0.5f - P.z;
-        if (px * px + py * py + pz * pz < 100) { sfx_at(SFX_GUSH, (float)x + 0.5f, (float)y, (float)z + 0.5f); whoosh_step = wstep; }   /* a sea or a source breaks through */
+        if (px * px + py * py + pz * pz < 100) { sfx_at(SFX_GUSH, (float)x + 0.5f, (float)y, (float)z + 0.5f); ping_at(PING_GUSH, (float)x + 0.5f, (float)y + 0.5f, (float)z + 0.5f); whoosh_step = wstep; }   /* a sea or a source breaks through */
     }
     int eb = want < 0 ? AIR : want ? WFLOW + want : WATER;
     if (b == WATER && want > 0) {          /* only the level changes: the cell stays WATER */

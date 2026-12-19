@@ -359,7 +359,7 @@ static void teleport(float x, float y, float z)
     if (dx * dx + dz * dz > (float)(WIN * WIN)) world_load(P.x, P.z);
     else world_stream(P.x, P.z);
     while (blocked(P.x, P.y, P.z) && P.y < BUILD_TOP) P.y += 1.0f;
-    mobs_clear();
+    mobs_clear(); ping_clear();
     pets_place_near_player();
 }
 
@@ -394,7 +394,7 @@ static void show_world(void)
     world_arrive(P.x, P.z);
     apple_set(~1u - M.day);                                /* a new world or a load: the apples from its stock now */
     while (blocked(P.x, P.y, P.z) && P.y < BUILD_TOP) P.y += 1.0f;
-    mobs_clear();
+    mobs_clear(); ping_clear();
     pets_place_near_player();
     update_sky();
     mine_y = tgt_y = -1; crack_stage = 0; aim_use = 0;
@@ -1471,6 +1471,7 @@ static void survival_rules(bool moving)
 {
     bool creative = CREATIVE();
     if (P.hurt_t) P.hurt_t--;
+    ping_tick();
     thin_ice();
     if (creative) { P.hp = 20; P.food = 20; P.air = 300; return; }
     /* hunger: faster while moving or mining */
@@ -1912,7 +1913,7 @@ static void make_vsig(vsig_t *v)
     v->sleep = sleep_t | arrive_t << 16 | go_t << 24;
     v->water = render_water_sig();
     v->beams = climate_plume_sig() * 977u;
-    v->fx = fx_sig() ^ weather_sig() * 31u ^ small_sig() * 131u ^ signs_sig() * 257u ^ fish_sig() * 521u;
+    v->fx = (scr == SC_PLAY ? ping_sig() * 1033u : 0u) ^ fx_sig() ^ weather_sig() * 31u ^ small_sig() * 131u ^ signs_sig() * 257u ^ fish_sig() * 521u;
     if (fish_line(&(float){0}, &(float){0}, &(float){0}, &(float){0}, &(float){0})) v->fx ^= hand_sig() * 1031u;   /* the line runs from the rod in hand */
     v->season = (season_shown() + (climate_ground_wet() >> 5 << 6)) ^ (int)(apple_sig() << 9);   /* (the wet ground darkens in 8 steps; the ripe apples shown) */
     v->sky = sky_sig();
@@ -1927,7 +1928,7 @@ static uint32_t hud_sig(void)
     int out, cap = director_danger(&out);
     uint32_t v[11] = {(uint32_t)(cap * 16 + out) /* the danger number */, (uint32_t)P.hp, (uint32_t)P.food, (uint32_t)(P.air < 300 ? (P.air + 29) / 30 : 11), (uint32_t)P.sel, name_sig(), M.mode,
                       M.mode == MODE_DAILY ? M.frames / TARGET_FPS : 0 /* the race clock */, gain_sig(),
-                      (uint32_t)P.hurt_t, hand_sig()};
+                      (uint32_t)P.hurt_t, hand_sig() ^ (uint32_t)hunger_bob() << 20};
     for (int i = 0; i < 11; i++) h = (h ^ v[i]) * 16777619u;
     const uint8_t *p = (const uint8_t *)P.inv;
     for (size_t i = 0; i < 9 * sizeof(slot_t); i++) h = (h ^ p[i]) * 16777619u;
@@ -1963,6 +1964,7 @@ static void draw_band(uint16_t *fb, int y0, int y1, rect_t clip)
     render_rows(fb, y0, y1);
     view_weather(fb, y0, y1);
     if ((CORE ? snap_play : scr == SC_PLAY) && P.hurt_t) view_hurt(fb, y0, y1, P.hurt_t * 2);   /* fades over the 10 frames */
+    if (CORE ? snap_play : scr == SC_PLAY) view_pings(fb, y0, y1);   /* where a sound that says "act" came from (render.c) */
     int fade = sleep_t;                                     /* sleeping: through black */
     if (fade) view_fade(fb, y0, y1, fade > SLEEP_FRAMES / 2 ? fade - SLEEP_FRAMES / 2 : SLEEP_FRAMES / 2 - fade);
     if (!in_world) title_dim(fb, y0, y1);

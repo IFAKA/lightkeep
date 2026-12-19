@@ -60,6 +60,7 @@ The game is learned from the world, not from text (HISTORY.md, Learned by playin
   the edge says left, right, up or down. Low on the screen its label goes over the icon, off the HUD. It clears on arrival
   (3 blocks, and under 4 up or down); a way back's target is the next point; no band at the top is reserved for it.
   A spot the player marked is also a candidate; a pet just named goes back to play.
+- **A sign for each sound that says act** (SOUNDS.md "Signs", render.c pings): a hunter's growl or a pet's warning (red), a fox's night bark (orange), a bird's scold (yellow) and water breaking through (blue) also put a ring where they came from for 0.6 s, within 16 blocks, sound on or off; off screen, the screen edge toward the source glows and the ring sits on the guide marker's free box. Food at 3 or less outlines the food icons red and shakes them 1 px (not with reduced motion). Hurt, thunder, tool break and dusk already had signs. `build/signs`.
 - `lint-ui.sh` refuses an instructing toast (PRESS, USE, DIG, FIND, LOOK...) not marked as an answer or told.
 
 ## The layers, from seconds to forever
