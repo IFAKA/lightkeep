@@ -237,6 +237,7 @@ static bool pick_at(int x, int y, int z)                       /* stand by it, a
 
 int main(int argc, char **argv)
 {
+    spawn_plain_only = true;                               /* this check pins a seed's old start: the plain one, with no tree asked (PLAN 19.8 step 9) */
     dir = argc > 1 ? argv[1] : NULL;
     runner_init();
 

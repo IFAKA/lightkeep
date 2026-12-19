@@ -66,6 +66,7 @@ static int lum(uint16_t c) { return ((c >> 11) * 255 / 31 + ((c >> 5) & 63) * 25
 
 int main(int argc, char **argv)
 {
+    spawn_plain_only = true;                               /* this check pins a seed's old start: the plain one, with no tree asked (PLAN 19.8 step 9) */
     dir = argc > 1 ? argv[1] : NULL;
     runner_init();
     chosen_seed = 4242;

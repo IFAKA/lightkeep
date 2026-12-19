@@ -1027,6 +1027,7 @@ static void webs_model(void)
 
 int main(int argc, char **argv)
 {
+    spawn_plain_only = true;                               /* this check pins a seed's old start: the plain one, with no tree asked (PLAN 19.8 step 9) */
     runner_init();
     render_exact = true;                      /* (a drawing is the pixels it changes: with shared patches its neighbours move a few levels too) */
     chosen_seed = 4242;

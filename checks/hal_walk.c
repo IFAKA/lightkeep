@@ -635,6 +635,7 @@ static void cave_walk(void)
 
 int main(int argc, char **argv)
 {
+    spawn_plain_only = true;                               /* this check pins a seed's old start: the plain one, with no tree asked (PLAN 19.8 step 9) */
     runner_init(); if (getenv("NOSCRUB")) scrub_grows = false; if (getenv("NOFORMS")) forms_grow = false;
     chosen_seed = argc > 1 ? (uint32_t)atoi(argv[1]) : 4242;
     shots = argc > 2 ? argv[2] : NULL;

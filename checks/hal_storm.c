@@ -71,6 +71,7 @@ static int lost(int dist_from_mark_x)                       /* hearts' worth los
 
 int main(void)
 {
+    spawn_plain_only = true;                               /* this check pins a seed's old start: the plain one, with no tree asked (PLAN 19.8 step 9) */
     runner_init();
     chosen_seed = 4242;
     start_world(1, MODE_SURVIVAL);

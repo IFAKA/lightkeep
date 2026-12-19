@@ -143,6 +143,7 @@ static void use_bed(int x, int y, int z) { aim_at((float)x + 0.5f, (float)y + 0.
 
 int main(int argc, char **argv)
 {
+    spawn_plain_only = true;                               /* this check pins a seed's old start: the plain one, with no tree asked (PLAN 19.8 step 9) */
     if (argc > 1) { dir = argv[1]; mkdir(dir, 0755); }
     runner_init();
     idle(3);

@@ -130,6 +130,7 @@ static int sky_marks(int x0, int x1, int y0, int y1)
 
 int main(int argc, char **argv)
 {
+    spawn_plain_only = true;                               /* this check pins a seed's old start: the plain one, with no tree asked (PLAN 19.8 step 9) */
     if (argc > 1) { dir = argv[1]; mkdir(dir, 0755); }
     runner_init();
     idle(3);

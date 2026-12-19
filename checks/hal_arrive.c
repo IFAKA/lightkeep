@@ -43,15 +43,13 @@ static uint64_t window_crc(void)
     return c;
 }
 
-/* the start the plain search finds (world_spawn_x without its shortcut; PLAN 19.8 added the tree) */
+/* the start the plain search finds (world_spawn_x without its shortcut) */
 static int spawn_plain(void)
 {
-    int sx, first = -1;
+    int sx;
     for (sx = 0; sx < 4000; sx++) {
         int h = height_at(sx, 0);
         if (h <= SEA + 2 || h > 36 || climate_zone0(sx, 0) != Z_PLAIN) continue;
-        if (first < 0) first = sx;
-        if (sx - first <= 600 && !world_spawn_tree(sx, NULL)) continue;       /* PLAN 19.8: a tree 2-6 blocks off, asked of the first 600 candidates */
         int d = 8;
         while (d <= 160 && height_at(sx + d, 0) > SEA + 1 && climate_zone0(sx + d, 0) != Z_DESERT) d += 8;
         if (d > 160) break;
@@ -61,6 +59,7 @@ static int spawn_plain(void)
 
 int main(int argc, char **argv)
 {
+    spawn_plain_only = true;                               /* this check pins a seed's start: the plain one, with no tree asked (PLAN 19.8 step 9; build/first covers the new search) */
     int seeds = argc > 1 ? atoi(argv[1]) : 40, bad = 0;
     const char *dir = argc > 2 ? argv[2] : NULL;
     double first = 0, step_max = 0;

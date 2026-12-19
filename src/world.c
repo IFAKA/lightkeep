@@ -871,9 +871,32 @@ int far_job_n(void) { return 0; }
  * The search can run in pieces (world_spawn_step: a budget of height_at calls a call), so the frames that make a world can
  * share it. A land with no such tree within SPAWN_TREE_SPAN of its first plain start takes the plain one (no tree asked). */
 #define TREE_NEAR   6                                      /* the trunk's distance from the start, blocks (the nearest log is then within 8 of the eye) */
-#define TREE_FAR_OK 2                                      /* not nearer than this: the start is not in its crown */
-#define SPAWN_TREE_SPAN 600                                /* candidates past the first plain one after which the tree is not asked */
-#define SPAWN_TREE_COST 12                                 /* cells a candidate's look reads, counted in the budget */
+#define TREE_FAR_OK 4                                      /* not nearer than this: the trunk would fill the view (a wall of bark), PLAN 19.8 */
+#define TREE_OFF    0.30f                                  /* the player faces this far (17 degrees) to one side of the trunk, the side by the seed: the tree stands on a third of the view, the horizon and sky show */
+#define SPAWN_TREE_SPAN 2400                               /* candidates past the first plain one after which the tree is not asked */
+#define SPAWN_TREE_COST 40                                 /* cells a candidate's look reads, counted in the budget */
+static bool walk_clear(int sx, int tx, int tz)             /* the way from the start (sx, 0) to the trunk (tx, tz): its first 2 blocks level or down (no block in front of the feet), then no step over 1 up, none over 3 down */
+{
+    float dx = (float)(tx - sx), dz = (float)tz, len = sqrtf(dx * dx + dz * dz);
+    int prev = height_at(sx, 0), n = (int)len;
+    for (int k = 1; k < n; k++) {
+        int h = height_at(sx + (int)floorf(0.5f + dx * (float)k / len), (int)floorf(0.5f + dz * (float)k / len));
+        if (h - prev > (k <= 2 ? 0 : 1) || prev - h > 3) return false;
+        prev = h;
+    }
+    return true;
+}
+static float spawn_off(void) { return (wseed & 1) ? TREE_OFF : -TREE_OFF; }
+static bool flat_start(int sx)                             /* flat ground within 5 blocks (+-2): a slope or a dune round the start puts blocks in front of the feet and hides the horizon */
+{
+    int h0 = height_at(sx, 0);
+    for (int k = 0; k < 12; k++) {                         /* flat ground: a slope or a dune round the start puts blocks in front of the feet and hides the horizon */
+        float a = (float)k * 0.5235988f, r = k & 1 ? 5.0f : 3.0f;
+        int h = height_at(sx + (int)floorf(0.5f + r * cosf(a)), (int)floorf(0.5f + r * sinf(a)));
+        if (h - h0 > 2 || h0 - h > 2) return false;
+    }
+    return true;
+}
 bool world_spawn_tree(int sx, float *yaw)                  /* a grown tree stands 2-6 blocks from the start sx (z = 0) on ground within 3 of it: the way to face it */
 {
     int h0 = height_at(sx, 0), bx = 0, bz = 0, bd = 1 << 20;
@@ -884,11 +907,11 @@ bool world_spawn_tree(int sx, float *yaw)                  /* a grown tree stand
             tree_t pl;
             if (!tree_plan(cx, cz, &pl) || pl.base < h0 + 3) continue;       /* the crown starts above the eye: the trunk shows under it */
             int dx = tx - sx, d2 = dx * dx + tz * tz;
-            if (d2 < TREE_FAR_OK * TREE_FAR_OK || d2 > TREE_NEAR * TREE_NEAR || g - h0 > 3 || h0 - g > 3 || d2 >= bd) continue;
+            if (d2 < TREE_FAR_OK * TREE_FAR_OK || d2 > TREE_NEAR * TREE_NEAR || g - h0 > 3 || h0 - g > 3 || d2 >= bd || !walk_clear(sx, tx, tz)) continue;
             bd = d2; bx = tx; bz = tz;
         }
     if (bd == 1 << 20) return false;
-    if (yaw) *yaw = atan2f((float)bz + 0.5f - 0.5f, (float)bx - (float)sx);
+    if (yaw) *yaw = atan2f((float)bz, (float)bx - (float)sx) + spawn_off();
     return true;
 }
 
@@ -898,6 +921,7 @@ static struct {
     uint32_t seed;                                         /* the world this search is for */
     int sx, d;                                             /* the candidate start, and how far its scan along +x has got (0: not started) */
     int first;                                             /* the first plain candidate (-1: none yet) */
+    int relaxed;                                           /* how much of the strict search (flat, a tree near) was given up (0-2) */
     int fail[8];                                           /* per residue of x mod 8: a place the land was seen to end at on a scan along that lattice */
     bool on, have;                                         /* a search has begun for seed / it is done (sx is the start) */
 } sp;
@@ -906,17 +930,24 @@ bool world_spawn_step(int budget)
 {
     if (sp.have && sp.seed == wseed) return true;
     if (!sp.on || sp.seed != wseed) {
-        sp.on = true; sp.have = false; sp.seed = wseed; sp.sx = 0; sp.d = 0; sp.first = -1;
+        sp.on = true; sp.have = false; sp.seed = wseed; sp.sx = 0; sp.d = 0; sp.first = -1; sp.relaxed = 0;
         for (int r = 0; r < 8; r++) sp.fail[r] = -1;
     }
     while (budget > 0) {
         if (!sp.d) {
-            if (sp.sx >= 4000) break;
+            if (sp.sx >= 4000) {
+                if (spawn_plain_only || sp.relaxed >= 2 || sp.first < 0) break;
+                sp.relaxed++; sp.sx = sp.first; for (int r = 0; r < 8; r++) sp.fail[r] = -1; continue;     /* the strict search ran to the end of the range: ease it */
+            }
             budget--;
             int h = height_at(sp.sx, 0);
             if (h <= SEA + 2 || h > 36 || climate_zone0(sp.sx, 0) != Z_PLAIN || sp.fail[sp.sx & 7] >= sp.sx + 8) { sp.sx++; continue; }   /* plains: temperate, open; (an earlier start's scan met the land's end past the points this one would pass: it ends there too) */
             if (sp.first < 0) sp.first = sp.sx;
-            if (!spawn_plain_only && sp.sx - sp.first <= SPAWN_TREE_SPAN) { budget -= SPAWN_TREE_COST; if (!world_spawn_tree(sp.sx, NULL)) { sp.sx++; continue; } }
+            if (!spawn_plain_only && sp.relaxed < 2) {      /* 0: flat with a tree near; 1: flat (a tree is planted); 2: any plain one, as before PLAN 19.8 */
+                if (sp.sx - sp.first > (sp.relaxed ? 2 * SPAWN_TREE_SPAN : SPAWN_TREE_SPAN)) { sp.relaxed++; sp.sx = sp.first; sp.d = 0; for (int r = 0; r < 8; r++) sp.fail[r] = -1; continue; }
+                budget -= SPAWN_TREE_COST;
+                if (!flat_start(sp.sx) || (!sp.relaxed && !world_spawn_tree(sp.sx, NULL))) { sp.sx++; continue; }
+            }
             sp.d = 8;
         }
         if (sp.d > 160) break;                             /* land for 160 blocks on: a start on a continent */
@@ -945,53 +976,92 @@ void world_spawn(float *x, float *y, float *z)
  * 4 logs and a small crown (3x3 under a plus), up to 2 more leaves where the crown holds an apple (items.c leaf_apple), on the first of a few
  * spots 3-5 blocks off that is grass within 2 of the player's feet. A block-diff: 4 + 8 + 5 + up to 2 edits of 6 B (the save holds them).
  * Returns the edits made (0: none needed, or no good spot); *yaw the way to face. Call after the window holds the start (world_arrive). */
-/* Is a log within 8 blocks, inside the 70 degrees the screen shows round yaw, and met first by a ray from the eye (nothing opaque between)? (*at: its bearing) */
-static bool log_in_view(float px, float pz, float yaw, bool anyway, float *at)
+static bool free_b(int b) { return b == AIR || b == SAPLING || b == TORCH || (b >= FLOWER_R && b <= FLOWER_W); }   /* passes sight and the walker */
+
+/* The floor a walker stands on in the column (x, z), looked for from 2 above y0 down to 4 below: the first block with 2 free ones over it (-1: none, or water). */
+static int floor_of(int x, int z, int y0)
 {
-    int sx = ffloor(px), sz = ffloor(pz);
-    float ex = px, ey = (float)height_at(sx, sz) + 2.6f, ez = pz, bd = 1e9f;
-    for (int dz = -8; dz <= 8; dz++) for (int dx = -8; dx <= 8; dx++) {
-        int x = sx + dx, z = sz + dz, g = height_at(sx, sz);
-        for (int y = g - 4 > 1 ? g - 4 : 1; y < g + 10 && y < WH; y++) {
-            int b = get(x, y, z);
-            if (b != LOG) continue;
-            float fx = (float)x + 0.5f - ex, fy = (float)y + 0.5f - ey, fz = (float)z + 0.5f - ez, d = sqrtf(fx * fx + fy * fy + fz * fz);
-            if (d > 8.0f || d >= bd) continue;
-            float a = atan2f(fz, fx) - yaw;
-            while (a > 3.14159265f) a -= 6.2831853f;
-            while (a < -3.14159265f) a += 6.2831853f;
-            if (!anyway && fabsf(a) > 0.6f && dx * dx + dz * dz > 2) continue;
-            int n = (int)(d / 0.08f) + 1;
-            bool clear = true;
-            for (int i = 1; i <= n && clear; i++) {
-                float t = (float)i / (float)n;
-                int rx = ffloor(ex + fx * t), ry = ffloor(ey + fy * t), rz = ffloor(ez + fz * t), rb = get(rx, ry, rz);
-                if (rx == x && ry == y && rz == z) break;
-                if (rb != AIR && rb != WATER && rb != SAPLING && rb != TORCH && !(rb >= FLOWER_R && rb <= FLOWER_W)) clear = false;
-            }
-            if (!clear) continue;
-            bd = d; if (at) *at = atan2f(fz, fx);
+    for (int y = y0 + 2; y >= y0 - 4 && y >= 1; y--) {
+        int b = get(x, y, z);
+        if (free_b(b)) continue;
+        return b != WATER && free_b(get(x, y + 1, z)) && free_b(get(x, y + 2, z)) ? y : -1;
+    }
+    return -1;
+}
+
+/* The way from the player to (tx, tz) over the cells: the first 2 blocks level or down (no block in front of the feet), then no step over 1 up or 3 down, a body's height free. */
+static bool path_ok(float px, float pz, int tx, int tz)
+{
+    int sx = ffloor(px), sz = ffloor(pz), f0 = floor_of(sx, sz, height_at(sx, sz)), prev = f0;
+    float dx = (float)tx + 0.5f - px, dz = (float)tz + 0.5f - pz, len = sqrtf(dx * dx + dz * dz);
+    if (f0 < 0) return false;
+    for (int k = 1; (float)k < len - 0.9f; k++) {
+        int f = floor_of(ffloor(px + dx * (float)k / len), ffloor(pz + dz * (float)k / len), prev);
+        if (f < 0 || f - prev > (k <= 2 ? 0 : 1) || prev - f > 3) return false;
+        prev = f;
+    }
+    return true;
+}
+
+/* Does the eye's ray to the middle of (tx, ty, tz) meet that block first? */
+static bool ray_to(float px, float pz, int tx, int ty, int tz)
+{
+    float ex = px, ey = (float)height_at(ffloor(px), ffloor(pz)) + 2.6f, ez = pz;
+    float fx = (float)tx + 0.5f - ex, fy = (float)ty + 0.5f - ey, fz = (float)tz + 0.5f - ez;
+    int n = (int)(sqrtf(fx * fx + fy * fy + fz * fz) / 0.08f) + 1;
+    for (int i = 1; i <= n; i++) {
+        float t = (float)i / (float)n;
+        int rx = ffloor(ex + fx * t), ry = ffloor(ey + fy * t), rz = ffloor(ez + fz * t);
+        if (rx == tx && ry == ty && rz == tz) return true;
+        if (!free_b(get(rx, ry, rz)) && get(rx, ry, rz) != WATER) return false;
+    }
+    return true;
+}
+
+/* A log 3-7 blocks off, seen by the eye, with a clear way to it: the one nearest 5 blocks (*at: its bearing). false: none. */
+bool spawn_tree_ok; int spawn_tree_x, spawn_tree_z;        /* the trunk the start faces (checks read it): set by world_spawn_plant */
+static bool find_tree(float px, float pz, float *at)
+{
+    int sx = ffloor(px), sz = ffloor(pz), g = height_at(sx, sz), bx = 0, bz = 0;
+    float bd = 1e9f;
+    for (int dz = -7; dz <= 7; dz++) for (int dx = -7; dx <= 7; dx++) {
+        float fx = (float)(sx + dx) + 0.5f - px, fz = (float)(sz + dz) + 0.5f - pz, dh = sqrtf(fx * fx + fz * fz), sc = fabsf(dh - 5.0f);
+        if (dh < 3.0f || dh > 7.0f || sc >= bd) continue;
+        for (int y = g - 1; y < g + 4; y++) {
+            int b = get(sx + dx, y, sz + dz);
+            if (b != LOG || !ray_to(px, pz, sx + dx, y, sz + dz) || !path_ok(px, pz, sx + dx, sz + dz)) continue;
+            bd = sc; bx = sx + dx; bz = sz + dz;
+            break;
         }
     }
-    return bd < 1e8f;
+    if (bd > 1e8f) return false;
+    *at = atan2f((float)bz + 0.5f - pz, (float)bx + 0.5f - px);
+    spawn_tree_ok = true; spawn_tree_x = bx; spawn_tree_z = bz;
+    return true;
 }
 
 int world_spawn_plant(float px, float pz, float *yaw)
 {
-    static const int8_t spot[16][2] = {{4, 0}, {-4, 0}, {0, 4}, {0, -4}, {4, 2}, {4, -2}, {-4, 2}, {-4, -2}, {5, 3}, {5, -3}, {-5, 3}, {-5, -3}, {3, 4}, {-3, 4}, {3, -4}, {-3, -4}};
     int sx = ffloor(px), sz = ffloor(pz), n = 0;
     float at = 0;
-    if (log_in_view(px, pz, yaw ? *yaw : 0, false, &at)) return 0;
-    for (int k = 0; k < 16; k++) {
-        int x = sx + spot[k][0], z = sz + spot[k][1], g = colh_at(x, z), gb = get(x, g - 1, z);
-        if (g < 2 || g + 7 >= WH || (gb != GRASS && gb != DIRT && gb != SAND && gb != SNOW) || g - colh_at(sx, sz) > 2 || colh_at(sx, sz) - g > 2) continue;
+    spawn_tree_ok = false;
+    if (find_tree(px, pz, &at)) { if (yaw) *yaw = at + spawn_off(); return 0; }
+    for (int k = 0; k < 36; k++) {                         /* 12 bearings at 4.5, 5.5 and 4 blocks (the trunk is then 4-6 off) */
+        static const float rr[3] = {4.5f, 5.5f, 4.0f};
+        float ang = (float)(k % 12) * 0.5235988f;
+        int x = sx + (int)floorf(0.5f + rr[k / 12] * cosf(ang)), z = sz + (int)floorf(0.5f + rr[k / 12] * sinf(ang)), g = floor_of(x, z, height_at(sx, sz));
+        if (g < 2 || g + 8 >= WH || !path_ok(px, pz, x, z)) continue;
+        int gb = get(x, g, z);
+        if (gb != GRASS && gb != DIRT && gb != SAND && gb != SNOW) continue;
+        g++;                                               /* the first free cell over it */
         bool free_ = true;
-        for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) for (int y = g; y < g + 6; y++) free_ = free_ && get(x + dx, y, z + dz) == AIR;
-        if (!free_) continue;
+        for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) for (int y = g; y < g + 6; y++) free_ = free_ && (free_b(get(x + dx, y, z + dz)) || get(x + dx, y, z + dz) == LEAVES);
+        if (!free_ || !ray_to(px, pz, x, g, z)) continue;
         for (int y = g; y < g + 4; y++) n += set_block(x, y, z, LOG);
         for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) if (dx || dz) n += set_block(x + dx, g + 3, z + dz, LEAVES);
         n += set_block(x, g + 4, z, LEAVES) + set_block(x + 1, g + 4, z, LEAVES) + set_block(x - 1, g + 4, z, LEAVES) + set_block(x, g + 4, z + 1, LEAVES) + set_block(x, g + 4, z - 1, LEAVES);
-        if (yaw) *yaw = atan2f((float)z + 0.5f - pz, (float)x + 0.5f - px);
+        if (yaw) *yaw = atan2f((float)z + 0.5f - pz, (float)x + 0.5f - px) + spawn_off();
+        spawn_tree_ok = true; spawn_tree_x = x; spawn_tree_z = z;
         return n;
     }
     /* no room for a new tree: cut a sight line through the leaves to the nearest log within 8 (an edit per leaf, 6 B each in the save) */
@@ -1010,12 +1080,13 @@ int world_spawn_plant(float px, float pz, float *yaw)
             int rx = ffloor(px + fx * t), ry = ffloor(ey + fy * t), rz = ffloor(pz + fz * t), rb = get(rx, ry, rz);
             if (rx == bx && ry == by && rz == bz) break;
             if (rb == LEAVES) { cut += set_block(rx, ry, rz, AIR); }
-            else if (rb != AIR && rb != WATER && rb != SAPLING && rb != TORCH && !(rb >= FLOWER_R && rb <= FLOWER_W)) return n + cut;   /* a wall: leave it */
+            else if (!free_b(rb) && rb != WATER) return n + cut;   /* a wall: leave it */
         }
-        if (yaw) *yaw = atan2f(fz, fx);
+        if (yaw) *yaw = atan2f(fz, fx) + spawn_off();
+        spawn_tree_ok = true; spawn_tree_x = bx; spawn_tree_z = bz;
         n += cut;
     }
-    return 0;
+    return n;
 }
 
 /* The land's torch fuel is coal in view (PLAN 19.8). Coal sits in clumps under y 48 and a land can have none open to air within 24 blocks of its start:

@@ -215,6 +215,7 @@ static int cut_share(uint16_t btn, int *moving)
 
 int main(int argc, char **argv)
 {
+    spawn_plain_only = true;                               /* this check pins a seed's old start: the plain one, with no tree asked (PLAN 19.8 step 9) */
     if (argc > 1) { dir = argv[1]; mkdir(dir, 0755); }
     runner_init();
     audio_spy = spy;

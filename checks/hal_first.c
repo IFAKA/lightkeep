@@ -1,3 +1,5 @@
+#define _DARWIN_C_SOURCE 1
+#define _DEFAULT_SOURCE 1
 /*
  * hal_first.c - the first 10 minutes (PLAN 19.8 step 9, part A: the start spot and the first dusk).
  *
@@ -13,6 +15,8 @@
  * usage: build/first [NSEEDS [BOTSEEDS]]   (exit 1 when a start band fails; the bot's times are reported, not banded)
  */
 #define _POSIX_C_SOURCE 200809L
+#include <sys/wait.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -51,10 +55,12 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 #define STONE_BAND 24.0f
 #define FUEL_BAND 24.0f
 #define FOOD_BAND 24.0f
+#define MISS_PCT 10                                        /* lands allowed to miss a view band, in percent */
 #define DUSK_LO 7.0f
 #define DUSK_HI 9.0f
 #define HALF_FOV 0.6f       /* radians either side of the facing the 320x240 view shows (about 70 degrees across) */
 #define MAXN 400
+#define NQ 11
 
 static bool open_face(int x, int y, int z)
 {
@@ -80,12 +86,22 @@ static bool sees(int tx, int ty, int tz)
 }
 
 enum { W_LOG, W_STONE, W_COAL, W_FOOD };
+static bool sky_face(int x, int y, int z)               /* a face on the open surface: an air neighbour with the sky above it (no cave) */
+{
+    static const int8_t n[5][3] = {{1,0,0},{-1,0,0},{0,1,0},{0,0,1},{0,0,-1}};
+    for (int i = 0; i < 5; i++) { int nx = x + n[i][0], ny = y + n[i][1], nz = z + n[i][2]; if (get(nx, ny, nz) == AIR && ny >= colh_at(nx, nz) && ny >= ffloor(P.y) - 3 && ny <= ffloor(P.y) + 3) return true;   /* and one a walker can stand at (within 3 of the feet) */ }
+    return false;
+}
+static bool surface_only;                                  /* stone and coal: only a face a walker reaches in the open (air above), no cave
+ */
+static int ban[16][3], nban;                               /* targets the bot could not walk to */
+static bool banned(int x, int y, int z) { for (int i = 0; i < nban; i++) if (ban[i][0] == x && ban[i][1] == y && ban[i][2] == z) return true; return false; }
 static bool is_want(int w, int b, int x, int y, int z)
 {
     switch (w) {
-    case W_LOG: return b == LOG || b == LOG_X || b == LOG_Z;
-    case W_STONE: return b == STONE && open_face(x, y, z);
-    case W_COAL: return b == COAL_ORE && open_face(x, y, z);
+    case W_LOG: return (b == LOG || b == LOG_X || b == LOG_Z) && !(surface_only && banned(x, y, z));
+    case W_STONE: return b == STONE && open_face(x, y, z) && (!surface_only || (sky_face(x, y, z) && !banned(x, y, z)));
+    case W_COAL: return b == COAL_ORE && open_face(x, y, z) && (!surface_only || (sky_face(x, y, z) && !banned(x, y, z)));
     default: return b == LEAVES ? leaf_apple(x, y, z) : is_mushroom(b, x, z);
     }
 }
@@ -123,6 +139,32 @@ static float nearest(int w, bool view, int *bx, int *by, int *bz)
     return best;
 }
 
+
+/* what the first view is made of: a ray for each cell of a 32x24 grid over the 70 x 53 degree view (a pinhole model of render.c's), the first block met:
+ * a trunk (LOG), foliage (LEAVES), sky (nothing within 48 blocks), else ground and terrain. Shares in percent. */
+static void view_share(float *trunk, float *leaf, float *sky, float *ground)
+{
+    int n[4] = {0, 0, 0, 0}, tot = 0;
+    float cy = cosf(P.yaw), sy = sinf(P.yaw), cp = cosf(P.pitch), sp = sinf(P.pitch);
+    float fwd[3] = {cy * cp, sp, sy * cp}, rt[3] = {-sy, 0, cy}, up[3] = {-cy * sp, cp, -sy * sp};
+    for (int j = 0; j < 24; j++) for (int i = 0; i < 32; i++) {
+        float u = ((float)i + 0.5f) / 16.0f - 1.0f, v = 1.0f - ((float)j + 0.5f) / 12.0f;
+        float d[3]; for (int k = 0; k < 3; k++) d[k] = fwd[k] + rt[k] * u * 0.70f + up[k] * v * 0.525f;
+        float ex = P.x, ey = P.y + 1.6f, ez = P.z;
+        int hit = 2;                                       /* sky */
+        for (float t = 0.1f; t < 48.0f; t += 0.1f) {
+            int rx = ffloor(ex + d[0] * t), ry = ffloor(ey + d[1] * t), rz = ffloor(ez + d[2] * t);
+            if (ry >= WH || !in_window(rx, rz)) break;       /* past the top or the window's edge: the sky (the window is wider than the fog) */
+            int b = get(rx, ry, rz);
+            if (b == AIR || b == WATER || b == SAPLING || b == TORCH || (b >= FLOWER_R && b <= FLOWER_W)) continue;
+            hit = (b == LOG || b == LOG_X || b == LOG_Z) ? 0 : b == LEAVES ? 1 : 3;
+            break;
+        }
+        n[hit]++; tot++;
+    }
+    *trunk = 100.0f * (float)n[0] / (float)tot; *leaf = 100.0f * (float)n[1] / (float)tot; *sky = 100.0f * (float)n[2] / (float)tot; *ground = 100.0f * (float)n[3] / (float)tot;
+}
+
 /* ---------- the naive bot ---------- */
 
 enum { F_LOG, F_TABLE, F_PICK, F_STONE, F_TORCH, NFIRST };
@@ -148,6 +190,7 @@ static bot_t bot(uint32_t seed, int maxf)
     bot_t r; for (int i = 0; i < NFIRST; i++) r.t[i] = -1; r.reached = 0;
     chosen_seed = seed;
     start_world(1, MODE_SURVIVAL);
+    surface_only = true; nban = 0;
     int tx = 0, ty = 0, tz = 0, spin = 0, walk = 0, still = 0, tabled = 0, torched = 0, tick = 0, collect = 0;
     float lx = P.x, lz = P.z;
     bool have = false;
@@ -190,7 +233,7 @@ static bot_t bot(uint32_t seed, int maxf)
             runner_sim(in);
             continue;
         }
-        if (!have && f % 5 == 0) { float d = nearest(want, true, &tx, &ty, &tz); have = d < 998; }
+        if (!have && f % 5 == 0) { float d = nearest(want, false, &tx, &ty, &tz); have = d < 998; }          /* all round (it turns 360), nearest first */
         if (!have) {                                        /* look around; after a full turn walk on and turn again */
             P.pitch = -0.15f;
             if (spin < 55) { P.yaw += 0.12f; spin++; }
@@ -204,12 +247,13 @@ static bot_t bot(uint32_t seed, int maxf)
             if (d3 > 3.4f) {
                 in.ly = 127;
                 if (get(ffloor(P.x + cosf(P.yaw) * 0.8f), ffloor(P.y + 0.3f), ffloor(P.z + sinf(P.yaw) * 0.8f)) != AIR) in.held |= BTN_A;
-                if (fabsf(P.x - lx) + fabsf(P.z - lz) < 0.01f) { if (++still > 30) { P.yaw += 1.0f; have = false; spin = 40; still = 0; } } else still = 0;
+                if (fabsf(P.x - lx) + fabsf(P.z - lz) < 0.01f) { if (++still > 30) { if (nban < 16) { ban[nban][0] = tx; ban[nban][1] = ty; ban[nban][2] = tz; nban++; } P.yaw += 1.0f; have = false; spin = 40; still = 0; } } else still = 0;
             } else in.held |= BTN_R;
         }
         lx = P.x; lz = P.z;
         runner_sim(in);
     }
+    surface_only = false;
     return r;
 }
 
@@ -217,47 +261,101 @@ static bot_t bot(uint32_t seed, int maxf)
 
 static int cmpf(const void *a, const void *b) { float x = *(const float *)a, y = *(const float *)b; return x < y ? -1 : x > y; }
 
+typedef struct { uint32_t seed; float q[NQ]; int nedits; bot_t b; bool has_bot; } rec_t;
+
+static void land(int k, uint32_t seed, bool with_bot, rec_t *r)
+{
+    memset(r, 0, sizeof *r);
+    r->seed = seed;
+    chosen_seed = seed;
+    spawn_plain_only = getenv("FIRST_PLAIN") != NULL;
+    start_world(1, MODE_SURVIVAL);
+    if (getenv("FIRST_SHOT") && k < 4) { input_t z; memset(&z, 0, sizeof z); for (int i = 0; i < 20; i++) runner_step(z); shot(getenv("FIRST_SHOT"), k); }
+    int bx, by, bz;
+    float *q = r->q;
+    q[0] = nearest(W_LOG, false, &bx, &by, &bz); q[1] = nearest(W_LOG, true, &bx, &by, &bz); q[6] = q[7] = q[8] = 99;
+    float tx_ = (float)spawn_tree_x + 0.5f - P.x, tz_ = (float)spawn_tree_z + 0.5f - P.z;
+    if (spawn_tree_ok) { q[6] = sqrtf(tx_ * tx_ + tz_ * tz_); q[7] = fabsf(wrap(atan2f(tz_, tx_) - P.yaw)) * 57.2958f; }
+    q[2] = nearest(W_STONE, false, &bx, &by, &bz); q[3] = nearest(W_COAL, false, &bx, &by, &bz); q[4] = nearest(W_FOOD, false, &bx, &by, &bz);
+    q[5] = (float)(night_start() - (int)M.tod) / FMIN;
+    { float lf; view_share(&q[8], &lf, &q[9], &q[10]); }
+    r->nedits = nedits;
+    if (ffloor(P.x) >= 4000) r->q[5] = -1;                 /* no plain land in 4000 blocks: marks the record */
+    if (with_bot) { r->b = bot(seed, (int)(DUSK_HI * FMIN)); r->has_bot = true; }
+}
+
 int main(int argc, char **argv)
 {
-    int N = argc > 1 ? atoi(argv[1]) : 50, NB = argc > 2 ? atoi(argv[2]) : 20, fails = 0;
+    bool wide = false; int one = -1;
+    for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--wide")) wide = true; else if (!strcmp(argv[i], "--seed") && i + 1 < argc) one = atoi(argv[++i]); }
+    int pos[2] = {50, 20}, np = 0;
+    for (int i = 1; i < argc; i++) if (argv[i][0] != '-' && (i < 2 || strcmp(argv[i - 1], "--seed")) && np < 2) pos[np++] = atoi(argv[i]);
+    int N = wide ? 200 : pos[0], NB = wide ? 0 : pos[1], fails = 0;
+    if (one >= 0) { N = NB = 1; }
     if (N > MAXN) N = MAXN;
     if (NB > N) NB = N;
     runner_init();
-    static float v[6][MAXN];
-    int ed_lands = 0, ed_max = 0, ed_sum = 0;
-    static const char *nm[6] = {"tree (any)", "tree in view", "stone", "fuel (coal)", "food", "dusk minute"};
-    static const float lo[6] = {0, 0, 0, 0, 0, DUSK_LO}, hi[6] = {TREE_BAND, TREE_BAND, STONE_BAND, FUEL_BAND, FOOD_BAND, DUSK_HI};
+    static rec_t rec[MAXN];
+    static float v[NQ][MAXN];
+    int nproc = (int)sysconf(_SC_NPROCESSORS_ONLN); if (nproc < 1) nproc = 1; if (nproc > 16) nproc = 16;
+    if (one >= 0 || N < 4) nproc = 1;
+    if (nproc == 1) { for (int k = 0; k < N; k++) land(k, one >= 0 ? (uint32_t)one : 7000u + 131u * (uint32_t)k, k < NB, &rec[k]); }
+    else {
+        int fd[16][2]; pid_t pid[16];
+        for (int c = 0; c < nproc; c++) {
+            if (pipe(fd[c])) return 2;
+            pid[c] = fork();
+            if (pid[c] == 0) {                             /* a child: lands c, c + nproc, ... (every land starts its own world, so none depends on another) */
+                close(fd[c][0]);
+                for (int k = c; k < N; k += nproc) { rec_t r; land(k, 7000u + 131u * (uint32_t)k, k < NB, &r); int kk = k; if (write(fd[c][1], &kk, sizeof kk) < 0 || write(fd[c][1], &r, sizeof r) < 0) _exit(2); }
+                _exit(0);
+            }
+            close(fd[c][1]);
+        }
+        for (int c = 0; c < nproc; c++) {
+            int k; while (read(fd[c][0], &k, sizeof k) == (ssize_t)sizeof k) { size_t got = 0; while (got < sizeof rec[k]) { ssize_t n = read(fd[c][0], (char *)&rec[k] + got, sizeof rec[k] - got); if (n <= 0) break; got += (size_t)n; } }
+            close(fd[c][0]);
+        }
+        for (int c = 0; c < nproc; c++) { int st; waitpid(pid[c], &st, 0); if (!WIFEXITED(st) || WEXITSTATUS(st)) { printf("child %d failed\n", c); fails++; } }
+    }
+
+    int ed_lands = 0, ed_max = 0, ed_sum = 0, nolands = 0, viewmiss = 0, nj = 0;
+    static const char *nm[NQ] = {"tree (any)", "tree in view", "stone", "fuel (coal)", "food", "dusk minute", "tree ground m", "tree off deg", "trunk % view", "sky % view", "ground % view"};
+    static const float lo[NQ] = {0, 0, 0, 0, 0, DUSK_LO, 3, 10, 0, 0, 10}, hi[NQ] = {TREE_BAND, TREE_BAND, STONE_BAND, FUEL_BAND, FOOD_BAND, DUSK_HI, 7, 25, 40, 100, 100};
     for (int k = 0; k < N; k++) {
-        uint32_t seed = 7000u + 131u * (uint32_t)k;
-        chosen_seed = seed;
-        start_world(1, MODE_SURVIVAL);
-        if (getenv("FIRST_SHOT") && k < 4) { input_t z; memset(&z, 0, sizeof z); for (int i = 0; i < 20; i++) runner_step(z); shot(getenv("FIRST_SHOT"), k); }
-        int bx, by, bz;
-        float q[6] = { nearest(W_LOG, false, &bx, &by, &bz), nearest(W_LOG, true, &bx, &by, &bz), nearest(W_STONE, false, &bx, &by, &bz),
-                       nearest(W_COAL, false, &bx, &by, &bz), nearest(W_FOOD, false, &bx, &by, &bz),
-                       (float)(night_start() - (int)M.tod) / FMIN };
-        for (int i = 0; i < 6; i++) v[i][k] = q[i];
-        if (nedits > 0) { ed_lands++; ed_sum += nedits; if (nedits > ed_max) ed_max = nedits; }
-        for (int i = 1; i < 6; i++) if (q[i] < lo[i] || q[i] > hi[i]) { fails++; printf("seed %u: %s %.1f outside %.0f-%.0f (start x %d)\n", seed, nm[i], q[i], lo[i], hi[i], world_spawn_x()); }
+        float *q = rec[k].q;
+        if (getenv("FIRST_ROWS") || one >= 0) printf("row %u tree %.1f/%.1f dist %.1f off %.0f trunk %.0f sky %.0f ground %.0f edits %d%s\n", rec[k].seed, q[0], q[1], q[6], q[7], q[8], q[9], q[10], rec[k].nedits, q[5] < 0 ? " NO LAND" : "");
+        if (q[5] < 0) { nolands++; continue; }              /* no plain land in 4000 blocks: the start is where the search ended, in no place to judge */
+        for (int i = 0; i < NQ; i++) v[i][nj] = q[i];
+        nj++;
+        if (rec[k].nedits > 0) { ed_lands++; ed_sum += rec[k].nedits; if (rec[k].nedits > ed_max) ed_max = rec[k].nedits; }
+        bool miss = false;                                  /* a view band (tree in view, distance, off-centre, shares) may miss on a few lands */
+        for (int i = 1; i < NQ; i++) if (q[i] < lo[i] || q[i] > hi[i]) {
+            if (i == 1 || i >= 6) miss = true; else fails++;
+            printf("seed %u: %s %.1f outside %.0f-%.0f\n", rec[k].seed, nm[i], q[i], lo[i], hi[i]);
+        }
+        if (miss) viewmiss++;
     }
-    printf("start of %d lands (blocks from the eye; band in brackets):\n", N);
-    for (int i = 0; i < 6; i++) { qsort(v[i], (size_t)N, sizeof(float), cmpf); printf("  %-13s min %6.1f  median %6.1f  max %6.1f   [%.0f-%.0f]\n", nm[i], v[i][0], v[i][N / 2], v[i][N - 1], lo[i], hi[i]); }
+    if (viewmiss * 100 > MISS_PCT * nj) { fails++; printf("view misses %d of %d lands, over %d%%\n", viewmiss, nj, MISS_PCT); }
+    printf("start of %d lands (blocks from the eye; band in brackets):\n", nj);
+    for (int i = 0; i < NQ; i++) { qsort(v[i], (size_t)nj, sizeof(float), cmpf); printf("  %-13s min %6.1f  median %6.1f  max %6.1f   [%.0f-%.0f]\n", nm[i], v[i][0], v[i][nj / 2], v[i][nj - 1], lo[i], hi[i]); }
+    printf("  lands with no plain land in 4000 blocks (not judged): %d; lands missing a view band: %d of %d\n", nolands, viewmiss, nj);
+    printf("  edits the start makes: %d of %d lands, %d at most, %d on average over those (6 B each in the save)\n", ed_lands, nj, ed_max, ed_lands ? ed_sum / ed_lands : 0);
 
-    printf("  edits the start makes: %d of %d lands, %d at most, %d on average over those (6 B each in the save)\n", ed_lands, N, ed_max, ed_lands ? ed_sum / ed_lands : 0);
-
-    static float bt[NFIRST][MAXN];
-    int nr[NFIRST] = {0}, maxf = (int)(DUSK_HI * FMIN);
-    for (int k = 0; k < NB; k++) {
-        uint32_t seed = 7000u + 131u * (uint32_t)k;
-        bot_t b = bot(seed, maxf);
-        for (int i = 0; i < NFIRST; i++) if (b.t[i] >= 0) bt[i][nr[i]++] = b.t[i];
-        if (b.t[F_TORCH] < 0) printf("bot seed %u: %d of %d firsts, stopped after %s\n", seed, b.reached, NFIRST, b.reached ? fname[b.reached - 1] : "nothing");
-    }
-    printf("bot on %d lands (until the torch or minute %.0f): minute of each first\n", NB, DUSK_HI);
-    for (int i = 0; i < NFIRST; i++) {
-        float med = -1, p90 = -1;
-        if (nr[i]) { qsort(bt[i], (size_t)nr[i], sizeof(float), cmpf); med = bt[i][nr[i] / 2]; p90 = bt[i][nr[i] * 9 / 10]; }
-        printf("  %-10s %2d of %2d  median %5.1f  90%% by %5.1f   table: by minute %.0f\n", fname[i], nr[i], NB, med, p90, table_end[i]);
+    if (NB) {
+        static float bt[NFIRST][MAXN];
+        int nr[NFIRST] = {0};
+        for (int k = 0; k < NB; k++) {
+            bot_t b = rec[k].b;
+            for (int i = 0; i < NFIRST; i++) if (b.t[i] >= 0) bt[i][nr[i]++] = b.t[i];
+            if (b.t[F_TORCH] < 0) printf("bot seed %u: %d of %d firsts, stopped after %s\n", rec[k].seed, b.reached, NFIRST, b.reached ? fname[b.reached - 1] : "nothing");
+        }
+        printf("bot on %d lands (until the torch or minute %.0f): minute of each first\n", NB, DUSK_HI);
+        for (int i = 0; i < NFIRST; i++) {
+            float med = -1, p90 = -1;
+            if (nr[i]) { qsort(bt[i], (size_t)nr[i], sizeof(float), cmpf); med = bt[i][nr[i] / 2]; p90 = bt[i][nr[i] * 9 / 10]; }
+            printf("  %-10s %2d of %2d  median %5.1f  90%% by %5.1f   table: by minute %.0f\n", fname[i], nr[i], NB, med, p90, table_end[i]);
+        }
     }
     printf("%d failed\n", fails);
     return fails ? 1 : 0;

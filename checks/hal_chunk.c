@@ -55,6 +55,7 @@ static void ppm(const char *dir, const char *sc, int f, const uint16_t *px, cons
 
 int main(int argc, char **argv)
 {
+    spawn_plain_only = true;                               /* this check pins a seed's old start: the plain one, with no tree asked (PLAN 19.8 step 9) */
     if (argc > 1 && !strcmp(argv[1], "--ram-check")) return runner_ram_check();
     const char *sc = argc > 1 ? argv[1] : "walk";
     int frames = argc > 2 ? atoi(argv[2]) : 440;

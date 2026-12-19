@@ -56,6 +56,7 @@ static bool sea_edge(int x, int z) { return !river_cut(x, z) && !river_bed(x, z)
 
 int main(void)
 {
+    spawn_plain_only = true;                               /* this check pins a seed's old start: the plain one, with no tree asked (PLAN 19.8 step 9) */
     runner_init();
     chosen_seed = 4242;
     start_world(1, MODE_SURVIVAL);

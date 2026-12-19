@@ -283,6 +283,7 @@ void gen_column(int x, int z, uint8_t *c);   /* a column as generated (cell code
 void world_spawn(float *x, float *y, float *z);
 int  world_spawn_coal(float px, float pz);   /* no coal in the open within 24 of the start: one bare stone becomes ore (PLAN 19.8; edits made) */
 extern bool spawn_plain_only;                      /* (checks) the old start: no tree asked or planted, no ore placed */
+extern bool spawn_tree_ok; extern int spawn_tree_x, spawn_tree_z;   /* (checks) the trunk the start faces, once world_spawn_plant has run */
 float world_spawn_yaw(void);                       /* the way a new world's player faces: at a tree 2-6 blocks off (else +x) */
 bool world_spawn_tree(int sx, float *yaw);         /* a grown tree stands 2-6 blocks from a start at sx (z = 0); *yaw the way to it (the search's test, for checks) */
 int  world_spawn_plant(float px, float pz, float *yaw);   /* a land with no tree near its start gets a small one planted (block-diff edits); returns the edits, *yaw the way to it; call once the window holds the start */
