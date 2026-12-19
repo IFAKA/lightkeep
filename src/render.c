@@ -66,6 +66,9 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #ifndef FAR_ROCK
 #define FAR_ROCK 3
 #endif
+#ifndef LK_FINE
+#define LK_FINE 0                          /* the centre patch: its width in pixels (its height 3/4 of that), traced at one ray for each pixel over the grid's picture (fine_patch). 0: off */
+#endif
 #ifndef LK_FOVEA_PATCH
 #define LK_FOVEA_PATCH 1                   /* 1: in the outer band of the screen (an ellipse past LK_FOVEA_R percent of the half-diagonal squared) a coarse cell is filled from its corners wherever the four hits are of alike depth, as the governor's level 5 does for the whole picture: the eye sees little at the edge (Guenter 2012) and the fill is the same colours each frame, so it does not flicker; the centre keeps today's rule. 0: off. Not water or a swaying plant (a sway marks few rectangles dirty: marches frame 727). Measured without the governor (prof.sh --flags -DLK_GOV=0): still +1%, walk -4%, turn -7%, tree -11% */
 #endif
@@ -3611,11 +3614,9 @@ static __attribute__((noinline)) void cap_emit(int i, int j, const samp_t *s, ui
 }
 #endif
 
-static inline __attribute__((always_inline)) void trace(int i, int j, bool map, samp_t *s)
+static inline __attribute__((always_inline)) void trace_ab(int i, int j, float a, float b, bool map, bool fine, samp_t *s)
 {
     ST(RAYS);
-    float a = cam.tv * (1.0f - (2.0f * (float)j + 1.0f) * (1.0f / RH));
-    float b = cam.th * ((2.0f * (float)i + 1.0f) * (1.0f / RW) - 1.0f);
     if (map) { map_trace(b, a, s); return; }
 #ifdef LK_STATS
     uint32_t st0 = g_gfx.steps;
@@ -3639,10 +3640,10 @@ static inline __attribute__((always_inline)) void trace(int i, int j, bool map, 
     (void)went_far;
 #endif
 #ifdef LK_DEV
-    if (render_cap_ray) cap_emit(i, j, s, g_gfx.steps - cap_s0);
+    if (render_cap_ray && !fine) cap_emit(i, j, s, g_gfx.steps - cap_s0);
 #endif
 #ifdef LK_PROBE
-    if (!map && (unsigned)i < RW && (unsigned)j < RH) {
+    if (!map && !fine && (unsigned)i < RW && (unsigned)j < RH) {
         float hl = sqrtf(rdx * rdx + rdz * rdz);
         bool steep = false;                                /* (the ray is under the grid's ground at 85% of the fog's end, over the ring: ground it must have met) */
         if (rdy < 0 && hl > 1e-6f) {
@@ -3664,6 +3665,13 @@ static inline __attribute__((always_inline)) void trace(int i, int j, bool map, 
     STADD(STEPS, g_gfx.steps - st0);
     if (!s->key) ST(R_MISS); else if (s->b == LEAVES) ST(R_LEAF); else if (s->b == WATER) ST(R_WATER); else ST(R_SOLID);
 #endif
+}
+
+static inline __attribute__((always_inline)) void trace(int i, int j, bool map, samp_t *s)
+{
+    float a = cam.tv * (1.0f - (2.0f * (float)j + 1.0f) * (1.0f / RH));
+    float b = cam.th * ((2.0f * (float)i + 1.0f) * (1.0f / RW) - 1.0f);
+    trace_ab(i, j, a, b, map, false, s);
 }
 
 #ifdef LK_SPLIT
@@ -4183,6 +4191,29 @@ static inline __attribute__((always_inline)) uint16_t sky_over(int i, int j, uin
    the row sticks out of the rows being drawn (each pixel row is tested then). coarse: a constant, the corners share a face and a
    light (flat4) and the cell is not water: its rays are never traced. ci: the cloud corners' index of the cell's left corner
    (they are every G rays), cs: their step across the cell. */
+#if LK_FINE && !defined(RENDER_REC)
+#define FINE_ON 1
+_Static_assert(LK_SCALE == 2, "LK_FINE: the patch is pixels of a 2x2-pixel ray");
+/* The centre patch, in rays: LK_FINE pixels wide (3/4 of that high) round the middle of the view, on coarse cells' edges. A cell inside it (when the
+   governor is at its finer levels) draws each of its rays as 2 x 2 pixels: a flat patch of one face from the corners' texels at the pixel's own spot
+   (cell(): the same weights in quarters of a ray); any other cell is drawn as before and its rays are marked in fine_bits, and fine_pass then traces
+   them again at each pixel (the edges, where a pixel's own ray differs from its ray's). */
+#define FRX0 (((RW / 2 - LK_FINE / 4) / CG) * CG)
+#define FRX1 (RW - FRX0)
+#define FRY0 (((RH / 2 - LK_FINE * 3 / 16) / CG) * CG)
+#define FRY1 (RH - FRY0)
+_Static_assert(FRX1 - FRX0 <= 64, "LK_FINE: a row of the patch is one 64-bit word");
+RSH uint64_t fine_bits[FRY1 - FRY0];                   /* by ray row from FRY0: bit n is ray FRX0 + n */
+static inline bool fine_cell(int i0, int j0, int S) { return i0 >= FRX0 && i0 + S <= FRX1 && j0 >= FRY0 && j0 + S <= FRY1 && GOV_LVL < 4; }
+static inline void fine_mark(int i0, int j0, int S, bool on)
+{
+    const uint64_t m = (((uint64_t)1 << S) - 1) << (i0 - FRX0);
+    for (int j = j0; j < j0 + S; j++) { if (on) fine_bits[j - FRY0] |= m; else fine_bits[j - FRY0] &= ~m; }
+}
+#else
+#define FINE_ON 0
+#endif
+
 static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S, const int LS, const bool coarse, int i0, int j0, int ci, const int cs,
                                                        const samp_t *A, const samp_t *B, const samp_t *C, const samp_t *D, int wA, int wB, int wC, int wD,
                                                        unsigned rmask, bool map, bool part,
@@ -4205,6 +4236,10 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
     unsigned cmask = 0;
     for (int k = 0; rmask && k < nvis; k++)
         if ((rmask & (1u << k)) && vis[k].ii1 > i0 && vis[k].ii0 < i0 + S) cmask |= 1u << k;
+#if FINE_ON
+    const bool fine = !map && fine_cell(i0, j0, S);
+    if (fine) fine_mark(i0, j0, S, true);
+#endif
     bool cl_cell = cl_on && (cat[ci] | cat[ci + cs] | cab[ci] | cab[ci + cs]);   /* a cloud in this block's sky? */
     bool mark = sky_any;                                /* this block's columns hold a pillar, the moon or a star? */
     if (mark && !beam_any && !pl_any) { mark = false; for (int c = 0; c < S; c++) mark |= sky_ci[i0 + c] != 0; }
@@ -4230,6 +4265,43 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
         if (coarse) {
             const samp_t *q[4] = {A, B, C, D};
             for (int c = 0; c < 4; c++) { float iw = 1.0f / (float)(q[c]->t > 0 ? q[c]->t : 1); pw[c] = iw; pU[c] = (float)q[c]->u * iw; pV[c] = (float)q[c]->v * iw; }
+        }
+#endif
+#if FINE_ON
+        if (fine && !cmask && !walls_any) {                 /* the centre patch: each ray's four pixels from the corners at the pixel's own spot (quarters of a ray; the first column and row clamp to the corner) */
+            fine_mark(i0, j0, S, false);
+            const int DN = 4 * S, SH = 2 * LS + 4;
+            for (int py = 0; py < 2 * S; py++) {
+                const int y = 2 * j0 + py + VY;            /* (the screen row) */
+                if (y < plot_y0 || y >= plot_y1) continue;
+                uint16_t *row = fb + y * SCREEN_W + VX + 2 * i0;
+                const int fy = 2 * py - 1 < 0 ? 0 : 2 * py - 1;
+                for (int px = 0; px < 2 * S; px++) {
+                    const int fx = 2 * px - 1 < 0 ? 0 : 2 * px - 1;
+                    const int wa = (DN - fx) * (DN - fy), wb = fx * (DN - fy), wc = (DN - fx) * fy, wd = fx * fy;
+                    int t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> SH;
+                    int pu = (A->u * wa + B->u * wb + C->u * wc + D->u * wd) >> SH,
+                        pv = (A->v * wa + B->v * wb + C->v * wc + D->v * wd) >> SH;
+#if LK_PERSP
+                    if (coarse) {
+                        float fw = (pw[0] * (float)wa + pw[1] * (float)wb + pw[2] * (float)wc + pw[3] * (float)wd) * (1.0f / (float)(DN * DN));
+                        float fu = (pU[0] * (float)wa + pU[1] * (float)wb + pU[2] * (float)wc + pU[3] * (float)wd) * (1.0f / (float)(DN * DN));
+                        float fv = (pV[0] * (float)wa + pV[1] * (float)wb + pV[2] * (float)wc + pV[3] * (float)wd) * (1.0f / (float)(DN * DN));
+                        float ft = 1.0f / fw;
+                        t = (int)ft; pu = (int)(fu * ft); pv = (int)(fv * ft);
+                    }
+#endif
+                    if (lerp) {
+                        int k = A->k * wa + B->k * wb + C->k * wc + D->k * wd, f = ((k & (DN * DN - 1)) << 4) >> SH;
+                        m.k = (k >> SH) + (f > (((2 * i0 + px) * 7 + (2 * j0 + py) * 13) & 15));
+                        m.wd = (uint8_t)((A->wd * wa + B->wd * wb + C->wd * wc + D->wd * wd) >> SH);
+                        m.wk = (uint8_t)((A->wk * wa + B->wk * wb + C->wk * wc + D->wk * wd) >> SH);
+                        m.wu = (uint8_t)((A->wu * wa + B->wu * wb + C->wu * wc + D->wu * wd) >> SH);
+                        row[px] = tinted_body(&m, pu, pv, t);
+                    } else row[px] = tinted_body(A, pu, pv, t);
+                }
+            }
+            return;
         }
 #endif
 #if LK_GOV || LK_OUTER_CHEAP
@@ -4575,6 +4647,43 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
 }
 #endif
 
+#if FINE_ON
+/* The rays cell() marked, traced again at each of their four pixels (ray rows ja..jb of this strip): a pixel redrawn only on a dry solid hit; a miss,
+   water, a plant, the sky and anything a creature or a region's wall lays over keep the picture cell() drew. */
+static LK_HOT __attribute__((noinline)) void fine_pass(uint16_t *fb, int ja, int jb)
+{
+    for (int jr = ja > FRY0 ? ja : FRY0; jr < (jb < FRY1 ? jb : FRY1); jr++) {
+        uint64_t bits = fine_bits[jr - FRY0];
+        if (!bits) continue;
+        unsigned vm = 0;
+        for (int k = 0; k < nvis; k++)
+            if (vis[k].jj1 > jr - 1 && vis[k].jj0 < jr + 2) vm |= 1u << k;
+        for (; bits; bits &= bits - 1) {
+            const int ir = FRX0 + __builtin_ctzll(bits);
+            if (walls_any && wall_t[ir]) continue;
+            bool skip = false;
+            for (int k = 0; vm && k < nvis; k++)
+                if ((vm & (1u << k)) && vis[k].ii1 > ir - 1 && vis[k].ii0 < ir + 2) skip = true;
+            if (skip) continue;
+            for (int dy = 0; dy < 2; dy++) {
+                const int y = 2 * jr + dy;
+                if (VY + y < plot_y0 || VY + y >= plot_y1) continue;
+                const float a = cam.tv * (1.0f - (2.0f * (float)y + 1.0f) * (1.0f / LK_VIEW_H));
+                uint16_t *row = fb + (VY + y) * SCREEN_W + VX;
+                for (int dx = 0; dx < 2; dx++) {
+                    const int x = 2 * ir + dx;
+                    samp_t s;
+                    trace_ab(ir, jr, a, cam.th * ((2.0f * (float)x + 1.0f) * (1.0f / LK_VIEW_W) - 1.0f), false, true, &s);
+                    if (!s.key || s.t >= TCAP || s.wa < 32 || s.b == WATER || (bflag[s.b] & F_CROSS)) continue;
+                    tint_setup(&s);
+                    row[x] = tinted_body(&s, s.u, s.v, s.t);
+                }
+            }
+        }
+    }
+}
+#endif
+
 /* map: a constant, so the usual view has no test of it per ray. */
 static inline __attribute__((always_inline)) void rows(uint16_t *fb, int y0, int y1, bool map)
 {
@@ -4590,6 +4699,9 @@ static inline __attribute__((always_inline)) void rows(uint16_t *fb, int y0, int
     if (gj1 > RH / gstep) gj1 = RH / gstep;
     if (gj0 >= gj1) return;
     plot_y0 = y0; plot_y1 = y1;
+#if FINE_ON
+    for (int j = gj0 * gstep > FRY0 ? gj0 * gstep : FRY0; j < (gj1 * gstep < FRY1 ? gj1 * gstep : FRY1); j++) fine_bits[j - FRY0] = 0;
+#endif
     pc_sync(rgen + world_ver * 0x9E3779B1u);
 
     const int core = CORE;
@@ -4629,6 +4741,9 @@ static inline __attribute__((always_inline)) void rows(uint16_t *fb, int y0, int
         samp_t *tmp = top_row; top_row = bot_row; bot_row = tmp;
     }
     cont_gens[core] = rgen; cont_gjs[core] = gj1; cont_ats[core] = top_row == row_buf[0] ? 0 : 1;
+#if FINE_ON
+    if (!map) fine_pass(fb, gj0 * gstep, gj1 * gstep);
+#endif
     g_gfx.px += (uint32_t)(LK_VIEW_W * (gj1 - gj0) * ch);
 }
 
@@ -4708,7 +4823,12 @@ int render_stats(uint32_t *out, const char *const **names)
 
 size_t render_ram(void)
 {
-    return sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_q + sizeof wall_col + sizeof wall_hot + sizeof wall_breath + sizeof wall_drawn + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof fixed_pool + sizeof fixed_at + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
+#if FINE_ON
+    const size_t fine_ram = sizeof fine_bits;
+#else
+    const size_t fine_ram = 0;
+#endif
+    return fine_ram + sizeof fx + sizeof fxg + sizeof beam_c + sizeof beam_a + sizeof beam_top + sizeof beam_bot + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof wall_t + sizeof wall_a + sizeof wall_q + sizeof wall_col + sizeof wall_hot + sizeof wall_breath + sizeof wall_drawn + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof fixed_pool + sizeof fixed_at + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof hat_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
            sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_mask + sizeof wx_rows + sizeof wx_masked + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens + sizeof aomemo + sizeof gov_lvl + sizeof gov_far + sizeof far_fog + GOV_RAM + sizeof sm_tab + sizeof sm + sizeof sm_uses;
 }
 
