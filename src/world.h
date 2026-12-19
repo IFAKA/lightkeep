@@ -27,6 +27,9 @@ static inline int edit_block(int b) { return b > WFLOW ? WATER : b > WTORCH && b
 edit_t *edit_find(int x, int y, int z);
 
 extern uint8_t  vox[WIN * WIN * WH];
+/* One way in to a cell and to a column (PLAN 12c: the storage behind them can change). */
+#define vox_at(col, y) (vox[(col) * WH + (y)])
+static inline uint8_t *vox_col(int col) { return &vox[col * WH]; }
 #define SKY_R  6                           /* skylight reaches this far sideways (blocks) */
 extern uint8_t  colh[WIN * WIN], colhd[WIN * WIN][SKY_R], ctop[WIN * WIN];   /* ctop: highest block of any kind + 1 */
 extern uint32_t ctop_ver;
@@ -58,7 +61,7 @@ static inline int get(int x, int y, int z)
     if (y >= WH) return AIR;
     if (!in_window(x, z)) return BEDROCK;
     if (ar_walls && ((unsigned)(x - ox - win_cut[0]) >= (unsigned)(WIN - win_cut[0] - win_cut[1]) || (unsigned)(z - oz - win_cut[2]) >= (unsigned)(WIN - win_cut[2] - win_cut[3]))) return BEDROCK;
-    return cell_id(vox[col_of(x, z) * WH + y]);
+    return cell_id(vox_at(col_of(x, z), y));
 }
 
 /* What holds a torch up: 0 the block below, 1..4 the wall at +x, -x, +z, -z,
@@ -137,7 +140,7 @@ static inline int plant_form(int b, int x, int y, int z)   /* PF_* of a flower b
     if (b < FLOWER_R || b > FLOWER_W || !in_window(x, z)) return PF_FORB;
     int c = col_of(x, z);
     return plant_form_of(clook[c >> 1] >> ((c & 1) << 2) & 15, plant_class(x, y, z), cwet[c >> 2] >> ((c & 3) << 1) & 3, colh[c] > y,
-                         y > 0 && cell_id(vox[c * WH + y - 1]) == SAND, x, z);
+                         y > 0 && cell_id(vox_at(c, y - 1)) == SAND, x, z);
 }
 
 /* Skylight of a cell: how many blocks away the open sky is, 0 (open sky
@@ -161,7 +164,7 @@ static inline int sky_at(int x, int y, int z)
 {
     if (!in_window(x, z)) return 0;
     int c = col_of(x, z), best = sky_side(c, y);
-    const uint8_t *v = &vox[c * WH];
+    const uint8_t *v = vox_col(c);
     for (int k = 1; k < best && y + k < WH && !(code_flags(v[y + k]) & F_OPAQUE); k++) {
         int s = sky_side(c, y + k) + k;
         if (s < best) best = s;
@@ -193,7 +196,7 @@ static inline int held_at(int x, int y, int z)
 static inline int light_at(int x, int y, int z)
 {
     if (y < 0 || y >= WH || !in_window(x, z)) return 0;
-    int s = sky_at(x, y, z), t = cell_light(vox[col_of(x, z) * WH + y]), l = s > SKY_R ? 0 : sky_S - s;
+    int s = sky_at(x, y, z), t = cell_light(vox_at(col_of(x, z), y)), l = s > SKY_R ? 0 : sky_S - s;
     int h = held_at(x, y, z);
     if (h > t) t = h;
     return t > l ? t : l < 0 ? 0 : l;

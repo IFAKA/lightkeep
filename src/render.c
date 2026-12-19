@@ -319,7 +319,7 @@ static bool branch_hit(int r, int x, int y, int z, float ox_, float oy, float oz
     for (int k = 0; k < 6; k++) {
         int nx = x + nb[k][0], ny = y + nb[k][1], nz = z + nb[k][2];
         if (ny < 0 || ny >= WH || !in_window(nx, nz)) continue;
-        int c = vox[col_of(nx, nz) * WH + ny];
+        int c = vox_at(col_of(nx, nz), ny);
         if ((c & BM) != LOG && (c & BM) != LEAVES) continue;
         int nr = (c & BM) == LEAVES ? (r > 3 ? r >> 1 : 1) : c >> LSH, a = k >> 1;
         float wa = (float)(nr && nr < r ? nr : r) * (1.0f / 16);
@@ -373,7 +373,7 @@ static bool twig_hit(int x, int y, int z, float ox_, float oy, float oz_, float 
     for (int k = 0; k < 6; k++) {
         int nx = x + nb[k][0], ny = y + nb[k][1], nz = z + nb[k][2];
         if (ny < 0 || ny >= WH || !in_window(nx, nz)) continue;
-        int c = vox[col_of(nx, nz) * WH + ny], r = c >> LSH, a = k >> 1;
+        int c = vox_at(col_of(nx, nz), ny), r = c >> LSH, a = k >> 1;
         if ((c & BM) != LOG) continue;
         float w = (float)(r > 3 ? r >> 1 : 1) * (1.0f / 16);
         for (int i = 0; i < 3; i++) { lo[i] = 0.5f - w; hi[i] = 0.5f + w; }
@@ -728,7 +728,7 @@ void map_eye(eye_t *e, float cx, float cz, int half, float yaw, float el)
         int lo = WH, hi = 1;
         for (int i = x0; i < x1; i++)
             for (int j = z0; j < z1; j++) {
-                const uint8_t *c = &vox[col_of(i, j) * WH];
+                const uint8_t *c = vox_col(col_of(i, j));
                 int y = top;
                 while (y > hi && (c[y - 1] & BM) == AIR) y--;      /* the highest block + 1 (glass, torches too) */
                 if (y > hi) hi = y;
@@ -2915,7 +2915,7 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     int face, plane, qx = h->x, qy = h->y, qz = h->z, tb = h->b, wild = -1;
     uint32_t wsh = 0;                                      /* the wild form's shape (plant_cell) */
       /* q: the air cell in front of the face; tb: the block whose picture it is; wild: a wild form's (form_px) */
-    bool thin = (h->b == LOG || h->b == LOG_X || h->b == LOG_Z) && h->y >= 0 && h->y < WH && in_window(h->x, h->z) && (branch_r(vox[col_of(h->x, h->z) * WH + h->y]) || (vox[col_of(h->x, h->z) * WH + h->y] & BM) == LEAVES);   /* a branch, or a twig in a leaf */
+    bool thin = (h->b == LOG || h->b == LOG_X || h->b == LOG_Z) && h->y >= 0 && h->y < WH && in_window(h->x, h->z) && (branch_r(vox_at(col_of(h->x, h->z), h->y)) || (vox_at(col_of(h->x, h->z), h->y) & BM) == LEAVES);   /* a branch, or a twig in a leaf */
     const uint8_t bf = bflag[h->b]; const bool bl = (bf & (F_LIGHT | F_GLOW)) != 0;
     bool sub = (bf & F_SUB) || is_bed(h->b) || thin || h->wh < 16;   /* small boxes (and low water) are lit by their own cell */
     if (h->side == 0)      { u = hz; v = hy; face = 0; plane = h->x; if (!sub) qx -= dx < 0 ? -1 : 1; }
@@ -2944,12 +2944,12 @@ static inline __attribute__((always_inline)) void shade(const hit_t *h, float ox
     s->key = (tb | face << 6 | lvl << 8 | tg << 11 | (plane & 0xFFFF) << 12) ^ wtone << 21;   /* (a tone: on the plane's bits) */
     s->fire = lvl ? 0 : 2;                                 /* (level 0 is in the key: no key bit for it) */
     if (lvl && !bl && qy >= 0 && qy < WH && in_window(qx, qz)) {   /* the torch, not the sky, gives this light: its warm shade */
-        int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
+        int tl = cell_light(vox_at(col_of(qx, qz), qy)), hl = held_at(qx, qy, qz);
         if ((hl > tl ? hl : tl) >= lvl) { s->fire = 1; s->key = (int)((unsigned)s->key | 1u << 31); }   /* (in the key: a patch is all firelit or all not) */
     }
     if (cl_shade && !GOV_LT(LT_CLOUD) && lvl >= sky_S && !bl && cl_shades((hx + cam.bx - cl_ox) * (1.0f / CLC) - 0.5f, (hz + cam.bz - cl_oz) * (1.0f / CLC) - 0.5f)) {
         s->k = s->k * CL_SHADE >> 8; s->key |= 1 << 30;     /* a cloud's shadow: the sun's light off, the sky's left */
-        int tl = cell_light(vox[col_of(qx, qz) * WH + qy]), hl = held_at(qx, qy, qz);
+        int tl = cell_light(vox_at(col_of(qx, qz), qy)), hl = held_at(qx, qy, qz);
         if (hl > tl) tl = hl;
         if (tl) { int k2 = s->k + lk[tl] * 3 / 4; s->k = k2 > lk[7] ? lk[7] : k2; s->key |= 1 << 29; }   /* a torch fills the shade back in, its own warm light shows */
     }
@@ -3781,7 +3781,7 @@ static void sm_highest(uint8_t *M)                         /* M: ctop by window 
     for (int v = 0; v < WIN; v++)
         for (int u = 0; u < WIN; u++) {
             int c = col_of(ox + u, oz + v), y = ctop[c] - 1;
-            while (y > 0 && !(bflag[cell_id(vox[c * WH + y])] & F_SOLID)) y--;   /* (the highest block that shades: a plant or water on top is not one) */
+            while (y > 0 && !(bflag[cell_id(vox_at(c, y))] & F_SOLID)) y--;   /* (the highest block that shades: a plant or water on top is not one) */
             M[v * WIN + u] = (uint8_t)(y + 1);
         }
 }

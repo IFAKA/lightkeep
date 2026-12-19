@@ -263,7 +263,7 @@ bool worms_square(int gx, int gz, sign_see_t *o)
         y = k + 1; top = get(x, k, z); crown = 1;
     }
     if (top != GRASS && top != DIRT) return false;
-    if (cell_light(vox[col_of(x, z) * WH + y]) >= WORM_LIT) return false;
+    if (cell_light(vox_at(col_of(x, z), y)) >= WORM_LIT) return false;
     int p = WORM_K * worm_hour() >> 8;
     if (wwet == 1) p = p * 154 >> 8;
     p = p * (64 + worms_soil(x, z) * 3 / 4) >> 8;

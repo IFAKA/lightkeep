@@ -1485,7 +1485,7 @@ static void edits_apply(int x, int z, int col)
     region_need(x, z);
     for (int i = ebucket[ebucket_of(x, z)]; i; i = edits[i - 1].next)
         if (edit_x(&edits[i - 1]) == x && edit_z(&edits[i - 1]) == z) {
-            vox[col * WH + edits[i - 1].y] = cell_of(edit_block(edits[i - 1].b));
+            vox_at(col, edits[i - 1].y) = cell_of(edit_block(edits[i - 1].b));
             flow |= edits[i - 1].b > WFLOW;
         }
     wcol_set(col, flow);
@@ -1666,7 +1666,7 @@ static void relight(int x0, int y0, int z0, int x1, int y1, int z1)
     if (y1 > WH - 1) y1 = WH - 1;
     for (int z = z0; z <= z1; z++)
         for (int x = x0; x <= x1; x++) {
-            uint8_t *c = &vox[col_of(x, z) * WH];
+            uint8_t *c = vox_col(col_of(x, z));
             for (int y = y0; y <= y1; y++) if ((c[y] & BM) <= DCODE && (c[y] & BM) != LOG) c[y] &= BM;   /* paged: no light bits; a log's are its branch */
         }
     for (int i = 0; i < nedits; i++) {
@@ -1744,7 +1744,7 @@ static void ld_step(void)
     }
     for (int z = lt_z0; z <= z1; z++)
         for (int x = lt_x0; x <= x1; x++) {
-            uint8_t *c = &vox[col_of(x, z) * WH];
+            uint8_t *c = vox_col(col_of(x, z));
             int base = ((z - lt_z0) * LT_S + (x - lt_x0)) * WH;
             for (int y = 0; y < WH; y++)
                 if ((c[y] & BM) <= DCODE && (c[y] & BM) != LOG) c[y] = (uint8_t)((c[y] & BM) | (lt_buf[(base + y) >> 1] >> ((base + y) & 1) * 4 & 15) << LSH);
@@ -1793,7 +1793,7 @@ uint32_t world_cells_hash(void)
 
 static void update_colh(int col)
 {
-    const uint8_t *c = &vox[col * WH];
+    const uint8_t *c = vox_col(col);
     int y = WH - 1;
     while (y >= 0 && (c[y] & BM) == AIR) y--;              /* (the highest block of any kind first, then the highest opaque one) */
     ctop[col] = (uint8_t)(y + 1);
@@ -1850,13 +1850,13 @@ static void column_tail(int x, int z, int col)             /* what a made column
     edits_apply(x, z, col);
     update_colh(col);
     for (int y = ctop[col] - 1; y > SEA + 3 && y > ctop[col] - 12; y--)   /* (a tree may stand over it) */
-        if (cell_id(vox[col * WH + y]) == WATER) { water_spring_wake(x, y, z); break; }   /* a generated spring has no edit to wake it */
+        if (cell_id(vox_at(col, y)) == WATER) { water_spring_wake(x, y, z); break; }   /* a generated spring has no edit to wake it */
 }
 static void load_column(int x, int z, int sx, int sz)
 {
     world_work += 30;
     int col = sz * WIN + sx;
-    gen_column(x, z, &vox[col * WH]);
+    gen_column(x, z, vox_col(col));
     column_tail(x, z, col);
 }
 
@@ -1881,7 +1881,7 @@ static void ld_make(void)
 {
     for (int i = 0; i < ld.nb; i++) {
         int k = ld.slot[i];
-        gen_column(ox + k % WIN, oz + k / WIN, &vox[k * WH]);
+        gen_column(ox + k % WIN, oz + k / WIN, vox_col(k));
         ld.lw[i] = (uint8_t)(gen_look | gen_wet << 4);
     }
     ld.made = true;
@@ -1897,7 +1897,7 @@ void ctop_pending(void)                                    /* the columns a job 
 void world_job(void)
 {
     for (int i = 0; i < job_n; i++) {
-        gen_column(job[i].x, job[i].z, &vox[col_of(job[i].x, job[i].z) * WH]);
+        gen_column(job[i].x, job[i].z, vox_col(col_of(job[i].x, job[i].z)));
         job[i].look = gen_look; job[i].wet = gen_wet;
     }
     job_made = true;
@@ -2029,7 +2029,7 @@ static void row_came(int zrow, int c, int d)               /* the row at c came 
     int lo = zrow ? ox : oz;
     for (int k = 0; k < WIN; k++) {
         int x = zrow ? lo + k : c, z = zrow ? c : lo + k, col = col_of(x, z), from = zrow ? col_of(x, c + d) : col_of(c + d, z);
-        memcpy(&vox[col * WH], &vox[from * WH], WH);
+        memcpy(vox_col(col), vox_col(from), WH);
         gen_look = (uint8_t)col_look(zrow ? x : c + d, zrow ? c + d : z); gen_wet = (uint8_t)col_wet(zrow ? x : c + d, zrow ? c + d : z); set_look(col);
         update_colh(col);
     }
@@ -2142,12 +2142,12 @@ void world_regen(int x0, int z0, int x1, int z1)
         for (int x = x0; x <= x1; x++) {
             int col = col_of(x, z);
             uint8_t was[WH];
-            if (lit) memcpy(was, &vox[col * WH], WH);
-            gen_column(x, z, &vox[col * WH]);
+            if (lit) memcpy(was, vox_col(col), WH);
+            gen_column(x, z, vox_col(col));
             set_look(col);
             edits_apply(x, z, col);
             update_colh(col);
-            if (lit && !light_kept(was, &vox[col * WH])) {
+            if (lit && !light_kept(was, vox_col(col))) {
                 if (x < bx0) bx0 = x;
                 if (x > bx1) bx1 = x;
                 if (z < bz0) bz0 = z;
@@ -2317,15 +2317,15 @@ bool set_block(int x, int y, int z, int b)
 {
     if (y < 0 || y >= WH || !in_window(x, z)) return false;
     if (!edit_set(x, y, z, b)) return false;
-    int col = col_of(x, z), old = cell_id(vox[col * WH + y]), was_cell = vox[col * WH + y];
-    vox[col * WH + y] = cell_of(b);
+    int col = col_of(x, z), old = cell_id(vox_at(col, y)), was_cell = vox_at(col, y);
+    vox_at(col, y) = cell_of(b);
     int h = colh[col];
     update_colh(col);
    
     if (colh[col] != h) update_near(x, z, x, z);
     if (b != AIR && y + 1 > top) top = y + 1;              /* keeps the sky early-out exact */
     if (((bflag[old] | bflag[b]) & F_LIGHT) || light_near(x, z, x, z)) {   /* the write cleared its light */
-        if (!(bflag[old] & F_LIGHT) && (bflag[b] & F_LIGHT) && !((code_flags(was_cell) ^ code_flags(vox[col * WH + y])) & F_OPAQUE) && (lw_used < LW_BUDGET || pa_n < PA_N)) {
+        if (!(bflag[old] & F_LIGHT) && (bflag[b] & F_LIGHT) && !((code_flags(was_cell) ^ code_flags(vox_at(col, y))) & F_OPAQUE) && (lw_used < LW_BUDGET || pa_n < PA_N)) {
             /* a light lit where the light passed as it does now: it adds its own and takes nothing from the others' */
             if (lw_used < LW_BUDGET) lw_used += flood(x, y, z, x - LIGHT_R, y - LIGHT_R, z - LIGHT_R, x + LIGHT_R, y + LIGHT_R, z + LIGHT_R, false);
             else { pa[pa_n].x = (int16_t)x; pa[pa_n].y = (int16_t)y; pa[pa_n].z = (int16_t)z; pa_n++; }
@@ -2578,7 +2578,7 @@ static void water_set(int x, int y, int z, int b, int eb)
     else if (e) { nwater += wet_edit(eb) - wet_edit(e->b); e->b = (uint8_t)eb; edit_changed(e); }
     else if (nedits >= LK_EDIT_CAP - WATER_SPARE || !edit_set(x, y, z, eb)) return;
     if (eb > WFLOW) wcol_set(col_of(x, z), true);
-    uint8_t *v = &vox[col_of(x, z) * WH + y];
+    uint8_t *v = &vox_at(col_of(x, z), y);
     int old = cell_id(*v);
     if (old != b) ctop_mark(col_of(x, z));   /* (the sun map: a block of any kind came or went) */
     *v = (uint8_t)((*v & ~BM) | b);
