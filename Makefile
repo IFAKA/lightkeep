@@ -50,7 +50,7 @@ V_lksdl := -DSDL_STICKS $(LKD) $(LKW) $(LK) $(SDLC)
 V_lksdldev := -DLK_DEV -DLK_DEV_MENU $(V_lksdl)
 # one ray per pixel and a 176-column window: map pieces up to 160 blocks across
 V_map   := -DLK_SCALE=1 -DLK_ADAPT=1 -DWIN=176
-VARIANTS := plain t ts tm tn p cover cores gov govn chunk chunkcave tmf tf lksdl lksdldev map
+VARIANTS := plain t ts tg tm tn p cover cores gov govn chunk chunkcave tmf tf lksdl lksdldev map
 $(call variants,$(VARIANTS))
 LKT_ = $(CORE) $(LKG)
 
@@ -209,8 +209,8 @@ $(call tool,chain,t,$(LKT_) checks/hal_chain.c)
 $(call tool,soil,t,$(LKT_) checks/hal_soil.c)
 # build/storm: lightning and thunder (storm.c) against the real storm: thunder 3 s a kilometre late, a bolt only out of a cumulonimbus, the flash by distance, the tallest struck, the ground current, fire in a dry year against a downpour, sand fused
 $(call tool,storm,t,$(LKT_) checks/hal_storm.c)
-# build/sound [dir]: the soundtrack's loudness, key, DC, low end, aliasing, melodies, duck, echo, limiter
-$(call tool,sound,t,$(LKT_) checks/hal_sound.c)
+# build/sound [dir]: the soundtrack's loudness, key, DC, low end, aliasing, melodies, duck, echo, limiter (the shipping 4,096 table: its RAM line is the game's)
+$(call tool,sound,tg,$(LKT_) checks/hal_sound.c)
 # build/sfxdump DIR: six UI sounds from audio.c as WAV (hal/sfx_dump.sh encodes them for the public page); not a check
 $(call tool,sfxdump,p,$(LKT_) checks/hal_sfxdump.c)
 # build/caves [seeds]: the caves as a player meets them

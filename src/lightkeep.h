@@ -34,7 +34,7 @@
 #define LK_SCALE    2
 #endif
 #ifndef LK_MAX_DIST
-#define LK_MAX_DIST 16
+#define LK_MAX_DIST 20
 #endif
 #ifndef LK_FAR                             /* 1: a far view past the real blocks, a height grid (world.c far_*, render.c far_trace); 0: the world ends at LK_MAX_DIST as before */
 #define LK_FAR      1
@@ -75,9 +75,9 @@ _Static_assert(LK_EDIT_CAP < 65536, "edit indices are 16-bit (hash chains, the s
 #define VY     ((SCREEN_H - LK_VIEW_H) / 2)
 
 #ifndef WIN                                /* columns kept in RAM per axis (the map tool keeps more) */
-#define WIN    40
+#define WIN    48
 #endif
-#define WH     128                         /* world height */
+#define WH     96                         /* world height */
 #define BUILD_TOP (WH - 6)                 /* highest placeable y + 1: the eye stays below WH */
 #define SEA    21
 #define BORDER_XZ 30000
