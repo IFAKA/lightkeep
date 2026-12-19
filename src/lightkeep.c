@@ -1429,6 +1429,8 @@ void game_suspend(void)
     if (in_world) diary_end(DE_CLOSED);
     if (in_world) save_now(false);
     settings_save();
+    if (in_world) quit_to_title();                         /* the board's screen stays on after the window: the wallpaper, not a world or a menu */
+    else menu_open(SC_SEEYA, 0);
 }
 
 /* ---------- parents: a daily play-time limit ---------- */
