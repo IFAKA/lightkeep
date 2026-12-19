@@ -34,6 +34,8 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
 #define LIMIT_S   32                                   /* the autosave's promise: AUTO_MAX_S (30) + the one-second clock + a second to spare */
+#define HUNT_LIMIT_S 92                                /* while a hunter watches you the busy save waits up to AUTO_HUNT_S (90) + 2 */
+static bool hunted[4096];                              /* per tick of history: tension at the watch stage (lightkeep.c AUTO_HUNTED) */
 #define HIST      4096                                 /* ticks of history (2 minutes) */
 static uint32_t rng = 1;
 static uint32_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
@@ -76,6 +78,7 @@ static void play_tick(void)
     tick++;
     if (fsim_budget < 0) { total_writes += fs_stats().writes - w0; cost_ticks++; cost_saves += save_count - sv; }
     hist[tick % HIST] = state_sig();
+    hunted[tick % HIST] = director_tension() >= 4000;
     if (save_count != sv && fsim_budget < 0) {            /* a save in this tick (not a cut one): what it cost the flash */
         uint32_t e = erases_now() - e0, p = (uint32_t)(svc_written / FS_PAGE) - p0;
         saves_seen++; erases_all += e; pages_all += p;
@@ -98,7 +101,7 @@ int main(int argc, char **argv)
     play(60);                                           /* the start's own save (save_new) */
     CHECK(save_count >= 1, "a new world saves itself at the start");
 
-    long worst_lost = 0; int cuts = 0, clean = 0, mid = 0;
+    long worst_lost = 0; int cuts = 0, clean = 0, mid = 0, hunt_rounds = 0;
     for (int r = 0; r < rounds; r++) {
         play(30 + rnd() % (50 * 30));                   /* up to 50 s of play, anywhere in the autosave's cycle */
         bool cut = r % 4 != 3;
@@ -125,14 +128,16 @@ int main(int argc, char **argv)
         if (g >= 0) {
             long lost = f - g;                          /* from the first change the slot lacks to the cut */
             if (lost > worst_lost) worst_lost = lost;
-            CHECK(lost <= LIMIT_S * TARGET_FPS, "round %d: %.1f s of play lost (limit %d s)", r, (double)lost / TARGET_FPS, LIMIT_S);
+            int lim = LIMIT_S;
+            for (long k = g; k <= f; k++) if (hunted[k % HIST]) { lim = HUNT_LIMIT_S; hunt_rounds++; break; }
+            CHECK(lost <= lim * TARGET_FPS, "round %d: %.1f s of play lost (limit %d s%s)", r, (double)lost / TARGET_FPS, lim, lim == LIMIT_S ? "" : ", hunted");
         }
         hist[tick % HIST] = loaded;                     /* from here the loaded world is the truth */
         play(2);
     }
     double mins = (double)cost_ticks / TARGET_FPS / 60.0;
     double saves_min = (double)cost_saves / mins, erases_save = (double)total_writes / (double)(cost_saves ? cost_saves : 1);
-    printf("power: %d cuts (%d in a save, %d clean), worst loss %.1f s (limit %d s)\n", cuts + clean, mid, clean, (double)worst_lost / TARGET_FPS, LIMIT_S);
+    printf("power: %d cuts (%d in a save, %d clean, %d with a hunter on you: limit %d s), worst loss %.1f s (limit %d s)\n", cuts + clean, mid, clean, hunt_rounds, HUNT_LIMIT_S, (double)worst_lost / TARGET_FPS, LIMIT_S);
     printf("save cost: %u saves in %.1f min of play (%.2f a minute); %.2f sectors written (so erased, in the end) a save on average, worst %u sectors, %u pages; %.0f sector erases an hour of play, all writes counted\n",
            saves_seen, mins, saves_min, erases_save, worst_erases, worst_pages, (double)total_writes / mins * 60.0);
 

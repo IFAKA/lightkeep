@@ -765,6 +765,8 @@ bool save_bad;                                             /* the last save of t
 #define AUTO_AFTER_S 10                                    /* seconds after a change before a quiet moment may save */
 #define AUTO_MAX_S   30                                    /* seconds after a change by which the save is made, busy or not */
 #define AUTO_QUIET_S 1                                     /* seconds with no input that make a moment quiet */
+#define AUTO_HUNT_S  90                                    /* while a hunter watches or chases you the busy save waits (a 125-300 ms stall mid-fight), up to this */
+#define AUTO_HUNTED  4000                                  /* director_tension at the watch stage */
 #define START_OFF_F  (2 * TARGET_FPS)                      /* frames of START held that mean "switch off": save and show the wallpaper */
 static uint32_t auto_edits, auto_bag, auto_wait;           /* held by the last save; seconds since the first change it lacks (0: none) */
 static uint32_t busy_f;                                    /* the last frame with a button or a stick moved */
@@ -1393,7 +1395,8 @@ static void autosave_tick(void)                            /* once a second in a
     auto_wait++;
     bool quiet = frame - busy_f >= (uint32_t)(AUTO_QUIET_S * TARGET_FPS);
     bool dusk = (int)M.tod / TARGET_FPS == night_start() / TARGET_FPS;
-    if (auto_wait >= AUTO_MAX_S || (auto_wait >= AUTO_AFTER_S && quiet) || dusk) {
+    bool hunted = director_tension() >= AUTO_HUNTED;
+    if ((auto_wait >= AUTO_MAX_S && !hunted) || auto_wait >= AUTO_HUNT_S || (auto_wait >= AUTO_AFTER_S && quiet) || dusk) {
         hal_before_stall();                                /* (the sound queue full: the flash stops the chip ~45 ms per sector) */
         if (save_now(false)) trail(TK_SAVE, 3);
     }
