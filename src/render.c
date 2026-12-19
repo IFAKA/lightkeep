@@ -66,6 +66,12 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #ifndef FAR_ROCK
 #define FAR_ROCK 3
 #endif
+#ifndef LK_FINE_GOV
+#define LK_FINE_GOV 0                      /* 1: the governor spends detail by region: the centre patch (LK_FINE) is drawn at resolution step LK_FINE_RES whatever the level, and the governor's levels coarsen the rest of the picture; a frame that does not fit with the patch drops it (gov_patch) before it takes the outer band to the coarsest level. 0: the patch is off at level 4 and over, as before */
+#endif
+#ifndef LK_FINE_RES
+#define LK_FINE_RES 0                      /* the resolution step (the res of gov_tab) the patch's cells take under LK_FINE_GOV */
+#endif
 #ifndef LK_FINE
 #define LK_FINE 0                          /* the centre patch: its width in pixels (its height 3/4 of that), traced at one ray for each pixel over the grid's picture (fine_patch). 0: off */
 #endif
@@ -740,9 +746,20 @@ RSH bool wflow_seen;                    /* this frame: some window column holds 
 RSH bool flow_drawn;                    /* moving water in the view (since the last whole-view draw) */
 RSH uint8_t gov_far RINIT(1);                       /* the far view is drawn (the governor drops it before any other level) */
 RSH uint8_t far_fog RINIT(LK_MAX_DIST);            /* where the fog is whole now (blocks): LK_MAX_DIST while the far view is off or filling, FAR_FOG when it is on; it moves 1 block every 2 frames (render_gov_step), so a far view that comes or goes is a haze that opens or closes, never a pop */
+RSH uint8_t gov_patch RINIT(LK_FINE_GOV == 2);       /* LK_FINE_GOV: the centre patch is drawn finer than the level says (render_gov_step decides; 2: always, a test) */
 RSH uint8_t gov_lvl;                           /* the governor's level now (0: the full picture); set between frames, read by every core */
 #if LK_GOV
 static uint8_t gov_lt, gov_res;            /* the level's light drops (LT_*) and resolution step */
+#if LK_FINE_GOV == 1
+#ifndef LK_FINE_P0
+#define LK_FINE_P0 4400                    /* the centre patch's cost before the first frame measured it, in 1024 instructions (walk 4.5 M, tree 8 M of retraced rays) */
+#endif
+#ifndef LK_FINE_MAXLVL
+#define LK_FINE_MAXLVL 10                  /* the coarsest level the patch is switched on at (the outer band is rough enough then) */
+#endif
+static uint16_t gov_pcw = LK_FINE_P0;      /* what the patch added to the last whole frames it was on in, in 1024 instructions (a running mean) */
+static uint32_t gov_patch_t;               /* when the patch was dropped (gov_t): it is not tried again for 150 frames */
+#endif
 static uint8_t gov_far_over;               /* whole frames in a row at the floor over the budget by more than the slack */
 static uint32_t gov_far_t;                 /* when the governor last dropped the far view (it is not tried again for 600 frames, 20 s) */
 static uint8_t gov_hold;                   /* frames before the level may change again */
@@ -4083,6 +4100,7 @@ void render_gov_step(void)
 #ifdef LK_GOV_CAL
     { /* (calibration, on the Pico model only: qemu's console through semihosting) */
         char b[48], *e = b + sizeof b - 1; *e = 0; *--e = '\n';
+        *--e = (char)('0' + gov_patch); *--e = ' ';
         uint32_t x = gov_lvl; do { *--e = (char)('0' + x % 10); x /= 10; } while (x);
         *--e = ' ';
         x = n; do { *--e = (char)('0' + x % 10); x /= 10; } while (x);
@@ -4109,6 +4127,17 @@ void render_gov_step(void)
     {   /* what the host measured the whole frame to cost, against the model: kept per level (the error is the view's, and it is not the same at every level) */
         const uint32_t m = svc_draw_insns();
         gov_meas = m != 0;
+#if LK_FINE_GOV == 1
+        if (m && gov_patch) {                              /* a frame with the patch: what it cost over the model's picture (the correction kept for the level is the picture's, learnt without it) */
+            if (gov_known(cur)) {
+                est += (uint32_t)((int32_t)gov_corr[cur] * 1024);
+                int32_t pe = ((int32_t)m - (int32_t)est) / 1024;
+                if (pe < 0) pe = 0; else if (pe > 16000) pe = 16000;
+                gov_pcw = (uint16_t)(gov_pcw + (pe - (int32_t)gov_pcw) / 4);
+            }
+            est = m;                                       /* (what the frame really cost) */
+        } else
+#endif
         if (m) {
             int32_t e = ((int32_t)m - (int32_t)est) / 1024;
             if (e < -2000) e = -2000; else if (e > 5000) e = 5000;
@@ -4129,12 +4158,34 @@ void render_gov_step(void)
     if (est <= bud + GOV_FAR_SLACK) gov_far_over = 0;      /* (the far view goes only after a run of such frames: the budget is 0 for the first frames of a world, a spike is not a reason) */
     if (est + LK_GOV_MARGIN > bud) {                       /* too dear: a coarser level first, the first predicted to fit with the far view in it, or the coarsest at once; the far view is part of the floor and goes only when even that does not fit */
         int t = cur + 1;
+#if LK_FINE_GOV == 1
+        uint32_t pc = gov_patch ? (uint32_t)gov_pcw * 1024u : 0u;   /* (the outer band goes coarser first, the patch stays while the frame can fit with it) */
+        while (t < LK_GOV_MAX && gov_costc(t, cur, (uint32_t)((uint64_t)n * gov_rw[t] / gov_rw[cur])) + FAR_COST(t) + gov_smr + pc + LK_GOV_MARGIN > bud) t++;
+        if (gov_patch && gov_costc(t, cur, (uint32_t)((uint64_t)n * gov_rw[t] / gov_rw[cur])) + FAR_COST(t) + gov_smr + pc + LK_GOV_MARGIN > bud) {
+            gov_patch = 0; gov_patch_t = gov_t;            /* (no level fits with the patch: it goes, and the levels are those of the picture alone) */
+            t = cur;
+            if (est - pc + LK_GOV_MARGIN > bud) t = cur + 1;
+            while (t < LK_GOV_MAX && gov_costc(t, cur, (uint32_t)((uint64_t)n * gov_rw[t] / gov_rw[cur])) + FAR_COST(t) + gov_smr + LK_GOV_MARGIN > bud) t++;
+        }
+#else
         while (t < LK_GOV_MAX && gov_costc(t, cur, (uint32_t)((uint64_t)n * gov_rw[t] / gov_rw[cur])) + FAR_COST(t) + gov_smr + LK_GOV_MARGIN > bud) t++;
+#endif
         if (t <= LK_GOV_MAX) { gov_set(t); gov_hold = 3; }
         if (gov_far && cur >= LK_GOV_MAX && est > bud + GOV_FAR_SLACK && ++gov_far_over >= GOV_FAR_OVER) {
             gov_far = 0; gov_far_t = gov_t;                /* (already at the floor and over the budget by more than the slack, far view and all: it goes, and is back once it fits) */
         }
-    } else if (cur > 0 && est + 3 * LK_GOV_MARGIN <= bud) {   /* well under: finer (one level at a time, the ray counts of far levels are a guess), if that level did not turn out too dear a moment ago */
+    }
+#if LK_FINE_GOV == 1
+    else if (!gov_patch && gov_t - gov_patch_t >= 150) {   /* it fits: the patch on, at the finest level that fits with it (up to LK_FINE_MAXLVL), before any finer level for the band */
+        int t = cur;
+        const uint32_t pc = (uint32_t)gov_pcw * 1024u;
+        while (t <= LK_FINE_MAXLVL && gov_costc(t, cur, (uint32_t)((uint64_t)n * gov_rw[t] / gov_rw[cur])) + FAR_COST(t) + gov_smr + pc + 3 * LK_GOV_MARGIN > bud) t++;
+        if (t <= LK_FINE_MAXLVL) { gov_patch = 1; if (t != cur) gov_set(t); gov_hold = 8; }
+    }
+    if (gov_patch && gov_hold == 8) { /* (just switched on: nothing else this frame) */ }
+    else
+#endif
+    if (cur > 0 && est + 3 * LK_GOV_MARGIN <= bud && est + LK_GOV_MARGIN <= bud) {   /* well under: finer (one level at a time, the ray counts of far levels are a guess), if that level did not turn out too dear a moment ago */
         int t = cur;
         while (t > 0 && cur - t < 1 && gov_costc(t - 1, cur, (uint32_t)((uint64_t)n * gov_rw[t - 1] / gov_rw[cur])) + FAR_COST(t - 1) + gov_smr + 3 * LK_GOV_MARGIN <= bud &&
                !(gov_at[t - 1] && gov_t - gov_at[t - 1] < 150 && gov_seen[t - 1] + LK_GOV_MARGIN > bud)) t--;
@@ -4156,7 +4207,7 @@ static inline bool edge_eq(const samp_t *a, const samp_t *b)
 
 /* The same for the middle of a coarse cell's edge (twice as far between corners): only a solid face, not a leaf's see-through wall (a gap
    between its corners shows) or a plant. */
-static inline bool edge_eq4(const samp_t *a, const samp_t *b) { return edge_eq(a, b) && (GOV_LVL >= 2 || !a->key || (a->b != LEAVES && (bflag[a->b] & F_SOLID))); }
+static inline bool edge_eq4(const samp_t *a, const samp_t *b, const int gl) { return edge_eq(a, b) && (gl >= 2 || !a->key || (a->b != LEAVES && (bflag[a->b] & F_SOLID))); }
 
 /* The sample midway between two corners of one key, as a ray there would give it: a plane's 1/t, u/t, v/t are straight lines of the screen. */
 static inline void mid_samp(const samp_t *a, const samp_t *b, samp_t *m)
@@ -4204,7 +4255,7 @@ _Static_assert(LK_SCALE == 2, "LK_FINE: the patch is pixels of a 2x2-pixel ray")
 #define FRY1 (RH - FRY0)
 _Static_assert(FRX1 - FRX0 <= 64, "LK_FINE: a row of the patch is one 64-bit word");
 RSH uint64_t fine_bits[FRY1 - FRY0];                   /* by ray row from FRY0: bit n is ray FRX0 + n */
-static inline bool fine_cell(int i0, int j0, int S) { return i0 >= FRX0 && i0 + S <= FRX1 && j0 >= FRY0 && j0 + S <= FRY1 && GOV_LVL < 4; }
+static inline bool fine_cell(int i0, int j0, int S) { return i0 >= FRX0 && i0 + S <= FRX1 && j0 >= FRY0 && j0 + S <= FRY1 ; }
 static inline void fine_mark(int i0, int j0, int S, bool on)
 {
     const uint64_t m = (((uint64_t)1 << S) - 1) << (i0 - FRX0);
@@ -4214,7 +4265,7 @@ static inline void fine_mark(int i0, int j0, int S, bool on)
 #define FINE_ON 0
 #endif
 
-static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S, const int LS, const bool coarse, int i0, int j0, int ci, const int cs,
+static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S, const int LS, const int gr, const bool coarse, int i0, int j0, int ci, const int cs,
                                                        const samp_t *A, const samp_t *B, const samp_t *C, const samp_t *D, int wA, int wB, int wC, int wD,
                                                        unsigned rmask, bool map, bool part,
                                                        const uint8_t *cat, const uint8_t *cmt, const uint8_t *cab, const uint8_t *cmb)
@@ -4237,7 +4288,7 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
     for (int k = 0; rmask && k < nvis; k++)
         if ((rmask & (1u << k)) && vis[k].ii1 > i0 && vis[k].ii0 < i0 + S) cmask |= 1u << k;
 #if FINE_ON
-    const bool fine = !map && fine_cell(i0, j0, S);
+    const bool fine = !map && gr < 4 && fine_cell(i0, j0, S);
     if (fine) fine_mark(i0, j0, S, true);
 #endif
     bool cl_cell = cl_on && (cat[ci] | cat[ci + cs] | cab[ci] | cab[ci + cs]);   /* a cloud in this block's sky? */
@@ -4305,7 +4356,7 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
         }
 #endif
 #if LK_GOV || LK_OUTER_CHEAP
-        if (coarse && ((GOV_LVL >= 8 && (!lerp || GOV_LVL >= 9)) || (LK_OUTER_CHEAP && cell_outer)) && !cmask && !walls_any) {   /* the last levels: the colour once for each 2x2 rays, at their middle (from level 13 a blended light too: its blend taken there) */
+        if (coarse && ((gr >= 8 && (!lerp || gr >= 9)) || (LK_OUTER_CHEAP && cell_outer)) && !cmask && !walls_any) {   /* the last levels: the colour once for each 2x2 rays, at their middle (from level 13 a blended light too: its blend taken there) */
             const int S2 = 2 * S;
             for (int jj = 0; jj < S; jj += 2)
                 for (int ii = 0; ii < S; ii += 2) {
@@ -4494,7 +4545,7 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
     const uint8_t *cat = 0, *cab = 0, *cmt = 0, *cmb = 0;   /* the clouds at the corners (top row, bottom row) */
     if (cl_on) { cl_corners(gj * G, &cat, &cmt); cl_corners(gj * G + G, &cab, &cmb); }
     for (int gi = 0; gi < RW / G; gi++)
-        cell(fb, G, LG2, false, gi * G, gj * G, gi, 1, &top_row[gi], &top_row[gi + 1], &bot_row[gi], &bot_row[gi + 1],
+        cell(fb, G, LG2, GOV_LVL, false, gi * G, gj * G, gi, 1, &top_row[gi], &top_row[gi + 1], &bot_row[gi], &bot_row[gi + 1],
              swt[gi], swt[gi + 1], swb[gi], swb[gi + 1], rmask, map, part, cat, cmt, cab, cmb);
 }
 #else
@@ -4507,14 +4558,14 @@ static inline __attribute__((always_inline)) void grid_row(uint16_t *fb, int gj,
 #ifndef LK_L4MASK
 #define LK_L4MASK (7u << 8 | 1u << 30 | 1u << 31)   /* the key bits that are light only (level, cloud shadow, torch; the sun shadow, bit 27, below): corners that differ in no others are one face, and the cell blends the light */
 #endif
-static inline bool flat4(const samp_t *A, const samp_t *B, const samp_t *C, const samp_t *D, bool outer)
+static inline bool flat4(const samp_t *A, const samp_t *B, const samp_t *C, const samp_t *D, bool outer, const int gl0)
 {
 #if LK_FOVEA_PATCH
     /* (the outer band: the governor's level 5, any four hits of alike depth are one patch; not water or a swaying plant, whose frames change the picture past the rectangles a sway marks dirty: marches frame 727) */
-    const int gl = outer && GOV_LVL < 5 && A->key && B->key && C->key && D->key && A->b != WATER && B->b != WATER && C->b != WATER && D->b != WATER
-                   && !((bflag[A->b] | bflag[B->b] | bflag[C->b] | bflag[D->b]) & F_CROSS) ? 5 : GOV_LVL;
+    const int gl = outer && gl0 < 5 && A->key && B->key && C->key && D->key && A->b != WATER && B->b != WATER && C->b != WATER && D->b != WATER
+                   && !((bflag[A->b] | bflag[B->b] | bflag[C->b] | bflag[D->b]) & F_CROSS) ? 5 : gl0;
 #else
-    const int gl = GOV_LVL; (void)outer;
+    const int gl = gl0; (void)outer;
 #endif
     /* (the governor's resolution step: 0 is the full picture, 4 a shadow's edge does not split a cell, 5 to 7 flat wherever the depths are alike) */
     const unsigned ign = (unsigned)(LK_L4MASK | 1u << 27) | (gl >= 5 ? ~0u : 0u);   /* (key bits that may differ: light, a sun shadow; from 5 all of them) */
@@ -4541,6 +4592,12 @@ static inline __attribute__((always_inline)) int wat(const samp_t *row, int n)  
     return row[n].t >= 0 ? row[n].wa : (row[n - 1].wa + row[n + 1].wa + 1) >> 1;
 }
 
+#if FINE_ON && LK_FINE_GOV
+#define FINE_GOV_BOX(k, gc) ((k) * CG >= FRX0 && ((k) + 1) * CG <= FRX1 && (gc) * CG >= FRY0 && ((gc) + 1) * CG <= FRY1)   /* (the coarse cell is in the patch's box) */
+#else
+#define FINE_GOV_BOX(k, gc) 0
+#endif
+
 #ifdef RENDER_REC
 static int rec_ka, rec_kb = RW / CG;                             /* the cells of a row of coarse cells drawn now (render_rec_slice): [ka, kb) */
 #define COARSE_K0 rec_ka
@@ -4556,10 +4613,23 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
     const int k0 = COARSE_K0, k1 = COARSE_K1;                    /* (the shipping copy draws the whole row: constants) */
     const int ja = gc * CG, jb = ja + G, jc = ja + CG;           /* the rays' lines: top, middle, bottom */
     uint8_t split[NC];
+#if FINE_ON && LK_FINE_GOV
+    int8_t gl[NC];                                               /* the resolution step of each coarse cell (the governor's, or the centre patch's under LK_FINE_GOV) */
+    uint8_t gk[NC];                                              /* 1: the cell is in the patch's box (not the outer band) */
+#define GLK(k) gl[k]
+#define GKK(k) gk[k]
+#else
+#define GLK(k) GOV_LVL
+#define GKK(k) 0
+#endif
     for (int k = k0 > 2 ? k0 - 2 : 0; k < (k1 + 2 < NC ? k1 + 2 : NC); k++) {   /* (a slice: the two cells each side too, the clearness taps below read their middles) */
         const int ex = 2 * k + 1 - NC, fy = 2 * gc + 1 - RH / CG;           /* (the cell from the centre, in half cells: outer when its ellipse is past LK_FOVEA_R percent) */
+#if FINE_ON && LK_FINE_GOV
+        gk[k] = FINE_GOV_BOX(k, gc);
+        gl[k] = (int8_t)(gk[k] && gov_patch && GOV_LVL > LK_FINE_RES ? LK_FINE_RES : GOV_LVL);
+#endif
         const bool outer = (ex * ex * (RH / CG) * (RH / CG) + fy * fy * NC * NC) * 100 > LK_FOVEA_R * NC * NC * (RH / CG) * (RH / CG);
-        split[k] = map || !flat4(&top_row[2 * k], &top_row[2 * k + 2], &bot_row[2 * k], &bot_row[2 * k + 2], outer);
+        split[k] = map || !flat4(&top_row[2 * k], &top_row[2 * k + 2], &bot_row[2 * k], &bot_row[2 * k + 2], outer && !GKK(k), GLK(k));
         ST(C4);
         if (!split[k]) ST(F4); else if (!map) ST_WHY(S4, &top_row[2 * k], &top_row[2 * k + 2], &bot_row[2 * k], &bot_row[2 * k + 2]);
         if (split[k]) {
@@ -4567,11 +4637,11 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
             { const samp_t *a = &top_row[2 * k], *b = &top_row[2 * k + 2], *c = &bot_row[2 * k], *d = &bot_row[2 * k + 2]; STADD(E4_MIDS, 4); STADD(E4_SKIP, st_eq(a, b) + st_eq(c, d) + st_eq(a, c) + st_eq(b, d)); }
 #endif
             if (top_row[2 * k + 1].t < 0) {
-                if (LK_EDGE4 && !map && edge_eq4(&top_row[2 * k], &top_row[2 * k + 2])) mid_samp(&top_row[2 * k], &top_row[2 * k + 2], &top_row[2 * k + 1]);
+                if (LK_EDGE4 && !map && edge_eq4(&top_row[2 * k], &top_row[2 * k + 2], GLK(k))) mid_samp(&top_row[2 * k], &top_row[2 * k + 2], &top_row[2 * k + 1]);
                 else trace_call(k * CG + G, ja, map, &top_row[2 * k + 1]);
             }
-            if (bot_row[2 * k + 1].t < 0 && GOV_LVL < 9) {   /* (level 13 uses the top middle only: the bottom one is the next row's) */
-                if (LK_EDGE4 && !map && edge_eq4(&bot_row[2 * k], &bot_row[2 * k + 2])) mid_samp(&bot_row[2 * k], &bot_row[2 * k + 2], &bot_row[2 * k + 1]);
+            if (bot_row[2 * k + 1].t < 0 && GLK(k) < 9) {   /* (level 13 uses the top middle only: the bottom one is the next row's) */
+                if (LK_EDGE4 && !map && edge_eq4(&bot_row[2 * k], &bot_row[2 * k + 2], GLK(k))) mid_samp(&bot_row[2 * k], &bot_row[2 * k + 2], &bot_row[2 * k + 1]);
                 else trace_call(k * CG + G, jc, map, &bot_row[2 * k + 1]);
             }
         }
@@ -4604,14 +4674,14 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
     for (int k = k0; k < k1; k++) {
         if (!split[k]) {
             cell_outer = LK_OUTER_CHEAP && ((2 * k + 1 - NC) * (2 * k + 1 - NC) * (RH / CG) * (RH / CG) + (2 * gc + 1 - RH / CG) * (2 * gc + 1 - RH / CG) * NC * NC) * 100 > LK_FOVEA_R * NC * NC * (RH / CG) * (RH / CG);
-            cell(fb, CG, LG2 + 1, true, k * CG, ja, 2 * k, CG / G, &top_row[2 * k], &top_row[2 * k + 2], &bot_row[2 * k], &bot_row[2 * k + 2],
-                 GOV_LVL >= 3 ? sw[2 * k] : 32, GOV_LVL >= 3 ? sw[2 * k + 2] : 32, GOV_LVL >= 3 ? sw[2 * k] : 32, GOV_LVL >= 3 ? sw[2 * k + 2] : 32, rmask, map, part, cat, cmt, cab, cmb);
+            cell(fb, CG, LG2 + 1, GLK(k), true, k * CG, ja, 2 * k, CG / G, &top_row[2 * k], &top_row[2 * k + 2], &bot_row[2 * k], &bot_row[2 * k + 2],
+                 GLK(k) >= 3 ? sw[2 * k] : 32, GLK(k) >= 3 ? sw[2 * k + 2] : 32, GLK(k) >= 3 ? sw[2 * k] : 32, GLK(k) >= 3 ? sw[2 * k + 2] : 32, rmask, map, part, cat, cmt, cab, cmb);
             mv = false;
             continue;
         }
         const samp_t *cA = &top_row[2 * k], *cB = &top_row[2 * k + 2], *cC = &bot_row[2 * k], *cD = &bot_row[2 * k + 2];
 #if LK_GOV
-        if (GOV_LVL >= 9) {                                      /* level 13: four quads of one ray each: this cell's corner, its top middle, its left middle, its centre */
+        if (GLK(k) >= 9) {                                        /* level 13: four quads of one ray each: this cell's corner, its top middle, its left middle, its centre */
             trace_call(k * CG, jb, map, &Mc[0]);
             trace_call(k * CG + G, jb, map, &Mc[1]);
             mv = false;
@@ -4627,10 +4697,10 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
         }
 #endif
         if (mv) Mc[0] = Mc[2];
-        else if (LK_EDGE4 && !map && edge_eq4(cA, cC)) mid_samp(cA, cC, &Mc[0]);
+        else if (LK_EDGE4 && !map && edge_eq4(cA, cC, GLK(k))) mid_samp(cA, cC, &Mc[0]);
         else trace_call(k * CG, jb, map, &Mc[0]);
         trace_call(k * CG + G, jb, map, &Mc[1]);
-        if (LK_EDGE4 && !map && edge_eq4(cB, cD)) mid_samp(cB, cD, &Mc[2]);
+        if (LK_EDGE4 && !map && edge_eq4(cB, cD, GLK(k))) mid_samp(cB, cD, &Mc[2]);
         else trace_call(k * CG + CG, jb, map, &Mc[2]);
         mv = true;
         if (cl_on && !mready) { for (int n = 0; n <= NF; n++) { mal[n] = (uint8_t)((cat[n] + cab[n] + 1) >> 1); mmx[n] = (uint8_t)((cmt[n] + cmb[n] + 1) >> 1); } mready = true; }
@@ -4639,7 +4709,7 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
         for (int b = 0; b < 2; b++)
             for (int a = 0; a < 2; a++) {
                 int n = 2 * k + a;
-                cell(fb, G, LG2, false, n * G, ja + b * G, n, 1, ln[b][a], ln[b][a + 1], ln[b + 1][a], ln[b + 1][a + 1],
+                cell(fb, G, LG2, GLK(k), false, n * G, ja + b * G, n, 1, ln[b][a], ln[b][a + 1], ln[b + 1][a], ln[b + 1][a + 1],
                      sw[n], sw[n + 1], sw[n], sw[n + 1], rmask, map, part,
                      b ? mal : cat, b ? mmx : cmt, b ? cab : mal, b ? cmb : mmx);
             }
@@ -4652,6 +4722,9 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
    water, a plant, the sky and anything a creature or a region's wall lays over keep the picture cell() drew. */
 static LK_HOT __attribute__((noinline)) void fine_pass(uint16_t *fb, int ja, int jb)
 {
+#if LK_FINE_GOV && LK_GOV
+    const uint32_t w0 = gov_w[CORE];                           /* (the patch's retraced rays are priced apart, gov_pcw: the model's ray counts are the picture's) */
+#endif
     for (int jr = ja > FRY0 ? ja : FRY0; jr < (jb < FRY1 ? jb : FRY1); jr++) {
         uint64_t bits = fine_bits[jr - FRY0];
         if (!bits) continue;
@@ -4681,6 +4754,9 @@ static LK_HOT __attribute__((noinline)) void fine_pass(uint16_t *fb, int ja, int
             }
         }
     }
+#if LK_FINE_GOV && LK_GOV
+    gov_w[CORE] = w0;
+#endif
 }
 #endif
 
