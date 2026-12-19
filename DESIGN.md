@@ -37,6 +37,10 @@ portfolio. Each driver of fun decays with exposure. The diary, tally and trail m
 4. The game keeps the books: every number a decision needs is on screen when it is made.
 5. Generated content only generates choices.
 6. No streaks, timers or penalties for being away; nothing decays or needs upkeep.
+7. Fun over realism (the player, 2026-12-20): a real-world model (food webs, genes, climate, the real moon) is only a tool
+   that makes variety and stories without hand-written rules. It stays only if the player can see it, act on it, or tell
+   a friend about it. A model's number that no player meets (dens per memory window, a gene with no look) is a cost:
+   cut it or turn it into a sign. When realism and fun disagree, fun wins.
 Each piece's numbers come from a model in `hal/` (bands checked by `build/balance` and the drivers), then real play.
 
 ## Learned by playing (2026-10-21)
