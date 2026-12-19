@@ -88,10 +88,9 @@ static void mark_label(int i, char *b, int n)
 
 static void name_of(int kind, int num, char *b, int n)
 {
-    static const char *const nm[] = {"BASE", "MARK", "WORLD START", "GRAVE", "BACK THE WAY I CAME", "PHOTO", "A SPOT", "MY PLAN", "THE FALLEN STAR", "A PRESENT"};
+    static const char *const nm[] = {"BASE", "MARK", "WORLD START", "GRAVE", "BACK THE WAY I CAME", "", "A SPOT", "", "THE FALLEN STAR", "A PRESENT"};
     int i;
-    if (kind == SP_PLAN && plan_on()) plan_text(b, n);
-    else if (kind == SP_MARK && (i = mark_slot(num)) >= 0) mark_label(i, b, n);
+    if (kind == SP_MARK && (i = mark_slot(num)) >= 0) mark_label(i, b, n);
     else if (kind == SP_BASE || kind == SP_MARK) ui_fmt(b, n, "%s %d", nm[kind], num);
     else ui_fmt(b, n, "%s", nm[kind]);
 }
@@ -173,13 +172,12 @@ bool guide_to(int kind, int num, int x, int y, int z)
 }
 
 static void say(const char *s);
-/* D-pad down in play: the marker to the next thing (the plan's spot, a fallen star, the next light, home,
+/* D-pad down in play: the marker to the next thing (a fallen star, the next light, home,
    the start), in one press; again: no marker. */
 void guide_next(void)
 {
     int kind, x, y, z, n = 0, k[8][5];
     if (guide_on(&kind, &x, &z)) { guide_off(); sfx(SFX_BACK); return; }
-    if (plan_on() && plan_spot(&x, &y, &z)) { int c[5] = {SP_PLAN, 0, x, y, z}; memcpy(k[n++], c, sizeof c); }
     if (sky_star_where(&x, &y, &z)) { int c[5] = {SP_STAR, 0, x, y, z}; memcpy(k[n++], c, sizeof c); }
     if (sky_gift_where(&x, &y, &z)) { int c[5] = {SP_GIFT, 0, x, y, z}; memcpy(k[n++], c, sizeof c); }
     {   /* the nearest spot the player marked: PLACES keeps them, the marker finds them */
@@ -272,7 +270,7 @@ void guide_tick(void)
     }
     if ((g->kind == SP_BASE || g->kind == SP_MARK) && spot_find(g->kind, g->x, g->y, g->z) < 0) { g->on = 0; return; }
     if (g->kind == SP_GRAVE && !grave_is(g->x, g->y, g->z)) { g->on = 0; return; }
-    if (g->kind == SP_PLAN && !plan_on()) { g->on = 0; return; }
+    if (g->kind == SP_CUT5 || g->kind == SP_CUT7) { g->on = 0; return; }
     if (g->kind == SP_STAR && !M.star_on) { g->on = 0; return; }
     { int x, y, z; if (g->kind == SP_GIFT && !sky_gift_where(&x, &y, &z)) { g->on = 0; return; } }
     int dy = g->y - feet_y();
@@ -287,9 +285,9 @@ static const char *const icon_art[NSP][8] = {
     {"...ss...", "...ss...", "ssssssss", ".ssssss.", "..ssss..", ".ssssss.", ".ss..ss.", "s......s"},   /* start: a star */
     {"..gggg..", ".gggggg.", ".ggwwgg.", ".gwwwwg.", ".ggwwgg.", ".ggwwgg.", ".gggggg.", "mmmmmmmm"},   /* grave */
     {"....ww..", "....ww..", ".....w..", ".ww.....", ".ww.....", "..w.ww..", "....ww..", ".....w.."},   /* way back: steps */
-    {"........", "..kk....", "kkkkkkkk", "kkwwwkkk", "kwwbwwkk", "kkwwwkkk", "kkkkkkkk", "........"},   /* photo: a camera */
-    {"...ss...", "..ssss..", "...ss...", "...ww...", "...ww...", "...ww...", "..gwwg..", ".gggggg."},   /* a light: its pillar */
-    {".wwwwww.", ".w....w.", ".w.ss.w.", ".w.ss.w.", ".w....w.", ".w.ss.w.", ".w....w.", ".wwwwww."},   /* the plan: a note */
+    {"........", "........", "........", "........", "........", "........", "........", "........"},   /* (the photo's: cut) */
+    {"...ss...", "..ssss..", "...ss...", "...ww...", "...ww...", "...ww...", "..gwwg..", ".gggggg."},   /* a bare spot: a pillar */
+    {"........", "........", "........", "........", "........", "........", "........", "........"},   /* (the plan's: cut) */
     {"......w.", ".....w..", "s...w...", ".s.w....", "..ss....", ".ssss...", "..ss....", ".s..s..."},   /* a fallen star */
     {"..w..w..", "...ww...", "rrrwwrrr", "rrrwwrrr", "wwwwwwww", "rrrwwrrr", "rrrwwrrr", "rrrwwrrr"},   /* a present */
 };
@@ -374,7 +372,7 @@ const char *guide_look(int x, int y, int z) { return look_words[guess_name(x, y,
 
 #define PL_R  ((rect_t){8, 8, 304, 224})
 #define VIS   8                            /* rows shown */
-enum { R_GRAVE0 = 100, R_STOP = 200, R_MARK, R_TRAIL, R_START, R_PLAN, R_STAR, R_GIFT };   /* rows: 0.. spots, then these */
+enum { R_GRAVE0 = 100, R_STOP = 200, R_MARK, R_TRAIL, R_START, R_STAR, R_GIFT };   /* rows: 0.. spots, then these */
 
 static uint8_t rows[8 + MAX_SPOTS + MAX_GRAVES];            /* stop, mark, the plan, way back, next light, start, then the spots and graves */
 static int nrows, sel, view_top;
@@ -406,7 +404,6 @@ static void build_rows(void)
     int px, py, pz;
     if (W.g.on) rows[nrows++] = R_STOP;
     rows[nrows++] = R_MARK;
-    if (plan_spot(&px, &py, &pz)) rows[nrows++] = R_PLAN;
     if (sky_star_where(&px, &py, &pz)) rows[nrows++] = R_STAR;
     if (sky_gift_where(&px, &py, &pz)) rows[nrows++] = R_GIFT;
     if (trail_ready()) rows[nrows++] = R_TRAIL;
@@ -545,7 +542,6 @@ static void choose(int row)
         return;
     }
     int px, py, pz;
-    if (row == R_PLAN && plan_spot(&px, &py, &pz)) { follow(SP_PLAN, 0, px, py, pz); return; }
     if (row == R_STAR && sky_star_where(&px, &py, &pz)) { follow(SP_STAR, 0, px, py, pz); return; }
     if (row == R_GIFT && sky_gift_where(&px, &py, &pz)) { follow(SP_GIFT, 0, px, py, pz); return; }
     if (place_of(row, &p)) follow(p.kind, p.num, p.x, p.y, p.z);
@@ -604,7 +600,6 @@ static const char *help_of(int row)
     if (row == R_STOP) return "HIDE THE MARKER";
     if (row == R_MARK) return "SAVE THIS SPOT TO FIND IT AGAIN";
     if (row == R_TRAIL) return "YOUR PATH BACK TO WHERE YOU BEGAN";
-    if (row == R_PLAN) return "WHAT YOU PLANNED TO DO NEXT";
     if (row == R_STAR) return "A STAR FELL THERE: GO AND SEE";
     if (row == R_GIFT) return "A PRESENT CAME DOWN THERE";
     if (!place_of(row, &p)) return "";
@@ -641,12 +636,6 @@ static void draw_list(uint16_t *fb, rect_t r)
             icon(fb, r.x + 10, y - 2, SP_TRAIL);
             kit_text(fb, r.x + 32, y, "BACK THE WAY I CAME", c);
             ui_fmt(t, sizeof t, "%d BLOCKS", trail_left());
-        } else if (row == R_PLAN) {
-            int px, py, pz;
-            icon(fb, r.x + 10, y - 2, SP_PLAN);
-            plan_text(nm, sizeof nm);
-            kit_text(fb, r.x + 32, y, nm, c);
-            if (plan_spot(&px, &py, &pz)) { place_t q = {SP_PLAN, 0, px, py, pz}; where_text(&q, t, sizeof t); }
         } else if (row == R_STAR) {
             int px, py, pz;
             icon(fb, r.x + 10, y - 2, SP_STAR);

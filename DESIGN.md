@@ -6,10 +6,11 @@ When the game changes, change this file in the same commit.
 **Where it is going (agreed 2026-12-19):** a survival sandbox for a console that
 plays only this game, picked up in free moments. One in-game day is one sitting: power on into your world, a day
 of gathering and building, a night of real danger from creatures that hunt you, a dawn card at sleep to stop on.
-Cut so far: the photos, album and hats (step 2) and the towns, regions, wonders, locked rings, sieges, light travel and
-taming (step 3: the whole land is open from the start; pets are plain animals). Still to cut (step 4): tiny life, the goal tabs, the
-allocator and body heat. Parts of this page below still describe the cut systems (towns, regions, wonders, travel);
-where they do, the code no longer has them and the page is being cleaned up with step 4.
+Cut so far: the photos, album and hats (step 2); the towns, regions, wonders, locked rings, sieges, light travel and
+taming (step 3: the whole land is open from the start; pets are plain animals); the PLAN screen and its goal tabs, the
+allocator and body heat (step 4: the pause menu is RESUME, PLACES, SETTINGS, SAVE). The tiny life (small.c, signs.c,
+dens.c, kinds.c) is measured and the decision is pending (PLAN.md 19.5). The goals themselves stay as a count for the
+daily race. Lines further down may still name a cut system in a research note; the code has none of them.
 
 ## What it is
 A block-world game for a Raspberry Pi Pico 2 console (320x240, 30 fps, 400 KB RAM, 8 buttons + 2 sticks),
@@ -27,8 +28,7 @@ every block and recipe free and never used up, a block breaks at once and drops 
 it is played as survival.
 
 **The yardstick** (HISTORY.md, "What the best game means"): a player's lifetime return, judged like a
-portfolio. Each driver of fun decays with exposure. The allocator (alloc.c) picks the one each visit leads
-with, and the diary, tally and trail measure what play actually does.
+portfolio. Each driver of fun decays with exposure. The diary, tally and trail measure what play actually does.
 
 ## The rules every piece must pass (KEEPER, milestone 10)
 1. No dominant answer: a choice whose best option wins over 60% of model situations is redesigned.
@@ -42,20 +42,16 @@ Each piece's numbers come from a model in `hal/` (bands checked by `build/balanc
 ## Learned by playing (2026-10-21)
 The game is learned from the world, not from text (HISTORY.md, Learned by playing):
 - **Shown before told**: what can be used shows the **use mark** (four corners round the cross on a table,
-  furnace, chest, door, bed, old light, lit light or beacon); a wonder's sleeping light glints when you are there;
-  a town's dark ways are the ones with trees along them, and a way the hunters came in by wears to GRAVEL (their
-  tracks); the night's first growl comes from the darkest way; the world's first town comes with an old pit (a
-  trap) at its nearest mouth, so its first hunter falls in where it is seen.
+  furnace, chest, door, bed or beacon); a way the hunters came in by wears to GRAVEL (their
+  tracks); the night's first growl comes from the darkest way.
 - **Told only after a try** (`/* answer */`: a pick too weak says so once the block has crumbled; the unlit trap at
-  dawn) or **for a rule with no body** (`/* told: */`: a region's rule card, the parents' time limit).
-- **Hints only when stuck**: a goal's how-to line shows after 10 minutes of play with no goal reached; the marker to a
-  wonder's light only after 3 minutes there unlit. Recipes show by possession: once their result or an ingredient
+  dawn) or **for a rule with no body** (`/* told: */`: the parents' time limit).
+- **Hints only when stuck**: none are left (the goal how-to line and the wonder arrow were cut). Recipes show by possession: once their result or an ingredient
   is in the bag or the collection.
 - **Nothing lives only in a menu**: the player does not pause to look for features. D-pad down in play is the one
-  guide: its marker goes to the plan, a star, a present, the next light, an open region (or, short of lanterns inside
-  one, a town to set), home, the start.
+  guide: its marker goes to a star, a present, home, the start.
 - **The guide is one marker in the world** (guide.c, marker.c, kit_pin; PLAN 18): the same for every kind (a grave, a
-  bed, a mark, the start, the way back's next point, a light, the plan, a star, a present, a region). Where the
+  bed, a mark, the start, the way back's next point, a star, a present). Where the
   place is on the screen, by the renderer's own camera (yaw, pitch, lens), its icon (16 px, one size at any distance:
   a block is 46 px wide at 5 blocks, 4 at 60 and under 1 at 300) stands on a dark plate with a gold ring (so it reads
   over snow, sand, grass, water and cave dark alike) with the blocks to go on a label under it. Out of view (aside, behind,
@@ -206,22 +202,12 @@ for the hour. Days 2-4 after full moon are about 2 to 4 times as dangerous as th
 TK_HARM logs watched, followed, bit, driven off and held back.
 
 Mob slots by need (LIFE.md 4.1, mobs.c mob_slot): the 8 slots go, lowest to go first, to a grazer sent to cover, a grazer out of your sight,
-a grazer in it, a pet, a hunter; a march's raiders are never taken. A new hunter (a fox, a
+a grazer in it, a pet, a hunter. A new hunter (a fox, a
 den's) with no slot free takes the lowest need's; a pet takes a grazer's; a guard takes a free slot or a grazer's. A mob out of sight is
 taken at once (as if it had walked off); a grazer in sight is sent to cover instead: it trots away from you and its slot is given once it is
 out of sight, so nothing vanishes in view. TK_SLOT logs each (taken, or sent to cover, with the need asked and the need given up).
 
-Body heat (body.c, milestone 16): what you feel sets a heat your body drifts to, half the way in 30 game minutes, as
-Cataclysm: DDA's: the air (the climate with its season, 5 C either side by the hour, under ground the year's mean as a
-cave's), less the wind where it reaches you (3 C, a storm's up to 8), less wet clothes (soaked: 15 C), plus a placed
-light's fire (20 C beside it, none 8 blocks off), the clear sun (3 C), a roof (5 C) and walking (2 C). Felt under 0 C
-you shiver (the hand shakes) and stop healing; under -10 C the cold takes a heart each 16 game minutes (gentle: 32;
-peaceful: never). Rain and water wet you (heavy rain soaks you in 8 minutes; to the waist at once); clothes dry in 2
-hours in still air, 20 minutes by a fire. So: dry at 10 C, fine all night; soaked in the wind at 0 C, a heart lost
-within about an hour; a fire or a roof saves you. The start's land only chills on winter nights; cold land's winter
-nights need a fire or a roof (build/body). Signs: your breath shows in air under 5 C, drips fall across the view
-when wet. Snow on open ground walks a fifth slower. Not saved: a loaded world starts you warm and dry. The trail
-logs each change of the body's state (TK_BODY) and a heart lost to the cold (TK_HURT "cold").
+Body heat (body.c) was cut in PLAN 19 step 4: no chill, shiver, wet clothes or breath; the cold of a land still shows in its plants, ice and animals.
 The wild and the weather (mobs.c, milestone 16): in heavy rain a wild bunny or boar goes under cover (a tree's
 leaves or a roof within 6 blocks) and stays there until the rain eases, as deer and hares take to trees; one fewer
 comes out (build/wild). Trail TK_WILD.
@@ -344,7 +330,7 @@ song's way of life (robin, blackbird, wren, dove, woodpecker, lark, crow, tit), 
 bird_body): heavier in the cold (Bergmann), longer pointed wings in open, cold land and short round ones in a wood,
 darker where wet and paler where warm or bitter cold (Gloger), tinted olive in a wood and buff in the open, each bird a
 little its own; a robin is a tenth of a block, a crow four tenths. Others pass over, coming your way. A bird
-flies up as you come within 10 blocks (5 on a town's land: birds get used to people), with a wing sound, and most fly
+flies up as you come within 10 blocks , with a wing sound, and most fly
 off; half circle and land again a little further on. At dusk they go to roost. Butterflies flutter over flowers in the
 day from 13 C (17 under cloud), never in rain; fireflies flash over grass in a warm wet or plain land's early summer
 evenings (14 C or more), three to a slot, a flash every 2 s in the warm to 7 s in the cool (3 s at 15 C).
@@ -361,7 +347,7 @@ others at game size (15-18 of 18 by nearest look) and stands out from its ground
 
 Wary grazers (mobs.c wary, ALIVE.md step 4): a wild bunny or boar looks up and watches you from twice its flight
 distance and runs at it: 6 blocks for a bunny and 8 for a boar at a walk, half when you stand or creep, more when you
-run, half on a town's land; with a food it likes in your hand it lets you come. One running starts the others within
+run; with a food it likes in your hand it lets you come. One running starts the others within
 10 blocks, and a boar's call goes with it; birds flying up make the grazers near them look up, and a running grazer
 flushes the birds. Birds scold a fox they see (a harsh chatter, SFX_SCOLD) and fly; grazers within 14 blocks of the
 scold stay watchful for a while and run from a fox 2.5 times further (a bunny 6 blocks from it, not 2). build/hunt
@@ -391,7 +377,7 @@ Thorn scrub (climate.c scrub_at, ALIVE.md step 6): the open ground holds islands
 blocks across), as many as the cell's plants let grow: a land grazed to half its plants is a lawn with a few thorn
 islands (2-8% of the open ground), a land as it is a mosaic (8-22%), a land left to twice its plants a thicket (35% or
 more), as grazed pastures and abandoned ones are. Young trees come up inside the scrub, where the thorns keep the
-grazers off (grazed: 3 in the scrub for 1 in the open), so a wood spreads from its thickets. A town's land has none.
+grazers off (grazed: 3 in the scrub for 1 in the open), so a wood spreads from its thickets.
 In summer butterflies come to the bushes as to flowers (bramble, hawthorn). Walking beside one is on the trail
 (TK_LIFE, a thicket). Nothing stored: a hash on an 8-block grid and the cell's plants.
 
@@ -476,8 +462,8 @@ Fights: an attack charges (a bar under the cross); one too soon does less (damag
 the button swings at full charge. A swing at nothing is a miss and starts the charge over too, so the bar shows it. Sword 0.6 s for 5 / 7 / 10 (wood, stone, iron), axe 1 s for 7 / 10 / 14,
 pickaxe 0.8 s, hand 0.27 s for 1 (items.c). Each sword tier saves a hit on a 20-hp beast (4, 3, 2 hits).
 No creature is sent at you (LIFE.md 13-16): every danger is one of the land's hunters, by its mass, hunger, pack and boldness. So a bed sleeps you to the morning unless hungry hunters are on you (the HUD's danger box: HUNTERS ARE WATCHING); the giant tree's owl hoots at a hunter that could take you; the desert's sun stone is a light that needs no fuel (the shy keep off a light, as from a torch); the goal DEFEAT 5 HUNTERS counts hunters you killed (each leaves its cell's grazers more room). A hunter's bite is logged as its own cause (HC_BITE, build/report).
-Iron is the top tier on purpose: past it the night does not soften (a hunter reads your light, not your sword), and a town's hunters are the cell's own (their hp by their mass):
-the night is won at the mouths, so what grows next is lights, towns and regions, not the sword.
+Iron is the top tier on purpose: past it the night does not soften (a hunter reads your light, not your sword), and the hunters are the cell's own (their hp by their mass):
+the night is won at the mouths, so what grows next is lights, not the sword.
 
 ## Life is one model (LIFE.md)
 A plant, a fungus and an animal are one thing: a point in seven numbers (mass, source, medium, hour, group, life, boldness), each set by the place
@@ -509,12 +495,10 @@ fails the build if an old word is on screen (words.c's name ideas may use any wo
 
 ## Screens
 Entering a world from a menu and leaving it to the title use one animation: the whole screen (panel, logo, HUD) and the sound fade out over 6 frames, a small square of world round you is made under the black (5 blocks out, about 23M instructions), the sound queue topped up first, then it all comes back over 10 frames. The first save and the settings write of a new world wait for the fade-in's middle (a flash erase stops the chip ~45 ms). The world then grows outward ring by ring on the second core while the fade-in plays (the eyes adjusting): the renderer stops its rays at the edge of what is made, the unmade edge reads as a wall, and the window is whole in about 95 frames; walking is held until then and the window then catches up a row a step. Fog hides the unmade edge: the fog's end is the made square's edge and opens with it, then over about 35 frames to the far view's, so the world is not seen to grow. A new world's start place is searched in pieces (400 height reads a frame) while the screen is black, so no frame stalls more than about 100 ms (the one that makes the 5-block square); the fog end moves every frame in quarter blocks (no steps).
-All UI goes through the component library (kit.h, src/UI.md). Screens are in menus*.c. PLAN
-(the pause menu's main screen) is one tab of places to go (build here, dig down here, come back at night, a sky gem, a home, a direction, your own words) and the goals. Every menu action has a button; menus never need the mouse.
+All UI goes through the component library (kit.h, src/UI.md). Screens are in menus*.c. The pause menu is RESUME, PLACES (a list of places to go: marks, bases, the start, the way back), SETTINGS and SAVE. Every menu action has a button; menus never need the mouse.
 ## Measured
 - **diary.c**: what each visit was. **tally.c**: what with, counted. **trail.c**: in what order (`TK_*`).
   `build/report` reads them (`--tally`, `--trail`; `--hex` for the Pico's USB dump). Every new feature gets a hook.
-- **alloc.c**: which driver a visit leads with, tuned on a model of players; real play decides.
 
 - **Far view (render.c far_trace, world.c far_step; LK_FAR)**: the world no longer ends in sky 20 blocks out. A grid of 28 x 28 cells, one per 4 x 4 blocks round the player (784 B: height, and a kind: grass, sand, snow, dry, cold, lush), is made from the terrain's own formula (no stored blocks), a ring that moves a row or column as you cross a 4-block line and fills 6 cells a frame in the update. A ray that leaves the made window without a hit walks the grid (a DDA, a cell a step; out at once when it climbs above the highest ground) to 56 blocks, and where it meets ground paints that kind's flat colour, lit by the sun and ambient, in the fog: fog now ends at 56 blocks (it starts where it did), so there is no seam but a haze. No trees or blocks in it, by design. The fog end follows it (20 blocks while it is off or filling, 56 when on, a block per 2 frames), so the made edge is never a line against sky. The governor lowers lighting levels first and drops it only when the frame cannot fit at the floor (20 frames), back after 30; while off the update spends nothing on it. `-DLK_FAR=0` and the governor's off state draw today's picture. Measured: build/chunk (every scene has frames that end rays on far ground, the grid is full), build/prof, `./scenes.sh --check`. On the Pico model it is on in 91-98% of scene frames; a real board decides. Since 2026-10-28 the far view reads as land, not flat slabs: a far top is rock only on a slope (a way up and a way down of `FAR_ROCK` or more; sand's hue for sandstone, else stone), and a lush or grass cell may hold a tree crown from a hash of the cell (`LK_FAR_RICH`, 0.1% of a frame, no RAM). Open-day haze closes late and fast (`LK_FOG_AERIAL`: 0.19 at 20 blocks, 0.28 at 30, 0.56 at 45, whole at 56). Textures past 8 blocks read the mean of 2x2 texels (`LK_MIP_T`; the far mip reads two diagonal texels) so they do not sparkle in motion. The outer band of the screen (`LK_FOVEA_R` 30) fills a coarse cell from its corners where four hits have alike depth, except water and swaying plants (`LK_FOVEA_PATCH`): the eye sees little at the edge, and the fill is steady frame to frame (build/flicker: 0.32% of outer pixel-steps shimmer in a 1-degree turn, bound 0.5%). It saves 4 to 11% of drawing instructions in walk, turn and tree. Not yet clean on the Pico model: `make scenes-lk` shows title 1 in 2000 and walkguide 2 in 380 frames over 33.3 ms (master 0 and 0), each under 1 ms over; see HISTORY.md. A centre patch (`LK_FINE`, off by default: on the real board it showed teeth on outlines and only a 5 mm box, HISTORY "A sharp centre patch"; 32 px wide round the crosshair when on) is drawn at one ray per pixel instead of one per 2 x 2, so the place you look at is the sharpest; the governor spends detail by region (`LK_FINE_GOV`): the patch keeps its own resolution step while the rest of the picture coarsens, and a frame that would not fit with the patch drops it for 45 frames before the outer band goes to its coarsest level. It is on in 58-100% of scene frames on the Pico model (still 76%, walk 58%, turn and tree 100%, night 76%), costs 0.3 to 0.7 M instructions a frame at the median and holds the worst p95 at 7.14 M (limit 7.35).
 
@@ -536,16 +520,15 @@ All UI goes through the component library (kit.h, src/UI.md). Screens are in men
 - **Grown textures (grow.c, render.c color)**: the natural blocks (grass, dirt, stone, sand, gravel, bedrock, leaves, logs) are not drawn pictures: at start each grows a 16x16 tile (a texel is 6.25 cm, Minecraft's density, the most the 160x120 view shows) by the process that makes the real material. Grass: tussocks on a jittered grid, each its own vigour, bare soil between them, cured tips in autumn, flowers in spring, snow in the hollows in winter; its side a turf fringe over topsoil and subsoil. Dirt: humus mottle and pebbles lit on top. Stone: beds 3-6 texels thick, each its own tone, bedding planes weathered back in runs, joints a bed or two apart that end or jog, a shadow under each crack and a lit lip over it. Sand: ripples grown by hopping grains (Nishimori and Ouchi), crests across the wind, dark grains in the troughs. Gravel: packed stones (a Poisson disc) of four rocks. Bedrock: crushed blocks with wide seams. Leaves: each leaf its own shade and, in autumn, its own colour. Bark: fissures grown up the trunk (they drift, rarely close, a new one opens where a plate is wide). A log's end: year rings, wide in wet years and narrow in droughts, heartwood, sapwood, bark and a drying crack. The tiles wrap and are laid by the world, not by the block: each half-block patch reads from its own place in the tile (beds run on across a cliff, ripples across a beach), so no 1x1 grid shows; an edge shows only where the shape turns (light, corners). A land's look goes by where a texel is, not a share of the palette: wet rock has moss in its cracks, cold rock pale lichen on its lips, wet bark moss in its fissures, a dry land's grass cured at the tips. A face's light is folded into its shade at draw time (sides lean blue). Cost: no RAM (a block's 256 bytes, the lying logs' two tiles hold the log's ends and grass's sides), +0.6% CPU a frame (make cpu-lk). build/tiles checks each tile shows what grew it, and fails with the cause switched off; `build/tiles FILE.ppm [SEASON]` draws them all. Made things (planks, cobble, bricks) and ores keep their 8x8 block, as real boards and bricks show theirs.
 - **Light's colour (render.c moon_add, fire_add, sun_add)**: shade below full light is not grey: where the sky gives the light (night, shadow) a little blue is added (moonlight), where a torch, placed or in the hand, is the brighter light a little orange (firelight), so a torch at night lights warm ground, not a brighter blue one. A low sun (under 30 degrees, sky.c sun_refresh's sun_warm) is a second, warmer light: where a face squares toward it (n·sun over 1/4, no torch, not the cloud's or the march's shade) the gold of sun_add takes the firelight's seat — a golden morning side and a cool blue side, gone at noon, when the day's light is white again; no mark in the view's key, so the per-pixel grid dithers the seam between them (the dot was already there for the shadow's march, so the gold costs a compare a sample). Where no light reaches (level 0: no torch, no sky) nothing is added, so a closed room or a cave at night is dark, not navy; a grown block's side leans blue most at half light, little in the dark. The add is by the pixel's brightness, for every step of it (a corner's shade or a grown face's light falls between the light levels' steps). build/craft: midnight stone leans 8 or more bluer by the moon than in a torch's dim edge, where it is warmer than blue. A closed stone room at midnight: its walls 6 or less bluer than red (the old render: red 11, blue 67).
 - **The sun's cast shadow (render.c shade, sky.c sun_refresh)**: while the sun is up (a cloud's own shade takes this face first, with the torch in it filling back in) and a face stands before a cell the sky lights to its full level, a march steps from the face's source toward the sun: four steps of 0.8 of a block, then each of the next two 2.4 times further, last past 24 blocks. The sun is half a degree wide — near a point light — so a hair's gap of ray beside a block takes its light whole, and a march whose steps grow cannot miss such a gap: the near steps find a trunk's shade, the far steps a ridge's (the reading behind soft signed-distance shadows, applied to a point light in a voxel march, where no signed distance is needed for that). A shadowed face keeps 6 in 10 of its light (SUN_K, 150 of 256); the shadow is its own mark (key bit 27), so the view's per-pixel grid never blends it into a lit cell — at the edge the nearer lit cell shows instead, as the dither of the corner shade does between steps. Night casts none (the moon's hour stays the Gloom's: the dark that breeds is not carved up). Not on a planted cross's picture, not where a torch lights the cell, not under the sky's light level. Measured on the Pico model under QEMU (600 scripted frames, toolchain 15.2.rel1): +3.3% of a frame on the average, +9.2% on the worst, against no march; headless-lk: 3,000 frames, the dirty rects the same as a full render, RAM unchanged.
-- **Open in the land**: gems have one sink (the beacon); food, HOE, DOOR, bricks and paints feed no goal; pets do not touch the night (the moon does: Moonlight above). PLAN.md 16.2 lists them with fills; none is built.
+- **Open in the land**: gems have no sink (the beacon is an ordinary glowing block); food, HOE, DOOR, bricks and paints feed no goal; pets do not touch the night (the moon does: Moonlight above). PLAN.md 16.2 lists them with fills; none is built.
 - **Frame governor (render.c, board builds)**: on the board the picture coarsens on heavy frames (lighting detail first, then resolution) to hold 30 fps at 250 MHz; at rest it is full (PICO.md).
 - **First real board run (2026-11-11, a Pico 2, USB only)**: the benchmark ran: 599 frames, avg 28.9 ms, worst 41.2 ms, 45 over 33.3 ms (7.5%, none over 66.6 ms), 2.29 cycles per QEMU instruction. It fails the 1% band at full detail. Not measured on a board: the screen, audio, input, WiFi, and real play with the frame governor on (HISTORY.md, "The first real board run").
 ## Blocks follow their place
 A block is its material plus the state of its spot, not one fixed picture. A column's look (grass and leaves: dry, cold, lush) comes from its climate and, in a neutral land, from the spot: lush within 4 blocks of water, cold more than 22 blocks above the sea. Living wood is dark and mossy in wet or cold land; soil is pale dry or dark damp; sand is bright dry, grey cold, dark wet; autumn leaves blaze in a wet land, dull in a dry one, and a cold land's conifers stay green. The sound follows the same state, by the process that makes it (SOUNDS.md, The ground and the water): each ground has its own step, dig and break (grass, soil, sand, gravel, snow, stone, wood, leaves, ice); rain or a wet land adds a film of small bubbles, a soaked one squelches as mud, a dry land and autumn's leaves crackle, frost hardens and brightens, ten degrees under freezing snow squeaks, wood rings longer dry and shorter wet, a snag's dead wood hardly rings, lying snow is stepped on as snow. Water sounds by its depth and the speed: a splash duller and with bigger bubbles the deeper, louder the faster; a swim stroke every 0.75 s, dull with the ear under; running water near (a river by its depth and flood, water spreading or falling) is a held bed like rain, and the shore's wave laps only by still water. Checks: build/sound (each state in its loudness band; 14 causes each move their sound their way, and all fail with the state ignored). Water's tint counts water columns only. Checks: build/whole (look and autumn bands).
 
 - **Real play only, learned by playing**: whether a new player finds the use mark, recipes, trails, eggs and the
-  old pit without the cut text; the time to each first (the trail has it); whether 10 minutes (goals) and 3 minutes
-  (a wonder's arrow) are the right stuck timers.
-- **Real play only**: the allocator's judge; balance and pacing.
+  old pit without the cut text; the time to each first (the trail has it); what a player does with no goals shown.
+- **Real play only**: balance and pacing.
 - An artist's hand on the art; a trademark check on the name; button remapping; text size on the real screen.
 - Two players (local, Pico 2 W): later.
 - The card game (games/cards/) follows the current game; rebuild it when the game changes.

@@ -193,7 +193,7 @@ int main(int argc, char **argv)
         CHECK(dx * dx + dz * dz >= 35 * 35 && dx * dx + dz * dz <= 95 * 95, "40-90 blocks away (%.0f)", sqrtf(dx * dx + dz * dz));
         CHECK(height_at(sx, sz) > SEA + 1, "on land");
         /* PLACES lists it */
-        tap(BTN_START); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);
+        tap(BTN_START); tap(BTN_DOWN); tap(BTN_A);
         CHECK(scr == SC_PLACES, "PLACES (scr %d)", scr);
         shot("04-places-star");
         tap(BTN_DOWN); tap(BTN_A);                         /* MARK THIS SPOT, THE FALLEN STAR */
@@ -232,7 +232,7 @@ int main(int argc, char **argv)
     CHECK(scr == SC_BYE, "the goodbye card (scr %d)", scr);
     bool said = false;
     for (int i = 0; i < 7; i++) said |= starts(menu_info(i), "A FALLEN STAR WAITS");
-    CHECK(!said, "no gold line for the star (KEEPER: the STAR lead is cut)");
+    CHECK(said, "the card says the star waits (no allocator lead in front of it any more)");
     tap(BTN_A);
 
 
@@ -325,12 +325,12 @@ int main(int argc, char **argv)
         CHECK(down && dx * dx + dz * dz >= 35 * 35 && dx * dx + dz * dz <= 95 * 95, "40-90 blocks away (%.0f)", sqrtf(dx * dx + dz * dz));
         CHECK(down && height_at(gx, gz) > SEA + 1, "on land");
         CHECK(save_world(1), "saved");
-        S.lead_on = 0;
+        S.cut_lead_on = 0;
         start_world(1, -1);
         idle(2);
         CHECK(sky_gift_where(&x2, &y2, &z2) && x2 == gx && z2 == gz && toast_has("A PRESENT WAITS:"), "kept by the save, and the welcome says it waits");
         M.tod = LK_DAY_LEN / 4;
-        tap(BTN_START); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);
+        tap(BTN_START); tap(BTN_DOWN); tap(BTN_A);
         CHECK(scr == SC_PLACES, "PLACES (scr %d)", scr);
         shot("10-places-present");
         tap(BTN_DOWN); tap(BTN_A);                         /* MARK THIS SPOT, A PRESENT */

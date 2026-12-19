@@ -39,7 +39,6 @@ char new_name[8];                   /* the name of the world being made, space p
 int list[64], nlist;                /* recipes (or creative items) shown */
 char race_msg[32];                  /* the answer of "check a friend's time" */
 static int wait_crops, wait_saplings;      /* growing in the world when the goodbye card opened */
-int goal_tab = TAB_PLAN;           /* the screen remembers its tab; PLAN once every goal is done */
 
 entry_t E;
 
@@ -122,16 +121,12 @@ static void enter(int s, int arg)
     if (s == SC_MODE || s == SC_DELETE) del_slot = arg;
     if (s == SC_MODE) { char d[9]; ui_fmt(d, sizeof d, "WORLD %d", arg); memset(new_name, ' ', 8); memcpy(new_name, d, strlen(d)); }
     if (s == SC_RACE) race_msg[0] = 0;
-    if (s == SC_GOALS) {                                   /* the player's plan is the first thing */
-        if (goal_tab >= NTAB_SHOWN) goal_tab = TAB_PLAN;   /* the goal list is cut */
-        if (goal_tab == TAB_PLAN) plan_tab_open();
-    }
     if (s == SC_PAUSE) quit_bare = false;
 #ifdef LK_HOTEL
     if (hotel_screen(s)) hotel_screen_enter(s, arg);
 #endif
     if (s == SC_BYE) bye_q2 = false;
-    if (s == SC_BYE || s == SC_REST) { world_waiting(&wait_crops, &wait_saplings); toast_clear(); alloc_choose(wait_crops, wait_saplings); }
+    if (s == SC_BYE || s == SC_REST) { world_waiting(&wait_crops, &wait_saplings); toast_clear(); }
     if (s == SC_INV) {
         station = arg; area = 0; gx = P.sel; gy = 3;
         build_list();
@@ -207,7 +202,7 @@ void menu_pop(void)
     if (scr == SC_SLOTS) refresh_slots();
 }
 
-bool naming(void) { return E.kind == E_PET_NAME || E.kind == E_MARK_NAME || E.kind == E_WORLD_NAME || E.kind == E_PLAN_NAME; }
+bool naming(void) { return E.kind == E_PET_NAME || E.kind == E_MARK_NAME || E.kind == E_WORLD_NAME; }
 int typed_n(void) { int n = 0; while (n < E.len && E.buf[n]) n++; return n; }   /* names: the letters so far */
 
 /* Names: the grey letter the empty slot starts at: the completion's, else the likeliest after the last one. */
@@ -231,7 +226,7 @@ void entry_open(int kind, int arg)
 {
     memset(&E, 0, sizeof E);
     E.kind = (int8_t)kind; E.arg = (int8_t)arg;
-    E.len = kind == E_WORLD_CODE ? 6 : kind == E_PET_NAME || kind == E_CHECK || kind == E_MARK_NAME || kind == E_WORLD_NAME || kind == E_PLAN_NAME ? 8 : 4;
+    E.len = kind == E_WORLD_CODE ? 6 : kind == E_PET_NAME || kind == E_CHECK || kind == E_MARK_NAME || kind == E_WORLD_NAME ? 8 : 4;
     if (kind == E_WORLD_CODE) {
         if (chosen_seed) code_text(chosen_seed, 6, E.buf);
         else memcpy(E.buf, "AAAAAA", 6);
@@ -270,7 +265,7 @@ static char opt[LIST_N][32];
 static char info[NINFO][40];
 static char foot[40];                       /* the keys of this list, always on its last line */
 static tone_t info_col[NINFO];
-enum { PA_RESUME, PA_GOALS, PA_PLACES, PA_SETTINGS, PA_QUIT, PA_NOTEBOOK, PA_CONTROLS };
+enum { PA_RESUME, PA_PLACES, PA_SETTINGS, PA_QUIT, PA_NOTEBOOK, PA_CONTROLS };
 static int8_t pause_act[LIST_N];           /* what each pause row does */
 
 static const uint8_t limit_steps[6] = {0, 30, 45, 60, 90, 120};
@@ -307,11 +302,7 @@ static int day_card(int k)
     if (cur_slot <= 0) return k;                       /* the race world is not kept */
     int gx, gy, gz;
     info_col[k] = K_TITLE;
-    char lead[40];
-    alloc_card_line(lead, sizeof lead);
-    if (plan_on()) { char pt[40]; plan_text(pt, sizeof pt); ui_fmt(info[k++], 40, "NEXT TIME: %s", pt); }   /* the player's own word first */
-    else if (lead[0]) ui_fmt(info[k++], 40, "%s", lead);   /* then the driver the allocator leads with */
-    else if (M.star_on) ui_fmt(info[k++], 40, "A FALLEN STAR WAITS TO BE FOUND");
+    if (M.star_on) ui_fmt(info[k++], 40, "A FALLEN STAR WAITS TO BE FOUND");
     else if (sky_gift_where(&gx, &gy, &gz)) ui_fmt(info[k++], 40, "A PRESENT WAITS TO BE FOUND");
     else if (wait_crops) ui_fmt(info[k++], 40, "TOMORROW YOUR WHEAT IS RIPE!");
     else if (wait_saplings) ui_fmt(info[k++], 40, wait_saplings > 1 ? "TOMORROW: NEW TREES!" : "TOMORROW: A NEW TREE!");
@@ -459,7 +450,6 @@ static int build_options(const char **title)
         break;
 #endif
         pause_act[n] = PA_RESUME; ui_fmt(opt[n++], 32, "RESUME");
-        pause_act[n] = PA_GOALS; ui_fmt(opt[n++], 32, "PLAN");   /* the plan and the lights (no lists) */
         pause_act[n] = PA_PLACES; ui_fmt(opt[n++], 32, "PLACES");
         pause_act[n] = PA_SETTINGS; ui_fmt(opt[n++], 32, "SETTINGS");
         pause_act[n] = PA_QUIT; ui_fmt(opt[n++], 32, cur_slot <= 0 ? "QUIT" : quit_bare ? "QUIT WITHOUT SAVING" : "SAVE AND QUIT");
@@ -622,7 +612,6 @@ static void list_select(int i)
     case SC_PAUSE:
         switch (pause_act[i]) {
         case PA_RESUME: close_menu(); break;
-        case PA_GOALS: menu_push(SC_GOALS, 0); break;
         case PA_PLACES: places_open(); break;
         case PA_SETTINGS: menu_push(SC_SETTINGS, 0); break;
         case PA_NOTEBOOK: menu_push(SC_NOTEBOOK, 0); break;
@@ -678,7 +667,6 @@ rect_t menu_rect(void)
     if (hotel_screen(scr)) return hotel_screen_rect(scr);
 #endif
     if (scr == SC_INV) return (rect_t){INV_X, INV_Y, INV_W, INV_H};
-    if (scr == SC_GOALS) return GOALS_R;
     if (scr == SC_ENTRY) return ENTRY_R;
     if (scr == SC_NAMES) return NP_R;
     if (scr == SC_PLACES) return places_rect();
@@ -704,7 +692,6 @@ void menu_update(const input_t *in)
     if (scr == SC_ENTRY) { entry_update(in, dx, dy); return; }
     if (scr == SC_NAMES) { names_update(in, dy); return; }
     if (scr == SC_PLACES) { places_update(in, dx, dy); return; }
-    if (scr == SC_GOALS) { goals_update(in, dy); return; }
     const char *t;
     int n = build_options(&t);
     cur += dy;
@@ -745,7 +732,6 @@ static void render_panel(uint16_t *fb)
     if (hotel_screen(scr)) { hotel_screen_render(scr, fb); return; }
 #endif
     if (scr == SC_INV) { draw_inv(fb); return; }
-    if (scr == SC_GOALS) { draw_goals(fb); return; }
     if (scr == SC_ENTRY) { draw_entry(fb); return; }
     if (scr == SC_NAMES) { draw_names(fb); return; }
     if (scr == SC_PLACES) { places_render(fb); return; }
@@ -787,7 +773,7 @@ static uint32_t fnv(uint32_t h, const void *p, size_t n)
 /* Everything a panel shows: redraw it when this changes. */
 uint32_t menu_sig(void)
 {
-    int v[16] = {ui_kbm, scr, cur, scroll, area, gx, gy, station, del_slot, nlist, (int)in_world, goal_tab, open_t};
+    int v[16] = {ui_kbm, scr, cur, scroll, area, gx, gy, station, del_slot, nlist, (int)in_world, open_t};
     uint32_t h = fnv(2166136261u, v, sizeof v);
 #ifdef LK_HOTEL
     h = (h ^ hotel_screen_sig()) * 16777619u;
@@ -806,7 +792,6 @@ uint32_t menu_sig(void)
     h = fnv(h, &chosen_seed, sizeof chosen_seed);
     h = fnv(h, new_name, sizeof new_name);
     h = (h ^ places_sig()) * 16777619u;
-    if (scr == SC_GOALS) h = (h ^ plan_sig()) * 16777619u;
     for (int i = 1; i < SVC_SLOTS; i++) h = (h ^ (slot_ok[i] ? slot_m[i].day + 7u * slot_m[i].mode : 0xFFu)) * 16777619u;
     return h;
 }

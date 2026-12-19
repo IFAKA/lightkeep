@@ -16,10 +16,10 @@ typedef struct {                           /* everything a save holds besides th
     uint8_t  fav[MAX_PETS];                /* each pet's favourite block (what you build near it): id | sureness << 6 */
     uint32_t cut_tame_magic;               /* (a town's tame hunters: cut, PLAN 19; the bytes stay) */
     uint8_t  cut_tame[48][2];
-    uint8_t  plan, plan_pet, plan_y, plan_told;   /* the player's plan (plan.c): its kind (0 none), pet, spot; told: the hint was given */
-    int16_t  plan_x, plan_z;
-    char     plan_own[8];                  /* MY OWN WORDS, space padded */
-    uint16_t plans_set, plans_done;
+    uint8_t  cut_plan, cut_plan_pet, cut_plan_y, cut_plan_told;   /* (the player's plan: cut, PLAN 19 step 4; the bytes stay, older saves hold them) */
+    int16_t  cut_plan_x, cut_plan_z;
+    char     cut_plan_own[8];
+    uint16_t cut_plans_set, cut_plans_done;
     uint8_t  star_on, star_made;           /* a fallen star waits to be found (sky.c); its crater is built */
     int16_t  star_x, star_z;
     uint16_t stars_found;
@@ -36,7 +36,7 @@ typedef struct {
     slot_t inv[INV_N];
 } player_t;
 
-/* The allocator's arms (alloc.c): the drivers a visit can lead with. */
+/* The allocator's arms (cut, PLAN 19 step 4): the drivers a visit could lead with; build/report still names them for old diaries. */
 enum { AR_LIGHTS, AR_PETS, AR_GROW, AR_BUILD, AR_DEEP, AR_RACE, AR_STAR, NARM };
 
 /* The player profile (slot 0): shared by all worlds. */
@@ -56,8 +56,8 @@ typedef struct {
     uint32_t hats;                         /* hats earned (a bit each: gifts, golden lights, photo requests) */
     uint16_t split[16];                    /* today's race: the best run's time at each goal, seconds + 1 (0: none) */
     uint8_t  seasons;                      /* SEASONS_NORTH, _SOUTH (the calendar's, turned half a year), _OFF (always summer) */
-    uint8_t  lead, lead_on;                /* the allocator (alloc.c): the arm the last card led with, if any */
-    uint16_t arm_a[NARM], arm_b[NARM];     /* each arm's discounted successes and failures, in 1/256 */
+    uint8_t  cut_lead, cut_lead_on;        /* (the allocator: cut, PLAN 19 step 4; the bytes stay, older profiles hold them) */
+    uint16_t cut_arm_a[NARM], cut_arm_b[NARM];
     uint16_t visits;                       /* visits settled */
     uint8_t  motion;                       /* VIEW MOTION: 0 full (the step's bob and sway), 1 calm (none: easier on some eyes) */
     uint32_t album_more[ALBUM_MORE];       /* album entries 96 on (life seen, album.c) */
@@ -82,11 +82,10 @@ typedef struct {
     uint16_t finds, goals, mined, placed, seeds, saplings, kills, photos, lit, asked;   /* asked: requests done */
     int8_t   tamed, dressed;               /* the newest pet tamed / given a hat this time, -1 none */
     uint16_t split[16];                    /* the race: this run's time at each goal, seconds + 1 */
-    uint8_t  plans, plans_done;            /* plans made and finished this visit (plan.c) */
+    uint8_t  plans, plans_done;            /* (always 0: the plan is cut; the diary keeps the columns) */
     uint8_t  star_found;                   /* a fallen star found this visit (sky.c) */
     uint8_t  gift_found;                   /* a present found this visit (sky.c) */
-    uint8_t  harvest, ores;                /* wheat harvested, ore mined (the allocator's signals) */
-    uint32_t goal_f;                       /* M.frames at the last goal reached, or when the visit began: stuck is 10 minutes past it */
+    uint8_t  harvest, ores;                /* wheat harvested, ore mined (the diary's flags) */
 } session_t;
 extern session_t SES;
 extern int        sky_S;                   /* daylight 1 (night) .. 7 (day) */

@@ -78,13 +78,11 @@ const char *words_at(int list, int i) { return words_n(list) ? lists[list].w[(un
 
 /* The lists a name completes from, best first. */
 static const int8_t chain_pet[] = {WL_PETS, WL_PET_IDEAS, -1}, chain_mark[] = {WL_PLACES, -1},
-                    chain_world[] = {WL_WORLDS, WL_PLACES, WL_PET_IDEAS, WL_PETS, -1},
-                    chain_plan[] = {WL_PLACES, WL_WORLDS, -1};
+                    chain_world[] = {WL_WORLDS, WL_PLACES, WL_PET_IDEAS, WL_PETS, -1};
 
 static const int8_t *chain_of(int kind)
 {
-    return kind == E_PET_NAME ? chain_pet : kind == E_MARK_NAME ? chain_mark : kind == E_WORLD_NAME ? chain_world :
-           kind == E_PLAN_NAME ? chain_plan : 0;
+    return kind == E_PET_NAME ? chain_pet : kind == E_MARK_NAME ? chain_mark : kind == E_WORLD_NAME ? chain_world : 0;
 }
 
 static bool same(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }

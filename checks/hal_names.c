@@ -329,7 +329,7 @@ int main(int argc, char **argv)
 
     /* ---------- a mark: its names first; TYPE A NAME completes places ---------- */
     CHECK(scr == SC_PLAY, "a pet named in the world goes back to play (scr %d)", scr);
-    tap(BTN_START); downs(2); tap(BTN_A);                  /* PLACES */
+    tap(BTN_START); downs(1); tap(BTN_A);                  /* PLACES */
     CHECK(scr == SC_PLACES, "PLACES (scr %d)", scr);
     tap(BTN_A); downs(1); tap(BTN_A);                      /* MARK THIS SPOT, TYPE A NAME */
     type("TRE");

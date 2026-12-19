@@ -11,7 +11,7 @@
  * toward it, when it is out of view); there it clears.
  * The way back: a trail of points 16 blocks apart (loops cut out) that the
  * marker follows back to where it began. Saved after the graves. */
-enum { SP_BASE, SP_MARK, SP_START, SP_GRAVE, SP_TRAIL, SP_PHOTO, SP_LIGHT, SP_PLAN, SP_STAR, SP_GIFT, NSP };   /* (SP_LIGHT: a bare spot; the wonders it once led to are cut) */
+enum { SP_BASE, SP_MARK, SP_START, SP_GRAVE, SP_TRAIL, SP_CUT5, SP_SPOT, SP_CUT7, SP_STAR, SP_GIFT, NSP };   /* (SP_SPOT: a bare spot, for tests; SP_CUT5 and SP_CUT7 were the photo and the plan: saved arrows keep their numbers, an old one of these two is switched off at load) */
 const char *guide_look(int x, int y, int z);   /* what a spot looks like: "THE LAKE", "THE HOUSE", "MY SPOT" */
 int  guide_bed(int x, int y, int z);       /* a bed slept in: its base (new if need be) is home; its number, 0 = no room */
 void guide_bed_gone(int x, int y, int z);  /* a bed broken: its base goes */

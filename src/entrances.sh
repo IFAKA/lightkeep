@@ -7,7 +7,7 @@
 cd "$(dirname "$0")" || exit 1
 SYSTEM="SC_PLAY SC_TITLE SC_SLOTS SC_MODE SC_DELETE SC_SETTINGS SC_PAUSE SC_PARENT SC_ENTRY SC_NAMES SC_DAILY SC_RACE SC_BYE SC_DEAD SC_REST SC_SEEYA"
 ARCHIVE="SC_PLACES"            # lists of what is already done: nothing depends on opening them
-KNOWN="SC_GOALS"                                   # gaps: the PLAN screen (its town and wonder doors went with them, PLAN 19 step 3; step 4 settles it)
+KNOWN=""                                           # gaps: none
 screens=$(sed -n '/^enum { SC_PLAY/,/};/p' menus.h | grep -o 'SC_[A-Z]*')
 bad=0
 hotel=$(ls ../../hotel/src/*.c ../../../../hotel/src/*.c 2>/dev/null)     # the hotel repo, when it sits beside this one: it opens screens too

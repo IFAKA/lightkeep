@@ -117,8 +117,7 @@ enum {
     GRAVE,                                 /* what you carried when you died (see the grave below); never an item */
     BED,                                   /* sleep: your home (see getting home below) and the night skipped; its head (the pillow) is at +x */
     BED_NX, BED_Z, BED_NZ,                 /* the same bed with its head at -x, +z, -z (placed with the head away from you) */
-    LIGHT, GOLDLIGHT,                      /* a wonder's old light, asleep (a golden one: richer); use it to light it */
-    LIT,                                   /* an old light that was lit: shines, and stands in the sky as a pillar */
+    LIGHT, GOLDLIGHT, LIT,                 /* a wonder's old lights (cut with the wonders; the blocks stay: HOTEL builds with them, old saves hold them) */
     CRYSTAL, SANDSTONE, ICE,               /* what the geodes, desert temples and frost shrines are made of */
     SUNSTONE,                              /* the desert's gift: a light that keeps the shy hunters off */
     BLOOM,                                 /* a woken land's flower (lands.c): glows; its look is its land's (faces 0..3) */
@@ -187,6 +186,7 @@ typedef struct {
     uint8_t shelter;                       /* over you, how much rain, wind and sky it keeps off (255: all) */
     uint8_t conduct;                       /* lightning goes to it and along it (0 .. 255) */
 } mat_t;
+#define DEG        10                      /* the climate's heat unit: T_FREEZE (48) is 0 C, about DEG a degree */
 #define T_FREEZE 48                        /* water freezes, snow lies: the climate's cold line (climate.c T_COLD) */
 extern const uint8_t bmat[NBLOCK];
 extern const mat_t mat[NMAT];
@@ -248,7 +248,6 @@ typedef struct {
 #include "state.h"
 #include "world.h"
 #include "climate.h"
-#include "body.h"
 #include "storm.h"
 #include "render.h"
 #include "mobs.h"
@@ -267,7 +266,6 @@ typedef struct {
 #include "title.h"
 #include "marker.h"
 #include "guide.h"
-#include "plan.h"
 #include "sky.h"
 #include "trail.h"
 #include "diary.h"
@@ -279,7 +277,6 @@ typedef struct {
 #else
 #define HOTEL_RAM 0
 #endif
-#include "alloc.h"
 
 /* ---------- game flow and player (lightkeep.c) ---------- */
 extern int cur_slot;                       /* world slot being played, -1 = not saved */
@@ -337,12 +334,10 @@ bool grave_where(char *a, char *b, int n); /* the nearest grave: "YOUR GRAVE: 18
 /* ---------- goals (lightkeep.c) ---------- */
 enum {
     G_LOG, G_TABLE, G_PICK1, G_STONE, G_PICK2, G_TORCH, G_NIGHT, G_FOOD, G_FURNACE, G_IRON,
-    G_PICK3, G_FARM, G_KILL, G_CHEST, G_GEM, G_BEACON, NGOAL
+    G_PICK3, G_FARM, G_KILL, G_CHEST, G_GEM, NGOAL
 };
 extern const char *const goal_name[NGOAL];
-extern const char *const goal_hint[NGOAL];
 void goal(int g);
 _Static_assert(NGOAL <= 16, "the race keeps a split per goal");
-int  next_goal(void);
 
 #endif /* LK_H */

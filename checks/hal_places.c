@@ -102,7 +102,7 @@ static void aim_at(float x, float y, float z)
 
 static int hd(int x, int z) { float dx = (float)x + 0.5f - P.x, dz = (float)z + 0.5f - P.z; return (int)sqrtf(dx * dx + dz * dz); }
 
-static void open_places(void) { tap(BTN_START); downs(2); tap(BTN_A); }   /* RESUME, PLAN, PLACES */
+static void open_places(void) { tap(BTN_START); downs(1); tap(BTN_A); }   /* RESUME, PLACES */
 static void close_all(void) { while (scr != SC_PLAY) tap(BTN_B); }
 
 #define PIN_RING RGB565(240, 200, 60)                        /* the marker's plate ring (kit.c kit_pin) */
@@ -159,12 +159,12 @@ int main(int argc, char **argv)
     CHECK(guide_trail() == 1, "the way back starts where the world was opened (%d points)", guide_trail());
     CHECK(places_count(SP_BASE) == 0 && places_count(SP_MARK) == 0, "no bases or marks yet");
 
-    /* ---------- pause: PLACES is the third row and the panel fits on the screen ---------- */
+    /* ---------- pause: PLACES is the second row and the panel fits on the screen ---------- */
     tap(BTN_START);
     rect_t r = menu_rect();
     CHECK(scr == SC_PAUSE && r.y >= 0 && r.y + r.h <= SCREEN_H, "the pause panel fits (y %d, h %d)", r.y, r.h);
     shot("01-pause");
-    downs(2); tap(BTN_A);
+    downs(1); tap(BTN_A);
     CHECK(scr == SC_PLACES, "PLACES opens (scr %d)", scr);
     shot("02-places-new");
 
@@ -227,19 +227,19 @@ int main(int argc, char **argv)
     {   /* the cases of PLAN.md 18 in the real game: a light high over the head, far away, to the left, close by, low */
         int fx = ffloor(P.x), fz = ffloor(P.z), fy = ffloor(P.y + 0.1f);
         P.yaw = 0; P.pitch = 0;
-        guide_to(SP_LIGHT, 0, fx + 20, fy + 60, fz); idle(2);
+        guide_to(SP_SPOT, 0, fx + 20, fy + 60, fz); idle(2);
         CHECK(guide_marker(&mk, &md) && !mk.in && mk.edge == MK_U && mk.y == MK_Y0 && chip_shown(), "a light high over the way: pinned to the top edge (edge %d)", mk.edge);
         shot("08c-marker-up");
-        guide_to(SP_LIGHT, 0, fx + 250, fy + 2, fz + 20); idle(2);
+        guide_to(SP_SPOT, 0, fx + 250, fy + 2, fz + 20); idle(2);
         CHECK(guide_marker(&mk, &md) && mk.in && md > 200 && chip_shown(), "a light 250 blocks ahead: marked on itself, %d blocks", md);
         shot("08d-marker-far");
-        guide_to(SP_LIGHT, 0, fx + 5, fy, fz - 40); idle(2);
+        guide_to(SP_SPOT, 0, fx + 5, fy, fz - 40); idle(2);
         CHECK(guide_marker(&mk, &md) && !mk.in && (mk.edge & MK_L) && mk.x == MK_X0 && chip_shown(), "a light off to the left: pinned to the left edge (edge %d)", mk.edge);
         shot("08b-marker-left");
-        guide_to(SP_LIGHT, 0, fx + 6, fy, fz + 1); idle(2);
+        guide_to(SP_SPOT, 0, fx + 6, fy, fz + 1); idle(2);
         CHECK(guide_marker(&mk, &md) && mk.in && md <= 8 && chip_shown(), "a light 6 blocks ahead: marked on itself, %d blocks", md);
         shot("08e-marker-near");
-        guide_to(SP_LIGHT, 0, fx + 3, fy - 30, fz); idle(2);
+        guide_to(SP_SPOT, 0, fx + 3, fy - 30, fz); idle(2);
         CHECK(guide_marker(&mk, &md) && !mk.in && (mk.edge & MK_D) && mk.y == MK_Y1 && chip_shown(), "a light far below: pinned to the bottom edge (edge %d)", mk.edge);
         shot("08f-marker-low");
         guide_to(SP_MARK, 1, gx, mark_y, gz); idle(2);
@@ -378,9 +378,9 @@ int main(int argc, char **argv)
 
     /* ---------- an arrow set to a spot (a light) ---------- */
     walk_to(sx - 30, sz);
-    guide_to(SP_LIGHT, 0, sx + 30, (int)P.y, sz + 30);
+    guide_to(SP_SPOT, 0, sx + 30, (int)P.y, sz + 30);
     idle(2);
-    CHECK(guide_on(&k, &gx, &gz) && k == SP_LIGHT && gz - (sz + 30) <= 1 && sz + 30 - gz <= 1, "the arrow points to the spot");
+    CHECK(guide_on(&k, &gx, &gz) && k == SP_SPOT && gz - (sz + 30) <= 1 && sz + 30 - gz <= 1, "the arrow points to the spot");
 
     /* ---------- saves keep it all; older saves have none of it ---------- */
     int nb = places_count(SP_BASE), nmk = places_count(SP_MARK), nt = guide_trail();
@@ -389,7 +389,7 @@ int main(int argc, char **argv)
     idle(2);
     int k2, x2, z2;
     CHECK(places_count(SP_BASE) == nb && places_count(SP_MARK) == nmk && guide_trail() == nt, "reloaded: places and the way back");
-    CHECK(guide_on(&k2, &x2, &z2) && k2 == SP_LIGHT && x2 == gx && z2 == gz, "reloaded: the arrow");
+    CHECK(guide_on(&k2, &x2, &z2) && k2 == SP_SPOT && x2 == gx && z2 == gz, "reloaded: the arrow");
     CHECK(save_world(1), "saved again");
     svc_len[1] -= guide_size() + sky_size() + SAVE_CUT_BYTES;   /* as a save from before the places (and all after) */
     start_world(1, -1);

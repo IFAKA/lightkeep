@@ -382,20 +382,6 @@ static float slide(int b)                                   /* walk 1.5 s along 
     return on;
 }
 
-static int night_out(int x, int y, int z, int minutes, int *worst)   /* hearts lost standing there at night so many game minutes */
-{
-    int hp0 = P.hp;
-    *worst = BS_WELL;
-    for (int f = 0; f < minutes * GAME_MIN_F; f++) {
-        hold_at(x, y, z);
-        M.tod = 0;                                          /* (midnight held) */
-        step(0);
-        if (body_state() > *worst) *worst = body_state();
-        if (scr != SC_PLAY) break;
-    }
-    return hp0 - P.hp;
-}
-
 static void chain_ice(void)
 {
     fresh();
@@ -435,7 +421,7 @@ static void chain_ice(void)
         if (thin_d < 0 && t >= T_FREEZE - THIN_ICE * DEG) thin_d = d;
         if (t < tmin) { tmin = t; cold_d = d; }
     }
-    int gave[2] = {0}, wet[2] = {0}, held[2] = {0};
+    int gave[2] = {0}, held[2] = {0};
     for (int k = 0; k < 2; k++) {                           /* 0 thick (the coldest), 1 thin */
         if (k && thin_d < 0) break;
         M.day = (uint32_t)(k ? thin_d : cold_d);
@@ -444,20 +430,19 @@ static void chain_ice(void)
         world_load((float)ix, (float)iz);
         set_block(ix, SEA, iz, ICE);                        /* (the ice as it was: a trial before broke it) */
         hold_at(ix, SEA + 1, iz);
-        body_reset(); P.hp = 20;
+        P.hp = 20;
         int f = 0;
         for (; f < ICE_GIVES * 3 && get(ix, SEA, iz) == ICE; f++) { M.tod = tod; P.food = 20; P.hp = 20; P.vx = P.vz = 0; P.x = (float)ix + 0.5f; P.z = (float)iz + 0.5f; step(0); }
         gave[k] = get(ix, SEA, iz) != ICE;
         held[k] = f;
         for (int g = 0; g < 4 * GAME_MIN_F; g++) { M.tod = tod; P.hp = 20; P.vx = P.vz = 0; P.x = (float)ix + 0.5f; P.z = (float)iz + 0.5f; step(0); }
-        wet[k] = body_wet;
         if (!k) { /* you cross on it: stood on it, not in the water */ }
     }
-    printf("3 ice: a river on cold land (%d, %d) frozen on day %d, open on day %d; thick ice (day %d, %+.1f C) under you %d frames: gave %d; thin ice (day %d, %+.1f C) gave %d after %d frames, wet %d\n",
+    printf("3 ice: a river on cold land (%d, %d) frozen on day %d, open on day %d; thick ice (day %d, %+.1f C) under you %d frames: gave %d; thin ice (day %d, %+.1f C) gave %d after %d frames\n",
            ix, iz, winter, summer, cold_d, (double)(tmin - T_FREEZE) / DEG, ICE_GIVES * 3, gave[0], thin_d,
-           thin_d < 0 ? 0.0 : (M.day = (uint32_t)thin_d, M.tod = (uint32_t)thin_h * (LK_DAY_LEN / 24), (double)(climate_temp_now(ix, iz) - T_FREEZE) / DEG), gave[1], held[1], wet[1]);
-    CHECK(!gave[0] && wet[0] == 0, "thick ice holds you: you cross the river on it (%d, wet %d)", gave[0], wet[0]);
-    CHECK(thin_d >= 0 && gave[1] && held[1] <= ICE_GIVES + 2 && wet[1] > WET_DRIP, "thin ice near the thaw gives under you: in the water, soaked (%d after %d, wet %d)", gave[1], held[1], wet[1]);
+           thin_d < 0 ? 0.0 : (M.day = (uint32_t)thin_d, M.tod = (uint32_t)thin_h * (LK_DAY_LEN / 24), (double)(climate_temp_now(ix, iz) - T_FREEZE) / DEG), gave[1], held[1]);
+    CHECK(!gave[0], "thick ice holds you: you cross the river on it (%d)", gave[0]);
+    CHECK(thin_d >= 0 && gave[1] && held[1] <= ICE_GIVES + 2, "thin ice near the thaw gives under you: in the water (%d after %d)", gave[1], held[1]);
 
     /* a slip */
     M.day = (uint32_t)cold_d; M.tod = 0;
@@ -467,25 +452,6 @@ static void chain_ice(void)
     printf("  let go at a walk: on %.2f blocks on ice, %.2f on grass\n", (double)on_ice, (double)on_grass);
     CHECK(on_ice >= 1.2f && on_grass < 0.5f && on_ice > on_grass * 3, "the ice slides underfoot (%.2f against %.2f)", (double)on_ice, (double)on_grass);
 
-    /* the cold of the night on the ice; a fire saves you, a roof helps */
-    int worst[3], lost[3];
-    for (int k = 0; k < 3; k++) {                           /* the open, a fire beside, a roof with a fire */
-        M.day = (uint32_t)cold_d;
-        world_load((float)ix, (float)iz);
-        if (k) set_block(ix + 1, SEA + 1, iz, TORCH);
-        if (k == 2) for (int dz = -2; dz <= 2; dz++) for (int dx = -2; dx <= 2; dx++) set_block(ix + dx, SEA + 4, iz + dz, PLANKS);
-        body_reset(); P.hp = 20;
-        S.nights = NIGHTS_NORMAL;                           /* (peaceful: the cold only shivers) */
-        lost[k] = night_out(ix, SEA + 1, iz, 4 * 60, &worst[k]);
-        if (k) set_block(ix + 1, SEA + 1, iz, AIR);
-        if (k == 2) for (int dz = -2; dz <= 2; dz++) for (int dx = -2; dx <= 2; dx++) set_block(ix + dx, SEA + 4, iz + dz, AIR);
-        P.hp = 20;
-        S.nights = NIGHTS_NONE;
-    }
-    printf("  four hours of a winter night on the ice: hearts lost in the open %d (worst %d), by a fire %d (%d), under a roof by a fire %d (%d)\n",
-           lost[0], worst[0], lost[1], worst[1], lost[2], worst[2]);
-    CHECK(lost[0] > 0 && worst[0] == BS_COLD, "the cold wears you: hearts lost in the open (%d)", lost[0]);
-    CHECK(lost[1] < lost[0] && lost[2] == 0, "a fire and a roof save you (%d, %d)", lost[1], lost[2]);
     M.day = 1; M.tod = LK_DAY_LEN / 3;
 }
 

@@ -20,13 +20,12 @@
  *   wonders.c the seven kinds of wonder, their old lights, the pillars in the sky, the gifts
  *   requests.c what the pets find while you are away
  *   diary.c   the play diary: a record of each visit on flash, for build/report
- *   plan.c    the player's own plan ("next I want to..."), kept with its spot, said back at the goodbye and the welcome
  *   sky.c     the night sky of the real date: the moon's phase, stars, a star that falls and can be found
  *   travel.c  travel by light: between the lights the player lit and their beacons
  *   alloc.c   the allocator: which driver the goodbye card and the welcome lead with, learned from what the player takes up
  *   ui.c      font, icons, HUD, toasts
  *   menus.c   title, slots, race, settings, parents, pause, endings
- *             (menus_entry.c letter entry, menus_inv.c inventory + crafting, menus_goals.c the PLAN tabs)
+ *             (menus_entry.c letter entry, menus_inv.c inventory + crafting)
  *   audio.c   synthesizer: sound effects and sparse music
  *   save.c    world slots and settings through the host's storage service
  *   graves.c  a death's grave, holding what was carried
@@ -93,15 +92,6 @@ const char *const goal_name[NGOAL] = {
     "GET WOOD", "MAKE A CRAFTING TABLE", "WOODEN PICKAXE", "MINE STONE", "STONE PICKAXE",
     "LIGHT A TORCH", "SURVIVE THE FIRST NIGHT", "EAT SOMETHING", "BUILD A FURNACE", "MELT IRON",
     "IRON PICKAXE", "HARVEST WHEAT", "DEFEAT 5 HUNTERS", "OPEN A DUNGEON CHEST", "FIND A SKY GEM",
-    "LIGHT THE BEACON",
-};
-const char *const goal_hint[NGOAL] = {
-    "HOLD BREAK ON A TREE TRUNK", "E: LOGS->PLANKS->TABLE", "USE THE TABLE: PLANKS+STICKS",
-    "DIG DOWN WITH THE PICKAXE", "3 COBBLESTONE + 2 STICKS", "COAL ORE + A STICK = TORCHES",
-    "HIDE OR FIGHT UNTIL DAWN", "BOARS, APPLES OR BREAD", "8 COBBLESTONE AT THE TABLE",
-    "IRON ORE + COAL IN A FURNACE", "3 IRON BARS + 2 STICKS", "HOE GRASS, PLANT SEEDS, WAIT",
-    "THEY HUNT AT DUSK. USE A SWORD", "DUNGEONS HIDE IN CAVES", "DEEP DOWN, IRON PICKAXE",
-    "3 GEMS + 5 IRON + TORCH, OPEN SKY",
 };
 
 const char *game_name(void) { return "lightkeep"; }
@@ -110,23 +100,16 @@ bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a 
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + guide_ram() + title_ram() + climate_ram() + body_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + plan_ram() + sky_ram() + alloc_ram() + audio_ram() + eco_ram() + dev_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + fish_ram() + dens_ram() + HOTEL_RAM + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + guide_ram() + title_ram() + climate_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + sky_ram() + audio_ram() + eco_ram() + dev_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + fish_ram() + dens_ram() + HOTEL_RAM + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
-
-int next_goal(void)
-{
-    for (int g = 0; g < NGOAL; g++) if (!((M.goals >> g) & 1)) return g;
-    return -1;
-}
 
 void goal(int g)
 {
     if ((M.goals >> g) & 1) return;
     M.goals |= 1u << g;
     SES.goals++;
-    SES.goal_f = M.frames;
     trail(TK_GOAL, g);
     if (M.mode == MODE_DAILY) {                            /* (the lists are muted: only the race announces a goal) */
         sfx(SFX_GOAL);                            /* the race: each goal's time against today's best run */
@@ -401,7 +384,6 @@ static void reset_player(void)
 {
     memset(&P, 0, sizeof P);
     P.hp = 20; P.food = 20; P.air = 300;
-    body_reset();
     storm_reset();
     P.pitch = -0.25f;
     P.on_ground = true;
@@ -438,12 +420,7 @@ static void welcome_back(int crops, int trees)
     }
     toast(b, c);
     season_turn();
-    if (plan_on()) {                                       /* the player's own word: what they wanted to do next */
-        plan_text(b, sizeof b);
-        plan_where(w, sizeof w);
-        toast(b, w);
-    } else if (alloc_welcome()) {                          /* the driver the last card led with */
-    } else if (M.star_on) {
+    if (M.star_on) {
         sky_star_text(w, sizeof w);
         toast("A FALLEN STAR WAITS:", w);
     } else if (sky_gift_where(&gx, &gy, &gz)) {
@@ -630,8 +607,7 @@ void start_world(int slot, int mode)
     diary_begin();
 #ifndef LK_HOTEL                                           /* (HOTEL: the slot holds its own record, read below) */
     if (mode < 0 && slot > 0 && load_world(slot)) {          /* continue a saved world */
-        SES.goal_f = M.frames;
-        uint32_t today = svc_today(), away = today && M.last_today && today > M.last_today ? today - M.last_today : 0;
+            uint32_t today = svc_today(), away = today && M.last_today && today > M.last_today ? today - M.last_today : 0;
         int crops = 0, trees = 0, grass, moss, yrs = world_away_years(away);
         if (yrs > 255 - M.aged) yrs = 255 - M.aged;
         M.aged = (uint8_t)(M.aged + yrs);                      /* nature ran on while you were away: the land is made in its new year */
@@ -686,7 +662,7 @@ void start_world(int slot, int mode)
     { static const int at[3] = LK_AUTO_AT; P.x += (float)at[0]; P.y = (float)at[1]; P.z += (float)at[2]; }
 #endif
 #ifdef LK_AUTO_GUIDE                                        /* (scenes.sh) the guide's marker on, that many blocks ahead and a sixth of it aside: the marker moves every frame while turning */
-    guide_to(SP_LIGHT, 0, ffloor(P.x) + LK_AUTO_GUIDE, ffloor(P.y) + 2, ffloor(P.z) + LK_AUTO_GUIDE / 6);
+    guide_to(SP_SPOT, 0, ffloor(P.x) + LK_AUTO_GUIDE, ffloor(P.y) + 2, ffloor(P.z) + LK_AUTO_GUIDE / 6);
 #endif
 #ifdef LK_AUTO_INIT
     LK_AUTO_INIT;                                          /* (tests, scenes.sh) any statements after the spawn: set the clock, the weather, the player */
@@ -1330,7 +1306,6 @@ void game_init(void)
     ui_init();
     audio_init();
     settings_load();
-    alloc_init();
     diary_init();
     frame = entropy = 0;
     if (LK_AUTOSTART) {
@@ -1443,13 +1418,12 @@ static void survival_rules(bool moving)
     bool creative = CREATIVE();
     if (P.hurt_t) P.hurt_t--;
     thin_ice();
-    body_tick(moving, in_water(1.0f) ? 2 : in_water(0.0f));
     if (creative) { P.hp = 20; P.food = 20; P.air = 300; return; }
     /* hunger: faster while moving or mining */
     bool peaceful = S.nights == NIGHTS_NONE;
     int hunger = S.nights == NIGHTS_GENTLE ? 2700 : 1800;      /* gentle: slower hunger */
     if (!peaceful && (P.food_t += moving || mine_prog ? 2 : 1) >= hunger) { P.food_t = 0; if (P.food) P.food--; }
-    if (P.hp < 20 && (P.food >= 16 || peaceful) && body_state() == BS_WELL && ++P.regen_t >= (peaceful ? 40 : 80)) {
+    if (P.hp < 20 && (P.food >= 16 || peaceful) && ++P.regen_t >= (peaceful ? 40 : 80)) {
         P.regen_t = 0; P.hp++;
         if (!peaceful) P.food_t += 300;
     }
@@ -1631,8 +1605,7 @@ static void play_update(const input_t *in)
 #else
     if (h.b && amob < 0) { tgt_x = h.x; tgt_y = h.y; tgt_z = h.z; } else tgt_y = -1;
 #endif
-    aim_use = h.b && amob < 0 && (h.b == TABLE || h.b == FURNACE || h.b == CHEST || h.b == DOOR || is_bed(h.b) ||
-                                  h.b == LIGHT || h.b == GOLDLIGHT || h.b == LIT || (h.b == BEACON && !CREATIVE()));
+    aim_use = h.b && amob < 0 && (h.b == TABLE || h.b == FURNACE || h.b == CHEST || h.b == DOOR || is_bed(h.b));
 #ifdef LK_HOTEL
     aim_use = hotel_aim_kind() != AIM_NONE;                   /* HOTEL: the four corners round the cross mean a click does something here, not throws */
 #endif

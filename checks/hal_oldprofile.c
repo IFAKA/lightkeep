@@ -59,6 +59,13 @@ int main(void)
        the meta's wonder, tame and travel fields are set; it loads, the records after them (fish, eco) are read in place */
     memset(M.cut_wonders, 0x5A, sizeof M.cut_wonders); memset(M.cut_lit, 3, sizeof M.cut_lit); memset(M.cut_tame, 7, sizeof M.cut_tame);
     M.cut_travels = 9; M.cut_tame_magic = 1;
+    /* ... and from before the plan cut (PLAN 19 step 4): the plan, the allocator's arms, goal bit 15 (the beacon), an arrow on the plan
+       (kind 7) and the old lights' blocks (kept: HOTEL uses them); all load, the arrow is off, the blocks stay */
+    M.cut_plan = 3; M.cut_plan_x = 40; M.cut_plan_z = -20; memcpy(M.cut_plan_own, "MY WORDS", 8); M.cut_plans_set = 5; M.cut_plans_done = 2; M.goals |= 1u << 15;
+    S.cut_lead = 2; S.cut_lead_on = 1; S.cut_arm_a[1] = 300; S.cut_arm_b[2] = 70;
+    int bx = (int)P.x + 3, bz = (int)P.z + 3, by = colh_at(bx, bz);
+    set_block(bx, by, bz, LIGHT); set_block(bx + 1, by, bz, GOLDLIGHT); set_block(bx + 2, by, bz, LIT); set_block(bx + 3, by, bz, BEACON);
+    guide_to(SP_CUT7, 0, bx + 20, by, bz);
     M.day = 12; P.x += 1; P.hp = 17;
     CHECK(save_now(false), "a world saves (with the old fields set)");
     {
@@ -72,6 +79,13 @@ int main(void)
     CHECK(in_world && M.day == day && P.hp == 17 && fabsf(P.x - px) < 0.01f, "the old world loads with its bytes set (day %u, hp %d)", M.day, P.hp);
     for (int i = 0; i < 60; i++) { input_t in = {0}; runner_sim(in); }
     CHECK(in_world && P.hp > 0, "and plays on");
+    {
+        int k, gx, gz;
+        CHECK(get(bx, by, bz) == LIGHT && get(bx + 1, by, bz) == GOLDLIGHT && get(bx + 2, by, bz) == LIT && get(bx + 3, by, bz) == BEACON, "the old lights' blocks are still there");
+        CHECK((bflag[LIGHT] & F_SOLID), "and are solid");
+        CHECK(!guide_on(&k, &gx, &gz), "an arrow on the cut plan (kind %d) is off", SP_CUT7);
+        CHECK(M.goals >> 15 & 1, "goal bit 15 of an old world is kept");
+    }
     printf("oldprofile: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

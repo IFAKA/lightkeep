@@ -142,19 +142,14 @@ int main(int argc, char **argv)
     step(0, 0, 0, 0, 0);
     shot("13-boar-day");
 
-    /* hurt and hungry HUD, then pause and goals */
+    /* hurt and hungry HUD, then pause */
     P.hp = 7; P.food = 11;
     idle(2);
     shot("14-hud-hurt");
     tap(BTN_START);
     idle(2);
     shot("15-pause");
-    tap(BTN_DOWN); tap(BTN_A);           /* PLAN */
-    idle(2);
-    shot("16-goals");
-    tap(BTN_L); idle(6);                 /* NIGHTS: the last tab */
-    shot("16-nights");
-    tap(BTN_B); tap(BTN_B);
+    tap(BTN_B);
     idle(2);
 
     /* turn around */
@@ -375,7 +370,7 @@ int main(int argc, char **argv)
         M.pets[0] = (pet_t){.type = MOB_BOAR, .name = "BISCUIT", .x = P.x - 2, .y = P.y, .z = P.z};
         SES.seeds = 3; SES.saplings = 1; SES.finds = 2; SES.tamed = 0;
         tap(BTN_START);
-        for (int i = 0; i < 4; i++) tap(BTN_DOWN);
+        for (int i = 0; i < 3; i++) tap(BTN_DOWN);
         tap(BTN_A);                                     /* SAVE AND QUIT */
         idle(2);
         shot("49-goodbye-card");
@@ -649,12 +644,6 @@ int main(int argc, char **argv)
         idle(1);
         CHECK("used up: the hotbar slot refills from the bag", P.inv[3].id == TORCH && P.inv[3].n == 9 && !P.inv[20].n);
         printf("  inventory tests: %s\n", fails > f0 ? "FAIL" : "PASS");
-    }
-    {                                                   /* the PLAN screen (the only tab left) */
-        menu_open(SC_GOALS, 0);
-        idle(30);
-        shot("60-plan");
-        tap(BTN_B); idle(30);
     }
 #ifndef LK_HOTEL
     mismatches += fails;

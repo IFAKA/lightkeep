@@ -26,7 +26,7 @@ typedef struct {
     uint8_t  slot, mode, season, end, why, last, gifts, album, pets;
     uint8_t  idle_end;                     /* seconds untouched at the end (255: more) */
     uint8_t  ver;
-    uint8_t  lead;                         /* the driver the goodbye card led with last time (alloc.c), 0 none */
+    uint8_t  lead;                         /* the driver the goodbye card led with last time (cut), 0 none */
     uint8_t  plans, plans_done;            /* plans made and finished this visit */
     uint8_t  flags;                        /* DF_*: what the counters cannot say */
 } diary_t;
@@ -49,7 +49,6 @@ int    diary_count(void);                  /* records on flash */
 bool   diary_get(int back, diary_t *r);    /* 0: the newest (the open one too), 1: the one before... */
 uint32_t diary_seq(void);                 /* the open visit's seq (or the next one's) */
 bool   diary_last(diary_t *r);             /* the newest visit that is over (not the one open now) */
-void   diary_lead(int lead);               /* the card led with this (1 + the arm): kept with the visit just over */
 size_t diary_ram(void);
 
 #endif /* LK_DIARY_H */

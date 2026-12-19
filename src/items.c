@@ -211,7 +211,6 @@ const recipe_t recipes[] = {
     {I_BUCKET, 1, ST_TABLE, {{I_IRON, 3}}},
     {I_BREAD, 1, ST_TABLE, {{I_WHEAT, 3}}},
     {STONEBRICK, 4, ST_TABLE, {{STONE, 4}}},
-    {BEACON, 1, ST_TABLE, {{I_GEM, 3}, {I_IRON, 5}, {TORCH, 1}}},
     {LAMP, 1, ST_TABLE, {{GLASS, 1}, {TORCH, 1}}},
     {DOOR, 1, ST_TABLE, {{PLANKS, 2}}},
     {BED, 1, ST_TABLE, {{PLANKS, 5}}},

@@ -20,7 +20,6 @@ arrive   build/arrive
 names    build/names | tail -1
 diary    build/diary build/out/diary.bin && build/report build/out/diary.bin | head -3
 trail    build/trail build/out/trail.bin
-alloc    build/alloc | tail -1
 night    build/night
 craft    build/craft
 tiles    build/tiles | tail -1 | grep PASS
@@ -33,7 +32,6 @@ fish     build/fish
 otter    build/otter
 oldprofile build/oldprofile
 climate  build/climate
-body     build/body
 wild     build/wild
 life     build/life
 kinds    build/kinds

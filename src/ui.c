@@ -322,7 +322,6 @@ static void hand_offset(int *dx, int *dy)
              : crack_stage ? 0.5f + 0.5f * fsin((float)(M.frames & 15) * (PI_F / 8)) : 0;   /* digging: swing after swing */
     *dx = (int)(-10.0f * sw);
     *dy = (int)(14.0f * sw);
-    if (body_state() != BS_WELL) *dx += (M.frames & 2 ? 1 : -1) * body_state();   /* cold: the hand shivers (not the view: CALM keeps it) */
     if (S.motion) return;
     float s = fsin(P.bob);
     *dx += (int)(2.5f * s);

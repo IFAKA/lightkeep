@@ -1,6 +1,6 @@
 /*
  * menus.h - what the screens' files share: menus.c (the screen stack and most screens), menus_entry.c
- * (letter entry, name ideas), menus_inv.c (inventory), menus_goals.c (the PLAN screen's tabs).
+ * (letter entry, name ideas), menus_inv.c (inventory).
  * Only those files include it; the rest of the game sees the screens through lightkeep.h.
  */
 #ifndef MENUS_H
@@ -48,12 +48,5 @@ void draw_names(uint16_t *fb);
 void inv_update(const input_t *in, int dx, int dy);
 void draw_inv(uint16_t *fb);
 
-/* the PLAN screen's tabs (menus_goals.c) */
-enum { TAB_PLAN, TAB_GOALS, NTAB };      /* (the goal list is cut, and the towns, wonders and nights tabs with the systems) */
-#define NTAB_SHOWN 1
-#define GOALS_R ((rect_t){8, 8, 304, 224})
-extern int goal_tab;                       /* the screen remembers its tab; PLAN once every goal is done */
-void goals_update(const input_t *in, int dy);
-void draw_goals(uint16_t *fb);
 
 #endif

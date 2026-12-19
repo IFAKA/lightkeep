@@ -150,7 +150,6 @@ void diary_end(int how)
     trail_end(how);
     fill();
     put();
-    alloc_settle(&R);                                       /* the lead of the visit before, settled by this one */
 }
 
 void diary_why(int why)
@@ -158,7 +157,6 @@ void diary_why(int why)
     if (open_ || !R.seq || why <= DW_NONE || why >= NDW) return;
     R.why = (uint8_t)why;
     put();
-    alloc_why(why);
 }
 
 bool diary_struggled(void) { return !open_ && R.seq && (R.hurts || R.deaths || R.why == DW_HARD); }
@@ -167,13 +165,6 @@ void diary_struggle(int ds)
 {
     if (open_ || !R.seq || ds <= DS_NONE) return;
     R.flags |= ds == DS_MINE ? DF_MINE : DF_UNFAIR;
-    put();
-}
-
-void diary_lead(int lead)
-{
-    if (open_ || !R.seq) return;
-    R.lead = (uint8_t)lead;
     put();
 }
 
