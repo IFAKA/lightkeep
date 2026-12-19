@@ -62,4 +62,6 @@ seasons  build/seasons
 walk     build/walk
 chain    build/chain
 soil     build/soil
+playtest ./playtest.sh check
 @key lint src/lint-ui.sh src/*.c
+@key playtest build/first playtest.sh checks/playtest_report.py src/trail.h src/lightkeep.h

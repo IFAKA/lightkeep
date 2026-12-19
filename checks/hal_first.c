@@ -12,6 +12,9 @@
  *          It reads no map. The game's own goals (G_LOG, G_TABLE, G_PICK1, G_STONE, G_TORCH) stamp each first; the median minute of
  *          each is printed against the table of PLAN 19.8. A land it cannot finish is named.
  *
+ * trail  --seed S --trail PATH: the bot of one land (as above), then it stands where it is, with its torch, until the first dawn;
+ *        the visit's trail (src/trail.c, blob 8, the file build/report --trail and ./playtest.sh read) is written to PATH.
+ *
  * usage: build/first [NSEEDS [BOTSEEDS]]   (exit 1 when a start band fails; the bot's times are reported, not banded)
  */
 #define _POSIX_C_SOURCE 200809L
@@ -284,6 +287,30 @@ static void land(int k, uint32_t seed, bool with_bot, rec_t *r)
     if (with_bot) { r->b = bot(seed, (int)(DUSK_HI * FMIN)); r->has_bot = true; }
 }
 
+/* the bot's visit and its first night, as a trail file (the playtest report's check) */
+static int write_trail(uint32_t seed, const char *path)
+{
+    rec_t r;
+    land(0, seed, true, &r);
+    bool saw_night = false;
+    input_t z; memset(&z, 0, sizeof z);
+    for (int f = 0; f < 20 * 60 * TARGET_FPS; f++) {       /* stands still by its torch: the night is the lesson */
+        runner_sim(z);
+        if (mood.night) saw_night = true;
+        else if (saw_night) break;
+    }
+    for (int i = 0; i < 90; i++) runner_sim(z);            /* the dawn card shows */
+    diary_end(DE_QUIT);
+    trail_flush();
+    FILE *f = fopen(path, "wb");
+    size_t n = svc_blob_size(TRAIL_BLOB);
+    static uint8_t buf[sizeof(trail_hdr_t) + TRAIL_CAP * sizeof(trail_ev_t)];
+    if (!f || n > sizeof buf || !svc_blob_read(TRAIL_BLOB, 0, buf, n)) { printf("trail: cannot write %s\n", path); return 1; }
+    fwrite(buf, 1, n, f); fclose(f);
+    printf("trail: seed %u, %zu bytes to %s\n", seed, n, path);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     bool wide = false; int one = -1;
@@ -295,6 +322,7 @@ int main(int argc, char **argv)
     if (N > MAXN) N = MAXN;
     if (NB > N) NB = N;
     runner_init();
+    for (int i = 1; i + 1 < argc; i++) if (!strcmp(argv[i], "--trail") && one >= 0) return write_trail((uint32_t)one, argv[i + 1]);
     static rec_t rec[MAXN];
     static float v[NQ][MAXN];
     int nproc = (int)sysconf(_SC_NPROCESSORS_ONLN); if (nproc < 1) nproc = 1; if (nproc > 16) nproc = 16;
