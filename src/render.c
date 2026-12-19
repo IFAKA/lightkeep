@@ -67,13 +67,16 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #define FAR_ROCK 3
 #endif
 #ifndef LK_FINE_GOV
-#define LK_FINE_GOV 0                      /* 1: the governor spends detail by region: the centre patch (LK_FINE) is drawn at resolution step LK_FINE_RES whatever the level, and the governor's levels coarsen the rest of the picture; a frame that does not fit with the patch drops it (gov_patch) before it takes the outer band to the coarsest level. 0: the patch is off at level 4 and over, as before */
+#define LK_FINE_GOV 1                      /* 1: the governor spends detail by region: the centre patch (LK_FINE) is drawn at resolution step LK_FINE_RES whatever the level, and the governor's levels coarsen the rest of the picture; a frame that does not fit with the patch drops it (gov_patch) before it takes the outer band to the coarsest level. 0: the patch is off at level 4 and over, as before */
 #endif
 #ifndef LK_FINE_RES
 #define LK_FINE_RES 0                      /* the resolution step (the res of gov_tab) the patch's cells take under LK_FINE_GOV */
 #endif
+#ifndef LK_FINE_DIAG
+#define LK_FINE_DIAG 1                     /* 1: fine_pass traces two of a ray's four pixels (top-left, bottom-right), the other two copy the one in their column: half the retrace */
+#endif
 #ifndef LK_FINE
-#define LK_FINE 0                          /* the centre patch: its width in pixels (its height 3/4 of that), traced at one ray for each pixel over the grid's picture (fine_patch). 0: off */
+#define LK_FINE 32                         /* the centre patch: its width in pixels (its height 3/4 of that), traced at one ray for each pixel over the grid's picture (fine_patch). 0: off; 32 is about a tenth of the screen's width, on while the governor has room */
 #endif
 #ifndef LK_FOVEA_PATCH
 #define LK_FOVEA_PATCH 1                   /* 1: in the outer band of the screen (an ellipse past LK_FOVEA_R percent of the half-diagonal squared) a coarse cell is filled from its corners wherever the four hits are of alike depth, as the governor's level 5 does for the whole picture: the eye sees little at the edge (Guenter 2012) and the fill is the same colours each frame, so it does not flicker; the centre keeps today's rule. 0: off. Not water or a swaying plant (a sway marks few rectangles dirty: marches frame 727). Measured without the governor (prof.sh --flags -DLK_GOV=0): still +1%, walk -4%, turn -7%, tree -11% */
@@ -752,12 +755,19 @@ RSH uint8_t gov_lvl;                           /* the governor's level now (0: t
 static uint8_t gov_lt, gov_res;            /* the level's light drops (LT_*) and resolution step */
 #if LK_FINE_GOV == 1
 #ifndef LK_FINE_P0
-#define LK_FINE_P0 4400                    /* the centre patch's cost before the first frame measured it, in 1024 instructions (walk 4.5 M, tree 8 M of retraced rays) */
+#define LK_FINE_P0 600                     /* the centre patch's cost before the first frame measured it, in 1024 instructions (walk 4.5 M, tree 8 M of retraced rays) */
 #endif
 #ifndef LK_FINE_MAXLVL
-#define LK_FINE_MAXLVL 10                  /* the coarsest level the patch is switched on at (the outer band is rough enough then) */
+#define LK_FINE_MAXLVL 13                  /* the coarsest level the patch is switched on at (the outer band is rough enough then) */
 #endif
 static uint16_t gov_pcw = LK_FINE_P0;      /* what the patch added to the last whole frames it was on in, in 1024 instructions (a running mean) */
+#ifndef LK_FINE_WAIT
+#define LK_FINE_WAIT 45                    /* frames the patch stays off after it was dropped */
+#endif
+#ifndef LK_FINE_SLACK
+#define LK_FINE_SLACK 400                   /* the patch's price is cut by this many 1024 instructions: a frame with the patch may take that much over the budget (the budget keeps room above the measured p95 limit) */
+#endif
+#define FINE_PC() ((uint32_t)(gov_pcw > LK_FINE_SLACK ? gov_pcw - LK_FINE_SLACK : 0) * 1024u)
 static uint32_t gov_patch_t;               /* when the patch was dropped (gov_t): it is not tried again for 150 frames */
 #endif
 static uint8_t gov_far_over;               /* whole frames in a row at the floor over the budget by more than the slack */
@@ -4159,7 +4169,7 @@ void render_gov_step(void)
     if (est + LK_GOV_MARGIN > bud) {                       /* too dear: a coarser level first, the first predicted to fit with the far view in it, or the coarsest at once; the far view is part of the floor and goes only when even that does not fit */
         int t = cur + 1;
 #if LK_FINE_GOV == 1
-        uint32_t pc = gov_patch ? (uint32_t)gov_pcw * 1024u : 0u;   /* (the outer band goes coarser first, the patch stays while the frame can fit with it) */
+        uint32_t pc = gov_patch ? FINE_PC() : 0u;   /* (the outer band goes coarser first, the patch stays while the frame can fit with it) */
         while (t < LK_GOV_MAX && gov_costc(t, cur, (uint32_t)((uint64_t)n * gov_rw[t] / gov_rw[cur])) + FAR_COST(t) + gov_smr + pc + LK_GOV_MARGIN > bud) t++;
         if (gov_patch && gov_costc(t, cur, (uint32_t)((uint64_t)n * gov_rw[t] / gov_rw[cur])) + FAR_COST(t) + gov_smr + pc + LK_GOV_MARGIN > bud) {
             gov_patch = 0; gov_patch_t = gov_t;            /* (no level fits with the patch: it goes, and the levels are those of the picture alone) */
@@ -4176,9 +4186,9 @@ void render_gov_step(void)
         }
     }
 #if LK_FINE_GOV == 1
-    else if (!gov_patch && gov_t - gov_patch_t >= 150) {   /* it fits: the patch on, at the finest level that fits with it (up to LK_FINE_MAXLVL), before any finer level for the band */
+    else if (!gov_patch && gov_t - gov_patch_t >= LK_FINE_WAIT) {   /* it fits: the patch on, at the finest level that fits with it (up to LK_FINE_MAXLVL), before any finer level for the band */
         int t = cur;
-        const uint32_t pc = (uint32_t)gov_pcw * 1024u;
+        const uint32_t pc = FINE_PC();
         while (t <= LK_FINE_MAXLVL && gov_costc(t, cur, (uint32_t)((uint64_t)n * gov_rw[t] / gov_rw[cur])) + FAR_COST(t) + gov_smr + pc + 3 * LK_GOV_MARGIN > bud) t++;
         if (t <= LK_FINE_MAXLVL) { gov_patch = 1; if (t != cur) gov_set(t); gov_hold = 8; }
     }
@@ -4738,6 +4748,28 @@ static LK_HOT __attribute__((noinline)) void fine_pass(uint16_t *fb, int ja, int
             for (int k = 0; vm && k < nvis; k++)
                 if ((vm & (1u << k)) && vis[k].ii1 > ir - 1 && vis[k].ii0 < ir + 2) skip = true;
             if (skip) continue;
+#if LK_FINE_DIAG
+            {   /* two traces for the four pixels (the top-left and the bottom-right); the other two take the colour of the one in their column */
+                uint16_t cv[2]; bool ok[2];
+                for (int d = 0; d < 2; d++) {
+                    const int y = 2 * jr + d, x = 2 * ir + d;
+                    samp_t s;
+                    ok[d] = false;
+                    if (VY + y < plot_y0 || VY + y >= plot_y1) continue;
+                    const float a = cam.tv * (1.0f - (2.0f * (float)y + 1.0f) * (1.0f / LK_VIEW_H));
+                    trace_ab(ir, jr, a, cam.th * ((2.0f * (float)x + 1.0f) * (1.0f / LK_VIEW_W) - 1.0f), false, true, &s);
+                    if (!s.key || s.t >= TCAP || s.wa < 32 || s.b == WATER || (bflag[s.b] & F_CROSS)) continue;
+                    tint_setup(&s);
+                    cv[d] = tinted_body(&s, s.u, s.v, s.t); ok[d] = true;
+                }
+                for (int dy = 0; dy < 2; dy++) {
+                    const int y = 2 * jr + dy;
+                    if (VY + y < plot_y0 || VY + y >= plot_y1) continue;
+                    uint16_t *row = fb + (VY + y) * SCREEN_W + VX;
+                    for (int dx = 0; dx < 2; dx++) if (ok[dx]) row[2 * ir + dx] = cv[dx];
+                }
+            }
+#else
             for (int dy = 0; dy < 2; dy++) {
                 const int y = 2 * jr + dy;
                 if (VY + y < plot_y0 || VY + y >= plot_y1) continue;
@@ -4752,6 +4784,7 @@ static LK_HOT __attribute__((noinline)) void fine_pass(uint16_t *fb, int ja, int
                     row[x] = tinted_body(&s, s.u, s.v, s.t);
                 }
             }
+#endif
         }
     }
 #if LK_FINE_GOV && LK_GOV
