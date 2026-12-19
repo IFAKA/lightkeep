@@ -652,7 +652,8 @@ static uint32_t bag_hash(void)
     for (size_t i = 0; i < sizeof P.inv; i++) h = (h ^ p[i]) * 16777619u;
     return h;
 }
-static void auto_mark(void) { auto_edits = edits_changes; auto_bag = bag_hash(); auto_wait = 0; }
+static bool auto_more;                                     /* a save has started and more regions wait: the next seconds go on at once (no change waits for a quiet moment twice) */
+static void auto_mark(void) { auto_more = false; auto_edits = edits_changes; auto_bag = bag_hash(); auto_wait = 0; }
 void autosave_loaded(void) { auto_mark(); }
 uint32_t save_count;
 
@@ -669,6 +670,7 @@ bool save_now(bool say)                                    /* every save of the 
 static bool save_auto(void)                                /* an autosave: one region of the changes a tick, the slot with the last (a power cut loses at most what the next tick saves) */
 {
     int r = save_world_step(cur_slot);
+    auto_more = r == 2;
     if (r == 1) { save_bad = false; auto_mark(); save_count++; return true; }
     if (r == 2) return true;                               /* (not marked: the next second goes on) */
     trail(TK_SAVE, 0);
@@ -1277,7 +1279,7 @@ static void autosave_tick(void)                            /* once a second in a
     bool quiet = frame - busy_f >= (uint32_t)(AUTO_QUIET_S * TARGET_FPS);
     bool dusk = (int)M.tod / TARGET_FPS == night_start() / TARGET_FPS;
     bool hunted = director_tension() >= AUTO_HUNTED;
-    if ((auto_wait >= AUTO_MAX_S && !hunted) || auto_wait >= AUTO_HUNT_S || (auto_wait >= AUTO_AFTER_S && quiet) || dusk || edits_pressure()) {
+    if ((auto_wait >= AUTO_MAX_S && !hunted) || auto_wait >= AUTO_HUNT_S || (auto_wait >= AUTO_AFTER_S && quiet) || dusk || edits_pressure() || auto_more) {
         hal_before_stall();                                /* (the sound queue full: the flash stops the chip ~45 ms per sector) */
         if (save_auto()) trail(TK_SAVE, 3);
     }

@@ -1251,7 +1251,8 @@ int edits_unsaved(void)                    /* changes (and forgotten cells) the 
     for (size_t i = 0; i < sizeof edirty; i++) n += __builtin_popcount(edirty[i]);
     return n;
 }
-bool edits_pressure(void) { return edits_unsaved() >= LK_EDIT_CAP / 2; }   /* the buffer is half unsaved: save sooner */
+#define DIRTY_MAX (LK_EDIT_CAP / 4)       /* unsaved changes at most: a region save needs its changes, the flash's list and the merge in what is free (2 x (dirty + flash's) <= free), so over a quarter of the table dirty could not be written */
+bool edits_pressure(void) { return edits_unsaved() >= DIRTY_MAX / 2; }   /* the buffer is half of its dirty limit: save sooner */
 
 static bool edit_set(int x, int y, int z, int b)
 {
@@ -1264,6 +1265,7 @@ static bool edit_set(int x, int y, int z, int b)
             return true;
         }
     }
+    if (edits_unsaved() >= DIRTY_MAX && (!ew || edits_flush(1) < 0)) return false;   /* (too many unsaved: one region goes to flash now, a slow frame; if the flash refuses, the change is not made) */
     if (!edit_new(x, y, z, b, true, false)) {      /* the buffer is full: the clean changes go first; else the flash must take the dirty ones */
         if (!evict_clean(x >> 5, z >> 5, false) || !edit_new(x, y, z, b, true, false)) return false;
     }

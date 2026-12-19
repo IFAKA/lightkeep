@@ -160,14 +160,11 @@ int main(int argc, char **argv)
             rsigs_t keys = lr;                              /* the regions the loaded world holds (the window it comes up in is where the slot's player stands: older than the play at the cut) */
             for (int q = 0; q < keys.n && ge >= 0; q++) {
                 long gr = -1;
-                bool seen = false;                          /* a region the play never held since the last load (it came from flash unseen): nothing to hold it to */
                 uint32_t want = sig_of(&lr, keys.r[q].rx, keys.r[q].rz);
                 for (long k = f; k > f - HIST + 1 && k > 0; k--) {
                     const rsigs_t *h = &hist_r[k % HIST];
-                    for (int z = 0; z < h->n; z++) if (h->r[z].rx == keys.r[q].rx && h->r[z].rz == keys.r[q].rz) seen = true;
                     if (sig_of(h, keys.r[q].rx, keys.r[q].rz) == want) { gr = k; break; }
                 }
-                if (gr < 0 && !seen) continue;
                 if (gr < 0) { ge = -1; printf("  region %d,%d: loaded %u changes\n", keys.r[q].rx, keys.r[q].rz, lr.r[q].n); break; }
                 if (gr < ge) ge = gr;
             }
