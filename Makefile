@@ -29,7 +29,7 @@ V_plain :=
 V_tb    := -DLK_DEV $(LKD) $(LKT) $(LK)
 V_t     := -DLK_EDIT_CAP=16384 $(V_tb)
 V_ts    := -DLK_EDIT_CAP=4096 -DSVC_REG_POOL=16384 $(V_tb)
-V_tg    := -DLK_EDIT_CAP=4096 $(V_tb)
+V_tg    := -DLK_EDIT_CAP=2560 $(V_tb)
 # the test build also taps START / SELECT now and then, so menus are exercised
 V_tm    := -DTEST_MENU_BUTTONS $(V_tg)
 # same, with 40-second days starting at dusk: nights, monsters and torches get tested

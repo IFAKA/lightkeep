@@ -65,7 +65,7 @@
 #define LK_MOUSE_SENS 0.0035f
 #endif
 #ifndef LK_EDIT_CAP                        /* changes in RAM (6 B each): the regions the window touches and every change not saved yet; the rest is on flash (PLAN 19.9 step 12b) */
-#define LK_EDIT_CAP 4096
+#define LK_EDIT_CAP 2560
 #endif
 _Static_assert(LK_EDIT_CAP < 65536, "edit indices are 16-bit (hash chains, the save's change records)");
 
@@ -75,7 +75,7 @@ _Static_assert(LK_EDIT_CAP < 65536, "edit indices are 16-bit (hash chains, the s
 #define VY     ((SCREEN_H - LK_VIEW_H) / 2)
 
 #ifndef WIN                                /* columns kept in RAM per axis (the map tool keeps more) */
-#define WIN    40
+#define WIN 44
 #endif
 #define WH     128                         /* world height */
 #define BUILD_TOP (WH - 6)                 /* highest placeable y + 1: the eye stays below WH */
