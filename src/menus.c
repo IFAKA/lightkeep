@@ -562,12 +562,6 @@ static int build_options(const char **title)
         ui_fmt(info[3], 40, "SHOW YOUR FRIENDS!");
         break;
     }
-    case SC_SEEYA:                                     /* after a quit: the world is saved, the title waits one press away */
-        *title = "SEE YOU SOON!";
-        ui_fmt(opt[n++], 32, "OK");
-        ui_fmt(info[0], 40, "YOUR WORLD IS SAVED");
-        ui_fmt(info[1], 40, "THE LIGHT STAYS ON");
-        break;
     case SC_REST: {
         *title = "TIME TO REST!";
         ui_fmt(opt[n++], 32, "OK");
@@ -778,7 +772,6 @@ static void list_select(int i)
         else quit_to_title_fade();
         break;
     case SC_DAILY: quit_to_title_fade(); break;
-    case SC_SEEYA: menu_open(SC_TITLE, 0); break;
     case SC_REST:
         if (i == 0) { if (in_world) quit_to_title_fade(); else menu_open(SC_TITLE, 0); }
         if (i == 1) entry_open(E_PIN_BONUS, 0);
@@ -796,7 +789,6 @@ static void list_back(void)
         break;
     case SC_PAUSE: case SC_GIFT: case SC_TRAVEL: close_menu(); break;
     case SC_BYE: quit_to_title_fade(); break;
-    case SC_SEEYA: menu_open(SC_TITLE, 0); break;
     default: break;
     }
 }
@@ -967,6 +959,7 @@ void menu_update(const input_t *in)
     hotel_key_pick_take();                                 /* (a key 1..5 pressed under a menu is not kept for later) */
     if (hotel_toggle(scr, in)) return;                     /* the button that opened a screen closes it (before the screen reads its buttons) */
 #endif
+    if (scr == SC_SEEYA) { if (in->pressed) menu_open(SC_TITLE, 0); return; }   /* after a quit: the wallpaper, any button leaves it */
     if (scr == SC_CAMERA) { photo_update(in, 0, 0); return; }   /* moves while held: no key repeat */
     nav(in, &dx, &dy);
     if (scr == SC_PHOTOS && mig_slot) {                    /* drawn once, its world made: that was its preview */
@@ -1048,6 +1041,7 @@ static void render_panel(uint16_t *fb)
     if (scr == SC_WARDROBE) { draw_wardrobe(fb); return; }
     if (scr == SC_PLACES) { places_render(fb); return; }
     if (menu_shows_view()) { photo_render(fb); return; }
+    if (scr == SC_SEEYA) return;                           /* the wallpaper: the title's picture and logo, no panel */
     const char *t;
     int n = build_options(&t);
     rect_t r = list_rect();

@@ -363,7 +363,7 @@ int main(int argc, char **argv)
 
     /* title side: slots, a world code, settings, parents, rest (KEEPER: today's race is cut) */
     quit_to_title();
-    idle(2);
+    idle(60);                                                  /* (it comes up out of the dark) */
     shot("27-seeya");
     tap(BTN_A); idle(2);
     shot("28-title");
