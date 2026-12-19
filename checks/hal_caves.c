@@ -131,8 +131,8 @@ static void live_checks(int seeds)
                     }
                 }
                 if (ph == 0)
-                    for (int gz = oz / DEN_G + 1; gz < (oz + WIN) / DEN_G - 1; gz++)
-                        for (int gx = ox / DEN_G + 1; gx < (ox + WIN) / DEN_G - 1; gx++) {
+                    for (int gz = (oz + 3 + DEN_G - 1) / DEN_G; gz <= (oz + WIN - 16) / DEN_G; gz++)   /* (every square dens_square can see whole: x0 - 3 .. x0 + DEN_G + 3 inside the window) */
+                        for (int gx = (ox + 3 + DEN_G - 1) / DEN_G; gx <= (ox + WIN - 16) / DEN_G; gx++) {
                             den_t d;
                             int mx = 0, mz = 0, size = 0;
                             for (int dz = 0; dz < DEN_G && !size; dz += 2)

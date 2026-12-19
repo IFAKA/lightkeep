@@ -7,9 +7,9 @@
 /* ---------- world (world.c) ---------- */
 /* An edit names its 16x16 chunk (edit_cx/cz[ch], the chunk's corner / 16) and its
  * column in it (xz: x's low 4 bits high, z's low); read x, z with edit_x, edit_z. */
-typedef struct { uint16_t next; uint8_t b, xz; uint16_t y : 6, ch : 10; } edit_t;
-_Static_assert(sizeof(edit_t) == 6 && WH <= 64, "an edit is 6 bytes: y in 6 bits");
-#define EDIT_CHUNKS 1024                   /* chunks holding edits at once (ch's 10 bits) */
+typedef struct { uint16_t next; uint8_t b, xz; uint16_t y : 7, ch : 9; } edit_t;
+_Static_assert(sizeof(edit_t) == 6 && WH <= 128, "an edit is 6 bytes: y in 7 bits");
+#define EDIT_CHUNKS 512                    /* chunks holding edits at once (ch's 9 bits) */
 extern int16_t edit_cx[EDIT_CHUNKS], edit_cz[EDIT_CHUNKS];
 static inline int edit_x(const edit_t *e) { return edit_cx[e->ch] * 16 + (e->xz >> 4); }
 static inline int edit_z(const edit_t *e) { return edit_cz[e->ch] * 16 + (e->xz & 15); }
