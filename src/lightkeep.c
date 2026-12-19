@@ -1299,6 +1299,16 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
 
 /* ---------- the game ---------- */
 
+/* Power on lands in the world played last (the first boot, a deleted world or the daily limit: the title). */
+static bool boot_world(void)
+{
+    meta_t m;
+    int slot = S.last_slot;
+    if (slot < 1 || slot >= SVC_SLOTS || !slot_info(slot, &m) || play_time_up()) return false;
+    start_world(slot, -1);                                 /* (arrive_t: the fade-in) */
+    return in_world;
+}
+
 void game_init(void)
 {
     render_init();
@@ -1322,6 +1332,7 @@ void game_init(void)
 #ifdef LK_DEV
     else if (dev_autostart()) start_world(-1, MODE_SURVIVAL);   /* developer: LK_DEV_START=1 skips the title (./dev.sh play): an unsaved survival world */
 #endif
+    else if (boot_world()) { /* power on: straight into the world played last, standing where you stopped */ }
     else {
         load_title_world();
         menu_open(SC_TITLE, 0);

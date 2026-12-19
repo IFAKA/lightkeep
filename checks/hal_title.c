@@ -230,10 +230,31 @@ int main(int argc, char **argv)
     check(in_world && cur_slot == 1, "world 1 continues from the title");
     check(dist2(pe.x, pe.z, P.x, P.z) < 0.01f && dist2(P.x, P.z, px, pz) < 1.0f, "the view is the player's again, where they left");
 
+    /* power on: with a saved world, boot goes into it by itself (no button), standing where it was left */
+    {
+        float qx = P.x, qy = P.y, qz = P.z;
+        save_now(true);
+        settings_save();
+        runner_init();                                     /* a reboot: RAM gone, the flash stays */
+        int n = 0;
+        while (scr != SC_PLAY && n < 30) { idle(1); n++; }
+        char m[96];
+        snprintf(m, sizeof m, "power on lands in the saved world, no button (%d frames)", n);
+        check(in_world && cur_slot == 1 && scr == SC_PLAY && n <= 1, m);
+        snprintf(m, sizeof m, "power on: where it was left (%.2f blocks away)", (double)sqrtf(dist2(P.x, P.z, qx, qz) + (P.y - qy) * (P.y - qy)));
+        check(dist2(P.x, P.z, qx, qz) < 1.0f && (P.y - qy) * (P.y - qy) < 4.0f, m);
+        check(!menu_in_game() || scr == SC_PLAY, "power on: no menu in front");
+        idle(TARGET_FPS);
+        shot("t25-power-on");
+    }
+
     /* the last world deleted: the stock title again */
     quit_and_press();
     svc_erase(1);
     quit_and_press();
+    runner_init();                                         /* a reboot with no world left: the title */
+    idle(2);
+    check(!in_world && scr == SC_TITLE, "power on with no world: the title");
     idle(TARGET_FPS * 4);
     view_eye(&e1);
     check(!in_world && nedits == 0, "a deleted last world: the stock title");
