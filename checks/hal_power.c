@@ -40,20 +40,51 @@ static bool hunted[4096];                              /* per tick of history: t
 static uint32_t rng = 1;
 static uint32_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
 
-static uint32_t hist[HIST];                            /* hist[t % HIST]: the hash of what a save would hold at the end of tick t */
+static uint32_t hist[HIST], hist_b[HIST];                            /* hist[t % HIST]: the hash of what a save would hold at the end of tick t */
 static long tick;                                      /* ticks played (30 a second), across the power cuts */
 
-static uint32_t state_sig(void)                        /* the edit table and the bag: what a save keeps (not where you stand) */
+/* The changes and the bag are two writes (the regions, then the slot): a cut between them leaves the changes of one save with the bag of the one
+ * before, so each is held against its own history. The changes are hashed in no order (the table is a cache: its order is not the world's). */
+static uint32_t edits_sig(void)
 {
-    uint32_t h = 2166136261u ^ (uint32_t)nedits;
+    uint32_t h = (uint32_t)nedits * 2654435761u, s = 0;
     for (int i = 0; i < nedits; i++) {
-        h = (h ^ (uint32_t)edit_x(&edits[i])) * 16777619u; h = (h ^ (uint32_t)edit_z(&edits[i])) * 16777619u;
-        h = (h ^ edits[i].y) * 16777619u;                h = (h ^ edits[i].b) * 16777619u;
+        uint32_t e = 2166136261u;
+        e = (e ^ (uint32_t)edit_x(&edits[i])) * 16777619u; e = (e ^ (uint32_t)edit_z(&edits[i])) * 16777619u;
+        e = (e ^ edits[i].y) * 16777619u;                  e = (e ^ edits[i].b) * 16777619u;
+        e ^= e >> 15; e *= 2246822519u; e ^= e >> 13;
+        s += e;
     }
+    return h ^ s;
+}
+/* A save writes one region a tick: after a cut each region is as of its own save, so the changes are held region by region. */
+#define NREG 64
+typedef struct { int rx, rz; uint32_t sig, n; } rsig_t;
+typedef struct { int n; rsig_t r[NREG]; } rsigs_t;
+static void region_sigs(rsigs_t *o)
+{
+    o->n = 0;
+    for (int i = 0; i < nedits; i++) {
+        int rx = edit_x(&edits[i]) >> 5, rz = edit_z(&edits[i]) >> 5, k;
+        for (k = 0; k < o->n; k++) if (o->r[k].rx == rx && o->r[k].rz == rz) break;
+        if (k == o->n) { if (o->n == NREG) continue; o->r[o->n++] = (rsig_t){rx, rz, 0, 0}; }
+        uint32_t e = 2166136261u;
+        e = (e ^ (uint32_t)edit_x(&edits[i])) * 16777619u; e = (e ^ (uint32_t)edit_z(&edits[i])) * 16777619u;
+        e = (e ^ edits[i].y) * 16777619u;                  e = (e ^ edits[i].b) * 16777619u;
+        e ^= e >> 15; e *= 2246822519u; e ^= e >> 13;
+        o->r[k].sig += e; o->r[k].n++;
+    }
+}
+static uint32_t sig_of(const rsigs_t *o, int rx, int rz) { for (int k = 0; k < o->n; k++) if (o->r[k].rx == rx && o->r[k].rz == rz) return o->r[k].sig; return 0; }
+static rsigs_t hist_r[4096];
+static uint32_t bag_sig(void)
+{
+    uint32_t h = 2166136261u;
     const uint8_t *p = (const uint8_t *)P.inv;
     for (size_t i = 0; i < sizeof P.inv; i++) h = (h ^ p[i]) * 16777619u;
     return h;
 }
+static uint32_t state_sig(void) { return edits_sig() * 31u ^ bag_sig(); }
 
 static uint32_t erases_now(void) { return fs_stats().writes; }   /* sectors written: each one takes a sector to erase in the end (the store rotates through all of them) */
 static uint32_t total_writes, cost_ticks, cost_saves;   /* over the ticks with a healthy store */
@@ -77,7 +108,7 @@ static void play_tick(void)
     runner_sim(in);
     tick++;
     if (fsim_budget < 0) { total_writes += fs_stats().writes - w0; cost_ticks++; cost_saves += save_count - sv; }
-    hist[tick % HIST] = state_sig();
+    hist[tick % HIST] = state_sig(); region_sigs(&hist_r[tick % HIST]); hist_b[tick % HIST] = bag_sig();
     hunted[tick % HIST] = director_tension() >= 4000;
     if (save_count != sv && fsim_budget < 0) {            /* a save in this tick (not a cut one): what it cost the flash */
         uint32_t e = erases_now() - e0, p = (uint32_t)(svc_written / FS_PAGE) - p0;
@@ -121,10 +152,28 @@ int main(int argc, char **argv)
         bool same = in_world && M.seed == seed0 && scr == SC_PLAY;
         CHECK(same, "round %d: the world did not load (in_world %d seed %u of %u)", r, in_world, M.seed, seed0);
         if (!same) break;
-        uint32_t loaded = state_sig();
-        long g = -1;
-        for (long k = f; k > f - HIST + 1 && k > 0; k--) if (hist[k % HIST] == loaded) { g = k; break; }
-        CHECK(g >= 0, "round %d: the loaded world is a state the play never had (a mix of two saves?)", r);
+        uint32_t loaded = state_sig(), lb = bag_sig();
+        rsigs_t lr; region_sigs(&lr);
+        long g = -1, ge = f, gb = -1;                       /* ge: the oldest save any region is as of */
+        for (long k = f; k > f - HIST + 1 && k > 0; k--) if (hist_b[k % HIST] == lb) { gb = k; break; }
+        {
+            rsigs_t keys = lr;                              /* the regions the loaded world holds (the window it comes up in is where the slot's player stands: older than the play at the cut) */
+            for (int q = 0; q < keys.n && ge >= 0; q++) {
+                long gr = -1;
+                bool seen = false;                          /* a region the play never held since the last load (it came from flash unseen): nothing to hold it to */
+                uint32_t want = sig_of(&lr, keys.r[q].rx, keys.r[q].rz);
+                for (long k = f; k > f - HIST + 1 && k > 0; k--) {
+                    const rsigs_t *h = &hist_r[k % HIST];
+                    for (int z = 0; z < h->n; z++) if (h->r[z].rx == keys.r[q].rx && h->r[z].rz == keys.r[q].rz) seen = true;
+                    if (sig_of(h, keys.r[q].rx, keys.r[q].rz) == want) { gr = k; break; }
+                }
+                if (gr < 0 && !seen) continue;
+                if (gr < 0) { ge = -1; printf("  region %d,%d: loaded %u changes\n", keys.r[q].rx, keys.r[q].rz, lr.r[q].n); break; }
+                if (gr < ge) ge = gr;
+            }
+        }
+        if (ge >= 0 && gb >= 0) g = ge < gb ? ge : gb;     /* (the older of the two: what the play lost) */
+        CHECK(g >= 0, "round %d: the loaded world is a state the play never had (changes %s, bag %s; table %d)", r, ge >= 0 ? "ok" : "NEVER", gb >= 0 ? "ok" : "NEVER", nedits);
         if (g >= 0) {
             long lost = f - g;                          /* from the first change the slot lacks to the cut */
             if (lost > worst_lost) worst_lost = lost;
@@ -132,7 +181,7 @@ int main(int argc, char **argv)
             for (long k = g; k <= f; k++) if (hunted[k % HIST]) { lim = HUNT_LIMIT_S; hunt_rounds++; break; }
             CHECK(lost <= lim * TARGET_FPS, "round %d: %.1f s of play lost (limit %d s%s)", r, (double)lost / TARGET_FPS, lim, lim == LIMIT_S ? "" : ", hunted");
         }
-        hist[tick % HIST] = loaded;                     /* from here the loaded world is the truth */
+        hist[tick % HIST] = loaded; hist_r[tick % HIST] = lr; hist_b[tick % HIST] = lb;   /* from here the loaded world is the truth */
         play(2);
     }
     double mins = (double)cost_ticks / TARGET_FPS / 60.0;
@@ -146,7 +195,7 @@ int main(int argc, char **argv)
     play(30);
     set_block(ffloor(P.x) + 2, colh_at(ffloor(P.x) + 2, ffloor(P.z)), ffloor(P.z), COBBLE);
     inv_add(I_APPLE, 3);
-    uint32_t want = state_sig(), sv0 = save_count;
+    rsigs_t want_r; region_sigs(&want_r); uint32_t want_b = bag_sig(), sv0 = save_count;
     input_t st; memset(&st, 0, sizeof st);
     st.held = BTN_START;
     for (int i = 0; i < 2 * TARGET_FPS - 1; i++) { st.pressed = i == 0 ? BTN_START : 0; runner_sim(st); }
@@ -156,7 +205,9 @@ int main(int argc, char **argv)
     CHECK(save_count > sv0, "START held for 2 s saved the world");
     fsim_reboot(); save_bad = false;
     start_world(1, -1);
-    CHECK(in_world && state_sig() == want, "after START held 2 s the slot holds every change (power cut right then loses nothing)");
+    bool same_all = in_world && bag_sig() == want_b;
+    { rsigs_t now; region_sigs(&now); for (int q = 0; q < now.n; q++) if (now.r[q].sig != sig_of(&want_r, now.r[q].rx, now.r[q].rz)) same_all = false; }   /* (the regions the world came up with) */
+    CHECK(same_all, "after START held 2 s the slot holds every change (power cut right then loses nothing)");
     /* a tap only pauses */
     play(30);
     st.held = BTN_START; st.pressed = BTN_START; runner_sim(st);

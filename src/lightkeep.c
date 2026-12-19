@@ -666,6 +666,17 @@ bool save_now(bool say)                                    /* every save of the 
     return false;
 }
 
+static bool save_auto(void)                                /* an autosave: one region of the changes a tick, the slot with the last (a power cut loses at most what the next tick saves) */
+{
+    int r = save_world_step(cur_slot);
+    if (r == 1) { save_bad = false; auto_mark(); save_count++; return true; }
+    if (r == 2) return true;                               /* (not marked: the next second goes on) */
+    trail(TK_SAVE, 0);
+    if (!save_bad) toast("COULD NOT SAVE", "FREE SPACE AND TRY AGAIN");   /* told: a refused save has no body in the world (once, not each try) */
+    save_bad = true;
+    return false;
+}
+
 void quit_to_title(void)
 {
     hal_before_stall();                                    /* (the same: the save and the title's load) */
@@ -1266,9 +1277,9 @@ static void autosave_tick(void)                            /* once a second in a
     bool quiet = frame - busy_f >= (uint32_t)(AUTO_QUIET_S * TARGET_FPS);
     bool dusk = (int)M.tod / TARGET_FPS == night_start() / TARGET_FPS;
     bool hunted = director_tension() >= AUTO_HUNTED;
-    if ((auto_wait >= AUTO_MAX_S && !hunted) || auto_wait >= AUTO_HUNT_S || (auto_wait >= AUTO_AFTER_S && quiet) || dusk) {
+    if ((auto_wait >= AUTO_MAX_S && !hunted) || auto_wait >= AUTO_HUNT_S || (auto_wait >= AUTO_AFTER_S && quiet) || dusk || edits_pressure()) {
         hal_before_stall();                                /* (the sound queue full: the flash stops the chip ~45 ms per sector) */
-        if (save_now(false)) trail(TK_SAVE, 3);
+        if (save_auto()) trail(TK_SAVE, 3);
     }
 }
 

@@ -339,11 +339,19 @@ void cell_clear(int x, int y, int z, bool keep_edit);   /* back to air, in the w
 void door_set_state(int x, int y, int z, int s);   /* a door's new state, both halves (y: either) */
 void door_remove(int x, int y, int z);             /* both halves to air (y: either) */
 edit_t *edit_find(int x, int y, int z);    /* the edit of a cell, 0 = none */
-void edits_rebuild(void);                  /* after loading the edit array */
+bool edits_dirty_any(void);                /* a change or a forgotten cell the flash lacks */
+int  edits_unsaved(void);                  /* how many */
+bool edits_pressure(void);                 /* the buffer is half unsaved: save sooner */
+int  edits_flush(int max);                 /* write up to max regions with unsaved changes (0: all): -1 refused, 1 more left, 0 none */
+bool edits_bound(int slot);
+void edits_bind(int slot);                 /* the table's regions on flash are this slot's (a new world: every change is written again) */
+void edits_world(int slot);                /* a world just loaded from this slot */
+bool edits_import(int slot, edit_t *t, int n);   /* an old save's log of n changes, written into the slot's regions */
+extern uint32_t region_saves;              /* regions written since start */
+extern bool edits_nostore;                 /* the flash refused the last region */
 void edit_changed(const edit_t *e);        /* an edit was added or changed in place: the next save writes it */
 bool edit_dirty(int i);                    /* changed since the last save */
 extern uint32_t edits_changes;            /* counts edit_changed calls (never reset) */
-void edits_saved(void);                    /* the save has every change */
 void grow_tree(int x, int y, int z);
 void world_tick(uint32_t frame);           /* crops, saplings and flowing water */
 void water_flow(int x, int y, int z, float *fx, float *fz);   /* which way the water in a cell runs (unit, 0 = still) */

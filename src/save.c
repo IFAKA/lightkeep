@@ -8,22 +8,20 @@
  */
 #include "lightkeep.h"
 
-#define SAVE_MAGIC  0x34485856u            /* "VXH4": the edits in the world's log; no dungeon, ruin or kit records */
+#define SAVE_MAGIC  0x35485856u            /* "VXH5": the changes are on flash in regions (world.c); no edit log */
+#define SAVE_MAGIC4 0x34485856u            /* "VXH4": the edits in the world's log; no dungeon, ruin or kit records (still read: imported into regions) */
 #define SAVE_MAGIC3 0x33485856u            /* "VXH3": the same, with the dungeon (164 B), kit (136 B) and ruin (132 B) records (still read, skipped) */
 #define SAVE_MAGIC2 0x32485856u            /* "VXH2": the edits inside (still read) */
 #define SET_MAGIC   0x32545356u            /* "VST2": album, parents */
 
-/* A world's edits live in one of its two logs (blobs), which take turns: a snapshot of the whole
- * table, then the changes of each later save appended after it. A save writes only what changed
- * since the last one (a few hundred bytes, not the table: erasing flash stops the game); the
- * header in the slot file, replaced last, says where the log ends, so a cut leaves the last save.
- * When the changes outgrow the snapshot, a save writes a new snapshot into the other log. */
+/* A world's changes are on flash in regions (world.c: each 32 x 32 columns, written whole, all or nothing). Older saves (VXH2-4) kept them in one
+ * of two logs (blobs), read here and written into regions at the first load; the log goes after the first save in the new layout. */
 #define ELB(s, k) (4 * SVC_SLOTS + 2 * (s) + (k))
-typedef struct { int16_t x, z; uint8_t y, b; } erec_t;    /* an edit on flash */
+#define OLD_EDIT_CAP 16384                  /* the old table's size: an old save holds up to this many */
+typedef struct { int16_t x, z; uint8_t y, b; } erec_t;    /* an edit in an old log */
 typedef struct { uint16_t i; erec_t e; } echg_t;          /* a change: edit i is now e */
 typedef struct { int16_t x, z; uint8_t y, b; uint16_t next; } edit2_t;   /* an edit in a VXH2 slot (the old table, as it was in RAM) */
 _Static_assert(sizeof(erec_t) == 6 && sizeof(echg_t) == 8 && 6 * SVC_SLOTS <= SVC_BLOBS, "the logs' records");
-#define LOG_CAP (192 * 1024)                /* a log never grows past this: a new snapshot first */
 
 typedef struct {
     uint32_t magic, size, nedits;
@@ -37,15 +35,16 @@ typedef struct {
     uint32_t    log, snap, len;            /* VXH3: log 0/1, its first snap edits, its length in bytes */
 } save_hdr_t;
 
-static struct { uint32_t log, snap, len; } L;   /* the open world's log as last saved; len 0 = none yet */
+static bool old_logs = true;                /* the slot may hold an old log to erase after the next save in the new layout */
 
-void save_forget(void) { memset(&L, 0, sizeof L); }    /* another world: its first save writes a snapshot */
+void save_forget(void) { old_logs = true; }    /* another world */
 
 void save_erase(int slot)
 {
     svc_erase(slot);
     svc_blob_erase(ELB(slot, 0));
     svc_blob_erase(ELB(slot, 1));
+    svc_region_erase(slot);
 }
 
 /* Edits 0..snap-1 from the snapshot, then the changes up to len, into t. */
@@ -59,7 +58,7 @@ static int kept_block(int b)
 static bool read_log(int slot, uint32_t log, uint32_t snap, uint32_t len, edit_t *t)
 {
     int b = ELB(slot, log);
-    if (log > 1 || snap > LK_EDIT_CAP || len > svc_blob_size(b) || len < snap * sizeof(erec_t) ||
+    if (log > 1 || snap > OLD_EDIT_CAP || len > svc_blob_size(b) || len < snap * sizeof(erec_t) ||
         (len - snap * sizeof(erec_t)) % sizeof(echg_t)) return false;
     erec_t r[64];
     for (uint32_t i = 0; i < snap; i += 64) {
@@ -72,101 +71,59 @@ static bool read_log(int slot, uint32_t log, uint32_t snap, uint32_t len, edit_t
         size_t k = (len - off) / sizeof(echg_t) < 64 ? (len - off) / sizeof(echg_t) : 64;
         if (!svc_blob_read(b, off, c, k * sizeof(echg_t))) return false;
         for (size_t j = 0; j < k; j++)
-            if (c[j].i < LK_EDIT_CAP && !edit_pack(&t[c[j].i], c[j].e.x, c[j].e.y, c[j].e.z, kept_block(c[j].e.b))) return false;
+            if (c[j].i < OLD_EDIT_CAP && !edit_pack(&t[c[j].i], c[j].e.x, c[j].e.y, c[j].e.z, kept_block(c[j].e.b))) return false;
         off += k * sizeof(echg_t);
     }
     return true;
 }
 
-#ifdef SAVE_VERIFY                          /* test builds: what was saved reads back as the table */
-#include <stdio.h>
-#include <stdlib.h>
-static void verify(int slot)
-{
-    static edit_t t[LK_EDIT_CAP];
-    if (!read_log(slot, L.log, L.snap, L.len, t)) { fprintf(stderr, "save verify: the log does not read\n"); abort(); }
-    for (int i = 0; i < nedits; i++)
-        if (edit_x(&t[i]) != edit_x(&edits[i]) || edit_z(&t[i]) != edit_z(&edits[i]) || t[i].y != edits[i].y || t[i].b != kept_block(edits[i].b)) {
-            fprintf(stderr, "save verify: edit %d of %d saved wrong (a change not marked?)\n", i, nedits);
-            abort();
-        }
-    edits_rebuild();                       /* t held the chunks too: count them again */
-}
-#endif
-
-/* Write the changes (or a new snapshot) to the log, sync it; the slot is not touched yet. */
-static bool write_log(int slot, uint32_t *log, uint32_t *snap, uint32_t *len)
-{
-    size_t ndirty = 0;
-    for (int i = 0; i < nedits; i++) ndirty += edit_dirty(i);
-    size_t add = ndirty * sizeof(echg_t), snap_bytes = L.snap * sizeof(erec_t);
-    bool fresh = L.len == 0;
-    if (fresh || L.len + add > LOG_CAP || L.len - snap_bytes + add > snap_bytes + 16384) {   /* a new snapshot */
-        *log = fresh ? 0 : L.log ^ 1;
-        int b = ELB(slot, *log);
-        svc_blob_erase(b);
-        if (fresh) svc_blob_erase(ELB(slot, 1));
-        erec_t r[64];
-        for (int i = 0; i < nedits; i += 64) {
-            int k = nedits - i < 64 ? nedits - i : 64;
-            for (int j = 0; j < k; j++) r[j] = (erec_t){edit_x(&edits[i + j]), edit_z(&edits[i + j]), edits[i + j].y, edits[i + j].b};
-            if (!svc_blob_write(b, (size_t)i * sizeof(erec_t), r, (size_t)k * sizeof(erec_t))) return false;
-        }
-        *snap = (uint32_t)nedits;
-        *len = (uint32_t)(nedits * sizeof(erec_t));
-        return svc_blob_sync(b);
-    }
-    *log = L.log; *snap = L.snap; *len = L.len;               /* append the changes */
-    int b = ELB(slot, *log);
-    echg_t c[64];
-    int k = 0;
-    for (int i = 0; i <= nedits; i++) {
-        if (i < nedits && edit_dirty(i)) c[k++] = (echg_t){(uint16_t)i, {edit_x(&edits[i]), edit_z(&edits[i]), edits[i].y, edits[i].b}};
-        if (k == 64 || (i == nedits && k)) {
-            if (!svc_blob_write(b, *len, c, (size_t)k * sizeof(echg_t))) return false;
-            *len += (uint32_t)(k * sizeof(echg_t));
-            k = 0;
-        }
-    }
-    return svc_blob_sync(b);
-}
-
 static bool zero_old(size_t len);
 
-bool save_world(int slot)
+static bool write_slot(int slot)           /* the slot: header, player, bag, graves, places; the changes are on flash before */
 {
-    if (slot < 1 || slot >= SVC_SLOTS) return false;
     save_hdr_t h;
     memset(&h, 0, sizeof h);
-    h.h.magic = SAVE_MAGIC; h.h.size = sizeof h; h.h.nedits = (uint32_t)nedits;
+    h.h.magic = SAVE_MAGIC; h.h.size = sizeof h;
     h.h.m = M; h.h.m.last_today = svc_today();
     h.h.x = P.x; h.h.y = P.y; h.h.z = P.z; h.h.yaw = P.yaw; h.h.pitch = P.pitch;
     h.h.hp = (int16_t)P.hp; h.h.food = (int16_t)P.food;
     memcpy(h.h.inv, P.inv, sizeof h.h.inv);
-    if (!write_log(slot, &h.log, &h.snap, &h.len)) return false;
     if (!svc_save_open(slot)) return false;
     if (!svc_save_write(&h, sizeof h) || !svc_save_write(graves, sizeof graves) || !guide_save() || !zero_old(136) || !sky_save() || !zero_old(388 + 28 + 1136 + 280 + 50) || !fish_save() || !eco_save()) {
         svc_save_close();
         return false;
     }
     if (!svc_save_close()) return false;
-    if (h.log != L.log && L.len) svc_blob_erase(ELB(slot, L.log));   /* the old log, now that the slot points past it */
-    L.log = h.log; L.snap = h.snap; L.len = h.len;
-    edits_saved();
-#ifdef SAVE_VERIFY
-    verify(slot);
-#endif
+    if (old_logs) { svc_blob_erase(ELB(slot, 0)); svc_blob_erase(ELB(slot, 1)); old_logs = false; }   /* (the slot no longer points at an old log) */
     return true;
 }
 
+bool save_world(int slot)                  /* everything: every region with unsaved changes, then the slot */
+{
+    if (slot < 1 || slot >= SVC_SLOTS) return false;
+    edits_bind(slot);
+    if (edits_flush(0) < 0) return false;
+    return write_slot(slot);
+}
+
+int save_world_step(int slot)              /* one region of the unsaved changes; with the last one (or none left), the slot too. 0 refused, 1 saved, 2 more to come */
+{
+    if (slot < 1 || slot >= SVC_SLOTS) return 0;
+    edits_bind(slot);
+    int r = edits_flush(1);
+    if (r < 0) return 0;
+    if (r > 0) return 2;
+    return write_slot(slot) ? 1 : 0;
+}
+
 /* A VXH2 slot's edits, read in the old layout. */
-static bool read_edits2(uint32_t n)
+static bool read_edits2(uint32_t n, edit_t *t)
 {
     edit2_t r[64];
     for (uint32_t i = 0; i < n; i += 64) {
         uint32_t k = n - i < 64 ? n - i : 64;
         if (!svc_load_read(r, k * sizeof r[0])) return false;
-        for (uint32_t j = 0; j < k; j++) if (!edit_pack(&edits[i + j], r[j].x, r[j].y, r[j].z, kept_block(r[j].b))) return false;
+        for (uint32_t j = 0; j < k; j++) if (!edit_pack(&t[i + j], r[j].x, r[j].y, r[j].z, kept_block(r[j].b))) return false;
     }
     return true;
 }
@@ -176,10 +133,10 @@ static size_t read_hdr(int slot, save_hdr_t *h, size_t *n)
 {
     *n = svc_load_open(slot);
     memset(h, 0, sizeof *h);
-    if (*n < sizeof h->h || !svc_load_read(&h->h, sizeof h->h) || h->h.nedits > LK_EDIT_CAP) return 0;
+    if (*n < sizeof h->h || !svc_load_read(&h->h, sizeof h->h) || h->h.nedits > OLD_EDIT_CAP) return 0;
     if (h->h.magic == SAVE_MAGIC2 && h->h.size == sizeof h->h && *n >= sizeof h->h + h->h.nedits * sizeof(edit2_t))
         return sizeof h->h + h->h.nedits * sizeof(edit2_t);
-    if ((h->h.magic == SAVE_MAGIC || h->h.magic == SAVE_MAGIC3) && h->h.size == sizeof *h && *n >= sizeof *h &&
+    if ((h->h.magic == SAVE_MAGIC || h->h.magic == SAVE_MAGIC4 || h->h.magic == SAVE_MAGIC3) && h->h.size == sizeof *h && *n >= sizeof *h &&
         svc_load_read(&h->log, sizeof *h - sizeof h->h)) return sizeof *h;
     return 0;
 }
@@ -226,8 +183,15 @@ bool load_world(int slot)
     size_t n, at = read_hdr(slot, &hh, &n);
     if (!at) return false;
     save_hdr2_t h = hh.h;
-    edit_chunks_free();                    /* the edits about to be read take the chunks */
-    if (h.magic == SAVE_MAGIC2 ? !read_edits2(h.nedits) : !read_log(slot, hh.log, hh.snap, hh.len, edits)) return false;
+    bool old = h.magic != SAVE_MAGIC;
+    if (old) {                             /* an older save: its changes are read into the (idle) window's memory, then written into regions */
+        _Static_assert(OLD_EDIT_CAP * sizeof(edit_t) <= sizeof vox, "the old table fits the window's memory");
+        edit_chunks_free();                /* the edits about to be read take the chunks */
+        edit_t *t = (edit_t *)vox;
+        if (h.magic == SAVE_MAGIC2 ? !read_edits2(h.nedits, t) : !read_log(slot, hh.log, hh.snap, hh.len, t)) return false;
+        int n = (int)h.nedits;             /* (the table's size when it was saved: every index below it is set) */
+        if (!edits_import(slot, t, n)) return false;
+    }
     memset(graves, 0, sizeof graves);
     if (n >= at + sizeof graves && !svc_load_read(graves, sizeof graves))
         memset(graves, 0, sizeof graves);
@@ -254,10 +218,9 @@ bool load_world(int slot)
     eco_load(n >= (pos += eco_size()));
     M = h.m;
     if (!IS_CREATIVE(MODE_CREATIVE) && M.mode == MODE_CREATIVE) M.mode = MODE_SURVIVAL;   /* a creative save in a build without it: played as survival */
-    world_reset(M.seed);                   /* clears the edit count, not the array just read */
-    nedits = (int)h.nedits;
-    edits_rebuild();
-    L.log = hh.log; L.snap = hh.snap; L.len = h.magic != SAVE_MAGIC2 ? hh.len : 0;   /* an old save: a snapshot at its next save */
+    world_reset(M.seed);                   /* clears the table */
+    edits_world(slot);                     /* the regions on flash are this world's changes; a column made reads its own */
+    old_logs = old;
     memset(&P, 0, sizeof P);
     P.x = h.x; P.y = h.y; P.z = h.z; P.yaw = h.yaw; P.pitch = h.pitch;
     P.hp = h.hp; P.food = h.food;

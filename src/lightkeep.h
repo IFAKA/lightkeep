@@ -64,8 +64,8 @@
 #ifndef LK_MOUSE_SENS                      /* look: radians per mouse pixel (~0.2 deg) */
 #define LK_MOUSE_SENS 0.0035f
 #endif
-#ifndef LK_EDIT_CAP                        /* player edits kept (8 B each, in RAM); saves append the changed ones */
-#define LK_EDIT_CAP 16384
+#ifndef LK_EDIT_CAP                        /* changes in RAM (6 B each): the regions the window touches and every change not saved yet; the rest is on flash (PLAN 19.9 step 12b) */
+#define LK_EDIT_CAP 4096
 #endif
 _Static_assert(LK_EDIT_CAP < 65536, "edit indices are 16-bit (hash chains, the save's change records)");
 

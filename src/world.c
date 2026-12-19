@@ -1154,11 +1154,104 @@ bool edit_pack(edit_t *e, int x, int y, int z, int b)
 static int  nwater;                        /* edits holding water: flowing, or a source */
 static bool wet_edit(int b) { return b == WATER || b > WFLOW; }
 
+/* ---- The changes of the world live on flash, a region (32 x 32 columns) at a time (PLAN 19.9 step 12b). The table below is a cache of
+ * the regions the window touches, plus every change not saved yet. A change in the table is "dirty" (edirty: the flash lacks it or holds
+ * another value) or clean (the flash holds exactly it: it may be forgotten any time). esaved: the flash holds a change for this cell.
+ * A change forgotten from the table is never lost: it is on flash, and its region is read again when a column of it is made. */
+static uint8_t  esaved[(LK_EDIT_CAP + 7) / 8];
+static inline bool bit_get(const uint8_t *a, int i) { return a[i >> 3] >> (i & 7) & 1; }
+static inline void bit_put(uint8_t *a, int i, bool v) { if (v) a[i >> 3] |= (uint8_t)(1u << (i & 7)); else a[i >> 3] &= (uint8_t)~(1u << (i & 7)); }
+
+static int ew;                             /* the slot whose regions on flash are this world's (0: none yet: a new world's first save binds it) */
+#define RL_N 16
+static struct { int16_t rx, rz; } rload[RL_N];   /* regions whose changes are in the table (or were read: what the flash holds is there) */
+static int nrload;
+#define LK_TOMBS 128
+static struct { int32_t x, z; uint8_t y; } tomb[LK_TOMBS];   /* a change forgotten whose cell the flash still holds: the region's next save removes it */
+static int ntomb;
+uint32_t region_saves;                     /* regions written since start (a trail kind, TK_REGION, and the checks count them) */
+bool edits_nostore;                        /* the last region save was refused (flash full): changes stay in the table */
+
 /* Every change to an edit goes through here or edit_changed: the next save writes what changed. */
 uint32_t edits_changes;                                /* every change to the table since start: the autosave sees the world move (lightkeep.c autosave_tick) */
-void edit_changed(const edit_t *e) { int i = (int)(e - edits); edirty[i >> 3] |= (uint8_t)(1u << (i & 7)); edits_changes++; }
-bool edit_dirty(int i) { return edirty[i >> 3] >> (i & 7) & 1; }
-void edits_saved(void) { memset(edirty, 0, sizeof edirty); }
+void edit_changed(const edit_t *e) { int i = (int)(e - edits); bit_put(edirty, i, true); edits_changes++; }
+bool edit_dirty(int i) { return bit_get(edirty, i); }
+
+static bool edit_new(int x, int y, int z, int b, bool dirty, bool onflash)
+{
+    if (nedits >= LK_EDIT_CAP || !edit_pack(&edits[nedits], x, y, z, b)) return false;
+    nwater += wet_edit(b);
+    edits[nedits].next = ebucket[ebucket_of(x, z)];
+    bit_put(edirty, nedits, false);
+    bit_put(esaved, nedits, onflash);
+    if (dirty) edit_changed(&edits[nedits]);
+    ebucket[ebucket_of(x, z)] = (uint16_t)++nedits;
+    return true;
+}
+
+/* Forget edit i (the last edit moves into its place, with its flags). */
+static void edit_unlink(int i)
+{
+    edit_t *e = &edits[i];
+    int last = nedits - 1;
+    edit_gen++;
+    nwater -= wet_edit(e->b);
+    ecn[e->ch]--;
+    uint16_t *p = &ebucket[ebucket_of(edit_x(e), edit_z(e))];
+    while (*p != i + 1) p = &edits[*p - 1].next;
+    *p = e->next;
+    if (i != last) {
+        edits[i] = edits[last];
+        bit_put(edirty, i, bit_get(edirty, last));
+        bit_put(esaved, i, bit_get(esaved, last));
+        p = &ebucket[ebucket_of(edit_x(&edits[i]), edit_z(&edits[i]))];
+        while (*p != last + 1) p = &edits[*p - 1].next;
+        *p = (uint16_t)(i + 1);
+    }
+    bit_put(edirty, last, false);
+    bit_put(esaved, last, false);
+    nedits = last;
+}
+
+static bool region_loaded(int rx, int rz)
+{
+    for (int i = 0; i < nrload; i++) if (rload[i].rx == rx && rload[i].rz == rz) return true;
+    return false;
+}
+static bool region_near_window(int rx, int rz)        /* touches the window, grown by a column */
+{
+    return rx * 32 < ox + WIN + 1 && rx * 32 + 32 > ox - 1 && rz * 32 < oz + WIN + 1 && rz * 32 + 32 > oz - 1;
+}
+
+/* Memory back from the table: the regions away from the window are unloaded and their clean changes forgotten (all = every clean one, window's too: the
+ * caller reads the window's regions again). Returns how many were forgotten. */
+static int evict_clean(int keep_rx, int keep_rz, bool all)
+{
+    int w = 0, freed = 0;
+    for (int i = 0; i < nrload; i++)
+        if (!all && ((rload[i].rx == keep_rx && rload[i].rz == keep_rz) || region_near_window(rload[i].rx, rload[i].rz))) rload[w++] = rload[i];
+    nrload = w;
+    for (int i = nedits - 1; i >= 0; i--) {
+        if (edit_dirty(i) || region_loaded(edit_x(&edits[i]) >> 5, edit_z(&edits[i]) >> 5)) continue;
+        edit_unlink(i);
+        freed++;
+    }
+    return freed;
+}
+
+bool edits_dirty_any(void)
+{
+    if (ntomb) return true;
+    for (size_t i = 0; i < sizeof edirty; i++) if (edirty[i]) return true;
+    return false;
+}
+int edits_unsaved(void)                    /* changes (and forgotten cells) the flash lacks */
+{
+    int n = ntomb;
+    for (size_t i = 0; i < sizeof edirty; i++) n += __builtin_popcount(edirty[i]);
+    return n;
+}
+bool edits_pressure(void) { return edits_unsaved() >= LK_EDIT_CAP / 2; }   /* the buffer is half unsaved: save sooner */
 
 static bool edit_set(int x, int y, int z, int b)
 {
@@ -1171,11 +1264,9 @@ static bool edit_set(int x, int y, int z, int b)
             return true;
         }
     }
-    if (nedits >= LK_EDIT_CAP || !edit_pack(&edits[nedits], x, y, z, b)) return false;   /* edit memory full (the spare is a photo's) */
-    nwater += wet_edit(b);
-    edits[nedits].next = ebucket[k];
-    edit_changed(&edits[nedits]);
-    ebucket[k] = (uint16_t)++nedits;
+    if (!edit_new(x, y, z, b, true, false)) {      /* the buffer is full: the clean changes go first; else the flash must take the dirty ones */
+        if (!evict_clean(x >> 5, z >> 5, false) || !edit_new(x, y, z, b, true, false)) return false;
+    }
     return true;
 }
 
@@ -1186,24 +1277,173 @@ edit_t *edit_find(int x, int y, int z)
     return 0;
 }
 
-/* Forget an edit (the cell is as generated again): the last edit moves into its place. */
+/* Forget an edit (the cell is as generated again): if the flash holds it, the region's next save removes it. */
 static void edit_drop(edit_t *e)
 {
-    int i = (int)(e - edits), last = nedits - 1;
-    edit_gen++;
-    nwater -= wet_edit(e->b);
-    ecn[e->ch]--;
-    uint16_t *p = &ebucket[ebucket_of(edit_x(e), edit_z(e))];
-    while (*p != i + 1) p = &edits[*p - 1].next;
-    *p = e->next;
-    if (i != last) {
-        edits[i] = edits[last];
-        edit_changed(&edits[i]);
-        p = &ebucket[ebucket_of(edit_x(&edits[i]), edit_z(&edits[i]))];
-        while (*p != last + 1) p = &edits[*p - 1].next;
-        *p = (uint16_t)(i + 1);
+    int i = (int)(e - edits);
+    if (bit_get(esaved, i)) {
+        if (ntomb == LK_TOMBS) { memmove(tomb, tomb + 1, sizeof tomb - sizeof tomb[0]); ntomb--; }   /* (full: the oldest is let go) */
+        tomb[ntomb].x = edit_x(e); tomb[ntomb].z = edit_z(e); tomb[ntomb].y = e->y; ntomb++;
     }
-    nedits = last;
+    edits_changes++;
+    edit_unlink(i);
+}
+
+static bool tombed(int x, int y, int z)
+{
+    for (int i = 0; i < ntomb; i++) if (tomb[i].x == x && tomb[i].z == z && tomb[i].y == y) return true;
+    return false;
+}
+
+/* The regions' changes are read from flash into the table's free end (the room is scratch: the changes come out 4 B each and go in 6 B each,
+ * from the end of the table, so the entries made never reach the ones still to read). */
+static int blk_kept(int b) { return b == RETIRED_LIGHT || b == RETIRED_GOLDLIGHT || b == RETIRED_LIT ? STONE : b == RETIRED_BEACON ? AIR : b; }
+
+static void region_load(int rx, int rz)
+{
+    if (nrload == RL_N) { memmove(rload, rload + 1, sizeof rload - sizeof rload[0]); nrload--; }
+    rload[nrload].rx = (int16_t)rx; rload[nrload].rz = (int16_t)rz; nrload++;
+    if (!ew) return;
+    for (int tries = 0; tries < 3; tries++) {
+        int room = LK_EDIT_CAP - nedits, cap = room - 3;
+        if (cap < 8) { if (!evict_clean(rx, rz, false)) return; continue; }
+        svc_change_t *s = (svc_change_t *)((uint8_t *)&edits[LK_EDIT_CAP] - (size_t)cap * sizeof *s);
+        int n = svc_region_read(ew, rx, rz, s, cap);
+        if (n == SVC_REGION_FULL) { if (!evict_clean(rx, rz, false)) return; continue; }
+        for (int j = 0; j < n; j++) {
+            svc_change_t c = s[j];
+            int x = rx * 32 + (c.xz & 31), z = rz * 32 + (c.xz >> 5);
+            if (edit_find(x, c.y, z) || tombed(x, c.y, z)) continue;     /* (the table's is newer) */
+            edit_new(x, c.y, z, blk_kept(c.block), false, true);
+        }
+        return;
+    }
+}
+
+static void region_need(int x, int z)
+{
+    int rx = x >> 5, rz = z >> 5;
+    for (int i = 0; i < nrload; i++) if (rload[i].rx == rx && rload[i].rz == rz) return;
+    region_load(rx, rz);
+}
+
+static int chg_cmp(const void *a, const void *b)
+{
+    const svc_change_t *p = a, *q = b;
+    uint32_t kp = (uint32_t)p->xz << 8 | p->y, kq = (uint32_t)q->xz << 8 | q->y;
+    return kp < kq ? -1 : kp > kq;
+}
+
+/* Write one region: what the flash holds, with the table's dirty changes of it over it, minus the forgotten cells. 0 = written, -1 = not. */
+static int region_save(int rx, int rz)
+{
+    for (int attempt = 0; attempt < 3; attempt++) {
+        int nd = 0;
+        for (int i = 0; i < nedits; i++) nd += edit_dirty(i) && edit_x(&edits[i]) >> 5 == rx && edit_z(&edits[i]) >> 5 == rz;
+        int avail = (LK_EDIT_CAP - nedits) * (int)sizeof(edit_t), cap_o = avail / 8 - nd;
+        if (cap_o < 8) { if (!evict_clean(rx, rz, attempt == 2)) return -1; continue; }
+        svc_change_t *D = (svc_change_t *)&edits[nedits], *O = D + nd, *M = O + cap_o;
+        int k = 0;
+        for (int i = 0; i < nedits; i++) {
+            const edit_t *e = &edits[i];
+            if (edit_dirty(i) && edit_x(e) >> 5 == rx && edit_z(e) >> 5 == rz)
+                D[k++] = (svc_change_t){(uint16_t)((edit_z(e) & 31) * 32 + (edit_x(e) & 31)), e->y, e->b};
+        }
+        qsort(D, (size_t)nd, sizeof *D, chg_cmp);
+        int no = svc_region_read(ew, rx, rz, O, cap_o);
+        if (no == SVC_REGION_FULL) { if (!evict_clean(rx, rz, attempt == 2)) return -1; continue; }
+        if (no < 0) no = 0;
+        int nt = 0;
+        for (int i = 0; i < ntomb; i++) nt += tomb[i].x >> 5 == rx && tomb[i].z >> 5 == rz;
+        if (nt) {
+            int w = 0;
+            for (int i = 0; i < no; i++)
+                if (!tombed(rx * 32 + (O[i].xz & 31), O[i].y, rz * 32 + (O[i].xz >> 5))) O[w++] = O[i];
+            no = w;
+        }
+        int i = 0, j = 0, nm = 0;
+        while (i < no || j < nd) {
+            if (j >= nd) M[nm++] = O[i++];
+            else if (i >= no) M[nm++] = D[j++];
+            else {
+                int c = chg_cmp(&O[i], &D[j]);
+                if (c < 0) M[nm++] = O[i++];
+                else { if (c == 0) i++; M[nm++] = D[j++]; }
+            }
+        }
+        if (!svc_region_write(ew, rx, rz, M, nm)) { edits_nostore = true; return -1; }
+        edits_nostore = false;
+        for (int q = 0; q < nedits; q++)
+            if (edit_dirty(q) && edit_x(&edits[q]) >> 5 == rx && edit_z(&edits[q]) >> 5 == rz) { bit_put(edirty, q, false); bit_put(esaved, q, true); }
+        int w = 0;
+        for (int q = 0; q < ntomb; q++) if (!(tomb[q].x >> 5 == rx && tomb[q].z >> 5 == rz)) tomb[w++] = tomb[q];
+        ntomb = w;
+        region_saves++;
+        trail(TK_REGION, nm > 255 ? 255 : nm);
+        return 0;
+    }
+    return -1;
+}
+
+static void window_regions_read(void)      /* after every clean change was forgotten for room: the window's regions again */
+{
+    for (int rz = oz >> 5; rz <= (oz + WIN - 1) >> 5; rz++)
+        for (int rx = ox >> 5; rx <= (ox + WIN - 1) >> 5; rx++)
+            if (!region_loaded(rx, rz)) region_load(rx, rz);
+}
+
+/* Save up to `max` regions that have unsaved changes (0: all). Returns -1: the flash refused, else 1 if regions are left, 0 if none. */
+int edits_flush(int max)
+{
+    if (!ew) return -1;
+    for (int n = 0; max == 0 || n < max; n++) {
+        int rx, rz, i;
+        for (i = 0; i < nedits && !edit_dirty(i); i++) ;
+        if (i < nedits) { rx = edit_x(&edits[i]) >> 5; rz = edit_z(&edits[i]) >> 5; }
+        else if (ntomb) { rx = tomb[0].x >> 5; rz = tomb[0].z >> 5; }
+        else return 0;
+        int was = nrload;
+        if (region_save(rx, rz) < 0) return -1;
+        if (nrload < was) window_regions_read();
+    }
+    return edits_dirty_any();
+}
+
+bool edits_bound(int slot) { return ew == slot; }
+/* Bind the table to a slot's regions. A world whose changes were never saved (or saved in another slot) owns the slot's regions from here: every change is
+ * written again, the old regions of the slot are erased. */
+void edits_bind(int slot)
+{
+    if (ew == slot) return;
+    svc_region_erase(slot);
+    ew = slot;
+    ntomb = 0;
+    for (int i = 0; i < nedits; i++) { bit_put(edirty, i, true); bit_put(esaved, i, false); }
+    edits_changes++;
+}
+/* A world just loaded from this slot: its regions are the flash's. */
+void edits_world(int slot) { ew = slot; }
+
+/* Changes of a world of an older save (the whole log), written into the slot's regions. T holds them. false: the flash refused. */
+bool edits_import(int slot, edit_t *t, int n)
+{
+    svc_region_erase(slot);
+    for (int i = 0; i < n; i++) t[i].next = 0;               /* next: 0 = not written yet */
+    svc_change_t *c = (svc_change_t *)edits;
+    for (int i = 0; i < n; i++) {
+        if (t[i].next) continue;
+        int rx = edit_x(&t[i]) >> 5, rz = edit_z(&t[i]) >> 5, k = 0;
+        for (int j = i; j < n; j++) {
+            if (t[j].next || edit_x(&t[j]) >> 5 != rx || edit_z(&t[j]) >> 5 != rz) continue;
+            t[j].next = 1;
+            if (k < (int)(sizeof edits / (sizeof *c))) c[k++] = (svc_change_t){(uint16_t)((edit_z(&t[j]) & 31) * 32 + (edit_x(&t[j]) & 31)), t[j].y, t[j].b};
+        }
+        qsort(c, (size_t)k, sizeof *c, chg_cmp);
+        int w = 0;                                           /* (a cell twice: the later one won already, as the log was read by index) */
+        for (int q = 0; q < k; q++) if (!w || c[q].xz != c[w - 1].xz || c[q].y != c[w - 1].y) c[w++] = c[q]; else c[w - 1] = c[q];
+        if (!svc_region_write(slot, rx, rz, c, w)) return false;
+    }
+    return true;
 }
 
 static void wcol_set(int col, bool on) { if (on) wcol[col >> 3] |= (uint8_t)(1 << (col & 7)); else wcol[col >> 3] &= (uint8_t)~(1 << (col & 7)); }
@@ -1211,27 +1451,13 @@ static void wcol_set(int col, bool on) { if (on) wcol[col >> 3] |= (uint8_t)(1 <
 static void edits_apply(int x, int z, int col)
 {
     bool flow = false;
+    region_need(x, z);
     for (int i = ebucket[ebucket_of(x, z)]; i; i = edits[i - 1].next)
         if (edit_x(&edits[i - 1]) == x && edit_z(&edits[i - 1]) == z) {
             vox[col * WH + edits[i - 1].y] = cell_of(edit_block(edits[i - 1].b));
             flow |= edits[i - 1].b > WFLOW;
         }
     wcol_set(col, flow);
-}
-
-/* The hash chains depend on the seed: rebuild them after loading a save. */
-void edits_rebuild(void)
-{
-    memset(ebucket, 0, sizeof ebucket);
-    memset(ecn, 0, sizeof ecn);
-    for (int i = 0; i < nedits; i++) {
-        ecn[edits[i].ch]++;
-        unsigned k = ebucket_of(edit_x(&edits[i]), edit_z(&edits[i]));
-        edits[i].next = ebucket[k];
-        ebucket[k] = (uint16_t)(i + 1);
-    }
-    nwater = 0;
-    for (int i = 0; i < nedits; i++) nwater += wet_edit(edits[i].b);
 }
 
 uint8_t cflag[BM + 1];
@@ -1248,7 +1474,8 @@ void world_reset(uint32_t seed)
     nedits = nwater = 0;
     memset(ebucket, 0, sizeof ebucket);
     edit_chunks_free();
-    edits_saved();
+    memset(edirty, 0, sizeof edirty); memset(esaved, 0, sizeof esaved);
+    ew = nrload = ntomb = 0; edits_nostore = false;
     save_forget();
     wq_n = 0;
     light_forget();
@@ -2637,7 +2864,7 @@ void world_waiting(int *crops, int *saplings)
 }
 
 
-size_t world_ram(void) { return sizeof crop_ripe + sizeof crop_lost + sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof ctop_bits + sizeof ctop_any + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
+size_t world_ram(void) { return sizeof crop_ripe + sizeof crop_lost + sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof ctop_bits + sizeof ctop_any + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof esaved + sizeof rload + sizeof tomb + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
                               sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld + sizeof ar + sizeof ar_walls + sizeof ar_catch + sizeof ar_strip + 4 * sizeof ar_sx0 + sizeof world_fog + sizeof world_progressive
 #if LK_FAR
     + sizeof fj + sizeof fj_n + sizeof fj_made + sizeof far_g + sizeof far_cx0 + sizeof far_cz0 + sizeof far_top + sizeof far_made + sizeof far_busy + sizeof far_cur + sizeof far_age + sizeof far_seed + 2 /* far_step: stale, burst, lag */
