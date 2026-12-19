@@ -4730,7 +4730,7 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
 #if FINE_ON
 /* The rays cell() marked, traced again at each of their four pixels (ray rows ja..jb of this strip): a pixel redrawn only on a dry solid hit; a miss,
    water, a plant, the sky and anything a creature or a region's wall lays over keep the picture cell() drew. */
-static LK_HOT __attribute__((noinline)) void fine_pass(uint16_t *fb, int ja, int jb)
+static __attribute__((noinline)) void fine_pass(uint16_t *fb, int ja, int jb)
 {
 #if LK_FINE_GOV && LK_GOV
     const uint32_t w0 = gov_w[CORE];                           /* (the patch's retraced rays are priced apart, gov_pcw: the model's ray counts are the picture's) */
