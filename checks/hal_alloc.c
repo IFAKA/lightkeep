@@ -113,6 +113,8 @@ int main(void)
     CHECK(scr == SC_BYE, "the goodbye card (scr %d)", scr);
     CHECK(info_has("NEXT TIME: BUILD AT"), "its gold line: NEXT TIME: BUILD AT... (%s / %s / %s / %s)", menu_info(0), menu_info(1), menu_info(2), menu_info(3));
     tap(BTN_A); idle(8);                                   /* (the fade out first) */
+    CHECK(scr == SC_SEEYA, "the goodbye card after it (scr %d)", scr);
+    tap(BTN_A);
     CHECK(scr == SC_TITLE, "back at the title (scr %d)", scr);
     svc_day++;
     start_world(1, -1);
@@ -317,6 +319,7 @@ int main(void)
         int lead2;
         CHECK(alloc_lead(&lead2), "a new lead (%d)", lead2);
         tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A); idle(8);   /* NOTHING NEW TO DO */
+        tap(BTN_A);                                         /* (SEE YOU SOON) */
         CHECK(scr == SC_TITLE, "the title (scr %d)", scr);
         /* the profile keeps the counts */
         uint16_t a1[NARM]; memcpy(a1, S.arm_a, sizeof a1);

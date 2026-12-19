@@ -562,6 +562,12 @@ static int build_options(const char **title)
         ui_fmt(info[3], 40, "SHOW YOUR FRIENDS!");
         break;
     }
+    case SC_SEEYA:                                     /* after a quit: the world is saved, the title waits one press away */
+        *title = "SEE YOU SOON!";
+        ui_fmt(opt[n++], 32, "OK");
+        ui_fmt(info[0], 40, "YOUR WORLD IS SAVED");
+        ui_fmt(info[1], 40, "THE LIGHT STAYS ON");
+        break;
     case SC_REST: {
         *title = "TIME TO REST!";
         ui_fmt(opt[n++], 32, "OK");
@@ -772,6 +778,7 @@ static void list_select(int i)
         else quit_to_title_fade();
         break;
     case SC_DAILY: quit_to_title_fade(); break;
+    case SC_SEEYA: menu_open(SC_TITLE, 0); break;
     case SC_REST:
         if (i == 0) { if (in_world) quit_to_title_fade(); else menu_open(SC_TITLE, 0); }
         if (i == 1) entry_open(E_PIN_BONUS, 0);
@@ -789,6 +796,7 @@ static void list_back(void)
         break;
     case SC_PAUSE: case SC_GIFT: case SC_TRAVEL: close_menu(); break;
     case SC_BYE: quit_to_title_fade(); break;
+    case SC_SEEYA: menu_open(SC_TITLE, 0); break;
     default: break;
     }
 }

@@ -79,6 +79,7 @@ static void step(uint16_t held)
 
 static void idle(int n) { while (n--) step(0); }
 static void tap(uint16_t b) { step(b); step(0); }
+static void quit_and_press(void) { quit_to_title(); idle(2); tap(BTN_A); }   /* (the goodbye card, then the title) */
 
 static float dist2(float ax, float az, float bx, float bz) { return (ax - bx) * (ax - bx) + (az - bz) * (az - bz); }
 
@@ -194,6 +195,9 @@ int main(int argc, char **argv)
     float px = P.x, pz = P.z;
     int edits_before = nedits;
     quit_to_title();
+    check(scr == SC_SEEYA, "a quit shows the goodbye card first");
+    tap(BTN_A);
+    check(scr == SC_TITLE, "its OK leads to the title");
     check(!in_world && cur_slot == -1, "back on the title, nothing to save into");
     check(S.last_slot == 1, "world 1 is the last played");
 
@@ -267,9 +271,9 @@ int main(int argc, char **argv)
     check(dist2(pe.x, pe.z, P.x, P.z) < 0.01f && dist2(P.x, P.z, px, pz) < 1.0f, "the view is the player's again, where they left");
 
     /* the last world deleted: the stock title again */
-    quit_to_title();
+    quit_and_press();
     svc_erase(1); photos_erase(1);
-    quit_to_title();
+    quit_and_press();
     idle(TARGET_FPS * 4);
     view_eye(&e1);
     check(!in_world && nedits == 0, "a deleted last world: the stock title");
@@ -286,7 +290,7 @@ int main(int argc, char **argv)
     tap(BTN_B); tap(BTN_DOWN); tap(BTN_A);                 /* then CAMERA (KEEPER: no wardrobe) */
     check(scr == SC_CAMERA, "creative pause: CAMERA right after PLACES");
     while (scr != SC_PLAY) tap(scr == SC_CAMERA ? BTN_START : BTN_B);   /* (B flies down in the camera) */
-    quit_to_title();
+    quit_and_press();
     tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A); tap(BTN_A);  /* (CONTINUE, PLAY,) PHOTOS, the creative world: none */
     check(scr == SC_GALLERY && !in_world, "a world with no photos does not open");
     tap(BTN_B);

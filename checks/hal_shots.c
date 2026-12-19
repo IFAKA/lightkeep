@@ -364,6 +364,8 @@ int main(int argc, char **argv)
     /* title side: slots, a world code, settings, parents, rest (KEEPER: today's race is cut) */
     quit_to_title();
     idle(2);
+    shot("27-seeya");
+    tap(BTN_A); idle(2);
     shot("28-title");
     tap(BTN_DOWN); tap(BTN_A);                                 /* PLAY (under CONTINUE) */
     idle(2);
@@ -625,6 +627,8 @@ int main(int argc, char **argv)
         shot("49-goodbye-card");
         CHECK("save and quit shows the card", scr == SC_BYE);
         tap(BTN_A); idle(8);                            /* (the fade out first) */
+        CHECK("then the goodbye", scr == SC_SEEYA);
+        tap(BTN_A);
         CHECK("then the title", scr == SC_TITLE);
         svc_day++;                                      /* the next day */
         start_world(2, -1);

@@ -839,7 +839,7 @@ void quit_to_title(void)
 #endif
     settings_save();
     load_title_world();
-    menu_open(SC_TITLE, 0);
+    menu_open(SC_SEEYA, 0);
 }
 
 void respawn(void)

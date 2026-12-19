@@ -76,6 +76,7 @@ static void quit_card(void)                              /* pause, SAVE AND QUIT
     tap(BTN_START); idle(2);
     tap(BTN_UP); tap(BTN_A); idle(2);
     tap(BTN_A); idle(10);                                    /* (the fade out first) */
+    tap(BTN_A);                                              /* (SEE YOU SOON) */
 }
 
 int main(int argc, char **argv)

@@ -550,6 +550,7 @@ int main(int argc, char **argv)
         press(BTN_A);
         idle(40);
         printf("after save and quit: %s (screen %d)\n", in_world ? "still in the world" : "out of the world", scr);
+        press(BTN_A);                                          /* SEE YOU SOON: its OK */
         presses = 0;
         for (int k = 0; k < 6 && !(in_world && scr == SC_PLAY); k++) press(BTN_A);
         printf("continue from the title: %d\n", presses);
