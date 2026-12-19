@@ -350,6 +350,7 @@ bool soil_frozen(int x, int z);            /* the ground there too frozen to hoe
 bool crop_flooded(int x, int y, int z);    /* a crop there (y its cell) under a river's flood: low ground open to a risen river, no dyke */
 #define AWAY_YEAR_D 28                      /* real days away for a world year to pass (a month: Animal Crossing's weeds and roaches) */
 #define AWAY_MAX    20                      /* world years at most for one return (a quarter of the ages' swing) */
+void world_crops_take(int *ripe, int *lost);      /* crops that ripened and that wilted, rotted or drowned since the last call (the dawn card); then zero */
 void world_waiting(int *crops, int *saplings);   /* growing now: crops anywhere, saplings in the window */
 size_t world_ram(void);
 void world_load_cancel(void);

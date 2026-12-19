@@ -2325,6 +2325,9 @@ bool soil_frozen(int x, int z) { return climate_temp_now(x, z) < T_FREEZE - 3 * 
    short of it (a drought, unwatered) it grows at half pace and in a deep one a young crop wilts back; soaked (rain far
    over the usual) at half pace and a ripe one rots back; rain on it now, half again as fast. A tired soil slows it (a
    spent one to 2.5x as long), frozen ground stops it; a bare tired farmland rests. */
+static uint8_t crop_ripe, crop_lost;                       /* crops that ripened, and that wilted, rotted or drowned, since the last world_crops_take */
+void world_crops_take(int *ripe, int *lost) { *ripe = crop_ripe; *lost = crop_lost; crop_ripe = crop_lost = 0; }
+#define CROP_COUNT(c) do { if (c < 255) c++; } while (0)
 void world_tick(uint32_t frame)
 {
     water_tick(frame);
@@ -2352,14 +2355,14 @@ void world_tick(uint32_t frame)
         p = so <= -CROP_DRY || so >= CROP_SOAK ? p * 2 : rain ? p * 2 / 3 : p;
         p = p * (2 + soil_tired(x, e->y - 1, z)) / 2;
         if (crop_flooded(x, e->y, z)) {                     /* under the flood: it does not grow, and drowns */
-            if (r % FLOOD_ROT == 0) { set_block(x, e->y, z, AIR); trail(TK_CROP, 6); }
+            if (r % FLOOD_ROT == 0) { set_block(x, e->y, z, AIR); trail(TK_CROP, 6); CROP_COUNT(crop_lost); }
             continue;
         }
         if (e->b != CROP2 && soil_frozen(x, z)) continue;  /* frozen ground: it waits for the thaw */
         if (e->b == CROP2) {                                 /* ripe: rots in soaked ground */
-            if (so >= CROP_SOAK && r % CROP_ROT == 0) { set_block(x, e->y, z, CROP1); trail(TK_CROP, 1); }
-        } else if (so <= -CROP_WILT && e->b == CROP1 && r % p == 1) { set_block(x, e->y, z, CROP0); trail(TK_CROP, 0); }   /* a deep drought: wilts back */
-        else if (r % p == 0) set_block(x, e->y, z, e->b + 1);
+            if (so >= CROP_SOAK && r % CROP_ROT == 0) { set_block(x, e->y, z, CROP1); trail(TK_CROP, 1); CROP_COUNT(crop_lost); }
+        } else if (so <= -CROP_WILT && e->b == CROP1 && r % p == 1) { set_block(x, e->y, z, CROP0); trail(TK_CROP, 0); CROP_COUNT(crop_lost); }   /* a deep drought: wilts back */
+        else if (r % p == 0) { if (e->b == CROP1) CROP_COUNT(crop_ripe); set_block(x, e->y, z, e->b + 1); }
     }
 }
 
@@ -2437,7 +2440,7 @@ void world_waiting(int *crops, int *saplings)
 }
 
 
-size_t world_ram(void) { return sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof ctop_bits + sizeof ctop_any + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
+size_t world_ram(void) { return sizeof crop_ripe + sizeof crop_lost + sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof ctop_bits + sizeof ctop_any + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
                               sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld + sizeof ar + sizeof ar_walls + sizeof ar_catch + sizeof ar_strip + 4 * sizeof ar_sx0 + sizeof world_fog + sizeof world_progressive
 #if LK_FAR
     + sizeof fj + sizeof fj_n + sizeof fj_made + sizeof far_g + sizeof far_cx0 + sizeof far_cz0 + sizeof far_top + sizeof far_made + sizeof far_busy + sizeof far_cur + sizeof far_age + sizeof far_seed + 2 /* far_step: stale, burst, lag */

@@ -20,7 +20,8 @@ bool wild_rest = true;
 
 #define FLEE_FIRE 10                                       /* a grazer runs from a fire this many blocks off */
 
-void mobs_clear(void) { memset(mobs, 0, sizeof mobs); }
+static bool nh_was, nh_open;                /* last frame was night; a night began in this world and has not ended (its dawn card is owed) */
+void mobs_clear(void) { memset(mobs, 0, sizeof mobs); nh_was = nh_open = false; }
 
 const char *mob_name(int type) { return type == MOB_BOAR ? "BOAR" : type == MOB_OWL ? "OWL" : type == MOB_FOX ? "FOX" : "BUNNY"; }
 
@@ -249,7 +250,7 @@ int mob_slot(int need)
 #define NH_GAP       200                   /* frames between two of one night's hunters coming */
 bool night_hunt = true;                    /* tests of the cells' own life turn the night's hunters off */
 static uint8_t nh_night_n, nh_bites, nh_lit;   /* the night's number (the day it began), the bites and the drives-off of its hunters */
-static bool nh_met, nh_was;                /* a night's hunter watched you tonight; last frame was night */
+static bool nh_met;                        /* a night's hunter watched you tonight */
 static int nh_wait, nh_had;                /* night_spawn: calls to wait before the next comes, and how many were here last call */
 
 static int nh_want(void)                   /* how many stalk you tonight: 1, from the third night 2, from the sixth 3 (gentle: 1) */
@@ -893,7 +894,7 @@ static bool hunter_mind(mob_t *m, uint32_t frame, float dx, float dz, float d2, 
     if (lit) {                                                   /* your light drives it back: it goes off and does not come again this hour */
         m->pad2 = 0; trail(TK_HARM, 3 | arg);
         m->flee = 90; m->pad0 &= (uint8_t)~(128 | 32);
-        if (nh) nh_lit++;
+        if (nh && nh_lit < 255) nh_lit++;
         return false;
     }
     if (n == 0) { trail(TK_HARM, 0 | arg); if (!woken) call(m, 0); if (nh) nh_met = true; }
@@ -909,7 +910,7 @@ static bool hunter_mind(mob_t *m, uint32_t frame, float dx, float dz, float d2, 
     if (d2 < 1.1f && !m->cd && P.y + 1.0f > m->y && P.y < m->y + 1.6f) {
         player_hurt(S.nights == NIGHTS_GENTLE ? 1 : 3, dx * inv, dz * inv, HC_BITE);
         trail(TK_HARM, 2 | arg);
-        if (nh) nh_bites++;
+        if (nh && nh_bites < 255) nh_bites++;
         m->cd = 30;
     }
     return true;
@@ -981,6 +982,40 @@ static void fox_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float 
     *wx = m->mx; *wz = m->mz; *sp = 0.04f;
 }
 
+/* The dawn card (PLAN 19.5 step 8): when a night you were in ends, one toast of what it did, from facts the game
+   counted (a hunter that watched you, its bites, your light driving it off, the crops that ripened or were lost).
+   Honest only: no streak, no timer, nothing asked of you. 2 lines, then 1 more if a crop changed; each is a toast, so
+   it never blocks play. Sleeping and the natural dawn end the night alike, so both come here. */
+static void dawn_card(void)
+{
+    char a[40], b[40], c[40] = "";
+    int ripe, lost;
+    world_crops_take(&ripe, &lost);
+    ui_fmt(a, sizeof a, "DAY %u: NIGHT %u SURVIVED", M.day, M.day > 1 ? M.day - 1 : 1);
+    if (nh_bites >= 10) ui_fmt(b, sizeof b, "A HUNTER BIT YOU MANY TIMES");   /* (the count stops at 255: it never wraps to a small number) */
+    else if (nh_bites) ui_fmt(b, sizeof b, nh_bites > 1 ? "A HUNTER BIT YOU %d TIMES" : "A HUNTER BIT YOU ONCE", (int)nh_bites);
+    else if (nh_lit) ui_fmt(b, sizeof b, "YOUR LIGHT DROVE IT OFF");
+    else if (nh_met) ui_fmt(b, sizeof b, "A HUNTER CAME, NO BITES");
+    else ui_fmt(b, sizeof b, "NO HUNTER CAME NEAR");
+    if (ripe && lost) ui_fmt(c, sizeof c, "%d RIPE, %d LOST", ripe, lost);
+    else if (ripe) ui_fmt(c, sizeof c, ripe > 1 ? "%d CROPS RIPENED" : "A CROP RIPENED", ripe);
+    else if (lost) ui_fmt(c, sizeof c, lost > 1 ? "%d CROPS LOST" : "A CROP WAS LOST", lost);
+    toast(a, b);
+    if (c[0]) toast(c, "");
+    trail(TK_SLEEP, 1 | (nh_bites > 3 ? 3 : nh_bites) << 2 | (nh_met || nh_lit > 0) << 4 | (ripe > 0) << 5 | (lost > 0) << 6);
+}
+
+/* The morning of a sleep (lightkeep.c sleep_tick, M.day already the new one): the night is over now, whether the
+   dusk's dark had set in or not. False: no card (creative, nights off), so the plain morning toast stands. */
+bool night_wake(void)
+{
+    if (CREATIVE() || S.nights == NIGHTS_NONE || P.hp <= 0) return false;
+    if (!nh_open) { nh_bites = nh_lit = 0; nh_met = false; int r, l; world_crops_take(&r, &l); }   /* (slept at dusk, before the dark: nothing of the day counts) */
+    dawn_card();
+    nh_open = false;
+    return true;
+}
+
 void mobs_update(uint32_t frame)
 {
     director_tick();
@@ -996,8 +1031,10 @@ void mobs_update(uint32_t frame)
     bool dark = sky_S <= 3 || sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z)) > 2;   /* night, or under ground */
     int rain = climate_wet();
     if (mood.night != nh_was) {                                /* a night begins: its number; it ends: how it went (TK_HARM 4) */
-        if (mood.night) { nh_night_n = (uint8_t)(M.day > 255 ? 255 : M.day); nh_bites = nh_lit = 0; nh_met = false; }
-        else if (nh_met && P.hp > 0 && !CREATIVE()) trail(TK_HARM, 4 | (nh_bites > 3 ? 3 : nh_bites) << 3 | (nh_lit > 0) << 5 | (nh_night_n > 3 ? 3 : nh_night_n < 1 ? 0 : nh_night_n - 1) << 6);
+        if (mood.night) { nh_night_n = (uint8_t)(M.day > 255 ? 255 : M.day); nh_bites = nh_lit = 0; nh_met = false; nh_open = true; int r, l; world_crops_take(&r, &l); }
+        else if (nh_open && P.hp > 0 && !CREATIVE() && S.nights != NIGHTS_NONE) { nh_open = false; dawn_card(); }
+        else nh_open = false;
+        if (!mood.night && nh_met && P.hp > 0 && !CREATIVE()) trail(TK_HARM, 4 | (nh_bites > 3 ? 3 : nh_bites) << 3 | (nh_lit > 0) << 5 | (nh_night_n > 3 ? 3 : nh_night_n < 1 ? 0 : nh_night_n - 1) << 6);
         nh_was = mood.night;
     }
     if (mood.night && rain >= SHELTER_RAIN && !rain_night && S.nights != NIGHTS_NONE) trail(TK_WILD, WA_DARK);
@@ -1241,4 +1278,4 @@ uint32_t mobs_sig(void)
     return h;
 }
 
-size_t mobs_ram(void) { return sizeof mobs + sizeof mobs_calls + sizeof tension + sizeof hunt_stage + sizeof hunt_n + sizeof hunt_pack + sizeof hunt_seen + sizeof rain_night + sizeof moon_night + sizeof wave_log + sizeof wave_hold + sizeof nh_night_n + sizeof nh_bites + sizeof nh_lit + sizeof nh_met + sizeof nh_was + sizeof nh_wait + sizeof nh_had + sizeof night_hunt; }
+size_t mobs_ram(void) { return sizeof mobs + sizeof mobs_calls + sizeof tension + sizeof hunt_stage + sizeof hunt_n + sizeof hunt_pack + sizeof hunt_seen + sizeof rain_night + sizeof moon_night + sizeof wave_log + sizeof wave_hold + sizeof nh_night_n + sizeof nh_bites + sizeof nh_lit + sizeof nh_met + sizeof nh_was + sizeof nh_open + sizeof nh_wait + sizeof nh_had + sizeof night_hunt; }

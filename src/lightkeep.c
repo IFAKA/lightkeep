@@ -1184,7 +1184,7 @@ static bool place_door(int x, int y, int z)
    on you (the HUD's danger box, director_danger), sleep skips to the morning. */
 #define SLEEP_FRAMES 60                                    /* 2 s: 1 s to black, 1 s back */
 static int sleep_t;                                        /* frames of sleep left, 0 = awake */
-static char sleep_sub[32];                                 /* the toast's second line, for the morning */
+static char sleep_sub[32];                                 /* the toast's second line, for the morning (when no dawn card comes) */
 
 static void bed_use(int x, int y, int z)
 {
@@ -1210,6 +1210,7 @@ static void bed_use(int x, int y, int z)
     tally_ev(TE_SLEEP); trail(TK_SLEEP, 0);
     sleep_t = SLEEP_FRAMES;                                /* the screen fades; the morning comes at the black */
     ui_fmt(sleep_sub, sizeof sleep_sub, "%s", was ? "YOU SLEPT IN YOUR BED" : a);
+    if (!was) toast_now(a, "YOU WILL WAKE UP HERE");       /* answer: the dawn card (mobs.c dawn_card) takes the morning's toast */
     (void)b;
 }
 
@@ -1223,8 +1224,10 @@ static void sleep_tick(void)
     season_turn();
     if (M.day == 2) goal(G_NIGHT);
     update_sky();
-    ui_fmt(b, sizeof b, "GOOD MORNING! DAY %u", M.day);
-    toast_now(b, sleep_sub);
+    if (!night_wake()) {                                   /* no night was kept (creative, nights off): the plain morning; else the dawn card says it */
+        ui_fmt(b, sizeof b, "GOOD MORNING! DAY %u", M.day);
+        toast_now(b, sleep_sub);
+    }
     save_now(false);
 }
 

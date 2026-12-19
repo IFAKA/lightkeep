@@ -44,6 +44,7 @@ slots    build/slots
 harm     build/harm
 loop     build/loop
 nights   build/nights
+dawn     build/dawn
 floor    build/floor
 storm    build/storm
 water    build/water

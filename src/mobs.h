@@ -45,6 +45,7 @@ bool mobs_hunter_near(float x, float z, float r);
 #define CAT_SEEN 1.5f                      /* and a grazer sees it only this near, inside its rush (cover) */
 #define FOX_FEAR 2.5f                      /* a grazer runs from a fox this near */
 #define FOX_BARK 12                        /* a fox about its ground at night barks on one rethink in this (a third of it in winter) */
+bool night_wake(void);                     /* a sleep's morning: shows the dawn card (mobs.c dawn_card) and says true; false: creative, nights off or dead, no card */
 extern bool night_hunt;                    /* a night's hunter stalks you every survival night (PLAN 19.7); tests of the cells' own life: false */
 extern int mobs_calls;                     /* calls made by the wild ones and the owls (tests) */
 extern int wave_hold;                      /* (a test fixes the grazers and hunters: -1 to let them be) */

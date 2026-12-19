@@ -155,6 +155,8 @@ $(call tool,harm,t,$(LKT_) checks/hal_harm.c)
 $(call tool,loop,t,$(LKT_) checks/hal_loop.c)
 # build/nights: the real night (PLAN 19.7): a bot per policy lives night 1 on many lands; nothing <= 40%, torch or hole >= 80%, stone sword 40-80%, every first bite after a growl
 $(call tool,nights,t,$(LKT_) checks/hal_nights.c)
+# build/dawn [dir]: the dawn card (PLAN 19.5 step 8): after a night (slept in a bed or walked to the end) one card with the new day and the night's facts (bites match the trail, the ripe wheat counted); none on a plain boot, a bed by day, a new world, a death, creative, nights off; it closes by itself
+$(call tool,dawn,t,$(LKT_) checks/hal_dawn.c)
 
 # build/dev: one night or camp in real survival, fast (./dev.sh run; src/dev.c). Not in the checks: a developer tool
 $(call tool,dev,t,$(LKT_) checks/hal_dev.c)
@@ -237,12 +239,12 @@ $(call tool,isomap,map,$(LKT_) checks/hal_isomap.c,-lz)
 
 
 BINS := dev sdl-lk-dev headless-lk headless-lk-night sdl-lk shots doors grave title gov gov-night chunk chunkcave places marker arrive \
-        names diary trail report night craft whole pets food hunger fish otter oldprofile power climate wild life kinds hunt slots harm loop nights floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
+        names diary trail report night craft whole pets food hunger fish otter oldprofile power climate wild life kinds hunt slots harm loop nights dawn floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles framecap mockland worldrec textures clips
 $(call bins,$(BINS))
 
 LK_CHECKS := light headless-lk headless-lk-night caves shots doors grave title gov gov-night chunk chunkcave places marker arrive names balance diary trail \
-        report night craft tiles sound whole pets food hunger fish otter oldprofile climate wild life kinds hunt slots harm loop nights floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
+        report night craft tiles sound whole pets food hunger fish otter oldprofile climate wild life kinds hunt slots harm loop nights dawn floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
 
 
 all: headless-lk
