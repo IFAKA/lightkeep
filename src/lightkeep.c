@@ -758,13 +758,35 @@ static void load_title_world(void)
 void title_back(void) { load_title_world(); }
 
 bool save_bad;                                             /* the last save of the world was refused (slot full, flash fault) */
+
+/* The power can go at any moment (PLAN 19 step 6): the world saves itself. What a save holds is remembered (the table's change count and a
+   hash of the bag); a second later, if either moved, the clock starts; the save comes at the first quiet moment (no button or stick for
+   AUTO_QUIET_S) after AUTO_AFTER_S, and at AUTO_MAX_S whatever you are doing, so at most AUTO_MAX_S of what you changed is ever lost. */
+#define AUTO_AFTER_S 10                                    /* seconds after a change before a quiet moment may save */
+#define AUTO_MAX_S   30                                    /* seconds after a change by which the save is made, busy or not */
+#define AUTO_QUIET_S 1                                     /* seconds with no input that make a moment quiet */
+#define START_OFF_F  (2 * TARGET_FPS)                      /* frames of START held that mean "switch off": save and show the wallpaper */
+static uint32_t auto_edits, auto_bag, auto_wait;           /* held by the last save; seconds since the first change it lacks (0: none) */
+static uint32_t busy_f;                                    /* the last frame with a button or a stick moved */
+static uint16_t start_hold;                                /* frames START has been held */
+static uint32_t bag_hash(void)
+{
+    uint32_t h = 2166136261u;
+    const uint8_t *p = (const uint8_t *)P.inv;
+    for (size_t i = 0; i < sizeof P.inv; i++) h = (h ^ p[i]) * 16777619u;
+    return h;
+}
+static void auto_mark(void) { auto_edits = edits_changes; auto_bag = bag_hash(); auto_wait = 0; }
+void autosave_loaded(void) { auto_mark(); }
+uint32_t save_count;
+
 bool save_now(bool say)                                    /* every save of the world: a refusal is counted, shown, and never taken for a save */
 {
     if (cur_slot <= 0) return true;
 #ifdef LK_HOTEL
-    if (hotel_save(cur_slot)) { save_bad = false; return true; }
+    if (hotel_save(cur_slot)) { save_bad = false; auto_mark(); save_count++; return true; }
 #else
-    if (save_world(cur_slot)) { save_bad = false; return true; }
+    if (save_world(cur_slot)) { save_bad = false; auto_mark(); save_count++; return true; }
 #endif
     trail(TK_SAVE, say);
     if (say || !save_bad) toast("COULD NOT SAVE", "FREE SPACE AND TRY AGAIN");   /* told: a refused save has no body in the world (once, not each try) */
@@ -864,7 +886,7 @@ static void bees_tick(void)
  * Only shown, never told (a hungry player's eye goes to food a little anyway: Piech 2010, weakly). */
 static uint32_t sign_from;                   /* M.frames + 1 when the signs came on, 0 off */
 static bool meat_told;                       /* raw meat eaten and its answer said, this session */
-size_t food_signs_ram(void) { return sizeof sign_from + sizeof meat_told; }
+size_t food_signs_ram(void) { return sizeof sign_from + sizeof meat_told + sizeof auto_edits * 5 + sizeof start_hold; }   /* (+ the autosave's counters) */
 
 bool food_signs(void)
 {
@@ -1364,11 +1386,25 @@ bool play_time_up(void)
     return S.limit_min && S.play_secs >= limit_secs();
 }
 
+static void autosave_tick(void)                            /* once a second in a world */
+{
+    if (cur_slot <= 0 || save_bad || sleep_t || go_t) return;   /* (a refused save is not tried every second: the next quiet moment of the pause menu tells) */
+    if (edits_changes == auto_edits && bag_hash() == auto_bag) { auto_wait = 0; return; }
+    auto_wait++;
+    bool quiet = frame - busy_f >= (uint32_t)(AUTO_QUIET_S * TARGET_FPS);
+    bool dusk = (int)M.tod / TARGET_FPS == night_start() / TARGET_FPS;
+    if (auto_wait >= AUTO_MAX_S || (auto_wait >= AUTO_AFTER_S && quiet) || dusk) {
+        hal_before_stall();                                /* (the sound queue full: the flash stops the chip ~45 ms per sector) */
+        if (save_now(false)) trail(TK_SAVE, 3);
+    }
+}
+
 /* Once a second in a world: warn 5 minutes before the limit, then save and rest. */
 void play_clock_tick(void)
 {
     new_day_check();
     diary_tick();
+    autosave_tick();
     S.play_secs++;
     if (S.play_secs % 120 == 0) settings_save();
     if (!S.limit_min || scr == SC_REST) return;
@@ -1790,6 +1826,9 @@ void game_update(const input_t *in)
         if (!go_prep) { chosen_seed = start_seed(go_mode); world_reset(chosen_seed); go_prep = true; }
     }
 #endif
+    if (in->held || (in->lx > 15 || in->lx < -15) || (in->ly > 15 || in->ly < -15) || (in->rx > 15 || in->rx < -15) || (in->ry > 15 || in->ry < -15)) busy_f = frame;   /* (a stick's drift stays inside 12% of its range, stick()'s dead zone) */
+    if (in_world && !go_t && (in->held & BTN_START)) { if (++start_hold == START_OFF_F) game_suspend(); }   /* START held 2 s: off. Saved, the wallpaper up, safe to unplug */
+    else start_hold = 0;
     if (go_t) { if (!go_prep || world_spawn_step(SPAWN_B)) { if (--go_t == 0) { if (go_slot == GO_QUIT) quit_to_title(); else start_world(go_slot, go_mode); } } }   /* (the menu waits, its press answered) */
     else if (scr == SC_PLAY) play_update(in);
     else menu_update(in);

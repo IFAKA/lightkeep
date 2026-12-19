@@ -950,7 +950,8 @@ static int  nwater;                        /* edits holding water: flowing, or a
 static bool wet_edit(int b) { return b == WATER || b > WFLOW; }
 
 /* Every change to an edit goes through here or edit_changed: the next save writes what changed. */
-void edit_changed(const edit_t *e) { int i = (int)(e - edits); edirty[i >> 3] |= (uint8_t)(1u << (i & 7)); }
+uint32_t edits_changes;                                /* every change to the table since start: the autosave sees the world move (lightkeep.c autosave_tick) */
+void edit_changed(const edit_t *e) { int i = (int)(e - edits); edirty[i >> 3] |= (uint8_t)(1u << (i & 7)); edits_changes++; }
 bool edit_dirty(int i) { return edirty[i >> 3] >> (i & 7) & 1; }
 void edits_saved(void) { memset(edirty, 0, sizeof edirty); }
 

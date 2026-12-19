@@ -284,6 +284,8 @@ extern int aim_use;                        /* the cross rests on a block that do
 void start_world_fade(int slot, int mode); /* the same from a menu: fades the title out first, then start_world */
 void start_world(int slot, int mode);      /* slot 1..3 (load or new), -1 = daily / unsaved */
 void tool_wear(int n);                     /* the tool in hand wears n uses (breaks at none left) */
+void autosave_loaded(void);                /* a world was just read from its slot: the autosave has nothing to add (save.c load_world) */
+extern uint32_t save_count;                /* saves of the world made since start (the power check counts them) */
 bool save_now(bool say);                   /* save the world (slot > 0): false and a toast if refused (say: even if the last one was too); counted in the trail */
 extern bool save_bad;                      /* the last save was refused */
 void quit_to_title(void);

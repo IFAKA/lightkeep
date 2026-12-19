@@ -31,6 +31,7 @@ hunger   build/hunger build/out/hunger
 fish     build/fish
 otter    build/otter
 oldprofile build/oldprofile
+power    build/power | tail -3
 climate  build/climate
 wild     build/wild
 life     build/life

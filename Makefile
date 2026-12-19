@@ -127,6 +127,8 @@ $(call tool,fish,t,$(LKT_) checks/hal_fish.c)
 $(call tool,otter,t,$(LKT_) checks/hal_otter.c)
 # build/oldprofile: an old profile (album bits, hat) still loads; finds survive a save; a world saves and plays on
 $(call tool,oldprofile,t,$(LKT_) checks/hal_oldprofile.c)
+# build/power [rounds] [seed]: turning it off never loses play (PLAN 19 step 6): power cuts at random frames and inside saves on the board's flash store; a cut loses at most the autosave's limit and the world always loads; START held 2 s saves and shows the wallpaper; the erases a save costs
+$(call tool,power,tf,$(LKT_) $(CP)core/flashstore.c checks/hal_power.c)
 # build/climate [seeds] [out.ppm]: the climate (climate.c) against a real map: belts, altitude, rain shadow, trees, a zone's edge as a belt (-e: one desert rim, a block a character)
 $(call tool,climate,p,$(LKT_) checks/hal_climate.c)
 # build/wild: the wild and the weather (mobs.c): animals under cover in rain, a storm's dark slows the sun's burn, a rainy night sends one more
@@ -233,7 +235,7 @@ $(call tool,isomap,map,$(LKT_) checks/hal_isomap.c,-lz)
 
 
 BINS := dev sdl-lk-dev headless-lk headless-lk-night sdl-lk shots doors grave title gov gov-night chunk chunkcave places marker arrive \
-        names diary trail report night craft whole pets food hunger fish otter oldprofile climate wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
+        names diary trail report night craft whole pets food hunger fish otter oldprofile power climate wild life kinds hunt slots harm loop floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles framecap mockland worldrec textures clips
 $(call bins,$(BINS))
 

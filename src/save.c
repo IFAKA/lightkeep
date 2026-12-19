@@ -262,6 +262,7 @@ bool load_world(int slot)
         else { P.x = M.sx; P.y = M.sy; P.z = M.sz; }
         P.hp = P.food = 20;
     }
+    autosave_loaded();                                     /* what the slot holds is what is in play: nothing is unsaved yet */
     return true;
 }
 

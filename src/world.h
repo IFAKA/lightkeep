@@ -336,6 +336,7 @@ edit_t *edit_find(int x, int y, int z);    /* the edit of a cell, 0 = none */
 void edits_rebuild(void);                  /* after loading the edit array */
 void edit_changed(const edit_t *e);        /* an edit was added or changed in place: the next save writes it */
 bool edit_dirty(int i);                    /* changed since the last save */
+extern uint32_t edits_changes;            /* counts edit_changed calls (never reset) */
 void edits_saved(void);                    /* the save has every change */
 void grow_tree(int x, int y, int z);
 void world_tick(uint32_t frame);           /* crops, saplings and flowing water */
