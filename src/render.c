@@ -76,7 +76,7 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #define LK_FINE_DIAG 1                     /* 1: fine_pass traces two of a ray's four pixels (top-left, bottom-right), the other two copy the one in their column: half the retrace */
 #endif
 #ifndef LK_FINE
-#define LK_FINE 32                         /* the centre patch: its width in pixels (its height 3/4 of that), traced at one ray for each pixel over the grid's picture (fine_patch). 0: off; 32 is about a tenth of the screen's width, on while the governor has room */
+#define LK_FINE 0                          /* the centre patch: its width in pixels (its height 3/4 of that), traced at one ray for each pixel over the grid's picture (fine_patch). 0: off; 32 is about a tenth of the screen's width, on while the governor has room */
 #endif
 #ifndef LK_FOVEA_PATCH
 #define LK_FOVEA_PATCH 1                   /* 1: in the outer band of the screen (an ellipse past LK_FOVEA_R percent of the half-diagonal squared) a coarse cell is filled from its corners wherever the four hits are of alike depth, as the governor's level 5 does for the whole picture: the eye sees little at the edge (Guenter 2012) and the fill is the same colours each frame, so it does not flicker; the centre keeps today's rule. 0: off. Not water or a swaying plant (a sway marks few rectangles dirty: marches frame 727). Measured without the governor (prof.sh --flags -DLK_GOV=0): still +1%, walk -4%, turn -7%, tree -11% */
