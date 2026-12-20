@@ -257,7 +257,7 @@ BINS := dev sdl-lk-dev headless-lk headless-lk-night sdl-lk shots doors grave ti
 $(call bins,$(BINS))
 
 LK_CHECKS := light headless-lk headless-lk-night caves shots doors grave title gov gov-night chunk chunkcave places marker arrive names balance diary trail \
-        report night craft tiles sound whole pets food hunger fish otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora
+        report night craft tiles sound whole pets food hunger fish otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora cores
 
 
 all: headless-lk

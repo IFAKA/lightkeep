@@ -51,6 +51,7 @@ first    build/first
 stuck    build/stuck
 floor    build/floor
 storm    build/storm
+cores    build/cores 3000 1 | tail -1
 water    build/water
 air      build/air
 moon     build/moon

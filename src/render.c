@@ -73,7 +73,7 @@ static LK_HOT __attribute__((noinline)) int light_at_hot(int x, int y, int z) { 
 #ifndef LK_OUTER_CHEAP
 #define LK_OUTER_CHEAP 1                  /* 1: a flat coarse cell in the outer band (LK_FOVEA_R) takes its colour once for each 2x2 rays, at their middle, as the governor's level 8 does (no cloud, mob or wall seam in the cell): the per-pixel texel, tint and light blend are the biggest cost of the band. 0: off */
 #endif
-static bool cell_outer;                    /* coarse_row's word to cell(): the cell being drawn is in the outer band */
+static bool cell_outer[NCORES];            /* coarse_row's word to cell(): the cell being drawn is in the outer band (one a core: the cores draw at once) */
 #ifndef LK_FOVEA_R
 #define LK_FOVEA_R 30
 #endif
@@ -4251,7 +4251,7 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
         }
 #endif
 #if LK_GOV || LK_OUTER_CHEAP
-        if (coarse && ((gr >= 8 && (!lerp || gr >= 9)) || (LK_OUTER_CHEAP && cell_outer)) && !cmask && !EXACT()) {   /* the last levels: the colour once for each 2x2 rays, at their middle (from level 13 a blended light too: its blend taken there) */
+        if (coarse && ((gr >= 8 && (!lerp || gr >= 9)) || (LK_OUTER_CHEAP && cell_outer[CORE])) && !cmask && !EXACT()) {   /* the last levels: the colour once for each 2x2 rays, at their middle (from level 13 a blended light too: its blend taken there) */
             const int S2 = 2 * S;
             for (int jj = 0; jj < S; jj += 2)
                 for (int ii = 0; ii < S; ii += 2) {
@@ -4546,7 +4546,7 @@ static inline __attribute__((always_inline)) void coarse_row(uint16_t *fb, int g
     bool mv = false;                                             /* Mc[2] is the right edge of the cell before, the next one's left */
     for (int k = k0; k < k1; k++) {
         if (!split[k]) {
-            cell_outer = LK_OUTER_CHEAP && ((2 * k + 1 - NC) * (2 * k + 1 - NC) * (RH / CG) * (RH / CG) + (2 * gc + 1 - RH / CG) * (2 * gc + 1 - RH / CG) * NC * NC) * 100 > LK_FOVEA_R * NC * NC * (RH / CG) * (RH / CG);
+            cell_outer[CORE] = LK_OUTER_CHEAP && ((2 * k + 1 - NC) * (2 * k + 1 - NC) * (RH / CG) * (RH / CG) + (2 * gc + 1 - RH / CG) * (2 * gc + 1 - RH / CG) * NC * NC) * 100 > LK_FOVEA_R * NC * NC * (RH / CG) * (RH / CG);
             cell(fb, CG, LG2 + 1, GLK(k), true, k * CG, ja, 2 * k, CG / G, &top_row[2 * k], &top_row[2 * k + 2], &bot_row[2 * k], &bot_row[2 * k + 2],
                  GLK(k) >= 3 ? sw[2 * k] : 32, GLK(k) >= 3 ? sw[2 * k + 2] : 32, GLK(k) >= 3 ? sw[2 * k] : 32, GLK(k) >= 3 ? sw[2 * k + 2] : 32, rmask, map, part, cat, cmt, cab, cmb);
             mv = false;
