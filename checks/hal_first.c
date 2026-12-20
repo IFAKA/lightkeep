@@ -188,26 +188,92 @@ static int slot_of(int id) { for (int i = 0; i < 9; i++) if (P.inv[i].id == id &
 
 typedef struct { float t[NFIRST]; int reached; } bot_t;
 
+/* a full 15-minute play (--bots): no cheats (health and food are the game's), it goes on after the torch, respawns when it dies, stands still at night */
+#define NSTUCK 4
+typedef struct {
+    uint32_t seed; int mode, frames, night1 /* 0 never reached, 1 alive at the dawn, 2 died in it */, deaths, died_by[NHC], hints[4], min_hp, sat_food;
+    float dawn_min, death_min[3]; int place_refused, relaxed, stone0, coal0, stone0_any, coal0_any;
+    int nstuck; struct { float min; int want, have, tabled, logs, planks, sticks, table, pick, coal, stone, torch, dall, dany, ax, ay, az, hint_held[2]; float x, z, home; } st[NSTUCK];
+} play_t;
+static play_t *PL;                                         /* non-NULL: bot() is the full play */
+static int play_mode = MODE_SURVIVAL;
+static const char *const wname[4] = {"log", "stone", "coal", "food"};
+
 static bot_t bot(uint32_t seed, int maxf)
 {
     bot_t r; for (int i = 0; i < NFIRST; i++) r.t[i] = -1; r.reached = 0;
     chosen_seed = seed;
-    start_world(1, MODE_SURVIVAL);
+    start_world(1, play_mode);
+    long sig0 = -1; int last_prog = 0, was_night = 0, night_no = 0, n1_died = 0, torched_night = 0, stuck_now = 0;
+    if (PL) {
+        PL->seed = seed; PL->mode = play_mode; PL->min_hp = 20;
+        int bx, by, bz; surface_only = true;               /* the start's stone and coal as a walker meets them: a face open to the sky, within 3 blocks up or down */
+        PL->stone0 = (int)nearest(W_STONE, false, &bx, &by, &bz); PL->coal0 = (int)nearest(W_COAL, false, &bx, &by, &bz);
+        surface_only = false;                              /* and any face open to air (a pocket under the ground counts): the band build/first checks */
+        PL->stone0_any = (int)nearest(W_STONE, false, &bx, &by, &bz); PL->coal0_any = (int)nearest(W_COAL, false, &bx, &by, &bz);
+    }
     surface_only = true; nban = 0;
-    int tx = 0, ty = 0, tz = 0, spin = 0, walk = 0, still = 0, tabled = 0, torched = 0, tick = 0, collect = 0;
+    int since_log = 0, nlog_prev = 0, plc = 0, lookt = 0; int tx = 0, ty = 0, tz = 0, spin = 0, walk = 0, still = 0, tabled = 0, torched = 0, tick = 0, collect = 0;
     float lx = P.x, lz = P.z;
     bool have = false;
     for (int f = 0; f < maxf; f++) {
-        P.hp = 20; P.food = 20;
+        if (!PL) { P.hp = 20; P.food = 20; }
         for (int i = 0; i < NFIRST; i++) if (r.t[i] < 0 && (M.goals >> goal_bit[i] & 1)) { r.t[i] = (float)f / FMIN; r.reached++; }
-        if (r.t[F_TORCH] >= 0) break;
+        if (!PL && r.t[F_TORCH] >= 0) break;
         input_t in; memset(&in, 0, sizeof in);
-        if (!tabled && inv_count(TABLE) == 0 && inv_count(LOG) >= 3) {   /* wood for a table and a pick: planks, sticks, table */
+        if (PL) {
+            PL->frames = f;
+            if (P.hp > 0 && P.hp < PL->min_hp) PL->min_hp = P.hp;
+            if (scr == SC_DEAD) {                          /* a death: what killed it (the tally's died_by), then the game's own respawn */
+                const tally_t *t = tally_now(); static int seen[NHC];
+                if (f == 0 || PL->deaths == 0) memset(seen, 0, sizeof seen);
+                for (int c = 0; c < NHC; c++) if (t->died_by[c] > seen[c]) { PL->died_by[c]++; seen[c] = t->died_by[c]; }
+                if (PL->deaths < 3) PL->death_min[PL->deaths] = (float)f / FMIN;
+                PL->deaths++; if (was_night && night_no == 1) n1_died = 1;
+                respawn(); have = false; collect = 0; tabled = tabled && inv_count(TABLE) == 0 ? 0 : tabled; torched_night = 0;
+                continue;
+            }
+            bool nt = mood.night;
+            if (nt && !was_night) { night_no++; torched_night = 0; }
+            if (!nt && was_night && night_no == 1) { PL->night1 = n1_died ? 2 : 1; PL->dawn_min = (float)f / FMIN; }
+            was_night = nt;
+            long sig = (long)M.goals * 1000003L + (long)M.mined * 131L;
+            for (int i = 0; i < 9; i++) sig += (long)P.inv[i].id * 977L + (long)P.inv[i].n * 31L;
+            if (sig != sig0 || nt) { sig0 = sig; last_prog = f; stuck_now = 0; }
+            if (!stuck_now && f - last_prog >= 120 * TARGET_FPS) {   /* 120 s with nothing mined, crafted or got: record the state once */
+                stuck_now = 1;
+                if (PL->nstuck < NSTUCK) {
+                    int k = PL->nstuck++; int sx, sy, sz;
+                    int wn = !(M.goals >> G_PICK1 & 1) ? W_LOG : (!(M.goals >> G_STONE & 1) ? W_STONE : W_COAL);
+                    PL->st[k].min = (float)f / FMIN; PL->st[k].want = wn; PL->st[k].have = have; PL->st[k].tabled = tabled;
+                    PL->st[k].logs = inv_count(LOG); PL->st[k].planks = inv_count(PLANKS); PL->st[k].sticks = inv_count(I_STICK);
+                    PL->st[k].table = inv_count(TABLE); PL->st[k].pick = inv_count(I_PICK1); PL->st[k].coal = inv_count(I_COAL);
+                    PL->st[k].stone = inv_count(STONE) + inv_count(COBBLE); PL->st[k].torch = inv_count(TORCH);
+                    PL->st[k].dall = (int)nearest(wn, false, &sx, &sy, &sz);
+                    PL->st[k].hint_held[0] = (int)(stuck_held(wn == W_LOG ? 0 : 2) / TARGET_FPS); PL->st[k].hint_held[1] = stuck_shown(wn == W_LOG ? 0 : 2);
+                    PL->st[k].x = P.x; PL->st[k].z = P.z; PL->st[k].home = sqrtf((P.x - M.sx) * (P.x - M.sx) + (P.z - M.sz) * (P.z - M.sz));
+                    { bool so = surface_only; surface_only = false; int ax, ay, az; PL->st[k].dany = (int)nearest(wn, false, &ax, &ay, &az);
+                      PL->st[k].ax = ax - ffloor(P.x); PL->st[k].ay = ay - ffloor(P.y); PL->st[k].az = az - ffloor(P.z); surface_only = so; }
+                }
+            }
+            if (nt) {                                       /* night: stand by a torch and wait for the dawn (a hole or a wall is not in a new player's bag of tricks) */
+                if (inv_count(TORCH) && !torched_night) { P.pitch = -0.9f; P.sel = slot_of(TORCH); in.held |= (tick++ & 1) ? 0 : BTN_L; if (inv_count(TORCH) < 1 || tick > 400) torched_night = 1; runner_sim(in); if (inv_count(TORCH) == 0) torched_night = 1; continue; }
+                runner_sim(in); continue;
+            }
+        }
+        if (inv_count(LOG) > nlog_prev) since_log = 0; else since_log++;
+        nlog_prev = inv_count(LOG);
+        if (!tabled && inv_count(TABLE) == 0 && (inv_count(LOG) >= 3 || (PL && inv_count(LOG) >= 1 && since_log > 20 * TARGET_FPS))) {   /* (a player with 1-2 logs and no tree near crafts what the screen shows) */   /* wood for a table and a pick: planks, sticks, table */
             while (make(PLANKS) && inv_count(PLANKS) < 12) ;
             make(I_STICK); make(I_STICK); make(TABLE);
         }
         if (inv_count(TABLE) && !tabled) {                 /* put it down on the ground in front */
             P.pitch = -0.9f; P.sel = slot_of(TABLE); in.held |= (tick++ & 1) ? 0 : BTN_L;
+            if (PL && ++plc > 60) {                         /* nothing happens (the game refuses a block into your own cell without a word): a person turns and steps away */
+                if (plc == 61) PL->place_refused++;
+                if (plc % 90 == 0) P.yaw += 1.4f;
+                if (plc % 90 > 45) in.ly = 127;
+            }
             runner_sim(in);
             if (inv_count(TABLE) == 0) tabled = 1;
             continue;
@@ -216,9 +282,9 @@ static bot_t bot(uint32_t seed, int maxf)
             make(I_PICK1);
             if (inv_count(I_PICK1) == 0) { /* planks or sticks short: more wood */ make(PLANKS); make(I_STICK); make(I_PICK1); }
         }
-        int want = !(M.goals >> G_PICK1 & 1) ? W_LOG : (!(M.goals >> G_STONE & 1) ? W_STONE : W_COAL);
+        int want = !(M.goals >> G_PICK1 & 1) ? W_LOG : (!(M.goals >> G_STONE & 1) ? W_STONE : (PL && (M.goals >> G_TORCH & 1)) ? W_LOG : W_COAL);
         if (inv_count(I_COAL) && !torched && !inv_count(TORCH)) { make(I_STICK); make(TORCH); }
-        if (inv_count(TORCH) && !torched) {
+        if (inv_count(TORCH) && !torched && !(PL && (M.goals >> G_TORCH & 1))) {
             P.pitch = -0.9f; P.sel = slot_of(TORCH); in.held |= (tick++ & 1) ? 0 : BTN_L;
             runner_sim(in);
             if (M.goals >> G_TORCH & 1) torched = 1;
@@ -236,6 +302,7 @@ static bot_t bot(uint32_t seed, int maxf)
             runner_sim(in);
             continue;
         }
+        if (PL && !have && surface_only && want != W_LOG) { if (++lookt > 40 * TARGET_FPS) { surface_only = false; PL->relaxed++; } } else if (have) lookt = 0;
         if (!have && f % 5 == 0) { float d = nearest(want, false, &tx, &ty, &tz); have = d < 998; }          /* all round (it turns 360), nearest first */
         if (!have) {                                        /* look around; after a full turn walk on and turn again */
             P.pitch = -0.15f;
@@ -311,9 +378,99 @@ static int write_trail(uint32_t seed, const char *path)
     return 0;
 }
 
+/* ---------- --bots N: many full plays (PLAN 19.5 step 11 stand-in) ---------- */
+
+typedef struct { play_t p; float t[NFIRST]; int k; } botrec_t;
+
+static int bots_main(int n, int modes, int frames, const char *logp)
+{
+    int nproc = (int)sysconf(_SC_NPROCESSORS_ONLN); if (nproc < 1) nproc = 1; if (nproc > 16) nproc = 16;
+    int total = n * (modes == 3 ? 2 : 1);
+    static botrec_t rec[1024];
+    if (total > 1024) total = 1024;
+    int fd[16][2]; pid_t pid[16];
+    for (int c = 0; c < nproc; c++) {
+        if (pipe(fd[c])) return 2;
+        pid[c] = fork();
+        if (pid[c] == 0) {
+            close(fd[c][0]);
+            for (int j = c; j < total; j += nproc) {
+                botrec_t r; memset(&r, 0, sizeof r);
+                int mode = modes == 2 ? MODE_DAILY : (modes == 3 && j >= n) ? MODE_DAILY : MODE_SURVIVAL, k = modes == 3 ? j % n : j;
+                static play_t pl; memset(&pl, 0, sizeof pl);
+                PL = &pl; play_mode = mode;
+                svc_day = 7000u + (uint32_t)k;      /* the race of another day is another land */
+                bot_t b = bot(1000u + 7919u * (uint32_t)k, frames);
+                PL = NULL;
+                r.p = pl; r.k = j;
+                for (int i = 0; i < NFIRST; i++) r.t[i] = b.t[i];
+                for (int h = 0; h < 4; h++) r.p.hints[h] = stuck_shown(h);
+                r.p.sat_food = P.food;
+                if (write(fd[c][1], &r, sizeof r) < 0) _exit(2);
+            }
+            _exit(0);
+        }
+        close(fd[c][1]);
+    }
+    for (int c = 0; c < nproc; c++) {
+        botrec_t r; ssize_t g;
+        while ((g = read(fd[c][0], &r, sizeof r)) > 0) { size_t got = (size_t)g; while (got < sizeof r) { ssize_t m = read(fd[c][0], (char *)&r + got, sizeof r - got); if (m <= 0) break; got += (size_t)m; } if (got == sizeof r && r.k < 1024) rec[r.k] = r; }
+        close(fd[c][0]);
+    }
+    int bad = 0;
+    for (int c = 0; c < nproc; c++) { int st; waitpid(pid[c], &st, 0); if (!WIFEXITED(st) || WEXITSTATUS(st)) bad++; }
+    if (bad) { printf("bots: %d children failed\n", bad); return 1; }
+    FILE *lg = logp ? fopen(logp, "w") : NULL;
+    if (!lg) lg = stdout;
+    static const char *const cause[NHC] = {"other", "bite", "fall", "drown", "starve"};
+    fprintf(lg, "per seed (minutes of play; - never): mode seed wood table pick stone torch | night1 dawn deaths(by) hints w/c/s/d | stuck 120 s events\n");
+    for (int m = 0; m < 2; m++) {
+        int cnt = 0, n1[3] = {0, 0, 0}, dth = 0, stuckn = 0, withstuck = 0;
+        static float v[NFIRST][1024]; int nv[NFIRST] = {0};
+        static float sit[1024]; int ns = 0;
+        for (int j = 0; j < total; j++) {
+            botrec_t *r = &rec[j];
+            if ((r->p.mode == MODE_DAILY) != m) continue;
+            cnt++;
+            fprintf(lg, "%s %u", m ? "race" : "surv", r->p.seed);
+            for (int i = 0; i < NFIRST; i++) { if (r->t[i] >= 0) { fprintf(lg, " %5.1f", r->t[i]); v[i][nv[i]++] = r->t[i]; } else fprintf(lg, "     -"); }
+            fprintf(lg, " | %s", r->p.night1 == 1 ? "alive" : r->p.night1 == 2 ? "DIED" : "none");
+            if (r->p.night1 == 1) fprintf(lg, " %.1f", r->p.dawn_min); else fprintf(lg, " -");
+            fprintf(lg, " deaths %d", r->p.deaths);
+            for (int c = 0; c < NHC; c++) if (r->p.died_by[c]) fprintf(lg, " %s%d", cause[c], r->p.died_by[c]);
+            for (int d = 0; d < r->p.deaths && d < 3; d++) fprintf(lg, " @%.1f", r->p.death_min[d]);
+            fprintf(lg, " | hints %d/%d/%d/%d minhp %d table-refused %d cave-dig %d start-surface stone %d coal %d (any open face: stone %d coal %d)", r->p.hints[0], r->p.hints[1], r->p.hints[2], r->p.hints[3], r->p.min_hp, r->p.place_refused, r->p.relaxed, r->p.stone0, r->p.coal0, r->p.stone0_any, r->p.coal0_any);
+            n1[r->p.night1]++; dth += r->p.deaths; stuckn += r->p.nstuck; withstuck += r->p.nstuck > 0;
+            sit[ns++] = (float)r->p.frames / FMIN;
+            for (int k = 0; k < r->p.nstuck; k++) {
+                __typeof__(r->p.st[0]) *s = &r->p.st[k];
+                fprintf(lg, " | STUCK @%.1f want %s have %d table-placed %d bag log%d plank%d stick%d table%d pick%d coal%d stone%d torch%d nearest-%s %d (any face: %d at %+d,%+d,%+d) %.0f from the start hint-timer %ds shown %d",
+                        s->min, wname[s->want], s->have, s->tabled, s->logs, s->planks, s->sticks, s->table, s->pick, s->coal, s->stone, s->torch, wname[s->want], s->dall, s->dany, s->ax, s->ay, s->az, s->home, s->hint_held[0], s->hint_held[1]);
+            }
+            fprintf(lg, "\n");
+        }
+        if (!cnt) continue;
+        char line[900]; int o = snprintf(line, sizeof line, "bots %s %d plays x %.0f min:", m ? "race" : "survival", cnt, (float)frames / FMIN);
+        for (int i = 0; i < NFIRST; i++) {
+            if (nv[i]) qsort(v[i], (size_t)nv[i], sizeof(float), cmpf);
+            o += snprintf(line + o, sizeof line - (size_t)o, " %s %d/%d med %.1f max %.1f (table %.0f);", fname[i], nv[i], cnt, nv[i] ? v[i][nv[i] / 2] : -1.0f, nv[i] ? v[i][nv[i] - 1] : -1.0f, table_end[i]);
+        }
+        snprintf(line + o, sizeof line - (size_t)o, " night1 alive %d died %d none %d; deaths %d; seeds with a 120 s stuck %d (%d stucks)", n1[1], n1[2], n1[0], dth, withstuck, stuckn);
+        printf("%s\n", line); if (lg != stdout) fprintf(lg, "%s\n", line);
+    }
+    if (lg != stdout) fclose(lg);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     bool wide = false; int one = -1;
+    for (int i = 1; i + 1 < argc; i++) if (!strcmp(argv[i], "--bots")) {
+        int nb = atoi(argv[i + 1]), modes = 3, fr = 15 * 60 * TARGET_FPS; const char *lp = NULL;
+        for (int j = 1; j + 1 < argc; j++) { if (!strcmp(argv[j], "--mode")) modes = argv[j + 1][0] == 'r' ? 2 : argv[j + 1][0] == 's' ? 1 : 3; if (!strcmp(argv[j], "--frames")) fr = atoi(argv[j + 1]); if (!strcmp(argv[j], "--log")) lp = argv[j + 1]; }
+        runner_init();
+        return bots_main(nb, modes, fr, lp);
+    }
     for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--wide")) wide = true; else if (!strcmp(argv[i], "--seed") && i + 1 < argc) one = atoi(argv[++i]); }
     int pos[2] = {50, 20}, np = 0;
     for (int i = 1; i < argc; i++) if (argv[i][0] != '-' && (i < 2 || strcmp(argv[i - 1], "--seed")) && np < 2) pos[np++] = atoi(argv[i]);
