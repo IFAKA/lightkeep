@@ -352,7 +352,6 @@ extern int far_top;                        /* the highest ground top (y) in it (
 void far_step(float px, float pz, int on);     /* (on: the governor draws the far view; off, it does nothing) */         /* the update: shift the ring to the player, make a few cells; a new world or a jump makes all of them */
 int  far_ready(void);                      /* the grid is whole (since it was last made from nothing: a moving ring's new row does not undo it) */
 int  far_empty(void);                      /* (test) cells not made yet */
-void far_fill(float px, float pz);         /* the whole grid now, round (px, pz): the load's (start_world), so the job has only the moving row in play */
 void far_reset(void);                      /* forget the grid (a new world) */
 static inline int far_slot(int cx, int cz) { int a = cx % FAR_C, b = cz % FAR_C; return (b < 0 ? b + FAR_C : b) * FAR_C + (a < 0 ? a + FAR_C : a); }
 #else

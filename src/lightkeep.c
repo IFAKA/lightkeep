@@ -395,13 +395,6 @@ static void show_world(void)
     update_sky();
     mine_y = tgt_y = -1; crack_stage = 0; aim_use = 0;
     sky_reset();
-    /* The first frame's one-time work, done here behind the black fade (board run 19 frame 0 = 42 ms): the far grid (core 1's job of frames 8-195), the first
-       cloud map (clim 6.5 ms: made whole at once), the climate tiles round the player (warm 2.9 ms). The same values the first frames made. */
-#if LK_FAR
-    far_fill(P.x, P.z);
-#endif
-    clouds_settle();
-    climate_warm(ffloor(P.x), ffloor(P.z));
 }
 
 /* Back in a saved world: what grew while you were away (or who is glad to see you), a new season, what

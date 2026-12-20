@@ -882,26 +882,6 @@ static void far_rc(rf_t *rc) { for (int i = 0; i < 8; i++) { rc->gx[i] = 0x7ffff
 void far_reset(void) { render_gov_forget(); fj_n = 0; fj_made = 0; far_ver++; memset(far_g, 0, sizeof far_g); far_made = far_busy = far_full = false; far_top = SEA + 1; far_cur = far_age = 0; }
 
 
-/* The whole grid at once, for the load (start_world, behind the black fade, where no frame budget applies): the same ring and the same cells far_step makes over
- * frames 8-195 (far_cell reads only the noise: the order and the caches change nothing). In play the job then has only the row that comes as the player moves,
- * and core 1 no longer fights core 0's plan for flash in the first seconds of a night (board runs 19-20: plan p99 4.35 ms in job frames, 1.73 without). */
-void far_fill(float px, float pz)
-{
-    far_reset();
-    far_seed = wseed;
-    far_cx0 = (ffloor(px) >> 2) - FAR_C / 2; far_cz0 = (ffloor(pz) >> 2) - FAR_C / 2;
-    rf_t rc;
-    far_rc(&rc);
-    for (int z = 0; z < FAR_C; z++)
-        for (int x = 0; x < FAR_C; x++) {
-            uint8_t g = far_cell(&rc, far_cx0 + x, far_cz0 + z);
-            int h = (g >> 3) + 19;
-            if (g != 1 << 3 && h + 1 > far_top) far_top = h + 1;
-            far_g[far_slot(far_cx0 + x, far_cz0 + z)] = g;
-        }
-    far_made = far_full = true; far_busy = false; far_ver++;
-}
-
 int far_ready(void) { return far_full || (far_made && !far_busy); }
 int far_empty(void) { int n = 0; for (int i = 0; i < FAR_C * FAR_C; i++) n += far_g[i] == 0; for (int i = 0; i < fj_n; i++) n -= far_g[fj[i].slot] == 0;
     return n; }   /* (the cells the job made and the next update puts in count as made) */
