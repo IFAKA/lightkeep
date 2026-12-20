@@ -1246,6 +1246,20 @@ bool edits_dirty_any(void)
     for (size_t i = 0; i < sizeof edirty; i++) if (edirty[i]) return true;
     return false;
 }
+int edits_dirty_regions(int cap)           /* regions with changes the flash lacks (each one is one autosave second), counted up to cap */
+{
+    int rs[32], n = 0;
+    if (cap > 32) cap = 32;
+    for (int i = 0; i < nedits + ntomb && n < cap; i++) {
+        int r;
+        if (i < nedits) { if (!edit_dirty(i)) continue; r = ((edit_x(&edits[i]) >> 5) & 0xffff) << 16 | ((edit_z(&edits[i]) >> 5) & 0xffff); }
+        else r = ((tomb[i - nedits].x >> 5) & 0xffff) << 16 | ((tomb[i - nedits].z >> 5) & 0xffff);
+        int k = 0;
+        while (k < n && rs[k] != r) k++;
+        if (k == n) rs[n++] = r;
+    }
+    return n;
+}
 int edits_unsaved(void)                    /* changes (and forgotten cells) the flash lacks */
 {
     int n = ntomb;

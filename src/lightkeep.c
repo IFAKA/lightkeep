@@ -1279,7 +1279,8 @@ static void autosave_tick(void)                            /* once a second in a
     bool quiet = frame - busy_f >= (uint32_t)(AUTO_QUIET_S * TARGET_FPS);
     bool dusk = (int)M.tod / TARGET_FPS == night_start() / TARGET_FPS;
     bool hunted = director_tension() >= AUTO_HUNTED;
-    if ((auto_wait >= AUTO_MAX_S && !hunted) || auto_wait >= AUTO_HUNT_S || (auto_wait >= AUTO_AFTER_S && quiet) || dusk || edits_pressure() || auto_more) {
+    int lead = edits_dirty_regions(AUTO_MAX_S / 2);       /* a save writes one region a second, the slot with the last: started this many seconds early it ends by the limit */
+    if ((auto_wait + lead >= AUTO_MAX_S && !hunted) || auto_wait + lead >= AUTO_HUNT_S || (auto_wait >= AUTO_AFTER_S && quiet) || dusk || edits_pressure() || auto_more) {
         hal_before_stall();                                /* (the sound queue full: the flash stops the chip ~45 ms per sector) */
         if (save_auto()) trail(TK_SAVE, 3);
     }

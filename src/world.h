@@ -346,6 +346,7 @@ edit_t *edit_find(int x, int y, int z);    /* the edit of a cell, 0 = none */
 bool edits_region_loaded(int rx, int rz);   /* the table holds this region's changes (a far region is unloaded: the flash holds them; the checks read it) */
 bool edits_dirty_any(void);                /* a change or a forgotten cell the flash lacks */
 int  edits_unsaved(void);                  /* how many */
+int edits_dirty_regions(int cap);          /* regions the flash lacks changes of, up to cap: the autosave starts that many seconds early */
 bool edits_pressure(void);                 /* the buffer is half unsaved: save sooner */
 int  edits_flush(int max);                 /* write up to max regions with unsaved changes (0: all): -1 refused, 1 more left, 0 none */
 bool edits_bound(int slot);
