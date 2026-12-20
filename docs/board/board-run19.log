@@ -1,0 +1,78 @@
+(port open /dev/cu.usbmodem2101 at 1.0 s)
+M build LK_MEASURE secs 60 saves 5
+M boot_timer_at_main_us 5149
+M boot_game_init_us 581412
+M ERROR the second boot did not come up in our world: measuring the made world as it is
+M boot_path made_world_slot 3
+M make_world_save_us 6438 ok 1
+M ERROR no second boot (the world cannot be saved or would not load): the saved path is not measured
+M save 0 stall_us 6110 frame_before_us 28115 frame_with_us 34903 frame_after_us 28130 ok 1
+M save 1 stall_us 6560 frame_before_us 28500 frame_with_us 35377 frame_after_us 28419 ok 1
+M save 2 stall_us 7066 frame_before_us 28054 frame_with_us 35191 frame_after_us 27567 ok 1
+M save 3 stall_us 6981 frame_before_us 29097 frame_with_us 36076 frame_after_us 28545 ok 1
+M save 4 stall_us 6967 frame_before_us 28076 frame_with_us 35439 frame_after_us 28015 ok 1
+M night_secs 60
+M night_frames 1801
+M night_frame_avg_us 28911
+M night_frame_p50_us 28625
+M night_frame_p99_us 33375
+M night_frame_worst_us 41654
+M night_frames_over_33_3ms 23
+M night_hunters_most_seen 2
+M night_hunter_nearest_blocks_x10 8
+M saves_forced 5
+M parts_frames all 1801 over 23 over_kept 23 over_not_kept 0
+M part update_us over_p50 4352 over_p99 11776 over_mean 5762 ; all_p50 3200 all_p99 4352 all_mean 3164 ; over_frames_where_most_above_median 6
+M part plan_us over_p50 3712 over_p99 5888 over_mean 3288 ; all_p50 1344 all_p99 3968 all_mean 1554 ; over_frames_where_most_above_median 16
+M part draw_us over_p50 17408 over_p99 19456 over_mean 18263 ; all_p50 17408 all_p99 19456 all_mean 17671 ; over_frames_where_most_above_median 1
+M part queue_us over_p50 38 over_p99 50 over_mean 37 ; all_p50 34 all_p99 50 all_mean 33 ; over_frames_where_most_above_median 0
+M part spi_wait_us over_p50 3968 over_p99 6400 over_mean 4168 ; all_p50 3712 all_p99 6400 all_mean 3737 ; over_frames_where_most_above_median 0
+M part core1_wait_us over_p50 1856 over_p99 1984 over_mean 1105 ; all_p50 1728 all_p99 2176 all_mean 998 ; over_frames_where_most_above_median 0
+M part audio_us over_p50 1472 over_p99 2176 over_mean 1391 ; all_p50 1472 all_p99 2432 all_mean 1350 ; over_frames_where_most_above_median 0
+M part sticks_us over_p50 0 over_p99 0 over_mean 0 ; all_p50 0 all_p99 0 all_mean 0 ; over_frames_where_most_above_median 0
+M part other_us over_p50 400 over_p99 432 over_mean 394 ; all_p50 400 all_p99 432 all_mean 399 ; over_frames_where_most_above_median 0
+M part flash_tick_us over_p50 17 over_p99 1600 over_mean 470 ; all_p50 15 all_p99 4864 all_mean 348 ; over_frames_where_most_above_median 0
+M part core1_job_us over_p50 5888 over_p99 6912 over_mean 4863 ; all_p50 21 all_p99 6400 all_mean 516 ; over_frames_where_most_above_median 0
+M part core1_draw_us over_p50 17408 over_p99 19456 over_mean 17457 ; all_p50 17408 all_p99 19456 all_mean 18262 ; over_frames_where_most_above_median 0
+M part core1_spi_wait_us over_p50 3456 over_p99 4352 over_mean 3564 ; all_p50 3456 all_p99 4352 all_mean 3420 ; over_frames_where_most_above_median 0
+M part_none_above_median 0
+M plan_by_job nojob frames 1486 plan_p50 1344 plan_p99 1728 plan_mean 1387 draw_mean 17675 frame_mean 28651
+M plan_by_job job frames 315 plan_p50 1472 plan_p99 4352 plan_mean 2343 draw_mean 17653 frame_mean 30140
+M parts_sum_vs_frame_pct_x100 avg_err 0 worst_err 1
+M timer_mark_ns 36 marks_per_frame_avg 237 max 342
+M timer_overhead_us_per_frame_x100 853
+M gov_all frames 1801 mean_level_x100 1300 est_k_mean 5096 bud_k_mean 7237 est_over_bud_frames 42 held_update_k_mean 205 held_spi_k_mean 248
+M gov_over frames 23 mean_level_x100 1300 est_k_mean 5675 bud_k_mean 5637 est_over_bud_frames 8 held_update_k_mean 361 held_spi_k_mean 258
+M gov_level 13 all 1801 over 23 over_pct_x10 12
+M lap all frames 1801 us_x10 stream=43 japply=33 ar=103 light=78 fog=24 player=4596 mobs=6811 wtick=130 clim=962 redo=7721 wthr=859 small=2044 signs=2853 dens=324 fish=1014 other=2404 flush=64 clock=254 audio=468 warm=656
+M lap_all_events_x10 cols=0 rgn=0 flash=0 save=0
+M lap over frames 23 us_x10 stream=43 japply=34 ar=1700 light=662 fog=37 player=4053 mobs=10871 wtick=182 clim=3470 redo=8034 wthr=1673 small=1831 signs=4221 dens=541 fish=847 other=3607 flush=58 clock=14775 audio=577 warm=1803
+M lap_over_events_x10 cols=0 rgn=0 flash=0 save=2
+M laps_per_frame_x10 230 clock_ns 52 overhead_us_per_frame_x100 119
+M overs_dumped 23 of 23
+M last_world_put_back 2
+M over i=0 total=41654 upd=11583 [stream=4 japply=4 ar=2 light=85 fog=4 player=263 mobs=1056 wtick=12 clim=6533 redo=8 wthr=106 small=90 signs=153 dens=24 fish=84 other=404 flush=5 clock=7 audio=39 warm=2680 rest=20 cols=0 rgn=0 flash=0 save=0] plan=6088 draw=16871 spi=4622 est=5828 bud=3842 lvl=13
+M over i=11 total=34678 upd=4709 [stream=4 japply=3 ar=572 light=79 fog=4 player=269 mobs=1698 wtick=12 clim=82 redo=770 wthr=64 small=178 signs=354 dens=12 fish=104 other=345 flush=7 clock=7 audio=54 warm=68 rest=23 cols=0 rgn=0 flash=0 save=0] plan=3611 draw=20205 spi=4216 est=5825 bud=4876 lvl=13
+M over i=15 total=34031 upd=4609 [stream=4 japply=4 ar=2 light=84 fog=4 player=408 mobs=1121 wtick=12 clim=46 redo=673 wthr=63 small=50 signs=1100 dens=12 fish=80 other=421 flush=8 clock=6 audio=421 warm=67 rest=23 cols=0 rgn=0 flash=0 save=0] plan=3782 draw=17901 spi=3457 est=5825 bud=5159 lvl=13
+M over i=18 total=33459 upd=3771 [stream=5 japply=3 ar=2 light=85 fog=4 player=410 mobs=1415 wtick=13 clim=43 redo=945 wthr=63 small=44 signs=131 dens=12 fish=83 other=378 flush=7 clock=7 audio=39 warm=60 rest=22 cols=0 rgn=0 flash=0 save=0] plan=3586 draw=17987 spi=3920 est=5825 bud=5445 lvl=13
+M over i=19 total=34282 upd=4416 [stream=4 japply=4 ar=2 light=84 fog=4 player=410 mobs=1388 wtick=12 clim=94 redo=1086 wthr=196 small=78 signs=445 dens=12 fish=96 other=357 flush=7 clock=6 audio=44 warm=65 rest=22 cols=0 rgn=0 flash=0 save=0] plan=3537 draw=20208 spi=4061 est=5825 bud=5535 lvl=13
+M over i=27 total=33888 upd=5052 [stream=5 japply=3 ar=564 light=76 fog=4 player=410 mobs=1396 wtick=12 clim=78 redo=658 wthr=64 small=929 signs=373 dens=13 fish=88 other=239 flush=6 clock=6 audio=44 warm=62 rest=22 cols=0 rgn=0 flash=0 save=0] plan=3833 draw=17475 spi=3415 est=5825 bud=5892 lvl=13
+M over i=30 total=33667 upd=3879 [stream=4 japply=4 ar=584 light=75 fog=4 player=408 mobs=1007 wtick=12 clim=42 redo=657 wthr=64 small=44 signs=315 dens=12 fish=82 other=428 flush=5 clock=7 audio=39 warm=65 rest=21 cols=0 rgn=0 flash=0 save=0] plan=3856 draw=20171 spi=3637 est=5826 bud=6112 lvl=13
+M over i=31 total=33708 upd=4361 [stream=4 japply=3 ar=3 light=84 fog=4 player=413 mobs=823 wtick=32 clim=69 redo=640 wthr=375 small=53 signs=1147 dens=12 fish=91 other=449 flush=5 clock=24 audio=40 warm=67 rest=23 cols=0 rgn=0 flash=0 save=0] plan=3943 draw=17797 spi=3433 est=5823 bud=6039 lvl=13
+M over i=37 total=33335 upd=4316 [stream=4 japply=4 ar=2 light=85 fog=4 player=403 mobs=1355 wtick=12 clim=60 redo=1246 wthr=142 small=85 signs=369 dens=12 fish=77 other=323 flush=6 clock=5 audio=40 warm=61 rest=21 cols=0 rgn=0 flash=0 save=0] plan=3865 draw=17543 spi=3474 est=5826 bud=6193 lvl=13
+M over i=38 total=33677 upd=3978 [stream=5 japply=3 ar=3 light=84 fog=4 player=397 mobs=1390 wtick=12 clim=48 redo=963 wthr=62 small=86 signs=363 dens=13 fish=74 other=335 flush=6 clock=5 audio=39 warm=65 rest=21 cols=0 rgn=0 flash=0 save=0] plan=3654 draw=20210 spi=3732 est=5826 bud=6201 lvl=13
+M over i=46 total=33398 upd=4340 [stream=4 japply=4 ar=2 light=145 fog=5 player=395 mobs=1445 wtick=16 clim=60 redo=735 wthr=151 small=41 signs=362 dens=469 fish=76 other=293 flush=5 clock=5 audio=40 warm=66 rest=21 cols=0 rgn=0 flash=0 save=0] plan=3471 draw=17820 spi=3955 est=5826 bud=6179 lvl=13
+M over i=47 total=34034 upd=5564 [stream=5 japply=3 ar=550 light=75 fog=4 player=395 mobs=1446 wtick=13 clim=48 redo=684 wthr=63 small=49 signs=1129 dens=471 fish=77 other=417 flush=6 clock=7 audio=39 warm=62 rest=21 cols=0 rgn=0 flash=0 save=0] plan=3896 draw=17213 spi=3633 est=5826 bud=5804 lvl=13
+M over i=50 total=33353 upd=3916 [stream=4 japply=3 ar=577 light=75 fog=4 player=398 mobs=997 wtick=12 clim=42 redo=953 wthr=61 small=38 signs=129 dens=27 fish=82 other=378 flush=5 clock=7 audio=39 warm=63 rest=22 cols=0 rgn=0 flash=0 save=0] plan=3760 draw=17927 spi=3950 est=5826 bud=5934 lvl=13
+M over i=51 total=33664 upd=4274 [stream=4 japply=3 ar=3 light=81 fog=4 player=399 mobs=1183 wtick=12 clim=81 redo=921 wthr=63 small=457 signs=407 dens=11 fish=106 other=401 flush=5 clock=6 audio=44 warm=61 rest=22 cols=0 rgn=0 flash=0 save=0] plan=3846 draw=17824 spi=3917 est=5826 bud=6008 lvl=13
+M over i=55 total=33355 upd=3935 [stream=4 japply=4 ar=2 light=84 fog=4 player=403 mobs=1381 wtick=12 clim=59 redo=706 wthr=88 small=59 signs=515 dens=13 fish=73 other=389 flush=6 clock=6 audio=39 warm=67 rest=21 cols=0 rgn=0 flash=0 save=0] plan=3716 draw=20112 spi=3839 est=5826 bud=6126 lvl=13
+M over i=59 total=33348 upd=3943 [stream=5 japply=3 ar=3 light=85 fog=4 player=398 mobs=1000 wtick=12 clim=79 redo=708 wthr=64 small=832 signs=298 dens=13 fish=85 other=209 flush=5 clock=6 audio=44 warm=70 rest=20 cols=0 rgn=0 flash=0 save=0] plan=3750 draw=17908 spi=3942 est=5826 bud=6226 lvl=13
+M over i=71 total=33366 upd=4322 [stream=4 japply=3 ar=553 light=75 fog=4 player=403 mobs=1120 wtick=12 clim=46 redo=1021 wthr=64 small=100 signs=378 dens=12 fish=83 other=307 flush=6 clock=5 audio=39 warm=66 rest=21 cols=0 rgn=0 flash=0 save=0] plan=3180 draw=20135 spi=3993 est=5826 bud=6109 lvl=13
+M over i=91 total=33649 upd=4982 [stream=4 japply=4 ar=473 light=75 fog=4 player=403 mobs=601 wtick=32 clim=110 redo=1091 wthr=385 small=797 signs=418 dens=12 fish=97 other=313 flush=6 clock=23 audio=45 warm=68 rest=21 cols=0 rgn=0 flash=0 save=0] plan=3263 draw=17861 spi=3857 est=5826 bud=5668 lvl=13
+M over i=241 total=34903 upd=9429 [stream=4 japply=4 ar=2 light=2 fog=2 player=474 mobs=573 wtick=32 clim=70 redo=970 wthr=338 small=33 signs=293 dens=23 fish=81 other=363 flush=6 clock=6141 audio=40 warm=72 rest=-94 cols=0 rgn=0 flash=0 save=1] plan=1339 draw=17718 spi=5922 est=5878 bud=4979 lvl=13
+M over i=541 total=35377 upd=9525 [stream=5 japply=3 ar=3 light=1 fog=3 player=475 mobs=701 wtick=31 clim=73 redo=843 wthr=365 small=41 signs=309 dens=13 fish=89 other=403 flush=6 clock=6590 audio=40 warm=74 rest=-543 cols=0 rgn=0 flash=0 save=1] plan=1468 draw=17336 spi=6049 est=5404 bud=5404 lvl=13
+M over i=841 total=35191 upd=8981 [stream=5 japply=3 ar=3 light=1 fog=3 player=461 mobs=557 wtick=31 clim=72 redo=690 wthr=336 small=43 signs=151 dens=11 fish=79 other=373 flush=5 clock=7096 audio=41 warm=72 rest=-1052 cols=0 rgn=0 flash=0 save=1] plan=1318 draw=17136 spi=6227 est=4800 bud=5438 lvl=13
+M over i=1141 total=36076 upd=9556 [stream=4 japply=4 ar=2 light=2 fog=2 player=464 mobs=686 wtick=31 clim=73 redo=843 wthr=352 small=43 signs=368 dens=13 fish=87 other=419 flush=6 clock=7012 audio=40 warm=73 rest=-968 cols=0 rgn=0 flash=0 save=1] plan=1548 draw=17315 spi=4301 est=4800 bud=5200 lvl=13
+M over i=1441 total=35439 upd=9099 [stream=5 japply=3 ar=3 light=1 fog=3 player=464 mobs=665 wtick=32 clim=73 redo=669 wthr=319 small=42 signs=202 dens=24 fish=75 other=354 flush=6 clock=6999 audio=40 warm=74 rest=-954 cols=0 rgn=0 flash=0 save=1] plan=1336 draw=17389 spi=4330 est=4800 bud=5287 lvl=13
+MEASURE DONE
+saved build/log/board-measure.log
