@@ -4,8 +4,15 @@ A block-world survival game for a Raspberry Pi Pico 2 (320x240, 400 KB RAM), sim
 The game as it is now: DESIGN.md.
 
 This repo holds the game (`src/`), its checks (`checks/hal_*.c`, one driver each).
-The platform (`include/`, `core/`, the hosts in `hal/`, `pico/`, `console.mk`) is the **console-core** repo.
+The platform (`include/`, `core/`, the hosts in `hal/`, `pico/`, `console.mk`) is the **console-core** repo (https://github.com/IFAKA/console-core).
 It must sit next to this repo, at `../console-core` (lanes find it from their own folders), or pass `CONSOLE=<path>` to make.
+
+Trailer (65 s, recorded from the game itself): [docs/trailer.mp4](docs/trailer.mp4)
+
+<img src="docs/pics/title.png" width="320"> <img src="docs/pics/day.png" width="320">
+<img src="docs/pics/night.png" width="320"> <img src="docs/pics/view.png" width="320">
+
+On the real Pico 2: 30 fps, the slowest 1 frame in 100 at 32.9 ms ([how](docs/SPEED.md)). MIT license.
 
 ## Run it on your Mac
 1. `xcode-select --install` (compiler), `brew install sdl2` (window).

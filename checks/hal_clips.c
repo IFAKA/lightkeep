@@ -305,9 +305,8 @@ static int scene_defend(int frames, uint32_t seed, int night)
     M.tod = (uint32_t)night_start();
     for (int f = 0; f < 12; f++) { input_t in = {0}; P.hp = 20; P.food = 20; runner_step(in); }
     int lit = 0; float mx = 0, mz = 0;
-    for (int w = 0; w < DK_WAYS; w++) {
-        int x, z;
-        if (!dark_camp_xz(w, 0, 0, &x, &z)) break;
+    for (int w = 0; w < 8; w++) {   /* a ring of 8 torches 6 blocks out (dark camps were cut, PLAN 19) */
+        int x = hx + (int)lroundf(6.0f * cosf((float)w * 0.785f)), z = hz + (int)lroundf(6.0f * sinf((float)w * 0.785f));
         int y0 = height_at(x, z) + 1; set_block(x, y0, z, TORCH); lit++; mx += (float)x; mz += (float)z;
     }
     float px = lit ? mx / (float)lit : (float)hx + 8.0f, pz = lit ? mz / (float)lit : (float)hz;
@@ -326,7 +325,7 @@ static int scene_defend(int frames, uint32_t seed, int night)
             if (d < bd && d < 30.0f) { bd = d; bx = m->x; bz = m->z; }
             if (d < 14.0f && seen_from_eye(m->x, m->y + 0.4f, m->z, 14.0f, 0.55f)) near_hunter = 1;
         }
-        if (getenv("CLIPS_SUN") && rec >= 0 && f % 15 == 0) for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_FOX && !mobs[i].pet) fprintf(stderr, "t+%.1fs hunter %d: %.1f blocks, raider %s phase %d, flee %d\n", (double)(f - rec) / 30.0, i, (double)hypotf(mobs[i].x - P.x, mobs[i].z - P.z), mobs[i].pad3 & DKR_ON ? "yes" : "no", mobs[i].pad3 >> 4 & 3, mobs[i].flee);
+        if (getenv("CLIPS_SUN") && rec >= 0 && f % 15 == 0) for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_FOX && !mobs[i].pet) fprintf(stderr, "t+%.1fs hunter %d: %.1f blocks, raider %s phase %d, flee %d\n", (double)(f - rec) / 30.0, i, (double)hypotf(mobs[i].x - P.x, mobs[i].z - P.z), mobs[i].pad3 ? "yes" : "no", mobs[i].pad3 >> 4 & 3, mobs[i].flee);
         if (bd < 1e8f) yaw = lerp_ang(yaw, atan2f(bz - P.z, bx - P.x), 0.03f);
         P.yaw = yaw;
         runner_step(in);
