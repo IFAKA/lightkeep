@@ -338,7 +338,16 @@ int main(int argc, char **argv)
     bool d0 = get(Dx, fy, Dz - 2) == DOOR, d1 = get(Dx, fy + 1, Dz - 2) == DOOR;
     CHECK(d0 == d1 && (d0 ? doors_held() == n0 - 1 : doors_held() == n0),
           "a door in the yard, memory full: both halves or none (held %d of %d, edits %d)", doors_held(), n0, nedits);
-    CHECK(!set_block(gx, gy, gz, STONE) && !set_door(gx, gy + 1, gz, 1) && get(gx, gy + 1, gz) == AIR, "full: still no half door");
+    /* (saves between may have freed some room: the store is full for as long as the changes pile up again to their limit) */
+    for (int again = 0; again < 3; again++) {
+        bool full2 = false;
+        for (int y = WH - 1; y > 0 && !full2; y--)
+            for (int x = ox; x < ox + WIN && !full2; x++)
+                for (int z = oz; z < oz + WIN && !full2; z++)
+                    if (x != gx && z != gz && !edit_find(x, y, z) && !set_block(x, y, z, AIR)) full2 = true;
+        if (full2) break;
+    }
+    { bool a = !set_block(gx, gy, gz, STONE), b = !set_door(gx, gy + 1, gz, 1), c = get(gx, gy + 1, gz) == AIR; CHECK(a && b && c, "full: still no half door (%d %d %d, nostore %d, edits %d)", a, b, c, edits_nostore, nedits); }
 
     /* the attack's charge bar fills under the cross while nothing else moves (it was drawn, then never redrawn) */
     idle(30);

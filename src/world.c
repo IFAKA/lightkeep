@@ -1455,11 +1455,11 @@ static bool edit_set(int x, int y, int z, int b)
 bool edits_have(int x, int y, int z)       /* the cell has a change: in the table, or (a region the table holds in part) on the flash */
 {
     if (edit_find(x, y, z)) return true;
-    if (!ew || !region_ovf(x >> 5, z >> 5) || !svc_region_open(ew, x >> 5, z >> 5)) return false;
+    int target = (z & 31) * 32 + (x & 31);
+    if (!ew || !region_ovf(x >> 5, z >> 5) || !svc_region_open_at(ew, x >> 5, z >> 5, target)) return false;
     MNOTE(MN_FLASH, 1);
     stream_end();
     svc_change_t c[RS_CHUNK];
-    int target = (z & 31) * 32 + (x & 31);
     for (int n; (n = svc_region_next(c, RS_CHUNK)) > 0;)
         for (int j = 0; j < n; j++) {
             if (c[j].xz == target && c[j].y == y) return !tombed(x, y, z);
@@ -1505,7 +1505,7 @@ static bool stream_apply(int rx, int rz, int x, int z, int col)   /* the flash's
     bool flow = false;
     if (!sc.on || sc.rx != rx || sc.rz != rz || target <= sc.pass) {   /* (the same column again: its changes were passed) */
         MNOTE(MN_FLASH, 1);
-        sc.on = svc_region_open(ew, rx, rz); sc.rx = (int16_t)rx; sc.rz = (int16_t)rz; sc.bi = sc.bn = 0; sc.pass = -1; sc.eof = !sc.on;
+        sc.on = svc_region_open_at(ew, rx, rz, target); sc.rx = (int16_t)rx; sc.rz = (int16_t)rz; sc.bi = sc.bn = 0; sc.pass = -1; sc.eof = !sc.on;
         if (!sc.on) return false;
     }
     sc.pass = target;
@@ -1595,15 +1595,45 @@ static int chg_cmp(const void *a, const void *b)
     return kp < kq ? -1 : kp > kq;
 }
 
-/* Write one region: what the flash holds, with the table's dirty changes of it over it, minus the forgotten cells, merged a chunk at a time
- * (the room in RAM is the dirty list and two chunks, whatever the region's size). 0 = written, -1 = not. */
+/* Save one step of a region: ONE part, one flash sector, for the columns lo..hw-1 (a piece of the region the store holds: svc_region_span; a small
+ * neighbour or a gap beside it is taken too, up to RS_ABSORB bytes). What the flash holds there, with the table's dirty changes over it, minus the
+ * forgotten cells, is merged a column at a time into the part (the room in RAM is the dirty changes of the range, a chunk and one column, whatever
+ * the region's size). A column that does not fit ends the part (hw = its column): the dirty changes from there on stay dirty, the next step takes
+ * them. Whatever the region's size, a step writes one sector, so a save never costs a frame more than one sector write. 0 = written, -1 = not. */
+#define RS_ABSORB 2400                     /* bytes of stored changes: a part is joined with a neighbour while both are under this (a sector holds 3,840) */
+#define RS_COL 128                         /* the most changes of one column (WH) */
+static bool in_region_cols(int x, int z, int rx, int rz, int lo, int hi)
+{
+    int xz = (z & 31) * 32 + (x & 31);
+    return x >> 5 == rx && z >> 5 == rz && xz >= lo && xz < hi;
+}
 static int region_save(int rx, int rz)
 {
     stream_end();
     for (int attempt = 0; attempt < 3; attempt++) {
+        int x0 = 1024;                                                   /* the first column with something to save */
+        for (int i = 0; i < nedits; i++)
+            if (edit_dirty(i) && edit_x(&edits[i]) >> 5 == rx && edit_z(&edits[i]) >> 5 == rz) {
+                int xz = (edit_z(&edits[i]) & 31) * 32 + (edit_x(&edits[i]) & 31);
+                if (xz < x0) x0 = xz;
+            }
+        for (int i = 0; i < ntomb; i++)
+            if (tomb[i].x >> 5 == rx && tomb[i].z >> 5 == rz) {
+                int xz = (tomb[i].z & 31) * 32 + (tomb[i].x & 31);
+                if (xz < x0) x0 = xz;
+            }
+        if (x0 == 1024) return 0;
+        int lo = 0, hi = 1024, by = 0;
+        if (!svc_region_span(ew, rx, rz, x0, &lo, &hi, &by)) { edits_nostore = true; return -1; }
+        while (hi < 1024 && by < RS_ABSORB) {
+            int l2, h2, b2;
+            if (!svc_region_span(ew, rx, rz, hi, &l2, &h2, &b2) || l2 != hi || by + b2 > RS_ABSORB) break;
+            hi = h2; by += b2;
+        }
         int nd = 0, nt = 0;
-        for (int i = 0; i < nedits; i++) nd += edit_dirty(i) && edit_x(&edits[i]) >> 5 == rx && edit_z(&edits[i]) >> 5 == rz;
-        if ((LK_EDIT_CAP - nedits) * (int)sizeof(edit_t) < (nd + 2 * RS_CHUNK) * (int)sizeof(svc_change_t)) {
+        for (int i = 0; i < nedits; i++) nd += edit_dirty(i) && in_region_cols(edit_x(&edits[i]), edit_z(&edits[i]), rx, rz, lo, hi);
+        for (int i = 0; i < ntomb; i++) nt += in_region_cols(tomb[i].x, tomb[i].z, rx, rz, lo, hi);
+        if ((LK_EDIT_CAP - nedits) * (int)sizeof(edit_t) < (nd + RS_CHUNK + RS_COL) * (int)sizeof(svc_change_t)) {
             if (!evict_clean(rx, rz, attempt >= 1) && attempt >= 1) return -1;   /* (1st: the far regions; then every clean change, the window's too: the caller reads them back) */
             continue;
         }
@@ -1611,37 +1641,48 @@ static int region_save(int rx, int rz)
         int k = 0;
         for (int i = 0; i < nedits; i++) {
             const edit_t *e = &edits[i];
-            if (edit_dirty(i) && edit_x(e) >> 5 == rx && edit_z(e) >> 5 == rz)
+            if (edit_dirty(i) && in_region_cols(edit_x(e), edit_z(e), rx, rz, lo, hi))
                 D[k++] = (svc_change_t){(uint16_t)((edit_z(e) & 31) * 32 + (edit_x(e) & 31)), e->y, e->b};
         }
         sort_in_place(D, (size_t)nd, sizeof *D, chg_cmp);
-        for (int i = 0; i < ntomb; i++) nt += tomb[i].x >> 5 == rx && tomb[i].z >> 5 == rz;
-        bool have = svc_region_open(ew, rx, rz);
-        if (!svc_region_begin(ew, rx, rz)) { edits_nostore = true; return -1; }
-        int no = 0, oi = 0, j = 0, nw = 0, nm = 0;
+        bool have = svc_region_open_at(ew, rx, rz, lo);
+        if (!svc_region_part_begin(ew, rx, rz, lo)) { edits_nostore = true; return -1; }
+        int no = 0, oi = 0, j = 0, nc = 0, cx = 0, nm = 0, hw = hi;
         for (;;) {
             while (have && oi >= no) { no = svc_region_next(Ob, RS_CHUNK); oi = 0; if (no <= 0) { have = false; no = 0; } }
+            if (have && Ob[oi].xz < lo) { oi++; continue; }              /* (a store that reads whole pieces) */
+            if (have && Ob[oi].xz >= hi) { have = false; no = 0; }       /* (the next piece's columns) */
             if (have && nt && tombed(rx * 32 + (Ob[oi].xz & 31), Ob[oi].y, rz * 32 + (Ob[oi].xz >> 5))) { oi++; continue; }
             if (!have && j >= nd) break;
-            if (!have) W[nw] = D[j++];
-            else if (j >= nd) W[nw] = Ob[oi++];
+            svc_change_t t;
+            if (!have) t = D[j++];
+            else if (j >= nd) t = Ob[oi++];
             else {
                 int c = chg_cmp(&Ob[oi], &D[j]);
-                if (c < 0) W[nw] = Ob[oi++];
-                else { if (c == 0) oi++; W[nw] = D[j++]; }
+                if (c < 0) t = Ob[oi++];
+                else { if (c == 0) oi++; t = D[j++]; }
             }
             nm++;
-            if (++nw == RS_CHUNK) {
-                if (!svc_region_put(W, nw)) { edits_nostore = true; return -1; }
-                nw = 0;
+            if (nc && t.xz != cx) {                                      /* a column is whole: the store takes it or it ends the part */
+                int r = svc_region_part_put(W, nc);
+                if (r < 0) { edits_nostore = true; return -1; }
+                nc = 0;
+                if (r == 0) { hw = cx; break; }
             }
+            W[nc++] = t; cx = t.xz;
         }
-        if ((nw && !svc_region_put(W, nw)) || !svc_region_commit()) { svc_region_abort(); edits_nostore = true; return -1; }
+        if (nc && hw == hi) {
+            int r = svc_region_part_put(W, nc);
+            if (r < 0) { edits_nostore = true; return -1; }
+            if (r == 0) hw = cx;
+        }
+        if (hw <= lo) { svc_region_abort(); edits_nostore = true; return -1; }
+        if (!svc_region_part_commit(hw)) { edits_nostore = true; return -1; }
         edits_nostore = false;
         for (int q = 0; q < nedits; q++)
-            if (edit_dirty(q) && edit_x(&edits[q]) >> 5 == rx && edit_z(&edits[q]) >> 5 == rz) { bit_put(edirty, q, false); bit_put(esaved, q, true); }
+            if (edit_dirty(q) && in_region_cols(edit_x(&edits[q]), edit_z(&edits[q]), rx, rz, lo, hw)) { bit_put(edirty, q, false); bit_put(esaved, q, true); }
         int w = 0;
-        for (int q = 0; q < ntomb; q++) if (!(tomb[q].x >> 5 == rx && tomb[q].z >> 5 == rz)) tomb[w++] = tomb[q];
+        for (int q = 0; q < ntomb; q++) if (!in_region_cols(tomb[q].x, tomb[q].z, rx, rz, lo, hw)) tomb[w++] = tomb[q];
         ntomb = w;
         region_saves++;
         trail(TK_REGION, nm > 255 ? 255 : nm);
