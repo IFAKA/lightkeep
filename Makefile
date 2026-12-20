@@ -44,13 +44,15 @@ V_chunkcave = -DLK_PROBE -DLK_GOV_FIX=0 -DLK_AUTO_MODE=MODE_SURVIVAL -DLK_AUTO_C
 V_govn  = -DLK_START_TOD='(LK_DAY_LEN*17/20)' $(V_gov)
 V_tmf   := -DTEST_MENU_BUTTONS -DSVC_FLASHSIM $(V_t)
 V_tf    := -DSVC_FLASHSIM $(V_ts)
+# the measuring build (src/measure.c) on the Mac: build/measure
+V_meas  := -DLK_MEASURE $(V_tf)
 # keyboard + mouse mapped onto the two sticks (SDL_STICKS), plus any gamepad
 V_lksdl := -DSDL_STICKS $(LKD) $(LKW) $(LK) $(SDLC)
 # make sdl-lk DEV=1: the window game with creative (own objects; the shipping ones stay)
 V_lksdldev := -DLK_DEV -DLK_DEV_MENU $(V_lksdl)
 # one ray per pixel and a 176-column window: map pieces up to 160 blocks across
 V_map   := -DLK_SCALE=1 -DLK_ADAPT=1 -DWIN=176
-VARIANTS := plain t ts tg tm tn p cover cores gov govn chunk chunkcave tmf tf lksdl lksdldev map
+VARIANTS := plain t ts tg tm tn p cover cores gov govn chunk chunkcave tmf tf meas lksdl lksdldev map
 $(call variants,$(VARIANTS))
 LKT_ = $(CORE) $(LKG)
 
@@ -170,6 +172,9 @@ $(call tool,signs,t,$(LKT_) checks/hal_signs.c)
 $(call tool,first,t,$(LKT_) checks/hal_first.c)
 # build/stuck: the "if stuck" signs (PLAN 19.8 step 9 part B, src/stuck.c): a stuck player sees each within its time + 2 s and the picture changes where it shows; one who did the thing, and creative, never see it
 $(call tool,stuck,t,$(LKT_) checks/hal_stuck.c)
+
+# build/measure: the board's measuring run (src/measure.c, pico/CMakeLists.txt LK_MEASURE) on the Mac's clock; about 65 s. Not in the checks: ./board-measure.sh --test
+$(call tool,measure,meas,$(LKT_) $(CP)core/flashstore.c checks/hal_measure.c)
 
 # build/dev: one night or camp in real survival, fast (./dev.sh run; src/dev.c). Not in the checks: a developer tool
 $(call tool,dev,t,$(LKT_) checks/hal_dev.c)

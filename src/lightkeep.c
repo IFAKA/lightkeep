@@ -1274,6 +1274,14 @@ bool play_time_up(void)
 static void autosave_tick(void)                            /* once a second in a world */
 {
     if (cur_slot <= 0 || save_bad || sleep_t || go_t) return;   /* (a refused save is not tried every second: the next quiet moment of the pause menu tells) */
+#ifdef LK_MEASURE
+    if (measure_save_due()) {                              /* the measuring build forces five saves through the real path (measure.c) */
+        measure_save_begin();
+        hal_before_stall();
+        measure_save_end(save_now(false));
+        return;
+    }
+#endif
     if (edits_changes == auto_edits && bag_hash() == auto_bag) { auto_wait = 0; return; }
     auto_wait++;
     bool quiet = frame - busy_f >= (uint32_t)(AUTO_QUIET_S * TARGET_FPS);
@@ -1676,6 +1684,7 @@ void game_update(const input_t *in)
     else if (scr == SC_PLAY) play_update(in);
     else menu_update(in);
     if (in_world && frame % TARGET_FPS == 0) play_clock_tick();
+    diary_flush(false);                                    /* (a periodic record's stores, one a frame: diary.c) */
     shown_tick();
     render_season(season_shown());
     render_wet(climate_ground_wet());

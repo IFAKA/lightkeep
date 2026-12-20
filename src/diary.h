@@ -39,6 +39,7 @@ _Static_assert(sizeof(diary_t) == 64, "a diary record");
 void   diary_init(void);                   /* at start: find the newest record */
 void   diary_begin(void);                  /* a world was opened: a new visit */
 void   diary_input(const input_t *in);     /* every frame: was anything touched */
+void   diary_flush(bool all);             /* every frame: the next store of a periodic record, one a frame; all: the rest now */
 void   diary_tick(void);                   /* once a second in a world */
 void   diary_end(int how);                 /* the visit is over (DE_*): written */
 void   diary_why(int why);                 /* the goodbye card's answer (DW_*), after diary_end */
