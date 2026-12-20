@@ -15,6 +15,10 @@
  *           most_above_median N" say which part grows in the frames over 33.3 ms; "M timer_overhead_us_per_frame_x100" what the marks cost.
  *           The governor's trace: "M gov_all / gov_over" (mean level x100, mean est and bud, frames with est over bud, the held update+plan and SPI wait it
  *           subtracts) and "M gov_level L all N over M" (the frames and the over frames at each level): which level the frames over 33.3 ms were drawn at.
+ *           Every over frame (the first NOVER) is dumped whole at the end: "M over i=.. total=.. upd=.. [laps] cols=.. rgn=.. flash=.. save=.. plan=.. draw=..
+ *           spi=.. est=.. bud=.. lvl=..": the update split by laps inside game_update (measure.h ML_*; a lap is one clock read; parts of 0 are left out; rest =
+ *           the host's update time not in a lap), what happened in it (columns applied, regions read, flash reads, a save) and the governor. "M lap all|over ..":
+ *           the same laps as means over all night frames and over the over frames.
  *   Then your last world is put back as the one played last, the lines go out together (the host's output may not be open before:
  *   they wait until it is) and the last line is MEASURE DONE. The game keeps running.
  * Writes: only the slot's own sectors (and the settings sector). Nothing else of the flash.
@@ -68,6 +72,80 @@ static int hunters_max;
 static float hunter_near = 1e9f;
 
 bool measure_finished(void) { return finished; }
+
+/* ---- the update's laps (MLAP in game_update and the ticks it calls): one clock read each, only in the night's frames ---- */
+uint32_t (*measure_clock)(void) = measure_us;
+static const char *const lname[ML_N] = { "stream", "japply", "ar", "light", "fog", "player", "mobs", "wtick", "clim", "redo", "wthr", "small", "signs", "dens", "fish",
+                                         "other", "flush", "clock", "audio", "warm" };
+static uint32_t lap_t, lap_cur[ML_N], note_cur[MN_N], lap_n_cur, lap_n_sum, lap_ns;
+static uint32_t lsum[2][ML_N], lnote[2][MN_N];       /* [0] all night frames, [1] over frames */
+
+void measure_lap_begin(void) { if (phase == PH_NIGHT) lap_t = measure_clock(); }
+void measure_lap(int k)
+{
+    if (phase != PH_NIGHT) return;
+    uint32_t t = measure_clock();
+    lap_cur[k] += t - lap_t;
+    lap_t = t;
+    lap_n_cur++;
+}
+void measure_note(int k, uint32_t n) { if (phase == PH_NIGHT) note_cur[k] += n; }
+
+/* every over frame whole, the first NOVER (the frames' times are in us, capped at 65 ms; est and bud in thousands of instructions) */
+#define NOVER 48
+typedef struct { uint32_t i; uint16_t total, upd, plan, draw, spi, est, bud; uint16_t lap[ML_N]; uint8_t level, cols, rgn, flash, save; } over_t;
+static over_t ov[NOVER];
+static uint32_t nov;
+static uint16_t cap16(uint32_t v) { return (uint16_t)(v > 65535 ? 65535 : v); }
+static uint8_t cap8(uint32_t v) { return (uint8_t)(v > 255 ? 255 : v); }
+
+static void lap_frame(uint32_t i, uint32_t us, const uint32_t *p)
+{
+    const bool o = us > OVER_US;
+    for (int k = 0; k < ML_N; k++) { lsum[0][k] += lap_cur[k]; if (o) lsum[1][k] += lap_cur[k]; }
+    for (int k = 0; k < MN_N; k++) { lnote[0][k] += note_cur[k]; if (o) lnote[1][k] += note_cur[k]; }
+    lap_n_sum += lap_n_cur;
+    if (o && nov < NOVER) {
+        over_t *v = &ov[nov++];
+        int l; uint32_t e, b;
+        render_gov_info(&l, &e, &b);
+        v->i = i; v->total = cap16(us); v->upd = cap16(p[MP_UPDATE]); v->plan = cap16(p[MP_PLAN]); v->draw = cap16(p[MP_DRAW]); v->spi = cap16(p[MP_SPI]);
+        v->est = cap16(e / 1024); v->bud = cap16(b / 1024); v->level = (uint8_t)l;
+        for (int k = 0; k < ML_N; k++) v->lap[k] = cap16(lap_cur[k]);
+        v->cols = cap8(note_cur[MN_COLS]); v->rgn = cap8(note_cur[MN_RGN]); v->flash = cap8(note_cur[MN_FLASH]); v->save = cap8(note_cur[MN_SAVE]);
+    }
+    memset(lap_cur, 0, sizeof lap_cur); memset(note_cur, 0, sizeof note_cur); lap_n_cur = 0;
+}
+
+static void lap_report(uint32_t nall, uint32_t nover)
+{
+    for (int k = 0; k < 2; k++) {
+        const uint32_t n = k ? nover : nall;
+        if (!n) continue;
+        char b[420];
+        int m = snprintf(b, sizeof b, "M lap %s frames %u us_x10", k ? "over" : "all", (unsigned)n);
+        for (int j = 0; j < ML_N && m < (int)sizeof b - 24; j++) m += snprintf(b + m, sizeof b - (size_t)m, " %s=%u", lname[j], (unsigned)(lsum[k][j] * 10u / n));
+        say("%s", b);
+        say("M lap_%s_events_x10 cols=%u rgn=%u flash=%u save=%u", k ? "over" : "all", lnote[k][MN_COLS] * 10u / n, lnote[k][MN_RGN] * 10u / n, lnote[k][MN_FLASH] * 10u / n, lnote[k][MN_SAVE] * 10u / n);
+    }
+    say("M laps_per_frame_x10 %u clock_ns %u overhead_us_per_frame_x100 %u", lap_n_sum * 10u / (nall ? nall : 1), lap_ns, (uint32_t)((uint64_t)lap_n_sum * lap_ns / (nall ? nall : 1) / 10));
+}
+
+static void over_print(void)                           /* one line at a time to the host (it is not kept: the RAM is full) */
+{
+    char b[560];
+    for (uint32_t n = 0; n < nov; n++) {
+        const over_t *v = &ov[n];
+        uint32_t s = 0;
+        int m = snprintf(b, sizeof b, "M over i=%u total=%u upd=%u [", (unsigned)v->i, v->total, v->upd);
+        for (int k = 0; k < ML_N; k++) {
+            s += v->lap[k];
+            if (v->lap[k] && m < (int)sizeof b - 24) m += snprintf(b + m, sizeof b - (size_t)m, "%s=%u ", lname[k], v->lap[k]);
+        }
+        m += snprintf(b + m, sizeof b - (size_t)m, "rest=%d cols=%u rgn=%u flash=%u save=%u] plan=%u draw=%u spi=%u est=%u bud=%u lvl=%u\n", (int)v->upd - (int)s, v->cols, v->rgn, v->flash, v->save, v->plan, v->draw, v->spi, v->est, v->bud, v->level);
+        fputs(b, stdout);
+    }
+}
 
 /* ---- where the frame's time goes (MP_*, measure.h): fixed-size counters, no per-frame log ----
    The board's RAM is full to within 5 KB, so this is small: per part a histogram of all night frames (8 steps an octave above 16 us, so a
@@ -208,6 +286,7 @@ void measure_boot(uint32_t t_main_us)
     say("M build LK_MEASURE secs %d saves %d", MEASURE_SECS, NSAVES);
     say("M boot_timer_at_main_us %u", t_main);                /* the clock when main() began: what the chip spent before it, if the timer began at reset */
     say("M boot_game_init_us %u", t_init - t_main);
+    { uint32_t a = measure_clock(), z = a; for (int i = 0; i < 2000; i++) z = measure_clock(); lap_ns = (uint32_t)((uint64_t)(z - a) * 1000u / 2000u); }
     nights_orig = S.nights;
     if (in_world && cur_slot > 0 && M.seed == MSEED) {         /* the game came up in our world by itself: the saved path */
         saved_path = true;
@@ -295,6 +374,7 @@ static void night_frame(uint32_t us, const uint32_t *parts, uint32_t marks)
 {
     parts_frame(us, parts, marks);
     gov_frame(us > OVER_US);
+    lap_frame(nf, us, parts);
     ft[us / 250 > 255 ? 255 : us / 250]++;
     nf++; sum += us;
     if (us > worst) worst = us;
@@ -329,11 +409,12 @@ static void finish(void)
     say("M saves_forced %d", save_k);
     if (nf) parts_report(nf, over);
     if (nf) gov_report();
+    if (nf) lap_report(nf, over);
+    say("M overs_dumped %u of %u", nov, over);
     S.nights = nights_orig;
     if (orig_slot >= 0) S.last_slot = (uint8_t)orig_slot;      /* the world you played last is the one the console boots into again */
     settings_save();
     say("M last_world_put_back %d", orig_slot);
-    say("MEASURE DONE");
     phase = PH_PRINT;
 }
 
@@ -348,6 +429,8 @@ void measure_frame_done(uint32_t us, const uint32_t parts[MP_N], uint32_t marks)
         if (save_state == 0 && (uint32_t)(measure_us() - t_night) >= MEASURE_SECS * 1000000u) finish();
     } else if (phase == PH_PRINT && measure_connected()) {
         fputs(out, stdout);
+        over_print();
+        fputs("MEASURE DONE\n", stdout);
         fflush(stdout);
         phase = PH_RUN;
         finished = true;

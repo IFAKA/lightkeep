@@ -1092,6 +1092,7 @@ void climate_tick(uint32_t frame)
     climate_smoke(frame);
     clouds_ran = false;
     if (in_world) { plume_step(); clouds_step(); }
+    MLAP(ML_CLIM);
     if (wet_now < aim) wet_now++;                          /* it comes on and clears over a few seconds */
     else if (wet_now > aim) wet_now--;
     if (wet_now > 96 && !snow_now) { if (ground_wet < wet_now) ground_wet++; }   /* rain soaks the ground in seconds; it dries over a minute */
@@ -1106,6 +1107,7 @@ void climate_tick(uint32_t frame)
         redo_x += n;
         if (redo_x >= WIN) { redo_x = 0; redo_z = redo_z + 1 >= WIN ? -1 : redo_z + 1; }
     }
+    MLAP(ML_REDO);
     if (frame % TARGET_FPS) return;
     int px = ffloor(P.x), pz = ffloor(P.z);
     int f = climate_zone(px, pz) | snow_at(px, pz) << 2 | ((climate_season() + 256) >> 6) << 3 | (in_window(px, pz) && col_wet(px, pz) >= 2) << 7;   /* bit 7: on wet ground */

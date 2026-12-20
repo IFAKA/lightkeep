@@ -659,6 +659,7 @@ uint32_t save_count;
 
 bool save_now(bool say)                                    /* every save of the world: a refusal is counted, shown, and never taken for a save */
 {
+    MNOTE(MN_SAVE, 1);
     if (cur_slot <= 0) return true;
     if (save_world(cur_slot)) { save_bad = false; auto_mark(); save_count++; return true; }
     trail(TK_SAVE, say);
@@ -669,6 +670,7 @@ bool save_now(bool say)                                    /* every save of the 
 
 static bool save_auto(void)                                /* an autosave: one region of the changes a tick, the slot with the last (a power cut loses at most what the next tick saves) */
 {
+    MNOTE(MN_SAVE, 1);
     int r = save_world_step(cur_slot);
     auto_more = r == 2;
     if (r == 1) { save_bad = false; auto_mark(); save_count++; return true; }
@@ -1306,7 +1308,9 @@ void play_clock_tick(void)
 {
     new_day_check();
     diary_tick();
+    MLAP(ML_OTHER);
     autosave_tick();
+    MLAP(ML_CLOCK);
     S.play_secs++;
     if (S.play_secs % 120 == 0) settings_save_soon();
     if (!S.limit_min || scr == SC_REST) return;
@@ -1623,10 +1627,13 @@ static void play_update(const input_t *in)
     if (scr != SC_PLAY) return;                                /* a menu opened */
 
     survival_rules(moving);
+    MLAP(ML_PLAYER);
     if (scr != SC_PLAY) return;
     mobs_update(frame);
+    MLAP(ML_MOBS);
     if (scr != SC_PLAY) return;
     world_tick(frame);
+    MLAP(ML_WTICK);
     if (frame % 15 == 0) guide_tick();
     climate_tick(frame);
     storm_tick(frame);
@@ -1635,11 +1642,16 @@ static void play_update(const input_t *in)
     food_signs_tick();
     stuck_tick();
     apple_set(M.day * 24 + M.tod / (LK_DAY_LEN / 24));
+    MLAP(ML_WTHR);
     small_tick(frame);
+    MLAP(ML_SMALL);
     signs_tick(frame);
+    MLAP(ML_SIGNS);
     dens_tick(frame);
+    MLAP(ML_DENS);
     fish_tick(frame, held_id() == I_ROD);
     fx_tick();
+    MLAP(ML_FISH);
     if (scr != SC_PLAY) return;
 
     /* the clock */
@@ -1682,6 +1694,7 @@ void game_update(const input_t *in)
     }
     k.held &= (uint16_t)~keys; k.pressed &= (uint16_t)~keys;
     in = &k;
+    MLAP_BEGIN();
     world_job_apply();                     /* (the columns the last frame's job made) */
     frame++;
 #ifdef LK_DEV
@@ -1702,10 +1715,14 @@ void game_update(const input_t *in)
     if (go_t) { if (!go_prep || world_spawn_step(SPAWN_B)) { if (--go_t == 0) { if (go_slot == GO_QUIT) quit_to_title(); else start_world(go_slot, go_mode); } } }   /* (the menu waits, its press answered) */
     else if (scr == SC_PLAY) play_update(in);
     else menu_update(in);
+    MLAP(ML_OTHER);
     if (in_world && frame % TARGET_FPS == 0) play_clock_tick();
+    MLAP(ML_CLOCK);                                         /* (the clock's once-a-second work: diary, the autosave) */
     diary_flush(false);                                    /* (a periodic record's stores, one a frame: diary.c) */
     settings_flush();
+    MLAP(ML_FLUSH);
     if (scr == SC_PLAY) day_save_flush();
+    MLAP(ML_CLOCK);
     shown_tick();
     render_season(season_shown());
     render_wet(climate_ground_wet());
@@ -1714,6 +1731,7 @@ void game_update(const input_t *in)
     mood_tick();
     menu_tick();
     if (arrive_t && (scr == SC_PLAY || !in_world)) arrive_t--;   /* (held, like the mood, under a menu in a world) */
+    MLAP(ML_OTHER);
     if ((save_new || set_new) && arrive_t <= ARRIVE_F / 2) {
         if (set_new) settings_save_soon();
         set_new = false;
@@ -1724,14 +1742,17 @@ void game_update(const input_t *in)
             save_new_wait = 0;
         }
     }
+    MLAP(ML_CLOCK);
     audio_fade(screen_fade());                             /* the sound goes dark and comes back with the picture */
     music_tick(mood.night, season_shown());
     ambience_tick(frame);
+    MLAP(ML_AUDIO);
 #ifdef GAME_CORES
     /* The update's last step: from here a host may run game_job on the other core while game_plan runs (game.h). The shared climate caches are
      * filled now, before the job starts; then only the job writes them (climate_overlap). */
     if (in_world) climate_warm(ffloor(P.x), ffloor(P.z));
     climate_overlap(true);
+    MLAP(ML_WARM);
 #endif
 #ifdef LK_JOB_TRAP
     plan_phase = 1;

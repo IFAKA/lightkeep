@@ -105,6 +105,7 @@ static uint32_t probe_mark_ns(void)
 int main(void)
 {
     fsim_slice = getenv("SLICE") ? (uint32_t)atoi(getenv("SLICE")) : 100;   /* steps an erase takes: 40 ms in slices of ~0.4 ms of spare time */
+    measure_clock = hal_time_us;                           /* the laps read the real clock (measure_us is the virtual 30 fps one here) */
     runner_init();                                         /* game_init */
     if (!getenv("FRESH")) {                                /* the board's store has no blank sector left (PLAN 10b): write blobs till none is, as hal_flash.c pool_drain */
         static uint8_t p[4 * FS_DATA];

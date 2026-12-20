@@ -27,6 +27,16 @@ enum {
 };
 #define MP_SUM MP_FLASH
 
+/* Where the update's microseconds go (laps inside game_update, measure.c): each MLAP(k) charges the time since the last lap to part k. Same order
+   as the names in measure.c lname[]. Counts of one frame's events (MNOTE): columns applied, a save, a region read off flash. */
+enum { ML_STREAM, ML_JAPPLY, ML_AR, ML_LIGHT, ML_FOG, ML_PLAYER, ML_MOBS, ML_WTICK, ML_CLIM, ML_REDO, ML_WTHR, ML_SMALL, ML_SIGNS, ML_DENS, ML_FISH,
+       ML_OTHER, ML_FLUSH, ML_CLOCK, ML_AUDIO, ML_WARM, ML_N };
+enum { MN_COLS, MN_SAVE, MN_RGN, MN_FLASH, MN_N };
+void measure_lap(int k);                   /* the update: charge the time since the last lap to part k (night frames only) */
+void measure_lap_begin(void);              /* the update's first line */
+void measure_note(int k, uint32_t n);      /* the update: n events of kind k happened */
+extern uint32_t (*measure_clock)(void);    /* the clock the laps read (default measure_us; the Mac test host sets its real clock) */
+
 void measure_boot(uint32_t t_main_us);     /* the host: right after game_init (t_main_us: the clock when main() began) */
 void measure_input(input_t *in);           /* the host: before each frame; no key is ever pressed */
 void measure_frame_done(uint32_t us, const uint32_t parts[MP_N], uint32_t marks);  /* the host: after each frame, us = the frame until its last pixel left;
@@ -42,6 +52,13 @@ void measure_reboot(void);                 /* the board: reset (no return). A te
 uint32_t measure_scratch_get(int i);       /* 4 words that survive measure_reboot (the board: watchdog scratch 0-3) */
 void measure_scratch_set(int i, uint32_t v);
 bool measure_connected(void);              /* somebody reads the output (the board: a terminal opened the USB port) */
+#define MLAP(k) measure_lap(k)
+#define MLAP_BEGIN() measure_lap_begin()
+#define MNOTE(k, n) measure_note(k, n)
+#else
+#define MLAP(k) ((void)0)
+#define MLAP_BEGIN() ((void)0)
+#define MNOTE(k, n) ((void)0)
 #endif
 
 #endif /* LK_MEASURE_H */

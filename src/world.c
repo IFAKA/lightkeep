@@ -1456,6 +1456,7 @@ bool edits_have(int x, int y, int z)       /* the cell has a change: in the tabl
 {
     if (edit_find(x, y, z)) return true;
     if (!ew || !region_ovf(x >> 5, z >> 5) || !svc_region_open(ew, x >> 5, z >> 5)) return false;
+    MNOTE(MN_FLASH, 1);
     stream_end();
     svc_change_t c[RS_CHUNK];
     int target = (z & 31) * 32 + (x & 31);
@@ -1503,6 +1504,7 @@ static bool stream_apply(int rx, int rz, int x, int z, int col)   /* the flash's
     int target = (z & 31) * 32 + (x & 31);
     bool flow = false;
     if (!sc.on || sc.rx != rx || sc.rz != rz || target <= sc.pass) {   /* (the same column again: its changes were passed) */
+        MNOTE(MN_FLASH, 1);
         sc.on = svc_region_open(ew, rx, rz); sc.rx = (int16_t)rx; sc.rz = (int16_t)rz; sc.bi = sc.bn = 0; sc.pass = -1; sc.eof = !sc.on;
         if (!sc.on) return false;
     }
@@ -1544,6 +1546,7 @@ uint32_t edits_short;                      /* changes on flash that did not fit 
 
 static void region_load(int rx, int rz)
 {
+    MNOTE(MN_RGN, 1);
     stream_end();
     if (nrload == RL_N) { memmove(rload, rload + 1, sizeof rload - sizeof rload[0]); nrload--; }
     rload[nrload].rx = (int16_t)rx; rload[nrload].rz = (int16_t)rz; rload[nrload].ovf = false; memset(rload[nrload].built, 0, sizeof rload[nrload].built); nrload++;
@@ -2116,6 +2119,7 @@ static void column_tail(int x, int z, int col)             /* what a made column
 static void load_column(int x, int z, int sx, int sz)
 {
     world_work += 30;
+    MNOTE(MN_COLS, 1);
     int col = sz * WIN + sx;
     gen_put(x, z, col);
     column_tail(x, z, col);
@@ -2304,6 +2308,7 @@ static void job_apply(bool inline_ok)
 {
     if (!job_n) return;
     if (!job_made) { if (!inline_ok) return; world_job(); }
+    MNOTE(MN_COLS, (uint32_t)job_n);
     for (int i = 0; i < job_n; i++) {
         int x = job[i].x, z = job[i].z;
         if (!in_window(x, z)) continue;
@@ -2321,7 +2326,15 @@ static void job_apply(bool inline_ok)
 static int ar_sx0, ar_sz0, ar_sx1, ar_sz1;                 /* the ring last made: the strips of sky distance still to do (ar_strip of 4) */
 static uint8_t ar_strip;
 static void ar_strip_step(void);
-void world_job_apply(void) { stream_end(); lw_used = 0; lw_jobbed = true; job_apply(true); ar_strip_step(); ld_apply(); fog_open(); }
+void world_job_apply(void)
+{
+    stream_end(); MLAP(ML_STREAM);
+    lw_used = 0; lw_jobbed = true;
+    job_apply(true); MLAP(ML_JAPPLY);
+    ar_strip_step(); MLAP(ML_AR);
+    ld_apply(); MLAP(ML_LIGHT);
+    fog_open(); MLAP(ML_FOG);
+}
 
 static void row_came(int zrow, int c, int d)               /* the row at c came (d: towards the window's inside) */
 {
