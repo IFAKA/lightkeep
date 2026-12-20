@@ -1988,10 +1988,19 @@ static void ld_step(void)
     for (int z = lt_z0; z <= z1; z++)
         for (int x = lt_x0; x <= x1; x++) {
             int col = col_of(x, z);
-            int base = ((z - lt_z0) * LT_S + (x - lt_x0)) * WH;
-            for (int y = 0; y < WH; y++) {
-                uint8_t *c = vox_lit(col, y);
-                if (c && (*c & BM) <= DCODE && (*c & BM) != LOG) *c = (uint8_t)((*c & BM) | (lt_buf[(base + y) >> 1] >> ((base + y) & 1) * 4 & 15) << LSH);
+            const uint8_t *lv = &lt_buf[(((z - lt_z0) * LT_S + (x - lt_x0)) * WH) >> 1];   /* (a column's levels start on a byte: WH is even; two cells a byte) */
+            for (int y = 0; y < DL; y += 2) {                   /* the dense rows by pointer (vox_lit's test per cell was 57 insns, 117 k a tile at WH 128) */
+                uint8_t *c = &vox[col * DL + y], v = lv[y >> 1];
+                if ((c[0] & BM) <= DCODE && (c[0] & BM) != LOG) c[0] = (uint8_t)((c[0] & BM) | (v & 15) << LSH);
+                if ((c[1] & BM) <= DCODE && (c[1] & BM) != LOG) c[1] = (uint8_t)((c[1] & BM) | (v >> 4) << LSH);
+            }
+            if (slab_of[col]) {                                     /* (over DL a column with no slab keeps no light) */
+                uint8_t *u = vup[slab_of[col]];
+                for (int y = DL; y < WH; y += 2) {
+                    uint8_t *c = &u[y - DL], v = lv[y >> 1];
+                    if ((c[0] & BM) <= DCODE && (c[0] & BM) != LOG) c[0] = (uint8_t)((c[0] & BM) | (v & 15) << LSH);
+                    if ((c[1] & BM) <= DCODE && (c[1] & BM) != LOG) c[1] = (uint8_t)((c[1] & BM) | (v >> 4) << LSH);
+                }
             }
         }
     ld_bits[lt_tz & 15] &= (uint16_t)~(1 << (lt_tx & 15));
