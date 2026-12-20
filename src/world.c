@@ -654,7 +654,7 @@ static bool land_high(int x, int z)
 void gen_column(int x, int z, uint8_t *c)
 {
     int land0, d0, h0 = ground_at(x, z, &land0, &d0), h = coast_of(x, z, h0, land0, d0);
-    bool sandy = desert_at(x, z) || h <= SEA + 1, cold = cold_at(x, z), snow = snow_at(x, z);
+    bool desert = desert_at(x, z), sandy = desert || h <= SEA + 1, cold = cold_at(x, z), snow = snow_at(x, z);
     gen_look = (uint8_t)climate_look(x, z, h >= SEA);   /* water's look has no grain: one water, one colour */
     gen_wet = 0;                                       /* how wet the ground is: water within 3 blocks 3, within 6 blocks 2, else a lush land 1 */
     if (h >= SEA) {
@@ -720,9 +720,9 @@ void gen_column(int x, int z, uint8_t *c)
         else if (h > SEA + SCREE_H && scree_at(x, z, h)) c[h] = GRAVEL;   /* frost-broken scree on steep high faces in a cold age */
     }
     bool river = river_cut_of(land0, h0) || river_bed_of(land0, d0);
-    if (river && !desert_at(x, z) && h == SEA + 1 && c[h] != AIR && c[h] != WATER) {   /* a river's water by the past days' rain (climate.c) */
+    if (river && !desert && h == SEA + 1 && c[h] != AIR && c[h] != WATER) {   /* a river's water by the past days' rain (climate.c) */
         if (climate_river(x, z) > 0) { c[h] = AIR; c[SEA] = WATER; h = SEA; }   /* over its low banks */
-    } else if (river && !desert_at(x, z) && h == SEA - 1 && climate_river(x, z) < 0) c[SEA] = c[h];   /* off its shallow bed */
+    } else if (river && !desert && h == SEA - 1 && climate_river(x, z) < 0) c[SEA] = c[h];   /* off its shallow bed */
     if (h < SEA && c[SEA] == WATER) {                      /* still water freezes in a cold month: a river or a lake from -5 C, the sea from -10 C */
         int t = climate_temp_now(x, z);
         if ((cold && snow && river_bed(x, z)) || t < T_FREEZE - (river ? 5 : 10) * DEG) c[SEA] = cell_of(ICE);
