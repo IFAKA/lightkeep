@@ -94,7 +94,7 @@ bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a 
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + guide_ram() + title_ram() + climate_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + sky_ram() + audio_ram() + eco_ram() + dev_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + stuck_ram() + fish_ram() + dens_ram() + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + guide_ram() + title_ram() + climate_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + sky_ram() + audio_ram() + eco_ram() + dev_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + stuck_ram() + fish_ram() + raft_ram() + dens_ram() + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
@@ -383,6 +383,7 @@ void player_hurt(int dmg, float kx, float kz, int cause)
     if (CREATIVE() || P.hp <= 0 || P.hurt_t) return;
     if (P.coat.n && cause == HC_BITE) dmg = coat_cut(dmg, kx, kz);
     if (dmg <= 0) return;
+    if (cause == HC_BITE && raft_safe()) return;             /* patch: a rider is not bitten (hunters swim to it; a mobs.c hook would make them pace the shore) */
     hearts_hit(P.hp);
     tally_hurt(cause, dmg < P.hp ? dmg : P.hp, dmg >= P.hp);
     trail(dmg >= P.hp ? TK_DIED : TK_HURT, cause | trail_where());
@@ -391,7 +392,7 @@ void player_hurt(int dmg, float kx, float kz, int cause)
     slide(kx * 0.5f, kz * 0.5f, false, false);
     if (P.on_ground) P.vy = 0.2f;
     sfx(SFX_HURT);
-    if (P.hp <= 0) { P.hp = 0; sfx(SFX_DEATH); grave_make(); menu_open(SC_DEAD, 0); }
+    if (P.hp <= 0) { P.hp = 0; raft_leave(); sfx(SFX_DEATH); grave_make(); menu_open(SC_DEAD, 0); }
 }
 
 /* ---------- worlds ---------- */
@@ -399,6 +400,7 @@ void player_hurt(int dmg, float kx, float kz, int cause)
 static void reset_player(void)
 {
     memset(&P, 0, sizeof P);
+    raft_clear();
     P.hp = 20; P.food = 20; P.air = 300;
     storm_reset();
     P.pitch = -0.25f;
@@ -1164,6 +1166,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
     if (items[id].kind == K_COAT) { wear_coat(); return; }
     if (items[id].kind == K_FOOD && !CREATIVE()) { eat(); return; }
     if (id == I_BUCKET) { scoop(); return; }
+    if (id == I_RAFT) { raft_use(); return; }              /* laid on the water the cross rests on */
     if (!h->b || h->b == DOOR) return;                     /* nothing goes against a door (its faces are inside its cell) */
     bool top_face = h->side == 1 && dy < 0;
     if (id == I_HOE && (h->b == GRASS || h->b == DIRT) && get(h->x, h->y + 1, h->z) == AIR && top_face) {
@@ -1467,6 +1470,7 @@ static void play_update(const input_t *in)
     bool water = in_water(0.0f) || in_water(0.4f), sneak = (held & (BTN_B | BTN_SNEAK)) && !P.flying;
     float speed = 0.143f;                                      /* 4.3 blocks/s, Minecraft walking */
     if (P.flying) { }                                          /* flight is walking speed (4.3 blocks/s): the world streams in no faster than a walker's, which the Pico's update can carry (PICO.md) */
+    else if (raft.on == RAFT_RIDING) speed *= RAFT_K;          /* on the raft: three times the walk */
     else if (water) speed *= 0.47f;                            /* ~2 blocks/s swimming */
     else if (sneak) speed *= 0.3f;
     if (P.on_ground && !water && !P.flying && snow_at(ffloor(P.x), ffloor(P.z)) && sky_at(ffloor(P.x), ffloor(P.y), ffloor(P.z)) == 0)
@@ -1474,6 +1478,8 @@ static void play_update(const input_t *in)
     float fx = fcos(P.yaw), fz = fsin(P.yaw);
     float tx = (fx * ly - fz * lx) * speed, tz = (fz * ly + fx * lx) * speed;
     bool moving = tx != 0 || tz != 0;
+    bool was_ground = P.on_ground;
+    if (raft.on == RAFT_RIDING && !P.flying) { raft_ride(tx, tz); bob_walk *= 0.7f; } else {
     if (water && moving && !P.flying && ++stroke_t >= 22) {   /* a stroke every 0.75 s: arms through the surface, or a muffled push under it */
         stroke_t = 0;
         sfx_water(water_depth(), speed / 0.143f, in_water(EYE)); sfx(SFX_SWIM);
@@ -1499,7 +1505,6 @@ static void play_update(const input_t *in)
         }
     }
 
-    bool was_ground = P.on_ground;
     if (P.flying) P.vy = (held & BTN_A) ? 0.2f : (held & (BTN_B | BTN_SNEAK)) ? -0.2f : 0;
     else if (water) {
         P.vy = P.vy * 0.862f - 0.0023f;                         /* Minecraft: 80% kept and -0.005 per tick -> sinks ~0.5 blocks/s */
@@ -1538,6 +1543,7 @@ static void play_update(const input_t *in)
         P.on_ground = false;
     } else P.on_ground = blocked(P.x, P.y - 0.05f, P.z);
     if (P.on_ground) P.hop = false;
+    }
     sneak_dip += ((sneak && P.on_ground ? -0.3f : 0.0f) - sneak_dip) * 0.3f;   /* sneaking lowers the eye */
     land_dip *= 0.75f;
     step_dip = step_dip < -0.01f ? step_dip * 0.55f : 0;      /* Minecraft keeps 40% per 50 ms tick: the eye catches up in about 0.15 s */
@@ -1577,6 +1583,8 @@ static void play_update(const input_t *in)
     int amob = mob >= 0 && mobs[mob].pet ? -1 : mob;           /* a pet in the crosshair never stops you mining */
     if (h.b && amob < 0) { tgt_x = h.x; tgt_y = h.y; tgt_z = h.z; } else tgt_y = -1;
     aim_use = h.b && amob < 0 && (h.b == TABLE || h.b == FURNACE || h.b == CHEST || h.b == DOOR || is_bed(h.b));
+
+    if (raft_press(false, pressed & BTN_R, dx, dy, dz)) pressed &= (uint16_t)~BTN_R;   /* the break key at the raft takes it up */
 
     /* break / attack */
     if (P.swing_t) P.swing_t--;
@@ -1640,7 +1648,8 @@ static void play_update(const input_t *in)
     /* use / place; on a creature: feed, tame, sit / follow */
     if (held & BTN_L) {
         if (pressed & BTN_L) use_t = 0;
-        if (held_id() == I_ROD && fish_use(pressed & BTN_L, true, aim_use || mob >= 0)) {}   /* a rod: cast, strike, reel */
+        if (raft_press(pressed & BTN_L, false, dx, dy, dz)) {}   /* the raft: get in or out */
+        else if (held_id() == I_ROD && fish_use(pressed & BTN_L, true, aim_use || mob >= 0)) {}   /* a rod: cast, strike, reel */
         else if (mob >= 0) { if (pressed & BTN_L) mob_use(mob, held_id()); }
         else if (use_t-- <= 0) { use(&h, dx, dy, dz, held & (BTN_B | BTN_SNEAK)); use_t = 7; }
     } else use_t = 0, bucket_used = door_press = false;
@@ -1834,7 +1843,7 @@ static void make_vsig(vsig_t *v)
     v->sleep = sleep_t | arrive_t << 16 | go_t << 24;
     v->water = render_water_sig();
     v->beams = climate_plume_sig() * 977u;
-    v->fx = (scr == SC_PLAY ? ping_sig() * 1033u : 0u) ^ fx_sig() ^ weather_sig() * 31u ^ small_sig() * 131u ^ signs_sig() * 257u ^ fish_sig() * 521u;
+    v->fx = (scr == SC_PLAY ? ping_sig() * 1033u : 0u) ^ fx_sig() ^ weather_sig() * 31u ^ small_sig() * 131u ^ signs_sig() * 257u ^ fish_sig() * 521u ^ raft_sig() * 1039u;
     if (fish_line(&(float){0}, &(float){0}, &(float){0}, &(float){0}, &(float){0})) v->fx ^= hand_sig() * 1031u;   /* the line runs from the rod in hand */
     v->season = (season_shown() + (climate_ground_wet() >> 5 << 6)) ^ (int)(apple_sig() << 9);   /* (the wet ground darkens in 8 steps; the ripe apples shown) */
     v->sky = sky_sig();

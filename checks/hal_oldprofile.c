@@ -69,7 +69,7 @@ int main(void)
     M.day = 12; P.x += 1; P.hp = 17;
     CHECK(save_now(false), "a world saves (with the old fields set)");
     {
-        size_t tail = fish_size() + eco_size(), cut2 = SAVE_CUT_BYTES - 136, at1 = svc_len[1] - tail - cut2 - sky_size() - 136, at2 = svc_len[1] - tail - cut2;
+        size_t tail = fish_size() + eco_size() + 3 + raft_size(), cut2 = SAVE_CUT_BYTES - 136, at1 = svc_len[1] - tail - cut2 - sky_size() - 136, at2 = svc_len[1] - tail - cut2;
         CHECK(svc_len[1] > tail + cut2 + sky_size() + 136, "the slot holds the cut records (%zu B)", svc_len[1]);
         memset(&svc_mem[1][at1], 0xA5, 136);                     /* the lands' bloom days */
         memset(&svc_mem[1][at2], 0xA5, cut2);                    /* the towns, raids, regions, dark log, guards */

@@ -1738,6 +1738,19 @@ bool render_project(float x, float y, float z, int *sx, int *sy)
    dark shape under the water, or silver in a jump), and the fish seen in clear water (a dark fish shape by its
    heading across the view, end on an oval, far a dash, too far none; a school of small ones a scatter of dashes).
    Before small life: dropped after it. */
+/* The raft afloat (raft.c): five boards side by side, 2 x 0.5 blocks, a flat sprite at the water's face; a rider sits in it and
+   sees none (it is under the eye). One add_pal a frame, and none with no raft. */
+static void add_raft(void)
+{
+    if (raft.on != RAFT_AFLOAT) return;
+    static const uint8_t boards[40] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                                       2, 1, 2, 2, 1, 2, 1, 2, 2, 1,
+                                       1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                                       2, 2, 1, 2, 2, 1, 2, 1, 2, 2};
+    const uint16_t pal[2] = {RGB565(190, 145, 80), RGB565(120, 85, 45)};
+    add_pal(raft.x, raft.y + 0.12f, raft.z, 2.0f, 0.5f, boards, 10, 4, pal, 2, false, RGB565(60, 40, 20));
+}
+
 static void add_fish(void)
 {
     static const uint8_t ring4[12] = {0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0}, two[2] = {1, 1},
@@ -2624,7 +2637,7 @@ void cam_setup(void)
         me.mx = fcos(e.myaw); me.mz = fsin(e.myaw);
         add_sprite(&me);
     }
-    if (!eye_over) { add_fish(); add_small(); add_signs(); }
+    if (!eye_over) { add_raft(); add_fish(); add_small(); add_signs(); }
 }
 
 /* ---------- sampling ---------- */

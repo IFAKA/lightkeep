@@ -128,6 +128,8 @@ $(call tool,pets,t,$(LKT_) checks/hal_pets.c)
 $(call tool,hunger,t,$(LKT_) checks/hal_hunger.c)
 # build/fish: fish and fishing (fish.c): bites by spot, hour and cold, rises, sizes by depth, skill over chance, the fight, food
 $(call tool,fish,t,$(LKT_) checks/hal_fish.c)
+# build/raft: the raft (raft.c): speed 3x the walk, never on land, out and in, the save, a rider unbitten
+$(call tool,raft,t,$(LKT_) checks/hal_raft.c)
 # build/otter [dir]: the otter (small.c otters, fish.c fish_stock, signs.c otter_sign): its place by the take, its hour, its flight, the bites round it, a landed fish, its signs
 $(call tool,otter,t,$(LKT_) checks/hal_otter.c)
 # build/oldprofile: an old profile (album bits, hat) still loads; finds survive a save; a world saves and plays on
@@ -257,12 +259,12 @@ $(call tool,isomap,map,$(LKT_) checks/hal_isomap.c,-lz)
 
 
 BINS := dev sdl-lk-dev headless-lk headless-lk-night sdl-lk shots doors grave title gov gov-night chunk chunkcave places marker arrive \
-        names diary trail report night craft whole pets hunger fish otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon bow eclipse aurora plants trees seasons walk chain farm storm bodies fauna flora sound caves balance \
+        names diary trail report night craft whole pets hunger fish raft otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon bow eclipse aurora plants trees seasons walk chain farm storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles framecap mockland worldrec textures clips
 $(call bins,$(BINS))
 
 LK_CHECKS := light headless-lk headless-lk-night caves shots doors grave title gov gov-night chunk chunkcave places marker arrive names balance diary trail \
-        report night craft tiles sound whole pets hunger fish otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon bow eclipse aurora plants trees seasons walk chain farm storm bodies fauna flora cores
+        report night craft tiles sound whole pets hunger fish raft otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon bow eclipse aurora plants trees seasons walk chain farm storm bodies fauna flora cores
 
 
 all: headless-lk

@@ -45,6 +45,7 @@ const item_t items[NITEM] = {
     [I_COAT1] = {"HIDE COAT", K_COAT, 1, 0}, [I_COAT2] = {"IRON COAT", K_COAT, 2, 0}, [I_COAT3] = {"GEM COAT", K_COAT, 3, 0},
     [I_PICK4] = {"GEM PICKAXE", K_PICK, 4, 0}, [I_AXE4] = {"GEM AXE", K_AXE, 4, 0},
     [I_SHOVEL4] = {"GEM SHOVEL", K_SHOVEL, 4, 0}, [I_SWORD4] = {"GEM SWORD", K_SWORD, 4, 0},
+    [I_RAFT] = {"RAFT", K_MAT, 0, 0},
     [I_CRAYFISH] = {"CRAYFISH", K_FOOD, 0, 3},   /* (LIFE.md 8: eaten raw, or on the hook) */
 };
 
@@ -179,6 +180,7 @@ const recipe_t recipes[] = {
     {I_SHOVEL1, 1, ST_TABLE, {{PLANKS, 1}, {I_STICK, 2}}},
     {I_SWORD1, 1, ST_TABLE, {{PLANKS, 2}, {I_STICK, 1}}},
     {I_HOE, 1, ST_TABLE, {{PLANKS, 2}, {I_STICK, 2}}},
+    {I_RAFT, 1, ST_TABLE, {{PLANKS, 5}}},   /* five boards, laid side by side on the water */
     {I_ROD, 1, ST_TABLE, {{I_STICK, 3}, {SAPLING, 1}}},   /* the line a sapling's bark twisted to cord, the hook a whittled stick's */
     {FURNACE, 1, ST_TABLE, {{COBBLE, 8}}},
     {I_PICK2, 1, ST_TABLE, {{COBBLE, 3}, {I_STICK, 2}}},
