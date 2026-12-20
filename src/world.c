@@ -1702,7 +1702,7 @@ static void relight(int x0, int y0, int z0, int x1, int y1, int z1)
  * The marks are a grid of 16 x 16 tiles by the world's tile number (the window is 13 across). Once all are made the
  * cells are as relight() of the whole window would leave them (build/light). */
 #define LT_G      16
-#define LW_BUDGET 400                      /* cells flooded a frame (about 1 M instructions on the board) */
+#define LW_BUDGET 200                      /* cells flooded a frame (measured on the model: a frame of 400 was 0.45 M, of 200 0.25 M, a tile step cannot be cut) */
 static uint16_t ld_bits[LT_G];              /* a row of tiles a word */
 static int      ld_n;                       /* tiles marked */
 static bool     lt_on;                      /* a tile is being made */
