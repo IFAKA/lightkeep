@@ -10,6 +10,9 @@
  *           health for MSECS s. Frame times (the frame until its last pixel left) give p50, p99, worst, and the frames over 33.3 ms.
  *           Five saves are forced through the autosave's own path (lightkeep.c autosave_tick): the stall of each, and the frame before,
  *           the frame holding it and the frame after.
+ *           Where each frame's time goes (the host's marks, measure.h MP_*): update, plan, draw, SPI queue and wait, wait for core 1, audio,
+ *           sticks, other, the flash tick before the frame, core 1's work. The lines "M part NAME over_p50 .. ; all_p50 .. ; over_frames_where_
+ *           most_above_median N" say which part grows in the frames over 33.3 ms; "M timer_overhead_us_per_frame_x100" what the marks cost.
  *   Then your last world is put back as the one played last, the lines go out together (the host's output may not be open before:
  *   they wait until it is) and the last line is MEASURE DONE. The game keeps running.
  * Writes: only the slot's own sectors (and the settings sector). Nothing else of the flash.
@@ -26,8 +29,11 @@
 #ifndef MEASURE_SECS
 #define MEASURE_SECS 60
 #endif
+#ifndef OVER_US
+#define OVER_US 33333                      /* a frame over the 30 fps budget (a test may lower it with -DOVER_US=2000 to see the over lines on the Mac) */
+#endif
 #define NSAVES  5
-#define MAXF    2400                       /* frames kept (60 s at 30 fps is 1800) */
+#define MAXF    2000                       /* frames kept (60 s at 30 fps is 1800) */
 #define MAKE_F  90                         /* frames a new world runs before it is saved (its window grows over frames) */
 #define SETTLE_F 60
 
@@ -61,6 +67,98 @@ static int hunters_max;
 static float hunter_near = 1e9f;
 
 bool measure_finished(void) { return finished; }
+
+/* ---- where the frame's time goes (MP_*, measure.h): fixed-size counters, no per-frame log ----
+   The board's RAM is full to within 5 KB, so this is small: per part a histogram of all night frames (8 steps an octave above 16 us, so a
+   value is known within 6%; up to 65 ms), the exact sums of all frames and of the over frames (the means), and the parts of the first
+   NKEEP over frames as one-byte histogram steps. From those: p50 and p99 of all frames and of the over frames, and, once the medians of
+   all frames are known (at the end), for each kept over frame the part that is the most above its own median. */
+#define HB      112
+#define NKEEP   128
+static uint16_t hist[MP_N][HB];            /* all night frames */
+static uint32_t psum[2][MP_N];             /* [0] all frames, [1] over frames */
+static uint8_t  keep[NKEEP][MP_N];         /* the histogram step of each part, for the first NKEEP over frames */
+static uint32_t nkeep, over_lost, sum_err_x100, sum_err_worst_x100, probe_ns, marks_sum, marks_max;
+static const char *const pname[MP_N] = { "update_us", "plan_us", "draw_us", "queue_us", "spi_wait_us", "core1_wait_us", "audio_us", "sticks_us", "other_us",
+                                         "flash_tick_us", "core1_job_us", "core1_draw_us", "core1_spi_wait_us" };
+
+static int hbin(uint32_t v)
+{
+    if (v < 16) return (int)v;
+    int e = 31 - __builtin_clz(v);
+    if (e >= 16) return HB - 1;
+    return 16 + (e - 4) * 8 + (int)((v >> (e - 3)) & 7);
+}
+static uint32_t hval(int b)                /* the middle of the step */
+{
+    if (b < 16) return (uint32_t)b;
+    int e = (b - 16) / 8 + 4, sub = (b - 16) % 8;
+    return ((uint32_t)(8 + sub) << (e - 3)) + (1u << (e - 3)) / 2;
+}
+static uint32_t hpct(const uint16_t *h, uint32_t n, uint32_t num, uint32_t den)   /* the value below which num/den of the n frames lie */
+{
+    uint32_t rank = (n * num + den - 1) / den, c = 0;
+    if (rank < 1) rank = 1;
+    for (int b = 0; b < HB; b++) { c += h[b]; if (c >= rank) return hval(b); }
+    return hval(HB - 1);
+}
+static uint32_t kpct(int part, uint32_t num, uint32_t den)   /* the same for the kept over frames */
+{
+    uint8_t c[NKEEP];
+    uint32_t n = nkeep;
+    for (uint32_t k = 0; k < n; k++) c[k] = keep[k][part];
+    for (uint32_t i = 1; i < n; i++) { uint8_t v = c[i]; uint32_t j = i; for (; j && c[j - 1] > v; j--) c[j] = c[j - 1]; c[j] = v; }
+    uint32_t rank = (n * num + den - 1) / den;
+    return n ? hval(c[(rank < 1 ? 1 : rank) - 1]) : 0;
+}
+
+void measure_probe(uint32_t mark_ns) { probe_ns = mark_ns; }
+
+static void parts_frame(uint32_t us, const uint32_t *p, uint32_t marks)
+{
+    uint32_t sum = 0;
+    for (int i = 0; i < MP_N; i++) {
+        if (i < MP_SUM) sum += p[i];
+        hist[i][hbin(p[i])]++; psum[0][i] += p[i];
+    }
+    uint32_t e = (sum > us ? sum - us : us - sum) * 10000u / (us ? us : 1);
+    sum_err_x100 += e;
+    if (e > sum_err_worst_x100) sum_err_worst_x100 = e;
+    marks_sum += marks;
+    if (marks > marks_max) marks_max = marks;
+    if (us > OVER_US) {
+        for (int i = 0; i < MP_N; i++) psum[1][i] += p[i];
+        if (nkeep < NKEEP) {
+            for (int i = 0; i < MP_N; i++) keep[nkeep][i] = (uint8_t)hbin(p[i]);
+            nkeep++;
+        } else over_lost++;
+    }
+}
+
+static void parts_report(uint32_t nall, uint32_t nover)
+{
+    uint32_t med[MP_N], top[MP_N + 1] = {0};
+    for (int i = 0; i < MP_N; i++) med[i] = hpct(hist[i], nall, 1, 2);
+    for (uint32_t k = 0; k < nkeep; k++) {                     /* the part most above its own median (core 0's: not the overlapping core-1 ones) */
+        int best = MP_N;
+        int32_t bx = 0;
+        for (int i = 0; i <= MP_FLASH; i++) {
+            int32_t x = (int32_t)hval(keep[k][i]) - (int32_t)med[i];
+            if (x > bx) { bx = x; best = i; }
+        }
+        top[best]++;
+    }
+    say("M parts_frames all %u over %u over_kept %u over_not_kept %u", nall, nover, nkeep, over_lost);
+    for (int i = 0; i < MP_N; i++)
+        say("M part %s over_p50 %u over_p99 %u over_mean %u ; all_p50 %u all_p99 %u all_mean %u ; over_frames_where_most_above_median %u",
+            pname[i], kpct(i, 1, 2), kpct(i, 99, 100), nover ? psum[1][i] / nover : 0,
+            med[i], hpct(hist[i], nall, 99, 100), psum[0][i] / nall, i <= MP_FLASH ? top[i] : 0);
+    say("M part_none_above_median %u", top[MP_N]);
+    say("M parts_sum_vs_frame_pct_x100 avg_err %u worst_err %u", sum_err_x100 / nall, sum_err_worst_x100);
+    say("M timer_mark_ns %u marks_per_frame_avg %u max %u", probe_ns, marks_sum / nall, marks_max);
+    say("M timer_overhead_us_per_frame_x100 %u", (uint32_t)((uint64_t)marks_sum * probe_ns / nall / 10));
+}
+
 
 /* the slot for our world: a free one (highest first), else one that holds ours, else none (the world then stays unsaved) */
 static int pick_slot(void)
@@ -160,12 +258,13 @@ static void sort16(uint16_t *a, uint32_t n)
         for (uint32_t i = gap; i < n; i++) { uint16_t v = a[i]; uint32_t j = i; for (; j >= gap && a[j - gap] > v; j -= gap) a[j] = a[j - gap]; a[j] = v; }
 }
 
-static void night_frame(uint32_t us)
+static void night_frame(uint32_t us, const uint32_t *parts, uint32_t marks)
 {
+    parts_frame(us, parts, marks);
     if (nf < MAXF) ft[nf] = us / 4 > 65535 ? 65535 : (uint16_t)(us / 4);
     nf++; sum += us;
     if (us > worst) worst = us;
-    if (us > 33333) over++;
+    if (us > OVER_US) over++;
     int h = 0;
     for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_FOX && !mobs[i].pet && mobs[i].hp > 0) {
         float dx = mobs[i].x - P.x, dz = mobs[i].z - P.z, d = sqrtf(dx * dx + dz * dz);
@@ -195,6 +294,7 @@ static void finish(void)
     say("M night_hunters_most_seen %d", hunters_max);
     say("M night_hunter_nearest_blocks_x10 %d", hunters_max ? (int)(hunter_near * 10) : -1);
     say("M saves_forced %d", save_k);
+    if (nf) parts_report(nf, over);
     S.nights = nights_orig;
     if (orig_slot >= 0) S.last_slot = (uint8_t)orig_slot;      /* the world you played last is the one the console boots into again */
     settings_save();
@@ -203,14 +303,14 @@ static void finish(void)
     phase = PH_PRINT;
 }
 
-void measure_frame_done(uint32_t us)
+void measure_frame_done(uint32_t us, const uint32_t parts[MP_N], uint32_t marks)
 {
     if (phase == PH_FIRST && scr == SC_PLAY && in_world) {
         say("M boot_to_first_play_frame_us %u", measure_us() - t_main);   /* from main() to the first frame on the glass */
         say("M boot_first_frame_us %u", us);
         phase = PH_SETTLE;
     } else if (phase == PH_NIGHT) {
-        night_frame(us);
+        night_frame(us, parts, marks);
         if (save_state == 0 && (uint32_t)(measure_us() - t_night) >= MEASURE_SECS * 1000000u) finish();
     } else if (phase == PH_PRINT && measure_connected()) {
         fputs(out, stdout);

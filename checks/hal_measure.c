@@ -11,6 +11,8 @@
 #include <unistd.h>
 #include "hal.h"
 #include "runner.h"
+#include "game.h"
+#include "gfx.h"
 #include "svc_mem.h"
 #include "lightkeep.h"
 
@@ -26,17 +28,75 @@ void measure_scratch_set(int i, uint32_t v) { scratch[i] = v; }
 bool measure_connected(void) { return true; }
 void measure_reboot(void) { printf("(test host: reset)\n"); game_init(); measure_boot(measure_us()); }
 
+/* Where the frame's time goes (measure.h MP_*): the board's marks (hal_pico.c mp_to) on the game_* calls runner_step makes. Each stretch is
+   charged to the part named when it began, so the parts add up to the frame by construction; checked against the frame's own clock. */
+void svc_flash_tick(uint32_t budget_us);
+static uint32_t mp[MP_N], mp_t, mp_marks;
+static int mp_cur;
+static void mp_to(int b) { uint32_t n = measure_us(); mp[mp_cur] += n - mp_t; mp_t = n; mp_cur = b; mp_marks++; }
+
+static uint16_t strip[SCREEN_W * STRIP_H];
+
+static uint32_t frame(input_t in, uint32_t flash_prev)
+{
+    in.pressed = 0;
+    g_gfx.px = 0; g_gfx.cubes = 0; g_gfx.steps = 0;
+    memset(mp, 0, sizeof mp);
+    mp_marks = 0;
+    mp_t = measure_us();
+    uint32_t t0 = mp_t;
+    mp_cur = MP_UPDATE;
+    game_update(&in);
+    mp_to(MP_PLAN);
+    dirty_t d;
+    d.n = 0;
+    game_plan(&d);
+    uint32_t tj = measure_us();
+    game_job();                                            /* on the board core 1 does it, beside the drawing; here it runs in the plan's place */
+    mp[MP_C1JOB] = measure_us() - tj;
+    mp_to(MP_DRAW);
+    for (int i = 0; i < d.n; i++) {
+        rect_t r = rect_clip(d.r[i], (rect_t){0, 0, SCREEN_W, SCREEN_H});
+        if (rect_empty(r)) continue;
+        for (int s = r.y / STRIP_H * STRIP_H; s < r.y + r.h; s += STRIP_H) {
+            rect_t part = rect_clip(r, (rect_t){0, (int16_t)s, SCREEN_W, STRIP_H});
+            if (!rect_empty(part)) game_draw((uint16_t *)((uintptr_t)strip - (uintptr_t)s * SCREEN_W * 2), part);
+        }
+    }
+    mp_to(MP_OTHER);
+    game_drawn();
+    mp_to(MP_AUDIO);
+    int16_t snd[AUDIO_MAX_PER_FRAME];
+    game_audio(snd, AUDIO_PER_FRAME);                      /* the board makes this in the ring's top-up */
+    mp_to(MP_OTHER);                                       /* closes the audio stretch */
+    uint32_t us = measure_us() - t0;
+    mp[MP_FLASH] = flash_prev;
+    measure_frame_done(us, mp, mp_marks);
+    return us;
+}
+
+/* what one mp_to costs: the time of 20000 of them */
+static uint32_t probe_mark_ns(void)
+{
+    uint32_t t = measure_us();
+    mp_cur = MP_OTHER;
+    for (int i = 0; i < 20000; i++) mp_to(MP_OTHER);
+    return (measure_us() - t) * 1000u / 20000u;
+}
+
 int main(void)
 {
     runner_init();                                         /* game_init */
     measure_boot(measure_us());
-    uint32_t next = measure_us();
+    measure_probe(probe_mark_ns());
+    uint32_t next = measure_us(), flash_prev = 0;
     for (int f = 0; !measure_finished() && f < 20000; f++) {
         input_t in;
         measure_input(&in);
-        uint32_t t0 = measure_us();
-        runner_step(in);
-        measure_frame_done(measure_us() - t0);
+        frame(in, flash_prev);
+        uint32_t tf = measure_us();
+        svc_flash_tick(1500);                              /* as runner_step ends: after the frame, outside its time */
+        flash_prev = measure_us() - tf;
         next += FRAME_BUDGET_US;
         int32_t wait = (int32_t)(next - measure_us());
         if (wait > 0) usleep((useconds_t)wait); else if (wait < -(int32_t)FRAME_BUDGET_US) next = measure_us();
