@@ -34,7 +34,7 @@ static uint16_t look_colour(int row, int v, int i, int sh, uint16_t c)
     int r = c >> 11 << 3, g = (c >> 5 & 63) << 2, b = (c & 31) << 3, l = (r * 77 + g * 150 + b * 29) >> 8;
     static const uint16_t tint[2][3][3] = {{{410, 235, 243}, {170, 205, 275}, {141, 243, 192}},    /* grass: dry, cold, lush (of 256) */
                                            {{435, 243, 256}, {166, 179, 346}, {140, 269, 205}}};   /* leaves */
-    if (row == 10) {                                       /* farmland by its soil food: tired, poor, spent fade to a pale dusty tan */
+    if (row == 10) {                                       /* farmland by its water: wet is dark and rich (0), dry fades to a pale dusty tan (3) */
         int k = l * 5 / 4 + 20;
         r += (k + 12 - r) * v / 4; g += (k + 2 - g) * v / 4; b += (k - 16 - b) * v / 4;
     } else if (row == 8) {                                 /* water: dry, cold, wet (of 256) */

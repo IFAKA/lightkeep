@@ -208,10 +208,10 @@ $(call tool,plants,t,$(LKT_) checks/hal_plants.c)
 $(call tool,walk,t,$(LKT_) checks/hal_walk.c)
 # build/seasons: the season a place shows (climate.c season_at): by its own warmth, the thermal seasons (SMHI), not the calendar; belts, hemispheres, order, no flicker, in play
 $(call tool,seasons,t,$(LKT_) checks/hal_seasons.c)
-# build/chain: the five long chains of WORLD.md section 6 end to end (drought to fire to grazers and owls back; rain to flood; winter ice; the moon; tired soil); fails if a link is missing
+# build/chain: the three long chains of WORLD.md section 6 end to end (drought to fire to grazers and owls back; winter ice; the moon); fails if a link is missing
 $(call tool,chain,t,$(LKT_) checks/hal_chain.c)
-# build/soil: the earth (world.c soil food, frozen ground): a field tired by its harvests grows slower and gives less, rests bare or takes ash, pales as it tires; no hoe or seed in frozen ground
-$(call tool,soil,t,$(LKT_) checks/hal_soil.c)
+# build/farm: the farm (world.c world_tick, farm_wet): a crop by water within 4 blocks ripens in 60 s, dry in 120 s; nothing wilts or rots, a ripe crop stays ripe
+$(call tool,farm,t,$(LKT_) checks/hal_farm.c)
 # build/storm: lightning and thunder (storm.c) against the real storm: thunder 3 s a kilometre late, a bolt only out of a cumulonimbus, the flash by distance, the tallest struck, the ground current, fire in a dry year against a downpour, sand fused
 $(call tool,storm,t,$(LKT_) checks/hal_storm.c)
 # build/sound [dir]: the soundtrack's loudness, key, DC, low end, aliasing, melodies, duck, echo, limiter (the shipping 4,096 table: its RAM line is the game's)
@@ -259,12 +259,12 @@ $(call tool,isomap,map,$(LKT_) checks/hal_isomap.c,-lz)
 
 
 BINS := dev sdl-lk-dev headless-lk headless-lk-night sdl-lk shots doors grave title gov gov-night chunk chunkcave places marker arrive \
-        names diary trail report night craft whole pets food hunger fish otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora sound caves balance \
+        names diary trail report night craft whole pets food hunger fish otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon bow eclipse aurora plants trees seasons walk chain farm storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles framecap mockland worldrec textures clips
 $(call bins,$(BINS))
 
 LK_CHECKS := light headless-lk headless-lk-night caves shots doors grave title gov gov-night chunk chunkcave places marker arrive names balance diary trail \
-        report night craft tiles sound whole pets food hunger fish otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon bow eclipse aurora plants trees seasons walk chain soil storm bodies fauna flora cores
+        report night craft tiles sound whole pets food hunger fish otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon bow eclipse aurora plants trees seasons walk chain farm storm bodies fauna flora cores
 
 
 all: headless-lk

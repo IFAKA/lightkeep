@@ -1396,13 +1396,13 @@ static void weather_tick(void)
 
 uint32_t weather_sig(void) { return wx_on ? (uint32_t)wx_t * 2654435761u ^ (uint32_t)wx_on << 1 ^ wx_snow : 0; }
 
-/* A farmland's look is its soil food (world.c soil_tired): the edit table looked up once a block, as a view of a field
+/* A farmland's look is its water (world.c farm_wet: dark and rich when wet, pale and dusty when dry): the edit table looked up once a block, as a view of a field
    asks for the same block's pixels in a row. */
 int farm_x, farm_y = -1, farm_z, farm_t;
 uint32_t farm_ver;
 static int farm_look(int x, int y, int z)
 {
-    if (x != farm_x || y != farm_y || z != farm_z || farm_ver != world_ver) { farm_x = x; farm_y = y; farm_z = z; farm_ver = world_ver; farm_t = soil_tired(x, y, z); }
+    if (x != farm_x || y != farm_y || z != farm_z || farm_ver != world_ver) { farm_x = x; farm_y = y; farm_z = z; farm_ver = world_ver; farm_t = farm_wet(x, y, z) ? 0 : 3; }
     return farm_t;
 }
 

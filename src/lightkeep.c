@@ -869,13 +869,11 @@ static void give_drop(int b, int x, int y, int z)
     if (pf == PF_GRASS) { if (hash4(x, y, z, 95 + (uint32_t)M.mined) % 3 == 0) give(I_SEEDS, 1); return; }   /* tall grass: now and then its seed */
     if (pf == PF_REED || pf == PF_FERN) return;            /* (a flowerless one: no flower to keep) */
     if (b != CROP2) { give(id, n); return; }
-    int t = soil_tired(x, y - 1, z);                       /* soil food: a tired field gives fewer seeds, a spent one wheat half the time */
-    if (t < SOIL_SPENT || hash4(x, y, z, 78 + (uint32_t)M.mined) % 2) give(id, n);
-    give(I_SEEDS, t >= 2 ? 1 : 1 + (int)(hash4(x, y, z, 77 + (uint32_t)M.mined) % 2));
-    if (hash4(x, y, z, 79 + (uint32_t)M.mined) % 3 == 0) soil_tire(x, y - 1, z, t + 1);   /* and the crop took from it */
+    give(id, n);
+    give(I_SEEDS, 1 + (int)(hash4(x, y, z, 77 + (uint32_t)M.mined) % 2));
     bool fl = near_kind(x, y, z, FLOWER_R, FLOWER_W), bee = fl && hash4(x, y, z, 94 + (uint32_t)M.mined) % 8 == 0;
     if (bee) give(id, 1);                                      /* the bees' share: 1 in 8 harvests */
-    trail(TK_CROP, 2 | t << 3 | fl << 5 | bee << 6);
+    trail(TK_CROP, 2 | fl << 5 | bee << 6);
 }
 
 /* A chest opened: what it gave, said at once, two things a line; the best news first. */
@@ -1137,15 +1135,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
     if (!h->b || h->b == DOOR) return;                     /* nothing goes against a door (its faces are inside its cell) */
     bool top_face = h->side == 1 && dy < 0;
     if (id == I_HOE && (h->b == GRASS || h->b == DIRT) && get(h->x, h->y + 1, h->z) == AIR && top_face) {
-        if (soil_frozen(h->x, h->z)) { sfx_block(STONE, 0, hash4(h->x, h->y, h->z, 6)); toast("THE GROUND IS FROZEN", "IT THAWS IN SPRING"); trail(TK_CROP, 5); return; }   /* answer */
-        int was = h->b;
-        if (set_block(h->x, h->y, h->z, FARMLAND)) { wear(); sfx(SFX_PLACE); if (was == DIRT) soil_tire(h->x, h->y, h->z, 2); }   /* bare dirt: already poor */
-        return;
-    }
-    if (id == I_COAL && h->b == FARMLAND && top_face && soil_tired(h->x, h->y, h->z)) {   /* ash spread on a tired field: rich again */
-        soil_tire(h->x, h->y, h->z, 0); sfx(SFX_PLACE); fx_body((float)h->x + 0.5f, (float)h->y + 1.1f, (float)h->z + 0.5f, 0);
-        trail(TK_CROP, 4); P.swing_t = 10;
-        if (!CREATIVE()) { slot_t *s = held_slot(); if (--s->n == 0) s->id = 0; }
+        if (set_block(h->x, h->y, h->z, FARMLAND)) { wear(); sfx(SFX_PLACE); }
         return;
     }
     int qx = h->x, qy = h->y, qz = h->z;                    /* the cell in front of the hit face */
@@ -1166,7 +1156,6 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
     int place = id;
     if (id == I_SEEDS) {
         if (below != FARMLAND) { toast("PLANT SEEDS ON FARMLAND", "USE A HOE ON GRASS FIRST"); return; }   /* answer */
-        if (soil_frozen(qx, qz)) { toast("THE GROUND IS FROZEN", "IT THAWS IN SPRING"); trail(TK_CROP, 5); return; }   /* answer */
         place = CROP0;
     } else if (items[id].kind != K_BLOCK) return;
     if (place == LOG && h->side != 1) place = h->side == 0 ? LOG_X : LOG_Z;   /* lies along the axis of the face it is put against */

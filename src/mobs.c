@@ -985,26 +985,24 @@ static void fox_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float 
 }
 
 /* The dawn card (PLAN 19.5 step 8): when a night you were in ends, one toast of what it did, from facts the game
-   counted (a hunter that watched you, its bites, your light driving it off, the crops that ripened or were lost).
+   counted (a hunter that watched you, its bites, your light driving it off, the crops that ripened).
    Honest only: no streak, no timer, nothing asked of you. 2 lines, then 1 more if a crop changed; each is a toast, so
    it never blocks play. Sleeping and the natural dawn end the night alike, so both come here. */
 static void dawn_card(void)
 {
     char a[40], b[40], c[40] = "";
-    int ripe, lost;
-    world_crops_take(&ripe, &lost);
+    int ripe;
+    world_crops_take(&ripe);
     ui_fmt(a, sizeof a, "DAY %u: NIGHT %u SURVIVED", M.day, M.day > 1 ? M.day - 1 : 1);
     if (nh_bites >= 10) ui_fmt(b, sizeof b, "A HUNTER BIT YOU MANY TIMES");   /* (the count stops at 255: it never wraps to a small number) */
     else if (nh_bites) ui_fmt(b, sizeof b, nh_bites > 1 ? "A HUNTER BIT YOU %d TIMES" : "A HUNTER BIT YOU ONCE", (int)nh_bites);
     else if (nh_lit) ui_fmt(b, sizeof b, "YOUR LIGHT DROVE IT OFF");
     else if (nh_met) ui_fmt(b, sizeof b, "A HUNTER CAME, NO BITES");
     else ui_fmt(b, sizeof b, "NO HUNTER CAME NEAR");
-    if (ripe && lost) ui_fmt(c, sizeof c, "%d RIPE, %d LOST", ripe, lost);
-    else if (ripe) ui_fmt(c, sizeof c, ripe > 1 ? "%d CROPS RIPENED" : "A CROP RIPENED", ripe);
-    else if (lost) ui_fmt(c, sizeof c, lost > 1 ? "%d CROPS LOST" : "A CROP WAS LOST", lost);
+    if (ripe) ui_fmt(c, sizeof c, ripe > 1 ? "%d CROPS RIPENED" : "A CROP RIPENED", ripe);
     toast(a, b);
     if (c[0]) toast(c, "");
-    trail(TK_SLEEP, 1 | (nh_bites > 3 ? 3 : nh_bites) << 2 | (nh_met || nh_lit > 0) << 4 | (ripe > 0) << 5 | (lost > 0) << 6);
+    trail(TK_SLEEP, 1 | (nh_bites > 3 ? 3 : nh_bites) << 2 | (nh_met || nh_lit > 0) << 4 | (ripe > 0) << 5);
 }
 
 /* The morning of a sleep (lightkeep.c sleep_tick, M.day already the new one): the night is over now, whether the
@@ -1012,7 +1010,7 @@ static void dawn_card(void)
 bool night_wake(void)
 {
     if (CREATIVE() || S.nights == NIGHTS_NONE || P.hp <= 0) return false;
-    if (!nh_open) { nh_bites = nh_lit = 0; nh_met = false; int r, l; world_crops_take(&r, &l); }   /* (slept at dusk, before the dark: nothing of the day counts) */
+    if (!nh_open) { nh_bites = nh_lit = 0; nh_met = false; int r; world_crops_take(&r); }   /* (slept at dusk, before the dark: nothing of the day counts) */
     dawn_card();
     nh_open = false;
     return true;
@@ -1033,7 +1031,7 @@ void mobs_update(uint32_t frame)
     bool dark = sky_S <= 3 || sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z)) > 2;   /* night, or under ground */
     int rain = climate_wet();
     if (mood.night != nh_was) {                                /* a night begins: its number; it ends: how it went (TK_HARM 4) */
-        if (mood.night) { nh_night_n = (uint8_t)(M.day > 255 ? 255 : M.day); nh_bites = nh_lit = 0; nh_met = false; nh_open = true; int r, l; world_crops_take(&r, &l); }
+        if (mood.night) { nh_night_n = (uint8_t)(M.day > 255 ? 255 : M.day); nh_bites = nh_lit = 0; nh_met = false; nh_open = true; int r; world_crops_take(&r); }
         else if (nh_open && P.hp > 0 && !CREATIVE() && S.nights != NIGHTS_NONE) { nh_open = false; dawn_card(); }
         else nh_open = false;
         if (!mood.night && nh_met && P.hp > 0 && !CREATIVE()) trail(TK_HARM, 4 | (nh_bites > 3 ? 3 : nh_bites) << 3 | (nh_lit > 0) << 5 | (nh_night_n > 3 ? 3 : nh_night_n < 1 ? 0 : nh_night_n - 1) << 6);

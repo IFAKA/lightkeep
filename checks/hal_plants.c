@@ -67,7 +67,7 @@ static int harvests(int x, int y, int z, int n)              /* n ripe crops on 
 {
     int w = 0;
     for (int k = 0; k < n; k++) {
-        soil_tire(x, y - 1, z, 0); set_block(x, y, z, CROP2);
+        set_block(x, y, z, CROP2);
         P.inv[P.sel] = (slot_t){0}; int w0 = inv_count(I_WHEAT);
         aim_at((float)x + 0.5f, (float)y + 0.3f, (float)z + 0.5f);
         for (int i = 0; i < 60 && get(x, y, z) == CROP2; i++) press(BTN_R);

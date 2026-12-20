@@ -21,7 +21,7 @@ void edit_chunks_free(void);               /* no edit holds a chunk: before read
 #define WTORCH 0xE0                        /* a torch edit on a wall holds WTORCH + 1..4 (see torch_wall) */
 #define WDOOR  0xC0                        /* a door edit holds WDOOR + its state 0..15 (see doors) */
 static inline bool door_edit(int b) { return (b & 0xF0) == WDOOR; }
-#define WFARM  0xB0                        /* a farmland tired by its crops holds WFARM + 1..SOIL_SPENT (see soil food) */
+#define WFARM  0xB0                        /* (old saves: a farmland tired by its crops held WFARM + 1..SOIL_SPENT; it reads as plain farmland now) */
 #define SOIL_SPENT 3
 static inline int edit_block(int b) { return b > WFLOW ? WATER : b > WTORCH && b <= WTORCH + 4 ? TORCH : door_edit(b) ? DOOR : b > WFARM && b <= WFARM + SOIL_SPENT ? FARMLAND : b; }
 edit_t *edit_find(int x, int y, int z);
@@ -391,13 +391,10 @@ void water_flow(int x, int y, int z, float *fx, float *fz);   /* which way the w
 void world_grow_away(uint32_t days, int *crops, int *trees);   /* catch up after real days away */
 int  world_away_years(uint32_t days);       /* real days away: the world years nature runs on meanwhile */
 int  world_overgrow(int years, int *grass, int *moss);   /* those years on the player's works: grass over their soil, moss on their stone, young trees on an old field (returned) */
-int  soil_tired(int x, int y, int z);      /* the soil food a farmland lacks: 0 rich (fresh from grass) .. SOIL_SPENT (cropped out); not farmland: 0 */
-void soil_tire(int x, int y, int z, int t);   /* set it (a farmland only) */
-bool soil_frozen(int x, int z);            /* the ground there too frozen to hoe or sow, and its crops wait */
-bool crop_flooded(int x, int y, int z);    /* a crop there (y its cell) under a river's flood: low ground open to a risen river, no dyke */
+bool farm_wet(int x, int y, int z);           /* water within 4 blocks of a farmland (y its cell): wet farmland ripens a crop in 60 s, dry in 120 */
 #define AWAY_YEAR_D 28                      /* real days away for a world year to pass (a month: Animal Crossing's weeds and roaches) */
 #define AWAY_MAX    20                      /* world years at most for one return (a quarter of the ages' swing) */
-void world_crops_take(int *ripe, int *lost);      /* crops that ripened and that wilted, rotted or drowned since the last call (the dawn card); then zero */
+void world_crops_take(int *ripe);           /* crops that ripened since the last call (the dawn card); then zero */
 void world_waiting(int *crops, int *saplings);   /* growing now: crops anywhere, saplings in the window */
 size_t world_ram(void);
 void world_load_cancel(void);

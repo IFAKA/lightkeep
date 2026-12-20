@@ -1,19 +1,15 @@
 /*
- * hal_chain.c - the five long chains of WORLD.md section 6, each end to end in the game itself: every link a step
+ * hal_chain.c - the three long chains of WORLD.md section 6, each end to end in the game itself: every link a step
  * of play or of the world, each checked; the chain fails if any link is missing.
  *
  *   1 fire    a drought dries the grass; lightning lights it (wet grass does not burn); the fire runs with the wind
  *             (more burnt downwind than up); smoke rises from it; a boar beside it runs away; it leaves bare earth;
  *             no grazer comes onto the burn and the owls are silent over it; the grass comes back from its edge, then
  *             the grazers and the owls
- *   2 flood   wet days soak the soil and a river rises; ripe crops on its low bank drown; behind a dyke or a step
- *             higher they keep; with the river at its usual height none drown
- *   3 ice     on cold land in winter the river is ice, open in summer; you cross on it; it slides underfoot; thin ice
+ *   2 ice     on cold land in winter the river is ice, open in summer; you cross on it; it slides underfoot; thin ice
  *             near the thaw gives under you, thick ice in deep winter holds; out in the cold night you lose hearts,
  *             beside a fire or under a roof by a fire you keep them
- *   4 moon    a full moon's night is a step lighter than a new moon's; one Gloom fewer may come; grazers come out
- *   5 soil    the same crop every harvest tires the soil; a spent soil gives less and ripens slower; rested it comes
- *             back; ash (coal) brings it back at once
+ *   3 moon    a full moon's night is a step lighter than a new moon's; one Gloom fewer may come; grazers come out
  *
  * usage: build/chain [dir]   (with a dir: fire.ppm, the field burning; exit status 1 on a failure)
  */
@@ -28,7 +24,7 @@
 #include "svc_mem.h"
 #include "lightkeep.h"
 
-static int checks, fails, chain_fail[6];
+static int checks, fails, chain_fail[4];
 static int chain;                                           /* the chain being checked */
 
 uint32_t hal_time_us(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (uint32_t)(ts.tv_sec * 1000000u + ts.tv_nsec / 1000u); }
@@ -238,122 +234,9 @@ static void chain_fire(void)
     CHECK(ob1 > 0, "and the grazers come back onto it (%d)", ob1);
 }
 
-/* ================= 2: rain, soil water, the river up, flood on low fields, crops rot; a dyke, a higher farm ================= */
-
-static int wx, wz, dx_, dz_;                                /* a river's water, the way from it onto its bank */
-
 static uint8_t gcol[WH];
-static bool river_water(int x, int z)                       /* a river's open water at the sea's level, as generated */
-{
-    if (river_cut(x, z) <= 0 && !river_bed(x, z)) return false;
-    gen_column(x, z, gcol);
-    return cell_id(gcol[SEA]) == WATER;
-}
 
-static void bank(int lift)                                  /* its bank made a low field, 7 blocks, a farm on the third (lift: a block higher) */
-{
-    for (int k = 1; k <= 8; k++) for (int j = -1; j <= 1; j++) {
-        int x = wx + dx_ * k + dz_ * j, z = wz + dz_ * k + dx_ * j;
-        set_block(x, SEA, z, DIRT);
-        set_block(x, SEA + 1, z, k >= 3 && lift ? DIRT : GRASS);
-        for (int y = SEA + 2; y < SEA + 16; y++) if (get(x, y, z) != AIR) set_block(x, y, z, AIR);
-        if (k >= 3 && lift) set_block(x, SEA + 2, z, GRASS);
-    }
-    int fx = wx + dx_ * 3, fz = wz + dz_ * 3, fy = SEA + 1 + lift;
-    set_block(fx, fy, fz, FARMLAND);
-    set_block(fx, fy + 1, fz, CROP2);
-}
-
-static int drowned(int lift, int dyke, int secs, uint32_t *frame)   /* ripe crops drowned on the farm in so many seconds (one sown again each time) */
-{
-    bank(lift);
-    if (dyke) for (int j = -1; j <= 1; j++) set_block(wx + dx_ * 2 + dz_ * j, SEA + 2, wz + dz_ * 2 + dx_ * j, COBBLE);
-    int fx = wx + dx_ * 3, fz = wz + dz_ * 3, fy = SEA + 2 + lift, n = 0;
-    for (int s = 0; s < secs; s++) {
-        *frame += TARGET_FPS; world_tick(*frame);
-        if (get(fx, fy, fz) == AIR) { n++; set_block(fx, fy, fz, CROP2); }
-        if (get(fx, fy, fz) != CROP2) set_block(fx, fy, fz, CROP2);   /* (a soaked field's rot back is the soil chain's: kept ripe) */
-    }
-    return n;
-}
-
-static void chain_flood(void)
-{
-    fresh();
-    chain = 2;
-    S.nights = NIGHTS_NONE;
-    climate_hold(0, 0);
-    int px = ffloor(P.x), pz = ffloor(P.z), found = 0;
-    static const int8_t d4[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-    for (int r = 4; r < 400 && !found; r += 2)              /* the nearest river with open land beside it */
-        for (int a = 0; a < 8 * r && !found; a++) {
-            int x = px + (int)lroundf((float)r * cosf((float)a / (float)r * 0.7854f)), z = pz + (int)lroundf((float)r * sinf((float)a / (float)r * 0.7854f));
-            if (!river_water(x, z)) continue;
-            for (int k = 0; k < 4 && !found; k++) {
-                int ok = 1;
-                for (int s = 1; s <= 10 && ok; s++) for (int j = -2; j <= 2 && ok; j++) {
-                    int nx = x + d4[k][0] * s + d4[k][1] * j, nz = z + d4[k][1] * s + d4[k][0] * j;
-                    ok = height_at(nx, nz) >= SEA && height_at(nx, nz) < SEA + 12 && !river_water(nx, nz);
-                }
-                if (ok) { wx = x; wz = z; dx_ = d4[k][0]; dz_ = d4[k][1]; found = 1; }
-            }
-        }
-    CHECK(found, "a river near the start with land beside it");
-    if (!found) return;
-    stand((float)wx + 0.5f, (float)SEA + 3, (float)wz + 0.5f);
-    world_load((float)wx, (float)wz);
-    int fx = wx + dx_ * 3, fz = wz + dz_ * 3;
-
-    /* rain, then the soil, then the river: the days of the years at the river, the wettest against the usual */
-    soil_hold = SOIL_FREE;
-    int wet_day = -1, usual_day = -1, maxs = -99;
-    for (int d = 10; d < 10 + 4 * YEAR_D && (wet_day < 0 || usual_day < 0); d++) {
-        M.day = (uint32_t)d;
-        int sw = climate_soil(wx, wz), rv = climate_river(wx, wz);
-        if (wet_day < 0 && rv > 0) wet_day = d;
-        if (sw > maxs) maxs = sw;
-        if (usual_day < 0 && rv == 0 && sw > -5 && sw < 5) usual_day = d;
-    }
-    CHECK(wet_day >= 0 && usual_day >= 0, "the river rises on wet days and keeps its bed on usual ones (%d, %d; wettest soil %d)", wet_day, usual_day, maxs);
-    if (wet_day < 0 || usual_day < 0) return;
-    static int rain_d[10 + 4 * YEAR_D];                     /* each day's rain at the river (hours of it, by weight) */
-    for (int d = 7; d < 10 + 4 * YEAR_D; d++) {
-        rain_d[d] = 0;
-        for (int h = 0; h < 24; h++) { M.day = (uint32_t)d; M.tod = (uint32_t)h * (LK_DAY_LEN / 24); rain_d[d] += climate_weather_at(wx, wz); }
-    }
-    int nh = 0, nu = 0, rain3 = 0, rainu = 0;                /* the rain of the three days before, high days against the rest */
-    for (int d = 10; d < 10 + 4 * YEAR_D; d++) {
-        M.day = (uint32_t)d;
-        int r3 = rain_d[d - 1] + rain_d[d - 2] + rain_d[d - 3];
-        if (climate_river(wx, wz) > 0) { rain3 += r3; nh++; } else { rainu += r3; nu++; }
-    }
-    rain3 = nh ? rain3 / nh : 0; rainu = nu ? rainu / nu : 0;
-    M.tod = LK_DAY_LEN / 3;
-
-    uint32_t frame = 0;
-    int got[4];
-    M.day = (uint32_t)wet_day; bank(0);
-    bool open_f = crop_flooded(fx, SEA + 2, fz);
-    got[0] = drowned(0, 0, 2400, &frame);                   /* the river up: the low farm */
-    bank(0); for (int j = -1; j <= 1; j++) set_block(wx + dx_ * 2 + dz_ * j, SEA + 2, wz + dz_ * 2 + dx_ * j, COBBLE);
-    bool dyke_f = crop_flooded(fx, SEA + 2, fz);
-    got[1] = drowned(0, 1, 2400, &frame);                   /* behind a dyke */
-    got[2] = drowned(1, 0, 2400, &frame);                   /* a block higher */
-    M.day = (uint32_t)usual_day;
-    got[3] = drowned(0, 0, 2400, &frame);                   /* the river at its usual height */
-    M.day = 1;
-    printf("2 flood: a river %d blocks from the start; day %d: soil %+d (usual day %d: soil %+d); the 3 days before: rain %d on the %d high days, %d on the %d others; ripe crops drowned in 40 min: low farm %d, behind a dyke %d, a block higher %d, the river usual %d\n",
-           (int)sqrtf((float)((wx - px) * (wx - px) + (wz - pz) * (wz - pz))), wet_day, (M.day = (uint32_t)wet_day, climate_soil(wx & ~63, wz & ~63)),
-           usual_day, (M.day = (uint32_t)usual_day, climate_soil(wx & ~63, wz & ~63)), rain3, nh, rainu, nu, got[0], got[1], got[2], got[3]);
-    M.day = 1;
-    CHECK(rain3 * 4 > rainu * 5, "the river's high days come after rain: a quarter more in the 3 days before (%d against %d)", rain3, rainu);
-    CHECK(open_f && got[0] >= 2, "the river up: ripe crops on its low bank drown (%d in 40 minutes)", got[0]);
-    CHECK(!dyke_f && got[1] == 0, "a dyke keeps the flood off (%d)", got[1]);
-    CHECK(got[2] == 0, "a farm a block higher keeps its crops (%d)", got[2]);
-    CHECK(got[3] == 0, "the river at its usual height: none drown (%d)", got[3]);
-}
-
-/* ================= 3: winter, the river frozen, across on the ice, a slip, the cold; a fire or roof ================= */
+/* ================= 2: winter, the river frozen, across on the ice, a slip, the cold; a fire or roof ================= */
 
 static bool river_ice(int x, int z)                         /* a river's ice over water at the sea's level, as generated now */
 {
@@ -385,7 +268,7 @@ static float slide(int b)                                   /* walk 1.5 s along 
 static void chain_ice(void)
 {
     fresh();
-    chain = 3;
+    chain = 2;
     S.nights = NIGHTS_NONE;
     climate_hold(0, 0);
     int sx0 = ffloor(P.x), sz0 = ffloor(P.z), kz = sz0;
@@ -465,7 +348,7 @@ static uint32_t phase_day(int lo, int hi, uint32_t from)   /* the first day from
 static void chain_moon(void)
 {
     fresh();
-    chain = 4;
+    chain = 3;
     S.nights = NIGHTS_NORMAL;
     uint32_t svc0 = svc_day;
     int mx = ffloor(P.x), mz = ffloor(P.z), my = colh_at(mx, mz), deep = night_start() + LK_DAY_LEN / 25 + 60;
@@ -494,67 +377,6 @@ static void chain_moon(void)
     CHECK(graze[0] > graze[1], "more grazers out on a full moon's night (%d against %d)", graze[0], graze[1]);
 }
 
-/* ================= 5: the same crop every year, the soil tired, the yield down; rest or ash ================= */
-
-static void chain_soil(void)
-{
-    fresh();
-    chain = 5;
-    soil_hold = 0;
-    M.tod = LK_DAY_LEN / 4;
-    idle(5);
-    int px = ffloor(P.x), pz = ffloor(P.z), fy = ffloor(P.y) + 1, gx = px + 2, gz = pz;
-    for (int x = px - 4; x <= px + 8; x++)                  /* grass on a stone floor at fy - 1, open above */
-        for (int z = pz - 4; z <= pz + 4; z++) {
-            put(x, fy - 2, z, STONE);
-            put(x, fy - 1, z, x > px ? GRASS : STONE);
-            for (int y = fy; y <= fy + 5; y++) put(x, y, z, AIR);
-        }
-    mobs_clear();
-    stand((float)px + 0.5f, (float)fy, (float)pz + 0.5f);
-    idle(5);
-    int wheat[2] = {0}, n[2] = {0}, spent_at = 0;           /* one cell cropped every harvest, sown again from its own seed */
-    hold(I_HOE, 1); use_on(gx, fy - 1, gz);
-    for (int k = 0; k < 40; k++) {
-        int t = soil_tired(gx, fy - 1, gz);
-        hold(I_SEEDS, 1); use_on(gx, fy - 1, gz);
-        if (get(gx, fy, gz) != CROP0) break;
-        set_block(gx, fy, gz, CROP2);                       /* (ripening is timed below) */
-        P.inv[P.sel] = (slot_t){0}; int w0 = inv_count(I_WHEAT);
-        harvest(gx, fy, gz);
-        int w = t == SOIL_SPENT;
-        if (k < 3 || w) { wheat[w] += inv_count(I_WHEAT) - w0; n[w]++; }
-        if (!spent_at && soil_tired(gx, fy - 1, gz) == SOIL_SPENT) spent_at = k + 1;
-    }
-    uint32_t frame = 0;
-    long ts[2] = {0};
-    for (int k = 0; k < 40; k++) for (int w = 0; w < 2; w++) {   /* ripening: rich against spent */
-        soil_tire(gx, fy - 1, gz, w ? SOIL_SPENT : 0);
-        set_block(gx, fy, gz, CROP0);
-        int sec = 0;
-        while (get(gx, fy, gz) != CROP2 && sec < 5000) { frame += TARGET_FPS; world_tick(frame); sec++; }
-        ts[w] += sec;
-    }
-    long rest = 0; int rested = 0;                          /* rest: four spent cells left bare */
-    for (int f = 0; f < 4; f++) { int x = gx + 1 + f, z = gz + 2; put(x, fy - 1, z, FARMLAND); put(x, fy, z, AIR); soil_tire(x, fy - 1, z, SOIL_SPENT); }
-    for (long sec = 1; sec <= 12L * LK_DAY_LEN / TARGET_FPS && rested < 4; sec++) {
-        frame += TARGET_FPS; world_tick(frame);
-        for (int f = 0; f < 4; f++) { int x = gx + 1 + f, z = gz + 2; if (soil_tired(x, fy - 1, z) == 0 && get(x, fy, z) == AIR) { rest += sec; rested++; set_block(x, fy, z, CROP2); } }
-    }
-    double days = rested ? (double)rest / rested / (LK_DAY_LEN / TARGET_FPS) : 99;
-    soil_tire(gx, fy - 1, gz, SOIL_SPENT); set_block(gx, fy, gz, AIR);
-    hold(I_COAL, 3); use_on(gx, fy - 1, gz);
-    int ash = soil_tired(gx, fy - 1, gz), coal = inv_count(I_COAL);
-    soil_hold = SOIL_FREE;
-    printf("5 soil: one crop again and again is spent after %d harvests; wheat a harvest rich %.2f, spent %.2f; ripening %.0f s against %.0f s; left bare back in %.1f game days (%d of 4); coal's ash: tired %d after, coal %d left\n",
-           spent_at, n[0] ? (double)wheat[0] / n[0] : 0.0, n[1] ? (double)wheat[1] / n[1] : 0.0, ts[1] / 40.0, ts[0] / 40.0, days, rested, ash, coal);
-    CHECK(spent_at >= 4, "the same crop every harvest tires the soil to spent (%d harvests)", spent_at);
-    CHECK(n[0] && n[1] && wheat[1] * n[0] * 10 <= wheat[0] * n[1] * 7, "the yield down: a spent field gives 70%% or less (%d/%d against %d/%d)", wheat[1], n[1], wheat[0], n[0]);
-    CHECK(ts[1] * 10 >= ts[0] * 15, "and ripens slower (%ld against %ld)", ts[1], ts[0]);
-    CHECK(rested == 4 && days <= 5, "rest brings it back (%.1f days)", days);
-    CHECK(ash == 0 && coal == 2, "ash brings it back at once (tired %d, coal %d)", ash, coal);
-}
-
 int main(int argc, char **argv)
 {
     spawn_plain_only = true;                               /* this check pins a seed's old start: the plain one, with no tree asked (PLAN 19.8 step 9) */
@@ -565,15 +387,12 @@ int main(int argc, char **argv)
     toast_clear();
     chain_fire();
     soil_hold = SOIL_FREE;
-    chain_flood();
-    soil_hold = SOIL_FREE;
     chain_ice();
     chain_moon();
-    chain_soil();
     climate_hold(-1, -1);
 
-    static const char *name[6] = {"", "fire", "flood", "ice", "moon", "soil"};
-    for (int k = 1; k <= 5; k++) printf("chain %d (%s): %s\n", k, name[k], chain_fail[k] ? "BROKEN" : "whole");
+    static const char *name[4] = {"", "fire", "ice", "moon"};
+    for (int k = 1; k <= 3; k++) printf("chain %d (%s): %s\n", k, name[k], chain_fail[k] ? "BROKEN" : "whole");
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

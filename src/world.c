@@ -3112,101 +3112,40 @@ static void grass_tick(uint32_t frame)
     }
 }
 
-/* A crop's water, as real crops': the soil's (the past days' rain against the place's usual), but never short within 4
-   blocks of water (irrigated, as Minecraft's farmland); rain on it now. */
-static int crop_water(int x, int y, int z, bool *rain)
+/* Irrigated farmland (as Minecraft's): water within 4 blocks of the field, level with it or the ground under it.
+   A wet field is what the look shows (render.c farm_look) and what ripens in 60 s instead of 120. */
+bool farm_wet(int x, int y, int z)
 {
-    int so = climate_soil(x, z);
-    *rain = colh_at(x, z) <= y && climate_weather_at(x, z) > 96 && !climate_snowing();
-    if (so < 0)
-        for (int dz = -4; dz <= 4 && so < 0; dz++)
-            for (int dx = -4; dx <= 4; dx++) if (get(x + dx, y - 1, z + dz) == WATER || get(x + dx, y, z + dz) == WATER) { so = 0; break; }
-    return so;
-}
-
-/* Soil food (WORLD.md rule 18, TerraFirmaCraft's nutrients as one number): a farmland's edit holds how tired its crops
-   have made it, 0 rich .. SOIL_SPENT. A harvest tires it a step one time in three; a tired field grows slower and gives
-   less (lightkeep.c's harvest); a field left bare rests a step a game day; ash (a lump of coal spread on it) makes it
-   rich again. Hoed from living grass it starts rich, from bare dirt already tired. */
-int soil_tired(int x, int y, int z)
-{
-    const edit_t *e = edit_find(x, y, z);
-    return e && e->b > WFARM && e->b <= WFARM + SOIL_SPENT ? e->b - WFARM : 0;
-}
-
-void soil_tire(int x, int y, int z, int t)
-{
-    edit_t *e = edit_find(x, y, z);
-    if (!e || edit_block(e->b) != FARMLAND) return;
-    t = t < 0 ? 0 : t > SOIL_SPENT ? SOIL_SPENT : t;
-    uint8_t b = (uint8_t)(t ? WFARM + t : FARMLAND);
-    if (e->b != b) { e->b = b; edit_changed(e); world_ver++; }
-}
-
-/* A flood (WORLD.md chain 2): a river over its low banks (climate_river) spreads over the low ground beside it, a
-   field at the banks' height within FLOOD_R blocks of it along a row of open low ground. A dyke (anything solid a
-   block over that ground) or a field a block higher keeps it dry. y: the crop's cell. */
-bool crop_flooded(int x, int y, int z)
-{
-    if (y - 1 > SEA + 1 || climate_river(x, z) <= 0) return false;
-    static const int8_t d[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-    for (int k = 0; k < 4; k++)
-        for (int s = 1; s <= FLOOD_R; s++) {
-            int nx = x + d[k][0] * s, nz = z + d[k][1] * s;
-            if (!in_window(nx, nz)) break;
-            int low = get(nx, SEA + 1, nz), over = get(nx, SEA + 2, nz);
-            if ((low == AIR || low == WATER) && get(nx, SEA, nz) == WATER) return river_cut(nx, nz) > 0 || river_bed(nx, nz);   /* the risen river (a lake or the sea: no flood) */
-            if (bmat[low] != MAT_SOIL && bmat[low] != MAT_SAND) break;   /* not low ground: a ditch, a wall's foot */
-            if (over != AIR && bmat[over] != MAT_PLANT) break;   /* a dyke */
-        }
+    for (int dz = -4; dz <= 4; dz++)
+        for (int dx = -4; dx <= 4; dx++) if (get(x + dx, y, z + dz) == WATER || get(x + dx, y + 1, z + dz) == WATER) return true;
     return false;
 }
 
-/* Frozen ground (rule 19): the air there colder than 3 C under freezing, as a frost goes into the soil. */
-bool soil_frozen(int x, int z) { return climate_temp_now(x, z) < T_FREEZE - 3 * DEG; }
-
-/* Once a second: each crop grows a stage in about a minute, saplings in two; a crop's water changes it (crop_water):
-   short of it (a drought, unwatered) it grows at half pace and in a deep one a young crop wilts back; soaked (rain far
-   over the usual) at half pace and a ripe one rots back; rain on it now, half again as fast. A tired soil slows it (a
-   spent one to 2.5x as long), frozen ground stops it; a bare tired farmland rests. */
-static uint8_t crop_ripe, crop_lost;                       /* crops that ripened, and that wilted, rotted or drowned, since the last world_crops_take */
-void world_crops_take(int *ripe, int *lost) { *ripe = crop_ripe; *lost = crop_lost; crop_ripe = crop_lost = 0; }
-#define CROP_COUNT(c) do { if (c < 255) c++; } while (0)
+/* Once a second: a crop on wet farmland grows a stage on its own beat every 40 s, on dry farmland every 80 s (each crop's
+   beat starts at its own second, so a wet one ripens in 40-80 s, 60 on average, a dry one in 80-160, 120 on average;
+   an edit has no spare byte for a planting time). A sapling grows in two minutes. Nothing wilts, rots or drowns, and a
+   ripe crop stays ripe. */
+#define CROP_BEAT 40
+static uint8_t crop_ripe;                                  /* crops that ripened since the last world_crops_take */
+void world_crops_take(int *ripe) { *ripe = crop_ripe; crop_ripe = 0; }
 void world_tick(uint32_t frame)
 {
     water_tick(frame);
     if (frame % TARGET_FPS) return;
     grass_tick(frame / TARGET_FPS);
+    uint32_t sec = frame / TARGET_FPS;
     int n = nedits;
     for (int i = 0; i < n; i++) {
         edit_t *e = &edits[i];
-        if (e->b > WFARM && e->b <= WFARM + SOIL_SPENT) {      /* a tired field left bare rests a step a game day */
-            if (in_window(edit_x(e), edit_z(e)) && get(edit_x(e), e->y + 1, edit_z(e)) == AIR &&
-                hash4(edit_x(e), e->y + (int)frame, edit_z(e), 73) % (LK_DAY_LEN / TARGET_FPS) == 0) {
-                soil_tire(edit_x(e), e->y, edit_z(e), e->b - WFARM - 1); trail(TK_CROP, 3);
-            }
-            continue;
-        }
-        if (e->b != CROP0 && e->b != CROP1 && e->b != CROP2 && e->b != SAPLING) continue;
+        if (e->b != CROP0 && e->b != CROP1 && e->b != SAPLING) continue;
         if (!in_window(edit_x(e), edit_z(e))) continue;
-        uint32_t r = hash4(edit_x(e), e->y + (int)frame, edit_z(e), 71);
-        static const uint8_t tree_t[4] = {70, 120, 120, 240}, crop_t[4] = {60, 40, 60, 120};   /* by season: s a step */
-        int s = season_now();
-        int f = 1;
-        if (e->b == SAPLING) { if (r % (tree_t[s] / f) == 0) grow_tree(edit_x(e), e->y, edit_z(e)); continue; }
-        bool rain;
-        int x = edit_x(e), z = edit_z(e), so = crop_water(x, e->y, z, &rain), p = crop_t[s] / f;
-        p = so <= -CROP_DRY || so >= CROP_SOAK ? p * 2 : rain ? p * 2 / 3 : p;
-        p = p * (2 + soil_tired(x, e->y - 1, z)) / 2;
-        if (crop_flooded(x, e->y, z)) {                     /* under the flood: it does not grow, and drowns */
-            if (r % FLOOD_ROT == 0) { set_block(x, e->y, z, AIR); trail(TK_CROP, 6); CROP_COUNT(crop_lost); }
-            continue;
-        }
-        if (e->b != CROP2 && soil_frozen(x, z)) continue;  /* frozen ground: it waits for the thaw */
-        if (e->b == CROP2) {                                 /* ripe: rots in soaked ground */
-            if (so >= CROP_SOAK && r % CROP_ROT == 0) { set_block(x, e->y, z, CROP1); trail(TK_CROP, 1); CROP_COUNT(crop_lost); }
-        } else if (so <= -CROP_WILT && e->b == CROP1 && r % p == 1) { set_block(x, e->y, z, CROP0); trail(TK_CROP, 0); CROP_COUNT(crop_lost); }   /* a deep drought: wilts back */
-        else if (r % p == 0) { if (e->b == CROP1) CROP_COUNT(crop_ripe); set_block(x, e->y, z, e->b + 1); }
+        int x = edit_x(e), z = edit_z(e);
+        uint32_t ph = hash4(x, e->y, z, 71) % (2 * CROP_BEAT);   /* this crop's own beat */
+        if (e->b == SAPLING) { if (hash4(x, e->y + (int)frame, z, 71) % 120 == 0) grow_tree(x, e->y, z); continue; }
+        if ((sec + ph) % CROP_BEAT) continue;
+        if ((sec + ph) % (2 * CROP_BEAT) && !farm_wet(x, e->y - 1, z)) continue;   /* a dry field takes every second beat */
+        if (e->b == CROP1) { if (crop_ripe < 255) crop_ripe++; }
+        set_block(x, e->y, z, e->b + 1);
     }
 }
 
@@ -3222,11 +3161,6 @@ void world_grow_away(uint32_t days, int *crops, int *trees)
             if (in_window(edit_x(e), edit_z(e))) set_block(edit_x(e), e->y, edit_z(e), CROP2);
             else { e->b = CROP2; edit_changed(e); }
             ++*crops;
-        } else if (e->b > WFARM && e->b <= WFARM + SOIL_SPENT) {   /* a bare field rested those days */
-            const edit_t *u = edit_find(edit_x(e), e->y + 1, edit_z(e));
-            if (u && edit_block(u->b) != AIR) continue;
-            int t = e->b - WFARM - (int)(days > SOIL_SPENT ? SOIL_SPENT : days);
-            e->b = (uint8_t)(t > 0 ? WFARM + t : FARMLAND); edit_changed(e);
         } else if (e->b == SAPLING && in_window(edit_x(e), edit_z(e))) {
             grow_tree(edit_x(e), e->y, edit_z(e));
             *trees += get(edit_x(e), e->y, edit_z(e)) != SAPLING;
@@ -3284,7 +3218,7 @@ void world_waiting(int *crops, int *saplings)
 }
 
 
-size_t world_ram(void) { return sizeof crop_ripe + sizeof crop_lost + sizeof vox + sizeof vup + sizeof slab_of + sizeof slab_map + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof ctop_bits + sizeof ctop_any + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof esaved + sizeof rload + sizeof tomb + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
+size_t world_ram(void) { return sizeof crop_ripe + sizeof vox + sizeof vup + sizeof slab_of + sizeof slab_map + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof ctop_bits + sizeof ctop_any + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof esaved + sizeof rload + sizeof tomb + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
                               sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld + sizeof ar + sizeof ar_walls + sizeof ar_catch + sizeof ar_strip + 4 * sizeof ar_sx0 + sizeof world_fog + sizeof world_progressive
 #if LK_FAR
     + sizeof fj + sizeof fj_n + sizeof fj_made + sizeof far_g + sizeof far_cx0 + sizeof far_cz0 + sizeof far_top + sizeof far_made + sizeof far_busy + sizeof far_cur + sizeof far_age + sizeof far_seed + 2 /* far_step: stale, burst, lag */

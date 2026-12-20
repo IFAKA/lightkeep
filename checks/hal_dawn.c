@@ -224,7 +224,7 @@ int main(int argc, char **argv)
         if (k + 1 < n && has(a[k + 1], "RIPE")) said = a[k + 1][0] == 'A' ? 1 : atoi(a[k + 1]);
         ripe -= ripe0;                                          /* (the card counts from the dark's start) */
         CHECK(ripe > 0, "the field ripened some in the night (%d): the check has something to compare", ripe);
-        CHECK(said == ripe || (k + 1 < n && has(a[k + 1], "LOST") && said == ripe), "the card says the ripe wheat there is: said %d, there are %d", said, ripe);
+        CHECK(said == ripe, "the card says the ripe wheat there is: said %d, there are %d", said, ripe);
     }
 
 
