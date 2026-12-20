@@ -57,8 +57,8 @@ int    heron_k(void);                      /* a heron's hour now, of 256: dawn a
 uint32_t small_heron_chance(int x, int z, int k);   /* (tests) a cell's chance of a heron in a slot at this spot, of 65536, with the hour's k */
 bool   small_heron(int *x, int *z);        /* (tests) the heron standing now: where */
 #define OTTER_BASE  4500                   /* a cell's chance a slot, per 65536, at the best hour and a full take (a heron's 3000 and half again: one at a time, shy) */
-#define OTTER_RATE  140                    /* fish_stock under which no otter comes: the heron's 40 x (8 kg / 1.5 kg)^0.75 (Kleiber, LIFE.md 6) */
-#define OTTER_FULL  700                    /* fish_stock at which a spot is as good as it gets: the heron's 200 x the same */
+#define OTTER_RATE  140                    /* fish_rate under which no otter comes: the heron's 40 x (8 kg / 1.5 kg)^0.75 (Kleiber, LIFE.md 6) */
+#define OTTER_FULL  256                    /* fish_rate at which a spot is as good as it gets: a 3-deep spot, the most fish_rate gives */
 uint32_t small_otter_chance(int x, int z, int k);   /* (tests) a cell's chance of an otter in a slot at this spot, of 65536, with the hour's k */
 int    otter_k(void);                      /* (tests) an otter's hour, of 256 */
 int    small_otter(int *x, int *z);        /* (tests) the otter now: 0 none, else 1 swimming, 2 under, 3 on the bank; where */

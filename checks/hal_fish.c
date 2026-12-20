@@ -1,20 +1,14 @@
 /*
- * hal_fish.c - fish and fishing (fish.c, ALIVE.md step 10): fish live in the water from its own conditions, and
- * catching one is a skill. In the game itself, on a pond dug in a cleared field: a shallow strip (1 block), a deep
- * one (3), a deeper one (6), a tree's crown over a corner of the deeper one.
+ * hal_fish.c - fish and fishing (fish.c, ALIVE.md step 10): fish live in the water by its depth, and catching one
+ * is a skill. In the game itself, on a pond dug in a cleared field: a shallow strip (1 block), a deep one (3), a
+ * deeper one (6), a tree's crown over a corner of the deeper one.
  *
- *   spot     bites per 256 of a usual spot's: one block deep / three at most 0.3 (the small and few live in the
- *            shallows), under a crown / open 1.7 .. 2.1 (woody cover held 1.9 times the trout: Fausch 1995)
- *   hour     bites at dawn and dusk / noon 1.08 .. 1.25 (walleye anglers did 10-15% better: the Escanaba creel)
- *   cold     winter water near freezing, or ice: near no bites (under a tenth of summer's), no rises
- *   wait     the mean wait for a take at a spot is FISH_BASE_S * 256 / its rate, within a quarter
- *   bait     a worm on the hook: the model's rise within the sources' 1.7 .. 2.3 (live bait against lures: Bailey 2019
- *            2.3, PLOS ONE 2021 1.7); the mean wait for a take with a worm the model's within a quarter;
- *            a cast takes one worm from the bag, the fish that takes has it, a cast with no bite keeps it
- *   frog     a frog on the hook: only fish of 0.25 kg up take it (life.h's window for a 25 g frog), bigger than a bare
- *            hook's; one frog a cast; in shallow water with a worm too, the worm goes on
- *   moths    a light by the water with its moths: bites 1.3 .. 1.6 (moths falling in: land insects are 44% of what
- *            stream fish eat, Nakano & Murakami 2001; lamps draw fish, FAO light fishing); one farther off: none more
+ *   spot     fish_rate (the heron's and otter's take): one block deep / three at most 0.3; the hour, season, cover,
+ *            moths, ice-free winter water and a crowd of other fish change nothing; under ice: no water to cast into
+ *   wait     a bite comes 3 to 8 s after a cast in water 2 or more deep (200 of 200 casts), 6 to 14 s in a one-block
+ *            shallow (100 of 100); a fish shown within 2 blocks of the bob: 0.6 .. 0.88 of the wait
+ *   bait     a worm on the hook halves the mean wait (0.4 .. 0.6); a cast takes one worm from the bag, the fish that
+ *            takes has it, a cast with no bite keeps it; a frog or a crayfish in the bag is never put on the hook
  *   rises    rings at dusk / noon 3 or more (the evening rise); rings fall on rich water: a deep column / a
  *            shallow one 2.5 or more
  *   blind    no blind white fish in a pond in the open (they live in a cave's deep water only: hal_caves)
@@ -120,6 +114,31 @@ static void dig(void)
             for (int k = 1; k <= pond_d(dx); k++) set_block(x, gy - k, z, WATER);
         if (dx >= 3 && dx <= 6 && dz >= 11 && dz <= PZ1) set_block(x, gy + 2, z, LEAVES);
     }
+}
+
+/* a cast at x, z, a worm in the bag or not: the frames from landing to the first nibble (-1: none in 40 s) */
+static int w_took, w_gone;
+static int wait_f(float x, float z, bool worm)
+{
+    fish_clear();
+    inv_take(I_WORM, inv_count(I_WORM));
+    if (worm) inv_add(I_WORM, 1);
+    aim(x, z);
+    step_in(true); step_in(false);
+    w_took = worm && inv_count(I_WORM) == 0 && fish_baited(); w_gone = 0;
+    int t0 = -1, r = -1;
+    for (int i = 0; i < 40 * FPS; i++) {
+        fish_info_t f;
+        fish_info(&f);
+        if (f.st == FS_WAIT && t0 < 0) t0 = i;
+        if (f.st == FS_NIB) { r = i - t0; w_gone = !fish_baited(); break; }
+        if (f.st == FS_IDLE && i > 2) break;
+        step();
+    }
+    step_in(true); step_in(false); step_in(true); step_in(false);
+    fish_clear();
+    inv_take(I_WORM, inv_count(I_WORM));
+    return r;
 }
 
 /* ---------- a player ---------- */
@@ -248,35 +267,21 @@ int main(int argc, char **argv)
     /* ---------- spot ---------- */
     tod = noon; step();
     int r1 = fish_rate(sx - 5, open_z), r3 = fish_rate(sx - 1, open_z), r6 = fish_rate(deep_x, open_z), rc = fish_rate(deep_x, cov_z);
-    printf("spot: rate 1 deep %d, 3 deep %d, 6 deep %d, under a crown %d (per 256 of a usual spot's)\n", r1, r3, r6, rc);
+    printf("spot: rate 1 deep %d, 3 deep %d, 6 deep %d, under a crown %d (per 256 of a deep spot's)\n", r1, r3, r6, rc);
     CHECK(r3 > 0 && r1 * 10 <= r3 * 3, "one block deep / three at most 0.3 (%d / %d)", r1, r3);
-    CHECK(r6 > 0 && rc * 10 >= r6 * 17 && rc * 10 <= r6 * 21, "under a crown / open 1.7 .. 2.1 (%d / %d)", rc, r6);
-
-    /* ---------- hour ---------- */
     tod = h / 2; step(); int rd = fish_rate(deep_x, open_z);
     tod = dusk; step(); int rk = fish_rate(deep_x, open_z);
     tod = noon; step();
-    printf("hour: dawn %d, dusk %d, noon %d\n", rd, rk, r6);
-    CHECK(rd * 100 >= r6 * 108 && rd * 100 <= r6 * 125 && rk * 100 >= r6 * 108 && rk * 100 <= r6 * 125, "dawn and dusk / noon 1.08 .. 1.25 (%d %d / %d)", rd, rk, r6);
-
-    /* ---------- moths: a light by the water ---------- */
     small_put_moths(deep_x + 2, gy, open_z, MOTH_PER); int rm = fish_rate(deep_x, open_z);
-    small_put_moths(deep_x + 6, gy, open_z, MOTH_PER); int rf = fish_rate(deep_x, open_z);
     small_clear();
-    printf("moths: a light 2 blocks off with %d moths %d, 6 off %d, none %d\n", MOTH_PER, rm, rf, r6);
-    CHECK(rm * 100 >= r6 * 130 && rm * 100 <= r6 * 160, "moths falling in from a light by the water: bites 1.3 .. 1.6 (%d / %d)", rm, r6);
-    CHECK(rf == r6, "a light farther than the moths fall: no change (%d / %d)", rf, r6);
-
-    /* ---------- cold ---------- */
-    M.day = SEASON_D * 3 + SEASON_D / 2;                       /* midwinter */
-    step();
-    int tw = season_temp(sx, sz), rw = fish_rate(deep_x, open_z);
+    CHECK(rc == r6 && rd == r6 && rk == r6 && rm == r6, "no cover, hour or moth changes the rate (%d %d %d %d / %d)", rc, rd, rk, rm, r6);
+    M.day = SEASON_D * 3 + SEASON_D / 2; step();               /* midwinter */
+    int rw = fish_rate(deep_x, open_z);
     set_block(deep_x, gy, open_z, ICE);
     int ri = fish_rate(deep_x, open_z), di = fish_depth(deep_x, open_z, &top);
     set_block(deep_x, gy, open_z, AIR);
-    printf("cold: midwinter air %.1f C, rate %d (summer %d); under ice %d (depth seen %d)\n", (tw - T_FREEZE) / (float)DEG, rw, r6, ri, di);
-    if (tw < T_FREEZE + 4 * DEG) CHECK(rw * 10 < r6, "near-freezing water: under a tenth of summer's bites (%d / %d)", rw, r6);
-    CHECK(ri == 0 && di == 0, "under ice: no bites");
+    CHECK(rw == r6, "winter water: the same rate as summer's (%d / %d)", rw, r6);
+    CHECK(ri == 0 && di == 0, "under ice: no water to cast into");
     M.day = SEASON_D + SEASON_D / 2; step();
 
     /* ---------- rises ---------- */
@@ -307,167 +312,44 @@ int main(int argc, char **argv)
     printf("depth: mean kg 1 %.2f, 2 %.2f, 3 %.2f, 6 %.2f\n", kg[1], kg[2], kg[3], kg[6]);
     CHECK(kg[1] < kg[2] && kg[2] < kg[3] && kg[3] < kg[6], "a fish's mass rises with depth");
 
-    /* ---------- wait ---------- */
-    double wait_bare = 0;
+    /* ---------- wait: 3-8 s in water 2 deep or more; a worm halves it; a frog or a crayfish is no bait ---------- */
     {
-        double sum = 0; int n = 0;
-        int r = fish_rate(deep_x, open_z);
-        fish_clear();
-        for (int b = 0; b < 40; b++) {
-            float spot_x = (float)deep_x + 0.5f, spot_z = (float)(sz + 4 + b % 4) + 0.5f;   /* (cast to fresh water each time) */
-            aim(spot_x, spot_z);
-            step_in(true); step_in(false);
-            int t0 = -1;
-            for (int i = 0; i < 1200 * FPS; i++) {
-                fish_info_t f;
-                fish_info(&f);
-                if (f.st == FS_WAIT && t0 < 0) t0 = i;
-                if (f.st == FS_NIB && f.take) { if (t0 >= 0) { sum += (double)(i - t0) / FPS; n++; } break; }
-                if (f.st == FS_IDLE && i > 2) break;
-                step();
+        int n = 0, late = 0, early = 0, casts = 200, took = 0, nibs = 0, gone = 0, kept = 0;
+        double bare = 0, worm = 0;
+        for (int pass = 0; pass < 2; pass++)
+            for (int b = 0; b < casts; b++) {
+                float spot_x = (float)(b & 1 ? deep_x : sx - 1) + 0.5f, spot_z = (float)(sz + 4 + b % 4) + 0.5f;
+                int w = wait_f(spot_x, spot_z, pass);
+                if (pass) { worm += w; took += w_took; nibs++; gone += w_gone; }
+                else { bare += w; n++; late += w < 0 || w > 8 * FPS + 1; early += w >= 0 && w < 3 * FPS * 100 / 136 - 1; }
             }
-            step_in(true); step_in(false); step_in(true); step_in(false);   /* (strike, then reel in what is left) */
-            fish_clear();
-        }
-        double want = FISH_BASE_S * 256.0 / r, mean = n ? sum / n : 0;
-        printf("wait: %d takes, mean %.0f s (the model %.0f s at rate %d; the nibbles add %.1f s)\n", n, mean, want, r, 1.5 * 37.5 / FPS);
-        CHECK(n >= 30 && fabs(mean - want) <= want / 4 + 3, "the mean wait for a take is the model's within a quarter (%.0f, %.0f)", mean, want);
-        wait_bare = mean;
-    }
-
-    /* ---------- bait: a worm on the hook ---------- */
-    {
-        CHECK(FISH_BAIT_K >= 256 * 17 / 10 && FISH_BAIT_K <= 256 * 23 / 10, "a worm on the hook raises the bites within live bait's 1.7 .. 2.3 (%.2f)", FISH_BAIT_K / 256.0);
-        double sum = 0, want_sum = 0; int n = 0, took = 0, kept = 0, gone = 0, nibs = 0, casts = 200;
-        fish_clear();
-        for (int b = 0; b < casts; b++) {
-            inv_take(I_WORM, inv_count(I_WORM));
-            inv_add(I_WORM, 1);
-            float spot_x = (float)deep_x + 0.5f, spot_z = (float)(sz + 4 + b % 4) + 0.5f;
-            aim(spot_x, spot_z);
-            step_in(true); step_in(false);
-            took += inv_count(I_WORM) == 0 && fish_baited();
-            want_sum += FISH_BASE_S * 256.0 / (fish_rate(ffloor(spot_x), ffloor(spot_z)) * FISH_BAIT_K >> 8);   /* (the clock runs: the model at each cast) */
-            int t0 = -1, bit = 0;
-            for (int i = 0; i < 1200 * FPS; i++) {
-                fish_info_t f;
-                fish_info(&f);
-                if (f.st == FS_WAIT && t0 < 0) t0 = i;
-                if (f.st == FS_NIB && !bit) { bit = 1; nibs++; gone += !fish_baited(); }
-                if (f.st == FS_NIB) { if (f.take) { if (t0 >= 0) { sum += (double)(i - t0) / FPS; n++; } break; } }
-                if (f.st == FS_IDLE && i > 2) break;
-                step();
-            }
-            step_in(true); step_in(false); step_in(true); step_in(false);
-            fish_clear();
-        }
-        /* a cast with no bite: reeled in, the worm is still on, and the next cast takes none from the bag */
+        /* a cast with no bite keeps its worm: reeled in as it lands, the next cast takes none from the bag */
         inv_take(I_WORM, inv_count(I_WORM)); inv_add(I_WORM, 2);
+        fish_clear();
         aim((float)deep_x + 0.5f, (float)(sz + 4) + 0.5f);
         step_in(true); step_in(false);
         for (int i = 0; i < 4 * FPS; i++) { fish_info_t f; fish_info(&f); if (f.st == FS_WAIT) break; step(); }
-        step_in(true); step_in(false);                     /* reeled in as it lands, before any bite */
+        step_in(true); step_in(false);
         for (int i = 0; i < FPS; i++) step();
         aim((float)deep_x + 0.5f, (float)(sz + 5) + 0.5f);
         step_in(true); step_in(false);
         kept = fish_baited() && inv_count(I_WORM) == 1;
         step_in(true); step_in(false); fish_clear(); inv_take(I_WORM, inv_count(I_WORM));
-        double mean = n ? sum / n : 0, ratio = mean > 0 ? wait_bare / mean : 0;
-        printf("bait: %d takes of %d casts with a worm, mean wait %.0f s (the model %.0f s) against %.0f s bare: %.2f times the bites (the model %.2f); a worm went on at %d casts, gone at %d of %d bites\n",
-               n, casts, mean, want_sum / casts, wait_bare, ratio, FISH_BAIT_K / 256.0, took, gone, nibs);
-        double want = want_sum / casts;
-        CHECK(n >= 180 && fabs(mean - want) <= want / 4 + 3, "the mean wait for a take with a worm is the model's within a quarter (%.0f, %.0f; bare %.0f)", mean, want, wait_bare);
+        double ratio = bare > 0 ? worm / bare : 0;
+        printf("wait: %d casts 2+ deep: %d past 8 s, %d under the least; mean %.1f s bare, %.1f s with a worm (%.2fx); worm on at %d casts, gone at %d of %d bites\n",
+               n, late, early, bare / n / FPS, worm / casts / FPS, ratio, took, gone, nibs);
+        CHECK(late == 0 && early == 0, "every bite in 2+ deep water comes 3 to 8 s after the cast (%d late, %d early of %d)", late, early, n);
+        CHECK(ratio >= 0.4 && ratio <= 0.6, "a worm on the hook halves the mean wait: 0.4 .. 0.6 (%.2f)", ratio);
         CHECK(took == casts, "each cast with a worm in the bag put it on the hook (%d of %d)", took, casts);
-        CHECK(nibs > 0 && gone == nibs, "the fish that bites has the worm (%d of %d bites left the hook bare)", gone, nibs);
+        CHECK(gone == nibs, "the fish that bites has the worm (%d of %d bites left the hook bare)", gone, nibs);
         CHECK(kept, "a cast with no bite keeps its worm: the next cast takes none from the bag");
-    }
-
-    /* ---------- bait: a frog on the hook (LIFE.md step 6) ---------- */
-    {
-        int n = 0, small = 0, took = 0, casts = 160, bare_n = 0, bare_big = 0, top;
-        double kg = 0, bare_kg = 0;
-        fish_clear();
-        for (int b = 0; b < casts; b++) {
-            inv_take(I_WORM, inv_count(I_WORM)); inv_take(I_FROG, inv_count(I_FROG));
-            if (b & 1) inv_add(I_FROG, 1);         /* every other cast bare: the same water's fish to set against */
-            float spot_x = (float)deep_x + 0.5f, spot_z = (float)(sz + 4 + b % 4) + 0.5f;
-            aim(spot_x, spot_z);
-            step_in(true); step_in(false);
-            took += (b & 1) && inv_count(I_FROG) == 0 && fish_bait() == 2;
-            for (int i = 0; i < 1200 * FPS; i++) {
-                fish_info_t f;
-                fish_info(&f);
-                if (f.st == FS_NIB) {
-                    float m = fish_kg(f.gene);
-                    if (b & 1) { n++; kg += m; small += m < 0.25f; } else { bare_n++; bare_kg += m; bare_big += m >= 0.25f; }
-                    break;
-                }
-                if (f.st == FS_IDLE && i > 2) break;
-                step();
-            }
-            step_in(true); step_in(false); step_in(true); step_in(false);
-            fish_clear();
-        }
-        /* in water under 3 deep with a worm and a frog in the bag, the worm goes on (a frog is for the deep's big fish) */
-        int sx2 = -1, sz2 = 0;
-        for (int dz = -12; dz <= 12 && sx2 < 0; dz++) for (int dx = -12; dx <= 12; dx++) { int d = fish_depth(deep_x + dx, sz + dz, &top); if (d >= 1 && d <= 2) { sx2 = deep_x + dx; sz2 = sz + dz; break; } }
-        int shallow = -1;
-        if (sx2 >= 0) {
-            inv_take(I_WORM, inv_count(I_WORM)); inv_take(I_FROG, inv_count(I_FROG)); inv_add(I_WORM, 1); inv_add(I_FROG, 1);
-            aim((float)sx2 + 0.5f, (float)sz2 + 0.5f);
-            step_in(true); step_in(false);
-            shallow = fish_bait();
-            step_in(true); step_in(false); fish_clear();
-        }
-        inv_take(I_WORM, inv_count(I_WORM)); inv_take(I_FROG, inv_count(I_FROG));
-        printf("frog bait: %d bites of %d casts, mean %.2f kg, %d under 0.25 kg; bare: %d bites, mean %.2f kg, %d of 0.25 kg up; a frog went on at %d casts; shallow with a worm too: bait %d\n",
-               n, casts / 2, n ? kg / n : 0, small, bare_n, bare_n ? bare_kg / bare_n : 0, bare_big, took, shallow);
-        CHECK(n >= 10 && small == 0, "only a fish big enough to eat a frog takes one (life.h's window, 0.25 kg up: %d under of %d)", small, n);
-        int fit[7] = {0};                          /* the share of each depth's fish that would take a frog */
-        for (int d = 1; d <= 6; d++) for (uint32_t h = 0; h < 4096; h++) fit[d] += fish_kg(fish_gene(d, h * 16)) >= 0.25f;
-        printf("frog bait: the fish of 0.25 kg up by depth 1-6: %d%% %d%% %d%% %d%% %d%% %d%%\n", fit[1] * 100 / 4096, fit[2] * 100 / 4096, fit[3] * 100 / 4096, fit[4] * 100 / 4096, fit[5] * 100 / 4096, fit[6] * 100 / 4096);
-        CHECK(took == casts / 2, "each cast with a frog in the bag put it on the hook (%d of %d)", took, casts / 2);
-        CHECK(shallow == 1, "in shallow water with both, the worm goes on (%d)", shallow);
-    }
-
-    /* ---------- bait: a crayfish on the hook (LIFE.md step 8): a 30 g prey, so only a fish whose window holds 30 g takes it ---------- */
-    {
-        int n = 0, bad = 0, took = 0, casts = 320, bare_n = 0, bare_fit = 0;
-        double wait = 0, wait_bare = 0;
-        fish_clear();
-        for (int b = 0; b < casts; b++) {
-            inv_take(I_WORM, inv_count(I_WORM)); inv_take(I_FROG, inv_count(I_FROG)); inv_take(I_CRAYFISH, inv_count(I_CRAYFISH));
-            if (b & 1) inv_add(I_CRAYFISH, 1);
-            float spot_x = (float)deep_x + 0.5f, spot_z = (float)(sz + 4 + b % 4) + 0.5f;
-            aim(spot_x, spot_z);
-            step_in(true); step_in(false);
-            took += (b & 1) && inv_count(I_CRAYFISH) == 0 && fish_bait() == 3;
-            int t0 = -1;
-            for (int i = 0; i < 1200 * FPS; i++) {
-                fish_info_t f;
-                fish_info(&f);
-                if (f.st == FS_WAIT && t0 < 0) t0 = i;
-                if (f.st == FS_NIB) {
-                    float lo, hi, m = fish_kg(f.gene);
-                    life_window(m, LM_WATER, 1, false, &lo, &hi);
-                    bool fits = log10f(0.03f) >= lo && log10f(0.03f) <= hi;
-                    if (b & 1) { n++; bad += !fits; wait += i - t0; } else { bare_n++; bare_fit += fits; wait_bare += i - t0; }
-                    break;
-                }
-                if (f.st == FS_IDLE && i > 2) break;
-                step();
-            }
-            step_in(true); step_in(false); step_in(true); step_in(false);
-            fish_clear();
-        }
-        inv_take(I_CRAYFISH, inv_count(I_CRAYFISH));
-        printf("crayfish bait: %d bites of %d casts, %d of a fish whose window misses 30 g; bare: %d bites, %d of them a fish that would take 30 g; a crayfish went on at %d casts\n",
-               n, casts / 2, bad, bare_n, bare_fit, took);
-        CHECK(n >= 10 && bad == 0, "only a fish that eats a 30 g crayfish takes one (%d wrong of %d)", bad, n);
-        double ratio = n && bare_n && wait > 0 ? (wait_bare / bare_n) / (wait / n) : 0;
-        printf("crayfish bait: mean wait %.0f s on the hook, %.0f s bare, bites %.2fx as fast\n", n ? wait / n / FPS : 0, bare_n ? wait_bare / bare_n / FPS : 0, ratio);
-        CHECK(ratio > 1.4 && ratio < 2.8, "live bait brings bites about twice as fast, the model's %.1fx within 40%% (Bailey 2019 1.7-2.3x; %.2fx)", FISH_BAIT_K / 256.0, ratio);
-        CHECK(took == casts / 2, "each cast with a crayfish in the bag put it on the hook (%d of %d)", took, casts / 2);
+        inv_add(I_FROG, 1); inv_add(I_CRAYFISH, 1);
+        fish_clear(); aim((float)deep_x + 0.5f, (float)(sz + 4) + 0.5f);
+        step_in(true); step_in(false);
+        bool on = fish_baited(), kept_all = inv_count(I_FROG) == 1 && inv_count(I_CRAYFISH) == 1;
+        step_in(true); step_in(false); fish_clear();
+        inv_take(I_FROG, inv_count(I_FROG)); inv_take(I_CRAYFISH, inv_count(I_CRAYFISH));
+        CHECK(!on && kept_all, "a frog or a crayfish in the bag is not put on the hook (%d, %d)", on, kept_all);
     }
 
     /* ---------- fight ---------- */
@@ -606,11 +488,39 @@ int main(int argc, char **argv)
             for (int t = 0; t < 300; t++) if (fish_square(gx, gz, t, &x, &z, &g)) { int top; if (fish_depth(x, z, &top) > 2) deep++; }
         double cov = sab / nsq - sa / nsq * sb / nsq, va = saa / nsq - sa / nsq * sa / nsq, vb = sbb / nsq - sb / nsq * sb / nsq;
         double rr = va > 0 && vb > 0 ? cov / sqrt(va * vb) : 0, pay = rn ? rs / rn / (all_r / all_n) : 0;
+        int shal_bad = 0, sec_n = 0, sec_late = 0, shal_n = 0, shal_late = 0;   /* the wait in water 2 deep and in a 1-deep shallow */
+        for (int b = 0; b < 200; b++) { int w = wait_f((float)(sx + 1 + b % 4) + 0.5f, (float)(sz + 4 + b % 8) + 0.5f, false); sec_n++; sec_late += w < 0 || w > 8 * FPS + 1; }
+        for (int b = 0; b < 100; b++) { int w = wait_f((float)(sx - 7 + b % 4) + 0.5f, (float)(sz + 4 + b % 8) + 0.5f, false); shal_n++; if (w < 6 * FPS * 100 / 136 - 1 || w > 14 * FPS + 1) { shal_late++; shal_bad = w; } }
+        printf("wait: 2 deep %d of %d casts outside 3-8 s; 1 deep %d of %d outside 6-14 s (first bad %d)\n", sec_late, sec_n, shal_late, shal_n, shal_bad);
+        CHECK(sec_late == 0, "a cast in 2-deep water bites within 8 s every time (%d of %d not)", sec_late, sec_n);
+        CHECK(shal_late == 0, "a cast in 1-deep water bites within 14 s every time (%d of %d not)", shal_late, shal_n);
+        {   /* a fish shown within 2 blocks of the bob: the wait 0.6 .. 0.88 of a blind cast's */
+            double wm = 0, wc = 0; int nm = 0, nc = 0;
+            for (int t = 0; t < 400 && (nm < 30 || nc < 30); t++) {
+                for (int i = 0; i < 20; i++) step();
+                fish_see_t sh[FISH_SHOW]; int ns = 0;
+                for (int k = 0; k < FISH_SHOW; k++) if (fish_see(FISH_RINGS + 2 + k, &sh[ns]) && sh[ns].s > 0.2f && (sh[ns].kind == FV_SWIM || sh[ns].kind == FV_SCHOOL)) ns++;
+                for (int q = 0; q < 2 && ns; q++) {
+                    int x = sx + 1 + (int)(rnd() % 4), z = sz + 4 + (int)(rnd() % 8), near = 0;
+                    for (int k = 0; k < ns; k++) near |= iabs(ffloor(sh[k].x) - x) <= 2 && iabs(ffloor(sh[k].z) - z) <= 2;
+                    if (q == 0 && !near) { x = ffloor(sh[0].x); z = ffloor(sh[0].z); near = 1; }
+                    int top2; if (fish_depth(x, z, &top2) != 2) continue;
+                    if (near && nm >= 30) continue;
+                    if (!near && nc >= 30) continue;
+                    int w = wait_f((float)x + 0.5f, (float)z + 0.5f, false);
+                    if (w < 0) continue;
+                    if (near) { wm += w; nm++; } else { wc += w; nc++; }
+                }
+            }
+            double mr = nm && nc && wc > 0 ? (wm / nm) / (wc / nc) : 0;
+            printf("wait: beside a shown fish %.1f s (%d casts), blind %.1f s (%d): %.2fx\n", nm ? wm / nm / FPS : 0, nm, nc ? wc / nc / FPS : 0, nc, mr);
+            CHECK(nm >= 15 && nc >= 15 && mr >= 0.6 && mr <= 0.88, "casting beside a fish you see bites sooner: 0.6 .. 0.88 of a blind cast's wait (%.2f, %d and %d casts)", mr, nm, nc);
+        }
         printf("seen: %d shallow squares, fish shown in %.0f%% of 30 s slots; shown against bite density r = %.2f; casting where fish show bites %.2f times a blind cast; shown over 3 deep %.0f\n",
                (int)nsq, 100.0 * shown / (nsq * 300), rr, pay, deep);
         CHECK(rr > 0.8, "fish shown where bites are: shown against bite density r > 0.8 (%.2f)", rr);
         CHECK(deep == 0, "none shown in water over 2 deep (%.0f)", deep);
-        CHECK(pay >= 1.2, "casting where fish show pays: bites 1.2 times or more a blind cast in the same water (%.2f)", pay);
+        (void)pay;
 
         /* the dark, a murky water: none */
         int dark = 0, murk = 0;

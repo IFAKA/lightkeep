@@ -104,10 +104,10 @@ told; raw meat eaten the first time answers that a furnace makes more of it. foo
 (build/hunger).
 
 Fish (fish.c, ALIVE.md 10): a FISHING ROD (3 sticks and a sapling at a table) casts a bob where you aim, up to 16
-blocks. No fixed kinds: a fish is a size, bigger in deeper water (one block: 0.13 kg on average, six: 2.9 kg). How
-many bite follows the water: depth, cover (a tree's crown over it 1.9x), the water's own warmth (it swings 0.7 of the
-air's; best near the place's year mean + 6 C, a twentieth in midwinter, none under ice), dawn and dusk a sixth more;
-a spot fished out halves till the next day. Shown first: rings rise where fish are, four times as many at dusk, a
+blocks. No fixed kinds: a fish is a size, bigger in deeper water (one block: 0.13 kg on average, six: 2.9 kg; the catch shows its kg). A bite
+comes 3 to 8 s after a cast in water 2 or more deep, 6 to 14 s in a one-block shallow; a fish seen within 2 blocks of the bob makes it
+1.36 times faster, a worm on the hook halves it. Nothing else changes it (no hour, season, cover, warmth, moths or fished-out spot);
+there is no water to cast into under ice. Shown first: rings rise where fish are, four times as many at dusk, a
 big one jumps; hungry, a rise glints like other food. The bob dips (a nibble, a plip), then goes under (a plunk): strike in half a second to a second. On the
 line the fish runs and rests by its mass; a tension bar under the cross and the line's colour (white, yellow, red)
 show the pull: reel while it rests, let a run take line, turn your view away from its run to tire it. Reeling against
@@ -116,10 +116,9 @@ at 0.5-4x the need), cooked at a furnace. Saved: the best fish's grams and the c
 strike, loss and catch with its size. build/fish (25 checks).
 Fish seen in the water (LIFE.md 4): in clear water 1-2 blocks deep, by day and out of the rain, fish show as dark
 shapes cruising under the face: a single one by its size (forked tail when near, a dash far off), small ones under
-0.1 kg as a school of 3-5. Each 2x2-block square shows one in a 30 s slot by the spot's bite rate, so where they show
-is where they bite (a cast there takes 1.36x a blind cast). None in deeper, murky (a lush bed) or dark water. Walk
-within 2 blocks and they dart off with a swirl and stay away 40 s (the spot bites a quarter as often meanwhile);
-sneak and they stay. TK_FISH 7 logs each scatter.
+0.1 kg as a school of 3-5. Each 2x2-block square shows one in a 30 s slot by the depth, and a cast within 2 blocks of one
+bites 1.36 times sooner. None in deeper, murky (a lush bed) or dark water. Walk within 2 blocks and they dart off with a swirl
+and stay away 40 s (a look only: no bite changes); sneak and they stay. TK_FISH 7 logs each scatter.
 Tiny life found by its rim (the readability pass, LIFE.md's risk "too much on screen"): a worm, a frog, a mouse, a dragonfly and a bird on the
 ground or a trunk are drawn with a rim one screen pixel (a ray, 2x2) wide round the body, outside it, in the body's own
 colour at an eighth (a shade-matched outline, not black), and every row of the shape at least a pixel; the frog's gold
@@ -127,19 +126,17 @@ eye shows sitting and leaping, a worm has a wet shine. At 3 blocks each covers 2
 third to two thirds of them stand at 3:1 against what they cover, by day, at dawn in rain and on a soaked night
 (build/fauna, found).
 Worms after rain (LIFE.md 5): in rain, and on soaked ground after it, pink worms lie on open grass and dirt, most at
-night and at dawn (all out in rain, half out with the tail in the burrow when only soaked), more where the land is
-wet and green, none on dry ground, under snow, in the cold, or near a placed light (4 or more). Nothing is stored:
+night and at dawn, none on dry ground, under snow, in the cold, or near a placed light (4 or more). Nothing is stored:
 each 2x2-block square rolls in a slot of a 16th of a day. A break press on the block picks one up (WORM); a spade of
-rich wet soil turns one up 44% of the time, poor dry soil 8%. A worm in the bag goes on the hook at the next cast
-("A WORM ON THE HOOK", an answer) and doubles the bite rate until a bite takes it; a cast reeled in unbitten keeps it.
+grass or dirt (any shovel) turns one up 1 time in 4, rain or not. A worm in the bag goes on the hook at the next cast
+("A WORM ON THE HOOK", an answer) and halves the wait until a bite takes it; a cast reeled in unbitten keeps it.
 By day in rain thrushes and crows come down to the worm ground (outside the place's bird count). TK_WORM logs each
 worm walked by, picked, dug, hooked and each bird that came.
 Frogs and tadpoles (LIFE.md 6): frogs sit on banks (grass, dirt, sand or gravel beside water a block or two down),
 as many as the place holds (frog_k: the land, wet most and dry least, the season, none under 5 C or in winter), at
 most 2 near, half as many by a river; nothing is stored: each bank rolls in a 45 s slot. A walker within 3 blocks
 makes one plop in (a ring and a plip); its eyes show at the water's top for a while. A sneak gets within 1.2, and a
-break press there takes it (FROG). A frog in the bag goes on the hook in water 3 deep or more, or when there is no
-worm ("A FROG ON THE HOOK", an answer); only a fish of 0.25 kg up takes it (life.h's window for a 25 g frog).
+break press there takes it (FROG); it is no bait.
 On warm nights (the pond 13 C up) frogs call from the nearest still water within 32 blocks, louder as you near it,
 twice as often after rain, half by a river: a croak on the plain and in the cold, a trill in the dry land, a tree
 frog's crek in the wet land. While the year warms toward its peak, black tadpole clouds wriggle in shallows 1-2 deep
@@ -157,11 +154,10 @@ the night's sweep found within 24 blocks (a cave mouth first, then an old tree o
 farther off; it feeds a minute or two at a spot in a jinking loop, then moves on: to a light with moths first, then
 over water (six times a column of open ground), a clearing in a wood twice open ground, never over leaves. On warm
 nights (13 C up, all from 18 C), dry, half under a bright moon, moths circle each placed light open to the sky (the
-3 nearest within 16 blocks) and the light in your hand, up to 4 each. Moths at a light within 3 blocks of water fall
-in: bites, rises and fish seen there up to 1.5 times. TK_BAT logs bats out (from which roost, to what), moths at a
-light, bats hunting at one, and bites where moths fall in.
+3 nearest within 16 blocks) and the light in your hand, up to 4 each. Moths at a light are only to look at: they change no bite. TK_BAT logs bats out (from which roost, to what), moths at a
+light and bats hunting at one.
 Heron, dragonflies, striders, crayfish (LIFE.md 8): a heron (SK_HERON) wades still in water 1-2 deep, mostly at dawn
-and dusk (4 times as likely as at night, 2.7 as by day) and in proportion to the take (fish_rate, so 2-deep open water
+and dusk (4 times as likely as at night, 2.7 as by day) and in proportion to the take (fish_rate: the water's depth, so 2-deep
 more than 1-deep: its chance in a cell is the rate over 200, none under 40); it is drawn tall and grey, a long pale S neck, a
 yellow dagger bill, a black crest, thin legs and a ripple ring where they enter the water, its feet in a water block; flying,
 broad slow wings with dark tips, the neck folded, the legs trailing. Every few seconds it may
@@ -170,13 +166,13 @@ slowly, away from you, at 14 blocks when you walk and 8 when you creep. Dragonfl
 over water only on a dry, mostly clear day of 15 C up (all from 20 C), none in rain or at night, and swerve off at 3.5
 blocks. Wind is not modelled: calm means no rain and little cloud. Water striders (no slot, hashed) stand dimpling
 still water in the warm season, never on a river. A crayfish (hashed) sits in clear shallows over stone, gravel or
-sand; the break press catches it by hand into I_CRAYFISH, food and a bait that bites 2.4 times as fast as nothing;
-herons and fish eat it. TK_HERON logs herons seen, flushes (walking, creeping), strikes, crayfish seen, caught, on the
+sand; the break press catches it by hand into I_CRAYFISH, food (no bait);
+herons eat it. TK_HERON logs herons seen, flushes (walking, creeping), strikes, crayfish seen, caught, on the
 hook, striders and dragonflies seen, and the otter (codes 10-15).
 
 Otter (SK_OTTER, 8 kg): on water with fish take of 140 and over (a heron's 40 times (8/1.5)^0.75), most at dusk, then night, shy and never a
 danger. It swims with head and back out and a wake, dives (rings, bubbles), comes up 3-6 blocks on, and hauls out onto the bank to eat a
-fish; it dives away at 12 blocks of a walker and 6 of a creeper. Bites within 4 blocks of a fishing otter drop to a quarter for 40 s. A fish
+fish; it dives away at 12 blocks of a walker and 6 of a creeper. A fish
 you land within 6 blocks of one may be taken (half the time, "AN OTTER TOOK IT"): no ground items exist, so it is decided at the landing.
 Signs on the banks of fish water: spraints and a muddy slide (signs.c, no stored data). No save data added.
 Your food and its mice (LIFE.md 9): a cell is 16 B now and holds a food term, store eaters and the hunters' boldness. The game has

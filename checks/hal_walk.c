@@ -986,9 +986,9 @@ int main(int argc, char **argv)
             printf("a worm picked up with a press: %s, %d into the bag, its square bare after: %s\n", found ? "found one" : "none found", picked, gone ? "yes" : "no");
             CHECK(picked == 1 && gone, "a press on a worm picks it up, and its square is bare after (%d, %d)", picked, gone);
         }
-        /* a spade of soil: rich wet against poor dry */
+        /* a spade of grass: one in four with a shovel in hand, soil and weather make no difference; none with a bare hand */
         {
-            int dig[2] = {0}, dn[2] = {0};
+            int dig[2] = {0}, dn[2] = {0}, bare = 0;
             for (int z = 0; z < 4; z++) {
                 world_load((float)lx_[z] + 0.5f, (float)lz_[z] + 0.5f);
                 for (int i = 0; i < 400; i++) {
@@ -996,12 +996,16 @@ int main(int argc, char **argv)
                     int r = s >= 140 ? 1 : s <= 100 ? 0 : -1;
                     if (r < 0 || get(x, y, zz) != GRASS) continue;
                     soil_hold = r ? SOIL_MAX : -SOIL_MAX;
-                    for (int m = 0; m < 8; m++) { M.mined = (uint32_t)(i * 8 + m); dig[r] += worm_dig(GRASS, x, y, zz); dn[r]++; }
+                    for (int m = 0; m < 8; m++) {
+                        M.mined = (uint32_t)(i * 8 + m);
+                        P.inv[P.sel].id = I_SHOVEL1; P.inv[P.sel].n = 1; dig[r] += worm_dig(GRASS, x, y, zz); dn[r]++;
+                        P.inv[P.sel].id = 0; P.inv[P.sel].n = 0; bare += worm_dig(GRASS, x, y, zz);
+                    }
                 }
             }
             float pr = dn[1] ? (float)dig[1] / (float)dn[1] : 0, pp = dn[0] ? (float)dig[0] / (float)dn[0] : 1;
-            printf("a spade of soil turns up a worm: rich and wet %.0f%% (%d), poor and dry %.0f%% (%d)\n", 100 * pr, dn[1], 100 * pp, dn[0]);
-            CHECK(dn[1] > 50 && dn[0] > 50 && pr >= 0.4f && pp <= 0.15f, "digging rich wet soil finds a worm 40%% or more, poor dry soil 15%% or less (%.0f%%, %.0f%%)", 100 * pr, 100 * pp);
+            printf("a spade of grass turns up a worm: rich wet %.0f%% (%d), poor dry %.0f%% (%d); bare hand %d\n", 100 * pr, dn[1], 100 * pp, dn[0], bare);
+            CHECK(dn[1] > 50 && dn[0] > 50 && pr >= 0.18f && pr <= 0.32f && pp >= 0.18f && pp <= 0.32f && bare == 0, "a shovel finds a worm 1 in 4 in any soil, a bare hand none (%.0f%%, %.0f%%, %d)", 100 * pr, 100 * pp, bare);
         }
         /* birds come down to the worm ground: by day in rain, 4 minutes in each land; of the sitting birds' frames,
            the share on a worm's block or next to it, against the share of ground squares that hold one */

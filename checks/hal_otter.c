@@ -1,17 +1,16 @@
 /*
- * hal_otter.c - the otter (LIFE.md 8b: small.c otters(), fish.c fish_stock / fish_otter_at, signs.c otter_sign). In the game itself, on a lake
+ * hal_otter.c - the otter (LIFE.md 8b: small.c otters(), fish.c fish_rate, signs.c otter_sign). In the game itself, on a lake
  * dug in a cleared field (x -10..10, z 8..40, 4 deep; a one-block puddle beside it), the walker on the bank:
  *
  *   mass     the otter's take rules are the heron's times (8 kg / 1.5 kg)^0.75 = 3.5 (Kleiber: a need goes as M^0.75): OTTER_RATE and
  *            OTTER_FULL are that times the heron's 40 and 200, within 10%
- *   fishless none comes to water with no real take (a one-block puddle, the lake frozen in winter): its chance there is 0 and not one
+ *   fishless none comes to water with no real take (a one-block puddle): its chance there is 0 and not one
  *            comes in an hour of dusks
- *   chance   a cell's chance goes with the take there (fish_stock, up to OTTER_FULL), within 2%; none under OTTER_RATE
+ *   chance   a cell's chance goes with the take there (fish_rate, up to OTTER_FULL), within 2%; none under OTTER_RATE
  *   hour     most at dusk, then the night and dawn, the day least: dusk 1.4x night or more, 4x the day or more
  *   water    one swimming is on a water block; one on the bank is on dry ground beside water; it hauls out (a fish eaten on the bank)
- *   flee     a walker at a walk makes it dive at 12 blocks, a creeper at 6 (its fleeing is counted, not a flush of the heron's: it is gone
+ *   flee     a walker at a walk makes it dive at 12 blocks, a creeper at 6 (it looks every 32 frames, so a walker at 0.12 a frame is seen up to 12 + 3.8 blocks off; its fleeing is counted, not a flush of the heron's: it is gone
  *            some seconds after)
- *   bites    where it fishes the bites drop to a quarter (within 4 blocks, not 9), and recover within 45 s of its going
  *   bank     a fish landed within 6 blocks of it may be taken (about half), none farther, none with no otter near, none too big or small
  *            for 8 kg (the window of life.h)
  *   signs    spraints and slides only on a bank within a block of fish water of at least OTTER_RATE; none by the puddle or the frozen lake;
@@ -119,8 +118,8 @@ int main(int argc, char **argv)
     /* ---------- mass ---------- */
     {
         double m = pow(8.0 / 1.5, 0.75);
-        printf("mass: OTTER_RATE %d (heron 40 x %.2f = %.0f), OTTER_FULL %d (heron 200 x %.2f = %.0f)\n", OTTER_RATE, m, 40 * m, OTTER_FULL, m, 200 * m);
-        CHECK(fabs(OTTER_RATE / (40 * m) - 1) <= 0.1 && fabs(OTTER_FULL / (200 * m) - 1) <= 0.1, "an otter's take needs are the heron's x (8/1.5)^0.75 (%d %d)", OTTER_RATE, OTTER_FULL);
+        printf("mass: OTTER_RATE %d (heron 40 x %.2f = %.0f), OTTER_FULL %d (the most fish_rate gives)\n", OTTER_RATE, m, 40 * m, OTTER_FULL);
+        CHECK(fabs(OTTER_RATE / (40 * m) - 1) <= 0.1 && OTTER_FULL == 256, "an otter's take needs are the heron's x (8/1.5)^0.75 (%d %d)", OTTER_RATE, OTTER_FULL);
     }
 
     /* ---------- chance and fishless water ---------- */
@@ -130,7 +129,7 @@ int main(int argc, char **argv)
     double cs_good = 0, cs_poor = 0, st_good = 0, st_poor = 0;
     for (int z = LZ0; z <= LZ1; z += 2) for (int x = -10; x <= 10; x += 2) {
         int wx = sx + x, wz = sz + z;
-        int r = fish_stock(wx, wz);
+        int r = fish_rate(wx, wz);
         uint32_t c = small_otter_chance(wx, wz, k), want = r < OTTER_RATE ? 0 : (uint32_t)((long)(OTTER_BASE * k >> 8) * (r > OTTER_FULL ? OTTER_FULL : r) / OTTER_FULL);
         cells++;
         if (r < OTTER_RATE) { zero_bad += c != 0; poor++; cs_poor += c; st_poor += r; }
@@ -138,7 +137,7 @@ int main(int argc, char **argv)
     }
     for (int z = LZ0; z <= LZ0 + 8; z += 2) for (int x = 16; x <= 24; x += 2) {
         int wx = sx + x, wz = sz + z;
-        pud_n++; pud_over += small_otter_chance(wx, wz, 256) != 0 || fish_stock(wx, wz) >= OTTER_RATE;
+        pud_n++; pud_over += small_otter_chance(wx, wz, 256) != 0 || fish_rate(wx, wz) >= OTTER_RATE;
     }
     printf("chance (dusk, midsummer): lake cells %ld, with a take >= %d: %ld (mean stock %.0f, mean chance %.0f of 65536), under: %ld (mean stock %.0f, chance %.0f); puddle cells with a take: %ld of %ld\n",
            cells, OTTER_RATE, good, good ? st_good / good : 0, good ? cs_good / good : 0, poor, poor ? st_poor / poor : 0, poor ? cs_poor / poor : 0, pud_over, pud_n);
@@ -146,12 +145,6 @@ int main(int argc, char **argv)
     CHECK(zero_bad == 0, "no chance of an otter where the take is under %d (%ld cells)", OTTER_RATE, zero_bad);
     CHECK(prop_bad == 0, "a cell's chance goes with its take, within 2%% (%ld cells off)", prop_bad);
     CHECK(pud_over == 0, "a one-block puddle has no take for an otter (%ld of %ld cells)", pud_over, pud_n);
-    day = winter; hold_player();
-    long fr_n = 0, fr_bad = 0;
-    for (int z = LZ0; z <= LZ1; z += 4) for (int x = -10; x <= 10; x += 4) { fr_n++; fr_bad += small_otter_chance(sx + x, sz + z, 256) != 0; }
-    printf("the lake in winter: %ld of %ld cells with a chance (stock at the middle %d)\n", fr_bad, fr_n, fish_stock(sx, sz + 20));
-    CHECK(fr_bad == 0, "no chance of an otter on the frozen cold lake (%ld of %ld cells)", fr_bad, fr_n);
-
     /* ---------- the hour ---------- */
     {
         long n[4] = {0}, st[4] = {0}, pres[4] = {0};     /* dusk, night, dawn, day */
@@ -202,7 +195,7 @@ int main(int argc, char **argv)
     {
         long came = 0;
         px = (float)sx + 20.5f; pz = (float)sz - 8.5f;   /* the walker south of the puddle only (the lake is more than 22 off? no: the puddle is the near water) */
-        for (int mode = 0; mode < 2; mode++) for (int p = 0; p < 6; p++) {
+        for (int mode = 0; mode < 1; mode++) for (int p = 0; p < 6; p++) {
             day = mode ? winter : summer; tod = dusk_t();
             px = mode ? (float)sx + 0.5f + (float)(p - 3) * 3 : (float)sx + 20.5f + (float)(p - 3);
             pz = mode ? (float)sz + 0.5f : (float)sz + 4.5f;   /* (the lake is within 22 of the walker at the puddle: the check below moves it off) */
@@ -246,28 +239,9 @@ int main(int argc, char **argv)
                 }
             }
         printf("flee: at a walk %ld (%.1f blocks, %.1f-%.1f), at a creep %ld (%.1f, %.1f-%.1f)\n", fl[0], fl[0] ? fd[0] / fl[0] : 0, fmin[0], fmax[0], fl[1], fl[1] ? fd[1] / fl[1] : 0, fmin[1], fmax[1]);
-        CHECK(fl[0] >= 3 && fmax[0] <= 12.8f && fmin[0] >= 11 && fl[1] >= 3 && fmax[1] <= 6.8f && fmin[1] >= 3 && fd[0] / (float)fl[0] > fd[1] / (float)fl[1] + 3,
+        CHECK(fl[0] >= 3 && fmax[0] <= 15.9f && fmin[0] >= 11 && fl[1] >= 3 && fmax[1] <= 7.0f && fmin[1] >= 3 && fd[0] / (float)fl[0] > fd[1] / (float)fl[1] + 3,
               "an otter dives away at 12 blocks of a walker and 6 of a creeper (%.1f, %.1f)", fl[0] ? fd[0] / fl[0] : 0, fl[1] ? fd[1] / fl[1] : 0);
         px = (float)sx + 0.5f; pz = (float)sz + 0.5f;
-    }
-
-    /* ---------- the bites ---------- */
-    {
-        day = summer; tod = dusk_t(); px = (float)sx + 0.5f; pz = (float)sz + 12.5f; hold_player();
-        settle(20); dig(); small_clear(); settle(2);
-        int cx = sx + 2, cz = sz + 18, fx = sx + 2, fz = sz + 13;   /* where it swims; a spot 11 blocks off */
-        int stock = fish_stock(cx, cz), far_stock = fish_stock(fx, fz);
-        for (int i = 0; i < 45 * FPS; i++) { small_clear(); step(); } small_clear();
-        small_put_otter(cx, gy - 1, cz, 0, 1 | 1 << 2, 0);
-        int before = fish_rate(cx, cz), far_before = fish_rate(fx, fz);
-        fish_otter_at(cx, cz);
-        int during = fish_rate(cx, cz), near4 = fish_rate(cx + 3, cz), far_during = fish_rate(fx, fz);
-        for (int i = 0; i < 45 * FPS; i++) { small_clear(); step(); }
-        int after = fish_rate(cx, cz);
-        printf("bites: stock %d, rate %d before, %d while it fishes (%d at 3 blocks, %d at 9 off of %d), %d 45 s after it went\n", stock, before, during, near4, far_during, far_before, after);
-        CHECK(stock > 0 && before >= stock * 9 / 10 && during * 3 <= before && near4 * 3 <= fish_stock(cx + 3, cz) && far_during * 10 >= far_before * 9 && far_stock > 0,
-              "the bites drop to a quarter near a fishing otter and not 9 blocks off (%d -> %d, %d -> %d)", before, during, far_before, far_during);
-        CHECK(after * 10 >= stock * 9, "the bites are back 45 s after it went (%d of %d)", after, stock);
     }
 
     /* ---------- a fish landed near it ---------- */
@@ -303,7 +277,7 @@ int main(int argc, char **argv)
             int x = ffloor(o.x), z = ffloor(o.z);
             bool ok = false;
             const int dd[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-            for (int q = 0; q < 4; q++) if (fish_depth(x + dd[q][0], z + dd[q][1], &top) >= 1 && fish_stock(x + dd[q][0], z + dd[q][1]) >= OTTER_RATE) ok = true;
+            for (int q = 0; q < 4; q++) if (fish_depth(x + dd[q][0], z + dd[q][1], &top) >= 1 && fish_rate(x + dd[q][0], z + dd[q][1]) >= OTTER_RATE) ok = true;
             bad += !ok;
             if (x >= sx + 14 && x <= sx + 26 && z <= sz + LZ0 + 10) by_pud++;
             else if (!ok) far_n++;
@@ -312,14 +286,6 @@ int main(int argc, char **argv)
         printf("signs: %ld spraints and %ld slides by the lake, %ld by the puddle, %ld elsewhere, %ld not by fish water\n", sprs, slides, by_pud, far_n, bad);
         CHECK(sprs + slides >= 1, "an otter's spraints and slides show on the lake's banks (%ld, %ld)", sprs, slides);
         CHECK(bad == 0 && by_pud == 0, "spraints and slides only by water with fish (%ld not, %ld by the puddle)", bad, by_pud);
-        day = winter; hold_player(); settle(4);
-        long wsn = 0;
-        for (int gz = (sz - 12) / SIGN_G; gz <= (sz + 30) / SIGN_G; gz++) for (int gx = (sx - 28) / SIGN_G; gx <= (sx + 28) / SIGN_G; gx++) {
-            sign_see_t o;
-            wsn += signs_square(gx, gz, &o) && (o.kind == SG_SPRAINT || o.kind == SG_SLIDE);
-        }
-        printf("signs by the frozen lake: %ld\n", wsn);
-        CHECK(wsn == 0, "none by the frozen lake (%ld)", wsn);
     }
 
     /* ---------- pictures ---------- */

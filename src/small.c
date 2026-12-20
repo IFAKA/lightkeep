@@ -624,12 +624,11 @@ static void heron_look(int part)           /* a new heron: two of the eight colu
 /* Otter (LIFE.md step 8b). A Eurasian otter (8 kg) lives on water with real fish and goes where the take is, as the heron does, but a
    hunter of 8 kg needs more: a need goes as M^0.75 (Kleiber), so the take at which a spot is worth its time, and the take at which
    it is as good as it gets, are the heron's times (8 / 1.5)^0.75 = 3.5 (OTTER_RATE, OTTER_FULL; hal_otter checks the ratio). A cell's
-   chance of one in a slot is in proportion to fish_stock (the bites with no scared spot counted: its own taking must not drive it off).
+   chance of one in a slot is in proportion to fish_rate (the bites with no scared spot counted: its own taking must not drive it off).
    Shy and mostly out at dusk and in the night (otter_k; day a tenth). It swims with head and back out, then dives (rings, bubbles) and
    comes up 3-6 blocks on; with a fish (the window of 8 kg holds it) and a bank within 3 blocks of where it comes up, it hauls out to
    eat and slides back in. A walker within OTTER_FLEE (12 blocks, 6 creeping) and it dives away and is gone. Where it fishes the
-   bites drop to a quarter for 40 s after its last dive (fish.c fish_otter_at: the fish are scared by the same rule as a strike too
-   soon), so a player learns that an otter means fish here, but being taken now. A fish a player lands at its water may be taken (half
+   rings show where it dived (it changes no bite). A fish a player lands at its water may be taken (half
    the time, if the window holds it). Never a danger. Nothing stored: the state is the slot's look bits and its frame. */
 #define OTTER_KG    8.0f
 #define OTTER_SLOT  (150 * 30)             /* frames a cell keeps its otter */
@@ -655,7 +654,7 @@ int otter_k(void)                          /* an otter's hour, of 256: dusk most
 
 uint32_t small_otter_chance(int x, int z, int k)   /* a cell's chance of an otter in a slot (of 65536) at this spot, in proportion to the take there */
 {
-    int r = fish_stock(x, z);
+    int r = fish_rate(x, z);
     if (r < OTTER_RATE) return 0;
     if (r > OTTER_FULL) r = OTTER_FULL;
     return (uint32_t)(OTTER_BASE * k >> 8) * (uint32_t)r / OTTER_FULL;
@@ -671,7 +670,7 @@ static bool otter_holds(int x, int z, int k)
 static bool otter_stays(const sm_t *o, int k)     /* an otter already here goes when the take drops, or by chance (about 150 s, sooner by day) */
 {
     uint32_t g = hash4(o->x >> 3, (int)(now >> 5), o->z >> 3, 0x07EC);
-    return fish_stock(o->x, o->z) >= OTTER_RATE && g % 140 != 0 && (g >> 8 & 255) * 20 >= (uint32_t)(256 - k);
+    return fish_rate(o->x, o->z) >= OTTER_RATE && g % 140 != 0 && (g >> 8 & 255) * 20 >= (uint32_t)(256 - k);
 }
 
 static sm_t *otter_now(void)
@@ -712,7 +711,6 @@ static void otter_dive(sm_t *s, bool fled)   /* under: rings where it went, bubb
         if (in_window(x, z) && otter_water(x, z, fled ? 1 : 2, &top) && iab(x - ox) <= 7 && iab(z - oz) <= 7) { nx = x; nz = z; break; }
     }
     fish_ring_at((float)ox + 0.5f, (float)oz + 0.5f, 0);
-    fish_otter_at(ox, oz);
     sfx_at_pitch(SFX_PLIP, -7, (float)ox + 0.5f, (float)s->y, (float)oz + 0.5f);
     s->x = (int16_t)nx; s->z = (int16_t)nz;
     s->dir = (uint8_t)(((ox - nx) & 15) | ((oz - nz) & 15) << 4);
@@ -811,7 +809,6 @@ static void otters(void)                   /* every 32 frames: the state moves o
             return;
         }
         if (st == OS_SWIM) {
-            if (!(o->look & OL_FLED)) fish_otter_at(o->x, o->z);   /* where it fishes, the bites drop */
             if (age >= swim_dur(o)) {
                 if (o->look & OL_FLED) { o->kind = 0; return; }   /* surfaced a moment, and gone */
                 int dx = (int)(o->dir & 3) - 1, dz = (int)(o->dir >> 2 & 3) - 1, n = o->dir >> 4;
@@ -833,7 +830,7 @@ static void otters(void)                   /* every 32 frames: the state moves o
         uint32_t g = hash4((int)now, n, px, 0x07E4 + pz);
         float a = (float)(g & 1023) * (6.2832f / 1024), r = (float)(OTTER_MIN + (g >> 10) % (OTTER_R - OTTER_MIN + 1));
         int x = ffloor(P.x + fcos(a) * r), z = ffloor(P.z + fsin(a) * r), top;
-        if (!in_window(x, z) || !otter_water(x, z, 2, &top) || fish_stock(x, z) < OTTER_RATE || !otter_holds(x, z, k)) continue;
+        if (!in_window(x, z) || !otter_water(x, z, 2, &top) || fish_rate(x, z) < OTTER_RATE || !otter_holds(x, z, k)) continue;
         if (oflush.t && (uint16_t)(now - oflush.t) < OTTER_REST && iab(oflush.x - x) < 16 && iab(oflush.z - z) < 16) continue;
         *f = (sm_t){(int16_t)x, (int16_t)z, (uint8_t)(top + 1), SK_OTTER, (uint8_t)(hash4(x >> 2, z >> 2, 0, 0x07E6) & 1), 0, 0};
         otter_swim(f);

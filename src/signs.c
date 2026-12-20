@@ -57,7 +57,7 @@ bool signs_kill_at(int *x, int *z) { int a = kill_age(); if (a < 2 || a >= 64) r
 
 /* An otter's signs (LIFE.md 8b): its spraint, a small dark dropping with fish scales in it, left on a stone or a tuft by the water where it
    fishes, and its slide, a smooth wet groove down a soft bank to the water. A square by water with real fish (the take an otter needs,
-   fish_stock: OTTER_RATE and over) rolls up to 12 in 100 (spraint) in proportion to the take, full from twice the otter's need; the slide needs a bank a block over the
+   fish_rate: OTTER_RATE and over) rolls up to 12 in 100 (spraint) in proportion to the take, full from twice the otter's need; the slide needs a bank a block over the
    water, dirt, sand or grass, and is half the soft-bank ones. They show where an otter could be, so a walker learns to look. Cold: no storage. */
 static __attribute__((noinline)) bool otter_sign(int x, int z, uint32_t h, sign_see_t *o)
 {
@@ -74,7 +74,7 @@ static __attribute__((noinline)) bool otter_sign(int x, int z, uint32_t h, sign_
         if (fish_depth(wx, wz, &top) >= 1 && top + 1 >= y - 1 && top + 1 <= y) wt = k;
     }
     if (wt < 0) return false;
-    int r = fish_stock(x + d4[wt][0], z + d4[wt][1]);
+    int r = fish_rate(x + d4[wt][0], z + d4[wt][1]);
     if (r < OTTER_RATE || (int)ro * 2 * OTTER_RATE >= 8192 * (r > 2 * OTTER_RATE ? 2 * OTTER_RATE : r)) return false;
     bool slide = (b == DIRT || b == SAND || b == GRASS) && ro % 2 == 0;
     *o = (sign_see_t){(float)x + 0.25f + (float)(h >> 18 & 7) * (0.5f / 8), (float)y + 0.04f, (float)z + 0.25f + (float)(h >> 21 & 7) * (0.5f / 8),
@@ -300,10 +300,8 @@ uint32_t signs_sig(void)                   /* the squares' place, the wet, the k
 }
 
 /* ---------- worms (LIFE.md step 5) ----------
- * The common earthworm (Lumbricus terrestris, the "dew-worm") comes up at night onto moist ground to feed and mate,
- * its tail kept in its burrow; in rain the ground's water drives many all the way out, by day too (Earthworm Society
- * of Britain). 10 to 30 a square metre in a good field, more on rich soil and under leaf litter, which they pull
- * down to eat; light from 10 lux sends them back in (Kalinkat 2025), and dry or frozen ground keeps them down. Here a
+ * Worms are a look and a pick: in rain and on soaked ground after it, pink worms lie out on open grass and dirt (a visible
+ * sign, picked with a break press). A shovel on grass or dirt also turns one up 1 time in 4, rain or not (worm_dig). Here a
  * grid square's chance of one up now, of WORM_K at the best (rain, night, the richest soil):
  *
  *   wet     rain 1, soaked ground after it 0.6, otherwise none (nor on frozen or snowed ground, under about 3 C)
@@ -387,13 +385,11 @@ bool worm_take(int x, int y, int z)
     return true;
 }
 
-bool worm_dig(int b, int x, int y, int z)   /* a spade of soil: a worm in an eighth of a poor one's to two thirds of a rich wet one's */
+bool worm_dig(int b, int x, int y, int z)   /* a spade of grass or dirt turns up a worm 1 time in 4, rain or not */
 {
-    if ((b != GRASS && b != DIRT) || y < height_at(x, z) - 4 ||   /* (they live in the top metre or two) */
-        snow_at(x, z) || climate_temp_now(x, z) < T_FREEZE + 3 * 10) return false;
-    int p = 32 + worms_soil(x, z) * 140 / 255, s = climate_soil(x, z);   /* 1/8 .. 2/3 of 256 on moist soil */
-    if (s < 0) p /= 4; else if (s < CROP_SOAK / 2) p /= 2;   /* dry soil: they are deep */
-    if ((int)(hash4(x, y, z, 0x3018u + (uint32_t)M.mined) & 255) >= p) return false;
+    int h = P.inv[P.sel].n ? P.inv[P.sel].id : 0;
+    if ((b != GRASS && b != DIRT) || h < I_SHOVEL1 || h > I_SHOVEL3) return false;
+    if (hash4(x, y, z, 0x3018u + (uint32_t)M.mined) & 3) return false;
     trail(TK_WORM, 2);
     return true;
 }

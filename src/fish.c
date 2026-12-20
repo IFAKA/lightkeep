@@ -1,33 +1,17 @@
 /*
  * fish.c - fish and fishing (ALIVE.md step 10): fish live in the water from its own conditions, and catching one is a
  * skill. No fixed kinds: a fish is a size (gene 0..255, 20 g .. 10 kg), bigger in deeper water (Heincke's law). How
- * many bite at a spot, per 256 of a usual spot's (deep, open water, the warmth's best, by day: one bite in FISH_BASE_S):
- *
- *   depth     one block a quarter, two 0.7 (the small and few live in the shallows)
- *   cover     a tree's crown over the water or a log in it 1.9 (woody cover held 1.9 times the trout: Fausch 1995),
- *             a bank's edge 1.3
- *   warmth    the water's (0.7 of the air's swing round its year: Mohseni 1998): best within 4 C of the place's own best (its year's mean + 6 C,
- *             14..26 C), a quarter 12 C colder, a fifth 10 C warmer (trout feed most at 10-18 C, sluggish under, stressed over)
- *   the hour  dawn and dusk a sixth more (walleye anglers did 10-15% better then: the Escanaba creel)
- *   moths     a light open to the sky within 3 blocks of the water on a warm night (small.c): its moths fall in, an
- *             eighth more for each (four: half again). Land insects falling in are 44% of a forest stream fish's food in
- *             the year (Nakano & Murakami 2001), and lights over water draw fish to feed (the lamps of light fishing,
- *             FAO); the bait's twice stays the bigger lever. The rises and the fish seen show it first
- *   fished    a spot fished out at half till the next day; one scared at a quarter for 40 s
- *   bait      a worm on the hook (signs.c: picked up off wet ground, or dug) twice: live bait caught 2.3 times the
- *             fish an hour of artificial lures (0.44 against 0.19 a hour: Bailey et al. 2019, Wisconsin creel) and
- *             1.7 times the odds of a catch (0.58 against 0.34: PLOS ONE 2021, no gain for muskellunge). A cast
- *             with a worm in the bag baits the hook; the fish that takes, takes the worm. A frog (small.c, caught
- *             on its bank) goes on instead where the water is 3 deep: twice the bites too, but only from a fish whose
- *             prey window holds a 25 g frog (life.h: two decades under its mass in water, 0.25 kg up); a smaller one
- *             leaves it (pike and bass take frogs; a perch's mouth is too small)
+ * how fast they bite: a cast takes a bite after a wait drawn at the cast (FISH_WAIT_*): 3 to 8 s in water 2 or more deep,
+ * 6 to 14 s in a one-block shallow; a fish shown in the water within 2 blocks of the bob (the rings and shadows mark the better
+ * spots) makes it 1.36 times faster, a worm on the hook (picked up off the ground, or dug with a shovel) halves it. Nothing
+ * else changes it: no hour, season, warmth, cover, moths or fished-out spot. Under ice there is nothing to cast into.
  *
  * Tadpoles: while the year warms toward its peak (spawn to froglet: spring into early summer) a black cloud of them in
  * shallows 6 C up (they grow from about 5 C), 1-2 deep, not a river's run, as often as the land holds frogs (small.c
  * frog_k), fewer where fish are many (fish eat them: frogs breed where fish are few). After the warmest day, none.
  *
  * Rises show where fish are before any text: rings on the water as many as the spot holds, four times the day's at
- * dusk (the evening rise: insects hatch most then), twice at dawn; none in rain or under 8 C. A big one jumps. Not
+ * dusk, twice at dawn; none in rain. A big one jumps. Not
  * pressure (no clear effect), nor the moon (a small one next to the light: Shaw et al. 2021).
  *
  * The line: a cast flies where you aim (up to FISH_CAST); a fish nibbles 0 to 3 times (the bob dips), then takes (the
@@ -46,8 +30,6 @@ static int iab(int v) { return v < 0 ? -v : v; }   /* (the board links no libc a
 #define RING_T   48                        /* frames a ring is seen */
 #define REEL     0.12f                     /* blocks of line a frame reeling */
 #define DRAG     0.55f                     /* the line's pull while it pays out (of what breaks it) */
-#define COVER_K  486
-#define BANK_K   333
 #define SPOOK_T  (40 * 30)                 /* frames a scared spot bites a quarter */
 #define FLEE     10                        /* frames a scattered fish is seen darting off */
 #define SHOW_R   5                         /* grid squares (2 blocks) out from yours that fish show in */
@@ -55,24 +37,19 @@ static int iab(int v) { return v < 0 ? -v : v; }   /* (the board links no libc a
 #define SHOW_LIT 4                         /* the light (of 7) at the water a shadow is seen in */
 #define SLOT     (30 * 30)                 /* frames a fish keeps its square */
 #define TADS_K   5                         /* a shallow square's chance of tadpoles, per frog_k: a quarter of a warm spring pond's */
-#define FROG_KG  0.025f                    /* a frog on the hook: a fish takes it if its prey window holds this */
-#define MOTH_FALL 3                        /* blocks from a light its moths fall in the water */
 #define STRIDER_K 2400                     /* a still-water square's chance of a water strider a slot, per 65536, at 22 C up (a pond edge
                                               shows a few, a game-scale knob; the warmth carries the place) */
 #define CRAY_K   2600                      /* a clear shallow square's chance of a crayfish, per 65536, in a stream (a third of it in still water) */
 #define CRAY_SLOT (240 * 30)               /* frames a crayfish keeps its stone */
-#define CRAY_KG  0.03f                     /* a crayfish on the hook: a fish takes it if its prey window holds this (a signal crayfish of 8 cm: 30 g) */
-#define MOTH_FISH 32                       /* bites per 256 for each moth at it: four, half again */
 
 typedef struct { float x, z; uint8_t y, t, big, pad; } ring_t;
 static ring_t ring[FISH_RINGS];
 static struct {
     float bx, by, bz, ox, oy, oz;          /* the bob; a cast's start */
     float fx, fz, head, line, ten, stam;   /* the fish on; its heading; line out; its tension; stamina 0..1 */
-    uint16_t t, n, next, phase;            /* frames in the state; a cast's flight; to the next nibble; left of a run or rest */
+    uint16_t t, n, next, phase, wait;      /* frames in the state; a cast's flight; to the next nibble; left of a run or rest; left till a bite */
     uint8_t st, gene, nib, dip, take, run, over, slack, jump, top, reel, lean, bait;   /* bait: a worm on the hook */
 } F;
-static struct { int16_t x, z; uint16_t day; } fished[4];   /* day: the game day + 1 (0 none) */
 static struct { int16_t x, z; uint16_t t; } spooked[4];   /* scared fish: frames left of SPOOK_T */
 typedef struct { int16_t x, z; uint8_t y, gene, d, pad; } show_t;
 static show_t show[FISH_SHOW];             /* the nearest fish seen in the water now (scan) */
@@ -89,8 +66,8 @@ static struct { int16_t gx, gz; uint16_t slot; } cray_took[2];   /* crayfish squ
 int fish_caught, fish_lost;
 uint16_t fish_best_g, fish_count;
 
-size_t fish_ram(void) { return sizeof ring + sizeof F + sizeof fished + sizeof spooked + sizeof show + sizeof nshow + sizeof stage + sizeof stage_d + sizeof nstage + sizeof now + sizeof told + sizeof tads_on + sizeof life_on + sizeof cray_took + sizeof pin + sizeof fish_caught * 2 + sizeof fish_best_g * 2 + sizeof(int) + 1; }   /* (+ scan's tk and cave) */
-static void calm(void) { memset(ring, 0, sizeof ring); memset(&F, 0, sizeof F); memset(fished, 0, sizeof fished); memset(spooked, 0, sizeof spooked); memset(cray_took, 0, sizeof cray_took); memset(&pin, 0, sizeof pin); nshow = 0; told = 0; life_on = 0; }
+size_t fish_ram(void) { return sizeof ring + sizeof F + sizeof spooked + sizeof show + sizeof nshow + sizeof stage + sizeof stage_d + sizeof nstage + sizeof now + sizeof told + sizeof tads_on + sizeof life_on + sizeof cray_took + sizeof pin + sizeof fish_caught * 2 + sizeof fish_best_g * 2 + sizeof(int) + 1; }   /* (+ scan's tk and cave) */
+static void calm(void) { memset(ring, 0, sizeof ring); memset(&F, 0, sizeof F); memset(spooked, 0, sizeof spooked); memset(cray_took, 0, sizeof cray_took); memset(&pin, 0, sizeof pin); nshow = 0; told = 0; life_on = 0; }
 void fish_clear(void) { calm(); fish_best_g = fish_count = 0; }
 size_t fish_size(void) { return 4; }
 bool fish_save(void) { uint16_t t[2] = {fish_best_g, fish_count}; return svc_save_write(t, sizeof t); }
@@ -135,43 +112,11 @@ int fish_depth(int x, int z, int *top)
     return d;
 }
 
-static bool cover_b(int b) { return b == LEAVES || b == LOG || b == LOG_X || b == LOG_Z; }
-static int cover_k(int x, int y, int z)
-{
-    bool bank = false;
-    for (int dz = -1; dz <= 1; dz++)
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int h = 0; h <= 4; h++) if (cover_b(get(x + dx, y + h, z + dz))) return COVER_K;
-            int b = get(x + dx, y, z + dz);
-            if (b != WATER && (bflag[b] & F_SOLID)) bank = true;
-        }
-    return bank ? BANK_K : 256;
-}
-
 static int water_t(int x, int z)           /* water swings 0.7 of the air's year round the year's mean, not under 0 C
                                               (streams follow the air at a slope of about 0.7: Mohseni 1998) */
 {
     int m = climate_at(x, z).t, t = m + (season_temp(x, z) - m) * 7 / 10;
     return t < T_FREEZE ? T_FREEZE : t;
-}
-
-static int temp_k(int x, int z)            /* how lively the water's warmth makes them, per 256 */
-{
-    int t = water_t(x, z), opt = climate_at(x, z).t + 6 * DEG;
-    if (opt < T_FREEZE + 14 * DEG) opt = T_FREEZE + 14 * DEG;
-    if (opt > T_FREEZE + 26 * DEG) opt = T_FREEZE + 26 * DEG;
-    int d = t - opt;
-    if (iab(d) <= 4 * DEG) return 256;
-    if (d > 0) return d >= 10 * DEG ? 51 : 256 - 205 * (d - 4 * DEG) / (6 * DEG);
-    if (d >= -12 * DEG) return 64 + 192 * (d + 12 * DEG) / (8 * DEG);
-    int c = t - (T_FREEZE + DEG), span = opt - 12 * DEG - (T_FREEZE + DEG);   /* toward near nothing at 1 C */
-    return c <= 0 || span <= 0 ? 13 : 13 + 51 * c / span;
-}
-
-static int bite_hour(void)                 /* dawn and dusk, an hour and a half either side: a sixth more */
-{
-    int t = (int)M.tod, set = night_start(), h = set / 13;
-    return t < h * 3 / 2 || (t >= set - h * 3 / 2 && t < set + h * 3 / 2) || t >= LK_DAY_LEN - h * 3 / 2 ? 294 : 256;
 }
 
 int fish_rise_k(void)                      /* the evening rise four times the day's, the dawn's twice, the night's 1.5 */
@@ -182,25 +127,11 @@ int fish_rise_k(void)                      /* the evening rise four times the da
     return t >= set ? 384 : 256;
 }
 
-static int spot_k2(int x, int z, int *top, int *d, bool scared)   /* the fish a spot holds, per 256 of a usual one's (not the hour); scared: with the scared spots counted */
+int fish_rate(int x, int z)                /* the fish a spot holds, per 256 of a deep spot's: one block a quarter, two 0.7, three up all (the heron's and otter's take) */
 {
-    *d = fish_depth(x, z, top);
-    if (!*d) return 0;
-    int r = *d == 1 ? 64 : *d == 2 ? 179 : 256;
-    r = r * cover_k(x, *top, z) >> 8;
-    r = r * temp_k(x, z) >> 8;
-    r = r * (256 + MOTH_FISH * small_moths(x, z, MOTH_FALL)) >> 8;   /* moths at a light by the water fall in */
-    for (int k = 0; k < 4; k++)
-        if (fished[k].day == (uint16_t)(M.day + 1) && iab(fished[k].x - x) <= 3 && iab(fished[k].z - z) <= 3) r >>= 1;
-    for (int k = 0; k < 4; k++)
-        if (scared && spooked[k].t && iab(spooked[k].x - x) <= 4 && iab(spooked[k].z - z) <= 4) { r >>= 2; break; }
-    return r;
+    int top, d = fish_depth(x, z, &top);
+    return !d ? 0 : d == 1 ? 64 : d == 2 ? 179 : 256;
 }
-static int spot_k(int x, int z, int *top, int *d) { return spot_k2(x, z, top, d, true); }
-
-int fish_rate(int x, int z) { int top, d, r = spot_k(x, z, &top, &d); return r * bite_hour() >> 8; }
-/* the take a spot holds with no fish scared off it: what an otter or a heron comes for (their own taking must not drive them off, LIFE.md 9 step 8b) */
-int fish_stock(int x, int z) { int top, d, r = spot_k2(x, z, &top, &d, false); return r * bite_hour() >> 8; }
 
 /* ---------- what shows ---------- */
 
@@ -217,8 +148,8 @@ static void rises(void)                    /* every 20 frames: a column near you
     uint32_t h = roll(1);
     float a = (float)(h & 1023) * (6.2832f / 1024), r = (float)(3 + (h >> 10) % 14);
     int x = ffloor(P.x + fcos(a) * r), z = ffloor(P.z + fsin(a) * r), top, d;
-    int k = spot_k(x, z, &top, &d);
-    if (!k || water_t(x, z) < T_FREEZE + 8 * DEG || climate_weather_at(x, z)) return;
+    int k = (d = fish_depth(x, z, &top)) ? fish_rate(x, z) : 0;
+    if (!k || climate_weather_at(x, z)) return;
     float p = (float)k * (float)fish_rise_k() * (0.15f / 65536);
     if ((float)(h >> 16 & 1023) >= p * 1024) return;
     int gene = fish_gene(d, roll(2));
@@ -231,11 +162,10 @@ static void rises(void)                    /* every 20 frames: a column near you
 
 /* ---------- fish seen in the water (LIFE.md step 4) ----------
  * The bites' own fish, shown: a 2x2-block square of water holds a fish, or a school of small ones, as often as its
- * bite rate has it (fish_rate x SHOW_K / 65536: the depth, cover, warmth, hour, a fished-out or scared spot), so what
- * you see is what bites. Seen only through clear water: 2 blocks deep at most, not murky (a lush land's water), lit,
+ * bite rate has it (fish_rate x SHOW_K / 65536: the depth), and a cast beside one bites sooner (set_wait). Seen only through clear water: 2 blocks deep at most, not murky (a lush land's water), lit,
  * no rain breaking the face. A fish keeps its square SLOT frames, cruising round its block, and sinks out of sight at
  * the end (another square's turn). Walking (faster than a sneak) within 2 blocks scatters them: each darts off in
- * FLEE frames leaving a swirl, and the spot is scared (a quarter of the bites) for SPOOK_T, as a strike too soon does
+ * FLEE frames leaving a swirl, and the spot is scared (none shown round it) for SPOOK_T, as a strike too soon does
  * (fish see a walker against the sky through their window, a sneaking one hardly). */
 
 static void spook_at(int x, int z)         /* fish scared there: a free entry or the oldest */
@@ -243,13 +173,6 @@ static void spook_at(int x, int z)         /* fish scared there: a free entry or
     int k = 0;
     for (int i = 1; i < 4; i++) if (spooked[i].t < spooked[k].t) k = i;
     spooked[k].x = (int16_t)x; spooked[k].z = (int16_t)z; spooked[k].t = SPOOK_T;
-}
-
-void fish_otter_at(int x, int z)           /* an otter fishing there: the fish round it are scared as by a strike too soon (a quarter of the bites within 4 blocks), kept so while it is */
-{
-    for (int k = 0; k < 4; k++)
-        if (spooked[k].t && iab(spooked[k].x - x) <= 2 && iab(spooked[k].z - z) <= 2) { spooked[k].x = (int16_t)x; spooked[k].z = (int16_t)z; spooked[k].t = SPOOK_T; return; }
-    spook_at(x, z);
 }
 
 static int half(int v) { return (v - (v & 1)) / 2; }   /* a block's grid square (the floor of v / 2) */
@@ -263,7 +186,7 @@ static bool square(int gx, int gz, uint32_t slot, show_t *o)   /* the fish seen 
     if (d < 1 || d > 2 || (col_look(x, z) & 3) == LOOK_LUSH) return false;
     if (light_at(x, top + 1, z) < SHOW_LIT || climate_weather_at(x, z)) return false;
     for (int k = 0; k < 4; k++)
-        if (spooked[k].t && spooked[k].x == x && spooked[k].z == z && spooked[k].t <= SPOOK_T - FLEE) return false;   /* scattered */
+        if (spooked[k].t && iab(spooked[k].x - x) <= 4 && iab(spooked[k].z - z) <= 4 && spooked[k].t <= SPOOK_T - FLEE) return false;   /* scattered: the fish round it stay away for SPOOK_T (a look only: no bite changes) */
     if ((h & 65535) >= (uint32_t)(fish_rate(x, z) * SHOW_K)) return false;
     *o = (show_t){(int16_t)x, (int16_t)z, (uint8_t)top, (uint8_t)fish_gene(d, h >> 18), (uint8_t)d, 0};
     return true;
@@ -367,14 +290,6 @@ bool crayfish_take(int x, int y, int z)    /* the break press on block x, y, z: 
     }
     return false;
 }
-
-static bool prey_fits(int gene, float kg)  /* a fish's prey window (life.h, in water) holds a prey of kg */
-{
-    float lo, hi, f = log10f(kg);
-    life_window(fish_kg(gene), LM_WATER, 1, false, &lo, &hi);
-    return f >= lo && f <= hi;
-}
-static bool frog_fits(int gene) { return prey_fits(gene, FROG_KG); }
 
 bool fish_square(int gx, int gz, int slot, int *x, int *z, int *gene)
 {
@@ -591,7 +506,6 @@ void fish_hook_at(float x, float z, int gene)
 bool fish_hooked(void) { return F.st == FS_HOOK; }
 bool fish_waiting(void) { return F.st == FS_WAIT || F.st == FS_NIB; }
 bool fish_baited(void) { return F.bait; }
-int  fish_bait(void) { return F.bait; }
 
 bool fish_use(bool pressed, bool held, bool usable)
 {
@@ -614,17 +528,7 @@ bool fish_use(bool pressed, bool held, bool usable)
         P.swing_t = 10;
         sfx(SFX_CAST);
         trail(TK_FISH, 0);
-        bool frog = inv_count(I_FROG) > 0 && (fish_depth(h.x, h.z, &top) >= 3 || !inv_count(I_WORM));
-        bool cray = inv_count(I_CRAYFISH) > 0 && (fish_depth(h.x, h.z, &top) >= 2 || !inv_count(I_WORM));
-        if (!F.bait && frog) {                           /* a frog in the bag goes on where the big fish are (3 deep), or with no worm */
-            inv_take(I_FROG, 1); F.bait = 2;
-            trail(TK_FROG, 3);
-            answer(4, "A FROG ON THE HOOK", "ONLY A BIG FISH TAKES IT");   /* answer */
-        } else if (!F.bait && cray) {                    /* a crayfish: the bait of bass, from 2 deep, or with no worm */
-            inv_take(I_CRAYFISH, 1); F.bait = 3;
-            trail(TK_HERON, 7);
-            answer(5, "A CRAYFISH ON THE HOOK", "ONLY A BIG FISH TAKES IT");   /* answer */
-        } else if (!F.bait && inv_count(I_WORM) > 0) {   /* a worm in the bag goes on the hook */
+        if (!F.bait && inv_count(I_WORM) > 0) {          /* a worm in the bag goes on the hook */
             inv_take(I_WORM, 1); F.bait = 1;
             trail(TK_WORM, 3);
             answer(3, "A WORM ON THE HOOK", NULL);   /* answer */
@@ -677,8 +581,6 @@ static void landed(void)
         toast(a, b);
         sfx(SFX_PICKUP);
     } else toast(a, "LET GO: FOOD ENOUGH");   /* answer: the wild food rule */
-    for (int k = 3; k > 0; k--) fished[k] = fished[k - 1];
-    fished[0].x = (int16_t)ffloor(F.fx); fished[0].z = (int16_t)ffloor(F.fz); fished[0].day = (uint16_t)(M.day + 1);
     fx_splash(P.x, P.y + 0.5f, P.z);
     tool_wear(1);
     line_in(6);
@@ -692,6 +594,17 @@ static void lost(int why)                  /* 4 snapped, 5 the hook thrown */
     else sfx_at(SFX_SPLASH, F.fx, fsurf(), F.fz);
     fx_splash(F.fx, fsurf(), F.fz);
     line_in(why);
+}
+
+static void set_wait(void)                 /* the frames to a bite: drawn once a cast (FISH_WAIT_*): 2 or more deep 3-8 s, a shallow 6-14 s; a fish seen within 2 blocks 1.36 times faster, a worm twice */
+{
+    int top, bx = ffloor(F.bx), bz = ffloor(F.bz), d = fish_depth(bx, bz, &top);
+    int lo = d >= 2 ? FISH_WAIT_LO : FISH_SHALLOW_LO, hi = d >= 2 ? FISH_WAIT_HI : FISH_SHALLOW_HI;
+    uint32_t w = (uint32_t)lo * 30 + roll(3) % (uint32_t)((hi - lo) * 30 + 1);
+    for (int k = 0; k < nshow; k++)
+        if (!show[k].pad && iab(show[k].x - bx) <= 2 && iab(show[k].z - bz) <= 2) { w = w * 100 / 136; break; }
+    if (F.bait) w >>= 1;
+    F.wait = (uint16_t)(w ? w : 1);
 }
 
 static void new_phase(float ux, float uz)  /* a run or a rest: by its stamina */
@@ -775,7 +688,7 @@ void fish_tick(uint32_t frame, bool rod)
         F.bx = F.ox + (tx - F.ox) * s; F.bz = F.oz + (tz - F.oz) * s;
         F.by = F.oy + (ty - F.oy) * s + 4 * s * (1 - s) * (float)F.n * 0.08f;
         if (F.t >= F.n) {
-            F.bx = tx; F.by = ty; F.bz = tz; F.st = FS_WAIT; F.t = 0;
+            F.bx = tx; F.by = ty; F.bz = tz; F.st = FS_WAIT; F.t = 0; set_wait();
             add_ring(tx, tz, F.top, 0);
             sfx_at_pitch(SFX_PLIP, -5, tx, ty, tz);
         }
@@ -783,18 +696,13 @@ void fish_tick(uint32_t frame, bool rod)
     }
     case FS_WAIT:
         if (ex * ex + ez * ez > (FISH_CAST + 6) * (FISH_CAST + 6)) { line_in(-1); break; }
-        if (now % 30) break;
+        if (--F.wait) break;
         {
-            int r = fish_rate(ffloor(F.bx), ffloor(F.bz)) * (F.bait ? FISH_BAIT_K : 256) >> 8, top, d = fish_depth(ffloor(F.bx), ffloor(F.bz), &top);
+            int top, d = fish_depth(ffloor(F.bx), ffloor(F.bz), &top);
             uint32_t h = roll(3);
-            if ((float)(h & 65535) >= (float)r * (65536.0f / 256 / FISH_BASE_S)) break;
-            int g = fish_gene(d, h >> 16);
-            if (F.bait == 2 && !frog_fits(g)) break;
-            if (F.bait == 3 && !prey_fits(g, CRAY_KG)) break;    /* too small a mouth for a frog: it noses it and goes */
-            F.gene = (uint8_t)g;
+            F.gene = (uint8_t)fish_gene(d, h >> 16);
             F.nib = (uint8_t)(roll(4) % 4); F.next = (uint16_t)(20 + roll(6) % 30);
-            F.st = FS_NIB; F.take = F.dip = 0; F.bait = 0;   /* it has the bait, whatever comes of it */
-            if (small_moths(ffloor(F.bx), ffloor(F.bz), MOTH_FALL)) trail(TK_BAT, 3);
+            F.st = FS_NIB; F.take = F.dip = 0; F.bait = 0;   /* it has the bait */
         }
         break;
     case FS_NIB:
@@ -802,7 +710,7 @@ void fish_tick(uint32_t frame, bool rod)
         if (F.take) {
             if (--F.take == 0) {                         /* too late: it let go */
                 fish_lost++;
-                line_in(2); F.st = FS_WAIT;
+                line_in(2); F.st = FS_WAIT; set_wait();
                 answer(2, "TOO LATE", "STRIKE AS IT GOES UNDER");   /* answer */
             }
             break;
