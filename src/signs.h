@@ -17,6 +17,9 @@ enum { SG_NONE, SG_DUNG, SG_SCAT, SG_PRINTS, SG_HOLE, SG_NEST, SG_KILL, SG_WORM,
 typedef struct { float x, y, z; uint8_t kind, look, dir; } sign_see_t;   /* look: DUNG a big one's, PRINTS in snow, KILL a boar's; dir: PRINTS 0..7 */
 void   signs_clear(void);
 void   signs_tick(uint32_t frame);
+#define SIGN_CACHE 16                      /* the signs kept (signs_refresh; most seen in 3 worlds of 3000 frames: 12) */
+void   signs_refresh(void);               /* once a frame (signs_tick): redo one eighth of the squares */
+bool   signs_cached(int i, sign_see_t *o);   /* i <= SIGN_CACHE: the kept ones, then the kill */
 void   signs_sweep(bool on);              /* on while one caller asks signs_see for every i, nothing changing between: cell counts are kept */
 bool   signs_see(int i, sign_see_t *o);   /* i < SIGN_SEE: one there now */
 bool   signs_square(int gx, int gz, sign_see_t *o);   /* the sign in a grid square (any place: tests) */

@@ -31,14 +31,21 @@ static struct { int16_t gx, gz; uint16_t t; } took[4];   /* worm squares picked 
 static int16_t wmx = INT16_MIN, wmz;       /* the last worm square walked by (trail) */
 static struct { int16_t cx, cz; uint8_t g, hu; } cc[4];
 static uint8_t cc_n, cc_on;
+/* The signs found, kept: a sign is a fact of its square (world, the land's counts, the hour), so the 169 squares are not worked out every frame (1.07 ms of the Pico's plan):
+   each frame redoes the squares of one of 8 stripes (gx + 3 gz) & 7 (about 21), so a sign shows up to 8 frames late (0.27 s) and goes as late. 8 B a sign, SIGN_CACHE of them (the board image has no room for more). */
+static struct { uint8_t gx, gz, kind, ld, ox, oz; int16_t y; } sc[SIGN_CACHE];   /* gx, gz: mod 256 (the disk is 13 wide); ld: look | dir << 2; ox, oz: 64ths of a block from the square's corner; y: 32nds */
+static uint8_t sc_n, sc_ph, sc_cold = 1;
+static uint16_t sc_h;                      /* what the kept ones are: signs_sig, so the view redraws when one shows up or goes */
+static int sc_gx(int k) { return bx + (int8_t)(sc[k].gx - (uint8_t)bx); }
+static int sc_gz(int k) { return bz + (int8_t)(sc[k].gz - (uint8_t)bz); }
 static size_t worms_ram(void);
 static size_t webs_ram(void);
 static void webs_tick(uint32_t frame);
 static uint32_t webs_sig(void);
 static void webs_clear(void);
 
-size_t signs_ram(void) { return dens_sweep_ram() + sizeof cc + sizeof cc_n + sizeof cc_on + sizeof bx + sizeof bz + sizeof wet + sizeof cave_on + sizeof kx + sizeof kz + sizeof kt + sizeof kboar + sizeof mx + sizeof mz + worms_ram() + webs_ram(); }
-void signs_clear(void) { bx = mx = wmx = INT16_MIN; kt = 0; wwet = 0; cave_on = 0; memset(took, 0, sizeof took); webs_clear(); }
+size_t signs_ram(void) { return sizeof sc + 5 + dens_sweep_ram() + sizeof cc + sizeof cc_n + sizeof cc_on + sizeof bx + sizeof bz + sizeof wet + sizeof cave_on + sizeof kx + sizeof kz + sizeof kt + sizeof kboar + sizeof mx + sizeof mz + worms_ram() + webs_ram(); }
+void signs_clear(void) { sc_n = 0; sc_cold = 1; bx = mx = wmx = INT16_MIN; kt = 0; wwet = 0; cave_on = 0; memset(took, 0, sizeof took); webs_clear(); }
 
 static uint16_t now64(void) { return (uint16_t)(1 + (uint32_t)nature_day() * 64 + (uint32_t)((uint64_t)M.tod * 64 / LK_DAY_LEN)); }
 static bool ground(int b) { return b == GRASS || b == DIRT || b == SAND || b == SNOW || b == GRAVEL; }
@@ -163,6 +170,71 @@ bool signs_square(int gx, int gz, sign_see_t *o)
     return false;
 }
 
+static bool in_disk(int dx, int dz) { return dx * dx + dz * dz <= SIGN_R * SIGN_R + SIGN_R; }
+
+#ifdef LK_SIGNS_VERIFY
+long sc_checks, sc_bad, sc_max;
+#include <stdio.h>
+__attribute__((destructor)) static void sc_report(void) { fprintf(stderr, "signs cache verify: %ld still checks, %ld differ, most signs %ld\n", sc_checks, sc_bad, sc_max); }
+static int16_t vx = INT16_MIN, vz; static uint32_t vver; static uint8_t vstill;
+static void sc_verify(void)                /* a still camera for 9 frames: the kept list must be a fresh one */
+{
+    if (bx != vx || bz != vz || world_ver != vver) { vx = bx; vz = bz; vver = world_ver; vstill = 0; return; }
+    if (++vstill < 9) return;
+    sign_see_t o; int fresh = 0, bad = 0;
+    for (int dz = -SIGN_R; dz <= SIGN_R; dz++) for (int dx = -SIGN_R; dx <= SIGN_R; dx++) {
+        if (!in_disk(dx, dz) || !signs_square(bx + dx, bz + dz, &o)) continue;
+        fresh++;
+        int k = 0;
+        while (k < sc_n && !(sc_gx(k) == bx + dx && sc_gz(k) == bz + dz)) k++;
+        if (k == sc_n || sc[k].kind != o.kind || sc[k].ld != (o.look | o.dir << 2) || fabsf((float)sc[k].ox / 64 + (float)(bx + dx) * SIGN_G - o.x) > 0.02f
+            || fabsf((float)sc[k].y / 32 - o.y) > 0.04f) bad++;
+    }
+    if (fresh > sc_max) sc_max = fresh;
+    if (fresh > SIGN_CACHE) fresh = SIGN_CACHE;
+    sc_checks++; if (bad || fresh != sc_n) sc_bad++;
+}
+#endif
+
+void signs_refresh(void)
+{
+    if (bx == INT16_MIN) { sc_n = 0; sc_cold = 1; sc_h = 0; return; }
+    int ph = sc_ph = (sc_ph + 1) & 7, n = 0;
+    for (int k = 0; k < sc_n; k++) {       /* (the stripe's are redone below, the ones out of the disk are gone) */
+        int kx_ = sc_gx(k), kz_ = sc_gz(k);
+        if (!in_disk(kx_ - bx, kz_ - bz) || (!sc_cold && ((kx_ + 3 * kz_) & 7) == ph)) continue;
+        sc[n++] = sc[k];
+    }
+    signs_sweep(true);
+    sign_see_t o;
+    for (int dz = -SIGN_R; dz <= SIGN_R; dz++) for (int dx = -SIGN_R; dx <= SIGN_R; dx++) {
+        int gx = bx + dx, gz = bz + dz;
+        if (!in_disk(dx, dz) || (!sc_cold && ((gx + 3 * gz) & 7) != ph) || n >= SIGN_CACHE) continue;
+        if (!signs_square(gx, gz, &o)) continue;
+        sc[n].gx = (uint8_t)gx; sc[n].gz = (uint8_t)gz; sc[n].kind = o.kind; sc[n].ld = (uint8_t)(o.look | o.dir << 2);
+        sc[n].ox = (uint8_t)((o.x - (float)(gx * SIGN_G)) * 64.0f + 0.5f); sc[n].oz = (uint8_t)((o.z - (float)(gz * SIGN_G)) * 64.0f + 0.5f);
+        sc[n].y = (int16_t)(o.y * 32.0f + 0.5f);
+        n++;
+    }
+    signs_sweep(false);
+    sc_n = (uint8_t)n; sc_cold = 0;
+    uint32_t h = 2166136261u;
+    for (int k = 0; k < n * 8; k++) h = (h ^ ((const uint8_t *)sc)[k]) * 16777619u;
+    sc_h = (uint16_t)(h ^ h >> 16 ^ n);
+#ifdef LK_SIGNS_VERIFY
+    sc_verify();
+#endif
+}
+
+bool signs_cached(int i, sign_see_t *o)    /* i < SIGN_CACHE: the kept ones; SIGN_CACHE: the kill */
+{
+    if (i == SIGN_CACHE) return signs_see(SIGN_GRID, o);
+    if (i >= sc_n) return false;
+    *o = (sign_see_t){(float)sc[i].ox * (1.0f / 64) + (float)(sc_gx(i) * SIGN_G), (float)sc[i].y * (1.0f / 32), (float)sc[i].oz * (1.0f / 64) + (float)(sc_gz(i) * SIGN_G),
+                      sc[i].kind, (uint8_t)(sc[i].ld & 3), (uint8_t)(sc[i].ld >> 2)};
+    return true;
+}
+
 bool signs_see(int i, sign_see_t *o)
 {
     if (bx == INT16_MIN) return false;
@@ -188,6 +260,7 @@ void signs_tick(uint32_t frame)
     }
     bx = (int16_t)gx; bz = (int16_t)gz;
     if (frame % 4 == 0) cave_on = cave_under();
+    signs_refresh();
     webs_tick(frame);
     if (frame % 8) return;
     sign_see_t o;                                  /* a sign the player walks by: on the trail, once a square */
@@ -216,7 +289,7 @@ uint32_t signs_sig(void)                   /* the squares' place, the wet, the k
     uint32_t h = (uint32_t)(uint16_t)bx * 2654435761u ^ (uint32_t)(uint16_t)bz * 40503u ^ wet * 977u ^ (uint32_t)(kill_age() < 64) * 7u ^ (uint32_t)(kill_age() < 128) * 13u ^ kt * 31u
                ^ (cave_on ? 0x2545F491u * (uint32_t)(ffloor(P.y) + 1) : 0u);   /* (under a roof the floor's signs go with your height) */
     if (wwet) h ^= (wwet * 0x9E3779B1u ^ (uint32_t)(now64() / WORM_SLOT) * 2246822519u ^ took[0].t ^ took[1].t * 3u ^ took[2].t * 5u ^ took[3].t * 7u);
-    h ^= webs_sig();
+    h ^= webs_sig() ^ (uint32_t)sc_h * 40503u;
     int x = bx * SIGN_G, z = bz * SIGN_G, r = SIGN_R * SIGN_G, sx, sy, sz;
     if (eco_store_near(&sx, &sy, &sz)) h = (h ^ (uint32_t)(sx * 31 + sz) ^ (uint32_t)eco_mice(sx, sz) << 16) * 16777619u;   /* (the droppings round your food) */
     for (int k = 0; k < 4; k++) {

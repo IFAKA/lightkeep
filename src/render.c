@@ -2302,9 +2302,8 @@ static void add_signs(void)
         prints[9] = {1, 0, 1, 0, 1, 0, 1, 0, 1}, hole[8] = {0, 1, 1, 0, 1, 1, 1, 1}, nest[6] = {1, 1, 1, 0, 1, 1},
         fur[16] = {1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1};
     sign_see_t o;
-    signs_sweep(true);
-    for (int i = 0; i < SIGN_SEE; i++) {
-        if (!signs_see(i, &o)) continue;
+    for (int i = 0; i <= SIGN_CACHE; i++) {
+        if (!signs_cached(i, &o)) continue;
         float ex = o.x - cam.ex, ez = o.z - cam.ez, d2 = ex * ex + ez * ez;
         if (d2 > 13.0f * 13.0f) continue;
         switch (o.kind) {
@@ -2327,7 +2326,6 @@ static void add_signs(void)
             break;
         }
     }
-    signs_sweep(false);
     /* worms (signs.c): a pink curve on the wet ground, all out in rain, half out (the tail in its burrow) at night; as
        wide as it lies across the view. Last in the list: the first dropped. */
     static const uint8_t worm[2][12] = {{0, 1, 2, 0, 0, 0,  1, 0, 0, 1, 1, 1}, {0, 0, 1, 2, 1, 0,  1, 1, 0, 0, 0, 0}};   /* a wet shine (2) */
