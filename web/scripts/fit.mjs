@@ -29,7 +29,7 @@ const PARTS = {
   dirty: { head: 'h2', vis: '.fit', ctl: '.seg' },
   textures: { head: 'h2', vis: '.fit', ctl: 'input[type=range]' },
   budget: { head: 'h2', vis: '.spark', ctl: 'input[type=range]' },
-  notify: { head: 'h2', vis: 'form', ctl: 'form button' },
+  notify: { head: 'h2', vis: '.acts', ctl: '.acts a' },
 };
 const VISSEL = '.stage .fit, .stage .pair, .stage .ladwrap, .stage .limits, .stage .six, .stage canvas';
 const CHAP = (ctl) => ({ head: 'h2', say: '.ans', cost: '.cost', vis: VISSEL, ctl });

@@ -26,7 +26,7 @@
   <a class="brand" href="/" aria-label="LIGHTKEEP, the game"><i aria-hidden="true"></i><span data-brand>LIGHTKEEP</span></a>
   <div class="rail" id="rail"><ol id="pips" aria-label="Questions"></ol><span class="rail-t" id="rail-t" role="status" aria-live="polite">You know <b>0</b> of 11</span></div>
   <button class="chip snd" id="snd" type="button" aria-pressed="false" title="Tiny interface sounds. Off by default.">Sound: off</button>
-  <a class="notify" data-mailto href="#notify">Get notified</a>
+  <a class="notify" href="https://ifaka.github.io/lightkeep/">Play now</a>
 </header>
 <main id="main">
 <section class="mod intro" id="top" aria-labelledby="how-h">
@@ -48,7 +48,7 @@
     <details class="more"><summary>Details</summary><div class="more-in">
         <p><b>SRAM</b> is fast working memory on the chip. <b>Flash</b> is slower storage the program is read from. A <b>cache</b> is a small shelf (16 KB here) that keeps what was used lately, so the chip does not wait on flash every time.</p>
         <p>The chip ticks 250 million times a second (stock is 150). Each tick is a <b>cycle</b>. The busiest drawing code is copied into SRAM at start, which is why drawing is counted at 1.5 cycles an instruction and the rest at 4.4. Drawing runs on both cores, streaming on the second, so the bars overlap and do not add up.</p>
-        <p>The time is a model: instruction counts from an emulator turned into milliseconds. No board has run the game.</p></div></details>
+        <p>The time is a model: instruction counts from an emulator turned into milliseconds. The board has since run it: see the last question.</p></div></details>
   </div>
 </section>
 <section class="mod qa lesson" id="c2" data-mod="world" data-n="2" aria-labelledby="c2-h">
@@ -135,9 +135,9 @@
 <section class="mod qa lesson" id="c11" data-mod="proof" data-n="11" aria-labelledby="c11-h">
   <header class="ch-h"><p class="eyebrow">Question 11 of 11</p><h2 id="c11-h">How do we know any of this?</h2></header>
   <div class="src">
-    <ul class="plain"><li>What is <b>measured</b>: the pictures, counts and checks come from the real engine running on a Mac.</li><li>What is <b>modelled</b>: every time on the Pico 2. An emulator (QEMU) counts the instructions the chip would run, and they are turned into milliseconds at 250 MHz.</li><li>No board has run the game.</li></ul>
-    <p class="remember"><span class="lbl">Remember</span> Counts are measured. Times are a model. No board has run it yet.</p>
-    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="far.on">32.5</b><small>ms median, still frame (model)</small></span><span class="costt">The target is 33.3 ms and the 95th percentile is <span data-fill="far.p95">42.4</span> ms. The governor exists to close that gap, and it too is only tested in the model.</span></p>
+    <ul class="plain"><li>What is <b>measured</b>: the pictures, counts and checks come from the real engine running on a Mac.</li><li>What is <b>modelled</b>: every time on the Pico 2. An emulator (QEMU) counts the instructions the chip would run, and they are turned into milliseconds at 250 MHz.</li><li>Since then the full game has run on a real Pico&nbsp;2: over a whole night, 99 of 100 frames took 32.9&nbsp;ms or less.</li></ul>
+    <p class="remember"><span class="lbl">Remember</span> Counts are measured. These times are a model; the real board now holds 30 frames a second at night.</p>
+    <p class="cost"><span class="lbl">What that cost</span><span class="statchip"><b data-fill="far.on">32.5</b><small>ms median, still frame (model)</small></span><span class="costt">The target is 33.3 ms and the 95th percentile is <span data-fill="far.p95">42.4</span> ms. The governor exists to close that gap; on the real board the night now stays under 33.3 ms in 99 of 100 frames.</span></p>
     <details class="more"><summary>Details</summary><div class="more-in"><p>The model: QEMU Cortex-M33 instruction counts, with drawing at 1.5 cycles an instruction (code in fast RAM) and the rest at 4.4 (code in flash). PICO.md says the model likely under-counts flash stalls. The 250 MHz is an overclock; stock is 150 and nothing here was measured at 150.</p></div></details>
   </div>
 </section>
@@ -145,28 +145,25 @@
 <section class="mod recap" id="recap" data-nav="Recap" aria-labelledby="recap-h">
   <header class="mh"><p class="eyebrow">Explain it back</p><h2 id="recap-h">Six cards. Say each answer first.</h2></header>
   <div class="stage">
-    <ol class="cards" aria-label="Flashcards: click or press space to flip"><li><button class="card" type="button" aria-pressed="false"><span class="face front"><span class="lbl">Question</span><span class="ct">Why 400 KB and 33.3 ms?</span></span><span class="face back"><span class="lbl">Answer</span><span class="ct">That is all the memory and all the time one picture gets. Everything else is a way to fit.</span></span></button></li><li><button class="card" type="button" aria-pressed="false"><span class="face front"><span class="lbl">Question</span><span class="ct">Where does the world live?</span></span><span class="face back"><span class="lbl">Answer</span><span class="ct">Nowhere. A 48 x 48 window of columns is made from the seed as you walk, one row a step.</span></span></button></li><li><button class="card" type="button" aria-pressed="false"><span class="face front"><span class="lbl">Question</span><span class="ct">How is one pixel decided?</span></span><span class="face back"><span class="lbl">Answer</span><span class="ct">A line is walked block by block until it hits something. Only about a third of the grid needs a real ray.</span></span></button></li><li><button class="card" type="button" aria-pressed="false"><span class="face front"><span class="lbl">Question</span><span class="ct">How do light and far land work?</span></span><span class="face back"><span class="lbl">Answer</span><span class="ct">Light is a lookup, a shadow is one short extra walk, and far land is a 784-byte height map under fog.</span></span></button></li><li><button class="card" type="button" aria-pressed="false"><span class="face front"><span class="lbl">Question</span><span class="ct">Why not redraw everything, and where are the textures?</span></span><span class="face back"><span class="lbl">Answer</span><span class="ct">Sending a whole screen takes 32.8 ms, so only changed patches are redrawn. Textures are grown at start, never stored.</span></span></button></li><li><button class="card" type="button" aria-pressed="false"><span class="face front"><span class="lbl">Question</span><span class="ct">What if a frame is too slow? How do we know?</span></span><span class="face back"><span class="lbl">Answer</span><span class="ct">The governor drops detail a notch. Every time is a model: no board has run the game.</span></span></button></li></ol>
-    <div class="cards-foot"><span class="val" id="flipped" role="status" aria-live="polite">Flipped 0 of 6</span><a class="cta" href="#notify">Get notified</a><a class="cta second" href="/">Back to the game</a></div>
+    <ol class="cards" aria-label="Flashcards: click or press space to flip"><li><button class="card" type="button" aria-pressed="false"><span class="face front"><span class="lbl">Question</span><span class="ct">Why 400 KB and 33.3 ms?</span></span><span class="face back"><span class="lbl">Answer</span><span class="ct">That is all the memory and all the time one picture gets. Everything else is a way to fit.</span></span></button></li><li><button class="card" type="button" aria-pressed="false"><span class="face front"><span class="lbl">Question</span><span class="ct">Where does the world live?</span></span><span class="face back"><span class="lbl">Answer</span><span class="ct">Nowhere. A 48 x 48 window of columns is made from the seed as you walk, one row a step.</span></span></button></li><li><button class="card" type="button" aria-pressed="false"><span class="face front"><span class="lbl">Question</span><span class="ct">How is one pixel decided?</span></span><span class="face back"><span class="lbl">Answer</span><span class="ct">A line is walked block by block until it hits something. Only about a third of the grid needs a real ray.</span></span></button></li><li><button class="card" type="button" aria-pressed="false"><span class="face front"><span class="lbl">Question</span><span class="ct">How do light and far land work?</span></span><span class="face back"><span class="lbl">Answer</span><span class="ct">Light is a lookup, a shadow is one short extra walk, and far land is a 784-byte height map under fog.</span></span></button></li><li><button class="card" type="button" aria-pressed="false"><span class="face front"><span class="lbl">Question</span><span class="ct">Why not redraw everything, and where are the textures?</span></span><span class="face back"><span class="lbl">Answer</span><span class="ct">Sending a whole screen takes 32.8 ms, so only changed patches are redrawn. Textures are grown at start, never stored.</span></span></button></li><li><button class="card" type="button" aria-pressed="false"><span class="face front"><span class="lbl">Question</span><span class="ct">What if a frame is too slow? How do we know?</span></span><span class="face back"><span class="lbl">Answer</span><span class="ct">The governor drops detail a notch. The times here are a model; the real board has since run it at 30 frames a second.</span></span></button></li></ol>
+    <div class="cards-foot"><span class="val" id="flipped" role="status" aria-live="polite">Flipped 0 of 6</span><a class="cta" href="https://ifaka.github.io/lightkeep/">Play now</a><a class="cta second" href="/">Back to the game</a></div>
   </div>
 </section>
 </main>
 
-<footer class="foot" id="notify" data-mod="ending" data-nav="Notify" aria-labelledby="notify-h">
+<footer class="foot" id="notify" data-mod="ending" data-nav="Play" aria-labelledby="notify-h">
   <div class="bg" aria-hidden="true">
     <img class="px" src="/data/clips/ending.jpg" width="640" height="480" alt="" loading="lazy" decoding="async">
     <video muted playsinline preload="none" data-src="/data/clips/showreel.mp4" data-from="7.5" data-to="12"></video>
   </div>
   <div class="foot-in">
-    <h2 id="notify-h">Get notified.</h2>
-    <p>Be first to play. Launch news and the build log. Nothing else.</p>
-    <form id="notify-form" novalidate>
-      <label class="sr" for="notify-email">Your email</label>
-      <div class="row">
-        <input id="notify-email" type="email" autocomplete="email" placeholder="you@example.com">
-        <button type="submit">Get notified</button>
-      </div>
-    </form>
-    <p class="small">Opens your mail app. Nothing is sent from this page. No analytics, no cookies.</p>
+    <h2 id="notify-h">Play it now.</h2>
+    <p>Free, in your browser. Your world saves there.</p>
+    <div class="acts">
+      <a class="cta big" href="https://ifaka.github.io/lightkeep/">Play now</a>
+      <a class="cta second" href="https://github.com/IFAKA/lightkeep">Source on GitHub</a>
+    </div>
+    <p class="small">Want news of new versions? <a data-mailto href="#notify">Get news by email</a> (opens your mail app). No analytics, no cookies.</p>
     <p class="small"><a href="/">Back to the game</a></p>
     <p class="small">Type: Bricolage Grotesque (SIL OFL), and a pixel font drawn from the game&rsquo;s own letters.</p>
   </div>

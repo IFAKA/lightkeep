@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LIGHTKEEP: a block world that lives, for Pico-class handhelds. Not out yet.</title>
-<meta name="description" content="LIGHTKEEP is a block world that lives, made for Pico-class handhelds. Build a town, hold the night, walk a world that is made as you go. Recorded from the real game. Not out yet: be first to play.">
+<title>LIGHTKEEP: a block world that lives, for Pico-class handhelds. Free: play it in your browser.</title>
+<meta name="description" content="LIGHTKEEP is a block world that lives, made for Pico-class handhelds. Build a town, hold the night, walk a world that is made as you go. Recorded from the real game. Free and open source: play it in your browser.">
 <meta name="theme-color" content="#101018">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/data/clips/showreel.jpg" as="image" fetchpriority="high">
 <link rel="canonical" href="__SITE_URL__/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="LIGHTKEEP: a block world that lives, for Pico-class handhelds. Not out yet.">
-<meta property="og:description" content="Build a town, hold the night, walk a world that is made as you go. Recorded from the real game. Not out yet: be first to play.">
+<meta property="og:title" content="LIGHTKEEP: a block world that lives, for Pico-class handhelds. Free: play it in your browser.">
+<meta property="og:description" content="Build a town, hold the night, walk a world that is made as you go. Recorded from the real game. Free and open source: play it in your browser.">
 <meta property="og:url" content="__SITE_URL__/">
 <meta property="og:image" content="__SITE_URL__/og.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
@@ -28,7 +28,7 @@
   <nav aria-label="Sections"><ol id="nav"></ol></nav>
   <template id="nav-extra"><li><a href="/how">How it works</a></li></template>
   <button class="chip snd" type="button" data-sound aria-pressed="false" aria-label="Sound"><i aria-hidden="true"></i><span>Sound off</span></button>
-  <a class="notify" data-mailto href="#notify">Be first to play</a>
+  <a class="notify" href="https://ifaka.github.io/lightkeep/">Play now</a>
   <span class="progress" id="progress" aria-hidden="true"></span>
 </header>
 <audio id="theme" src="/audio/theme.m4a" preload="none" loop></audio>
@@ -40,10 +40,11 @@
     <h1 id="hero-h">LIGHTKEEP</h1>
     <p class="lede">A block world that lives.<br>Made for Pico-class handhelds.</p>
     <div class="acts">
-      <a class="cta big" data-mailto href="#notify">Be first to play</a>
+      <a class="cta big" href="https://ifaka.github.io/lightkeep/">Play now</a>
+      <a class="cta second" href="https://github.com/IFAKA/lightkeep/blob/main/docs/trailer.mp4">Watch the trailer</a>
       <button class="chip snd" type="button" data-sound aria-pressed="false" aria-label="Sound"><i aria-hidden="true"></i><span>Sound off</span></button>
     </div>
-    <p class="small">Not out yet. Recorded from the real game.</p>
+    <p class="small">Free, in your browser. Open source (MIT). Recorded from the real game.</p>
   </div>
   <div class="vis"><div class="fit" style="--ar:1.3333">
     <img id="hero-poster" class="px" src="/data/clips/showreel.jpg" width="640" height="480" alt="LIGHTKEEP: a walk through a block world as the day turns to night" fetchpriority="high" decoding="async">
@@ -131,31 +132,28 @@
       <li>Every frame and clip here is recorded from the game&rsquo;s own engine.</li>
       <li>Rays, steps and bytes are counted from real runs.</li>
       <li>The build refuses to go over 400&nbsp;KB of RAM.</li></ul></div>
-    <div class="pnl no"><h3>Not yet</h3><ul>
-      <li>No board has run the full game yet.</li>
-      <li>Times come from a model of the Pico&nbsp;2: 32.5&nbsp;ms for one still frame, against a 33.3&nbsp;ms target.</li>
-      <li>Not playable yet. PC version first on itch.io, Steam later.</li></ul></div>
+    <div class="pnl yes"><h3>On the real board</h3><ul>
+      <li>The full game runs on a real Pico&nbsp;2.</li>
+      <li>A whole night there: 99 of 100 frames take 32.9&nbsp;ms or less, under the 33.3&nbsp;ms of 30 frames a second.</li>
+      <li>Free to play now, in your browser. The code is open (MIT).</li></ul></div>
   </div>
 </section>
 </main>
 
 <!-- 7. ACT -->
-<footer class="foot" id="notify" data-mod="ending" data-nav="Notify" aria-labelledby="notify-h">
+<footer class="foot" id="notify" data-mod="ending" data-nav="Play" aria-labelledby="notify-h">
   <div class="bg" aria-hidden="true">
     <img class="px" src="/data/clips/ending.jpg" width="640" height="480" alt="" loading="lazy" decoding="async">
     <video muted playsinline preload="none" data-src="/data/clips/showreel.mp4" data-from="7.5" data-to="12"></video>
   </div>
   <div class="foot-in">
-    <h2 id="notify-h">Be first to play.</h2>
-    <p>Launch news and the build log. Nothing else.</p>
-    <form id="notify-form" novalidate>
-      <label class="sr" for="notify-email">Your email</label>
-      <div class="row">
-        <input id="notify-email" type="email" autocomplete="email" placeholder="you@example.com">
-        <button type="submit">Be first to play</button>
-      </div>
-    </form>
-    <p class="small">Not out yet. PC version first, on itch.io. Steam later. Opens your mail app; nothing is sent from this page. No analytics, no cookies.</p>
+    <h2 id="notify-h">Play it now.</h2>
+    <p>Free, in your browser. Your world saves there.</p>
+    <div class="acts">
+      <a class="cta big" href="https://ifaka.github.io/lightkeep/">Play now</a>
+      <a class="cta second" href="https://github.com/IFAKA/lightkeep">Source on GitHub</a>
+    </div>
+    <p class="small">No install, no account. Want news of new versions? <a data-mailto href="#notify">Get news by email</a> (opens your mail app). No analytics, no cookies.</p>
     <p class="fine">LIGHTKEEP is a working name. Type: Bricolage Grotesque (SIL OFL) and a pixel font drawn from the game&rsquo;s own letters. <a href="/how">How is this possible?</a></p>
   </div>
 </footer>
