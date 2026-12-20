@@ -6,7 +6,7 @@
  * input path, checking the rules: nothing is ever lost (the items on you and
  * in graves always add up), each thing goes back to its own slot, tools keep
  * their wear, what does not fit waits in the grave, up to three graves and a
- * fourth folds the oldest in, a grave is always where you can walk to and
+ * fourth makes none (you keep it all, no grave is merged or lost), a grave is always where you can walk to and
  * never keeps an edit, saves (old ones too) load, KEEP ITEMS, the race and
  * creative keep everything. Every frame is also checked like the selftest
  * (dirty-rect LCD == full render).
@@ -302,7 +302,7 @@ int main(int argc, char **argv)
     CHECK(grave_count() == 2 && graves[0].inv[0].id == SAND && graves[1].inv[2].id == BRICKS && inv_count(GLASS) == 2, "opened the middle grave");
     no_graves();
 
-    /* a fourth: the oldest one's things move into the new grave, nothing lost */
+    /* a fourth (PLAN 14g): no merge, no loss; the three older graves keep what they hold and you keep what you carried */
     for (int k = 0; k < 3; k++) {
         memset(P.inv, 0, sizeof P.inv);
         P.inv[k] = (slot_t){(uint8_t)(PAINT0 + k), (uint8_t)(10 + k), 0};
@@ -313,24 +313,11 @@ int main(int argc, char **argv)
     P.inv[5] = (slot_t){I_COAL, 4, 0};
     total += 4;
     die_at((float)px + 1.5f, (float)fy, (float)pz - 4.5f, false);
-    g = newest();
-    CHECK(grave_count() == 3 && get(o0x, o0y, o0z) == AIR, "still three graves, the oldest is gone");
-    CHECK(g->inv[5].id == I_COAL && g->inv[0].id == PAINT0 && g->inv[0].n == 10, "the new grave holds yours and the oldest one's things");
+    CHECK(grave_count() == 3 && get(o0x, o0y, o0z) == GRAVE && graves[0].inv[0].id == PAINT0 && graves[0].inv[0].n == 10 && graves[2].inv[2].n == 12,
+          "still three graves, the oldest keeps what it holds");
+    CHECK(P.inv[5].id == I_COAL && P.inv[5].n == 4 && !graves[0].inv[5].n && !graves[1].inv[5].n && !graves[2].inv[5].n, "what you carried stays on you");
     CHECK(all_items() == total, "nothing lost (%d, want %d)", all_items(), total);
-    CHECK(strstr(death_line(1), "OLDEST") && !death_line(2)[0], "and says so (%s)", death_line(1));
-    press(BTN_A);
-    no_graves();
-
-    /* a fourth that does not fit in one grave: what is left stays on you */
-    for (int k = 0; k < 3; k++) {
-        for (int i = 0; i < INV_N; i++) P.inv[i] = (slot_t){(uint8_t)(I_PICK1 + i % 3), 1, (uint16_t)(5 + i)};   /* 36 tools: no stacking */
-        die_at((float)px + 1.5f + 2 * k, (float)fy, (float)pz + 4.5f, true);
-    }
-    total = all_items() + 36;
-    for (int i = 0; i < INV_N; i++) P.inv[i] = (slot_t){I_SWORD1, 1, 9};
-    die_at((float)px + 1.5f, (float)fy, (float)pz - 4.5f, false);
-    CHECK(grave_count() == 3 && all_items() == total && items_in(P.inv) == 36, "full graves: the oldest one's 36 stay on you (%d on you)", items_in(P.inv));
-    CHECK(strstr(death_line(2), "DID NOT FIT"), "and says so (%s)", death_line(2));
+    CHECK(strstr(death_line(0), "FULL") && strstr(death_line(1), "KEEP") && !death_line(2)[0], "and says so (%s / %s)", death_line(0), death_line(1));
     press(BTN_A);
     no_graves();
     memset(P.inv, 0, sizeof P.inv);
@@ -498,7 +485,7 @@ int main(int argc, char **argv)
     CHECK(P.hp == 20 && fabsf(P.x - M.sx) < 0.01f && fabsf(P.z - M.sz) < 0.01f && grave_count() == 1 && same_inv(graves[0].inv, kit),
           "loaded alive at spawn, the grave kept (hp %d)", P.hp);
 
-    /* ---------- far away: a fourth grave clears the oldest outside the window ---------- */
+    /* ---------- far away: a fourth death leaves the oldest, outside the window, as it is ---------- */
     P.inv[1] = (slot_t){GLASS, 1, 0};
     die_at((float)px + 2.5f, (float)fy, (float)pz + 3.5f, true);
     P.inv[1] = (slot_t){GLASS, 1, 0};
@@ -513,10 +500,11 @@ int main(int argc, char **argv)
     total = all_items() + 4;
     P.inv[9] = (slot_t){I_WHEAT, 4, 0};
     die_at(P.x, P.y, P.z, false);
-    CHECK(grave_count() == 3 && !(graves[0].x == fgx && graves[0].z == fgz) && all_items() == total, "the far grave took the oldest one's things");
-    CHECK(!edit_find(fgx, fgy, fgz) || had, "the oldest grave's edit is gone (it had none before)");
-    press(BTN_A);                                          /* back at spawn: the old cell is air */
-    CHECK(get(fgx, fgy, fgz) == AIR, "the oldest grave is gone when you get back (%d)", get(fgx, fgy, fgz));
+    CHECK(grave_count() == 3 && graves[0].x == fgx && graves[0].z == fgz && P.inv[9].id == I_WHEAT && P.inv[9].n == 4 && all_items() == total,
+          "a fourth death far away: no new grave, the old one stays, you keep it all");
+    press(BTN_A);                                          /* back at spawn: the old grave is still there */
+    CHECK(get(fgx, fgy, fgz) == GRAVE, "the oldest grave is still there when you get back (%d)", get(fgx, fgy, fgz));
+    (void)had;
     P.yaw = 0;
     CHECK(where() && strstr(wa, "NEAREST OF 3 GRAVES"), "the hint: %s / %s", wa, wb);
 

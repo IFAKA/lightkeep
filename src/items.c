@@ -95,10 +95,10 @@ int break_frames(int b, int held, bool *drops)
 int block_drop(int b, uint32_t r, int *n)
 {
     *n = 1;
-    if (b == LEAVES) {                                     /* an apple in 20 (autumn: in 5), times wild_food_k */
+    if (b == LEAVES) {                                     /* an apple in APPLE_DEN, whatever the season or your hunger (PLAN 14e) */
         if (r % 12 == 0) return SAPLING;
-        uint32_t u = (r >> 8) & 0xFFFF, den = season_now() == AUTUMN ? 5 : 20;
-        return u * den * 256 < 65536u * (uint32_t)wild_food_k(food_stock()) ? I_APPLE : AIR;
+        uint32_t u = (r >> 8) & 0xFFFF;
+        return u * APPLE_DEN < 65536u ? I_APPLE : AIR;
     }
     if (b == GRASS && r % 6 == 0) return I_SEEDS;           /* sometimes seeds instead of dirt */
     return binfo[b].drop;
@@ -106,26 +106,20 @@ int block_drop(int b, uint32_t r, int *n)
 
 /* A ripe apple is a property of its leaf, not a roll at the break, so it can be drawn and found (render.c, the
  * food signs): a leaf holds one when its hash for this season is under the cut, the cut the blind roll's own odds
- * (block_drop: an apple in 20, autumn 5, times wild_food_k, of the 11 in 12 that are no sapling) at the stock as it
- * was at the last hour. A hungry world shows more apples, a fed one fewer; the snapshot keeps them from coming and
- * going as you eat. */
-static uint16_t apple_cut;
+ * (block_drop: an apple in APPLE_DEN, of the 11 in 12 that are no sapling), the same every hour. Each season a new crop. */
+static uint16_t apple_cut = (uint16_t)(65536u * 11 / (12 * APPLE_DEN));
 static uint8_t apple_salt;                  /* the season's: a new crop each season */
-static uint32_t apple_hr = ~0u;
 void apple_set(uint32_t hour)
 {
-    if (hour == apple_hr) return;
-    apple_hr = hour;
+    (void)hour;
     apple_salt = (uint8_t)season_now();
-    uint32_t den = season_now() == AUTUMN ? 5 : 20, c = 256u * 11 * (uint32_t)wild_food_k(food_stock()) / (den * 12);
-    apple_cut = (uint16_t)(c > 65535 ? 65535 : c);
 }
 bool leaf_apple(int x, int y, int z)
 {
     return (hash4(x, y, z, 97 + apple_salt) & 0xFFFF) < apple_cut;
 }
 uint32_t apple_sig(void) { return apple_cut | (uint32_t)apple_salt << 16; }
-size_t food_ram(void) { return sizeof apple_cut + sizeof apple_salt + sizeof apple_hr; }
+size_t food_ram(void) { return sizeof apple_cut + sizeof apple_salt; }
 
 /* Food on hand, in points: the stomach and every food carried (raw meat at what it gives raw). */
 int food_stock(void)
@@ -135,32 +129,14 @@ int food_stock(void)
     return f;
 }
 
-/* Wild food's odds (apples from leaves, a boar's meat), in 256ths: 2^((30 - stock) / 6), from 4x down to 1/16x.
- * Hunger takes 2 points a minute in play, about 30 a day: the stock settles where supply x k = demand, at
- * 30 + 6 log2(supply / demand), so foraging twice as hard buys 6 points more, not twice the food; from half the
- * demand to 4x it, the stock stays in 10 .. 45, 8x at 48 (build/food). Farms are left alone: a farm is a plan, its yield sure. */
-int wild_food_k(int stock)
-{
-    static const uint16_t frac[FOOD_HALF] = {256, 287, 323, 362, 406, 456};   /* 256 x 2^(i/6) */
-    int e = FOOD_TARGET - stock;
-    if (e >= 2 * FOOD_HALF) return 1024;
-    if (e <= -4 * FOOD_HALF) return 16;
-    int w = e >= 0 ? e / FOOD_HALF : -((-e + FOOD_HALF - 1) / FOOD_HALF), i = e - w * FOOD_HALF;
-    return w >= 0 ? frac[i] << w : frac[i] >> -w;
-}
-
-/* A boar's meat: 1 to 3, times wild_food_k (rounded at random by r's high bits; 0 when the stock is high). */
-int wild_meat(uint32_t r)
-{
-    int n = 1 + (int)(r % 3);
-    return (n * wild_food_k(food_stock()) + (int)((r >> 8) & 255)) >> 8;
-}
+/* A boar's meat: 1 to 3, always (PLAN 14e: no odds from your stock). */
+int wild_meat(uint32_t r) { return 1 + (int)(r % 3); }
 
 int tool_max(int id)
 {
     int t = items[id].tier;
     if (items[id].kind == K_COAT) return t == 1 ? 30 : t == 2 ? 60 : 110;   /* the bites it takes (lightkeep.c player_hurt) */
-    return items[id].kind < K_PICK ? 0 : t == 1 ? 60 : t == 2 ? 132 : t == 3 ? 250 : 475;   /* x1.9 a step; gem 475 */
+    return items[id].kind < K_PICK ? 0 : t == 1 ? 120 : t == 2 ? 264 : t == 3 ? 500 : 950;   /* x1.9 a step, all doubled (PLAN 14d); gem 950 */
 }
 
 /* A hit's damage at full charge and the frames to charge it (Minecraft's attack speed: a swing too soon

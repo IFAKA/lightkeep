@@ -124,8 +124,6 @@ $(call tool,meadow,t,$(LKT_) checks/hal_meadow.c)
 $(call tool,whole,t,$(LKT_) checks/hal_whole.c)
 # build/pets: the pets' bond (mobs.c)
 $(call tool,pets,t,$(LKT_) checks/hal_pets.c)
-# build/food: wild food (items.c wild_food_k): the stock settles in its band however hard the player forages
-$(call tool,food,t,$(LKT_) checks/hal_food.c)
 # build/hunger [dir]: the food signs (lightkeep.c food_signs, items.c leaf_apple): a hungry player sees where food is; apples drawn are the roll's odds
 $(call tool,hunger,t,$(LKT_) checks/hal_hunger.c)
 # build/fish: fish and fishing (fish.c): bites by spot, hour and cold, rises, sizes by depth, skill over chance, the fight, food
@@ -259,12 +257,12 @@ $(call tool,isomap,map,$(LKT_) checks/hal_isomap.c,-lz)
 
 
 BINS := dev sdl-lk-dev headless-lk headless-lk-night sdl-lk shots doors grave title gov gov-night chunk chunkcave places marker arrive \
-        names diary trail report night craft whole pets food hunger fish otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon bow eclipse aurora plants trees seasons walk chain farm storm bodies fauna flora sound caves balance \
+        names diary trail report night craft whole pets hunger fish otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon bow eclipse aurora plants trees seasons walk chain farm storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles framecap mockland worldrec textures clips
 $(call bins,$(BINS))
 
 LK_CHECKS := light headless-lk headless-lk-night caves shots doors grave title gov gov-night chunk chunkcave places marker arrive names balance diary trail \
-        report night craft tiles sound whole pets food hunger fish otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon bow eclipse aurora plants trees seasons walk chain farm storm bodies fauna flora cores
+        report night craft tiles sound whole pets hunger fish otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon bow eclipse aurora plants trees seasons walk chain farm storm bodies fauna flora cores
 
 
 all: headless-lk

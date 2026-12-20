@@ -25,11 +25,9 @@ int  tool_max(int id);
 int  break_frames(int b, int held, bool *drops);
 int  block_tool(int b);                           /* the tool kind that digs it fastest (K_PICK, K_AXE, K_SHOVEL, K_NONE) */
 int  block_drop(int b, uint32_t r, int *n);
-#define FOOD_TARGET 30                                /* wild_food_k: the stock it steers to (a day of hunger), */
-#define FOOD_HALF   6                                 /* and the points over it that halve the odds */
-int  food_stock(void);                                /* the stomach and the food carried, in points */
-int  wild_food_k(int stock);                          /* wild food's odds, in 256ths (16 .. 1024) */
-void apple_set(uint32_t hour);                        /* the ripe apples' share from the stock, once a game hour (and on a new hour key) */
+#define APPLE_DEN   11                                /* an apple in this many leaves that are no sapling: fixed (PLAN 14e; the year's average) */
+int  food_stock(void);                                /* the stomach and the food carried, in points (the tally's, and the hunger sign) */
+void apple_set(uint32_t hour);                        /* the season's crop of ripe apples (the share is fixed), once a game hour */
 bool leaf_apple(int x, int y, int z);                 /* this leaf holds a ripe apple: drawn on it, given when it breaks */
 uint32_t apple_sig(void);                             /* changes when the apples shown change */
 size_t food_ram(void);

@@ -464,7 +464,7 @@ static void kill(mob_t *m, bool by_player)
         int n = wild_meat(hash4(ffloor(m->x), 0, ffloor(m->z), 93)) >> mob_young(m), got = n ? n - inv_add(I_RAW_MEAT, n) : 0;
         char a[24];
         ui_fmt(a, sizeof a, "+%d %s", got, items[I_RAW_MEAT].name);
-        if (!n) toast("NO MEAT ON THIS ONE", "YOU CARRY PLENTY OF FOOD");   /* the stock is high: the wild gives less */
+        if (!n) toast("NO MEAT ON THIS ONE", "IT IS TOO YOUNG");   /* a young one gives half: none of 1 */
         else toast(got ? a : "INVENTORY FULL", got < n ? "SOME MEAT WAS LOST" : NULL);
         tally_wild(n > 0);
         if (got) food_got(FS_MEAT);
@@ -474,7 +474,7 @@ static void kill(mob_t *m, bool by_player)
         eco_killed(ffloor(m->x), ffloor(m->z), EK_HUNTER, m->gene);
         tally_kill(MOB_FOX); trail(TK_KILL, MOB_FOX);
         if (m->pad0 & 8) {                                      /* a den's hunter fell: what it had laid by in its den is there */
-            int n = (den_cache(ffloor(m->x), ffloor(m->z)) * wild_food_k(food_stock()) + 128) >> 8, got = n ? n - inv_add(I_RAW_MEAT, n) : 0;
+            int n = den_cache(ffloor(m->x), ffloor(m->z)), got = n ? n - inv_add(I_RAW_MEAT, n) : 0;
             if (n) {
                 char a[24];
                 ui_fmt(a, sizeof a, "+%d %s", got, items[I_RAW_MEAT].name);
@@ -853,7 +853,7 @@ static void wary(mob_t *m, uint32_t frame, float dx, float dz, float d2, float p
     if (m->pad2 & 127) { *sp = 0; m->mx = dx; m->mz = dz; }   /* head up, facing you, still */
 }
 
-/* A hunter that could take you (LIFE.md 12, life.h): its window tonight, widened by its pack, its hunger and the moon's hungry week, holds your
+/* A hunter that could take you (LIFE.md 12, life.h): its window tonight, widened by its pack and its hunger, holds your
    70 kg, and its boldness (eco_bold) plus its hunger reaches LIFE_ATTACK_BOLD; a small or timid one is an ordinary fox and keeps off. */
 #define HARM_MIN_KG  25.0f                 /* under this no pack, however hungry, reaches 70 kg (life_takes): not asked */
 #define HARM_SEE     22.0f                 /* blocks: it watches from here */
@@ -864,9 +864,9 @@ static bool hunter_harm(const mob_t *m)
 {
     float kg = kind_kg(m->gene);
     if (kg < HARM_MIN_KG) return false;
-    int cx = ffloor(m->x), cz = ffloor(m->z), ph = moon_phase();
+    int cx = ffloor(m->x), cz = ffloor(m->z);
     bool spring = (m->pad0 & 8) && season_at(cx, cz, -1) == SPRING;
-    float hu = life_hunger(spring, eco_count(cx, cz, EK_GRAZER), ph);
+    float hu = life_hunger(spring, eco_count(cx, cz, EK_GRAZER));
     return life_takes(kg, LIFE_PLAYER_KG, life_pack(eco_count(cx, cz, EK_HUNTER)), hu) && life_drive(eco_bold(cx, cz), hu);
 }
 
@@ -876,22 +876,21 @@ static bool hunter_mind(mob_t *m, uint32_t frame, float dx, float dz, float d2, 
     float see = nh ? NH_SEE : HARM_SEE;
     if (d2 > see * see || m->flee || P.hp <= 0 || CREATIVE() || S.nights == NIGHTS_NONE || (m->pad0 & 4)) return false;
     if (!nh && (kind_kg(m->gene) < HARM_MIN_KG || !hunter_harm(m))) return false;
-    bool woken = m->pad0 & 32;                                  /* (woken in its den: provoked, no hour and no moon asked) */
-    int ph = moon_phase(), n = m->pad2 & 127;
-    float inv = isqrt_f(d2 + 0.001f), dark_h = life_dark_hours(ph);
+    bool woken = m->pad0 & 32;                                  /* (woken in its den: provoked, no hour asked) */
+    int n = m->pad2 & 127;
+    float inv = isqrt_f(d2 + 0.001f);
     int pack = nh ? 1 : life_pack(eco_count(ffloor(m->x), ffloor(m->z), EK_HUNTER));
-    if (nh) { if (!mood.night) { m->pad2 = 0; return false; } }
-    else if (!woken) {
-        if (!mood.night) { m->pad2 = 0; return false; }
-        int L = LK_DAY_LEN, ns = night_start(), hs = (int)M.tod >= ns ? (int)M.tod - ns : (int)M.tod + L - ns, hr = (int)M.tod / (L / 24) + 1;
+    if (!mood.night) { m->pad2 = 0; return false; }              /* never in the day: a woken den hunter too (PLAN 14c) */
+    if (!nh && !woken) {
+        int L = LK_DAY_LEN, hr = (int)M.tod / (L / 24) + 1;
         if (m->best != (float)hr) {                              /* each game hour it decides again whether it comes */
             m->best = (float)hr;
-            if (life_comes(ph, (float)hs * 24.0f / (float)L, (int)(hash4((int)M.day, hr, ffloor(m->x), ffloor(m->z)) & 255))) m->pad0 |= 128;
+            if (life_comes((int)(hash4((int)M.day, hr, ffloor(m->x), ffloor(m->z)) & 255))) m->pad0 |= 128;
             else m->pad0 &= (uint8_t)~128;
         }
         if (!(m->pad0 & 128)) { m->pad2 = 0; return false; }
     }
-    int arg = (int)(dark_h > 0) << 3 | (pack - 1) << 4;
+    int arg = (pack - 1) << 4;                                   /* (bit 3, the moon's dark hours, is never set now) */
     bool lit = mood.night && light_at(ffloor(P.x), ffloor(P.y + 0.5f), ffloor(P.z)) >= LIFE_LIGHT_OFF;
     if (lit) {                                                   /* your light drives it back: it goes off and does not come again this hour */
         m->pad2 = 0; trail(TK_HARM, 3 | arg);

@@ -1,9 +1,9 @@
 /*
  * hal_hunger.c - test host for LIGHTKEEP's food signs (lightkeep.c food_signs, items.c leaf_apple, render.c apple_px):
  * a hungry player with nothing to eat sees where food is, shown and never told. Checks, each against its model:
- *   odds     the share of leaves holding a ripe apple is the blind roll's odds (block_drop: an apple in 20, autumn 5,
- *            times wild_food_k, of the 11 in 12 that are no sapling) at a hungry, a starting and a full stock: the
- *            food economy (build/food) is the same, only now it can be seen; more apples the hungrier
+ *   odds     the share of leaves holding a ripe apple is the blind roll's odds (block_drop: an apple in APPLE_DEN, of the
+ *            11 in 12 that are no sapling) at a hungry, a starting and a full stock, in every season: PLAN 14e fixed
+ *            them (they no longer rise with hunger or autumn), so the three shares are the same
  *   honest   a leaf drawn with an apple gives one when broken, a plain leaf never does
  *   on/off   the signs come on hungry (stomach 13 or less) with less than an apple's worth in the bag, never fed,
  *            never with food carried, never in creative; they go once there is food in the bag
@@ -78,10 +78,9 @@ static void bag(int apples, int mush)
 static uint32_t hour_key = 1000;
 static void apples_now(void) { apple_set(hour_key++); }     /* the hour's snapshot taken now */
 
-static double model_share(void)                             /* the blind roll's apple odds at the stock now */
+static double model_share(void)                             /* the blind roll's apple odds: fixed */
 {
-    double den = season_now() == AUTUMN ? 5 : 20, c = 256.0 * 11 * wild_food_k(food_stock()) / (den * 12);
-    return (c > 65535 ? 65535 : c) / 65536.0;
+    return 11.0 / (12.0 * APPLE_DEN);
 }
 static double leaf_share(int n)
 {
@@ -166,7 +165,7 @@ int main(int argc, char **argv)
     toast_clear();
     mobs_clear();
 
-    /* ---------- odds: the apples on the leaves are the blind roll's, more the hungrier ---------- */
+    /* ---------- odds: the apples on the leaves are the blind roll's, the same at any stock ---------- */
     {
         static const int stomach[3] = {6, 20, 20}, carried[3] = {0, 0, 6};   /* hungry, the start, full with 6 apples carried */
         double sh[3];
@@ -179,14 +178,12 @@ int main(int argc, char **argv)
             CHECK(fabs(got - p) <= 4 * sd + 1.0 / N, "stock %d: the apple leaves' share is the roll's odds (%.4f, model %.4f)", food_stock(), got, p);
             CHECK(fabs(got - bl) <= 4 * sqrt(2.0) * sd + 2.0 / N, "stock %d: as many apples as the blind roll gave (%.4f, %.4f)", food_stock(), got, bl);
         }
-        CHECK(sh[0] > sh[1] && sh[1] > sh[2], "more apples the hungrier (%.3f, %.3f, %.3f)", sh[0], sh[1], sh[2]);
+        double sd = sqrt(model_share() * (1 - model_share()) / N);
+        CHECK(fabs(sh[0] - sh[1]) <= 6 * sd && fabs(sh[1] - sh[2]) <= 6 * sd, "the same apples at any stock (%.4f, %.4f, %.4f)", sh[0], sh[1], sh[2]);
         P.food = 6; bag(0, 0);
         uint32_t k0 = apple_sig();
-        apple_set(hour_key - 1);                                /* the same hour again: no new snapshot */
-        P.food = 20; bag(9, 0); apple_set(hour_key - 1);
-        CHECK(apple_sig() == k0, "the apples hold through the hour as the stock changes");
-        apples_now();
-        CHECK(apple_sig() != k0, "a new hour takes the stock anew");
+        P.food = 20; bag(9, 0); apples_now();
+        CHECK(apple_sig() == k0, "the apples do not change as the stock changes");
     }
 
     /* ---------- on and off ---------- */

@@ -160,7 +160,7 @@ static void lines(char l[DEV_LINES][28])
             float dx = mobs[i].x - P.x, dz = mobs[i].z - P.z;
             near += dx * dx + dz * dz < 32.0f * 32.0f;
         }
-    int hunger = (int)(life_hunger(false, eco_count(x, z, EK_GRAZER), p) * 100.0f + 0.5f);
+    int hunger = (int)(life_hunger(false, eco_count(x, z, EK_GRAZER)) * 100.0f + 0.5f);
     char a[16], b[16];
     ui_fmt(l[0], 28, "%s %u  %s MOON", mood.night ? "NIGHT" : "DAY", (unsigned)M.day, moon);
     ui_fmt(l[1], 28, "FOOD %d  MICE %d", eco_food(x, z), eco_mice(x, z));

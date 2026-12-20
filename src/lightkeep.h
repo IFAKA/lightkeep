@@ -328,8 +328,8 @@ void drop_unheld(int x, int y, int z);     /* a torch, plant or door with nothin
  * air: from the ground), never the spawn point. Breaking or using it gives it
  * all back, each thing to the slot it was in when that slot is free, tools
  * with their wear; what does not fit stays until there is room. Up to
- * MAX_GRAVES at once, oldest first: one more moves the oldest one's things
- * into the new grave. Nothing is ever lost. A grave never keeps an edit: gone,
+ * MAX_GRAVES at once, oldest first, each keeping what it holds (PLAN 14g): with
+ * that many, a death makes no new grave and you keep it all. Nothing is ever lost. A grave never keeps an edit: gone,
  * its cell is as before. They are saved after the edits (older saves have none). */
 typedef struct { int16_t x, z; uint8_t y, on, edit, pad; slot_t inv[INV_N]; } grave_t;   /* edit: the cell had one before */
 #define MAX_GRAVES 3

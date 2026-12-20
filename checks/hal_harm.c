@@ -1,10 +1,10 @@
 /*
- * hal_harm.c - harm from hunters by the window, the pack, the hunger, the boldness and the moon (mobs.c hunter_mind, life.h, LIFE.md 12).
+ * hal_harm.c - harm from hunters by the window, the pack, the hunger, and the boldness (mobs.c hunter_mind, life.h, LIFE.md 12).
  * (build/hunt is the fox's check; this is the hunter that could take you.)
  *
  *   window   a lone hunter of 30-50 kg never harms (0 harms), a pack of the same does; a small one never, pack or none
  *   boldness a timid pack (boldness gene low) never closes in, a bold one does
- *   moon     harm in the nights 2-4 days after full is 2 to 5 times that of the nights round full (R8, Packer et al. 2011)
+ *   (the moon band, 2-5x harm 2-4 days after full, is gone: PLAN 14f, no moon changes the danger)
  *   light    with a light at your feet no hunter closes in, and each is driven off (TK_HARM 3)
  *   signs    every bite is preceded by the hunter watching (TK_HARM 0) and following (1), and at least 2 s go between
  *   night    no Gloom (no creature a cell did not make, PLAN 17.5 2): through the game's own spawn a timid land's hunters never bite, a bold land's hungry pack does; a
@@ -134,13 +134,8 @@ int main(void)
     CHECK(life_takes(50, 70, life_pack(128), 0) && life_takes(40, 70, life_pack(128), 1) && life_takes(30, 70, life_pack(255), 0), "a pack of 30-50 kg does not");
     CHECK(!life_takes(8, 70, LIFE_PACK_MAX, 1), "an 8 kg pack takes 70 kg");
 
-    /* the moon's days: the full moon at svc_day full0 + 29.53 k */
-    int full0 = -1;
-    for (int d = 9000; d < 9040 && full0 < 0; d++) { svc_day = (uint32_t)d; int a = (int)life_moon_age(moon_phase()); if (a == 0 && life_moon_age(moon_phase()) < 0.5f) full0 = d; }
-    CHECK(full0 > 0, "no full moon found in 40 days");
-
     /* ---------- the window: a lone hunter, a pack, a small one ---------- */
-    svc_day = (uint32_t)full0 + 3;                             /* the dark evenings: the most chances */
+    svc_day = 9003;                                            /* (any day: the moon no longer changes the danger) */
     res_t lone = {0}, pack = {0}, small = {0}, timid = {0}, bold = {0};
     lone.lead_min = pack.lead_min = small.lead_min = timid.lead_min = bold.lead_min = 1 << 30;
     for (int row = 0; row < 4; row++) {
@@ -164,24 +159,8 @@ int main(void)
     CHECK(pack.watched > 0 && pack.followed > 0, "no signs given (%d watched, %d followed)", pack.watched, pack.followed);
     CHECK(pack.lead_min >= 180, "a bite came after %d frames (3 s of signs asked)", pack.lead_min);
 
-    /* ---------- the moon: nights 2-4 days after full against the nights round it ---------- */
-    int around = 0, after = 0, na = 0, nb = 0;
-    for (int d = full0 - 2; d <= full0 + 8; d++) {
-        svc_day = (uint32_t)d;
-        float age = life_moon_age(moon_phase());
-        bool near_full = age < 1.5f || age > 28.0f, in24 = age >= 2.0f && age < 5.0f;
-        if (!near_full && !in24) continue;
-        int b = 0;
-        for (int row = 0; row < 3; row++) { res_t a = night(128, g50, 220, false, row); b += a.bites; }
-        if (near_full) { around += b; na++; } else { after += b; nb++; }
-    }
-    float ra = na ? (float)around / (float)na : 0, rb = nb ? (float)after / (float)nb : 0;
-    printf("moon: %.1f bites a night round full (%d nights), %.1f in days 2-4 after (%d nights), ratio %.2f\n", ra, na, rb, nb, ra > 0 ? rb / ra : 99.0f);
-    CHECK(na >= 2 && nb >= 2, "nights found: %d round full, %d after", na, nb);
-    CHECK(rb >= 2 * ra && rb <= 6 * ra + 1, "the week after full is %.2f x the nights round full (R8: 2 to 4 times, band 2 to 6)", ra > 0 ? rb / ra : 99.0f);
-
     /* ---------- light ---------- */
-    svc_day = (uint32_t)full0 + 3;
+    svc_day = 9003;
     cells(128, g50, 128, 220);
     set_block(sx + 1, gy, sz, TORCH);
     tod = (uint32_t)(night_start() + LK_DAY_LEN / 12);

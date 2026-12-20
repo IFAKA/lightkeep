@@ -142,7 +142,7 @@ static void play(run_t *r, int policy, int seed, bool wolves)
                             float kg = kind_kg(m->gene); int cx = ffloor(m->x), cz = ffloor(m->z);
                             if (kg >= 25.0f) {
                                 r->big++;
-                                float hu = life_hunger(false, eco_count(cx, cz, EK_GRAZER), moon_phase());
+                                float hu = life_hunger(false, eco_count(cx, cz, EK_GRAZER));
                                 if (life_takes(kg, LIFE_PLAYER_KG, life_pack(eco_count(cx, cz, EK_HUNTER)), hu) && life_drive(eco_bold(cx, cz), hu)) r->harmful++;
                             }
                         }

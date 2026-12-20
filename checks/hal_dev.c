@@ -124,7 +124,7 @@ int main(int argc, char **argv)
     step(0, true);                                                 /* the last frame, drawn */
     if (shotp) shot(shotp);
     int cx = hx + 8, cz = hz;
-    float hunger = life_hunger(false, eco_count(cx, cz, EK_GRAZER), moon_phase());
+    float hunger = life_hunger(false, eco_count(cx, cz, EK_GRAZER));
     if (report) {
         printf("clock: day %u tod %u of %d (dusk at %d), moon %d/1024 (512 full)\n", (unsigned)M.day, (unsigned)M.tod, L, night_start(), moon_phase());
         printf("store cell: your food %d units, hunters %d (128 the usual), boldness %d (%d needed), hunger %.2f, mice %d\n",

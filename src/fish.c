@@ -553,17 +553,16 @@ bool fish_use(bool pressed, bool held, bool usable)
     return false;
 }
 
-int fish_keep(int gene, uint32_t r)       /* 1 + a fish per kg (at most 4), times wild_food_k as a boar's meat */
+int fish_keep(int gene)                   /* 1 + a fish per kg (at most 4), whatever your stock (PLAN 14e) */
 {
     int n = 1 + (int)fish_kg(gene);
-    if (n > 4) n = 4;
-    return (n * wild_food_k(food_stock()) + (int)(r & 255)) >> 8;
+    return n > 4 ? 4 : n;
 }
 
 static void landed(void)
 {
     float kg = fish_kg(F.gene);
-    int g = (int)(kg * 1000), kept = fish_keep(F.gene, roll(9));
+    int g = (int)(kg * 1000), kept = fish_keep(F.gene);
     bool stolen = small_otter_takes(ffloor(F.fx), ffloor(F.fz), kg);   /* an otter at this water takes the landed fish (LIFE.md 9 step 8b) */
     bool best = !stolen && g > fish_best_g;
     if (best) fish_best_g = (uint16_t)(g > 65535 ? 65535 : g);

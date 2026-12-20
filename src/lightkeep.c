@@ -744,7 +744,7 @@ static void wear(void)
         toast("YOUR TOOL BROKE", items[s->id].name);
         s->n = 0; s->id = 0;
         sfx(SFX_TOOL_BREAK);
-    }
+    } else if (s->dur == tool_max(s->id) / 10) toast("YOUR TOOL IS WEARING OUT", items[s->id].name);   /* answer (a use just wore it; once, as dur only falls) */
 }
 void tool_wear(int n) { while (n-- > 0 && held_slot()->n) wear(); }
 

@@ -270,7 +270,7 @@ static void tally_report(void)
 
     uint32_t fm = 0;
     for (int b = 0; b < 8; b++) fm += fs[b];
-    if (fm) {                                              /* wild_food_k steers the stock to 30; the band is 10 .. 45 (build/food) */
+    if (fm) {                                              /* the odds are fixed (PLAN 14e); the stock is only shown */
         static const char *const bin[8] = {"0-9", "10-19", "20-29", "30-39", "40-45", "46-59", "60-79", "80+"};
         printf("\nFOOD ON HAND       ");
         for (int b = 0; b < 8; b++) printf("%6s", bin[b]);

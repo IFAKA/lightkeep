@@ -1,13 +1,14 @@
 /*
  * graves.c - a death leaves a grave where it happened, holding what was carried (the grave section of
  * lightkeep.h says the rules); the death screen's line, and the way back to the newest grave.
+ * The only rule (PLAN 14g): the newest grave holds all you carried, older ones keep what they hold; with MAX_GRAVES
+ * graves already, there is no new one and you keep it all.
  */
 #include "lightkeep.h"
 
 grave_t graves[MAX_GRAVES];
-enum { D_KEEP, D_RACE, D_NOTHING, D_GRAVE, D_MERGED, D_NO_ROOM };
+enum { D_KEEP, D_RACE, D_NOTHING, D_GRAVE, D_NO_ROOM, D_FULL };
 static int  death_how;                                     /* what the death screen says */
-static bool death_spill;                                   /* merged: some of the oldest grave's things stayed on you */
 
 int grave_count(void) { int n = 0; while (n < MAX_GRAVES && graves[n].on) n++; return n; }
 
@@ -26,10 +27,10 @@ const char *death_line(int i)
     case D_RACE: return i == 0 ? "YOU KEEP YOUR ITEMS" : i == 1 ? "THE RACE CLOCK KEEPS GOING" : "";
     case D_NOTHING: return i == 0 ? "YOU HAD NOTHING TO LOSE" : "";
     case D_NO_ROOM: return i == 0 ? "NO ROOM FOR A GRAVE THERE" : i == 1 ? "YOU KEEP YOUR ITEMS" : "";
+    case D_FULL: return i == 0 ? "YOUR GRAVES ARE FULL" : i == 1 ? "YOU KEEP YOUR ITEMS" : "";
     }
     if (i == 0) return "YOUR THINGS ARE IN A GRAVE";
-    if (i == 2) return death_how == D_MERGED && death_spill ? "SOME DID NOT FIT: YOU KEEP THEM" : "";
-    if (death_how == D_MERGED) return "WITH YOUR OLDEST GRAVE'S THINGS";
+    if (i == 2) return "";
     if (n < 2) return "WHERE YOU FELL: GO GET THEM";
     ui_fmt(b, sizeof b, "YOU HAVE %d GRAVES TO VISIT", n);
     return b;
@@ -38,7 +39,7 @@ const char *death_line(int i)
 bool grave_new(int *x, int *y, int *z)             /* the grave this death made (the newest one) */
 {
     int n = grave_count();
-    if ((death_how != D_GRAVE && death_how != D_MERGED) || !n) return false;
+    if (death_how != D_GRAVE || !n) return false;
     *x = graves[n - 1].x; *y = graves[n - 1].y; *z = graves[n - 1].z;
     return true;
 }
@@ -147,35 +148,21 @@ static void grave_remove(int i)
 void grave_make(void)
 {
     death_how = M.mode == MODE_DAILY ? D_RACE : D_KEEP;
-    death_spill = false;
     if (M.mode != MODE_SURVIVAL || S.keep_items) return;
     bool any = false;
     for (int i = 0; i < INV_N; i++) any |= P.inv[i].n != 0;
     int x, y, z;
     death_how = !any ? D_NOTHING : D_NO_ROOM;              /* nothing on you: no grave */
+    if (any && grave_count() == MAX_GRAVES) { death_how = D_FULL; return; }   /* the older ones keep what they hold: you keep it all */
     if (!any || !grave_spot(&x, &y, &z)) return;           /* no room: you keep it all */
-    slot_t old[INV_N];
-    bool merge = grave_count() == MAX_GRAVES;
-    if (merge) {                                           /* the oldest one's things come to the new grave */
-        memcpy(old, graves[0].inv, sizeof old);
-        grave_remove(0);
-        if (!grave_spot(&x, &y, &z)) x = -BORDER_XZ - 1;   /* (it only frees cells: cannot happen) */
-    }
     int n = grave_count();
-    bool had = x >= -BORDER_XZ && edits_have(x, y, z);
-    if (x < -BORDER_XZ || !set_block(x, y, z, GRAVE)) {    /* cannot happen either: then it all stays on you */
-        if (merge) for (int i = 0; i < INV_N; i++) if (old[i].n) inv_put(P.inv, &old[i]);
-        return;
-    }
+    bool had = edits_have(x, y, z);
+    if (!set_block(x, y, z, GRAVE)) return;                /* cannot happen: it all stays on you */
     grave_t *g = &graves[n];
     g->x = (int16_t)x; g->y = (uint8_t)y; g->z = (int16_t)z; g->on = 1; g->edit = had;
-    memcpy(g->inv, P.inv, sizeof g->inv);                  /* torches off the oldest grave came along */
+    memcpy(g->inv, P.inv, sizeof g->inv);
     memset(P.inv, 0, sizeof P.inv);
-    if (merge) {
-        for (int i = 0; i < INV_N; i++)
-            if (old[i].n && inv_put(g->inv, &old[i])) { P.inv[i] = old[i]; death_spill = true; }   /* stays on you */
-    }
-    death_how = merge ? D_MERGED : D_GRAVE;
+    death_how = D_GRAVE;
 }
 
 /* Break or use: each thing back to its own slot if that is free, then anywhere; the rest waits. */

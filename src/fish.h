@@ -53,7 +53,7 @@ size_t fish_size(void);
 bool   fish_save(void);
 void   fish_load(bool there);
 void   fish_ring_at(float x, float z, int big);   /* (tests) a rise there */
-int    fish_keep(int gene, uint32_t r);   /* raw fish kept from a landed one (the wild food rule) */
+int    fish_keep(int gene);   /* raw fish kept from a landed one (the wild food rule) */
 int    fish_gene(int d, uint32_t h);   /* a fish's size at depth d, by the dice h */
 void   fish_hook_at(float x, float z, int gene);   /* (tests) a fish of that size on the line there */
 bool   fish_square(int gx, int gz, int slot, int *x, int *z, int *gene);   /* (tests) the fish seen in a 2x2 grid square, its

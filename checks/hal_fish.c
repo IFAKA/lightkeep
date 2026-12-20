@@ -382,36 +382,18 @@ int main(int argc, char **argv)
         CHECK(a >= 4 * b && a >= 8, "skill lands 4 times or more what chance does (%d, %d)", a, b);
     }
 
-    /* ---------- food ---------- */
+    /* ---------- food: a fish keeps what its size says (PLAN 14e: no hunger or stock in it) ---------- */
     {
-        bool ok = true;
-        static const double es[] = {0.5, 1, 2, 4};
-        for (int e = 0; e < 4; e++) {
-            memset(P.inv, 0, sizeof P.inv);
-            P.food = 20;
-            double catch_ = 0, sum = 0; int n = 0, band = 0;
-            for (int t = 1; t <= 4 * 3600; t++) {
-                if (t % 30 == 0 && P.food) P.food--;
-                while (P.food <= 16) {                     /* eat a cooked fish */
-                    int i = 0;
-                    while (i < INV_N && !(P.inv[i].n && P.inv[i].id == I_COOKED_FISH)) i++;
-                    if (i == INV_N) break;
-                    P.food += items[I_COOKED_FISH].food;
-                    if (P.food > 20) P.food = 20;
-                    if (--P.inv[i].n == 0) P.inv[i].id = 0;
-                }
-                /* a fish of depth 3 (about 1.3 kept at the target): e times what hunger takes */
-                for (catch_ += es[e] / 30.0 / (1.3 * items[I_COOKED_FISH].food); catch_ >= 1; catch_--) {
-                    int k = fish_keep(fish_gene(3, rnd()), rnd());
-                    if (k) inv_add(I_COOKED_FISH, k);
-                }
-                if (t > 3600 && t % 60 == 0) { int f = food_stock(); sum += f; n++; if (f >= 10 && f <= 45) band++; }
-            }
-            printf("food: fish at %.1fx what hunger takes: the stock %.1f, in 10 .. 45 %d%% of minutes\n", es[e], sum / n, band * 100 / n);
-            if (sum / n < 10 || sum / n > 45 || band * 100 < n * 80) ok = false;
+        int lo = 99, hi = 0, big = 0;
+        for (int i = 0; i < 2000; i++) {
+            int g = fish_gene(3, rnd()), k = fish_keep(g);
+            CHECK(k == fish_keep(g), "the same fish keeps the same (%d)", k);
+            if (k < lo) lo = k;
+            if (k > hi) hi = k;
+            big += k > 1;
         }
-        CHECK(ok, "fish as the only food: the stock stays in 10 .. 45");
-        memset(P.inv, 0, sizeof P.inv);
+        printf("food: a fish of depth 3 keeps %d .. %d portions, %d%% more than one\n", lo, hi, big / 20);
+        CHECK(lo >= 1 && hi <= 4 && big > 0, "a kept fish is 1 to 4 portions and the big ones give more (%d .. %d)", lo, hi);
     }
 
     /* ---------- screen, and the pictures ---------- */
