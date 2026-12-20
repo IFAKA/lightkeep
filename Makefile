@@ -45,7 +45,7 @@ V_govn  = -DLK_START_TOD='(LK_DAY_LEN*17/20)' $(V_gov)
 V_tmf   := -DTEST_MENU_BUTTONS -DSVC_FLASHSIM $(V_t)
 V_tf    := -DSVC_FLASHSIM $(V_ts)
 # the measuring build (src/measure.c) on the Mac: build/measure
-V_meas  := -DLK_MEASURE $(V_t)
+V_meas  := -DLK_MEASURE $(V_tf)
 # keyboard + mouse mapped onto the two sticks (SDL_STICKS), plus any gamepad
 V_lksdl := -DSDL_STICKS $(LKD) $(LKW) $(LK) $(SDLC)
 # make sdl-lk DEV=1: the window game with creative (own objects; the shipping ones stay)
@@ -174,7 +174,7 @@ $(call tool,first,t,$(LKT_) checks/hal_first.c)
 $(call tool,stuck,t,$(LKT_) checks/hal_stuck.c)
 
 # build/measure: the board's measuring run (src/measure.c, pico/CMakeLists.txt LK_MEASURE) on the Mac's clock; about 65 s. Not in the checks: ./board-measure.sh --test
-$(call tool,measure,meas,$(LKT_) checks/hal_measure.c)
+$(call tool,measure,meas,$(LKT_) $(CP)core/flashstore.c checks/hal_measure.c)
 
 # build/dev: one night or camp in real survival, fast (./dev.sh run; src/dev.c). Not in the checks: a developer tool
 $(call tool,dev,t,$(LKT_) checks/hal_dev.c)

@@ -1684,6 +1684,7 @@ void game_update(const input_t *in)
     else if (scr == SC_PLAY) play_update(in);
     else menu_update(in);
     if (in_world && frame % TARGET_FPS == 0) play_clock_tick();
+    diary_flush(false);                                    /* (a periodic record's stores, one a frame: diary.c) */
     shown_tick();
     render_season(season_shown());
     render_wet(climate_ground_wet());

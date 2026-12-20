@@ -31,15 +31,38 @@ static float    px, py, pz;
 static int      prev_hp = -1;
 static uint16_t prev[DV_LIT + 1];          /* the session's counts a second ago */
 
-static void put(void)
+static uint8_t  pend;                      /* the stores a periodic record still waits for, one a frame (diary_flush): bit 0 the diary, 1 the tally, 2 the trail */
+static uint32_t pend_hold, pend_f;         /* no store before this call of diary_flush (a call a frame) */
+
+static void put_diary(void)
 {
-    if (!R.seq) R.seq = next_seq++;
     size_t off = (size_t)((R.seq - 1) % DIARY_N) * sizeof R;
     if (off > svc_blob_size(DIARY_BLOB)) return;           /* (a gap: never, unless the blob was cut) */
     if (svc_blob_write(DIARY_BLOB, off, &R, sizeof R) && svc_blob_sync(DIARY_BLOB) && R.seq > (uint32_t)count_)
         count_ = R.seq < DIARY_N ? (int)R.seq : DIARY_N;
-    tally_put(R.seq);
-    trail_flush();                                       /* the tally beside it (tally.c) */
+}
+
+/* Each store is a flash sector written, and with no erased sector ready it first erases one (about 40 ms on the board): the three
+   of a record in one frame made an update of 190 ms (board runs 1 and 4: 4 erases + a frame). So one store a frame: the 3 stores are 3 frames, each with at most the 1 erase of its own (TRIED.md). */
+#define STORE_GAP_F 1
+void diary_flush(bool all)
+{
+    pend_f++;
+    while (pend) {
+        if (!all && pend_f < pend_hold) return;
+        if (pend & 1) { put_diary(); pend &= (uint8_t)~1u; }
+        else if (pend & 2) { tally_put(R.seq); pend &= (uint8_t)~2u; }
+        else { trail_flush(); pend &= (uint8_t)~4u; }
+        pend_hold = pend_f + STORE_GAP_F;
+        if (!all) return;
+    }
+}
+
+static void put(void)                                  /* now, all three (a visit's end, a menu's answer) */
+{
+    if (!R.seq) R.seq = next_seq++;
+    pend = 7;
+    diary_flush(true);
 }
 
 void diary_init(void)
@@ -139,7 +162,7 @@ void diary_tick(void)
     tally_tick();
     trail_tick();
 
-    if (R.secs == 5 || R.secs % 60 == 30) { fill(); put(); }
+    if (R.secs == 5 || R.secs % 60 == 30) { fill(); if (!R.seq) R.seq = next_seq++; pend = 7; }   /* (stored by diary_flush, a frame each) */
 }
 
 void diary_end(int how)
