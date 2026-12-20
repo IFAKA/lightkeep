@@ -943,6 +943,19 @@ static bool delver_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, flo
     return true;
 }
 
+/* A hunter whose way to you is water while you ride a raft walks the edge to and fro instead (PLAN 13c): it waits on
+   the shore, never swims out. In the water already, it turns back to land. */
+static void shore_pace(const mob_t *m, uint32_t frame, float *wx, float *wz, float *sp)
+{
+    bool in = get(ffloor(m->x), ffloor(m->y + 0.3f), ffloor(m->z)) == WATER;
+    if (in) { *wx = -*wx; *wz = -*wz; *sp = 0.06f; return; }
+    float ax = m->x + *wx * 1.2f, az = m->z + *wz * 1.2f;
+    int ay = ffloor(m->y - 0.5f);
+    if (get(ffloor(ax), ay, ffloor(az)) == WATER || get(ffloor(ax), ay + 1, ffloor(az)) == WATER) {
+        float t = *wx; *wx = -*wz; *wz = t; *sp = (frame >> 6) & 1 ? 0.04f : -0.04f;
+    }
+}
+
 static bool hunter_mind(mob_t *m, uint32_t frame, float dx, float dz, float d2, float *wx, float *wz, float *sp)
 {
     bool nh = m->pad0 & NH_FLAG;                                /* a night's hunter (night_spawn): it comes for you every night, sized for it */
@@ -978,9 +991,11 @@ static bool hunter_mind(mob_t *m, uint32_t frame, float dx, float dz, float d2, 
         if (n == HARM_FOLLOW) { sfx_at(SFX_GROWL, m->x, m->y + 1.0f, m->z); ping_at(PING_HUNT, m->x, m->y + 1.0f, m->z); trail(TK_HARM, 1 | arg); }
         if (d2 > HARM_RING * HARM_RING) { *wx = dx * inv; *wz = dz * inv; *sp = 0.06f; }   /* follows at a distance */
         else { *wx = dx * inv; *wz = dz * inv; *sp = 0; }                                    /* and watches */
+        if (raft_safe()) shore_pace(m, frame, wx, wz, sp);
         return true;
     }
     *wx = dx * inv; *wz = dz * inv; *sp = d2 > 0.8f ? 0.09f : 0;
+    if (raft_safe()) { shore_pace(m, frame, wx, wz, sp); return true; }   /* you ride a raft: it paces the shore */
     if (d2 < 1.1f && !m->cd && P.y + 1.0f > m->y && P.y < m->y + 1.6f) {
         player_hurt(S.nights == NIGHTS_GENTLE ? 1 : 3, dx * inv, dz * inv, HC_BITE);
         trail(TK_HARM, 2 | arg);

@@ -383,7 +383,7 @@ void player_hurt(int dmg, float kx, float kz, int cause)
     if (CREATIVE() || P.hp <= 0 || P.hurt_t) return;
     if (P.coat.n && cause == HC_BITE) dmg = coat_cut(dmg, kx, kz);
     if (dmg <= 0) return;
-    if (cause == HC_BITE && raft_safe()) return;             /* patch: a rider is not bitten (hunters swim to it; a mobs.c hook would make them pace the shore) */
+    if (cause == HC_BITE && raft_safe()) return;             /* a rider is not bitten: hunters pace the shore (mobs.c hunter_mind); this guards a raft drifted against land */
     hearts_hit(P.hp);
     tally_hurt(cause, dmg < P.hp ? dmg : P.hp, dmg >= P.hp);
     trail(dmg >= P.hp ? TK_DIED : TK_HURT, cause | trail_where());
