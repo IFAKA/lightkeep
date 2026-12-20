@@ -267,6 +267,7 @@ typedef struct {
 #include "diary.h"
 #include "tally.h"
 #include "dev.h"
+#include "measure.h"
 
 /* ---------- game flow and player (lightkeep.c) ---------- */
 extern int cur_slot;                       /* world slot being played, -1 = not saved */
