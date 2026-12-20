@@ -1032,7 +1032,7 @@ bool world_spawn_step(int budget)
             }
             budget--;
             int h = height_at(sp.sx, 0);
-            if (h <= SEA + 2 || h > 36 || climate_zone0(sp.sx, 0) != Z_PLAIN || sp.fail[sp.sx & 7] >= sp.sx + 8 || cave_mouth(sp.sx, 0)) { sp.sx++; continue; }   /* plains: temperate, open; (an earlier start's scan met the land's end past the points this one would pass: it ends there too) */
+            if (h <= SEA + 2 || h > 36 || climate_zone0(sp.sx, 0) != Z_PLAIN || sp.fail[sp.sx & 7] >= sp.sx + 8 || (!spawn_plain_only && cave_mouth(sp.sx, 0))) { sp.sx++; continue; }   /* plains: temperate, open; (an earlier start's scan met the land's end past the points this one would pass: it ends there too) */
             if (sp.first < 0) sp.first = sp.sx;
             if (!spawn_plain_only && sp.relaxed < 2) {      /* 0: flat with a tree near; 1: flat (a tree is planted); 2: any plain one, as before PLAN 19.8 */
                 if (sp.sx - sp.first > (sp.relaxed ? 2 * SPAWN_TREE_SPAN : SPAWN_TREE_SPAN)) { sp.relaxed++; sp.sx = sp.first; sp.d = 0; for (int r = 0; r < 8; r++) sp.fail[r] = -1; continue; }
