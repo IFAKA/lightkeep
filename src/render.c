@@ -1107,6 +1107,10 @@ static void add_sprite(const mob_t *m)
         uint8_t *q = gen_px[slot];
         for (int i = 0, n = g.w * g.h; i < n; i += 2) q[i >> 1] = (uint8_t)(raw[i] | (i + 1 < n ? raw[i + 1] << 4 : 0));
         a = &g; px = q; nib = true;
+        if (m->type == MOB_FOX && !m->pet && m->pad3 == 1) {      /* a delver (mobs.c): pale as a root, no eye to show (no eye-shine below), a shade darker below */
+            static const uint8_t pal[6][3] = {{214, 208, 194}, {234, 230, 220}, {214, 208, 194}, {170, 164, 152}, {190, 184, 172}, {140, 138, 140}};
+            memcpy(g.rgb, pal, sizeof pal);
+        }
     } else px = fixed_px(fixed_of(m->type), frame);
     bool profile = false;
     if (m->type == 0 && (m->mx != 0 || m->mz != 0)) {        /* the player: front, back or side by where the camera is */
@@ -1160,7 +1164,7 @@ static void add_sprite(const mob_t *m)
     bool glow = m->pet && M.pets[m->pet - 1].bond >= BOND_GLOW && lvl < 4;   /* a close pet glows faintly in the dark */
     if (glow) lvl = 4;
     int eye = -1;
-    if (drawn && m->type == MOB_FOX && !m->pet && (m->pad0 & 64) && !m->dying && (m->pad2 & 127) && lvl < 4) {   /* a night's hunter watching you from the dark (PLAN 19.7): its eyes shine, the growl's sign */
+    if (drawn && m->type == MOB_FOX && !m->pet && (m->pad0 & 64) && m->pad3 != 1 && !m->dying && (m->pad2 & 127) && lvl < 4) {   /* a night's hunter watching you from the dark (PLAN 19.7): its eyes shine, the growl's sign */
         g.rgb[2][0] = 255; g.rgb[2][1] = 226; g.rgb[2][2] = 96; eye = 2;
     }
     set_pal(&v, a, lvl, fog, m->hurt != 0 || (m->dying && !mob_old(m)), eye);

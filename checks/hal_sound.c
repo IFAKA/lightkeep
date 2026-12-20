@@ -78,7 +78,7 @@ static const uint8_t sfx_cat[NSFX] = {
     [SFX_SWIM] = STP, [SFX_STREAM] = AMB,
     [SFX_YIP] = CRE, [SFX_WINGS] = CRE, [SFX_SCOLD] = CRE,
     [SFX_PLIP] = CRE, [SFX_PLUNK] = ACT, [SFX_REEL] = STP, [SFX_CAST] = ACT, [SFX_SNAP] = ACT, [SFX_FROG] = AMB,
-    [SFX_HERON] = CRE, [SFX_BAT] = AMB, [SFX_DRIP] = AMB, [SFX_CAVECRIK] = AMB, [SFX_HOLLOW] = AMB,
+    [SFX_HERON] = CRE, [SFX_BAT] = AMB, [SFX_DRIP] = AMB, [SFX_CAVECRIK] = AMB, [SFX_HOLLOW] = AMB, [SFX_RUMBLE] = AMB,
 };
 
 static void wav(const char *path, const int16_t *s, int n)

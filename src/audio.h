@@ -27,7 +27,7 @@ enum {
     SFX_PLIP, SFX_PLUNK, SFX_REEL, SFX_CAST, SFX_SNAP,   /* fishing (fish.c): a rise or a nibble; the take; the reel's click; a cast; the line breaking */
     SFX_FROG,                                    /* the ambience: a frog calling from water near on a warm night (small.c small_pond) */
     SFX_HERON, SFX_BAT,                          /* a heron's croak (small.c: flushed, or at dusk); a bat's ticks and wing flutter (small.c, at night) */
-    SFX_DRIP, SFX_CAVECRIK, SFX_HOLLOW,          /* under the ground (cave_ambience): a drip, a cave cricket's chirps, the air's tone at a mouth */
+    SFX_DRIP, SFX_CAVECRIK, SFX_HOLLOW, SFX_RUMBLE,         /* under the ground (cave_ambience): a drip, a cave cricket's chirps, the air's tone at a mouth; the ground's low rumble before a delver night (mobs.c) */
     NSFX
 };
 void sfx_block(int b, int what, uint32_t r);   /* a block's own sound: what 0 dig, 1 break, 2 place; r: a little variety */

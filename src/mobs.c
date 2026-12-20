@@ -253,13 +253,39 @@ int mob_slot(int need)
 bool night_hunt = true;                    /* tests of the cells' own life turn the night's hunters off */
 static uint8_t nh_night_n, nh_bites, nh_lit;   /* the night's number (the day it began), the bites and the drives-off of its hunters */
 static bool nh_met;                        /* a night's hunter watched you tonight */
+static bool dv_night, dv_came;             /* tonight is a delver night; a delver rose tonight */
 static int nh_wait, nh_had;                /* night_spawn: calls to wait before the next comes, and how many were here last call */
+
+/* The DELVER (PLAN 12, nights that differ): a second night kind, on 1 night in 3 from the third (by the seed and the day, no save data). It replaces one of
+   the night's hunters, the land's fox body made low, pale and eyeless (render.c add_sprite); it rises out of the ground 12-18 blocks off, leaving a gravel
+   block where it came up, and hunts by sound: it goes to you only while you make noise (a dig, a place, a swing, a hurt, a pace faster than a slow walk),
+   loses you after DV_EAR frames of quiet and wanders. Light does not drive it off; a block over you is dug through, one block in DV_DIG frames. Marked by
+   pad3 = 1 (and NH_FLAG: it is counted, blown back and sent off at dawn as the night's hunter is). Signs first: at dusk the ground rumbles and dust rises. */
+#define DV_BRACE     0.15f                 /* a delver is a heavy digger: a blow moves it little (a hunter 0.36) */
+#define DV_FLAG      1                     /* pad3 of a fox: a delver */
+#define DV_EAR       (3 * TARGET_FPS)      /* frames it follows a noise */
+#define DV_HEAR      25.0f                 /* blocks it hears you from */
+#define DV_RISE      30                    /* frames it takes to come up (pad2 counts them) */
+#define DV_DIG       (3 * TARGET_FPS)      /* frames to dig through one block over you */
+#define DV_SPEED     0.09f                 /* its pace, a hunter's */
+#define DV_TK        64                    /* TK_HARM arg bit: this one is a delver's (0 rose, 1 the dusk rumble, 2 bit you) */
+int mobs_delver_force = -1;
+static int dv_ear;                         /* frames left of following the last noise */
+static uint8_t dv_bites;                   /* its bites tonight */
+void mobs_noise(void) { dv_ear = DV_EAR; }
+static bool dv_pick(void)
+{
+    if (CREATIVE() || S.nights != NIGHTS_NORMAL || !night_hunt) return false;
+    if (mobs_delver_force >= 0) return mobs_delver_force == 1;
+    return nh_night_n >= 3 && hash4((int)M.seed, (int)nh_night_n, 3, 211) % 3 == 0;
+}
 
 static int nh_want(void)                   /* how many stalk you tonight: 1, from the third night 2, from the sixth 3 (gentle: 1) */
 {
     if (!night_hunt || CREATIVE() || S.nights == NIGHTS_NONE || !mood.night || P.hp <= 0) return 0;
     int ps = sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));
-    if (ps != 0 && (P.y < SEA - 4 || ps > SKY_R)) return 0;       /* you deep in a cave: it has no way to you */
+    if (ps != 0 && (P.y < SEA - 4 || (ps > SKY_R && !dv_night))) return 0;       /* you deep in a cave: it has no way to you (a delver digs: a roof does not stop it) */
+    if (ps > SKY_R) return 1;                                     /* under a roof on a delver night: only the delver comes (a hunter cannot reach you) */
     return S.nights == NIGHTS_GENTLE || nh_night_n < 3 ? 1 : nh_night_n < 6 ? 2 : 3;
 }
 
@@ -267,14 +293,16 @@ static bool night_spawn(uint32_t frame, int free_i)
 {
     int want = nh_want(), have = 0;
     if (!want) { nh_wait = NH_FIRST / 40; nh_had = 0; return false; }
-    for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_FOX && (mobs[i].pad0 & NH_FLAG) && !mobs[i].pet && !mobs[i].dying) have++;
+    int dvh = 0;
+    for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_FOX && (mobs[i].pad0 & NH_FLAG) && !mobs[i].pet && !mobs[i].dying) { have++; dvh += mobs[i].pad3 == DV_FLAG; }
+    bool dv = dv_night && !dvh && have == want - 1;                   /* a delver night: the last of the night's hunters is one */
     if (have < nh_had) nh_wait = NH_AGAIN / 40;                         /* one is gone: the next takes its time */
     nh_had = have;
     if (nh_wait) { nh_wait--; return false; }
     if (have >= want) return false;
     for (int t = 0; t < 4; t++) {                                 /* a place 16-21 blocks off, where it can stand */
         uint32_t r = hash4((int)frame, t, 5, 197);
-        float a = (float)(r & 1023) * (2 * PI_F / 1024), d = 16.0f + (float)((r >> 10) % 6);
+        float a = (float)(r & 1023) * (2 * PI_F / 1024), d = (dv ? 12.0f : 16.0f) + (float)((r >> 10) % (dv ? 7 : 6));
         int x = ffloor(P.x + fcos(a) * d), z = ffloor(P.z + fsin(a) * d);
         if (!in_window(x, z)) continue;
         int y = colh[col_of(x, z)];
@@ -288,6 +316,12 @@ static bool night_spawn(uint32_t frame, int free_i)
         m->body = (uint8_t)(1 + kind_trait_in(MOB_FOX, m->gene, m->home, eco_body(x, z, 2)));
         m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
         m->pad0 = NH_FLAG;
+        if (dv) {                                                 /* it rises: a gravel block where it came up, the ground's rumble, dust */
+            m->pad3 = DV_FLAG; m->body = (uint8_t)(1 + 200);        /* (plan 5: the low stalker's body, pale in render.c) */
+            if (get(x, y - 1, z) != GRAVEL) set_block(x, y - 1, z, GRAVEL);
+            sfx_at(SFX_RUMBLE, m->x, m->y, m->z); fx_break(x, y - 1, z, GRAVEL);
+            dv_came = true; nh_met = true; trail(TK_HARM, 0 | DV_TK);
+        }
         nh_wait = NH_GAP / 40; nh_had = have + 1;
         return true;
     }
@@ -494,7 +528,7 @@ void mob_hit(int i, int dmg, float dx, float dz)
 {
     mob_t *m = &mobs[i];
     m->kx = dx * 0.35f; m->kz = dz * 0.35f; m->vy = 0.22f;
-    if (m->type == MOB_FOX && (m->pad0 & NH_FLAG)) { m->kx *= NH_BRACE; m->kz *= NH_BRACE; }   /* a night's hunter keeps its feet */
+    if (m->type == MOB_FOX && (m->pad0 & NH_FLAG)) { float br = m->pad3 == DV_FLAG ? DV_BRACE : NH_BRACE; m->kx *= br; m->kz *= br; }   /* a night's hunter keeps its feet */
     if (m->pet) { m->kx = m->kz = 0; m->vy = 0.15f; sfx_at(SFX_BOOP, m->x, m->y + 0.5f, m->z); return; }   /* pets: a boop */
     if (m->type == MOB_BUNNY) { m->flee = (uint8_t)kind_flee(m->type, m->gene); m->vy = 0.25f; call(m, 0); return; }   /* a small one: too quick to strike */
     m->hp -= dmg;
@@ -870,6 +904,45 @@ static bool hunter_harm(const mob_t *m)
     return life_takes(kg, LIFE_PLAYER_KG, life_pack(eco_count(cx, cz, EK_HUNTER)), hu) && life_drive(eco_bold(cx, cz), hu);
 }
 
+/* A delver: it goes to you while you make noise, and only then. False: it backs off after a blow, or it is dawn (fox_mind's flee). */
+static bool delver_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float d2, float *wx, float *wz, float *sp)
+{
+    if (m->flee || P.hp <= 0 || CREATIVE() || S.nights == NIGHTS_NONE || !mood.night) return false;
+    float inv = isqrt_f(d2 + 0.001f);
+    if (m->pad2 < DV_RISE) { m->pad2++; *wx = *wz = 0; *sp = 0; return true; }       /* coming up out of the ground */
+    if (dv_ear > 0 && d2 < DV_HEAR * DV_HEAR) {
+        *wx = dx * inv; *wz = dz * inv; *sp = d2 > 0.8f ? DV_SPEED : 0;
+        if (d2 < 2.25f && m->y > P.y + 0.9f) {                                       /* you are under it: it digs down, a block in a few seconds */
+            *sp = 0;
+            if (++m->pad4 >= DV_DIG) {                                                /* (pad4: a fox has no age; stuck is reset by every step) */
+                m->pad4 = 0;
+                int by = ffloor(m->y) - 1;                                       /* the layer under its whole width */
+                if (by > 0) for (int k = 0; k < 4; k++) {
+                    int bx = ffloor(m->x + (k & 1 ? 0.4f : -0.4f)), bz = ffloor(m->z + (k & 2 ? 0.4f : -0.4f));
+                    if (get(bx, by, bz) != AIR) set_block(bx, by, bz, AIR);
+                }
+            }
+        }
+        if (d2 < 1.1f && !m->cd && P.y + 1.0f > m->y && P.y < m->y + 1.6f) {
+            player_hurt(S.nights == NIGHTS_GENTLE ? 1 : 3, dx * inv, dz * inv, HC_BITE);
+            trail(TK_HARM, 2 | DV_TK);
+            if (nh_bites < 255) nh_bites++;
+            if (dv_bites < 255) dv_bites++;
+            m->cd = 30;
+        }
+        return true;
+    }
+    if (m->think-- <= 0) {                                                           /* lost you: it wanders */
+        uint32_t r = hash4((int)frame, i, 6, 99);
+        m->think = 40 + (int)(r % 80);
+        float a = (float)(r >> 8 & 1023) * (2 * PI_F / 1024);
+        bool walk = (r >> 20) % 3 > 0;
+        m->mx = walk ? fcos(a) : 0; m->mz = walk ? fsin(a) : 0;
+    }
+    *wx = m->mx; *wz = m->mz; *sp = 0.03f;
+    return true;
+}
+
 static bool hunter_mind(mob_t *m, uint32_t frame, float dx, float dz, float d2, float *wx, float *wz, float *sp)
 {
     bool nh = m->pad0 & NH_FLAG;                                /* a night's hunter (night_spawn): it comes for you every night, sized for it */
@@ -933,7 +1006,8 @@ static void fox_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float 
         }
         if (!(m->pad0 & 16)) { m->pad0 |= 16; trail(TK_CAVE, 1 | (season_at(ffloor(m->x), ffloor(m->z), -1) == WINTER ? DS_ASLEEP : DS_OUT) << 2 | harm << 4 | (m->gene >> 5) << 5); }
     }
-    if (hunter_mind(m, frame, dx, dz, d2, wx, wz, sp)) return;
+    if (m->pad3 == DV_FLAG && (m->pad0 & NH_FLAG) && delver_mind(m, i, frame, dx, dz, d2, wx, wz, sp)) return;
+    if (!(m->pad3 == DV_FLAG) && hunter_mind(m, frame, dx, dz, d2, wx, wz, sp)) return;
     if (m->flee || (d2 < FOX_SHY * FOX_SHY && P.hp > 0)) {    /* away from you */
         if (m->flee) m->flee--;
         float inv = isqrt_f(d2 + 0.001f);
@@ -993,9 +1067,11 @@ static void dawn_card(void)
     int ripe;
     world_crops_take(&ripe);
     ui_fmt(a, sizeof a, "DAY %u: NIGHT %u SURVIVED", M.day, M.day > 1 ? M.day - 1 : 1);
-    if (nh_bites >= 10) ui_fmt(b, sizeof b, "A HUNTER BIT YOU MANY TIMES");   /* (the count stops at 255: it never wraps to a small number) */
+    if (dv_bites) ui_fmt(b, sizeof b, dv_bites > 1 ? "A DELVER BIT YOU %d TIMES" : "A DELVER BIT YOU ONCE", (int)dv_bites);
+    else if (nh_bites >= 10) ui_fmt(b, sizeof b, "A HUNTER BIT YOU MANY TIMES");   /* (the count stops at 255: it never wraps to a small number) */
     else if (nh_bites) ui_fmt(b, sizeof b, nh_bites > 1 ? "A HUNTER BIT YOU %d TIMES" : "A HUNTER BIT YOU ONCE", (int)nh_bites);
     else if (nh_lit) ui_fmt(b, sizeof b, "YOUR LIGHT DROVE IT OFF");
+    else if (dv_came) ui_fmt(b, sizeof b, "A DELVER CAME, NO BITES");
     else if (nh_met) ui_fmt(b, sizeof b, "A HUNTER CAME, NO BITES");
     else ui_fmt(b, sizeof b, "NO HUNTER CAME NEAR");
     if (ripe) ui_fmt(c, sizeof c, ripe > 1 ? "%d CROPS RIPENED" : "A CROP RIPENED", ripe);
@@ -1009,7 +1085,7 @@ static void dawn_card(void)
 bool night_wake(void)
 {
     if (CREATIVE() || S.nights == NIGHTS_NONE || P.hp <= 0) return false;
-    if (!nh_open) { nh_bites = nh_lit = 0; nh_met = false; int r; world_crops_take(&r); }   /* (slept at dusk, before the dark: nothing of the day counts) */
+    if (!nh_open) { nh_bites = nh_lit = dv_bites = 0; nh_met = dv_came = dv_night = false; int r; world_crops_take(&r); }   /* (slept at dusk, before the dark: nothing of the day counts) */
     dawn_card();
     nh_open = false;
     return true;
@@ -1027,10 +1103,15 @@ void mobs_update(uint32_t frame)
     if (pace > 1.6f) pace = 1.6f;
     if ((P.x - lx) * (P.x - lx) + (P.z - lz) * (P.z - lz) > 1e-4f || P.hp <= 0) { still = 0; tricked = 0; } else still++;
     lx = P.x; lz = P.z;
+    if (mv2 > 0.08f * 0.08f && !P.flying) mobs_noise();        /* a pace faster than a slow walk is heard (a sneak is 0.043 a frame, a walk 0.143) */
+    if (dv_ear > 0) dv_ear--;
     bool dark = sky_S <= 3 || sky_at(ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z)) > 2;   /* night, or under ground */
     int rain = climate_wet();
     if (mood.night != nh_was) {                                /* a night begins: its number; it ends: how it went (TK_HARM 4) */
-        if (mood.night) { nh_night_n = (uint8_t)(M.day > 255 ? 255 : M.day); nh_bites = nh_lit = 0; nh_met = false; nh_open = true; int r; world_crops_take(&r); }
+        if (mood.night) {
+            nh_night_n = (uint8_t)(M.day > 255 ? 255 : M.day); nh_bites = nh_lit = dv_bites = 0; nh_met = dv_came = false; nh_open = true;
+            dv_night = dv_pick();
+            if (dv_night) { sfx(SFX_RUMBLE); fx_break(ffloor(P.x), ffloor(P.y) - 1, ffloor(P.z), GRAVEL); trail(TK_HARM, 1 | DV_TK); }   /* the sign: the ground rumbles, dust rises at your feet */ int r; world_crops_take(&r); }
         else if (nh_open && P.hp > 0 && !CREATIVE() && S.nights != NIGHTS_NONE) { nh_open = false; dawn_card(); }
         else nh_open = false;
         if (!mood.night && nh_met && P.hp > 0 && !CREATIVE()) trail(TK_HARM, 4 | (nh_bites > 3 ? 3 : nh_bites) << 3 | (nh_lit > 0) << 5 | (nh_night_n > 3 ? 3 : nh_night_n < 1 ? 0 : nh_night_n - 1) << 6);
@@ -1277,4 +1358,4 @@ uint32_t mobs_sig(void)
     return h;
 }
 
-size_t mobs_ram(void) { return sizeof mobs + sizeof mobs_calls + sizeof tension + sizeof hunt_stage + sizeof hunt_n + sizeof hunt_pack + sizeof hunt_seen + sizeof rain_night + sizeof moon_night + sizeof wave_log + sizeof wave_hold + sizeof nh_night_n + sizeof nh_bites + sizeof nh_lit + sizeof nh_met + sizeof nh_was + sizeof nh_open + sizeof nh_wait + sizeof nh_had + sizeof night_hunt; }
+size_t mobs_ram(void) { return sizeof mobs + sizeof mobs_calls + sizeof tension + sizeof hunt_stage + sizeof hunt_n + sizeof hunt_pack + sizeof hunt_seen + sizeof rain_night + sizeof moon_night + sizeof wave_log + sizeof wave_hold + sizeof nh_night_n + sizeof nh_bites + sizeof nh_lit + sizeof nh_met + sizeof nh_was + sizeof nh_open + sizeof nh_wait + sizeof nh_had + sizeof night_hunt + sizeof dv_ear + sizeof dv_night + sizeof dv_came + sizeof dv_bites + sizeof mobs_delver_force; }

@@ -309,6 +309,7 @@ static const snd_t SND[NSFX] = {
     [SFX_FROG] = {C_AMB, 0, -25},
     [SFX_HERON] = {C_CREATURE, 0, -25},         [SFX_BAT] = {C_AMB, 0, -34},                 [SFX_DRIP] = {C_AMB, 0, -41},
     [SFX_CAVECRIK] = {C_AMB, 0, -18},           [SFX_HOLLOW] = {C_AMB, F_PITCHED, -34},
+    [SFX_RUMBLE] = {C_AMB, 0, -16},
 };
 
 /* The settings' levels: 0 OFF, 1 HIGH (what ON was, so old saves keep it), 2 LOW, 3 MID. */
@@ -676,6 +677,10 @@ static void recipe(int id)
         break;
     case SFX_CAVECRIK:                                   /* a cricket's chirps from the dark (true crickets stridulate at 2-8 kHz, ~5: a pure tone pulsed ~30 a second), three or so */
         cricket(4300, 30, 2.2f, 0.0f, 360, 1500, 0, 150);
+        break;
+    case SFX_RUMBLE:                                     /* the ground moving far under you: thunder's low-passed rolls (no tone: a little speaker has none under 300 Hz) and a growl's 75 Hz pulses, slow and rough */
+        gust(1100, 500, 700, 5200, 500, 0, 300); gust(900, 450, 900, 4600, 330, 700, 600);
+        grains(300, 700, 9.0f, 0.4f, 1.0f, 22, 0.9f, 500, 300, 100, 100); grains(260, 600, 7.0f, 0.4f, 1.0f, 22, 0.9f, 500, 250, 1000, 100);
         break;
     case SFX_HOLLOW:                                     /* air across a mouth: a breath swelling and fading with a faint pipe tone in the key's tonic */
         end_log2 = -2.0f;
@@ -1056,8 +1061,14 @@ int music_test_piece(bool night, bool tense, uint32_t seed)   /* compose one now
 bool music_playing(void) { return p_on; }
 
 /* ---------- sounds ---------- */
+static bool made_by_you(int id)                      /* a sound you make (a delver hears it: mobs.c mobs_noise); footsteps are heard by pace, not here */
+{
+    return id <= SFX_PLACE || id == SFX_HURT || id == SFX_MOB_HURT || id == SFX_SWING || (id >= SFX_DIG_STONE && id <= SFX_ORE_GEM) || (id >= SFX_DIG_GRASS && id <= SFX_BREAK_ICE);
+}
+
 static void play(int id, float gain, float far)
 {
+    if (made_by_you(id)) mobs_noise();
     if (id < 0 || id >= NSFX || !(SND[id].cat == C_CUE ? S.music : S.sound)) { cur.pitch = 1.0f; cur.deg = 0; return; }
     const snd_t *d = &SND[id];
     cur.mus = 0; cur.pri = cat_pri[d->cat]; cur.duck = (d->flags & F_DUCK) != 0; cur.pitched = (d->flags & F_PITCHED) != 0;

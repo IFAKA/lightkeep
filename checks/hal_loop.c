@@ -156,7 +156,7 @@ static void play(run_t *r, int policy, int seed, bool wolves)
             int sw = -1, sf = -1, sb = -1, bites = 0;
             for (uint32_t i = t0; i < t1; i++) {
                 trail_ev_t e = {0};
-                if (trail_ev(i, &e) != TK_HARM) continue;
+                if (trail_ev(i, &e) != TK_HARM || (e.arg & 64)) continue;   /* (64: a delver's event, mobs.c DV_TK; this check is the hunters') */
                 int st = e.arg & 7;
                 if (st == 0) { on = true; if (sw < 0) sw = (int)(i - t0); }
                 if (st == 1) { on = true; if (sf < 0) sf = (int)(i - t0); }
