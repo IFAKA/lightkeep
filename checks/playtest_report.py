@@ -10,7 +10,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Targets: minutes of play at which each first must be done (PLAN 19.8 table, rows 0-1, 1-3, 3-5, 3-5, 5-7; the same
 # numbers as table_end in checks/hal_first.c). Night 1 survived and the first dawn: PLAN 19.2 "Decisive number" (3 of 3).
 TARGET_MIN = [("wood", "G_LOG", 1), ("table", "G_TABLE", 3), ("pick", "G_PICK1", 5), ("stone", "G_STONE", 5), ("torch", "G_TORCH", 7)]
-HINTS = ["wood", "craft", "stone", "dusk"]   # TK_HINT arg & 3 (stuck.c)
+HINTS = ["wood", "craft", "stone", "dusk", "place"]   # TK_HINT arg & 3 (stuck.c); (arg >> 2) & 3 == 0: place
 
 
 def enum(path, first):
@@ -50,7 +50,7 @@ def fmt(s):
 def analyse(ev, since):
     """Cumulative play seconds: a visit's events carry the second in that visit; a visit with the same seq goes on."""
     base, seq, last_t, cur_seq = 0, None, 0, None
-    first, hints, deaths, bites, card_bites = {}, [0] * 4, 0, 0, None
+    first, hints, deaths, bites, card_bites = {}, [0] * 5, 0, 0, None
     visits, longest, vstart = 0, 0, 0
     dawn_at = night_ok = None
     died_night_before_dawn = False
@@ -75,7 +75,7 @@ def analyse(ev, since):
             for name, g, _ in TARGET_MIN:
                 if a == G[g] and name not in first: first[name] = now
         elif k == TK["TK_HINT"]:
-            if (a & 3) < 4: hints[a & 3] += 1
+            hints[4 if ((a >> 2) & 3) == 0 else a & 3] += 1
         elif k == TK["TK_DIED"]:
             deaths += 1
             if a & 0x40 and dawn_at is None: died_night_before_dawn = True
@@ -108,7 +108,7 @@ def row(name, r):
 
 
 def report(paths, since):
-    cols = ["player", "wood", "table", "pick", "stone", "torch", "night 1", "bites", "sat", "after dawn", "hints w/c/s/d", "deaths", "verdict"]
+    cols = ["player", "wood", "table", "pick", "stone", "torch", "night 1", "bites", "sat", "after dawn", "hints w/c/s/d/p", "deaths", "verdict"]
     rows, ok, dawns = [], 0, 0
     for p in paths:
         name = os.path.basename(os.path.normpath(p))

@@ -4,11 +4,13 @@
  *   2 stone  120 s with a wooden pick and no stone got: up to 3 bare stone faces in view glint once
  *   3 dusk   the dusk of days 1-3 with no torch made or held: the sky turns amber 20 s early (sky.c via update_sky) and one far hunter call
  *            is heard, with its ping (render.c PING_HUNT) where it came from
+ *   4 place  60 s holding a crafting table (made, never put down) with no pick yet: the bag slot with the table pulses once and light rises from the
+ *            ground 2 blocks ahead, where it would stand (the player's pick and the stone come only after the table is down)
  * Each stops for good once the player has done the thing (the goals in M.goals, which the save keeps: no save bytes of its own) and fires at most
  * SHOWN times a world. Survival only, in play (not paused, not a menu). Each firing is a TK_HINT in the trail (build/stuck proves the times). */
 #include "lightkeep.h"
 
-enum { H_WOOD, H_CRAFT, H_STONE, H_DUSK, NH };
+enum { H_WOOD, H_CRAFT, H_STONE, H_DUSK, H_PLACE, NH };
 #define SHOWN 3
 #define FPS (TARGET_FPS)
 #define EARLY (20 * FPS)                                  /* the amber comes this long before sunset */
@@ -100,7 +102,7 @@ static int pick_stone(int c[3][3])
     return n;
 }
 
-static void fired(int h) { shown[h]++; held[h] = 0; trail(TK_HINT, h | (shown[h] << 2) | (int)(M.frames / (60 * FPS) > 31 ? 31 : M.frames / (60 * FPS)) << 4); }
+static void fired(int h) { shown[h]++; held[h] = 0; trail(TK_HINT, (h == H_PLACE ? 0 : h | (shown[h] << 2)) | (int)(M.frames / (60 * FPS) > 31 ? 31 : M.frames / (60 * FPS)) << 4); }   /* (place: bits 0-3 are 0; the others' shown count, 1-3, is never 0) */
 
 /* The sky's early amber (sky.c via update_sky): 0..5 in the 20 s before sunset and through it, only for the dusk sign's player. */
 int stuck_amber(void)
@@ -134,6 +136,16 @@ void stuck_tick(void)
     if (ws >= 0 && !done(G_TABLE) && inv_count(TABLE) == 0) {
         if (++held[H_CRAFT] >= 60 * FPS && shown[H_CRAFT] < SHOWN) { slot_gained(ws); fired(H_CRAFT); }
     } else held[H_CRAFT] = 0;
+    int ts = -1;
+    for (int i = 0; i < INV_N && ts < 0; i++) if (P.inv[i].n && P.inv[i].id == TABLE) ts = i;
+    if (ts >= 0 && !done(G_PICK1)) {                                 /* a table in the bag, still not put down */
+        if (++held[H_PLACE] >= 60 * FPS && shown[H_PLACE] < SHOWN) {
+            int x = ffloor(P.x + fcos(P.yaw) * 2.0f), z = ffloor(P.z + fsin(P.yaw) * 2.0f);
+            for (int y = ffloor(P.y) + 1; y >= ffloor(P.y) - 3; y--)
+                if (get(x, y, z) == AIR && (bflag[get(x, y - 1, z)] & F_SOLID)) { fx_glint(x, y, z, 3); break; }
+            slot_gained(ts); fired(H_PLACE);
+        }
+    } else held[H_PLACE] = 0;
     if (done(G_PICK1) && !done(G_STONE)) {
         held[H_STONE]++;
         int c[3][3], n;

@@ -1,8 +1,8 @@
 /*
- * hal_stuck.c - the "if stuck" signs (PLAN 19.8 step 9 part B, src/stuck.c). For each of the four signs, in a new survival world:
- *   hit    a stuck player sees it within its time + 2 s (wood 90 s, craft 60 s, stone 120 s, dusk: 20 s before sunset), and the picture differs
+ * hal_stuck.c - the "if stuck" signs (PLAN 19.8 step 9 part B, src/stuck.c). For each of the five signs, in a new survival world:
+ *   hit    a stuck player sees it within its time + 2 s (wood 90 s, craft 60 s, stone 120 s, dusk: 20 s before sunset, place 60 s), and the picture differs
  *          from the same frame of the same world with the signs off (stuck_off); where it differs (bounding box) is printed
- *   done   a player who has done the thing (log got, table made, stone mined, torch made) never sees it, for 10 s past its time
+ *   done   a player who has done the thing (log got, table made, stone mined, torch made, table put down) never sees it, for 10 s past its time
  *   creat  a creative world never shows any, with every condition met
  * One child process per scenario. PPM of each sign's frame: STUCK_SHOT=dir (stuck<h>.ppm). usage: build/stuck   (exit 1 on a failure)
  */
@@ -27,8 +27,8 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 
 #define SEED 7131u
 #define FPSN TARGET_FPS
-static const char *const hname[4] = {"wood", "craft", "stone", "dusk"};
-static const int tsec[4] = {90, 60, 120, 20};            /* its time (dusk: seconds before sunset the amber and the call begin) */
+static const char *const hname[5] = {"wood", "craft", "stone", "dusk", "place"};
+static const int tsec[5] = {90, 60, 120, 20, 60};            /* its time (dusk: seconds before sunset the amber and the call begin) */
 enum { MODE_HIT, MODE_DONE, MODE_ALL };
 
 typedef struct { int hit_s10, hit_f, shown, amber, ping, sky; } res_t;   /* hit time in tenths of a second since the stuck began; its frame */
@@ -38,9 +38,10 @@ static uint16_t pic[SCREEN_W * SCREEN_H];
 static void setup(int h, int mode)
 {
     if (h != 0 || mode == MODE_ALL) goal(G_LOG);                       /* the others: wood is not what they are stuck at */
-    if (mode == MODE_ALL) { goal(G_PICK1); inv_add(LOG, 4); M.tod = (uint32_t)(night_start() - 20 * FPSN - 3 * FPSN); return; }
+    if (mode == MODE_ALL) { goal(G_PICK1); inv_add(LOG, 4); inv_add(TABLE, 1); M.tod = (uint32_t)(night_start() - 20 * FPSN - 3 * FPSN); return; }
     if (h == 0 && mode == MODE_DONE) goal(G_LOG);
     if (h == 1) { if (mode == MODE_DONE) goal(G_TABLE); inv_add(LOG, 4); }
+    if (h == 4) { goal(G_TABLE); if (mode != MODE_DONE) inv_add(TABLE, 1); }   /* made; done: put down (not in the bag) */
     if (h == 2) { goal(G_PICK1); if (mode == MODE_DONE) goal(G_STONE); }
     if (h == 3) { if (mode == MODE_DONE) goal(G_TORCH); M.tod = (uint32_t)(night_start() - 20 * FPSN - 3 * FPSN); }
 }
@@ -72,7 +73,7 @@ static res_t run(int h, int mode, bool off, int limit_s, int render_f, uint32_t 
         }
         if (late >= 0 && f == late) { r.amber = stuck_amber(); r.sky = sky_col; break; }
     }
-    for (int k = 0; k < 4; k++) if (stuck_shown(k)) r.shown |= 1 << k;
+    for (int k = 0; k < 5; k++) if (stuck_shown(k)) r.shown |= 1 << k;
     return r;
 }
 
@@ -121,10 +122,10 @@ static void check(bool ok, const char *what, const char *detail) { checks++; if 
 
 int main(void)
 {
-    enum { N = 9 };                                                    /* 4 hits, 4 dones, 1 creative */
+    enum { N = 11 };                                                   /* 5 hits, 5 dones, 1 creative */
     int fd[N][2]; pid_t pid[N];
     for (int k = 0; k < N; k++) {
-        int h = k % 4, mode = k < 4 ? MODE_HIT : k < 8 ? MODE_DONE : MODE_ALL;
+        int h = k % 5, mode = k < 5 ? MODE_HIT : k < 10 ? MODE_DONE : MODE_ALL;
         if (pipe(fd[k])) return 2;
         pid[k] = fork();
         if (pid[k] == 0) { close(fd[k][0]); child(h, mode, fd[k][1]); }
@@ -133,7 +134,7 @@ int main(void)
     static out_t o[N];
     for (int k = 0; k < N; k++) { size_t got = 0; while (got < sizeof o[k]) { ssize_t n = read(fd[k][0], (char *)&o[k] + got, sizeof o[k] - got); if (n <= 0) break; got += (size_t)n; } int st; waitpid(pid[k], &st, 0); if (got < sizeof o[k] || !WIFEXITED(st) || WEXITSTATUS(st)) { printf("child %d failed\n", k); fails++; } }
     char d[160];
-    for (int h = 0; h < 4; h++) {
+    for (int h = 0; h < 5; h++) {
         out_t *x = &o[h];
         int lo = h == 3 ? 30 : tsec[h] * 10, hi = lo + 20;            /* dusk: the run starts 3 s before the window */
         snprintf(d, sizeof d, "%d of %d lands, first at %d.%d s, last %d.%d s (band %d-%d s)", x->nhit, x->nseeds, x->tmin / 10, x->tmin % 10, x->tmax / 10, x->tmax % 10, lo / 10, hi / 10);
@@ -145,9 +146,9 @@ int main(void)
         if (h == 3) { snprintf(d, sizeof d, "amber %d, ping kinds %d, sky %04x vs %04x", x->a.amber, x->a.ping, x->a.sky, x->b.sky); check(x->a.amber > 0 && (x->a.ping >> PING_HUNT & 1) && x->a.sky != x->b.sky, "  amber sky and the hunter's ping", d); }
         else if (h != 1) check(x->y0 < SCREEN_H - 40, "  ...in the world's view", d);
     }
-    for (int h = 0; h < 4; h++) { snprintf(d, sizeof d, "shown mask %d", o[4 + h].a.shown); check(o[4 + h].a.shown == 0, h == 0 ? "done wood: none" : h == 1 ? "done craft: none" : h == 2 ? "done stone: none" : "done torch: none", d); }
-    snprintf(d, sizeof d, "shown mask %d, amber frames %d", o[8].a.shown, o[8].a.amber);
-    check(o[8].a.shown == 0 && o[8].a.amber == 0, "creative with every condition met: none", d);
+    for (int h = 0; h < 5; h++) { snprintf(d, sizeof d, "shown mask %d", o[5 + h].a.shown); check(o[5 + h].a.shown == 0, h == 0 ? "done wood: none" : h == 1 ? "done craft: none" : h == 2 ? "done stone: none" : h == 3 ? "done torch: none" : "done place: none", d); }
+    snprintf(d, sizeof d, "shown mask %d, amber frames %d", o[10].a.shown, o[10].a.amber);
+    check(o[10].a.shown == 0 && o[10].a.amber == 0, "creative with every condition met: none", d);
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }
