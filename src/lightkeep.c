@@ -1282,7 +1282,7 @@ static void autosave_tick(void)                            /* once a second in a
     if (measure_save_due()) {                              /* the measuring build forces five saves through the real path (measure.c) */
         measure_save_begin();
         hal_before_stall();
-        measure_save_end(save_now(false));
+        measure_save_end(save_auto());                     /* (the autosave's own step: one sector, the rest in the next seconds; save_now drains the whole save, which play's autosave never does) */
         return;
     }
 #endif
