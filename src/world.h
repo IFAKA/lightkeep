@@ -54,7 +54,7 @@ extern uint8_t  colh[WIN * WIN], colhd[WIN * WIN][SKY_R], ctop[WIN * WIN];   /* 
 extern uint32_t ctop_ver;
 extern uint8_t  ctop_bits[WIN * WIN / 8];  /* the columns (ring slots) changed since the sun map last looked, a bit each: it makes only their share again */
 extern bool     ctop_any;
-void ctop_pending_fill(uint8_t *M);        /* render.c sm_highest: the placeholder tops of the columns a job may be making (world.c) */
+bool ctop_pending_fill(uint8_t *M);        /* render.c sm_highest: the placeholder tops of the columns a job may be making (world.c) */
 void ctop_pending(void);                  /* any bit set */
 static inline void ctop_mark(int col)
 {

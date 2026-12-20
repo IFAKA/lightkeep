@@ -2203,8 +2203,9 @@ void ctop_pending(void)                                    /* the columns a job 
 /* The sun map's placeholder for a column a job may be making now: its top as the update left it (ctop), not its blocks. The job writes the
  * blocks while core 0 plans (game.h), so the plan reads none of them; the next update finishes the column and marks it, and the map is made
  * again there. M: the map's scratch by window place, 0xFF where a column's top is still to be read; a pending place gets ctop here. */
-void ctop_pending_fill(uint8_t *M)
+bool ctop_pending_fill(uint8_t *M)
 {
+    bool any = job_n > 0 || ld.nb > 0;
     for (int i = 0; i < job_n; i++)
         if (in_window(job[i].x, job[i].z)) {
             int c = col_of(job[i].x, job[i].z), u = (c % WIN - rox + WIN) % WIN, v = (c / WIN - roz + WIN) % WIN;
@@ -2214,6 +2215,7 @@ void ctop_pending_fill(uint8_t *M)
         int c = ld.slot[i], u = (c % WIN - rox + WIN) % WIN, v = (c / WIN - roz + WIN) % WIN;
         M[v * WIN + u] = ctop[c];
     }
+    return any;
 }
 
 #include <stdio.h>

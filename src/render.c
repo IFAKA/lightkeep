@@ -3836,17 +3836,43 @@ static void sm_steps(sm_steps_t *S)
     }
 }
 
-static void sm_highest(uint8_t *M)                         /* M: ctop by window place, then the 3x3 highest (255 where the 3x3 leaves the window: it is rock there) */
+/* The highest block that shades at window place (u, v). */
+static inline uint8_t sm_top_at(int u, int v)
 {
-    memset(M, 0xFF, WIN * WIN);                            /* (no top is 255: WH is 128) */
-    ctop_pending_fill(M);                                  /* (a column the job may be making is not read: it runs while this does, game.h) */
-    for (int v = 0; v < WIN; v++)
-        for (int u = 0; u < WIN; u++) {
-            if (M[v * WIN + u] != 0xFF) continue;
-            int c = col_of(ox + u, oz + v), y = ctop[c] - 1;
-            while (y > 0 && !(bflag[cell_id(vox_at(c, y))] & F_SOLID)) y--;   /* (the highest block that shades: a plant or water on top is not one) */
-            M[v * WIN + u] = (uint8_t)(y + 1);
-        }
+    int c = col_of(ox + u, oz + v), y = ctop[c] - 1;
+    while (y > 0 && !(bflag[cell_id(vox_at(c, y))] & F_SOLID)) y--;   /* (a plant or water on top is not one) */
+    return (uint8_t)(y + 1);
+}
+/* The map is kept from build to build (sm_hi), as it was made for the window it stands in (smh: ox, oz, rox, roz); a part build (only some columns came or went)
+ * reads the blocks of those columns only, not all 2,304: on the board a column's walk down is a voxel lookup, and a season's remake changes a column a frame, so the
+ * whole map was made again every frame for one column (night frames 30-600: plan +2-5 ms). The columns a job may be making hold their ctop as a placeholder, and the
+ * next build makes the whole map again (smh_pend), as the old build did. */
+static uint8_t sm_hi[WIN * WIN];
+static struct { int ox, oz, rox, roz; bool ok, pend; } smh;
+static void sm_highest(const uint8_t *dirty)                /* dirty: the columns (ring slots) to read again, or NULL for all of them */
+{
+    uint8_t *M = sm_hi;
+    const bool some = dirty && smh.ok && !smh.pend && smh.ox == ox && smh.oz == oz && smh.rox == rox && smh.roz == roz;
+    if (some) {
+        for (int c = 0; c < WIN * WIN; c += 8)
+            if (dirty[c >> 3])
+                for (int k = c; k < c + 8; k++)
+                    if (dirty[k >> 3] >> (k & 7) & 1) M[((k / WIN - roz + WIN) % WIN) * WIN + (k % WIN - rox + WIN) % WIN] = 0xFF;
+    } else memset(M, 0xFF, WIN * WIN);                     /* (no top is 255: WH is 128) */
+    smh.pend = ctop_pending_fill(M);                       /* (a column the job may be making is not read: it runs while this does, game.h) */
+    smh.ox = ox; smh.oz = oz; smh.rox = rox; smh.roz = roz; smh.ok = true;
+    if (some) {
+        for (int c = 0; c < WIN * WIN; c += 8)
+            if (dirty[c >> 3])
+                for (int k = c; k < c + 8; k++)
+                    if (dirty[k >> 3] >> (k & 7) & 1) {
+                        int u = (k % WIN - rox + WIN) % WIN, v = (k / WIN - roz + WIN) % WIN;
+                        if (M[v * WIN + u] == 0xFF) M[v * WIN + u] = sm_top_at(u, v);
+                    }
+    } else
+        for (int v = 0; v < WIN; v++)
+            for (int u = 0; u < WIN; u++)
+                if (M[v * WIN + u] == 0xFF) M[v * WIN + u] = sm_top_at(u, v);
 }
 
 static void sm_entry(const uint8_t *M, const sm_steps_t *S, int u, int v)   /* the nibble of the column at window place (u, v) */
@@ -3871,8 +3897,7 @@ static void sm_build(void)
 {
     if (!sun_on) { sm.ok = false; return; }
     if (sm_current()) { if (ctop_any) { memset(ctop_bits, 0, sizeof ctop_bits); ctop_any = false; } return; }
-    _Static_assert(sizeof row_bufs[0] >= WIN * WIN, "the sun map's scratch");
-    uint8_t *M = (uint8_t *)row_bufs[0];                  /* (the strips' row buffers are free till the frame's first strip) */
+    const uint8_t *M = sm_hi;
     ST(SM_BUILD);
 #if LK_GOV
     gov_smb = true;
@@ -3886,7 +3911,7 @@ static void sm_build(void)
     sm_steps_t S;
     sm_steps(&S);
     ctop_pending();
-    sm_highest(M);
+    sm_highest(part && ctop_any ? ctop_bits : part ? (const uint8_t[WIN * WIN / 8]){0} : NULL);
     if (part) {
         /* An entry is a function of the world columns its steps reach, of its own column, and of whether every step is inside the window. So
          * the ones to make again are: those up-sun of a changed column or of a column that came into the window (and those columns' own),
@@ -3932,6 +3957,7 @@ static void sm_build(void)
         static uint8_t keep[sizeof sm_tab];
         memcpy(keep, sm_tab, sizeof sm_tab);
         for (int v = 0; v < WIN; v++) for (int u = 0; u < WIN; u++) sm_entry(M, &S, u, v);
+        { static uint8_t hk[WIN * WIN]; memcpy(hk, sm_hi, sizeof hk); sm_highest(NULL); if (memcmp(hk, sm_hi, sizeof hk)) { fprintf(stderr, "sun map: the kept tops differ from the whole\n"); abort(); } }
         if (memcmp(keep, sm_tab, sizeof sm_tab)) { fprintf(stderr, "sun map: the part made differs from the whole\n"); abort(); }
     }
 #endif
@@ -4824,7 +4850,7 @@ size_t render_ram(void)
     const size_t fine_ram = 0;
 #endif
     return fine_ram + sizeof fx + sizeof fxg + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof fixed_pool + sizeof fixed_at + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
-           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_mask + sizeof wx_rows + sizeof wx_masked + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens + sizeof aomemo + sizeof gov_lvl + sizeof gov_far + sizeof far_fog + GOV_RAM + sizeof sm_tab + sizeof sm + sizeof sm_uses + sizeof ping;
+           sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_mask + sizeof wx_rows + sizeof wx_masked + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens + sizeof aomemo + sizeof gov_lvl + sizeof gov_far + sizeof far_fog + GOV_RAM + sizeof sm_tab + sizeof sm_hi + sizeof smh + sizeof sm + sizeof sm_uses + sizeof ping;
 }
 
 void render_init(void) { tex_init(); sprites_init(); }
