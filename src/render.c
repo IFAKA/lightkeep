@@ -3149,6 +3149,9 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
     }
     if (ap && k < 32) k += (32 - k) / 3;              /* an apple's skin shines: its red still red in a crown's shade */
     uint16_t c;
+    const int cr = CORE;                               /* (the core asked once: on the board each CORE is a call and a read of the chip, and tint_now, hemi_now and fog_now are three to five of them a colour) */
+    const uint16_t *const tnow = tint_nows[cr];
+    const uint16_t hnow = hemi_nows[cr];
     if (ap) c = (const uint16_t[]){0, RGB565(214, 40, 32), RGB565(255, 170, 140), RGB565(90, 60, 30)}[ap];
     else if (mip) c = avg565(tex_pal[po + tx[0]], tex_pal[po + tx[mstep + 1]]);   /* (two taps on the diagonal) */
     else c = tex_pal[po + *tx];   /* a ripe apple: red, its shine, its stalk */
@@ -3158,10 +3161,10 @@ static inline __attribute__((always_inline)) uint16_t color(int b, int po, int f
         line = tg > 1 ? tg == 3 : fu == 0 || fu == 31 || fv == 0 || fv == 31;   /* outline: 1/32 wide (a wild plant's: shade's) */
         if (!line && crack_stage && crackm[cv][cu] <= crack_stage) c = scale565(c, 19);
     }
-    if (k < 32) { c = (uint16_t)(scale565(c, k) + tint_now[k]); if (hemi_now) c = (uint16_t)(c + scale565(hemi_now, 32 - k)); }   /* (the hemisphere's share is the dark's: more where less of the light is left) */
-    if (m && face != 1 && tint_now == moon_add) c = (uint16_t)(c + GROWN_COOL(k));   /* a grown block's shaded face leans blue (its tile is the top's) */
+    if (k < 32) { c = (uint16_t)(scale565(c, k) + tnow[k]); if (hnow) c = (uint16_t)(c + scale565(hnow, 32 - k)); }   /* (the hemisphere's share is the dark's: more where less of the light is left) */
+    if (m && face != 1 && tnow == moon_add) c = (uint16_t)(c + GROWN_COOL(k));   /* a grown block's shaded face leans blue (its tile is the top's) */
     if (t > cam.fog_t0) {
-        c = blend565(c, fog_now, fog_ease((int)((float)t * cam.fog_mul - cam.fog_sub)));
+        c = blend565(c, fog_nows[cr], fog_ease((int)((float)t * cam.fog_mul - cam.fog_sub)));
     }
     if (line) c = outline_of(c);
     return c;
