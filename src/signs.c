@@ -29,13 +29,15 @@ static int16_t mx = INT16_MIN, mz;         /* the last square met (trail) */
 static uint8_t wwet;                       /* worms (below): where the player is, 0 none come up, 1 soaked, 2 rain */
 static struct { int16_t gx, gz; uint16_t t; } took[4];   /* worm squares picked bare: when (now64, 0 none) */
 static int16_t wmx = INT16_MIN, wmz;       /* the last worm square walked by (trail) */
+static struct { int16_t cx, cz; uint8_t g, hu; } cc[4];
+static uint8_t cc_n, cc_on;
 static size_t worms_ram(void);
 static size_t webs_ram(void);
 static void webs_tick(uint32_t frame);
 static uint32_t webs_sig(void);
 static void webs_clear(void);
 
-size_t signs_ram(void) { return sizeof bx + sizeof bz + sizeof wet + sizeof cave_on + sizeof kx + sizeof kz + sizeof kt + sizeof kboar + sizeof mx + sizeof mz + worms_ram() + webs_ram(); }
+size_t signs_ram(void) { return dens_sweep_ram() + sizeof cc + sizeof cc_n + sizeof cc_on + sizeof bx + sizeof bz + sizeof wet + sizeof cave_on + sizeof kx + sizeof kz + sizeof kt + sizeof kboar + sizeof mx + sizeof mz + worms_ram() + webs_ram(); }
 void signs_clear(void) { bx = mx = wmx = INT16_MIN; kt = 0; wwet = 0; cave_on = 0; memset(took, 0, sizeof took); webs_clear(); }
 
 static uint16_t now64(void) { return (uint16_t)(1 + (uint32_t)nature_day() * 64 + (uint32_t)((uint64_t)M.tod * 64 / LK_DAY_LEN)); }
@@ -74,6 +76,19 @@ static __attribute__((noinline)) bool otter_sign(int x, int z, uint32_t h, sign_
     return true;
 }
 
+/* The grazers and hunters of a 32 x 32 cell, for a sweep of the whole list (render.c add_signs: nothing changes between its squares, and the
+   cell's counts are the same for up to 4 cells' worth of 169 squares: 338 eco_counts a frame, 0.5 ms on the Pico, 8 now). Off outside a sweep. */
+void signs_sweep(bool on) { cc_on = on; cc_n = 0; dens_sweep(on); }
+static void counts(int x, int z, int *g, int *hu)
+{
+    int cx = x >> 5, cz = z >> 5;
+    if (cc_on) {
+        for (int k = 0; k < cc_n; k++) if (cc[k].cx == cx && cc[k].cz == cz) { *g = cc[k].g; *hu = cc[k].hu; return; }
+    }
+    *g = eco_count(x, z, EK_GRAZER); *hu = eco_count(x, z, EK_HUNTER);
+    if (cc_on && cc_n < 4) { cc[cc_n].cx = (int16_t)cx; cc[cc_n].cz = (int16_t)cz; cc[cc_n].g = (uint8_t)*g; cc[cc_n].hu = (uint8_t)*hu; cc_n++; }
+}
+
 bool signs_square(int gx, int gz, sign_see_t *o)
 {
     uint32_t h = hash4(gx, 0x51, gz, 0x5160);
@@ -105,10 +120,15 @@ bool signs_square(int gx, int gz, sign_see_t *o)
         return true;
     }
     if (!ground(top)) return false;
-    int g = eco_count(x, z, EK_GRAZER), hu = eco_count(x, z, EK_HUNTER), m = climate_at(x, z).m;
-    if (m < 0) m = 0; else if (m > 255) m = 255;
-    int last = 384 - m;                            /* how long dung lasts, in 256ths of the usual: 1.5 dry .. 0.5 wet */
-    int p = 5243 * g / 128 * last / 256;           /* dung: 0.08 a square at the usual */
+    int g, hu;
+    counts(x, z, &g, &hu);
+    int p = 0;
+    if (g > 0) {                                   /* (no grazers: no dung, and the moisture is not looked up) */
+        int m = climate_at(x, z).m;
+        if (m < 0) m = 0; else if (m > 255) m = 255;
+        int last = 384 - m;                        /* how long dung lasts, in 256ths of the usual: 1.5 dry .. 0.5 wet */
+        p = 5243 * g / 128 * last / 256;
+    }                                              /* dung: 0.08 a square at the usual */
     if (p > 20000) p = 20000;
     if (roll < p) {
         o->kind = SG_DUNG; o->look = (uint8_t)(kind_type(eco_trait(x, z, EK_GRAZER, h) & 255) == MOB_BOAR);

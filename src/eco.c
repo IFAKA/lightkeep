@@ -66,7 +66,15 @@ static struct { uint8_t bold, tame; bool pend; } home;   /* a loaded home cell's
 typedef struct { float n, t; } eslot_t;
 typedef struct { float P, L, N, F, c, w; eslot_t h[2], k[2]; } ecf_t;
 
-static float amt(int code) { return code ? exp2f((float)(code - 224) * (1.0f / 16)) : 0; }
+/* 2^((code - 224) / 16): the 16 steps of an octave once (const: flash), the octave by ldexpf. Bit for bit what exp2f gave (every code checked on the Mac
+   and the Arm model: it was 120k cycles a frame in the signs' eco_count, 169 squares x 2 kinds). */
+static float amt(int code)
+{
+    static const float oct[16] = {1.0f, 0x1.0b5586p+0f, 0x1.172b84p+0f, 0x1.2387a6p+0f, 0x1.306fe0p+0f, 0x1.3dea64p+0f, 0x1.4bfdaep+0f, 0x1.5ab07ep+0f,
+                                  0x1.6a09e6p+0f, 0x1.7a1148p+0f, 0x1.8ace54p+0f, 0x1.9c4918p+0f, 0x1.ae89fap+0f, 0x1.c199bep+0f, 0x1.d5818ep+0f, 0x1.ea4afap+0f};
+    int m = code - 224;
+    return code ? ldexpf(oct[m & 15], m >> 4) : 0;
+}
 static float unit(uint32_t r) { return (float)(r >> 8) * (1.0f / 16777216.0f); }
 static uint8_t code_of(float n, uint32_t r)      /* stochastic rounding to a code */
 {

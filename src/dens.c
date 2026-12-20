@@ -61,10 +61,20 @@ int cave_zone(int x, int y, int z)
     return CZ_DEEP;
 }
 
+/* cave_food is the cell's (x >> 5, z >> 5), so a sweep of a whole list of squares (signs_sweep, with nothing changing between) keeps the last 4 cells' */
+static struct { int16_t cx, cz; uint8_t f; } cf[4];
+static uint8_t cf_n, cf_on;
+void dens_sweep(bool on) { cf_on = on; cf_n = 0; }
+size_t dens_sweep_ram(void) { return sizeof cf + sizeof cf_n + sizeof cf_on; }
+
 int cave_food(int x, int z)
 {
+    int cx = x >> 5, cz = z >> 5;
+    if (cf_on) for (int k = 0; k < cf_n; k++) if (cf[k].cx == cx && cf[k].cz == cz) return cf[k].f;
     int f = eco_plants(x, z) * (96 + eco_soil(x, z) / 2) / 256;     /* (the cell's plants against its own settled ones: a burnt or grazed cell gives less) */
-    return clampi(f * clampi(eco_count(x, z, EK_GRAZER), 0, 128) / 128, 0, 255);   /* x the place's own: a bare land's cells carry fewer */
+    f = clampi(f * clampi(eco_count(x, z, EK_GRAZER), 0, 128) / 128, 0, 255);   /* x the place's own: a bare land's cells carry fewer */
+    if (cf_on && cf_n < 4) { cf[cf_n].cx = (int16_t)cx; cf[cf_n].cz = (int16_t)cz; cf[cf_n].f = (uint8_t)f; cf_n++; }
+    return f;
 }
 
 int dens_peek(const den_t **d)           /* the same list, read only: the drawing (either core) never sweeps; dens_tick does, in the update */

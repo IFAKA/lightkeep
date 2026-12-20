@@ -40,6 +40,8 @@ bool den_sign(int x, int z, uint32_t h, sign_see_t *o);   /* a den's sign at thi
 #define WEB_K_SURF 6000                    /* the same outside, x prey / (prey + 60) */
 int  web_prey(int x, int z);               /* outside: the insects a place holds, 0..255 (its plants x soil x warmth), none from a bare or cold one */
 bool cave_web(int x, int z, uint32_t h, sign_see_t *o);   /* a cave floor's web round you: an orb at the mouth, a tangle in the roost and deep, by the life; h's low 16 bits the roll */
+void dens_sweep(bool on);                /* on during one sweep of cave_food over many squares (signs_sweep): the cells' are kept */
+size_t dens_sweep_ram(void);
 bool cave_sign(int x, int z, uint32_t h, sign_see_t *o);  /* a cave floor's sign round you (guano, guano life, pale fungus): only when under */
 bool den_bed(const den_t *d, float *x, float *y, float *z);   /* where its hunter lies: a few blocks into the roofed floor beside the mouth (true), else the mouth */
 void dens_tick(uint32_t frame);
