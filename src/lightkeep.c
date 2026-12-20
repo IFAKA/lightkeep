@@ -1288,8 +1288,10 @@ static void autosave_tick(void)                            /* once a second in a
     bool dusk = (int)M.tod / TARGET_FPS == night_start() / TARGET_FPS;
     bool hunted = director_tension() >= AUTO_HUNTED;
     /* A save takes erased sectors (a region's parts, the slot's): with none ready each erases one first, ~40 ms on the board. So the
-       saves that may wait wait for the pool (svc_flash_ready); the ones with a limit do not: AUTO_MAX_S, AUTO_HUNT_S, a full buffer. */
-    bool must = (auto_wait >= AUTO_MAX_S && !hunted) || auto_wait >= AUTO_HUNT_S || edits_pressure();
+       saves that may wait wait for the pool (svc_flash_ready); the ones with a limit do not: AUTO_MAX_S, AUTO_HUNT_S, a full buffer.
+       A save writes one region a second, the slot with the last: the limits start it as many seconds early as regions wait. */
+    int lead = edits_dirty_regions(AUTO_MAX_S / 2);
+    bool must = (auto_wait + lead >= AUTO_MAX_S && !hunted) || auto_wait + lead >= AUTO_HUNT_S || edits_pressure();
     bool may = (auto_wait >= AUTO_AFTER_S && quiet) || dusk || auto_more;
     if (must || (may && svc_flash_ready() >= AUTO_NEED_SECTORS)) {
         hal_before_stall();                                /* (the sound queue full: the flash stops the chip ~45 ms per sector) */

@@ -77,6 +77,38 @@ static void region_sigs(rsigs_t *o)
 }
 static uint32_t sig_of(const rsigs_t *o, int rx, int rz) { for (int k = 0; k < o->n; k++) if (o->r[k].rx == rx && o->r[k].rz == rz) return o->r[k].sig; return 0; }
 static rsigs_t hist_r[4096];
+/* The table holds a region only while it is loaded (the window's: a far region is forgotten, its flash copy stays), so a region the play left
+ * and came back to is in no tick of the 2-minute history. side[] holds every state each region had, with the tick it ended (open: still true). */
+typedef struct { int rx, rz; uint32_t sig; long end; bool open; } side_t;
+static side_t side[1024]; static int nside;
+static side_t *side_latest(int rx, int rz) { for (int i = nside - 1; i >= 0; i--) if (side[i].rx == rx && side[i].rz == rz && side[i].open) return &side[i]; return NULL; }
+static void side_set(int rx, int rz, uint32_t sig, long t)
+{
+    side_t *o = side_latest(rx, rz);
+    if (o && o->sig == sig) return;
+    if (!o && sig == 0) return;
+    if (o) { o->open = false; o->end = t; }
+    if (nside < 1024) side[nside++] = (side_t){rx, rz, sig, 0, true};
+}
+static void side_update(const rsigs_t *cur, long t)    /* the table at tick t */
+{
+    for (int k = 0; k < cur->n; k++) side_set(cur->r[k].rx, cur->r[k].rz, cur->r[k].sig, t);
+    for (int i = 0; i < nside; i++) {                  /* a loaded region the table no longer has changes of: empty */
+        if (!side[i].open) continue;
+        int rx = side[i].rx, rz = side[i].rz, k;
+        for (k = 0; k < cur->n; k++) if (cur->r[k].rx == rx && cur->r[k].rz == rz) break;
+        if (k == cur->n && edits_region_loaded(rx, rz)) side_set(rx, rz, 0, t);
+    }
+}
+/* the last tick the region was as `want` (f for a state still true), -1 if never */
+static long side_last(int rx, int rz, uint32_t want, long f)
+{
+    long best = -1;
+    if (want == 0 && !side_latest(rx, rz)) return f;
+    for (int i = 0; i < nside; i++)
+        if (side[i].rx == rx && side[i].rz == rz && side[i].sig == want) { long e = side[i].open ? f : side[i].end; if (e > best) best = e; }
+    return best;
+}
 static uint32_t bag_sig(void)
 {
     uint32_t h = 2166136261u;
@@ -108,7 +140,7 @@ static void play_tick(void)
     runner_sim(in);
     tick++;
     if (fsim_budget < 0) { total_writes += fs_stats().writes - w0; cost_ticks++; cost_saves += save_count - sv; }
-    hist[tick % HIST] = state_sig(); region_sigs(&hist_r[tick % HIST]); hist_b[tick % HIST] = bag_sig();
+    hist[tick % HIST] = state_sig(); region_sigs(&hist_r[tick % HIST]); if (!fsim_dead) side_update(&hist_r[tick % HIST], tick);   /* (a dead flash: the window may not have read its regions back) */ hist_b[tick % HIST] = bag_sig();
     hunted[tick % HIST] = director_tension() >= 4000;
     if (save_count != sv && fsim_budget < 0) {            /* a save in this tick (not a cut one): what it cost the flash */
         uint32_t e = erases_now() - e0, p = (uint32_t)(svc_written / FS_PAGE) - p0;
@@ -165,6 +197,7 @@ int main(int argc, char **argv)
                     const rsigs_t *h = &hist_r[k % HIST];
                     if (sig_of(h, keys.r[q].rx, keys.r[q].rz) == want) { gr = k; break; }
                 }
+                { long sl = side_last(keys.r[q].rx, keys.r[q].rz, want, f); if (sl > gr) gr = sl; }
                 if (gr < 0) { ge = -1; printf("  region %d,%d: loaded %u changes\n", keys.r[q].rx, keys.r[q].rz, lr.r[q].n); break; }
                 if (gr < ge) ge = gr;
             }
@@ -178,7 +211,7 @@ int main(int argc, char **argv)
             for (long k = g; k <= f; k++) if (hunted[k % HIST]) { lim = HUNT_LIMIT_S; hunt_rounds++; break; }
             CHECK(lost <= lim * TARGET_FPS, "round %d: %.1f s of play lost (limit %d s%s)", r, (double)lost / TARGET_FPS, lim, lim == LIMIT_S ? "" : ", hunted");
         }
-        hist[tick % HIST] = loaded; hist_r[tick % HIST] = lr; hist_b[tick % HIST] = lb;   /* from here the loaded world is the truth */
+        hist[tick % HIST] = loaded; hist_r[tick % HIST] = lr; hist_b[tick % HIST] = lb; side_update(&lr, tick);   /* from here the loaded world is the truth */
         play(2);
     }
     double mins = (double)cost_ticks / TARGET_FPS / 60.0;
