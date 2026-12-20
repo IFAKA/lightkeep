@@ -7,6 +7,8 @@
 # Story clips (name them to make them; not in the default list, so the clips above stay as they are), all 640x480 at 30 fps, crf 30, poster = a frame of the finished moment:
 #   build_town (seed 4242): a hut raised with the game's own placing, 39 presses of L.  defend_night (seed 1, night 3): the dev camp with a torch at each of its 8 ways in, the first siege hunter in sight.
 #   wildlife (seed 23, climate zone 1, eased heading): a spring morning on a wet wood's meadow, the first grazer in sight.  title: the real title screen, 6 s.  (hal_clips.c header)
+#   raft (160 frames; the raft laid, boarded, ridden over a lake), fish (210; a cast, the bite, the fight, the catch), hunter_night (180; a night hunter comes in from the dark and is fought off with a gem sword),
+#   craft (200; the crafting table's screen, the cursor to the iron sword and the iron pickaxe, both made): trailer clips, 640x480, crf 30, the stderr line says what the clip shows.
 # Run from the repo root. world.json is written to OUTDIR too (the same run as world_walk).
 set -e
 out=${1:-clips}; mkdir -p "$out"; shift || true
@@ -27,6 +29,10 @@ for sc in $scenes; do
     build_town) build/clips build_town "$out/build_town.raw" 62 4242 2>&1 >/dev/null | tail -1; enc build_town 640:480 30 255 ;;
     defend_night) build/clips defend_night "$out/defend_night.raw" 0 1 3 2>&1 >/dev/null | tail -1; enc defend_night 640:480 30 120 ;;
     wildlife) CLIPS_N=240 build/clips wildlife "$out/wildlife.raw" 240 23 1 2>&1 >/dev/null | tail -1; enc wildlife 640:480 30 70 ;;
+    raft) build/clips raft "$out/raft.raw" 160 2>&1 >/dev/null | tail -1; enc raft 640:480 30 100 ;;
+    fish) build/clips fish "$out/fish.raw" 210 2>&1 >/dev/null | tail -1; enc fish 640:480 30 150 ;;
+    hunter_night) build/clips hunter_night "$out/hunter_night.raw" 180 2>&1 >/dev/null | tail -1; enc hunter_night 640:480 30 90 ;;
+    craft) build/clips craft "$out/craft.raw" 200 2>&1 >/dev/null | tail -1; enc craft 640:480 30 110 ;;
     title) build/clips title "$out/title.raw" 180; enc title 640:480 30 60; ffmpeg -y -loglevel error -i "$out/title.jpg" "$out/title.png" ;;
     *) build/clips $sc "$out/$sc.raw" 240 >/dev/null; enc $sc 960:720 29 60 ;;
   esac

@@ -3,7 +3,7 @@
  *
  * A creative world (seed 4242) is played through the real runner with scripted input: the frames written are what the game presented to the LCD
  * (the whole screen, HUD included), one per game frame at the game's own 30 fps. The clock is held at the scene's hour, as the capture scenes do.
- * usage: build/clips SCENE OUT.raw [FRAMES [SEED]]   scene: meadow_walk | night_torches | vista_turn | showreel | showreel_oneshot | build_town [FRAMES SEED] | defend_night [FRAMES SEED NIGHT] | wildlife [FRAMES SEED ZONE] | title;  OUT.raw: 320x240 RGB24 frames
+ * usage: build/clips SCENE OUT.raw [FRAMES [SEED]]   scene: meadow_walk | night_torches | vista_turn | showreel | showreel_oneshot | build_town [FRAMES SEED] | defend_night [FRAMES SEED NIGHT] | wildlife [FRAMES SEED ZONE] | title | raft [FRAMES SEED] | fish | hunter_night | craft;  OUT.raw: 320x240 RGB24 frames
  * showreel is one take: a morning walk, the hour swept to dusk on the spot, a night walk with a torch in hand and far torches set ahead,
  * a rain night with two bolts, the northern lights, the high ground at sunrise and a cave. Placed torches are real blocks the game lights; nothing is drawn but by the game.
  */
@@ -429,6 +429,257 @@ static int scene_card(int y, const char *a, const char *b, bool black)
     return 0;
 }
 
+
+/* ---- trailer scenes: raft, fish, hunter_night, craft (the player's own input through runner_step; the world around is dug flat only where the scene needs it) ---- */
+static float sm(float u);
+static int lk_sx, lk_sz, lk_gy;
+static void plant_tree(int x, int z, int h)
+{
+    for (int k = 0; k < h; k++) set_block(x, lk_gy + k, z, LOG);
+    for (int dy = h - 3; dy <= h; dy++) {
+        int r = dy >= h - 1 ? 1 : 2;
+        for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++)
+            if ((dx || dz || dy >= h - 1) && !(r == 2 && abs(dx) == 2 && abs(dz) == 2)) set_block(x + dx, lk_gy + dy, z + dz, LEAVES);
+    }
+}
+/* a lake of radius R (water 3 deep, a sand rim) in a flat meadow of radius F round (sx, sz), a few trees on the far bank */
+static void lake_dig(int R, int F, int ntrees)
+{
+    int sx = lk_sx, sz = lk_sz, gy = lk_gy;
+    for (int dz = -F; dz <= F; dz++) for (int dx = -F; dx <= F; dx++) {
+        int d2 = dx * dx + dz * dz; if (d2 > F * F) continue;
+        int x = sx + dx, z = sz + dz;
+        for (int y = gy - 9; y < gy - 1; y++) set_block(x, y, z, DIRT);
+        set_block(x, gy - 1, z, R > 0 && d2 <= (R + 1) * (R + 1) ? SAND : GRASS);
+        for (int y = gy; y < gy + 14 && y < WH; y++) set_block(x, y, z, AIR);
+        if (R > 0 && d2 <= R * R) for (int k = 1; k <= 3; k++) set_block(x, gy - k, z, WATER);
+    }
+    uint32_t h = 12345;
+    for (int i = 0; i < ntrees; i++) {
+        h = h * 1664525u + 1013904223u; float a = (float)(h >> 8 & 1023) / 1024.0f * 6.2832f;
+        h = h * 1664525u + 1013904223u; float r = (float)F - 0.5f - (float)(h >> 8 & 255) / 255.0f * 3.0f;
+        h = h * 1664525u + 1013904223u;
+        plant_tree(sx + (int)lroundf(r * cosf(a)), sz + (int)lroundf(r * sinf(a)), 4 + (int)(h >> 10 & 1));
+    }
+}
+static void world_day(uint32_t seed, int mode, float hour_frac)
+{
+    runner_init(); chosen_seed = seed; spawn_plain_only = true;
+    start_world(1, mode); toast_clear();
+    S.nights = NIGHTS_NONE; S.motion = 1; wave_hold = 0; wild_rest = false; climate_hold(0, 0); night_hunt = false;
+    lk_sx = ffloor(P.x); lk_sz = ffloor(P.z); lk_gy = colh_at(lk_sx, lk_sz);
+    if (lk_gy > WH - 16) lk_gy = WH - 16;
+    if (lk_gy < 12) lk_gy = 12;
+    M.tod = (uint32_t)((float)night_start() * hour_frac);
+    mobs_clear();
+}
+static void look_at_pt(float x, float y, float z) { aim_to(x, y, z, 1.0f); }
+
+/* raft: the raft laid on a lake with the use key, boarded, then ridden in a wide slow circle (full stick forward, the eye turning) */
+static int scene_raft(int frames, uint32_t seed)
+{
+    world_day(seed, MODE_SURVIVAL, 0.35f);
+    const int R = 18;
+    lake_dig(R, 23, 56);
+    const uint32_t tod0 = M.tod;
+    for (int i = 0; i < INV_N; i++) P.inv[i] = (slot_t){0, 0, 0};
+    P.inv[0] = (slot_t){I_RAFT, 1, 0}; P.sel = 0;
+    P.x = (float)(lk_sx - R) - 0.5f; P.z = (float)lk_sz + 0.5f; P.y = (float)lk_gy; P.yaw = 0; P.pitch = -0.37f;
+    int on_water_f = 0, ride_f = 0; float dist = 0, lx = 0, lz = 0; bool laid = false, boarded = false;
+    for (int f = 0; f < frames; f++) {
+        input_t in = {0};
+        M.tod = tod0; P.hp = 20; P.food = 20;
+        if (raft.on != RAFT_RIDING) { P.vx = P.vz = P.vy = 0; P.x = (float)(lk_sx - R) - 0.5f; P.z = (float)lk_sz + 0.5f; P.y = (float)lk_gy; }
+        if (f < 12) { P.yaw = 0; P.pitch = -0.37f; }                 /* the eye on the water four blocks in */
+        if (f == 12) { in.held = in.pressed = BTN_L; }
+        if (f == 13) laid = raft.on == RAFT_AFLOAT;              /* lay it */
+        if (f > 12 && f < 26) look_at_pt(raft.x, raft.y + 0.15f, raft.z);                         /* turn to it */
+        if (f == 26) { in.held = in.pressed = BTN_L; boarded = true; }                           /* get in */
+        if (f > 28) {
+            float t = (float)(f - 28);
+            float want = 0.020f * sm((t - 20.0f) / 40.0f);
+            P.yaw += want;
+            P.pitch += (-0.06f - P.pitch) * 0.1f;
+            in.ly = 127;
+        }
+        runner_step(in); grab();
+        if (getenv("CLIPS_SUN") && f % 15 == 0) fprintf(stderr, "f%d rel %.1f %.1f yaw %.2f\n", f, (double)(P.x - (float)lk_sx), (double)(P.z - (float)lk_sz), (double)P.yaw);
+        if (raft.on == RAFT_RIDING) { ride_f++; if (raft_fits(raft.x, raft.z, lk_gy - 1)) on_water_f++; if (ride_f > 1) dist += hypotf(P.x - lx, P.z - lz); lx = P.x; lz = P.z; }
+    }
+    fclose(out);
+    fprintf(stderr, "raft: laid %s, boarded %s, riding %d of %d frames, on deep water %d frames, %.0f blocks ridden\n", laid ? "yes" : "no", boarded ? "yes" : "no", ride_f, frames, on_water_f, (double)dist);
+    return ride_f > 60 ? 0 : 3;
+}
+
+/* fish: on a lake's sand, a rod in hand: cast, the bob waits, the bite is struck, the fight reeled (a player's input: press to cast and strike, hold to reel,
+   the eye following the fish's run). The whole try is played (up to 60 s, a new cast if a line is lost); the clip is the first catch: 20 frames before
+   the cast, then the cast, the last 40 frames of the wait (a long wait is cut in the middle: the only cut), the bite and the fight to the catch plus 1 s. */
+static int scene_fish(int frames, uint32_t seed)
+{
+    world_day(seed, MODE_SURVIVAL, 0.30f);
+    const int R = 13;
+    lake_dig(R, 22, 52);
+    const uint32_t tod0 = M.tod;
+    for (int i = 0; i < INV_N; i++) P.inv[i] = (slot_t){0, 0, 0};
+    P.inv[0] = (slot_t){I_ROD, 1, 60}; P.sel = 0;
+    const float px = (float)(lk_sx - R) - 1.0f, pz = (float)lk_sz + 0.5f;
+    const int CAP = 60 * 30 + 90;
+    uint8_t *buf = malloc((size_t)CAP * SCREEN_W * SCREEN_H * 3); uint8_t *ph = malloc((size_t)CAP);
+    int n = 0, casts = 0, caught0 = fish_caught, done_at = -1, hooked_f = 0, first_hook = -1, nib_f = 0;
+    float yaw = 0.15f, pitch = -0.22f; bool held_b = false; int pstate = FS_IDLE, hold_n = 0;
+    fish_clear();
+    for (int f = 0; f < CAP && (done_at < 0 || f < done_at + 30); f++) {
+        input_t in = {0};
+        fish_info_t fi; fish_info(&fi);
+        bool btn = false;
+        switch (fi.st) {
+        case FS_IDLE: if (f >= 20 && !held_b) { btn = true; casts++; yaw = 0.15f; pitch = -0.2f; } break;      /* cast out across the lake */
+        case FS_FLY: case FS_WAIT: break;
+        case FS_NIB: if (fi.take) { hold_n++; btn = hold_n >= 8; } else hold_n = 0; break;                       /* strike a quarter second after it goes under */
+        default: {
+            hold_n = 0;
+            float ex = fi.fx - P.x, ez = fi.fz - P.z, d = sqrtf(ex * ex + ez * ez) + 1e-4f, bear = atan2f(ez, ex);
+            bool away = fi.run && (fi.vx * ex + fi.vz * ez) / d > 0.2f;
+            float ty = bear, tp = -0.30f;
+            if (away) { float lat = fi.vx * -ez / d + fi.vz * ex / d; ty = bear - (lat > 0 ? 1.0f : -1.0f) * 0.5f; btn = d < fi.line - 0.4f; }
+            else btn = true;
+            yaw = lerp_ang(yaw, ty, 0.12f); pitch += (tp - pitch) * 0.1f;
+        }
+        }
+        if (fi.st == FS_HOOK && first_hook < 0) first_hook = f;
+        if (fi.st == FS_NIB && !nib_f) nib_f = f;
+        if (fi.st == FS_HOOK) hooked_f++;
+        if (btn) { in.held = BTN_L; if (!held_b) in.pressed = BTN_L; }
+        held_b = btn; pstate = fi.st;
+        M.tod = tod0; P.x = px; P.z = pz; P.y = (float)lk_gy; P.vx = P.vz = P.vy = 0; P.hp = 20; P.food = 20; P.yaw = yaw; P.pitch = pitch; P.sel = 0;
+        if (fi.st == FS_IDLE && f < 20) { P.yaw = 0.15f; P.pitch = -0.2f; }
+        int c = fish_caught;
+        runner_step(in);
+        to_rgb(buf + (size_t)n * SCREEN_W * SCREEN_H * 3); ph[n] = (uint8_t)pstate; n++;
+        if (fish_caught != c && done_at < 0) done_at = f;
+    }
+    /* the window */
+    int cast_f = -1, end = done_at >= 0 ? done_at + 30 : n - 1;
+    if (end >= n) end = n - 1;
+    for (int i = 1; i <= (done_at >= 0 ? done_at : end); i++) if (ph[i] == FS_FLY && ph[i - 1] == FS_IDLE) cast_f = i;   /* the cast that landed the fish */
+    int start = cast_f > 20 ? cast_f - 20 : 0, w0 = -1, w1 = -1;
+    for (int i = cast_f; i <= end; i++) if (ph[i] == FS_WAIT) { if (w0 < 0) w0 = i; w1 = i; }
+    int cut = (end - start + 1) - frames;                         /* frames over the length asked: cut them from the middle of the wait */
+    if (cut > 0 && w1 - w0 - 70 > 0) { if (cut > w1 - w0 - 70) cut = w1 - w0 - 70; } else cut = 0;
+    int out_n = 0;
+    for (int i = start; i <= end; i++) {
+        if (cut > 0 && i >= w0 + 30 && i < w0 + 30 + cut) continue;
+        fwrite(buf + (size_t)i * SCREEN_W * SCREEN_H * 3, 1, (size_t)SCREEN_W * SCREEN_H * 3, out); out_n++;
+    }
+    fclose(out);
+    fprintf(stderr, "fish: caught %s (%d landed), %d casts, cast at frame %d, bite at %d, hooked %d frames, landed at %d; clip %d frames of the %d played\n", fish_caught > caught0 ? "yes" : "no", fish_caught - caught0, casts, cast_f, nib_f, hooked_f, done_at, out_n, n);
+    free(buf); free(ph);
+    return fish_caught > caught0 ? 0 : 3;
+}
+
+/* hunter_night: the dark of night 1 at a camp (a table, torches on the ground 5 to 9 blocks out; the player's own cell stays dark enough that the hunter comes: a lit
+   player drives it off, mobs.c hunter_mind). A night's hunter (the game's own kind of mob and mind, set 11 blocks ahead at the edge of the light: the game's spawn is
+   16-21 blocks off at a random bearing) comes in; the player turns to it and fights with a gem sword (five blows), health held at 20. */
+static int scene_hunter(int frames, uint32_t seed)
+{
+    world_day(seed, MODE_SURVIVAL, 1.0f);
+    S.nights = NIGHTS_NORMAL; night_hunt = false; wave_hold = -1;
+    lake_dig(0, 23, 40);
+    const int hx = lk_sx, hz = lk_sz, gy = lk_gy;
+    const uint32_t tod0 = (uint32_t)night_start() + (uint32_t)((LK_DAY_LEN - night_start()) / 8);
+    static const int tp[][2] = {{7, -5}, {8, 5}, {5, 11}, {13, -9}, {-6, -6}, {-6, 6}, {2, -9}, {-2, 10}, {13, 1}};
+    for (unsigned i = 0; i < sizeof tp / sizeof tp[0]; i++) set_block(hx + tp[i][0], gy, hz + tp[i][1], TORCH);
+    set_block(hx - 3, gy, hz + 2, TABLE);
+    for (int i = 0; i < INV_N; i++) P.inv[i] = (slot_t){0, 0, 0};
+    P.inv[0] = (slot_t){I_SWORD4, 1, 250}; P.inv[1] = (slot_t){TORCH, 12, 0}; P.sel = 0;
+    P.x = (float)hx + 0.5f; P.z = (float)hz + 0.5f; P.y = (float)gy; P.yaw = -0.45f; P.pitch = -0.05f;
+    M.tod = tod0;
+    for (int f = 0; f < 10; f++) { input_t in = {0}; M.tod = tod0; P.hp = 20; P.food = 20; runner_step(in); }
+    int lit = light_at(hx, gy, hz);
+    int spawned = -1, vis = 0, dmin = 99, dmax = 0, hits = 0, last_hp = 0, gone = 0; bool fled = false, dead = false;
+    for (int f = 0; f < frames; f++) {
+        input_t in = {0};
+        M.tod = tod0; P.hp = 20; P.food = 20; P.x = (float)hx + 0.5f; P.z = (float)hz + 0.5f; P.y = (float)gy; P.vx = P.vz = P.vy = 0; P.fall_top = P.y; P.sel = 0;
+        if (f == 24) {                                                  /* it steps out of the dark, off to the right of where the eye looks */
+            mob_t *m = &mobs[0]; memset(m, 0, sizeof *m);
+            m->type = MOB_FOX; m->gene = 190; m->hp = 56; m->home = (uint8_t)kind_home(hx + 11, hz - 1); m->pad0 = 64; m->pad2 = 127;
+            m->x = (float)hx + 11.5f; m->z = (float)hz + 3.5f; m->y = (float)(height_at(hx + 11, hz + 3) + 1); spawned = f; last_hp = m->hp;
+        }
+        mob_t *m = &mobs[0];
+        bool alive = spawned >= 0 && m->type == MOB_FOX && !m->dying;
+        float d = alive ? hypotf(m->x - P.x, m->z - P.z) : 99.0f;
+        if (alive) {
+            if (f < 40) P.yaw = lerp_ang(P.yaw, -0.45f + 0.35f * (float)(f - 10) / 30.0f, 0.2f);                  /* a look round the camp */
+            else aim_to(m->x, m->y + 0.7f, m->z, d < 4.0f ? 0.35f : 0.07f);                                      /* the eye finds it and follows */
+            if (d < 3.3f && f >= 40) { in.held = BTN_R; if (f % 18 == 0) in.pressed = BTN_R; }                    /* swings while it is in reach */
+        } else if (spawned < 0) P.yaw = lerp_ang(P.yaw, -0.45f + 0.35f * (float)f / 30.0f, 0.2f);
+        if (alive && m->hp < last_hp) { hits++; last_hp = m->hp; }
+        if (alive && m->flee) fled = true;
+        if (spawned >= 0 && !alive) dead = true;
+        P.hp = 20;
+        runner_step(in); grab();
+        if (alive) { if (d < dmin) dmin = (int)d; if (d > dmax) dmax = (int)d; if (seen_from_eye(m->x, m->y + 0.7f, m->z, 22.0f, 0.55f)) vis++; }
+        else if (spawned >= 0) gone++;
+    }
+    fclose(out);
+    fprintf(stderr, "hunter_night: hunter spawned at frame %d, %d of %d frames in view ahead, distance %d..%d blocks, %d blows landed, %s, player cell light %d\n", spawned, vis, frames, dmin, dmax, hits, dead ? "killed" : fled ? "fled" : "still on", lit);
+    return vis > 90 ? 0 : 3;
+}
+
+/* craft: at a crafting table in a meadow, a bag of boards, sticks, iron and gem; the use key on the table opens its screen, and the cursor goes
+   recipe to recipe by key presses (one step each 4 frames) to the IRON SWORD, makes it (A), on to the IRON PICKAXE, makes it, then B closes.
+   The screen's own state (cur, list) is read only to know when the cursor has arrived. */
+extern int cur, list[64], nlist;
+static int ridx(int out) { for (int r = 0; r < nrecipes; r++) if (recipes[r].out == out) return r; return -1; }
+static int scene_craft(int frames, uint32_t seed)
+{
+    world_day(seed, MODE_SURVIVAL, 0.30f);
+    lake_dig(0, 22, 36);
+    const uint32_t tod0 = M.tod;
+    const int hx = lk_sx, hz = lk_sz, gy = lk_gy;
+    set_block(hx + 2, gy, hz, TABLE);
+    for (int i = 0; i < INV_N; i++) P.inv[i] = (slot_t){0, 0, 0};
+    inv_add(PLANKS, 24); inv_add(I_STICK, 12); inv_add(COBBLE, 12); inv_add(I_IRON, 6); inv_add(I_GEM, 3); inv_add(I_COAL, 4); inv_add(I_HIDE, 5); inv_add(TORCH, 8);
+    P.sel = 0;
+    P.x = (float)hx + 0.5f; P.z = (float)hz + 0.5f; P.y = (float)gy; P.yaw = 0.35f; P.pitch = -0.1f;
+    int targets[2] = {I_SWORD3, I_PICK3}, tgt = 0, made = 0, opened = -1, step_t = 0, closed = -1, moves = 0, made_f[2] = {-1, -1}, wait = 0;
+    for (int f = 0; f < frames; f++) {
+        input_t in = {0};
+        M.tod = tod0; P.hp = 20; P.food = 20;
+        bool inmenu = scr == SC_INV;
+        if (!inmenu) { P.x = (float)hx + 0.5f; P.z = (float)hz + 0.5f; P.y = (float)gy; P.vx = P.vz = P.vy = 0; P.fall_top = P.y; }
+        if (!inmenu && opened < 0) {
+            if (f < 40) { P.yaw = lerp_ang(P.yaw, 0.0f, 0.1f); aim_to((float)hx + 2.5f, (float)gy + 0.5f, (float)hz + 0.5f, f > 12 ? 0.12f : 0.0f); }
+            if (f == 40) { in.held = in.pressed = BTN_L; }
+            if (f == 41) { if (scr == SC_INV) opened = f; }
+        } else if (inmenu) {
+            if (opened < 0) opened = f;
+            if (f < opened + 24) { }                                                    /* the screen settles */
+            else if (tgt < 2) {
+                int want = -1;
+                for (int k = 0; k < nlist; k++) if (list[k] == ridx(targets[tgt])) want = k;
+                if (want < 0) { tgt = 2; }
+                else if (wait > 0) wait--;
+                else if (cur == want) { in.held = in.pressed = BTN_A; made++; made_f[tgt] = f; tgt++; wait = 40; }
+                else {
+                    step_t++;
+                    if (step_t % 4 == 1) {
+                        int c = cur % 9, r = cur / 9, wc = want % 9, wr = want / 9;
+                        if (c != wc) in.held = in.pressed = wc > c ? BTN_RIGHT : BTN_LEFT;
+                        else in.held = in.pressed = wr > r ? BTN_DOWN : BTN_UP;
+                        moves++;
+                    }
+                }
+            } else if (wait > 0) wait--;
+            else { in.held = in.pressed = BTN_B; closed = f; }
+        }
+        runner_step(in); grab();
+    }
+    fclose(out);
+    fprintf(stderr, "craft: screen opened at frame %d, %d cursor steps, made %d (iron sword %d, iron pickaxe %d), closed at frame %d, bag now: sword %d pickaxe %d\n", opened, moves, made, inv_count(I_SWORD3), inv_count(I_PICK3), closed, inv_count(I_SWORD3), inv_count(I_PICK3));
+    return made == 2 && opened >= 0 ? 0 : 3;
+}
+
 int main(int argc, char **argv)
 {
     const char *scene = argc > 1 ? argv[1] : "meadow_walk";
@@ -438,6 +689,10 @@ int main(int argc, char **argv)
     if (!strcmp(scene, "build_town")) return scene_build_town(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242);
     if (!strcmp(scene, "defend_night")) return scene_defend(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 3, argc > 5 ? atoi(argv[5]) : 3);
     if (!strcmp(scene, "wildlife")) return scene_wildlife(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242, argc > 5 ? atoi(argv[5]) : -1);
+    if (!strcmp(scene, "raft")) return scene_raft(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242);
+    if (!strcmp(scene, "fish")) return scene_fish(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242);
+    if (!strcmp(scene, "hunter_night")) return scene_hunter(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242);
+    if (!strcmp(scene, "craft")) return scene_craft(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242);
     if (!strcmp(scene, "title")) return scene_title(frames);
     if (!strcmp(scene, "card")) return scene_card(frames, argc > 4 ? argv[4] : "", argc > 5 ? argv[5] : "", argc > 6 && !strcmp(argv[6], "black"));
     const bool vista = !strcmp(scene, "vista_turn"), night = !strcmp(scene, "night_torches"), one = !strcmp(scene, "showreel_oneshot"), flow = !strcmp(scene, "showreel_flow"), reel = !strcmp(scene, "showreel") || one || flow;
