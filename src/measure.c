@@ -193,9 +193,14 @@ static uint32_t kpct(int part, uint32_t num, uint32_t den)   /* the same for the
 
 void measure_probe(uint32_t mark_ns) { probe_ns = mark_ns; }
 
+/* plan and draw split by whether core 1's job ran that frame (more than 500 us): [0] no job, [1] job. A plan that is slow only with the job is the two
+   cores fighting over the flash cache or a bus (the model does not see that). */
+static uint16_t pj_hist[2][HB];
+static uint32_t pj_n[2], pj_plan[2], pj_draw[2], pj_tot[2];
 static void parts_frame(uint32_t us, const uint32_t *p, uint32_t marks)
 {
     uint32_t sum = 0;
+    { int j = p[MP_C1JOB] > 500; pj_hist[j][hbin(p[MP_PLAN])]++; pj_n[j]++; pj_plan[j] += p[MP_PLAN]; pj_draw[j] += p[MP_DRAW]; pj_tot[j] += us; }
     for (int i = 0; i < MP_N; i++) {
         if (i < MP_SUM) sum += p[i];
         hist[i][hbin(p[i])]++; psum[0][i] += p[i];
@@ -263,6 +268,9 @@ static void parts_report(uint32_t nall, uint32_t nover)
             pname[i], kpct(i, 1, 2), kpct(i, 99, 100), nover ? psum[1][i] / nover : 0,
             med[i], hpct(hist[i], nall, 99, 100), psum[0][i] / nall, i <= MP_FLASH ? top[i] : 0);
     say("M part_none_above_median %u", top[MP_N]);
+    for (int j = 0; j < 2; j++)
+        say("M plan_by_job %s frames %u plan_p50 %u plan_p99 %u plan_mean %u draw_mean %u frame_mean %u", j ? "job" : "nojob", pj_n[j], hpct(pj_hist[j], pj_n[j], 1, 2), hpct(pj_hist[j], pj_n[j], 99, 100),
+            pj_n[j] ? pj_plan[j] / pj_n[j] : 0, pj_n[j] ? pj_draw[j] / pj_n[j] : 0, pj_n[j] ? pj_tot[j] / pj_n[j] : 0);
     say("M parts_sum_vs_frame_pct_x100 avg_err %u worst_err %u", sum_err_x100 / nall, sum_err_worst_x100);
     say("M timer_mark_ns %u marks_per_frame_avg %u max %u", probe_ns, marks_sum / nall, marks_max);
     say("M timer_overhead_us_per_frame_x100 %u", (uint32_t)((uint64_t)marks_sum * probe_ns / nall / 10));
