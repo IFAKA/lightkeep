@@ -134,7 +134,7 @@ int main(int argc, char **argv)
     static const float dlo[NPOL] = {0.0f, 0.0f, 0.0f, 0.4f, 0, 0, 0, 0.7f}, dhi[NPOL] = {0.4f, 0.4f, 0.4f, 0.8f, 0, 0, 0, 1.0f};
     int dearly_all = 0, dbites_all = 0;
     for (int pol = 0; pol < NPOL; pol++) {
-        if (pol > P_SWORD && pol != P_STILL) continue;      /* (the coats are the hunter rows')
+        if (pol > P_SWORD && pol != P_STILL) continue;      /* the coats are the hunter rows */
         int live = 0, n = 0;
         for (int k = 0; k < NMAX; k++) {
             run_t r = night(pol, 2, 1000u + 37u * (uint32_t)k, 1);
