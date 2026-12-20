@@ -282,9 +282,7 @@ int main(void)
 
     /* ---------- the hunter ---------- */
     int gene = gene_of_kg(50);
-    int full0 = -1;
-    for (int d = 9000; d < 9040 && full0 < 0; d++) { svc_day = (uint32_t)d; if (life_moon_age(moon_phase()) < 0.5f) full0 = d; }
-    svc_day = (uint32_t)(full0 > 0 ? full0 + 3 : 9003);
+    svc_day = 9003;   /* the moon no longer changes night danger (PLAN 14 f) */
     S.nights = NIGHTS_NORMAL;
     hres_t shore = {0, 0, 0, 1e9f}, boat = {0, 0, 0, 1e9f};
     for (int row = 0; row < 4; row++) {
