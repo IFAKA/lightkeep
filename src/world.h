@@ -306,6 +306,7 @@ void world_load_finish(void);              /* ... all the rest now (tests, a sav
 void world_regen(int x0, int z0, int x1, int z1);   /* the window's columns in a box made again (plants only change) */
 void world_stream(float px, float pz);     /* keep it centred, one row per block walked */
 extern uint32_t world_work;                 /* the streaming's cost so far, in thousands of instructions (render.c's frame governor takes the difference) */
+bool world_light_busy(void);                /* this frame has already flooded light (a tile of it is 0.1-0.4 M insns): a periodic job waits a frame, so the two never meet */
 bool world_streaming(void);                 /* a row is still being made (the work a frame is spread over) */
 #ifdef LK_PROBE
 void world_unmade(float px, float pz, int r, int *unpicked, int *picked);   /* (test only) columns near (px, pz) not made yet */

@@ -2109,6 +2109,7 @@ void world_stream(float px, float pz)
 }
 
 bool world_streaming(void) { return pend_n > 0; }
+bool world_light_busy(void) { return lw_used >= 64; }
 #ifdef LK_PROBE
 /* Test only (build/chunk): how many columns inside r blocks (a square) of (px, pz) are not made: in a row that came whose columns are not picked
  * (*unpicked) or picked and not yet made by the job (*picked). */

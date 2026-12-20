@@ -1097,7 +1097,7 @@ void climate_tick(uint32_t frame)
     if (frame % 8 == 0 && fog_now != fog_aim) fog_now += fog_now < fog_aim ? 1 : -1;   /* fog comes in and lifts over a minute */
     if (made_seed != wseed) redo_z = -1;                   /* (a world just put in: a pass of the old one stops) */
     bool redoing = redo_z >= 0;
-    if (redoing && !world_streaming()) {                   /* a row in REDO_COLS-column slices, one a frame: the update stays light (a slice is 0.3 M insns on the board; a whole row 1.2-1.9 M, which put a night's 48 frames over budget); a row being streamed in goes first */
+    if (redoing && !world_streaming() && !world_light_busy()) {                   /* a row in REDO_COLS-column slices, one a frame: the update stays light (a slice is 0.3 M insns on the board; a whole row 1.2-1.9 M, which put a night's 48 frames over budget); a row being streamed in goes first */
         int n = WIN - redo_x < REDO_COLS ? WIN - redo_x : REDO_COLS;
         world_regen(ox + redo_x, oz + redo_z, ox + redo_x + n - 1, oz + redo_z);
         if (oz + redo_z >= ffloor(P.z) - 1 && oz + redo_z <= ffloor(P.z) + 1) player_unbury();   /* the land rose where you stand: on top of it */
