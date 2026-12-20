@@ -990,7 +990,7 @@ static void clouds_step(void)
         cj.ax0 = ax0; cj.az0 = az0; cj.step = 0; cj.any = false; cj.live = true;
         if (whole) { while (cj.live) clouds_work(); return; }
     }
-    clouds_work();
+    if (!world_light_busy()) clouds_work();               /* (a frame that flooded light waits: the row is 67 k insns and the tile 0.2-0.47 M) */
 }
 
 uint32_t clouds_sig(void) { return clouds.any ? clouds.ver * 2654435761u ^ (uint32_t)clouds.drift * 40503u ^ (uint32_t)clouds.wind * 977u : 0; }   /* they move a block at a time */
