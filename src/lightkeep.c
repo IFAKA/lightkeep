@@ -1725,6 +1725,15 @@ void game_update(const input_t *in)
     audio_fade(screen_fade());                             /* the sound goes dark and comes back with the picture */
     music_tick(mood.night, season_shown());
     ambience_tick(frame);
+#ifdef GAME_CORES
+    /* The update's last step: from here a host may run game_job on the other core while game_plan runs (game.h). The shared climate caches are
+     * filled now, before the job starts; then only the job writes them (climate_overlap). */
+    if (in_world) climate_warm(ffloor(P.x), ffloor(P.z));
+    climate_overlap(true);
+#endif
+#ifdef LK_JOB_TRAP
+    plan_phase = 1;
+#endif
 }
 
 /* ---------- rendering ---------- */
@@ -1994,6 +2003,9 @@ void game_plan(dirty_t *dirty)
             i--; break;
         }
     if (!world_loading()) render_frame(whole);             /* (the sun map reads the world) */
+#ifdef LK_JOB_TRAP
+    plan_phase = 0;
+#endif
 }
 
 #ifdef GAME_CORES
@@ -2003,8 +2015,6 @@ rect_t game_serial_rect(void)
 {
     serial_mr = menu_panel();
     snap_play = scr == SC_PLAY; snap_world = menu_in_game(); snap_fade = screen_fade();
-    if (in_world) climate_warm(ffloor(P.x), ffloor(P.z));   /* (the shared climate caches are filled here; then only the job writes them) */
-    climate_overlap(true);
     cam_setup();
     return serial_mr;
 }

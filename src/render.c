@@ -3788,8 +3788,11 @@ static void sm_steps(sm_steps_t *S)
 
 static void sm_highest(uint8_t *M)                         /* M: ctop by window place, then the 3x3 highest (255 where the 3x3 leaves the window: it is rock there) */
 {
+    memset(M, 0xFF, WIN * WIN);                            /* (no top is 255: WH is 96) */
+    ctop_pending_fill(M);                                  /* (a column the job may be making is not read: it runs while this does, game.h) */
     for (int v = 0; v < WIN; v++)
         for (int u = 0; u < WIN; u++) {
+            if (M[v * WIN + u] != 0xFF) continue;
             int c = col_of(ox + u, oz + v), y = ctop[c] - 1;
             while (y > 0 && !(bflag[cell_id(vox_at(c, y))] & F_SOLID)) y--;   /* (the highest block that shades: a plant or water on top is not one) */
             M[v * WIN + u] = (uint8_t)(y + 1);

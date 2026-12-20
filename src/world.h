@@ -28,13 +28,20 @@ edit_t *edit_find(int x, int y, int z);
 
 extern uint8_t  vox[WIN * WIN * WH];
 /* One way in to a cell and to a column (PLAN 12c: the storage behind them can change). */
+#ifdef LK_JOB_TRAP                                 /* a test build (build/cores): a read of a column the job may be making, while core 0 plans, stops the run */
+extern volatile int plan_phase;                    /* 1 from the end of game_update to the end of game_plan */
+uint8_t *job_trap_vox(int col, int y);
+#define vox_at(col, y) (*job_trap_vox((col), (y)))
+#else
 #define vox_at(col, y) (vox[(col) * WH + (y)])
+#endif
 static inline uint8_t *vox_col(int col) { return &vox[col * WH]; }
 #define SKY_R  6                           /* skylight reaches this far sideways (blocks) */
 extern uint8_t  colh[WIN * WIN], colhd[WIN * WIN][SKY_R], ctop[WIN * WIN];   /* ctop: highest block of any kind + 1 */
 extern uint32_t ctop_ver;
 extern uint8_t  ctop_bits[WIN * WIN / 8];  /* the columns (ring slots) changed since the sun map last looked, a bit each: it makes only their share again */
 extern bool     ctop_any;
+void ctop_pending_fill(uint8_t *M);        /* render.c sm_highest: the placeholder tops of the columns a job may be making (world.c) */
 void ctop_pending(void);                  /* any bit set */
 static inline void ctop_mark(int col)
 {

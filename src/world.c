@@ -227,7 +227,15 @@ static int ground_at_rc(rf_t *rc, int x, int z, int *land, int *d)
     }
     return h > BUILD_TOP - 8 ? BUILD_TOP - 8 : h;
 }
-static int ground_at(int x, int z, int *land, int *d) { return ground_at_rc(rf_kept(), x, z, land, d); }
+#ifdef LK_JOB_TRAP
+extern volatile int plan_phase;
+static void job_trap(const char *what);
+static void ground_trap(void);
+#define GROUND_TRAP() ground_trap()
+#else
+#define GROUND_TRAP() ((void)0)
+#endif
+static int ground_at(int x, int z, int *land, int *d) { GROUND_TRAP(); return ground_at_rc(rf_kept(), x, z, land, d); }
 static bool river_bed_of(int land, int d) { return land > SEA - 2 && d == 0; }
 static bool river_cut_of(int land, int h) { return (land > BUILD_TOP - 8 ? BUILD_TOP - 8 : land) - h > 0; }
 int river_bed(int x, int z) { int land, d; ground_at(x, z, &land, &d); return river_bed_of(land, d); }
@@ -1908,6 +1916,46 @@ void ctop_pending(void)                                    /* the columns a job 
         if (in_window(job[i].x, job[i].z)) { int c = col_of(job[i].x, job[i].z); ctop_bits[c >> 3] |= (uint8_t)(1 << (c & 7)); ctop_any = true; }
     for (int i = 0; i < ld.nb; i++) { int c = ld.slot[i]; ctop_bits[c >> 3] |= (uint8_t)(1 << (c & 7)); ctop_any = true; }
 }
+
+/* The sun map's placeholder for a column a job may be making now: its top as the update left it (ctop), not its blocks. The job writes the
+ * blocks while core 0 plans (game.h), so the plan reads none of them; the next update finishes the column and marks it, and the map is made
+ * again there. M: the map's scratch by window place, 0xFF where a column's top is still to be read; a pending place gets ctop here. */
+void ctop_pending_fill(uint8_t *M)
+{
+    for (int i = 0; i < job_n; i++)
+        if (in_window(job[i].x, job[i].z)) {
+            int c = col_of(job[i].x, job[i].z), u = (c % WIN - rox + WIN) % WIN, v = (c / WIN - roz + WIN) % WIN;
+            M[v * WIN + u] = ctop[c];
+        }
+    for (int i = 0; i < ld.nb; i++) {
+        int c = ld.slot[i], u = (c % WIN - rox + WIN) % WIN, v = (c / WIN - roz + WIN) % WIN;
+        M[v * WIN + u] = ctop[c];
+    }
+}
+
+#include <stdio.h>
+#ifdef LK_JOB_TRAP
+#include <stdio.h>
+#include <stdlib.h>
+#include <execinfo.h>
+volatile int plan_phase;
+static void ground_trap(void) { if (plan_phase && game_core() == 0) job_trap("ground_at (the terrain's shared cells)"); }
+static void job_trap(const char *what)
+{
+    fprintf(stderr, "JOB TRAP: core 0 read %s while the job may run (plan)\n", what);
+    void *bt[16];
+    backtrace_symbols_fd(bt, backtrace(bt, 16), 2);
+    abort();
+}
+uint8_t *job_trap_vox(int col, int y)
+{
+    if (plan_phase && game_core() == 0) {
+        for (int i = 0; i < job_n; i++) if (in_window(job[i].x, job[i].z) && col_of(job[i].x, job[i].z) == col) job_trap("a job column's blocks");
+        for (int i = 0; i < ld.nb; i++) if (ld.slot[i] == col) job_trap("a load column's blocks");
+    }
+    return &vox[col * WH + y];
+}
+#endif
 
 void world_job(void)
 {
