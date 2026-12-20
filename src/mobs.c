@@ -246,7 +246,7 @@ int mob_slot(int need)
 #define NH_GENE_MIN 171                   /* the smallest gene a night's hunter has: eco_mass_kg 30 kg, hp 9 */
 #define NH_HP_MUL    25                    /* a night's hunter has this many quarters of the land's hp (6.25 times, about 56): a stone sword (7) needs 8 blows, and bites between; build/nights holds it at 40-80% for the sword */
 #define NH_FLEE      2                     /* frames a night's hunter backs off after a blow (the land's fox runs 100+): it is hunting, not shy; 3 and up make the sword win every night */
-#define NH_BRACE    0.2f                   /* the share of a blow's knockback a night's hunter takes */
+#define NH_BRACE    0.36f                  /* the share of a blow's knockback a night's hunter takes (0.2: stone sword 32% of 133 nights, 0.3: 45, 0.4: 75, 0.5: 100; build/nights holds the sword at 40-80%) */
 #define NH_FIRST     300                   /* frames after dusk before the first comes */
 #define NH_AGAIN     900                   /* frames before another comes when one is gone (killed, or fled out of reach) */
 #define NH_GAP       200                   /* frames between two of one night's hunters coming */
