@@ -201,7 +201,7 @@ void ui_arrow(uint16_t *fb, int x, int y, bool up, uint16_t c)
 /* ---------- item icons ---------- */
 
 enum { A_PICK, A_AXE, A_SHOVEL, A_SWORD, A_HOE, A_STICK, A_LUMP, A_INGOT, A_GEM, A_MEAT, A_APPLE,
-       A_SEEDS, A_WHEAT, A_BREAD, A_TORCH, A_SAPLING, A_FLOWER, A_BUCKET, A_DOOR, A_MUSHROOM, A_ROD, A_FISH, A_WORM, A_FROG, A_CRAY, NART };
+       A_SEEDS, A_WHEAT, A_BREAD, A_TORCH, A_SAPLING, A_FLOWER, A_BUCKET, A_DOOR, A_MUSHROOM, A_ROD, A_FISH, A_WORM, A_FROG, A_CRAY, A_COAT, NART };
 static const char *const art[NART][8] = {
     {".mmmmmm.", "m..hh..m", "...hh...", "...hh...", "...hh...", "...hh...", "...hh...", "........"},
     {".mmm....", "mmmmhh..", "mmm.hh..", ".m..hh..", "....hh..", "....hh..", "....hh..", "........"},
@@ -228,13 +228,17 @@ static const char *const art[NART][8] = {
     {"........", "....mmm.", "...mm.mm", "...hh...", "..mm....", "mmm.....", "mm......", "........"},
     {"........", ".wm..mw.", ".mmmmmm.", "mmmmmmmm", ".mhmmhm.", "hm.mm.mh", "h..hh..h", "........"},
     {"m......m", "mm.mm.mm", ".mmmmmm.", "..mhhm..", "..mmmm..", ".h.mm.h.", "...mm...", "...mm..."},   /* claws up, the tail curled under */
+    {"mm.mm.mm", "mmmmmmmm", ".mhmmhm.", ".mmmmmm.", ".mmhhmm.", ".mmmmmm.", ".mmmmmm.", "........"},   /* a coat: sleeves, a collar */
 };
+
+static uint16_t coat_color(int tier) { return tier == 1 ? RGB565(165, 115, 60) : tier == 2 ? RGB565(215, 215, 225) : RGB565(90, 230, 220); }   /* hide brown, iron white, gem cyan */
 
 static void item_look(int id, int *a, uint16_t *m, uint16_t *h)
 {
-    static const uint16_t tier_c[4] = {0, RGB565(165, 125, 70), RGB565(140, 140, 140), RGB565(225, 225, 232)};
+    static const uint16_t tier_c[5] = {0, RGB565(165, 125, 70), RGB565(140, 140, 140), RGB565(225, 225, 232), RGB565(90, 230, 220)};   /* gem: the gem's cyan */
     *h = RGB565(115, 80, 40);
     const item_t *it = &items[id];
+    if (it->kind == K_COAT) { *a = A_COAT; *m = coat_color(it->tier); return; }
     if (it->kind >= K_PICK) {
         *a = it->kind == K_PICK ? A_PICK : it->kind == K_AXE ? A_AXE : it->kind == K_SHOVEL ? A_SHOVEL :
              it->kind == K_SWORD ? A_SWORD : it->kind == K_ROD ? A_ROD : A_HOE;
@@ -245,6 +249,7 @@ static void item_look(int id, int *a, uint16_t *m, uint16_t *h)
     switch (id) {
     case I_STICK:       *a = A_STICK; *m = *h; break;
     case I_COAL:        *a = A_LUMP;  *m = RGB565(45, 45, 50); break;
+    case I_HIDE:        *a = A_LUMP;  *m = RGB565(165, 115, 60); break;
     case I_IRON:        *a = A_INGOT; *m = RGB565(220, 220, 228); break;
     case I_GEM:         *a = A_GEM;   *m = RGB565(90, 230, 220); break;
     case I_RAW_MEAT:    *a = A_MEAT;  *m = RGB565(220, 95, 95); break;
@@ -633,11 +638,16 @@ void ui_overlays(uint16_t *fb)
         uint16_t lost = (P.hurt_t + 1) & 2 ? RGB565(255, 255, 255) : RGB565(60, 40, 40);
         for (int i = 0; i < 10; i++) {
             int hp = P.hp - i * 2, fd = P.food - i * 2, was = P.hurt_t ? hit_from - i * 2 : 0;
+            icon_edge = P.coat.n ? coat_color(items[P.coat.id].tier) : RGB565(15, 15, 18);   /* a coat worn: the hearts' outline is its colour */
             hud_icon_lost(fb, HB_X + 1 + i * 9, HB_Y - 10 + shake, heart_art, RGB565(220, 30, 30), hp >= 2 ? 2 : hp == 1,
                           was >= 2 ? 2 : was == 1, lost);
             icon_edge = P.food <= 3 ? RGB565(230, 40, 30) : RGB565(15, 15, 18);
             hud_icon(fb, HB_X + HB_W - 10 - i * 9, HB_Y - 10 - bob, food_art, RGB565(190, 120, 60), fd >= 2 ? 2 : fd == 1);
             icon_edge = RGB565(15, 15, 18);
+        }
+        if (P.coat.n) {                                        /* its wear: a line under the hearts, short as it goes */
+            int mx = tool_max(P.coat.id);
+            ui_fill(fb, HB_X + 1, HB_Y - 2, 90 * P.coat.dur / mx, 1, coat_color(items[P.coat.id].tier));
         }
         if (P.air < 300)
             for (int i = 0; i < 10; i++)

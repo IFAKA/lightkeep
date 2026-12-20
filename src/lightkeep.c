@@ -360,9 +360,29 @@ static void teleport(float x, float y, float z)
 }
 
 
+/* A worn coat cuts a bite by its tier (hide 25 percent, iron 45, gem 60; the hundredths carry over so a 3-hp bite is
+   2, 2, 1 of its full 3 on average), and wears one bite. The hit still jolts you (knockback, sound, hearts): 0 hp is a
+   bite the coat took whole. */
+static int coat_cut(int dmg, float kx, float kz)
+{
+    static const uint8_t keep[4] = {100, 75, 55, 40};
+    int t = items[P.coat.id].tier, c = P.coat_acc + dmg * keep[t];
+    P.coat_acc = (uint8_t)(c % 100);
+    if (--P.coat.dur == 0) {
+        tally_broke(P.coat.id); trail(TK_BROKE, P.coat.id);
+        toast("YOUR COAT FELL APART", items[P.coat.id].name);
+        P.coat = (slot_t){0, 0, 0};
+        sfx(SFX_TOOL_BREAK);
+    }
+    if (c / 100 == 0) { P.hurt_t = 10; slide(kx * 0.5f, kz * 0.5f, false, false); sfx(SFX_HURT); }
+    return c / 100;
+}
+
 void player_hurt(int dmg, float kx, float kz, int cause)
 {
     if (CREATIVE() || P.hp <= 0 || P.hurt_t) return;
+    if (P.coat.n && cause == HC_BITE) dmg = coat_cut(dmg, kx, kz);
+    if (dmg <= 0) return;
     hearts_hit(P.hp);
     tally_hurt(cause, dmg < P.hp ? dmg : P.hp, dmg >= P.hp);
     trail(dmg >= P.hp ? TK_DIED : TK_HURT, cause | trail_where());
@@ -718,7 +738,7 @@ static int held_id(void) { return held_slot()->n ? held_slot()->id : 0; }
 static void wear(void)
 {
     slot_t *s = held_slot();
-    if (CREATIVE() || !s->n || !tool_max(s->id)) return;
+    if (CREATIVE() || !s->n || !tool_max(s->id) || items[s->id].kind == K_COAT) return;   /* (a coat wears under bites) */
     if (--s->dur == 0) {
         tally_broke(s->id); trail(TK_BROKE, s->id);
         toast("YOUR TOOL BROKE", items[s->id].name);
@@ -1111,6 +1131,17 @@ static void sleep_tick(void)
     save_now(false);
 }
 
+/* The held coat goes on (the one worn comes off into its slot); its colour shows on the hearts' outline (ui.c). */
+static void wear_coat(void)
+{
+    slot_t *s = held_slot(), old = P.coat;
+    P.coat = *s; P.coat.n = 1;
+    *s = old;
+    P.coat_acc = 0;
+    trail(TK_COAT, P.coat.id);
+    sfx(SFX_OK);
+}
+
 static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
 {
     if (door_press) return;
@@ -1130,6 +1161,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         if (h->b == GRAVE) { door_press = true; grave_open(h->x, h->y, h->z); return; }
         if (is_bed(h->b)) { door_press = true; bed_use(h->x, h->y, h->z); return; }
     }
+    if (items[id].kind == K_COAT) { wear_coat(); return; }
     if (items[id].kind == K_FOOD && !CREATIVE()) { eat(); return; }
     if (id == I_BUCKET) { scoop(); return; }
     if (!h->b || h->b == DOOR) return;                     /* nothing goes against a door (its faces are inside its cell) */
@@ -1556,7 +1588,7 @@ static void play_update(const input_t *in)
             if ((pressed & BTN_R) || P.atk_t >= weapon_charge(held_id())) {
                 bool full = P.atk_t >= weapon_charge(held_id());
                 mob_hit(mob, hit_damage(held_id(), P.atk_t), dx, dz);
-                if (items[held_id()].kind >= K_PICK) wear();
+                if (items[held_id()].kind >= K_PICK && items[held_id()].kind != K_COAT) wear();
                 tally_swing(full);
                 P.swing_t = 10; P.atk_t = 0;
             }
@@ -1814,7 +1846,7 @@ static uint32_t hud_sig(void)
     int out, cap = director_danger(&out);
     uint32_t v[11] = {(uint32_t)(cap * 16 + out) /* the danger number */, (uint32_t)P.hp, (uint32_t)P.food, (uint32_t)(P.air < 300 ? (P.air + 29) / 30 : 11), (uint32_t)P.sel, name_sig(), M.mode,
                       M.mode == MODE_DAILY ? M.frames / TARGET_FPS : 0 /* the race clock */, gain_sig(),
-                      (uint32_t)P.hurt_t, hand_sig() ^ (uint32_t)hunger_bob() << 20};
+                      (uint32_t)P.hurt_t, hand_sig() ^ (uint32_t)hunger_bob() << 20 ^ (P.coat.n ? (uint32_t)(P.coat.id | 90 * P.coat.dur / tool_max(P.coat.id) << 8) * 40503u : 0u) /* the coat worn: its colour and line */};
     for (int i = 0; i < 11; i++) h = (h ^ v[i]) * 16777619u;
     const uint8_t *p = (const uint8_t *)P.inv;
     for (size_t i = 0; i < 9 * sizeof(slot_t); i++) h = (h ^ p[i]) * 16777619u;

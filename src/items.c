@@ -41,6 +41,10 @@ const item_t items[NITEM] = {
     [I_ROD] = {"FISHING ROD", K_ROD, 1, 0}, [I_RAW_FISH] = {"RAW FISH", K_FOOD, 0, 2}, [I_COOKED_FISH] = {"COOKED FISH", K_FOOD, 0, 6},
     [I_WORM] = {"WORM", K_MAT, 0, 0},
     [I_FROG] = {"FROG", K_MAT, 0, 0},
+    [I_HIDE] = {"HIDE", K_MAT, 0, 0},
+    [I_COAT1] = {"HIDE COAT", K_COAT, 1, 0}, [I_COAT2] = {"IRON COAT", K_COAT, 2, 0}, [I_COAT3] = {"GEM COAT", K_COAT, 3, 0},
+    [I_PICK4] = {"GEM PICKAXE", K_PICK, 4, 0}, [I_AXE4] = {"GEM AXE", K_AXE, 4, 0},
+    [I_SHOVEL4] = {"GEM SHOVEL", K_SHOVEL, 4, 0}, [I_SWORD4] = {"GEM SWORD", K_SWORD, 4, 0},
     [I_CRAYFISH] = {"CRAYFISH", K_FOOD, 0, 3},   /* (LIFE.md 8: eaten raw, or on the hook) */
 };
 
@@ -80,7 +84,7 @@ int break_frames(int b, int held, bool *drops)
     if (!bi->hard) { *drops = false; return 0; }
     const item_t *it = &items[held];
     int tier = it->kind >= K_PICK ? it->tier : 0;
-    int speed = bi->tool != K_NONE && it->kind == bi->tool ? 2 * tier : 1;
+    int speed = bi->tool != K_NONE && it->kind == bi->tool ? (tier >= 4 ? 9 : 2 * tier) : 1;   /* wood 2, stone 4, iron 6, gem 9 (the stone-to-iron step, x1.5) */
     if (speed < 1) speed = 1;
     *drops = bi->need == 0 || (it->kind == K_PICK && tier >= bi->need);
     int f = *drops ? bi->hard / speed : bi->hard * 10 / 3;   /* wrong tool: slow, nothing drops */
@@ -155,7 +159,8 @@ int wild_meat(uint32_t r)
 int tool_max(int id)
 {
     int t = items[id].tier;
-    return items[id].kind < K_PICK ? 0 : t == 1 ? 60 : t == 2 ? 132 : 250;
+    if (items[id].kind == K_COAT) return t == 1 ? 30 : t == 2 ? 60 : 110;   /* the bites it takes (lightkeep.c player_hurt) */
+    return items[id].kind < K_PICK ? 0 : t == 1 ? 60 : t == 2 ? 132 : t == 3 ? 250 : 475;   /* x1.9 a step; gem 475 */
 }
 
 /* A hit's damage at full charge and the frames to charge it (Minecraft's attack speed: a swing too soon
@@ -164,9 +169,9 @@ int tool_max(int id)
 int weapon_damage(int held)
 {
     const item_t *it = &items[held];
-    static const uint8_t sword[4] = {1, 5, 7, 10}, axe[4] = {1, 7, 10, 14};
-    if (it->kind == K_SWORD) return sword[it->tier & 3];
-    if (it->kind == K_AXE) return axe[it->tier & 3];
+    static const uint8_t sword[5] = {1, 5, 7, 10, 13}, axe[5] = {1, 7, 10, 14, 19};
+    if (it->kind == K_SWORD) return sword[it->tier < 5 ? it->tier : 4];
+    if (it->kind == K_AXE) return axe[it->tier < 5 ? it->tier : 4];
     if (it->kind == K_PICK) return 1 + it->tier;
     return 1;
 }
@@ -208,6 +213,13 @@ const recipe_t recipes[] = {
     {I_AXE3, 1, ST_TABLE, {{I_IRON, 3}, {I_STICK, 2}}},
     {I_SHOVEL3, 1, ST_TABLE, {{I_IRON, 1}, {I_STICK, 2}}},
     {I_SWORD3, 1, ST_TABLE, {{I_IRON, 2}, {I_STICK, 1}}},
+    {I_PICK4, 1, ST_TABLE, {{I_GEM, 3}, {I_STICK, 2}}},
+    {I_AXE4, 1, ST_TABLE, {{I_GEM, 3}, {I_STICK, 2}}},
+    {I_SHOVEL4, 1, ST_TABLE, {{I_GEM, 1}, {I_STICK, 2}}},
+    {I_SWORD4, 1, ST_TABLE, {{I_GEM, 2}, {I_STICK, 1}}},
+    {I_COAT1, 1, ST_TABLE, {{I_HIDE, 5}}},
+    {I_COAT2, 1, ST_TABLE, {{I_IRON, 5}}},
+    {I_COAT3, 1, ST_TABLE, {{I_GEM, 6}, {I_COAT2, 1}}},
     {I_BUCKET, 1, ST_TABLE, {{I_IRON, 3}}},
     {I_BREAD, 1, ST_TABLE, {{I_WHEAT, 3}}},
     {STONEBRICK, 4, ST_TABLE, {{STONE, 4}}},
@@ -233,6 +245,7 @@ const recipe_t recipes[] = {
     {GLASS, 4, ST_FURNACE, {{SAND, 4}, {I_COAL, 1}}},
     {BRICKS, 4, ST_FURNACE, {{DIRT, 4}, {I_COAL, 1}}},
     {I_COOKED_MEAT, 1, ST_FURNACE, {{I_RAW_MEAT, 1}, {PLANKS, 1}}},
+    {I_HIDE, 1, ST_FURNACE, {{I_RAW_MEAT, 2}, {PLANKS, 1}}},   /* the meat dried to a hide (10 meat a coat) */
     {I_COOKED_FISH, 1, ST_FURNACE, {{I_RAW_FISH, 1}, {PLANKS, 1}}},
     {STONE, 4, ST_FURNACE, {{COBBLE, 4}, {I_COAL, 1}}},
 };

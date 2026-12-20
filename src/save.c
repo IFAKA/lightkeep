@@ -79,6 +79,20 @@ static bool read_log(int slot, uint32_t log, uint32_t snap, uint32_t len, edit_t
 
 static bool zero_old(size_t len);
 
+/* The coat worn, the slot's last 3 bytes (PLAN 13): its item id, its bites left (16 bits). Older saves end before it: no coat. */
+static bool coat_save(void)
+{
+    uint8_t b[3] = {P.coat.n ? P.coat.id : 0, (uint8_t)P.coat.dur, (uint8_t)(P.coat.dur >> 8)};
+    return svc_save_write(b, sizeof b);
+}
+static slot_t coat_read(bool there)
+{
+    uint8_t b[3];
+    if (!there || !svc_load_read(b, sizeof b) || b[0] < I_COAT1 || b[0] > I_COAT3) return (slot_t){0, 0, 0};
+    uint16_t d = (uint16_t)(b[1] | b[2] << 8);
+    return (slot_t){b[0], 1, d > tool_max(b[0]) ? (uint16_t)tool_max(b[0]) : d};
+}
+
 static bool write_slot(int slot)           /* the slot: header, player, bag, graves, places; the changes are on flash before */
 {
     save_hdr_t h;
@@ -89,7 +103,7 @@ static bool write_slot(int slot)           /* the slot: header, player, bag, gra
     h.h.hp = (int16_t)P.hp; h.h.food = (int16_t)P.food;
     memcpy(h.h.inv, P.inv, sizeof h.h.inv);
     if (!svc_save_open(slot)) return false;
-    if (!svc_save_write(&h, sizeof h) || !svc_save_write(graves, sizeof graves) || !guide_save() || !zero_old(136) || !sky_save() || !zero_old(388 + 28 + 1136 + 280 + 50) || !fish_save() || !eco_save()) {
+    if (!svc_save_write(&h, sizeof h) || !svc_save_write(graves, sizeof graves) || !guide_save() || !zero_old(136) || !sky_save() || !zero_old(388 + 28 + 1136 + 280 + 50) || !fish_save() || !eco_save() || !coat_save()) {
         svc_save_close();
         return false;
     }
@@ -220,6 +234,7 @@ bool load_world(int slot)
     fish_load(n >= (pos += fish_size()));
     eco_clear();                           /* (the living land is not saved: every cell its climate's, but the home cell's boldness) */
     eco_load(n >= (pos += eco_size()));
+    slot_t coat = coat_read(n >= (pos += 3));
     M = h.m;
     if (!IS_CREATIVE(MODE_CREATIVE) && M.mode == MODE_CREATIVE) M.mode = MODE_SURVIVAL;   /* a creative save in a build without it: played as survival */
     world_reset(M.seed);                   /* clears the table */
@@ -230,6 +245,7 @@ bool load_world(int slot)
     P.hp = h.hp; P.food = h.food;
     P.air = 300;                                           /* the save keeps no air: full breath */
     memcpy(P.inv, h.inv, sizeof P.inv);
+    P.coat = coat;
     if (P.hp <= 0) {                                       /* saved on the death screen: respawned, on the home bed or at the start */
         int x, y, z;
         if (guide_home(&x, &y, &z)) { P.x = (float)x + 0.5f; P.y = (float)y + 1.0f; P.z = (float)z + 0.5f; }

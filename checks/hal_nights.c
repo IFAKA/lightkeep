@@ -23,8 +23,8 @@ uint32_t hal_time_us(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, 
 void hal_present_rect(const uint16_t *fb, rect_t r) { (void)fb; (void)r; }
 void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 
-enum { P_NOTHING, P_TORCH, P_HOLE, P_SWORD, NPOL };
-static const char *pname[NPOL] = {"nothing", "torch", "hole", "sword"};
+enum { P_NOTHING, P_TORCH, P_HOLE, P_SWORD, P_IRONCOAT, P_HIDECOAT, P_GEMCOAT, NPOL };   /* the coats: a stone sword and a coat worn (PLAN 13a) */
+static const char *pname[NPOL] = {"nothing", "torch", "hole", "sword", "sword+iron coat", "sword+hide coat", "sword+gem coat"};
 
 static uint32_t trail_at(void) { trail_flush(); trail_hdr_t h = {0}; svc_blob_read(TRAIL_BLOB, 0, &h, sizeof h); return h.next; }
 static int trail_ev(uint32_t i, trail_ev_t *e) { svc_blob_read(TRAIL_BLOB, sizeof(trail_hdr_t) + (size_t)(i % TRAIL_CAP) * sizeof *e, e, sizeof *e); return e->kind; }
@@ -52,7 +52,8 @@ static run_t night(int pol, int nightn, uint32_t seed)
     for (int i = 0; i < INV_N; i++) P.inv[i] = (slot_t){0};
     if (pol == P_TORCH) set_block(sx + 1, gy, sz, TORCH);
     if (pol == P_HOLE) { set_block(sx, gy - 1, sz, AIR); set_block(sx, gy - 2, sz, AIR); set_block(sx, gy, sz, COBBLE); py = (float)(gy - 2); }
-    if (pol == P_SWORD) { P.inv[0] = (slot_t){I_SWORD2, 1, 0}; P.sel = 0; }
+    if (pol >= P_SWORD) { P.inv[0] = (slot_t){I_SWORD2, 1, 0}; P.sel = 0; }
+    P.coat = pol == P_IRONCOAT ? (slot_t){I_COAT2, 1, (uint16_t)tool_max(I_COAT2)} : pol == P_HIDECOAT ? (slot_t){I_COAT1, 1, (uint16_t)tool_max(I_COAT1)} : pol == P_GEMCOAT ? (slot_t){I_COAT3, 1, (uint16_t)tool_max(I_COAT3)} : (slot_t){0, 0, 0};
     svc_day = 9000 + seed;
     M.day = (uint32_t)nightn;
     P.hp = 20; P.food = 20;
@@ -62,7 +63,7 @@ static run_t night(int pol, int nightn, uint32_t seed)
         M.tod = (uint32_t)(ns + f);
         P.x = px; P.y = py; P.z = pz; P.vx = P.vz = P.vy = 0; P.food = 20;
         input_t in = {0};
-        if (pol == P_SWORD) {                                  /* face the nearest hunter within 4 blocks and hold the swing (it waits for a full charge) */
+        if (pol >= P_SWORD) {                                  /* face the nearest hunter within 4 blocks and hold the swing (it waits for a full charge) */
             float best = 16.0f; int bi = -1;
             for (int i = 0; i < MAX_MOBS; i++) if (mobs[i].type == MOB_FOX && !mobs[i].pet) {
                 float dx = mobs[i].x - P.x, dz = mobs[i].z - P.z, d2 = dx * dx + dz * dz;
@@ -95,7 +96,7 @@ static void wilson(int k, int n, float *lo, float *hi)
 int main(int argc, char **argv)
 {
     int NMAX = argc > 1 ? atoi(argv[1]) : 60, fails = 0, early_all = 0, bites_all = 0;
-    static const float blo[NPOL] = {0.0f, 0.8f, 0.8f, 0.4f}, bhi[NPOL] = {0.4f, 1.0f, 1.0f, 0.8f};
+    static const float blo[NPOL] = {0.0f, 0.8f, 0.8f, 0.4f, 0.72f, 0.0f, 0.0f}, bhi[NPOL] = {0.4f, 1.0f, 1.0f, 0.8f, 1.0f, 1.0f, 1.0f};   /* iron coat: at least the sword alone (62) + 10 points, and night 3 under 100 (below); measured: any coat above 10 percent takes the sword's night 1 to 100 (the 62 is a cliff in bite gap, see HISTORY), so there is no upper band; hide and gem coats are printed, not banded */
     runner_init();
     for (int pol = 0; pol < NPOL; pol++) {
         int live[3] = {0}, n[3] = {0};
@@ -116,6 +117,7 @@ int main(int argc, char **argv)
                100 * p, n[0], 100 * lo, 100 * hi, 100 * blo[pol], 100 * bhi[pol], ok ? "ok" : "FAIL",
                100.0f * (float)live[1] / (float)n[1], n[1], 100.0f * (float)live[2] / (float)n[2], n[2]);
         if (!ok) fails++;
+        if (pol == P_IRONCOAT && live[2] == n[2]) { printf("sword+iron coat: night 3 is 100%% (n %d): too safe FAIL\n", n[2]); fails++; }
     }
     printf("growl before the first bite: %d of %d bites came with no growl before them %s\n", early_all, bites_all, early_all ? "FAIL" : "ok");
     if (early_all) fails++;

@@ -104,7 +104,7 @@ int main(int argc, char **argv)
 
     /* give some things and open the inventory */
     inv_add(LOG, 5); inv_add(PLANKS, 12); inv_add(I_STICK, 6); inv_add(COBBLE, 20); inv_add(I_COAL, 4);
-    inv_add(I_PICK2, 1); inv_add(I_SWORD3, 1); inv_add(TORCH, 8); inv_add(I_BREAD, 3); inv_add(I_GEM, 2);
+    inv_add(I_PICK2, 1); inv_add(I_SWORD3, 1); inv_add(TORCH, 8); inv_add(I_BREAD, 3); inv_add(I_GEM, 2); inv_add(I_PICK4, 1); inv_add(I_SWORD4, 1); inv_add(I_COAT3, 1); inv_add(I_HIDE, 3);
     inv_add(I_SEEDS, 5); inv_add(SAPLING, 2); inv_add(I_RAW_MEAT, 2); inv_add(I_WORM, 3); inv_add(I_FROG, 1);
     tap(BTN_SELECT);
     idle(2);
@@ -146,6 +146,8 @@ int main(int argc, char **argv)
 
     /* hurt and hungry HUD, then pause */
     P.hp = 7; P.food = 11;
+    idle(2);
+    P.coat = (slot_t){I_COAT2, 1, (uint16_t)(tool_max(I_COAT2) * 2 / 3)};   /* a coat worn, a third gone: the hearts' outline and the line under them */
     idle(2);
     shot("14-hud-hurt");
     tap(BTN_START);

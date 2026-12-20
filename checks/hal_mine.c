@@ -33,7 +33,7 @@ int main(int argc, char **argv)
     int seeds = argc > 1 ? atoi(argv[1]) : 8, walk = argc > 2 ? atoi(argv[2]) : 7;
     static const int picks[2] = { I_PICK2, I_PICK3 };
     static const int depths[4] = { 10, 16, 22, 28 };
-    double ore_face[2][4] = {{0}}, ore_shell[2][4] = {{0}}, frames_face[2][4] = {{0}}, frames_shell[2][4] = {{0}}, steps_n[2][4] = {{0}};
+    double gem_face[2][4] = {{0}}, ore_face[2][4] = {{0}}, ore_shell[2][4] = {{0}}, frames_face[2][4] = {{0}}, frames_shell[2][4] = {{0}}, steps_n[2][4] = {{0}};
     runner_init();
     for (int s = 1; s <= seeds; s++) {
         world_reset((uint32_t)s * 2654435761u & 0x3FFFFFFFu);
@@ -66,6 +66,10 @@ int main(int argc, char **argv)
                         face += vb[x][z][Y - 1] == IRON_ORE;
                         face += vb[x][z][Y + 2] == IRON_ORE;
                         for (int dz = -1; dz <= 1; dz += 2) { shell += vb[x][z + dz][Y - 1] == IRON_ORE; shell += vb[x][z + dz][Y + 2] == IRON_ORE; }
+                        int gf = 0;                             /* sky gems (GEM_ORE, only below y 14) touching the tunnel */
+                        for (int dz = -1; dz <= 1; dz += 2) for (int dy = 0; dy < 2; dy++) gf += vb[x][z + dz][Y + dy] == GEM_ORE;
+                        gf += vb[x][z][Y - 1] == GEM_ORE; gf += vb[x][z][Y + 2] == GEM_ORE;
+                        gem_face[pi][di] += gf; frames_face[pi][di] += gf * break_frames(GEM_ORE, picks[pi], &(bool){0});
                         bool d1; int ore = break_frames(IRON_ORE, picks[pi], &d1), st = break_frames(STONE, picks[pi], &d1);
                         ore_face[pi][di] += face; ore_shell[pi][di] += face + shell;
                         frames_face[pi][di] += fr + face * ore;
@@ -83,6 +87,12 @@ int main(int argc, char **argv)
             printf("%s depth %2d: face %.2f ore/min, shell %.2f ore/min (%.1f s a step)\n", pi ? "iron pick " : "stone pick", depths[di],
                    ore_face[pi][di] / (frames_face[pi][di] / 1800.0), ore_shell[pi][di] / (frames_shell[pi][di] / 1800.0), frames_face[pi][di] / n / 30.0);
         }
+    {   /* PLAN 13: the first gem coat, underground time only (surface wood, stone, table and furnace come before: not counted):
+           iron pick (3 bars) + iron coat (5 bars) = 8 bars at a stone pick, depth 16, then 6 gems at an iron pick, depth 10 */
+        double iron_min = ore_face[0][1] / (frames_face[0][1] / 1800.0), gem_min = gem_face[1][0] / (frames_face[1][0] / 1800.0);
+        printf("gem ore at an iron pick, depth 10: %.2f a minute; first gem coat: %.1f min for 8 bars + %.1f min for 6 gems = %.0f min underground\n",
+               gem_min, 8.0 / iron_min, gem_min > 0 ? 6.0 / gem_min : 0.0, 8.0 / iron_min + (gem_min > 0 ? 6.0 / gem_min : 0.0));
+    }
     double pm = ore_face[0][1] / (frames_face[0][1] / 1800.0);   /* the band: a 6-bar gate is 1.5 to 4 minutes at a stone pick, depth 16 */
     int ok = pm >= 1.5 && pm <= 4.0;
     printf("%s: a 6-bar gate is %.1f minutes underground at a stone pick, depth 16 (band 1.5-4.0)\n", ok ? "PASS" : "FAIL", 6.0 / pm);

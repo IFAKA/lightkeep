@@ -34,6 +34,8 @@ typedef struct {
     int   food_t, regen_t, starve_t, drown_t, hurt_t, swing_t, act_t, step_t, eat_t;
     int   atk_t;                            /* frames since the last attack (its charge) */
     slot_t inv[INV_N];
+    slot_t coat;                            /* the coat worn (n 0: none); dur: bites left (PLAN 13) */
+    uint8_t coat_acc;                       /* hundredths of a hit point a coat has cut and not yet given back */
 } player_t;
 
 /* The allocator's arms (cut, PLAN 19 step 4): the drivers a visit could lead with; build/report still names them for old diaries. */

@@ -203,9 +203,10 @@ static inline int code_flags(int c) { return cflag[c & BM]; }   /* of a raw cell
 enum {
     I_STICK = 64, I_COAL, I_IRON, I_GEM, I_RAW_MEAT, I_COOKED_MEAT, I_APPLE, I_SEEDS, I_WHEAT,
     I_BREAD, I_PICK1, I_PICK2, I_PICK3, I_AXE1, I_AXE2, I_AXE3, I_SHOVEL1, I_SHOVEL2,
-    I_SHOVEL3, I_SWORD1, I_SWORD2, I_SWORD3, I_HOE, I_BUCKET, I_WATER_BUCKET, I_MUSHROOM, I_ROD, I_RAW_FISH, I_COOKED_FISH, I_WORM, I_FROG, I_CRAYFISH, NITEM
+    I_SHOVEL3, I_SWORD1, I_SWORD2, I_SWORD3, I_HOE, I_BUCKET, I_WATER_BUCKET, I_MUSHROOM, I_ROD, I_RAW_FISH, I_COOKED_FISH, I_WORM, I_FROG, I_CRAYFISH,
+    I_HIDE, I_COAT1, I_COAT2, I_COAT3, I_PICK4, I_AXE4, I_SHOVEL4, I_SWORD4, NITEM   /* (appended: ids never move; PLAN 13: the coats are tiers 1-3, the sky-gem tools tier 4) */
 };
-enum { K_NONE, K_BLOCK, K_MAT, K_FOOD, K_PICK, K_AXE, K_SHOVEL, K_SWORD, K_HOE, K_ROD };
+enum { K_NONE, K_BLOCK, K_MAT, K_FOOD, K_PICK, K_AXE, K_SHOVEL, K_SWORD, K_HOE, K_ROD, K_COAT };
 
 typedef struct { const char *name; uint8_t kind, tier, food; } item_t;
 extern const item_t items[NITEM];
