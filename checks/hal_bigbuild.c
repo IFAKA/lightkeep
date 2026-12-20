@@ -88,7 +88,8 @@ static void verify_site(int s, const char *why, bool adopt, bool allow_last)
 static void epoch(int s, int n)
 {
     for (int i = 0; i < n; i++) {
-        int x = sx[s] - 12 + (int)(rnd() % 24), z = sz[s] - 12 + (int)(rnd() % 24), y = 1 + (int)(rnd() % (WH - 3));
+        int y = 1 + (int)(rnd() % (WH - 3)), r = y >= DL ? 7 : 12;   /* (over row DL a column needs a slab from the pool of LK_SLABS: a heap 14 wide, not 24, which a player's tower is nearer to) */
+        int x = sx[s] - r + (int)(rnd() % (2 * r)), z = sz[s] - r + (int)(rnd() % (2 * r));
         int b = pal[rnd() % sizeof pal];
         key_t2 *k = keyf(x, y, z, false);
         int was = get(x, y, z);

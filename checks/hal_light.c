@@ -22,7 +22,7 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 
 static int checks, fails;
 static uint32_t chain;                                     /* the hash at every step that must match the sources, in order: the old way of keeping the light gave this one */
-#define GOLDEN 0xc7f32970u   /* hashes every cell of the window (WIN*WIN*WH bytes) at each step; per step the light equals the sources' alone (36 checks, 0 differ). Was 0x9def51f0 at WH 64 (PLAN 12c: the array grew and the land is cut at WH-14, so the cells differ; the property did not) */
+#define GOLDEN 0x534616f0u   /* hashes every cell of the window (WIN*WIN*WH bytes) at each step; per step the light equals the sources' alone (36 checks, 0 differ). Was 0xc7f32970 at WH 96 before the high crests (PLAN 19.9: the land rises to 94 and the cells are hashed by vox_at over WH 128); 0x9def51f0 at WH 64 (PLAN 12c: the array grew and the land is cut at WH-14, so the cells differ; the property did not) */
 
 static void same(const char *what)
 {

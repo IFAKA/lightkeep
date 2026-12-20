@@ -26,16 +26,28 @@ static inline bool door_edit(int b) { return (b & 0xF0) == WDOOR; }
 static inline int edit_block(int b) { return b > WFLOW ? WATER : b > WTORCH && b <= WTORCH + 4 ? TORCH : door_edit(b) ? DOOR : b > WFARM && b <= WFARM + SOIL_SPENT ? FARMLAND : b; }
 edit_t *edit_find(int x, int y, int z);
 
-extern uint8_t  vox[WIN * WIN * WH];
-/* One way in to a cell and to a column (PLAN 12c: the storage behind them can change). */
+/* The cells (PLAN 19.9). Rows 0..DL-1 of every column are dense (vox); rows DL..WH-1 are a slab of the pool (vup), a column's own, or slab 0:
+ * the shared empty one (all AIR, read only) that a column has when nothing of it, block or light, is at row DL or over: most of them.
+ * vox_at reads a cell; vox_wr gives a cell to write (a slab taken for the column if it has none; NULL when the pool is full: the write is
+ * refused); vox_lit gives a cell for its light's bits only (NULL where the column has no slab: no light is kept there). */
+extern uint8_t  vox[WIN * WIN * DL];
+extern uint8_t  vup[LK_SLABS][WH - DL];
+extern uint16_t slab_of[WIN * WIN];
+extern uint16_t slab_used, slab_peak;              /* slabs in use now / most ever (stats) */
+extern uint32_t slab_clipped;                      /* columns made with their rows over DL cut off because the pool was full */
+static inline const uint8_t *vox_rd(int col, int y) { return y < DL ? &vox[col * DL + y] : &vup[slab_of[col]][y - DL]; }
+uint8_t *vox_wr(int col, int y);
+static inline uint8_t *vox_lit(int col, int y) { return y < DL ? &vox[col * DL + y] : slab_of[col] ? &vup[slab_of[col]][y - DL] : (uint8_t *)0; }
+void vox_get_col(int col, uint8_t *out);           /* the whole column, WH cells */
+void vox_put_col(int col, const uint8_t *in);      /* a column made: its slab given back and taken again as it needs (clipped at DL when the pool is full) */
 #ifdef LK_JOB_TRAP                                 /* a test build (build/cores): a read of a column the job may be making, while core 0 plans, stops the run */
 extern volatile int plan_phase;                    /* 1 from the end of game_update to the end of game_plan */
-uint8_t *job_trap_vox(int col, int y);
+const uint8_t *job_trap_vox(int col, int y);
 #define vox_at(col, y) (*job_trap_vox((col), (y)))
 #else
-#define vox_at(col, y) (vox[(col) * WH + (y)])
+#define vox_at(col, y) (*vox_rd((col), (y)))
 #endif
-static inline uint8_t *vox_col(int col) { return &vox[col * WH]; }
+static inline uint8_t *vox_col(int col) { return &vox[col * DL]; }   /* the dense rows only (y < DL) */
 #define SKY_R  6                           /* skylight reaches this far sideways (blocks) */
 extern uint8_t  colh[WIN * WIN], colhd[WIN * WIN][SKY_R], ctop[WIN * WIN];   /* ctop: highest block of any kind + 1 */
 extern uint32_t ctop_ver;
@@ -171,8 +183,7 @@ static inline int sky_at(int x, int y, int z)
 {
     if (!in_window(x, z)) return 0;
     int c = col_of(x, z), best = sky_side(c, y);
-    const uint8_t *v = vox_col(c);
-    for (int k = 1; k < best && y + k < WH && !(code_flags(v[y + k]) & F_OPAQUE); k++) {
+    for (int k = 1; k < best && y + k < WH && !(code_flags(vox_at(c, y + k)) & F_OPAQUE); k++) {
         int s = sky_side(c, y + k) + k;
         if (s < best) best = s;
     }

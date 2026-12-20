@@ -456,7 +456,7 @@ static inline __attribute__((always_inline)) int walk_body(walk_t *w, int maxd, 
 {
     int tmx = w->tmx, tmy = w->tmy, tmz = w->tmz, xp = w->xp, zp = w->zp, iy = w->iy;
     const int tdx = w->tdx, tdy = w->tdy, tdz = w->tdz;
-    const uint8_t *pc = vox + xp + zp;                       /* the column */
+    const uint8_t *pc = vox + xp + zp;                       /* the column (its dense rows, y < DL: the caller never starts a walk at DL or over, and the walk ends at DL with -6) */
     int t, side, c;
     for (;;) {
         if (tmx < tmy && tmx < tmz) {
@@ -489,6 +489,48 @@ static inline __attribute__((always_inline)) int walk_body(walk_t *w, int maxd, 
 WALK(0, 1, 1, 1) WALK(1, -1, 1, 1) WALK(2, 1, -1, 1) WALK(3, -1, -1, 1)
 WALK(4, 1, 1, -1) WALK(5, -1, 1, -1) WALK(6, 1, -1, -1) WALK(7, -1, -1, -1)
 static int (*const walks[8])(walk_t *, int, int) = {walk_0, walk_1, walk_2, walk_3, walk_4, walk_5, walk_6, walk_7};
+
+/* The same walk at the rows DL and over (PLAN 19.9), where a column's cells are in a slab (or the shared empty one): one copy, a cell read by vox_rd.
+ * It is entered where a ray starts at DL or over, or climbs to DL with the world taller than that (top > DL: the fast walk ends at DL with -2 there
+ * and `first` asks for that cell to be read first), and it ends like the fast one, and with -6 when the ray comes down below DL (the cell it
+ * stepped into is read; the fast walk goes on from there). The cost is only paid by rays that reach the rows over DL: a land of 63 or less never does. */
+static __attribute__((noinline)) int walk_hi(walk_t *w, int maxd, int ylim, const int SX, const int SY, const int SZ, bool first)
+{
+    int tmx = w->tmx, tmy = w->tmy, tmz = w->tmz, xp = w->xp, zp = w->zp, iy = w->iy;
+    const int tdx = w->tdx, tdy = w->tdy, tdz = w->tdz;
+    int col = (zp / ZS) * WIN + xp / XS;
+    int t = w->t, side = 1, c;
+    if (first && ((c = *vox_rd(col, iy)) & BM)) goto out;
+    for (;;) {
+        if (tmx < tmy && tmx < tmz) {
+            t = tmx; tmx += tdx;
+            if (t > maxd) { c = -3; break; }
+            xp += SX * XS;
+            if (SX > 0 ? xp >= WIN * XS : xp < 0) xp -= SX * WIN * XS;
+            col += SX; if (SX > 0 ? xp == 0 : xp == (WIN - 1) * XS) col -= SX * WIN;
+            c = *vox_rd(col, iy);
+            if (c & BM) { side = 0; break; }
+        } else if (tmy < tmz) {
+            t = tmy; tmy += tdy; iy += SY;
+            if (SY > 0 && iy >= ylim) { c = -2; break; }
+            if (t > maxd) { c = -4; break; }
+            c = *vox_rd(col, iy);
+            if (c & BM) { side = 1; break; }
+            if (SY < 0 && iy < DL) { c = -6; break; }
+        } else {
+            t = tmz; tmz += tdz;
+            if (t > maxd) { c = -5; break; }
+            zp += SZ * ZS;
+            if (SZ > 0 ? zp >= WIN * ZS : zp < 0) zp -= SZ * WIN * ZS;
+            col += SZ * WIN; if (SZ > 0 ? zp == 0 : zp == (WIN - 1) * ZS) col -= SZ * WIN * WIN;
+            c = *vox_rd(col, iy);
+            if (c & BM) { side = 2; break; }
+        }
+    }
+out:
+    w->tmx = tmx; w->tmy = tmy; w->tmz = tmz; w->xp = xp; w->zp = zp; w->iy = iy; w->t = t;
+    return c < 0 ? c : c | side << 8;
+}
 
 /* Cells of type `skip` are passed through (WATER when picking or under water).
  * With see_glass (drawing), rays pass through glass except its frame (1/8 of a
@@ -571,6 +613,7 @@ static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy
     int tmz = (int)((dz < 0 ? ez - (float)iz : (float)iz + 1 - ez) * (float)tdz);
     int xp = slot_x(ix) * XS, zp = slot_z(iz) * ZS;          /* ring offsets of the cell */
     int ylim = sy > 0 ? top : 1 << 30;                       /* going up past the top: sky */
+    const int ylim_d = sy > 0 && ylim > DL ? DL : ylim;      /* the fast walk goes up to DL (then walk_hi, if the world is taller) */
     int t, side, n = 0;
     const int ix0 = ix, iz0 = iz, tmx0 = tmx, tmy0 = tmy, tmz0 = tmz;
     walk_t w = {tmx, tmy, tmz, tdx, tdy, tdz, xp, zp, iy, 0};
@@ -586,7 +629,7 @@ static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy
         if (lz < maxw) maxw = (int)lz;
     }
     h->b = AIR; h->t = TCAP;                                 /* (a miss: TCAP is the sky; TCAP - 1, the dark fog of a ray that ran out of distance under rock, less than that: the daylight there, 0 to 32) */
-    if ((unsigned)iy < WH && (vox[zp + xp + iy] & BM) == DCODE) {   /* standing in a doorway: its door is in the eye's own cell */
+    if ((unsigned)iy < WH && (vox_at((zp + xp) >> DLS, iy) & BM) == DCODE) {   /* standing in a doorway: its door is in the eye's own cell */
         int st, ss;
         float cx = ex - (float)ix, cy = ey - (float)iy, cz = ez - (float)iz, tf;
         if (sub_hit(DOOR, ix, iy, iz, cx, cy, cz, dx, dy, dz, &st, &ss) && st <= maxd &&
@@ -595,7 +638,7 @@ static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy
             goto done;
         }
     }
-    if ((unsigned)iy < WH && (vox[zp + xp + iy] & BM) == TORCH) {   /* standing beside a torch in its cell: the walk never tests that cell */
+    if ((unsigned)iy < WH && (vox_at((zp + xp) >> DLS, iy) & BM) == TORCH) {   /* standing beside a torch in its cell: the walk never tests that cell */
         int st, ss;
         if (torch_hit(ix, iy, iz, ex, ey, ez, dx, dy, dz, &st, &ss) && st <= maxd) {
             h->b = TORCH; h->x = ix; h->y = iy; h->z = iz; h->side = ss; h->t = st;
@@ -603,7 +646,15 @@ static inline LK_HOT void march(float ex, float ey, float ez, float dx, float dy
         }
     }
     for (;;) {
-        int r = walk(&w, maxw, ylim);
+        int r;
+        for (;;) {
+            if (w.iy >= DL) r = walk_hi(&w, maxw, ylim, sx, sy, sz, false);
+            else {
+                r = walk(&w, maxw, ylim_d);
+                if (r == -2 && w.iy == DL && ylim > DL) r = walk_hi(&w, maxw, ylim, sx, sy, sz, true);
+            }
+            if (r != -6) break;
+        }
         if (r < 0) {
 #ifdef LK_PROBE
             if (r <= -3 && w.t <= maxd) {                    /* (the view distance not reached: the ray must be at the made window's edge, not at the ring's seam) */
@@ -733,9 +784,8 @@ void map_eye(eye_t *e, float cx, float cz, int half, float yaw, float el)
         int lo = WH, hi = 1;
         for (int i = x0; i < x1; i++)
             for (int j = z0; j < z1; j++) {
-                const uint8_t *c = vox_col(col_of(i, j));
-                int y = top;
-                while (y > hi && (c[y - 1] & BM) == AIR) y--;      /* the highest block + 1 (glass, torches too) */
+                int cl = col_of(i, j), y = top;
+                while (y > hi && (vox_at(cl, y - 1) & BM) == AIR) y--;      /* the highest block + 1 (glass, torches too) */
                 if (y > hi) hi = y;
                 if (colh[col_of(i, j)] < lo) lo = colh[col_of(i, j)];
             }
@@ -3788,7 +3838,7 @@ static void sm_steps(sm_steps_t *S)
 
 static void sm_highest(uint8_t *M)                         /* M: ctop by window place, then the 3x3 highest (255 where the 3x3 leaves the window: it is rock there) */
 {
-    memset(M, 0xFF, WIN * WIN);                            /* (no top is 255: WH is 96) */
+    memset(M, 0xFF, WIN * WIN);                            /* (no top is 255: WH is 128) */
     ctop_pending_fill(M);                                  /* (a column the job may be making is not read: it runs while this does, game.h) */
     for (int v = 0; v < WIN; v++)
         for (int u = 0; u < WIN; u++) {

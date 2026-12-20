@@ -285,7 +285,7 @@ int main(int argc, char **argv)
     /* ---------- light passes a door; water does not get in ---------- */
     set_block(Dx + 1, fy, Dz, TORCH);
     world_stream_flush();                                  /* (light is made a few thousand cells a frame: all of it now) */
-    int l = cell_light(vox[col_of(Dx, Dz) * WH + fy]), l2 = cell_light(vox[col_of(Dx - 1, Dz) * WH + fy]);
+    int l = cell_light(vox_at(col_of(Dx, Dz), fy)), l2 = cell_light(vox_at(col_of(Dx - 1, Dz), fy));
     CHECK(l == 7 && l2 == 6, "torch light through the door (%d in it, %d past it)", l, l2);
     set_block(Dx + 1, fy, Dz, AIR);
     set_block(Dx + 1, fy, Dz + 2, WATER);                  /* a source next to the second door */

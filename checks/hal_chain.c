@@ -168,7 +168,7 @@ static void chain_fire(void)
     for (int dry = 0; dry < 2; dry++) {
         field(); storm_reset(); mobs_clear();
         soil_hold = dry ? -SOIL_MAX : SOIL_MAX;
-        stand((float)(sx - FR - 6) + 0.5f, (float)colh_at(sx - FR - 6, sz), (float)sz + 0.5f);
+        stand((float)(sx - FR - 6) + 0.5f, (float)(in_window(sx - FR - 6, sz) ? colh_at(sx - FR - 6, sz) : gy), (float)sz + 0.5f);   /* (the window ends 24 from the start: out of it colh_at says WH, which put the player at the top and let him fall) */
         lit[dry] = strike();
         for (uint32_t f = 0; f < 600u * GAME_MIN_F && storm_burning(); f++) { storm_tick(f + 1); }
         burnt[dry] = bare(-FR, FR);

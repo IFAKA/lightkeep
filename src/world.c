@@ -15,7 +15,72 @@
  */
 #include "lightkeep.h"
 
-uint8_t  vox[WIN * WIN * WH];
+uint8_t  vox[WIN * WIN * DL];
+uint8_t  vup[LK_SLABS][WH - DL];           /* the pool of slabs: rows DL.. of the columns that have something there; slab 0 is the shared empty one (never written) */
+uint16_t slab_of[WIN * WIN];               /* per slot: its slab (0: the shared empty one) */
+uint16_t slab_used, slab_peak;
+uint32_t slab_clipped;
+static uint8_t  slab_map[(LK_SLABS + 7) / 8];   /* a bit a slab taken */
+static uint16_t slab_hint = 1;
+
+static int slab_take(void)                 /* a zeroed slab, 0 if the pool is full */
+{
+    if (slab_used >= LK_SLABS - 1) return 0;
+    for (int k = 0; k < LK_SLABS - 1; k++) {
+        int i = 1 + (slab_hint - 1 + k) % (LK_SLABS - 1);
+        if (slab_map[i >> 3] & (1 << (i & 7))) continue;
+        slab_map[i >> 3] |= (uint8_t)(1 << (i & 7));
+        memset(vup[i], 0, WH - DL);
+        slab_hint = (uint16_t)i;
+        if (++slab_used > slab_peak) slab_peak = slab_used;
+        return i;
+    }
+    return 0;
+}
+static void slab_give(int col)
+{
+    int i = slab_of[col];
+    if (!i) return;
+    slab_map[i >> 3] &= (uint8_t)~(1 << (i & 7));
+    slab_used--;
+    slab_of[col] = 0;
+}
+uint8_t *vox_wr(int col, int y)
+{
+    if (y < DL) return &vox[col * DL + y];
+    if (!slab_of[col]) {
+        int i = slab_take();
+        if (!i) return NULL;
+        slab_of[col] = (uint16_t)i;
+    }
+    return &vup[slab_of[col]][y - DL];
+}
+bool vox_set(int col, int y, uint8_t v)             /* false: no slab to be had (the pool is full) */
+{
+    if (y >= DL && !slab_of[col] && v == 0) return true;   /* (the shared empty slab already says it) */
+    uint8_t *p = vox_wr(col, y);
+    if (!p) return false;
+    *p = v;
+    return true;
+}
+void vox_get_col(int col, uint8_t *out)
+{
+    memcpy(out, &vox[col * DL], DL);
+    memcpy(out + DL, vup[slab_of[col]], WH - DL);
+}
+void vox_put_col(int col, const uint8_t *in)
+{
+    memcpy(&vox[col * DL], in, DL);
+    bool any = false;
+    for (int y = DL; y < WH; y++) any |= in[y] != 0;
+    if (!any) { slab_give(col); return; }
+    if (!slab_of[col]) {
+        int i = slab_take();
+        if (!i) { slab_clipped++; return; }       /* the pool is full: what stands over DL is cut off (the land's top is flat there) */
+        slab_of[col] = (uint16_t)i;
+    }
+    memcpy(vup[slab_of[col]], in + DL, WH - DL);
+}
 uint8_t  colh[WIN * WIN];                  /* per slot: highest opaque block + 1 */
 uint8_t  cwet[WIN * WIN / 4], gen_wet;           /* per slot: how wet its ground is (0 dry .. 3 at a shore), 2 bits, four a byte */
 uint8_t  clook[WIN * WIN / 2], gen_look;    /* per slot: its look (LOOK_*), two a byte; the column gen_column made last */
@@ -210,7 +275,8 @@ static int land_at(rf_t *rc, int x, int z, int *cont)      /* the land before ri
     *cont = vnoise2f(rc, 3, x, z, 7, 11) >> 8;
     int hills = vnoise2f(rc, 4, x, z, 5, 12) >> 8, det = vnoise2f(rc, 5, x, z, 3, 13) >> 8, mnt = (vnoise2f(rc, 6, x, z, 6, 14) >> 8) - 150;
     if (mnt < 0) mnt = 0;                                      /* 0..105: mountain ranges */
-    return 12 + *cont * 14 / 256 + hills * 9 / 256 + det * 3 / 256 + mnt * mnt / 400;
+    int peak = mnt > 85 ? (mnt - 85) * (mnt - 85) / 11 : 0;   /* the crests of the highest ranges rise over row 64, into the sparse upper half (PLAN 19.9; 0..36, only where the range is over 85 of 105: a rare crest) */
+    return 12 + *cont * 14 / 256 + hills * 9 / 256 + det * 3 / 256 + mnt * mnt / 400 + peak;
 }
 
 /* The ground at a column in one pass: the land before rivers, the river's distance (255 none near; not asked under the
@@ -1551,7 +1617,7 @@ static void edits_apply(int x, int z, int col)
     region_need(x, z);
     for (int i = ebucket[ebucket_of(x, z)]; i; i = edits[i - 1].next)
         if (edit_x(&edits[i - 1]) == x && edit_z(&edits[i - 1]) == z) {
-            vox_at(col, edits[i - 1].y) = cell_of(edit_block(edits[i - 1].b));
+            vox_set(col, edits[i - 1].y, cell_of(edit_block(edits[i - 1].b)));   /* (a full pool: the change is not shown) */
             flow |= edits[i - 1].b > WFLOW;
         }
     wcol_set(col, flow);
@@ -1613,13 +1679,13 @@ static inline int light_fade(int d) { return 7 - d / 2; }
 static int flood(int sx, int sy, int sz, int x0, int y0, int z0, int x1, int y1, int z1, bool tile)
 {
     enum { N = LIGHT_N, DX = N * N, DY = N, DZ = 1 };      /* (the cube's cells numbered (x * N + y) * N + z) */
-    int32_t xw[N], zw[N];                                  /* the ring's cell of the column, times WH; -1 outside the window */
+    int32_t xw[N], zw[N];                                  /* the ring's cell of the column, times DL; -1 outside the window */
     int8_t  xd[N], zd[N], yd[N];                           /* steps to the box: 0 inside */
     bool    prune = false;
     for (int i = 0; i < N; i++) {
         int x = sx + i - LIGHT_R, z = sz + i - LIGHT_R, y = sy + i - LIGHT_R;
-        xw[i] = in_window(x, oz) ? slot_x(x) * WH : -1;
-        zw[i] = in_window(ox, z) ? slot_z(z) * WIN * WH : -1;
+        xw[i] = in_window(x, oz) ? slot_x(x) * DL : -1;
+        zw[i] = in_window(ox, z) ? slot_z(z) * WIN * DL : -1;
         xd[i] = (int8_t)(x < x0 ? x0 - x : x > x1 ? x - x1 : 0);
         zd[i] = (int8_t)(z < z0 ? z0 - z : z > z1 ? z - z1 : 0);
         yd[i] = (int8_t)(y < y0 ? y0 - y : y > y1 ? y - y1 : 0);
@@ -1642,8 +1708,8 @@ static int flood(int sx, int sy, int sz, int x0, int y0, int z0, int x1, int y1,
                 int i = ((sz + az - LIGHT_R - lt_z0) * LT_S + (sx + ax - LIGHT_R - lt_x0)) * WH + y, sh = (i & 1) * 4;
                 if ((lt_buf[i >> 1] >> sh & 15) < l) lt_buf[i >> 1] = (uint8_t)((lt_buf[i >> 1] & ~(15 << sh)) | l << sh);
             } else {
-                uint8_t *c = &vox[col + y];
-                if ((*c & BM) <= DCODE && (*c >> LSH) < l) *c = (uint8_t)((*c & BM) | l << LSH);   /* (a paged light's own cell keeps its page) */
+                uint8_t *c = vox_lit(col >> DLS, y);                  /* (over DL a column with no slab keeps no light) */
+                if (c && (*c & BM) <= DCODE && (*c >> LSH) < l) *c = (uint8_t)((*c & BM) | l << LSH);   /* (a paged light's own cell keeps its page) */
             }
         }
         if (d >= LIGHT_R) continue;
@@ -1652,7 +1718,7 @@ static int flood(int sx, int sy, int sz, int x0, int y0, int z0, int x1, int y1,
             if (!VIS(v2)) { int c2 = (cexpr); \
                 if (c2 >= 0 && (!prune || xd[bx] + zd[bz] + yd[by] <= left)) { \
                     SEEN(v2); \
-                    if (!(cflag[vox[c2 + (y2)] & BM] & F_OPAQUE)) lq[n++] = LQ(bx, by, bz); } } } while (0)
+                    if (!(cflag[*vox_rd((c2) >> DLS, (y2)) & BM] & F_OPAQUE)) lq[n++] = LQ(bx, by, bz); } } } while (0)
         NB(ax + 1, ay, az, DX, xw[ax + 1] < 0 || zw[az] < 0 ? -1 : xw[ax + 1] + zw[az], y);
         NB(ax - 1, ay, az, -DX, xw[ax - 1] < 0 || zw[az] < 0 ? -1 : xw[ax - 1] + zw[az], y);
         NB(ax, ay, az + 1, DZ, xw[ax] < 0 || zw[az + 1] < 0 ? -1 : xw[ax] + zw[az + 1], y);
@@ -1732,8 +1798,8 @@ static void relight(int x0, int y0, int z0, int x1, int y1, int z1)
     if (y1 > WH - 1) y1 = WH - 1;
     for (int z = z0; z <= z1; z++)
         for (int x = x0; x <= x1; x++) {
-            uint8_t *c = vox_col(col_of(x, z));
-            for (int y = y0; y <= y1; y++) if ((c[y] & BM) <= DCODE && (c[y] & BM) != LOG) c[y] &= BM;   /* paged: no light bits; a log's are its branch */
+            int col = col_of(x, z);
+            for (int y = y0; y <= y1; y++) { uint8_t *c = vox_lit(col, y); if (c && (*c & BM) <= DCODE && (*c & BM) != LOG) *c &= BM; }   /* paged: no light bits; a log's are its branch */
         }
     for (int i = 0; i < nedits; i++) {
         const edit_t *e = &edits[i];
@@ -1810,10 +1876,12 @@ static void ld_step(void)
     }
     for (int z = lt_z0; z <= z1; z++)
         for (int x = lt_x0; x <= x1; x++) {
-            uint8_t *c = vox_col(col_of(x, z));
+            int col = col_of(x, z);
             int base = ((z - lt_z0) * LT_S + (x - lt_x0)) * WH;
-            for (int y = 0; y < WH; y++)
-                if ((c[y] & BM) <= DCODE && (c[y] & BM) != LOG) c[y] = (uint8_t)((c[y] & BM) | (lt_buf[(base + y) >> 1] >> ((base + y) & 1) * 4 & 15) << LSH);
+            for (int y = 0; y < WH; y++) {
+                uint8_t *c = vox_lit(col, y);
+                if (c && (*c & BM) <= DCODE && (*c & BM) != LOG) *c = (uint8_t)((*c & BM) | (lt_buf[(base + y) >> 1] >> ((base + y) & 1) * 4 & 15) << LSH);
+            }
         }
     ld_bits[lt_tz & 15] &= (uint16_t)~(1 << (lt_tx & 15));
     ld_n--;
@@ -1851,7 +1919,8 @@ void world_relight_all(void) { light_forget(); relight(ox, 0, oz, ox + WIN - 1, 
 uint32_t world_cells_hash(void)
 {
     uint32_t h = 2166136261u;
-    for (int i = 0; i < WIN * WIN * WH; i++) h = (h ^ vox[i]) * 16777619u;
+    for (int col = 0; col < WIN * WIN; col++)
+        for (int y = 0; y < WH; y++) h = (h ^ *vox_rd(col, y)) * 16777619u;
     return h;
 }
 
@@ -1859,12 +1928,11 @@ uint32_t world_cells_hash(void)
 
 static void update_colh(int col)
 {
-    const uint8_t *c = vox_col(col);
-    int y = WH - 1;
-    while (y >= 0 && (c[y] & BM) == AIR) y--;              /* (the highest block of any kind first, then the highest opaque one) */
+    int y = slab_of[col] ? WH - 1 : DL - 1;                /* (no slab: nothing stands at DL or over) */
+    while (y >= 0 && (vox_at(col, y) & BM) == AIR) y--;    /* (the highest block of any kind first, then the highest opaque one) */
     ctop[col] = (uint8_t)(y + 1);
     ctop_mark(col);                                        /* (a column was made or a block in it changed: render.c's sun map) */
-    while (y >= 0 && !(code_flags(c[y]) & F_OPAQUE)) y--;
+    while (y >= 0 && !(code_flags(vox_at(col, y)) & F_OPAQUE)) y--;
     colh[col] = (uint8_t)(y + 1);
 }
 
@@ -1909,6 +1977,13 @@ static void set_look(int col)
 
 static void water_spring_wake(int x, int y, int z);
 
+static void gen_put(int x, int z, int col)                 /* a column as generated, into the ring's slot (the job's too: it takes a slab, so the pool is only ever touched while the update is not) */
+{
+    uint8_t c[WH];
+    gen_column(x, z, c);
+    vox_put_col(col, c);
+}
+
 uint32_t world_work;                       /* what the streaming has cost since render.c's governor last read it, in thousands of instructions (a column made: 30; a row came: 300) */
 static void column_tail(int x, int z, int col)             /* what a made column needs on core 0 (the update): its look, edits, height, a spring */
 {
@@ -1922,7 +1997,7 @@ static void load_column(int x, int z, int sx, int sz)
 {
     world_work += 30;
     int col = sz * WIN + sx;
-    gen_column(x, z, vox_col(col));
+    gen_put(x, z, col);
     column_tail(x, z, col);
 }
 
@@ -1947,7 +2022,7 @@ static void ld_make(void)
 {
     for (int i = 0; i < ld.nb; i++) {
         int k = ld.slot[i];
-        gen_column(ox + k % WIN, oz + k / WIN, vox_col(k));
+        gen_put(ox + k % WIN, oz + k / WIN, k);
         ld.lw[i] = (uint8_t)(gen_look | gen_wet << 4);
     }
     ld.made = true;
@@ -1990,20 +2065,20 @@ static void job_trap(const char *what)
     backtrace_symbols_fd(bt, backtrace(bt, 16), 2);
     abort();
 }
-uint8_t *job_trap_vox(int col, int y)
+const uint8_t *job_trap_vox(int col, int y)
 {
     if (plan_phase && game_core() == 0) {
         for (int i = 0; i < job_n; i++) if (in_window(job[i].x, job[i].z) && col_of(job[i].x, job[i].z) == col) job_trap("a job column's blocks");
         for (int i = 0; i < ld.nb; i++) if (ld.slot[i] == col) job_trap("a load column's blocks");
     }
-    return &vox[col * WH + y];
+    return vox_rd(col, y);
 }
 #endif
 
 void world_job(void)
 {
     for (int i = 0; i < job_n; i++) {
-        gen_column(job[i].x, job[i].z, vox_col(col_of(job[i].x, job[i].z)));
+        gen_put(job[i].x, job[i].z, col_of(job[i].x, job[i].z));
         job[i].look = gen_look; job[i].wet = gen_wet;
     }
     job_made = true;
@@ -2135,7 +2210,7 @@ static void row_came(int zrow, int c, int d)               /* the row at c came 
     int lo = zrow ? ox : oz;
     for (int k = 0; k < WIN; k++) {
         int x = zrow ? lo + k : c, z = zrow ? c : lo + k, col = col_of(x, z), from = zrow ? col_of(x, c + d) : col_of(c + d, z);
-        memcpy(vox_col(col), vox_col(from), WH);
+        { uint8_t tmp[WH]; vox_get_col(from, tmp); vox_put_col(col, tmp); }
         gen_look = (uint8_t)col_look(zrow ? x : c + d, zrow ? c + d : z); gen_wet = (uint8_t)col_wet(zrow ? x : c + d, zrow ? c + d : z); set_look(col);
         update_colh(col);
     }
@@ -2222,14 +2297,14 @@ void world_stream_flush(void) { job_apply(true); while (pend_n) row_run(0, WIN);
 /* A column made again where the same cells stop light and none gains or loses a place for light's bits: the light in it
  * is what it was (the sources and the paths between them are the same), so the old bits go back in and no light is
  * made again. False if any cell differs in that: then the light of its box is made again. */
-static bool light_kept(const uint8_t *was, uint8_t *now)
+static bool light_kept(const uint8_t *was, int col)
 {
     bool same = true;
     for (int y = 0; y < WH; y++) {
-        int a = was[y], b = now[y];
+        int a = was[y], b = vox_at(col, y);
         bool pa = (a & BM) <= DCODE && (a & BM) != LOG, pb = (b & BM) <= DCODE && (b & BM) != LOG;
         if (((code_flags(a) ^ code_flags(b)) & F_OPAQUE) || pa != pb) same = false;
-        if (pa && pb) now[y] = (uint8_t)((b & BM) | (a & ~BM));   /* (what is shown till the light is made again) */
+        if (pa && pb) { uint8_t *p = vox_lit(col, y); if (p) *p = (uint8_t)((b & BM) | (a & ~BM)); }   /* (what is shown till the light is made again) */
     }
     return same;
 }
@@ -2249,12 +2324,12 @@ void world_regen(int x0, int z0, int x1, int z1)
         for (int x = x0; x <= x1; x++) {
             int col = col_of(x, z);
             uint8_t was[WH];
-            if (lit) memcpy(was, vox_col(col), WH);
-            gen_column(x, z, vox_col(col));
+            if (lit) vox_get_col(col, was);
+            gen_put(x, z, col);
             set_look(col);
             edits_apply(x, z, col);
             update_colh(col);
-            if (lit && !light_kept(was, vox_col(col))) {
+            if (lit && !light_kept(was, col)) {
                 if (x < bx0) bx0 = x;
                 if (x > bx1) bx1 = x;
                 if (z < bz0) bz0 = z;
@@ -2423,9 +2498,11 @@ static void water_wake(int x, int y, int z, int old, int b);
 bool set_block(int x, int y, int z, int b)
 {
     if (y < 0 || y >= WH || !in_window(x, z)) return false;
+    int col = col_of(x, z);
+    if (y >= DL && cell_of(b) != AIR && !vox_wr(col, y)) return false;   /* (the cell's slab, taken before anything is written: a full pool refuses the block, the caller's "can't place" answer) */
     if (!edit_set(x, y, z, b)) return false;
-    int col = col_of(x, z), old = cell_id(vox_at(col, y)), was_cell = vox_at(col, y);
-    vox_at(col, y) = cell_of(b);
+    int old = cell_id(vox_at(col, y)), was_cell = vox_at(col, y);
+    vox_set(col, y, cell_of(b));
     int h = colh[col];
     update_colh(col);
    
@@ -2673,6 +2750,7 @@ static int water_dirs(int x, int y, int z)
  * edit is dropped, so water does not use up the edit table for good. */
 static void water_set(int x, int y, int z, int b, int eb)
 {
+    if (y >= DL && b != AIR && !vox_wr(col_of(x, z), y)) return;   /* (the pool is full: the water stays where it was) */
     edit_t *e = edit_find(x, y, z);
     bool generated = false;
     if (eb == AIR || eb == WATER) {
@@ -2685,7 +2763,7 @@ static void water_set(int x, int y, int z, int b, int eb)
     else if (e) { nwater += wet_edit(eb) - wet_edit(e->b); e->b = (uint8_t)eb; edit_changed(e); }
     else if (nedits >= LK_EDIT_CAP - WATER_SPARE || !edit_set(x, y, z, eb)) return;
     if (eb > WFLOW) wcol_set(col_of(x, z), true);
-    uint8_t *v = &vox_at(col_of(x, z), y);
+    uint8_t none = 0, *v = y >= DL && !slab_of[col_of(x, z)] ? &none : vox_wr(col_of(x, z), y);   /* (no slab and no block: nothing to write) */
     int old = cell_id(*v);
     if (old != b) ctop_mark(col_of(x, z));   /* (the sun map: a block of any kind came or went) */
     *v = (uint8_t)((*v & ~BM) | b);
@@ -3008,7 +3086,7 @@ void world_waiting(int *crops, int *saplings)
 }
 
 
-size_t world_ram(void) { return sizeof crop_ripe + sizeof crop_lost + sizeof vox + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof ctop_bits + sizeof ctop_any + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof esaved + sizeof rload + sizeof tomb + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
+size_t world_ram(void) { return sizeof crop_ripe + sizeof crop_lost + sizeof vox + sizeof vup + sizeof slab_of + sizeof slab_map + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof ctop_bits + sizeof ctop_any + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof esaved + sizeof rload + sizeof tomb + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
                               sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld + sizeof ar + sizeof ar_walls + sizeof ar_catch + sizeof ar_strip + 4 * sizeof ar_sx0 + sizeof world_fog + sizeof world_progressive
 #if LK_FAR
     + sizeof fj + sizeof fj_n + sizeof fj_made + sizeof far_g + sizeof far_cx0 + sizeof far_cz0 + sizeof far_top + sizeof far_made + sizeof far_busy + sizeof far_cur + sizeof far_age + sizeof far_seed + 2 /* far_step: stale, burst, lag */

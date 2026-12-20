@@ -615,7 +615,7 @@ uint32_t plant_shape(int pf, int x, int y, int z)
     if (g < 8) hs = hs * (8 + g) / 16;                     /* half the plants: three quarters the height */
     else if (g > 10) hs += 16;
     hs += (int)(r & 31) - 16;                              /* each its own */
-    if (hs < 64) hs = 64;
+    if (hs < 96) hs = 96;                                  /* (a plant stays a plant on the crests of PLAN 19.9: 3 of 8 of its height at least; it was 64, which the old land's heights did not reach) */
     static const uint8_t full[PF_N] = {8, 8, 8, 8, 7, 4, 8};
     int H = (full[pf] * hs + 128) >> 8, W = 1, E = 0;
     switch (pf) {

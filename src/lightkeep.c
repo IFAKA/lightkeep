@@ -1186,10 +1186,12 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
     }
     if (plant && below != GRASS && below != DIRT) return;
     if (bflag[place] & F_SOLID) {                           /* would it trap the player? */
-        int col = col_of(qx, qz), keep = vox_at(col, qy);
-        vox_at(col, qy) = cell_of(place);
+        uint8_t *cell = vox_wr(col_of(qx, qz), qy);
+        if (!cell) { toast("CAN'T PLACE IT HERE", "THE HIGH AIR IS FULL"); return; }   /* answer */
+        int keep = *cell;
+        *cell = cell_of(place);
         bool trap = blocked(P.x, P.y, P.z);
-        vox_at(col, qy) = (uint8_t)keep;
+        *cell = (uint8_t)keep;
         if (trap) { sfx(SFX_NO); P.swing_t = 10; toast_now("THAT BLOCK WOULD TRAP YOU", "STEP BACK OR AIM AT ANOTHER SPOT"); trail(TK_NOPLACE, id); return; }   /* answer */
     }
     if (!(wall ? set_wall_torch(qx, qy, qz, wall) : set_block(qx, qy, qz, place))) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return; }

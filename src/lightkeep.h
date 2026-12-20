@@ -77,7 +77,13 @@ _Static_assert(LK_EDIT_CAP < 65536, "edit indices are 16-bit (hash chains, the s
 #ifndef WIN                                /* columns kept in RAM per axis (the map tool keeps more) */
 #define WIN    48
 #endif
-#define WH     96                         /* world height */
+#define WH     128                        /* world height */
+#define DL     64                         /* the rows kept in every column (the dense part); the rows DL..WH-1 live in a pool of slabs (world.c, PLAN 19.9) */
+#define DLS    6                          /* log2 of DL */
+_Static_assert(DL == 1 << DLS, "DL is 1 << DLS");
+#ifndef LK_SLABS
+#define LK_SLABS 512                      /* slabs in the pool, the shared empty one included: columns that have a block, or a light, at row DL or over take one */
+#endif
 #define BUILD_TOP (WH - 6)                 /* highest placeable y + 1: the eye stays below WH */
 #define SEA    21
 #define BORDER_XZ 30000
@@ -86,8 +92,8 @@ _Static_assert(LK_EDIT_CAP < 65536, "edit indices are 16-bit (hash chains, the s
 #error "LK_MAX_DIST must stay inside the RAM window (WIN / 2 - 4)"
 #endif
 
-#define XS     WH                          /* storage: ring of columns, [slot z][slot x][y] */
-#define ZS     (WIN * WH)
+#define XS     DL                          /* storage: ring of columns, [slot z][slot x][y], the dense rows y < DL */
+#define ZS     (WIN * DL)
 #define FX     16
 #define ONE    (1 << FX)
 #define TCAP   (1 << 24)

@@ -222,6 +222,8 @@ $(call tool,sfxdump,p,$(LKT_) checks/hal_sfxdump.c)
 $(call tool,caves,p,$(LKT_) checks/hal_caves.c)
 # build/gencost [seeds]: ns and hash4 calls a generated column (gen_column), on the Mac; the Pico's own count is ./prof.sh --update
 $(call tool,gencost,p,$(LKT_) checks/hal_gencost.c)
+# build/landtop [seeds]: how tall the land is over many seeds (PLAN 19.9: where the sparse upper half splits); a measurement
+$(call tool,landtop,p,$(LKT_) checks/hal_landtop.c)
 # build/arrive [seeds]: a new world's window made small first and grown ring by ring ends as world_load's (checks/hal_arrive.c)
 $(call tool,arrive,t,$(LKT_) checks/hal_arrive.c)
 # build/light: the light is exact: after every change to it, the window's light made again from the sources must be the same

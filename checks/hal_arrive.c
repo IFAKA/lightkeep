@@ -38,7 +38,8 @@ static uint64_t crc_of(const void *p, size_t n, uint64_t c) { const uint8_t *b =
 static uint64_t window_crc(void)
 {
     uint64_t c = 1469598103934665603ull;
-    c = crc_of(vox, sizeof vox, c); c = crc_of(colh, sizeof colh, c); c = crc_of(colhd, sizeof colhd, c);
+    for (int col = 0; col < WIN * WIN; col++) for (int y = 0; y < WH; y++) { uint8_t v = vox_at(col, y); c = crc_of(&v, 1, c); }   /* (the cells, not the slabs' numbers: they depend on the order the columns came)  */
+    c = crc_of(colh, sizeof colh, c); c = crc_of(colhd, sizeof colhd, c);
     c = crc_of(ctop, sizeof ctop, c); c = crc_of(clook, sizeof clook, c); c = crc_of(cwet, sizeof cwet, c);
     return c;
 }
