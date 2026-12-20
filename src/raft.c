@@ -2,7 +2,7 @@
  * raft.c - the raft (PLAN 13c): five planks laid on deep water. One a world: a position and a turn in RAM and the save.
  * It floats only where the cells 1.3 blocks round it are all water two deep (so no land within 1.3 blocks, more than a bite reaches), and it
  * moves only there: a rider cannot reach land by it. Riding takes P's position and the stick's push (lightkeep.c calls
- * raft_ride instead of walking or swimming): RAFT_K times the walk. The use key gets out (it floats on), aimed at it
+ * raft_ride instead of walking or swimming): RAFT_K times the walk (2). The use key gets out (it floats on), aimed at it
  * gets in; the break key aimed at it takes it back into the bag. A hunter's bite does not land on a rider (the first
  * ring of a lake's shore is more than a bite from the raft; a hunter that swims out to it is bitten by nothing).
  * The sign is the sprite on the water (render.c add_raft) and the item's picture.
@@ -98,6 +98,12 @@ void raft_ride(float tx, float tz)
 {
     float k = 0.138f;                                          /* the grip of water: it keeps its way a little */
     P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k;
+#ifdef LK_AUTO_RAFT                                            /* (scenes: the streaming cost of the raft's speed) glide at a fixed height over any ground */
+    P.x += P.vx; P.z += P.vz; raft.x = P.x; raft.z = P.z;
+    { int y = WH - 1; while (y > 1 && get(ffloor(P.x), y, ffloor(P.z)) == AIR) y--; float ty = (float)y + 4.0f; raft.y += (ty - raft.y) * 0.3f; }   /* (4 blocks over the ground) */
+    P.y = raft.y; P.vy = 0; P.on_ground = true; P.hop = false; P.fall_top = P.y;
+    return;
+#endif
     int wy = ffloor(raft.y - 0.02f);
     if (wy < 1) wy = 1;
     if (!raft_fits(P.x, P.z, wy)) { wy = top_water(ffloor(P.x), ffloor(P.z), wy); if (wy < 0) { raft_leave(); return; } }

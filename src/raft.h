@@ -1,6 +1,6 @@
 /*
  * raft.h - the raft (raft.c): one a world, a few boards afloat on deep water that you sit in. In it you glide on the
- * surface at three times the walk (RAFT_K), turn with the stick and cannot leave the water; the use key gets out and it
+ * surface at twice the walk (RAFT_K), turn with the stick and cannot leave the water; the use key gets out and it
  * stays where it floats, the use key aimed at it gets in again, the break key aimed at it takes it back into the bag.
  * No hunter's bite lands on a rider (raft_safe). Included by lightkeep.h.
  */
@@ -10,7 +10,9 @@
 enum { RAFT_NONE, RAFT_AFLOAT, RAFT_RIDING };
 typedef struct { uint8_t on, pad[3]; float x, y, z, yaw; } raft_t;   /* 20 B, saved as is; y: the water's face under it */
 extern raft_t raft;
-#define RAFT_K 3.0f                        /* its speed against a walk's */
+#ifndef RAFT_K
+#define RAFT_K 2.0f                        /* its speed against a walk's (3.0 put 8% of a turning ride over 33.3 ms on the Pico model: raftscene.sh) */
+#endif
 
 void   raft_clear(void);                   /* a new world or a load: none */
 bool   raft_fits(float x, float z, int wy);/* the cells 1.3 blocks round x, z are all water two deep with air over it at row wy: no land within 1.3 blocks */

@@ -3,7 +3,7 @@
  * lake of 33 x 33 blocks, 3 deep (the player's own input path: the use key, the stick).
  *
  *   recipe   five planks at the table make one raft (the recipe row); the item is in the bag, laying it on the water takes it
- *   speed    riding is 2.5 .. 3.5 times the walk (blocks a second, measured over 1 s on flat grass against 1 s on the lake)
+ *   speed    riding is 1.7 .. 2.3 times the walk (blocks a second, measured over 1 s on flat grass against 1 s on the lake)
  *   water    60 s of riding with turns: the raft is on water two deep with a block of water round it every frame, never over
  *            land; driven into the shore it stops more than a block off it
  *   in/out   the use key gets out (the raft floats on and stays), the use key at it gets in again, the break key takes it up
@@ -203,7 +203,7 @@ int main(void)
         rbps = sqrtf((P.x - ax) * (P.x - ax) + (P.z - az) * (P.z - az));
     }
     printf("raft: %.2f blocks a second, %.2f times the walk\n", rbps, rbps / walk);
-    CHECK(rbps / walk > 2.5f && rbps / walk < 3.5f, "the raft is %.2f times the walk (2.5 .. 3.5 asked)", rbps / walk);
+    CHECK(rbps / walk > 1.7f && rbps / walk < 2.3f, "the raft is %.2f times the walk (1.7 .. 2.3 asked)", rbps / walk);
 
     /* ---------- 60 s on the water, with turns; never on land ---------- */
     uint32_t t0 = trail_at();

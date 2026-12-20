@@ -114,9 +114,9 @@ at 0.5-4x the need), cooked at a furnace. Saved: the best fish's grams and the c
 strike, loss and catch with its size. build/fish (25 checks).
 Raft (raft.c, PLAN 13c): RAFT, five planks at a table. Use it on water 2+ deep with no land within 1.3 blocks and it floats there
 (one a world; a second use moves it; the break key at it takes it back into the bag). The use key at it gets in; the stick
-drives it on the surface at 3 times the walk (12.6 blocks/s against 4.3, build/raft), it turns to its heading, it never
+drives it on the surface at 2 times the walk (8.6 blocks/s against 4.3, build/raft; 3 times made 8% of frames over 33.3 ms on the Pico model, because the world streams a row of 48 columns per block moved: raftscene.sh), it turns to its heading, it never
 reaches land (it stops 1.3 blocks off the shore), and the use key gets out where it floats. A hunter's bite does not land on
-a rider (player_hurt); hunters swim and reach it, so the guard, not a shore, is the protection (mobs.c could make them pace the
+a rider (player_hurt, a patch); hunters swim and reach it, so the guard, not a shore, is the protection (mobs.c could make them pace the
 shore). Shown by its sprite on the water and the item's picture, no toast. Saved: 20 B after the eco tail (older saves: none).
 TK_TRAVEL at getting out: the trip's blocks. A flat sprite, one add_pal a frame when afloat.
 Fish seen in the water (LIFE.md 4): in clear water 1-2 blocks deep, by day and out of the rain, fish show as dark
