@@ -17,7 +17,7 @@
  *            30%; they show (a mouse, droppings) before any text
  *   bold     the hunters by your food get bolder, a new light lowers it and wears off in under 30 game days, harm clears
  *            what they learned; the home cell's boldness is saved (an older save loads without it)
- *   cost     RAM under 450 B, a model day well under 1 ms on this computer
+ *   cost     RAM under 1200 B (450 before the day was sliced: its 650 B of working cells), a model day well under 1 ms on this computer
  *
  * usage: build/life   (exit status 1 on a failure)
  */
@@ -336,10 +336,10 @@ int main(void)
 
     /* ---------- cost ---------- */
     uint32_t t0 = hal_time_us();
-    for (int d = 2000; d < 2400; d++) { at_day(d); eco_tick(); }
+    for (int d = 2000; d < 2400; d++) { at_day(d); for (int k = 0; k < ECO_DAY_STEPS; k++) eco_tick(); }   /* a day is ECO_DAY_STEPS ticks */
     double us = (hal_time_us() - t0) / 400.0;
     printf("cost: %zu B of RAM, %.1f us a model day here\n", eco_ram(), us);
-    CHECK(eco_ram() < 450, "RAM under 450 B (%zu)", eco_ram());
+    CHECK(eco_ram() < 1200, "RAM under 1200 B (%zu)", eco_ram());
     CHECK(us < 1000, "a model day well under 1 ms here (%.1f us)", us);
 
     printf("%d checks, %d failed\n", checks, fails);

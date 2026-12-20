@@ -359,58 +359,70 @@ static void store_day(ecell_t *e, int cx, int cz, uint32_t r)   /* a model day o
 }
 
 /* One model day of the live cells: each by its rules, then a share moves to each neighbour (the far ones give
-   theirs too), then floors, the merge of two close kinds and a new one from an empty slot. */
-static void live_day(int day)
+   theirs too), then floors, the merge of two close kinds and a new one from an empty slot.
+   Sliced (root fix, TRIED.md): the day is 9 steps, one a frame, a row of three cells each: (1) each cell by its rules, (2) the
+   shares, (3) floors, merge, new kind, and written back. Whole it cost 3.8 ms on the board in one frame; a step is a third of a
+   phase, about 0.45 ms. The order of the work is the whole day's, so the result is the same. */
+#define LD_STEPS ECO_DAY_STEPS
+static ecf_t LA[3][3];                     /* the day being stepped: the cells decoded, then moved, then written back */
+static float lout[3][3][2][2];             /* what each cell sends to its neighbours (hunters, grazers) */
+static uint8_t lstep;                      /* the next step of the day (0: none begun) */
+
+static void live_step(int day, int k)
 {
-    ecf_t A[3][3];
-    float season = 0.5f + 0.5f * sinf((float)year_day() * (6.2832f / 120)), out[3][3][2][2];
-    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
-        int cx = lcx + i - 1, cz = lcz + j - 1;
-        decode(&live[i][j], &A[i][j]);
-        cell_clim(cx, cz, &A[i][j].c, &A[i][j].w);
-        cell_day(&A[i][j], season, fire_since(cx * ECO_C + ECO_C / 2, cz * ECO_C + ECO_C / 2) == 0);
-        for (int s = 0; s < 2; s++) { out[i][j][0][s] = A[i][j].h[s].n * MU; out[i][j][1][s] = A[i][j].k[s].n * MU; }
-    }
-    static const int8_t dx[4] = {1, -1, 0, 0}, dz[4] = {0, 0, 1, -1};
-    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++)
-        for (int q = 0; q < 4; q++) {
-            int X = i + dx[q], Z = j + dz[q];
-            for (int kind = 0; kind < 2; kind++) for (int s = 0; s < 2; s++) {
-                eslot_t *src = kind ? A[i][j].k : A[i][j].h;
-                float m = out[i][j][kind][s];
-                if (m <= 0) continue;
-                if (X >= 0 && Z >= 0 && X < 3 && Z < 3) mix_in(kind ? A[X][Z].k : A[X][Z].h, src[s].t, m);
-                src[s].n -= m;
-            }
-            if (X >= 0 && Z >= 0 && X < 3 && Z < 3) continue;
-            ecell_t e;                                           /* a far neighbour sends its share in */
-            cell_at(lcx + X - 1, lcz + Z - 1, &e);
-            for (int s = 0; s < 2; s++) {
-                if (e.hn[s]) mix_in(A[i][j].h, e.ht[s] / 255.0f, amt(e.hn[s]) * MU);
-                if (e.kn[s]) mix_in(A[i][j].k, e.kt[s] / 255.0f, amt(e.kn[s]) * MU);
-            }
+    const int i = k % 3, ph = k / 3;
+    if (ph == 0) {
+        float season = 0.5f + 0.5f * sinf((float)year_day() * (6.2832f / 120));
+        for (int j = 0; j < 3; j++) {
+            int cx = lcx + i - 1, cz = lcz + j - 1;
+            decode(&live[i][j], &LA[i][j]);
+            cell_clim(cx, cz, &LA[i][j].c, &LA[i][j].w);
+            cell_day(&LA[i][j], season, fire_since(cx * ECO_C + ECO_C / 2, cz * ECO_C + ECO_C / 2) == 0);
+            for (int s = 0; s < 2; s++) { lout[i][j][0][s] = LA[i][j].h[s].n * MU; lout[i][j][1][s] = LA[i][j].k[s].n * MU; }
         }
-    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
-        ecf_t *c = &A[i][j];
-        ecell_t *e = &live[i][j];
-        uint32_t r = hash4(day, lcx + i, lcz + j, 61);
-        #define R(k) hash4((int)r, k, 0, 62)
-        for (int kind = 0; kind < 2; kind++) {
-            eslot_t *s = kind ? c->k : c->h;
-            for (int j2 = 0; j2 < 2; j2++) { if (s[j2].n < 0) s[j2].n = 0; s[j2].n += IMM; s[j2].t = clamp01(s[j2].t); }
-            if (s[0].n > 0 && s[1].n > 0 && fabsf(s[0].t - s[1].t) < 0.05f) {   /* close: one kind (Madingley's merge) */
-                float tot = s[0].n + s[1].n; s[0].t = (s[0].t * s[0].n + s[1].t * s[1].n) / tot; s[0].n = tot; s[1].n = 0;
+    } else if (ph == 1) {
+        static const int8_t dx[4] = {1, -1, 0, 0}, dz[4] = {0, 0, 1, -1};
+        for (int j = 0; j < 3; j++)
+            for (int q = 0; q < 4; q++) {
+                int X = i + dx[q], Z = j + dz[q];
+                for (int kind = 0; kind < 2; kind++) for (int s = 0; s < 2; s++) {
+                    eslot_t *src = kind ? LA[i][j].k : LA[i][j].h;
+                    float m = lout[i][j][kind][s];
+                    if (m <= 0) continue;
+                    if (X >= 0 && Z >= 0 && X < 3 && Z < 3) mix_in(kind ? LA[X][Z].k : LA[X][Z].h, src[s].t, m);
+                    src[s].n -= m;
+                }
+                if (X >= 0 && Z >= 0 && X < 3 && Z < 3) continue;
+                ecell_t e;                                       /* a far neighbour sends its share in */
+                cell_at(lcx + X - 1, lcz + Z - 1, &e);
+                for (int s = 0; s < 2; s++) {
+                    if (e.hn[s]) mix_in(LA[i][j].h, e.ht[s] / 255.0f, amt(e.hn[s]) * MU);
+                    if (e.kn[s]) mix_in(LA[i][j].k, e.kt[s] / 255.0f, amt(e.kn[s]) * MU);
+                }
             }
-            for (int j2 = 0; j2 < 2; j2++)                       /* an empty slot: a new kind, a little unlike the other */
-                if (s[j2].n < 1e-4f && s[1 - j2].n > 1e-2f) { s[j2].t = clamp01(s[1 - j2].t + (R(kind * 2 + j2) & 1 ? -0.08f : 0.08f)); s[j2].n = 1e-4f; }
-            uint8_t *n = kind ? e->kn : e->hn, *t = kind ? e->kt : e->ht;
-            for (int j2 = 0; j2 < 2; j2++) { n[j2] = code_of(s[j2].n, R(4 + kind * 4 + j2)); t[j2] = trait_of(s[j2].t, R(6 + kind * 4 + j2)); }
+    } else {
+        for (int j = 0; j < 3; j++) {
+            ecf_t *c = &LA[i][j];
+            ecell_t *e = &live[i][j];
+            uint32_t r = hash4(day, lcx + i, lcz + j, 61);
+            #define R(k) hash4((int)r, k, 0, 62)
+            for (int kind = 0; kind < 2; kind++) {
+                eslot_t *s = kind ? c->k : c->h;
+                for (int j2 = 0; j2 < 2; j2++) { if (s[j2].n < 0) s[j2].n = 0; s[j2].n += IMM; s[j2].t = clamp01(s[j2].t); }
+                if (s[0].n > 0 && s[1].n > 0 && fabsf(s[0].t - s[1].t) < 0.05f) {   /* close: one kind (Madingley's merge) */
+                    float tot = s[0].n + s[1].n; s[0].t = (s[0].t * s[0].n + s[1].t * s[1].n) / tot; s[0].n = tot; s[1].n = 0;
+                }
+                for (int j2 = 0; j2 < 2; j2++)                       /* an empty slot: a new kind, a little unlike the other */
+                    if (s[j2].n < 1e-4f && s[1 - j2].n > 1e-2f) { s[j2].t = clamp01(s[1 - j2].t + (R(kind * 2 + j2) & 1 ? -0.08f : 0.08f)); s[j2].n = 1e-4f; }
+                uint8_t *n = kind ? e->kn : e->hn, *t = kind ? e->kt : e->ht;
+                for (int j2 = 0; j2 < 2; j2++) { n[j2] = code_of(s[j2].n, R(4 + kind * 4 + j2)); t[j2] = trait_of(s[j2].t, R(6 + kind * 4 + j2)); }
+            }
+            e->P = code_of(c->P < 0 ? 0 : c->P, R(20)); e->L = code_of(c->L < 0 ? 0 : c->L, R(21));
+            e->N = code_of(c->N < 0 ? 0 : c->N, R(22)); e->F = code_of(c->F < 0 ? 0 : c->F, R(23));
+            lbody[i][j] = body_day(lcx + i - 1, lcz + j - 1, lbody[i][j], e, R(24));
+            store_day(e, lcx + i - 1, lcz + j - 1, R(25));
+            #undef R
         }
-        e->P = code_of(c->P < 0 ? 0 : c->P, R(20)); e->L = code_of(c->L < 0 ? 0 : c->L, R(21));
-        e->N = code_of(c->N < 0 ? 0 : c->N, R(22)); e->F = code_of(c->F < 0 ? 0 : c->F, R(23));
-        lbody[i][j] = body_day(lcx + i - 1, lcz + j - 1, lbody[i][j], e, R(24));
-        store_day(e, lcx + i - 1, lcz + j - 1, R(25));
-        #undef R
     }
 }
 
@@ -430,6 +442,7 @@ static void recentre(int cx, int cz)
         }
     }
     sweep_reset(); memset(llight, 0, sizeof llight); lvalid = false;
+    if (lstep) { lstep = 0; md--; }                             /* the cells moved under a day half done: it is done again */
     if (lcx != NONE)
         for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
             int x = lcx + i - 1, z = lcz + j - 1;
@@ -443,7 +456,7 @@ void eco_clear(void)
 {
     memset(mem, 0, sizeof mem);
     for (int i = 0; i < ECO_MEM; i++) mem[i].cx = NONE;
-    lcx = NONE; md = -1;
+    lcx = NONE; md = -1; lstep = 0;
     home.pend = false; nst.d = 0xFFFF; sweep_reset(); memset(llight, 0, sizeof llight); lvalid = false;
 }
 
@@ -454,11 +467,15 @@ void eco_tick(void)
     int32_t d = model_day();
     if (md < 0 || d < md || d - md > 120) {                     /* a world loaded, or a year away: start from the kept */
         if (lcx != NONE) for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) park(lcx + i - 1, lcz + j - 1, &live[i][j], lbody[i][j]);
-        lcx = NONE; md = d;
+        lcx = NONE; md = d; lstep = 0;
     }
     if (lcx != cx || lcz != cz) recentre(cx, cz);
     sweep();
-    if (md < d) live_day(++md);                                 /* one model day a frame, until caught up */
+    if (md < d || lstep) {                                      /* one step of a model day a frame (LD_STEPS of them make the day), until caught up */
+        if (!lstep) md++;
+        live_step(md, lstep);
+        lstep = lstep + 1 == LD_STEPS ? 0 : lstep + 1;
+    }
 }
 
 int eco_count(int x, int z, int kind)
@@ -620,4 +637,4 @@ void eco_load(bool there)
     home.bold = b[0]; home.tame = b[1]; home.pend = true;
 }
 
-size_t eco_ram(void) { return sizeof live + sizeof lbody + sizeof lcx + sizeof lcz + sizeof md + sizeof mem + sizeof home + sizeof swi + sizeof swf + sizeof swl + sizeof llight + sizeof lvalid + sizeof swb + sizeof nst; }
+size_t eco_ram(void) { return sizeof live + sizeof lbody + sizeof lcx + sizeof lcz + sizeof md + sizeof mem + sizeof home + sizeof swi + sizeof swf + sizeof swl + sizeof llight + sizeof lvalid + sizeof swb + sizeof nst + sizeof LA + sizeof lout + sizeof lstep; }

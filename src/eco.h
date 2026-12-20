@@ -14,6 +14,7 @@
 #define ECO_FADE  17                       /* game days a left cell takes to come back two-thirds of the way */
 enum { EK_GRAZER, EK_HUNTER };
 void eco_clear(void);                      /* a new world or one loaded: every cell its climate's */
+#define ECO_DAY_STEPS 9                    /* eco_tick steps a model day in this many calls (one each frame): a whole day costs 3.8 ms on the board */
 void eco_tick(void);                       /* the live cells: a model day each 4 game days / 15 */
 int  eco_count(int x, int z, int kind);    /* the cell's grazers or hunters: 128 the land's usual (over every climate) */
 int  eco_usual(int x, int z, int kind);    /* the same, as the land holds them this time of year (settled: a kill does not count, a fire does) */
