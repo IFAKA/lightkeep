@@ -269,11 +269,12 @@ LK_CHECKS := light headless-lk headless-lk-night caves shots doors grave title g
 
 all: headless-lk
 
-# Browser build (brew install emscripten): make web-lk, then serve build-web/ (see WEB.md).
+# Browser build (brew install emscripten): make web-lk, then serve build-web/ (see WEB.md). web/shell.html is the page around it.
 # gnu11 because EM_ASM needs it; saves persist in IndexedDB.
-web-lk: $(CORE) $(LKG) $(CP)hal/hal_sdl.c
+web-lk: $(CORE) $(LKG) $(CP)hal/hal_sdl.c web/shell.html web/font.py src/ui.c src/kit.c
 	mkdir -p build-web
-	emcc -O2 -std=gnu11 -DSDL_STICKS $(LKD) $(LKW) $(LK) $(INC) $^ -o build-web/index.html -sUSE_SDL=2 \
+	python3 web/font.py src build-web/font.js
+	emcc -O2 -std=gnu11 -DSDL_STICKS $(LKD) $(LKW) $(LK) $(INC) $(filter %.c,$^) -o build-web/index.html --shell-file web/shell.html -sUSE_SDL=2 \
 	  -sALLOW_MEMORY_GROWTH -sEXPORTED_RUNTIME_METHODS=FS -sEXPORTED_FUNCTIONS=_main,_lk_fs_ready -lidbfs.js
 
 

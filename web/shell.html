@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LIGHTKEEP</title>
+<meta name="description" content="A survival sandbox block world that runs at 30 fps on a Raspberry Pi Pico 2. Play it in the browser.">
+<!-- The page around the game (make web-lk uses it as the Emscripten shell). Its letters are the game's 3x5 font and its
+     colours the game's UI kit (build-web/font.js, made by web/font.py from src/ui.c and src/kit.c); every text is drawn
+     pixel by pixel like the game's menus, with the words kept in aria-label for screen readers. -->
+<style>
+  :root { --dark: #12121a; --panel: #1a1a26; --edge: #5a5a78; --sel: #3c3c5f; }
+  html, body { margin: 0; height: 100%; background: var(--dark); overflow: hidden; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+  h1 { margin: 0; }
+  canvas.px { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+  .panel { background: var(--panel); border: 3px solid var(--edge); box-shadow: 0 0 0 3px #000; }
+  #frame { position: relative; }
+  #canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; background: #000; outline: none; }
+  #veil { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+          background: rgba(18, 18, 26, .75); cursor: pointer; }
+  #veil .panel { padding: 10px 14px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  #veil .row { background: var(--sel); padding: 6px 18px; }
+  #veil.gone { display: none; }
+  #keys { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 22px; padding: 8px 14px; }
+  #keys a:hover canvas, #keys a:focus canvas { filter: brightness(1.3); }
+</style>
+<script src="font.js"></script>
+</head>
+<body>
+<h1><canvas class="px" data-logo="LIGHTKEEP" aria-label="LIGHTKEEP" role="img"></canvas></h1>
+<div id="frame" class="panel">
+  <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+  <div id="veil"><div class="panel">
+    <canvas class="px" id="say" data-text="LOADING..." data-col="C_MUTED"></canvas>
+    <div class="row"><canvas class="px" data-text="CLICK TO PLAY" data-col="C_TEXT"></canvas></div>
+  </div></div>
+</div>
+<div id="keys" class="panel">
+  <canvas class="px" data-keys="WASD|WALK|MOUSE|LOOK"></canvas>
+  <canvas class="px" data-keys="LEFT CLICK|USE|RIGHT CLICK|THROW"></canvas>
+  <canvas class="px" data-keys="SPACE|JUMP, OK|SHIFT|BACK|ESC|PAUSE"></canvas>
+  <canvas class="px" data-text="YOUR WORLD SAVES IN THIS BROWSER" data-col="C_DIM"></canvas>
+  <a href="https://github.com/IFAKA/lightkeep" target="_blank" rel="noopener"><canvas class="px" data-text="SOURCE ON GITHUB" data-col="C_INFO"></canvas></a>
+</div>
+<script>
+  /* ---- the game's font, drawn as src/ui.c draws it ---- */
+  var G = LK_GLYPHS.map(function (s) {
+    var rows = s.split('|'); return { w: Math.max.apply(null, rows.map(function (r) { return r.length; })), rows: rows };
+  });
+  function glyph(ch) { var c = ch.toUpperCase().charCodeAt(0) - 32; return c >= 0 && c < G.length ? G[c] : null; }
+  function textW(s, sc) { var w = 0; for (var i = 0; i < s.length; i++) { var g = glyph(s[i]); if (g) w += (g.w + 1) * sc; } return w; }
+  function ink(cx, s, x, y, sc, col) {                                   /* ui.c text_raw */
+    cx.fillStyle = col;
+    for (var i = 0; i < s.length; i++) {
+      var g = glyph(s[i]); if (!g) continue;
+      for (var r = 0; r < 5; r++) for (var k = 0; k < g.rows[r].length; k++)
+        if (g.rows[r][k] === '#') cx.fillRect(x + k * sc, y + r * sc, sc, sc);
+      x += (g.w + 1) * sc;
+    }
+    return x;
+  }
+  function shadowText(cx, s, x, y, col) { ink(cx, s, x + 1, y + 1, 1, '#141418'); return ink(cx, s, x, y, 1, col); }  /* ui_text */
+  /* The canvas holds one cell per font pixel; CSS zooms it by a whole number, so every letter stays sharp. */
+  function sizeCanvas(c, w, h, zoom) {
+    c.width = w; c.height = h; c.style.width = (w * zoom) + 'px'; c.style.height = (h * zoom) + 'px';
+    var cx = c.getContext('2d'); cx.imageSmoothingEnabled = false; return cx;
+  }
+  /* Block letters (ui_text_3d, kit_logo): each font pixel a cube with a lit top-left edge and a shaded side. */
+  function drawLogo(c, s, zoom) {
+    var sc = 4, d = 3, cx = sizeCanvas(c, textW(s, sc) + d, 5 * sc + d, zoom), col = LK_COL;
+    for (var pass = 0; pass < 2; pass++) {
+      var x = 0;
+      for (var i = 0; i < s.length; i++) {
+        var g = glyph(s[i]); if (!g) continue;
+        for (var r = 0; r < 5; r++) for (var k = 0; k < g.rows[r].length; k++) {
+          if (g.rows[r][k] !== '#') continue;
+          var X = x + k * sc, Y = r * sc;
+          if (pass === 0) { cx.fillStyle = col.C_LOGO_SIDE; for (var e = 1; e <= d; e++) cx.fillRect(X + e, Y + e, sc, sc); continue; }
+          cx.fillStyle = col.C_SHOUT; cx.fillRect(X, Y, sc, sc);
+          cx.fillStyle = col.C_LOGO_TOP; cx.fillRect(X, Y, sc, 1); cx.fillRect(X, Y, 1, sc);
+        }
+        x += (g.w + 1) * sc;
+      }
+    }
+  }
+  function label(c, s) { c.setAttribute('aria-label', s); c.setAttribute('role', 'img'); }
+  function drawText(c, s, colName, zoom) {
+    shadowText(sizeCanvas(c, textW(s, 1) + 1, 6, zoom), s, 0, 0, LK_COL[colName] || LK_COL.C_TEXT); label(c, s);
+  }
+  /* "KEY|WORD|KEY|WORD": keys in the title colour, words muted, like the game's hint lines. */
+  function drawKeys(c, spec, zoom) {
+    var p = spec.split('|'), parts = [], w = 0;
+    for (var i = 0; i < p.length; i++) { var t = (i ? (i % 2 ? ' ' : '  ') : '') + p[i]; parts.push(t); w += textW(t, 1); }
+    var cx = sizeCanvas(c, w + 1, 6, zoom), x = 0;
+    for (i = 0; i < parts.length; i++) x = shadowText(cx, parts[i], x, 0, i % 2 ? LK_COL.C_MUTED : LK_COL.C_TITLE);
+    label(c, p.join(' '));
+  }
+
+  /* ---- layout: the game picture at the biggest whole-number zoom that fits; the page's letters at the game's own size ---- */
+  var canvas = document.getElementById('canvas'), veil = document.getElementById('veil'), say = document.getElementById('say');
+  var ready = false;
+  function layout() {
+    var z = Math.max(1, Math.min(Math.floor((innerWidth - 24) / 320), Math.floor((innerHeight - 200) / 240)));  /* 200: logo, keys, gaps */
+    var tz = 2 * z;                                         /* the game draws its words 2 font pixels per screen pixel */
+    canvas.style.width = (320 * z) + 'px'; canvas.style.height = (240 * z) + 'px';
+    document.querySelectorAll('[data-logo]').forEach(function (c) { drawLogo(c, c.dataset.logo, Math.max(2, z + 1)); });
+    document.querySelectorAll('[data-text]').forEach(function (c) { drawText(c, c.dataset.text, c.dataset.col, tz); });
+    document.querySelectorAll('[data-keys]').forEach(function (c) { drawKeys(c, c.dataset.keys, Math.max(2, z)); });
+    document.querySelectorAll('#keys [data-text]').forEach(function (c) { drawText(c, c.dataset.text, c.dataset.col, Math.max(2, z)); });
+    document.getElementById('keys').style.maxWidth = (320 * z) + 'px';
+  }
+  addEventListener('resize', layout); layout();
+  function status(t) { say.dataset.text = t; drawText(say, t, 'C_MUTED', parseInt(say.style.width) / say.width || 2); }
+
+  var Module = {
+    canvas: canvas,
+    print: function (t) { console.log(t); },
+    printErr: function (t) { console.warn(t); },
+    setStatus: function (t) { if (!ready && t) status(/Downloading/.test(t) ? 'LOADING...' : 'STARTING...'); },
+    monitorRunDependencies: function () {},
+    onRuntimeInitialized: function () { ready = true; status('READY'); setTimeout(layout, 0); }
+  };
+  /* The first click starts the sound (browsers need a click for it) and hands the mouse to the game. */
+  veil.addEventListener('click', function () {
+    if (!ready) return;
+    veil.classList.add('gone'); canvas.focus();
+    var lock = canvas.requestPointerLock && canvas.requestPointerLock();   /* refused in some frames: then a click on the game takes it */
+    if (lock && lock.catch) lock.catch(function () {});
+  });
+  /* Space and the arrows would scroll the page; the game reads them. */
+  addEventListener('keydown', function (e) {
+    if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.key) >= 0) e.preventDefault();
+  }, { passive: false });
+  window.onerror = function () { veil.classList.remove('gone'); status('SOMETHING WENT WRONG. RELOAD THE PAGE.'); };
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>
