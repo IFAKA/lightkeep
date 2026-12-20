@@ -413,6 +413,22 @@ static int scene_title(int frames)
     return 0;
 }
 
+/* card: one frame of the game's own lettering for the trailer: LINE1 in the logo's block letters (the largest size
+   that fits), LINE2 under it in the plain font, on magenta (keyed out) or black. build/clips card OUT.raw Y LINE1 [LINE2] [black] */
+void kit_logo_tones(uint16_t t[3]);                 /* kit.c (kit.h poisons the ui_* calls this card uses) */
+static int scene_card(int y, const char *a, const char *b, bool black)
+{
+    ui_init(); ui_set_clip((rect_t){0, 0, SCREEN_W, SCREEN_H});
+    ui_fill(lcd, 0, 0, SCREEN_W, SCREEN_H, black ? 0 : RGB565(255, 0, 255));
+    uint16_t t[3]; kit_logo_tones(t);
+    int sc = 5; while (sc > 1 && ui_text_w(a, sc) + sc > SCREEN_W - 16) sc--;
+    int tw = ui_text_w(a, sc) + sc * 3 / 4;
+    ui_text_3d(lcd, (SCREEN_W - tw) / 2, y, a, sc, t[0], t[1], t[2]);
+    if (b && *b) { int s2 = ui_text_w(b, 2) <= SCREEN_W - 16 ? 2 : 1; ui_text(lcd, (SCREEN_W - ui_text_w(b, s2)) / 2, y + 7 * sc + 6, b, t[0], s2); }
+    grab(); fclose(out);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *scene = argc > 1 ? argv[1] : "meadow_walk";
@@ -423,6 +439,7 @@ int main(int argc, char **argv)
     if (!strcmp(scene, "defend_night")) return scene_defend(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 3, argc > 5 ? atoi(argv[5]) : 3);
     if (!strcmp(scene, "wildlife")) return scene_wildlife(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242, argc > 5 ? atoi(argv[5]) : -1);
     if (!strcmp(scene, "title")) return scene_title(frames);
+    if (!strcmp(scene, "card")) return scene_card(frames, argc > 4 ? argv[4] : "", argc > 5 ? argv[5] : "", argc > 6 && !strcmp(argv[6], "black"));
     const bool vista = !strcmp(scene, "vista_turn"), night = !strcmp(scene, "night_torches"), one = !strcmp(scene, "showreel_oneshot"), flow = !strcmp(scene, "showreel_flow"), reel = !strcmp(scene, "showreel") || one || flow;
     runner_init();
     chosen_seed = argc > 4 ? (uint32_t)atoi(argv[4]) : 4242;
