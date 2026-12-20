@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.13)
+include(pico_sdk_import.cmake)
+project(flashfix C CXX ASM)
+pico_sdk_init()
+add_executable(flashfix flashfix.c)
+pico_set_binary_type(flashfix no_flash)
+target_link_libraries(flashfix pico_stdlib hardware_flash)
+pico_add_extra_outputs(flashfix)
