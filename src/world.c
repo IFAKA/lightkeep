@@ -949,6 +949,22 @@ int far_job_n(void) { return 0; }
 #define TREE_OFF    0.30f                                  /* the player faces this far (17 degrees) to one side of the trunk, the side by the seed: the tree stands on a third of the view, the horizon and sky show */
 #define SPAWN_TREE_SPAN 2400                               /* candidates past the first plain one after which the tree is not asked */
 #define SPAWN_TREE_COST 40                                 /* cells a candidate's look reads, counted in the budget */
+/* Does a cave's tunnel break through the turf of the column (x, z)? gen_column carves tunnels up to the land's top (a way in), after height_at: a start
+ * or a trunk over such a mouth stands on a shaft (a start 8 blocks over a pit: a fall, a climb out, no tree to reach). The tunnel test of gen_column at the top block
+ * (the caverns lie 8 under the land and never reach it). */
+static bool cave_mouth(int x, int z)
+{
+    int h = height_at(x, z), l1[WH / 8 + 1], l2[WH / 8 + 1];
+    if (h <= SEA + 1 || h >= WH - 1) return false;          /* (no cave under the sea's shore: cave_top is h - 4 there) */
+    cave_levels(x, z, 51, CAVE_TSH, CAVE_TVS, l1);
+    cave_levels(x, z, 52, CAVE_TSH, CAVE_TVS, l2);
+    for (int y = h - 1; y <= h; y++) {
+        int a = lerp_level(l1, y, CAVE_TVS) - 128, b = lerp_level(l2, y, CAVE_TVS) - 128;
+        int tt = CAVE_TTS + (CAVE_TT - CAVE_TTS) * (h - y) / CAVE_TAPER;
+        if (a > -tt && a < tt && b > -tt && b < tt) return true;
+    }
+    return false;
+}
 static bool walk_clear(int sx, int tx, int tz)             /* the way from the start (sx, 0) to the trunk (tx, tz): its first 2 blocks level or down (no block in front of the feet), then no step over 1 up, none over 3 down */
 {
     float dx = (float)(tx - sx), dz = (float)tz, len = sqrtf(dx * dx + dz * dz);
@@ -967,7 +983,7 @@ static bool flat_start(int sx)                             /* flat ground within
     for (int k = 0; k < 12; k++) {                         /* flat ground: a slope or a dune round the start puts blocks in front of the feet and hides the horizon */
         float a = (float)k * 0.5235988f, r = k & 1 ? 5.0f : 3.0f;
         int h = height_at(sx + (int)floorf(0.5f + r * cosf(a)), (int)floorf(0.5f + r * sinf(a)));
-        if (h - h0 > 2 || h0 - h > 2) return false;
+        if (h - h0 > 2 || h0 - h > 2 || cave_mouth(sx + (int)floorf(0.5f + r * cosf(a)), (int)floorf(0.5f + r * sinf(a)))) return false;
     }
     return true;
 }
@@ -981,7 +997,7 @@ bool world_spawn_tree(int sx, float *yaw)                  /* a grown tree stand
             tree_t pl;
             if (!tree_plan(cx, cz, &pl) || pl.base < h0 + 3) continue;       /* the crown starts above the eye: the trunk shows under it */
             int dx = tx - sx, d2 = dx * dx + tz * tz;
-            if (d2 < TREE_FAR_OK * TREE_FAR_OK || d2 > TREE_NEAR * TREE_NEAR || g - h0 > 3 || h0 - g > 3 || d2 >= bd || !walk_clear(sx, tx, tz)) continue;
+            if (d2 < TREE_FAR_OK * TREE_FAR_OK || d2 > TREE_NEAR * TREE_NEAR || g - h0 > 3 || h0 - g > 3 || d2 >= bd || !walk_clear(sx, tx, tz) || cave_mouth(tx, tz)) continue;
             bd = d2; bx = tx; bz = tz;
         }
     if (bd == 1 << 20) return false;
@@ -997,6 +1013,7 @@ static struct {
     int first;                                             /* the first plain candidate (-1: none yet) */
     int relaxed;                                           /* how much of the strict search (flat, a tree near) was given up (0-2) */
     int fail[8];                                           /* per residue of x mod 8: a place the land was seen to end at on a scan along that lattice */
+    int best_sx, best_d;                                   /* the start whose scan along +x found the most land before it ended (an archipelago: no start has 160 blocks of it) */
     bool on, have;                                         /* a search has begun for seed / it is done (sx is the start) */
 } sp;
 
@@ -1004,7 +1021,7 @@ bool world_spawn_step(int budget)
 {
     if (sp.have && sp.seed == wseed) return true;
     if (!sp.on || sp.seed != wseed) {
-        sp.on = true; sp.have = false; sp.seed = wseed; sp.sx = 0; sp.d = 0; sp.first = -1; sp.relaxed = 0;
+        sp.on = true; sp.have = false; sp.seed = wseed; sp.sx = 0; sp.d = 0; sp.first = -1; sp.relaxed = 0; sp.best_sx = -1; sp.best_d = 0;
         for (int r = 0; r < 8; r++) sp.fail[r] = -1;
     }
     while (budget > 0) {
@@ -1015,7 +1032,7 @@ bool world_spawn_step(int budget)
             }
             budget--;
             int h = height_at(sp.sx, 0);
-            if (h <= SEA + 2 || h > 36 || climate_zone0(sp.sx, 0) != Z_PLAIN || sp.fail[sp.sx & 7] >= sp.sx + 8) { sp.sx++; continue; }   /* plains: temperate, open; (an earlier start's scan met the land's end past the points this one would pass: it ends there too) */
+            if (h <= SEA + 2 || h > 36 || climate_zone0(sp.sx, 0) != Z_PLAIN || sp.fail[sp.sx & 7] >= sp.sx + 8 || cave_mouth(sp.sx, 0)) { sp.sx++; continue; }   /* plains: temperate, open; (an earlier start's scan met the land's end past the points this one would pass: it ends there too) */
             if (sp.first < 0) sp.first = sp.sx;
             if (!spawn_plain_only && sp.relaxed < 2) {      /* 0: flat with a tree near; 1: flat (a tree is planted); 2: any plain one, as before PLAN 19.8 */
                 if (sp.sx - sp.first > (sp.relaxed ? 2 * SPAWN_TREE_SPAN : SPAWN_TREE_SPAN)) { sp.relaxed++; sp.sx = sp.first; sp.d = 0; for (int r = 0; r < 8; r++) sp.fail[r] = -1; continue; }
@@ -1027,10 +1044,14 @@ bool world_spawn_step(int budget)
         if (sp.d > 160) break;                             /* land for 160 blocks on: a start on a continent */
         budget--;
         if (height_at(sp.sx + sp.d, 0) > SEA + 1 && climate_zone0(sp.sx + sp.d, 0) != Z_DESERT) { sp.d += 8; continue; }
+        if (sp.d > sp.best_d) { sp.best_d = sp.d; sp.best_sx = sp.sx; }
         sp.fail[sp.sx & 7] = sp.sx + sp.d;
         sp.sx++; sp.d = 0;
     }
-    if (budget > 0 || sp.d > 160 || sp.sx >= 4000) sp.have = true;
+    if (budget > 0 || sp.d > 160 || sp.sx >= 4000) {
+        sp.have = true;
+        if (sp.sx >= 4000 && !spawn_plain_only && sp.best_sx >= 0) sp.sx = sp.best_sx;   /* no start has land to the east for 160 blocks (islands): the one with the most, never the open sea at 4000 */
+    }
     return sp.have;
 }
 
