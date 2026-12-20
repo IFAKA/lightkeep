@@ -524,6 +524,7 @@ All UI goes through the component library (kit.h, src/UI.md). Screens are in men
 
 ## World memory (block changes)
 - Every block you change is kept in flash, one list per region (32 x 32 columns); RAM holds only the regions near you (at most 4,096 changes) and the changes not saved yet (at most 1,024). The autosave writes one region a second until all are written, at most 32 s after a change.
+- A solid block aimed so that it would trap you (your own cell, a doorway you stand in): the hand swings, the no-sound plays, the toast says THAT BLOCK WOULD TRAP YOU, and the trail keeps a TK_NOPLACE with the item. Before, nothing happened and the 50-bot stand-in stood 60 tries at a trunk.
 - A full flash: the block is not placed and the toast says WORLD MEMORY FULL. Nothing already placed is lost.
 - A power cut: each region is all new or all old. The bag and the regions are written separately, so a cut can mix them for at most 32 s: a block placed but the bag not saved (the item comes back, a duplicate), or a block gone and its item not yet in the bag (lost). A generation number in both would close this but costs a flash write in every region and a slot read before every load; not worth it for a loss of one item in 32 s.
 - Limit: a place with more than 4,096 changes in view (a 16 x 16 x 16 solid cube) shows only the first 4,096 of them; the rest wait in flash. Lifting it needs a per-cell bitmap (about 32 KB). Not done.

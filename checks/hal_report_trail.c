@@ -20,7 +20,7 @@ static const char *const tk_name[NTK] = {"-", "VISIT", "END", "mined", "placed",
     "ate", "broke", "opened", "back from", "hotbar", "went idle", "hurt by", "died to", "defeated", "tamed", "goal", "find",
     "photo asked done", "light lit", "arrived at a wonder", "land in bloom", "trip by light", "plan made", "plan done", "slept",
     "arrow set", "setting changed", "trashed", "sorted the bag", "pet grew closer", "pet did", "founded a keep", "set a keep's work", "claimed a march, ring",
-    "mastered a march, ring", "night", "scouted the", "mouth changed:", "took a region, ring", "in a region:", "trap caught", "guarded", "stuck, then", "a gate held", "crossed a region edge into ring", "walked into", "the weather turned to", "nature:", "a crop", "the sky:", "your body:", "the wild:", "the land shows", "small life:", "wood from a tree", "walked by", "a herd came out:", "picked a wild", "its colours:", "food signs:", "fishing:", "worms:", "frogs:", "bats:", "water life:", "store:", "cave:", "slot:", "hunter:", "web:", "save:", "hotel creature", "hotel night:", "hotel flow:", "hint", "region saved:"};
+    "mastered a march, ring", "night", "scouted the", "mouth changed:", "took a region, ring", "in a region:", "trap caught", "guarded", "stuck, then", "a gate held", "crossed a region edge into ring", "walked into", "the weather turned to", "nature:", "a crop", "the sky:", "your body:", "the wild:", "the land shows", "small life:", "wood from a tree", "walked by", "a herd came out:", "picked a wild", "its colours:", "food signs:", "fishing:", "worms:", "frogs:", "bats:", "water life:", "store:", "cave:", "slot:", "hunter:", "web:", "save:", "hotel creature", "hotel night:", "hotel flow:", "hint", "region saved:", "refused (in your way)"};
 static const char *const end_name[] = {"power", "goodbye card", "time limit", "title", "window closed"};
 
 typedef struct { trail_ev_t e; int n; } run_t;            /* an event and how many times in a row */
@@ -31,7 +31,7 @@ static run_t      R[TRAIL_CAP];
 static visit_t    VI[TRAIL_CAP / 2];
 static int        ne, nr, nvi;
 
-static bool has_item(int k) { return k == TK_MINE || k == TK_PLACE || k == TK_CRAFT || k == TK_CRAFT_NONE || k == TK_LOST || k == TK_EAT || k == TK_BROKE || k == TK_TRASH; }
+static bool has_item(int k) { return k == TK_MINE || k == TK_PLACE || k == TK_NOPLACE || k == TK_CRAFT || k == TK_CRAFT_NONE || k == TK_LOST || k == TK_EAT || k == TK_BROKE || k == TK_TRASH; }
 static bool is_ui(int k) { return k == TK_SCREEN || k == TK_BACK || k == TK_SEL || k == TK_IDLE || k == TK_SETTING || k == TK_SORT || k == TK_TRASH; }
 
 static const char *what(trail_ev_t e, char *b, size_t n)

@@ -1190,7 +1190,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
         vox_at(col, qy) = cell_of(place);
         bool trap = blocked(P.x, P.y, P.z);
         vox_at(col, qy) = (uint8_t)keep;
-        if (trap) return;
+        if (trap) { sfx(SFX_NO); P.swing_t = 10; toast_now("THAT BLOCK WOULD TRAP YOU", "STEP BACK OR AIM AT ANOTHER SPOT"); trail(TK_NOPLACE, id); return; }   /* answer */
     }
     if (!(wall ? set_wall_torch(qx, qy, qz, wall) : set_block(qx, qy, qz, place))) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return; }
     sfx_ground(ground_at(place, qx, qy, qz)); sfx_block(place, 2, hash4(qx, qy, qz, 6));
