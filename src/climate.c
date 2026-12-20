@@ -926,18 +926,19 @@ static struct {
     uint8_t m[CLM][CLM], k[CLM][CLM / 2];
 } cj;
 #define CJ_ROWS 4
+#define CJ_ROWS1 1                                         /* (a row of the land's grid is 75 k insns on the Pico model, four 300 k: two frames of a night over budget each time the map is made; the cloud rows are 67 k for four) */
 
 static void clouds_work(void)                              /* one frame's share of the job */
 {
     int w = clouds.wind, drift = clouds.drift;
     if (cj.step < CLM / 4) {
-        for (int j = cj.step; j < cj.step + CJ_ROWS && j < CLM / 4; j++)
+        for (int j = cj.step; j < cj.step + CJ_ROWS1 && j < CLM / 4; j++)
             for (int i = 0; i < CLM / 4; i++) {
                 clim_t c = climate_at(cj.ax0 + (i * 4 + 2) * CLC + w * drift, cj.az0 + (j * 4 + 2) * CLC - drift / 4);
                 int m = hold >= 0 ? 0 : c.m - 128;
                 cj.dm[j][i] = (int8_t)(m < -127 ? -127 : m > 127 ? 127 : m); cj.tw[j][i] = (uint8_t)c.t;
             }
-        cj.step += CJ_ROWS;
+        cj.step += CJ_ROWS1;
         return;
     }
     int j0 = cj.step - CLM / 4;
