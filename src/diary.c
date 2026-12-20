@@ -52,12 +52,13 @@ void diary_flush(bool all)
     pend_f++;
     while (pend) {
         if (!all && pend_f < pend_hold) return;
-        if (!all && svc_flash_busy()) return;               /* (sectors are still being programmed, 2 pages a frame: a store takes up to 3 sectors and none of them may finish another) */
+        if (!all && svc_flash_busy()) return;               /* (sectors are still being programmed, 2 pages a frame: a store writes one sector and finishes none) */
         if (!all && svc_flash_ready() < FLASH_NEED && ++store_wait < STORE_WAIT_F) return;
         store_wait = 0;
         if (pend & 1) { put_diary(); pend &= (uint8_t)~1u; }
-        else if (pend & 2) { tally_put(R.seq); pend &= (uint8_t)~2u; }
-        else { trail_flush(); pend &= (uint8_t)~4u; }
+        else if (pend & 2) { if (all) tally_put(R.seq); else if (!tally_put_step(R.seq)) { pend_hold = pend_f + STORE_GAP_F; return; } pend &= (uint8_t)~2u; }
+        else if (all) { trail_flush(); pend &= (uint8_t)~4u; }
+        else if (trail_flush_step()) pend &= (uint8_t)~4u;
         pend_hold = pend_f + STORE_GAP_F;
         if (!all) return;
     }

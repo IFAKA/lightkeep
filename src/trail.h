@@ -31,7 +31,8 @@ void trail(int kind, int arg);             /* an event (TK_*) */
 #define TW_UNDER 0x80                      /* HURT, DIED: the cause | where it happened */
 #define TW_NIGHT 0x40
 int  trail_where(void);                    /* TW_*: underground (as the diary counts it), after dark */
-void trail_flush(void);                    /* to flash (with the diary's writes) */
+void trail_flush(void);                    /* to flash, all now (with the diary's writes) */
+bool trail_flush_step(void);               /* one sector of it a call; true: all is in flash */
 void trail_end(int how);                   /* DE_* */
 size_t trail_ram(void);
 

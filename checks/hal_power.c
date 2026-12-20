@@ -139,8 +139,9 @@ static void play_tick(void)
     }
     uint32_t w0 = fs_stats().writes, sv = save_count, e0 = erases_now(), p0 = (uint32_t)(svc_written / FS_PAGE);
     uint32_t pg0 = (uint32_t)(svc_written / FS_PAGE), er0 = fsim_erase_calls;
+    bool was_play = scr == SC_PLAY;
     runner_sim(in);
-    if (fsim_budget < 0) { uint32_t pg = (uint32_t)(svc_written / FS_PAGE) - pg0, er = fsim_erase_calls - er0; if (pg > worst_frame_pages) worst_frame_pages = pg; if (pg > 2) over_pages++; if (er) frame_erases++; }
+    if (fsim_budget < 0 && was_play && scr == SC_PLAY && tick > 10 && !(in.held & BTN_START)) {   /* (the first frames of a world write its slot on purpose; a frame the player asked a save of - pause, quit, suspend, START held - finishes its sectors on purpose) */ uint32_t pg = (uint32_t)(svc_written / FS_PAGE) - pg0, er = fsim_erase_calls - er0; if (pg > worst_frame_pages) worst_frame_pages = pg; if (pg > 2) over_pages++; if (er) frame_erases++; }
     tick++;
     if (fsim_budget < 0) { total_writes += fs_stats().writes - w0; cost_ticks++; cost_saves += save_count - sv; }
     hist[tick % HIST] = state_sig(); region_sigs(&hist_r[tick % HIST]); if (!fsim_dead) side_update(&hist_r[tick % HIST], tick);   /* (a dead flash: the window may not have read its regions back) */ hist_b[tick % HIST] = bag_sig();

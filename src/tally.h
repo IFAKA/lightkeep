@@ -48,6 +48,7 @@ void tally_begin(void);                    /* diary_begin */
 void tally_frame(const input_t *in);       /* diary_input: every frame */
 void tally_tick(void);                     /* diary_tick: once a second in a world */
 void tally_put(uint32_t seq);              /* written with the diary's record */
+bool tally_put_step(uint32_t seq);         /* one sector of it a call; true: all is in flash */
 void tally_mined(int id);
 void tally_placed(int id);
 void tally_crafted(int id);

@@ -73,16 +73,37 @@ void tally_tick(void)
     }
 }
 
-void tally_put(uint32_t seq)
+/* A 1,024-byte record is up to two flash sectors (3,840 B each): a call writes the part in one sector and the next call the rest, because
+   two sectors in a call finish the first (5-7 ms in a frame on the board, run 16). A cut between leaves a record that is too short to read. */
+#define BLOB_PIECE 3840                                     /* the bytes of a blob one flash sector holds (svc_blob_*; core/flashstore.c FS_DATA) */
+static size_t tdone;                                        /* bytes of the record being written already in flash */
+static bool put_part(size_t off, const void *p, size_t n)   /* true: the record is whole */
 {
-    if (!on || !seq) return;
+    size_t at = off + tdone, room = BLOB_PIECE - at % BLOB_PIECE, k = n - tdone < room ? n - tdone : room;
+    if (!svc_blob_write(TALLY_BLOB, at, (const uint8_t *)p + tdone, k) || !svc_blob_sync(TALLY_BLOB)) { tdone = 0; return true; }   /* (refused: given up, as before) */
+    tdone += k;
+    if (tdone < n) return false;
+    tdone = 0;
+    return true;
+}
+
+bool tally_put_step(uint32_t seq)                           /* true: all of it is in flash (or there is nothing to write) */
+{
+    if (!on || !seq) return true;
     T.seq = seq;
     size_t off = (size_t)((seq - 1) % TALLY_N) * sizeof T;
     static const tally_t zero;
-    for (size_t n = svc_blob_size(TALLY_BLOB); n < off; n += sizeof T)   /* the diary is older than the tally: empty records before */
-        if (n % sizeof T || !svc_blob_write(TALLY_BLOB, n, &zero, sizeof T)) return;
-    if (svc_blob_write(TALLY_BLOB, off, &T, sizeof T)) svc_blob_sync(TALLY_BLOB);
+    size_t n = svc_blob_size(TALLY_BLOB);
+    if (tdone) n -= n % sizeof T;                           /* (a record half written: it started here) */
+    if (n < off) {                                          /* the diary is older than the tally: empty records before, one part a call */
+        if (n % sizeof T) return true;
+        put_part(n, &zero, sizeof T);
+        return false;
+    }
+    return put_part(off, &T, sizeof T);
 }
+
+void tally_put(uint32_t seq) { while (!tally_put_step(seq)) { } }
 
 void tally_mined(int id)  { if (on && idok(id)) add8(&T.mined[id], 1); }
 void tally_placed(int id) { if (on && idok(id)) add8(&T.placed[id], 1); }

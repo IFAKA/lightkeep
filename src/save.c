@@ -113,9 +113,10 @@ int save_world_step(int slot)              /* one region of the unsaved changes;
     if (slot < 1 || slot >= SVC_SLOTS) return 0;
     if (svc_flash_busy()) return 2;        /* a sector is still going out, 2 pages a frame: come back next second, never stall the frame for the rest of it */
     edits_bind(slot);
+    bool had = edits_dirty_any();                          /* a region goes out this call: its sector is staged, and the slot's is the next call's (a call that writes two sectors finishes the first, 5-7 ms in a frame: board run 16) */
     int r = edits_flush(1);
     if (r < 0) return 0;
-    if (r > 0 || svc_flash_busy()) return 2;   /* (the slot waits one tick: its sector would drain the region's) */
+    if (r > 0 || had || svc_flash_busy()) return 2;   /* the slot's sector is the next call's: a call that writes two sectors finishes the first (5-7 ms in a frame: board run 16) */
     return write_slot(slot) ? 1 : 0;
 }
 

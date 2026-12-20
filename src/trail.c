@@ -40,25 +40,36 @@ void trail_init(void)
     ok = svc_blob_write(TRAIL_BLOB, 0, &h, sizeof h) && svc_blob_sync(TRAIL_BLOB);
 }
 
-void trail_flush(void)
+/* One sector of the events a call, then the header (what makes them count: a cut between leaves events the header does not reach, which
+   trail_init allows). Two sectors in one call finish the first (5-7 ms in a frame on the board, run 16), so each call writes one. */
+#define BLOB_PIECE 3840                                     /* the bytes of a blob one flash sector holds (svc_blob_*; core/flashstore.c BLOB_PIECE) */
+static int kdone;                                           /* events of buf already in flash (the header says how many are ever written) */
+bool trail_flush_step(void)                                 /* true: all of buf is in flash with its header (or there is nothing) */
 {
-    if (!ok || !nbuf) return;
+    if (!ok || !nbuf) { kdone = 0; return true; }
     uint32_t first = next - (uint32_t)nbuf;
-    for (int k = 0; k < nbuf; ) {                           /* in runs that do not cross the ring's end */
-        uint32_t i = first + (uint32_t)k;
-        int run = nbuf - k, room = (int)(TRAIL_CAP - i % TRAIL_CAP);
-        if (run > room) run = room;
-        if (!svc_blob_write(TRAIL_BLOB, at(i), &buf[k], (size_t)run * sizeof buf[0])) { ok = false; return; }
-        k += run;
+    if (kdone < nbuf) {
+        uint32_t i = first + (uint32_t)kdone;
+        size_t o = at(i), room = BLOB_PIECE - o % BLOB_PIECE;      /* (to the end of the ring, and of the sector) */
+        int run = nbuf - kdone, cap = (int)(TRAIL_CAP - i % TRAIL_CAP), fit = (int)(room / sizeof buf[0]);
+        if (run > cap) run = cap;
+        if (run > fit) run = fit;
+        if (run < 1) run = 1;                               /* (an event never straddles: 4 B in 3840) */
+        if (!svc_blob_write(TRAIL_BLOB, o, &buf[kdone], (size_t)run * sizeof buf[0]) || !svc_blob_sync(TRAIL_BLOB)) { ok = false; return true; }
+        kdone += run;
+        return false;
     }
     trail_hdr_t h = {TRAIL_MAGIC, next, TRAIL_CAP, 0};
-    if (!svc_blob_write(TRAIL_BLOB, 0, &h, sizeof h) || !svc_blob_sync(TRAIL_BLOB)) { ok = false; return; }
-    nbuf = 0;
+    if (!svc_blob_write(TRAIL_BLOB, 0, &h, sizeof h) || !svc_blob_sync(TRAIL_BLOB)) { ok = false; return true; }
+    nbuf = 0; kdone = 0;
+    return true;
 }
+
+void trail_flush(void) { while (!trail_flush_step()) { } }   /* all of it now (a visit's end, a menu's answer) */
 
 static void put(uint16_t t, int kind, int arg)
 {
-    if (nbuf == BUF) trail_flush();
+    if (nbuf == BUF && !svc_flash_busy()) trail_flush_step();   /* (one sector; the events' sector is staged, the next call goes on) */
     if (nbuf == BUF) return;                                /* (flash refused: dropped, not blocked) */
     buf[nbuf++] = (trail_ev_t){t, (uint8_t)kind, (uint8_t)(arg < 0 ? 0 : arg > 255 ? 255 : arg)};
     next++;
