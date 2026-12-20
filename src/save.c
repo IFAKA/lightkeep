@@ -103,16 +103,19 @@ bool save_world(int slot)                  /* everything: every region with unsa
     if (slot < 1 || slot >= SVC_SLOTS) return false;
     edits_bind(slot);
     if (edits_flush(0) < 0) return false;
-    return write_slot(slot);
+    bool ok = write_slot(slot);
+    svc_flash_drain();                     /* (a save the caller waits for is on the flash when it returns; the board stages a sector and programs it a few pages a frame) */
+    return ok;
 }
 
 int save_world_step(int slot)              /* one region of the unsaved changes; with the last one (or none left), the slot too. 0 refused, 1 saved, 2 more to come */
 {
     if (slot < 1 || slot >= SVC_SLOTS) return 0;
+    if (svc_flash_busy()) return 2;        /* a sector is still going out, 2 pages a frame: come back next second, never stall the frame for the rest of it */
     edits_bind(slot);
     int r = edits_flush(1);
     if (r < 0) return 0;
-    if (r > 0) return 2;
+    if (r > 0 || svc_flash_busy()) return 2;   /* (the slot waits one tick: its sector would drain the region's) */
     return write_slot(slot) ? 1 : 0;
 }
 

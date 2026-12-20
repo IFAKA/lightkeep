@@ -158,6 +158,7 @@ int main(int argc, char **argv)
     int rounds = argc > 1 ? atoi(argv[1]) : 24;
     rng = argc > 2 ? (uint32_t)atoi(argv[2]) * 2654435761u | 1 : 12345;
     runner_init();
+    fs_async(true);                                     /* as on the board: a sector is staged and programmed 2 pages a frame (svc_flash_tick, once a frame) */
     chosen_seed = 4242;
     start_world(1, MODE_SURVIVAL);
     uint32_t seed0 = M.seed;

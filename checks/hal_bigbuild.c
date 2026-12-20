@@ -43,6 +43,14 @@ static uint32_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
 #define KEYS 32768
 typedef struct { int32_t x, z; uint8_t y, used, base, com, last; uint8_t site; } key_t2;
 static key_t2 key[KEYS];
+/* One autosave step, a second after the last: the board's queue (flashstore.h) has had its ticks (2 pages each, a frame, 30 a second) to program the sector staged. */
+static int step1(void)
+{
+    for (int k = 0; k < 40 && svc_flash_busy(); k++) svc_flash_tick(1500);
+    return save_world_step(1);
+}
+/* Power off and on: a sector still staged (a cut that never came) is programmed first, as before the queue; a dead flash ignores the drain. */
+static void reboot_clean(void) { svc_flash_drain(); fsim_reboot(); }
 static int nkeys;
 static key_t2 *keyf(int x, int y, int z, bool add)
 {
@@ -65,7 +73,7 @@ static void settle(int cx, int cz)                     /* walk the window to the
 }
 static void reload(void)                               /* power on again: the store reads its flash, the slot loads */
 {
-    fsim_reboot();
+    reboot_clean();
     save_bad = false;
     start_world(1, -1);
 }
@@ -107,6 +115,7 @@ static void run(uint32_t seed, long quota)
 {
     rng = seed * 2654435761u | 1;
     runner_init();
+    fs_async(true);
     chosen_seed = 5000 + seed;
     start_world(1, MODE_CREATIVE);
     for (int i = 0; i < 60; i++) { input_t in; memset(&in, 0, sizeof in); runner_sim(in); }
@@ -124,7 +133,7 @@ static void run(uint32_t seed, long quota)
             saves_clean++;
         } else {                                       /* the power goes in the middle of a save */
             fsim_cut_after((long)(rnd() % 40));
-            for (int i = 0; i < 24 && !fsim_dead; i++) if (save_world_step(1) != 2) break;
+            for (int i = 0; i < 24 && !fsim_dead; i++) if (step1() != 2) break;
             if (fsim_dead) regions_cut++;
             saves_cut++;
             reload();
@@ -197,6 +206,7 @@ static void bigregion(void)
 {
     rng = 99991;
     runner_init();
+    fs_async(true);
     chosen_seed = 7000;
     start_world(1, MODE_CREATIVE);
     for (int i = 0; i < 60; i++) { input_t in; memset(&in, 0, sizeof in); runner_sim(in); }
@@ -227,9 +237,9 @@ static void bigregion(void)
         bool cut = r % 2 == 1;
         if (cut) {
             fsim_cut_after((long)(rnd() % 90));
-            for (int i = 0; i < 4 && !fsim_dead; i++) if (save_world_step(1) != 2) break;
+            for (int i = 0; i < 4 && !fsim_dead; i++) if (step1() != 2) break;
             if (fsim_dead) cuts++;
-            fsim_reboot();
+            reboot_clean();
         } else CHECK(save_world(1), "big: round %d save", r);
         int m2 = big_read(bigS, BIGN + 4000);
         CHECK(m2 >= n, "big: round %d: %d changes read, %d before", r, m2, n);
@@ -291,6 +301,7 @@ static void citycase(long n_changes)
 {
     rng = 424243;
     runner_init();
+    fs_async(true);
     chosen_seed = 8000;
     start_world(1, MODE_CREATIVE);
     for (int i = 0; i < 60; i++) { input_t in; memset(&in, 0, sizeof in); runner_sim(in); }
@@ -340,7 +351,7 @@ static void citycase(long n_changes)
     CHECK(!bad_walk, "city: %ld cells wrong after walking across (rows come in)", bad_walk);
     settle(cx, cz);
     /* rounds of building through the game, saves, cuts */
-    long cuts = 0, whole = 0, dirty_max = 0, max_erases = 0;   /* max_erases: sectors a clean save erased at most (each is ~41 ms on the board) */
+    long cuts = 0, whole = 0, dirty_max = 0, max_erases = 0, stall_pages = 0;   /* max_erases: sectors a clean save erased at most (each is ~41 ms on the board) */
     for (int r = 0; r < 8; r++) {
         static struct { int x, y, z; uint8_t was, now; } add[1200];
         int na = 0;
@@ -358,13 +369,18 @@ static void citycase(long n_changes)
         bool cut = r % 2 == 1;
         if (cut) {
             fsim_cut_after((long)(rnd() % 400));
-            for (int i = 0; i < 24 && !fsim_dead; i++) if (save_world_step(1) != 2) break;
+            for (int i = 0; i < 24 && !fsim_dead; i++) if (step1() != 2) break;
             if (fsim_dead) cuts++;
             reload();
         } else {
             for (int i = 0; i < 400; i++) {              /* the autosave's way: one step a call; the longest step is what a frame can feel */
                 long e0 = fs_stats().writes;
+                for (int k = 0; k < 40 && svc_flash_busy(); k++) svc_flash_tick(1500);
+                size_t pg0 = svc_written;
+                fprintf(stderr,"STEP r=%d i=%d\n", r, i);
                 int rr = save_world_step(1);
+                if ((svc_written - pg0) / FS_PAGE) fprintf(stderr, "PAGES %zu rr=%d\n", (svc_written - pg0) / FS_PAGE, rr);
+                if ((svc_written - pg0) / FS_PAGE > (size_t)stall_pages) stall_pages = (long)((svc_written - pg0) / FS_PAGE);
                 long e1 = fs_stats().writes;
                 CHECK(rr != 0, "city: round %d save step refused", r);
                 if (e1 - e0 > max_erases) max_erases = e1 - e0;
@@ -395,6 +411,8 @@ static void citycase(long n_changes)
         whole += !cut;
         CHECK(city_check(cut ? "after a cut" : "after a save", &shown) == 0, "city: round %d (%s): the city is not as saved", r, cut ? "cut" : "clean");
     }
+    CHECK(stall_pages <= 16, "city: a save step programmed %ld pages inside the step (a staged sector it had to wait for: band 16 = one sector)", stall_pages);
+    printf("city: the most pages programmed inside a save step: %ld (0 = every sector was only staged)\n", stall_pages);
     CHECK(max_erases <= 2, "city: a save step wrote %ld sectors (band: at most 2, so a frame costs at most one more sector write)", max_erases);
     reload(); settle(cx, cz);
     CHECK(city_check("at the end", &shown) == 0, "city: at the end, after a clean restart");
