@@ -563,16 +563,14 @@ static bool strike_now(const sm_t *s)      /* this window of 32 frames holds a s
     return hash4(s->x, s->z, (int)(now >> 5), 0x4E1) % HERON_STRIKE == 0;
 }
 
+static void heron_look(int part);
 static void herons(void)                   /* every 32 frames: a heron strikes, or leaves as its slot ends; a new one in a cell near */
 {
-    int px = ffloor(P.x), pz = ffloor(P.z), k = heron_k(), have = 0;
-    sm_t *f = NULL;
+    int px = ffloor(P.x), pz = ffloor(P.z), k = heron_k();
     for (int i = SMALL_OLD; i < SMALL_N; i++) {
         sm_t *s = &sm[i];
-        if (!s->kind) { f = s; continue; }
         if (s->kind != SK_HERON || !(s->look & HL_WILD)) continue;
-        have++;
-        if (s->t) { if ((uint16_t)(now - s->t) >= HERON_FLY) { s->kind = 0; f = s; have--; } continue; }
+        if (s->t) { if ((uint16_t)(now - s->t) >= HERON_FLY) s->kind = 0; continue; }
         if (!heron_holds(s->x, s->z, k)) {         /* its slot over, or the hour: it goes, unhurried, away from you */
             s->t = (uint16_t)(now | 1);
             s->dir = (uint8_t)(((s->x - px) * 3 + (s->z - pz) > 0 ? 1 : 9));
@@ -597,9 +595,20 @@ static void herons(void)                   /* every 32 frames: a heron strikes, 
         small_strikes++;
         trail(TK_HERON, 3 | (frog ? 1 : 0) << 4);
     }
+    heron_look(0);
+}
+
+static void heron_look(int part)           /* a new heron: two of the eight columns a frame, over four frames (eight in one call was up to 220 k insns on the Pico model) */
+{
+    int px = ffloor(P.x), pz = ffloor(P.z), k = heron_k(), have = 0;
+    sm_t *f = NULL;
+    for (int i = SMALL_OLD; i < SMALL_N; i++) {
+        if (!sm[i].kind) f = &sm[i];
+        else if (sm[i].kind == SK_HERON && (sm[i].look & HL_WILD)) have++;
+    }
     if (!k || !f || have || P.y < (float)colh_at(px, pz) - 3) return;
     if (hflush.t && (uint16_t)(now - hflush.t) < HERON_REST) { if (iab(hflush.x - px) < 16 && iab(hflush.z - pz) < 16) return; }
-    for (int n = 0; n < 8; n++) {                  /* eight columns a call, 12 to 22 blocks off */
+    for (int n = part * 2; n < part * 2 + 2; n++) {   /* eight columns in all, 12 to 22 blocks off */
         uint32_t g = hash4((int)now, n, px, 0x4E5 + pz);
         float a = (float)(g & 1023) * (6.2832f / 1024), r = (float)(HERON_MIN + (g >> 10) % (HERON_R - HERON_MIN + 1));
         int x = ffloor(P.x + fcos(a) * r), z = ffloor(P.z + fsin(a) * r), top, d;
@@ -1129,6 +1138,7 @@ void small_tick(uint32_t frame)
     if (M.tod >= (uint32_t)night_start()) pond_step(), lights_step(); else pond.k = pond.bk = pond.rk = pond.rbk = 0;
     if (frame % 32 == 16) frogs();
     if (frame % 32 == 24) herons();
+    else if (frame % 32 > 24 && frame % 32 < 28) heron_look((int)(frame % 32) - 24);
     if (frame % 32 == 28) otters();
     if (frame % 32 == 4) mice();
     if (frame % 32 == 12) darts();
