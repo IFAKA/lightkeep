@@ -5,7 +5,7 @@
 set -e -o pipefail
 N=${1:?run number}; I=${2:-build/pico-measure}; P=/opt/homebrew/bin/picotool; D=$(date +%Y-%m-%d-%H%M); LOG=docs/board/board-run$N.log
 cd "$(dirname "$0")"
-port() { for i in $(seq 1 60); do if ls /dev/cu.usbmodem* >/dev/null 2>&1 || $P info >/dev/null 2>&1; then return 0; fi; sleep 1; done; echo "board not back after 60 s"; return 1; }
+port() { for i in $(seq 1 60); do if ls /dev/cu.usbmodem* >/dev/null 2>&1 || ! $P info 2>&1 | grep -q "No accessible"; then return 0; fi; sleep 1; done; echo "board not back after 60 s"; return 1; }
 for f in lightkeep_measure.uf2 lightkeep.uf2; do test -f "$I/$f" || { echo "missing $I/$f"; exit 1; }; done
 port
 # A run cut while the game had an erase paused leaves the chip ignoring erases (flash bits only AND, every load
