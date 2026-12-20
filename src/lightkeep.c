@@ -1676,7 +1676,6 @@ void game_update(const input_t *in)
     else if (scr == SC_PLAY) play_update(in);
     else menu_update(in);
     if (in_world && frame % TARGET_FPS == 0) play_clock_tick();
-    else if (in_world && auto_more && cur_slot > 0 && !save_bad && !sleep_t && !go_t) { hal_before_stall(); if (save_auto()) trail(TK_SAVE, 3); }   /* a started save goes on a region a frame, not a second: N regions would otherwise take N seconds more than the 30 */
     shown_tick();
     render_season(season_shown());
     render_wet(climate_ground_wet());
