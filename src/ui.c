@@ -230,7 +230,6 @@ static const char *const art[NART][8] = {
     {"m......m", "mm.mm.mm", ".mmmmmm.", "..mhhm..", "..mmmm..", ".h.mm.h.", "...mm...", "...mm..."},   /* claws up, the tail curled under */
     {"mm.mm.mm", "mmmmmmmm", ".mhmmhm.", ".mmmmmm.", ".mmhhmm.", ".mmmmmm.", ".mmmmmm.", "........"},   /* a coat: sleeves, a collar */
     {"........", "........", ".mmmmmm.", "mmmmmmmm", "hhhhhhhh", "mmmmmmmm", "hhhhhhhh", "........"},   /* boards side by side, their seams darker */
-    {"........", "........", ".mmmmmm.", "mmmmmmmm", "hhhhhhhh", "mmmmmmmm", "hhhhhhhh", "........"},   /* boards side by side, their seams darker */
 };
 
 static uint16_t coat_color(int tier) { return tier == 1 ? RGB565(165, 115, 60) : tier == 2 ? RGB565(215, 215, 225) : RGB565(90, 230, 220); }   /* hide brown, iron white, gem cyan */
