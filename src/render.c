@@ -3196,14 +3196,16 @@ static __attribute__((noinline)) uint16_t mirror_mix(uint16_t col, const samp_t 
 
 static inline void tint_setup(const samp_t *c)           /* what color() reads besides the pixel: set by the sample's light and cover, the same for every pixel of a patch that shares it */
 {
-    fog_now = c->cov >= 32 ? cam.fogc : blend565(cam.fogu, cam.fogc, c->cov);
+    const int cr = CORE;                                   /* (once: on the board each CORE is a call, three here)  */
+    uint16_t fg = c->cov >= 32 ? cam.fogc : blend565(cam.fogu, cam.fogc, c->cov);
     int fx = c->wa < 32 ? 0 : c->under >> 8;               /* the top byte the sample's shade left: the ray's nearness to the sun (a water sample's scatter is the water's) */
     if (fx >= 220 && cam.fogs != cam.fogc) {               /* the fog leans gold toward the sun (iq's in-scatter, cast to one byte: 220 is 30 degrees around it) */
         int am = (fx - 200) * 2 / 3;
-        fog_now = blend565(fog_now, cam.fogs, am > 24 ? 24 : am);
+        fg = blend565(fg, cam.fogs, am > 24 ? 24 : am);
     }
-    tint_now = tint_of[c->fire];
-    hemi_now = c->fire == 0 && c->face < 4 ? cam.hemi[c->face] : 0;
+    fog_nows[cr] = fg;
+    tint_nows[cr] = tint_of[c->fire];
+    hemi_nows[cr] = c->fire == 0 && c->face < 4 ? cam.hemi[c->face] : 0;
 }
 
 static inline LK_HOT uint16_t tinted_body(const samp_t *c, int u, int v, int t)   /* (after tint_setup of c, or of a sample with the same cover, fire and face) */
