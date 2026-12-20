@@ -334,8 +334,10 @@ int main(int argc, char **argv)
     CHECK(aimed(&bx, &by, &bz) == STONE && bz == Dz - 2 && get(Dx, fy, Dz - 2) == AIR && get(Dx, fy + 1, Dz - 2) == AIR,
           "aiming at an open spot in the yard");
     step(BTN_L, 0, 0); step(0, 0, 0);
-    CHECK(get(Dx, fy, Dz - 2) == DOOR && get(Dx, fy + 1, Dz - 2) == DOOR && doors_held() == n0 - 1 && nedits == ne0,
-          "a door where the edits exist, memory full (held %d of %d, edits %d)", doors_held(), n0, nedits);
+    /* (the yard's plain edits may be on the flash only now, if the region is a big one: then it is both halves or none, like the open ground) */
+    bool d0 = get(Dx, fy, Dz - 2) == DOOR, d1 = get(Dx, fy + 1, Dz - 2) == DOOR;
+    CHECK(d0 == d1 && (d0 ? doors_held() == n0 - 1 : doors_held() == n0),
+          "a door in the yard, memory full: both halves or none (held %d of %d, edits %d)", doors_held(), n0, nedits);
     CHECK(!set_block(gx, gy, gz, STONE) && !set_door(gx, gy + 1, gz, 1) && get(gx, gy + 1, gz) == AIR, "full: still no half door");
 
     /* the attack's charge bar fills under the cross while nothing else moves (it was drawn, then never redrawn) */

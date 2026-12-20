@@ -41,8 +41,8 @@ static run_t night(int pol, int nightn, uint32_t seed)
     toast_clear();
     S.nights = NIGHTS_NORMAL;
     for (int dz = -24; dz <= 24; dz++) for (int dx = -24; dx <= 24; dx++) {   /* a cleared, flat field */
-        set_block(sx + dx, gy - 1, sz + dz, GRASS);
-        for (int y = gy; y < gy + 9 && y < WH; y++) set_block(sx + dx, y, sz + dz, AIR);
+        if (get(sx + dx, gy - 1, sz + dz) != GRASS) set_block(sx + dx, gy - 1, sz + dz, GRASS);   /* (only what differs: an edit for every cell filled the table, which refused 7,600 of 24,000) */
+        for (int y = gy; y < gy + 9 && y < WH; y++) if (get(sx + dx, y, sz + dz) != AIR) set_block(sx + dx, y, sz + dz, AIR);
     }
     wave_hold = 0; wild_rest = false;
     climate_hold(0, 0);

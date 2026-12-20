@@ -20,6 +20,7 @@ uint8_t  vup[LK_SLABS][WH - DL];           /* the pool of slabs: rows DL.. of th
 uint16_t slab_of[WIN * WIN];               /* per slot: its slab (0: the shared empty one) */
 uint16_t slab_used, slab_peak;
 uint32_t slab_clipped;
+uint32_t edits_unshown;                            /* changes a column load could not show: the slab pool was full (stats) */
 static uint8_t  slab_map[(LK_SLABS + 7) / 8];   /* a bit a slab taken */
 static uint16_t slab_hint = 1;
 
@@ -360,8 +361,10 @@ static int lerp_level(const int *lv, int y, int vs)
 #define T_FALL  3                           /* fallen, rotting into the ground; then the next */
 
 static unsigned ebucket_of(int x, int z);
+static bool built_ovf(int x, int z);
 static bool built_col(int x, int z)          /* a block the player put in this column */
 {
+    if (built_ovf(x, z)) return true;
     for (int i = ebucket[ebucket_of(x, z)]; i; i = edits[i - 1].next)
         if (edit_x(&edits[i - 1]) == x && edit_z(&edits[i - 1]) == z && edits[i - 1].b != AIR) return true;
     return false;
@@ -1279,9 +1282,18 @@ static uint8_t  esaved[(LK_EDIT_CAP + 7) / 8];
 static inline bool bit_get(const uint8_t *a, int i) { return a[i >> 3] >> (i & 7) & 1; }
 static inline void bit_put(uint8_t *a, int i, bool v) { if (v) a[i >> 3] |= (uint8_t)(1u << (i & 7)); else a[i >> 3] &= (uint8_t)~(1u << (i & 7)); }
 
+#define DIRTY_MAX (LK_EDIT_CAP / 4)       /* unsaved changes at most: a region save needs its changes, the flash's list and the merge in what is free (2 x (dirty + flash's) <= free), so over a quarter of the table dirty could not be written */
+#define PLAIN_MAX (LK_EDIT_CAP - DIRTY_MAX - 128)
+/* A change the table must hold while its region is loaded: the game reads its edit (a door's state, a torch's wall, flowing water, a tired field, a grave) or scans for it
+ * (lights, crops, saplings, water). A plain block of a wall or a floor is not: the voxel window holds it, and the flash. */
+bool edit_keep(int b)
+{
+    return b > WFARM || (b < NBLOCK && ((bflag[b] & F_LIGHT) || b == WATER || b == CROP0 || b == CROP1 || b == CROP2 || b == SAPLING || b == GRAVE || b == DOOR));
+}
+
 static int ew;                             /* the slot whose regions on flash are this world's (0: none yet: a new world's first save binds it) */
 #define RL_N 16
-static struct { int16_t rx, rz; } rload[RL_N];   /* regions whose changes are in the table (or were read: what the flash holds is there) */
+static struct { int16_t rx, rz; bool ovf; uint8_t built[256]; } rload[RL_N];   /* regions whose changes are in the table (or were read: what the flash holds is there); ovf: the table holds only some of its plain ones, the columns read the rest from flash as they are made (a city: PLAN 19.9 step 12d) */
 static int nrload;
 #define LK_TOMBS 128
 static struct { int32_t x, z; uint8_t y; } tomb[LK_TOMBS];   /* a change forgotten whose cell the flash still holds: the region's next save removes it */
@@ -1294,6 +1306,10 @@ uint32_t edits_changes;                                /* every change to the ta
 void edit_changed(const edit_t *e) { int i = (int)(e - edits); bit_put(edirty, i, true); edits_changes++; }
 bool edit_dirty(int i) { return bit_get(edirty, i); }
 
+#define RS_CHUNK 64
+static int shed_plain(void);
+static void stream_end(void);
+static bool tombed(int x, int y, int z);
 static bool edit_new(int x, int y, int z, int b, bool dirty, bool onflash)
 {
     if (nedits >= LK_EDIT_CAP || !edit_pack(&edits[nedits], x, y, z, b)) return false;
@@ -1336,6 +1352,31 @@ static bool region_loaded(int rx, int rz)
     return false;
 }
 bool edits_region_loaded(int rx, int rz) { return region_loaded(rx, rz); }
+static bool built_ovf(int x, int z)         /* an ovf region's plain blocks are not in the table: one bit a column says one was built there (the terrain's rules read it) */
+{
+    int rx = x >> 5, rz = z >> 5, bit = (z & 31) * 32 + (x & 31);
+    for (int i = 0; i < nrload; i++) if (rload[i].rx == rx && rload[i].rz == rz) return rload[i].ovf && (rload[i].built[bit >> 3] >> (bit & 7) & 1);
+    return false;
+}
+static bool region_ovf(int rx, int rz)
+{
+    for (int i = 0; i < nrload; i++) if (rload[i].rx == rx && rload[i].rz == rz) return rload[i].ovf;
+    return false;
+}
+static void built_mark(int x, int z, int b)   /* a plain change of the column is on the flash only: any (touched), a non-air one (built) */
+{
+    int rx = x >> 5, rz = z >> 5, bit = (z & 31) * 32 + (x & 31);
+    for (int i = 0; i < nrload; i++) if (rload[i].rx == rx && rload[i].rz == rz) {
+        rload[i].built[128 + (bit >> 3)] |= (uint8_t)(1u << (bit & 7));
+        if (b != AIR) rload[i].built[bit >> 3] |= (uint8_t)(1u << (bit & 7));
+    }
+}
+bool edits_touched_ovf(int x, int z)      /* (cover_column) a plain change of the column is held on the flash only */
+{
+    int rx = x >> 5, rz = z >> 5, bit = (z & 31) * 32 + (x & 31);
+    for (int i = 0; i < nrload; i++) if (rload[i].rx == rx && rload[i].rz == rz) return rload[i].ovf && (rload[i].built[128 + (bit >> 3)] >> (bit & 7) & 1);
+    return false;
+}
 static bool region_near_window(int rx, int rz)        /* touches the window, grown by a column */
 {
     return rx * 32 < ox + WIN + 1 && rx * 32 + 32 > ox - 1 && rz * 32 < oz + WIN + 1 && rz * 32 + 32 > oz - 1;
@@ -1383,7 +1424,6 @@ int edits_unsaved(void)                    /* changes (and forgotten cells) the 
     for (size_t i = 0; i < sizeof edirty; i++) n += __builtin_popcount(edirty[i]);
     return n;
 }
-#define DIRTY_MAX (LK_EDIT_CAP / 4)       /* unsaved changes at most: a region save needs its changes, the flash's list and the merge in what is free (2 x (dirty + flash's) <= free), so over a quarter of the table dirty could not be written */
 /* Room for more: a bound world sends a region to flash; a world never saved yet (it owns no slot's regions) is saved whole once, which binds it. -1: the flash refused. */
 static int dirty_max(void) { return ew || cur_slot > 0 ? DIRTY_MAX : LK_EDIT_CAP; }   /* (a world with no slot, the daily one, cannot save: its changes stay in the table) */
 static int edits_room(int max)
@@ -1405,10 +1445,26 @@ static bool edit_set(int x, int y, int z, int b)
         }
     }
     if (edits_unsaved() >= dirty_max() && edits_room(1) < 0) return false;   /* (too many unsaved: one region goes to flash now, a slow frame; if the flash refuses, the change is not made) */
-    if (!edit_new(x, y, z, b, true, false)) {      /* the buffer is full: the clean changes go first; else the flash must take the dirty ones */
-        if (!evict_clean(x >> 5, z >> 5, false) || !edit_new(x, y, z, b, true, false)) return false;
+    bool fl = region_ovf(x >> 5, z >> 5);           /* (an ovf region's flash may hold this cell: a later forget must tomb it) */
+    if (!edit_new(x, y, z, b, true, fl)) {      /* the buffer is full: the clean changes go first; else the flash must take the dirty ones */
+        if ((!evict_clean(x >> 5, z >> 5, false) || !edit_new(x, y, z, b, true, fl)) && (!shed_plain() || !edit_new(x, y, z, b, true, true))) return false;
     }
     return true;
+}
+
+bool edits_have(int x, int y, int z)       /* the cell has a change: in the table, or (a region the table holds in part) on the flash */
+{
+    if (edit_find(x, y, z)) return true;
+    if (!ew || !region_ovf(x >> 5, z >> 5) || !svc_region_open(ew, x >> 5, z >> 5)) return false;
+    stream_end();
+    svc_change_t c[RS_CHUNK];
+    int target = (z & 31) * 32 + (x & 31);
+    for (int n; (n = svc_region_next(c, RS_CHUNK)) > 0;)
+        for (int j = 0; j < n; j++) {
+            if (c[j].xz == target && c[j].y == y) return !tombed(x, y, z);
+            if (c[j].xz > target) return false;
+        }
+    return false;
 }
 
 edit_t *edit_find(int x, int y, int z)
@@ -1436,32 +1492,84 @@ static bool tombed(int x, int y, int z)
     return false;
 }
 
+/* The columns of a region the table does not hold whole (ovf) read the flash as they are made: a cursor on the region's list, forward only (a batch of
+ * columns comes in order of xz, so one pass serves it; an earlier column or another region opens the list again). Dropped at every update's start and
+ * wherever the flash's reader or a region's chain changes. */
+static int blk_kept(int b) { return b == RETIRED_LIGHT || b == RETIRED_GOLDLIGHT || b == RETIRED_LIT ? STONE : b == RETIRED_BEACON ? AIR : b; }
+static struct { bool on; int16_t rx, rz; int pass, bi, bn; bool eof; svc_change_t b[RS_CHUNK]; } sc;
+static void stream_end(void) { sc.on = false; }
+static bool stream_apply(int rx, int rz, int x, int z, int col)   /* the flash's changes of one column into the window; true: one is flowing water */
+{
+    int target = (z & 31) * 32 + (x & 31);
+    bool flow = false;
+    if (!sc.on || sc.rx != rx || sc.rz != rz || target <= sc.pass) {   /* (the same column again: its changes were passed) */
+        sc.on = svc_region_open(ew, rx, rz); sc.rx = (int16_t)rx; sc.rz = (int16_t)rz; sc.bi = sc.bn = 0; sc.pass = -1; sc.eof = !sc.on;
+        if (!sc.on) return false;
+    }
+    sc.pass = target;
+    for (;;) {
+        if (sc.bi >= sc.bn) {
+            if (sc.eof) break;
+            sc.bn = svc_region_next(sc.b, RS_CHUNK); sc.bi = 0;
+            if (sc.bn <= 0) { sc.bn = 0; sc.eof = true; break; }
+        }
+        const svc_change_t *c = &sc.b[sc.bi];
+        if (c->xz > target) break;
+        sc.bi++;
+        if (c->xz < target || c->y >= WH || tombed(x, c->y, z)) continue;
+        int b = blk_kept(c->block);
+        if (!vox_set(col, c->y, cell_of(edit_block(b)))) edits_unshown++;   /* (a full slab pool: not shown) */
+        flow |= b > WFLOW;
+    }
+    return flow;
+}
+
+/* The table is full of clean changes and a change needs room: every clean plain block of the loaded regions goes (they read the flash from now on). */
+static int shed_plain(void)
+{
+    int freed = 0;
+    for (int i = 0; i < nrload; i++) rload[i].ovf = true;
+    for (int i = nedits - 1; i >= 0; i--) {
+        if (edit_dirty(i) || edit_keep(edits[i].b) || !region_loaded(edit_x(&edits[i]) >> 5, edit_z(&edits[i]) >> 5)) continue;
+        built_mark(edit_x(&edits[i]), edit_z(&edits[i]), edits[i].b);
+        edit_unlink(i);
+        freed++;
+    }
+    return freed;
+}
+
 /* A region's changes come off the flash a chunk at a time and go into the table as clean edits: the region may hold more than the table has room
  * for (then the clean ones of regions away from the window go first; if it is still too much, the rest stay on flash: edits_short). */
-static int blk_kept(int b) { return b == RETIRED_LIGHT || b == RETIRED_GOLDLIGHT || b == RETIRED_LIT ? STONE : b == RETIRED_BEACON ? AIR : b; }
-#define RS_CHUNK 64
 uint32_t edits_short;                      /* changes on flash that did not fit the table (the world shows fewer than it has: PLAN 19.9, LIMIT in DESIGN.md) */
 
 static void region_load(int rx, int rz)
 {
+    stream_end();
     if (nrload == RL_N) { memmove(rload, rload + 1, sizeof rload - sizeof rload[0]); nrload--; }
-    rload[nrload].rx = (int16_t)rx; rload[nrload].rz = (int16_t)rz; nrload++;
+    rload[nrload].rx = (int16_t)rx; rload[nrload].rz = (int16_t)rz; rload[nrload].ovf = false; memset(rload[nrload].built, 0, sizeof rload[nrload].built); nrload++;
     if (!ew || !svc_region_open(ew, rx, rz)) return;
     svc_change_t s[RS_CHUNK];
+    bool ovf = false;
+    uint32_t short0 = edits_short;
     for (int n; (n = svc_region_next(s, RS_CHUNK)) > 0;)
         for (int j = 0; j < n; j++) {
-            int x = rx * 32 + (s[j].xz & 31), z = rz * 32 + (s[j].xz >> 5);
+            int x = rx * 32 + (s[j].xz & 31), z = rz * 32 + (s[j].xz >> 5), b = blk_kept(s[j].block);
+            if (!edit_keep(b) && nedits >= PLAIN_MAX) { ovf = true; built_mark(x, z, b); continue; }       /* (a plain block past the table's share: its column reads it from the flash) */
             if (edit_find(x, s[j].y, z) || tombed(x, s[j].y, z)) continue;     /* (the table's is newer) */
-            if (!edit_new(x, s[j].y, z, blk_kept(s[j].block), false, true) &&
-                (!evict_clean(rx, rz, false) || !edit_new(x, s[j].y, z, blk_kept(s[j].block), false, true))) edits_short++;
+            if (!edit_new(x, s[j].y, z, b, false, true) &&
+                ((!evict_clean(rx, rz, false) || !edit_new(x, s[j].y, z, b, false, true)) &&
+                 (!shed_plain() || !edit_new(x, s[j].y, z, b, false, true)))) edits_short++;
         }
+    if (ovf || edits_short != short0) for (int i = 0; i < nrload; i++) if (rload[i].rx == rx && rload[i].rz == rz) rload[i].ovf = true;
 }
 
-static void region_need(int x, int z)
+static bool region_need(int x, int z)          /* the region of a column is loaded; true: its columns also read the flash (ovf) */
 {
     int rx = x >> 5, rz = z >> 5;
-    for (int i = 0; i < nrload; i++) if (rload[i].rx == rx && rload[i].rz == rz) return;
+    for (int i = 0; i < nrload; i++) if (rload[i].rx == rx && rload[i].rz == rz) return rload[i].ovf;
     region_load(rx, rz);
+    for (int i = 0; i < nrload; i++) if (rload[i].rx == rx && rload[i].rz == rz) return rload[i].ovf;
+    return false;
 }
 
 /* The board's C library has no qsort: a shell sort (in place, no recursion, no memory) with the same comparator. */
@@ -1488,6 +1596,7 @@ static int chg_cmp(const void *a, const void *b)
  * (the room in RAM is the dirty list and two chunks, whatever the region's size). 0 = written, -1 = not. */
 static int region_save(int rx, int rz)
 {
+    stream_end();
     for (int attempt = 0; attempt < 3; attempt++) {
         int nd = 0, nt = 0;
         for (int i = 0; i < nedits; i++) nd += edit_dirty(i) && edit_x(&edits[i]) >> 5 == rx && edit_z(&edits[i]) >> 5 == rz;
@@ -1568,6 +1677,7 @@ bool edits_bound(int slot) { return ew == slot; }
 void edits_bind(int slot)
 {
     if (ew == slot) return;
+    stream_end();
     svc_region_erase(slot);
     ew = slot;
     ntomb = 0;
@@ -1591,6 +1701,7 @@ static int imp_cmp(const void *a, const void *b)
 
 bool edits_import(int slot, edit_t *t, int n)
 {
+    stream_end();
     svc_region_erase(slot);
     for (int i = 0; i < n; i++) t[i].next = (uint16_t)i;
     sort_in_place(t, (size_t)n, sizeof *t, imp_cmp);
@@ -1614,10 +1725,10 @@ static void wcol_set(int col, bool on) { if (on) wcol[col >> 3] |= (uint8_t)(1 <
 static void edits_apply(int x, int z, int col)
 {
     bool flow = false;
-    region_need(x, z);
+    if (region_need(x, z) && ew) flow = stream_apply(x >> 5, z >> 5, x, z, col);
     for (int i = ebucket[ebucket_of(x, z)]; i; i = edits[i - 1].next)
         if (edit_x(&edits[i - 1]) == x && edit_z(&edits[i - 1]) == z) {
-            vox_set(col, edits[i - 1].y, cell_of(edit_block(edits[i - 1].b)));   /* (a full pool: the change is not shown) */
+            if (!vox_set(col, edits[i - 1].y, cell_of(edit_block(edits[i - 1].b)))) edits_unshown++;   /* (a full pool: the change is not shown) */
             flow |= edits[i - 1].b > WFLOW;
         }
     wcol_set(col, flow);
@@ -1638,7 +1749,7 @@ void world_reset(uint32_t seed)
     memset(ebucket, 0, sizeof ebucket);
     edit_chunks_free();
     memset(edirty, 0, sizeof edirty); memset(esaved, 0, sizeof esaved);
-    ew = nrload = ntomb = 0; edits_nostore = false;
+    ew = nrload = ntomb = 0; edits_nostore = false; stream_end();
     save_forget();
     wq_n = 0;
     light_forget();
@@ -2201,7 +2312,7 @@ static void job_apply(bool inline_ok)
 static int ar_sx0, ar_sz0, ar_sx1, ar_sz1;                 /* the ring last made: the strips of sky distance still to do (ar_strip of 4) */
 static uint8_t ar_strip;
 static void ar_strip_step(void);
-void world_job_apply(void) { lw_used = 0; lw_jobbed = true; job_apply(true); ar_strip_step(); ld_apply(); fog_open(); }
+void world_job_apply(void) { stream_end(); lw_used = 0; lw_jobbed = true; job_apply(true); ar_strip_step(); ld_apply(); fog_open(); }
 
 static void row_came(int zrow, int c, int d)               /* the row at c came (d: towards the window's inside) */
 {
@@ -2541,6 +2652,7 @@ bool set_door(int x, int y, int z, int s)
     if (need && nedits + need > LK_EDIT_CAP) {             /* the table is full of saved changes: forget them (the flash has them), read the window's back */
         evict_clean(0, 0, true);
         window_regions_read();
+        if (nedits + need > LK_EDIT_CAP) shed_plain();     /* (a big region's plain blocks stay on the flash: room for the door) */
         if (nedits + need > LK_EDIT_CAP) return false;
     }
     for (int k = 0; k < 2; k++) {

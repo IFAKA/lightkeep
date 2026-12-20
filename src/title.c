@@ -98,7 +98,7 @@ static void add_home(uint32_t tod)
     int cx, cy, cz;
     if (!guide_home(&cx, &cy, &cz)) {
         int nb = 0;
-        for (int i = 0; i < nedits; i++) if (built(edits[i].b)) nb++;
+        for (int i = 0; i < nedits; i++) if (built(edits[i].b)) nb++;   /* scan: partial (a big region's plain blocks: the picture's home is picked from what the table holds) */
         if (nb < 16) return;
         int step = nb / 128 + 1, best = -1, most = 0;
         for (int i = 0, k = 0; i < nedits; i++) {

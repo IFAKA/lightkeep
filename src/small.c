@@ -400,7 +400,7 @@ static void lights_step(void)              /* every frame: the lights watched st
         if (!y) continue;
         if (!in_window(x, z) || iab(x - px) > MOTH_R + 2 || iab(z - pz) > MOTH_R + 2 || (b = get(x, y, z)) >= NBLOCK || !(bflag[b] & F_LIGHT)) { lit[i].y = 0; lit[i].n = 0; continue; }
     }
-    for (int k = 0; k < 64 && nedits > 0; k++) {
+    for (int k = 0; k < 64 && nedits > 0; k++) {   /* scan: kept (lights) */
         if (lit_i >= nedits) lit_i = 0;
         const edit_t *e = &edits[lit_i++];
         int b = edit_block(e->b), x = edit_x(e), y = e->y, z = edit_z(e), d = (x - px) * (x - px) + (z - pz) * (z - pz), far = -1, fd = -1;

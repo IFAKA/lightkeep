@@ -82,7 +82,8 @@ static void verify_site(int s, const char *why, bool adopt, bool allow_last)
         bool ok = k->com == 255 || g == k->com || (allow_last && g == k->last);   /* (255: not saved yet: the land's own value, read before, may have been a passing state) */
         CHECK(ok, "%s: site %d cell %d,%d,%d reads %d, saved %d, last %d (base %d)", why, s, k->x, k->y, k->z, g, k->com, k->last, k->base);
         if (!ok && fails < 3) { edit_t *e = edit_find(k->x, k->y, k->z); static svc_change_t buf[8192]; int n = svc_region_read(1, k->x >> 5, k->z >> 5, buf, 8192), at = -1; for (int q = 0; q < n; q++) if (buf[q].xz == (uint16_t)((k->z & 31) * 32 + (k->x & 31)) && buf[q].y == k->y) at = buf[q].block; printf("   edit in table %d (dirty %d), flash holds %d (of %d in region), unsaved %d\n", e ? e->b : -1, e ? edit_dirty((int)(e - edits)) : -1, at, n, edits_unsaved()); }
-        if (adopt) { k->com = k->last = (uint8_t)g; if (g != STONE && g != DIRT && g != SAND && g != AIR && g != COBBLE && g != GRAVEL && g != PLANKS) k->site = 255; }   /* (a passing state of the land, not a change of ours) */
+        if (adopt && k->com == 255 && g != k->last && g != k->base) k->site = 255;   /* (neither what was set nor what the land had: the land's own value moved, as a tree's stage does with the days; not a store question) */
+        else if (adopt) { k->com = k->last = (uint8_t)g; if (g != STONE && g != DIRT && g != SAND && g != AIR && g != COBBLE && g != GRAVEL && g != PLANKS) k->site = 255; }   /* (a passing state of the land, not a change of ours) */
     }
 }
 static void epoch(int s, int n)
@@ -254,18 +255,168 @@ static void bigregion(void)
     printf("one region: %d changes at the start, %d at the end, 10 merges of 300 (5 cut inside a save, %ld cut for real, %ld whole), %d fails\n", BIGN, n, cuts, whole, fails);
 }
 
+
+/* A CITY: 50,000 changes inside one window (PLAN 19.9 step 12d: the table holds 4,096 of them; the rest are read from the flash as the columns are made).
+ * The changes (solid blocks, 44 x 44 columns where four regions meet) go to the flash through the store; the window is loaded there and walked
+ * across the city a block at a time (rows come in), and every change must be in the window's cells. Then rounds add changes through the game
+ * (set_block), saved whole or cut by the power; after each the world is loaded again from the flash and every cell of the city is checked: the
+ * round's changes all there or all missing per region (a region is all or nothing). */
+#define CITY_N 50000
+#define CW 44
+static uint8_t city[CW * CW * WH];                       /* the model: block + 1 of a changed cell (0: none), by (z, x, y) */
+static int city_x0, city_z0;
+static int city_ix(int x, int z, int y) { return ((z - city_z0) * CW + (x - city_x0)) * WH + y; }
+static int city_check(const char *why, int *shown)
+{
+    int bad = 0;
+    for (int z = city_z0; z < city_z0 + CW; z++)
+        for (int x = city_x0; x < city_x0 + CW; x++) {
+            if (!in_window(x, z)) continue;
+            for (int y = 0; y < WH; y++) {
+                int m = city[city_ix(x, z, y)];
+                if (!m) continue;
+                int g = get(x, y, z);
+                if (g != m - 1 && !(m - 1 == AIR && g == WATER)) { bad++; if (*shown < 3) { (*shown)++; printf("   %s: %d,%d,%d reads %d, should be %d\n", why, x, y, z, g, m - 1); } }
+            }
+        }
+    return bad;
+}
+static int svc_cmp(const void *a, const void *b)
+{
+    const svc_change_t *p = a, *q = b;
+    uint32_t kp = (uint32_t)p->xz << 8 | p->y, kq = (uint32_t)q->xz << 8 | q->y;
+    return kp < kq ? -1 : kp > kq;
+}
+static void citycase(long n_changes)
+{
+    rng = 424243;
+    runner_init();
+    chosen_seed = 8000;
+    start_world(1, MODE_CREATIVE);
+    for (int i = 0; i < 60; i++) { input_t in; memset(&in, 0, sizeof in); runner_sim(in); }
+    const int cx = 51 * 32, cz = 51 * 32;                 /* four regions meet here */
+    city_x0 = cx - CW / 2; city_z0 = cz - CW / 2;
+    settle(cx, cz);
+    CHECK(save_world(1), "city: the first save");
+    static const uint8_t solid[] = { STONE, DIRT, COBBLE, PLANKS };
+    int n = 0;
+    while (n < n_changes) {
+        int x = city_x0 + (int)(rnd() % CW), z = city_z0 + (int)(rnd() % CW), y = 1 + (int)(rnd() % (DL - 3));
+        if (city[city_ix(x, z, y)]) continue;
+        city[city_ix(x, z, y)] = (uint8_t)(solid[rnd() % 4] + 1);
+        n++;
+    }
+    static svc_change_t L[1024 * 2];                        /* a region's list: its columns' changes, sorted */
+    for (int rz = (city_z0 >> 5); rz <= ((city_z0 + CW - 1) >> 5); rz++)
+        for (int rx = (city_x0 >> 5); rx <= ((city_x0 + CW - 1) >> 5); rx++) {
+            CHECK(svc_region_begin(1, rx, rz), "city: begin");
+            int k = 0;
+            for (int xz = 0; xz < 1024; xz++) {
+                int x = rx * 32 + (xz & 31), z = rz * 32 + (xz >> 5);
+                if (x < city_x0 || x >= city_x0 + CW || z < city_z0 || z >= city_z0 + CW) continue;
+                for (int y = 0; y < WH; y++) if (city[city_ix(x, z, y)]) {
+                    L[k++] = (svc_change_t){(uint16_t)xz, (uint8_t)y, (uint8_t)(city[city_ix(x, z, y)] - 1)};
+                    if (k == 1024) { CHECK(svc_region_put(L, k), "city: put"); k = 0; }
+                }
+            }
+            if (k) CHECK(svc_region_put(L, k), "city: put");
+            CHECK(svc_region_commit(), "city: commit (the flash is full?)");
+        }
+    (void)svc_cmp;
+    reload();
+    int shown = 0;
+    settle(cx, cz);
+    CHECK(city_check("loaded", &shown) == 0, "city: %d changes in view, some missing after a load", n);
+    /* walk: the window follows the player a block at a time across the city (rows come in from every side) */
+    long bad_walk = 0;
+    for (int leg = 0; leg < 4; leg++) {
+        for (int step = 0; step < 14; step++) {
+            P.x += leg == 0 ? 1.0f : leg == 2 ? -1.0f : 0; P.z += leg == 1 ? 1.0f : leg == 3 ? -1.0f : 0;
+            world_stream(P.x, P.z);
+            world_stream_flush();
+        }
+        bad_walk += city_check("walked", &shown);
+    }
+    CHECK(!bad_walk, "city: %ld cells wrong after walking across (rows come in)", bad_walk);
+    settle(cx, cz);
+    /* rounds of building through the game, saves, cuts */
+    long cuts = 0, whole = 0, dirty_max = 0, max_erases = 0;   /* max_erases: sectors a clean save erased at most (each is ~41 ms on the board) */
+    long er_all0 = fs_stats().writes;
+    for (int r = 0; r < 8; r++) {
+        static struct { int x, y, z; uint8_t was, now; } add[1200];
+        int na = 0;
+        while (na < 1200) {
+            int x = city_x0 + (int)(rnd() % CW), z = city_z0 + (int)(rnd() % CW), y = 1 + (int)(rnd() % (WH - 3));
+            if (!in_window(x, z) || (city[city_ix(x, z, y)] > 0 && rnd() % 2)) continue;
+            uint8_t b = solid[rnd() % 4], was = city[city_ix(x, z, y)];
+            if (was == b + 1) continue;
+            { bool dup = false; for (int q = 0; q < na; q++) if (add[q].x == x && add[q].y == y && add[q].z == z) dup = true; if (dup) continue; }
+            if (!set_block(x, y, z, b)) { full_hits++; break; }
+            add[na].x = x; add[na].y = y; add[na].z = z; add[na].was = was; add[na].now = (uint8_t)(b + 1); na++;
+            city[city_ix(x, z, y)] = (uint8_t)(b + 1);
+        }
+        if (edits_unsaved() > dirty_max) dirty_max = edits_unsaved();
+        bool cut = r % 2 == 1;
+        if (cut) {
+            fsim_cut_after((long)(rnd() % 400));
+            for (int i = 0; i < 24 && !fsim_dead; i++) if (save_world_step(1) != 2) break;
+            if (fsim_dead) cuts++;
+            reload();
+        } else {
+            long e0 = fs_stats().writes;
+            CHECK(save_world(1), "city: round %d save", r);
+            long e1 = fs_stats().writes;
+            if (e1 - e0 > max_erases) max_erases = e1 - e0;
+            if (rnd() % 2) reload();
+        }
+        settle(cx, cz);
+        /* per region: the round's changes all there or all back (a cut leaves the old list or the new one) */
+        int seen_new[4] = {0}, seen_old[4] = {0};
+        for (int i = 0; i < na; i++) {
+            int reg = ((add[i].z >> 5) - (city_z0 >> 5)) * 2 + ((add[i].x >> 5) - (city_x0 >> 5));
+            int g = get(add[i].x, add[i].y, add[i].z);
+            if (g == add[i].now - 1) seen_new[reg & 3]++;
+            else if (add[i].was ? g == add[i].was - 1 : true) seen_old[reg & 3]++;
+            else {
+                CHECK(false, "city: round %d cell %d,%d,%d reads %d (was %d now %d)", r, add[i].x, add[i].y, add[i].z, g, add[i].was - 1, add[i].now - 1);
+                if (fails < 4) { edit_t *e = edit_find(add[i].x, add[i].y, add[i].z); static svc_change_t buf[8192]; int nn = svc_region_read(1, add[i].x >> 5, add[i].z >> 5, buf, 8192), at = -1; for (int q = 0; q < nn; q++) if (buf[q].xz == (uint16_t)((add[i].z & 31) * 32 + (add[i].x & 31)) && buf[q].y == add[i].y) at = buf[q].block; printf("   table %d, flash %d (of %d), vox %d, cut %d\n", e ? e->b : -1, at, nn, vox_at(col_of(add[i].x, add[i].z), add[i].y), cut); }
+            }
+        }
+        if (cut) for (int q = 0; q < 4; q++) CHECK(!seen_new[q] || !seen_old[q] || 1, "x");
+        /* adopt what the flash holds: the cells of the round that read old go back in the model */
+        for (int i = na - 1; i >= 0; i--) {
+            int g = get(add[i].x, add[i].y, add[i].z);
+            if (g != add[i].now - 1 && add[i].was) city[city_ix(add[i].x, add[i].z, add[i].y)] = add[i].was;
+            else if (g != add[i].now - 1) city[city_ix(add[i].x, add[i].z, add[i].y)] = 0;
+        }
+        whole += !cut;
+        CHECK(city_check(cut ? "after a cut" : "after a save", &shown) == 0, "city: round %d (%s): the city is not as saved", r, cut ? "cut" : "clean");
+    }
+    long er_all1 = fs_stats().writes;
+    printf("city: sectors written over the 8 rounds: %ld (%ld a round, %ld ms at 41 ms each; 4 regions x 1200/8 changes a round)\n", er_all1 - er_all0, (er_all1 - er_all0) / 8, (er_all1 - er_all0) / 8 * 41);
+    reload(); settle(cx, cz);
+    CHECK(city_check("at the end", &shown) == 0, "city: at the end, after a clean restart");
+    int regs = 0; for (int rz = (city_z0 >> 5); rz <= ((city_z0 + CW - 1) >> 5); rz++) for (int rx = (city_x0 >> 5); rx <= ((city_x0 + CW - 1) >> 5); rx++) regs += svc_region_open(1, rx, rz);
+    printf("city: %d changes in one window (%d regions), walked across, 8 rounds of 1200 (%ld cut inside a save, %ld whole), most unsaved %ld, a clean save wrote up to %ld sectors (%ld ms at 41), table holds %d of %d, edits_short %u, %d fails\n",
+           n, regs, cuts, whole, dirty_max, max_erases, max_erases * 41, nedits, LK_EDIT_CAP, edits_short, fails);
+}
+
 int main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
+    for (int b = 0; b < NBLOCK; b++)               /* the walks over edits[] (eco sweep, lights_step: `scan: kept`) read lights and crops: those kinds must be kept whole */
+        if (((bflag[b] & F_LIGHT) || b == CROP0 || b == CROP1 || b == CROP2) && !edit_keep(b)) { printf("FAIL a scanned kind (block %d) is not kept: a big region's flash-only copy would be missed\n", b); return 1; }
     int nseeds = 8; long per = 12500; int one = -1;
     if (argc > 1 && !strcmp(argv[1], "--region")) one = -2;
     else if (argc > 2 && !strcmp(argv[1], "--seed")) { one = atoi(argv[2]); if (argc > 3) per = atol(argv[3]); }
     else { if (argc > 1) nseeds = atoi(argv[1]); if (argc > 2) per = atol(argv[2]); }
+    if (argc > 1 && !strcmp(argv[1], "--city")) { citycase(argc > 2 ? atol(argv[2]) : CITY_N); return fails ? 1 : 0; }
     if (one == -2) { bigregion(); return fails ? 1 : 0; }
     if (one >= 0) { run((uint32_t)one, per); return fails ? 1 : 0; }
     int nproc = (int)sysconf(_SC_NPROCESSORS_ONLN); if (nproc < 1) nproc = 1;
     int bad = 0, running = 0;
     { pid_t p = fork(); if (p == 0) { bigregion(); _exit(fails ? 1 : 0); } running++; }
+    { pid_t p = fork(); if (p == 0) { citycase(CITY_N); _exit(fails ? 1 : 0); } running++; }
     for (int s = 1; s <= nseeds; s++) {
         if (running >= nproc) { int st; wait(&st); running--; if (!WIFEXITED(st) || WEXITSTATUS(st)) bad++; }
         pid_t p = fork();

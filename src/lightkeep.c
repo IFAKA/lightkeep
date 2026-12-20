@@ -921,7 +921,7 @@ void drop_unheld(int x, int y, int z)                      /* a torch, plant or 
 
 static void break_block(int x, int y, int z, int b, bool drops)
 {
-    if ((b == LOG || b == LOG_X || b == LOG_Z) && !edit_find(x, y, z)) {   /* measured: wood from which age, form and shape of tree */
+    if ((b == LOG || b == LOG_X || b == LOG_Z) && !edits_have(x, y, z)) {   /* measured: wood from which age, form and shape of tree */
         tree_t t = {0}; int st = tree_at(x, z, &t), f = t.flags;
         if (st >= 0) trail(TK_LIFE, LF_WOOD | st << 3 | tree_form(x, z) << 6);
         if (st >= TS_GROWN && st <= TS_SNAG) trail(TK_TREE, t.habit | !!(f & TR_GIANT) << 2 | !!(f & TR_FLAG) << 3 | !!(f & TR_LEAN) << 4 | !!(f & TR_STAG) << 5 | !!(f & TR_SPIRE) << 6);

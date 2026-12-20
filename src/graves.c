@@ -86,7 +86,7 @@ static bool grave_fits(int x, int y, int z)
     if (x == ffloor(M.sx) && z == ffloor(M.sz) && (y == ffloor(M.sy) || y == ffloor(M.sy) + 1)) return false;
     int below = get(x, y - 1, z);
     if (!(bflag[below] & F_SOLID) && below != WATER) return false;
-    if (nedits >= LK_EDIT_CAP && !edit_find(x, y, z)) return false;
+    if (nedits >= LK_EDIT_CAP && !edits_have(x, y, z)) return false;   /* scan: none */
     for (int i = 0; i < grave_count(); i++) if (graves[i].x == x && graves[i].y == y && graves[i].z == z) return false;
     return !mobs_in_box((float)x, (float)y, (float)z, (float)x + 1, (float)y + 1, (float)z + 1);
 }
@@ -162,7 +162,7 @@ void grave_make(void)
         if (!grave_spot(&x, &y, &z)) x = -BORDER_XZ - 1;   /* (it only frees cells: cannot happen) */
     }
     int n = grave_count();
-    bool had = x >= -BORDER_XZ && edit_find(x, y, z);
+    bool had = x >= -BORDER_XZ && edits_have(x, y, z);
     if (x < -BORDER_XZ || !set_block(x, y, z, GRAVE)) {    /* cannot happen either: then it all stays on you */
         if (merge) for (int i = 0; i < INV_N; i++) if (old[i].n) inv_put(P.inv, &old[i]);
         return;

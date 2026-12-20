@@ -314,7 +314,7 @@ static void sweep(void)
     if (lcx == NONE) return;
     int px = ffloor(P.x), pz = ffloor(P.z);
     for (int k = 0; k < SWEEP_N; k++) {
-        if (swi >= nedits) {                                    /* a whole pass: the cells get it */
+        if (swi >= nedits) {                                    /* scan: kept (lights, crops) */ /* a whole pass: the cells get it */
             for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
                 live[i][j].food = code_of((float)swf[i][j] * (1.0f / 16) / FOOD_DIV, 0x8000);
                 if (lvalid && swl[i][j] > llight[i][j]) live[i][j].tame &= 0x0F;   /* a light newer than the last pass's: the fright is new */

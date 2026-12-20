@@ -38,4 +38,5 @@ if [ $bad = 1 ]; then
     echo "lint-ui: FAIL: a toast tells before the player tried: let the world show it, or mark it /* answer */ or /* told: why */" >&2
     exit 1
 fi
+(cd .. && sh src/lint-scan.sh) || exit 1
 echo "lint-ui: ok (no UI outside kit.c, plain words, shown before told)"

@@ -34,6 +34,7 @@ extern uint8_t  vox[WIN * WIN * DL];
 extern uint8_t  vup[LK_SLABS][WH - DL];
 extern uint16_t slab_of[WIN * WIN];
 extern uint16_t slab_used, slab_peak;              /* slabs in use now / most ever (stats) */
+extern uint32_t edits_unshown;                     /* changes a column load could not show (the pool was full) */
 extern uint32_t slab_clipped;                      /* columns made with their rows over DL cut off because the pool was full */
 static inline const uint8_t *vox_rd(int col, int y) { return y < DL ? &vox[col * DL + y] : &vup[slab_of[col]][y - DL]; }
 uint8_t *vox_wr(int col, int y);
@@ -67,6 +68,11 @@ extern int8_t   win_cut[4];                /* rows being made at the window's lo
 extern uint32_t wseed, world_ver;
 extern edit_t   edits[LK_EDIT_CAP];
 extern int      nedits;
+/* THE RULE for anything that walks edits[]: a big region's plain blocks are on the flash only, so a walk sees just the KEPT kinds (edit_keep: lights, crops, water,
+ * saplings, graves, doors, every state edit). A walk that needs another kind asks edits_have() per cell, or says `scan: partial` and lives with the gap. src/lint-scan.sh
+ * refuses an unmarked walk outside world.c; build/bigbuild proves the kinds the marked ones read are kept. */
+bool edit_keep(int b);
+bool edits_have(int x, int y, int z);              /* a change of the cell is in the table or on the flash (a big region's plain ones are only on the flash) */
 extern uint32_t edits_short;                       /* changes read from flash that the table had no room for */
 
 static inline int slot_x(int x) { int s = x - ox + rox; return s >= WIN ? s - WIN : s; }
@@ -362,6 +368,7 @@ bool set_door(int x, int y, int z, int s);         /* both halves, lower at y; f
 void cell_clear(int x, int y, int z, bool keep_edit);   /* back to air, in the window or not; !keep_edit: its edit goes too */
 void door_set_state(int x, int y, int z, int s);   /* a door's new state, both halves (y: either) */
 void door_remove(int x, int y, int z);             /* both halves to air (y: either) */
+bool edits_touched_ovf(int x, int z);      /* a plain change of the column is on the flash only (a big region): cover_column reads it as 'dug or built' */
 edit_t *edit_find(int x, int y, int z);    /* the edit of a cell, 0 = none */
 bool edits_region_loaded(int rx, int rz);   /* the table holds this region's changes (a far region is unloaded: the flash holds them; the checks read it) */
 bool edits_dirty_any(void);                /* a change or a forgotten cell the flash lacks */

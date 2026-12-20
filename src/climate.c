@@ -677,7 +677,7 @@ void cover_column(int x, int z, int h, uint8_t *c)
     int top = c[h];
     if (top != GRASS && top != SAND) return;
     const edit_t *e = edit_find(x, h, z);
-    if (e) return;                                       /* dug or built over: none */
+    if (e || edits_touched_ovf(x, z)) return;            /* dug or built over: none (a big region's plain changes are on the flash only: the column's mark says it) */
     clim_t k = climate_at(x, z);
     int te = k.t + k.a * climate_season() / 256, me = k.m + 24 * climate_wetyear() / 256;
     uint32_t r = hash4(x, 1, z, 17);
