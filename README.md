@@ -36,6 +36,7 @@ The board: `pico/` in console-core (`pico/bench.sh`, `pico/FIRST_RUN.md`).
 
 ## Layout
 - `src/` the game, `checks/` one driver per check (`checks.list` says how each runs), `web/` the browser page.
+- How it runs at 30 fps on a Pico 2 (a guide for other projects): docs/SPEED.md.
 
 ## Support
 
