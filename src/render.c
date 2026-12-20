@@ -110,13 +110,18 @@ static bool cell_outer[NCORES];            /* coarse_row's word to cell(): the c
 #ifndef LK_LD_COL
 #define LK_LD_COL 45000                    /* instructions a column of the arrival's ring takes in the job (measured 40-50 k) */
 #endif
+#ifndef LK_GOV_FRAME_US
+#define LK_GOV_FRAME_US 33333              /* the frame the budget fills, us. The board host measures all the non-draw time (plan, SPI wait) and aims at 31 000: the model's error (0.55 M rms of the draw) and the frame's tail the budget does not count (the last strip leaving) need about 2 ms (board run 5: mean 31.8 ms, p99 37.7). Hosts that do not measure them keep the whole 33.3 ms */
+#endif
 #if LK_GOV
 __attribute__((weak)) uint32_t svc_update_insns(void) { return 0; }
+__attribute__((weak)) uint32_t svc_spi_wait_insns(void) { return 0; }   /* (the board has it: services.h) */
 __attribute__((weak)) uint32_t svc_draw_insns(void) { return 0; }   /* (hosts that measure the draw have it: services.h) */
-static uint32_t gov_upd;                   /* the update's instructions, peak held, decaying over 30 frames */
+static uint32_t gov_upd;                   /* the update's instructions (the board's: with the plan), peak held, decaying over 30 frames */
+static uint32_t gov_spi;                   /* the cores' idle time at the strip buffers (svc_spi_wait_insns, both cores), peak held the same way: 0 where the host does not measure it */
 static uint32_t gov_budget(void)             /* (unsigned: an update of over 1.9 M instructions leaves no budget, 0, and the coarsest level; it must not wrap round to 4 G) */
 {
-    const uint32_t have = 2u * 33333u * LK_MHZ, spent = 2u * (LK_UPD_INSNS + gov_upd) * 44u / 10u + ((uint32_t)world_job_n() * LK_JOB_COL + (uint32_t)far_job_n() * 60000u + (uint32_t)world_ld_min() * LK_LD_COL) * 44u / 10u;   /* (the job's columns run on the other core during the draw: their cycles count once) */
+    const uint32_t have = 2u * LK_GOV_FRAME_US * LK_MHZ, spent = 2u * (LK_UPD_INSNS + gov_upd) * 44u / 10u + gov_spi * 44u / 10u + ((uint32_t)world_job_n() * LK_JOB_COL + (uint32_t)far_job_n() * 60000u + (uint32_t)world_ld_min() * LK_LD_COL) * 44u / 10u;   /* (the job's columns run on the other core during the draw: their cycles count once) */
     return spent >= have ? 0u : (have - spent) * 10u / 15u;   /* (the update runs on core 0 while core 1 waits: its cycles count twice) */
 }
 #define LK_GOV_BUDGET gov_budget()
@@ -154,7 +159,7 @@ static uint32_t gov_wf[NCORES];            /* the same sum for the far rays alon
 static uint16_t gov_farw8;                 /* (in units of 8 insns) what the far view added to a level 0 frame lately (a running mean), priced again when a finer level is judged */
 #define GOV_LVL gov_res
 #define GOV_LT(b) (gov_lt & (b))
-#define GOV_RAM (sizeof gov_w + sizeof gov_wf + sizeof gov_far_t + sizeof gov_far_over + sizeof gov_farw8 + sizeof gov_hold + sizeof gov_whole + sizeof gov_seen + sizeof gov_at + sizeof gov_corr + sizeof gov_cm + sizeof gov_meas + sizeof gov_slack + sizeof gov_t + sizeof gov_lt + sizeof gov_res + sizeof gov_drawn)
+#define GOV_RAM (sizeof gov_w + sizeof gov_wf + sizeof gov_far_t + sizeof gov_far_over + sizeof gov_farw8 + sizeof gov_hold + sizeof gov_whole + sizeof gov_seen + sizeof gov_at + sizeof gov_spi + sizeof gov_corr + sizeof gov_cm + sizeof gov_meas + sizeof gov_slack + sizeof gov_t + sizeof gov_lt + sizeof gov_res + sizeof gov_drawn)
 #else
 #define GOV_LVL 0
 #define GOV_LT(b) 0
@@ -3922,8 +3927,13 @@ int render_gov_cols(int lo, int hi)
 #endif
 }
 void render_gov_info(int *lvl, uint32_t *est, uint32_t *bud) { *lvl = gov_lvl; *est = gov_last_est; *bud = LK_GOV_BUDGET; }
+void render_gov_nondraw(uint32_t *upd, uint32_t *spi) { *upd = gov_upd; *spi = gov_spi; }
 static uint8_t gov_drawn;                   /* the level the last whole frame was drawn at: the last that is known to fit */
 static void gov_set(int l) { gov_lvl = (uint8_t)l; gov_lt = gov_tab[l].lt; gov_res = gov_tab[l].res; }
+#endif
+#if !LK_GOV
+void render_gov_info(int *lvl, uint32_t *est, uint32_t *bud) { *lvl = 0; *est = 0; *bud = 0; }   /* (no governor: the measuring build prints level 0) */
+void render_gov_nondraw(uint32_t *upd, uint32_t *spi) { *upd = 0; *spi = 0; }
 #endif
 
 /* The cost model. A frame's instructions are a base the rays do not change (sky, fill, sprites, the strips: 4.7 M) plus the weighted rays W
@@ -3997,6 +4007,7 @@ void render_gov_step(void)
     gov_set(LK_GOV_FIX); return;                           /* (tests: one level for good) */
 #endif
     { uint32_t u = svc_update_insns(); if (!u) u = 30000; gov_upd = u > gov_upd ? u : gov_upd - (gov_upd + 31) / 32; if (gov_upd > 2500000u) gov_upd = 2500000u; }
+    { uint32_t w = svc_spi_wait_insns(); gov_spi = w > gov_spi ? w : gov_spi - (gov_spi + 31) / 32; if (gov_spi > 2000000u) gov_spi = 2000000u; }
     gov_t++;                                               /* (every frame: a level seen too dear is not tried for 150 frames, 5 s, whether or not the view was redrawn) */
     if (!gov_whole) return;
     gov_whole = false;

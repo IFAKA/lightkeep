@@ -13,6 +13,8 @@
  *           Where each frame's time goes (the host's marks, measure.h MP_*): update, plan, draw, SPI queue and wait, wait for core 1, audio,
  *           sticks, other, the flash tick before the frame, core 1's work. The lines "M part NAME over_p50 .. ; all_p50 .. ; over_frames_where_
  *           most_above_median N" say which part grows in the frames over 33.3 ms; "M timer_overhead_us_per_frame_x100" what the marks cost.
+ *           The governor's trace: "M gov_all / gov_over" (mean level x100, mean est and bud, frames with est over bud, the held update+plan and SPI wait it
+ *           subtracts) and "M gov_level L all N over M" (the frames and the over frames at each level): which level the frames over 33.3 ms were drawn at.
  *   Then your last world is put back as the one played last, the lines go out together (the host's output may not be open before:
  *   they wait until it is) and the last line is MEASURE DONE. The game keeps running.
  * Writes: only the slot's own sectors (and the settings sector). Nothing else of the flash.
@@ -33,7 +35,6 @@
 #define OVER_US 33333                      /* a frame over the 30 fps budget (a test may lower it with -DOVER_US=2000 to see the over lines on the Mac) */
 #endif
 #define NSAVES  5
-#define MAXF    2000                       /* frames kept (60 s at 30 fps is 1800) */
 #define MAKE_F  90                         /* frames a new world runs before it is saved (its window grows over frames) */
 #define SETTLE_F 60
 
@@ -57,7 +58,7 @@ static void say(const char *fmt, ...)
     out[out_n] = 0;
 }
 
-static uint16_t ft[MAXF];                  /* frame times in 4 us steps (65 ms ... 262 ms: saturates) */
+static uint16_t ft[256];                   /* the frames' times in 250 us steps (a count each; 63.75 ms and over in the last): the percentiles to 0.25 ms in 512 B, not 4 KB of times to sort (the board's RAM is full: the measuring image did not link) */
 static uint32_t nf, worst, over, sum;
 static uint32_t prev_us;
 static int save_k, save_state;             /* saves done; 0 none pending, 1 in this frame, 2 waiting for the next frame */
@@ -133,6 +134,36 @@ static void parts_frame(uint32_t us, const uint32_t *p, uint32_t marks)
             nkeep++;
         } else over_lost++;
     }
+}
+
+/* ---- the governor's trace: per frame its level and est/bud (render_gov_info), kept as counts, no per-frame log ---- */
+#define GL 14                              /* levels 0..13 (LK_GOV_MAX) */
+static uint16_t gl_all[GL], gl_over[GL];
+static uint32_t gl_lsum[2], gl_est[2], gl_bud[2], gl_upd[2], gl_spi[2], gl_est_over_bud[2], gl_n[2];   /* [0] all frames, [1] over frames: sums */
+
+static void gov_frame(bool over)
+{
+    int l; uint32_t e, b, u, s;
+    render_gov_info(&l, &e, &b);
+    render_gov_nondraw(&u, &s);
+    if (l < 0) l = 0; else if (l >= GL) l = GL - 1;
+    for (int k = 0; k <= (over ? 1 : 0); k++) {
+        (k ? gl_over : gl_all)[l]++;
+        gl_lsum[k] += (uint32_t)l; gl_est[k] += e / 1024; gl_bud[k] += b / 1024; gl_upd[k] += u / 1024; gl_spi[k] += s / 1024;
+        if (e > b) gl_est_over_bud[k]++;
+        gl_n[k]++;
+    }
+}
+
+static void gov_report(void)
+{
+    for (int k = 0; k < 2; k++) {
+        const uint32_t n = gl_n[k] ? gl_n[k] : 1;
+        say("M gov_%s frames %u mean_level_x100 %u est_k_mean %u bud_k_mean %u est_over_bud_frames %u held_update_k_mean %u held_spi_k_mean %u",
+            k ? "over" : "all", gl_n[k], gl_lsum[k] * 100u / n, gl_est[k] / n, gl_bud[k] / n, gl_est_over_bud[k], gl_upd[k] / n, gl_spi[k] / n);
+    }
+    for (int l = 0; l < GL; l++)
+        if (gl_all[l]) say("M gov_level %d all %u over %u over_pct_x10 %u", l, gl_all[l], gl_over[l], gl_over[l] * 1000u / gl_all[l]);
 }
 
 static void parts_report(uint32_t nall, uint32_t nover)
@@ -252,16 +283,19 @@ void measure_save_end(bool ok)
     save_state = 1;
 }
 
-static void sort16(uint16_t *a, uint32_t n)
+static uint32_t ftpct(uint32_t n, uint32_t num, uint32_t den)   /* the frame time (us, the middle of its step) below which num/den of the n frames lie */
 {
-    for (uint32_t gap = n / 2; gap; gap /= 2)
-        for (uint32_t i = gap; i < n; i++) { uint16_t v = a[i]; uint32_t j = i; for (; j >= gap && a[j - gap] > v; j -= gap) a[j] = a[j - gap]; a[j] = v; }
+    uint32_t rank = (n * num + den - 1) / den, c = 0;
+    if (rank < 1) rank = 1;
+    for (int i = 0; i < 256; i++) { c += ft[i]; if (c >= rank) return (uint32_t)i * 250 + 125; }
+    return 255 * 250 + 125;
 }
 
 static void night_frame(uint32_t us, const uint32_t *parts, uint32_t marks)
 {
     parts_frame(us, parts, marks);
-    if (nf < MAXF) ft[nf] = us / 4 > 65535 ? 65535 : (uint16_t)(us / 4);
+    gov_frame(us > OVER_US);
+    ft[us / 250 > 255 ? 255 : us / 250]++;
     nf++; sum += us;
     if (us > worst) worst = us;
     if (us > OVER_US) over++;
@@ -280,14 +314,13 @@ static void night_frame(uint32_t us, const uint32_t *parts, uint32_t marks)
 
 static void finish(void)
 {
-    uint32_t n = nf < MAXF ? nf : MAXF;
+    const uint32_t n = nf;
     say("M night_secs %u", (measure_us() - t_night) / 1000000u);
     say("M night_frames %u", nf);
     if (n) {
-        sort16(ft, n);
         say("M night_frame_avg_us %u", sum / nf);
-        say("M night_frame_p50_us %u", (uint32_t)ft[n / 2] * 4);
-        say("M night_frame_p99_us %u", (uint32_t)ft[(n * 99 + 99) / 100 - 1] * 4);
+        say("M night_frame_p50_us %u", ftpct(n, 1, 2));
+        say("M night_frame_p99_us %u", ftpct(n, 99, 100));
         say("M night_frame_worst_us %u", worst);
     }
     say("M night_frames_over_33_3ms %u", over);
@@ -295,6 +328,7 @@ static void finish(void)
     say("M night_hunter_nearest_blocks_x10 %d", hunters_max ? (int)(hunter_near * 10) : -1);
     say("M saves_forced %d", save_k);
     if (nf) parts_report(nf, over);
+    if (nf) gov_report();
     S.nights = nights_orig;
     if (orig_slot >= 0) S.last_slot = (uint8_t)orig_slot;      /* the world you played last is the one the console boots into again */
     settings_save();

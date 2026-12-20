@@ -16,6 +16,8 @@ void render_rows(uint16_t *fb, int y0, int y1);   /* screen rows of the 3D view 
 void render_gov_step(void);                /* before a frame is planned: the governor reads the last frame's rays and may change the picture's level (LK_GOV) */
 extern uint8_t gov_lvl;                    /* the picture's level now: 0 is the full one (it is part of the view's signature: a change redraws it) */
 int  render_gov_cols(int lo, int hi);      /* how many columns of a job (the arrival's ring) this frame can take besides its picture: lo when the governor has no room, hi when it has plenty (LK_GOV; hi without it) */
+void render_gov_info(int *lvl, uint32_t *est, uint32_t *bud);   /* the level now, what the last whole frame implied it costs and the budget, in instructions (all 0 without LK_GOV) */
+void render_gov_nondraw(uint32_t *upd, uint32_t *spi);          /* what the budget holds back for the frame's non-draw time: the update with the plan, the cores' SPI wait (peak held, instructions at 4.4 cycles) */
 void render_gov_forget(void);              /* the view is another one (a new world, a jump): what the governor learnt of its model's error is dropped (LK_GOV) */
 void render_gov_back(void);                /* a whole redraw is coming that nothing looked at (the camera's flash): back to the level that last fitted */
 void render_frame(bool whole);             /* a frame starts drawing (whole: all of the view) */
