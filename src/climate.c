@@ -975,6 +975,7 @@ void clouds_settle(void)                                   /* the clouds of the 
     while (cj.live) clouds_work();
 }
 
+static bool clouds_ran;                                    /* a cloud row was made this frame (the season's redo slice waits: 67 k + 75 k insns in one frame was the update's peak) */
 static void clouds_step(void)
 {
     int drift = drift_now(), w = climate_wind(ffloor(P.z));
@@ -990,7 +991,7 @@ static void clouds_step(void)
         cj.ax0 = ax0; cj.az0 = az0; cj.step = 0; cj.any = false; cj.live = true;
         if (whole) { while (cj.live) clouds_work(); return; }
     }
-    if (!world_light_busy()) clouds_work();               /* (a frame that flooded light waits: the row is 67 k insns and the tile 0.2-0.47 M) */
+    if (!world_light_busy()) { clouds_work(); clouds_ran = true; }               /* (a frame that flooded light waits: the row is 67 k insns and the tile 0.2-0.47 M) */
 }
 
 uint32_t clouds_sig(void) { return clouds.any ? clouds.ver * 2654435761u ^ (uint32_t)clouds.drift * 40503u ^ (uint32_t)clouds.wind * 977u : 0; }   /* they move a block at a time */
@@ -1089,6 +1090,7 @@ void climate_tick(uint32_t frame)
         snow_now = hold_snow >= 0 ? (uint8_t)hold_snow : climate_temp_now(px, pz) < T_COLD + 8;
     }
     climate_smoke(frame);
+    clouds_ran = false;
     if (in_world) { plume_step(); clouds_step(); }
     if (wet_now < aim) wet_now++;                          /* it comes on and clears over a few seconds */
     else if (wet_now > aim) wet_now--;
@@ -1097,7 +1099,7 @@ void climate_tick(uint32_t frame)
     if (frame % 8 == 0 && fog_now != fog_aim) fog_now += fog_now < fog_aim ? 1 : -1;   /* fog comes in and lifts over a minute */
     if (made_seed != wseed) redo_z = -1;                   /* (a world just put in: a pass of the old one stops) */
     bool redoing = redo_z >= 0;
-    if (redoing && !world_streaming() && !world_light_busy()) {                   /* a row in REDO_COLS-column slices, one a frame: the update stays light (a slice is 0.3 M insns on the board; a whole row 1.2-1.9 M, which put a night's 48 frames over budget); a row being streamed in goes first */
+    if (redoing && !world_streaming() && !world_light_busy() && !clouds_ran) {                   /* a row in REDO_COLS-column slices, one a frame: the update stays light (a slice is 0.3 M insns on the board; a whole row 1.2-1.9 M, which put a night's 48 frames over budget); a row being streamed in goes first */
         int n = WIN - redo_x < REDO_COLS ? WIN - redo_x : REDO_COLS;
         world_regen(ox + redo_x, oz + redo_z, ox + redo_x + n - 1, oz + redo_z);
         if (oz + redo_z >= ffloor(P.z) - 1 && oz + redo_z <= ffloor(P.z) + 1) player_unbury();   /* the land rose where you stand: on top of it */
@@ -1139,4 +1141,4 @@ void climate_tick(uint32_t frame)
     redo_z = 0; redo_x = 0;
 }
 
-size_t climate_ram(void) { return sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hcache_h + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof redo_x + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof fog_now + sizeof fog_aim + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cj + sizeof cl_hold + sizeof cl_hour + sizeof sky_kind + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + sizeof scrub_grows + sizeof ptile + sizeof pt_seed + sizeof pt_xs + sizeof pt_zs + sizeof pt_ts + sizeof pt_mine + sizeof overlap + sizeof job_core + 1; }
+size_t climate_ram(void) { return sizeof clouds_ran + sizeof cache + sizeof cc_seed + sizeof hcache + sizeof hcache_h + sizeof hc_seed + sizeof fcache + sizeof made_sig + sizeof made_seed + sizeof redo_z + sizeof redo_x + sizeof felt + sizeof wet_now + sizeof snow_now + sizeof ground_wet + sizeof fog_now + sizeof fog_aim + sizeof plumes + sizeof plume_px + sizeof plume_pz + sizeof plume_n + sizeof plume_scan + sizeof plume_v + sizeof hold + sizeof hold_snow + sizeof rained + sizeof in_burn + sizeof on_edge + sizeof age_day + sizeof age_v + sizeof clouds + sizeof cj + sizeof cl_hold + sizeof cl_hour + sizeof sky_kind + sizeof soil_c + sizeof soil_seed + sizeof soil_hold + sizeof scrub_grows + sizeof ptile + sizeof pt_seed + sizeof pt_xs + sizeof pt_zs + sizeof pt_ts + sizeof pt_mine + sizeof overlap + sizeof job_core + 1; }
