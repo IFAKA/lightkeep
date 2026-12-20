@@ -34,6 +34,7 @@ bool in_world;
 uint32_t hash4(int x, int y, int z, uint32_t salt) { return (uint32_t)(x ^ y ^ z) ^ salt; }
 int  season_now(void) { return SUMMER; }
 void settings_save(void) {}
+void settings_save_soon(void) {}
 void slot_gained(int i) { (void)i; }
 void tally_crafted(int id) { (void)id; }
 void tally_got(int id, int n, int left) { (void)id; (void)n; (void)left; }
