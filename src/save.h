@@ -13,6 +13,10 @@ void save_forget(void);                    /* a new world in RAM: no log yet */
 bool load_world(int slot);
 bool slot_info(int slot, meta_t *m);
 void settings_load(void);
+#define FLASH_NEED 3                     /* erased sectors a store that can wait asks svc_flash_ready for: the object's piece, and the cache's dirty piece it pushes out first */
+#define AUTO_NEED_SECTORS 3              /* a waiting autosave wants this many ready: a region's part, the slot's, and the cache's dirty piece */
 void settings_save(void);
+void settings_save_soon(void);   /* in play: when an erased sector is ready (settings_flush, every frame; at most 60 s); else now. A power-off or a quit uses settings_save */
+void settings_flush(void);
 
 #endif /* LK_SAVE_H */

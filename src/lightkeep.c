@@ -123,7 +123,7 @@ void goal(int g)
             S.best_day = M.daily_day; S.best_frames = M.frames;
             memcpy(S.split, SES.split, sizeof S.split);    /* the best run's splits, to race next time */
         }
-        settings_save();
+        settings_save();                                   /* (a menu opens: no play frame waits) */
         menu_open(SC_DAILY, 0);
     }
 }
@@ -1287,7 +1287,11 @@ static void autosave_tick(void)                            /* once a second in a
     bool quiet = frame - busy_f >= (uint32_t)(AUTO_QUIET_S * TARGET_FPS);
     bool dusk = (int)M.tod / TARGET_FPS == night_start() / TARGET_FPS;
     bool hunted = director_tension() >= AUTO_HUNTED;
-    if ((auto_wait >= AUTO_MAX_S && !hunted) || auto_wait >= AUTO_HUNT_S || (auto_wait >= AUTO_AFTER_S && quiet) || dusk || edits_pressure() || auto_more) {
+    /* A save takes erased sectors (a region's parts, the slot's): with none ready each erases one first, ~40 ms on the board. So the
+       saves that may wait wait for the pool (svc_flash_ready); the ones with a limit do not: AUTO_MAX_S, AUTO_HUNT_S, a full buffer. */
+    bool must = (auto_wait >= AUTO_MAX_S && !hunted) || auto_wait >= AUTO_HUNT_S || edits_pressure();
+    bool may = (auto_wait >= AUTO_AFTER_S && quiet) || dusk || auto_more;
+    if (must || (may && svc_flash_ready() >= AUTO_NEED_SECTORS)) {
         hal_before_stall();                                /* (the sound queue full: the flash stops the chip ~45 ms per sector) */
         if (save_auto()) trail(TK_SAVE, 3);
     }
@@ -1300,7 +1304,7 @@ void play_clock_tick(void)
     diary_tick();
     autosave_tick();
     S.play_secs++;
-    if (S.play_secs % 120 == 0) settings_save();
+    if (S.play_secs % 120 == 0) settings_save_soon();
     if (!S.limit_min || scr == SC_REST) return;
     if (S.play_secs + 300 == limit_secs()) toast("5 MINUTES OF PLAY LEFT", "FIND A SAFE SPOT");   /* told: the time limit has no body in the world */
     if (S.play_secs >= limit_secs()) {
@@ -1392,6 +1396,7 @@ void view_eye(eye_t *e)                                    /* the eye the view i
 }
 static float bob_walk, sneak_dip, land_dip;                 /* the parts of the eye's offset, summed into P.bob_y */
 
+static bool day_save;                                       /* a new day began and its save waits for an erased sector */
 static void play_update(const input_t *in)
 {
     uint16_t held = in->held, pressed = in->pressed;
@@ -1639,13 +1644,23 @@ static void play_update(const input_t *in)
         M.tod = 0; M.day++;
         season_turn();
         if (M.day == 2 && P.hp > 0) goal(G_NIGHT);
-            if (cur_slot > 0 && save_now(false)) {
-            char b[24];
-            ui_fmt(b, sizeof b, "DAY %u", M.day);
-            toast(b, "GAME SAVED");
-        }
+        day_save = true;                                    /* (the dawn save waits for an erased sector: day_save_flush) */
     }
     update_sky();
+}
+
+static void day_save_flush(void)                            /* every frame */
+{
+    static uint32_t wait;
+    if (!day_save) return;
+    if (cur_slot <= 0) { day_save = false; return; }
+    if (svc_flash_ready() < AUTO_NEED_SECTORS && ++wait < AUTO_MAX_S * TARGET_FPS) return;   /* (at most AUTO_MAX_S: as an autosave) */
+    day_save = false; wait = 0;
+    if (save_now(false)) {
+        char b[24];
+        ui_fmt(b, sizeof b, "DAY %u", M.day);
+        toast(b, "GAME SAVED");
+    }
 }
 
 void game_job(void) { climate_job(true); world_job(); climate_job(false); }
@@ -1685,6 +1700,8 @@ void game_update(const input_t *in)
     else menu_update(in);
     if (in_world && frame % TARGET_FPS == 0) play_clock_tick();
     diary_flush(false);                                    /* (a periodic record's stores, one a frame: diary.c) */
+    settings_flush();
+    if (scr == SC_PLAY) day_save_flush();
     shown_tick();
     render_season(season_shown());
     render_wet(climate_ground_wet());
@@ -1694,9 +1711,14 @@ void game_update(const input_t *in)
     menu_tick();
     if (arrive_t && (scr == SC_PLAY || !in_world)) arrive_t--;   /* (held, like the mood, under a menu in a world) */
     if ((save_new || set_new) && arrive_t <= ARRIVE_F / 2) {
-        if (set_new) settings_save();
-        if (save_new) save_now(false);
-        save_new = set_new = false;
+        if (set_new) settings_save_soon();
+        set_new = false;
+        static uint32_t save_new_wait;                      /* the new world's first save waits for the pool (nothing is in it to lose), at most AUTO_MAX_S */
+        if (save_new && (svc_flash_ready() >= AUTO_NEED_SECTORS || ++save_new_wait >= AUTO_MAX_S * TARGET_FPS)) {
+            save_now(false);
+            save_new = false;
+            save_new_wait = 0;
+        }
     }
     audio_fade(screen_fade());                             /* the sound goes dark and comes back with the picture */
     music_tick(mood.night, season_shown());

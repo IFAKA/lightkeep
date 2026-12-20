@@ -32,6 +32,7 @@ static int      prev_hp = -1;
 static uint16_t prev[DV_LIT + 1];          /* the session's counts a second ago */
 
 static uint8_t  pend;                      /* the stores a periodic record still waits for, one a frame (diary_flush): bit 0 the diary, 1 the tally, 2 the trail */
+static uint32_t store_wait;                // frames the next store has waited for an erased sector
 static uint32_t pend_hold, pend_f;         /* no store before this call of diary_flush (a call a frame) */
 
 static void put_diary(void)
@@ -45,11 +46,14 @@ static void put_diary(void)
 /* Each store is a flash sector written, and with no erased sector ready it first erases one (about 40 ms on the board): the three
    of a record in one frame made an update of 190 ms (board runs 1 and 4: 4 erases + a frame). So one store a frame: the 3 stores are 3 frames, each with at most the 1 erase of its own (TRIED.md). */
 #define STORE_GAP_F 1
+#define STORE_WAIT_F (120 * TARGET_FPS)          /* the most a store waits for an erased sector (svc_flash_ready); then it erases one itself */
 void diary_flush(bool all)
 {
     pend_f++;
     while (pend) {
         if (!all && pend_f < pend_hold) return;
+        if (!all && svc_flash_ready() < FLASH_NEED && ++store_wait < STORE_WAIT_F) return;
+        store_wait = 0;
         if (pend & 1) { put_diary(); pend &= (uint8_t)~1u; }
         else if (pend & 2) { tally_put(R.seq); pend &= (uint8_t)~2u; }
         else { trail_flush(); pend &= (uint8_t)~4u; }

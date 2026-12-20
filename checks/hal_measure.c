@@ -60,9 +60,10 @@ static uint32_t frame(input_t in, uint32_t flash_prev)
     mp_t = hal_time_us();
     uint32_t t0 = mp_t;
     mp_cur = MP_UPDATE;
+    uint32_t ie0 = fs_stats().inline_erases;                // (a save the measuring itself makes before the frame is not the update's)
     game_update(&in);
     lk_frames_seen++;
-    { static uint32_t ie; fs_stats_t st = fs_stats(); uint32_t d = st.inline_erases - ie; ie = st.inline_erases;
+    { fs_stats_t st = fs_stats(); uint32_t d = st.inline_erases - ie0;
       if (d) { inl_frames++; if (d > inl_worst) inl_worst = d; fprintf(stderr, "INLINE_ERASE frame %d: %u erases inside the update (~%u ms on the board, 40 ms each)\n", lk_frames_seen, d, d * 40); } }
     mp_to(MP_PLAN);
     dirty_t d;
@@ -121,6 +122,7 @@ int main(void)
         svc_flash_tick(1500);
         flash_prev = hal_time_us() - tf;
         vclock += FRAME_BUDGET_US; (void)next;
+        if (getenv("POOLLOG") && f % 30 == 29) { fs_stats_t q = fs_stats(); fprintf(stderr, "POOL t=%ds live %u stale %u blank %u clean %u writes %u erases %u bg %u inline %u\n", (f + 1) / 30, q.live, q.stale, q.blank, q.clean, q.writes, q.erases, q.bg_erases, q.inline_erases); }
     }
     fprintf(stderr, "update_frames_with_erase %u worst_erases_in_one_update %u (x 40 ms on the board)\n", inl_frames, inl_worst);
     if (!measure_finished()) { fprintf(stderr, "FAIL: no MEASURE DONE\n"); return 1; }

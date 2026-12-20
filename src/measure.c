@@ -239,7 +239,7 @@ void measure_input(input_t *in)
 
 bool measure_save_due(void)
 {
-    return phase == PH_NIGHT && save_k < NSAVES && save_state == 0 && (uint32_t)(measure_us() - t_night) >= (uint32_t)(8 + 10 * save_k) * 1000000u;
+    return phase == PH_NIGHT && save_k < NSAVES && save_state == 0 && (uint32_t)(measure_us() - t_night) >= (uint32_t)(8 + 10 * save_k) * 1000000u && svc_flash_ready() >= AUTO_NEED_SECTORS;   /* (as the autosave waits for the pool, lightkeep.c) */
 }
 
 static uint32_t save_t0;

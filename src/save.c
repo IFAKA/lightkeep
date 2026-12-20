@@ -247,8 +247,20 @@ void settings_load(void)
     if (n >= sizeof f - sizeof f.s.wname - sizeof(uint32_t) && n <= sizeof f && svc_load_read(&f, n) && f.magic == SET_MAGIC) S = f.s;
 }
 
+static bool set_due;                                       /* a setting changed in play and its save waits for an erased sector (settings_flush) */
+static uint32_t set_wait;
+#define SET_NEED 2                                         /* erased sectors it asks for: its piece and the cache's dirty piece */
+#define SET_WAIT_F (60 * TARGET_FPS)                       /* the most a settings save waits for one (a power cut meanwhile loses it) */
+void settings_save_soon(void) { if (scr == SC_PLAY && in_world) set_due = true; else settings_save(); }
+void settings_flush(void)                                  /* every frame */
+{
+    if (!set_due) return;
+    if (svc_flash_ready() >= SET_NEED || ++set_wait >= SET_WAIT_F || scr != SC_PLAY) settings_save();
+}
+
 void settings_save(void)
 {
+    set_due = false; set_wait = 0;
     if (scr == SC_SETTINGS || scr == SC_PARENT) trail(TK_SETTING, scr);   /* a choice, not the game's own saves */
     struct { uint32_t magic; settings_t s; } f = {SET_MAGIC, S};
     if (svc_save_open(0)) { svc_save_write(&f, sizeof f); svc_save_close(); }

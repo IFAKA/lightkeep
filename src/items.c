@@ -283,7 +283,7 @@ static void item_find(int id)
     int k = found_bit(id);
     if (k < 0 || !in_world || (*found_word(k) >> (k & 31) & 1)) return;
     *found_word(k) |= 1u << (k & 31);
-    settings_save();
+    settings_save_soon();
 }
 
 /* Known by possession (Minecraft's recipe book, Valheim): a recipe shows once its result or one of its ingredients
