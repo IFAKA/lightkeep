@@ -1,0 +1,47 @@
+(port open /dev/cu.usbmodem2101 at 1.0 s)
+M build LK_MEASURE secs 60 saves 5
+M boot_timer_at_main_us 5217
+M boot_game_init_us 1388705
+M ERROR the second boot did not come up in our world: measuring the made world as it is
+M boot_path made_world_slot 3
+M make_world_save_us 6114 ok 1
+M ERROR no second boot (the world cannot be saved or would not load): the saved path is not measured
+M save 0 stall_us 7089 frame_before_us 33008 frame_with_us 40397 frame_after_us 32149 ok 1
+M save 1 stall_us 6657 frame_before_us 32126 frame_with_us 38796 frame_after_us 31750 ok 1
+M save 2 stall_us 7268 frame_before_us 31573 frame_with_us 39004 frame_after_us 31159 ok 1
+M save 3 stall_us 7136 frame_before_us 32010 frame_with_us 38824 frame_after_us 31149 ok 1
+M save 4 stall_us 7131 frame_before_us 31060 frame_with_us 41707 frame_after_us 31175 ok 1
+M night_secs 60
+M night_frames 1794
+M night_frame_avg_us 32186
+M night_frame_p50_us 31875
+M night_frame_p99_us 37125
+M night_frame_worst_us 48993
+M night_frames_over_33_3ms 161
+M night_hunters_most_seen 2
+M night_hunter_nearest_blocks_x10 8
+M saves_forced 5
+M parts_frames all 1794 over 161 over_kept 128 over_not_kept 33
+M part update_us over_p50 2944 over_p99 6400 over_mean 3697 ; all_p50 2688 all_p99 5888 all_mean 2909 ; over_frames_where_most_above_median 4
+M part plan_us over_p50 4352 over_p99 4864 over_mean 4522 ; all_p50 3968 all_p99 4864 all_mean 3977 ; over_frames_where_most_above_median 0
+M part draw_us over_p50 21504 over_p99 23552 over_mean 20140 ; all_p50 17408 all_p99 21504 all_mean 17622 ; over_frames_where_most_above_median 124
+M part queue_us over_p50 46 over_p99 58 over_mean 43 ; all_p50 27 all_p99 54 all_mean 29 ; over_frames_where_most_above_median 0
+M part spi_wait_us over_p50 4352 over_p99 5888 over_mean 4733 ; all_p50 4864 all_p99 6400 all_mean 5030 ; over_frames_where_most_above_median 0
+M part core1_wait_us over_p50 5 over_p99 992 over_mean 462 ; all_p50 864 all_p99 992 all_mean 762 ; over_frames_where_most_above_median 0
+M part audio_us over_p50 1088 over_p99 1472 over_mean 1109 ; all_p50 1600 all_p99 2432 all_mean 1423 ; over_frames_where_most_above_median 0
+M part sticks_us over_p50 0 over_p99 0 over_mean 0 ; all_p50 0 all_p99 0 all_mean 0 ; over_frames_where_most_above_median 0
+M part other_us over_p50 400 over_p99 432 over_mean 401 ; all_p50 432 all_p99 464 all_mean 430 ; over_frames_where_most_above_median 0
+M part flash_tick_us over_p50 11 over_p99 12 over_mean 65 ; all_p50 14 all_p99 1984 all_mean 384 ; over_frames_where_most_above_median 0
+M part core1_job_us over_p50 4352 over_p99 5888 over_mean 3630 ; all_p50 12 all_p99 5376 all_mean 418 ; over_frames_where_most_above_median 0
+M part core1_draw_us over_p50 15872 over_p99 17408 over_mean 16790 ; all_p50 19456 all_p99 19456 all_mean 18943 ; over_frames_where_most_above_median 0
+M part core1_spi_wait_us over_p50 3200 over_p99 3712 over_mean 3148 ; all_p50 2944 all_p99 4352 all_mean 3026 ; over_frames_where_most_above_median 0
+M part_none_above_median 0
+M parts_sum_vs_frame_pct_x100 avg_err 0 worst_err 1
+M timer_mark_ns 36 marks_per_frame_avg 320 max 360
+M timer_overhead_us_per_frame_x100 1152
+M gov_all frames 1794 mean_level_x100 1300 est_k_mean 5152 bud_k_mean 7141 est_over_bud_frames 109 held_update_k_mean 217 held_spi_k_mean 239
+M gov_over frames 161 mean_level_x100 1300 est_k_mean 5805 bud_k_mean 6171 est_over_bud_frames 31 held_update_k_mean 262 held_spi_k_mean 241
+M gov_level 13 all 1794 over 161 over_pct_x10 89
+M last_world_put_back 2
+MEASURE DONE
+saved build/log/board-measure.log
