@@ -343,6 +343,7 @@ void cell_clear(int x, int y, int z, bool keep_edit);   /* back to air, in the w
 void door_set_state(int x, int y, int z, int s);   /* a door's new state, both halves (y: either) */
 void door_remove(int x, int y, int z);             /* both halves to air (y: either) */
 edit_t *edit_find(int x, int y, int z);    /* the edit of a cell, 0 = none */
+bool edits_region_loaded(int rx, int rz);   /* the table holds this region's changes (a far region is unloaded: the flash holds them; the checks read it) */
 bool edits_dirty_any(void);                /* a change or a forgotten cell the flash lacks */
 int  edits_unsaved(void);                  /* how many */
 bool edits_pressure(void);                 /* the buffer is half unsaved: save sooner */

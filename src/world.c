@@ -1218,6 +1218,7 @@ static bool region_loaded(int rx, int rz)
     for (int i = 0; i < nrload; i++) if (rload[i].rx == rx && rload[i].rz == rz) return true;
     return false;
 }
+bool edits_region_loaded(int rx, int rz) { return region_loaded(rx, rz); }
 static bool region_near_window(int rx, int rz)        /* touches the window, grown by a column */
 {
     return rx * 32 < ox + WIN + 1 && rx * 32 + 32 > ox - 1 && rz * 32 < oz + WIN + 1 && rz * 32 + 32 > oz - 1;
