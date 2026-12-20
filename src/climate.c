@@ -979,6 +979,7 @@ static void clouds_step(void)
 {
     int drift = drift_now(), w = climate_wind(ffloor(P.z));
     clouds.drift = drift; clouds.wind = w;
+    if (cj.live && hold != cl_hold) cj.live = false;      /* (a weather held in a test or a photo while a map is half made: made again, whole, at once) */
     if (!cj.live) {
         int ax = ffloor(P.x) - w * drift, az = ffloor(P.z) + drift / 4;
         int ax0 = (ax >= 0 ? ax / CLC : -((CLC - 1 - ax) / CLC)) * CLC - CLM / 2 * CLC, az0 = (az >= 0 ? az / CLC : -((CLC - 1 - az) / CLC)) * CLC - CLM / 2 * CLC;
