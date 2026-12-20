@@ -292,7 +292,8 @@ bool tree_col(const tree_t *t, int x, int z, uint8_t *c);
 int  tree_at(int x, int z, tree_t *t);    /* the wild tree whose wood is in this column today: its stage, -1 none; *t its shape */   /* its wood and leaves in column (x, z) of c; true if it put wood there */
 void gen_column(int x, int z, uint8_t *c);   /* a column as generated (cell codes: cell_id them), WH of them */
 void world_spawn(float *x, float *y, float *z);
-int  world_spawn_coal(float px, float pz);   /* no coal in the open within 24 of the start: one bare stone becomes ore (PLAN 19.8; edits made) */
+bool world_sky_face(int x, int y, int z, int fy);   /* a stone or ore face the open sky reaches: an air neighbour with sky above, within 3 of height fy */
+int  world_spawn_coal(float px, float pz, float yaw);   /* no coal in the open within 24 of the start: one bare stone becomes ore (PLAN 19.8; edits made) */
 extern bool spawn_plain_only;                      /* (checks) the old start: no tree asked or planted, no ore placed */
 extern bool spawn_tree_ok; extern int spawn_tree_x, spawn_tree_z;   /* (checks) the trunk the start faces, once world_spawn_plant has run */
 float world_spawn_yaw(void);                       /* the way a new world's player faces: at a tree 2-6 blocks off (else +x) */

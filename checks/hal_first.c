@@ -55,7 +55,7 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 #define FMIN (60.0f * TARGET_FPS)
 #define RANGE 24
 #define TREE_BAND 8.0f
-#define STONE_BAND 24.0f
+#define STONE_BAND 16.0f
 #define FUEL_BAND 24.0f
 #define FOOD_BAND 24.0f
 #define MISS_PCT 10                                        /* lands allowed to miss a view band, in percent */
@@ -64,13 +64,6 @@ void hal_audio(const int16_t *s, int n) { (void)s; (void)n; }
 #define HALF_FOV 0.6f       /* radians either side of the facing the 320x240 view shows (about 70 degrees across) */
 #define MAXN 400
 #define NQ 11
-
-static bool open_face(int x, int y, int z)
-{
-    static const int8_t n[6][3] = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
-    for (int i = 0; i < 6; i++) if (get(x + n[i][0], y + n[i][1], z + n[i][2]) == AIR) return true;
-    return false;
-}
 
 static float wrap(float a) { while (a > 3.14159265f) a -= 6.2831853f; while (a < -3.14159265f) a += 6.2831853f; return a; }
 
@@ -89,12 +82,7 @@ static bool sees(int tx, int ty, int tz)
 }
 
 enum { W_LOG, W_STONE, W_COAL, W_FOOD };
-static bool sky_face(int x, int y, int z)               /* a face on the open surface: an air neighbour with the sky above it (no cave) */
-{
-    static const int8_t n[5][3] = {{1,0,0},{-1,0,0},{0,1,0},{0,0,1},{0,0,-1}};
-    for (int i = 0; i < 5; i++) { int nx = x + n[i][0], ny = y + n[i][1], nz = z + n[i][2]; if (get(nx, ny, nz) == AIR && ny >= colh_at(nx, nz) && ny >= ffloor(P.y) - 3 && ny <= ffloor(P.y) + 3) return true;   /* and one a walker can stand at (within 3 of the feet) */ }
-    return false;
-}
+static bool sky_face(int x, int y, int z) { return world_sky_face(x, y, z, ffloor(P.y)); }   /* the game's own definition: sky-open, within 3 of the feet */
 static bool surface_only;                                  /* stone and coal: only a face a walker reaches in the open (air above), no cave
  */
 static int ban[16][3], nban;                               /* targets the bot could not walk to */
@@ -103,8 +91,8 @@ static bool is_want(int w, int b, int x, int y, int z)
 {
     switch (w) {
     case W_LOG: return (b == LOG || b == LOG_X || b == LOG_Z) && !(surface_only && banned(x, y, z));
-    case W_STONE: return b == STONE && open_face(x, y, z) && (!surface_only || (sky_face(x, y, z) && !banned(x, y, z)));
-    case W_COAL: return b == COAL_ORE && open_face(x, y, z) && (!surface_only || (sky_face(x, y, z) && !banned(x, y, z)));
+    case W_STONE: return b == STONE && (surface_only ? (sky_face(x, y, z) && !banned(x, y, z)) : sky_face(x, y, z));
+    case W_COAL: return b == COAL_ORE && (surface_only ? (sky_face(x, y, z) && !banned(x, y, z)) : sky_face(x, y, z));
     default: return b == LEAVES ? leaf_apple(x, y, z) : is_mushroom(b, x, z);
     }
 }
@@ -192,7 +180,7 @@ typedef struct { float t[NFIRST]; int reached; } bot_t;
 #define NSTUCK 4
 typedef struct {
     uint32_t seed; int mode, frames, night1 /* 0 never reached, 1 alive at the dawn, 2 died in it */, deaths, died_by[NHC], hints[4], min_hp, sat_food;
-    float dawn_min, death_min[3]; int place_refused, relaxed, stone0, coal0, stone0_any, coal0_any;
+    float dawn_min, death_min[3]; int place_refused, relaxed, stone0, coal0;
     int nstuck; struct { float min; int want, have, tabled, logs, planks, sticks, table, pick, coal, stone, torch, dall, dany, ax, ay, az, hint_held[2]; float x, z, home; } st[NSTUCK];
 } play_t;
 static play_t *PL;                                         /* non-NULL: bot() is the full play */
@@ -210,7 +198,7 @@ static bot_t bot(uint32_t seed, int maxf)
         int bx, by, bz; surface_only = true;               /* the start's stone and coal as a walker meets them: a face open to the sky, within 3 blocks up or down */
         PL->stone0 = (int)nearest(W_STONE, false, &bx, &by, &bz); PL->coal0 = (int)nearest(W_COAL, false, &bx, &by, &bz);
         surface_only = false;                              /* and any face open to air (a pocket under the ground counts): the band build/first checks */
-        PL->stone0_any = (int)nearest(W_STONE, false, &bx, &by, &bz); PL->coal0_any = (int)nearest(W_COAL, false, &bx, &by, &bz);
+       
     }
     surface_only = true; nban = 0;
     int since_log = 0, nlog_prev = 0, plc = 0, lookt = 0; int tx = 0, ty = 0, tz = 0, spin = 0, walk = 0, still = 0, tabled = 0, torched = 0, tick = 0, collect = 0;
@@ -439,7 +427,7 @@ static int bots_main(int n, int modes, int frames, const char *logp)
             fprintf(lg, " deaths %d", r->p.deaths);
             for (int c = 0; c < NHC; c++) if (r->p.died_by[c]) fprintf(lg, " %s%d", cause[c], r->p.died_by[c]);
             for (int d = 0; d < r->p.deaths && d < 3; d++) fprintf(lg, " @%.1f", r->p.death_min[d]);
-            fprintf(lg, " | hints %d/%d/%d/%d minhp %d table-refused %d cave-dig %d start-surface stone %d coal %d (any open face: stone %d coal %d)", r->p.hints[0], r->p.hints[1], r->p.hints[2], r->p.hints[3], r->p.min_hp, r->p.place_refused, r->p.relaxed, r->p.stone0, r->p.coal0, r->p.stone0_any, r->p.coal0_any);
+            fprintf(lg, " | hints %d/%d/%d/%d minhp %d table-refused %d cave-dig %d start-surface stone %d coal %d", r->p.hints[0], r->p.hints[1], r->p.hints[2], r->p.hints[3], r->p.min_hp, r->p.place_refused, r->p.relaxed, r->p.stone0, r->p.coal0);
             n1[r->p.night1]++; dth += r->p.deaths; stuckn += r->p.nstuck; withstuck += r->p.nstuck > 0;
             sit[ns++] = (float)r->p.frames / FMIN;
             for (int k = 0; k < r->p.nstuck; k++) {

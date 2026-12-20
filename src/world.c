@@ -1094,29 +1094,72 @@ int world_spawn_plant(float px, float pz, float *yaw)
     return n;
 }
 
-/* The land's torch fuel is coal in view (PLAN 19.8). Coal sits in clumps under y 48 and a land can have none open to air within 24 blocks of its start:
- * then the nearest bare stone of 6-22 blocks becomes one coal ore (1 edit, 6 B in the save). Returns the edits made. Call after the window holds the start. */
-static bool bare(int x, int y, int z)
+/* Stone and coal a walker can reach in the open (PLAN 19.8): a face with an air neighbour that has the sky above it (no cave pocket) and sits within 3
+ * blocks up or down of the start's feet (fy). The start guarantees a stone outcrop of 6-16 blocks with coal in it: if the land has none sky-open, a small
+ * bank breaks through the turf (8 edits, 6 B each in the save). Returns the edits made. Call after the window holds the start. */
+bool world_sky_face(int x, int y, int z, int fy)
 {
-    return get(x + 1, y, z) == AIR || get(x - 1, y, z) == AIR || get(x, y + 1, z) == AIR || get(x, y, z + 1) == AIR || get(x, y, z - 1) == AIR;
+    static const int8_t n[5][3] = {{1,0,0},{-1,0,0},{0,1,0},{0,0,1},{0,0,-1}};
+    for (int i = 0; i < 5; i++) {
+        int nx = x + n[i][0], ny = y + n[i][1], nz = z + n[i][2];
+        if (get(nx, ny, nz) == AIR && ny >= colh_at(nx, nz) && ny >= fy - 3 && ny <= fy + 3) return true;
+    }
+    return false;
 }
-int world_spawn_coal(float px, float pz)
+static int outcrop(float px, float pz, float yaw, int gy)             /* a bank of stone with two coal ores, 8-14 blocks off, in the start view, on turf within 3 of the feet; its edits, 0 if no room */
 {
-    int sx = ffloor(px), sz = ffloor(pz), gy = height_at(sx, sz), bx = 0, by = 0, bz = 0;
+    int sx = ffloor(px), sz = ffloor(pz);
+    static const float off[13] = {0.0f, 0.1f, -0.1f, 0.2f, -0.2f, 0.3f, -0.3f, 0.4f, -0.4f, 0.15f, -0.15f, 0.25f, -0.25f};
+    for (int pass = 0; pass < 2; pass++) for (int r = pass ? 6 : 8; r <= (pass ? 16 : 15); r++) for (int k = 0; k < (pass ? 24 : 13); k++) {   /* in the view first, else any way round */
+        float ang = pass ? (float)k * 0.2617994f + 0.1f : yaw + off[k];
+        int x = sx + (int)floorf(0.5f + (float)r * cosf(ang)), z = sz + (int)floorf(0.5f + (float)r * sinf(ang));
+        if (!in_window(x - 1, z - 1) || !in_window(x + 1, z + 1)) continue;
+        int g = floor_of(x, z, height_at(x, z));
+        if (g < 2 || g + 6 >= WH || g < gy - 3 || g > gy + 3) continue;
+        int gb = get(x, g, z);
+        if (gb != GRASS && gb != DIRT && gb != SAND && gb != SNOW) continue;
+        bool ok = true; int nl = 0;                        /* the sky must reach the bank: a few leaves over it may go (an edit each), a trunk may not */
+        for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+            int yy = floor_of(x + dx, z + dz, height_at(x + dx, z + dz));
+            ok = ok && yy >= g - 1 && yy <= g + 1;
+            for (int y = g + 1; y < WH; y++) { int b = get(x + dx, y, z + dz); if (b == LEAVES) nl++; else ok = ok && free_b(b); }
+        }
+        if (!ok || nl > 6) continue;
+        if (nl == 0 && !ray_to(px, pz, x, g + 2, z)) continue;
+        int n = 0;
+        for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) for (int y = g + 1; y < WH; y++) if (get(x + dx, y, z + dz) == LEAVES) n += set_block(x + dx, y, z + dz, AIR);
+        n += set_block(x, g + 1, z, STONE) + set_block(x, g + 2, z, COAL_ORE);                     /* the middle: stone with coal on top */
+        n += set_block(x + 1, g + 1, z, STONE) + set_block(x - 1, g + 1, z, STONE);
+        n += set_block(x + 1, g + 2, z, STONE) + set_block(x - 1, g + 2, z, STONE);
+        n += set_block(x, g + 1, z - 1, STONE) + set_block(x, g + 1, z + 1, COAL_ORE);
+        return n;
+    }
+    return 0;
+}
+static float wrapa(float a) { while (a > 3.14159265f) a -= 6.2831853f; while (a < -3.14159265f) a += 6.2831853f; return a; }
+int world_spawn_coal(float px, float pz, float yaw)
+{
+    int sx = ffloor(px), sz = ffloor(pz), gy = height_at(sx, sz), bx = 0, by = 0, bz = 0, fy = gy + 1;
     float ey = (float)gy + 2.6f, bd = 1e9f;
+    bool coal = false, stone = false;
     for (int dz = -24; dz <= 24; dz++) for (int dx = -24; dx <= 24; dx++) {
         int x = sx + dx, z = sz + dz;
         if (!in_window(x, z)) continue;
         for (int y = gy - 16 > 1 ? gy - 16 : 1; y < gy + 16 && y < WH; y++) {
             int b = get(x, y, z);
             if (b != COAL_ORE && b != STONE) continue;
-            float fx = (float)x + 0.5f - px, fy = (float)y + 0.5f - ey, fz = (float)z + 0.5f - pz, d = sqrtf(fx * fx + fy * fy + fz * fz);
-            if (d > 24.0f || !bare(x, y, z)) continue;
-            if (b == COAL_ORE) return 0;                   /* the land has its own */
+            float fx = (float)x + 0.5f - px, fy2 = (float)y + 0.5f - ey, fz = (float)z + 0.5f - pz, d = sqrtf(fx * fx + fy2 * fy2 + fz * fz);
+            if (d > 24.0f || !world_sky_face(x, y, z, fy) || (dx * dx + dz * dz > 2 && fabsf(wrapa(atan2f(fz, fx) - yaw)) > 0.6f) || !ray_to(px, pz, x, y, z)) continue;   /* in the view's middle */
+            if (b == COAL_ORE) { coal = true; continue; }
+            if (d >= 6.0f && d <= 16.0f) stone = true;
             if (d >= 6.0f && d <= 22.0f && d < bd) { bd = d; bx = x; by = y; bz = z; }
-        }
+            }
     }
-    return bd < 1e8f ? set_block(bx, by, bz, COAL_ORE) : 0;
+    int n = 0;
+    if (!stone) n += outcrop(px, pz, yaw, gy);                    /* no stone in the open at 6-16: raise a bank (its coal counts below) */
+    if (n) return n;
+    if (!coal && bd < 1e8f) n += set_block(bx, by, bz, COAL_ORE);   /* stone but no coal in the open: the nearest stone face is ore */
+    return n;
 }
 
 float world_spawn_yaw(void)                                /* where a new world's player looks: at the tree (else along +x) */

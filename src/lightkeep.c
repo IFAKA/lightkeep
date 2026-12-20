@@ -592,7 +592,7 @@ void start_world(int slot, int mode)
         P.flying = false;
     }
     show_world();
-    if (!IS_CREATIVE(mode) && !spawn_plain_only) { float yw = P.yaw; world_spawn_plant(P.x, P.z, &yw); P.yaw = yw; world_spawn_coal(P.x, P.z); }   /* a land with no tree by its start gets one, no coal in the open one ore (PLAN 19.8) */
+    if (!IS_CREATIVE(mode) && !spawn_plain_only) { float yw = P.yaw; world_spawn_plant(P.x, P.z, &yw); P.yaw = yw; world_spawn_coal(P.x, P.z, P.yaw); }   /* a land with no tree by its start gets one, no coal in the open one ore (PLAN 19.8) */
 #ifdef LK_DEV
     dev_start();
 #endif
