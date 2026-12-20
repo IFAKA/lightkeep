@@ -233,10 +233,11 @@ int main(int argc, char **argv)
     st.pressed = 0; runner_sim(st);
     CHECK(!in_world && scr == SC_SEEYA, "START held for 2 s: the wallpaper (in_world %d scr %d)", in_world, scr);
     CHECK(save_count > sv0, "START held for 2 s saved the world");
+    rsigs_t saved_r; region_sigs(&saved_r);                 /* (the table at the cut: the window may have read more regions from the flash during the 2 s than want_r held; they were on flash before) */
     fsim_reboot(); save_bad = false;
     start_world(1, -1);
     bool same_all = in_world && bag_sig() == want_b;
-    { rsigs_t now; region_sigs(&now); for (int q = 0; q < now.n; q++) if (now.r[q].sig != sig_of(&want_r, now.r[q].rx, now.r[q].rz)) same_all = false; }   /* (the regions the world came up with) */
+    { rsigs_t now; region_sigs(&now); for (int q = 0; q < now.n; q++) if (now.r[q].sig != sig_of(&saved_r, now.r[q].rx, now.r[q].rz)) same_all = false; }   /* (the regions the world came up with: the table at the cut, nothing lost, nothing made up) */
     CHECK(same_all, "after START held 2 s the slot holds every change (power cut right then loses nothing)");
     /* a tap only pauses */
     play(30);
