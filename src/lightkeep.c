@@ -1288,6 +1288,7 @@ static void autosave_tick(void)                            /* once a second in a
 #endif
     if (edits_changes == auto_edits && bag_hash() == auto_bag) { auto_wait = 0; return; }
     auto_wait++;
+    if (svc_flash_busy()) return;                          /* (sectors are being programmed, 2 pages a frame: a step takes up to 2 sectors and none of them may finish another, the next second tries again) */
     bool quiet = frame - busy_f >= (uint32_t)(AUTO_QUIET_S * TARGET_FPS);
     bool dusk = (int)M.tod / TARGET_FPS == night_start() / TARGET_FPS;
     bool hunted = director_tension() >= AUTO_HUNTED;
@@ -1671,8 +1672,12 @@ static void day_save_flush(void)                            /* every frame */
     if (!day_save) return;
     if (cur_slot <= 0) { day_save = false; return; }
     if (svc_flash_ready() < AUTO_NEED_SECTORS && ++wait < AUTO_MAX_S * TARGET_FPS) return;   /* (at most AUTO_MAX_S: as an autosave) */
-    day_save = false; wait = 0;
-    if (save_now(false)) {
+    if (svc_flash_busy()) return;                           /* (one step at a time: a region's sector and the slot's are 2 of the queue's 3) */
+    wait = 0;
+    uint32_t c0 = save_count;
+    if (!save_auto()) { day_save = false; return; }         /* (a refusal is told by save_auto) */
+    if (save_count != c0) {                                 /* the slot went with the last region */
+        day_save = false;
         char b[24];
         ui_fmt(b, sizeof b, "DAY %u", M.day);
         toast(b, "GAME SAVED");

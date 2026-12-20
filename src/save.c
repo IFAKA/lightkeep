@@ -258,6 +258,7 @@ void settings_save_soon(void) { if (scr == SC_PLAY && in_world) set_due = true; 
 void settings_flush(void)                                  /* every frame */
 {
     if (!set_due) return;
+    if (scr == SC_PLAY && svc_flash_busy()) return;        /* (sectors are being programmed: a save in play never finishes them) */
     if (svc_flash_ready() >= SET_NEED || ++set_wait >= SET_WAIT_F || scr != SC_PLAY) settings_save();
 }
 

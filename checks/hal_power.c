@@ -122,6 +122,7 @@ static uint32_t erases_now(void) { return fs_stats().writes; }   /* sectors writ
 static uint32_t total_writes, cost_ticks, cost_saves;   /* over the ticks with a healthy store */
 static uint32_t saves_seen, erases_all, pages_all, worst_erases, worst_pages;
 static uint32_t busy_ticks;
+static uint32_t worst_frame_pages, over_pages, frame_erases;   /* per frame (runner_sim): pages programmed, frames over FS_TICK_PAGES, frames with an inline sector erase */
 
 /* One tick of play: busy (a stick every frame, a change every 2 s) or idle (nothing, a change every 5 s). */
 static bool busy;
@@ -137,7 +138,9 @@ static void play_tick(void)
         else inv_add(rnd() & 1 ? I_APPLE : I_STICK, 1);
     }
     uint32_t w0 = fs_stats().writes, sv = save_count, e0 = erases_now(), p0 = (uint32_t)(svc_written / FS_PAGE);
+    uint32_t pg0 = (uint32_t)(svc_written / FS_PAGE), er0 = fsim_erase_calls;
     runner_sim(in);
+    if (fsim_budget < 0) { uint32_t pg = (uint32_t)(svc_written / FS_PAGE) - pg0, er = fsim_erase_calls - er0; if (pg > worst_frame_pages) worst_frame_pages = pg; if (pg > 2) over_pages++; if (er) frame_erases++; }
     tick++;
     if (fsim_budget < 0) { total_writes += fs_stats().writes - w0; cost_ticks++; cost_saves += save_count - sv; }
     hist[tick % HIST] = state_sig(); region_sigs(&hist_r[tick % HIST]); if (!fsim_dead) side_update(&hist_r[tick % HIST], tick);   /* (a dead flash: the window may not have read its regions back) */ hist_b[tick % HIST] = bag_sig();
@@ -251,6 +254,9 @@ int main(int argc, char **argv)
     st.held = BTN_START; for (int i = 0; i < 50; i++) runner_sim(st);
     CHECK(in_world, "two holds of 50 frames do not add up to 2 s");
 
+    CHECK(over_pages == 0, "a play frame programmed %u pages (worst), over the tick's 2, in %u frames: a game call finished a staged sector", worst_frame_pages, over_pages);
+    CHECK(frame_erases == 0, "%u play frames erased a sector inside a call", frame_erases);
+    printf("flash per frame: worst %u pages, %u frames over 2 pages, %u frames with an inline erase\n", worst_frame_pages, over_pages, frame_erases);
     printf("%s (%d checks)\n", fails ? "FAIL" : "PASS: a power cut loses at most the autosave's limit, the world always loads, START held 2 s saves and says so", checks);
     return fails ? 1 : 0;
 }

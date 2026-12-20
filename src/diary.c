@@ -52,6 +52,7 @@ void diary_flush(bool all)
     pend_f++;
     while (pend) {
         if (!all && pend_f < pend_hold) return;
+        if (!all && svc_flash_busy()) return;               /* (sectors are still being programmed, 2 pages a frame: a store takes up to 3 sectors and none of them may finish another) */
         if (!all && svc_flash_ready() < FLASH_NEED && ++store_wait < STORE_WAIT_F) return;
         store_wait = 0;
         if (pend & 1) { put_diary(); pend &= (uint8_t)~1u; }
