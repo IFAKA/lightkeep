@@ -4253,7 +4253,9 @@ static inline __attribute__((always_inline)) void cell(uint16_t *fb, const int S
 #if LK_GOV || LK_OUTER_CHEAP
         if (coarse && ((gr >= 8 && (!lerp || gr >= 9)) || (LK_OUTER_CHEAP && cell_outer[CORE])) && !cmask && !EXACT()) {   /* the last levels: the colour once for each 2x2 rays, at their middle (from level 13 a blended light too: its blend taken there) */
             const int S2 = 2 * S;
+#pragma GCC unroll 2
             for (int jj = 0; jj < S; jj += 2)
+#pragma GCC unroll 2
                 for (int ii = 0; ii < S; ii += 2) {
                     int wa = (S2 - 2 * ii - 1) * (S2 - 2 * jj - 1), wb = (2 * ii + 1) * (S2 - 2 * jj - 1), wc = (S2 - 2 * ii - 1) * (2 * jj + 1), wd = (2 * ii + 1) * (2 * jj + 1);
                     int t = (A->t * wa + B->t * wb + C->t * wc + D->t * wd) >> (2 * LS + 2);
