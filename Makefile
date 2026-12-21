@@ -55,7 +55,9 @@ V_lksdl := -DSDL_STICKS $(LKD) $(LKW) $(LK) $(SDLC)
 V_lksdldev := -DLK_DEV -DLK_DEV_MENU $(V_lksdl)
 # one ray per pixel and a 176-column window: map pieces up to 160 blocks across
 V_map   := -DLK_SCALE=1 -DLK_ADAPT=1 -DWIN=176
-VARIANTS := plain t ts tg tm tn p cover cores gov govn chunk chunkcave tmf tf meas lksdl lksdldev map
+# two players, a try (src/coop.c): the same seed, straight into the world
+V_lkcoop := -DLK_COOP -DLK_AUTOSTART=1 -DLK_AUTO_MODE=MODE_SURVIVAL -DLK_AUTO_SEED=42 -DLK_AUTO_TICK='coop_tick()' $(V_lksdl)
+VARIANTS := lkcoop plain t ts tg tm tn p cover cores gov govn chunk chunkcave tmf tf meas lksdl lksdldev map
 $(call variants,$(VARIANTS))
 LKT_ = $(CORE) $(LKG)
 
@@ -67,6 +69,9 @@ $(call game,sdl-lk,lksdldev,$(LKT_) $(CP)hal/hal_sdl.c,$(SDLL))
 else
 $(call game,sdl-lk,lksdl,$(LKT_) $(CP)hal/hal_sdl.c,$(SDLL))
 endif
+$(call game,sdl-lk-coop,lkcoop,$(LKT_) $(CP)hal/hal_sdl.c $(CP)hal/svc_net_bsd.c,$(SDLL))
+# build/coop-check: two processes of it see each other and share a block (not in checks.list: it uses the network)
+$(call tool,coop-check,lkcoop,$(LKT_) checks/hal_coop.c $(CP)hal/svc_net_bsd.c)
 # build/sdl-lk-dev: the same window game with the developer tooling, beside the shipping build/sdl-lk (./dev.sh play)
 $(call game,sdl-lk-dev,lksdldev,$(LKT_) $(CP)hal/hal_sdl.c,$(SDLL))
 
@@ -261,7 +266,7 @@ $(call tool,shots-flash,tf,$(LKT_) $(CP)core/flashstore.c checks/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) checks/hal_isomap.c,-lz)
 
 
-BINS := dev sdl-lk-dev headless-lk headless-lk-night sdl-lk shots doors grave title gov gov-night chunk chunkcave places marker arrive \
+BINS := sdl-lk-coop coop-check dev sdl-lk-dev headless-lk headless-lk-night sdl-lk shots doors grave title gov gov-night chunk chunkcave places marker arrive \
         names diary trail report night craft whole pets hunger fish raft otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon bow eclipse aurora plants trees seasons walk chain farm storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles framecap mockland worldrec textures clips
 $(call bins,$(BINS))

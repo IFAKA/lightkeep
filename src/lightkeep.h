@@ -248,6 +248,11 @@ typedef struct {
 #endif
 
 /* ---------- each system's declarations: one header per file, named after it (keeps.c: keeps.h) ---------- */
+#ifdef LK_COOP                      /* coop.c: the two-player try */
+void coop_tick(void);
+void coop_block(int x, int y, int z, int b);
+bool coop_peer(float *x, float *y, float *z, float *yaw);
+#endif
 #include "state.h"
 #include "world.h"
 #include "climate.h"

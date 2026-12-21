@@ -574,7 +574,8 @@ A block is its material plus the state of its spot, not one fixed picture. A col
   old pit without the cut text; the time to each first (the trail has it); what a player does with no goals shown.
 - **Real play only**: balance and pacing.
 - An artist's hand on the art; a trademark check on the name; button remapping; text size on the real screen.
-- Two players (local, Pico 2 W): later.
+- Two players: a first try, developer only (`make sdl-lk-coop`, two copies on one network): same world, each sees the other and
+  their block changes. Not shared: mobs, items, chests, the clock; a lost packet is not sent again. The Pico 2 W is not tried.
 - The card game (games/cards/) follows the current game; rebuild it when the game changes.
 
 Edges against the sky are smoothed (render.c smooth_rows): a slanted edge of a hill, trunk or tree top steps by 1 screen pixel, not 2. Nothing else is smoothed.

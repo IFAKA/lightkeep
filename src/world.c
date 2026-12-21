@@ -2749,6 +2749,9 @@ bool set_block(int x, int y, int z, int b)
     }
     world_ver++;
     water_wake(x, y, z, old, b);
+#ifdef LK_COOP
+    coop_block(x, y, z, b);
+#endif
     return true;
 }
 

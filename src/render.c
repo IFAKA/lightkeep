@@ -2646,6 +2646,10 @@ void cam_setup(void)
         me.mx = fcos(e.myaw); me.mz = fsin(e.myaw);
         add_sprite(&me);
     }
+#ifdef LK_COOP
+    { mob_t o = {0}; float yaw;
+      if (coop_peer(&o.x, &o.y, &o.z, &yaw)) { o.mx = fcos(yaw); o.mz = fsin(yaw); add_sprite(&o); } }
+#endif
     if (!eye_over) { add_raft(); add_fish(); add_small(); add_signs(); }
 }
 
