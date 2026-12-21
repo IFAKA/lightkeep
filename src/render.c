@@ -4836,12 +4836,71 @@ static inline __attribute__((always_inline)) void rows(uint16_t *fb, int y0, int
 static __attribute__((noinline, cold)) void rows_map(uint16_t *fb, int y0, int y1) { rows(fb, y0, y1, true); }
 #endif
 
+#ifndef LK_SMOOTH
+#define LK_SMOOTH 1                        /* after the rows are drawn, at the sky's edge a ray's corner pixel takes the other side's colour where two of its sides are on that side (Scale2x on sky or not): slanted edges step by 1 pixel */
+#endif
+#if LK_SMOOTH
+/* Only the edge between the sky and anything else: a ray is sky when it has its row's sky colour (a cloud or a star counts as a thing). */
+static void smooth_rows(uint16_t *fb, int y0, int y1)
+{
+    static uint16_t line[NCORES][3][RW];          /* the rays' colours of the row above, this row, the row below, as drawn (fb is changed in place) */
+    static uint8_t sky[NCORES][3][RW];
+    uint16_t *up = line[CORE][0], *cur = line[CORE][1], *dn = line[CORE][2];
+    uint8_t *us = sky[CORE][0], *cs = sky[CORE][1], *ds = sky[CORE][2];
+    const int j0 = (y0 - VY + 1) / 2, j1 = (y1 - VY) / 2;
+    if (j0 >= j1) return;
+    int un = 0, cn = 0, dnn;                      /* sky rays in each of the three rows */
+    for (int i = 0; i < RW; i++) {
+        up[i] = cur[i] = fb[(VY + 2 * j0) * SCREEN_W + VX + 2 * i];
+        cn += us[i] = cs[i] = cur[i] == sky_row[j0];
+    }
+    un = cn;
+    for (int j = j0; j < j1; j++) {
+        const int jn = j + 1 < j1 ? j + 1 : j;
+        dnn = 0;
+        for (int i = 0; i < RW; i++) {
+            dn[i] = fb[(VY + 2 * jn) * SCREEN_W + VX + 2 * i];
+            dnn += ds[i] = dn[i] == sky_row[jn];
+        }
+        const int n = un + cn + dnn;
+        if (n != 0 && n != 3 * RW) {              /* (no edge of the sky in a row with no sky round it, or nothing else) */
+            uint16_t *p = fb + (VY + 2 * j) * SCREEN_W + VX, *q = p + SCREEN_W;
+            for (int i = 0; i < RW; i++) {
+                const int l = i ? i - 1 : 0, r = i + 1 < RW ? i + 1 : i;
+                const int e = cs[i], a = us[i], d = ds[i], c = cs[l], b = cs[r];
+                if (a == e && d == e && b == e && c == e) continue;
+                if (c == a && c != d && a != b && a != e) p[2 * i] = up[i];
+                if (a == b && a != c && b != d && b != e) p[2 * i + 1] = cur[r];
+                if (d == c && d != b && c != a && c != e) q[2 * i] = cur[l];
+                if (b == d && b != a && d != c && d != e) q[2 * i + 1] = dn[i];
+            }
+        }
+        uint16_t *t = up; up = cur; cur = dn; dn = t;
+        uint8_t *ts = us; us = cs; cs = ds; ds = ts;
+        un = cn; cn = dnn;
+    }
+}
+/* A ray looks no farther than its own cell's row, and the rectangles and strips redrawn start and end on such rows
+   (render_row_h), so a part redrawn alone gives the same pixels as the whole view (build/cores, build/headless-lk). */
+static void smooth_view(uint16_t *fb, int y0, int y1)
+{
+    const int h = LK_SCALE * (LK_COARSE ? CG : G);
+    for (int y = y0, n; y < y1; y = n) {
+        n = VY + ((y - VY) / h + 1) * h;
+        smooth_rows(fb, y, n < y1 ? n : y1);
+    }
+}
+#endif
+
 LK_HOT void render_rows(uint16_t *fb, int y0, int y1)
 {
 #ifdef LK_SPLIT
     if (cam.map) rows_map(fb, y0, y1); else rows(fb, y0, y1, false);
 #else
     if (cam.map) rows(fb, y0, y1, true); else rows(fb, y0, y1, false);
+#endif
+#if LK_SMOOTH
+    smooth_view(fb, y0, y1);
 #endif
 }
 
@@ -4858,6 +4917,15 @@ int render_stats(uint32_t *out, const char *const **names)
     return ST_N;
 }
 #endif
+
+int render_row_h(void)
+{
+#if !LK_SMOOTH
+    return 1;
+#else
+    return LK_SCALE * (LK_COARSE ? CG : G);
+#endif
+}
 
 size_t render_ram(void)
 {

@@ -41,6 +41,7 @@ float ray_free(float x, float y, float z, float dx, float dy, float dz, float ma
 size_t render_ram(void);
 int render_plume_cols(void);               /* (tests) the sky columns a smoke column (a fire's, a hearth's) covers in the last frame */
 uint32_t render_water_sig(void);           /* moving water in view: changes as it moves, else 0 */
+int render_row_h(void);                     /* a redrawn rectangle starts and ends on multiples of this from VY */
 /* Block textures: a palette per block (AIR has none), its texels 1-byte indices into it.
  * A made block's 256 texels are its four 8x8 faces; a grown one's (ground, leaves, wood: render_tex.c) are one 16x16
  * tile, laid by the world. Read with TEXC (any block's face as 8x8: icons, bits, tests), write with tex_set.

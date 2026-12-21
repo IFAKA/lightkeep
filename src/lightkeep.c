@@ -2045,6 +2045,14 @@ void game_plan(dirty_t *dirty)
     }
     rect_t tb;
     if (!whole && title_band(&tb)) add_rect(dirty, tb);   /* the title: the next band of the turning view */
+    const int rh = render_row_h();
+    for (int i = 0; i < dirty->n; i++) {             /* whole rows of cells (render.c smooth_view) */
+        rect_t *r = &dirty->r[i];
+        int y0 = VY + (r->y - VY) / rh * rh, y1 = VY + (r->y - VY + r->h + rh - 1) / rh * rh;
+        if (rect_empty(*r) || r->y < VY) continue;
+        if (y1 > VY + LK_VIEW_H) y1 = VY + LK_VIEW_H;
+        r->y = (int16_t)y0; r->h = (int16_t)(y1 - y0);
+    }
     for (int i = 0; i < dirty->n; i++)               /* rectangles that overlap go out as one: no pixel on the bus twice */
         for (int j = i + 1; j < dirty->n; j++) {
             rect_t a = dirty->r[i], b = dirty->r[j];

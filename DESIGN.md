@@ -552,3 +552,5 @@ A block is its material plus the state of its spot, not one fixed picture. A col
 - An artist's hand on the art; a trademark check on the name; button remapping; text size on the real screen.
 - Two players (local, Pico 2 W): later.
 - The card game (games/cards/) follows the current game; rebuild it when the game changes.
+
+Edges against the sky are smoothed (render.c smooth_rows): a slanted edge of a hill, trunk or tree top steps by 1 screen pixel, not 2. Nothing else is smoothed.
