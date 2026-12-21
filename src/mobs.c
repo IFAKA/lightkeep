@@ -103,12 +103,27 @@ bool mobs_clear_door(float x0, float y0, float z0, float x1, float y1, float z1,
     return true;
 }
 
+/* A block you placed, at foot height, in the box this mob would step into: a wild rabbit does not hop onto it, so a
+   wall one block high keeps it out (PLAN 20 step 2). The land's own steps it hops as before. */
+static bool mob_walled(const mob_t *m, float x, float z)
+{
+    if (m->type != MOB_BUNNY || m->pet) return false;
+    float r = mob_w(m);
+    int y = ffloor(m->y + 0.1f);
+    for (int i = 0; i < 4; i++) {
+        int bx = ffloor(x + (i & 1 ? r : -r)), bz = ffloor(z + (i & 2 ? r : -r));
+        if (edit_find(bx, y, bz) && box_blocked(bx + 0.5f, y, bz + 0.5f, 0.1f, 0.1f)) return true;
+    }
+    return false;
+}
+
 static void mob_walk(mob_t *m, float dx, float dz, bool ground, bool wet)
 {
     if (dx == 0 && dz == 0) return;
     if (!mob_blocked(m, m->x + dx, m->y, m->z + dz)) { m->x += dx; m->z += dz; return; }
     float up = wet ? (float)(ffloor(m->y) + 2) : m->y + 1.0f;  /* swimming: onto a bank a block above the water */
-    if ((ground || wet) && !mob_blocked(m, m->x + dx, up, m->z + dz) && !mob_blocked(m, m->x, up, m->z))
+    if ((ground || wet) && !mob_blocked(m, m->x + dx, up, m->z + dz) && !mob_blocked(m, m->x, up, m->z)
+        && !mob_walled(m, m->x + dx, m->z + dz))
         m->vy = wet ? 0.38f : 0.3f;                          /* hop up one block */
 }
 

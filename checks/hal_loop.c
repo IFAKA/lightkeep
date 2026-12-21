@@ -5,7 +5,7 @@
  *   rich       a farm plot of 8 ripe crops at the store, one torch at the house (a chest holds nothing here, so it is no food; a
  *              place to store food, a granary or barn, is not built yet: there is no sealed policy)
  *   lean       the same place, 2 crops
- *   light, wall  (the camp's mouths went with the sieges, PLAN 19 step 3: these two now run as rich does)
+ *   light        (runs as rich does since the sieges went, PLAN 19 step 3); wall: cobble one block high round the plot
  *   each night the player tends the plot: an hour at the house (torch), an hour at the store, an hour at the far end of the plot (dark in every
  *   policy), round and round from dusk to dawn. A land is one seed (the same lands for every policy: the runs are paired).
  *
@@ -17,7 +17,7 @@
  *            lean meets fewer hunters a night than rich
  *            the answers are the decision (replaces "neither side wins over 60%", which asked for a coin flip and so for answers that do
  *            nothing): rich+wall loses a smaller share of its ripe crops (crops a raider ate a night, over the ripe ones at dusk) than rich
- *            in at least 60% of the lands, and the wall's loss is not zero over all lands (a big hunter breaks a wall)
+ *            in at least 60% of the lands, and the wall's loss is not zero over all lands (the jumper, PLAN 20 step 4: not built, so this half fails)
  *   sanity   (always) every run completes its nights; no creature a cell did not make (only fox, bunny, boar); every bite had a watch and a follow before it
  *   light    rich with the mouths lit, against rich: printed (baseline, no band; a bold hunter, about 200, is not held by light: only under 112)
  *
@@ -81,6 +81,9 @@ static void put_store(int policy)
     int bx = hx + 8, crops = policy == P_LEAN ? 2 : 8;
     dev_crops(bx, hz, gy, crops);                                      /* (dev.c: the same plot ./dev.sh puts beside you) */
     put_crops = crops;
+    if (policy == P_WALL)                                              /* a wall one block high round the plot */
+        for (int x = bx - 4; x <= bx + 1; x++) for (int z = hz - 3; z <= hz + 3; z++)
+            if (x == bx - 4 || x == bx + 1 || z == hz - 3 || z == hz + 3) set_block(x, gy, z, COBBLE);
 }
 
 static void play(run_t *r, int policy, int seed, bool wolves)
@@ -123,6 +126,7 @@ static void play(run_t *r, int policy, int seed, bool wolves)
         for (int f = 0; f < 240; f++, tod++) step(0);
         for (uint32_t i = tpre, te = trail_at(); i < te; i++) { trail_ev_t e = {0}; if (trail_ev(i, &e) == TK_NIGHT && e.arg == 127) r->camps++; }   /* (the night begins at dusk) */
         bool fox_before = false, seen_fox[MAX_MOBS] = {false};
+        int warned = 0;                                                /* this night: 1 a hunter watched, 2 then followed */
         for (int h = 0; h < hmax; h++) {
             int site = h % NSITE;
             uint32_t t0 = trail_at();
@@ -153,14 +157,14 @@ static void play(run_t *r, int policy, int seed, bool wolves)
                 fox_before = fox_now;
             }
             uint32_t t1 = trail_at();
-            int sw = -1, sf = -1, sb = -1, bites = 0;
+            int bites = 0; bool early = false;
             for (uint32_t i = t0; i < t1; i++) {
                 trail_ev_t e = {0};
                 if (trail_ev(i, &e) != TK_HARM || (e.arg & 64)) continue;   /* (64: a delver's event, mobs.c DV_TK; this check is the hunters') */
                 int st = e.arg & 7;
-                if (st == 0) { on = true; if (sw < 0) sw = (int)(i - t0); }
-                if (st == 1) { on = true; if (sf < 0) sf = (int)(i - t0); }
-                if (st == 2) { bites++; if (sb < 0) sb = (int)(i - t0); }
+                if (st == 0) { on = true; if (!warned) warned = 1; }
+                if (st == 1) { on = true; if (warned == 1) warned = 2; }
+                if (st == 2) { bites++; early |= warned < 2; }
                 if (st == 3) { r->driven[site]++; on = true; }
             }
             for (uint32_t i = t0; i < t1; i++) {                     /* the siege's own events: a camp night, a raider that ate */
@@ -169,7 +173,7 @@ static void play(run_t *r, int policy, int seed, bool wolves)
                 if (e.arg == 127) r->camps++;
                 if (e.arg == 126) { r->ate++; on = true; }
             }
-            if (sb >= 0 && !(sw >= 0 && sf >= 0 && sw < sf && sf < sb)) r->early++;
+            r->early += early;
             if (on) { r->hh[n]++; r->site_hh[site]++; if (!r->met_night) r->met_night = n + 1; }
             r->bites[n] += bites; r->site_bite[site] += bites; r->hour_bite[h < 24 ? h : 23] += bites;
         }
@@ -229,10 +233,13 @@ static void report(const char *label, bool checked, int lands, int seed0, bool w
       int hr = 0, hd = 0; for (int s = 0; s < lands; s++) { hr += R[P_RICH][s].hunters_end; hd += R[P_DEN][s].hunters_end; }
       printf("%d -> %d (128 the usual)\n", hr / lands, hd / lands); }
     CHECK(uncaused == 0, "%s: %d creature-frames of a kind no cell makes (a Gloom)", label, uncaused);
-    CHECK(early == 0, "%s: %d bites came with no watch and follow before them", label, early);
+    CHECK(early == 0, "%s: %d hours had a bite with no watch and follow earlier that night", label, early);
 
     int rich_ate = 0, lean_ate = 0;
     for (int i = 0; i < lands; i++) { rich_ate += R[P_RICH][i].ate; lean_ate += R[P_LEAN][i].ate; }
+    int wall_ate = 0;
+    for (int i = 0; i < lands; i++) wall_ate += R[P_WALL][i].ate;
+    CHECK(wall_ate < rich_ate, "%s the wall (PLAN 20 step 2): it loses %d crops, the open farm %d (fewer behind a wall)", label, wall_ate, rich_ate);
     CHECK(lean_ate > 0 && rich_ate > lean_ate, "%s raiders (PLAN 20 step 1): a rich farm loses %d crops, a lean one %d (more on the rich, and not zero)", label, rich_ate, lean_ate);
     /* the answers: rich+wall against rich, paired by land: the share of the ripe crops a raider ate */
     int wall_better = 0, wall_lost = 0, rich_lost = 0;
