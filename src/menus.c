@@ -497,7 +497,7 @@ static int build_options(const char **title)
         ui_fmt(info[0], 40, "PLAYER %d - YOU", coop_me());
         if (coop_ping() < 0) ui_fmt(info[1], 40, "NO OTHER PLAYER YET");
         else ui_fmt(info[1], 40, "PLAYER %d - PING %d MS", 3 - coop_me(), coop_ping());
-        ui_fmt(info[2], 40, "TO GIVE: USE ON THEM, THEY USE ON YOU");
+        ui_fmt(info[2], 40, "GIVE: BOTH USE ON EACH OTHER");
         ui_fmt(info[3], 40, "FIGHT NEEDS YES FROM BOTH");
         break;
 #endif
