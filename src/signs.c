@@ -44,8 +44,16 @@ static void webs_tick(uint32_t frame);
 static uint32_t webs_sig(void);
 static void webs_clear(void);
 
-size_t signs_ram(void) { return sizeof sc + 5 + dens_sweep_ram() + sizeof cc + sizeof cc_n + sizeof cc_on + sizeof bx + sizeof bz + sizeof wet + sizeof cave_on + sizeof kx + sizeof kz + sizeof kt + sizeof kboar + sizeof mx + sizeof mz + worms_ram() + webs_ram(); }
-void signs_clear(void) { sc_n = 0; sc_cold = 1; bx = mx = wmx = INT16_MIN; kt = 0; wwet = 0; cave_on = 0; memset(took, 0, sizeof took); webs_clear(); }
+static struct { int16_t x, z; uint8_t y, dir; } raids[SIGN_RAIDS];
+static uint8_t raids_n;
+void signs_raid_clear(void) { raids_n = 0; }
+void signs_raid(int x, int y, int z, int dir)
+{
+    if (raids_n >= SIGN_RAIDS) return;
+    raids[raids_n].x = (int16_t)x; raids[raids_n].z = (int16_t)z; raids[raids_n].y = (uint8_t)y; raids[raids_n].dir = (uint8_t)(dir & 7); raids_n++;
+}
+size_t signs_ram(void) { return sizeof raids + sizeof raids_n + sizeof sc + 5 + dens_sweep_ram() + sizeof cc + sizeof cc_n + sizeof cc_on + sizeof bx + sizeof bz + sizeof wet + sizeof cave_on + sizeof kx + sizeof kz + sizeof kt + sizeof kboar + sizeof mx + sizeof mz + worms_ram() + webs_ram(); }
+void signs_clear(void) { sc_n = 0; sc_cold = 1; bx = mx = wmx = INT16_MIN; kt = 0; wwet = 0; cave_on = 0; raids_n = 0; memset(took, 0, sizeof took); webs_clear(); }
 
 static uint16_t now64(void) { return (uint16_t)(1 + (uint32_t)nature_day() * 64 + (uint32_t)((uint64_t)M.tod * 64 / LK_DAY_LEN)); }
 static bool ground(int b) { return b == GRASS || b == DIRT || b == SAND || b == SNOW || b == GRAVEL; }
@@ -229,6 +237,12 @@ void signs_refresh(void)
 bool signs_cached(int i, sign_see_t *o)    /* i < SIGN_CACHE: the kept ones; SIGN_CACHE: the kill */
 {
     if (i == SIGN_CACHE) return signs_see(SIGN_GRID, o);
+    if (i > SIGN_CACHE) {
+        int k = i - SIGN_CACHE - 1;
+        if (k >= raids_n) return false;
+        *o = (sign_see_t){(float)raids[k].x + 0.5f, (float)raids[k].y, (float)raids[k].z + 0.5f, SG_PRINTS, 3, raids[k].dir};
+        return true;
+    }
     if (i >= sc_n) return false;
     *o = (sign_see_t){(float)sc[i].ox * (1.0f / 64) + (float)(sc_gx(i) * SIGN_G), (float)sc[i].y * (1.0f / 32), (float)sc[i].oz * (1.0f / 64) + (float)(sc_gz(i) * SIGN_G),
                       sc[i].kind, (uint8_t)(sc[i].ld & 3), (uint8_t)(sc[i].ld >> 2)};
@@ -264,6 +278,12 @@ void signs_tick(uint32_t frame)
     webs_tick(frame);
     if (frame % 8) return;
     sign_see_t o;                                  /* a sign the player walks by: on the trail, once a square */
+    for (int k = 0; k < raids_n; k++) {
+        float ex = (float)raids[k].x + 0.5f - P.x, ez = (float)raids[k].z + 0.5f - P.z;
+        if (ex * ex + ez * ez > 2.0f * 2.0f || (raids[k].x == mx && raids[k].z == mz)) continue;
+        mx = raids[k].x; mz = raids[k].z;
+        trail(TK_SIGN, SG_PRINTS | 3 << 3);
+    }
     for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
         if (!signs_square(gx + dx, gz + dz, &o)) continue;
         float ex = o.x - P.x, ez = o.z - P.z;
@@ -289,7 +309,7 @@ uint32_t signs_sig(void)                   /* the squares' place, the wet, the k
     uint32_t h = (uint32_t)(uint16_t)bx * 2654435761u ^ (uint32_t)(uint16_t)bz * 40503u ^ wet * 977u ^ (uint32_t)(kill_age() < 64) * 7u ^ (uint32_t)(kill_age() < 128) * 13u ^ kt * 31u
                ^ (cave_on ? 0x2545F491u * (uint32_t)(ffloor(P.y) + 1) : 0u);   /* (under a roof the floor's signs go with your height) */
     if (wwet) h ^= (wwet * 0x9E3779B1u ^ (uint32_t)(now64() / WORM_SLOT) * 2246822519u ^ took[0].t ^ took[1].t * 3u ^ took[2].t * 5u ^ took[3].t * 7u);
-    h ^= webs_sig() ^ (uint32_t)sc_h * 40503u;
+    h ^= webs_sig() ^ (uint32_t)sc_h * 40503u ^ raids_n * 0x85EBCA6Bu;
     int x = bx * SIGN_G, z = bz * SIGN_G, r = SIGN_R * SIGN_G, sx, sy, sz;
     if (eco_store_near(&sx, &sy, &sz)) h = (h ^ (uint32_t)(sx * 31 + sz) ^ (uint32_t)eco_mice(sx, sz) << 16) * 16777619u;   /* (the droppings round your food) */
     for (int k = 0; k < 4; k++) {

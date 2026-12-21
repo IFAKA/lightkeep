@@ -2369,7 +2369,7 @@ static void add_signs(void)
         prints[9] = {1, 0, 1, 0, 1, 0, 1, 0, 1}, hole[8] = {0, 1, 1, 0, 1, 1, 1, 1}, nest[6] = {1, 1, 1, 0, 1, 1},
         fur[16] = {1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1};
     sign_see_t o;
-    for (int i = 0; i <= SIGN_CACHE; i++) {
+    for (int i = 0; i <= SIGN_CACHE + SIGN_RAIDS; i++) {
         if (!signs_cached(i, &o)) continue;
         float ex = o.x - cam.ex, ez = o.z - cam.ez, d2 = ex * ex + ez * ez;
         if (d2 > 13.0f * 13.0f) continue;
@@ -2379,7 +2379,12 @@ static void add_signs(void)
             else add_shape(o.x, o.y + 0.03f, o.z, 0.3f, 0.1f, pellets, 4, 2, RGB565(52, 40, 28), false);
             break;
         case SG_SCAT: add_shape(o.x, o.y + 0.02f, o.z, 0.22f, 0.06f, scat, 3, 1, RGB565(110, 98, 84), false); break;
-        case SG_PRINTS: {                          /* a line of steps on the ground: as wide as it lies across the view (a den hunter's, look 2: big, dark) */
+        case SG_PRINTS: if (o.look == 3) {         /* a raid (mobs.c): trodden earth and green scraps, big enough to see from a few blocks */
+                add_shape(o.x, o.y + 0.02f, o.z, 0.8f, 0.1f, prints, 9, 1, RGB565(214, 190, 140), false);
+                add_shape(o.x - 0.15f, o.y + 0.04f, o.z + 0.3f, 0.34f, 0.12f, pellets, 4, 2, RGB565(236, 200, 90), false);
+                add_shape(o.x + 0.25f, o.y + 0.04f, o.z + 0.15f, 0.22f, 0.09f, pellets, 4, 2, RGB565(236, 200, 90), false);
+                break;
+            } {                          /* a line of steps on the ground: as wide as it lies across the view (a den hunter's, look 2: big, dark) */
             float a = (float)o.dir * (6.2832f / 8), across = fabsf(fcos(a) * ez - fsin(a) * ex) / sqrtf(d2 + 0.01f);
             add_shape(o.x, o.y + 0.02f, o.z, (o.look == 2 ? 0.5f : 0.3f) + 1.8f * across, o.look == 2 ? 0.12f : 0.07f, prints, 9, 1, o.look == 2 ? RGB565(40, 30, 22) : o.look ? RGB565(150, 168, 200) : RGB565(58, 44, 32), false);
             break;

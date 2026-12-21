@@ -238,6 +238,7 @@ static void raid(mob_t *m)
     if (raid_n >= RAID_NIGHT || world_ripe_near(x, y, z, RAID_SEE, &cx, &cz) < 2) return;
     if (get(x, y, z) == CROP2) {
         set_block(x, y, z, CROP1); fx_break(x, y, z, CROP2); trail(TK_NIGHT, 126);
+        signs_raid(x, y, z, (m->mx > 0 ? 0 : 4) + (m->mz > 0 ? 2 : 0));
         raid_n++; m->cd = 90; m->mx = m->mz = 0; m->think = 90;
         return;
     }
@@ -1157,7 +1158,7 @@ void mobs_update(uint32_t frame)
     int rain = climate_wet();
     if (mood.night != nh_was) {                                /* a night begins: its number; it ends: how it went (TK_HARM 4) */
         if (mood.night) {
-            nh_night_n = (uint8_t)(M.day > 255 ? 255 : M.day); nh_bites = nh_lit = dv_bites = 0; nh_met = dv_came = false; nh_open = true; raid_n = 0;
+            nh_night_n = (uint8_t)(M.day > 255 ? 255 : M.day); nh_bites = nh_lit = dv_bites = 0; nh_met = dv_came = false; nh_open = true; raid_n = 0; signs_raid_clear();
             dv_night = dv_pick();
             if (dv_night) { sfx(SFX_RUMBLE); fx_break(ffloor(P.x), ffloor(P.y) - 1, ffloor(P.z), GRAVEL); trail(TK_HARM, 1 | DV_TK); }   /* the sign: the ground rumbles, dust rises at your feet */ int r; world_crops_take(&r); }
         else if (nh_open && P.hp > 0 && !CREATIVE() && S.nights != NIGHTS_NONE) { nh_open = false; dawn_card(); }

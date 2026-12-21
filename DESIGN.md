@@ -446,6 +446,8 @@ height, hops to the nearest and bites it down one step, so it ripens again. At m
 the last ripe one in sight is left: never the whole field. Being near or a fire still sends it off first. A wall keeps
 them out: a wild rabbit does not hop onto a block you placed (the land's own steps it hops), so one block high is enough
 if there is no gap (build/loop: a field of 8 loses more than one of 2, a walled one nothing).
+Each bite leaves its marks until the next dusk, golden scraps and trodden earth under the bitten plant (signs.c
+signs_raid; not saved, so a reload clears them).
 
 Water by the weather and the moon (climate.c, world.c, milestone 16): a river's reach (64 blocks) rises over its
 low banks after wet days (the soil's past 3 days of rain) and falls off its shallow bed in a dry spell. The tide: on

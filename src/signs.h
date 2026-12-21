@@ -19,7 +19,10 @@ void   signs_clear(void);
 void   signs_tick(uint32_t frame);
 #define SIGN_CACHE 16                      /* the signs kept (signs_refresh; most seen in 3 worlds of 3000 frames: 12) */
 void   signs_refresh(void);               /* once a frame (signs_tick): redo one eighth of the squares */
-bool   signs_cached(int i, sign_see_t *o);   /* i <= SIGN_CACHE: the kept ones, then the kill */
+#define SIGN_RAIDS 3                       /* bites whose marks stay (mobs.c raid makes no more a night) */
+void   signs_raid(int x, int y, int z, int dir);   /* a crop bitten here: its marks stay until the next dusk */
+void   signs_raid_clear(void);
+bool   signs_cached(int i, sign_see_t *o);   /* i <= SIGN_CACHE + SIGN_RAIDS: the kept ones, the kill, the bites (PRINTS, look 3) */
 void   signs_sweep(bool on);              /* on while one caller asks signs_see for every i, nothing changing between: cell counts are kept */
 bool   signs_see(int i, sign_see_t *o);   /* i < SIGN_SEE: one there now */
 bool   signs_square(int gx, int gz, sign_see_t *o);   /* the sign in a grid square (any place: tests) */
