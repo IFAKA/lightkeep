@@ -7,8 +7,6 @@
 #ifdef LK_COOP
 #include "svc_net.h"
 uint32_t hal_time_us(void);
-#include "kit.h"
-#include <stdio.h>
 
 #define PORT 47000                 /* and PORT + 1: two copies on one computer */
 enum { M_POS = 1, M_BLOCK };
@@ -82,16 +80,6 @@ uint32_t coop_sig(void)            /* what the view must be redrawn for: the oth
     return ((uint32_t)(int)(peer.x * 10) * 73856093u ^ (uint32_t)(int)(peer.y * 10) * 19349663u ^ (uint32_t)(int)(peer.z * 10) * 83492791u ^ (uint32_t)(int)(peer.yaw * 16)) | 1u;
 }
 
-rect_t coop_rect(void) { return (rect_t){SCREEN_W - 98, 2, 96, KIT_LINE + 6}; }
 int coop_ping(void) { return seen ? ping_ms : -1; }
-
-void coop_hud(uint16_t *fb)
-{
-    char l[24];
-    rect_t r = coop_rect();
-    if (coop_ping() < 0) snprintf(l, sizeof l, "NO PLAYER");
-    else snprintf(l, sizeof l, "PING %d MS", ping_ms);
-    kit_label(fb, r.x, r.y, r.w, r.h);
-    kit_text_clip(fb, r.x + 6, r.y + 3, r.w - 12, l, K_TEXT);
-}
+int coop_me(void) { return port == PORT + 1 ? 2 : 1; }
 #endif

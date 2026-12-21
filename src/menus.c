@@ -325,7 +325,7 @@ static char opt[LIST_N][32];
 static char info[NINFO][40];
 static char foot[40];                       /* the keys of this list, always on its last line */
 static tone_t info_col[NINFO];
-enum { PA_RESUME, PA_PLACES, PA_SETTINGS, PA_QUIT };
+enum { PA_RESUME, PA_PLACES, PA_SETTINGS, PA_QUIT, PA_PLAYERS };
 static int8_t pause_act[LIST_N];           /* what each pause row does */
 
 static const uint8_t limit_steps[6] = {0, 30, 45, 60, 90, 120};
@@ -479,6 +479,9 @@ static int build_options(const char **title)
         *title = "PAUSED";
         pause_act[n] = PA_RESUME; ui_fmt(opt[n++], 32, "RESUME");
         pause_act[n] = PA_PLACES; ui_fmt(opt[n++], 32, "PLACES");
+#ifdef LK_COOP
+        pause_act[n] = PA_PLAYERS; ui_fmt(opt[n++], 32, "PLAYERS");
+#endif
         pause_act[n] = PA_SETTINGS; ui_fmt(opt[n++], 32, "SETTINGS");
         pause_act[n] = PA_QUIT; ui_fmt(opt[n++], 32, cur_slot <= 0 ? "QUIT" : quit_bare ? "QUIT WITHOUT SAVING" : "SAVE AND QUIT");
         if (quit_bare) ui_fmt(info[2], 40, "COULD NOT SAVE: FREE SPACE");
@@ -486,6 +489,17 @@ static int build_options(const char **title)
                  CREATIVE() ? "CREATIVE" : "SURVIVAL", season_name[season_now()]);
         if (M.mode != MODE_DAILY) { code_text(M.seed, 6, t); ui_fmt(info[1], 40, "WORLD CODE: %s", t); }
         break;
+#ifdef LK_COOP
+    case SC_PLAYERS:
+        *title = "PLAYERS";
+        ui_fmt(opt[n++], 32, "BACK");
+        ui_fmt(info[0], 40, "PLAYER %d - YOU", coop_me());
+        if (coop_ping() < 0) ui_fmt(info[1], 40, "NO OTHER PLAYER YET");
+        else ui_fmt(info[1], 40, "PLAYER %d - PING %d MS", 3 - coop_me(), coop_ping());
+        ui_fmt(info[2], 40, "SHARED: BLOCKS AND THE CLOCK");
+        ui_fmt(info[3], 40, "NOT YET: ANIMALS, ITEMS, CHESTS");
+        break;
+#endif
     case SC_DEAD:
         *title = "YOU DIED";
         ui_fmt(opt[n++], 32, "WAKE UP");
@@ -619,6 +633,9 @@ static void list_select(int i)
         switch (pause_act[i]) {
         case PA_RESUME: close_menu(); break;
         case PA_PLACES: places_open(); break;
+#ifdef LK_COOP
+        case PA_PLAYERS: menu_push(SC_PLAYERS, 0); break;
+#endif
         case PA_SETTINGS: menu_push(SC_SETTINGS, 0); break;
         case PA_QUIT:
             if (cur_slot > 0) {
@@ -630,6 +647,9 @@ static void list_select(int i)
         }
         break;
     case SC_DEAD: respawn(); break;
+#ifdef LK_COOP
+    case SC_PLAYERS: menu_pop(); break;
+#endif
     case SC_BYE:                                       /* row i is the answer: 0 OK (none), then DW_LATE.. (DS_ on the second) */
         if (bye_q2) { diary_struggle(i); quit_to_title_fade(); break; }
         diary_why(i);
@@ -648,7 +668,7 @@ static void list_back(void)
 {
     sfx(SFX_BACK);
     switch (scr) {
-    case SC_SLOTS: case SC_RACE: case SC_MODE: case SC_DELETE: case SC_SETTINGS: case SC_PARENT:
+    case SC_SLOTS: case SC_RACE: case SC_MODE: case SC_DELETE: case SC_SETTINGS: case SC_PARENT: case SC_PLAYERS:
         menu_pop();
         break;
     case SC_PAUSE: close_menu(); break;

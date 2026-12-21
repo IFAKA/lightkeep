@@ -2119,10 +2119,6 @@ void game_plan(dirty_t *dirty)
 #ifdef LK_DEV
         if (dev_sig() != shown_dev) push_outside(dirty, dev_rect(), mr);
 #endif
-#ifdef LK_COOP
-        static int shown_ping = -2;
-        if (coop_ping() != shown_ping) { shown_ping = coop_ping(); push_outside(dirty, coop_rect(), mr); }
-#endif
         if (!over && !rect_empty(mr) && menu_sig() != shown_menu) add_rect(dirty, mr);
     }
     rect_t tb;

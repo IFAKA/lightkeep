@@ -10,6 +10,7 @@
 #include "runner.h"
 #include "svc_mem.h"
 #include "lightkeep.h"
+#include "menus.h"
 
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
 static int frames, mismatches, checks, fails;
@@ -74,6 +75,12 @@ static int run(int who)
     CHECK(coop_ping() >= 0 && coop_ping() < 500, "%d ping %d", who, coop_ping());
     CHECK(who == 0 || M.day >= 1, "clock");
     if (!who) shot("coop");
+    menu_open(SC_PAUSE, 0);
+    for (int f = 0; f < 20; f++) { runner_step(in); usleep(10000); }
+    if (!who) shot("pause");
+    menu_push(SC_PLAYERS, 0);
+    for (int f = 0; f < 20; f++) { runner_step(in); usleep(10000); }
+    if (!who) shot("players");
     printf("player %d: ping %d ms, clock %u\n", who, coop_ping(), (unsigned)M.tod);
     printf("player %d: %d checks, %d failed\n", who, checks, fails);
     fflush(stdout);

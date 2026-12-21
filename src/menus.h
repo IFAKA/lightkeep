@@ -8,7 +8,7 @@
 enum { SC_PLAY, SC_TITLE, SC_SLOTS, SC_MODE, SC_DELETE, SC_SETTINGS, SC_PAUSE, SC_INV,
        SC_DEAD, SC_DAILY, SC_RACE, SC_ENTRY, SC_PARENT, SC_REST,
        SC_BYE, SC_PLACES, SC_NAMES,
-       SC_SEEYA };
+       SC_SEEYA, SC_PLAYERS };
 enum { E_WORLD_CODE, E_PET_NAME, E_PIN_UNLOCK, E_PIN_NEW, E_CHECK, E_PIN_BONUS, E_MARK_NAME, E_WORLD_NAME };
 extern int scr;
 extern bool ui_kbm;                        /* the keyboard / mouse was used last: hints name their keys */

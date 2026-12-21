@@ -254,8 +254,7 @@ void coop_block(int x, int y, int z, int b);
 bool coop_peer(float *x, float *y, float *z, float *yaw);
 uint32_t coop_sig(void);
 int coop_ping(void);
-rect_t coop_rect(void);
-void coop_hud(uint16_t *fb);
+int coop_me(void);                   /* 1 or 2, for the players screen */
 #endif
 #include "state.h"
 #include "world.h"
