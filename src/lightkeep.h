@@ -258,6 +258,7 @@ void coop_fight_toggle(void);
 int coop_fight(void);
 uint16_t coop_press(uint16_t pressed, uint16_t held, float dx, float dy, float dz, float wall);
 int coop_me(void);                   /* 1 or 2, for the players screen */
+void coop_bot(int toggles);          /* the stress demo: walk, place and break */
 #endif
 #include "state.h"
 #include "world.h"

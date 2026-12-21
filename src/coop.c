@@ -8,6 +8,8 @@
 #include "lightkeep.h"
 #ifdef LK_COOP
 #include "svc_net.h"
+#include <math.h>
+#include <stdlib.h>
 uint32_t hal_time_us(void);
 
 #define PORT 47000                 /* and PORT + 1: two copies on one computer */
@@ -21,6 +23,8 @@ static int ping_ms = -1;
 static uint32_t id;
 static int port, quiet, seen;      /* quiet: applying the other's block, do not send it back; seen: frames the peer stays drawn */
 static msg_t peer;
+static float sx, sy, sz, syaw;      /* where the other is drawn: eased toward `peer`, so a late or missing packet does not show */
+static float home[3];              /* where this world started (the same for both): the demo's arena */
 
 static void post(msg_t *m)
 {
@@ -42,7 +46,7 @@ void coop_block(int x, int y, int z, int b)
 
 void coop_tick(void)
 {
-    static uint32_t n;
+    static uint32_t n;             /* joined once */
     if (!port) {                   /* join, then take the first free port */
         if (!n++) svc_net_join();
         if (svc_net_status() != NET_UP) return;
@@ -50,6 +54,7 @@ void coop_tick(void)
         if (!port) return;
         id = svc_net_ip() * 31u + (uint32_t)port;
     }
+    if (in_world && !home[1]) { home[0] = P.x; home[1] = P.y; home[2] = P.z; }
     svc_net_poll();
     msg_t m;
     while (svc_net_recv(&m, sizeof m, NULL, NULL) == (int)sizeof m) {
@@ -59,6 +64,7 @@ void coop_tick(void)
         last = m.seq;
         if (m.type == M_POS) {
             uint32_t now = hal_time_us();
+            if (!seen) sx = m.x, sy = m.y, sz = m.z, syaw = m.yaw;
             peer = m; seen = 3 * TARGET_FPS; got_us = m.sent; got_at = now;
             if (m.echo) { int ms = (int)((now - m.echo - m.held) / 1000u); ping_ms = ping_ms < 0 ? ms : (ping_ms * 3 + ms) / 4; }
             if (in_world && port != PORT && (M.day != m.day || (M.tod > m.tod ? M.tod - m.tod : m.tod - M.tod) > TARGET_FPS)) { M.day = m.day; M.tod = m.tod; }   /* one clock: the first one's */
@@ -82,9 +88,15 @@ void coop_tick(void)
         else if (in_world) { quiet = 1; set_block((int)m.x, (int)m.y, (int)m.z, m.b); quiet = 0; }
     }
     if (seen) seen--;
+    if (getenv("LK_BOT")) coop_bot(0);
+    if (seen) {
+        float k = fabsf(peer.x - sx) + fabsf(peer.y - sy) + fabsf(peer.z - sz) > 4.0f ? 1.0f : 0.5f;   /* far: jump, do not slide */
+        sx += (peer.x - sx) * k; sy += (peer.y - sy) * k; sz += (peer.z - sz) * k;
+        syaw += remainderf(peer.yaw - syaw, 6.2831853f) * k;
+    }
     if (offer_t && (!P.inv[P.sel].n || P.inv[P.sel].id != offer)) offer_t = 0;   /* put away: withdrawn */
     else if (offer_t) offer_t--;
-    if (in_world && n++ % 3 == 0) {
+    if (in_world) {             /* every frame: 30 a second */
         msg_t me = {0};
         me.type = M_POS; me.x = P.x; me.y = P.y; me.z = P.z; me.yaw = P.yaw;
         me.tod = M.tod; me.day = M.day; me.offer = offer_t ? offer : 0; me.fight = fight;
@@ -99,7 +111,7 @@ int coop_fight(void) { return fight; }
 /* The crosshair on the other one: use gives or takes, break hits. Returns the buttons it used up. */
 uint16_t coop_press(uint16_t pressed, uint16_t held, float dx, float dy, float dz, float wall)
 {
-    float vx = peer.x - P.x, vy = peer.y + 0.9f - (P.y + 1.6f), vz = peer.z - P.z;
+    float vx = sx - P.x, vy = sy + 0.9f - (P.y + 1.6f), vz = sz - P.z;   /* aim at what is drawn */
     float t = vx * dx + vy * dy + vz * dz;
     float off = vx * vx + vy * vy + vz * vz - t * t;
     if (!seen || t <= 0 || t > 3.5f || t > wall + 0.5f || off > 0.8f) { looking = 0; return 0; }
@@ -121,16 +133,42 @@ uint16_t coop_press(uint16_t pressed, uint16_t held, float dx, float dy, float d
     return used;
 }
 
+/* A stress demo (LK_BOT=1, and build/coop-check): a flat floor, both walk a circle opposite each other and each places
+ * and breaks blocks in its own row, `toggles` times (0: for ever). Both work out the same arena, so it is not sent. */
+void coop_bot(int toggles)
+{
+    static int f, cx, cy, cz;
+    if (!seen || !in_world) return;
+    int me = coop_me() - 1;
+    if (!f) {
+        cx = (int)floorf(home[0]); cz = (int)floorf(home[2]); cy = (int)home[1] + 3;
+        quiet = 1;
+        for (int x = -6; x <= 6; x++) for (int z = -6; z <= 6; z++)
+            for (int y = 0; y < 5; y++) set_block(cx + x, cy + y, cz + z, y ? AIR : PLANKS);
+        quiet = 0;
+    }
+    f++;
+    float a = (float)f * 0.04f + (float)me * 3.14159f;
+    P.x = (float)cx + 0.5f + fcos(a) * 2.5f; P.z = (float)cz + 0.5f + fsin(a) * 2.5f; P.y = (float)cy + 1.0f; P.vy = 0;
+    P.yaw = atan2f(peer.z - P.z, peer.x - P.x); P.pitch = -0.2f;
+    int k = f / 6 - 5;
+    if (f % 6 == 0 && k >= 0 && (!toggles || k < toggles)) {
+        int i = k % 20;                     /* a ring of 20 cells, 5 blocks out */
+        float c = (float)i * 0.314159f;
+        set_block(cx + (int)lroundf(fcos(c) * 5), cy + 1 + me, cz + (int)lroundf(fsin(c) * 5), (k / 20) & 1 ? AIR : me ? TORCH : COBBLE);
+    }
+}
+
 bool coop_peer(float *x, float *y, float *z, float *yaw)
 {
     if (!seen) return false;
-    *x = peer.x; *y = peer.y; *z = peer.z; *yaw = peer.yaw;
+    *x = sx; *y = sy; *z = sz; *yaw = syaw;
     return true;
 }
 uint32_t coop_sig(void)            /* what the view must be redrawn for: the other one, to a tenth of a block */
 {
     if (!seen) return 0;
-    return ((uint32_t)(int)(peer.x * 10) * 73856093u ^ (uint32_t)(int)(peer.y * 10) * 19349663u ^ (uint32_t)(int)(peer.z * 10) * 83492791u ^ (uint32_t)(int)(peer.yaw * 16)) | 1u;
+    return ((uint32_t)(int)(sx * 20) * 73856093u ^ (uint32_t)(int)(sy * 20) * 19349663u ^ (uint32_t)(int)(sz * 20) * 83492791u ^ (uint32_t)(int)(syaw * 32)) | 1u;
 }
 
 int coop_ping(void) { return seen ? ping_ms : -1; }

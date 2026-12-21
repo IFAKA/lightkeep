@@ -57,8 +57,10 @@ static int run(int who)
     runner_init();
     int bx = 0, by = 0, bz = 0;
     float ax = 0, ay, az = 0, aw, ex, ey, ez, ew;
-    for (int f = 0; f < 430; f++) {
+    float sx = 0, sy = 0, sz = 0;
+    for (int f = 0; f < 500; f++) {
         runner_step(in);
+        if (in_world && !sy) sx = P.x, sy = P.y, sz = P.z;
         usleep(10000);
         if (f == 60) {
             bx = (int)P.x + 1; by = (int)P.y + 3; bz = (int)P.z;
@@ -71,11 +73,11 @@ static int run(int who)
             if (coop_peer(&ox, &oy, &oz, &ow)) { P.yaw = atan2f(oz - P.z, ox - P.x); P.pitch = atan2f(oy + 0.9f - (P.y + 1.6f), hypotf(ox - P.x, oz - P.z)); }
         }
         in = (input_t){0};
-        if ((f == 250 && !who) || (f == 280 && who)) in.pressed = in.held = BTN_L;
+        if ((f == 250 && !who) || (who && f >= 280 && f < 430 && f % 10 == 0 && !P.inv[P.sel].n)) in.pressed = in.held = BTN_L;
         if (f == 320 && !who) coop_fight_toggle();
         if (f == 340 && !who) in.pressed = in.held = BTN_R;
         if (f == 360 && who) { CHECK(P.hp == 20, "hit with fight off: %d", P.hp); coop_fight_toggle(); }
-        if (f == 390 && !who) in.pressed = in.held = BTN_R;
+        if (f >= 390 && f % 15 == 0 && !who) in.pressed = in.held = BTN_R;
         if (f == 200 && who) P.x += fsin(P.yaw) * 1.5f, P.z -= fcos(P.yaw) * 1.5f;
         if (f == 190 && !who) shot("coop0");
         if (f == 180 && !who) coop_peer(&ax, &ay, &az, &aw);
@@ -91,6 +93,37 @@ static int run(int who)
     CHECK(coop_ping() >= 0 && coop_ping() < 500, "%d ping %d", who, coop_ping());
     CHECK(who == 0 || M.day >= 1, "clock");
     if (!who) shot("coop");
+    /* stress, at the game's 30 frames a second: both walk, place and break (coop_bot); measure how the other moves here */
+    float px = 0, pz = 0, step_max = 0, ms_max = 0, ms_sum = 0;
+    int frozen = 0, n = 0;
+    for (int f = 0; f < 420; f++) {
+        in = (input_t){0};
+        coop_bot(40);
+        uint32_t t0 = hal_time_us();
+        runner_step(in);
+        float ms = (float)(hal_time_us() - t0) / 1000.0f;
+        ms_sum += ms; if (ms > ms_max) ms_max = ms;
+        float ox, oy, oz, ow;
+        if (coop_peer(&ox, &oy, &oz, &ow) && f > 60 && f < 360) {
+            float d = hypotf(ox - px, oz - pz);
+            if (n++) { if (d < 0.02f) frozen++; if (d > step_max) step_max = d; }
+            px = ox; pz = oz;
+        }
+        if (ms < 33) usleep((useconds_t)((33 - ms) * 1000));
+        if (f == 200 && !who) shot("stress");
+    }
+    /* the other's row must be here as it was built: 40 toggles leave cells 0..19 placed, then all broken */
+    int cx = (int)floorf(sx), cy = (int)sy + 3, cz = (int)floorf(sz), left = 0, mine = 0;
+    for (int i = 0; i < 20; i++) {
+        float c = (float)i * 0.314159f;
+        int x = cx + (int)lroundf(fcos(c) * 5), z = cz + (int)lroundf(fsin(c) * 5);
+        left += get(x, cy + 1 + !who, z) != AIR;
+        mine += get(x, cy + 1 + who, z) != AIR;
+    }
+    CHECK(!left && !mine, "%d rows differ: other's %d, mine %d blocks left", who, left, mine);
+    CHECK(!frozen, "%d the other stands still %d of %d frames", who, frozen, n);
+    CHECK(step_max < 0.2f, "%d the other jumps %.2f blocks in a frame", who, step_max);
+    printf("player %d: other frozen %d/%d frames, biggest step %.2f, frame avg %.1f ms max %.1f ms\n", who, frozen, n, step_max, ms_sum / 420, ms_max);
     menu_open(SC_PAUSE, 0);
     for (int f = 0; f < 20; f++) { runner_step(in); usleep(10000); }
     if (!who) shot("pause");
