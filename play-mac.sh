@@ -1,12 +1,17 @@
 #!/bin/sh
 # Play the SDL build as a real macOS app: a program started from a terminal (or tmux) can get a window that never takes the keys or the mouse; an app opened by Launch Services does.
 # Usage: ./play-mac.sh        the Mac build (after make sdl-lk). Saves go to ./saves as always.
+#        ./play-mac.sh two    two players, a try: builds build/sdl-lk-coop and opens two windows (src/coop.c)
 #        ./play-mac.sh pico   the game runs on a Pico 2 on USB, this window shows it and sends the keys (console-core PICO.md,
 #                             "Play over USB"). Messages go to build/pico-play.log.
 set -e
 cd "$(dirname "$0")"
 A=build/LIGHTKEEP.app
 RUN="exec build/sdl-lk"
+if [ "${1:-}" = two ]; then
+    make -s build/sdl-lk-coop
+    RUN="exec build/sdl-lk-coop"
+fi
 if [ "${1:-}" = pico ]; then
     make -s build/pico-play
     ls /dev/cu.usbmodem* >/dev/null 2>&1 || { echo "no Pico on USB"; exit 1; }
@@ -26,3 +31,4 @@ P
 printf '#!/bin/sh\ncd "%s"\n%s\n' "$PWD" "$RUN" > "$A/Contents/MacOS/run"
 chmod +x "$A/Contents/MacOS/run"
 open "$A"
+if [ "${1:-}" = two ]; then sleep 1; open -n "$A"; fi
