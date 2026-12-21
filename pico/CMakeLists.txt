@@ -39,3 +39,12 @@ if(LK_MEASURE)
     game_target(lightkeep_measure GAME_DIR ${CMAKE_CURRENT_LIST_DIR}/../src SOURCES ${LK_SOURCES})
     target_compile_definitions(lightkeep_measure PRIVATE LK_MEASURE)
 endif()
+
+# Looser float math (no NaN or infinity handling, no strict order): less work per frame and 3.8 KB less RAM (TRIED.md).
+# world.c, climate.c and raft.c switch it off again (their top). -O3 does not fit with the screen. The Arm model builds carry the
+# same flag (Makefile).
+foreach(t lightkeep lightkeep_bench lightkeep_measure)
+    if(TARGET ${t})
+        target_compile_options(${t} PRIVATE -ffast-math)
+    endif()
+endforeach()

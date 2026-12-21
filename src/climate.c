@@ -13,6 +13,10 @@
  *   mountains   wind makes it rain on a range's near side; past it, the land is dry (rain shadow)
  *   aspect      a slope facing the equator is warmer than one facing away
  * plus slow noise for what the model leaves out. A zone moves only with the ages' long swing (below); what grows on it changes by the year. */
+/* The ground and the climate of a saved world must round as before: no -ffast-math here (pico/CMakeLists.txt). */
+#if defined(__arm__) && !defined(__clang__)
+#pragma GCC optimize ("no-fast-math")
+#endif
 #include "lightkeep.h"
 
 #ifndef LAT_P

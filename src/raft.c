@@ -7,6 +7,10 @@
  * ring of a lake's shore is more than a bite from the raft; a hunter that swims out to it is bitten by nothing).
  * The sign is the sprite on the water (render.c add_raft) and the item's picture.
  */
+/* raft_loaded() throws a broken record out by r.x == r.x, which -ffast-math would delete (pico/CMakeLists.txt). */
+#if defined(__arm__) && !defined(__clang__)
+#pragma GCC optimize ("no-fast-math")
+#endif
 #include <math.h>
 #include "lightkeep.h"
 

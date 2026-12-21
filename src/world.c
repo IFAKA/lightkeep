@@ -13,6 +13,10 @@
  * edits, so light sources are found by scanning the edit table; light is
  * flooded through non-opaque cells.
  */
+/* The ground and the climate of a saved world must round as before: no -ffast-math here (pico/CMakeLists.txt). */
+#if defined(__arm__) && !defined(__clang__)
+#pragma GCC optimize ("no-fast-math")
+#endif
 #include "lightkeep.h"
 
 uint8_t  vox[WIN * WIN * DL];

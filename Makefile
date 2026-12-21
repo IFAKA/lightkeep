@@ -10,6 +10,9 @@ GAMEINC := -Isrc
 LK      ?=
 FINGER_X := $(LK)
 include $(CONSOLE)/console.mk
+# The Arm builds carry the board's looser float math (pico/CMakeLists.txt), so the model measures what the board runs.
+ARMFLAGS += -ffast-math
+ARMCFLAGS += -ffast-math
 .DEFAULT_GOAL := all
 
 LKG     := $(wildcard src/*.c)
