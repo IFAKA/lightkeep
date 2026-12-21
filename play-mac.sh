@@ -1,9 +1,9 @@
 #!/bin/sh
 # Play the SDL build as a real macOS app: a program started from a terminal (or tmux) can get a window that never takes the keys or the mouse; an app opened by Launch Services does.
-# Usage: ./play-mac.sh        the Mac build (after make sdl-lk). Saves go to ./saves as always.
+# Usage: ./play-mac.sh        the Mac build (builds first). Saves go to ./saves as always.
 #        ./play-mac.sh two    two players, a try: builds build/sdl-lk-coop and opens two windows (src/coop.c)
 #        ./play-mac.sh demo   the same, both played by the program: walking, placing and breaking nonstop
-#        ./play-mac.sh pico   the game runs on a Pico 2 on USB, this window shows it and sends the keys (console-core PICO.md,
+#        ./play-mac.sh --pico  the game runs on a Pico 2 on USB, this window shows it and sends the keys (console-core PICO.md,
 #                             "Play over USB"). Messages go to build/pico-play.log.
 set -e
 cd "$(dirname "$0")"
@@ -15,7 +15,8 @@ if [ "$W" = two ] || [ "$W" = demo ]; then
     RUN="exec build/sdl-lk-coop"
     [ "$W" = demo ] && RUN="LK_BOT=1 exec build/sdl-lk-coop"
 fi
-if [ "${1:-}" = pico ]; then
+[ -n "$W" ] || make -s build/sdl-lk
+if [ "$W" = --pico ]; then
     make -s build/pico-play
     ls /dev/cu.usbmodem* >/dev/null 2>&1 || { echo "no Pico on USB"; exit 1; }
     RUN="exec build/pico-play --serial >build/pico-play.log 2>&1"
