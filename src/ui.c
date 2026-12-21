@@ -680,6 +680,9 @@ void ui_overlays(uint16_t *fb)
 #ifdef LK_DEV
     if (dev_sig()) { rect_t dr = dev_rect(); if (ui_visible(dr.x, dr.y, dr.w, dr.h)) dev_hud(fb); }   /* the developer readout (dev.c) */
 #endif
+#ifdef LK_COOP
+    { rect_t cr = coop_rect(); if (ui_visible(cr.x, cr.y, cr.w, cr.h)) coop_hud(fb); }
+#endif
 
     /* top band: toasts */
     if (T.t && ui_visible(VX, VY, LK_VIEW_W, TOAST_H)) {

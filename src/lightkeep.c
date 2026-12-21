@@ -1908,7 +1908,11 @@ static void make_vsig(vsig_t *v)
     v->ph = far_ver;
     v->fog = far_fog;                                        /* (the fog's end moves a block at a time while the far view comes or goes) */
 #endif
-    v->ver = world_ver; v->mobs = mobs_sig(); v->held = hl_ver; v->sky_S = sky_S; v->crack = crack_stage;
+    v->ver = world_ver; v->mobs = mobs_sig();
+#ifdef LK_COOP
+    v->mobs ^= coop_sig();
+#endif
+    v->held = hl_ver; v->sky_S = sky_S; v->crack = crack_stage;
     v->mood = mood.cave | mood.tense << 8;
     v->tx = tgt_x; v->ty = tgt_y; v->tz = tgt_z; v->skyc = sky_col;
     v->hurt = scr == SC_PLAY ? P.hurt_t : 0;
@@ -2114,6 +2118,10 @@ void game_plan(dirty_t *dirty)
         }
 #ifdef LK_DEV
         if (dev_sig() != shown_dev) push_outside(dirty, dev_rect(), mr);
+#endif
+#ifdef LK_COOP
+        static int shown_ping = -2;
+        if (coop_ping() != shown_ping) { shown_ping = coop_ping(); push_outside(dirty, coop_rect(), mr); }
 #endif
         if (!over && !rect_empty(mr) && menu_sig() != shown_menu) add_rect(dirty, mr);
     }

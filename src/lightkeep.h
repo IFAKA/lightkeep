@@ -252,6 +252,10 @@ typedef struct {
 void coop_tick(void);
 void coop_block(int x, int y, int z, int b);
 bool coop_peer(float *x, float *y, float *z, float *yaw);
+uint32_t coop_sig(void);
+int coop_ping(void);
+rect_t coop_rect(void);
+void coop_hud(uint16_t *fb);
 #endif
 #include "state.h"
 #include "world.h"

@@ -54,6 +54,7 @@ static int run(int who)
     input_t in = {0};
     runner_init();
     int bx = 0, by = 0, bz = 0;
+    float ax = 0, ay, az = 0, aw, ex, ey, ez, ew;
     for (int f = 0; f < 300; f++) {
         runner_step(in);
         usleep(10000);
@@ -61,12 +62,19 @@ static int run(int who)
             bx = (int)P.x + 1; by = (int)P.y + 3; bz = (int)P.z;
             if (who) { P.x += fcos(P.yaw) * 3; P.z += fsin(P.yaw) * 3; }
         }
+        if (f == 200 && who) P.x += fsin(P.yaw) * 1.5f, P.z -= fcos(P.yaw) * 1.5f;
+        if (f == 190 && !who) shot("coop0");
+        if (f == 180 && !who) coop_peer(&ax, &ay, &az, &aw);
         if (f == 120) CHECK(set_block(bx + who, by, bz, who ? TORCH : PLANKS), "%d could not place", who);
     }
     float x, y, z, yaw;
     CHECK(coop_peer(&x, &y, &z, &yaw), "%d does not see the other", who);
     CHECK(get(bx + !who, by, bz) == (who ? PLANKS : TORCH), "%d did not get the other's block", who);
+    if (!who && coop_peer(&ex, &ey, &ez, &ew)) CHECK((ex - ax) * (ex - ax) + (ez - az) * (ez - az) > 0.25f, "the other's walk: %.2f %.2f to %.2f %.2f", ax, az, ex, ez);
+    CHECK(coop_ping() >= 0 && coop_ping() < 500, "%d ping %d", who, coop_ping());
+    CHECK(who == 0 || M.day >= 1, "clock");
     if (!who) shot("coop");
+    printf("player %d: ping %d ms, clock %u\n", who, coop_ping(), (unsigned)M.tod);
     printf("player %d: %d checks, %d failed\n", who, checks, fails);
     fflush(stdout);
     return fails != 0;
