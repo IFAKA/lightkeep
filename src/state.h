@@ -62,7 +62,6 @@ typedef struct {
     uint16_t cut_arm_a[NARM], cut_arm_b[NARM];
     uint16_t visits;                       /* visits settled */
     uint8_t  motion;                       /* VIEW MOTION: 0 full (the step's bob and sway), 1 calm (none: easier on some eyes) */
-    uint8_t  land;                         /* the player's own land, 1 + its zone (0: not guessed yet); new worlds start in it (was padding) */
     uint32_t album_more[ALBUM_MORE];       /* album entries 96 on (life seen, album.c) */
 } settings_t;
 enum { SEASONS_NORTH, SEASONS_SOUTH, SEASONS_OFF };
@@ -71,8 +70,6 @@ enum { SPRING, SUMMER, AUTUMN, WINTER };
 #define SEASON_D (YEAR_D / 4)
 int  season_now(void);                     /* the world's own year: it begins in the real date's season, then runs on game days (lightkeep.c) */
 int  season_shown(void);                   /* the season the land shows where you stand (climate.c season_at): grass, leaves, music */
-void land_guess(void);                   /* the player's land from the time zone, once (S.land) */
-void land_set(int mode);                 /* before a new world's start is looked for */
 int  season_of_date(void);                 /* the real date's season (the setting's half of the world) */
 float world_year(void);                   /* the world's day of its year, 0 .. YEAR_D (the hour as a fraction) */
 int  night_start(void);                    /* the frame of the day the sun goes down: earlier in winter */
@@ -103,6 +100,7 @@ extern uint16_t   sky_col;
 extern int        crack_stage;             /* 0 = not mining */
 extern int        tgt_x, tgt_y, tgt_z;     /* aimed block (crack + outline), y < 0 = none */
 extern bool       in_world;                /* false: the title world behind the title menus */
+extern bool       code_typed;              /* chosen_seed was entered as a world code */
 extern uint32_t   chosen_seed;             /* world code for the next new world, 0 = random */
 
 #endif /* LK_STATE_H */

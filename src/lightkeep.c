@@ -76,6 +76,7 @@ int        cur_slot = -1;
 bool       in_world;
 bool       ui_kbm;
 uint32_t   chosen_seed;
+bool       code_typed;
 
 static uint32_t frame, entropy;
 static int  mine_x, mine_y = -1, mine_z, mine_prog, mine_need;
@@ -152,17 +153,16 @@ static int month_of(uint32_t d)
     return mp < 10 ? mp + 3 : mp - 9;
 }
 
-/* The player's own land, guessed once from the host's time zone (and the half of the world with it); the new-world screen
-   changes it. Green fields where the zone is unknown (a bare board) or not listed. */
+/* The player's own land, looked up from the host's time zone each time a world is made (and the half of the world with it).
+   Green fields where the zone is unknown (a bare board) or not listed. */
 static bool zone_in(const char *z, const char *list)
 {
     for (const char *p = list; *p; p += strlen(p) + 1)
         if (!strncmp(z, p, strlen(p))) return true;
     return false;
 }
-void land_guess(void)
+static int zone_land(void)
 {
-    if (S.land) return;
     const char *z = svc_zone();
     static const char south[] = "Australia/\0Pacific/Auckland\0America/Argentina/\0America/Buenos_Aires\0America/Sao_Paulo\0America/Santiago\0"
         "America/Montevideo\0America/Asuncion\0America/Lima\0America/La_Paz\0Africa/Johannesburg\0Africa/Windhoek\0Africa/Maputo\0";
@@ -173,13 +173,8 @@ void land_guess(void)
         "America/Whitehorse\0America/Yellowknife\0America/Edmonton\0America/Winnipeg\0America/Toronto\0America/Montreal\0America/Halifax\0America/St_Johns\0";
     static const char forest[] = "Europe/Berlin\0Europe/Warsaw\0Europe/Prague\0Europe/Vienna\0Europe/Zurich\0America/New_York\0America/Vancouver\0America/Bogota\0"
         "America/Manaus\0America/Sao_Paulo\0Asia/Tokyo\0Asia/Seoul\0Asia/Singapore\0Asia/Jakarta\0Asia/Kuala_Lumpur\0Asia/Bangkok\0";
-    S.land = (uint8_t)(1 + (zone_in(z, desert) ? Z_DESERT : zone_in(z, cold) ? Z_COLD : zone_in(z, forest) ? Z_WET : Z_PLAIN));
-    if (zone_in(z, south) && S.seasons == SEASONS_NORTH) S.seasons = SEASONS_SOUTH;
-}
-void land_set(int mode)                                    /* the daily race: the same start for everyone */
-{
-    land_guess();
-    spawn_land = mode == MODE_DAILY ? Z_PLAIN : S.land - 1;
+    if (*z && S.seasons != SEASONS_OFF) S.seasons = zone_in(z, south) ? SEASONS_SOUTH : SEASONS_NORTH;
+    return zone_in(z, desert) ? Z_DESERT : zone_in(z, cold) ? Z_COLD : zone_in(z, forest) ? Z_WET : Z_PLAIN;
 }
 
 int season_of_date(void)                                   /* the real date's: where a new world's year begins */
@@ -548,6 +543,16 @@ static void auto_lit(int n, int blk)
 void start_world_fade(int slot, int mode) { if (!go_t) { go_slot = slot; go_mode = mode; go_t = GO_F; } }
 void quit_to_title_fade(void) { start_world_fade(GO_QUIT, 0); }
 
+/* Where the next new world starts: a typed code says it (the same start for everyone), the daily race is green fields, and
+   any other world is in the player's own land. A world begun in the real winter outside a snowy land starts unfrozen. */
+static void land_set(int mode)
+{
+    int own = zone_land();
+    bool typed = code_typed && chosen_seed && mode != MODE_DAILY;
+    spawn_land = typed ? (int)(chosen_seed & 3) : mode == MODE_DAILY ? Z_PLAIN : own;
+    spawn_unfrozen = typed ? (chosen_seed & 4) != 0 : spawn_land != Z_COLD && season_of_date() == WINTER;
+}
+
 /* The seed a new world of this mode gets (the same answer twice once chosen_seed is set). */
 static uint32_t start_seed(int mode)
 {
@@ -558,6 +563,10 @@ static uint32_t start_seed(int mode)
     uint32_t seed = mode == MODE_DAILY ? today * 2654435761u + 0x5EEDu
                     : chosen_seed ? chosen_seed : (entropy * 2246822519u) ^ (today * 3266489917u) ^ 0x9E3779B9u;
     seed &= 0x3FFFFFFFu;                                       /* 30 bits: a 6-letter world code */
+    if ((mode == MODE_DAILY || !chosen_seed) && !spawn_plain_only) {   /* the code carries where its world starts */
+        seed = (seed & ~7u) | (uint32_t)(spawn_land | (spawn_unfrozen ? 4 : 0));
+        if (!seed) seed = 8;
+    }
     return seed ? seed : 1;
 }
 

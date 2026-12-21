@@ -29,7 +29,7 @@ static void entry_done(void)
     if (naming()) for (int i = 0; i < 8; i++) { if (!E.buf[i]) E.buf[i] = ' '; blank &= E.buf[i] == ' '; }
     switch (E.kind) {
     case E_WORLD_CODE:
-        if (code_parse(E.buf, 6, &v)) chosen_seed = v ? v : 1;
+        if (code_parse(E.buf, 6, &v)) { chosen_seed = v ? v : 1; code_typed = true; }
         menu_pop();
         break;
     case E_PET_NAME: case E_WORLD_NAME:   /* back to the ideas; a name typed: taken (all spaces: still to choose) */

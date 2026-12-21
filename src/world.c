@@ -1013,9 +1013,10 @@ bool spawn_no_wheat;
 bool spawn_plain_only;                                     /* (checks) the start of before PLAN 19.8: no tree asked, none planted, no ore placed; set before start_world */
 
 int spawn_land;
+bool spawn_unfrozen;
 
 /* The start's ground does not freeze even in its year's coldest week (a snowy land's does): a world made in December is
-   then winter only where the player's own land is. Asked only of a world begun in the real winter: in other seasons any ground of the land will do. */
+   then winter only where the player's own land is. Asked (spawn_unfrozen) only of a world begun in the real winter. */
 static bool frozen_in_winter(int x)
 {
     clim_t c = climate_at(x, 0);
@@ -1034,7 +1035,8 @@ static struct {
     int relaxed;                                           /* how much of the strict search (flat, a tree near) was given up (0-2) */
     int fail[8];                                           /* per residue of x mod 8: a place the land was seen to end at on a scan along that lattice */
     int best_sx, best_d;                                   /* the start whose scan along +x found the most land before it ended (an archipelago: no start has 160 blocks of it) */
-    int land, zone;                                        /* spawn_land the search is for, and the zone it takes now */
+    int land, zone;
+    bool unfrozen;                                        /* spawn_land the search is for, and the zone it takes now */
     bool any_ground;                                       /* no unfrozen ground of it in range: take a frozen one */
     bool on, have;                                         /* a search has begun for seed / it is done (sx is the start) */
 } sp;
@@ -1042,8 +1044,9 @@ static struct {
 bool world_spawn_step(int budget)
 {
     int land = spawn_plain_only ? Z_PLAIN : spawn_land;
-    if (sp.have && sp.seed == wseed && sp.land == land) return true;
-    if (!sp.on || sp.seed != wseed || sp.land != land) {
+    if (sp.have && sp.seed == wseed && sp.land == land && sp.unfrozen == spawn_unfrozen) return true;
+    if (!sp.on || sp.seed != wseed || sp.land != land || sp.unfrozen != spawn_unfrozen) {
+        sp.unfrozen = spawn_unfrozen;
         sp.land = sp.zone = land; sp.any_ground = false;
         sp.on = true; sp.have = false; sp.seed = wseed; sp.sx = 0; sp.d = 0; sp.first = -1; sp.relaxed = land == Z_DESERT || land == Z_COLD; sp.best_sx = -1; sp.best_d = 0;
         for (int r = 0; r < 8; r++) sp.fail[r] = -1;
@@ -1060,7 +1063,7 @@ bool world_spawn_step(int budget)
             }
             budget--;
             int h = height_at(sp.sx, 0);
-            if (h <= SEA + 2 || h > (sp.zone == Z_COLD ? 44 : 36) || climate_zone0(sp.sx, 0) != sp.zone || sp.fail[sp.sx & 7] >= sp.sx + 8 || (!spawn_plain_only && ((sp.zone != Z_COLD && !sp.any_ground && season_of_date() == WINTER && frozen_in_winter(sp.sx)) || cave_mouth(sp.sx, 0)))) { sp.sx++; continue; }   /* plains: temperate, open; (an earlier start's scan met the land's end past the points this one would pass: it ends there too) */
+            if (h <= SEA + 2 || h > (sp.zone == Z_COLD ? 44 : 36) || climate_zone0(sp.sx, 0) != sp.zone || sp.fail[sp.sx & 7] >= sp.sx + 8 || (!spawn_plain_only && ((sp.zone != Z_COLD && !sp.any_ground && spawn_unfrozen && frozen_in_winter(sp.sx)) || cave_mouth(sp.sx, 0)))) { sp.sx++; continue; }   /* plains: temperate, open; (an earlier start's scan met the land's end past the points this one would pass: it ends there too) */
             if (sp.zone == Z_DESERT || sp.zone == Z_COLD) { budget -= 12; if (!green_near(sp.sx)) { sp.sx++; continue; } }
             if (sp.first < 0) sp.first = sp.sx;
             if (!spawn_plain_only && sp.relaxed < 2) {      /* 0: flat with a tree near; 1: flat (a tree is planted); 2: any plain one, as before PLAN 19.8 */

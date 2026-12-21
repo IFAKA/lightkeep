@@ -318,6 +318,7 @@ float world_spawn_yaw(void);                       /* the way a new world's play
 bool world_spawn_tree(int sx, float *yaw);         /* a grown tree stands 2-6 blocks from a start at sx (z = 0); *yaw the way to it (the search's test, for checks) */
 int  world_spawn_plant(float px, float pz, float *yaw);   /* a land with no tree near its start gets a small one planted (block-diff edits); returns the edits, *yaw the way to it; call once the window holds the start */
 extern int spawn_land;                             /* the zone a new world's start is looked for in (Z_PLAIN unless set before the search) */
+extern bool spawn_unfrozen;                        /* and on ground that does not freeze */
 int  world_spawn_x(void);                          /* where world_spawn puts a new world's start, along x (z = 0) */
 bool world_spawn_step(int budget);                 /* the same search in pieces: up to budget height_at calls; true when the start is found (world_spawn_x then answers at once) */
 extern bool world_progressive;             /* set by the playing hosts: world_arrive makes the window in rings over frames (a test's is whole at once) */
