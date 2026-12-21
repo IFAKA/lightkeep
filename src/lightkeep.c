@@ -152,6 +152,36 @@ static int month_of(uint32_t d)
     return mp < 10 ? mp + 3 : mp - 9;
 }
 
+/* The player's own land, guessed once from the host's time zone (and the half of the world with it); the new-world screen
+   changes it. Green fields where the zone is unknown (a bare board) or not listed. */
+static bool zone_in(const char *z, const char *list)
+{
+    for (const char *p = list; *p; p += strlen(p) + 1)
+        if (!strncmp(z, p, strlen(p))) return true;
+    return false;
+}
+void land_guess(void)
+{
+    if (S.land) return;
+    const char *z = svc_zone();
+    static const char south[] = "Australia/\0Pacific/Auckland\0America/Argentina/\0America/Buenos_Aires\0America/Sao_Paulo\0America/Santiago\0"
+        "America/Montevideo\0America/Asuncion\0America/Lima\0America/La_Paz\0Africa/Johannesburg\0Africa/Windhoek\0Africa/Maputo\0";
+    static const char desert[] = "Africa/Cairo\0Africa/Tripoli\0Africa/Khartoum\0Africa/Windhoek\0Asia/Riyadh\0Asia/Dubai\0Asia/Qatar\0Asia/Kuwait\0"
+        "Asia/Muscat\0Asia/Aden\0Asia/Baghdad\0Asia/Tehran\0Asia/Ashgabat\0Asia/Tashkent\0America/Phoenix\0America/Hermosillo\0";
+    static const char cold[] = "Europe/Oslo\0Europe/Stockholm\0Europe/Helsinki\0Europe/Tallinn\0Europe/Riga\0Europe/Moscow\0Atlantic/Reykjavik\0"
+        "Asia/Yekaterinburg\0Asia/Omsk\0Asia/Novosibirsk\0Asia/Krasnoyarsk\0Asia/Irkutsk\0Asia/Yakutsk\0Asia/Ulaanbaatar\0America/Anchorage\0"
+        "America/Whitehorse\0America/Yellowknife\0America/Edmonton\0America/Winnipeg\0America/Toronto\0America/Montreal\0America/Halifax\0America/St_Johns\0";
+    static const char forest[] = "Europe/Berlin\0Europe/Warsaw\0Europe/Prague\0Europe/Vienna\0Europe/Zurich\0America/New_York\0America/Vancouver\0America/Bogota\0"
+        "America/Manaus\0America/Sao_Paulo\0Asia/Tokyo\0Asia/Seoul\0Asia/Singapore\0Asia/Jakarta\0Asia/Kuala_Lumpur\0Asia/Bangkok\0";
+    S.land = (uint8_t)(1 + (zone_in(z, desert) ? Z_DESERT : zone_in(z, cold) ? Z_COLD : zone_in(z, forest) ? Z_WET : Z_PLAIN));
+    if (zone_in(z, south) && S.seasons == SEASONS_NORTH) S.seasons = SEASONS_SOUTH;
+}
+void land_set(int mode)                                    /* the daily race: the same start for everyone */
+{
+    land_guess();
+    spawn_land = mode == MODE_DAILY ? Z_PLAIN : S.land - 1;
+}
+
 int season_of_date(void)                                   /* the real date's: where a new world's year begins */
 {
     uint32_t d = svc_today();
@@ -562,6 +592,7 @@ void start_world(int slot, int mode)
         return;
     }
     if (mode < 0) mode = MODE_SURVIVAL;
+    land_set(mode);
     uint32_t today = svc_today(), seed = start_seed(mode);
     chosen_seed = 0;
     memset(&M, 0, sizeof M);
@@ -644,6 +675,7 @@ static void load_title_world(void)
             M.tod = LK_DAY_LEN / 4; M.day = 1;
         world_reset(TITLE_SEED);
         reset_player();
+        spawn_land = Z_PLAIN;
         world_spawn(&P.x, &P.y, &P.z);
     }
     memset(P.inv, 0, sizeof P.inv);
@@ -1743,7 +1775,7 @@ void game_update(const input_t *in)
     ui_kbm = in->kbm;
     entropy = entropy * 31u + in->held + (uint32_t)(uint8_t)in->lx * 7u + (uint32_t)(uint8_t)in->rx * 13u + frame;
     if (go_t == 1 && go_slot != GO_QUIT && go_mode >= 0) {      /* black: the start's search (13M instructions on the Pico) runs in pieces, not as one stalled frame */
-        if (!go_prep) { chosen_seed = start_seed(go_mode); world_reset(chosen_seed); go_prep = true; }
+        if (!go_prep) { land_set(go_mode); chosen_seed = start_seed(go_mode); world_reset(chosen_seed); go_prep = true; }
     }
     if (in->held || (in->lx > 15 || in->lx < -15) || (in->ly > 15 || in->ly < -15) || (in->rx > 15 || in->rx < -15) || (in->ry > 15 || in->ry < -15)) busy_f = frame;   /* (a stick's drift stays inside 12% of its range, stick()'s dead zone) */
     if (in_world && !go_t && (in->held & BTN_START)) { if (++start_hold == START_OFF_F) game_suspend(); }   /* START held 2 s: off. Saved, the wallpaper up, safe to unplug */

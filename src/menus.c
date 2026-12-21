@@ -386,9 +386,14 @@ static int build_options(const char **title)
         }
         if (chosen_seed) { code_text(chosen_seed, 6, t); ui_fmt(opt[n++], 32, "WORLD CODE: %s", t); }
         else ui_fmt(opt[n++], 32, "WORLD CODE: RANDOM");
+        {
+            static const char *const land[4] = {[Z_PLAIN] = "GREEN FIELDS", [Z_DESERT] = "DESERT", [Z_COLD] = "SNOWY LAND", [Z_WET] = "FOREST"};
+            ui_fmt(opt[n++], 32, "YOUR LAND: %s", land[(S.land ? S.land - 1 : Z_PLAIN) & 3]);
+        }
         ui_fmt(opt[n++], 32, "BACK");
         ui_fmt(info[0], 40, cur == 0 ? "GATHER, CRAFT, SURVIVE" : MODE_ROWS > 1 && cur == 1 ? "BUILD ANYTHING, FLY" :
-                            cur == MODE_ROWS ? "WHAT THE WORLD IS CALLED" : cur == MODE_ROWS + 1 ? "SAME CODE = SAME WORLD" : "");
+                            cur == MODE_ROWS ? "WHAT THE WORLD IS CALLED" : cur == MODE_ROWS + 1 ? "SAME CODE = SAME WORLD" :
+                            cur == MODE_ROWS + 2 ? "THE WORLD STARTS IN IT" : "");
         break;
     case SC_DELETE:
         *title = "DELETE THIS WORLD?";
@@ -506,7 +511,7 @@ static rect_t list_rect(void)
     return (rect_t){12, (int16_t)y, 296, (int16_t)h};
 }
 
-static void new_world(void) { chosen_seed = 0; menu_push(SC_MODE, free_slot()); }
+static void new_world(void) { land_guess(); chosen_seed = 0; menu_push(SC_MODE, free_slot()); }
 
 
 static void list_select(int i)
@@ -538,7 +543,8 @@ static void list_select(int i)
         }
         if (i == MODE_ROWS) names_open(E_WORLD_NAME, 0);
         if (i == MODE_ROWS + 1) entry_open(E_WORLD_CODE, 0);
-        if (i == MODE_ROWS + 2) menu_pop();
+        if (i == MODE_ROWS + 2) { S.land = (uint8_t)(S.land % 4 + 1); settings_save(); }
+        if (i == MODE_ROWS + 3) menu_pop();
         break;
     case SC_DELETE:
         if (i == 1) { save_erase(del_slot); memset(S.wname[del_slot], 0, 8); settings_save(); }

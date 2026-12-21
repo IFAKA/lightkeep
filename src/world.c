@@ -1012,6 +1012,21 @@ bool world_spawn_tree(int sx, float *yaw)                  /* a grown tree stand
 bool spawn_no_wheat;
 bool spawn_plain_only;                                     /* (checks) the start of before PLAN 19.8: no tree asked, none planted, no ore placed; set before start_world */
 
+int spawn_land;
+
+/* The start's ground does not freeze even in its year's coldest week (a snowy land's does): a world made in December is
+   then winter only where the player's own land is. Asked only of a world begun in the real winter: in other seasons any ground of the land will do. */
+static bool frozen_in_winter(int x)
+{
+    clim_t c = climate_at(x, 0);
+    return c.t - (c.a < 0 ? -c.a : c.a) < T_FREEZE + 2 * DEG;
+}
+static bool green_near(int x)                              /* grass and trees within a short walk east of a desert's or a snowy start */
+{
+    for (int d = 8; d <= 96; d += 8) { int z = climate_zone0(x + d, 0); if (z == Z_PLAIN || z == Z_WET) return true; }
+    return false;
+}
+
 static struct {
     uint32_t seed;                                         /* the world this search is for */
     int sx, d;                                             /* the candidate start, and how far its scan along +x has got (0: not started) */
@@ -1019,25 +1034,34 @@ static struct {
     int relaxed;                                           /* how much of the strict search (flat, a tree near) was given up (0-2) */
     int fail[8];                                           /* per residue of x mod 8: a place the land was seen to end at on a scan along that lattice */
     int best_sx, best_d;                                   /* the start whose scan along +x found the most land before it ended (an archipelago: no start has 160 blocks of it) */
+    int land, zone;                                        /* spawn_land the search is for, and the zone it takes now */
+    bool any_ground;                                       /* no unfrozen ground of it in range: take a frozen one */
     bool on, have;                                         /* a search has begun for seed / it is done (sx is the start) */
 } sp;
 
 bool world_spawn_step(int budget)
 {
-    if (sp.have && sp.seed == wseed) return true;
-    if (!sp.on || sp.seed != wseed) {
-        sp.on = true; sp.have = false; sp.seed = wseed; sp.sx = 0; sp.d = 0; sp.first = -1; sp.relaxed = 0; sp.best_sx = -1; sp.best_d = 0;
+    int land = spawn_plain_only ? Z_PLAIN : spawn_land;
+    if (sp.have && sp.seed == wseed && sp.land == land) return true;
+    if (!sp.on || sp.seed != wseed || sp.land != land) {
+        sp.land = sp.zone = land; sp.any_ground = false;
+        sp.on = true; sp.have = false; sp.seed = wseed; sp.sx = 0; sp.d = 0; sp.first = -1; sp.relaxed = land == Z_DESERT || land == Z_COLD; sp.best_sx = -1; sp.best_d = 0;
         for (int r = 0; r < 8; r++) sp.fail[r] = -1;
     }
     while (budget > 0) {
         if (!sp.d) {
             if (sp.sx >= 4000) {
+                if (!spawn_plain_only && sp.first < 0 && (sp.zone != Z_PLAIN || !sp.any_ground)) {   /* none of it: the green fields, then frozen ones */
+                    if (sp.zone != Z_PLAIN) sp.zone = Z_PLAIN; else sp.any_ground = true;
+                    sp.relaxed = 0; sp.sx = 0; for (int r = 0; r < 8; r++) sp.fail[r] = -1; continue;
+                }
                 if (spawn_plain_only || sp.relaxed >= 2 || sp.first < 0) break;
                 sp.relaxed++; sp.sx = sp.first; for (int r = 0; r < 8; r++) sp.fail[r] = -1; continue;     /* the strict search ran to the end of the range: ease it */
             }
             budget--;
             int h = height_at(sp.sx, 0);
-            if (h <= SEA + 2 || h > 36 || climate_zone0(sp.sx, 0) != Z_PLAIN || sp.fail[sp.sx & 7] >= sp.sx + 8 || (!spawn_plain_only && cave_mouth(sp.sx, 0))) { sp.sx++; continue; }   /* plains: temperate, open; (an earlier start's scan met the land's end past the points this one would pass: it ends there too) */
+            if (h <= SEA + 2 || h > (sp.zone == Z_COLD ? 44 : 36) || climate_zone0(sp.sx, 0) != sp.zone || sp.fail[sp.sx & 7] >= sp.sx + 8 || (!spawn_plain_only && ((sp.zone != Z_COLD && !sp.any_ground && season_of_date() == WINTER && frozen_in_winter(sp.sx)) || cave_mouth(sp.sx, 0)))) { sp.sx++; continue; }   /* plains: temperate, open; (an earlier start's scan met the land's end past the points this one would pass: it ends there too) */
+            if (sp.zone == Z_DESERT || sp.zone == Z_COLD) { budget -= 12; if (!green_near(sp.sx)) { sp.sx++; continue; } }
             if (sp.first < 0) sp.first = sp.sx;
             if (!spawn_plain_only && sp.relaxed < 2) {      /* 0: flat with a tree near; 1: flat (a tree is planted); 2: any plain one, as before PLAN 19.8 */
                 if (sp.sx - sp.first > (sp.relaxed ? 2 * SPAWN_TREE_SPAN : SPAWN_TREE_SPAN)) { sp.relaxed++; sp.sx = sp.first; sp.d = 0; for (int r = 0; r < 8; r++) sp.fail[r] = -1; continue; }
@@ -1048,7 +1072,7 @@ bool world_spawn_step(int budget)
         }
         if (sp.d > 160) break;                             /* land for 160 blocks on: a start on a continent */
         budget--;
-        if (height_at(sp.sx + sp.d, 0) > SEA + 1 && climate_zone0(sp.sx + sp.d, 0) != Z_DESERT) { sp.d += 8; continue; }
+        if (height_at(sp.sx + sp.d, 0) > SEA + 1 && (sp.zone == Z_DESERT || climate_zone0(sp.sx + sp.d, 0) != Z_DESERT)) { sp.d += 8; continue; }
         if (sp.d > sp.best_d) { sp.best_d = sp.d; sp.best_sx = sp.sx; }
         sp.fail[sp.sx & 7] = sp.sx + sp.d;
         sp.sx++; sp.d = 0;
