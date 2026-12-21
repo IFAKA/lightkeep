@@ -1653,6 +1653,9 @@ static void play_update(const input_t *in)
     if (h.b && amob < 0) { tgt_x = h.x; tgt_y = h.y; tgt_z = h.z; } else tgt_y = -1;
     aim_use = h.b && amob < 0 && (h.b == TABLE || h.b == FURNACE || h.b == CHEST || h.b == DOOR || is_bed(h.b));
 
+#ifdef LK_COOP
+    { uint16_t u = coop_press(pressed, held, dx, dy, dz, bdist); pressed &= (uint16_t)~u; held &= (uint16_t)~u; }
+#endif
     if (raft_press(false, pressed & BTN_R, dx, dy, dz)) pressed &= (uint16_t)~BTN_R;   /* the break key at the raft takes it up */
 
     /* break / attack */

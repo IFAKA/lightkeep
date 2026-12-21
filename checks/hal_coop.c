@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include "runner.h"
 #include "svc_mem.h"
+#include <math.h>
 #include "lightkeep.h"
 #include "menus.h"
 
@@ -56,18 +57,33 @@ static int run(int who)
     runner_init();
     int bx = 0, by = 0, bz = 0;
     float ax = 0, ay, az = 0, aw, ex, ey, ez, ew;
-    for (int f = 0; f < 300; f++) {
+    for (int f = 0; f < 430; f++) {
         runner_step(in);
         usleep(10000);
         if (f == 60) {
             bx = (int)P.x + 1; by = (int)P.y + 3; bz = (int)P.z;
             if (who) { P.x += fcos(P.yaw) * 3; P.z += fsin(P.yaw) * 3; }
         }
+        /* give and fight: stand 2 apart and face each other */
+        if (f == 210) { P.inv[P.sel] = (slot_t){PLANKS, who ? 0 : 5, 0}; if (!who) { float ox, oy, oz, ow; coop_peer(&ox, &oy, &oz, &ow); P.x = ox + 2; P.y = oy; P.z = oz; P.vy = 0; } }
+        if (f >= 230) {
+            float ox, oy, oz, ow;
+            if (coop_peer(&ox, &oy, &oz, &ow)) { P.yaw = atan2f(oz - P.z, ox - P.x); P.pitch = atan2f(oy + 0.9f - (P.y + 1.6f), hypotf(ox - P.x, oz - P.z)); }
+        }
+        in = (input_t){0};
+        if ((f == 250 && !who) || (f == 280 && who)) in.pressed = in.held = BTN_L;
+        if (f == 320 && !who) coop_fight_toggle();
+        if (f == 340 && !who) in.pressed = in.held = BTN_R;
+        if (f == 360 && who) { CHECK(P.hp == 20, "hit with fight off: %d", P.hp); coop_fight_toggle(); }
+        if (f == 390 && !who) in.pressed = in.held = BTN_R;
         if (f == 200 && who) P.x += fsin(P.yaw) * 1.5f, P.z -= fcos(P.yaw) * 1.5f;
         if (f == 190 && !who) shot("coop0");
         if (f == 180 && !who) coop_peer(&ax, &ay, &az, &aw);
         if (f == 120) CHECK(set_block(bx + who, by, bz, who ? TORCH : PLANKS), "%d could not place", who);
     }
+    int have = P.inv[P.sel].n;
+    CHECK(have == (who ? 1 : 4), "%d give: has %d", who, have);
+    CHECK(who ? P.hp < 20 : P.hp == 20, "%d fight: hp %d", who, P.hp);
     float x, y, z, yaw;
     CHECK(coop_peer(&x, &y, &z, &yaw), "%d does not see the other", who);
     CHECK(get(bx + !who, by, bz) == (who ? PLANKS : TORCH), "%d did not get the other's block", who);

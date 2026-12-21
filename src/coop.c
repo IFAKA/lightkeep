@@ -1,7 +1,9 @@
 /*
  * coop.c - a first two-player link (LK_COOP builds only): both start the same world, send where they are and each
  * block they change over svc_net (UDP), and draw the other one. A try, not finished: a lost packet is not sent again,
- * a change far from the other player is dropped, and mobs, items, chests and the clock are not shared.
+ * a change far from the other player is dropped, and mobs and chests are not shared.
+ * Give: use (right click) on the other with an item offers one; they use on you to take it (no popup to spam).
+ * Fight: hits count only when both switched it on (the Players screen).
  */
 #include "lightkeep.h"
 #ifdef LK_COOP
@@ -9,8 +11,9 @@
 uint32_t hal_time_us(void);
 
 #define PORT 47000                 /* and PORT + 1: two copies on one computer */
-enum { M_POS = 1, M_BLOCK };
-typedef struct { uint32_t magic, id; int32_t type, b; float x, y, z, yaw; uint32_t sent, echo, held, tod, day; } msg_t;
+enum { M_POS = 1, M_BLOCK, M_TAKE, M_GIVE, M_HIT };
+typedef struct { uint32_t magic, id; int32_t type, b; float x, y, z, yaw; uint32_t sent, echo, held, tod, day; int32_t offer, fight, dur; uint32_t seq; } msg_t;   /* offer: the item held out; fight: fighting is on */
+static int offer, offer_t, fight, looking;
 static uint32_t got_us, got_at;    /* the other's last send time, and when it came: echoed back for their ping */
 static int ping_ms = -1;
 #define MAGIC 0x4C4B4331u          /* "LKC1" */
@@ -21,7 +24,8 @@ static msg_t peer;
 
 static void post(msg_t *m)
 {
-    m->magic = MAGIC; m->id = id;
+    static uint32_t seq;
+    m->magic = MAGIC; m->id = id; m->seq = ++seq;
     for (int p = PORT; p <= PORT + 1; p++) {
         svc_net_broadcast((uint16_t)p, m, sizeof *m);
         if (p != port) svc_net_send(NET_IP(127, 0, 0, 1), (uint16_t)p, m, sizeof *m);
@@ -50,22 +54,71 @@ void coop_tick(void)
     msg_t m;
     while (svc_net_recv(&m, sizeof m, NULL, NULL) == (int)sizeof m) {
         if (m.magic != MAGIC || m.id == id) continue;
+        static uint32_t last;       /* the same packet comes twice (broadcast and direct): take it once */
+        if (m.seq == last) continue;
+        last = m.seq;
         if (m.type == M_POS) {
             uint32_t now = hal_time_us();
             peer = m; seen = 3 * TARGET_FPS; got_us = m.sent; got_at = now;
             if (m.echo) { int ms = (int)((now - m.echo - m.held) / 1000u); ping_ms = ping_ms < 0 ? ms : (ping_ms * 3 + ms) / 4; }
             if (in_world && port != PORT && (M.day != m.day || (M.tod > m.tod ? M.tod - m.tod : m.tod - M.tod) > TARGET_FPS)) { M.day = m.day; M.tod = m.tod; }   /* one clock: the first one's */
         }
+        else if (m.type == M_TAKE) {
+            slot_t *s = &P.inv[P.sel];
+            if (offer_t && m.b == offer && s->n && s->id == offer) {
+                msg_t g = {0}; g.type = M_GIVE; g.b = offer; g.dur = s->dur; post(&g);
+                if (!--s->n) *s = (slot_t){0};
+                offer_t = 0; toast_now("GIVEN", items[offer].name);
+            }
+        }
+        else if (m.type == M_GIVE) {
+            int i = 0;
+            while (i < INV_N && P.inv[i].n) i++;
+            if (m.dur && i < INV_N) P.inv[i] = (slot_t){(uint8_t)m.b, 1, (uint16_t)m.dur};   /* a tool keeps its wear */
+            else inv_add(m.b, 1);
+            toast_now("GOT", items[m.b].name);
+        }
+        else if (m.type == M_HIT) { if (fight && in_world) player_hurt(m.b, m.x, m.z, HC_BITE); }
         else if (in_world) { quiet = 1; set_block((int)m.x, (int)m.y, (int)m.z, m.b); quiet = 0; }
     }
     if (seen) seen--;
+    if (offer_t && (!P.inv[P.sel].n || P.inv[P.sel].id != offer)) offer_t = 0;   /* put away: withdrawn */
+    else if (offer_t) offer_t--;
     if (in_world && n++ % 3 == 0) {
         msg_t me = {0};
         me.type = M_POS; me.x = P.x; me.y = P.y; me.z = P.z; me.yaw = P.yaw;
-        me.tod = M.tod; me.day = M.day;
+        me.tod = M.tod; me.day = M.day; me.offer = offer_t ? offer : 0; me.fight = fight;
         me.sent = hal_time_us() | 1u; me.echo = got_us; me.held = me.sent - got_at;
         post(&me);
     }
+}
+
+void coop_fight_toggle(void) { fight = !fight; }
+int coop_fight(void) { return fight; }
+
+/* The crosshair on the other one: use gives or takes, break hits. Returns the buttons it used up. */
+uint16_t coop_press(uint16_t pressed, uint16_t held, float dx, float dy, float dz, float wall)
+{
+    float vx = peer.x - P.x, vy = peer.y + 0.9f - (P.y + 1.6f), vz = peer.z - P.z;
+    float t = vx * dx + vy * dy + vz * dz;
+    float off = vx * vx + vy * vy + vz * vz - t * t;
+    if (!seen || t <= 0 || t > 3.5f || t > wall + 0.5f || off > 0.8f) { looking = 0; return 0; }
+    if (peer.offer && !looking) { toast_now("USE TO TAKE", items[peer.offer].name); looking = 1; }   /* answer: you looked */
+    uint16_t used = 0;
+    if (held & BTN_L) used |= BTN_L;
+    if (pressed & BTN_L) {
+        if (peer.offer) { msg_t m = {0}; m.type = M_TAKE; m.b = peer.offer; post(&m); }
+        else if (P.inv[P.sel].n) { offer = P.inv[P.sel].id; offer_t = 10 * TARGET_FPS; toast_now("YOU OFFER", items[offer].name); }
+    }
+    if (fight && peer.fight && (held & BTN_R)) {
+        used |= BTN_R;
+        int id2 = P.inv[P.sel].n ? P.inv[P.sel].id : 0;
+        if ((pressed & BTN_R) || P.atk_t >= weapon_charge(id2)) {
+            msg_t m = {0}; m.type = M_HIT; m.b = hit_damage(id2, P.atk_t); m.x = dx; m.z = dz; post(&m);
+            P.swing_t = 10; P.atk_t = 0; sfx(SFX_SWING);
+        }
+    }
+    return used;
 }
 
 bool coop_peer(float *x, float *y, float *z, float *yaw)

@@ -492,12 +492,13 @@ static int build_options(const char **title)
 #ifdef LK_COOP
     case SC_PLAYERS:
         *title = "PLAYERS";
+        ui_fmt(opt[n++], 32, "FIGHT: %s", coop_fight() ? "YES" : "NO");
         ui_fmt(opt[n++], 32, "BACK");
         ui_fmt(info[0], 40, "PLAYER %d - YOU", coop_me());
         if (coop_ping() < 0) ui_fmt(info[1], 40, "NO OTHER PLAYER YET");
         else ui_fmt(info[1], 40, "PLAYER %d - PING %d MS", 3 - coop_me(), coop_ping());
-        ui_fmt(info[2], 40, "SHARED: BLOCKS AND THE CLOCK");
-        ui_fmt(info[3], 40, "NOT YET: ANIMALS, ITEMS, CHESTS");
+        ui_fmt(info[2], 40, "TO GIVE: USE ON THEM, THEY USE ON YOU");
+        ui_fmt(info[3], 40, "FIGHT NEEDS YES FROM BOTH");
         break;
 #endif
     case SC_DEAD:
@@ -648,7 +649,7 @@ static void list_select(int i)
         break;
     case SC_DEAD: respawn(); break;
 #ifdef LK_COOP
-    case SC_PLAYERS: menu_pop(); break;
+    case SC_PLAYERS: if (i == 0) coop_fight_toggle(); else menu_pop(); break;
 #endif
     case SC_BYE:                                       /* row i is the answer: 0 OK (none), then DW_LATE.. (DS_ on the second) */
         if (bye_q2) { diary_struggle(i); quit_to_title_fade(); break; }
