@@ -36,7 +36,7 @@ char new_name[8];                   /* the name of the world being made, space p
 #else
 #define MODE_ROWS 1                        /* START: the game is one loop, no creative choice (DESIGN.md) */
 #endif
-int list[64], nlist;                /* recipes (or creative items) shown */
+int list[64], nlist, nknown;        /* recipes (or creative items) shown; from nknown on: the next tools, not craftable */
 char race_msg[32];                  /* the answer of "check a friend's time" */
 static int wait_crops, wait_saplings;      /* growing in the world when the goodbye card opened */
 
@@ -89,6 +89,7 @@ static void build_list(void)
             if ((items[id].kind == K_BLOCK && id != CHEST_OPEN && id != BEDROCK && !(id >= BED_NX && id <= BED_NZ)) || id == I_PICK3 ||
                 id == I_SWORD3 || id == I_HOE || id == I_WATER_BUCKET || id == I_SEEDS || id == I_BREAD || id == I_APPLE || id == I_MUSHROOM || id == I_ROD)
                 list[nlist++] = id;
+        nknown = nlist;
         return;
     }
     for (int r = 0; r < nrecipes && nlist < 64; r++) {
@@ -96,6 +97,21 @@ static void build_list(void)
         if (!recipe_known(r)) continue;
         if ((station == ST_FURNACE) ? st == ST_FURNACE : st == ST_HAND || (station == ST_TABLE && st == ST_TABLE))
             list[nlist++] = r;
+    }
+    nknown = nlist;
+    if (station == ST_FURNACE) return;
+    /* Something to want: the pickaxe and the sword one tier above the best in the bag, last and greyed, with what each
+     * needs. Shown even before any of it was found, and at no table: it cannot be made from this entry. */
+    static const uint8_t ladder[2][4] = {{I_PICK1, I_PICK2, I_PICK3, I_PICK4}, {I_SWORD1, I_SWORD2, I_SWORD3, I_SWORD4}};
+    for (int l = 0; l < 2; l++) {
+        int t = 4;
+        while (t > 0 && !inv_count(ladder[l][t - 1])) t--;
+        for (int r = 0; t < 4 && r < nrecipes && nlist < 64; r++) {
+            if (recipes[r].out != ladder[l][t]) continue;
+            int k = 0;
+            while (k < nknown && list[k] != r) k++;
+            if (k == nknown) list[nlist++] = r;
+        }
     }
 }
 
@@ -131,7 +147,7 @@ static void enter(int s, int arg)
         build_list();
         if (!CREATIVE()) { cur = 0; for (int k = 0; k < nlist; k++) if (list[k] == st_cur[station]) cur = k; }
         scroll = cur / 9 > 2 ? cur / 9 - 2 : 0;
-        if (!nlist) area = 1;
+        if (CREATIVE() ? !nlist : !nknown) area = 1;
     }
 }
 
@@ -729,5 +745,5 @@ uint32_t menu_sig(void)
 size_t menus_ram(void)
 {
     return sizeof hand + sizeof trashed + sizeof st_cur + sizeof slot_m + sizeof slot_ok + sizeof shown + sizeof list + sizeof opt + sizeof info + sizeof E +
-           sizeof stack + sizeof race_msg + sizeof info_col + sizeof wait_crops * 2 + sizeof NP + 64;
+           sizeof stack + sizeof race_msg + sizeof info_col + sizeof wait_crops * 2 + sizeof NP + sizeof nknown + 64;
 }

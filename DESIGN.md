@@ -50,7 +50,7 @@ The game is learned from the world, not from text (HISTORY.md, Learned by playin
   tracks); the night's first growl comes from the darkest way.
 - **Told only after a try** (`/* answer */`: a pick too weak says so once the block has crumbled; the unlit trap at
   dawn) or **for a rule with no body** (`/* told: */`: the parents' time limit).
-- **Hints only when stuck**: none are left (the goal how-to line and the wonder arrow were cut). Recipes show by possession: once their result or an ingredient
+- **Hints only when stuck**: none are left (the goal how-to line and the wonder arrow were cut). The crafting screen also ends with the next pickaxe and sword above the best in the bag, greyed, with what each needs, so there is always something to want. Recipes otherwise show by possession: once their result or an ingredient
   is in the bag or the collection.
 - **Nothing lives only in a menu**: the player does not pause to look for features. D-pad down in play is the one
   guide: its marker goes to a star, a present, home, the start.

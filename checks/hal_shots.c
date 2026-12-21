@@ -77,8 +77,10 @@ static void step(uint16_t held, int8_t lx, int8_t ly, int8_t rx, int8_t ry)
 static void idle(int n) { while (n--) step(0, 0, 0, 0, 0); }
 static void tap(uint16_t b) { step(b, 0, 0, 0, 0); step(0, 0, 0, 0, 0); }
 
+#define CHECK(what, cond) do { bool ok_ = (cond); if (!ok_) fails++; printf("  %s: %s\n", what, ok_ ? "yes" : "NO  <-- FAIL"); } while (0)
 int main(int argc, char **argv)
 {
+    int fails = 0;
     if (argc > 1) dir = argv[1];
     mkdir(dir, 0755);
     runner_init();
@@ -337,8 +339,6 @@ int main(int argc, char **argv)
     printf("  boar out of the water: %s\n", bm->type == MOB_BOAR && bm->x >= (float)px0 + 5 ? "yes" : "NO  <-- FAIL");
 
     while (scr != SC_PLAY) tap(BTN_B);
-    int fails = 0;
-#define CHECK(what, cond) do { bool ok_ = (cond); if (!ok_) fails++; printf("  %s: %s\n", what, ok_ ? "yes" : "NO  <-- FAIL"); } while (0)
 
     /* the goodbye card, then the welcome back the next day: wheat and a sapling grow while away,
      * a pet is glad to see you */
@@ -579,6 +579,20 @@ int main(int argc, char **argv)
         start_world(2, MODE_SURVIVAL);
         idle(2);
         memset(P.inv, 0, sizeof P.inv);
+        {   /* the next tools are shown greyed before anything for them was found, and pressing one makes nothing */
+            extern int list[64], nlist, nknown;
+            inv_add(I_PICK2, 1);
+            menu_open(SC_INV, ST_TABLE);
+            bool iron = false, made = false;
+            for (int n = nknown; n < nlist; n++) iron |= recipes[list[n]].out == I_PICK3;
+            idle(12);
+            shot("55a-next-tools");
+            for (int n = 0; n < INV_N; n++) made |= P.inv[n].id == I_PICK3 && P.inv[n].n;
+            CHECK("the crafting screen shows the next pickaxe as something to want", iron && !made && scr == SC_INV);
+            tap(BTN_B);
+            idle(3);
+            memset(P.inv, 0, sizeof P.inv);
+        }
         for (int i = 0; i < 9; i++) hotbar_forget(i);
         P.sel = 0;                                      /* the cursor opens on it */
         P.inv[0] =(slot_t){I_PICK1, 1, (uint16_t)tool_max(I_PICK1)};

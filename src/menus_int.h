@@ -13,7 +13,7 @@ extern int hand_from;
 extern int8_t st_cur[3];                   /* each station's last recipe */
 extern int rename_slot;                    /* the world being renamed from CHOOSE A WORLD, else -1 */
 extern char new_name[8];                   /* the name of the world being made, space padded */
-extern int list[64], nlist;                /* recipes (or creative items) shown */
+extern int list[64], nlist, nknown;        /* recipes (or creative items) shown; from nknown on: the next tools */
 extern char race_msg[32];                  /* the answer of "check a friend's time" */
 void close_menu(void);
 int npets(void);

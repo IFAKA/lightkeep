@@ -39,7 +39,7 @@ static void craft_some(bool all)
         return;
     }
     int r = list[cur], made = 0;
-    while (can_craft(r) && inv_room(recipes[r].out) >= recipes[r].n && (all ? made < 64 : !made)) { craft(r); made++; }
+    while (cur < nknown && can_craft(r) && inv_room(recipes[r].out) >= recipes[r].n && (all ? made < 64 : !made)) { craft(r); made++; }
     if (!made) { sfx(SFX_NO); tally_ev(TE_CRAFT_NONE); trail(TK_CRAFT_NONE, recipes[r].out); return; }
     tally_ev(all ? TE_CRAFT_ALL : TE_CRAFT);
     sfx(SFX_CRAFT);
@@ -118,7 +118,7 @@ void inv_update(const input_t *in, int dx, int dy)
 static bool rec_ok(int k)                  /* recipe k of the list can be made now, and fits */
 {
     const recipe_t *r = &recipes[list[k]];
-    return can_craft(list[k]) && inv_room(r->out) >= r->n;
+    return k < nknown && can_craft(list[k]) && inv_room(r->out) >= r->n;
 }
 
 /* A recipe's cell: what it can make now in a green frame (with how many it
@@ -131,7 +131,7 @@ static void rec_cell(uint16_t *fb, int x, int y, int k, bool hi)
         return;
     }
     const recipe_t *r = &recipes[list[k]];
-    bool ok = can_craft(list[k]);
+    bool ok = k < nknown && can_craft(list[k]);
     kit_tile(fb, (rect_t){x, y, CELL, CELL}, hi ? KT_ON : ok ? KT_READY : KT_COLD);
     if (!ok) { kit_item(fb, x + 3, y + 3, r->out, KI_DIM); return; }
     kit_item(fb, x + 3, y + 3, r->out, KI_NORMAL);
@@ -148,10 +148,10 @@ static void draw_info(uint16_t *fb)
     if (area == 0 && nlist) {
         if (CREATIVE()) { kit_text(fb, INV_X + 10, y + 4, items[list[cur]].name, K_TEXT); return; }
         const recipe_t *r = &recipes[list[cur]];
-        bool ok = can_craft(list[cur]), room = inv_room(r->out) >= r->n;
+        bool ok = cur < nknown && can_craft(list[cur]), room = inv_room(r->out) >= r->n;
         char name[24];
         if (r->n > 1) ui_fmt(name, (int)sizeof name, "%d %s", r->n, items[r->out].name);
-        else ui_fmt(name, (int)sizeof name, "%s", items[r->out].name);
+        else ui_fmt(name, (int)sizeof name, cur < nknown ? "%s" : "NEXT: %s", items[r->out].name);
         kit_text(fb, INV_X + 10, y + 4, name, ok ? K_TEXT : K_MUTED);
         int right = INV_X + INV_W - 10;
         if (ok && !room) { kit_text_r(fb, right, y + 4, "BAG FULL", K_BAD); return; }
@@ -192,7 +192,7 @@ void draw_inv(uint16_t *fb)
     int used = 0, can = 0;
     for (int i = 0; i < INV_N; i++) used += P.inv[i].n > 0;
     if (area == 0 && !CREATIVE() && nlist) {
-        for (int k = 0; k < nlist; k++) can += can_craft(list[k]);
+        for (int k = 0; k < nlist; k++) can += k < nknown && can_craft(list[k]);
         ui_fmt(top, (int)sizeof top, "CAN MAKE %d", can);
     } else ui_fmt(top, (int)sizeof top, "BAG %d/%d", used, INV_N);
     kit_title(fb, (rect_t){INV_X, INV_Y, INV_W, INV_H}, head, top, area == 0 && can ? K_GOOD : used == INV_N ? K_BAD : K_MUTED);
