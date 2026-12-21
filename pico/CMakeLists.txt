@@ -43,6 +43,17 @@ endif()
 # Looser float math (no NaN or infinity handling, no strict order): less work per frame and 3.8 KB less RAM (TRIED.md).
 # world.c, climate.c and raft.c switch it off again (their top). -O3 does not fit with the screen. The Arm model builds carry the
 # same flag (Makefile).
+# Playing together over WiFi (src/coop.c): a Pico 2 W build with -DNET=ON -DPICO_BOARD=pico2_w (console-core PICO.md, "Network").
+option(LK_COOP "play together on the same WiFi (needs NET=ON)" OFF)
+if(LK_COOP)
+    foreach(t lightkeep lightkeep_bench lightkeep_measure)
+        if(TARGET ${t})
+            target_compile_definitions(${t} PRIVATE LK_COOP)
+            target_sources(${t} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/coop_time.c)
+        endif()
+    endforeach()
+endif()
+
 foreach(t lightkeep lightkeep_bench lightkeep_measure)
     if(TARGET ${t})
         target_compile_options(${t} PRIVATE -ffast-math)
