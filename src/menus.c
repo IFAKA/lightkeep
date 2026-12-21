@@ -59,7 +59,7 @@ static void refresh_slots(void)
 }
 
 /* A world's name: the one given, else WORLD n. out holds 9. */
-static void world_label(int slot, char *out)
+void world_label(int slot, char *out)
 {
     int n = 0;
     for (int i = 0; i < 8; i++) if (S.wname[slot][i]) out[n++] = S.wname[slot][i];
@@ -383,6 +383,9 @@ static int build_options(const char **title)
         *title = "";
         if (title_cont()) { char w[9]; world_label(shown[0], w); ui_fmt(opt[n++], 32, "CONTINUE: %s", w); }
         ui_fmt(opt[n++], 32, "PLAY");
+#ifdef LK_COOP
+        ui_fmt(opt[n++], 32, "JOIN A FRIEND");
+#endif
         ui_fmt(opt[n++], 32, "SETTINGS");
         if (S.limit_min) {
             uint32_t lim = S.limit_min * 60u + S.bonus_secs, used = S.play_day == svc_today() ? S.play_secs : 0;
@@ -480,7 +483,7 @@ static int build_options(const char **title)
         pause_act[n] = PA_RESUME; ui_fmt(opt[n++], 32, "RESUME");
         pause_act[n] = PA_PLACES; ui_fmt(opt[n++], 32, "PLACES");
 #ifdef LK_COOP
-        pause_act[n] = PA_PLAYERS; ui_fmt(opt[n++], 32, "PLAYERS");
+        pause_act[n] = PA_PLAYERS; ui_fmt(opt[n++], 32, "PLAY TOGETHER");
 #endif
         pause_act[n] = PA_SETTINGS; ui_fmt(opt[n++], 32, "SETTINGS");
         pause_act[n] = PA_QUIT; ui_fmt(opt[n++], 32, cur_slot <= 0 ? "QUIT" : quit_bare ? "QUIT WITHOUT SAVING" : "SAVE AND QUIT");
@@ -491,14 +494,32 @@ static int build_options(const char **title)
         break;
 #ifdef LK_COOP
     case SC_PLAYERS:
-        *title = "PLAYERS";
-        ui_fmt(opt[n++], 32, "FIGHT: %s", coop_fight() ? "YES" : "NO");
+        *title = "PLAY TOGETHER";
+        if (coop_mode() == COOP_OFF) {
+            ui_fmt(opt[n++], 32, "OPEN TO FRIENDS");
+            ui_fmt(info[0], 40, "A FRIEND ON YOUR WI-FI CAN JOIN");
+        } else if (coop_asked()) {
+            ui_fmt(opt[n++], 32, "LET THEM IN");
+            ui_fmt(opt[n++], 32, "SAY NO");
+            ui_fmt(info[0], 40, "A FRIEND ASKS TO JOIN");
+        } else {
+            ui_fmt(opt[n++], 32, "FIGHT: %s", coop_fight() ? "YES" : "NO");
+            if (coop_mode() == COOP_HOST) ui_fmt(opt[n++], 32, "CLOSE TO FRIENDS");
+            if (coop_ping() < 0) ui_fmt(info[0], 40, "WAITING FOR A FRIEND");
+            else ui_fmt(info[0], 40, "FRIEND HERE - PING %d MS", coop_ping());
+            ui_fmt(info[1], 40, "GIVE: BOTH USE ON EACH OTHER");
+            ui_fmt(info[2], 40, "FIGHT NEEDS YES FROM BOTH");
+        }
         ui_fmt(opt[n++], 32, "BACK");
-        ui_fmt(info[0], 40, "PLAYER %d - YOU", coop_me());
-        if (coop_ping() < 0) ui_fmt(info[1], 40, "NO OTHER PLAYER YET");
-        else ui_fmt(info[1], 40, "PLAYER %d - PING %d MS", 3 - coop_me(), coop_ping());
-        ui_fmt(info[2], 40, "GIVE: BOTH USE ON EACH OTHER");
-        ui_fmt(info[3], 40, "FIGHT NEEDS YES FROM BOTH");
+        break;
+    case SC_JOIN:
+        *title = "JOIN A FRIEND";
+        if (coop_mode() == COOP_SEEK) for (int k = 0; k < coop_found(); k++) ui_fmt(opt[n++], 32, "JOIN %s", coop_found_name(k));
+        ui_fmt(opt[n++], 32, "BACK");
+        if (coop_mode() == COOP_WAIT) ui_fmt(info[0], 40, "WAITING FOR THEIR YES");
+        else if (coop_mode() == COOP_OFF) ui_fmt(info[0], 40, "NOT CONNECTED. GO BACK AND TRY");
+        else if (!coop_found()) ui_fmt(info[0], 40, "LOOKING ON YOUR WI-FI...");
+        ui_fmt(info[1], 40, "THEY PAUSE: OPEN TO FRIENDS");
         break;
 #endif
     case SC_DEAD:
@@ -583,7 +604,12 @@ static void list_select(int i)
             i--;
         }
         if (i == 0) { if (play_time_up()) menu_open(SC_REST, 0); else menu_push(SC_SLOTS, 0); }
+#ifdef LK_COOP
+        if (i == 1) { coop_stop(); coop_seek(); menu_push(SC_JOIN, 0); }
+        if (i == 2) menu_push(SC_SETTINGS, 0);
+#else
         if (i == 1) menu_push(SC_SETTINGS, 0);
+#endif
         break;
     case SC_SLOTS:
         if (i < nshown) start_world_fade(shown[i], -1);
@@ -649,7 +675,16 @@ static void list_select(int i)
         break;
     case SC_DEAD: respawn(); break;
 #ifdef LK_COOP
-    case SC_PLAYERS: if (i == 0) coop_fight_toggle(); else menu_pop(); break;
+    case SC_PLAYERS:
+        if (coop_mode() == COOP_OFF) { if (i == 0) coop_open(); else menu_pop(); }
+        else if (coop_asked()) { if (i < 2) coop_answer(i == 0); if (i == 0) close_menu(); else if (i == 2) menu_pop(); }
+        else if (i == 0) coop_fight_toggle();
+        else { if (i == 1 && coop_mode() == COOP_HOST) coop_stop(); else menu_pop(); }
+        break;
+    case SC_JOIN:
+        if (coop_mode() == COOP_SEEK && i < coop_found()) coop_ask(i);
+        else { coop_stop(); menu_pop(); }
+        break;
 #endif
     case SC_BYE:                                       /* row i is the answer: 0 OK (none), then DW_LATE.. (DS_ on the second) */
         if (bye_q2) { diary_struggle(i); quit_to_title_fade(); break; }
@@ -669,7 +704,10 @@ static void list_back(void)
 {
     sfx(SFX_BACK);
     switch (scr) {
-    case SC_SLOTS: case SC_RACE: case SC_MODE: case SC_DELETE: case SC_SETTINGS: case SC_PARENT: case SC_PLAYERS:
+    case SC_SLOTS: case SC_RACE: case SC_MODE: case SC_DELETE: case SC_SETTINGS: case SC_PARENT: case SC_PLAYERS: case SC_JOIN:
+#ifdef LK_COOP
+        if (scr == SC_JOIN) coop_stop();
+#endif
         menu_pop();
         break;
     case SC_PAUSE: close_menu(); break;
@@ -790,6 +828,9 @@ uint32_t menu_sig(void)
     h = fnv(h, &NP, sizeof NP);
     h = fnv(h, race_msg, sizeof race_msg);
     h = fnv(h, &chosen_seed, sizeof chosen_seed);
+#ifdef LK_COOP
+    h ^= coop_menu_sig();
+#endif
     h = fnv(h, new_name, sizeof new_name);
     h = (h ^ places_sig()) * 16777619u;
     for (int i = 1; i < SVC_SLOTS; i++) h = (h ^ (slot_ok[i] ? slot_m[i].day + 7u * slot_m[i].mode : 0xFFu)) * 16777619u;

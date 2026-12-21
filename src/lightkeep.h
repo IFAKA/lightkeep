@@ -248,18 +248,6 @@ typedef struct {
 #endif
 
 /* ---------- each system's declarations: one header per file, named after it (keeps.c: keeps.h) ---------- */
-#ifdef LK_COOP                      /* coop.c: the two-player try */
-void coop_tick(void);
-void coop_block(int x, int y, int z, int b);
-bool coop_peer(float *x, float *y, float *z, float *yaw);
-uint32_t coop_sig(void);
-int coop_ping(void);
-void coop_fight_toggle(void);
-int coop_fight(void);
-uint16_t coop_press(uint16_t pressed, uint16_t held, float dx, float dy, float dz, float wall);
-int coop_me(void);                   /* 1 or 2, for the players screen */
-void coop_bot(int toggles);          /* the stress demo: walk, place and break */
-#endif
 #include "state.h"
 #include "world.h"
 #include "climate.h"
@@ -288,6 +276,35 @@ void coop_bot(int toggles);          /* the stress demo: walk, place and break *
 #include "tally.h"
 #include "dev.h"
 #include "measure.h"
+#ifdef LK_COOP                      /* coop.c: two players on one Wi-Fi */
+enum { COOP_OFF, COOP_HOST, COOP_SEEK, COOP_WAIT, COOP_GUEST };
+typedef struct { uint16_t has; int16_t hp, food; slot_t inv[INV_N]; } bag_t;   /* what the friend carries in this world */
+extern bag_t coop_bag;
+int  coop_mode(void);
+void coop_open(void);                /* this world is open to a friend */
+void coop_seek(void);                /* look for open worlds */
+void coop_stop(void);
+int  coop_found(void);
+const char *coop_found_name(int i);
+void coop_ask(int i);
+bool coop_asked(void);               /* someone waits for the host's yes */
+void coop_answer(bool yes);
+void coop_start(const meta_t *m, float x, float y, float z);   /* lightkeep.c: the friend's copy of the host's world */
+void coop_change(int x, int y, int z, int b);                  /* world.c: every block change */
+void coop_want_region(int rx, int rz);
+int  world_coop_region(int rx, int rz, int from, svc_change_t *out, int max);
+void world_coop_set(int x, int y, int z, int b);
+void coop_tick(void);
+bool coop_peer(float *x, float *y, float *z, float *yaw);
+uint32_t coop_sig(void);
+uint32_t coop_menu_sig(void);
+int coop_ping(void);
+void coop_fight_toggle(void);
+int coop_fight(void);
+uint16_t coop_press(uint16_t pressed, uint16_t held, float dx, float dy, float dz, float wall);
+int coop_me(void);                   /* 1 (host) or 2, for the players screen */
+void coop_bot(int toggles);          /* the stress demo: walk, place and break */
+#endif
 
 /* ---------- game flow and player (lightkeep.c) ---------- */
 extern int cur_slot;                       /* world slot being played, -1 = not saved */

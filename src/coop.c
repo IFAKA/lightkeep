@@ -1,109 +1,279 @@
 /*
- * coop.c - a first two-player link (LK_COOP builds only): both start the same world, send where they are and each
- * block they change over svc_net (UDP), and draw the other one. A try, not finished: a lost packet is not sent again,
- * a change far from the other player is dropped, and mobs and chests are not shared.
+ * coop.c - two players on one Wi-Fi (LK_COOP builds: the Mac game). One opens their world (pause, PLAY TOGETHER),
+ * the other picks JOIN A FRIEND on the title and is let in by a yes. The world stays the host's: the friend starts
+ * the same seed in a world with no slot and asks for each region's changes as its own window reaches it; every block
+ * change goes both ways and is sent again until the other says it came. svc_net (UDP). Mobs are not shared.
  * Give: use (right click) on the other with an item offers one; they use on you to take it (no popup to spam).
- * Fight: hits count only when both switched it on (the Players screen).
+ * Fight: hits count only when both switched it on.
  */
 #include "lightkeep.h"
 #ifdef LK_COOP
 #include "svc_net.h"
 #include <math.h>
-#include <stdlib.h>
 uint32_t hal_time_us(void);
 
 #define PORT 47000                 /* and PORT + 1: two copies on one computer */
-enum { M_POS = 1, M_BLOCK, M_TAKE, M_GIVE, M_HIT };
-typedef struct { uint32_t magic, id; int32_t type, b; float x, y, z, yaw; uint32_t sent, echo, held, tod, day; int32_t offer, fight, dur; uint32_t seq; } msg_t;   /* offer: the item held out; fight: fighting is on */
+#define MAGIC 0x4C4B4332u          /* "LKC2" */
+#define NCHG 100                   /* changes in one packet of a region */
+enum { M_FIND = 1, M_HERE, M_ASK, M_YES, M_NO, M_BYE, M_POS, M_BLOCK, M_ACK, M_TAKE, M_GIVE, M_HIT, M_WANT, M_REG, M_BAG };
+typedef struct { uint32_t magic, id, to; int32_t type, b; float x, y, z, yaw; uint32_t sent, echo, held, tod, day; int32_t offer, fight, dur; uint32_t seq; } msg_t;   /* to: whom it is for (0: anyone) */
+typedef struct { msg_t h; meta_t m; } yes_t;
+typedef struct { msg_t h; bag_t bag; } bagmsg_t;
+typedef struct { msg_t h; int16_t rx, rz; int32_t from, total, n; svc_change_t c[NCHG]; } reg_t;
+_Static_assert(sizeof(reg_t) <= NET_PKT_MAX && sizeof(yes_t) <= NET_PKT_MAX, "a message is one packet");
+
+bag_t coop_bag;                    /* (host) the friend's items in this world; save.c keeps them */
+static int mode;                   /* COOP_* */
+static bool got_bag;               /* (guest) the host sent what I carried last time: only then do I report what I carry */
 static int offer, offer_t, fight, looking;
 static uint32_t got_us, got_at;    /* the other's last send time, and when it came: echoed back for their ping */
 static int ping_ms = -1;
-#define MAGIC 0x4C4B4331u          /* "LKC1" */
-
-static uint32_t id;
-static int port, quiet, seen;      /* quiet: applying the other's block, do not send it back; seen: frames the peer stays drawn */
+static uint32_t id, mate, asker;   /* mate: the one playing with us; asker: waiting for the host's yes */
+static int port, quiet, seen, idle;    /* quiet: applying the other's block, do not send it back; seen: frames the peer stays drawn; idle: frames with nothing from the mate */
 static msg_t peer;
 static float sx, sy, sz, syaw;      /* where the other is drawn: eased toward `peer`, so a late or missing packet does not show */
 static float bot_turn;             /* the demo: the body the other sees turns, while this window keeps looking at them */
-static float home[3];              /* where this world started (the same for both): the demo's arena */
+static float home[3];              /* where the two met: the demo's arena */
+
+#define NFOUND 4
+static struct { uint32_t id; int age; char name[9]; } found[NFOUND];   /* open worlds heard on the network */
+
+#define NOUT 64
+static struct { msg_t m; bool on; int t; } out[NOUT];   /* block changes not yet answered: sent again */
+#define NWANT 48
+static struct { int16_t rx, rz; int32_t from; bool on; } want[NWANT];   /* (guest) regions still to come from the host */
 
 static void post(msg_t *m)
 {
     static uint32_t seq;
-    m->magic = MAGIC; m->id = id; m->seq = ++seq;
+    int n = m->type == M_YES ? (int)sizeof(yes_t) : m->type == M_BAG ? (int)sizeof(bagmsg_t) : m->type == M_REG ? (int)sizeof(reg_t) : (int)sizeof *m;
+    m->magic = MAGIC; m->id = id; if (m->type != M_BLOCK) m->seq = ++seq;
     for (int p = PORT; p <= PORT + 1; p++) {
-        svc_net_broadcast((uint16_t)p, m, sizeof *m);
-        if (p != port) svc_net_send(NET_IP(127, 0, 0, 1), (uint16_t)p, m, sizeof *m);
+        svc_net_broadcast((uint16_t)p, m, n);
+        if (p != port) svc_net_send(NET_IP(127, 0, 0, 1), (uint16_t)p, m, n);
     }
 }
+static void say(int type, uint32_t to) { msg_t m = {0}; m.type = type; m.to = to; post(&m); }
 
-void coop_block(int x, int y, int z, int b)
+static bool net_up(void)           /* join once, then take the first free port */
 {
-    if (!port || quiet || !in_world) return;
-    msg_t m = {0};
-    m.type = M_BLOCK; m.b = b; m.x = (float)x; m.y = (float)y; m.z = (float)z;
-    post(&m);
+    static bool joined;
+    if (port) return true;
+    if (!joined) { joined = true; svc_net_join(); }
+    if (svc_net_status() != NET_UP) return false;
+    port = svc_net_open(PORT) ? PORT : svc_net_open(PORT + 1) ? PORT + 1 : 0;
+    if (!port) return false;
+    id = (svc_net_ip() * 31u + (uint32_t)port) ^ (hal_time_us() << 8);
+    id |= 1u;
+    return true;
+}
+
+static void forget(void)
+{
+    mate = asker = 0; seen = 0; offer_t = 0; fight = 0; ping_ms = -1; got_us = 0; home[1] = 0; bot_turn = 0;
+    got_bag = false; memset(out, 0, sizeof out); memset(want, 0, sizeof want); memset(found, 0, sizeof found);
+}
+
+int coop_mode(void) { return mode; }
+void coop_open(void) { if (mode == COOP_OFF) { forget(); mode = COOP_HOST; } }
+void coop_seek(void) { if (mode == COOP_OFF) { forget(); mode = COOP_SEEK; } }
+void coop_stop(void)
+{
+    if (port && mate) say(M_BYE, mate);
+    mode = COOP_OFF; forget();
+}
+int coop_found(void) { int n = 0; while (n < NFOUND && found[n].id) n++; return n; }
+const char *coop_found_name(int i) { return found[i].name; }
+void coop_ask(int i)
+{
+    if (mode != COOP_SEEK || i >= coop_found()) return;
+    mate = found[i].id; mode = COOP_WAIT; idle = 0;
+    say(M_ASK, mate);
+}
+bool coop_asked(void) { return mode == COOP_HOST && asker; }
+
+static void welcome(void)          /* the host's yes, and what the friend needs to make the same world */
+{
+    yes_t y; memset(&y, 0, sizeof y);
+    y.h.type = M_YES; y.h.to = mate; y.h.x = P.x; y.h.y = P.y; y.h.z = P.z; y.m = M;
+    post(&y.h);
+    bagmsg_t g; memset(&g, 0, sizeof g); g.h.type = M_BAG; g.h.to = mate; g.bag = coop_bag;
+    post(&g.h);
+}
+void coop_answer(bool yes)
+{
+    if (!coop_asked()) return;
+    if (!yes) say(M_NO, asker);
+    else { mate = asker; idle = 0; home[0] = P.x; home[1] = P.y; home[2] = P.z; welcome(); }
+    asker = 0;
+}
+
+static void lost(const char *why)  /* the other is gone: the guest has no world without the host */
+{
+    int was = mode;
+    if (was == COOP_HOST) { mate = 0; seen = 0; fight = 0; memset(out, 0, sizeof out); }
+    else { mode = COOP_OFF; forget(); if (was == COOP_GUEST && in_world) quit_to_title_fade(); }
+    toast_now("PLAY TOGETHER", why);   /* answer */
+}
+
+void coop_change(int x, int y, int z, int b)   /* world.c: a block of this world changed (b as the change table holds it) */
+{
+    if (!mate || quiet || !in_world || (mode != COOP_HOST && mode != COOP_GUEST)) return;
+    static uint32_t seq;
+    int k = -1, old = 0;
+    for (int i = 0; i < NOUT; i++) {
+        if (out[i].on && (int)out[i].m.x == x && (int)out[i].m.y == y && (int)out[i].m.z == z) { k = i; break; }   /* the cell's newest only */
+        if (!out[i].on) k = i;
+        if (out[i].m.seq < out[old].m.seq) old = i;
+    }
+    if (k < 0) k = old;
+    msg_t *m = &out[k].m;
+    memset(m, 0, sizeof *m);
+    m->type = M_BLOCK; m->to = mate; m->b = b; m->x = (float)x; m->y = (float)y; m->z = (float)z; m->seq = ++seq;
+    out[k].on = true; out[k].t = 6;
+    post(m);
+}
+
+void coop_want_region(int rx, int rz)          /* world.c: the guest's window reached a region: ask the host for its changes */
+{
+    if (mode != COOP_GUEST) return;
+    int k = -1;
+    for (int i = 0; i < NWANT; i++) {
+        if (want[i].on && want[i].rx == rx && want[i].rz == rz) return;
+        if (!want[i].on && k < 0) k = i;
+    }
+    if (k >= 0) { want[k].rx = (int16_t)rx; want[k].rz = (int16_t)rz; want[k].from = 0; want[k].on = true; }
+}
+
+static void take_packet(const uint8_t *buf, int n)
+{
+    msg_t m; memcpy(&m, buf, sizeof m);
+    if (m.magic != MAGIC || m.id == id || (m.to && m.to != id)) return;
+    if (m.type == M_FIND) { if (mode == COOP_HOST && in_world && !mate) { msg_t h = {0}; h.type = M_HERE; h.to = m.id; char w[9]; if (cur_slot > 0) world_label(cur_slot, w); else strcpy(w, "A WORLD"); memcpy(&h.x, w, 8); post(&h); } return; }
+    if (m.type == M_HERE) {
+        if (mode != COOP_SEEK) return;
+        int k = 0;
+        while (k < NFOUND - 1 && found[k].id && found[k].id != m.id) k++;
+        found[k].id = m.id; found[k].age = 0; memcpy(found[k].name, &m.x, 8); found[k].name[8] = 0;
+        return;
+    }
+    if (m.type == M_ASK) {
+        if (mode == COOP_HOST && m.id == mate) welcome();                   /* (the yes was lost) */
+        else if (mode == COOP_HOST && !mate && in_world) { if (asker != m.id) toast_now("A FRIEND ASKS TO JOIN", "PAUSE, PLAY TOGETHER"); /* answer */ asker = m.id; }
+        return;
+    }
+    if (m.id != mate) return;                                               /* only the one we play with */
+    idle = 0;
+    static uint32_t last;       /* the same packet comes twice (broadcast and direct): take it once */
+    if (m.type != M_BLOCK && m.type != M_POS) { if (m.seq == last) return; last = m.seq; }
+    if (m.type == M_YES && mode == COOP_WAIT && n >= (int)sizeof(yes_t)) {
+        yes_t y; memcpy(&y, buf, sizeof y);
+        mode = COOP_GUEST;
+        quiet = 1; coop_start(&y.m, m.x, m.y, m.z); quiet = 0;          /* (quiet: what a new world plants at its start stays here) */
+        home[0] = m.x; home[1] = m.y; home[2] = m.z;
+    }
+    else if (m.type == M_BAG && n >= (int)sizeof(bagmsg_t)) {
+        bagmsg_t g; memcpy(&g, buf, sizeof g);
+        if (mode == COOP_HOST) coop_bag = g.bag;
+        else if (mode == COOP_GUEST && !got_bag) {
+            got_bag = true;
+            if (g.bag.has) { memcpy(P.inv, g.bag.inv, sizeof P.inv); P.hp = g.bag.hp; P.food = g.bag.food; }
+        }
+    }
+    else if (m.type == M_NO && mode == COOP_WAIT) lost("THEY SAID NO");
+    else if (m.type == M_BYE) lost("YOUR FRIEND LEFT");
+    else if (m.type == M_POS) {
+        uint32_t now = hal_time_us();
+        if (!seen) sx = m.x, sy = m.y, sz = m.z, syaw = m.yaw;
+        peer = m; seen = 3 * TARGET_FPS; got_us = m.sent; got_at = now;
+        if (m.echo) { int ms = (int)((now - m.echo - m.held) / 1000u); ping_ms = ping_ms < 0 ? ms : (ping_ms * 3 + ms) / 4; }
+        if (in_world && mode == COOP_GUEST && (M.day != m.day || (M.tod > m.tod ? M.tod - m.tod : m.tod - M.tod) > TARGET_FPS)) { M.day = m.day; M.tod = m.tod; }   /* one clock: the host's */
+    }
+    else if (m.type == M_BLOCK) {
+        if (!in_world) return;
+        quiet = 1; world_coop_set((int)m.x, (int)m.y, (int)m.z, m.b); quiet = 0;
+        msg_t a = {0}; a.type = M_ACK; a.to = mate; a.b = (int)m.seq; post(&a);
+    }
+    else if (m.type == M_ACK) { for (int i = 0; i < NOUT; i++) if (out[i].on && out[i].m.seq == (uint32_t)m.b) out[i].on = false; }
+    else if (m.type == M_WANT && mode == COOP_HOST && in_world) {
+        reg_t r; memset(&r, 0, sizeof r);
+        r.h.type = M_REG; r.h.to = mate; r.rx = (int16_t)(int)m.x; r.rz = (int16_t)(int)m.z; r.from = m.b;
+        r.total = world_coop_region(r.rx, r.rz, r.from, r.c, NCHG);
+        r.n = r.total - r.from; if (r.n > NCHG) r.n = NCHG;
+        if (r.n < 0) r.n = 0;
+        post(&r.h);
+    }
+    else if (m.type == M_REG && mode == COOP_GUEST && n >= (int)sizeof(reg_t) && in_world) {
+        reg_t r; memcpy(&r, buf, sizeof r);
+        for (int i = 0; i < NWANT; i++) {
+            if (!want[i].on || want[i].rx != r.rx || want[i].rz != r.rz || want[i].from != r.from) continue;
+            quiet = 1;
+            for (int j = 0; j < r.n && j < NCHG; j++) world_coop_set(r.rx * 32 + (r.c[j].xz & 31), r.c[j].y, r.rz * 32 + (r.c[j].xz >> 5), r.c[j].block);
+            quiet = 0;
+            want[i].from += r.n;
+            if (want[i].from >= r.total) want[i].on = false;
+        }
+    }
+    else if (m.type == M_TAKE) {
+        slot_t *s = &P.inv[P.sel];
+        if (offer_t && m.b == offer && s->n && s->id == offer) {
+            msg_t g = {0}; g.type = M_GIVE; g.to = mate; g.b = offer; g.dur = s->dur; post(&g);
+            if (!--s->n) *s = (slot_t){0};
+            offer_t = 0; toast_now("GIVEN", items[offer].name);
+        }
+    }
+    else if (m.type == M_GIVE) {
+        int i = 0;
+        while (i < INV_N && P.inv[i].n) i++;
+        if (m.dur && i < INV_N) P.inv[i] = (slot_t){(uint8_t)m.b, 1, (uint16_t)m.dur};   /* a tool keeps its wear */
+        else inv_add(m.b, 1);
+        toast_now("GOT", items[m.b].name);
+    }
+    else if (m.type == M_HIT) { if (fight && in_world) player_hurt(m.b, m.x, m.z, HC_BITE); }
 }
 
 void coop_tick(void)
 {
-    static uint32_t n;             /* joined once */
-    if (!port) {                   /* join, then take the first free port */
-        if (!n++) svc_net_join();
-        if (svc_net_status() != NET_UP) return;
-        port = svc_net_open(PORT) ? PORT : svc_net_open(PORT + 1) ? PORT + 1 : 0;
-        if (!port) return;
-        id = svc_net_ip() * 31u + (uint32_t)port;
-    }
-    if (in_world && !home[1]) { home[0] = P.x; home[1] = P.y; home[2] = P.z; }
+    if (mode == COOP_OFF || !net_up()) return;
+    static uint32_t n;
+    n++;
     svc_net_poll();
-    msg_t m;
-    while (svc_net_recv(&m, sizeof m, NULL, NULL) == (int)sizeof m) {
-        if (m.magic != MAGIC || m.id == id) continue;
-        static uint32_t last;       /* the same packet comes twice (broadcast and direct): take it once */
-        if (m.seq == last) continue;
-        last = m.seq;
-        if (m.type == M_POS) {
-            uint32_t now = hal_time_us();
-            if (!seen) sx = m.x, sy = m.y, sz = m.z, syaw = m.yaw;
-            peer = m; seen = 3 * TARGET_FPS; got_us = m.sent; got_at = now;
-            if (m.echo) { int ms = (int)((now - m.echo - m.held) / 1000u); ping_ms = ping_ms < 0 ? ms : (ping_ms * 3 + ms) / 4; }
-            if (in_world && port != PORT && (M.day != m.day || (M.tod > m.tod ? M.tod - m.tod : m.tod - M.tod) > TARGET_FPS)) { M.day = m.day; M.tod = m.tod; }   /* one clock: the first one's */
-        }
-        else if (m.type == M_TAKE) {
-            slot_t *s = &P.inv[P.sel];
-            if (offer_t && m.b == offer && s->n && s->id == offer) {
-                msg_t g = {0}; g.type = M_GIVE; g.b = offer; g.dur = s->dur; post(&g);
-                if (!--s->n) *s = (slot_t){0};
-                offer_t = 0; toast_now("GIVEN", items[offer].name);
-            }
-        }
-        else if (m.type == M_GIVE) {
-            int i = 0;
-            while (i < INV_N && P.inv[i].n) i++;
-            if (m.dur && i < INV_N) P.inv[i] = (slot_t){(uint8_t)m.b, 1, (uint16_t)m.dur};   /* a tool keeps its wear */
-            else inv_add(m.b, 1);
-            toast_now("GOT", items[m.b].name);
-        }
-        else if (m.type == M_HIT) { if (fight && in_world) player_hurt(m.b, m.x, m.z, HC_BITE); }
-        else if (in_world) { quiet = 1; set_block((int)m.x, (int)m.y, (int)m.z, m.b); quiet = 0; }
+    static union { uint8_t b[NET_PKT_MAX]; uint32_t align; } in;
+    for (int len; (len = svc_net_recv(in.b, sizeof in.b, NULL, NULL)) > 0;)
+        if (len >= (int)sizeof(msg_t)) take_packet(in.b, len);
+    if (mode == COOP_SEEK) {
+        if (n % 15 == 1) say(M_FIND, 0);
+        for (int i = 0; i < NFOUND; i++)
+            if (found[i].id && ++found[i].age > 3 * TARGET_FPS) { for (int j = i; j < NFOUND - 1; j++) found[j] = found[j + 1]; found[NFOUND - 1].id = 0; }
+        return;
     }
+    if (mode == COOP_WAIT) { if (n % 15 == 0) say(M_ASK, mate); if (++idle > 60 * TARGET_FPS) lost("NO ANSWER"); return; }
+    if (!in_world) { coop_stop(); return; }                  /* left the world: it closes */
     if (seen) seen--;
-    if (getenv("LK_BOT")) coop_bot(0);
+    if (mate && ++idle > 8 * TARGET_FPS) { lost("THE CONNECTION DROPPED"); return; }
+    if (!mate) return;
+    if (mode == COOP_GUEST && !got_bag && n % 15 == 0) say(M_ASK, mate);   /* (lost on the way: the host says it again) */
+    if (mode == COOP_GUEST && got_bag && n % TARGET_FPS == 0 && P.hp > 0) {             /* what I carry, kept in their world for next time */
+        bagmsg_t g; memset(&g, 0, sizeof g);
+        g.h.type = M_BAG; g.h.to = mate; g.bag.has = 1; g.bag.hp = (int16_t)P.hp; g.bag.food = (int16_t)P.food; memcpy(g.bag.inv, P.inv, sizeof g.bag.inv);
+        post(&g.h);
+    }
     if (seen) {
         float k = fabsf(peer.x - sx) + fabsf(peer.y - sy) + fabsf(peer.z - sz) > 4.0f ? 1.0f : 0.5f;   /* far: jump, do not slide */
         sx += (peer.x - sx) * k; sy += (peer.y - sy) * k; sz += (peer.z - sz) * k;
         syaw += remainderf(peer.yaw - syaw, 6.2831853f) * k;
     }
+    for (int i = 0; i < NOUT; i++) if (out[i].on && !--out[i].t) { out[i].t = 6; post(&out[i].m); }
+    if (mode == COOP_GUEST && n % 2 == 0)        /* one question a time: the answers fit the packet queue */
+        for (int i = 0; i < NWANT; i++)
+            if (want[i].on) { msg_t w = {0}; w.type = M_WANT; w.to = mate; w.x = (float)want[i].rx; w.z = (float)want[i].rz; w.b = want[i].from; post(&w); break; }
     if (offer_t && (!P.inv[P.sel].n || P.inv[P.sel].id != offer)) offer_t = 0;   /* put away: withdrawn */
     else if (offer_t) offer_t--;
-    if (in_world) {             /* every frame: 30 a second */
-        msg_t me = {0};
-        me.type = M_POS; me.x = P.x; me.y = P.y; me.z = P.z; me.yaw = P.yaw + bot_turn;
-        me.tod = M.tod; me.day = M.day; me.offer = offer_t ? offer : 0; me.fight = fight;
-        me.sent = hal_time_us() | 1u; me.echo = got_us; me.held = me.sent - got_at;
-        post(&me);
-    }
+    msg_t me = {0};             /* every frame: 30 a second */
+    me.type = M_POS; me.to = mate; me.x = P.x; me.y = P.y; me.z = P.z; me.yaw = P.yaw + bot_turn;
+    me.tod = M.tod; me.day = M.day; me.offer = offer_t ? offer : 0; me.fight = fight;
+    me.sent = hal_time_us() | 1u; me.echo = got_us; me.held = me.sent - got_at;
+    post(&me);
 }
 
 void coop_fight_toggle(void) { fight = !fight; }
@@ -120,14 +290,14 @@ uint16_t coop_press(uint16_t pressed, uint16_t held, float dx, float dy, float d
     uint16_t used = 0;
     if (held & BTN_L) used |= BTN_L;
     if (pressed & BTN_L) {
-        if (peer.offer) { msg_t m = {0}; m.type = M_TAKE; m.b = peer.offer; post(&m); }
+        if (peer.offer) { msg_t m = {0}; m.type = M_TAKE; m.to = mate; m.b = peer.offer; post(&m); }
         else if (P.inv[P.sel].n) { offer = P.inv[P.sel].id; offer_t = 10 * TARGET_FPS; toast_now("YOU OFFER", items[offer].name); }
     }
     if (fight && peer.fight && (held & BTN_R)) {
         used |= BTN_R;
         int id2 = P.inv[P.sel].n ? P.inv[P.sel].id : 0;
         if ((pressed & BTN_R) || P.atk_t >= weapon_charge(id2)) {
-            msg_t m = {0}; m.type = M_HIT; m.b = hit_damage(id2, P.atk_t); m.x = dx; m.z = dz; post(&m);
+            msg_t m = {0}; m.type = M_HIT; m.to = mate; m.b = hit_damage(id2, P.atk_t); m.x = dx; m.z = dz; post(&m);
             P.swing_t = 10; P.atk_t = 0; sfx(SFX_SWING);
         }
     }
@@ -172,7 +342,8 @@ uint32_t coop_sig(void)            /* what the view must be redrawn for: the oth
     if (!seen) return 0;
     return ((uint32_t)(int)(sx * 20) * 73856093u ^ (uint32_t)(int)(sy * 20) * 19349663u ^ (uint32_t)(int)(sz * 20) * 83492791u ^ (uint32_t)(int)(syaw * 32)) | 1u;
 }
+uint32_t coop_menu_sig(void) { return (uint32_t)mode * 31u + (uint32_t)coop_found() * 961u + (mate ? 7u : 0) + (asker ? 13u : 0) + (seen ? (uint32_t)ping_ms << 8 : 0) + (uint32_t)fight * 5u; }
 
 int coop_ping(void) { return seen ? ping_ms : -1; }
-int coop_me(void) { return port == PORT + 1 ? 2 : 1; }
+int coop_me(void) { return mode == COOP_GUEST ? 2 : 1; }
 #endif

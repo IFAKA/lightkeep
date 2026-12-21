@@ -16,6 +16,7 @@
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
 static int frames, mismatches, checks, fails;
 static const char *dir;
+static int early_x, early_y, early_z, listed, asked_at;
 
 uint32_t hal_time_us(void)
 {
@@ -60,7 +61,12 @@ static int run(int who)
     float sx = 0, sy = 0, sz = 0;
     for (int f = 0; f < 500; f++) {
         runner_step(in);
-        if (in_world && !sy) sx = P.x, sy = P.y, sz = P.z;
+        /* the real path: player 1 opens, player 2 looks, asks, is let in; the friend's world is the host's */
+        if (!who && in_world && coop_mode() == COOP_OFF) { coop_open(); CHECK(set_block((int)P.x, (int)P.y + 6, (int)P.z, COBBLE), "block before the friend came"); early_x = (int)P.x; early_y = (int)P.y + 6; early_z = (int)P.z; }
+        if (who && f == 5) { chosen_seed = 7; start_world(-1, MODE_SURVIVAL); menu_open(SC_TITLE, 0); menu_push(SC_JOIN, 0); coop_seek(); }      /* a world of its own first: the join must replace it */
+        if (who && coop_mode() == COOP_SEEK && coop_found()) { if (!listed) { listed = f; } if (f == listed + 3) { shot("join"); coop_ask(0); menu_open(SC_PLAY, 0); } }
+        if (!who && coop_asked()) { if (!asked_at) { asked_at = f; menu_open(SC_PAUSE, 0); menu_push(SC_PLAYERS, 0); } if (f == asked_at + 3) { shot("asked"); menu_open(SC_PLAY, 0); coop_answer(true); } }
+        if (in_world && (!who || coop_mode() == COOP_GUEST) && !sy) sx = P.x, sy = P.y, sz = P.z;
         usleep(10000);
         if (f == 60) {
             bx = (int)P.x + 1; by = (int)P.y + 3; bz = (int)P.z;
@@ -91,6 +97,10 @@ static int run(int who)
     CHECK(get(bx + !who, by, bz) == (who ? PLANKS : TORCH), "%d did not get the other's block", who);
     if (!who && coop_peer(&ex, &ey, &ez, &ew)) CHECK((ex - ax) * (ex - ax) + (ez - az) * (ez - az) > 0.25f, "the other's walk: %.2f %.2f to %.2f %.2f", ax, az, ex, ez);
     CHECK(coop_ping() >= 0 && coop_ping() < 500, "%d ping %d", who, coop_ping());
+    CHECK(coop_mode() == (who ? COOP_GUEST : COOP_HOST), "%d mode %d", who, coop_mode());
+    if (who) CHECK(cur_slot <= 0, "the friend's world has slot %d", cur_slot);
+    if (who) CHECK(get((int)sx, (int)sy + 6, (int)sz) == COBBLE || get((int)sx - 1, (int)sy + 6, (int)sz) == COBBLE || get((int)sx + 1, (int)sy + 6, (int)sz) == COBBLE, "the block built before joining did not come");
+    if (!who) CHECK(coop_bag.has && coop_bag.inv[P.sel].id == PLANKS, "the friend's items are not kept here: %d", coop_bag.has);
     CHECK(who == 0 || M.day >= 1, "clock");
     if (!who) shot("coop");
     /* stress, at the game's 30 frames a second: both walk, place and break (coop_bot); measure how the other moves here */
@@ -130,6 +140,12 @@ static int run(int who)
     menu_push(SC_PLAYERS, 0);
     for (int f = 0; f < 20; f++) { runner_step(in); usleep(10000); }
     if (!who) shot("players");
+    if (!who) { menu_open(SC_PAUSE, 0); menu_push(SC_JOIN, 0); for (int f = 0; f < 5; f++) runner_step(in); }
+    if (who) CHECK(M.seed == 42, "not the host's world: seed %u", (unsigned)M.seed);
+    /* the host quits: the friend goes back to the title */
+    menu_open(SC_PLAY, 0);
+    if (!who) { quit_to_title_fade(); for (int f = 0; f < 90; f++) { runner_step(in); usleep(20000); } }
+    else { int f = 0; while (in_world && f++ < 600) { runner_step(in); usleep(20000); } CHECK(!in_world && coop_mode() == COOP_OFF, "still in the world after the host quit (mode %d)", coop_mode()); }
     printf("player %d: ping %d ms, clock %u\n", who, coop_ping(), (unsigned)M.tod);
     printf("player %d: %d checks, %d failed\n", who, checks, fails);
     fflush(stdout);

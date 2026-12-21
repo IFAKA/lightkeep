@@ -105,7 +105,11 @@ static bool write_slot(int slot)           /* the slot: header, player, bag, gra
     h.h.hp = (int16_t)P.hp; h.h.food = (int16_t)P.food;
     memcpy(h.h.inv, P.inv, sizeof h.h.inv);
     if (!svc_save_open(slot)) return false;
-    if (!svc_save_write(&h, sizeof h) || !svc_save_write(graves, sizeof graves) || !guide_save() || !zero_old(136) || !sky_save() || !zero_old(388 + 28 + 1136 + 280 + 50) || !fish_save() || !eco_save() || !coat_save() || !raft_save() || !raid_save()) {
+    if (!svc_save_write(&h, sizeof h) || !svc_save_write(graves, sizeof graves) || !guide_save() || !zero_old(136) || !sky_save() || !zero_old(388 + 28 + 1136 + 280 + 50) || !fish_save() || !eco_save() || !coat_save() || !raft_save() || !raid_save()
+#ifdef LK_COOP
+        || !svc_save_write(&coop_bag, sizeof coop_bag)
+#endif
+        ) {
         svc_save_close();
         return false;
     }
@@ -241,6 +245,10 @@ bool load_world(int slot)
     uint8_t raid[4] = {0};
     if (n >= (pos += 4) && !svc_load_read(raid, 4)) raid[0] = 0;
     mobs_raid_set(raid[0], raid + 1);
+#ifdef LK_COOP
+    memset(&coop_bag, 0, sizeof coop_bag);
+    if (n >= (pos += sizeof coop_bag) && !svc_load_read(&coop_bag, sizeof coop_bag)) coop_bag.has = 0;
+#endif
     M = h.m;
     if (!IS_CREATIVE(MODE_CREATIVE) && M.mode == MODE_CREATIVE) M.mode = MODE_SURVIVAL;   /* a creative save in a build without it: played as survival */
     world_reset(M.seed);                   /* clears the table */

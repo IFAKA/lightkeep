@@ -638,6 +638,9 @@ void start_world(int slot, int mode)
     }
     M.daily_day = mode == MODE_DAILY ? today : 0;
     world_reset(seed);
+#ifdef LK_COOP
+    memset(&coop_bag, 0, sizeof coop_bag);
+#endif
     reset_player();
     world_spawn(&P.x, &P.y, &P.z);
     P.yaw = world_spawn_yaw();                             /* facing the tree the start was chosen for (PLAN 19.8) */
@@ -692,6 +695,20 @@ void start_world(int slot, int mode)
     else if (mode == MODE_DAILY) toast("TODAY'S RACE: GO!", "GET AN IRON PICKAXE");
     /* survival: no word on day 1; the world is the first thing said (PLAN.md, learned by playing) */
 }
+
+#ifdef LK_COOP
+/* The friend's copy of the host's world: the same seed in a world with no slot (never saved), where the host stands. */
+void coop_start(const meta_t *m, float x, float y, float z)
+{
+    chosen_seed = m->seed;
+    start_world(-1, MODE_SURVIVAL);
+    uint32_t seed = M.seed;
+    M = *m;
+    M.seed = seed; M.mode = MODE_SURVIVAL;
+    P.x = x; P.y = y; P.z = z; P.vy = 0;
+    show_world();
+}
+#endif
 
 static void load_title_world(void)
 {
@@ -1811,6 +1828,9 @@ void game_update(const input_t *in)
     frame++;
 #ifdef LK_DEV
     dev_frame();
+#endif
+#ifdef LK_COOP
+    coop_tick();
 #endif
 #ifdef LK_AUTO_TICK
     LK_AUTO_TICK;                          /* (tests, scenes.sh) any statements each update, with `frame` and `in` */

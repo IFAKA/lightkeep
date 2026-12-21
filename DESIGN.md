@@ -574,7 +574,7 @@ A block is its material plus the state of its spot, not one fixed picture. A col
   old pit without the cut text; the time to each first (the trail has it); what a player does with no goals shown.
 - **Real play only**: balance and pacing.
 - An artist's hand on the art; a trademark check on the name; button remapping; text size on the real screen.
-- Two players: a first try, developer only (`make sdl-lk-coop`, two copies on one network): same world, each sees the other and
+- Two players on one Wi-Fi (same network only; PLAY TOGETHER): the host plays their world, pauses, PLAY TOGETHER, OPEN TO FRIENDS. The friend picks JOIN A FRIEND on the title, then the world; the host says yes (LET THEM IN) to each person. The world is the host's: the friend gets its seed and changes and the host saves what the friend builds. The friend's items and health in that world are kept in the host's save, so nothing moves between worlds; the friend's own saves are not touched. A lost block message is sent again. When the host quits, the friend is back at the title. Items are given only if the other takes them (use on them), hits only when both set FIGHT: YES. The ping is in the menu. Not shared yet: animals, monsters, chests. Not tried: a Pico 2 W, a real Wi-Fi between two computers; play over the internet is not built.
   their block changes. The clock follows the first copy, and the pause menu has a Players list with the ping (there and back, ms). Use on the other with an item offers one, and their use on you takes it; hits count only when both set FIGHT: YES. Not shared: mobs, chests; a lost packet is not sent again. The Pico 2 W is not tried.
 - The card game (games/cards/) follows the current game; rebuild it when the game changes.
 

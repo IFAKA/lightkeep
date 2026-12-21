@@ -1356,7 +1356,14 @@ bool edits_nostore;                        /* the last region save was refused (
 
 /* Every change to an edit goes through here or edit_changed: the next save writes what changed. */
 uint32_t edits_changes;                                /* every change to the table since start: the autosave sees the world move (lightkeep.c autosave_tick) */
-void edit_changed(const edit_t *e) { int i = (int)(e - edits); bit_put(edirty, i, true); edits_changes++; }
+void edit_changed(const edit_t *e)
+{
+    int i = (int)(e - edits); bit_put(edirty, i, true); edits_changes++;
+#ifdef LK_COOP
+    if (coop_mode() == COOP_GUEST) bit_put(edirty, i, false);   /* the host holds it: this copy may be forgotten and asked for again */
+    coop_change(edit_x(e), e->y, edit_z(e), e->b);
+#endif
+}
 bool edit_dirty(int i) { return bit_get(edirty, i); }
 
 #define RS_CHUNK 64
@@ -1603,6 +1610,9 @@ static void region_load(int rx, int rz)
     stream_end();
     if (nrload == RL_N) { memmove(rload, rload + 1, sizeof rload - sizeof rload[0]); nrload--; }
     rload[nrload].rx = (int16_t)rx; rload[nrload].rz = (int16_t)rz; rload[nrload].ovf = false; memset(rload[nrload].built, 0, sizeof rload[nrload].built); nrload++;
+#ifdef LK_COOP
+    coop_want_region(rx, rz);
+#endif
     if (!ew || !svc_region_open(ew, rx, rz)) return;
     svc_change_t s[RS_CHUNK];
     bool ovf = false;
@@ -1743,6 +1753,42 @@ static int region_save(int rx, int rz)
     }
     return -1;
 }
+
+#ifdef LK_COOP
+/* The changes of a region as they are now (flash, with the table over it), for the friend: entries [from, from + max) into out; returns how many there are. */
+int world_coop_region(int rx, int rz, int from, svc_change_t *out, int max)
+{
+    int k = 0;
+    stream_end();
+    if (ew && svc_region_open(ew, rx, rz)) {
+        svc_change_t s[RS_CHUNK];
+        for (int n; (n = svc_region_next(s, RS_CHUNK)) > 0;)
+            for (int j = 0; j < n; j++) {
+                int x = rx * 32 + (s[j].xz & 31), z = rz * 32 + (s[j].xz >> 5);
+                if (edit_find(x, s[j].y, z) || tombed(x, s[j].y, z)) continue;
+                if (k >= from && k < from + max) out[k - from] = s[j];
+                k++;
+            }
+    }
+    for (int i = 0; i < nedits; i++) {
+        const edit_t *e = &edits[i];
+        if (edit_x(e) >> 5 != rx || edit_z(e) >> 5 != rz) continue;
+        if (k >= from && k < from + max) out[k - from] = (svc_change_t){(uint16_t)((edit_z(e) & 31) * 32 + (edit_x(e) & 31)), e->y, e->b};
+        k++;
+    }
+    return k;
+}
+
+/* The friend's change: shown if its column is in the window, else only kept in the table. */
+void world_coop_set(int x, int y, int z, int b)
+{
+    if (y < 0 || y >= WH) return;
+    if (in_window(x, z) && set_block(x, y, z, edit_block(b))) {
+        edit_t *e = edit_find(x, y, z);                      /* (a door's state, a wall torch: the code itself) */
+        if (e && e->b != b) { e->b = (uint8_t)b; edit_changed(e); }
+    } else edit_set(x, y, z, blk_kept(b));
+}
+#endif
 
 static void window_regions_read(void)      /* after every clean change was forgotten for room: the window's regions again */
 {
@@ -2749,9 +2795,6 @@ bool set_block(int x, int y, int z, int b)
     }
     world_ver++;
     water_wake(x, y, z, old, b);
-#ifdef LK_COOP
-    coop_block(x, y, z, b);
-#endif
     return true;
 }
 
