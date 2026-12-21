@@ -142,6 +142,18 @@ static int first_night(int seed)
     return bites;
 }
 
+/* that a wall held is kept: saved, another world played, loaded again (PLAN 20) */
+static bool held_kept(void)
+{
+    runner_init(); chosen_seed = 3; start_world(1, MODE_SURVIVAL); toast_clear();
+    mobs_raid_set(2);
+    bool saved = save_world(1);
+    start_world(2, MODE_SURVIVAL);
+    bool fresh = !mobs_raid_held();
+    start_world(1, -1);
+    return saved && fresh && mobs_raid_held() == 2;
+}
+
 static void play(run_t *r, int policy, int seed, bool wolves)
 {
     memset(r, 0, sizeof *r);
@@ -314,6 +326,7 @@ static void report(const char *label, bool checked, int lands, int seed0, bool w
     { int got = 0; for (int s = 1; s <= 10; s++) got += first_night(s) > 0;
       printf("first night, nothing built: the wild wheat by the start was bitten in %d of 10 lands\n", got);
       CHECK(got >= 7, "%s first night: the wild wheat was bitten in %d of 10 lands (at least 7)", label, got); }
+    CHECK(held_kept(), "%s that a wall held is saved and loaded, and a new world starts without it", label);
     printf("outcome (crops a raider ate, a share of the ripe at the dusks): rich+wall loses a smaller share than rich in %d of %d lands (%d crops against %d)\n", wall_better, lands, wall_lost, rich_lost);
 
     int mets[64], nm = 0;

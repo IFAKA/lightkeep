@@ -20,9 +20,8 @@ bool wild_rest = true;
 
 #define FLEE_FIRE 10                                       /* a grazer runs from a fire this many blocks off */
 
-static void raid_clear(void);
 static bool nh_was, nh_open;                /* last frame was night; a night began in this world and has not ended (its dawn card is owed) */
-void mobs_clear(void) { memset(mobs, 0, sizeof mobs); nh_was = nh_open = false; raid_clear(); }
+void mobs_clear(void) { memset(mobs, 0, sizeof mobs); nh_was = nh_open = false; }
 
 const char *mob_name(int type) { return type == MOB_BOAR ? "BOAR" : type == MOB_OWL ? "OWL" : type == MOB_FOX ? "FOX" : "BUNNY"; }
 
@@ -109,7 +108,8 @@ bool mobs_clear_door(float x0, float y0, float z0, float x1, float y1, float z1,
 /* The jumper (PLAN 20 step 4): once a wall has held a rabbit off the field (1), the boars come from the next night (2).
    A boar hops one block, so the answer to it is a wall two high. Not saved: after a reload the wall must hold again. */
 static uint8_t raid_held, raid_boar;                            /* raid_boar: a boar ate tonight */
-static void raid_clear(void) { raid_held = raid_boar = 0; }
+int mobs_raid_held(void) { return raid_held; }
+void mobs_raid_set(int held) { raid_held = held == 1 || held == 2 ? (uint8_t)held : 0; raid_boar = 0; }   /* a new or loaded world */
 static bool mob_walled(const mob_t *m, float x, float z)
 {
     if (m->type != MOB_BUNNY || m->pet) return false;

@@ -453,7 +453,7 @@ Once a wall has held a rabbit off, the boars come from the next night: a boar ho
 Sleeping does not skip it: at waking, ripe crops near the bed are bitten unless a wall stands on all four sides.
 The first night needs no farm: a new survival world has a short row of ripe wild wheat 7 to 14 blocks from the start
 (flat bare ground; rough ground takes three), and at dusk a ripe field with you near and no rabbit at it draws one in
-(a boar too once a wall has held), never inside your wall. build/loop: bitten on the first night in 9 of 10 lands.
+(a boar too once a wall has held; the save keeps that), never inside your wall. build/loop: bitten on the first night in 9 of 10 lands.
 
 Water by the weather and the moon (climate.c, world.c, milestone 16): a river's reach (64 blocks) rises over its
 low banks after wet days (the soil's past 3 days of rain) and falls off its shallow bed in a dry spell. The tide: on

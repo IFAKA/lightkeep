@@ -533,6 +533,7 @@ static uint32_t start_seed(int mode)
 
 void start_world(int slot, int mode)
 {
+    mobs_raid_set(0);                                      /* (a loaded world sets its own) */
     go_t = 0; go_prep = false;
     hal_before_stall();                                    /* the sound queue full: the load stops the frame ~60 ms */
     arrive_t = ARRIVE_F;

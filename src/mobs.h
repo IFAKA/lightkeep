@@ -69,6 +69,8 @@ bool mob_unseen(const mob_t *o);                 /* out of your sight: far, off 
 int  mob_slot(int need);
 extern bool wild_rest;                     /* more grazers out than the hour holds: one goes to rest (mobs.c); tests that place their own: false */
 void mobs_clear(void);
+int mobs_raid_held(void);                          /* did a wall hold a raider yet (PLAN 20): kept in the save */
+void mobs_raid_set(int held);
 void mobs_update(uint32_t frame);
 bool mob_old(const mob_t *m);                     /* a wild bunny or boar grown old (pad4 2): grey, slow, resting */
 bool mob_young(const mob_t *m);                   /* a wild bunny or boar born this spring (pad4) */
