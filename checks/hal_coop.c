@@ -110,7 +110,7 @@ static int run(int who)
             px = ox; pz = oz;
         }
         if (ms < 33) usleep((useconds_t)((33 - ms) * 1000));
-        if (f == 200 && !who) shot("stress");
+        if (!who && f % 45 == 0 && f >= 90 && f <= 225) { char n[12]; snprintf(n, sizeof n, "side%d", f / 45 - 1); shot(n); }
     }
     /* the other's row must be here as it was built: 40 toggles leave cells 0..19 placed, then all broken */
     int cx = (int)floorf(sx), cy = (int)sy + 3, cz = (int)floorf(sz), left = 0, mine = 0;

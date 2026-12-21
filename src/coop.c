@@ -24,6 +24,7 @@ static uint32_t id;
 static int port, quiet, seen;      /* quiet: applying the other's block, do not send it back; seen: frames the peer stays drawn */
 static msg_t peer;
 static float sx, sy, sz, syaw;      /* where the other is drawn: eased toward `peer`, so a late or missing packet does not show */
+static float bot_turn;             /* the demo: the body the other sees turns, while this window keeps looking at them */
 static float home[3];              /* where this world started (the same for both): the demo's arena */
 
 static void post(msg_t *m)
@@ -98,7 +99,7 @@ void coop_tick(void)
     else if (offer_t) offer_t--;
     if (in_world) {             /* every frame: 30 a second */
         msg_t me = {0};
-        me.type = M_POS; me.x = P.x; me.y = P.y; me.z = P.z; me.yaw = P.yaw;
+        me.type = M_POS; me.x = P.x; me.y = P.y; me.z = P.z; me.yaw = P.yaw + bot_turn;
         me.tod = M.tod; me.day = M.day; me.offer = offer_t ? offer : 0; me.fight = fight;
         me.sent = hal_time_us() | 1u; me.echo = got_us; me.held = me.sent - got_at;
         post(&me);
@@ -151,6 +152,7 @@ void coop_bot(int toggles)
     float a = (float)f * 0.04f + (float)me * 3.14159f;
     P.x = (float)cx + 0.5f + fcos(a) * 2.5f; P.z = (float)cz + 0.5f + fsin(a) * 2.5f; P.y = (float)cy + 1.0f; P.vy = 0;
     P.yaw = atan2f(peer.z - P.z, peer.x - P.x); P.pitch = -0.2f;
+    bot_turn = (float)f * 0.035f;          /* a full turn in 6 s */
     int k = f / 6 - 5;
     if (f % 6 == 0 && k >= 0 && (!toggles || k < toggles)) {
         int i = k % 20;                     /* a ring of 20 cells, 5 blocks out */
