@@ -22,7 +22,7 @@ On a real Pico 2, over one night: the slowest 1 frame in 100 took 32.9 ms (30 fp
    In the world click the window to capture the mouse. Closing the window saves (`./saves/`).
    If the window opens but takes no keys or clicks (a program started from a terminal or tmux can get such a window),
    start it as a real macOS app instead: `make sdl-lk && ./play-mac.sh`.
-   On a real Pico 2 on USB with no screen: flash the `-DLINK=ON` build once (console-core PICO.md, "Play over USB"), then `./play-mac.sh pico`.
+   On a real Pico 2 on USB with no screen: flash the `-DLINK=ON` build once (console-core PICO.md, "Play over USB"), then `./play-mac.sh --pico`.
 3. Test: `make test-lk` (all checks in parallel, passes cached). Screens of a scripted session: `make shots && build/shots /tmp/s`.
 
 In the game: wood, a crafting table, then wood, stone and iron tools. Torches, a furnace, farming, pets, fishing, a raft,
