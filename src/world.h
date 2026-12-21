@@ -394,6 +394,7 @@ int  world_overgrow(int years, int *grass, int *moss);   /* those years on the p
 bool farm_wet(int x, int y, int z);           /* water within 4 blocks of a farmland (y its cell): wet farmland ripens a crop in 60 s, dry in 120 */
 #define AWAY_YEAR_D 28                      /* real days away for a world year to pass (a month: Animal Crossing's weeds and roaches) */
 #define AWAY_MAX    20                      /* world years at most for one return (a quarter of the ages' swing) */
+int world_ripe_near(int x, int y, int z, int r, int *cx, int *cz);   /* ripe crops at height y within r: how many; the nearest one */
 void world_crops_take(int *ripe);           /* crops that ripened since the last call (the dawn card); then zero */
 void world_waiting(int *crops, int *saplings);   /* growing now: crops anywhere, saplings in the window */
 size_t world_ram(void);

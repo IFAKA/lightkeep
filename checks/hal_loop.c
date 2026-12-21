@@ -219,7 +219,7 @@ static void report(const char *label, bool checked, int lands, int seed0, bool w
     for (int p = 0; p < NPOL; p++) {                             /* the siege's own: nights at the food (no town), what was eaten */
         int camps = 0, ate = 0, crp = 0;
         for (int s = 0; s < lands; s++) { run_t *r = &R[p][s]; camps += r->camps; ate += r->ate; crp += r->crop_put; }
-        printf("%-10s at your food (the siege, no town): camp nights %d of %d; crops eaten %d times (%.2f a night), %.0f%% of the %d ripe at the dusks (a bitten crop is CROP0 and regrows in minutes)\n",
+        printf("%-10s at your food (the siege, no town): camp nights %d of %d; crops eaten %d times (%.2f a night), %.0f%% of the %d ripe at the dusks (a bitten crop drops a step and ripens again in minutes)\n",
                pname[p], camps, nights_run[p], ate, (double)ate / nights_run[p], crp ? 100.0 * ate / crp : 0.0, crp);
     }
     { int ar = 0, ad = 0, pr = 0, pd = 0, nr = 0, nd = 0;           /* the den cleared against not, paired by land: what a cleared den does to raids on the farm */
@@ -231,6 +231,9 @@ static void report(const char *label, bool checked, int lands, int seed0, bool w
     CHECK(uncaused == 0, "%s: %d creature-frames of a kind no cell makes (a Gloom)", label, uncaused);
     CHECK(early == 0, "%s: %d bites came with no watch and follow before them", label, early);
 
+    int rich_ate = 0, lean_ate = 0;
+    for (int i = 0; i < lands; i++) { rich_ate += R[P_RICH][i].ate; lean_ate += R[P_LEAN][i].ate; }
+    CHECK(lean_ate > 0 && rich_ate > lean_ate, "%s raiders (PLAN 20 step 1): a rich farm loses %d crops, a lean one %d (more on the rich, and not zero)", label, rich_ate, lean_ate);
     /* the answers: rich+wall against rich, paired by land: the share of the ripe crops a raider ate */
     int wall_better = 0, wall_lost = 0, rich_lost = 0;
     for (int s = 0; s < lands; s++) {

@@ -441,6 +441,11 @@ water within 4 blocks (the farmland looks dark and rich) ripens in 60 s on avera
 rain, season, frozen ground or tired soil, and a crop never wilts, rots or drowns; a ripe crop stays ripe. A harvest gives
 the wheat and 1-2 seeds, and the flowers' and bees' extra (below) (build/farm).
 
+Raiders (PLAN 20 step 1, mobs.c raid): at night a wild rabbit that sees 2 or more ripe crops within 10 blocks, at its own
+height, hops to the nearest and bites it down one step, so it ripens again. At most 3 bites a night between them all, and
+the last ripe one in sight is left: never the whole field. Being near or a fire still sends it off first. Nothing keeps
+them out yet: a rabbit hops a one-block wall (build/loop: a field of 8 loses more than one of 2).
+
 Water by the weather and the moon (climate.c, world.c, milestone 16): a river's reach (64 blocks) rises over its
 low banks after wet days (the soil's past 3 days of rain) and falls off its shallow bed in a dry spell. The tide: on
 days near new and full moon (the real date's) the sea's edge stands a block up twice a day, when the moon is over or

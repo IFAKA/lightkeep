@@ -3132,6 +3132,20 @@ bool farm_wet(int x, int y, int z)
 #define CROP_BEAT 40
 static uint8_t crop_ripe;                                  /* crops that ripened since the last world_crops_take */
 void world_crops_take(int *ripe) { *ripe = crop_ripe; crop_ripe = 0; }
+int world_ripe_near(int x, int y, int z, int r, int *cx, int *cz)
+{
+    int n = 0, best = 2 * r * r + 1;
+    for (int i = 0; i < nedits; i++) {
+        const edit_t *e = &edits[i];
+        if (e->b != CROP2 || (int)e->y != y) continue;
+        int dx = edit_x(e) - x, dz = edit_z(e) - z;
+        if (dx < -r || dx > r || dz < -r || dz > r) continue;
+        n++;
+        if (dx * dx + dz * dz < best) { best = dx * dx + dz * dz; *cx = x + dx; *cz = z + dz; }
+    }
+    return n;
+}
+
 void world_tick(uint32_t frame)
 {
     water_tick(frame);

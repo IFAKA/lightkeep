@@ -212,6 +212,24 @@ bool mob_unseen(const mob_t *o)
 
 static bool mob_grazer(const mob_t *m) { return (m->type == MOB_BUNNY || m->type == MOB_BOAR) && !m->pet; }
 
+/* The farm's raiders (PLAN 20 step 1): at night a rabbit heads for a ripe crop it can see and bites it down one step.
+   RAID_NIGHT bites a night between them all, and the last ripe one in sight is left: never the whole field. */
+#define RAID_SEE   10
+#define RAID_NIGHT 3
+static uint8_t raid_n;                                          /* bites tonight */
+static void raid(mob_t *m)
+{
+    int x = ffloor(m->x), y = ffloor(m->y + 0.1f), z = ffloor(m->z), cx = x, cz = z;
+    if (raid_n >= RAID_NIGHT || world_ripe_near(x, y, z, RAID_SEE, &cx, &cz) < 2) return;
+    if (get(x, y, z) == CROP2) {
+        set_block(x, y, z, CROP1); fx_break(x, y, z, CROP2); trail(TK_NIGHT, 126);
+        raid_n++; m->cd = 90; m->mx = m->mz = 0; m->think = 90;
+        return;
+    }
+    float dx = cx + 0.5f - m->x, dz = cz + 0.5f - m->z, inv = isqrt_f(dx * dx + dz * dz + 0.001f);
+    m->mx = dx * inv; m->mz = dz * inv; m->think = 16;
+}
+
 int mob_need(const mob_t *m)
 {
     if (m->pet) return MN_PET;
@@ -1124,7 +1142,7 @@ void mobs_update(uint32_t frame)
     int rain = climate_wet();
     if (mood.night != nh_was) {                                /* a night begins: its number; it ends: how it went (TK_HARM 4) */
         if (mood.night) {
-            nh_night_n = (uint8_t)(M.day > 255 ? 255 : M.day); nh_bites = nh_lit = dv_bites = 0; nh_met = dv_came = false; nh_open = true;
+            nh_night_n = (uint8_t)(M.day > 255 ? 255 : M.day); nh_bites = nh_lit = dv_bites = 0; nh_met = dv_came = false; nh_open = true; raid_n = 0;
             dv_night = dv_pick();
             if (dv_night) { sfx(SFX_RUMBLE); fx_break(ffloor(P.x), ffloor(P.y) - 1, ffloor(P.z), GRAVEL); trail(TK_HARM, 1 | DV_TK); }   /* the sign: the ground rumbles, dust rises at your feet */ int r; world_crops_take(&r); }
         else if (nh_open && P.hp > 0 && !CREATIVE() && S.nights != NIGHTS_NONE) { nh_open = false; dawn_card(); }
@@ -1241,6 +1259,7 @@ void mobs_update(uint32_t frame)
                 if (rain >= SHELTER_RAIN && !wet && shelter(m)) m->think = 30;
             }
             if (rain < SHELTER_RAIN) m->best = 0;
+            if (m->type == MOB_BUNNY && mood.night && !wet && !m->cd && (frame + (uint32_t)i) % 8 == 0) raid(m);
             wx = m->mx; wz = m->mz; sp = (m->type == MOB_BUNNY ? 0.03f : 0.035f) * kind_speed(m->type, gene_of(m)) * (mob_old(m) ? 0.5f : 1.0f);
             if (m->type == MOB_BOAR && !m->dying && hash4((int)frame, i, 2, 96) % 420 == 0)   /* a content grunt now and then, lower than its hurt one */
                 call(m, -4);
@@ -1373,4 +1392,4 @@ uint32_t mobs_sig(void)
     return h;
 }
 
-size_t mobs_ram(void) { return sizeof mobs + sizeof mobs_calls + sizeof tension + sizeof hunt_stage + sizeof hunt_n + sizeof hunt_pack + sizeof hunt_seen + sizeof rain_night + sizeof moon_night + sizeof wave_log + sizeof wave_hold + sizeof nh_night_n + sizeof nh_bites + sizeof nh_lit + sizeof nh_met + sizeof nh_was + sizeof nh_open + sizeof nh_wait + sizeof nh_had + sizeof night_hunt + sizeof dv_ear + sizeof dv_night + sizeof dv_came + sizeof dv_bites + sizeof mobs_delver_force; }
+size_t mobs_ram(void) { return sizeof mobs + sizeof mobs_calls + sizeof tension + sizeof hunt_stage + sizeof hunt_n + sizeof hunt_pack + sizeof hunt_seen + sizeof rain_night + sizeof moon_night + sizeof wave_log + sizeof wave_hold + sizeof nh_night_n + sizeof nh_bites + sizeof nh_lit + sizeof nh_met + sizeof nh_was + sizeof nh_open + sizeof nh_wait + sizeof nh_had + sizeof night_hunt + sizeof dv_ear + sizeof dv_night + sizeof dv_came + sizeof dv_bites + sizeof mobs_delver_force + sizeof raid_n; }
