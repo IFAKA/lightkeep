@@ -17,7 +17,7 @@
  *            lean meets fewer hunters a night than rich
  *            the answers are the decision (replaces "neither side wins over 60%", which asked for a coin flip and so for answers that do
  *            nothing): rich+wall loses a smaller share of its ripe crops (crops a raider ate a night, over the ripe ones at dusk) than rich
- *            in at least 60% of the lands, and the wall's loss is not zero over all lands (the jumper, PLAN 20 step 4: not built, so this half fails)
+ *            in at least 60% of the lands, and the wall's loss is not zero over all lands (boars jump it, but no run here reaches their night: each night starts clean; see jumper())
  *   sanity   (always) every run completes its nights; no creature a cell did not make (only fox, bunny, boar); every bite had a watch and a follow before it
  *   light    rich with the mouths lit, against rich: printed (baseline, no band; a bold hunter, about 200, is not held by light: only under 112)
  *
@@ -84,6 +84,35 @@ static void put_store(int policy)
     if (policy == P_WALL)                                              /* a wall one block high round the plot */
         for (int x = bx - 4; x <= bx + 1; x++) for (int z = hz - 3; z <= hz + 3; z++)
             if (x == bx - 4 || x == bx + 1 || z == hz - 3 || z == hz + 3) set_block(x, gy, z, COBBLE);
+}
+
+/* PLAN 20 step 4, the jumper: a rabbit walled off the field one night brings the boars the next; a wall one high lets
+   one over, a wall two high does not. Returns the bites of night 2 with a boar put 4 blocks outside the wall. */
+static int jumper(int seed, int high)
+{
+    runner_init(); chosen_seed = (uint32_t)seed; start_world(1, MODE_SURVIVAL); toast_clear();
+    hx = (ffloor(P.x) & ~31) + 6; hz = (ffloor(P.z) & ~31) + 16; gy = colh_at(ffloor(P.x), ffloor(P.z));
+    for (int dz = -9; dz <= 9; dz++) for (int dx = -9; dx <= 18; dx++) { set_block(hx+dx, gy-1, hz+dz, GRASS); for (int y = gy; y < gy+5; y++) set_block(hx+dx, y, hz+dz, AIR); }
+    put_store(P_WALL);
+    for (int h = 1; h < high; h++) for (int x = hx + 4; x <= hx + 9; x++) for (int z = hz - 3; z <= hz + 3; z++)
+        if (x == hx + 4 || x == hx + 9 || z == hz - 3 || z == hz + 3) set_block(x, gy + h, z, COBBLE);
+    input_t in = {0};
+    int bites = 0;
+    for (int n = 0; n < 2; n++) {
+        uint32_t t0 = trail_at();
+        for (int f = 0; f < 2400; f++) {
+            M.tod = (uint32_t)(night_start() + 100 + f); if (n == 1 && f == 0) M.tod = (uint32_t)(night_start() + 100);
+            if (f == 0) {
+                for (int i = 0; i < MAX_MOBS; i++) mobs[i].type = 0;
+                mobs[0] = (mob_t){0}; mobs[0].type = n ? MOB_BOAR : MOB_BUNNY; mobs[0].hp = 10; mobs[0].x = hx + 2.5f; mobs[0].y = (float)gy; mobs[0].z = hz + 0.5f;
+            }
+            P.x = hx - 7.5f; P.y = (float)gy; P.z = hz + 8.5f; P.vx = P.vy = P.vz = 0; P.hp = 20;
+            runner_step(in);
+        }
+        if (n == 1) for (uint32_t i = t0, te = trail_at(); i < te; i++) { trail_ev_t e = {0}; bites += trail_ev(i, &e) == TK_NIGHT && e.arg == 126; }
+        M.tod = LK_DAY_LEN / 4; for (int f = 0; f < 5; f++) runner_step(in);
+    }
+    return bites;
 }
 
 static void play(run_t *r, int policy, int seed, bool wolves)
@@ -248,6 +277,10 @@ static void report(const char *label, bool checked, int lands, int seed0, bool w
         double sr = rr->crop_put ? (double)rr->ate / rr->crop_put : 0, sw = rw->crop_put ? (double)rw->ate / rw->crop_put : 0;
         wall_better += sw < sr; wall_lost += rw->ate; rich_lost += rr->ate;
     }
+    { int low = 0, two = 0;
+      for (int s = 1; s <= 6; s++) { low += jumper(s, 1); two += jumper(s, 2); }
+      printf("jumper: a boar bit %d crops over a wall one high, %d over two high (6 lands)\n", low, two);
+      CHECK(low > 0 && two == 0, "%s the jumper (PLAN 20 step 4): 6 lands, a boar bit %d crops over a wall one high, %d over two high (some, and none)", label, low, two); }
     printf("outcome (crops a raider ate, a share of the ripe at the dusks): rich+wall loses a smaller share than rich in %d of %d lands (%d crops against %d)\n", wall_better, lands, wall_lost, rich_lost);
 
     int mets[64], nm = 0;

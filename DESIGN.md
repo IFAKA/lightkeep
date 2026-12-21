@@ -448,6 +448,8 @@ them out: a wild rabbit does not hop onto a block you placed (the land's own ste
 if there is no gap (build/loop: a field of 8 loses more than one of 2, a walled one nothing).
 Each bite leaves its marks until the next dusk, golden scraps and trodden earth under the bitten plant (signs.c
 signs_raid; not saved, so a reload clears them).
+Once a wall has held a rabbit off, the boars come from the next night: a boar hops a wall one block high, not two
+(mobs.c raid_held, not saved). The morning says how many bites the field took, and whose.
 
 Water by the weather and the moon (climate.c, world.c, milestone 16): a river's reach (64 blocks) rises over its
 low banks after wet days (the soil's past 3 days of rain) and falls off its shallow bed in a dry spell. The tide: on
