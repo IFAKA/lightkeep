@@ -14,7 +14,7 @@ Trailer (75 s, every frame and caption drawn by the game itself; rebuild: `pytho
 <img src="docs/pics/title.png" width="320"> <img src="docs/pics/day.png" width="320">
 <img src="docs/pics/night.png" width="320"> <img src="docs/pics/view.png" width="320">
 
-On the real Pico 2: 30 fps, the slowest 1 frame in 100 at 32.9 ms ([how](docs/SPEED.md)). MIT license.
+On a real Pico 2, over one night: the slowest 1 frame in 100 took 32.9 ms (30 fps is 33.3 ms), with detail turned down to the lowest level ([how](docs/SPEED.md)). MIT license.
 
 ## Run it on your Mac
 1. `xcode-select --install` (compiler), `brew install sdl2` (window).
@@ -25,9 +25,9 @@ On the real Pico 2: 30 fps, the slowest 1 frame in 100 at 32.9 ms ([how](docs/SP
    On a real Pico 2 on USB with no screen: flash the `-DLINK=ON` build once (console-core PICO.md, "Play over USB"), then `./play-mac.sh pico`.
 3. Test: `make test-lk` (all checks in parallel, passes cached). Screens of a scripted session: `make shots && build/shots /tmp/s`.
 
-Game in short: wood, crafting table, wood/stone/iron tools, torches, furnace, farming, boars for food, the land's hungry
-hunters at night, Sky Gems deep down, then craft and light the Beacon. 16 goals guide new players (pause, Goals).
-Gentle nights by default. Parents: a daily play-time limit behind a PIN (Settings, Parents).
+In the game: wood, a crafting table, then wood, stone and iron tools. Torches, a furnace, farming, pets, fishing, a raft,
+gems deep down. Hungry animals come at night for what you grow and store. There is no final boss and no ending.
+Settings: monsters NORMAL (default), GENTLE or OFF. Parents: a daily play-time limit behind a PIN.
 Map pictures from a saved world: `make isomap && build/isomap -n 64 -p 12 map.png` (`-h` for the rest).
 
 ## Dev mode: a night or a camp, fast (developer only)
@@ -40,7 +40,7 @@ Shipping builds contain none of it.
 ## Play at the Pico 2's speed
 Needs `brew install qemu sdl2` and the Arm GNU toolchain (found in `~/.local/armgnu/*/bin`, or pass `ARMCC=`).
 `make pico-play` runs the real Pico 2 binary under QEMU in a window, paced as the Pico would show it (about 3 fps).
-`make pico-play PHOTOS=1` gives the first save slot room for its photos. Options and the model: PICO.md in console-core.
+Options and the model: PICO.md in console-core.
 The board: `pico/` in console-core (`pico/bench.sh`, `pico/FIRST_RUN.md`).
 
 ## Layout

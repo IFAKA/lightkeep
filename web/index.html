@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LIGHTKEEP: a block world that lives, for Pico-class handhelds. Free: play it in your browser.</title>
-<meta name="description" content="LIGHTKEEP is a block world that lives, made for Pico-class handhelds. Build a town, hold the night, walk a world that is made as you go. Recorded from the real game. Free and open source: play it in your browser.">
+<title>LIGHTKEEP: a block survival game for the Raspberry Pi Pico 2. Free in your browser.</title>
+<meta name="description" content="LIGHTKEEP is a block survival game that runs on a Raspberry Pi Pico 2 in 400 KB of RAM. Gather, build and get through the night. Free and open source, playable in the browser.">
 <meta name="theme-color" content="#101018">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/data/clips/showreel.jpg" as="image" fetchpriority="high">
 <link rel="canonical" href="__SITE_URL__/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="LIGHTKEEP: a block world that lives, for Pico-class handhelds. Free: play it in your browser.">
-<meta property="og:description" content="Build a town, hold the night, walk a world that is made as you go. Recorded from the real game. Free and open source: play it in your browser.">
+<meta property="og:title" content="LIGHTKEEP: a block survival game for the Raspberry Pi Pico 2. Free in your browser.">
+<meta property="og:description" content="A block survival game that runs on a Raspberry Pi Pico 2 in 400 KB of RAM. Free and open source, playable in the browser.">
 <meta property="og:url" content="__SITE_URL__/">
 <meta property="og:image" content="__SITE_URL__/og.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
@@ -38,7 +38,7 @@
 <section id="top" class="gs g-hero" data-nav="Watch" aria-labelledby="hero-h">
   <div class="copy">
     <h1 id="hero-h">LIGHTKEEP</h1>
-    <p class="lede">A block world that lives.<br>Made for Pico-class handhelds.</p>
+    <p class="lede">A block survival game.<br>It runs on a Raspberry Pi Pico 2.</p>
     <div class="acts">
       <a class="cta big" href="https://ifaka.github.io/lightkeep/">Play now</a>
       <a class="cta second" href="https://github.com/IFAKA/lightkeep/blob/main/docs/trailer.mp4">Watch the trailer</a>
@@ -55,7 +55,7 @@
 <!-- 2. LIVE IN IT -->
 <section id="live" class="gs g-live" data-nav="Live" aria-labelledby="live-h">
   <canvas class="ambient" id="ambient" width="64" height="48" aria-hidden="true"></canvas>
-  <header class="mh reveal"><h2 id="live-h">Live in it.</h2><p>Morning to night. Shadows turn. One torch holds the dark. Rain and lightning. The northern lights. Far hills now show rock and trees in light haze.</p></header>
+  <header class="mh reveal"><h2 id="live-h">A day and a night</h2><p>Shadows move with the sun. A torch lights 13 blocks. It rains, lightning strikes, and some nights show northern lights.</p></header>
   <div class="live-grid">
     <aside class="pnl clock" aria-label="Time of day">
       <h3>Time</h3>
@@ -71,23 +71,18 @@
 
 <!-- 3. BUILD, then HOLD THE NIGHT -->
 <section id="build" class="gs g-build" data-nav="Build" aria-labelledby="build-h" data-tab="a">
-  <header class="mh reveal"><h2 id="build-h">Build. Hold the night.</h2><p>Place a block. Light a torch. Watch what the dark does.</p></header>
-  <div class="tabs" role="group" aria-label="Clip"><button class="chip" type="button" data-t="a" aria-pressed="true">Build</button><button class="chip" type="button" data-t="b" aria-pressed="false">Hold the night</button></div>
+  <header class="mh reveal"><h2 id="build-h">Building</h2><p>Every block is placed one at a time.</p></header>
   <div class="duo">
     <figure class="pnl" data-p="a">
       <div class="vis"><div class="fit" style="--ar:1.3333"><video class="clip" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/build_town.jpg" data-src="/data/clips/build_town.mp4" aria-label="A four by four hut built block by block, then the camera pulls back"></video></div></div>
-      <figcaption><b>Build</b><span>A hut, placed one block at a time: 39 presses, none set by hand. Recorded in a test world with free blocks.</span></figcaption>
-    </figure>
-    <figure class="pnl" data-p="b">
-      <div class="vis"><div class="fit" style="--ar:1.3333"><video class="clip" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/defend_night.jpg" data-src="/data/clips/defend_night.mp4" aria-label="At dusk a raider walks up to a line of torches, is held by the light and goes round"></video></div></div>
-      <figcaption><b>Hold the night</b><span>Dusk. A raider walks up to the torch line, is held by the light and goes round. No fight in this clip.</span></figcaption>
+      <figcaption><b>Build</b><span>A hut built in 39 button presses, in a test world with free blocks.</span></figcaption>
     </figure>
   </div>
   <ul class="stills" aria-label="Stills from the game">
     <li><img class="px" src="/data/cave_torch/final.png" width="320" height="240" alt="A brick tunnel lit by one wall torch" loading="lazy" decoding="async"><span>Underground</span></li>
     <li><img class="px" src="/data/shore_night/final.png" width="320" height="240" alt="A shore at night" loading="lazy" decoding="async"><span>Shore, night</span></li>
     <li><img class="px" src="/data/forest_dusk/final.png" width="320" height="240" alt="A forest at dusk" loading="lazy" decoding="async"><span>Forest, dusk</span></li>
-    <li><img class="px" src="/data/vista_far/final.png" width="320" height="240" alt="A far view from a hilltop: green hills with grey rock and tree tops, fading into light haze" loading="lazy" decoding="async"><span>Far view, now with rock and trees</span></li>
+    <li><img class="px" src="/data/vista_far/final.png" width="320" height="240" alt="A far view from a hilltop: green hills with grey rock and tree tops, fading into light haze" loading="lazy" decoding="async"><span>Far view</span></li>
     <li><img class="px" src="/data/storm_night/final.png" width="320" height="240" alt="Rain at night, the sky white for a moment as lightning strikes" loading="lazy" decoding="async"><span>Storm night</span></li>
     <li><img class="px" src="/data/aurora_night/final.png" width="320" height="240" alt="Green curtains of northern lights over a dark shore" loading="lazy" decoding="async"><span>Aurora</span></li>
     <li class="note">Stills</li>
@@ -96,7 +91,7 @@
 
 <!-- 4. A WORLD THAT ANSWERS -->
 <section id="answers" class="gs g-answers" data-nav="World" aria-labelledby="answers-h" data-tab="a">
-  <header class="mh reveal"><h2 id="answers-h">A world that answers.</h2><p>It is made as you walk. The map shows it, step for step.</p></header>
+  <header class="mh reveal"><h2 id="answers-h">The world is made as you walk</h2><p>Only the land around you is kept in memory. The map shows which part.</p></header>
   <div class="tabs" role="group" aria-label="View"><button class="chip" type="button" data-t="a" aria-pressed="true">Life</button><button class="chip" type="button" data-t="b" aria-pressed="false">Made as you walk</button></div>
   <div class="trio">
     <figure class="pnl" data-p="a">
@@ -116,25 +111,25 @@
 
 <!-- 5. MADE TO FIT + the honest strip -->
 <section id="made" class="gs g-made" data-nav-as="answers" aria-labelledby="made-h">
-  <header class="mh reveal"><h2 id="made-h">Made to fit.</h2><p>A whole world in a chip the size of a fingernail.</p></header>
+  <header class="mh reveal"><h2 id="made-h">What it runs on</h2><p>A Raspberry Pi Pico 2 microcontroller: the game uses at most 400 KB of RAM, with no graphics chip.</p></header>
   <div class="made-main">
     <div class="vis frame"><div class="fit" style="--ar:1.3333"><img class="px" src="/data/meadow_day/final.png" width="320" height="240" alt="One real frame, 320 by 240 pixels" decoding="async" loading="lazy"></div></div>
     <ul class="hotbar" aria-label="The numbers">
-      <li><a class="slot" href="/how#c1"><b>30</b><i>fps, the target</i><u>Why?</u></a></li>
+      <li><a class="slot" href="/how#c1"><b>30</b><i>fps on the board</i><u>Why?</u></a></li>
       <li><a class="slot" href="/how#c2"><b>400 KB</b><i>RAM, all of it</i><u>Why?</u></a></li>
       <li><a class="slot" href="/how#c10"><b>33.3 ms</b><i>per frame</i><u>Why?</u></a></li>
       <li><a class="slot" href="/how#c4"><b>160x120</b><i>rays per frame</i><u>Why?</u></a></li>
     </ul>
     <a class="cta second" href="/how">How is this possible?</a>
   </div>
-  <div class="honest" aria-label="The honest part">
-    <div class="pnl yes"><h3>Real today</h3><ul>
+  <div class="honest" aria-label="What is real">
+    <div class="pnl yes"><h3>About the clips</h3><ul>
       <li>Every frame and clip here is recorded from the game&rsquo;s own engine.</li>
       <li>Rays, steps and bytes are counted from real runs.</li>
       <li>The build refuses to go over 400&nbsp;KB of RAM.</li></ul></div>
     <div class="pnl yes"><h3>On the real board</h3><ul>
       <li>The full game runs on a real Pico&nbsp;2.</li>
-      <li>A whole night there: 99 of 100 frames take 32.9&nbsp;ms or less, under the 33.3&nbsp;ms of 30 frames a second.</li>
+      <li>A whole night there: 99 of 100 frames take 32.9&nbsp;ms or less (30 frames a second is 33.3&nbsp;ms), with detail turned down to the lowest level.</li>
       <li>Free to play now, in your browser. The code is open (MIT).</li></ul></div>
   </div>
 </section>

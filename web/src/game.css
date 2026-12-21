@@ -48,7 +48,7 @@
 
 /* ---- 3. build / hold the night ---- */
 .game .g-build{grid-template-rows:auto auto minmax(0,1fr) auto}
-.game .g-build>.mh{grid-row:1}.game .g-build>.tabs{grid-row:2}.game .g-build>.duo{grid-row:3}.game .g-build>.stills{grid-row:4}
+.game .g-build>.mh{grid-row:1}.game .g-build>.tabs{grid-row:2}.game .g-build>.duo{grid-row:3;grid-template-columns:minmax(0,1fr);width:min(100%,46rem);justify-self:center}.game .g-build>.stills{grid-row:4}
 .game .g-answers{grid-template-rows:auto auto minmax(0,1fr)}
 .game .g-answers>.mh{grid-row:1}.game .g-answers>.tabs{grid-row:2}.game .g-answers>.trio{grid-row:3}
 .game .duo,.game .trio{display:grid;gap:var(--s5);min-height:0;align-items:center}
