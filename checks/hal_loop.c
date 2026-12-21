@@ -115,6 +115,20 @@ static int jumper(int seed, int high)
     return bites;
 }
 
+/* a night slept through (night_wake): the open field is bitten, the walled one is not */
+static int slept(int policy)
+{
+    runner_init(); chosen_seed = 1; start_world(1, MODE_SURVIVAL); toast_clear();
+    hx = (ffloor(P.x) & ~31) + 6; hz = (ffloor(P.z) & ~31) + 16; gy = colh_at(ffloor(P.x), ffloor(P.z));
+    for (int dz = -9; dz <= 9; dz++) for (int dx = -9; dx <= 18; dx++) { set_block(hx+dx, gy-1, hz+dz, GRASS); for (int y = gy; y < gy+5; y++) set_block(hx+dx, y, hz+dz, AIR); }
+    put_store(policy);
+    P.x = hx - 2.5f; P.y = (float)gy; P.z = hz + 0.5f; M.tod = LK_DAY_LEN / 4;
+    uint32_t t0 = trail_at(); int bites = 0;
+    night_wake();
+    for (uint32_t i = t0, te = trail_at(); i < te; i++) { trail_ev_t e = {0}; bites += trail_ev(i, &e) == TK_NIGHT && e.arg == 126; }
+    return bites;
+}
+
 static void play(run_t *r, int policy, int seed, bool wolves)
 {
     memset(r, 0, sizeof *r);
@@ -281,6 +295,9 @@ static void report(const char *label, bool checked, int lands, int seed0, bool w
       for (int s = 1; s <= 6; s++) { low += jumper(s, 1); two += jumper(s, 2); }
       printf("jumper: a boar bit %d crops over a wall one high, %d over two high (6 lands)\n", low, two);
       CHECK(low > 0 && two == 0, "%s the jumper (PLAN 20 step 4): 6 lands, a boar bit %d crops over a wall one high, %d over two high (some, and none)", label, low, two); }
+    { int open = slept(P_RICH), shut = slept(P_WALL);
+      printf("slept: the open field lost %d, the walled one %d\n", open, shut);
+      CHECK(open > 0 && shut == 0, "%s a slept night: the open field lost %d crops (some), the walled one %d (none)", label, open, shut); }
     printf("outcome (crops a raider ate, a share of the ripe at the dusks): rich+wall loses a smaller share than rich in %d of %d lands (%d crops against %d)\n", wall_better, lands, wall_lost, rich_lost);
 
     int mets[64], nm = 0;

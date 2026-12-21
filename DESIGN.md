@@ -450,6 +450,7 @@ Each bite leaves its marks until the next dusk, golden scraps and trodden earth 
 signs_raid; not saved, so a reload clears them).
 Once a wall has held a rabbit off, the boars come from the next night: a boar hops a wall one block high, not two
 (mobs.c raid_held, not saved). The morning says how many bites the field took, and whose.
+Sleeping does not skip it: at waking, ripe crops near the bed are bitten unless a wall stands on all four sides.
 
 Water by the weather and the moon (climate.c, world.c, milestone 16): a river's reach (64 blocks) rises over its
 low banks after wet days (the soil's past 3 days of rain) and falls off its shallow bed in a dry spell. The tide: on

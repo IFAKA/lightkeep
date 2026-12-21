@@ -1146,10 +1146,34 @@ static void dawn_card(void)
 
 /* The morning of a sleep (lightkeep.c sleep_tick, M.day already the new one): the night is over now, whether the
    dusk's dark had set in or not. False: no card (creative, nights off), so the plain morning toast stands. */
+/* A night slept through is raided too, or a bed would end the problem: the ripe crops near the bed are bitten at
+   waking, unless a wall stands on all four sides of the crop (two high once the boars come). */
+static bool walled_in(int x, int y, int z, int high)
+{
+    for (int d = 0; d < 4; d++) {
+        int k = 1;
+        for (; k <= 8; k++) {
+            float wx = x + 0.5f + (d == 0 ? k : d == 1 ? -k : 0), wz = z + 0.5f + (d == 2 ? k : d == 3 ? -k : 0);
+            if (box_blocked(wx, y, wz, 0.1f, 0.1f) && (high < 2 || box_blocked(wx, y + 1, wz, 0.1f, 0.1f))) break;
+        }
+        if (k > 8) return false;
+    }
+    return true;
+}
+static void raid_sleep(void)
+{
+    int y = ffloor(P.y + 0.1f), cx, cz;
+    while (raid_n < RAID_NIGHT && world_ripe_near(ffloor(P.x), y, ffloor(P.z), 16, &cx, &cz) >= 2) {
+        if (walled_in(cx, y, cz, raid_held == 2 ? 2 : 1)) { if (!raid_held) raid_held = 1; return; }
+        set_block(cx, y, cz, CROP1); signs_raid(cx, y, cz, raid_n * 3); trail(TK_NIGHT, 126);
+        raid_boar |= raid_held == 2; raid_n++;
+    }
+}
 bool night_wake(void)
 {
     if (CREATIVE() || S.nights == NIGHTS_NONE || P.hp <= 0) return false;
-    if (!nh_open) { raid_n = raid_boar = 0; nh_bites = nh_lit = dv_bites = 0; nh_met = dv_came = dv_night = false; int r; world_crops_take(&r); }   /* (slept at dusk, before the dark: nothing of the day counts) */
+    if (!nh_open) { raid_n = raid_boar = 0; signs_raid_clear(); if (raid_held) raid_held = 2; nh_bites = nh_lit = dv_bites = 0; nh_met = dv_came = dv_night = false; int r; world_crops_take(&r); }   /* (slept at dusk, before the dark: nothing of the day counts) */
+    raid_sleep();
     dawn_card();
     nh_open = false;
     return true;
