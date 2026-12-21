@@ -1009,6 +1009,7 @@ bool world_spawn_tree(int sx, float *yaw)                  /* a grown tree stand
     return true;
 }
 
+bool spawn_no_wheat;
 bool spawn_plain_only;                                     /* (checks) the start of before PLAN 19.8: no tree asked, none planted, no ore placed; set before start_world */
 
 static struct {
@@ -3132,6 +3133,27 @@ bool farm_wet(int x, int y, int z)
 #define CROP_BEAT 40
 static uint8_t crop_ripe;                                  /* crops that ripened since the last world_crops_take */
 void world_crops_take(int *ripe) { *ripe = crop_ripe; crop_ripe = 0; }
+/* The first raid needs a field before the player owns one (PLAN 20): five ripe wheat in a row, 5 to 12 blocks off,
+   ahead of the start if the ground there is flat and bare, else to a side. No such ground: no wheat. */
+void world_wild_wheat(float px, float pz, float yaw)
+{
+    for (int t = 0; !spawn_no_wheat && t < 2 * 8 * 8; t++) {
+        int len = t < 8 * 8 ? 5 : 3;                  /* rough ground: a shorter row */
+        float a = yaw + (float)((t % 64 / 8 + 1) / 2) * (t / 8 & 1 ? 0.6f : -0.6f), d = 7.0f + (float)(t % 8);
+        float fx = fcos(a), fz = fsin(a);
+        int x[5], z[5], y = 0, k = 0;
+        for (; k < len; k++) {
+            x[k] = ffloor(px + fx * d - fz * (float)(k - len / 2)); z[k] = ffloor(pz + fz * d + fx * (float)(k - len / 2));
+            int h = colh_at(x[k], z[k]);
+            if (!k) y = h;
+            if (h - colh_at(ffloor(px), ffloor(pz)) > 2 || colh_at(ffloor(px), ffloor(pz)) - h > 2 || h != y || !in_window(x[k], z[k]) || (get(x[k], h - 1, z[k]) != GRASS && get(x[k], h - 1, z[k]) != DIRT) || get(x[k], h, z[k]) != AIR) break;
+        }
+        if (k < len) continue;
+        for (k = 0; k < len; k++) set_block(x[k], y, z[k], CROP2);
+        return;
+    }
+}
+
 int world_ripe_near(int x, int y, int z, int r, int *cx, int *cz)
 {
     int n = 0, best = 2 * r * r + 1;

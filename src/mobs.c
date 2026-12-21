@@ -1160,6 +1160,31 @@ static bool walled_in(int x, int y, int z, int high)
     }
     return true;
 }
+/* A ripe field draws its raiders: at dusk, with one near you and none of them about, one comes from a few blocks off
+   (a rabbit; a boar too once a wall has held). So a field is raided whether or not one happened to live there. */
+static void raid_call(void)
+{
+    int cx, cz, y = ffloor(P.y + 0.1f), d0 = 0;
+    for (; d0 < 9 && world_ripe_near(ffloor(P.x), y + (d0 & 1 ? (d0 + 1) / 2 : -d0 / 2), ffloor(P.z), 16, &cx, &cz) < 2; d0++) { }
+    if (d0 == 9) return;
+    y += d0 & 1 ? (d0 + 1) / 2 : -d0 / 2;                      /* (the field's own height, not yours) */
+    for (int type = MOB_BUNNY; type; type = type == MOB_BUNNY && raid_held == 2 ? MOB_BOAR : 0) {
+        int i, have = 0;
+        for (i = 0; i < MAX_MOBS; i++) have |= mobs[i].type == type && !mobs[i].pet && fabsf(mobs[i].x - cx) < 4.0f && fabsf(mobs[i].z - cz) < 4.0f;
+        for (i = 0; i < MAX_MOBS && mobs[i].type; i++) { }
+        if (have || i == MAX_MOBS) continue;
+        for (int d = 0; d < 16; d++) {                         /* close by: a few steps and it is seen at your wheat */
+            static const int8_t at[16][2] = {{3,0},{-3,0},{0,3},{0,-3},{2,2},{-2,2},{2,-2},{-2,-2},{5,0},{-5,0},{0,5},{0,-5},{4,4},{-4,4},{4,-4},{-4,-4}};
+            int x = cx + at[d][0], z = cz + at[d][1];
+            if (!in_window(x, z) || !standable(x, y, z) || walled_in(x, y, z, 1)) continue;   /* (never inside your wall) */
+            mob_t *m = &mobs[i];
+            memset(m, 0, sizeof *m);
+            m->type = (uint8_t)type; m->hp = (int8_t)kind_hp(type, 0); m->home = (uint8_t)kind_home(x, z); m->body = 1;
+            m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
+            break;
+        }
+    }
+}
 static void raid_sleep(void)
 {
     int y = ffloor(P.y + 0.1f), cx, cz;
@@ -1197,7 +1222,7 @@ void mobs_update(uint32_t frame)
     int rain = climate_wet();
     if (mood.night != nh_was) {                                /* a night begins: its number; it ends: how it went (TK_HARM 4) */
         if (mood.night) {
-            nh_night_n = (uint8_t)(M.day > 255 ? 255 : M.day); nh_bites = nh_lit = dv_bites = 0; nh_met = dv_came = false; nh_open = true; raid_n = raid_boar = 0; if (raid_held) raid_held = 2; signs_raid_clear();
+            nh_night_n = (uint8_t)(M.day > 255 ? 255 : M.day); nh_bites = nh_lit = dv_bites = 0; nh_met = dv_came = false; nh_open = true; raid_n = raid_boar = 0; if (raid_held) raid_held = 2; raid_call(); signs_raid_clear();
             dv_night = dv_pick();
             if (dv_night) { sfx(SFX_RUMBLE); fx_break(ffloor(P.x), ffloor(P.y) - 1, ffloor(P.z), GRAVEL); trail(TK_HARM, 1 | DV_TK); }   /* the sign: the ground rumbles, dust rises at your feet */ int r; world_crops_take(&r); }
         else if (nh_open && P.hp > 0 && !CREATIVE() && S.nights != NIGHTS_NONE) { nh_open = false; dawn_card(); }

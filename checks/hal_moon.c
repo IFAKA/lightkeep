@@ -74,6 +74,7 @@ static void step(void) { input_t in = {0}; P.x = (float)sx + 0.5f; P.y = (float)
 
 int main(int argc, char **argv)
 {
+    spawn_no_wheat = true;                                 /* no wild wheat by the start (PLAN 20): it would be counted here */
     dir = argc > 1 ? argv[1] : NULL;
     runner_init();
     chosen_seed = 4242;

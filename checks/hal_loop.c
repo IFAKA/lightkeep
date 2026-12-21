@@ -129,6 +129,19 @@ static int slept(int policy)
     return bites;
 }
 
+/* the first night with nothing built: the wild wheat by the start is found and bitten (PLAN 20) */
+static int first_night(int seed)
+{
+    spawn_plain_only = false;
+    runner_init(); chosen_seed = (uint32_t)seed; start_world(1, MODE_SURVIVAL); toast_clear(); spawn_plain_only = true;
+    input_t in = {0};
+    M.tod = LK_DAY_LEN / 4; for (int f = 0; f < 30; f++) runner_step(in);
+    uint32_t t0 = trail_at(); int bites = 0;
+    for (int f = 0; f < 2400; f++) { M.tod = (uint32_t)(night_start() - 30 + f); P.hp = 20; runner_step(in); }
+    for (uint32_t i = t0, te = trail_at(); i < te; i++) { trail_ev_t e = {0}; bites += trail_ev(i, &e) == TK_NIGHT && e.arg == 126; }
+    return bites;
+}
+
 static void play(run_t *r, int policy, int seed, bool wolves)
 {
     memset(r, 0, sizeof *r);
@@ -298,6 +311,9 @@ static void report(const char *label, bool checked, int lands, int seed0, bool w
     { int open = slept(P_RICH), shut = slept(P_WALL);
       printf("slept: the open field lost %d, the walled one %d\n", open, shut);
       CHECK(open > 0 && shut == 0, "%s a slept night: the open field lost %d crops (some), the walled one %d (none)", label, open, shut); }
+    { int got = 0; for (int s = 1; s <= 10; s++) got += first_night(s) > 0;
+      printf("first night, nothing built: the wild wheat by the start was bitten in %d of 10 lands\n", got);
+      CHECK(got >= 7, "%s first night: the wild wheat was bitten in %d of 10 lands (at least 7)", label, got); }
     printf("outcome (crops a raider ate, a share of the ripe at the dusks): rich+wall loses a smaller share than rich in %d of %d lands (%d crops against %d)\n", wall_better, lands, wall_lost, rich_lost);
 
     int mets[64], nm = 0;
@@ -321,6 +337,7 @@ static void report(const char *label, bool checked, int lands, int seed0, bool w
 
 int main(int argc, char **argv)
 {
+    spawn_plain_only = true;                               /* no wild wheat but in first_night: the farm alone is measured */
     int lands = 6;
     for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--bands")) bands = true; else lands = atoi(argv[i]); }
     if (lands < 2) lands = 2;

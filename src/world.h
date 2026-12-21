@@ -311,6 +311,7 @@ void gen_column(int x, int z, uint8_t *c);   /* a column as generated (cell code
 void world_spawn(float *x, float *y, float *z);
 bool world_sky_face(int x, int y, int z, int fy);   /* a stone or ore face the open sky reaches: an air neighbour with sky above, within 3 of height fy */
 int  world_spawn_coal(float px, float pz, float yaw);   /* no coal in the open within 24 of the start: one bare stone becomes ore (PLAN 19.8; edits made) */
+extern bool spawn_no_wheat;                        /* (checks) no wild wheat by the start */
 extern bool spawn_plain_only;                      /* (checks) the old start: no tree asked or planted, no ore placed */
 extern bool spawn_tree_ok; extern int spawn_tree_x, spawn_tree_z;   /* (checks) the trunk the start faces, once world_spawn_plant has run */
 float world_spawn_yaw(void);                       /* the way a new world's player faces: at a tree 2-6 blocks off (else +x) */
@@ -394,6 +395,7 @@ int  world_overgrow(int years, int *grass, int *moss);   /* those years on the p
 bool farm_wet(int x, int y, int z);           /* water within 4 blocks of a farmland (y its cell): wet farmland ripens a crop in 60 s, dry in 120 */
 #define AWAY_YEAR_D 28                      /* real days away for a world year to pass (a month: Animal Crossing's weeds and roaches) */
 #define AWAY_MAX    20                      /* world years at most for one return (a quarter of the ages' swing) */
+void world_wild_wheat(float px, float pz, float yaw);   /* a new world: a short row of ripe wild wheat in sight of the start */
 int world_ripe_near(int x, int y, int z, int r, int *cx, int *cz);   /* ripe crops at height y within r: how many; the nearest one */
 void world_crops_take(int *ripe);           /* crops that ripened since the last call (the dawn card); then zero */
 void world_waiting(int *crops, int *saplings);   /* growing now: crops anywhere, saplings in the window */

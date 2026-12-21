@@ -145,6 +145,7 @@ static bool open_night(uint32_t seed, bool torch, char *ca, char *cb, int *bites
 
 int main(int argc, char **argv)
 {
+    spawn_no_wheat = true;                                 /* no wild wheat by the start (PLAN 20): it would be counted here */
     if (argc > 1) { dir = argv[1]; mkdir(dir, 0755); }
     runner_init();
     int L = LK_DAY_LEN, ns = night_start(), px, pz;
@@ -224,7 +225,9 @@ int main(int argc, char **argv)
         if (k + 1 < n && has(a[k + 1], "RIPE")) said = a[k + 1][0] == 'A' ? 1 : atoi(a[k + 1]);
         ripe -= ripe0;                                          /* (the card counts from the dark's start) */
         CHECK(ripe > 0, "the field ripened some in the night (%d): the check has something to compare", ripe);
-        CHECK(said == ripe, "the card says the ripe wheat there is: said %d, there are %d", said, ripe);
+        int eaten = 0;                                          /* (the raiders: a rabbit is drawn to this field, PLAN 20) */
+        for (uint32_t i = t0, te = trail_at(); i < te; i++) { trail_ev_t e = {0}; eaten += trail_ev(i, &e) == TK_NIGHT && e.arg == 126; }
+        CHECK(said == ripe + eaten, "the card says the wheat that ripened: said %d, there are %d and %d eaten", said, ripe, eaten);
     }
 
 

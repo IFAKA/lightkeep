@@ -144,6 +144,7 @@ static void tree_survey(trees_t *t)
 
 int main(int argc, char **argv)
 {
+    spawn_no_wheat = true;                                 /* no wild wheat by the start (PLAN 20): it would be counted here */
     dir = argc > 1 ? argv[1] : NULL;
     runner_init();
     static const uint32_t seeds[4] = {4242, 7, 1234, 99};
