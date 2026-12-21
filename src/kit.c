@@ -41,6 +41,27 @@ uint16_t kit_tone_rgb(tone_t t) { return tone(t); }
 /* one body size: nothing reads below scale 2 (10 px letters on the 2.4" screen); the game name is the only bigger text */
 static int body(int scale) { return scale < KIT_BODY ? KIT_BODY : scale; }
 
+/* A PlayStation pad names its buttons otherwise: every "A:" the kit writes reads as that pad's name. */
+static const char *pad_names(const char *s, char *out, size_t n)
+{
+    static const struct { char k; const char *name; } m[] = {{'A', "CROSS"}, {'B', "CIRCLE"}, {'X', "SQUARE"}, {'Y', "TRIANGLE"}, {'L', "L1"}, {'R', "R1"}};
+    if (ui_kbm || !svc_pad_ps()) return s;
+    size_t o = 0;
+    for (const char *p = s; *p && o + 10 < n; p++) {
+        const char *name = NULL;
+        if (p[1] == ':' && (p == s || p[-1] == ' '))
+            for (int i = 0; i < 6; i++) if (m[i].k == *p) name = m[i].name;
+        if (name) while (*name) out[o++] = *name++;
+        else out[o++] = *p;
+    }
+    out[o] = 0;
+    return out;
+}
+static void names_text(uint16_t *fb, int x, int y, const char *s, uint16_t c, int sc) { char b[64]; ui_text(fb, x, y, pad_names(s, b, sizeof b), c, sc); }
+static int names_w(const char *s, int sc) { char b[64]; return ui_text_w(pad_names(s, b, sizeof b), sc); }
+#define ui_text names_text
+#define ui_text_w names_w
+
 void kit_text_sc(uint16_t *fb, int x, int y, const char *s, tone_t t, int scale) { ui_text(fb, x, y, s, tone(t), body(scale)); }
 void kit_text(uint16_t *fb, int x, int y, const char *s, tone_t t) { ui_text(fb, x, y, s, tone(t), KIT_BODY); }
 void kit_text_cs(uint16_t *fb, int x, int w, int y, const char *s, tone_t t, int scale)

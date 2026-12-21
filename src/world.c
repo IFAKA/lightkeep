@@ -3181,6 +3181,17 @@ void world_wild_wheat(float px, float pz, float yaw)
     }
 }
 
+void world_lantern(float px, float pz, float yaw)
+{
+    for (int t = 0; t < 32; t++) {
+        float a = yaw + (t & 1 ? -1.0f : 1.0f) * (0.35f + 0.08f * (float)(t / 2)), d = 4.0f + (float)(t % 4);
+        int x = ffloor(px + fcos(a) * d), z = ffloor(pz + fsin(a) * d), y = colh_at(x, z);
+        if (!in_window(x, z) || get(x, y - 1, z) == WATER || get(x, y, z) != AIR || get(x, y + 1, z) != AIR) continue;
+        set_block(x, y, z, LOG); set_block(x, y + 1, z, TORCH);
+        return;
+    }
+}
+
 int world_ripe_near(int x, int y, int z, int r, int *cx, int *cz)
 {
     int n = 0, best = 2 * r * r + 1;

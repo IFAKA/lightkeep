@@ -1,0 +1,72 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Put LIGHTKEEP on your Pico 2</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 34em; margin: 2em auto; padding: 0 1em; }
+  button { font: inherit; padding: .4em 1em; }
+</style>
+<h1>Put LIGHTKEEP on your Pico 2</h1>
+<ol>
+  <li>Choose <code>lightkeep.uf2</code>: <input type="file" id="game" accept=".uf2"></li>
+  <li><button id="go" disabled>Make my copy</button></li>
+  <li>Hold BOOTSEL, plug in the Pico, and copy the new file to the drive that appears.</li>
+</ol>
+<p id="said"></p>
+<p>Your copy also holds your time zone, today's date and your "reduce motion" setting, so a new world starts
+like home. This page reads them in your browser and sends nothing anywhere.</p>
+<script>
+// The facts sector sits under the 3 MB of saves of a 4 MB flash (console-core pico/svc_pico.c, facts_t).
+const ADDR = 0x10000000 + 0x400000 - 0x300000 - 4096, FAMILY = 0xe48bff59;   // RP2350 Arm, secure
+const MAGIC0 = 0x0A324655, MAGIC1 = 0x9E5D5157, END = 0x0AB16F30;
+
+function facts(zone, calm, days) {
+  const b = new Uint8Array(256), v = new DataView(b.buffer);
+  b.set(new TextEncoder().encode("LKF1"), 0);
+  b[4] = calm ? 1 : 0;
+  v.setUint32(8, days, true);
+  b.set(new TextEncoder().encode(zone).slice(0, 47), 12);
+  return b;
+}
+
+// The game's blocks with one more block of the same family, every block of that family renumbered.
+function withFacts(uf2, payload) {
+  const n = uf2.length / 512;
+  if (!Number.isInteger(n) || !n) throw new Error("That is not a UF2 file.");
+  const out = new Uint8Array(uf2.length + 512);
+  out.set(uf2);
+  const v = new DataView(out.buffer), mine = [];
+  for (let i = 0; i < n; i++) {
+    const o = i * 512;
+    if (v.getUint32(o, true) !== MAGIC0 || v.getUint32(o + 4, true) !== MAGIC1) throw new Error("That is not a UF2 file.");
+    if (v.getUint32(o + 28, true) === FAMILY) mine.push(o);
+  }
+  if (!mine.length) throw new Error("That file is not built for the Pico 2.");
+  const at = uf2.length;
+  [MAGIC0, MAGIC1, 0x2000, ADDR, 256, 0, 0, FAMILY].forEach((w, i) => v.setUint32(at + 4 * i, w, true));
+  out.set(payload, at + 32);
+  v.setUint32(at + 508, END, true);
+  mine.push(at);
+  mine.forEach((o, i) => { v.setUint32(o + 20, i, true); v.setUint32(o + 24, mine.length, true); });
+  return out;
+}
+
+if (typeof document !== "undefined") {
+  const game = document.getElementById("game"), go = document.getElementById("go"), said = document.getElementById("said");
+  game.onchange = () => { go.disabled = !game.files.length; };
+  go.onclick = async () => {
+    try {
+      const d = new Date();
+      const days = Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2000, 0, 1)) / 86400000);
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+      const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const uf2 = withFacts(new Uint8Array(await game.files[0].arrayBuffer()), facts(zone, calm, days));
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([uf2]));
+      a.download = "lightkeep-mine.uf2";
+      a.click();
+      said.textContent = "Made lightkeep-mine.uf2.";
+    } catch (e) { said.textContent = e.message; }
+  };
+}
+</script>

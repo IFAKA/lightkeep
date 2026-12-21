@@ -50,3 +50,5 @@ The board: `pico/` in console-core (`pico/bench.sh`, `pico/FIRST_RUN.md`).
 ## Support
 
 If this project helps you, you can support it on Ko-fi: https://ko-fi.com/zfaka
+
+A Pico copy that starts like home: open `web/pico-install.html`, choose `lightkeep.uf2`, copy the file it makes.

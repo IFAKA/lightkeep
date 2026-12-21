@@ -161,6 +161,19 @@ static bool zone_in(const char *z, const char *list)
         if (!strncmp(z, p, strlen(p))) return true;
     return false;
 }
+/* How far from the equator the zone is: 1 the tropics (days hardly change), 2 the far north (long summer days), else 0. */
+static int zone_lat(void)
+{
+    static int lat = -1;
+    static const char tropic[] = "Asia/Singapore\0Asia/Bangkok\0Asia/Jakarta\0Asia/Manila\0Asia/Kuala_Lumpur\0Asia/Kolkata\0Asia/Ho_Chi_Minh\0"
+        "Africa/Lagos\0Africa/Nairobi\0Africa/Accra\0Africa/Kinshasa\0America/Bogota\0America/Lima\0America/Panama\0America/Guayaquil\0"
+        "America/Caracas\0America/Manaus\0";
+    static const char far[] = "Europe/London\0Europe/Dublin\0Europe/Oslo\0Europe/Stockholm\0Europe/Helsinki\0Europe/Tallinn\0Europe/Riga\0"
+        "Europe/Copenhagen\0Europe/Amsterdam\0Europe/Berlin\0Europe/Warsaw\0Europe/Moscow\0Atlantic/Reykjavik\0Asia/Novosibirsk\0"
+        "Asia/Yakutsk\0America/Anchorage\0America/Whitehorse\0America/Yellowknife\0America/Edmonton\0";
+    if (lat < 0) lat = zone_in(svc_zone(), tropic) ? 1 : zone_in(svc_zone(), far) ? 2 : 0;
+    return lat;
+}
 static int zone_land(void)
 {
     const char *z = svc_zone();
@@ -177,9 +190,18 @@ static int zone_land(void)
     return zone_in(z, desert) ? Z_DESERT : zone_in(z, cold) ? Z_COLD : zone_in(z, forest) ? Z_WET : Z_PLAIN;
 }
 
-int season_of_date(void)                                   /* the real date's: where a new world's year begins */
+/* The real date is at most `before` days before the turn of the year or `after` days after it (a known place only). */
+static bool near_new_year(int before, int after)
 {
     uint32_t d = svc_today();
+    if (!d || !*svc_zone()) return false;
+    int c = (int)(d % 1461u), len = c < 366 ? 366 : 365, doy = c < 366 ? c : (c - 366) % 365;
+    return doy >= len - before || doy <= after;
+}
+
+int season_of_date(void)                                   /* the real date's: where a new world's year begins */
+{
+    uint32_t d = svc_today() ? svc_today() : svc_born();
     if (!d || S.seasons == SEASONS_OFF) return SUMMER;    /* no clock, or the setting: always summer */
     int m = month_of(d), s = m >= 3 && m <= 5 ? SPRING : m >= 6 && m <= 8 ? SUMMER : m >= 9 && m <= 11 ? AUTUMN : WINTER;
     return S.seasons == SEASONS_SOUTH ? (s + 2) % 4 : s;
@@ -225,8 +247,8 @@ static void season_turn(void)
 /* Sunset: summer days are long, winter nights are (the frame of the day it starts). */
 int night_start(void)
 {
-    static const uint8_t pct[4] = {58, 64, 54, 50};
-    int p = pct[season_now()];
+    static const uint8_t pct[3][4] = {{58, 64, 54, 50}, {60, 61, 60, 59}, {58, 69, 53, 45}};   /* by zone_lat */
+    int p = pct[zone_lat()][season_now()];
     if (M.day <= 1 && p < DAY1_PCT) p = DAY1_PCT;          /* the first day of a world is never short (PLAN 19.8: the first dusk at minute 7-8 in any season) */
     return LK_DAY_LEN * p / 100;
 }
@@ -609,6 +631,11 @@ void start_world(int slot, int mode)
     guide_clear();
     sky_clear(); eco_clear(); small_clear(); signs_clear(); fish_clear(); dens_clear();
     M.seed = seed; M.mode = (uint8_t)mode; M.day = 1; M.tod = LK_START_TOD; M.start = (uint8_t)(season_of_date() + 1); M.season = M.start;
+    if (*svc_zone() && svc_minutes()) {                    /* a known place and a clock: the first view is the player's hour */
+        int h = (int)(svc_minutes() % 1440u / 60u);
+        if (h >= 16 || h < 5) M.tod = LK_DAY_LEN * 45 / 100;       /* evening, or late at night: the golden hour before dusk */
+        else if (h >= 11) M.tod = LK_DAY_LEN * 28 / 100;
+    }
     M.daily_day = mode == MODE_DAILY ? today : 0;
     world_reset(seed);
     reset_player();
@@ -655,7 +682,7 @@ void start_world(int slot, int mode)
         P.flying = false;
     }
     show_world();
-    if (!IS_CREATIVE(mode) && !spawn_plain_only) { float yw = P.yaw; world_spawn_plant(P.x, P.z, &yw); P.yaw = yw; world_spawn_coal(P.x, P.z, P.yaw); world_wild_wheat(P.x, P.z, P.yaw); }   /* a land with no tree by its start gets one, no coal in the open one ore (PLAN 19.8) */
+    if (!IS_CREATIVE(mode) && !spawn_plain_only) { float yw = P.yaw; world_spawn_plant(P.x, P.z, &yw); P.yaw = yw; world_spawn_coal(P.x, P.z, P.yaw); world_wild_wheat(P.x, P.z, P.yaw); if (near_new_year(12, 5)) world_lantern(P.x, P.z, P.yaw); }   /* a land with no tree by its start gets one, no coal in the open one ore (PLAN 19.8) */
 #ifdef LK_DEV
     dev_start();
 #endif
@@ -1724,6 +1751,11 @@ static void play_update(const input_t *in)
     MLAP(ML_DENS);
     fish_tick(frame, held_id() == I_ROD);
     fx_tick();
+    if (frame % 45 == 0 && (int)M.tod >= night_start() && near_new_year(1, 0)) {      /* New Year's night: bursts of light over the player */
+        static const uint16_t c[4] = {0xF9A6, 0xFEA0, 0x5E7F, 0x87F0};
+        uint32_t k = frame / 45;
+        fx_gift(P.x + (float)(int)(k * 7u % 11u) - 5.0f, P.y + 5.0f + (float)(k % 3u), P.z + (float)(int)(k * 5u % 13u) - 6.0f, c[k % 4u]);
+    }
     MLAP(ML_FISH);
     if (scr != SC_PLAY) return;
 

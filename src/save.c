@@ -269,6 +269,7 @@ void settings_load(void)
     memset(&S, 0, sizeof S);
     S.music = S.sound = 1;
     S.nights = NIGHTS_NORMAL;                              /* everything on by default; the settings turn it down */
+    S.motion = svc_calm() != 0;                            /* a system set to less motion starts calm */
     memset(&f, 0, sizeof f);
     size_t n = svc_load_open(0);                            /* older files lack last_slot: read what they have */
     if (n >= sizeof f - sizeof f.s.wname - sizeof(uint32_t) && n <= sizeof f && svc_load_read(&f, n) && f.magic == SET_MAGIC) S = f.s;
