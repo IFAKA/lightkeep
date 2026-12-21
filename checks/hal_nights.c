@@ -111,7 +111,7 @@ int main(int argc, char **argv)
         int live[3] = {0}, n[3] = {0};
         for (int nn = 1; nn <= 3; nn++) {
             for (int k = 0; k < NMAX; k++) {
-                run_t r = night(pol, nn, 1000u + 37u * (uint32_t)k, 0);
+                run_t r = night(pol, nn + 1, 1000u + 37u * (uint32_t)k, 0);
                 n[nn - 1]++; live[nn - 1] += r.lived; early_all += r.early; bites_all += r.bites;
                 if (nn == 1 && n[0] >= 8) {
                     float lo, hi; wilson(live[0], n[0], &lo, &hi);
@@ -122,12 +122,16 @@ int main(int argc, char **argv)
         }
         float lo, hi, p = (float)live[0] / (float)n[0]; wilson(live[0], n[0], &lo, &hi);
         bool ok = p >= blo[pol] - 1e-4f && p <= bhi[pol] + 1e-4f;
-        printf("%-7s night 1: %3.0f%% survive (n %d, 95%% %.0f-%.0f%%) band %.0f-%.0f%% %s | night 2: %.0f%% (n %d) night 3: %.0f%% (n %d)\n", pname[pol],
+        printf("%-7s night 2: %3.0f%% survive (n %d, 95%% %.0f-%.0f%%) band %.0f-%.0f%% %s | night 3: %.0f%% (n %d) night 4: %.0f%% (n %d)\n", pname[pol],
                100 * p, n[0], 100 * lo, 100 * hi, 100 * blo[pol], 100 * bhi[pol], ok ? "ok" : "FAIL",
                100.0f * (float)live[1] / (float)n[1], n[1], 100.0f * (float)live[2] / (float)n[2], n[2]);
         if (!ok) fails++;
-        if (pol == P_IRONCOAT && live[2] == n[2]) { printf("sword+iron coat: night 3 is 100%% (n %d): too safe FAIL\n", n[2]); fails++; }
+        if (pol == P_IRONCOAT && live[2] == n[2]) { printf("sword+iron coat: night 4 is 100%% (n %d): too safe FAIL\n", n[2]); fails++; }
     }
+    { int bit = 0;                                             /* the first night is calm: it watches and growls, no bite, with nothing done */
+      for (int k = 0; k < 10; k++) { run_t r = night(0, 1, 1000u + 37u * (uint32_t)k, 0); bit += r.bites + !r.lived; }
+      printf("first night, nothing done: %d bites or deaths in 10 nights %s\n", bit, bit ? "FAIL" : "ok");
+      if (bit) fails++; }
     printf("growl before the first bite: %d of %d bites came with no growl before them %s\n", early_all, bites_all, early_all ? "FAIL" : "ok");
     if (early_all) fails++;
     /* delver nights (mobs.c delver_mind), forced on night 2 so the delver is the night's only hunter (from night 3 it is one of two), the delver heard by what the bot does */

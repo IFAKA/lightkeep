@@ -324,7 +324,7 @@ int main(void)
         for (int d = 1000; d < 1400; d++) run_to(d);
         CHECK(save_world(1), "saved again");
         size_t full = svc_len[1];
-        svc_len[1] -= eco_size() + 3 + raft_size();   /* (the eco tail, the coat tail (3 B) and the raft record after them) */
+        svc_len[1] -= eco_size() + 3 + raft_size() + 4;   /* (the eco tail, the coat tail (3 B), the raft record and the raiders (4 B) after them) */
         eco_clear(); CHECK(load_world(1), "a save from before the tail loads (%zu of %zu B)", svc_len[1], full); stand(px, pz);
         set_block(px + 4, colh_at(px + 4, pz) - 1, pz, AIR);
         run_to(1400);

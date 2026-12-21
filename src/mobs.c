@@ -107,9 +107,20 @@ bool mobs_clear_door(float x0, float y0, float z0, float x1, float y1, float z1,
    wall one block high keeps it out (PLAN 20 step 2). The land's own steps it hops as before. */
 /* The jumper (PLAN 20 step 4): once a wall has held a rabbit off the field (1), the boars come from the next night (2).
    A boar hops one block, so the answer to it is a wall two high. Not saved: after a reload the wall must hold again. */
-static uint8_t raid_held, raid_boar;                            /* raid_boar: a boar ate tonight */
+/* The ladder goes on: a two-high wall holds the boars (3), from the next night an owl flies over it (4), and light at
+   the wheat keeps the owl off (5). Each odd step keeps the day it was won: the farm's story. */
+static uint8_t raid_held, raid_boar, raid_owl;                  /* raid_boar, raid_owl: one ate tonight */
+static uint8_t raid_day[3], raid_news, owl_came;               /* raid_news: a step won, said on the next dawn card */
+#define OWL_LIT LIFE_LIGHT_OFF                                              /* light at a crop that keeps the owl off (a torch within a few blocks) */
 int mobs_raid_held(void) { return raid_held; }
-void mobs_raid_set(int held) { raid_held = held == 1 || held == 2 ? (uint8_t)held : 0; raid_boar = 0; }   /* a new or loaded world */
+int mobs_raid_day(int k) { return raid_held > 2 * k ? raid_day[k] : 0; }
+static bool walled_in(int x, int y, int z, int high);
+void mobs_raid_set(int held, const uint8_t *days)               /* a new or loaded world */
+{
+    raid_held = held >= 0 && held <= 5 ? (uint8_t)held : 0; raid_boar = raid_owl = raid_news = owl_came = 0;
+    for (int k = 0; k < 3; k++) raid_day[k] = days ? days[k] : 0;
+}
+static void raid_to(int step) { raid_held = raid_news = (uint8_t)step; raid_day[step / 2] = (uint8_t)(M.day > 255 ? 255 : M.day); }
 static bool mob_walled(const mob_t *m, float x, float z)
 {
     if (m->type != MOB_BUNNY || m->pet) return false;
@@ -119,7 +130,7 @@ static bool mob_walled(const mob_t *m, float x, float z)
         int bx = ffloor(x + (i & 1 ? r : -r)), bz = ffloor(z + (i & 2 ? r : -r));
         if (edit_find(bx, y, bz) && box_blocked(bx + 0.5f, y, bz + 0.5f, 0.1f, 0.1f)) {
             int cx, cz;
-            if (!raid_held && mood.night && world_ripe_near(bx, y, bz, 6, &cx, &cz) >= 2) raid_held = 1;
+            if (!raid_held && mood.night && world_ripe_near(bx, y, bz, 6, &cx, &cz) >= 2) raid_to(1);
             return true;
         }
     }
@@ -248,13 +259,33 @@ static void raid(mob_t *m)
     if (world_ripe_near(x, y, z, RAID_SEE, &cx, &cz) < 2 && world_ripe_near(x, y - 1, z, RAID_SEE, &cx, &cz) < 2) return;   /* (y - 1: a boar on top of the wall) */
     if (get(x, y, z) == CROP2) {
         set_block(x, y, z, CROP1); fx_break(x, y, z, CROP2); trail(TK_NIGHT, 126);
-        raid_boar |= m->type == MOB_BOAR;
+        raid_boar |= m->type == MOB_BOAR; raid_owl |= m->type == MOB_OWL;
         signs_raid(x, y, z, (m->mx > 0 ? 0 : 4) + (m->mz > 0 ? 2 : 0));
         raid_n++; m->cd = 90; m->mx = m->mz = 0; m->think = 90;
         return;
     }
     float dx = cx + 0.5f - m->x, dz = cz + 0.5f - m->z, inv = isqrt_f(dx * dx + dz * dz + 0.001f);
     m->mx = dx * inv; m->mz = dz * inv; m->think = 16;
+}
+
+/* The owl raider: it flies, so no wall holds it. It drops on a ripe crop that is dark; lit wheat it leaves alone. */
+static void owl_raid(mob_t *m)
+{
+    int x = ffloor(m->x), z = ffloor(m->z), y = ffloor(P.y + 0.1f), cx = x, cz = z;
+    if (!mood.night) { m->type = 0; return; }
+    if (m->cd || m->hurt || raid_n >= RAID_NIGHT) { if (m->y < P.y + 8.0f) m->y += 0.08f; return; }   /* fed or struck: it goes up */
+    for (int d = 0; d < 5; d++, y = ffloor(P.y + 0.1f) + (d & 1 ? (d + 1) / 2 : -d / 2))
+        if (world_ripe_near(x, y, z, RAID_SEE, &cx, &cz) >= 2) break;
+    if (world_ripe_near(x, y, z, RAID_SEE, &cx, &cz) < 2 || light_at(cx, y, cz) >= OWL_LIT) return;
+    float dx = cx + 0.5f - m->x, dz = cz + 0.5f - m->z, d2 = dx * dx + dz * dz, inv = isqrt_f(d2 + 0.001f);
+    float ty = (float)y + (d2 > 1.0f ? 2.5f : 0.1f), dy = ty - m->y;
+    if (d2 > 0.04f) { m->x += dx * inv * 0.07f; m->z += dz * inv * 0.07f; m->mx = dx * inv; m->mz = dz * inv; }
+    m->y += dy > 0.07f ? 0.07f : dy < -0.07f ? -0.07f : dy;
+    if (d2 <= 0.25f && m->y < (float)y + 0.3f) {
+        set_block(cx, y, cz, CROP1); fx_break(cx, y, cz, CROP2); trail(TK_NIGHT, 126);
+        sfx_at(SFX_HOOT, m->x, m->y + 1.0f, m->z); signs_raid(cx, y, cz, raid_n * 3);
+        raid_owl = 1; raid_n++; m->cd = 150;
+    }
 }
 
 int mob_need(const mob_t *m)
@@ -1030,9 +1061,10 @@ static bool hunter_mind(mob_t *m, uint32_t frame, float dx, float dz, float d2, 
         return false;
     }
     if (n == 0) { trail(TK_HARM, 0 | arg); if (!woken) call(m, 0); if (nh) nh_met = true; }
-    hunt_saw(woken || n >= HARM_CLOSE ? 3 : n >= HARM_FOLLOW ? 2 : 1, pack);
-    if (n < HARM_CLOSE && !woken) {
-        if (frame % 2 == 0) { n++; m->pad2 = (uint8_t)n; }
+    bool calm = nh && M.day == 1;                          /* the first night: it comes, watches and growls, and never closes in */
+    hunt_saw(!calm && (woken || n >= HARM_CLOSE) ? 3 : n >= HARM_FOLLOW ? 2 : 1, pack);
+    if (calm || (n < HARM_CLOSE && !woken)) {
+        if (frame % 2 == 0 && (!calm || n < HARM_CLOSE - 1)) { n++; m->pad2 = (uint8_t)n; }
         if (n == HARM_FOLLOW) { sfx_at(SFX_GROWL, m->x, m->y + 1.0f, m->z); ping_at(PING_HUNT, m->x, m->y + 1.0f, m->z); trail(TK_HARM, 1 | arg); }
         if (d2 > HARM_RING * HARM_RING) { *wx = dx * inv; *wz = dz * inv; *sp = 0.06f; }   /* follows at a distance */
         else { *wx = dx * inv; *wz = dz * inv; *sp = 0; }                                    /* and watches */
@@ -1121,6 +1153,18 @@ static void fox_mind(mob_t *m, int i, uint32_t frame, float dx, float dz, float 
    counted (a hunter that watched you, its bites, your light driving it off, the crops that ripened).
    Honest only: no streak, no timer, nothing asked of you. 2 lines, then 1 more if a crop changed; each is a toast, so
    it never blocks play. Sleeping and the natural dawn end the night alike, so both come here. */
+/* Morning: a two-high wall that fed no boar, or light that fed no owl, is a step won; a step won is said once. */
+static void raid_morning(void)
+{
+    int cx, cz, y = ffloor(P.y + 0.1f);
+    if (!raid_n && world_ripe_near(ffloor(P.x), y, ffloor(P.z), 16, &cx, &cz) >= 2) {
+        if (raid_held >= 2 && walled_in(cx, y, cz, 2)) raid_to(3);
+        else if (raid_held == 4 && owl_came) raid_to(5);
+    }
+    if (raid_news) toast(raid_news == 1 ? "YOUR WALL STOPPED THE RABBITS" : raid_news == 3 ? "YOUR WALL STOPPED THE BOARS" : "YOUR LIGHT KEPT THE OWL OFF", "");
+    raid_news = owl_came = 0;
+}
+
 static void dawn_card(void)
 {
     char a[40], b[40], c[40] = "";
@@ -1138,9 +1182,10 @@ static void dawn_card(void)
     toast(a, b);
     if (c[0]) toast(c, "");
     if (raid_n) {                                              /* what was eaten, and by whom */
-        ui_fmt(c, sizeof c, raid_boar ? "A BOAR ATE FROM YOUR FIELD: %d" : "RABBITS ATE FROM YOUR FIELD: %d", (int)raid_n);
+        ui_fmt(c, sizeof c, raid_owl ? "AN OWL ATE THE WHEAT: %d" : raid_boar ? "A BOAR ATE THE WHEAT: %d" : "RABBITS ATE THE WHEAT: %d", (int)raid_n);
         toast(c, "");
     }
+    raid_morning();
     trail(TK_SLEEP, 1 | (nh_bites > 3 ? 3 : nh_bites) << 2 | (nh_met || nh_lit > 0) << 4 | (ripe > 0) << 5);
 }
 
@@ -1168,7 +1213,7 @@ static void raid_call(void)
     for (; d0 < 9 && world_ripe_near(ffloor(P.x), y + (d0 & 1 ? (d0 + 1) / 2 : -d0 / 2), ffloor(P.z), 16, &cx, &cz) < 2; d0++) { }
     if (d0 == 9) return;
     y += d0 & 1 ? (d0 + 1) / 2 : -d0 / 2;                      /* (the field's own height, not yours) */
-    for (int type = MOB_BUNNY; type; type = type == MOB_BUNNY && raid_held == 2 ? MOB_BOAR : 0) {
+    for (int type = MOB_BUNNY; type; type = type == MOB_BUNNY && raid_held >= 2 ? MOB_BOAR : type == MOB_BOAR && raid_held >= 4 ? MOB_OWL : 0) {
         int i, have = 0;
         for (i = 0; i < MAX_MOBS; i++) have |= mobs[i].type == type && !mobs[i].pet && fabsf(mobs[i].x - cx) < 4.0f && fabsf(mobs[i].z - cz) < 4.0f;
         for (i = 0; i < MAX_MOBS && mobs[i].type; i++) { }
@@ -1181,6 +1226,7 @@ static void raid_call(void)
             memset(m, 0, sizeof *m);
             m->type = (uint8_t)type; m->hp = (int8_t)kind_hp(type, 0); m->home = (uint8_t)kind_home(x, z); m->body = 1;
             m->x = (float)x + 0.5f; m->y = (float)y; m->z = (float)z + 0.5f;
+            if (type == MOB_OWL) { m->y += 4.0f; owl_came = 1; }
             break;
         }
     }
@@ -1189,15 +1235,16 @@ static void raid_sleep(void)
 {
     int y = ffloor(P.y + 0.1f), cx, cz;
     while (raid_n < RAID_NIGHT && world_ripe_near(ffloor(P.x), y, ffloor(P.z), 16, &cx, &cz) >= 2) {
-        if (walled_in(cx, y, cz, raid_held == 2 ? 2 : 1)) { if (!raid_held) raid_held = 1; return; }
+        bool owl = raid_held >= 4 && light_at(cx, y, cz) < OWL_LIT;
+        if (!owl && walled_in(cx, y, cz, raid_held >= 2 ? 2 : 1)) { if (!raid_held) raid_to(1); return; }
         set_block(cx, y, cz, CROP1); signs_raid(cx, y, cz, raid_n * 3); trail(TK_NIGHT, 126);
-        raid_boar |= raid_held == 2; raid_n++;
+        raid_owl |= owl; raid_boar |= !owl && raid_held >= 2; raid_n++;
     }
 }
 bool night_wake(void)
 {
     if (CREATIVE() || S.nights == NIGHTS_NONE || P.hp <= 0) return false;
-    if (!nh_open) { raid_n = raid_boar = 0; signs_raid_clear(); if (raid_held) raid_held = 2; nh_bites = nh_lit = dv_bites = 0; nh_met = dv_came = dv_night = false; int r; world_crops_take(&r); }   /* (slept at dusk, before the dark: nothing of the day counts) */
+    if (!nh_open) { raid_n = raid_boar = raid_owl = 0; signs_raid_clear(); if (raid_held & 1 && raid_held < 5) raid_held++; nh_bites = nh_lit = dv_bites = 0; nh_met = dv_came = dv_night = false; int r; world_crops_take(&r); }   /* (slept at dusk, before the dark: nothing of the day counts) */
     raid_sleep();
     dawn_card();
     nh_open = false;
@@ -1222,7 +1269,7 @@ void mobs_update(uint32_t frame)
     int rain = climate_wet();
     if (mood.night != nh_was) {                                /* a night begins: its number; it ends: how it went (TK_HARM 4) */
         if (mood.night) {
-            nh_night_n = (uint8_t)(M.day > 255 ? 255 : M.day); nh_bites = nh_lit = dv_bites = 0; nh_met = dv_came = false; nh_open = true; raid_n = raid_boar = 0; if (raid_held) raid_held = 2; raid_call(); signs_raid_clear();
+            nh_night_n = (uint8_t)(M.day > 255 ? 255 : M.day); nh_bites = nh_lit = dv_bites = 0; nh_met = dv_came = false; nh_open = true; raid_n = raid_boar = raid_owl = 0; if (raid_held & 1 && raid_held < 5) raid_held++; raid_call(); signs_raid_clear();
             dv_night = dv_pick();
             if (dv_night) { sfx(SFX_RUMBLE); fx_break(ffloor(P.x), ffloor(P.y) - 1, ffloor(P.z), GRAVEL); trail(TK_HARM, 1 | DV_TK); }   /* the sign: the ground rumbles, dust rises at your feet */ int r; world_crops_take(&r); }
         else if (nh_open && P.hp > 0 && !CREATIVE() && S.nights != NIGHTS_NONE) { nh_open = false; dawn_card(); }
@@ -1254,6 +1301,7 @@ void mobs_update(uint32_t frame)
         if (m->cd) m->cd--;
         if (m->love) m->love--;
         if (m->pet && m->type == MOB_OWL && !m->dying && owl_fly(m, frame)) continue;
+        if (!m->pet && m->type == MOB_OWL && !m->dying) { owl_raid(m); continue; }
         bool ground = mob_blocked(m, m->x, m->y - 0.05f, m->z);
         bool wet = get(ffloor(m->x), ffloor(m->y + 0.3f), ffloor(m->z)) == WATER;
         bool afloat = wet || get(ffloor(m->x), ffloor(m->y - 0.4f), ffloor(m->z)) == WATER;   /* bobbing on the surface counts */
@@ -1339,7 +1387,7 @@ void mobs_update(uint32_t frame)
                 if (rain >= SHELTER_RAIN && !wet && shelter(m)) m->think = 30;
             }
             if (rain < SHELTER_RAIN) m->best = 0;
-            if ((m->type == MOB_BUNNY || (m->type == MOB_BOAR && raid_held == 2)) && mood.night && !wet && !m->cd && (frame + (uint32_t)i) % 8 == 0) raid(m);
+            if ((m->type == MOB_BUNNY || (m->type == MOB_BOAR && raid_held >= 2)) && mood.night && !wet && !m->cd && (frame + (uint32_t)i) % 8 == 0) raid(m);
             wx = m->mx; wz = m->mz; sp = (m->type == MOB_BUNNY ? 0.03f : 0.035f) * kind_speed(m->type, gene_of(m)) * (mob_old(m) ? 0.5f : 1.0f);
             if (m->type == MOB_BOAR && !m->dying && hash4((int)frame, i, 2, 96) % 420 == 0)   /* a content grunt now and then, lower than its hurt one */
                 call(m, -4);
@@ -1472,4 +1520,4 @@ uint32_t mobs_sig(void)
     return h;
 }
 
-size_t mobs_ram(void) { return sizeof mobs + sizeof mobs_calls + sizeof tension + sizeof hunt_stage + sizeof hunt_n + sizeof hunt_pack + sizeof hunt_seen + sizeof rain_night + sizeof moon_night + sizeof wave_log + sizeof wave_hold + sizeof nh_night_n + sizeof nh_bites + sizeof nh_lit + sizeof nh_met + sizeof nh_was + sizeof nh_open + sizeof nh_wait + sizeof nh_had + sizeof night_hunt + sizeof dv_ear + sizeof dv_night + sizeof dv_came + sizeof dv_bites + sizeof mobs_delver_force + sizeof raid_n + sizeof raid_held + sizeof raid_boar; }
+size_t mobs_ram(void) { return sizeof mobs + sizeof mobs_calls + sizeof tension + sizeof hunt_stage + sizeof hunt_n + sizeof raid_day + sizeof raid_news + sizeof owl_came + sizeof raid_owl + sizeof hunt_pack + sizeof hunt_seen + sizeof rain_night + sizeof moon_night + sizeof wave_log + sizeof wave_hold + sizeof nh_night_n + sizeof nh_bites + sizeof nh_lit + sizeof nh_met + sizeof nh_was + sizeof nh_open + sizeof nh_wait + sizeof nh_had + sizeof night_hunt + sizeof dv_ear + sizeof dv_night + sizeof dv_came + sizeof dv_bites + sizeof mobs_delver_force + sizeof raid_n + sizeof raid_held + sizeof raid_boar; }

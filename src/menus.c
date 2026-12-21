@@ -300,6 +300,8 @@ static int day_card(int k)
     int k0 = k;
     #define LINE_IF(cond, ...) if ((cond) && k < k0 + 3) { info_col[k] = K_TEXT; ui_fmt(info[k++], 40, __VA_ARGS__); }
     if (SES.tamed >= 0 && M.pets[SES.tamed].type) pet_name(&M.pets[SES.tamed], nm);
+    static const char *const won[3] = {"WALL STOPPED THE RABBITS", "WALL STOPPED THE BOARS", "LIGHT KEPT THE OWL OFF"};
+    for (int s = 2; s >= 0; s--) LINE_IF(k < k0 + 2 && mobs_raid_day(s), "DAY %u: %s", (unsigned)mobs_raid_day(s), won[s]);
     LINE_IF(SES.tamed >= 0 && M.pets[SES.tamed].type, "NEW PET: %s", nm);
     LINE_IF(SES.star_found, "YOU FOUND THE FALLEN STAR");
     LINE_IF(SES.gift_found, "YOU FOUND A PRESENT");

@@ -93,7 +93,7 @@ static slot_t coat_read(bool there)
     return (slot_t){b[0], 1, d > tool_max(b[0]) ? (uint16_t)tool_max(b[0]) : d};
 }
 
-static bool raid_save(void) { uint8_t b = (uint8_t)mobs_raid_held(); return svc_save_write(&b, 1); }
+static bool raid_save(void) { uint8_t b[4] = {(uint8_t)mobs_raid_held(), (uint8_t)mobs_raid_day(0), (uint8_t)mobs_raid_day(1), (uint8_t)mobs_raid_day(2)}; return svc_save_write(b, 4); }
 
 static bool write_slot(int slot)           /* the slot: header, player, bag, graves, places; the changes are on flash before */
 {
@@ -238,9 +238,9 @@ bool load_world(int slot)
     eco_load(n >= (pos += eco_size()));
     slot_t coat = coat_read(n >= (pos += 3));
     raft_load(n >= (pos += raft_size()));   /* (after the coat tail; older saves end before it: no raft) */
-    uint8_t held = 0;
-    if (n >= (pos += 1) && !svc_load_read(&held, 1)) held = 0;
-    mobs_raid_set(held);
+    uint8_t raid[4] = {0};
+    if (n >= (pos += 4) && !svc_load_read(raid, 4)) raid[0] = 0;
+    mobs_raid_set(raid[0], raid + 1);
     M = h.m;
     if (!IS_CREATIVE(MODE_CREATIVE) && M.mode == MODE_CREATIVE) M.mode = MODE_SURVIVAL;   /* a creative save in a build without it: played as survival */
     world_reset(M.seed);                   /* clears the table */

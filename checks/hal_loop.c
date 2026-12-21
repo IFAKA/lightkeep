@@ -142,11 +142,31 @@ static int first_night(int seed)
     return bites;
 }
 
+/* the third raider: an owl flies over a wall two high and eats dark wheat; lit wheat it leaves */
+static int owl(int lit)
+{
+    runner_init(); chosen_seed = 1; start_world(1, MODE_SURVIVAL); toast_clear();
+    hx = (ffloor(P.x) & ~31) + 6; hz = (ffloor(P.z) & ~31) + 16; gy = colh_at(ffloor(P.x), ffloor(P.z));
+    for (int dz = -9; dz <= 9; dz++) for (int dx = -9; dx <= 18; dx++) { set_block(hx+dx, gy-1, hz+dz, GRASS); for (int y = gy; y < gy+5; y++) set_block(hx+dx, y, hz+dz, AIR); }
+    put_store(P_WALL);
+    for (int x = hx + 4; x <= hx + 9; x++) for (int z = hz - 3; z <= hz + 3; z++)
+        if (x == hx + 4 || x == hx + 9 || z == hz - 3 || z == hz + 3) set_block(x, gy + 1, z, COBBLE);
+    if (lit) set_block(hx + 7, gy, hz, TORCH);
+    for (int i = 0; i < MAX_MOBS; i++) mobs[i].type = 0;
+    mobs_raid_set(4, NULL);
+    input_t in = {0};
+    M.tod = LK_DAY_LEN / 4; for (int f = 0; f < 5; f++) runner_step(in);
+    uint32_t t0 = trail_at(); int bites = 0;
+    for (int f = 0; f < 2400; f++) { M.tod = (uint32_t)(night_start() - 30 + f); P.x = hx - 2.5f; P.y = (float)gy; P.z = hz + 0.5f; P.vx = P.vy = P.vz = 0; P.hp = 20; runner_step(in); }
+    for (uint32_t i = t0, te = trail_at(); i < te; i++) { trail_ev_t e = {0}; bites += trail_ev(i, &e) == TK_NIGHT && e.arg == 126; }
+    return bites;
+}
+
 /* that a wall held is kept: saved, another world played, loaded again (PLAN 20) */
 static bool held_kept(void)
 {
     runner_init(); chosen_seed = 3; start_world(1, MODE_SURVIVAL); toast_clear();
-    mobs_raid_set(2);
+    mobs_raid_set(2, NULL);
     bool saved = save_world(1);
     start_world(2, MODE_SURVIVAL);
     bool fresh = !mobs_raid_held();
@@ -326,6 +346,9 @@ static void report(const char *label, bool checked, int lands, int seed0, bool w
     { int got = 0; for (int s = 1; s <= 10; s++) got += first_night(s) > 0;
       printf("first night, nothing built: the wild wheat by the start was bitten in %d of 10 lands\n", got);
       CHECK(got >= 7, "%s first night: the wild wheat was bitten in %d of 10 lands (at least 7)", label, got); }
+    { int dark = owl(0), bright = owl(1);
+      printf("owl: over a wall two high it bit %d dark crops and %d lit ones\n", dark, bright);
+      CHECK(dark > 0 && bright == 0, "%s the owl flies over the wall: %d bites in the dark, %d with a torch (some, and none)", label, dark, bright); }
     CHECK(held_kept(), "%s that a wall held is saved and loaded, and a new world starts without it", label);
     printf("outcome (crops a raider ate, a share of the ripe at the dusks): rich+wall loses a smaller share than rich in %d of %d lands (%d crops against %d)\n", wall_better, lands, wall_lost, rich_lost);
 
