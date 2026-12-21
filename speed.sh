@@ -3,7 +3,7 @@
 # usage: ./speed.sh [--fresh] [--check] [--measure] [--save] [--vs-base]
 #   (no flag)  incremental only: touch one .c, rebuild the game and the check binaries
 #   --fresh    first, build in a throwaway copy of the tracked files with an empty build dir (the cold-lane cost):
-#              sdl-lk, the Pico model (picoplay-photos.elf + pico-play), the check binaries
+#              sdl-lk, the Pico model (picoplay.elf + pico-play), the check binaries
 #   --check    also time `make test-lk` with NOCACHE=1 (every check runs), then again with the pass cache (all cached)
 #   --measure  also time the measuring tools: prof.sh walk after touching one .c (elfs rebuild), prof.sh walk again (warm),
 #              scenes.sh walk warm, build/gencost
@@ -35,7 +35,7 @@ step() {
 N=$(sysctl -n hw.ncpu 2>/dev/null || echo 4)
 if [ $FRESH = 1 ]; then
   step fresh_sdl     make -s -j$N sdl-lk
-  step fresh_pico    make -s -j$N build/picoplay-photos.elf build/pico-play
+  step fresh_pico    make -s -j$N build/picoplay.elf build/pico-play
   step fresh_checks  make -s -j$N build-lk
 fi
 ( cd "$W" && make -s -j$N sdl-lk build-lk >/dev/null 2>&1 )          # make sure all is built before the incremental step

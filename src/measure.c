@@ -291,6 +291,7 @@ void measure_boot(uint32_t t_main_us)
     t_main = t_main_us;
     t_init = measure_us();
     bool again = measure_scratch_get(0) == MAGIC;
+    measure_scratch_set(0, 0);                                 /* read once: the words outlive a picotool load, and the next one is a boot 1 */
     say("M build LK_MEASURE secs %d saves %d", MEASURE_SECS, NSAVES);
     say("M boot_timer_at_main_us %u", t_main);                /* the clock when main() began: what the chip spent before it, if the timer began at reset */
     say("M boot_game_init_us %u", t_init - t_main);
