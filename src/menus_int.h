@@ -13,7 +13,10 @@ extern int hand_from;
 extern int8_t st_cur[3];                   /* each station's last recipe */
 extern int rename_slot;                    /* the world being renamed from CHOOSE A WORLD, else -1 */
 extern char new_name[8];                   /* the name of the world being made, space padded */
-extern int list[64], nlist, nknown;        /* recipes (or creative items) shown; from nknown on: the next tools */
+extern int list[64], nlist, nknown;
+extern int ntab, tab_on;                    /* the recipe tabs shown (0: all fit in two rows) */
+extern const char *tab_name[3];
+void inv_tab(void);        /* recipes (or creative items) shown; from nknown on: the next tools */
 extern char race_msg[32];                  /* the answer of "check a friend's time" */
 void close_menu(void);
 int npets(void);
@@ -42,9 +45,9 @@ void draw_names(uint16_t *fb);
 
 /* inventory (menus_inv.c) */
 #define INV_X   4
-#define INV_Y   4
+#define INV_Y   22                 /* low: the panel hides the HUD's hotbar and leaves the sky open */
 #define INV_W   312
-#define INV_H   232
+#define INV_H   214
 void inv_update(const input_t *in, int dx, int dy);
 void draw_inv(uint16_t *fb);
 

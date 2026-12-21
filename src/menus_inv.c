@@ -12,13 +12,13 @@
    go between them in the same column; Y or X (C or Z) toggles between the
    halves (the mouse wheel does not: a trackpad would flip them back and forth). */
 #define CELL    22
-#define RROWS   3                          /* recipe rows shown */
+#define RROWS   2                          /* recipe rows shown */
 #define GRID_X  (INV_X + (INV_W - 9 * CELL) / 2)
-#define REC_Y   (INV_Y + 20)
-#define INFO_Y  (INV_Y + 89)
+#define REC_Y   (INV_Y + 24)                   /* under the title or the tabs */
+#define INFO_Y  (INV_Y + 71)
 #define INFO_H  17
-#define GRID_Y  (INV_Y + 109)                  /* the hotbar ends at +201 */
-#define FOOT_Y  (INV_Y + 205)                  /* two lines of hints */
+#define GRID_Y  (INV_Y + 91)                   /* the hotbar ends at +183 */
+#define FOOT_Y  (INV_Y + 187)                  /* two lines of hints */
 
 static int grid_slot(int x, int y) { return y == 3 ? x : 9 + y * 9 + x; }
 static int rec_rows(void) { return (nlist + 8) / 9; }
@@ -106,6 +106,7 @@ void inv_update(const input_t *in, int dx, int dy)
     if (area == 0) {
         if (in->pressed & BTN_A) craft_some(false);
         if (in->pressed & BTN_R) craft_some(true);
+        if (in->pressed & BTN_L && ntab) { inv_tab(); sfx(SFX_PICKUP); }
     } else {
         if (in->pressed & BTN_A) bag_ok();
         if (in->pressed & BTN_R) { inv_sort(); tally_ev(TE_SORT); trail(TK_SORT, 0); sfx(SFX_PICKUP); }
@@ -195,7 +196,8 @@ void draw_inv(uint16_t *fb)
         for (int k = 0; k < nlist; k++) can += k < nknown && can_craft(list[k]);
         ui_fmt(top, (int)sizeof top, "CAN MAKE %d", can);
     } else ui_fmt(top, (int)sizeof top, "BAG %d/%d", used, INV_N);
-    kit_title(fb, (rect_t){INV_X, INV_Y, INV_W, INV_H}, head, top, area == 0 && can ? K_GOOD : used == INV_N ? K_BAD : K_MUTED);
+    if (ntab) kit_tabs(fb, (rect_t){INV_X, INV_Y, INV_W, INV_H}, tab_name, ntab, tab_on);
+    else kit_title(fb, (rect_t){INV_X, INV_Y, INV_W, INV_H}, head, top, area == 0 && can ? K_GOOD : used == INV_N ? K_BAD : K_MUTED);
 
     for (int row = 0; row < RROWS; row++)
         for (int c = 0; c < 9; c++) {
@@ -228,7 +230,8 @@ void draw_inv(uint16_t *fb)
     /* two lines: what the buttons do here, then how to get around and out */
     bool can_act = area == 1 || CREATIVE() || (nlist && rec_ok(cur));
     const char *act = area == 0 ? (CREATIVE() ? HINT("A: TAKE", "SPACE: TAKE") :
-                                                            HINT("A: CRAFT  R: ALL", "SPACE: CRAFT  R: ALL")) :
+                                                            ntab ? HINT("A: CRAFT  R: ALL  L: TAB", "SPACE: CRAFT  R: ALL  Q: TAB") :
+                                                                   HINT("A: CRAFT  R: ALL", "SPACE: CRAFT  R: ALL")) :
                                   HINT("A: MOVE  R: SORT  L: TRASH", "SPACE: MOVE  R: SORT  Q: TRASH");
     const char *go = !nlist ? HINT("B: CLOSE", "E: CLOSE") :
                      area == 0 ? HINT("Y: BAG   B: CLOSE", "C: BAG   E: CLOSE") :

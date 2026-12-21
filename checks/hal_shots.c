@@ -591,6 +591,20 @@ int main(int argc, char **argv)
             CHECK("the crafting screen shows the next pickaxe as something to want", iron && !made && scr == SC_INV);
             tap(BTN_B);
             idle(3);
+            static const int much[] = {LOG, PLANKS, I_STICK, COBBLE, I_COAL, I_IRON, FLOWER_R, FLOWER_Y, FLOWER_B, FLOWER_W};
+            memset(P.inv, 0, sizeof P.inv);
+            for (int n = 0; n < (int)(sizeof much / sizeof much[0]); n++) inv_add(much[n], 8);
+            menu_open(SC_INV, ST_TABLE);
+            extern int ntab, tab_on;
+            int first = tab_on;
+            idle(12);
+            shot("55b-craft-tabs");
+            tap(BTN_L);
+            idle(2);
+            CHECK("many recipes split into tabs and L turns them", ntab == 3 && tab_on != first && nlist <= 27);
+            shot("55c-craft-tab-2");
+            tap(BTN_L); tap(BTN_L); tap(BTN_B);
+            idle(3);
             memset(P.inv, 0, sizeof P.inv);
         }
         for (int i = 0; i < 9; i++) hotbar_forget(i);

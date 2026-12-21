@@ -81,9 +81,34 @@ static int new_row(void) { return free_slot() > 0; }   /* the slots list shows N
 
 /* ---------- inventory lists ---------- */
 
+/* Recipes over two rows are split into tabs (L turns them): tools and what is worn, then the basics, then paint. */
+int ntab, tab_on;
+const char *tab_name[3];
+static int8_t tab;                          /* the group shown, kept between openings */
+static int group_of(int r)
+{
+    int out = recipes[r].out;
+    if (out >= PAINT0 && out < PAINT0 + 11) return 2;
+    return items[out].kind >= K_PICK || out == I_BUCKET || out == I_RAFT ? 0 : 1;
+}
+static void split_tabs(void)
+{
+    static const char *const names[3] = {"TOOLS", "BASICS", "PAINT"};
+    ntab = 0;
+    if (nlist <= 18) return;
+    int have = 0;
+    for (int k = 0; k < nlist; k++) have |= 1 << group_of(list[k]);
+    while (!(have >> tab & 1)) tab = (int8_t)((tab + 1) % 3);
+    for (int g = 0; g < 3; g++) if (have >> g & 1) { if (g == tab) tab_on = ntab; tab_name[ntab++] = names[g]; }
+    int n = 0, known = 0;
+    for (int k = 0; k < nlist; k++) if (group_of(list[k]) == tab) { known += k < nknown; list[n++] = list[k]; }
+    nlist = n;
+    nknown = known;
+}
+
 static void build_list(void)
 {
-    nlist = 0;
+    nlist = ntab = 0;
     if (CREATIVE()) {
         for (int id = 1; id < NITEM && nlist < 64; id++)
             if ((items[id].kind == K_BLOCK && id != CHEST_OPEN && id != BEDROCK && !(id >= BED_NX && id <= BED_NZ)) || id == I_PICK3 ||
@@ -113,6 +138,7 @@ static void build_list(void)
             if (k == nknown) list[nlist++] = r;
         }
     }
+    split_tabs();
 }
 
 /* ---------- opening and closing ---------- */
@@ -146,9 +172,16 @@ static void enter(int s, int arg)
         station = arg; area = 0; gx = P.sel; gy = 3;
         build_list();
         if (!CREATIVE()) { cur = 0; for (int k = 0; k < nlist; k++) if (list[k] == st_cur[station]) cur = k; }
-        scroll = cur / 9 > 2 ? cur / 9 - 2 : 0;
-        if (CREATIVE() ? !nlist : !nknown) area = 1;
+        scroll = cur / 9 > 1 ? cur / 9 - 1 : 0;
+        if (CREATIVE() ? !nlist : !nknown && !ntab) area = 1;
     }
+}
+
+void inv_tab(void)                          /* L among the recipes: the next tab */
+{
+    tab = (int8_t)((tab + 1) % 3);
+    build_list();
+    cur = scroll = 0;
 }
 
 void menu_open(int s, int arg) { nst = 0; enter(s, arg); }
@@ -722,7 +755,7 @@ static uint32_t fnv(uint32_t h, const void *p, size_t n)
 /* Everything a panel shows: redraw it when this changes. */
 uint32_t menu_sig(void)
 {
-    int v[16] = {ui_kbm, scr, cur, scroll, area, gx, gy, station, del_slot, nlist, (int)in_world, open_t};
+    int v[16] = {ui_kbm, scr, cur, scroll, area, gx, gy, station, del_slot, nlist, (int)in_world, open_t, tab, ntab};
     uint32_t h = fnv(2166136261u, v, sizeof v);
     h = fnv(h, &hand, sizeof hand);
     h = fnv(h, &trashed, sizeof trashed);
@@ -745,5 +778,5 @@ uint32_t menu_sig(void)
 size_t menus_ram(void)
 {
     return sizeof hand + sizeof trashed + sizeof st_cur + sizeof slot_m + sizeof slot_ok + sizeof shown + sizeof list + sizeof opt + sizeof info + sizeof E +
-           sizeof stack + sizeof race_msg + sizeof info_col + sizeof wait_crops * 2 + sizeof NP + sizeof nknown + 64;
+           sizeof stack + sizeof race_msg + sizeof info_col + sizeof wait_crops * 2 + sizeof NP + sizeof nknown + sizeof tab + sizeof ntab + sizeof tab_on + sizeof tab_name + 64;
 }
