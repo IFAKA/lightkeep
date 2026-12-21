@@ -434,7 +434,7 @@ static void welcome_back(int crops, int trees)
     else if (np) {
         char nm[9];
         pet_name(&M.pets[first], nm);
-        ui_fmt(c, sizeof c, np > 1 ? "%s AND FRIENDS ARE HAPPY TO SEE YOU" : "%s IS HAPPY TO SEE YOU!", nm);
+        ui_fmt(c, sizeof c, np > 1 ? "%s AND FRIENDS MISSED YOU!" : "%s IS HAPPY TO SEE YOU!", nm);
     }
     toast(b, c);
     season_turn();
