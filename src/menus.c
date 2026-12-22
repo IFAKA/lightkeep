@@ -32,9 +32,9 @@ static int rep_t, rep_dir;
 int rename_slot = -1;              /* the world being renamed from CHOOSE A WORLD, else -1 */
 char new_name[8];                   /* the name of the world being made, space padded */
 #ifdef LK_DEV_MENU
-#define MODE_ROWS 2                        /* the new-world screen: START, START CREATIVE (a developer build only) */
+#define MODE_ROWS 3                        /* the new-world screen: START, START CREATIVE (a developer build only), START BUILD */
 #else
-#define MODE_ROWS 1                        /* START: the game is one loop, no creative choice (DESIGN.md) */
+#define MODE_ROWS 2                        /* START, START BUILD */
 #endif
 int list[64], nlist, nknown;        /* recipes (or creative items) shown; from nknown on: the next tools, not craftable */
 char race_msg[32];                  /* the answer of "check a friend's time" */
@@ -429,6 +429,7 @@ static int build_options(const char **title)
 #ifdef LK_DEV_MENU
         ui_fmt(opt[n++], 32, "START CREATIVE");
 #endif
+        ui_fmt(opt[n++], 32, "START BUILD");
         {
             char w[9]; int k = 0;
             for (int i = 0; i < 8; i++) w[k++] = new_name[i];
@@ -439,7 +440,8 @@ static int build_options(const char **title)
         if (chosen_seed) { code_text(chosen_seed, 6, t); ui_fmt(opt[n++], 32, "WORLD CODE: %s", t); }
         else ui_fmt(opt[n++], 32, "WORLD CODE: RANDOM");
         ui_fmt(opt[n++], 32, "BACK");
-        ui_fmt(info[0], 40, cur == 0 ? "GATHER, CRAFT, SURVIVE" : MODE_ROWS > 1 && cur == 1 ? "BUILD ANYTHING, FLY" :
+        ui_fmt(info[0], 40, cur == 0 ? "GATHER, CRAFT, SURVIVE" : cur == MODE_ROWS - 1 ? "FLAT LAND, FREE BLOCKS, FLY" :
+                            MODE_ROWS > 2 && cur == 1 ? "BUILD ANYTHING, FLY" :
                             cur == MODE_ROWS ? "WHAT THE WORLD IS CALLED" : cur == MODE_ROWS + 1 ? "SAME CODE = SAME WORLD" : "");
         break;
     case SC_DELETE:
@@ -489,7 +491,7 @@ static int build_options(const char **title)
         pause_act[n] = PA_QUIT; ui_fmt(opt[n++], 32, cur_slot <= 0 ? "QUIT" : quit_bare ? "QUIT WITHOUT SAVING" : "SAVE AND QUIT");
         if (quit_bare) ui_fmt(info[2], 40, "COULD NOT SAVE: FREE SPACE");
         ui_fmt(info[0], 40, "DAY %u - %s - %s", M.day, M.mode == MODE_DAILY ? "RACE" :
-                 CREATIVE() ? "CREATIVE" : "SURVIVAL", season_name[season_now()]);
+                 M.mode == MODE_BUILD ? "BUILD" : CREATIVE() ? "CREATIVE" : "SURVIVAL", season_name[season_now()]);
         if (M.mode != MODE_DAILY) { code_text(M.seed, 6, t); ui_fmt(info[1], 40, "WORLD CODE: %s", t); }
         break;
 #ifdef LK_COOP
@@ -624,7 +626,7 @@ static void list_select(int i)
     case SC_MODE:
         if (i < MODE_ROWS) {
             memcpy(S.wname[del_slot], new_name, 8);   /* (start_world's deferred settings write saves the name) */
-            start_world_fade(del_slot, i == 0 ? MODE_SURVIVAL : MODE_CREATIVE);   /* (i == 1 only in a LK_DEV_MENU build) */
+            start_world_fade(del_slot, i == 0 ? MODE_SURVIVAL : i == MODE_ROWS - 1 ? MODE_BUILD : MODE_CREATIVE);
         }
         if (i == MODE_ROWS) names_open(E_WORLD_NAME, 0);
         if (i == MODE_ROWS + 1) entry_open(E_WORLD_CODE, 0);

@@ -608,7 +608,7 @@ void start_world(int slot, int mode)
     diary_begin();
     if (mode < 0 && slot > 0 && load_world(slot)) {          /* continue a saved world */
             uint32_t today = svc_today(), away = today && M.last_today && today > M.last_today ? today - M.last_today : 0;
-        int crops = 0, trees = 0, grass, moss, yrs = world_away_years(away);
+        int crops = 0, trees = 0, grass, moss, yrs = M.mode == MODE_BUILD ? 0 : world_away_years(away);   /* (nothing grows over a build) */
         if (yrs > 255 - M.aged) yrs = 255 - M.aged;
         M.aged = (uint8_t)(M.aged + yrs);                      /* nature ran on while you were away: the land is made in its new year */
         show_world();
@@ -681,7 +681,8 @@ void start_world(int slot, int mode)
     M.sx = P.x; M.sy = P.y; M.sz = P.z;
     if (IS_CREATIVE(mode)) {
         static const uint8_t kit[9] = {GRASS, DIRT, STONE, COBBLE, PLANKS, LOG, STONEBRICK, TORCH, SAND};
-        for (int i = 0; i < 9; i++) P.inv[i] = (slot_t){kit[i], 64, 0};
+        static const uint8_t build[9] = {STONE, PLANKS, LOG, STONEBRICK, BRICKS, GLASS, LAMP, TORCH, PAINT0};
+        for (int i = 0; i < 9; i++) P.inv[i] = (slot_t){mode == MODE_BUILD ? build[i] : kit[i], 64, 0};
         P.flying = false;
     }
     show_world();
@@ -691,7 +692,7 @@ void start_world(int slot, int mode)
 #endif
     scr = SC_PLAY;
     save_new = set_new = cur_slot > 0;                     /* (a new world's name too) */
-    if (IS_CREATIVE(mode)) toast("CREATIVE MODE", "UP / F: FLY  E: BLOCKS");
+    if (IS_CREATIVE(mode)) toast(mode == MODE_BUILD ? "BUILD MODE" : "CREATIVE MODE", HINT("A TWICE: FLY", "SPACE TWICE: FLY"));
     else if (mode == MODE_DAILY) toast("TODAY'S RACE: GO!", "GET AN IRON PICKAXE");
     /* survival: no word on day 1; the world is the first thing said (PLAN.md, learned by playing) */
 }

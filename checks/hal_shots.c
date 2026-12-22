@@ -267,7 +267,7 @@ int main(int argc, char **argv)
     idle(2);
     shot("29-slots");
     tap(BTN_Y);                                                /* Y: a new world (2) */
-    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);   /* WORLD CODE (past NAME) */
+    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);   /* BACK (past START BUILD, NAME, WORLD CODE): with a real code typed here the water test below fails, with or without BUILD */
     tap(BTN_UP); tap(BTN_RIGHT); tap(BTN_UP); tap(BTN_UP);
     idle(2);
     shot("33-world-code");

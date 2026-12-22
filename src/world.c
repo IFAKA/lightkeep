@@ -97,6 +97,7 @@ uint8_t  colhd[WIN * WIN][SKY_R];          /* lowest colh within 1..SKY_R column
 int      ox, oz, rox, roz;                 /* window: first world column and its ring slot */
 int      top;                              /* every y >= top is air in the window */
 uint32_t wseed = 1, world_ver;
+static bool world_flat;                    /* a BUILD world (set by world_reset) */
 edit_t   edits[LK_EDIT_CAP];
 uint8_t  wcol[(WIN * WIN + 7) / 8];        /* window columns that may hold flowing water */
 int      nedits;
@@ -289,6 +290,7 @@ static int land_at(rf_t *rc, int x, int z, int *cont)      /* the land before ri
  * are cuts of it; the code that needs two of them (gen_column, coast_at) asks once. */
 static int ground_at_rc(rf_t *rc, int x, int z, int *land, int *d)
 {
+    if (world_flat) { *land = FLAT_Y; *d = 255; return FLAT_Y; }
     int cont, h = land_at(rc, x, z, &cont);
     *land = h; *d = 255;
     if (h > SEA - 2) {
@@ -734,6 +736,11 @@ static bool land_high(int x, int z)
 
 void gen_column(int x, int z, uint8_t *c)
 {
+    if (world_flat) {                                   /* bare flat ground: no water, caves, ores, plants or structures */
+        gen_look = gen_wet = 0;
+        for (int y = 0; y < WH; y++) c[y] = cell_of(y == 0 ? BEDROCK : y < FLAT_Y - 3 ? STONE : y < FLAT_Y ? DIRT : y == FLAT_Y ? GRASS : AIR);
+        return;
+    }
     int land0, d0, h0 = ground_at(x, z, &land0, &d0), h = coast_of(x, z, h0, land0, d0);
     bool desert = desert_at(x, z), sandy = desert || h <= SEA + 1, cold = cold_at(x, z), snow = snow_at(x, z);
     gen_look = (uint8_t)climate_look(x, z, h >= SEA);   /* water's look has no grain: one water, one colour */
@@ -833,7 +840,8 @@ static uint8_t far_cell(rf_t *rc, int cx, int cz)
     h = coast_of(x, z, h0, land, d);
     if (h < SEA) return 1 << 3;                            /* water over it: the sea's level */
     int kind;
-    if (desert_at(x, z) || h <= SEA + 1) kind = FAR_SAND;
+    if (world_flat) kind = FAR_GRASS;                     /* (as gen_column: one green to the end of the view) */
+    else if (desert_at(x, z) || h <= SEA + 1) kind = FAR_SAND;
     else if (snow_at(x, z)) kind = FAR_SNOW;
     else {
         int lk = climate_look(x, z, 1) & 3;
@@ -1885,6 +1893,7 @@ void world_reset(uint32_t seed)
 {
     for (int k = 0; k <= BM; k++) cflag[k] = bflag[cmap[k]];
     wseed = seed;
+    world_flat = M.mode == MODE_BUILD;
 #if LK_FAR
     far_reset();
 #endif

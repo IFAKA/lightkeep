@@ -187,7 +187,7 @@ static void draw_info(uint16_t *fb)
 void draw_inv(uint16_t *fb)
 {
     kit_panel(fb, (rect_t){INV_X, INV_Y, INV_W, INV_H});
-    const char *head = CREATIVE() ? "CREATIVE: TAKE ANYTHING" : station == ST_TABLE ? "CRAFTING TABLE" :
+    const char *head = CREATIVE() ? "TAKE ANYTHING" : station == ST_TABLE ? "CRAFTING TABLE" :
                        station == ST_FURNACE ? "FURNACE" : "INVENTORY";
     char top[16];                                          /* how many recipes can be made now, or how full the bag is */
     int used = 0, can = 0;

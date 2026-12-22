@@ -20,9 +20,9 @@ simulated on the Mac (`make sdl-lk`, `make web-lk`). Own code, art and names. Th
 Clash Royale for ten years. Fun is real decisions, where skill beats luck and beats stats, and progress means
 building abstractions (a layer that does a solved chore for good) rather than bigger numbers. No endgame.
 
-**There is no creative mode for players.** The game is one game, one loop: the world's hungry animals answer what you grow and
-store (PLAN.md 17.3), and a mode with no stakes (flight, no harm, free blocks, hunters that let you be) is not part of that loop.
-A build with `LK_DEV` has one for testing, the same world with only the player's powers differ: flight, no harm, hunger or air,
+**BUILD** is the second choice on the new-world screen (START BUILD), for people who play to build (lightkeep.h MODE_BUILD): flat bare grass in every direction (no water, caves, ores, trees or structures), flight (jump twice), no harm, hunger or air, every block and recipe free and never used up, a block breaks at once, no night hunters, and the years away grow nothing over what you made. The hand starts with stone, planks, log, stone brick, bricks, glass, lamp, torch and paint. It is its own world; survival is unchanged and stays one game, one loop: the world's hungry animals answer what you grow and store (PLAN.md 17.3). Check: build/builder.
+
+**Creative on normal land is for developers.** A build with `LK_DEV` has one for testing, the same world with only the player's powers differ: flight, no harm, hunger or air,
 every block and recipe free and never used up, a block breaks at once and drops nothing, and the night's hunters come as ever but let you be (build/moon). `LK_DEV_MENU` adds its row to the new-world screen
 (`make sdl-lk DEV=1`); every check builds with `LK_DEV` and still runs creative worlds. A creative save loaded in a build without
 it is played as survival.

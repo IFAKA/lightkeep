@@ -201,6 +201,8 @@ $(call tool,water,t,$(LKT_) checks/hal_water.c)
 $(call tool,air,t,$(LKT_) checks/hal_air.c)
 # build/moon: moonlight (sky.c moon_light): a week of bright and of dark nights a month, a full moon's night a step lighter, Glooms out 30-80% of a new moon's, grazers out by a full moon
 $(call tool,moon,t,$(LKT_) checks/hal_moon.c)
+# build/builder: the BUILD world: flat ground, the builder's blocks, no harm by night, a placed block survives a save and a load
+$(call tool,builder,t,$(LKT_) checks/hal_builder.c)
 # build/bow: the rainbow (sky.c): it stands 45 s when the rain stops by a low sun, opposite the sun, high and wide; none at noon, from snow, while it rains
 $(call tool,bow,t,$(LKT_) checks/hal_bow.c)
 # build/eclipse: eclipses on their real dates (sky.c, Meeus): NASA's 2017-2027 found, the century's count; a total one's noon is night, an annular one a ring of fire, a lunar one's moon copper
@@ -267,12 +269,12 @@ $(call tool,isomap,map,$(LKT_) checks/hal_isomap.c,-lz)
 
 
 BINS := coop-check dev sdl-lk-dev headless-lk headless-lk-night sdl-lk shots doors grave title gov gov-night chunk chunkcave places marker arrive \
-        names diary trail report night craft whole pets hunger fish raft otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon bow eclipse aurora plants trees seasons walk chain farm storm bodies fauna flora sound caves balance \
+        names diary trail report night craft whole pets hunger fish raft otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon builder bow eclipse aurora plants trees seasons walk chain farm storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles framecap mockland worldrec textures clips
 $(call bins,$(BINS))
 
 LK_CHECKS := light headless-lk headless-lk-night caves shots doors grave title gov gov-night chunk chunkcave places marker arrive names balance diary trail \
-        report night craft tiles sound whole pets hunger fish raft otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon bow eclipse aurora plants trees seasons walk chain farm storm bodies fauna flora cores
+        report night craft tiles sound whole pets hunger fish raft otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon builder bow eclipse aurora plants trees seasons walk chain farm storm bodies fauna flora cores
 
 
 all: headless-lk

@@ -360,7 +360,7 @@ int main(int argc, char **argv)
     quit_to_title();
     idle(3);
     menu_push(SC_MODE, 2);
-    downs(1); tap(BTN_A);                                  /* NAME (after START) */
+    downs(2); tap(BTN_A);                                  /* NAME (after START and START BUILD) */
     CHECK(scr == SC_NAMES, "a world's name: its ideas (scr %d)", scr);
     shot("07-world-ideas");
     tap(BTN_A);                                            /* AS IT IS */
@@ -378,7 +378,7 @@ int main(int argc, char **argv)
     tap(BTN_START);
     kbm = false;
     CHECK(scr == SC_MODE, "typed: back to the new world (scr %d)", scr);
-    tap(BTN_UP); tap(BTN_A);                               /* NAME, START */
+    tap(BTN_UP); tap(BTN_UP); tap(BTN_A);                  /* NAME, START BUILD, START */
     { int f = 0; while (!in_world && f < 80) { idle(1); f++; } printf("started after %d frames\n", f); }
     CHECK(in_world && !memcmp(S.wname[2], "CASTLE 2", 8), "the world is called %.8s (in_world %d, scr %d)", S.wname[2], in_world, scr);
 
