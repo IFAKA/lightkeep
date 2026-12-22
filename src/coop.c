@@ -1,5 +1,5 @@
 /*
- * coop.c - two players on one Wi-Fi (LK_COOP builds: the Mac game). One opens their world (pause, PLAY TOGETHER),
+ * coop.c - two players, on one Wi-Fi or through tools/relay.c (LK_COOP builds: the Mac game). One opens their world (pause, PLAY TOGETHER),
  * the other picks JOIN A FRIEND on the title and is let in by a yes. The world stays the host's: the friend starts
  * the same seed in a world with no slot and asks for each region's changes as its own window reaches it; every block
  * change goes both ways and is sent again until the other says it came. svc_net (UDP). Mobs are not shared.
@@ -10,6 +10,7 @@
 #ifdef LK_COOP
 #include "svc_net.h"
 #include <math.h>
+#include <stdlib.h>
 uint32_t hal_time_us(void);
 
 #define PORT 47000                 /* and PORT + 1: two copies on one computer */
@@ -29,6 +30,12 @@ static int offer, offer_t, fight, looking;
 static uint32_t got_us, got_at;    /* the other's last send time, and when it came: echoed back for their ping */
 static int ping_ms = -1;
 static uint32_t id, mate, asker;   /* mate: the one playing with us; asker: waiting for the host's yes */
+/* Far apart: LK_RELAY="a.b.c.d:port" names a relay, and the two meet there under the host's code. */
+static uint32_t relay_ip;
+static uint16_t relay_port;
+static char room[5];               /* the code; empty: this Wi-Fi only */
+static bool via_relay, ask_far;    /* the other is reached through the relay only; the one asking came through it */
+static int heard;                  /* frames since the relay answered */
 static int port, quiet, seen, idle;    /* quiet: applying the other's block, do not send it back; seen: frames the peer stays drawn; idle: frames with nothing from the mate */
 static msg_t peer;
 static float sx, sy, sz, syaw;      /* where the other is drawn: eased toward `peer`, so a late or missing packet does not show */
@@ -43,17 +50,60 @@ static struct { msg_t m; bool on; int t; } out[NOUT];   /* block changes not yet
 #define NWANT 48
 static struct { int16_t rx, rz; int32_t from; bool on; } want[NWANT];   /* (guest) regions still to come from the host */
 
+/* Where each id on this Wi-Fi was last heard from: an answer goes straight back there. A broadcast from the
+   5 GHz side of a home router may never reach a board on 2.4 GHz. */
+static struct { uint32_t id, ip; uint16_t port; } near[4];
+static void heard_from(uint32_t who, uint32_t ip, uint16_t from)
+{
+    static int next;
+    int k = 0;
+    while (k < 4 && near[k].id != who) k++;
+    if (k == 4) k = next++ & 3;
+    near[k].id = who; near[k].ip = ip; near[k].port = from;
+}
+
 static void post(msg_t *m)
 {
     static uint32_t seq;
     int n = m->type == M_YES ? (int)sizeof(yes_t) : m->type == M_BAG ? (int)sizeof(bagmsg_t) : m->type == M_REG ? (int)sizeof(reg_t) : (int)sizeof *m;
     m->magic = MAGIC; m->id = id; if (m->type != M_BLOCK) m->seq = ++seq;
+    if (room[0] && (via_relay || !mate)) svc_net_send(relay_ip, relay_port, m, n);
+    if (via_relay) return;
+    for (int k = 0; m->to && k < 4; k++)
+        if (near[k].id == m->to) { svc_net_send(near[k].ip, near[k].port, m, n); return; }
     for (int p = PORT; p <= PORT + 1; p++) {
         svc_net_broadcast((uint16_t)p, m, n);
         if (p != port) svc_net_send(NET_IP(127, 0, 0, 1), (uint16_t)p, m, n);
     }
 }
 static void say(int type, uint32_t to) { msg_t m = {0}; m.type = type; m.to = to; post(&m); }
+
+static void relay_read(void)
+{
+#ifdef LK_RELAY
+    const char *s = LK_RELAY;      /* a board has no environment: cmake -DLK_RELAY=a.b.c.d:port */
+#else
+    const char *s = getenv("LK_RELAY");
+#endif
+    if (!s) return;
+    uint32_t v[5] = {0};
+    for (int i = 0; i < 5; i++) {
+        char *end;
+        v[i] = (uint32_t)strtoul(s, &end, 10);
+        if (end == s || (i < 4 && !*end)) return;
+        s = end + 1;
+    }
+    relay_ip = NET_IP(v[0], v[1], v[2], v[3]); relay_port = (uint16_t)v[4];
+}
+bool coop_far(void) { if (!relay_ip) relay_read(); return relay_ip != 0; }
+const char *coop_code(void) { return room; }
+bool coop_relay_lost(void) { return room[0] && heard > 3 * TARGET_FPS; }
+void coop_join_code(const char *c)
+{
+    if (mode != COOP_SEEK || !coop_far()) return;
+    memcpy(room, c, 4); room[4] = 0; via_relay = true; heard = 0;
+    memset(found, 0, sizeof found);
+}
 
 static bool net_up(void)           /* join once, then take the first free port */
 {
@@ -71,11 +121,19 @@ static bool net_up(void)           /* join once, then take the first free port *
 static void forget(void)
 {
     mate = asker = 0; seen = 0; offer_t = 0; fight = 0; ping_ms = -1; got_us = 0; home[1] = 0; bot_turn = 0;
+    room[0] = 0; via_relay = ask_far = false; heard = 0;
     got_bag = false; memset(out, 0, sizeof out); memset(want, 0, sizeof want); memset(found, 0, sizeof found);
 }
 
 int coop_mode(void) { return mode; }
-void coop_open(void) { if (mode == COOP_OFF) { forget(); mode = COOP_HOST; } }
+void coop_open(void)
+{
+    if (mode != COOP_OFF) return;
+    forget(); mode = COOP_HOST;
+    if (!coop_far()) return;
+    uint32_t r = (hal_time_us() ^ (M.seed * 2654435761u)) * 2654435761u;
+    for (int i = 0; i < 4; i++) room[i] = code_chars[(r >> (i * 5 + 7)) & 31];
+}
 void coop_seek(void) { if (mode == COOP_OFF) { forget(); mode = COOP_SEEK; } }
 void coop_stop(void)
 {
@@ -104,14 +162,14 @@ void coop_answer(bool yes)
 {
     if (!coop_asked()) return;
     if (!yes) say(M_NO, asker);
-    else { mate = asker; idle = 0; home[0] = P.x; home[1] = P.y; home[2] = P.z; welcome(); }
+    else { mate = asker; via_relay = ask_far; idle = 0; home[0] = P.x; home[1] = P.y; home[2] = P.z; welcome(); }
     asker = 0;
 }
 
 static void lost(const char *why)  /* the other is gone: the guest has no world without the host */
 {
     int was = mode;
-    if (was == COOP_HOST) { mate = 0; seen = 0; fight = 0; memset(out, 0, sizeof out); }
+    if (was == COOP_HOST) { mate = 0; via_relay = false; seen = 0; fight = 0; memset(out, 0, sizeof out); }
     else { mode = COOP_OFF; forget(); if (was == COOP_GUEST && in_world) quit_to_title_fade(); }
     toast_now("PLAY TOGETHER", why);   /* answer */
 }
@@ -145,10 +203,11 @@ void coop_want_region(int rx, int rz)          /* world.c: the guest's window re
     if (k >= 0) { want[k].rx = (int16_t)rx; want[k].rz = (int16_t)rz; want[k].from = 0; want[k].on = true; }
 }
 
-static void take_packet(const uint8_t *buf, int n)
+static void take_packet(const uint8_t *buf, int n, bool far)
 {
     msg_t m; memcpy(&m, buf, sizeof m);
     if (m.magic != MAGIC || m.id == id || (m.to && m.to != id)) return;
+    if (via_relay && !far) return;          /* one way only, so nothing arrives twice out of order */
     if (m.type == M_FIND) { if (mode == COOP_HOST && in_world && !mate) { msg_t h = {0}; h.type = M_HERE; h.to = m.id; char w[9]; if (cur_slot > 0) world_label(cur_slot, w); else strcpy(w, "A WORLD"); memcpy(&h.x, w, 8); post(&h); } return; }
     if (m.type == M_HERE) {
         if (mode != COOP_SEEK) return;
@@ -159,7 +218,7 @@ static void take_packet(const uint8_t *buf, int n)
     }
     if (m.type == M_ASK) {
         if (mode == COOP_HOST && m.id == mate) welcome();                   /* (the yes was lost) */
-        else if (mode == COOP_HOST && !mate && in_world) { if (asker != m.id) toast_now("A FRIEND ASKS TO JOIN", "PAUSE, PLAY TOGETHER"); /* answer */ asker = m.id; }
+        else if (mode == COOP_HOST && !mate && in_world) { if (asker != m.id) toast_now("A FRIEND ASKS TO JOIN", "PAUSE, PLAY TOGETHER"); /* answer */ asker = m.id; ask_far = far; }
         return;
     }
     if (m.id != mate) return;                                               /* only the one we play with */
@@ -239,8 +298,20 @@ void coop_tick(void)
     n++;
     svc_net_poll();
     static union { uint8_t b[NET_PKT_MAX]; uint32_t align; } in;
-    for (int len; (len = svc_net_recv(in.b, sizeof in.b, NULL, NULL)) > 0;)
-        if (len >= (int)sizeof(msg_t)) take_packet(in.b, len);
+    uint32_t ip; uint16_t from;
+    for (int len; (len = svc_net_recv(in.b, sizeof in.b, &ip, &from)) > 0;) {
+        bool far = relay_ip && ip == relay_ip && from == relay_port;
+        if (far && len == 8 && !memcmp(in.b, "LKR1", 4)) heard = 0;
+        else if (len >= (int)sizeof(msg_t)) {
+            msg_t h; memcpy(&h, in.b, sizeof h);
+            if (!far && h.magic == MAGIC && h.id != id) heard_from(h.id, ip, from);
+            take_packet(in.b, len, far);
+        }
+    }
+    if (room[0]) {
+        heard++;
+        if (n % TARGET_FPS == 1) { char hi[8] = "LKR1"; memcpy(hi + 4, room, 4); svc_net_send(relay_ip, relay_port, hi, 8); }
+    }
     if (mode == COOP_SEEK) {
         if (n % 15 == 1) say(M_FIND, 0);
         for (int i = 0; i < NFOUND; i++)
@@ -342,7 +413,7 @@ uint32_t coop_sig(void)            /* what the view must be redrawn for: the oth
     if (!seen) return 0;
     return ((uint32_t)(int)(sx * 20) * 73856093u ^ (uint32_t)(int)(sy * 20) * 19349663u ^ (uint32_t)(int)(sz * 20) * 83492791u ^ (uint32_t)(int)(syaw * 32)) | 1u;
 }
-uint32_t coop_menu_sig(void) { return (uint32_t)mode * 31u + (uint32_t)coop_found() * 961u + (mate ? 7u : 0) + (asker ? 13u : 0) + (seen ? (uint32_t)ping_ms << 8 : 0) + (uint32_t)fight * 5u; }
+uint32_t coop_menu_sig(void) { return (uint32_t)mode * 31u + (uint32_t)coop_found() * 961u + (mate ? 7u : 0) + (asker ? 13u : 0) + (seen ? (uint32_t)ping_ms << 8 : 0) + (uint32_t)fight * 5u + (uint32_t)room[0] * 131u + (coop_relay_lost() ? 17u : 0); }
 
 int coop_ping(void) { return seen ? ping_ms : -1; }
 int coop_me(void) { return mode == COOP_GUEST ? 2 : 1; }

@@ -295,6 +295,10 @@ void coop_change(int x, int y, int z, int b);                  /* world.c: every
 void coop_want_region(int rx, int rz);
 int  world_coop_region(int rx, int rz, int from, svc_change_t *out, int max);
 void world_coop_set(int x, int y, int z, int b);
+bool coop_far(void);                 /* a relay is set (LK_RELAY): friends on other networks can join by code */
+const char *coop_code(void);         /* "" when this game is not on the relay */
+void coop_join_code(const char *c);  /* (looking) meet the host with this code on the relay */
+bool coop_relay_lost(void);
 void coop_tick(void);
 bool coop_peer(float *x, float *y, float *z, float *yaw);
 uint32_t coop_sig(void);

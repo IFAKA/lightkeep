@@ -292,6 +292,7 @@ void entry_open(int kind, int arg)
         else memcpy(E.buf, "AAAAAA", 6);
     }
     else if (kind == E_CHECK) memcpy(E.buf, "0000AAAA", 8);
+    else if (kind == E_ROOM) memcpy(E.buf, "AAAA", 4);
     else if (!naming()) memcpy(E.buf, "0000", 4);  /* (a name starts empty: its ideas came first) */
     entry_refresh();
     menu_push(SC_ENTRY, 0);
@@ -509,17 +510,25 @@ static int build_options(const char **title)
             if (coop_mode() == COOP_HOST) ui_fmt(opt[n++], 32, "CLOSE TO FRIENDS");
             if (coop_ping() < 0) ui_fmt(info[0], 40, "WAITING FOR A FRIEND");
             else ui_fmt(info[0], 40, "FRIEND HERE - PING %d MS", coop_ping());
-            ui_fmt(info[1], 40, "GIVE: BOTH USE ON EACH OTHER");
-            ui_fmt(info[2], 40, "FIGHT NEEDS YES FROM BOTH");
+            if (coop_ping() < 0 && coop_code()[0]) {
+                ui_fmt(info[1], 40, "FAR AWAY? THEIR CODE: %s", coop_code());
+                if (coop_relay_lost()) ui_fmt(info[2], 40, "NO ANSWER FROM THE SERVER");
+            } else {
+                ui_fmt(info[1], 40, "GIVE: BOTH USE ON EACH OTHER");
+                ui_fmt(info[2], 40, "FIGHT NEEDS YES FROM BOTH");
+            }
         }
         ui_fmt(opt[n++], 32, "BACK");
         break;
     case SC_JOIN:
         *title = "JOIN A FRIEND";
         if (coop_mode() == COOP_SEEK) for (int k = 0; k < coop_found(); k++) ui_fmt(opt[n++], 32, "JOIN %s", coop_found_name(k));
+        if (coop_mode() == COOP_SEEK && coop_far()) ui_fmt(opt[n++], 32, "TYPE A CODE");
         ui_fmt(opt[n++], 32, "BACK");
         if (coop_mode() == COOP_WAIT) ui_fmt(info[0], 40, "WAITING FOR THEIR YES");
         else if (coop_mode() == COOP_OFF) ui_fmt(info[0], 40, "NOT CONNECTED. GO BACK AND TRY");
+        else if (coop_relay_lost()) ui_fmt(info[0], 40, "NO ANSWER FROM THE SERVER");
+        else if (!coop_found() && coop_code()[0]) ui_fmt(info[0], 40, "LOOKING FOR CODE %s...", coop_code());
         else if (!coop_found()) ui_fmt(info[0], 40, "LOOKING ON YOUR WI-FI...");
         ui_fmt(info[1], 40, "THEY PAUSE: OPEN TO FRIENDS");
         break;
@@ -685,6 +694,7 @@ static void list_select(int i)
         break;
     case SC_JOIN:
         if (coop_mode() == COOP_SEEK && i < coop_found()) coop_ask(i);
+        else if (coop_mode() == COOP_SEEK && coop_far() && i == coop_found()) entry_open(E_ROOM, 0);
         else { coop_stop(); menu_pop(); }
         break;
 #endif

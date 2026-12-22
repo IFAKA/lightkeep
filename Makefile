@@ -72,6 +72,9 @@ $(call game,sdl-lk,lkplay,$(LKT_) $(CP)hal/hal_sdl.c $(CP)hal/svc_net_bsd.c,$(SD
 endif
 # build/coop-check: two processes of it see each other and share a block (not in checks.list: it uses the network)
 $(call tool,coop-check,lkcoop,$(LKT_) checks/hal_coop.c $(CP)hal/svc_net_bsd.c)
+# build/relay: the meeting point for players on different networks (tools/relay.c)
+build/relay: tools/relay.c | build
+	$(CC) -O2 -Wall -Wextra -o $@ $<
 # build/sdl-lk-dev: the same window game with the developer tooling, beside the shipping build/sdl-lk (./dev.sh play)
 $(call game,sdl-lk-dev,lksdldev,$(LKT_) $(CP)hal/hal_sdl.c,$(SDLL))
 

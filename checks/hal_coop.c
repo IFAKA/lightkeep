@@ -1,6 +1,7 @@
 /*
  * hal_coop.c - two copies of the game in two processes (src/coop.c): each must get the other's place and the other's
- * placed block. A's last frame, with B standing in front, is written to DIR/coop.ppm.
+ * placed block. With LK_RELAY set (build/relay running) they meet through the relay by code instead of on the LAN.
+ * A's last frame, with B standing in front, is written to DIR/coop.ppm.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,6 +17,7 @@
 static uint16_t lcd[SCREEN_W * SCREEN_H], ref[SCREEN_W * SCREEN_H];
 static int frames, mismatches, checks, fails;
 static const char *dir;
+static int code_pipe[2];
 static int early_x, early_y, early_z, listed, asked_at;
 
 uint32_t hal_time_us(void)
@@ -62,8 +64,9 @@ static int run(int who)
     for (int f = 0; f < 500; f++) {
         runner_step(in);
         /* the real path: player 1 opens, player 2 looks, asks, is let in; the friend's world is the host's */
-        if (!who && in_world && coop_mode() == COOP_OFF) { coop_open(); CHECK(set_block((int)P.x, (int)P.y + 6, (int)P.z, COBBLE), "block before the friend came"); early_x = (int)P.x; early_y = (int)P.y + 6; early_z = (int)P.z; }
+        if (!who && in_world && coop_mode() == COOP_OFF) { coop_open(); if (coop_far()) CHECK(write(code_pipe[1], coop_code(), 4) == 4, "code not sent"); CHECK(set_block((int)P.x, (int)P.y + 6, (int)P.z, COBBLE), "block before the friend came"); early_x = (int)P.x; early_y = (int)P.y + 6; early_z = (int)P.z; }
         if (who && f == 5) { chosen_seed = 7; start_world(-1, MODE_SURVIVAL); menu_open(SC_TITLE, 0); menu_push(SC_JOIN, 0); coop_seek(); }      /* a world of its own first: the join must replace it */
+        if (who && f == 6 && coop_far()) { char c[4]; CHECK(read(code_pipe[0], c, 4) == 4, "no code"); entry_open(E_ROOM, 0); for (int k = 0; k < 3; k++) runner_step(in); shot("code"); menu_pop(); coop_join_code(c); }
         if (who && coop_mode() == COOP_SEEK && coop_found()) { if (!listed) { listed = f; } if (f == listed + 3) { shot("join"); coop_ask(0); menu_open(SC_PLAY, 0); } }
         if (!who && coop_asked()) { if (!asked_at) { asked_at = f; menu_open(SC_PAUSE, 0); menu_push(SC_PLAYERS, 0); } if (f == asked_at + 3) { shot("asked"); menu_open(SC_PLAY, 0); coop_answer(true); } }
         if (in_world && (!who || coop_mode() == COOP_GUEST) && !sy) sx = P.x, sy = P.y, sz = P.z;
@@ -152,9 +155,34 @@ static int run(int who)
     return fails != 0;
 }
 
+/* "coop-check partner": the other end for a board on the desk. Opens its world, lets the friend in, lays a
+ * block beside them every few seconds and says once a second what it sees. */
+static int partner(void)
+{
+    input_t in = {0};
+    runner_init();
+    int seen_at = 0;
+    for (int f = 0; f < 30 * 600; f++) {
+        runner_step(in);
+        if (in_world && coop_mode() == COOP_OFF) { coop_open(); printf("code %s\n", coop_code()); }
+        if (coop_asked()) { coop_answer(true); printf("let in at %d s\n", f / 30); }
+        float x, y, z, yaw;
+        if (coop_peer(&x, &y, &z, &yaw)) {
+            if (!seen_at) seen_at = f;
+            if (f % 90 == 0) set_block((int)x + 2, (int)y + 1, (int)z, PLANKS);
+            if (f % 30 == 0) printf("friend at %.1f %.1f %.1f, ping %d ms\n", x, y, z, coop_ping());
+        } else if (seen_at) { printf("friend gone after %d s\n", (f - seen_at) / 30); break; }
+        fflush(stdout);
+        usleep(33000);
+    }
+    return !seen_at;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc > 1 && !strcmp(argv[1], "partner")) { code_pipe[1] = 1; return partner(); }
     dir = argc > 1 ? argv[1] : NULL;
+    if (pipe(code_pipe)) return 1;
     pid_t b = fork();
     if (!b) _exit(run(1));
     int a = run(0), st = 1;
