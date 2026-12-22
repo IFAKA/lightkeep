@@ -267,7 +267,7 @@ int main(int argc, char **argv)
     idle(2);
     shot("29-slots");
     tap(BTN_Y);                                                /* Y: a new world (2) */
-    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);   /* BACK (past START BUILD, NAME, WORLD CODE): with a real code typed here the water test below fails, with or without BUILD */
+    tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_DOWN); tap(BTN_A);   /* WORLD CODE (past START BUILD and NAME) */
     tap(BTN_UP); tap(BTN_RIGHT); tap(BTN_UP); tap(BTN_UP);
     idle(2);
     shot("33-world-code");
@@ -292,7 +292,8 @@ int main(int argc, char **argv)
 
     /* a world comes back: load world 1 */
     S.limit_min = 0;
-    chosen_seed = 0;                                   /* the code typed at 33 was never used: NEW WORLD clears it, start_world does not */
+    chosen_seed = 0; code_typed = false;               /* the code typed at 33 was never used: NEW WORLD clears both, start_world does not.
+                                                          Left set, the water test's world takes its land from its seed's low bits: other ground */
     start_world(1, -1);
     idle(2);
     printf("  full air after loading: %s\n", P.air == 300 ? "yes" : "NO  <-- FAIL");
