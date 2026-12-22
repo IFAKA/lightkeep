@@ -494,6 +494,11 @@ static int scene_raft(int frames, uint32_t seed)
         mob_t *m = &mobs[i]; memset(m, 0, sizeof *m); m->type = i & 1 ? MOB_BUNNY : MOB_BOAR; m->gene = (uint8_t)(120 + i * 9); m->hp = 40; m->home = (uint8_t)kind_home(x, z); m->pad0 = 64; m->pad2 = 127;
         m->x = (float)x + 0.5f; m->z = (float)z + 0.5f; m->y = (float)lk_gy;
     }
+    for (int dx = -7; dx <= 4; dx++) for (int dz = -8; dz <= -3; dz++) {   /* a grass spit beside the raft's way, a herd standing on it */
+        if ((dx == -7 || dx == 4) && (dz == -8 || dz == -3)) continue;
+        set_block(lk_sx + dx, lk_gy - 1, lk_sz + dz, GRASS);
+    }
+    for (int i = 0; i < 6; i++) { mob_t *m = &mobs[i]; m->x = (float)(lk_sx - 6 + i * 2) + 0.5f; m->z = (float)(lk_sz - 4 - (i % 3)) + 0.5f; }
     for (int i = 0; i < INV_N; i++) P.inv[i] = (slot_t){0, 0, 0};
     P.inv[0] = (slot_t){I_RAFT, 1, 0}; P.sel = 0;
     P.x = (float)(lk_sx - R) - 0.5f; P.z = (float)lk_sz + 0.5f; P.y = (float)lk_gy; P.yaw = 0; P.pitch = -0.37f;
@@ -514,7 +519,13 @@ static int scene_raft(int frames, uint32_t seed)
             P.pitch += (-0.06f - P.pitch) * 0.1f;
             in.ly = 127;
         }
+        for (int i = 0; i < 6; i++) {                        /* the herd stays on the spit as the raft goes by (staged: the game drops far animals) */
+            mob_t *m = &mobs[i]; if (!m->type) { memset(m, 0, sizeof *m); m->type = i % 3 ? MOB_BOAR : MOB_BUNNY; m->gene = (uint8_t)(150 + i * 16); m->hp = 40; m->pad0 = 64; m->pad2 = 127;
+                m->x = (float)(lk_sx - 6 + i * 2) + 0.5f; m->z = (float)(lk_sz - 4 - (i % 3)) + 0.5f; m->y = (float)lk_gy; m->home = (uint8_t)kind_home((int)m->x, (int)m->z); }
+            m->flee = 0;
+        }
         runner_step(in); grab();
+        if (getenv("CLIPS_SUN") && f % 30 == 0) for (int i = 0; i < 6; i++) fprintf(stderr, "m%d t%d %.1f %.1f %.1f;", i, mobs[i].type, (double)(mobs[i].x - (float)lk_sx), (double)(mobs[i].y - (float)lk_gy), (double)(mobs[i].z - (float)lk_sz));
         if (getenv("CLIPS_SUN") && f % 15 == 0) fprintf(stderr, "f%d rel %.1f %.1f yaw %.2f\n", f, (double)(P.x - (float)lk_sx), (double)(P.z - (float)lk_sz), (double)P.yaw);
         if (raft.on == RAFT_RIDING) { ride_f++; if (raft_fits(raft.x, raft.z, lk_gy - 1)) on_water_f++; if (ride_f > 1) dist += hypotf(P.x - lx, P.z - lz); lx = P.x; lz = P.z; }
     }
@@ -825,6 +836,7 @@ static int scene_coop(int frames)
     runner_init();
     pid_t kid = fork();
     int who = kid == 0;
+    memcpy(S.pname, who ? "SAM     " : "ALEX    ", 8); S.hood = (uint8_t)(who ? 1 : 0); S.who = who ? 2u : 1u;   /* two people: names overhead, a red hood */
     input_t in = {0};
     int joined = -1, bx = 0, bz = 0, gy = 0;
     for (int f = 0; f < 4000; f++) {
@@ -882,6 +894,7 @@ int main(int argc, char **argv)
     int frames = argc > 3 ? atoi(argv[3]) : 240;
     if (!out) return 1;
     if (getenv("CLIPS_AUDIO")) snd_out = fopen(getenv("CLIPS_AUDIO"), "wb");
+    render_cap_nohud = getenv("CLIPS_NOHUD") != NULL;               /* a wide shot: the world without its bars */
     if (!strcmp(scene, "build_town")) return scene_build_town(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242);
     if (!strcmp(scene, "defend_night")) return scene_defend(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 3, argc > 5 ? atoi(argv[5]) : 3);
     if (!strcmp(scene, "wildlife")) return scene_wildlife(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242, argc > 5 ? atoi(argv[5]) : -1);

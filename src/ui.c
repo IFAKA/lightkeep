@@ -677,6 +677,15 @@ int charge_bar(void)
 void ui_overlays(uint16_t *fb)
 {
     int cx = VX + LK_VIEW_W / 2, cy = VY + LK_VIEW_H / 2;
+#ifdef LK_DEV
+    if (render_cap_nohud) {                                 /* (frame capture: the world without its bars; a friend keeps their rod and name) */
+#ifdef LK_COOP
+        peer_line(fb);
+        peer_name(fb);
+#endif
+        return;
+    }
+#endif
     if (!fish_waiting()) {                                  /* (the bob out: no cross over it) */
         ui_fill(fb, cx - 4, cy, 9, 1, RGB565(255, 255, 255));
         ui_fill(fb, cx, cy - 4, 1, 9, RGB565(255, 255, 255));

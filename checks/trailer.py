@@ -1,56 +1,29 @@
 #!/usr/bin/env python3
-"""trailer.py OUT.mp4 [--work DIR] [--crf N] - the game's trailer, cut from real play.
+"""trailer.py OUT.mp4 --samples DIR [--work DIR] [--crf N] - the game's trailer (45 s), cut from real play.
 
-Every picture is the game's own: clips are recorded by build/clips (checks/hal_clips.c, LK_DEV) as raw
-320x240 frames, captions and cards are drawn by the game's lettering (build/clips card: the logo's block
-letters). Each shot is scaled 9x (nearest) then down to 1440x1080 (area: square pixels, even edges) over a
-blurred, darkened copy of itself that fills 1920x1080. Cuts sit on the music's beat: the day on Welcome Back
-(76 bpm), the night on The Glooms Are Out (56 bpm), the end on Welcome Back's fullest bars (from 75.79 s).
+Every picture and game sound is the game's own: clips are recorded by build/clips and build/clips-coop
+(checks/hal_clips.c, LK_DEV), captions are drawn by the game's lettering (build/clips card). Each shot is
+scaled 9x (nearest) then down to 1440x1080 over a blurred copy of itself that fills 1920x1080. Cuts sit on
+the beat of the score, which trailer_score.py plays on recorded instruments (--samples: see there).
 Raw clips are kept in the work dir and reused (delete one to record it again).
 """
-import os, subprocess, sys
+import array, os, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WAV = os.path.join(ROOT, "soundtrack", "wav")  # made by album.sh, git-ignored: a lane uses the main checkout's
-if not os.path.isdir(WAV):
-    common = subprocess.run(["git", "-C", ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                            capture_output=True, text=True).stdout.strip()
-    WAV = os.path.join(os.path.dirname(common), "soundtrack", "wav")
 CLIPS = os.path.join(ROOT, "build", "clips")
-W, H, FPS = 1920, 1080, 30
-DAY, NIGHT = 60 / 76, 60 / 56          # one beat, seconds
-NIGHT_FROM, END_FROM = 15.0, 75.79       # where the night track and the end of the theme are taken from
+FPS, BEAT = 30, 60 / 76                  # one beat of the score, seconds
 
-# name -> (build/clips args after OUT, frames recorded)
+# name -> (scene of hal_clips.c, frames recorded, the game's bars on the picture, extra env)
 SCENES = {
-    "vista": ["vista_turn", 240],
-    "meadow": ["meadow_walk", 240],
-    "title": ["title", 180],
-    "reel": ["showreel_flow", 1365, 2],
-    "town": ["build_town", 62, 4242],
-    "craft": ["craft", 200],
-    "fish": ["fish", 210],
-    "raft": ["raft", 160],
-    "hunt": ["hunter_night", 180],
+    "torch": ("torch", 180, False, {}), "town": ("build_town", 383, False, {"CLIPS_HOUR": "16.5"}),
+    "dig": ("dig", 150, True, {}), "craft": ("craft", 200, True, {}), "fish": ("fish", 210, True, {}),
+    "raft": ("raft", 240, False, {}), "hunt_food": ("hunt_food", 210, True, {}), "coop": ("coop", 210, False, {}),
+    "reel": ("showreel", 1365, False, {}), "flight": ("flight", 180, False, {}), "vista": ("vista_turn", 240, False, {}),
 }
-# (scene, start s in the clip, length in beats, beat, caption, line 2, effects: in out dim logo y=N). The showreel flight (seed 2):
-# 0-7 dawn to day, 8-16 dusk and rain, 17-20 and 27-29 empty sky (not used), 21-26 aurora, 33-36 far view, 37-44 cave.
-SHOTS = [
-    ("vista",  0.0, 8, DAY,   "",                           "", "in"),
-    ("title",  0.8, 6, DAY,   "",                           "", ""),
-    ("meadow", 2.8, 5, DAY,   "A WORLD THAT IS YOURS",      "", ""),
-    ("town",   0.0, 8, DAY,   "BUILD ANYTHING",             "", ""),
-    ("craft",  1.2, 6, DAY,   "CRAFT TOOLS AND COATS",      "", "y=150"),
-    ("fish",   0.6, 8, DAY,   "FISH THE LAKES",             "", ""),
-    ("raft",   0.3, 6, DAY,   "SAIL TO NEW LANDS",          "", ""),
-    ("reel",  32.8, 5, DAY,   "EXPLORE FAR",                "", ""),
-    ("reel",  36.7, 9, DAY,   "DIG DEEP FOR GEMS",          "", "out"),
-    ("reel",   8.0, 5, NIGHT, "WHEN NIGHT FALLS",           "", "in"),
-    ("reel",  21.0, 6, NIGHT, "STORMS AND NORTHERN LIGHTS", "", ""),
-    ("hunt",   0.6, 5, NIGHT, "KEEP THE LIGHT",             "HUNTERS COME AT NIGHT", "out y=14"),
-    ("reel",  33.0, 4, DAY,   "30 FPS",                     "ON A RASPBERRY PI PICO 2", "in dim"),
-    ("vista",  2.0, 8, DAY,   "LIGHTKEEP",                  "FREE AND OPEN SOURCE", "dim out logo"),
-]
+# (scene, start s in the clip, length in beats, caption, effects: in out dim logo y=N)
+SHOTS = [("torch",.2,4,"RASPBERRY PI PICO 2","in y=14"), ("town",1.0,2,"",""), ("town",9.5,3,"",""), ("dig",.4,4,"",""), ("craft",3.5,4,"",""),
+  ("fish",3.8,4,"",""), ("raft",0.9,7,"",""),  ("hunt_food",2.25,6,"",""), ("coop",1.6,5,"",""),
+  ("reel",13.6,4,"",""), ("reel",18.0,4,"",""), ("flight",0,5,"ENDLESS WORLD",""), ("vista",2.0,5,"LIGHTKEEP","dim out logo")]
 
 
 def run(cmd, **kw):
@@ -59,18 +32,6 @@ def run(cmd, **kw):
 
 def ff(*args):
     run(["ffmpeg", "-loglevel", "error", "-y", *map(str, args)])
-
-
-def record(work):
-    run(["make", "-s", "build/clips"], cwd=ROOT)
-    for name, (scene, frames, *rest) in SCENES.items():
-        raw = os.path.join(work, name + ".raw")
-        if os.path.exists(raw) and os.path.getsize(raw) > 0:
-            continue
-        r = subprocess.run([CLIPS, scene, raw, str(frames), *map(str, rest)], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-        print(f"  {name}: {(r.stderr.strip().splitlines() or ['ok'])[-1]}")
-        if r.returncode:
-            sys.exit(f"build/clips {scene} failed ({r.returncode})")
 
 
 def card(work, i, a, b, fx):
@@ -111,44 +72,60 @@ def shot(work, i, s, crf):
     return out, d
 
 
-def music(work, total, day_len, night_len):
-    """Welcome Back for the day, The Glooms Are Out for the night, Welcome Back's fullest bars for the end;
-    1.5 s crossfades centred on the cuts; loudness -14 LUFS (what YouTube and Steam play at)."""
-    x = 0.75
-    wb, gl = os.path.join(WAV, "01 Welcome Back.wav"), os.path.join(WAV, "06 The Glooms Are Out.wav")
-    end_len = total - day_len - night_len
-    out = os.path.join(work, "music.wav")
-    ff("-i", wb, "-i", gl, "-i", wb, "-filter_complex",
-       f"[0]atrim=0:{day_len + x:.3f},afade=out:st={day_len - x:.3f}:d={2 * x}[a];"
-       f"[1]atrim={NIGHT_FROM - x:.3f}:{NIGHT_FROM + night_len + x:.3f},asetpts=PTS-STARTPTS,afade=in:d={2 * x},afade=out:st={night_len:.3f}:d={2 * x},adelay={int((day_len - x) * 1000)}:all=1[b];"
-       f"[2]atrim={END_FROM - x:.3f}:{END_FROM + end_len:.3f},asetpts=PTS-STARTPTS,afade=in:d={2 * x},afade=out:st={end_len - 2.5:.3f}:d=3,adelay={int((day_len + night_len - x) * 1000)}:all=1[c];"
-       f"[a][b][c]amix=3:normalize=0,atrim=0:{total:.3f},loudnorm=I=-14:TP=-1.5:LRA=11[m]",
-       "-map", "[m]", "-ar", 48000, out)
-    return out
+def record(work):
+    run(["make", "-s", "build/clips", "build/clips-coop"], cwd=ROOT)
+    for name, (scene, frames, bars, extra) in SCENES.items():
+        raw, pcm = os.path.join(work, name + ".raw"), os.path.join(work, name + ".pcm")
+        if os.path.exists(pcm) and os.path.exists(raw) and os.path.getsize(raw) >= frames * 320 * 240 * 3:
+            continue
+        env = dict(os.environ, CLIPS_AUDIO=pcm, **extra)
+        if not bars:
+            env["CLIPS_NOHUD"] = "1"
+        tool = CLIPS + "-coop" if scene == "coop" else CLIPS
+        r = subprocess.run([tool, scene, raw, str(frames)], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        print(f"  {name}: {(r.stderr.strip().splitlines() or ['ok'])[-1]}")
+        if r.returncode:
+            sys.exit(f"{scene} failed ({r.returncode})")
 
 
 def main():
     args = sys.argv[1:]
-    if not args or args[0].startswith("-"):
+    if not args or args[0].startswith("-") or "--samples" not in args:
         sys.exit(__doc__)
+    opt = lambda k, d: args[args.index(k) + 1] if k in args else d
     out = os.path.abspath(args[0])
-    work = args[args.index("--work") + 1] if "--work" in args else os.path.join(ROOT, "build", "trailer")
-    crf = args[args.index("--crf") + 1] if "--crf" in args else "16"
+    work = os.path.abspath(opt("--work", os.path.join(ROOT, "build", "trailer-work")))
     os.makedirs(work, exist_ok=True)
     record(work)
-    segs, durs = [], []
-    for i, s in enumerate(SHOTS):
-        o, d = shot(work, i, s, crf)
-        segs.append(o); durs.append(d)
+    segs, snd, beats, done = [], array.array("h"), 0, 0
+    for i, (scene, t0, n, caption, fx) in enumerate(SHOTS):
+        beats += n
+        end = round(beats * BEAT * FPS)
+        frames, done = end - done, end
+        assert os.path.getsize(os.path.join(work, scene + ".raw")) // 230400 >= round(t0 * FPS) + frames, ("clip too short", scene)
+        segs.append(shot(work, i, (scene, t0, frames, 1 / FPS, caption, "", fx), opt("--crf", "16"))[0])
+        with open(os.path.join(work, scene + ".pcm"), "rb") as f:        # the game's sound under the same frames
+            p = array.array("h", f.read())
+        k = round(t0 * FPS) * 735
+        c = p[k:k + frames * 735]
+        c += array.array("h", [0]) * (frames * 735 - len(c))
+        for j in range(330):                                             # 15 ms fades: a cut never clicks
+            c[j] = c[j] * j // 330
+            c[-1 - j] = c[-1 - j] * j // 330
+        snd += c
+    total = done / FPS
+    sfx, video, music = (os.path.join(work, x) for x in ("sfx.pcm", "video.mp4", "music.wav"))
+    with open(sfx, "wb") as f:
+        f.write(snd.tobytes())
     with open(os.path.join(work, "list.txt"), "w") as f:
         f.writelines(f"file '{p}'\n" for p in segs)
-    video = os.path.join(work, "video.mp4")
     ff("-f", "concat", "-safe", 0, "-i", os.path.join(work, "list.txt"), "-c", "copy", video)
-    night0 = next(i for i, s in enumerate(SHOTS) if s[3] == NIGHT)
-    night1 = max(i for i, s in enumerate(SHOTS) if s[3] == NIGHT) + 1
-    day_len, night_len, total = sum(durs[:night0]), sum(durs[night0:night1]), sum(durs)
-    m = music(work, total, day_len, night_len)
-    ff("-i", video, "-i", m, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "256k", "-shortest", "-movflags", "+faststart", out)
+    run([sys.executable, "-I", os.path.join(ROOT, "checks", "trailer_score.py"), opt("--samples", ""), music])
+    # the score under the game's own sounds; the music dips a little when a blow or a clap lands
+    ff("-i",music,"-f","s16le","-ar",22050,"-ac",1,"-i",sfx,"-filter_complex",
+  f"[0]atrim=0:{total:.3f},afade=out:st={total-1:.3f}:d=1[m];[1]aresample=48000,volume=0.9,aformat=channel_layouts=stereo,asplit[s][k];[m][k]sidechaincompress=threshold=0.08:ratio=3:attack=5:release=250[d];[d][s]amix=2:normalize=0,volume=6.3dB,alimiter=limit=0.83:level=disabled[a]",
+  "-map","[a]","-ar",48000,os.path.join(work,"mix.wav"))
+    ff("-i", video, "-i", os.path.join(work, "mix.wav"), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "256k", "-shortest", "-movflags", "+faststart", out)
     print(f"trailer: {out} {total:.1f} s, {len(SHOTS)} shots, {os.path.getsize(out) / 1e6:.1f} MB")
 
 

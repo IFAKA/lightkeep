@@ -2000,9 +2000,6 @@ static void draw_band(uint16_t *fb, int y0, int y1, rect_t clip)
     int fade = sleep_t;                                     /* sleeping: through black */
     if (fade) view_fade(fb, y0, y1, fade > SLEEP_FRAMES / 2 ? fade - SLEEP_FRAMES / 2 : SLEEP_FRAMES / 2 - fade);
     if (!in_world) title_dim(fb, y0, y1);
-#ifdef LK_DEV
-    if (!render_cap_nohud)                                  /* (frame capture: the world without its bars, checks/hal_capture.c) */
-#endif
     if (CORE ? snap_world : menu_in_game()) { ui_set_clip(rect_clip(band, clip)); ui_overlays(fb); }
     ui_set_clip(FULL);
 }

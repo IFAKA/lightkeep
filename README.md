@@ -9,7 +9,7 @@ It must sit next to this repo, at `../console-core` (lanes find it from their ow
 
 **Play it in your browser:** https://ifaka.github.io/lightkeep/ (no install; your world saves in the browser; publish a new build: `web/publish.sh`)
 
-Trailer (75 s, every frame and caption drawn by the game itself; rebuild: `python3 checks/trailer.py OUT.mp4`): [docs/trailer.mp4](docs/trailer.mp4)
+Trailer (the older 75 s cut; `checks/trailer.py` now makes a 45 s one with a recorded score): [docs/trailer.mp4](docs/trailer.mp4)
 
 <img src="docs/pics/title.png" width="320"> <img src="docs/pics/day.png" width="320">
 <img src="docs/pics/night.png" width="320"> <img src="docs/pics/view.png" width="320">
