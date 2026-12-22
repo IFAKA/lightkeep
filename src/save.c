@@ -6,6 +6,7 @@
  * the way back (guide.c; older saves end before either): the terrain itself
  * is regenerated from the seed.
  */
+#include <stddef.h>
 #include "lightkeep.h"
 
 #define SAVE_MAGIC  0x35485856u            /* "VXH5": the changes are on flash in regions (world.c); no edit log */
@@ -16,6 +17,7 @@
 
 /* A world's changes are on flash in regions (world.c: each 32 x 32 columns, written whole, all or nothing). Older saves (VXH2-4) kept them in one
  * of two logs (blobs), read here and written into regions at the first load; the log goes after the first save in the new layout. */
+#define FRIENDS_BLOB(s) (s)              /* 0 .. SVC_SLOTS-1: each world's friends and their items (coop.c) */
 #define ELB(s, k) (4 * SVC_SLOTS + 2 * (s) + (k))
 #define OLD_EDIT_CAP 16384                  /* the old table's size: an old save holds up to this many */
 typedef struct { int16_t x, z; uint8_t y, b; } erec_t;    /* an edit in an old log */
@@ -44,6 +46,9 @@ void save_erase(int slot)
     svc_erase(slot);
     svc_blob_erase(ELB(slot, 0));
     svc_blob_erase(ELB(slot, 1));
+#ifdef LK_COOP
+    svc_blob_erase(FRIENDS_BLOB(slot));
+#endif
     svc_region_erase(slot);
 }
 
@@ -106,14 +111,14 @@ static bool write_slot(int slot)           /* the slot: header, player, bag, gra
     memcpy(h.h.inv, P.inv, sizeof h.h.inv);
     if (!svc_save_open(slot)) return false;
     if (!svc_save_write(&h, sizeof h) || !svc_save_write(graves, sizeof graves) || !guide_save() || !zero_old(136) || !sky_save() || !zero_old(388 + 28 + 1136 + 280 + 50) || !fish_save() || !eco_save() || !coat_save() || !raft_save() || !raid_save()
-#ifdef LK_COOP
-        || !svc_save_write(&coop_bag, sizeof coop_bag)
-#endif
         ) {
         svc_save_close();
         return false;
     }
     if (!svc_save_close()) return false;
+#ifdef LK_COOP
+    if (svc_blob_write(FRIENDS_BLOB(slot), 0, coop_friends, sizeof coop_friends)) svc_blob_sync(FRIENDS_BLOB(slot));   /* (after the slot: items are never ahead of the world) */
+#endif
     if (old_logs) { svc_blob_erase(ELB(slot, 0)); svc_blob_erase(ELB(slot, 1)); old_logs = false; }   /* (the slot no longer points at an old log) */
     return true;
 }
@@ -246,8 +251,9 @@ bool load_world(int slot)
     if (n >= (pos += 4) && !svc_load_read(raid, 4)) raid[0] = 0;
     mobs_raid_set(raid[0], raid + 1);
 #ifdef LK_COOP
-    memset(&coop_bag, 0, sizeof coop_bag);
-    if (n >= (pos += sizeof coop_bag) && !svc_load_read(&coop_bag, sizeof coop_bag)) coop_bag.has = 0;
+    memset(coop_friends, 0, sizeof coop_friends);
+    if (svc_blob_size(FRIENDS_BLOB(slot)) != sizeof coop_friends || !svc_blob_read(FRIENDS_BLOB(slot), 0, coop_friends, sizeof coop_friends))
+        memset(coop_friends, 0, sizeof coop_friends);
 #endif
     M = h.m;
     if (!IS_CREATIVE(MODE_CREATIVE) && M.mode == MODE_CREATIVE) M.mode = MODE_SURVIVAL;   /* a creative save in a build without it: played as survival */
@@ -280,7 +286,7 @@ void settings_load(void)
     S.motion = svc_calm() != 0;                            /* a system set to less motion starts calm */
     memset(&f, 0, sizeof f);
     size_t n = svc_load_open(0);                            /* older files lack last_slot: read what they have */
-    if (n >= sizeof f - sizeof f.s.wname - sizeof(uint32_t) && n <= sizeof f && svc_load_read(&f, n) && f.magic == SET_MAGIC) S = f.s;
+    if (n >= offsetof(__typeof__(f), s.who) - sizeof f.s.wname - sizeof(uint32_t) && n <= sizeof f && svc_load_read(&f, n) && f.magic == SET_MAGIC) S = f.s;
 }
 
 static bool set_due;                                       /* a setting changed in play and its save waits for an erased sector (settings_flush) */

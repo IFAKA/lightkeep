@@ -14,17 +14,18 @@
 uint32_t hal_time_us(void);
 
 #define PORT 47000                 /* and PORT + 1: two copies on one computer */
-#define MAGIC 0x4C4B4333u          /* "LKC3" */
-#define NCHG 100                   /* changes in one packet of a region */
+#define MAGIC 0x4C4B4334u          /* "LKC4" */
+#define NCHG 96                    /* changes in one packet of a region */
 enum { M_FIND = 1, M_HERE, M_ASK, M_YES, M_NO, M_BYE, M_POS, M_BLOCK, M_ACK, M_TAKE, M_GIVE, M_HIT, M_WANT, M_REG, M_BAG };
-typedef struct { uint32_t magic, id, to; int32_t type, b; float x, y, z, yaw; uint32_t sent, echo, held, tod, day; int32_t offer, fight, dur; uint32_t seq, act; float lx, ly, lz; } msg_t;   /* to: whom it is for (0: anyone) */
+typedef struct { uint32_t magic, id, to; int32_t type, b; float x, y, z, yaw; uint32_t sent, echo, held, tod, day; int32_t offer, fight, dur; uint32_t seq, act; float lx, ly, lz; uint32_t who; char pname[8]; int32_t hood; } msg_t;   /* to: whom it is for (0: anyone) */
 typedef struct { msg_t h; meta_t m; } yes_t;
 typedef struct { msg_t h; bag_t bag; } bagmsg_t;
 typedef struct { msg_t h; int16_t rx, rz; int32_t from, total, n; svc_change_t c[NCHG]; } reg_t;
 enum { A_PUSH = 1 << 16, A_HURT = 1 << 17, A_RAFT = 1 << 18, A_EAT = 1 << 19, A_LINE = 1 << 20 };
 _Static_assert(sizeof(reg_t) <= NET_PKT_MAX && sizeof(yes_t) <= NET_PKT_MAX, "a message is one packet");
 
-bag_t coop_bag;                    /* (host) the friend's items in this world; save.c keeps them */
+friend_t coop_friends[NFRIEND];
+static struct { uint32_t who; char name[8]; } ask;   /* who is at the door */
 static int mode;                   /* COOP_* */
 static bool got_bag;               /* (guest) the host sent what I carried last time: only then do I report what I carry */
 static int offer, offer_t, fight, looking;
@@ -55,7 +56,7 @@ static void post(msg_t *m)
 {
     static uint32_t seq;
     int n = m->type == M_YES ? (int)sizeof(yes_t) : m->type == M_BAG ? (int)sizeof(bagmsg_t) : m->type == M_REG ? (int)sizeof(reg_t) : (int)sizeof *m;
-    m->magic = MAGIC; m->id = id; if (m->type != M_BLOCK) m->seq = ++seq;
+    m->magic = MAGIC; m->id = id; m->who = S.who; memcpy(m->pname, S.pname, 8); m->hood = S.hood; if (m->type != M_BLOCK) m->seq = ++seq;
     if (room[0] && (via_relay || !mate)) svc_net_send(relay_ip, relay_port, m, n);
     if (via_relay) return;
     for (int p = PORT; p <= PORT + 1; p++) {
@@ -102,6 +103,10 @@ static bool net_up(void)           /* join once, then take the first free port *
     if (!port) return false;
     id = (svc_net_ip() * 31u + (uint32_t)port) ^ (hal_time_us() << 8);
     id |= 1u;
+    if (!S.who) {                                  /* this copy's own number, made once: two players may share a name */
+        S.who = ((hal_time_us() * 2654435761u) ^ (svc_net_ip() << 3) ^ (svc_today() << 16)) | 1u;
+        settings_save();
+    }
     return true;
 }
 
@@ -137,12 +142,49 @@ void coop_ask(int i)
 }
 bool coop_asked(void) { return mode == COOP_HOST && asker; }
 
+void name_text(char out[9], const char in[8])
+{
+    int n = 0;
+    while (n < 8 && in[n]) n++;
+    while (n && in[n - 1] == ' ') n--;
+    memcpy(out, in, (size_t)n); out[n] = 0;
+}
+const char *coop_asker_name(void)
+{
+    static char t[16];
+    char n[9];
+    bool known = false, same = false;
+    for (int i = 0; i < NFRIEND; i++) {
+        if (coop_friends[i].who == ask.who) known = true;
+        else if (coop_friends[i].who && !memcmp(coop_friends[i].name, ask.name, 8)) same = true;
+    }
+    name_text(n, ask.name);
+    ui_fmt(t, sizeof t, "%s%s", !known && same ? "NEW: " : "", n);
+    return t;
+}
+const char *coop_peer_name(void)
+{
+    static char n[9];
+    name_text(n, peer.pname);
+    return seen ? n : "";
+}
+int coop_peer_hood(void) { return (int)((unsigned)peer.hood % HOOD_N); }
+
 static void welcome(void)          /* the host's yes, and what the friend needs to make the same world */
 {
     yes_t y; memset(&y, 0, sizeof y);
     y.h.type = M_YES; y.h.to = mate; y.h.x = P.x; y.h.y = P.y; y.h.z = P.z; y.m = M;
     post(&y.h);
-    bagmsg_t g; memset(&g, 0, sizeof g); g.h.type = M_BAG; g.h.to = mate; g.bag = coop_bag;
+    bagmsg_t g; memset(&g, 0, sizeof g); g.h.type = M_BAG; g.h.to = mate; {                                    /* this friend's items: found by their number, moved to the front */
+        int k = 0;
+        while (k < NFRIEND - 1 && coop_friends[k].who != ask.who) k++;   /* (none: the oldest makes room) */
+        friend_t f = coop_friends[k];
+        if (f.who != ask.who) memset(&f, 0, sizeof f);
+        f.who = ask.who; memcpy(f.name, ask.name, 8);
+        memmove(coop_friends + 1, coop_friends, (size_t)k * sizeof f);
+        coop_friends[0] = f;
+    }
+    g.bag = coop_friends[0].bag;
     post(&g.h);
 }
 void coop_answer(bool yes)
@@ -195,17 +237,21 @@ static void take_packet(const uint8_t *buf, int n, bool far)
     msg_t m; memcpy(&m, buf, sizeof m);
     if (m.magic != MAGIC || m.id == id || (m.to && m.to != id)) return;
     if (via_relay && !far) return;          /* one way only, so nothing arrives twice out of order */
-    if (m.type == M_FIND) { if (mode == COOP_HOST && in_world && !mate) { msg_t h = {0}; h.type = M_HERE; h.to = m.id; char w[9]; if (cur_slot > 0) world_label(cur_slot, w); else strcpy(w, "A WORLD"); memcpy(&h.x, w, 8); post(&h); } return; }
+    if (m.type == M_FIND) { if (mode == COOP_HOST && in_world && !mate) { msg_t h = {0}; h.type = M_HERE; h.to = m.id; post(&h); } return; }
     if (m.type == M_HERE) {
         if (mode != COOP_SEEK) return;
         int k = 0;
         while (k < NFOUND - 1 && found[k].id && found[k].id != m.id) k++;
-        found[k].id = m.id; found[k].age = 0; memcpy(found[k].name, &m.x, 8); found[k].name[8] = 0;
+        found[k].id = m.id; found[k].age = 0; name_text(found[k].name, m.pname);
         return;
     }
     if (m.type == M_ASK) {
         if (mode == COOP_HOST && m.id == mate) welcome();                   /* (the yes was lost) */
-        else if (mode == COOP_HOST && !mate && in_world) { if (asker != m.id) toast_now("A FRIEND ASKS TO JOIN", "PAUSE, PLAY TOGETHER"); /* answer */ asker = m.id; ask_far = far; }
+        else if (mode == COOP_HOST && !mate && in_world) {
+            bool fresh = asker != m.id;
+            asker = m.id; ask_far = far; ask.who = m.who; memcpy(ask.name, m.pname, 8);
+            if (fresh) { char t[32]; ui_fmt(t, sizeof t, "%s ASKS TO JOIN", coop_asker_name()); toast_now(t, "PAUSE, PLAY TOGETHER"); /* answer */ }
+        }
         return;
     }
     if (m.id != mate) return;                                               /* only the one we play with */
@@ -220,7 +266,7 @@ static void take_packet(const uint8_t *buf, int n, bool far)
     }
     else if (m.type == M_BAG && n >= (int)sizeof(bagmsg_t)) {
         bagmsg_t g; memcpy(&g, buf, sizeof g);
-        if (mode == COOP_HOST) coop_bag = g.bag;
+        if (mode == COOP_HOST) coop_friends[0].bag = g.bag;
         else if (mode == COOP_GUEST && !got_bag) {
             got_bag = true;
             if (g.bag.has) { memcpy(P.inv, g.bag.inv, sizeof P.inv); P.hp = g.bag.hp; P.food = g.bag.food; }

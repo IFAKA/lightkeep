@@ -13,7 +13,7 @@ static const char *entry_chars(int pos)
     static const char digits[] = "0123456789", letters[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ", named[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     if (E.kind == E_WORLD_NAME) return named;
     if (E.kind == E_WORLD_CODE || E.kind == E_ROOM) return code_chars;
-    if (E.kind == E_PET_NAME || E.kind == E_MARK_NAME) return letters;
+    if (E.kind == E_PET_NAME || E.kind == E_MARK_NAME || E.kind == E_MY_NAME) return letters;
     if (E.kind == E_CHECK) return pos < 4 ? digits : code_chars;
     return digits;
 }
@@ -64,6 +64,10 @@ static void entry_done(void)
     case E_ROOM:
         coop_join_code(E.buf);
         menu_pop();
+        break;
+    case E_MY_NAME:                        /* back to where it was asked (all spaces: the name stays) */
+        menu_pop();
+        if (!blank) { memcpy(S.pname, E.buf, 8); settings_save(); }
         break;
 #endif
     case E_MARK_NAME:                      /* back to PLACES, which saves the mark (all spaces: its names again) */
@@ -143,7 +147,7 @@ void draw_entry(uint16_t *fb)
     rect_t r = ENTRY_R;
     kit_panel(fb, r);
     static const char *const head[] = {"WORLD CODE", "NAME YOUR PET", "PARENT PIN", "NEW PARENT PIN",
-                                       "FRIEND'S TIME + CODE", "PARENT PIN", "NAME THIS SPOT", "NAME YOUR WORLD", "FRIEND'S CODE"};
+                                       "FRIEND'S TIME + CODE", "PARENT PIN", "NAME THIS SPOT", "NAME YOUR WORLD", "FRIEND'S CODE", "YOUR NAME"};
     kit_text_c(fb, r, r.y + 8, head[E.kind], K_TITLE);
     if (E.kind == E_PET_NAME) {
         int t = M.pets[E.arg].type;
@@ -152,7 +156,7 @@ void draw_entry(uint16_t *fb)
     else if (E.kind == E_CHECK) kit_text_c(fb, r, r.y + 40, "MIN SEC   CODE", K_MUTED);
     else if (E.kind == E_WORLD_CODE) kit_text_c(fb, r, r.y + 40, "6 LETTERS FROM A FRIEND", K_MUTED);
     else if (E.kind == E_ROOM) kit_text_c(fb, r, r.y + 40, "4 LETTERS ON THEIR SCREEN", K_MUTED);
-    else if (E.kind == E_MARK_NAME) kit_text_c(fb, r, r.y + 40, "UP TO 8 LETTERS", K_MUTED);
+    else if (E.kind == E_MARK_NAME || E.kind == E_MY_NAME) kit_text_c(fb, r, r.y + 40, "UP TO 8 LETTERS", K_MUTED);
     else if (E.kind == E_WORLD_NAME) kit_text_c(fb, r, r.y + 40, "UP TO 8 LETTERS OR NUMBERS", K_MUTED);
     else kit_text_c(fb, r, r.y + 40, E.kind == E_PIN_NEW ? "CHOOSE 4 NUMBERS" : "ASK A PARENT", K_MUTED);
     if (E.msg[0]) kit_text_c(fb, r, r.y + 58, E.msg, K_BAD);

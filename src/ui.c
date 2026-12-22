@@ -428,6 +428,21 @@ static void peer_line(uint16_t *fb)                        /* the other one's fi
 }
 #endif
 
+#ifdef LK_COOP
+static void peer_name(uint16_t *fb)                        /* the other one's name over their head */
+{
+    float x, y, z, yaw;
+    int sx, sy;
+    const char *n = coop_peer_name();
+    if (!n[0] || !coop_peer(&x, &y, &z, &yaw) || !render_project(x, y + 2.05f, z, &sx, &sy)) return;
+    int w = ui_text_w(n, 1);
+    sx -= w / 2; sy -= 9;
+    if (sx < VX + 2 || sx + w + 2 > VX + LK_VIEW_W || sy < VY + 2 || sy + 10 > VY + LK_VIEW_H) return;
+    ui_fill(fb, sx - 2, sy - 2, w + 3, 11, RGB565(30, 30, 34));
+    ui_text(fb, sx, sy, n, RGB565(255, 255, 255), 1);
+}
+#endif
+
 static void hand_draw(uint16_t *fb)
 {
     int dx, dy;
@@ -435,12 +450,13 @@ static void hand_draw(uint16_t *fb)
     int x = HAND_X + dx, y = HAND_Y + dy, id = P.inv[P.sel].n ? P.inv[P.sel].id : 0;
     if (!ui_visible(x, y, HAND_W, HAND_W)) return;
     if (id) { item_px(fb, x, y, id, 0, HAND_S); return; }
+    const uint8_t *h = hood_rgb(S.hood);                  /* your sleeve: your hood's color */
     for (int v = 0; v < 8; v++)
         for (int u = 0; u < 8; u++) {
             char c = hand_art[v][u];
             if (c == '.') continue;
             ui_fill(fb, x + u * HAND_S, y + v * HAND_S, HAND_S, HAND_S,
-                    c == 's' ? RGB565(235, 190, 150) : c == 'S' ? RGB565(205, 155, 120) : c == 'c' ? RGB565(60, 160, 220) : RGB565(45, 125, 185));
+                    c == 's' ? RGB565(235, 190, 150) : c == 'S' ? RGB565(205, 155, 120) : c == 'c' ? RGB565(h[0], h[1], h[2]) : RGB565(h[0] * 3 / 4, h[1] * 3 / 4, h[2] * 3 / 4));
         }
 }
 
@@ -675,6 +691,7 @@ void ui_overlays(uint16_t *fb)
     fish_draw(fb, cx, cy);
 #ifdef LK_COOP
     peer_line(fb);
+    peer_name(fb);
 #endif
     hand_draw(fb);                                       
 

@@ -10,7 +10,7 @@ enum { SC_PLAY, SC_TITLE, SC_SLOTS, SC_MODE, SC_DELETE, SC_SETTINGS, SC_PAUSE, S
        SC_BYE, SC_PLACES, SC_NAMES,
        SC_SEEYA, SC_PLAYERS, SC_JOIN };
 void world_label(int slot, char *out);   /* the world's name, 8 letters and 0 */
-enum { E_WORLD_CODE, E_PET_NAME, E_PIN_UNLOCK, E_PIN_NEW, E_CHECK, E_PIN_BONUS, E_MARK_NAME, E_WORLD_NAME, E_ROOM };
+enum { E_WORLD_CODE, E_PET_NAME, E_PIN_UNLOCK, E_PIN_NEW, E_CHECK, E_PIN_BONUS, E_MARK_NAME, E_WORLD_NAME, E_ROOM, E_MY_NAME };
 extern int scr;
 extern bool ui_kbm;                        /* the keyboard / mouse was used last: hints name their keys */
 #define HINT(pad, kb) (ui_kbm ? (kb) : (pad))

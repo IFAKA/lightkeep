@@ -639,7 +639,7 @@ void start_world(int slot, int mode)
     M.daily_day = mode == MODE_DAILY ? today : 0;
     world_reset(seed);
 #ifdef LK_COOP
-    memset(&coop_bag, 0, sizeof coop_bag);
+    memset(coop_friends, 0, sizeof coop_friends);
 #endif
     reset_player();
     world_spawn(&P.x, &P.y, &P.z);

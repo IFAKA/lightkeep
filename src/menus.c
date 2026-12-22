@@ -262,7 +262,7 @@ void menu_pop(void)
     if (scr == SC_SLOTS) refresh_slots();
 }
 
-bool naming(void) { return E.kind == E_PET_NAME || E.kind == E_MARK_NAME || E.kind == E_WORLD_NAME; }
+bool naming(void) { return E.kind == E_PET_NAME || E.kind == E_MARK_NAME || E.kind == E_WORLD_NAME || E.kind == E_MY_NAME; }
 int typed_n(void) { int n = 0; while (n < E.len && E.buf[n]) n++; return n; }   /* names: the letters so far */
 
 /* Names: the grey letter the empty slot starts at: the completion's, else the likeliest after the last one. */
@@ -276,7 +276,7 @@ void entry_refresh(void)            /* names: what the letters so far complete t
 {
     int n = typed_n(), c = 0;
     E.ghost[0] = 0; E.nalt = 0;
-    if (!naming() || n >= E.len) return;
+    if (!naming() || E.kind == E_MY_NAME || n >= E.len) return;
     words_complete(E.kind, E.buf, n, E.alt, E.ghost, &c);
     if (c && E.alt >= c) { E.alt = 0; words_complete(E.kind, E.buf, n, 0, E.ghost, &c); }
     E.nalt = (int8_t)(c > 99 ? 99 : c);
@@ -286,13 +286,14 @@ void entry_open(int kind, int arg)
 {
     memset(&E, 0, sizeof E);
     E.kind = (int8_t)kind; E.arg = (int8_t)arg;
-    E.len = kind == E_WORLD_CODE ? 6 : kind == E_PET_NAME || kind == E_CHECK || kind == E_MARK_NAME || kind == E_WORLD_NAME ? 8 : 4;
+    E.len = kind == E_WORLD_CODE ? 6 : kind == E_PET_NAME || kind == E_CHECK || kind == E_MARK_NAME || kind == E_WORLD_NAME || kind == E_MY_NAME ? 8 : 4;
     if (kind == E_WORLD_CODE) {
         if (chosen_seed) code_text(chosen_seed, 6, E.buf);
         else memcpy(E.buf, "AAAAAA", 6);
     }
     else if (kind == E_CHECK) memcpy(E.buf, "0000AAAA", 8);
     else if (kind == E_ROOM) memcpy(E.buf, "AAAA", 4);
+    else if (kind == E_MY_NAME) { memcpy(E.buf, S.pname, 8); for (int i = 7; i >= 0 && (E.buf[i] == ' ' || !E.buf[i]); i--) E.buf[i] = 0; E.pos = (int8_t)(typed_n() < 8 ? typed_n() : 7); }
     else if (!naming()) memcpy(E.buf, "0000", 4);  /* (a name starts empty: its ideas came first) */
     entry_refresh();
     menu_push(SC_ENTRY, 0);
@@ -372,6 +373,23 @@ static int day_card(int k)
     else ui_fmt(info[k++], 40, "YOUR WORLD WILL BE WAITING");
     return k;
 }
+
+#ifdef LK_COOP
+static int me_rows(char opt[][32], int n)   /* who you are to a friend: name and hood */
+{
+    char nm[9];
+    static const char *const hoods[HOOD_N] = {"BLUE", "RED", "GREEN", "YELLOW", "PURPLE", "WHITE"};
+    name_text(nm, S.pname);
+    ui_fmt(opt[n++], 32, "YOUR NAME: %s", nm[0] ? nm : "?");
+    ui_fmt(opt[n++], 32, "HOOD: %s", hoods[S.hood % HOOD_N]);
+    return n;
+}
+static void me_press(int row)              /* 0: the name, 1: the hood */
+{
+    if (row == 0) entry_open(E_MY_NAME, 0);
+    else { S.hood = (uint8_t)((S.hood + 1) % HOOD_N); settings_save(); sfx(SFX_CLICK); }
+}
+#endif
 
 static int build_options(const char **title)
 {
@@ -500,11 +518,13 @@ static int build_options(const char **title)
         *title = "PLAY TOGETHER";
         if (coop_mode() == COOP_OFF) {
             ui_fmt(opt[n++], 32, "OPEN TO FRIENDS");
+            n = me_rows(opt, n);
             ui_fmt(info[0], 40, "A FRIEND ON YOUR WI-FI CAN JOIN");
         } else if (coop_asked()) {
-            ui_fmt(opt[n++], 32, "LET THEM IN");
+            const char *who = coop_asker_name();
+            ui_fmt(opt[n++], 32, "LET %s IN", strncmp(who, "NEW: ", 5) ? who : who + 5);   /* (NEW: is on the line above) */
             ui_fmt(opt[n++], 32, "SAY NO");
-            ui_fmt(info[0], 40, "A FRIEND ASKS TO JOIN");
+            ui_fmt(info[0], 40, "%s ASKS TO JOIN", coop_asker_name());
         } else {
             ui_fmt(opt[n++], 32, "FIGHT: %s", coop_fight() ? "YES" : "NO");
             if (coop_mode() == COOP_HOST) ui_fmt(opt[n++], 32, "CLOSE TO FRIENDS");
@@ -524,6 +544,7 @@ static int build_options(const char **title)
         *title = "JOIN A FRIEND";
         if (coop_mode() == COOP_SEEK) for (int k = 0; k < coop_found(); k++) ui_fmt(opt[n++], 32, "JOIN %s", coop_found_name(k));
         if (coop_mode() == COOP_SEEK && coop_far()) ui_fmt(opt[n++], 32, "TYPE A CODE");
+        n = me_rows(opt, n);
         ui_fmt(opt[n++], 32, "BACK");
         if (coop_mode() == COOP_WAIT) ui_fmt(info[0], 40, "WAITING FOR THEIR YES");
         else if (coop_mode() == COOP_OFF) ui_fmt(info[0], 40, "NOT CONNECTED. GO BACK AND TRY");
@@ -687,16 +708,23 @@ static void list_select(int i)
     case SC_DEAD: respawn(); break;
 #ifdef LK_COOP
     case SC_PLAYERS:
-        if (coop_mode() == COOP_OFF) { if (i == 0) coop_open(); else menu_pop(); }
+        if (coop_mode() == COOP_OFF) {
+            if (i == 0) { if (S.pname[0]) coop_open(); else entry_open(E_MY_NAME, 0); }   /* a friend sees a name: typed once */
+            else if (i < 3) me_press(i - 1);
+            else menu_pop();
+        }
         else if (coop_asked()) { if (i < 2) coop_answer(i == 0); if (i == 0) close_menu(); else if (i == 2) menu_pop(); }
         else if (i == 0) coop_fight_toggle();
         else { if (i == 1 && coop_mode() == COOP_HOST) coop_stop(); else menu_pop(); }
         break;
-    case SC_JOIN:
-        if (coop_mode() == COOP_SEEK && i < coop_found()) coop_ask(i);
-        else if (coop_mode() == COOP_SEEK && coop_far() && i == coop_found()) entry_open(E_ROOM, 0);
+    case SC_JOIN: {
+        int f = coop_mode() == COOP_SEEK ? coop_found() : 0;
+        if (i < f) { if (S.pname[0]) coop_ask(i); else entry_open(E_MY_NAME, 0); }
+        else if (i == f && coop_mode() == COOP_SEEK && coop_far()) entry_open(E_ROOM, 0);
+        else if (i - f - (coop_mode() == COOP_SEEK && coop_far()) < 2) me_press(i - f - (coop_mode() == COOP_SEEK && coop_far()));
         else { coop_stop(); menu_pop(); }
         break;
+    }
 #endif
     case SC_BYE:                                       /* row i is the answer: 0 OK (none), then DW_LATE.. (DS_ on the second) */
         if (bye_q2) { diary_struggle(i); quit_to_title_fade(); break; }

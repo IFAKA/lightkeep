@@ -277,10 +277,13 @@ typedef struct {
 #include "tally.h"
 #include "dev.h"
 #include "measure.h"
+const uint8_t *hood_rgb(int k);          /* render.c: a hood color's red, green, blue */
 #ifdef LK_COOP                      /* coop.c: two players on one Wi-Fi */
 enum { COOP_OFF, COOP_HOST, COOP_SEEK, COOP_WAIT, COOP_GUEST };
 typedef struct { uint16_t has; int16_t hp, food; slot_t inv[INV_N]; } bag_t;   /* what the friend carries in this world */
-extern bag_t coop_bag;
+#define NFRIEND 8
+typedef struct { uint32_t who; char name[8]; bag_t bag; } friend_t;
+extern friend_t coop_friends[NFRIEND];   /* (host) who has played this world, newest first, with their items; save.c keeps them */
 int  coop_mode(void);
 void coop_open(void);                /* this world is open to a friend */
 void coop_seek(void);                /* look for open worlds */
@@ -289,6 +292,10 @@ int  coop_found(void);
 const char *coop_found_name(int i);
 void coop_ask(int i);
 bool coop_asked(void);               /* someone waits for the host's yes */
+const char *coop_asker_name(void);   /* their name; "NEW: SAM" when someone else of that name has played here */
+const char *coop_peer_name(void);    /* the other one's name ("": none here) */
+int  coop_peer_hood(void);
+void name_text(char out[9], const char in[8]);   /* a padded name as a string */
 void coop_answer(bool yes);
 void coop_start(const meta_t *m, float x, float y, float z);   /* lightkeep.c: the friend's copy of the host's world */
 void coop_change(int x, int y, int z, int b);                  /* world.c: every block change */

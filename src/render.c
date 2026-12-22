@@ -877,10 +877,16 @@ typedef struct {
     int8_t  hx, hy;
 } art_t;
 
+const uint8_t *hood_rgb(int k)             /* the hood colors, in HOOD_N order */
+{
+    static const uint8_t hood[HOOD_N][3] = {{60, 140, 220}, {200, 60, 50}, {70, 150, 80}, {225, 180, 50}, {140, 90, 190}, {215, 215, 205}};
+    return hood[(unsigned)k % HOOD_N];
+}
+
 static const art_t creature_art[NMOB] = {
-    [0] = {{"..aaaa..", ".aaaaaa.", ".abbbba.", ".bcbbcb.", ".bbbbbb.", "..bbbb..", ".dddddd.", "dddddddd",
-            "bddddddb", "bddddddb", "b.dddd.b", "..eeee..", "..e..e..", "..e..e..", "..e..e..", ".cc..cc."},
-           8, 16, {{90, 55, 30}, {235, 190, 150}, {30, 30, 35}, {60, 160, 220}, {50, 60, 120}}, 0.9f, 1.8f, 1, -3},
+    [0] = {{"..dddd..", ".dddddd.", ".dabbad.", ".dcbbcd.", ".dbbbbd.", "..abba..", ".dddddd.", "dddddddd",
+            "daddddad", "daddddad", "b.ddcc.b", "..ddffd.", "..e..e..", "..e..e..", "..e..e..", ".cc..cc."},
+           8, 16, {{60, 140, 220}, {235, 190, 150}, {30, 30, 35}, {60, 140, 220}, {50, 45, 70}, {255, 214, 110}}, 0.9f, 1.8f, 1, -3},
     /* Milestone 8: every creature at the world's 8 texels a block (a block's face is 8 x 8), shadows
        shifted cool and toward purple, not just darker ('f'), and a walk of two frames (creature_walk).
        The wild grazers are not here: each is painted from its genes (kinds.c, kind_drawn). */
@@ -895,12 +901,12 @@ static const gait_t creature_walk[NMOB] = {
 static const uint8_t creature_legs[NMOB] = {[MOB_OWL] = 1};   /* bottom rows a sitting pet tucks under */
 
 /* The player from behind and from the side (facing right), for photos; the front is creature_art[0]. */
-static const art_t player_back = {{"..aaaa..", ".aaaaaa.", ".aaaaaa.", ".aaaaaa.", ".aaaaaa.", "...bb...", ".dddddd.", "dddddddd",
-                                   "bddddddb", "bddddddb", "b.dddd.b", "..eeee..", "..e..e..", "..e..e..", "..e..e..", ".cc..cc."},
-                                  8, 16, {{90, 55, 30}, {235, 190, 150}, {30, 30, 35}, {60, 160, 220}, {50, 60, 120}}, 0.9f, 1.8f, 1, -3};
-static const art_t player_side = {{"..aaaa..", ".aaaaaa.", ".aaabbb.", ".aabbbcb", ".abbbbb.", "...bbb..", "..dddd..", "..dddd..",
-                                   "..dddd..", "..dddd..", "..dbdd..", "..eeee..", "...ee...", "...ee...", "...ee...", "...ccc.."},
-                                  8, 16, {{90, 55, 30}, {235, 190, 150}, {30, 30, 35}, {60, 160, 220}, {50, 60, 120}}, 0.9f, 1.8f, 1, -3};
+static const art_t player_back = {{"..dddd..", ".dddddd.", ".dddddd.", ".ddaadd.", ".dddddd.", "..adda..", ".dddddd.", "dddddddd",
+                                   "daddddad", "daddddad", "b.ccdd.b", "..ffdd..", "..e..e..", "..e..e..", "..e..e..", ".cc..cc."},
+                                  8, 16, {{60, 140, 220}, {235, 190, 150}, {30, 30, 35}, {60, 140, 220}, {50, 45, 70}, {255, 214, 110}}, 0.9f, 1.8f, 1, -3};
+static const art_t player_side = {{"..dddd..", ".dddddd.", ".dddabb.", ".ddabbcb", ".ddabbb.", "..dddb..", "..dddd..", "..dddd..",
+                                   "..dadd..", "..dadd..", "..dbcc..", "..ddff..", "...ee...", "...ee...", "...ee...", "...ccc.."},
+                                  8, 16, {{60, 140, 220}, {235, 190, 150}, {30, 30, 35}, {60, 140, 220}, {50, 45, 70}, {255, 214, 110}}, 0.9f, 1.8f, 1, -3};
 static const art_t heart_art = {{".a.a.", "aaaaa", ".aaa.", "..a.."}, 5, 4, {{250, 90, 130}}, 0, 0, 0, 0};
 static const art_t drop_art = {{"a", "a"}, 1, 2, {{90, 160, 255}}, 0, 0, 0, 0};   /* a drop shaken off a wet pet */
 static const art_t puff_art[2] = {                       /* a dead mob's smoke: thick, then thinning out */
@@ -1239,6 +1245,16 @@ static void add_sprite(const mob_t *m)
     int eye = -1;
     if (drawn && m->type == MOB_FOX && !m->pet && (m->pad0 & 64) && m->pad3 != 1 && !m->dying && (m->pad2 & 127) && lvl < 4) {   /* a night's hunter watching you from the dark (PLAN 19.7): its eyes shine, the growl's sign */
         g.rgb[2][0] = 255; g.rgb[2][1] = 226; g.rgb[2][2] = 96; eye = 2;
+    }
+    art_t worn;
+    if (m->type == 0) {                                       /* a player: their hood's color, the lantern on the belt glows */
+        int k = S.hood % HOOD_N;
+#ifdef LK_COOP
+        if (peer_on) k = coop_peer_hood();
+#endif
+        worn = *a; a = &worn;
+        for (int c = 0; c < 3; c++) worn.rgb[0][c] = (uint8_t)(hood_rgb(k)[c] * 3 / 5), worn.rgb[3][c] = hood_rgb(k)[c];
+        eye = 5;
     }
     set_pal(&v, a, lvl, fog, m->hurt != 0 || (m->dying && !mob_old(m)), eye);
     if (mob_old(m)) for (int i = 1; i <= 6; i++) {           /* old: its coat greys */

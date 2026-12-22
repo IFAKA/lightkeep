@@ -58,6 +58,8 @@ static int run(int who)
 {
     input_t in = {0};
     runner_init();
+    memcpy(S.pname, who ? "SAM     " : "ALEX    ", 8);
+    S.hood = (uint8_t)(who ? 1 : 0);
     int bx = 0, by = 0, bz = 0;
     float ax = 0, ay, az = 0, aw, ex, ey, ez, ew;
     float sx = 0, sy = 0, sz = 0;
@@ -103,7 +105,9 @@ static int run(int who)
     CHECK(coop_mode() == (who ? COOP_GUEST : COOP_HOST), "%d mode %d", who, coop_mode());
     if (who) CHECK(cur_slot <= 0, "the friend's world has slot %d", cur_slot);
     if (who) CHECK(get((int)sx, (int)sy + 6, (int)sz) == COBBLE || get((int)sx - 1, (int)sy + 6, (int)sz) == COBBLE || get((int)sx + 1, (int)sy + 6, (int)sz) == COBBLE, "the block built before joining did not come");
-    if (!who) CHECK(coop_bag.has && coop_bag.inv[P.sel].id == PLANKS, "the friend's items are not kept here: %d", coop_bag.has);
+    if (!who) CHECK(coop_friends[0].bag.has && coop_friends[0].bag.inv[P.sel].id == PLANKS, "the friend's items are not kept here: %d", coop_friends[0].bag.has);
+    if (!who) CHECK(!memcmp(coop_friends[0].name, "SAM     ", 8) && coop_friends[0].who && !coop_friends[1].who, "the friend is not remembered by name");
+    CHECK(!strcmp(coop_peer_name(), who ? "ALEX" : "SAM"), "%d the other's name: %s", who, coop_peer_name());
     CHECK(who == 0 || M.day >= 1, "clock");
     if (!who) shot("coop");
     /* stress, at the game's 30 frames a second: both walk, place and break (coop_bot); measure how the other moves here */
