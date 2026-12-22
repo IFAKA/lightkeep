@@ -305,6 +305,35 @@ static void item_px(uint16_t *fb, int x, int y, int id, int look, int sc)
 }
 
 #undef LOOK
+#ifdef LK_COOP
+/* The icon as sprite art (render.c draws it in the other player's hand): 1..3 index rgb. A block's texels go by
+   brightness into three shades. */
+void item_sprite(int id, uint8_t px[64], uint8_t rgb[6][3])
+{
+    int a, sum[3][3] = {{0}}, cnt[3] = {0};
+    uint16_t m, h;
+    item_look(id, &a, &m, &h);
+    int f = (id == GRASS || id == LOG || id == FURNACE || id == CHEST || id == TABLE) ? 0 : 1;
+    for (int v = 0; v < 8; v++)
+        for (int u = 0; u < 8; u++) {
+            int k = 0;
+            uint16_t c = 0;
+            if (a < 0) {
+                c = TEXC(id, f, 7 - v, u);
+                int y = (c >> 11) * 16 + (c >> 5 & 63) * 8 + (c & 31) * 4;
+                k = y < 300 ? 1 : y < 520 ? 2 : 3;
+            } else if (art[a][v][u] != '.') {
+                k = art[a][v][u] == 'm' ? 1 : art[a][v][u] == 'h' ? 2 : 3;
+                c = k == 1 ? m : k == 2 ? h : RGB565(245, 245, 240);
+            }
+            px[v * 8 + u] = (uint8_t)k;
+            if (k) { sum[k - 1][0] += (c >> 11) << 3; sum[k - 1][1] += (c >> 5 & 63) << 2; sum[k - 1][2] += (c & 31) << 3; cnt[k - 1]++; }
+        }
+    memset(rgb, 0, 18);
+    for (int k = 0; k < 3; k++)
+        for (int i = 0; i < 3 && cnt[k]; i++) rgb[k][i] = (uint8_t)(sum[k][i] / cnt[k]);
+}
+#endif
 void ui_item(uint16_t *fb, int x, int y, int id) { item_px(fb, x, y, id, 0, 2); }
 uint16_t item_color(int id) { int a; uint16_t m, h; item_look(id, &a, &m, &h); return a >= 0 ? m : RGB565(225, 225, 225); }
 void ui_item_shadow(uint16_t *fb, int x, int y, int id) { item_px(fb, x, y, id, 1, 2); }
@@ -329,6 +358,14 @@ static void hand_offset(int *dx, int *dy)
              : crack_stage ? 0.5f + 0.5f * fsin((float)(M.frames & 15) * (PI_F / 8)) : 0;   /* digging: swing after swing */
     *dx = (int)(-10.0f * sw);
     *dy = (int)(14.0f * sw);
+    if (P.push_t) {                                        /* placing: a short push forward, toward the cross */
+        float p = fsin((float)(10 - P.push_t) * (PI_F / 10));
+        *dx = (int)(-18.0f * p); *dy = (int)(-10.0f * p);
+    }
+    if (P.eat_t) {                                         /* eating: up to the face, chewing */
+        float p = fsin((float)(10 - P.eat_t) * (PI_F / 10));
+        *dx = (int)(-70.0f * p); *dy = (int)(-24.0f * p) + (P.eat_t & 2 ? 3 : 0);
+    }
     if (S.motion) return;
     float s = fsin(P.bob);
     *dx += (int)(2.5f * s);
@@ -340,6 +377,18 @@ uint32_t hand_sig(void)
     int dx, dy;
     hand_offset(&dx, &dy);
     return ((uint32_t)(dx + 64) * 128 + (uint32_t)(dy + 64)) * 256 + (uint32_t)(P.inv[P.sel].n ? P.inv[P.sel].id : 0) + 1;
+}
+
+/* A line from (tx, ty) to (ex, ey), hanging sag pixels at its middle, clipped to the view. */
+static void line_px(uint16_t *fb, int tx, int ty, int ex, int ey, float sag, uint16_t c)
+{
+    int n = (ex > tx ? ex - tx : tx - ex) + (ey > ty ? ey - ty : ty - ey);
+    if (n > 400) n = 400;
+    for (int i = 0; i <= n; i++) {
+        float s = n ? (float)i / n : 0;
+        int px = tx + (int)((float)(ex - tx) * s), py = ty + (int)((float)(ey - ty) * s + 4 * s * (1 - s) * sag);
+        if (px >= VX && px < VX + LK_VIEW_W && py >= VY && py < VY + LK_VIEW_H) ui_fill(fb, px, py, 1, 1, c);
+    }
 }
 
 /* Fishing (fish.c): the line from the rod's tip to the bob or the fish, sagging by its slack, its colour by its
@@ -355,13 +404,7 @@ static void fish_draw(uint16_t *fb, int cx, int cy)
     uint16_t c = ten >= 0.8f ? RGB565(235, 60, 40) : ten >= 0.45f ? RGB565(245, 205, 60) : RGB565(225, 225, 215);
     float sag = 4 + slack * 10;            /* pixels the line hangs at its middle */
     if (sag > 40) sag = 40;
-    int n = (ex > tx ? ex - tx : tx - ex) + (ey > ty ? ey - ty : ty - ey);
-    if (n > 400) n = 400;
-    for (int i = 0; i <= n; i++) {
-        float s = n ? (float)i / n : 0;
-        int px = tx + (int)((float)(ex - tx) * s), py = ty + (int)((float)(ey - ty) * s + 4 * s * (1 - s) * sag);
-        if (px >= VX && px < VX + LK_VIEW_W && py >= VY && py < VY + LK_VIEW_H) ui_fill(fb, px, py, 1, 1, c);
-    }
+    line_px(fb, tx, ty, ex, ey, sag, c);
     if (!fish_hooked()) return;
     int w = (int)(ten * 21 + 0.5f);
     if (w > 21) w = 21;
@@ -369,6 +412,21 @@ static void fish_draw(uint16_t *fb, int cx, int cy)
     ui_fill(fb, cx - 10, cy + 7, w, 3, c);
     ui_fill(fb, cx - 10 + 12, cy + 6, 1, 5, RGB565(255, 255, 255));   /* 0.55 of the bar: the line pays out from here */
 }
+
+#ifdef LK_COOP
+static void peer_line(uint16_t *fb)                        /* the other one's fishing line and bob */
+{
+    coop_act_t a;
+    float x, y, z, yaw;
+    int tx, ty, ex, ey;
+    if (!coop_peer(&x, &y, &z, &yaw) || !coop_peer_act(&a) || !a.line) return;
+    float vx = x - P.x, vz = z - P.z, d = sqrtf(vx * vx + vz * vz) + 0.001f, rx = -vz / d, rz = vx / d;
+    float side = fcos(yaw) * rx + fsin(yaw) * rz < -0.7f ? -0.25f : 0.25f;   /* the hand's side on screen: left only when they walk left */
+    if (!render_project(x + rx * side, y + 0.75f, z + rz * side, &tx, &ty) || !render_project(a.lx, a.ly, a.lz, &ex, &ey)) return;   /* the rod's end */
+    line_px(fb, tx, ty, ex, ey, 6, RGB565(225, 225, 215));
+    if (ex >= VX && ex < VX + LK_VIEW_W - 3 && ey >= VY && ey < VY + LK_VIEW_H - 3) ui_fill(fb, ex - 1, ey - 1, 3, 3, RGB565(230, 60, 50));
+}
+#endif
 
 static void hand_draw(uint16_t *fb)
 {
@@ -615,6 +673,9 @@ void ui_overlays(uint16_t *fb)
         ui_fill(fb, cx - 4, cy + 7, bar, 2, RGB565(200, 200, 200));
     }
     fish_draw(fb, cx, cy);
+#ifdef LK_COOP
+    peer_line(fb);
+#endif
     hand_draw(fb);                                       
 
     /* hotbar (each group skipped whole when the strip being drawn misses it) */

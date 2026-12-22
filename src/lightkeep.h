@@ -301,6 +301,9 @@ void coop_join_code(const char *c);  /* (looking) meet the host with this code o
 bool coop_relay_lost(void);
 void coop_tick(void);
 bool coop_peer(float *x, float *y, float *z, float *yaw);
+typedef struct { int id, swing; bool push, hurt, raft, eat, line; float lx, ly, lz; } coop_act_t;   /* what the other one is doing */
+bool coop_peer_act(coop_act_t *a);
+void item_sprite(int id, uint8_t px[64], uint8_t rgb[6][3]);   /* ui.c: an item's icon as sprite art */
 uint32_t coop_sig(void);
 uint32_t coop_menu_sig(void);
 int coop_ping(void);

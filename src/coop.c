@@ -14,13 +14,14 @@
 uint32_t hal_time_us(void);
 
 #define PORT 47000                 /* and PORT + 1: two copies on one computer */
-#define MAGIC 0x4C4B4332u          /* "LKC2" */
+#define MAGIC 0x4C4B4333u          /* "LKC3" */
 #define NCHG 100                   /* changes in one packet of a region */
 enum { M_FIND = 1, M_HERE, M_ASK, M_YES, M_NO, M_BYE, M_POS, M_BLOCK, M_ACK, M_TAKE, M_GIVE, M_HIT, M_WANT, M_REG, M_BAG };
-typedef struct { uint32_t magic, id, to; int32_t type, b; float x, y, z, yaw; uint32_t sent, echo, held, tod, day; int32_t offer, fight, dur; uint32_t seq; } msg_t;   /* to: whom it is for (0: anyone) */
+typedef struct { uint32_t magic, id, to; int32_t type, b; float x, y, z, yaw; uint32_t sent, echo, held, tod, day; int32_t offer, fight, dur; uint32_t seq, act; float lx, ly, lz; } msg_t;   /* to: whom it is for (0: anyone) */
 typedef struct { msg_t h; meta_t m; } yes_t;
 typedef struct { msg_t h; bag_t bag; } bagmsg_t;
 typedef struct { msg_t h; int16_t rx, rz; int32_t from, total, n; svc_change_t c[NCHG]; } reg_t;
+enum { A_PUSH = 1 << 16, A_HURT = 1 << 17, A_RAFT = 1 << 18, A_EAT = 1 << 19, A_LINE = 1 << 20 };
 _Static_assert(sizeof(reg_t) <= NET_PKT_MAX && sizeof(yes_t) <= NET_PKT_MAX, "a message is one packet");
 
 bag_t coop_bag;                    /* (host) the friend's items in this world; save.c keeps them */
@@ -325,6 +326,11 @@ void coop_tick(void)
     msg_t me = {0};             /* every frame: 30 a second */
     me.type = M_POS; me.to = mate; me.x = P.x; me.y = P.y; me.z = P.z; me.yaw = P.yaw + bot_turn;
     me.tod = M.tod; me.day = M.day; me.offer = offer_t ? offer : 0; me.fight = fight;
+    float ten, slack;
+    int sw = P.swing_t ? P.swing_t : crack_stage ? ((M.frames & 15) < 8 ? 9 : 4) : 0;   /* digging: up and down */
+    me.act = (uint32_t)(P.inv[P.sel].n ? P.inv[P.sel].id : 0) | (uint32_t)(P.push_t ? P.push_t : sw) << 12 | (P.push_t ? A_PUSH : 0u)
+           | (P.hurt_t ? A_HURT : 0u) | (raft_safe() ? A_RAFT : 0u) | (P.eat_t ? A_EAT : 0u);
+    if (fish_line(&me.lx, &me.ly, &me.lz, &ten, &slack)) me.act |= A_LINE;
     me.sent = hal_time_us() | 1u; me.echo = got_us; me.held = me.sent - got_at;
     post(&me);
 }
@@ -384,6 +390,14 @@ void coop_bot(int toggles)
     }
 }
 
+bool coop_peer_act(coop_act_t *a)
+{
+    if (!seen) return false;
+    uint32_t v = peer.act;
+    *a = (coop_act_t){(int)(v & 0xFFF), (int)(v >> 12 & 15), v & A_PUSH, v & A_HURT, v & A_RAFT, v & A_EAT, v & A_LINE, peer.lx, peer.ly, peer.lz};
+    if (a->id >= NITEM) a->id = 0;
+    return true;
+}
 bool coop_peer(float *x, float *y, float *z, float *yaw)
 {
     if (!seen) return false;
@@ -393,7 +407,7 @@ bool coop_peer(float *x, float *y, float *z, float *yaw)
 uint32_t coop_sig(void)            /* what the view must be redrawn for: the other one, to a tenth of a block */
 {
     if (!seen) return 0;
-    return ((uint32_t)(int)(sx * 20) * 73856093u ^ (uint32_t)(int)(sy * 20) * 19349663u ^ (uint32_t)(int)(sz * 20) * 83492791u ^ (uint32_t)(int)(syaw * 32)) | 1u;
+    return ((uint32_t)(int)(sx * 20) * 73856093u ^ (uint32_t)(int)(sy * 20) * 19349663u ^ (uint32_t)(int)(sz * 20) * 83492791u ^ (uint32_t)(int)(syaw * 32) ^ peer.act * 2654435761u ^ (uint32_t)(int)((peer.lx + peer.ly + peer.lz) * 20) * 40503u) | 1u;
 }
 uint32_t coop_menu_sig(void) { return (uint32_t)mode * 31u + (uint32_t)coop_found() * 961u + (mate ? 7u : 0) + (asker ? 13u : 0) + (seen ? (uint32_t)ping_ms << 8 : 0) + (uint32_t)fight * 5u + (uint32_t)room[0] * 131u + (coop_relay_lost() ? 17u : 0); }
 

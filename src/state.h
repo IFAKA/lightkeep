@@ -31,7 +31,7 @@ typedef struct {
     float vx, vz, bob, bob_y;               /* walking velocity; step phase and the camera's dip from it */
     bool  on_ground, flying, hop;           /* hop: an auto-jump is under way */
     int   hp, food, air, sel;
-    int   food_t, regen_t, starve_t, drown_t, hurt_t, swing_t, act_t, step_t, eat_t;
+    int   food_t, regen_t, starve_t, drown_t, hurt_t, swing_t, act_t, step_t, eat_t, push_t;
     int   atk_t;                            /* frames since the last attack (its charge) */
     slot_t inv[INV_N];
     slot_t coat;                            /* the coat worn (n 0: none); dur: bites left (PLAN 13) */

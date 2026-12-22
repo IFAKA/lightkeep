@@ -1068,7 +1068,7 @@ static void eat(void)
     tally_spent(s->id, 1); trail(TK_EAT, s->id);
     if (--s->n == 0) s->id = 0;
     sfx(SFX_EAT);
-    P.swing_t = 10;                                        /* the hand brings it up */
+    P.eat_t = 10;                                          /* the hand brings it up */
     goal(G_FOOD);
 }
 
@@ -1309,7 +1309,7 @@ static void use(const hit_t *h, float dx, float dy, float dz, bool sneak)
     }
     if (!(wall ? set_wall_torch(qx, qy, qz, wall) : set_block(qx, qy, qz, place))) { toast("WORLD MEMORY FULL", "CANNOT CHANGE MORE BLOCKS"); return; }
     sfx_ground(ground_at(place, qx, qy, qz)); sfx_block(place, 2, hash4(qx, qy, qz, 6));
-    P.swing_t = 10;                                        /* the hand swings as it places */
+    P.push_t = 10; P.swing_t = 0;                          /* the hand pushes it in */
     if (place == CROP0) SES.seeds++;
     else if (place == SAPLING) SES.saplings++;
     else SES.placed++;
@@ -1678,6 +1678,8 @@ static void play_update(const input_t *in)
 
     /* break / attack */
     if (P.swing_t) P.swing_t--;
+    if (P.push_t) P.push_t--;
+    if (P.eat_t) P.eat_t--;
     if (P.act_t) P.act_t--;
     if (P.atk_t < 255) P.atk_t++;
     int new_crack = 0;
@@ -1742,6 +1744,7 @@ static void play_update(const input_t *in)
         else if (held_id() == I_ROD && fish_use(pressed & BTN_L, true, aim_use || mob >= 0)) {}   /* a rod: cast, strike, reel */
         else if (mob >= 0) { if (pressed & BTN_L) mob_use(mob, held_id()); }
         else if (use_t-- <= 0) { use(&h, dx, dy, dz, held & (BTN_B | BTN_SNEAK)); use_t = 7; }
+        if ((pressed & BTN_L) && !P.push_t && !P.eat_t) P.swing_t = 10;   /* any other use (open, take, feed, cast): a swing */
     } else use_t = 0, bucket_used = door_press = false;
     int hid = held_id();                                       /* a torch in the hand lights the way */
     held_light(hid < NBLOCK && (bflag[hid] & F_LIGHT), ffloor(P.x), ffloor(P.y + 1.0f), ffloor(P.z));

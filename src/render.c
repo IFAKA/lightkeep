@@ -1056,6 +1056,34 @@ static void add_part(const vis_t *body, const art_t *a, const uint8_t *px, float
     push_vis(&v);
 }
 
+#ifdef LK_COOP
+static uint8_t step_px[16 * 8], held_px[5 * 5], raft_px[14 * 3];
+static coop_act_t peer_now;          /* what they are doing, this frame */
+static bool peer_on;                 /* the sprite being added is the other player */
+/* What goes with the other player's picture: the raft under them and the item in their hand. */
+static void peer_things(const vis_t *body, bool profile, int lvl, int fog)
+{
+    const coop_act_t *a = &peer_now;
+    if (a->raft) {
+        art_t boards = {{0}, 14, 3, {{150, 105, 55}, {105, 70, 35}}, 0, 0, 0, 0};
+        for (int i = 0; i < 14 * 3; i++) raft_px[i] = i >= 28 || i % 4 == 3 ? 2 : 1;
+        add_part(body, &boards, raft_px, (float)body->w * 0.5f - 7.0f, (float)body->h - 1.5f, lvl, fog, -1);
+    }
+    if (!a->id) return;
+    art_t held = {{0}, 5, 5, {{0}}, 0, 0, 0, 0};
+    uint8_t full[64];
+    item_sprite(a->id, full, held.rgb);
+    for (int v = 0; v < 5; v++)
+        for (int u = 0; u < 5; u++) held_px[v * 5 + u] = full[(v * 8 + 4) / 5 * 8 + (u * 8 + 4) / 5];
+    float tx = profile ? 5.5f : 5.5f, ty = profile ? 8.5f : 9.0f;
+    if (a->eat) tx = profile ? 6.0f : 3.0f, ty = 3.5f;
+    else if (a->push) tx = profile ? 7.0f : 5.5f, ty = profile ? 5.0f : 6.0f;
+    else if (a->swing > 5) tx = profile ? 6.0f : 6.0f, ty = 0.0f;
+    else if (a->swing) tx = profile ? 7.0f : 5.0f, ty = 9.5f;
+    add_part(body, &held, held_px, tx, ty, lvl, fog, -1);
+}
+#endif
+
 /* In place of a dead body (left: frames to go): three puffs drifting apart and up. */
 static void add_puff(const vis_t *body, int left, int lvl, int fog)
 {
@@ -1089,6 +1117,45 @@ static __attribute__((noinline)) void add_den_sleeper(const mob_t *m, float w)
 
 /* A sprite stands upright and turns only around its vertical axis: its top and
  * bottom are projected apart, so it gets shorter when seen from above. */
+#ifdef LK_COOP
+static int peer_step;                /* the other player's legs while they walk: 0 standing, 1 and 2 the two steps */
+/* The other player's picture as they are: legs mid-step (from the front or back one foot comes up, from the side the
+   legs open) and the arm raised (swing 10..6), down and forward (5..1), held out (a place) or at the mouth (eating).
+   view: 0 front, 1 back, 2 side. Colours: a hair, b skin, c eyes and shoes, d shirt, e legs. */
+static const uint8_t *peer_pose(const uint8_t *px, int view, int step, const coop_act_t *a)
+{
+    memcpy(step_px, px, sizeof step_px);
+    if (step && view != 2) {
+        for (int y = 12; y < 16; y++)
+            for (int x = step == 1 ? 0 : 4, end = x + 4; x < end; x++) step_px[y * 8 + x] = y < 15 ? px[(y + 1) * 8 + x] : 0;
+    } else if (step == 1) {
+        static const char *open_legs[3] = {"..e.e...", ".e...e..", "cc...cc."};
+        for (int y = 0; y < 3; y++)
+            for (int x = 0; x < 8; x++) step_px[(13 + y) * 8 + x] = open_legs[y][x] == '.' ? 0 : (uint8_t)(open_legs[y][x] - 'a' + 1);
+    }
+    if (!a->swing && !a->eat) return step_px;
+#define AT(x, y) step_px[(y) * 8 + (x)]
+    if (view == 2) {                                        /* from the side, facing right */
+        AT(3, 10) = 4;
+        if (a->eat) { AT(6, 6) = 4; AT(7, 5) = 2; }
+        else if (a->push) { AT(6, 7) = 4; AT(7, 7) = 2; }
+        else if (a->swing > 5) { AT(6, 6) = 4; AT(6, 5) = 4; AT(7, 4) = 2; }
+        else { AT(5, 8) = 4; AT(6, 9) = 4; AT(7, 10) = 2; }
+    } else {                                                /* the arm in column 7 */
+        for (int y = 8; y <= 10; y++) AT(7, y) = 0;
+        if (a->eat) { AT(7, 7) = 4; AT(7, 6) = 4; AT(6, 5) = 2; }
+        else if (a->push) { AT(7, 8) = 2; AT(6, 8) = 2; }
+        else if (a->swing > 5) { AT(7, 6) = 4; AT(7, 5) = 4; AT(7, 4) = 4; AT(7, 3) = 2; }
+        else { AT(7, 8) = 4; AT(7, 9) = 2; AT(6, 10) = 2; }
+    }
+#undef AT
+    return step_px;
+}
+#endif
+
+#ifdef LK_COOP
+static void peer_things(const vis_t *body, bool profile, int lvl, int fog);
+#endif
 static void add_sprite(const mob_t *m)
 {
     const art_t *a = &creature_art[m->type];
@@ -1119,6 +1186,9 @@ static void add_sprite(const mob_t *m)
         if ((c < 0 ? -c : c) > (d < 0 ? -d : d)) { a = &player_side; px = side_px; profile = true; }
         else if (d < 0) { a = &player_back; px = back_px; }
     }
+#ifdef LK_COOP
+    if (peer_on) px = peer_pose(px, profile ? 2 : a == &player_back, peer_step, &peer_now);
+#endif
     float w = a->bw, h = a->bh;
     if (mob_young(m)) { w *= YOUNG_K; h *= YOUNG_K; }      /* a wild one's young: smaller */
     if (m->dying > PUFF_T) {                                  /* dying: squashes flat, a little wider; of its age: lies down slowly */
@@ -1132,6 +1202,9 @@ static void add_sprite(const mob_t *m)
     if (m->pet && (M.pets[m->pet - 1].sit || m->fed)) {      /* a pet that waits, or rests, sits: legs tucked under, body on the ground */
         rows -= legs; h *= (float)rows / (float)a->h;
     }
+#ifdef LK_COOP
+    if (peer_on && peer_now.raft) { rows -= 4; h *= (float)rows / (float)a->h; }   /* sitting in the raft */
+#endif
     float cx = m->x - cam.ex, cy = m->y - cam.ey, cz = m->z - cam.ez;
     float zb = cx * cam.fx + cy * cam.fy + cz * cam.fz, zt = zb + h * cam.fy, zc = (zb + zt) * 0.5f;   /* depths: bottom, top, middle */
     float nb = cx * cam.ux + cy * cam.uy + cz * cam.uz, nt = nb + h * cam.uy;
@@ -1185,6 +1258,9 @@ static void add_sprite(const mob_t *m)
         v.ii0 = ffloor(v.i0); v.ii1 = ffloor(v.i1) + 1;
     }
     push_vis(&v);
+#ifdef LK_COOP
+    if (peer_on) peer_things(&v, profile, lvl, fog);
+#endif
     if (m->shake) {                                           /* drops fly off to the sides */
         float q = (float)(30 - m->shake) / 30.0f;
         for (int d = 0; d < 4; d++) {
@@ -2647,8 +2723,14 @@ void cam_setup(void)
         add_sprite(&me);
     }
 #ifdef LK_COOP
-    { mob_t o = {0}; float yaw;
-      if (coop_peer(&o.x, &o.y, &o.z, &yaw)) { o.mx = fcos(yaw); o.mz = fsin(yaw); add_sprite(&o); } }
+    { mob_t o = {0}; float yaw; static float was_x, was_z;
+      if (coop_peer(&o.x, &o.y, &o.z, &yaw)) {
+          o.mx = fcos(yaw); o.mz = fsin(yaw);
+          peer_step = fabsf(o.x - was_x) + fabsf(o.z - was_z) > 0.004f ? 1 + (ffloor((o.x + o.z) * 3.0f) & 1) : 0;
+          was_x = o.x; was_z = o.z;
+          peer_on = coop_peer_act(&peer_now); o.hurt = peer_on && peer_now.hurt;
+          add_sprite(&o); peer_step = 0; peer_on = false;
+      } }
 #endif
     if (!eye_over) { add_raft(); add_fish(); add_small(); add_signs(); }
 }
@@ -4943,7 +5025,11 @@ size_t render_ram(void)
 #else
     const size_t fine_ram = 0;
 #endif
-    return fine_ram + sizeof fx + sizeof fxg + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof fixed_pool + sizeof fixed_at + sizeof gen_px + sizeof back_px + sizeof side_px + sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
+    return fine_ram + sizeof fx + sizeof fxg + sizeof pl_c + sizeof pl_top + sizeof pl_bot + sizeof pl_a + sizeof pl_any + sizeof tex + sizeof tex_pal + sizeof tex_off + sizeof tex_n + sizeof tex_end + sizeof look_po + sizeof farm_x + sizeof farm_y + sizeof farm_z + sizeof farm_t + sizeof farm_ver + sizeof wet_k + sizeof cl_on + sizeof cl_shade + sizeof cl_ox + sizeof cl_oz + sizeof cl_lit + sizeof cl_dark + sizeof cl_al + sizeof cl_mx + sizeof cl_gen + sizeof cl_j + sizeof crackm + sizeof cutm + sizeof leaf_gap + sizeof vis + sizeof fixed_pool + sizeof fixed_at + sizeof gen_px + sizeof back_px + sizeof side_px +
+#ifdef LK_COOP
+        sizeof step_px + sizeof held_px + sizeof raft_px + sizeof peer_now +
+#endif
+        sizeof heart_px + sizeof drop_px + sizeof puff_px + sizeof cam + sizeof wlcs +
            sizeof row_bufs + sizeof sky_row + sizeof wx_t + sizeof wx_mask + sizeof wx_rows + sizeof wx_masked + sizeof wx_on + sizeof wx_snow + sizeof hemi_nows + sizeof tint_nows + sizeof fog_nows + sizeof pcells + sizeof pc_gens + sizeof aomemo + sizeof gov_lvl + sizeof gov_far + sizeof far_fog + GOV_RAM + sizeof sm_tab + sizeof sm_hi + sizeof smh + sizeof sm + sizeof sm_uses + sizeof ping;
 }
 
