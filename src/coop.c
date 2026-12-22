@@ -50,18 +50,6 @@ static struct { msg_t m; bool on; int t; } out[NOUT];   /* block changes not yet
 #define NWANT 48
 static struct { int16_t rx, rz; int32_t from; bool on; } want[NWANT];   /* (guest) regions still to come from the host */
 
-/* Where each id on this Wi-Fi was last heard from: an answer goes straight back there. A broadcast from the
-   5 GHz side of a home router may never reach a board on 2.4 GHz. */
-static struct { uint32_t id, ip; uint16_t port; } near[4];
-static void heard_from(uint32_t who, uint32_t ip, uint16_t from)
-{
-    static int next;
-    int k = 0;
-    while (k < 4 && near[k].id != who) k++;
-    if (k == 4) k = next++ & 3;
-    near[k].id = who; near[k].ip = ip; near[k].port = from;
-}
-
 static void post(msg_t *m)
 {
     static uint32_t seq;
@@ -69,8 +57,6 @@ static void post(msg_t *m)
     m->magic = MAGIC; m->id = id; if (m->type != M_BLOCK) m->seq = ++seq;
     if (room[0] && (via_relay || !mate)) svc_net_send(relay_ip, relay_port, m, n);
     if (via_relay) return;
-    for (int k = 0; m->to && k < 4; k++)
-        if (near[k].id == m->to) { svc_net_send(near[k].ip, near[k].port, m, n); return; }
     for (int p = PORT; p <= PORT + 1; p++) {
         svc_net_broadcast((uint16_t)p, m, n);
         if (p != port) svc_net_send(NET_IP(127, 0, 0, 1), (uint16_t)p, m, n);
@@ -302,11 +288,7 @@ void coop_tick(void)
     for (int len; (len = svc_net_recv(in.b, sizeof in.b, &ip, &from)) > 0;) {
         bool far = relay_ip && ip == relay_ip && from == relay_port;
         if (far && len == 8 && !memcmp(in.b, "LKR1", 4)) heard = 0;
-        else if (len >= (int)sizeof(msg_t)) {
-            msg_t h; memcpy(&h, in.b, sizeof h);
-            if (!far && h.magic == MAGIC && h.id != id) heard_from(h.id, ip, from);
-            take_packet(in.b, len, far);
-        }
+        else if (len >= (int)sizeof(msg_t)) take_packet(in.b, len, far);
     }
     if (room[0]) {
         heard++;
