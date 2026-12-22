@@ -58,7 +58,8 @@ V_map   := -DLK_SCALE=1 -DLK_ADAPT=1 -DWIN=176
 # two players (src/coop.c): in the Mac game; build/coop-check starts straight into a world
 V_lkplay := -DLK_COOP $(V_lksdl)
 V_lkcoop := -DLK_COOP -DLK_AUTOSTART=1 -DLK_AUTO_MODE=MODE_SURVIVAL -DLK_AUTO_SEED=42 $(V_lksdl)
-VARIANTS := lkcoop lkplay plain t ts tg tm tn p cover cores gov govn chunk chunkcave tmf tf meas lksdl lksdldev map
+V_lkcoopd := $(V_lkcoop) -DLK_DEV
+VARIANTS := lkcoop lkcoopd lkplay plain t ts tg tm tn p cover cores gov govn chunk chunkcave tmf tf meas lksdl lksdldev map
 $(call variants,$(VARIANTS))
 LKT_ = $(CORE) $(LKG)
 
@@ -124,6 +125,7 @@ $(call tool,worldrec,t,$(LKT_) checks/hal_worldrec.c)
 $(call tool,textures,t,$(LKT_) checks/hal_textures.c)
 # build/clips SCENE OUT.raw [FRAMES]: raw frames of scripted real play for the explainer site's clips (hal/clips.sh runs ffmpeg)
 $(call tool,clips,t,$(LKT_) checks/hal_clips.c)
+$(call tool,clips-coop,lkcoopd,$(LKT_) checks/hal_clips.c $(CP)hal/svc_net_bsd.c)
 # build/craft [dir]: the craft pass (milestone 6) against HISTORY.md's bands
 $(call tool,craft,t,$(LKT_) checks/hal_craft.c)
 # build/tiles [FILE.ppm [SEASON]]: every grown tile (grow.c) checked for what grew it (beds, moss in cracks, ripples,
@@ -271,7 +273,7 @@ $(call tool,shots-flash,tf,$(LKT_) $(CP)core/flashstore.c checks/hal_shots.c)
 $(call tool,isomap,map,$(LKT_) checks/hal_isomap.c,-lz)
 
 
-BINS := coop-check dev sdl-lk-dev headless-lk headless-lk-night sdl-lk shots doors grave title gov gov-night chunk chunkcave places marker arrive \
+BINS := coop-check clips-coop dev sdl-lk-dev headless-lk headless-lk-night sdl-lk shots doors grave title gov gov-night chunk chunkcave places marker arrive \
         names diary trail report night craft whole pets hunger fish raft otter oldprofile power bigbuild climate wild life kinds hunt slots harm loop nights dawn signs first stuck floor water air moon builder bow eclipse aurora plants trees seasons walk chain farm storm bodies fauna flora sound caves balance \
         album cover cores flash headless-lk-flash shots-flash isomap tiles framecap mockland worldrec textures clips
 $(call bins,$(BINS))
