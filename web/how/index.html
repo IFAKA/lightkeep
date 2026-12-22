@@ -26,7 +26,7 @@
   <a class="brand" href="/" aria-label="LIGHTKEEP, the game"><i aria-hidden="true"></i><span data-brand>LIGHTKEEP</span></a>
   <div class="rail" id="rail"><ol id="pips" aria-label="Questions"></ol><span class="rail-t" id="rail-t" role="status" aria-live="polite">You know <b>0</b> of 11</span></div>
   <button class="chip snd" id="snd" type="button" aria-pressed="false" title="Tiny interface sounds. Off by default.">Sound: off</button>
-  <a class="notify" href="https://ifaka.github.io/lightkeep/">Play now</a>
+  <a class="notify" href="/play">Play now</a>
 </header>
 <main id="main">
 <section class="mod intro" id="top" aria-labelledby="how-h">
@@ -146,7 +146,7 @@
   <header class="mh"><p class="eyebrow">Explain it back</p><h2 id="recap-h">Six cards. Say each answer first.</h2></header>
   <div class="stage">
     <ol class="cards" aria-label="Flashcards: click or press space to flip"><li><button class="card" type="button" aria-pressed="false"><span class="face front"><span class="lbl">Question</span><span class="ct">Why 400 KB and 33.3 ms?</span></span><span class="face back"><span class="lbl">Answer</span><span class="ct">That is all the memory and all the time one picture gets. Everything else is a way to fit.</span></span></button></li><li><button class="card" type="button" aria-pressed="false"><span class="face front"><span class="lbl">Question</span><span class="ct">Where does the world live?</span></span><span class="face back"><span class="lbl">Answer</span><span class="ct">Nowhere. A 48 x 48 window of columns is made from the seed as you walk, one row a step.</span></span></button></li><li><button class="card" type="button" aria-pressed="false"><span class="face front"><span class="lbl">Question</span><span class="ct">How is one pixel decided?</span></span><span class="face back"><span class="lbl">Answer</span><span class="ct">A line is walked block by block until it hits something. Only about a third of the grid needs a real ray.</span></span></button></li><li><button class="card" type="button" aria-pressed="false"><span class="face front"><span class="lbl">Question</span><span class="ct">How do light and far land work?</span></span><span class="face back"><span class="lbl">Answer</span><span class="ct">Light is a lookup, a shadow is one short extra walk, and far land is a 784-byte height map under fog.</span></span></button></li><li><button class="card" type="button" aria-pressed="false"><span class="face front"><span class="lbl">Question</span><span class="ct">Why not redraw everything, and where are the textures?</span></span><span class="face back"><span class="lbl">Answer</span><span class="ct">Sending a whole screen takes 32.8 ms, so only changed patches are redrawn. Textures are grown at start, never stored.</span></span></button></li><li><button class="card" type="button" aria-pressed="false"><span class="face front"><span class="lbl">Question</span><span class="ct">What if a frame is too slow? How do we know?</span></span><span class="face back"><span class="lbl">Answer</span><span class="ct">The governor drops detail a notch. The times here are a model; the real board has since run it at 30 frames a second.</span></span></button></li></ol>
-    <div class="cards-foot"><span class="val" id="flipped" role="status" aria-live="polite">Flipped 0 of 6</span><a class="cta" href="https://ifaka.github.io/lightkeep/">Play now</a><a class="cta second" href="/">Back to the game</a></div>
+    <div class="cards-foot"><span class="val" id="flipped" role="status" aria-live="polite">Flipped 0 of 6</span><a class="cta" href="/play">Play now</a><a class="cta second" href="/">Back to the game</a></div>
   </div>
 </section>
 </main>
@@ -160,7 +160,7 @@
     <h2 id="notify-h">Play it now.</h2>
     <p>Free, in your browser. Your world saves there.</p>
     <div class="acts">
-      <a class="cta big" href="https://ifaka.github.io/lightkeep/">Play now</a>
+      <a class="cta big" href="/play">Play now</a>
       <a class="cta second" href="https://github.com/IFAKA/lightkeep">Source on GitHub</a>
     </div>
     <p class="small">Want news of new versions? <a data-mailto href="#notify">Get news by email</a> (opens your mail app). No analytics, no cookies.</p>
