@@ -1,14 +1,14 @@
 {
   "scene": "cave_torch",
   "seed": 4242,
-  "time_of_day": {"hour": 12.00, "tod_frames": 6381, "day_len_frames": 21600},
-  "player": {"x": 1452.50, "y": 7.00, "z": 0.50, "yaw": 1.571, "pitch": -0.050},
-  "frame": 1810,
+  "time_of_day": {"hour": 12.00, "tod_frames": 6580, "day_len_frames": 21600},
+  "player": {"x": 2577.50, "y": 7.00, "z": 0.50, "yaw": 1.571, "pitch": -0.050},
+  "frame": 2838,
   "render_ms_pico_model": null,
-  "counts": {"rays": 3019, "ray_grid": [160, 120], "steps": 37942, "far_rays": 0, "far_steps": 0, "shadow_marches": 0, "shadowed_rays": 0,
-             "pixels_by_kind": {"sky": 0, "blocks": 76380, "far": 0, "sprite": 420, "water": 0}, "dirty_pixels": 14080,
-             "dirty_frames_of_300": {"none": 257, "partial": 0, "whole_view": 43}},
-  "dirty_event": "a toast came up over a still view: only its strip was redrawn",
+  "counts": {"rays": 2993, "ray_grid": [160, 120], "steps": 38246, "far_rays": 0, "far_steps": 0, "shadow_marches": 0, "shadowed_rays": 0,
+             "pixels_by_kind": {"sky": 0, "blocks": 76296, "far": 0, "sprite": 504, "water": 0}, "dirty_pixels": 76800,
+             "dirty_frames_of_300": {"none": 0, "partial": 0, "whole_view": 300}},
+  "dirty_event": "something in the view moved (no still frame found): the whole view was redrawn",
   "passes": ["final", "depth", "kind", "light", "shadow", "tile", "rays", "dirty"],
   "notes": "Captured from the real renderer (src/render.c) in a developer build. The renderer traces a coarse lattice of rays (160 x 120 rays, 2x2 pixels each; corners every 4 rays, cells that need it split to 2) and fills the cells between; depth, kind, light, shadow and tile hold what the traced rays found, each copied to the pixels nearest to it, and rays.png marks the pixels whose ray was traced. depth: R,G = high,low byte of round(blocks*64), sky and fog 65535. light: the brightness after the sun shadow, ambient occlusion and cloud shade (k/32 * 255); sky is 0. shadow: 255 shadowed by the sun march, 0 lit, 128 not tested (no sun march for this ray). tile: the 16x16 tile colour at full light, no tint and no fog (the look-mixture of blended grass is not in it). sun, torch and ambient are not separate passes: the renderer keeps one light level per face. kind 3 (sprite) marks rays a creature or the hand covers; their depth is the world behind them. dirty: the rectangles the game redrew in the step before the capture frame, in which a toast came up in an otherwise still view (a step where anything in the view moves redraws all of it; dirty_frames_of_300 counts the three kinds over 300 still frames). heat: absent here (no per-pixel cost in the host build)."
 }

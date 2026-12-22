@@ -8,15 +8,15 @@ const [base = 'http://localhost:4793', out = '/tmp/fit'] = process.argv.slice(2)
 mkdirSync(out, { recursive: true });
 const SIZES = [[1440, 800], [1280, 720], [1920, 1080], [390, 844]];
 const PAGES = [
-  { path: '/', tag: 'game', ids: ['top', 'live', 'build', 'answers', 'made', 'notify'], chapters: false },
+  { path: '/', tag: 'game', ids: ['top', 'do', 'live', 'answers', 'made', 'notify'], chapters: false },
   { path: '/how', tag: 'how', ids: ['top', ...Array.from({ length: 11 }, (_, i) => 'c' + (i + 1)), 'recap', 'notify'], chapters: true },
 ];
 // what must be fully visible, per section: heading, the visual, the control
 const PARTS = {
   top: { head: 'h1', vis: '.fit', ctl: '.acts' },
   live: { head: 'h2', vis: '.fit', ctl: '.chap' },
-  build: { head: 'h2', vis: '.fit', ctl: '.stills' },
-  answers: { head: 'h2', vis: '.fit', ctl: '.fit' },
+  do: { head: 'h2', vis: '.fit', ctl: '.wall figcaption' },
+  answers: { head: 'h2', vis: '.fit', ctl: '.duo figcaption' },
   made: { head: 'h2', vis: '.hotbar', ctl: '.honest' },
   clips: { head: 'h2', vis: '.fit', ctl: '.ctl-row' },
   world: { head: 'h2', vis: '.pair', ctl: '.ctl-row' },
@@ -45,7 +45,7 @@ const HOW = {
   recap: { head: 'h2', vis: '.cards', ctl: '.cards-foot' },
   notify: PARTS.notify,
 };
-const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch({ channel: process.env.FIT_CHANNEL, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const rows = []; let bad = 0;
 for (const pg of PAGES) for (const [W, H] of SIZES) {
   const IDS = pg.ids, parts = pg.chapters ? HOW : PARTS, url = base.replace(/\/$/, '') + pg.path;

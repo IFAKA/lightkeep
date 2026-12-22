@@ -22,7 +22,7 @@ p{font:22px/1.4 B;margin:0;color:#adaebd}
 img{image-rendering:pixelated;width:640px;height:480px;margin:75px 40px 0 0;border:4px solid #5a597b;align-self:flex-start}
 </style><div class=t><div class=k>Frame teardown</div><h1>LIGHTKEEP<br><em>400 KB.</em><br>33.3 MS.</h1><p>${meta.counts.rays.toLocaleString('en-US')} rays traced for this one 320x240 frame.</p></div><img src="${img}">`;
 const { chromium } = await import('playwright');
-const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1200, height: 630 } });
+const b = await chromium.launch({ channel: process.env.FIT_CHANNEL }); const p = await b.newPage({ viewport: { width: 1200, height: 630 } });
 await p.setContent(html); await p.evaluate(() => document.fonts.ready);
 writeFileSync(join(root, 'public/og.png'), await p.screenshot({ type: 'png' }));
 await b.close();

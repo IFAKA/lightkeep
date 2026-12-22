@@ -7,7 +7,7 @@
     "dev": "vite",
     "placeholder": "node scripts/make-placeholder-data.mjs",
     "guard": "node scripts/guard-placeholder.mjs",
-    "build": "node scripts/guard-placeholder.mjs && tsc --noEmit && vite build",
+    "build": "if [ -f ../docs/trailer.mp4 ]; then cp ../docs/trailer.mp4 public/; fi && node scripts/guard-placeholder.mjs && tsc --noEmit && vite build",
     "preview": "vite preview",
     "check": "tsc --noEmit && node scripts/smoke.mjs",
     "og": "node scripts/make-og.mjs"

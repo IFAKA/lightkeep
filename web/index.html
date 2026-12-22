@@ -8,7 +8,6 @@
 <meta name="theme-color" content="#101018">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/data/clips/showreel.jpg" as="image" fetchpriority="high">
 <link rel="canonical" href="__SITE_URL__/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="LIGHTKEEP: a block survival game for the Raspberry Pi Pico 2. Free in your browser.">
@@ -19,6 +18,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="__SITE_URL__/og.png">
 <link rel="preload" href="/src/fonts/bricolage-grotesque-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/data/clips/trailer.jpg" as="image">
 <link rel="preload" href="/src/fonts/lk-pixel.ttf" as="font" type="font/ttf" crossorigin>
 </head>
 <body class="game">
@@ -34,22 +34,35 @@
 <audio id="theme" src="/audio/theme.m4a" preload="none" loop></audio>
 <main id="main">
 
-<!-- 1. HOOK: the best 14 seconds (shadows, day to night, torchlight, far view), nothing laid over it -->
+<!-- 1. HOOK: the trailer, played with its sound by the visitor -->
 <section id="top" class="gs g-hero" data-nav="Watch" aria-labelledby="hero-h">
   <div class="copy">
     <h1 id="hero-h">LIGHTKEEP</h1>
     <p class="lede">A block survival game.<br>It runs on a Raspberry Pi Pico 2.</p>
     <div class="acts">
       <a class="cta big" href="https://ifaka.github.io/lightkeep/">Play now</a>
-      <a class="cta second" href="https://ifaka.github.io/lightkeep/trailer.mp4">Watch the trailer</a>
-      <button class="chip snd" type="button" data-sound aria-pressed="false" aria-label="Sound"><i aria-hidden="true"></i><span>Sound off</span></button>
+      <a class="cta second" href="https://github.com/IFAKA/lightkeep">Source</a>
     </div>
-    <p class="small">Free, in your browser. Open source (MIT). Recorded from the real game.</p>
+    <p class="small">Free, in your browser. Open source (MIT). Every picture is from the game.</p>
   </div>
-  <div class="vis"><div class="fit" style="--ar:1.3333">
-    <img id="hero-poster" class="px" src="/data/clips/showreel.jpg" width="640" height="480" alt="LIGHTKEEP: a walk through a block world as the day turns to night" fetchpriority="high" decoding="async">
-    <video class="clip" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/showreel.jpg" data-src="/data/clips/showreel.mp4" aria-label="A walk from day to night, recorded from the game"></video>
+  <div class="vis"><div class="fit" style="--ar:1.7778">
+    <video id="trailer" controls playsinline preload="none" width="1280" height="720" poster="/data/clips/trailer.jpg" src="/trailer.mp4" aria-label="LIGHTKEEP trailer, 45 seconds, with sound"></video>
   </div></div>
+</section>
+
+<!-- 2. WHAT YOU DO -->
+<section id="do" class="gs g-do" data-nav="Do" aria-labelledby="do-h">
+  <header class="mh reveal"><h2 id="do-h">What you do</h2></header>
+  <div class="wall">
+    <figure><div class="vis"><div class="fit" style="--ar:1.3333"><video class="clip" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/dig.jpg" data-src="/data/clips/dig.mp4" aria-label="Breaking blocks"></video></div></div><figcaption><b>Dig</b></figcaption></figure>
+    <figure><div class="vis"><div class="fit" style="--ar:1.3333"><video class="clip" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/build_town.jpg" data-src="/data/clips/build_town.mp4" aria-label="A hut built block by block"></video></div></div><figcaption><b>Build</b></figcaption></figure>
+    <figure><div class="vis"><div class="fit" style="--ar:1.3333"><video class="clip" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/craft.jpg" data-src="/data/clips/craft.mp4" aria-label="An iron sword and pickaxe made at the crafting table"></video></div></div><figcaption><b>Craft</b></figcaption></figure>
+    <figure><div class="vis"><div class="fit" style="--ar:1.3333"><video class="clip" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/fish.jpg" data-src="/data/clips/fish.mp4" aria-label="A cast, a bite and the catch"></video></div></div><figcaption><b>Fish</b></figcaption></figure>
+    <figure><div class="vis"><div class="fit" style="--ar:1.3333"><video class="clip" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/raft.jpg" data-src="/data/clips/raft.mp4" aria-label="A raft ridden over a lake"></video></div></div><figcaption><b>Sail</b></figcaption></figure>
+    <figure><div class="vis"><div class="fit" style="--ar:1.3333"><video class="clip" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/hunt_food.jpg" data-src="/data/clips/hunt_food.mp4" aria-label="An animal eating the crops is fought off"></video></div></div><figcaption><b>Defend crops</b></figcaption></figure>
+    <figure><div class="vis"><div class="fit" style="--ar:1.3333"><video class="clip" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/hunter_night.jpg" data-src="/data/clips/hunter_night.mp4" aria-label="A night hunter fought off with a sword"></video></div></div><figcaption><b>Survive</b></figcaption></figure>
+    <figure><div class="vis"><div class="fit" style="--ar:1.3333"><video class="clip" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/coop.jpg" data-src="/data/clips/coop.mp4" aria-label="Two players in one world"></video></div></div><figcaption><b>Play together</b></figcaption></figure>
+  </div>
 </section>
 
 <!-- 2. LIVE IN IT -->
@@ -69,40 +82,15 @@
   </div>
 </section>
 
-<!-- 3. BUILD, then HOLD THE NIGHT -->
-<section id="build" class="gs g-build" data-nav="Build" aria-labelledby="build-h" data-tab="a">
-  <header class="mh reveal"><h2 id="build-h">Building</h2><p>Every block is placed one at a time.</p></header>
-  <div class="duo">
-    <figure class="pnl" data-p="a">
-      <div class="vis"><div class="fit" style="--ar:1.3333"><video class="clip" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/build_town.jpg" data-src="/data/clips/build_town.mp4" aria-label="A four by four hut built block by block, then the camera pulls back"></video></div></div>
-      <figcaption><b>Build</b><span>A hut built in 39 button presses, in a test world with free blocks.</span></figcaption>
-    </figure>
-  </div>
-  <ul class="stills" aria-label="Stills from the game">
-    <li><img class="px" src="/data/cave_torch/final.png" width="320" height="240" alt="A brick tunnel lit by one wall torch" loading="lazy" decoding="async"><span>Underground</span></li>
-    <li><img class="px" src="/data/shore_night/final.png" width="320" height="240" alt="A shore at night" loading="lazy" decoding="async"><span>Shore, night</span></li>
-    <li><img class="px" src="/data/forest_dusk/final.png" width="320" height="240" alt="A forest at dusk" loading="lazy" decoding="async"><span>Forest, dusk</span></li>
-    <li><img class="px" src="/data/vista_far/final.png" width="320" height="240" alt="A far view from a hilltop: green hills with grey rock and tree tops, fading into light haze" loading="lazy" decoding="async"><span>Far view</span></li>
-    <li><img class="px" src="/data/storm_night/final.png" width="320" height="240" alt="Rain at night, the sky white for a moment as lightning strikes" loading="lazy" decoding="async"><span>Storm night</span></li>
-    <li><img class="px" src="/data/aurora_night/final.png" width="320" height="240" alt="Green curtains of northern lights over a dark shore" loading="lazy" decoding="async"><span>Aurora</span></li>
-    <li class="note">Stills</li>
-  </ul>
-</section>
-
 <!-- 4. A WORLD THAT ANSWERS -->
-<section id="answers" class="gs g-answers" data-nav="World" aria-labelledby="answers-h" data-tab="a">
+<section id="answers" class="gs g-answers" data-nav="World" aria-labelledby="answers-h">
   <header class="mh reveal"><h2 id="answers-h">The world is made as you walk</h2><p>Only the land around you is kept in memory. The map shows which part.</p></header>
-  <div class="tabs" role="group" aria-label="View"><button class="chip" type="button" data-t="a" aria-pressed="true">Life</button><button class="chip" type="button" data-t="b" aria-pressed="false">Made as you walk</button></div>
-  <div class="trio">
-    <figure class="pnl" data-p="a">
-      <div class="vis"><div class="fit" style="--ar:1.3333"><video class="clip" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/wildlife.jpg" data-src="/data/clips/wildlife.mp4" aria-label="A day walk: a boar and bunnies, some small or far away"></video></div></div>
-      <figcaption><b>Life</b><span>A day walk. Bunnies in the grass, small and far, butterflies above.</span></figcaption>
-    </figure>
-    <figure class="pnl" data-p="b">
+  <div class="duo">
+    <figure class="pnl">
       <div class="vis"><div class="fit" style="--ar:1.3333"><video class="clip" id="walk-video" muted loop playsinline preload="none" width="640" height="480" poster="/data/clips/world_walk.jpg" data-src="/data/clips/world_walk.mp4" aria-label="A walk, recorded from the real game"></video></div></div>
       <figcaption><b>What you see</b><span>The same walk, as the player sees it.</span></figcaption>
     </figure>
-    <figure class="pnl" data-p="b">
+    <figure class="pnl">
       <div class="vis"><div class="fit" style="--ar:1.3333"><canvas id="walk-map" role="img" aria-label="Top-down map of the same walk: gold is the world made around the player, blue the far grid, the light wedge what is drawn"></canvas></div></div>
       <figcaption><b>What is made</b><span id="walk-read">Gold: made. Blue: far. Light: drawn.</span></figcaption>
     </figure>

@@ -250,7 +250,7 @@ const driver: Draw = (g, t) => {
 const forecast: Draw = (g, t) => {
   const P = g.P; g.r(0, 0, PW, PH, P.stage);
   const col = (cx: number, title: string, sub: string, c: string) => { g.box(cx - 28, 10, 56, 74, c, P.panel); g.text(title, cx, 96, c, 8, 'center'); g.text(sub, cx, 105, P.muted, 8, 'center'); };
-  col(34, 'measured', 'on a mac', P.good); col(96, 'modelled', 'on the chip', P.info); col(158, 'not yet', 'a real board', P.bad);
+  col(34, 'measured', 'on a mac', P.good); col(96, 'modelled', 'on the chip', P.info); col(158, 'checked', 'real board', P.good);
   // thermometer
   const lvl = 20 + Math.round((Math.sin(t * 1.3) * 0.5 + 0.5) * 12);
   g.r(31, 18, 6, 52, P.dark); g.box(30, 17, 8, 54, P.text); g.disc(34, 70, 6, P.dark); g.disc(34, 70, 5, P.bad); g.r(32, 70 - lvl, 4, lvl, P.bad);
@@ -261,9 +261,9 @@ const forecast: Draw = (g, t) => {
   if (k === 0) { g.disc(cx, cy, 7, P.title); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + t * 0.5; g.r(cx + Math.cos(a) * 11, cy + Math.sin(a) * 11, 2, 2, P.title); } }
   else { g.disc(cx - 5, cy, 6, P.text); g.disc(cx + 4, cy - 2, 7, P.text); g.r(cx - 11, cy, 24, 6, P.text); if (k === 2) for (let i = 0; i < 4; i++) g.r(cx - 8 + i * 6, cy + 9 + ((Math.floor(t * 8) + i * 3) % 6), 1, 3, P.info); }
   g.text('?', cx + 14, cy - 10, P.info, 16, 'center');
-  // an empty chip socket
-  g.box(146, 28, 24, 24, P.dim, P.dark); g.box(152, 34, 12, 12, P.dim); for (let i = 0; i < 4; i++) { g.r(143, 32 + i * 5, 3, 2, P.dim); g.r(170, 32 + i * 5, 3, 2, P.dim); g.r(150 + i * 5, 25, 2, 3, P.dim); g.r(150 + i * 5, 52, 2, 3, P.dim); }
-  if (Math.floor(t * 2) % 2) g.text('?', 158, 44, P.bad, 8, 'center');
+  // the real chip, with a tick
+  g.box(146, 28, 24, 24, P.text, P.dark); for (let i = 0; i < 4; i++) { g.r(143, 32 + i * 5, 3, 2, P.dim); g.r(170, 32 + i * 5, 3, 2, P.dim); g.r(150 + i * 5, 25, 2, 3, P.dim); g.r(150 + i * 5, 52, 2, 3, P.dim); }
+  g.text('ok', 158, 44, P.good, 8, 'center');
 };
 
 const PICS: Record<string, { draw: Draw; still: number; alt: string }> = {
@@ -277,7 +277,7 @@ const PICS: Record<string, { draw: Draw; still: number; alt: string }> = {
   flipbook: { draw: flipbook, still: 1.1, alt: 'A bouncing ball on a page; only the small gold patch around the ball is redrawn, and only the display strips it touches are sent.' },
   crystal: { draw: crystal, still: 5.5, alt: 'The same grass tile grows pixel by pixel from three seeds on two different devices and comes out identical.' },
   driver: { draw: driver, still: 3.6, alt: 'A car slows on a hill as the detail level climbs one notch at a time, and speeds up again afterwards.' },
-  forecast: { draw: forecast, still: 1, alt: 'A thermometer marked measured, a forecast marked modelled, and an empty chip socket marked not yet.' },
+  forecast: { draw: forecast, still: 1, alt: 'A thermometer marked measured, a forecast marked modelled, and a real chip marked checked.' },
 };
 
 /** A picture box that animates only while it is on screen, and draws one still frame under reduced motion. */
