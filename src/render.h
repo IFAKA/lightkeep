@@ -21,8 +21,10 @@ void render_gov_nondraw(uint32_t *upd, uint32_t *spi);          /* what the budg
 void render_gov_forget(void);              /* the view is another one (a new world, a jump): what the governor learnt of its model's error is dropped (LK_GOV) */
 void render_gov_back(void);                /* a whole redraw is coming that nothing looked at (the camera's flash): back to the level that last fitted */
 void render_frame(bool whole);             /* a frame starts drawing (whole: all of the view) */
+int fade_scale(int k);                     /* view_fade's k (0..30) as a scale565 factor */
 void view_fade(uint16_t *fb, int y0, int y1, int k);   /* those rows toward black: k of 30 is how much is left (0 = black) */
 void view_weather(uint16_t *fb, int y0, int y1);   /* rain or snow over those rows, while a front is over you */
+void view_boat(uint16_t *fb, int y0, int y1);   /* the boat, over those rows of the finished view */
 void view_hurt(uint16_t *fb, int y0, int y1, int k);   /* a hit: those rows' edges toward red, k of 32 at the rim */
 enum { PING_HUNT, PING_BARK, PING_SCOLD, PING_GUSH, NPING };   /* what a ping says: a hunter's growl, hoot or waking; a fox's bark in the dark; a bird's scold; water breaking through */
 void ping_at(int kind, float x, float y, float z);   /* a sound that says "act" came from here: its sign is drawn about a second, sound on or off (within 16 blocks, as the sound is heard) */

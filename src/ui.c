@@ -206,7 +206,7 @@ static const char *const art[NART][8] = {
     {".mmmmmm.", "m..hh..m", "...hh...", "...hh...", "...hh...", "...hh...", "...hh...", "........"},
     {".mmm....", "mmmmhh..", "mmm.hh..", ".m..hh..", "....hh..", "....hh..", "....hh..", "........"},
     {"...mm...", "..mmmm..", "..mmmm..", "...mm...", "...hh...", "...hh...", "...hh...", "........"},
-    {"...mm...", "...mm...", "...mm...", "...mm...", "...mm...", ".hhhhhh.", "...hh...", "...hh..."},
+    {"...mm...", "...mm...", "...mm...", "...mm...", ".hhhhhh.", "...hh...", "...hh...", "...hh..."},
     {".mmmhh..", "....hh..", "....hh..", "....hh..", "....hh..", "....hh..", "....hh..", "........"},
     {"......h.", ".....h..", "....h...", "...h....", "..h.....", ".h......", "........", "........"},
     {"........", "..mmm...", ".mmmmm..", ".mmmmmm.", "..mmmmm.", "...mmm..", "........", "........"},
@@ -340,17 +340,22 @@ void ui_item_shadow(uint16_t *fb, int x, int y, int id) { item_px(fb, x, y, id, 
 void ui_item_dim(uint16_t *fb, int x, int y, int id) { item_px(fb, x, y, id, 2, 2); }
 
 /* ---------- the hand ----------
- * The held item (or the empty hand) at the view's bottom right, 6 px a texel (three times the icon):
- * it sways and bobs with the step, follows the eye's dips with a little lag, and swings on use (down
- * and in over swing_t's 10 frames). What every first-person game has, so the body is felt and not a
- * hovering eye. SETTINGS > VIEW MOTION: CALM holds it still but for the swing. */
-#define HAND_S  6
-#define HAND_W  (8 * HAND_S)
-#define HAND_X  (VX + LK_VIEW_W - HAND_W + 2)
-#define HAND_Y  (VY + LK_VIEW_H - HAND_W + 4)
-static const char *const hand_art[8] = {                 /* the fist top left, the sleeve running to the corner; S, C: their shade */
-    "........", "........", "..ss....", ".ssSs...", ".sSSScc.", "..ccCCc.", "...cCCCC", "....CCCC",
-};
+ * At the view's bottom right, in 3D: empty, your arm as a box; a block, a cube (top, front, left); an item, its
+ * art big, tilted and with thickness, and no arm (as first-person block games do). It sways and bobs with the step,
+ * follows the eye's dips with a little lag, and swings on use (down and in over swing_t's 10 frames).
+ * SETTINGS > VIEW MOTION: CALM holds it still but for the swing. */
+#define HAND_R  (VX + LK_VIEW_W)                           /* the corner it sits in */
+#define HAND_B  (VY + LK_VIEW_H)
+#define ITEM_X  (HAND_R - 76)                              /* an item's art: its top left, */
+                                                           /* its top edge (88, 8) and its left edge (-11, 88) */
+
+/* An item's top: its lowest drawn row ends under the screen's edge, so it is held from below and never floats. */
+static int item_top(int a)
+{
+    int row = 7;
+    for (; row > 0; row--) { int i = 0; while (i < 8 && art[a][row][i] == '.') i++; if (i < 8) break; }
+    return HAND_B + 12 - (row + 1) * 11;
+}
 
 static void hand_offset(int *dx, int *dy)
 {
@@ -400,7 +405,10 @@ static void fish_draw(uint16_t *fb, int cx, int cy)
     int ex, ey, dx, dy;
     if (!fish_line(&x, &y, &z, &ten, &slack) || !render_project(x, y, z, &ex, &ey)) return;
     hand_offset(&dx, &dy);
-    int tx = HAND_X + dx + HAND_S / 2, ty = HAND_Y + dy + HAND_S / 2;   /* the rod's tip: its art's top left */
+    int a, tx = ITEM_X + dx + 3;
+    uint16_t m, h;
+    item_look(I_ROD, &a, &m, &h);
+    int ty = item_top(a) + dy + 4;   /* the rod's tip: its art's top left */
     uint16_t c = ten >= 0.8f ? RGB565(235, 60, 40) : ten >= 0.45f ? RGB565(245, 205, 60) : RGB565(225, 225, 215);
     float sag = 4 + slack * 10;            /* pixels the line hangs at its middle */
     if (sag > 40) sag = 40;
@@ -434,7 +442,10 @@ static void peer_name(uint16_t *fb)                        /* the other one's na
     float x, y, z, yaw;
     int sx, sy;
     const char *n = coop_peer_name();
-    if (!n[0] || !coop_peer(&x, &y, &z, &yaw) || !render_project(x, y + 2.05f, z, &sx, &sy)) return;
+    if (!n[0] || !coop_peer(&x, &y, &z, &yaw)) return;
+    coop_act_t a;
+    if (coop_peer_act(&a) && a.sleep) { x = a.lx + 0.5f; y = a.ly - 0.9f; z = a.lz + 0.5f; }   /* the name stays over the bed */
+    if (!render_project(x, y + 2.05f, z, &sx, &sy)) return;
     int w = ui_text_w(n, 1);
     sx -= w / 2; sy -= 9;
     if (sx < VX + 2 || sx + w + 2 > VX + LK_VIEW_W || sy < VY + 2 || sy + 10 > VY + LK_VIEW_H) return;
@@ -443,21 +454,77 @@ static void peer_name(uint16_t *fb)                        /* the other one's na
 }
 #endif
 
+/* One face: 8x8 colours on the parallelogram from (ox, oy) with edges u and v (ux * vy - uy * vx > 0), lit k/256;
+ * a texel whose mask bit is off is a hole. Filled by runs along each row. */
+static int hand_light = 32;                                /* the sleep fade, on the hand as on the view */
+static void hand_face(uint16_t *fb, int ox, int oy, int ux, int uy, int vx, int vy, const uint16_t tx[64], uint64_t mask, int k)
+{
+    int det = ux * vy - uy * vx;
+    int x0 = ox + (ux < 0 ? ux : 0) + (vx < 0 ? vx : 0), x1 = ox + (ux > 0 ? ux : 0) + (vx > 0 ? vx : 0);
+    int y0 = oy + (uy < 0 ? uy : 0) + (vy < 0 ? vy : 0), y1 = oy + (uy > 0 ? uy : 0) + (vy > 0 ? vy : 0);
+    if (x0 < VX) x0 = VX;
+    if (x1 > HAND_R) x1 = HAND_R;
+    if (y1 > HAND_B) y1 = HAND_B;
+    for (int y = y0 < VY ? VY : y0; y < y1; y++) {
+        int px = 2 * (x0 - ox) + 1, py = 2 * (y - oy) + 1;          /* the pixel's centre, doubled */
+        int a = px * vy - py * vx, b = ux * py - uy * px, from = x0, was = -1;
+        for (int x = x0; x <= x1; x++, a += 2 * vy, b -= 2 * uy) {
+            int at = -1;
+            if (x < x1 && a >= 0 && a < 2 * det && b >= 0 && b < 2 * det) {
+                at = (b * 4 / det) * 8 + a * 4 / det;
+                if (!(mask >> at & 1)) at = -1;
+            }
+            if (at == was) continue;
+            if (was >= 0) ui_fill(fb, from, y, x - from, 1, scale565(tx[was], (k >> 3) * hand_light >> 5));
+            from = x; was = at;
+        }
+    }
+}
+
 static void hand_draw(uint16_t *fb)
 {
-    int dx, dy;
+    int dx, dy, a, id = P.inv[P.sel].n ? P.inv[P.sel].id : 0;
+    uint16_t tx[64], m, h;
+    uint64_t mask = ~(uint64_t)0;
     hand_offset(&dx, &dy);
-    int x = HAND_X + dx, y = HAND_Y + dy, id = P.inv[P.sel].n ? P.inv[P.sel].id : 0;
-    if (!ui_visible(x, y, HAND_W, HAND_W)) return;
-    if (id) { item_px(fb, x, y, id, 0, HAND_S); return; }
-    const uint8_t *h = hood_rgb(S.hood);                  /* your sleeve: your hood's color */
-    for (int v = 0; v < 8; v++)
-        for (int u = 0; u < 8; u++) {
-            char c = hand_art[v][u];
-            if (c == '.') continue;
-            ui_fill(fb, x + u * HAND_S, y + v * HAND_S, HAND_S, HAND_S,
-                    c == 's' ? RGB565(235, 190, 150) : c == 'S' ? RGB565(205, 155, 120) : c == 'c' ? RGB565(h[0], h[1], h[2]) : RGB565(h[0] * 3 / 4, h[1] * 3 / 4, h[2] * 3 / 4));
+    hand_light = fade_scale(sleep_fade());
+    if (!ui_visible(HAND_BOX.x, HAND_BOX.y, HAND_BOX.w, HAND_B - HAND_BOX.y)) return;
+    if (!id && raft.on == RAFT_RIDING) return;            /* both hands are on the oars */
+    if (!id) {                                             /* the arm: skin to the fist, then your sleeve (your hood's colour) */
+        const uint8_t *hood = hood_rgb(S.hood);
+        uint16_t end[64];
+        for (int i = 0; i < 64; i++) {
+            end[i] = (i + i / 8) % 5 ? RGB565(235, 190, 150) : RGB565(224, 178, 138);
+            tx[i] = i % 8 < 5 ? end[i] : RGB565(hood[0], hood[1], hood[2]);                /* along u */
         }
+        uint16_t top[64];
+        for (int i = 0; i < 64; i++) top[i] = tx[(i % 8) * 8 + i / 8];                     /* along v */
+        int x = HAND_R - 46 + dx, y = HAND_B - 44 + dy;
+        hand_face(fb, x, y, 22, -14, 48, 52, top, mask, 256);
+        hand_face(fb, x, y, 48, 52, -4, 22, tx, mask, 176);
+        hand_face(fb, x, y, 22, -14, -4, 22, end, mask, 216);
+        return;
+    }
+    item_look(id, &a, &m, &h);
+    if (a < 0) {                                           /* a block: a cube */
+        int x = HAND_R - 38 + dx, y = HAND_B - 24 + dy;    /* its nearest top corner; edges of one length: (39,-11), (-28,-17), (0,44) */
+        for (int face = 0; face < 3; face++) {             /* top, front, left */
+            int f = face == 0 ? 1 : face == 1 ? 0 : 3;
+            for (int i = 0; i < 64; i++) tx[i] = TEXC(id, f, 7 - i / 8, i % 8);
+            if (face == 0) hand_face(fb, x - 28, y - 17, 39, -11, 28, 17, tx, mask, 256);
+            else if (face == 1) hand_face(fb, x, y, 39, -11, 0, 44, tx, mask, 208);
+            else hand_face(fb, x - 28, y - 17, 28, 17, 0, 44, tx, mask, 156);
+        }
+        return;
+    }
+    mask = 0;
+    for (int i = 0; i < 64; i++) {
+        char c = art[a][i / 8][i % 8];
+        tx[i] = c == 'm' ? m : c == 'h' ? h : RGB565(245, 245, 240);
+        if (c != '.') mask |= (uint64_t)1 << i;
+    }
+    for (int d = 6; d >= 0; d -= 2)                        /* the thickness: darker copies behind */
+        hand_face(fb, ITEM_X + dx + d, item_top(a) + dy + d / 2, 88, 8, -11, 88, tx, mask, d ? 140 - d * 6 : 256);
 }
 
 /* Text in a column w pixels wide, broken between words; one line per LINE.
@@ -556,6 +623,7 @@ static struct { char a[40], b[40]; int t; uint32_t n; } T;
 static struct { char a[40], b[40]; } TQ[4];                /* toasts waiting their turn */
 static int tq_n;
 static int name_t, name_sel = -1, name_id = -1;            /* the held item's name, shortly */
+static uint8_t pick_id, pick_n, pick_t;                    /* the last thing that went to the bag, how many, frames left */
 static uint8_t gain_t[9];                                  /* hotbar slots that just got more: frames of gold left */
 static int hit_from;                                       /* hp before the last hit (blinks while P.hurt_t) */
 
@@ -628,7 +696,7 @@ void toast_hold(bool on)
     if (!on && !T.t && tq_n) toast_next();
 }
 
-void toast_clear(void) { T.t = 0; tq_n = 0; memset(gain_t, 0, sizeof gain_t); bag_age = POP_F; }
+void toast_clear(void) { T.t = 0; tq_n = 0; memset(gain_t, 0, sizeof gain_t); bag_age = POP_F; pick_t = 0; }
 
 void toast_tick(void)
 {
@@ -636,6 +704,7 @@ void toast_tick(void)
     int id = P.inv[P.sel].n ? P.inv[P.sel].id : 0;
     if (P.sel != name_sel || id != name_id) { name_sel = P.sel; name_id = id; name_t = id ? 2 * TARGET_FPS : 0; }
     else if (name_t) name_t--;
+    if (pick_t) pick_t--;
     for (int i = 0; i < 9; i++) if (gain_t[i]) gain_t[i]--;
     if (bag_age < POP_F) bag_age++;
 }
@@ -663,7 +732,12 @@ bool toast_peek(int k, char *a, char *b)
     ui_fmt(a, 40, "%s", TQ[k - 1].a); ui_fmt(b, 40, "%s", TQ[k - 1].b);
     return true;
 }
-uint32_t name_sig(void) { return name_t ? (uint32_t)(name_sel * 64 + name_id + 1) : 0; }
+void ui_pickup(int id, int n)
+{
+    int t = (pick_t && pick_id == id ? pick_n : 0) + n;      /* the same thing again: the count grows */
+    pick_id = (uint8_t)id; pick_n = (uint8_t)(t > 99 ? 99 : t); pick_t = 2 * TARGET_FPS;
+}
+uint32_t name_sig(void) { return (name_t ? (uint32_t)(name_sel * 64 + name_id + 1) : 0) ^ (pick_t ? (uint32_t)(pick_id * 128 + pick_n) << 16 : 0); }
 uint32_t gain_sig(void) { uint32_t h = 0; for (int i = 0; i < 9; i++) h = h * 8 + (gain_t[i] != 0) + (uint32_t)slot_pop(i) * 2; return h; }
 
 /* The charge bar's filled width under the cross, 1..8; 0: full (no bar). The view's signature holds it. */
@@ -758,8 +832,10 @@ void ui_overlays(uint16_t *fb)
         ui_fill(fb, VX + 3, HB_Y + 2, ui_text_w(b, 2) + 8, 20, RGB565(30, 30, 50));
         ui_text(fb, VX + 7, HB_Y + 5, b, RGB565(255, 255, 255), 2);
     }
-    if (name_t) {
+    if (name_t || pick_t) {
+        char got[32];
         const char *nm = items[name_id].name;
+        if (pick_t) { ui_fmt(got, sizeof got, "+%d %s", pick_n, items[pick_id].name); nm = got; }
         ui_text(fb, VX + (LK_VIEW_W - ui_text_w(nm, 2)) / 2, HUD_TOP + 2, nm, RGB565(255, 255, 255), 2);
     }
 
@@ -790,4 +866,4 @@ void ui_dim(uint16_t *fb, rect_t r, int k)
     }
 }
 
-size_t ui_ram(void) { return sizeof font + sizeof T + sizeof TQ + sizeof clips + sizeof gain_t + sizeof bag_slot + sizeof bag_age; }
+size_t ui_ram(void) { return sizeof font + sizeof T + sizeof TQ + sizeof clips + sizeof gain_t + sizeof bag_slot + sizeof bag_age + sizeof pick_id + sizeof pick_n + sizeof pick_t; }

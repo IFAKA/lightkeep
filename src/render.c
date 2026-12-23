@@ -1063,7 +1063,7 @@ static void add_part(const vis_t *body, const art_t *a, const uint8_t *px, float
 }
 
 #ifdef LK_COOP
-static uint8_t step_px[16 * 8], held_px[5 * 5], raft_px[14 * 3];
+static uint8_t step_px[2][16 * 8], held_px[5 * 5], raft_px[14 * 3];
 static coop_act_t peer_now;          /* what they are doing, this frame */
 static bool peer_on;                 /* the sprite being added is the other player */
 /* What goes with the other player's picture: the raft under them and the item in their hand. */
@@ -1125,20 +1125,42 @@ static __attribute__((noinline)) void add_den_sleeper(const mob_t *m, float w)
  * bottom are projected apart, so it gets shorter when seen from above. */
 #ifdef LK_COOP
 static int peer_step;                /* the other player's legs while they walk: 0 standing, 1 and 2 the two steps */
+/* A player's legs from how far they have gone, whichever way: a step every half block, standing after a few still
+   frames (the other one's place comes over the air, not every frame). */
+typedef struct { float x, z, gone; uint32_t moved; } stride_t;
+static int stride(stride_t *s, float x, float z)
+{
+    float dx = x - s->x, dz = z - s->z, d2 = dx * dx + dz * dz;
+    s->x = x; s->z = z;
+    if (d2 > 0.000016f && d2 < 1.0f) { s->gone += sqrtf(d2); s->moved = (uint32_t)M.frames; }   /* (over a block at once: a jump, not a walk) */
+    if ((uint32_t)M.frames - s->moved >= 6) return 0;       /* (counted in game frames: a frame draws this more than once) */
+    int q = ffloor(s->gone * 2.5f) & 3;
+    return q == 0 ? 1 : q == 2 ? 2 : 3;
+}
+
 /* The other player's picture as they are: legs mid-step (from the front or back one foot comes up, from the side the
    legs open) and the arm raised (swing 10..6), down and forward (5..1), held out (a place) or at the mouth (eating).
    view: 0 front, 1 back, 2 side. Colours: a hair, b skin, c eyes and shoes, d shirt, e legs. */
-static const uint8_t *peer_pose(const uint8_t *px, int view, int step, const coop_act_t *a)
+static const uint8_t *peer_pose(uint8_t *step_px, const uint8_t *px, int view, int step, const coop_act_t *a)
 {
-    memcpy(step_px, px, sizeof step_px);
-    if (step && view != 2) {
-        for (int y = 12; y < 16; y++)
-            for (int x = step == 1 ? 0 : 4, end = x + 4; x < end; x++) step_px[y * 8 + x] = y < 15 ? px[(y + 1) * 8 + x] : 0;
-    } else if (step == 1) {
-        static const char *open_legs[3] = {"..e.e...", ".e...e..", "cc...cc."};
-        for (int y = 0; y < 3; y++)
-            for (int x = 0; x < 8; x++) step_px[(13 + y) * 8 + x] = open_legs[y][x] == '.' ? 0 : (uint8_t)(open_legs[y][x] - 'a' + 1);
+    memcpy(step_px, px, 16 * 8);
+#define AT(x, y) step_px[(y) * 8 + (x)]
+    if (view != 2) {
+        if (step == 1 || step == 2) {                       /* one foot up, the arm of the other side swings up with it */
+            for (int y = 12; y < 16; y++)
+                for (int x = step == 1 ? 0 : 4, end = x + 4; x < end; x++) AT(x, y) = y < 14 ? px[(y + 2) * 8 + x] : 0;
+            for (int x = step == 1 ? 6 : 0, end = x + 2; x < end; x++) {
+                for (int y = 8; y <= 9; y++) AT(x, y) = px[(y + 1) * 8 + x];
+                AT(x, 10) = 0;
+            }
+        }
+    } else if (step == 1 || step == 2) {                    /* from the side the legs open wide and a hand swings */
+        static const char *open_legs[4] = {"..ee....", "..e.e...", ".e...e..", "cc....cc"};
+        for (int y = 0; y < 4; y++)
+            for (int x = 0; x < 8; x++) AT(x, 12 + y) = open_legs[y][x] == '.' ? 0 : (uint8_t)(open_legs[y][x] - 'a' + 1);
+        if (step == 1) { AT(5, 9) = 4; AT(6, 10) = 2; } else { AT(1, 9) = 4; AT(0, 10) = 2; }
     }
+#undef AT
     if (!a->swing && !a->eat) return step_px;
 #define AT(x, y) step_px[(y) * 8 + (x)]
     if (view == 2) {                                        /* from the side, facing right */
@@ -1193,7 +1215,9 @@ static void add_sprite(const mob_t *m)
         else if (d < 0) { a = &player_back; px = back_px; }
     }
 #ifdef LK_COOP
-    if (peer_on) px = peer_pose(px, profile ? 2 : a == &player_back, peer_step, &peer_now);
+    static const coop_act_t idle;
+    if (m->type == 0 && (peer_on || peer_step))
+        px = peer_pose(step_px[!peer_on], px, profile ? 2 : a == &player_back, peer_step, peer_on ? &peer_now : &idle);
 #endif
     float w = a->bw, h = a->bh;
     if (mob_young(m)) { w *= YOUNG_K; h *= YOUNG_K; }      /* a wild one's young: smaller */
@@ -1212,6 +1236,9 @@ static void add_sprite(const mob_t *m)
     if (peer_on && peer_now.raft) { rows -= 4; h *= (float)rows / (float)a->h; }   /* sitting in the raft */
 #endif
     float cx = m->x - cam.ex, cy = m->y - cam.ey, cz = m->z - cam.ez;
+#ifdef LK_COOP
+    if (m->type == 0 && peer_step == 3) cy += 0.1f;      /* between two steps the body rises */
+#endif
     float zb = cx * cam.fx + cy * cam.fy + cz * cam.fz, zt = zb + h * cam.fy, zc = (zb + zt) * 0.5f;   /* depths: bottom, top, middle */
     float nb = cx * cam.ux + cy * cam.uy + cz * cam.uz, nt = nb + h * cam.uy;
     float jb, jt, ic, iw;
@@ -1836,17 +1863,21 @@ bool render_project(float x, float y, float z, int *sx, int *sy)
    Before small life: dropped after it. */
 /* The raft afloat (raft.c): five boards side by side, 2 x 0.5 blocks, a flat sprite at the water's face; a rider sits in it and
    sees none (it is under the eye). One add_pal a frame, and none with no raft. */
-static void add_raft(void)
+#ifdef LK_COOP
+/* Your friend asleep: their head on the pillow and the blanket over them, on the one block of the bed (they have not moved). */
+static void add_sleeper(int x, int y, int z)
 {
-    if (raft.on != RAFT_AFLOAT) return;
-    static const uint8_t boards[40] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-                                       2, 1, 2, 2, 1, 2, 1, 2, 2, 1,
-                                       1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-                                       2, 2, 1, 2, 2, 1, 2, 1, 2, 2};
-    const uint16_t pal[2] = {RGB565(190, 145, 80), RGB565(120, 85, 45)};
-    add_pal(raft.x, raft.y + 0.12f, raft.z, 2.0f, 0.5f, boards, 10, 4, pal, 2, false, RGB565(60, 40, 20));
+    static const uint8_t head[36] = {0,1,1,1,1,0, 1,1,1,1,1,1, 1,2,2,2,2,1, 1,2,3,2,3,1, 1,2,2,2,2,1, 0,1,2,2,1,0};
+    static const uint8_t bump[48] = {0,0,0,1,1,1,0,0,0,0,0,0, 0,1,1,1,1,1,1,1,1,0,0,0, 1,1,1,1,1,1,1,1,1,1,1,0, 2,2,2,2,2,2,2,2,2,2,2,2};
+    const uint8_t *hood = hood_rgb(coop_peer_hood());
+    uint16_t face[3] = {RGB565(hood[0], hood[1], hood[2]), RGB565(235, 190, 150), RGB565(40, 30, 30)};
+    uint16_t cover[2] = {RGB565(hood[0] * 3 / 5, hood[1] * 3 / 5, hood[2] * 3 / 5), RGB565(235, 232, 220)};
+    int hx, hz; bed_head(get(x, y, z), &hx, &hz);
+    float cx = (float)x + 0.5f, cz = (float)z + 0.5f, top = (float)y + 0.5f;
+    add_pal(cx + 0.28f * (float)hx, top + 0.19f, cz + 0.28f * (float)hz, 0.38f, 0.38f, head, 6, 6, face, 3, false, 0);
+    add_pal(cx - 0.14f * (float)hx, top + 0.1f, cz - 0.14f * (float)hz, 0.66f, 0.22f, bump, 12, 4, cover, 2, false, 0);
 }
-
+#endif
 static void add_fish(void)
 {
     static const uint8_t ring4[12] = {0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0}, two[2] = {1, 1},
@@ -2736,19 +2767,27 @@ void cam_setup(void)
         mob_t me = {0};
         me.x = e.mx; me.y = e.my; me.z = e.mz;
         me.mx = fcos(e.myaw); me.mz = fsin(e.myaw);
+#ifdef LK_COOP
+        static stride_t mine;
+        peer_step = stride(&mine, me.x, me.z);
+#endif
         add_sprite(&me);
+#ifdef LK_COOP
+        peer_step = 0;
+#endif
     }
 #ifdef LK_COOP
-    { mob_t o = {0}; float yaw; static float was_x, was_z;
+    { mob_t o = {0}; float yaw; static stride_t theirs;
       if (coop_peer(&o.x, &o.y, &o.z, &yaw)) {
           o.mx = fcos(yaw); o.mz = fsin(yaw);
-          peer_step = fabsf(o.x - was_x) + fabsf(o.z - was_z) > 0.004f ? 1 + (ffloor((o.x + o.z) * 3.0f) & 1) : 0;
-          was_x = o.x; was_z = o.z;
+          peer_step = stride(&theirs, o.x, o.z);
           peer_on = coop_peer_act(&peer_now); o.hurt = peer_on && peer_now.hurt;
-          add_sprite(&o); peer_step = 0; peer_on = false;
+          if (peer_on && peer_now.sleep) add_sleeper((int)peer_now.lx, (int)peer_now.ly, (int)peer_now.lz);
+          else add_sprite(&o);
+          peer_step = 0; peer_on = false;
       } }
 #endif
-    if (!eye_over) { add_raft(); add_fish(); add_small(); add_signs(); }
+    if (!eye_over) { add_fish(); add_small(); add_signs(); }
 }
 
 /* ---------- sampling ---------- */
@@ -3749,10 +3788,139 @@ static LK_HOT uint16_t mob_px(int i, int j, int t, uint16_t col, unsigned mask)
 }
 
 /* The red flash of a hit: the view's rim blends toward red, fading inward over E pixels. */
-void view_fade(uint16_t *fb, int y0, int y1, int k)
+int fade_scale(int k)
 {
     int s = k >= 30 ? 32 : k * 32 / 30;
-    s = s * s * (96 - 2 * s) >> 10;                        /* smooth-step: eases out of the light and into it */
+    return s * s * (96 - 2 * s) >> 10;                     /* smooth-step: eases out of the light and into it */
+}
+
+/* The boat: a real hull in the world (floor, four walls, two oars), filled face by face over the finished view. It floats only on deep water with no land
+   within 1.3 blocks, so nothing stands between its rider and it; seen from further off it is drawn only if its middle is in sight. */
+typedef struct { float f0, f1, s0, s1, h0, h1; int8_t oar; uint8_t wood; } hull_t;   /* wood 1: darker */   /* a box: along, across, up from the water; oar: its side (-1, 1), 0 none */
+static void boat_face(uint16_t *fb, int y0, int y1, const float p[4][3], int face, int k, const uint16_t *tint, int fog)   /* p[0] to p[1]: the grain */
+{
+    float c[4][3], q[8][2]; int n = 0;
+    for (int i = 0; i < 4; i++) {
+        float x = p[i][0] - cam.ex, y = p[i][1] - cam.ey, z = p[i][2] - cam.ez;
+        c[i][0] = x * cam.rx + z * cam.rz; c[i][1] = x * cam.ux + y * cam.uy + z * cam.uz; c[i][2] = x * cam.fx + y * cam.fy + z * cam.fz;
+    }
+    for (int i = 0; i < 4; i++) {                              /* cut at the near plane: parts of the hull are beside and behind your eye */
+        const float *u = c[i], *v = c[(i + 1) & 3];
+        float cut[2][3]; int m = 0;
+        if (u[2] >= 0.08f) memcpy(cut[m++], u, sizeof cut[0]);
+        if ((u[2] >= 0.08f) != (v[2] >= 0.08f)) { float k = (0.08f - u[2]) / (v[2] - u[2]); for (int a = 0; a < 3; a++) cut[m][a] = u[a] + (v[a] - u[a]) * k; m++; }
+        for (int j = 0; j < m; j++, n++) {
+            q[n][0] = (float)VX + (cut[j][0] / cut[j][2] / cam.th + 1.0f) * (LK_VIEW_W * 0.5f);
+            q[n][1] = (float)VY + (1.0f - cut[j][1] / cut[j][2] / cam.tv) * (LK_VIEW_H * 0.5f);
+        }
+    }
+    if (n < 3) return;
+    uint16_t lut[64];                                          /* the planks' own texels, lit and fogged as a block's */
+    for (int i = 0; i < 64; i++) {
+        uint16_t col = (uint16_t)(scale565(tex_pal[tex_off[PLANKS - 1] + tex[PLANKS - 1][face][i >> 3][i & 7]], k) + tint[k]);
+        lut[i] = fog ? blend565(col, cam.fogc, fog) : col;
+    }
+    float e1[3], e2[3], N[3], A[3], B[3], len1 = 0, len2 = 0;    /* a ray meets the face at u = A.r / N.r along the grain, v = B.r / N.r across */
+    for (int a = 0; a < 3; a++) { e1[a] = c[1][a] - c[0][a]; e2[a] = c[3][a] - c[0][a]; len1 += e1[a] * e1[a]; len2 += e2[a] * e2[a]; }
+#define CROSS(o, a, b) (o[0] = a[1] * b[2] - a[2] * b[1], o[1] = a[2] * b[0] - a[0] * b[2], o[2] = a[0] * b[1] - a[1] * b[0])
+    CROSS(N, e1, e2); CROSS(A, e2, c[0]); CROSS(B, c[0], e1);
+#undef CROSS
+    len1 = sqrtf(len1) * 8.0f; len2 = sqrtf(len2) * 8.0f;        /* 8 texels a block, as the world's */
+    const float dsx = cam.th / (LK_VIEW_W * 0.5f);
+    float lo = q[0][1], hi = q[0][1];
+    for (int i = 1; i < n; i++) { if (q[i][1] < lo) lo = q[i][1]; if (q[i][1] > hi) hi = q[i][1]; }
+    int ya = lo > (float)y0 ? (int)(lo + 0.5f) : y0, yb = hi < (float)y1 ? (int)(hi + 0.5f) : y1;
+    for (int y = ya; y < yb; y++) {
+        float yc = (float)y + 0.5f, xa = 1e9f, xb = -1e9f;
+        for (int i = 0; i < n; i++) {
+            const float *u = q[i], *v = q[(i + 1) % n];
+            if ((u[1] <= yc) == (v[1] <= yc)) continue;
+            float x = u[0] + (v[0] - u[0]) * (yc - u[1]) / (v[1] - u[1]);
+            if (x < xa) xa = x;
+            if (x > xb) xb = x;
+        }
+        if (xa < (float)VX) xa = (float)VX;
+        if (xb > (float)(VX + LK_VIEW_W)) xb = (float)(VX + LK_VIEW_W);
+        int x = (int)(xa + 0.5f), end = (int)(xb + 0.5f);
+        float sx = ((float)x + 0.5f - (float)VX) * dsx - cam.th, sy = (1.0f - (yc - (float)VY) / (LK_VIEW_H * 0.5f)) * cam.tv;
+        for (; x < end; x++, sx += dsx) {
+            float den = N[0] * sx + N[1] * sy + N[2], iz = den != 0 ? 1.0f / den : 0;
+            int u = (int)((A[0] * sx + A[1] * sy + A[2]) * iz * len1), v = (int)((B[0] * sx + B[1] * sy + B[2]) * iz * len2 + (face == 1 ? 0.0f : 1.2f));   /* (a low wall takes in the plank's dark joint) */
+            fb[y * SCREEN_W + x] = lut[(v & 7) << 3 | (u & 7)];
+        }
+    }
+}
+
+void view_boat(uint16_t *fb, int y0, int y1)
+{
+    if (!raft.on || cam.map) return;
+    float dx = raft.x - cam.ex, dy = raft.y + 0.3f - cam.ey, dz = raft.z - cam.ez, d = sqrtf(dx * dx + dy * dy + dz * dz);
+    if (d > (float)LK_MAX_DIST) return;
+    for (float t = 2.0f; t < d - 1.5f; t += 0.7f) {
+        int b = get(ffloor(cam.ex + dx / d * t), ffloor(cam.ey + dy / d * t), ffloor(cam.ez + dz / d * t));
+        if (b != AIR && b != WATER && b != LEAVES && b != GLASS) return;
+    }
+    hull_t h[] = {
+        {-0.90f, 1.90f, -0.55f, 0.55f, 0.02f, 0.10f, 0, 1},    /* floor */
+        {-0.90f, 1.90f, -0.70f, -0.55f, 0.02f, 0.36f, 0, 0},   /* sides */
+        {-0.90f, 1.90f, 0.55f, 0.70f, 0.02f, 0.36f, 0, 0},
+        {1.90f, 2.04f, -0.70f, 0.70f, 0.02f, 0.38f, 0, 0},     /* bow, stern */
+        {-1.07f, -0.90f, -0.70f, 0.70f, 0.02f, 0.46f, 0, 0},
+        {0, 0, 0, 0, 0, 0, -1, 2}, {0, 0, 0, 0, 0, 0, 1, 2},   /* oars */
+    };
+    const float fx = cosf(raft.yaw), fz = sinf(raft.yaw), stroke = raft_stroke() * 0.8f;   /* a stroke in 8 blocks: about one a second at full speed */
+    float ef = (cam.ex - raft.x) * fx + (cam.ez - raft.z) * fz, es = (cam.ez - raft.z) * fx - (cam.ex - raft.x) * fz;
+    float eh = cam.ey - raft.y, key[7]; int order[7];
+    for (int i = 0; i < 7; i++) {                              /* painted by key, highest first: floor, far end, far oar, sides (far one first), near oars, near end */
+        if (i == 0) key[i] = 1e9f;
+        else if (i <= 2) { float b = es - (h[i].s0 + h[i].s1) * 0.5f; key[i] = b * b; }
+        else if (i <= 4) key[i] = (i == 3 ? ef > h[i].f0 : ef < h[i].f1) ? -2.0f : 1e8f;   /* an end is in front only seen from beyond it */
+        else key[i] = es * (float)h[i].oar < -0.7f ? 1e7f : -1.0f;
+        order[i] = i;
+        for (int j = i; j > 0 && key[order[j]] > key[order[j - 1]]; j--) { int t = order[j]; order[j] = order[j - 1]; order[j - 1] = t; }
+    }
+    int lv = light_at(ffloor(raft.x), ffloor(raft.y + 0.5f), ffloor(raft.z)), l = lk[lv]; if (lv > 0 && l < 18) l = 18;
+    if (wet_k < 256 && lv >= sky_S) l = l * wet_k >> 8;
+    const int fog = fog_of((int)(d * ONE));
+    for (int oi = 0; oi < 7; oi++) {
+        const hull_t *b = &h[order[oi]];
+        float v[8][3];                                          /* corners: bit 0 f, bit 1 s, bit 2 h */
+        for (int c = 0; c < 8; c++) {
+            float f, s, up;
+            if (b->oar) {                                      /* a shaft from the hand's place over the side to a blade at the water, swept and dipped with the stroke */
+                f = 0; s = 0; up = 0;
+            } else { f = c & 1 ? b->f1 : b->f0; s = c & 2 ? b->s1 : b->s0; up = c & 4 ? b->h1 : b->h0; }
+            v[c][0] = raft.x + fx * f - fz * s; v[c][1] = raft.y + up; v[c][2] = raft.z + fz * f + fx * s;
+        }
+        for (int part = 0; part < (b->oar ? 2 : 1); part++) {
+            if (b->oar) {
+                const float side = (float)b->oar, sw = sinf(stroke), dip = cosf(stroke);
+                const float a[3] = {1.05f - 0.22f * sw, side * 0.40f, 0.60f}, e[3] = {1.90f + 0.55f * sw, side * 1.30f, 0.08f + 0.20f * (dip > 0 ? dip : 0)};
+                float m[3]; for (int k = 0; k < 3; k++) m[k] = a[k] + (e[k] - a[k]) * 0.72f;
+                const float *from = part ? m : a, *to = part ? e : m, wf = part ? 0.16f : 0.045f, wh = part ? 0.03f : 0.045f;
+                for (int c = 0; c < 8; c++) {
+                    const float *p = c & 2 ? to : from;
+                    float f = p[0] + (c & 1 ? wf : -wf), s = p[1], up = p[2] + (c & 4 ? wh : -wh);
+                    v[c][0] = raft.x + fx * f - fz * s; v[c][1] = raft.y + up; v[c][2] = raft.z + fz * f + fx * s;
+                }
+            }
+            static const uint8_t face[6][4] = {{0, 1, 3, 2}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 3, 7, 5}};
+            static const uint8_t tone[6] = {10, 32, 28, 28, 24, 24};   /* under, top (as the ground), the two sides (as a far side: 7/8), the two ends */
+            const bool sees[6] = {b->oar ? false : eh < b->h0, b->oar ? true : eh > b->h1, b->oar ? true : es < b->s0, b->oar ? true : es > b->s1, b->oar ? true : ef < b->f0, b->oar ? true : ef > b->f1};
+            for (int k = 0; k < 6; k++) {
+                if (!sees[k]) continue;
+                float p[4][3]; for (int i = 0; i < 4; i++) memcpy(p[i], v[face[k][i]], sizeof p[0]);
+                const int kk = l * (b->oar ? (k == 1 ? 32 : 30) : tone[k]) / 32 * (b->wood == 1 ? 3 : 4) / 4;   /* the floor: darker wood; an oar is thin, lit all round */
+                const uint16_t *tint = lv <= 0 ? dark_add : sun_warm && k == 1 && sun_L[1] > 0.25f ? sun_add : moon_add;
+                boat_face(fb, y0, y1, p, k <= 1 ? 1 : k <= 3 ? 0 : 3, kk, tint, fog);
+            }
+        }
+    }
+}
+
+void view_fade(uint16_t *fb, int y0, int y1, int k)
+{
+    int s = fade_scale(k);
     for (int y = y0; y < y1; y++) {
         uint16_t *row = fb + y * SCREEN_W + VX;
         for (int x = 0; x < LK_VIEW_W; x++) row[x] = s ? scale565(row[x], s) : 0;

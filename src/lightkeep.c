@@ -64,6 +64,7 @@ static int ground_at(int b, int x, int y, int z)
 #define PR     0.3f                        /* player half-width */
 #define PH     1.75f                       /* player height */
 #define EYE    1.6f
+static float eye_h(void) { return raft.on == RAFT_RIDING ? 1.1f : EYE; }   /* you sit low in a boat */
 #define TITLE_SEED 20251u
 
 meta_t     M;
@@ -92,10 +93,11 @@ const char *const goal_name[NGOAL] = {
 const char *game_name(void) { return "lightkeep"; }
 bool game_wants_text(void) { return scr == SC_ENTRY; }   /* the letter entry: a keyboard types in it */
 
+static int16_t slept_in[3];                                /* the bed you lie in */
 size_t game_state_bytes(void)
 {
     return world_ram() + render_ram() + mobs_ram() + ui_ram() + menus_ram() + sizeof M + sizeof P +
-           sizeof S + sizeof SES + sizeof graves + guide_ram() + title_ram() + climate_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + sky_ram() + audio_ram() + eco_ram() + dev_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + stuck_ram() + fish_ram() + raft_ram() + dens_ram() + 256;   /* misc */
+           sizeof S + sizeof SES + sizeof graves + guide_ram() + title_ram() + climate_ram() + storm_ram() + diary_ram() + tally_ram() + trail_ram() + sky_ram() + audio_ram() + eco_ram() + dev_ram() + small_ram() + signs_ram() + food_ram() + food_signs_ram() + stuck_ram() + fish_ram() + raft_ram() + dens_ram() + sizeof slept_in + 256;   /* misc */
 }
 
 /* ---------- goals ---------- */
@@ -841,10 +843,13 @@ void tool_wear(int n) { while (n-- > 0 && held_slot()->n) wear(); }
 static uint32_t pick_at;
 static int pick_run;
 
+bool bag_first(int id);                                    /* items.c: crafting stock goes to the bag */
+
 static void give(int id, int n)
 {
     if (!id || !n) return;
     if (inv_add(id, n)) { toast("INVENTORY FULL", "PRESS E TO TRASH SOMETHING"); return; }   /* answer */
+    if (bag_first(id)) ui_pickup(id, n);
     pick_run = frame - pick_at < 40;
     pick_at = frame;
     sfx_soft(SFX_PICKUP, pick_run ? 0.18f : 0.35f);       /* always there, never over the break: quiet, the first of a run a little clearer */
@@ -921,7 +926,7 @@ int food_at(int x, int y, int z, int *gx, int *gy, int *gz)   /* food a hungry e
 
 bool food_seen(int x, int y, int z)                     /* the open cell (x, y, z) in the eye's sight: nothing solid between */
 {
-    float ex = P.x, ey = P.y + EYE, ez = P.z, dx = (float)x + 0.5f - ex, dy = (float)y + 0.5f - ey, dz = (float)z + 0.5f - ez;
+    float ex = P.x, ey = P.y + eye_h(), ez = P.z, dx = (float)x + 0.5f - ex, dy = (float)y + 0.5f - ey, dz = (float)z + 0.5f - ez;
     float m = fabsf(dx) > fabsf(dy) ? fabsf(dx) : fabsf(dy);
     int n = (int)((m > fabsf(dz) ? m : fabsf(dz)) * 3.0f);
     for (int i = 1; i < n; i++) {                         /* a third of a block a step on the longest axis, short of the cell itself */
@@ -1173,6 +1178,8 @@ static bool place_door(int x, int y, int z)
    on you (the HUD's danger box, director_danger), sleep skips to the morning. */
 #define SLEEP_FRAMES 60                                    /* 2 s: 1 s to black, 1 s back */
 static int sleep_t;                                        /* frames of sleep left, 0 = awake */
+int sleep_fade(void) { int k = sleep_t - SLEEP_FRAMES / 2; return !sleep_t ? SLEEP_FRAMES / 2 : k < 0 ? -k : k; }   /* view_fade's k; full light awake */
+bool sleeping_at(int *x, int *y, int *z) { *x = slept_in[0]; *y = slept_in[1]; *z = slept_in[2]; return sleep_t > SLEEP_FRAMES / 2; }   /* up again when the morning comes, at the black */
 static char sleep_sub[32];                                 /* the toast's second line, for the morning (when no dawn card comes) */
 
 static void bed_use(int x, int y, int z)
@@ -1197,6 +1204,7 @@ static void bed_use(int x, int y, int z)
         return;
     }
     tally_ev(TE_SLEEP); trail(TK_SLEEP, 0);
+    slept_in[0] = (int16_t)x; slept_in[1] = (int16_t)y; slept_in[2] = (int16_t)z;
     sleep_t = SLEEP_FRAMES;                                /* the screen fades; the morning comes at the black */
     ui_fmt(sleep_sub, sizeof sleep_sub, "%s", was ? "YOU SLEPT IN YOUR BED" : a);
     if (!was) toast_now(a, "YOU WILL WAKE UP HERE");       /* answer: the dawn card (mobs.c dawn_card) takes the morning's toast */
@@ -1512,7 +1520,13 @@ void view_eye(eye_t *e)                                    /* the eye the view i
     memset(e, 0, sizeof *e);
     e->th = 0.70f;                                         /* the normal lens: tan of half the view's width */
     if (title_eye(e)) return;                              /* behind the title menus (title.c) */
-    e->x = P.x; e->y = P.y + 1.6f + P.bob_y; e->z = P.z; e->yaw = P.yaw; e->pitch = P.pitch;
+    e->x = P.x; e->y = P.y + eye_h() + P.bob_y; e->z = P.z; e->yaw = P.yaw; e->pitch = P.pitch;
+    int bx, by, bz;
+    if (sleeping_at(&bx, &by, &bz)) {                      /* lying down: head on the pillow, looking to the foot; you have not moved */
+        int hx, hz; bed_head(get(slept_in[0], slept_in[1], slept_in[2]), &hx, &hz);
+        e->x = (float)slept_in[0] + 0.5f + 0.3f * (float)hx; e->y = (float)slept_in[1] + 0.95f; e->z = (float)slept_in[2] + 0.5f + 0.3f * (float)hz;
+        e->yaw = atan2f((float)-hz, (float)-hx); e->pitch = 0.05f;
+    }
 }
 static float bob_walk, sneak_dip, land_dip;                 /* the parts of the eye's offset, summed into P.bob_y */
 
@@ -1994,11 +2008,12 @@ static void draw_band(uint16_t *fb, int y0, int y1, rect_t clip)
     rect_t band = {VX, (int16_t)y0, LK_VIEW_W, (int16_t)(y1 - y0)};
     cam_setup();
     render_rows(fb, y0, y1);
+    if (in_world) view_boat(fb, y0, y1);
     view_weather(fb, y0, y1);
     if ((CORE ? snap_play : scr == SC_PLAY) && P.hurt_t) view_hurt(fb, y0, y1, P.hurt_t * 2);   /* fades over the 10 frames */
     if (CORE ? snap_play : scr == SC_PLAY) view_pings(fb, y0, y1);   /* where a sound that says "act" came from (render.c) */
     int fade = sleep_t;                                     /* sleeping: through black */
-    if (fade) view_fade(fb, y0, y1, fade > SLEEP_FRAMES / 2 ? fade - SLEEP_FRAMES / 2 : SLEEP_FRAMES / 2 - fade);
+    if (fade) view_fade(fb, y0, y1, sleep_fade());
     if (!in_world) title_dim(fb, y0, y1);
     if (CORE ? snap_world : menu_in_game()) { ui_set_clip(rect_clip(band, clip)); ui_overlays(fb); }
     ui_set_clip(FULL);
@@ -2133,7 +2148,10 @@ void game_plan(dirty_t *dirty)
             for (int i = ring0; i < ring1; i++) world += dirty->r[i].w * dirty->r[i].h;
             if (scr != shown_scr && scr != SC_PLAY && world > LK_VIEW_W * LK_VIEW_H / 10) { dirty->n = 0; dirty->r[dirty->n++] = (rect_t){VX, VY, LK_VIEW_W, LK_VIEW_H}; whole = true; }
         }
-        if (hud_sig() != shown_hud) push_outside(dirty, (rect_t){VX, HUD_TOP, LK_VIEW_W, VY + LK_VIEW_H - HUD_TOP}, mr);
+        if (hud_sig() != shown_hud) {
+            push_outside(dirty, (rect_t){VX, HUD_TOP, LK_VIEW_W, VY + LK_VIEW_H - HUD_TOP}, mr);
+            push_outside(dirty, HAND_BOX, mr);
+        }
         if (toast_sig() != shown_toast) push_outside(dirty, (rect_t){VX, VY, LK_VIEW_W, TOAST_H + 4}, mr);
         if (guide_sig() != shown_guide) {            /* the marker moved, changed or went: both its old and its new place */
             rect_t gn = guide_rect();

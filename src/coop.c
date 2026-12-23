@@ -21,7 +21,7 @@ typedef struct { uint32_t magic, id, to; int32_t type, b; float x, y, z, yaw; ui
 typedef struct { msg_t h; meta_t m; } yes_t;
 typedef struct { msg_t h; bag_t bag; } bagmsg_t;
 typedef struct { msg_t h; int16_t rx, rz; int32_t from, total, n; svc_change_t c[NCHG]; } reg_t;
-enum { A_PUSH = 1 << 16, A_HURT = 1 << 17, A_RAFT = 1 << 18, A_EAT = 1 << 19, A_LINE = 1 << 20 };
+enum { A_PUSH = 1 << 16, A_HURT = 1 << 17, A_RAFT = 1 << 18, A_EAT = 1 << 19, A_LINE = 1 << 20, A_SLEEP = 1 << 21 };
 _Static_assert(sizeof(reg_t) <= NET_PKT_MAX && sizeof(yes_t) <= NET_PKT_MAX, "a message is one packet");
 
 friend_t coop_friends[NFRIEND];
@@ -377,6 +377,7 @@ void coop_tick(void)
     me.act = (uint32_t)(P.inv[P.sel].n ? P.inv[P.sel].id : 0) | (uint32_t)(P.push_t ? P.push_t : sw) << 12 | (P.push_t ? A_PUSH : 0u)
            | (P.hurt_t ? A_HURT : 0u) | (raft_safe() ? A_RAFT : 0u) | (P.eat_t ? A_EAT : 0u);
     if (fish_line(&me.lx, &me.ly, &me.lz, &ten, &slack)) me.act |= A_LINE;
+    { int x, y, z; if (sleeping_at(&x, &y, &z)) { me.act = (me.act & ~(uint32_t)A_LINE) | A_SLEEP; me.lx = (float)x; me.ly = (float)y; me.lz = (float)z; } }   /* the line's end carries the bed */
     me.sent = hal_time_us() | 1u; me.echo = got_us; me.held = me.sent - got_at;
     post(&me);
 }
@@ -440,7 +441,7 @@ bool coop_peer_act(coop_act_t *a)
 {
     if (!seen) return false;
     uint32_t v = peer.act;
-    *a = (coop_act_t){(int)(v & 0xFFF), (int)(v >> 12 & 15), v & A_PUSH, v & A_HURT, v & A_RAFT, v & A_EAT, v & A_LINE, peer.lx, peer.ly, peer.lz};
+    *a = (coop_act_t){(int)(v & 0xFFF), (int)(v >> 12 & 15), v & A_PUSH, v & A_HURT, v & A_RAFT, v & A_EAT, v & A_LINE, v & A_SLEEP, peer.lx, peer.ly, peer.lz};
     if (a->id >= NITEM) a->id = 0;
     return true;
 }

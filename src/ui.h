@@ -42,9 +42,11 @@ int slot_pop(int i);                                      /* how far slot i's co
 void hearts_hit(int from);                                /* about to lose hearts from this hp: they blink */
 int hunger_bob(void);                                      /* 1 on the beats the food icons bob a pixel while hunger shows (food 3 or less; calm view motion: 0) */
 uint32_t gain_sig(void);
+void ui_pickup(int id, int n);            /* something went to the bag, out of sight: "+2 COAL" where the held thing's name shows */
 uint32_t hand_sig(void);                   /* the hand's place and what it holds (the HUD redraws when it changes) */
 size_t ui_ram(void);
 #define HUD_TOP  (VY + LK_VIEW_H - 64)
+#define HAND_BOX ((rect_t){VX + LK_VIEW_W - 170, VY + LK_VIEW_H - 128, 170, 128 - 64})   /* the hand above the HUD strip (eating brings it left and up) */
 #define TOAST_H  40
 #define LINE     18                        /* a text line in menus: 10 px letters + gap */
 

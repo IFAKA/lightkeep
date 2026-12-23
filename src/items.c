@@ -236,7 +236,7 @@ static bool stacks(int id) { return items[id].kind < K_PICK; }
 static uint8_t hb_last[9];                 /* what each hotbar slot held last: it comes back there */
 
 /* Things only crafted with go to the bag first; what is held and used, to the hotbar. */
-static bool bag_first(int id)
+bool bag_first(int id)
 {
     return (items[id].kind == K_MAT && id != I_SEEDS && id != I_BUCKET && id != I_WATER_BUCKET) || id == IRON_ORE;
 }

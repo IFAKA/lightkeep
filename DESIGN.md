@@ -182,6 +182,7 @@ still water in the warm season, never on a river. A crayfish (hashed) sits in cl
 sand; the break press catches it by hand into I_CRAYFISH, food (no bait);
 herons eat it. TK_HERON logs herons seen, flushes (walking, creeping), strikes, crayfish seen, caught, on the
 hook, striders and dragonflies seen, and the otter (codes 10-15).
+It is drawn as a real boat in the world (render.c view_boat): a floor, four walls and two oars that row with the distance ridden; riding, your eye sits low (1.1 blocks) and your empty hand is out of sight.
 
 Otter (SK_OTTER, 8 kg): on water with fish take of 140 and over (a heron's 40 times (8/1.5)^0.75), most at dusk, then night, shy and never a
 danger. It swims with head and back out and a wake, dives (rings, bubbles), comes up 3-6 blocks on, and hauls out onto the bank to eat a

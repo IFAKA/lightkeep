@@ -127,6 +127,7 @@ enum {
 };
 _Static_assert(NBLOCK <= 64, "blocks are items 0..63");
 static inline bool is_bed(int b) { return b == BED || (b >= BED_NX && b <= BED_NZ); }
+static inline void bed_head(int b, int *x, int *z) { *x = b == BED ? 1 : b == BED_NX ? -1 : 0; *z = b == BED_Z ? 1 : b == BED_NZ ? -1 : 0; }   /* which way the pillow is */
 #define BEDPAGE (25 + ((BED - 24) >> 3))       /* the cell code of the beds' page (PAGE0, DIRECT below) */
 _Static_assert((BED - 24) >> 3 == (BED_NZ - 24) >> 3, "the beds share a page");
 #define BM     31
@@ -308,7 +309,7 @@ void coop_join_code(const char *c);  /* (looking) meet the host with this code o
 bool coop_relay_lost(void);
 void coop_tick(void);
 bool coop_peer(float *x, float *y, float *z, float *yaw);
-typedef struct { int id, swing; bool push, hurt, raft, eat, line; float lx, ly, lz; } coop_act_t;   /* what the other one is doing */
+typedef struct { int id, swing; bool push, hurt, raft, eat, line, sleep; float lx, ly, lz; } coop_act_t;   /* what the other one is doing */
 bool coop_peer_act(coop_act_t *a);
 void item_sprite(int id, uint8_t px[64], uint8_t rgb[6][3]);   /* ui.c: an item's icon as sprite art */
 uint32_t coop_sig(void);
@@ -385,6 +386,9 @@ void grave_make(void);                     /* the player died: a grave with what
 bool grave_new(int *x, int *y, int *z);    /* the grave this death made (the newest one) */
 void grave_open(int x, int y, int z);      /* take back what the grave there holds */
 bool grave_where(char *a, char *b, int n); /* the nearest grave: "YOUR GRAVE: 18 BLOCKS", "AHEAD, LEFT, 9 DOWN" */
+
+bool sleeping_at(int *x, int *y, int *z); /* in bed: which one */
+int sleep_fade(void);                     /* the light left by the sleep fade, view_fade's k (lightkeep.c) */
 
 /* ---------- goals (lightkeep.c) ---------- */
 enum {

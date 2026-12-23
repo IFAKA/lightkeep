@@ -119,6 +119,7 @@ void raft_ride(float tx, float tz)
     P.y = raft.y; P.vy = 0; P.on_ground = true; P.hop = false; P.fall_top = P.y;
 }
 
+float raft_stroke(void) { return trip; }
 bool raft_safe(void) { return raft.on == RAFT_RIDING; }
 uint32_t raft_sig(void) { return raft.on ? (uint32_t)(int)(raft.x * 64.0f) * 31u ^ (uint32_t)(int)(raft.z * 64.0f) * 131u ^ (uint32_t)(int)(raft.yaw * 16.0f) * 7u ^ raft.on : 0; }
 size_t raft_ram(void) { return sizeof raft + sizeof trip; }

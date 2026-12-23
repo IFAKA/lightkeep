@@ -319,7 +319,7 @@ int main(int argc, char **argv)
         for (int x = VX + LK_VIEW_W - 48; x < VX + LK_VIEW_W; x++) {
             uint16_t c = lcd[y * SCREEN_W + x];
             if (c == skin) skin2++;
-            for (int v = 0; v < 8 && c; v++) for (int u = 0; u < 8; u++) if (TEXC(LOG, 0, v, u) == c) { bark++; c = 0; break; }
+            for (int v = 0; v < 8 && c; v++) for (int u = 0; u < 8; u++) if (scale565(TEXC(LOG, 0, v, u), 208 >> 3) == c)   /* the cube's front face, shaded */ { bark++; c = 0; break; }
         }
     CHECK(bark >= 400 && skin2 < 10, "a held log shows instead of the hand (%d bark pixels, %d skin)", bark, skin2);
     /* the step: the hand sways with it, and VIEW MOTION: CALM holds it */

@@ -21,6 +21,7 @@ void   raft_use(void);                     /* the use key with the raft item hel
 bool   raft_press(bool use, bool brk, float dx, float dy, float dz);   /* the use / break press, the look along dx, dy, dz: get in, get out, take it up (true: it was the raft's) */
 void   raft_ride(float tx, float tz);      /* a frame of riding: tx, tz the stick's push; moves the player (P) on the water */
 void   raft_leave(void);                   /* get out where it floats */
+float  raft_stroke(void);                  /* blocks ridden this trip: the oars' stroke */
 bool   raft_safe(void);                    /* a rider: no bite lands */
 uint32_t raft_sig(void);                   /* changes as it moves or turns: the view is redrawn */
 size_t raft_ram(void);
