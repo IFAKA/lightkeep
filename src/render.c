@@ -4973,6 +4973,12 @@ LK_HOT static void smooth_rows(uint16_t *fb, int y0, int y1)
         if (n != 0 && n != 3 * RW) {              /* (no edge of the sky in a row with no sky round it, or nothing else) */
             uint16_t *p = fb + (VY + 2 * j) * SCREEN_W + VX, *q = p + SCREEN_W;
             for (int i = 0; i < RW; i++) {
+                if (i && i + 4 < RW) {            /* 4 rays at once: the same flag all round them, nothing to smooth */
+                    uint32_t w, wu, wd, wl, wr;
+                    __builtin_memcpy(&w, cs + i, 4); __builtin_memcpy(&wu, us + i, 4); __builtin_memcpy(&wd, ds + i, 4);
+                    __builtin_memcpy(&wl, cs + i - 1, 4); __builtin_memcpy(&wr, cs + i + 1, 4);
+                    if (w == wu && w == wd && w == wl && w == wr) { i += 3; continue; }
+                }
                 const int l = i ? i - 1 : 0, r = i + 1 < RW ? i + 1 : i;
                 const int e = cs[i], a = us[i], d = ds[i], c = cs[l], b = cs[r];
                 if (a == e && d == e && b == e && c == e) continue;
