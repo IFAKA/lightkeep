@@ -2558,7 +2558,7 @@ static inline bool cl_shades(float cx, float cz)          /* a cloud over this g
 uint8_t cl_al[NCORES][2][RW / G + 1], cl_mx[NCORES][2][RW / G + 1];
 uint32_t cl_gen[NCORES][2];
 int16_t cl_j[NCORES][2];
-static inline void cl_look(int k, int d, float u0, float v0, float foot, int *al, int *mx)   /* kind k at thickness d, at (u0, v0) cells in the air's frame */
+LK_HOT static inline void cl_look(int k, int d, float u0, float v0, float foot, int *al, int *mx)   /* kind k at thickness d, at (u0, v0) cells in the air's frame */
 {
     int A = cloud_al(k, d), X = cloud_mx(k, d);
     const ck_tex_t *x = &ck_tex[k];
@@ -2616,7 +2616,7 @@ static void cl_line(int j, uint8_t *al, uint8_t *mx)
         al[gi] = (uint8_t)(A < 0 ? 0 : A > 30 ? 30 : A); mx[gi] = (uint8_t)(X < 0 ? 0 : X > 32 ? 32 : X);
     }
 }
-static void cl_corners(int j, const uint8_t **al, const uint8_t **mx)
+LK_HOT static void cl_corners(int j, const uint8_t **al, const uint8_t **mx)
 {
     int s = (j / (LK_COARSE ? CG : G)) & 1, c = CORE;   /* (the lines are G rays apart, or CG: the two slots hold a cell row's top and bottom) */
     if (cl_gen[c][s] != rgen || cl_j[c][s] != j) { cl_gen[c][s] = rgen; cl_j[c][s] = (int16_t)j; cl_line(j, cl_al[c][s], cl_mx[c][s]); }
@@ -4948,7 +4948,7 @@ static __attribute__((noinline, cold)) void rows_map(uint16_t *fb, int y0, int y
 #endif
 #if LK_SMOOTH
 /* Only the edge between the sky and anything else: a ray is sky when it has its row's sky colour (a cloud or a star counts as a thing). */
-static void smooth_rows(uint16_t *fb, int y0, int y1)
+LK_HOT static void smooth_rows(uint16_t *fb, int y0, int y1)
 {
     static uint16_t line[NCORES][3][RW];          /* the rays' colours of the row above, this row, the row below, as drawn (fb is changed in place) */
     static uint8_t sky[NCORES][3][RW];
