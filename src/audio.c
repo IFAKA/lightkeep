@@ -1481,7 +1481,7 @@ static void chunk(int16_t *out, int n)
     }
 }
 
-void game_audio(int16_t *out, int n)
+LK_HOT void game_audio(int16_t *out, int n)
 {
     while (n > 0) {
         int32_t e = until_event();

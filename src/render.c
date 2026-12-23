@@ -3494,7 +3494,7 @@ static inline bool under_rock(int x, int z, int y)     /* any solid block (not a
     }
     return false;
 }
-static __attribute__((noinline)) bool far_trace(float ox, float oy, float oz, float dx, float dy, float dz, samp_t *s)
+static __attribute__((noinline)) LK_HOT bool far_trace(float ox, float oy, float oz, float dx, float dy, float dz, samp_t *s)
 {
     const float t0 = (float)LK_MAX_DIST - 0.02f, top = (float)far_top;
     float y0 = oy + dy * t0, tin = t0;
