@@ -7,7 +7,7 @@ This repo holds the game (`src/`), its checks (`checks/hal_*.c`, one driver each
 The platform (`include/`, `core/`, the hosts in `hal/`, `pico/`, `console.mk`) is the **console-core** repo (https://github.com/IFAKA/console-core).
 It must sit next to this repo, at `../console-core` (lanes find it from their own folders), or pass `CONSOLE=<path>` to make.
 
-**Play it in your browser:** https://ifaka.github.io/lightkeep/ (no install; your world saves in the browser; publish a new build: `web/publish.sh`)
+**Play it in your browser:** https://lightkeep-teardown.vercel.app/play (no install; your world saves in the browser; publish a new build: `web/deploy.sh`)
 
 Trailer (45 s, every picture and game sound from the game itself; rebuild: `python3 checks/trailer.py OUT.mp4 --samples DIR`, samples: see `checks/trailer_score.py`): [docs/trailer.mp4](docs/trailer.mp4)
 
