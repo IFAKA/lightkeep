@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""trailer.py OUT.mp4 --samples DIR [--work DIR] [--crf N] - the game's trailer (45 s), cut from real play.
+"""trailer.py OUT.mp4 --samples DIR|--music WAV [--work DIR] [--crf N] - the game's trailer (45 s), cut from real play.
 
 Every picture and game sound is the game's own: clips are recorded by build/clips and build/clips-coop
 (checks/hal_clips.c, LK_DEV), captions are drawn by the game's lettering (build/clips card). Each shot is
@@ -15,15 +15,16 @@ FPS, BEAT = 30, 60 / 76                  # one beat of the score, seconds
 
 # name -> (scene of hal_clips.c, frames recorded, the game's bars on the picture, extra env)
 SCENES = {
-    "torch": ("torch", 180, False, {}), "town": ("build_town", 383, False, {"CLIPS_HOUR": "16.5"}),
-    "dig": ("dig", 150, True, {}), "craft": ("craft", 200, True, {}), "fish": ("fish", 210, True, {}),
-    "raft": ("raft", 240, False, {}), "hunt_food": ("hunt_food", 210, True, {}), "coop": ("coop", 210, False, {}),
-    "reel": ("showreel", 1365, False, {}), "flight": ("flight", 180, False, {}), "vista": ("vista_turn", 240, False, {}),
+    "torch": ("torch", 180, False, {}), "town": ("build_town", 383, True, {"CLIPS_HOUR": "16.5"}),
+    "dig": ("dig", 150, True, {}), "craft": ("craft", 320, True, {}), "fish": ("fish", 210, True, {}),
+    "raft": ("raft", 240, True, {}), "home": ("home", 130, True, {}), "hunt_food": ("hunt_food", 210, True, {}), "coop": ("coop", 210, True, {}),
+    "reel": ("showreel", 1365, False, {}), "run": ("run", 180, False, {}), "vista": ("vista_turn", 240, False, {}),
 }
 # (scene, start s in the clip, length in beats, caption, effects: in out dim logo y=N)
-SHOTS = [("torch",.2,4,"RASPBERRY PI PICO 2","in y=14"), ("town",1.0,2,"",""), ("town",9.5,3,"",""), ("dig",.4,4,"",""), ("craft",3.5,4,"",""),
-  ("fish",3.8,4,"",""), ("raft",0.9,7,"",""),  ("hunt_food",2.25,6,"",""), ("coop",1.6,5,"",""),
-  ("reel",13.6,4,"",""), ("reel",18.0,4,"",""), ("flight",0,5,"ENDLESS WORLD",""), ("vista",2.0,5,"LIGHTKEEP","dim out logo")]
+# order: the best view, what you do, what lives there, the biggest sights, the name (57 beats: the score's hits are at 47 and 52)
+SHOTS = [("town",27.2,3,"RASPBERRY PI PICO 2","in y=14"), ("town",1.0,3,"",""), ("town",11.0,3,"",""), ("dig",.4,4,"",""), ("craft",3.5,4,"",""),
+  ("fish",8.6,5,"",""), ("raft",0.25,3,"",""), ("hunt_food",4.4,3,"",""), ("home",0.2,5,"",""), ("coop",1.6,6,"TWO PLAYERS, ONE WI-FI","y=12"),
+  ("reel",13.6,4,"",""),  ("reel",18.0,4,"",""), ("run",1.5,5,"ENDLESS WORLD",""), ("vista",2.0,5,"LIGHTKEEP","dim out logo")]
 
 
 def run(cmd, **kw):
@@ -81,7 +82,7 @@ def record(work):
         env = dict(os.environ, CLIPS_AUDIO=pcm, **extra)
         if not bars:
             env["CLIPS_NOHUD"] = "1"
-        tool = CLIPS + "-coop" if scene == "coop" else CLIPS
+        tool = CLIPS + "-coop" if scene in ("coop", "run") else CLIPS
         r = subprocess.run([tool, scene, raw, str(frames)], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         print(f"  {name}: {(r.stderr.strip().splitlines() or ['ok'])[-1]}")
         if r.returncode:
@@ -90,7 +91,7 @@ def record(work):
 
 def main():
     args = sys.argv[1:]
-    if not args or args[0].startswith("-") or "--samples" not in args:
+    if not args or args[0].startswith("-") or ("--samples" not in args and "--music" not in args):
         sys.exit(__doc__)
     opt = lambda k, d: args[args.index(k) + 1] if k in args else d
     out = os.path.abspath(args[0])
@@ -120,7 +121,10 @@ def main():
     with open(os.path.join(work, "list.txt"), "w") as f:
         f.writelines(f"file '{p}'\n" for p in segs)
     ff("-f", "concat", "-safe", 0, "-i", os.path.join(work, "list.txt"), "-c", "copy", video)
-    run([sys.executable, "-I", os.path.join(ROOT, "checks", "trailer_score.py"), opt("--samples", ""), music])
+    if opt("--music", ""):                                                # an already played score: no samples needed
+        music = os.path.abspath(opt("--music", ""))
+    else:
+        run([sys.executable, "-I", os.path.join(ROOT, "checks", "trailer_score.py"), opt("--samples", ""), music])
     # the score under the game's own sounds; the music dips a little when a blow or a clap lands
     ff("-i",music,"-f","s16le","-ar",22050,"-ac",1,"-i",sfx,"-filter_complex",
   f"[0]atrim=0:{total:.3f},afade=out:st={total-1:.3f}:d=1[m];[1]aresample=48000,volume=0.9,aformat=channel_layouts=stereo,asplit[s][k];[m][k]sidechaincompress=threshold=0.08:ratio=3:attack=5:release=250[d];[d][s]amix=2:normalize=0,volume=6.3dB,alimiter=limit=0.83:level=disabled[a]",

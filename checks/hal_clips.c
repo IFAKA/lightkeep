@@ -172,11 +172,25 @@ static void grab(void)
 }
 /* ---- scenes of the public page's story: build_town, defend_night, wildlife, title (additive: they share grab() and nothing else of the scenes above) ---- */
 static float lerp_ang(float a, float b, float k) { float d = b - a; while (d > 3.14159f) d -= 6.28318f; while (d < -3.14159f) d += 6.28318f; return a + d * k; }
-static void aim_to(float x, float y, float z, float k)      /* the eye turns toward a point, eased (k 1: at once) */
+/* the eye turns as a hand does: it speeds up, slows down and overshoots a hair (a spring a little under critical damping; k sets how quick); k 1: at once */
+static float av_yaw, av_pitch;
+static void aim_to(float x, float y, float z, float k)
 {
     float dx = x - P.x, dz = z - P.z, dy = y - (P.y + 1.6f);
-    P.yaw = lerp_ang(P.yaw, atan2f(dz, dx), k);
-    P.pitch += (atan2f(dy, sqrtf(dx * dx + dz * dz)) - P.pitch) * k;
+    float ey = atan2f(dz, dx) - P.yaw, ep = atan2f(dy, sqrtf(dx * dx + dz * dz)) - P.pitch;
+    while (ey > 3.14159f) ey -= 6.28318f;
+    while (ey < -3.14159f) ey += 6.28318f;
+    if (k >= 1.0f) { P.yaw += ey; P.pitch += ep; av_yaw = av_pitch = 0; return; }
+    float w = k * 1.6f; if (w > 0.6f) w = 0.6f;
+    float den = 1.0f + 1.7f * w + w * w;
+    av_yaw = (av_yaw + w * w * ey) / den; av_pitch = (av_pitch + w * w * ep) / den;
+    P.yaw += av_yaw; P.pitch += av_pitch;
+}
+static float aim_off(float x, float y, float z)      /* how far the eye is from a point, rad */
+{
+    float dx = x - P.x, dz = z - P.z, dy = y - (P.y + 1.6f);
+    float ey = atan2f(dz, dx) - P.yaw; while (ey > 3.14159f) ey -= 6.28318f; while (ey < -3.14159f) ey += 6.28318f;
+    return fabsf(ey) + fabsf(atan2f(dy, sqrtf(dx * dx + dz * dz)) - P.pitch);
 }
 static void fly_hold(void) { P.flying = true; P.vx = P.vz = P.vy = 0; P.fall_top = P.y; }
 
@@ -188,7 +202,9 @@ static void bt_frame(bool press)
 {
     input_t in = {0};
     if (press) { in.held = BTN_L; in.pressed = BTN_L; }
-    P.x += (bt_tx - P.x) * 0.16f; P.z += (bt_tz - P.z) * 0.16f; P.y += (bt_ty - P.y) * 0.16f;
+    static float vx, vy, vz; const float w = 0.2f, den = 1.0f + 2.0f * w + w * w;
+    vx = (vx + w * w * (bt_tx - P.x)) / den; vy = (vy + w * w * (bt_ty - P.y)) / den; vz = (vz + w * w * (bt_tz - P.z)) / den;
+    P.x += vx; P.y += vy; P.z += vz;
     fly_hold();
     runner_step(in); grab();
 }
@@ -201,8 +217,8 @@ static void bt_put(int sel, int cx, int cy, int cz, int sx, int sy, int sz)     
 {
     float fx = ((float)cx + (float)sx) * 0.5f + 0.5f, fy = ((float)cy + (float)sy) * 0.5f + 0.5f, fz = ((float)cz + (float)sz) * 0.5f + 0.5f;
     P.sel = sel;
-    aim_to(fx, fy, fz, 0.6f); bt_frame(false);                                     /* (the pick reads the view of the last frame drawn: the aim must stand one frame before the press) */
-    aim_to(fx, fy, fz, 1.0f); bt_frame(false);
+    for (int i = 0; i < 12 && aim_off(fx, fy, fz) > 0.05f; i++) { aim_to(fx, fy, fz, 0.3f); bt_frame(false); }
+    aim_to(fx, fy, fz, 1.0f); bt_frame(false);                                     /* (the pick reads the view of the last frame drawn: the aim must stand one frame before the press) */
     aim_to(fx, fy, fz, 1.0f);
     if (getenv("CLIPS_SUN")) { hit_t h; pick(5.0f, &h); fprintf(stderr, "press at %d %d %d: hit %d (%d %d %d) side %d\n", cx, cy, cz, h.b, h.x, h.y, h.z, h.side); }
     bt_frame(true);
@@ -223,6 +239,13 @@ static int scene_build_town(int frames, uint32_t seed)
         for (int y = gh - 3; y < gh; y++) set_block(x, y, z, DIRT);
         set_block(x, gh, z, GRASS);
         for (int y = gh + 1; y < gh + 14; y++) if (get(x, y, z) != AIR) set_block(x, y, z, AIR);
+    }
+    static const int fl[10][2] = {{-3,-4},{-2,-3},{6,-4},{7,-2},{-4,1},{8,4},{5,7},{-2,6},{9,0},{-5,-2}};
+    for (int i = 0; i < 10; i++) set_block(hx + fl[i][0], gh + 1, hz + fl[i][1], (uint8_t)(FLOWER_R + (i & 3)));
+    for (int i = 0; i < 4; i++) {
+        static const int at[4][2] = {{-4,3},{8,1},{6,6},{-3,-2}};
+        mob_t *m = &mobs[i]; memset(m, 0, sizeof *m); m->type = i & 1 ? MOB_BUNNY : MOB_BOAR; m->gene = (uint8_t)(150 + i * 20); m->hp = 40; m->home = (uint8_t)kind_home(hx + at[i][0], hz + at[i][1]); m->pad0 = 64; m->pad2 = 127;
+        m->x = (float)(hx + at[i][0]) + 0.5f; m->z = (float)(hz + at[i][1]) + 0.5f; m->y = (float)gh + 1.0f;
     }
     float cx = (float)hx + 2.0f, cz = (float)hz + 2.0f, cy = (float)gh + 2.0f, feet = (float)gh + 1.0f;
     P.x = (float)hx + 2.0f; P.z = (float)hz - 9.0f; P.y = feet + 1.4f; P.yaw = atan2f(cz - P.z, cx - P.x); P.pitch = -0.3f; fly_hold();
@@ -480,7 +503,6 @@ static void world_day(uint32_t seed, int mode, float hour_frac)
     M.tod = (uint32_t)((float)night_start() * hour_frac);
     mobs_clear();
 }
-static void look_at_pt(float x, float y, float z) { aim_to(x, y, z, 1.0f); }
 
 /* raft: the raft laid on a lake with the use key, boarded, then ridden in a wide slow circle (full stick forward, the eye turning) */
 static int scene_raft(int frames, uint32_t seed)
@@ -510,13 +532,21 @@ static int scene_raft(int frames, uint32_t seed)
         if (f < 12) { P.yaw = 0; P.pitch = -0.37f; }                 /* the eye on the water four blocks in */
         if (f == 12) { in.held = in.pressed = BTN_L; }
         if (f == 13) laid = raft.on == RAFT_AFLOAT;              /* lay it */
-        if (f > 12 && f < 26) look_at_pt(raft.x, raft.y + 0.15f, raft.z);                         /* turn to it */
+        if (f > 12 && f < 26) aim_to(raft.x, raft.y + 0.15f, raft.z, 0.22f);                     /* turn to it */
         if (f == 26) { in.held = in.pressed = BTN_L; boarded = true; }                           /* get in */
         if (f > 28) {
             float t = (float)(f - 28);
-            float want = 0.020f * sm((t - 20.0f) / 40.0f);
-            P.yaw += want;
-            P.pitch += (-0.06f - P.pitch) * 0.1f;
+            static float turn;                                /* steer for open water: the way with the most room ahead, the helm moved gently */
+            float best = -1e9f, to = 0.008f;
+            for (int i = -5; i <= 5; i++) {
+                float a = P.yaw + (float)i * 0.2f; int room = 0;
+                while (room < 14 && raft_fits(raft.x + cosf(a) * (float)(room + 1), raft.z + sinf(a) * (float)(room + 1), lk_gy - 1)) room++;
+                float score = (float)room - fabsf((float)i * 0.2f - 0.15f);
+                if (score > best) { best = score; to = (float)i * 0.2f * 0.06f; }
+            }
+            turn += (to * sm(t / 30.0f) - turn) * 0.08f;
+            P.yaw += turn;
+            P.pitch += (-0.24f - P.pitch) * 0.1f;
             in.ly = 127;
         }
         for (int i = 0; i < 6; i++) {                        /* the herd stays on the spit as the raft goes by (staged: the game drops far animals) */
@@ -556,7 +586,7 @@ static int scene_fish(int frames, uint32_t seed)
         fish_info_t fi; fish_info(&fi);
         bool btn = false;
         switch (fi.st) {
-        case FS_IDLE: if (f >= 20 && !held_b) { btn = true; casts++; yaw = 0.15f; pitch = -0.2f; } break;      /* cast out across the lake */
+        case FS_IDLE: if (f >= 20 && !held_b && done_at < 0) { btn = true; casts++; yaw = 0.15f; pitch = -0.2f; } break;      /* cast out across the lake */
         case FS_FLY: case FS_WAIT: break;
         case FS_NIB: if (fi.take) { hold_n++; btn = hold_n >= 8; } else hold_n = 0; break;                       /* strike a quarter second after it goes under */
         default: {
@@ -678,6 +708,7 @@ static int scene_craft(int frames, uint32_t seed)
         } else if (inmenu) {
             if (opened < 0) opened = f;
             if (f < opened + 24) { }                                                    /* the screen settles */
+            else if (f < opened + 132) { int d = f - opened; if (d == 72 || d == 92 || d == 112) in.held = in.pressed = BTN_L; }   /* the three tabs, round to the first */
             else if (tgt < 2) {
                 int want = -1;
                 for (int k = 0; k < nlist; k++) if (list[k] == ridx(targets[tgt])) want = k;
@@ -755,6 +786,49 @@ static int scene_dig(int frames, uint32_t seed)
     fclose(out); fprintf(stderr, "dig: %d of 4 blocks broken, gem at frame %d\n", k, gem);
     return 0;
 }
+/* home: dusk at the player's house: the door opened with the use key, in past the lamp, the chest, the furnace and the table, to bed: the night is slept */
+static int scene_home(int frames, uint32_t seed)
+{
+    world_day(seed, MODE_SURVIVAL, 0.3f);
+    S.nights = NIGHTS_NORMAL; night_hunt = false; wave_hold = -1;
+    lake_dig(0, 23, 40);
+    const int hx = lk_sx, hz = lk_sz, gy = lk_gy;
+    for (int dx = 3; dx <= 8; dx++) for (int dz = -3; dz <= 3; dz++) {
+        bool wall = dx == 3 || dx == 8 || dz == -3 || dz == 3;
+        for (int y = 0; y < 3; y++) set_block(hx + dx, gy + y, hz + dz, wall ? PLANKS : AIR);
+        set_block(hx + dx, gy + 3, hz + dz, LOG);
+    }
+    set_block(hx + 3, gy + 1, hz - 2, GLASS); set_block(hx + 3, gy + 1, hz + 2, GLASS); set_block(hx + 8, gy + 1, hz, GLASS);
+    set_door(hx + 3, gy, hz, 1 | 1 << 2);
+    set_block(hx + 7, gy, hz + 2, BED); set_block(hx + 7, gy, hz - 2, CHEST); set_block(hx + 6, gy, hz - 2, FURNACE); set_block(hx + 5, gy, hz - 2, TABLE);
+    set_block(hx + 7, gy + 1, hz - 2, LAMP);
+    set_block(hx + 2, gy, hz - 2, TORCH); set_block(hx + 2, gy, hz + 2, TORCH);
+    static const int fl[6][3] = {{1, -3, FLOWER_R}, {2, -4, FLOWER_Y}, {1, 3, FLOWER_B}, {2, 4, FLOWER_W}, {0, -2, FLOWER_Y}, {0, 3, FLOWER_R}};
+    for (int i = 0; i < 6; i++) set_block(hx + fl[i][0], gy, hz + fl[i][1], (uint8_t)fl[i][2]);
+    for (int i = 0; i < INV_N; i++) P.inv[i] = (slot_t){0, 0, 0};
+    P.sel = 0;
+    P.x = (float)hx + 0.4f; P.z = (float)hz + 0.5f; P.y = (float)gy; P.yaw = 0.3f; P.pitch = -0.1f;
+    const uint32_t tod0 = (uint32_t)night_start() + (uint32_t)((LK_DAY_LEN - night_start()) / 12);
+    for (int f = 0; f < 12; f++) { input_t in = {0}; M.tod = tod0; runner_step(in); }
+    M.tod = tod0;
+    int opened = -1, slept = -1; bool used = false;
+    for (int f = 0; f < frames; f++) {
+        input_t in = {0}; P.hp = 20; P.food = 20;
+        bool night = M.tod >= (uint32_t)night_start();
+        if (night) M.tod = tod0;
+        if (!night && slept < 0) slept = f;
+        if (f < 12) { aim_to((float)hx + 3.1f, (float)gy + 1.0f, (float)hz + 0.5f, 0.3f); if (f == 8) { in.held = in.pressed = BTN_L; } }
+        else if (P.x < (float)hx + 5.0f && !used) { if (P.x < (float)hx + 4.3f) aim_to((float)hx + 8.0f, (float)gy + 1.1f, P.z, 0.2f); else aim_to((float)hx + 7.0f, (float)gy + 0.7f, (float)hz - 1.5f, 0.1f);   /* through the doorway, then a look at the chest and furnace */
+            if (f > 13) in.ly = 127; P.z += ((float)hz + 0.66f - P.z) * 0.15f; }
+        else {
+            aim_to((float)hx + 7.5f, (float)gy + 0.45f, (float)hz + 2.5f, 0.2f);
+            if (!used && aim_off((float)hx + 7.5f, (float)gy + 0.45f, (float)hz + 2.5f) < 0.06f) { in.held = in.pressed = BTN_L; used = true; opened = f; }
+        }
+        step_grab(in);
+    }
+    fclose(out); fprintf(stderr, "home: inside x %.1f, bed pressed at %d, morning at %d\n", (double)(P.x - (float)hx), opened, slept);
+    return slept > 0 ? 0 : 3;
+}
 /* hunt: dusk at a small field of ripe wheat; a hunter comes to it, the player walks up and fights it off with a gem sword */
 static int scene_hunt_food(int frames, uint32_t seed)
 {
@@ -793,21 +867,6 @@ static int scene_hunt_food(int frames, uint32_t seed)
     return hits ? 0 : 3;
 }
 /* flight: straight ahead, fast, over land that keeps coming (developer flight) */
-static int scene_flight(int frames, uint32_t seed)
-{
-    runner_init(); chosen_seed = seed; start_world(1, MODE_CREATIVE); toast_clear(); climate_hold(0, -1); S.motion = 1;
-    for (int i = 0; i < 30; i++) { input_t in = {0}; runner_step(in); }
-    float alt = P.y + 8;
-    for (int f = -40; f < frames; f++) {
-        input_t in = {0}; at_hour(16.5f); fly_hold();
-        float want = (float)height_at((int)P.x + 8, (int)P.z) + 7; alt += (want - alt) * 0.02f;
-        P.y = alt; P.yaw = 0.15f * sinf((float)f * 0.02f); P.pitch = -0.5f;
-        P.x += cosf(P.yaw) * 0.3f; P.z += sinf(P.yaw) * 0.3f;
-        runner_step(in); if (f >= 0) grab();
-    }
-    fclose(out); fprintf(stderr, "flight: to %.0f %.0f\n", (double)P.x, (double)P.z);
-    return 0;
-}
 /* animals: grazers and hoppers in a meadow, going about on their own while the player walks up slowly */
 static int scene_animals(int frames, uint32_t seed)
 {
@@ -831,58 +890,159 @@ static int scene_animals(int frames, uint32_t seed)
 }
 #ifdef LK_COOP
 /* coop: two processes of the real two-player game on one world; the host records, the friend walks in and builds a wall beside */
-static int scene_coop(int frames)
+/* one frame of running over open land: take the heading with the least climbing ahead, ease into it, follow the ground */
+static void run_step(float want_yaw, float speed)
+{
+    float best = 1e9f, by = want_yaw;
+    for (int i = -4; i <= 4; i++) {
+        float a = want_yaw + 0.16f * (float)i, c = fabsf((float)i) * 0.5f; int last = height_at((int)floorf(P.x), (int)floorf(P.z));
+        for (int d = 1; d <= 9; d++) { int h = height_at((int)floorf(P.x + cosf(a) * d), (int)floorf(P.z + sinf(a) * d)); c += (float)abs(h - last) * (h - last > 1 || last - h > 1 ? 6.0f : 1.0f); last = h; }
+        if (c < best) { best = c; by = a; }
+    }
+    P.yaw += remainderf(by - P.yaw, 6.2832f) * 0.05f;
+    P.x += cosf(P.yaw) * speed; P.z += sinf(P.yaw) * speed;
+    float g = (float)height_at((int)floorf(P.x + cosf(P.yaw) * 0.6f), (int)floorf(P.z + sinf(P.yaw) * 0.6f)) + 1;
+    P.y += (g - P.y) * (g > P.y ? 0.3f : 0.18f); P.vy = 0;
+}
+static int scene_coop(int frames, bool run)
 {
     runner_init();
     pid_t kid = fork();
     int who = kid == 0;
-    memcpy(S.pname, who ? "SAM     " : "ALEX    ", 8); S.hood = (uint8_t)(who ? 1 : 0); S.who = who ? 2u : 1u;   /* two people: names overhead, a red hood */
+    memcpy(S.pname, run ? "        " : who ? "SAM     " : "ALEX    ", 8); S.hood = (uint8_t)(who ? 1 : 0); S.who = who ? 2u : 1u;   /* two people: names overhead, a red hood */
     input_t in = {0};
     int joined = -1, bx = 0, bz = 0, gy = 0;
     for (int f = 0; f < 4000; f++) {
+        if (!who && in_world && coop_mode() == COOP_OFF && run) coop_open();
         if (!who && in_world && coop_mode() == COOP_OFF) {
             int hx = (int)floorf(P.x), hz = (int)floorf(P.z); gy = height_at(hx, hz);
             for (int dx = -1; dx <= 9; dx++) for (int dz = -5; dz <= 5; dz++) { set_block(hx + dx, gy, hz + dz, GRASS); for (int y = 1; y < 6; y++) if (get(hx + dx, gy + y, hz + dz) != AIR) set_block(hx + dx, gy + y, hz + dz, AIR); }
+            set_block(hx + 4, gy + 1, hz - 3, LOG); set_block(hx + 4, gy + 1, hz + 3, LOG); set_block(hx + 4, gy + 2, hz - 3, LOG);      /* the wall two are building, one high: the friend shows over it */
+            for (int dx = 5; dx <= 7; dx++) { set_block(hx + dx, gy + 1, hz - 3, PLANKS); set_block(hx + dx, gy + 2, hz - 3, dx == 6 ? GLASS : PLANKS); }
+            set_block(hx + 3, gy + 1, hz - 3, TORCH); set_block(hx + 3, gy + 1, hz + 3, TABLE); set_block(hx + 3, gy + 2, hz + 3, TORCH);
+            static const int fl[6][2] = {{1, -2}, {2, -4}, {0, 3}, {2, 4}, {5, 4}, {6, -5}};
+            for (int i = 0; i < 6; i++) set_block(hx + fl[i][0], gy + 1, hz + fl[i][1], (uint8_t)(FLOWER_R + (i & 3)));
             coop_open();
         }
         if (who && f == 5) { chosen_seed = 7; start_world(-1, MODE_SURVIVAL); coop_seek(); }
         if (who && coop_mode() == COOP_SEEK && coop_found()) coop_ask(0);
         if (!who && coop_asked()) { coop_answer(true); }
-        if (!who && joined >= 0) toast_clear();
+        if (joined >= 0) toast_clear();
         float ox, oy, oz, ow;
         bool both = in_world && coop_peer(&ox, &oy, &oz, &ow);
         if (who && coop_mode() != COOP_GUEST) both = false;
-        if (both && joined < 0) { joined = f; bx = (int)floorf(who ? ox : P.x); bz = (int)floorf(who ? oz : P.z); gy = height_at(bx, bz); memset(P.inv, 0, sizeof P.inv); P.inv[0] = (slot_t){who ? COBBLE : PLANKS, 60, 0}; P.sel = 0; }
+        if (both && joined < 0) { joined = f; bx = (int)floorf(who ? ox : P.x); bz = (int)floorf(who ? oz : P.z); gy = height_at(bx, bz); memset(P.inv, 0, sizeof P.inv); P.inv[0] = (slot_t){who ? COBBLE : PLANKS, 40, 0}; P.inv[1] = (slot_t){TORCH, 12, 0}; P.inv[2] = (slot_t){I_PICK3, 1, 250}; P.sel = 0; }
         if (joined >= 0) {
-            int t = f - joined - 30, side = who ? 1 : -1;
-            if (who) {                                   /* the friend: walks to the wall, crosses in front, comes back */
-                static const float k[][3] = {{0, 4.0f, 3.5f}, {50, 4.0f, 1.2f}, {70, 4.0f, 1.2f}, {105, 3.2f, -2.2f}, {120, 3.2f, -2.2f}, {150, 4.6f, 1.0f}, {165, 3.0f, 0.2f}, {200, 4.5f, 2.0f}};
-                int n = 0; while (n < 6 && t >= k[n + 1][0]) n++;
-                float u = ((float)t - k[n][0]) / (k[n + 1][0] - k[n][0]); if (u < 0) u = 0; if (u > 1) u = 1;
-                float dx = k[n + 1][1] - k[n][1], dz = k[n + 1][2] - k[n][2];
-                P.x = (float)bx + k[n][1] + dx * u; P.z = (float)bz + k[n][2] + dz * u; P.y = (float)gy + 1; P.vy = 0;
-                if (u > 0 && u < 1 && (dx != 0 || dz != 0)) { P.yaw = atan2f(dz, dx); P.pitch = 0; }
-                else aim_to((float)bx + 6.5f, (float)gy + 1.8f, (float)bz + 0.5f + (float)side * 1.2f, 0.15f);
-            } else {                                     /* the host strolls a little, looking at the wall */
-                float w = t < 0 ? 0 : sinf((float)t * 0.035f);
-                P.x = (float)bx + 0.5f + 0.5f * w; P.z = (float)bz - 0.5f - 0.7f * w; P.y = (float)gy + 1; P.vy = 0;
-                aim_to((float)bx + 6.5f, (float)gy + 1.8f, (float)bz + 0.5f + (float)side * 1.2f, 0.15f);
+            int t = f - joined - 30; P.hp = 20; P.food = 20; P.sel = 0;
+            const float Y = (float)gy + 1;
+            if (!who) toast_clear();
+            if (run) {                                   /* both run the same way over open land: the friend stays ahead and to the side, once turning back to you */
+                static float open_yaw, lx, lz, hx = 1, hz = 0;
+                if (t == -30) {
+                    float best = 1e9f;                   /* the most open heading: fewest trees and steps over 30 blocks */
+                    for (int i = 0; i < 24; i++) {
+                        float ang = 0.2618f * (float)i, c = 0; int last = height_at(bx, bz);
+                        for (int d = 2; d <= 30; d++) for (int q = -2; q <= 2; q += 2) {
+                            int x = bx + (int)floorf(cosf(ang) * d - sinf(ang) * q), z = bz + (int)floorf(sinf(ang) * d + cosf(ang) * q), h = height_at(x, z), top = get(x, h, z);
+                            for (int y = h + 1; y < h + 6; y++) if (get(x, y, z) == LOG || get(x, y, z) == LEAVES) c += 3.0f;
+                            c += (top == LOG || top == LEAVES ? 8.0f : 0.0f) + (top == WATER ? 6.0f : 0.0f);
+                            if (!q) { c += (float)abs(h - last); last = h; }
+                        }
+                        if (c < best) { best = c; open_yaw = ang; }
+                    }
+                    P.yaw = open_yaw; lx = ox; lz = oz; hx = 1; hz = 0;
+                    if (who) { P.x = ox + 4.0f; P.z = oz + 1.5f; P.y = oy; hx = cosf(open_yaw); hz = sinf(open_yaw); }
+                }
+                if (who && both) {
+                    float dx = ox - lx, dz = oz - lz, d = sqrtf(dx * dx + dz * dz), w = (float)(t + 30); lx = ox; lz = oz;
+                    if (d > 0.01f && d < 1.0f) { hx += (dx / d - hx) * 0.08f; hz += (dz / d - hz) * 0.08f; }
+                    float side = 2.0f + 0.6f * sinf(w * 0.035f), tx = ox + hx * 2.4f - hz * side, tz = oz + hz * 2.4f + hx * side;
+                    float px = P.x, pz = P.z; P.x += (tx - P.x) * 0.12f; P.z += (tz - P.z) * 0.12f;
+                    float g = (float)height_at((int)floorf(P.x), (int)floorf(P.z)) + 1;
+                    P.y += (g - P.y) * (g > P.y ? 0.35f : 0.2f); P.vy = 0;
+                    if (t >= 62 && t < 86) { aim_to(ox, oy + 1.4f, oz, 0.22f); if (t >= 68 && t < 82) P.y += 0.35f * sinf((float)(t - 68) * (3.14159f / 14.0f)); }
+                    else { aim_to(P.x + (P.x - px) * 30, P.y + 1.3f, P.z + (P.z - pz) * 30, 0.14f); }
+                } else if (!who) {
+                    run_step(open_yaw + 0.1f * sinf((float)(t + 30) * 0.025f), 0.165f);
+                    P.pitch = 0;
+                    static eye_t cam; static float gs, cyaw;           /* the camera: close behind the two, then up and back so the land opens ahead */
+                    if (t == -30) { gs = P.y; cyaw = open_yaw; }
+                    gs += (P.y - gs) * 0.06f; cyaw += remainderf(P.yaw - cyaw, 6.2832f) * 0.04f;
+                    float u = (float)t / 150.0f; if (u < 0) u = 0; if (u > 1) u = 1; u = u * u * (3 - 2 * u);
+                    float back = 4.5f + 4.0f * u, up = 3.0f + 5.0f * u;
+                    eye_over = NULL; view_eye(&cam);
+                    cam.x = P.x - cosf(cyaw) * back - sinf(cyaw) * 0.8f; cam.z = P.z - sinf(cyaw) * back + cosf(cyaw) * 0.8f; cam.y = gs + up;
+                    cam.yaw = atan2f(P.z + sinf(cyaw) * 2.0f - cam.z, P.x + cosf(cyaw) * 2.0f - cam.x); cam.pitch = -0.38f - 0.14f * u;
+                    cam.me = true; cam.mx = P.x; cam.my = P.y; cam.mz = P.z; cam.myaw = P.yaw;
+                    eye_over = &cam;
+                }
+            } else if (who) {                                   /* the friend, as a person plays: turns, then walks the way they face; stops to look at a block and set it; turns to you, hops, goes back */
+                static const float go[][3] = {{14, 5.6f, 2.5f}, {66, 5.6f, 1.5f}, {136, 6.3f, 0.6f}, {150, 5.6f, 2.5f}, {190, 6.4f, 3.4f}};   /* from that frame: where they head */
+                static float x, z, v; static bool set;
+                if (!set) { set = true; x = 6.6f; z = 3.4f; }
+                int n = -1; while (n < 4 && t >= go[n + 1][0]) n++;
+                const float hx = n < 0 ? 0 : (float)bx + go[n][1] - ((float)bx + x), hz = n < 0 ? 0 : (float)bz + go[n][2] - ((float)bz + z), d = sqrtf(hx * hx + hz * hz);
+                bool walking = false;
+                if (d > 0.06f) {
+                    const float off = fabsf(remainderf(atan2f(hz, hx) - P.yaw, 6.2832f));
+                    float want = off > 0.6f ? 0.0f : 0.095f; if (want > d * 0.22f) want = d * 0.22f;      /* first the turn; slow into the stop */
+                    v += (want - v) * 0.3f; x += hx / d * v; z += hz / d * v; walking = true;
+                    aim_to((float)bx + x + hx / d * 4.0f, Y + 1.2f, (float)bz + z + hz / d * 4.0f, 0.2f);
+                } else v = 0;
+                P.x = (float)bx + x; P.z = (float)bz + z; P.vy = 0;
+                P.y = Y + (t >= 110 && t < 124 ? 0.6f * sinf((float)(t - 110) * (3.14159f / 14.0f)) : 0.0f);
+                if (!walking) {
+                    if (t >= 92 && t < 134) aim_to((float)bx + 1.2f, Y + 1.5f, (float)bz + 0.3f, 0.12f);   /* at you */
+                    else if (t < 70) aim_to((float)bx + 4.5f, Y + 0.6f, (float)bz + 2.5f, 0.14f);
+                    else if (t < 92) aim_to((float)bx + 4.5f, Y + 0.6f, (float)bz + 1.5f, 0.14f);
+                    else if (t < 182) aim_to((float)bx + 4.5f, Y + 1.6f, (float)bz + 2.5f, 0.14f);
+                    else aim_to((float)bx + 4.0f, Y + 1.2f, (float)bz - 0.5f, 0.05f);                      /* a look along the wall */
+                }
+                if (t == 52) { set_block(bx + 4, gy + 1, bz + 2, COBBLE); P.push_t = 10; }
+                if (t == 86) { set_block(bx + 4, gy + 1, bz + 1, COBBLE); P.push_t = 10; }
+                if (t == 176) { set_block(bx + 4, gy + 2, bz + 2, COBBLE); P.push_t = 10; }
+            } else {                                     /* you: two planks onto the wall, a look at your friend, one more */
+                static const int cell[4][2] = {{1, -2}, {1, -1}, {1, 0}, {2, -2}};
+                static const int from[4] = {38, 62, 84, 140};
+                static int k_done = 0;
+                float w = (float)(t < 0 ? 0 : t);
+                float go = ((float)t - 100.0f) / 24.0f; if (go < 0) go = 0; if (go > 1) go = 1;          /* then you walk up to the wall */
+                const float idle = w < 82 ? w : 82;          /* a little footwork from inside your head; still once they see you */
+                P.x = (float)bx + 0.6f + 0.3f * sinf(idle * 0.021f) + 1.9f * go; P.z = (float)bz + 0.4f - 0.5f * sinf(idle * 0.017f); P.y = Y; P.vy = 0;
+                if (k_done < 4 && t >= from[k_done]) {
+                    float tx = (float)(bx + 4) + 0.5f, ty = (float)(gy + cell[k_done][0]) - 0.02f, tz = (float)(bz + cell[k_done][1]) + 0.5f;
+                    aim_to(tx, ty, tz, 0.22f);
+                    if (aim_off(tx, ty, tz) < 0.045f) { in.held = in.pressed = BTN_L; k_done++; }
+                } else if (t >= 98 && t < 132 && both) aim_to(ox, oy + 1.3f, oz, 0.11f);
+                else aim_to((float)bx + 4.0f, Y + 1.1f, (float)bz - 0.2f, 0.08f);
             }
-            int i = t > 30 ? (t - 30) / 12 : -1;
-            if (i >= 0 && i < 8 && (t - 30) % 12 == 0) {
-                set_block(bx + 6, gy + 1 + i / 4, bz + side * (i % 4) + (who ? 0 : 0), who ? COBBLE : PLANKS);
-                P.push_t = 10;
+        }
+        if (!who && !run && joined >= 0) {
+            static eye_t cam; const int t = f - joined - 30;
+            eye_over = NULL; render_cap_nohud = false;
+            if (t > 82) {
+                toast_clear(); render_cap_nohud = true;              /* outside your head there are no bars or aim */
+                float u = (float)(t - 82) / 42.0f; if (u > 1) u = 1; u = u * u * (3 - 2 * u);
+                view_eye(&cam);
+                const float ex = (float)bx - 1.2f, ey = (float)gy + 4.6f, ez = (float)bz + 5.6f, tx = (float)bx + 3.4f, tz = (float)bz + 0.3f;
+                cam.x += (ex - cam.x) * u; cam.y += (ey - cam.y) * u; cam.z += (ez - cam.z) * u;
+                cam.yaw += remainderf(atan2f(tz - ez, tx - ex) - cam.yaw, 6.2832f) * u;
+                cam.pitch += (atan2f((float)gy + 1.8f - ey, sqrtf((tx - ex) * (tx - ex) + (tz - ez) * (tz - ez))) - cam.pitch) * u;
+                cam.me = u > 0.2f; cam.mx = P.x; cam.my = P.y; cam.mz = P.z; cam.myaw = P.yaw;
+                eye_over = &cam;
             }
         }
         runner_step(in);
-        if (!who && getenv("CLIPS_SUN") && f % 30 == 0 && both) fprintf(stderr, "f%d me %.1f %.1f %.1f yaw %.2f peer %.1f %.1f %.1f\n", f, (double)P.x, (double)P.y, (double)P.z, (double)P.yaw, (double)ox, (double)oy, (double)oz);
+        in.held = in.pressed = 0;                             /* one press per block: held, it retries and beeps */
         if (!who && joined >= 0 && f - joined >= 30) { grab(); if (f - joined - 30 >= frames) break; }
         if (who && joined >= 0 && f - joined >= frames + 90) break;
         usleep(20000);
     }
     if (who) _exit(0);
     fclose(out); waitpid(kid, NULL, 0);
-    fprintf(stderr, "coop: joined at %d\n", joined);
+    int built = 0; for (int dz = -2; dz <= 2; dz++) built += get(bx + 4, gy + 1, bz + dz) != AIR;
+    if (run) fprintf(stderr, "run: joined at %d, ran to %.0f %.0f\n", joined, (double)P.x, (double)P.z);
+    else fprintf(stderr, "coop: joined at %d, wall %d of 5\n", joined, built);
     return joined >= 0 ? 0 : 3;
 }
 #endif
@@ -903,13 +1063,14 @@ int main(int argc, char **argv)
     if (!strcmp(scene, "hunter_night")) return scene_hunter(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242);
     if (!strcmp(scene, "craft")) return scene_craft(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242);
 #ifdef LK_COOP
-    if (!strcmp(scene, "coop")) return scene_coop(frames);
+    if (!strcmp(scene, "coop")) return scene_coop(frames, false);
+    if (!strcmp(scene, "run")) return scene_coop(frames, true);
 #endif
     if (!strcmp(scene, "animals")) return scene_animals(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242);
     if (!strcmp(scene, "torch")) return scene_torch(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242);
+    if (!strcmp(scene, "home")) return scene_home(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242);
     if (!strcmp(scene, "dig")) return scene_dig(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242);
     if (!strcmp(scene, "hunt_food")) return scene_hunt_food(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242);
-    if (!strcmp(scene, "flight")) return scene_flight(frames, argc > 4 ? (uint32_t)atoi(argv[4]) : 4242);
     if (!strcmp(scene, "title")) return scene_title(frames);
     if (!strcmp(scene, "card")) return scene_card(frames, argc > 4 ? argv[4] : "", argc > 5 ? argv[5] : "", argc > 6 && !strcmp(argv[6], "black"));
     const bool vista = !strcmp(scene, "vista_turn"), night = !strcmp(scene, "night_torches"), one = !strcmp(scene, "showreel_oneshot"), flow = !strcmp(scene, "showreel_flow"), reel = !strcmp(scene, "showreel") || one || flow;
@@ -1127,6 +1288,7 @@ int main(int argc, char **argv)
                 for (int i = 0; i < 60; i++) { P.vy = 0; P.vx = P.vz = 0; P.fall_top = P.y; P.yaw = one ? lyaw0 : auyaw; if (one) P.pitch = SKY; at_hour(1.0f); input_t zi = {0}; runner_step(zi); toast_clear(); }
                 au_ok = sky_aurora(); if (getenv("CLIPS_SUN")) fprintf(stderr, "wet %d space %d tod %u aurora %d lat %d day %d at %.1f %.1f ground %d\n", climate_wet(), (int)mood.space, (unsigned)M.tod, au_ok, climate_lat((int)P.z), day, (double)P.x, (double)P.z, gh2);
             }
+            if (t >= TA && t < T1) M.tod += (uint32_t)(f - (int)(TA * 30));   /* the night clock runs: the curtains shimmer and drift as in play */
             if (t >= TA && t < T1) {                            /* the aurora: the eye tilts up to the curtains, eased */
                 float u = (t - TA) / (T1 - TA); u = u * u * u * (u * (u * 6 - 15) + 10);
                 if (one) { float v = (t - TA) / (T1 - TA), w = sm((v - 0.3f) / 0.7f), dn = sm(v / 0.55f);     /* down first (the back to the pole), then the pan round to the curtains */
