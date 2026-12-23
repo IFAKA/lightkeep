@@ -3843,10 +3843,18 @@ static void boat_face(uint16_t *fb, int y0, int y1, const float p[4][3], int fac
         if (xb > (float)(VX + LK_VIEW_W)) xb = (float)(VX + LK_VIEW_W);
         int x = (int)(xa + 0.5f), end = (int)(xb + 0.5f);
         float sx = ((float)x + 0.5f - (float)VX) * dsx - cam.th, sy = (1.0f - (yc - (float)VY) / (LK_VIEW_H * 0.5f)) * cam.tv;
-        for (; x < end; x++, sx += dsx) {
-            float den = N[0] * sx + N[1] * sy + N[2], iz = den != 0 ? 1.0f / den : 0;
-            int u = (int)((A[0] * sx + A[1] * sy + A[2]) * iz * len1), v = (int)((B[0] * sx + B[1] * sy + B[2]) * iz * len2 + (face == 1 ? 0.0f : 1.2f));   /* (a low wall takes in the plank's dark joint) */
-            fb[y * SCREEN_W + x] = lut[(v & 7) << 3 | (u & 7)];
+        const float nr = N[1] * sy + N[2], ar = A[1] * sy + A[2], br = B[1] * sy + B[2], up = face == 1 ? 0.0f : 1.2f;   /* (a low wall takes in the plank's dark joint) */
+        float den = N[0] * sx + nr, iz = den != 0 ? 1.0f / den : 0;
+        int u = (int)((A[0] * sx + ar) * iz * len1 * 65536.0f), v = (int)(((B[0] * sx + br) * iz * len2 + up) * 65536.0f);
+        uint16_t *out = fb + y * SCREEN_W;
+        while (x < end) {                                      /* exact every 16 pixels, stepped between: a division a pixel was too slow on the board */
+            int run = end - x > 16 ? 16 : end - x;
+            sx += dsx * (float)run;
+            den = N[0] * sx + nr; iz = den != 0 ? 1.0f / den : 0;
+            const int u1 = (int)((A[0] * sx + ar) * iz * len1 * 65536.0f), v1 = (int)(((B[0] * sx + br) * iz * len2 + up) * 65536.0f);
+            const int du = run == 16 ? (u1 - u) >> 4 : (u1 - u) / run, dv = run == 16 ? (v1 - v) >> 4 : (v1 - v) / run;
+            for (; run; run--, x++, u += du, v += dv) out[x] = lut[(v >> 13 & 56) | (u >> 16 & 7)];
+            u = u1; v = v1;
         }
     }
 }
