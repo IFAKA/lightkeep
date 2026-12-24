@@ -457,29 +457,49 @@ static void peer_name(uint16_t *fb)                        /* the other one's na
 }
 #endif
 
-/* One face: 8x8 colours on the parallelogram from (ox, oy) with edges u and v (ux * vy - uy * vx > 0), lit k/256;
- * a texel whose mask bit is off is a hole. Filled by runs along each row. */
 static int hand_light = 32;                                /* the sleep fade, on the hand as on the view */
+/* How many steps of s a value v (in 4ths of det's cells) takes to leave its cell (at det wide): at least 1. */
+static inline int cell_left(int v, int s, int cell, int det)
+{
+    if (s > 0) return ((cell + 1) * det - v + s - 1) / s;
+    return s < 0 ? (v - cell * det) / -s + 1 : SCREEN_W;
+}
+
+/* One face: 8x8 colours on the parallelogram from (ox, oy) with edges u and v (ux * vy - uy * vx > 0), lit k/256;
+ * a texel whose mask bit is off is a hole. Filled by runs: divisions only where a
+ * texel starts, not for each pixel (the hand was 23% of a walking frame). */
 static void hand_face(uint16_t *fb, int ox, int oy, int ux, int uy, int vx, int vy, const uint16_t tx[64], uint64_t mask, int k)
 {
-    int det = ux * vy - uy * vx;
+    const rect_t cl = clip;
+    const int det = ux * vy - uy * vx, sa = 8 * vy, sb = -8 * uy, lit = (k >> 3) * hand_light >> 5;
     int x0 = ox + (ux < 0 ? ux : 0) + (vx < 0 ? vx : 0), x1 = ox + (ux > 0 ? ux : 0) + (vx > 0 ? vx : 0);
     int y0 = oy + (uy < 0 ? uy : 0) + (vy < 0 ? vy : 0), y1 = oy + (uy > 0 ? uy : 0) + (vy > 0 ? vy : 0);
     if (x0 < VX) x0 = VX;
+    if (x0 < cl.x) x0 = cl.x;
+    if (y0 < VY) y0 = VY;
+    if (y0 < cl.y) y0 = cl.y;
     if (x1 > HAND_R) x1 = HAND_R;
+    if (x1 > cl.x + cl.w) x1 = cl.x + cl.w;
     if (y1 > HAND_B) y1 = HAND_B;
-    for (int y = y0 < VY ? VY : y0; y < y1; y++) {
-        int px = 2 * (x0 - ox) + 1, py = 2 * (y - oy) + 1;          /* the pixel's centre, doubled */
-        int a = px * vy - py * vx, b = ux * py - uy * px, from = x0, was = -1;
-        for (int x = x0; x <= x1; x++, a += 2 * vy, b -= 2 * uy) {
-            int at = -1;
-            if (x < x1 && a >= 0 && a < 2 * det && b >= 0 && b < 2 * det) {
-                at = (b * 4 / det) * 8 + a * 4 / det;
-                if (!(mask >> at & 1)) at = -1;
-            }
-            if (at == was) continue;
-            if (was >= 0) ui_fill(fb, from, y, x - from, 1, scale565(tx[was], (k >> 3) * hand_light >> 5));
-            from = x; was = at;
+    if (y1 > cl.y + cl.h) y1 = cl.y + cl.h;
+    if (x0 >= x1 || y0 >= y1) return;
+    uint16_t c[64];
+    for (int i = 0; i < 64; i++) c[i] = scale565(tx[i], lit);
+    for (int y = y0; y < y1; y++) {
+        const int px = 2 * (x0 - ox) + 1, py = 2 * (y - oy) + 1;    /* the pixel's centre, doubled */
+        int a = 4 * (px * vy - py * vx), b = 4 * (ux * py - uy * px), x = x0;   /* 0 to 8 det across the face */
+        while (x < x1 && ((unsigned)a >= (unsigned)(8 * det) || (unsigned)b >= (unsigned)(8 * det))) x++, a += sa, b += sb;
+        if (x >= x1) continue;
+        int i = a / det, j = b / det, na = cell_left(a, sa, i, det), nb = cell_left(b, sb, j, det);   /* the texel, and the pixels left in it */
+        uint16_t *row = fb + y * SCREEN_W;
+        for (;;) {                                         /* a texel's run; a pixel's step is under one texel */
+            const int n = na < nb ? na : nb, end = x + n < x1 ? x + n : x1, at = j * 8 + i;
+            if (mask >> at & 1) { const uint16_t cc = c[at]; g_gfx.px += (uint32_t)(end - x); for (; x < end; x++) row[x] = cc; }
+            x = end;
+            if (x >= x1) break;
+            a += n * sa; b += n * sb;
+            if (!(na -= n)) { i += sa > 0 ? 1 : -1; if ((unsigned)i > 7) break; na = cell_left(a, sa, i, det); }
+            if (!(nb -= n)) { j += sb > 0 ? 1 : -1; if ((unsigned)j > 7) break; nb = cell_left(b, sb, j, det); }
         }
     }
 }
