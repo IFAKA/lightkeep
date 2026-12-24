@@ -1,7 +1,7 @@
 # How LIGHTKEEP runs a 3D block world at 30 fps on a Raspberry Pi Pico 2
 
 A guide for any project on a small chip (RP2350, ESP32, STM32, any Cortex-M with an SPI screen).
-Every number below was measured; the full log of 456 tries, kept and rejected.
+Every number below was measured; the log of more than 450 tries, kept and rejected.
 
 ## The budget
 - Chip: RP2350, 2 Cortex-M33 cores, 520 KB SRAM, program in external QSPI flash behind a 16 KB cache.
@@ -16,6 +16,8 @@ Every number below was measured; the full log of 456 tries, kept and rejected.
 | Typical frame (p50) | 31.5 ms | 28.6 ms |
 
 The first model estimate, with all code run from flash, was 2.3-3.9 fps.
+
+The "Now" column is board run 24 (2026-12-20). Later changes are under "Since board run 24".
 
 ## The method (it matters more than any single trick)
 1. **Measure on a model first, then the board once.** QEMU plus an instruction counter gives exact numbers, with no
@@ -46,6 +48,19 @@ The first model estimate, with all code run from flash, was 2.3-3.9 fps.
 
 The pattern behind 5-9: **a frame budget is broken by spikes, not by the average.** Any job that can wait one frame is
 cut into slices and given a turn.
+
+## Since board run 24
+
+| Change | Measured on | Before → after |
+|---|---|---|
+| Arm builds use `-ffast-math`, except 3 files whose rounding must not change | Board, night, 60 s | p99 32.9 → 32.1 ms; frames over 10 → 2 of 1,801 |
+| 3 more view functions run from SRAM (`smooth_rows`, `cl_corners`, `cl_look`) | Board, scripted bench | frames over 8 → 4 of 599 |
+| 4 more busy functions run from SRAM (sound, far view, screen send) | Board, scripted bench | frames over 4 → 1 of 599 |
+| Held item drawn by runs of a texel, no division at each pixel | Model, walking at 2x speed | frames over 4.6% → 0.5% |
+| Boat drawn from ready pictures, not live 3D | Model, riding at 2x speed | frames over 27.6% → 8.2% |
+| Boat pictures kept as shared 16x16 tiles | Model, riding at 2x speed | flash 368,640 → 52,480 bytes; frames over 8.1% → 7.3% |
+
+Riding the boat is the slowest case left: 7.3% of frames over 33.3 ms on the model, not yet measured on the board.
 
 ## Tried and dropped
 
