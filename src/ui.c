@@ -369,7 +369,7 @@ static void hand_offset(int *dx, int *dy)
     }
     if (P.eat_t) {                                         /* eating: up to the face, chewing */
         float p = fsin((float)(10 - P.eat_t) * (PI_F / 10));
-        *dx = (int)(-70.0f * p); *dy = (int)(-24.0f * p) + (P.eat_t & 2 ? 3 : 0);
+        *dx = (int)(-70.0f * p); *dy = (int)(-52.0f * p) + (P.eat_t & 2 ? 3 : 0);
     }
     if (S.motion) return;
     float s = fsin(P.bob);
@@ -377,11 +377,14 @@ static void hand_offset(int *dx, int *dy)
     *dy += (int)(3.0f * (s < 0 ? -s : s)) - (int)(P.bob_y * 40.0f);
 }
 
+/* What the hand shows: while eating, the food, though that was the last one. */
+static int hand_id(void) { return P.eat_t ? P.eat_id : P.inv[P.sel].n ? P.inv[P.sel].id : 0; }
+
 uint32_t hand_sig(void)
 {
     int dx, dy;
     hand_offset(&dx, &dy);
-    return ((uint32_t)(dx + 64) * 128 + (uint32_t)(dy + 64)) * 256 + (uint32_t)(P.inv[P.sel].n ? P.inv[P.sel].id : 0) + 1;
+    return ((uint32_t)(dx + 64) * 128 + (uint32_t)(dy + 64)) * 256 + (uint32_t)hand_id() + 1;
 }
 
 /* A line from (tx, ty) to (ex, ey), hanging sag pixels at its middle, clipped to the view. */
@@ -483,7 +486,7 @@ static void hand_face(uint16_t *fb, int ox, int oy, int ux, int uy, int vx, int 
 
 static void hand_draw(uint16_t *fb)
 {
-    int dx, dy, a, id = P.inv[P.sel].n ? P.inv[P.sel].id : 0;
+    int dx, dy, a, id = hand_id();
     uint16_t tx[64], m, h;
     uint64_t mask = ~(uint64_t)0;
     hand_offset(&dx, &dy);

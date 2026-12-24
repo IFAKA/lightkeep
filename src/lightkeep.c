@@ -1071,6 +1071,7 @@ static void eat(void)
     P.food += items[s->id].food;
     if (P.food > 20) P.food = 20;
     tally_spent(s->id, 1); trail(TK_EAT, s->id);
+    P.eat_id = s->id;
     if (--s->n == 0) s->id = 0;
     sfx(SFX_EAT);
     P.eat_t = 10;                                          /* the hand brings it up */
