@@ -104,6 +104,7 @@ void raft_ride(float tx, float tz)
     P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k;
 #ifdef LK_AUTO_RAFT                                            /* (scenes: the streaming cost of the raft's speed) glide at a fixed height over any ground */
     P.x += P.vx; P.z += P.vz; raft.x = P.x; raft.z = P.z;
+    if (P.vx * P.vx + P.vz * P.vz > 1e-6f) raft.yaw = atan2f(P.vz, P.vx);   /* (the boat turns with the ride, as in play) */
     { int y = WH - 1; while (y > 1 && get(ffloor(P.x), y, ffloor(P.z)) == AIR) y--; float ty = (float)y + 4.0f; raft.y += (ty - raft.y) * 0.3f; }   /* (4 blocks over the ground) */
     P.y = raft.y; P.vy = 0; P.on_ground = true; P.hop = false; P.fall_top = P.y;
     return;
