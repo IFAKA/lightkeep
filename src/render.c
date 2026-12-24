@@ -3819,6 +3819,33 @@ int fade_scale(int k)
     return s * s * (96 - 2 * s) >> 10;                     /* smooth-step: eases out of the light and into it */
 }
 
+/* How many pixels from v (16.16 texels, a step d each) until it leaves its tile: at least 1. */
+static inline int tile_left(int32_t v, int32_t d)
+{
+    const int32_t in = v & (BOAT_TILE * 65536 - 1);
+    return d > 0 ? (BOAT_TILE * 65536 - 1 - in) / d + 1 : d < 0 ? in / -d + 1 : SCREEN_W;
+}
+
+/* One row of the boat's flat picture: n pixels from texel (u forward, w sideways, 16.16), a step (du, dw) each; a tile's stretch at a time. */
+static void boat_row(uint16_t *out, int n, const uint16_t *map, const uint16_t *lut, int32_t u, int32_t w, int32_t du, int32_t dw)
+{
+    while (n > 0) {
+        if (w < 0) { w = ~w; dw = -dw; }                   /* the other side is the mirror */
+        const unsigned f0 = (unsigned)u / (BOAT_TILE * 65536u), s0 = (unsigned)w / (BOAT_TILE * 65536u);
+        const int a = tile_left(u, du), b = tile_left(w, dw);
+        const int id = f0 < BOAT_TW / BOAT_TILE && s0 < BOAT_TH / BOAT_TILE ? map[f0 * (BOAT_TH / BOAT_TILE) + s0] : 0;   /* (rounding can end a row a hair outside) */
+        int run = a < b ? a : b;
+        if (run > n) run = n;
+        n -= run;
+        if (!id) { u += run * du; w += run * dw; out += run; continue; }   /* tile 0 is empty */
+        for (const uint8_t *tile = boat_tile[id]; run > 0; run--, out++, u += du, w += dw) {
+            const unsigned s = (unsigned)w >> 16, f = (unsigned)u >> 16;
+            const int c = tile[(f % BOAT_TILE) * (BOAT_TILE / 2) + s % BOAT_TILE / 2] >> ((s & 1) * 4) & 15;
+            if (c) *out = lut[c];
+        }
+    }
+}
+
 /* The boat: a real hull in the world (floor, four walls, two oars), filled face by face over the finished view. It floats only on deep water with no land
    within 1.3 blocks, so nothing stands between its rider and it; seen from further off it is drawn only if its middle is in sight. */
 void view_boat(uint16_t *fb, int y0, int y1)   /* the boat you sit in: a flat picture under your eye, one step along it a pixel */
@@ -3826,7 +3853,7 @@ void view_boat(uint16_t *fb, int y0, int y1)   /* the boat you sit in: a flat pi
     if (raft.on != RAFT_RIDING || cam.map) return;
     const float bx = fcos(raft.yaw), bz = fsin(raft.yaw);
     const int str = (int)floorf(raft_stroke() * 0.8f * (BOAT_STR / 6.2831853f)) % BOAT_STR;   /* a stroke in 8 blocks */
-    const uint8_t *art = boat_in[str < 0 ? str + BOAT_STR : str];
+    const uint16_t *map = boat_map[str < 0 ? str + BOAT_STR : str];
     int lv = light_at(ffloor(raft.x), ffloor(raft.y + 0.5f), ffloor(raft.z)), l = lk[lv]; if (lv > 0 && l < 18) l = 18;
     if (wet_k < 256 && lv >= sky_S) l = l * wet_k >> 8;
     const uint16_t *tint = lv <= 0 ? dark_add : sun_warm && sun_L[1] > 0.25f ? sun_add : moon_add;
@@ -3853,11 +3880,7 @@ void view_boat(uint16_t *fb, int y0, int y1)   /* the boat you sit in: a flat pi
         int32_t u = (int32_t)((f0 + fd * (float)x - BOAT_TF0) * (BOAT_TRES * 65536.0f)), w = (int32_t)((s0 + sd * (float)x) * (BOAT_TRES * 65536.0f));
         const int32_t du = (int32_t)(fd * (BOAT_TRES * 65536.0f)), dw = (int32_t)(sd * (BOAT_TRES * 65536.0f));
         uint16_t *out = fb + y * SCREEN_W + VX;
-        for (int i = x; i < end; i++, u += du, w += dw) {
-            const int32_t m = w >> 31;                         /* the other side is the mirror */
-            const int n = ((w ^ m) >> 16) * BOAT_TW + (u >> 16), c = art[n >> 1] >> ((n & 1) * 4) & 15;
-            if (c) out[i] = lut[c];
-        }
+        boat_row(out + x, end - x, map, lut, u, w, du, dw);
     }
 }
 

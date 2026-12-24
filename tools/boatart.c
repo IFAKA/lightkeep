@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 typedef struct { float f0, f1, s0, s1, h0, h1; int wood; } box_t;   /* along, across, up; wood 1 darker, 2 an oar */
 static box_t box[64]; static int nbox;
 static void add(float f0, float f1, float s0, float s1, float h0, float h1, int wood) { box[nbox++] = (box_t){f0, f1, s0, s1, h0, h1, wood}; }
@@ -63,12 +64,19 @@ static int far_code(int k) { if (!k) return 0; int best = 0; for (int i = 1; i <
 #define OH 28
 #define OSW 3.6f
 /* Inside: you never move in the boat, so what you see is one flat picture of (forward, sideways) per unit below your eye; the game
- * lays it under you like a floor, exact at every turn and look. Half is kept (the hull and both oars mirror). 4 bits a texel. */
+ * lays it under you like a floor, exact at every turn and look. Half is kept (the hull and both oars mirror). 4 bits a texel.
+ * The strokes share most of it, so it is kept as TS x TS tiles, each different one once, and a map of tile numbers a stroke.
+ * Both run sideways first, as a screen row crosses the boat you face along: neighbour pixels are neighbour bytes of flash. */
 #define TW 640
 #define TH 192
 #define TRES 128
 #define TF0 (-2.0f)
 #define IN_STR 6
+#ifndef TS
+#define TS 16
+#endif
+static uint8_t tile[IN_STR * TH * TW / (TS * TS) + 1][TS * TS / 2]; static int ntile = 1;   /* tile 0 is empty */
+static uint16_t map[IN_STR][TW / TS][TH / TS];
 int main(int argc, char **argv)
 {
     FILE *f = fopen("src/boat_art.h", "w");
@@ -96,21 +104,30 @@ int main(int argc, char **argv)
     }
     fprintf(f, "};\n");
     fprintf(f, "#define BOAT_TW %d\n#define BOAT_TH %d\n#define BOAT_TRES %d\n#define BOAT_TF0 (%.1ff)\n#define BOAT_STR %d\n", TW, TH, TRES, TF0, IN_STR);
-    fprintf(f, "static const uint8_t boat_in[BOAT_STR][BOAT_TH * BOAT_TW / 2] = {   /* [stroke][sideways][forward]; low half first; 0 nothing */\n");
     for (int s = 0; s < IN_STR; s++) {
         hull(s * 2 * 3.14159265f / IN_STR);
-        fprintf(f, "{");
-        int low = 0;
-        for (int j = 0; j < TH; j++) for (int i = 0; i < TW; i++) {
-            float o[3] = {0, 0, 1.10f}, d[3] = {TF0 + (i + 0.5f) / TRES, (j + 0.5f) / TRES, -1.0f};
-            int c = code(cast(o, d));
-            if (i & 1) fprintf(f, "%d,%s", low | c << 4, (i / 2) % 40 == 39 ? "\n" : ""); else low = c;
+        for (int j = 0; j < TH; j += TS) for (int i = 0; i < TW; i += TS) {
+            uint8_t *t = tile[ntile]; int n = 0;
+            for (int k = 0; k < TS * TS; k++) {
+                float o[3] = {0, 0, 1.10f}, d[3] = {TF0 + (i + k / TS + 0.5f) / TRES, (j + k % TS + 0.5f) / TRES, -1.0f};
+                t[k / 2] |= (uint8_t)(code(cast(o, d)) << (k & 1) * 4);
+            }
+            for (; memcmp(tile[n], t, sizeof *tile); n++) ;
+            if (n == ntile) ntile++; else memset(t, 0, sizeof *tile);
+            map[s][i / TS][j / TS] = (uint16_t)n;
         }
+    }
+    fprintf(f, "#define BOAT_TILE %d\nstatic const uint16_t boat_map[BOAT_STR][BOAT_TW / BOAT_TILE * (BOAT_TH / BOAT_TILE)] = {   /* [stroke][forward][sideways]: the tile there */\n", TS);
+    for (int s = 0; s < IN_STR; s++) {
+        fprintf(f, "{");
+        for (int i = 0; i < TW / TS; i++) for (int j = 0; j < TH / TS; j++) fprintf(f, "%d,%s", map[s][i][j], j == TH / TS - 1 ? "\n" : "");
         fprintf(f, "},\n");
     }
+    fprintf(f, "};\nstatic const uint8_t boat_tile[%d][BOAT_TILE * BOAT_TILE / 2] = {   /* tile 0 is empty; two texels a byte; low half first; 0 nothing */\n", ntile);
+    for (int n = 0; n < ntile; n++) { fprintf(f, "{"); for (int k = 0; k < TS * TS / 2; k++) fprintf(f, "%d,", tile[n][k]); fprintf(f, "},\n"); }
     fprintf(f, "};\n");
     fclose(f);
-    printf("%d KB of flash\n", (IN_STR * TH * TW / 2 + 16 * OW * OH) / 1024);
+    printf("%d KB of flash\n", (ntile * TS * TS / 2 + (int)sizeof map + 16 * OW * OH) / 1024);
     (void)argc; (void)argv;
     return 0;
 }
