@@ -89,7 +89,7 @@
   .game .duo{grid-template-columns:minmax(0,1fr);gap:var(--s2);align-content:start}
   .game .duo .pnl{height:auto}
   .game .duo .vis{height:auto;aspect-ratio:4/3}
-  .game .g-answers .vis{width:min(100%,calc(28svh * 4 / 3));justify-self:center}
+  .game .g-answers .vis{width:min(100%,calc(22svh * 4 / 3));justify-self:center}
   .game .g-hero{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto auto;gap:var(--s3);align-content:start}
   .game .g-hero .copy{display:contents}
   .game .g-hero h1{order:0;font-size:64px}

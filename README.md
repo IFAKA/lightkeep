@@ -14,6 +14,9 @@ Trailer (45 s, every picture and game sound from the game itself; rebuild: `pyth
 <img src="docs/pics/title.png" width="320"> <img src="docs/pics/day.png" width="320">
 <img src="docs/pics/night.png" width="320"> <img src="docs/pics/view.png" width="320">
 
+You see land up to 224 blocks away in every direction (14 chunks of 16 blocks), by day in the open. The first 20 blocks are drawn
+in full; past that, from two coarse height maps of 1,568 bytes together ([how](https://lightkeep-teardown.vercel.app/how#c6)).
+
 On a real Pico 2, over one night: the slowest 1 frame in 100 took 32.9 ms (30 fps is 33.3 ms), with detail turned down to the lowest level ([how](docs/SPEED.md)). MIT license.
 
 ## Run it on your Mac
