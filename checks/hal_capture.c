@@ -202,7 +202,7 @@ static void capture(int s)
     idle(10);
     pin_hour = sc->hour; hover_on = false;
     place_scene(s);
-    hold(getenv("CAP_SETTLE") ? atoi(getenv("CAP_SETTLE")) : 200); toast_clear(); hold(4);
+    hold(getenv("CAP_SETTLE") ? atoi(getenv("CAP_SETTLE")) : s == 4 ? 1200 : 200); toast_clear(); hold(4);   /* (the vista: until the second far map is full and the haze open) */
     /* The game's own dirty rectangles. Over a stretch of still play most frames redraw nothing and a frame in which anything in the view moved
        (a creature, the water, a leaf's sway, the sun) redraws the whole view; a bar changing redraws that bar. Counted over 300 frames; the
        pass is the next frame after a quiet one in which a toast comes up (the game's own redraw of that strip). */

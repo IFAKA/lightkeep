@@ -155,7 +155,7 @@ const cutout: Draw = (g, t) => {
   const off = pan * 3.2, S = 22;
   for (let k = -1; k < 10; k++) { const i = Math.floor(off / S) + k; if (hs(i, 40) < 0.45) continue; const x = i * S - off, hgt = S + Math.floor(hs(i, 41) * 2) * 8, y = 100 - hgt; g.r(x, y, S - 2, hgt, P.sel); g.r(x, y, S - 2, 3, P.good); g.r(x, y + 3, S - 2, 1, P.text); for (let yy = y + 8; yy < 100; yy += 6) g.r(x, yy, S - 2, 1, P.edge); g.r(x + S - 4, y, 2, hgt, P.dark); }
   g.r(0, 100, PW, 8, P.dark);
-  g.tag('real blocks: 20', 40, 94, P.dark, P.good); g.tag('flat cutouts in haze: out to 56', 118, 30, P.dark, P.shout);
+  g.tag('real blocks: 20', 40, 94, P.dark, P.good); g.tag('flat cutouts in haze: out to 224', 118, 30, P.dark, P.shout);
 };
 
 /* 7. A camera that focuses on the cross: sharp there, soft at the edge */

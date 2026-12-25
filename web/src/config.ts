@@ -17,6 +17,8 @@ export const FACTS = {
   farGrid: 28,
   farCellBlocks: 4,
   farGridBytes: 784,
+  far2Blocks: 224,
+  far2CellBlocks: 16,
   torchBlocks: 13,
   shadowKeep: [150, 256] as const,
   rayGrid: [160, 120] as const,

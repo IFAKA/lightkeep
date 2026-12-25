@@ -6,9 +6,9 @@ import { depthBlocks } from '../lib/passes';
 /**
  * See far: one real frame from a hilltop (vista_far), wiped between "real blocks only" (every pixel the far view drew is
  * replaced by the haze above it, so the world ends in fog) and the whole frame. Three pins sit on the pixels whose
- * depth pass says 20, 40 and 56 blocks (found in the data, not placed by hand).
+ * depth pass says 20, 56, 100 and 200 blocks (found in the data, not placed by hand).
  */
-const TARGETS = [{ b: 20, x: 0.4 }, { b: 40, x: 0.78 }, { b: 56, x: 0.62 }];
+const TARGETS = [{ b: 20, x: 0.4 }, { b: 56, x: 0.62 }, { b: 100, x: 0.84 }, { b: 200, x: 0.5 }];
 const W = 320, H = 240;
 
 function nearOnly(fin: Pix, kind: Pix): HTMLCanvasElement {
@@ -17,8 +17,8 @@ function nearOnly(fin: Pix, kind: Pix): HTMLCanvasElement {
     let first = -1;
     for (let y = 0; y < H; y++) if (kind.d[(y * W + x) * 4] !== 0) { first = y; break; }
     if (first < 1) continue;
-    const s = ((first - 1) * W + x) * 4;
-    for (let y = first; y < H; y++) { const i = (y * W + x) * 4; if (kind.d[i] === 2) { o[i] = fin.d[s]; o[i + 1] = fin.d[s + 1]; o[i + 2] = fin.d[s + 2]; } }
+    const top = Math.max(0, first - 6), s = (top * W + x) * 4; // a few rows up: the kind pass is a lattice, so the rows just above may already show land
+    for (let y = top; y < H; y++) { const i = (y * W + x) * 4; if (y < first || kind.d[i] === 2) { o[i] = fin.d[s]; o[i + 1] = fin.d[s + 1]; o[i + 2] = fin.d[s + 2]; } }
   }
   return toCanvas({ w: W, h: H, d: o });
 }
@@ -33,7 +33,7 @@ export default async function init(stage: HTMLElement) {
   // pins: the ground pixel (not sky) whose depth is nearest the target, leaning toward a preferred x so the labels do not collide
   const pins = TARGETS.map((t) => {
     let best = -1, score = 1e9;
-    for (let y = 100; y < H - 30; y++) for (let x = 12; x < W - 12; x++) {
+    for (let y = 70; y < H - 30; y++) for (let x = 12; x < W - 12; x++) {
       const i = y * W + x, b = depthBlocks(depth, i); if (b === null || kind.d[i * 4] === 0) continue;
       const sc = Math.abs(b - t.b) * 4 + Math.abs(x - t.x * W) * 0.05;
       if (sc < score) { score = sc; best = i; }
@@ -44,7 +44,7 @@ export default async function init(stage: HTMLElement) {
   }).filter((p): p is { x: number; y: number; b: number } => !!p);
 
   let split = 0.28, mode: 'near' | 'then' = 'near';
-  const cv = h('canvas', { class: 'px', role: 'img', 'aria-label': 'One real frame from a hilltop. Left of the line: only real blocks, the world ends in haze. Right: the far view as drawn, out to 56 blocks.' });
+  const cv = h('canvas', { class: 'px', role: 'img', 'aria-label': 'One real frame from a hilltop. Left of the line: only real blocks, the world ends in haze. Right: the far view as drawn, out to 224 blocks.' });
   const div = h('div', { class: 'div', style: 'left:28%' });
   const tagL = h('span', { class: 'tag b', text: 'Without far view' }), tagR = h('span', { class: 'tag a', text: 'With far view' });
   const pinEls = pins.map((p) => h('span', { class: 'pin', style: `left:${((p.x + 0.5) / W) * 100}%;top:${((p.y + 0.5) / H) * 100}%` }, h('b', { text: `${p.b} blocks` }), h('i')));
@@ -61,9 +61,9 @@ export default async function init(stage: HTMLElement) {
   mb('near', 'Far view on and off'); if (then) mb('then', 'Then and now');
   stage.append(vis, h('div', { class: 'ctl-row' }, sl, then ? seg : null),
     more(`Left of the line, every pixel the far view drew is replaced by the haze above it, so you see what the real blocks alone give: ${FACTS.nearBlocks} blocks, then the world ends. Right: the frame as the game drew it.`,
-      `The pins read the depth pass of this very frame: each sits on the pixel whose ray went about that many blocks. Real blocks reach ${FACTS.nearBlocks}; the far view is a coarse grid of ${FACTS.farGrid} x ${FACTS.farGrid} cells of ${FACTS.farCellBlocks} x ${FACTS.farCellBlocks} blocks (784 bytes) out to ${FACTS.farBlocks}.`,
-      on && off ? `Cost on the Pico 2 model, one still frame: ${off.pico_still_draw_ms.median} ms without the far view, ${on.pico_still_draw_ms.median} ms with it (the shipped setting). It is a model, not a board measurement.` : null,
-      'Then and now: the same hilltop drawn by the real renderer (the capture path of the other pictures) with the four changes compiled out (LK_MIP_T=0, LK_FAR_RICH=0, LK_FOG_AERIAL=0, LK_FOVEA_PATCH=0) and as shipped. Now: far textures are the mean of 2 x 2 texels past 8 blocks, a steep far cell is rock (sandstone on sand) and a green cell may hold a tree top, and open-day haze is 0.28 at 30 blocks (was 0.47) and 0.56 at 45 (was 0.88), whole at 56. The relief costs no memory and about 0.1 percent of a frame.',
+      `The pins read the depth pass of this very frame: each sits on the pixel whose ray went about that many blocks. Real blocks reach ${FACTS.nearBlocks}; the first far map is a grid of ${FACTS.farGrid} x ${FACTS.farGrid} cells of ${FACTS.farCellBlocks} x ${FACTS.farCellBlocks} blocks (784 bytes) out to ${FACTS.farBlocks}, the second the same grid with cells of ${FACTS.far2CellBlocks} x ${FACTS.far2CellBlocks} blocks (784 more) out to ${FACTS.far2Blocks}.`,
+      on && off ? `Cost on the Pico 2 model, one still frame: ${off.pico_still_draw_ms.median} ms without the far view, ${on.pico_still_draw_ms.median} ms with the first map. The second map is not in these two times. It is a model, not a board measurement.` : null,
+      `Then and now: the same hilltop drawn by the real renderer (the capture path of the other pictures), first with the second map compiled out (LK_FAR2=0), then as shipped, about 20 seconds after arriving so the second map is full. The second map holds heights only: no rock relief and no tree tops of its own.`,
       `Real-block distance tops out at ${FACTS.nearBlocks} blocks: a larger value does not compile (static assert). Fog saves no work: it changes colour, not cost.`));
 
   const x = cv.getContext('2d')!;
