@@ -43,6 +43,11 @@
 #define FAR_JOB_MAX 6                      /* cells the job makes a frame at most (a cell is 60 k insns on the other core, counted in the governor's budget) */
 #define FAR_PER_FRAME 3                    /* cells of the far grid made a frame when the ring moved (a cell is 66 k insns: 6 a frame was a 0.4 M spike that pushed frames past 33.3 ms; twice that when the ring is a row behind) */
 #define FAR_C       28                     /* FAR_C x FAR_C of them around the player (a ring), so it reaches FAR_C / 2 * FAR_S = 56 blocks */
+#ifndef LK_FAR2                            /* a second, coarser far grid past the first (a cell 4 times as wide), out to 224 blocks; 0: the land ends at 56 */
+#define LK_FAR2     1
+#endif
+#define FAR_N       (FAR_C * FAR_C)
+#define FAR2_S      16                     /* its cell, blocks; FAR_C x FAR_C of them too (784 B), kept after the first grid in far_g */
 #ifndef LK_ADAPT
 #define LK_ADAPT    2
 #endif

@@ -349,7 +349,11 @@ int  far_job_n(void);                       /* cells the far job has to make thi
 extern uint32_t far_ver;                   /* changes whenever a cell does */
 extern uint8_t gov_far;                    /* render.c: the governor draws the far view (1) or has dropped it */
 extern uint8_t far_fog;                    /* render.c: where the fog is whole (blocks): LK_MAX_DIST with the far view off or filling, FAR_FOG on; it moves a block every 2 frames */
-extern uint8_t far_g[FAR_C * FAR_C];
+extern uint8_t far_g[FAR_N * (1 + LK_FAR2)];   /* (LK_FAR2: the second grid's cells after the first's) */
+#if LK_FAR2
+extern int far2_cx0, far2_cz0;             /* the second grid's first cell (cell = floor(block / FAR2_S)) */
+int  far2_ready(void);                     /* it is whole (since it was last made from nothing) */
+#endif
 extern int far_cx0, far_cz0;               /* the grid's first cell (cell = floor(block / FAR_S)) */
 extern int far_top;                        /* the highest ground top (y) in it (a ray above it and not falling sees nothing) */
 void far_step(float px, float pz, int on);     /* (on: the governor draws the far view; off, it does nothing) */         /* the update: shift the ring to the player, make a few cells; a new world or a jump makes all of them */

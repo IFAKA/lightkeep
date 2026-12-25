@@ -180,6 +180,9 @@ static uint16_t gov_farw8;                 /* (in units of 8 insns) what the far
 #ifndef FAR_FOG
 #define FAR_FOG 56                         /* blocks: the fog is whole here (the far view's edge) */
 #endif
+#ifndef FAR2_FOG
+#define FAR2_FOG 224                       /* the same with the second far grid (LK_FAR2); under TCAP's 256 */
+#endif
 #ifndef LK_FOG_AERIAL
 #define LK_FOG_AERIAL 1                    /* 1: the open day's haze closes late and fast (fog_ease), so the far land's relief shows; 0: the smoothstep everywhere */
 #endif
@@ -3586,17 +3589,32 @@ static __attribute__((noinline)) LK_HOT bool far_trace(float ox, float oy, float
     float yin = oy + dy * tin;
     const bool down = dy < 0;
     uint32_t nsteps = 0;
+    const uint8_t *fg = far_g;                                       /* the grid it walks, */
+    int l2 = 0;                                                     /* 1: the second */
     (void)nsteps;
     FARP(render_far_calls++);
     for (;;) {
         FARP(render_far_steps++);
         CAPX(cap_far_steps++;)
         nsteps++;
-        if ((unsigned)ax >= FAR_C || (unsigned)az >= FAR_C) { FAR_COST_ADD(nsteps, 0); return false; }
+        if ((unsigned)ax >= FAR_C || (unsigned)az >= FAR_C) {
+#if LK_FAR2
+            if (!l2 && tin < (float)far_fog && far2_ready()) {                              /* off the first grid: on over the coarser one from here */
+                l2 = 1; fg = far_g + FAR_N; gp = 0;
+                cx = ffloor((ox + dx * tin) * (1.0f / FAR2_S)); cz = ffloor((oz + dz * tin) * (1.0f / FAR2_S));
+                tnx = ((float)((cx + (sx > 0)) * FAR2_S) - ox) * idx; tnz = ((float)((cz + (sz > 0)) * FAR2_S) - oz) * idz;
+                tdx *= (float)(FAR2_S / FAR_S); tdz *= (float)(FAR2_S / FAR_S);
+                ax = cx - far2_cx0; az = cz - far2_cz0;
+                mx = far_slot(cx, 0); mz = far_slot(0, cz);
+                if ((unsigned)ax < FAR_C && (unsigned)az < FAR_C) continue;
+            }
+#endif
+            FAR_COST_ADD(nsteps, 0); return false;
+        }
         const bool xs = tnx < tnz;
         const float tout = xs ? tnx : tnz;
         const float yout = oy + dy * tout;
-        if ((g = far_g[mz + mx]) != 0) {
+        if ((g = fg[mz + mx]) != 0) {
             const float H = far_hf[g >> 3];
             if ((down ? yout : yin) <= H) {                        /* under the top somewhere in the cell */
                 if (yin <= H) break;                                /* in at the side (or at the start) */
@@ -3605,6 +3623,9 @@ static __attribute__((noinline)) LK_HOT bool far_trace(float ox, float oy, float
         }
         if (!down && yout > top) { FAR_COST_ADD(nsteps, 0); return false; }  /* rising out over the ground */
         yin = yout; tin = tout; gp = g;
+#if LK_FAR2
+        if (l2 && tin >= (float)far_fog) { FAR_COST_ADD(nsteps, 0); return false; }   /* all haze from here: sky (land there would cut the rainbow's legs) */
+#endif
         if (xs) { ax += sx; mx += sx; mx = mx < 0 ? mx + FAR_C : mx >= FAR_C ? mx - FAR_C : mx; tnx += tdx; face = 0; }
         else    { az += sz; mz += sz * FAR_C; mz = mz < 0 ? mz + FAR_C * FAR_C : mz >= FAR_C * FAR_C ? mz - FAR_C * FAR_C : mz; tnz += tdz; face = 3; }
     }
@@ -3619,20 +3640,20 @@ static __attribute__((noinline)) LK_HOT bool far_trace(float ox, float oy, float
     int lv = kind == FAR_DRY ? LOOK_DRY : kind == FAR_COLD ? LOOK_COLD : kind == FAR_LUSH ? LOOK_LUSH : 0;
     bool rock = false;
 #if LK_FAR_RICH
-    if (!water && tb != SNOW && tin < (float)(FAR_FOG - 10)) {   /* (the last 10 blocks are all haze: no relief to show) */
+    if (!water && tb != SNOW && (LK_FAR2 || tin < (float)(FAR_FOG - 10))) {   /* (the last 10 blocks are all haze: no relief to show) */
         const int h0 = (g >> 3) + 20;
         int step = 0;
         if (face != 1) { if (gp && (gp >> 3) >= 2) { step = h0 - ((gp >> 3) + 20); if (step < 0) step = -step; } else if (gp == 0) step = 0; }
         else {                                                      /* a top: the steepest way down to a neighbour, over a ring that wraps */
             const int mxl = mx == 0 ? FAR_C - 1 : mx - 1, mxr = mx == FAR_C - 1 ? 0 : mx + 1, mzb = mz, mzu = mzb == 0 ? FAR_C * FAR_C - FAR_C : mzb - FAR_C, mzd = mzb == FAR_C * FAR_C - FAR_C ? 0 : mzb + FAR_C;
-            const int nb[4] = {far_g[mzb + mxl], far_g[mzb + mxr], far_g[mzu + mx], far_g[mzd + mx]};
+            const int nb[4] = {fg[mzb + mxl], fg[mzb + mxr], fg[mzu + mx], fg[mzd + mx]};
             int up = 0, dn = 0;                                      /* (a slope has a way up and a way down; the edge of a flat top has only a way down: still grass) */
             for (int i = 0; i < 4; i++) if (nb[i] >> 3 >= 2) { int d = h0 - ((nb[i] >> 3) + 20); if (d < 0) { if (-d > up) up = -d; } else if (d > dn) dn = d; if (up >= FAR_ROCK && dn >= FAR_ROCK) break; }
             step = up < dn ? up : dn;
         }
-        rock = step >= FAR_ROCK;
+        rock = step >= (l2 ? 3 * FAR_ROCK : FAR_ROCK);
         if (rock) { tb = tb == SAND ? SANDSTONE : STONE; lv = 0; }
-        else if (face == 1 && (kind == FAR_LUSH || kind == FAR_GRASS)) {   /* a tree's crown: a round of 2 blocks across at a place of the cell's own, in 1 cell of 2 (lush) or 1 of 4 */
+        else if (!l2 && face == 1 && (kind == FAR_LUSH || kind == FAR_GRASS)) {   /* a tree's crown: a round of 2 blocks across at a place of the cell's own, in 1 cell of 2 (lush) or 1 of 4 */
             const int wx = far_cx0 + ax, wz = far_cz0 + az;
             uint32_t h = (uint32_t)wx * 0x9E3779B1u ^ (uint32_t)wz * 0x85EBCA77u; h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 13;
             if ((h & (kind == FAR_LUSH ? 1u : 3u)) == 0) {
@@ -3648,7 +3669,7 @@ static __attribute__((noinline)) LK_HOT bool far_trace(float ox, float oy, float
     if (wet_k < 256 && lvl >= sky_S && !water) s->k = s->k * wet_k >> 8;
     if (face != 1) s->k = s->k * 7 >> 3;
     if (rock) s->k = s->k * 3 >> 2;                                 /* (a cliff and a steep slope: darker than the ground it stands on, so a hill has relief) */
-    s->tg = 0; s->t = (int)(tin * (float)ONE); s->wa = 32; s->wd = s->wk = s->wu = 0; s->cov = 32;
+    s->tg = 0; s->t = LK_FAR2 && tin > 255.0f ? 255 * ONE : (int)(tin * (float)ONE); s->wa = 32; s->wd = s->wk = s->wu = 0; s->cov = 32;
     s->u = s->v = 4 << FX;                                          /* (one texel for the whole class: the picture is flat) */
     s->under = 0;
     if (sun_on && !water) {
@@ -4311,8 +4332,13 @@ void render_gov_step(void)
 {
 #if LK_FAR
     {   /* the fog's end follows the far view: out to FAR_FOG once it is on and its grid whole, back in to the made window's edge when it is off (it stays drawn, fading, until then) */
-        const int want = gov_far && far_ready() ? FAR_FOG : LK_MAX_DIST;
         static uint8_t tick;
+        int want = gov_far && far_ready() ? FAR_FOG : LK_MAX_DIST;
+#if LK_FAR2
+        if (want == FAR_FOG && far2_ready()) want = FAR2_FOG;
+        if (far_fog > FAR_FOG + 3 || (far_fog >= FAR_FOG && want > FAR_FOG)) far_fog = (uint8_t)(far_fog < want ? far_fog + 1 : far_fog > want ? far_fog - 3 : far_fog);
+        else
+#endif
         if (far_fog != want && (tick ^= 1) == 0) far_fog = (uint8_t)(far_fog < want ? far_fog + 1 : far_fog - 1);
     }
 #endif

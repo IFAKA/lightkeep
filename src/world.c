@@ -827,15 +827,15 @@ void gen_column(int x, int z, uint8_t *c)
  * window: a cell keeps its slot (cell mod FAR_C) and the ring moves one row of cells when the player crosses a cell's edge, the cells that came
  * (set to 0) made a few a frame by far_step; the draw (render.c far_trace) skips an empty cell. Written only in the update, with a cache of its own
  * (never the kept one the column job on the other core uses). */
-uint8_t far_g[FAR_C * FAR_C];
+uint8_t far_g[FAR_N * (1 + LK_FAR2)];
 int far_cx0, far_cz0, far_top;
 static bool far_made, far_busy, far_full;                  /* a grid exists; some cell may be empty; it has been whole since it was last made from nothing (the ring's moving row does not clear this) */
 static uint16_t far_cur, far_age;                          /* the scan for empty cells; the cell the slow refresh (the season's snow, the coast) is at */
 static uint32_t far_seed;
 
-static uint8_t far_cell(rf_t *rc, int cx, int cz)
+static uint8_t far_cell(rf_t *rc, int cx, int cz, int cs)     /* (cs: the cell's width, blocks) */
 {
-    int x = cx * FAR_S + FAR_S / 2, z = cz * FAR_S + FAR_S / 2, land, d, h0 = ground_at_rc(rc, x, z, &land, &d), h;
+    int x = cx * cs + cs / 2, z = cz * cs + cs / 2, land, d, h0 = ground_at_rc(rc, x, z, &land, &d), h;
     climate_hgt_prime(x, z, h0);                          /* (the height the climate reads at this cell and, from the next cells, upwind of them) */
     h = coast_of(x, z, h0, land, d);
     if (h < SEA) return 1 << 3;                            /* water over it: the sea's level */
@@ -865,7 +865,7 @@ static void far_job_make(void)
 {
     rf_t rc;
     far_rc(&rc);
-    for (int i = 0; i < fj_n; i++) fj[i].g = far_cell(&rc, fj[i].cx, fj[i].cz);
+    for (int i = 0; i < fj_n; i++) fj[i].g = far_cell(&rc, fj[i].cx, fj[i].cz, fj[i].slot < FAR_N ? FAR_S : FAR2_S);
     fj_made = 1;
 }
 static void far_job_make_if(void) { if (fj_n && !fj_made) far_job_make(); }
@@ -891,11 +891,57 @@ static void far_job_apply(bool inline_ok)
 
 static void far_rc(rf_t *rc) { for (int i = 0; i < 8; i++) { rc->gx[i] = 0x7fffffff; rc->gz[i] = 0; rc->v[i] = 0; } }
 
-void far_reset(void) { render_gov_forget(); fj_n = 0; fj_made = 0; far_ver++; memset(far_g, 0, sizeof far_g); far_made = far_busy = far_full = false; far_top = SEA + 1; far_cur = far_age = 0; }
+#if LK_FAR2
+/* The second grid: the same ring, 4 times as coarse, so 4 times as far for the same bytes. It takes only the job's places the first leaves free. */
+int far2_cx0, far2_cz0;
+static bool far2_made, far2_busy, far2_full;
+static uint16_t far2_cur;
+int far2_ready(void) { return far2_full; }
+static void far2_step(float px, float pz)
+{
+    const int nx0 = (ffloor(px) >> 4) - FAR_C / 2, nz0 = (ffloor(pz) >> 4) - FAR_C / 2;    /* (FAR2_S is 16) */
+    uint8_t *G = far_g + FAR_N;
+    if (!far2_made || nx0 - far2_cx0 >= FAR_C || far2_cx0 - nx0 >= FAR_C || nz0 - far2_cz0 >= FAR_C || far2_cz0 - nz0 >= FAR_C) {
+        memset(G, 0, FAR_N);
+        far2_cx0 = nx0; far2_cz0 = nz0; far2_made = far2_busy = true; far2_full = false; far_ver++;
+    }
+    while (far2_cx0 != nx0) {
+        const int cx = far2_cx0 < nx0 ? far2_cx0 + FAR_C : far2_cx0 - 1;
+        far2_cx0 += far2_cx0 < nx0 ? 1 : -1;
+        for (int z = 0; z < FAR_C; z++) G[far_slot(cx, z)] = 0;
+        far2_busy = true; far_ver++;
+    }
+    while (far2_cz0 != nz0) {
+        const int cz = far2_cz0 < nz0 ? far2_cz0 + FAR_C : far2_cz0 - 1;
+        far2_cz0 += far2_cz0 < nz0 ? 1 : -1;
+        for (int x = 0; x < FAR_C; x++) G[far_slot(x, cz)] = 0;
+        far2_busy = true; far_ver++;
+    }
+    if (!far2_busy) return;
+    int seen = 0;
+    while (fj_n < FAR_PER_FRAME && seen < FAR_N) {
+        if (G[far2_cur] == 0) {
+            const int sx = far2_cur % FAR_C, sz = far2_cur / FAR_C;
+            fj[fj_n].cx = (int16_t)(far2_cx0 + (((sx - far2_cx0) % FAR_C) + FAR_C) % FAR_C);
+            fj[fj_n].cz = (int16_t)(far2_cz0 + (((sz - far2_cz0) % FAR_C) + FAR_C) % FAR_C);
+            fj[fj_n++].slot = (uint16_t)(FAR_N + far2_cur);
+        }
+        if (++far2_cur == FAR_N) far2_cur = 0;
+        seen++;
+    }
+    if (seen == FAR_N) { far2_busy = false; far2_full = true; }
+}
+#endif
+
+void far_reset(void) {
+#if LK_FAR2
+    far2_made = far2_busy = far2_full = false; far2_cur = 0;
+#endif
+    render_gov_forget(); fj_n = 0; fj_made = 0; far_ver++; memset(far_g, 0, sizeof far_g); far_made = far_busy = far_full = false; far_top = SEA + 1; far_cur = far_age = 0; }
 
 
 int far_ready(void) { return far_full || (far_made && !far_busy); }
-int far_empty(void) { int n = 0; for (int i = 0; i < FAR_C * FAR_C; i++) n += far_g[i] == 0; for (int i = 0; i < fj_n; i++) n -= far_g[fj[i].slot] == 0;
+int far_empty(void) { int n = 0; for (int i = 0; i < FAR_C * FAR_C; i++) n += far_g[i] == 0; for (int i = 0; i < fj_n; i++) if (fj[i].slot < FAR_N) n -= far_g[fj[i].slot] == 0;
     return n; }   /* (the cells the job made and the next update puts in count as made) */
 
 void far_step(float px, float pz, int on)
@@ -946,6 +992,9 @@ void far_step(float px, float pz, int on)
         if ((far_age & 7) == 0) far_plan(far_age >> 3);
         if (++far_age == 8 * FAR_C * FAR_C) far_age = 0;
     }
+#if LK_FAR2
+    if (!far_busy) far2_step(px, pz);
+#endif
 }
 #else
 static void far_job_make_if(void) {}
@@ -3354,6 +3403,6 @@ void world_waiting(int *crops, int *saplings)
 size_t world_ram(void) { return sizeof crop_ripe + sizeof vox + sizeof vup + sizeof slab_of + sizeof slab_map + sizeof colh + sizeof clook + sizeof cwet + sizeof pend + sizeof pend_n + sizeof job + sizeof job_n + sizeof job_made + sizeof ctop + sizeof ctop_bits + sizeof ctop_any + sizeof near_q + sizeof colhd + sizeof edits + sizeof ebucket + sizeof edit_cx + sizeof edit_cz + sizeof ecn + sizeof edirty + sizeof esaved + sizeof rload + sizeof tomb + sizeof lq + sizeof lvis + sizeof lt_buf + sizeof ld_bits + sizeof pa + sizeof pa_n + sizeof hl + sizeof wq + sizeof wcol +
                               sizeof wmemo + sizeof wseen + sizeof wwhen + sizeof hi_tx + sizeof hi_tz + sizeof hi_known + sizeof hi_bit + sizeof hi_seed + sizeof ld + sizeof ar + sizeof ar_walls + sizeof ar_catch + sizeof ar_strip + 4 * sizeof ar_sx0 + sizeof world_fog + sizeof world_progressive
 #if LK_FAR
-    + sizeof fj + sizeof fj_n + sizeof fj_made + sizeof far_g + sizeof far_cx0 + sizeof far_cz0 + sizeof far_top + sizeof far_made + sizeof far_busy + sizeof far_cur + sizeof far_age + sizeof far_seed + 2 /* far_step: stale, burst, lag */
+    + sizeof fj + sizeof fj_n + sizeof fj_made + sizeof far_g + sizeof far_cx0 + sizeof far_cz0 + LK_FAR2 * (2 * sizeof(int) + 3 * sizeof(bool) + sizeof(uint16_t)) + sizeof far_top + sizeof far_made + sizeof far_busy + sizeof far_cur + sizeof far_age + sizeof far_seed + 2 /* far_step: stale, burst, lag */
 #endif
     ; }
